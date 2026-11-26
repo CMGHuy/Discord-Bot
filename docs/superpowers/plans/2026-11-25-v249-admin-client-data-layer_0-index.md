@@ -305,3 +305,4 @@ most two writers at once.
   background pass; while degraded, shell-level counters (connection, live
   values, shell risk) are no longer bumped by the poller — only the current
   page's interests are (spec § 5).
+- **Progress (2026-11-26):** V249-1 and V249-1b Steps 1-6 are implemented and reviewed on branch `2026-11-26-v249-admin-client-data-layer` (worktree `~/.codex/worktrees/v249-admin-client-data-layer`). Not done: V249-1b Steps 7-8 (production re-baseline + spec section), V249-2 onwards, all behind the start gate (v250 deployed). Time to content is now per step (see the V249-1b review amendment). Reading the baseline: a tab with a legitimately empty payload waits 60 s and records dashes; on a row unsettled at the 60 s cap, API bytes are a lower bound.
