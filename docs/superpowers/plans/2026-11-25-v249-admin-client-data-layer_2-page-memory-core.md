@@ -28,11 +28,12 @@ Shared facts for every task in this part (verified at HEAD a4fdcac1):
 
 **Interfaces:**
 - Consumes: `EventName` (`F/api/event-stream.ts:10`).
-- Produces (index ledger, final): `PAGE_MEMORY_TTL_MS = 60_000`; `PAGE_MEMORY_CAP = 12`; `type StalePredicate = (event: EventName) => boolean`; `interface PageEntry { readonly key; readonly staleOn; readonly fetchedAt: number; readonly bodies: Map<string, unknown>; stale: boolean }`; `class PageRecording { key; staleOn; generation; seq; settled: Observable<boolean>; track(); untrack(ok); seal() }`; `type MemoryScope`; `PageMemoryService` (root) with `enabled`, `generation()`, `currentScope()`, `within()`, `hit()`, `entryBody()`, `beginRecording()`, `recordBody()`, `markStale()`, `clear()`, `setEnabled()`, plus the module helpers `pathOf(url)` and `touch(map, key, value)` that V249-5b reuses. V249-5b adds shared reads and the served mark to this same file.
+- Produces (index ledger, final): `PAGE_MEMORY_TTL_MS = 60_000`; `PAGE_MEMORY_CAP = 12`; `type StalePredicate = (event: EventName) => boolean`; `interface PageEntry { readonly key; readonly staleOn; readonly fetchedAt: number; readonly bodies: Map<string, unknown>; readonly statuses: Map<string, number>; stale: boolean }`; `class PageRecording { key; staleOn; generation; seq; settled: Observable<boolean>; track(); untrack(ok); seal() }`; `type MemoryScope`; `PageMemoryService` (root) with `enabled`, `generation()`, `currentScope()`, `within()`, `hit()`, `entryBody()`, `entryStatus(entry, url): number`, `beginRecording()`, `recordBody(recording, url, body, now?, status = 200)`, `markStale()`, `clear()`, `setEnabled()`, plus the module helpers `pathOf(url)` and `touch(map, key, value)` that V249-5b reuses. V249-5b adds shared reads and the served mark to this same file.
 
 Design rules this task pins (Global Constraints "Bodies only", "Numbers", "Clears", "Stale-marking"):
 
 - **Bodies, cloned.** `recordBody` stores `structuredClone(body)`; `entryBody` returns a fresh clone. A store that patches what it received (the live-values overlay) never reaches the remembered copy.
+- **Answer status (partner, 2026-11-26).** A 404 is a measured answer (Calendar day without trades, `notFoundAsNull`), so it is remembered like a body: `recordBody(…, status)` keeps a non-200 status in `statuses` (V249-6 passes only 404); `entryStatus` answers 200 for any URL not there, and a later 200 for the URL drops it. V249-6 replays a 404 as a 404.
 - **Generation.** `clear()` bumps it; a `PageRecording` carries the generation it began under and writes nothing once it differs.
 - **Per-key sequence.** Every recording gets a rising `seq`; a key's floor is the newest `seq` that wrote (an older overlapping recording loses) or, after `markStale`, a fresh `seq` (every recording of that key already in flight loses).
 - **Stale marking** covers entries *and* recordings still in flight (a first visit whose body has not landed yet).
@@ -95,6 +96,20 @@ describe('PageMemoryService (v249)', () => {
       memory.recordBody(memory.beginRecording('/risk', onTrades), '/api/v1/risk', body, T0);
       body.price = 11;
       expect(bodyOf('/risk', '/api/v1/risk')).toEqual({ price: 10 });
+    });
+
+    it('remembers a 404 answer with its status; a later 200 for the URL drops the status', () => {
+      const DAY = '/api/v1/calendar/pnl/day?date=2026-09-27';
+      const recording = memory.beginRecording('/calendar/2026-09-27', onTrades);
+      memory.recordBody(recording, DAY, { error: { code: 'not_found' } }, T0, 404);
+      memory.recordBody(recording, TRADES, { rows: [] }, T0);
+      const entry = memory.hit('/calendar/2026-09-27', T0)!;
+      expect(memory.entryStatus(entry, DAY)).toBe(404);
+      expect(memory.entryBody(entry, DAY)).toEqual({ error: { code: 'not_found' } });
+      expect(memory.entryStatus(entry, TRADES)).toBe(200);
+      expect(memory.entryStatus(entry, '/api/v1/other')).toBe(200);
+      memory.recordBody(recording, DAY, { day: 1 }, T0);
+      expect(memory.entryStatus(entry, DAY)).toBe(200);
     });
 
     it('misses at exactly 60 s and drops the entry', () => {
@@ -255,6 +270,8 @@ export interface PageEntry {
   readonly staleOn: StalePredicate;
   readonly fetchedAt: number;
   readonly bodies: Map<string, unknown>;
+  /** Non-200 answers kept as answers (a 404, V249-6), by URL; absent = 200. */
+  readonly statuses: Map<string, number>;
   stale: boolean;
 }
 
@@ -264,6 +281,8 @@ export interface PageEntry {
 export class PageRecording {
   /** The bodies this pass landed; becomes its entry's map. */
   readonly bodies = new Map<string, unknown>();
+  /** Their non-200 statuses; becomes its entry's map. */
+  readonly statuses = new Map<string, number>();
   private inFlight = 0;
   private sealed = false;
   private failed = false;
@@ -379,6 +398,11 @@ export class PageMemoryService {
     return entry.bodies.has(url) ? structuredClone(entry.bodies.get(url)) : undefined;
   }
 
+  /** The status a remembered answer came with: 404 for a measured not-found, else 200. */
+  entryStatus(entry: PageEntry, url: string): number {
+    return entry.statuses.get(url) ?? 200;
+  }
+
   beginRecording(key: string, staleOn: StalePredicate): PageRecording {
     this.seqs += 1;
     const recording = new PageRecording(key, staleOn, this.gen, this.seqs, (done) => this.open.delete(done));
@@ -386,13 +410,17 @@ export class PageMemoryService {
     return recording;
   }
 
-  recordBody(recording: PageRecording, url: string, body: unknown, now = Date.now()): void {
+  /** `status`: 200 for a 2xx body; V249-6 passes 404 for a measured not-found. */
+  recordBody(recording: PageRecording, url: string, body: unknown, now = Date.now(), status = 200): void {
     if (!this.mayWrite(recording)) return;
     this.keyFloors.set(recording.key, recording.seq);
     recording.bodies.set(url, structuredClone(body));
+    if (status === 200) recording.statuses.delete(url);
+    else recording.statuses.set(url, status);
     if (this.entries.get(recording.key)?.bodies === recording.bodies) return;
     touch(this.entries, recording.key, {
-      key: recording.key, staleOn: recording.staleOn, fetchedAt: now, bodies: recording.bodies, stale: false,
+      key: recording.key, staleOn: recording.staleOn, fetchedAt: now,
+      bodies: recording.bodies, statuses: recording.statuses, stale: false,
     });
   }
 
@@ -768,28 +796,30 @@ git commit -m "feat(ui): v249 page memory shared reads by URL and served-mark st
 - Modify: `frontend/src/app/app.config.ts` (interceptor import block `:18-24`, the order comment above `provideHttpClient`, the `withInterceptors([...])` list)
 
 **Interfaces:**
-- Consumes (V249-5/5b): `PageMemoryService.currentScope()`, `within()`, `entryBody()`, `recordBody()`, `sharedHit()`, `sharedTicket()`, `recordShared()`, `clear()`, `generation()`, `hit()`, `beginRecording()`; `MemoryScope`, `PageEntry`, `PageRecording`. `FRESH_HEADER` (`F/api/fresh-request.service.ts:8`).
+- Consumes (V249-5/5b): `PageMemoryService.currentScope()`, `within()`, `entryBody()`, `entryStatus()`, `recordBody()` (with its `status` argument), `sharedHit()`, `sharedTicket()`, `recordShared()`, `clear()`, `generation()`, `hit()`, `beginRecording()`; `MemoryScope`, `PageEntry`, `PageRecording`. `FRESH_HEADER` (`F/api/fresh-request.service.ts:8`).
 - Produces (index ledger, final): `export const pageMemoryInterceptor: HttpInterceptorFn`; the chain becomes `[loadingInterceptor, forbiddenInterceptor, errorInterceptor, authInterceptor, routeRefreshInterceptor, freshInterceptor, pageMemoryInterceptor]`. V249-7's tests drive replay through it.
 
 Behaviour (index Architecture, Global Constraints "Never served from memory", "Clears"):
 
 | Request | Answer |
 |---|---|
-| GET, replay scope, entry holds `urlWithParams`, no `X-Swingbot-Fresh` | `HttpResponse(clone)` synchronously, no network |
+| GET, replay scope, entry holds `urlWithParams`, no `X-Swingbot-Fresh` | `HttpResponse(clone)` synchronously, no network; a remembered 404 (`entryStatus` 404) is thrown as `HttpErrorResponse` 404 with the remembered error body instead |
 | GET to a `SHARED_READS` path, inside any page scope, fresh shared read, no fresh header | `HttpResponse(clone)`; in a record scope the body is also recorded into the page |
-| GET in a record scope otherwise | network; tracked; a 2xx body recorded; untracked `ok = !failed` on finalize (a cancel is not a failure); the response is delivered back **inside the scope**, so a request a response handler issues is recorded too |
+| GET in a record scope otherwise | network; tracked; a 2xx body recorded; a **404** recorded with status 404 (its error body) and **not** a failure; any other error (500, 503, 0, 401 …) is a failure and records nothing; untracked `ok = !failed` on finalize (a cancel is not a failure); the response is delivered back **inside the scope**, so a request a response handler issues is recorded too |
 | GET to a `SHARED_READS` path, any context | ticket at issue; a 2xx body → `recordShared` |
 | any response 401 (GET or not) | `memory.clear()` |
 | non-GET | never served, never recorded (the clear on success is V249-8's, in `routeRefreshInterceptor`) |
 
 It sits innermost: it reads the header `freshInterceptor` has just set, and sees a raw `HttpErrorResponse` before `errorInterceptor` rewrites it.
 
+**404 is an answer (partner decision, 2026-11-26).** Some stores read a 404 as a measured answer (Calendar day without trades: `calendar-day.store.ts:70` `notFoundAsNull`, which tests `ApiError.status === 404`). So a 404 GET in a record scope is remembered like a body (body + status) and replayed as a raw `HttpErrorResponse` 404: `errorInterceptor` rewrites it into the same `ApiError` a fresh load gets, and the store's `notFoundAsNull` runs exactly as on a fresh load. The recording settles `true`, so `PageLoader` (V249-7, unchanged) settles the mark fresh, never "refresh failed". Every other non-2xx stays a failed refresh and is never recorded. Shared reads keep 2xx only.
+
 - [ ] **Step 1: Write the failing spec**
 
 Create `frontend/src/app/routing/page-memory.interceptor.spec.ts`:
 
 ```ts
-import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -895,7 +925,7 @@ describe('pageMemoryInterceptor (v249)', () => {
     backend.expectOne(PERF).flush({ n: 2 });
   });
 
-  it('a failed GET settles the recording false and records nothing', () => {
+  it('a 500 still fails: the recording settles false and nothing is recorded', () => {
     const { recording, scope } = record();
     const settled = settledOf(recording);
     getIn(scope, TRADES);
@@ -903,6 +933,42 @@ describe('pageMemoryInterceptor (v249)', () => {
     backend.expectOne(TRADES).flush({ error: { code: 'x' } }, { status: 500, statusText: 'Boom' });
     expect(settled).toEqual([false]);
     expect(memory.hit('/trades')).toBeNull();
+  });
+
+  it('a 404 is an answer: recorded with its status, replayed as a 404, and the recording settles clean', () => {
+    const DAY = '/api/v1/calendar/pnl/day?date=2026-09-27';
+    const { recording, scope } = record('/calendar/2026-09-27');
+    const settled = settledOf(recording);
+    getIn(scope, DAY);
+    recording.seal();
+    backend.expectOne(DAY).flush({ error: { code: 'not_found' } }, { status: 404, statusText: 'Not Found' });
+    expect(settled).toEqual([true]);
+    const entry = memory.hit('/calendar/2026-09-27')!;
+    expect(memory.entryStatus(entry, DAY)).toBe(404);
+    const seen: unknown[] = [];
+    memory.within({ kind: 'replay', entry }, http.get(DAY))
+      .subscribe({ next: (body) => seen.push(body), error: (error: unknown) => seen.push(error) });
+    backend.expectNone(DAY);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toBeInstanceOf(HttpErrorResponse);
+    expect((seen[0] as HttpErrorResponse).status).toBe(404);
+    expect((seen[0] as HttpErrorResponse).error).toEqual({ error: { code: 'not_found' } });
+  });
+
+  it('a 503 next to a 404 still fails the pass, and only the 404 is remembered', () => {
+    const DAY = '/api/v1/calendar/pnl/day?date=2026-09-27';
+    const MONTH = '/api/v1/calendar/pnl?month=2026-09';
+    const { recording, scope } = record('/calendar/2026-09-27');
+    const settled = settledOf(recording);
+    getIn(scope, DAY);
+    getIn(scope, MONTH);
+    recording.seal();
+    backend.expectOne(DAY).flush({}, { status: 404, statusText: 'Not Found' });
+    backend.expectOne(MONTH).flush({}, { status: 503, statusText: 'Unavailable' });
+    expect(settled).toEqual([false]);
+    const entry = memory.hit('/calendar/2026-09-27')!;
+    expect(memory.entryBody(entry, MONTH)).toBeUndefined();
+    expect(memory.entryStatus(entry, DAY)).toBe(404);
   });
 
   it('a cancelled GET is no failure', () => {
@@ -976,13 +1042,19 @@ Create `frontend/src/app/routing/page-memory.interceptor.ts`:
 ```ts
 import { HttpErrorResponse, HttpEvent, HttpHandlerFn, HttpInterceptorFn, HttpRequest, HttpResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { Observable, finalize, of, tap } from 'rxjs';
+import { Observable, finalize, of, tap, throwError } from 'rxjs';
 
 import { FRESH_HEADER } from '../api/fresh-request.service';
 import { MemoryScope, PageMemoryService } from './page-memory.service';
 
+const NOT_FOUND = 404;
+
 const isUnauthorized = (error: unknown): boolean =>
   error instanceof HttpErrorResponse && error.status === 401;
+
+/** A 404 is a measured answer (a day without trades), not a failed read. */
+const isNotFound = (error: unknown): error is HttpErrorResponse =>
+  error instanceof HttpErrorResponse && error.status === NOT_FOUND;
 
 /** A remembered body for this GET, or undefined to go to the network.
  *  Only inside a page scope: a store's own reload outside one (snapshot
@@ -1012,11 +1084,18 @@ function fetchAndRecord(
         memory.recordShared(url, event.body, ticket);
       },
       error: (error: unknown) => {
+        // Partner, 2026-11-26: remembered (body + status) and replayed as a
+        // 404, so the store's notFoundAsNull runs as on a fresh load; the pass
+        // stays clean. Every other error fails it and records nothing.
+        if (isNotFound(error)) {
+          if (recording) memory.recordBody(recording, url, error.error, Date.now(), NOT_FOUND);
+          return;
+        }
         failed = true;
         if (isUnauthorized(error)) memory.clear();
       },
     }),
-    // A cancel is no failure: only an error marks the load failed.
+    // A cancel is no failure: only a non-404 error marks the load failed.
     finalize(() => recording?.untrack(!failed)),
   );
   // Deliver back inside the scope: a request a response handler issues
@@ -1027,8 +1106,9 @@ function fetchAndRecord(
 /**
  * v249 page memory, innermost in app.config's chain: answers a remembered
  * GET without the network inside a replay scope (and a fresh shared read
- * inside any page scope), records bodies inside a record scope, never
- * touches a fresh-marked GET or a non-GET, and empties the cache on a 401.
+ * inside any page scope), records bodies inside a record scope (a 404 with
+ * its status, replayed as a 404), never touches a fresh-marked GET or a
+ * non-GET, and empties the cache on a 401.
  */
 export const pageMemoryInterceptor: HttpInterceptorFn = (req, next) => {
   const memory = inject(PageMemoryService);
@@ -1040,6 +1120,9 @@ export const pageMemoryInterceptor: HttpInterceptorFn = (req, next) => {
   const body = req.headers.has(FRESH_HEADER) ? undefined : remembered(memory, scope, url);
   if (body === undefined) return fetchAndRecord(memory, scope, req, next);
   if (scope?.kind === 'record') memory.recordBody(scope.recording, url, body);
+  if (scope?.kind === 'replay' && memory.entryStatus(scope.entry, url) === NOT_FOUND) {
+    return throwError(() => new HttpErrorResponse({ status: NOT_FOUND, statusText: 'Not Found', url, error: body }));
+  }
   return of(new HttpResponse({ status: 200, statusText: 'OK', url, body }));
 };
 ```
@@ -1084,5 +1167,5 @@ Expected: no errors.
 
 ```bash
 git add frontend/src/app/routing/page-memory.interceptor.ts frontend/src/app/routing/page-memory.interceptor.spec.ts frontend/src/app/app.config.ts
-git commit -m "feat(ui): v249 page memory interceptor -- replay, record, shared reads, fresh bypass, 401 clear; innermost"
+git commit -m "feat(ui): v249 page memory interceptor -- replay, record (404 as an answer), shared reads, fresh bypass, 401 clear; innermost"
 ```

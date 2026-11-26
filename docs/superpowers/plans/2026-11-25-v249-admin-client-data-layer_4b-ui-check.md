@@ -9,8 +9,9 @@
 
 Spec § 7 "Loading and checks": "the mark at 390, 768 and 1440 widths with the longest workspace title, plus `layout-audit.mjs`"; § 7 "The 'as of' mark"; § 7 "Poller state" (the indicator); index Global Constraints "Mark contract", "Copy, exact". At phone 390×844, tablet 768×1024 and desktop 1440×900:
 
-- **Page**: Calendar day. Its heading is the long date (`Wednesday, September 30, 2026`), the longest heading any workspace shows; static titles top out at 13 characters, and Guide/Research revisits need no network (`ensureLoaded`), so their mark clears at once and cannot be held. The script picks, from the replica's last three months, the traded day whose long date is longest (a day without trades answers 404, which V249-7 counts as a failed refresh — see the index Handoff).
-- **updating**: in-app revisit with the day read (`GET /api/v1/calendar/pnl/day`) held → the mark reads exactly `as of HH:MM · updating`; released → the mark clears (`cleared`).
+- **Page**: Calendar day. Its heading is the long date (`Wednesday, September 30, 2026`), the longest heading any workspace shows; static titles top out at 13 characters, and Guide/Research revisits need no network (`ensureLoaded`), so their mark clears at once and cannot be held. The script uses a fixed day with the longest possible heading, `2026-09-30` (Wednesday + September + a two-digit day, 29 characters); traded or not does not matter (partner, 2026-11-26: a day without trades answers a 404 that page memory keeps as an answer, so its revisit settles clean).
+- **no-trade day**: every state again on a Sunday, `2026-09-27` (no session, so no trades): its day read must answer 404 — the script checks the status and fails `answer-…` otherwise, so the check is never vacuous — and after the held read is released the mark clears, never `refresh failed`: the 404-is-an-answer decision end to end (V249-6).
+- **updating**: in-app revisit with the day read (`GET /api/v1/calendar/pnl/day`) held → the mark reads exactly `as of HH:MM · updating`; released → the mark clears (`cleared`; ending on `refresh failed` fails it).
 - **refresh failed**: revisit with that read answered 503 → `as of HH:MM · refresh failed`, a non-empty `.glyph` (never colour alone), a visible Retry with a hit area ≥ 44×44 px at 390 and 768.
 - **layout**, in both states: the title not truncated and inside the viewport; the mark on its own line under the title, unclipped, inside the viewport; the heading's height equal (±1 px) empty, updating, cleared and failed — the reserved line, no reflow.
 - **degraded**: with `/api/v1/events` aborted, the Live panel (column at 1440, sheet at 390/768) says `Live updates paused (polling)`.
@@ -48,7 +49,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  DEGRADED_WORDS, HOP, VIEWPORTS, degradedVerdict, isHeld, longDateText, longestDay, markProblems, reflowVerdict,
+  DEGRADED_WORDS, HOP, LONGEST_DAY, NO_TRADE_DAY, VIEWPORTS, degradedVerdict, isHeld, longDateText,
+  markProblems, reflowVerdict,
 } from './v249-as-of-mark-check-lib.mjs';
 
 const box = (over = {}) => ({ right: 300, top: 20, bottom: 50, height: 30, scrollWidth: 284, clientWidth: 284, ...over });
@@ -64,11 +66,9 @@ test('three widths, the hop page and the held read', () => {
   assert.equal(isHeld(new URL('http://x/api/v1/calendar/pnl?month=2026-09')), false);
 });
 
-test('longestDay picks the traded day with the longest heading', () => {
-  assert.equal(longDateText('2026-09-30'), 'Wednesday, September 30, 2026');
-  const days = [{ date: '2026-09-30', trade_count: 0 }, { date: '2026-09-23', trade_count: 2 }, { date: '2026-05-01', trade_count: 1 }];
-  assert.equal(longestDay(days), '2026-09-23');
-  assert.equal(longestDay([{ date: '2026-09-30', trade_count: 0 }]), null);
+test('the two days: the longest heading, and a Sunday (no trades)', () => {
+  assert.equal(longDateText(LONGEST_DAY), 'Wednesday, September 30, 2026');
+  assert.equal(longDateText(NO_TRADE_DAY), 'Sunday, September 27, 2026');
 });
 
 test('markProblems: the exact copy per state', () => {
@@ -132,7 +132,10 @@ export const VIEWPORTS = Object.freeze([
 
 /** Calendar day: its heading (the long date) is the longest a workspace shows. */
 export const DAY_API = '/api/v1/calendar/pnl/day';
-export const MONTH_API = '/api/v1/calendar/pnl';
+/** Wednesday + September + two digits: the longest heading (traded or not). */
+export const LONGEST_DAY = '2026-09-30';
+/** A Sunday, so no trades: its day read answers 404 (checked). */
+export const NO_TRADE_DAY = '2026-09-27';
 /** The in-app hop between visits: a cheap page with a fixed title. */
 export const HOP = '/versions';
 export const DEGRADED_WORDS = 'Live updates paused (polling)';
@@ -145,13 +148,6 @@ export function longDateText(date) {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', {
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC',
   });
-}
-
-/** `days`: calendar `days` rows. The traded day whose heading is longest, or null. */
-export function longestDay(days) {
-  const traded = days.filter((day) => day.trade_count > 0);
-  if (traded.length === 0) return null;
-  return traded.reduce((best, day) => (longDateText(day.date).length > longDateText(best.date).length ? day : best)).date;
 }
 
 const MARK = /^as of \d{2}:\d{2} · (updating|refresh failed)$/;
@@ -205,7 +201,8 @@ Create `frontend/scripts/v249-as-of-mark-check.mjs`:
 #!/usr/bin/env node
 /**
  * v249 V249-18: the "as of" mark (updating, cleared, refresh failed) on the Calendar day page
- * revisited in-app from page memory, and the degraded indicator, at 390, 768 and 1440. Reads only.
+ * revisited in-app from page memory (also a day without trades), and the degraded indicator,
+ * at 390, 768 and 1440. Reads only.
  *   node frontend/scripts/v249-as-of-mark-check.mjs [--base http://localhost:1234] [--out DIR]
  * .env ADMIN_USERNAME/ADMIN_PASSWORD stay in this process, never printed. Exit 0 / 1 failed / 2 cannot run.
  */
@@ -215,8 +212,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import {
-  HOP, MONTH_API, VIEWPORTS, degradedVerdict, exitCode, formatResult, isHeld, longestDay, markProblems, parseArgs,
-  reflowVerdict,
+  HOP, LONGEST_DAY, NO_TRADE_DAY, VIEWPORTS, degradedVerdict, exitCode, formatResult, isHeld,
+  markProblems, parseArgs, reflowVerdict,
 } from './v249-as-of-mark-check-lib.mjs';
 
 const ENV_FILE = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '.env');
@@ -231,8 +228,7 @@ function check(name, problems) {
   console.log(formatResult(result));
 }
 
-/** Signs in with .env (in-process), then picks the traded day with the longest heading in
- *  the last three months (GET only). */
+/** Signs in with .env (in-process); returns the storage state the viewports reuse. */
 async function signIn(browser, base) {
   const context = await browser.newContext({ serviceWorkers: 'block' });
   const page = await context.newPage();
@@ -243,20 +239,9 @@ async function signIn(browser, base) {
     method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   })).ok, { url: `${base}/api/v1/session`, body: { username, password } }).catch(() => false);
   if (!ok) throw new Error(`cannot sign in at ${base}: is the local admin up, and does .env set ADMIN_USERNAME/ADMIN_PASSWORD?`);
-  const months = [0, 1, 2].map((back) => {
-    const d = new Date();
-    d.setUTCDate(1);
-    d.setUTCMonth(d.getUTCMonth() - back);
-    return d.toISOString().slice(0, 7);
-  });
-  const days = await page.evaluate(async ({ api, list }) => (await Promise.all(list.map((m) =>
-    fetch(`${api}?month=${m}`, { credentials: 'include' }).then((r) => (r.ok ? r.json() : { days: [] })))))
-    .flatMap((b) => b.days ?? []), { api: `${base}${MONTH_API}`, list: months });
   const state = await context.storageState();
   await context.close();
-  const day = longestDay(days);
-  if (!day) throw new Error('no traded day in the last three months: replicate the production database first');
-  return { state, day };
+  return state;
 }
 
 /** Runs in the page: heading, title and mark boxes, the mark's words, the Retry hit area. */
@@ -300,8 +285,9 @@ async function revisit(page) {
 const markSays = (page, words) => page.waitForFunction(
   (w) => document.querySelector('sb-as-of-mark .as-of-text')?.textContent?.includes(w), words, { timeout: 30000 });
 
-async function checkMark(page, day, viewport, base, out) {
-  const at = `calendar-day@${viewport.width}`;
+/** 'no-trade-day': the day read must answer 404. */
+async function checkMark(page, day, viewport, base, out, label = 'calendar-day') {
+  const at = `${label}@${viewport.width}`;
   const read = { mode: 'pass', held: [] };
   await page.route(isHeld, (route) => {
     if (read.mode === 'pass') return route.continue();
@@ -309,11 +295,14 @@ async function checkMark(page, day, viewport, base, out) {
     read.held.push(route);
     return undefined;
   });
+  const answered = page.waitForResponse((response) => isHeld(new URL(response.url())));
   await page.goto(`${base}/calendar/${day}`, { waitUntil: 'domcontentloaded' });
+  const status = (await answered).status();
+  if (label === 'no-trade-day' && status !== 404) return check(`answer-${at}`, `${day} answered ${status}, expected 404`);
   await settled(page);
   const empty = await page.evaluate(measureHeading, HEADING);
   if (!empty) return check(`heading-${at}`, 'no sb-page heading with an sb-as-of-mark');
-  console.log(`${at}: title "${empty.title}" (${empty.title.length} chars)`);
+  console.log(`${at}: title "${empty.title}" (${empty.title.length} chars), day read ${status}`);
   read.mode = 'hold';
   await revisit(page);
   await markSays(page, '· updating');
@@ -321,7 +310,12 @@ async function checkMark(page, day, viewport, base, out) {
   await page.locator(HEADING).screenshot({ path: join(out, `${at}-updating.png`) });
   read.mode = 'pass';
   for (const route of read.held.splice(0)) await route.continue();
-  await page.waitForFunction(() => !document.querySelector('sb-as-of-mark .as-of-text'), null, { timeout: 90000 });
+  const end = await page.waitForFunction(() => {
+    const mark = document.querySelector('sb-as-of-mark .as-of');
+    if (mark?.classList.contains('as-of--failed')) return 'refresh failed';
+    return mark?.querySelector('.as-of-text') ? false : 'cleared';
+  }, null, { timeout: 90000 }).then((handle) => handle.jsonValue());
+  check(`cleared-${at}`, end === 'cleared' ? null : `background refresh ended "${end}", expected the mark to clear`);
   const cleared = await page.evaluate(measureHeading, HEADING);
   read.mode = 'fail';
   await revisit(page);
@@ -347,10 +341,14 @@ async function checkDegraded(page, viewport, base, out) {
   await page.locator(panel).first().screenshot({ path: join(out, `degraded@${viewport.width}.png`) }).catch(() => undefined);
 }
 
-async function runViewport(browser, session, viewport, base, out) {
-  const options = { storageState: session.state, viewport: { width: viewport.width, height: viewport.height },
+async function runViewport(browser, state, viewport, base, out) {
+  const options = { storageState: state, viewport: { width: viewport.width, height: viewport.height },
     serviceWorkers: 'block', hasTouch: viewport.width < 1024, isMobile: viewport.width < 640 };
-  const runs = [(page) => checkMark(page, session.day, viewport, base, out), (page) => checkDegraded(page, viewport, base, out)];
+  const runs = [
+    (page) => checkMark(page, LONGEST_DAY, viewport, base, out),
+    (page) => checkMark(page, NO_TRADE_DAY, viewport, base, out, 'no-trade-day'),
+    (page) => checkDegraded(page, viewport, base, out),
+  ];
   for (const run of runs) {
     const context = await browser.newContext(options);
     try {
@@ -369,8 +367,8 @@ async function main() {
   mkdirSync(out, { recursive: true });
   const browser = await chromium.launch();
   try {
-    const session = await signIn(browser, opts.base);
-    for (const viewport of VIEWPORTS) await runViewport(browser, session, viewport, opts.base, out);
+    const state = await signIn(browser, opts.base);
+    for (const viewport of VIEWPORTS) await runViewport(browser, state, viewport, opts.base, out);
   } finally {
     await browser.close();
   }
@@ -397,12 +395,12 @@ rm -rf swingbot/admin/static/app && cp -r frontend/dist/frontend/browser swingbo
 Start `python admin_ui.py` with Bash `run_in_background: true`; once `http://localhost:1234` answers:
 
 Run: `node frontend/scripts/v249-as-of-mark-check.mjs --base http://localhost:1234`
-Expected: exit 0 — `updating`, `failed`, `reflow` and `degraded` pass at 390, 768 and 1440; the log names the day's title and length.
+Expected: exit 0 — every check passes at 390, 768 and 1440, `no-trade-day` included (day read 404, revisit cleared); the log names each day's title, length and day-read status.
 
 Run: `node frontend/scripts/layout-audit.mjs --base http://localhost:1234`
 Expected: exit 0 at 390, 768 and 1440 (the reserved mark line adds no overflow, clipped, sub-11px or baseline finding on any route).
 
-Exit 2: it could not run (no admin, credentials or traded day) — fix the setup, never a verdict.
+Exit 2: it could not run (no admin or credentials) — fix the setup, never a verdict. `answer-no-trade-day@…` failing: that Sunday has trades here; pick another, never drop the check.
 
 - [ ] **Step 7: Only if the check or the audit fails — fix the layout**
 
@@ -412,7 +410,7 @@ Read at most the failing shot (`<out>/calendar-day@<width>-<state>.png`), fix pe
 
 ```bash
 git add frontend/scripts/v249-as-of-mark-check-lib.mjs frontend/scripts/v249-as-of-mark-check-lib.test.mjs frontend/scripts/v249-as-of-mark-check.mjs
-git commit -m "test(ui): v249 as-of mark and degraded indicator check at 390/768/1440"
+git commit -m "test(ui): v249 as-of mark (with a day without trades) and degraded indicator check at 390/768/1440"
 ```
 
 A Step 7 fix is its own earlier `fix(ui): v249 …` commit. Never stage `swingbot/admin/static/app/`.
