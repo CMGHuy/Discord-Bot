@@ -18,6 +18,14 @@ from the `/risk` body it already reads (V249-4).
 
 **Model:** sonnet — new pure helpers with a mechanical test file, modelled on an existing probe.
 
+**Review amendment (V249-1).** The shipped script and tests differ from the code blocks below in five points; write V249-1b against these.
+
+- `append_rows` closes a line cut off by a crash: a non-empty file not ending in a newline gets one before the new rows.
+- `summarise` keeps only the last row per (step, width, run), so a re-measured run enters the median once.
+- `select_steps` adds `trades` when `back-to-dashboard` is selected, and `analytics-attribution` when `analytics-return-overview` is selected with no non-Overview tab step. `dashboard-idle-60s` gets no prerequisite: selected right after `cold-dashboard` or `back-to-dashboard` (including alone), the walk is already on Dashboard and the URL does not change.
+- `render_markdown` cells hold one slot per `WIDTHS` name, in order, with the dash for a width that has no rows.
+- `off_hours` is unchanged; its tests now also pin 23:14 UTC closed and 23:15 UTC open.
+
 **Files:**
 - Create: `scripts/dev/admin_data_layer_timing.py` (the pure top half; V249-1b appends the browser half and the CLI)
 - Create: `tests/dev/test_admin_data_layer_timing.py` (suite `dev-setup`, whose `tests/dev/` path already exists; no `tests/suites.toml` edit)
@@ -319,6 +327,13 @@ git commit -m "feat(dev): v249 timing script pure half -- steps, run checkpoint,
 
 **Model:** sonnet — Playwright glue copied from an existing probe's pattern, two small tests, then a gated run and a doc edit.
 
+**Review amendment (V249-1b).** The shipped script and tests differ from the code blocks below; `scripts/dev/admin_data_layer_timing.py` is the truth.
+
+1. The old page's `.content` is marked before a step navigates and only unmarked content is timed; a step already on its route neither marks nor waits for a new URL.
+2. Only Analytics Cancels renders `sb-async`. Every other Analytics step (`READY`) is ready when an element that exists only once its tab's data has arrived is visible; Tuning is a form and is ready once drawn. Attribution ignores the waterfall's total bar, which draws before any data.
+3. A step that never renders records `ttc_ms`, `idle_ms`, `requests` and `api_bytes` as None (the 60 s idle window keeps its counts). A step with calls still in flight at the quiet cap records `idle_ms` as None. The table shows a dash.
+4. `_guard_writes` is unit-tested: GET and HEAD continue, every other method is aborted and counted.
+
 **Files:**
 - Modify: `scripts/dev/admin_data_layer_timing.py` (created by V249-1: import block replaced, browser half and CLI appended)
 - Modify: `tests/dev/test_admin_data_layer_timing.py` (created by V249-1: three tests appended)
@@ -398,6 +413,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import statistics
 import sys
 import time
