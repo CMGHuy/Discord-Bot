@@ -18,6 +18,14 @@ from the `/risk` body it already reads (V249-4).
 
 **Model:** sonnet — new pure helpers with a mechanical test file, modelled on an existing probe.
 
+**Review amendment (V249-1).** The shipped script and tests differ from the code blocks below in five points; write V249-1b against these.
+
+- `append_rows` closes a line cut off by a crash: a non-empty file not ending in a newline gets one before the new rows.
+- `summarise` keeps only the last row per (step, width, run), so a re-measured run enters the median once.
+- `select_steps` adds `trades` when `back-to-dashboard` is selected, and `analytics-attribution` when `analytics-return-overview` is selected with no non-Overview tab step. `dashboard-idle-60s` gets no prerequisite: selected right after `cold-dashboard` or `back-to-dashboard` (including alone), the walk is already on Dashboard and the URL does not change.
+- `render_markdown` cells hold one slot per `WIDTHS` name, in order, with the dash for a width that has no rows.
+- `off_hours` is unchanged; its tests now also pin 23:14 UTC closed and 23:15 UTC open.
+
 **Files:**
 - Create: `scripts/dev/admin_data_layer_timing.py` (the pure top half; V249-1b appends the browser half and the CLI)
 - Create: `tests/dev/test_admin_data_layer_timing.py` (suite `dev-setup`, whose `tests/dev/` path already exists; no `tests/suites.toml` edit)
