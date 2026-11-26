@@ -9,113 +9,251 @@
 `Edge: none (integrity)`. `Bump: ui minor`: detail views, confirmations and
 toasts behave differently on every device.
 
-Panel choice: ux-designer for the three-device layouts and the
-hold-to-confirm interaction; senior-engineer for the overlay component code.
-No figure or framing changes, so no financial-advisor; no new seams, so no
-staff-engineer.
+Panel choice: ux-designer for the three-device layouts, the hold-to-confirm
+interaction and accessibility; senior-engineer for the overlay component
+code. No figure or framing changes, so no financial-advisor; no new seams,
+so no staff-engineer.
 
 Third of four specs (v252 → v253 → **v254** → v255). **Depends on v252**
-(SCSS, breakpoint mixins) and **v253** (motion tokens, `sbAttention`).
-Mockups: `.superpowers/brainstorm/1313-1795703652/content/modals-v2.html`.
+(SCSS, breakpoint mixins, layout audit) and **v253** (motion tokens,
+`AttentionService`, reduced-motion block). Mockups:
+`.superpowers/brainstorm/1313-1795703652/content/modals-v2.html`.
 
 ## Why
 
-The partner asked for better modals. Today's overlay family:
+The partner asked for better modals. What exists (read 2026-11-26):
 
-- `ui/confirm-dialog.ts`: 24 call sites (restart bot, clear log, risk
-  confirm, …). Every action, destructive or not, confirms with one click.
-- `sb-drawer` (`ui/layout.ts`): right-hand drawer for trade detail
-  (`dashboard/trade-drawer.ts`), data-table rows, calendar, gallery,
-  research, guide and the tab-bar editor.
-- `shell/live/live-sheet.ts` and `shell/more-sheet.ts`: phone bottom sheets.
-- `shell/toast-host.ts` and `toast.service.ts`: toasts.
+- **`ui/confirm-dialog.ts`**: a native `<dialog>`. Its inputs are
+  `destructive` (default **true**), `dangerVariant` and `working` (which
+  locks the button while the command runs). `confirmed` fires on click. 24
+  uses in 14 files; `ui/controls.spec.ts` covers it.
+- **`sb-drawer`** (`ui/layout.ts`): 85vw wide at 640–1023 and 480px at
+  ≥1024. Below 640 it is already a **bottom sheet** (85dvh, drag handle,
+  80px drag-to-close, `.body.scrollTop` guard, `ViewportService`). Motion is
+  `sb-drawer-in/out`.
+- **`dashboard/trade-drawer.ts`** owns its own `<sb-drawer>`, projects a
+  `[drawer-header]`, and is mounted only while a trade is open.
+- **`ui/data-table/data-table.ts`**: its row drawer is **phone-only**
+  (`drawerRow() !== null && compact()`, a column dump). At ≥640px a row opens
+  no detail. `testing/reachability.ts` selects `sb-drawer.row-drawer`.
+- **`shell/toast.service.ts`** and `toast-host.ts`: kinds `info | warn |
+  error`, `show(message, kind, ms)`. Errors persist until dismissed, and a
+  click dismisses.
+- The shell docks the rail and, at ≥1024, the **live column**
+  (`aside.live-column`) on the right.
 
 ## Decisions
 
 | # | Decision | Rejected |
 |---|---|---|
-| D1 | Detail view by width: **≥1440px split view** (no overlay); **640–1439px refined right drawer**; **≤639px bottom sheet**. | A drawer at every width; a centred large modal (hides the list) |
-| D2 | **Tiered confirm:** normal actions click to confirm; destructive actions **press and hold for 1.2s**. | One click everywhere |
-| D3 | **Backdrop:** 6px blur plus dim; plain dim where `backdrop-filter` is unsupported. | Plain dim only |
-| D4 | **Toasts:** stacked bottom-right, typed by colour, halo on new alerts, countdown that pauses on hover, click opens the detail; on a phone, toasts sit at the top and swipe away. | Unchanged toasts |
+| D1 | Detail by width: **≥1440 split view** with the live column folded to a strip while a detail is open; **≥1920 split view beside the live column**; **640–1439 the existing drawer**; **<640 the existing bottom sheet**. (Partner, after the ux-designer panel.) | A 55/45 split beside the live column at 1440 (list too narrow); split only at ≥1920; detail in the live column's slot |
+| D2 | **Extend `sb-drawer`, don't fork it.** Widths, the phone sheet, drag-to-close and motion stay as today. | A new wrapper re-implementing the sheet |
+| D3 | **Hold-to-confirm** for destructive actions, with an accessible **two-step** path for keyboard and assistive tech. | One click everywhere; hold with no alternative |
+| D4 | Confirm keeps `destructive` and `dangerVariant` as styling and adds **`requireHold`** (explicit at every call site). | A `tier` input that duplicates `destructive` and flips its default |
+| D5 | Toasts keep `info`/`warn`/`error` (errors still persist) and add the v253 attention kinds, fed by `AttentionService`. | Replacing the kinds |
+| D6 | Blurred backdrop on fine-pointer devices only; a plain dim on touch and under `prefers-reduced-transparency`. | Blur everywhere (slow on low-end phones) |
 
-## 1. Detail view (`sb-detail`)
+## 1. Detail view
 
-One new component, `sb-detail`, wraps today's `sb-drawer` uses that show a
-**row's detail** (trade drawer, data-table row, calendar day, research
-ticker). Uses that are tools rather than detail (tab-bar editor, guide)
-stay on `sb-drawer` with the restyle only.
+### 1.1 The shared pieces
 
-- **≥1440px (`@include wide`):** the page lays out as list | detail
-  (55 / 45, the divider is draggable between 40% and 70% and remembered per
-  page in `localStorage`, try/catch). No scrim; both panes stay live; ↑/↓
-  in the list moves the selection and the detail follows. Esc closes the
-  detail and the list takes the full width.
-- **640–1439px:** right drawer, 480px wide (90vw max), with a blurred scrim,
-  a sticky header (ticker, side chip, ✕), a mini chart of the plan (v255's
-  trade chart in a compact mode; until v255 lands, today's chart), and
-  ←/→ to step to the previous or next row without closing.
-- **≤639px:** bottom sheet with a grab handle, opening to 90% height;
-  drag down to close, and swipe left/right to step through rows.
-- Focus moves into the detail on open and back to the row on close;
-  `aria-modal` only in the overlay forms.
+- **`sb-drawer` gains:**
+  - a sticky header slot, which already exists as `[drawer-header]` and is
+    now formalised for every user
+  - a `stepper` input (`{ hasPrev, hasNext }`) with `prev` and `next`
+    outputs, which render **visible ‹ › buttons** in the header (44px on
+    touch) and bind ←/→ while the drawer has focus
+  - the blurred scrim (D6)
+  - Widths, the phone sheet, drag-to-close and motion are unchanged.
+- **`SelectionModel`** (new, `ui/selection.ts`): one class holding
+  `ids: Signal<string[]>` and `selected: WritableSignal<string | null>`,
+  with `next()`, `prev()` and `clear()`. It also reports whether the
+  selected id has dropped out of `ids` (§1.4). Each page that opens a
+  detail creates one, so the list and its detail share the selection.
+- **`sb-split-host`** (new): a layout host. Below the split threshold it
+  renders the list plus an `sb-drawer` with the detail. At or above it,
+  it renders the list and the detail side by side as a **non-modal
+  region**: not a `<dialog>`, `role="region"`, labelled by the detail's
+  title, with no focus trap, so both panes stay live.
+
+### 1.2 Split view (≥1440)
+
+- **1440–1919:** opening a detail folds the live column into a 56px strip
+  showing icons and counts. Tapping the strip opens the live column as an
+  overlay sheet from the right; closing the detail restores it. The split
+  is list 60% / detail 40%, and the **list never goes below 720px**. If the
+  viewport can't give it 720px (window resized), the detail falls back to
+  the drawer.
+- **≥1920:** list, detail and live column side by side; nothing folds.
+- **Divider:** `role="separator"`, `aria-valuenow` (the list's percentage),
+  ←/→ moves it 5% when focused, a 44px hit area, and limits of 40–70%.
+  Fine pointer only; on coarse-pointer devices there is no divider and the
+  split is fixed at 60/40. The position is remembered per page in
+  `localStorage` (try/catch; default 60).
+- **Keyboard:** the list is a grid with `aria-activedescendant`; ↑/↓ moves
+  the selection and the detail follows. ←/→ are not used in split view, so
+  they don't collide with a row's own handlers. Esc closes the detail.
+
+### 1.3 Pages
+
+| Page | Today | Change |
+|---|---|---|
+| Dashboard trades + `trade-drawer.ts` | parent-owned drawer, mounted while open | the page wraps its list in `sb-split-host`; `trade-drawer.ts` becomes the detail content (keeps `[drawer-header]`) |
+| `sb-data-table` rows | phone-only drawer with a column dump | **new feature:** a `rowDetail` template input plus a `selection` input. When set, rows open the detail at every width through `sb-split-host`. `phoneTap='drawer'` and the `.row-drawer` class stay, so `reachability.ts` still finds it. Tables without `rowDetail` keep today's phone-only behaviour |
+| Calendar day, Research ticker | parent-owned drawer | wrap in `sb-split-host` |
+| Tab-bar editor, Guide, Gallery | tool drawers, not row detail | restyle only (blur scrim); no split |
+
+### 1.4 Edge states
+
+- When the selected row disappears while open (closed trade filtered out,
+  refresh), the detail shows "This item is no longer in the list" with a
+  Close button, and the stepper skips over it.
+- On first open, the detail shows the v253 shaped skeleton while it loads.
+  An error inside the detail uses v253's error state with Retry.
+- **Phone:** stepping uses the visible ‹ › buttons only. There is **no
+  swipe-to-step**, because it conflicts with horizontal scroll inside the
+  detail and with the OS back-swipe. Drag-down-to-close stays as today.
+
+### 1.5 Overlay accessibility
+
+The drawer and the sheet stay on today's path: `FocusTrap`, modal
+semantics, focus returned to the opening row, and the
+`DIALOG_CLOSING_EVENT` handling for hints. The split pane is the only
+non-modal path, described in §1.1.
 
 ## 2. Confirm dialog
 
-`confirm-dialog.ts` gains `tier: 'normal' | 'destructive'` (default
-`normal`).
-
-- **normal:** as today, restyled: blurred backdrop, v253 pop-in, Enter
-  confirms.
-- **destructive:** the confirm button becomes **Hold to <verb>**. Pressing
-  (pointer or Space) fills a bar over 1.2s; releasing early cancels and
-  empties it. Enter does nothing. Keyboard users hold Space. A screen-reader
-  label states "press and hold".
-- The plan classifies all 24 call sites. Destructive at minimum: restart
-  bot, clear log, delete anything, close a trade, reset settings. Each
-  call site's tier is listed in the plan with its reason.
+- **Inputs:** `destructive` and `dangerVariant` keep their meaning (copy
+  and styling). New: **`requireHold: boolean`**. A source-scan spec fails
+  any `<sb-confirm-dialog` without an explicit `[requireHold]`, so every
+  call site decides. The plan lists all 24 sites with their value and the
+  reason. `true` at minimum for: restart bot, clear log, delete anything,
+  close a trade, reset settings, killswitch.
+- **Focus:** on open, focus goes to **Cancel**. Enter activates whichever
+  button is focused, so Enter on Cancel cancels.
+- **`requireHold: false`:** as today, restyled. The confirm button
+  confirms on click, or on Enter when focused.
+- **`requireHold: true`:**
+  - **Pointer:** pressing fills a bar on the confirm button over 1.2s;
+    `pointerup`, `pointercancel` or `pointerleave` before the end cancels
+    and empties it.
+  - **Keyboard and assistive tech (two-step):** activating the button
+    (Enter, Space, or a screen-reader click) **arms** it. Its label becomes
+    "Confirm restart — press again" for 5s, announced via `aria-live`. A
+    second activation within 5s confirms; otherwise it disarms.
+  - Under reduced motion the fill bar is replaced by a stepped label (33%,
+    66%, done).
+  - Every timer is cleared on close (`onClosed`), so a closed dialog can
+    never emit `confirmed`. After confirming, `working` locks the button as
+    today.
+- Hit area ≥44px on touch for both buttons.
 
 ## 3. Backdrop and overlay shape
 
-- Scrim: `backdrop-filter: blur(6px)` plus `--scrim` (the existing 0.72
-  navy or graphite tint lowered to 0.45 when blur applies), via an
-  `@supports` fallback.
-- Overlays use `--panel-radius` (v252) on their open edges, and
-  `elevation(overlay)`.
-- Motion: v253's pop-in (dialog), drawer-in (right) and sheet-in (bottom),
-  with matching outs.
+- **Fine pointer (`@media (pointer: fine)`):** `backdrop-filter:
+  blur(6px)` plus the scrim lowered to 0.45 opacity.
+- **Touch, `prefers-reduced-transparency`, or no `backdrop-filter`
+  support:** plain dim at today's 0.72.
+- Overlays use v252's `--panel-radius` on their open edges and
+  `elevation(overlay)`. Motion is v253's tokens; reduced motion fades only.
 
 ## 4. Toasts
 
-- Position: bottom-right, stacked newest on top, max 4 visible (older ones
-  collapse into a "+N more" chip). Phone: top, full width minus 12px
-  gutters.
-- Types and edge colour: `alert` (accent, with the v253 halo ×3), `target`
-  (mint), `stop` (coral), `warn` (amber), `info` (muted).
-- A countdown bar along the bottom (6s default, 10s for target and stop);
-  hovering or focusing pauses it.
-- A toast with a target (alert id, trade id) opens `sb-detail` on click.
-- Phone: swipe right to dismiss.
+- **Kinds:**
+  - kept: `info`, `warn`, `error`; **errors still persist until
+    dismissed**
+  - added: `alert`, `fill`, `target`, `stop`, `gap`, `expired`, raised by
+    `AttentionService` (v253) whenever it records one of those events
+- `show(message, kind, ms?, target?)`. The new `target: { kind, id }` makes
+  the toast body open the detail; a visible **✕** dismisses. With no
+  target, a click on the body dismisses, as today.
+- **Every type has an icon and a text label** besides its edge colour. Each
+  edge colour meets 3:1 against the toast surface; the plan checks this with
+  the contrast gate.
+- **Timing:** `info` 8s; `alert`, `fill` and `expired` 12s; `target`,
+  `stop` and `gap` 15s. The row cue (v253) persists anyway. The countdown
+  bar pauses on hover, on focus, and while touched (resuming 2s after
+  release).
+- **Stacking:** at most 4 visible, newest on top. Older ones collapse into a
+  `+N more` **button** that expands the stack; it is reachable by keyboard
+  and touch.
+- **Position:** bottom-right on ≥640px. On a phone, top, full width minus
+  12px gutters, below `env(safe-area-inset-top)`, and hidden while a bottom
+  sheet is being dragged. Swipe right dismisses, besides the ✕.
+- **Announcement:**
+  - `info`, `warn` and `error` toasts use `role="status"` (error:
+    `role="alert"`)
+  - attention kinds don't announce themselves, because v253's live region
+    already did; no double announcement
 
 ## Tests
 
-- `sb-detail`: the layout switches at 639/640 and 1439/1440; split divider
-  limits and persistence (storage throws → default 55/45); ↑/↓ and ←/→
-  stepping at the list ends; Esc and focus return; sheet drag-to-close
-  threshold.
-- Confirm: normal confirms with click and Enter; destructive ignores Enter,
-  confirms only after 1.2s of holding, cancels on early release; Space-hold
-  works; the label is announced. A spec lists every call site's tier and
-  fails a new `sb-confirm-dialog` without an explicit `tier`.
-- Backdrop: the `@supports` fallback rule exists (style gate).
-- Toasts: stack cap and "+N more"; type colours; pause on hover and focus;
-  click opens the detail; swipe dismiss on touch.
-- v252's screenshot script at all three widths, with each overlay open.
+- `sb-split-host`:
+  - drawer below 1440, split at 1440 with the live column folded, split
+    beside the live column at 1920
+  - falls back to the drawer when the list would go under 720px
+  - non-modal: no `<dialog>`, no focus trap
+- `SelectionModel`: next and prev at the ends, a vanished selection, clear.
+- Divider: separator role and value, keyboard 5% steps, limits,
+  persistence (storage throws → 60), absent on coarse pointer.
+- `sb-drawer` stepper: ‹ › buttons and ←/→, 44px on touch. The existing
+  drawer and sheet specs (widths, 85dvh, 80px drag) pass unchanged.
+- `sb-data-table`: a `rowDetail` table opens the detail at every width; one
+  without it keeps phone-only behaviour; `reachability.ts` still finds
+  `.row-drawer`.
+- Confirm:
+  - initial focus on Cancel
+  - `requireHold=false` confirms on click and Enter on the button
+  - hold: confirms only after 1.2s; cancels on pointerup, pointercancel
+    and pointerleave
+  - two-step: arm, confirm within 5s, disarm after 5s
+  - no `confirmed` after close mid-hold
+  - the source-scan spec fails a missing `[requireHold]`
+  - the existing specs that click `confirmed` on a hold site (dashboard,
+    risk, trades, trade-detail, tuning, system; the plan lists them) move
+    to the two-step helper
+- Toasts:
+  - error still persists
+  - timings per kind
+  - pause on hover, focus and touch
+  - `+N more` reachable by keyboard
+  - body opens the target; ✕ dismisses
+  - safe-area top on phone
+  - no double announcement for attention kinds
+- Backdrop: blur only on fine pointer (style gate on the `@media` and
+  `@supports` rules).
+- **Layout audit** (`frontend/scripts/layout-audit.mjs`) at 390, 768, 1023,
+  1024, 1440 and 1920, each with a detail open and a dialog open. It checks
+  for no sideways scroll and for ≥44px targets on touch: hold button, ‹ ›,
+  ✕, divider and grab handle. The v252 screenshot script runs at the same
+  widths.
 
 ## Out of scope
 
-- Chart content inside the detail (v255).
+- Chart content inside the detail: v255 provides the compact trade chart.
 
 ## What follows
 
-v255 provides the compact trade chart that `sb-detail` embeds.
+v255 provides the compact trade chart the detail embeds.
+
+## Panel review
+
+Run 2026-11-26 on the spec as committed (560acd19).
+
+- ux-designer 1 (BLOCKING): split at 1440 beside rail + live column too narrow -- applied after partner decision (D1, §1.2: live column folds; ≥1920 side by side; 720px list floor)
+- ux-designer 2 (BLOCKING): hold-to-confirm has no accessible path -- applied (D3, §2 two-step, reduced-motion label)
+- ux-designer 3: swipe stepping conflicts; no visible controls -- applied (‹ › buttons, no swipe-to-step, toast ✕)
+- ux-designer 4: tablet drawer width and the 768/1024 states -- applied (existing 85vw/480 kept; audit widths)
+- ux-designer 5: focus trap, inert, roles, list semantics, key collisions -- applied (§1.2 keyboard, §1.5)
+- ux-designer 6: divider keyboard, hit area, touch -- applied (§1.2 divider)
+- ux-designer 7: toast stack, announcements, touch pause, timing, safe area -- applied (§4)
+- ux-designer 8: colour-only toast types; blur cost on phones -- applied (icons and labels, 3:1 check, D6)
+- ux-designer 9: layout audit and target sizes missing -- applied (Tests)
+- senior-engineer 1 (BLOCKING): `tier` duplicates `destructive` and flips its default -- applied (D4 `requireHold`, explicit everywhere)
+- senior-engineer 2 (BLOCKING): Enter/focus undefined; stale hold timer -- applied (§2 focus on Cancel, timers cleared on close, tests)
+- senior-engineer 3 (BLOCKING): drawer already is the phone sheet with its own widths -- applied (D2, extend `sb-drawer`; the spec's 90vw/90% values dropped)
+- senior-engineer 4 (BLOCKING): data-table detail is phone-only; reachability selector -- applied (§1.3 `rowDetail` as a new feature, `.row-drawer` kept)
+- senior-engineer 5: split needs a shared host and selection -- applied (`SelectionModel`, `sb-split-host`, §1.3)
+- senior-engineer 6: toast kinds, persistent errors, no target, click conflict -- applied (D5, §4)
+- senior-engineer 7: hold tests and the existing confirm specs -- applied (Tests)
+- senior-engineer 8: split pane must not be a `<dialog>`; second focus path -- applied (§1.1, §1.5)
