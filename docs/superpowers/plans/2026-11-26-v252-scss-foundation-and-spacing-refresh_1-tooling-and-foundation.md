@@ -1180,7 +1180,7 @@ git commit -m "feat(v252): breakpoint and mixin partials with compile tests (V25
 
 **Files:**
 - Rename: `frontend/src/styles.css` → `frontend/src/styles.scss`; `frontend/src/styles/{palette,tokens,motion,fonts}.css` → `frontend/src/styles/_{palette,tokens,motion,fonts}.scss`
-- Modify: `frontend/angular.json`, `frontend/src/app/ui/testing/resolve-token.ts`, `frontend/src/app/ui/testing/theme-tokens.ts` (comments), every `frontend/src/**/*.spec.ts` the sweep finds (brief §3 list: `motion-css`, `motion-home`, `all-sources`, `primitives`, `tokens`, `elevation`, `hit-area`, `contrast`, `fonts`, `long-press`, `register`, `spinner`, `stat-strip`, `stat-tile`, `text-styles`, `toast-host`, `button`, `trading-performance`, `trade-drawer`), `scripts/dev/dump_tokens.py`, `tests/dev/test_dump_tokens.py`, `tests/dev/test_vendored_fonts.py`, `tests/scripts/test_testrun_escalation.py`
+- Modify: `frontend/angular.json`, `frontend/src/app/ui/testing/resolve-token.ts`, `frontend/src/app/ui/testing/theme-tokens.ts` (comments), `frontend/src/app/ui/spacing.spec.ts` (walker filter only, Step 8b), every `frontend/src/**/*.spec.ts` the sweep finds (brief §3 list: `motion-css`, `motion-home`, `all-sources`, `primitives`, `tokens`, `elevation`, `hit-area`, `contrast`, `fonts`, `long-press`, `register`, `spinner`, `stat-strip`, `stat-tile`, `text-styles`, `toast-host`, `button`, `trading-performance`, `trade-drawer`), `scripts/dev/dump_tokens.py`, `tests/dev/test_dump_tokens.py`, `tests/dev/test_vendored_fonts.py`, `tests/scripts/test_testrun_escalation.py`
 - Create: `frontend/chart-harness/tokens.scss`; Modify: `frontend/chart-harness/index.html`, `frontend/chart-harness/README.md`, `frontend/.gitignore`
 - Modify (comment and doc cites only): the component `.ts` files, `frontend/src/index.html`, `frontend/proxy.conf.json`, `frontend/vitest.config.ts`, `frontend/scripts/v246-bar-alignment-check-lib.mjs`, `scripts/dev/select_tests.py`, `swingbot/admin/api_v1/trade_progress.py`, `tests/charts/test_chart_theme.py`, `docs/features/features-admin.md`, `docs/claude/document-conventions.md`
 
@@ -1310,10 +1310,15 @@ Expected: a count ≥ 1, and `tokens.css` absent from `git status` (ignored).
 Run each: `python scripts/dev/testrun.py file tests/dev/test_dump_tokens.py`, `... file tests/dev/test_vendored_fonts.py`, `... file tests/scripts/test_testrun_escalation.py`, `... file tests/charts/test_chart_theme.py`; then `python scripts/dev/dump_tokens.py --check`.
 Expected: all PASS; `--check` exits 0 (the resolved fixture is unchanged, content is byte-identical).
 
+- [ ] **Step 8b: Keep `spacing.spec.ts` seeing the tokens**
+
+`frontend/src/app/ui/spacing.spec.ts` walks `/\.(ts|css)$/`, so after the rename it no longer sees `styles/_tokens.scss` and reports every `var(--…)` as undefined. Change that one filter to `/\.(ts|css|scss)$/` here (controller fix, 2026-11-26) so this commit stays green. V252-5b still adds the minimum file count to it; it finds the filter already widened and leaves it.
+
 - [ ] **Step 9: Run the frontend readers**
 
 ```bash
 node frontend/scripts/ng-test.mjs frontend \
+  --include src/app/ui/spacing.spec.ts \
   --include src/app/ui/motion-css.spec.ts --include src/app/ui/motion-home.spec.ts \
   --include src/app/ui/all-sources.spec.ts --include src/app/ui/primitives.spec.ts \
   --include src/app/ui/tokens.spec.ts --include src/app/ui/elevation.spec.ts \
