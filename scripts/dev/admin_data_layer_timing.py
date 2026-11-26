@@ -179,6 +179,23 @@ CONTENT = "main.workspace sb-async .content"
 SEEN = "data-v249-seen"  # set on the old page's content before a step navigates
 FRESH = f"{CONTENT}:not([{SEEN}])"
 CONTENT_TIMEOUT_MS = 60_000
+# Of the nine Analytics tabs only Cancels renders sb-async, so the others are ready when an
+# element that exists only once the tab's data has arrived is visible. The elements are tag
+# scoped (a tab switch builds them anew), so they need no SEEN mark. A panel or a bare tab
+# is not enough: both mount before the data, and the waterfall always draws its total bar.
+_OVERVIEW = "sb-overview-tab:has(sb-histogram li) sb-time-series .plot"
+READY = {
+    "analytics-overview": _OVERVIEW,
+    "analytics-return-overview": _OVERVIEW,
+    "analytics-attribution": "sb-attribution-tab:has(sb-waterfall rect.bar:not([data-tone=total])) "
+                             "sb-heat-grid tbody tr",
+    "analytics-execution": "sb-execution-tab:has(sb-share-bar .seg) sb-override-fidelity-panel :is(dl.tiles, .empty)",
+    "analytics-edge": "sb-edge-tab:has(sb-line-chart path.series) sb-histogram li",
+    "analytics-pipeline": "sb-pipeline-tab sb-histogram li",
+    "analytics-tuning": "sb-tuning-tab sb-panel .panel",      # a form: usable as soon as it is drawn
+    "analytics-partials": "sb-partials-tab :is(.kpis, sb-empty-state .empty)",
+    "analytics-benchmark": "sb-benchmark-tab section.today",
+}
 QUIET_S = 1.5
 QUIET_CAP_S = 60.0
 IDLE_WINDOW_S = 60
@@ -228,7 +245,8 @@ class _Calls:
 
 # ---------------------------------------------------------------- browser side
 
-def _wait_quiet(page, calls: _Calls) -> None:
+def _wait_quiet(page, calls: _Calls) -> bool:
+    """Wait for QUIET_S without a call in flight; False if the cap leaves one still loading."""
     quiet_since, deadline = None, time.monotonic() + QUIET_CAP_S
     while time.monotonic() < deadline:
         page.wait_for_timeout(100)
@@ -237,7 +255,8 @@ def _wait_quiet(page, calls: _Calls) -> None:
         elif quiet_since is None:
             quiet_since = time.monotonic()
         elif time.monotonic() - quiet_since >= QUIET_S:
-            return
+            return True
+    return not calls.in_flight()
 
 
 def _act(page, base: str, step: str) -> str | None:
@@ -261,11 +280,11 @@ def _act(page, base: str, step: str) -> str | None:
     return before
 
 
-def _time_to_content(page, calls: _Calls, before: str | None) -> float | None:
+def _time_to_content(page, calls: _Calls, before: str | None, ready: str = FRESH) -> float | None:
     try:
         if before is not None:
             page.wait_for_function("u => location.href !== u", arg=before, timeout=CONTENT_TIMEOUT_MS)
-        page.locator(FRESH).first.wait_for(state="visible", timeout=CONTENT_TIMEOUT_MS)
+        page.locator(ready).first.wait_for(state="visible", timeout=CONTENT_TIMEOUT_MS)
     except Exception:  # noqa: BLE001 -- never rendered is recorded as None, never dropped
         return None
     return calls.now_ms()
@@ -273,13 +292,24 @@ def _time_to_content(page, calls: _Calls, before: str | None) -> float | None:
 
 def _measure(page, calls: _Calls, base: str, step: str) -> dict:
     calls.mark()
-    ttc = _time_to_content(page, calls, _act(page, base, step))
-    _wait_quiet(page, calls)
+    ttc = _time_to_content(page, calls, _act(page, base, step), READY.get(step, FRESH))
+    settled = _wait_quiet(page, calls)
     if step != "dashboard-idle-60s":
-        return {"ttc_ms": ttc, **calls.facts()}
+        return _load_row(ttc, settled, calls)
     calls.mark()                                      # the 60 s idle window starts once settled
     page.wait_for_timeout(IDLE_WINDOW_S * 1000)
     return {"ttc_ms": None, **calls.facts(), "idle_ms": IDLE_WINDOW_S * 1000}
+
+
+def _load_row(ttc: float | None, settled: bool, calls: _Calls) -> dict:
+    """A step that never rendered has no numbers: its counts would include whatever ran during
+    the timeout. A step still loading at the quiet cap has no idle time."""
+    if ttc is None:
+        return dict.fromkeys(FIELDS)
+    facts = calls.facts()
+    if not settled:
+        facts["idle_ms"] = None
+    return {"ttc_ms": ttc, **facts}
 
 
 def _guard_writes(context, aborted: list[int]) -> None:

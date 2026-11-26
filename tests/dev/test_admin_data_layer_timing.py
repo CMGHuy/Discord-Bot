@@ -273,3 +273,138 @@ def test_time_to_content_that_never_renders_is_none():
             raise TimeoutError
 
     assert t._time_to_content(Stuck(), t._Calls(), None) is None
+
+
+class _Loading(_Page):
+    """A page whose content wait starts API calls, as a real step does."""
+
+    def __init__(self, calls, url="http://h/insights/analytics", finish=True, renders=True):
+        super().__init__(url)
+        self.calls, self.finish, self.renders = calls, finish, renders
+
+    def wait_for_timeout(self, ms):
+        pass
+
+    def wait_for(self, state, timeout):
+        request = _Request("http://h/api/v1/risk")
+        self.calls.on_request(request)
+        if self.finish:
+            self.calls.on_finished(request)
+        if not self.renders:
+            raise TimeoutError
+
+
+class _Request:
+    method = "GET"
+
+    def __init__(self, url):
+        self.url = url
+
+    def sizes(self):
+        return {"responseBodySize": 700}
+
+
+@pytest.fixture
+def quick_quiet(monkeypatch):
+    monkeypatch.setattr(t, "QUIET_S", 0.0)
+    monkeypatch.setattr(t, "QUIET_CAP_S", 0.05)
+
+
+def test_every_analytics_step_but_cancels_waits_for_its_own_tabs_data():
+    analytics = {"analytics-overview", *t.TAB_STEPS}
+    assert set(t.READY) == analytics - {"analytics-cancels"}
+    for step, selector in t.READY.items():
+        tab = t.TAB_STEPS.get(step, "Overview").lower()
+        assert selector.startswith(f"sb-{tab}-tab"), step
+    assert t.READY["analytics-return-overview"] == t.READY["analytics-overview"]
+
+
+def test_attribution_is_not_ready_on_the_waterfalls_ever_present_total_bar():
+    assert "rect.bar:not([data-tone=total])" in t.READY["analytics-attribution"]
+
+
+@pytest.mark.parametrize("step", ["trades", "risk", "analytics-cancels", "analytics-edge", "analytics-overview"])
+def test_a_step_is_timed_on_its_ready_selector_or_the_fresh_content(step, quick_quiet):
+    calls = t._Calls()
+    page = _Loading(calls, url="http://h/dashboard")
+    t._measure(page, calls, "http://h", step)
+    assert ("content-wait", t.READY.get(step, t.FRESH)) in page.log
+
+
+def test_a_rendered_step_records_its_calls(quick_quiet):
+    calls = t._Calls()
+    row = t._measure(_Loading(calls, url="http://h/dashboard"), calls, "http://h", "risk")
+    assert row["ttc_ms"] is not None and row["idle_ms"] is not None
+    assert (row["requests"], row["api_bytes"]) == (1, 700)
+
+
+def test_a_step_that_never_renders_records_no_numbers_at_all(quick_quiet):
+    calls = t._Calls()
+    row = t._measure(_Loading(calls, url="http://h/dashboard", renders=False), calls, "http://h", "risk")
+    assert row == {"ttc_ms": None, "idle_ms": None, "requests": None, "api_bytes": None}
+
+
+def test_a_step_still_loading_at_the_quiet_cap_has_no_idle_time(quick_quiet):
+    calls = t._Calls()
+    row = t._measure(_Loading(calls, url="http://h/dashboard", finish=False), calls, "http://h", "risk")
+    assert row["ttc_ms"] is not None and row["idle_ms"] is None
+    assert (row["requests"], row["api_bytes"]) == (1, 0)
+
+
+def test_the_idle_window_keeps_its_counts_although_nothing_new_renders(quick_quiet):
+    class Refresh(_Loading):
+        def wait_for(self, state, timeout):
+            raise TimeoutError
+
+        def wait_for_timeout(self, ms):
+            if ms == t.IDLE_WINDOW_S * 1000:      # one refresh arrives inside the window
+                request = _Request("http://h/api/v1/live")
+                self.calls.on_request(request)
+                self.calls.on_finished(request)
+
+    calls = t._Calls()
+    row = t._measure(Refresh(calls, url="http://h/dashboard"), calls, "http://h", "dashboard-idle-60s")
+    assert row == {"ttc_ms": None, "idle_ms": t.IDLE_WINDOW_S * 1000, "requests": 1, "api_bytes": 700}
+
+
+def test_wait_quiet_says_whether_the_page_settled(quick_quiet):
+    calls = t._Calls()
+    page = _Loading(calls)
+    assert t._wait_quiet(page, calls) is True
+    calls.on_request(_Request("http://h/api/v1/risk"))
+    assert t._wait_quiet(page, calls) is False
+
+
+def test_the_write_guard_lets_reads_through_and_aborts_and_counts_everything_else():
+    class Route:
+        def __init__(self, method):
+            self.request, self.did = argparse.Namespace(method=method), []
+
+        def continue_(self):
+            self.did.append("continue")
+
+        def abort(self):
+            self.did.append("abort")
+
+    class Context:
+        def route(self, pattern, handler):
+            self.pattern, self.handler = pattern, handler
+
+    context, aborted = Context(), [0]
+    t._guard_writes(context, aborted)
+    assert context.pattern == "**/api/v1/**"
+    routes = [Route(m) for m in ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE")]
+    for route in routes:
+        context.handler(route)
+    assert [r.did for r in routes] == [["continue"]] * 2 + [["abort"]] * 4
+    assert aborted == [4]
+
+
+def test_an_unmeasured_number_is_left_out_of_the_median_and_shown_as_a_dash():
+    none = {"ttc": None, "idle": None, "requests": None, "api_bytes": None}
+    rows = [_row("risk", "phone", 1, **none), _row("risk", "phone", 2, ttc=300.0, idle=None),
+            _row("risk", "desktop", 1, **none)]
+    summary = t.summarise(rows)
+    assert [(r["width"], r["ttc_ms"], r["idle_ms"], r["requests"]) for r in summary] == [
+        ("phone", 300.0, None, 2), ("desktop", None, None, None)]
+    assert "| risk | 300 / — | — / — | 2 / — | 1000 / — |" in t.render_markdown(summary)
