@@ -151,3 +151,125 @@ def test_widths_arg_keeps_the_given_order_and_rejects_an_unknown_or_empty_list()
     for bad in ("tablet", "phone,tablet", "", " , "):
         with pytest.raises(argparse.ArgumentTypeError, match="widths must be from"):
             t.widths_arg(bad)
+
+
+ENV = "ADMIN_USERNAME=partner\nADMIN_PASSWORD=s3cret-value\n"
+
+
+def test_calls_count_only_api_gets_and_sum_their_bytes():
+    class Req:
+        def __init__(self, url, method="GET", size=500):
+            self.url, self.method, self._size = url, method, size
+
+        def sizes(self):
+            return {"responseBodySize": self._size}
+
+    calls = t._Calls(clock=iter([0.0, 0.1]).__next__)
+    api, post, stream = Req("https://h/api/v1/risk"), Req("https://h/api/v1/x", "POST"), Req("https://h/api/v1/events")
+    for req in (api, post, stream):
+        calls.on_request(req)
+    assert calls.in_flight() == 1
+    calls.on_finished(api)
+    assert calls.in_flight() == 0
+    assert calls.facts() == {"idle_ms": 100.0, "requests": 1, "api_bytes": 500}
+
+
+def test_main_refuses_production_inside_trading_hours(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text(ENV, encoding="utf-8")
+    ran = []
+    code = t.main(["--base-url", "https://bomeo-capital.com", "--out", str(tmp_path / "out")],
+                  runner=lambda *a: ran.append(a), env_path=env,
+                  now=datetime(2026, 12, 1, 15, 0, tzinfo=timezone.utc))
+    assert code == 2 and ran == []
+
+
+def test_main_runs_writes_the_summary_and_never_prints_credentials(tmp_path, capsys):
+    env = tmp_path / ".env"
+    env.write_text(ENV, encoding="utf-8")
+    seen = {}
+
+    def runner(args, credentials, rows_path):
+        seen["credentials"], seen["steps"] = credentials, args.steps
+        t.append_rows(rows_path, [_row("cold-dashboard", "phone", 1), _row("risk", "phone", 1)])
+
+    code = t.main(["--base-url", "http://localhost:5000", "--out", str(tmp_path / "out"), "--steps", "risk"],
+                  runner=runner, env_path=env)
+    assert code == 0
+    assert seen == {"credentials": ("partner", "s3cret-value"), "steps": ("cold-dashboard", "risk")}
+    assert "| risk |" in (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
+    printed = capsys.readouterr()
+    assert "s3cret-value" not in printed.out + printed.err
+
+
+class _Page:
+    """Records what a step does to the page, in order."""
+
+    def __init__(self, url="http://h/dashboard"):
+        self.url, self.log = url, []
+
+    def goto(self, url, **kwargs):
+        self.log.append(("goto", url))
+
+    def evaluate(self, script, arg):
+        self.log.append(("push" if "pushState" in script else "mark", arg))
+
+    def get_by_role(self, role, name, exact):
+        self.log.append(("tab", name))
+        return self
+
+    def click(self):
+        self.log.append(("click",))
+
+    def wait_for_function(self, script, arg, timeout):
+        self.log.append(("url-wait", arg))
+
+    def locator(self, selector):
+        self.log.append(("content-wait", selector))
+        return self
+
+    @property
+    def first(self):
+        return self
+
+    def wait_for(self, state, timeout):
+        assert state == "visible"
+
+
+def test_a_route_step_marks_the_old_content_before_it_navigates():
+    page = _Page()
+    assert t._act(page, "http://h", "trades") == "http://h/dashboard"
+    assert page.log == [("mark", [t.CONTENT, t.SEEN]), ("push", "/trades")]
+
+
+def test_a_tab_step_marks_the_old_content_before_it_clicks():
+    page = _Page("http://h/insights/analytics")
+    assert t._act(page, "http://h", "analytics-cancels") == "http://h/insights/analytics"
+    assert page.log == [("mark", [t.CONTENT, t.SEEN]), ("tab", "Cancels"), ("click",)]
+
+
+def test_a_step_already_on_its_route_neither_marks_nor_waits_for_a_new_url():
+    page = _Page("http://h/dashboard?mode=all")
+    assert t._act(page, "http://h", "dashboard-idle-60s") is None
+    assert page.log == []
+
+
+def test_the_cold_load_navigates_for_real_and_has_no_url_to_leave():
+    page = _Page("about:blank")
+    assert t._act(page, "http://h", "cold-dashboard") is None
+    assert page.log == [("goto", "http://h/dashboard")]
+
+
+def test_time_to_content_ignores_content_marked_as_the_old_page():
+    page, calls = _Page(), t._Calls(clock=iter([0.0, 0.25]).__next__)
+    assert t._time_to_content(page, calls, "http://h/trades") == 250.0
+    assert page.log == [("url-wait", "http://h/trades"), ("content-wait", t.FRESH)]
+    assert t.FRESH == f"{t.CONTENT}:not([{t.SEEN}])"
+
+
+def test_time_to_content_that_never_renders_is_none():
+    class Stuck(_Page):
+        def wait_for(self, state, timeout):
+            raise TimeoutError
+
+    assert t._time_to_content(Stuck(), t._Calls(), None) is None
