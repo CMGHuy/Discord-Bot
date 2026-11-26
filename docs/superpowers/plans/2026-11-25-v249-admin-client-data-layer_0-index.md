@@ -246,7 +246,8 @@ most two writers at once.
 
 | ID | Title | Part | Model | Files (C create, M modify) | Symbols for later tasks |
 |---|---|---|---|---|---|
-| V249-1 | Playwright measurement script (read-only, checkpointed) + pure-helper tests + production re-baseline after v250 | 1 | sonnet | C `scripts/dev/admin_data_layer_timing.py`, C `tests/dev/test_admin_data_layer_timing.py`, M `docs/superpowers/specs/2026-11-25-v249-admin-client-data-layer-design.md` (baseline section) | CLI `python scripts/dev/admin_data_layer_timing.py --base-url URL --out DIR [--runs 3] [--widths phone,desktop] [--steps …]`; JSONL rows `{step, width, run, ttc_ms, idle_ms, requests, api_bytes}` in `DIR/runs.jsonl`; `summarise(rows) -> list[dict]` (median per step × width); `STEPS` tuple of step names; `is_api_request(url: str) -> bool` |
+| V249-1 | Pure half of the measurement script: step tables, URL filter, checkpointed JSONL rows, summary + Markdown render, progress | 1 | sonnet | C `scripts/dev/admin_data_layer_timing.py`, C `tests/dev/test_admin_data_layer_timing.py` | `STEPS`, `TAB_STEPS`, `WIDTHS`, `is_api_request(url) -> bool`, `select_steps`, `widths_arg`, `off_hours`, `is_production`, `load_rows`, `append_rows`, `done_runs`, `pending_runs`, `summarise(rows) -> list[dict]`, `render_markdown`, `progress` |
+| V249-1b | Browser half: CLI, Playwright runner (read-only, checkpointed) + production re-baseline after v250 | 1 | sonnet | M `scripts/dev/admin_data_layer_timing.py`, M `tests/dev/test_admin_data_layer_timing.py`, M `docs/superpowers/specs/2026-11-25-v249-admin-client-data-layer-design.md` (baseline section) | CLI `python scripts/dev/admin_data_layer_timing.py --base-url URL --out DIR [--runs 3] [--widths phone,desktop] [--steps …]`; `main(argv=None, *, runner=None, env_path=None, now=None) -> int`; `run_browser(args, credentials, rows_path)` |
 | V249-2 | `/analytics/by-dimension?dims=` multi-dimension form: trades scoped once, per-block error, split the cc 33 handler | 1 | opus | M `swingbot/admin/api_v1/analytics.py`, M `tests/admin/test_api_v1_analytics.py`, M `scripts/dev/complexity_baseline.json` | Response envelope as in Global Constraints; helpers `_dimension_body(scoped: list[dict], scope, dim: str) -> dict`, `_dims_param() -> list[str] \| None`, `_multi_dimension_body(scoped, scope, dims: list[str]) -> dict` |
 | V249-3 | Delete the Dashboard `mode=today` client fallback (`loadToday`, `TodayFallback`) + extend the server `today` pin | 1 | sonnet | M `frontend/src/app/stores/dashboard.store.ts`, M `frontend/src/app/stores/dashboard.store.spec.ts`, M `frontend/src/app/workspaces/dashboard/dashboard.spec.ts`, M `tests/admin/test_api_v1_dashboard.py` | `resolveScoped()` takes no argument; `resolve()` / `load()` signatures unchanged |
 | V249-4 | Risk balance from the `/risk` body: delete `readBalance`, the `balance` slice and the `/dashboard` call | 1 | sonnet | M `frontend/src/app/stores/risk.store.ts`, M `frontend/src/app/stores/risk.store.spec.ts`, M `frontend/src/app/workspaces/risk/risk.spec.ts` | `RiskStore.accountBalance: Signal<number \| null>` = `finiteOrNull(data()?.account?.balance)` (no fallback) |
@@ -269,13 +270,16 @@ most two writers at once.
 
 | Part | File | Tasks | Scope |
 |---|---|---|---|
-| 1 | `2026-11-25-v249-admin-client-data-layer_1-baseline-and-server.md` | V249-1..V249-4 | Measurement script and re-baseline, the `dims=` server form, the Dashboard fallback deletion, Risk balance from `/risk` |
+| 1 | `2026-11-25-v249-admin-client-data-layer_1-baseline-and-server.md` | V249-1, V249-1b, V249-2, V249-3 | Measurement script and re-baseline, the `dims=` server form, the Dashboard fallback deletion |
+| 1b | `2026-11-25-v249-admin-client-data-layer_1b-risk-balance.md` | V249-4 | Risk balance from `/risk` (moved whole: part 1 passed 1500 lines after the V249-1 split) |
 | 2 | `2026-11-25-v249-admin-client-data-layer_2-page-memory-core.md` | V249-5..V249-9 | Cache service, interceptor, `PageLoader` + `startRoute`, stale-marking and clears, Dashboard participation |
 | 3 | `2026-11-25-v249-admin-client-data-layer_3-mark-analytics-poller.md` | V249-10..V249-13 | The "as of" mark, Attribution's one breakdown request, shared performance + skeleton check, the degraded poller |
 | 4 | `2026-11-25-v249-admin-client-data-layer_4-degraded-and-verification.md` | V249-14..V249-18 | Degraded wiring and indicator, goldens, swap preservation, the three-width UI check |
 
 ## Handoff
 
+- **Start gate confirmed by the partner (2026-11-26):** V249-1 and V249-1b may merge early; V249-2 onwards waits until v250 is deployed and the re-baseline is recorded.
+- V249-1b Step 7 (production re-baseline) needs Playwright run from the laptop between 23:15 and 07:00 UTC on a weekday.
 - Close-out (not a plan task): deploy, run V249-1's script off-hours
   against production, put the after-numbers into the spec's close-out commit
   (Goal 7), and check the removal condition (spec § 7: if return visits
