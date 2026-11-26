@@ -1,0 +1,120 @@
+"""The v249 measurement script: pure helpers, the off-hours guard and the
+restart checkpoint. The browser loop itself is exercised by the real
+re-baseline run (V249-1b), never here."""
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import sys
+from datetime import datetime, timezone
+
+import pytest
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts" / "dev"))
+import admin_data_layer_timing as t  # noqa: E402
+
+
+def _row(step, width="phone", run=1, ttc=100.0, idle=200.0, requests=2, api_bytes=1000):
+    return {"step": step, "width": width, "run": run, "ttc_ms": ttc, "idle_ms": idle,
+            "requests": requests, "api_bytes": api_bytes}
+
+
+def test_is_api_request_counts_api_v1_but_not_the_stream_or_assets():
+    assert t.is_api_request("https://bomeo-capital.com/api/v1/dashboard?mode=all")
+    assert t.is_api_request("http://localhost:5000/api/v1/analytics/by-dimension?dim=strategy")
+    assert not t.is_api_request("https://bomeo-capital.com/api/v1/events")
+    assert not t.is_api_request("https://bomeo-capital.com/app/main.js")
+    assert not t.is_api_request("https://bomeo-capital.com/api/v2/dashboard")
+
+
+def test_steps_walk_the_spec_sequence():
+    assert t.STEPS[:5] == ("cold-dashboard", "trades", "back-to-dashboard", "risk", "analytics-overview")
+    for label in ("attribution", "execution", "edge", "pipeline", "tuning", "partials", "cancels", "benchmark"):
+        assert f"analytics-{label}" in t.STEPS
+    assert t.STEPS[-2:] == ("analytics-return-overview", "dashboard-idle-60s")
+    assert len(set(t.STEPS)) == len(t.STEPS)
+    assert t.TAB_STEPS["analytics-return-overview"] == "Overview"
+    assert t.TAB_STEPS["analytics-cancels"] == "Cancels"
+    assert t.WIDTHS == {"phone": (390, 844), "desktop": (1440, 900)}
+
+
+def test_select_steps_adds_the_prerequisites_and_keeps_step_order():
+    assert t.select_steps("risk") == ("cold-dashboard", "risk")
+    assert t.select_steps("analytics-cancels,trades") == (
+        "cold-dashboard", "trades", "analytics-overview", "analytics-cancels")
+
+
+def test_select_steps_rejects_an_unknown_name():
+    with pytest.raises(argparse.ArgumentTypeError, match="unknown step"):
+        t.select_steps("cold-dashboard,warp-drive")
+
+
+def test_summarise_takes_the_median_per_step_and_width_in_step_order():
+    rows = [
+        _row("risk", "desktop", 1, ttc=300), _row("risk", "desktop", 2, ttc=100), _row("risk", "desktop", 3, ttc=200),
+        _row("cold-dashboard", "phone", 1, ttc=None, idle=50), _row("cold-dashboard", "phone", 2, ttc=40, idle=70),
+        _row("risk", "phone", 1, ttc=10),
+    ]
+    summary = t.summarise(rows)
+    assert [(s["step"], s["width"]) for s in summary] == [
+        ("cold-dashboard", "phone"), ("risk", "phone"), ("risk", "desktop")]
+    assert summary[2]["ttc_ms"] == 200 and summary[2]["runs"] == 3
+    assert summary[0]["ttc_ms"] == 40          # a None (never rendered) is left out of the median
+    assert summary[0]["idle_ms"] == 60
+
+
+def test_summarise_reports_none_when_no_run_rendered():
+    assert t.summarise([_row("risk", ttc=None)])[0]["ttc_ms"] is None
+
+
+def test_render_markdown_puts_phone_then_desktop_in_each_cell():
+    table = t.render_markdown(t.summarise([_row("risk", "desktop", ttc=20), _row("risk", "phone", ttc=10)]))
+    assert "| risk | 10 / 20 | 200 / 200 | 2 / 2 | 1000 / 1000 |" in table
+    assert t.render_markdown(t.summarise([_row("risk", ttc=None)])).count("| — |") == 1
+
+
+def test_done_runs_needs_every_selected_step_and_pending_skips_them():
+    steps = ("cold-dashboard", "risk")
+    rows = [_row("cold-dashboard", "phone", 1), _row("risk", "phone", 1), _row("cold-dashboard", "desktop", 1)]
+    done = t.done_runs(rows, steps)
+    assert done == {("phone", 1)}
+    assert t.pending_runs(done, ("phone", "desktop"), 2) == [("desktop", 1), ("phone", 2), ("desktop", 2)]
+
+
+def test_append_then_load_round_trips_and_skips_a_line_cut_off_by_a_crash(tmp_path):
+    path = tmp_path / "runs.jsonl"
+    t.append_rows(path, [_row("risk")])
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write('{"step": "tra')
+    assert t.load_rows(path) == [_row("risk")]
+    assert t.load_rows(tmp_path / "missing.jsonl") == []
+
+
+@pytest.mark.parametrize("when, ok", [
+    ("2026-12-01T23:20:00", True),    # Tuesday, after the US close
+    ("2026-12-01T22:40:00", False),   # the nightly jobs
+    ("2026-12-02T06:59:00", True),
+    ("2026-12-02T07:00:00", False),
+    ("2026-12-05T01:00:00", False),   # Saturday
+])
+def test_off_hours_window(when, ok):
+    assert t.off_hours(datetime.fromisoformat(when).replace(tzinfo=timezone.utc)) is ok
+
+
+def test_is_production_reads_the_host_only():
+    assert t.is_production("https://bomeo-capital.com")
+    assert t.is_production("https://www.bomeo-capital.com/")
+    assert not t.is_production("http://localhost:5000")
+
+
+def test_progress_is_a_whole_percent():
+    assert t.progress(1, 6) == "16%" and t.progress(6, 6) == "100%" and t.progress(0, 0) == "100%"
+
+
+def test_widths_arg_keeps_the_given_order_and_rejects_an_unknown_or_empty_list():
+    assert t.widths_arg("desktop, phone") == ("desktop", "phone")
+    for bad in ("tablet", "phone,tablet", "", " , "):
+        with pytest.raises(argparse.ArgumentTypeError, match="widths must be from"):
+            t.widths_arg(bad)
