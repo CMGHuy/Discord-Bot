@@ -1,22 +1,26 @@
-# v253 — Motion, attention glow and loading states: smooth transitions, glow only where you must look, never a blank table
+# v253 — Motion, attention glow and loading states: smooth transitions, persistent cues for real-money events, never a blank table
 
 **Version:** ui 1.51.0 · bot 2.20.2
-**Bump:** ui minor
+**Bump:** ui minor, bot patch
 **Edge:** none (integrity)
 **Screen:** exempt (integrity)
 **Panel:** ux-designer, senior-engineer, veteran-trader
 
 `Edge: none (integrity)`: no trading rule changes. `Bump: ui minor`: every
-page enters, switches tabs, loads and signals events differently.
+page enters, switches tabs, loads and signals events differently. `Bump: bot
+patch`: only if §2.4 finds a lifecycle event the client can't see yet. In that
+case a read-only field is added to an existing payload, with no
+trader-facing behaviour change.
 
 Panel choice: `veteran-trader` replaces the Admin UI default
-`financial-advisor` because the glow vocabulary decides which trading events
-(new alert, target, stop, near stop, stale price) pull the eye. Whether that
-ranking matches what a trader acts on is that seat's lens. `senior-engineer`
-replaces `staff-engineer`: the work is component code, not seams.
+`financial-advisor` because the attention vocabulary decides which
+real-money events (fills, stops, targets, gaps, expiries) pull the eye.
+`senior-engineer` replaces `staff-engineer`: the work is component code, not
+seams.
 
 Second of four specs (v252 → **v253** → v254 → v255). **Depends on v252**:
-keyframes and mixins are written in its SCSS partials. Mockups (animated):
+keyframes and mixins are written in its SCSS partials, and its gates
+compile SCSS before parsing. Mockups (animated):
 `.superpowers/brainstorm/1313-1795703652/content/motion-glow-loading.html`.
 
 ## Why
@@ -24,130 +28,259 @@ keyframes and mixins are written in its SCSS partials. Mockups (animated):
 The partner asked for "more smooth transitions, better loading state
 indication, glowing to catch attention". v195 (Graphite) deliberately removed
 the page entrance, the panel stagger, the hover lift, the primary-button glow
-and the ambient drift, keeping only motion that carries information. The
-partner chose **"purposeful richer"**: bring transitions back and add a glow,
-but only on events that need attention. Nothing loops without a reason, and
-hover and buttons never glow.
+and the ambient drift. The partner chose **"purposeful richer"**: bring
+transitions back, and add attention cues only for events that need action.
+Nothing loops without a reason; hover and buttons never glow.
 
-The partner also asked to **remove the Motion switch** (On/Reduced/Off in the
-profile menu, v168) and to always run motion (brainstorm 2026-11-26).
+The partner asked to **remove the in-app Motion switch** (On/Reduced/Off,
+v168) and run motion always. After the panel, the partner also approved
+honouring the operating system's "reduce motion" setting in CSS only (D1).
 
 ## Decisions
 
 | # | Decision | Rejected |
 |---|---|---|
-| D1 | Motion is always on. The Motion control, `MotionService`'s modes and every `[data-motion=…]` rule are deleted. `--motion-scale` stays at 1 and is removed in this spec's last part once nothing reads it. | Keep the switch; follow the OS reduce-motion setting |
-| D2 | One glow shape: **halo ×3 then rest** (an expanding ring, 3 pulses over ~5s, then a dot that stays until the item is opened). | Breathing edge until seen (nags, noisy in bulk); light sweep (easy to miss) |
-| D3 | Glow vocabulary: the four events in §2 and nothing else. | Glowing buttons or hover states |
-| D4 | Loading: **shaped shimmer skeleton plus top progress bar** for first loads; **refresh in place** (old data stays, small spinner, an "updated Ns ago" chip) for every later load. | Today's generic pulse bars; skeleton on every poll |
-| D5 | Page enter uses the **View Transitions API** via Angular's `withViewTransitions()`; panel fade-up stagger is CSS. | `@angular/animations` (deprecated path in Angular 21, heavier) |
+| D1 | **No in-app Motion switch.** Motion is on for everyone, **except** that a CSS-only `@media (prefers-reduced-motion: reduce)` block drops movement: slides, fade-up, count-up, view transition, shimmer sweep and halo expansion. Opacity and colour changes stay. (Partner, 2026-11-26, after the ux-designer panel.) | Keep the switch; ignore the OS setting |
+| D2 | **Halo ×3 then rest** for a *new* alert. **Real-money events persist until the position is opened** (§2). | A 10s glow that fades (panel: a stop missed while away is a lost alert); breathing edge on everything; light sweep |
+| D3 | Every attention cue carries a **text chip** besides its colour (`TP1`, `STOP`, `NEAR`, …), so no cue is colour-only. | Colour-only rings |
+| D4 | Loading: **shaped skeleton plus top progress bar** for first loads; **refresh in place** for later loads, built by extending `sb-async`, not replacing it. | Today's pulse bars; a skeleton on every poll |
+| D5 | Page enter via `withViewTransitions()`, **skipped for background refreshes**. | `@angular/animations` |
+| D6 | **Stale depends on the session.** A price is stale only while the US market is open; when it's closed, rows show `MARKET CLOSED` once in the panel header and are not dimmed. | Stale at 2 × the poll interval regardless (panel: permanent weekend noise) |
 
-## 1. Motion tokens
+## 1. Motion tokens and the reduced-motion block
 
 `_tokens.scss` keeps `--dur-instant` 90ms, `--dur-ui` 120ms, `--dur-base`
 160ms and `--dur-slow` 260ms, and adds:
 
 - `--dur-enter: 450ms`: page and panel entrance.
 - `--dur-glow: 1600ms`: one halo pulse.
-- `--stagger: 60ms`: delay between sibling panels, capped at 5 steps
-  (300ms), so a long page never waits.
-- `--ease-out` stays. `--ease-spring` is kept for the pop-in.
+- `--stagger: 60ms`, capped at 5 steps (300ms).
 
-All new animations move only transform, opacity, filter, clip-path and
-background-position (v168's rule, kept).
+Animations move only transform, opacity, filter, clip-path and
+background-position, with **two named exceptions**, each confined to
+`_motion.scss`:
 
-## 2. Attention glow
+- glow rings animate `box-shadow`
+- list removal collapses height via `grid-template-rows: 1fr → 0fr`
 
-Mixins in `_mixins.scss`, keyframes in `_motion.scss`:
+`@media (prefers-reduced-motion: reduce)` lives once in `_motion.scss`. It
+sets the transform-based keyframes to `none`, makes the halo a static 2px
+ring, and leaves fades and colour flashes as they are. The TypeScript side
+reads it through `MotionService.animate` (§1.1).
 
-| Event | Where | Look | Duration |
-|---|---|---|---|
-| New alert, new open position | the row or card, the live dock, the toast (v254) | accent halo ×3, then an accent dot until the item is opened or the row is clicked | 3 × `--dur-glow` |
-| Target hit (TP1, TP2) | position row, live dock | mint (`--pos`) glow ring, steady for 10s, then fades out over 1s | 11s |
-| Stop hit | position row, live dock | coral (`--neg`) glow ring, steady for 10s, then fades out | 11s |
-| Near stop: price within 0.25R of the stop | position row | steady 1px coral edge, no pulse, for as long as the condition holds | while true |
-| Stale price: older than 2 × the poll interval | price cell and its row | **not a glow**: the row dims to 0.55 opacity, gets a dashed border and a `STALE <age>` amber chip | while true |
+### 1.1 Removing the Motion switch (the real footprint)
 
-Rules:
+The switch is wired through about 154 references in 21 files (measured
+2026-11-26; the plan re-derives the list at its first task). Among them:
 
-- "Seen" state for the dot is per browser, in `localStorage` under one key
-  (a set of alert ids, pruned to the last 500), wrapped in try/catch.
-  Without storage the dot simply shows until reload.
-- At most **three halos run at once**. A fourth event queues and starts
-  when one ends, so a burst of alerts never turns into a light show.
-- The near-stop threshold reads the plan's stop and entry. A plan without a
-  stop never shows it, never treating the stop as zero (the plan-lines rule from SR36).
-- The glow is applied by one attribute directive, `sbAttention`
-  (`'new' | 'target' | 'stop' | 'near-stop' | 'stale'`), so no component
-  writes glow CSS itself. A gate fails any `box-shadow` animation outside
-  `_motion.scss`.
+- `shell.ts` (writes `dataset.motion`)
+- `profile-menu.ts` (the control)
+- `confirm-dialog.ts`, `layout.ts`, `flash.ts` (`mode() === 'off'`),
+  `count-up.ts` (`motion.full()`) and `draw-in.ts`
+- `index.html` (`data-motion=pending`)
+- `tokens.css` / `motion.css`
+- `motion-css.spec.ts`, `tokens.spec.ts` and `test-setup.ts`
 
-## 3. Loading states
+Order of removal, each step green:
 
-`sb-async` (today: pulsing bars, v186) becomes:
+1. `MotionService` shrinks to one read-only signal, **`animate`**: true
+   unless `matchMedia('(prefers-reduced-motion: reduce)')` matches (it
+   re-reads on change). `mode()`, `full()` and the stored preference go.
+   Every caller moves to `animate()`.
+2. **Test default:** `test-setup.ts` provides `animate = false`, so specs
+   still read final text synchronously after one `detectChanges`, as they
+   do today under Off. A spec that tests motion itself overrides it to
+   true.
+3. The profile-menu control, the stored preference and `index.html`'s
+   `data-motion` go. The `[data-motion=…]` rules in `_motion.scss` become the
+   single `prefers-reduced-motion` block.
+4. **Last:** `--motion-scale` is deleted once nothing reads it (`async.ts`
+   and the duration tokens read it today); the duration tokens become plain
+   values.
 
-- **First load:** a 3px indeterminate progress bar at the top of the panel
-  (accent, soft glow) plus a **shaped skeleton**. The caller passes a shape:
-  `table(rows, cols)`, `kpis(n)`, `chart`, `list(n)` or `text(lines)`. The
-  skeleton shimmers (a background-position sweep, 1.4s, linear). Its size
-  matches the loaded content, so the layout doesn't jump when data arrives
-  (CLS ≈ 0 is checked in the screenshot run).
-- **Refresh** (data already shown): the data stays. The panel header shows a
-  12px spinner and an `updated 40s ago` chip; rows whose values changed
-  flash as today. The table never blanks.
-- **Error after data:** the old data stays dimmed, and an inline amber bar
-  shows the error with a Retry button. Error with no data: today's error
-  state with Retry.
-- **Route change:** the shell's route spinner becomes the same top progress
-  bar, on the shell's top edge.
-- **v249 overlap:** v249 (client data layer) adds page memory and an "as of"
-  mark. This spec's refresh chip **is** that mark's visual. If v249 lands
-  first, this spec restyles its mark. If this spec lands first, v249 reuses
-  the chip. The plan checks v249's state at its first task.
+## 2. Attention cues
 
-All 27 `sb-async` call sites get a `shape`. A gate fails an `sb-async`
-without one.
+### 2.1 The vocabulary
+
+| Event | Look | Lasts until |
+|---|---|---|
+| New alert | accent halo ×3 (`--dur-glow` each), then an accent dot labelled "new" | the alert is opened |
+| Entry filled | steady accent ring + `FILLED` chip (stop and targets are now live) | the position is opened |
+| Target hit (TP1, TP2) | steady mint ring + `TP1`/`TP2` chip (TP1 usually means moving the resting stop) | the position is opened |
+| Stop hit | steady coral ring + `STOP` chip | the position is opened |
+| Gapped through stop | steady coral ring + `GAP −1.4R` chip with the **realised R** (filled at the open, beyond the stop) | the position is opened |
+| Plan expired or invalidated | steady amber ring + `EXPIRED` chip (cancel the resting order) | the plan is opened |
+| Near stop: open position, fresh price, price within **≤ 0.25R** of the stop (inclusive) | steady 2px coral edge + `NEAR` chip, no pulse | the condition ends |
+| Stale price: market open and price older than 2 × the poll interval | row dims to 0.55 opacity, dashed border, amber `STALE 3m` chip | the price is fresh or the market closes |
+| Market closed | one `MARKET CLOSED` chip in the panel header; rows not dimmed | the market opens |
+
+Hover, buttons and anything else never glow. The ring width is 2px
+everywhere, so it is visible on a phone.
+
+### 2.2 Rules
+
+- **One injectable, `AttentionService`** (root), owns the seen-store, the
+  queue and the event-to-kind mapping. Components use the `sbAttention`
+  directive (`kind` input) and write no glow CSS.
+- **Seen-store:** `localStorage`, one key, a set of
+  `<kind>:<id>` entries (alert, trade or plan id), pruned to the last 500.
+  An entry is written **when the item is opened** (row click, detail open),
+  never on render. It syncs across tabs via the `storage` event. It is
+  **per browser**: a phone and a desktop each track their own "seen", and
+  the spec says so in the Guide. Every access is wrapped in try/catch;
+  without storage, cues show until reload. The plan verifies that the ids
+  used are unique across bot restarts.
+- **Halo queue:** at most three halos animate at once, and only on rows
+  **inside the viewport** (IntersectionObserver). An event whose row is off
+  screen starts its halo when the row scrolls in. Meanwhile the panel header
+  shows a count chip (`2 new ↓`) that scrolls to the first one when tapped.
+  Priority when the queue is full: stop and gap > target > fill > expired >
+  new.
+- **Screen readers:** one `aria-live="polite"` region in the shell announces
+  each event once ("NVDA stop hit, −1.0R"); stop and gap use
+  `aria-live="assertive"`. Dots and chips carry text, never colour alone.
+- **Near stop** reads the plan's stop and entry. With no stop, or a stale
+  price, it never shows.
+- The session state comes from the existing `MarketStatus` the client
+  already receives; no new clock logic in the browser.
+
+### 2.3 Gate
+
+The v252 compile-then-parse gate (extended in `motion-css.spec.ts`) fails any
+`box-shadow` or `grid-template-rows` animation outside `_motion.scss`, and
+any `[sbAttention]` kind not in the vocabulary.
+
+### 2.4 Event sources
+
+The plan's first task maps each event in §2.1 to the client field it reads:
+position status, lifecycle fields, exit reason and the fill price versus the
+stop for gaps. An event with no client-visible source gets a read-only field
+on the existing payload (the bot patch above), never a new endpoint.
+
+## 3. Loading states (extending `sb-async`)
+
+`sb-async` (`ui/async.ts`) already has a `shape` input (`table` | `panel` |
+`figure` | `tiles`, default `table`), an `asyncInputs` helper that reports
+`loading = false` whenever data is on screen, and a `staleAsOf` badge for
+error-with-data. This spec **extends** it:
+
+- **`shape` becomes required** (the `'table'` default is removed). It keeps
+  its four values and gains a `size` input (`rows`/`cols` for table, `n` for
+  tiles) so the skeleton matches the content's size. A source-scan
+  assertion in `async-coverage.spec.ts` fails an `<sb-async` without
+  `shape`. The call-site count comes from that spec (26 non-spec uses on
+  2026-11-26).
+- **First load:** a 3px indeterminate top bar (accent, soft glow) plus the
+  shaped skeleton, which shimmers (background-position sweep, 1.4s). Under
+  reduced motion it is a static tint with no sweep.
+- **Refresh:** `asyncInputs` gains **`refreshing`** (loading while data is
+  on screen), and `sb-async` a `refreshing` input. The data stays. The panel
+  header shows a 12px spinner and an `as of 14:32:05` chip carrying the
+  **price time** (the payload's `as_of` or quote time), never the fetch
+  time. On phone the chip wraps under the panel title, never beside it.
+  Rows whose values changed flash as today.
+- **Error after data:** the existing `staleAsOf` badge becomes this chip in
+  amber, and an inline bar below the header shows the error with a Retry
+  button (44px tall on touch). It has `role="alert"`. The data stays
+  dimmed. Error with no data: today's error state with Retry.
+- **Route change:** the shell's route spinner becomes the same top bar on
+  the shell's top edge. It has its own `view-transition-name`, so the
+  view-transition snapshot doesn't freeze it (§4).
+- **v249 overlap:** v249 adds an "as of" mark for remembered pages. The
+  refresh chip **is** that mark's visual. Whichever lands second adapts to
+  the other; the plan checks v249's state at its first task.
 
 ## 4. Transitions
 
 | Transition | Behaviour |
 |---|---|
-| Page enter | `withViewTransitions()` cross-fades the old route out. The new route's panels fade up 8px over `--dur-enter`, `--stagger` apart (max 5 steps). |
-| Tab and segment switch | The active pill slides to the new tab (transform on one indicator element, `--dur-slow`); the new content slides in 16px from the side of travel and fades in. |
-| List insert | A new row slides down 6px from above with a brief mint tint (600ms). It also gets the new-alert halo when it is an alert or position. |
-| List remove | The row fades and its height collapses (`--dur-slow`), so rows below move up smoothly instead of jumping. |
-| Value change | KPI numbers and R values count from the old value to the new one over 600ms (tabular numerals, no width jump), with a soft mint or coral text glow that fades. Today's cell price flash stays as is. |
+| Page enter | `withViewTransitions({ onViewTransitionCreated })` cross-fades routes. The hook calls `skipTransition()` for background refreshes (`RouteLoadingService.isBackgroundRefresh`) and for same-URL reloads (`onSameUrlNavigation: 'reload'` stays). New-route panels fade up 8px over `--dur-enter`, `--stagger` apart, capped at 5 steps. |
+| Tab and segment switch | The active pill slides to the new tab (one indicator, transform, `--dur-slow`). The new content slides 16px (12px on phone) from the side of travel inside a container with `overflow: clip`, so the page never widens. |
+| List insert | A new row slides down 6px with a brief mint tint (600ms), plus its attention cue if it has one. |
+| List remove | The row fades, and its height collapses via `grid-template-rows` (named exception, §1). |
+| Value change | The existing `count-up` directive (`ui/motion/count-up.ts`) is kept as is: 900ms, counting from 0 only on a fresh route claim (`count-first`), and easing from the old value on later changes (`count-change`). Its tie to `RouteEntryService` is untouched. Added on `count-change` only: a soft mint or coral `text-shadow` that fades over the same 900ms. The cell price flash stays. |
 
-Phone: the same transitions; tab content slides 12px. Every transition ends
-in its final state if the element is removed mid-animation (no stuck
-`will-change`).
+Every animation ends in its final state if its element is removed or
+re-rendered mid-animation: no stuck `will-change`, no half-faded row.
 
 ## Tests
 
-- `sbAttention`: each kind sets the right class; the halo ends after three
-  pulses; the dot clears when opened; the 3-halo cap queues the fourth event;
-  near-stop is hidden when the stop is null; stale toggles at exactly 2 ×
-  the poll interval.
-- Seen-store: works without `localStorage` (the accessor throws); prunes at
-  500.
-- `sb-async`: each shape renders the right skeleton; refresh keeps the data
-  and shows the chip; error-after-data keeps the data; the shape gate fails
-  a missing shape.
-- Count-up: starts from the old value, lands exactly on the new one, and
-  handles null to number and number to null without animating from zero.
-- Motion switch removal: no `data-motion` attribute, no `MotionService`
-  mode, profile menu without the control; the gates from v168 are updated
-  to the new single mode.
-- The v252 screenshot script runs at all three widths after each part, with
-  animations frozen at their end state (`animation-play-state` via an
-  injected style) so shots are comparable.
+- `MotionService.animate`: follows `prefers-reduced-motion`, including a
+  change while running; the test default is false; no `mode()` remains (a
+  source-scan assertion).
+- Reduced-motion block: the compiled CSS contains it, and it removes every
+  transform keyframe while keeping the fades (style gate).
+- `AttentionService` and `sbAttention`:
+  - each kind sets its class and chip
+  - the halo ends after three pulses
+  - persistent kinds stay until opened; the seen entry is written on open,
+    not on render
+  - storage that throws, the 500 prune, and cross-tab sync
+  - the queue cap of 3 with priority order
+  - off-screen events wait and are counted in the header chip
+  - the live-region text, and assertive for stop and gap
+- Near stop: shown at exactly 0.25R, hidden just above it; hidden with a
+  null stop and with a stale price.
+- Stale versus closed: no STALE while the market is closed; the
+  MARKET CLOSED chip appears; STALE at exactly 2 × the poll interval while
+  open.
+- Gap: the chip shows the realised R from the fill price.
+- `sb-async`:
+  - every shape and size renders the right skeleton
+  - `refreshing` keeps the data and shows the chip with the price time
+  - error-after-data keeps the data and shows Retry and `role="alert"`
+  - `async-coverage.spec.ts` fails a missing `shape`
+- View transitions: skipped for background refreshes and same-URL reloads;
+  the top bar keeps animating during a transition.
+- Count-up: the existing specs still pass unchanged; the text glow appears
+  on `count-change` only.
+- Stagger: capped at 5 steps. Removal mid-animation leaves the final state.
+- **Layout:** `frontend/scripts/layout-audit.mjs` at 390, 820, 1023, 1024
+  and 1440. It runs once with animations frozen at their end state, and
+  once **mid-transition** (tab slide, list insert, page enter) to check for
+  sideways overflow while moving. The v252 screenshot script runs at the
+  same widths.
 
 ## Out of scope
 
-- Dialog, drawer, sheet and toast motion: v254 (it reuses this spec's glow
-  and tokens).
+- Dialog, drawer, sheet and toast motion: v254, which reuses `sbAttention`
+  and these tokens.
 - Chart draw-in and the live price pill: v255.
+- Earnings or OPEX entering an open position's holding window. The
+  veteran-trader seat asked for it; it is a separate event source with a
+  `fundamental-analyst` review, and a candidate for its own spec.
 
 ## What follows
 
-v254 builds the overlays on these tokens and the `sbAttention` directive.
+v254 builds the overlays and typed toasts on `AttentionService`.
+
+## Panel review
+
+Run 2026-11-26 on the spec as committed (a73b75a6).
+
+- ux-designer 1 (BLOCKING): always-on motion with no reduced-motion fallback -- applied after partner decision (D1, §1: CSS-only `prefers-reduced-motion`, no in-app switch)
+- ux-designer 2: target/stop/near-stop cues colour-only, 1px edge -- applied (D3 chips, 2px rings)
+- ux-designer 3: no text alternative or live announcement -- applied (§2.2 screen readers)
+- ux-designer 4: halo cap may queue off-screen events -- applied (viewport-only halos, header count chip)
+- ux-designer 5: refresh chip on phone headers -- applied (wraps under the title)
+- ux-designer 6: Retry target and announcement -- applied (44px, `role="alert"`)
+- ux-designer 7: height collapse and box-shadow break transform-only rule -- applied (two named exceptions in §1)
+- ux-designer 8: tab slide may widen page on phone -- applied (`overflow: clip`, 12px on phone)
+- ux-designer 9: frozen screenshots miss mid-animation overflow -- applied (mid-transition layout audit)
+- senior-engineer 1 (BLOCKING): `shape` already exists with a default -- applied (§3: keep the values, make it required, add `size`, coverage-spec gate)
+- senior-engineer 2 (BLOCKING): refresh has no input; error-with-data already maps to `staleAsOf` -- applied (`refreshing` in `asyncInputs`, the badge becomes the chip, Retry bar)
+- senior-engineer 3 (BLOCKING): count-up exists (900ms, count-first) -- applied (§4 keeps it as is, adds only the change glow)
+- senior-engineer 4 (BLOCKING): switch footprint ~154 refs/21 files, test default -- applied (§1.1 removal order, `animate=false` test default, `--motion-scale` last)
+- senior-engineer 5: view transitions vs background refresh and the route bar -- applied (D5, §3 route change, §4 page enter)
+- senior-engineer 6: seen-store owner, id uniqueness, write timing, cross-tab -- applied (§2.2)
+- senior-engineer 7: box-shadow gate mechanism unnamed -- applied (§2.3)
+- senior-engineer 8: "27 call sites" -- applied (count from `async-coverage.spec.ts`, 26)
+- senior-engineer 9: missing tests (mid-animation removal, stagger cap, near-stop boundary) -- applied (Tests)
+- veteran-trader 1 (BLOCKING): 10s fade on stop/target hits loses real-money alerts -- applied after partner decision (D2, persistent until opened)
+- veteran-trader 2 (BLOCKING): stale without session awareness -- applied (D6, `MarketStatus`)
+- veteran-trader 3: near-stop on a stale price -- applied (hidden when the price is stale)
+- veteran-trader 4: gap through stop missing -- applied after partner decision (§2.1 GAP chip with realised R)
+- veteran-trader 5: entry filled and plan expired missing -- applied after partner decision (§2.1)
+- veteran-trader 6: earnings/OPEX in the holding window -- rejected for this spec: a separate event source needing a fundamental-analyst review; listed in Out of scope as a candidate spec
+- veteran-trader 7: queue priority and per-browser seen -- applied (§2.2)
+- veteran-trader 8: chip must show price time, not fetch time -- applied (§3 refresh)
