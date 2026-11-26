@@ -23,6 +23,8 @@ Shared facts for every task in this part (verified at HEAD 22a6158d):
 
 **Model:** sonnet — one small presentational component, one template line in `sb-page`, rendered-DOM tests.
 
+> **v252 note (2026-11-26):** if v252 Part 1 (SCSS move, through V252-14) has merged before this task runs, write the styles to `as-of-mark.component.scss` via `styleUrl` (inline `styles:` fails rule 4) and cite `styles.scss` / `styles/_tokens.scss` instead of `styles.css` / `styles/tokens.css`. If not, write it as below; v252's move script carries it over.
+
 **Files:**
 - Create: `frontend/src/app/ui/as-of-mark.ts`
 - Create: `frontend/src/app/ui/as-of-mark.spec.ts`
