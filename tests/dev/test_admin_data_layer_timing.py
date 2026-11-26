@@ -46,6 +46,17 @@ def test_select_steps_adds_the_prerequisites_and_keeps_step_order():
         "cold-dashboard", "trades", "analytics-overview", "analytics-cancels")
 
 
+def test_select_steps_visits_trades_before_going_back_to_the_dashboard():
+    assert t.select_steps("back-to-dashboard") == ("cold-dashboard", "trades", "back-to-dashboard")
+
+
+def test_select_steps_leaves_overview_before_returning_to_it():
+    assert t.select_steps("analytics-return-overview") == (
+        "cold-dashboard", "analytics-overview", "analytics-attribution", "analytics-return-overview")
+    assert t.select_steps("analytics-return-overview,analytics-cancels") == (
+        "cold-dashboard", "analytics-overview", "analytics-cancels", "analytics-return-overview")
+
+
 def test_select_steps_rejects_an_unknown_name():
     with pytest.raises(argparse.ArgumentTypeError, match="unknown step"):
         t.select_steps("cold-dashboard,warp-drive")
@@ -69,10 +80,19 @@ def test_summarise_reports_none_when_no_run_rendered():
     assert t.summarise([_row("risk", ttc=None)])[0]["ttc_ms"] is None
 
 
+def test_summarise_counts_only_the_last_row_of_a_re_measured_run():
+    rows = [_row("risk", run=1, ttc=900), _row("risk", run=1, ttc=100), _row("risk", run=2, ttc=300)]
+    summary = t.summarise(rows)
+    assert summary[0]["ttc_ms"] == 200 and summary[0]["runs"] == 2
+
+
 def test_render_markdown_puts_phone_then_desktop_in_each_cell():
     table = t.render_markdown(t.summarise([_row("risk", "desktop", ttc=20), _row("risk", "phone", ttc=10)]))
     assert "| risk | 10 / 20 | 200 / 200 | 2 / 2 | 1000 / 1000 |" in table
-    assert t.render_markdown(t.summarise([_row("risk", ttc=None)])).count("| — |") == 1
+    phone_only = t.render_markdown(t.summarise([_row("risk", "phone", ttc=None)]))
+    assert "| risk | — / — | 200 / — | 2 / — | 1000 / — |" in phone_only
+    desktop_only = t.render_markdown(t.summarise([_row("risk", "desktop", ttc=20)]))
+    assert "| risk | — / 20 | — / 200 | — / 2 | — / 1000 |" in desktop_only
 
 
 def test_done_runs_needs_every_selected_step_and_pending_skips_them():
@@ -90,11 +110,24 @@ def test_append_then_load_round_trips_and_skips_a_line_cut_off_by_a_crash(tmp_pa
         fh.write('{"step": "tra')
     assert t.load_rows(path) == [_row("risk")]
     assert t.load_rows(tmp_path / "missing.jsonl") == []
+    t.append_rows(path, [_row("trades"), _row("risk", run=2)])
+    assert t.load_rows(path) == [_row("risk"), _row("trades"), _row("risk", run=2)]
+    assert len(path.read_text(encoding="utf-8").splitlines()) == 4   # the cut-off line, closed, and no blanks
+
+
+def test_append_to_an_empty_file_writes_no_leading_newline(tmp_path):
+    path = tmp_path / "runs.jsonl"
+    path.touch()
+    t.append_rows(path, [_row("risk")])
+    assert len(path.read_text(encoding="utf-8").splitlines()) == 1
+    assert t.load_rows(path) == [_row("risk")]
 
 
 @pytest.mark.parametrize("when, ok", [
     ("2026-12-01T23:20:00", True),    # Tuesday, after the US close
     ("2026-12-01T22:40:00", False),   # the nightly jobs
+    ("2026-12-01T23:14:00", False),   # one minute before the window opens
+    ("2026-12-01T23:15:00", True),
     ("2026-12-02T06:59:00", True),
     ("2026-12-02T07:00:00", False),
     ("2026-12-05T01:00:00", False),   # Saturday

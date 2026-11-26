@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import statistics
 from datetime import datetime, timezone
 from pathlib import Path
@@ -28,8 +29,9 @@ ANALYTICS_TABS = ("Overview", "Attribution", "Execution", "Edge", "Pipeline", "T
                   "Partials", "Cancels", "Benchmark")
 TAB_STEPS = {**{f"analytics-{label.lower()}": label for label in ANALYTICS_TABS[1:]},
              "analytics-return-overview": "Overview"}
+OTHER_TAB_STEPS = tuple(f"analytics-{label.lower()}" for label in ANALYTICS_TABS[1:])
 STEPS: tuple[str, ...] = ("cold-dashboard", "trades", "back-to-dashboard", "risk", "analytics-overview",
-                          *(f"analytics-{label.lower()}" for label in ANALYTICS_TABS[1:]),
+                          *OTHER_TAB_STEPS,
                           "analytics-return-overview", "dashboard-idle-60s")
 WIDTHS = {"phone": (390, 844), "desktop": (1440, 900)}
 PRODUCTION_HOST = "bomeo-capital.com"
@@ -43,15 +45,24 @@ def is_api_request(url: str) -> bool:
     return path.startswith("/api/v1/") and path.rstrip("/") != "/api/v1/events"
 
 
+def _add_prerequisites(names: set[str]) -> None:
+    """Add the steps the selected ones need to start from the right page."""
+    names.add("cold-dashboard")                       # every run starts with a loaded app
+    if "back-to-dashboard" in names:
+        names.add("trades")                           # there is nothing to go back from otherwise
+    if "analytics-return-overview" in names and names.isdisjoint(OTHER_TAB_STEPS):
+        names.add(OTHER_TAB_STEPS[0])                 # returning needs another tab to leave
+    if any(name in TAB_STEPS for name in names):
+        names.add("analytics-overview")               # a tab is clicked inside Analytics
+
+
 def select_steps(text: str) -> tuple[str, ...]:
     """`--steps`: known names only, in STEPS order, with the walk's prerequisites added."""
     names = {name.strip() for name in text.split(",") if name.strip()}
     unknown = sorted(names - set(STEPS))
     if unknown:
         raise argparse.ArgumentTypeError(f"unknown step(s) {unknown}; known: {list(STEPS)}")
-    names.add("cold-dashboard")                       # every run starts with a loaded app
-    if any(name in TAB_STEPS for name in names):
-        names.add("analytics-overview")               # a tab is clicked inside Analytics
+    _add_prerequisites(names)
     return tuple(step for step in STEPS if step in names)
 
 
@@ -87,10 +98,21 @@ def load_rows(path: Path) -> list[dict]:
     return rows
 
 
+def _ends_mid_line(path: Path) -> bool:
+    """True for a non-empty file whose last line a crash cut off."""
+    if not path.exists() or path.stat().st_size == 0:
+        return False
+    with path.open("rb") as fh:
+        fh.seek(-1, os.SEEK_END)
+        return fh.read(1) != b"\n"
+
+
 def append_rows(path: Path, rows: list[dict]) -> None:
-    """One write per finished run, so a crash never leaves half a run looking done."""
+    """One write per finished run, so a crash never leaves half a run looking done.
+    A cut-off last line is closed first, so the first new row is not glued to it."""
+    lead = "\n" if _ends_mid_line(path) else ""
     with path.open("a", encoding="utf-8") as fh:
-        fh.write("".join(json.dumps(row) + "\n" for row in rows))
+        fh.write(lead + "".join(json.dumps(row) + "\n" for row in rows))
 
 
 def done_runs(rows: list[dict], steps: tuple[str, ...]) -> set[tuple[str, int]]:
@@ -110,10 +132,15 @@ def _median(values: list) -> float | None:
     return round(statistics.median(known), 1) if known else None
 
 
+def _latest(rows: list[dict]) -> list[dict]:
+    """The last row per (step, width, run): a re-measured run replaces the earlier one."""
+    return list({(row["step"], row["width"], row["run"]): row for row in rows}.values())
+
+
 def summarise(rows: list[dict]) -> list[dict]:
     """Median per step x width (a None is left out), in STEPS then WIDTHS order."""
     groups: dict[tuple[str, str], list[dict]] = {}
-    for row in rows:
+    for row in _latest(rows):
         groups.setdefault((row["step"], row["width"]), []).append(row)
     step_at = {step: i for i, step in enumerate(STEPS)}
     width_at = {width: i for i, width in enumerate(WIDTHS)}
@@ -124,8 +151,8 @@ def summarise(rows: list[dict]) -> list[dict]:
 
 
 def _cell(summary: list[dict], step: str, field: str) -> str:
-    values = [row[field] for width in WIDTHS for row in summary if row["step"] == step and row["width"] == width]
-    return " / ".join("—" if value is None else f"{value:.0f}" for value in values) or "—"
+    found = {row["width"]: row[field] for row in summary if row["step"] == step}
+    return " / ".join("—" if found.get(width) is None else f"{found[width]:.0f}" for width in WIDTHS)
 
 
 def render_markdown(summary: list[dict]) -> str:
