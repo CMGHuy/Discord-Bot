@@ -327,6 +327,13 @@ git commit -m "feat(dev): v249 timing script pure half -- steps, run checkpoint,
 
 **Model:** sonnet — Playwright glue copied from an existing probe's pattern, two small tests, then a gated run and a doc edit.
 
+**Review amendment (V249-1b).** The shipped script and tests differ from the code blocks below; `scripts/dev/admin_data_layer_timing.py` is the truth.
+
+1. The old page's `.content` is marked before a step navigates and only unmarked content is timed; a step already on its route neither marks nor waits for a new URL.
+2. Only Analytics Cancels renders `sb-async`. Every other Analytics step (`READY`) is ready when an element that exists only once its tab's data has arrived is visible; Tuning is a form and is ready once drawn. Attribution ignores the waterfall's total bar, which draws before any data.
+3. A step that never renders records `ttc_ms`, `idle_ms`, `requests` and `api_bytes` as None (the 60 s idle window keeps its counts). A step with calls still in flight at the quiet cap records `idle_ms` as None. The table shows a dash.
+4. `_guard_writes` is unit-tested: GET and HEAD continue, every other method is aborted and counted.
+
 **Files:**
 - Modify: `scripts/dev/admin_data_layer_timing.py` (created by V249-1: import block replaced, browser half and CLI appended)
 - Modify: `tests/dev/test_admin_data_layer_timing.py` (created by V249-1: three tests appended)
