@@ -64,7 +64,7 @@ and 1440px reports no sideways scroll, both frozen and mid-transition.
   footprint and the event-source map into the spec's `## Results`.
 - **Server (V253-2).** `swingbot/admin/api_v1/trades.py` adds
   `close_reason` (the last `status_history` transition's `reason` on a
-  CLOSED/CANCELLED plan row, the trade's own status on a legacy row) to
+  CLOSED/CANCELLED plan row, `null` on a legacy row, per Handoff 10) to
   every trade row. `TradeRow.close_reason?: string | null` on the client.
 - **Motion switch removal (V253-3, V253-4, V253-5, V253-6).** The control
   and `data-motion` go first (V253-3); `MotionService` shrinks to
@@ -189,7 +189,7 @@ honours them.
 3. **Partner, 2026-11-26 (spec D2):** fill/target/stop/gap/expiry cues persist until the position (or plan) is opened. No timed fade for them.
 4. **Test default (brief C2).** `test-setup.ts` keeps the `globalThis` route: `(globalThis as Record<string, unknown>)['__sbMotionTestDefault'] = false;`, read by `MOTION_FIXED`'s root factory, because under `ng test` test-setup is a separate module copy and a TestBed provider there silently no-ops. `provideMotion(true | false | 'live')` stays as the per-spec override (`'live'` = follow `matchMedia`).
 5. **`isBackgroundRefresh` (brief C3)** is exported as the module-level function it already is (`export function isBackgroundRefresh(info: unknown): boolean`), not a service member; `view-transitions.ts` imports it.
-6. **`MotionService.active()` (brief C6)** maps to `animate()`: `confirm-dialog.ts` and `layout.ts` call `playExit(el, cls, this.motion.animate(), done)`. `full()` (count-up, draw-in) and `mode() === 'off'` (flash) also map to `animate()`.
+6. **`MotionService.active()` (brief C6)** maps to `animate()`: `confirm-dialog.ts` and `layout.ts` call `playExit(el, cls, this.motion.animate(), done)`. `full()` (count-up, draw-in) also maps to `animate()`. **Controller fix:** the cell price flash (`flash.ts`) does NOT map to `animate()`: spec §1 and Global Constraints keep colour flashes under OS reduced motion, and `animate()` reads that query. `flash.ts` drops its motion check entirely (the flash is colour only, always shown); specs that relied on the old `'off'` default to suppress flash classes assert or tolerate them explicitly instead.
 7. **Footprint (brief C7)**: V253-1 re-derives the reader list into `logs/v253/footprint.txt` and the spec's `## Results`; V253-4's spec list is that output.
 8. **Stale threshold (brief C10/§3).** The spec's "2 × the poll interval" maps to the server's own limit, `MarketStatus.stale_price_s` (set by `admin_refresh.stale_after_s("price", …)`), used inclusively (`age >= limit`). Only when it is `null` does the fallback `2 × windowS` apply, where `windowS` is the page's existing price window from `ui/age-hint.ts` (`DASHBOARD_PRICE_WINDOW_S = 15` for the dashboard, `PAGE_PRICE_WINDOW_S = 60` elsewhere). A row with `current_price_stale === true` is stale while the market is open regardless of age. No new poll constant. The spec test "STALE at exactly 2 × the poll interval" is written as "STALE at exactly the threshold" for both branches. `marketAgeLabel` (strict `>`) is not changed.
 9. **Market session (spec D6).** `marketClosed(status)` is `status !== null && status.session !== 'regular'` — extended hours count as closed, matching `marketAgeLabel`'s `closed` tone. `status === null` (unknown) shows neither STALE nor MARKET CLOSED.
