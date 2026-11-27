@@ -663,7 +663,7 @@ git commit -m "feat(ui): typed toasts with icon, label, dismiss, target link, +N
 
 **Files:**
 - Modify: `frontend/src/app/shell/toast-host.ts` (hold bookkeeping, pointer/focus/touch handlers, `TOAST_SWIPE_PX`, `ToastCountdown` directive)
-- Modify: `frontend/src/app/shell/toast-host.component.scss` (`.toast-countdown`)
+- Modify (v252 creates it): `frontend/src/app/shell/toast-host.component.scss` (`.toast-countdown`)
 - Modify: `frontend/src/app/shell/toast-host.spec.ts`
 
 **Interfaces:**
@@ -881,3 +881,408 @@ git add frontend/src/app/shell/toast-host.ts frontend/src/app/shell/toast-host.c
 git commit -m "feat(ui): toasts pause on hover, focus and touch, swipe right to dismiss, countdown bar (V254-9b)"
 ```
 
+
+### Task V254-10: Attention events raise toasts
+
+**Model:** sonnet — a listener hook on one v253 service and a small root bridge with a table-driven kind map; the tests pin every kind and the dedupe.
+
+**Files:**
+- Modify (v253 creates it): `frontend/src/app/ui/attention/attention.service.ts` (the `onEvent` hook only; V253-11, V253-13b)
+- Modify (v253 creates it): `frontend/src/app/ui/attention/attention.service.spec.ts`
+- Create: `frontend/src/app/shell/attention-toasts.ts`, `frontend/src/app/shell/attention-toasts.spec.ts`
+- Modify: `frontend/src/app/shell/shell.ts` (start the bridge), `frontend/src/app/shell/shell.spec.ts`
+
+**Interfaces:**
+- Consumes: v253 `AttentionService.announce(cue: AttentionCue): void` (its `announced` set, the `!cue.announce || !cue.id` guard), `politeMessage`, `assertiveMessage`, `ATTENTION_STORAGE`; v253 `AttentionKind`, `ATTENTION_KINDS`, `AttentionCue { kind; id; chip; announce: string | null; assertive }` from `ui/attention/attention.ts`; V254-8 `ToastService.show(message, kind?, ms?, target?)`, `toasts`, `visible`, `hiddenCount`, `dismiss`, `TOAST_MS`, `TOAST_VISIBLE`, `AttentionToastKind`, `isAttentionKind`; V254-9 DOM `div.toast.<kind>`, `.toast-message` (no `role` on attention kinds, no outer live region); v253 shell `.att-live` regions and the shell's protected `attention` field.
+- Produces (ledger):
+  - `AttentionService.onEvent(listener: (cue: AttentionCue) => void): () => void` — the listener runs once per cue, at the moment `announce(cue)` announces it (after the live-region text is set); the return value unsubscribes.
+  - `ATTENTION_TOAST_KIND: Readonly<Record<AttentionKind, AttentionToastKind | null>>` and `class AttentionToasts { start(): void }` (`providedIn: 'root'`), exported from `shell/attention-toasts.ts`.
+
+Why: spec §4 ("added: `alert`, `fill`, `target`, `stop`, `gap`, `expired`,
+raised by `AttentionService` (v253) whenever it records one of those
+events") and Handoff 1, which fixes the contract the v253 ledger lacked.
+The hook sits on `announce(cue)` because that is the one place v253 already
+decides "this event happened, once per page load". The toast therefore
+inherits v253's dedupe for free: a repeat of the same cue, a kind-only cue
+(`id === ''`) and a cue with nothing to say (`announce === null`) never
+reach the listener. The bridge adds no announcement of its own (V254-9
+gives attention-kind toasts no `role`), so a screen reader hears the event
+once, from v253's live region.
+
+Rules to build:
+
+- `onEvent` keeps a `Set` of listeners. `announce(cue)` calls them, in
+  subscription order over a copy of the set, as its **last** statement,
+  after the live-region update and the clear timer, so a listener sees the
+  spoken text and an exception in a listener cannot stop the announcement.
+  Nothing else in `AttentionService` changes (Global Constraints:
+  "`AttentionService` gains only the `onEvent` hook").
+- `ATTENTION_TOAST_KIND` is exactly Handoff 1's table: `new`→`alert`,
+  `filled`→`fill`, `tp1`/`tp2`→`target`, `stop`→`stop`, `gap`→`gap`,
+  `expired`→`expired`, `near`/`stale`→`null`.
+- `AttentionToasts.start()` is idempotent (a second call does nothing),
+  subscribes through `onEvent`, and unsubscribes when its injector is
+  destroyed (`DestroyRef` injected as a field, so `start()` needs no
+  injection context). Each event raises
+  `toasts.show(cue.announce ?? cue.chip, kind, undefined, { kind: 'trade', id: cue.id })`:
+  the time comes from `TOAST_MS[kind]` (12s for `alert`/`fill`/`expired`,
+  15s for `target`/`stop`/`gap`); the target opens the trade through
+  V254-9's `toastTargetLink` (`/dashboard?trade=<id>`). `cue.chip` is only
+  the type-level fallback: `announce` never fires for a null text.
+- The shell starts the bridge in its constructor, beside
+  `inject(VoiceNotifier).start()`, exactly as v227 starts the voice
+  notifier (the shell exists exactly while a session does).
+
+- [ ] **Step 1: Write the failing service tests**
+
+`frontend/src/app/ui/attention/attention.service.spec.ts`: add `afterEach`
+to the `vitest` import if it is not there, and append (the `service` and
+`memory` helpers are the file's own, from V253-11):
+
+```ts
+describe('AttentionService onEvent (spec v254 §4, Handoff 1)', () => {
+  const said = (kind: AttentionCue['kind'], id: string, announce: string | null, assertive = false): AttentionCue =>
+    ({ kind, id, chip: kind, announce, assertive });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    TestBed.resetTestingModule();
+  });
+
+  it('tells a listener once per announced cue, after speaking it, until it unsubscribes', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const svc = service(memory([]));
+    const heard: string[] = [];
+    const spoken: string[] = [];
+    const off = svc.onEvent((cue) => {
+      heard.push(`${cue.kind}:${cue.id}`);
+      spoken.push(`${svc.politeMessage()}|${svc.assertiveMessage()}`);
+    });
+    svc.announce(said('filled', 'a', 'AAPL entry filled'));
+    svc.announce(said('filled', 'a', 'AAPL entry filled'));
+    svc.announce(said('stale', 'd', null));
+    svc.announce(said('stop', '', 'kind-only', true));
+    svc.announce(said('stop', 'c', 'NVDA stop hit, −1.0R', true));
+    expect(heard).toEqual(['filled:a', 'stop:c']);
+    expect(spoken).toEqual(['AAPL entry filled|', 'AAPL entry filled|NVDA stop hit, −1.0R']);
+    off();
+    svc.announce(said('tp1', 'b', 'MSFT TP1 hit'));
+    expect(heard).toEqual(['filled:a', 'stop:c']);
+    expect(svc.politeMessage()).toBe('AAPL entry filled. MSFT TP1 hit');
+  });
+
+  it('serves several listeners in order; one leaving keeps the other; announcing works with none', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const svc = service(memory([]));
+    const order: string[] = [];
+    const offFirst = svc.onEvent((cue) => order.push(`first:${cue.id}`));
+    const offSecond = svc.onEvent((cue) => order.push(`second:${cue.id}`));
+    svc.announce(said('gap', 'g1', 'TSLA gapped through the stop', true));
+    offFirst();
+    offFirst();
+    svc.announce(said('expired', 'e1', 'AMD plan expired'));
+    offSecond();
+    expect(() => svc.announce(said('new', 'n1', 'New alert: QQQ'))).not.toThrow();
+    expect(order).toEqual(['first:g1', 'second:g1', 'second:e1']);
+    expect(svc.politeMessage()).toBe('AMD plan expired. New alert: QQQ');
+  });
+});
+```
+
+- [ ] **Step 2: Write the failing bridge spec**
+
+`frontend/src/app/shell/attention-toasts.spec.ts`:
+
+```ts
+import { provideZonelessChangeDetection } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ATTENTION_KINDS, AttentionCue, AttentionKind } from '../ui/attention/attention';
+import { ATTENTION_STORAGE, AttentionService } from '../ui/attention/attention.service';
+import { ATTENTION_TOAST_KIND, AttentionToasts } from './attention-toasts';
+import { TOAST_MS, TOAST_VISIBLE, ToastService, isAttentionKind } from './toast.service';
+
+const cue = (kind: AttentionKind, id: string, announce: string | null = `${kind} ${id}`): AttentionCue =>
+  ({ kind, id, chip: kind.toUpperCase(), announce, assertive: kind === 'stop' || kind === 'gap' });
+
+describe('AttentionToasts (spec v254 §4, Handoff 1)', () => {
+  let attention: AttentionService;
+  let toasts: ToastService;
+  let bridge: AttentionToasts;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection(), { provide: ATTENTION_STORAGE, useValue: null }],
+    });
+    attention = TestBed.inject(AttentionService);
+    toasts = TestBed.inject(ToastService);
+    bridge = TestBed.inject(AttentionToasts);
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.useRealTimers();
+  });
+
+  it('maps every attention kind; near and stale raise nothing', () => {
+    expect(ATTENTION_TOAST_KIND).toEqual({
+      new: 'alert', filled: 'fill', tp1: 'target', tp2: 'target', stop: 'stop',
+      gap: 'gap', expired: 'expired', near: null, stale: null,
+    });
+    expect(Object.keys(ATTENTION_TOAST_KIND).sort()).toEqual([...ATTENTION_KINDS].sort());
+    for (const kind of Object.values(ATTENTION_TOAST_KIND)) {
+      if (kind !== null) expect(isAttentionKind(kind)).toBe(true);
+    }
+  });
+
+  it('raises nothing before start()', () => {
+    attention.announce(cue('filled', 'p1'));
+    expect(toasts.toasts()).toEqual([]);
+  });
+
+  it('raises one toast per announced event, with its text, kind, time and trade target', () => {
+    bridge.start();
+    attention.announce(cue('filled', 'p1', 'AAPL entry filled'));
+    expect(toasts.toasts()).toEqual([{
+      id: expect.any(Number), kind: 'fill', message: 'AAPL entry filled',
+      target: { kind: 'trade', id: 'p1' }, ms: TOAST_MS.fill, paused: false,
+    }]);
+    vi.advanceTimersByTime(TOAST_MS.fill! - 1);
+    expect(toasts.toasts().length).toBe(1);
+    vi.advanceTimersByTime(1);
+    expect(toasts.toasts()).toEqual([]);
+  });
+
+  it('turns new into alert and tp1/tp2 into target, and keeps stop, gap and expired', () => {
+    bridge.start();
+    const events = [['new', 'a'], ['tp1', 'b'], ['tp2', 'c'], ['stop', 'd'], ['gap', 'e'], ['expired', 'f']] as const;
+    for (const [kind, id] of events) attention.announce(cue(kind, id));
+    expect(toasts.toasts().map((t) => [t.kind, t.target?.id, t.ms])).toEqual([
+      ['alert', 'a', 12000], ['target', 'b', 15000], ['target', 'c', 15000],
+      ['stop', 'd', 15000], ['gap', 'e', 15000], ['expired', 'f', 12000],
+    ]);
+  });
+
+  it('stays silent for near, stale, kind-only cues and a repeat of an event, even after dismissal', () => {
+    bridge.start();
+    attention.announce(cue('near', 'a', 'AAPL near its stop'));
+    attention.announce(cue('stale', 'b', 'Prices are stale'));
+    attention.announce(cue('stop', '', 'kind-only'));
+    attention.announce(cue('filled', 'p1'));
+    expect(toasts.toasts().map((t) => t.kind)).toEqual(['fill']);
+    toasts.dismiss(toasts.toasts()[0].id);
+    attention.announce(cue('filled', 'p1'));
+    expect(toasts.toasts()).toEqual([]);
+  });
+
+  it('subscribes once however often start() runs', () => {
+    bridge.start();
+    bridge.start();
+    attention.announce(cue('gap', 'p1'));
+    expect(toasts.toasts().length).toBe(1);
+  });
+
+  it('stacks a burst after a reload as four visible plus the rest hidden', () => {
+    bridge.start();
+    for (let i = 0; i < 10; i++) attention.announce(cue('filled', `p${i}`));
+    expect(toasts.visible().length).toBe(TOAST_VISIBLE);
+    expect(toasts.visible()[0].target).toEqual({ kind: 'trade', id: 'p9' });
+    expect(toasts.hiddenCount()).toBe(6);
+  });
+
+  it('unsubscribes when its injector is destroyed', () => {
+    const off = vi.fn();
+    vi.spyOn(attention, 'onEvent').mockReturnValue(off);
+    bridge.start();
+    expect(off).not.toHaveBeenCalled();
+    TestBed.resetTestingModule();
+    expect(off).toHaveBeenCalledTimes(1);
+  });
+});
+```
+
+- [ ] **Step 3: Write the failing shell tests**
+
+`frontend/src/app/shell/shell.spec.ts`: add `ATTENTION_STORAGE` to the
+`../ui/attention/attention.service` import (V253-13b added it for
+`AttentionService`), and add
+`import { AttentionToasts } from './attention-toasts';` and, if absent,
+`import { ToastService } from './toast.service';`. Append:
+
+```ts
+describe('shell attention toasts (v254 §4)', () => {
+  it('starts the attention bridge once, when the shell is created', () => {
+    const start = vi.fn();
+    TestBed.configureTestingModule({
+      providers: [...shellProviders(), { provide: AttentionToasts, useValue: { start } }],
+    });
+    createShell().detectChanges();
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows an attention event as one silent toast while the live region speaks it once', () => {
+    TestBed.configureTestingModule({
+      providers: [...shellProviders(), { provide: ATTENTION_STORAGE, useValue: null }],
+    });
+    const fixture = createShell();
+    fixture.detectChanges();
+    TestBed.inject(AttentionService).announce({
+      kind: 'filled', id: 'p2', chip: 'FILLED', announce: 'AAPL entry filled', assertive: false,
+    });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const toast = el.querySelector('sb-toast-host div.toast.fill')!;
+    expect(toast.querySelector('.toast-message')!.textContent!.trim()).toBe('AAPL entry filled');
+    expect(toast.hasAttribute('role')).toBe(false);
+    expect(el.querySelectorAll(
+      'sb-toast-host [aria-live], sb-toast-host [role="status"], sb-toast-host [role="alert"]',
+    ).length).toBe(0);
+    expect(el.querySelector('.att-live[aria-live="polite"]')!.textContent!.trim()).toBe('AAPL entry filled');
+    const service = TestBed.inject(ToastService);
+    service.toasts().forEach((t) => service.dismiss(t.id));
+  });
+});
+```
+
+- [ ] **Step 4: Run the specs to verify they fail**
+
+```bash
+node frontend/scripts/ng-test.mjs frontend --include src/app/ui/attention/attention.service.spec.ts \
+  --include src/app/shell/attention-toasts.spec.ts --include src/app/shell/shell.spec.ts
+```
+
+Expected: FAIL — `onEvent` is not a function; `./attention-toasts` does not
+exist; the shell raises no `div.toast.fill`.
+
+- [ ] **Step 5: Implement the hook**
+
+`frontend/src/app/ui/attention/attention.service.ts`, in the class beside the
+other announcement fields (after `clearTimer`):
+
+```ts
+  private readonly listeners = new Set<(cue: AttentionCue) => void>();
+
+  /** v254 §4: called once per cue, when announce() speaks it. Returns the unsubscribe. */
+  onEvent(listener: (cue: AttentionCue) => void): () => void {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  }
+```
+
+and as the last statement of `announce(cue)`, after the `setTimeout(…)`
+that clears the regions:
+
+```ts
+    for (const listener of [...this.listeners]) listener(cue);
+```
+
+No other line of the file changes.
+
+- [ ] **Step 6: Implement the bridge**
+
+`frontend/src/app/shell/attention-toasts.ts`:
+
+```ts
+import { DestroyRef, Injectable, inject } from '@angular/core';
+
+import { AttentionCue, AttentionKind } from '../ui/attention/attention';
+import { AttentionService } from '../ui/attention/attention.service';
+import { AttentionToastKind, ToastService } from './toast.service';
+
+/**
+ * Spec v254 §4, Handoff 1: which attention events raise a toast. near and
+ * stale describe a state, not an event, so they glow (v253) but never toast.
+ */
+export const ATTENTION_TOAST_KIND: Readonly<Record<AttentionKind, AttentionToastKind | null>> = {
+  new: 'alert',
+  filled: 'fill',
+  tp1: 'target',
+  tp2: 'target',
+  stop: 'stop',
+  gap: 'gap',
+  expired: 'expired',
+  near: null,
+  stale: null,
+};
+
+/**
+ * Raises a toast for each attention event v253 announces. The dedupe is
+ * AttentionService.announce()'s own (once per cue per page load), and the
+ * toast stays silent: v253's live region has already spoken the event.
+ */
+@Injectable({ providedIn: 'root' })
+export class AttentionToasts {
+  private readonly attention = inject(AttentionService);
+  private readonly toasts = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
+  private started = false;
+
+  /** Called once by the shell; later calls do nothing. */
+  start(): void {
+    if (this.started) return;
+    this.started = true;
+    const off = this.attention.onEvent((cue) => this.raise(cue));
+    this.destroyRef.onDestroy(off);
+  }
+
+  private raise(cue: AttentionCue): void {
+    const kind = ATTENTION_TOAST_KIND[cue.kind];
+    if (kind === null) return;
+    this.toasts.show(cue.announce ?? cue.chip, kind, undefined, { kind: 'trade', id: cue.id });
+  }
+}
+```
+
+- [ ] **Step 7: Start it from the shell**
+
+`frontend/src/app/shell/shell.ts`: add
+`import { AttentionToasts } from './attention-toasts';` beside the
+`./toast-host` import, and in the constructor, directly after
+`inject(VoiceNotifier).start();`:
+
+```ts
+    // v254 §4: attention events (fills, targets, stops, gaps, expiries, new
+    // alerts) raise a toast that opens the trade. Root service; start() is
+    // idempotent.
+    inject(AttentionToasts).start();
+```
+
+- [ ] **Step 8: Run the specs to verify they pass**
+
+```bash
+node frontend/scripts/ng-test.mjs frontend --include src/app/ui/attention/attention.service.spec.ts \
+  --include src/app/shell/attention-toasts.spec.ts --include src/app/shell/shell.spec.ts \
+  --include src/app/shell/toast.service.spec.ts --include src/app/shell/toast-host.spec.ts \
+  --include src/app/ui/attention/attention.directive.spec.ts
+grep -cP "\x08" frontend/src/app/ui/attention/attention.service.ts frontend/src/app/ui/attention/attention.service.spec.ts \
+  frontend/src/app/shell/attention-toasts.ts frontend/src/app/shell/attention-toasts.spec.ts frontend/src/app/shell/shell.spec.ts
+```
+
+Expected: PASS, v253's announcement and directive cases unchanged; every
+grep count `0`.
+
+- [ ] **Step 9: Check at every width**
+
+Playwright against the dev server (`ng serve`, so `window.ng` exists; log in
+with `.env` credentials loaded inside the script, never printed or passed on
+a command line). On `/app/dashboard` raise two events through the shell's
+own `AttentionService`:
+`page.evaluate(() => { const el = document.querySelector('sb-shell'); const shell = (window as any).ng.getComponent(el); shell.attention.announce({ kind: 'filled', id: 'probe-1', chip: 'FILLED', announce: 'AAPL entry filled', assertive: false }); shell.attention.announce({ kind: 'stop', id: 'probe-2', chip: 'STOP', announce: 'NVDA stop hit, −1.0R', assertive: true }); (window as any).ng.applyChanges(el); })`
+and screenshot at 390, 768, 1023, 1024, 1440 and 1920: two toasts, newest
+(Stop hit) on top, icon + label + message, bottom-right from 640 and top
+with 12px gutters at 390; clicking the Filled body navigates to
+`/dashboard?trade=probe-1` and dismisses it (the probe id is not a real
+trade, so no detail opens — expected); no sideways scroll; the polite and
+assertive `.att-live` regions each carry their text once. Nothing is
+committed from this step.
+
+- [ ] **Step 10: Commit**
+
+```bash
+git add frontend/src/app/ui/attention/attention.service.ts frontend/src/app/ui/attention/attention.service.spec.ts
+git commit -m "feat(ui): AttentionService.onEvent fires once per announced cue (V254-10)"
+git add frontend/src/app/shell/attention-toasts.ts frontend/src/app/shell/attention-toasts.spec.ts frontend/src/app/shell/shell.ts frontend/src/app/shell/shell.spec.ts
+git commit -m "feat(ui): attention events raise silent toasts that open the trade (V254-10)"
+```
