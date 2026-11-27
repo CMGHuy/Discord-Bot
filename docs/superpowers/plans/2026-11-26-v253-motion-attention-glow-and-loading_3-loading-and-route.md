@@ -779,7 +779,7 @@ git commit -m "test(ui): gallery demos refreshing and stale; positions table nam
 
 **Interfaces:**
 - Consumes: V253-7 `LoadBar` (`sb-load-bar`, `label`, host `role="progressbar"`); V253-5 `reducedMotionBlock` and the `:root`-prefixed block (`touched`, `inBlock` in `motion-css.spec.ts`).
-- Produces: `export function isBackgroundRefresh(info: unknown): boolean`, `export const ROUTE_ENTER_MS = 750`, `RouteLoadingService.entering: Signal<boolean>` (true for `ROUTE_ENTER_MS` after a `NavigationEnd` that is neither a background refresh nor a same-path navigation); `routePath(root)`, `skipsTransition(fromPath, toPath, info)`, `onViewTransitionCreated(info: ViewTransitionInfo): void` (`view-transitions.ts`); shell `.route-bar`, `.route-status`. V253-16 keys on `entering`.
+- Produces: `export function isBackgroundRefresh(info: unknown): boolean`, `export const ROUTE_ENTER_MS = 750`, `RouteLoadingService.entering: Signal<boolean>` (true for `ROUTE_ENTER_MS` after a `NavigationEnd` that is neither a background refresh nor a same-path navigation); `routePath(root)`, `skipsTransition(fromPath, toPath, info)`, `onViewTransitionCreated(info: ViewTransitionInfo): void` (`view-transitions.ts`); shell `.route-bar`, `.route-status`. v256 keys on `entering`.
 
 Design: spec §3 "Route change", §4 "Page enter", D5, Handoffs 5, 20 and
 the V253-10 note.
@@ -1006,7 +1006,7 @@ In the class, below `readonly label = …`:
 ```ts
   private readonly _entering = signal(false);
   /** True for ROUTE_ENTER_MS after a navigation to a new path that is not a
-   *  background refresh; V253-16 fades the new route's panels up on it. */
+   *  background refresh; v256 fades the new route's panels up on it. */
   readonly entering = this._entering.asReadonly();
   private enterTimer: ReturnType<typeof setTimeout> | null = null;
   private background = false;

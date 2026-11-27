@@ -42,7 +42,7 @@ The component `.component.scss` files the ledger names for this task
 
 **Interfaces:**
 - Consumes: V253-3 (nothing writes `data-motion`), V253-4 (`MotionService` reads `(prefers-reduced-motion: reduce)` through `REDUCED_MOTION_QUERY` in `ui/motion/motion.service.ts`).
-- Produces: `reducedMotionBlock(css: string): string` in `ui/testing/style-rules.ts` (the body of the one `@media (prefers-reduced-motion: reduce)` block, comments stripped; throws when there are 0 or more than 1). Every selector in the block starts at `:root`. Later tasks add rules to it: V253-5b, V253-7, V253-10, V253-12, V253-16..18.
+- Produces: `reducedMotionBlock(css: string): string` in `ui/testing/style-rules.ts` (the body of the one `@media (prefers-reduced-motion: reduce)` block, comments stripped; throws when there are 0 or more than 1). Every selector in the block starts at `:root`. Later tasks add rules to it: V253-5b, V253-7, V253-10, V253-12, and later v256.
 
 Rules for the fold (spec §1, Global Constraints, D1): movement goes, fades
 and colour stay; spinners slow to 2.4s and never stop. Every rule in the block
@@ -605,7 +605,7 @@ and the skeleton animation in `async.component.scss`.
 
 **Interfaces:**
 - Consumes: V253-5b (no `--motion-scale` in `_motion.scss`).
-- Produces: tokens `--dur-instant: 90ms`, `--dur-ui: 120ms`, `--dur-base: 160ms`, `--dur-slow: 260ms`, `--dur-enter: 450ms`, `--dur-glow: 1600ms`, `--stagger: 60ms` (tier 2), `--dur-count: 900ms`, `--dur-draw: 1200ms` (tier 3); `resolveToken('--dur-enter') === '450ms'`; `--motion-scale` declared and read nowhere. V253-7 (shimmer), V253-12 (halo, `--dur-glow`) and V253-16 (`--dur-enter`, `--stagger`) read them.
+- Produces: tokens `--dur-instant: 90ms`, `--dur-ui: 120ms`, `--dur-base: 160ms`, `--dur-slow: 260ms`, `--dur-enter: 450ms`, `--dur-glow: 1600ms`, `--stagger: 60ms` (tier 2), `--dur-count: 900ms`, `--dur-draw: 1200ms` (tier 3); `resolveToken('--dur-enter') === '450ms'`; `--motion-scale` declared and read nowhere. V253-7 (shimmer), V253-12 (halo, `--dur-glow`) and v256 (`--dur-enter`, `--stagger`) read them.
 
 - [ ] **Step 1: Write the failing tests**
 
