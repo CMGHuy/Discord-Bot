@@ -5,6 +5,7 @@
 **Edge:** none (integrity)
 **Screen:** exempt (integrity)
 **Panel:** ux-designer, senior-engineer, veteran-trader
+**Split:** second half in v256 (§4's in-page transitions: page-enter stagger, tab and segment slide, list insert and remove, count-change glow), 2026-11-27, partner; the plan needed 21 tasks against the 20-task cap.
 
 `Edge: none (integrity)`: no trading rule changes. `Bump: ui minor`: every
 page enters, switches tabs, loads and signals events differently. `Bump: bot
@@ -194,11 +195,12 @@ error-with-data. This spec **extends** it:
 
 | Transition | Behaviour |
 |---|---|
-| Page enter | `withViewTransitions({ onViewTransitionCreated })` cross-fades routes. The hook calls `skipTransition()` for background refreshes (`RouteLoadingService.isBackgroundRefresh`) and for same-URL reloads (`onSameUrlNavigation: 'reload'` stays). New-route panels fade up 8px over `--dur-enter`, `--stagger` apart, capped at 5 steps. |
-| Tab and segment switch | The active pill slides to the new tab (one indicator, transform, `--dur-slow`). The new content slides 16px (12px on phone) from the side of travel inside a container with `overflow: clip`, so the page never widens. |
-| List insert | A new row slides down 6px with a brief mint tint (600ms), plus its attention cue if it has one. |
-| List remove | The row fades, and its height collapses via `grid-template-rows` (named exception, §1). |
-| Value change | The existing `count-up` directive (`ui/motion/count-up.ts`) is kept as is: 900ms, counting from 0 only on a fresh route claim (`count-first`), and easing from the old value on later changes (`count-change`). Its tie to `RouteEntryService` is untouched. Added on `count-change` only: a soft mint or coral `text-shadow` that fades over the same 900ms. The cell price flash stays. |
+| Route change | `withViewTransitions({ onViewTransitionCreated })` cross-fades routes. The hook calls `skipTransition()` for background refreshes (`RouteLoadingService.isBackgroundRefresh`) and for same-URL reloads (`onSameUrlNavigation: 'reload'` stays). |
+
+The in-page transitions (new-route panels fading up in a capped stagger,
+tab and segment slide, list insert and remove, the count-change glow) moved
+to **v256** at the split. v253 still defines `--dur-enter` and `--stagger`
+(§1) and `RouteLoadingService.entering`, which v256 consumes.
 
 Every animation ends in its final state if its element is removed or
 re-rendered mid-animation: no stuck `will-change`, no half-faded row.
@@ -232,12 +234,9 @@ re-rendered mid-animation: no stuck `will-change`, no half-faded row.
   - `async-coverage.spec.ts` fails a missing `shape`
 - View transitions: skipped for background refreshes and same-URL reloads;
   the top bar keeps animating during a transition.
-- Count-up: the existing specs still pass unchanged; the text glow appears
-  on `count-change` only.
-- Stagger: capped at 5 steps. Removal mid-animation leaves the final state.
 - **Layout:** `frontend/scripts/layout-audit.mjs` at 390, 820, 1023, 1024
   and 1440. It runs once with animations frozen at their end state, and
-  once **mid-transition** (tab slide, list insert, page enter) to check for
+  once **mid-transition** (the route cross-fade; v256 adds its own cases) to check for
   sideways overflow while moving. The v252 screenshot script runs at the
   same widths.
 
@@ -246,13 +245,14 @@ re-rendered mid-animation: no stuck `will-change`, no half-faded row.
 - Dialog, drawer, sheet and toast motion: v254, which reuses `sbAttention`
   and these tokens.
 - Chart draw-in and the live price pill: v255.
+- Page-enter stagger, tab and segment slide, list insert and remove, count-change glow: v256 (split 2026-11-27).
 - Earnings or OPEX entering an open position's holding window. The
   veteran-trader seat asked for it; it is a separate event source with a
   `fundamental-analyst` review, and a candidate for its own spec.
 
 ## What follows
 
-v254 builds the overlays and typed toasts on `AttentionService`.
+v254 builds the overlays and typed toasts on `AttentionService`. v256 adds the in-page transitions on v253's tokens and reduced-motion block.
 
 ## Panel review
 
