@@ -5,7 +5,7 @@
 **Spec:** [2026-11-26-v253-motion-attention-glow-and-loading-design.md](../specs/2026-11-26-v253-motion-attention-glow-and-loading-design.md)
 **Index:** [2026-11-26-v253-motion-attention-glow-and-loading_0-index.md](2026-11-26-v253-motion-attention-glow-and-loading_0-index.md) — Goal, Architecture, `## Global Constraints`, `## Parallelisation`, the task ledger and the `## Handoff` decisions all live there and bind every task below (here above all Handoff 8, 9, 10, 11, 15, 16 and 18, and the V253-11/12/13 notes).
 
-Tasks V253-11..V253-13. Run strictly in id order, after Part 3 (V253-10
+Tasks V253-11..V253-13 (V253-13b is in Part 4b: the file would pass 1500 lines). Run strictly in id order, after Part 3 (V253-10
 merged) and V253-2 (`TradeRow.close_reason`). Every path is the
 **post-v252** form: global partials `frontend/src/styles/_motion.scss`,
 component styles in sibling `<base>.component.scss` (`styleUrl`), partials
@@ -426,10 +426,11 @@ git commit -m "feat(ui): AttentionService seen-store -- per browser, written on 
 
 ### Task V253-12: Halo queue, the `sbAttention` directive and the glow CSS
 
-**Model:** sonnet — given code for a queue, a directive and one CSS block; the halo reading is settled (the V253-12 note).
+**Model:** sonnet — given code for a queue, a directive and CSS; halo reading settled (Handoff 32).
 
 **Files:**
-- Create (in `frontend/src/app/ui/attention/`): `halo-queue.ts` + `.spec.ts`, `attention.directive.ts` + `.spec.ts`
+- Create: `frontend/src/app/ui/attention/halo-queue.ts` + `.spec.ts`
+- Create: `frontend/src/app/ui/attention/attention.directive.ts` + `.spec.ts`
 - Modify: `frontend/src/app/ui/attention/attention.service.ts` (halo slots, tested through the directive spec), `frontend/src/styles/_motion.scss`
 - Modify (in `frontend/src/app/ui/`): `motion-css.spec.ts`, `primitives.spec.ts`, `testing/scss-rules.ts`, `scss-rules.spec.ts`
 
@@ -862,7 +863,7 @@ Expected: PASS; every grep count `0`.
 
 - [ ] **Step 8: Three widths**
 
-No page renders a cue yet; V253-14 checks them at 390, 820, 1440 and under reduced motion.
+No page renders a cue yet; V253-14 checks them at 390, 820, 1440 and reduced motion.
 
 - [ ] **Step 9: Commit**
 
@@ -873,5 +874,349 @@ git add frontend/src/app/ui/attention/attention.directive.ts frontend/src/app/ui
 git commit -m "feat(ui): sbAttention draws every cue: class, chip, viewport-only halo (V253-12)"
 git add frontend/src/styles/_motion.scss frontend/src/app/ui/motion-css.spec.ts frontend/src/app/ui/primitives.spec.ts frontend/src/app/ui/testing/scss-rules.ts frontend/src/app/ui/scss-rules.spec.ts
 git commit -m "feat(ui): attention rings, chip and halo in _motion.scss (V253-12)"
+```
+
+### Task V253-13: Session and stale cues, the `MARKET CLOSED` chip, the rest of the §2.3 gate
+
+**Model:** sonnet — given code for four pure functions, one small component and gate cases; thresholds settled in Handoff 8, 9 and 31.
+
+**Files:**
+- Modify: `frontend/src/app/ui/attention/attention.ts` + `attention.spec.ts`
+- Create: `frontend/src/app/ui/attention/market-chip.ts` + `market-chip.component.scss` + `market-chip.spec.ts`
+- Modify: `frontend/src/app/ui/motion-css.spec.ts`
+
+**Interfaces:**
+- Consumes: V253-11's module-private `make`, `isShort`, `carriesCue`, `EPS` and `eventCue` in `attention.ts`; V253-12's `GLOW_KEYFRAMES`, `COLLAPSE_KEYFRAMES` (motion-css) and `.att*` rules; `LiveValuesStore.status`; `FakeLiveValues` (`testing/fake-live-values.ts`).
+- Produces: `NEAR_STOP_R = 0.25`, `nearStopCue`, `staleCue`, `marketClosed`, `staleThresholdS`, `rowCue(row, status, nowMs, windowS, seen?)` (near stop, then an unseen event, then stale); `MarketChip` (`sb-market-chip`, `span.market-chip` reading `MARKET CLOSED` while `marketClosed(status)`).
+
+- [ ] **Step 1: Write the failing tests — the cues**
+
+`frontend/src/app/ui/attention/attention.spec.ts`: the import becomes
+
+```ts
+import { MarketStatus, TradeRow } from '../../api/models';
+import {
+  ATTENTION_KINDS, ATTENTION_PRIORITY, PERSISTENT_KINDS, eventCue, formatR, isGapStop, marketClosed,
+  nearStopCue, realisedR, rowCue, seenKey, staleCue, staleThresholdS,
+} from './attention';
+```
+
+below `const SHORT = …` add
+
+```ts
+const market = (session: MarketStatus['session'], stale_price_s: number | null = 180): MarketStatus =>
+  ({ session, last_close_at: null, stale_price_s, heartbeat: { beat_at: null, cadence_s: 15, stalled: false } });
+const OPEN = market('regular');
+const near = (o: Partial<TradeRow>, s: MarketStatus | null = OPEN) => nearStopCue(row(o), s, NOW, 15);
+const stale = (o: Partial<TradeRow>, s: MarketStatus | null = OPEN) => staleCue(row(o), s, NOW, 15);
+```
+
+and append:
+
+```ts
+describe('nearStopCue (spec §2.1: within 0.25R of the working stop, inclusive)', () => {
+  it('shows at exactly 0.25R and hides just above, for both sides and a trailed stop', () => {
+    expect(near({ current_price: 97 })).toMatchObject({ kind: 'near', chip: 'NEAR', announce: 'AAPL near stop' });
+    expect(near({ current_price: 97.01 })).toBeNull();
+    expect(near({ stop_loss: 101, current_price: 102 })).not.toBeNull();
+    expect([near({ ...SHORT, current_price: 103 }) !== null, near({ ...SHORT, current_price: 102.9 })]).toEqual([true, null]);
+  });
+
+  it('never shows without a stop or a price, on a stale price, or on a pending row', () => {
+    for (const o of [{ stop_loss: null }, { current_price_stale: true }, { price_as_of: ago(180) }, { status: 'PENDING' }]) {
+      expect(near({ current_price: 97, ...o }), JSON.stringify(o)).toBeNull();
+    }
+    expect(near({ current_price: null })).toBeNull();
+  });
+});
+
+describe('staleCue and the session (spec D6, Handoff 8, 9)', () => {
+  it('shows STALE at exactly the server limit while the market is open', () => {
+    expect(stale({ price_as_of: ago(180) })).toMatchObject({ kind: 'stale', chip: 'STALE 3m', announce: null });
+    expect(stale({ price_as_of: ago(179) })).toBeNull();
+  });
+
+  it('falls back to twice the page window when the server sends no limit', () => {
+    const noLimit = market('regular', null);
+    expect(staleThresholdS(noLimit, 15)).toBe(30);
+    expect([stale({ price_as_of: ago(30) }, noLimit)?.chip, stale({ price_as_of: ago(29) }, noLimit)]).toEqual(['STALE 30s', null]);
+  });
+
+  it('takes the server flag at any age, and writes hours', () => {
+    expect(stale({ current_price_stale: true })?.chip).toBe('STALE 5s');
+    expect(stale({ current_price_stale: true, price_as_of: null })?.chip).toBe('STALE');
+    expect(stale({ price_as_of: ago(7300) })?.chip).toBe('STALE 2h');
+  });
+
+  it('never shows while closed, in extended hours or with no session; extended counts as closed', () => {
+    for (const s of [market('closed'), market('extended'), null]) expect(stale({ price_as_of: ago(9999) }, s)).toBeNull();
+    expect([market('closed'), market('extended'), OPEN, null].map(marketClosed)).toEqual([true, true, false, false]);
+  });
+});
+
+describe('rowCue: one cue per row', () => {
+  it('puts near stop first, then an unseen event, then stale', () => {
+    const old = row({ price_as_of: ago(200) });
+    expect(rowCue(row({ current_price: 97 }), OPEN, NOW, 15)?.kind).toBe('near');
+    expect(rowCue(old, OPEN, NOW, 15)?.kind).toBe('filled');
+    expect(rowCue(old, OPEN, NOW, 15, (cue) => cue.kind === 'filled')?.kind).toBe('stale');
+    expect(rowCue(row(), OPEN, NOW, 15, () => true)).toBeNull();
+  });
+});
+```
+
+- [ ] **Step 2: Write the failing tests — the chip**
+
+`frontend/src/app/ui/attention/market-chip.spec.ts`:
+
+```ts
+import { provideZonelessChangeDetection } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it } from 'vitest';
+
+import { MarketStatus } from '../../api/models';
+import { LiveValuesStore } from '../../stores/live-values.store';
+import { FakeLiveValues } from '../../testing/fake-live-values';
+import { componentCss, ruleBody } from '../testing/component-css';
+import { MarketChip } from './market-chip';
+
+const status = (session: MarketStatus['session']): MarketStatus =>
+  ({ session, last_close_at: null, stale_price_s: 180, heartbeat: { beat_at: null, cadence_s: 15, stalled: false } });
+
+describe('sb-market-chip (spec v253 D6)', () => {
+  it('says MARKET CLOSED while closed or in extended hours, nothing when open or unknown', () => {
+    const live = new FakeLiveValues();
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), { provide: LiveValuesStore, useValue: live }] });
+    const fixture = TestBed.createComponent(MarketChip);
+    const text = () => {
+      fixture.detectChanges();
+      return (fixture.nativeElement as HTMLElement).querySelector('.market-chip')?.textContent?.trim() ?? null;
+    };
+    expect(text()).toBeNull();
+    live.status.set(status('closed'));
+    expect(text()).toBe('MARKET CLOSED');
+    live.status.set(status('extended'));
+    expect(text()).toBe('MARKET CLOSED');
+    live.status.set(status('regular'));
+    expect(text()).toBeNull();
+  });
+
+  it('stays on one line in muted text, and never glows', () => {
+    const body = ruleBody(componentCss('app/ui/attention/market-chip.ts'), '.market-chip');
+    expect(body).toContain('white-space: nowrap');
+    expect(body).toContain('color: var(--text-muted)');
+    expect(body).not.toMatch(/box-shadow|animation/);
+  });
+});
+```
+
+- [ ] **Step 3: Write the failing tests — the rest of the §2.3 gate**
+
+`frontend/src/app/ui/motion-css.spec.ts`: add `allSources, allStyleSources`
+from `./testing/all-sources`, `styleRules` from `./testing/style-rules`
+(beside `reducedMotionBlock`) and `ATTENTION_KINDS` from
+`./attention/attention` to the imports, then append:
+
+```ts
+/** The kinds a template sets statically on an sbAttention host. */
+function templateKinds(source: string): string[] {
+  return [...source.matchAll(/<[a-z][^>]*>/gs)]
+    .map(([tag]) => tag)
+    .filter((tag) => /(?<![\w-])sbAttention(?![\w-])/.test(tag))
+    .flatMap((tag) => [...tag.matchAll(/(?<![\w.[-])kind="([\w-]+)"|\[kind\]="'([\w-]+)'"/g)].map((m) => m[1] ?? m[2]));
+}
+
+/* Spec v253 §2.3: glow and collapse stay in _motion.scss; only the vocabulary glows. */
+describe('attention cues and the named exceptions (v253 §2.3)', () => {
+  const frames = Object.fromEntries(keyframeList(MOTION));
+  const animating = (property: string) => Object.keys(frames).filter((name) => frames[name].includes(`${property}:`));
+  const attRules = rules(MOTION).filter(({ selector }) => selector.includes('.att'));
+
+  it('animates box-shadow only in the halo keyframes and grid-template-rows only in the collapse ones', () => {
+    expect(animating('box-shadow').sort()).toEqual(GLOW_KEYFRAMES);
+    expect(animating('grid-template-rows').sort()).toEqual(COLLAPSE_KEYFRAMES);
+  });
+
+  it('no other stylesheet transitions box-shadow or grid-template-rows', () => {
+    const offenders = allStyleSources()
+      .filter(({ name }) => name !== 'styles/_motion.scss')
+      .flatMap(({ name, source }) => styleRules(name, source)
+        .filter(({ body }) => /transition[\w-]*\s*:[^;]*(?:box-shadow|grid-template-rows)/.test(body))
+        .map(({ selector }) => `${name} ${selector}`));
+    expect(offenders).toEqual([]);
+  });
+
+  it('colours the rings with the four existing tokens, never --glow-accent', () => {
+    const colour = (cls: string) => bodiesFor(MOTION, cls).join(' ');
+    expect(['.att-new', '.att-filled'].map(colour)).toEqual(Array(2).fill('--att-color: var(--accent);'));
+    expect(['.att-tp1', '.att-tp2'].map(colour)).toEqual(Array(2).fill('--att-color: var(--pos);'));
+    expect(['.att-stop', '.att-gap', '.att-near'].map(colour)).toEqual(Array(3).fill('--att-color: var(--neg);'));
+    expect(['.att-expired', '.att-stale'].map(colour)).toEqual(Array(2).fill('--att-color: var(--warn);'));
+    expect(attRules.some(({ body }) => body.includes('--glow-accent'))).toBe(false);
+  });
+
+  it('draws steady rings 2px and inset, and never glows on hover', () => {
+    const shadows = attRules.flatMap(({ body }) => [...body.matchAll(/box-shadow:\s*([^;]+);/g)].map((m) => m[1]));
+    expect(shadows.length).toBeGreaterThan(0);
+    for (const value of shadows) expect(value.split(/,\s*(?=inset)/).every((layer) => /^inset .*2px/.test(layer)), value).toBe(true);
+    expect(attRules.filter(({ selector }) => selector.includes(':hover'))).toEqual([]);
+  });
+
+  it('runs the halo three times over --dur-glow, a static 2px ring under reduced motion', () => {
+    expect(bodiesFor(MOTION, '.att-halo:not(tr)')).toEqual(['animation: sb-att-halo var(--dur-glow) var(--ease-out) 3;']);
+    expect(bodiesFor(MOTION, 'tr.att-halo > td')).toEqual(['animation: sb-att-halo-cell var(--dur-glow) var(--ease-out) 3;']);
+    const block = reducedMotionBlock(MOTION);
+    for (const selector of [':root .att-halo:not(tr)', ':root tr.att-halo > td']) {
+      expect(bodiesFor(block, selector), selector).toEqual(['animation: none; box-shadow: inset 0 0 0 2px var(--att-color);']);
+    }
+  });
+
+  it('reads static kinds from a template, and every sbAttention kind is in the vocabulary', () => {
+    expect(templateKinds(`<tr sbAttention kind="stop"><li [sbAttention]="c" [kind]="'gap'"><p kind="x"><i sbAttention [kind]="k">`))
+      .toEqual(['stop', 'gap']);
+    const unknown = allSources().flatMap(({ name, source }) =>
+      templateKinds(source).filter((kind) => !(ATTENTION_KINDS as readonly string[]).includes(kind)).map((kind) => `${name}: ${kind}`));
+    expect(unknown).toEqual([]);
+  });
+});
+```
+
+- [ ] **Step 4: Run the tests to verify they fail**
+
+```bash
+node frontend/scripts/ng-test.mjs frontend --include src/app/ui/attention/attention.spec.ts --include src/app/ui/attention/market-chip.spec.ts --include src/app/ui/motion-css.spec.ts
+```
+
+Expected: FAIL — `nearStopCue`, `staleCue`, `rowCue`, `marketClosed`,
+`staleThresholdS` and `./market-chip` do not exist. The new motion-css cases
+pin V253-12's CSS and pass already; that is expected.
+
+- [ ] **Step 5: Implement — the cues**
+
+`frontend/src/app/ui/attention/attention.ts`: the model import becomes
+`import { MarketStatus, TradeRow } from '../../api/models';`; below
+`const GAP_TOLERANCE = 0.01;` add
+
+```ts
+export const NEAR_STOP_R = 0.25;
+const OPEN_STATUSES: ReadonlySet<string> = new Set(['ACTIVE', 'PARTIAL']);
+```
+
+and append after `eventCue`:
+
+```ts
+export function marketClosed(status: MarketStatus | null): boolean {
+  return status !== null && status.session !== 'regular';
+}
+
+export function staleThresholdS(status: MarketStatus | null, windowS: number): number {
+  return status?.stale_price_s ?? 2 * windowS;
+}
+
+function priceAgeS(row: TradeRow, nowMs: number): number | null {
+  if (row.price_as_of) return Math.max(0, (nowMs - Date.parse(row.price_as_of)) / 1000);
+  return row.price_age_s ?? null;
+}
+
+function stalePrice(row: TradeRow, status: MarketStatus | null, nowMs: number, windowS: number): boolean {
+  const age = priceAgeS(row, nowMs);
+  return row.current_price_stale || (age !== null && age >= staleThresholdS(status, windowS));
+}
+
+const openPriced = (row: TradeRow) => carriesCue(row) && OPEN_STATUSES.has(row.status) && row.current_price !== null;
+
+export function nearStopCue(row: TradeRow, status: MarketStatus | null, nowMs: number, windowS: number): AttentionCue | null {
+  if (!openPriced(row) || row.entry === null || row.stop_loss === null) return null;
+  if (stalePrice(row, status, nowMs, windowS)) return null;
+  const risk = Math.abs(row.entry - (row.risk_stop ?? row.stop_loss));
+  if (risk === 0) return null;
+  const price = row.current_price as number;
+  const distance = (isShort(row) ? row.stop_loss - price : price - row.stop_loss) / risk;
+  return distance <= NEAR_STOP_R + EPS ? make('near', row, `${row.ticker} near stop`) : null;
+}
+
+function staleChip(age: number | null): string {
+  if (age === null) return 'STALE';
+  if (age < 60) return `STALE ${Math.floor(age)}s`;
+  return age < 3600 ? `STALE ${Math.floor(age / 60)}m` : `STALE ${Math.floor(age / 3600)}h`;
+}
+
+export function staleCue(row: TradeRow, status: MarketStatus | null, nowMs: number, windowS: number): AttentionCue | null {
+  if (status?.session !== 'regular' || !openPriced(row) || !stalePrice(row, status, nowMs, windowS)) return null;
+  return make('stale', row, null, staleChip(priceAgeS(row, nowMs)));
+}
+
+export function rowCue(
+  row: TradeRow, status: MarketStatus | null, nowMs: number, windowS: number,
+  seen: (cue: AttentionCue) => boolean = () => false,
+): AttentionCue | null {
+  const near = nearStopCue(row, status, nowMs, windowS);
+  if (near) return near;
+  const event = eventCue(row);
+  return event && !seen(event) ? event : staleCue(row, status, nowMs, windowS);
+}
+```
+
+- [ ] **Step 6: Implement — the chip**
+
+`frontend/src/app/ui/attention/market-chip.ts`:
+
+```ts
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+
+import { LiveValuesStore } from '../../stores/live-values.store';
+import { marketClosed } from './attention';
+
+/** Spec v253 D6: one MARKET CLOSED in a panel header instead of dimming every row; the session is the server's. */
+@Component({
+  selector: 'sb-market-chip',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `@if (closed()) {<span class="market-chip" title="US market closed: prices are the last trade, rows are not dimmed">MARKET CLOSED</span>}`,
+  styleUrl: './market-chip.component.scss',
+})
+export class MarketChip {
+  private readonly live = inject(LiveValuesStore);
+  protected readonly closed = computed(() => marketClosed(this.live.status()));
+}
+```
+
+`frontend/src/app/ui/attention/market-chip.component.scss`:
+
+```scss
+.market-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-6);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font: 600 var(--text-chip)/1.5 var(--font-sans);
+  white-space: nowrap;
+}
+```
+
+- [ ] **Step 7: Run the tests to verify they pass**
+
+```bash
+node frontend/scripts/ng-test.mjs frontend --include src/app/ui/attention/attention.spec.ts --include src/app/ui/attention/market-chip.spec.ts --include src/app/ui/motion-css.spec.ts --include src/app/ui/type-gates.spec.ts --include src/app/ui/radius.spec.ts --include src/app/ui/scss-rules.spec.ts
+grep -cP "\x08" frontend/src/app/ui/attention/*.ts frontend/src/app/ui/motion-css.spec.ts
+```
+
+Expected: PASS; every grep count `0`.
+
+- [ ] **Step 8: Three widths**
+
+V253-14 places the chip in a panel's `[panel-actions]` slot and checks it at
+390, 820 and 1440 (it wraps with the slot on phone); nothing renders it yet.
+
+- [ ] **Step 9: Commit**
+
+```bash
+git add frontend/src/app/ui/attention/attention.ts frontend/src/app/ui/attention/attention.spec.ts
+git commit -m "feat(ui): near-stop, session-aware stale and rowCue (V253-13)"
+git add frontend/src/app/ui/attention/market-chip.ts frontend/src/app/ui/attention/market-chip.component.scss frontend/src/app/ui/attention/market-chip.spec.ts
+git commit -m "feat(ui): sb-market-chip says MARKET CLOSED once (V253-13)"
+git add frontend/src/app/ui/motion-css.spec.ts
+git commit -m "test(ui): the rest of the v253 2.3 gate -- glow and collapse only in _motion.scss, vocabulary-only kinds (V253-13)"
 ```
 
