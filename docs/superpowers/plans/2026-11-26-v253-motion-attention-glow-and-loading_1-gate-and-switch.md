@@ -1190,14 +1190,8 @@ Specs that relied on the old Off default suppressing flash classes:
   the flash runs with motion off too (spec v253 §1).`; the case
   `flashes when the percentage changes, never on first render` now asserts
   the class under the default, unchanged.
-- The other `[sbFlash]` hosts — `shell/tape/tape.spec.ts`,
-  `workspaces/dashboard/dashboard.spec.ts`, `workspaces/gallery/gallery.spec.ts`,
-  `workspaces/risk/risk.spec.ts`, `workspaces/trades/trades.spec.ts` — make
-  no exact-class or `MotionStarts` assertion on a flashing element
-  (`grep -n "className\|classList).toEqual\|MotionStarts"` finds none), so
-  they tolerate a `flash-up`/`flash-down` class with no edit; Step 6 runs
-  them to prove it. If one fails on a flash class, assert the class
-  explicitly in that case (never re-pin motion to hide it).
+- The other `[sbFlash]` hosts need no edit (index Handoff 6); Step 6 runs
+  them to prove it.
 
 `ui/motion/count-up.spec.ts` and `ui/motion/draw-in.spec.ts`:
 - `import { MotionState, provideMotion } from './motion.service';` → `import { provideMotion } from './motion.service';`
@@ -1209,10 +1203,12 @@ Specs that relied on the old Off default suppressing flash classes:
   `it('with motion off renders the final value synchronously, first value and changes alike', () => { configure(false); … })`;
   draw-in `it('spends the claim but never clips with motion off', () => { configure(false); … })`.
 
+`ui/motion-home.spec.ts` (controller fix: `REDUCED_MOTION_QUERY` would trip it): the "no prefers-reduced-motion outside specs" filter skips `name.endsWith('ui/motion/motion.service.ts')`; V253-5 replaces this gate.
+
 - [ ] **Step 6: Run the specs to verify they pass**
 
 ```bash
-node frontend/scripts/ng-test.mjs frontend --include src/app/ui/motion/motion.service.spec.ts --include src/app/ui/flash.spec.ts --include src/app/ui/motion/count-up.spec.ts --include src/app/ui/motion/draw-in.spec.ts --include src/app/ui/controls.spec.ts --include src/app/ui/hint.spec.ts --include src/app/ui/layout.spec.ts --include src/app/ui/pnl-cell.spec.ts
+node frontend/scripts/ng-test.mjs frontend --include src/app/ui/motion/motion.service.spec.ts --include src/app/ui/motion-home.spec.ts --include src/app/ui/flash.spec.ts --include src/app/ui/motion/count-up.spec.ts --include src/app/ui/motion/draw-in.spec.ts --include src/app/ui/controls.spec.ts --include src/app/ui/hint.spec.ts --include src/app/ui/layout.spec.ts --include src/app/ui/pnl-cell.spec.ts
 node frontend/scripts/ng-test.mjs frontend --include src/app/shell/tape/tape.spec.ts --include src/app/workspaces/gallery/gallery.spec.ts --include src/app/workspaces/risk/risk.spec.ts --include src/app/workspaces/trades/trades.spec.ts
 node frontend/scripts/ng-test.mjs frontend --include src/app/shell/shell.spec.ts --include src/app/shell/tab-bar-editor.spec.ts --include src/app/workspaces/dashboard/dashboard.spec.ts --include src/app/workspaces/dashboard/trade-drawer.spec.ts --include src/app/ui/stat-strip.spec.ts --include src/app/ui/toast-host.spec.ts
 ```
