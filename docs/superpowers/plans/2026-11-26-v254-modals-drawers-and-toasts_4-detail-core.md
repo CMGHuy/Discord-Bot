@@ -55,7 +55,7 @@ stepper into `sb-drawer`.
 - Consumes: nothing new.
 - Produces:
   - `ui/selection.ts`: `class SelectionModel { constructor(ids: Signal<readonly string[]>); readonly ids; readonly selected: WritableSignal<string | null>; readonly vanished: Signal<boolean>; readonly hasPrev: Signal<boolean>; readonly hasNext: Signal<boolean>; readonly stepper: Signal<DrawerStepper>; select(id: string): void; next(): void; prev(): void; clear(): void }`. Works outside an injection context (plain `new`).
-  - `ui/layout.ts`: `export interface DrawerStepper { hasPrev: boolean; hasNext: boolean }`; `export function isStepKeyTarget(target: EventTarget | null): boolean`. V254-11b's Drawer key handler and V254-15's grid handler call it.
+  - `ui/layout.ts`: `export interface DrawerStepper { hasPrev: boolean; hasNext: boolean }`; `export function isStepKeyTarget(target: EventTarget | null): boolean`. V254-11b's Drawer key handler calls it (V254-15's grid handler does not: index Handoff 23).
   - `SplitLayoutService` (`ui/split-layout.service.ts`, providedIn root): `foldLive: Signal<boolean>` (true while any owner claims), `claim(owner: object): void`, `release(owner: object): void`. V254-12 claims it; V254-14 folds the live column on it.
 
 Semantics (index Handoff 12, 13):
