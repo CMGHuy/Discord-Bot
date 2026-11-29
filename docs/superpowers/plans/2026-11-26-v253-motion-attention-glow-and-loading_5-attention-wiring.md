@@ -696,3 +696,338 @@ git add frontend/src/app/workspaces/dashboard/dashboard.ts frontend/src/app/work
 git commit -m "feat(ui): MARKET CLOSED and N new chips in the positions panel header (V253-14b)"
 ```
 
+### Task V253-15: Wire the trades list, plan detail and the shell's awaiting section
+
+**Model:** sonnet — four components gain a few lines each on V253-14's helpers; the awaiting-dot reading is settled (Handoff 38).
+
+**Files:**
+- Modify: `frontend/src/app/workspaces/trades/trades.ts` + `trades.spec.ts`
+- Modify: `frontend/src/app/workspaces/trades/trade-detail.ts` + `trade-detail.spec.ts`
+- Modify: `frontend/src/app/workspaces/plans/plan-detail.ts` + `plan-detail.spec.ts`
+- Modify: `frontend/src/app/shell/live/live-awaiting-section.ts` + `live-awaiting-section.spec.ts`
+
+**Interfaces:**
+- Consumes: V253-14 `rowAttention`, `injectRowCue`, `markOpened`, `FirstLoadSeed`; V253-13 `MarketChip`; V253-13b `AttentionCount`, `setOffscreen`; V253-11 `CHIP_TEXT`, `isSeen`/`markSeen`/`seedIfFirstRun`, `ATTENTION_STORAGE`; V253-12 `SbAttention` (`kind` = kind-only cue); `PAGE_PRICE_WINDOW_S`; `LiveStore.events`. Sources and what each means here: Handoff 38.
+- Produces: nothing later tasks use; spec-only exports in `live-awaiting-section.ts`: `alertCue(planId: string): AttentionCue`, `alertedPlanIds(events: readonly LiveEvent[]): string[]`.
+
+- [ ] **Step 1: Write the failing tests**
+
+`trades.spec.ts`: import `ATTENTION_STORAGE`, `AttentionService` (`../../ui/attention/attention.service`). Below `let role`:
+
+```ts
+/** V253-15: the seen-store. null = a first run (the default, so older tests see their first answer seeded, no cues). */
+let seenRaw: string | null = null;
+const seenStore = { getItem: () => seenRaw, setItem: (_k: string, v: string) => { seenRaw = v; } };
+```
+
+The top-level `beforeEach(() => { role = 'admin'; });` becomes `beforeEach(() => { role = 'admin'; seenRaw = null; });`. Add `{ provide: ATTENTION_STORAGE, useValue: seenStore }` to every `providers:` array in the file that lists `TradesStore,` (`grep -n "TradesStore,$" frontend/src/app/workspaces/trades/trades.spec.ts`: `render()` and two others). Append:
+
+```ts
+describe('Trades attention cues (V253-15)', () => {
+  const active = (id: string, ticker = 'AAPL') =>
+    row({ id, ticker, status: 'ACTIVE', exit_price: null, current_price: 105, price_as_of: AT });
+  function mounted(): ComponentFixture<Trades> {
+    const fixture = render();
+    (fixture.componentInstance as unknown as { setDensity(d: 'full' | 'compact'): void }).setDensity('full');
+    return fixture;
+  }
+  function answer(fixture: ComponentFixture<Trades>, items: TradeRow[]): HTMLElement {
+    patchState(unprotected(TestBed.inject(TradesStore)), {
+      data: { items, total: items.length, page: 1, per_page: 50 }, query: { page: 1, per_page: 50 },
+    });
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('rings an unseen fill with its chip; a row click marks it seen and the ring drops', () => {
+    seenRaw = '[]';
+    const f = mounted();
+    const el = answer(f, [active('a')]);
+    const tr = el.querySelector<HTMLElement>('tbody tr.row')!;
+    expect([...tr.classList]).toEqual(expect.arrayContaining(['att', 'att-filled', 'att-ring']));
+    expect(tr.querySelector('.att-chip')!.textContent).toBe('FILLED');
+    tr.querySelector('td')!.click();
+    f.detectChanges();
+    expect(JSON.parse(seenRaw!)).toEqual(['filled:a']);
+    expect(el.querySelector('tbody tr.row')!.classList).not.toContain('att');
+  });
+
+  it('on a first run the first answer is history; a fill on a later answer is news', () => {
+    const f = mounted();
+    let el = answer(f, [active('a')]);
+    expect(el.querySelectorAll('tbody .att').length).toBe(0);
+    el = answer(f, [active('a'), active('b', 'MSFT')]);
+    const rows = el.querySelectorAll('tbody tr.row');
+    expect([rows[0].classList.contains('att'), rows[1].classList.contains('att-filled')]).toEqual([false, true]);
+  });
+
+  it('a close with no cue draws nothing (CLOSED, manual)', () => {
+    seenRaw = '[]';
+    const el = answer(mounted(), [row({ id: 'a', close_reason: 'manual' })]);
+    expect(el.querySelectorAll('tbody .att, tbody .att-chip').length).toBe(0);
+  });
+
+  it('puts MARKET CLOSED and the off-screen count in the page header', () => {
+    const f = mounted();
+    const el = answer(f, [active('a')]);
+    const header = () => el.querySelector('sb-page [page-actions]')!;
+    expect([header().querySelector('.market-chip'), header().querySelector('.att-count')]).toEqual([null, null]);
+    (TestBed.inject(LiveValuesStore) as unknown as FakeLiveValues).status.set({ session: 'closed', last_close_at: null,
+      stale_price_s: null, heartbeat: { beat_at: null, cadence_s: 15, stalled: false } } as never);
+    TestBed.inject(AttentionService).setOffscreen('filled:x', el.querySelector('.table-body sb-data-table')!);
+    f.detectChanges();
+    expect(header().querySelector('sb-market-chip')!.textContent!.trim()).toBe('MARKET CLOSED');
+    expect(header().querySelector('.att-count')!.textContent).toContain('1 new');
+  });
+});
+```
+
+`trade-detail.spec.ts`: import `ATTENTION_STORAGE` from `../../ui/attention/attention.service`. Below `const ID = …`:
+
+```ts
+/** V253-15: a memory seen-store; '[]' = not a first run. */
+const memorySeen = (raw: string | null = '[]') => ({ raw, writes: 0,
+  getItem(): string | null { return this.raw; }, setItem(_k: string, v: string) { this.raw = v; this.writes++; } });
+```
+
+Add `{ provide: ATTENTION_STORAGE, useValue: memorySeen() }` to every `providers:` array that lists `TradeDetailStore,` (`grep -n "TradeDetailStore,$" frontend/src/app/workspaces/trades/trade-detail.spec.ts`). Inside `describe('TradeDetail — identity line (v166 TD6)'`, below its `mount`:
+
+```ts
+  const seenOf = () => TestBed.inject(ATTENTION_STORAGE) as unknown as ReturnType<typeof memorySeen>;
+  const titleOf = (el: HTMLElement) => el.querySelector('header.head > .identity > .trade-title')!;
+
+  it('opening the trade marks its event seen, once, and draws no event chip (V253-15)', () => {
+    const { el } = mount('CLOSED', { leg_index: 0, close_reason: 'loss', exit_price: 95 });
+    expect([JSON.parse(seenOf().raw!), seenOf().writes]).toEqual([[`stop:${ID}`], 1]);
+    expect(titleOf(el).querySelector('.att-chip')).toBeNull();
+  });
+
+  it('keeps the near-stop edge on the title while the condition holds (V253-15)', () => {
+    const { el } = mount('ACTIVE', { leg_index: 0, current_price: 96 });   // entry 100, stop 95: 0.2R away
+    expect([...titleOf(el).classList]).toEqual(expect.arrayContaining(['att', 'att-near']));
+    expect(titleOf(el).querySelector('.att-chip')!.textContent).toBe('NEAR');
+    expect(JSON.parse(seenOf().raw!)).toEqual([`filled:${ID}`]);
+  });
+
+  it('a close with no cue writes nothing and draws nothing (V253-15)', () => {
+    const { el } = mount('CLOSED', { leg_index: 0, close_reason: 'manual', exit_price: 101 });
+    expect([seenOf().writes, titleOf(el).classList.contains('att')]).toEqual([0, false]);
+  });
+```
+
+`plan-detail.spec.ts`: import `ATTENTION_STORAGE` from `../../ui/attention/attention.service`. Inside `describe('PlanDetail'`, declare `let seen: { raw: string | null; writes: number };` beside `backend`; at the top of its `beforeEach`:
+
+```ts
+    seen = { raw: '[]', writes: 0 };
+    const store = { getItem: () => seen.raw, setItem: (_k: string, v: string) => { seen.raw = v; seen.writes++; } };
+```
+
+and add `{ provide: ATTENTION_STORAGE, useValue: store }` to its providers. Below `function render`:
+
+```ts
+  it('opening a pending plan marks its new alert seen (V253-15)', () => {
+    render('PENDING', { leg_index: 0 });
+    expect([JSON.parse(seen.raw!), seen.writes]).toEqual([[`new:${PLAN_ID}`], 1]);
+  });
+
+  it('a legacy id writes nothing (V253-15)', () => {
+    mount(LEGACY_ID);
+    expect(seen.writes).toBe(0);
+  });
+```
+
+`live-awaiting-section.spec.ts`: add `signal` to the `@angular/core` import; import `LiveEvent` with `LiveAwaiting`, `LiveStore` (`../../stores/live.store`), `ATTENTION_STORAGE`, `AttentionService` (`../../ui/attention/attention.service`), and `alertCue`, `alertedPlanIds` from `./live-awaiting-section`. `describe('LiveAwaitingSection'`'s `beforeEach` providers gain `{ provide: LiveStore, useValue: { events: signal<readonly LiveEvent[]>([]) } }` and `{ provide: ATTENTION_STORAGE, useValue: { getItem: () => '[]', setItem: () => undefined } }`. Append:
+
+```ts
+const alerted = (ref: string | null, kind: LiveEvent['kind'] = 'plan_alerted'): LiveEvent =>
+  ({ at: ago(2), kind, text: 'Alert · AAPL', tone: 'info', ref, pnl: null });
+
+describe('alertedPlanIds (V253-15, Handoff 38)', () => {
+  it('lists each alerted plan once and drops the ones that filled or carry no ref', () =>
+    expect(alertedPlanIds([alerted('a'), alerted('b'), alerted('a'), alerted('b', 'paper_filled'), alerted(null)]))
+      .toEqual(['a']));
+});
+
+describe('LiveAwaitingSection attention (V253-15, Handoff 38)', () => {
+  let raw: string | null;
+  const events = signal<readonly LiveEvent[]>([]);
+  function mount(feed: LiveEvent[], value: LiveAwaiting = awaiting(), first = false) {
+    raw = first ? null : '[]';
+    events.set(feed);
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideRouter([]),
+      { provide: LiveStore, useValue: { events } },
+      { provide: ATTENTION_STORAGE, useValue: { getItem: () => raw, setItem: (_k: string, v: string) => { raw = v; } } }] });
+    const fixture = TestBed.createComponent(LiveAwaitingSection);
+    fixture.componentRef.setInput('awaiting', value);
+    fixture.componentRef.setInput('now', NOW);
+    fixture.detectChanges();
+    return fixture;
+  }
+  const figure = (f: ReturnType<typeof mount>) => (f.nativeElement as HTMLElement).querySelector('.figure')!;
+
+  it('puts the NEW dot on the count while an alerted plan is unopened; opening the plan clears it', () => {
+    const f = mount([alerted('p1')]);
+    expect([...figure(f).classList]).toEqual(expect.arrayContaining(['att', 'att-new', 'att-dot']));
+    expect(figure(f).querySelector('.att-chip')!.textContent).toBe('NEW');
+    expect((f.nativeElement as HTMLElement).querySelector('.att-halo')).toBeNull();
+    TestBed.inject(AttentionService).markSeen(alertCue('p1'));
+    f.detectChanges();
+    expect(figure(f).classList).not.toContain('att');
+  });
+
+  it.each<[string, LiveEvent[], Partial<LiveAwaiting>]>([
+    ['the alert filled', [alerted('p1'), alerted('p1', 'paper_filled')], {}],
+    ['the feed is empty', [], {}],
+    ['nothing awaits', [alerted('p1')], { count: 0, next_expiry: null }],
+  ])('shows no dot when %s', (_label, feed, change) => {
+    expect(figure(mount(feed, awaiting(change))).classList).not.toContain('att');
+  });
+
+  it('on a first run the alerts already in the feed are history; a later alert is news', () => {
+    const f = mount([alerted('p1')], awaiting(), true);
+    expect(figure(f).classList).not.toContain('att');
+    events.set([alerted('p2'), alerted('p1')]);
+    f.detectChanges();
+    expect(figure(f).classList).toContain('att-new');
+    expect(JSON.parse(raw!)).toEqual(['new:p1']);
+  });
+});
+```
+
+- [ ] **Step 2: Run them to verify they fail**
+
+`node frontend/scripts/ng-test.mjs frontend --include src/app/workspaces/trades/trades.spec.ts --include src/app/workspaces/trades/trade-detail.spec.ts --include src/app/workspaces/plans/plan-detail.spec.ts --include src/app/shell/live/live-awaiting-section.spec.ts`
+Expected: FAIL (no cues, nothing written on open, no header chips, missing exports).
+
+- [ ] **Step 3: Implement**
+
+`trades.ts`: add `ElementRef` to the `@angular/core` import. Import `PAGE_PRICE_WINDOW_S` (`../../ui/age-hint`), `MarketChip` (`../../ui/attention/market-chip`), `AttentionCount` (`../../ui/attention/attention-count`), `AttentionService` (`../../ui/attention/attention.service`) and `FirstLoadSeed`, `injectRowCue` (`../../ui/attention/row-cue`). Add `MarketChip, AttentionCount` to `imports`. Template: `<div page-primary class="table-body">` becomes `<div page-primary class="table-body" #tableBody>`; `<sb-data-table` gains `[rowAttention]="cueFor"`; directly inside `<div page-actions class="page-actions">`, first:
+
+```html
+        <!-- v253 §2: MARKET CLOSED once instead of dimming rows; N new ↓ while cued rows wait off screen. -->
+        <sb-market-chip />
+        @if (tableScope(); as scope) { <sb-attention-count [scope]="scope" /> }
+```
+
+In the class, below `private readonly session = inject(SessionStore);`:
+
+```ts
+  /** v253 §2: near stop, an unseen event, then stale, on the page price window. A row click,
+   *  card tap or the overview drawer marks the event seen (sb-data-table, TradeDrawer). */
+  protected readonly cueFor = injectRowCue(PAGE_PRICE_WINDOW_S);
+  private readonly firstLoad = new FirstLoadSeed(inject(AttentionService));
+  private readonly tableBody = viewChild('tableBody', { read: ElementRef });
+  /** Handoff 35: the count's scope is the element holding the table. */
+  protected readonly tableScope = computed<Element | null>(() => this.tableBody()?.nativeElement ?? null);
+  /** Handoff 16: on a first run each query's first answer is history. A component effect runs
+   *  before this view's template, so seeded rows never draw, halo or speak. */
+  private readonly seedFirstLoad = effect(() => {
+    if (this.store.empty()) return;
+    const rows = this.store.rows();
+    const query = this.store.dataQuery();
+    untracked(() => this.firstLoad.seed(query, rows));
+  });
+```
+
+`trade-detail.ts`: import `PAGE_PRICE_WINDOW_S` (`../../ui/age-hint`), `SbAttention` (`../../ui/attention/attention.directive`), `AttentionService` (`../../ui/attention/attention.service`) and `injectRowCue`, `markOpened` (`../../ui/attention/row-cue`); add `SbAttention` to `imports`. Template: the identity heading `<div class="trade-title" role="heading" aria-level="2">` (inside `<div class="identity">`, not the loading or error `<p class="trade-title">`) gains `[sbAttention]="conditionCue(trade)"`. In the class, below `private readonly titles = inject(RouteTitleService);`:
+
+```ts
+  private readonly attention = inject(AttentionService);
+  /** v253 §2: this page is the open, so its event is already seen; only near stop and stale show. */
+  protected readonly conditionCue = injectRowCue(PAGE_PRICE_WINDOW_S, false);
+```
+
+At the end of the constructor:
+
+```ts
+    // v253 §2.2: opening the trade page is an open; it marks the trade's event seen
+    // (also an event that lands while the page is open).
+    effect(() => {
+      const trade = this.store.trade();
+      untracked(() => markOpened(this.attention, trade));
+    });
+```
+
+`plan-detail.ts`: import `AttentionService` (`../../ui/attention/attention.service`) and `markOpened` (`../../ui/attention/row-cue`). Below `private readonly titles = inject(RouteTitleService);` add `private readonly attention = inject(AttentionService);`, and at the end of the constructor:
+
+```ts
+    // v253 §2.1: opening the plan page opens the alert; a legacy id never loads, so writes nothing.
+    effect(() => {
+      const trade = this.store.trade();
+      untracked(() => markOpened(this.attention, trade));
+    });
+```
+
+`live-awaiting-section.ts`: the `@angular/core` import becomes `ChangeDetectionStrategy, Component, computed, effect, inject, input, untracked`; import `LiveEvent` with `LiveAwaiting`, plus `LiveStore` (`../../stores/live.store`), `AttentionCue`, `AttentionKind`, `CHIP_TEXT` (`../../ui/attention/attention`), `SbAttention` (`../../ui/attention/attention.directive`), `AttentionService` (`../../ui/attention/attention.service`). Above `let nextId = 0;`:
+
+```ts
+/** The seen-store cue of one alert: the `new:<plan id>` key a PENDING row's cue writes (Handoff 38). */
+export function alertCue(planId: string): AttentionCue {
+  return { kind: 'new', id: planId, chip: CHIP_TEXT.new, announce: null, assertive: false };
+}
+
+/** Plan ids alerted in the live feed that have not filled there, each once (Handoff 38). */
+export function alertedPlanIds(events: readonly LiveEvent[]): string[] {
+  const filled = new Set(events.filter((e) => e.kind === 'paper_filled').map((e) => e.ref));
+  const ids = events.filter((e) => e.kind === 'plan_alerted' && e.ref !== null && !filled.has(e.ref)).map((e) => e.ref as string);
+  return [...new Set(ids)];
+}
+```
+
+`imports: [RouterLink]` becomes `imports: [RouterLink, SbAttention]`; `<p class="figure">` becomes `<p class="figure" sbAttention [kind]="cueKind()">`. In the class, below `view`:
+
+```ts
+  private readonly live = inject(LiveStore);
+  private readonly attention = inject(AttentionService);
+  private seeded = false;
+
+  /** v253 §2.1: the new dot while an alerted plan is unopened. Kind-only: the dock has no rows,
+   *  so no halo and no announcement (the Book's rows carry those). */
+  protected readonly cueKind = computed<AttentionKind | null>(() => {
+    if (this.view().state !== 'ok') return null;
+    return alertedPlanIds(this.live.events()).some((id) => !this.attention.isSeen(alertCue(id))) ? 'new' : null;
+  });
+
+  constructor() {
+    // Handoff 16: on a first run the first non-empty feed is history.
+    effect(() => {
+      const ids = alertedPlanIds(this.live.events());
+      if (this.seeded || ids.length === 0) return;
+      this.seeded = true;
+      untracked(() => this.attention.seedIfFirstRun(ids.map(alertCue)));
+    });
+  }
+```
+
+- [ ] **Step 4: Run them to verify they pass**
+
+`node frontend/scripts/ng-test.mjs frontend --include src/app/workspaces/trades/trades.spec.ts --include src/app/workspaces/trades/trade-detail.spec.ts --include src/app/workspaces/plans/plan-detail.spec.ts --include src/app/shell/live/live-awaiting-section.spec.ts --include src/app/shell/live/live-dock.spec.ts --include src/app/ui/motion-css.spec.ts`
+`grep -cP "\x08" frontend/src/app/workspaces/trades/trades*.ts frontend/src/app/workspaces/trades/trade-detail*.ts frontend/src/app/workspaces/plans/plan-detail*.ts frontend/src/app/shell/live/live-awaiting-section*.ts`
+Expected: PASS; every grep count `0` (Handoff 38 covers `live-dock.spec.ts` and an older trades test that trips on a chip).
+
+- [ ] **Step 5: Three widths**
+
+Placement on these pages; V253-14b covered reduced motion and the halo (Handoff 38):
+
+`node frontend/scripts/browse.mjs shots --base <local> --out logs/v253/shots-15 --widths 1440,1024,820,390 --path "/trades?status=ACTIVE" --path "/trades?status=PENDING" --clip "sb-page"`
+`node frontend/scripts/browse.mjs shots --base <local> --out logs/v253/shots-15 --widths 1440 --path "/trades?status=PENDING" --clip "sb-live-awaiting"` (the dock, desktop)
+
+Expected in the PNGs and `.txt` files:
+
+- `page-scroll-x: 0` in every `.txt`.
+- Unopened ACTIVE rows read `FILLED` or `NEAR`, PENDING rows `NEW`: under the card at 390, in the ringed row from 820.
+- `MARKET CLOSED` (outside regular hours) wraps under the title at 390; the dock shot reads `NEW` beside its count while an alerted plan is unopened.
+
+Open one cued ACTIVE row at 1440: after Back its ring is gone. Paste the summary into the review notes.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add frontend/src/app/workspaces/trades/trades.ts frontend/src/app/workspaces/trades/trades.spec.ts
+git commit -m "feat(ui): the Book's trades list shows attention cues and the header chips (V253-15)"
+git add frontend/src/app/workspaces/trades/trade-detail.ts frontend/src/app/workspaces/trades/trade-detail.spec.ts frontend/src/app/workspaces/plans/plan-detail.ts frontend/src/app/workspaces/plans/plan-detail.spec.ts
+git commit -m "feat(ui): trade and plan detail mark the event seen on open; near stop on the trade title (V253-15)"
+git add frontend/src/app/shell/live/live-awaiting-section.ts frontend/src/app/shell/live/live-awaiting-section.spec.ts
+git commit -m "feat(ui): NEW dot on the dock's awaiting count while an alerted plan is unopened (V253-15)"
+```
+
