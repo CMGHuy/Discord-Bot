@@ -184,7 +184,7 @@ rows; no new table:
 
 Journal rows gain `mfe_price` and `mae_price`, computed in
 `swingbot/core/analytics/mfe_mae.py` from the same entry, stop and R it
-already uses. A row with null R gives null prices.
+already uses. A row with null R gives null prices. **Backfill (partner ruling 2026-11-29):** a one-off data migration fills `mfe_price`/`mae_price` on every stored journal row from its stored excursion R and original stop, so pre-v255 closed trades get the box too; `excursion_upgrade` rewrites both fields with the rest.
 
 If v250's prebuilt-views work has landed, the endpoints read from its cache
 like their siblings.
@@ -207,7 +207,7 @@ like their siblings.
   `prefers-reduced-motion`**.
 - **Live price pill:** the last-price tag on live charts becomes a pill
   with text and arrow, `151.02 ▲` / `151.02 ▼`. It flashes mint or coral on
-  each tick (v253's value flash; no flash under reduced motion). It shows
+  each tick (v253's value flash; colour only, so it stays under reduced motion -- partner ruling 2026-11-29). It shows
   amber `STALE 3m` per v253's session-aware stale rule, and `CLOSED` when
   the market is closed.
 
@@ -249,7 +249,7 @@ like their siblings.
   at n=0; text alternatives present.
 - **Toolbar:** prefs persist; the `Layers` menu below 640px; fullscreen
   stacking and back behaviour over a detail sheet.
-- **Reduced motion:** no draw-in, no pill flash.
+- **Reduced motion:** no draw-in; the pill's colour flash stays (colour, not motion -- partner ruling 2026-11-29).
 - **Layout audit** (`frontend/scripts/layout-audit.mjs`) at 390, 768, 1023,
   1024, 1440 and 1920 for the trade chart, compact chart, analytics
   overview and fullscreen. It checks for no sideways page scroll and ≥ 44px
@@ -301,3 +301,12 @@ Run 2026-11-26 on the spec as committed (d2ed1d22).
 - financial-advisor 6: heatmap invites recency bias -- applied (§2.3 review framing, no streaks)
 - financial-advisor 7: P95 cap on small N overstates days -- applied (cap only at ≥ 20 closing days, legend)
 - financial-advisor 8: daily R hides open-trade drawdown -- applied (caption and `as_of`)
+
+## Partner rulings during planning (2026-11-29)
+
+From the plan brief's code check:
+
+- **Backfill existing rows:** yes, once (§3).
+- **Value flash under reduced motion:** keep v253's colour-only flash app-wide; this spec's "no flash" wording is corrected (§4, Tests).
+- **Fee basis (resolves §2.2's open question):** `r_realized` is `metrics.r_multiple`, which carries no fee handling in this tree, so the basis label reads gross of fees, not net (no v243 fee model exists yet).
+
