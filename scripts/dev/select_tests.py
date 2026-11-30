@@ -375,6 +375,10 @@ DATA_READERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # v234 V234-2: the v1/v2 null golden draws, captured once, compared exactly.
     ("tests/backtesting/screen/golden/null_draws.json",
      ("tests/backtesting/screen/test_null_golden.py",)),
+    # v250 V250-1: the admin-perf goldens, compared exactly.
+    ("tests/admin_perf/golden/",
+     ("tests/admin_perf/test_golden_endpoints.py", "tests/admin_perf/test_snapshot_goldens.py",
+      "tests/admin_perf/test_today_block.py", "tests/admin_perf/test_analytics_goldens.py")),
 )
 
 # Known to affect no test. Distinct from "unplaceable", which widens: silence
