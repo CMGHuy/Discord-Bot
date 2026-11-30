@@ -65,8 +65,12 @@ classify(bars_15m: pd.DataFrame, *, now_et: datetime, session: SessionHours) -> 
   start (the v162 store convention), columns Open/High/Low/Close/Volume. A
   tz-aware index or a tz-aware `now_et` raises `ValueError` (the live adapter
   converts; see below).
-- `session`: today's open and close times from `swingbot/core/market/session.py`
-  (early-close days close at 13:00 ET), or None when today is not a session.
+- `session`: a `SessionHours(open, close)` frozen dataclass defined in
+  `intraday_trend.py`, built by a helper from `session.session_close` /
+  `session.is_early_close` (`swingbot/core/market/session.py`; early closes on
+  Thanksgiving Friday, Dec 24 and Jul 3 close at 13:00 ET), or None when today
+  is not a session. `history_store._regular_hours` ignores early closes, so the
+  reader trims by `SessionHours`, never by that helper.
 - `IntradayTrend` is a frozen dataclass: `state`, `since` (bar-close time the
   current state was confirmed, or None), `last_bar_close`, `vwap`,
   `ema_fast`, `ema_slow`, `raw_state` (this bar's unconfirmed reading),
@@ -155,7 +159,7 @@ intraday cache staleness gate:
 
 ## Section 2 — The gate
 
-**One decision function, two call sites.** The decision is a pure helper
+**One decision function, every plan-building call site.** The decision is a pure helper
 `intraday_gate.decide(direction, trend, mode, long_on, short_on) -> Decision`
 (`HOLD` / `PASS`, `would_hold`). It is called from both places that build
 plans:
@@ -165,6 +169,13 @@ plans:
 2. The live **base (long) lane** in `swingbot/core/scanning/scan_run.py`,
    which does its own confirm, `attach_plan_v2` and requote loop and never
    calls `qualify` — including `_rebuild_item` / requote.
+3. The short lane's requote rebuild (`short_run._rebuild_fn` →
+   `qualify._attach_plan`), which bypasses `qualify_short_item`.
+4. `swingbot/core/scanning/strategy_pass.py`, which builds strategy plans.
+
+`_sync_run_scan` is already far over the complexity limit, so the base-lane
+call is a single line delegating to a new helper; no branch is added to it
+(`code-complexity.md`).
 
 A parity test runs one recorded scan through the live base lane and through
 `scan_replay`'s base lane with the same frames, trend and mode and asserts the
@@ -183,8 +194,10 @@ rule, on both paths:
 (`infra/state.py`) returns True only on the scan where a value newly becomes
 confirmed; afterwards the same value returns False. So a held setup must give
 its confirmation back or it can never issue. A hold therefore calls the
-existing `_revoke` (restore the previous confirmed value) **and**
-`revoke_cluster_siblings`, exactly as a rejected plan does. The setup then
+a new hold wrapper around `state.revoke_confirmation` (restore the previous
+confirmed value) — not `_revoke` / `_skip_rejected_plan`, which log "plan
+rejected" — and, at requote time where cluster siblings exist (they are empty
+before dedup), revokes the siblings the same way. The setup then
 re-confirms through `SIGNAL_CONFIRMATION_SCANS` on later scans and issues once
 SPY's confirmed state is no longer against it. Consequence, accepted: after a
 release the setup needs the normal confirmation scans again (with the default
@@ -201,8 +214,11 @@ and the embed says so.
 
 **Funnel.** An `intraday_trend` funnel row is recorded **only when a verdict
 is a hold or a would-hold**, never for ordinary accepted items, so mode `off`
-stays byte-identical. `rejection_recorder.py` (rs and plan stages today)
-learns the new stage.
+stays byte-identical. Both stage lists learn it: `short_funnel.STAGES`
+(validated in `ShortFunnel.record`, pinned in `tests/scanning/test_short_funnel.py`)
+and `qualify._FUNNEL_STAGES`. Holds are **not** written to `gate_rejections`
+(`rejection_recorder.py`): that table is day-unique and feeds the
+counterfactual resolver, so holds go to their own table (§ 3).
 
 **Mode switch.** `.env` `INTRADAY_TREND_MODE = off | shadow | on`, default
 `off`, plus `INTRADAY_TREND_LONG` and `INTRADAY_TREND_SHORT` (default false),
@@ -239,20 +255,22 @@ revision (`schema-evolution.md`): `session_date` (date), `flipped_at`
 primary key (`session_date`, `flipped_at`). Write-once rows, idempotent on the
 key; `off` writes nothing.
 
-**Held-back record.** Each hold (or would-hold in shadow) is recorded with
-ticker, direction, strategy, horizon, time, reason, sector and the
-first-qualified entry/stop, so the site can list holds, mark whether the same
-ticker+direction+strategy issued later that session, and the alert can show
-"first qualified at". If the funnel/rejection path cannot carry these fields,
-Plan A adds a write-once table `intraday_trend_holds` with the same Alembic
-discipline.
+**Held-back record.** New table `intraday_trend_holds` (same Alembic
+discipline): one row per hold (or would-hold in shadow) with session date,
+held_at, ticker, direction, strategy, horizon, reason, mode, sector and the
+first-qualified entry/stop; primary key (`session_date`, `ticker`,
+`direction`, `strategy`, `horizon`, `held_at`). The site lists holds and marks
+whether the same ticker+direction+strategy issued later that session; the
+alert reads "first qualified at" from it.
 
 **Site (bomeo-capital.com), phone, tablet and desktop together
 (`ui-design.md`):**
 
-- **Header chip** beside the daily regime chip: "Intraday: Down since 11:15 ET".
-  Grey for Neutral / Off hours / No data. Phone: arrow + time, full text on
-  tap (44 px touch target).
+- **Intraday segment in the regime banner** (`sb-regime-banner`, the
+  full-width strip under the tape that shows the daily regime): "Intraday:
+  Down since 11:15 ET". Grey for Neutral / Off hours / No data. Phone: a
+  compact pill beside `sb-shock-pill` in the top bar — arrow + time, full
+  text on tap (44 px touch target).
 - **Today's flips** timeline card on the dashboard (10:30 Up → 11:15 Down →
   14:30 Up); stacked list on phone; empty states "No flips yet today" and
   "Market closed".
@@ -267,8 +285,13 @@ discipline.
 ticker+direction+strategy that session adds "held back 11:20–14:35 while the
 market trend was down · first qualified at 142.10 · expiry counts from now".
 
-**Discord flip notices** to the **simple channel** only, through the v197
-notify queue (same route as `regime_notices`), never the main alert channel.
+**Discord flip notices** to the **simple channel** only
+(`DISCORD_CHANNEL_TRADES_SIMPLE_ID`), through the v197 notify queue. Unlike
+`regime_notices` / `shock_notices` (which target the ops or trades channel),
+the new event sets its own `target_channel_id`; never the main alert channel.
+A new lifecycle kind joins `KINDS` with its payload validator, and the two
+tests that pin the tuple (`test_lifecycle_events_market_shock.py`,
+`test_lifecycle_events_bear_regime.py`) are updated in the same task.
 Each says what does *not* change:
 
 - "Market turned DOWN 11:15 ET — new long alerts on hold. Alerts already sent
@@ -547,3 +570,10 @@ marked otherwise.
   rejected: adds the noise the cap removes; holds are on the site.
 - veteran-trader: late re-issue expiry -- applied: expiry from issue time,
   stated in the embed.
+
+Plan A brief (2026-11-30) corrected the spec against the code: `SessionHours`
+defined; early closes known in `session.py`; short-lane requote and
+`strategy_pass.py` also gated; hold uses its own revoke wrapper; holds get
+their own table, not `gate_rejections`; both funnel stage lists named; the
+chip lives in `sb-regime-banner`; flip notices set the simple channel
+explicitly; lifecycle `KINDS` pin tests named.
