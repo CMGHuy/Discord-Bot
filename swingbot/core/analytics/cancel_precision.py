@@ -4,7 +4,8 @@ Spec: docs/superpowers/specs/2026-10-23-v188-cancelled-plan-precision-design.md.
 Precision = right / (right + wrong); R avoided = right x 1.0R; R missed = the
 wrong rows' full target R; net R = avoided - missed. Unresolved rows are marked
 to market into `unresolved_r` and never enter precision or net R. Intervals are
-the 95% percentile band of `week_cluster_bootstrap` over ISO-week sums, so a
+the 95% percentile band of `week_cluster_bootstrap_sums` (v250, same pick
+matrix) over ISO-week sums, so a
 draw costs about one item per week.
 """
 from __future__ import annotations
@@ -18,7 +19,8 @@ from swingbot.core.analytics.cancel_replay import OUTCOMES, last_bar_day
 from swingbot.core.analytics.cancel_rows import (ENTRY_MODELS, OTHER, REASONS, CancelRow,
                                                  Loader, cancel_rows, filled_rows,
                                                  manual_count)
-from swingbot.core.backtesting.instrument.stats import iso_week_key, week_cluster_bootstrap
+from swingbot.core.backtesting.instrument.stats import (iso_week_key, week_cluster_bootstrap_sums,
+                                                        week_sums)
 from swingbot.core.market.strategy_types import LEGACY_HORIZONS
 
 SMALL_N = 10
@@ -65,19 +67,24 @@ def _weeks(scored: list[CancelRow]) -> list[_Week]:
     return out
 
 
-def _precision_stat(_baseline, draw):
-    decided = sum(w.right + w.wrong for w in draw)
-    return sum(w.right for w in draw) / decided if decided else None
+def _week_columns(week: _Week) -> tuple[float, float, float]:
+    return (week.right, week.wrong, week.net)
 
 
-def _net_stat(_baseline, draw):
-    return sum(w.net for w in draw)
+def _precision_stat(totals: np.ndarray) -> np.ndarray:
+    """right / (right + wrong) per draw; NaN (dropped) where a draw decided nothing."""
+    decided = totals[:, 0] + totals[:, 1]
+    return np.where(decided > 0, totals[:, 0] / np.where(decided > 0, decided, 1.0), np.nan)
+
+
+def _net_stat(totals: np.ndarray) -> np.ndarray:
+    return totals[:, 2]
 
 
 def _interval(weeks: list[_Week], statistic, digits: int) -> list[float] | None:
     if not weeks:
         return None
-    draws = week_cluster_bootstrap([], weeks, statistic)
+    draws = week_cluster_bootstrap_sums(week_sums(weeks, _week_columns), statistic)
     if draws.size == 0:
         return None
     lo, hi = np.percentile(draws, CI_PCT)
