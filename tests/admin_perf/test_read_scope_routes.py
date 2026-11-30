@@ -1,4 +1,4 @@
-"""v205 V205-9: the read memo is on for exactly six GET views, never a write.
+"""v205 V205-9 / v250 V250-3: the read memo is on for the read views and every analytics GET, never a write.
 
 Spec L1-c: a scope is opened only by an explicit @read_scope on GET routes; a
 request context alone never opens one. The route enumeration below fails any
@@ -15,8 +15,16 @@ from tests.admin_perf.test_budgets import _cost
 from tests.store_seed import seed_store
 
 NAMES = list(gb.ENDPOINTS)
-SCOPED = {"api_v1.dashboard", "api_v1.list_trades", "api_v1.get_live", "api_v1.calendar_pnl",
-          "api_v1.calendar_pnl_day", "api_v1.calendar_pnl_day_sparklines"}
+_V205_VIEWS = {"api_v1.dashboard", "api_v1.list_trades", "api_v1.get_live", "api_v1.calendar_pnl",
+               "api_v1.calendar_pnl_day", "api_v1.calendar_pnl_day_sparklines"}
+#: v250 V250-3 (spec § A1): every /api/v1/analytics/* GET, by Flask endpoint name.
+ANALYTICS_GETS = {f"api_v1.{name}" for name in (
+    "analytics_snapshot", "analytics_soak", "analytics_performance", "analytics_equity_curve",
+    "analytics_by_dimension", "analytics_heat_grid", "analytics_journal", "analytics_strategies",
+    "analytics_exit_quality", "analytics_partials", "analytics_override_fidelity",
+    "analytics_cohort", "analytics_calibration", "analytics_variance_band",
+    "analytics_registry", "analytics_plans", "analytics_benchmark", "list_proposals")}
+SCOPED = _V205_VIEWS | ANALYTICS_GETS | {"api_v1.cancel_precision", "api_v1.equity_candles_view"}
 _WRITES = {"POST", "PUT", "PATCH", "DELETE"}
 _PLAN_ID = "55555555-5555-4555-8555-555555555555"
 _TRADE_ID = "bbbbbbbbbbbbbbbb"
@@ -69,12 +77,21 @@ def test_the_marker_survives_require_auth(admin_app):
 
 # --- which routes carry it -------------------------------------------------
 
-def test_exactly_the_six_read_views_carry_it(admin_app):
+def test_exactly_the_read_views_carry_it(admin_app):
     marked = {rule.endpoint for rule, view in _api_rules() if getattr(view, rs.READ_SCOPE_ATTR, False)}
     assert marked == SCOPED
     for rule, _view in _api_rules():
         if rule.endpoint in SCOPED:
             assert not (rule.methods & _WRITES), (rule.rule, rule.methods)
+
+
+def test_every_analytics_get_carries_read_scope(admin_app):
+    """A new /analytics/* GET without @read_scope fails here (spec § A1 route coverage)."""
+    gets = [(rule, view) for rule, view in _api_rules()
+            if rule.rule.startswith("/api/v1/analytics/") and "GET" in rule.methods]
+    assert len(gets) >= len(ANALYTICS_GETS)
+    missing = sorted(rule.rule for rule, view in gets if not getattr(view, rs.READ_SCOPE_ATTR, False))
+    assert missing == []
 
 
 def test_no_mutating_route_carries_it(admin_app):
