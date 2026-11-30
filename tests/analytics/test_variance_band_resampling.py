@@ -3,13 +3,18 @@ and its ExpR interval on week_cluster_bootstrap_sums. The main draw and every no
 field stay byte-identical; each chunk resamples its own week sets (V250-5b adds the
 distribution and mutation checks and the spec tolerance gate on the pinned book)."""
 import copy
+import functools
+import inspect
+import json
+import pathlib
+import sys
 
 import numpy as np
 import pytest
 
 from swingbot.core.analytics import variance_band as vb
 from swingbot.core.backtesting.instrument import stats
-from tests.analytics.frozen_book_v250 import frozen_closed_book
+from tests.analytics.frozen_book_v250 import edge_misses, frozen_closed_book, old_loop_spread
 
 _FAST = {"paths": 2000, "outer": 40, "outer_paths": 300}
 
@@ -156,3 +161,145 @@ def test_the_band_leaves_the_global_generator_alone():
     np.random.seed(0)
     vb.variance_band(frozen_closed_book(), **_FAST)
     assert np.random.rand() == expected
+
+
+# --- V250-5b: distribution and mutation checks (correctness), then the spec § B6 gate ---
+
+_DIST_SEEDS = range(20)
+_STATS = ("run_mean", "run_sd", "run_p10", "run_p90", "dd_mean", "dd_sd", "dd_p10", "dd_p90")
+
+
+def _outer_stats(fn, h: int) -> np.ndarray:
+    """Per seed, one chunk of outer draws (outer=OUTER_CHUNK, outer_paths=300): mean, sd,
+    p10, p90 of the outer p95 runs, then of the outer p95 drawdowns (p10/p90 are the
+    reported p95_lo/p95_hi before rounding)."""
+    blocks, rows = _blocks(), []
+    for seed in _DIST_SEEDS:
+        values = fn(blocks, h, vb.OUTER_CHUNK, 300, np.random.default_rng(seed))
+        rows.append([q for v in values for q in (v.mean(), v.std(ddof=1), *np.percentile(v, vb.CI_PCT))])
+    return np.array(rows)
+
+
+@functools.lru_cache(maxsize=None)
+def _old_stats(h: int) -> np.ndarray:
+    return _outer_stats(_old_outer_p95s, h)
+
+
+def _distribution_failures(fn, h: int) -> list[str]:
+    """Every statistic's seed mean within 4 standard errors of the old loop's, and the
+    drawdown edges' seed-to-seed sd within a factor 2.5 of the old loop's."""
+    old, new, n = _old_stats(h), _outer_stats(fn, h), len(_DIST_SEEDS)
+    se = np.sqrt(old.var(axis=0, ddof=1) / n + new.var(axis=0, ddof=1) / n)
+    z = np.abs(old.mean(axis=0) - new.mean(axis=0)) / np.where(se > 0, se, np.inf)
+    ratio = new[:, 6:].std(axis=0, ddof=1) / old[:, 6:].std(axis=0, ddof=1)
+    return ([f"{name} z={v:.2f}" for name, v in zip(_STATS, z) if v >= 4]
+            + [f"{name} sd x{r:.2f}" for name, r in zip(_STATS[6:], ratio) if not 0.4 < r < 2.5])
+
+
+@pytest.mark.parametrize("h", vb.BAND_HORIZONS)
+def test_outer_draws_match_the_old_distribution(h):
+    assert _distribution_failures(vb._outer_p95s, h) == []
+
+
+_MUTANTS = {  # the two required mutation checks (V250-5 review amendment, item 2)
+    "shared_set": lambda lengths, sets: np.repeat(sets[:1], len(sets), axis=0),
+    "no_outer_resampling": lambda lengths, sets: np.tile(np.arange(len(lengths)), (len(sets), 1)),
+}
+
+
+@pytest.mark.parametrize("h", vb.BAND_HORIZONS)
+@pytest.mark.parametrize("mutant", sorted(_MUTANTS))
+def test_the_distribution_check_rejects_known_mutants(mutant, h, monkeypatch):
+    real = vb._nested_picks
+    monkeypatch.setattr(vb, "_nested_picks", lambda lengths, hh, sets, n, rng:
+                        real(lengths, hh, _MUTANTS[mutant](lengths, sets), n, rng))
+    assert _distribution_failures(vb._outer_p95s, h) != []
+
+
+def test_the_ladder_factor_reaches_both_defaults():
+    assert vb.OUTER_RESAMPLES == 200 and vb.OUTER_FACTOR in (1, 2, 4)
+    for fn in (vb.horizon_band, vb.variance_band):
+        assert inspect.signature(fn).parameters["outer"].default == vb.OUTER_RESAMPLES * vb.OUTER_FACTOR
+
+
+def _edges(band: dict) -> list[float]:
+    return [band[k][q] for k in ("run", "drawdown") for q in ("p95_lo", "p95_hi")]
+
+
+def _old_band_edges(blocks, h: int, seed: int) -> list[float]:
+    """The old loop's edges, always at outer=OUTER_RESAMPLES (200), whatever the rung."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(vb, "_outer_p95s", _old_outer_p95s)
+        return _edges(vb.horizon_band(blocks, h, outer=vb.OUTER_RESAMPLES, seed=seed))
+
+
+def _tolerance_misses(h: int, seed: int, spread=None):
+    """Spec § B6 at production sizes: the new band at ``seed`` with the rung's raised outer
+    against the old loop at ``seed``; the five-seed spread unless ``spread`` is given."""
+    blocks = _blocks()
+    new = _edges(vb.horizon_band(blocks, h, outer=vb.OUTER_RESAMPLES * vb.OUTER_FACTOR, seed=seed))
+    ref = _old_band_edges(blocks, h, seed)
+    spread = spread or old_loop_spread(lambda s: _old_band_edges(blocks, h, s))
+    widths = [ref[1] - ref[0]] * 2 + [ref[3] - ref[2]] * 2
+    return edge_misses(new, ref, spread, widths), new, ref
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("h", vb.BAND_HORIZONS)
+def test_band_edges_within_the_spec_tolerance(h):
+    """The spec gate on ONE pinned book at the call site's seed, not correctness evidence:
+    pass_rate() measures how often a correct resampler passes it."""
+    misses, new, ref = _tolerance_misses(h, vb.SEED)
+    assert misses == [], (new, ref)
+
+
+_EDGE_NAMES = ("run_lo", "run_hi", "dd_lo", "dd_hi")
+
+
+def _pass_rows(trials: int, path: pathlib.Path) -> list[dict]:
+    """One gate row per (h, call-site seed 1000 + k), appended to ``path`` as it finishes;
+    rows already in ``path`` are reused, so a killed run resumes."""
+    lines = path.read_text().splitlines() if path.exists() else []
+    done = {(row["h"], row["seed"]): row for row in map(json.loads, lines)}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for h in vb.BAND_HORIZONS:
+        spread = None
+        for seed in range(1000, 1000 + trials):
+            if (h, seed) in done:
+                continue
+            spread = spread or old_loop_spread(lambda s: _old_band_edges(_blocks(), h, s))
+            misses, new, ref = _tolerance_misses(h, seed, spread)
+            done[(h, seed)] = {"h": h, "seed": seed, "misses": misses, "new": new, "ref": ref}
+            with path.open("a") as out:
+                out.write(json.dumps(done[(h, seed)]) + "\n")
+    return [done[(h, s)] for h in vb.BAND_HORIZONS for s in range(1000, 1000 + trials)]
+
+
+def pass_rate(trials: int = 30, out: str | None = None) -> dict:
+    """How often the spec gate passes on the pinned book over ``trials`` call-site seeds
+    (both sides at the same seed, the five-seed spread fixed): per horizon, both, and per
+    edge miss. Checkpoints to logs/v250-pass-rate-x<OUTER_FACTOR>.jsonl by default."""
+    rows = _pass_rows(trials, pathlib.Path(out or f"logs/v250-pass-rate-x{vb.OUTER_FACTOR}.jsonl"))
+    passed = {h: [not row["misses"] for row in rows if row["h"] == h] for h in vb.BAND_HORIZONS}
+    summary = {f"h{h}": sum(flags) / trials for h, flags in passed.items()}
+    summary["both"] = sum(all(pair) for pair in zip(*passed.values())) / trials
+    summary.update(_edge_miss_rates(rows, trials))
+    print(json.dumps(summary, indent=1))
+    return summary
+
+
+def _edge_miss_rates(rows: list[dict], trials: int) -> dict:
+    """Per horizon and edge, the share of trials whose gate row missed that edge."""
+    return {f"h{h}_{name}_miss": sum(i in row["misses"] for row in rows if row["h"] == h) / trials
+            for h in vb.BAND_HORIZONS for i, name in enumerate(_EDGE_NAMES)}
+
+
+def test_pass_rate_counts_misses_and_resumes_from_its_file(tmp_path, monkeypatch):
+    calls, here = [], sys.modules[__name__]
+    monkeypatch.setattr(here, "_tolerance_misses", lambda h, seed, spread=None:
+                        calls.append((h, seed)) or (([2] if seed % 2 else []), [0.0] * 4, [0.0] * 4))
+    monkeypatch.setattr(here, "old_loop_spread", lambda fn: [0.0] * 4)
+    out = tmp_path / "rate.jsonl"
+    first = pass_rate(4, str(out))
+    assert (first["h20"], first["h50"], first["both"], first["h20_dd_lo_miss"]) == (0.5, 0.5, 0.5, 0.5)
+    assert pass_rate(4, str(out)) == first and len(calls) == 8
