@@ -78,6 +78,9 @@ def golden_seed(admin_app, tmp_path, monkeypatch):
     monkeypatch.setattr(fx, "quote_currency_code", lambda ticker, **_kw: gb.QUOTES.get(str(ticker).upper()))
     monkeypatch.setattr(fx, "_quote_codes", {})
     frames: dict = {}
+    # A mounted, empty daily cache: no body or clock read may depend on the host's market_data/.
+    (tmp_path / "market_data" / data_store.timeframe_name("daily")).mkdir(parents=True)
+    monkeypatch.setattr(data_store, "DATA_DIR", str(tmp_path / "market_data"))
     monkeypatch.setattr(data_refresh, "refresh_symbol", lambda *a, **k: {"status": "fresh"})
     monkeypatch.setattr(data_store, "load_normalized", lambda symbol, interval, *a, **k: frames.get(symbol))
     monkeypatch.setattr(dash, "prefetch_prices", lambda tickers: None)
