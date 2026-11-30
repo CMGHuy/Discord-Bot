@@ -36,158 +36,216 @@ saves work; it never blocks work.
 ## 1. Context refs in the index
 
 `plan-writer mode=index` adds `## Context refs` after the ledger, in a fenced
-`text` block, one row per task:
+`text` block, one row per task, all five fields always present (`-` = empty):
 
 ```text
-V259-3 | code: swingbot/core/x.py::build_row, tests/x/test_x.py::test_row | spec: Data flow; Tests | needs: V259-1
+V259-3 | part: 2b | code: swingbot/core/x.py::build_row, tests/x/test_x.py::+test_row | spec: Data flow; Tests | needs: V259-1
 ```
 
+- `part:` the part file's suffix (`1`, `2b`); `0` for a single-file plan. This
+  row is the only source of the part-to-task mapping.
 - `code:` comma-separated `path` or `path::Symbol` (`Class.method` allowed). A
   bare path yields its outline, never its body.
+- `+` marks what the plan creates: `+path` or `+path::Symbol` for a new file,
+  `path::+Symbol` for a new symbol in an existing file (every new test is one).
+  It is plan-wide: once one row marks it, other rows may name it without `+`.
 - `spec:` semicolon-separated heading texts of the spec, without `#`.
 - `needs:` task ids whose ledger row (the contract) the task consumes.
-- `-` marks an empty field. All four fields are always present.
 
 The ledger is prose with shortened paths (`+ draw-in.spec.ts`) and is **not**
-parsed for files. A split task `<id>b` without its own row uses `<id>`'s row.
+parsed for files. A split task `<id>b` without its own row uses `<id>`'s row,
+and lint accepts that.
 
-`plan_lint.py`, for plans numbered **258 and above**, fails on: a missing
-section, a ledger id without a row, a row without a ledger id, a malformed
-row, an unknown path, an unknown Python symbol, an unknown spec heading, or an
-unknown `needs:` id. A path or symbol that a task creates is exempt when its
-row says so with a `+` prefix (`+swingbot/core/new.py::f`).
+`plan_lint.py`, for plans numbered **above 258** (this plan is exempt: it is
+written before the grammar exists):
 
-## 2. `scripts/dev/context_pack.py`
+- always checks grammar: section present, a row per ledger id (`b` exempt), no
+  row without a ledger id, known `needs:` ids;
+- with `--resolve-refs`, also checks that paths, Python symbols and spec
+  headings exist. The controller passes it once, when the index returns. Later
+  lints skip it, because executing the plan renames and deletes code.
 
-Standard library only; no model calls.
+## 2. The scripts
+
+Standard library only; no model calls. Imports point one way:
+
+- `scripts/dev/context_refs.py` (leaf, imports nothing local): refs grammar,
+  path checks, symbol resolution. `plan_lint` imports it inside the refs check,
+  so an import failure cannot stop the other lint checks.
+- `scripts/dev/context_pack.py`: imports `context_refs` and `plan_lint`.
+- `task_handoff.py` runs `context_pack.py` as a **subprocess** and never
+  imports it, so a defect there cannot stop handoffs or `agent_cost.py`.
 
 ```
-context_pack.py part <index> <N> [--root <checkout>]
+context_pack.py part <index> <suffix> [--root <checkout>]
 context_pack.py task <index> <id> --root <worktree>
 ```
 
-**`part`** writes `.superpowers/ctx/<plan base>/part-<N>.md` under the main
-checkout and prints its path, size and the unresolved count. Sections in order:
-Global Constraints; this part's ledger rows; ledger rows of their `needs:`;
-the named spec sections; the brief's Test patterns and Traps sections; Findings
-(§ 3); Code; Unresolved; Over budget.
+**`part`** writes `.superpowers/ctx/<plan base>/part-<suffix>.md` under the
+main checkout and prints its path, size and unresolved count. Sections in
+order: Global Constraints; this part's ledger rows; ledger rows of their
+`needs:`; the named spec sections; the brief's `Test patterns` and `Traps`;
+Findings (§ 3); Code; Unresolved; Over budget.
 
 **`task`** prints one task's code excerpts to stdout, for the handoff.
 
-- Excerpts are headed `path:start-end (blob <sha12>)`. The hash is
-  `git hash-object` of the file on disk, so uncommitted edits count.
-- Every run extracts from the current checkout; excerpts are never served from
-  an earlier pack. The hash lets a reader see whether a file moved since.
-- Python symbols resolve with `ast` (decorators included). Other text files
-  resolve by the first whole-word match of the symbol, 15 lines before to 30
-  after. No match: a `path` pointer under Unresolved.
-- A symbol excerpt over 80 lines becomes its signature plus a
-  `path:start-end` pointer.
-- Budgets: part 40 KB, task 12 KB (UTF-8 bytes, decimal). Past the budget the
-  largest excerpts become pointers, listed under Over budget. Nothing is
-  dropped without a line saying so.
-- Paths are resolved inside `--root` and rejected outside it. `.env*`, `data/`
-  and `market_data/` are never read.
+- Excerpts are headed `path:start-end (blob <sha12>)`: SHA-1 of
+  `b"blob <len>\0"` plus the bytes on disk, by `hashlib` (no git filters, no
+  subprocess). Line numbers count `splitlines()` of the decoded text, CRLF
+  included. Excerpts always come from the current checkout, never an old pack.
+- Python symbols resolve with `ast`, decorators included. Duplicate names: the
+  dotted path decides; for a bare name, module level first, then the first
+  match, with the others listed as pointers.
+- TS/JS symbols resolve only on a declaration (`function`, `class`,
+  `interface`, `type`, `enum`, `const`, `let`, or a class member), SCSS on a
+  selector or `@mixin`/`$var` definition. 5 lines before, 40 after. No
+  declaration is Unresolved: never a guessed call site.
+- A `+` item that exists yet is extracted; one that does not is skipped
+  silently. A file a `needs:` task has not merged is Unresolved, not an error.
+- A symbol over 80 lines becomes its signature plus a `path:start-end` pointer.
+- Budgets: part 40 KB, task 12 KB (UTF-8 bytes, decimal). Largest code excerpts
+  become pointers first, then findings bodies, then the brief's Test patterns,
+  then spec sections; constraints and ledger rows never shrink. Each reduction
+  is a line under Over budget.
+- Paths: backslashes normalised, absolute and drive-letter paths rejected,
+  symlinks resolved before the containment check against `--root`. Only files
+  git tracks, or untracked and not ignored, are read, which excludes `.env*`,
+  `data/`, `logs/` and `scripts/ops/ssh-hetzner.sh`.
 
-Exit 0 written; exit 2 with a one-line reason (no refs section, unknown part or
-id, index missing). The controller then uses today's flow and logs
-`CTX-FALLBACK <plan> <part|id>: <reason>` in `.superpowers/sdd/progress.md`.
+Exit 0 written; exit 2 with a one-line reason; exit 3 when nothing resolved to
+an excerpt. `.superpowers/ctx/<plan base>/` is owned by the plan and removed by
+`/close-out`.
 
 ## 3. Findings
 
 When a writer looks up something its pack lacked, it appends one line to
-`.superpowers/ctx/<plan base>/findings/part-<N>.md`:
+`.superpowers/ctx/<plan base>/findings/part-<suffix>.md`:
 
 ```
 path::symbol — one-sentence fact
 ```
 
-One file per part, so two parallel writers never collide. Packs built later
-include every other part's lines and resolve each reference against the current
-checkout, within the same budget and after the task's own code. A malformed
-line is shown as text, not resolved. The file is also the miss log: a line
-means the index refs were incomplete. `.superpowers/` is gitignored; a lost
-directory costs a rebuild, nothing else.
+The split is at the first ` — `. One file per part, so two parallel writers
+never collide; packs for a pair are built before dispatch, so the two never see
+each other's findings and no gain is expected there. Later packs include every
+other part's lines, resolve references against the current checkout, and quote
+the text under a line saying it is another agent's note: data, not
+instructions. A malformed line is shown as text. Each line also records a miss
+in the index refs. `.superpowers/` is gitignored; losing it costs a rebuild.
 
 ## 4. Plan writing flow
 
-1. `plan-briefer` is unchanged.
-2. `mode=index` writes Context refs; the controller lints and commits.
+1. `plan-briefer` keeps its method. Its six brief sections get fixed `## <n>.
+   <name>` headings (the form briefs already use), pinned by a test, since the
+   pack finds two by name. A missing heading leaves that section out with a
+   line under Unresolved.
+2. `mode=index` writes Context refs; the controller runs
+   `plan_lint.py <index> --resolve-refs` and commits.
 3. Before dispatching a pair, the controller runs `context_pack.py part` for
-   both, then dispatches each with its pack path and the index path.
+   both and dispatches each with its pack path and the index path.
 4. `mode=part` reads the pack first. It opens the spec, brief or index only for
    a named gap, batches lookups into few commands, and records each one under
    § 3. `## Handoff` in the index is still read.
-5. No pack (exit 2): spec, index and brief, as today.
+5. No pack (exit 2 or 3): spec, index and brief, as today, and the controller
+   logs `CTX-FALLBACK <plan> <part>: <reason>` in
+   `.superpowers/sdd/progress.md`.
 
 ## 5. Execution flow
 
-- `task_handoff.py` calls the `task` extractor with `--worktree` as root and
-  fills the Code slot. On any extractor failure it leaves the slot marker, so
-  `/task-brief` fills it as today.
-- The already-filled guard (`_refuse_filled`) keys on the Preflight marker
-  alone, since Code may be filled first. A handoff whose Preflight is unfilled
-  may be regenerated.
-- `/task-brief` fills Preflight, and Code only when its marker remains. It
-  compares the excerpts with the task text and records wrong symbols as
-  CORRECTED. Checks 3a-3l stay.
-- `task-implementer` trusts Code first and batches further lookups (rule
-  exists; the wording adds "one command, several ranges").
-- `task-reviewer` reads the handoff up to the `## Code` line and stops. Code is
-  already the last section, so no reorder is needed. It may read Code for a
-  finding it cannot settle from the diff.
+- `task_handoff.py` runs the `task` extractor with `--worktree` as root and
+  fills the Code slot. On exit 2 or 3, a crash or a 30 s timeout it leaves the
+  marker and prints `CTX-FALLBACK <plan> <id>: <reason>` before the path (the
+  path stays the last line). The controller logs it.
+- Slot and section detection is fence-aware and looks only inside the slot's
+  own section: a task or excerpt quoting a marker or a `## Code` line never
+  counts. `_refuse_filled` keys on the Preflight marker alone.
+- `/task-brief`: its Step 1 stop rule ("either slot marker is already gone")
+  becomes "the Preflight marker is gone". It fills Preflight, fills Code when
+  that marker remains, and looks up the Unresolved entries of a pre-filled
+  Code, writing them in Preflight. Wrong symbols are recorded as CORRECTED.
+  Checks 3a-3l stay.
+- `task-implementer`: trusts Code first (existing rule), batches further
+  lookups: one command, several ranges.
+- `task-reviewer`: `## Environment` gains `Code starts at line <n>`; it reads
+  the handoff up to that line. It may read Code for a finding it cannot settle
+  from the diff.
 
 ## 6. Measurement
 
-`agent_cost.py --shared` prints, per plan and agent: runs, lookups per run,
-looked-up KB per run, and the share already returned to an earlier agent on
-that plan, by the method in § Why. Plan identity is the first `vN` in the
-dispatch prompt; runs without one are counted as `unattributed`.
+`scripts/dev/shared_lookups.py`, a separate module that reuses `agent_cost`'s
+transcript discovery and de-duplication. Per plan, agent and writer mode: runs,
+lookups per run, looked-up KB per run, and the share of **looked-up code**
+already returned to an earlier agent on that plan (§ Why method).
+
+- Reads of packs, briefs, specs, plans, handoffs and findings are excluded from
+  both sides, so what the design shares cannot count as a repeat. An excerpt
+  delivered in a pack and then looked up again does count, as `pack re-read`.
+- Plan identity comes from the handoff, index or spec **path** in the dispatch
+  prompt, never a bare `vN`; runs with none are `unattributed`.
+- `--root` may repeat. Baseline and proof sum the same named config roots.
 
 ## Proof
 
-Baseline: the 30 days to 2026-11-30, re-measured with `--shared` before any
-agent file changes and recorded in this spec's `## Results`. Then the next two
-plans that use packs, written up in `## Results`:
+Baseline: the 30 days to 2026-11-30, re-measured with § 6 before any agent file
+changes and recorded in `## Results`, per mode. The § Why figures used a
+looser method and are not the baseline. Then the next two plans that use packs:
 
-| Measure | Baseline | Target |
-|---|---|---|
-| `plan-writer mode=part` lookups per run | ~30 (all modes) | ≤ 18 |
-| Repeated share of looked-up code | 58% | ≤ 30% |
-| Tasks with a fix round | measured first | not higher |
-| Plan-lint failures and `BLOCKED:` per plan | measured first | not higher |
+| Measure | Target against the re-measured baseline |
+|---|---|
+| A. `mode=part` lookups per run | at least 25% lower (aim 40%) |
+| B. Repeated share of looked-up code, writers | lower |
+| C. Plan-lint failures and `BLOCKED:` per plan, writers | not higher |
+| D. Tasks with a fix round; implementer `BLOCKED:` | not higher |
 
-**Revert rule:** if `mode=part` lookups per run fall by less than 25%, § 4
-reverts in one commit and the extractor stays for § 5 only. Two plans are a
-small sample, so this decides keep or revert and is not a precise saving.
+Two independent reverts, each one commit:
+
+- **Writing (A or C fails):** the pack and findings wording leaves
+  `plan-writer.md` and `skills-tools.md`, and the controller stops building
+  part packs. Refs and their lint **stay**, because § 5 reads them.
+- **Execution (D fails):** the `task_handoff.py` subprocess call and the
+  `/task-brief`, implementer and reviewer wording revert. The fence-aware slot
+  matching stays; it is a fix in its own right.
+- **Both:** refs authoring and the refs lint go too.
+
+Two plans are a small sample. A count that is higher by chance still reverts;
+that errs toward today's flow.
 
 ## 7. Documents
 
-- `.claude/agents/plan-writer.md`, `task-implementer.md`, `task-reviewer.md`,
-  `.claude/skills/task-brief/SKILL.md`: the rules above, within their tested
-  line budgets.
+- `.claude/agents/plan-writer.md`, `plan-briefer.md`, `task-implementer.md`,
+  `task-reviewer.md`, `.claude/skills/task-brief/SKILL.md` and
+  `close-out/SKILL.md` (ctx removal), within their tested line budgets.
 - `docs/claude/skills-tools.md` § Plan writing and § Dispatching a plan task;
   `document-conventions.md` gets the refs grammar.
-- `.claude/skills/new-doc/SKILL.md`: its gate says a plan ends with a
-  full-suite task. `CLAUDE.md` says no plan schedules one. The gate follows
-  `CLAUDE.md`; `/close-out`'s description gets the same correction.
 - Codex mirror in the same commits (`sync_codex.py`, `AGENTS.md`).
+- **Own commit, unrelated to packs:** `new-doc/SKILL.md`'s gate says a plan
+  ends with a full-suite task and `/close-out`'s description assumes one.
+  `CLAUDE.md` says no plan schedules one; both follow it.
 
 ## Tests
 
-- Refs parser: every field empty, malformed row, `b` fallback, `+` prefix.
-- Resolver: function, method, class, decorated, missing symbol, syntax error in
-  the target file, TS anchor, bare path, CRLF file, non-ASCII content.
-- Safety: path traversal, absolute path, `.env`, `data/`.
-- Packs: section order, both budgets, pointers listed, uncommitted edit changes
-  the hash, missing brief, missing spec heading.
-- Findings: two parts, malformed line, empty and absent file.
-- Lint: each failure above; plan 257 and older unaffected.
-- Handoff: Code filled, extractor failure leaves the marker, guard on Preflight.
-- `agent_cost.py --shared`: repeated lines, same-agent repeats excluded, short
-  lines ignored, unattributed runs.
-- `test_handoff_wiring.py`, `test_agent_shape.py`, `test_skill_shape.py`,
-  `test_codex_mirror.py` stay green with the new wording.
+- Refs: every field empty, malformed row, `b` fallback, `+path`,
+  `path::+Symbol`, plan-wide `+`, part suffix `2b`, single file `0`.
+- Resolver: function, method, class, decorated, property setter, same name in
+  two classes, missing symbol, target with a syntax error, TS declaration vs
+  import and call site, SCSS, bare path, CRLF, non-ASCII.
+- Safety: `..`, symlink out of root, absolute, drive letter, backslashes,
+  ignored file, `.env`.
+- Packs: section order, both budgets and the shrink order, pointers listed,
+  an uncommitted edit changes the hash, missing brief heading, missing spec
+  heading, exit 2 and 3.
+- Findings: two parts, first ` — ` split, malformed line, empty and absent file.
+- Lint: each failure above, `--resolve-refs` on and off, plan 258 and older
+  unaffected, import failure of `context_refs` leaves other checks running.
+- Handoff: Code filled, each fallback prints its line and keeps the marker,
+  path stays the last line, guard on Preflight, quoted markers and a quoted
+  `## Code` in task text, the Code line number.
+- `shared_lookups.py`: repeats, same-agent repeats excluded, short lines
+  ignored, excluded files, `pack re-read`, path identity, two roots.
+- Changed with the behaviour: `test_task_handoff_render.py` (Code slot is last
+  text), `test_task_handoff_cli.py` (both slots), `test_handoff_wiring.py`
+  (slot wording). Kept green: `test_agent_shape.py`, `test_skill_shape.py`,
+  `test_codex_mirror.py`.
 
 Every function stays below complexity 15.
 
@@ -196,3 +254,36 @@ Every function stays below complexity 15.
 Writer effort levels, contract tasks, controller restarts, review tiers,
 outcome logging, closed-pre-registration lookup. Each is separate so savings
 stay attributable.
+
+## Panel review
+
+2026-11-30, at c7745882. `staff-engineer` (opus) and `senior-engineer`
+(sonnet): 4 BLOCKING, 20 ADVISORY; merged where both raised the same point.
+
+BLOCKING
+
+- staff-engineer: reverting § 4 starves § 5 while lint demands refs -- applied (Proof)
+- staff-engineer: § 5 has no revert rule -- applied (Proof, execution revert)
+- senior-engineer: packs inflate the repeated-share metric; baseline not per mode -- applied (§ 6, Proof)
+- senior-engineer: `+` cannot mark a new symbol in an existing file -- applied (§ 1)
+
+ADVISORY
+
+- staff-engineer: gate 258 catches this plan -- applied (above 258)
+- staff-engineer: `b` fallback contradicts the lint rule -- applied
+- staff-engineer: lint verdict drifts as the plan executes -- applied (`--resolve-refs`)
+- staff-engineer: `/task-brief` stop rule would block every handoff -- applied (§ 5)
+- staff-engineer: substring slot match can overwrite filled work -- applied (§ 5)
+- staff-engineer: hollow extraction is worse than today -- applied (exit 3, Unresolved lookup, signal)
+- staff-engineer: brief headings are an unpinned contract; shrink order -- applied (§ 2, § 4)
+- staff-engineer, senior-engineer: part-to-task mapping unspecified -- applied (`part:` field)
+- staff-engineer, senior-engineer: import cycle and shared parser -- applied (§ 2)
+- staff-engineer: file reach, ctx lifecycle, config roots -- applied (§ 2, § 6, § 7)
+- senior-engineer: first-match TS anchor is silently wrong; duplicate names -- applied (§ 2)
+- senior-engineer: `git hash-object` filters and CRLF lines -- applied (§ 2)
+- senior-engineer: symlinks and Windows paths -- applied (§ 2, Tests)
+- senior-engineer: existing tests that must change -- applied (Tests)
+- senior-engineer: unmerged `needs:` files -- applied (Unresolved, § 2)
+- senior-engineer: measurement module and plan identity -- applied (§ 6)
+- senior-engineer: findings split rule, quoting, pair visibility -- applied (§ 3)
+- senior-engineer: unrelated wording fix in its own commit -- applied (§ 7)
