@@ -109,8 +109,9 @@ Findings (§ 3); Code; Unresolved; Over budget.
   is a line under Over budget.
 - Paths: backslashes normalised, absolute and drive-letter paths rejected,
   symlinks resolved before the containment check against `--root`. Only files
-  git tracks, or untracked and not ignored, are read, which excludes `.env*`,
-  `data/`, `logs/` and `scripts/ops/ssh-hetzner.sh`.
+  git tracks, or untracked and not ignored, are read. `.env*`, `data/`, `logs/`
+  and `scripts/ops/ssh-hetzner.sh` are also denied by name, because some files
+  under them are tracked (`.env.example`, `data/universe/`).
 
 Exit 0 written; exit 2 with a one-line reason; exit 3 when nothing resolved to
 an excerpt. `.superpowers/ctx/<plan base>/` is owned by the plan and removed by
