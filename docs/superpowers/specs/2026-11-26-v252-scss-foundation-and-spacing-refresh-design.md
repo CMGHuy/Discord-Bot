@@ -362,3 +362,18 @@ Run 2026-11-26 on the spec as committed (2c2b997a).
 - ux-designer 6: 12→8px controls look less tappable; pills excluded? -- applied (§2.1 corners table and note)
 - ux-designer 7: header divider adds ~13px on phone -- applied (8px below on phone, sticky check)
 - ux-designer 8: review widths skip 1023/1024, coarse pointer and comfortable -- applied (§1.6 and §2.2 widths)
+
+## Results (Part 1)
+
+### Inventory (V252-1, 2026-11-30, main @ 6c459296)
+
+| Measure | Count |
+|---|---|
+| Inline-styled components | 172 (in 163 files) |
+| `styleUrl` components | 4 |
+| Interpolating components (moved by hand, V252-8) | 12 |
+| Distinct `@media` forms / uses | 16 / 63 |
+| Distinct `transition:` forms / uses | 14 / 35 |
+| Non-inset `box-shadow` sites | 3 |
+| Components warned over 5 kB in `ng build` | 4 |
+| Start gate | open |
