@@ -7,7 +7,7 @@
 
 Tasks: V250-18 (equity candle memo), V250-19 (Phase B acceptance on production). Created by earlier tasks and used here:
 
-- `swingbot/core/analytics/fingerprints.py` (V250-11): `read_all(*, conn=None) -> dict[str, str]` (keys `trades`, `plans`, `journal`, `account`, `fx`, `bars`, `berlin_date`), `equity_samples_fp(sources: tuple[str, ...], *, conn=None) -> str` (`"<count>:<md5 over the rows, updated_at excluded>"`), `prebuilt_on() -> bool`.
+- `swingbot/core/analytics/fingerprints.py` (V250-11): `read_all(*, conn=None) -> dict[str, str]` (keys `trades`, `open_trades`, `plans`, `journal`, `account`, `fx`, `bars`, `berlin_date`; `open_trades` and the account currency in `fx` from V250-11b), `equity_samples_fp(sources: tuple[str, ...], *, conn=None) -> str` (`"<count>:<md5 over the rows, updated_at excluded>"`), `prebuilt_on() -> bool`.
 - `swingbot/core/analytics/prebuilt_views.py` (V250-12): `views() -> list[ViewSpec]`; refresher log line (V250-13) `prebuilt view=%s ms=%d fingerprint=%s outcome=<landed|stale|rejected>`; the inner-tick poll (V250-14) with its one-tick settle window.
 - `scripts/ops/admin_endpoint_timing.py` (V250-2): `--set all --runs 3`, summary header `| Endpoint | Runs | median ms | median app ms | median statements | Bytes | view |`, `view` from Server-Timing `view;desc=<hit|miss|off>` (V250-15 emits it; `-` when the route never reaches `serve`).
 - `@read_scope` on `equity_candles_view` (V250-3).
