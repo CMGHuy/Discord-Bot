@@ -206,6 +206,10 @@ def _realized_parts(trades: list[dict], mode: str,
 
     v181: a `window` (`mode=range`) wins over `mode`, so `range` never
     reaches the Berlin-day branch.
+
+    v250 V250-10: no production caller any more -- the route scopes legs
+    with `_keep` and `dl.leg_records`. Kept (with `_realized`) only as the
+    tests' reference for the old formula the composed body must equal.
     """
     parts = [part for t in trades for part in expand_realized_legs(t)]
     if window is not None:
@@ -215,7 +219,8 @@ def _realized_parts(trades: list[dict], mode: str,
     return [part for part in parts if dash.is_today_berlin(part.get("closed_at"))]
 
 
-#: The realised card's reducer; moved to core in v250 V250-10.
+#: The old realised-card reducer, moved to core in v250 V250-10; like
+#: `_realized_parts`, only the tests' reference now (the route reduces legs).
 _realized = dl.realized_closed
 
 
