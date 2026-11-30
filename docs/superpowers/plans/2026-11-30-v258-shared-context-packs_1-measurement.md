@@ -394,10 +394,7 @@ def read_run(run: agent_cost.RunFile) -> Run:
 - [ ] **Step 4: Run it and see it pass**
 
 Run: `python scripts/dev/testrun.py file tests/dev/test_shared_lookups.py`
-Expected: PASS, 0 failed.
-
-Run: `python scripts/dev/complexity_gate.py`
-Expected: exit 0, no new function at 15 or above.
+Expected: PASS, 0 failed. Then `python scripts/dev/complexity_gate.py`: exit 0, no new function at 15 or above.
 
 - [ ] **Step 5: Commit**
 
@@ -554,10 +551,7 @@ def repeats(runs: Sequence[Run]) -> dict[str, Repeat]:
 - [ ] **Step 4: Run it and see it pass**
 
 Run: `python scripts/dev/testrun.py file tests/dev/test_shared_lookups_repeats.py`
-Expected: PASS, 0 failed.
-
-Run: `python scripts/dev/complexity_gate.py`
-Expected: exit 0, no new function at 15 or above.
+Expected: PASS, 0 failed. Then `python scripts/dev/complexity_gate.py`: exit 0, no new function at 15 or above.
 
 - [ ] **Step 5: Commit**
 
@@ -771,10 +765,7 @@ In `read_run`, replace the line `outcomes=Outcomes(),` with:
 - [ ] **Step 5: Run it and see it pass**
 
 Run: `python scripts/dev/testrun.py file tests/dev/test_shared_lookups_outcomes.py`
-Expected: PASS, 0 failed. Then the same for `tests/dev/test_shared_lookups.py`, whose runs now carry outcomes.
-
-Run: `python scripts/dev/complexity_gate.py`
-Expected: exit 0, no new function at 15 or above.
+Expected: PASS, 0 failed. Then the same for `tests/dev/test_shared_lookups.py`, whose runs now carry outcomes. Then `python scripts/dev/complexity_gate.py`: exit 0, no new function at 15 or above.
 
 - [ ] **Step 6: Commit**
 
@@ -1054,10 +1045,7 @@ def load_runs(config_roots: Sequence[Path], slug: str, since: date | None, until
 - [ ] **Step 5: Run it and see it pass**
 
 Run: `python scripts/dev/testrun.py file tests/dev/test_shared_lookups_cli.py`
-Expected: PASS, 0 failed.
-
-Run: `python scripts/dev/complexity_gate.py`
-Expected: exit 0, no new function at 15 or above.
+Expected: PASS, 0 failed. Then `python scripts/dev/complexity_gate.py`: exit 0, no new function at 15 or above.
 
 - [ ] **Step 6: Commit**
 
@@ -1077,13 +1065,15 @@ git commit -m "feat(dev): shared_lookups loads config roots with a checkpoint ca
 
 **Interfaces:**
 
-- Consumes: `Run`, `UNATTRIBUTED` and the agent names (V258-1); `Repeat`, `repeats` (V258-2); `fix_round_tasks` (V258-3); `project_roots`, `load_runs` (V258-4); `agent_cost.repo_slug`, `agent_cost._main_checkout` (existing).
-- Produces: `Row`, `table(runs) -> list[Row]`, `main(argv=None) -> int`; CLI `--root` (repeats) `--since --until --cache`. Output: one summary line, measures A-D, the table. V258-5 records it.
+- Consumes: `transcript` of `tests/dev/test_shared_lookups_cli.py` (V258-4); `Run`, `UNATTRIBUTED` and the agent names (V258-1); `Repeat`, `repeats` (V258-2); `fix_round_tasks` (V258-3); `project_roots`, `load_runs` (V258-4); `agent_cost.repo_slug`, `agent_cost._main_checkout` (existing).
+- Produces: `Row`, `table(runs) -> list[Row]`, `main(argv=None) -> int`; CLI `--root` (repeats) `--since --until --cache --plan <base>` (repeats). Output: one summary line, measures A-D, the table. V258-5 records it.
 
 Total rows carry the plan `(all)` and come first. Shares and the measures A-D
 use attributed runs only. C and D are means per plan that has writer or
 implementer runs. A `--root` is a Claude config root; one with no transcripts of
-this repo is an error, so a mistyped root cannot shrink a baseline silently.
+this repo is an error, so a mistyped root cannot shrink a baseline silently. With `--plan`, rows and
+measures cover those plans only; repeats are computed over every run first.
+An unknown base exits 2. The tests reuse V258-4's transcript builder.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1092,40 +1082,20 @@ this repo is an error, so a mistyped root cannot shrink a baseline silently.
 from __future__ import annotations
 
 import importlib.util
-import json
 import sys
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "scripts" / "dev" / "shared_lookups.py"
-_SPEC = importlib.util.spec_from_file_location("shared_lookups", SCRIPT)
-shared_lookups = importlib.util.module_from_spec(_SPEC)
-sys.modules[_SPEC.name] = shared_lookups
-_SPEC.loader.exec_module(shared_lookups)
-
-PLAN = "2026-11-30-v900-demo"
-CODE = "def build_row(snapshot, plan, horizon):"
-DAY = "2026-11-20"
-
-
-def transcript(config, run_id, folder, agent="plan-writer", day=DAY, prompt=None, code=CODE):
-    prompt = prompt or f"mode=part 1 docs/superpowers/plans/{PLAN}_0-index.md"
-    stamp = f"{day}T09:00:00Z"
-    events = [
-        {"type": "user", "timestamp": stamp, "message": {"role": "user", "content": prompt}},
-        {"type": "assistant", "timestamp": stamp, "message": {
-            "id": "m1", "role": "assistant", "usage": {}, "content": [
-                {"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": "x.py"}}]}},
-        {"type": "user", "timestamp": stamp, "message": {"role": "user", "content": [
-            {"type": "tool_result", "tool_use_id": "t1", "content": code}]}},
-    ]
-    path = config / "projects" / folder / "session" / "subagents" / f"{run_id}.jsonl"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(json.dumps(e) for e in events), encoding="utf-8")
-    path.with_suffix(".meta.json").write_text(json.dumps({"agentType": agent}), encoding="utf-8")
-    return path
+# the transcript builder of the loading tests, and the module they loaded
+_SPEC = importlib.util.spec_from_file_location(
+    "shared_lookups_cli_tests", Path(__file__).with_name("test_shared_lookups_cli.py"))
+cli = importlib.util.module_from_spec(_SPEC)
+sys.modules[_SPEC.name] = cli
+_SPEC.loader.exec_module(cli)
+shared_lookups, transcript = cli.shared_lookups, cli.transcript
+CODE, DAY, PLAN = cli.CODE, cli.DAY, cli.PLAN
+OTHER = "2026-11-29-v899-other"
 
 
 def run(run_id, agent="plan-writer", mode="part", plan=PLAN, task="", lines=(CODE,), outcomes=()):
@@ -1160,11 +1130,12 @@ def test_fix_rounds_stand_on_the_reviewer_row_and_empty_is_empty():
 
 
 def test_measures_are_over_attributed_runs():
-    lines = shared_lookups._measures([
+    runs = [
         run("a", outcomes=(3, 1)), run("b", lines=(CODE, CODE)),
         run("z", plan=shared_lookups.UNATTRIBUTED, outcomes=(9, 1)),
         run("r", "task-reviewer", "-", task="V900-1", outcomes=(0, 0, 1)),
-        run("i", "task-implementer", "-", task="V900-1", outcomes=(0, 1))])
+        run("i", "task-implementer", "-", task="V900-1", outcomes=(0, 1))]
+    lines = shared_lookups._measures(runs, shared_lookups.repeats(runs))
     assert lines[0].endswith("lookups per run: 1.5 (2 runs)")
     assert lines[1].endswith("66.7%")
     assert "3.00 lint failures, 1.00 BLOCKED (1 plans)" in lines[2]
@@ -1204,6 +1175,45 @@ def test_the_root_defaults_to_the_config_folder(tmp_path, slug, monkeypatch, cap
     transcript(tmp_path, "agent-1", folder=slug)
     assert shared_lookups.main([]) == 0
     assert b"Runs: 1;" in capsysbinary.readouterr().out
+
+
+@pytest.fixture
+def report(tmp_path, slug, capsysbinary):
+    for run_id, plan in (("agent-1", PLAN), ("agent-2", PLAN), ("agent-3", OTHER), ("agent-4", "v900")):
+        transcript(tmp_path, run_id, folder=slug, prompt=f"mode=part docs/superpowers/plans/{plan}.md")
+
+    def call(*plans):
+        argv = ["--root", str(tmp_path)] + [arg for plan in plans for arg in ("--plan", plan)]
+        code = shared_lookups.main(argv)
+        out, err = capsysbinary.readouterr()
+        return code, out.decode("utf-8"), err.decode("utf-8")
+    return call
+
+
+@pytest.mark.parametrize("plans, runs, counted, share", [
+    ((), 4, 3, "33.3%"),
+    ((PLAN,), 2, 2, "50.0%"),
+    ((OTHER,), 1, 1, "0.0%"),
+    ((PLAN, OTHER), 3, 3, "33.3%"),
+])
+def test_plan_filters_rows_and_measures(report, plans, runs, counted, share):
+    code, out, _ = report(*plans)
+    assert code == 0
+    assert f"Runs: {runs}; unattributed: {runs - counted} " in out
+    assert f"lookups per run: 1.0 ({counted} runs)" in out
+    assert f"- B. Repeated share, writers: {share}" in out
+    assert f"| (all) | plan-writer | part | {runs} |" in out
+    shown = {line.split(" | ")[0][2:] for line in out.splitlines() if " | plan-writer | " in line}
+    assert shown == {"(all)", *(plans or (PLAN, OTHER, "unattributed"))}
+    every = report()[1].splitlines()
+    assert all(line in every for line in out.splitlines() if line.startswith("| 2026-"))
+
+
+@pytest.mark.parametrize("plans", [("v900",), (PLAN, "2026-01-01-v1-none")])
+def test_an_unknown_plan_exits_2_with_one_reason(report, plans):
+    code, out, err = report(*plans)
+    assert (code, out) == (2, "")
+    assert err.splitlines()[-1] == f"shared_lookups: no run of plan {plans[-1]} in the given dates"
 ```
 
 - [ ] **Step 2: Run it and see it fail**
@@ -1255,15 +1265,18 @@ def _row(plan: str, agent: str, mode: str, runs: Sequence[Run], repeat: Mapping[
     )
 
 
-def table(runs: Sequence[Run]) -> list[Row]:
+def _rows(runs: Sequence[Run], repeat: Mapping[str, Repeat]) -> list[Row]:
     """Total rows per agent and mode first, then one row per plan, agent and mode."""
     groups: dict[tuple[str, str, str], list[Run]] = {}
     for run in runs:
         for plan in (TOTAL, run.plan):
             groups.setdefault((plan, run.agent, run.mode), []).append(run)
-    repeat = repeats(runs)
     ordered = sorted(groups, key=lambda key: (key[0] != TOTAL, key))
     return [_row(*key, groups[key], repeat) for key in ordered]
+
+
+def table(runs: Sequence[Run]) -> list[Row]:
+    return _rows(runs, repeats(runs))
 
 
 def _blocked(runs: Sequence[Run]) -> int:
@@ -1284,7 +1297,7 @@ def _writer_measures(writers: Sequence[Run], repeat: Mapping[str, Repeat]) -> li
     ]
 
 
-def _measures(runs: Sequence[Run]) -> list[str]:
+def _measures(runs: Sequence[Run], repeat: Mapping[str, Repeat]) -> list[str]:
     """Proof measures A-D, over attributed runs; C and D are per plan that has such runs."""
     known = [run for run in runs if run.plan != UNATTRIBUTED]
     writers = [run for run in known if run.agent == WRITER]
@@ -1292,7 +1305,7 @@ def _measures(runs: Sequence[Run]) -> list[str]:
     plans = len({run.plan for run in builders})
     fixed = sum(len(tasks) for tasks in fix_round_tasks(known).values())
     return [
-        *_writer_measures(writers, repeats(known)),
+        *_writer_measures(writers, repeat),
         f"- D. Per plan: {_share(fixed, plans):.2f} tasks with a fix round,"
         f" {_share(_blocked(builders), plans):.2f} implementer BLOCKED ({plans} plans)",
     ]
@@ -1304,12 +1317,12 @@ def _cell(name: str, value: object) -> str:
     return f"{value:.1f}" if isinstance(value, float) else str(value)
 
 
-def _render(runs: Sequence[Run]) -> str:
+def _render(runs: Sequence[Run], repeat: Mapping[str, Repeat]) -> str:
     lost = sum(run.plan == UNATTRIBUTED for run in runs)
     lines = [f"Runs: {len(runs)}; unattributed: {lost} ({lost / len(runs):.1%}); "
-             f"unparsed events: {sum(run.unparsed for run in runs)}", "", *_measures(runs), "",
+             f"unparsed events: {sum(run.unparsed for run in runs)}", "", *_measures(runs, repeat), "",
              "| " + " | ".join(Row._fields) + " |", "|" + "---|" * len(Row._fields)]
-    for row in table(runs):
+    for row in _rows(runs, repeat):
         lines.append("| " + " | ".join(_cell(n, v) for n, v in zip(Row._fields, row)) + " |")
     return "\n".join(lines) + "\n"
 
@@ -1326,6 +1339,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--since", type=date.fromisoformat)
     parser.add_argument("--until", type=date.fromisoformat)
     parser.add_argument("--cache", type=Path, default=None)
+    parser.add_argument("--plan", action="append", default=[], metavar="BASE",
+                        help="show only this plan; repeat it for several")
     return parser
 
 
@@ -1341,7 +1356,13 @@ def main(argv: list[str] | None = None) -> int:
     if not runs:
         print("shared_lookups: no run in the given dates", file=sys.stderr)
         return 1
-    sys.stdout.buffer.write(_render(runs).encode("utf-8"))
+    unknown = sorted(set(args.plan) - {run.plan for run in runs})
+    if unknown:
+        print(f"shared_lookups: no run of plan {', '.join(unknown)} in the given dates", file=sys.stderr)
+        return 2
+    repeat = repeats(runs)  # over every run, before any filter
+    shown = [run for run in runs if not args.plan or run.plan in args.plan]
+    sys.stdout.buffer.write(_render(shown, repeat).encode("utf-8"))
     sys.stdout.buffer.flush()
     return 0
 
@@ -1353,10 +1374,7 @@ if __name__ == "__main__":
 - [ ] **Step 4: Run it and see it pass**
 
 Run: `python scripts/dev/testrun.py file tests/dev/test_shared_lookups_report.py`
-Expected: PASS, 0 failed. Then the other three `tests/dev/test_shared_lookups*.py` files, one run each.
-
-Run: `python scripts/dev/complexity_gate.py`
-Expected: exit 0, no new function at 15 or above.
+Expected: PASS, 0 failed. Then the other three `tests/dev/test_shared_lookups*.py` files, one run each. Then `python scripts/dev/complexity_gate.py`: exit 0, no new function at 15 or above.
 
 - [ ] **Step 5: Commit**
 
@@ -1382,7 +1400,14 @@ No agent, skill or document wording may have changed before this run:
 `git diff --stat main...HEAD -- .claude docs/claude CLAUDE.md AGENTS.md .agents .codex`
 in the worktree must print nothing. If it prints anything, stop: `BLOCKED:`.
 
-- [ ] **Step 1: Run the measurement**
+- [ ] **Step 1: Check the window is complete**
+
+Run: `python -c "from datetime import datetime, timezone as z; d = datetime.now(z.utc).date().isoformat(); raise SystemExit(0 if d >= '2026-12-01' else 'window still open: ' + d)"`
+Expected: exit 0 and no output. The UTC date must be 2026-12-01 or later, because
+runs are dated in UTC. Anything else: stop and return
+`BLOCKED: V258-5 cannot run before 2026-12-01 UTC`.
+
+- [ ] **Step 2: Run the measurement**
 
 About one minute for roughly 2,000 transcripts; a restart reuses the cache. The
 cache is in the main checkout, so removing the worktree does not lose it. The
@@ -1403,7 +1428,7 @@ Expected: exit 0; the first line is `Runs: <n>; unattributed: ...; unparsed
 events: ...`. A dry run on 2026-11-30 gave 2,000 runs, 6.0% unattributed and 0
 unparsed. Non-zero unparsed events, or under 1,500 runs: stop, `BLOCKED:`.
 
-- [ ] **Step 2: Insert `## Results` directly before `## Panel review`**
+- [ ] **Step 3: Insert `## Results` directly before `## Panel review`**
 
 The script below copies the figures, so none is retyped. It keeps the total
 rows (per agent and per mode) and changes nothing else in the spec:
@@ -1434,7 +1459,7 @@ body = [
     "document wording changed. Window 2026-11-01 to 2026-11-30, inclusive, on each",
     "run's first timestamp. Summed config roots: `config-bo`, `config-meo`,",
     "`config-personal` and `config-work` under `E:/Claude/claude-config/`, each with",
-    "its worktree project folders. The readback repeats this command with its own dates:",
+    "its worktree project folders. The readback repeats it with its own dates and `--plan`:",
     "", "```", *command, "```", "", head, "", *measures, "",
     "The figures in the Why section used a looser method and are not this baseline. Lookups",
     "here are code lookups; reads of packs, handoffs, briefs, specs and plans are",
@@ -1449,19 +1474,19 @@ spec.write_text(text.replace("\n## Panel review\n", "\n" + "\n".join(body[:-1]) 
 PY
 ```
 
-- [ ] **Step 3: Check the edit**
+- [ ] **Step 4: Check the edit**
 
 Run: `git diff --stat` and `git diff -- docs/superpowers/specs/ | grep -c "^-[^-]"`
 Expected: one file changed, and `0` (nothing removed). If the second prints a
 number, the checkout has CRLF: restore the file with
 `git checkout -- docs/superpowers/specs/2026-11-30-v258-shared-context-packs-design.md`,
-set `newline="\r\n"` in the script and run Step 2 again.
+set `newline="\r\n"` in the script and run Step 3 again.
 
 Read the new section (`grep -n "^## Results" -A 60 <spec>`) and confirm it has
 the four measures, the `unattributed` share, and rows for `plan-writer` in modes
 `index` and `part`, `task-implementer` and `task-reviewer`.
 
-- [ ] **Step 4: Commit**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add docs/superpowers/specs/2026-11-30-v258-shared-context-packs-design.md
