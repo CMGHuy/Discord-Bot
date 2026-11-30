@@ -43,6 +43,7 @@ OUTSIDE_PCT = 95
 OUTER_RESAMPLES = 200
 OUTER_PATHS = 1_000               # inner paths per outer resample (plan choice)
 OUTER_CHUNK = 25                  # v250: outer sets per vectorised batch; part of the random stream, frozen with the seed
+OUTER_FACTOR = 1                  # v250 spec § A3 ladder: 1, 2 or 4 x OUTER_RESAMPLES outer draws (V250-5b)
 CI_PCT = (10, 90)
 EXPR_RESAMPLES = 10_000
 EXPR_CI_PCT = (2.5, 97.5)
@@ -285,7 +286,7 @@ def _outer_p95s(blocks: list[np.ndarray], h: int, outer: int, outer_paths: int,
 
 
 def horizon_band(blocks: list[np.ndarray], h: int, *, paths: int = PATHS,
-                 outer: int = OUTER_RESAMPLES, outer_paths: int = OUTER_PATHS,
+                 outer: int = OUTER_RESAMPLES * OUTER_FACTOR, outer_paths: int = OUTER_PATHS,
                  seed: int = SEED) -> dict:
     """The band for one horizon: p80/p95 of the longest losing run and of the
     maximum drawdown over ``h`` close days, with p95's own uncertainty.
@@ -432,7 +433,7 @@ def _horizon_entry(blocks: list[np.ndarray], h: int, n_days: int,
 
 
 def variance_band(closed: list[dict], *, paths: int = PATHS,
-                  outer: int = OUTER_RESAMPLES,
+                  outer: int = OUTER_RESAMPLES * OUTER_FACTOR,
                   outer_paths: int = OUTER_PATHS) -> Band:
     """The whole-book band, or ``insufficient`` below the floor.
 
