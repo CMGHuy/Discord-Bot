@@ -55,13 +55,16 @@ def test_concurrent_callers_share_one_build_and_get_copies(sf):
     compute = _blocking(calls, entered, release, value={"rows": [1, 2]})
     leader = _in_thread(lambda: sf.run("k", compute), out, "a")
     assert entered.wait(5)
-    waiter = _in_thread(lambda: sf.run("k", compute), out, "b")
-    _until(lambda: _waiters(sf) == 1)
+    waiters = [_in_thread(lambda: sf.run("k", compute), out, name) for name in ("b", "c")]
+    _until(lambda: _waiters(sf) == 2)
     release.set()
-    leader.join(5), waiter.join(5)
+    leader.join(5)
+    for waiter in waiters:
+        waiter.join(5)
     assert calls == [1]
-    assert out["a"] == out["b"] == {"rows": [1, 2]}
+    assert out["a"] == out["b"] == out["c"] == {"rows": [1, 2]}
     assert out["a"] is not out["b"]
+    assert out["b"] is not out["c"] and out["b"]["rows"] is not out["c"]["rows"]
     assert sf._inflight == {}
 
 
@@ -180,3 +183,117 @@ def test_no_free_build_slot_answers_503_with_retry_after(logged_in, sf, monkeypa
     assert response.status_code == 503
     assert response.headers["Retry-After"] == "5"
     assert response.get_json()["error"]["code"] == "busy"
+
+
+# --- V250-6b: the held-request cap, no leaked count, fresh builds alone ------
+
+class _Abort(BaseException):
+    """Not an Exception: proves the held count is released on every exit."""
+
+
+def _raises(exc):
+    def compute():
+        raise exc
+    return compute
+
+
+def _fill_to_the_cap(sf, release, out):
+    """MAX_COLD_BUILDS blocked builds, then waiters until MAX_HELD_REQUESTS are held."""
+    builds = sf.MAX_COLD_BUILDS
+    entered = [threading.Event() for _ in range(builds)]
+    threads = [_in_thread(lambda i=i: sf.run(f"k{i}", _blocking([], entered[i], release, value=i)),
+                          out, i) for i in range(builds)]
+    assert all(event.wait(5) for event in entered)
+    threads += [_in_thread(lambda j=j: sf.run(f"k{j % builds}", lambda: "never"), out, f"w{j}")
+                for j in range(sf.MAX_HELD_REQUESTS - builds)]
+    _until(lambda: sf.held() == sf.MAX_HELD_REQUESTS)
+    return threads
+
+
+def test_requests_past_the_held_cap_are_busy_at_once(sf, monkeypatch):
+    monkeypatch.setattr(sf, "WAIT_S", 5.0)
+    builds, spare = sf.MAX_COLD_BUILDS, sf.MAX_HELD_REQUESTS - sf.MAX_COLD_BUILDS
+    release, out = threading.Event(), {}
+    threads = _fill_to_the_cap(sf, release, out)
+    started = time.monotonic()
+    with pytest.raises(sf.Busy) as caught:
+        sf.run("k-new", lambda: "never")
+    assert time.monotonic() - started < 1.0
+    assert caught.value.status == 503 and caught.value.headers == {"Retry-After": "5"}
+    assert sf.held() == sf.MAX_HELD_REQUESTS and _waiters(sf) == spare
+    release.set()
+    for thread in threads:
+        thread.join(5)
+    assert [out[f"w{j}"] for j in range(spare)] == [j % builds for j in range(spare)]
+    assert sf.held() == 0
+    assert sf.run("k-new", lambda: "now") == "now"
+
+
+def test_the_held_cap_leaves_one_request_thread_free():
+    import re
+    from pathlib import Path
+
+    from swingbot.admin.api_v1 import single_flight
+    from swingbot.admin.events import broker
+    conf = (Path(__file__).resolve().parents[2] / "deploy" / "gunicorn.conf.py").read_text(encoding="utf-8")
+    threads = int(re.search(r"^threads = (\d+)$", conf, re.M).group(1))
+    request_threads = threads - broker.MAX_CONNECTIONS
+    assert single_flight.MAX_COLD_BUILDS <= single_flight.MAX_HELD_REQUESTS == request_threads - 1
+
+
+def test_no_exit_path_leaks_a_held_request(sf, monkeypatch):
+    monkeypatch.setattr(sf, "WAIT_S", 0.1)
+    assert sf.run("ok", lambda: 1) == 1
+    with pytest.raises(RuntimeError):
+        sf.run("boom", _raises(RuntimeError("boom")))
+    with pytest.raises(_Abort):
+        sf.run("abort", _raises(_Abort()))
+    slots = sf._slots
+    for _ in range(sf.MAX_COLD_BUILDS):
+        assert slots.acquire(timeout=1)
+    try:
+        with pytest.raises(sf.Busy):
+            sf.run("slotless", lambda: 1)
+    finally:
+        for _ in range(sf.MAX_COLD_BUILDS):
+            slots.release()
+    entered, release, out = threading.Event(), threading.Event(), {}
+    compute = _blocking([], entered, release, error=RuntimeError("late"))
+    leader = _in_thread(lambda: sf.run("k", compute), out, "a")
+    assert entered.wait(5)
+    with pytest.raises(sf.Busy):
+        sf.run("k", lambda: 2)
+    assert sf.held() == 1
+    release.set()
+    leader.join(5)
+    assert isinstance(out["a"], RuntimeError)
+    assert sf.held() == 0
+
+
+def test_failed_builds_give_their_slots_back(sf, monkeypatch):
+    monkeypatch.setattr(sf, "WAIT_S", 0.05)
+    for i in range(sf.MAX_COLD_BUILDS):
+        with pytest.raises(RuntimeError):
+            sf.run(f"fail{i}", _raises(RuntimeError("boom")))
+    assert sf.run("after", lambda: "built") == "built"
+
+
+def test_a_forced_fresh_request_never_joins_a_normal_flight(admin_app, sf):
+    url = "/api/v1/analytics/heat-grid"
+    with admin_app.test_request_context(url):
+        normal = sf.request_key()
+    with admin_app.test_request_context(url, headers={"X-Swingbot-Fresh": "1"}):
+        fresh = sf.request_key()
+    with admin_app.test_request_context(url, headers={"X-Swingbot-Fresh": "0"}):
+        not_fresh = sf.request_key()
+    assert fresh == normal + "#fresh"
+    assert not_fresh == normal
+
+
+def test_a_request_past_the_held_cap_answers_503_at_once(logged_in, sf, monkeypatch):
+    monkeypatch.setattr(sf, "MAX_HELD_REQUESTS", 0)
+    response = logged_in.get(URL)
+    assert response.status_code == 503
+    assert response.headers["Retry-After"] == "5"
+    assert response.get_json()["error"]["code"] == "busy"
+    assert sf.held() == 0

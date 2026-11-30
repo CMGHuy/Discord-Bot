@@ -3,10 +3,14 @@
 Concurrent requests with one key (endpoint + normalised query + principal) wait for
 the first request's build. A failed build releases the key and raises to every
 waiter; failures are never cached and a finished flight is forgotten at once, so
-this coalesces, it does not cache. At most MAX_COLD_BUILDS builds run at once, so
-cold builds never hold all eight request threads (deploy/gunicorn.conf.py); a
-request that cannot start its build, or whose wait does not end, within WAIT_S
-gets 503 ``busy`` with ``Retry-After``. /risk's ``_cached`` was the starting shape.
+this coalesces, it does not cache. At most MAX_COLD_BUILDS builds run at once, and
+at most MAX_HELD_REQUESTS requests are held here at once (builders, requests
+waiting for a build slot and waiters together), so single-flight never holds more
+than seven of the eight request threads (deploy/gunicorn.conf.py); the next
+request gets 503 ``busy`` with ``Retry-After`` at once. A request that cannot
+start its build, or whose wait does not end, within WAIT_S gets the same 503. A
+forced-fresh request (``X-Swingbot-Fresh: 1``) never joins a normal request's
+build. /risk's ``_cached`` was the starting shape.
 
 Order: ``@api_v1.route`` / ``@require_auth`` / (``@conditional``) / ``@flight`` /
 ``@read_scope``; only the leader opens the read scope, and ``functools.wraps``
@@ -20,19 +24,25 @@ from typing import Callable, TypeVar
 
 from flask import current_app, request
 
+from swingbot.admin.freshness import FRESH_HEADER
+
 from . import ApiError
 from .conditional import _principal, normalised_query
 
 T = TypeVar("T")
 
 MAX_COLD_BUILDS = 2
+# One cold Attribution tab fires 7 single-flight GETs at once (V250-6b); 8 request
+# threads minus one always left free for every other route.
+MAX_HELD_REQUESTS = 7
 WAIT_S = 25.0
 RETRY_AFTER_S = 5
 SINGLE_FLIGHT_ATTR = "__single_flight__"
 
 
 class Busy(ApiError):
-    """503 ``busy``: no build slot freed, or the leader's build outlasted WAIT_S."""
+    """503 ``busy``: MAX_HELD_REQUESTS already held, no build slot freed, or the
+    leader's build outlasted WAIT_S."""
 
     def __init__(self) -> None:
         super().__init__("busy", "this view is being built for other requests; retry shortly",
@@ -50,19 +60,33 @@ class _Flight:
 _lock = threading.Lock()
 _inflight: dict[str, _Flight] = {}
 _slots = threading.BoundedSemaphore(MAX_COLD_BUILDS)
+_held = 0   # requests inside run(); guarded by _lock
 
 
 def reset() -> None:
-    """Forget every flight and free every slot (tests)."""
-    global _slots
+    """Forget every flight, free every slot and zero the held count (tests)."""
+    global _slots, _held
     with _lock:
         _inflight.clear()
         _slots = threading.BoundedSemaphore(MAX_COLD_BUILDS)
+        _held = 0
+
+
+def held() -> int:
+    """How many requests are inside ``run`` right now."""
+    with _lock:
+        return _held
 
 
 def _join(key: str) -> tuple[_Flight, bool]:
-    """The key's flight and whether this caller leads it."""
+    """Hold one request slot; the key's flight and whether this caller leads it.
+
+    Raises Busy, holding nothing, when MAX_HELD_REQUESTS are already held."""
+    global _held
     with _lock:
+        if _held >= MAX_HELD_REQUESTS:
+            raise Busy()
+        _held += 1
         flight = _inflight.get(key)
         if flight is not None:
             flight.waiters += 1
@@ -99,14 +123,26 @@ def _lead(key: str, flight: _Flight, compute: Callable[[], T]) -> T:
         flight.done.set()
 
 
+def _leave() -> None:
+    global _held
+    with _lock:
+        _held -= 1
+
+
 def run(key: str, compute: Callable[[], T]) -> T:
     """``compute()`` once for every concurrent caller of ``key``."""
     flight, leader = _join(key)
-    return _lead(key, flight, compute) if leader else _wait(flight)
+    try:
+        return _lead(key, flight, compute) if leader else _wait(flight)
+    finally:
+        _leave()
 
 
 def request_key() -> str:
-    return f"{request.endpoint}?{normalised_query(request.args)}#{_principal()!r}"
+    """``<endpoint>?<normalised query>#<principal repr>``, plus ``#fresh`` when the
+    request sends ``X-Swingbot-Fresh: 1``: a forced-fresh request builds alone."""
+    key = f"{request.endpoint}?{normalised_query(request.args)}#{_principal()!r}"
+    return key + "#fresh" if request.headers.get(FRESH_HEADER) == "1" else key
 
 
 def _frozen(view, args, kwargs) -> tuple[bytes, int, list[tuple[str, str]]]:
