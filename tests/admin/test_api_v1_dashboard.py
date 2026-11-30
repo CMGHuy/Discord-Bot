@@ -636,8 +636,9 @@ def test_chips_and_realized_count_each_partial_leg_as_its_own_trade(seed, logged
 # --------------------------------------------------------------- v181 mode=range
 #
 # One window threads through every consumer of `mode`: the realised legs
-# (main and weak ledger, `_realized_parts`) and `_lifecycle_counts`. One test per consumer, so none of them can
-# fall through to the Berlin-day branch unnoticed -- `_lifecycle_counts`
+# (main and weak ledger; `_keep` feeding `dl.leg_records`) and
+# `_lifecycle_counts`. One test per consumer, so none of them can fall
+# through to the Berlin-day branch unnoticed -- `_lifecycle_counts`
 # swallows exceptions and would blank the strip rather than fail.
 
 RANGE_FROM = "2026-01-05T05:00:00+00:00"   # 00:00 New York, Mon 5 Jan
@@ -711,7 +712,8 @@ def test_a_close_at_from_counts_and_one_at_to_does_not(seed, logged_in):
 
 
 def test_range_scopes_the_main_ledger_realised_parts(seed, logged_in):
-    """Main `_realized_parts`: realised, win rate, expectancy and payoff."""
+    """Main-ledger legs (`_keep` -> `leg_records`): realised, win rate,
+    expectancy and payoff."""
     seed(trades=[
         _closed("d" * 16, closed_at=INSIDE, amount=50.0, status="win"),
         _closed("e" * 16, closed_at=BEFORE, amount=-20.0, status="loss", pct_exit=90.0),
@@ -725,7 +727,8 @@ def test_range_scopes_the_main_ledger_realised_parts(seed, logged_in):
 
 
 def test_range_scopes_the_weak_ledger_realised_parts(seed, logged_in):
-    """Weak `_realized_parts`: the second consumer, kept apart from main."""
+    """Weak-ledger legs (`_keep` -> `leg_records`): the second consumer,
+    kept apart from main."""
     seed(trades=[
         _weak(_closed("g" * 16, closed_at=INSIDE, amount=40.0)),
         _weak(_closed("h" * 16, closed_at=BEFORE, amount=70.0)),

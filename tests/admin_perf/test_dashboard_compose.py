@@ -12,6 +12,7 @@ from swingbot.core.tracking.performance import TradeLog
 from tests.admin_perf import golden_book as gb
 from tests.store_seed import seed_store
 
+WEAK_RUNNER = "v250-open-weak-runner"   # its leg banks on the frozen day
 KEYS = ["account_balance", "open_pnl_pct", "open_pnl_amount", "open_trades", "avg_confidence",
         "market_meta", "heat_enforced_pct", "risk_of_loss_pct", "risk_of_loss_amount",
         "risk_cap_pct", "win_rate", "win_rate_n", "expectancy_r", "expectancy_n",
@@ -25,7 +26,11 @@ def runner_book(golden_seed):
                        legs=[{"fraction": 0.5, "exit_price": 110.0, "r": 2.0, "reason": "tp1",
                               "closed_at": "2026-11-04T09:00:00+00:00"}])
     runner["opened_at"] = "2026-10-20T14:00:00+00:00"
-    seed_store("trades", gb.trades() + [runner])
+    weak_runner = gb._trade(WEAK_RUNNER, "AAPL", status="open", entry=100.0, shares=10,
+                            legs=[{"fraction": 0.5, "exit_price": 108.0, "r": 1.6, "reason": "tp1",
+                                   "closed_at": "2026-11-04T10:00:00+00:00"}])
+    weak_runner["ledger"] = "weak"
+    seed_store("trades", gb.trades() + [runner, weak_runner])
     return golden_seed
 
 
@@ -57,6 +62,9 @@ def test_the_route_equals_todays_formula(mode, runner_book, frozen_clock, logged
         assert body["today"]["realized"] == ref.pop("today")
     assert {key: body[key] for key in ref} == ref
     assert "v250-open-runner" in {t["id"] for t in _rows()}
+    from swingbot.admin.api_v1.dashboard import _realized_parts
+    weak_closed = _realized_parts([t for t in _rows() if is_weak(t) and t["id"] != WEAK_RUNNER], mode)
+    assert body["realized_weak"]["n"] == len(weak_closed) + 1   # the open weak leg counts
 
 
 def test_compose_keeps_todays_key_order_and_a_stored_block_composes_the_same(
