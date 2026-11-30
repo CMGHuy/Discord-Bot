@@ -1,0 +1,47 @@
+{
+ "deciles": [],
+ "drift": [],
+ "levels": [
+  {
+   "expectancy_r": null,
+   "level": 1,
+   "n": 0,
+   "win_rate": null
+  },
+  {
+   "expectancy_r": null,
+   "level": 2,
+   "n": 0,
+   "win_rate": null
+  },
+  {
+   "expectancy_r": null,
+   "level": 3,
+   "n": 0,
+   "win_rate": null
+  },
+  {
+   "expectancy_r": null,
+   "level": 4,
+   "n": 0,
+   "win_rate": null
+  },
+  {
+   "expectancy_r": null,
+   "level": 5,
+   "n": 0,
+   "win_rate": null
+  }
+ ],
+ "live_loss_watch": {
+  "counts": {
+   "manual_close": 0,
+   "no_entry_date": 0,
+   "no_r": 0,
+   "no_source": 0,
+   "unknown_strategy": 0
+  },
+  "rows": []
+ },
+ "scope": "all-time"
+}

@@ -1,0 +1,69 @@
+{
+ "as_of": "2026-11-03",
+ "fx_missing_count": 0,
+ "market_meta": {
+  "as_of": null,
+  "computed_at": null,
+  "error": null,
+  "incomplete": false,
+  "missing_count": 0,
+  "refreshing": false,
+  "source": "request",
+  "stale_count": 0,
+  "stale_inputs": false
+ },
+ "n": 6,
+ "points": [
+  {
+   "cum_pct": 0.5283,
+   "cum_pnl": 51.72,
+   "cum_r": 1.2,
+   "date": "2026-10-28",
+   "drawdown_r": 0.0
+  },
+  {
+   "cum_pct": 0.1197,
+   "cum_pnl": 11.72,
+   "cum_r": 0.4,
+   "date": "2026-10-30",
+   "drawdown_r": 0.8
+  },
+  {
+   "cum_pct": 0.7365,
+   "cum_pnl": 72.1,
+   "cum_r": 1.8,
+   "date": "2026-11-02",
+   "drawdown_r": 0.0
+  },
+  {
+   "cum_pct": 0.4705,
+   "cum_pnl": 46.06,
+   "cum_r": 1.2,
+   "date": "2026-11-02",
+   "drawdown_r": 0.6
+  },
+  {
+   "cum_pct": 1.6962,
+   "cum_pnl": 166.06,
+   "cum_r": 2.4,
+   "date": "2026-11-03",
+   "drawdown_r": 0.0
+  },
+  {
+   "cum_pct": 2.1395,
+   "cum_pnl": 209.46,
+   "cum_r": 3.4,
+   "date": "2026-11-03",
+   "drawdown_r": 0.0
+  }
+ ],
+ "points_n": 6,
+ "scope": {
+  "direction": null,
+  "from": null,
+  "horizon": null,
+  "ledger": "main",
+  "strategy": null,
+  "to": null
+ }
+}

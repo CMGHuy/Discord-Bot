@@ -1,0 +1,58 @@
+{
+ "as_of": "2026-11-04T12:00:00+00:00",
+ "basis": "mtm",
+ "candles": [
+  {
+   "approx": true,
+   "c": 9920.0,
+   "change": 20.0,
+   "change_pct": 0.2,
+   "h": 9920.0,
+   "l": 9900.0,
+   "o": 9900.0,
+   "samples": 2,
+   "skipped": 0,
+   "t": "2026-10-30"
+  },
+  {
+   "approx": false,
+   "c": 10010.0,
+   "change": 90.0,
+   "change_pct": 0.91,
+   "h": 10010.0,
+   "l": 9950.0,
+   "o": 9950.0,
+   "samples": 2,
+   "skipped": 0,
+   "t": "2026-11-02"
+  },
+  {
+   "approx": false,
+   "c": 10080.0,
+   "change": 70.0,
+   "change_pct": 0.7,
+   "h": 10080.0,
+   "l": 10020.0,
+   "o": 10020.0,
+   "samples": 2,
+   "skipped": 0,
+   "t": "2026-11-03"
+  },
+  {
+   "approx": false,
+   "c": 10080.0,
+   "change": 0.0,
+   "change_pct": 0.0,
+   "h": 10080.0,
+   "l": 10080.0,
+   "o": 10080.0,
+   "samples": 0,
+   "skipped": 0,
+   "t": "2026-11-04"
+  }
+ ],
+ "currency_symbol": "\u20ac",
+ "has_more": false,
+ "recording_since": "2026-11-02T14:35:00+00:00",
+ "tf": "1D"
+}

@@ -1,0 +1,75 @@
+{
+ "asof": "2026-07-03",
+ "composition": {
+  "days_by_era": {
+   "legacy": 0,
+   "v2": 130
+  },
+  "trades_by_horizon": {
+   "4w": 130
+  }
+ },
+ "current": {
+  "drawdown": 0.0,
+  "drawdown_age_days": null,
+  "drawdown_zone": "normal",
+  "run": 0,
+  "run_age_days": null,
+  "run_zone": "normal",
+  "zone": "normal"
+ },
+ "days": 130,
+ "dollars": {
+  "drawdown_usd": 0.0,
+  "median_risk": 50.0
+ },
+ "expr": {
+  "ci": [
+   0.077,
+   0.265
+  ],
+  "end": "2026-07-03",
+  "n": 130,
+  "not_positive": false,
+  "start": "2026-01-05",
+  "value": 0.173
+ },
+ "horizons": [
+  {
+   "drawdown": {
+    "p80": 3.0,
+    "p95": 4.0,
+    "p95_hi": 4.5,
+    "p95_lo": 3.0
+   },
+   "horizon": 20,
+   "run": {
+    "p80": 3,
+    "p95": 4,
+    "p95_hi": 4,
+    "p95_lo": 3
+   },
+   "weeks_span": 4.0
+  },
+  {
+   "drawdown": {
+    "p80": 4.0,
+    "p95": 5.0,
+    "p95_hi": 6.0,
+    "p95_lo": 4.0
+   },
+   "horizon": 50,
+   "run": {
+    "p80": 4,
+    "p95": 4,
+    "p95_hi": 4,
+    "p95_lo": 4
+   },
+   "weeks_span": 10.0
+  }
+ ],
+ "pool": "v2",
+ "scope": "whole_book",
+ "status": "ok",
+ "weeks": 26
+}

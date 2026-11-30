@@ -1,0 +1,344 @@
+{
+ "benchmark": {
+  "spy_cum": {}
+ },
+ "by_confidence": {
+  "1": {
+   "closed": 0,
+   "losses": 0,
+   "open": 0,
+   "total": 0,
+   "win_rate": null,
+   "wins": 0
+  },
+  "2": {
+   "closed": 0,
+   "losses": 0,
+   "open": 0,
+   "total": 0,
+   "win_rate": null,
+   "wins": 0
+  },
+  "3": {
+   "closed": 0,
+   "losses": 0,
+   "open": 0,
+   "total": 0,
+   "win_rate": null,
+   "wins": 0
+  },
+  "4": {
+   "closed": 7,
+   "losses": 2,
+   "open": 2,
+   "total": 9,
+   "win_rate": 71.42857142857143,
+   "wins": 5
+  },
+  "5": {
+   "closed": 0,
+   "losses": 0,
+   "open": 0,
+   "total": 0,
+   "win_rate": null,
+   "wins": 0
+  }
+ },
+ "calendar": [
+  {
+   "month": "2026-10",
+   "n": 2,
+   "pnl": 11.72,
+   "return_pct": 0.1197
+  },
+  {
+   "month": "2026-11",
+   "n": 4,
+   "pnl": 197.74,
+   "return_pct": 2.0174
+  }
+ ],
+ "cumulative_by_strategy": {
+  "Fibonacci": [
+   {
+    "cum_pct": 6.0,
+    "date": "2026-10-28"
+   }
+  ],
+  "RSI": [
+   {
+    "cum_pct": -4.0,
+    "date": "2026-10-30"
+   }
+  ],
+  "S/R Confluence": [
+   {
+    "cum_pct": 7.0,
+    "date": "2026-11-02"
+   },
+   {
+    "cum_pct": 3.79,
+    "date": "2026-11-02"
+   },
+   {
+    "cum_pct": 10.0174,
+    "date": "2026-11-03"
+   },
+   {
+    "cum_pct": 15.5183,
+    "date": "2026-11-03"
+   }
+  ]
+ },
+ "derived": {
+  "annualised_return_pct": 189.632,
+  "avg_loss_pct": -3.5,
+  "avg_loss_r": -0.7,
+  "avg_win_pct": 6.0,
+  "avg_win_r": 1.2,
+  "calmar": 466.6142,
+  "expectancy_r": 0.5666666666666668,
+  "payoff_r": 1.7142857142857144,
+  "pct_in_market": 100.0,
+  "profit_factor": 4.171714112658995,
+  "sharpe_ann": 4.0058,
+  "sortino_ann": 9.7266,
+  "total_return_pct": 2.1395,
+  "trades_per_month": 6.0,
+  "volatility_ann_pct": 34.7322,
+  "win_rate": 66.66666666666666
+ },
+ "distributions": {
+  "r_multiples": [
+   {
+    "count": 2,
+    "hi": 0,
+    "lo": -1
+   },
+   {
+    "count": 0,
+    "hi": 1,
+    "lo": 0
+   },
+   {
+    "count": 4,
+    "hi": 2,
+    "lo": 1
+   }
+  ],
+  "returns": [
+   {
+    "count": 1,
+    "hi": -3.083333,
+    "lo": -4.0
+   },
+   {
+    "count": 1,
+    "hi": -2.166667,
+    "lo": -3.083333
+   },
+   {
+    "count": 0,
+    "hi": -1.25,
+    "lo": -2.166667
+   },
+   {
+    "count": 0,
+    "hi": -0.333333,
+    "lo": -1.25
+   },
+   {
+    "count": 0,
+    "hi": 0.583333,
+    "lo": -0.333333
+   },
+   {
+    "count": 0,
+    "hi": 1.5,
+    "lo": 0.583333
+   },
+   {
+    "count": 0,
+    "hi": 2.416667,
+    "lo": 1.5
+   },
+   {
+    "count": 0,
+    "hi": 3.333333,
+    "lo": 2.416667
+   },
+   {
+    "count": 0,
+    "hi": 4.25,
+    "lo": 3.333333
+   },
+   {
+    "count": 1,
+    "hi": 5.166667,
+    "lo": 4.25
+   },
+   {
+    "count": 2,
+    "hi": 6.083333,
+    "lo": 5.166667
+   },
+   {
+    "count": 1,
+    "hi": 7.0,
+    "lo": 6.083333
+   }
+  ]
+ },
+ "expectancy_n": 6,
+ "expectancy_r": 0.5666666666666668,
+ "fx_missing_count": 0,
+ "holding_period_split": [
+  {
+   "avg_return_pct": null,
+   "bucket": "0h-2h",
+   "n": 0,
+   "win_rate": null
+  },
+  {
+   "avg_return_pct": null,
+   "bucket": "2h-4h",
+   "n": 0,
+   "win_rate": null
+  },
+  {
+   "avg_return_pct": null,
+   "bucket": "4h-8h",
+   "n": 0,
+   "win_rate": null
+  },
+  {
+   "avg_return_pct": null,
+   "bucket": "8h-24h",
+   "n": 0,
+   "win_rate": null
+  },
+  {
+   "avg_return_pct": 6.0,
+   "bucket": "1d-2d",
+   "n": 1,
+   "win_rate": 100.0
+  },
+  {
+   "avg_return_pct": 2.2,
+   "bucket": "2d+",
+   "n": 5,
+   "win_rate": 60.0
+  }
+ ],
+ "label_basis_since": "2026-10-30",
+ "market_meta": {
+  "as_of": null,
+  "computed_at": null,
+  "error": null,
+  "incomplete": false,
+  "missing_count": 0,
+  "refreshing": false,
+  "source": "request",
+  "stale_count": 0,
+  "stale_inputs": false
+ },
+ "n": 6,
+ "range": {
+  "from": "2026-10-06",
+  "n": 6,
+  "span_years": 0.0199,
+  "to": "2026-11-04"
+ },
+ "relocated": {
+  "avg_holding_days": 5.131944444444445,
+  "avg_realized_pct": 2.83,
+  "best_trade_pct": 7.0,
+  "losses": 2,
+  "wins": 5,
+  "worst_trade_pct": -4.0
+ },
+ "risk_reward_split": [
+  {
+   "avg_return_pct": null,
+   "bucket": "<1.5",
+   "n": 0,
+   "win_rate": null
+  },
+  {
+   "avg_return_pct": null,
+   "bucket": "1.5-2",
+   "n": 0,
+   "win_rate": null
+  },
+  {
+   "avg_return_pct": 2.8333,
+   "bucket": "2-3",
+   "n": 6,
+   "win_rate": 66.66666666666666
+  },
+  {
+   "avg_return_pct": null,
+   "bucket": "3-4",
+   "n": 0,
+   "win_rate": null
+  },
+  {
+   "avg_return_pct": null,
+   "bucket": "4+",
+   "n": 0,
+   "win_rate": null
+  }
+ ],
+ "rolling_exp_r": [
+  {
+   "date": "2026-11-03",
+   "exp_r": 0.48
+  },
+  {
+   "date": "2026-11-03",
+   "exp_r": 0.5667
+  }
+ ],
+ "rolling_returns": [],
+ "rolling_wr": [
+  {
+   "date": "2026-11-03",
+   "win_rate": 60.0
+  },
+  {
+   "date": "2026-11-03",
+   "win_rate": 66.67
+  }
+ ],
+ "scope": {
+  "direction": null,
+  "from": "2026-10-06",
+  "horizon": null,
+  "ledger": "main",
+  "strategy": null,
+  "to": "2026-11-04"
+ },
+ "scratch_n": 0,
+ "streaks": {
+  "best_win_streak": 2,
+  "current": 2,
+  "current_kind": "win",
+  "worst_loss_streak": 1
+ },
+ "totals": {
+  "closed": 6,
+  "open": 2,
+  "total": 9
+ },
+ "unscored_n": 0,
+ "weak": {
+  "expectancy_r": null,
+  "losses": 0,
+  "n": 0,
+  "total_pnl": 0,
+  "win_rate": null,
+  "wins": 0
+ },
+ "win_rate": 66.66666666666666,
+ "win_rate_n": 6
+}
