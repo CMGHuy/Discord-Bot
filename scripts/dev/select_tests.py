@@ -378,7 +378,8 @@ DATA_READERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # v250 V250-1: the admin-perf goldens, compared exactly.
     ("tests/admin_perf/golden/",
      ("tests/admin_perf/test_golden_endpoints.py", "tests/admin_perf/test_snapshot_goldens.py",
-      "tests/admin_perf/test_today_block.py", "tests/admin_perf/test_analytics_goldens.py")),
+      "tests/admin_perf/test_today_block.py", "tests/admin_perf/test_analytics_goldens.py",
+      "tests/admin_perf/test_memo_isolation.py")),
 )
 
 # Known to affect no test. Distinct from "unplaceable", which widens: silence
