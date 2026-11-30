@@ -728,3 +728,11 @@ def test_shock_replay_fixtures_route_to_the_replay_test(sel):
                 "tests/fixtures/shock_replay_2026_11_05.json"):
         result = sel.select([rel], REPO)
         assert result.full is False and target in result.targets, rel
+
+
+def test_admin_perf_goldens_route_to_the_suites_that_compare_them(sel):
+    result = sel.select(["tests/admin_perf/golden/cancel_precision.json"], REPO)
+    assert result.full is False
+    assert {"tests/admin_perf/test_golden_endpoints.py", "tests/admin_perf/test_snapshot_goldens.py",
+            "tests/admin_perf/test_today_block.py",
+            "tests/admin_perf/test_analytics_goldens.py"} <= set(result.targets)
