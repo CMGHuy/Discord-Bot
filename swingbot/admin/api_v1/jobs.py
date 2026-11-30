@@ -30,6 +30,7 @@ from swingbot.admin.jobs import manager as job_manager
 
 from . import api_v1, error
 from .auth import require_auth
+from .read_scope import read_scope
 
 
 def _store_proposal(filename: str, proposal: dict) -> None:
@@ -152,6 +153,7 @@ def tune_defaults():
 
 @api_v1.route("/analytics/tuning/proposals", methods=["GET"])
 @require_auth
+@read_scope
 def list_proposals():
     from swingbot.admin.queries import _list_proposals
 

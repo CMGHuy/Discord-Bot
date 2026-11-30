@@ -19,6 +19,7 @@ from flask import jsonify, request
 
 from . import ApiError, api_v1
 from .auth import require_auth
+from .read_scope import read_scope
 
 _MEMO: dict = {}
 
@@ -51,6 +52,7 @@ def reset_memo() -> None:
 
 @api_v1.route("/cancel-precision", methods=["GET"])
 @require_auth
+@read_scope
 def cancel_precision():
     if request.args:
         raise ApiError("invalid",
