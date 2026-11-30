@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 
 import { TradeQuery, TradeRow } from '../../api/models';
 import { TradesStore } from '../../stores/trades.store';
+import { reloadOnTradeEvents } from '../../stores/trade-events';
 import { DataTable } from '../../ui/data-table/data-table';
 import { ColumnDef, EmptyState, PhoneTap } from '../../ui/data-table/data-table.types';
 import { STATUS_ICON } from '../../ui/icon';
@@ -194,6 +195,10 @@ export class PositionsTable {
   }
 
   constructor() {
+    // A trade changing status moves the tab counts (DashboardStore); the
+    // rows under them must follow, or the table shows page-load rows.
+    reloadOnTradeEvents(this.trades);
+
     // A tab or effective close filter selects a new result set. Start at its
     // first page so narrowing a paged Closed/Cancelled tab cannot hide its rows.
     effect(() => {
