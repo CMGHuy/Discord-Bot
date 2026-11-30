@@ -8,7 +8,7 @@
 **Spec:** [2026-11-26-v255-chart-visualizations-design.md](../specs/2026-11-26-v255-chart-visualizations-design.md) — §2 (Analytics overview) and §4's toolbar on the overview's equity pair. This plan is the second half of spec v255, cut from plan v255 when its ledger passed 20 tasks (controller, 2026-11-29).
 **Sibling plan:** [2026-11-29-v255-chart-visualizations_0-index.md](2026-11-29-v255-chart-visualizations_0-index.md) — its Handoff is the source of the entries copied below.
 **Brief:** `.superpowers/briefs/2026-11-29-v255-chart-visualizations.md` (§0.1, §0.7, §3.9, §3.11, §6 cover this half).
-**Depends on:** plan v255 merged — the endpoints and their bodies (V255-3, V255-3b), the models, store panels and captions (V255-4), `sb-chart-toolbar` (V255-11), `sb-chart-fullscreen` (V255-12), the canvas draw-in on `sb-time-series` (V255-14). v252, v253 and v254 come with it. V257-1 Step 1 stops with `BLOCKED` when a v255 symbol is missing.
+**Depends on:** plan v255 merged — the endpoints and their bodies (V255-3, V255-3b), the models, store panels and captions (V255-4), `sb-chart-toolbar` (V255-11), `sb-chart-fullscreen` (V255-12), the `TradeChart` `.plot` template (V255-9b). v252, v253 and v254 come with it. V257-0 Step 1 stops with `BLOCKED` when a v255 symbol is missing.
 
 ## Goal
 
@@ -40,8 +40,9 @@ How it works: plan v255 ships the server side (`/analytics/r-histogram`,
 this plan adds pure figure modules beside `overview.ts` (so the 510-line
 tab gains wiring, not logic), extends `sb-histogram` with markers and
 count labels, adds `sb-daily-r-heatmap` and `sb-daily-r-day-panel`, and
-teaches the trades route to read `closed_from`/`closed_to`. What it leaves
-alone: every server payload, the trade chart, the scope bar, every trading
+teaches the trades route to read `closed_from`/`closed_to`. It also adds a
+one-time canvas draw-in to the overview lines and the fullscreen trade
+chart. What it leaves alone: every server payload, the rest of the trade chart, the scope bar, every trading
 rule. Success is the spec's overview tests passing task by task, the
 layout audit of the overview at 390, 768, 1023, 1024, 1440 and 1920 with
 no sideways page scroll and ≥44px touch targets, and the histogram's mean
@@ -49,6 +50,8 @@ and median matching the journal for the same scope.
 
 ## Architecture
 
+- **Draw-in (V257-0, moved from v255).** A `'canvas'` shape on v168's
+  `DrawIn`, used by `sb-time-series` and the unframed fullscreen `TradeChart`.
 - **Equity (V257-1).** `equity-header.ts` computes the header text, the
   small-N and weak-ledger flags and the one-line text summary from
   `EquityCurvePoint[]`; `sb-time-series` gains `haloLast`; the panel gets
@@ -76,7 +79,7 @@ and median matching the journal for the same scope.
 - Complexity < 15 for every function written or changed.
 - Every task updates the unit tests it affects and adds new ones (edge and empty cases included). Per task: `node frontend/scripts/ng-test.mjs frontend --include <spec>`. **No task runs the full suite or the whole frontend run; CI does.**
 - Browser work: Playwright only; `.env` `ADMIN_USERNAME`/`ADMIN_PASSWORD` loaded inside the script, never printed, echoed or logged; never `admin/admin`.
-- Do not touch: `swingbot/**`, the trade chart (`ui/chart/trade-chart.ts` and its modules), the plan files of v252–v255.
+- Do not touch: `swingbot/**`, the trade chart (`ui/chart/trade-chart.ts` and its modules; V257-0's `.plot` binding is the one exception), the plan files of v252–v255.
 - Commit in scoped commits on the plan's worktree branch; the controller reviews and merges.
 
 ## Review Focus
@@ -91,27 +94,30 @@ and median matching the journal for the same scope.
 Run strictly in id order, one task at a time (partner's standing rule: one
 implementer at a time). Sequential edges:
 
-- Plan v255 merged → V257-1: endpoints, store panels, captions, toolbar, fullscreen, draw-in.
-- V257-1 → V257-2 → V257-3 → V257-4: all edit `workspaces/analytics/tabs/overview.ts` + `overview.spec.ts`; V257-1 also edits `ui/chart/time-series.ts` after V255-14.
+- Plan v255 merged → V257-0: dependency check, fullscreen, `.plot` template.
+- V257-0 → V257-1: needs the endpoints, store panels, captions, toolbar and draw-in.
+- V257-1 → V257-2 → V257-3 → V257-4: all edit `workspaces/analytics/tabs/overview.ts` + `overview.spec.ts`; V257-1 also edits `ui/chart/time-series.ts` after V257-0.
 - V257-3 → V257-4: the day panel opens from the heatmap's `daySelected` output.
-- V257-1..V257-4 → V257-5: the audit measures the final tree; V257-5 edits the same audit files as V255-15, which merged first.
+- V257-0..V257-4 → V257-5: the audit measures the final tree; V257-5 edits the same audit files as V255-15, which merged first.
 
 ## Task ledger
 
 | ID | Title | Part | Model | Files (C create, M modify) | Symbols for later tasks |
 |---|---|---|---|---|---|
-| V257-1 | Equity and underwater header, halo, text summary, fullscreen-only toolbar | 1 | sonnet | C `frontend/src/app/workspaces/analytics/tabs/equity-header.ts` + `equity-header.spec.ts`, M `workspaces/analytics/tabs/overview.ts` + `overview.spec.ts`, M `ui/chart/time-series.ts` + `time-series.spec.ts` (`haloLast`) | consumes `ChartToolbar` (V255-11) with `[layers]="[]"` `[ranges]="[]"` (no `chartKey`) and `ChartFullscreen` (V255-12): the equity + drawdown pair opens in fullscreen as a second pair with its own `TimeScaleSync`; `interface EquityHeader {text: string; weakNote: string \| null; smallN: boolean; summary: string}`; `equityHeader(points: readonly EquityCurvePoint[], streak: number \| null, ledger: LedgerScope, n: number, currency: string): EquityHeader`; `maxDrawdownFigures(points): {r: number; money: number; pct: number \| null} \| null`; `TimeSeries.haloLast = input(false)` |
-| V257-2 | R distribution: 0.5R bins, open ends, mean, median, mean without the top trade | 1 | sonnet | C `frontend/src/app/workspaces/analytics/tabs/r-distribution.ts` + `r-distribution.spec.ts`, M `ui/histogram.ts` + `histogram.spec.ts`, M (created by V252) `ui/histogram.component.scss`, M `workspaces/analytics/tabs/overview.ts` + `overview.spec.ts` | `binLabel(b: RHistogramBin): string` (`< −2R`, `−2 to −1.5R`, `+3.5 to +4R`, `≥ +4R`); `rDistribution(h: AnalyticsRHistogram \| null, ledger: LedgerScope): RDistribution \| null`; `interface RDistribution {bins: HistogramBin[]; markers: HistogramMarker[]; caption: string; exTop: string \| null; smallN: boolean; summary: string}`; `Histogram.markers = input<readonly HistogramMarker[]>([])`; `Histogram.showCounts = input(false)`; `interface HistogramMarker {position: number; label: string; muted: boolean}` (position in bin units, 0 = left edge) |
-| V257-3 | Daily-R heatmap | 1 | sonnet | C `frontend/src/app/ui/daily-r-grid.ts` + `daily-r-grid.spec.ts`, C `ui/daily-r-heatmap.ts` + `daily-r-heatmap.component.scss` + `daily-r-heatmap.spec.ts`, M `workspaces/analytics/tabs/overview.ts` + `overview.spec.ts` | `interface WeekRow {monday: string; days: (DailyRDay \| null)[]}` (Mon–Fri); `weekRows(days: readonly DailyRDay[]): WeekRow[]` (ascending); `colourCap(days, closingDays: number): {cap: number; p95: boolean}`; `capLegend(c): string`; `cellStep(r: number, cap: number): number` (−4..4); `dayAriaLabel(d: DailyRDay): string`; `weekendCount(days): number`; `DailyRHeatmap` (`sb-daily-r-heatmap`, inputs `days`, `closingDays`; output `daySelected: DailyRDay`) |
-| V257-4 | Day panel and "Show these trades" | 2 | sonnet | C `frontend/src/app/ui/daily-r-day-panel.ts` + `daily-r-day-panel.component.scss` + `daily-r-day-panel.spec.ts`, M `workspaces/analytics/tabs/overview.ts` + `overview.spec.ts`, M `workspaces/trades/trades.routes.ts` + `trades.routes.spec.ts` | `DailyRDayPanel` (`sb-daily-r-day-panel`, input `day: DailyRDay \| null`, output `closed`); `dayTradesQuery(date: string): {status: 'closed'; closed_from: string; closed_to: string}`; `queryFor` reads `closed_from`/`closed_to` (both or neither) into `closedFrom`/`closedTo` |
-| V257-5 | Overview layout audit, screenshots, release | 2 | sonnet | M `frontend/scripts/layout-audit.mjs` + `layout-audit-lib.mjs` + `layout-audit-lib.test.mjs` (overview probes: heatmap, day panel, equity fullscreen), M `frontend/scripts/layout-audit.allow.json` only if justified, M spec v255 (`## Results`, overview half), M `VERSION.json` (ui minor), M `swingbot/admin/version_history.json` | CLI `node frontend/scripts/layout-audit.mjs --widths 390,768,1023,1024,1440,1920 --open fullscreen` over `/analytics` (overview tab); screenshots at the same widths |
+| V257-0 | Canvas draw-in on first load | 1 | sonnet | M `frontend/src/app/ui/motion/draw-in.ts` + `draw-in.spec.ts`, M (created by V252-4) `frontend/src/styles/_motion.scss`, M `ui/motion-css.spec.ts`, M `ui/chart/trade-chart.ts` + spec, M `ui/chart/time-series.ts` + `time-series.spec.ts` | `DrawShape` gains `'canvas'` (class `sb-draw-in-canvas`, keyframe `sb-canvas-reveal`, `DRAW_IN_CANVAS_MS = 600`); `sb-time-series` draw key `time-series:<label up to its first comma>` |
+| V257-1 | Equity and underwater header, halo, text summary, fullscreen-only toolbar | 2 | sonnet | C `frontend/src/app/workspaces/analytics/tabs/equity-header.ts` + `equity-header.spec.ts`, M `workspaces/analytics/tabs/overview.ts` + `overview.spec.ts`, M `ui/chart/time-series.ts` + `time-series.spec.ts` (`haloLast`) | consumes `ChartToolbar` (V255-11) with `[layers]="[]"` `[ranges]="[]"` (no `chartKey`) and `ChartFullscreen` (V255-12): the equity + drawdown pair opens in fullscreen as a second pair with its own `TimeScaleSync`; `interface EquityHeader {text: string; weakNote: string \| null; smallN: boolean; summary: string}`; `equityHeader(points: readonly EquityCurvePoint[], streak: number \| null, ledger: LedgerScope, n: number, currency: string): EquityHeader`; `maxDrawdownFigures(points): {r: number; money: number; pct: number \| null} \| null`; `TimeSeries.haloLast = input(false)` |
+| V257-2 | R distribution: 0.5R bins, open ends, mean, median, mean without the top trade | 2 | sonnet | C `frontend/src/app/workspaces/analytics/tabs/r-distribution.ts` + `r-distribution.spec.ts`, M `ui/histogram.ts` + `histogram.spec.ts`, M (created by V252) `ui/histogram.component.scss`, M `workspaces/analytics/tabs/overview.ts` + `overview.spec.ts` | `binLabel(b: RHistogramBin): string` (`< −2R`, `−2 to −1.5R`, `+3.5 to +4R`, `≥ +4R`); `rDistribution(h: AnalyticsRHistogram \| null, ledger: LedgerScope): RDistribution \| null`; `interface RDistribution {bins: HistogramBin[]; markers: HistogramMarker[]; caption: string; exTop: string \| null; smallN: boolean; summary: string}`; `Histogram.markers = input<readonly HistogramMarker[]>([])`; `Histogram.showCounts = input(false)`; `interface HistogramMarker {position: number; label: string; muted: boolean}` (position in bin units, 0 = left edge) |
+| V257-3 | Daily-R heatmap | 2 | sonnet | C `frontend/src/app/ui/daily-r-grid.ts` + `daily-r-grid.spec.ts`, C `ui/daily-r-heatmap.ts` + `daily-r-heatmap.component.scss` + `daily-r-heatmap.spec.ts`, M `workspaces/analytics/tabs/overview.ts` + `overview.spec.ts` | `interface WeekRow {monday: string; days: (DailyRDay \| null)[]}` (Mon–Fri); `weekRows(days: readonly DailyRDay[]): WeekRow[]` (ascending); `colourCap(days, closingDays: number): {cap: number; p95: boolean}`; `capLegend(c): string`; `cellStep(r: number, cap: number): number` (−4..4); `dayAriaLabel(d: DailyRDay): string`; `weekendCount(days): number`; `DailyRHeatmap` (`sb-daily-r-heatmap`, inputs `days`, `closingDays`; output `daySelected: DailyRDay`) |
+| V257-4 | Day panel and "Show these trades" | 3 | sonnet | C `frontend/src/app/ui/daily-r-day-panel.ts` + `daily-r-day-panel.component.scss` + `daily-r-day-panel.spec.ts`, M `workspaces/analytics/tabs/overview.ts` + `overview.spec.ts`, M `workspaces/trades/trades.routes.ts` + `trades.routes.spec.ts` | `DailyRDayPanel` (`sb-daily-r-day-panel`, input `day: DailyRDay \| null`, output `closed`); `dayTradesQuery(date: string): {status: 'closed'; closed_from: string; closed_to: string}`; `queryFor` reads `closed_from`/`closed_to` (both or neither) into `closedFrom`/`closedTo` |
+| V257-5 | Overview layout audit, screenshots, release | 3 | sonnet | M `frontend/scripts/layout-audit.mjs` + `layout-audit-lib.mjs` + `layout-audit-lib.test.mjs` (overview probes: heatmap, day panel, equity fullscreen), M `frontend/scripts/layout-audit.allow.json` only if justified, M spec v255 (`## Results`, overview half), M `VERSION.json` (ui minor), M `swingbot/admin/version_history.json` | CLI `node frontend/scripts/layout-audit.mjs --widths 390,768,1023,1024,1440,1920 --open fullscreen` over `/analytics` (overview tab); screenshots at the same widths |
 
 ## Parts
 
 | Part | File | Tasks | Scope |
 |---|---|---|---|
-| 1 | `2026-11-29-v257-analytics-overview-charts_1-overview-charts.md` | V257-1, V257-2, V257-3 | Equity header and fullscreen, R distribution, daily-R heatmap |
-| 2 | `2026-11-29-v257-analytics-overview-charts_2-day-panel-and-release.md` | V257-4, V257-5 | Day panel and trades link, overview layout audit, release |
+| 1 | `2026-11-29-v257-analytics-overview-charts_1-draw-in.md` | V257-0 | Canvas draw-in (moved from v255) |
+| 2 | `2026-11-29-v257-analytics-overview-charts_2-overview-charts.md` | V257-1, V257-2, V257-3 | Equity header and fullscreen, R distribution, daily-R heatmap |
+| 3 | `2026-11-29-v257-analytics-overview-charts_3-day-panel-and-release.md` | V257-4, V257-5 | Day panel and trades link, overview layout audit, release |
 
 ## Handoff
 
@@ -127,3 +133,4 @@ honours them.
 7. **[11] Daily-R trades (spec gap).** `daily_r_body` (V255-3) carries `trades: [{trade_id, ticker, strategy, r}]` per day so the day panel matches the heatmap's scope exactly. "Show these trades" opens `/trades?status=closed&closed_from=<date>T00:00:00+00:00&closed_to=<next date>T00:00:00+00:00` (UTC, matching `day_of`'s slice). The trades list does not carry the analytics scope, so the panel says `Trades list shows every close that day`.
 8. **[16] Equity header figures.** R: `max(drawdown_r)`. Money: peak-to-trough of `cum_pnl` (existing `maxDrawdown` in `overview.ts`). Percent: peak-to-trough of `cum_pct`, which the server computes as `cum_pnl / window_balance × 100`, the dashboard's equity basis. One R is about 2% of the balance at sizing time under the 2% dollar-risk cap, so the R and percent figures differ by fills, smaller capped sizes and balance drift; the header's hint says so. The spec's "recovered in" text does not exist on the overview; nothing is added for it.
 9. **Weekend close days.** The grid has Mon–Fri rows only; a close on a Saturday or Sunday date (UTC, rare manual closes) is left out of the grid, kept in the hidden data table, and the legend adds `<k> weekend close day(s) not drawn` when `k > 0` (`weekendCount`).
+10. **Partner, 2026-11-30: canvas draw-in moved here from v255** (old V255-14 → V257-0; v255 Handoff 13 and 22). Draw keys are the chart label up to its first comma, claimed once per route activation: labels keep a stable head before the first comma (`Equity curve, N=782…`), paired charts use different heads, and the overview's fullscreen copies need their own heads only if a reveal is wanted there (V257-1 decides).
