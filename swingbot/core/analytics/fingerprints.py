@@ -1,0 +1,165 @@
+"""v250: fingerprints over the inputs of the prebuilt Analytics/Dashboard views.
+
+One SQL statement reads every fingerprint at once, so a stored view's key and
+the live data it is compared with come from one snapshot (spec B1/B6, B7.1, B7.8):
+
+- trades: whole rows with ``status <> 'open'``, minus ``updated_at`` (never
+  ``max(updated_at)``: V218-1) -- an open trade's re-quote moves nothing;
+- plans: whole ``CLOSED``/``CANCELLED`` rows, plus only ``FILLED_PLAN_FIELDS``
+  of ``ACTIVE``/``PARTIAL`` rows (statuses bound from ``PlanStatus``);
+- journal: whole rows;
+- account: ``account`` + ``account_balance_history`` rows + ``CONFIG_KEYS`` values;
+- fx: the daily rates and each symbol's quote currency (not ``checked_at``);
+- bars: the signature recorded on the ``BARS_ROW_KEY`` admin snapshot row;
+- berlin_date: today's Berlin date.
+
+An empty table still has a stable value. Imports nothing from the admin or the
+refresher: both consume this module.
+"""
+from __future__ import annotations
+
+import dataclasses
+import functools
+import hashlib
+import json
+import pathlib
+from typing import Iterable, Mapping
+
+import sqlalchemy as sa
+
+from swingbot import config
+from swingbot.core.analytics.scope import BookScope
+from swingbot.core.db import engine
+from swingbot.core.marketdata import fx_convert
+from swingbot.core.planning.plan_types import PlanStatus
+
+FINGERPRINTS = ("trades", "plans", "journal", "account", "fx", "bars", "berlin_date")
+FP_LEN = 16
+BARS_ROW_KEY = "sig.daily_bars"
+TERMINAL_PLAN_STATUSES = (PlanStatus.CLOSED, PlanStatus.CANCELLED)
+FILLED_PLAN_STATUSES = (PlanStatus.ACTIVE, PlanStatus.PARTIAL)
+#: What cancel_rows.filled_rows reads of a filled plan (pinned by test_prebuilt_switch).
+FILLED_PLAN_FIELDS = ("badge", "created_at", "direction", "horizon_key", "origin", "plan_id", "source",
+                      "status", "status_history", "stop_ceiling_pct", "stop_loss", "strategy", "ticker",
+                      "tp1", "trigger_price")
+#: Settings a prebuilt body reads: account defaults, account currency, bar basis, stop scope.
+CONFIG_KEYS = ("ACCOUNT_BALANCE", "ALPACA_ENABLED", "CURRENCY_SYMBOL", "MAX_OPEN_POSITIONS",
+               "MAX_POSITION_SIZE_PCT", "MAX_POSITION_VALUE_ABSOLUTE", "MAX_RISK_AMOUNT_ABSOLUTE",
+               "POSITION_SIZE_PCT_OF_ACCOUNT", "POSITION_SIZING_MODE", "RISK_PER_TRADE_PCT",
+               "STRUCTURAL_STOP_SCOPE")
+CODE_FILES = ("VERSION.json", "swingbot/core/backtesting/validation_registry.json")
+CODE_DIRS = ("swingbot/core/analytics", "swingbot/core/tracking")
+
+_READ_ALL = sa.text("""
+WITH tr AS (SELECT count(*) AS n, md5(coalesce(string_agg((to_jsonb(t) - 'updated_at')::text, '|'
+                ORDER BY t.trade_id), '')) AS h FROM trades t WHERE t.status <> 'open'),
+     pt AS (SELECT count(*) AS n, md5(coalesce(string_agg((to_jsonb(p) - 'updated_at')::text, '|'
+                ORDER BY p.plan_id), '')) AS h FROM plans p WHERE p.status = ANY(:terminal)),
+     pf AS (SELECT count(*) AS n, md5(coalesce(string_agg(
+                (SELECT coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb)
+                   FROM jsonb_each((to_jsonb(p) - 'doc' - 'updated_at' - 'id') || p.doc) e
+                  WHERE e.key = ANY(:fields))::text, '|' ORDER BY p.plan_id), '')) AS h
+              FROM plans p WHERE p.status = ANY(:filled)),
+     jn AS (SELECT count(*) AS n, md5(coalesce(string_agg((to_jsonb(j) - 'updated_at')::text, '|'
+                ORDER BY j.trade_id), '')) AS h FROM journal_entries j),
+     ac AS (SELECT md5(coalesce((SELECT string_agg((to_jsonb(a) - 'updated_at')::text, '|' ORDER BY a.key)
+                                   FROM account a), '') || '#' ||
+                       coalesce((SELECT string_agg((to_jsonb(b) - 'updated_at')::text, '|' ORDER BY b.ts)
+                                   FROM account_balance_history b), '')) AS h),
+     fx AS (SELECT md5(coalesce((SELECT string_agg(r.base || '/' || r.account || '/' || r.day::text || '='
+                                   || r.rate::text, '|' ORDER BY r.base, r.account, r.day)
+                                   FROM fx_daily_rates r), '') || '#' ||
+                       coalesce((SELECT string_agg(q.symbol || '=' || coalesce(q.code, ''), '|'
+                                   ORDER BY q.symbol) FROM quote_currencies q), '')) AS h)
+SELECT tr.n, tr.h, pt.n, pt.h, pf.n, pf.h, jn.n, jn.h, ac.h, fx.h,
+       (SELECT s.inputs ->> 'signature' FROM admin_snapshots s WHERE s.key = :bars_key) AS bars
+  FROM tr, pt, pf, jn, ac, fx
+""")
+
+_EQUITY_SAMPLES = sa.text("""
+SELECT count(*), md5(coalesce(string_agg((to_jsonb(s) - 'updated_at')::text, '|' ORDER BY s.id), ''))
+  FROM equity_samples s WHERE s.source = ANY(:sources)
+""")
+
+
+def prebuilt_on() -> bool:
+    """The ADMIN_PREBUILT_VIEWS switch, read at call time (hot reload)."""
+    return str(getattr(config, "ADMIN_PREBUILT_VIEWS", "on")).lower() == "on"
+
+
+def _config_json() -> str:
+    return json.dumps({k: getattr(config, k, None) for k in CONFIG_KEYS}, sort_keys=True, default=str)
+
+
+def _md5(text: str) -> str:
+    return hashlib.md5(text.encode("utf-8")).hexdigest()
+
+
+def _execute(statement, params: dict, conn):
+    if conn is not None:
+        return conn.execute(statement, params).one()
+    with engine.get_engine().connect() as fresh:
+        return fresh.execute(statement, params).one()
+
+
+def read_all(*, conn=None) -> dict[str, str]:
+    """Every live fingerprint, in ``FINGERPRINTS`` order, from one statement."""
+    params = {"terminal": list(TERMINAL_PLAN_STATUSES), "filled": list(FILLED_PLAN_STATUSES),
+              "fields": list(FILLED_PLAN_FIELDS), "bars_key": BARS_ROW_KEY}
+    tr_n, tr_h, pt_n, pt_h, pf_n, pf_h, jn_n, jn_h, ac_h, fx_h, bars = _execute(_READ_ALL, params, conn)
+    return {
+        "trades": f"{tr_n}:{tr_h}",
+        "plans": f"{pt_n}:{pt_h}/{pf_n}:{pf_h}",
+        "journal": f"{jn_n}:{jn_h}",
+        "account": _md5(f"{ac_h}#{_config_json()}"),
+        "fx": fx_h,
+        "bars": bars or "none",
+        "berlin_date": fx_convert.berlin_today().isoformat(),
+    }
+
+
+def _code_paths(root: pathlib.Path) -> list[str]:
+    paths = set(CODE_FILES)
+    for folder in CODE_DIRS:
+        for path in (root / folder).rglob("*.py"):
+            if "__pycache__" not in path.parts:
+                paths.add(path.relative_to(root).as_posix())
+    return sorted(paths)
+
+
+@functools.cache
+def code_token() -> str:
+    """A hash of the files the prebuilt bodies depend on: an edit re-keys every view."""
+    root = pathlib.Path(config._PROJECT_ROOT)
+    digest = hashlib.sha256()
+    for rel in _code_paths(root):
+        path = root / rel
+        digest.update(rel.encode("utf-8") + b"\0")
+        digest.update(path.read_bytes() if path.is_file() else b"missing")
+    return digest.hexdigest()[:FP_LEN]
+
+
+def combine(inputs: Iterable[str], live: Mapping[str, str], scope_token: str = "") -> str:
+    """One view's key: its declared input fingerprints, its scope and the code token."""
+    names = sorted(set(inputs))
+    for name in names:
+        if name not in FINGERPRINTS:
+            raise ValueError(f"unknown fingerprint {name!r}")
+    lines = [f"{n}={live[n]}" for n in names] + [f"scope={scope_token}", f"code={code_token()}"]
+    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:FP_LEN]
+
+
+def scope_token(scope: BookScope | None, *, berlin_date: str) -> str:
+    """The scope part of a key; a dated window also carries today's Berlin date."""
+    if scope is None:
+        return ""
+    token = json.dumps(dataclasses.asdict(scope), sort_keys=True)
+    if scope.start or scope.end:
+        token += "@" + berlin_date
+    return token
+
+
+def equity_samples_fp(sources: tuple[str, ...], *, conn=None) -> str:
+    """Count and content hash of the equity samples from ``sources`` (V250-18)."""
+    n, h = _execute(_EQUITY_SAMPLES, {"sources": list(sources)}, conn)
+    return f"{n}:{h}"
