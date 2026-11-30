@@ -735,4 +735,5 @@ def test_admin_perf_goldens_route_to_the_suites_that_compare_them(sel):
     assert result.full is False
     assert {"tests/admin_perf/test_golden_endpoints.py", "tests/admin_perf/test_snapshot_goldens.py",
             "tests/admin_perf/test_today_block.py",
-            "tests/admin_perf/test_analytics_goldens.py"} <= set(result.targets)
+            "tests/admin_perf/test_analytics_goldens.py",
+            "tests/admin_perf/test_memo_isolation.py"} <= set(result.targets)
