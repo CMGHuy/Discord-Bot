@@ -37,9 +37,9 @@ to target, and an R ruler under the chart places the trade between −1R and
 its last target. A compact variant (price pane, strip, ruler) fills v254's
 detail drawer, with MFE/MAE boxes for closed trades. Every full-size chart gets one toolbar (range pills,
 overlay toggles remembered per chart, fullscreen; the overview's equity
-pair shows only fullscreen); trade charts also get a canvas draw-in on
-first load and a live price pill that flashes, goes amber when stale and
-says `CLOSED` out of session. On the overview, the equity header reads
+pair shows only fullscreen); trade charts also get a live price pill that flashes, goes amber when stale and
+says `CLOSED` out of session. In plan v257 (canvas draw-in on first load,
+overview charts), the equity header reads
 `max DD −4.1R ($1,230 · 4.9%) · longest losing streak 6 · N=782 · main
 ledger`, the R distribution moves to 0.5R bins with open outer bins, mean,
 median and the mean without the best trade, and a new daily-R heatmap
@@ -82,13 +82,13 @@ with `r_realized` for the same trade.
   `r-basis.ts`, `fill-markers.ts`, `excursion-boxes.ts`, `r-ruler.ts`,
   `crosshair-info.ts`, `touch-crosshair.ts`; small DOM components
   (`sb-r-ruler`, `sb-chart-info-strip`, `sb-chart-card`).
-- **Chart wiring (V255-9..V255-14).** `TradeChart` gains `trade`,
+- **Chart wiring (V255-9..V255-13b).** `TradeChart` gains `trade`,
   `journal`, `partialAt`, `compact`, `chartKey`, `live` inputs and draws the
   above; `PlanChart` sources them from `TradeDetailStore`; `TradeDrawer`
   (V254-16) embeds the compact chart. `ChartPrefs` gains per-chart keys;
   `sb-chart-toolbar`, `sb-chart-fullscreen` (nested `<dialog>` in the top
-  layer, history entry for Back), `sb-live-pill`, and a `'canvas'`
-  draw shape on v168's `DrawIn`.
+  layer, history entry for Back), `sb-live-pill`. The
+  `'canvas'` draw shape moved to plan v257 (V257-0).
 - **Overview (moved to plan v257).** The equity header, R distribution, daily-R heatmap and day panel consume V255-3/3b's endpoints, V255-4's store panels and captions, V255-11's toolbar and V255-12's fullscreen.
 - **Release (V255-15).** Layout audit of the trade chart, compact drawer chart, toolbar and fullscreen; screenshots; version bump; rollback revision note.
 
@@ -132,10 +132,10 @@ implementer at a time). Sequential edges:
 - V255-9 → V255-10: hosts bind the new inputs. V255-10 edits `workspaces/dashboard/trade-drawer.ts` after V254-16.
 - V255-9 → V255-11: the toolbar reads `TradeChart.availableLayers` and `chartKey`; V255-11 edits `chart-prefs.ts`, `trade-chart.ts`, `plan-chart.ts`, `ticker-detail.ts`, `gallery.ts`.
 - V255-11 → V255-11b → V255-12 → V255-12b → V255-13 → V255-13b: 11b binds the toolbar into `plan-chart.ts`/`ticker-detail.ts`/`gallery.ts`; V255-12 builds `sb-chart-fullscreen`; V255-12b edits the same two host templates and binds `(fullscreen)`; V255-13b adds `[live]` there.
-- V255-9 → V255-13b, V255-14: both edit `trade-chart.ts` (+ spec); V255-14 also edits `ui/chart/time-series.ts` and `ui/motion/draw-in.ts`; V255-13 edits `ui/attention/attention.ts` (export only).
+- V255-9 → V255-13b: edits `trade-chart.ts` (+ spec); V255-13 edits `ui/attention/attention.ts` (export only).
 - V255-8 → V255-8b: `TouchCrosshair` feeds the crosshair whose surfaces V255-8 builds; V255-9 → V255-9b: both edit `trade-chart.ts` + `trade-chart.spec.ts`; V255-8b → V255-9b: 9b wires `TouchCrosshair`.
 - V255-9b → V255-10, V255-11: hosts and toolbar work on the finished chart.
-- V255-1..V255-14 → V255-15: the audit measures the final tree.
+- V255-1..V255-13b → V255-15: the audit measures the final tree.
 - Plan v257 starts only after this plan merges (it consumes V255-3, V255-3b, V255-4, V255-11, V255-12).
 
 ## Task ledger
@@ -161,7 +161,6 @@ implementer at a time). Sequential edges:
 | V255-12b | Fullscreen in the trade/plan chart and the ticker chart | 4 | sonnet | M `frontend/src/app/workspaces/trades/why/plan-chart.ts` + `plan-chart.spec.ts`, M `workspaces/watchlist/ticker-detail.ts` + `ticker-detail.spec.ts` | `PlanChart`/`TickerDetail`: protected `fullscreen = signal(false)`, `noRanges: readonly ChartRange[] = []`; the second `<sb-trade-chart [chartKey]="'fullscreen'">` inside `sb-chart-fullscreen`'s `<ng-template>`, its toolbar without range pills |
 | V255-13 | Live price pill: rules and component | 4 | sonnet | C `frontend/src/app/ui/chart/live-pill.ts` + `live-pill.component.scss` + `live-pill.spec.ts`, M (created by V253-11) `ui/attention/attention.ts` (export `staleChip`) | `interface LivePillInput {price: number \| null; prior: number \| null; ageS: number \| null; status: MarketStatus \| null; windowS: number}`; `interface LivePillState {text: string; arrow: '▲' \| '▼' \| null; state: 'live' \| 'stale' \| 'closed'; chip: string \| null}`; `livePill(i): LivePillState \| null`; `PriceTick`, `nextTick(source, previous)`, `quoteAgeS(asOf, nowMs)`; `LivePill` (`sb-live-pill`, inputs `state`, `price`, `y`) |
 | V255-13b | Live price pill on the trade, plan and ticker charts | 4 | sonnet | M `frontend/src/app/ui/chart/trade-chart.ts` + spec, M `workspaces/trades/why/plan-chart.ts` + spec, M `workspaces/watchlist/ticker-detail.ts` + spec | `TradeChart.live = input(false)`; protected `tick`, `pill`, `pillAt`; `PlanChart` protected `liveChart` (true only for PENDING/ACTIVE/PARTIAL, never compact); ticker page and fullscreen copies bound in both hosts |
-| V255-14 | Canvas draw-in on first load | 4 | sonnet | M `frontend/src/app/ui/motion/draw-in.ts` + `draw-in.spec.ts`, M `frontend/src/styles/_motion.scss`, M `ui/motion-css.spec.ts`, M `ui/chart/trade-chart.ts` + spec, M `ui/chart/time-series.ts` + `time-series.spec.ts` | `DrawShape` gains `'canvas'` (class `sb-draw-in-canvas`, keyframe `sb-canvas-reveal`, `DRAW_IN_CANVAS_MS = 600`) |
 | V255-15 | Trade-chart layout audit and release | 5 | sonnet | M `frontend/scripts/layout-audit.mjs` + `layout-audit-lib.mjs` + `layout-audit-lib.test.mjs` (fullscreen probe), M `frontend/scripts/layout-audit.allow.json` only if justified, M spec (`## Results`), M `VERSION.json` (ui minor, bot patch), M `swingbot/admin/version_history.json`, M `docs/deploy/DEPLOY_HETZNER.md` (§ Rolling back: newest revision `v239_001` → `v255_001`) | CLI `node frontend/scripts/layout-audit.mjs --widths 390,768,1023,1024,1440,1920 --open detail,dialog,fullscreen` over the trade page chart, the compact drawer chart, the toolbar (incl. the `Layers` menu below 640) and fullscreen; screenshots at the same widths |
 
 ## Parts
@@ -173,7 +172,7 @@ implementer at a time). Sequential edges:
 | 2b | `2026-11-29-v255-chart-visualizations_2b-boxes-and-ruler.md` | V255-7 | MFE/MAE boxes, R ruler (split from part 2 for the 1500-line cap) |
 | 3 | `2026-11-29-v255-chart-visualizations_3-chart-wiring.md` | V255-8, V255-8b, V255-9, V255-9b | Crosshair strip/card, touch long-press, `TradeChart` R overlay and crosshair surfaces |
 | 3b | `2026-11-29-v255-chart-visualizations_3b-hosts-and-toolbar.md` | V255-10, V255-11, V255-11b | Hosts and compact drawer chart, per-chart prefs and toolbar, toolbar in hosts (split for the 1500-line cap) |
-| 4 | `2026-11-29-v255-chart-visualizations_4-fullscreen-pill-draw-in.md` | V255-12, V255-12b, V255-13, V255-13b, V255-14 | Fullscreen over the detail, live price pill, canvas draw-in |
+| 4 | `2026-11-29-v255-chart-visualizations_4-fullscreen-pill-draw-in.md` | V255-12, V255-12b, V255-13, V255-13b | Fullscreen over the detail, live price pill |
 | 5 | `2026-11-29-v255-chart-visualizations_5-audit-and-release.md` | V255-15 | Trade-chart layout audit, screenshots, release |
 
 ## Handoff
@@ -193,7 +192,7 @@ resolutions of the brief's §0 contradictions (4–16); every part honours them.
 10. **Endpoint population (brief 0.7).** Both bodies select `TradeLog` closed trades through `select(closed_only(...), scope)` and compute `metrics.r_multiple`; trades with no computable R are skipped and counted in `skipped_n`; `n` is the computable-R count, so bins sum to `n`. No `to_account_currency` (R only; avoids FX fetches). The routes compute directly like `analytics_journal`; v250 had not landed when planned, and both bodies use the `(scope, *, all_raw=None)` signature its view registry (V250-12) expects, so registering them there is a later one-line follow-up, not v255 work.
 11. **Daily-R trades (spec gap; the body is V255-3 here, the panel and link are plan v257).** The day panel needs that day's trades; `daily_r_body` adds `trades: [{trade_id, ticker, strategy, r}]` per day so the panel matches the heatmap's scope exactly. The "Show these trades" link opens `/trades?status=closed&closed_from=<date>T00:00:00+00:00&closed_to=<next date>T00:00:00+00:00` (UTC, matching `day_of`'s slice); the trades list does not carry the analytics scope, so the panel says `Trades list shows every close that day`. Flagged for the controller.
 12. **Fullscreen and Back (brief 0.10).** v255 owns it: `sb-chart-fullscreen` renders a `<dialog>` opened with `showModal()`, which stacks above v254's drawer `<dialog>` in the top layer. Opening pushes a history entry; `popstate` closes the dialog; ✕ or Esc closes and calls `history.back()` only when its own entry is on top. The fullscreen chart is a second `TradeChart` created on open (`chartKey="fullscreen"`), so the page chart keeps its zoom and the detail keeps its scroll and selection.
-13. **Canvas draw-in (brief 0.11).** `DrawIn` gains drawShape `'canvas'`: a `clip-path` reveal of the chart host, once per key (its existing no-replay gate), skipped when `MotionService.animate()` is false, with the keyframe added under the one reduced-motion block. Never re-run on a refetch.
+13. **Canvas draw-in (brief 0.11; applies to plan v257).** `DrawIn` gains drawShape `'canvas'`: a `clip-path` reveal of the chart host, once per key (its existing no-replay gate), skipped when `MotionService.animate()` is false, with the keyframe added under the one reduced-motion block. Never re-run on a refetch.
 14. **Compact chart in the detail (controller, 2026-11-29).** `TradeDrawer` (V254-16) provides its own `ChartStore`, fetches the trade's journal from `GET /trades/<id>/journal` (`ApiClient.tradeJournal`, the same source as the full chart) for a CLOSED row, and renders `<sb-plan-chart [ticker] [tradeId] [trade]="row()" [journal]="journal()" [compact]="true">`. Closed trades therefore get MFE/MAE boxes (spec §1.3, on by default; compact has no toolbar, so the layer is forced on there) and the ruler shows the exit R (Handoff 15). Open rows skip the fetch. A reply for an earlier selection is dropped; an error or `journaled: false` gives `null` (no boxes, never an error state on the chart). Compact = price pane, info strip, ruler; no indicator panes, no toolbar.
 15. **Ruler dot.** Open trades: `rAt(current_price)`; closed trades in a detail view: `rAt(runner_exit_price ?? exit_price)` (the exit's price position on the same scale as the ticks), labelled with that R. No target → no ruler.
 16. **Equity header figures (applies to plan v257).** R: `max(drawdown_r)`. Money: peak-to-trough of `cum_pnl` (existing `maxDrawdown`). Percent: peak-to-trough of `cum_pct`, which the server computes as `cum_pnl / window_balance × 100`, the dashboard's equity basis. One R is about 2% of the balance at sizing time under the 2% dollar-risk cap, so the R and percent figures differ by fills, smaller capped sizes and balance drift; the header's hint says so. The spec's "recovered in" text does not exist on the overview; nothing is added for it.
@@ -207,4 +206,4 @@ resolutions of the brief's §0 contradictions (4–16); every part honours them.
     - V255-10 rewrites the drawer spec case `'summarises the loaded row without requesting data'` (the drawer now fetches `/market/chart` and, for CLOSED rows, `/trades/<id>/journal`) and adds a fake `EventStream` provider.
 20. **Part 3 interface additions (for parts 4/5 and v257).** V255-9 exports `markSpecs(markers, boxes, toY, textVisible, palette)`, `pricePaneReferences(levels, extra)`, `createPricePane(…, paneIndex = 0, extra = () => [])`; `availableLayers` order `plan, (mfeMae), rsi, macd, keltner, volumeProfile`. V255-9b fixes template order strip → `.plot` (canvas + card) → ruler and adds private `touch: TouchCrosshair | null`; **V255-13's pill goes inside `.plot`**. V255-10: `COMPACT_CHART_HEIGHT = 300` (full 520), exported `partialTime(timeline)`, `chartKey` `'compact'`/`'trade'`; `TradeDrawer` has its own `ChartStore` and protected `journal` (switchMap, `startWith(null)`). V255-11: `DEFAULT_RANGE_KEY = '6M'`, `rangeKeyFor`, `windowFor`, `LAYER_LABELS`, `TradeChart.shownBoxes`; `COMPACT_LAYERS.mfeMae = true`; toolbar `aria-label` "Chart controls". **V255-12** binds `(fullscreen)` on the toolbars in `plan-chart.ts` and `ticker-detail.ts` and gives the fullscreen `TradeChart` `[chartKey]="'fullscreen'"`. v257's overview bar is `ChartToolbar` with no inputs (renders only ⤢; pinned in the toolbar spec). Drawer hosts (`dashboard.spec.ts`, `trades.spec.ts`) may need the fake `EventStream` provider (V255-10 Step 5).
 21. **Split (controller, 2026-11-30).** V255-12 passed 20 KB: V255-12 builds `sb-chart-fullscreen`, V255-12b binds it into `plan-chart.ts` and `ticker-detail.ts`. Where Handoff 20 says V255-12 binds `(fullscreen)`, read V255-12b. The ledger is now exactly 20 tasks, so a further split needs a re-cut, not a row.
-22. **OPEN, partner call pending (2026-11-30).** V255-13 also passed 20 KB and is split into V255-13 (rules, component) and V255-13b (wiring, per-host `live` table). The ledger is 21, over the cap. Recommended cut: move V255-14 to plan v257. Its finished body waits in `.superpowers/briefs/2026-11-30-v255-part4-draft-14.md` (git-ignored, do not delete). V255-15 checks that the pill (`.plot > sb-live-pill`, `pointer-events: none`) leaves plan tags readable at 390 px with the `STALE 3m` and `CLOSED` chips.
+22. **Partner, 2026-11-30: draw-in moves to plan v257.** V255-13 passed 20 KB and is split into V255-13 (rules, component) and V255-13b (wiring, per-host `live` table), which made 21 rows; old V255-14 (canvas draw-in) became V257-0 and the id V255-14 is retired. Handoff 13 applies there. Until v257 ships, the fullscreen chart and `sb-time-series` appear with no reveal. V255-15 checks that the pill (`.plot > sb-live-pill`, `pointer-events: none`) leaves plan tags readable at 390 px with the `STALE 3m` and `CLOSED` chips.
