@@ -22,6 +22,7 @@ import { PreferencesStore } from '../../stores/preferences.store';
 import { DashboardStore } from '../../stores/dashboard.store';
 import { TapeStore } from '../../stores/tape.store';
 import { TradesStore, liveTickers } from '../../stores/trades.store';
+import { reloadOnTradeEvents } from '../../stores/trade-events';
 import { MarketRefresh } from '../../ui/market-refresh';
 import { MarketValue } from '../../ui/market-value';
 import { Async, asyncInputs } from '../../ui/async';
@@ -750,6 +751,7 @@ export class Dashboard {
     // out (deriveActivity's own cap) -- a row can yield two events, so the
     // fetch has to be wider than the feed.
     this.recent.setQuery({ sort: '-opened_at', page: 1, per_page: 20 });
+    reloadOnTradeEvents(this.recent);
   }
 
   /** Zero open positions is a RESULT (the scan found nothing qualifying in
