@@ -167,6 +167,8 @@ in the index refs. `.superpowers/` is gitignored; losing it costs a rebuild.
   Checks 3a-3l stay.
 - `task-implementer`: trusts Code first (existing rule), batches further
   lookups: one command, several ranges.
+- Filling Preflight moves Code down, so `/task-brief` then updates the
+  `Code starts at line <n>` line: the first `## Code` line below `## Preflight`.
 - `task-reviewer`: `## Environment` gains `Code starts at line <n>`; it reads
   the handoff up to that line. It may read Code for a finding it cannot settle
   from the diff.
