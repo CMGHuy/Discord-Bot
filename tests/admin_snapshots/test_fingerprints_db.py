@@ -10,9 +10,9 @@ from swingbot.core.analytics.journal import JournalStore
 from swingbot.core.analytics.scope import BookScope
 from swingbot.core.db import engine
 from swingbot.core.marketdata import fx_convert
-from swingbot.core.planning.plan_engine import plan_to_dict
+from swingbot.core.planning.plan_engine import PlanStatus, plan_to_dict, record_transition
 from tests.admin_snapshots.golden_book import _closed, _open_trades
-from tests.analytics.test_cancel_rows import LONG, _cancelled, _filled
+from tests.analytics.test_cancel_rows import AT, LONG, _cancelled, _filled
 from tests.planning.test_plan_engine_model import _plan
 from tests.store_seed import seed_store
 
@@ -24,12 +24,37 @@ def _with_id(plan, plan_id):
     return plan_to_dict(plan)
 
 
+OPEN_1 = "o000000000000001"          # golden_book._open_trades ids: f"o{i:015d}", i from 1
+
+
+def _partial():
+    plan = _filled()
+    record_transition(plan, PlanStatus.PARTIAL, reason="tp1", at=AT)
+    return plan
+
+
+def _closed_plan():
+    plan = _filled()
+    record_transition(plan, PlanStatus.CLOSED, reason="stop", at=AT)
+    return plan
+
+
 @pytest.fixture
 def book(monkeypatch):
     monkeypatch.setattr(fx_convert, "berlin_today", lambda: dt.date(2026, 11, 2))
+    monkeypatch.setattr(config, "CURRENCY_SYMBOL", "€")
     seed_store("trades", _open_trades() + [_closed("C1", "AAPL", OPENED, True, "main")])
     seed_store("plans", [_with_id(_plan(**LONG), "pend"), _with_id(_cancelled(), "canc"),
-                         _with_id(_filled(), "fill")])
+                         _with_id(_filled(), "fill"), _with_id(_partial(), "part"),
+                         _with_id(_closed_plan(), "clos")])
+    seed_store("account", {"balance": 10000.0, "base_balance": 10000.0,
+                           "balance_history": [{"ts": "2026-11-01T00:00:00+00:00", "balance": 10000.0}]})
+    JournalStore().add({"trade_id": "C1", "strategy": "RSI", "outcome": "win",
+                        "closed_at": "2026-09-03T15:00:00+00:00"})
+    _sql("INSERT INTO fx_daily_rates (base, account, day, rate, bar_date, snapped_at, source) "
+         "VALUES ('EUR', 'USD', '2026-11-01', 1.1, '2026-10-30', now(), 'test')")
+    _sql("INSERT INTO quote_currencies (symbol, code, outcome, checked_at) "
+         "VALUES ('SAP.DE', 'EUR', 'known', now())")
 
 
 def _sql(statement, **params):
@@ -59,22 +84,50 @@ def test_read_all_is_one_statement_and_names_every_fingerprint(book):
     assert live["bars"] == "none" and live["berlin_date"] == "2026-11-02"
 
 
+REQUOTE = ('{"near_tp_since": "2026-11-02T15:00:00+00:00", "near_tp_snapshots": '
+           '[["2026-11-02T15:00:00+00:00", 101.0]], "near_close_alerted": true, '
+           '"trendline_fit": {"slope": 0.1}, "taken_by": [1]}')
+LEGS = '[{"fraction": 0.5, "exit_price": 110.0, "r": 2.0}]'
+
+
 @pytest.mark.parametrize("statement, moved", [
-    ("UPDATE trades SET doc = doc || '{\"near_tp\": 1}'::jsonb WHERE status = 'open'", set()),
+    # trades: the closed book, whole rows minus updated_at
     ("UPDATE trades SET updated_at = now() - interval '1 day' WHERE status <> 'open'", set()),
     ("UPDATE trades SET doc = doc || '{\"exit_reason\": \"x\"}'::jsonb WHERE status <> 'open'", {"trades"}),
+    # open trades: requotes move nothing; legs, fills, confidence, closes and deletes move it
+    ("UPDATE trades SET doc = doc || '{\"near_tp\": 1}'::jsonb WHERE status = 'open'", set()),
+    (f"UPDATE trades SET doc = doc || '{REQUOTE}'::jsonb WHERE status = 'open'", set()),
+    ("UPDATE trades SET updated_at = now() - interval '1 day' WHERE status = 'open'", set()),
+    ("UPDATE trades SET doc = doc || '{\"direction\": \"bearish\"}'::jsonb WHERE status = 'open'", set()),
+    (f"UPDATE trades SET doc = jsonb_set(doc, '{{legs}}', '{LEGS}'::jsonb) WHERE trade_id = '{OPEN_1}'",
+     {"open_trades"}),
+    (f"UPDATE trades SET doc = doc || '{{\"confidence_level\": 5}}'::jsonb WHERE trade_id = '{OPEN_1}'",
+     {"open_trades"}),
+    (f"UPDATE trades SET entry = 101 WHERE trade_id = '{OPEN_1}'", {"open_trades"}),
+    (f"UPDATE trades SET direction = 'bearish' WHERE trade_id = '{OPEN_1}'", {"open_trades"}),
+    (f"UPDATE trades SET status = 'win', closed_at = now() WHERE trade_id = '{OPEN_1}'",
+     {"trades", "open_trades"}),
+    (f"DELETE FROM trades WHERE trade_id = '{OPEN_1}'", {"open_trades"}),
+    # plans: terminal whole rows, filled fields of ACTIVE/PARTIAL, a column beats a stale doc copy
     ("UPDATE plans SET doc = doc || '{\"trigger_price\": 1}'::jsonb WHERE plan_id = 'pend'", set()),
-    ("UPDATE plans SET doc = doc || '{\"note\": \"requote\"}'::jsonb WHERE plan_id = 'fill'", set()),
+    ("UPDATE plans SET doc = doc || '{\"note\": \"requote\"}'::jsonb WHERE plan_id IN ('fill', 'part')", set()),
+    ("UPDATE plans SET doc = doc || '{\"ticker\": \"STALE\"}'::jsonb WHERE plan_id = 'fill'", set()),
+    ("UPDATE plans SET ticker = 'ZZZZ' WHERE plan_id = 'fill'", {"plans"}),
     ("UPDATE plans SET doc = doc || '{\"stop_loss\": 90}'::jsonb WHERE plan_id = 'fill'", {"plans"}),
     ("UPDATE plans SET doc = doc || '{\"note\": \"x\"}'::jsonb WHERE plan_id = 'canc'", {"plans"}),
-    ("UPDATE quote_currencies SET checked_at = now()", set()),
+    # fx: every column the rate and code lookups read, never the re-check stamps
+    ("UPDATE fx_daily_rates SET bar_date = bar_date - 1", {"fx"}),
+    ("UPDATE fx_daily_rates SET snapped_at = now() - interval '1 day'", set()),
+    ("UPDATE quote_currencies SET code = 'GBp' WHERE symbol = 'SAP.DE'", {"fx"}),
+    ("UPDATE quote_currencies SET outcome = 'unknown' WHERE symbol = 'SAP.DE'", {"fx"}),
+    ("UPDATE quote_currencies SET checked_at = now() - interval '1 day', retry_after = now()", set()),
 ])
 def test_requotes_move_nothing_and_closed_inputs_move_their_fingerprint(book, statement, moved):
     assert _moved(lambda: _sql(statement)) == moved
 
 
 def test_journal_account_config_fx_bars_and_date_each_move_only_themselves(book, monkeypatch):
-    assert _moved(lambda: JournalStore().add({"trade_id": "C1", "strategy": "RSI", "outcome": "win",
+    assert _moved(lambda: JournalStore().add({"trade_id": "C2", "strategy": "RSI", "outcome": "win",
                                               "closed_at": "2026-09-03T15:00:00+00:00"})) == {"journal"}
     assert _moved(lambda: monkeypatch.setattr(config, "ACCOUNT_BALANCE", 12345.0)) == {"account"}
     assert _moved(lambda: _sql(
@@ -86,6 +139,15 @@ def test_journal_account_config_fx_bars_and_date_each_move_only_themselves(book,
     assert fp.read_all()["bars"] == "abc"
     assert _moved(lambda: monkeypatch.setattr(fx_convert, "berlin_today",
                                               lambda: dt.date(2026, 11, 3))) == {"berlin_date"}
+
+
+def test_an_opened_trade_moves_only_open_trades(book):
+    assert _moved(lambda: seed_store("trades", [{**_open_trades()[0], "id": "o-new"}])) == {"open_trades"}
+
+
+def test_the_account_currency_moves_account_and_fx_and_a_same_code_symbol_only_account(book, monkeypatch):
+    assert _moved(lambda: monkeypatch.setattr(config, "CURRENCY_SYMBOL", "EUR")) == {"account"}
+    assert _moved(lambda: monkeypatch.setattr(config, "CURRENCY_SYMBOL", "$")) == {"account", "fx"}
 
 
 def test_combine_reads_only_the_declared_inputs_and_the_scope(book):

@@ -5,14 +5,18 @@ the live data it is compared with come from one snapshot (spec B1/B6, B7.1, B7.8
 
 - trades: whole rows with ``status <> 'open'``, minus ``updated_at`` (never
   ``max(updated_at)``: V218-1) -- an open trade's re-quote moves nothing;
+- open_trades: only ``OPEN_TRADE_FIELDS`` of ``status = 'open'`` rows (what
+  performance_body reads; a requote writes none of them);
 - plans: whole ``CLOSED``/``CANCELLED`` rows, plus only ``FILLED_PLAN_FIELDS``
   of ``ACTIVE``/``PARTIAL`` rows (statuses bound from ``PlanStatus``);
 - journal: whole rows;
 - account: ``account`` + ``account_balance_history`` rows + ``CONFIG_KEYS`` values;
-- fx: the daily rates and each symbol's quote currency (not ``checked_at``);
+- fx: the daily rates (with bar_date), each symbol's quote code and outcome, and
+  the account currency (not ``checked_at``);
 - bars: the signature recorded on the ``BARS_ROW_KEY`` admin snapshot row;
 - berlin_date: today's Berlin date.
 
+Projections merge like codec.merge_doc: a non-null column beats a stale doc copy.
 An empty table still has a stable value. Imports nothing from the admin or the
 refresher: both consume this module.
 """
@@ -30,14 +34,17 @@ import sqlalchemy as sa
 from swingbot import config
 from swingbot.core.analytics.scope import BookScope
 from swingbot.core.db import engine
-from swingbot.core.marketdata import fx_convert
+from swingbot.core.marketdata import fx, fx_convert
 from swingbot.core.planning.plan_types import PlanStatus
 
-FINGERPRINTS = ("trades", "plans", "journal", "account", "fx", "bars", "berlin_date")
+FINGERPRINTS = ("trades", "open_trades", "plans", "journal", "account", "fx", "bars", "berlin_date")
 FP_LEN = 16
 BARS_ROW_KEY = "sig.daily_bars"
 TERMINAL_PLAN_STATUSES = (PlanStatus.CLOSED, PlanStatus.CANCELLED)
 FILLED_PLAN_STATUSES = (PlanStatus.ACTIVE, PlanStatus.PARTIAL)
+#: What performance_body reads of an open trade (pinned by test_open_trade_fields); DB names.
+OPEN_TRADE_FIELDS = ("confidence_level", "direction", "entry", "ledger", "legs", "origin", "status",
+                     "trade_id")
 #: What cancel_rows.filled_rows reads of a filled plan (pinned by test_prebuilt_switch).
 FILLED_PLAN_FIELDS = ("badge", "created_at", "direction", "horizon_key", "origin", "plan_id", "source",
                       "status", "status_history", "stop_ceiling_pct", "stop_loss", "strategy", "ticker",
@@ -53,11 +60,16 @@ CODE_DIRS = ("swingbot/core/analytics", "swingbot/core/tracking")
 _READ_ALL = sa.text("""
 WITH tr AS (SELECT count(*) AS n, md5(coalesce(string_agg((to_jsonb(t) - 'updated_at')::text, '|'
                 ORDER BY t.trade_id), '')) AS h FROM trades t WHERE t.status <> 'open'),
+     ot AS (SELECT count(*) AS n, md5(coalesce(string_agg(
+                (SELECT coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb)
+                   FROM jsonb_each(t.doc || jsonb_strip_nulls(to_jsonb(t) - 'doc' - 'updated_at' - 'id')) e
+                  WHERE e.key = ANY(:open_fields))::text, '|' ORDER BY t.trade_id), '')) AS h
+              FROM trades t WHERE t.status = 'open'),
      pt AS (SELECT count(*) AS n, md5(coalesce(string_agg((to_jsonb(p) - 'updated_at')::text, '|'
                 ORDER BY p.plan_id), '')) AS h FROM plans p WHERE p.status = ANY(:terminal)),
      pf AS (SELECT count(*) AS n, md5(coalesce(string_agg(
                 (SELECT coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb)
-                   FROM jsonb_each((to_jsonb(p) - 'doc' - 'updated_at' - 'id') || p.doc) e
+                   FROM jsonb_each(p.doc || jsonb_strip_nulls(to_jsonb(p) - 'doc' - 'updated_at' - 'id')) e
                   WHERE e.key = ANY(:fields))::text, '|' ORDER BY p.plan_id), '')) AS h
               FROM plans p WHERE p.status = ANY(:filled)),
      jn AS (SELECT count(*) AS n, md5(coalesce(string_agg((to_jsonb(j) - 'updated_at')::text, '|'
@@ -67,13 +79,14 @@ WITH tr AS (SELECT count(*) AS n, md5(coalesce(string_agg((to_jsonb(t) - 'update
                        coalesce((SELECT string_agg((to_jsonb(b) - 'updated_at')::text, '|' ORDER BY b.ts)
                                    FROM account_balance_history b), '')) AS h),
      fx AS (SELECT md5(coalesce((SELECT string_agg(r.base || '/' || r.account || '/' || r.day::text || '='
-                                   || r.rate::text, '|' ORDER BY r.base, r.account, r.day)
-                                   FROM fx_daily_rates r), '') || '#' ||
-                       coalesce((SELECT string_agg(q.symbol || '=' || coalesce(q.code, ''), '|'
-                                   ORDER BY q.symbol) FROM quote_currencies q), '')) AS h)
-SELECT tr.n, tr.h, pt.n, pt.h, pf.n, pf.h, jn.n, jn.h, ac.h, fx.h,
+                                   || r.rate::text || '@' || coalesce(r.bar_date::text, ''), '|'
+                                   ORDER BY r.base, r.account, r.day) FROM fx_daily_rates r), '') || '#' ||
+                       coalesce((SELECT string_agg(q.symbol || '=' || coalesce(q.code, '') || '/'
+                                   || coalesce(q.outcome, ''), '|' ORDER BY q.symbol)
+                                   FROM quote_currencies q), '')) AS h)
+SELECT tr.n, tr.h, ot.n, ot.h, pt.n, pt.h, pf.n, pf.h, jn.n, jn.h, ac.h, fx.h,
        (SELECT s.inputs ->> 'signature' FROM admin_snapshots s WHERE s.key = :bars_key) AS bars
-  FROM tr, pt, pf, jn, ac, fx
+  FROM tr, ot, pt, pf, jn, ac, fx
 """)
 
 _EQUITY_SAMPLES = sa.text("""
@@ -105,14 +118,17 @@ def _execute(statement, params: dict, conn):
 def read_all(*, conn=None) -> dict[str, str]:
     """Every live fingerprint, in ``FINGERPRINTS`` order, from one statement."""
     params = {"terminal": list(TERMINAL_PLAN_STATUSES), "filled": list(FILLED_PLAN_STATUSES),
-              "fields": list(FILLED_PLAN_FIELDS), "bars_key": BARS_ROW_KEY}
-    tr_n, tr_h, pt_n, pt_h, pf_n, pf_h, jn_n, jn_h, ac_h, fx_h, bars = _execute(_READ_ALL, params, conn)
+              "fields": list(FILLED_PLAN_FIELDS), "open_fields": list(OPEN_TRADE_FIELDS),
+              "bars_key": BARS_ROW_KEY}
+    (tr_n, tr_h, ot_n, ot_h, pt_n, pt_h, pf_n, pf_h, jn_n, jn_h, ac_h, fx_h,
+     bars) = _execute(_READ_ALL, params, conn)
     return {
         "trades": f"{tr_n}:{tr_h}",
+        "open_trades": f"{ot_n}:{ot_h}",
         "plans": f"{pt_n}:{pt_h}/{pf_n}:{pf_h}",
         "journal": f"{jn_n}:{jn_h}",
         "account": _md5(f"{ac_h}#{_config_json()}"),
-        "fx": fx_h,
+        "fx": _md5(f"{fx_h}#{fx.account_currency_code()}"),
         "bars": bars or "none",
         "berlin_date": fx_convert.berlin_today().isoformat(),
     }
