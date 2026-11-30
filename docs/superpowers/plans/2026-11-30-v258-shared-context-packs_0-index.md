@@ -60,7 +60,8 @@ half or the execution half on its own. Expected effect: 4-8% of total spend.
 | 1 | `2026-11-30-v258-shared-context-packs_1-measurement.md` | V258-1..V258-5 (with V258-4b) | `shared_lookups.py` and the recorded baseline |
 | 2 | `2026-11-30-v258-shared-context-packs_2-context-refs.md` | V258-6..V258-8 | `context_refs.py`: grammar, paths, Python symbols |
 | 2b | `2026-11-30-v258-shared-context-packs_2b-refs-lint.md` | V258-9..V258-11 | `context_refs.py`: web symbols, checks; the lint |
-| 3 | `2026-11-30-v258-shared-context-packs_3-context-pack.md` | V258-12..V258-16 | `context_pack.py` |
+| 3 | `2026-11-30-v258-shared-context-packs_3-context-pack.md` | V258-12..V258-14 (with V258-13b) | `context_pack.py`: excerpts, `task`, part sections |
+| 3b | `2026-11-30-v258-shared-context-packs_3b-findings-budget.md` | V258-15, V258-16 | `context_pack.py`: findings, budget, `part` |
 | 4 | `2026-11-30-v258-shared-context-packs_4-handoff.md` | V258-17..V258-19 | `task_handoff.py` |
 | 5 | `2026-11-30-v258-shared-context-packs_5-wording.md` | V258-20..V258-26 | agents, skills, docs, Codex mirror |
 
@@ -294,10 +295,11 @@ Part files may be **written** in pairs: 1+2 (2b was cut from 2), 3+4, then 5.
 | V258-10 | Markdown sections, grammar and resolution checks | 2b | sonnet | M `scripts/dev/context_refs.py`, C `tests/dev/test_context_refs_checks.py` | `md_headings`, `md_section`, `brief_section`, `check_grammar`, `check_resolution` |
 | V258-11 | The refs lint and `--resolve-refs` | 2b | sonnet | M `scripts/dev/plan_lint.py`, C `tests/dev/test_plan_lint_refs.py`, M `tests/dev/test_plan_lint.py` (v900 plan names move to v258) | `REFS_ABOVE`, `refs_problems`, `lint(any_file, resolve_refs)` |
 | V258-12 | Excerpts, blob hash and long symbols | 3 | sonnet | C `scripts/dev/context_pack.py`, C `tests/dev/test_context_pack_excerpts.py` | `PackError`, `Excerpt`, `Resolution`, `blob_sha`, `extract`, `render_excerpt`, `pointer` |
-| V258-13 | Plan loading and the `task` command with its budget | 3 | sonnet | M `scripts/dev/context_pack.py`, C `tests/dev/test_context_pack_task.py` | `Plan`, `load_plan`, `main_checkout`, `task_text`, `main` |
+| V258-13 | Plan loading | 3 | sonnet | M `scripts/dev/context_pack.py`, C `tests/dev/test_context_pack_task.py` | `Plan`, `load_plan`, `main_checkout` |
+| V258-13b | The `task` command with its budget | 3 | sonnet | M `scripts/dev/context_pack.py`, M `tests/dev/test_context_pack_task.py` (created by V258-13) | `task_text`, `main` |
 | V258-14 | The part pack's sections in order | 3 | sonnet | M `scripts/dev/context_pack.py`, C `tests/dev/test_context_pack_part.py` | `Section`, `part_sections` |
-| V258-15 | Findings of other parts | 3 | sonnet | M `scripts/dev/context_pack.py`, C `tests/dev/test_context_pack_findings.py` | `Finding`, `parse_findings`, `other_findings`, `findings_sections` |
-| V258-16 | Part budget, shrink order and the `part` command | 3 | sonnet | M `scripts/dev/context_pack.py`, C `tests/dev/test_context_pack_budget.py` | `part_text`; `main` gains `part` |
+| V258-15 | Findings of other parts | 3b | sonnet | M `scripts/dev/context_pack.py`, C `tests/dev/test_context_pack_findings.py` | `Finding`, `parse_findings`, `other_findings`, `findings_sections` |
+| V258-16 | Part budget, shrink order and the `part` command | 3b | sonnet | M `scripts/dev/context_pack.py`, C `tests/dev/test_context_pack_budget.py` | `part_text`; `main` gains `part` |
 | V258-17 | Fence-aware slots, guard on Preflight alone | 4 | sonnet | M `scripts/dev/task_handoff.py`, C `tests/dev/test_task_handoff_slots.py` | `section_bounds`, `slot_open` |
 | V258-18 | `Code starts at line <n>` in Environment | 4 | sonnet | M `scripts/dev/task_handoff.py`, M `tests/dev/test_task_handoff_slots.py` (created by V258-17), M `tests/scripts/test_task_handoff_render.py` | the Environment line `- Code starts at line <n>` |
 | V258-19 | Fill Code from the `task` command, with the fallback line | 4 | sonnet | M `scripts/dev/task_handoff.py`, C `tests/dev/test_task_handoff_code.py`, M `tests/scripts/test_task_handoff_cli.py`, M `tests/scripts/test_task_handoff_render.py` | `CONTEXT_PACK`, `CTX_TIMEOUT_S`, `code_body`, `Built`, `build_handoff` |
@@ -389,3 +391,4 @@ Controller, after part 1 (2026-11-30):
 - Part 2 passed 1500 lines, so the controller moved V258-9..V258-11, unchanged, to `_2b-refs-lint.md`.
 - V258-9 resolves TS declarations only at the start of a line; a class written inline on one line (`ui/heat-grid.ts`, `ui/small-multiples.ts`) comes out Unresolved. Accepted: never a guess.
 - The 5 symlink tests of V258-7 skip on Windows; CI must show them run, not skipped.
+- Part 3: V258-13 was split (13b) and V258-15, V258-16 live in `_3b`. V258-19 depends on V258-13b. `context_pack.py` prints its reason on stderr as `context_pack: <reason>` (exits 2, 3) and excerpts on stdout as UTF-8 bytes.
