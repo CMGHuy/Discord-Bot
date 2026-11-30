@@ -59,3 +59,28 @@ def edge_misses(new: Sequence[float], ref: Sequence[float], spreads: Sequence[fl
                 widths: Sequence[float]) -> list[int]:
     return [i for i, (n, r, s, w) in enumerate(zip(new, ref, spreads, widths))
             if abs(n - r) > allowed_shift(s, w) + 1e-9]
+
+
+_BOOK_R = (2.0, 1.5, 0.5, 0.0, -0.3, -1.0, -1.0, -1.0, 1.0, -0.5, 3.0, -1.0)
+
+
+def _closed(index: int, day: dt.date, r: float) -> dict:
+    return {"id": f"f{index}", "ticker": "AAPL", "direction": "bullish",
+            "entry": 100.0, "stop_loss": 95.0, "exit_price": 100.0 + 5.0 * r,
+            "status": "win" if r > 0 else ("loss" if r < 0 else "closed"),
+            "closed_at": f"{day.isoformat()}T15:00:00+00:00",
+            "plan_id": f"p{index}", "shares": 10.0, "horizon_key": "4w", "ledger": "main"}
+
+
+def frozen_closed_book(book_r: tuple[float, ...] = _BOOK_R) -> list[dict]:
+    """300 closed trades on 225 weekdays from Mon 2025-06-02 (45 ISO weeks): one trade a
+    weekday, two on every third, R cycling through ``book_r``. Every trade has a plan_id,
+    so variance_band pools "v2"."""
+    out, day, weekday = [], dt.date(2025, 6, 2), 0
+    while len(out) < 300:
+        if day.weekday() < 5:
+            for k in range(1 + (weekday % 3 == 0)):
+                out.append(_closed(len(out), day, book_r[(weekday * 7 + k * 7) % len(book_r)]))
+            weekday += 1
+        day += dt.timedelta(days=1)
+    return out
