@@ -57,8 +57,9 @@ half or the execution half on its own. Expected effect: 4-8% of total spend.
 
 | Part | File | Tasks | Scope |
 |---|---|---|---|
-| 1 | `2026-11-30-v258-shared-context-packs_1-measurement.md` | V258-1..V258-5 | `shared_lookups.py` and the recorded baseline |
-| 2 | `2026-11-30-v258-shared-context-packs_2-context-refs.md` | V258-6..V258-11 | `context_refs.py` and the lint |
+| 1 | `2026-11-30-v258-shared-context-packs_1-measurement.md` | V258-1..V258-5 (with V258-4b) | `shared_lookups.py` and the recorded baseline |
+| 2 | `2026-11-30-v258-shared-context-packs_2-context-refs.md` | V258-6..V258-8 | `context_refs.py`: grammar, paths, Python symbols |
+| 2b | `2026-11-30-v258-shared-context-packs_2b-refs-lint.md` | V258-9..V258-11 | `context_refs.py`: web symbols, checks; the lint |
 | 3 | `2026-11-30-v258-shared-context-packs_3-context-pack.md` | V258-12..V258-16 | `context_pack.py` |
 | 4 | `2026-11-30-v258-shared-context-packs_4-handoff.md` | V258-17..V258-19 | `task_handoff.py` |
 | 5 | `2026-11-30-v258-shared-context-packs_5-wording.md` | V258-20..V258-26 | agents, skills, docs, Codex mirror |
@@ -274,7 +275,7 @@ Every edge is real:
 - V258-17 → 18 → 19: one file, `task_handoff.py`. V258-13 → V258-19: it runs the `task` command.
 - V258-20 → 21..26: the AGENTS.md room is made before any mirror line is added. V258-11 → V258-22, V258-16 → V258-23, V258-19 → V258-24: wording names shipped commands. V258-22 and V258-23 both edit `plan-writer.md` and `skills-tools.md`; V258-25 and V258-26 both edit `close-out/SKILL.md`.
 
-Part files may be **written** in pairs: 1+2, 3+4, then 5.
+Part files may be **written** in pairs: 1+2 (2b was cut from 2), 3+4, then 5.
 
 ## Task ledger
 
@@ -289,9 +290,9 @@ Part files may be **written** in pairs: 1+2, 3+4, then 5.
 | V258-6 | Refs grammar | 2 | sonnet | C `scripts/dev/context_refs.py`, C `tests/dev/test_context_refs_grammar.py` | `RefsError`, `CodeItem`, `RefRow`, `Marks`, `parse_code_item`, `parse_refs`, `row_for`, `plan_marks`, `is_marked` |
 | V258-7 | Safe paths | 2 | sonnet | M `scripts/dev/context_refs.py`, C `tests/dev/test_context_refs_paths.py` | `normalise_path`, `listed_files`, `safe_path`, `decode` |
 | V258-8 | Python symbols and outline | 2 | sonnet | M `scripts/dev/context_refs.py`, C `tests/dev/test_context_refs_python.py` | `Span`, `Match`, `resolve_python`, `outline_python` |
-| V258-9 | TS, JS and SCSS declarations | 2 | sonnet | M `scripts/dev/context_refs.py`, C `tests/dev/test_context_refs_web.py` | `resolve_web`, `resolve`, `outline` |
-| V258-10 | Markdown sections, grammar and resolution checks | 2 | sonnet | M `scripts/dev/context_refs.py`, C `tests/dev/test_context_refs_checks.py` | `md_headings`, `md_section`, `brief_section`, `check_grammar`, `check_resolution` |
-| V258-11 | The refs lint and `--resolve-refs` | 2 | sonnet | M `scripts/dev/plan_lint.py`, C `tests/dev/test_plan_lint_refs.py` | `REFS_ABOVE`, `refs_problems`, `lint(any_file, resolve_refs)` |
+| V258-9 | TS, JS and SCSS declarations | 2b | sonnet | M `scripts/dev/context_refs.py`, C `tests/dev/test_context_refs_web.py` | `resolve_web`, `resolve`, `outline` |
+| V258-10 | Markdown sections, grammar and resolution checks | 2b | sonnet | M `scripts/dev/context_refs.py`, C `tests/dev/test_context_refs_checks.py` | `md_headings`, `md_section`, `brief_section`, `check_grammar`, `check_resolution` |
+| V258-11 | The refs lint and `--resolve-refs` | 2b | sonnet | M `scripts/dev/plan_lint.py`, C `tests/dev/test_plan_lint_refs.py`, M `tests/dev/test_plan_lint.py` (v900 plan names move to v258) | `REFS_ABOVE`, `refs_problems`, `lint(any_file, resolve_refs)` |
 | V258-12 | Excerpts, blob hash and long symbols | 3 | sonnet | C `scripts/dev/context_pack.py`, C `tests/dev/test_context_pack_excerpts.py` | `PackError`, `Excerpt`, `Resolution`, `blob_sha`, `extract`, `render_excerpt`, `pointer` |
 | V258-13 | Plan loading and the `task` command with its budget | 3 | sonnet | M `scripts/dev/context_pack.py`, C `tests/dev/test_context_pack_task.py` | `Plan`, `load_plan`, `main_checkout`, `task_text`, `main` |
 | V258-14 | The part pack's sections in order | 3 | sonnet | M `scripts/dev/context_pack.py`, C `tests/dev/test_context_pack_part.py` | `Section`, `part_sections` |
@@ -385,3 +386,6 @@ Controller, after part 1 (2026-11-30):
 - The writer's dry run (four roots, spec method, not the recorded baseline): A 18.8, B 37.0%, C 5.09 lint failures and 0.15 `BLOCKED:` per plan, D 2.00 fix-round tasks and 0.70 implementer `BLOCKED:` per plan. Lower than the § Why figures; the 4-8% saving estimate is therefore likely high.
 - `--plan <base>` (repeatable) is added to V258-4b: the readback needs A-D for two plans only.
 - V258-5 runs on 2026-12-01 or later, so the window's last day is complete.
+- Part 2 passed 1500 lines, so the controller moved V258-9..V258-11, unchanged, to `_2b-refs-lint.md`.
+- V258-9 resolves TS declarations only at the start of a line; a class written inline on one line (`ui/heat-grid.ts`, `ui/small-multiples.ts`) comes out Unresolved. Accepted: never a guess.
+- The 5 symlink tests of V258-7 skip on Windows; CI must show them run, not skipped.
