@@ -51,10 +51,40 @@ def test_render_takes_the_registry_stripe(kind, level, r, expected):
     assert execution_embeds.render(_instruction(level=level), kind, r=r).color.value == expected
 
 
-def test_result_titles_carry_the_outcome_mark():
+def test_result_titles_lead_with_the_outcome_icon():
     embed = execution_embeds.render(_instruction(verb="EXITED"), Kind.EXITED, r=1.8)
-    assert embed.title == "🏁 ▲ LONG NVDA · EXITED · ✅ WIN +1.8R"
-    assert embed.push_text.startswith("🏁 RESULT · ▲ LONG NVDA · EXITED")
+    assert embed.title == "💰 ▲ LONG NVDA · EXITED · WIN +1.8R"
+    assert embed.push_text == "💰 RESULT · ▲ LONG NVDA · EXITED · WIN +1.8R"
+
+
+@pytest.mark.parametrize("kind,r,amount,title", [
+    (Kind.EXITED, 1.98, 35.31, "💰 ▲ LONG NVDA · EXITED · WIN +2.0R · +$35.31"),
+    (Kind.EXITED, -1.0, -16.4, "🩸 ▲ LONG NVDA · EXITED · LOSS −1.0R · -$16.40"),
+    (Kind.EXITED, 0.0, 0.12, "⚪ ▲ LONG NVDA · EXITED · SCRATCH 0.0R · +$0.12"),
+    (Kind.CLOSE_AT_MARKET, -0.6, -9.5, "🩸 ▲ LONG NVDA · CLOSE AT MARKET · LOSS −0.6R · -$9.50"),
+])
+def test_trade_close_titles_carry_r_and_the_settled_money(kind, r, amount, title):
+    money = Money(currency="$", shares=10, realized_amount=amount, record_shares=10.0)
+    embed = execution_embeds.render(_instruction(verb=kind.label), kind, r=r, money=money)
+    assert embed.title == title
+    assert embed.push_text.endswith(title.split(" · ", 1)[1].split(" · ", 1)[1])
+    assert embed.push_text.startswith(title[0] + " RESULT · ")
+
+
+def test_trade_close_without_settled_money_prints_r_alone():
+    unsettled = Money(currency="$", shares=10)
+    embed = execution_embeds.render(_instruction(verb="EXITED"), Kind.EXITED, r=-1.0, money=unsettled)
+    assert embed.title == "🩸 ▲ LONG NVDA · EXITED · LOSS −1.0R"
+
+
+def test_closed_event_carries_the_linked_record_money(monkeypatch):
+    plan = make_plan_v2()          # entry 100, stop 95
+    monkeypatch.setattr(execution_embeds, "_event_money", lambda _plan: Money(
+        currency="€", shares=3, realized_amount=30.0, record_shares=3.0))
+    embed = execution_embeds.build_instruction_embed(plan, PlanEvent(
+        plan.plan_id, "closed", {"reason": "win", "exit_price": 110.0, "session": "regular"}))
+    assert embed.title == "💰 ▲ LONG NVDA · EXITED · WIN +2.0R · +€30.00"
+    assert embed.push_text == "💰 RESULT · ▲ LONG NVDA · EXITED · WIN +2.0R · +€30.00"
 
 
 def test_ticket_and_event_embeds():
@@ -92,7 +122,7 @@ def test_closed_event_is_a_result_with_the_realised_r():
     plan = make_plan_v2()          # entry 100, stop 95
     embed = execution_embeds.build_instruction_embed(plan, PlanEvent(
         plan.plan_id, "closed", {"reason": "win", "exit_price": 110.0, "session": "regular"}))
-    assert embed.title == "🏁 ▲ LONG NVDA · EXITED · ✅ WIN +2.0R"
+    assert embed.title == "💰 ▲ LONG NVDA · EXITED · WIN +2.0R"
     assert embed.color.value == kinds.RESULT_GREENS[2]
     assert ansi.paint("2.0R", "green") in embed.description
 
@@ -114,7 +144,7 @@ def test_closed_loss_is_a_red_result():
     plan = make_plan_v2()          # entry 100, stop 95
     embed = execution_embeds.build_instruction_embed(plan, PlanEvent(
         plan.plan_id, "closed", {"reason": "stop", "exit_price": 95.0, "session": "regular"}))
-    assert embed.title.startswith("🏁 ▲ LONG NVDA · EXITED · ❌ LOSS")
+    assert embed.title.startswith("🩸 ▲ LONG NVDA · EXITED · LOSS")
     assert embed.color.value == kinds.RESULT_REDS[1]
 
 
