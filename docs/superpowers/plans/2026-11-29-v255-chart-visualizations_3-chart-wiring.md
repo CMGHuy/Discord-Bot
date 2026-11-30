@@ -657,7 +657,7 @@ git commit -m "feat(ui): touch long-press crosshair -- a swipe still scrolls, re
 
 **Interfaces:**
 - Consumes: V255-5 `RBasis`, `rBasis`, `rAt`, `levelsWithBasis`, `PlanLines.render(levels, palette, from, to, basis = null, rOnPlot = true)`; V255-6 `FillMarker`, `fillMarkers`, `stackLabels`, `MarkerSpec.text/textVisible/labelOffsetPx`; V255-7 `ExcursionBox`, `excursionBoxes(row, journal, palette, bars)`, `excursionPrices`, `rulerGeometry` (Handoff 17).
-- Produces (V255-9b, V255-10, V255-11, V255-13, V255-14 consume, exact):
+- Produces (V255-9b, V255-10, V255-11, V255-13b, V257-0 consume, exact):
   - `TradeChart` inputs `trade = input<TradeRow | null>(null)`, `journal = input<JournalEntry | null>(null)`, `partialAt = input<string | null>(null)`, `compact = input(false)`, `chartKey = input<ChartKey>('trade')`.
   - protected `visible: Signal<Record<ChartLayer, boolean>>` (the layer record the chart obeys: `COMPACT_LAYERS` when compact, else `prefs.visible()`; V255-11 switches the non-compact branch to `visibleFor(chartKey)`), `basis`, `planLevels`, `markers`, `boxes`, `ruler: Signal<RulerGeometry | null>`.
   - public `availableLayers: Signal<ChartLayer[]>` (what the payload can draw, hidden or not, in toolbar order `plan, rsi, macd, keltner, volumeProfile`; `[]` when compact).

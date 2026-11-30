@@ -1,11 +1,11 @@
-# v255 — Chart visualizations, plan A, part 4: fullscreen over the detail, live price pill, canvas draw-in
+# v255 — Chart visualizations, plan A, part 4: fullscreen over the detail, live price pill
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Spec:** [2026-11-26-v255-chart-visualizations-design.md](../specs/2026-11-26-v255-chart-visualizations-design.md) (§4, Tests: Toolbar, Reduced motion)
-**Index:** [2026-11-29-v255-chart-visualizations_0-index.md](2026-11-29-v255-chart-visualizations_0-index.md) — Global Constraints, Parallelisation, the task ledger and the Handoff (12 fullscreen and Back, 13 canvas draw-in, 2 flash under reduced motion, 19–20 part-3 interfaces) apply to every task here.
+**Index:** [2026-11-29-v255-chart-visualizations_0-index.md](2026-11-29-v255-chart-visualizations_0-index.md) — Global Constraints, Parallelisation, the task ledger and the Handoff (12 fullscreen and Back, 2 flash under reduced motion, 19–20 part-3 interfaces) apply to every task here.
 
-Tasks: V255-12, V255-12b, V255-13, V255-13b, V255-14, in that order (all three edit `plan-chart.ts` or `trade-chart.ts` after the previous one). The tree these tasks start from is the one parts 1–3b leave: `TradeChart` with V255-9's inputs and repaint effect, V255-9b's template (strip → `.plot` → ruler), V255-11's `visibleFor(chartKey)`, and V255-11b's toolbars in `plan-chart.ts` and `ticker-detail.ts` with ⤢ unbound.
+Tasks: V255-12, V255-12b, V255-13, V255-13b, in that order (the host and chart tasks edit `plan-chart.ts` or `trade-chart.ts` after the previous one). The tree these tasks start from is the one parts 1–3b leave: `TradeChart` with V255-9's inputs and repaint effect, V255-9b's template (strip → `.plot` → ruler), V255-11's `visibleFor(chartKey)`, and V255-11b's toolbars in `plan-chart.ts` and `ticker-detail.ts` with ⤢ unbound.
 
 Part-4 decisions (inside the ledger, filled from the code):
 
@@ -13,7 +13,6 @@ Part-4 decisions (inside the ledger, filled from the code):
 - **"Own entry on top" is tracked by `history.length`, not only by `history.state`.** The router's same-URL refresh (`RouteRefreshService` → `navigateByUrl`) calls `replaceState` and drops the state key; the entry is still ours. ✕/Esc call `history.back()` only while the entry we pushed has not been popped and nothing was pushed above it (`history.length` unchanged since the push). `popstate` closes the dialog; a `popstate` landing on our own state (Forward) is ignored.
 - **Inside fullscreen** the toolbar shows the overlay toggles under key `'fullscreen'` and no range pills (a range change reloads `ChartStore`, which would refit the page chart behind the dialog); its ⤢ closes the fullscreen.
 - **The pill's arrow compares with the previous live tick** (`linkedSignal`, no effect), matching the flash colour; the pill replaces the candle series' own last-value label while shown. `TradeChart` reads `LiveValuesStore` and `CLOCK` lazily, only when `live` is true, so the many hosts and specs that never set `live` need no new providers.
-- **Canvas draw-in runs only where no `sb-chart-container` already reveals the chart.** `ChartContainer`'s surface carries v168's inset draw-in for every framed chart; `TradeChart` gives its `.plot` the `'canvas'` shape only when it is not inside one (the fullscreen chart), and `sb-time-series` (never framed: the overview's equity and drawdown) always.
 
 ### Task V255-12: Fullscreen overlay and phone sheet stacked over the detail, Back closes only it
 

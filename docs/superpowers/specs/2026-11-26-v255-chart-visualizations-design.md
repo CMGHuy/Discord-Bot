@@ -309,4 +309,4 @@ From the plan brief's code check:
 - **Backfill existing rows:** yes, once (§3).
 - **Value flash under reduced motion:** keep v253's colour-only flash app-wide; this spec's "no flash" wording is corrected (§4, Tests).
 - **Fee basis (resolves §2.2's open question):** `r_realized` is `metrics.r_multiple`, which carries no fee handling in this tree, so the basis label reads gross of fees, not net (no v243 fee model exists yet).
-
+- **Plan cut (2026-11-30):** §4's draw-in ships with plan v257 (V257-0); plan v255 holds 20 tasks without it.
