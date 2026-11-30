@@ -9,12 +9,12 @@ Tasks: V250-15 (stored-view read path), V250-16 (Dashboard on stored ledger bloc
 
 - `swingbot/core/analytics/fingerprints.py` (V250-11): `read_all()`, `combine(inputs, live, scope_token="")`, `scope_token(scope, *, berlin_date)`, `prebuilt_on()`.
 - `swingbot/core/analytics/prebuilt_views.py` (V250-12): `ViewSpec`, `views()`, `view_for(route, *, scope=None, variant="")`, `build_view(spec, *, read=...)`, `CANCEL_PRECISION_PREBUILT`. A built row's `inputs` carries `fingerprint`, `fingerprints`, `tickers`, `view`; `doc["generated_at"]` is the build time when the body has one.
-- `swingbot/admin/api_v1/single_flight.py` (V250-6): `flight`, `request_key()`, `reset()`; decorator order `@api_v1.route` / `@require_auth` / (`@conditional`) / `@single_flight.flight` / `@read_scope`.
+- `swingbot/admin/api_v1/single_flight.py` (V250-6, V250-6b): `flight`, `request_key()` (already appends `#fresh` for `X-Swingbot-Fresh: 1`, V250-6b), `reset()`, `MAX_HELD_REQUESTS = 7`; decorator order `@api_v1.route` / `@require_auth` / (`@conditional`) / `@single_flight.flight` / `@read_scope`.
 - `swingbot/core/analytics/view_bodies.py` (V250-8/9) and `dashboard_ledger.py` (V250-10); `dashboard.live_overlay`, `compose`, `_ledger` (V250-10).
 
 Three decisions this part takes inside the ledger's contracts (recorded for the controller):
 
-1. **A forced-fresh request never joins a normal flight (Handoff 16's open choice).** `single_flight.request_key()` gains a `#fresh` suffix when `X-Swingbot-Fresh: 1` is sent, so a timing run's miss is a real compute. This adds `single_flight.py` and one test in `test_single_flight.py` to V250-15's files; the key's signature and every V250-6 assertion are unchanged, and no other task reads the key.
+1. **A forced-fresh request never joins a normal flight (Handoff 16's open choice).** `single_flight.request_key()` carries a `#fresh` suffix when `X-Swingbot-Fresh: 1` is sent, so a timing run's miss is a real compute. **Moved to V250-6b on 2026-11-30** (V250-6 task review amendment, index Handoff 23): it ships with Phase A, and V250-15 neither edits `single_flight.py` nor adds a test to `test_single_flight.py`.
 2. **`view;desc` states.** `hit` = stored body served; `miss` = a registry view exists for the request but its row is absent, stale, unreadable or bypassed by `X-Swingbot-Fresh: 1`; `off` = the switch is off or no view matches the request's scope/variant (a filtered scope). A request that never reaches `serve` (every other route, a single-flight waiter) carries no `view` token, which V250-2's parser reports as `-`.
 3. **`ADMIN_PREBUILT_VIEWS=off` is exactly the pre-v250 read**, including v204's `default_view_body` path for the ledger-only performance and equity-curve rows (V250-12's `builders()` with the switch off is also today's), so the switch is a true rollback.
 
@@ -31,13 +31,12 @@ Three decisions this part takes inside the ledger's contracts (recorded for the 
 - Modify: `swingbot/admin/api_v1/analytics.py` (`analytics_performance`, `analytics_equity_curve`, `analytics_by_dimension`, `analytics_heat_grid`, `analytics_exit_quality`, `analytics_variance_band` bodies only)
 - Modify: `swingbot/admin/api_v1/cancel_precision.py` (route body only; `_MEMO`, `_memo_key`, `_bar_loader` stay)
 - Modify: `swingbot/admin/request_timing.py` (`server_timing` gains `view=""`; `_finish` passes it)
-- Modify: `swingbot/admin/api_v1/single_flight.py` (`request_key` `#fresh` suffix — part decision 1)
 - `scripts/ops/admin_endpoint_timing.py`: **no change** — V250-2 already parses the final `view;desc=<hit|miss|off>` token this task emits (Step 6 runs its test to prove it).
 - Create: `tests/admin_perf/test_prebuilt_read.py`
-- Modify: `tests/admin_perf/test_single_flight.py`, `tests/admin_perf/test_server_timing.py` (one test appended to each)
+- Modify: `tests/admin_perf/test_server_timing.py` (one test appended; the forced-fresh flight-key test is V250-6b's)
 
 **Interfaces:**
-- Consumes: V250-11 `fingerprints.read_all/combine/scope_token/prebuilt_on`; V250-12 `prebuilt_views.view_for/views/build_view/ViewSpec/CANCEL_PRECISION_PREBUILT`; V250-6 `single_flight.request_key/reset`; V250-8/9 `view_bodies.*_body`, `view_bodies.bar_loader`; existing `analytics.default_view_body(route, key, compute)`, `analytics.request_market_meta(*, fx_missing, tickers, refreshing=False, error=None)`, `analytics._ledger_default_key(route, scope)`, `analytics._fx_as_of(tickers)`, `admin_snapshot_repo().read(key) -> dict | None` (`swingbot/core/db/repositories/admin_snapshots.py`), `freshness.FRESH_HEADER` (`swingbot/admin/freshness.py:34`).
+- Consumes: V250-11 `fingerprints.read_all/combine/scope_token/prebuilt_on`; V250-12 `prebuilt_views.view_for/views/build_view/ViewSpec/CANCEL_PRECISION_PREBUILT`; V250-6 `single_flight.reset` and V250-6b's `#fresh` flight key (`single_flight.request_key`); V250-8/9 `view_bodies.*_body`, `view_bodies.bar_loader`; existing `analytics.default_view_body(route, key, compute)`, `analytics.request_market_meta(*, fx_missing, tickers, refreshing=False, error=None)`, `analytics._ledger_default_key(route, scope)`, `analytics._fx_as_of(tickers)`, `admin_snapshot_repo().read(key) -> dict | None` (`swingbot/core/db/repositories/admin_snapshots.py`), `freshness.FRESH_HEADER` (`swingbot/admin/freshness.py:34`).
 - Produces (V250-16 and V250-17 rely on these; names final):
   - `serve(route: str, compute: Callable[[], dict], *, scope: BookScope | None = None, variant: str = "") -> dict`
   - `live_view_fingerprint(spec: ViewSpec) -> str` — memoised per request on `flask.g` (one `read_all()` per request, one `combine` per view key).
@@ -228,18 +227,6 @@ def test_a_hits_market_meta_is_computed_live_from_the_stored_tickers(views_on, m
     assert seen == [stored.inputs["tickers"]]
 ```
 
-Append to `tests/admin_perf/test_single_flight.py`:
-
-```python
-def test_a_forced_fresh_request_never_joins_a_normal_flight(admin_app, sf):
-    url = "/api/v1/analytics/heat-grid"
-    with admin_app.test_request_context(url):
-        normal = sf.request_key()
-    with admin_app.test_request_context(url, headers={"X-Swingbot-Fresh": "1"}):
-        fresh = sf.request_key()
-    assert fresh == normal + "#fresh"
-```
-
 Append to `tests/admin_perf/test_server_timing.py`:
 
 ```python
@@ -346,11 +333,11 @@ The three small helpers:
 
 `default_view_body` and `_stored_view` stay (the switch-off and miss paths call them). `cancel_precision.py`: `from . import prebuilt_read`; move today's memo block into `def _computed() -> dict:` (fills `_MEMO` exactly as today and returns `_MEMO[key]`), and the route returns `jsonify(prebuilt_read.serve("analytics.cancel_precision", _computed))` after its args check. With `CANCEL_PRECISION_PREBUILT` false, `view_for` finds no view and the route answers exactly as today (`off`).
 
-- [ ] **Step 5: Server-Timing and the fresh flight key**
+- [ ] **Step 5: Server-Timing**
 
 `request_timing.py`: `server_timing(total_s, tally, snap="off", view="")` appends `f", view;desc={view}"` only when `view` is non-empty (docstring names the token and V250-15); `_finish` passes `_view_state()`, a new helper shaped like `_snap_state`: lazy `from swingbot.admin.api_v1.prebuilt_read import request_view_state`, any exception swallowed at DEBUG as `ops.request_timing.view_state`, returning `""`.
 
-`single_flight.py`: `request_key()` appends `"#fresh"` when `request.headers.get(FRESH_HEADER) == "1"` (import `FRESH_HEADER` from `swingbot.admin.freshness`); docstring: "a forced-fresh request never joins a normal request's build (V250-15)".
+`single_flight.py` is not edited here: V250-6b already appends `"#fresh"` to the flight key for `X-Swingbot-Fresh: 1` and tests it (`test_a_forced_fresh_request_never_joins_a_normal_flight`); if that test is missing, V250-6b has not been merged: return `BLOCKED:`.
 
 - [ ] **Step 6: Run the tests to verify they pass**
 
@@ -362,8 +349,8 @@ Expected: all PASS; the goldens are unchanged (their fixtures leave no stored ro
 ```bash
 git add swingbot/admin/api_v1/prebuilt_read.py swingbot/admin/api_v1/analytics.py swingbot/admin/api_v1/cancel_precision.py tests/admin_perf/test_prebuilt_read.py
 git commit -m "feat(v250): admin serves prebuilt views by live fingerprint"
-git add swingbot/admin/request_timing.py swingbot/admin/api_v1/single_flight.py tests/admin_perf/test_server_timing.py tests/admin_perf/test_single_flight.py
-git commit -m "feat(v250): view state in Server-Timing; fresh requests build alone"
+git add swingbot/admin/request_timing.py tests/admin_perf/test_server_timing.py
+git commit -m "feat(v250): view state in Server-Timing"
 ```
 
 ### Task V250-16: Dashboard composes stored ledger blocks with the live overlay

@@ -5,9 +5,9 @@
 **Spec:** [2026-11-25-v250-admin-server-cost-and-prebuilt-views-design.md](../specs/2026-11-25-v250-admin-server-cost-and-prebuilt-views-design.md)
 **Index:** [2026-11-25-v250-admin-server-cost-and-prebuilt-views_0-index.md](2026-11-25-v250-admin-server-cost-and-prebuilt-views_0-index.md): Goal, Global Constraints, Parallelisation, the task ledger and the Handoff decisions live there and bind every task below.
 
-Tasks: V250-4 (a vectorised week-cluster bootstrap beside the old one; cancel-precision switches to it), V250-5 (variance-band's outer resamples and ExpR interval, with deterministic tests; its distribution checks, spec gate and draw ladder are V250-5b in Part 2b), V250-6 (single-flight around every analytics body build), V250-7 (the Phase A after-profile on production).
+Tasks: V250-4 (a vectorised week-cluster bootstrap beside the old one; cancel-precision switches to it), V250-5 (variance-band's outer resamples and ExpR interval, with deterministic tests; its distribution checks, spec gate and draw ladder are V250-5b in Part 2b), V250-6 (single-flight around every analytics body build; its review amendment's fix is V250-6b in Part 2c), V250-7 (the Phase A after-profile on production).
 
-V250-4..V250-6 run in the plan's worktree (`.claude/worktrees/<plan worktree>`), never the main tree; every command is run from that worktree's root. V250-7 runs after the controller has merged V250-1..V250-6 to `main`, pushed, watched CI to green and deployed Phase A (index Handoff 3, partner confirmed 2026-11-26): it only measures production and edits the spec.
+V250-4..V250-6 run in the plan's worktree (`.claude/worktrees/<plan worktree>`), never the main tree; every command is run from that worktree's root. V250-7 runs after the controller has merged V250-1..V250-6b to `main`, pushed, watched CI to green and deployed Phase A (index Handoff 3, partner confirmed 2026-11-26): it only measures production and edits the spec.
 
 Numbers quoted under **Why** come from a prototype run on 2026-11-26 against `main` (`48ca87c6`), in a scratch directory; they tell the implementer what the tests should see, not what to assert beyond the code below.
 
@@ -821,6 +821,14 @@ git commit -m "perf(v250): variance-band outer resamples in chunks, ExpR interva
   - Decorator order on every analytics route, final for later parts: `@api_v1.route` / `@require_auth` / (`@conditional`, V250-17) / `@single_flight.flight` / `@read_scope`. A stored-view hit (V250-15) therefore also passes through the flight, which only coalesces it.
 
 Why: spec § A4, § B6 (Load and rollback), § B7.12. A page boot fires several identical cold builds and every one computes; cancel-precision's memo has the same race. `/risk`'s `_cached` retries after a leader's failure and has no bound, so the primitive is new: the leader holds one of two build slots, waiters block on an event, a failure is shared and never cached, and a finished flight is forgotten at once (coalescing, not a cache). Wrapping the whole view keeps every route body untouched (`analytics_by_dimension` stays 33 in the complexity baseline); waiters skip the view, so they open no read scope and load nothing.
+
+**Review amendment (V250-6 task review, 2026-11-30).** The steps below are implemented and reviewed (`5aa098d7`). The review found two gaps the design above shares, and the partner chose "Fix both now", before the Phase A deploy. The fix passed this task's 20 KB cap and Part 2's 1500 lines, so it is a separate task, **V250-6b** (part `_2c`), dispatched next; this task is not re-run.
+
+1. *Held requests are capped, not only builds.* A leader queued for a build slot and every waiter block a request thread for up to `WAIT_S`, so eight cold requests could hold all eight ordinary threads. V250-6b adds `MAX_HELD_REQUESTS = 7` (builders, slot-waiters and waiters together) and answers the next request 503 `busy`, `Retry-After: 5`, at once, with no held count leaked on any exit path. Seven is the most single-flight GETs one cold page load or tab switch fires (Analytics → Attribution) and leaves one of the eight request threads free.
+2. *A forced-fresh request builds alone.* `request_key()` gains the `#fresh` suffix for `X-Swingbot-Fresh: 1`, moved forward from V250-15 (index Handoff 16, 21, 23).
+3. *Two test strengthenings:* `MAX_COLD_BUILDS` failing builds then a successful run (slot release stays in `finally`), and two waiters whose results are distinct objects (the `deepcopy` in `_wait`).
+
+The Produces list above stays true; V250-6b adds `MAX_HELD_REQUESTS = 7` and `held() -> int`.
 
 - [ ] **Step 1: Sync the local replica**
 
