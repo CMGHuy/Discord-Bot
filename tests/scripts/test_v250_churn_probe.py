@@ -106,12 +106,13 @@ def test_bar_verdicts():
 
 
 def test_open_digest_follows_open_plans_only():
-    live, done = _plan("a"), _plan("b", status="CLOSED")
-    base = probe.open_digest([live, done])
-    assert probe.open_digest([done, live]) == base
-    assert probe.open_digest([live, _plan("b", status="CLOSED", stop=80.0)]) == base
-    assert probe.open_digest([_plan("a", stop=96.0), done]) != base
-    assert probe.open_digest([live, done, _plan("c", status="PENDING", filled=False)]) != base
+    live, part, done = _plan("a"), _plan("p", status="PARTIAL"), _plan("b", status="CLOSED")
+    base = probe.open_digest([live, part, done])
+    assert probe.open_digest([done, part, live]) == base                  # two open rows, reversed
+    assert probe.open_digest([live, part, _plan("b", status="CLOSED", stop=80.0)]) == base
+    assert probe.open_digest([_plan("a", stop=96.0), part, done]) != base
+    assert probe.open_digest([live, _plan("p", status="PARTIAL", stop=96.0), done]) != base
+    assert probe.open_digest([live, part, done, _plan("c", status="PENDING", filled=False)]) != base
 
 
 def test_snapshot_holds_digests_never_values(monkeypatch, tmp_path):
