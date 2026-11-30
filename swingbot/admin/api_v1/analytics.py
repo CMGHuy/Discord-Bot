@@ -26,7 +26,7 @@ from flask import jsonify, request
 
 from swingbot.admin import market_values
 from swingbot.admin.queries import analytics_snapshot_read
-from swingbot.core.analytics import admin_snapshots, page_bodies
+from swingbot.core.analytics import admin_snapshots, page_bodies, view_bodies
 from swingbot.core.analytics.scope import BookScope, closed_only
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.marketdata.shared import admin_refresh
@@ -169,32 +169,11 @@ def default_view_body(route: str, key: str | None, compute: Callable[[], dict]) 
 
 
 def _soak_for(strategy: str, plans: list | None = None):
-    """The strategy's soak verdict and badge. ``plans`` is every plan, already loaded by the
-    caller (V250-3: by-dimension loads once for all its rows); None loads them here."""
-    from swingbot.core.backtesting.registry import get_badge
-    from swingbot.core.edge.strategy_soak import soak_verdict
-    from swingbot.core.planning.plan_store import PlanStore
-    from swingbot.core.tracking.origin import is_regular
+    """v250: alias of ``view_bodies.soak_for``; None loads every plan here."""
     if plans is None:
+        from swingbot.core.planning.plan_store import PlanStore
         plans = PlanStore().all()
-    picked = [plan for plan in plans
-              if plan.source == "strategy" and plan.strategy == strategy and is_regular(plan)]
-    badge = get_badge("strategy", strategy)
-    return soak_verdict(picked, badge), badge
-
-
-def _plans_once() -> Callable[[], list]:
-    """A loader that reads ``PlanStore().all()`` on its first call only, so a route that may
-    need plans for many rows parses them once, and not at all when no row needs them."""
-    box: list[list] = []
-
-    def load() -> list:
-        if not box:
-            from swingbot.core.planning.plan_store import PlanStore
-            box.append(PlanStore().all())
-        return box[0]
-
-    return load
+    return view_bodies.soak_for(strategy, plans)
 
 
 @api_v1.route("/analytics/soak", methods=["GET"])
@@ -280,71 +259,13 @@ def analytics_by_dimension():
     spec v94 D7/H1: every `aggregate.DIMENSIONS` value, not just
     strategy/horizon; rate fields are null under `MIN_CELL_N`.
     """
-    from swingbot.core.analytics import metrics as m
-    from swingbot.core.analytics.aggregate import DIMENSIONS, MIN_CELL_N, group_by
-    from swingbot.core.analytics.risk_metrics import max_drawdown_r
-    from swingbot.core.analytics.scope import closed_only, echo, select
-    from swingbot.core.backtesting.registry import get_badge
-    from swingbot.core.market.strategy_types import HORIZONS
-    from swingbot.core.tracking.performance import primary_strategy_label
-
-    from .money import missing_count, to_account_currency
+    from swingbot.core.analytics.aggregate import DIMENSIONS
 
     scope = _scope(extra=("dim",))
     dim = (request.args.get("dim") or "").strip()
     if dim not in DIMENSIONS:
         raise ApiError("invalid", f"dim must be one of {list(DIMENSIONS)}, got {dim!r}", 400)
-
-    scoped = select(to_account_currency(closed_only(_all_trades(TradeLog()))), scope)
-
-    if dim == "strategy":            # the real per-trade label, as before
-        groups: dict[str, list[dict]] = {}
-        for t in scoped:
-            groups.setdefault(primary_strategy_label(t), []).append(t)
-    elif dim == "horizon":
-        groups = {k: v for k, v in group_by(scoped, dim).items() if k in HORIZONS}
-    else:
-        groups = group_by(scoped, dim)
-
-    if dim == "horizon":
-        order = {h: i for i, h in enumerate(HORIZONS)}
-        keys = sorted(groups, key=lambda k: order.get(k, len(order)))
-    elif dim == "month":
-        keys = sorted(groups)
-    else:
-        keys = sorted(groups, key=lambda k: (-len(groups[k]), str(k)))
-
-    plans = _plans_once()
-    rows = []
-    for key in keys:
-        trades = groups[key]
-        ordered = sorted(trades, key=lambda t: t.get("closed_at") or "")
-        rs = [r for t in ordered if (r := m.r_multiple(t)) is not None]
-        thin = len(trades) < MIN_CELL_N
-        row = {
-            "key": str(key), "n": len(trades),
-            "wins": sum(1 for t in trades if t.get("status") == "win"),
-            "losses": sum(1 for t in trades if t.get("status") == "loss"),
-            "exp_r": None if thin else m.expectancy_r(trades),
-            "win_rate": None if thin else m.win_rate(trades),
-            "profit_factor": None if thin else m.profit_factor(trades),
-            "avg_win_r": None if thin else m.avg_win_r(trades),
-            "avg_loss_r": None if thin else m.avg_loss_r(trades),
-            "total_r": (round(sum(rs), 4) if rs else None),
-            "total_pnl": round(sum(float(t.get("realized_pnl_amount") or 0.0) for t in trades), 2),
-            "max_drawdown_r": max_drawdown_r(rs),
-        }
-        if dim == "strategy":
-            row["badge"] = get_badge("strategy", key).status
-            verdict, _ = _soak_for(key, plans())
-            row["soak"] = {"pass": verdict["pass"], "n_closed": verdict["n_closed"],
-                           "clauses": verdict["clauses"]} if verdict["n_closed"] else None
-        rows.append(row)
-
-    dated = [t["closed_at"][:10] for trades in groups.values() for t in trades if t.get("closed_at")]
-    return jsonify({"rows": rows, "as_of": max(dated) if dated else None,
-                    "min_cell_n": MIN_CELL_N, "fx_missing_count": missing_count(scoped),
-                    **echo(scope, len(scoped))})
+    return jsonify(view_bodies.by_dimension_body(scope, dim))
 
 
 @api_v1.route("/analytics/heat-grid", methods=["GET"])
@@ -359,60 +280,7 @@ def analytics_heat_grid():
     confident-looking wall of noise. Every cell under the floor carries its
     count and null rates for the client to render as a blank, dotted cell.
     """
-    from swingbot.core.analytics import metrics as m
-    from swingbot.core.analytics.aggregate import MIN_CELL_N
-    from swingbot.core.analytics.scope import closed_only, echo, select
-    from swingbot.core.market.strategy_types import HORIZONS, live_horizons
-    from swingbot.core.tracking.performance import primary_strategy_label
-
-    scope = _scope()
-    scoped = select(closed_only(_all_trades(TradeLog())), scope)
-    cols = list(live_horizons())
-    by_strategy: dict[str, list[dict]] = {}
-    for trade in scoped:
-        if trade.get("horizon_key") in HORIZONS:
-            by_strategy.setdefault(primary_strategy_label(trade), []).append(trade)
-
-    def cell(trades: list[dict]) -> dict:
-        thin = len(trades) < MIN_CELL_N
-        return {
-            "n": len(trades),
-            "exp_r": None if thin else m.expectancy_r(trades),
-            "win_rate": None if thin else m.win_rate(trades),
-        }
-
-    fat = sorted(
-        (strategy for strategy, trades in by_strategy.items() if len(trades) >= MIN_CELL_N),
-        key=lambda strategy: (-len(by_strategy[strategy]), strategy),
-    )
-    cells = []
-    for row, strategy in enumerate(fat):
-        for column, horizon in enumerate(cols):
-            cells.append({
-                "r": row,
-                "c": column,
-                **cell([trade for trade in by_strategy[strategy]
-                        if trade.get("horizon_key") == horizon]),
-            })
-
-    folded_names = [strategy for strategy in by_strategy if strategy not in fat]
-    folded_trades = [trade for strategy in folded_names for trade in by_strategy[strategy]]
-    folded = {
-        "n_strategies": len(folded_names),
-        "cells": [
-            {"c": column, **cell([trade for trade in folded_trades
-                                   if trade.get("horizon_key") == horizon])}
-            for column, horizon in enumerate(cols)
-        ],
-    }
-    return jsonify({
-        "rows": fat,
-        "cols": cols,
-        "cells": cells,
-        "folded": folded,
-        "min_cell_n": MIN_CELL_N,
-        **echo(scope, len(scoped)),
-    })
+    return jsonify(view_bodies.heat_grid_body(_scope()))
 
 
 @api_v1.route("/analytics/journal", methods=["GET"])
