@@ -10,13 +10,16 @@ refreshes it on the VM). Cost per recompute: one PlanStore scan, one
 process-cached frame per ticker, the week bootstraps. The memo recomputes at
 most hourly or on any plan write; concurrent misses share one build (v250
 single-flight). Runs only in the admin process; a failure is a 500 on this one
-screen.
+screen. The body lives in `core/analytics/view_bodies.py` (v250) so the
+refresher can prebuild it.
 """
 from __future__ import annotations
 
 import datetime as dt
 
 from flask import jsonify, request
+
+from swingbot.core.analytics import view_bodies
 
 from . import ApiError, api_v1
 from .auth import require_auth
@@ -32,10 +35,8 @@ def _load_plans() -> list[dict]:
 
 
 def _bar_loader(ticker: str):
-    from swingbot.core.marketdata import daily_delta, spot_metals
-    if spot_metals.is_spot_metal(ticker):
-        return None
-    return daily_delta.read_daily(ticker)
+    """The route's patchable seam (tests, V250-1's fixture); v250: ``view_bodies.bar_loader``."""
+    return view_bodies.bar_loader(ticker)
 
 
 def _memo_key() -> tuple:
@@ -61,11 +62,10 @@ def cancel_precision():
         raise ApiError("invalid",
                        f"unknown parameter {sorted(request.args)[0]!r}; this route takes none",
                        400)
-    from swingbot.core.analytics.cancel_precision import precision_payload
     key = _memo_key()
     if key not in _MEMO:
-        payload = precision_payload(
-            _load_plans(), _bar_loader,
+        payload = view_bodies.cancel_precision_body(
+            plans=_load_plans(), loader=_bar_loader,
             generated_at=dt.datetime.now(dt.timezone.utc).isoformat())
         _MEMO.clear()
         _MEMO[key] = payload
