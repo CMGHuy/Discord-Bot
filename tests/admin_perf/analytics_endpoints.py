@@ -205,14 +205,10 @@ def equity_rows() -> list[dict]:
 # --- fixtures --------------------------------------------------------------------
 
 @pytest.fixture
-def analytics_seed(golden_seed, monkeypatch, tmp_path):
+def analytics_seed(golden_seed, monkeypatch):
     """golden_seed plus the v250 extras; the band routes see their own books."""
     from swingbot.admin.api_v1 import analytics, cancel_precision
     from swingbot.core.db.repositories.equity_samples import equity_samples_repo
-    from swingbot.core.marketdata import data_store
-    # A mounted, empty daily cache: the FX as-of date must not depend on the host's market_data/.
-    (tmp_path / "market_data" / data_store.timeframe_name("daily")).mkdir(parents=True)
-    monkeypatch.setattr(data_store, "DATA_DIR", str(tmp_path / "market_data"))
     seed_store("plans", gb.plans() + cancel_plans())
     seed_store("trades", gb.trades() + extra_trades())
     equity_samples_repo().upsert_many(equity_rows())

@@ -90,6 +90,8 @@ def test_without_added_drops_only_the_listed_pointers():
     assert gb.without_added("dashboard", live) == {"market_meta": {"a": 1}, "equity_30d": {"points": []}}
     assert gb.without_added("calendar_month", {"market_meta": 1, "x": 2}) == {"x": 2}
     assert gb.without_added("trades", live) == live
+    day = {"trades": [{"excursion_source": None, "mfe_r": 1.0}], "date": "d"}
+    assert gb.without_added("calendar_day", day) == {"trades": [{"mfe_r": 1.0}], "date": "d"}
     assert gb.without_added("dashboard", {}) == {}
     assert "market_meta" in live["equity_30d"]               # the caller's payload is untouched
 
