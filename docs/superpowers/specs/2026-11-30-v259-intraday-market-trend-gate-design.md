@@ -9,19 +9,29 @@
 ## Why
 
 The bear-regime engine (v239) labels the market once per session from SPY and
-^VIX **daily** bars. The trend inside a session can turn several times — on
-2026-11-27 the engine read "correction under stress, would skip longs" all day
-while SPY rallied (+1.7% close to close); the nine longs it would have skipped
-closed 8 of 9 winners. The live scan already runs every
-`SCAN_INTERVAL_MINUTES` (5) and fills at minute resolution, but nothing it
-decides with knows which way the market is moving *right now*.
+^VIX **daily** bars. The trend inside a session can turn several times, and
+nothing the scan decides with knows which way the market is moving *right
+now*, although the live scan already runs every `SCAN_INTERVAL_MINUTES` (5)
+and fills at minute resolution.
+
+*Anecdote, not evidence* (production book query, 2026-11-30 session; one day,
+N = 9, inside the 2026 holdout): on 2026-11-27 the engine read "correction
+under stress, would skip longs" all day while SPY rallied (+1.7% close to
+close, 716.70 on 11-25 → 728.68 on 11-27); the nine longs it would have
+skipped closed 8 of 9 winners.
 
 This spec adds one market-wide **intraday trend** read from SPY 15-minute bars,
 updated every closed bar, and uses it only to **hold back new entries that run
 against it**: a long while SPY is intraday Down, a short while SPY is intraday
-Up. Open trades are never touched. It ships in shadow first; turning it on
-needs a passed, pre-registered shot on an intraday replay that this spec also
-specifies.
+Up. Open trades and already-issued alerts are never touched. It ships in
+shadow first; turning it on needs a passed, pre-registered shot on an intraday
+replay that this spec also specifies.
+
+**Prediction (`Edge: expectancy`).** The held-back population has lower ExpR
+than the retained one, so removing it raises pooled ExpR; win rate is
+predicted non-decreasing (the v72 gate's objective, clause 1) with geometry
+unchanged (clause 3). A miss is amended in the closing commit, not
+reinterpreted.
 
 Not in scope: per-ticker intraday trend, breadth, ^VIX intraday, acting on open
 trades, and using a flip as an entry trigger. Each was considered and left out
@@ -36,9 +46,10 @@ reason v192 created the `exempt (post-signal)` class. The v192 text excludes a
 regime known at the alert; the partner extended the exemption to **intraday
 deferral of the bot's own plans by SPY's intraday trend** on 2026-11-30. The
 conditions of the exemption are unchanged: Stage −1 reachability on the bot's
-own replay before any shot, then the funnel's clauses unchanged. This ruling
-covers this spec only; it is recorded in `backtest-methodology.md` § Stage −2
-beside the v192 exemption (Plan B task), not generalised.
+own replay before any shot, then the funnel's clauses unchanged (§ 4.3 lists
+every stage). This ruling covers this spec only; Plan B records it in
+`backtest-methodology.md` § Stage −2 beside the v192 exemption, not
+generalised.
 
 ## Section 1 — The intraday trend reader
 
@@ -47,28 +58,33 @@ store or wall clock; everything arrives as arguments, so the live scan and the
 replay call the same function.
 
 ```
-classify(bars_15m: pd.DataFrame, *, now_et: datetime) -> IntradayTrend
+classify(bars_15m: pd.DataFrame, *, now_et: datetime, session: SessionHours) -> IntradayTrend
 ```
 
-`bars_15m` is SPY 15-minute bars, index = naive America/New_York bar start
-(the v162 store convention), columns Open/High/Low/Close/Volume, any sessions.
-`IntradayTrend` is a frozen dataclass: `state`, `since` (bar-close time the
-current state was confirmed, or None), `last_bar_close`, `vwap`, `ema_fast`,
-`ema_slow`, `raw_state` (this bar's unconfirmed reading), `reason` (None, or
-why the state is UNKNOWN / OFF_HOURS).
+- `bars_15m`: SPY 15-minute bars, index = **naive America/New_York** bar
+  start (the v162 store convention), columns Open/High/Low/Close/Volume. A
+  tz-aware index or a tz-aware `now_et` raises `ValueError` (the live adapter
+  converts; see below).
+- `session`: today's open and close times from `swingbot/core/market/session.py`
+  (early-close days close at 13:00 ET), or None when today is not a session.
+- `IntradayTrend` is a frozen dataclass: `state`, `since` (bar-close time the
+  current state was confirmed, or None), `last_bar_close`, `vwap`,
+  `ema_fast`, `ema_slow`, `raw_state` (this bar's unconfirmed reading),
+  `reason` (None, or why the state is UNKNOWN / OFF_HOURS).
 
 **States:** `UP`, `DOWN`, `NEUTRAL`, `UNKNOWN`, `OFF_HOURS`.
 
-**Frozen constants** (pinned by a test; changing any is a new idea):
+**Frozen constants** (pinned by a test; changing any is not a new idea — see
+§ 4.4):
 
 | Constant | Value |
 |---|---|
 | `INTERVAL` | 15 minutes |
 | `EMA_FAST`, `EMA_SLOW` | 9, 21 (on 15-minute closes) |
 | `CONFIRM_BARS` | 2 |
-| `OPENING_BARS` | 2 (09:30–10:00 ET) |
+| `OPENING_BARS` | 2 (first 30 minutes of the session) |
 | `STALE_MINUTES` | 30 |
-| `RTH` | 09:30–16:00 ET |
+| `HISTORY_SESSIONS` | 10 (trailing sessions the EMAs see) |
 
 **Rules:**
 
@@ -76,91 +92,143 @@ why the state is UNKNOWN / OFF_HOURS).
    `t + 15 min <= now_et`. Unclosed bars are dropped before anything is
    computed. This is the no-lookahead boundary; a test feeds a frame whose
    last bar is still open and asserts it changes nothing.
-2. **Regular hours only** feed the reader: bars outside 09:30–16:00 ET are
-   dropped.
-3. **VWAP** is session-anchored at 09:30 ET: cumulative
+2. **Session hours only** feed the reader: bars outside each session's
+   open–close (from `session.py`, early closes included) are dropped.
+3. **Fixed history.** The frame is trimmed inside `classify` to the last
+   `HISTORY_SESSIONS` sessions before anything is computed, so live (which
+   fetches ~10 sessions) and the replay (which may pass years) compute
+   identical EMAs. A test feeds 10 and 200 sessions and expects equal output.
+4. **VWAP** is session-anchored at the open: cumulative
    `typical_price × volume / cumulative volume`, typical price
-   `(H + L + C) / 3`, reset each session. A session whose cumulative volume
-   is zero leaves VWAP None (→ `NEUTRAL` raw state).
-4. **EMAs** run over the RTH 15-minute closes across sessions (standard
-   `adjust=False` EMA), so the first bars of a day are warmed up by prior
-   sessions. Fewer than `EMA_SLOW × 3` closed RTH bars in the frame →
-   `UNKNOWN`, reason `short_history`.
-5. **Raw state per closed bar:** `UP` when close > VWAP and EMA_fast >
+   `(H + L + C) / 3`, reset each session. Zero cumulative volume leaves VWAP
+   None (→ `NEUTRAL` raw state).
+5. **EMAs** run over the trimmed session 15-minute closes (`adjust=False`).
+   Fewer than `EMA_SLOW × 3` closed bars → `UNKNOWN`, reason `short_history`.
+6. **Raw state per closed bar:** `UP` when close > VWAP and EMA_fast >
    EMA_slow; `DOWN` when close < VWAP and EMA_fast < EMA_slow; otherwise
    `NEUTRAL`. The first `OPENING_BARS` bars of each session are `NEUTRAL`
    regardless.
-6. **Confirmation:** the confirmed state becomes a raw state once that raw
+7. **Confirmation:** the confirmed state becomes a raw state once that raw
    state holds on `CONFIRM_BARS` consecutive closed bars of the session. It
-   starts each session as `NEUTRAL`. So the earliest UP/DOWN is the 10:30 ET
-   bar close.
-7. **Off hours:** `now_et` outside RTH → `OFF_HOURS` (reason `off_hours`).
-   Weekends and holidays fall here because no session bar exists for today.
-8. **Stale:** during RTH, newest closed bar's close more than `STALE_MINUTES`
-   before `now_et`, or no bar for today after 10:00 ET → `UNKNOWN`, reason
-   `stale`.
+   starts each session as `NEUTRAL`. The earliest UP/DOWN is the close of the
+   session's fourth bar (10:30 ET on a normal day).
+8. **Off hours:** `session` None, or `now_et` before the open or at/after the
+   close → `OFF_HOURS` (reason `off_hours`). At 16:00 ET (13:00 on an early
+   close) the gate stops acting.
+9. **Stale:** inside the session, newest closed bar's close more than
+   `STALE_MINUTES` before `now_et`, or no bar for today once the opening
+   window has passed → `UNKNOWN`, reason `stale`.
 
-`flips(bars_15m, session_date) -> list[Flip]` walks one session bar by bar and
+`flips(bars_15m, session) -> list[Flip]` walks one session bar by bar and
 returns every confirmed change (time, from, to, close, vwap, ema_fast,
 ema_slow). The live store and the replay both use it.
 
-**Live input.** A thin adapter in `swingbot/core/marketdata/` fetches SPY
-15-minute bars for the last ~10 sessions through the existing intraday
-provider choice (`data_store._intraday_provider`: Alpaca when enabled, else
-Yahoo), **bypassing** the 4-hour intraday cache staleness gate, at most once
-per closed 15-minute bar (memoised by the newest closed bar time). A fetch
-failure returns None and the reader reports `UNKNOWN` (`stale`). It never
-blocks a scan: one bounded call with the provider's normal timeout.
+**Known lag on gap days** (no parameter added): EMAs carry yesterday's slope
+while VWAP restarts, so a gap against yesterday's trend reads `NEUTRAL` until
+the EMAs cross. Plan B reports a gap-day stratum (§ 4.3).
+
+### Live input
+
+The router serves only `1h` through Alpaca
+(`marketdata/providers/router.py`, "Only 1h is served by Alpaca"), so live SPY
+15-minute bars are **Yahoo** bars, while the evidence replay reads Alpaca SIP
+bars from the v162 store. Alpaca's 15-minute SIP delay
+(`alpaca_provider.py`) plus the bar length would exceed `STALE_MINUTES`, so
+adding an Alpaca 15-minute path is not done.
+
+A thin adapter in `swingbot/core/marketdata/` fetches SPY 15-minute bars for
+the last ~10 sessions through the yfinance path, **bypassing** the 4-hour
+intraday cache staleness gate:
+
+- **Timezone:** converts the tz-aware Yahoo index to naive America/New_York
+  before calling `classify`; `now_et` is passed naive NY.
+- **Memo:** keyed by the newest bar *actually returned*, not the clock's
+  expected bar, so a provider one minute late is re-asked on the next scan.
+- **Failure:** returns None → the reader reports `UNKNOWN` (`stale`). One
+  bounded call with the provider's normal timeout; it never blocks a scan.
+- **Revisions:** a flip row is written the first time it is observed and
+  never rewritten if Yahoo later revises a bar.
+- **Vendor agreement check (Plan A):** a script classifies the overlapping
+  ~55 sessions on Yahoo and on the v162 store and reports bar-level state
+  agreement. Shadow stamps count as monitoring evidence only once agreement
+  is ≥ 95%; below that the gap is recorded and the shadow readback says so.
 
 ## Section 2 — The gate
 
-**Where:** `swingbot/core/scanning/qualify.py`, the pure post-scoring gate the
-live lanes and `scan_replay` both run. `QualifyContext` gains
-`intraday_trend: IntradayTrend | None = None` beside `regime_day`.
+**One decision function, two call sites.** The decision is a pure helper
+`intraday_gate.decide(direction, trend, mode, long_on, short_on) -> Decision`
+(`HOLD` / `PASS`, `would_hold`). It is called from both places that build
+plans:
 
-**Order:** a new step in `qualify_short_item` after the plan is attached
-(`_attach_plan` succeeded) and before the one-open-trade-per-ticker rule:
+1. `swingbot/core/scanning/qualify.py` `qualify_short_item` — the live SHORT
+   lane (`short_run.py`), `outlook_run.py`, and every lane of `scan_replay`.
+2. The live **base (long) lane** in `swingbot/core/scanning/scan_run.py`,
+   which does its own confirm, `attach_plan_v2` and requote loop and never
+   calls `qualify` — including `_rebuild_item` / requote.
 
-| Direction | Intraday state | Mode `on` | Mode `shadow` |
+A parity test runs one recorded scan through the live base lane and through
+`scan_replay`'s base lane with the same frames, trend and mode and asserts the
+same held/passed set (known-traps § live/replay gate parity).
+
+**Order:** after the plan is attached and before the one-open-trade-per-ticker
+rule, on both paths:
+
+| Direction | Intraday state | Mode `on`, direction enabled | Mode `shadow` (or `on`, direction not enabled) |
 |---|---|---|---|
-| bullish | `DOWN` | `Rejected(item, "intraday_trend", "intraday_trend_down")` | accept; stamp `would_hold=True` |
-| bearish | `UP` | `Rejected(item, "intraday_trend", "intraday_trend_up")` | accept; stamp `would_hold=True` |
+| bullish | `DOWN` | hold, reason `intraday_trend_down` | accept; stamp `would_hold=True` |
+| bearish | `UP` | hold, reason `intraday_trend_up` | accept; stamp `would_hold=True` |
 | any | `NEUTRAL`, `UNKNOWN`, `OFF_HOURS`, or `None` | accept | accept |
 
-**Defer without a queue.** A held-back setup is not stored. The scan reruns
-every 5 minutes; once SPY's confirmed state is no longer against the
-direction, the next scan that finds the setup issues it with a plan rebuilt
-from current prices. A setup that has run past entry or broken its stop no
-longer qualifies and is not issued. At 16:00 ET the state becomes
-`OFF_HOURS` and the gate stops acting.
+**Defer without a queue, by revoking the confirmation.** `confirm_or_update`
+(`infra/state.py`) returns True only on the scan where a value newly becomes
+confirmed; afterwards the same value returns False. So a held setup must give
+its confirmation back or it can never issue. A hold therefore calls the
+existing `_revoke` (restore the previous confirmed value) **and**
+`revoke_cluster_siblings`, exactly as a rejected plan does. The setup then
+re-confirms through `SIGNAL_CONFIRMATION_SCANS` on later scans and issues once
+SPY's confirmed state is no longer against it. Consequence, accepted: after a
+release the setup needs the normal confirmation scans again (with the default
+setting, minutes, not hours). A test pins "held, then SPY turns NEUTRAL, then
+the setup issues on the next confirming scan".
 
-**Confirmation progress is kept.** `_confirmed` has already counted the scan
-before the gate runs; the hold path never calls `_revoke`, so a held setup
-does not restart `SIGNAL_CONFIRMATION_SCANS`. A test pins this.
+**Re-issue on current prices.** The released plan is rebuilt from current
+prices and passes every normal plan check (R:R floor, stop rules, the 2%
+dollar-risk cap) like any new plan; a setup that ran past entry or broke its
+stop no longer qualifies. The alert shows the price it first qualified at
+next to the new entry ("first qualified 11:20 at 142.10, now 143.05").
+**Expiry and horizon run from the issue time**, not the first-qualified time,
+and the embed says so.
 
-**Funnel.** `"intraday_trend"` joins `_FUNNEL_STAGES` so the scan funnel and
-replay record held-back counts.
+**Funnel.** An `intraday_trend` funnel row is recorded **only when a verdict
+is a hold or a would-hold**, never for ordinary accepted items, so mode `off`
+stays byte-identical. `rejection_recorder.py` (rs and plan stages today)
+learns the new stage.
 
 **Mode switch.** `.env` `INTRADAY_TREND_MODE = off | shadow | on`, default
-`off`, in `swingbot/config.py` (section "Scanning & Session", hot-reloaded by
-SIGHUP like every field). Two direction booleans, `INTRADAY_TREND_LONG` and `INTRADAY_TREND_SHORT`
-(default false), say which directions mode `on` actually holds; in `on` a
-direction whose boolean is false behaves as `shadow`. `off`: the reader is not called, nothing stamped,
-behaviour byte-identical to today (pinned by a test over a recorded scan).
-`shadow` and `on` stamp every attached plan:
+`off`, plus `INTRADAY_TREND_LONG` and `INTRADAY_TREND_SHORT` (default false),
+in `swingbot/config.py` (section "Scanning & Session", hot-reloaded by SIGHUP).
+In `on`, a direction whose boolean is false behaves as `shadow`. `off`: the
+reader is not called, nothing stamped, behaviour byte-identical to today
+(pinned by a recorded-scan test on both call sites). `shadow` and `on` stamp
+every attached plan:
 
 ```
 plan.entry_context["intraday_trend"] = {"state": ..., "since": ..., "would_hold": bool,
                                         "vwap": ..., "ema_fast": ..., "ema_slow": ...}
 ```
 
-next to the existing `bear_regime` stamp (`planning/params.py`). The stamp is
-a new key in a JSON field, not a table shape change.
+next to the existing `bear_regime` stamp (`planning/params.py`). A new key in
+a JSON field, not a table shape change.
 
-**Longs and shorts are independent.** The short rule is a separate code path
-and a separate replay arm; nothing in the short path can change a long
-decision. A byte-identical long regression test runs with the short rule
-toggled.
+**Longs and shorts are independent.** The short rule is a separate branch of
+`decide` and a separate replay arm; a byte-identical long regression test runs
+with the short rule toggled.
+
+**Off-hours alerts are not gated.** The bot issues alerts pre-market and
+after-hours (e.g. 03:09 ET), and their resting orders fill at or soon after
+the open, inside the ungated opening window. The gate acts only on alerts
+issued during the session after 10:30 ET (normal day). Plan A's shadow
+readback reports the share of live alerts issued in that window.
 
 ## Section 3 — What the partner sees
 
@@ -168,17 +236,16 @@ toggled.
 revision (`schema-evolution.md`): `session_date` (date), `flipped_at`
 (timestamptz, the confirming bar's close), `from_state`, `to_state`,
 `spy_close`, `vwap`, `ema_fast`, `ema_slow`, `computed_at`, standard columns;
-primary key (`session_date`, `flipped_at`). Write-once rows. The scan writes a
-flip the first time it observes it (idempotent on the key); `off` writes
-nothing.
+primary key (`session_date`, `flipped_at`). Write-once rows, idempotent on the
+key; `off` writes nothing.
 
-**Held-back record.** Each hold (mode `on`) or would-hold (mode `shadow`) is
-recorded through the existing scan funnel/rejection path with ticker,
-direction, strategy, time and reason, so the site can list them and mark
-whether the same ticker+direction+strategy was issued later the same session.
-No new table for holds unless the plan's briefing shows the funnel path cannot
-carry these fields; if it cannot, the plan adds one write-once table
-`intraday_trend_holds` with the same Alembic discipline.
+**Held-back record.** Each hold (or would-hold in shadow) is recorded with
+ticker, direction, strategy, horizon, time, reason, sector and the
+first-qualified entry/stop, so the site can list holds, mark whether the same
+ticker+direction+strategy issued later that session, and the alert can show
+"first qualified at". If the funnel/rejection path cannot carry these fields,
+Plan A adds a write-once table `intraday_trend_holds` with the same Alembic
+discipline.
 
 **Site (bomeo-capital.com), phone, tablet and desktop together
 (`ui-design.md`):**
@@ -187,30 +254,39 @@ carry these fields; if it cannot, the plan adds one write-once table
   Grey for Neutral / Off hours / No data. Phone: arrow + time, full text on
   tap (44 px touch target).
 - **Today's flips** timeline card on the dashboard (10:30 Up → 11:15 Down →
-  14:30 Up); stacked list on phone; empty state "No flips yet today" and
-  "Market closed" off hours.
-- **Held back today** list: ticker, side, held at, issued later at (or "not
-  issued"); in shadow labelled "would have held back". Paged per the per-page
-  defaults; empty state stated.
+  14:30 Up); stacked list on phone; empty states "No flips yet today" and
+  "Market closed".
+- **Held back today** list: ticker, side, sector, held at, issued later at
+  (with first-qualified vs issued entry) or "not issued"; in shadow labelled
+  "would have held back". Paged per the per-page defaults; empty state stated.
 - API: one read endpoint under `swingbot/admin/api_v1/` returning the current
   state, today's flips and today's holds.
 
-**Alert embeds.** One line in every alert when mode is not `off`:
-"Intraday market: Up since 10:45 ET". In mode `on`, an alert issued after a
-hold of the same ticker+direction+strategy that session adds "held back
-11:20–14:35 while the market trend was down".
+**Alert embeds.** When mode is not `off`, every alert carries one line:
+"Intraday market: Up since 10:45 ET". An alert issued after a hold of the same
+ticker+direction+strategy that session adds "held back 11:20–14:35 while the
+market trend was down · first qualified at 142.10 · expiry counts from now".
 
-**Discord flip notices.** Each confirmed flip posts one line to the **simple
-channel** through the v197 notify queue (same route as `regime_notices`):
-"Market turned DOWN 11:15 ET — new longs on hold" / "Market turned UP 14:30
-ET — new shorts on hold" / "Market NEUTRAL 15:00 ET — no hold". Never the main
-alert channel. Shadow mode words it "would hold". Deduplicated by the flips
-table key, so a restart does not repost.
+**Discord flip notices** to the **simple channel** only, through the v197
+notify queue (same route as `regime_notices`), never the main alert channel.
+Each says what does *not* change:
+
+- "Market turned DOWN 11:15 ET — new long alerts on hold. Alerts already sent
+  and your resting orders are unchanged."
+- "Market turned UP 14:30 ET — new short alerts on hold. Alerts already sent
+  and your resting orders are unchanged."
+- "Market NEUTRAL 15:00 ET — no hold. Held setups may be re-issued at new
+  prices if they still qualify."
+
+Shadow mode words it "would hold". **Cap:** at most 3 flip notices per
+session; a 4th flip posts one line "Choppy session: N flips so far — details
+on the site" and later flips that session post nothing. Deduplicated by the
+flips table key, so a restart does not repost.
 
 ## Section 4 — Evidence: the intraday replay and the shot
 
-Turning the gate `on` requires all of the following, in order. Shadow mode may
-ship before any of it.
+Turning the gate `on` for a direction requires all of the following, in order.
+Shadow mode may ship before any of it.
 
 ### 4.1 Intraday replay mode
 
@@ -219,106 +295,255 @@ during the session is unreachable in it by construction. This spec adds a
 **cadence** to `ReplaySpec`: `daily` (default, unchanged, byte-identical) or
 `hourly`.
 
-- **Scan times:** each hourly bar close of the session, 7 per day (10:30,
-  11:30, 12:30, 13:30, 14:30, 15:30, 16:00 ET — the v162 hourly store is
-  09:30-anchored and its last bar is a half hour).
-- **Partial daily bar:** for each ticker, today's bar is rebuilt from the v162
-  15-minute store up to the scan time — open of the first RTH bar, max high,
-  min low, last close, summed volume — and appended to the as-of daily frame
-  (bars dated < today). The scenario's current price is the last closed
-  15-minute close.
-- **Intraday trend:** `classify` over SPY 15-minute bars closed by the scan
-  time.
-- **Fills:** `simulate_exit` starts from the alert time: 15-minute bars for
-  the rest of the alert session, then daily bars.
+- **Scan times:** the close of each hourly bar the v162 store actually holds
+  for that session, excluding the bar that ends at the session close (that
+  time is `OFF_HOURS`). Normal day: 10:30, 11:30, 12:30, 13:30, 14:30, 15:30
+  ET (6 scans); early-close day: 10:30, 11:30, 12:30.
+- **Every as-of input is taken at the scan time, not at day D's close.** The
+  stock, SPY, every sector ETF and the reference panel each get today's
+  partial daily bar rebuilt from the 15-minute store up to the scan time —
+  open of the first session bar, max high, min low, last close, summed
+  volume — appended to their bars dated < D. Regime (`get_regime`),
+  `regime2.regime_series`, breadth, sector frames, `rs_cache`, the opex tier,
+  `decision_now`, `issued_at` and the plan clock are all computed from those
+  partial frames and the scan time. The scenario's current price is the last
+  closed 15-minute close.
+- **Truncation test:** deleting every 15-minute bar after the scan time, for
+  every symbol, leaves that scan's output unchanged.
+- **Volume convention** (recorded in the pre-registration): the partial bar's
+  volume is session-only 15-minute volume; volume-ratio gates compare it with
+  full-day averages exactly as live does with the provider's partial row. A
+  reconciliation test compares the rebuilt partial bar with the live
+  provider's partial daily row on a recorded day and reports the gap.
+- **Fills — one walker across two resolutions.** The plan enters by the
+  bot's normal pending-entry rule, evaluated on 15-minute bars starting with
+  the first bar *after* the scan time. The exit walk runs over one
+  concatenated series: the remaining 15-minute bars of D, then daily bars
+  from D+1 (never D's final daily bar). Stop, TP1/scale-out and trailing state
+  carry across the switch because it is one walk. Same-bar ordering keeps the
+  existing conservative rule (stop before target). `max_holding_days` counts
+  sessions from D (the issue session). Frictions are applied once per fill.
+- **Open-ticker rule is intraday:** `_Lane.open_on` uses the exit time, so a
+  ticker stopped out at 11:00 may qualify again at a later scan the same day.
 - **Instrument conventions** recorded in the pre-registration:
-  `SIGNAL_CONFIRMATION_SCANS` counts hourly scans (live counts 5-minute scans);
-  the universe is tickers the v162 store covers on each date; no live price
-  beyond the last closed 15-minute bar; a setup held at one scan and found
-  again at a later one is a new decision on that later scan's prices.
-- **Checkpointing:** each finished year is persisted as it completes; a
-  restart skips finished years (`working-conventions.md` § Long runs must
-  checkpoint). Runs over a few minutes print a percent.
-- **Parity check:** with `INTRADAY_TREND_MODE=off`, a fixed small fixture
-  replays identically twice (determinism), and `daily` cadence output stays
-  byte-identical to today's.
+  `SIGNAL_CONFIRMATION_SCANS` counts hourly scans (live counts 5-minute
+  scans); no price beyond the last closed 15-minute bar; a setup held at one
+  scan and found again later is a new decision on that later scan's prices.
+- **Checkpointing with carried state:** each finished year persists its rows
+  **and** the lane state that spans years (confirmation store, `open_until`,
+  prior-open set). A restart restores that state and skips finished years. A
+  test compares a run resumed after year 1 with an uninterrupted run and
+  expects identical rows. Runs over a few minutes print a percent.
+- **Determinism:** with `INTRADAY_TREND_MODE=off`, a fixed fixture replays
+  identically twice, and `daily` cadence output stays byte-identical to
+  today's.
 
-### 4.2 Stage −1 reachability
+### 4.2 Universe, data and instrument
 
-On TRAIN (2020-01-01..2023-12-31), hourly cadence, gate off vs gate on, per
-arm (long, short): count trades removed, delayed (held then issued later on a
-different price) and unchanged. The arm is reachable only if removed +
-delayed ≥ the Stage 0 MDE precheck's minimum for that arm
-(`backtest-methodology.md` § Funnel stages). An unreachable arm is closed
-(`refused:unreachable`) and takes no shot.
+- **Data:** the PIT Alpaca store root `data/market_data_pit/`
+  (`history_store.store_root`), 15-minute, hourly and daily, warm-up from
+  2016-01-04. The pre-registration records the root, the manifest SHA-256s
+  (`pit_integrity` `manifest_sha256`) and the universe rule.
+- **Universe and horizons:** the full point-in-time universe the store covers
+  on each date × all 10 horizons (the methodology's sample width for stages
+  2–3).
+- **Instrument:** the hourly cadence is not `measure_arms.py`'s standard
+  producer, so the arms are submitted to `validate_component.py` with
+  `--bespoke-instrument` and the reason "hourly intraday cadence (v259)".
 
-### 4.3 The shot
+### 4.3 The funnel, stage by stage
 
-One pre-registered shot per reachable arm, frozen block written to
-`docs/superpowers/results/preregistration-ledger.jsonl` **before TRAIN is
-read**: the Section 1 constants, the Section 2 rule, cadence `hourly`,
-`data_source` = the v162 Alpaca store, warm-up from 2016-01-04, TRAIN
-2020-01-01..2023-12-31 for reachability and the Stage 0 precheck only (no
-parameter is tuned: every constant is frozen above), VALIDATION
-2024-01-01..2025-12-31 as the one budgeted run. The funnel and the v72
-acceptance gate (`backtest-methodology.md` § Acceptance gate) apply
-unchanged, with clause 6 (mechanism) evaluated on the held-back population.
-Long and short are separate ledger rows; a short result never changes the
-long decision.
+The pre-registration is written to
+`docs/superpowers/results/preregistration-ledger.jsonl` **before any TRAIN row
+is read**, with the § 1 constants, the § 2 rule, the § 4.1 conventions and the
+§ 4.2 data block. Two arms, long and short, each a separate ledger row; a
+short result never changes the long decision. **Looks:** 2 (2 arms × 1 cell);
+both rows record a BH q-value via `ledger_qvalues`
+(`swingbot/core/backtesting/instrument/stats.py`).
 
-**Outcome.** A failed arm is closed and never re-run with changed constants
-under this name. A passing arm licenses the partner to set
-`INTRADAY_TREND_MODE=on` with that direction's boolean
-(`INTRADAY_TREND_LONG` / `INTRADAY_TREND_SHORT`, Section 2) true. The live shadow stamps are
-monitoring only and never license the gate.
+| Stage | Window | What it decides |
+|---|---|---|
+| −1 reachability | the methodology's pilot (2018-06..2020-12, 10 tickers), hourly cadence | refused (`refused:unreachable`) if the gate changes zero outcomes; reports removed / delayed (held then issued on a different price) / unchanged counts |
+| 0 MDE precheck | TRAIN 2020-01-01..2023-12-31 | the TRAIN effect clears the methodology's MDE for the arm's N |
+| 1 plateau | TRAIN | no selection (one frozen cell). `plateau_report()` is satisfied by **disclosed neighbours** — EMA 8/21, 9/26 and `CONFIRM_BARS` 1 and 3 — run and reported, never selectable; an isolated peak on 9/21/2 fails the stage |
+| 2 walk-forward | fold-test years 2021, 2022, 2023 | the methodology's rule (≥ 2 of 3 folds improving, no fold worse than −1.0pp, ≥ 30 trades per fold) |
+| 3 validation | VALIDATION 2024-01-01..2025-12-31 | the one budgeted run; v72 acceptance gate |
+
+**Acceptance gate (v72) as written**, plus three pre-registered specifics:
+
+- **Clause 6 (mechanism)** is evaluated on the **removed** trades only
+  (held and never issued). Delayed trades are reported separately as a paired
+  re-pricing (ΔR per pair), not as a subset.
+- **Session clustering.** The gate holds every candidate in a direction at the
+  same time, so treatment is assigned per session. Beside clauses 1 and 2 the
+  results report a `week_cluster_bootstrap` interval (non-gating), and the
+  clause 5 permutation shuffles **SPY intraday-state labels across sessions**,
+  not labels across trades.
+- **Reported strata (non-gating):** gap days (|open − prior close| above the
+  ticker's 20-day median gap) vs other days; sector / beta bucket of held
+  trades vs retained, so a pass resting on index-like names while hurting
+  sector leaders is visible.
+
+### 4.4 Outcome
+
+A passing arm licenses the partner to set `INTRADAY_TREND_MODE=on` with that
+direction's boolean true. A failed arm is **closed**: reopening it needs a
+mechanism other than "defer new entries while SPY's 15-minute VWAP and EMA
+trend is confirmed against the direction" — a different grid, window,
+threshold or name is not a new mechanism (`backtest-methodology.md`
+§ Closed pre-registrations).
+
+**Live-book readback** (monitoring, licenses nothing): Plan A ships a report
+over shadow stamps — would-hold count per direction, outcomes of would-hold
+trades vs the rest, share of alerts issued inside the gated window, vendor
+agreement — printed next to the replay result so the backtest claim carries
+its live-book gap.
 
 ## Build order — two plans from this spec
 
 - **Plan A — reader, gate, shadow, surfaces.** `intraday_trend.py`, the live
-  SPY adapter, the `qualify.py` gate and config, the entry-context stamp, the
-  flips table and writer, the API endpoint, the header chip, flips timeline
-  and held-back list, the alert line, the simple-channel flip notices. Ships
-  with mode `shadow` recommended on production after merge (a `.env` change
-  through `mirror-prod`).
+  SPY adapter and vendor agreement check, `intraday_gate.decide` and both call
+  sites (qualify.py and the scan_run.py base lane) with the parity test, the
+  config fields, the entry-context stamp, the flips table and writer, the
+  hold record, the API endpoint, the header chip, flips timeline and
+  held-back list, the alert lines, the capped simple-channel flip notices,
+  the shadow readback report. Production then runs mode `shadow` (a `.env`
+  change through `mirror-prod`).
 - **Plan B — intraday replay and the shot.** The `hourly` cadence in
-  `scan_replay`, the partial-bar builder, the intraday fill walk, Stage −1
-  reachability, the frozen pre-registration, the validation shot, the
-  results doc, the methodology note recording the exemption ruling. Depends
-  on Plan A's `intraday_trend.py` and the gate in `qualify.py`; nothing else.
+  `scan_replay` with scan-time as-of inputs, the partial-bar builder, the
+  one-walker fill, intraday open-ticker rule, carried-state checkpoints, the
+  frozen pre-registration, stages −1 to 3, the results doc, the methodology
+  note recording the exemption ruling. Depends on Plan A's
+  `intraday_trend.py` and `intraday_gate.decide`; nothing else.
 
 ## Testing
 
 Every task updates the tests it affects and adds new ones, edge and empty
 cases included:
 
-- **Reader:** VWAP arithmetic and session reset; EMA warm-up across sessions;
-  raw state table; 2-bar confirmation including a 1-bar spike that must not
-  flip; opening window; off hours, weekend, holiday; stale feed; zero volume;
-  short history; an unclosed last bar changes nothing; `flips()` on a
-  recorded choppy session.
+- **Reader:** VWAP arithmetic and session reset; EMA over the fixed 10-session
+  window (10 vs 200 sessions equal); raw state table; 2-bar confirmation
+  including a 1-bar spike that must not flip; opening window; early close
+  (13:00) and holiday; off hours and weekend; stale feed; zero volume; short
+  history; tz-aware input raises; an unclosed last bar changes nothing;
+  `flips()` on a recorded choppy session.
+- **Adapter:** tz conversion; memo keyed by returned bar; fetch failure →
+  UNKNOWN; flips write-once under a revised bar.
 - **Gate:** long/DOWN held, short/UP held, NEUTRAL/UNKNOWN/OFF_HOURS/None
-  pass, shadow stamps without holding, `off` byte-identical, confirmation not
-  revoked on hold, funnel stage counted, long decisions byte-identical with
-  the short rule toggled.
+  pass; shadow stamps without holding; `on` with a direction disabled acts as
+  shadow; `off` byte-identical on both call sites; hold revokes the
+  confirmation and its cluster siblings, and the setup issues after release;
+  funnel row only on hold; live base lane vs replay base lane parity; long
+  decisions byte-identical with the short rule toggled.
 - **Storage and notices:** Alembic upgrade/downgrade, idempotent flip write,
-  notice dedup across restart, shadow wording.
+  notice dedup across restart, shadow wording, the 3-notice cap and the
+  "choppy session" line.
 - **Frontend:** chip, timeline and held-back list at phone, tablet and
-  desktop widths; empty and off-hours states.
-- **Replay:** partial-bar builder against hand-computed bars; fill walk
-  switches from 15-minute to daily bars; daily cadence byte-identical;
-  checkpoint resume skips finished years.
+  desktop widths; empty, off-hours and early-close states.
+- **Replay:** partial-bar builder against hand-computed bars for stock, SPY
+  and a sector ETF; truncation test; fill walk across the 15-minute → daily
+  switch with TP1 carried; daily cadence byte-identical; resumed vs
+  uninterrupted checkpoint parity; early-close scan list; intraday
+  open-ticker rule.
 
 ## Risks
 
 - **Whipsaw on choppy days.** Two-bar confirmation and the opening window
-  limit it; the flips table measures it live. Not tuned: constants are frozen
-  before evidence.
-- **Lost short-lived setups.** No queue means a setup that existed only while
-  SPY was against it is gone. Plan B's reachability counts removed vs delayed;
-  a queue is a follow-on spec only if removed dominates.
-- **Live/replay gap.** Live scans every 5 minutes, the replay every hour; the
-  replay can only under-count holds and releases. Recorded as an instrument
-  convention, not corrected.
-- **Partner's resting orders.** The gate holds the alert itself, so the
-  partner never places an order for a held setup; an already-issued alert is
-  never withdrawn.
+  limit it; the flips table measures it live; notices are capped. Constants
+  are frozen before evidence.
+- **Lost short-lived setups and re-confirmation delay.** No queue; a released
+  setup re-confirms through the normal scans. Stage −1 reports removed vs
+  delayed; a queue is a follow-on spec only if removed dominates.
+- **Gap-day lag.** EMAs lag VWAP after a gap; reported as a stratum, not
+  tuned.
+- **SPY vs sector decoupling.** A semis/AI leader can be held on an SPY-Down
+  read; reported by sector/beta bucket, not gated by sector.
+- **Live/replay gap.** Live scans every 5 minutes on Yahoo bars; the replay
+  every hour on Alpaca SIP bars. The replay can only under-count holds and
+  releases; vendor agreement is measured, not assumed.
+- **Off-hours alerts are ungated**, and they are a real share of live
+  alerts; the readback measures the share.
+- **Partner's resting orders.** The gate holds the alert itself, so no order
+  exists for a held setup; an already-issued alert is never withdrawn. A
+  re-issued alert can come late in the session when the partner is offline;
+  its expiry counts from its issue time.
+
+## Panel review
+
+Spec review 2026-11-30, three seats, serial. All findings applied unless
+marked otherwise.
+
+- quant-engineer [BLOCKING]: the live long lane builds plans in `scan_run.py`
+  and never calls `qualify.py`, so a gate there is a no-op for live longs --
+  applied: one `intraday_gate.decide`, two call sites, parity test (§ 2).
+- quant-engineer [BLOCKING]: `confirm_or_update` returns True only on the
+  confirming scan, so a held setup that keeps its confirmation never issues --
+  applied: hold revokes the confirmation and cluster siblings; release test
+  (§ 2).
+- quant-engineer [BLOCKING]: hourly replay built SPY/sector/regime/breadth/RS/
+  clock from day D's completed bar (lookahead) -- applied: every as-of input
+  at scan time, truncation test (§ 4.1).
+- quant-engineer [BLOCKING]: per-year checkpoint dropped lane state spanning
+  years -- applied: state persisted with each year, resume parity test
+  (§ 4.1).
+- quant-engineer [BLOCKING]: live 15-minute bars are Yahoo, not Alpaca --
+  applied: stated, Alpaca 15-min path rejected for its delay, vendor
+  agreement check gates the shadow evidence (§ 1 Live input).
+- quant-engineer: new funnel stage would add rows for accepted items in mode
+  `off` -- applied: row only on hold; rejection_recorder learns the stage.
+- quant-engineer: EMA seed depends on frame length -- applied: fixed
+  10-session window inside `classify`, equality test.
+- quant-engineer: adapter memo key, timezone, revisions -- applied (§ 1 Live
+  input).
+- quant-engineer: partial-bar volume vs full-day averages -- applied: volume
+  convention pre-registered, reconciliation test.
+- quant-engineer: 15-minute → daily fill walk unspecified -- applied: one
+  walker, entry from the bar after the scan, D+1 daily, holding days from D,
+  frictions once.
+- quant-engineer: fixed scan times break on early closes; 16:00 boundary;
+  day-granular open-ticker rule -- applied: scan times from stored bars,
+  close bar excluded as OFF_HOURS, exit-time open rule.
+- quant-engineer: `data_source` root and hashes unnamed -- applied: PIT root,
+  manifest SHA-256s, universe rule in the frozen block.
+- quant-researcher: shot skipped Stages 1 and 2 -- applied: § 4.3 lists −1
+  to 3 with windows.
+- quant-researcher: Stage −1 rule mixed counts with the MDE and used the wrong
+  window -- applied: methodology pilot window and zero-change rule; power left
+  to Stage 0.
+- quant-researcher: clause 6 on a deferral is not a subset -- applied:
+  removed trades only; delayed reported as paired re-pricing.
+- quant-researcher: per-session treatment, ticker-cluster resampling --
+  applied: non-gating `week_cluster_bootstrap`, permutation over session
+  labels.
+- quant-researcher: plateau stage with one frozen cell -- applied: disclosed
+  neighbours, never selectable.
+- quant-researcher: "under this name" implied a rename reopens it -- applied:
+  closed-mechanism wording (§ 4.4).
+- quant-researcher: looks and BH family not counted -- applied: 2 looks,
+  `ledger_qvalues`.
+- quant-researcher: universe/horizons/instrument not tied to the methodology
+  -- applied: full PIT universe × 10 horizons, `--bespoke-instrument` (§ 4.2).
+- quant-researcher: no stated prediction; anecdote unsourced -- applied:
+  Prediction paragraph; anecdote labelled and sourced.
+- quant-researcher: no live-book readback pre-registered -- applied (§ 4.4).
+- quant-researcher: lookahead/parity questions belong to quant-engineer --
+  noted; covered by that seat's findings.
+- veteran-trader: off-hours alerts are ungated and their fills land in the
+  ungated opening window -- applied: stated in § 2 and Risks; readback
+  measures the share.
+- veteran-trader: flip notices silent on issued alerts and resting orders --
+  applied: wording says what does not change; NEUTRAL line explains
+  re-issue.
+- veteran-trader: re-issued alert hides the price move -- applied: normal plan
+  checks on current prices, "first qualified at" shown.
+- veteran-trader: hard-coded 09:30-16:00 and early closes -- applied: session
+  hours from `session.py`, early-close tests and replay scan list.
+- veteran-trader: gap-day lag -- applied: documented, gap-day stratum
+  reported.
+- veteran-trader: SPY vs sector decoupling -- applied: sector/beta stratum
+  reported, sector stored on holds.
+- veteran-trader: flip notice volume -- applied: 3-notice cap plus one
+  "choppy session" line. Per-hold lines in the simple channel during shadow --
+  rejected: adds the noise the cap removes; holds are on the site.
+- veteran-trader: late re-issue expiry -- applied: expiry from issue time,
+  stated in the embed.
