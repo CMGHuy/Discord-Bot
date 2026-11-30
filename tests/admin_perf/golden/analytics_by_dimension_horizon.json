@@ -1,0 +1,44 @@
+{
+ "as_of": "2026-11-03",
+ "fx_missing_count": 0,
+ "min_cell_n": 20,
+ "n": 6,
+ "rows": [
+  {
+   "avg_loss_r": null,
+   "avg_win_r": null,
+   "exp_r": null,
+   "key": "2w",
+   "losses": 1,
+   "max_drawdown_r": 0.8,
+   "n": 1,
+   "profit_factor": null,
+   "total_pnl": -40.0,
+   "total_r": -0.8,
+   "win_rate": null,
+   "wins": 0
+  },
+  {
+   "avg_loss_r": null,
+   "avg_win_r": null,
+   "exp_r": null,
+   "key": "4w",
+   "losses": 1,
+   "max_drawdown_r": 0.6000000000000001,
+   "n": 5,
+   "profit_factor": null,
+   "total_pnl": 249.46,
+   "total_r": 4.2,
+   "win_rate": null,
+   "wins": 4
+  }
+ ],
+ "scope": {
+  "direction": null,
+  "from": null,
+  "horizon": null,
+  "ledger": "main",
+  "strategy": null,
+  "to": null
+ }
+}

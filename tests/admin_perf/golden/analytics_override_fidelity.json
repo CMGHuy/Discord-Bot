@@ -1,0 +1,59 @@
+{
+ "asof": "2026-11-03",
+ "currency_symbol": "\u20ac",
+ "engine_flags": {
+  "runner_structure_exit": "off",
+  "stall_exit_enabled": false
+ },
+ "rows": [],
+ "summary": {
+  "approx_n": 0,
+  "bulk_dates": {},
+  "bulk_n": 0,
+  "counted_n": 0,
+  "helped": 0,
+  "hurt": 0,
+  "n_by_status": {
+   "ambiguous": 0,
+   "open": 0,
+   "parity_mismatch": 0,
+   "resolved": 0,
+   "split_affected": 0,
+   "stale": 0,
+   "unreplayable": 0,
+   "unstamped": 0
+  },
+  "neutral": 0,
+  "splits": {
+   "direction": {},
+   "horizon": {},
+   "state_at_close": {}
+  },
+  "sum_delta_r": 0,
+  "sum_delta_r_gross": 0,
+  "sum_delta_usd": 0,
+  "usd_missing_n": 0
+ },
+ "verdict": {
+  "bar_close_n": 0,
+  "ci": null,
+  "evaluable": false,
+  "excluded_share": 0.0,
+  "mean_delta_r": null,
+  "mean_delta_r_gross": null,
+  "n": 0,
+  "needed": 30,
+  "open_n": 0,
+  "recorded": false,
+  "recorded_on": null,
+  "state": "WAITING",
+  "sum_delta_r": null,
+  "sum_delta_usd": null,
+  "waiting_on": [
+   "count",
+   "weeks"
+  ],
+  "week_floor": 10,
+  "weeks": 0
+ }
+}

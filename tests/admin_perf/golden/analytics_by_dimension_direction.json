@@ -1,0 +1,30 @@
+{
+ "as_of": "2026-11-03",
+ "fx_missing_count": 0,
+ "min_cell_n": 20,
+ "n": 6,
+ "rows": [
+  {
+   "avg_loss_r": null,
+   "avg_win_r": null,
+   "exp_r": null,
+   "key": "bullish",
+   "losses": 2,
+   "max_drawdown_r": 0.8,
+   "n": 6,
+   "profit_factor": null,
+   "total_pnl": 209.46,
+   "total_r": 3.4,
+   "win_rate": null,
+   "wins": 4
+  }
+ ],
+ "scope": {
+  "direction": null,
+  "from": null,
+  "horizon": null,
+  "ledger": "main",
+  "strategy": null,
+  "to": null
+ }
+}
