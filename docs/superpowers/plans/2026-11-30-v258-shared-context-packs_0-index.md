@@ -62,7 +62,7 @@ half or the execution half on its own. Expected effect: 4-8% of total spend.
 | 2b | `2026-11-30-v258-shared-context-packs_2b-refs-lint.md` | V258-9..V258-11 | `context_refs.py`: web symbols, checks; the lint |
 | 3 | `2026-11-30-v258-shared-context-packs_3-context-pack.md` | V258-12..V258-14 (with V258-13b) | `context_pack.py`: excerpts, `task`, part sections |
 | 3b | `2026-11-30-v258-shared-context-packs_3b-findings-budget.md` | V258-15, V258-16 | `context_pack.py`: findings, budget, `part` |
-| 4 | `2026-11-30-v258-shared-context-packs_4-handoff.md` | V258-17..V258-19 | `task_handoff.py` |
+| 4 | `2026-11-30-v258-shared-context-packs_4-handoff.md` | V258-17..V258-19 (with V258-19b) | `task_handoff.py` |
 | 5 | `2026-11-30-v258-shared-context-packs_5-wording.md` | V258-20..V258-26 | agents, skills, docs, Codex mirror |
 
 ## Global Constraints
@@ -209,7 +209,7 @@ class Plan(NamedTuple):                # V258-13
 def main_checkout(start: Path) -> Path
 def load_plan(index: Path, main_root: Path) -> Plan  # PackError: no index, no or malformed refs, no spec
 def task_text(plan: Plan, task_id: str, root: Path) -> str   # PackError on an unknown id; "" when nothing resolved
-def main(argv: list[str] | None = None) -> int       # V258-13 wires `task`, V258-16 wires `part`
+def main(argv: list[str] | None = None) -> int       # V258-13b wires `task`, V258-16 wires `part`
 
 class Section(NamedTuple):             # V258-14
     name: str; body: str; pointer: str # pointer replaces the body when the budget shrinks it
@@ -258,7 +258,7 @@ The spec's two reverts must be possible as one commit each, so the tasks that
 would revert carry a tag at the end of their commit subject:
 
 - `[ctx-writing]`: V258-23 only.
-- `[ctx-execution]`: V258-19 and V258-24.
+- `[ctx-execution]`: V258-19, V258-19b and V258-24.
 - `[ctx-refs]`: V258-11 and V258-22.
 
 A tagged commit contains nothing else. V258-17 and V258-18 are untagged: the
@@ -273,8 +273,8 @@ Every edge is real:
 - V258-4 → V258-5: the baseline needs the finished script. V258-5 → everything in part 5: no wording changes before the baseline.
 - V258-6 → 7 → 8 → 9 → 10: one file, `context_refs.py`. V258-10 → V258-11: the lint calls `check_grammar` and `check_resolution`.
 - V258-10 → V258-12 → 13 → 14 → 15 → 16: one file, `context_pack.py`, on the leaf.
-- V258-17 → 18 → 19: one file, `task_handoff.py`. V258-13 → V258-19: it runs the `task` command.
-- V258-20 → 21..26: the AGENTS.md room is made before any mirror line is added. V258-11 → V258-22, V258-16 → V258-23, V258-19 → V258-24: wording names shipped commands. V258-22 and V258-23 both edit `plan-writer.md` and `skills-tools.md`; V258-25 and V258-26 both edit `close-out/SKILL.md`.
+- V258-17 → 18 → 19 → 19b: one file, `task_handoff.py`. V258-13b → V258-19 and 19b: they run the `task` command. V258-19b → V258-24: the wording describes it.
+- V258-20 → 21..26: the AGENTS.md room is made before any mirror line is added. V258-11 → V258-22, V258-16 → V258-23, V258-19b → V258-24: wording names shipped commands. V258-22 and V258-23 both edit `plan-writer.md` and `skills-tools.md`; V258-25 and V258-26 both edit `close-out/SKILL.md`.
 
 Part files may be **written** in pairs: 1+2 (2b was cut from 2), 3+4, then 5.
 
@@ -302,7 +302,8 @@ Part files may be **written** in pairs: 1+2 (2b was cut from 2), 3+4, then 5.
 | V258-16 | Part budget, shrink order and the `part` command | 3b | sonnet | M `scripts/dev/context_pack.py`, C `tests/dev/test_context_pack_budget.py` | `part_text`; `main` gains `part` |
 | V258-17 | Fence-aware slots, guard on Preflight alone | 4 | sonnet | M `scripts/dev/task_handoff.py`, C `tests/dev/test_task_handoff_slots.py` | `section_bounds`, `slot_open` |
 | V258-18 | `Code starts at line <n>` in Environment | 4 | sonnet | M `scripts/dev/task_handoff.py`, M `tests/dev/test_task_handoff_slots.py` (created by V258-17), M `tests/scripts/test_task_handoff_render.py` | the Environment line `- Code starts at line <n>` |
-| V258-19 | Fill Code from the `task` command, with the fallback line | 4 | sonnet | M `scripts/dev/task_handoff.py`, C `tests/dev/test_task_handoff_code.py`, M `tests/scripts/test_task_handoff_cli.py`, M `tests/scripts/test_task_handoff_render.py` | `CONTEXT_PACK`, `CTX_TIMEOUT_S`, `code_body`, `Built`, `build_handoff` |
+| V258-19 | Code body from the `task` command | 4 | sonnet | M `scripts/dev/task_handoff.py`, C `tests/dev/test_task_handoff_code.py`, M `tests/scripts/test_task_handoff_render.py` | `CONTEXT_PACK`, `CTX_TIMEOUT_S`, `code_body` |
+| V258-19b | Build the handoff with Code, print the fallback line | 4 | sonnet | M `scripts/dev/task_handoff.py`, M `tests/dev/test_task_handoff_code.py` (created by V258-19), M `tests/scripts/test_task_handoff_cli.py` | `Built`, `build_handoff` |
 | V258-20 | AGENTS.md under its cap, pinned by a test | 5 | sonnet | M `AGENTS.md`, C `tests/dev/test_agents_md_size.py` | AGENTS.md at or under 31,500 bytes, leaving room for V258-22..26; the test pins 32,768 |
 | V258-21 | Brief section headings, pinned | 5 | haiku | M `.claude/agents/plan-briefer.md`, M `.codex/agents/plan-briefer.toml`, C `tests/dev/test_context_wording.py` | headings `## 1. Files to change`, `## 2. Signatures`, `## 3. Excerpts`, `## 4. Test patterns`, `## 5. Symbols`, `## 6. Traps` |
 | V258-22 | Index authors Context refs; controller runs `--resolve-refs` | 5 | sonnet | M `.claude/agents/plan-writer.md`, M `.codex/agents/plan-writer.toml`, M `docs/claude/document-conventions.md`, M `docs/claude/skills-tools.md`, M `AGENTS.md`, C `tests/dev/test_context_wording_refs.py` | refs grammar section in `document-conventions.md` |
@@ -319,10 +320,10 @@ Task notes the writers must honour:
 - **V258-7.** Containment is checked after resolving symlinks; normalisation turns backslashes to `/` first, so `C:\x`, `\\host\x`, `/x` and `a\..\..\x` are all refused.
 - **V258-10.** `brief_section` needs no word of the brief's other sections; a missing one returns None and the pack lists it under Unresolved.
 - **V258-11.** `main` strips `--resolve-refs` wherever it stands, then requires exactly one file. The one-argument call and `__doc__.strip().splitlines()[3]` as the usage line keep working, and the usage line names the flag. A failed `context_refs` import is one problem line; every other check still runs (test by copying `plan_lint.py` alone to a temporary folder).
-- **V258-13.** A malformed refs block is exit 2, with the first problem as the reason. `task` never reads the brief.
+- **V258-13, V258-13b.** A malformed refs block is exit 2, with the first problem as the reason. `task` never reads the brief.
 - **V258-14.** Order: Global Constraints; this part's ledger rows; ledger rows of their `needs:`; the named spec sections; the brief's Test patterns and Traps; Findings; Code; Unresolved; Over budget. A `<id>b` ledger row without its own refs row belongs to `<id>`'s part. Findings stays an empty slot until V258-15.
 - **V258-17.** An unclosed fence or missing section makes `slot_open` False, so the guard refuses rather than overwrites.
-- **V258-19.** The subprocess gets the plan's index (`plan_files(...)[0]`), the task id and `--root <worktree>`, run with `sys.executable`. Non-zero exit, crash, missing script, empty output and timeout all give the marker and a one-line reason. `build_handoff`'s only caller is `main`.
+- **V258-19, V258-19b.** The subprocess gets the plan's index (`plan_files(...)[0]`), the task id and `--root <worktree>`, run with `sys.executable`. Non-zero exit, crash, missing script, empty output and timeout all give the marker and a one-line reason. `build_handoff`'s only caller is `main`.
 - **V258-20.** Nothing leaves AGENTS.md if `sync_codex._missing_mentions` or a test needs it; list each condensed passage in the commit body.
 - **V258-23.** Wording only: pack first, spec/brief/index only for a named gap, batched lookups, the findings line and file, `## Handoff` still read, no-pack fallback, controller builds both packs of a pair before dispatch and logs `CTX-FALLBACK`. Its hunks stay separate from V258-22's by unchanged lines, in every shared file, so each reverts cleanly.
 - **V258-24.** Same separation from V258-22 and V258-23 in `skills-tools.md` and `AGENTS.md`.
@@ -336,7 +337,7 @@ Task notes the writers must honour:
 | § 2 scripts | V258-6..V258-10, V258-12..V258-16 |
 | § 3 findings | V258-15, V258-23 |
 | § 4 writing flow | V258-21, V258-22, V258-23 |
-| § 5 execution flow | V258-17, V258-18, V258-19, V258-24 |
+| § 5 execution flow | V258-17, V258-18, V258-19, V258-19b, V258-24 |
 | § 6 measurement | V258-1..V258-4 |
 | § Proof baseline | V258-5 |
 | § Proof, two plans and reverts | `## Proof readback` below (after merge) |
@@ -352,7 +353,7 @@ written **and executed**. The controller of that plan's close-out does it.
 3. Pass `--plan <base>` once per plan, so every row and measures A-D cover those two plans only. Record beside the baseline: A `mode=part` `lookups_per_run`; B the writers' `repeated_share` (with `pack_reread_share` and `doc_reads_per_run`); C writer lint failures and `BLOCKED:` per plan; D tasks with a fix round and implementer `BLOCKED:` per plan. Also record the number of `CTX-FALLBACK` lines for the two plans (grep them in `.superpowers/sdd/progress.md`) and findings lines per part (count them before `/close-out` removes the ctx folder).
 4. Verdict: A passes at 25% or more below baseline; B passes lower; C and D pass when not higher. No second look at a missed target and no changed window.
 5. **A or C fails → writing revert, one commit:** `git revert --no-commit` the `[ctx-writing]` commit, run `sync_codex.py`, keep AGENTS.md under its cap, commit. Refs and their lint stay.
-6. **D fails → execution revert, one commit:** `git revert --no-commit` both `[ctx-execution]` commits, newest first; the slot matching and the Code line number stay.
+6. **D fails → execution revert, one commit:** `git revert --no-commit` all three `[ctx-execution]` commits (V258-19, 19b, 24), newest first; the slot matching and the Code line number stay.
 7. **Both → also** revert the two `[ctx-refs]` commits in the same way.
 8. B alone failing reverts nothing; record it. Commit the Results either way and tell the partner the verdict.
 
@@ -362,7 +363,7 @@ written **and executed**. The controller of that plan's close-out does it.
 2. A defect in `context_pack.py` cannot stop `task_handoff.py`, `agent_cost.py` or the other lint checks (V258-11, V258-19).
 3. The baseline counts exactly what the readback will count (V258-1..V258-5).
 4. A filled Preflight is never overwritten, whatever the task text or excerpts quote (V258-17).
-5. The three tags hold only what their revert removes (V258-11, V258-19, V258-22..V258-24).
+5. The three tags hold only what their revert removes (V258-11, V258-19, V258-19b, V258-22..V258-24).
 
 ## Handoff
 
@@ -392,3 +393,7 @@ Controller, after part 1 (2026-11-30):
 - V258-9 resolves TS declarations only at the start of a line; a class written inline on one line (`ui/heat-grid.ts`, `ui/small-multiples.ts`) comes out Unresolved. Accepted: never a guess.
 - The 5 symlink tests of V258-7 skip on Windows; CI must show them run, not skipped.
 - Part 3: V258-13 was split (13b) and V258-15, V258-16 live in `_3b`. V258-19 depends on V258-13b. `context_pack.py` prints its reason on stderr as `context_pack: <reason>` (exits 2, 3) and excerpts on stdout as UTF-8 bytes.
+- Part 4: V258-19 was split (19b); both carry `[ctx-execution]`, so that revert is three commits.
+- V258-24: after its slot edits `/task-brief` updates `Code starts at line <n>` (spec § 5). "Change nothing else" and "exactly two things" get that one exception, test included.
+- V258-19 also falls back on an unfenced `## ` line or an unclosed fence in the output. Accepted.
+- V258-19b's end-to-end test has not been run against part 3's code; its implementer must see it pass, not skip.
