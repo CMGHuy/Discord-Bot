@@ -134,7 +134,6 @@ def test_comment_inside_a_code_fence_does_not_end_the_task(tmp_path):
     assert "Task V900-1 is 25.1 KB (cap 20 KB)" in out
 
 
-LEDGER_CAP_MSG = "tasks (cap 20) -- split the spec"
 NO_LEDGER_HEADER = HEADER.split("## Task ledger")[0]
 
 
@@ -151,32 +150,31 @@ def _tasks(ids: list[str]) -> str:
     return "".join(TASK.format(id=task_id) for task_id in ids)
 
 
-def test_twenty_ledger_rows_pass(tmp_path):
-    body = _ledger_header(_ids(20)) + _tasks(_ids(20))
+@pytest.mark.parametrize("count", [20, 21, 60])
+def test_any_number_of_ledger_rows_passes(tmp_path, count):
+    body = _ledger_header(_ids(count)) + _tasks(_ids(count))
     code, out = _lint(tmp_path, {"2026-10-09-v900-demo.md": body})
     assert code == 0, out
 
 
-def test_twenty_one_ledger_rows_fail(tmp_path):
-    body = _ledger_header(_ids(21)) + _tasks(_ids(21))
-    code, out = _lint(tmp_path, {"2026-10-09-v900-demo.md": body})
-    assert code == 1
-    assert "ledger: 21 tasks (cap 20) -- split the spec" in out
-
-
-def test_a_b_split_row_counts_toward_the_cap(tmp_path):
-    ids = _ids(20) + ["V900-4b"]
+def test_a_b_split_row_past_twenty_passes(tmp_path):
+    ids = _ids(20) + ["V900-20b"]
     body = _ledger_header(ids) + _tasks(ids)
     code, out = _lint(tmp_path, {"2026-10-09-v900-demo.md": body})
-    assert code == 1
-    assert "ledger: 21 tasks (cap 20)" in out
+    assert code == 0, out
 
 
-def test_twenty_one_headings_without_a_ledger_fail(tmp_path):
+def test_many_headings_without_a_ledger_pass(tmp_path):
     body = NO_LEDGER_HEADER + _tasks(_ids(21))
     code, out = _lint(tmp_path, {"2026-10-09-v900-demo.md": body})
+    assert code == 0, out
+
+
+def test_many_tasks_do_not_lift_the_file_cap(tmp_path):
+    body = _ledger_header(_ids(21)) + _tasks(_ids(21)) + "line\n" * 1500
+    code, out = _lint(tmp_path, {"2026-10-09-v900-demo.md": body})
     assert code == 1
-    assert "ledger: 21 tasks (cap 20) -- split the spec" in out
+    assert "(cap 1500)" in out
 
 
 @pytest.mark.parametrize("name, checked", [
@@ -184,12 +182,11 @@ def test_twenty_one_headings_without_a_ledger_fail(tmp_path):
     ("2026-10-09-v197-demo.md", True),
     ("2026-10-09-demo.md", False),
 ])
-def test_caps_apply_only_above_v196(tmp_path, name, checked):
+def test_task_size_cap_applies_only_above_v196(tmp_path, name, checked):
     ids = _ids(21)
     body = _ledger_header(ids) + _sized_task("V900-1", 20_001) + _tasks(ids[1:])
     _code, out = _lint(tmp_path, {name: body})
     assert ("Task V900-1 is 20.0 KB (cap 20 KB)" in out) is checked, out
-    assert (LEDGER_CAP_MSG in out) is checked, out
 
 
 def _load_plan_lint():
@@ -200,11 +197,11 @@ def _load_plan_lint():
 
 
 def test_committed_v195_plan_is_never_capped():
-    """v195 (37 tasks, tasks up to 45 KB) predates the caps: the version gate holds."""
+    """v195 (37 tasks, tasks up to 45 KB) predates the task-size cap: the version gate holds."""
     name = "2026-10-25-v195-graphite-frontend-redesign_0-index.md"
     index = next((ROOT / "docs" / "superpowers" / "plans").rglob(name), None)
     assert index is not None, f"{name} not found under docs/superpowers/plans"
     plan_lint = _load_plan_lint()
     assert len(plan_lint.ledger_ids(index.read_text(encoding="utf-8"))) > 20
     problems = plan_lint.lint(index)
-    assert not [p for p in problems if "(cap 20 KB)" in p or LEDGER_CAP_MSG in p], problems
+    assert not [p for p in problems if "(cap 20 KB)" in p], problems
