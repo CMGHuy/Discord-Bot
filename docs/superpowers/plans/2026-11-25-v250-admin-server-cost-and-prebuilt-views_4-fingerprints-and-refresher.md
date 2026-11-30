@@ -21,6 +21,8 @@ Three decisions this part takes inside the ledger's contracts (recorded for the 
 
 **Model:** opus — one SQL statement carries the whole Phase B exactness guarantee.
 
+**Review amendment (V250-11 task review, 2026-11-30):** done at `c87aa944`, tests in `tests/admin_snapshots/`; not re-run. The fixes are V250-11b and V250-11c (Part 4b); spec § B7.14, Handoff 24.
+
 **Files:**
 - Create: `swingbot/core/analytics/fingerprints.py`
 - Modify: `swingbot/config.py` (Field after `ADMIN_STORE_SNAPSHOT` ~:1078; options dict ~:1832; `_MODE_FALLBACK` ~:1839)
@@ -379,7 +381,7 @@ git commit -m "feat(v250): one-statement fingerprints over the inputs of prebuil
 - Test: `tests/admin_snapshots/test_build_analytics.py` (modify), `tests/admin_snapshots/test_prebuilt_views.py` (create), `tests/admin_snapshots/test_fingerprint_coverage.py` (create)
 
 **Interfaces:**
-- Consumes: V250-11 `fingerprints`; V250-8/9 `view_bodies` bodies; V250-10 `dashboard_ledger.ledger_blocks/LEDGER_MODES`; existing `page_bodies.performance_body/equity_curve_body`, `admin_snapshots.SnapshotResult/build_inputs/_ledger_inputs/_now`, `read_memo.scope()`.
+- Consumes: V250-11/11b/11c `fingerprints` (`FINGERPRINTS` includes `open_trades`); V250-8/9 `view_bodies` bodies; V250-10 `dashboard_ledger.ledger_blocks/LEDGER_MODES`; existing `page_bodies.performance_body/equity_curve_body`, `admin_snapshots.SnapshotResult/build_inputs/_ledger_inputs/_now`, `read_memo.scope()`.
 - Produces (ledger contract; V250-13..17 rely on it):
   - `ViewSpec(key: str, route: str, variant: str, inputs: frozenset[str], build: Callable[[], dict], cost_rank: int, scope: BookScope | None)`, frozen; `build` is `field(compare=False)`.
   - `views() -> list[ViewSpec]` — cheapest first (stable sort on `cost_rank`); `[]` when `prebuilt_on()` is false; only routes in `admin_snapshots.SNAPSHOT_ROUTES`.
@@ -399,10 +401,12 @@ The registry (Handoff 8 keys; inputs are spec § B1 per view, Handoff 18 builder
 | `analytics.exit_quality` | `""` | `BookScope()` | trades, journal | `view_bodies.exit_quality_body` | 50 |
 | `analytics.equity_curve` | `<ledger>` → `analytics.equity_curve:<ledger>` | `BookScope(ledger=l)` | trades, account, fx | `partial(page_bodies.equity_curve_body, scope)` | 60 |
 | `analytics.equity_curve` | `<ledger>:<preset>` | `preset_scope(l, p, day)` | + berlin_date | same | 61 |
-| `analytics.performance` | `<ledger>` | `BookScope(ledger=l)` | trades, account, fx | `partial(page_bodies.performance_body, scope)` | 70 |
+| `analytics.performance` | `<ledger>` | `BookScope(ledger=l)` | trades, open_trades, account, fx | `partial(page_bodies.performance_body, scope)` | 70 |
 | `analytics.performance` | `<ledger>:<preset>` | `preset_scope(l, p, day)` | + berlin_date | same | 71 |
 | `analytics.variance_band` | `""` | `None` | trades | `view_bodies.variance_band_body` | 80 |
-| `analytics.cancel_precision` | `""` (only if `CANCEL_PRECISION_PREBUILT`) | `None` | plans, bars | `_cancel_precision` | 90 |
+| `analytics.cancel_precision` | `""` (only if `CANCEL_PRECISION_PREBUILT`) | `None` | plans, bars, account | `_cancel_precision` | 90 |
+
+Review amendment (2026-11-30): performance declares `open_trades`, cancel-precision `account`; V250-12b adds the FX-memo reset and the tests (Part 4b, Handoff 24).
 
 Ledgers: `scope.LEDGERS`; presets: `admin_refresh.PRESETS`; `day = fx_convert.berlin_today()` once per `views()` call. `preset_scope(ledger, preset, day) -> BookScope`: `30d` → `start = day - 29 days`, `90d` → `day - 89 days`, `ytd` → `f"{day.year}-01-01"`; `end = day.isoformat()` (the SPA's `presetRange` arithmetic). `by_dimension:strategy` declares `berlin_date` because badge decay is date-relative (`registry.decay_for`). `_cancel_precision()` returns `view_bodies.cancel_precision_body(generated_at=admin_snapshots._now().isoformat())`.
 
@@ -455,7 +459,8 @@ def test_registry_holds_exactly_the_spec_views_cheapest_first():
     assert all(ar.is_snapshot_key(s.key) and s.inputs <= set(fp.FINGERPRINTS) for s in specs)
     by_key = {s.key: s for s in specs}
     assert by_key["analytics.by_dimension:strategy"].inputs == {"trades", "fx", "plans", "berlin_date"}
-    assert by_key["analytics.performance:weak:30d"].inputs == {"trades", "account", "fx", "berlin_date"}
+    assert by_key["analytics.performance:weak:30d"].inputs == {"trades", "open_trades", "account", "fx",
+                                                               "berlin_date"}
     assert by_key["dashboard.ledger:today"].scope is None
 
 
@@ -906,7 +911,7 @@ def _log_prebuilt(key: str, box: dict, outcome: str) -> None:
 
 - [ ] **Step 6: Run the tests to verify they pass**
 
-Run: `python scripts/dev/testrun.py file tests/admin_snapshots/test_bars_signature.py`, `python scripts/dev/testrun.py file tests/admin_snapshots/test_snapshot_worker.py`, `python scripts/dev/testrun.py file tests/analytics/test_fingerprints_db.py`
+Run: `python scripts/dev/testrun.py file tests/admin_snapshots/test_bars_signature.py`, `python scripts/dev/testrun.py file tests/admin_snapshots/test_snapshot_worker.py`, `python scripts/dev/testrun.py file tests/admin_snapshots/test_fingerprints_db.py`
 Expected: PASS (the earlier worker tests unchanged). `python scripts/dev/complexity_gate.py` passes (`_run_one` and `_finish` well under 15).
 
 - [ ] **Step 7: Commit**

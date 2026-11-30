@@ -208,6 +208,11 @@ Dashboard's lifecycle counts (PENDING/ACTIVE/PARTIAL) are open state. They
 move into the live overlay, computed per request from the request-memoised
 load (cheap counts), never stored.
 
+**Amended after the V250-11 task review (2026-11-30), § B7.14 overrides the
+list above:** open trades get their own narrow fingerprint, `fx` also
+carries the account currency and every FX column a lookup reads, and
+projections merge like the stores read.
+
 Each view declares which fingerprints it depends on; a test per view
 asserts that mutating each declared input changes the key and that mutating
 an undeclared input does not change the body (the coverage check behind the
@@ -411,6 +416,44 @@ approved design.
     timeout); `/risk`'s `_cached` is the starting shape, not reused as is.
 13. `test_conditional_routes.py` pins the ETag route set exactly; B4 extends
     that set in the same commit.
+14. **Corrections after the V250-11 task review (2026-11-30; partner:
+    "Fingerprint those fields", "Apply all").** The review reproduced, in a
+    test database, figures that changed while no fingerprint moved. These
+    override B1 and B6 where they differ.
+    - **Open trades.** `performance_body` reads open trades: `totals.total`
+      and `relocated.wins`/`losses` count every banked leg of an open trade
+      (`get_stats`), and `by_confidence` counts open trades per level
+      (`get_stats_by_confidence`). An `open_trades` fingerprint hashes exactly
+      the open-trade fields those read (`confidence_level`, `direction`,
+      `entry`, `ledger`, `legs`, `origin`, `status`, `trade_id`), and the
+      performance views declare it. No other prebuilt view reads an open
+      trade. What a scan or the trade monitor rewrites on an open trade
+      (`near_tp_since`, `near_tp_snapshots`, `near_close_alerted`,
+      `trendline_fit`, `taken_by`) is outside it, so the views rebuild when a
+      trade opens, fills, banks a leg or closes, never on a requote. A test
+      perturbs every other open-trade field and asserts that no prebuilt body
+      moves. `totals.open` stays open state (B1). It is a function of the open
+      trades this fingerprint covers, so a stored row carries the live value
+      whenever the fingerprint matches, and a hit still loads no table (B6).
+    - **fx** carries the account currency (`fx.account_currency_code()`) and
+      hashes `fx_daily_rates.bar_date` and `quote_currencies.outcome` beside
+      the rate, day, pair and code, so every view converting money
+      (`dashboard.ledger` and `by_dimension` included) rebuilds on a currency
+      change.
+    - **Merge order.** A projection over a table with promoted columns
+      merges like `codec.merge_doc`: a non-null column beats a stale doc
+      copy.
+    - **FX memos.** A build forgets the FX memos (`fx_daily`, re-checked
+      every 60 s; quote codes, unknown for 300 s) before it reads its
+      fingerprints. Otherwise it could store old-rate figures under a
+      fingerprint that already includes the new rows.
+    - **Cancel-precision** declares `account` (it reads
+      `STRUCTURAL_STOP_SCOPE`, one of the hashed settings).
+    - **Code token.** The hashed code also covers the FX, bar, soak, badge
+      and bootstrap modules outside `core/analytics` and `core/tracking`.
+    - The fingerprint tests fail under each mutation of the statement
+      (account and balance history, quote codes, `updated_at`-only bumps,
+      PARTIAL and CLOSED plans, deletions, a caller's connection).
 
 Prebuilt set after these corrections: `analytics.performance`,
 `analytics.equity_curve` (ledger × scope keys), `by-dimension`
