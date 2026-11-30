@@ -185,15 +185,30 @@ def _old_stats(h: int) -> np.ndarray:
     return _outer_stats(_old_outer_p95s, h)
 
 
+def _mean_z(old: np.ndarray, new: np.ndarray, n: int) -> np.ndarray:
+    """Per column, |mean difference| in standard errors; a column constant on both sides
+    (se 0) is inf when its means differ by more than 1e-12, else 0."""
+    se = np.sqrt(old.var(axis=0, ddof=1) / n + new.var(axis=0, ddof=1) / n)
+    diff = np.abs(old.mean(axis=0) - new.mean(axis=0))
+    flat = np.where(diff > 1e-12, np.inf, 0.0)
+    return np.where(se > 0, diff / np.where(se > 0, se, 1.0), flat)
+
+
 def _distribution_failures(fn, h: int) -> list[str]:
     """Every statistic's seed mean within 4 standard errors of the old loop's, and the
     drawdown edges' seed-to-seed sd within a factor 2.5 of the old loop's."""
     old, new, n = _old_stats(h), _outer_stats(fn, h), len(_DIST_SEEDS)
-    se = np.sqrt(old.var(axis=0, ddof=1) / n + new.var(axis=0, ddof=1) / n)
-    z = np.abs(old.mean(axis=0) - new.mean(axis=0)) / np.where(se > 0, se, np.inf)
+    z = _mean_z(old, new, n)
     ratio = new[:, 6:].std(axis=0, ddof=1) / old[:, 6:].std(axis=0, ddof=1)
     return ([f"{name} z={v:.2f}" for name, v in zip(_STATS, z) if v >= 4]
             + [f"{name} sd x{r:.2f}" for name, r in zip(_STATS[6:], ratio) if not 0.4 < r < 2.5])
+
+
+def test_mean_z_fails_constant_columns_whose_means_differ():
+    old = np.array([[4.0, 4.0, 1.0], [4.0, 4.0, 3.0]])
+    new = np.array([[5.0, 4.0, 1.0], [5.0, 4.0, 3.0]])
+    z = _mean_z(old, new, 2)
+    assert np.isinf(z[0]) and z[1] == 0.0 and z[2] == 0.0
 
 
 @pytest.mark.parametrize("h", vb.BAND_HORIZONS)
