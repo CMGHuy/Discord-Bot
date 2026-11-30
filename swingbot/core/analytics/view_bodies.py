@@ -173,3 +173,68 @@ def heat_grid_body(scope: BookScope, *, all_raw: list[dict] | None = None) -> di
     return {"rows": fat, "cols": cols, "cells": cells,
             "folded": _folded(by_strategy, fat, cols), "min_cell_n": MIN_CELL_N,
             **echo(scope, len(scoped))}
+
+
+def variance_band_body(*, all_raw: list[dict] | None = None) -> dict:
+    """``/analytics/variance-band``'s body (v175): the whole closed book, every ledger, no
+    scope -- the band does not follow the Analytics scope bar."""
+    from swingbot.core.analytics import variance_band as vb
+    return vb.variance_band(closed_only(_book(all_raw)))
+
+
+def exit_quality_body(scope: BookScope | None = None, *, all_raw: list[dict] | None = None) -> dict:
+    """``/analytics/exit-quality``'s body (spec v94 D8; the route's docstring states the
+    contract). No scope = the default view, ``BookScope()``."""
+    from swingbot.core.analytics import exit_quality as eq
+    from swingbot.core.analytics import metrics as m
+    from swingbot.core.analytics.aggregate import MIN_CELL_N
+    from swingbot.core.analytics.journal import JournalStore
+    from swingbot.core.tracking.origin import ALL
+    scope = BookScope() if scope is None else scope
+    scoped = select(closed_only(_book(all_raw)), scope)
+    # The strip plot needs observations, not only the two aggregates in
+    # hold_by_outcome.  Keep the same scoped population and cap the payload
+    # so a long-lived book cannot turn an analytics view into a bulk export.
+    hold_points = [
+        {"outcome": m.resolve_outcome(trade), "days": round(days, 4)}
+        for trade in scoped
+        if (days := m._holding_days(trade)) is not None
+    ][:2000]
+    ids = {trade.get("id") for trade in scoped}
+    entries = [entry for entry in JournalStore().entries(cohort=ALL) if entry.get("trade_id") in ids]
+    # v228: short holds measured on daily bars overstate MFE/MAE; the
+    # aggregates use trusted entries only and the excursion block says how
+    # many were left out. Coverage keeps describing every scoped entry.
+    trusted = [entry for entry in entries if eq.is_trusted(entry)]
+    return {"exit_reasons": m.exit_reason_split(scoped),
+            "unmapped_reasons": m.unmapped_exit_reasons(scoped),
+            "hold_by_outcome": m.hold_by_outcome(scoped),
+            "hold_points": hold_points,
+            "efficiency": eq.efficiency_histogram(trusted),
+            "mae": eq.mae_histogram(trusted),
+            "scatter": eq.mfe_mae_points(trusted),
+            "coverage": eq.coverage(entries),
+            "excursion": eq.excursion_summary(entries),
+            "min_cell_n": MIN_CELL_N,
+            **echo(scope, len(scoped))}
+
+
+def bar_loader(ticker: str):
+    """Daily bars for cancel-precision's replay (v188): ``daily_delta.read_daily``, which
+    follows the scan's Alpaca/yfinance basis; spot metals have no file."""
+    from swingbot.core.marketdata import daily_delta, spot_metals
+    if spot_metals.is_spot_metal(ticker):
+        return None
+    return daily_delta.read_daily(ticker)
+
+
+def cancel_precision_body(*, generated_at: str, plans: list[dict] | None = None,
+                          loader: Callable | None = None) -> dict:
+    """``/cancel-precision``'s body (v188). ``plans`` defaults to ``PlanStore().records()``
+    and ``loader`` to ``bar_loader``; the admin route passes its patchable seams."""
+    from swingbot.core.analytics.cancel_precision import precision_payload
+    if plans is None:
+        from swingbot.core.planning.plan_store import PlanStore
+        plans = PlanStore().records()
+    return precision_payload(plans, bar_loader if loader is None else loader,
+                             generated_at=generated_at)
