@@ -283,7 +283,8 @@ Part files may be **written** in pairs: 1+2, 3+4, then 5.
 | V258-1 | Reduce a transcript to a Run | 1 | sonnet | C `scripts/dev/shared_lookups.py`, C `tests/dev/test_shared_lookups.py` | `Run`, `Lookup`, `Outcomes`, `plan_identity`, `run_mode`, `line_keys`, `is_code_lookup`, `read_run` |
 | V258-2 | Repeated share and pack re-read | 1 | opus | M `scripts/dev/shared_lookups.py`, C `tests/dev/test_shared_lookups_repeats.py` | `Repeat`, `repeats` |
 | V258-3 | Lint failures, BLOCKED and fix rounds | 1 | opus | M `scripts/dev/shared_lookups.py`, C `tests/dev/test_shared_lookups_outcomes.py` | `count_outcomes`, `fix_round_tasks`; `read_run` fills `Run.outcomes` |
-| V258-4 | Config roots, checkpointed loading, table and CLI | 1 | sonnet | M `scripts/dev/shared_lookups.py`, C `tests/dev/test_shared_lookups_cli.py` | `Row`, `project_roots`, `load_runs`, `table`, `main`; CLI `--root` (repeats) `--since --until --cache` |
+| V258-4 | Config roots and checkpointed loading | 1 | sonnet | M `scripts/dev/shared_lookups.py`, C `tests/dev/test_shared_lookups_cli.py` | `project_roots`, `load_runs` |
+| V258-4b | Table, measures and CLI | 1 | sonnet | M `scripts/dev/shared_lookups.py`, C `tests/dev/test_shared_lookups_report.py` | `Row`, `table`, `main`; CLI `--root` (repeats) `--plan` (repeats) `--since --until --cache` |
 | V258-5 | Record the baseline in the spec's `## Results` | 1 | sonnet | M `docs/superpowers/specs/2026-11-30-v258-shared-context-packs-design.md` | the recorded roots, window and command |
 | V258-6 | Refs grammar | 2 | sonnet | C `scripts/dev/context_refs.py`, C `tests/dev/test_context_refs_grammar.py` | `RefsError`, `CodeItem`, `RefRow`, `Marks`, `parse_code_item`, `parse_refs`, `row_for`, `plan_marks`, `is_marked` |
 | V258-7 | Safe paths | 2 | sonnet | M `scripts/dev/context_refs.py`, C `tests/dev/test_context_refs_paths.py` | `normalise_path`, `listed_files`, `safe_path`, `decode` |
@@ -345,7 +346,7 @@ written **and executed**. The controller of that plan's close-out does it.
 
 1. Take the next two plans numbered above 258 whose index has `## Context refs` and whose parts were built with `context_pack.py part`. Write both bases and their first and last run dates in the spec's `## Results`.
 2. Run the command V258-5 recorded with the same four config roots, the same cache folder, and `--since`/`--until` covering both plans. A config root added since is not summed.
-3. Read the rows of those two plans only. Record beside the baseline: A `mode=part` `lookups_per_run`; B the writers' `repeated_share` (with `pack_reread_share` and `doc_reads_per_run`); C writer lint failures and `BLOCKED:` per plan; D tasks with a fix round and implementer `BLOCKED:` per plan. Also record the number of `CTX-FALLBACK` lines for the two plans (grep them in `.superpowers/sdd/progress.md`) and findings lines per part (count them before `/close-out` removes the ctx folder).
+3. Pass `--plan <base>` once per plan, so every row and measures A-D cover those two plans only. Record beside the baseline: A `mode=part` `lookups_per_run`; B the writers' `repeated_share` (with `pack_reread_share` and `doc_reads_per_run`); C writer lint failures and `BLOCKED:` per plan; D tasks with a fix round and implementer `BLOCKED:` per plan. Also record the number of `CTX-FALLBACK` lines for the two plans (grep them in `.superpowers/sdd/progress.md`) and findings lines per part (count them before `/close-out` removes the ctx folder).
 4. Verdict: A passes at 25% or more below baseline; B passes lower; C and D pass when not higher. No second look at a missed target and no changed window.
 5. **A or C fails → writing revert, one commit:** `git revert --no-commit` the `[ctx-writing]` commit, run `sync_codex.py`, keep AGENTS.md under its cap, commit. Refs and their lint stay.
 6. **D fails → execution revert, one commit:** `git revert --no-commit` both `[ctx-execution]` commits, newest first; the slot matching and the Code line number stay.
@@ -378,3 +379,9 @@ Index author's choices, open to the controller:
 - `lookups_per_run` (measure A) excludes document and pack reads, the stricter reading of § 6; they are reported beside it.
 - Explicit denials for `.env*`, `data/`, `logs/` and the SSH script, because `.env.example` and `data/universe/*` are tracked and the spec requires them excluded.
 - V258-3 adds lint-failure, `BLOCKED:` and fix-round counts to `shared_lookups.py`, because Proof C and D need a baseline by the same method.
+
+Controller, after part 1 (2026-11-30):
+
+- The writer's dry run (four roots, spec method, not the recorded baseline): A 18.8, B 37.0%, C 5.09 lint failures and 0.15 `BLOCKED:` per plan, D 2.00 fix-round tasks and 0.70 implementer `BLOCKED:` per plan. Lower than the § Why figures; the 4-8% saving estimate is therefore likely high.
+- `--plan <base>` (repeatable) is added to V258-4b: the readback needs A-D for two plans only.
+- V258-5 runs on 2026-12-01 or later, so the window's last day is complete.
