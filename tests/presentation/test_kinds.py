@@ -198,3 +198,30 @@ def test_book_status_is_its_own_family_without_an_outcome_mark():
     assert Kind.BOOK_STATUS.disclaimer is False
     marks = set("".join(kinds.OUTCOME_MARKS.values())) - {"️"}
     assert not set(kinds.title(Kind.BOOK_STATUS, "")) & marks
+
+
+# -- closed-trade outcome icon and detail (partner, 2026-11-30) ---------------
+
+@pytest.mark.parametrize("outcome,icon", [
+    ("win", "💰"), ("loss", "🩸"), ("scratch", "⚪"), ("WIN", "💰"), (None, "⚪"), ("manual", "⚪"),
+])
+def test_outcome_badge(outcome, icon):
+    assert kinds.outcome_badge(outcome) == icon
+
+
+@pytest.mark.parametrize("outcome,r,money,expected", [
+    ("win", 1.84, "+$35.31", "WIN +1.8R · +$35.31"),
+    ("loss", -1.0, "-$16.40", "LOSS −1.0R · -$16.40"),
+    ("scratch", 0.0, None, "SCRATCH 0.0R"),
+    ("win", 2.0, "", "WIN +2.0R"),
+])
+def test_closed_detail(outcome, r, money, expected):
+    assert kinds.closed_detail(outcome, r, money) == expected
+
+
+def test_icon_replaces_the_badge_on_title_and_push_line():
+    assert kinds.title(Kind.EXITED, "AAPL", "bullish", "WIN +1.8R", icon="💰") \
+        == "💰 ▲ LONG AAPL · EXITED · WIN +1.8R"
+    assert kinds.content_line(Kind.EXITED, "AAPL", "bullish", "WIN +1.8R", icon="💰") \
+        == "💰 RESULT · ▲ LONG AAPL · EXITED · WIN +1.8R"
+    assert kinds.title(Kind.EXITED, "AAPL", "bullish", "x").startswith("🏁 ")
