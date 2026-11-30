@@ -48,7 +48,7 @@ INDEX = """# v900 Demo
 
 **Spec:** [spec](../specs/demo-design.md)
 
-## Task ledger
+## @LEDGER@
 
 | Id | Title |
 |---|---|
@@ -61,7 +61,7 @@ INDEX = """# v900 Demo
 V900-1 | part: 1 | code: pkg/a.py::one, +pkg/new.py | spec: - | needs: -
 V900-2 | part: 2 | code: pkg/a.py::two | spec: - | needs: -
 ```
-"""
+""".replace("@LEDGER@", "Task ledger")
 
 
 def _write(root: Path, rel: str, text: str) -> None:

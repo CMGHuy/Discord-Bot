@@ -741,12 +741,12 @@ INDEX = f"""\
 V300-1 | part: 1 | code: pkg/mod.py::build | spec: - | needs: -
 {FENCE}
 
-## Task ledger
+## @LEDGER@
 
 | Id | Title |
 |---|---|
 | V300-1 | one |
-"""
+""".replace("@LEDGER@", "Task ledger")
 PART = ("# Part\n\n### Task V300-1: t\n**Model:** sonnet\n\n"
         "**Files:** Modify `pkg/mod.py`.\n\n- [ ] Change it.\n")
 
