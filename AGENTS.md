@@ -489,7 +489,7 @@ re-run `testrun.py file tests/scripts/test_build_version_matrix.py` after bumpin
 No plan file may exceed 1500 lines. Split it into more `_N` parts (lettered
 `_2a`/`_2b`), never compress a task or split one across files; confirm the
 `^### Task` sequence has no gap. From v197 a task is ≤ 20 KB
-(split: `<id>`/`<id>b`), a plan ≤ 20 tasks (`SCOPE`). A plan never runs the full suite; CI does: after pushing, watch
+(split: `<id>`/`<id>b`), a plan may have any number of tasks. A plan never runs the full suite; CI does: after pushing, watch
 (`gh run watch`) and fix failures alone. Per task: one narrow test file.
 Detail: `document-conventions.md`.
 

@@ -289,7 +289,7 @@ whole context window for a single file.
 | Spec | ~350 lines / 20 KB | 500 lines — a spec is read **whole** |
 | Plan **file** | 1000–1500 lines | **1500 lines**, no exceptions |
 | Plan **task** (above v196) | ≤ 14 KB | **20 KB** (UTF-8 bytes, `### Task` to the next task or `# `/`## ` heading) — split into `<id>` + `<id>b` |
-| **Plan** (above v196) | — | **20 tasks** (ledger rows, `b` rows included) — split the spec |
+| **Plan** | — | no limit on tasks — add parts |
 
 Over the limit, **split — do not compress.**
 
@@ -357,10 +357,12 @@ fat**: a task that rewrites a whole component pastes the whole component.
 bookkeeping all scale with the task count, and the 1500-line file cap only moves
 tasks into more files (v195 has 22 parts).
 
-So plans above v196 carry two caps, both checked by `plan_lint.py` in its one
-pass: **a task is at most 20 KB** (aim 14 KB), and **a plan is at most 20 tasks**.
+So plans above v196 carry a cap checked by `plan_lint.py` in its one pass:
+**a task is at most 20 KB** (aim 14 KB). v196 also capped a plan at 20 tasks; the
+partner removed that on 2026-11-30, so a plan may have any number of tasks while
+the task and file size limits stay.
 Splitting is the lever. An over-cap task becomes two tasks, `<id>` and `<id>b`,
-and an over-cap plan becomes two specs. **Compression stays forbidden.**
+and a file past 1500 lines becomes more parts. **Compression stays forbidden.**
 `superpowers:writing-plans` requires real test code, real implementation code and
 exact file paths in every task, and a task thinned to hit a byte target becomes
 the "add appropriate error handling" placeholder that skill exists to forbid.
@@ -385,20 +387,6 @@ A spec over budget usually is not one spec. Check whether it is really two
 subjects sharing a document — `v22` and `v23` were separated during their own
 brainstorm for exactly this reason. Decompose first; split only what genuinely
 cannot be decomposed.
-
-**A plan over 20 tasks is the same case.** When `plan-writer` `mode=index` returns
-`SCOPE: <N> tasks > 20 -- split the spec`, the controller asks the partner where
-to cut (`AskUserQuestion`). Then:
-
-- The committed spec keeps its `vN` and is revised in place to hold the first
-  half, with a `**Split:** second half in vM` line under `Status:`.
-- The second half becomes a new spec, numbered through `/new-doc` (`vM`), with its
-  own `Panel:` run. The first half's panel trail stands, and it is not
-  re-panelled unless its scope changed beyond the cut.
-- The uncommitted index for `vN` is deleted and rewritten from the revised spec.
-
-A task split under the 20 KB cap that pushes the ledger past 20 follows the same
-rule. The cap is never raised.
 
 ### Being greppable is the other half
 
