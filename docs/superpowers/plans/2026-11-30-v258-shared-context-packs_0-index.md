@@ -63,7 +63,8 @@ half or the execution half on its own. Expected effect: 4-8% of total spend.
 | 3 | `2026-11-30-v258-shared-context-packs_3-context-pack.md` | V258-12..V258-14 (with V258-13b) | `context_pack.py`: excerpts, `task`, part sections |
 | 3b | `2026-11-30-v258-shared-context-packs_3b-findings-budget.md` | V258-15, V258-16 | `context_pack.py`: findings, budget, `part` |
 | 4 | `2026-11-30-v258-shared-context-packs_4-handoff.md` | V258-17..V258-19 (with V258-19b) | `task_handoff.py` |
-| 5 | `2026-11-30-v258-shared-context-packs_5-wording.md` | V258-20..V258-26 | agents, skills, docs, Codex mirror |
+| 5 | `2026-11-30-v258-shared-context-packs_5-wording.md` | V258-20..V258-24 | agents, skills, docs, Codex mirror |
+| 5b | `2026-11-30-v258-shared-context-packs_5b-closeout-suite.md` | V258-25, V258-26 | `/close-out` ctx removal; full-suite wording |
 
 ## Global Constraints
 
@@ -309,8 +310,8 @@ Part files may be **written** in pairs: 1+2 (2b was cut from 2), 3+4, then 5.
 | V258-22 | Index authors Context refs; controller runs `--resolve-refs` | 5 | sonnet | M `.claude/agents/plan-writer.md`, M `.codex/agents/plan-writer.toml`, M `docs/claude/document-conventions.md`, M `docs/claude/skills-tools.md`, M `AGENTS.md`, C `tests/dev/test_context_wording_refs.py` | refs grammar section in `document-conventions.md` |
 | V258-23 | Part writers read packs and record findings | 5 | sonnet | M `.claude/agents/plan-writer.md`, M `.codex/agents/plan-writer.toml`, M `docs/claude/skills-tools.md`, M `AGENTS.md`, C `tests/dev/test_context_wording_writing.py` | — |
 | V258-24 | Task brief, implementer and reviewer use the filled Code | 5 | sonnet | M `.claude/skills/task-brief/SKILL.md`, M `.claude/agents/task-implementer.md`, M `.claude/agents/task-reviewer.md`, M their `.agents/` and `.codex/` mirrors, M `docs/claude/skills-tools.md`, M `AGENTS.md`, M `tests/hooks/test_handoff_wiring.py`, C `tests/dev/test_context_wording_execution.py` | — |
-| V258-25 | `/close-out` removes the plan's ctx folder | 5 | haiku | M `.claude/skills/close-out/SKILL.md`, M `.agents/skills/close-out/SKILL.md`, M `tests/dev/test_context_wording.py` (created by V258-21) | — |
-| V258-26 | Full-suite wording follows CLAUDE.md (own commit, unrelated to packs) | 5 | haiku | M `.claude/skills/new-doc/SKILL.md`, M `.claude/skills/close-out/SKILL.md`, M their `.agents/` mirrors, M `AGENTS.md`, C `tests/dev/test_full_suite_wording.py` | — |
+| V258-25 | `/close-out` removes the plan's ctx folder | 5b | haiku | M `.claude/skills/close-out/SKILL.md`, M `.agents/skills/close-out/SKILL.md`, M `tests/dev/test_context_wording.py` (created by V258-21) | — |
+| V258-26 | Full-suite wording follows CLAUDE.md (own commit, unrelated to packs) | 5b | haiku | M `.claude/skills/new-doc/SKILL.md`, M `.claude/skills/close-out/SKILL.md`, M their `.agents/` mirrors, M `AGENTS.md`, M `docs/claude/skills-tools.md`, M `docs/claude/document-lifecycle.md`, C `tests/dev/test_full_suite_wording.py` | — |
 
 Task notes the writers must honour:
 
@@ -397,3 +398,7 @@ Controller, after part 1 (2026-11-30):
 - V258-24: after its slot edits `/task-brief` updates `Code starts at line <n>` (spec § 5). "Change nothing else" and "exactly two things" get that one exception, test included.
 - V258-19 also falls back on an unfenced `## ` line or an unclosed fence in the output. Accepted.
 - V258-19b's end-to-end test has not been run against part 3's code; its implementer must see it pass, not skip.
+- Plan complete (2026-11-30). `tests/scout/test_generator_roles.py` fails on main now (AGENTS.md over 32,768 bytes); V258-20 fixes it. Its edits are exact against e4703f5d: if AGENTS.md changed since, stop and re-derive them.
+- V258-26 also covers the two "final full-suite task" lines in `skills-tools.md` and `document-lifecycle.md`. The controller added them after the writer's dry run, so they were not part of it.
+- Not run by the writers: `complexity_gate.py` on any part, `test_doc_sections.py`, `test_rollback_docs.py`, the reverts of V258-19 and 19b.
+- Implement: V258-5 (2026-12-01 or later) before any wording task.
