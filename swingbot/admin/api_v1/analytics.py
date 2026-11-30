@@ -34,6 +34,7 @@ from swingbot.core.tracking.performance import TradeLog
 
 from . import ApiError, _positive_int, api_v1
 from .auth import require_auth
+from . import single_flight
 from .read_scope import read_scope
 
 log = logging.getLogger(__name__)
@@ -50,6 +51,7 @@ def _snapshot(fresh: bool = False) -> dict:
 
 @api_v1.route("/analytics/snapshot", methods=["GET"])
 @require_auth
+@single_flight.flight
 @read_scope
 def analytics_snapshot():
     """The whole snapshot, forwarded verbatim (was /api/stats), plus its MarketMeta."""
@@ -197,6 +199,7 @@ def _plans_once() -> Callable[[], list]:
 
 @api_v1.route("/analytics/soak", methods=["GET"])
 @require_auth
+@single_flight.flight
 @read_scope
 def analytics_soak():
     unknown = set(request.args) - {"strategy"}
@@ -213,6 +216,7 @@ def analytics_soak():
 
 @api_v1.route("/analytics/performance", methods=["GET"])
 @require_auth
+@single_flight.flight
 @read_scope
 def analytics_performance():
     """The scoped performance record: the default view's snapshot, else computed on request."""
@@ -224,6 +228,7 @@ def analytics_performance():
 
 @api_v1.route("/analytics/equity-curve", methods=["GET"])
 @require_auth
+@single_flight.flight
 @read_scope
 def analytics_equity_curve():
     """The scoped equity curve: the default view's snapshot, else computed on request."""
@@ -238,6 +243,7 @@ def analytics_equity_curve():
 
 @api_v1.route("/analytics/by-dimension", methods=["GET"])
 @require_auth
+@single_flight.flight
 @read_scope
 def analytics_by_dimension():
     """One row per strategy or per horizon, carrying BOTH ExpR and total R
@@ -343,6 +349,7 @@ def analytics_by_dimension():
 
 @api_v1.route("/analytics/heat-grid", methods=["GET"])
 @require_auth
+@single_flight.flight
 @read_scope
 def analytics_heat_grid():
     """Strategy × horizon grid over the scoped book (spec v94 D7/H1).
@@ -410,6 +417,7 @@ def analytics_heat_grid():
 
 @api_v1.route("/analytics/journal", methods=["GET"])
 @require_auth
+@single_flight.flight
 @read_scope
 def analytics_journal():
     """SR55 — the trailing-week digest and the recurring lessons.
@@ -463,6 +471,7 @@ def analytics_journal():
 
 @api_v1.route("/analytics/strategies", methods=["GET"])
 @require_auth
+@single_flight.flight
 @read_scope
 def analytics_strategies():
     """Registry rows are all-time; scoped series describe this book slice.
@@ -512,6 +521,7 @@ def analytics_strategies():
 
 @api_v1.route("/analytics/exit-quality", methods=["GET"])
 @require_auth
+@single_flight.flight
 @read_scope
 def analytics_exit_quality():
     """Exit-quality aggregates over the scoped book (spec v94 D8).
@@ -570,6 +580,7 @@ def _manual_exit_prices() -> dict[str, float]:
 
 @api_v1.route("/analytics/partials", methods=["GET"])
 @require_auth
+@single_flight.flight
 @read_scope
 def analytics_partials():
     """TP1->TP2 conversion and runner counterfactuals over the scoped live
@@ -602,6 +613,7 @@ def _override_verdict() -> dict | None:
 
 @api_v1.route("/analytics/override-fidelity", methods=["GET"])
 @require_auth
+@single_flight.flight
 @read_scope
 def analytics_override_fidelity():
     """Manual overrides vs the engine left alone (spec v173 section 5).
@@ -625,6 +637,7 @@ def analytics_override_fidelity():
 
 @api_v1.route("/analytics/cohort", methods=["GET"])
 @require_auth
+@single_flight.flight
 @read_scope
 def analytics_cohort():
     """v144: one origin cohort's own N, fill rate (issued -> filled), win rate
@@ -642,6 +655,7 @@ def analytics_cohort():
 
 @api_v1.route("/analytics/calibration", methods=["GET"])
 @require_auth
+@single_flight.flight
 @read_scope
 def analytics_calibration():
     calibration = _snapshot().get("calibration", {})
@@ -669,6 +683,7 @@ def _closed_book() -> list[dict]:
 
 @api_v1.route("/analytics/variance-band", methods=["GET"])
 @require_auth
+@single_flight.flight
 @read_scope
 def analytics_variance_band():
     """v175: the range of losing-day runs and drawdowns this book's own closed
@@ -686,6 +701,7 @@ def analytics_variance_band():
 
 @api_v1.route("/analytics/registry", methods=["GET"])
 @require_auth
+@single_flight.flight
 @read_scope
 def analytics_registry():
     from swingbot.admin.queries import _registry_rows
@@ -695,6 +711,7 @@ def analytics_registry():
 
 @api_v1.route("/analytics/plans", methods=["GET"])
 @require_auth
+@single_flight.flight
 @read_scope
 def analytics_plans():
     """Lifecycle funnel, fill rate/time-to-fill, and badge/tier distribution

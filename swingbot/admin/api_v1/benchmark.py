@@ -22,6 +22,7 @@ from swingbot.refresher.benchmarks import live_since
 from . import ApiError, api_v1
 from .analytics import _iso_day
 from .auth import require_auth
+from . import single_flight
 from .read_scope import read_scope
 from .equity import _choice, _limit
 
@@ -79,6 +80,7 @@ def _page_daily(daily: list[dict], before: date | None, limit: int) -> tuple[lis
 
 @api_v1.route("/analytics/benchmark", methods=["GET"])
 @require_auth
+@single_flight.flight
 @read_scope
 def analytics_benchmark():
     _reject_unknown()

@@ -8,8 +8,9 @@ follows the scan's Alpaca/yfinance basis routing and is kept fresh by the
 bot's MARKET_DATA_AUTO_REFRESH; `data/backtest_cache/` is never read (nothing
 refreshes it on the VM). Cost per recompute: one PlanStore scan, one
 process-cached frame per ticker, the week bootstraps. The memo recomputes at
-most hourly or on any plan write. Runs only in the admin process; a failure
-is a 500 on this one screen.
+most hourly or on any plan write; concurrent misses share one build (v250
+single-flight). Runs only in the admin process; a failure is a 500 on this one
+screen.
 """
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ from flask import jsonify, request
 
 from . import ApiError, api_v1
 from .auth import require_auth
+from . import single_flight
 from .read_scope import read_scope
 
 _MEMO: dict = {}
@@ -52,6 +54,7 @@ def reset_memo() -> None:
 
 @api_v1.route("/cancel-precision", methods=["GET"])
 @require_auth
+@single_flight.flight
 @read_scope
 def cancel_precision():
     if request.args:

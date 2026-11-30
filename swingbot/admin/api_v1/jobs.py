@@ -30,6 +30,7 @@ from swingbot.admin.jobs import manager as job_manager
 
 from . import api_v1, error
 from .auth import require_auth
+from . import single_flight
 from .read_scope import read_scope
 
 
@@ -153,6 +154,7 @@ def tune_defaults():
 
 @api_v1.route("/analytics/tuning/proposals", methods=["GET"])
 @require_auth
+@single_flight.flight
 @read_scope
 def list_proposals():
     from swingbot.admin.queries import _list_proposals
