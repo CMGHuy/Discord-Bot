@@ -21,7 +21,7 @@ that move, so re-adding one here is a design change, not a convenience.
 
 **Nothing is computed in this module.** Spec 3's constraint is "UI renders,
 analytics computes": every figure is projected from `dashboard`'s existing
-builders, `TradeLog.get_stats`, or `collect_portfolio_state`. A second
+builders, `core/analytics/dashboard_ledger`, or `collect_portfolio_state`. A second
 definition of win rate here would drift from the projected one.
 
 The equity sparkline ships as NUMBERS, via `_equity_30d()` below. Jinja's
@@ -39,12 +39,13 @@ from swingbot.admin.queries import analytics_snapshot_read
 from swingbot.core.planning.plan_engine import DEFAULT_EXPIRY_BARS
 from swingbot.core.tracking.performance import TradeLog, expand_realized_legs
 from swingbot.core.marketdata import fx_convert
+from swingbot.core.analytics import dashboard_ledger as dl
 
 from . import ApiError, api_v1, iso
 from .auth import require_auth
 from .read_scope import read_scope
 from .closed_window import ClosedWindow, closed_in_window, parse_closed_window
-from .money import convert_amount, missing_count, to_account_currency
+from .money import convert_amount
 
 
 def _equity_30d() -> dict:
@@ -191,24 +192,6 @@ def _parse_range_window(mode: str) -> ClosedWindow | None:
     return parse_closed_window(request.args.get("from"), request.args.get("to"))
 
 
-def _scope_trades(all_raw: list[dict], mode: str,
-                  window: ClosedWindow | None) -> list[dict]:
-    """The trades the win-rate/expectancy stats read (`scoped_raw`).
-
-    Every still-open trade (it has no outcome yet to exclude) plus only the
-    closes in scope: the window's for `range`, today's (Berlin) for
-    `active`/`today`, all of them for `all`. The window is checked first so
-    `range` can never fall through to the Berlin day.
-    """
-    if window is not None:
-        return [t for t in all_raw
-                if t.get("status") == "open" or closed_in_window(t.get("closed_at"), window)]
-    if mode == "all":
-        return all_raw
-    return [t for t in all_raw
-            if t.get("status") == "open" or dash.is_today_berlin(t.get("closed_at"))]
-
-
 def _realized_parts(trades: list[dict], mode: str,
                     window: ClosedWindow | None = None) -> list[dict]:
     """Every realized part of `trades` -- whole trades and individual legs --
@@ -232,34 +215,8 @@ def _realized_parts(trades: list[dict], mode: str,
     return [part for part in parts if dash.is_today_berlin(part.get("closed_at"))]
 
 
-def _realized(closed: list[dict]) -> dict:
-    """Realised P&L over the scoped closes (`_realized_parts`).
-
-    **`active` and `today` are identical here, deliberately.** The only thing
-    separating those two modes is whether still-open positions are included,
-    and an open position has no realised P&L to contribute. `2026-08-07-v9`
-    made the same call for Trade History; asserting it in a test stops a
-    later change inventing a difference.
-
-    Amounts are `None` rather than `0.0` when nothing closed: "nothing closed
-    today" and "closed exactly flat" are different facts and a card must not
-    render them identically.
-
-    Amounts are in the account currency (v194 B7); `pct` reads the stored rows.
-    """
-    money = to_account_currency(closed)
-    amounts = [a for a in (t.get("realized_pnl_amount") for t in money)
-               if isinstance(a, (int, float))]
-    pcts = [p for p in (dash.closed_pnl(t) for t in closed) if p is not None]
-
-    return {
-        "amount": round(sum(amounts), 2) if amounts else None,
-        "pct": round(sum(pcts) / len(pcts), 2) if pcts else None,
-        "n": len(closed),
-        "wins": sum(1 for t in closed if t.get("status") == "win"),
-        "losses": sum(1 for t in closed if t.get("status") == "loss"),
-        "fx_missing_count": missing_count(money),
-    }
+#: The realised card's reducer; moved to core in v250 V250-10.
+_realized = dl.realized_closed
 
 
 def _total_or_none(values: list[float]) -> float | None:
@@ -361,34 +318,7 @@ def _open_figures(all_trades: list[dict], account_cfg: dict) -> dict:
 #: `active` or `today`: their own `realized`/`lifecycle` already are today's,
 #: and their frozen goldens (tests/admin_perf/golden/dashboard*.json) must stay
 #: byte-identical. The SPA sends only today/all/range (`scopeToRequest`).
-_TODAY_BLOCK_MODES = ("all", "range")
-
-
-def _today_block(all_raw: list[dict]) -> dict:
-    """Today's `realized` and `lifecycle`, from the trades the request loaded.
-
-    Exactly what `?mode=today` answers for those two keys (same helpers, mode
-    `"today"`, no window), so a wider-scope Dashboard needs no second request
-    for its "today" card. `all_raw` is reused: never a second `get_trades`.
-    `_lifecycle_counts` re-reads plans and the journal, which `@read_scope`
-    serves from the request's memo.
-
-    A day with no closes is a measured zero (`n: 0`, amounts `None`), never a
-    missing block: the SPA reads absence as "older backend, fetch it".
-    """
-    from swingbot.core.tracking.ledger import is_main
-    return {
-        "realized": _realized(_realized_parts([t for t in all_raw if is_main(t)], "today")),
-        "lifecycle": _lifecycle_counts("today", all_raw),
-    }
-
-
-def _today_field(mode: str, all_raw: list[dict]) -> dict:
-    """`{"today": ...}` for the wider scopes, `{}` otherwise; spread into the
-    response so `dashboard()` gains one call and no branch."""
-    if mode not in _TODAY_BLOCK_MODES:
-        return {}
-    return {"today": _today_block(all_raw)}
+_TODAY_BLOCK_MODES = dl.TODAY_BLOCK_MODES
 
 
 @api_v1.route("/dashboard", methods=["GET"])
@@ -397,57 +327,64 @@ def _today_field(mode: str, all_raw: list[dict]) -> dict:
 def dashboard():
     mode = _scope()
     window = _parse_range_window(mode)
-    tl = TradeLog()
-    from swingbot.core.tracking.ledger import is_main, is_weak
-    all_raw = tl.get_trades(status=None, limit=None, sort_by="opened_at") or []
-    # win_rate/expectancy_r/payoff_ratio must scope with `mode` the same way
-    # `_realized`/`_lifecycle_counts` already do -- see `_scope_trades` for
-    # which trades each mode (and v181's range window) keeps.
-    scoped_main = [trade for trade in _scope_trades(all_raw, mode, window) if is_main(trade)]
-    stats = tl.get_stats(trades=scoped_main)
-    stats.update(tl.get_extended_stats(trades=scoped_main))
-    from swingbot.core.analytics import metrics as m
-    # Each realized leg is its own trade here -- see `_realized_parts`.
-    closed_scoped = _realized_parts([t for t in all_raw if is_main(t)], mode, window)
-    scoped_rs = m.r_multiples(closed_scoped)
+    all_raw = TradeLog().get_trades(status=None, limit=None, sort_by="opened_at") or []
+    return jsonify(compose(_ledger(mode, window, all_raw), live_overlay(mode, all_raw, window=window)))
 
+
+def _keep(mode: str, window: ClosedWindow | None):
+    if window is not None:
+        return lambda stamp: closed_in_window(stamp, window)
+    return dl.mode_keep(mode, dl.berlin_date())
+
+
+def _ledger(mode: str, window: ClosedWindow | None, all_raw: list[dict]) -> dict:
+    if window is None:
+        return dl.ledger_blocks(mode, all_raw=all_raw)
+    return dl.scoped_blocks(all_raw, mode, _keep(mode, window), dl.mode_keep("today", dl.berlin_date()))
+
+
+def live_overlay(mode: str, all_raw: list[dict], *, window: ClosedWindow | None = None) -> dict:
+    """Live part of the body; ``_`` keys feed ``compose`` only."""
+    from swingbot.core.tracking.ledger import is_main, is_weak
     account_cfg = dash.load_account_config()
     open_figures = _open_figures(all_raw, account_cfg)
     open_missing = open_figures.pop("_fx_missing")
-    realized = _realized(closed_scoped)
-
-    return jsonify({
-        # primary
-        "account_balance": account_cfg.get("balance"),
-        **open_figures,
-        **_risk_figures(all_raw),
-        # chips
-        "win_rate": m.win_rate(closed_scoped),
-        "win_rate_n": sum(1 for t in closed_scoped if t.get("status") in ("win", "loss")),
-        "expectancy_r": m.expectancy_r(closed_scoped),
-        "expectancy_n": len(scoped_rs),
-        # v85 D9. Beside expectancy deliberately: win rate and payoff ratio
-        # decompose it, so the three travel together.
-        "payoff_ratio": m.payoff_ratio_from_rs(scoped_rs),
+    still_open = [t for t in all_raw if t.get("status") == "open"]
+    main_open = [t for t in still_open if is_main(t)]
+    keep = _keep(mode, window)
+    overlay = {
+        "account_balance": account_cfg.get("balance"), **open_figures, **_risk_figures(all_raw),
         "equity_30d": _equity_30d(),
         "position_premium": dash.build_sizing_note(account_cfg),
         "lifecycle": _lifecycle_counts(mode, all_raw, window),
-        # The Dashboard's own plan-lifecycle diagram names this number in its
-        # "Expires" definition -- projected here rather than hardcoded a
-        # second time in the SPA, which is exactly the kind of copy that
-        # drifts silently the moment DEFAULT_EXPIRY_BARS changes. A PLAN's
-        # own `expiry_bars` can differ from this (plans.py/embeds.py already
-        # show the per-plan number where one exists); this is only the
-        # default new plans get built with, for a definition that has no
-        # one plan to read it from.
         "default_expiry_bars": DEFAULT_EXPIRY_BARS,
-        # SR58 -- the date scope, echoed back so the workspace can label the
-        # figures it is showing rather than assume the request applied.
         "scope": _scope_echo(mode, window),
-        "realized": realized,
-        "fx_missing_count": open_missing + realized["fx_missing_count"],
-        "realized_weak": _realized(
-            _realized_parts([t for t in all_raw if is_weak(t)], mode, window)),
-        # v217 P3-a: today's figures ride a wider-scope response (all/range).
-        **_today_field(mode, all_raw),
-    })
+        "_open_missing": open_missing,
+        "_order": {t.get("id"): n for n, t in enumerate(all_raw)},
+        "_legs": {"main": dl.leg_records(main_open, keep),
+                  "weak": dl.leg_records([t for t in still_open if is_weak(t)], keep)},
+    }
+    if mode in _TODAY_BLOCK_MODES:
+        overlay["_legs"]["today_main"] = dl.leg_records(main_open, dl.mode_keep("today", dl.berlin_date()))
+        overlay["_today_lifecycle"] = _lifecycle_counts("today", all_raw)
+    return overlay
+
+
+#: Overlay keys served after the chips.
+_TAIL = ("equity_30d", "position_premium", "lifecycle", "default_expiry_bars", "scope")
+
+
+def compose(ledger: dict, overlay: dict) -> dict:
+    """Ledger and overlay must share a mode."""
+    legs = {name: dl.merge_legs(ledger.get(name, []), live, overlay["_order"])
+            for name, live in overlay["_legs"].items()}
+    realized = dl.realized_from_legs(legs["main"])
+    head = {k: v for k, v in overlay.items() if not k.startswith("_") and k not in _TAIL}
+    body = {**head, **dl.chips_from_legs(legs["main"]), **{k: overlay[k] for k in _TAIL},
+            "realized": realized,
+            "fx_missing_count": overlay["_open_missing"] + realized["fx_missing_count"],
+            "realized_weak": dl.realized_from_legs(legs["weak"])}
+    if "today_main" in legs:
+        body["today"] = {"realized": dl.realized_from_legs(legs["today_main"]),
+                         "lifecycle": overlay["_today_lifecycle"]}
+    return body
