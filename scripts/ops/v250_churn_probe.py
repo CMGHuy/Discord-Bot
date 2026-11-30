@@ -8,7 +8,9 @@ then compare the two locally:
     python scripts/ops/v250_churn_probe.py --compare logs/v250-churn/a.json logs/v250-churn/b.json
 
 A snapshot holds sha256 digests and file stats only, never a field value. It runs
-SELECTs, a store read and os.stat/file reads; it writes nothing."""
+SELECTs, a store read and os.stat/file reads; it writes nothing.
+
+A verdict is ``unknown`` when the two snapshots hold no evidence either way: take B again."""
 from __future__ import annotations
 
 import argparse
@@ -117,20 +119,42 @@ def _yes(flag: bool) -> str:
 def _bars_verdict(a: dict, b: dict) -> str:
     both = [f for f in b if f in a and a[f] is not None and b[f] is not None]
     rewritten = [f for f in both if a[f][2] != b[f][2]]
-    if not rewritten:
+    if not any(f.endswith(".csv") for f in rewritten):  # a sidecar alone says nothing about bars
         return "unknown"
     return _yes(all(a[f][0] != b[f][0] for f in rewritten))
 
 
+def _filled_churn(a: dict, b: dict) -> tuple[int, int]:
+    """(changed or gone, compared): a plan is compared when both hold it under the same status."""
+    compared = [p for p, entry in a.items() if p in b and b[p][0] == entry[0]]
+    gone = [p for p in a if p not in b]
+    return len(gone) + sum(a[p][1] != b[p][1] for p in compared), len(compared)
+
+
+def _trade_churn(a: dict, b: dict) -> tuple[int, int]:
+    """(changed or gone, compared): gone from B means deleted or set back to open."""
+    compared = [t for t in a if t in b]
+    gone = len(a) - len(compared)
+    return gone + sum(a[t] != b[t] for t in compared), len(compared)
+
+
+def _churn_verdict(changed: int, compared: int, scanned: bool) -> str:
+    """An observed change is ``yes``; ``no`` needs a scan in between and something compared."""
+    if changed:
+        return "yes"
+    return "no" if scanned and compared else "unknown"
+
+
 def compare(a: dict, b: dict) -> dict[str, str]:
-    filled = [p for p, (status, d) in b["filled"].items()
-              if p in a["filled"] and a["filled"][p][0] == status and a["filled"][p][1] != d]
-    trades = [t for t, entry in b["trades"].items() if t in a["trades"] and a["trades"][t] != entry]
-    return {"scan between snapshots": _yes(a["open_plans"] != b["open_plans"]),
-            "filled-plans churn": _yes(bool(filled)),
-            "non-open trades churn": _yes(bool(trades)),
+    scanned = a["open_plans"] != b["open_plans"]
+    filled, filled_seen = _filled_churn(a["filled"], b["filled"])
+    trades, trades_seen = _trade_churn(a["trades"], b["trades"])
+    return {"scan between snapshots": _yes(scanned),
+            "filled-plans churn": _churn_verdict(filled, filled_seen, scanned),
+            "non-open trades churn": _churn_verdict(trades, trades_seen, scanned),
             "bar writes move mtime_ns": _bars_verdict(a["bars"], b["bars"]),
-            "detail": f"{len(filled)} filled plans and {len(trades)} non-open trades changed"}
+            "detail": f"{filled} filled plans changed or gone ({filled_seen} compared); "
+                      f"{trades} non-open trades changed or gone ({trades_seen} compared)"}
 
 
 def format_verdicts(result: dict[str, str]) -> str:
