@@ -875,7 +875,7 @@ git commit -m "feat(ui): heatmap is one tab stop with arrow keys and a value rea
 
 **Interfaces:**
 - Consumes: V257-3 `dailyRHeader`, `HEATMAP_CAPTION`; V257-3b `DailyRHeatmap`; V255-4 `AnalyticsStore.dailyR`, `dailyRError`, `reload('dailyR')`; V257-1b `emptyScopeText`, V257-2b `.chart-caption`.
-- Produces: `OverviewTab` protected `dailyHeader: Signal<DailyRHeader | null>`; the panel `.daily-panel`. **`daySelected` stays unbound here**: V257-4 binds it on `<sb-daily-r-heatmap>` and puts its panel after it, inside the same `@if (dailyHeader(); as head)` branch. Until then a day button shows its value on hover and focus, and activating it opens nothing.
+- Produces: `OverviewTab` protected `dailyHeader: Signal<DailyRHeader | null>`; the panel `.daily-panel`. **`daySelected` stays unbound here**: V257-4b binds it on `<sb-daily-r-heatmap>` and puts the day panel last in `.daily-panel`, after the state branches. Until then a day button shows its value on hover and focus, and activating it opens nothing.
 
 Rules (spec §2.3, §2.4): the caption is fixed copy; N, ledger, basis and `as of` sit above the grid. Empty is `days: []` (`n` 0). Weekend-only closes are not empty: the legend and the hidden table carry them. The panel spans both columns, as the variance band does.
 
