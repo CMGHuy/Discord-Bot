@@ -398,41 +398,7 @@ def analytics_exit_quality():
     histograms describe the same population as the exit strip above them.
     v228: efficiency, mae and scatter use trusted entries only (exit_quality.is_trusted); "excursion" carries the per-source and exclusion counts.
     """
-
-    from swingbot.core.analytics import exit_quality as eq
-    from swingbot.core.analytics import metrics as m
-    from swingbot.core.analytics.aggregate import MIN_CELL_N
-    from swingbot.core.analytics.journal import JournalStore
-    from swingbot.core.analytics.scope import closed_only, echo, select
-    from swingbot.core.tracking.origin import ALL
-
-    scope = _scope()
-    scoped = select(closed_only(_all_trades(TradeLog())), scope)
-    # The strip plot needs observations, not only the two aggregates in
-    # hold_by_outcome.  Keep the same scoped population and cap the payload
-    # so a long-lived book cannot turn an analytics view into a bulk export.
-    hold_points = [
-        {"outcome": m.resolve_outcome(trade), "days": round(days, 4)}
-        for trade in scoped
-        if (days := m._holding_days(trade)) is not None
-    ][:2000]
-    ids = {trade.get("id") for trade in scoped}
-    entries = [entry for entry in JournalStore().entries(cohort=ALL) if entry.get("trade_id") in ids]
-    # v228: short holds measured on daily bars overstate MFE/MAE; the
-    # aggregates use trusted entries only and the excursion block says how
-    # many were left out. Coverage keeps describing every scoped entry.
-    trusted = [entry for entry in entries if eq.is_trusted(entry)]
-    return jsonify({"exit_reasons": m.exit_reason_split(scoped),
-                    "unmapped_reasons": m.unmapped_exit_reasons(scoped),
-                    "hold_by_outcome": m.hold_by_outcome(scoped),
-                    "hold_points": hold_points,
-                    "efficiency": eq.efficiency_histogram(trusted),
-                    "mae": eq.mae_histogram(trusted),
-                    "scatter": eq.mfe_mae_points(trusted),
-                    "coverage": eq.coverage(entries),
-                    "excursion": eq.excursion_summary(entries),
-                    "min_cell_n": MIN_CELL_N,
-                    **echo(scope, len(scoped))})
+    return jsonify(view_bodies.exit_quality_body(_scope()))
 
 
 def _manual_exit_prices() -> dict[str, float]:
@@ -560,11 +526,9 @@ def analytics_variance_band():
     Computed on request (no snapshot) so the ExpR beside the band is
     re-derived every call. Takes no parameters: a scope filter would be a
     lie here, so any parameter is a 400, never silently ignored."""
-    from swingbot.core.analytics import variance_band as vb
-
     if request.args:
         raise ApiError("invalid", f"unknown parameter {sorted(request.args)[0]!r}; allowed: []", 400)
-    return jsonify(vb.variance_band(_closed_book()))
+    return jsonify(view_bodies.variance_band_body(all_raw=_closed_book()))
 
 
 @api_v1.route("/analytics/registry", methods=["GET"])
