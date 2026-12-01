@@ -1,6 +1,9 @@
+import { existsSync } from 'node:fs';
+import { join, posix } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
-import { allStyleSources } from './testing/all-sources';
+import { allSources, allStyleSources } from './testing/all-sources';
 import { RULE_HOMES, cssOnlyViolations, inlineStyles, rawMediaPx, rawShadows, rawTransitions } from './testing/scss-rules';
 
 /** v252 §1.5 rules 1-5: a failing and a passing fixture each, then the tree. */
@@ -53,6 +56,17 @@ describe('rule 4: no component declares inline styles:', () => {
     expect(inlineStyles('app/ui/a.ts', "@Component({ selector: 'sb-a', styleUrl: './a.component.scss' })")).toEqual([]);
     expect(inlineStyles(X, 'styles: `x`')).toEqual([]);
   });
+
+  it('is not blinded by a /* inside a string literal, so a later styles: is still flagged', () => {
+    const decl = "@Component({ styles: `.a {}` })";
+    expect(inlineStyles('app/ui/a.ts', `const accept = 'image/*';\n${decl}`)).toEqual(['app/ui/a.ts:2']);
+    expect(inlineStyles('app/ui/a.ts', `const a = "x/*";\n@Component({ styles: ['.a {}'] })\n// */`)).toEqual(['app/ui/a.ts:2']);
+    expect(inlineStyles('app/ui/a.ts', `const t = '/*';\n@Component({ styles: ".a {}" })`)).toEqual(['app/ui/a.ts:2']);
+  });
+
+  it('still ignores a styles: written inside a comment', () => {
+    expect(inlineStyles('app/ui/a.ts', "// don't use styles: `x`\n/* it's styles: `y` */\nconst a = 1;")).toEqual([]);
+  });
 });
 
 describe('rule 5: the two partials Python reads stay CSS-only', () => {
@@ -88,4 +102,27 @@ describe('v252 §1.5: every .scss obeys rules 1-3, the CSS-only partials rule 5'
       expect(cssOnlyViolations(name, found!.source)).toEqual([]);
     });
   }
+});
+
+/** 80% of the 177 styleUrl components counted when rule 4 landed (V252-14). */
+const MIN_STYLE_URLS = 141;
+
+describe('v252 §1.5 rule 4 over the tree: every component styles itself through a .component.scss', () => {
+  const SOURCES = allSources().filter(({ name }) => name.endsWith('.ts'));
+  const URLS = SOURCES.flatMap(({ name, source }) =>
+    [...source.matchAll(/styleUrl:\s*'([^']+)'/g)].map(([, url]) => ({ name, url })));
+
+  it('no .ts under src/ declares inline styles:', () => {
+    expect(SOURCES.flatMap(({ name, source }) => inlineStyles(name, source))).toEqual([]);
+  });
+
+  it(`every styleUrl names an existing <base>[.<selector>].component.scss beside its .ts (at least ${MIN_STYLE_URLS})`, () => {
+    expect(URLS.length).toBeGreaterThanOrEqual(MIN_STYLE_URLS);
+    const wrong = URLS.filter(({ name, url }) => {
+      const base = posix.basename(name, '.ts');
+      const named = url.startsWith(`./${base}.`) && /^\.\/[\w.-]+\.component\.scss$/.test(url);
+      return !named || !existsSync(join(process.cwd(), 'src', posix.dirname(name), url));
+    });
+    expect(wrong).toEqual([]);
+  });
 });
