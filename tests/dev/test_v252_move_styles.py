@@ -75,6 +75,11 @@ def test_scss_name_follows_the_naming_rule():
     assert mv.scss_name(ts, "button[sb-button]", 2) == Path("frontend/src/app/ui/layout.button-sb-button.component.scss")
 
 
+def test_a_selector_that_names_nothing_is_refused():
+    with pytest.raises(mv.Refused, match="cannot name a stylesheet"):
+        mv.scss_name(Path("frontend/src/app/ui/layout.ts"), "*", 2)
+
+
 def _ts(tmp_path, text, name="widget.ts"):
     path = tmp_path / name
     path.write_text(text, encoding="utf-8")
@@ -122,6 +127,20 @@ def test_refused_and_dry_run_files_stay_untouched(tmp_path):
     plain = _ts(tmp_path, "@Component({ selector: 'sb-b', styles: `.b { x: 1; }` }) class B {}\n", "plain.ts")
     assert mv.move_file(plain, dry_run=True) == [tmp_path / "plain.component.scss"]
     assert sorted(p.name for p in tmp_path.iterdir()) == ["plain.ts", "widget.ts"]
+
+
+@pytest.mark.parametrize("styles,reason", [
+    ("styles: [`.a { x: 1; }`, SHARED]", "styles array"),
+    ("styles: [`.a { x: 1; }`, ...SHARED,]", "styles array"),
+    ("styleUrls: ['./a.css', './b.css']", "styleUrls"),
+])
+def test_a_style_form_it_cannot_move_is_refused_and_left_alone(tmp_path, styles, reason):
+    text = f"@Component({{ selector: 'sb-a', {styles} }}) class A {{}}\n"
+    path = _ts(tmp_path, text, "mixed.ts")
+    with pytest.raises(mv.Refused, match=reason):
+        mv.move_file(path)
+    assert path.read_text(encoding="utf-8") == text
+    assert [p.name for p in tmp_path.iterdir()] == ["mixed.ts"]
 
 
 def test_cli_exits_2_on_a_refusal_and_formats_what_it_wrote(tmp_path, monkeypatch, capsys):
