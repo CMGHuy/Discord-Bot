@@ -1,4 +1,6 @@
 """v204: the snapshot worker builds on its own thread, under a budget, and lands compare-and-set."""
+import functools
+import logging
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -6,7 +8,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from swingbot.core.analytics import fingerprints as fp
+from swingbot.core.analytics import prebuilt_views as pv
 from swingbot.core.analytics.admin_snapshots import SnapshotResult
+from swingbot.core.marketdata import daily_delta
 from swingbot.core.marketdata.daily_readonly import DailyCacheUnavailable
 from swingbot.core.marketdata.shared import admin_refresh as ar
 from swingbot.refresher.snapshot_job import SnapshotWorker
@@ -337,3 +342,58 @@ def test_start_after_a_stop_that_timed_out_mid_build_keeps_a_live_worker():
         assert _worker_alive()
     finally:
         env.w.stop()
+
+
+VIEW = "analytics.cancel_precision"
+LIVE = {**{n: f"{n}-1" for n in fp.FINGERPRINTS}, "berlin_date": "2026-11-02"}
+
+
+def _bar_spec(build):
+    return pv.ViewSpec(key=VIEW, route=VIEW, variant="", inputs=frozenset({"plans", "bars"}),
+                       build=build, cost_rank=90, scope=None)
+
+
+def test_a_bar_file_rewritten_during_a_build_leaves_no_row(tmp_path, monkeypatch, caplog):
+    csv = tmp_path / "AAPL_yf.csv"
+    csv.write_text("x", encoding="utf-8")
+    monkeypatch.setattr(daily_delta, "basis_for", lambda t: "yf")
+    monkeypatch.setattr(daily_delta, "cache_file", lambda t, b: str(csv))
+    monkeypatch.setattr(daily_delta, "meta_path", lambda t, b: str(tmp_path / "AAPL_yf.meta.json"))
+
+    def rewrite_mid_build():
+        csv.write_text("a new bar day", encoding="utf-8")
+        return {"headline": 1}
+    read = lambda: {**LIVE, "bars": fp.bars_signature(["AAPL"])}          # noqa: E731
+    env = make()
+    env.builders = {VIEW: functools.partial(pv.build_view, _bar_spec(rewrite_mid_build), read=read)}
+    with caplog.at_level(logging.INFO, logger="swingbot.refresher.snapshot_job"):
+        assert env.w.run_batch([VIEW]) == []
+    assert VIEW not in env.rows.rows
+    assert ("clear", (ar.snapshot_mark_key(VIEW),), None) in env.marks.calls
+    assert f"prebuilt view={VIEW} " in caplog.text and "fingerprint=- outcome=stale" in caplog.text
+
+
+def test_a_steady_build_lands_with_its_fingerprint_and_a_replay_is_rejected(monkeypatch, caplog):
+    env = make()
+    env.builders = {VIEW: functools.partial(pv.build_view, _bar_spec(lambda: {"headline": 1}),
+                                            read=lambda: LIVE)}
+    with caplog.at_level(logging.INFO, logger="swingbot.refresher.snapshot_job"):
+        assert env.w.run_batch([VIEW]) == [VIEW]
+    stamped = pv.build_view(_bar_spec(lambda: {}), read=lambda: LIVE).inputs["fingerprint"]
+    assert f"fingerprint={stamped} outcome=landed" in caplog.text
+    replay = SnapshotResult(doc={}, inputs={"computed_at": T0.isoformat(), "fingerprint": "f1"},
+                            stale_inputs=False)
+    env.builders = {"risk": lambda: replay}
+    env.w.run_batch(["risk"])
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="swingbot.refresher.snapshot_job"):
+        assert env.w.run_batch(["risk"]) == []
+    assert "prebuilt view=risk " in caplog.text and "fingerprint=f1 outcome=rejected" in caplog.text
+
+
+def test_a_build_without_a_fingerprint_logs_no_prebuilt_line(caplog):
+    env = make()
+    env.builders = {"risk": lambda: result({"a": 1})}
+    with caplog.at_level(logging.INFO, logger="swingbot.refresher.snapshot_job"):
+        env.w.run_batch(["risk"])
+    assert "prebuilt view=" not in caplog.text

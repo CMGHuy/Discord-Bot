@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Callable, Iterable, Mapping, Sequence
 
 from swingbot import config
 from swingbot.core.analytics import admin_snapshots
+from swingbot.core.analytics.prebuilt_views import StaleBuild
 from swingbot.core.db import notify
 from swingbot.core.db.repositories.admin_snapshots import admin_snapshot_repo
 from swingbot.core.db.repositories.market_refresh import refresh_mark_repo
@@ -32,6 +34,11 @@ WAKE_POLL_S = 1.0
 
 def _describe(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {exc}"
+
+
+def _log_prebuilt(key: str, box: dict, outcome: str) -> None:
+    fingerprint = "-" if outcome == "stale" else box.get("fingerprint") or "-"
+    log.info("prebuilt view=%s ms=%d fingerprint=%s outcome=%s", key, box.get("ms", 0), fingerprint, outcome)
 
 
 @dataclass
@@ -202,23 +209,38 @@ class SnapshotWorker:
             self._clear(key, error=f"budget exceeded after {budget:g}s")
             log.warning("snapshot %s abandoned: budget exceeded after %gs", key, budget)
             return "error"
+        return self._finish(key, box)
+
+    def _finish(self, key: str, box: dict) -> str:
+        if "stale" in box:                    # inputs moved during the build: the next poll rebuilds
+            self._clear(key)
+            _log_prebuilt(key, box, "stale")
+            return "kept"
         if "exc" in box:
             exc = box["exc"]
             self._clear(key, error=_describe(exc))
             swallowed(log, "ops.refresher.snapshot.build", exc, level=logging.WARNING)
             return "error"
         self._clear(key)
+        if box.get("fingerprint"):
+            _log_prebuilt(key, box, "landed" if box.get("written") else "rejected")
         return "landed" if box.get("written") else "kept"
 
     def _build_and_put(self, key: str, builder, box: dict) -> None:
+        started = time.monotonic()
         try:
             res = builder()
             box["written"] = self._repo_fn().put(
                 key, res.doc, res.inputs,
                 computed_at=datetime.fromisoformat(res.inputs["computed_at"]),
                 stale_inputs=res.stale_inputs)
-        except Exception as exc:  # noqa: BLE001 - reported by _run_one
+            box["fingerprint"] = res.inputs.get("fingerprint")
+        except StaleBuild as exc:  # reported by _finish as a discard, not an error
+            box["stale"] = exc
+        except Exception as exc:  # noqa: BLE001 - reported by _finish
             box["exc"] = exc
+        finally:
+            box["ms"] = int((time.monotonic() - started) * 1000)
 
     def _loop(self) -> None:
         while not self._stop.is_set():
