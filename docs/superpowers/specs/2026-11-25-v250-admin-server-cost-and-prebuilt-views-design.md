@@ -682,7 +682,7 @@ Ten of the eleven § Why endpoints met their target by median; `dashboard` misse
 Both concern § B3/§ B4 and need no code; V250-15 and V250-17 build as planned.
 
 - **Miss-path FX memos.** The admin's miss path does not forget the FX memos (only the refresher's `build_view` does, V250-12b), so a body computed on a miss can read daily rates up to `fx_daily.VERSION_CHECK_S` (60 s) behind the table, or a quote code remembered from before the refresher resolved it (an unknown or absent code for `fx.UNKNOWN_MEMO_S`, 300 s; a known code for the life of the process), and V250-17 tags it with the newer fingerprint. A converted figure may then stay slightly old in one browser until the next input change; a stored row that lands later carries the same fingerprint, so it does not end the 304s either.
-- **`ADMIN_REFRESHER=off` (not the production setting).** The admin then fetches live FX frames that no fingerprint covers, so a stored view or a 304 can keep old converted figures until an input changes. Phase B stays enabled in that mode.
+- **`ADMIN_REFRESHER=off` (not the production setting).** The admin then fetches live FX frames that no fingerprint covers, so a stored view or a 304 can keep old converted figures until an input changes. Phase B stays enabled in that mode. Bars are not accepted the same way (final fix wave F7b): with the refresher off (`ADMIN_REFRESHER` or `MARKETDATA_LAYER` off) nothing rewrites the `sig.daily_bars` row, so `prebuilt_views.views()` lists no view whose inputs include `bars`; such a request (cancel precision) is read as in Phase A, with no fingerprint tag.
 
 ### Not accepted: fixed by V250-17b and V250-17c (partner, 2026-12-01: "Fix both", then "Fix it too")
 

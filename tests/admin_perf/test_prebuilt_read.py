@@ -44,6 +44,7 @@ def views_on(golden_seed, analytics_clock, logged_in, monkeypatch):
     monkeypatch.setattr(admin_snapshots, "SNAPSHOT_ROUTES",
                         admin_snapshots.SNAPSHOT_ROUTES | {"analytics.cancel_precision"})
     monkeypatch.setattr(pv, "CANCEL_PRECISION_PREBUILT", True)
+    monkeypatch.setattr(pv, "bars_kept", lambda: True)    # the refresher runs beside the admin
     single_flight.reset()
     cancel_precision.reset_memo()
     yield logged_in

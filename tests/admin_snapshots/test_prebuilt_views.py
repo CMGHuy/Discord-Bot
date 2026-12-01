@@ -20,6 +20,8 @@ LIVE = {**{n: f"{n}-1" for n in fp.FINGERPRINTS}, "berlin_date": DAY.isoformat()
 @pytest.fixture(autouse=True)
 def on(monkeypatch):
     monkeypatch.setattr(config, "ADMIN_PREBUILT_VIEWS", "on")
+    monkeypatch.setattr(config, "ADMIN_REFRESHER", "on")
+    monkeypatch.setattr(config, "MARKETDATA_LAYER", "on")
     monkeypatch.setattr(fx_convert, "berlin_today", lambda: DAY)
 
 
@@ -50,6 +52,16 @@ def test_registry_holds_exactly_the_spec_views_cheapest_first():
 def test_the_switch_off_empties_the_registry(monkeypatch):
     monkeypatch.setattr(config, "ADMIN_PREBUILT_VIEWS", "off")
     assert pv.views() == []
+
+
+@pytest.mark.parametrize("attr", ["ADMIN_REFRESHER", "MARKETDATA_LAYER"])
+def test_with_the_refresher_off_no_view_reads_bars(monkeypatch, attr):
+    """Final fix F7b: nothing writes the bars row then, so a bars view would serve old bars."""
+    monkeypatch.setattr(pv, "CANCEL_PRECISION_PREBUILT", True)
+    monkeypatch.setattr(config, attr, "off")
+    assert pv.bars_kept() is False
+    assert [s.key for s in pv.views()] == [k for k in _expected_keys() if k != "analytics.cancel_precision"]
+    assert pv.view_for("analytics.cancel_precision") is None
 
 
 def test_preset_scopes_resolve_on_the_berlin_date():
