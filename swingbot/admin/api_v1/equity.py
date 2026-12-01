@@ -17,15 +17,32 @@ candles whose bucket starts strictly before it, compared as instants. The
 full series is built and `change`d first, then filtered and sliced, so a
 page's `o`/`change` are the full-history values; `has_more` says whether
 the slice cut older candles. Paging at the database is out of scope.
+
+v250 § B5/B7.4: the built series (before `fill_flat`) is memoised in-process,
+bounded to the 32 most recently used keys. `basis=mtm` keys on
+`fingerprints.equity_samples_fp` over the sources the timeframe reads (the
+table is not append-only); `basis=realized` on the closed-book and account
+fingerprints plus the trades version and NOTIFY generation, which cover open
+trades' banked legs. The key is read before the build, and a realized miss
+reads its trades past the v218 store snapshot (`store_snapshot.read_direct()`;
+the mtm build never reads it), so a write during a build can only make the
+stored series newer than its key, never older.
+`fill_flat(now)`, paging and `as_of` run per request after the memo.
+`ADMIN_PREBUILT_VIEWS=off` bypasses it (V250-18).
 """
 from __future__ import annotations
 
+import threading
+from collections import OrderedDict
 from datetime import datetime, timezone
 
 from flask import jsonify, request
 
 from swingbot import config
+from swingbot.core.analytics import fingerprints
 from swingbot.core.db.repositories.equity_samples import equity_samples_repo
+from swingbot.core.db.repositories.trades import trades_repo
+from swingbot.core.infra import store_generation, store_snapshot
 from swingbot.core.tracking import equity, equity_candles
 
 from . import ApiError, api_v1, iso
@@ -36,6 +53,14 @@ DEFAULT_LIMIT = 120
 MAX_LIMIT = 500
 BASES = ("mtm", "realized")
 _INTRADAY = ("1H", "4H")
+_CANDLE_MEMO_SIZE = 32
+_CANDLE_MEMO: OrderedDict[tuple, tuple[dict, ...]] = OrderedDict()
+_CANDLE_LOCK = threading.Lock()
+
+
+def reset_candle_memo() -> None:
+    with _CANDLE_LOCK:
+        _CANDLE_MEMO.clear()
 
 
 def _now() -> datetime:
@@ -88,9 +113,12 @@ def _page(candles: list[dict], tf: str, before: datetime | None,
     return candles[-limit:], len(candles) > limit
 
 
+def _sources(tf: str) -> tuple[str, ...]:
+    return ("live",) if tf in _INTRADAY else ("live", "backfill")
+
+
 def _mtm(tf: str) -> list[dict]:
-    sources = ("live",) if tf in _INTRADAY else ("live", "backfill")
-    return equity_candles.mtm_candles(equity_samples_repo().list_rows(sources=sources), tf)
+    return equity_candles.mtm_candles(equity_samples_repo().list_rows(sources=_sources(tf)), tf)
 
 
 def _realized(tf: str) -> list[dict]:
@@ -98,6 +126,36 @@ def _realized(tf: str) -> list[dict]:
     trades = TradeLog().get_trades(status=None, limit=None, sort_by="opened_at") or []
     return equity_candles.realized_candles(equity.realized_legs(trades),
                                            equity.starting_balance(), tf)
+
+
+def _candle_memo_key(tf: str, basis: str) -> tuple:
+    if basis == "mtm":
+        return ("mtm", tf, fingerprints.equity_samples_fp(_sources(tf)))
+    live = fingerprints.read_all()
+    return ("realized", tf, live["trades"], live["account"],
+            *trades_repo().version(), store_generation.generation("trades"))
+
+
+def _built_candles(tf: str, basis: str) -> list[dict]:
+    """The built series before flat fill, memoised under `_candle_memo_key`."""
+    build = _mtm if basis == "mtm" else _realized
+    if not fingerprints.prebuilt_on():
+        return build(tf)
+    key = _candle_memo_key(tf, basis)
+    with _CANDLE_LOCK:
+        hit = _CANDLE_MEMO.get(key)
+        if hit is not None:                   # an empty series is a stored (), still a hit
+            _CANDLE_MEMO.move_to_end(key)
+            return list(hit)
+    if basis == "realized":
+        store_snapshot.read_direct()          # never file an older snapshot book under this key
+    candles = build(tf)                       # outside the lock: never blocks another hit
+    with _CANDLE_LOCK:
+        _CANDLE_MEMO[key] = tuple(candles)
+        _CANDLE_MEMO.move_to_end(key)
+        while len(_CANDLE_MEMO) > _CANDLE_MEMO_SIZE:
+            _CANDLE_MEMO.popitem(last=False)
+    return candles
 
 
 @api_v1.route("/equity/candles", methods=["GET"])
@@ -108,8 +166,7 @@ def equity_candles_view():
     basis = _choice("basis", BASES, "mtm")
     limit = _limit()
     before = _before(tf)
-    candles = _mtm(tf) if basis == "mtm" else _realized(tf)
-    candles = equity_candles.fill_flat(candles, tf, _now())
+    candles = equity_candles.fill_flat(_built_candles(tf, basis), tf, _now())
     page, has_more = _page(candles, tf, before, limit)
     return jsonify({
         "tf": tf,
