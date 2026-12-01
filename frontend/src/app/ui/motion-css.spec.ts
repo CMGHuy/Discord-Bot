@@ -267,12 +267,12 @@ describe('Off keeps every fallback (spec v168 §1)', () => {
     },
     {
       site: 'profile-menu bot-status halo',
-      file: 'app/shell/profile-menu.ts',
+      file: 'app/shell/profile-menu.component.scss',
       rules: ['[data-motion=off] sb-profile-menu .halo { animation: none !important; }'],
     },
     {
       site: 'scan-progress strip and sweep',
-      file: 'app/shell/scan-progress.css',
+      file: 'app/shell/scan-progress.component.scss',
       rules: [
         '[data-motion=off] sb-scan-progress .strip { animation: none !important; }',
         '[data-motion=off] sb-scan-progress .fill { transition: none !important; }',
@@ -281,7 +281,7 @@ describe('Off keeps every fallback (spec v168 §1)', () => {
     },
     {
       site: 'shell sidebar width and route spinner',
-      file: 'app/shell/shell.css',
+      file: 'app/shell/shell.component.scss',
       rules: [
         '[data-motion=off] sb-shell .shell, [data-motion=off] sb-shell .shell.overlay .sidebar { transition: none !important; }',
         '[data-motion=off] sb-shell .route-loading-mark { animation-duration: 2.4s !important; }',
@@ -289,7 +289,7 @@ describe('Off keeps every fallback (spec v168 §1)', () => {
     },
     {
       site: 'tape track',
-      file: 'app/shell/tape/tape.css',
+      file: 'app/shell/tape/tape.component.scss',
       rules: [
         `${frozen} sb-tape .track { animation: none !important; }`,
         `${frozen} sb-tape .viewport { overflow-x: auto !important; }`,

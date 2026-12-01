@@ -1,0 +1,117 @@
+@use 'sb' as *;
+
+:host {
+  display: contents;
+}
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--scrim-soft);
+}
+.dialog {
+  position: fixed;
+  z-index: 41;
+  top: 12vh;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(640px, calc(100vw - 2 * var(--space-20)));
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--space-10);
+  border-bottom: 1px solid var(--border);
+}
+.field:focus-within {
+  border-bottom-color: var(--accent);
+}
+.glyph {
+  display: inline-flex;
+  line-height: 0;
+  color: var(--text-muted);
+}
+.query {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--control-h);
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-control);
+}
+.query::placeholder {
+  color: var(--text-muted);
+}
+/* The field's own ring would sit inside the panel edge; the accent rule
+   under the field row (.field:focus-within) is the focus cue. */
+.query:focus-visible {
+  outline: none;
+}
+.results {
+  flex: 1 1 auto;
+  margin: 0;
+  padding: var(--space-4);
+  overflow-y: auto;
+  list-style: none;
+}
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--control-h);
+  padding: 0 var(--space-10);
+  border-radius: var(--control-radius);
+  color: var(--text-secondary);
+  cursor: pointer;
+  @include transition(background, color);
+}
+.option.active {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+.label,
+.sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.label {
+  flex: 0 1 auto;
+  font-size: var(--text-body);
+}
+.sub {
+  flex: 1 1 auto;
+  color: var(--text-muted);
+  font-size: var(--text-table);
+}
+.kind {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--text-micro);
+}
+.unavailable,
+.none {
+  margin: 0;
+  padding: var(--space-8) var(--space-14);
+  color: var(--text-muted);
+  font-size: var(--text-table);
+}
+@include phone {
+  .dialog {
+    inset: 0;
+    transform: none;
+    width: auto;
+    max-height: none;
+    border-radius: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}

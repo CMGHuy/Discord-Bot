@@ -68,7 +68,7 @@ const STAGE_LABELS: Record<string, string> = {
       </div>
     }
   `,
-  styleUrl: './scan-progress.css',
+  styleUrl: './scan-progress.component.scss',
 })
 export class ScanProgressStrip {
   readonly running = input.required<boolean>();

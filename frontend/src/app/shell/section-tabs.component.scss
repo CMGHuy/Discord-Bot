@@ -1,0 +1,47 @@
+@use 'sb' as *;
+
+:host {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+.track {
+  display: inline-flex;
+  max-width: 100%;
+  margin: 0 0 var(--space-14);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--control-radius);
+}
+.segment {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-h);
+  min-width: var(--hit-min);
+  padding: 0 var(--space-10);
+  border-left: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: var(--text-table);
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+  @include transition(color, background);
+}
+.segment:first-child {
+  border-left: 0;
+}
+.segment:not(.current):hover {
+  color: var(--text);
+  background: var(--surface-raised);
+}
+.segment:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -2px;
+}
+.current {
+  background: var(--accent-soft);
+  color: var(--text);
+}

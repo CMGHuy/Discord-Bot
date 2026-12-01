@@ -11,7 +11,7 @@ import { styleRules } from './testing/style-rules';
  * pinned non-heading, so a new title-size rule has to be classified.
  */
 const HEADINGS: [file: string, selector: string][] = [
-  ['app/shell/login/login.css', '.mark'],
+  ['app/shell/login/login.component.scss', '.mark'],
   ['app/ui/page.component.scss', '.title'],
   ['app/ui/section-head.component.scss', 'h1'],
   ['app/workspaces/dashboard/panels/portfolio-value.ts', '.figure'],

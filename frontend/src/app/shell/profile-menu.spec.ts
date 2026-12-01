@@ -1,10 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { componentCss } from '../ui/testing/component-css';
 import { ProfileMenu } from './profile-menu';
 
 describe('ProfileMenu', () => {
@@ -246,10 +244,10 @@ describe('ProfileMenu', () => {
     });
 
     it('lays the row out like Motion and Density, with 44px segments on touch', () => {
-      const source = readFileSync(join(process.cwd(), 'src/app/shell/profile-menu.ts'), 'utf8');
-      expect(source).toMatch(/\.motion-row,\s*\.density-row,\s*\.theme-row\s*\{\s*display: flex;/);
-      expect(source).toMatch(
-        /@media \(pointer: coarse\), \(max-width: 1023px\) \{[^{}]*\.theme-control \.segment \{ min-width: 44px;/,
+      const sourceCss = componentCss('app/shell/profile-menu.ts');
+      expect(sourceCss).toMatch(/\.motion-row,\s*\.density-row,\s*\.theme-row\s*\{\s*display: flex;/);
+      expect(sourceCss).toMatch(
+        /@media \(pointer: coarse\), \(max-width: 1023px\) \{[^{}]*\.theme-control \.segment \{\s*min-width: 44px;/,
       );
     });
   });

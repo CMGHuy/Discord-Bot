@@ -1,10 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { componentCss } from '../ui/testing/component-css';
 import { ReadOnlyBadge } from './read-only-badge';
 
 describe('ReadOnlyBadge (v207)', () => {
@@ -41,9 +39,9 @@ describe('ReadOnlyBadge (v207)', () => {
   });
 
   it('truncates a long name rather than growing the bar', () => {
-    const source = readFileSync(join(process.cwd(), 'src/app/shell/read-only-badge.ts'), 'utf8');
-    expect(source).toMatch(/max-width:\s*16rem/);
-    expect(source).toMatch(/text-overflow:\s*ellipsis/);
-    expect(source).toMatch(/white-space:\s*nowrap/);
+    const sourceCss = componentCss('app/shell/read-only-badge.ts');
+    expect(sourceCss).toMatch(/max-width:\s*16rem/);
+    expect(sourceCss).toMatch(/text-overflow:\s*ellipsis/);
+    expect(sourceCss).toMatch(/white-space:\s*nowrap/);
   });
 });

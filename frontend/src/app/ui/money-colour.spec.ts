@@ -14,14 +14,14 @@ import { StyleRule, styleRules, withChartTokens } from './testing/style-rules';
  *      selector names the rail, brand, wordmark, nav or a tab.
  */
 const NAV_FILES: readonly string[] = [
-  'app/shell/breadcrumb.ts',
-  'app/shell/more-sheet.ts',
-  'app/shell/phone-tab-bar.ts',
-  'app/shell/section-tabs.ts',
-  'app/shell/tab-bar-editor.ts',
+  'app/shell/breadcrumb.component.scss',
+  'app/shell/more-sheet.component.scss',
+  'app/shell/phone-tab-bar.component.scss',
+  'app/shell/section-tabs.component.scss',
+  'app/shell/tab-bar-editor.component.scss',
 ];
 
-const SHELL_CSS = 'app/shell/shell.css';
+const SHELL_CSS = 'app/shell/shell.component.scss';
 const SHELL_NAV_SELECTOR = /rail|brand|wordmark|nav|tab/;
 const STATE_SELECTOR = /:focus|\[aria-current|\.active(?![\w-])/;
 const MONEY = /var\(--(?:pos|neg)\b/;
@@ -65,7 +65,7 @@ describe('v240: the money-colour scan, on fixtures', () => {
   });
 
   it('flags every --pos/--neg rule in a nav file, and only rail/brand/nav/tab rules in shell.css', () => {
-    expect(moneyOffenders('app/shell/breadcrumb.ts', 'styles: `.sep { color: var(--neg); }`')).toEqual(['.sep']);
+    expect(moneyOffenders('app/shell/breadcrumb.component.scss', '.sep { color: var(--neg); }')).toEqual(['.sep']);
     const shell = '.rail-link { color: var(--pos); }\n.killswitch-strip { color: var(--neg); }';
     expect(moneyOffenders(SHELL_CSS, shell)).toEqual(['.rail-link']);
   });

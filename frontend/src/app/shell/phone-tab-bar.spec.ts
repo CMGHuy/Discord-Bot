@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { Component, provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
@@ -14,6 +11,7 @@ import { PhoneTabBar } from './phone-tab-bar';
 import { TAB_BAR_PREF_KEY, TAB_BAR_STORAGE, TabBarPrefs } from './tab-bar-prefs';
 import { POPOVER_OPEN_ATTR } from '../testing/popover-polyfill';
 import { HINT_HOVER_DELAY_MS } from '../ui/hint';
+import { componentCss } from '../ui/testing/component-css';
 import { LONG_PRESS_MS } from '../ui/long-press';
 
 @Component({ template: '' })
@@ -35,7 +33,7 @@ describe('PhoneTabBar (v195 Phase 3, v240 §6)', () => {
 
   const labels = (el: HTMLElement) => [...el.querySelectorAll('.tab .tab-label')].map((n) => n.textContent!.trim());
   const moreLit = (el: HTMLElement) => el.querySelector('button.tab.more')!.classList.contains('active');
-  const styles = () => readFileSync(join(process.cwd(), 'src/app/shell/phone-tab-bar.ts'), 'utf8');
+  const styles = () => componentCss('app/shell/phone-tab-bar.ts');
   /** One CSS rule of the component's styles block, by its exact selector. */
   const rule = (selector: string) =>
     styles().match(new RegExp(`^\\s*${selector.replace(/[.*]/g, '\\$&')} \\{[^}]*\\}`, 'm'))?.[0] ?? '';
@@ -175,10 +173,10 @@ describe('PhoneTabBar (v195 Phase 3, v240 §6)', () => {
   });
 
   it('sits on the bottom edge at 56px plus the safe-area inset, under the toasts', () => {
-    const source = readFileSync(join(process.cwd(), 'src/app/shell/phone-tab-bar.ts'), 'utf8');
-    expect(source).toContain('height: calc(56px + env(safe-area-inset-bottom));');
-    expect(source).toContain('padding-bottom: env(safe-area-inset-bottom);');
-    expect(source).toMatch(/:host \{[^}]*position: fixed;[^}]*z-index: 8;/s);
+    const sourceCss = styles();
+    expect(sourceCss).toContain('height: calc(56px + env(safe-area-inset-bottom));');
+    expect(sourceCss).toContain('padding-bottom: env(safe-area-inset-bottom);');
+    expect(sourceCss).toMatch(/:host \{[^}]*position: fixed;[^}]*z-index: 8;/s);
   });
 
   it('shares the width equally between however many tabs it holds (v240 §6)', () => {

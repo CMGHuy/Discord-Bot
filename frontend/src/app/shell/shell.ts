@@ -98,7 +98,7 @@ const ZOOM_DEFAULT = 100;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell.html',
-  styleUrl: './shell.css',
+  styleUrl: './shell.component.scss',
   host: { '(document:keydown)': 'onGlobalKeydown($event)' },
 })
 export class Shell {

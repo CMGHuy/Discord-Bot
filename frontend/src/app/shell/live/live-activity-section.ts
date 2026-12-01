@@ -115,28 +115,7 @@ let nextId = 0;
       }
     </section>
   `,
-  styles: `
-    :host { display: block; min-width: 0; }
-    .title { margin: 0 0 var(--space-6); color: var(--text-muted); font-size: var(--text-micro); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
-    p { margin: 0 0 var(--space-4); font-size: var(--text-table); overflow-wrap: anywhere; }
-    .events { display: flex; flex-direction: column; gap: var(--space-6); margin: 0 0 var(--space-6); padding: 0; list-style: none; }
-    li { display: grid; grid-template-columns: auto 1fr; gap: 0 var(--space-6); align-items: baseline; min-width: 0; font-size: var(--text-table); }
-    .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); grid-row: span 2; align-self: center; }
-    time { color: var(--text-muted); font-variant-numeric: tabular-nums; }
-    .line { grid-column: 2; min-width: 0; color: var(--text); overflow-wrap: anywhere; }
-    .amt, .paper { color: var(--text-secondary); }
-    .tone-info .dot { background: var(--accent); }
-    .tone-positive .dot { background: var(--pos); }
-    .tone-positive .r { color: var(--pos); }
-    .tone-negative .dot { background: var(--neg); }
-    .tone-negative .r { color: var(--neg); }
-    .tone-warning .dot { background: var(--warn); }
-    .dim, .quiet, .faint { color: var(--text-muted); }
-    .faint { font-size: var(--text-micro); }
-    .warn { color: var(--warn); }
-    .link { display: inline-flex; align-items: center; min-height: var(--control-h); color: var(--accent); font-size: var(--text-table); text-decoration: none; }
-    .link:hover { text-decoration: underline; }
-  `,
+  styleUrl: './live-activity-section.component.scss',
 })
 export class LiveActivitySection {
   readonly events = input<readonly LiveEvent[]>([]);

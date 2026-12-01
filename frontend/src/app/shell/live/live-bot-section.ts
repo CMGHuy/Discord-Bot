@@ -85,15 +85,7 @@ let nextId = 0;
       </dl>
     </section>
   `,
-  styles: `
-    :host { display: block; min-width: 0; }
-    .title { margin: 0 0 var(--space-6); color: var(--text-muted); font-size: var(--text-micro); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
-    .rows { display: flex; flex-direction: column; gap: var(--space-4); margin: 0; }
-    .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-8); min-width: 0; font-size: var(--text-table); }
-    dt { color: var(--text-secondary); }
-    dd { margin: 0; min-width: 0; color: var(--text); font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
-    .warn dd { color: var(--warn); }
-  `,
+  styleUrl: './live-bot-section.component.scss',
 })
 export class LiveBotSection {
   readonly botAlive = input<boolean | null>(null);

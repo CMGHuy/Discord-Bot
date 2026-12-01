@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SessionStore } from '../stores/session.store';
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
 import { ViewportService } from '../ui/breakpoints';
+import { componentCss } from '../ui/testing/component-css';
 import { provideMotion } from '../ui/motion/motion.service';
 import { navEntriesFor } from './nav';
 import { TAB_BAR_PREF_KEY, TAB_BAR_STORAGE } from './tab-bar-prefs';
@@ -233,8 +234,9 @@ describe('TabBarEditor partition (v240 §6 "Risk is never out of reach", §11)',
 
 describe('TabBarEditor styles (v240 §6, §9)', () => {
   const source = readFileSync(join(process.cwd(), 'src/app/shell/tab-bar-editor.ts'), 'utf8');
+  const sourceCss = componentCss('app/shell/tab-bar-editor.ts');
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const rule = (selector: string) => source.match(new RegExp(`^\\s*${esc(selector)} \\{[^}]*\\}`, 'm'))?.[0] ?? '';
+  const rule = (selector: string) => sourceCss.match(new RegExp(`^\\s*${esc(selector)} \\{[^}]*\\}`, 'm'))?.[0] ?? '';
 
   it('gives every row button and every row a 44px target at every width', () => {
     expect(rule('.act')).toContain('min-width: 44px');
@@ -243,7 +245,7 @@ describe('TabBarEditor styles (v240 §6, §9)', () => {
   });
 
   it('never fixes a width, so the drawer sets it (sheet below 640px, 85vw, then 480px)', () => {
-    expect(source).not.toMatch(/(?:^|[\s;{])width:\s*\d/m);
+    expect(sourceCss).not.toMatch(/(?:^|[\s;{])width:\s*\d/m);
   });
 
   it('wraps a long row label, shares the preview equally, and reads no faint text token', () => {
@@ -251,12 +253,12 @@ describe('TabBarEditor styles (v240 §6, §9)', () => {
     expect(rule('.row-label')).toContain('min-width: 0');
     expect(rule('.preview')).toContain('grid-auto-columns: minmax(0, 1fr)');
     expect(rule('.preview-label')).toContain('text-overflow: ellipsis');
-    expect(source).not.toContain('--text-faint');
+    expect(`${source}\n${sourceCss}`).not.toContain('--text-faint');
   });
 
   it('marks an unavailable button without the disabled attribute, and rounds with tokens only', () => {
-    expect(source).toContain(".act[aria-disabled='true']");
-    expect(source).not.toMatch(/border-radius:\s*\d+px/);
+    expect(sourceCss).toContain('.act[aria-disabled=true]');
+    expect(sourceCss).not.toMatch(/border-radius:\s*\d+px/);
   });
 });
 
@@ -358,8 +360,8 @@ describe('TabBarEditor Reset, Undo and Done (v240 §6, Decision 15)', () => {
   });
 
   it('gives the action buttons a 44px target at every width', () => {
-    const source = readFileSync(join(process.cwd(), 'src/app/shell/tab-bar-editor.ts'), 'utf8');
-    expect(source).toMatch(/^\s*\.actions button \{[^}]*min-height: 44px/m);
-    expect(source).toMatch(/^\s*\.actions \{[^}]*flex-wrap: wrap/m);
+    const sourceCss = componentCss('app/shell/tab-bar-editor.ts');
+    expect(sourceCss).toMatch(/^\s*\.actions button \{[^}]*min-height: 44px/m);
+    expect(sourceCss).toMatch(/^\s*\.actions \{[^}]*flex-wrap: wrap/m);
   });
 });
