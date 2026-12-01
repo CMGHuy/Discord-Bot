@@ -2,7 +2,7 @@
   "routes": ["dashboard", "trades", "calendar", "watchlist", "risk", "system", "system/versions",
              "insights/analytics", "insights/research", "insights/reports", "insights/guide", "ui"],
   "regions": [".topbar", ".sb-panel", ".elev-overlay", "dialog[open]"],
-  "masks": ["sb-tape", "sb-equity-candles .readout", "sb-equity-candles .stage"],
+  "hidden": ["sb-tape", "sb-equity-candles .readout", "sb-equity-candles .stage"],
   "states": [
     {"name": "profile-menu", "routes": ["dashboard"], "widths": [390, 1440], "steps": [{"click": "sb-profile-menu button.avatar"}]},
     {"name": "more-sheet", "routes": ["dashboard"], "widths": [390], "steps": [{"click": "sb-phone-tab-bar .tab.more"}]},

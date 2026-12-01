@@ -32,6 +32,9 @@ VARIANTS = ("base", "coarse", "comfortable")
 LIMIT, HEIGHT, SETTLE_MS = 0.001, 900, 600
 MATCH_TRIES = 50
 GROW_PASSES, MAX_HEIGHT = 4, 16_384   # Chromium paints nothing past 16384 px
+TILE_LEAD = 200   # rows scrolled above each tile, so the sticky top bar never covers it
+_SCROLL_TOP, _SCROLL_TO = "scrollTo(0, 0)", "y => scrollTo(0, y)"
+_SCROLL_HEIGHT = "document.documentElement.scrollHeight"
 _CONTENT_HEIGHT = """selectors => Math.ceil(Math.max(document.documentElement.scrollHeight,
     ...selectors.flatMap(s => [...document.querySelectorAll(s)])
         .map(e => e.getBoundingClientRect().bottom + scrollY)))"""
@@ -170,9 +173,9 @@ def _apply(page, steps: list[dict]) -> None:
         getattr(_match(page, selector), action)(timeout=5000)
 
 
-def _act(page, regions: list[str], steps: list[dict]) -> None:
+def _act(page, steps: list[dict]) -> None:
     if steps:
-        _grow(page, regions)   # all in view first: a click that scrolls moves the page by a racy amount
+        page.wait_for_timeout(SETTLE_MS)   # settled first: a click that scrolls moves the page the same way
         _apply(page, steps)
 
 
@@ -186,7 +189,7 @@ def _check(page, shot: Shot) -> None:
 def _grow(page, regions: list[str]) -> None:
     """Size the viewport to the content before any shot: Playwright otherwise resizes it
     during each capture, which races the app's responsive layout and moves pixels."""
-    page.evaluate("scrollTo(0, 0)")
+    page.evaluate(_SCROLL_TOP)
     for _ in range(GROW_PASSES):
         height = min(max(page.evaluate(_CONTENT_HEIGHT, regions), HEIGHT), MAX_HEIGHT)
         if height == page.viewport_size["height"]:
@@ -195,16 +198,68 @@ def _grow(page, regions: list[str]) -> None:
         page.wait_for_timeout(SETTLE_MS)
 
 
-def _save(page, plan: dict, out: Path) -> None:
-    _grow(page, plan["regions"])
-    out.mkdir(parents=True, exist_ok=True)
-    opts = {"animations": "disabled", "caret": "hide", "mask": [page.locator(s) for s in plan["masks"]]}
-    page.screenshot(path=out / "page.png", full_page=True, **opts)
+def _options(plan: dict) -> dict:
+    """Moving elements are hidden in place: a Playwright mask paints over the overlays above them."""
+    rule = ", ".join(f"{selector}, {selector} *" for selector in plan["hidden"])
+    return {"animations": "disabled", "caret": "hide", "style": f"{rule} {{ visibility: hidden !important; }}"}
+
+
+def _regions(page, selectors: list[str]) -> list:
     # Element handles, not nth() locators: a re-render between two shots shifts the indexes.
-    regions = [el for sel in plan["regions"] for el in page.locator(sel).element_handles() if el.is_visible()]
+    return [el for sel in selectors for el in page.locator(sel).element_handles() if el.is_visible()]
+
+
+def tile_spans(height: int, viewport: int) -> list[tuple[int, int, int]]:
+    """(scroll, clip top, rows) for each tile of the page below MAX_HEIGHT, in a `viewport`-tall window."""
+    step = viewport - TILE_LEAD
+    spans = []
+    for top in range(MAX_HEIGHT, height, step):
+        scroll = min(top - TILE_LEAD, height - viewport)
+        spans.append((scroll, top - scroll, min(step, height - top)))
+    return spans
+
+
+def _save_tiles(page, out: Path, opts: dict) -> None:
+    """The rows page.png leaves blank, as scrolled viewport shots."""
+    size = page.viewport_size
+    for i, (scroll, top, rows) in enumerate(tile_spans(page.evaluate(_SCROLL_HEIGHT), size["height"])):
+        page.evaluate(_SCROLL_TO, scroll)
+        clip = {"x": 0, "y": top, "width": size["width"], "height": rows}
+        page.screenshot(path=out / f"page-tile-{i:02d}.png", clip=clip, **opts)
+    page.evaluate(_SCROLL_TOP)
+
+
+def _save_full(page, plan: dict, out: Path, opts: dict) -> int:
+    _grow(page, plan["regions"])
+    page.screenshot(path=out / "page.png", full_page=True, **opts)
+    _save_tiles(page, out, opts)
+    regions = _regions(page, plan["regions"])
     for i, el in enumerate(regions):
         el.screenshot(path=out / f"{i:02d}-region.png", **opts)
-    (out / "done.json").write_text(json.dumps({"regions": len(regions)}), encoding="utf-8")
+    return len(regions)
+
+
+def clip_to_viewport(box: dict, size: dict) -> dict | None:
+    left, top = max(box["x"], 0), max(box["y"], 0)
+    width = min(box["x"] + box["width"], size["width"]) - left
+    height = min(box["y"] + box["height"], size["height"]) - top
+    return {"x": left, "y": top, "width": width, "height": height} if width > 0 and height > 0 else None
+
+
+def _save_viewport(page, plan: dict, out: Path, opts: dict) -> int:
+    """An overlay state, as the user sees it: nothing here scrolls or resizes the viewport."""
+    page.screenshot(path=out / "page.png", **opts)
+    clips = [clip_to_viewport(el.bounding_box(), page.viewport_size) for el in _regions(page, plan["regions"])]
+    visible = [clip for clip in clips if clip]
+    for i, clip in enumerate(visible):
+        page.screenshot(path=out / f"{i:02d}-region.png", clip=clip, **opts)
+    return len(visible)
+
+
+def _save(page, plan: dict, out: Path, full: bool) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    count = (_save_full if full else _save_viewport)(page, plan, out, _options(plan))
+    (out / "done.json").write_text(json.dumps({"regions": count}), encoding="utf-8")
 
 
 def _shoot(browser, plan: dict, shot: Shot, out: Path, base: str, record: bool) -> None:
@@ -218,9 +273,10 @@ def _shoot(browser, plan: dict, shot: Shot, out: Path, base: str, record: bool) 
         # Workspaces are served at the root (APP_BASE_HREF is "/"); only assets live under /app/.
         page.goto(f"{base}/{shot.route}", wait_until="networkidle", timeout=NAV_TIMEOUT_MS)
         _check(page, shot)
-        _act(page, plan["regions"], state.get("steps", []))
+        steps = state.get("steps", [])
+        _act(page, steps)
         page.wait_for_timeout(SETTLE_MS)
-        _save(page, plan, out)
+        _save(page, plan, out, full=not steps)
     finally:
         ctx.close()   # flushes a recorded HAR
         if record:
@@ -264,7 +320,8 @@ def compare(before: str, after: str) -> int:
 def review(before: str, after: str) -> int:
     img = lambda label, rel: f'<td><img src="../{label}/{html.escape(rel)}" loading="lazy"></td>'
     rows = "".join(f"<tr><th>{html.escape(rel)}<br>{r:.2%}</th>{img(before, rel)}{img(after, rel)}</tr>"
-                   for rel, r in compare_dirs(SHOTS / before, SHOTS / after) if rel.endswith("page.png"))
+                   for rel, r in compare_dirs(SHOTS / before, SHOTS / after)
+                   if Path(rel).name.startswith("page"))
     out = SHOTS / "review" / "index.html"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("<!doctype html><meta charset=utf-8><style>img{width:100%}td{width:45%;vertical-align:top}"
