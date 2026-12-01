@@ -71,12 +71,12 @@ describe('ToastHost', () => {
   /* v168 §3a: the item pops in and fades out. Source text, because TestBed
    * disables animations and jsdom has no getAnimations(), so neither class
    * is ever observable on a rendered node here. */
-  it('enters with sb-pop-in and leaves with sb-fade-out, both defined in motion.css', () => {
+  it('enters with sb-pop-in and leaves with sb-fade-out, both defined in _motion.scss', () => {
     const source = readFileSync(join(process.cwd(), 'src/app/shell/toast-host.ts'), 'utf8');
     const button = source.match(/<button class="toast elev-overlay"[^>]*>/)![0];
     expect(button).toContain('animate.enter="sb-pop-in"');
     expect(button).toContain('animate.leave="sb-fade-out"');
-    const motion = readFileSync(join(process.cwd(), 'src/styles/motion.css'), 'utf8');
+    const motion = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8');
     expect(motion).toMatch(/^\.sb-pop-in \{/m);
     expect(motion).toMatch(/^\.sb-fade-out \{/m);
   });

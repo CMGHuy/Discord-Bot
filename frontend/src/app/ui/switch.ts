@@ -10,7 +10,7 @@ let nextId = 0;
  * reads `aria-checked="mixed"`, and a tap turns the whole set on. Controlled:
  * it emits the wanted value and shows whatever `checked` the parent passes back.
  *
- * At least --hit-min tall, which tokens.css raises to 44px on touch and below
+ * At least --hit-min tall, which _tokens.scss raises to 44px on touch and below
  * 1024px; the label wraps rather than truncating.
  */
 @Component({

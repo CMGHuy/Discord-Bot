@@ -134,7 +134,7 @@ describe('no call site redefines a promoted composite', () => {
  * the gate this block used to be (hex only, over callSites() only).
  *
  * Scope: allSources() -- every .ts/.css/.html under src/, so ui/, every
- * stylesheet, styles.css and index.html, minus specs and styles/.
+ * stylesheet, styles.scss and index.html, minus specs and styles/.
  * Pattern: a hex literal, or rgb()/rgba()/hsl()/hsla() in either the comma
  * or the space syntax. (?<!&) keeps an HTML numeric character reference
  * (a glyph entity such as &#9650;) from reading as a hex colour; since v241
@@ -154,7 +154,7 @@ const HEX_ALLOWLIST = new Map<string, string[]>([
   // the default look since v240), NAVY_BG and GRAPHITE_BG in index.html's
   // pre-paint script, and the inline html/body ground (Navy). They paint
   // before any stylesheet has loaded, so they cannot read var(--bg); the
-  // cold-load describes below fail the moment one drifts from palette.css.
+  // cold-load describes below fail the moment one drifts from _palette.scss.
   ['index.html', ['#00131f', '#00131f', '#0d0f12', '#00131f']],
 ]);
 
@@ -168,8 +168,8 @@ describe('no colour is declared outside the token files', () => {
 });
 
 /**
- * tokens.css under its own rules (spec v167 §5). palette.css is tier 1, the
- * only file free to hold hued literals. tokens.css keeps hex only on the
+ * _tokens.scss under its own rules (spec v167 §5). _palette.scss is tier 1, the
+ * only file free to hold hued literals. _tokens.scss keeps hex only on the
  * seven names jsdom and chart-palette.spec read as literals, and
  * rgb()/rgba() only inside the four tier-3 shadow and scrim tokens, black
  * or white at some alpha. A hued glow derives from a tier-2 token with
@@ -182,10 +182,10 @@ const TOKENS_HEX_ALLOWED = new Set([
  * panel shadow is `none` under v195 and stays allowed, not required. */
 const TIER3_RGB = new Set(['--panel-shadow', '--shadow-overlay', '--scrim-soft']);
 
-describe('tokens.css holds no hued literal (v167 §5)', () => {
+describe('_tokens.scss holds no hued literal (v167 §5)', () => {
   const styles = (file: string) =>
     stripComments(readFileSync(join(process.cwd(), 'src/styles', file), 'utf8'));
-  const TOKENS = styles('tokens.css');
+  const TOKENS = styles('_tokens.scss');
   const declarations = [...TOKENS.matchAll(/(--[\w-]+):\s*([^;]+);/g)]
     .map(([, name, value]) => ({ name, value }));
   const hexIn = (text: string) => text.match(/(?<!&)#[0-9a-fA-F]{3,8}\b/g) ?? [];
@@ -221,7 +221,7 @@ describe('tokens.css holds no hued literal (v167 §5)', () => {
 
   it('uses hsl() in neither token file', () => {
     expect(TOKENS).not.toMatch(/\bhsla?\(/);
-    expect(styles('palette.css')).not.toMatch(/\bhsla?\(/);
+    expect(styles('_palette.scss')).not.toMatch(/\bhsla?\(/);
   });
 });
 
@@ -372,10 +372,10 @@ describe('every allowlist entry is justified', () => {
 });
 
 /**
- * G3 -- a non-inset box-shadow appears in exactly two rules of styles.css,
+ * G3 -- a non-inset box-shadow appears in exactly two rules of styles.scss,
  * .sb-panel (in flow, --panel-shadow) and .elev-overlay (out of flow,
  * --shadow-overlay), in that order. v168 §3 #5 added a hover lift and a
- * button glow in styles/motion.css; v195 §1.2 deleted both, so motion.css
+ * button glow in styles/_motion.scss; v195 §1.2 deleted both, so _motion.scss
  * casts none. No component casts one itself.
  *
  * Superseded by v167 (docs/superpowers/specs/2026-10-16-v167-arctic-navy-token-foundation-design.md §3):
@@ -399,13 +399,13 @@ describe('G3: only the two elevation rules cast a shadow', () => {
     });
   }
 
-  it('styles.css casts exactly two, both tokens, the panel first', () => {
-    const global = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
+  it('styles.scss casts exactly two, both tokens, the panel first', () => {
+    const global = readFileSync(join(process.cwd(), 'src/styles.scss'), 'utf8');
     expect(shadows(global)).toEqual(['var(--panel-shadow)', 'var(--shadow-overlay)']);
   });
 
-  it('motion.css casts no shadow: no lift, no glow (v195 §1.2)', () => {
-    const motion = readFileSync(join(process.cwd(), 'src/styles/motion.css'), 'utf8')
+  it('_motion.scss casts no shadow: no lift, no glow (v195 §1.2)', () => {
+    const motion = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '');
     expect(shadows(motion)).toEqual([]);
   });
@@ -416,7 +416,7 @@ describe('G3: only the two elevation rules cast a shadow', () => {
  * styles/ reads one of the four tier-3 targets: --panel-radius,
  * --control-radius, --chip-radius or --radius-sm. A px value is a corner
  * nobody classified. var(--radius) and var(--radius-chip) are retired:
- * tokens.css no longer declares them, so either would resolve to nothing
+ * _tokens.scss no longer declares them, so either would resolve to nothing
  * and the browser would silently square the corner. 50%, 0 and inherit
  * carry no px and stay legal.
  *
@@ -439,8 +439,8 @@ describe('no raw or retired radius (v167 §3)', () => {
     });
   }
 
-  it('tokens.css declares neither --radius nor --radius-chip', () => {
-    const tokens = stripComments(readFileSync(join(process.cwd(), 'src/styles/tokens.css'), 'utf8'));
+  it('_tokens.scss declares neither --radius nor --radius-chip', () => {
+    const tokens = stripComments(readFileSync(join(process.cwd(), 'src/styles/_tokens.scss'), 'utf8'));
     expect(tokens).not.toMatch(/--radius:/);
     expect(tokens).not.toMatch(/--radius-chip:/);
   });

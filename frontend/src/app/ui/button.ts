@@ -92,7 +92,7 @@ export type ButtonVariant =
     :host(.primary) { background: var(--btn-fill); color: var(--on-accent); }
     /* v168 §3 #5: a gradient cannot transition, so the hover's change is
        carried by brightness (which can) and by the accent glow that
-       styles/motion.css casts -- a component never casts its own elevation
+       styles/_motion.scss casts -- a component never casts its own elevation
        shadow (primitives.spec.ts G3). */
     :host(.primary:not([disabled]):hover) { background: var(--btn-fill-hover); filter: brightness(1.1); }
 
@@ -222,7 +222,7 @@ export type ButtonVariant =
     :host(.icon), :host(.danger-icon), :host(.chip), :host(.segment), :host(.link) { text-transform: none; letter-spacing: normal; }
 
     /* v80 D4 -- a finger needs a square target. The same condition as the
-       tokens.css touch block (phone and tablet since v179), where
+       _tokens.scss touch block (phone and tablet since v179), where
        --control-h is already 44px. */
     @media (pointer: coarse), (max-width: 1023px) {
       :host(.icon), :host(.danger-icon) { min-width: var(--control-h); min-height: var(--control-h); }

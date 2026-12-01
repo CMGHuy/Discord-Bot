@@ -6,11 +6,11 @@ import { TOKEN_THEMES, resolveTokenIn } from './testing/theme-tokens';
 import { stripComments } from './testing/all-sources';
 
 /**
- * The tokens.css source, read only for the `--text-faint` documentation check
+ * The _tokens.scss source, read only for the `--text-faint` documentation check
  * below. Colour values come from `resolveTokenIn()` (spec v167 § 1): tier 2 is
  * `var(--palette-name)`, which a private hex regexp would not find.
  */
-const CSS = readFileSync(join(process.cwd(), 'src/styles/tokens.css'), 'utf8');
+const CSS = readFileSync(join(process.cwd(), 'src/styles/_tokens.scss'), 'utf8');
 
 /** WCAG 2.1 relative luminance. */
 function luminance(hex: string): number {

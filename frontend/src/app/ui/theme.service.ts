@@ -3,7 +3,7 @@ import { Injectable, InjectionToken, Signal, inject, signal } from '@angular/cor
 
 /**
  * The two looks of the admin UI: Black (Graphite) and Dark blue (Navy), spec
- * v225. tokens.css owns what `data-theme="navy"` means; this file only decides
+ * v225. _tokens.scss owns what `data-theme="navy"` means; this file only decides
  * which one is on.
  *
  * It is a per-BROWSER preference kept in localStorage, not `PreferencesStore`:

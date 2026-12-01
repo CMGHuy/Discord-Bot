@@ -51,7 +51,7 @@ def test_forms_ignore_css_comments():
            "@media (max-width: 639px) { .a { transition: none; } }")
     assert inv.media_forms(css) == Counter({"(max-width: 639px)": 1})
     assert inv.transition_forms(css) == Counter({"none": 1})
-    assert "0 0 1px red" not in inv.report({"styles.css": css})
+    assert "0 0 1px red" not in inv.report({"styles.scss": css})
 
 
 def test_unescape_template_undoes_only_template_escapes():

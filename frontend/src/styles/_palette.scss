@@ -4,17 +4,17 @@
  *
  * THE ONLY FILE under frontend/src that holds hued colour literals (the
  * exceptions are named in the spec: --chart-1..6 and --quality-4 stay
- * literal in tokens.css, and index.html / manifest.webmanifest carry copies
+ * literal in _tokens.scss, and index.html / manifest.webmanifest carry copies
  * of the two grounds for the cold load (spec v225, v240; primitives.spec.ts
  * pins each copy to its palette entry)).
  *
  * A palette name says what a colour IS (hue and step), never what it is
- * FOR. Meaning lives in tokens.css tier 2 (--bg, --accent, --pos ...), which
+ * FOR. Meaning lives in _tokens.scss tier 2 (--bg, --accent, --pos ...), which
  * references these with var(). A component never reads a palette name.
  *
  * The -aNN entries are the soft tints and the overlay dim: literal rgba of a
  * palette hue at NN% alpha. They live here, not as color-mix() in
- * tokens.css, so jsdom and lightweight-charts receive a plain colour string
+ * _tokens.scss, so jsdom and lightweight-charts receive a plain colour string
  * (spec v167, amendment 2, still in force under v195).
  *
  * Two values differ from the v195 spec's first table, measured and amended
@@ -39,7 +39,7 @@
   --graphite-500: #6b7280;
 
   /* v240 doctena night, the Dark blue (Navy) look, darkest first.
-     tokens.css's :root[data-theme="navy"] block re-points the ground, ink,
+     _tokens.scss's :root[data-theme="navy"] block re-points the ground, ink,
      accent, control border and P&L tokens to these. Hues from doctena.de,
      lifted where a contrast gate needed it (spec v240 §1). */
   --doctena-950: #00131f;

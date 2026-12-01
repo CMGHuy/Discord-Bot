@@ -451,9 +451,9 @@ describe('trading-performance tablet band', () => {
   });
 
   it('widens the seventh card to fill its row, so seven cards leave no hole', () => {
-    // The cards are projected into the strip, so the span rule is the strip's (styles.css).
+    // The cards are projected into the strip, so the span rule is the strip's (styles.scss).
     expect(src).toMatch(/<sb-stat-strip[^>]*\[fillLast\]="true"/);
-    const globalCss = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
+    const globalCss = readFileSync(join(process.cwd(), 'src/styles.scss'), 'utf8');
     expect(globalCss).toMatch(
       /\.sb-strip-grid\.sb-strip-fill > :last-child:nth-child\(4n \+ 3\)\s*\{\s*grid-column:\s*span 2;\s*\}/,
     );
@@ -744,7 +744,7 @@ describe('trading performance Open risk card', () => {
   });
 
   it('lets a lone ninth card (Period mode) take its whole row', () => {
-    const globalCss = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
+    const globalCss = readFileSync(join(process.cwd(), 'src/styles.scss'), 'utf8');
     expect(globalCss).toMatch(
       /\.sb-strip-grid\.sb-strip-fill > :last-child:nth-child\(4n \+ 1\)\s*\{\s*grid-column:\s*1 \/ -1;\s*\}/,
     );

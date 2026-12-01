@@ -227,8 +227,8 @@ describe('sb-trade-drawer (v179 §3.2)', () => {
           el.querySelector<HTMLButtonElement>('sb-row-actions .trigger')!.click();
           fixture.detectChanges();
           const scopedCss = [...document.head.querySelectorAll('style')].map((style) => style.textContent).join('\n');
-          const globalCss = ['styles/palette.css', 'styles/tokens.css', 'styles.css']
-            .map((path) => readFileSync(join(process.cwd(), 'src', path), 'utf8').replace(/@import[^;]+;/g, '')).join('\n');
+          const globalCss = ['styles/_palette.scss', 'styles/_tokens.scss', 'styles.scss']
+            .map((path) => readFileSync(join(process.cwd(), 'src', path), 'utf8').replace(/@(?:import|use)[^;]+;/g, '')).join('\n');
           const page = await browser.newPage({ viewport: { width, height: 844 } });
           try {
             await page.setContent(`<style>${scopedCss}\n${globalCss}</style>${el.outerHTML}`);

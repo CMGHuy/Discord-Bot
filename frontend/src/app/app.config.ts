@@ -117,7 +117,7 @@ export const appConfig: ApplicationConfig = {
     provideAppInitializer(() => inject(PwaUpdateService).init()),
     // v195 §1.4: writes <html data-density> from the per-device ui.density
     // preference before the shell renders. Synchronous and local, so it
-    // never delays bootstrap; tokens.css's :root default is already dense,
+    // never delays bootstrap; _tokens.scss's :root default is already dense,
     // so the frame before this runs is dense too.
     provideAppInitializer(() => { inject(DensityService); }),
     // v225: writes <html data-theme> and the theme-color meta from the

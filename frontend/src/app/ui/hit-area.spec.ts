@@ -11,8 +11,8 @@ import { resolveToken } from './testing/resolve-token';
  * nothing out (see tokens.spec.ts for why the stylesheet is read from disk).
  */
 const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
-const TOKENS = read('src/styles/tokens.css');
-const GLOBAL = read('src/styles.css');
+const TOKENS = read('src/styles/_tokens.scss');
+const GLOBAL = read('src/styles.scss');
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** The first rule whose selector STARTS a line, so `.rail-link` does not match
  *  a nested rule. '' when absent. */
@@ -32,7 +32,7 @@ describe('v179: --hit-min and the touch block', () => {
   });
 
   it('leaves no phone-only or bare coarse-pointer touch block anywhere', () => {
-    const sources = [...allSources(), { name: 'styles/tokens.css', source: TOKENS }];
+    const sources = [...allSources(), { name: 'styles/_tokens.scss', source: TOKENS }];
     const offenders = sources
       .filter(({ source }) => /@media \(pointer: coarse\), \(max-width: 639px\)/.test(source)
         || /@media \(pointer: coarse\)\s*\{/.test(source))
@@ -123,7 +123,7 @@ describe('v195 §1.4: density never reaches touch', () => {
     expect(TOKENS).toMatch(/@media \(min-width: 1024px\) and \(pointer: fine\)\s*\{\s*html\[data-density=comfortable\]/);
   });
 
-  it('keeps every data-density selector in tokens.css', () => {
+  it('keeps every data-density selector in _tokens.scss', () => {
     const offenders = allSources()
       .filter(({ source }) => /\[data-density/.test(stripComments(source)))
       .map(({ name }) => name);

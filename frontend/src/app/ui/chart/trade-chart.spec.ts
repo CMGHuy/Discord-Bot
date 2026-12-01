@@ -73,7 +73,7 @@ describe('TradeChart', () => {
 
 describe('TradeChart follows the theme (v225)', () => {
   // jsdom resolves token() against the flat Graphite fixture (test-setup.ts),
-  // so the Navy ground is layered here the way tokens.css layers it.
+  // so the Navy ground is layered here the way _tokens.scss layers it.
   const NAVY_CSS = ':root[data-theme="navy"]{--surface:#0c1424;--text:#e6ecf5;--text-muted:#9fb0c8;--text-faint:#5f6f8a}';
   let style: HTMLStyleElement;
 

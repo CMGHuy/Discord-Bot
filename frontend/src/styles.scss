@@ -1,10 +1,10 @@
 /* Global styles. Everything component-level lives with its component --
  * this file is tokens, the document base, and nothing else. */
-@import './styles/fonts.css';
-/* Tier 1 before tiers 2 and 3: tokens.css refers to these names (spec v167 § 1). */
-@import './styles/palette.css';
-@import './styles/tokens.css';
-@import './styles/motion.css';
+@use 'styles/fonts';
+/* Tier 1 before tiers 2 and 3: _tokens.scss refers to these names (spec v167 § 1). */
+@use 'styles/palette';
+@use 'styles/tokens';
+@use 'styles/motion';
 
 *,
 *::before,
@@ -141,7 +141,7 @@ a:hover {
  * Global, and they have to be. Three workspaces had each declared their own
  * `.pos` / `.neg`, which is how a colour law dies — not by being overruled,
  * but by drifting a shade at a time in three files nobody diffs together.
- * `tokens.css` owns what the hues MEAN; this owns the one way to apply them
+ * `_tokens.scss` owns what the hues MEAN; this owns the one way to apply them
  * to text.
  *
  * Colour is never the only carrier — see the numeric law: a sign is a glyph
@@ -268,7 +268,7 @@ a:hover {
 
 
 /* v179 §3.4 -- a hit area of at least --hit-min (24px; 44px on phone and
- * tablet, tokens.css) without growing the visible control. The ::after box
+ * tablet, _tokens.scss) without growing the visible control. The ::after box
  * is transparent and centred on the element, so a 17px "View all" link
  * looks the same and a thumb still lands on it. Global, because the class
  * goes on elements inside many components' templates. For a control whose

@@ -30,7 +30,7 @@ installMatchMediaPolyfill();
  *
  * The expected values come from `resolveToken()` rather than being written
  * here, for the same reason the fallbacks were removed: a literal in this file
- * is one more copy of the palette to keep in step. Not the raw tokens.css text
+ * is one more copy of the palette to keep in step. Not the raw _tokens.scss text
  * either: since spec v167 tier 2 reads `--pos: var(--mint-400)`, and the
  * palette must equal the literal the resolver reaches (test-setup.ts injects
  * exactly those literals).
@@ -197,7 +197,7 @@ describe('chart theme on the Graphite tokens (v195 Phase 6)', () => {
 
 const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/chart/chart-theme.ts'), 'utf8');
 
-/** Layers Navy values for `names` the way tokens.css does and switches the root to Navy; returns the undo. */
+/** Layers Navy values for `names` the way _tokens.scss does and switches the root to Navy; returns the undo. */
 function navyFor(names: readonly string[]): () => void {
   const root = document.documentElement;
   const previous = root.getAttribute('data-theme');

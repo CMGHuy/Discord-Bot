@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * styles/motion.css (spec v168 §1-§3), asserted as SOURCE TEXT. jsdom sees
+ * styles/_motion.scss (spec v168 §1-§3), asserted as SOURCE TEXT. jsdom sees
  * flattened tokens and no @media (v167), so a computed-style read would
  * prove nothing; behaviour is asserted elsewhere through classes, attributes
  * and the MotionStarts log. Read with readFileSync from process.cwd(), never
@@ -11,8 +11,8 @@ import { describe, expect, it } from 'vitest';
  */
 const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
 const uncomment = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
-const MOTION = uncomment(read('src/styles/motion.css'));
-const STYLES = uncomment(read('src/styles.css'));
+const MOTION = uncomment(read('src/styles/_motion.scss'));
+const STYLES = uncomment(read('src/styles.scss'));
 
 /** The body of the block whose `{` is the first one at or after `from`, braces matched. */
 function bodyAt(css: string, from: number): string {
@@ -90,11 +90,11 @@ const COMPOSITOR = new Set(['transform', 'opacity', 'filter', 'clip-path', 'back
 const ENTRANCES = ['.sb-pop-in', '.sb-drawer-in', '.sb-sheet-in', '.sb-draw-in', '.sb-draw-in-radial'];
 const NEW_CLASSES = [...ENTRANCES, '.sb-drawer-out', '.sb-fade-out'];
 
-describe('styles/motion.css: the one motion home (v168 §2)', () => {
-  it('is imported by styles.css right after tokens.css', () => {
-    const imports = [...STYLES.matchAll(/@import\s+'([^']+)';/g)].map(([, path]) => path);
-    expect(imports).toContain('./styles/tokens.css');
-    expect(imports.indexOf('./styles/motion.css')).toBe(imports.indexOf('./styles/tokens.css') + 1);
+describe('styles/_motion.scss: the one motion home (v168 §2)', () => {
+  it('is used by styles.scss right after _tokens.scss, every partial in tier order', () => {
+    const uses = [...STYLES.matchAll(/@use\s+'([^']+)';/g)].map(([, path]) => path);
+    expect(uses).toEqual(['styles/fonts', 'styles/palette', 'styles/tokens', 'styles/motion']);
+    expect(STYLES).not.toMatch(/@import\b/);
   });
 
   it('defines every keyframe exactly once, and no others', () => {
@@ -102,7 +102,7 @@ describe('styles/motion.css: the one motion home (v168 §2)', () => {
     expect([...names].sort()).toEqual([...KEYFRAMES].sort());
   });
 
-  it('took the flash out of styles.css', () => {
+  it('took the flash out of styles.scss', () => {
     expect(STYLES).not.toMatch(/@keyframes/);
     expect(STYLES).not.toMatch(/\.flash-(up|down)\s*\{/);
   });
@@ -254,15 +254,15 @@ describe('the mode rules for the new classes (v168 §1)', () => {
 describe('Off keeps every fallback (spec v168 §1)', () => {
   /* Whitespace-flattened, so a rule is asserted by its text whatever the line
    * breaks. Read from disk, never `?raw` (see tokens.spec.ts's header). */
-  const fallbackCss = readFileSync(join(process.cwd(), 'src/styles/motion.css'), 'utf8')
+  const fallbackCss = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8')
     .replace(/\s+/g, ' ');
   const readSource = (path: string) => readFileSync(join(process.cwd(), 'src', path), 'utf8');
   const frozen = ':is([data-motion=off], [data-motion=reduced], [data-motion=pending])';
 
   const fallbackSites: { site: string; file: string; rules: string[] }[] = [
     {
-      site: 'tokens.css global block',
-      file: 'styles/tokens.css',
+      site: '_tokens.scss global block',
+      file: 'styles/_tokens.scss',
       rules: ['[data-motion=off] { --motion-scale: 0; }'],
     },
     {

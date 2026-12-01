@@ -470,7 +470,7 @@ export class ControlRow {
  *
  * Its own close paths (the × button, Escape, a backdrop click) play an exit
  * first (spec v168 §3a): `requestClose()` sets `closing`, plays
- * `.sb-drawer-out` (a sinking sheet below 640px, styles/motion.css), and only
+ * `.sb-drawer-out` (a sinking sheet below 640px, styles/_motion.scss), and only
  * then closes the dialog, so the body stays mounted for the exit. Under Motion
  * Off or pending it closes at once, as before.
  * `[drawer-header]` content goes beside the heading (v179); everything else

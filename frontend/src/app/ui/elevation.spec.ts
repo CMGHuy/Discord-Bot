@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { allSources, stripComments } from './testing/all-sources';
 import { resolveToken } from './testing/resolve-token';
 
-const GLOBAL = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
+const GLOBAL = readFileSync(join(process.cwd(), 'src/styles.scss'), 'utf8');
 const ui = (file: string) => readFileSync(join(process.cwd(), 'src/app/ui', file), 'utf8');
 
 /**
@@ -99,7 +99,7 @@ describe('the panel primitives paint the panel tokens (v167 §3)', () => {
  * makes it flat, so a later spec can restore depth in one place.
  */
 describe('v195 §1.2: panels are flat', () => {
-  const TOKENS = readFileSync(join(process.cwd(), 'src/styles/tokens.css'), 'utf8');
+  const TOKENS = readFileSync(join(process.cwd(), 'src/styles/_tokens.scss'), 'utf8');
 
   it('paints the panel on the surface step, not a gradient', () => {
     expect(TOKENS).toMatch(/^\s*--panel-bg:\s*var\(--surface\);/m);

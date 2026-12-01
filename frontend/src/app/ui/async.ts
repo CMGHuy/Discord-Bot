@@ -59,7 +59,7 @@ export function barWidth(col: number): string {
  * the page. `shape` picks the outline (a table by default, a panel, a
  * single figure, or a row of stat tiles); thin bars pulsing quietly mark it
  * as loading (spec v186 D5, after v168 §3 #4's shimmer), still under
- * Motion = Reduced or Off (styles/motion.css).
+ * Motion = Reduced or Off (styles/_motion.scss).
  *
  * Branch order is error > loading > empty > content, so a refetch that fails
  * reports the failure rather than spinning forever.
@@ -181,7 +181,7 @@ export function barWidth(col: number): string {
     .skeleton-cell.value { flex: 0 0 65%; }
     /* One quiet bar: an opacity pulse only, so no layout or neighbour paint.
        Under Motion = Reduced or Off the animation is dropped
-       (styles/motion.css) and the bar rests at the base opacity. */
+       (styles/_motion.scss) and the bar rests at the base opacity. */
     .skeleton-cell::before,
     .skeleton-bar {
       content: '';
@@ -198,7 +198,7 @@ export function barWidth(col: number): string {
     .skeleton-cell.label::before,
     .skeleton-cell.value::before { width: 100%; }
 
-    /* 'tiles': the strip's own grid (styles.css .sb-strip-grid), so the
+    /* 'tiles': the strip's own grid (styles.scss .sb-strip-grid), so the
        placeholder breaks at the same widths the tiles will. The wrapper clips
        the grid's -1px start-edge offset, as sb-stat-strip does. */
     .shape-tiles { overflow: hidden; }

@@ -137,7 +137,7 @@ describe('StatTile: one variant everywhere (v179 §3.3)', () => {
 
   it('leaves table cells in the numeric face (v186 D4 scope)', () => {
     const table = readFileSync(join(process.cwd(), 'src/app/ui/data-table/data-table.ts'), 'utf8');
-    const global = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
+    const global = readFileSync(join(process.cwd(), 'src/styles.scss'), 'utf8');
     expect(table).toMatch(/<td \[class\.num\]="col\.numeric"/);
     const numRule = global.match(/\n\.num \{[^}]*\}/)?.[0] ?? '';
     expect(numRule).toContain('font-family: var(--font-num);');

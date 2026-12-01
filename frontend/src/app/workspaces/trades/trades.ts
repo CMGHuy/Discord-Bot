@@ -724,7 +724,7 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
     .group {
       color: var(--text-muted);
       /* --text-micro, not --register-label -- this is an eyebrow tag; see
-         styles.css's register comment for why an eyebrow must not grow. */
+         styles.scss's register comment for why an eyebrow must not grow. */
       font-size: var(--text-micro);
       text-transform: uppercase;
       letter-spacing: 0.1em;

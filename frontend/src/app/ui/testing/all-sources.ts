@@ -4,9 +4,9 @@ import { join } from 'node:path';
 /**
  * Every .ts, .css and .html under frontend/src: the scope of the colour and
  * radius gates (spec v167 §5, amendment 3). Unlike callSites() it reaches
- * ui/, testing/, every component stylesheet, styles.css and index.html.
- * Left out: *.spec.ts, and the styles/ directory (palette.css and
- * tokens.css, which primitives.spec.ts checks under their own rules).
+ * ui/, testing/, every component stylesheet, styles.scss and index.html.
+ * Left out: *.spec.ts, and the styles/ directory (_palette.scss and
+ * _tokens.scss, which primitives.spec.ts checks under their own rules).
  *
  * Names are relative to src/ with forward slashes ('app/ui/button.ts',
  * 'index.html') and sorted, so an allow-list Map keys on them on Windows

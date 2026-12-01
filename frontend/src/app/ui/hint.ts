@@ -139,7 +139,7 @@ export function placeAbove(
  * Since v194 the popover is a native `popover="manual"` element shown with
  * `showPopover()`: the browser paints it in the top layer, outside every
  * ancestor's containing block, overflow clip and stacking context. An
- * `.sb-lift` card's hover transform (`motion.css`) made the old
+ * `.sb-lift` card's hover transform (`_motion.scss`) made the old
  * `position: fixed` popover position against the card and clip with it,
  * which is how a hint on a tile or panel heading opened invisibly. `open`
  * stays the single source of truth; the effect below maps it onto the API,

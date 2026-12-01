@@ -5,7 +5,7 @@
  * that names a keyframe this file does not define; ui/motion-css.spec.ts
  * pins what is below.
  *
- * Imported by styles.css right after tokens.css. Keyframe names are global:
+ * Imported by styles.scss right after _tokens.scss. Keyframe names are global:
  * Angular's emulated encapsulation renames only keyframes a component
  * declares itself, so a component references these names directly.
  *
@@ -30,7 +30,7 @@
  * indicator, each with its Off and Reduced guard. The route entrance and
  * panel stagger, the hover lift, the primary-button glow and the ambient
  * drift are gone. Colour, opacity and border transitions live in each
- * component as var(--transition), 120ms (tokens.css --dur-ui).
+ * component as var(--transition), 120ms (_tokens.scss --dur-ui).
  *
  * Specificity: a mode rule that overrides a component's own rule has to
  * beat the component's emulated `.x[_ngcontent-…]` (0,2,0), so those rules
@@ -187,7 +187,7 @@ sb-confirm-dialog dialog[open]::backdrop {
 /* ===== Off / Reduced fallbacks for the pre-v168 motion sites (spec v168 §1) =====
  *
  * These replace the eight component-level reduced-motion media blocks and the
- * global one tokens.css used to carry. The OS setting is no longer read (spec
+ * global one _tokens.scss used to carry. The OS setting is no longer read (spec
  * D2): the shell's Motion control writes data-motion on <html>, and these rules
  * key on it. Each site keeps the fallback it had before, so Off means "no
  * decorative motion", never "status disappears".

@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { Spinner } from './spinner';
 
-const MOTION = readFileSync(join(process.cwd(), 'src/styles/motion.css'), 'utf8');
+const MOTION = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8');
 
 describe('sb-spinner', () => {
   beforeEach(() => {

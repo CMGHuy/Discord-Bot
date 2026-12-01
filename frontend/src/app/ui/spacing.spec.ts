@@ -10,7 +10,7 @@ function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) return walk(path);
-    return /\.(ts|css)$/.test(name) && !name.endsWith('.spec.ts') ? [path] : [];
+    return /\.(ts|css|scss)$/.test(name) && !name.endsWith('.spec.ts') ? [path] : [];
   });
 }
 

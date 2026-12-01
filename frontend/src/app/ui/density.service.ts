@@ -16,7 +16,7 @@ import { Injectable, InjectionToken, Signal, inject, signal } from '@angular/cor
  * blocked origin or a full quota never breaks the app; the choice then
  * lasts for the session.
  *
- * The service only writes <html data-density>. tokens.css owns what that
+ * The service only writes <html data-density>. _tokens.scss owns what that
  * means, and only inside @media (min-width: 1024px) and (pointer: fine):
  * below 1024px or under touch the 44px rules win whatever is set here.
  */

@@ -47,7 +47,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
        titles. */
     h1 { margin: 0; font-family: var(--font-sans); font-size: var(--text-title); font-weight: 600; letter-spacing: -0.02em; overflow-wrap: anywhere; }
     h2 { margin: 0; font-family: var(--font-sans); font-size: var(--text-subhead); font-weight: 600; letter-spacing: normal; overflow-wrap: anywhere; }
-    /* Colour and size come from the global .sb-meta (styles.css). */
+    /* Colour and size come from the global .sb-meta (styles.scss). */
     .status { display: inline-flex; align-items: baseline; gap: var(--space-8); }
     .status:empty { display: none; }
     .actions { display: contents; }
