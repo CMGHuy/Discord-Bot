@@ -1,0 +1,58 @@
+.scroll-x {
+  overflow-x: auto;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+th {
+  font-size: var(--text-micro);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+  font-weight: 400;
+  text-align: right;
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+/* v95 D2: the matrix scrolls sideways by design -- an N×N grid of
+   correlations has no narrow form. What it must not do is scroll the row
+   label away with the columns, because then the number on screen belongs
+   to a pair the reader can no longer name. */
+th[scope='row'] {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface);
+}
+td {
+  font-size: var(--text-micro);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  padding: 2px 6px;
+  color: var(--text);
+  white-space: nowrap;
+}
+.b1 {
+  background: var(--quality-1);
+}
+.b2 {
+  background: var(--quality-2);
+}
+.b3 {
+  background: var(--quality-3);
+}
+.b4 {
+  background: var(--quality-4);
+}
+.b5 {
+  background: var(--quality-5);
+}
+.missing {
+  color: var(--text-muted);
+  background: none;
+}
+.clustered {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}

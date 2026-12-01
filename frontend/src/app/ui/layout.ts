@@ -79,90 +79,7 @@ import { edgeFades, revealActive } from './scroll-rail';
       }
     </section>
   `,
-  styles: `
-    .panel {
-      background: var(--panel-bg);
-      border: var(--panel-border);
-      border-radius: var(--panel-radius);
-      overflow: hidden;
-    }
-    /* v179 §3.3/§3.4 -- one header height and one baseline on every panel.
-       At least one control tall (plus padding and the 1px rule, border-box),
-       so a header holding only its label and one holding a button or a
-       segmented control are the same height. The label, an N= count, an
-       action and the hint glyph sit on the text BASELINE -- centring put an
-       11px label 2-3px off a 14px button's text. align-content centres that
-       one line inside the minimum height; it needs flex-wrap to act, and
-       wrapping also lets the actions drop below the label on a narrow panel
-       rather than squeeze it. */
-    header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      align-content: center;
-      justify-content: space-between;
-      gap: var(--space-6) var(--space-10);
-      min-height: calc(var(--control-h) + 2 * var(--space-10) + 1px);
-      padding: var(--space-10) var(--panel-pad);
-      border-bottom: 1px solid transparent;
-    }
-    /* v186 D2 -- the rule shows only where it separates something: a flush
-       body (a table edge to edge) or a divided one (a body that opens with a
-       tab strip or a table). Unruled headers keep the 1px border, transparent,
-       so the min-height above describes both and two panels side by side
-       still share one header height. */
-    header.ruled { border-bottom-color: var(--border); }
-    /* v186 D1 -- the one panel title, the same declarations as
-       sb-panel-header's h2: sentence case as given, Jost 600. v195 Phase 2:
-       at the 13px table step (spec §1.3), a step under the 14px body so the
-       figures in the panel, not its label, carry the weight.
-       .sb-label (mono caps) is the FIELD and tile label style, not a title. */
-    h2 {
-      margin: 0;
-      max-width: 100%;
-      overflow-wrap: anywhere;
-      font-family: var(--font-sans);
-      font-weight: 600;
-      font-size: var(--text-table);
-      color: var(--text);
-      letter-spacing: normal;
-    }
-    /* A size-contained toolbar has no intrinsic width. Allocate the header's
-       remaining space before its controls lay out, keeping ordinary actions
-       at the right edge and long log paths inside the padded header. */
-    .actions {
-      display: flex;
-      flex: 1 1 auto;
-      min-width: 0;
-      justify-content: flex-end;
-      flex-wrap: wrap;
-      align-items: baseline;
-      gap: var(--space-8);
-    }
-    .body { padding: var(--panel-pad); }
-    /* v186 D2 -- with no rule under the title, the full body padding read as
-       a gap; title to first row is the header's --space-10 plus this. */
-    .body.tight { padding-top: var(--space-4); }
-
-    /* v179 §3.3 -- one gap to the first row: the body's padding, never the
-       padding plus whatever top margin the first projected element brings
-       (a <p>, a <dl>, a nested heading). .panel > .body is this component's
-       own structure, so the reach is exactly one level. */
-    :host ::ng-deep .panel > .body > :first-child { margin-top: 0; }
-    /* Tables draw their own edge-to-edge padding. */
-    .flush { padding: 0; }
-    .panel-digest { margin: 0; padding: var(--space-10) var(--panel-pad); color: var(--text-secondary); font-size: var(--text-table); }
-    .panel-problem { margin: 0; padding: var(--space-10) var(--panel-pad); color: var(--warn); font-size: var(--text-table); }
-    .panel-toggle {
-      min-height: var(--control-h);
-      min-width: var(--control-h);
-      background: none;
-      border: 0;
-      color: var(--text-muted);
-      cursor: pointer;
-    }
-    .panel-toggle:hover { color: var(--text); }
-  `,
+  styleUrl: './layout.panel.component.scss',
 })
 export class Panel {
   readonly heading = input<string | null>(null);
@@ -278,50 +195,7 @@ export interface Tab {
       </div>
     </div>
   `,
-  styles: `
-    :host { display: block; }
-    .strip { position: relative; border-bottom: 1px solid var(--border); }
-    .tabs { display: flex; gap: var(--space-4); overflow-x: auto; scrollbar-width: none; }
-    .tabs::-webkit-scrollbar { display: none; }
-    .tab {
-      display: flex;
-      align-items: center;
-      gap: var(--space-6);
-      flex: 0 0 auto;
-      min-height: var(--control-h);
-      padding: var(--space-8) var(--space-14);
-      background: none;
-      border: 0;
-      border-bottom: 2px solid transparent;
-      color: var(--text-secondary);
-      font: inherit;
-      font-size: var(--text-table);
-      font-weight: 600;
-      white-space: nowrap;
-      cursor: pointer;
-      transition: color var(--transition), border-color var(--transition);
-    }
-    .tab:hover { color: var(--text); }
-    .tab:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
-    .active { color: var(--text); border-bottom-color: var(--accent); }
-    .count { display: none; }
-    /* On a phone an iconed tab swaps its words for the glyph plus "· N"
-       (the label carried the count, so the count is shown separately). The
-       label stays as the tab's accessible name via title/aria-label. Tablet
-       and desktop keep icon + words. */
-    @media (max-width: 639px) {
-      .tab.iconed .label { display: none; }
-      .tab.iconed .count { display: inline; }
-      .tab.iconed { padding: var(--space-8) var(--space-10); }
-    }
-    .strip::before, .strip::after {
-      content: ''; position: absolute; top: 0; bottom: 0; width: var(--space-20);
-      pointer-events: none; opacity: 0; transition: opacity var(--transition);
-    }
-    .strip::before { left: 0; background: linear-gradient(to right, var(--bg), transparent); }
-    .strip::after { right: 0; background: linear-gradient(to left, var(--bg), transparent); }
-    .fade-start::before, .fade-end::after { opacity: 1; }
-  `,
+  styleUrl: './layout.tab-bar.component.scss',
 })
 export class TabBar {
   readonly tabs = input.required<readonly Tab[]>();
@@ -427,31 +301,7 @@ export type ControlRowAlign = 'baseline' | 'end';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[attr.data-align]': 'align()' },
   template: `<div class="row" [class.stacked]="stacked()"><ng-content /></div>`,
-  styles: `
-    /* Block, not the inline default. Consumers put margin, padding, a
-       background and position:sticky on this element (the settings save bar
-       does all four) -- every one of those is ignored or half-applied on an
-       inline box, and silently, which is the worst way to lose a layout. */
-    :host { display: block; }
-    .row {
-      display: flex;
-      align-items: last baseline;
-      align-content: flex-start;
-      flex-wrap: wrap;
-      gap: var(--space-10);
-    }
-    /* 640 is breakpoints.ts's sm floor, repeated as a literal because
-       @media cannot evaluate var() -- the same reason the breakpoints are
-       not tokens. breakpoints.spec.ts pins the arithmetic. */
-    @media (max-width: 639px) {
-      .row { flex-direction: column; align-items: stretch; }
-    }
-    /* v246 §A2: opt-in bottom alignment from 640px up; the phone column
-       keeps align-items: stretch. */
-    @media (min-width: 640px) {
-      :host([data-align='end']) .row { align-items: flex-end; }
-    }
-  `,
+  styleUrl: './layout.control-row.component.scss',
 })
 export class ControlRow {
   readonly stacked = input(false);
@@ -505,82 +355,7 @@ const SWIPE_CLOSE_PX = 80;
       }
     </dialog>
   `,
-  styles: `
-    /* Structural only -- exists so sbFocusTrap has one element to own, not
-       a layout box. Everything inside lays out exactly as if it were still
-       a direct child of dialog. */
-    .drawer-content { display: contents; }
-
-    .drawer {
-      width: min(480px, 100vw);
-      max-width: none;
-      height: 100dvh;
-      max-height: 100dvh;
-      margin: 0 0 0 auto;
-      padding: 0;
-      color: var(--text);
-    }
-    /* The body is the scroller: the dialog is a column that never scrolls
-       itself, so the header stays put and \`.body\` gets a bounded height.
-       Without this \`.body\` grew to its content, the dialog scrolled instead,
-       and the phone sheet's \`overscroll-behavior: contain\` on \`.body\` (a
-       scroll container that never overflowed) swallowed the scroll before it
-       reached the dialog -- a long day on the Calendar could not be scrolled.
-       \`[open]\` keeps a closed dialog display:none. */
-    .drawer[open] { display: flex; flex-direction: column; overflow: hidden; }
-    .drawer::backdrop { background: var(--scrim); }
-    /* elev-overlay's border-radius and 4-sided border assume a panel that
-     * floats clear of the viewport on every edge. This one doesn't -- right,
-     * top and bottom sit flush against the screen, so rounding those corners
-     * would curve them away from the actual corners and show the scrim
-     * through the gap. Only the left edge is a real boundary against the
-     * page behind it, so that is the only side that keeps a border. */
-    .drawer.elev-overlay {
-      border-radius: 0;
-      border-width: 0 0 0 1px;
-    }
-
-    /* v195 Phase 2: the drawer pads like a panel (--panel-pad follows row
-       density); its surface and shadow are .elev-overlay's alone. */
-    header {
-      display: flex;
-      flex: none;
-      flex-wrap: wrap;
-      align-items: baseline;
-      gap: var(--space-10);
-      padding: var(--space-10) var(--panel-pad);
-      border-bottom: 1px solid var(--border);
-    }
-    h2 { font-family: var(--font-sans); font-size: var(--text-subhead); font-weight: 600; letter-spacing: normal; }
-    .close {
-      margin-left: auto;
-      min-width: var(--control-h);
-      min-height: var(--control-h);
-      padding: 0 var(--space-6);
-      background: none;
-      border: 0;
-      color: var(--text-muted);
-      line-height: 1;
-      cursor: pointer;
-    }
-    .close:hover { color: var(--text); }
-    .body { flex: 1 1 auto; min-height: 0; padding: var(--panel-pad); overflow-y: auto; }
-    /* v168 §3a: below 640px the drawer is a bottom sheet rising from the
-       foot of the screen, with a drag handle and rounded top corners (its
-       other edges sit flush, as on desktop); 640-1023px it is 85vw from the
-       right; from 1024px the width above. */
-    .drag-handle { display: none; flex: none; }
-    @media (max-width: 639px) {
-      .drawer { margin: auto 0 0; width: 100vw; height: auto; max-height: 85dvh; }
-      .drawer.elev-overlay { border-radius: var(--panel-radius) var(--panel-radius) 0 0; border-width: 1px 0 0; }
-      .drawer { will-change: transform; }
-      .body { overscroll-behavior: contain; }
-      .drag-handle { display: block; width: 36px; height: 4px; margin: var(--space-8) auto 0; border-radius: var(--pill-radius); background: var(--border-strong); }
-    }
-    @media (min-width: 640px) and (max-width: 1023px) {
-      .drawer { width: 85vw; }
-    }
-  `,
+  styleUrl: './layout.drawer.component.scss',
 })
 export class Drawer {
   readonly open = input(false);

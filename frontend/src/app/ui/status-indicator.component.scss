@@ -1,0 +1,60 @@
+/* Baseline (v179 §3.4) so a title or row can align this indicator's
+   status text with its own; the dot and track carry no text and stay
+   centred, which also keeps them out of the container's baseline. */
+.wrap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-6);
+}
+.dot,
+.track {
+  align-self: center;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex: none;
+}
+.win {
+  background: var(--pos);
+}
+.loss {
+  background: var(--neg);
+}
+/* The blink survives from the old UI (spec 3 keeps it); it is the one
+   motion that carries meaning -- this trade is live right now. */
+.open {
+  background: var(--text);
+  animation: sb-pulse-dim 2.2s ease-in-out infinite;
+}
+.inert {
+  background: var(--text-faint);
+}
+
+.label {
+  font-size: var(--text-table);
+  color: var(--text-secondary);
+}
+
+.track {
+  position: relative;
+  width: 48px;
+  height: 3px;
+  border-radius: var(--pill-radius);
+  background: var(--border-strong);
+  overflow: hidden;
+}
+.fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--text-muted);
+}
+.fill.pos {
+  background: var(--pos);
+}
+.fill.neg {
+  background: var(--neg);
+}

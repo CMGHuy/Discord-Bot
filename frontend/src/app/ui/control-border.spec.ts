@@ -15,9 +15,9 @@ const CONTROLS: [file: string, selector: string][] = [
   ['app/ui/form-controls.select.component.scss', 'select'],
   ['app/ui/form-controls.text-input.component.scss', 'input'],
   ['app/ui/date-range.component.scss', 'input'],
-  ['app/ui/segmented.ts', '.track'],
-  ['app/ui/pagination.ts', '.per-page select, .jump'],
-  ['app/ui/data-table/data-table.ts', '.phone-sort select'],
+  ['app/ui/segmented.component.scss', '.track'],
+  ['app/ui/pagination.component.scss', '.per-page select, .jump'],
+  ['app/ui/data-table/data-table.component.scss', '.phone-sort select'],
 ];
 
 const rulesOf = (file: string) => styleRules(file, readFileSync(join(process.cwd(), 'src', file), 'utf8'));

@@ -24,6 +24,7 @@ import { Dashboard as DashboardData, EquityCandlesResponse, TradeRow } from '../
 import { ConnectionStore } from '../../stores/connection.store';
 import { PreferencesStore } from '../../stores/preferences.store';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
+import { componentCss } from '../../ui/testing/component-css';
 import { Dashboard, DASHBOARD_COLUMNS, DASHBOARD_PANEL_ORDER } from './dashboard';
 import { RouteTitleService } from '../../routing/route-title.service';
 import { MetricCard } from '../../ui/metric-card';
@@ -666,7 +667,8 @@ describe('dead card-mode contract', () => {
   });
 
   it('data-table no longer cites the superseded v18 decision', () => {
-    expect(read('src/app/ui/data-table/data-table.ts'))
+    // The TS text and the compiled styles: a style comment survives Sass.
+    expect(`${read('src/app/ui/data-table/data-table.ts')}\n${componentCss('app/ui/data-table/data-table.ts')}`)
       .not.toMatch(/Cards instead of a table/);
   });
 });

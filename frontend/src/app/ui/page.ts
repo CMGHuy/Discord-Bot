@@ -51,34 +51,7 @@ import { RouteTitleService } from '../routing/route-title.service';
     <div class="secondary slot"><ng-content select="[page-secondary]" /></div>
     <ng-content />
   `,
-  styles: `
-    :host { display: flex; flex-direction: column; gap: var(--space-14); min-width: 0; }
-    .slot:empty { display: none; }
-    /* baseline: the h1 and the first line of the actions (buttons, counts,
-       chips) share one baseline when they sit on one line (ui-design.md,
-       mixed sizes align on the baseline). flex-start left 44px buttons'
-       labels 8px below the title on every page with actions. */
-    .bar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: var(--space-10) var(--space-14);
-    }
-    .heading { flex: 1 1 280px; min-width: 0; }
-    .title { margin: 0; color: var(--text); font-size: var(--text-title); font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; }
-    .description { margin: var(--space-4) 0 0; max-width: min(65ch, 100%); color: var(--text-muted); font-size: var(--text-body); }
-    .actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-8); }
-    .scope, .kpis, .primary { min-width: 0; }
-    .secondary { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-14); }
-    @media (min-width: 1440px) {
-      .secondary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    /* Opt-in (secondaryFromTablet): two columns on a landscape tablet only. */
-    @media (min-width: 640px) and (orientation: landscape) {
-      :host(.secondary-tablet) .secondary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-  `,
+  styleUrl: './page.component.scss',
 })
 export class Page {
   /** True: the secondary slot is two columns from tablet width, not only from lg. */

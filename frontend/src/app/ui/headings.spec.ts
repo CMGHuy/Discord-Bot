@@ -12,8 +12,8 @@ import { styleRules } from './testing/style-rules';
  */
 const HEADINGS: [file: string, selector: string][] = [
   ['app/shell/login/login.css', '.mark'],
-  ['app/ui/page.ts', '.title'],
-  ['app/ui/section-head.ts', 'h1'],
+  ['app/ui/page.component.scss', '.title'],
+  ['app/ui/section-head.component.scss', 'h1'],
   ['app/workspaces/dashboard/panels/portfolio-value.ts', '.figure'],
   ['app/workspaces/gallery/gallery.ts', 'h1'],
   ['app/workspaces/plans/plan-detail.ts', '.plan-title'],

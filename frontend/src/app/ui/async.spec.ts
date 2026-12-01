@@ -283,9 +283,8 @@ describe('asyncInputs', () => {
  * (.failed, .retry) and draws them exactly as sb-panel-error does; its
  * empty branch is sb-empty-state, reason included. */
 describe('one empty, loading and error style (v195 Phase 2)', () => {
-  const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
   const ASYNC_STYLES = componentCss('app/ui/async.ts').replace(/\/\*[\s\S]*?\*\//g, '');
-  const PANEL_ERROR = read('src/app/ui/panel-error.ts');
+  const PANEL_ERROR_CSS = componentCss('app/ui/panel-error.ts').replace(/\/\*[\s\S]*?\*\//g, '');
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const ruleIn = (source: string, selector: string) =>
     source.match(new RegExp(`\\n\\s*${esc(selector)}\\s*\\{[^}]*\\}`))?.[0] ?? '';
@@ -297,13 +296,19 @@ describe('one empty, loading and error style (v195 Phase 2)', () => {
   });
 
   it("draws sb-async's error and Retry exactly like sb-panel-error's", () => {
-    const error = ruleIn(PANEL_ERROR, '.error');
+    const error = ruleIn(PANEL_ERROR_CSS, '.error');
     expect(error).toContain('border-left: 2px solid var(--neg);');
     expect(error).toContain('background: var(--neg-soft);');
     expect(error).not.toContain('dashed');
     expect(declarations(ruleIn(ASYNC_STYLES, '.failed'))).toEqual(declarations(error));
-    expect(declarations(ruleIn(ASYNC_STYLES, '.retry'))).toEqual(declarations(ruleIn(PANEL_ERROR, '.retry')));
-    expect(declarations(ruleIn(ASYNC_STYLES, '.retry:hover'))).toEqual(declarations(ruleIn(PANEL_ERROR, '.retry:hover')));
+    for (const selector of ['.retry', '.retry:hover']) {
+      const own = ruleIn(ASYNC_STYLES, selector);
+      const panel = ruleIn(PANEL_ERROR_CSS, selector);
+      // Two absent rules would compare equal, so both must be found first.
+      expect(own, `sb-async ${selector}`).not.toBe('');
+      expect(panel, `sb-panel-error ${selector}`).not.toBe('');
+      expect(declarations(own), selector).toEqual(declarations(panel));
+    }
   });
 
   it('renders its empty state through sb-empty-state, reason included, and styles no second one', () => {

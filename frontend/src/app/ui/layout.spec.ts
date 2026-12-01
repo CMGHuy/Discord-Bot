@@ -12,10 +12,21 @@ import { Field } from './field';
 import { ViewportService } from './breakpoints';
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
 import { provideMotion } from './motion/motion.service';
+import { componentCss, ruleBody } from './testing/component-css';
 
 const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/layout.ts'), 'utf8');
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const rule = (selector: string) => SOURCE.match(new RegExp(`${esc(selector)}\\s*\\{[^}]*\\}`))?.[0] ?? '';
+/** v252: the four layout components' compiled CSS, in file order, wherever it lives. */
+const LAYOUT_CSS = ['sb-panel', 'sb-tab-bar', 'sb-control-row', 'sb-drawer']
+  .map((selector) => componentCss('app/ui/layout.ts', selector))
+  .join('\n');
+/** An absent rule fails here, so no negative below can pass on ''. */
+function found(css: string, pattern: RegExp, selector: string): string {
+  const match = css.match(pattern)?.[0] ?? '';
+  expect(match, selector).not.toBe('');
+  return match;
+}
+const rule = (selector: string) => found(LAYOUT_CSS, new RegExp(`${esc(selector)}\\s*\\{[^}]*\\}`), selector);
 
 /** icon.ts drawings (V241-1, V241-2). sb-icon's `name` leaves no DOM trace. */
 const CLOSE_D = 'M6 6l12 12 M18 6 6 18';
@@ -84,11 +95,11 @@ describe('sb-tab-bar overflow (v80 D4)', () => {
   });
 
   it('swaps the label for icon + count on a phone, via CSS', () => {
-    const block = SOURCE.match(/@media \(max-width: 639px\) \{([\s\S]*?)\n {4}\}/);
+    const block = LAYOUT_CSS.match(/@media \(max-width: 639px\) \{([\s\S]*?)\n\}/);
     expect(block).not.toBeNull();
-    expect(block![1]).toContain('.tab.iconed .label { display: none; }');
-    expect(block![1]).toContain('.tab.iconed .count { display: inline; }');
-    expect(block![1]).not.toContain('sb-icon { display: none; }');
+    expect(block![1]).toMatch(/\.tab\.iconed \.label \{\s*display: none;/);
+    expect(block![1]).toMatch(/\.tab\.iconed \.count \{\s*display: inline;/);
+    expect(block![1]).not.toMatch(/sb-icon \{\s*display: none;/);
   });
 
   it('renders "· N" next to the icon when a count is given, hidden by default', () => {
@@ -154,8 +165,8 @@ describe('sb-panel (v80 D4, v186 D1)', () => {
 
 describe('sb-control-row and sb-drawer on a phone (v80 D4)', () => {
   it('stacks every control row below 640px', () => {
-    expect(SOURCE).toMatch(/@media \(max-width: 639px\) \{\s*\.row \{ flex-direction: column; align-items: stretch; \}/);
-    expect(SOURCE).not.toMatch(/\.stacked \{/);
+    expect(LAYOUT_CSS).toMatch(/@media \(max-width: 639px\) \{\s*\.row \{\s*flex-direction: column;\s*align-items: stretch;\s*\}/);
+    expect(LAYOUT_CSS).not.toMatch(/\.stacked \{/);
   });
   it('sizes the drawer by the dynamic viewport', () => { expect(rule('.drawer')).toContain('height: 100dvh'); expect(rule('.drawer')).toContain('max-height: 100dvh'); });
   /* v168 §3a: below 640px the drawer is a bottom sheet, a geometry change
@@ -163,16 +174,17 @@ describe('sb-control-row and sb-drawer on a phone (v80 D4)', () => {
   it('becomes a bottom sheet on a phone', () => {
     // Anchored on the .drawer rule: the control row has its own 639px block
     // earlier in the file.
-    const phone = SOURCE.match(
-      /@media \(max-width: 639px\) \{\s*\.drawer \{ margin: auto 0 0; width: 100vw; height: auto; max-height: 85dvh; \}([\s\S]*?)\n {4}\}/,
-    );
+    const phone = componentCss('app/ui/layout.ts', 'sb-drawer').match(/@media \(max-width: 639px\) \{\s*\.drawer \{[\s\S]*?\n\}/);
     expect(phone).not.toBeNull();
-    expect(phone![1]).toMatch(/\.drawer\.elev-overlay \{ border-radius: var\(--panel-radius\) var\(--panel-radius\) 0 0; border-width: 1px 0 0; \}/);
-    expect(phone![1]).toMatch(/\.drag-handle \{ display: block;/);
+    // The block holds two .drawer rules (the sheet geometry, then will-change); ruleBody joins them.
+    expect(ruleBody(phone![0], '.drawer'))
+      .toBe('margin: auto 0 0; width: 100vw; height: auto; max-height: 85dvh; will-change: transform;');
+    expect(ruleBody(phone![0], '.drawer.elev-overlay')).toBe('border-radius: var(--panel-radius) var(--panel-radius) 0 0; border-width: 1px 0 0;');
+    expect(ruleBody(phone![0], '.drag-handle')).toMatch(/^display: block;/);
     expect(rule('.drag-handle')).toContain('display: none');
   });
   it('takes 85vw from the right on a tablet', () =>
-    expect(SOURCE).toMatch(/@media \(min-width: 640px\) and \(max-width: 1023px\) \{\s*\.drawer \{ width: 85vw; \}/));
+    expect(LAYOUT_CSS).toMatch(/@media \(min-width: 640px\) and \(max-width: 1023px\) \{\s*\.drawer \{\s*width: 85vw;\s*\}/));
   it('gives the close button a touch-sized target', () => expect(rule('.close')).toContain('min-height: var(--control-h)'));
 });
 
@@ -312,20 +324,20 @@ describe('sb-panel force-expand guard', () => {
 
 describe('sb-tab-bar narrow widths', () => {
   it('shows the count beside the icon once the label is hidden', () => {
-    expect(SOURCE).toMatch(/\.tab\.iconed \.label \{ display: none; \}/);
-    expect(SOURCE).toMatch(/\.tab\.iconed \.count \{ display: inline; \}/);
+    expect(LAYOUT_CSS).toMatch(/\.tab\.iconed \.label \{\s*display: none;/);
+    expect(LAYOUT_CSS).toMatch(/\.tab\.iconed \.count \{\s*display: inline;/);
   });
 });
 
-/** One component's styles: the source between its selector and its class. */
-function stylesOf(selector: string, className: string): string {
-  return SOURCE.slice(SOURCE.indexOf(`selector: '${selector}'`), SOURCE.indexOf(`export class ${className}`));
-}
+/** One component's compiled styles. */
+const stylesOf = (selector: string) => componentCss('app/ui/layout.ts', selector);
 const ruleIn = (styles: string, selector: string) =>
-  styles.match(new RegExp(`(?:^|\\n)\\s*${esc(selector)}\\s*\\{[^}]*\\}`))?.[0] ?? '';
+  found(styles, new RegExp(`(?:^|\\n)\\s*${esc(selector)}\\s*\\{[^}]*\\}`), selector);
+/** sb-panel's own TS text, template included: from its selector to its class. */
+const PANEL_SOURCE = SOURCE.slice(SOURCE.indexOf("selector: 'sb-panel'"), SOURCE.indexOf('export class Panel'));
 
 describe('sb-panel header: one height, one baseline (v179 §3.3, §3.4)', () => {
-  const PANEL = stylesOf('sb-panel', 'Panel');
+  const PANEL = stylesOf('sb-panel');
 
   it('aligns label, counts, actions and hint on the text baseline, never their centres', () => {
     const header = ruleIn(PANEL, 'header');
@@ -342,7 +354,7 @@ describe('sb-panel header: one height, one baseline (v179 §3.3, §3.4)', () => 
   });
 
   it('keeps one gap between the header and the first row of the body', () => {
-    expect(PANEL).toContain(':host ::ng-deep .panel > .body > :first-child { margin-top: 0; }');
+    expect(PANEL).toMatch(/:host ::ng-deep \.panel > \.body > :first-child \{\s*margin-top: 0;\s*\}/);
     expect(ruleIn(PANEL, '.body')).toContain('padding: var(--panel-pad)');
   });
 
@@ -366,7 +378,7 @@ describe('sb-panel header: one height, one baseline (v179 §3.3, §3.4)', () => 
     expect(ruleIn(PANEL, '.body')).toContain('padding: var(--panel-pad)');
     expect(ruleIn(PANEL, '.panel-digest')).toContain('padding: var(--space-10) var(--panel-pad)');
     expect(ruleIn(PANEL, '.panel-problem')).toContain('padding: var(--space-10) var(--panel-pad)');
-    expect(PANEL).not.toContain('var(--space-14)');
+    expect(`${PANEL_SOURCE}\n${PANEL}`).not.toContain('var(--space-14)');
   });
 
   it('puts the hint right beside the title, before the actions (v195 Phase 2)', () => {
@@ -391,7 +403,7 @@ describe('sb-panel header: one height, one baseline (v179 §3.3, §3.4)', () => 
 });
 
 describe('sb-control-row on the last baseline (v179 §3.4)', () => {
-  const ROW = stylesOf('sb-control-row', 'ControlRow');
+  const ROW = stylesOf('sb-control-row');
 
   it('aligns controls and plain text on one text line', () => {
     const row = ruleIn(ROW, '.row');
@@ -400,7 +412,7 @@ describe('sb-control-row on the last baseline (v179 §3.4)', () => {
   });
 
   it('still stacks below 640px', () => {
-    expect(ROW).toMatch(/@media \(max-width: 639px\) \{\s*\.row \{ flex-direction: column; align-items: stretch; \}/);
+    expect(ROW).toMatch(/@media \(max-width: 639px\) \{\s*\.row \{\s*flex-direction: column;\s*align-items: stretch;\s*\}/);
   });
 });
 
@@ -419,7 +431,7 @@ class RowHost {}
 
 // v246 §A2: field bars opt in; the v179 baseline pin above stays unchanged.
 describe('sb-control-row align="end" opt-in (v246 §A2)', () => {
-  const ROW = stylesOf('sb-control-row', 'ControlRow');
+  const ROW = stylesOf('sb-control-row');
   function mount(): HTMLElement {
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
     const f = TestBed.createComponent(RowHost);
@@ -433,7 +445,7 @@ describe('sb-control-row align="end" opt-in (v246 §A2)', () => {
   });
   it('aligns an opted-in row along the bottom edge from 640px up', () => {
     expect(ROW).toMatch(
-      /@media \(min-width: 640px\) \{\s*:host\(\[data-align='end'\]\) \.row \{ align-items: flex-end; \}\s*\}/,
+      /@media \(min-width: 640px\) \{\s*:host\(\[data-align=end\]\) \.row \{\s*align-items: flex-end;\s*\}\s*\}/,
     );
   });
   it('keeps last baseline as the default rule', () => {
@@ -555,11 +567,12 @@ describe('sb-tab-bar keeps the active tab in view (v179 §6b.5)', () => {
   });
 });
 
-/** The Drawer component's own source: `rule('header')` alone would match
- *  sb-panel's header, which comes first in this file. */
-const DRAWER_SOURCE = SOURCE.slice(SOURCE.indexOf("selector: 'sb-drawer'"));
+/** The Drawer component's own styles: `rule('header')` alone would match
+ *  sb-panel's header, which comes first in LAYOUT_CSS. First match wins, so
+ *  the phone block's later .drawer rules stay out. */
+const DRAWER_CSS = '\n' + componentCss('app/ui/layout.ts', 'sb-drawer');
 const drawerRule = (selector: string) =>
-  DRAWER_SOURCE.match(new RegExp(`\\n\\s*${esc(selector)}\\s*\\{[^}]*\\}`))?.[0] ?? '';
+  found(DRAWER_CSS, new RegExp(`\\n\\s*${esc(selector)}\\s*\\{[^}]*\\}`), selector);
 
 @Component({
   imports: [Drawer],
@@ -710,7 +723,7 @@ const PANEL_TITLE = [
 ];
 
 describe('sb-panel title and conditional header rule (v186 D1, D2)', () => {
-  const PANEL = stylesOf('sb-panel', 'Panel');
+  const PANEL = stylesOf('sb-panel');
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
 
   function mount(inputs: Record<string, unknown>) {
@@ -725,7 +738,8 @@ describe('sb-panel title and conditional header rule (v186 D1, D2)', () => {
     const h2 = ruleIn(PANEL, 'h2');
     for (const declaration of PANEL_TITLE) expect(h2, declaration).toContain(declaration);
     expect(h2).not.toContain('text-transform');
-    expect(PANEL).not.toContain('<h2 class=');
+    expect(PANEL_SOURCE).toContain('<h2');
+    expect(PANEL_SOURCE).not.toContain('<h2 class=');
     expect(h2).not.toContain('--text-body');
   });
 
