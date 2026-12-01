@@ -1,0 +1,88 @@
+/* v95 D4: the source/refresh/raw/clear row moved from sb-control-row to
+   sb-toolbar above -- .actions is gone, sb-toolbar's own host supplies
+   display, alignment, wrap and gap.
+   .triage, .levels and .level below are NOT converted: .level is a
+   <label> element whose native checkbox association depends on staying
+   a label, and .triage/.levels only group them. .count moved to
+   sb-select (v54) -- it wraps its own select in a label internally,
+   so the same association survives one layer of encapsulation deeper. */
+
+/* -- SR57: triage controls --------------------------------------- */
+.triage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-10);
+  margin-bottom: var(--space-8);
+  font-size: var(--text-chip);
+}
+.levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+/* v54: the level checkboxes lost their per-level label colour (ERROR
+   red, WARNING amber) migrating to sb-checkbox -- its .field rule sets
+   an explicit color: var(--text), which blocks inheritance from any
+   class applied to the host. The level name is still spelled out in
+   the label text, so the information survives; only the colour cue
+   does not. Not fixable without a Checkbox tint input, out of scope
+   for a call-site migration. */
+.hidden-count {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* -- SR63: per-level line colour ---------------------------------- */
+.log-line {
+  display: block;
+}
+/* ERROR and WARNING only, per the colour rule. INFO and DEBUG inherit the
+   pre's own colour rather than each spending a hue on being ordinary. */
+.lvl-error {
+  color: var(--neg);
+}
+.lvl-warning {
+  color: var(--warn);
+}
+.raw {
+  color: var(--accent);
+  font-size: var(--text-table);
+  text-decoration: none;
+  padding: 0 var(--space-6);
+}
+.raw:hover {
+  text-decoration: underline;
+}
+
+.log {
+  max-height: 60vh;
+  overflow: auto;
+  padding: var(--space-10);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-chip);
+  line-height: 1.5;
+  /* Lines are pre-formatted; wrapping them keeps a long traceback
+     readable without a horizontal scrollbar under 60vh of text. */
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.meta {
+  margin-top: var(--space-6);
+  color: var(--text-muted);
+  font-size: var(--text-chip);
+}
+.none {
+  color: var(--text-muted);
+  font-size: var(--text-table);
+}
+.message {
+  color: var(--text-secondary);
+  font-size: var(--text-table);
+}

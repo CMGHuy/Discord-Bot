@@ -80,35 +80,7 @@ export type UserForm = { kind: 'create' } | { kind: 'reset'; user: AdminUser };
       }
     </dialog>
   `,
-  styles: `
-    dialog {
-      width: min(420px, calc(100vw - 2 * var(--space-20)));
-      padding: var(--space-20);
-      color: var(--text);
-    }
-    dialog::backdrop {
-      background: var(--scrim);
-    }
-    form {
-      display: grid;
-      gap: var(--space-10);
-    }
-    sb-text-input {
-      display: block;
-    }
-    .rule {
-      color: var(--text-secondary);
-      font-size: var(--text-table);
-    }
-    .problem {
-      color: var(--neg);
-    }
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: flex-end;
-    }
-  `,
+  styleUrl: './users-tab.user-form-dialog.component.scss',
 })
 export class UserFormDialog {
   readonly form = input<UserForm | null>(null);
@@ -233,41 +205,7 @@ export class UserFormDialog {
       (cancelled)="closeForm()"
     />
   `,
-  styles: `
-    :host {
-      display: block;
-    }
-    .name {
-      overflow-wrap: anywhere;
-    }
-    .row-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-8);
-    }
-    .row-actions button {
-      min-height: var(--control-h);
-      flex: none;
-      white-space: nowrap;
-    }
-    @media (min-width: 640px) {
-      /* In the table the actions stay on one line; the name column gives way. */
-      .row-actions {
-        flex-wrap: nowrap;
-      }
-    }
-    .notice {
-      color: var(--text-secondary);
-    }
-    .problem {
-      color: var(--neg);
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      gap: var(--space-8);
-    }
-  `,
+  styleUrl: './users-tab.users-tab.component.scss',
 })
 export class UsersTab {
   protected readonly store = inject(UsersStore);

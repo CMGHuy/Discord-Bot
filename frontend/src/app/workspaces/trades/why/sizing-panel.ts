@@ -34,15 +34,7 @@ export const GAP_FRAGILE_HINT = 'The stop sits inside 90th-percentile gap noise:
       </dl>
     </sb-panel>
   `,
-  styles: `
-    :host { display: block; min-width: 0; }
-    dl { display: grid; gap: var(--space-6); margin: 0; }
-    dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-10); }
-    dt { color: var(--text-secondary); }
-    dt, dd { font-size: var(--text-table); }
-    dd { margin: 0; color: var(--text); }
-    .gap-risk { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-6); }
-  `,
+  styleUrl: './sizing-panel.component.scss',
 })
 export class SizingPanel {
   protected readonly fragileHint = GAP_FRAGILE_HINT;

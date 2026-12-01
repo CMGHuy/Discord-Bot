@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { componentCss } from './testing/component-css';
+import { componentCss, ruleBody } from './testing/component-css';
 
 /**
  * The vertical-centre rules (docs/claude/ui-design.md § Checklist): a table
@@ -39,7 +39,7 @@ describe('vertical centring', () => {
 
   it('the gallery numerics R cell stays on one line with its bar centred beside it', () => {
     const source = componentCss('app/workspaces/gallery/gallery.ts');
-    expect(rule(source, '.numerics-demo th.num, .numerics-demo td.num')).toMatch(/white-space:\s*nowrap/);
+    expect(ruleBody(source, '.numerics-demo th.num, .numerics-demo td.num')).toMatch(/white-space:\s*nowrap/);
     const bar = rule(source, '.numerics-demo sb-magnitude');
     expect(bar).toMatch(/vertical-align:\s*middle/);
     expect(bar).toMatch(/margin:\s*0 0 0 /); // resets the in-cell -3px, which would skew an inline bar

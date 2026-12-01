@@ -1,10 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { componentCss } from '../../../ui/testing/component-css';
 import { RegimeChip, regimeChip } from './regime-chip';
 
 describe('regimeChip', () => {
@@ -75,9 +73,9 @@ describe('sb-regime-chip', () => {
   });
 
   it('takes its own line on a phone and is never truncated', () => {
-    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/trades/why/regime-chip.ts'), 'utf8');
-    expect(src).toMatch(/@media \(max-width: 639px\) \{\s*:host \{ flex-basis: 100%; \}/);
+    const src = componentCss('app/workspaces/trades/why/regime-chip.ts');
+    expect(src).toMatch(/@media \(max-width: 639px\)\s*\{\s*:host\s*\{\s*flex-basis: 100%;/);
     // A max-width declaration (ends in `;`), not the 639px media query above.
-    expect(src).not.toMatch(/text-overflow|max-width: \d+\w*;/);
+    expect(src).not.toMatch(/text-overflow|max-width:\s*\d+\w*;/);
   });
 });

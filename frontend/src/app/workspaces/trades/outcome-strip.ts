@@ -43,20 +43,7 @@ import { COST_CAPTION, OutcomeTile, PAPER_FILLS_LINE, STALE_FLAG } from './outco
     </div>
     <p class="strip-foot">{{ paperFillsLine }}</p>
   `,
-  styles: `
-    :host { display: block; }
-    .strip { display: flex; flex-wrap: wrap; gap: var(--space-14); }
-    .tile {
-      flex: 1 1 120px; min-width: 0; display: flex; flex-direction: column;
-      gap: var(--space-6); padding: var(--space-14);
-      background: var(--surface); border: 1px solid var(--border); border-radius: var(--panel-radius);
-    }
-    .tile-value { font-size: var(--text-title); letter-spacing: -0.02em; overflow-wrap: anywhere; }
-    .tile-sub { color: var(--text-secondary); font-size: var(--text-table); }
-    .tile-caption, .strip-foot, .stale-flag { color: var(--text-muted); font-size: var(--text-micro); }
-    .strip-foot { margin: var(--space-8) 0 0; }
-    .stale-flag { margin-inline-start: var(--space-6); }
-  `,
+  styleUrl: './outcome-strip.component.scss',
 })
 export class OutcomeStrip {
   readonly tiles = input.required<readonly OutcomeTile[]>();

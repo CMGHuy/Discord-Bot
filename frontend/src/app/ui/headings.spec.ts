@@ -15,10 +15,10 @@ const HEADINGS: [file: string, selector: string][] = [
   ['app/ui/page.component.scss', '.title'],
   ['app/ui/section-head.component.scss', 'h1'],
   ['app/workspaces/dashboard/panels/portfolio-value.component.scss', '.figure'],
-  ['app/workspaces/gallery/gallery.ts', 'h1'],
-  ['app/workspaces/plans/plan-detail.ts', '.plan-title'],
-  ['app/workspaces/trades/outcome-strip.ts', '.tile-value'],
-  ['app/workspaces/trades/trade-detail.ts', '.trade-title'],
+  ['app/workspaces/gallery/gallery.component.scss', 'h1'],
+  ['app/workspaces/plans/plan-detail.component.scss', '.plan-title'],
+  ['app/workspaces/trades/outcome-strip.component.scss', '.tile-value'],
+  ['app/workspaces/trades/trade-detail.component.scss', '.trade-title'],
 ];
 
 /** Title-size rules that are not headings: nothing to tighten. */

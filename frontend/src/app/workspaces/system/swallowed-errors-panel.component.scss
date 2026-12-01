@@ -1,0 +1,40 @@
+:host {
+  display: block;
+}
+.explain {
+  max-width: 72ch;
+  margin: 0 0 var(--space-10);
+  color: var(--text-secondary);
+  font-size: var(--text-table);
+  line-height: 1.5;
+}
+.scroll {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-table);
+}
+th {
+  padding: var(--space-6) var(--space-8);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+td {
+  padding: var(--space-6) var(--space-8);
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  white-space: nowrap;
+}
+.right {
+  text-align: right;
+}
+.last-error {
+  min-width: 24ch;
+  color: var(--text-secondary);
+  white-space: normal;
+}

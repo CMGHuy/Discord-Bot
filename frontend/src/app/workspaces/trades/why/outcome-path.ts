@@ -58,38 +58,7 @@ import { Panel } from '../../../ui/layout';
       </sb-panel>
     }
   `,
-  styles: `
-    :host { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--section-gap); }
-    dl { display: grid; gap: var(--space-6); }
-    dl > div { display: flex; justify-content: space-between; gap: var(--space-10); }
-    dt { color: var(--text-secondary); font-size: var(--text-table); }
-    dd { color: var(--text); font-size: var(--text-table); }
-    .factors > div { align-items: baseline; gap: var(--space-14); }
-    .factors dd { text-align: right; }
-    .muted-gap { margin-left: var(--space-6); }
-    .timeline {
-      display: grid;
-      gap: var(--space-8);
-      margin-left: var(--space-6);
-      padding-left: var(--space-14);
-      border-left: 1px solid var(--border-strong);
-      list-style: none;
-    }
-    .timeline li { position: relative; font-size: var(--text-table); }
-    .timeline li::before {
-      content: '';
-      position: absolute;
-      left: calc(-1 * var(--space-14) - 3px);
-      top: 0.45em;
-      width: 5px;
-      height: 5px;
-      border-radius: 50%;
-      background: var(--border-strong);
-    }
-    .tl-status { color: var(--text); font-weight: 600; }
-    .tl-reason { margin-left: var(--space-6); color: var(--text-secondary); }
-    .tl-at { margin-left: var(--space-6); color: var(--text-muted); font-size: var(--text-chip); }
-  `,
+  styleUrl: './outcome-path.component.scss',
 })
 export class OutcomePath {
   readonly legs = input<Leg[]>([]);

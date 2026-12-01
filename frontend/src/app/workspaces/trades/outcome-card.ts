@@ -46,14 +46,7 @@ export function legRows(legs: readonly Leg[]): LegRow[] {
     }
     <sb-outcome-path [legs]="[]" [timeline]="events()" />
   `,
-  styles: `
-    :host { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--section-gap); min-width: 0; overflow-wrap: anywhere; }
-    .table-scroll { max-width: 100%; overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: var(--text-table); }
-    th, td { padding: var(--space-6); text-align: right; vertical-align: top; }
-    th { color: var(--text-secondary); font-weight: 400; }
-    th:last-child, td:last-child { text-align: left; }
-  `,
+  styleUrl: './outcome-card.component.scss',
 })
 export class OutcomeCard {
   readonly group = input.required<StatusGroup>();

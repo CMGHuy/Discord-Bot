@@ -1,0 +1,386 @@
+@use 'sb' as *;
+
+/* minmax(0, 1fr), not the implicit auto track. An auto column is floored
+   at its widest child's min-content, so one un-shrinkable panel stretched
+   the workspace past the viewport and took the page sideways with it.
+   Clamping the track is what makes the children's own overflow-x
+   containers the thing that scrolls instead.
+   No backticks in here: these styles live in a TS template literal. */
+:host {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--section-gap);
+}
+
+.fields {
+  display: grid;
+  /* v95 D3: the bare 260px floor overflowed a panel content box below
+     ~290px. min() lets the track collapse instead. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: var(--space-14);
+  /* Between groups, against --space-14 between fields. The grouping is
+     signposted by this gap and nothing else: sub-headings here would be
+     widget-shape names ("Toggles", "Values") under a panel that already
+     has a real one, and every section would carry three. */
+  margin-bottom: var(--space-20);
+}
+/* Four bands -- label, control, help, meta -- mapped onto four parent
+   rows. The parent then sizes each band to the TALLEST cell across the
+   row, so every control starts at the same y and every meta line bottoms
+   out together, with the help text unclamped.
+   Without subgrid the two requirements fight: fixed per-cell rows need
+   the help clamped, and unclamped help puts every control at its own
+   offset. */
+.field {
+  grid-row: span 4;
+  display: grid;
+  grid-template-rows: subgrid;
+  gap: var(--space-4);
+  /* A CONSTANT gutter on every cell. Before this, .changed added a 2px
+     border plus 8px of padding to edited fields only, so typing in a
+     field shoved its contents 10px right of its neighbours -- the change
+     marker was itself an alignment offender. */
+  border-left: 2px solid transparent;
+  padding-left: var(--space-8);
+}
+/* An edited field is marked so a change made three sections up is still
+   findable without scrolling for it. */
+.changed {
+  border-left-color: var(--accent);
+}
+.band-control {
+  display: flex;
+  align-items: flex-end;
+}
+
+/* -- SR63: badges and the legend --------------------------------- */
+.field-count {
+  margin-left: var(--space-6);
+  color: var(--text-muted);
+  font-size: var(--text-micro);
+  font-variant-numeric: tabular-nums;
+}
+.legend {
+  margin-bottom: var(--space-8);
+  color: var(--text-muted);
+  font-size: var(--text-micro);
+}
+.legend-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: var(--space-4);
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+}
+.default-badge {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-micro);
+}
+.asymmetry {
+  color: var(--text-muted);
+  font-size: var(--text-micro);
+}
+
+/* -- SR56: finding a setting ------------------------------------- */
+.find {
+  margin-bottom: var(--space-10);
+}
+.find .found {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--text-chip);
+  font-variant-numeric: tabular-nums;
+}
+/* Away from the code default. Distinct from .changed, which is "edited
+   in this draft" -- a field can be either, both, or neither. */
+.off-default .key::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: var(--space-4);
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+}
+.import-file input {
+  min-height: var(--control-h);
+}
+.import-file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin-bottom: var(--space-8);
+  color: var(--text-secondary);
+  font-size: var(--text-chip);
+}
+
+/* overflow-wrap: an unbroken long token (a URL, a path) in a field's help
+   copy must wrap inside its own 260px column rather than spill into the
+   next one -- the one way two fields' text could visibly run together. */
+.help {
+  color: var(--text-muted);
+  font-size: var(--text-chip);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+/* Column, not one flex row: the badges (key/default/restart/secret) stay
+   a left-aligned wrapping line, and .reset -- when present -- gets a
+   line of its own below them, pushed to the right by align-items here
+   rather than by anything on the button itself. */
+.meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-4);
+}
+.meta-badges {
+  align-self: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+.key {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-chip);
+}
+/* A pill rather than plain text, at the same --text-chip scale as .key
+   and .default-badge beside it -- the row is otherwise all plain text,
+   so "restart" needs a container of its own to still read as a status
+   rather than another word in the sentence. */
+.restart {
+  padding: 1px var(--space-6);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  border-radius: var(--chip-radius);
+  color: var(--warn);
+  font-size: var(--text-chip);
+  cursor: help;
+}
+.secret {
+  color: var(--text-muted);
+  font-size: var(--text-chip);
+}
+/* v95 D3: min-height: var(--control-h) added -- this resets a live
+   config field (store.resetField), and 20px was a misfire waiting to
+   happen on a touch screen. Kept at --text-chip scale and a hairline
+   border rather than sb-button's own filled chrome, so raising its
+   height does not also raise its visual weight to primary-button level. */
+.reset {
+  min-height: var(--control-h);
+  padding: 2px var(--space-8);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--surface);
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--text-chip);
+}
+.reset:hover {
+  background: var(--surface-raised);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+/* No justify-content: space-between any more. It lived on the flex rule
+   the primitive now owns, and .bar-actions' margin-left: auto states the
+   same intent on the element that actually has to move. */
+.bar {
+  padding: var(--space-10) var(--space-14);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  position: sticky;
+  bottom: 0;
+}
+.count {
+  color: var(--text-secondary);
+  font-size: var(--text-table);
+}
+.bar-actions {
+  margin-left: auto;
+}
+.settings-layout {
+  display: grid;
+  grid-template-columns: minmax(10rem, 0.24fr) minmax(0, 1fr);
+  gap: var(--space-14);
+}
+/* v179 §6b.5: the strip carries the edge fades, the nav scrolls inside it
+   (the same fade as sb-tab-bar). min-width: 0 lets the strip shrink in
+   the one-column phone layout instead of widening the page. */
+.rail-strip {
+  position: relative;
+  min-width: 0;
+  align-self: start;
+}
+.rail-strip::before,
+.rail-strip::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--space-20);
+  pointer-events: none;
+  opacity: 0;
+  @include transition(opacity);
+}
+.rail-strip::before {
+  left: 0;
+  background: linear-gradient(to right, var(--bg), transparent);
+}
+.rail-strip::after {
+  right: 0;
+  background: linear-gradient(to left, var(--bg), transparent);
+}
+.rail-strip.fade-start::before,
+.rail-strip.fade-end::after {
+  opacity: 1;
+}
+.category-rail {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+}
+@include phone {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .category-rail {
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+.category-rail button {
+  justify-content: space-between;
+  text-align: left;
+}
+.category-rail button.active {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+.category-rail span {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.stale-form {
+  padding: var(--space-8) var(--space-14);
+  border: 1px solid var(--warn);
+  border-radius: var(--panel-radius);
+  color: var(--warn);
+  font-size: var(--text-table);
+}
+.form-error {
+  color: var(--neg);
+  font-size: var(--text-table);
+}
+.saved {
+  color: var(--text-secondary);
+  font-size: var(--text-table);
+}
+.hot-reload {
+  color: var(--warn);
+}
+
+.diff {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-table);
+}
+.diff th {
+  padding-bottom: var(--space-6);
+  color: var(--text-secondary);
+  font-size: var(--text-micro);
+  font-weight: 600;
+  text-align: left;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.diff td {
+  padding: var(--space-4) var(--space-8) var(--space-4) 0;
+}
+.old {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+.new {
+  color: var(--text);
+}
+.restart-note {
+  margin-top: var(--space-10);
+  color: var(--warn);
+  font-size: var(--text-table);
+}
+
+.audit {
+  display: grid;
+  gap: var(--space-6);
+  font-size: var(--text-table);
+}
+.audit li {
+  display: flex;
+  gap: var(--space-10);
+}
+.audit-ts {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.audit-changes {
+  display: grid;
+  gap: var(--space-4);
+}
+.audit-change {
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-chip);
+}
+
+.none {
+  color: var(--text-muted);
+  font-size: var(--text-table);
+}
+
+.export {
+  color: var(--accent);
+  font-size: var(--text-table);
+  text-decoration: none;
+}
+.export:hover {
+  text-decoration: underline;
+}
+.import {
+  margin-top: var(--space-14);
+  font-size: var(--text-table);
+}
+summary {
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.import-text {
+  width: 100%;
+  margin-top: var(--space-8);
+  padding: var(--space-8);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-chip);
+  resize: vertical;
+}
+.import-actions {
+  margin-top: var(--space-8);
+}
+.import-message {
+  color: var(--text-secondary);
+}
