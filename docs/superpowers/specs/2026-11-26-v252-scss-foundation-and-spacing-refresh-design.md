@@ -378,6 +378,26 @@ Run 2026-11-26 on the spec as committed (2c2b997a).
 | Components warned over 5 kB in `ng build` | 4 |
 | Start gate | open |
 
+### Build size (V252-14, 2026-12-01, worktree @ d48a70d)
+
+| Measure | Before (V252-1) | After (V252-14) |
+|---|---|---|
+| `ng build` exit | 0 | 0 |
+| Components warned over 5 kB (`anyComponentStyle`) | 4 | 4 (same four) |
+| Components over the 8 kB error budget (never raised) | 0 | 0 |
+| Largest warned component | settings-tab 5.57 kB | settings-tab 5.59 kB |
+| Components whose compiled CSS grew | — | 6 by 2 to 6 bytes, none by content (see below) |
+| Components styled through a `.component.scss` | 0 | 177 `styleUrl` lines (176 components compiled) |
+| Inline `styles:` left (rule 4) | 172 | 0 |
+
+The six growths (button, pagination, panel-grid, runner-endings,
+cancels-summary, equity-candles) are whitespace only: Sass's expanded output puts
+each selector of a list on its own line, the batch snapshots did not. Compared with
+all whitespace removed, the compiled CSS is identical. The four warned components
+each moved by +0.01 to +0.02 kB and the initial bundle warning by +0.21 kB
+(542.89 to 543.10 kB, already over its 500 kB budget before the plan), so no
+budget warning is new or heavier beyond that noise.
+
 ### Screenshot proof (V252-2)
 
 Shots with state steps (overlay states) are taken at the fixed 900 px viewport with regions cut to it, so an overlay is proven at the height a user sees; other shots grow the viewport to the content (16384 px cap, scrolled `page-tile` PNGs below it) because a resize during capture raced the app's responsive layout; moving elements are hidden by screenshot style, not masked (a mask paints over overlays); added helpers: `prune_har`, `_match`, `_act`, `_grow`, `tile_spans`, `clip_to_viewport`, `_unfinished`.
