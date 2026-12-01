@@ -13,3 +13,12 @@
 - `analytics.performance`: **snapshot** (warm max 6.592 s, cold max 9.282 s)
 - `analytics.equity_curve`: **snapshot** (warm max 1.764 s, cold max 3.026 s)
 - `calendar.pnl`: **snapshot** (warm max 1.078 s, cold max 2.940 s)
+
+## v250 prebuilt views (plan `2026-11-25-v250-admin-server-cost-and-prebuilt-views`, V250-12)
+
+- `analytics.by_dimension`: **snapshot**
+- `analytics.heat_grid`: **snapshot**
+- `analytics.variance_band`: **snapshot**
+- `analytics.exit_quality`: **snapshot**
+- `analytics.cancel_precision`: **snapshot** (V250-2b `filled-plans churn: no`; write **request** if `yes`)
+- `dashboard.ledger`: **snapshot**
