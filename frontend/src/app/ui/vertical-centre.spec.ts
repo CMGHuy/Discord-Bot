@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { componentCss } from './testing/component-css';
@@ -9,13 +7,13 @@ import { componentCss } from './testing/component-css';
  * row's figures share one line, an icon sits on the centre of its text.
  * jsdom does no layout, so these pin the stylesheet rules that make it so;
  * the geometry itself is the layout audit's vcenter check
- * (frontend/scripts/layout-audit.mjs). Stylesheets are read from disk for
- * the reason tokens.spec.ts gives.
+ * (frontend/scripts/layout-audit.mjs). Stylesheets are compiled from disk
+ * for the reason tokens.spec.ts gives.
  */
-const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
-/** The body of the first rule whose selector is exactly `selector`. */
+/** The body of the first rule whose selector is exactly `selector`. A
+ *  selector list may break after any of its commas in compiled CSS. */
 function rule(source: string, selector: string): string {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/, /g, ',\\s*');
   const match = new RegExp(`(?:^|[\\s}])${escaped}\\s*\\{([^}]*)\\}`).exec(source);
   expect(match, `no rule for ${selector}`).not.toBeNull();
   return match![1];
@@ -24,7 +22,7 @@ function rule(source: string, selector: string): string {
 describe('vertical centring', () => {
   it('a magnitude bar in a table cell hangs in the padding, not in the content', () => {
     // Counted as content, the 3px bar lifted the R figure ~2px above the row.
-    const source = read('src/app/ui/magnitude.ts');
+    const source = componentCss('app/ui/magnitude.ts');
     expect(rule(source, ':host-context(td)')).toMatch(/margin-bottom:\s*-3px/);
     expect(rule(source, ':host')).toMatch(/height:\s*3px/); // the margin cancels exactly this height
   });
@@ -34,13 +32,13 @@ describe('vertical centring', () => {
   });
 
   it('an icon set inline in text centres on that text', () => {
-    const host = rule(read('src/app/ui/icon.ts'), ':host');
+    const host = rule(componentCss('app/ui/icon.ts'), ':host');
     expect(host).toMatch(/vertical-align:\s*middle/);
     expect(host).toMatch(/display:\s*inline-flex/);
   });
 
   it('the gallery numerics R cell stays on one line with its bar centred beside it', () => {
-    const source = read('src/app/workspaces/gallery/gallery.ts');
+    const source = componentCss('app/workspaces/gallery/gallery.ts');
     expect(rule(source, '.numerics-demo th.num, .numerics-demo td.num')).toMatch(/white-space:\s*nowrap/);
     const bar = rule(source, '.numerics-demo sb-magnitude');
     expect(bar).toMatch(/vertical-align:\s*middle/);
@@ -48,6 +46,6 @@ describe('vertical centring', () => {
   });
 
   it('data-table cells centre their content', () => {
-    expect(rule(read('src/app/ui/data-table/data-table.ts'), 'th, td')).toMatch(/vertical-align:\s*middle/);
+    expect(rule(componentCss('app/ui/data-table/data-table.ts'), 'th, td')).toMatch(/vertical-align:\s*middle/);
   });
 });

@@ -41,26 +41,7 @@ export function parseGuideTarget(target: string): GuideTarget {
        [attr.aria-label]="label()"
        [attr.title]="label()">?</a>
   `,
-  styles: `
-    :host { display: inline-flex; vertical-align: middle; }
-    .guide-link {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 1.4em;
-      height: 1.4em;
-      border: 1px solid var(--border-strong);
-      border-radius: 50%;
-      color: var(--text-muted);
-      font-size: var(--text-micro);
-      font-weight: 600;
-      line-height: 1;
-      text-decoration: none;
-      transition: color var(--transition), border-color var(--transition);
-    }
-    .guide-link:hover { color: var(--text); border-color: var(--text-muted); }
-    .guide-link:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
-  `,
+  styleUrl: './guide-link.component.scss',
 })
 export class GuideLinkComponent {
   /** `'<slug>#<anchor>'` or `'<slug>'`. Always a literal in templates. */

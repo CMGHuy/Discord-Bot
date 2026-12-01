@@ -8,6 +8,7 @@ import { Viewport } from './breakpoints';
 import { Toolbar, ToolbarControl } from './toolbar';
 import { Field } from './field';
 import { TextInput } from './form-controls';
+import { componentCss } from './testing/component-css';
 
 @Component({
   imports: [Toolbar],
@@ -188,18 +189,24 @@ describe('sb-toolbar phone flex ownership (v179 review)', () => {
 /* v195 Phase 2: buttons, chips, segmented, form controls, filter bar,
  * control bar and toolbar are flat, 4px, and spend the accent only on a
  * keyboard focus ring and on selected or engaged state. button.ts is gated
- * by its own spec (V195-8); these are the other six. Source text: jsdom
+ * by its own spec (V195-8); these are the other six. Compiled CSS: jsdom
  * computes no component style. */
 const FAMILY = ['chip.ts', 'segmented.ts', 'form-controls.ts', 'filter-bar.ts', 'control-bar.ts', 'toolbar.ts'];
+/** The files that style several components, by selector; the rest style one. */
+const STYLED: Record<string, string[]> = {
+  'form-controls.ts': ['sb-select', 'sb-text-input', 'sb-checkbox'],
+  'filter-bar.ts': ['sb-filter-bar', 'sb-filter-chips'],
+};
 const stylesOf = (file: string) =>
-  [...readFileSync(join(process.cwd(), 'src/app/ui', file), 'utf8').matchAll(/styles:\s*`([\s\S]*?)`/g)]
-    .map(([, css]) => css)
+  (STYLED[file] ?? [undefined])
+    .map((selector) => componentCss(`app/ui/${file}`, selector))
     .join('\n')
     .replace(/\/\*[\s\S]*?\*\//g, '');
 const rulesOf = (css: string) =>
   [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({ selector: selector.trim(), body }));
-/** Where the accent may appear: a focus ring, a selected option, an open or engaged filter. */
-const ACCENT_STATE = /:focus-visible|\.current\b|\.active\b|\[aria-expanded='true'\]|\[aria-pressed='true'\]/;
+/** Where the accent may appear: a focus ring, a selected option, an open or engaged filter.
+ *  Sass drops the quotes of an attribute value, so both spellings of "true" match. */
+const ACCENT_STATE = /:focus-visible|\.current\b|\.active\b|\[aria-expanded=(?:'true'|true)\]|\[aria-pressed=(?:'true'|true)\]/;
 
 describe('the control family is flat (v195 Phase 2)', () => {
   it.each(FAMILY)('%s casts no shadow, paints no gradient, mixes no colour and moves nothing', (file) => {

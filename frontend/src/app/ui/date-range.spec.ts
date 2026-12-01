@@ -1,11 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { DateRange } from './date-range';
 import { Field } from './field';
+import { componentCss, ruleBody } from './testing/component-css';
 
 function setup(from: string | null = null, to: string | null = null) {
   const f = TestBed.createComponent(DateRange);
@@ -62,8 +61,8 @@ describe('DateRange (v85 D32)', () => {
   });
 });
 
-const RANGE_SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/date-range.ts'), 'utf8');
-const RANGE_PHONE = RANGE_SOURCE.match(/@media \(max-width: 639px\) \{([\s\S]*?)\n {4}\}/)?.[1] ?? '';
+const RANGE_CSS = componentCss('app/ui/date-range.ts');
+const RANGE_PHONE = RANGE_CSS.match(/@media \(max-width: 639px\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
 
 @Component({
   imports: [Field, DateRange],
@@ -112,15 +111,17 @@ describe('DateRange as one field (v246 §A2)', () => {
   });
 
   it('draws From and To at M width and the shared control height', () => {
-    const rule = RANGE_SOURCE.match(/\n {4}input \{[^}]*\}/)?.[0] ?? '';
+    const rule = RANGE_CSS.match(/\ninput \{[^}]*\}/)?.[0] ?? '';
+    expect(rule).not.toBe('');
     expect(rule).toContain('width: var(--field-m)');
     expect(rule).toContain('height: var(--control-h)');
     expect(rule).toContain('min-width: 0');
   });
 
   it('takes the full row below 640px and splits it 50/50 between From and To', () => {
-    expect(RANGE_PHONE).toMatch(/:host \{ display: block; width: 100%; \}/);
-    expect(RANGE_PHONE).toMatch(/\.field \{ display: flex; \}/);
-    expect(RANGE_PHONE).toMatch(/input \{ flex: 1 1 0; width: auto; \}/);
+    expect(RANGE_PHONE).not.toBe('');
+    expect(ruleBody(RANGE_PHONE, ':host')).toBe('display: block; width: 100%;');
+    expect(ruleBody(RANGE_PHONE, '.field')).toBe('display: flex;');
+    expect(ruleBody(RANGE_PHONE, 'input')).toBe('flex: 1 1 0; width: auto;');
   });
 });

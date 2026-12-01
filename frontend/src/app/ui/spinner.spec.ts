@@ -6,6 +6,7 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { Spinner } from './spinner';
+import { componentCss } from './testing/component-css';
 
 const MOTION = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8');
 
@@ -42,13 +43,13 @@ describe('sb-spinner', () => {
  * not interaction, so it turns in the secondary grey, never the accent. */
 describe('one loading ring, off the accent (v195 Phase 2)', () => {
   const RINGS: [string, string][] = [
-    ['src/app/ui/spinner.ts', '.ring'],
-    ['src/app/ui/data-table/data-table.ts', '.loading-spinner'],
-    ['src/app/ui/chart-container.ts', '.spinner'],
+    ['app/ui/spinner.ts', '.ring'],
+    ['app/ui/data-table/data-table.ts', '.loading-spinner'],
+    ['app/ui/chart-container.ts', '.spinner'],
   ];
 
   it.each(RINGS)('%s draws %s as the one grey ring', (path, selector) => {
-    const source = readFileSync(join(process.cwd(), path), 'utf8');
+    const source = '\n' + componentCss(path);
     const ring = source.match(new RegExp(`\\n\\s*${selector.replace('.', '\\.')}\\s*\\{[^}]*\\}`))![0];
     expect(ring).toContain('border: 2px solid var(--border-strong);');
     expect(ring).toContain('border-top-color: var(--text-secondary);');

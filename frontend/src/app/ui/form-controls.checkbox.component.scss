@@ -1,0 +1,32 @@
+.field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-size: var(--text-table);
+  color: var(--text);
+  cursor: pointer;
+}
+/* Label above, control below -- the same two bands sb-select and
+   sb-text-input have, so a checkbox can share a row with them. */
+.stacked {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+/* .top-label's typography is the global .sb-label (v80 D3). */
+/* The control band. Height matched to every other control so the row
+   aligns on the box, not on the caption's text. */
+.box {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: var(--control-h);
+  min-width: var(--hit-min);
+}
+.field:has(input:disabled) {
+  opacity: 0.45;
+  cursor: default;
+}
+input {
+  accent-color: var(--accent);
+}

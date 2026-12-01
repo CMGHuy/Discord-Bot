@@ -1,0 +1,85 @@
+@use 'sb' as *;
+
+:host {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+.frame {
+  position: relative;
+}
+.frame::before,
+.frame::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--space-20);
+  pointer-events: none;
+  opacity: 0;
+  @include transition(opacity);
+  z-index: 1;
+}
+.frame::before {
+  left: 0;
+  background: linear-gradient(to right, var(--surface), transparent);
+}
+.frame::after {
+  right: 0;
+  background: linear-gradient(to left, var(--surface), transparent);
+}
+.frame.fade-start::before,
+.frame.fade-end::after {
+  opacity: 1;
+}
+.host {
+  position: relative;
+}
+.scroll-x {
+  overflow-x: auto;
+}
+table {
+  border-collapse: separate;
+  border-spacing: 2px;
+  width: 100%;
+}
+th {
+  font-size: var(--text-micro);
+  color: var(--text-muted);
+  font-weight: 400;
+  text-align: right;
+  padding: 2px 6px;
+}
+td {
+  font-size: var(--text-micro);
+  text-align: right;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  outline: none;
+}
+td.withheld {
+  background: none;
+  outline: 1px dotted var(--border-strong);
+  outline-offset: -1px;
+}
+.n {
+  color: var(--text-muted);
+}
+td[data-step='p2'] {
+  background: color-mix(in oklab, var(--pos) 70%, var(--surface));
+}
+td[data-step='p1'] {
+  background: color-mix(in oklab, var(--pos) 35%, var(--surface));
+}
+td[data-step='z'] {
+  background: var(--surface-raised);
+}
+td[data-step='n1'] {
+  background: color-mix(in oklab, var(--neg) 35%, var(--surface));
+}
+td[data-step='n2'] {
+  background: color-mix(in oklab, var(--neg) 70%, var(--surface));
+}
+.folded th {
+  font-style: italic;
+}

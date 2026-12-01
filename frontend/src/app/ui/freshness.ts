@@ -29,17 +29,7 @@ export const STALE_AFTER_SEC = 900;
       }
     </span>
   `,
-  styles: `
-    .freshness {
-      font-size: var(--text-micro);
-      font-variant-numeric: tabular-nums;
-      color: var(--text-muted);
-    }
-    .stale { color: var(--warn); }
-    .flag { font-style: italic; }
-    /* Phone and tablet: the clock is chrome, not data; desktop keeps it. */
-    @media (max-width: 1023px) { :host { display: none; } }
-  `,
+  styleUrl: './freshness.component.scss',
 })
 export class Freshness {
   readonly at = input.required<string | null>();

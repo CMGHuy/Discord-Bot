@@ -48,12 +48,7 @@ export function exposureBars(dates: readonly string[], bars: readonly ExposureBa
       </svg>
     }
   `,
-  styles: `
-    :host { display: block; }
-    svg { width: 100%; height: 40px; display: block; }
-    rect.bar { fill: var(--text-faint); }
-    rect.bar.approx { fill-opacity: 0.45; }
-  `,
+  styleUrl: './exposure-strip.component.scss',
 })
 export class ExposureStrip {
   readonly dates = input.required<string[]>();

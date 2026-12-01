@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs'; import { join } from 'node:path';
 import { Component, provideZonelessChangeDetection, signal } from '@angular/core'; import { TestBed } from '@angular/core/testing'; import { beforeEach, describe, expect, it } from 'vitest';
 import { Figure, FigureStrip, FigureTone } from './figure';
+import { componentCss } from './testing/component-css';
 function figure(value: number | null, tone: FigureTone = 'plain', extra: { unit?: string; decimals?: number; sub?: string } = {}) { const f = TestBed.createComponent(Figure); f.componentRef.setInput('label', 'Expectancy'); f.componentRef.setInput('value', value); f.componentRef.setInput('tone', tone); for (const [key, input] of Object.entries(extra)) f.componentRef.setInput(key, input); f.detectChanges(); return f.nativeElement as HTMLElement; }
 @Component({ imports: [Figure, FigureStrip], template: `<sb-figure-strip>@for (n of figures(); track n) { <sb-figure [label]="'F' + n" [value]="n" /> }</sb-figure-strip>` }) class StripHost { readonly figures = signal([1, 2, 3]); }
 describe('Figure (v80 D4)', () => { beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] })); const value = (e: HTMLElement) => e.querySelector('.value')!;
@@ -16,11 +16,11 @@ describe('FigureStrip (v80 D4)', () => { beforeEach(() => TestBed.configureTesti
 
 describe('Figure face (v186 D4)', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
-  const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/figure.ts'), 'utf8');
+  const SOURCE_CSS = componentCss('app/ui/figure.ts', 'sb-figure');
 
   it('sets the value in the figure face, not the code face', () => {
     // The first ` .value {` is the base rule; the @container one only resizes.
-    const rule = SOURCE.match(/\s\.value \{[^}]*\}/)![0];
+    const rule = SOURCE_CSS.match(/\s\.value \{[^}]*\}/)![0];
     expect(rule).toContain('font-family: var(--font-figure);');
     expect(rule).toContain('font-weight: var(--figure-weight);');
     expect(rule).toContain('letter-spacing: var(--figure-tracking);');

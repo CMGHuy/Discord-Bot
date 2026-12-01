@@ -39,16 +39,7 @@ export function isDailyEstimate(
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Hint],
   template: `<span class="est">{{ label }}</span><sb-hint [text]="explanation" label="About this estimate" align="left" />`,
-  styles: `
-    :host {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-4);
-      color: var(--warn);
-      font-size: var(--text-micro);
-      white-space: nowrap;
-    }
-  `,
+  styleUrl: './excursion-estimate.component.scss',
 })
 export class ExcursionEstimate {
   protected readonly label = EXCURSION_EST_LABEL;

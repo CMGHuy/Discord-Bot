@@ -1,11 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { ChangeDetectionStrategy, Component, provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 
 import { GuideLinkComponent, parseGuideTarget } from './guide-link';
+import { componentCss } from './testing/component-css';
 
 /* What earns tests here: the target string is the only contract a placement
  * has, so its parsing is pinned; the link must carry an accessible name (the
@@ -71,8 +70,7 @@ describe('GuideLinkComponent', () => {
 });
 
 describe('GuideLinkComponent styles (source)', () => {
-  const source = readFileSync(join(process.cwd(), 'src/app/ui/guide-link.ts'), 'utf8');
-  const styles = source.slice(source.indexOf('styles: `'));
+  const styles = componentCss('app/ui/guide-link.ts');
 
   it('never grows its row: no padding, min-height or min-width on the link', () => {
     expect(styles).not.toMatch(/padding|min-height|min-width/);

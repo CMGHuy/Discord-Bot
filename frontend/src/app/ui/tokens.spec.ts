@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { resolveToken } from './testing/resolve-token';
+import { componentCss } from './testing/component-css';
 import { allSources, stripComments } from './testing/all-sources';
 import { NAVY_SELECTOR, NAVY_TOKENS, navyRepoints, resolveTokenIn } from './testing/theme-tokens';
 
@@ -186,16 +187,21 @@ describe('design tokens', () => {
 const UI = join(process.cwd(), 'src/app/ui');
 
 describe('control height', () => {
-  for (const file of ['form-controls.ts', 'button.ts']) {
+  const formControls = () => ['sb-select', 'sb-text-input', 'sb-checkbox']
+    .map((selector) => componentCss('app/ui/form-controls.ts', selector))
+    .join('\n');
+  const SHEETS: [string, () => string][] = [
+    ['form-controls.ts', formControls],
+    ['button.ts', () => componentCss('app/ui/button.ts')],
+  ];
+  for (const [file, css] of SHEETS) {
     it(`${file} sizes its controls from --control-h`, () => {
-      const source = readFileSync(join(UI, file), 'utf8');
-      expect(source).toContain('var(--control-h)');
+      expect(css()).toContain('var(--control-h)');
     });
   }
 
   it('no control hardcodes a vertical padding any more', () => {
-    const source = readFileSync(join(UI, 'form-controls.ts'), 'utf8');
-    expect(source).not.toMatch(/padding:\s*var\(--space-4\)\s+var\(--space-8\)/);
+    expect(formControls()).not.toMatch(/padding:\s*var\(--space-4\)\s+var\(--space-8\)/);
   });
 });
 

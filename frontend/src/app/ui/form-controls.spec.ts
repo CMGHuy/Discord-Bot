@@ -6,8 +6,13 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { Checkbox, Select, TextInput } from './form-controls';
 import { Field } from './field';
+import { componentCss, ruleBody } from './testing/component-css';
 
 const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/form-controls.ts'), 'utf8');
+/** v252: the three form controls' compiled CSS, wherever it lives. */
+const SOURCE_CSS = ['sb-select', 'sb-text-input', 'sb-checkbox']
+  .map((selector) => componentCss('app/ui/form-controls.ts', selector))
+  .join('\n');
 
 function render(type: 'text' | 'search' | 'number' | 'password' | 'date') {
   const f = TestBed.createComponent(TextInput);
@@ -61,26 +66,25 @@ describe('v80 D4: form controls', () => {
   });
 
   it('declares no label typography of its own', () => {
-    expect(SOURCE).not.toMatch(/text-transform:\s*uppercase/);
-    expect(SOURCE).not.toMatch(/letter-spacing:\s*0\.1em/);
+    expect(SOURCE_CSS).not.toMatch(/text-transform:\s*uppercase/);
+    expect(SOURCE_CSS).not.toMatch(/letter-spacing:\s*0\.1em/);
   });
 
   it('sizes field text with --text-control, which is 16px on touch', () => {
-    expect(SOURCE.match(/font-size: var\(--text-control\)/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+    expect(SOURCE_CSS.match(/font-size: var\(--text-control\)/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
   });
 
   it('never prints readable text in the divider-only grey', () => {
-    expect(SOURCE).not.toContain('--text-faint');
+    expect(`${SOURCE}\n${SOURCE_CSS}`).not.toContain('--text-faint');
   });
 
   it('lets a text input shrink to a narrow grid cell instead of keeping the native 20-character width (v179 layout audit)', () => {
     // At 390 the filter bar's two-column grid gave the host 141px while the input's intrinsic width kept
     // the label 233px wide, so the field's label was cut by the panel.
-    const at = SOURCE.indexOf("selector: 'sb-text-input'");
-    const styles = SOURCE.slice(at, SOURCE.indexOf('export class TextInput', at));
-    expect(styles).toMatch(/:host \{ min-width: 0; \}/);
+    const styles = componentCss('app/ui/form-controls.ts', 'sb-text-input');
+    expect(ruleBody(styles, ':host')).toBe('min-width: 0;');
     expect(styles).toMatch(/\.field \{[^}]*max-width: 100%/);
-    expect(styles).toMatch(/\n {4}input \{[^}]*min-width: 0;/);
+    expect(styles).toMatch(/\ninput \{[^}]*min-width: 0;/);
   });
 });
 
@@ -89,23 +93,25 @@ describe('v80 D4: form controls', () => {
  * the --bg well, behind the control border (v240: --control-border, 3:1 in
  * Navy); the accent is the focus ring and the checkbox tick only. */
 describe('v195 Phase 2: flat fields', () => {
-  const field = (tag: 'select' | 'input') => SOURCE.match(new RegExp(`\\n {4}${tag} \\{[^}]*\\}`))?.[0] ?? '';
+  const field = (tag: 'select' | 'input') => SOURCE_CSS.match(new RegExp(`\\n${tag} \\{[^}]*\\}`))?.[0] ?? '';
 
   it('fills the select and the text input with the --bg well behind the control border', () => {
     for (const tag of ['select', 'input'] as const) {
       const rule = field(tag);
+      expect(rule, tag).not.toBe('');
       expect(rule, tag).toContain('background: var(--bg);');
       expect(rule, tag).toContain('border: 1px solid var(--control-border);');
       expect(rule, tag).toContain('border-radius: var(--control-radius);');
       expect(rule, tag).toContain('transition: border-color var(--transition);');
     }
-    expect(SOURCE).not.toContain('background: var(--surface);');
+    expect(SOURCE_CSS).not.toContain('background: var(--surface);');
   });
 
   it('keeps the accent to the focus ring and the checkbox tick', () => {
-    expect(SOURCE).toMatch(/select:focus-visible \{ outline: 1px solid var\(--accent\); outline-offset: 1px; \}/);
-    expect(SOURCE).toMatch(/input:focus-visible \{ outline: 1px solid var\(--accent\); outline-offset: 1px; \}/);
-    expect(SOURCE).toMatch(/input \{ accent-color: var\(--accent\); \}/);
+    expect(ruleBody(SOURCE_CSS, 'select:focus-visible')).toBe('outline: 1px solid var(--accent); outline-offset: 1px;');
+    expect(ruleBody(SOURCE_CSS, 'input:focus-visible')).toBe('outline: 1px solid var(--accent); outline-offset: 1px;');
+    expect(ruleBody(componentCss('app/ui/form-controls.ts', 'sb-checkbox'), 'input'))
+      .toBe('accent-color: var(--accent);');
   });
 });
 
@@ -184,13 +190,12 @@ describe('v246 §A2: controls inside sb-field', () => {
   });
 
   it('sizes the select and the input from the field\'s width, native width standalone', () => {
-    const block = (selector: string, from: string) => {
-      const at = SOURCE.indexOf(from);
-      return SOURCE.slice(at).match(new RegExp(`\\n {4}${selector} \\{[^}]*\\}`))?.[0] ?? '';
-    };
-    expect(block('select', "selector: 'sb-select'")).toContain('width: var(--sb-control-w, auto)');
-    expect(block('input', "selector: 'sb-text-input'")).toContain('width: var(--sb-control-w, auto)');
-    expect(SOURCE.match(/:host\(\.in-field\) \{ display: block;/g)?.length ?? 0).toBe(2);
-    expect(SOURCE.match(/:host\(\.in-field\) \.field \{ display: flex; \}/g)?.length ?? 0).toBe(2);
+    const block = (tag: string, component: string) =>
+      componentCss('app/ui/form-controls.ts', component)
+        .match(new RegExp(`\\n${tag} \\{[^}]*\\}`))?.[0] ?? '';
+    expect(block('select', 'sb-select')).toContain('width: var(--sb-control-w, auto)');
+    expect(block('input', 'sb-text-input')).toContain('width: var(--sb-control-w, auto)');
+    expect(SOURCE_CSS.match(/:host\(\.in-field\) \{\s*display: block;/g)?.length ?? 0).toBe(2);
+    expect(SOURCE_CSS.match(/:host\(\.in-field\) \.field \{\s*display: flex;\s*\}/g)?.length ?? 0).toBe(2);
   });
 });

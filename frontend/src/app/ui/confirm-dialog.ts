@@ -68,42 +68,7 @@ import { MotionService } from './motion/motion.service';
       }
     </dialog>
   `,
-  styles: `
-    /* v89: a closed dialog is display:none, but this host element is not,
-       so in a grid parent it became a zero-height item that added a second gap. */
-    :host { display: contents; }
-    dialog {
-      max-width: 380px;
-      padding: var(--space-20);
-      color: var(--text);
-    }
-    dialog::backdrop { background: var(--scrim); }
-
-    /* Structural only -- exists so sbFocusTrap has one element to own, not
-       a layout box. Everything inside lays out exactly as if it were still
-       a direct child of dialog. */
-    [sbFocusTrap] { display: contents; }
-
-    /* v195 Phase 2: sentence case as given, in the UI face -- the drawer's
-       title is the same rule. */
-    h2 { font-family: var(--font-sans); font-size: var(--text-subhead); font-weight: 600; letter-spacing: normal; }
-    .consequence {
-      margin-top: var(--space-8);
-      color: var(--text-secondary);
-      font-size: var(--text-body);
-      line-height: 1.5;
-    }
-    /* sb-control-row supplies alignment, wrap and gap; only the right-hand
-       justification and the standoff from the consequence line are this
-       dialog's own. display:flex stays because sb-control-row's host is an
-       inline element -- an inline box ignores justify-content outright, and
-       the buttons would sit left. */
-    .actions {
-      display: flex;
-      justify-content: flex-end;
-      margin-top: var(--space-20);
-    }
-  `,
+  styleUrl: './confirm-dialog.component.scss',
 })
 export class ConfirmDialog {
   readonly open = input(false);

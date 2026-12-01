@@ -63,17 +63,17 @@ describe('v179: controls that grow to the hit size', () => {
     // v247 (spec v240 §5): a 44x44 rail entry is the 44px hit size at every width.
     ['src/app/shell/shell.css', '.rail-link', 'width: 44px'],
     ['src/app/shell/shell.css', '.rail-link', 'height: 44px'],
-    ['src/app/ui/filter-bar.ts', '.chip', 'min-height: var(--control-h)'],
-    ['src/app/ui/filter-bar.ts', '.chip', 'min-width: var(--hit-min)'],
-    ['src/app/ui/column-picker.ts', '.trigger', 'min-height: var(--control-h)'],
-    ['src/app/ui/column-picker.ts', 'label', 'min-height: var(--hit-min)'],
-    ['src/app/ui/column-picker.ts', '.reset', 'min-height: var(--hit-min)'],
+    ['src/app/ui/filter-bar.filter-chips.component.scss', '.chip', 'min-height: var(--control-h)'],
+    ['src/app/ui/filter-bar.filter-chips.component.scss', '.chip', 'min-width: var(--hit-min)'],
+    ['src/app/ui/column-picker.component.scss', '.trigger', 'min-height: var(--control-h)'],
+    ['src/app/ui/column-picker.component.scss', 'label', 'min-height: var(--hit-min)'],
+    ['src/app/ui/column-picker.component.scss', '.reset', 'min-height: var(--hit-min)'],
     ['src/app/ui/segmented.ts', '.segment', 'min-width: var(--hit-min)'],
     // v246 §A2: every option is one control tall (44px below 1024px), and the
     // equal phone segments of a 3+ option group never shrink under the target.
     ['src/app/ui/segmented.ts', '.segment', 'min-height: var(--control-h)'],
     ['src/app/ui/segmented.ts', ':host(.many) .segment', 'min-width: var(--hit-min)'],
-    ['src/app/ui/form-controls.ts', '.box', 'min-width: var(--hit-min)'],
+    ['src/app/ui/form-controls.checkbox.component.scss', '.box', 'min-width: var(--hit-min)'],
     ['src/app/workspaces/system/settings-tab.ts', '.import-file input', 'min-height: var(--control-h)'],
   ];
 
