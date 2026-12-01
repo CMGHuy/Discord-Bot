@@ -74,6 +74,17 @@ def test_strategy_rows_load_plans_once_when_not_given(isolated):
     assert len(calls) == 1
 
 
+def test_month_rows_run_chronologically_never_by_count(isolated):
+    """dim=month is not prebuilt but still served by this body: oldest month first."""
+    def closed_in(n, month):
+        return {**_trade(n), "closed_at": f"2026-{month:02d}-10T15:00:00+00:00"}
+    book = ([closed_in(i, 9) for i in range(3)] + [closed_in(10, 7)]
+            + [closed_in(20 + i, 8) for i in range(2)])
+    body = view_bodies.by_dimension_body(BookScope(), "month", all_raw=book)
+    assert [r["key"] for r in body["rows"]] == ["2026-07", "2026-08", "2026-09"]
+    assert [r["n"] for r in body["rows"]] == [1, 2, 3]
+
+
 def test_a_non_strategy_dimension_never_loads_plans(isolated):
     body = view_bodies.by_dimension_body(BookScope(), "direction", all_raw=[_trade(1)])
     assert [r["key"] for r in body["rows"]] == ["bullish"]
