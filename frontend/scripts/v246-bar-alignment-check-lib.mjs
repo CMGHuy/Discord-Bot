@@ -15,7 +15,7 @@ export const VIEWPORTS = Object.freeze([
   { name: 'desktop', width: 1440, height: 900 },
 ]);
 
-/** `--control-h`: 44px below 1024px, 28px from 1024px (styles/tokens.css). */
+/** `--control-h`: 44px below 1024px, 28px from 1024px (styles/_tokens.scss). */
 export function controlHeightAt(width) {
   return width < 1024 ? 44 : 28;
 }

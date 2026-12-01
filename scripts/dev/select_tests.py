@@ -221,9 +221,9 @@ from dataclasses import dataclass, field  # noqa: E402  (grouped with its users)
 # regression.
 ESCALATE_PREFIXES = (
     "swingbot/core/charts/",
-    # The whole token directory, not one file: palette.css (tier 1) and
-    # tokens.css (tiers 2 and 3) both feed test_chart_theme.py through the
-    # resolver (spec v167 § 1). fonts.css rides along; it is rarely edited.
+    # The whole token directory, not one file: _palette.scss (tier 1) and
+    # _tokens.scss (tiers 2 and 3) both feed test_chart_theme.py through the
+    # resolver (spec v167 § 1). _fonts.scss rides along; it is rarely edited.
     "frontend/src/styles/",
 )
 
