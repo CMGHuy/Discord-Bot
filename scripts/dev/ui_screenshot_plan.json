@@ -1,0 +1,25 @@
+{
+  "routes": ["dashboard", "trades", "calendar", "watchlist", "risk", "system", "system/versions",
+             "insights/analytics", "insights/research", "insights/reports", "insights/guide", "ui"],
+  "regions": [".topbar", ".sb-panel", ".elev-overlay", "dialog[open]"],
+  "masks": ["sb-tape", "sb-equity-candles .readout", "sb-equity-candles .stage"],
+  "states": [
+    {"name": "profile-menu", "routes": ["dashboard"], "widths": [390, 1440], "steps": [{"click": "sb-profile-menu button.avatar"}]},
+    {"name": "more-sheet", "routes": ["dashboard"], "widths": [390], "steps": [{"click": "sb-phone-tab-bar .tab.more"}]},
+    {"name": "live-sheet", "routes": ["dashboard"], "widths": [390], "steps": [{"click": "sb-live-strip button.live-strip"}]},
+    {"name": "row-actions", "routes": ["dashboard"], "widths": [390, 1440], "steps": [
+      {"click": "sb-positions-table tbody tr.row, sb-positions-table button.compact-hit"},
+      {"click": "sb-trade-drawer sb-row-actions .trigger"}]},
+    {"name": "confirm", "routes": ["dashboard"], "steps": [{"click": "[data-action=close-all]"}, {"click": "[role=menuitem]"}]},
+    {"name": "toast", "routes": ["dashboard"], "steps": [{"click": "[data-action=close-all]"}, {"click": "[role=menuitem]"},
+                                                       {"click": "sb-confirm-dialog button[sb-button] >> nth=-1"}]},
+    {"name": "hover-button", "routes": ["dashboard", "trades", "insights/analytics", "system"], "steps": [{"hover": "button[sb-button]"}]},
+    {"name": "hover-row", "routes": ["trades", "watchlist"], "steps": [{"hover": "sb-data-table tbody tr"}]},
+    {"name": "hover-table-row", "routes": ["insights/analytics"], "steps": [{"click": "sb-panel-header button.table"},
+                                                       {"hover": "sb-data-table tbody tr"}]},
+    {"name": "focus-input", "routes": ["trades", "watchlist", "system"], "steps": [{"focus": "input"}]},
+    {"name": "empty", "routes": ["trades"], "fulfill": {"url": "**/api/v1/trades*", "status": 200,
+                                                     "json": {"items": [], "total": 0, "page": 1, "per_page": 25}}},
+    {"name": "error", "routes": ["trades"], "fulfill": {"url": "**/api/v1/trades*", "status": 500, "json": {"error": "forced"}}}
+  ]
+}
