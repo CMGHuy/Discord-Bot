@@ -148,7 +148,7 @@ def test_the_realized_key_moves_on_an_open_trades_edit_the_closed_book_ignores(e
     closed = _trade("t1", 50.0, "2026-10-14T15:00:00+00:00")
     seed_store("trades", [closed, _trade("t9", 0.0, None, status="open")])
     key, book = eq._candle_memo_key("1D", "realized"), fingerprints.read_all()["trades"]
-    seed_store("trades", [closed, {**_trade("t9", 0.0, None, status="open"), "shares": 5.0}])
+    seed_store("trades", [{**_trade("t9", 0.0, None, status="open"), "shares": 5.0}])   # the open row only
     assert fingerprints.read_all()["trades"] == book          # the closed book did not move ...
     assert eq._candle_memo_key("1D", "realized") != key        # ... the realized key still does
 
