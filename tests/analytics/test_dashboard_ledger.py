@@ -67,6 +67,15 @@ def test_today_and_active_keep_the_berlin_day_and_range_is_never_stored():
         dl.ledger_blocks("range", all_raw=[])
 
 
+@pytest.mark.parametrize("stamp", [
+    None, "", 0,                                                      # empty
+    "not a date", "2026-13-40", "2026-11-04T10:00:00+99:00",          # malformed
+    "9999-12-31T23:59:59+00:00", "0001-01-01T00:00:00+14:00",         # leaves the calendar
+    20261104, float("nan"), b"2026-11-04", NOW, ["2026-11-04"]])      # not a string
+def test_an_unreadable_stamp_is_never_on_the_day(stamp):
+    assert dl.is_on(stamp, NOW.date()) is False
+
+
 def test_legs_reduce_to_exactly_todays_realized_and_chips():
     rows = [t for t in _book() if t["ledger"] == "main"]
     parts = [part for t in rows for part in expand_realized_legs(t)]
