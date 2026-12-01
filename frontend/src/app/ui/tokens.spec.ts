@@ -216,9 +216,15 @@ function workspaceSources(): { name: string; source: string }[] {
     if (!dir.isDirectory()) continue;
     for (const file of readdirSync(join(WORKSPACES, dir.name))) {
       if (!file.endsWith('.ts') || file.endsWith('.spec.ts')) continue;
+      const base = file.slice(0, -'.ts'.length);
+      // v252: and the .component.scss files the move wrote beside it, so the
+      // control-row check still reads the styles once they leave the .ts.
+      const own = readdirSync(join(WORKSPACES, dir.name))
+        .filter((f) => f.startsWith(`${base}.`) && f.endsWith('.component.scss'))
+        .map((f) => readFileSync(join(WORKSPACES, dir.name, f), 'utf8'));
       out.push({
         name: `${dir.name}/${file}`,
-        source: readFileSync(join(WORKSPACES, dir.name, file), 'utf8'),
+        source: [readFileSync(join(WORKSPACES, dir.name, file), 'utf8'), ...own].join('\n'),
       });
     }
   }
@@ -305,6 +311,11 @@ const NOT_CONTROL_ROWS = new Set([
 ]);
 
 describe('no workspace hand-rolls a control row', () => {
+  it('reads the styles of the workspace files that carry controls', () => {
+    const styled = workspaceSources().filter(({ source }) => CONTROLS.test(source) && /display:\s*flex/.test(source));
+    expect(styled.length).toBeGreaterThan(15);
+  });
+
   for (const { name, source } of workspaceSources()) {
     if (!CONTROLS.test(source)) continue;
 

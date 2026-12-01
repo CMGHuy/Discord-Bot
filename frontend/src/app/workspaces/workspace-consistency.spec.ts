@@ -13,7 +13,13 @@ function workspaceSources(): { name: string; path: string; source: string }[] {
     for (const file of readdirSync(join(ROOT, dir.name))) {
       if (!file.endsWith('.ts') || file.endsWith('.spec.ts') || file.endsWith('.routes.ts')) continue;
       const path = join(ROOT, dir.name, file);
-      out.push({ name: `${dir.name}/${file}`, path, source: readFileSync(path, 'utf8') });
+      const base = file.slice(0, -'.ts'.length);
+      // v252: and the .component.scss files beside it, so the style checks
+      // below (metric grids, compact rows) still read the moved styles.
+      const own = readdirSync(join(ROOT, dir.name))
+        .filter((f) => f.startsWith(`${base}.`) && f.endsWith('.component.scss'))
+        .map((f) => readFileSync(join(ROOT, dir.name, f), 'utf8'));
+      out.push({ name: `${dir.name}/${file}`, path, source: [readFileSync(path, 'utf8'), ...own].join('\n') });
     }
   }
   return out;
@@ -24,6 +30,8 @@ const SOURCES = workspaceSources();
 describe('workspace consistency (v85)', () => {
   it('finds workspace sources at all', () => {
     expect(SOURCES.length).toBeGreaterThan(0);
+    // v252: the styles are read too, wherever they live.
+    expect(SOURCES.filter((s) => /display:\s*(grid|flex)/.test(s.source)).length).toBeGreaterThan(28);
   });
 
   it('writes no h1 of its own — sb-page renders the one heading (D4, v195)', () => {
