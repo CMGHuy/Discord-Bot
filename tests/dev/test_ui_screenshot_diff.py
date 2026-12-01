@@ -236,6 +236,29 @@ def test_a_base_shot_grows_and_tiles_what_the_full_page_leaves_blank(tmp_path):
     assert sorted(page.shots) == ["00-region.png", "page-tile-00.png", "page.png"]
 
 
+_BODY_SCROLLER = """<style>html, body { height: 100%; margin: 0 } html { overflow: hidden }
+body { overflow: auto } div { height: 400px }</style>""" + "".join(
+    f"<div style='background: rgb({n * 5}, 90, 160)'></div>" for n in range(45))
+
+
+def test_tiles_reach_the_tail_of_a_page_whose_body_scrolls(tmp_path):
+    """The ui gallery at 390 px scrolls its body, not the document (needs a local Chromium)."""
+    api = pytest.importorskip("playwright.sync_api")
+    with api.sync_playwright() as pw:
+        try:
+            browser = pw.chromium.launch()
+        except api.Error:
+            pytest.skip("no Chromium installed")
+        page = browser.new_page(viewport={"width": 200, "height": sh.HEIGHT})
+        page.set_content(_BODY_SCROLLER)
+        sh._save(page, {"regions": [".none"], "hidden": ["sb-tape"]}, tmp_path / "s", full=True)
+        browser.close()
+    tile = Image.open(tmp_path / "s" / "page-tile-00.png").convert("RGB")
+    assert tile.size == (200, 45 * 400 - sh.MAX_HEIGHT)
+    assert tile.getpixel((100, 10)) == (200, 90, 160)                  # row 16394 is in block 40
+    assert tile.getpixel((100, tile.height - 10)) == (220, 90, 160)    # the last block, 44
+
+
 @pytest.mark.parametrize("height, viewport, spans", [
     (900, 900, []),
     (16_384, 16_384, []),                           # exactly the limit: nothing is left over

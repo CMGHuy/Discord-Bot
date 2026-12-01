@@ -33,9 +33,11 @@ LIMIT, HEIGHT, SETTLE_MS = 0.001, 900, 600
 MATCH_TRIES = 50
 GROW_PASSES, MAX_HEIGHT = 4, 16_384   # Chromium paints nothing past 16384 px
 TILE_LEAD = 200   # rows scrolled above each tile, so the sticky top bar never covers it
-_SCROLL_TOP, _SCROLL_TO = "scrollTo(0, 0)", "y => scrollTo(0, y)"
-_SCROLL_HEIGHT = "document.documentElement.scrollHeight"
-_CONTENT_HEIGHT = """selectors => Math.ceil(Math.max(document.documentElement.scrollHeight,
+# The scroller is the document on some layouts and the body on others (the ui gallery at 390 px).
+_SCROLL_HEIGHT = "Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)"
+_SCROLL_TOP = "() => { scrollTo(0, 0); document.body.scrollTop = 0; }"
+_SCROLL_TO = "y => { scrollTo(0, y); document.body.scrollTop = y; }"
+_CONTENT_HEIGHT = f"""selectors => Math.ceil(Math.max({_SCROLL_HEIGHT},
     ...selectors.flatMap(s => [...document.querySelectorAll(s)])
         .map(e => e.getBoundingClientRect().bottom + scrollY)))"""
 NAV_TIMEOUT_MS = 90_000   # recording waits on a cold local API; /api/v1/risk alone takes ~25 s
