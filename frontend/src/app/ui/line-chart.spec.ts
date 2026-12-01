@@ -306,6 +306,8 @@ describe('LineChart reads SVG_CHART_TOKENS (v246 §A3)', () => {
     expect(src).toMatch(/import \{[^}]*SVG_CHART_TOKENS[^}]*\} from '\.\/chart\/chart-theme'/);
     expect(src).toMatch(/'\[style\.--chart-stroke-w\]':\s*'chartStrokeW'/);
     expect(src).toMatch(/'\[style\.--chart-stroke-thin\]':\s*'chartStrokeThin'/);
+    expect(src).toMatch(/chartStrokeW\s*=\s*SVG_CHART_TOKENS\.strokeWidth\b/);
+    expect(src).toMatch(/chartStrokeThin\s*=\s*SVG_CHART_TOKENS\.strokeWidthThin\b/);
     expect(ruleBody(css, 'path.series')).toContain('stroke-width: var(--chart-stroke-w);');
     expect(ruleBody(css, 'line.zero')).toContain(`stroke: var(${CHART_CHROME.axis}); stroke-width: var(--chart-stroke-thin);`);
     expect(css).toContain(`stroke: var(${SVG_CHART_TOKENS.crosshair});`);

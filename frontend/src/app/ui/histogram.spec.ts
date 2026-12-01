@@ -160,6 +160,8 @@ describe('Histogram reads SVG_CHART_TOKENS (v246 §A3; v252: as the names they h
     expect(src).toMatch(/import \{[^}]*SVG_CHART_TOKENS[^}]*\} from '\.\/chart\/chart-theme'/);
     expect(src).toMatch(/'\[style\.--chart-bar-gap\]':\s*'chartBarGap'/);
     expect(src).toMatch(/'\[style\.--chart-stroke-thin\]':\s*'chartStrokeThin'/);
+    expect(src).toMatch(/chartBarGap\s*=\s*SVG_CHART_TOKENS\.barGap\b/);
+    expect(src).toMatch(/chartStrokeThin\s*=\s*SVG_CHART_TOKENS\.strokeWidthThin\b/);
     expect(css).not.toMatch(/gap: 2px|border-left: 1px/);
   });
 

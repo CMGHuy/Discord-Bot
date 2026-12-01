@@ -29,6 +29,7 @@ describe('ShareBar reads SVG_CHART_TOKENS (v246 §A3; v252: as the names they ho
   it('binds the segment gap from the tokens onto its host', () => {
     expect(src).toMatch(/import \{[^}]*SVG_CHART_TOKENS[^}]*\} from '\.\/chart\/chart-theme'/);
     expect(src).toMatch(/'\[style\.--chart-bar-gap\]':\s*'chartBarGap'/);
+    expect(src).toMatch(/chartBarGap\s*=\s*SVG_CHART_TOKENS\.barGap\b/);
     expect(css).not.toContain('gap: 2px');
   });
 
