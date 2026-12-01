@@ -115,6 +115,29 @@ def test_a_moved_input_takes_the_miss_path_and_leaves_the_row_alone(views_on):
     assert row["inputs"]["fingerprint"] == stored.inputs["fingerprint"]   # never rewritten
 
 
+def test_the_stored_read_never_loads_a_whole_row_to_compare_fingerprints(views_on, monkeypatch):
+    """Final fix F7a: one conditional read; a moved input never loads the stored doc."""
+    from swingbot.core.db.repositories.admin_snapshots import AdminSnapshotRepository
+    url = "/api/v1/analytics/heat-grid"
+    _store(CASES[url])
+
+    def boom(*_a, **_kw):
+        raise AssertionError("the admin loaded a whole stored row to compare fingerprints")
+    monkeypatch.setattr(AdminSnapshotRepository, "read", boom)
+    reads: list[str] = []
+    real = AdminSnapshotRepository.read_if_fingerprint
+
+    def counted(self, key, fingerprint, **kw):
+        reads.append(key)
+        return real(self, key, fingerprint, **kw)
+    monkeypatch.setattr(AdminSnapshotRepository, "read_if_fingerprint", counted)
+    assert _view(views_on.get(url)) == "hit" and reads == [CASES[url]]
+    seed_store("trades", gb.trades() + [gb._trade(
+        "v250-f7a-close", "AAPL", status="win", entry=100.0, shares=1,
+        closed_at="2026-11-04T10:00:00+00:00", exit_price=101.0, pnl=1.0)])
+    assert _view(views_on.get(url)) == "miss" and reads == [CASES[url]] * 2
+
+
 def test_forced_fresh_takes_the_miss_path_over_a_live_row(views_on):
     _store("analytics.heat_grid")
     assert _view(views_on.get("/api/v1/analytics/heat-grid", headers=FRESH)) == "miss"
