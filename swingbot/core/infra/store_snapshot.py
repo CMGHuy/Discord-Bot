@@ -18,6 +18,11 @@ Served only when the key is a snapshot key, a read scope is open, the switch
 ``ADMIN_STORE_SNAPSHOT`` is ``on``, the snapshot listener is connected and the
 version query succeeded; otherwise ``read`` is ``loader()``, Layer 1 exactly.
 
+v250 V250-17c: ``read_direct()`` makes the rest of one request read every key
+with ``loader()`` (state ``off``) and store nothing: a fingerprint-tagged miss
+must not get rows older than its tag when a V218-1 write's NOTIFY has not
+arrived. ``begin_request``/``end_request`` clear it.
+
 Installed by the admin app only (``install()`` -> ``read_memo.set_backing``);
 the bot and the refresher never import it. One gunicorn worker, 16 threads:
 one lock, and one rebuild at a time.
@@ -51,6 +56,7 @@ _VERSIONS: contextvars.ContextVar[object] = contextvars.ContextVar(
     "v218_snapshot_versions", default=_OUTSIDE)
 _STATE: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "v218_snapshot_state", default=None)
+_DIRECT: contextvars.ContextVar[bool] = contextvars.ContextVar("v250_snapshot_direct", default=False)
 
 
 def enabled() -> bool:
@@ -71,16 +77,28 @@ def _note(state: str) -> None:
         _STATE.set(state)
 
 
+def read_direct() -> None:
+    """v250 V250-17c: the rest of this request reads past the snapshot (``read`` is ``loader()``)."""
+    _DIRECT.set(True)
+
+
+def reading_direct() -> bool:
+    """True once ``read_direct`` ran in this request."""
+    return _DIRECT.get()
+
+
 def begin_request() -> None:
     """Arm this request's version cache and state (request_timing._begin)."""
     _VERSIONS.set(None)
     _STATE.set(None)
+    _DIRECT.set(False)
 
 
 def end_request() -> None:
     """Disarm them (request_timing._teardown): the thread outlives the request."""
     _VERSIONS.set(_OUTSIDE)
     _STATE.set(None)
+    _DIRECT.set(False)
 
 
 def request_versions() -> tuple:
@@ -107,6 +125,9 @@ def request_state() -> str:
 def read(key: str, loader: Callable[[], T]) -> T:
     """The stored value for ``key`` when the snapshot can vouch for it, else ``loader()``."""
     if key not in SNAPSHOT_KEYS or not read_memo.active():
+        return loader()
+    if _DIRECT.get():
+        _note("off")
         return loader()
     if not enabled():
         _note("off")
