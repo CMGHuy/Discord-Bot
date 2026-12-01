@@ -67,6 +67,7 @@ def env(monkeypatch):
     monkeypatch.setattr(snapshot_job, "admin_snapshot_repo", lambda: e.repo)
     monkeypatch.setattr(snapshot_job, "_prebuilt_seen", {})
     monkeypatch.setattr(snapshot_job, "_prebuilt_taken", {})
+    monkeypatch.setattr(snapshot_job, "_prebuilt_retried", {})
     monkeypatch.setattr(snapshot_job, "_last_runs", {})
     e.land = lambda keys=KEYS: e.repo.stored.update(
         {k: v for k, v in snapshot_job._view_fingerprints(SPECS, e.live).items() if k in keys})
@@ -168,6 +169,26 @@ def test_a_build_discarded_as_stale_is_retried_on_a_later_poll(env):
     env.worker.stale = ["analytics.exit_quality"]
     assert tick() == ["analytics.exit_quality"]
     assert tick(3) == [] and len(env.worker.submitted) == 2
+
+
+def test_a_view_discarded_as_stale_every_time_is_retried_once_per_fingerprint(env):
+    """Fix round 1: a deterministic FX read failure gives StaleBuild(("fx",)) on every build;
+    one retry per fingerprint, never the V250-14 resubmit loop."""
+    tick(2)
+    env.land(["dashboard.ledger:all", "analytics.cancel_precision"])
+    for _ in range(10):
+        env.worker.stale = ["analytics.exit_quality"]                    # every build is discarded
+        tick()
+    exits = [keys for keys in env.worker.submitted if "analytics.exit_quality" in keys]
+    assert len(exits) == 2                                               # first build + one retry
+    env.live["journal"] = "journal-2"                                    # the fingerprint moves
+    env.worker.stale = []
+    assert tick() == [] and tick() == ["analytics.exit_quality"]
+    for _ in range(10):
+        env.worker.stale = ["analytics.exit_quality"]
+        tick()
+    exits = [keys for keys in env.worker.submitted if "analytics.exit_quality" in keys]
+    assert len(exits) == 4
 
 
 def test_a_build_that_errors_waits_for_the_cadence(env):
