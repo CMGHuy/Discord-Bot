@@ -144,15 +144,14 @@ def test_the_viewport_grows_to_the_content_before_any_shot(heights, resizes):
 
 
 class _SteppedPage(_GrowingPage):
-    """A tall page with one clickable element; records the order of resizes and clicks."""
+    """One clickable element; records the order of waits and clicks."""
 
     def __init__(self):
         super().__init__(2000)
         self.events, self.first = [], self
 
-    def set_viewport_size(self, size):
-        super().set_viewport_size(size)
-        self.events.append("resize")
+    def wait_for_timeout(self, ms):
+        self.events.append("wait")
 
     def locator(self, selector):
         return self
@@ -165,13 +164,105 @@ class _SteppedPage(_GrowingPage):
 
 
 @pytest.mark.parametrize("steps, events", [
-    ([{"click": ".row"}], ["resize", "click"]),   # all in view first: no click scrolls the page
+    ([{"click": ".row"}], ["wait", "click"]),   # settled first: a scrolling click moves the same distance
     ([], []),
 ])
-def test_a_state_grows_the_viewport_before_its_steps(steps, events):
+def test_a_state_settles_before_its_steps_and_never_resizes(steps, events):
     page = _SteppedPage()
-    sh._act(page, [".sb-panel"], steps)
-    assert page.events == events
+    sh._act(page, steps)
+    assert (page.events, page.resizes) == (events, [])
+
+
+class _Element:
+    def __init__(self, page, box):
+        self.page, self.box = page, box
+
+    def is_visible(self):
+        return True
+
+    def bounding_box(self):
+        return self.box
+
+    def screenshot(self, path, **opts):
+        self.page.shots[path.name] = opts
+
+
+class _ShotPage(_GrowingPage):
+    """Records every screenshot and scroll; each region selector matches one element per box."""
+
+    def __init__(self, height, boxes=()):
+        super().__init__(height)
+        self.shots, self.scrolls = {}, []
+        self.elements = [_Element(self, box) for box in boxes]
+
+    def evaluate(self, script, arg=None):
+        if script == sh._SCROLL_TO:
+            self.scrolls.append(arg)
+            return None
+        return None if script == sh._SCROLL_TOP else self.heights[0]
+
+    def locator(self, selector):
+        return SimpleNamespace(element_handles=lambda: self.elements)
+
+    def screenshot(self, path, **opts):
+        self.shots[path.name] = opts
+
+
+def _box(y, height):
+    return {"x": 10, "y": y, "width": 200, "height": height}
+
+
+_PLAN = {"regions": [".sb-panel"], "hidden": ["sb-tape"]}
+
+
+def test_an_overlay_state_is_shot_at_the_fixed_viewport(tmp_path):
+    page = _ShotPage(4000, [_box(100, 50), _box(800, 500), _box(1500, 40)])
+    sh._save(page, _PLAN, tmp_path / "s", full=False)
+    assert page.resizes == []
+    assert not any(opts.get("full_page") for opts in page.shots.values())
+    assert sorted(page.shots) == ["00-region.png", "01-region.png", "page.png"]   # the third is off screen
+    assert page.shots["00-region.png"]["clip"] == _box(100, 50)
+    assert page.shots["01-region.png"]["clip"] == _box(800, 100)                   # cut at the viewport edge
+    assert json.loads((tmp_path / "s" / "done.json").read_text(encoding="utf-8")) == {"regions": 2}
+
+
+def test_a_base_shot_grows_and_tiles_what_the_full_page_leaves_blank(tmp_path):
+    page = _ShotPage(20_288, [_box(100, 50)])
+    sh._save(page, _PLAN, tmp_path / "s", full=True)
+    assert page.resizes == [16_384]
+    assert page.shots["page.png"]["full_page"] is True
+    assert page.scrolls == [3904]
+    assert page.shots["page-tile-00.png"]["clip"] == {"x": 0, "y": 12_480, "width": 390, "height": 3904}
+    assert sorted(page.shots) == ["00-region.png", "page-tile-00.png", "page.png"]
+
+
+@pytest.mark.parametrize("height, viewport, spans", [
+    (900, 900, []),
+    (16_384, 16_384, []),                           # exactly the limit: nothing is left over
+    (20_288, 16_384, [(3904, 12_480, 3904)]),       # the ui gallery at 390 px
+])
+def test_tile_spans(height, viewport, spans):
+    assert sh.tile_spans(height, viewport) == spans
+
+
+def test_tiles_cover_a_very_tall_page_without_gap_or_overlap():
+    height, viewport = 40_000, 900
+    covered = sh.MAX_HEIGHT
+    for scroll, top, rows in sh.tile_spans(height, viewport):
+        assert 0 <= scroll <= height - viewport and top >= 0 and top + rows <= viewport
+        assert scroll + top == covered
+        covered += rows
+    assert covered == height
+
+
+def test_moving_elements_are_hidden_by_style_so_overlays_stay_on_top(tmp_path):
+    page = _ShotPage(900, [_box(0, 40)])
+    sh._save(page, {"regions": [".sb-panel"], "hidden": ["sb-tape", ".stage"]}, tmp_path / "s", full=True)
+    for opts in page.shots.values():
+        assert "mask" not in opts
+        assert opts["style"] == "sb-tape, sb-tape *, .stage, .stage * { visibility: hidden !important; }"
+    plan = sh.load_plan()
+    assert "sb-tape" in plan["hidden"] and "masks" not in plan
 
 
 class _Route:
