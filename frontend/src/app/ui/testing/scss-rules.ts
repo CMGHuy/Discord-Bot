@@ -20,11 +20,16 @@ const BLOCK_COMMENT_RE = /\/\*[\s\S]*?\*\//g;
 const LINE_OPEN_RE = /(?<!:)\/\//g;
 /** Both kinds in one alternation, so whichever opens first wins. */
 const COMMENT_RE = /\/\*[\s\S]*?\*\/|(?<!:)\/\/[^\n]*/g;
+/** A string literal opens before any `/*` inside it can: `'image/*'` is code. */
+const STRING_RE = /'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`/;
+const STRINGS_AND_COMMENTS_RE = new RegExp(`${STRING_RE.source}|${COMMENT_RE.source}`, 'g');
+const STRINGS_AND_BLOCKS_RE = new RegExp(`${STRING_RE.source}|${BLOCK_COMMENT_RE.source}`, 'g');
 const blank = (text: string) => text.replace(/[^\n]/g, ' ');
+const blankComment = (match: string) => (match.startsWith('/') ? blank(match) : match);
 
 /** Comments blanked to spaces, newlines kept, so an index still maps to its line. */
 function code(text: string, lineComments = true): string {
-  return text.replace(lineComments ? COMMENT_RE : BLOCK_COMMENT_RE, blank);
+  return text.replace(lineComments ? STRINGS_AND_COMMENTS_RE : STRINGS_AND_BLOCKS_RE, blankComment);
 }
 
 function at(name: string, text: string, indexes: number[]): string[] {
