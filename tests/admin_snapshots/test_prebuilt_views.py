@@ -164,3 +164,34 @@ def test_only_performance_declares_open_trades_and_cancel_precision_declares_acc
     assert all("open_trades" in s.inputs for s in specs if s.route == "analytics.performance")
     assert all(s.inputs == {"plans", "bars", "account"} for s in specs
                if s.route == "analytics.cancel_precision")
+
+
+def _failing_fx_spec(inputs):
+    def body():
+        fx_daily._note_read_failure()               # what a failed table read inside the build does
+        return {"v": 1}
+    return pv.ViewSpec(key="analytics.heat_grid", route="analytics.heat_grid", variant="",
+                       inputs=frozenset(inputs), build=body, cost_rank=1, scope=None)
+
+
+def test_a_build_whose_fx_rate_read_failed_discards_itself():
+    with pytest.raises(pv.StaleBuild) as caught:
+        pv.build_view(_failing_fx_spec({"fx"}), read=lambda: LIVE)
+    assert caught.value.moved == ("fx",)
+
+
+def test_a_build_whose_quote_code_read_failed_discards_itself(monkeypatch):
+    class Down:
+        def get_many(self, keys):
+            raise RuntimeError("store down")
+    monkeypatch.setattr(fx, "quote_currency_repo", lambda: Down())
+    spec = pv.ViewSpec(key="analytics.heat_grid", route="analytics.heat_grid", variant="",
+                       inputs=frozenset({"fx"}), build=lambda: {"code": fx.stored_codes(["SAP.DE"])["SAP.DE"]},
+                       cost_rank=1, scope=None)
+    with pytest.raises(pv.StaleBuild) as caught:
+        pv.build_view(spec, read=lambda: LIVE)
+    assert caught.value.moved == ("fx",)
+
+
+def test_an_fx_read_failure_leaves_a_view_without_fx_inputs_alone():
+    assert pv.build_view(_failing_fx_spec({"plans"}), read=lambda: LIVE).doc == {"v": 1}

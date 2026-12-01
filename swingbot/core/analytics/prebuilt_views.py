@@ -22,7 +22,8 @@ its builder reads and a cost rank; `views()` lists them cheapest first:
 Only routes in `admin_snapshots.SNAPSHOT_ROUTES` are listed, and nothing when
 `ADMIN_PREBUILT_VIEWS` is off. Only the refresher writes these rows:
 `build_view` drops the FX memos (they may predate the fingerprint), then reads
-the fingerprints before and after the build and discards a
+the fingerprints before and after the build and discards a build that swallowed
+an FX store read, or a
 build whose declared inputs moved (`StaleBuild`); the stored inputs carry the
 combined fingerprint the admin compares with the live one.
 """
@@ -162,13 +163,16 @@ def _forget_fx_memos() -> None:
 def build_view(spec: ViewSpec, *, read=fingerprints.read_all) -> admin_snapshots.SnapshotResult:
     """Build `spec`, stamped with the fingerprints it was built from: drops the FX memos, then
     reads the fingerprints before and after the build; `StaleBuild` when a declared input moved
-    during the build."""
+    during the build, or ("fx") when an FX store read failed and left a figure missing."""
     _forget_fx_memos()
+    failed = fx.store_read_failures()
     with read_memo.scope():
         before = read()
         doc = spec.build()
         raw = page_bodies._all_trades(TradeLog()) if "trades" in spec.inputs else []
         after = read()
+    if fx.store_read_failures() != failed:
+        after = {**after, "fx": object()}           # a hidden failure counts as fx moving
     moved = tuple(n for n in sorted(spec.inputs) if before.get(n) != after.get(n))
     if moved:
         raise StaleBuild(spec.key, moved)
