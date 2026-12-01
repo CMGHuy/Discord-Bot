@@ -267,6 +267,11 @@ place of the generation inputs, so a browser re-request of an unchanged view
 gets a 304. (v249's background refreshes rely on this.) Routes with a live
 overlay (Dashboard) include the overlay's inputs (quote cache version, FX)
 in the tag, or are excluded — builder's call, documented per route.
+The performance and equity-curve routes, whose body carries `market_meta.as_of`
+(the oldest FX pair-file date, which no fingerprint covers), also hash that exact
+value: it is computed once per request from the tickers the body uses (the live
+row's on a hit, the closed book's otherwise), and the body carries the same value
+(final fix wave F3).
 
 ### B5. Equity candles
 

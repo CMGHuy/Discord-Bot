@@ -138,7 +138,7 @@ def request_market_meta(*, fx_missing: int, tickers: Iterable[str], refreshing: 
     """The MarketMeta of a body computed on this request (`source: "request"`): the FX
     rows the body left unconverted count as missing."""
     meta = market_values.total_meta([], extra_missing=fx_missing)
-    meta["as_of"] = _fx_as_of(tickers)
+    meta["as_of"] = prebuilt_read.request_as_of(lambda: _fx_as_of(tickers))   # v250 F3: the tagged value
     meta["refreshing"] = bool(meta["refreshing"] or refreshing)
     if error:
         meta["error"] = error

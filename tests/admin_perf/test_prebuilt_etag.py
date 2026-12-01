@@ -10,7 +10,7 @@ from werkzeug.datastructures import MultiDict
 
 from swingbot import config
 from swingbot.admin import build_identity, principals
-from swingbot.admin.api_v1 import cancel_precision, conditional as cond, prebuilt_read, single_flight
+from swingbot.admin.api_v1 import analytics, cancel_precision, conditional as cond, prebuilt_read, single_flight
 from swingbot.core.analytics import admin_snapshots, fingerprints, page_bodies, view_bodies
 from swingbot.core.analytics import prebuilt_views as pv
 from swingbot.core.db.repositories.admin_snapshots import admin_snapshot_repo
@@ -151,6 +151,50 @@ def test_cancel_precision_outside_the_prebuilt_set_carries_no_tag(etag_on, monke
     monkeypatch.setattr(admin_snapshots, "SNAPSHOT_ROUTES",
                         admin_snapshots.SNAPSHOT_ROUTES - {"analytics.cancel_precision"})
     _untagged(etag_on.get("/api/v1/cancel-precision", headers={"If-None-Match": "*"}))
+
+
+META_URLS = {"/api/v1/analytics/performance": "analytics.performance:main",
+             "/api/v1/analytics/equity-curve?ledger=weak": "analytics.equity_curve:weak"}
+
+
+def _as_of_feed(monkeypatch) -> dict:
+    """``analytics._fx_as_of`` answering ``feed["as_of"]``; ``feed["calls"]`` counts the calls."""
+    feed = {"as_of": "2026-11-03", "calls": 0}
+
+    def as_of(tickers):
+        list(tickers)
+        feed["calls"] += 1
+        return feed["as_of"]
+    monkeypatch.setattr(analytics, "_fx_as_of", as_of)
+    return feed
+
+
+@pytest.mark.parametrize("stored", [False, True], ids=["miss", "hit"])
+@pytest.mark.parametrize("url", list(META_URLS))
+def test_a_moved_fx_as_of_gives_a_meta_route_a_200_with_a_new_tag(etag_on, monkeypatch, url, stored):
+    """Final fix F3: the tag covers the market_meta.as_of the body carries (no fingerprint does)."""
+    feed = _as_of_feed(monkeypatch)
+    if stored:
+        spec = next(s for s in pv.views() if s.key == META_URLS[url])
+        res = pv.build_view(spec)
+        admin_snapshot_repo().put(spec.key, res.doc, res.inputs, stale_inputs=False,
+                                  computed_at=datetime.fromisoformat(res.inputs["computed_at"]))
+    first = etag_on.get(url)
+    tag = _tag(first)
+    assert first.get_json()["market_meta"]["as_of"] == "2026-11-03" and feed["calls"] == 1
+    assert etag_on.get(url, headers={"If-None-Match": tag}).status_code == 304
+    feed["as_of"] = "2026-11-04"                      # a new FX bar day in the pair file
+    second = etag_on.get(url, headers={"If-None-Match": tag})
+    assert _tag(second) != tag
+    assert second.get_json()["market_meta"]["as_of"] == "2026-11-04"
+    assert feed["calls"] == 3, "the body's as_of was computed apart from the tag's"
+
+
+def test_a_route_without_market_meta_never_computes_as_of_for_its_tag(etag_on, monkeypatch):
+    feed = _as_of_feed(monkeypatch)
+    tag = _tag(etag_on.get(HEAT))
+    assert etag_on.get(HEAT, headers={"If-None-Match": tag}).status_code == 304
+    assert feed["calls"] == 0
 
 
 def test_with_the_refresher_off_cancel_precision_is_todays_untagged_read(etag_on, monkeypatch):
