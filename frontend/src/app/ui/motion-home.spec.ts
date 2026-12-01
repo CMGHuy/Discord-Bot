@@ -20,6 +20,9 @@ import { describe, expect, it } from 'vitest';
 const SRC = join(process.cwd(), 'src');
 const KEYFRAME_HOME = 'styles/_motion.scss';
 
+/** 80% of the 357 files walked on 2026-12-01. */
+const MIN_FILES = 285;
+
 function sourceFiles(): { name: string; source: string }[] {
   const found: { name: string; source: string }[] = [];
   const walk = (dir: string): void => {
@@ -48,6 +51,7 @@ describe('one keyframe home (v168 §2)', () => {
 
   it('walks the sources it is meant to', () => {
     const names = files.map(({ name }) => name);
+    expect(names.length).toBeGreaterThan(MIN_FILES);
     expect(names).toContain(KEYFRAME_HOME);
     expect(names).toContain('styles.scss');
     expect(names).toContain('app/ui/async.ts');

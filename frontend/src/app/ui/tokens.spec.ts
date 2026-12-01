@@ -613,9 +613,10 @@ describe('v167 §3: the tier-3 component tokens', () => {
     const files = [
       join(process.cwd(), 'src/styles.scss'),
       ...readdirSync(UI)
-        .filter((file) => file.endsWith('.ts') && !file.endsWith('.spec.ts'))
+        .filter((file) => /\.(ts|scss)$/.test(file) && !file.endsWith('.spec.ts'))
         .map((file) => join(UI, file)),
     ];
+    expect(files.length).toBeGreaterThan(72); // 80% of 90 on 2026-12-01
     const offenders = files.filter((file) => GRADIENT_AS_COLOUR.test(readFileSync(file, 'utf8')));
     expect(offenders).toEqual([]);
   });
