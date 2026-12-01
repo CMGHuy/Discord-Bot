@@ -34,6 +34,7 @@ from swingbot.core.tracking.performance import TradeLog
 
 from . import ApiError, _positive_int, api_v1
 from .auth import require_auth
+from . import prebuilt_read
 from . import single_flight
 from .read_scope import read_scope
 
@@ -200,9 +201,8 @@ def analytics_soak():
 def analytics_performance():
     """The scoped performance record: the default view's snapshot, else computed on request."""
     scope = _scope()
-    return jsonify(default_view_body("analytics.performance",
-                                     _ledger_default_key("analytics.performance", scope),
-                                     lambda: _performance_body(scope)))
+    return jsonify(prebuilt_read.serve("analytics.performance", lambda: _performance_body(scope),
+                                       scope=scope))
 
 
 @api_v1.route("/analytics/equity-curve", methods=["GET"])
@@ -212,9 +212,8 @@ def analytics_performance():
 def analytics_equity_curve():
     """The scoped equity curve: the default view's snapshot, else computed on request."""
     scope = _scope()
-    body = default_view_body("analytics.equity_curve",
-                             _ledger_default_key("analytics.equity_curve", scope),
-                             lambda: _equity_curve_body(scope))
+    body = prebuilt_read.serve("analytics.equity_curve", lambda: _equity_curve_body(scope),
+                               scope=scope)
     # Older snapshots can outlive the retired overlay until the next refresh.
     body.pop("benchmark", None)
     return jsonify(body)
@@ -265,7 +264,9 @@ def analytics_by_dimension():
     dim = (request.args.get("dim") or "").strip()
     if dim not in DIMENSIONS:
         raise ApiError("invalid", f"dim must be one of {list(DIMENSIONS)}, got {dim!r}", 400)
-    return jsonify(view_bodies.by_dimension_body(scope, dim))
+    return jsonify(prebuilt_read.serve("analytics.by_dimension",
+                                       lambda: view_bodies.by_dimension_body(scope, dim),
+                                       scope=scope, variant=dim))
 
 
 @api_v1.route("/analytics/heat-grid", methods=["GET"])
@@ -280,7 +281,9 @@ def analytics_heat_grid():
     confident-looking wall of noise. Every cell under the floor carries its
     count and null rates for the client to render as a blank, dotted cell.
     """
-    return jsonify(view_bodies.heat_grid_body(_scope()))
+    scope = _scope()
+    return jsonify(prebuilt_read.serve("analytics.heat_grid",
+                                       lambda: view_bodies.heat_grid_body(scope), scope=scope))
 
 
 @api_v1.route("/analytics/journal", methods=["GET"])
@@ -398,7 +401,9 @@ def analytics_exit_quality():
     histograms describe the same population as the exit strip above them.
     v228: efficiency, mae and scatter use trusted entries only (exit_quality.is_trusted); "excursion" carries the per-source and exclusion counts.
     """
-    return jsonify(view_bodies.exit_quality_body(_scope()))
+    scope = _scope()
+    return jsonify(prebuilt_read.serve("analytics.exit_quality",
+                                       lambda: view_bodies.exit_quality_body(scope), scope=scope))
 
 
 def _manual_exit_prices() -> dict[str, float]:
@@ -528,7 +533,9 @@ def analytics_variance_band():
     lie here, so any parameter is a 400, never silently ignored."""
     if request.args:
         raise ApiError("invalid", f"unknown parameter {sorted(request.args)[0]!r}; allowed: []", 400)
-    return jsonify(view_bodies.variance_band_body(all_raw=_closed_book()))
+    return jsonify(prebuilt_read.serve(
+        "analytics.variance_band",
+        lambda: view_bodies.variance_band_body(all_raw=_closed_book())))
 
 
 @api_v1.route("/analytics/registry", methods=["GET"])

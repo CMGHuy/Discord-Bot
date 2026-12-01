@@ -1,0 +1,117 @@
+"""v250: the admin's read of a prebuilt view (spec B3).
+
+A request that a prebuilt view serves gets the stored `admin_snapshots` body
+when the row's fingerprint equals the live one. Otherwise the body is computed
+on this request, as it is today, and nothing is stored.
+
+``request_view_state`` names which of three states a request was in:
+
+- ``hit``: the stored body was served;
+- ``miss``: a view covers the request, but it was computed (no row, a moved
+  input, a forced-fresh request or a failing read);
+- ``off``: the switch is off or no view covers the request.
+
+Only the refresher writes `admin_snapshots` rows; this module never writes. It
+reads with `admin_snapshot_repo().read`, never `market_values.read_snapshot`,
+which enqueues refreshes (spec B7.7).
+"""
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+
+from flask import g, request
+
+from swingbot.admin.freshness import FRESH_HEADER
+from swingbot.core.analytics import fingerprints, prebuilt_views
+from swingbot.core.analytics.prebuilt_views import ViewSpec
+from swingbot.core.analytics.scope import BookScope
+from swingbot.core.db.repositories.admin_snapshots import admin_snapshot_repo
+from swingbot.core.infra.swallowed import swallowed
+
+log = logging.getLogger(__name__)
+
+#: The routes whose body carries a request ``market_meta``.
+META_ROUTES = frozenset({"analytics.performance", "analytics.equity_curve"})
+
+_G_LIVE = "_v250_live_fingerprints"
+_G_VIEWS = "_v250_view_fingerprints"
+_G_STATE = "_v250_view_state"
+
+
+def live_view_fingerprint(spec: ViewSpec) -> str:
+    """The view's live fingerprint: the value ``build_view`` stamps. Read once per request."""
+    memo = g.setdefault(_G_VIEWS, {})
+    if spec.key not in memo:
+        live = g.get(_G_LIVE)
+        if live is None:
+            live = fingerprints.read_all()
+            setattr(g, _G_LIVE, live)
+        memo[spec.key] = fingerprints.combine(
+            spec.inputs, live, fingerprints.scope_token(spec.scope, berlin_date=live["berlin_date"]))
+    return memo[spec.key]
+
+
+def request_view_state() -> str:
+    """``hit`` | ``miss`` | ``off``, or ``""`` when the request never called ``serve``."""
+    return g.get(_G_STATE, "")
+
+
+def _stored(spec: ViewSpec) -> dict | None:
+    """The row when its fingerprint is live, else None; a failing read is a miss."""
+    try:
+        row = admin_snapshot_repo().read(spec.key)
+        if row is None or (row.get("inputs") or {}).get("fingerprint") != live_view_fingerprint(spec):
+            return None
+    except Exception as exc:
+        swallowed(log, "ops.admin.prebuilt.read", exc)
+        return None
+    return row
+
+
+def _legacy(route: str, scope: BookScope | None, compute: Callable[[], dict]) -> dict:
+    """The read with the switch off: v204's stored default view for a META route."""
+    if route not in META_ROUTES:
+        return compute()
+    from swingbot.admin.api_v1 import analytics  # lazy: analytics imports this module
+
+    return analytics.default_view_body(route, analytics._ledger_default_key(route, scope), compute)
+
+
+def _computed(route: str, compute: Callable[[], dict]) -> dict:
+    """The body computed on this request; no key, so v204's stored read is skipped."""
+    if route not in META_ROUTES:
+        return compute()
+    from swingbot.admin.api_v1 import analytics
+
+    return analytics.default_view_body(route, None, compute)
+
+
+def _served(route: str, row: dict) -> dict:
+    """The stored body; a META route's ``market_meta`` is computed now from the row's
+    tickers, so a hit loads no table."""
+    doc = row["doc"]
+    if route not in META_ROUTES:
+        return doc
+    from swingbot.admin.api_v1 import analytics
+
+    meta = analytics.request_market_meta(fx_missing=int(doc.get("fx_missing_count") or 0),
+                                         tickers=row["inputs"].get("tickers") or [])
+    return {**doc, "market_meta": meta}
+
+
+def serve(route: str, compute: Callable[[], dict], *, scope: BookScope | None = None,
+          variant: str = "") -> dict:
+    """``route``'s body: the stored view when its fingerprint is live, else ``compute()``."""
+    if not fingerprints.prebuilt_on():
+        setattr(g, _G_STATE, "off")
+        return _legacy(route, scope, compute)
+    spec = prebuilt_views.view_for(route, scope=scope, variant=variant)
+    row = None
+    if spec is not None and request.headers.get(FRESH_HEADER) != "1":
+        row = _stored(spec)
+    if row is None:
+        setattr(g, _G_STATE, "off" if spec is None else "miss")
+        return _computed(route, compute)
+    setattr(g, _G_STATE, "hit")
+    return _served(route, row)

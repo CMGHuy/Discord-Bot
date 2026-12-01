@@ -4,6 +4,7 @@ so both V204-2 outcomes are tested whatever the measured verdict was."""
 import pytest
 
 import swingbot.admin.app  # noqa: F401  (app first: api_v1 modules import under it)
+from swingbot import config
 from swingbot.admin import market_values
 from swingbot.admin.api_v1 import analytics as analytics_api
 from swingbot.admin.api_v1 import calendar as calendar_api
@@ -21,6 +22,7 @@ CURRENT, PREVIOUS = ar.calendar_months()
 
 @pytest.fixture
 def all_snapshotted(monkeypatch, snapshot_rows):
+    monkeypatch.setattr(config, "ADMIN_PREBUILT_VIEWS", "off")   # v204's stored read (v250)
     monkeypatch.setattr(admin_snapshots, "SNAPSHOT_ROUTES", ALL_ROUTES)
     return snapshot_rows
 
