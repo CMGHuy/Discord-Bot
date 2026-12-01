@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { allSources, stripComments } from './testing/all-sources';
-import { StyleRule, styleRules, withChartTokens } from './testing/style-rules';
+import { StyleRule, styleRules } from './testing/style-rules';
 
 /**
  * Spec v240 §2 and §11, two source gates over every style rule in src/
- * (allSources(): .ts styles: literals and .css files; specs and styles/
+ * (allSources(): every .component.scss and styles.scss, compiled; specs and styles/
  * are out):
  *
  * - tabular: Jost is proportional, so a rule that reads --font-num or
@@ -53,7 +53,7 @@ const GATES: Gate[] = [
 const SOURCES = allSources().map(({ name, source }) => ({
   name,
   source,
-  rules: styleRules(name, withChartTokens(source)),
+  rules: styleRules(name, source),
 }));
 
 const offenders = (gate: Gate, rules: StyleRule[]) => rules.filter(gate.offends).map((rule) => rule.selector);

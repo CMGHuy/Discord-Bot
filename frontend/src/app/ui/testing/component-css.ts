@@ -1,27 +1,27 @@
 import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 
-import { compileScss, compileScssFile } from './compile-scss';
-import { compileOwnScss, styleRules, stylesLiterals } from './style-rules';
+import { compileScssFile } from './compile-scss';
+import { inlineStyles } from './scss-rules';
+import { compileOwnScss, styleRules } from './style-rules';
 
 /**
  * v252 §1.4: a spec reads one component's compiled CSS through this, never
  * its .ts text, so it passes the same before and after the component moves
- * to a .component.scss. Inline literals are un-escaped and compiled; a
- * styleUrl (.css or .scss) is compiled from its file. Either way a spec
- * sees Sass's expanded output.
+ * to a .component.scss. Since V252-14 it reads only the component's `styleUrl`
+ * and refuses an inline `styles:` (rule 4). A spec sees Sass's expanded output.
  */
 const SRC = join(process.cwd(), 'src');
 const SELECTOR_RE = /selector:\s*'([^']+)'/;
 const STYLE_URL_RE = /styleUrl:\s*'([^']+)'/;
-const TEMPLATE_ESCAPE_RE = /\\([\\`$])/g;
 
 function components(source: string): string[] {
   const starts = [...source.matchAll(/@Component\(\s*\{/g)].map((match) => match.index!);
   return starts.map((start, i) => source.slice(start, starts[i + 1] ?? source.length));
 }
 
-const styled = (region: string) => STYLE_URL_RE.test(region) || stylesLiterals(region).length > 0;
+const inline = (region: string) => inlineStyles('region.ts', region).length > 0;
+const styled = (region: string) => STYLE_URL_RE.test(region) || inline(region);
 
 /** `tsSrcRelPath` is relative to src/ ('app/ui/button.ts'). */
 export function componentCss(tsSrcRelPath: string, selector?: string): string {
@@ -36,10 +36,10 @@ export function componentCssOf(tsSrcRelPath: string, source: string, selector?: 
     throw new Error(`${tsSrcRelPath}: ${found.length} styled components${selector ? ` named ${selector}` : ''}; pass the selector`);
   }
   const url = STYLE_URL_RE.exec(found[0])?.[1];
-  if (url) return compileScssFile(posix.join(posix.dirname(tsSrcRelPath), url));
-  const text = stylesLiterals(found[0]).join('\n');
-  if (text.includes('${')) throw new Error(`${tsSrcRelPath}: its styles interpolate TS constants; V252-8 moves them by hand`);
-  return compileScss(text.replace(TEMPLATE_ESCAPE_RE, '$1'));
+  if (!url || inline(found[0])) {
+    throw new Error(`${tsSrcRelPath}: declares inline styles:, which rule 4 forbids; move them to a .component.scss`);
+  }
+  return compileScssFile(posix.join(posix.dirname(tsSrcRelPath), url));
 }
 
 /** styles.scss's own rules, compiled (the partials it @uses left out). */
