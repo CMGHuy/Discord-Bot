@@ -26,14 +26,7 @@ import { num } from '../../../ui/format';
       </dl>
     </sb-panel>
   `,
-  styles: `
-    :host { display: block; min-width: 0; }
-    dl { display: grid; gap: var(--space-6); margin: 0; }
-    dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-10); }
-    dt, .absent { color: var(--text-secondary); }
-    dt, dd { font-size: var(--text-table); }
-    dd { margin: 0; color: var(--text); }
-  `,
+  styleUrl: './if-it-gets-there.component.scss',
 })
 export class IfItGetsThere {
   readonly direction = input<string | null>(null);

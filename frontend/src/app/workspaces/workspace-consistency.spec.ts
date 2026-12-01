@@ -27,6 +27,21 @@ function workspaceSources(): { name: string; path: string; source: string }[] {
 
 const SOURCES = workspaceSources();
 
+/**
+ * The selector of the rule that holds line `i`: the line's own `selector {`
+ * when a rule sits on one line, else the nearest earlier line that opens a
+ * block (a .component.scss declares one property per line).
+ */
+function ruleOwner(lines: string[], i: number): string {
+  const own = /^\s*([^{}]+?)\s*\{/.exec(lines[i]);
+  if (own) return own[1];
+  for (let j = i - 1; j >= 0; j--) {
+    const opens = /^\s*([^{}]+?)\s*\{\s*$/.exec(lines[j]);
+    if (opens) return opens[1];
+  }
+  return '';
+}
+
 describe('workspace consistency (v85)', () => {
   it('finds workspace sources at all', () => {
     expect(SOURCES.length).toBeGreaterThan(0);
@@ -70,8 +85,8 @@ describe('workspace consistency (v85)', () => {
       // `dl` only exists at >= 640px; neither is a metric grid.
       .filter((s) => /grid-template-columns:\s*repeat\(\s*\d/.test(s.source)
         && !/\.week,\s*\.weekhead|\.grid \{[\s\S]*weekday/.test(s.source)
-        && s.source.split('\n').some((line) => /grid-template-columns:\s*repeat\(\s*\d/.test(line)
-          && !/^\s*(\.card-grid|dl) \{/.test(line)))
+        && s.source.split('\n').some((line, i, lines) => /grid-template-columns:\s*repeat\(\s*\d/.test(line)
+          && !/^(\.card-grid|dl)$/.test(ruleOwner(lines, i))))
       .map((s) => s.name);
     expect(offenders).toEqual([]);
   });

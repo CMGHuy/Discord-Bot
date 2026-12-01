@@ -1,0 +1,49 @@
+@use 'sb' as *;
+
+:host {
+  display: block;
+  min-width: 0;
+}
+.content {
+  display: grid;
+  gap: var(--space-10);
+  font-size: var(--text-table);
+  line-height: 1.5;
+}
+p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.warning {
+  color: var(--neg);
+  font-weight: 600;
+}
+.explain,
+dt {
+  color: var(--text-secondary);
+}
+dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-10);
+  margin: 0;
+}
+dl > div {
+  min-width: 0;
+}
+dt,
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+@include phone {
+  dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  dl > div {
+    display: flex;
+    gap: var(--space-10);
+    align-items: baseline;
+    flex-wrap: wrap;
+  }
+}

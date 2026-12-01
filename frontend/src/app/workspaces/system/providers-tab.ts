@@ -107,37 +107,7 @@ export function scanSecondsText(seconds: number | null): string {
       <p class="error" role="alert">Scan health and data source: {{ message }}</p>
     }
   `,
-  styles: `
-    /* minmax(0, 1fr), not the implicit auto track: one un-shrinkable panel
-       must not stretch the tab past the viewport (the Scan tab's rule).
-       No backticks in here: these styles live in a TS template literal. */
-    :host { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--section-gap); }
-
-    /* -- data source (v106, moved from risk.ts) -- */
-    .sources { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-8); }
-    .source-name { font-weight: 600; }
-    .source-rate { color: var(--text-secondary); font-size: var(--text-table); }
-    .sources.warn .source-name { color: var(--warn); }
-
-    /* -- scan health (moved from risk.ts) -- */
-    .scan { display: flex; align-items: center; gap: var(--register-pad); }
-    .scan-figures { display: flex; align-items: baseline; gap: var(--space-6); }
-    .scan-latest { font-size: var(--text-subhead); font-weight: 600; }
-    /* --text-micro: an eyebrow caption, uppercase is kept for micro labels only (spec §1.3). */
-    .scan-label {
-      color: var(--text-muted);
-      font-size: var(--text-micro);
-      text-transform: uppercase;
-      letter-spacing: 0.1em;
-    }
-    .scan sb-sparkline { flex: 1 1 auto; min-width: 80px; max-width: 320px; }
-
-    /* p.note, not bare .note: primitives.spec reserves the bare class for a promoted composite. */
-    p.note { margin-top: var(--space-8); color: var(--text-secondary); font-size: var(--text-table); }
-    .warn { color: var(--warn); }
-    .none { color: var(--text-muted); font-size: var(--text-table); }
-    .error { color: var(--neg); font-size: var(--text-table); }
-  `,
+  styleUrl: './providers-tab.component.scss',
 })
 export class ProvidersTab {
   protected readonly store = inject(SystemStore);

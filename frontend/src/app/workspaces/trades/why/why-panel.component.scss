@@ -1,0 +1,73 @@
+:host {
+  display: grid;
+  gap: var(--section-gap);
+  min-width: 0;
+}
+dl,
+p {
+  margin: 0;
+}
+.levels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--space-14);
+}
+dt,
+.muted {
+  color: var(--text-secondary);
+}
+dd {
+  margin: var(--space-4) 0 0;
+}
+.source {
+  margin-top: var(--space-10);
+}
+/* A 1300px row put the label at one edge and its number at the other, so
+   the eye had to travel the whole panel to pair them. */
+.factor-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-8);
+  padding: var(--space-4) 0;
+  max-width: 64rem;
+}
+.text-factor {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.text-factor > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.factor-row .note {
+  grid-column: 1 / -1;
+}
+.total {
+  border-top: 1px solid var(--border);
+  margin-top: var(--space-8);
+}
+.quality {
+  padding-top: var(--space-14);
+}
+h3 {
+  margin: 0 0 var(--space-8);
+}
+.gate-row + .gate-row {
+  border-top: 1px solid var(--border);
+  margin-top: var(--space-10);
+  padding-top: var(--space-10);
+}
+.gate-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-14);
+}
+.parts,
+.note,
+.caveat {
+  margin-top: var(--space-8);
+}
+.indicative {
+  display: block;
+  margin-bottom: var(--space-10);
+}

@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
   HttpTestingController,
@@ -28,6 +25,7 @@ import { FakeLiveValues } from '../../testing/fake-live-values';
 import { LiveValuesStore } from '../../stores/live-values.store';
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { RouteTitleService } from '../../routing/route-title.service';
+import { componentCss } from '../../ui/testing/component-css';
 import { PlanDetail, looksLikePlanId, redirectFor, shortOrderNotes, timingLines } from './plan-detail';
 
 // The page renders sb-plan-chart, whose TradeChart asks for matchMedia.
@@ -353,9 +351,9 @@ describe('timingLines', () => {
 });
 
 describe('plan-detail title on one baseline (v179 layout audit)', () => {
-  const src = readFileSync(join(process.cwd(), 'src/app/workspaces/plans/plan-detail.ts'), 'utf8');
+  const src = componentCss('app/workspaces/plans/plan-detail.ts');
   const rule = (selector: string) => src.match(
-    new RegExp(`${selector.replaceAll('.', '\\.')} \\{[^}]*\\}`),
+    new RegExp(`${selector.replaceAll('.', '\\.')}\\s*\\{[^}]*\\}`),
   )?.[0] ?? '';
 
   it('sets the 20px ticker and its 12px direction chip on the text baseline, the status glyph centred', () => {
@@ -438,7 +436,7 @@ describe('PlanDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
   });
 
   it('sets its order figures on the 14px body step, in both densities', () => {
-    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/plans/plan-detail.ts'), 'utf8');
-    expect(src).toMatch(/:host \{[^}]*--text-table: var\(--text-body\);/);
+    const srcCss = componentCss('app/workspaces/plans/plan-detail.ts');
+    expect(srcCss).toMatch(/:host\s*\{[^}]*--text-table:\s*var\(--text-body\);/);
   });
 });

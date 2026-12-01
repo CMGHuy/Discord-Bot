@@ -1,0 +1,35 @@
+@use 'sb' as *;
+
+:host {
+  display: block;
+}
+.name {
+  overflow-wrap: anywhere;
+}
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.row-actions button {
+  min-height: var(--control-h);
+  flex: none;
+  white-space: nowrap;
+}
+@include tablet-up {
+  /* In the table the actions stay on one line; the name column gives way. */
+  .row-actions {
+    flex-wrap: nowrap;
+  }
+}
+.notice {
+  color: var(--text-secondary);
+}
+.problem {
+  color: var(--neg);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-8);
+}

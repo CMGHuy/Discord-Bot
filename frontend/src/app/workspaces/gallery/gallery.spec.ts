@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { compactKeys, drawerKeys, openRowDrawer } from '../../ui/data-table/testing/reachability';
+import { componentCss } from '../../ui/testing/component-css';
 import { Gallery } from './gallery';
 import { Hint } from '../../ui/hint';
 import { ICON_NAMES } from '../../ui/icon';
@@ -35,6 +36,7 @@ const GALLERY = readFileSync(
   join(process.cwd(), 'src/app/workspaces/gallery/gallery.ts'),
   'utf8',
 );
+const GALLERY_CSS = componentCss('app/workspaces/gallery/gallery.ts');
 
 /** Every `selector: 'sb-…'` declared under ui/, read off disk so a new
  *  primitive is caught the day it is added rather than the day someone
@@ -176,7 +178,7 @@ describe('the gallery is the v80 D6 reference', () => {
   it('scrolls the numerics table in its own box and keeps the plain and reasoned empty states in separate grids (v179 layout audit)', () => {
     // 6 columns plus sb-magnitude are wider than a 356px panel at 390: the table scrolls inside its panel.
     expect(GALLERY).toMatch(/<div class="numerics-scroll">\s*<table class="numerics-demo">/);
-    expect(GALLERY).toMatch(/\.numerics-scroll \{[^}]*overflow-x: auto/);
+    expect(GALLERY_CSS).toMatch(/\.numerics-scroll\s*\{[^}]*overflow-x:\s*auto/);
     // Cards side by side start on one baseline only when they share a structure: a card that opens with the
     // 11px reason tag beside one that opens with the 14px title put two first lines 4px apart.
     const grids = [...GALLERY.matchAll(/<sb-panel-grid track="narrow"[^>]*>((?:(?!<\/sb-panel-grid>)[\s\S])*?<sb-empty-state[\s\S]*?)<\/sb-panel-grid>/g)]
@@ -224,7 +226,7 @@ describe('the gallery covers the v95 content-priority primitives', () => {
 
 describe('the gallery shows the one stat tile (v179 §3.3)', () => {
   it('lays the tiles in an auto-fit grid and shows the full stack once', () => {
-    expect(GALLERY).toMatch(/\.stat-grid \{[^}]*repeat\(auto-fit, minmax\(10rem, 1fr\)\)/);
+    expect(GALLERY_CSS).toMatch(/\.stat-grid\s*\{[^}]*repeat\(auto-fit,\s*minmax\(10rem,\s*1fr\)\)/);
     const from = GALLERY.slice(GALLERY.indexOf('<div class="stat-grid">'));
     const block = from.slice(0, from.indexOf('</div>'));
     expect(block.match(/<sb-stat-tile/g)).toHaveLength(4);

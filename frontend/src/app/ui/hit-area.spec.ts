@@ -74,7 +74,7 @@ describe('v179: controls that grow to the hit size', () => {
     ['src/app/ui/segmented.component.scss', '.segment', 'min-height: var(--control-h)'],
     ['src/app/ui/segmented.component.scss', ':host(.many) .segment', 'min-width: var(--hit-min)'],
     ['src/app/ui/form-controls.checkbox.component.scss', '.box', 'min-width: var(--hit-min)'],
-    ['src/app/workspaces/system/settings-tab.ts', '.import-file input', 'min-height: var(--control-h)'],
+    ['src/app/workspaces/system/settings-tab.component.scss', '.import-file input', 'min-height: var(--control-h)'],
   ];
 
   it.each(GROWN)('%s %s sets %s', (file, selector, declaration) => {

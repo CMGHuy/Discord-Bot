@@ -43,14 +43,7 @@ export function regimeChip(ctx: Record<string, unknown> | null | undefined): Reg
       </span>
     }
   `,
-  styles: `
-    :host { display: inline-flex; flex: none; }
-    .regime-chip { display: inline-flex; align-items: center; gap: var(--space-4); }
-    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    @media (max-width: 639px) {
-      :host { flex-basis: 100%; }
-    }
-  `,
+  styleUrl: './regime-chip.component.scss',
 })
 export class RegimeChip {
   readonly context = input<Record<string, unknown> | null | undefined>(null);

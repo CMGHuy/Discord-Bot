@@ -107,7 +107,7 @@ const PROMOTED_ALLOWLIST = new Map<string, string[]>([
   // rich content, not a string. sb-section-head's `heading` input is
   // `string` only (Task 5's given design); there is no slot to project a
   // component into in its place.
-  ['workspaces/trades/trade-detail.ts', ['head']],
+  ['workspaces/trades/trade-detail.component.scss', ['head']],
   // v252 batch 4: three analytics tabs style a `.note`, a small muted caption paragraph under a
   // panel (edge, runner-endings: one rule; override-fidelity-panel: grouped with `.waiting-on`
   // and `.recorded`). Inline they were minified mid-line, so the line-anchored pattern above
@@ -116,6 +116,11 @@ const PROMOTED_ALLOWLIST = new Map<string, string[]>([
   ['workspaces/analytics/tabs/edge.component.scss', ['note']],
   ['workspaces/analytics/tabs/override-fidelity-panel.component.scss', ['note']],
   ['workspaces/analytics/tabs/runner-endings.component.scss', ['note']],
+  // v252 batch 5: the same exposure. why-panel groups `.note` into `.parts, .note, .caveat`
+  // (a margin-top) and cancels-summary into `.caption, .note, .as-of, ...` (a muted caption
+  // line): grouped local rules, not the promoted composite.
+  ['workspaces/trades/why/why-panel.component.scss', ['note']],
+  ['workspaces/cancels/cancels-summary.component.scss', ['note']],
 ]);
 
 /**
@@ -130,6 +135,9 @@ const VALENCE_ALLOWLIST = new Map<string, string[]>([
   // as is: the move must compile identically, and the group is a shared grey, not a forked red/green.
   ['shell/live/live-awaiting-section.component.scss', ['muted']],
   ['shell/live/live-heat-section.component.scss', ['muted']],
+  // v252 batch 5: why-panel groups `.muted` as `dt, .muted { color: var(--text-secondary); }`,
+  // a shared grey, not a forked red/green; the move must compile identically.
+  ['workspaces/trades/why/why-panel.component.scss', ['muted']],
 ]);
 
 describe('the valence law is not forked', () => {
