@@ -1,0 +1,265 @@
+{
+ "contribution": [
+  {
+   "n": 4,
+   "strategy": "S/R Confluence",
+   "total_r": 3.0
+  },
+  {
+   "n": 1,
+   "strategy": "Fibonacci",
+   "total_r": 1.2
+  },
+  {
+   "n": 1,
+   "strategy": "RSI",
+   "total_r": -0.8
+  }
+ ],
+ "cumulative": {
+  "Fibonacci": [
+   {
+    "cum_r": 1.2,
+    "date": "2026-10-28"
+   }
+  ],
+  "RSI": [
+   {
+    "cum_r": -0.8,
+    "date": "2026-10-30"
+   }
+  ],
+  "S/R Confluence": [
+   {
+    "cum_r": 1.4,
+    "date": "2026-11-02"
+   },
+   {
+    "cum_r": 0.8,
+    "date": "2026-11-02"
+   },
+   {
+    "cum_r": 2.0,
+    "date": "2026-11-03"
+   },
+   {
+    "cum_r": 3.0,
+    "date": "2026-11-03"
+   }
+  ]
+ },
+ "n": 6,
+ "registry_scope": "all-time",
+ "scope": {
+  "direction": null,
+  "from": null,
+  "horizon": null,
+  "ledger": "main",
+  "strategy": null,
+  "to": null
+ },
+ "strategies": [
+  {
+   "decayed": false,
+   "delta_vs_oos": null,
+   "evidence_decay": "fresh",
+   "expectancy_r": 0.195,
+   "gate_description": "{2m,3m,4m}",
+   "horizon": null,
+   "live_n": null,
+   "live_wr": null,
+   "n": 112,
+   "run_date": "2026-08-17",
+   "source": "strategy",
+   "status": "WEAK",
+   "strategy": "Break & Retest",
+   "win_rate": 49.1,
+   "win_rate_series": [],
+   "window": "2024-01-01..2025-12-31"
+  },
+  {
+   "decayed": false,
+   "delta_vs_oos": null,
+   "evidence_decay": "aging",
+   "expectancy_r": 0.061,
+   "gate_description": "no gate (all directions, all horizons)",
+   "horizon": null,
+   "live_n": null,
+   "live_wr": null,
+   "n": 36,
+   "run_date": "2026-07-18",
+   "source": "strategy",
+   "status": "WEAK",
+   "strategy": "EMA Crossover",
+   "win_rate": 75.0,
+   "win_rate_series": [],
+   "window": "2024-01-01..2025-12-31"
+  },
+  {
+   "decayed": false,
+   "delta_vs_oos": null,
+   "evidence_decay": "aging",
+   "expectancy_r": 0.064,
+   "gate_description": "no gate (all directions, all horizons)",
+   "horizon": null,
+   "live_n": null,
+   "live_wr": null,
+   "n": 75,
+   "run_date": "2026-07-18",
+   "source": "strategy",
+   "status": "WEAK",
+   "strategy": "Elliott Wave",
+   "win_rate": 77.3,
+   "win_rate_series": [],
+   "window": "2024-01-01..2025-12-31"
+  },
+  {
+   "decayed": false,
+   "delta_vs_oos": null,
+   "evidence_decay": "fresh",
+   "expectancy_r": 0.232,
+   "gate_description": "bullish only",
+   "horizon": null,
+   "live_n": null,
+   "live_wr": null,
+   "n": 246,
+   "run_date": "2026-09-10",
+   "source": "strategy",
+   "status": "WEAK",
+   "strategy": "Fibonacci",
+   "win_rate": 35.4,
+   "win_rate_series": [
+    100.0
+   ],
+   "window": "2020-01-01..2023-12-31"
+  },
+  {
+   "decayed": false,
+   "delta_vs_oos": null,
+   "evidence_decay": "aging",
+   "expectancy_r": 0.213,
+   "gate_description": "bullish only",
+   "horizon": null,
+   "live_n": null,
+   "live_wr": null,
+   "n": 137,
+   "run_date": "2026-07-18",
+   "source": "strategy",
+   "status": "WEAK",
+   "strategy": "MA Ribbon",
+   "win_rate": 78.1,
+   "win_rate_series": [],
+   "window": "2024-01-01..2025-12-31"
+  },
+  {
+   "decayed": false,
+   "delta_vs_oos": null,
+   "evidence_decay": "fresh",
+   "expectancy_r": 0.219,
+   "gate_description": "bullish only {3m,4m,7m,8m,9m}",
+   "horizon": null,
+   "live_n": null,
+   "live_wr": null,
+   "n": 112,
+   "run_date": "2026-08-17",
+   "source": "strategy",
+   "status": "VALIDATED",
+   "strategy": "MACD",
+   "win_rate": 50.0,
+   "win_rate_series": [],
+   "window": "2024-01-01..2025-12-31"
+  },
+  {
+   "decayed": false,
+   "delta_vs_oos": null,
+   "evidence_decay": "fresh",
+   "expectancy_r": -0.12,
+   "gate_description": "bullish only",
+   "horizon": null,
+   "live_n": null,
+   "live_wr": null,
+   "n": 38,
+   "run_date": "2026-09-10",
+   "source": "strategy",
+   "status": "WEAK",
+   "strategy": "RSI",
+   "win_rate": 23.7,
+   "win_rate_series": [
+    0.0
+   ],
+   "window": "2020-01-01..2023-12-31"
+  },
+  {
+   "decayed": false,
+   "delta_vs_oos": null,
+   "evidence_decay": "aging",
+   "expectancy_r": 0.208,
+   "gate_description": "no gate (all directions, all horizons)",
+   "horizon": null,
+   "live_n": null,
+   "live_wr": null,
+   "n": 1099,
+   "run_date": "2026-07-18",
+   "source": "strategy",
+   "status": "WEAK",
+   "strategy": "RSI Divergence",
+   "win_rate": 75.8,
+   "win_rate_series": [],
+   "window": "2024-01-01..2025-12-31"
+  },
+  {
+   "decayed": false,
+   "delta_vs_oos": null,
+   "evidence_decay": "fresh",
+   "expectancy_r": 0.316,
+   "gate_description": "bullish only {2m,3m}",
+   "horizon": null,
+   "live_n": null,
+   "live_wr": null,
+   "n": 247,
+   "run_date": "2026-09-10",
+   "source": "strategy",
+   "status": "WEAK",
+   "strategy": "Support/Resistance",
+   "win_rate": 45.7,
+   "win_rate_series": [],
+   "window": "2020-01-01..2023-12-31"
+  },
+  {
+   "decayed": false,
+   "delta_vs_oos": null,
+   "evidence_decay": "fresh",
+   "expectancy_r": 0.302,
+   "gate_description": "bullish only {4w}",
+   "horizon": null,
+   "live_n": null,
+   "live_wr": null,
+   "n": 75,
+   "run_date": "2026-08-17",
+   "source": "strategy",
+   "status": "WEAK",
+   "strategy": "VWAP",
+   "win_rate": 49.3,
+   "win_rate_series": [],
+   "window": "2024-01-01..2025-12-31"
+  },
+  {
+   "decayed": false,
+   "delta_vs_oos": null,
+   "evidence_decay": "fresh",
+   "expectancy_r": 0.547,
+   "gate_description": "bullish only {7m}",
+   "horizon": null,
+   "live_n": null,
+   "live_wr": null,
+   "n": 32,
+   "run_date": "2026-08-17",
+   "source": "strategy",
+   "status": "VALIDATED",
+   "strategy": "Volume Profile",
+   "win_rate": 53.1,
+   "win_rate_series": [],
+   "window": "2024-01-01..2025-12-31"
+  }
+ ]
+}

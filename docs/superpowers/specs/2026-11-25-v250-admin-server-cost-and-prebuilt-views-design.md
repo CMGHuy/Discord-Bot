@@ -324,11 +324,20 @@ These rules override B1–B5 where they differ.
   first, each within `ADMIN_SNAPSHOT_BUDGET_S`. The plan measures a full
   pass after Phase A; if it exceeds Goal 4's 2 minutes, the 30d/90d/ytd ×
   weak/both keys are dropped first and the miss recorded.
-- Single-flight (A4) keys on route + full query string + principal. A failed
-  build releases the key and raises to every waiter; failures are never
-  cached. At most two cold builds run at once (a semaphore); a waiter that
-  cannot start within 25 s gets a 503 with `Retry-After`, so cold builds can
-  never take all 8 request threads (`deploy/gunicorn.conf.py`).
+- Single-flight (A4) keys on route + full query string + principal, plus a
+  fresh marker when `X-Swingbot-Fresh: 1` is sent, so a forced-fresh request
+  never joins a normal request's build. A failed build releases the key and
+  raises to every waiter; failures are never cached. At most two cold builds
+  run at once (a semaphore), and at most seven requests are held by
+  single-flight at once (builders, requests waiting for a build slot and
+  waiters together); the next request gets a 503 `busy` with `Retry-After`
+  at once, and a request that cannot start its build or finish waiting
+  within 25 s gets the same 503. Single-flight therefore never holds more
+  than seven of the 8 request threads (`deploy/gunicorn.conf.py`), one is
+  always free. Seven is the most single-flight requests one cold page load
+  or tab switch fires (Analytics, Attribution tab); the web app does not
+  retry, so a concurrent tab or user may see a 503 in a panel (amended after
+  the V250-6 task review, 2026-11-30).
 
 **Resampling (A3)**
 - The tolerance is calibrated against the spread of five old-loop seeds on
@@ -463,7 +472,7 @@ every ADVISORY applied in B6 unless noted.
 - staff-engineer 1 (BLOCKING): fingerprint storage location unstated, migration/rollback -- applied (inside `inputs` JSONB, no migration)
 - staff-engineer 2: ~37 keys vs 2-min goal and refresher duties; "low priority" undefined -- applied (changed-only rebuilds, one thread, cheapest first, measured, drop order named)
 - staff-engineer 3: switch doesn't stop builders -- applied
-- staff-engineer 4: single-flight waiters can take all 8 threads -- applied (2-build semaphore, 25 s then 503)
+- staff-engineer 4: single-flight waiters can take all 8 threads -- applied (2-build semaphore, 25 s then 503); the V250-6 task review (2026-11-30) found waiters still uncapped: 7-request hold cap added (B6)
 - staff-engineer 5: hand-picked doc fields; PARTIAL realized -- applied (whole doc incl. PARTIAL, churn measured first)
 - staff-engineer 6: package owner unnamed -- applied (`core/analytics`)
 - staff-engineer 7: per-request file stats -- applied (refresher writes the signature row)

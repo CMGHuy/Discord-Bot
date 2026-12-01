@@ -110,6 +110,10 @@ paths = ["tests/infra/"]
 description = "operational and analysis scripts under scripts/"
 paths = ["tests/scripts/"]
 
+[suites.rollback]
+description = "v220/v221 code-only rollback: checks, plan resolution, migrations, runbook"
+paths = ["tests/rollback/"]
+
 [suites.dev-setup]
 description = "Claude/Codex hooks and the dev tooling itself (incl. this file's guard)"
 paths = ["tests/hooks/", "tests/dev/"]

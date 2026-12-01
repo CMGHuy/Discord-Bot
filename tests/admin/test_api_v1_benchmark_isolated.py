@@ -19,7 +19,9 @@ def endpoint(monkeypatch):
     app = Flask(__name__)
     app.register_blueprint(api_v1)
     app.register_error_handler(ApiError, lambda exc: (jsonify(error={"code": exc.code, "message": exc.message}), exc.status))
-    monkeypatch.setattr(admin, "app", SimpleNamespace(_session_authenticated=lambda: True), raising=False)
+    # resolve_principal: the single-flight request key (v250) asks who is calling.
+    stub = SimpleNamespace(_session_authenticated=lambda: True, resolve_principal=lambda: None)
+    monkeypatch.setattr(admin, "app", stub, raising=False)
     now = datetime(2026, 10, 16, tzinfo=timezone.utc)
     load = Mock(return_value=object())
     build = Mock(return_value={"daily": [{"date": "2026-10-16"}, {"date": "2026-10-15"}, {"date": "2026-10-14"}]})

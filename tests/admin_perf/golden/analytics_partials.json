@@ -1,0 +1,427 @@
+{
+ "breakdowns": {
+  "horizon": [
+   {
+    "beat_all_out": null,
+    "beat_all_out_n": 0,
+    "key": "2w",
+    "mean_runner_delta_r": null,
+    "median_tp1_exit_sessions": null,
+    "n": 0,
+    "thin": true,
+    "tp1_exit_n": 0,
+    "tp1_rate": 0.0,
+    "tp1_rate_n": 4,
+    "tp1_tp2_n": 0,
+    "tp1_tp2_rate": null
+   }
+  ],
+  "month": [],
+  "side": [
+   {
+    "beat_all_out": null,
+    "beat_all_out_n": 0,
+    "key": "bullish",
+    "mean_runner_delta_r": null,
+    "median_tp1_exit_sessions": null,
+    "n": 0,
+    "thin": true,
+    "tp1_exit_n": 0,
+    "tp1_rate": 0.0,
+    "tp1_rate_n": 4,
+    "tp1_tp2_n": 0,
+    "tp1_tp2_rate": null
+   }
+  ],
+  "strategy": [
+   {
+    "beat_all_out": null,
+    "beat_all_out_n": 0,
+    "key": "Fibonacci",
+    "mean_runner_delta_r": null,
+    "median_tp1_exit_sessions": null,
+    "n": 0,
+    "thin": true,
+    "tp1_exit_n": 0,
+    "tp1_rate": 0.0,
+    "tp1_rate_n": 4,
+    "tp1_tp2_n": 0,
+    "tp1_tp2_rate": null
+   }
+  ]
+ },
+ "counterfactuals": {
+  "actual_exp_r": null,
+  "all_out_exp_r": null,
+  "giveback": [],
+  "giveback_excluded": 0,
+  "ladder": [
+   {
+    "cf_exp_r": null,
+    "level_r": 1.5,
+    "n": 0,
+    "touch_rate": null
+   },
+   {
+    "cf_exp_r": null,
+    "level_r": 2.0,
+    "n": 0,
+    "touch_rate": null
+   },
+   {
+    "cf_exp_r": null,
+    "level_r": 2.5,
+    "n": 0,
+    "touch_rate": null
+   },
+   {
+    "cf_exp_r": null,
+    "level_r": 3.0,
+    "n": 0,
+    "touch_rate": null
+   },
+   {
+    "cf_exp_r": null,
+    "level_r": 4.0,
+    "n": 0,
+    "touch_rate": null
+   }
+  ],
+  "path_unavailable": 0,
+  "runner_r_unavailable": 0,
+  "split": [
+   {
+    "exp_r": null,
+    "fraction": 0.33,
+    "n": 0
+   },
+   {
+    "exp_r": null,
+    "fraction": 0.5,
+    "n": 0
+   },
+   {
+    "exp_r": null,
+    "fraction": 0.67,
+    "n": 0
+   }
+  ]
+ },
+ "funnel": [
+  {
+   "n": 4,
+   "stage": "filled"
+  },
+  {
+   "n": 0,
+   "stage": "tp1"
+  },
+  {
+   "n": 0,
+   "stage": "runner_closed"
+  },
+  {
+   "n": 0,
+   "stage": "tp2"
+  }
+ ],
+ "holds": {
+  "entry_exit": {
+   "median": null,
+   "p25": null,
+   "p75": null,
+   "points": []
+  },
+  "entry_tp1": {
+   "median": null,
+   "p25": null,
+   "p75": null,
+   "points": []
+  },
+  "tp1_exit": {
+   "median": null,
+   "p25": null,
+   "p75": null,
+   "points": []
+  }
+ },
+ "kpis": {
+  "beat_all_out": null,
+  "beat_all_out_n": 0,
+  "mean_runner_delta_r": null,
+  "median_tp1_exit_sessions": null,
+  "tp1_exit_n": 0,
+  "tp1_rate": 0.0,
+  "tp1_rate_n": 4,
+  "tp1_tp2_n": 0,
+  "tp1_tp2_rate": null
+ },
+ "n": 4,
+ "population": {
+  "filled": 4,
+  "partial": 0,
+  "unreadable": 0
+ },
+ "runner_endings": {
+  "cards": [
+   {
+    "denominator": 0,
+    "ending": "tp2",
+    "hi": null,
+    "lo": null,
+    "n": 0,
+    "share": null,
+    "thin": true
+   },
+   {
+    "denominator": 0,
+    "ending": "floor",
+    "hi": null,
+    "lo": null,
+    "n": 0,
+    "share": null,
+    "thin": true
+   },
+   {
+    "denominator": 0,
+    "ending": "giveback",
+    "hi": null,
+    "lo": null,
+    "n": 0,
+    "share": null,
+    "thin": true
+   },
+   {
+    "denominator": 0,
+    "ending": "trail",
+    "hi": null,
+    "lo": null,
+    "n": 0,
+    "share": null,
+    "thin": true
+   }
+  ],
+  "decidable": 0,
+  "excluded": {
+   "manual_close": 0,
+   "no_tp2": 0,
+   "no_tp2_distance": 0,
+   "runner_r_unavailable": 0,
+   "unpathed": 0
+  },
+  "n": 0,
+  "odds": [
+   {
+    "level": 25,
+    "n": 0,
+    "split": [
+     {
+      "ending": "tp2",
+      "hi": null,
+      "lo": null,
+      "n": 0,
+      "share": null
+     },
+     {
+      "ending": "trail",
+      "hi": null,
+      "lo": null,
+      "n": 0,
+      "share": null
+     },
+     {
+      "ending": "floor",
+      "hi": null,
+      "lo": null,
+      "n": 0,
+      "share": null
+     },
+     {
+      "ending": "other",
+      "hi": null,
+      "lo": null,
+      "n": 0,
+      "share": null
+     }
+    ],
+    "thin": true
+   },
+   {
+    "level": 50,
+    "n": 0,
+    "split": [
+     {
+      "ending": "tp2",
+      "hi": null,
+      "lo": null,
+      "n": 0,
+      "share": null
+     },
+     {
+      "ending": "trail",
+      "hi": null,
+      "lo": null,
+      "n": 0,
+      "share": null
+     },
+     {
+      "ending": "floor",
+      "hi": null,
+      "lo": null,
+      "n": 0,
+      "share": null
+     },
+     {
+      "ending": "other",
+      "hi": null,
+      "lo": null,
+      "n": 0,
+      "share": null
+     }
+    ],
+    "thin": true
+   },
+   {
+    "level": 75,
+    "n": 0,
+    "split": [
+     {
+      "ending": "tp2",
+      "hi": null,
+      "lo": null,
+      "n": 0,
+      "share": null
+     },
+     {
+      "ending": "trail",
+      "hi": null,
+      "lo": null,
+      "n": 0,
+      "share": null
+     },
+     {
+      "ending": "floor",
+      "hi": null,
+      "lo": null,
+      "n": 0,
+      "share": null
+     },
+     {
+      "ending": "other",
+      "hi": null,
+      "lo": null,
+      "n": 0,
+      "share": null
+     }
+    ],
+    "thin": true
+   }
+  ],
+  "rows": [
+   {
+    "avg_r": null,
+    "best_r": null,
+    "denominator": 0,
+    "ending": "tp2",
+    "gave_back": null,
+    "hi": null,
+    "lo": null,
+    "median_r": null,
+    "n": 0,
+    "path_n": 0,
+    "progress": null,
+    "r_n": 0,
+    "sessions": null,
+    "share": null,
+    "thin": true,
+    "total_r": null,
+    "vs_all_out": null
+   },
+   {
+    "avg_r": null,
+    "best_r": null,
+    "denominator": 0,
+    "ending": "trail",
+    "gave_back": null,
+    "hi": null,
+    "lo": null,
+    "median_r": null,
+    "n": 0,
+    "path_n": 0,
+    "progress": null,
+    "r_n": 0,
+    "sessions": null,
+    "share": null,
+    "thin": true,
+    "total_r": null,
+    "vs_all_out": null
+   },
+   {
+    "avg_r": null,
+    "best_r": null,
+    "denominator": 0,
+    "ending": "floor",
+    "gave_back": null,
+    "hi": null,
+    "lo": null,
+    "median_r": null,
+    "n": 0,
+    "path_n": 0,
+    "progress": null,
+    "r_n": 0,
+    "sessions": null,
+    "share": null,
+    "thin": true,
+    "total_r": null,
+    "vs_all_out": null
+   },
+   {
+    "avg_r": null,
+    "best_r": null,
+    "denominator": 0,
+    "ending": "other",
+    "gave_back": null,
+    "hi": null,
+    "lo": null,
+    "median_r": null,
+    "n": 0,
+    "path_n": 0,
+    "progress": null,
+    "r_n": 0,
+    "sessions": null,
+    "share": null,
+    "thin": true,
+    "total_r": null,
+    "vs_all_out": null
+   },
+   {
+    "avg_r": null,
+    "best_r": null,
+    "denominator": 0,
+    "ending": "giveback",
+    "gave_back": null,
+    "hi": null,
+    "lo": null,
+    "median_r": null,
+    "n": 0,
+    "path_n": 0,
+    "progress": null,
+    "r_n": 0,
+    "sessions": null,
+    "share": null,
+    "thin": true,
+    "total_r": null,
+    "vs_all_out": null
+   }
+  ]
+ },
+ "scope": {
+  "direction": null,
+  "from": null,
+  "horizon": null,
+  "ledger": "main",
+  "strategy": null,
+  "to": null
+ },
+ "thin_n": 10
+}
