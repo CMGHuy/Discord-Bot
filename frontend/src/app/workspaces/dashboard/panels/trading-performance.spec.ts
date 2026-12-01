@@ -536,10 +536,6 @@ describe('trading performance scope on a phone (v181 §1)', () => {
 });
 
 describe('trading performance KPI strip (v186 D3)', () => {
-  const src = readFileSync(
-    join(process.cwd(), 'src/app/workspaces/dashboard/panels/trading-performance.ts'),
-    'utf8',
-  );
   const srcCss = componentCss('app/workspaces/dashboard/panels/trading-performance.ts');
 
   beforeEach(() => {

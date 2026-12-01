@@ -54,11 +54,6 @@ describe('design tokens are defined before they are used', () => {
 const PANEL_ELEMENTS = /^(sb-panel|sb-section-head|sb-async|sb-data-table|sb-exit-quality|sb-strategy-contribution)$/;
 const LAYOUT_CLASSES = new Set(['panels', 'chart-grid', 'kpi-row', 'bottom-row', 'split', 'section', 'breakdowns', 'sb-stack', 'sb-row']);
 
-function stylesOf(text: string): string {
-  const at = text.indexOf('styles:');
-  return (at < 0 ? '' : text.slice(at)).replace(/^styles:\s*`/, '').replace(/\/\*[\s\S]*?\*\//g, '');
-}
-
 function panelClassesOf(text: string): Set<string> {
   const out = new Set<string>();
   for (const m of text.matchAll(/<sb-panel\b[^>]*?\bclass="([^"]+)"/g)) {
@@ -90,7 +85,7 @@ describe('spacing between panels comes from the stack gap, not margins', () => {
     let styled = 0;
     for (const { path, text } of FILES.filter((f) => f.path.startsWith('app/workspaces/') && f.path.endsWith('.ts'))) {
       const panelClasses = panelClassesOf(text);
-      const styles = `${stylesOf(text)}\n${ownStyles(path)}`;
+      const styles = ownStyles(path);
       if (styles.trim()) styled += 1;
       for (const m of styles.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         const body = m[2];
