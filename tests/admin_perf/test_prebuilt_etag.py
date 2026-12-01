@@ -7,12 +7,15 @@ import pytest
 from werkzeug.datastructures import MultiDict
 
 from swingbot import config
+from swingbot.admin import build_identity, principals
 from swingbot.admin.api_v1 import cancel_precision, conditional as cond, prebuilt_read, single_flight
 from swingbot.core.analytics import admin_snapshots, view_bodies
 from swingbot.core.analytics import prebuilt_views as pv
 from swingbot.core.db.repositories.admin_snapshots import admin_snapshot_repo
+from swingbot.core.db.repositories.admin_users import admin_users_repo
 from swingbot.core.infra import store_generation
 from swingbot.core.marketdata import fx_convert
+from tests.admin.conftest import VIEWER_PASSWORD, VIEWER_USERNAME
 from tests.admin_perf import analytics_endpoints as ae
 from tests.admin_perf import golden_book as gb
 from tests.admin_perf.analytics_endpoints import analytics_clock  # noqa: F401
@@ -93,6 +96,28 @@ def test_a_304_opens_no_flight_and_builds_nothing(etag_on, monkeypatch):
     monkeypatch.setattr(single_flight, "run", boom)
     monkeypatch.setattr(view_bodies, "heat_grid_body", boom)
     assert etag_on.get(HEAT, headers={"If-None-Match": tag}).status_code == 304
+
+
+def test_a_viewer_never_revalidates_the_admins_tag(etag_on):
+    admin_tag = _tag(etag_on.get(HEAT))
+    admin_users_repo().create_user(VIEWER_USERNAME, principals.hash_password(VIEWER_PASSWORD))
+    login = etag_on.post("/api/v1/session",
+                         json={"username": VIEWER_USERNAME, "password": VIEWER_PASSWORD})
+    assert login.status_code == 200, login.get_json()
+    assert _tag(etag_on.get(HEAT, headers={"If-None-Match": admin_tag})) != admin_tag
+
+
+def test_a_new_build_gives_a_200_with_a_new_tag(etag_on, monkeypatch):
+    tag = _tag(etag_on.get(HEAT))
+    monkeypatch.setattr(build_identity, "build_version", lambda: "ffffffffffffffff|swing-bot:next")
+    assert _tag(etag_on.get(HEAT, headers={"If-None-Match": tag})) != tag
+
+
+@pytest.mark.parametrize("url", URLS)
+def test_an_unauthenticated_request_gets_a_401_without_a_tag(etag_on, admin_app, url):
+    response = admin_app.test_client().get(url, headers={"If-None-Match": "*"})
+    assert response.status_code == 401, response.status_code
+    assert "ETag" not in response.headers
 
 
 @pytest.mark.parametrize("url", ["/api/v1/analytics/performance?strategy=RSI",
