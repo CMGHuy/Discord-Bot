@@ -5,7 +5,7 @@
 **Spec:** [2026-11-25-v250-admin-server-cost-and-prebuilt-views-design.md](../specs/2026-11-25-v250-admin-server-cost-and-prebuilt-views-design.md) — § B5, § B6 (Load and rollback), § B7.4, § Goals 3 and 4, § Ops, § Testing B5, § Measurement.
 **Index:** [2026-11-25-v250-admin-server-cost-and-prebuilt-views_0-index.md](2026-11-25-v250-admin-server-cost-and-prebuilt-views_0-index.md) — `## Global Constraints`, `## Parallelisation`, `## Task ledger` and `## Handoff` (items 3, 13, 14, 19, 20, 21) bind every task here.
 
-Tasks: V250-18 (equity candle memo), V250-19 (Phase B acceptance on production). Created by earlier tasks and used here:
+Tasks: V250-18 (equity candle memo), V250-19 (Phase B acceptance on production); V250-18b (Part 6b) runs between them. Created by earlier tasks and used here:
 
 - `swingbot/core/analytics/fingerprints.py` (V250-11): `read_all(*, conn=None) -> dict[str, str]` (keys `trades`, `open_trades`, `plans`, `journal`, `account`, `fx`, `bars`, `berlin_date`; `open_trades` and the account currency in `fx` from V250-11b), `equity_samples_fp(sources: tuple[str, ...], *, conn=None) -> str` (`"<count>:<md5 over the rows, updated_at excluded>"`), `prebuilt_on() -> bool`.
 - `swingbot/core/analytics/prebuilt_views.py` (V250-12): `views() -> list[ViewSpec]`; refresher log line (V250-13) `prebuilt view=%s ms=%d fingerprint=%s outcome=<landed|stale|rejected>`; the inner-tick poll (V250-14) with its one-tick settle window.
@@ -380,19 +380,19 @@ git commit -m "perf(v250): memoise the equity candle build on its sample and tra
 **Files:**
 - Modify: `docs/superpowers/specs/2026-11-25-v250-admin-server-cost-and-prebuilt-views-design.md` (new `## Results (Phase B)` section at the end, after `## Results (Phase A)`)
 - Modify: `docs/superpowers/plans/2026-11-25-v250-admin-server-cost-and-prebuilt-views_0-index.md` (`## Handoff`: one closing item appended; nothing else)
-- Local only, never committed (`logs/` and `.superpowers/` are git-ignored): `logs/v250-acceptance/{views.txt,refresher-prebuilt.log,started_at.txt,closes.py,closes.csv,passes.py,passes.md,timing.md,verdicts.py,verdicts.md}`, `.superpowers/v249-timing/v250-after/`
+- Local only, never committed (`logs/` and `.superpowers/` are git-ignored): `logs/v250-acceptance/{views.txt,refresher-prebuilt.log,started_at.txt,fp_time.py,fp_time.txt,closes.py,closes.csv,passes.py,passes.md,timing.md,verdicts.py,verdicts.md}`, `.superpowers/v249-timing/v250-after/`
 
 **Interfaces:**
-- Consumes: V250-2's `scripts/ops/admin_endpoint_timing.py` (`--set all --runs 3`; summary `| Endpoint | Runs | median ms | median app ms | median statements | Bytes | view |`); V250-12 `prebuilt_views.views()` (`.key`); V250-13's refresher log line `prebuilt view=<key> ms=<n> fingerprint=<fp> outcome=<landed|stale|rejected>` (logging format `%(asctime)s %(levelname)s %(name)s: %(message)s`, `swingbot/refresher/__main__.py:12`); V250-14's poll (`QUEUE_POLL_S = 5.0`, one-tick settle); V250-15's `view;desc` token; V250-18's commit subject `(V250-18)`; `scripts/dev/admin_data_layer_timing.py` (v249, on `main`: `--base-url --out --runs`, `summary.md` rows `| Step | Time to content ms | ... |`, cells `phone / desktop`); `swingbot.core.db.engine.get_engine()`.
+- Consumes: V250-2's `scripts/ops/admin_endpoint_timing.py` (`--set all --runs 3`; summary `| Endpoint | Runs | median ms | median app ms | median statements | Bytes | view |`); V250-12 `prebuilt_views.views()` (`.key`); V250-13's refresher log line `prebuilt view=<key> ms=<n> fingerprint=<fp> outcome=<landed|stale|rejected>` (logging format `%(asctime)s %(levelname)s %(name)s: %(message)s`, `swingbot/refresher/__main__.py:12`); V250-14's poll (`QUEUE_POLL_S = 5.0`, one-tick settle); V250-15's `view;desc` token; V250-18b's commit subject `(V250-18b)` (V250-18b runs after V250-18, so its presence implies V250-18's); `scripts/dev/admin_data_layer_timing.py` (v249, on `main`: `--base-url --out --runs`, `summary.md` rows `| Step | Time to content ms | ... |`, cells `phone / desktop`); `swingbot.core.db.engine.get_engine()`.
 - Produces (ledger contract): spec lines `phase B deployed: <sha>`, `full pass: <s>`, `close-to-rebuilt: <s>`, `dropped keys: none` (or the dropped list), the Goal 3 and Goal 4 verdicts, and the release-note sentence `/close-out` copies (Handoff 14). These numbers are v249's new "before" baseline (spec § Measurement).
 
-Why: spec Goals 3 and 4, § B6 Load and rollback (measure a full pass; if it exceeds 2 minutes, the 30d/90d/ytd × weak/both keys are dropped first and the miss recorded), § Measurement (v249's Playwright script, off-hours, read-only, after deploy), Handoff 13 (run v249's script only if it is on `main`; it is now, `scripts/dev/admin_data_layer_timing.py`, but Step 5 re-checks) and Handoff 14 (the release note). As with V250-7 (Handoff 3), this task starts only after the controller has merged V250-8..V250-18 to `main`, pushed, watched CI to green and deployed, and at least one US session has passed since that deploy, so a close has happened; it runs in the plan's worktree brought level with `main`. Production access is read-only, through `scripts/ops/ssh-hetzner.sh` only. Never print `.env` values.
+Why: spec Goals 3 and 4, § B6 Load and rollback (measure a full pass; if it exceeds 2 minutes, the 30d/90d/ytd × weak/both keys are dropped first and the miss recorded), § Measurement (v249's Playwright script, off-hours, read-only, after deploy), Handoff 13 (run v249's script only if it is on `main`; it is now, `scripts/dev/admin_data_layer_timing.py`, but Step 5 re-checks) and Handoff 14 (the release note). As with V250-7 (Handoff 3), this task starts only after the controller has merged V250-8..V250-18b to `main`, pushed, watched CI to green and deployed, and at least one US session has passed since that deploy, so a close has happened; it runs in the plan's worktree brought level with `main`. Production access is read-only, through `scripts/ops/ssh-hetzner.sh` only. Never print `.env` values.
 
 - [ ] **Step 1: Confirm Phase B is what production runs, with the switch on**
 
 ```bash
 git fetch origin
-SHA=$(git log origin/main --format=%H --grep='(V250-18)' -1); echo "${SHA:-none}"
+SHA=$(git log origin/main --format=%H --grep='(V250-18b)' -1); echo "${SHA:-none}"
 bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose ps --format '{{.Service}} {{.Image}}'"
 ```
 Expected: a sha, and the `admin` and `refresher` images tagged `sha-<12 hex>` (the same tag). Then:
@@ -401,7 +401,30 @@ Expected: a sha, and the `admin` and `refresher` images tagged `sha-<12 hex>` (t
 git merge-base --is-ancestor "$SHA" <the 12 hex from the admin tag> && echo "phase B deployed"
 bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T admin python -c \"from swingbot.core.analytics import fingerprints as f; print('views on' if f.prebuilt_on() else 'views off')\""
 ```
-Expected: `phase B deployed` and `views on`. Anything else: stop and return `BLOCKED: production <admin tag> lacks V250-18` or `BLOCKED: ADMIN_PREBUILT_VIEWS is off on production`; never deploy or edit `.env` from this task.
+Expected: `phase B deployed` and `views on`. Anything else: stop and return `BLOCKED: production <admin tag> lacks V250-18b` or `BLOCKED: ADMIN_PREBUILT_VIEWS is off on production`; never deploy or edit `.env` from this task.
+
+- [ ] **Step 1b: Time the deployed fingerprint read (read-only; V250-18b)**
+
+Create `logs/v250-acceptance/fp_time.py`:
+
+```python
+"""v250 V250-19: time the deployed fingerprints.read_all (read-only; prints ms only)."""
+import time
+
+from swingbot.core.analytics import fingerprints
+
+for _ in range(3):
+    t0 = time.perf_counter()
+    fingerprints.read_all()
+    print(f"read_all ms={(time.perf_counter() - t0) * 1000:.0f}")
+```
+
+```bash
+mkdir -p logs/v250-acceptance
+bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T admin python -" < logs/v250-acceptance/fp_time.py > logs/v250-acceptance/fp_time.txt
+cat logs/v250-acceptance/fp_time.txt
+```
+Expected: three `read_all ms=<n>` lines (V250-18b measured this statement at 94–156 ms). Their median goes into Step 6 as `fingerprint read:`. Every stored hit and 304 pays this read, so a median of 300 ms or more is named in the Goal 3 verdict; it is not tuned in this task.
 
 - [ ] **Step 2: Collect the registry, the refresher's build lines and the closes (read-only)**
 
@@ -625,6 +648,7 @@ phase B deployed: <12-hex sha of the admin image>
 full pass: <s from passes.md, with its build time and view count>
 close-to-rebuilt: <s from passes.md, with the trade id and verdict>
 dropped keys: <none | the list, "(pending a registry change)">
+fingerprint read: <median ms of logs/v250-acceptance/fp_time.txt, of 3>
 
 Release note: the confidence bands of variance-band and cancel-precision were re-drawn once (vectorised resampling, fixed seed per call); every other figure is unchanged.
 
