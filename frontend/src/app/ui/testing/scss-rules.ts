@@ -16,14 +16,15 @@ export const RULE_HOMES: Readonly<Record<RuleName, readonly string[]>> = {
 };
 
 const BLOCK_COMMENT_RE = /\/\*[\s\S]*?\*\//g;
-/** `//` after whitespace or at a line start: the `//` of `https://` follows a colon. */
-const LINE_COMMENT_RE = /(^|\s)\/\/[^\n]*/gm;
+/** A `//` opens a line comment unless it follows a colon, as in `https://`. */
+const LINE_OPEN_RE = /(?<!:)\/\//g;
+/** Both kinds in one alternation, so whichever opens first wins. */
+const COMMENT_RE = /\/\*[\s\S]*?\*\/|(?<!:)\/\/[^\n]*/g;
 const blank = (text: string) => text.replace(/[^\n]/g, ' ');
 
 /** Comments blanked to spaces, newlines kept, so an index still maps to its line. */
 function code(text: string, lineComments = true): string {
-  const blocks = text.replace(BLOCK_COMMENT_RE, blank);
-  return lineComments ? blocks.replace(LINE_COMMENT_RE, (whole, lead: string) => lead + blank(whole.slice(lead.length))) : blocks;
+  return text.replace(lineComments ? COMMENT_RE : BLOCK_COMMENT_RE, blank);
 }
 
 function at(name: string, text: string, indexes: number[]): string[] {
@@ -75,7 +76,7 @@ export function rawShadows(name: string, scss: string): string[] {
 export function inlineStyles(name: string, ts: string): string[] {
   if (!name.endsWith('.ts')) return [];
   const text = code(ts);
-  return at(name, text, starts(text, /\bstyles\s*:\s*\[?\s*`/g));
+  return at(name, text, starts(text, /\bstyles\s*:\s*\[?\s*[`'"]/g));
 }
 
 /** Indexes of every `{` that opens a block inside a style rule (an at-rule parent is plain CSS). */
@@ -101,7 +102,7 @@ function nestedRules(text: string): number[] {
 export function cssOnlyViolations(name: string, scss: string): string[] {
   const text = code(scss, false);
   return at(name, text, [
-    ...starts(text, /(?:^|(?<=\s))\/\//gm),
+    ...starts(text, LINE_OPEN_RE),
     ...starts(text, /[$&]|@(?:include|use|forward|mixin|extend|import|if|each|function)\b/g),
     ...nestedRules(text),
   ]);

@@ -13,6 +13,13 @@ describe('rule 1: a breakpoint px lives only in _breakpoints.scss', () => {
     expect(rawMediaPx(X, '/* @media (max-width: 639px) { */\n// @media (min-width: 1px)\n.a { x: 1; }')).toEqual([]);
     expect(rawMediaPx('styles/_tokens.scss', '@media (max-width: 639px) { :root { --a: 1; } }')).toEqual([]);
   });
+
+  it('lets whichever comment opens first win, so a /* inside a // comment hides no code', () => {
+    const query = '@media (max-width: 639px) { .a { x: 1; } }';
+    expect(rawMediaPx(X, `// see ui/*.ts\n${query}\n/* end */`)).toEqual([`${X}:2`]);
+    expect(rawMediaPx(X, `.b { y: 1; }// see ui/*.ts\n${query}\n/* end */`)).toEqual([`${X}:2`]);
+    expect(rawMediaPx(X, `/* // open\n ${query} */\n${query}`)).toEqual([`${X}:3`]);
+  });
 });
 
 describe('rule 2: transition: is written by the mixins', () => {
@@ -31,12 +38,18 @@ describe('rule 3: elevation is cast only through the mixin', () => {
       .toEqual([]);
     expect(rawShadows('styles/_tokens.scss', '.x { box-shadow: var(--shadow-overlay); }')).toEqual([]);
   });
+
+  it('flags a cast layer beside an inset one', () => {
+    expect(rawShadows(X, '.a { box-shadow: inset 0 0 0 1px red, 0 1px 2px black; }')).toEqual([`${X}:1`]);
+  });
 });
 
 describe('rule 4: no component declares inline styles:', () => {
   it('flags a styles: literal or array, passes a styleUrl and any non-.ts file', () => {
     expect(inlineStyles('app/ui/a.ts', "@Component({\n  selector: 'sb-a',\n  styles: `.a { x: 1; }`,\n})")).toEqual(['app/ui/a.ts:3']);
     expect(inlineStyles('app/ui/a.ts', '@Component({ styles: [`.a {}`] })')).toEqual(['app/ui/a.ts:1']);
+    expect(inlineStyles('app/ui/a.ts', "@Component({ styles: ['.a { x: 1 }'] })")).toEqual(['app/ui/a.ts:1']);
+    expect(inlineStyles('app/ui/a.ts', '@Component({\n  styles: ".a { x: 1 }",\n})')).toEqual(['app/ui/a.ts:2']);
     expect(inlineStyles('app/ui/a.ts', "@Component({ selector: 'sb-a', styleUrl: './a.component.scss' })")).toEqual([]);
     expect(inlineStyles(X, 'styles: `x`')).toEqual([]);
   });
@@ -46,6 +59,11 @@ describe('rule 5: the two partials Python reads stay CSS-only', () => {
   it('flags //, $, @include, & and a rule nested in a rule', () => {
     const scss = ':root {\n  --a: 1; // note\n  --b: $x;\n  @include y;\n  .c { --d: 2; }\n  &:hover { --e: 3; }\n}';
     expect(cssOnlyViolations('styles/_tokens.scss', scss)).toEqual([2, 3, 4, 5, 6].map((n) => `styles/_tokens.scss:${n}`));
+  });
+
+  it('flags a // glued to a semicolon or a brace', () => {
+    const scss = ':root {// note\n  --a: 1;// note\n}';
+    expect(cssOnlyViolations('styles/_tokens.scss', scss)).toEqual([1, 2].map((n) => `styles/_tokens.scss:${n}`));
   });
 
   it('passes block comments holding //, @media around :root, and a URL', () => {
