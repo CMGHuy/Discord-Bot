@@ -67,6 +67,16 @@ function panelClassesOf(text: string): Set<string> {
   return out;
 }
 
+/** v252: the .component.scss files beside a .ts (the move writes them), comments
+ *  stripped, so the margin check pairs the template's panel classes with the
+ *  styles wherever they live. `<base>.` keeps trades.columns.ts off trades.ts. */
+function ownStyles(tsPath: string): string {
+  const prefix = tsPath.replace(/\.ts$/, '.');
+  return FILES.filter((f) => f.path.startsWith(prefix) && f.path.endsWith('.component.scss'))
+    .map((f) => f.text.replace(/\/\*[\s\S]*?\*\//g, ''))
+    .join('\n');
+}
+
 function isPanelLevel(selector: string, panelClasses: Set<string>): boolean {
   const last = selector.trim().split(/\s+/).pop() ?? '';
   if (PANEL_ELEMENTS.test(last)) return true;
@@ -77,9 +87,12 @@ function isPanelLevel(selector: string, panelClasses: Set<string>): boolean {
 describe('spacing between panels comes from the stack gap, not margins', () => {
   it('declares no outer margin on a panel-level selector', () => {
     const offenders: string[] = [];
-    for (const { path, text } of FILES.filter((f) => f.path.startsWith('app/workspaces/'))) {
+    let styled = 0;
+    for (const { path, text } of FILES.filter((f) => f.path.startsWith('app/workspaces/') && f.path.endsWith('.ts'))) {
       const panelClasses = panelClassesOf(text);
-      for (const m of stylesOf(text).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const styles = `${stylesOf(text)}\n${ownStyles(path)}`;
+      if (styles.trim()) styled += 1;
+      for (const m of styles.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
         const body = m[2];
         const margin = /margin(-top|-bottom|-block)?\s*:\s*([^;]+)/.exec(body);
         if (!margin || /^\s*(0|auto)\s*$/.test(margin[2])) continue;
@@ -89,6 +102,7 @@ describe('spacing between panels comes from the stack gap, not margins', () => {
         }
       }
     }
+    expect(styled).toBeGreaterThan(56);
     expect(offenders).toEqual([]);
   });
 });
