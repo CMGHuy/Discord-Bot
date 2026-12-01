@@ -652,6 +652,14 @@ Ten of the eleven § Why endpoints met their target by median; `dashboard` misse
 
 Both concern § B3/§ B4 and need no code; V250-15 and V250-17 build as planned.
 
-- **Miss-path FX memos.** The admin's miss path does not forget the FX memos, so a body computed from a memo up to `fx_daily.VERSION_CHECK_S` (60 s) old (the ticker-currency memo lasts the process) can be tagged with the newer fingerprint. A converted figure may stay slightly old in one browser until the next input change.
+- **Miss-path FX memos.** The admin's miss path does not forget the FX memos (only the refresher's `build_view` does, V250-12b), so a body computed on a miss can read daily rates up to `fx_daily.VERSION_CHECK_S` (60 s) behind the table, or a quote code remembered from before the refresher resolved it (an unknown or absent code for `fx.UNKNOWN_MEMO_S`, 300 s; a known code for the life of the process), and V250-17 tags it with the newer fingerprint. A converted figure may then stay slightly old in one browser until the next input change; a stored row that lands later carries the same fingerprint, so it does not end the 304s either.
 - **`ADMIN_REFRESHER=off` (not the production setting).** The admin then fetches live FX frames that no fingerprint covers, so a stored view or a 304 can keep old converted figures until an input changes. Phase B stays enabled in that mode.
 
+### Not accepted: fixed by V250-17b (partner, 2026-12-01: "Fix both")
+
+The V250-17 preflight found two more windows of the same kind; the partner chose to close them before any deploy (plan index Handoff 25, task V250-17b, built right after V250-17):
+
+- **Cancel-precision memo.** `cancel_precision._computed` memoises on (plans version, UTC hour, trades generation), not on the `bars` and `account` inputs its view declares, so a miss could serve a body up to an hour old under the newer fingerprint's tag. With `ADMIN_PREBUILT_VIEWS=on` the memo key also carries the view's live fingerprint.
+- **Single-flight follower.** The tag is computed before single-flight and the flight key carried no fingerprint, so a request that read a newer fingerprint could join an older leader's build and tag the older body. The flight key of a fingerprint-tagged request now carries the fingerprint its tag hashed; `#fresh` and every untagged key are unchanged.
+
+With the switch off both keys are exactly as before; a failing fingerprint read never fails a request, and no request reads the fingerprints more than once.
