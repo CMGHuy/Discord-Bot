@@ -3,13 +3,15 @@ import { join } from 'node:path';
 
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideZonelessChangeDetection } from '@angular/core';
+import { Signal, provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { patchState } from '@ngrx/signals';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { EventName, EventStream } from '../../api/event-stream';
 import { TradesStore } from '../../stores/trades.store';
+import { TRADE_EVENT_DEBOUNCE_MS } from '../../stores/trade-events';
 import { PositionsTable, POSITION_TABS } from './positions-table';
 import { tradeColumns } from '../trades/trades.columns';
 
@@ -270,6 +272,67 @@ describe('positions table', () => {
     expect(setQuery).not.toHaveBeenCalled();
   });
 
+});
+
+/* -- live refresh: the rows follow the tab counts --------------------------- */
+
+const trades = signal(0);
+
+/** The real stream, with the `trades` counter under the test's control. */
+class TradesOnlyStream extends EventStream {
+  override changes(name: EventName, options?: { minIntervalMs: number }): Signal<number> {
+    return name === 'trades' && !options ? trades : super.changes(name, options);
+  }
+}
+
+describe('positions table on a trades event', () => {
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    trades.set(0);
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: EventStream, useClass: TradesOnlyStream },
+      ],
+    });
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  function mount() {
+    const f = TestBed.createComponent(PositionsTable);
+    const store = f.debugElement.injector.get(TradesStore) as unknown as {
+      setQuery: unknown; load: unknown; query: () => { status?: string };
+    };
+    const load = vi.fn();
+    store.setQuery = vi.fn();
+    store.load = load;
+    f.componentRef.setInput('counts', { ACTIVE: 7, PENDING: 0, PARTIAL: 3, CLOSED: 18, CANCELLED: 0 });
+    f.componentRef.setInput('columns', []);
+    f.componentRef.setInput('visibleFor', () => []);
+    f.componentRef.setInput('rowKey', (row: { id: string }) => row.id);
+    f.detectChanges();
+    return { f, load };
+  }
+
+  it('does not refetch on mount beyond its own query', () => {
+    const { f, load } = mount();
+    f.detectChanges();
+    vi.advanceTimersByTime(TRADE_EVENT_DEBOUNCE_MS);
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('reissues the selected tab query when trades change, so a trade moving ACTIVE -> PARTIAL leaves the Open rows without a reload', () => {
+    const { f, load } = mount();
+    trades.update((n) => n + 1);
+    f.detectChanges();
+    vi.advanceTimersByTime(TRADE_EVENT_DEBOUNCE_MS);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
 });
 
 /* -- v195 Phase 4 and §1.4 -------------------------------------------------- */

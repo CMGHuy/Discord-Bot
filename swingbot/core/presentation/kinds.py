@@ -57,6 +57,10 @@ _OUTCOME_WORDS: dict[str, str] = {
     "expired": "EXPIRED", "invalidated": "INVALIDATED",
 }
 _SIDES: dict[str, str] = {"bullish": "LONG", "bearish": "SHORT"}
+#: A closed trade's leading icon, in place of the RESULT flag, so the outcome
+#: reads before a word does (partner, 2026-11-30). Scratch is anything inside
+#: SCRATCH_BAND.
+OUTCOME_BADGES: dict[str, str] = {"win": "💰", "loss": "🩸", "scratch": "⚪"}
 
 
 @dataclass(frozen=True)
@@ -199,19 +203,22 @@ def _join(*parts: str) -> str:
 
 
 def title(kind: Kind, ticker: str, direction: str | None = None, detail: str = "",
-          *, factual: bool = False) -> str:
-    """``🆕 ▲ LONG AAPL · ALERT · Lv4 ⭐`` -- badge, head, kind label, detail."""
-    return f"{badge(kind)} {_join(_head(ticker, direction), kind.label_for(factual), detail)}"
+          *, factual: bool = False, icon: str | None = None) -> str:
+    """``🆕 ▲ LONG AAPL · ALERT · Lv4 ⭐`` -- badge, head, kind label, detail.
+    ``icon`` replaces the badge (a closed trade's outcome icon)."""
+    return f"{icon or badge(kind)} {_join(_head(ticker, direction), kind.label_for(factual), detail)}"
 
 
 def content_line(kind: Kind, ticker: str, direction: str | None = None, detail: str = "",
-                 *, factual: bool = False) -> str:
-    """The phone push preview: ``🏁 RESULT · ▲ LONG AAPL · CLOSED · ✅ WIN +1.8R``."""
+                 *, factual: bool = False, icon: str | None = None) -> str:
+    """The phone push preview: ``🏁 RESULT · ▲ LONG AAPL · CLOSED · ✅ WIN +1.8R``.
+    ``icon`` replaces the badge (a closed trade's outcome icon)."""
+    lead = icon or badge(kind)
     if kind.family is Family.MANAGE and not factual:
         # The action names the event itself ("TAKE PROFIT", "MOVE STOPLOSS ..."),
         # so the generic family word MANAGE would only hide it.
-        return f"{badge(kind)} {_join(kind.label, _head(ticker, direction), detail)}"
-    return f"{badge(kind)} {_join(kind.family.label, _head(ticker, direction), kind.label_for(factual), detail)}"
+        return f"{lead} {_join(kind.label, _head(ticker, direction), detail)}"
+    return f"{lead} {_join(kind.family.label, _head(ticker, direction), kind.label_for(factual), detail)}"
 
 
 def _fixed_stripe(kind: Kind, level: int | None, r: float | None, blocked: bool) -> int:
@@ -260,6 +267,19 @@ def outcome_detail(outcome: str | None, r: float | None = None) -> str:
     key = (outcome or "").lower()
     text = f"{outcome_mark(key)} {_OUTCOME_WORDS.get(key, key.upper())}"
     return text if r is None else f"{text} {_signed_r(r)}"
+
+
+def outcome_badge(outcome: str | None) -> str:
+    """💰 win / 🩸 loss / ⚪ anything else -- a closed trade's leading icon."""
+    return OUTCOME_BADGES.get((outcome or "").lower(), OUTCOME_BADGES["scratch"])
+
+
+def closed_detail(outcome: str, r: float, money: str | None = None) -> str:
+    """``WIN +1.8R · +€35.31`` -- a closed trade's title detail. No outcome
+    mark: the leading icon carries it (outcome_badge). ``money`` is the
+    settled realised amount, already formatted; None prints R alone."""
+    text = f"{_OUTCOME_WORDS.get(outcome, outcome.upper())} {_signed_r(r)}"
+    return f"{text} · {money}" if money else text
 
 
 def outcome_for_r(r: float | None) -> str:

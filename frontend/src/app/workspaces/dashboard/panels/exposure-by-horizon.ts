@@ -4,6 +4,7 @@ import { PANEL_HELP } from './panel-help';
 import { Panel } from '../../../ui/layout';
 import { DonutComponent, DonutSlice } from '../../../ui/donut';
 import { TradesStore } from '../../../stores/trades.store';
+import { reloadOnTradeEvents } from '../../../stores/trade-events';
 
 /**
  * Open risk grouped by horizon — v85 D31/sheet 1.
@@ -44,6 +45,7 @@ export class ExposureByHorizon {
 
   constructor() {
     this.trades.setQuery({ status: 'open', per_page: 200, sort: '-opened_at' });
+    reloadOnTradeEvents(this.trades);
   }
 
   /** Dollar risk still on the table per position: distance from entry to the

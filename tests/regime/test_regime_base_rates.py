@@ -36,7 +36,7 @@ def _cache(tmp_path, n=300, start="2024-01-01"):
 
 def test_constants():
     assert rbr.END == "2026-11-20" == rbr.frd.END
-    assert rbr.HORIZONS == (5, 20, 60)
+    assert rbr.FORWARD_DAYS == (5, 20, 60)
     assert list(rbr.NAMED) == [2000, 2008, 2022, 2010, 2011, 2018, 2020]
     assert {y for y, e in rbr.NAMED.items() if e == "convert"} == {2000, 2008, 2022}
     assert rbr.WINDOW_BARS == br.MIN_BARS + 40
@@ -223,7 +223,7 @@ def test_forward_returns_skip_a_day_with_no_prior_bar_or_off_the_index():
 def test_forward_rows_print_na_for_an_empty_group():
     spy, _ = _frames()
     assert rbr.forward_rows(spy, {"PULLBACK": []}) == [
-        ["PULLBACK", str(h), "0", "n/a", "n/a", "n/a"] for h in rbr.HORIZONS]
+        ["PULLBACK", str(h), "0", "n/a", "n/a", "n/a"] for h in rbr.FORWARD_DAYS]
 
 
 def test_render_keeps_stress_none_apart():
