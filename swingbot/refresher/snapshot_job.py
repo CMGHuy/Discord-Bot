@@ -69,6 +69,7 @@ class SnapshotWorker:
         self._marking: set[str] = set()
         self._abandoned: dict[str, threading.Thread] = {}
         self._landed: list[str] = []
+        self._stale: list[str] = []
         self._wake = threading.Event()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -163,6 +164,12 @@ class SnapshotWorker:
             landed, self._landed = self._landed, []
         return landed
 
+    def drain_stale(self) -> list[str]:
+        """Keys discarded as `StaleBuild` since the last call (the poll retries them)."""
+        with self._lock:
+            stale, self._stale = self._stale, []
+        return stale
+
     # -- helpers -----------------------------------------------------------
 
     def _mark(self, keys: list[str]) -> None:
@@ -212,7 +219,9 @@ class SnapshotWorker:
         return self._finish(key, box)
 
     def _finish(self, key: str, box: dict) -> str:
-        if "stale" in box:                    # inputs moved during the build: the next poll rebuilds
+        if "stale" in box:                    # inputs moved during the build: a later poll rebuilds
+            with self._lock:
+                self._stale.append(key)
             self._clear(key)
             _log_prebuilt(key, box, "stale")
             return "kept"
@@ -268,9 +277,8 @@ _last_runs: dict[str, datetime] = {}
 _trades_fp: tuple | None = None
 _was_scanning: bool = False
 _pruned_for: tuple[str, str] | None = None
-_prebuilt_live: dict[str, str] = {}   # live fingerprints last fully submitted
-_prebuilt_seen: dict[str, str] = {}   # the previous tick's reading
-_prebuilt_taken: frozenset[str] = frozenset()   # view keys the worker accepted for that reading
+_prebuilt_seen: dict[str, str] = {}    # view key -> its fingerprint on the previous tick
+_prebuilt_taken: dict[str, str] = {}   # view key -> the fingerprint it was handled at
 _WORKER: SnapshotWorker | None = None
 _WORKER_LOCK = threading.Lock()
 
@@ -382,37 +390,39 @@ def _write_bars() -> None:
         swallowed(log, "ops.refresher.prebuilt.bars", exc)
 
 
-def _submit_changed(live: dict[str, str], now: datetime) -> list[str]:
-    """Submit the stale views not yet taken for this reading, cheapest first; remember `live`
-    once each was taken. A build that never lands is left to the cadence safety net."""
-    global _prebuilt_live, _prebuilt_taken
-    current = _view_fingerprints(prebuilt_views.views(), live)
-    changed = changed_views(current, _stored_fingerprints(list(current)))
-    wanted = [k for k in changed if k not in _prebuilt_taken]
-    accepted = list(worker().submit(wanted)) if wanted else []
-    _prebuilt_taken |= frozenset(accepted)
+def _submit_changed(settled: dict[str, str], now: datetime) -> list[str]:
+    """Submit the settled views whose stored fingerprint differs, cheapest first, unless one
+    was already handled at that fingerprint. A view found current, or taken by the worker, is
+    handled; a busy one is retried on the next tick. A build that errors is left to the cadence
+    safety net; one discarded as stale is forgotten by `poll_prebuilt`, so a later poll retries."""
+    global _prebuilt_taken
+    todo = {k: f for k, f in settled.items() if _prebuilt_taken.get(k) != f}
+    if not todo:
+        return []
+    changed = changed_views(todo, _stored_fingerprints(list(todo)))
+    accepted = list(worker().submit(changed)) if changed else []
+    handled = (set(todo) - set(changed)) | set(accepted)
+    _prebuilt_taken = {**_prebuilt_taken, **{k: todo[k] for k in handled}}
     for key in accepted:
         _last_runs[key] = now
-    if len(accepted) == len(wanted):  # a busy key is retried on the next tick
-        _prebuilt_live = live
     return accepted
 
 
 def poll_prebuilt(now: datetime | None = None) -> list[str]:
-    """One inner tick's check: submit the views whose inputs moved, one tick after they
-    stop moving. Returns the keys submitted; no SQL with the refresher or switch off."""
-    global _prebuilt_live, _prebuilt_seen, _prebuilt_taken
+    """One inner tick's check: submit each view whose inputs moved, one tick after its own
+    fingerprint stops moving (an input moving every tick holds back only the views reading
+    it). Returns the keys submitted; no SQL with the refresher or switch off."""
+    global _prebuilt_seen, _prebuilt_taken
     if not (admin_refresh.refresher_on() and fingerprints.prebuilt_on()):
-        _prebuilt_live, _prebuilt_seen, _prebuilt_taken = {}, {}, frozenset()
+        _prebuilt_seen, _prebuilt_taken = {}, {}
         return []
     _write_bars()
-    live = fingerprints.read_all()
-    if live != _prebuilt_seen:  # settle window
-        _prebuilt_seen, _prebuilt_taken = live, frozenset()
-        return []
-    if live == _prebuilt_live:
-        return []
-    return _submit_changed(live, now or datetime.now(timezone.utc))
+    current = _view_fingerprints(prebuilt_views.views(), fingerprints.read_all())
+    for key in worker().drain_stale():          # discarded as stale: no reading moved for it
+        _prebuilt_taken.pop(key, None)
+    settled = {k: f for k, f in current.items() if _prebuilt_seen.get(k) == f}
+    _prebuilt_seen = current
+    return _submit_changed(settled, now or datetime.now(timezone.utc))
 
 
 def _only_stale_views(due: list[str], now: datetime) -> list[str]:

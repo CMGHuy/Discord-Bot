@@ -372,6 +372,18 @@ def test_a_bar_file_rewritten_during_a_build_leaves_no_row(tmp_path, monkeypatch
     assert ("clear", (ar.snapshot_mark_key(VIEW),), None) in env.marks.calls
     assert env.published == []                                        # outcome "kept": no news
     assert f"prebuilt view={VIEW} " in caplog.text and "fingerprint=- outcome=stale" in caplog.text
+    assert env.w.drain_stale() == [VIEW] and env.w.drain_stale() == []     # final fix F2: retried
+
+
+def test_an_erroring_build_is_never_reported_as_stale():
+    """Final fix F2: only a StaleBuild discard is retried by the poll; an error waits for the cadence."""
+    env = make()
+
+    def broken():
+        raise RuntimeError("body failed")
+    env.builders = {VIEW: broken}
+    assert env.w.run_batch([VIEW]) == []
+    assert env.w.drain_stale() == []
 
 
 def test_a_steady_build_lands_with_its_fingerprint_and_a_replay_is_rejected(monkeypatch, caplog):
