@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { allSources, allStyleSources, MIN_SOURCES, MIN_STYLE_SOURCES, stripComments } from './testing/all-sources';
+import { allSources, allStyleSources, MIN_SOURCES, MIN_STYLE_SOURCES, sorted, stripComments } from './testing/all-sources';
 
 /**
  * The colour and radius gates' scope -- spec v167 §5 and amendment 3.
@@ -51,6 +51,19 @@ describe("allStyleSources(): the SCSS rules' scope (v252 §1.5)", () => {
     expect(names).toEqual(expect.arrayContaining(['styles.scss', 'styles/_tokens.scss', 'styles/_mixins.scss']));
     expect(names.filter((name) => !name.endsWith('.scss'))).toEqual([]);
     expect(names.length).toBeGreaterThanOrEqual(MIN_STYLE_SOURCES);
+  });
+});
+
+describe("sorted(): the walkers' minimum file count (v252 §1.5)", () => {
+  const walked = (...names: string[]) => names.map((name) => ({ name, source: '' }));
+
+  it('throws on a walk shorter than the minimum, an empty one included', () => {
+    expect(() => sorted(walked('a.ts'), 2, 'allSources()')).toThrow(/the walk is broken/);
+    expect(() => sorted(walked(), 1, 'allStyleSources()')).toThrow(/the walk is broken/);
+  });
+
+  it('accepts a walk of exactly the minimum and returns it in name order', () => {
+    expect(sorted(walked('b.ts', 'a.ts'), 2, 'allSources()')).toEqual(walked('a.ts', 'b.ts'));
   });
 });
 
