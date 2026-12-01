@@ -575,3 +575,75 @@ Production at `f9681aca` (no v250 code deployed), refresher on, calendar paths f
 - cancel-precision prebuilt: yes (index Handoff 5)
 - detail: 0 filled plans changed or gone (1104 compared); 0 non-open trades changed or gone (1503 compared)
 
+phase A deployed: 22143025410f
+
+### After (V250-7, 2026-12-01 09:16 Berlin, production, off-hours, in-process server time, median of 3)
+
+Taken about 6 minutes after the deploy restarted the containers, so run 1 ran on cold process caches (the before-profile ran on containers 10 hours old). Same command and calendar paths as the before table.
+
+| Endpoint | Runs | median ms | median app ms | median statements | Bytes | view |
+|---|---|---|---|---|---|---|
+| dashboard | 3 | 3617.9 | 3043.2 | 13 | 1625 | - |
+| dashboard_today | 3 | 1420.5 | 1401.8 | 10 | 1624 | - |
+| trades | 3 | 299.3 | 292.8 | 5 | 43695 | - |
+| trades_open | 3 | 274.1 | 266.3 | 5 | 25253 | - |
+| live | 3 | 106.2 | 96.5 | 6 | 2030 | - |
+| calendar_month | 3 | 6.7 | 4.2 | 3 | 4878 | - |
+| calendar_day | 3 | 364.8 | 313.9 | 4 | 22348 | - |
+| calendar_sparklines | 3 | 495.0 | 447.4 | 4 | 9383 | - |
+| analytics_performance | 3 | 46.8 | 37.0 | 3 | 235654 | - |
+| analytics_equity_curve | 3 | 31.4 | 24.6 | 3 | 147391 | - |
+| analytics_by_dimension_strategy | 3 | 265.9 | 261.8 | 3 | 13065 | - |
+| analytics_by_dimension_horizon | 3 | 100.9 | 97.0 | 3 | 2621 | - |
+| analytics_by_dimension_direction | 3 | 102.9 | 98.0 | 3 | 691 | - |
+| analytics_by_dimension_dow | 3 | 117.3 | 113.5 | 3 | 1649 | - |
+| analytics_heat_grid | 3 | 54.3 | 49.7 | 3 | 11795 | - |
+| analytics_strategies | 3 | 99.6 | 85.9 | 6 | 64657 | - |
+| analytics_calibration | 3 | 31.6 | 20.7 | 3 | 7678 | - |
+| analytics_exit_quality | 3 | 364.6 | 307.2 | 4 | 228006 | - |
+| analytics_partials | 3 | 209.3 | 205.2 | 3 | 21557 | - |
+| analytics_override_fidelity | 3 | 1230.1 | 1223.5 | 4 | 15994 | - |
+| analytics_variance_band | 3 | 1924.0 | 1917.1 | 3 | 866 | - |
+| cancel_precision | 3 | 12.2 | 9.8 | 1 | 83808 | - |
+| equity_candles_mtm | 3 | 151.5 | 116.0 | 2 | 15924 | - |
+
+variance-band tolerance test: the spec § B6 gate on one pinned book, not correctness evidence (correctness: V250-5's deterministic tests, V250-5b's distribution and mutation checks); pass rate over 30 call-site seeds h20 0.80 h50 0.73 both 0.60; kept rung x1
+
+### Goal 2 verdicts
+
+| Endpoint | Before median ms | After median ms | Goal 2 target ms | Goal 2 |
+|---|---|---|---|---|
+| dashboard | 4197.8 | 3617.9 | 2000 | missed |
+| dashboard_today | 1348.5 | 1420.5 | - | - |
+| trades | 318.3 | 299.3 | - | - |
+| trades_open | 333.5 | 274.1 | - | - |
+| live | 100.1 | 106.2 | - | - |
+| calendar_month | 8.3 | 6.7 | - | - |
+| calendar_day | 418.0 | 364.8 | - | - |
+| calendar_sparklines | 398.1 | 495.0 | - | - |
+| analytics_performance | 43.4 | 46.8 | 2000 | met |
+| analytics_equity_curve | 33.9 | 31.4 | 4000 | met |
+| analytics_by_dimension_strategy | 25810.0 | 265.9 | 4000 | met |
+| analytics_by_dimension_horizon | 1006.4 | 100.9 | 4000 | met |
+| analytics_by_dimension_direction | 1021.7 | 102.9 | 4000 | met |
+| analytics_by_dimension_dow | 1042.6 | 117.3 | 4000 | met |
+| analytics_heat_grid | 1025.6 | 54.3 | - | - |
+| analytics_strategies | 1132.4 | 99.6 | - | - |
+| analytics_calibration | 20.8 | 31.6 | - | - |
+| analytics_exit_quality | 1156.9 | 364.6 | - | - |
+| analytics_partials | 1479.2 | 209.3 | - | - |
+| analytics_override_fidelity | 2240.1 | 1230.1 | 4000 | met |
+| analytics_variance_band | 5161.6 | 1924.0 | 4000 | met |
+| cancel_precision | 8560.3 | 12.2 | 4000 | met |
+| equity_candles_mtm | 146.5 | 151.5 | 4000 | met |
+
+Ten of the eleven § Why endpoints met their target by median; `dashboard` missed. `cancel_precision`'s median is a memo hit: its first run took 5108 ms (runs 2 and 3: 12.0 and 12.2 ms), above the 4 s cold target, so it is met by the median-of-3 measure only.
+
+### Misses
+
+- `dashboard`: after median 3617.9 ms (runs 4204.8 / 3617.9 / 1717.0), target 2000 ms. Largest cumulative times in one profiled warm call (6.82 s under cProfile), framework wrappers left out:
+  - `admin/api_v1/dashboard.py:dashboard` 6.860 s, 1 call
+  - `admin/api_v1/dashboard.py:_lifecycle_counts` 4.291 s, 1 call
+  - `admin/queries.py:_plan_rows` 3.641 s, 1 call
+  - `admin/queries.py:_ranked_plan_rows` 3.377 s, 1 call
+  - `core/planning/plan_types.py:plan_to_dict` 3.310 s, 1224 calls (almost all inside `dataclasses.asdict`)
