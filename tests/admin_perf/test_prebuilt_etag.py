@@ -11,11 +11,11 @@ from werkzeug.datastructures import MultiDict
 from swingbot import config
 from swingbot.admin import build_identity, principals
 from swingbot.admin.api_v1 import cancel_precision, conditional as cond, prebuilt_read, single_flight
-from swingbot.core.analytics import admin_snapshots, fingerprints, view_bodies
+from swingbot.core.analytics import admin_snapshots, fingerprints, page_bodies, view_bodies
 from swingbot.core.analytics import prebuilt_views as pv
 from swingbot.core.db.repositories.admin_snapshots import admin_snapshot_repo
 from swingbot.core.db.repositories.admin_users import admin_users_repo
-from swingbot.core.infra import store_generation
+from swingbot.core.infra import store_generation, store_snapshot
 from swingbot.core.marketdata import fx_convert
 from tests.admin.conftest import VIEWER_PASSWORD, VIEWER_USERNAME
 from tests.admin_perf import analytics_endpoints as ae
@@ -226,11 +226,12 @@ def test_the_flight_key_carries_the_fingerprint_the_tag_hashed(etag_on, admin_ap
         assert single_flight.request_key() == f"{before}#fp={inputs[2]}"
 
 
-def test_the_memo_key_ends_with_the_live_view_fingerprint(etag_on, admin_app):
+def test_the_memo_key_ends_with_the_live_view_fingerprint_and_the_read_path(etag_on, admin_app):
     spec = pv.view_for("analytics.cancel_precision")
     with admin_app.test_request_context(CANCEL):
         key = cancel_precision._memo_key()
-        assert len(key) == 4 and key[3] == prebuilt_read.live_view_fingerprint(spec)
+        assert len(key) == 5 and key[3] == prebuilt_read.live_view_fingerprint(spec)
+        assert key[4] is False                      # no tagged miss in this context
 
 
 def test_with_the_switch_off_both_keys_are_todays(etag_on, monkeypatch):
@@ -285,3 +286,91 @@ def test_the_keys_cost_no_fingerprint_read_beyond_the_tags(etag_on, monkeypatch,
     monkeypatch.setattr(fingerprints, "read_all", read_all)
     _tag(etag_on.get(url))
     assert reads == [1]
+
+
+# --- v250 V250-17c: a tagged miss reads past the store snapshot ------------------------------
+
+
+@pytest.fixture
+def notify_late(etag_on, monkeypatch):
+    """The snapshot on and vouched for, with a V218-1 write in flight: neither the NOTIFY
+    generation nor the (count, max(updated_at)) versions move when the database does."""
+    was = store_generation.connected()
+    monkeypatch.setattr(config, "ADMIN_STORE_SNAPSHOT", "on", raising=False)
+    monkeypatch.setattr(store_generation, "token", lambda: (0, 0, 0))
+    monkeypatch.setattr(store_snapshot, "_query_versions", lambda: ("v218-1", "unmoved"))
+    store_snapshot.reset()
+    store_generation.set_connected(True)
+    yield etag_on
+    store_snapshot.reset()
+    store_generation.set_connected(was)
+
+
+def _books_seen(monkeypatch) -> list[int]:
+    """The length of the trades book each body build loaded."""
+    seen: list[int] = []
+    real = page_bodies._all_trades
+
+    def all_trades(tl):
+        rows = real(tl)
+        seen.append(len(rows))
+        return rows
+    monkeypatch.setattr(page_bodies, "_all_trades", all_trades)
+    return seen
+
+
+def _no_direct(monkeypatch) -> None:
+    def boom():
+        raise AssertionError("read past the snapshot outside a fingerprint-tagged miss")
+    monkeypatch.setattr(store_snapshot, "read_direct", boom)
+
+
+def test_a_tagged_miss_reads_past_a_snapshot_the_notify_has_not_reached(notify_late, monkeypatch):
+    seen = _books_seen(monkeypatch)
+    first = _tag(notify_late.get(HEAT))
+    seed_store("trades", gb.trades() + [gb._trade(
+        "v250-17c-close", "AAPL", status="win", entry=100.0, shares=1,
+        closed_at="2026-11-04T10:00:00+00:00", exit_price=101.0, pnl=1.0)])
+    second = notify_late.get(HEAT, headers={"If-None-Match": first})
+    assert _tag(second) != first
+    assert seen == [seen[0], seen[0] + 1], "the old book was served under the new fingerprint's tag"
+    assert "snap;desc=off" in second.headers["Server-Timing"]
+
+
+def test_a_tagged_cancel_precision_miss_never_reuses_a_body_read_through_the_snapshot(notify_late, monkeypatch):
+    counts: list[int] = []
+    real = view_bodies.cancel_precision_body
+
+    def counted(**kw):
+        counts.append(len(kw["plans"]))
+        return real(**kw)
+    monkeypatch.setattr(view_bodies, "cancel_precision_body", counted)
+    fresh = {"X-Swingbot-Fresh": "1"}
+    _untagged(notify_late.get(CANCEL, headers=fresh))      # the snapshot now holds today's plans
+    seed_store("plans", gb.plans() + ae.cancel_plans())
+    _untagged(notify_late.get(CANCEL, headers=fresh))      # fresh: through the snapshot, as before
+    _tag(notify_late.get(CANCEL))
+    assert counts[1] == counts[0], "a forced-fresh request stopped reading through the snapshot"
+    assert len(counts) == 3 and counts[2] > counts[0],         "a tagged miss reused a memoised body built from the snapshot's plans"
+
+
+@pytest.mark.parametrize("url, headers", [(HEAT, {"X-Swingbot-Fresh": "1"}),
+                                          ("/api/v1/analytics/performance?strategy=RSI", {}),
+                                          (STRATEGIES, {})])
+def test_an_untagged_request_still_reads_through_the_snapshot(notify_late, monkeypatch, url, headers):
+    _no_direct(monkeypatch)
+    response = notify_late.get(url, headers=headers)
+    _untagged(response)
+    assert "snap;desc=off" not in response.headers["Server-Timing"]
+
+
+def test_a_hit_and_the_switch_off_never_read_past_the_snapshot(notify_late, monkeypatch):
+    spec = next(s for s in pv.views() if s.key == "analytics.heat_grid")
+    res = pv.build_view(spec)
+    admin_snapshot_repo().put(spec.key, res.doc, res.inputs, stale_inputs=False,
+                              computed_at=datetime.fromisoformat(res.inputs["computed_at"]))
+    _no_direct(monkeypatch)
+    hit = notify_late.get(HEAT)
+    assert _tag(hit) and hit.headers["Server-Timing"].endswith("view;desc=hit")
+    monkeypatch.setattr(config, "ADMIN_PREBUILT_VIEWS", "off")
+    _untagged(notify_late.get(HEAT))

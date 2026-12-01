@@ -22,6 +22,9 @@ v250 V250-17b: ``read_all`` runs at most once per request, a failure included
 (``FingerprintUnavailable`` afterwards), and ``etag_inputs`` records the
 fingerprint its tag hashes, which ``single_flight.request_key`` and the
 cancel-precision memo key reuse.
+
+A miss on a request that carries a fingerprint tag reads the database past the
+cross-request store snapshot (V250-17c), so its body is never older than its tag.
 """
 from __future__ import annotations
 
@@ -38,6 +41,7 @@ from swingbot.core.analytics.aggregate import DIMENSIONS
 from swingbot.core.analytics.prebuilt_views import ViewSpec
 from swingbot.core.analytics.scope import BookScope, ScopeError, parse_scope, reject_unknown
 from swingbot.core.db.repositories.admin_snapshots import admin_snapshot_repo
+from swingbot.core.infra import store_snapshot
 from swingbot.core.infra.swallowed import swallowed
 
 log = logging.getLogger(__name__)
@@ -203,6 +207,8 @@ def serve(route: str, compute: Callable[[], dict], *, scope: BookScope | None = 
         row = _stored(spec)
     if row is None:
         setattr(g, _G_STATE, "off" if spec is None else "miss")
+        if spec is not None and tag_fingerprint() is not None:
+            store_snapshot.read_direct()     # V250-17c: the tagged body is read past the snapshot
         return _computed(route, compute)
     setattr(g, _G_STATE, "hit")
     return _served(route, row)

@@ -23,6 +23,7 @@ import datetime as dt
 from flask import jsonify, request
 
 from swingbot.core.analytics import fingerprints, prebuilt_views, view_bodies
+from swingbot.core.infra import store_snapshot
 
 from . import ApiError, api_v1
 from .auth import require_auth
@@ -44,18 +45,21 @@ def _bar_loader(ticker: str):
 
 
 def _view_fingerprint() -> tuple:
-    """V250-17b: ``()`` with the switch off or no prebuilt cancel-precision view (the key is then
-    today's three); else ``(live view fingerprint,)``, ``(None,)`` when it cannot be read."""
+    """V250-17b/17c: ``()`` with the switch off or no prebuilt cancel-precision view (the key is
+    then today's three); else ``(live view fingerprint or None, read past the snapshot)``, so a
+    tagged miss never reuses a body an untagged request built from the snapshot's plans."""
     if not fingerprints.prebuilt_on():
         return ()
     spec = prebuilt_views.view_for("analytics.cancel_precision")
-    return () if spec is None else (prebuilt_read.fingerprint_or_none(spec),)
+    if spec is None:
+        return ()
+    return (prebuilt_read.fingerprint_or_none(spec), store_snapshot.reading_direct())
 
 
 def _memo_key() -> tuple:
-    """(plans version, UTC hour, trades generation[, view fingerprint]). The generation moves on
-    every plans NOTIFY, so a write committed under an older updated_at stamp, which leaves
-    version() unchanged (v218 V218-1), still invalidates the memo."""
+    """(plans version, UTC hour, trades generation[, view fingerprint, read past the snapshot]).
+    The generation moves on every plans NOTIFY, so a write committed under an older updated_at
+    stamp, which leaves version() unchanged (v218 V218-1), still invalidates the memo."""
     from swingbot.core.db.repositories.plans import plans_repo
     from swingbot.core.infra import store_generation
     hour = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H")
@@ -69,13 +73,14 @@ def reset_memo() -> None:
 def _computed() -> dict:
     """The body computed in this process, memoised under ``_memo_key``."""
     key = _memo_key()
-    if key not in _MEMO:
+    payload = _MEMO.get(key)
+    if payload is None:
         payload = view_bodies.cancel_precision_body(
             plans=_load_plans(), loader=_bar_loader,
             generated_at=dt.datetime.now(dt.timezone.utc).isoformat())
         _MEMO.clear()
         _MEMO[key] = payload
-    return _MEMO[key]
+    return payload
 
 
 @api_v1.route("/cancel-precision", methods=["GET"])
