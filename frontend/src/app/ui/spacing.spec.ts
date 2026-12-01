@@ -16,6 +16,13 @@ function walk(dir: string): string[] {
 
 const FILES = walk(SRC).map((path) => ({ path: relative(SRC, path).replace(/\\/g, '/'), text: readFileSync(path, 'utf8') }));
 
+describe('the spacing walk', () => {
+  it('reads every .ts, .css and .scss under src/ (285 = 80% of 2026-12-01)', () => {
+    expect(FILES.length).toBeGreaterThan(285);
+    expect(FILES.map(({ path }) => path)).toContain('styles/_tokens.scss');
+  });
+});
+
 const RUNTIME_DEFINED = new Set<string>([
   '--heat', // calendar.ts binds [style.--heat] per cell
 ]);
