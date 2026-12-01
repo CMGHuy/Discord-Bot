@@ -270,6 +270,7 @@ _was_scanning: bool = False
 _pruned_for: tuple[str, str] | None = None
 _prebuilt_live: dict[str, str] = {}   # live fingerprints last fully submitted
 _prebuilt_seen: dict[str, str] = {}   # the previous tick's reading
+_prebuilt_taken: frozenset[str] = frozenset()   # view keys the worker accepted for that reading
 _WORKER: SnapshotWorker | None = None
 _WORKER_LOCK = threading.Lock()
 
@@ -382,14 +383,17 @@ def _write_bars() -> None:
 
 
 def _submit_changed(live: dict[str, str], now: datetime) -> list[str]:
-    """Submit the stale views, cheapest first; remember `live` once all of them were taken."""
-    global _prebuilt_live
+    """Submit the stale views not yet taken for this reading, cheapest first; remember `live`
+    once each was taken. A build that never lands is left to the cadence safety net."""
+    global _prebuilt_live, _prebuilt_taken
     current = _view_fingerprints(prebuilt_views.views(), live)
     changed = changed_views(current, _stored_fingerprints(list(current)))
-    accepted = list(worker().submit(changed)) if changed else []
+    wanted = [k for k in changed if k not in _prebuilt_taken]
+    accepted = list(worker().submit(wanted)) if wanted else []
+    _prebuilt_taken |= frozenset(accepted)
     for key in accepted:
         _last_runs[key] = now
-    if len(accepted) == len(changed):  # a busy key is retried on the next tick
+    if len(accepted) == len(wanted):  # a busy key is retried on the next tick
         _prebuilt_live = live
     return accepted
 
@@ -397,14 +401,14 @@ def _submit_changed(live: dict[str, str], now: datetime) -> list[str]:
 def poll_prebuilt(now: datetime | None = None) -> list[str]:
     """One inner tick's check: submit the views whose inputs moved, one tick after they
     stop moving. Returns the keys submitted; no SQL with the refresher or switch off."""
-    global _prebuilt_live, _prebuilt_seen
+    global _prebuilt_live, _prebuilt_seen, _prebuilt_taken
     if not (admin_refresh.refresher_on() and fingerprints.prebuilt_on()):
-        _prebuilt_live, _prebuilt_seen = {}, {}
+        _prebuilt_live, _prebuilt_seen, _prebuilt_taken = {}, {}, frozenset()
         return []
     _write_bars()
     live = fingerprints.read_all()
     if live != _prebuilt_seen:  # settle window
-        _prebuilt_seen = live
+        _prebuilt_seen, _prebuilt_taken = live, frozenset()
         return []
     if live == _prebuilt_live:
         return []
@@ -413,7 +417,8 @@ def poll_prebuilt(now: datetime | None = None) -> list[str]:
 
 def _only_stale_views(due: list[str], now: datetime) -> list[str]:
     """The cadence safety net: a due prebuilt view stays due only when its stored row is
-    stale; a fresh one waits a full cadence. Every other key passes unchanged."""
+    stale; a fresh one waits a full cadence. Every other key passes first, then the stale
+    views cheapest first, the order the worker builds them in."""
     if not fingerprints.prebuilt_on():
         return due
     wanted = set(due)
@@ -426,9 +431,9 @@ def _only_stale_views(due: list[str], now: datetime) -> list[str]:
         swallowed(log, "ops.refresher.prebuilt.cadence", exc, level=logging.DEBUG)
         return due
     current = _view_fingerprints(specs, live)
-    fresh = set(current) - set(changed_views(current, _stored_fingerprints(list(current))))
-    _last_runs.update(dict.fromkeys(fresh, now))
-    return [k for k in due if k not in fresh]
+    stale = changed_views(current, _stored_fingerprints(list(current)))
+    _last_runs.update(dict.fromkeys(set(current) - set(stale), now))
+    return [k for k in due if k not in current] + stale
 
 
 def snapshot_step(ctx: CycleContext) -> None:

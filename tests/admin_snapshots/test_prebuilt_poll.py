@@ -63,6 +63,7 @@ def env(monkeypatch):
     monkeypatch.setattr(snapshot_job, "admin_snapshot_repo", lambda: e.repo)
     monkeypatch.setattr(snapshot_job, "_prebuilt_live", {})
     monkeypatch.setattr(snapshot_job, "_prebuilt_seen", {})
+    monkeypatch.setattr(snapshot_job, "_prebuilt_taken", frozenset())
     monkeypatch.setattr(snapshot_job, "_last_runs", {})
     e.land = lambda keys=KEYS: e.repo.stored.update(
         {k: v for k, v in snapshot_job._view_fingerprints(SPECS, e.live).items() if k in keys})
@@ -129,13 +130,30 @@ def test_a_busy_view_is_retried_on_the_next_tick(env):
     assert snapshot_job._last_runs["analytics.exit_quality"] == NOW
 
 
+def test_views_that_never_land_are_taken_once_per_reading_despite_a_refusal(env):
+    failing = ["dashboard.ledger:all", "analytics.exit_quality"]         # neither ever lands
+    tick()
+    env.worker.busy = {"analytics.exit_quality"}
+    assert tick() == ["dashboard.ledger:all", "analytics.cancel_precision"]
+    env.land(["analytics.cancel_precision"])
+    env.worker.busy = set()
+    assert tick() == ["analytics.exit_quality"]                          # only the refused one
+    assert tick(10) == [] and env.worker.submitted == [KEYS, ["analytics.exit_quality"]]
+    env.live["trades"] = "trades-2"                                      # a new reading takes them again
+    assert tick() == []
+    assert tick() == failing
+    assert tick(10) == [] and len(env.worker.submitted) == 3
+
+
 @pytest.mark.parametrize("attr", ["ADMIN_PREBUILT_VIEWS", "ADMIN_REFRESHER"])
 def test_the_switch_or_the_refresher_off_polls_nothing(env, monkeypatch, attr):
-    tick()
+    tick(2)
+    assert snapshot_job._prebuilt_taken == frozenset(KEYS)
     monkeypatch.setattr(config, attr, "off")
     env.calls.clear()
     assert tick(2) == [] and env.calls == []
     assert snapshot_job._prebuilt_seen == {} and snapshot_job._prebuilt_live == {}
+    assert snapshot_job._prebuilt_taken == frozenset()
 
 
 def test_the_bars_row_is_written_only_while_cancel_precision_is_prebuilt(env, monkeypatch):
@@ -161,6 +179,14 @@ def test_cadence_submits_registry_views_only_when_stale(env, monkeypatch):
     snapshot_job.snapshot_step(cadence_ctx())
     assert env.worker.submitted == [["risk", "dashboard.ledger:all", "analytics.cancel_precision"]]
     assert snapshot_job._last_runs["analytics.exit_quality"] == NOW
+
+
+def test_cadence_hands_stale_views_over_cheapest_first_after_the_other_keys(env):
+    env.land(["analytics.exit_quality"])
+    due = ["analytics.cancel_precision", "analytics.exit_quality", "risk",
+           "dashboard.ledger:all", "calendar.pnl:2026-11"]
+    assert snapshot_job._only_stale_views(due, NOW) == [
+        "risk", "calendar.pnl:2026-11", "dashboard.ledger:all", "analytics.cancel_precision"]
 
 
 def test_cadence_passes_due_keys_through_when_the_fingerprints_cannot_be_read(env, monkeypatch):
