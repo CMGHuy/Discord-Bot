@@ -1,12 +1,16 @@
 """v250 V250-10: /dashboard = compose(ledger, overlay)."""
 from __future__ import annotations
 
+import datetime as dt
 import json
 
 import pytest
 
+from swingbot import config
 from swingbot.core.analytics import dashboard_ledger as dl
 from swingbot.core.analytics import metrics as m
+from swingbot.core.analytics import prebuilt_views as pv
+from swingbot.core.db.repositories.admin_snapshots import admin_snapshot_repo
 from swingbot.core.tracking.ledger import is_main, is_weak
 from swingbot.core.tracking.performance import TradeLog
 from tests.admin_perf import golden_book as gb
@@ -38,6 +42,16 @@ def _rows():
     return TradeLog().get_trades(status=None, limit=None, sort_by="opened_at") or []
 
 
+def store_ledger(mode: str):
+    """Act as the refresher for one Dashboard mode (V250-12's dashboard.ledger:<mode>)."""
+    spec = pv.view_for("dashboard.ledger", variant=mode)
+    assert spec is not None and spec.key == f"dashboard.ledger:{mode}"
+    res = pv.build_view(spec)
+    assert admin_snapshot_repo().put(spec.key, res.doc, res.inputs, stale_inputs=False,
+                                     computed_at=dt.datetime.fromisoformat(res.inputs["computed_at"]))
+    return res
+
+
 def _reference(mode: str) -> dict:
     from swingbot.admin.api_v1.dashboard import _realized_parts
     rows = _rows()
@@ -54,9 +68,22 @@ def _reference(mode: str) -> dict:
     return json.loads(json.dumps(ref))
 
 
+def _body_served_as(serving: str, mode: str, client, monkeypatch) -> dict:
+    """The Dashboard body with the ledger served ``off``, ``miss`` or ``hit``, as the header says."""
+    monkeypatch.setattr(config, "ADMIN_PREBUILT_VIEWS", "off" if serving == "off" else "on",
+                        raising=False)
+    if serving == "hit":
+        store_ledger(mode)
+    response = client.get(f"/api/v1/dashboard?mode={mode}")
+    assert response.headers["Server-Timing"].endswith(f"view;desc={serving}")
+    return response.get_json()
+
+
+@pytest.mark.parametrize("serving", ["off", "miss", "hit"])
 @pytest.mark.parametrize("mode", ["active", "today", "all"])
-def test_the_route_equals_todays_formula(mode, runner_book, frozen_clock, logged_in):
-    body = logged_in.get(f"/api/v1/dashboard?mode={mode}").get_json()
+def test_the_route_equals_todays_formula(mode, serving, runner_book, frozen_clock, logged_in,
+                                         monkeypatch):
+    body = _body_served_as(serving, mode, logged_in, monkeypatch)
     ref = _reference(mode)
     if mode == "all":
         assert body["today"]["realized"] == ref.pop("today")
