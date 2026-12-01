@@ -38,6 +38,7 @@ def etag_on(golden_seed, analytics_clock, logged_in, monkeypatch):
     monkeypatch.setattr(admin_snapshots, "SNAPSHOT_ROUTES",
                         admin_snapshots.SNAPSHOT_ROUTES | {"analytics.cancel_precision"})
     monkeypatch.setattr(pv, "CANCEL_PRECISION_PREBUILT", True)
+    monkeypatch.setattr(pv, "bars_kept", lambda: True)    # the refresher runs beside the admin
     single_flight.reset()
     cancel_precision.reset_memo()
     yield logged_in
@@ -150,6 +151,18 @@ def test_cancel_precision_outside_the_prebuilt_set_carries_no_tag(etag_on, monke
     monkeypatch.setattr(admin_snapshots, "SNAPSHOT_ROUTES",
                         admin_snapshots.SNAPSHOT_ROUTES - {"analytics.cancel_precision"})
     _untagged(etag_on.get("/api/v1/cancel-precision", headers={"If-None-Match": "*"}))
+
+
+def test_with_the_refresher_off_cancel_precision_is_todays_untagged_read(etag_on, monkeypatch):
+    """Final fix F7b: nothing rewrites the bars row then, so its view is treated as absent."""
+    monkeypatch.setattr(pv, "bars_kept", lambda: False)
+
+    def boom(*_a, **_kw):
+        raise AssertionError("a stored cancel-precision view was read with the refresher off")
+    monkeypatch.setattr(prebuilt_read, "admin_snapshot_repo", boom)
+    response = etag_on.get("/api/v1/cancel-precision", headers={"If-None-Match": "*"})
+    _untagged(response)
+    assert response.headers["Server-Timing"].endswith("view;desc=off")
 
 
 def test_etag_inputs_name_the_view_or_nothing(etag_on, admin_app):

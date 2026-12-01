@@ -19,6 +19,10 @@ its builder reads and a cost rank; `views()` lists them cheapest first:
 - cancel precision, only when V250-2b measured filled plans as quiet enough to
   snapshot (`CANCEL_PRECISION_PREBUILT`), reading plans, bars and account.
 
+A view reading `bars` is listed only while the refresher runs (`bars_kept`): only
+it rewrites the bars signature row, so with it off a stored body would keep serving
+old bars under a live-looking fingerprint (final fix F7b; Phase A serves instead).
+
 Only routes in `admin_snapshots.SNAPSHOT_ROUTES` are listed, and nothing when
 `ADMIN_PREBUILT_VIEWS` is off. Only the refresher writes these rows:
 `build_view` drops the FX memos (they may predate the fingerprint), then reads
@@ -120,8 +124,14 @@ def _ledger_views(route: str, day: dt.date) -> list[ViewSpec]:
     return out
 
 
+def bars_kept() -> bool:
+    """Whether the refresher keeps the bars signature row current (it polls only when on)."""
+    return admin_refresh.refresher_on()
+
+
 def views() -> list[ViewSpec]:
-    """Every prebuilt view, cheapest first; empty when the switch is off."""
+    """Every prebuilt view, cheapest first; empty when the switch is off, and without the
+    views reading bars while the refresher is off."""
     if not fingerprints.prebuilt_on():
         return []
     day = fx_convert.berlin_today()
@@ -132,7 +142,9 @@ def views() -> list[ViewSpec]:
         out.append(_spec("analytics.cancel_precision", "", {"plans", "bars", "account"},
                          _cancel_precision, 90, None))
     routes = admin_snapshots.SNAPSHOT_ROUTES
-    return sorted((s for s in out if s.route in routes), key=lambda s: s.cost_rank)
+    kept = bars_kept()
+    return sorted((s for s in out if s.route in routes and (kept or "bars" not in s.inputs)),
+                  key=lambda s: s.cost_rank)
 
 
 def view_for(route: str, *, scope: BookScope | None = None, variant: str = "") -> ViewSpec | None:
