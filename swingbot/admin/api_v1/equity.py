@@ -28,10 +28,14 @@ reads its trades past the v218 store snapshot (`store_snapshot.read_direct()`;
 the mtm build never reads it), so a write during a build can only make the
 stored series newer than its key, never older.
 `fill_flat(now)`, paging and `as_of` run per request after the memo.
-`ADMIN_PREBUILT_VIEWS=off` bypasses it (V250-18).
+`ADMIN_PREBUILT_VIEWS=off` bypasses it (V250-18), and so does a key that cannot be
+read (final fix F5: built and served as in Phase A, never a 500). The realized key
+stays on the trades version and generation: a banked leg's amount reads the open
+trade's `shares`, which the `open_trades` fingerprint does not cover.
 """
 from __future__ import annotations
 
+import logging
 import threading
 from collections import OrderedDict
 from datetime import datetime, timezone
@@ -43,11 +47,14 @@ from swingbot.core.analytics import fingerprints
 from swingbot.core.db.repositories.equity_samples import equity_samples_repo
 from swingbot.core.db.repositories.trades import trades_repo
 from swingbot.core.infra import store_generation, store_snapshot
+from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.tracking import equity, equity_candles
 
 from . import ApiError, api_v1, iso
 from .auth import require_auth
 from .read_scope import read_scope
+
+log = logging.getLogger(__name__)
 
 DEFAULT_LIMIT = 120
 MAX_LIMIT = 500
@@ -141,7 +148,11 @@ def _built_candles(tf: str, basis: str) -> list[dict]:
     build = _mtm if basis == "mtm" else _realized
     if not fingerprints.prebuilt_on():
         return build(tf)
-    key = _candle_memo_key(tf, basis)
+    try:
+        key = _candle_memo_key(tf, basis)
+    except Exception as exc:  # noqa: BLE001 - an unreadable key bypasses the memo, as Phase A serves
+        swallowed(log, "ops.admin.equity.candle_key", exc)
+        return build(tf)
     with _CANDLE_LOCK:
         hit = _CANDLE_MEMO.get(key)
         if hit is not None:                   # an empty series is a stored (), still a hit
