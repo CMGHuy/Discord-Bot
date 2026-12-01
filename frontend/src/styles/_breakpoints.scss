@@ -1,0 +1,26 @@
+// v252 §1.3: the only home of a breakpoint px value outside the two
+// CSS-only token partials. $sm..$xl equal BREAKPOINTS in
+// app/ui/breakpoints.ts; scss-foundation.spec.ts compiles and compares them.
+$sm: 640px;
+$md: 1024px;
+$lg: 1440px;
+$xl: 1920px;
+
+@mixin phone { @media (max-width: $sm - 1) { @content; } }                          // <= 639
+@mixin tablet-up { @media (min-width: $sm) { @content; } }                          // >= 640
+@mixin tablet-down { @media (max-width: $md - 1) { @content; } }                    // <= 1023
+@mixin desktop-up { @media (min-width: $md) { @content; } }                         // >= 1024
+@mixin touch { @media (pointer: coarse), (max-width: $md - 1) { @content; } }
+@mixin fine-desktop { @media (min-width: $md) and (pointer: fine) { @content; } }
+@mixin below-wide { @media (max-width: $lg - 1) { @content; } }                     // <= 1439
+@mixin wide { @media (min-width: $lg) { @content; } }                               // >= 1440
+@mixin below-xl { @media (max-width: $xl - 1) { @content; } }                       // <= 1919
+@mixin xl { @media (min-width: $xl) { @content; } }                                 // >= 1920
+
+// The five queries today's code uses that sit on no grid line (index
+// Handoff 5). Behaviour is kept as found; moving them is a later spec's call.
+@mixin no-hover { @media (hover: none) { @content; } }
+@mixin tablet-only { @media (min-width: $sm) and (max-width: $md - 1) { @content; } }
+@mixin tablet-landscape { @media (min-width: $sm) and (orientation: landscape) { @content; } }
+@mixin earnings-narrow { @media (max-width: 720px) { @content; } }                  // watchlist earnings calendar
+@mixin tape-narrow { @media (max-width: $sm) { @content; } }                        // tape: <= 640, one px past phone

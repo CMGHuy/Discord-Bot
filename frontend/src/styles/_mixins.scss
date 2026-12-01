@@ -1,0 +1,51 @@
+// v252 §1.3: declaration groups written once. Each compiles to exactly the
+// declarations it replaces (D4); scss-foundation.spec.ts pins every output.
+@use 'sass:list';
+
+// transition(color, background) -> color var(--transition), background var(--transition)
+@mixin transition($props...) {
+  @if list.length($props) == 0 {
+    @error 'transition: name at least one property';
+  }
+  $parts: ();
+  @each $prop in $props {
+    $parts: list.append($parts, $prop var(--transition), $separator: comma);
+  }
+  transition: $parts;
+}
+
+// Verbatim entries, for var(--dur-*), `linear` and mixed lists.
+@mixin transition-list($entries...) {
+  transition: list.join((), $entries, $separator: comma);
+}
+
+@mixin no-transition {
+  transition: none;
+}
+
+@mixin focus-ring {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+// The one way to cast a non-inset shadow outside the token partial.
+@mixin elevation($level) {
+  @if $level == overlay {
+    box-shadow: var(--shadow-overlay);
+  } @else if $level == panel {
+    box-shadow: var(--panel-shadow);
+  } @else {
+    @error 'elevation: unknown level #{$level} (overlay or panel)';
+  }
+}
+
+// Panel chrome. Padding only on request: today's .panel sets none (index Handoff 15).
+@mixin panel($pad: false) {
+  background: var(--panel-bg);
+  border: var(--panel-border);
+  border-radius: var(--panel-radius);
+  @include elevation(panel);
+  @if $pad {
+    padding: var(--panel-pad);
+  }
+}
