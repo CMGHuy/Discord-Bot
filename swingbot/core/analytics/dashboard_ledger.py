@@ -108,7 +108,9 @@ def chips_from_legs(legs: list[dict]) -> dict:
 
 
 def realized_closed(trades: list[dict]) -> dict:
-    """Realised P&L over the scoped closes (`_realized_parts`).
+    """Realised P&L over a list of realized parts (the admin `dashboard._realized_parts`
+    reference the tests compare with; the route reduces leg records with
+    `realized_from_legs` since v250 V250-10).
 
     **`active` and `today` are identical here, deliberately.** The only thing
     separating those two modes is whether still-open positions are included,
