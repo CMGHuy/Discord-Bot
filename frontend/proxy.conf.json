@@ -11,7 +11,7 @@
     "'works locally' bugs comes from.",
     "",
     "/static is proxied as well as /api because the SPA loads both vendored",
-    "fonts from Flask (see src/styles/fonts.css) rather than bundling them.",
+    "fonts from Flask (see src/styles/_fonts.scss) rather than bundling them.",
     "Without it, `ng serve` renders in the fallback system font and nobody",
     "notices until a screenshot looks wrong.",
     "",

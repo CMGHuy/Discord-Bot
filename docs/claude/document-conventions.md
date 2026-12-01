@@ -425,7 +425,7 @@ safe here rather than a gamble.
 The test for putting two tasks in one group is **both** of:
 
 1. **Disjoint files.** Not "different features" — different *files*. Two tasks
-   that both edit `tokens.css` are sequential however unrelated they sound.
+   that both edit `_tokens.scss` are sequential however unrelated they sound.
 2. **No contract dependency.** Neither task consumes a symbol, token, endpoint or
    type the other introduces. A task that adds `--control-h` and a task that
    consumes it are sequential even though they touch different files.
