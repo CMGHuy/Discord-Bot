@@ -89,6 +89,14 @@ def account_currency_code() -> str:
     return DEFAULT_ACCOUNT_CODE
 
 
+def reset_quote_memo() -> None:
+    """Forget every remembered quote code, known and unknown (v250 V250-12b: a prebuilt build
+    reads the store, never a memo older than its fingerprint). Every reader takes one .get,
+    so a clear from another thread never raises."""
+    _quote_codes.clear()
+    _unknown_until.clear()
+
+
 def quote_currency_code(ticker: str, *, fetch: bool = True) -> str | None:
     """The currency `ticker` is quoted in, as Yahoo reports it ('USD', 'EUR',
     'GBp'), or None. A known answer is remembered for the process; an
@@ -101,8 +109,9 @@ def quote_currency_code(ticker: str, *, fetch: bool = True) -> str | None:
         return None
     if spot_metals.is_spot_metal(key):
         return SPOT_METAL_QUOTE   # Yahoo has no currency for spot metals
-    if key in _quote_codes:
-        return _quote_codes[key]
+    known = _quote_codes.get(key)
+    if known is not None:
+        return known
     if not fetch:
         return _stored_code(key)
     try:
@@ -113,8 +122,9 @@ def quote_currency_code(ticker: str, *, fetch: bool = True) -> str | None:
         return None
     if not answered or not code:
         return None
-    _quote_codes[key] = str(code)
-    return _quote_codes[key]
+    known = str(code)
+    _quote_codes[key] = known
+    return known
 
 
 def _stored_code(key: str) -> str | None:
@@ -135,10 +145,11 @@ def stored_codes(keys: Iterable[str]) -> dict[str, str | None]:
     for key in dict.fromkeys(str(k or "").upper().strip() for k in keys):
         if not key:
             continue
+        known = _quote_codes.get(key)
         if spot_metals.is_spot_metal(key):
             out[key] = SPOT_METAL_QUOTE   # same rule as quote_currency_code
-        elif key in _quote_codes:
-            out[key] = _quote_codes[key]
+        elif known is not None:
+            out[key] = known
         elif _unknown_until.get(key, 0.0) > now:
             out[key] = None
         else:
@@ -159,8 +170,9 @@ def _ask_store(keys: list[str], now: float) -> dict[str, str | None]:
     for key in keys:
         row = rows.get(key)
         if row and row.get("outcome") == "known" and row.get("code"):
-            _quote_codes[key] = str(row["code"])
-            out[key] = _quote_codes[key]
+            code = str(row["code"])
+            _quote_codes[key] = code
+            out[key] = code
         else:
             _unknown_until[key] = now + UNKNOWN_MEMO_S
             out[key] = None

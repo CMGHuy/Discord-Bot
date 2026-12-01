@@ -257,3 +257,24 @@ def test_a_pence_quoted_ticker_converts_at_one_hundredth_of_the_pound(cache, mon
     code = fx.quote_currency_code("VOD.L")
     assert code == "GBp"
     assert fx.fx_rate(code, "EUR", date(2026, 10, 20)) == pytest.approx(0.0115)
+
+
+def test_reset_quote_memo_forgets_known_and_unknown_codes():
+    fx._quote_codes["AAPL"] = "USD"
+    fx._unknown_until["SAP.DE"] = float("inf")
+    fx.reset_quote_memo()
+    assert fx._quote_codes == {} and fx._unknown_until == {}
+
+
+def test_a_memo_cleared_between_check_and_read_never_raises(monkeypatch):
+    class Vanishing(dict):
+        def __contains__(self, key):          # "in" says yes, the entry is already gone
+            return True
+
+    class NoRows:
+        def get_many(self, keys):
+            return {}
+    monkeypatch.setattr(fx, "_quote_codes", Vanishing())
+    monkeypatch.setattr(fx, "quote_currency_repo", lambda: NoRows())
+    assert fx.stored_codes(["AAPL"]) == {"AAPL": None}
+    assert fx.quote_currency_code("MSFT", fetch=False) is None
