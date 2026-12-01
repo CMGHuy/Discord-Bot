@@ -179,12 +179,21 @@ def _cadence_now() -> float:
         return QUEUE_POLL_S
 
 
+def _inner_tick() -> None:
+    """v250: the prebuilt-view fingerprint poll, every QUEUE_POLL_S tick (spec B6, B7.5)."""
+    try:
+        snapshot_job.poll_prebuilt()
+    except Exception as exc:  # noqa: BLE001 - a failed poll retries on the next tick
+        swallowed(log, "ops.refresher.prebuilt_poll", exc, level=logging.WARNING)
+
+
 def _sleep_until_due(stop: threading.Event, started: float) -> None:
-    """Tick every ``QUEUE_POLL_S``: reload a changed .env, then return once the
-    queue has work or the (re-read) cadence has elapsed since ``started``."""
+    """Tick every ``QUEUE_POLL_S``: reload a changed .env, run the prebuilt poll, then
+    return once the queue has work or the (re-read) cadence has elapsed since ``started``."""
     while not stop.is_set():
         _wait(stop, QUEUE_POLL_S)
         _reload_if_env_changed()
+        _inner_tick()
         if _queue_pending() or time.monotonic() - started >= _cadence_now():
             return
 
