@@ -9,7 +9,8 @@ from tests.horizon_iteration import ROOT, offenders
 # 2w and never becomes anyone's "next horizon up"), and an analytics filter's
 # accepted values (a real 1w trade must be filterable once one exists).
 ALLOWED = {
-    ("swingbot/admin/api_v1/analytics.py", "order = {h: i for i, h in enumerate(HORIZONS)}"),
+    # v250 moved this body from the admin route into core/analytics/view_bodies.py.
+    ("swingbot/core/analytics/view_bodies.py", "order = {h: i for i, h in enumerate(HORIZONS)}"),
     ("swingbot/core/market/mtf.py", "_LADDER = list(HORIZONS.keys())"),
     ("swingbot/core/analytics/scope.py", 'horizon=_choice(args, "horizon", tuple(HORIZONS), None),'),
 }
