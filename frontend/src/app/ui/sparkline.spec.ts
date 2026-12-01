@@ -38,6 +38,7 @@ describe('Sparkline reads SVG_CHART_TOKENS (v246 §A3; v252: as the names they h
     const css = componentCss('app/ui/sparkline.ts');
     expect(src).toMatch(/import \{[^}]*SVG_CHART_TOKENS[^}]*\} from '\.\/chart\/chart-theme'/);
     expect(src).toMatch(/'\[style\.--chart-stroke-thin\]':\s*'chartStrokeThin'/);
+    expect(src).toMatch(/chartStrokeThin\s*=\s*SVG_CHART_TOKENS\.strokeWidthThin\b/);
     expect(css).toContain('stroke-width: var(--chart-stroke-thin);');
     expect(ruleBody(css, '.pos')).toBe(`stroke: var(${SVG_CHART_TOKENS.pos});`);
     expect(ruleBody(css, '.neg')).toBe(`stroke: var(${SVG_CHART_TOKENS.neg});`);
