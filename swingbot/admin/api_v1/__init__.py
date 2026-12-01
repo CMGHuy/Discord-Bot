@@ -79,11 +79,13 @@ class ApiError(Exception):
     return a Flask response, fail the same way handlers do.
     """
 
-    def __init__(self, code: str, message: str, status: int):
+    def __init__(self, code: str, message: str, status: int,
+                 headers: Mapping[str, str] | None = None):
         super().__init__(message)
         self.code = code
         self.message = message
         self.status = status
+        self.headers = dict(headers or {})
 
 
 def error(code: str, message: str, status: int):
@@ -220,7 +222,9 @@ def register(app) -> None:
 
     @app.errorhandler(ApiError)
     def _handle_api_error(exc: ApiError):
-        return error(exc.code, exc.message, exc.status)
+        response, status = error(exc.code, exc.message, exc.status)
+        response.headers.update(getattr(exc, "headers", None) or {})
+        return response, status
 
     @app.errorhandler(404)
     def _handle_not_found(exc):

@@ -5,9 +5,9 @@
 **Spec:** [2026-11-25-v250-admin-server-cost-and-prebuilt-views-design.md](../specs/2026-11-25-v250-admin-server-cost-and-prebuilt-views-design.md)
 **Index:** [2026-11-25-v250-admin-server-cost-and-prebuilt-views_0-index.md](2026-11-25-v250-admin-server-cost-and-prebuilt-views_0-index.md): Goal, Global Constraints, Parallelisation, the task ledger and the Handoff decisions live there and bind every task below.
 
-Tasks: V250-4 (a vectorised week-cluster bootstrap beside the old one; cancel-precision switches to it), V250-5 (variance-band's outer resamples and ExpR interval), V250-6 (single-flight around every analytics body build), V250-7 (the Phase A after-profile on production).
+Tasks: V250-4 (a vectorised week-cluster bootstrap beside the old one; cancel-precision switches to it), V250-5 (variance-band's outer resamples and ExpR interval, with deterministic tests; its distribution checks, spec gate and draw ladder are V250-5b in Part 2b), V250-6 (single-flight around every analytics body build; its review amendment's fix is V250-6b in Part 2c), V250-7 (the Phase A after-profile on production).
 
-V250-4..V250-6 run in the plan's worktree (`.claude/worktrees/<plan worktree>`), never the main tree; every command is run from that worktree's root. V250-7 runs after the controller has merged V250-1..V250-6 to `main`, pushed, watched CI to green and deployed Phase A (index Handoff 3, partner confirmed 2026-11-26): it only measures production and edits the spec.
+V250-4..V250-6 run in the plan's worktree (`.claude/worktrees/<plan worktree>`), never the main tree; every command is run from that worktree's root. V250-7 runs after the controller has merged V250-1..V250-6b to `main`, pushed, watched CI to green and deployed Phase A (index Handoff 3, partner confirmed 2026-11-26): it only measures production and edits the spec.
 
 Numbers quoted under **Why** come from a prototype run on 2026-11-26 against `main` (`48ca87c6`), in a scratch directory; they tell the implementer what the tests should see, not what to assert beyond the code below.
 
@@ -452,22 +452,33 @@ git commit -m "perf(v250): cancel-precision intervals on the vectorised week boo
 
 ### Task V250-5: Variance-band: vectorised outer resamples and ExpR interval
 
-**Model:** opus — rewrites a nested Monte Carlo loop whose main draw must stay bit-identical and whose band edges are judged against the old loop's noise.
+**Model:** opus — rewrites a nested Monte Carlo loop whose main draw must stay bit-identical and whose outer draws must keep the old loop's distribution.
 
 **Files:**
 - Modify: `swingbot/core/analytics/variance_band.py` (`OUTER_CHUNK`; `_lay_out` extracted from `sample_paths`; `_nested_picks`, `_chunk_p95s` new; `_outer_p95s` vectorised; `_mean_of` replaces `_mean_r`; `_expr_ci` on the new bootstrap)
-- Modify: `tests/analytics/frozen_book_v250.py` (append `frozen_closed_book`; V250-5 is its only consumer)
+- Modify: `tests/analytics/frozen_book_v250.py` (append `frozen_closed_book`; V250-5 and V250-5b are its only consumers)
 - Create: `tests/analytics/test_variance_band_resampling.py`
 
 **Interfaces:**
-- Consumes: V250-4's `stats.week_cluster_bootstrap_sums`, `stats.week_sums`, `tests/analytics/frozen_book_v250.{old_loop_spread, edge_misses}`; existing `variance_band.{sample_paths, _week_picks, path_longest_runs, path_max_drawdowns, horizon_band, variance_band, pool_trades, _usable, close_days, week_blocks, _r_items, BAND_HORIZONS, OUTSIDE_PCT, EXPR_RESAMPLES, EXPR_CI_PCT}`.
-- Produces: `OUTER_CHUNK = 25`; `_outer_p95s(blocks, h, outer, outer_paths, rng, *, chunk: int = OUTER_CHUNK) -> tuple[np.ndarray, np.ndarray]`; `_lay_out(lengths, starts, flat, picks, h) -> np.ndarray`; `frozen_closed_book() -> list[dict]`. Nothing outside this module calls the private names (`git grep` on `main`).
+- Consumes: V250-4's `stats.week_cluster_bootstrap_sums`, `stats.week_sums`; existing `variance_band.{sample_paths, _week_picks, path_longest_runs, path_max_drawdowns, horizon_band, variance_band, pool_trades, _usable, close_days, week_blocks, _r_items, BAND_HORIZONS, OUTSIDE_PCT, EXPR_RESAMPLES, EXPR_CI_PCT}`.
+- Produces: `OUTER_CHUNK = 25`; `_outer_p95s(blocks, h, outer, outer_paths, rng, *, chunk: int = OUTER_CHUNK) -> tuple[np.ndarray, np.ndarray]`; `_lay_out(lengths, starts, flat, picks, h) -> np.ndarray`; `_nested_picks(lengths, h, sets, n_paths, rng) -> np.ndarray`; `_chunk_p95s(lengths, starts, flat, h, size, outer_paths, rng)`; `frozen_closed_book(book_r: tuple[float, ...] = _BOOK_R) -> list[dict]`; in the test module `_FAST`, `_old_outer_p95s`, `_blocks()` (V250-5b appends to that file). Nothing outside this module calls the private names (`git grep` on `main`).
 
-Why: spec § A3, § B7.2. `variance_band` is already numpy apart from `_outer_p95s` (200 iterations per horizon, each a 1,000-path `sample_paths`) and `_expr_ci` (a 10,000-iteration Python loop). Chunks of `OUTER_CHUNK` resampled week sets are drawn at once: an inner path of one set picks week indices uniformly from that set's row, which is the old distribution exactly; only the random stream differs. `horizon_band` still draws the main paths first from its own `default_rng(seed)`, and `sample_paths` keeps its body through `_lay_out`, so `p80`/`p95` and every non-band field stay byte-identical; only `p95_lo`/`p95_hi` and `expr.ci` (`BAND_EDGE_POINTERS`) may move. Prototype (2026-11-26, the frozen book below): whole band 3.71 s to 2.74 s locally (production is measured in V250-7); `expr.ci` equal to the old one; over 12 seeds the outer means agree (largest z 1.94); every edge within the spec tolerance at the production sizes. Of six natural book variants tried, two met the five-seed rule and four missed it on one edge with matching distributions: the rule is tight for p95-of-p95 noise, so the distribution test below is the correctness evidence and the tolerance test is the spec's gate (OPEN for the controller).
+Why: spec § A3, § B7.2. `variance_band` is already numpy apart from `_outer_p95s` (200 iterations per horizon, each a 1,000-path `sample_paths`) and `_expr_ci` (a 10,000-iteration Python loop). Chunks of `OUTER_CHUNK` resampled week sets are drawn at once: an inner path of one set picks week indices uniformly from that set's row, which is the old distribution exactly; only the random stream differs. `horizon_band` still draws the main paths first from its own `default_rng(seed)`, and `sample_paths` keeps its body through `_lay_out`, so `p80`/`p95` and every non-band field stay byte-identical; only `p95_lo`/`p95_hi` and `expr.ci` (`BAND_EDGE_POINTERS`) may move. Prototype (2026-11-26, the frozen book below): whole band 3.71 s to 2.74 s locally (production is measured in V250-7); `expr.ci` equal to the old one.
+
+**Review amendment (quant-engineer panel, 2026-11-30).** No flaw in the code, weak evidence; the partner chose "strengthen the tests" and kept the speed-up, the tolerance numbers and the pinned book. The task was split (20 KB cap): V250-5 builds the code with deterministic tests, V250-5b (part `_2b`) proves the distribution, runs the spec gate and the ladder.
+
+1. The claim that "4 of 6 natural book variants" missed the five-seed rule recorded no variants, parameters or command and is withdrawn. V250-5b's `pass_rate()` measures the pinned book over 30 call-site seeds; its result goes in V250-5b's commit message. The tolerance test is the spec gate on one pinned book, not correctness evidence (V250-5b, V250-7).
+2. Deterministic tests (Step 2 here): each `_nested_picks` row draws only from `sets[row // n_paths]` and covers `h`; the sets within a chunk differ and none is the unresampled book; for fixed picks `_lay_out` equals the picked `blocks[i]` concatenated; each chunk p95 equals the per-set computation on that set's rows. V250-5b replaces the mean-only distribution test with mean, sd, p10 and p90 of the outer p95s plus the reported edges' seed-to-seed spread, and requires it to reject two mutants: one week set shared by a chunk's draws, and no outer resampling.
+3. The 2x/4x ladder (V250-5b): the raised `outer` reaches the new call in the tolerance test explicitly; reference and five-seed spread stay at `outer=200`; a raise also meets the 5 s CPU bound of `tests/analytics/test_variance_band_assembly.py:258`.
+4. Deterministic (here) and distribution (V250-5b Step 3) checks pass before any rung; every rung's edges and misses go in V250-5b's commit message.
+5. `expr.ci` gets an exact old-vs-new case on a book whose interval straddles zero; `ci` drives `not_positive`, the Discord caveat (`swingbot/commands/scanning/book_status.py:62`, the band computed at `:108`).
+6. The `OUTER_CHUNK` comment says it is part of the random stream, frozen with the seed.
+
+Checked on a scratch copy of the Step 4 code (2026-11-30): every test below passes; the straddle book gives `ci` [-0.012, 0.062] old and new with ExpR 0.025.
 
 - [ ] **Step 1: Add the frozen closed book**
 
-Append to `tests/analytics/frozen_book_v250.py` (it already imports `datetime as dt`):
+Append to `tests/analytics/frozen_book_v250.py` (it already imports `datetime as dt`). The default `book_r` is the pinned book; never change it:
 
 ```python
 _BOOK_R = (2.0, 1.5, 0.5, 0.0, -0.3, -1.0, -1.0, -1.0, 1.0, -0.5, 3.0, -1.0)
@@ -481,14 +492,15 @@ def _closed(index: int, day: dt.date, r: float) -> dict:
             "plan_id": f"p{index}", "shares": 10.0, "horizon_key": "4w", "ledger": "main"}
 
 
-def frozen_closed_book() -> list[dict]:
+def frozen_closed_book(book_r: tuple[float, ...] = _BOOK_R) -> list[dict]:
     """300 closed trades on 225 weekdays from Mon 2025-06-02 (45 ISO weeks): one trade a
-    weekday, two on every third. Every trade has a plan_id, so variance_band pools "v2"."""
+    weekday, two on every third, R cycling through ``book_r``. Every trade has a plan_id,
+    so variance_band pools "v2"."""
     out, day, weekday = [], dt.date(2025, 6, 2), 0
     while len(out) < 300:
         if day.weekday() < 5:
             for k in range(1 + (weekday % 3 == 0)):
-                out.append(_closed(len(out), day, _BOOK_R[(weekday * 7 + k * 7) % len(_BOOK_R)]))
+                out.append(_closed(len(out), day, book_r[(weekday * 7 + k * 7) % len(book_r)]))
             weekday += 1
         day += dt.timedelta(days=1)
     return out
@@ -501,7 +513,8 @@ Create `tests/analytics/test_variance_band_resampling.py`:
 ```python
 """v250 V250-5 (spec § A3, § B6 Resampling): variance-band's outer resamples run in chunks
 and its ExpR interval on week_cluster_bootstrap_sums. The main draw and every non-band
-field stay byte-identical; band edges stay within the spec tolerance of the old loop."""
+field stay byte-identical; each chunk resamples its own week sets (V250-5b adds the
+distribution and mutation checks and the spec tolerance gate on the pinned book)."""
 import copy
 
 import numpy as np
@@ -509,7 +522,7 @@ import pytest
 
 from swingbot.core.analytics import variance_band as vb
 from swingbot.core.backtesting.instrument import stats
-from tests.analytics.frozen_book_v250 import edge_misses, frozen_closed_book, old_loop_spread
+from tests.analytics.frozen_book_v250 import frozen_closed_book
 
 _FAST = {"paths": 2000, "outer": 40, "outer_paths": 300}
 
@@ -560,8 +573,9 @@ def _blocks():
     return vb.week_blocks(vb.close_days(pool))
 
 
-def _edges(band: dict) -> list[float]:
-    return [band[k][q] for k in ("run", "drawdown") for q in ("p95_lo", "p95_hi")]
+def _layout(blocks):
+    lengths = np.array([len(block) for block in blocks])
+    return lengths, np.cumsum(lengths) - lengths, np.concatenate(blocks)
 
 
 def _strip_edges(band: dict) -> dict:
@@ -591,32 +605,53 @@ def test_everything_but_the_band_edges_is_byte_identical(monkeypatch):
     assert new["expr"]["ci"] == old["expr"]["ci"], "same pick matrix: index Handoff 4"
 
 
-@pytest.mark.parametrize("h", vb.BAND_HORIZONS)
-def test_outer_draws_match_the_old_distribution(h):
-    """Twelve seeds a side: the mean outer p95 run and drawdown agree within 4 standard errors."""
+def test_expr_ci_is_exactly_old_on_a_book_whose_interval_straddles_zero():
+    """ci drives not_positive and the Discord caveat (commands/scanning/book_status.py)."""
+    book = frozen_closed_book((1.05, -1.0))
+    pool, _name = vb.pool_trades(vb._usable(book))
+    ci = vb._expr_ci(pool)
+    assert ci == _old_expr_ci(pool) and ci[0] <= 0 <= ci[1], ci
+    expr = vb.variance_band(book, **_FAST)["expr"]
+    assert expr["value"] > 0 and expr["not_positive"] is True, expr
+
+
+def test_nested_picks_stay_in_their_own_set_and_cover_h():
+    lengths, _starts, _flat = _layout(_blocks())
+    sets = np.random.default_rng(5).integers(0, len(lengths), size=(3, len(lengths)))
+    for h in vb.BAND_HORIZONS:
+        picks = vb._nested_picks(lengths, h, sets, 50, np.random.default_rng(h))
+        assert picks.shape[0] == 150 and (lengths[picks].sum(axis=1) >= h).all()
+        for row, pick in enumerate(picks):
+            assert set(pick.tolist()) <= set(sets[row // 50].tolist()), row
+
+
+def test_every_outer_draw_of_a_chunk_has_its_own_resampled_set(monkeypatch):
+    seen, real = [], vb._nested_picks
+    monkeypatch.setattr(vb, "_nested_picks", lambda lengths, h, sets, n, rng:
+                        seen.append(sets) or real(lengths, h, sets, n, rng))
+    vb._outer_p95s(_blocks(), 20, 30, 50, np.random.default_rng(1), chunk=25)
+    assert [len(sets) for sets in seen] == [25, 5]
+    for sets in seen:
+        assert len({row.tobytes() for row in sets}) == len(sets), "a set is shared"
+        assert not (sets == np.arange(sets.shape[1])).all(axis=1).any(), "a set is not resampled"
+
+
+def test_lay_out_concatenates_the_picked_weeks():
     blocks = _blocks()
-
-    def means(fn):
-        out = [fn(blocks, h, 40, 300, np.random.default_rng(seed)) for seed in range(12)]
-        return np.array([[runs.mean(), dds.mean()] for runs, dds in out])
-
-    old, new = means(_old_outer_p95s), means(vb._outer_p95s)
-    se = np.sqrt(old.var(axis=0, ddof=1) / 12 + new.var(axis=0, ddof=1) / 12)
-    z = np.abs(old.mean(axis=0) - new.mean(axis=0)) / se
-    assert (z < 4).all(), z
+    picks = np.random.default_rng(9).integers(0, len(blocks), size=(20, 12))
+    out = vb._lay_out(*_layout(blocks), picks, 20)
+    for row, pick in zip(out, picks):
+        np.testing.assert_array_equal(row, np.concatenate([blocks[i] for i in pick])[:20])
 
 
-@pytest.mark.slow
-@pytest.mark.parametrize("h", vb.BAND_HORIZONS)
-def test_band_edges_within_the_spec_tolerance(h, monkeypatch):
-    """Production sizes, the call site's seed; the old loop's five-seed spread (spec § B6)."""
-    blocks = _blocks()
-    new = _edges(vb.horizon_band(blocks, h))
-    monkeypatch.setattr(vb, "_outer_p95s", _old_outer_p95s)
-    ref = _edges(vb.horizon_band(blocks, h))
-    spread = old_loop_spread(lambda seed: _edges(vb.horizon_band(blocks, h, seed=seed)))
-    widths = [ref[1] - ref[0]] * 2 + [ref[3] - ref[2]] * 2
-    assert edge_misses(new, ref, spread, widths) == [], (new, ref, spread)
+def test_each_chunk_p95_is_computed_on_its_own_sets_rows(monkeypatch):
+    laid, real = [], vb._lay_out
+    monkeypatch.setattr(vb, "_lay_out", lambda *args: laid.append(real(*args)) or laid[-1])
+    runs, dds = vb._chunk_p95s(*_layout(_blocks()), 20, 4, 60, np.random.default_rng(2))
+    for k in range(4):
+        rows = laid[0][k * 60:(k + 1) * 60]
+        assert runs[k] == np.percentile(vb.path_longest_runs(rows), vb.OUTSIDE_PCT, method="higher")
+        assert dds[k] == np.percentile(vb.path_max_drawdowns(rows), vb.OUTSIDE_PCT)
 
 
 def test_a_partial_last_chunk_and_a_repeat_seed():
@@ -639,14 +674,14 @@ def test_the_band_leaves_the_global_generator_alone():
 - [ ] **Step 3: Run them to see them fail**
 
 Run: `python -m pytest tests/analytics/test_variance_band_resampling.py -n 0 -q`
-Expected: FAIL — `test_a_partial_last_chunk_and_a_repeat_seed` (`TypeError: unexpected keyword argument 'chunk'`). The byte-identity and distribution tests may already pass on the old code; they are the guards for Step 4.
+Expected: FAIL — the four deterministic tests (`AttributeError`: no `_nested_picks`, `_lay_out` or `_chunk_p95s` yet) and `test_a_partial_last_chunk_and_a_repeat_seed` (`TypeError: unexpected keyword argument 'chunk'`). The byte-identity and straddle tests pass on the old code (old against old); they are the guards for Step 4.
 
 - [ ] **Step 4: Implement**
 
 In `swingbot/core/analytics/variance_band.py` add below `OUTER_PATHS = 1_000 ...`:
 
 ```python
-OUTER_CHUNK = 25                  # v250: outer resamples drawn per vectorised batch
+OUTER_CHUNK = 25                  # v250: outer sets per vectorised batch; part of the random stream, frozen with the seed
 ```
 
 Replace the body of `sample_paths` (signature and docstring unchanged) and add `_lay_out` above it:
@@ -736,10 +771,10 @@ def _expr_ci(pool: list[dict]) -> list[float] | None:
     return [round(float(lo), 3), round(float(hi), 3)]
 ```
 
-- [ ] **Step 5: Run the tests, slow tier included**
+- [ ] **Step 5: Run the deterministic tests**
 
-Run: `python -m pytest tests/analytics/test_variance_band_resampling.py -n 0 -q -m "slow or not slow"`
-Expected: PASS (the slow tolerance pair takes about 20 s). If `test_band_edges_within_the_spec_tolerance` misses an edge, follow spec § A3 and nothing else: retry with that call site's `outer` raised to 2×, then 4× (`OUTER_RESAMPLES` stays; pass the raised count from `variance_band`'s default), keeping a raise only if one timed run of the whole band (`time.perf_counter`, same machine, old vs new) is still faster than the old loop. If none qualifies, restore the old `_outer_p95s` loop body (keep `_lay_out` and the `_expr_ci` switch), delete `test_a_partial_last_chunk_and_a_repeat_seed`, and name the miss and timings in the commit message for V250-7 to record. Never widen the tolerance or change the frozen book.
+Run: `python -m pytest tests/analytics/test_variance_band_resampling.py -n 0 -q`
+Expected: PASS, all 9. They are correctness evidence and gate V250-5b's ladder: a failure is a Step 4 bug, never grounds to change a test or a book. The spec tolerance gate, the distribution and mutation checks and the draw ladder are V250-5b's; this task adds none of them.
 
 - [ ] **Step 6: Prove nothing else moved**
 
@@ -760,7 +795,7 @@ Run: `python scripts/dev/complexity_gate.py` — Expected: pass; the four new he
 
 ```bash
 git add tests/analytics/frozen_book_v250.py tests/analytics/test_variance_band_resampling.py
-git commit -m "test(v250): variance-band resampling guards on a frozen book (V250-5)"
+git commit -m "test(v250): variance-band resampling: byte identity and deterministic checks (V250-5)"
 git add swingbot/core/analytics/variance_band.py
 git commit -m "perf(v250): variance-band outer resamples in chunks, ExpR interval vectorised (V250-5)"
 ```
@@ -786,6 +821,14 @@ git commit -m "perf(v250): variance-band outer resamples in chunks, ExpR interva
   - Decorator order on every analytics route, final for later parts: `@api_v1.route` / `@require_auth` / (`@conditional`, V250-17) / `@single_flight.flight` / `@read_scope`. A stored-view hit (V250-15) therefore also passes through the flight, which only coalesces it.
 
 Why: spec § A4, § B6 (Load and rollback), § B7.12. A page boot fires several identical cold builds and every one computes; cancel-precision's memo has the same race. `/risk`'s `_cached` retries after a leader's failure and has no bound, so the primitive is new: the leader holds one of two build slots, waiters block on an event, a failure is shared and never cached, and a finished flight is forgotten at once (coalescing, not a cache). Wrapping the whole view keeps every route body untouched (`analytics_by_dimension` stays 33 in the complexity baseline); waiters skip the view, so they open no read scope and load nothing.
+
+**Review amendment (V250-6 task review, 2026-11-30).** The steps below are implemented and reviewed (`5aa098d7`). The review found two gaps the design above shares, and the partner chose "Fix both now", before the Phase A deploy. The fix passed this task's 20 KB cap and Part 2's 1500 lines, so it is a separate task, **V250-6b** (part `_2c`), dispatched next; this task is not re-run.
+
+1. *Held requests are capped, not only builds.* A leader queued for a build slot and every waiter block a request thread for up to `WAIT_S`, so eight cold requests could hold all eight ordinary threads. V250-6b adds `MAX_HELD_REQUESTS = 7` (builders, slot-waiters and waiters together) and answers the next request 503 `busy`, `Retry-After: 5`, at once, with no held count leaked on any exit path. Seven is the most single-flight GETs one cold page load or tab switch fires (Analytics → Attribution) and leaves one of the eight request threads free.
+2. *A forced-fresh request builds alone.* `request_key()` gains the `#fresh` suffix for `X-Swingbot-Fresh: 1`, moved forward from V250-15 (index Handoff 16, 21, 23).
+3. *Two test strengthenings:* `MAX_COLD_BUILDS` failing builds then a successful run (slot release stays in `finally`), and two waiters whose results are distinct objects (the `deepcopy` in `_wait`).
+
+The Produces list above stays true; V250-6b adds `MAX_HELD_REQUESTS = 7` and `held() -> int`.
 
 - [ ] **Step 1: Sync the local replica**
 
@@ -1191,7 +1234,7 @@ git commit -m "perf(v250): every analytics body build and cancel-precision run s
 - Local only, never committed (`logs/` is git-ignored): `logs/v250-profile/after.md`, `logs/v250-profile/compare.py`, `logs/v250-profile/profile_route.py`, `logs/v250-profile/profile-<name>.txt`
 
 **Interfaces:**
-- Consumes: V250-2's `scripts/ops/admin_endpoint_timing.py` (`--set all --runs 3`, summary header `| Endpoint | Runs | median ms | median app ms | median statements | Bytes | view |`) and the spec's `### Before` table; V250-4..V250-6 deployed.
+- Consumes: V250-2's `scripts/ops/admin_endpoint_timing.py` (`--set all --runs 3`, summary header `| Endpoint | Runs | median ms | median app ms | median statements | Bytes | view |`) and the spec's `### Before` table; V250-4..V250-6 (with V250-5b) deployed.
 - Produces: the spec line `phase A deployed: <sha>`; per-endpoint before/after medians and Goal 2 verdicts, which V250-19 and v249 re-baseline against.
 
 Why: spec § A5 and Goal 2 (a target, not a gate: Phase B proceeds either way, and a miss is recorded with its profile). Partner decision 2026-11-26 (index Handoff 3): Phase A deploys on its own, so these numbers are production numbers of the deployed Phase A. This task starts only after the controller has merged V250-1..V250-6 to `main`, pushed, watched CI to green and deployed; it runs in the plan's worktree after that worktree is brought level with `main`. Production access is read-only, through `scripts/ops/ssh-hetzner.sh` only.
@@ -1339,7 +1382,9 @@ phase A deployed: <12-hex sha of the admin image>
 <per missed endpoint: name, after median, and the five functions with the largest cumulative time from profile-<name>.txt, one line each (function, cumulative s, calls); or "none">
 ```
 
-If V250-5 kept the old `_outer_p95s` loop (its commit message says so), add one line under `### Misses`: `variance-band outer loop kept: <the reason and timings from the V250-5 commit message>`.
+Add one line under `### After`, from V250-5b's commit message: `variance-band tolerance test: the spec § B6 gate on one pinned book, not correctness evidence (correctness: V250-5's deterministic tests, V250-5b's distribution and mutation checks); pass rate over 30 call-site seeds h20 <..> h50 <..> both <..>; kept rung x<1|2|4> | old loop`.
+
+If V250-5b kept the old `_outer_p95s` loop (its commit message says so), add one line under `### Misses`: `variance-band outer loop kept: <the reason and timings from the V250-5b commit message>`.
 
 - [ ] **Step 6: Commit (on the plan's worktree branch; the controller reviews and merges)**
 

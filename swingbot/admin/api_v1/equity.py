@@ -30,6 +30,7 @@ from swingbot.core.tracking import equity, equity_candles
 
 from . import ApiError, api_v1, iso
 from .auth import require_auth
+from .read_scope import read_scope
 
 DEFAULT_LIMIT = 120
 MAX_LIMIT = 500
@@ -101,6 +102,7 @@ def _realized(tf: str) -> list[dict]:
 
 @api_v1.route("/equity/candles", methods=["GET"])
 @require_auth
+@read_scope
 def equity_candles_view():
     tf = _choice("tf", equity_candles.TIMEFRAMES, "1D")
     basis = _choice("basis", BASES, "mtm")

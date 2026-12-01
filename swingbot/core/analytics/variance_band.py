@@ -42,6 +42,8 @@ ROUGH_PCT = 80
 OUTSIDE_PCT = 95
 OUTER_RESAMPLES = 200
 OUTER_PATHS = 1_000               # inner paths per outer resample (plan choice)
+OUTER_CHUNK = 25                  # v250: outer sets per vectorised batch; part of the random stream, frozen with the seed
+OUTER_FACTOR = 1                  # v250 spec § A3 ladder: 1, 2 or 4 x OUTER_RESAMPLES outer draws (V250-5b)
 CI_PCT = (10, 90)
 EXPR_RESAMPLES = 10_000
 EXPR_CI_PCT = (2.5, 97.5)
@@ -182,6 +184,21 @@ def _week_picks(lengths: np.ndarray, h: int, n_paths: int,
     return picks
 
 
+def _lay_out(lengths: np.ndarray, starts: np.ndarray, flat: np.ndarray,
+             picks: np.ndarray, h: int) -> np.ndarray:
+    """The first ``h`` days of each row of ``picks`` (week indices into the blocks
+    behind ``flat``), every picked week laid end to end."""
+    pick_lens = lengths[picks]
+    seg_lens = pick_lens.ravel()
+    seg_offsets = np.cumsum(seg_lens) - seg_lens
+    day_index = (np.repeat(starts[picks].ravel() - seg_offsets, seg_lens)
+                 + np.arange(int(seg_lens.sum())))
+    row_lens = pick_lens.sum(axis=1)
+    row_starts = np.cumsum(row_lens) - row_lens
+    take = row_starts[:, None] + np.arange(h)[None, :]
+    return flat[day_index[take]]
+
+
 def sample_paths(blocks: list[np.ndarray], h: int, n_paths: int,
                  rng: np.random.Generator) -> np.ndarray:
     """``n_paths`` paths of ``h`` close days, each whole weeks drawn with
@@ -192,16 +209,7 @@ def sample_paths(blocks: list[np.ndarray], h: int, n_paths: int,
     lengths = np.array([len(block) for block in blocks])
     starts = np.cumsum(lengths) - lengths
     flat = np.concatenate(blocks)
-    picks = _week_picks(lengths, h, n_paths, rng)
-    pick_lens = lengths[picks]
-    seg_lens = pick_lens.ravel()
-    seg_offsets = np.cumsum(seg_lens) - seg_lens
-    day_index = (np.repeat(starts[picks].ravel() - seg_offsets, seg_lens)
-                 + np.arange(int(seg_lens.sum())))
-    row_lens = pick_lens.sum(axis=1)
-    row_starts = np.cumsum(row_lens) - row_lens
-    take = row_starts[:, None] + np.arange(h)[None, :]
-    return flat[day_index[take]]
+    return _lay_out(lengths, starts, flat, _week_picks(lengths, h, n_paths, rng), h)
 
 
 def path_longest_runs(paths: np.ndarray) -> np.ndarray:
@@ -238,21 +246,47 @@ def _quantiles(values, outer_p95s, q) -> dict:
             "p95_lo": q(outer_p95s, CI_PCT[0]), "p95_hi": q(outer_p95s, CI_PCT[1])}
 
 
-def _outer_p95s(blocks: list[np.ndarray], h: int, outer: int, outer_paths: int,
+def _nested_picks(lengths: np.ndarray, h: int, sets: np.ndarray, n_paths: int,
+                  rng: np.random.Generator) -> np.ndarray:
+    """``n_paths`` rows of week indices per resampled week set (a row of ``sets``),
+    each index drawn uniformly from its set, wide enough to cover ``h`` days."""
+    width = int(np.ceil(1.5 * h / lengths.mean())) + 2
+    rows = np.repeat(np.arange(len(sets)), n_paths)[:, None]
+    picks = sets[rows, rng.integers(0, sets.shape[1], size=(len(rows), width))]
+    while (lengths[picks].sum(axis=1) < h).any():
+        more = sets[rows, rng.integers(0, sets.shape[1], size=(len(rows), width))]
+        picks = np.hstack([picks, more])
+    return picks
+
+
+def _chunk_p95s(lengths: np.ndarray, starts: np.ndarray, flat: np.ndarray, h: int,
+                size: int, outer_paths: int,
                 rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
-    """p95 run and p95 drawdown of ``outer`` resampled week sets."""
-    runs, drawdowns = [], []
-    for _ in range(outer):
-        picks = rng.integers(0, len(blocks), size=len(blocks))
-        inner = sample_paths([blocks[i] for i in picks], h, outer_paths, rng)
-        runs.append(np.percentile(path_longest_runs(inner), OUTSIDE_PCT,
-                                  method="higher"))
-        drawdowns.append(np.percentile(path_max_drawdowns(inner), OUTSIDE_PCT))
-    return np.asarray(runs), np.asarray(drawdowns)
+    """p95 run and p95 drawdown of ``size`` resampled week sets, in one batch."""
+    sets = rng.integers(0, len(lengths), size=(size, len(lengths)))
+    paths = _lay_out(lengths, starts, flat, _nested_picks(lengths, h, sets, outer_paths, rng), h)
+    runs = path_longest_runs(paths).reshape(size, outer_paths)
+    drawdowns = path_max_drawdowns(paths).reshape(size, outer_paths)
+    return (np.percentile(runs, OUTSIDE_PCT, axis=1, method="higher"),
+            np.percentile(drawdowns, OUTSIDE_PCT, axis=1))
+
+
+def _outer_p95s(blocks: list[np.ndarray], h: int, outer: int, outer_paths: int,
+                rng: np.random.Generator, *,
+                chunk: int = OUTER_CHUNK) -> tuple[np.ndarray, np.ndarray]:
+    """p95 run and p95 drawdown of ``outer`` resampled week sets, ``chunk`` sets per
+    vectorised batch (v250; the old one-set loop had the same distribution)."""
+    lengths = np.array([len(block) for block in blocks])
+    starts = np.cumsum(lengths) - lengths
+    flat = np.concatenate(blocks)
+    parts = [_chunk_p95s(lengths, starts, flat, h, min(chunk, outer - first), outer_paths, rng)
+             for first in range(0, outer, chunk)]
+    return (np.concatenate([runs for runs, _ in parts]),
+            np.concatenate([dds for _, dds in parts]))
 
 
 def horizon_band(blocks: list[np.ndarray], h: int, *, paths: int = PATHS,
-                 outer: int = OUTER_RESAMPLES, outer_paths: int = OUTER_PATHS,
+                 outer: int = OUTER_RESAMPLES * OUTER_FACTOR, outer_paths: int = OUTER_PATHS,
                  seed: int = SEED) -> dict:
     """The band for one horizon: p80/p95 of the longest losing run and of the
     maximum drawdown over ``h`` close days, with p95's own uncertainty.
@@ -273,7 +307,7 @@ def horizon_band(blocks: list[np.ndarray], h: int, *, paths: int = PATHS,
 
 
 class _RItem(NamedTuple):
-    """A trade as ``stats.week_cluster_bootstrap`` sees it: week of the close."""
+    """A trade as the week bootstrap sees it: week of the close."""
 
     entry_date: str
     r: float
@@ -314,10 +348,9 @@ def composition(closed: list[dict]) -> dict:
     return {"days_by_era": days_by_era, "trades_by_horizon": dict(sorted(horizons.items()))}
 
 
-def _mean_r(draw: list, _component=()) -> float | None:
-    if not draw:
-        return None
-    return sum(item.r for item in draw) / len(draw)
+def _mean_of(totals: np.ndarray) -> np.ndarray:
+    """Mean R per draw from (trade count, R sum) totals."""
+    return totals[:, 1] / totals[:, 0]
 
 
 def _r_items(pool: list[dict]) -> list[_RItem]:
@@ -332,10 +365,11 @@ def _r_items(pool: list[dict]) -> list[_RItem]:
 
 
 def _expr_ci(pool: list[dict]) -> list[float] | None:
-    """EXPR_CI_PCT interval of mean R, resampling weeks of the close date."""
-    draws = stats.week_cluster_bootstrap(_r_items(pool), (), _mean_r,
-                                         n_resamples=EXPR_RESAMPLES,
-                                         seed=stats.WEEK_BOOTSTRAP_SEED)
+    """EXPR_CI_PCT interval of mean R, resampling weeks of the close date (v250:
+    week_cluster_bootstrap_sums, the old loop's pick matrix and seed)."""
+    sums = stats.week_sums(_r_items(pool), lambda item: (1.0, item.r))
+    draws = stats.week_cluster_bootstrap_sums(sums, _mean_of, n_resamples=EXPR_RESAMPLES,
+                                              seed=stats.WEEK_BOOTSTRAP_SEED)
     if draws.size == 0:
         return None
     lo, hi = np.percentile(draws, EXPR_CI_PCT)
@@ -399,7 +433,7 @@ def _horizon_entry(blocks: list[np.ndarray], h: int, n_days: int,
 
 
 def variance_band(closed: list[dict], *, paths: int = PATHS,
-                  outer: int = OUTER_RESAMPLES,
+                  outer: int = OUTER_RESAMPLES * OUTER_FACTOR,
                   outer_paths: int = OUTER_PATHS) -> Band:
     """The whole-book band, or ``insufficient`` below the floor.
 

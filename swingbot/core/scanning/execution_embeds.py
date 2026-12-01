@@ -13,7 +13,7 @@ import discord
 from swingbot import config
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core import presentation as ui
-from swingbot.core.presentation import kinds
+from swingbot.core.presentation import kinds, tokens
 from swingbot.core.presentation.instructions import (CLOSE_AT_MARKET, DO_NOT_PLACE, Instruction,
                                                      Money, block_warnings, instruction_for,
                                                      money_from, ticket_for, total_r)
@@ -51,12 +51,32 @@ def _result_detail(kind: Kind, r: float | None) -> str:
     return kinds.outcome_detail(kinds.outcome_for_r(r), r)
 
 
+#: Closes of a filled trade: their title leads with the outcome icon and
+#: carries R and the settled money (partner, 2026-11-30).
+_TRADE_CLOSE_KINDS = frozenset({Kind.EXITED, Kind.CLOSE_AT_MARKET})
+
+
+def _settled_money(money: Money | None) -> str | None:
+    if money is None or money.realized_amount is None:
+        return None
+    return tokens.fmt_money(money.realized_amount, money.currency)
+
+
+def _title_parts(kind: Kind, r: float | None, money: Money | None) -> tuple[str, str | None]:
+    """(detail, icon) for the title and push line. A trade close with an R
+    reads ``💰 ... · WIN +1.8R · +€35.31``; everything else is unchanged."""
+    if kind in _TRADE_CLOSE_KINDS and r is not None:
+        outcome = kinds.outcome_for_r(r)
+        return kinds.closed_detail(outcome, r, _settled_money(money)), kinds.outcome_badge(outcome)
+    return (_result_detail(kind, r) if kind.family is Family.RESULT else ""), None
+
+
 def render(instruction: Instruction, kind: Kind, *, block: str | None = None,
-           r: float | None = None) -> discord.Embed:
+           r: float | None = None, money: Money | None = None) -> discord.Embed:
     """Registry title and push line; body = ANSI block (if any), warnings,
     bold headline, instruction lines."""
-    detail = _result_detail(kind, r) if kind.family is Family.RESULT else ""
-    embed = ui.push_embed(kind, instruction.ticker, instruction.direction, detail)
+    detail, icon = _title_parts(kind, r, money)
+    embed = ui.push_embed(kind, instruction.ticker, instruction.direction, detail, icon=icon)
     body = [*instruction.warnings, f"**{instruction.headline}**", *instruction.lines]
     embed.description = "\n".join([block, *body] if block else body)
     ui.apply_chrome(embed, kind=kind, level=instruction.level, r=r, plan_id=instruction.plan_id,
@@ -182,6 +202,7 @@ def _event_money(plan) -> Money:
 
 def build_instruction_embed(plan, event) -> discord.Embed:
     """Render one lifecycle event for the execution feed."""
-    instruction = instruction_for(plan, event, money=_event_money(plan))
+    money = _event_money(plan)
+    instruction = instruction_for(plan, event, money=money)
     kind, block, r = _event_style(plan, event, instruction)
-    return render(instruction, kind, block=block, r=r)
+    return render(instruction, kind, block=block, r=r, money=money)

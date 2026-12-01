@@ -658,7 +658,6 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
        Below md the column demotes into the row expansion instead (v95 C4),
        which is what keeps it off a phone rather than a wrap rule.
        (v80 D4 removed card mode; the wrap hook it fed died with it.) */
-    .muted { color: var(--text-muted); }
     .pnl-plan {
       font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
