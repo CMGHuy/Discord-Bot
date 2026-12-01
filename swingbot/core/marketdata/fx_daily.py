@@ -79,7 +79,7 @@ _memo: _Memo | None = None
 
 
 def reset_memo() -> None:
-    """Forget the loaded table (tests; nothing in production calls it)."""
+    """Forget the loaded table (tests, and v250 build_view before it reads its fingerprints)."""
     global _memo
     _memo = None
 
