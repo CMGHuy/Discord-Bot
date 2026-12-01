@@ -241,8 +241,9 @@ def _served(route: str, row: dict) -> dict:
 
 
 def serve(route: str, compute: Callable[[], dict], *, scope: BookScope | None = None,
-          variant: str = "") -> dict:
-    """``route``'s body: the stored view when its fingerprint is live, else ``compute()``."""
+          variant: str = "", usable: Callable[[dict], bool] | None = None) -> dict:
+    """``route``'s body: the stored view when its fingerprint is live (and ``usable(doc)``,
+    when given, says the caller can compose it), else ``compute()``."""
     if not fingerprints.prebuilt_on():
         setattr(g, _G_STATE, "off")
         return _legacy(route, scope, compute)
@@ -250,6 +251,8 @@ def serve(route: str, compute: Callable[[], dict], *, scope: BookScope | None = 
     row = None
     if spec is not None and not _fresh():
         row = _row(spec)
+    if row is not None and usable is not None and not usable(row["doc"]):
+        row = None
     if row is None:
         setattr(g, _G_STATE, "off" if spec is None else "miss")
         if spec is not None and tag_fingerprint() is not None:
