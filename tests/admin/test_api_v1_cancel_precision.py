@@ -92,8 +92,12 @@ def test_the_memo_recomputes_only_on_a_plan_write(logged_in, module, repo, monke
     assert len(calls) == 2
 
 
-def test_the_memo_key_carries_the_utc_hour_and_the_trades_generation(module, repo):
+def test_the_memo_key_carries_the_utc_hour_and_the_trades_generation(module, repo, monkeypatch):
+    """With ADMIN_PREBUILT_VIEWS=off the key is today's three; v250 V250-17b adds the view
+    fingerprint with the switch on (tests/admin_perf/test_prebuilt_etag.py)."""
+    from swingbot import config
     from swingbot.core.infra import store_generation
+    monkeypatch.setattr(config, "ADMIN_PREBUILT_VIEWS", "off", raising=False)
     version, hour, generation = module._memo_key()
     assert version == repo.version()
     assert len(hour) == 13 and hour[10] == "T"      # "YYYY-MM-DDTHH"

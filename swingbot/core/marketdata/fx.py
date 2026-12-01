@@ -25,6 +25,7 @@ caller can flag the row instead of showing a dollar amount as euros.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta, timezone
@@ -71,6 +72,9 @@ SPOT_METAL_QUOTE = "USD"
 _frames: dict[str, tuple[float, pd.DataFrame | None]] = {}
 _quote_codes: dict[str, str] = {}
 _unknown_until: dict[str, float] = {}
+#: v250 V250-12b: swallowed quote-code store reads (see `store_read_failures`).
+_failed = 0
+_failed_lock = threading.Lock()
 
 
 def account_currency_code() -> str:
@@ -89,6 +93,20 @@ def account_currency_code() -> str:
     return DEFAULT_ACCOUNT_CODE
 
 
+def reset_quote_memo() -> None:
+    """Forget every remembered quote code, known and unknown (v250 V250-12b: a prebuilt build
+    reads the store, never a memo older than its fingerprint). Every reader takes one .get,
+    so a clear from another thread never raises."""
+    _quote_codes.clear()
+    _unknown_until.clear()
+
+
+def store_read_failures() -> int:
+    """Every FX store read this process swallowed, quote codes and day rates
+    (only ever grows): a prebuilt build that saw it move discards itself."""
+    return _failed + fx_daily.read_failures()
+
+
 def quote_currency_code(ticker: str, *, fetch: bool = True) -> str | None:
     """The currency `ticker` is quoted in, as Yahoo reports it ('USD', 'EUR',
     'GBp'), or None. A known answer is remembered for the process; an
@@ -101,8 +119,9 @@ def quote_currency_code(ticker: str, *, fetch: bool = True) -> str | None:
         return None
     if spot_metals.is_spot_metal(key):
         return SPOT_METAL_QUOTE   # Yahoo has no currency for spot metals
-    if key in _quote_codes:
-        return _quote_codes[key]
+    known = _quote_codes.get(key)
+    if known is not None:
+        return known
     if not fetch:
         return _stored_code(key)
     try:
@@ -113,8 +132,9 @@ def quote_currency_code(ticker: str, *, fetch: bool = True) -> str | None:
         return None
     if not answered or not code:
         return None
-    _quote_codes[key] = str(code)
-    return _quote_codes[key]
+    known = str(code)
+    _quote_codes[key] = known
+    return known
 
 
 def _stored_code(key: str) -> str | None:
@@ -135,10 +155,11 @@ def stored_codes(keys: Iterable[str]) -> dict[str, str | None]:
     for key in dict.fromkeys(str(k or "").upper().strip() for k in keys):
         if not key:
             continue
+        known = _quote_codes.get(key)
         if spot_metals.is_spot_metal(key):
             out[key] = SPOT_METAL_QUOTE   # same rule as quote_currency_code
-        elif key in _quote_codes:
-            out[key] = _quote_codes[key]
+        elif known is not None:
+            out[key] = known
         elif _unknown_until.get(key, 0.0) > now:
             out[key] = None
         else:
@@ -154,17 +175,26 @@ def _ask_store(keys: list[str], now: float) -> dict[str, str | None]:
         rows = quote_currency_repo().get_many(keys)
     except Exception as exc:
         swallowed(log, "marketdata.fx.stored_code", exc, level=logging.DEBUG)
+        _note_store_failure()
         return dict.fromkeys(keys)
     out: dict[str, str | None] = {}
     for key in keys:
         row = rows.get(key)
         if row and row.get("outcome") == "known" and row.get("code"):
-            _quote_codes[key] = str(row["code"])
-            out[key] = _quote_codes[key]
+            code = str(row["code"])
+            _quote_codes[key] = code
+            out[key] = code
         else:
             _unknown_until[key] = now + UNKNOWN_MEMO_S
             out[key] = None
     return out
+
+
+def _note_store_failure() -> None:
+    """Count one failed quote-code store read."""
+    global _failed
+    with _failed_lock:
+        _failed += 1
 
 
 def _ask_provider(key: str) -> tuple[str | None, bool]:

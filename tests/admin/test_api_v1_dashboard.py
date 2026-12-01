@@ -635,10 +635,10 @@ def test_chips_and_realized_count_each_partial_leg_as_its_own_trade(seed, logged
 
 # --------------------------------------------------------------- v181 mode=range
 #
-# One window threads through every consumer of `mode`: the scoped_raw
-# selection (`_scope_trades`), both `_realized_parts` calls (main and weak
-# ledger) and `_lifecycle_counts`. One test per consumer, so none of them can
-# fall through to the Berlin-day branch unnoticed -- `_lifecycle_counts`
+# One window threads through every consumer of `mode`: the realised legs
+# (main and weak ledger; `_keep` feeding `dl.leg_records`) and
+# `_lifecycle_counts`. One test per consumer, so none of them can fall
+# through to the Berlin-day branch unnoticed -- `_lifecycle_counts`
 # swallows exceptions and would blank the strip rather than fail.
 
 RANGE_FROM = "2026-01-05T05:00:00+00:00"   # 00:00 New York, Mon 5 Jan
@@ -712,7 +712,8 @@ def test_a_close_at_from_counts_and_one_at_to_does_not(seed, logged_in):
 
 
 def test_range_scopes_the_main_ledger_realised_parts(seed, logged_in):
-    """Main `_realized_parts`: realised, win rate, expectancy and payoff."""
+    """Main-ledger legs (`_keep` -> `leg_records`): realised, win rate,
+    expectancy and payoff."""
     seed(trades=[
         _closed("d" * 16, closed_at=INSIDE, amount=50.0, status="win"),
         _closed("e" * 16, closed_at=BEFORE, amount=-20.0, status="loss", pct_exit=90.0),
@@ -726,7 +727,8 @@ def test_range_scopes_the_main_ledger_realised_parts(seed, logged_in):
 
 
 def test_range_scopes_the_weak_ledger_realised_parts(seed, logged_in):
-    """Weak `_realized_parts`: the second consumer, kept apart from main."""
+    """Weak-ledger legs (`_keep` -> `leg_records`): the second consumer,
+    kept apart from main."""
     seed(trades=[
         _weak(_closed("g" * 16, closed_at=INSIDE, amount=40.0)),
         _weak(_closed("h" * 16, closed_at=BEFORE, amount=70.0)),
@@ -751,51 +753,6 @@ def test_range_scopes_the_lifecycle_closed_and_cancelled_counts(seed, logged_in)
 
     lifecycle = _range(logged_in).get_json()["lifecycle"]
     assert (lifecycle["CLOSED"], lifecycle["CANCELLED"]) == (1, 1)
-
-
-def test_range_scopes_the_trades_get_stats_reads(seed, logged_in, monkeypatch):
-    """`scoped_raw` (`_scope_trades`): every open trade, however old, plus the
-    closes in the window -- the same rule `mode=today` applies to its day."""
-    from swingbot.core.tracking.performance import TradeLog
-    from tests.admin.test_api_v1_trades import _trade
-
-    seed(trades=[
-        _trade("aaaaaaaaaaaaaaaa", status="open"),
-        _closed("b" * 16, closed_at=INSIDE, amount=5.0),
-        _closed("c" * 16, closed_at=AFTER, amount=5.0),
-    ])
-    seen = []
-    original = TradeLog.get_stats
-
-    def spy(self, *args, **kwargs):
-        seen.append(sorted(t["id"] for t in kwargs.get("trades") or []))
-        return original(self, *args, **kwargs)
-
-    monkeypatch.setattr(TradeLog, "get_stats", spy)
-    assert _range(logged_in).status_code == 200
-    # `in`, not `==`: another collector may call get_stats without `trades`.
-    assert ["aaaaaaaaaaaaaaaa", "b" * 16] in seen
-    assert not any("c" * 16 in ids for ids in seen)
-
-
-def test_scope_trades_never_falls_through_to_today(admin_app):
-    """Unit check on the helper itself: with a window, a close today but
-    outside the window is out, whatever `mode` says."""
-    from datetime import timezone as tz
-
-    from swingbot.admin.api_v1.closed_window import ClosedWindow
-    from swingbot.admin.api_v1.dashboard import _scope_trades
-
-    window = ClosedWindow(datetime(2026, 1, 5, 5, tzinfo=tz.utc),
-                          datetime(2026, 1, 6, 5, tzinfo=tz.utc))
-    trades = [
-        {"id": "open", "status": "open", "closed_at": None},
-        {"id": "in", "status": "win", "closed_at": INSIDE},
-        {"id": "today", "status": "win", "closed_at": _today_iso()},
-    ]
-    assert [t["id"] for t in _scope_trades(trades, "range", window)] == ["open", "in"]
-    assert [t["id"] for t in _scope_trades(trades, "all", None)] == ["open", "in", "today"]
-    assert [t["id"] for t in _scope_trades(trades, "today", None)] == ["open", "today"]
 
 
 def _parity_book():

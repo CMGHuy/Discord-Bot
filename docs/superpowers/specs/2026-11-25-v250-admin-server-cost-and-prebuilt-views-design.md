@@ -180,13 +180,16 @@ A fingerprint is a short hash over exactly the inputs of a view:
   `(id, status, closed_at, exit fields, R, P&L, ledger fields)` computed in
   SQL (e.g. `md5(string_agg(... ORDER BY id))`), plus `count`. Scan
   requotes of open plans do not change it. `updated_at` alone is not used
-  (V218-1: a commit can land under an older stamp).
+  (V218-1: a commit can land under an older stamp). *Superseded by § B7.15:
+  per row, the id and Postgres row version (`xmin`), not the row's fields.*
 - **terminal plans**: the same over the plan columns a view reads, for
   plans in a terminal state (cancelled, closed, expired) only. Scan requotes
   rewrite live plans and must not change it. A view that needs live plans is
-  not prebuilt (see B2).
+  not prebuilt (see B2). *Terminal rows: superseded by § B7.15 (id and row
+  version per row).*
 - **journal**: `count` plus a hash over journal entry ids and their edited
-  fields, for exit-quality.
+  fields, for exit-quality. *Superseded by § B7.15: id and row version per
+  row.*
 - **account & config**: a hash of `base_balance` and of each config
   threshold a view reads, for views that read them.
 - **fx**: `fx_daily` version, for views converting currency.
@@ -207,6 +210,12 @@ compares bodies with `generated_at` alone excluded.
 Dashboard's lifecycle counts (PENDING/ACTIVE/PARTIAL) are open state. They
 move into the live overlay, computed per request from the request-memoised
 load (cheap counts), never stored.
+
+**Amended after the V250-11 task review (2026-11-30), § B7.14 overrides the
+list above, and after the final review (2026-12-01), § B7.15 overrides the
+closed-book, terminal-plans and journal items:** open trades get their own narrow fingerprint, `fx` also
+carries the account currency and every FX column a lookup reads, and
+projections merge like the stores read.
 
 Each view declares which fingerprints it depends on; a test per view
 asserts that mutating each declared input changes the key and that mutating
@@ -258,6 +267,11 @@ place of the generation inputs, so a browser re-request of an unchanged view
 gets a 304. (v249's background refreshes rely on this.) Routes with a live
 overlay (Dashboard) include the overlay's inputs (quote cache version, FX)
 in the tag, or are excluded — builder's call, documented per route.
+The performance and equity-curve routes, whose body carries `market_meta.as_of`
+(the oldest FX pair-file date, which no fingerprint covers), also hash that exact
+value: it is computed once per request from the tickers the body uses (the live
+row's on a hit, the closed book's otherwise), and the body carries the same value
+(final fix wave F3).
 
 ### B5. Equity candles
 
@@ -283,7 +297,10 @@ These rules override B1–B5 where they differ.
 **Fingerprint inputs**
 - The **trades** fingerprint hashes the whole `doc` of every trade whose
   status is neither PENDING nor ACTIVE (closed, cancelled and PARTIAL), not
-  a hand-picked field list. PARTIAL is included because the Dashboard's
+  a hand-picked field list. *The status set is corrected by § B7.1 and the
+  whole-`doc` hash replaced by each row's id and row version by § B7.15;
+  the reasoning "never a hand-picked field list" still holds, since a row
+  version covers every field.* PARTIAL is included because the Dashboard's
   realized block counts partial exits. The plan first measures whether
   PARTIAL docs churn during a scan (near-TP snapshot writes); if they do,
   the realized block moves to the live overlay instead and PARTIAL leaves
@@ -367,7 +384,8 @@ approved design.
 
 1. **Trade statuses are `open|win|loss|closed`** (PENDING/ACTIVE/PARTIAL are
    *plan* statuses, `core/planning/plan_types.py`). The trades fingerprint
-   hashes the whole `doc` of every trade whose status is not `open`.
+   covers every trade whose status is not `open` (whole `doc` until
+   V250-18b; each row's id and row version since, § B7.15).
    Scale-out legs of still-open trades (the Dashboard's realized partials)
    are **live overlay**, computed per request from an open-trades-only load,
    never stored.
@@ -411,6 +429,65 @@ approved design.
     timeout); `/risk`'s `_cached` is the starting shape, not reused as is.
 13. `test_conditional_routes.py` pins the ETag route set exactly; B4 extends
     that set in the same commit.
+14. **Corrections after the V250-11 task review (2026-11-30; partner:
+    "Fingerprint those fields", "Apply all").** The review reproduced, in a
+    test database, figures that changed while no fingerprint moved. These
+    override B1 and B6 where they differ.
+    - **Open trades.** `performance_body` reads open trades: `totals.total`
+      and `relocated.wins`/`losses` count every banked leg of an open trade
+      (`get_stats`), and `by_confidence` counts open trades per level
+      (`get_stats_by_confidence`). An `open_trades` fingerprint hashes exactly
+      the open-trade fields those read (`confidence_level`, `direction`,
+      `entry`, `ledger`, `legs`, `origin`, `status`, `trade_id`), and the
+      performance views declare it. No other prebuilt view reads an open
+      trade. What a scan or the trade monitor rewrites on an open trade
+      (`near_tp_since`, `near_tp_snapshots`, `near_close_alerted`,
+      `trendline_fit`, `taken_by`) is outside it, so the views rebuild when a
+      trade opens, fills, banks a leg or closes, never on a requote. A test
+      perturbs every other open-trade field and asserts that no prebuilt body
+      moves. `totals.open` stays open state (B1). It is a function of the open
+      trades this fingerprint covers, so a stored row carries the live value
+      whenever the fingerprint matches, and a hit still loads no table (B6).
+    - **fx** carries the account currency (`fx.account_currency_code()`) and
+      hashes `fx_daily_rates.bar_date` and `quote_currencies.outcome` beside
+      the rate, day, pair and code, so every view converting money
+      (`dashboard.ledger` and `by_dimension` included) rebuilds on a currency
+      change.
+    - **Merge order.** A projection over a table with promoted columns
+      merges like `codec.merge_doc`: a non-null column beats a stale doc
+      copy.
+    - **FX memos.** A build forgets the FX memos (`fx_daily`, re-checked
+      every 60 s; quote codes, unknown for 300 s) before it reads its
+      fingerprints. Otherwise it could store old-rate figures under a
+      fingerprint that already includes the new rows.
+    - **Cancel-precision** declares `account` (it reads
+      `STRUCTURAL_STOP_SCOPE`, one of the hashed settings).
+    - **Code token.** The hashed code also covers the FX, bar, soak, badge
+      and bootstrap modules outside `core/analytics` and `core/tracking`.
+    - The fingerprint tests fail under each mutation of the statement
+      (account and balance history, quote codes, `updated_at`-only bumps,
+      PARTIAL and CLOSED plans, deletions, a caller's connection).
+15. **Row versions for the closed book, terminal plans and journal (final
+    review, 2026-12-01; partner: "Use row versions").** These override B1,
+    B6 (Fingerprint inputs), B7.1 and the `updated_at`-only part of B7.14
+    for those three sets. The whole-branch final review measured the
+    fingerprint read at 1408/1394/1901 ms on production (1554 trades, 1247
+    plans, 1344 journal rows), almost all of it spent turning every closed
+    trade, terminal plan and journal row into jsonb text; every stored hit,
+    304 and refresher tick pays that read, which ruled out Goal 3. The
+    trades, terminal-plans and journal parts now hash, per row, the primary
+    `id` and the Postgres row version (`xmin`), with the count, ordered by
+    `id`: 156/94/96 ms on production. Any committed write to such a row
+    gives it a new row version, so the fingerprint still moves on every
+    content change and never serves a stale body. Accepted consequences: a
+    rewrite with identical content (an `updated_at`-only write included) now
+    rebuilds the views that declare the set, and a dump/restore rebuilds
+    every view once. A 6-minute market-hours sample saw 1 new closed trade,
+    1 rewritten terminal plan and 0 rewritten closed trades or journal rows,
+    so the extra rebuilds are rare. The open-trade and filled-plan
+    projections, account, FX, bars and the Berlin date stay content hashes,
+    so a requote still moves nothing. No migration, no new column (task
+    V250-18b; plan index Handoff 28).
 
 Prebuilt set after these corrections: `analytics.performance`,
 `analytics.equity_curve` (ledger × scope keys), `by-dimension`
@@ -492,3 +569,133 @@ every ADVISORY applied in B6 unless noted.
 - senior-engineer 6: golden masking mechanism -- applied (named JSON paths)
 - senior-engineer 7: legacy complexity functions named -- applied
 - senior-engineer 8: equity_samples key ignores rewrites -- applied (`count, max(id)`, append-only confirmed)
+## Results (Phase A)
+
+### Before (V250-2, 2026-12-01 08:51 Berlin, production, off-hours, in-process server time, median of 3)
+
+Production at `f9681aca` (no v250 code deployed), refresher on, calendar paths for 2026-11 / 2026-11-30.
+
+| Endpoint | Runs | median ms | median app ms | median statements | Bytes | view |
+|---|---|---|---|---|---|---|
+| dashboard | 3 | 4197.8 | 3402.1 | 15 | 1623 | - |
+| dashboard_today | 3 | 1348.5 | 1332.0 | 10 | 1622 | - |
+| trades | 3 | 318.3 | 308.2 | 6 | 43692 | - |
+| trades_open | 3 | 333.5 | 329.1 | 5 | 25252 | - |
+| live | 3 | 100.1 | 92.1 | 6 | 2030 | - |
+| calendar_month | 3 | 8.3 | 5.5 | 3 | 4878 | - |
+| calendar_day | 3 | 418.0 | 301.7 | 4 | 22348 | - |
+| calendar_sparklines | 3 | 398.1 | 348.8 | 4 | 9383 | - |
+| analytics_performance | 3 | 43.4 | 32.6 | 3 | 235654 | - |
+| analytics_equity_curve | 3 | 33.9 | 25.7 | 3 | 147391 | - |
+| analytics_by_dimension_strategy | 3 | 25810.0 | 17481.2 | 54 | 13065 | - |
+| analytics_by_dimension_horizon | 3 | 1006.4 | 667.0 | 1 | 2621 | - |
+| analytics_by_dimension_direction | 3 | 1021.7 | 832.7 | 1 | 691 | - |
+| analytics_by_dimension_dow | 3 | 1042.6 | 833.3 | 1 | 1649 | - |
+| analytics_heat_grid | 3 | 1025.6 | 721.5 | 1 | 11795 | - |
+| analytics_strategies | 3 | 1132.4 | 752.7 | 4 | 64657 | - |
+| analytics_calibration | 3 | 20.8 | 13.2 | 3 | 7678 | - |
+| analytics_exit_quality | 3 | 1156.9 | 822.3 | 2 | 228006 | - |
+| analytics_partials | 3 | 1479.2 | 1077.6 | 2 | 21557 | - |
+| analytics_override_fidelity | 3 | 2240.1 | 1816.5 | 3 | 15994 | - |
+| analytics_variance_band | 3 | 5161.6 | 4885.2 | 1 | 865 | - |
+| cancel_precision | 3 | 8560.3 | 8391.4 | 2 | 83808 | - |
+| equity_candles_mtm | 3 | 146.5 | 123.2 | 2 | 15924 | - |
+
+### Churn probe (V250-2b, A 2026-11-30 11:58 -> B 2026-12-01 08:50 Berlin)
+
+- filled-plans churn: no
+- non-open trades churn: no
+- bar writes move mtime_ns: yes
+- cancel-precision prebuilt: yes (index Handoff 5)
+- detail: 0 filled plans changed or gone (1104 compared); 0 non-open trades changed or gone (1503 compared)
+
+phase A deployed: 22143025410f
+
+### After (V250-7, 2026-12-01 09:16 Berlin, production, off-hours, in-process server time, median of 3)
+
+Taken about 6 minutes after the deploy restarted the containers, so run 1 ran on cold process caches (the before-profile ran on containers 10 hours old). Same command and calendar paths as the before table.
+
+| Endpoint | Runs | median ms | median app ms | median statements | Bytes | view |
+|---|---|---|---|---|---|---|
+| dashboard | 3 | 3617.9 | 3043.2 | 13 | 1625 | - |
+| dashboard_today | 3 | 1420.5 | 1401.8 | 10 | 1624 | - |
+| trades | 3 | 299.3 | 292.8 | 5 | 43695 | - |
+| trades_open | 3 | 274.1 | 266.3 | 5 | 25253 | - |
+| live | 3 | 106.2 | 96.5 | 6 | 2030 | - |
+| calendar_month | 3 | 6.7 | 4.2 | 3 | 4878 | - |
+| calendar_day | 3 | 364.8 | 313.9 | 4 | 22348 | - |
+| calendar_sparklines | 3 | 495.0 | 447.4 | 4 | 9383 | - |
+| analytics_performance | 3 | 46.8 | 37.0 | 3 | 235654 | - |
+| analytics_equity_curve | 3 | 31.4 | 24.6 | 3 | 147391 | - |
+| analytics_by_dimension_strategy | 3 | 265.9 | 261.8 | 3 | 13065 | - |
+| analytics_by_dimension_horizon | 3 | 100.9 | 97.0 | 3 | 2621 | - |
+| analytics_by_dimension_direction | 3 | 102.9 | 98.0 | 3 | 691 | - |
+| analytics_by_dimension_dow | 3 | 117.3 | 113.5 | 3 | 1649 | - |
+| analytics_heat_grid | 3 | 54.3 | 49.7 | 3 | 11795 | - |
+| analytics_strategies | 3 | 99.6 | 85.9 | 6 | 64657 | - |
+| analytics_calibration | 3 | 31.6 | 20.7 | 3 | 7678 | - |
+| analytics_exit_quality | 3 | 364.6 | 307.2 | 4 | 228006 | - |
+| analytics_partials | 3 | 209.3 | 205.2 | 3 | 21557 | - |
+| analytics_override_fidelity | 3 | 1230.1 | 1223.5 | 4 | 15994 | - |
+| analytics_variance_band | 3 | 1924.0 | 1917.1 | 3 | 866 | - |
+| cancel_precision | 3 | 12.2 | 9.8 | 1 | 83808 | - |
+| equity_candles_mtm | 3 | 151.5 | 116.0 | 2 | 15924 | - |
+
+variance-band tolerance test: the spec § B6 gate on one pinned book, not correctness evidence (correctness: V250-5's deterministic tests, V250-5b's distribution and mutation checks); pass rate over 30 call-site seeds h20 0.80 h50 0.73 both 0.60; kept rung x1
+
+### Goal 2 verdicts
+
+| Endpoint | Before median ms | After median ms | Goal 2 target ms | Goal 2 |
+|---|---|---|---|---|
+| dashboard | 4197.8 | 3617.9 | 2000 | missed |
+| dashboard_today | 1348.5 | 1420.5 | - | - |
+| trades | 318.3 | 299.3 | - | - |
+| trades_open | 333.5 | 274.1 | - | - |
+| live | 100.1 | 106.2 | - | - |
+| calendar_month | 8.3 | 6.7 | - | - |
+| calendar_day | 418.0 | 364.8 | - | - |
+| calendar_sparklines | 398.1 | 495.0 | - | - |
+| analytics_performance | 43.4 | 46.8 | 2000 | met |
+| analytics_equity_curve | 33.9 | 31.4 | 4000 | met |
+| analytics_by_dimension_strategy | 25810.0 | 265.9 | 4000 | met |
+| analytics_by_dimension_horizon | 1006.4 | 100.9 | 4000 | met |
+| analytics_by_dimension_direction | 1021.7 | 102.9 | 4000 | met |
+| analytics_by_dimension_dow | 1042.6 | 117.3 | 4000 | met |
+| analytics_heat_grid | 1025.6 | 54.3 | - | - |
+| analytics_strategies | 1132.4 | 99.6 | - | - |
+| analytics_calibration | 20.8 | 31.6 | - | - |
+| analytics_exit_quality | 1156.9 | 364.6 | - | - |
+| analytics_partials | 1479.2 | 209.3 | - | - |
+| analytics_override_fidelity | 2240.1 | 1230.1 | 4000 | met |
+| analytics_variance_band | 5161.6 | 1924.0 | 4000 | met |
+| cancel_precision | 8560.3 | 12.2 | 4000 | met |
+| equity_candles_mtm | 146.5 | 151.5 | 4000 | met |
+
+Ten of the eleven § Why endpoints met their target by median; `dashboard` missed. `cancel_precision`'s median is a memo hit: its first run took 5108 ms (runs 2 and 3: 12.0 and 12.2 ms), above the 4 s cold target, so it is met by the median-of-3 measure only.
+
+### Misses
+
+- `dashboard`: after median 3617.9 ms (runs 4204.8 / 3617.9 / 1717.0), target 2000 ms. Largest cumulative times in one profiled warm call (6.82 s under cProfile), framework wrappers left out:
+  - `admin/api_v1/dashboard.py:dashboard` 6.860 s, 1 call
+  - `admin/api_v1/dashboard.py:_lifecycle_counts` 4.291 s, 1 call
+  - `admin/queries.py:_plan_rows` 3.641 s, 1 call
+  - `admin/queries.py:_ranked_plan_rows` 3.377 s, 1 call
+  - `core/planning/plan_types.py:plan_to_dict` 3.310 s, 1224 calls (almost all inside `dataclasses.asdict`)
+
+## Accepted limits (partner, 2026-12-01)
+
+Both concern § B3/§ B4 and need no code; V250-15 and V250-17 build as planned.
+
+- **Miss-path FX memos.** The admin's miss path does not forget the FX memos (only the refresher's `build_view` does, V250-12b), so a body computed on a miss can read daily rates up to `fx_daily.VERSION_CHECK_S` (60 s) behind the table, or a quote code remembered from before the refresher resolved it (an unknown or absent code for `fx.UNKNOWN_MEMO_S`, 300 s; a known code for the life of the process), and V250-17 tags it with the newer fingerprint. A converted figure may then stay slightly old in one browser until the next input change; a stored row that lands later carries the same fingerprint, so it does not end the 304s either.
+- **`ADMIN_REFRESHER=off` (not the production setting).** The admin then fetches live FX frames that no fingerprint covers, so a stored view or a 304 can keep old converted figures until an input changes. Phase B stays enabled in that mode. Bars are not accepted the same way (final fix wave F7b): with the refresher off (`ADMIN_REFRESHER` or `MARKETDATA_LAYER` off) nothing rewrites the `sig.daily_bars` row, so `prebuilt_views.views()` lists no view whose inputs include `bars`; such a request (cancel precision) is read as in Phase A, with no fingerprint tag.
+
+### Not accepted: fixed by V250-17b and V250-17c (partner, 2026-12-01: "Fix both", then "Fix it too")
+
+The V250-17 preflight found two more windows of the same kind; the partner chose to close them before any deploy (plan index Handoff 25, task V250-17b, built right after V250-17):
+
+- **Cancel-precision memo.** `cancel_precision._computed` memoises on (plans version, UTC hour, trades generation), not on the `bars` and `account` inputs its view declares, so a miss could serve a body up to an hour old under the newer fingerprint's tag. With `ADMIN_PREBUILT_VIEWS=on` the memo key also carries the view's live fingerprint.
+- **Single-flight follower.** The tag is computed before single-flight and the flight key carried no fingerprint, so a request that read a newer fingerprint could join an older leader's build and tag the older body. The flight key of a fingerprint-tagged request now carries the fingerprint its tag hashed; `#fresh` and every untagged key are unchanged.
+
+With the switch off both keys are exactly as before; a failing fingerprint read never fails a request, and no request reads the fingerprints more than once.
+
+- **Store snapshot under a tagged miss (V250-17c, from V250-17's task review).** The tag hashes a direct content fingerprint, but a miss body loads trades and plans through the admin's cross-request store snapshot (valid while the NOTIFY generation and per-store `(count, max(updated_at))` hold). A V218-1 write committed under an older stamp whose NOTIFY has not arrived therefore gave the old body under the new tag. A computed response that carries a fingerprint tag now reads the database directly; the per-request read memo still applies, and hits, 304s, untagged requests, filtered scopes with no view, `X-Swingbot-Fresh: 1` and the switch off read exactly as before. The cancel-precision memo was the same hole (an untagged forced-fresh build read plans through the snapshot under the fingerprint key), so its key also records whether the body was read directly. The other process caches on that path were checked and are not holes: the code token and the badge registry freeze together per process, and the bar-frame memo is re-checked against each file on every read, so a body can be newer than its tag but never older.

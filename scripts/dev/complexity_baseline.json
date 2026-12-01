@@ -25,8 +25,6 @@
     "scripts.dev.build_version_matrix:_states": 19,
     "scripts.reports.parity_exits:main": 21,
     "scripts.reports.parity_sizing:main": 18,
-    "swingbot.admin.api_v1.analytics:analytics_by_dimension": 33,
-    "swingbot.admin.api_v1.analytics:analytics_heat_grid": 16,
     "swingbot.admin.api_v1.analytics:analytics_strategies": 15,
     "swingbot.admin.api_v1.market:chart": 24,
     "swingbot.admin.api_v1.system:_validate": 21,

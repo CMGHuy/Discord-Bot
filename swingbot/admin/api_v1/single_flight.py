@@ -1,8 +1,9 @@
 """v250 V250-6 (spec § A4, § B6): one build per identical analytics request.
 
-Concurrent requests with one key (endpoint + normalised query + principal) wait for
-the first request's build. A failed build releases the key and raises to every
-waiter; failures are never cached and a finished flight is forgotten at once, so
+Concurrent requests with one key (endpoint + normalised query + principal, plus the
+prebuilt view's fingerprint when the request carries a fingerprint ETag, v250
+V250-17b) wait for the first request's build. A failed build releases the key and
+raises to every waiter; failures are never cached and a finished flight is forgotten at once, so
 this coalesces, it does not cache. At most MAX_COLD_BUILDS builds run at once, and
 at most MAX_HELD_REQUESTS requests are held here at once (builders, requests
 waiting for a build slot and waiters together), so single-flight never holds more
@@ -27,6 +28,7 @@ from flask import current_app, request
 from swingbot.admin.freshness import FRESH_HEADER
 
 from . import ApiError
+from . import prebuilt_read
 from .conditional import _principal, normalised_query
 
 T = TypeVar("T")
@@ -139,10 +141,15 @@ def run(key: str, compute: Callable[[], T]) -> T:
 
 
 def request_key() -> str:
-    """``<endpoint>?<normalised query>#<principal repr>``, plus ``#fresh`` when the
-    request sends ``X-Swingbot-Fresh: 1``: a forced-fresh request builds alone."""
+    """``<endpoint>?<normalised query>#<principal repr>``, plus ``#fresh`` when the request sends
+    ``X-Swingbot-Fresh: 1`` (a forced-fresh request builds alone), else plus ``#fp=<fingerprint>``
+    when this request's ETag hashed a prebuilt view's fingerprint (V250-17b: a request that read a
+    newer fingerprint never joins an older leader's build and tags its body)."""
     key = f"{request.endpoint}?{normalised_query(request.args)}#{_principal()!r}"
-    return key + "#fresh" if request.headers.get(FRESH_HEADER) == "1" else key
+    if request.headers.get(FRESH_HEADER) == "1":
+        return key + "#fresh"
+    fingerprint = prebuilt_read.tag_fingerprint()
+    return key if fingerprint is None else f"{key}#fp={fingerprint}"
 
 
 def _frozen(view, args, kwargs) -> tuple[bytes, int, list[tuple[str, str]]]:

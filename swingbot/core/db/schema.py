@@ -776,7 +776,7 @@ PROMOTION_REASONS: dict[str, dict[str, str]] = {
                        "closed-market stale rule",
         "stale_inputs": "bars older than the last completed session; read by /market/updates "
                         "without the doc",
-        "inputs": "recorded inputs (quotes, FX, bar fingerprints, thresholds, code version), "
+        "inputs": "recorded inputs (quotes, FX, bars, thresholds, code version; v250 fingerprint(s)), "
                   "apart from doc",
     },
     "market_shock_readings": {

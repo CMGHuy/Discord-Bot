@@ -103,3 +103,23 @@ def test_a_second_scoped_request_on_a_connected_snapshot_is_a_hit(client, auth, 
     second = client.get("/api/v1/trades", headers=auth).headers["Server-Timing"]
     assert first.endswith("snap;desc=miss"), first
     assert second.endswith("snap;desc=hit"), second
+
+
+def test_the_view_state_is_the_last_token_only_when_a_view_was_read():
+    tally = request_timing.SqlTally(statements=3, db_s=0.01234)
+    base = request_timing.server_timing(1.23456, tally, "off")
+    assert request_timing.server_timing(1.23456, tally, "off", "") == base
+    assert request_timing.server_timing(1.23456, tally, "off", "hit") == base + ", view;desc=hit"
+
+
+def test_a_failing_view_state_read_adds_no_token_and_the_response_still_succeeds(client, auth, sql_counted,
+                                                                                 monkeypatch):
+    from swingbot.admin.api_v1 import prebuilt_read
+
+    def boom():
+        raise RuntimeError("v250 view state read failed")
+
+    monkeypatch.setattr(prebuilt_read, "request_view_state", boom)
+    response = client.get("/api/v1/trades", headers=auth)
+    assert response.status_code == 200
+    assert HEADER_RE.match(response.headers["Server-Timing"]), response.headers["Server-Timing"]
