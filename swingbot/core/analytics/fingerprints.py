@@ -26,7 +26,9 @@ import dataclasses
 import functools
 import hashlib
 import json
+import os
 import pathlib
+from datetime import datetime, timezone
 from typing import Iterable, Mapping
 
 import sqlalchemy as sa
@@ -42,6 +44,10 @@ FP_LEN = 16
 BARS_ROW_KEY = "sig.daily_bars"
 TERMINAL_PLAN_STATUSES = (PlanStatus.CLOSED, PlanStatus.CANCELLED)
 FILLED_PLAN_STATUSES = (PlanStatus.ACTIVE, PlanStatus.PARTIAL)
+#: Every plan cancel_rows/filled_rows can load bars for (never PENDING).
+_BARS_PLAN_STATUSES = TERMINAL_PLAN_STATUSES + FILLED_PLAN_STATUSES
+#: V250-2b: "bar writes move mtime_ns: yes", so a file's identity needs no st_ctime_ns.
+BARS_USE_CTIME = False
 #: What performance_body reads of an open trade (pinned by test_open_trade_fields); DB names.
 OPEN_TRADE_FIELDS = ("confidence_level", "direction", "entry", "ledger", "legs", "origin", "status",
                      "trade_id")
@@ -135,6 +141,60 @@ def read_all(*, conn=None) -> dict[str, str]:
         "bars": bars or "none",
         "berlin_date": fx_convert.berlin_today().isoformat(),
     }
+
+
+_BARS_TICKERS = sa.text("SELECT DISTINCT ticker FROM plans WHERE status = ANY(:statuses) ORDER BY ticker")
+
+
+def bars_tickers(*, conn=None) -> list[str]:
+    """Sorted distinct tickers of the plans whose bars cancel-precision can load."""
+    params = {"statuses": list(_BARS_PLAN_STATUSES)}
+    if conn is not None:
+        return [row[0] for row in conn.execute(_BARS_TICKERS, params)]
+    with engine.get_engine().connect() as fresh:
+        return [row[0] for row in fresh.execute(_BARS_TICKERS, params)]
+
+
+def _file_identity(path: str) -> list:
+    name = os.path.basename(path)
+    try:
+        st = os.stat(path)
+    except FileNotFoundError:
+        return [name, None, None]
+    ident = [name, st.st_mtime_ns, st.st_size]
+    if BARS_USE_CTIME:
+        ident.append(st.st_ctime_ns)
+    return ident
+
+
+def bars_signature(tickers: Iterable[str]) -> str:
+    """One hash over the identity of every daily-bar file bar_loader reads for ``tickers``."""
+    from swingbot.core.marketdata import daily_delta, spot_metals
+
+    parts = []
+    for ticker in sorted(set(tickers)):
+        if spot_metals.is_spot_metal(ticker):        # bar_loader reads no file for them
+            continue
+        basis = daily_delta.basis_for(ticker)
+        parts.append([ticker, basis, _file_identity(daily_delta.cache_file(ticker, basis)),
+                      _file_identity(daily_delta.meta_path(ticker, basis))])
+    return hashlib.sha256(json.dumps(parts).encode("utf-8")).hexdigest()[:FP_LEN]
+
+
+def write_bars_signature(repo=None, *, now: datetime | None = None) -> bool:
+    """Store the live bars signature on ``BARS_ROW_KEY``; False when it has not moved."""
+    from swingbot.core.db.repositories.admin_snapshots import admin_snapshot_repo
+
+    repo = repo or admin_snapshot_repo()
+    tickers = bars_tickers()
+    sig = bars_signature(tickers)
+    stored = repo.read(BARS_ROW_KEY)
+    if stored is not None and (stored.get("inputs") or {}).get("signature") == sig:
+        return False
+    now = now or datetime.now(timezone.utc)
+    n = len(tickers)
+    return repo.put(BARS_ROW_KEY, {"tickers": n}, {"computed_at": now.isoformat(), "signature": sig, "tickers": n},
+                    computed_at=now, stale_inputs=False)
 
 
 def _code_paths(root: pathlib.Path) -> list[str]:
