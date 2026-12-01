@@ -72,8 +72,12 @@ CODE_FILES = ("VERSION.json", "swingbot/core/backtesting/validation_registry.jso
               "swingbot/core/backtesting/instrument/stats.py", "swingbot/core/backtesting/registry.py",
               "swingbot/core/edge/strategy_soak.py", "swingbot/core/marketdata/daily_delta.py",
               "swingbot/core/marketdata/fx.py", "swingbot/core/marketdata/fx_convert.py",
-              "swingbot/core/marketdata/fx_daily.py")
-CODE_DIRS = ("swingbot/core/analytics", "swingbot/core/tracking")
+              "swingbot/core/marketdata/fx_daily.py", "swingbot/core/marketdata/spot_metals.py",
+              "swingbot/core/market/strategy_types.py", "swingbot/core/backtesting/acceptance.py")
+#: Whole folders: the bodies, the tracking they read, the plan code they import, and every
+#: Alembic revision (a DDL-only migration keeps xmin, so only this token re-keys the views).
+CODE_DIRS = ("swingbot/core/analytics", "swingbot/core/tracking", "swingbot/core/planning",
+             "swingbot/core/db/migrations/versions")
 
 _READ_ALL = sa.text("""
 WITH tr AS (SELECT count(*) AS n, md5(coalesce(string_agg(t.id::text || ':' || t.xmin::text, '|'
@@ -216,8 +220,8 @@ def _code_paths(root: pathlib.Path) -> list[str]:
 
 @functools.cache
 def code_token() -> str:
-    """A hash of the files the prebuilt bodies depend on (core/analytics, core/tracking
-    and CODE_FILES): an edit re-keys every view."""
+    """A hash of the files the prebuilt bodies depend on (CODE_DIRS and CODE_FILES): an
+    edit re-keys every view."""
     root = pathlib.Path(config._PROJECT_ROOT)
     digest = hashlib.sha256()
     for rel in _code_paths(root):
