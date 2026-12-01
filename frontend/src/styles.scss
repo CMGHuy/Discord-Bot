@@ -5,6 +5,7 @@
 @use 'styles/palette';
 @use 'styles/tokens';
 @use 'styles/motion';
+@use 'sb' as *;
 
 *,
 *::before,
@@ -71,8 +72,7 @@ a:hover {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  @include focus-ring;
 }
 
 /* Explanatory copy under a panel heading — the SPA's equivalent of the Jinja
@@ -183,14 +183,14 @@ a:hover {
  * surface step and sb-panel's own 1px hairline. The rule stays so G3 still
  * sees exactly one panel cast and one overlay shadow. */
 .sb-panel {
-  box-shadow: var(--panel-shadow);
+  @include elevation(panel);
 }
 
 .elev-overlay {
   background: var(--surface-overlay);
   border: 1px solid var(--border-strong);
   border-radius: var(--panel-radius);
-  box-shadow: var(--shadow-overlay);
+  @include elevation(overlay);
 }
 
 /* The dim behind a MODAL L3 element. Transient overlays (tooltip, dropdown,
@@ -324,11 +324,11 @@ a:hover {
 /* A ninth of nine (Period mode) sits alone in its row at any column count. */
 .sb-strip-grid.sb-strip-fill > :last-child:nth-child(4n + 1) { grid-column: 1 / -1; }
 
-@media (min-width: 640px) {
+@include tablet-up {
   .sb-strip-grid.sb-strip-fixed { grid-template-columns: repeat(var(--strip-cols-md, 2), minmax(0, 1fr)); }
 }
 
-@media (min-width: 1024px) {
+@include desktop-up {
   .sb-strip-grid.sb-strip-fixed { grid-template-columns: repeat(var(--strip-cols, 4), minmax(0, 1fr)); }
 }
 
