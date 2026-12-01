@@ -535,3 +535,43 @@ every ADVISORY applied in B6 unless noted.
 - senior-engineer 6: golden masking mechanism -- applied (named JSON paths)
 - senior-engineer 7: legacy complexity functions named -- applied
 - senior-engineer 8: equity_samples key ignores rewrites -- applied (`count, max(id)`, append-only confirmed)
+## Results (Phase A)
+
+### Before (V250-2, 2026-12-01 08:51 Berlin, production, off-hours, in-process server time, median of 3)
+
+Production at `f9681aca` (no v250 code deployed), refresher on, calendar paths for 2026-11 / 2026-11-30.
+
+| Endpoint | Runs | median ms | median app ms | median statements | Bytes | view |
+|---|---|---|---|---|---|---|
+| dashboard | 3 | 4197.8 | 3402.1 | 15 | 1623 | - |
+| dashboard_today | 3 | 1348.5 | 1332.0 | 10 | 1622 | - |
+| trades | 3 | 318.3 | 308.2 | 6 | 43692 | - |
+| trades_open | 3 | 333.5 | 329.1 | 5 | 25252 | - |
+| live | 3 | 100.1 | 92.1 | 6 | 2030 | - |
+| calendar_month | 3 | 8.3 | 5.5 | 3 | 4878 | - |
+| calendar_day | 3 | 418.0 | 301.7 | 4 | 22348 | - |
+| calendar_sparklines | 3 | 398.1 | 348.8 | 4 | 9383 | - |
+| analytics_performance | 3 | 43.4 | 32.6 | 3 | 235654 | - |
+| analytics_equity_curve | 3 | 33.9 | 25.7 | 3 | 147391 | - |
+| analytics_by_dimension_strategy | 3 | 25810.0 | 17481.2 | 54 | 13065 | - |
+| analytics_by_dimension_horizon | 3 | 1006.4 | 667.0 | 1 | 2621 | - |
+| analytics_by_dimension_direction | 3 | 1021.7 | 832.7 | 1 | 691 | - |
+| analytics_by_dimension_dow | 3 | 1042.6 | 833.3 | 1 | 1649 | - |
+| analytics_heat_grid | 3 | 1025.6 | 721.5 | 1 | 11795 | - |
+| analytics_strategies | 3 | 1132.4 | 752.7 | 4 | 64657 | - |
+| analytics_calibration | 3 | 20.8 | 13.2 | 3 | 7678 | - |
+| analytics_exit_quality | 3 | 1156.9 | 822.3 | 2 | 228006 | - |
+| analytics_partials | 3 | 1479.2 | 1077.6 | 2 | 21557 | - |
+| analytics_override_fidelity | 3 | 2240.1 | 1816.5 | 3 | 15994 | - |
+| analytics_variance_band | 3 | 5161.6 | 4885.2 | 1 | 865 | - |
+| cancel_precision | 3 | 8560.3 | 8391.4 | 2 | 83808 | - |
+| equity_candles_mtm | 3 | 146.5 | 123.2 | 2 | 15924 | - |
+
+### Churn probe (V250-2b, A 2026-11-30 11:58 -> B 2026-12-01 08:50 Berlin)
+
+- filled-plans churn: no
+- non-open trades churn: no
+- bar writes move mtime_ns: yes
+- cancel-precision prebuilt: yes (index Handoff 5)
+- detail: 0 filled plans changed or gone (1104 compared); 0 non-open trades changed or gone (1503 compared)
+
