@@ -1,15 +1,17 @@
 """v250 V250-17: fingerprint ETags on the prebuilt analytics routes (spec B4)."""
 from __future__ import annotations
 
-from datetime import datetime
+import uuid
+from datetime import datetime, timezone
 
+from flask import request
 import pytest
 from werkzeug.datastructures import MultiDict
 
 from swingbot import config
 from swingbot.admin import build_identity, principals
 from swingbot.admin.api_v1 import cancel_precision, conditional as cond, prebuilt_read, single_flight
-from swingbot.core.analytics import admin_snapshots, view_bodies
+from swingbot.core.analytics import admin_snapshots, fingerprints, view_bodies
 from swingbot.core.analytics import prebuilt_views as pv
 from swingbot.core.db.repositories.admin_snapshots import admin_snapshot_repo
 from swingbot.core.db.repositories.admin_users import admin_users_repo
@@ -157,3 +159,129 @@ def test_etag_inputs_name_the_view_or_nothing(etag_on, admin_app):
         assert prebuilt_read.etag_inputs("analytics.journal", MultiDict()) == ()
         assert prebuilt_read.etag_inputs("analytics.by_dimension", MultiDict({"dim": "dow"}))[0] == \
             "analytics.by_dimension"
+
+
+# --- v250 V250-17b: the fingerprint in the memo and flight keys -------------------------------
+
+CANCEL, STRATEGIES = "/api/v1/cancel-precision", "/api/v1/analytics/strategies"
+
+
+def _flight_keys(monkeypatch) -> list[str]:
+    """Every single-flight key, in request order; the real flight still runs."""
+    keys: list[str] = []
+    real = single_flight.run
+
+    def run(key, compute):
+        keys.append(key)
+        return real(key, compute)
+    monkeypatch.setattr(single_flight, "run", run)
+    return keys
+
+
+def _move_bars() -> None:
+    """A refresher bar write: moves the bars fingerprint and nothing the memo key reads."""
+    now = datetime.now(timezone.utc)
+    assert admin_snapshot_repo().put(
+        fingerprints.BARS_ROW_KEY, {"tickers": 1},
+        {"computed_at": now.isoformat(), "signature": uuid.uuid4().hex, "tickers": 1},
+        computed_at=now, stale_inputs=False)
+
+
+def test_a_bars_write_rebuilds_the_cancel_precision_memo(etag_on, monkeypatch):
+    """Hole 1 (preflight F2): the memo ignored bars and account, which the view declares."""
+    builds: list[int] = []
+    real = view_bodies.cancel_precision_body
+
+    def counted(**kw):
+        builds.append(1)
+        return real(**kw)
+    monkeypatch.setattr(view_bodies, "cancel_precision_body", counted)
+    first = _tag(etag_on.get(CANCEL))
+    _move_bars()
+    assert _tag(etag_on.get(CANCEL, headers={"If-None-Match": first})) != first
+    assert len(builds) == 2, "a memoised body was served under the newer fingerprint's tag"
+
+
+def test_a_request_after_an_input_moved_never_joins_the_older_flight(etag_on, admin_app, monkeypatch):
+    """Hole 2 (preflight F1): flights are joined by key, so the key must carry the tag's fingerprint."""
+    keys = _flight_keys(monkeypatch)
+    first = _tag(etag_on.get(HEAT))
+    seed_store("trades", gb.trades() + [gb._trade(
+        "v250-17b-close", "AAPL", status="win", entry=100.0, shares=1,
+        closed_at="2026-11-04T10:00:00+00:00", exit_price=101.0, pnl=1.0)])
+    assert _tag(etag_on.get(HEAT)) != first and len(keys) == 2
+    assert keys[0] != keys[1], "a newer request would join the older leader's flight"
+    spec = next(s for s in pv.views() if s.key == "analytics.heat_grid")
+    with admin_app.test_request_context(HEAT):
+        live = prebuilt_read.live_view_fingerprint(spec)
+    assert keys[1].endswith(f"#fp={live}")
+
+
+def test_the_flight_key_carries_the_fingerprint_the_tag_hashed(etag_on, admin_app):
+    with admin_app.test_request_context(HEAT):
+        assert prebuilt_read.tag_fingerprint() is None
+        before = single_flight.request_key()
+        inputs = prebuilt_read.etag_inputs("analytics.heat_grid", request.args)
+        assert prebuilt_read.tag_fingerprint() == inputs[2]
+        assert single_flight.request_key() == f"{before}#fp={inputs[2]}"
+
+
+def test_the_memo_key_ends_with_the_live_view_fingerprint(etag_on, admin_app):
+    spec = pv.view_for("analytics.cancel_precision")
+    with admin_app.test_request_context(CANCEL):
+        key = cancel_precision._memo_key()
+        assert len(key) == 4 and key[3] == prebuilt_read.live_view_fingerprint(spec)
+
+
+def test_with_the_switch_off_both_keys_are_todays(etag_on, monkeypatch):
+    monkeypatch.setattr(config, "ADMIN_PREBUILT_VIEWS", "off")
+    keys = _flight_keys(monkeypatch)
+
+    def boom(**_kw):
+        raise AssertionError("fingerprints read with the switch off")
+    monkeypatch.setattr(fingerprints, "read_all", boom)
+    assert etag_on.get(HEAT).status_code == 200 and etag_on.get(CANCEL).status_code == 200
+    assert keys[0].startswith("api_v1.analytics_heat_grid?#") and keys[1].startswith("api_v1.cancel_precision?#")
+    assert all("#fp=" not in k and not k.endswith("#fresh") for k in keys)
+    assert [len(k) for k in cancel_precision._MEMO] == [3]
+
+
+@pytest.mark.parametrize("url, headers", [(HEAT, {"X-Swingbot-Fresh": "1"}),
+                                          ("/api/v1/analytics/performance?strategy=RSI", {}),
+                                          (STRATEGIES, {})])
+def test_a_request_without_a_fingerprint_tag_keeps_todays_flight_key(etag_on, monkeypatch, url, headers):
+    keys = _flight_keys(monkeypatch)
+    response = etag_on.get(url, headers=headers)
+    assert response.status_code == 200 and "ETag" not in response.headers
+    assert len(keys) == 1 and "#fp=" not in keys[0]
+    assert keys[0].endswith("#fresh") == bool(headers)
+
+
+def test_a_failing_fingerprint_read_fails_nothing_and_is_read_once(etag_on, monkeypatch):
+    keys = _flight_keys(monkeypatch)
+    reads: list[int] = []
+
+    def boom(**_kw):
+        reads.append(1)
+        raise RuntimeError("db down")
+    monkeypatch.setattr(fingerprints, "read_all", boom)
+    for url in (CANCEL, HEAT):
+        reads.clear()
+        response = etag_on.get(url)
+        assert response.status_code == 200 and "ETag" not in response.headers, url
+        assert reads == [1], url
+    assert all("#fp=" not in k for k in keys)
+    assert [k[3] for k in cancel_precision._MEMO] == [None]
+
+
+@pytest.mark.parametrize("url", [CANCEL, HEAT])
+def test_the_keys_cost_no_fingerprint_read_beyond_the_tags(etag_on, monkeypatch, url):
+    reads: list[int] = []
+    real = fingerprints.read_all
+
+    def read_all(**kw):
+        reads.append(1)
+        return real(**kw)
+    monkeypatch.setattr(fingerprints, "read_all", read_all)
+    _tag(etag_on.get(url))
+    assert reads == [1]

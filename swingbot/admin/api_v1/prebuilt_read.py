@@ -17,6 +17,11 @@ which enqueues refreshes (spec B7.7).
 
 ``etagged`` tags a request a view serves with that view's live fingerprint
 (spec B4), so an unchanged view answers 304 without reading or building it.
+
+v250 V250-17b: ``read_all`` runs at most once per request, a failure included
+(``FingerprintUnavailable`` afterwards), and ``etag_inputs`` records the
+fingerprint its tag hashes, which ``single_flight.request_key`` and the
+cancel-precision memo key reuse.
 """
 from __future__ import annotations
 
@@ -49,19 +54,54 @@ _SCOPED_ROUTES = frozenset({"analytics.performance", "analytics.equity_curve",
 _G_LIVE = "_v250_live_fingerprints"
 _G_VIEWS = "_v250_view_fingerprints"
 _G_STATE = "_v250_view_state"
+_G_FAILED = "_v250_live_failed"
+_G_TAG_FP = "_v250_tag_fingerprint"
+
+
+class FingerprintUnavailable(RuntimeError):
+    """This request's one fingerprint read already failed; it is not retried in the request."""
+
+
+def _live() -> dict[str, str]:
+    """This request's live fingerprints: one ``read_all`` per request, a failure remembered too."""
+    live = g.get(_G_LIVE)
+    if live is not None:
+        return live
+    if g.get(_G_FAILED):
+        raise FingerprintUnavailable("the live fingerprints failed to read earlier in this request")
+    try:
+        live = fingerprints.read_all()
+    except Exception:
+        setattr(g, _G_FAILED, True)
+        raise
+    setattr(g, _G_LIVE, live)
+    return live
 
 
 def live_view_fingerprint(spec: ViewSpec) -> str:
     """The view's live fingerprint: the value ``build_view`` stamps. Read once per request."""
     memo = g.setdefault(_G_VIEWS, {})
     if spec.key not in memo:
-        live = g.get(_G_LIVE)
-        if live is None:
-            live = fingerprints.read_all()
-            setattr(g, _G_LIVE, live)
+        live = _live()
         memo[spec.key] = fingerprints.combine(
             spec.inputs, live, fingerprints.scope_token(spec.scope, berlin_date=live["berlin_date"]))
     return memo[spec.key]
+
+
+def fingerprint_or_none(spec: ViewSpec | None) -> str | None:
+    """``live_view_fingerprint(spec)``; None for no view or an unreadable fingerprint. Never raises."""
+    if spec is None:
+        return None
+    try:
+        return live_view_fingerprint(spec)
+    except Exception as exc:
+        swallowed(log, "ops.admin.prebuilt.fingerprint", exc)
+        return None
+
+
+def tag_fingerprint() -> str | None:
+    """The fingerprint this request's ETag hashed (``etag_inputs``), else None."""
+    return g.get(_G_TAG_FP)
 
 
 def _request_view(route_key: str, args) -> ViewSpec | None:
@@ -86,8 +126,11 @@ def etag_inputs(route_key: str, args) -> tuple:
     spec = _request_view(route_key, args)
     if spec is None:
         return ()
-    return (route_key, build_identity.build_version(), live_view_fingerprint(spec),
-            conditional.normalised_query(args), conditional._principal())
+    fingerprint = live_view_fingerprint(spec)
+    inputs = (route_key, build_identity.build_version(), fingerprint,
+              conditional.normalised_query(args), conditional._principal())
+    setattr(g, _G_TAG_FP, fingerprint)      # V250-17b: the flight key carries what the tag hashes
+    return inputs
 
 
 def admit_all(_args) -> bool:
