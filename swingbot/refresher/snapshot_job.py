@@ -362,9 +362,9 @@ def _view_fingerprints(specs, live: Mapping[str, str]) -> dict[str, str]:
 
 
 def _stored_fingerprints(keys: list[str]) -> dict[str, str | None]:
-    """View key -> its stored row's fingerprint (None when there is none), in one read."""
-    rows = admin_snapshot_repo().read_many(keys)
-    return {k: ((rows.get(k) or {}).get("inputs") or {}).get("fingerprint") for k in keys}
+    """View key -> its stored row's fingerprint (None when there is none), in one read
+    that loads no doc."""
+    return admin_snapshot_repo().fingerprints(keys)
 
 
 def changed_views(live: dict[str, str], stored: dict[str, str | None]) -> list[str]:

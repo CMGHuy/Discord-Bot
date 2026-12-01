@@ -38,8 +38,8 @@ class FakeRepo:
     def __init__(self):
         self.stored: dict[str, str] = {}
 
-    def read_many(self, keys):
-        return {k: {"inputs": {"fingerprint": self.stored[k]}} for k in keys if k in self.stored}
+    def fingerprints(self, keys):       # final fix F7a: never read_many, no doc is loaded
+        return {k: self.stored.get(k) for k in keys}
 
     def prune(self, prefix, keep):
         pass

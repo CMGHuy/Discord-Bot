@@ -116,6 +116,38 @@ def test_read_many_returns_only_present_keys(db_conn):
     assert repo.read_many([], conn=db_conn) == {}
 
 
+def _statements(db_conn) -> list[str]:
+    seen: list[str] = []
+    sa.event.listen(db_conn, "before_cursor_execute", lambda *a: seen.append(a[2]))
+    return seen
+
+
+def test_fingerprints_reads_only_the_stored_fingerprints_in_one_statement(db_conn):
+    """v250 final fix F7a: the refresher's poll compares fingerprints without loading docs."""
+    repo = snaps.AdminSnapshotRepository()
+    repo.put("analytics.heat_grid", {"big": "x" * 1000}, {"fingerprint": "f1"}, computed_at=T0,
+             stale_inputs=False, conn=db_conn)
+    repo.put("risk", DOC, {}, computed_at=T0, stale_inputs=False, conn=db_conn)
+    seen = _statements(db_conn)
+    got = repo.fingerprints(["analytics.heat_grid", "risk", "analytics.exit_quality"], conn=db_conn)
+    assert got == {"analytics.heat_grid": "f1", "risk": None, "analytics.exit_quality": None}
+    assert len(seen) == 1 and "doc" not in seen[0].split("FROM")[0]
+    assert repo.fingerprints([], conn=db_conn) == {}
+
+
+def test_read_if_fingerprint_returns_the_row_only_when_it_matches_in_one_statement(db_conn):
+    """v250 final fix F7a: the admin's miss never loads the stored doc; a hit costs one statement."""
+    repo = snaps.AdminSnapshotRepository()
+    repo.put("analytics.heat_grid", DOC, {"fingerprint": "f1"}, computed_at=T0, stale_inputs=False,
+             conn=db_conn)
+    seen = _statements(db_conn)
+    row = repo.read_if_fingerprint("analytics.heat_grid", "f1", conn=db_conn)
+    assert row["doc"] == DOC and row["inputs"] == {"fingerprint": "f1"}
+    assert repo.read_if_fingerprint("analytics.heat_grid", "f2", conn=db_conn) is None
+    assert repo.read_if_fingerprint("analytics.variance_band", "f1", conn=db_conn) is None
+    assert len(seen) == 3
+
+
 def test_changed_since_sees_writes_after_the_cursor(db_conn):
     repo = snaps.AdminSnapshotRepository()
     cursor = db_conn.execute(sa.text("select clock_timestamp()")).scalar()

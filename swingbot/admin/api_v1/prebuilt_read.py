@@ -12,7 +12,7 @@ on this request, as it is today, and nothing is stored.
 - ``off``: the switch is off or no view covers the request.
 
 Only the refresher writes `admin_snapshots` rows; this module never writes. It
-reads with `admin_snapshot_repo().read`, never `market_values.read_snapshot`,
+reads with `admin_snapshot_repo().read_if_fingerprint`, never `market_values.read_snapshot`,
 which enqueues refreshes (spec B7.7).
 
 ``etagged`` tags a request a view serves with that view's live fingerprint
@@ -153,15 +153,13 @@ def request_view_state() -> str:
 
 
 def _stored(spec: ViewSpec) -> dict | None:
-    """The row when its fingerprint is live, else None; a failing read is a miss."""
+    """The row when its fingerprint is live, else None; a failing read is a miss. One
+    conditional read: a stale row's doc is never loaded."""
     try:
-        row = admin_snapshot_repo().read(spec.key)
-        if row is None or (row.get("inputs") or {}).get("fingerprint") != live_view_fingerprint(spec):
-            return None
+        return admin_snapshot_repo().read_if_fingerprint(spec.key, live_view_fingerprint(spec))
     except Exception as exc:
         swallowed(log, "ops.admin.prebuilt.read", exc)
         return None
-    return row
 
 
 def _legacy(route: str, scope: BookScope | None, compute: Callable[[], dict]) -> dict:
