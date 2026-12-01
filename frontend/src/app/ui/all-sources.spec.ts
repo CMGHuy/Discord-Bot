@@ -25,8 +25,8 @@ describe("allSources(): the colour and radius gates' scope", () => {
     expect(names.filter((name) => name.endsWith('.spec.ts'))).toEqual([]);
   });
 
-  it('keeps only .ts, .css, .scss and .html', () => {
-    expect(names.filter((name) => !/\.(ts|css|scss|html)$/.test(name))).toEqual([]);
+  it('keeps only .ts, .scss and .html: no .css stylesheet is left under src/ (v252 §1.2, §1.4)', () => {
+    expect(names.filter((name) => !/\.(ts|scss|html)$/.test(name))).toEqual([]);
   });
 
   it(`walks at least ${MIN_SOURCES} files, so no gate passes on an empty walk`, () => {
