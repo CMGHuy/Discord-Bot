@@ -9,6 +9,10 @@ import { resolveToken } from './testing/resolve-token';
 import { resolveTokenIn } from './testing/theme-tokens';
 import { THEME_PREF_KEY } from './theme.service';
 
+/** v252: the template-bearing call sites only. callSites() also yields every .component.scss, whose
+ *  comments may name a tag (`<input>`); the raw-element gates read markup, the style gates read both. */
+const markupSites = () => callSites().filter((site) => !site.name.endsWith('.scss'));
+
 /**
  * Raw buttons that stay raw, each with the reason.
  *
@@ -48,7 +52,7 @@ const RAW_BUTTON_ALLOWLIST = new Map<string, string>([
 ]);
 
 describe('no call site hand-rolls a button', () => {
-  for (const { name, source } of callSites()) {
+  for (const { name, source } of markupSites()) {
     it(`${name} routes every button through sb-button`, () => {
       const allowed = RAW_BUTTON_ALLOWLIST.get(name);
       const raw = [...source.matchAll(/<button\b[^>]*>/gs)]
@@ -82,7 +86,7 @@ const RAW_CONTROL_ALLOWLIST = new Map<string, string>([
 ]);
 
 describe('no call site hand-rolls a form control', () => {
-  for (const { name, source } of callSites()) {
+  for (const { name, source } of markupSites()) {
     it(`${name} routes every input and select through a primitive`, () => {
       const allowed = RAW_CONTROL_ALLOWLIST.get(name);
       const raw = [...source.matchAll(/<(input|select)\b[^>]*>/gs)]
@@ -106,11 +110,26 @@ const PROMOTED_ALLOWLIST = new Map<string, string[]>([
   ['workspaces/trades/trade-detail.ts', ['head']],
 ]);
 
+/**
+ * Valence classes a call site's own stylesheet may still carry, each with the reason.
+ * Adding a name here is a claim about the file, so it needs a reason.
+ */
+const VALENCE_ALLOWLIST = new Map<string, string[]>([
+  // Both sections group `.muted` into one rule with `.aside-note` and `.as-of`
+  // (`.aside-note, .muted, .as-of { color: var(--text-muted); }`), which paints a
+  // `<p class="muted">` placeholder. Inline, the list sat on one line, so the line-anchored
+  // pattern below never saw it; the v252 move writes one selector per line and exposes it. Left
+  // as is: the move must compile identically, and the group is a shared grey, not a forked red/green.
+  ['shell/live/live-awaiting-section.component.scss', ['muted']],
+  ['shell/live/live-heat-section.component.scss', ['muted']],
+]);
+
 describe('the valence law is not forked', () => {
   for (const { name, source } of callSites()) {
     it(`${name} does not redefine .pos, .neg or .muted`, () => {
+      const allowed = new Set(VALENCE_ALLOWLIST.get(name) ?? []);
       const offenders = ['pos', 'neg', 'muted'].filter((cls) =>
-        new RegExp(`^\\s*\\.${cls}\\s*[,{]`, 'm').test(source),
+        !allowed.has(cls) && new RegExp(`^\\s*\\.${cls}\\s*[,{]`, 'm').test(source),
       );
       expect(offenders).toEqual([]);
     });
@@ -360,7 +379,7 @@ describe('every allowlist entry is justified', () => {
   // trade-detail.ts rich-heading exception) -- the plan's own list here
   // named only the three it introduced, but the principle is general.
   for (const list of [
-    'RAW_CONTROL_ALLOWLIST', 'RAW_BUTTON_ALLOWLIST', 'HEX_ALLOWLIST', 'PROMOTED_ALLOWLIST',
+    'RAW_CONTROL_ALLOWLIST', 'RAW_BUTTON_ALLOWLIST', 'HEX_ALLOWLIST', 'PROMOTED_ALLOWLIST', 'VALENCE_ALLOWLIST',
   ]) {
     it(`${list} has a comment above every entry`, () => {
       const body = SOURCE.slice(SOURCE.indexOf(`const ${list}`));

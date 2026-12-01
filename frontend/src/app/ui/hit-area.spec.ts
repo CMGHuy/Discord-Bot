@@ -61,8 +61,8 @@ describe('v179: the .sb-hit utility', () => {
 describe('v179: controls that grow to the hit size', () => {
   const GROWN: [file: string, selector: string, declaration: string][] = [
     // v247 (spec v240 §5): a 44x44 rail entry is the 44px hit size at every width.
-    ['src/app/shell/shell.css', '.rail-link', 'width: 44px'],
-    ['src/app/shell/shell.css', '.rail-link', 'height: 44px'],
+    ['src/app/shell/shell.component.scss', '.rail-link', 'width: 44px'],
+    ['src/app/shell/shell.component.scss', '.rail-link', 'height: 44px'],
     ['src/app/ui/filter-bar.filter-chips.component.scss', '.chip', 'min-height: var(--control-h)'],
     ['src/app/ui/filter-bar.filter-chips.component.scss', '.chip', 'min-width: var(--hit-min)'],
     ['src/app/ui/column-picker.component.scss', '.trigger', 'min-height: var(--control-h)'],

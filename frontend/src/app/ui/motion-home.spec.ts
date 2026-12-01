@@ -55,7 +55,7 @@ describe('one keyframe home (v168 §2)', () => {
     expect(names).toContain(KEYFRAME_HOME);
     expect(names).toContain('styles.scss');
     expect(names).toContain('app/ui/async.ts');
-    expect(names).toContain('app/shell/scan-progress.css');
+    expect(names).toContain('app/shell/scan-progress.component.scss');
     expect(names.filter((name) => name.endsWith('.spec.ts'))).toEqual([]);
   });
 

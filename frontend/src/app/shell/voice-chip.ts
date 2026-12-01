@@ -73,30 +73,7 @@ function firstTimeThisSession(): boolean {
       <span class="voice-chip note" role="status">No voice on this browser</span>
     }
   `,
-  styles: `
-    :host { display: inline-flex; align-items: center; gap: var(--space-4); }
-    .voice-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-4);
-      padding: 2px var(--space-6);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--chip-radius);
-      background: transparent;
-      color: var(--text-secondary);
-      font: inherit;
-      font-size: var(--text-chip);
-      line-height: 1.4;
-      white-space: nowrap;
-      cursor: pointer;
-      transition: color var(--transition), border-color var(--transition);
-    }
-    .voice-chip:hover { color: var(--text); border-color: var(--text-muted); }
-    .voice-chip.warn { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); }
-    .voice-chip.note { cursor: default; color: var(--text-muted); }
-    .speaker { flex: none; }
-    .busy .waves { animation: sb-pulse-dim 1.2s ease-in-out infinite; }
-  `,
+  styleUrl: './voice-chip.component.scss',
 })
 export class VoiceChip {
   private readonly speaker = inject(VoiceSpeaker);

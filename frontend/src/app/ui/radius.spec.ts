@@ -54,7 +54,7 @@ describe('v240 §3: thin bars are pills, not 6px corners', () => {
     ['app/ui/layout.drawer.component.scss', '.drag-handle'],
     ['app/ui/magnitude.component.scss', ':host'],
     ['app/ui/magnitude.component.scss', '.bar'],
-    ['app/shell/scan-progress.css', '.track'],
+    ['app/shell/scan-progress.component.scss', '.track'],
     ['app/ui/chart-tooltip.component.scss', '.swatch'],
     ['app/ui/status-cell.component.scss', '.track'],
     ['app/ui/status-indicator.component.scss', '.track'],

@@ -47,13 +47,7 @@ import { LiveHeatSection } from './live-heat-section';
                         (retry)="live.retry()" />
     </div>
   `,
-  styles: `
-    :host { display: block; min-width: 0; }
-    .dock { display: flex; flex-direction: column; gap: var(--space-14); padding: var(--space-14); }
-    .dock-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
-    .dock-title { color: var(--text); font-size: var(--text-body); font-weight: 600; }
-    .dock > :not(.dock-head) { padding-top: var(--space-14); border-top: 1px solid var(--border); }
-  `,
+  styleUrl: './live-dock.component.scss',
 })
 export class LiveDock {
   readonly variant = input<'docked' | 'sheet'>('docked');

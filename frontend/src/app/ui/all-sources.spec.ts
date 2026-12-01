@@ -11,7 +11,7 @@ import { allSources, allStyleSources, MIN_SOURCES, MIN_STYLE_SOURCES, sorted, st
 describe("allSources(): the colour and radius gates' scope", () => {
   const names = allSources().map(({ name }) => name);
 
-  for (const included of ['app/ui/button.ts', 'app/shell/shell.css', 'styles.scss', 'index.html']) {
+  for (const included of ['app/ui/button.ts', 'app/shell/shell.component.scss', 'styles.scss', 'index.html']) {
     it(`reaches ${included}`, () => {
       expect(names).toContain(included);
     });

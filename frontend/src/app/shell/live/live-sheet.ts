@@ -24,16 +24,7 @@ import { LiveDock } from './live-dock';
       </div>
     }
   `,
-  styles: `
-    :host { display: contents; }
-    .scrim { position: fixed; inset: 0; z-index: 30; background: var(--scrim-soft); }
-    .sheet { position: fixed; z-index: 31; overflow-y: auto; overscroll-behavior: contain; background: var(--surface-overlay); }
-    .right { inset: 0 0 0 auto; width: min(360px, calc(100vw - 48px)); border-left: 1px solid var(--border-strong); }
-    .bottom {
-      inset: auto 0 0 0; max-height: 85dvh; padding-bottom: env(safe-area-inset-bottom);
-      border-top: 1px solid var(--border-strong); border-radius: var(--panel-radius) var(--panel-radius) 0 0;
-    }
-  `,
+  styleUrl: './live-sheet.component.scss',
 })
 export class LiveSheet {
   readonly open = input(false);

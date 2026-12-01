@@ -1,3 +1,5 @@
+@use 'sb' as *;
+
 /* Over the workspace, not in it. `.workspace` is already `position: relative`
    for the route-loading overlay, so this anchors to the same box. An
    automatic scan runs every SCAN_INTERVAL_MINUTES all session; a strip in the
@@ -28,7 +30,8 @@
 }
 .strip:not(.stalled) .caption {
   position: absolute;
-  width: 1px; height: 1px;
+  width: 1px;
+  height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
@@ -45,7 +48,7 @@
   height: 100%;
   background: var(--accent);
   border-radius: inherit;
-  transition: width var(--transition) linear;
+  @include transition-list(width var(--transition) linear);
 }
 
 .caption {
@@ -58,7 +61,7 @@
 /* No percentage is known, so the bar reports motion and nothing else. */
 .fill.sweeping {
   width: 35% !important;
-  transition: none;
+  @include no-transition;
   /* v168 §3 #10: a comet rather than a block, fading in from its tail. */
   background: linear-gradient(90deg, transparent, var(--accent));
   animation: sb-scan-sweep 1.4s ease-in-out infinite;
@@ -72,7 +75,10 @@
   background: var(--warn);
   animation: none;
 }
-.strip.stalled .caption { color: var(--warn); }
+.strip.stalled .caption {
+  color: var(--warn);
+}
 
-.strip.complete .fill { background: var(--pos, var(--accent)); }
-
+.strip.complete .fill {
+  background: var(--pos, var(--accent));
+}

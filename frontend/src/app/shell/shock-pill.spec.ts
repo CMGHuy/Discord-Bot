@@ -1,11 +1,9 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { TapeShock } from '../api/models';
+import { componentCss } from '../ui/testing/component-css';
 import { ShockPill } from './shock-pill';
 import { shockSummary } from './tape/tape';
 
@@ -61,10 +59,10 @@ describe('ShockPill (v210, phone header)', () => {
   });
 
   it('hides its host from 640px and never grows the 48px phone bar', () => {
-    const src = readFileSync(join(process.cwd(), 'src/app/shell/shock-pill.ts'), 'utf8');
-    expect(src).toMatch(/@media \(min-width: 640px\) \{\s*:host \{ display: none; \}/);
-    expect(src).toMatch(/\.shock-pill \{[^}]*height: 24px;/);
-    expect(src).toMatch(/\.shock-pill \{[^}]*white-space: nowrap;/);
-    expect(src).toMatch(/\.shock-pill \{[^}]*font-size: var\(--text-chip\);/);
+    const srcCss = componentCss('app/shell/shock-pill.ts');
+    expect(srcCss).toMatch(/@media \(min-width: 640px\) \{\s*:host \{\s*display: none;\s*\}/);
+    expect(srcCss).toMatch(/\.shock-pill \{[^}]*height: 24px;/);
+    expect(srcCss).toMatch(/\.shock-pill \{[^}]*white-space: nowrap;/);
+    expect(srcCss).toMatch(/\.shock-pill \{[^}]*font-size: var\(--text-chip\);/);
   });
 });

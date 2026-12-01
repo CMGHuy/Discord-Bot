@@ -7,9 +7,11 @@ import { Router, TitleStrategy, provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { RouteTitleService, SubtitleTitleStrategy } from '../routing/route-title.service';
+import { componentCss } from '../ui/testing/component-css';
 import { Breadcrumb, crumbsFor } from './breadcrumb';
 
 const SOURCE = readFileSync(join(process.cwd(), 'src/app/shell/breadcrumb.ts'), 'utf8');
+const SOURCE_CSS = componentCss('app/shell/breadcrumb.ts');
 
 class Blank {}
 
@@ -152,12 +154,12 @@ describe('Breadcrumb (sb-breadcrumb)', () => {
   });
 
   it('keeps only the current crumb below 1024px (v203: moved from 640px)', () => {
-    expect(SOURCE).toMatch(/@media \(max-width: 1023px\) \{\s*li:not\(\.current\) \{ display: none; \}/);
+    expect(SOURCE_CSS).toMatch(/@media \(max-width: 1023px\) \{\s*li:not\(\.current\) \{\s*display: none;\s*\}/);
   });
 
   it('draws the separators and the crumbs in the muted colour (v240: --text-faint is never text)', () => {
-    expect(SOURCE).toMatch(/\.sep \{[^}]*color: var\(--text-muted\)/);
-    expect(SOURCE).toMatch(/li \{[^}]*color: var\(--text-muted\)/);
-    expect(SOURCE).not.toContain('--text-faint');
+    expect(SOURCE_CSS).toMatch(/\.sep \{[^}]*color: var\(--text-muted\)/);
+    expect(SOURCE_CSS).toMatch(/li \{[^}]*color: var\(--text-muted\)/);
+    expect(`${SOURCE}\n${SOURCE_CSS}`).not.toContain('--text-faint');
   });
 });

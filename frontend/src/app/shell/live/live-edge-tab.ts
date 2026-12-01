@@ -28,26 +28,7 @@ export function liveSummaryLabel(warnings: readonly LiveWarning[], heatText: str
       @if (awaitingCount() !== null) { <span class="count" aria-hidden="true">{{ awaitingCount() }}</span> }
     </button>
   `,
-  styles: `
-    :host { display: block; height: 100%; }
-    .edge-tab {
-      display: flex; flex-direction: column; align-items: center; gap: var(--space-10);
-      width: 40px; height: 100%; padding: var(--space-10) 0;
-      border: 0; background: transparent; color: var(--text-secondary);
-      font: inherit; font-size: var(--text-micro); cursor: pointer;
-      transition: background var(--transition), color var(--transition);
-    }
-    .edge-tab:hover { background: var(--surface-raised); color: var(--text); }
-    .edge-tab:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
-    .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--pos); }
-    .word, .heat { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
-    .word { color: var(--text); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
-    .heat { font-variant-numeric: tabular-nums; }
-    .count { min-width: 20px; padding: 2px 4px; border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--text); text-align: center; font-variant-numeric: tabular-nums; }
-    .warn { background: var(--warn-soft); color: var(--warn); }
-    .warn .dot { background: var(--warn); }
-    .warn .word { color: var(--warn); }
-  `,
+  styleUrl: './live-edge-tab.component.scss',
 })
 export class LiveEdgeTab {
   readonly warnings = input<readonly LiveWarning[]>([]);
