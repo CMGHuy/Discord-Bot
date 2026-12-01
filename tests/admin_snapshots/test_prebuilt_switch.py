@@ -78,10 +78,23 @@ def test_filled_plan_fields_cover_what_filled_rows_reads():
 BODY_MODULES = ("swingbot/core/backtesting/instrument/stats.py", "swingbot/core/backtesting/registry.py",
                 "swingbot/core/edge/strategy_soak.py", "swingbot/core/marketdata/daily_delta.py",
                 "swingbot/core/marketdata/fx.py", "swingbot/core/marketdata/fx_convert.py",
-                "swingbot/core/marketdata/fx_daily.py")
+                "swingbot/core/marketdata/fx_daily.py",
+                # v250 final fix F4: HORIZONS/STRATEGY_GATES, NON_INFERIORITY_R, spot metals, plans
+                "swingbot/core/market/strategy_types.py", "swingbot/core/backtesting/acceptance.py",
+                "swingbot/core/marketdata/spot_metals.py", "swingbot/core/planning/plan_types.py",
+                "swingbot/core/planning/account.py")
 
 
 def test_code_token_hashes_the_modules_bodies_read_outside_the_code_dirs():
     paths = fp._code_paths(REPO)
     for rel in BODY_MODULES:
         assert (REPO / rel).is_file() and rel in paths, rel
+
+
+def test_code_token_hashes_every_alembic_revision():
+    """A DDL-only migration keeps every row's xmin, so only the code token re-keys the views."""
+    paths = fp._code_paths(REPO)
+    revisions = sorted((REPO / "swingbot/core/db/migrations/versions").glob("*.py"))
+    assert revisions
+    for path in revisions:
+        assert path.relative_to(REPO).as_posix() in paths, path.name
