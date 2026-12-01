@@ -3,13 +3,19 @@
 One SQL statement reads every fingerprint at once, so a stored view's key and
 the live data it is compared with come from one snapshot (spec B1/B6, B7.1, B7.8):
 
-- trades: whole rows with ``status <> 'open'``, minus ``updated_at`` (never
-  ``max(updated_at)``: V218-1) -- an open trade's re-quote moves nothing;
+- trades: ``id:xmin`` of every row with ``status <> 'open'``, plus the count
+  (V250-18b). ``xmin`` is the Postgres row version: any committed write to such
+  a row moves it, an identical-content or ``updated_at``-only rewrite included
+  (an extra rebuild, never a stale hit; a dump/restore rebuilds every view
+  once). Never ``max(updated_at)`` (V218-1). An open trade's re-quote writes no
+  such row and moves nothing. Whole-row jsonb text cost ~1.4 s a read on
+  production; row versions ~0.1 s;
 - open_trades: only ``OPEN_TRADE_FIELDS`` of ``status = 'open'`` rows (what
   performance_body reads; a requote writes none of them);
-- plans: whole ``CLOSED``/``CANCELLED`` rows, plus only ``FILLED_PLAN_FIELDS``
-  of ``ACTIVE``/``PARTIAL`` rows (statuses bound from ``PlanStatus``);
-- journal: whole rows;
+- plans: ``id:xmin`` of ``CLOSED``/``CANCELLED`` rows (as trades), plus only
+  ``FILLED_PLAN_FIELDS`` of ``ACTIVE``/``PARTIAL`` rows, a content hash a
+  requote never moves (statuses bound from ``PlanStatus``);
+- journal: ``id:xmin`` of every row (as trades);
 - account: ``account`` + ``account_balance_history`` rows + ``CONFIG_KEYS`` values;
 - fx: the daily rates (with bar_date), each symbol's quote code and outcome, and
   the account currency (not ``checked_at``);
@@ -17,6 +23,8 @@ the live data it is compared with come from one snapshot (spec B1/B6, B7.1, B7.8
 - berlin_date: today's Berlin date.
 
 Projections merge like codec.merge_doc: a non-null column beats a stale doc copy.
+Content hashes (open_trades, the filled-plan projection, account, fx) stay content
+hashes, so a rewrite that leaves their fields alone moves nothing.
 An empty table still has a stable value. Imports nothing from the admin or the
 refresher: both consume this module.
 """
@@ -68,22 +76,22 @@ CODE_FILES = ("VERSION.json", "swingbot/core/backtesting/validation_registry.jso
 CODE_DIRS = ("swingbot/core/analytics", "swingbot/core/tracking")
 
 _READ_ALL = sa.text("""
-WITH tr AS (SELECT count(*) AS n, md5(coalesce(string_agg((to_jsonb(t) - 'updated_at')::text, '|'
-                ORDER BY t.trade_id), '')) AS h FROM trades t WHERE t.status <> 'open'),
+WITH tr AS (SELECT count(*) AS n, md5(coalesce(string_agg(t.id::text || ':' || t.xmin::text, '|'
+                ORDER BY t.id), '')) AS h FROM trades t WHERE t.status <> 'open'),
      ot AS (SELECT count(*) AS n, md5(coalesce(string_agg(
                 (SELECT coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb)
                    FROM jsonb_each(t.doc || jsonb_strip_nulls(to_jsonb(t) - 'doc' - 'updated_at' - 'id')) e
                   WHERE e.key = ANY(:open_fields))::text, '|' ORDER BY t.trade_id), '')) AS h
               FROM trades t WHERE t.status = 'open'),
-     pt AS (SELECT count(*) AS n, md5(coalesce(string_agg((to_jsonb(p) - 'updated_at')::text, '|'
-                ORDER BY p.plan_id), '')) AS h FROM plans p WHERE p.status = ANY(:terminal)),
+     pt AS (SELECT count(*) AS n, md5(coalesce(string_agg(p.id::text || ':' || p.xmin::text, '|'
+                ORDER BY p.id), '')) AS h FROM plans p WHERE p.status = ANY(:terminal)),
      pf AS (SELECT count(*) AS n, md5(coalesce(string_agg(
                 (SELECT coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb)
                    FROM jsonb_each(p.doc || jsonb_strip_nulls(to_jsonb(p) - 'doc' - 'updated_at' - 'id')) e
                   WHERE e.key = ANY(:fields))::text, '|' ORDER BY p.plan_id), '')) AS h
               FROM plans p WHERE p.status = ANY(:filled)),
-     jn AS (SELECT count(*) AS n, md5(coalesce(string_agg((to_jsonb(j) - 'updated_at')::text, '|'
-                ORDER BY j.trade_id), '')) AS h FROM journal_entries j),
+     jn AS (SELECT count(*) AS n, md5(coalesce(string_agg(j.id::text || ':' || j.xmin::text, '|'
+                ORDER BY j.id), '')) AS h FROM journal_entries j),
      ac AS (SELECT md5(coalesce((SELECT string_agg((to_jsonb(a) - 'updated_at')::text, '|' ORDER BY a.key)
                                    FROM account a), '') || '#' ||
                        coalesce((SELECT string_agg((to_jsonb(b) - 'updated_at')::text, '|' ORDER BY b.ts)
