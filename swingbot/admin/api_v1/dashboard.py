@@ -41,7 +41,7 @@ from swingbot.core.tracking.performance import TradeLog, expand_realized_legs
 from swingbot.core.marketdata import fx_convert
 from swingbot.core.analytics import dashboard_ledger as dl
 
-from . import ApiError, api_v1, iso
+from . import ApiError, api_v1, iso, prebuilt_read
 from .auth import require_auth
 from .read_scope import read_scope
 from .closed_window import ClosedWindow, closed_in_window, parse_closed_window
@@ -343,8 +343,11 @@ def _keep(mode: str, window: ClosedWindow | None):
 
 
 def _ledger(mode: str, window: ClosedWindow | None, all_raw: list[dict]) -> dict:
+    """Stored blocks when the refresher's row is live (v250 V250-16), else today's compute.
+    ``range`` is never stored: its window is the caller's."""
     if window is None:
-        return dl.ledger_blocks(mode, all_raw=all_raw)
+        return prebuilt_read.serve("dashboard.ledger",
+                                   lambda: dl.ledger_blocks(mode, all_raw=all_raw), variant=mode)
     return dl.scoped_blocks(all_raw, mode, _keep(mode, window), dl.mode_keep("today", dl.berlin_date()))
 
 
