@@ -171,12 +171,12 @@ def build_view(spec: ViewSpec, *, read=fingerprints.read_all) -> admin_snapshots
         doc = spec.build()
         raw = page_bodies._all_trades(TradeLog()) if "trades" in spec.inputs else []
         after = read()
+    inputs = _inputs(spec, raw)                     # scoped inputs read the FX store too
     if fx.store_read_failures() != failed:
         after = {**after, "fx": object()}           # a hidden failure counts as fx moving
     moved = tuple(n for n in sorted(spec.inputs) if before.get(n) != after.get(n))
     if moved:
         raise StaleBuild(spec.key, moved)
-    inputs = _inputs(spec, raw)
     token = fingerprints.scope_token(spec.scope, berlin_date=before["berlin_date"])
     inputs["fingerprint"] = fingerprints.combine(spec.inputs, before, token)
     inputs["fingerprints"] = {n: before[n] for n in sorted(spec.inputs)}

@@ -195,3 +195,15 @@ def test_a_build_whose_quote_code_read_failed_discards_itself(monkeypatch):
 
 def test_an_fx_read_failure_leaves_a_view_without_fx_inputs_alone():
     assert pv.build_view(_failing_fx_spec({"plans"}), read=lambda: LIVE).doc == {"v": 1}
+
+
+def test_an_fx_read_failure_while_stamping_the_inputs_discards_the_build(monkeypatch):
+    stamp = pv._inputs
+
+    def failing_stamp(spec, raw):                   # _ledger_inputs -> _fx_inputs reads the FX store
+        fx_daily._note_read_failure()
+        return stamp(spec, raw)
+    monkeypatch.setattr(pv, "_inputs", failing_stamp)
+    with pytest.raises(pv.StaleBuild) as caught:
+        pv.build_view(_spec({"fx"}, {"v": 1}), read=lambda: LIVE)
+    assert caught.value.moved == ("fx",)
