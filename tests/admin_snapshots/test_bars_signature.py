@@ -5,6 +5,7 @@ import os
 import pytest
 
 from swingbot.core.analytics import fingerprints as fp
+from swingbot.core.db import engine
 from swingbot.core.db.repositories.admin_snapshots import admin_snapshot_repo
 from swingbot.core.marketdata import daily_delta
 from swingbot.core.planning.plan_engine import plan_to_dict
@@ -41,7 +42,9 @@ def test_signature_is_stable_and_moves_with_each_file_and_the_basis(files):
     _bump(tmp / "AAPL_yf.meta.json")
     after_meta = fp.bars_signature(["AAPL"])
     assert after_meta != after_csv
-    (tmp / "AAPL_yf.csv").write_text("xy", encoding="utf-8")          # size
+    st = os.stat(tmp / "AAPL_yf.csv")
+    (tmp / "AAPL_yf.csv").write_text("xy", encoding="utf-8")          # size only: mtime_ns restored
+    os.utime(tmp / "AAPL_yf.csv", ns=(st.st_atime_ns, st.st_mtime_ns))
     assert fp.bars_signature(["AAPL"]) != after_meta
     before_flip = fp.bars_signature(["AAPL"])
     basis["AAPL"] = "alpaca"                                           # an ALPACA_ENABLED flip
@@ -62,6 +65,8 @@ def test_bars_tickers_are_the_plans_cancel_precision_can_replay():
     seed_store("plans", [plan("pend", "PEND", lambda: _plan(**LONG)), plan("canc1", "CANC", _cancelled),
                          plan("fill", "FILL", _filled), plan("canc2", "CANC", _cancelled)])
     assert fp.bars_tickers() == ["CANC", "FILL"]
+    with engine.get_engine().connect() as conn:
+        assert fp.bars_tickers(conn=conn) == ["CANC", "FILL"]
 
 
 def test_the_row_is_written_once_per_change_and_read_back_by_read_all(files, monkeypatch):
@@ -74,3 +79,11 @@ def test_the_row_is_written_once_per_change_and_read_back_by_read_all(files, mon
     _bump(tmp / "AAPL_yf.csv")
     assert fp.write_bars_signature(now=T0 + dt.timedelta(seconds=10)) is True
     assert fp.read_all()["bars"] == fp.bars_signature(["AAPL"])
+
+
+def test_the_default_now_and_repo_write_a_row(files, monkeypatch):
+    monkeypatch.setattr(fp, "bars_tickers", lambda **_kw: ["AAPL"])
+    assert fp.write_bars_signature() is True
+    row = admin_snapshot_repo().read(fp.BARS_ROW_KEY)
+    assert row is not None and row["inputs"]["signature"] == fp.bars_signature(["AAPL"])
+    assert row["inputs"]["tickers"] == 1

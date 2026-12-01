@@ -370,6 +370,7 @@ def test_a_bar_file_rewritten_during_a_build_leaves_no_row(tmp_path, monkeypatch
         assert env.w.run_batch([VIEW]) == []
     assert VIEW not in env.rows.rows
     assert ("clear", (ar.snapshot_mark_key(VIEW),), None) in env.marks.calls
+    assert env.published == []                                        # outcome "kept": no news
     assert f"prebuilt view={VIEW} " in caplog.text and "fingerprint=- outcome=stale" in caplog.text
 
 
