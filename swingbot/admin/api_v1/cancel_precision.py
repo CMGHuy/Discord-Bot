@@ -2,7 +2,8 @@
 
 Spec: docs/superpowers/specs/2026-10-23-v188-cancelled-plan-precision-design.md.
 "UI renders, analytics computes": every figure comes from
-`swingbot.core.analytics.cancel_precision`; this route loads, memoises and
+`swingbot.core.analytics.cancel_precision`; this route serves the prebuilt
+view when its fingerprint is live (`prebuilt_read`), else loads, memoises and
 forwards. Bars come from `market_data/` through `daily_delta.read_daily`, which
 follows the scan's Alpaca/yfinance basis routing and is kept fresh by the
 bot's MARKET_DATA_AUTO_REFRESH; `data/backtest_cache/` is never read (nothing
@@ -23,6 +24,7 @@ from swingbot.core.analytics import view_bodies
 
 from . import ApiError, api_v1
 from .auth import require_auth
+from . import prebuilt_read
 from . import single_flight
 from .read_scope import read_scope
 
@@ -53,6 +55,18 @@ def reset_memo() -> None:
     _MEMO.clear()
 
 
+def _computed() -> dict:
+    """The body computed in this process, memoised under ``_memo_key``."""
+    key = _memo_key()
+    if key not in _MEMO:
+        payload = view_bodies.cancel_precision_body(
+            plans=_load_plans(), loader=_bar_loader,
+            generated_at=dt.datetime.now(dt.timezone.utc).isoformat())
+        _MEMO.clear()
+        _MEMO[key] = payload
+    return _MEMO[key]
+
+
 @api_v1.route("/cancel-precision", methods=["GET"])
 @require_auth
 @single_flight.flight
@@ -62,11 +76,4 @@ def cancel_precision():
         raise ApiError("invalid",
                        f"unknown parameter {sorted(request.args)[0]!r}; this route takes none",
                        400)
-    key = _memo_key()
-    if key not in _MEMO:
-        payload = view_bodies.cancel_precision_body(
-            plans=_load_plans(), loader=_bar_loader,
-            generated_at=dt.datetime.now(dt.timezone.utc).isoformat())
-        _MEMO.clear()
-        _MEMO[key] = payload
-    return jsonify(_MEMO[key])
+    return jsonify(prebuilt_read.serve("analytics.cancel_precision", _computed))
