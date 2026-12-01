@@ -92,6 +92,7 @@ def test_performance_reads_no_open_trade_field_outside_the_projection(held):
     ("direction", "bearish"), ("ledger", "weak"), ("origin", "next_session"),
 ])
 def test_each_projected_field_does_move_the_body(held, field, value):
+    assert field in fp.OPEN_TRADE_FIELDS
     rows = _book()
     want = _bodies(held, rows)
     rows[0][field] = value

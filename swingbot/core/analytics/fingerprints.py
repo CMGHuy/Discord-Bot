@@ -79,11 +79,10 @@ WITH tr AS (SELECT count(*) AS n, md5(coalesce(string_agg((to_jsonb(t) - 'update
                        coalesce((SELECT string_agg((to_jsonb(b) - 'updated_at')::text, '|' ORDER BY b.ts)
                                    FROM account_balance_history b), '')) AS h),
      fx AS (SELECT md5(coalesce((SELECT string_agg(r.base || '/' || r.account || '/' || r.day::text || '='
-                                   || r.rate::text || '@' || coalesce(r.bar_date::text, ''), '|'
+                                   || r.rate::text || '@' || r.bar_date::text, '|'
                                    ORDER BY r.base, r.account, r.day) FROM fx_daily_rates r), '') || '#' ||
-                       coalesce((SELECT string_agg(q.symbol || '=' || coalesce(q.code, '') || '/'
-                                   || coalesce(q.outcome, ''), '|' ORDER BY q.symbol)
-                                   FROM quote_currencies q), '')) AS h)
+                       coalesce((SELECT string_agg(q.symbol || '=' || coalesce(q.code, '') || '/' || q.outcome,
+                                   '|' ORDER BY q.symbol) FROM quote_currencies q), '')) AS h)
 SELECT tr.n, tr.h, ot.n, ot.h, pt.n, pt.h, pf.n, pf.h, jn.n, jn.h, ac.h, fx.h,
        (SELECT s.inputs ->> 'signature' FROM admin_snapshots s WHERE s.key = :bars_key) AS bars
   FROM tr, ot, pt, pf, jn, ac, fx
