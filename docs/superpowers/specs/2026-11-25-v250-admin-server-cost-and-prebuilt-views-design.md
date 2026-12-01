@@ -180,13 +180,16 @@ A fingerprint is a short hash over exactly the inputs of a view:
   `(id, status, closed_at, exit fields, R, P&L, ledger fields)` computed in
   SQL (e.g. `md5(string_agg(... ORDER BY id))`), plus `count`. Scan
   requotes of open plans do not change it. `updated_at` alone is not used
-  (V218-1: a commit can land under an older stamp).
+  (V218-1: a commit can land under an older stamp). *Superseded by § B7.15:
+  per row, the id and Postgres row version (`xmin`), not the row's fields.*
 - **terminal plans**: the same over the plan columns a view reads, for
   plans in a terminal state (cancelled, closed, expired) only. Scan requotes
   rewrite live plans and must not change it. A view that needs live plans is
-  not prebuilt (see B2).
+  not prebuilt (see B2). *Terminal rows: superseded by § B7.15 (id and row
+  version per row).*
 - **journal**: `count` plus a hash over journal entry ids and their edited
-  fields, for exit-quality.
+  fields, for exit-quality. *Superseded by § B7.15: id and row version per
+  row.*
 - **account & config**: a hash of `base_balance` and of each config
   threshold a view reads, for views that read them.
 - **fx**: `fx_daily` version, for views converting currency.
@@ -209,7 +212,8 @@ move into the live overlay, computed per request from the request-memoised
 load (cheap counts), never stored.
 
 **Amended after the V250-11 task review (2026-11-30), § B7.14 overrides the
-list above:** open trades get their own narrow fingerprint, `fx` also
+list above, and after the final review (2026-12-01), § B7.15 overrides the
+closed-book, terminal-plans and journal items:** open trades get their own narrow fingerprint, `fx` also
 carries the account currency and every FX column a lookup reads, and
 projections merge like the stores read.
 
@@ -288,7 +292,10 @@ These rules override B1–B5 where they differ.
 **Fingerprint inputs**
 - The **trades** fingerprint hashes the whole `doc` of every trade whose
   status is neither PENDING nor ACTIVE (closed, cancelled and PARTIAL), not
-  a hand-picked field list. PARTIAL is included because the Dashboard's
+  a hand-picked field list. *The status set is corrected by § B7.1 and the
+  whole-`doc` hash replaced by each row's id and row version by § B7.15;
+  the reasoning "never a hand-picked field list" still holds, since a row
+  version covers every field.* PARTIAL is included because the Dashboard's
   realized block counts partial exits. The plan first measures whether
   PARTIAL docs churn during a scan (near-TP snapshot writes); if they do,
   the realized block moves to the live overlay instead and PARTIAL leaves
@@ -372,7 +379,8 @@ approved design.
 
 1. **Trade statuses are `open|win|loss|closed`** (PENDING/ACTIVE/PARTIAL are
    *plan* statuses, `core/planning/plan_types.py`). The trades fingerprint
-   hashes the whole `doc` of every trade whose status is not `open`.
+   covers every trade whose status is not `open` (whole `doc` until
+   V250-18b; each row's id and row version since, § B7.15).
    Scale-out legs of still-open trades (the Dashboard's realized partials)
    are **live overlay**, computed per request from an open-trades-only load,
    never stored.
@@ -454,6 +462,27 @@ approved design.
     - The fingerprint tests fail under each mutation of the statement
       (account and balance history, quote codes, `updated_at`-only bumps,
       PARTIAL and CLOSED plans, deletions, a caller's connection).
+15. **Row versions for the closed book, terminal plans and journal (final
+    review, 2026-12-01; partner: "Use row versions").** These override B1,
+    B6 (Fingerprint inputs), B7.1 and the `updated_at`-only part of B7.14
+    for those three sets. The whole-branch final review measured the
+    fingerprint read at 1408/1394/1901 ms on production (1554 trades, 1247
+    plans, 1344 journal rows), almost all of it spent turning every closed
+    trade, terminal plan and journal row into jsonb text; every stored hit,
+    304 and refresher tick pays that read, which ruled out Goal 3. The
+    trades, terminal-plans and journal parts now hash, per row, the primary
+    `id` and the Postgres row version (`xmin`), with the count, ordered by
+    `id`: 156/94/96 ms on production. Any committed write to such a row
+    gives it a new row version, so the fingerprint still moves on every
+    content change and never serves a stale body. Accepted consequences: a
+    rewrite with identical content (an `updated_at`-only write included) now
+    rebuilds the views that declare the set, and a dump/restore rebuilds
+    every view once. A 6-minute market-hours sample saw 1 new closed trade,
+    1 rewritten terminal plan and 0 rewritten closed trades or journal rows,
+    so the extra rebuilds are rare. The open-trade and filled-plan
+    projections, account, FX, bars and the Berlin date stay content hashes,
+    so a requote still moves nothing. No migration, no new column (task
+    V250-18b; plan index Handoff 28).
 
 Prebuilt set after these corrections: `analytics.performance`,
 `analytics.equity_curve` (ledger × scope keys), `by-dimension`
