@@ -647,3 +647,11 @@ Ten of the eleven § Why endpoints met their target by median; `dashboard` misse
   - `admin/queries.py:_plan_rows` 3.641 s, 1 call
   - `admin/queries.py:_ranked_plan_rows` 3.377 s, 1 call
   - `core/planning/plan_types.py:plan_to_dict` 3.310 s, 1224 calls (almost all inside `dataclasses.asdict`)
+
+## Accepted limits (partner, 2026-12-01)
+
+Both concern § B3/§ B4 and need no code; V250-15 and V250-17 build as planned.
+
+- **Miss-path FX memos.** The admin's miss path does not forget the FX memos, so a body computed from a memo up to `fx_daily.VERSION_CHECK_S` (60 s) old (the ticker-currency memo lasts the process) can be tagged with the newer fingerprint. A converted figure may stay slightly old in one browser until the next input change.
+- **`ADMIN_REFRESHER=off` (not the production setting).** The admin then fetches live FX frames that no fingerprint covers, so a stored view or a 304 can keep old converted figures until an input changes. Phase B stays enabled in that mode.
+
