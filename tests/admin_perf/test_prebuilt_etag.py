@@ -142,8 +142,12 @@ def test_a_bypassed_request_carries_no_tag(etag_on, monkeypatch, setup):
 
 def test_the_tag_ignores_the_store_snapshot_switch_and_listener(etag_on, monkeypatch):
     monkeypatch.setattr(config, "ADMIN_STORE_SNAPSHOT", "off", raising=False)
+    was = store_generation.connected()
     store_generation.set_connected(False)
-    assert _tag(etag_on.get(HEAT))
+    try:
+        assert _tag(etag_on.get(HEAT))
+    finally:                       # module-global: never leak a disconnected listener to the next test
+        store_generation.set_connected(was)
 
 
 def test_cancel_precision_outside_the_prebuilt_set_carries_no_tag(etag_on, monkeypatch):
