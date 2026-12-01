@@ -12,6 +12,7 @@ python scripts/dev/render_chart_fixtures.py --out /tmp/chart-png      # the PNG 
 python scripts/dev/dump_chart_payloads.py frontend/chart-harness/payloads   # the browser side
 cd frontend
 npx esbuild chart-harness/main.ts --bundle --format=esm --outfile=chart-harness/bundle.js
+npx sass --no-source-map chart-harness/tokens.scss chart-harness/tokens.css
 python -m http.server 8899 --bind 127.0.0.1
 ```
 
