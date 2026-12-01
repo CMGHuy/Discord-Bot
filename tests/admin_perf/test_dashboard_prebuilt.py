@@ -87,6 +87,25 @@ def test_a_new_close_takes_the_miss_path_and_leaves_the_row_alone(dash):
     assert row["inputs"]["fingerprint"] == stored.inputs["fingerprint"]
 
 
+def test_a_stored_leg_whose_trade_the_book_still_shows_open_is_a_miss(dash, monkeypatch):
+    """Final fix F6: a book read through a lagging snapshot shows a trade open whose closed legs
+    the stored row holds; composing both would count its banked legs twice."""
+    from swingbot.admin.api_v1 import dashboard
+    url = "/api/v1/dashboard?mode=all"
+    stored = store_ledger("all")
+    closed_id = stored.doc["main"][0]["id"]
+    real = dashboard.TradeLog
+
+    class Lagging(real):
+        def get_trades(self, *a, **kw):
+            rows = super().get_trades(*a, **kw)
+            return [{**t, "status": "open"} if t.get("id") == closed_id else t for t in rows]
+    monkeypatch.setattr(dashboard, "TradeLog", Lagging)
+    state, body = _get(dash, url)
+    assert state == "miss"
+    assert _get(dash, url, **FRESH) == ("miss", body)
+
+
 def test_range_is_never_stored_and_reads_no_fingerprint(dash, monkeypatch):
     def boom(*_a, **_kw):
         raise AssertionError("range read a stored view")

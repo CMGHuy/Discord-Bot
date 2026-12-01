@@ -31,6 +31,8 @@ taken that decision away from it.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from flask import jsonify, request
 
 from swingbot import config
@@ -342,12 +344,25 @@ def _keep(mode: str, window: ClosedWindow | None):
     return dl.mode_keep(mode, dl.berlin_date())
 
 
+def _composable(all_raw: list[dict]) -> Callable[[dict], bool]:
+    """Whether stored ledger blocks compose with ``all_raw``'s live legs: never when a stored
+    leg's trade is still open in ``all_raw`` (a snapshot behind the row would count its banked
+    legs twice: stored as closed, live as open). v250 final fix F6."""
+    still_open = {t.get("id") for t in all_raw if t.get("status") == "open"}
+
+    def usable(blocks: dict) -> bool:
+        return not any(leg.get("id") in still_open
+                       for name in ("main", "weak", "today_main") for leg in blocks.get(name) or ())
+    return usable
+
+
 def _ledger(mode: str, window: ClosedWindow | None, all_raw: list[dict]) -> dict:
-    """Stored blocks when the refresher's row is live (v250 V250-16), else today's compute.
-    ``range`` is never stored: its window is the caller's."""
+    """Stored blocks when the refresher's row is live (v250 V250-16) and composes with
+    ``all_raw``, else today's compute. ``range`` is never stored: its window is the caller's."""
     if window is None:
         return prebuilt_read.serve("dashboard.ledger",
-                                   lambda: dl.ledger_blocks(mode, all_raw=all_raw), variant=mode)
+                                   lambda: dl.ledger_blocks(mode, all_raw=all_raw), variant=mode,
+                                   usable=_composable(all_raw))
     return dl.scoped_blocks(all_raw, mode, _keep(mode, window), dl.mode_keep("today", dl.berlin_date()))
 
 
