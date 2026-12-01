@@ -284,3 +284,35 @@ def test_only_a_realized_miss_reads_past_the_snapshot(eq, builds, logged_in, mon
     logged_in.get(URL + "?basis=realized")                         # realized miss
     logged_in.get(URL + "?basis=realized")                         # realized hit: loads no trades
     assert builds == [("mtm", "1D"), ("realized", "1D")] and direct == [1]
+
+
+# --- v250 final fix F5 ------------------------------------------------------------------------
+
+
+def test_realized_legs_read_an_open_trade_field_the_open_trades_fingerprint_skips():
+    """Why the realized key keeps the trades version and generation rather than keying on
+    ``read_all()["open_trades"]``: a banked leg's amount reads ``shares``, which
+    ``OPEN_TRADE_FIELDS`` leaves out (widening it would rebuild performance views too)."""
+    from swingbot.core.tracking import equity as tracking_equity
+    leg = {"fraction": 0.5, "exit_price": 110.0, "closed_at": "2026-10-14T15:00:00+00:00", "r": 2.0}
+    trade = {**_trade("t9", 0.0, None, status="open"), "legs": [leg]}
+    assert "shares" not in fingerprints.OPEN_TRADE_FIELDS
+    assert (tracking_equity.realized_legs([trade])
+            != tracking_equity.realized_legs([{**trade, "shares": 20.0}]))
+
+
+@pytest.mark.parametrize("basis", ["mtm", "realized"])
+def test_a_failing_key_read_bypasses_the_memo_and_serves_as_phase_a(eq, builds, logged_in,
+                                                                     monkeypatch, basis):
+    direct = []
+    monkeypatch.setattr(eq.store_snapshot, "read_direct", lambda: direct.append(1))
+
+    def boom(*_a, **_kw):
+        raise RuntimeError("db down")
+    monkeypatch.setattr(fingerprints, "read_all", boom)
+    monkeypatch.setattr(fingerprints, "equity_samples_fp", boom)
+    _live_days()
+    seed_store("trades", [_trade("t1", 50.0, "2026-10-14T15:00:00+00:00")])
+    for _ in range(2):
+        assert logged_in.get(URL + f"?basis={basis}").status_code == 200
+    assert builds == [(basis, "1D")] * 2 and not eq._CANDLE_MEMO and direct == []
