@@ -2,6 +2,7 @@
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -171,6 +172,42 @@ def test_a_state_grows_the_viewport_before_its_steps(steps, events):
     page = _SteppedPage()
     sh._act(page, [".sb-panel"], steps)
     assert page.events == events
+
+
+class _Route:
+    def __init__(self, method):
+        self.request, self.calls = SimpleNamespace(method=method), []
+
+    def fulfill(self, status, body):
+        self.calls.append(("fulfill", status))
+
+    def fallback(self):
+        self.calls.append(("fallback",))
+
+
+@pytest.mark.parametrize("method, calls", [
+    ("GET", [("fallback",)]),
+    ("POST", [("fulfill", 503)]),
+    ("PUT", [("fulfill", 503)]),
+    ("PATCH", [("fulfill", 503)]),
+    ("DELETE", [("fulfill", 503)]),
+])
+def test_the_guard_blocks_every_write(method, calls):
+    route = _Route(method)
+    sh._guard(route)
+    assert route.calls == calls
+
+
+def test_a_failed_login_means_cannot_run(monkeypatch):
+    import admin_browser_probe as probe
+
+    def refuse(context, base, credentials):
+        raise probe.LoginFailed("login answered HTTP 401")
+
+    monkeypatch.setattr(probe, "load_credentials", lambda path: ("user", "pass"))
+    monkeypatch.setattr(probe, "_login", refuse)
+    with pytest.raises(sh.CannotShoot, match="HTTP 401"):
+        sh._sign_in(object(), "http://localhost:1234")
 
 
 def _label(root, label, rgb=(0, 0, 0), names=("page.png",), done=True):
