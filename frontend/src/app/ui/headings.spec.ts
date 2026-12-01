@@ -14,7 +14,7 @@ const HEADINGS: [file: string, selector: string][] = [
   ['app/shell/login/login.component.scss', '.mark'],
   ['app/ui/page.component.scss', '.title'],
   ['app/ui/section-head.component.scss', 'h1'],
-  ['app/workspaces/dashboard/panels/portfolio-value.ts', '.figure'],
+  ['app/workspaces/dashboard/panels/portfolio-value.component.scss', '.figure'],
   ['app/workspaces/gallery/gallery.ts', 'h1'],
   ['app/workspaces/plans/plan-detail.ts', '.plan-title'],
   ['app/workspaces/trades/outcome-strip.ts', '.tile-value'],

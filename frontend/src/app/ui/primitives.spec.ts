@@ -108,6 +108,14 @@ const PROMOTED_ALLOWLIST = new Map<string, string[]>([
   // `string` only (Task 5's given design); there is no slot to project a
   // component into in its place.
   ['workspaces/trades/trade-detail.ts', ['head']],
+  // v252 batch 4: three analytics tabs style a `.note`, a small muted caption paragraph under a
+  // panel (edge, runner-endings: one rule; override-fidelity-panel: grouped with `.waiting-on`
+  // and `.recorded`). Inline they were minified mid-line, so the line-anchored pattern above
+  // never saw them; the move writes one selector per line and exposes them. It is not the
+  // promoted `note` composite, and the move must compile identically.
+  ['workspaces/analytics/tabs/edge.component.scss', ['note']],
+  ['workspaces/analytics/tabs/override-fidelity-panel.component.scss', ['note']],
+  ['workspaces/analytics/tabs/runner-endings.component.scss', ['note']],
 ]);
 
 /**

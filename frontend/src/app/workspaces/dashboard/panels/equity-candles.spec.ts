@@ -8,6 +8,7 @@ import { TickMarkType } from 'lightweight-charts';
 import type { IChartApi, ISeriesApi, Time } from 'lightweight-charts';
 
 import { ViewportService } from '../../../ui/breakpoints';
+import { componentCss, ruleBody } from '../../../ui/testing/component-css';
 import { resolveTokenIn } from '../../../ui/testing/theme-tokens';
 
 import { EquityCandle, EquityCandlesResponse } from '../../../api/models';
@@ -529,8 +530,8 @@ describe('sb-equity-candles', () => {
   });
 
   it('puts the readout on the toggle buttons\' text line on desktop (v246 §A2: last baseline, the fields\' first line is a caption)', () => {
-    const source = readFileSync(join(process.cwd(), 'src/app/workspaces/dashboard/panels/equity-candles.ts'), 'utf8');
-    expect(source).toMatch(/\.controls, \.readout \{ align-self: last baseline; \}/);
+    const sourceCss = componentCss('app/workspaces/dashboard/panels/equity-candles.ts');
+    expect(ruleBody(sourceCss, '.controls, .readout')).toBe('align-self: last baseline;');
   });
 
   it('carries no "Paper account" caption under the readout (dropped 2026-10-23)', () => {
@@ -935,6 +936,7 @@ describe('sb-equity-candles', () => {
 
 describe('sb-equity-candles toggles in sb-field (v246 §A2)', () => {
   const SOURCE = readFileSync(join(process.cwd(), 'src/app/workspaces/dashboard/panels/equity-candles.ts'), 'utf8');
+  const SOURCE_CSS = componentCss('app/workspaces/dashboard/panels/equity-candles.ts');
   const fields = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('.controls > sb-field')];
   const caption = (field: HTMLElement) => field.querySelector('.field-label')!.textContent!.trim();
 
@@ -967,9 +969,9 @@ describe('sb-equity-candles toggles in sb-field (v246 §A2)', () => {
   });
 
   it('lines the fields up on their bottom edge; the field, not a page rule, takes the phone row', () => {
-    expect(SOURCE).toMatch(/\.controls \{[^}]*align-items: flex-end;/);
-    expect(SOURCE).not.toMatch(/\.controls \{[^}]*align-items: center;/);
-    expect(SOURCE).not.toMatch(/\.controls sb-segmented/);
+    expect(SOURCE_CSS).toMatch(/\.controls\s*\{[^}]*align-items:\s*flex-end;/);
+    expect(SOURCE_CSS).not.toMatch(/\.controls\s*\{[^}]*align-items:\s*center;/);
+    expect(SOURCE_CSS).not.toMatch(/\.controls sb-segmented/);
   });
 
   it('wraps both segmented groups of the toggle row in a field', () => {

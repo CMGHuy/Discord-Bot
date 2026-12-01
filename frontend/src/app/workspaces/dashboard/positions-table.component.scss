@@ -1,0 +1,22 @@
+/* v195 §1.4: entry, stop, target and size are order figures and never
+   shrink below the 14px body step, in either density. The table and the
+   plan cell read --text-table; this table alone re-points it. */
+:host {
+  display: block;
+  --text-table: var(--text-body);
+}
+.table-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-10);
+  padding: var(--space-10) var(--space-14) var(--space-4);
+}
+.all-link {
+  color: var(--accent);
+  font-size: var(--text-chip);
+  text-decoration: none;
+}
+.all-link:hover {
+  text-decoration: underline;
+}

@@ -819,6 +819,7 @@ describe('Calendar URL (v165 D6)', () => {
 
 describe('Calendar totals: one stat tile (v179 §3.3)', () => {
   const SOURCE = readFileSync(join(process.cwd(), 'src/app/workspaces/calendar/calendar.ts'), 'utf8');
+  const SOURCE_CSS = componentCss('app/workspaces/calendar/calendar.ts');
 
   it('renders every summary figure as the same stacked sb-stat-tile, in reading order', async () => {
     const fixture = seed();
@@ -847,15 +848,16 @@ describe('Calendar totals: one stat tile (v179 §3.3)', () => {
     // The one-character currency cell was 29px wide. sb-segmented's .segment
     // carries min-width: var(--hit-min) (pinned in ui/hit-area.spec.ts).
     // A CSS rule starting a line; `store.metric()` in the class is not one.
-    expect(SOURCE).not.toMatch(/^\s*\.metric\b/m);
+    expect(SOURCE_CSS).not.toBe('');
+    expect(`${SOURCE}\n${SOURCE_CSS}`).not.toMatch(/^\s*\.metric\b/m);
     expect(SOURCE).not.toContain('variant="segment"');
     const segmented = componentCss('app/ui/segmented.ts');
     expect(segmented).toMatch(/\.segment \{[^}]*min-width: var\(--hit-min\)/);
   });
 
   it('restyles no tile from outside and fixes no row height', () => {
-    expect(SOURCE).not.toMatch(/::ng-deep/);
-    expect(SOURCE).not.toMatch(/grid-auto-rows/);
+    expect(`${SOURCE}\n${SOURCE_CSS}`).not.toMatch(/::ng-deep/);
+    expect(`${SOURCE}\n${SOURCE_CSS}`).not.toMatch(/grid-auto-rows/);
     // The doc comment on currency() still names `MetricCard` in prose; the
     // element and its import are what must be gone.
     expect(SOURCE).not.toMatch(/sb-metric-card|from '\.\.\/\.\.\/ui\/metric-card'/);
@@ -865,6 +867,7 @@ describe('Calendar totals: one stat tile (v179 §3.3)', () => {
 
 describe('Calendar totals in a stat strip (v186 D3)', () => {
   const SOURCE = readFileSync(join(process.cwd(), 'src/app/workspaces/calendar/calendar.ts'), 'utf8');
+  const SOURCE_CSS = componentCss('app/workspaces/calendar/calendar.ts');
 
   it('rules the eight summary tiles with one stat strip: four columns from sm, two on a phone', async () => {
     const fixture = seed();
@@ -884,8 +887,9 @@ describe('Calendar totals in a stat strip (v186 D3)', () => {
   });
 
   it('declares no totals grid of its own', () => {
-    expect(SOURCE).not.toMatch(/\.totals\s*\{[^}]*grid-template-columns/);
-    expect(SOURCE).not.toMatch(/\.totals\s*\{[^}]*gap:/);
+    expect(SOURCE_CSS).not.toBe('');
+    expect(SOURCE_CSS).not.toMatch(/\.totals\s*\{[^}]*grid-template-columns/);
+    expect(SOURCE_CSS).not.toMatch(/\.totals\s*\{[^}]*gap:/);
   });
 });
 

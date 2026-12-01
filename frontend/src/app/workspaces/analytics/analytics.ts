@@ -88,10 +88,7 @@ export function visibleAnalyticsTabs(isAdmin: boolean): readonly Tab[] {
       </div>
     </sb-page>
   `,
-  styles: `
-    :host { display: block; min-width: 0; }
-    .scope, .tab-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-14); min-width: 0; }
-  `,
+  styleUrl: './analytics.component.scss',
 })
 export class Analytics {
   protected readonly store = inject(AnalyticsStore);

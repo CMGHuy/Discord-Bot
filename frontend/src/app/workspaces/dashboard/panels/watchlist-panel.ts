@@ -35,26 +35,7 @@ import { num, pct } from '../../../ui/format';
       </table>
     </sb-panel>
   `,
-  styles: `
-    :host { display: block; }
-    table { width: 100%; border-collapse: collapse; font-size: var(--text-table); }
-    th {
-      text-align: left;
-      color: var(--text-muted);
-      font-size: var(--text-micro);
-      text-transform: uppercase;
-      letter-spacing: 0.1em;
-      font-weight: 500;
-      padding-bottom: var(--space-4);
-    }
-    td { padding: var(--space-4) 0; font-variant-numeric: tabular-nums; }
-    td.price, td.change, th:not(:first-child) { text-align: right; }
-    .symbol { color: var(--accent); font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-decoration: none; }
-    .symbol:hover { text-decoration: underline; }
-    .change.pos { color: var(--pos); }
-    .change.neg { color: var(--neg); }
-    .all-link { color: var(--accent); font-size: var(--text-table); text-decoration: none; }
-  `,
+  styleUrl: './watchlist-panel.component.scss',
 })
 export class WatchlistPanel {
   protected readonly about = PANEL_HELP.watchlist;

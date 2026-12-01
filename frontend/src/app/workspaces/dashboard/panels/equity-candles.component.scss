@@ -1,0 +1,123 @@
+@use 'sb' as *;
+
+/* Grid areas carry the three-device order (spec v172 § 5): readout above
+   the chart on tablet, inline right of the controls on desktop, under the
+   chart on phone. minmax(0, 1fr) keeps a long readout from widening the
+   panel: it wraps instead, so the page never scrolls sideways. */
+:host {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'controls' 'readout' 'chart' 'states' 'caption';
+  row-gap: var(--space-6);
+  min-width: 0;
+}
+/* v246 §A2: the bottom edge, not the centre: both toggles sit in
+   captioned sb-fields, so their field bottoms are the button bottoms. */
+.controls {
+  grid-area: controls;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-6) var(--space-10);
+  min-width: 0;
+}
+.readout {
+  grid-area: readout;
+  margin: 0;
+  min-width: 0;
+  font-size: var(--text-table);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.part + .part::before {
+  content: '·';
+  margin: 0 var(--space-4);
+  color: var(--text-muted);
+}
+.states {
+  grid-area: states;
+}
+.part[data-tone='pos'] {
+  color: var(--pos);
+}
+.part[data-tone='neg'] {
+  color: var(--neg);
+}
+.part[data-tone='warn'] {
+  color: var(--warn);
+}
+.stage {
+  grid-area: chart;
+  position: relative;
+  min-width: 0;
+}
+.chart {
+  width: 100%;
+  min-width: 0;
+  height: 200px;
+}
+.chart.hidden {
+  display: none;
+}
+/* Bottom-right, clear of the price axis and the time axis, like TradingView's. */
+.reset {
+  position: absolute;
+  right: calc(var(--space-14) + 56px);
+  bottom: calc(var(--space-14) + 22px);
+  z-index: 2;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
+}
+/* v181 §9: a failed history page never blanks the chart; the note sits
+   over its left edge, where the missing history would be. */
+.page-error {
+  position: absolute;
+  top: var(--space-4);
+  left: var(--space-4);
+  margin: 0;
+  padding: var(--space-4) var(--space-6);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  font-size: var(--text-chip);
+  color: var(--text-secondary);
+}
+.caption {
+  grid-area: caption;
+  margin: 0;
+  font-size: var(--text-chip);
+  color: var(--text-muted);
+}
+
+@include phone {
+  :host {
+    grid-template-areas: 'controls' 'chart' 'states' 'readout' 'caption';
+  }
+  .chart {
+    height: 160px;
+  }
+}
+
+@include desktop-up {
+  :host {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'controls readout'
+      'chart chart'
+      'states states'
+      'caption caption';
+    column-gap: var(--space-10);
+  }
+  /* One row now (the account caption that made it two is gone): the
+     toggle buttons and the readout share a text line. v246 §A2: last
+     baseline, because each toggle's field starts with its caption. */
+  .controls,
+  .readout {
+    align-self: last baseline;
+  }
+  .readout {
+    justify-self: end;
+    text-align: right;
+  }
+}

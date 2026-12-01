@@ -15,7 +15,7 @@ const ALLOWED = new Set(
 
 /** Genuinely bespoke, documented in spec v95 §6; _breakpoints.scss is pinned
  * by scss-foundation.spec.ts's compile test instead. */
-const EXEMPT = ['styles/_breakpoints.scss', 'shell/tape/tape.component.scss', 'workspaces/watchlist/earnings-calendar.ts'];
+const EXEMPT = ['styles/_breakpoints.scss', 'shell/tape/tape.component.scss', 'workspaces/watchlist/earnings-calendar.component.scss'];
 
 /** 80% of the 357 files walked on 2026-12-01. */
 const MIN_FILES = 285;
