@@ -19,18 +19,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { role: 'status', '[attr.aria-label]': 'label()' },
   template: `<span class="ring" aria-hidden="true"></span>`,
-  styles: `
-    :host { display: inline-flex; line-height: 0; }
-    .ring {
-      width: var(--spinner-size, 14px);
-      height: var(--spinner-size, 14px);
-      box-sizing: border-box;
-      border: 2px solid var(--border-strong);
-      border-top-color: var(--text-secondary);
-      border-radius: 50%;
-      animation: sb-spin 700ms linear infinite;
-    }
-  `,
+  styleUrl: './spinner.component.scss',
 })
 export class Spinner {
   /** What is loading, for assistive tech. */

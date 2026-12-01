@@ -36,18 +36,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
     '[style.--strip-cols-md]': 'colsMd()',
   },
   template: `<div class="sb-strip-grid" [class.sb-strip-fixed]="cols() !== null" [class.sb-strip-fill]="fillLast()"><ng-content /></div>`,
-  styles: `
-    :host {
-      --figure-rule: 1px;
-      --tile-bg: transparent;
-      --tile-border: 0;
-      --tile-radius: 0;
-      display: block;
-      overflow: hidden;
-      min-width: 0;
-    }
-    .sb-strip-grid { margin: -1px 0 0 -1px; }
-  `,
+  styleUrl: './stat-strip.component.scss',
 })
 export class StatStrip {
   /** Columns from 1024px; null keeps the auto-fit grid. */

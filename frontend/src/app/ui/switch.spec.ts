@@ -6,6 +6,7 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { Switch } from './switch';
+import { componentCss } from './testing/component-css';
 
 @Component({
   imports: [Switch],
@@ -100,9 +101,10 @@ describe('Switch (v227)', () => {
 
   it('is at least --hit-min tall, lets the label wrap, and uses tokens only', () => {
     const source = readFileSync(join(process.cwd(), 'src/app/ui/switch.ts'), 'utf8');
-    expect(source).toMatch(/\.switch \{[^}]*min-height: var\(--hit-min\);/);
-    expect(source).not.toMatch(/text-overflow|white-space: nowrap/);
-    expect(source).not.toMatch(/pointer: coarse/);
-    expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+    const sourceCss = componentCss('app/ui/switch.ts');
+    expect(sourceCss).toMatch(/\.switch \{[^}]*min-height: var\(--hit-min\);/);
+    expect(sourceCss).not.toMatch(/text-overflow|white-space: nowrap/);
+    expect(sourceCss).not.toMatch(/pointer: coarse/);
+    expect(`${source}\n${sourceCss}`).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
   });
 });

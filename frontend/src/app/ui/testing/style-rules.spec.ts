@@ -78,7 +78,7 @@ describe('styleRules (v240)', () => {
     ]);
   });
 
-  it("reads button.component.scss's rules after its escaped-backtick comments", () => {
+  it("reads button.component.scss's rules", () => {
     const source = readFileSync(join(process.cwd(), 'src/app/ui/button.component.scss'), 'utf8');
     const selectors = styleRules('app/ui/button.component.scss', source).map((rule) => rule.selector);
     expect(selectors).toContain(':host(.danger-icon)');

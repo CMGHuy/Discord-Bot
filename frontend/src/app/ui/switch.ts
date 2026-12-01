@@ -28,50 +28,7 @@ let nextId = 0;
       <span class="hint" [id]="hintId">{{ text }}</span>
     }
   `,
-  styles: `
-    :host { display: flex; flex-direction: column; min-width: 0; }
-    .switch {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-8);
-      min-height: var(--hit-min);
-      padding: 0;
-      border: 0;
-      background: transparent;
-      color: var(--text);
-      font: inherit;
-      font-size: var(--text-table);
-      text-align: left;
-      cursor: pointer;
-    }
-    .switch:disabled { opacity: 0.45; cursor: default; }
-    .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .label { min-width: 0; overflow-wrap: anywhere; }
-    .track {
-      position: relative;
-      flex: none;
-      width: 28px;
-      height: 16px;
-      border: 1px solid var(--border-strong);
-      border-radius: var(--chip-radius);
-      background: var(--surface-raised);
-      transition: background var(--transition), border-color var(--transition);
-    }
-    .thumb {
-      position: absolute;
-      top: 2px;
-      left: 2px;
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: var(--text-muted);
-      transition: transform var(--transition);
-    }
-    .track.on { background: var(--accent-soft); border-color: var(--accent); }
-    .track.on .thumb { transform: translateX(12px); background: var(--accent); }
-    .track.mixed .thumb { transform: translateX(6px); background: var(--accent); }
-    .hint { padding-left: calc(28px + var(--space-8)); color: var(--text-muted); font-size: var(--text-chip); }
-  `,
+  styleUrl: './switch.component.scss',
 })
 export class Switch {
   readonly label = input.required<string>();

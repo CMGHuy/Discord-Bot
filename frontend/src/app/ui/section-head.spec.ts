@@ -1,10 +1,12 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { TestBed } from '@angular/core/testing';
 import { Component, provideZonelessChangeDetection } from '@angular/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { SectionHead } from './section-head';
+import { componentCss } from './testing/component-css';
+
+/** v252: the section head's compiled CSS, wherever it lives. */
+const SOURCE_CSS = componentCss('app/ui/section-head.ts');
 
 @Component({
   imports: [SectionHead],
@@ -67,20 +69,18 @@ describe('SectionHead', () => {
 });
 
 describe('SectionHead slots (v80 D4)', () => {
-  const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/section-head.ts'), 'utf8');
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
   function slots(): HTMLElement { const f = TestBed.createComponent(SlotHost); f.detectChanges(); return f.nativeElement as HTMLElement; }
   it('renders back before title', () => { const el = slots(); expect(el.querySelector('[back]')!.compareDocumentPosition(el.querySelector('h1')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); });
   it('keeps status in title group', () => { const el = slots(); const group = el.querySelector('h1')!.closest('.title-group'); expect(el.querySelector('[status]')!.closest('.title-group')).toBe(group); });
   it('keeps actions outside title group', () => expect(render().querySelector('button')!.closest('.title-group')).toBeNull());
-  it('lets long title wrap', () => { expect(SOURCE).toMatch(/h1 \{[^}]*overflow-wrap: anywhere/); expect(SOURCE).toMatch(/h2 \{[^}]*overflow-wrap: anywhere/); });
+  it('lets long title wrap', () => { expect(SOURCE_CSS).toMatch(/h1 \{[^}]*overflow-wrap: anywhere/); expect(SOURCE_CSS).toMatch(/h2 \{[^}]*overflow-wrap: anywhere/); });
 });
 
 /* v195 Phase 2 / §1.3: headings are sentence case in the UI face; the
  * status slot is quiet meta, the same style as a panel header's. */
 describe('SectionHead re-skin (v195)', () => {
-  const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/section-head.ts'), 'utf8');
-  const ruleOf = (pattern: RegExp) => SOURCE.match(pattern)?.[0] ?? '';
+  const ruleOf = (pattern: RegExp) => SOURCE_CSS.match(pattern)?.[0] ?? '';
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
 
   it('sets both heading levels in the UI face at 600, sentence case as given', () => {

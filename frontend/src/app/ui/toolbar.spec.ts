@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
+import { Component,provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { describe, beforeEach, expect, it } from 'vitest';
 
@@ -119,9 +117,10 @@ describe('sb-toolbar active badge', () => {
   });
 });
 
-const TOOLBAR_SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/toolbar.ts'), 'utf8');
+/** v252: the toolbar's compiled CSS, wherever it lives. */
+const TOOLBAR_CSS = componentCss('app/ui/toolbar.ts');
 const toolbarRule = (selector: string) =>
-  TOOLBAR_SOURCE.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{[^}]*\\}`))?.[0] ?? '';
+  TOOLBAR_CSS.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{[^}]*\\}`))?.[0] ?? '';
 
 describe('sb-toolbar one row pattern (v179 §3.3)', () => {
   let fixture: ComponentFixture<Host>;
@@ -158,14 +157,14 @@ describe('sb-toolbar one row pattern (v179 §3.3)', () => {
     button.click();
     fixture.detectChanges();
     expect(button.getAttribute('aria-expanded')).toBe('true');
-    expect(toolbarRule(".toolbar-sheet-button[aria-expanded='true']")).toContain('border-color: var(--accent)');
+    expect(toolbarRule('.toolbar-sheet-button[aria-expanded=true]')).toContain('border-color: var(--accent)');
   });
 
   it('lays the open sheet out in equal columns, two on a phone-width bar', () => {
-    expect(TOOLBAR_SOURCE).toMatch(/:host \{[^}]*container: toolbar \/ inline-size;/);
+    expect(TOOLBAR_CSS).toMatch(/:host \{[^}]*container: toolbar\/inline-size;/);
     expect(toolbarRule('.toolbar-sheet.open')).toContain('display: grid');
-    expect(TOOLBAR_SOURCE).toMatch(
-      /@container toolbar \(max-width: 639px\) \{\s*\.toolbar-sheet\.open \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/,
+    expect(TOOLBAR_CSS).toMatch(
+      /@container toolbar \(max-width: 639px\) \{\s*\.toolbar-sheet\.open \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);\s*\}/,
     );
   });
 });
@@ -181,7 +180,7 @@ describe('sb-toolbar phone flex ownership (v179 review)', () => {
   it('puts projected controls and Filters in one flex context below the chip line', () => {
     // A full-width chips host inside a boxed inline row consumes the whole
     // outer line, leaving Filters below Columns instead of beside it.
-    const phone = TOOLBAR_SOURCE.match(/@media \(max-width: 639px\) \{([\s\S]*?)\n {4}\}/)?.[1] ?? '';
+    const phone = TOOLBAR_CSS.match(/@media \(max-width: 639px\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
     expect(phone).toMatch(/\.toolbar-inline \{[^}]*display: contents;/);
   });
 });

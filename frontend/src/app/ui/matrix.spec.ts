@@ -1,11 +1,9 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { Matrix } from './matrix';
+import { componentCss } from './testing/component-css';
 
 const LABELS = ['AAPL', 'MSFT', 'XOM'];
 const VALUES = [
@@ -69,12 +67,12 @@ describe('Matrix (v85 D38)', () => {
 /* -- v95 D2 -- sticky row headers -------------------------------------------- */
 
 describe('sb-matrix row headers', () => {
-  const src = readFileSync(join(process.cwd(), 'src/app/ui/matrix.ts'), 'utf8');
+  const srcCss = componentCss('app/ui/matrix.ts');
 
   it('pins the row header against horizontal scroll', () => {
     // Without this, scrolling right to reach a correlation scrolls away the
     // label naming the pair. A number you cannot attribute is not data.
-    expect(src).toMatch(/th\[scope=["']row["']\][^{]*\{[^}]*position:\s*sticky/s);
-    expect(src).toMatch(/th\[scope=["']row["']\][^{]*\{[^}]*left:\s*0/s);
+    expect(srcCss).toMatch(/th\[scope=row\][^{]*\{[^}]*position:\s*sticky/s);
+    expect(srcCss).toMatch(/th\[scope=row\][^{]*\{[^}]*left:\s*0/s);
   });
 });

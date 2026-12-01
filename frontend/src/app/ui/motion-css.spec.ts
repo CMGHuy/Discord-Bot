@@ -297,7 +297,7 @@ describe('Off keeps every fallback (spec v168 §1)', () => {
     },
     {
       site: 'data-table spinner and blinking row',
-      file: 'app/ui/data-table/data-table.ts',
+      file: 'app/ui/data-table/data-table.component.scss',
       rules: [
         '[data-motion=off] sb-data-table .loading-spinner { animation-duration: 2.4s !important; }',
         '[data-motion=off] sb-data-table .blink { animation: none !important; background: color-mix(in srgb, var(--warn) 10%, transparent) !important; }',
@@ -310,12 +310,12 @@ describe('Off keeps every fallback (spec v168 §1)', () => {
     },
     {
       site: 'status-indicator open dot',
-      file: 'app/ui/status-indicator.ts',
+      file: 'app/ui/status-indicator.component.scss',
       rules: ['[data-motion=off] sb-status-indicator .open { animation: none !important; }'],
     },
     {
       site: 'status-cell dot and fill',
-      file: 'app/ui/status-cell.ts',
+      file: 'app/ui/status-cell.component.scss',
       rules: [
         '[data-motion=off] sb-status-cell .dot { animation: none !important; }',
         '[data-motion=off] sb-status-cell .fill { transition: none !important; }',

@@ -1,10 +1,12 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { Component, provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PanelHeader } from './panel-header';
+import { componentCss, ruleBody } from './testing/component-css';
+
+/** v252: the header's compiled CSS, wherever it lives. `header` is its first rule,
+ *  so the leading newline gives the selector patterns something to start after. */
+const SOURCE_CSS = '\n' + componentCss('app/ui/panel-header.ts');
 
 describe('PanelHeader', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
@@ -46,20 +48,18 @@ describe('PanelHeader titleTip', () => {
 });
 
 describe('PanelHeader alignment (v179 §3.4)', () => {
-  const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/panel-header.ts'), 'utf8');
-
   it('puts title, N=, total and hint on one baseline, one control tall', () => {
-    expect(SOURCE).toMatch(/[\s`]header \{[^}]*align-items:\s*baseline/);
-    expect(SOURCE).toMatch(/[\s`]header \{[^}]*min-height:\s*var\(--control-h\)/);
-    expect(SOURCE).toMatch(/\.heading \{[^}]*align-items:\s*baseline/);
-    expect(SOURCE).not.toMatch(/align-items:\s*center/);
+    expect(SOURCE_CSS).toMatch(/\sheader \{[^}]*align-items:\s*baseline/);
+    expect(SOURCE_CSS).toMatch(/\sheader \{[^}]*min-height:\s*var\(--control-h\)/);
+    expect(SOURCE_CSS).toMatch(/\.heading \{[^}]*align-items:\s*baseline/);
+    expect(SOURCE_CSS).not.toMatch(/align-items:\s*center/);
   });
 
   it('does not let the 44px touch hint push its title off a header without one (v179 layout audit)', () => {
     // The hint's trigger is a 44px box on touch widths; baseline-aligned in the heading it made the line 44px
     // tall and put the title 2-3px lower than in a sibling panel's header with no hint. Its negative block
     // margin brings its layout height back to the 14px glyph, the hit area stays 44px.
-    const block = SOURCE.match(/@media \(pointer: coarse\), \(max-width: 1023px\) \{([^}]*\})\s*\}/);
+    const block = SOURCE_CSS.match(/@media \(pointer: coarse\), \(max-width: 1023px\) \{([^}]*\})\s*\}/);
     expect(block).not.toBeNull();
     expect(block![1]).toMatch(/sb-hint \{[^}]*margin-block:\s*calc\(\(14px - var\(--control-h\)\) \/ 2\)/);
   });
@@ -88,10 +88,9 @@ describe('PanelHeader alignment (v179 §3.4)', () => {
 });
 
 describe('PanelHeader: the one panel title (v186 D1)', () => {
-  const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/panel-header.ts'), 'utf8');
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  /** A rule in the one-line styles string starts after whitespace or its backtick. */
-  const rule = (selector: string) => SOURCE.match(new RegExp('[\\s`]' + esc(selector) + '\\s*\\{[^}]*\\}'))?.[0] ?? '';
+  /** A compiled rule whose selector follows whitespace. */
+  const rule = (selector: string) => SOURCE_CSS.match(new RegExp('\\s' + esc(selector) + '\\s*\\{[^}]*\\}'))?.[0] ?? '';
   /** The same list as layout.spec.ts PANEL_TITLE: both primitives set one title. */
   const TITLE = [
     'font-family: var(--font-sans);',
@@ -112,11 +111,11 @@ describe('PanelHeader: the one panel title (v186 D1)', () => {
   });
 
   it('sets N= and all-time in the numeric face, in a readable colour', () => {
-    const meta = rule('.n,.all-time');
+    const meta = ruleBody(SOURCE_CSS, '.n, .all-time');
     expect(meta).toContain('font-family: var(--font-num);');
     expect(meta).toContain('color: var(--text-muted);');
     expect(meta).not.toContain('--text-faint');
-    expect(rule('.all-time')).toContain('color:var(--warn);');
+    expect(ruleBody(SOURCE_CSS, '.all-time')).toBe('color: var(--warn);');
   });
 
   it('renders the title text as given, with no label class', () => {
@@ -130,10 +129,8 @@ describe('PanelHeader: the one panel title (v186 D1)', () => {
 });
 
 describe('PanelHeader total (v186 D4)', () => {
-  const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/panel-header.ts'), 'utf8');
-
   it('sets the total in the figure face at chip size, secondary colour', () => {
-    const total = SOURCE.match(/\.total \{[^}]*\}/)![0];
+    const total = SOURCE_CSS.match(/\.total \{[^}]*\}/)![0];
     expect(total).toContain('font-family: var(--font-figure);');
     expect(total).toContain('font-weight: var(--figure-weight);');
     expect(total).toContain('letter-spacing: var(--figure-tracking);');
@@ -165,7 +162,6 @@ describe('PanelHeader total (v186 D4)', () => {
 class ActionsHost {}
 
 describe('PanelHeader header-actions slot (v195 Phase 2)', () => {
-  const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/panel-header.ts'), 'utf8');
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
 
   it('projects [header-actions] into the right-hand meta group, after the meta', () => {
@@ -180,11 +176,11 @@ describe('PanelHeader header-actions slot (v195 Phase 2)', () => {
   });
 
   it('right-aligns the meta group on the shared baseline and hides it when empty', () => {
-    const meta = SOURCE.match(/[\s`]\.meta \{[^}]*\}/)?.[0] ?? '';
+    const meta = SOURCE_CSS.match(/\s\.meta \{[^}]*\}/)?.[0] ?? '';
     expect(meta).toContain('justify-content: flex-end');
     expect(meta).toContain('margin-left: auto');
     expect(meta).toContain('align-items: baseline');
-    expect(SOURCE).toMatch(/\.meta:empty \{\s*display: none;\s*\}/);
+    expect(SOURCE_CSS).toMatch(/\.meta:empty \{\s*display: none;\s*\}/);
   });
 
   it('renders no meta group content and no hint for a bare title', () => {

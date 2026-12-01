@@ -26,6 +26,7 @@ import { CalendarTrade, MarketMeta, PnlCalendar } from '../../api/models';
 import { BACKGROUND_REFRESH_INFO } from '../../routing/route-loading.service';
 import { PreferencesStore } from '../../stores/preferences.store';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
+import { componentCss } from '../../ui/testing/component-css';
 import { Calendar } from './calendar';
 import { calendarRoutes } from './calendar.routes';
 import { CalendarStore } from '../../stores/calendar.store';
@@ -848,7 +849,7 @@ describe('Calendar totals: one stat tile (v179 §3.3)', () => {
     // A CSS rule starting a line; `store.metric()` in the class is not one.
     expect(SOURCE).not.toMatch(/^\s*\.metric\b/m);
     expect(SOURCE).not.toContain('variant="segment"');
-    const segmented = readFileSync(join(process.cwd(), 'src/app/ui/segmented.ts'), 'utf8');
+    const segmented = componentCss('app/ui/segmented.ts');
     expect(segmented).toMatch(/\.segment \{[^}]*min-width: var\(--hit-min\)/);
   });
 

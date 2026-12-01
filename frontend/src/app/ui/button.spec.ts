@@ -145,7 +145,7 @@ describe('button touch floor', () => {
   it.each(['app/ui/button.ts', 'app/ui/chip.ts', 'app/ui/control-bar.ts'])(
     '%s never sets min-height: 0 on an interactive host',
     (path) => {
-      // tokens.css raises --control-h to 44px under a coarse pointer. A
+      // styles/_tokens.scss raises --control-h to 44px under a coarse pointer. A
       // component that sets min-height: 0 opts every one of its call sites out
       // of that floor, which is how chips reached ~28px on a phone.
       expect(componentCss(path)).not.toMatch(/min-height:\s*0\b/);

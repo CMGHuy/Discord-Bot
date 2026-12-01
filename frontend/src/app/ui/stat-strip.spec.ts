@@ -8,22 +8,22 @@ import { PreferencesStore } from '../stores/preferences.store';
 import { MetricCard } from './metric-card';
 import { StatStrip } from './stat-strip';
 import { StatTile } from './stat-tile';
-import { globalCss } from './testing/component-css';
+import { componentCss, globalCss } from './testing/component-css';
 
 /**
  * v186 D3. jsdom lays nothing out, matches no @media and resolves no
  * component var() chain, so geometry and the custom-property contract are
- * asserted as SOURCE TEXT (the strip's :host, each tile's reads, the global
- * grid, the motion rule) and behaviour through the DOM: projection, the
- * inline --strip-cols / --strip-cols-md, the sb-strip-fixed class, tint and
- * thin-sample classes.
+ * asserted as STYLE TEXT (the strip's :host and each tile's reads, compiled;
+ * the global grid and the motion rule) and behaviour through the DOM:
+ * projection, the inline --strip-cols / --strip-cols-md, the sb-strip-fixed
+ * class, tint and thin-sample classes.
  */
 const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
 const uncomment = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 const STRIP = read('src/app/ui/stat-strip.ts');
-const STRIP_CSS = uncomment(STRIP.slice(STRIP.indexOf('styles:'), STRIP.indexOf('export class StatStrip')));
-const TILE = read('src/app/ui/stat-tile.ts');
-const CARD = read('src/app/ui/metric-card.ts');
+const STRIP_CSS = uncomment(componentCss('app/ui/stat-strip.ts'));
+const TILE_CSS = componentCss('app/ui/stat-tile.ts');
+const CARD_CSS = componentCss('app/ui/metric-card.ts');
 const GLOBAL = uncomment(read('src/styles.scss'));
 const MOTION = uncomment(read('src/styles/_motion.scss'));
 const hostRule = () => STRIP_CSS.match(/:host\s*\{[^}]*\}/)?.[0] ?? '';
@@ -106,8 +106,8 @@ describe('sb-stat-strip (v186 D3)', () => {
     expect(grid().children).toHaveLength(0);
     expect(STRIP_CSS).not.toMatch(/(?<![-\w])border(-[a-z]+)*\s*:/);
     expect(STRIP_CSS).not.toMatch(/(?<![-\w])(background|box-shadow)\s*:/);
-    expect(STRIP).not.toContain('--panel-bg');
-    expect(STRIP).not.toContain('::ng-deep');
+    expect(STRIP_CSS).not.toContain('--panel-bg');
+    expect(STRIP_CSS).not.toContain('::ng-deep');
   });
 
   it('sets the inherited properties every tile reads, and clips its own box', () => {
@@ -124,7 +124,7 @@ describe('sb-stat-strip (v186 D3)', () => {
     // v195 Phase 2: no metric card is filled any more, so there is no fill to switch off.
     expect(host).not.toContain('--tile-tint-off');
     // The other half of the contract: the tiles read them (V186-3).
-    for (const source of [TILE, CARD]) {
+    for (const source of [TILE_CSS, CARD_CSS]) {
       expect(source).toContain('border-left: var(--figure-rule, 0px) solid var(--border);');
       expect(source).toContain('border-top: var(--figure-rule, 0px) solid var(--border);');
       expect(source).toContain('background: var(--tile-bg, var(--surface));');
@@ -136,7 +136,7 @@ describe('sb-stat-strip (v186 D3)', () => {
   it('shows no rule beside a single tile or the gap after an incomplete row', () => {
     // Start-edge rules only, the grid pulled 1px up and left, the host clipping.
     expect(STRIP_CSS).toMatch(/\.sb-strip-grid\s*\{\s*margin: -1px 0 0 -1px;\s*\}/);
-    for (const source of [TILE, CARD]) {
+    for (const source of [TILE_CSS, CARD_CSS]) {
       expect(source).not.toMatch(/border-(right|bottom):\s*var\(--figure-rule/);
     }
     const { f, tilesIn } = mount();
@@ -156,8 +156,8 @@ describe('sb-stat-strip (v186 D3)', () => {
       expect(card.classList).toContain('tint-pos');
       expect(card.querySelector('.value')!.classList).toContain('pos');
     }
-    expect(STRIP).not.toContain('--tile-tint-off');
-    expect(CARD).not.toContain('--tile-tint-off');
+    expect(STRIP_CSS).not.toContain('--tile-tint-off');
+    expect(CARD_CSS).not.toContain('--tile-tint-off');
   });
 
   it('keeps both thin-sample cues on a tile inside a strip', () => {
@@ -213,7 +213,7 @@ describe('the strip grid (styles.scss, v186 D3)', () => {
 describe('nothing in a strip lifts (v195 §1.2)', () => {
   it('has no lift rule in _motion.scss and no lift token on the strip', () => {
     expect(MOTION).not.toContain('sb-lift');
-    expect(STRIP).not.toContain('--panel-shadow-lift');
+    expect(STRIP_CSS).not.toContain('--panel-shadow-lift');
   });
 });
 
@@ -253,8 +253,8 @@ describe('one KPI-strip look (v195 Phase 2)', () => {
   });
 
   it('lays a stat tile and a metric card out as the same cell', () => {
-    const tile = cellRule(TILE, '.tile');
-    const card = cellRule(CARD, '.card');
+    const tile = cellRule(TILE_CSS, '.tile');
+    const card = cellRule(CARD_CSS, '.card');
     for (const declaration of CELL) {
       expect(tile, `stat-tile ${declaration}`).toContain(declaration);
       expect(card, `metric-card ${declaration}`).toContain(declaration);
@@ -262,7 +262,7 @@ describe('one KPI-strip look (v195 Phase 2)', () => {
   });
 
   it('fills no metric card: the value colour and its sign carry the valence', () => {
-    expect(CARD).not.toMatch(/:host\(\.tint-(pos|neg)\) \.card/);
-    expect(CARD).not.toContain('linear-gradient');
+    expect(CARD_CSS).not.toMatch(/:host\(\.tint-(pos|neg)\) \.card/);
+    expect(CARD_CSS).not.toContain('linear-gradient');
   });
 });

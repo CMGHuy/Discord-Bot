@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -9,6 +6,7 @@ import { NO_PRICE_REASON } from './position-format';
 import { PREV_CLOSE_LABEL } from './position-progress';
 import { PERFORMANCE_CAVEAT } from './stat-tile';
 import { STATUS_ENDS_HINT, STATUS_STALE_HINT, StatusCell, partialOpenTitle } from './status-cell';
+import { componentCss } from './testing/component-css';
 
 const live = {
   status: 'ACTIVE',
@@ -156,16 +154,16 @@ describe('StatusCell', () => {
 });
 
 describe('status cell on one baseline (v179 layout audit)', () => {
-  const src = readFileSync(join(process.cwd(), 'src/app/ui/status-cell.ts'), 'utf8');
+  const srcCss = componentCss('app/ui/status-cell.ts');
 
   it('sets the percentage and the hint on the text baseline, the textless bar centred', () => {
-    expect(src.match(/\.cell \{[^}]*\}/)![0]).toMatch(/align-items:\s*baseline/);
-    expect(src).toMatch(/\.track \{[^}]*align-self:\s*center/);
+    expect(srcCss.match(/\.cell \{[^}]*\}/)![0]).toMatch(/align-items:\s*baseline/);
+    expect(srcCss).toMatch(/\.track \{[^}]*align-self:\s*center/);
   });
 
   it('wraps only the no-bar cell (hint + reason): the bar cell keeps dot, track and percentage on one line', () => {
-    expect(src.match(/\.cell \{[^}]*\}/)![0]).not.toMatch(/flex-wrap/);
-    expect(src).toMatch(/\.cell\.no-bar \{[^}]*flex-wrap:\s*wrap/);
+    expect(srcCss.match(/\.cell \{[^}]*\}/)![0]).not.toMatch(/flex-wrap/);
+    expect(srcCss).toMatch(/\.cell\.no-bar \{[^}]*flex-wrap:\s*wrap/);
   });
 });
 

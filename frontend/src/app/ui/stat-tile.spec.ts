@@ -6,6 +6,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { MIN_SAMPLE_N, PERFORMANCE_CAVEAT, StatTile } from './stat-tile';
 import { PreferencesStore } from '../stores/preferences.store';
+import { componentCss, ruleBody } from './testing/component-css';
+
+/** v252: the tile's compiled CSS, wherever it lives. */
+const SOURCE_CSS = componentCss('app/ui/stat-tile.ts');
 
 let preferenceValues: Record<string, unknown> = {};
 
@@ -86,11 +90,10 @@ describe('StatTile (v85 D23)', () => {
 });
 
 describe('StatTile: one variant everywhere (v179 §3.3)', () => {
-  const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/stat-tile.ts'), 'utf8');
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   /** The rule whose selector starts a line, so `.value` is not `.pos .value`. */
   const rule = (selector: string) =>
-    SOURCE.match(new RegExp(`(?:^|\\n)\\s*${esc(selector)}\\s*\\{[^}]*\\}`))?.[0] ?? '';
+    SOURCE_CSS.match(new RegExp(`(?:^|\\n)\\s*${esc(selector)}\\s*\\{[^}]*\\}`))?.[0] ?? '';
 
   beforeEach(() => {
     preferenceValues = {};
@@ -119,7 +122,7 @@ describe('StatTile: one variant everywhere (v179 §3.3)', () => {
   it('stacks its parts left-aligned and has no inline or centred variant', () => {
     expect(rule('.tile')).toContain('flex-direction: column');
     expect(rule('.tile')).toContain('text-align: start');
-    expect(SOURCE).not.toMatch(/justify-content:\s*center|flex-direction:\s*row/);
+    expect(SOURCE_CSS).not.toMatch(/justify-content:\s*center|flex-direction:\s*row/);
   });
 
   it('sets the value in the figure face and the secondary and N= in the numeric face (v186 D4)', () => {
@@ -129,7 +132,8 @@ describe('StatTile: one variant everywhere (v179 §3.3)', () => {
     expect(value).toContain('letter-spacing: var(--figure-tracking);');
     expect(value).toContain('font-variant-numeric: tabular-nums;');
     expect(value).not.toContain('var(--font-num)');
-    expect(SOURCE).toMatch(/\.sample, \.secondary \{ font-family: var\(--font-num\); font-variant-numeric: tabular-nums; \}/);
+    expect(ruleBody(SOURCE_CSS, '.sample, .secondary'))
+      .toBe('font-family: var(--font-num); font-variant-numeric: tabular-nums;');
     const el = render({ secondary: '+1,240.00 €', sample: 412 });
     expect(el.querySelector('.value')!.classList).not.toContain('num');
     expect(el.querySelector('.secondary')!.classList).toContain('num');
@@ -157,11 +161,10 @@ describe('StatTile: one variant everywhere (v179 §3.3)', () => {
 });
 
 describe('StatTile in and out of a strip (v186 D3)', () => {
-  const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/stat-tile.ts'), 'utf8');
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   /** The rule whose selector starts a line, so `.value` is not `.pos .value`. */
   const rule = (selector: string) =>
-    SOURCE.match(new RegExp(`(?:^|\\n)\\s*${esc(selector)}\\s*\\{[^}]*\\}`))?.[0] ?? '';
+    SOURCE_CSS.match(new RegExp(`(?:^|\\n)\\s*${esc(selector)}\\s*\\{[^}]*\\}`))?.[0] ?? '';
 
   beforeEach(() => {
     preferenceValues = {};
@@ -176,7 +179,7 @@ describe('StatTile in and out of a strip (v186 D3)', () => {
     expect(host).toContain('box-sizing: border-box;');
     expect(host).toContain('border-left: var(--figure-rule, 0px) solid var(--border);');
     expect(host).toContain('border-top: var(--figure-rule, 0px) solid var(--border);');
-    expect(SOURCE).not.toMatch(/border-(right|bottom):\s*var\(--figure-rule/);
+    expect(SOURCE_CSS).not.toMatch(/border-(right|bottom):\s*var\(--figure-rule/);
   });
 
   it("reads its surface, frame and corner from a strip, defaulting to today's", () => {
@@ -196,13 +199,13 @@ describe('StatTile in and out of a strip (v186 D3)', () => {
   });
 
   it('sets N= and the hint in a readable colour, never the rule colour', () => {
-    const captions = SOURCE.match(/\.sample,\s*\.secondary,\s*\.hint\s*\{[^}]*\}/)![0];
+    const captions = SOURCE_CSS.match(/\.sample,\s*\.secondary,\s*\.hint\s*\{[^}]*\}/)![0];
     expect(captions).toContain('color: var(--text-muted);');
-    expect(SOURCE).not.toMatch(/color:\s*var\(--text-faint\)/);
+    expect(SOURCE_CSS).not.toMatch(/color:\s*var\(--text-faint\)/);
   });
 
   it('keeps both thin-sample cues: the dimmed value and the words', () => {
-    expect(SOURCE).toContain('.thin .value { opacity: 0.62; }');
+    expect(ruleBody(SOURCE_CSS, '.thin .value')).toBe('opacity: 0.62;');
     const el = render({ sample: 7 });
     expect(el.classList).toContain('thin');
     expect(el.querySelector('.flag')!.textContent).toContain('thin sample');

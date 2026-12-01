@@ -28,6 +28,7 @@ import { FakeLiveValues } from '../../testing/fake-live-values';
 import { LiveValuesStore } from '../../stores/live-values.store';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
+import { componentCss, ruleBody } from '../../ui/testing/component-css';
 import { RouteTitleService } from '../../routing/route-title.service';
 import { TradeDetail, arrivalBanner, tradeCrumb } from './trade-detail';
 import { patchState } from '@ngrx/signals';
@@ -1133,9 +1134,9 @@ describe('TradeDetail — one numeric face, one baseline (v179 §3.3, §3.4)', (
     const title = read('workspaces/trades/trade-detail.ts').match(/\.trade-title \{[^}]*\}/)![0];
     expect(title).toContain('align-items: baseline');
     expect(title).not.toContain('align-items: center');
-    const indicator = read('ui/status-indicator.ts');
-    expect(indicator.match(/\.wrap \{[^}]*\}/)![0]).toContain('align-items: baseline');
-    expect(indicator).toMatch(/\.dot,\s*\.track \{ align-self: center; \}/);
+    const indicatorCss = componentCss('app/ui/status-indicator.ts');
+    expect(ruleBody(indicatorCss, '.wrap')).toContain('align-items: baseline');
+    expect(ruleBody(indicatorCss, '.dot, .track')).toBe('align-self: center;');
   });
 
   it('sets the identity row (title, tags, actions) on one baseline, never centred', () => {
