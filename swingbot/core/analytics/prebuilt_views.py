@@ -21,7 +21,8 @@ its builder reads and a cost rank; `views()` lists them cheapest first:
 
 Only routes in `admin_snapshots.SNAPSHOT_ROUTES` are listed, and nothing when
 `ADMIN_PREBUILT_VIEWS` is off. Only the refresher writes these rows:
-`build_view` reads the fingerprints before and after the build and discards a
+`build_view` drops the FX memos (they may predate the fingerprint), then reads
+the fingerprints before and after the build and discards a
 build whose declared inputs moved (`StaleBuild`); the stored inputs carry the
 combined fingerprint the admin compares with the live one.
 """
@@ -35,7 +36,7 @@ from dataclasses import dataclass, field
 from swingbot.core.analytics import admin_snapshots, dashboard_ledger, fingerprints, page_bodies, view_bodies
 from swingbot.core.analytics.scope import LEDGERS, BookScope, closed_only, select
 from swingbot.core.infra import read_memo
-from swingbot.core.marketdata import fx_convert
+from swingbot.core.marketdata import fx, fx_convert, fx_daily
 from swingbot.core.marketdata.shared import admin_refresh
 from swingbot.core.tracking.performance import TradeLog
 
@@ -152,9 +153,17 @@ def _inputs(spec: ViewSpec, raw: list[dict]) -> dict:
     return inputs
 
 
+def _forget_fx_memos() -> None:
+    """The FX memos may predate the fingerprint a build reads (60 s / 300 s): drop them first."""
+    fx_daily.reset_memo()
+    fx.reset_quote_memo()
+
+
 def build_view(spec: ViewSpec, *, read=fingerprints.read_all) -> admin_snapshots.SnapshotResult:
-    """Build `spec`, stamped with the fingerprints it was built from; `StaleBuild` when a
-    declared input moved during the build."""
+    """Build `spec`, stamped with the fingerprints it was built from: drops the FX memos, then
+    reads the fingerprints before and after the build; `StaleBuild` when a declared input moved
+    during the build."""
+    _forget_fx_memos()
     with read_memo.scope():
         before = read()
         doc = spec.build()

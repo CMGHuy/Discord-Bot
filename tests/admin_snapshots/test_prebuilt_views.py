@@ -2,13 +2,15 @@
 import datetime as dt
 
 import pytest
+import sqlalchemy as sa
 
 from swingbot import config
 from swingbot.core.analytics import aggregate, dashboard_ledger
 from swingbot.core.analytics import fingerprints as fp
 from swingbot.core.analytics import prebuilt_views as pv
 from swingbot.core.analytics.scope import BookScope
-from swingbot.core.marketdata import fx_convert
+from swingbot.core.db import engine
+from swingbot.core.marketdata import fx, fx_convert, fx_daily
 from swingbot.core.marketdata.shared import admin_refresh as ar
 
 DAY = dt.date(2026, 11, 2)
@@ -115,3 +117,50 @@ def test_keys_and_restated_vocabularies():
                 ("analytics.performance", "main:7d"), ("analytics.partials", "")):
         with pytest.raises(ValueError):
             ar.view_key(*bad)
+
+
+def _sql(statement):
+    with engine.get_engine().begin() as conn:
+        conn.execute(sa.text(statement))
+
+
+@pytest.fixture
+def fresh_memos():
+    fx_daily.reset_memo()
+    fx.reset_quote_memo()
+    yield
+    fx_daily.reset_memo()
+    fx.reset_quote_memo()
+
+
+def test_build_view_forgets_the_fx_memos_before_it_reads_the_fingerprints(monkeypatch):
+    calls = []
+    monkeypatch.setattr(fx_daily, "reset_memo", lambda: calls.append("fx_daily"))
+    monkeypatch.setattr(fx, "reset_quote_memo", lambda: calls.append("fx"))
+
+    def read():
+        calls.append("read")
+        return LIVE
+    pv.build_view(_spec({"fx"}, {"v": 1}), read=read)
+    assert calls == ["fx_daily", "fx", "read", "read"]
+
+
+def test_a_build_reads_fx_rows_newer_than_the_memos(fresh_memos):
+    def body():
+        return {"rate": fx_daily.lookup("EUR", "USD", DAY), "code": fx.stored_codes(["SAP.DE"])["SAP.DE"]}
+    assert body() == {"rate": None, "code": None}           # both memos now hold the empty state
+    _sql("INSERT INTO fx_daily_rates (base, account, day, rate, bar_date, snapped_at, source) "
+         "VALUES ('EUR', 'USD', '2026-11-02', 1.1, '2026-10-30', now(), 'test')")
+    _sql("INSERT INTO quote_currencies (symbol, code, outcome, checked_at) VALUES ('SAP.DE', 'EUR', 'known', now())")
+    assert body() == {"rate": None, "code": None}           # inside 60 s / 300 s the memos still answer
+    spec = pv.ViewSpec(key="analytics.heat_grid", route="analytics.heat_grid", variant="",
+                       inputs=frozenset({"fx"}), build=body, cost_rank=1, scope=None)
+    assert pv.build_view(spec).doc == {"rate": 1.1, "code": "EUR"}
+
+
+def test_only_performance_declares_open_trades_and_cancel_precision_declares_account():
+    specs = pv.views()
+    assert {s.route for s in specs if "open_trades" in s.inputs} == {"analytics.performance"}
+    assert all("open_trades" in s.inputs for s in specs if s.route == "analytics.performance")
+    assert all(s.inputs == {"plans", "bars", "account"} for s in specs
+               if s.route == "analytics.cancel_precision")
