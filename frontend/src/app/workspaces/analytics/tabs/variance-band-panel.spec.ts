@@ -1,12 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AnalyticsStore } from '../../../stores/analytics.store';
 import { ConnectionStore } from '../../../stores/connection.store';
+import { componentCss } from '../../../ui/testing/component-css';
 import { BAND_INSUFFICIENT, BAND_NOT_POSITIVE, BAND_OK, BAND_TIE } from './variance-band.fixture';
 import { CAPTION, CAVEAT, HEADER_COPY, ZONE_COPY } from './variance-band.model';
 import { VarianceBandPanel } from './variance-band-panel';
@@ -137,19 +135,18 @@ describe('VarianceBandPanel', () => {
 });
 
 describe('variance-band-panel.ts layout', () => {
-  const src = readFileSync(
-    join(process.cwd(), 'src/app/workspaces/analytics/tabs/variance-band-panel.ts'), 'utf8',
-  );
+  const srcCss = componentCss('app/workspaces/analytics/tabs/variance-band-panel.ts');
 
   it('stacks the bars on phones and uses only declared breakpoints', () => {
-    expect(src).toMatch(/@media \(max-width: 639px\) \{ \.bars \{ grid-template-columns: 1fr; \} \}/);
+    expect(srcCss).toMatch(/@media \(max-width:\s*639px\)\s*\{\s*\.bars\s*\{\s*grid-template-columns:\s*1fr;\s*\}\s*\}/);
     const allowed = new Set(['639', '640', '1023', '1024', '1439', '1440', '1919', '1920']);
-    const widths = [...src.matchAll(/\(\s*(?:max|min)-width:\s*(\d+)px\s*\)/g)].map((m) => m[1]);
+    const widths = [...srcCss.matchAll(/\(\s*(?:max|min)-width:\s*(\d+)px\s*\)/g)].map((m) => m[1]);
     expect(widths.filter((w) => !allowed.has(w))).toEqual([]);
   });
 
   it('wraps copy instead of truncating it', () => {
-    expect(src).not.toMatch(/text-overflow:\s*ellipsis/);
-    expect(src).not.toMatch(/white-space:\s*nowrap/);
+    expect(srcCss).not.toBe('');
+    expect(srcCss).not.toMatch(/text-overflow:\s*ellipsis/);
+    expect(srcCss).not.toMatch(/white-space:\s*nowrap/);
   });
 });

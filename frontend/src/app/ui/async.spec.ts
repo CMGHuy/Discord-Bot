@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { FreshRequestService } from '../api/fresh-request.service';
 import { asyncInputs, Async, BAR_WIDTHS, barWidth, skeletonGrid, type AsyncEmptyReason, type SkeletonShape } from './async';
+import { componentCss } from './testing/component-css';
 
 @Component({
   imports: [Async],
@@ -216,19 +217,20 @@ describe('Async skeleton shapes (v168 #4)', () => {
 
   it('keeps each cell a table row tall and moves the paint onto a thin bar (source text)', () => {
     const source = readFileSync(join(process.cwd(), 'src/app/ui/async.ts'), 'utf8');
-    const cell = source.match(/\.skeleton-cell\s*\{[^}]*\}/)![0];
+    const sourceCss = componentCss('app/ui/async.ts');
+    const cell = sourceCss.match(/\.skeleton-cell\s*\{[^}]*\}/)![0];
     expect(cell).toContain('height: var(--control-h);');
     expect(cell).not.toContain('animation');
     expect(cell).not.toContain('background');
-    const bar = source.match(/\.skeleton-cell::before,\s*\.skeleton-bar\s*\{[^}]*\}/)![0];
+    const bar = sourceCss.match(/\.skeleton-cell::before,\s*\.skeleton-bar\s*\{[^}]*\}/)![0];
     expect(bar).toContain('height: 8px;');
     expect(bar).toContain('border-radius: var(--radius-sm);');
     expect(bar).toContain('animation: sb-skeleton-pulse calc(1800ms * var(--motion-scale)) ease-in-out infinite;');
-    expect(source.match(/\.skeleton-cell::before\s*\{[^}]*\}/)![0]).toContain('width: var(--bar-w, 60%);');
-    expect(source.match(/\.skeleton-bar\.label\s*\{[^}]*\}/)![0]).toContain('width: 35%;');
-    expect(source.match(/\.skeleton-bar\.value\s*\{[^}]*\}/)![0]).toContain('width: 60%;');
-    expect(source).not.toContain('sb-shimmer');
-    expect(source).not.toContain('sb-pulse-soft');
+    expect(sourceCss.match(/\.skeleton-cell::before\s*\{[^}]*\}/)![0]).toContain('width: var(--bar-w, 60%);');
+    expect(sourceCss.match(/\.skeleton-bar\.label\s*\{[^}]*\}/)![0]).toContain('width: 35%;');
+    expect(sourceCss.match(/\.skeleton-bar\.value\s*\{[^}]*\}/)![0]).toContain('width: 60%;');
+    expect(`${source}\n${sourceCss}`).not.toContain('sb-shimmer');
+    expect(`${source}\n${sourceCss}`).not.toContain('sb-pulse-soft');
   });
 });
 
@@ -281,10 +283,8 @@ describe('asyncInputs', () => {
  * (.failed, .retry) and draws them exactly as sb-panel-error does; its
  * empty branch is sb-empty-state, reason included. */
 describe('one empty, loading and error style (v195 Phase 2)', () => {
-  const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
-  const ASYNC = read('src/app/ui/async.ts');
-  const ASYNC_STYLES = ASYNC.slice(ASYNC.indexOf('styles:')).replace(/\/\*[\s\S]*?\*\//g, '');
-  const PANEL_ERROR = read('src/app/ui/panel-error.ts');
+  const ASYNC_STYLES = componentCss('app/ui/async.ts').replace(/\/\*[\s\S]*?\*\//g, '');
+  const PANEL_ERROR_CSS = componentCss('app/ui/panel-error.ts').replace(/\/\*[\s\S]*?\*\//g, '');
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const ruleIn = (source: string, selector: string) =>
     source.match(new RegExp(`\\n\\s*${esc(selector)}\\s*\\{[^}]*\\}`))?.[0] ?? '';
@@ -296,13 +296,19 @@ describe('one empty, loading and error style (v195 Phase 2)', () => {
   });
 
   it("draws sb-async's error and Retry exactly like sb-panel-error's", () => {
-    const error = ruleIn(PANEL_ERROR, '.error');
+    const error = ruleIn(PANEL_ERROR_CSS, '.error');
     expect(error).toContain('border-left: 2px solid var(--neg);');
     expect(error).toContain('background: var(--neg-soft);');
     expect(error).not.toContain('dashed');
-    expect(declarations(ruleIn(ASYNC, '.failed'))).toEqual(declarations(error));
-    expect(declarations(ruleIn(ASYNC, '.retry'))).toEqual(declarations(ruleIn(PANEL_ERROR, '.retry')));
-    expect(declarations(ruleIn(ASYNC, '.retry:hover'))).toEqual(declarations(ruleIn(PANEL_ERROR, '.retry:hover')));
+    expect(declarations(ruleIn(ASYNC_STYLES, '.failed'))).toEqual(declarations(error));
+    for (const selector of ['.retry', '.retry:hover']) {
+      const own = ruleIn(ASYNC_STYLES, selector);
+      const panel = ruleIn(PANEL_ERROR_CSS, selector);
+      // Two absent rules would compare equal, so both must be found first.
+      expect(own, `sb-async ${selector}`).not.toBe('');
+      expect(panel, `sb-panel-error ${selector}`).not.toBe('');
+      expect(declarations(own), selector).toEqual(declarations(panel));
+    }
   });
 
   it('renders its empty state through sb-empty-state, reason included, and styles no second one', () => {
@@ -315,12 +321,12 @@ describe('one empty, loading and error style (v195 Phase 2)', () => {
   });
 
   it('paints skeleton bars in the strong rule colour and mixes none', () => {
-    const bar = ASYNC.match(/\.skeleton-cell::before,\s*\.skeleton-bar\s*\{[^}]*\}/)![0];
+    const bar = ASYNC_STYLES.match(/\.skeleton-cell::before,\s*\.skeleton-bar\s*\{[^}]*\}/)![0];
     expect(bar).toContain('background: var(--border-strong);');
-    expect(ASYNC).not.toContain('color-mix(');
+    expect(ASYNC_STYLES).not.toContain('color-mix(');
   });
 
   it('pads a tiles skeleton like the KPI cell it stands in for (V195-11)', () => {
-    expect(ruleIn(ASYNC, '.skeleton-tile')).toContain('padding: var(--space-10) var(--panel-pad);');
+    expect(ruleIn(ASYNC_STYLES, '.skeleton-tile')).toContain('padding: var(--space-10) var(--panel-pad);');
   });
 });

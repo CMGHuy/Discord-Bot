@@ -14,7 +14,7 @@ import {
  * Spec v167 § 1: one token resolver per language, each held to the committed
  * fixture tests/charts/resolved_tokens.json. scripts/dev/dump_tokens.py writes
  * it and tests/charts/test_chart_theme.py holds the Python resolver to it, so a
- * drift in either resolver, or a palette.css / tokens.css edit without
+ * drift in either resolver, or a _palette.scss / _tokens.scss edit without
  * regenerating, fails a test in both languages.
  */
 describe('the TypeScript token resolver', () => {

@@ -17,6 +17,7 @@ import {
 } from '../../api/interceptors';
 import { Ticker } from '../../api/models';
 import { date } from '../../ui/format';
+import { componentCss } from '../../ui/testing/component-css';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { compactKeys, drawerKeys, openRowDrawer, phoneViewport } from '../../ui/data-table/testing/reachability';
 import { SortSpec } from '../../ui/data-table/data-table.types';
@@ -774,7 +775,9 @@ describe('Watchlist on sb-page (v195 Phase 4, §5.2)', () => {
     const src = readFileSync(join(process.cwd(), 'src/app/workspaces/watchlist/watchlist.ts'), 'utf8');
     expect(src).toContain('<sb-page');
     expect(src).not.toContain('<sb-section-head');
-    expect(src).not.toMatch(/:host \{[^}]*grid-template-columns/);
+    const srcCss = componentCss('app/workspaces/watchlist/watchlist.ts');
+    expect(srcCss).not.toBe('');
+    expect(srcCss).not.toMatch(/:host\s*\{[^}]*grid-template-columns/);
   });
 });
 

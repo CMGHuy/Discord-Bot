@@ -1,0 +1,4 @@
+// v252 §1.2: the one module a component imports (`@use 'sb' as *;`).
+// Tokens are CSS custom properties and are never forwarded (D1).
+@forward 'breakpoints';
+@forward 'mixins';

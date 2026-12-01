@@ -28,6 +28,7 @@ import { FakeLiveValues } from '../../testing/fake-live-values';
 import { LiveValuesStore } from '../../stores/live-values.store';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
+import { componentCss, ruleBody } from '../../ui/testing/component-css';
 import { RouteTitleService } from '../../routing/route-title.service';
 import { TradeDetail, arrivalBanner, tradeCrumb } from './trade-detail';
 import { patchState } from '@ngrx/signals';
@@ -1048,7 +1049,8 @@ describe('arrivalBanner', () => {
 
 describe('TradeDetail — responsive card layout (v166 TD11)', () => {
   const source = readFileSync(join(process.cwd(), 'src/app/workspaces/trades/trade-detail.ts'), 'utf8');
-  const styles = source.split('styles: `')[1].split('`,')[0];
+  /** v252: the compiled stylesheet, read the same before and after the move. */
+  const styles = componentCss('app/workspaces/trades/trade-detail.ts');
 
   it('sizes the cards container independently of the viewport', () => {
     expect(styles).toMatch(/\.grid-host\s*\{[^}]*container:\s*cards\s*\/\s*inline-size/);
@@ -1075,22 +1077,22 @@ describe('TradeDetail — responsive card layout (v166 TD11)', () => {
   it('stretches one-panel cards while preserving the two context rows', () => {
     expect(styles).toMatch(/:host ::ng-deep \.cell > \* > sb-panel:only-child\s*\{[^}]*display:\s*block[^}]*height:\s*100%/);
     expect(styles).toMatch(/:host ::ng-deep \.cell > \* > sb-panel:only-child \.panel\s*\{[^}]*height:\s*100%/);
-    expect(styles).toMatch(/\.cell\[data-area="context"\]\s*\{[^}]*grid-template-rows:\s*auto 1fr[^}]*gap:\s*var\(--section-gap\)/);
+    expect(styles).toMatch(/\.cell\[data-area="?context"?\]\s*\{[^}]*grid-template-rows:\s*auto 1fr[^}]*gap:\s*var\(--section-gap\)/);
   });
 
   it('keeps obsolete panel and definition-list rules out of the page', () => {
-    expect(source.split('template: `')[1].split('styles: `')[0]).not.toMatch(/<dl\b|class="panels"/);
+    expect(styles).not.toBe('');
+    expect(source.split('template: `')[1]).not.toMatch(/<dl\b|class="panels"/);
     expect(styles).not.toMatch(/\.panels\b|(?:^|\})\s*(?:dl|dt|dd)\b/);
   });
 
   it.each(['position-card', 'strategy-record-card', 'level-sources-card', 'scores-card'])(
     'lets %s use two definition columns only when its cell has room', name => {
-      const card = readFileSync(join(process.cwd(), `src/app/workspaces/trades/${name}.ts`), 'utf8');
+      const card = componentCss(`app/workspaces/trades/${name}.ts`);
       expect(card).toMatch(/@container \(min-width: 640px\)\s*\{\s*dl\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)[^}]*column-gap:\s*var\(--space-20\)/);
-      const cardStyles = card.split('styles: `')[1].split('`,')[0];
       // Keep the wide-cell override last: a later base gap shorthand would
       // reset its column-gap even though the container query still matches.
-      expect(cardStyles).toMatch(/@container \(min-width: 640px\)\s*\{\s*dl\s*\{[^}]+\}\s*\}\s*$/);
+      expect(card).toMatch(/@container \(min-width: 640px\)\s*\{\s*dl\s*\{[^}]+\}\s*\}\s*$/);
     },
   );
 });
@@ -1098,6 +1100,7 @@ describe('TradeDetail — responsive card layout (v166 TD11)', () => {
 describe('TradeDetail — one numeric face, one baseline (v179 §3.3, §3.4)', () => {
   const APP = join(process.cwd(), 'src/app');
   const read = (path: string) => readFileSync(join(APP, path), 'utf8');
+  const css = (path: string) => componentCss(`app/${path}`);
   const CARDS = [
     'workspaces/trades/trade-detail.ts',
     'workspaces/trades/strategy-record-card.ts',
@@ -1125,23 +1128,23 @@ describe('TradeDetail — one numeric face, one baseline (v179 §3.3, §3.4)', (
       'workspaces/trades/why/sizing-panel.ts',
       'workspaces/trades/why/if-it-gets-there.ts',
     ]) {
-      expect(read(path), path).toMatch(/dl > div \{[^}]*align-items: baseline/);
+      expect(css(path), path).toMatch(/dl > div\s*\{[^}]*align-items:\s*baseline/);
     }
   });
 
   it('sets the ticker, side and status of the title on one baseline', () => {
-    const title = read('workspaces/trades/trade-detail.ts').match(/\.trade-title \{[^}]*\}/)![0];
+    const title = css('workspaces/trades/trade-detail.ts').match(/\.trade-title\s*\{[^}]*\}/)![0];
     expect(title).toContain('align-items: baseline');
     expect(title).not.toContain('align-items: center');
-    const indicator = read('ui/status-indicator.ts');
-    expect(indicator.match(/\.wrap \{[^}]*\}/)![0]).toContain('align-items: baseline');
-    expect(indicator).toMatch(/\.dot,\s*\.track \{ align-self: center; \}/);
+    const indicatorCss = componentCss('app/ui/status-indicator.ts');
+    expect(ruleBody(indicatorCss, '.wrap')).toContain('align-items: baseline');
+    expect(ruleBody(indicatorCss, '.dot, .track')).toBe('align-self: center;');
   });
 
   it('sets the identity row (title, tags, actions) on one baseline, never centred', () => {
-    const src = read('workspaces/trades/trade-detail.ts');
-    expect(src.match(/\.identity \{[^}]*\}/)![0]).toMatch(/align-items:\s*baseline/);
-    expect(src.match(/\.tags \{[^}]*\}/)![0]).toMatch(/align-items:\s*baseline/);
+    const src = css('workspaces/trades/trade-detail.ts');
+    expect(src.match(/\.identity\s*\{[^}]*\}/)![0]).toMatch(/align-items:\s*baseline/);
+    expect(src.match(/\.tags\s*\{[^}]*\}/)![0]).toMatch(/align-items:\s*baseline/);
   });
 });
 
@@ -1258,8 +1261,8 @@ describe('TradeDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
   });
 
   it('sets its order figures on the 14px body step, in both densities', () => {
-    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/trades/trade-detail.ts'), 'utf8');
-    expect(src).toMatch(/:host \{[^}]*--text-table: var\(--text-body\);/);
+    const srcCss = componentCss('app/workspaces/trades/trade-detail.ts');
+    expect(srcCss).toMatch(/:host\s*\{[^}]*--text-table:\s*var\(--text-body\);/);
   });
 });
 

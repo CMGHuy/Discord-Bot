@@ -6,6 +6,7 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { RegimeBanner, RegimeStore } from '../stores/regime.store';
+import { componentCss } from '../ui/testing/component-css';
 import { RegimeBannerComponent } from './regime-banner';
 
 const NUMBERS = 'SPY −5.7% vs SMA200 · −9.3% vs SMA50 · VIX 37.6';
@@ -88,8 +89,9 @@ describe('sb-regime-banner', () => {
 
   it('keeps a 44px target at every width, hides the inline numbers on a phone, and uses no glyph', () => {
     const src = readFileSync(join(process.cwd(), 'src/app/shell/regime-banner.ts'), 'utf8');
-    expect(src).toMatch(/\.regime-toggle \{[^}]*min-height: 44px;/);
-    expect(src).toMatch(/@media \(max-width: 639px\) \{[^}]*\.numbers \{ display: none; \}/);
+    const srcCss = componentCss('app/shell/regime-banner.ts');
+    expect(srcCss).toMatch(/\.regime-toggle \{[^}]*min-height: 44px;/);
+    expect(srcCss).toMatch(/@media \(max-width: 639px\) \{[^}]*\.numbers \{\s*display: none;\s*\}/);
     expect(src).not.toMatch(/[⚠✕✖↓↑]/);
   });
 });

@@ -1,11 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 
 import { ViewportService } from './breakpoints';
 import { PlanLifecycleDiagram } from './plan-lifecycle-diagram';
+import { componentCss } from './testing/component-css';
 
 /** v179 layout audit: the SVG's viewBox shrinks its text to 4.7-5.2px on a phone, so below `sm` the same
  *  state machine is a vertical stepper of real text; tablet and desktop keep the diagram. */
@@ -75,15 +74,15 @@ describe('PlanLifecycleDiagram', () => {
     } finally {
       Object.defineProperty(Element.prototype, 'clientWidth', original);
     }
-    const src = readFileSync(join(process.cwd(), 'src/app/ui/plan-lifecycle-diagram.ts'), 'utf8');
-    expect(src).toMatch(/\.edge-label \{[^}]*font-size:\s*calc\(var\(--text-micro\) \/ var\(--lc-scale, 1\)\)/s);
-    expect(src).toMatch(/\.node text \{[^}]*font-size:\s*calc\(var\(--text-chip\) \/ var\(--lc-scale, 1\)\)/s);
+    const srcCss = componentCss('app/ui/plan-lifecycle-diagram.ts');
+    expect(srcCss).toMatch(/\.edge-label \{[^}]*font-size:\s*calc\(var\(--text-micro\) \/ var\(--lc-scale, 1\)\)/s);
+    expect(srcCss).toMatch(/\.node text \{[^}]*font-size:\s*calc\(var\(--text-chip\) \/ var\(--lc-scale, 1\)\)/s);
   });
 
   it('sets the stepper text at the 11px floor tokens and lets it wrap, never scroll sideways', () => {
-    const src = readFileSync(join(process.cwd(), 'src/app/ui/plan-lifecycle-diagram.ts'), 'utf8');
-    expect(src).toMatch(/\.stepper[^}]*\{[^}]*font-size:\s*var\(--text-chip\)/s);
-    expect(src).toMatch(/overflow-wrap:\s*anywhere/);
-    expect(src).not.toMatch(/overflow-x:\s*(auto|scroll)/);
+    const srcCss = componentCss('app/ui/plan-lifecycle-diagram.ts');
+    expect(srcCss).toMatch(/\.stepper[^}]*\{[^}]*font-size:\s*var\(--text-chip\)/s);
+    expect(srcCss).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(srcCss).not.toMatch(/overflow-x:\s*(auto|scroll)/);
   });
 });

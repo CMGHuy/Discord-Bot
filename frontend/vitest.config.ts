@@ -24,7 +24,7 @@ import { defineConfig } from 'vitest/config';
  */
 export default defineConfig({
   test: {
-    /* Injects `src/styles/tokens.css` into the test document, so the charts'
+    /* Injects `src/styles/_tokens.scss` into the test document, so the charts'
      * `getComputedStyle` reads resolve to the real palette instead of coming
      * back empty (SR35). Appended to the builder's own setup files —
      * `polyfills.js`, `init-testbed.js`, `vitest-mock-patch.js` — by Vite's

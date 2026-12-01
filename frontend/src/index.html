@@ -22,7 +22,7 @@
   <link rel="icon" type="image/x-icon" href="favicon.ico">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <!-- A copy of the Navy --bg (palette.css --doctena-950): the browser reads
+  <!-- A copy of the Navy --bg (_palette.scss --doctena-950): the browser reads
        the theme-color before any stylesheet loads, so it cannot be
        var(--bg). Navy is the default look since v240; the pre-paint script
        below swaps it to GRAPHITE_BG when this browser chose Black.
@@ -36,7 +36,7 @@
        Black it also swaps the theme-color meta above to GRAPHITE_BG and
        adds a Black ground scoped to html[data-theme="graphite"], so a later
        switch to Dark blue drops it. ThemeService applies the same theme on
-       bootstrap. NAVY_BG is a copy of palette.css --doctena-950 and
+       bootstrap. NAVY_BG is a copy of _palette.scss --doctena-950 and
        GRAPHITE_BG of --graphite-950; primitives.spec.ts pins both. -->
   <script>
     (function () {
@@ -65,7 +65,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Bomeo Capital">
-  <!-- No font <link> here: the faces are declared in src/styles/fonts.css and
+  <!-- No font <link> here: the faces are declared in src/styles/_fonts.scss and
        the .woff2 files are served by Flask from /static/vendor/. See that
        file for why they are not bundled and not linked. -->
   <!-- Painted before the bundle parses, so a slow load shows the app's own
@@ -81,7 +81,7 @@
        read `--bg`. It is therefore a copy, and copies drift -- so
        primitives.spec.ts ('the cold-load copies equal the resolved Navy
        --bg', spec v167 §7, v240) fails when it differs from the Navy --bg
-       in styles/palette.css, as does the manifest's pair. The symptom it
+       in styles/_palette.scss, as does the manifest's pair. The symptom it
        prevents is a one-frame flash of the old colour on a cold load, which
        is easy to miss and easy to explain once seen.
 

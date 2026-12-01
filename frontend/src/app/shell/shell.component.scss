@@ -1,0 +1,431 @@
+@use 'sb' as *;
+
+.shell {
+  /* v247 (spec v240 §5): a 64px icon rail and a 40px top bar. One state,
+     so nothing here animates. */
+  --rail-width: 64px;
+  --topbar-h: 40px;
+  display: grid;
+  grid-template-columns: var(--rail-width) 1fr;
+  min-height: 100vh;
+}
+
+/* Sticky and one viewport tall, so the foot (System, the version) sits at
+ * the bottom of the screen; overflow-y handles a window too short for it. */
+.rail {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--space-10);
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+.rail::-webkit-scrollbar {
+  display: none;
+}
+
+/* As tall as the top bar (its border included), so the two centre on one line. */
+.rail-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: var(--topbar-h);
+  flex: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--accent);
+  text-decoration: none;
+}
+.rail-brand sb-icon {
+  flex: none;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: var(--space-6) 0 0;
+  list-style: none;
+}
+
+/* System, apart from the work destinations. */
+.rail-foot {
+  margin-top: auto;
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--border);
+}
+
+/* 44x44 at every width: the touch size itself, so no .sb-hit. The 24px icon
+   is sb-icon's size input; the link is the bar's containing block. */
+.rail-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--control-radius);
+  color: var(--text-muted);
+  text-decoration: none;
+  @include transition(color, background);
+}
+.rail-link:hover {
+  color: var(--text);
+  background: var(--surface-raised);
+}
+.rail-link:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* Three cues, so the active entry survives a monochrome reading: the fill,
+   the bar on the rail's inner edge, and aria-current. Accent, never mint:
+   mint means "gain" (spec v240 §1). After :hover, so a hovered active entry
+   keeps its fill. */
+.rail-link.active {
+  color: var(--text);
+  background: var(--accent-soft);
+}
+/* The link sits centred in the rail, (rail - 44px) / 2 in from each edge;
+   the bar sits that far out, flush with the rail's right edge. */
+.rail-link.active::after {
+  content: '';
+  position: absolute;
+  top: var(--space-8);
+  bottom: var(--space-8);
+  right: calc((var(--rail-width) - 44px) / -2);
+  width: 3px;
+  border-radius: var(--pill-radius);
+  background: var(--accent);
+}
+
+.rail-version {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-6);
+  padding-top: var(--space-8);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0; /* let wide tables scroll instead of stretching the grid */
+}
+
+/* Every child centres on the bar. Sticky at every width, so the breadcrumb
+   (and, from V195-17, the killswitch and freshness chips) stays in view
+   while a long page scrolls. */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: var(--topbar-h);
+  gap: var(--space-14);
+  padding: 0 var(--space-14);
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.topbar-lead {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* v247 (spec v240 §5, D8): the two-tone "Bomeo Capital" wordmark leads the
+   bar; on a phone the diamond sits before it. Sans, not mono: a wordmark
+   holds no figures (v247 Decision 10). Accent, never mint (spec v240 §1). */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  flex: none;
+  color: inherit;
+  text-decoration: none;
+}
+.brand sb-icon {
+  flex: none;
+  color: var(--accent);
+}
+.brand .word {
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  color: var(--text);
+}
+.brand .word span:last-child {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+/* A hairline between the wordmark and the breadcrumb. */
+.topbar-divider {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+}
+
+/* v195 §3.1: the palette trigger, a field-shaped quiet button. From v203 it
+   follows the cluster at the bar's right edge (spec v202 §3): the cluster's
+   auto left margin takes the free space. */
+.palette-trigger {
+  flex: 0 1 260px;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: var(--space-8);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+.palette-trigger .glyph {
+  display: inline-flex;
+  line-height: 0;
+}
+.palette-trigger .trigger-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.palette-trigger .shortcut {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-micro);
+  color: var(--text-muted);
+}
+
+/* v225: the theme toggle. Icon buttons have no pressed look of their own,
+   so Dark blue on shows the segmented controls' selected look -- the
+   accent glyph on the accent tint -- and keeps it under the pointer (the
+   :hover selector outranks the icon variant's own hover). */
+.theme-toggle {
+  flex: none;
+}
+.theme-toggle[aria-pressed='true'],
+.theme-toggle[aria-pressed='true']:not([disabled]):hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* The ticker tape, a strip under the bar (v195 Phase 3). Its lane draws its
+   own hairline and surface, so an empty strip takes no space. Not sticky:
+   it scrolls away with the page, the chips above it do not. */
+.tape-strip {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tape-strip::-webkit-scrollbar {
+  display: none;
+}
+
+/* scan-progress.css's :host is absolute at the top of its container; here
+   it hangs from the sticky bar's bottom edge instead, over the tape and the
+   page and never in the flow. Out-ranks the :host rule (two classes and two
+   attributes against one). */
+.topbar > sb-scan-progress {
+  inset: 100% 0 auto 0;
+}
+
+.killswitch-strip {
+  padding: var(--space-6) var(--space-14);
+  background: var(--neg-soft);
+  border-bottom: 1px solid var(--neg);
+  color: var(--neg);
+  font-size: var(--text-chip);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
+.workspace {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-20);
+}
+
+/* SR23 -- spacing per range. The literals are repeated from breakpoints.ts
+   because @media cannot evaluate var(); breakpoint-guard.spec.ts keeps the
+   two honest. */
+@include below-wide {
+  .workspace {
+    padding: var(--space-14);
+  }
+}
+
+/* At the widest sizes the limit is the reader, not the screen. */
+@include xl {
+  .workspace {
+    max-width: 1760px;
+    margin-inline: auto;
+  }
+}
+
+/* The right cluster: the alarm and killswitch chips (v203), pushed to the bar's right edge and tighter than the bar's own gap. */
+.status-cluster {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin-left: auto;
+}
+
+/* SR76: tabular-nums so cycling 90/100/110/125 doesn't jiggle the width. */
+.zoom {
+  min-width: 4.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.workspace {
+  position: relative;
+}
+
+/* v203 (spec v202 §4): the workspace and the docked Live column side by
+   side, from 1024px only (DockState.docked). The column is sticky under the
+   bar and scrolls on its own: a long page never scrolls the dock away, and
+   the dock takes its own width rather than covering the page. */
+.workspace-row {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: flex-start;
+}
+.workspace-row > .workspace {
+  align-self: stretch;
+}
+.dock-open {
+  --dock-width: 320px;
+}
+.dock-collapsed {
+  --dock-width: 40px;
+}
+.live-column {
+  flex: 0 0 var(--dock-width);
+  width: var(--dock-width);
+  position: sticky;
+  top: var(--topbar-h);
+  height: calc(100dvh - var(--topbar-h));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+}
+.workspace-content {
+  min-width: 0;
+  @include transition(opacity);
+}
+.route-pending .workspace-content {
+  opacity: 0.32;
+  pointer-events: none;
+  user-select: none;
+}
+.route-loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-10);
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--surface) 58%, transparent);
+  backdrop-filter: blur(1px);
+}
+.route-loading-mark {
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: sb-route-spin 700ms linear infinite;
+}
+
+/* The touch rules win (spec §1.4): under a coarse pointer or below 1024px
+   the bar's controls are 44px, so the bar grows to hold them. */
+@include touch {
+  .shell {
+    --topbar-h: 48px;
+  }
+  .palette-trigger .shortcut {
+    display: none;
+  }
+}
+
+/* v203: below 1024px the bar also holds the wordmark, so the trigger shrinks
+   to its magnifier and the breadcrumb keeps its room. The words stay in the
+   accessible name (visually hidden, never display:none). */
+@include tablet-down {
+  .palette-trigger {
+    flex: none;
+  }
+  .palette-trigger .trigger-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* Everything here is a removal: the bar never wraps to a second row, which
+   would change the height of every page's content area. On a phone the bar
+   drops the breadcrumb and the divider (the wordmark leads, spec v202 §3),
+   and the rail gives way to the bottom tab bar. */
+@include phone {
+  /* The phone frame: no rail and no rail column; the page leaves room under
+     its last row for the fixed tab bar (phone-tab-bar.ts). */
+  .shell {
+    grid-template-columns: 1fr;
+  }
+  .rail {
+    display: none;
+  }
+  .main {
+    padding-bottom: calc(56px + env(safe-area-inset-bottom));
+  }
+  .topbar {
+    gap: var(--space-10);
+    padding: 0 var(--space-10);
+  }
+  .tape-strip {
+    display: none;
+  }
+  /* v210: the worst case (viewer badge, SHOCK pill, alarm dot, killswitch)
+     needs ~465px beside the wordmark. The cluster may shrink (the badge
+     ellipsises) so search and the avatar never leave the screen, and while
+     the pill and the badge both show the wordmark gives way to the diamond; its words stay in
+     the link's accessible name. */
+  .status-cluster {
+    min-width: 0;
+  }
+  /* v227: the voice chip's word is the state and the tap target; the badge
+     ellipsises first, the chip never shrinks. */
+  sb-voice-chip {
+    flex: none;
+  }
+  .topbar:has(.shock-pill):has(sb-read-only-badge) .brand .word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

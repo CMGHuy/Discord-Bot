@@ -1,0 +1,32 @@
+@use 'sb' as *;
+
+/* Block, not the inline default. Consumers put margin, padding, a
+   background and position:sticky on this element (the settings save bar
+   does all four) -- every one of those is ignored or half-applied on an
+   inline box, and silently, which is the worst way to lose a layout. */
+:host {
+  display: block;
+}
+.row {
+  display: flex;
+  align-items: last baseline;
+  align-content: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-10);
+}
+/* 640 is breakpoints.ts's sm floor, repeated as a literal because
+   @media cannot evaluate var() -- the same reason the breakpoints are
+   not tokens. breakpoints.spec.ts pins the arithmetic. */
+@include phone {
+  .row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+/* v246 §A2: opt-in bottom alignment from 640px up; the phone column
+   keeps align-items: stretch. */
+@include tablet-up {
+  :host([data-align='end']) .row {
+    align-items: flex-end;
+  }
+}

@@ -8,6 +8,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 
 import { FeedKindFamily } from '../../api/models';
+import { componentCss } from '../../ui/testing/component-css';
 import { FakeSpeech, fakeUtterance } from '../../voice/fake-speech';
 import { VOICE_STORAGE, VOICE_STORAGE_KEY } from '../../voice/voice-prefs';
 import { SPEECH, UTTERANCE, VoiceSpeaker } from '../../voice/voice-speaker';
@@ -194,13 +195,15 @@ describe('familyRow (v227)', () => {
 
 describe('VoiceSettings layout (v227)', () => {
   const source = readFileSync(join(process.cwd(), 'src/app/workspaces/system/voice-settings.ts'), 'utf8');
+  const sourceCss = componentCss('app/workspaces/system/voice-settings.ts');
 
   it('sizes the families with auto-fit: one column on a phone, two once they fit', () => {
-    expect(source).toMatch(/\.families \{[^}]*grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 20rem\), 1fr\)\);/);
+    expect(sourceCss).toMatch(/\.families\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(min\(100%,\s*20rem\),\s*1fr\)\);/);
   });
 
   it('never truncates a label and explains nothing through title', () => {
-    expect(source).not.toMatch(/text-overflow|white-space: nowrap/);
+    expect(sourceCss).not.toBe('');
+    expect(sourceCss).not.toMatch(/text-overflow|white-space:\s*nowrap/);
     expect(source).not.toMatch(/\stitle=/);
   });
 });
@@ -236,8 +239,8 @@ describe('VoiceSettings previews and the no-voice note (v227)', () => {
   });
 
   it('gives the preview a full hit area', () => {
-    const source = readFileSync(join(process.cwd(), 'src/app/workspaces/system/voice-settings.ts'), 'utf8');
-    expect(source).toMatch(/\.preview \{[^}]*min-width: var\(--hit-min\);/);
+    const sourceCss = componentCss('app/workspaces/system/voice-settings.ts');
+    expect(sourceCss).toMatch(/\.preview\s*\{[^}]*min-width:\s*var\(--hit-min\);/);
   });
 });
 
@@ -342,15 +345,15 @@ describe('VoiceSettings voice, rate and Test voice (v227)', () => {
   });
 
   it('sizes the slider thumb by --hit-min in both engines', () => {
-    const source = readFileSync(join(process.cwd(), 'src/app/workspaces/system/voice-settings.ts'), 'utf8');
-    expect(source).toMatch(/::-webkit-slider-thumb \{[^}]*width: var\(--hit-min\);[^}]*height: var\(--hit-min\);/);
-    expect(source).toMatch(/::-moz-range-thumb \{[^}]*width: var\(--hit-min\);[^}]*height: var\(--hit-min\);/);
+    const sourceCss = componentCss('app/workspaces/system/voice-settings.ts');
+    expect(sourceCss).toMatch(/::-webkit-slider-thumb\s*\{[^}]*width:\s*var\(--hit-min\);[^}]*height:\s*var\(--hit-min\);/);
+    expect(sourceCss).toMatch(/::-moz-range-thumb\s*\{[^}]*width:\s*var\(--hit-min\);[^}]*height:\s*var\(--hit-min\);/);
   });
 
   it('aligns the kind rows and the voice controls on one baseline (v227 audit)', () => {
-    const source = readFileSync(join(process.cwd(), 'src/app/workspaces/system/voice-settings.ts'), 'utf8');
-    expect(source).toMatch(/\.kind \{[^}]*align-items: center;/);
-    expect(source).toMatch(/\.voice-controls \{[^}]*align-items: flex-start;/);
-    expect(source).toMatch(/\.voice-controls > button \{[^}]*align-self: flex-end;/);
+    const sourceCss = componentCss('app/workspaces/system/voice-settings.ts');
+    expect(sourceCss).toMatch(/\.kind\s*\{[^}]*align-items:\s*center;/);
+    expect(sourceCss).toMatch(/\.voice-controls\s*\{[^}]*align-items:\s*flex-start;/);
+    expect(sourceCss).toMatch(/\.voice-controls > button\s*\{[^}]*align-self:\s*flex-end;/);
   });
 });

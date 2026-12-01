@@ -1,0 +1,12 @@
+:host {
+  --figure-rule: 1px;
+  --tile-bg: transparent;
+  --tile-border: 0;
+  --tile-radius: 0;
+  display: block;
+  overflow: hidden;
+  min-width: 0;
+}
+.sb-strip-grid {
+  margin: -1px 0 0 -1px;
+}

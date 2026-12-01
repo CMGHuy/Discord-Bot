@@ -1,0 +1,22 @@
+/* An svg has no text baseline: in a baseline-aligned flex row (Recent
+   Activity) the arrow centres on the row as sb-icon does, and inline in
+   text (the confidence cell) it centres on the line. */
+:host {
+  display: inline-flex;
+  align-self: center;
+  vertical-align: middle;
+}
+.arrow {
+  display: inline-flex;
+  line-height: 0;
+  cursor: help;
+}
+.long {
+  color: var(--pos);
+}
+.short {
+  color: var(--neg);
+}
+.absent {
+  color: var(--text-muted);
+}

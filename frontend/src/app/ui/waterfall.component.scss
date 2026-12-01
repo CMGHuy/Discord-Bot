@@ -1,0 +1,36 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+.host {
+  position: relative;
+}
+svg {
+  display: block;
+  overflow: hidden;
+}
+.zero {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+.hit {
+  fill: transparent;
+  outline: none;
+}
+.bar[data-tone='pos'] {
+  fill: var(--pos);
+}
+.bar[data-tone='neg'] {
+  fill: var(--neg);
+}
+.bar[data-tone='total'] {
+  fill: var(--accent);
+}
+.label {
+  fill: var(--text-muted);
+  font-size: var(--text-micro);
+}
+.value {
+  fill: var(--text);
+  font-size: var(--text-micro);
+}

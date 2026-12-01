@@ -1,0 +1,93 @@
+/* v195 Phase 4: sb-page owns the page rhythm. §1.4: the levels, the
+   sizing panel and the short-order notes are order figures and never
+   shrink below the 14px body step, in either density; they read
+   --text-table, so this page re-points it on its own host. */
+:host {
+  display: block;
+  min-width: 0;
+  --text-table: var(--text-body);
+}
+.plan-head {
+  display: grid;
+  gap: var(--space-8);
+}
+.record-link {
+  color: var(--accent);
+  font-size: var(--text-table);
+  text-decoration: none;
+}
+.record-link:hover {
+  text-decoration: underline;
+}
+.plan-title {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-10);
+  font-size: var(--text-title);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.ticker {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.loading-title {
+  color: var(--text-muted);
+}
+.tags {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-6);
+  flex-wrap: wrap;
+}
+.tag {
+  padding: 1px var(--space-6);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--chip-radius);
+  color: var(--text-secondary);
+  font-size: var(--text-chip);
+}
+.created,
+.timing {
+  color: var(--text-secondary);
+  font-size: var(--text-table);
+}
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--section-gap);
+}
+.order-block {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.order-notes {
+  display: grid;
+  gap: var(--space-6);
+  color: var(--text-secondary);
+  font-size: var(--text-table);
+  overflow-wrap: anywhere;
+}
+.order-notes p,
+.risk-notice {
+  margin: 0;
+}
+.risk-notice {
+  display: grid;
+  gap: var(--space-6);
+  padding: 0;
+  list-style: none;
+}
+.gap.cut,
+.risk-notice .warn {
+  color: var(--warn);
+  font-weight: 600;
+}
+.panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--section-gap);
+  align-items: start;
+}

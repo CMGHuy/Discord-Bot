@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -9,6 +7,7 @@ import { AnalyticsStore } from '../../../stores/analytics.store';
 import { LIVE_LOSS_LOOKS_CAVEAT, LIVE_LOSS_MEANING } from '../analytics.columns';
 import { EdgeTab } from './edge';
 import { Hint } from '../../../ui/hint';
+import { componentCss } from '../../../ui/testing/component-css';
 import { PERFORMANCE_CAVEAT } from '../../../ui/stat-tile';
 
 /** The text of the sb-hint whose aria label is `label` (A4 audit). */
@@ -143,12 +142,9 @@ describe('edge.ts breakpoints', () => {
   it('uses only declared breakpoint values in width queries', () => {
     // A media query at 800px puts this file and ViewportService on
     // different scales -- see breakpoints.ts. v95 A7.
-    const src = readFileSync(
-      join(process.cwd(), 'src/app/workspaces/analytics/tabs/edge.ts'),
-      'utf8',
-    );
+    const srcCss = componentCss('app/workspaces/analytics/tabs/edge.ts');
     const allowed = new Set(['639', '1023', '1439', '1919', '640', '1024', '1440', '1920']);
-    const widths = [...src.matchAll(/\(\s*(?:max|min)-width:\s*(\d+)px\s*\)/g)].map((m) => m[1]);
+    const widths = [...srcCss.matchAll(/\(\s*(?:max|min)-width:\s*(\d+)px\s*\)/g)].map((m) => m[1]);
     expect(widths.length).toBeGreaterThan(0);
     expect(widths.filter((w) => !allowed.has(w))).toEqual([]);
   });

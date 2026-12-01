@@ -25,42 +25,7 @@ import { CountUp } from './motion/count-up';
             [countFormat]="format()" [countKey]="'chip:' + label()"></span>
     </div>
   `,
-  styles: `
-    /* See MetricCard's identical comment: without this, a row that
-       stretches this host to match a taller sibling (a wrapped two-line
-       value, say) stretches the invisible host while the visible .chip box
-       stays sized to its own content. */
-    :host { display: block; height: 100%; }
-    .chip {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: var(--space-8);
-      padding: var(--space-6) var(--space-10);
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--control-radius);
-      height: 100%;
-      box-sizing: border-box;
-    }
-    .label {
-      color: var(--text-secondary);
-      font-size: var(--text-micro);
-      text-transform: uppercase;
-      letter-spacing: 0.1em;
-      white-space: nowrap;
-    }
-    /* v54 D1: the register class on an ancestor panel/workspace sets
-       --register-figure to the rung its density picked; the fallback is
-       what this chip rendered before the registers existed, so a chip with
-       no register ancestor (not yet migrated, or deliberately opted out)
-       is unchanged. Matches MetricCard's identical .value treatment. */
-    .value { font-size: var(--register-figure, var(--text-subhead)); font-weight: 600; }
-    .pos { color: var(--pos); }
-    .neg { color: var(--neg); }
-    .warn { color: var(--warn); }
-    .absent { color: var(--text-muted); }
-  `,
+  styleUrl: './metric-chip.component.scss',
 })
 export class MetricChip {
   readonly label = input.required<string>();

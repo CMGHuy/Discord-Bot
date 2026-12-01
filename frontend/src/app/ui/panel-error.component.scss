@@ -1,0 +1,41 @@
+@use 'sb' as *;
+
+:host {
+  display: block;
+}
+.error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  min-height: 96px;
+  padding: var(--space-14) var(--panel-pad);
+  border-left: 2px solid var(--neg);
+  border-radius: var(--radius-sm);
+  background: var(--neg-soft);
+  color: var(--text);
+  font-size: var(--text-table);
+}
+.why {
+  color: var(--text-secondary);
+}
+.retry {
+  min-height: var(--control-h);
+  padding: 0 var(--space-10);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--control-radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-table);
+  cursor: pointer;
+  @include transition(background);
+}
+.retry:hover {
+  background: var(--surface-raised);
+}
+.retry:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}

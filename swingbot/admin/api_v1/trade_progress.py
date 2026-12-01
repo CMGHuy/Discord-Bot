@@ -37,7 +37,7 @@ def status_fields(row: dict, price: float | None, *, price_kind: str = PRICE_LIV
     that module is deleted at NG57.
 
     No colour is returned. The band names which pair of tokens the client
-    interpolates between; the palette lives in tokens.css, so a repaint is a
+    interpolates between; the palette lives in _tokens.scss, so a repaint is a
     CSS change and never an API change. See spec v18 Decision 5.
     """
     entry, sl, tp = row.get("entry"), row.get("stop_loss"), row.get("target")

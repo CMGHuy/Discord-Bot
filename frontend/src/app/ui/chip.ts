@@ -92,44 +92,7 @@ export function qualityTone(value: number | string | null | undefined): ChipTone
   selector: 'sb-chip',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<span class="chip" [class]="tone()" [class.caps]="caps()">{{ label() }}</span>`,
-  styles: `
-    .chip {
-      display: inline-flex;
-      align-items: center;
-      padding: 1px var(--space-6);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--chip-radius);
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
-      font-size: var(--text-chip);
-      font-weight: 500;
-      white-space: nowrap;
-    }
-    /* The .sb-label spacing, for the same reason: capitals need air. */
-    .caps { text-transform: uppercase; letter-spacing: 0.08em; }
-    .neutral { color: var(--text-secondary); }
-    .good { color: var(--pos); background: var(--pos-soft); border-color: transparent; }
-    .warn { color: var(--warn); background: var(--warn-soft); border-color: transparent; }
-    .info { color: var(--info); background: var(--info-soft); border-color: transparent; }
-    /* v86 -- bad is good's mirror image, same tint treatment, the loss
-       colour instead of the profit one. */
-    .bad { color: var(--neg); background: var(--neg-soft); border-color: transparent; }
-    /* Dimmer than .neutral on purpose (--text-muted, not --text-secondary):
-       neutral still reads as a plain category tag, and COHORT_UNKNOWN is
-       "no opinion yet", not a category. */
-    .muted { color: var(--text-muted); }
-    /* v195 Phase 2: a band is its text colour on the chip's one hairline;
-       the label (Lv4, Tier B) says the rest. The tinted borders mixed from
-       a valence hue are gone with the rest of the decoration. Level 4 keeps
-       its own hue, not --info's: info is lavender, level 4 the ramp's
-       yellow-green. */
-    .q1 { color: var(--quality-1); }
-    .q2 { color: var(--quality-2); }
-    .q3 { color: var(--quality-3); }
-    .q4 { color: var(--quality-4); }
-    .q5 { color: var(--quality-5); }
-
-  `,
+  styleUrl: './chip.component.scss',
 })
 export class Chip {
   readonly label = input.required<string>();

@@ -1,0 +1,111 @@
+/* flex + centre, not block: the Dashboard stretches this host to match
+   its legend's height (align-items: stretch on the row that holds
+   them both), and the SVG itself cannot grow to fill that -- it has a
+   fixed aspect ratio (the viewBox) and width: 100%; height: auto
+   computes its height FROM its width, never the other way round. This
+   is what centres the SVG in whatever extra vertical room that
+   stretch hands the host, instead of it sitting flush at the top with
+   dead space below. */
+:host {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 680px;
+}
+svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+/* Phone stepper: one row per state, its exits listed beneath. Real text at
+   the chip token (>= 11px), wrapping instead of scrolling. */
+.stepper {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-chip);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.step {
+  min-width: 0;
+  padding: var(--space-8) var(--space-10);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--surface);
+}
+.step.terminal {
+  border-color: var(--border-strong);
+}
+.state {
+  font-weight: 600;
+  color: var(--text);
+}
+.ends {
+  margin-left: var(--space-8);
+  color: var(--text-muted);
+}
+.moves {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.moves li {
+  padding-left: var(--space-10);
+}
+.to {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.edge {
+  fill: none;
+  stroke: var(--text-faint);
+  stroke-width: 1.5;
+}
+.arrowhead {
+  fill: var(--text-faint);
+}
+
+.edge-label {
+  fill: var(--text-secondary);
+  /* The viewBox shrinks with the host (scale < 1), and so would an 11px
+     label: divide by the scale so it renders at the token's size. */
+  font-size: calc(var(--text-micro) / var(--lc-scale, 1));
+  text-anchor: middle;
+}
+/* A CSS rule beats a text-anchor="..." presentation attribute on the
+   SAME element every time (presentation attributes carry the lowest
+   priority there is), so the "expires / invalidated" labels need a
+   class of their own rather than an attribute fighting .edge-label's
+   middle -- which is exactly why they used to render centred ON the
+   branch's arrow line instead of beside it. */
+.edge-label-left {
+  text-anchor: start;
+}
+
+.node rect {
+  fill: var(--surface);
+  stroke: var(--border);
+  stroke-width: 1;
+}
+/* CLOSED and CANCELLED are where a plan's life ends -- a slightly
+   stronger edge than the three live states, same idea as a terminal
+   node in any state diagram, and still no win/loss colour (see the
+   class doc comment on why). */
+.node-terminal rect {
+  stroke: var(--border-strong);
+}
+.node text {
+  fill: var(--text);
+  font-size: calc(var(--text-chip) / var(--lc-scale, 1));
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: middle;
+}

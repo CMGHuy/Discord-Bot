@@ -1,12 +1,13 @@
-import { themedToken } from './chart/chart-theme';
+import { SVG_CHART_TOKENS, themedToken } from './chart/chart-theme';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { token } from './chart/chart-frame';
+import { CHART_CHROME, token } from './chart/chart-frame';
 import { LineChart, lineChartXScale, lineChartYScale, seriesPath } from './line-chart';
+import { componentCss, ruleBody } from './testing/component-css';
 
 describe('lineChartXScale', () => {
   it('maps the earliest date to 0 and the latest to 1', () => {
@@ -301,10 +302,15 @@ describe('LineChart reads SVG_CHART_TOKENS (v246 §A3)', () => {
   });
 
   it('takes stroke widths and line inks from the shared tokens', () => {
+    const css = componentCss('app/ui/line-chart.ts');
     expect(src).toMatch(/import \{[^}]*SVG_CHART_TOKENS[^}]*\} from '\.\/chart\/chart-theme'/);
-    expect(src).toMatch(/path\.series \{ stroke-width: \$\{SVG_CHART_TOKENS\.strokeWidth\};/);
-    expect(src).toMatch(/line\.zero \{ stroke: var\(\$\{CHART_CHROME\.axis\}\); stroke-width: \$\{SVG_CHART_TOKENS\.strokeWidthThin\};/);
-    expect(src).toMatch(/stroke: var\(\$\{SVG_CHART_TOKENS\.crosshair\}\);/);
-    expect(src).not.toMatch(/stroke-width:\s*[\d.]/);
+    expect(src).toMatch(/'\[style\.--chart-stroke-w\]':\s*'chartStrokeW'/);
+    expect(src).toMatch(/'\[style\.--chart-stroke-thin\]':\s*'chartStrokeThin'/);
+    expect(src).toMatch(/chartStrokeW\s*=\s*SVG_CHART_TOKENS\.strokeWidth\b/);
+    expect(src).toMatch(/chartStrokeThin\s*=\s*SVG_CHART_TOKENS\.strokeWidthThin\b/);
+    expect(ruleBody(css, 'path.series')).toContain('stroke-width: var(--chart-stroke-w);');
+    expect(ruleBody(css, 'line.zero')).toContain(`stroke: var(${CHART_CHROME.axis}); stroke-width: var(--chart-stroke-thin);`);
+    expect(css).toContain(`stroke: var(${SVG_CHART_TOKENS.crosshair});`);
+    expect(css).not.toMatch(/stroke-width:\s*[\d.]/);
   });
 });

@@ -1,13 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { PnlCell } from './pnl-cell';
 import { provideMotion } from './motion/motion.service';
+import { componentCss } from './testing/component-css';
 
-const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/pnl-cell.ts'), 'utf8');
+/** v252: the cell's compiled CSS, wherever it lives. */
+const SOURCE_CSS = componentCss('app/ui/pnl-cell.ts');
 
 @Component({
   imports: [PnlCell],
@@ -80,6 +80,6 @@ describe('PnlCell (v80 cell contract)', () => {
   });
 
   it('keeps both figures on one line', () => {
-    expect(SOURCE).toMatch(/\.pnl \{[^}]*white-space: nowrap/);
+    expect(SOURCE_CSS).toMatch(/\.pnl \{[^}]*white-space: nowrap/);
   });
 });

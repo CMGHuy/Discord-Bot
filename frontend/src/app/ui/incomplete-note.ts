@@ -5,10 +5,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
   selector: 'sb-incomplete-note',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `@if (missing() > 0) {<span class="incomplete" role="note">incomplete: {{ missing() }} {{ noun() }} unpriced</span>}`,
-  styles: `
-    :host { display: inline; }
-    .incomplete { color: var(--warn); font-size: var(--text-micro); }
-  `,
+  styleUrl: './incomplete-note.component.scss',
 })
 export class IncompleteNote {
   readonly missing = input.required<number>();

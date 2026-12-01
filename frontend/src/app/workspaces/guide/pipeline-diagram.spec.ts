@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { GuideIndex } from '../../api/models';
 import { GuideStore } from '../../stores/guide.store';
 import { ViewportService } from '../../ui/breakpoints';
+import { componentCss } from '../../ui/testing/component-css';
 import { GUIDE_FIGURES } from './guide-figures';
 import { GuidePipelineDiagram, PIPELINE_STAGES } from './pipeline-diagram';
 
@@ -81,6 +82,8 @@ describe('GuidePipelineDiagram', () => {
 
   it('colours with theme tokens only', () => {
     const src = readFileSync(join(process.cwd(), 'src/app/workspaces/guide/pipeline-diagram.ts'), 'utf-8');
-    expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
+    const srcCss = componentCss('app/workspaces/guide/pipeline-diagram.ts');
+    expect(srcCss).not.toBe('');
+    expect(`${src}\n${srcCss}`).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
   });
 });

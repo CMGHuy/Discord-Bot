@@ -1,10 +1,12 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { MetricCard } from './metric-card';
+import { componentCss } from './testing/component-css';
+
+/** v252: the card's compiled CSS, wherever it lives. */
+const SOURCE_CSS = componentCss('app/ui/metric-card.ts');
 
 describe('sb-metric-card tint (v181 §5)', () => {
   beforeEach(() => {
@@ -56,11 +58,10 @@ describe('sb-metric-card tint (v181 §5)', () => {
 });
 
 describe('sb-metric-card in and out of a strip (v186 D3)', () => {
-  const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/metric-card.ts'), 'utf8');
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   /** The rule whose selector starts a line, so `.card` is not `:host(.tint-pos) .card`. */
   const rule = (selector: string) =>
-    SOURCE.match(new RegExp(`(?:^|\\n)\\s*${esc(selector)}\\s*\\{[^}]*\\}`))?.[0] ?? '';
+    SOURCE_CSS.match(new RegExp(`(?:^|\\n)\\s*${esc(selector)}\\s*\\{[^}]*\\}`))?.[0] ?? '';
 
   beforeEach(() => {
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
@@ -79,7 +80,7 @@ describe('sb-metric-card in and out of a strip (v186 D3)', () => {
     expect(host).toContain('box-sizing: border-box;');
     expect(host).toContain('border-left: var(--figure-rule, 0px) solid var(--border);');
     expect(host).toContain('border-top: var(--figure-rule, 0px) solid var(--border);');
-    expect(SOURCE).not.toMatch(/border-(right|bottom):\s*var\(--figure-rule/);
+    expect(SOURCE_CSS).not.toMatch(/border-(right|bottom):\s*var\(--figure-rule/);
   });
 
   it("reads its surface, frame and corner from a strip, defaulting to today's", () => {
@@ -90,9 +91,9 @@ describe('sb-metric-card in and out of a strip (v186 D3)', () => {
   });
 
   it('keeps the judgement on the host and the value, and never fills the card (v195 Phase 2)', () => {
-    expect(SOURCE).not.toMatch(/:host\(\.tint-(pos|neg)\) \.card/);
-    expect(SOURCE).not.toContain('--tile-tint-off');
-    expect(SOURCE).not.toContain('linear-gradient');
+    expect(SOURCE_CSS).not.toMatch(/:host\(\.tint-(pos|neg)\) \.card/);
+    expect(SOURCE_CSS).not.toContain('--tile-tint-off');
+    expect(SOURCE_CSS).not.toContain('linear-gradient');
     const good = render({ value: 1.2, tint: 'pos' });
     expect(good.classList).toContain('tint-pos');
     expect(good.querySelector('.value')!.classList).toContain('pos');
@@ -111,22 +112,21 @@ describe('sb-metric-card in and out of a strip (v186 D3)', () => {
 
   it('labels in the shared field-label style, with no typography of its own', () => {
     expect(render({ value: 1 }).querySelector('.label')!.classList).toContain('sb-label');
-    expect(SOURCE).not.toMatch(/(?:^|\n)\s*\.label\s*\{/);
+    expect(SOURCE_CSS).not.toMatch(/(?:^|\n)\s*\.label\s*\{/);
   });
 
   it('shows the dash of a missing figure in a readable colour', () => {
     expect(rule('.absent')).toContain('color: var(--text-muted);');
-    expect(SOURCE).not.toMatch(/color:\s*var\(--text-faint\)/);
+    expect(SOURCE_CSS).not.toMatch(/color:\s*var\(--text-faint\)/);
     expect(render({ value: null }).querySelector('.value')!.classList).toContain('absent');
   });
 });
 
 describe('sb-metric-card figure face (v186 D4)', () => {
-  const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/metric-card.ts'), 'utf8');
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   /** The rule whose selector starts a line, so `.value` is not `:host(.loading) .value`. */
   const rule = (selector: string) =>
-    SOURCE.match(new RegExp(`\\n\\s*${esc(selector)}\\s*\\{[^}]*\\}`))?.[0] ?? '';
+    SOURCE_CSS.match(new RegExp(`\\n\\s*${esc(selector)}\\s*\\{[^}]*\\}`))?.[0] ?? '';
 
   beforeEach(() => {
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });

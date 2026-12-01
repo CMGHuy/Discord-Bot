@@ -362,3 +362,76 @@ Run 2026-11-26 on the spec as committed (2c2b997a).
 - ux-designer 6: 12→8px controls look less tappable; pills excluded? -- applied (§2.1 corners table and note)
 - ux-designer 7: header divider adds ~13px on phone -- applied (8px below on phone, sticky check)
 - ux-designer 8: review widths skip 1023/1024, coarse pointer and comfortable -- applied (§1.6 and §2.2 widths)
+
+## Results (Part 1)
+
+### Inventory (V252-1, 2026-11-30, main @ 6c459296)
+
+| Measure | Count |
+|---|---|
+| Inline-styled components | 172 (in 163 files) |
+| `styleUrl` components | 4 |
+| Interpolating components (moved by hand, V252-8) | 12 |
+| Distinct `@media` forms / uses | 16 / 63 |
+| Distinct `transition:` forms / uses | 14 / 35 |
+| Non-inset `box-shadow` sites | 3 |
+| Components warned over 5 kB in `ng build` | 4 |
+| Start gate | open |
+
+### Build size (V252-14, 2026-12-01, worktree @ d48a70d)
+
+| Measure | Before (V252-1) | After (V252-14) |
+|---|---|---|
+| `ng build` exit | 0 | 0 |
+| Components warned over 5 kB (`anyComponentStyle`) | 4 | 4 (same four) |
+| Components over the 8 kB error budget (never raised) | 0 | 0 |
+| Largest warned component | settings-tab 5.57 kB | settings-tab 5.59 kB |
+| Components whose compiled CSS grew | — | 6 by 2 to 6 bytes, none by content (see below) |
+| Components styled through a `.component.scss` | 0 | 177 `styleUrl` lines (176 components compiled) |
+| Inline `styles:` left (rule 4) | 172 | 0 |
+
+The six growths (button, pagination, panel-grid, runner-endings,
+cancels-summary, equity-candles) are whitespace only: Sass's expanded output puts
+each selector of a list on its own line, the batch snapshots did not. Compared with
+all whitespace removed, the compiled CSS is identical. The four warned components
+each moved by +0.01 to +0.02 kB and the initial bundle warning by +0.21 kB
+(542.89 to 543.10 kB, already over its 500 kB budget before the plan), so no
+budget warning is new or heavier beyond that noise.
+
+### No-pixel proof (V252-15, 2026-12-01, worktree @ 914bb3b3)
+
+`before` (V252-2, unmoved tree) against `after-p1` (this tree), both replayed
+from the V252-2 HAR recording with the clock frozen and live regions hidden;
+every `.sb-panel`, overlay and the shell cropped and diffed on its own
+(pixelmatch YIQ threshold 0.1, pass at <= 0.1% of a region's pixels).
+
+208 shots, 12 states, 1798 regions, 0 over 0.1%, max 0.0867%
+
+| Variant | Width | Regions | Max differs | Over 0.1% |
+|---|---|---|---|---|
+| base | 390 | 274 | 0.0000% | 0 |
+| base | 820 | 234 | 0.0000% | 0 |
+| base | 1023 | 234 | 0.0000% | 0 |
+| base | 1024 | 234 | 0.0620% | 0 |
+| base | 1440 | 352 | 0.0000% | 0 |
+| coarse | 1440 | 236 | 0.0867% | 0 |
+| comfortable | 1440 | 234 | 0.0000% | 0 |
+
+Fixes needed during the proof: none. The first full compare showed one region over
+the limit (`insights-analytics@1440-graphite-base/page.png`, 0.232%; its six
+panel regions and the navy twin were at 0%); deleting and re-shooting that one shot
+directory from the same HAR gave 0 over 0.1%, so it was capture noise, not the
+move, and no source file changed. Evidence: the re-shot page.png is byte-identical
+(same SHA-1) in `before`, `before-check` and `after-p1`; the flagged original came
+from a capture run that ended in a Playwright `TargetClosedError` and was resumed;
+and the capture's own noise floor (`before` vs `before-check`) has the same maximum,
+0.0867%, on the same ui page.png.
+Gaps: `before` was captured partly in slices (V252-2), and the ui@390 page.png is
+tiled past 16384 px (Chromium paints nothing beyond it), so those are proven per tile.
+Masks: the plan JSON's `hidden` list (`sb-tape`, `sb-equity-candles .readout`,
+`sb-equity-candles .stage`), unchanged since V252-2. Not pixel-proven because of
+it: the equity-candles chart stage and readout, hidden in both labels.
+
+### Screenshot proof (V252-2)
+
+Shots with state steps (overlay states) are taken at the fixed 900 px viewport with regions cut to it, so an overlay is proven at the height a user sees; other shots grow the viewport to the content (16384 px cap, scrolled `page-tile` PNGs below it) because a resize during capture raced the app's responsive layout; moving elements are hidden by screenshot style, not masked (a mask paints over overlays); added helpers: `prune_har`, `_match`, `_act`, `_grow`, `tile_spans`, `clip_to_viewport`, `_unfinished`.

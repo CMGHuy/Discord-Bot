@@ -19,10 +19,10 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
  * v195 Phase 2: one KPI-strip look. Standing alone (sb-page's
  * [page-kpis] slot) the strip is its own bordered surface, the panel's
  * tokens; inside a .sb-panel the panel is that surface and the frame
- * drops. Both rules are global (styles.css, after the strip grid), so this
+ * drops. Both rules are global (styles.scss, after the strip grid), so this
  * component's own styles still paint no rule or surface.
  *
- * Columns: the global .sb-strip-grid (styles.css), shared with sb-async's
+ * Columns: the global .sb-strip-grid (styles.scss), shared with sb-async's
  * 'tiles' skeleton. With no `cols`, auto-fit at 140px. With `cols`, that many
  * from 1024px, `colsMd` (default 2) from 640px, and 2 below. `fillLast`
  * widens a last tile that would sit alone in a row of two or four columns
@@ -36,18 +36,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
     '[style.--strip-cols-md]': 'colsMd()',
   },
   template: `<div class="sb-strip-grid" [class.sb-strip-fixed]="cols() !== null" [class.sb-strip-fill]="fillLast()"><ng-content /></div>`,
-  styles: `
-    :host {
-      --figure-rule: 1px;
-      --tile-bg: transparent;
-      --tile-border: 0;
-      --tile-radius: 0;
-      display: block;
-      overflow: hidden;
-      min-width: 0;
-    }
-    .sb-strip-grid { margin: -1px 0 0 -1px; }
-  `,
+  styleUrl: './stat-strip.component.scss',
 })
 export class StatStrip {
   /** Columns from 1024px; null keeps the auto-fit grid. */

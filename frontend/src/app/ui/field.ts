@@ -48,26 +48,7 @@ export const SB_FIELD = new InjectionToken<FieldContext>('SB_FIELD');
     }
     <ng-content />
   `,
-  styles: `
-    :host {
-      display: inline-flex;
-      flex-direction: column;
-      gap: var(--space-4);
-      min-width: 0;
-      max-width: 100%;
-    }
-    :host([data-size='s']) { --sb-control-w: var(--field-s); }
-    :host([data-size='m']) { --sb-control-w: var(--field-m); }
-    :host([data-size='l']) { --sb-control-w: var(--field-l); }
-    /* Guaranteed-invalid: a control's var(--sb-control-w, auto) falls back. */
-    :host([data-size='auto']) { --sb-control-w: initial; }
-    @media (max-width: 639px) {
-      :host { display: flex; }
-      :host(:not([data-size='auto'])) { --sb-control-w: 100%; }
-      :host(.full-row) { flex: 1 1 100%; width: 100%; }
-      :host(.full-row.no-label) .field-label { display: none; }
-    }
-  `,
+  styleUrl: './field.component.scss',
 })
 export class Field implements FieldContext {
   readonly label = input<string>('');

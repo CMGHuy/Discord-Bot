@@ -36,14 +36,14 @@ export { token, tokenPx };
 /* There are no hex fallbacks here any more, and that is the point.
  *
  * There used to be eight — SR3's audit classified them as the one permitted
- * exemption to "no hex outside `tokens.css`" — and they existed only for
+ * exemption to "no hex outside `_tokens.scss`" — and they existed only for
  * jsdom, where nothing had ever loaded the stylesheet so every custom property
  * read back empty. They were already stale when the audit found them: they
  * still held the v20 palette that SR2 had replaced. A stale fallback does not
  * throw and does not look broken; it silently paints the previous design
  * wherever the token read fails.
  *
- * `src/test-setup.ts` now injects the real `tokens.css` into the test document
+ * `src/test-setup.ts` now injects the real `_tokens.scss` into the test document
  * (read off disk, so the values are the file's own — see that file for why
  * `?raw` does not work here), and jsdom resolves custom properties from an
  * injected `<style>`. So the fallback's only caller
@@ -132,7 +132,7 @@ export function chartPalette(): ChartPalette {
 }
 
 /** Tick-text size when `--text-micro` cannot be resolved (a chart mounted
- *  before the stylesheet, or jsdom): the 12px micro floor tokens.css sets
+ *  before the stylesheet, or jsdom): the 12px micro floor _tokens.scss sets
  *  (spec v195 §1.3), so a fallback never paints below the type scale. */
 export const TICK_FALLBACK_PX = 12;
 

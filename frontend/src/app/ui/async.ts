@@ -59,7 +59,7 @@ export function barWidth(col: number): string {
  * the page. `shape` picks the outline (a table by default, a panel, a
  * single figure, or a row of stat tiles); thin bars pulsing quietly mark it
  * as loading (spec v186 D5, after v168 §3 #4's shimmer), still under
- * Motion = Reduced or Off (styles/motion.css).
+ * Motion = Reduced or Off (styles/_motion.scss).
  *
  * Branch order is error > loading > empty > content, so a refetch that fails
  * reports the failure rather than spinning forever.
@@ -120,112 +120,7 @@ export function barWidth(col: number): string {
       </div>
     }
   `,
-  styles: `
-    :host { display: block; position: relative; }
-
-    .sr-only {
-      position: absolute;
-      width: 1px; height: 1px;
-      margin: -1px; padding: 0;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
-
-    /* v195 Phase 2: the one error style -- sb-panel-error's declarations,
-       kept identical by async.spec.ts; the classes stay because workspace
-       specs query .failed and .retry. */
-    .failed {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-8);
-      min-height: 96px;
-      padding: var(--space-14) var(--panel-pad);
-      border-left: 2px solid var(--neg);
-      border-radius: var(--radius-sm);
-      background: var(--neg-soft);
-      color: var(--text);
-      font-size: var(--text-table);
-    }
-    .failed-text { margin: 0; }
-    .retry {
-      min-height: var(--control-h);
-      padding: 0 var(--space-10);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--control-radius);
-      background: transparent;
-      color: var(--text);
-      font: inherit;
-      font-size: var(--text-table);
-      cursor: pointer;
-      transition: background var(--transition);
-    }
-    .retry:hover { background: var(--surface-raised); }
-    .retry:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
-
-    .skeleton { display: flex; flex-direction: column; gap: var(--space-6); }
-    .skeleton-row { display: flex; gap: var(--space-10); }
-    /* The cell is a table row's height so the swap costs no layout shift; it
-       paints nothing itself and centres a thin bar (spec v186 D5). */
-    .skeleton-cell {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      min-width: 0;
-      height: var(--control-h);
-    }
-    .skeleton-cell.head { flex: 0 0 40%; }
-    .skeleton-cell.label { flex: 0 0 35%; }
-    .skeleton-cell.value { flex: 0 0 65%; }
-    /* One quiet bar: an opacity pulse only, so no layout or neighbour paint.
-       Under Motion = Reduced or Off the animation is dropped
-       (styles/motion.css) and the bar rests at the base opacity. */
-    .skeleton-cell::before,
-    .skeleton-bar {
-      content: '';
-      display: block;
-      height: 8px;
-      border-radius: var(--radius-sm);
-      background: var(--border-strong);
-      opacity: 0.7;
-      animation: sb-skeleton-pulse calc(1800ms * var(--motion-scale)) ease-in-out infinite;
-    }
-    .skeleton-cell::before { width: var(--bar-w, 60%); }
-    /* The shaped cells already carry their width in flex-basis. */
-    .skeleton-cell.head::before,
-    .skeleton-cell.label::before,
-    .skeleton-cell.value::before { width: 100%; }
-
-    /* 'tiles': the strip's own grid (styles.css .sb-strip-grid), so the
-       placeholder breaks at the same widths the tiles will. The wrapper clips
-       the grid's -1px start-edge offset, as sb-stat-strip does. */
-    .shape-tiles { overflow: hidden; }
-    .skeleton-tile {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-10);
-      min-width: 0;
-      padding: var(--space-10) var(--panel-pad);
-    }
-    .skeleton-bar.label { width: 35%; }
-    .skeleton-bar.value { width: 60%; }
-
-    .stale-badge {
-      position: absolute;
-      top: 0;
-      right: 0;
-      padding: var(--space-4) var(--space-6);
-      border-radius: var(--chip-radius);
-      background: var(--warn-soft);
-      color: var(--warn);
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
-      font-size: var(--text-micro);
-    }
-    .content.stale { color: var(--text-secondary); }
-  `,
+  styleUrl: './async.component.scss',
 })
 export class Async {
   readonly loading = input(false);

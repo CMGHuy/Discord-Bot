@@ -302,7 +302,7 @@ export const WATCHLIST_OLD_PRINT_HINT =
               <!-- A row blinks when its earnings date falls within the current
                    week (Monday-Sunday, same boundary the Earnings tab's calendar
                    uses) -- a gentle pulse, not a hard flash; see data-table.ts's
-                   .blink rule and its Motion = Off fallback in styles/motion.css. -->
+                   .blink rule and its Motion = Off fallback in styles/_motion.scss. -->
               <p class="section-help panel-note">
                 A row pulses when that ticker reports earnings this week.
               </p>
@@ -526,84 +526,7 @@ export const WATCHLIST_OLD_PRINT_HINT =
       </ng-template>
     </sb-page>
   `,
-  styles: `
-    /* v195 Phase 4: sb-page owns the page rhythm (header, scope, primary,
-       secondary). min-width: 0 keeps a wide table scrolling inside its own
-       container instead of taking the page sideways. */
-    :host { display: block; min-width: 0; }
-    .scope, .tab-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--register-pad); }
-
-    .head-status { display: flex; align-items: baseline; gap: var(--register-pad); }
-    /* The count caption at the page header's right -- --text-table (13px)
-       shrinks to the instrument rung (11px); never grows. */
-    .count { color: var(--text-secondary); font-size: var(--register-label); }
-
-    /* Was align-items: flex-start, which is why the Add button sat level with
-       the input's top edge rather than its box. sb-control-row's flex-end is
-       the fix; nothing here is the row's own any more. */
-    .box { position: relative; flex: 1 1 auto; max-width: 420px; }
-    /* sb-text-input's own template is unreachable from here (encapsulation),
-       so only host-box layout and the naturally-inherited font-family
-       survive as overrides -- background/padding/border/focus-ring are now
-       the primitive's, and its placeholder loses the old sans-vs-mono
-       distinction as a result. */
-    .input { display: block; width: 100%; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-
-    .suggestions {
-      position: absolute;
-      z-index: 2;
-      inset-inline: 0;
-      margin-top: var(--space-4);
-      max-height: 240px;
-      overflow-y: auto;
-      background: var(--surface-raised);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--control-radius);
-    }
-    /* justify-content/align-items/width/colour/font override the ghost
-       variant's defaults for a full-width, baseline-aligned result row;
-       the variant owns background and hover. */
-    .suggestions button {
-      justify-content: flex-start;
-      align-items: baseline;
-      gap: var(--space-8);
-      width: 100%;
-      padding: var(--space-4) var(--space-8);
-      border: 0;
-      color: var(--text);
-      font: inherit;
-      font-size: var(--text-table);
-      text-align: left;
-    }
-    .hit-symbol { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-    .hit-name { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .hit-have { margin-left: auto; color: var(--text-muted); font-size: var(--register-label); }
-
-    .result { margin-top: var(--space-10); color: var(--text-secondary); font-size: var(--text-table); }
-
-    sb-row-link { color: var(--accent); font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-
-    /* Price + the bar date it came from, stacked -- the .as-of caption is
-       what makes a lagging row's tint (data-table.ts's .lagging rule)
-       legible rather than mysterious: it names the date that is behind. */
-    .price { display: block; font-variant-numeric: tabular-nums; }
-    .as-of { display: block; color: var(--text-muted); font-size: var(--register-label); }
-    .source-badge {
-      display: inline-block; margin-top: var(--space-4);
-      padding: 0 var(--space-6); border: 1px solid var(--warn); border-radius: var(--chip-radius);
-      color: var(--warn); font-size: var(--text-micro); text-transform: uppercase; letter-spacing: 0.1em;
-    }
-
-    .signal { display: inline-flex; align-items: center; gap: var(--space-6); }
-    .signal-state { font-weight: 600; color: var(--pos); }
-    .signal-score { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-
-    /* The Watchlist panel is flush (the table needs edge-to-edge rows),
-       which zeroes the body's own padding -- restores just the left/right
-       inset so this note lines up with the panel heading above it, same
-       fix as Dashboard's .panel-note. */
-    .panel-note { padding: var(--register-pad) var(--register-pad) 0; }
-  `,
+  styleUrl: './watchlist.component.scss',
 })
 export class Watchlist {
   protected readonly fallbackHint = WATCHLIST_FALLBACK_HINT;

@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -10,6 +7,7 @@ import { AnalyticsStore } from '../../../stores/analytics.store';
 import { ConnectionStore } from '../../../stores/connection.store';
 import { AttributionTab, TAKEN_CAPTION, rLabel, rateLabel } from './attribution';
 import { Hint } from '../../../ui/hint';
+import { componentCss, ruleBody } from '../../../ui/testing/component-css';
 import { PERFORMANCE_CAVEAT } from '../../../ui/stat-tile';
 
 /** The text of the sb-hint whose aria label is `label` (A4 audit). */
@@ -34,15 +32,15 @@ async function tooltipText(fixture: ComponentFixture<unknown>, hitSelector: stri
 }
 
 describe('attribution.ts never widens the page (v179 §2.1)', () => {
-  const src = readFileSync(join(process.cwd(), 'src/app/workspaces/analytics/tabs/attribution.ts'), 'utf8');
+  const srcCss = componentCss('app/workspaces/analytics/tabs/attribution.ts');
 
   it('sizes its one column to the tab, not to its widest child', () => {
-    expect(src).toContain(':host { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-14); }');
+    expect(ruleBody(srcCss, ':host')).toBe('display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-14);');
   });
 
   it('keeps the phone panel track shrinkable', () => {
-    expect(src).toContain('@media (max-width: 639px) { .panels { grid-template-columns: minmax(0, 1fr); } }');
-    expect(src).not.toMatch(/\.panels \{ grid-template-columns: 1fr; \}/);
+    expect(srcCss).toMatch(/@media \(max-width: 639px\)\s*\{\s*\.panels\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\);\s*\}\s*\}/);
+    expect(srcCss).not.toMatch(/\.panels\s*\{\s*grid-template-columns:\s*1fr;\s*\}/);
   });
 });
 
@@ -177,12 +175,9 @@ describe('attribution.ts breakpoints', () => {
   it('uses only declared breakpoint values in width queries', () => {
     // A media query at 800px puts this file and ViewportService on
     // different scales -- see breakpoints.ts. v95 A7.
-    const src = readFileSync(
-      join(process.cwd(), 'src/app/workspaces/analytics/tabs/attribution.ts'),
-      'utf8',
-    );
+    const srcCss = componentCss('app/workspaces/analytics/tabs/attribution.ts');
     const allowed = new Set(['639', '1023', '1439', '1919', '640', '1024', '1440', '1920']);
-    const widths = [...src.matchAll(/\(\s*(?:max|min)-width:\s*(\d+)px\s*\)/g)].map((m) => m[1]);
+    const widths = [...srcCss.matchAll(/\(\s*(?:max|min)-width:\s*(\d+)px\s*\)/g)].map((m) => m[1]);
     expect(widths.length).toBeGreaterThan(0);
     expect(widths.filter((w) => !allowed.has(w))).toEqual([]);
   });

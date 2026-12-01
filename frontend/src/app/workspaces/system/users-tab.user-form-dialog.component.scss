@@ -1,0 +1,27 @@
+dialog {
+  width: min(420px, calc(100vw - 2 * var(--space-20)));
+  padding: var(--space-20);
+  color: var(--text);
+}
+dialog::backdrop {
+  background: var(--scrim);
+}
+form {
+  display: grid;
+  gap: var(--space-10);
+}
+sb-text-input {
+  display: block;
+}
+.rule {
+  color: var(--text-secondary);
+  font-size: var(--text-table);
+}
+.problem {
+  color: var(--neg);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}

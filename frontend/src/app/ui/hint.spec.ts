@@ -12,8 +12,10 @@ import { provideMotion } from './motion/motion.service';
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
 import { POPOVER_OPEN_ATTR, installPopoverPolyfill } from '../testing/popover-polyfill';
 import { allSources, stripComments } from './testing/all-sources';
+import { componentCss } from './testing/component-css';
 
 const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/hint.ts'), 'utf8');
+const SOURCE_CSS = componentCss('app/ui/hint.ts');
 
 /** icon.ts's `info` drawing (V241-2): a circle, a stem and a dot. */
 const INFO_D = 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 11v5.5 M12 7.6v.1';
@@ -181,7 +183,7 @@ describe('Hint (v80 D4)', () => {
 
   it('has no glyph input and no glyph rule left', () => {
     expect(SOURCE).not.toMatch(/\bglyph\s*=\s*input\b/);
-    expect(SOURCE).not.toMatch(/\.glyph\s*\{/);
+    expect(SOURCE_CSS).not.toMatch(/\.glyph\s*\{/);
   });
 
   it('is never handed a glyph by a caller: a static glyph= would be a dead attribute', () => {
@@ -198,15 +200,15 @@ describe('Hint (v80 D4)', () => {
     expect(pop().classList).toContain('elev-overlay');
   });
 
-  /** The component's touch-width style block (closed by a 4-space-indented brace). */
-  const touchBlock = () => SOURCE.match(/@media \(pointer: coarse\), \(max-width: 1023px\) \{([\s\S]*?)\n {4}\}/);
+  /** The component's touch-width style block (closed by a top-level brace). */
+  const touchBlock = () => SOURCE_CSS.match(/@media \(pointer: coarse\), \(max-width: 1023px\) \{([\s\S]*?)\n\}/);
 
   it('gives the trigger a 44px target on phone and tablet', () => {
     const block = touchBlock();
     expect(block).not.toBeNull();
     expect(block![1]).toContain('.trigger::after');
     expect(block![1]).toContain('position: absolute');
-    expect(block![1]).toContain('width: var(--control-h); height: var(--control-h)');
+    expect(block![1]).toMatch(/width: var\(--control-h\);\s+height: var\(--control-h\)/);
   });
 
   it('keeps the 44px target out of layout, so a hint never makes its row taller', () => {

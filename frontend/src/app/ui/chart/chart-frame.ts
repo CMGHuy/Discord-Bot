@@ -55,7 +55,7 @@ export function token(name: string): string {
 /**
  * Resolves a custom property to an actual pixel number -- `token()` alone
  * cannot do this for `--text-*`/`--space-*`: they are `calc(Npx *
- * var(--text-scale))` expressions (`tokens.css`'s Text-size control), and
+ * var(--text-scale))` expressions (`_tokens.scss`'s Text-size control), and
  * `getComputedStyle().getPropertyValue()` on a *custom* property returns its
  * raw, unparsed value rather than a resolved one -- `calc()` is never
  * evaluated. `parseFloat` on that raw string is `NaN`, silently. Probed via

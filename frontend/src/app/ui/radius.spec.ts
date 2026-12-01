@@ -51,13 +51,13 @@ describe('v240 §3: thin bars are pills, not 6px corners', () => {
   /* The six rules the gate found when it landed, plus magnitude's .bar,
    * which is height: 100% of its 3px host. */
   const PILLS: [file: string, selector: string][] = [
-    ['app/ui/layout.ts', '.drag-handle'],
-    ['app/ui/magnitude.ts', ':host'],
-    ['app/ui/magnitude.ts', '.bar'],
-    ['app/shell/scan-progress.css', '.track'],
-    ['app/ui/chart-tooltip.ts', '.swatch'],
-    ['app/ui/status-cell.ts', '.track'],
-    ['app/ui/status-indicator.ts', '.track'],
+    ['app/ui/layout.drawer.component.scss', '.drag-handle'],
+    ['app/ui/magnitude.component.scss', ':host'],
+    ['app/ui/magnitude.component.scss', '.bar'],
+    ['app/shell/scan-progress.component.scss', '.track'],
+    ['app/ui/chart-tooltip.component.scss', '.swatch'],
+    ['app/ui/status-cell.component.scss', '.track'],
+    ['app/ui/status-indicator.component.scss', '.track'],
   ];
 
   for (const [file, selector] of PILLS) {

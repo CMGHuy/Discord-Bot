@@ -98,7 +98,7 @@ const ZOOM_DEFAULT = 100;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell.html',
-  styleUrl: './shell.css',
+  styleUrl: './shell.component.scss',
   host: { '(document:keydown)': 'onGlobalKeydown($event)' },
 })
 export class Shell {
@@ -248,7 +248,7 @@ export class Shell {
    *
    * **`--text-scale`, not `font-size`.** This used to set the root font size
    * on the belief that the design tokens were `rem`-based. They are not:
-   * every `--text-*` in `styles/tokens.css` is an absolute px, so the root
+   * every `--text-*` in `styles/_tokens.scss` is an absolute px, so the root
    * font size reached nothing and the control was inert -- you could pick
    * 125% and watch the page not move. The tokens now multiply through this
    * custom property, which is the thing that actually resizes the type.

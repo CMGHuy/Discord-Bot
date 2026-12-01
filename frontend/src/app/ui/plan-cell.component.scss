@@ -1,0 +1,98 @@
+/* Full tables keep the plan on one line. Compact rows have no
+   horizontal scroller, so their prices may wrap. */
+.plan {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-table);
+  white-space: nowrap;
+}
+.entry {
+  color: var(--text-secondary);
+}
+/* A trigger is a price nothing has traded at yet. Dashed underline rather
+   than a colour: the palette's hues all mean something already, and
+   "provisional" is not one of them. */
+.entry.pending {
+  color: var(--text-muted);
+  border-bottom: 1px dashed currentColor;
+}
+.target {
+  color: var(--pos);
+}
+.stop {
+  color: var(--neg);
+}
+/* Same roles as .target/.stop -- rise is the TP-side move, drop is the
+   SL-side move -- so the same colour pair carries the same meaning. */
+.rise {
+  color: var(--pos);
+}
+.drop {
+  color: var(--neg);
+}
+/* v177 -- a trailing runner with no TP2 reads on two lines: the original
+   plan, then the trail. Each line is its own block; in a full table the trail
+   adds height without widening the original plan. */
+.plan.runner {
+  display: inline-block;
+}
+.line {
+  display: block;
+  white-space: nowrap;
+}
+/* A small muted label, so line 2 is never read as a second plan. */
+.trail {
+  color: var(--text-muted);
+  font-size: var(--text-micro);
+}
+.best {
+  color: var(--text-secondary);
+}
+.exit {
+  color: var(--neg);
+}
+.peak,
+.lock {
+  color: var(--pos);
+}
+/* A signed figure on the loss side of the entry (a gap through the stop,
+   a runner closed below its fill) keeps the loss colour with its minus. */
+.target.loss,
+.rise.loss,
+.peak.loss,
+.lock.loss {
+  color: var(--neg);
+}
+/* The price the trade actually closed at: a muted "Closed" label, then the
+   figure -- green when it beat the entry, red when it lost, plain when flat. */
+.closed-icon {
+  color: var(--text-muted);
+  vertical-align: middle;
+}
+.closed {
+  color: var(--text);
+  font-weight: 600;
+}
+.closed.win {
+  color: var(--pos);
+}
+.closed.loss {
+  color: var(--neg);
+}
+/* Spacing lives in the TEXT, not in a margin. Angular strips whitespace
+   between elements, so a margin-only gap renders correctly and leaves
+   textContent as '178.00→195.00/170.00' -- which is what a screen reader
+   announces and what anything reading the cell as a string gets. In a
+   mono font the literal spaces are exactly one cell wide anyway.
+   Literal spaces preserve the relationship in the text as well. */
+.sep {
+  color: var(--text-muted);
+  white-space: pre;
+}
+:host-context(.compact-cell) .plan,
+:host-context(.compact-cell) .line {
+  white-space: normal;
+}
+:host-context(.compact-cell) .sep {
+  white-space: pre-wrap;
+}

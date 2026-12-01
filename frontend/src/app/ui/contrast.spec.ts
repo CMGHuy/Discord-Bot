@@ -4,13 +4,14 @@ import { describe, expect, it } from 'vitest';
 
 import { TOKEN_THEMES, resolveTokenIn } from './testing/theme-tokens';
 import { stripComments } from './testing/all-sources';
+import { componentCss } from './testing/component-css';
 
 /**
- * The tokens.css source, read only for the `--text-faint` documentation check
+ * The _tokens.scss source, read only for the `--text-faint` documentation check
  * below. Colour values come from `resolveTokenIn()` (spec v167 § 1): tier 2 is
  * `var(--palette-name)`, which a private hex regexp would not find.
  */
-const CSS = readFileSync(join(process.cwd(), 'src/styles/tokens.css'), 'utf8');
+const CSS = readFileSync(join(process.cwd(), 'src/styles/_tokens.scss'), 'utf8');
 
 /** WCAG 2.1 relative luminance. */
 function luminance(hex: string): number {
@@ -154,13 +155,18 @@ describe('v240: --control-border clears 3:1 (navy)', () => {
  * type-gates.spec.ts covers all text: every style rule, template and inline
  * style in src/, with no pending list. This list stays as v186's own pin.
  */
-const V186_FILES = [
-  'src/app/ui/stat-tile.ts',
-  'src/app/ui/metric-card.ts',
-  'src/app/ui/layout.ts',
-  'src/app/ui/panel-header.ts',
-  'src/app/ui/figure.ts',
-  'src/app/workspaces/dashboard/panels/portfolio-value.ts',
+/** [file under src/, selector] (v252: the compiled CSS, wherever it lives). */
+const V186_FILES: [file: string, selector?: string][] = [
+  ['app/ui/stat-tile.ts'],
+  ['app/ui/metric-card.ts'],
+  ['app/ui/layout.ts', 'sb-panel'],
+  ['app/ui/layout.ts', 'sb-tab-bar'],
+  ['app/ui/layout.ts', 'sb-control-row'],
+  ['app/ui/layout.ts', 'sb-drawer'],
+  ['app/ui/panel-header.ts'],
+  ['app/ui/figure.ts', 'sb-figure'],
+  ['app/ui/figure.ts', 'sb-figure-strip'],
+  ['app/workspaces/dashboard/panels/portfolio-value.ts'],
 ];
 
 /** `color:` as the whole property name, so `border-color:` is not text. */
@@ -175,9 +181,9 @@ describe('no faint text in the v186 primitives (source scan)', () => {
     expect(FAINT_TEXT.test('.x { color: var(--text-muted); }')).toBe(false);
   });
 
-  for (const file of V186_FILES) {
-    it(`${file} paints no text in --text-faint`, () => {
-      const source = stripComments(readFileSync(join(process.cwd(), file), 'utf8'));
+  for (const [file, selector] of V186_FILES) {
+    it(`${file}${selector ? ` ${selector}` : ''} paints no text in --text-faint`, () => {
+      const source = stripComments(componentCss(file, selector));
       const hits = source.split('\n').filter((line) => FAINT_TEXT.test(line)).map((line) => line.trim());
       expect(hits, file).toEqual([]);
     });

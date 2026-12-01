@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
+import { Component,provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { describe, beforeEach, expect, it } from 'vitest';
 
@@ -8,6 +6,7 @@ import { Viewport } from './breakpoints';
 import { Toolbar, ToolbarControl } from './toolbar';
 import { Field } from './field';
 import { TextInput } from './form-controls';
+import { componentCss } from './testing/component-css';
 
 @Component({
   imports: [Toolbar],
@@ -118,9 +117,10 @@ describe('sb-toolbar active badge', () => {
   });
 });
 
-const TOOLBAR_SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/toolbar.ts'), 'utf8');
+/** v252: the toolbar's compiled CSS, wherever it lives. */
+const TOOLBAR_CSS = componentCss('app/ui/toolbar.ts');
 const toolbarRule = (selector: string) =>
-  TOOLBAR_SOURCE.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{[^}]*\\}`))?.[0] ?? '';
+  TOOLBAR_CSS.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{[^}]*\\}`))?.[0] ?? '';
 
 describe('sb-toolbar one row pattern (v179 §3.3)', () => {
   let fixture: ComponentFixture<Host>;
@@ -157,14 +157,14 @@ describe('sb-toolbar one row pattern (v179 §3.3)', () => {
     button.click();
     fixture.detectChanges();
     expect(button.getAttribute('aria-expanded')).toBe('true');
-    expect(toolbarRule(".toolbar-sheet-button[aria-expanded='true']")).toContain('border-color: var(--accent)');
+    expect(toolbarRule('.toolbar-sheet-button[aria-expanded=true]')).toContain('border-color: var(--accent)');
   });
 
   it('lays the open sheet out in equal columns, two on a phone-width bar', () => {
-    expect(TOOLBAR_SOURCE).toMatch(/:host \{[^}]*container: toolbar \/ inline-size;/);
+    expect(TOOLBAR_CSS).toMatch(/:host \{[^}]*container: toolbar\/inline-size;/);
     expect(toolbarRule('.toolbar-sheet.open')).toContain('display: grid');
-    expect(TOOLBAR_SOURCE).toMatch(
-      /@container toolbar \(max-width: 639px\) \{\s*\.toolbar-sheet\.open \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/,
+    expect(TOOLBAR_CSS).toMatch(
+      /@container toolbar \(max-width: 639px\) \{\s*\.toolbar-sheet\.open \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);\s*\}/,
     );
   });
 });
@@ -180,7 +180,7 @@ describe('sb-toolbar phone flex ownership (v179 review)', () => {
   it('puts projected controls and Filters in one flex context below the chip line', () => {
     // A full-width chips host inside a boxed inline row consumes the whole
     // outer line, leaving Filters below Columns instead of beside it.
-    const phone = TOOLBAR_SOURCE.match(/@media \(max-width: 639px\) \{([\s\S]*?)\n {4}\}/)?.[1] ?? '';
+    const phone = TOOLBAR_CSS.match(/@media \(max-width: 639px\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
     expect(phone).toMatch(/\.toolbar-inline \{[^}]*display: contents;/);
   });
 });
@@ -188,18 +188,24 @@ describe('sb-toolbar phone flex ownership (v179 review)', () => {
 /* v195 Phase 2: buttons, chips, segmented, form controls, filter bar,
  * control bar and toolbar are flat, 4px, and spend the accent only on a
  * keyboard focus ring and on selected or engaged state. button.ts is gated
- * by its own spec (V195-8); these are the other six. Source text: jsdom
+ * by its own spec (V195-8); these are the other six. Compiled CSS: jsdom
  * computes no component style. */
 const FAMILY = ['chip.ts', 'segmented.ts', 'form-controls.ts', 'filter-bar.ts', 'control-bar.ts', 'toolbar.ts'];
+/** The files that style several components, by selector; the rest style one. */
+const STYLED: Record<string, string[]> = {
+  'form-controls.ts': ['sb-select', 'sb-text-input', 'sb-checkbox'],
+  'filter-bar.ts': ['sb-filter-bar', 'sb-filter-chips'],
+};
 const stylesOf = (file: string) =>
-  [...readFileSync(join(process.cwd(), 'src/app/ui', file), 'utf8').matchAll(/styles:\s*`([\s\S]*?)`/g)]
-    .map(([, css]) => css)
+  (STYLED[file] ?? [undefined])
+    .map((selector) => componentCss(`app/ui/${file}`, selector))
     .join('\n')
     .replace(/\/\*[\s\S]*?\*\//g, '');
 const rulesOf = (css: string) =>
   [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({ selector: selector.trim(), body }));
-/** Where the accent may appear: a focus ring, a selected option, an open or engaged filter. */
-const ACCENT_STATE = /:focus-visible|\.current\b|\.active\b|\[aria-expanded='true'\]|\[aria-pressed='true'\]/;
+/** Where the accent may appear: a focus ring, a selected option, an open or engaged filter.
+ *  Sass drops the quotes of an attribute value, so both spellings of "true" match. */
+const ACCENT_STATE = /:focus-visible|\.current\b|\.active\b|\[aria-expanded=(?:'true'|true)\]|\[aria-pressed=(?:'true'|true)\]/;
 
 describe('the control family is flat (v195 Phase 2)', () => {
   it.each(FAMILY)('%s casts no shadow, paints no gradient, mixes no colour and moves nothing', (file) => {

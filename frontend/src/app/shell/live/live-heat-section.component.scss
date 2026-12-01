@@ -1,0 +1,49 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+.title {
+  margin: 0 0 var(--space-6);
+  color: var(--text-muted);
+  font-size: var(--text-micro);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+p {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-table);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.at-risk {
+  color: var(--text);
+}
+.util,
+.room {
+  color: var(--text-secondary);
+}
+.aside-note,
+.muted,
+.as-of {
+  color: var(--text-muted);
+}
+.warn,
+.as-of.warn {
+  color: var(--warn);
+}
+.track {
+  height: 6px;
+  margin: var(--space-6) 0;
+  border-radius: var(--radius-sm);
+  background: var(--border);
+  overflow: hidden;
+}
+.fill {
+  display: block;
+  height: 100%;
+  background: var(--text-muted);
+}
+.fill.warn {
+  background: var(--warn);
+}

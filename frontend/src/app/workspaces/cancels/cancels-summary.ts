@@ -150,40 +150,7 @@ interface SplitGroup { dim: CancelSplit['dim']; title: string; rows: SplitRow[] 
       </div>
     </sb-panel>
   `,
-  styles: `
-    :host { display: grid; gap: var(--space-14); container-type: inline-size; container-name: cancels; }
-    .headline, .cards, .splits, .pair { display: grid; gap: var(--space-10); grid-template-columns: minmax(0, 1fr); }
-    .counts-row { display: grid; gap: var(--space-8); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-    .figure { display: grid; gap: var(--space-4); align-content: start; }
-    .figure-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-8); }
-    .value { font-size: var(--text-hero); line-height: 1.1; }
-    .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
-    /* sb-button ghost supplies the paint; layout, border and ink are set back
-       here so each stays one full-width, 44px touch target. */
-    .card, .count, .split-row {
-      min-height: var(--control-h); display: grid; gap: var(--space-4); align-content: start; justify-content: stretch;
-      width: 100%; font-weight: 400;
-      padding: var(--space-8) var(--space-10); text-align: left; font: inherit; color: inherit;
-      background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer;
-    }
-    .card[aria-pressed='true'], .count[aria-pressed='true'], .split-row[aria-pressed='true'] {
-      border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent);
-    }
-    .small-n { color: var(--warn); font-size: var(--text-micro); }
-    .caption, .note, .as-of, .tp1-note, .pair-label, .survival, .ties, .manual, .split-empty {
-      margin: 0; color: var(--text-muted); font-size: var(--text-micro);
-    }
-    .baseline, .without-risk-cap { margin: 0; font-size: var(--text-body); }
-    @container cancels (min-width: 640px) {
-      .headline, .cards, .splits { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-      .pair { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-      .counts-row { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-    }
-    @container cancels (min-width: 1024px) {
-      .cards, .splits { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-      .pair { grid-column: span 2; }
-    }
-  `,
+  styleUrl: './cancels-summary.component.scss',
 })
 export class CancelsSummary {
   readonly data = input.required<CancelPrecision>();

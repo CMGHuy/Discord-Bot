@@ -89,10 +89,7 @@ function addSeries(chart: IChartApi, kind: TimeSeriesKind): ISeriesApi<SeriesTyp
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { role: 'img', '[attr.aria-label]': 'label()', '[style.height.px]': 'height()' },
   template: `<div class="plot" #plot></div>`,
-  styles: `
-    :host { display: block; position: relative; min-width: 0; }
-    .plot { position: absolute; inset: 0; }
-  `,
+  styleUrl: './time-series.component.scss',
 })
 export class TimeSeries {
   readonly kind = input.required<TimeSeriesKind>();

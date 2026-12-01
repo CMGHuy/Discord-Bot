@@ -1,0 +1,88 @@
+@use 'sb' as *;
+
+:host {
+  display: block;
+}
+.strip {
+  position: relative;
+  border-bottom: 1px solid var(--border);
+}
+.tabs {
+  display: flex;
+  gap: var(--space-4);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+.tab {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  flex: 0 0 auto;
+  min-height: var(--control-h);
+  padding: var(--space-8) var(--space-14);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-table);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  @include transition(color, border-color);
+}
+.tab:hover {
+  color: var(--text);
+}
+.tab:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -2px;
+}
+.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+.count {
+  display: none;
+}
+/* On a phone an iconed tab swaps its words for the glyph plus "· N"
+   (the label carried the count, so the count is shown separately). The
+   label stays as the tab's accessible name via title/aria-label. Tablet
+   and desktop keep icon + words. */
+@include phone {
+  .tab.iconed .label {
+    display: none;
+  }
+  .tab.iconed .count {
+    display: inline;
+  }
+  .tab.iconed {
+    padding: var(--space-8) var(--space-10);
+  }
+}
+.strip::before,
+.strip::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--space-20);
+  pointer-events: none;
+  opacity: 0;
+  @include transition(opacity);
+}
+.strip::before {
+  left: 0;
+  background: linear-gradient(to right, var(--bg), transparent);
+}
+.strip::after {
+  right: 0;
+  background: linear-gradient(to left, var(--bg), transparent);
+}
+.fade-start::before,
+.fade-end::after {
+  opacity: 1;
+}

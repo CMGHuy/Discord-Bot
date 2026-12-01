@@ -1,0 +1,37 @@
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--text);
+  font-size: var(--text-table);
+  white-space: nowrap;
+}
+.marker {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+.pending .marker {
+  background: transparent;
+}
+.active .marker {
+  background: currentColor;
+}
+.partial .marker {
+  background: linear-gradient(to right, currentColor 50%, transparent 50%);
+}
+.closed {
+  color: var(--text-muted);
+}
+.closed .marker {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-sm);
+  background: currentColor;
+}
+.unknown {
+  color: var(--text-muted);
+}

@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { resolveToken } from './testing/resolve-token';
+import { componentCss } from './testing/component-css';
 import { allSources, stripComments } from './testing/all-sources';
 import { NAVY_SELECTOR, NAVY_TOKENS, navyRepoints, resolveTokenIn } from './testing/theme-tokens';
 
@@ -13,7 +14,7 @@ import { NAVY_SELECTOR, NAVY_TOKENS, navyRepoints, resolveTokenIn } from './test
  * resolve `var()` chains anyway, so a computed-style assertion here would pass
  * on a stylesheet that defines nothing.
  *
- * **Not `import … from '…tokens.css?raw'`.** That was tried first, to avoid a
+ * **Not `import … from '…_tokens.scss?raw'`.** That was tried first, to avoid a
  * dependency: Vite honours `?raw`, but the Angular compiler claims every
  * `.css` import ahead of it and hands back a processed style object, so the
  * assertions received an object and failed with a type error rather than a
@@ -26,8 +27,8 @@ import { NAVY_SELECTOR, NAVY_TOKENS, navyRepoints, resolveTokenIn } from './test
  * rejects it with "The URL must be of scheme file". `ng test` always runs with
  * the frontend project root as its working directory.
  */
-const CSS = readFileSync(join(process.cwd(), 'src/styles/tokens.css'), 'utf8');
-/** Tier 3 is the LAST top-level block of tokens.css, under this banner (spec v167 §3). */
+const CSS = readFileSync(join(process.cwd(), 'src/styles/_tokens.scss'), 'utf8');
+/** Tier 3 is the LAST top-level block of _tokens.scss, under this banner (spec v167 §3). */
 const TIER3_BANNER = '/* ===== Tier 3: component tokens (spec v167 §3) ===== */';
 /** Everything from the tier-3 banner to the end of the file; '' while the banner is missing. */
 const TIER3 = CSS.includes(TIER3_BANNER) ? CSS.slice(CSS.indexOf(TIER3_BANNER)) : '';
@@ -143,9 +144,9 @@ describe('design tokens', () => {
   /* Inverted by v168 (spec D2): the OS reduced-motion setting is ignored by
    * design, and the shell's Motion control drives data-motion instead. The
    * media-feature name must not come back into this file, comments included. */
-  it('ignores the OS reduced-motion setting: no media block; motion.css carries the Off rules', () => {
+  it('ignores the OS reduced-motion setting: no media block; _motion.scss carries the Off rules', () => {
     expect(CSS).not.toContain('prefers-reduced-motion');
-    const motion = readFileSync(join(process.cwd(), 'src/styles/motion.css'), 'utf8');
+    const motion = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8');
     expect(motion).toMatch(/\[data-motion="?off"?\]\s*\{\s*--motion-scale:\s*0;\s*\}/);
   });
 
@@ -186,16 +187,21 @@ describe('design tokens', () => {
 const UI = join(process.cwd(), 'src/app/ui');
 
 describe('control height', () => {
-  for (const file of ['form-controls.ts', 'button.ts']) {
+  const formControls = () => ['sb-select', 'sb-text-input', 'sb-checkbox']
+    .map((selector) => componentCss('app/ui/form-controls.ts', selector))
+    .join('\n');
+  const SHEETS: [string, () => string][] = [
+    ['form-controls.ts', formControls],
+    ['button.ts', () => componentCss('app/ui/button.ts')],
+  ];
+  for (const [file, css] of SHEETS) {
     it(`${file} sizes its controls from --control-h`, () => {
-      const source = readFileSync(join(UI, file), 'utf8');
-      expect(source).toContain('var(--control-h)');
+      expect(css()).toContain('var(--control-h)');
     });
   }
 
   it('no control hardcodes a vertical padding any more', () => {
-    const source = readFileSync(join(UI, 'form-controls.ts'), 'utf8');
-    expect(source).not.toMatch(/padding:\s*var\(--space-4\)\s+var\(--space-8\)/);
+    expect(formControls()).not.toMatch(/padding:\s*var\(--space-4\)\s+var\(--space-8\)/);
   });
 });
 
@@ -210,9 +216,15 @@ function workspaceSources(): { name: string; source: string }[] {
     if (!dir.isDirectory()) continue;
     for (const file of readdirSync(join(WORKSPACES, dir.name))) {
       if (!file.endsWith('.ts') || file.endsWith('.spec.ts')) continue;
+      const base = file.slice(0, -'.ts'.length);
+      // v252: and the .component.scss files the move wrote beside it, so the
+      // control-row check still reads the styles once they leave the .ts.
+      const own = readdirSync(join(WORKSPACES, dir.name))
+        .filter((f) => f.startsWith(`${base}.`) && f.endsWith('.component.scss'))
+        .map((f) => readFileSync(join(WORKSPACES, dir.name, f), 'utf8'));
       out.push({
         name: `${dir.name}/${file}`,
-        source: readFileSync(join(WORKSPACES, dir.name, file), 'utf8'),
+        source: [readFileSync(join(WORKSPACES, dir.name, file), 'utf8'), ...own].join('\n'),
       });
     }
   }
@@ -299,6 +311,11 @@ const NOT_CONTROL_ROWS = new Set([
 ]);
 
 describe('no workspace hand-rolls a control row', () => {
+  it('reads the styles of the workspace files that carry controls', () => {
+    const styled = workspaceSources().filter(({ source }) => CONTROLS.test(source) && /display:\s*flex/.test(source));
+    expect(styled.length).toBeGreaterThan(15);
+  });
+
   for (const { name, source } of workspaceSources()) {
     if (!CONTROLS.test(source)) continue;
 
@@ -317,7 +334,7 @@ describe('no workspace hand-rolls a control row', () => {
 
 /**
  * v195 §1.1: the Graphite palette (supersedes v167 §2's Arctic Navy). Tier 2
- * holds no colour, it references a tier-1 palette entry in styles/palette.css.
+ * holds no colour, it references a tier-1 palette entry in styles/_palette.scss.
  * Two assertions per token -- the reference as written (the tier contract) and
  * the value it resolves to (the spec's table) -- so a palette edit that keeps
  * the names but drifts a value fails here as well as in contrast.spec.ts.
@@ -378,7 +395,7 @@ describe('v195 §1.1: the Graphite palette', () => {
   });
 
   it('keeps no Arctic Navy palette name in either token file', () => {
-    const PALETTE = readFileSync(join(process.cwd(), 'src/styles/palette.css'), 'utf8');
+    const PALETTE = readFileSync(join(process.cwd(), 'src/styles/_palette.scss'), 'utf8');
     for (const source of [CSS, PALETTE]) {
       expect(source).not.toMatch(/--(?:navy|slate|sky|teal)-\d/);
     }
@@ -432,7 +449,7 @@ describe('v240: the Navy block (doctena night)', () => {
   ];
   const NAVY_OPEN = /^:root\[data-theme="navy"\] \{/m;
   const block = CSS.slice(CSS.search(NAVY_OPEN)).match(/\{([^}]*)\}/)?.[1] ?? '';
-  const PALETTE = readFileSync(join(process.cwd(), 'src/styles/palette.css'), 'utf8');
+  const PALETTE = readFileSync(join(process.cwd(), 'src/styles/_palette.scss'), 'utf8');
 
   it('declares one Navy block, after the tier-2 ground and before the tier-3 banner', () => {
     expect(NAVY_SELECTOR).toBe(':root[data-theme="navy"]');
@@ -498,7 +515,7 @@ describe('v240: the Navy block (doctena night)', () => {
     }
   });
 
-  it('states the Navy rule in the tokens.css header', () => {
+  it('states the Navy rule in the _tokens.scss header', () => {
     const header = CSS.slice(0, CSS.indexOf(':root {'));
     expect(header).toMatch(/ground and ink/i);
     expect(header).toContain('data-theme');
@@ -608,14 +625,15 @@ describe('v167 §3: the tier-3 component tokens', () => {
 
   /* A gradient is an image: as background-color it is invalid and the
    * declaration is dropped silently, leaving the element transparent. */
-  it('never paints a gradient token as background-color (styles.css and ui/)', () => {
+  it('never paints a gradient token as background-color (styles.scss and ui/)', () => {
     const GRADIENT_AS_COLOUR = /background-color:\s*var\(--(?:panel-bg|btn-fill|btn-fill-hover)\)/;
     const files = [
-      join(process.cwd(), 'src/styles.css'),
+      join(process.cwd(), 'src/styles.scss'),
       ...readdirSync(UI)
-        .filter((file) => file.endsWith('.ts') && !file.endsWith('.spec.ts'))
+        .filter((file) => /\.(ts|scss)$/.test(file) && !file.endsWith('.spec.ts'))
         .map((file) => join(UI, file)),
     ];
+    expect(files.length).toBeGreaterThan(72); // 80% of 90 on 2026-12-01
     const offenders = files.filter((file) => GRADIENT_AS_COLOUR.test(readFileSync(file, 'utf8')));
     expect(offenders).toEqual([]);
   });
@@ -623,10 +641,10 @@ describe('v167 §3: the tier-3 component tokens', () => {
 
 /**
  * v168 §1: every duration is a calc() over --motion-scale, so one declaration
- * in styles/motion.css ([data-motion=off] { --motion-scale: 0; }) zeroes them
+ * in styles/_motion.scss ([data-motion=off] { --motion-scale: 0; }) zeroes them
  * all. The scale's default and every new v168 token sit INSIDE v167's tier-3
  * block (spec v168 amendment 9): dump_tokens.py and resolve-token.ts read
- * every top-level :root, and motion.css is outside both, so the default must
+ * every top-level :root, and _motion.scss is outside both, so the default must
  * live here. Reduced is not a multiplier (spec §1): the scale is only ever 1
  * or 0.
  */
@@ -797,12 +815,12 @@ describe('v186: the display-figure tokens', () => {
 
 /**
  * v195 §1.2: decoration removed. The four tokens only decoration read are
- * gone from tokens.css and from every reader (components, styles.css,
- * motion.css), and a UI transition is one 120ms step, read through the
+ * gone from _tokens.scss and from every reader (components, styles.scss,
+ * _motion.scss), and a UI transition is one 120ms step, read through the
  * --transition alias every existing call site already uses.
  */
 describe('v195 §1.2: decoration tokens deleted, 120ms transitions', () => {
-  const MOTION_CSS = readFileSync(join(process.cwd(), 'src/styles/motion.css'), 'utf8');
+  const MOTION_CSS = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8');
   const DELETED = ['--glow-ambient', '--glow-accent', '--panel-shadow-lift', '--dur-enter'];
 
   it.each(DELETED)('declares no %s', (name) => {
@@ -812,8 +830,8 @@ describe('v195 §1.2: decoration tokens deleted, 120ms transitions', () => {
   it.each(DELETED)('leaves no reader or setter of %s', (name) => {
     const holders = [
       ...allSources(),
-      { name: 'styles/motion.css', source: MOTION_CSS },
-      { name: 'styles/tokens.css', source: CSS },
+      { name: 'styles/_motion.scss', source: MOTION_CSS },
+      { name: 'styles/_tokens.scss', source: CSS },
     ]
       .filter(({ source }) => stripComments(source).includes(name))
       .map(({ name: file }) => file);

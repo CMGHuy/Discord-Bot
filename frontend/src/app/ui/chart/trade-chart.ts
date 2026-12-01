@@ -82,16 +82,7 @@ export const PANE_PRICE = 0;
   selector: 'sb-trade-chart',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<div #host class="host"></div>`,
-  styles: `
-    :host {
-      display: block;
-      height: 100%;
-    }
-    .host {
-      width: 100%;
-      height: 100%;
-    }
-  `,
+  styleUrl: './trade-chart.component.scss',
 })
 export class TradeChart {
   /** The whole payload, not the bars alone: the panes below are slices of one

@@ -1,0 +1,557 @@
+/* Design tokens — spec `2026-08-13-v18-spa-refresh-design.md`, Decisions 2 and 3.
+ *
+ * Supersedes the palette and motion rules of
+ * `2026-08-08-v20-admin-design-system-design.md` Decision 3, which are marked
+ * as superseded in that document rather than deleted from it.
+ *
+ * **Dark only. Two dark looks, no light theme** (spec v225,
+ * docs/superpowers/specs/2026-11-10-v225-dark-blue-theme-design.md, and
+ * spec v240, docs/superpowers/specs/2026-11-23-v240-doctena-night-restyle-design.md):
+ * Black (Graphite, the bare :root below) and Dark blue (Navy, "doctena
+ * night"), selected by <html data-theme="navy">. In CSS, no attribute or
+ * any other value is Graphite; ui/theme.service.ts writes the attribute,
+ * and spec v240 makes Navy the default look. There is
+ * still no light theme and no `prefers-color-scheme` block.
+ *
+ * The Navy list is named, twenty tokens: the ground and ink (--bg,
+ * --surface, --surface-raised, --surface-overlay, --overlay-dim, --border,
+ * --border-strong, --text, --text-secondary, --text-muted, --text-faint),
+ * then the accent (--accent, --accent-fill, --accent-fill-hi,
+ * --accent-soft), --control-border, and P&L (--pos, --neg, --pos-soft,
+ * --neg-soft). Every token on that list has a Navy value in the
+ * :root[data-theme="navy"] block; every token off it is shared by both
+ * themes. A token joins the list with its Navy value in the same commit
+ * (tokens.spec.ts and ui/testing/theme-tokens.ts NAVY_TOKENS check both ways).
+ *
+ * The bot's Discord chart PNGs share this palette (spec v80 D5):
+ * `swingbot/core/charts/chart_style.py`'s THEME names these tokens and
+ * tests/charts/test_chart_theme.py compares the two byte for byte. Change a
+ * colour here and that test names the chart constant that must follow.
+ * The PNGs are always Graphite: both resolvers read bare :root blocks
+ * only, so the Navy block never reaches the fixture (spec v225).
+ */
+
+:root {
+  /* -- colour ----------------------------------------------------------
+   * **One colour, one VALENCE.** Not one colour, one domain — that was the
+   * previous rule, and binding each hue to a single data type left no colour
+   * available for anything that was neither money nor interactive, which is
+   * how confidence and tier ended up deliberately greyscale and unscannable.
+   *
+   * A hue now means a *meaning*, and that meaning holds in every domain:
+   *
+   *   --pos     good        gain, long, target
+   *   --neg     bad         loss, short, stop
+   *   --warn    caution     stale data, risk near cap, paused, ageing trade
+   *   --accent  interactive links, focus, selection, active nav, brand
+   *   --info    neutral     horizon pills, strategy tags, counts
+   *
+   * Everything else is greyscale — structure and secondary text. A sixth hue
+   * is a review defect.
+   *
+   * The one recorded exception is direction: LONG uses --pos and SHORT uses
+   * --neg, though a short is not "bad". The icon (rising/falling arrow) is the primary
+   * signal there and the colour only reinforces it, and every trading
+   * platform renders direction this way — breaking the convention to satisfy
+   * an internal rule would be worse, not more consistent.
+   */
+  /* Superseded by v167 (docs/superpowers/specs/2026-10-16-v167-arctic-navy-token-foundation-design.md §2):
+   * v80 D1: direction C, "TradingView Blue". The surface ladder steps far
+   * enough apart (0c0f16 -> 131722 -> 1c212d -> 242936) that panels read as
+   * separate objects without a shadow; --surface is TradingView's own chart
+   * pane, so the admin and the Discord charts sit on one ground. */
+  /* v195 §1.1, Graphite (supersedes v167 §2's Arctic Navy). A neutral
+   * near-black ground stepping 0d0f12 -> 15181d -> 1c2128 -> 1f242b; depth
+   * comes from these steps and 1px borders only (v195 §1.2). Every colour
+   * in this tier is a var() into styles/_palette.scss (tier 1): a tier-2
+   * token names a MEANING and never holds a hue. --surface is still the
+   * Discord chart ground (chart_style.CHART_BG). */
+  --bg: var(--graphite-950);
+  --surface: var(--graphite-900);
+  --surface-raised: var(--graphite-850);
+  --surface-overlay: var(--graphite-800);
+  --overlay-dim: var(--graphite-950-a72);
+  --border: var(--graphite-750);
+  --border-strong: var(--graphite-700);
+  /* v240 §1 -- the outline of inputs, selects and segmented controls, a
+   * UI component that WCAG 1.4.11 wants at 3:1 against its ground. Black
+   * keeps its strong hairline (about 1.5:1, a known gap the spec keeps
+   * with Black's colours); Navy re-points it to doctena blue, 3.28:1 on
+   * --surface. --border stays the decorative panel and rule colour. */
+  --control-border: var(--border-strong);
+
+  /* -- elevation --------------------------------------------------------
+   * Superseded by v167 (docs/superpowers/specs/2026-10-16-v167-arctic-navy-token-foundation-design.md §3):
+   * the one-shadow law below (spec v54 D2) is now two levels. In-flow
+   * panels (L1/L2) cast --panel-shadow through the global .sb-panel class;
+   * out-of-flow elements (L3) cast --shadow-overlay through .elev-overlay.
+   * Both tokens live in tier 3 at the end of this file, and
+   * primitives.spec.ts G3 holds styles.scss to exactly those two. An inset
+   * box-shadow is still a border, not elevation. Original text, kept:
+   *
+   * ONE shadow, and it means one thing: this element is not part of the
+   * page flow.
+   *
+   * Depth in a dark UI is carried by surface LIGHTNESS, not by shadow --
+   * the four surface tokens above step 0c0f16 -> 131722 -> 1c212d -> 242936,
+   * which is the ladder. A shadow under a panel on near-black reads as
+   * smudge rather than depth, so L1 and L2 have none and only L3
+   * (dropdown, popover, tooltip, toast, drawer, dialog) takes this.
+   *
+   * An `inset` box-shadow is NOT this: it is a border drawn inside the box
+   * (the active-nav indicator, a focus ring, the today marker) and stays
+   * allowed. The gate in primitives.spec.ts checks non-inset shadows only.
+   */
+
+  /* Alias for the dim behind a MODAL L3 element. --overlay-dim is the raw
+   * colour; this names what it is for, so a scrim stops being hand-rolled
+   * (versions.ts faked one with a 9999px spread). */
+  --scrim: var(--overlay-dim);
+
+  --text: var(--grey-100);
+  --text-secondary: var(--grey-300);
+  /* v80 D1 / v167 §2 measured this token against the 4.5:1 gate that
+   * contrast.spec.ts enforces on all four surfaces, for readable labels at
+   * --text-micro (KPI captions, table headers, .sb-label).
+   * v195 §1.1: --grey-400, worst case 6.19:1 (on --surface-overlay). Micro
+   * labels and captions use this, never --text-faint (correction 13). */
+  --text-muted: var(--grey-400);
+  /* --text-faint is a RULE AND DIVIDER colour (~3.7:1 on --surface) -- never
+   * text that must be read. contrast.spec.ts's `no-text-uses-text-faint`
+   * assumes this and this comment is what it checks for. v195: it is also
+   * the disabled-glyph colour, and nothing else. */
+  --text-faint: var(--graphite-500);
+
+  --pos: var(--green-500);
+  --neg: var(--red-500);
+  --warn: var(--amber-500);
+  /* v80 D1: the accent is two tokens. --accent is the colour of interactive
+   * TEXT and state -- links, the active tab, the sort arrow, focus -- and
+   * must read on every surface. --accent-fill is the deeper blue a filled
+   * button paints, with --on-accent on top; the text-safe blue is too light
+   * to carry white ink.
+   * v195 §1.1: --accent is --steel-400 (6.46:1 worst case) and is used for
+   * interactive state only; --accent-fill is --steel-600 (white 5.74:1);
+   * --accent-fill-hi is --steel-500 (white 5.00:1), the hover fill.
+   * contrast.spec.ts checks both fills by name. */
+  --accent: var(--steel-400);
+  --accent-fill: var(--steel-600);
+  --accent-fill-hi: var(--steel-500);
+  --on-accent: var(--white);
+  /* v80 D1: info is off the blue, so "neutral" never reads as
+   * "interactive". v195 §1.1: --violet-400, 6.44:1 worst case, moved from
+   * the spec's #b392f0 to clear OKLab dE 10 from the accent entry line. */
+  --info: var(--violet-400);
+
+  /* 12% tints, for cell and chip backgrounds, hover states and the chart's
+   * risk/reward bands; --info-soft is 14%; --accent-soft (the selected-
+   * segment ground) is 18% of the accent. v167 amendment 2: each is a
+   * tier-1 alpha entry in _palette.scss (literal rgba of the hue), so jsdom
+   * and lightweight-charts still receive a plain colour string and this
+   * file holds no hued rgba. */
+  --pos-soft: var(--green-500-a12);
+  --neg-soft: var(--red-500-a12);
+  --warn-soft: var(--amber-500-a12);
+  --accent-soft: var(--steel-400-a18);
+  --info-soft: var(--violet-400-a14);
+
+  /* Quality ramp — confidence Lv1-5 and tier A/B/C.
+   *
+   * These used to be greyscale on the grounds that quality is not money and
+   * green must mean money. Under the valence rule a low confidence level
+   * genuinely IS bad, so it takes --neg without ambiguity, and the ramp is
+   * scannable down a column again — which is the entire reason the column
+   * was asked for back. Indexed 1-5 so a component maps level to token by
+   * number, never by string-interpolating a token name (a level outside 1-5
+   * would resolve to nothing and render invisible text). */
+  --quality-1: var(--neg);
+  --quality-2: var(--warn);
+  --quality-3: var(--text-secondary);
+  /* v62 D2: level 4 is ordinal yellow-green, not informational blue.
+   * Keep this literal in lockstep with presentation.tokens.ACCENT_RAMP[4].
+   * (v80: --info is lavender and no longer doubles as a chart series.) */
+  --quality-4: #9acd32;
+  --quality-5: var(--pos);
+
+  /* -- chart series ------------------------------------------------------
+   * A SEPARATE NAMESPACE from the valence hues above, in meaning AND, since
+   * v80, in value.
+   *
+   * The valence rule ("a sixth hue is a review defect") governs SEMANTIC
+   * colour: --pos means good, --neg means bad, on every surface. A
+   * categorical series colour carries no meaning at all -- it is an
+   * identifier, telling you which line is AAPL -- so it must not overlap the
+   * valence hues: a green series in an app where green means gain would lie
+   * to a reader every other screen has trained.
+   *
+   * v80 D2: six hues validated against --surface (#131722) with the dataviz
+   * palette validator -- OKLCH L 0.48-0.67, chroma >= 0.10, adjacent CVD
+   * dE >= 8, normal-vision dE >= 15, contrast >= 3:1. Eight hues that avoid
+   * both the gain-green and loss-red families inside that band do not
+   * validate, so a seventh series folds into "Other" at its call site.
+   * Rejected, and recorded so nobody reintroduces them: a pink (10.8 from
+   * --neg) and an olive (12.6 from --pos). They clear a bare dE 10 gate and
+   * still read as loss and gain on a P&L chart.
+   *
+   * No longer pinned to --accent/--info/--warn: under direction C the
+   * lavender info fails the chroma floor and amber fails the band.
+   *
+   * Literal hex, never var(): line-chart.ts reads these through
+   * getComputedStyle under vitest, and jsdom does not substitute a nested
+   * var() inside a custom property; chart-palette.spec.ts also parses this
+   * file as text. That spec is the gate. */
+  /* v195 §1.1: re-checked on the Graphite ground (#15181d) against the new
+   * --pos/--neg/--warn. Five series keep their v80 values; --chart-2 moves
+   * from #c97a22 (OKLab dE 8.0 from --warn) to #bd6c18 (12.0 from --warn,
+   * 12.3 from --neg, L 0.610, C 0.136, 4.51:1 on --surface). */
+  --chart-1: #4c8dff;
+  --chart-2: #bd6c18;
+  --chart-3: #a868e0;
+  --chart-4: #b08c14;
+  --chart-5: #1a9db3;
+  --chart-6: #7076e8;
+
+  /* -- type ------------------------------------------------------------
+   * Named by role, not by size: the scale is closed (12/13/14/16/20/28, plus the hero; v195 §1.3)
+   * and a component should be choosing "this is a chip" rather than
+   * "this is 10px". A size not on this list is a review defect.
+   */
+  /* v240 §2 -- Jost, self-hosted (styles/_fonts.scss), is the one face for
+     every piece of text, numbers included. The two fallback families are
+     local faces scaled to Jost's metrics, so a slow load does not shift the
+     layout. --font-mono stays as a name (labels and code samples read it)
+     but is an alias now: there is no mono face. */
+  --font-sans: "Jost", "Jost Fallback", "Jost Fallback Android", system-ui, sans-serif;
+  --font-mono: var(--font-sans);
+  /* v179 §3.3 -- the one face for every numeric value (.num, stat values,
+     key/value figures). Named separately from --font-mono so a figure says
+     "I am a number", not "I am code". Jost is proportional: digits align
+     down a column only through `font-variant-numeric: tabular-nums` (its
+     tnum feature, pinned by tests/dev/test_vendored_fonts.py), which every
+     rule that reads this token sets (v240 §2 gate). */
+  --font-num: var(--font-mono);
+  /* v186 D4 -- the face for DISPLAY figures: a tile value, a panel total,
+     the portfolio hero. Jost 600 with slight negative tracking; each
+     figure rule also sets tabular-nums so a count-up does not jitter.
+     Columns, N= and table cells keep --font-num so digits align.
+     There is no global class: a global .x loses to a component's scoped
+     selector, so each component's own figure rule reads these three. */
+  --font-figure: var(--font-sans);
+  --figure-weight: 600;
+  --figure-tracking: -0.02em;
+
+  /* The shell's "Text" control multiplies this, and the scale is the ONLY
+   * thing it touches.
+   *
+   * It used to set `document.documentElement.style.fontSize` instead, on the
+   * stated belief that these tokens were `rem`-based. They are not and never
+   * have been -- every size on the list below is an absolute px -- so the
+   * control moved the root font size and nothing on screen changed. A
+   * multiplier here is what actually reaches the type, and it deliberately
+   * leaves --space-* and --control-h alone: a "Text size" control that also
+   * re-flowed every gutter would be a zoom, which the browser already has.
+   */
+  --text-scale: 1;
+
+  /* +2px across the scale (2026-08-16): the 100% step read too small end to
+     end, and this is the anchor every step multiplies from -- raising it
+     here moves 100% (and, proportionally, 90/110/125%) together rather than
+     special-casing one step. */
+  /* v179 §6b.6, raised by v195 §1.3 -- a 12px floor inside the two
+     smallest tokens. Micro and chip are both 12px at 100% (v195's scale is
+     12/13/14/16/20/28), and the floor keeps the 90% zoom step from pushing
+     them to 10.8px. Zoom still scales every size above the floor: a
+     zoomed-out view fits more, but never drops its smallest labels below
+     12px. tokens.spec.ts checks every size token at 90/100/110/125%. */
+  --text-micro: max(12px, calc(12px * var(--text-scale)));  /* micro-label */
+  --text-chip: max(12px, calc(12px * var(--text-scale)));   /* chip */
+  --text-table: calc(13px * var(--text-scale));     /* table body */
+  --text-body: calc(14px * var(--text-scale));      /* body */
+  --text-control: calc(14px * var(--text-scale));   /* form-control text; 16px on touch, below */
+  --text-subhead: calc(16px * var(--text-scale));   /* subheading */
+  --text-title: calc(20px * var(--text-scale));     /* section title */
+  --text-metric: calc(28px * var(--text-scale));    /* primary metric -- v80 D3, was 25px */
+  --text-hero: calc(44px * var(--text-scale));      /* v85: portfolio figure */
+
+  /* -- spacing ---------------------------------------------------------
+   * Closed scale, named by value on purpose. An indirection table
+   * (--space-3 = 8px) is one more thing to remember and makes an
+   * off-scale value look plausible; --space-8 cannot be mistyped into
+   * something that is not on the scale.
+   *
+   * --space-28 was removed in v18: it was unused at every breakpoint, and
+   * the responsive pass tightens workspace padding rather than widening it.
+   */
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-10: 10px;
+  --space-14: 14px;
+  --space-20: 20px;
+
+  /* v89 -- THE gap between sibling panels, vertical and horizontal, in both
+   * registers (spec §4.2). --register-pad still governs density INSIDE a
+   * panel; it no longer decides how far apart two panels sit. */
+  --section-gap: var(--space-20);
+
+  /* -- controls --------------------------------------------------------
+   * ONE height for every interactive control, so a button beside a field
+   * is flush. The two were 29px (button, padding 6px 14px) and 25px
+   * (input, 4px 8px) -- a 4px difference that no row could reconcile
+   * because neither side owned it.
+   *
+   * 28 splits the difference: the input gains 3px, the button loses 1,
+   * nothing visibly moves, and it lands on the 4px grid the spacing scale
+   * implies. 26 (the input's height) is below a comfortable click target;
+   * 30 (the button's) costs a row of visible data in every table toolbar
+   * on a dashboard built for 11px type.
+   *
+   * `.icon` buttons are exempt -- square by construction, sized by glyph.
+   */
+  --control-h: 28px;
+
+  /* v246 §A2: the width of an sb-field in a filter bar (ui/field.ts sets
+   * --sb-control-w from these). Chosen from the widest current option text
+   * at the 16px touch control text: S a short select ("Any horizon",
+   * "Confidence"), M a native date input or "Any strategy", L a free-text
+   * search. The touch block below raises heights only, never these; below
+   * 640px a field fills its row or grid cell instead. */
+  --field-s: 136px;
+  --field-m: 176px;
+  --field-l: 240px;
+
+  /* v80 D3: one row height for every table row, so a table beside a list
+   * lines up. v195 §1.4: 28px is the dense default (was 32px); the touch
+   * block below and the comfortable density raise it to 44px. */
+  --row-h: 28px;
+
+  /* v195 §1.4: the padding that moves with the row height -- a table
+   * cell's vertical and horizontal padding and a panel body's padding.
+   * Dense values here; comfortable and touch values below. */
+  --cell-pad-y: var(--space-4);
+  --cell-pad-x: var(--space-8);
+  --panel-pad: var(--space-14);
+
+  /* v179 §3.4 -- the smallest hit area an interactive control may have.
+     24px is WCAG 2.2's minimum target for a mouse; the touch block below
+     raises it to 44px. Read by the global .sb-hit (styles.scss), which pads a
+     control to this size without growing what you see. */
+  --hit-min: 24px;
+
+  /* Breakpoints are deliberately NOT tokens: @media cannot evaluate var(),
+     so each one would have to be repeated as a literal in every query and
+     the two copies would drift silently. They live in ui/breakpoints.ts --
+     sm 640, md 1024, lg 1440, xl 1920, each a FLOOR (1024 is the first width
+     that is md) -- and breakpoints.spec.ts pins the arithmetic. */
+
+  /* -- radii, motion ---------------------------------------------------
+   * Tight radii: terminal, not consumer app.
+   * Superseded by v167 (docs/superpowers/specs/2026-10-16-v167-arctic-navy-token-foundation-design.md §3):
+   * the corners are the four targets in the tier-3 block at the end of this
+   * file (v240 §3: --panel-radius 10px, --control-radius 12px, --chip-radius
+   * the 999px --pill-radius, --radius-sm 6px); --radius and --radius-chip
+   * are deleted.
+   *
+   * Motion (spec v168). Entrances run once per route activation and never on
+   * a push or a refetch -- the permanent flicker the old "nothing on
+   * entrance" rule guarded against; RouteEntryService.claim() enforces it
+   * now. The two push reactions that do run are scoped to the value that
+   * changed: the cell flash and the count-up on a change.
+   *
+   *   --dur-instant  hover, press, focus ring
+   *   --dur-ui       v195 §1.2: the one UI transition (colour, opacity,
+   *                  border), read through the --transition alias
+   *   --dur-base     state change, value flash, bar easing, Reduced fades
+   *   --dur-slow     layout: sidebar, panel reflow
+   *   --dur-count, --dur-draw (tier 3): count-up, draw-in
+   *
+   * Every duration is multiplied by --motion-scale (tier 3): 1 normally, 0
+   * under the shell's Motion = Off, which styles/_motion.scss sets.
+   *
+   * The OS reduced-motion setting is deliberately ignored (spec v168 D2).
+   * Windows reports it whenever "Animation effects" is off, which is common
+   * on laptops, and honouring it left this admin with no motion and no way
+   * back. The shell's Motion control (On / Reduced / Off, persisted as
+   * shell.motion) is the one switch; every Off and Reduced fallback lives in
+   * styles/_motion.scss.
+   */
+  /* v80 D3: 2px, was 4px / 3px -- a pro terminal's corners, not a card's.
+     Superseded by v167 (docs/superpowers/specs/2026-10-16-v167-arctic-navy-token-foundation-design.md §3):
+     --radius and --radius-chip are deleted. Every corner is classified onto
+     one of the four tier-3 radius targets, and primitives.spec.ts fails a
+     raw px radius or either old name anywhere outside styles/. */
+
+  /* v168 §1: scaled by --motion-scale (tier 3, below), which is 1 and
+   * becomes 0 only under [data-motion=off] in styles/_motion.scss. */
+  --dur-instant: calc(90ms * var(--motion-scale));
+  --dur-ui: calc(120ms * var(--motion-scale));
+  --dur-base: calc(160ms * var(--motion-scale));
+  --dur-slow: calc(260ms * var(--motion-scale));
+  --ease-out: cubic-bezier(0.2, 0.8, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  /* Alias, so existing `transition: var(--transition)` call sites keep
+   * working. v195 §1.2: every one of them is a colour, opacity or border
+   * change, and Graphite times those at 120ms (--dur-ui), down from 160. */
+  --transition: var(--dur-ui) var(--ease-out);
+}
+
+/* v89 -- width only, not pointer: a touch laptop at 1440 keeps desktop
+ * rhythm; only a narrow viewport tightens it. */
+@media (max-width: 639px) {
+  :root { --section-gap: var(--space-14); }
+}
+
+/* v80 D3, widened by v179 §3.4 -- touch, phone AND tablet. A finger needs
+ * about 44px; a mouse row of 28px controls shows more data. `pointer:
+ * coarse` catches touch at any width, and 1023px (breakpoints.ts's md
+ * floor, less one) catches a phone or tablet-width window driven by a mouse
+ * too -- v179 asks for 44px targets on both device classes, and a tablet in
+ * a desktop browser is still held in the hand often enough. Only these four
+ * move: gutters stay put, so this is a hit-target change, not a zoom. 16px
+ * control text is also the size below which mobile browsers zoom into a
+ * focused field. Every component's own touch block uses this exact
+ * condition (ui/hit-area.spec.ts). v195 §1.4 (correction 15): because the
+ * condition includes (pointer: coarse) at any width, a touch device wider
+ * than 1023px also gets these, so row density can never shrink a touch
+ * target. */
+@media (pointer: coarse), (max-width: 1023px) {
+  :root {
+    --control-h: 44px;
+    --row-h: 44px;
+    --text-control: calc(16px * var(--text-scale));
+    --hit-min: 44px;
+    --cell-pad-y: var(--space-10);
+    --cell-pad-x: var(--space-10);
+    --panel-pad: var(--space-14);
+  }
+}
+
+/* v195 §1.4 -- row density, a per-device choice: ui/density.service.ts
+ * writes <html data-density="dense|comfortable"> from localStorage
+ * ui.density (default dense). Dense is the :root default above; this is
+ * the only place comfortable lives, and only a desktop-width window driven
+ * by a fine pointer reaches it. Below 1024px, or under a coarse pointer at
+ * any width, the touch block above wins whatever the setting: density
+ * never lowers that gate. Outside :root on purpose -- dump_tokens.py and
+ * resolve-token.ts read only top-level :root, so the fixture holds the
+ * dense default. --text-body is never set here: order figures read it (or
+ * larger) and stay >= 14px in both densities. */
+@media (min-width: 1024px) and (pointer: fine) {
+  html[data-density=comfortable] {
+    --row-h: 44px;
+    --cell-pad-y: var(--space-10);
+    --cell-pad-x: var(--space-14);
+    --panel-pad: var(--space-20);
+    --text-table: calc(14px * var(--text-scale));
+  }
+}
+
+/* v225, v240 -- the Dark blue (Navy) look, "doctena night" (spec v240 §1).
+ * Re-points exactly the twenty tokens named in the header to the doctena-*
+ * palette and nothing else; var() references only, the hues live in
+ * _palette.scss. Outside the bare :root on purpose -- dump_tokens.py and
+ * resolve-token.ts read only `:root`, so the fixture and the Discord PNGs
+ * stay Graphite. Never write this selector as part of a `:root, ...` list,
+ * and never put a closing brace in a comment inside it
+ * (tests/dev/test_dump_tokens.py reads the block up to the first one). */
+:root[data-theme="navy"] {
+  --bg: var(--doctena-950);
+  --surface: var(--doctena-900);
+  --surface-raised: var(--doctena-850);
+  --surface-overlay: var(--doctena-800);
+  --overlay-dim: var(--doctena-950-a72);
+  --border: var(--doctena-750);
+  --border-strong: var(--doctena-700);
+  --text: var(--doctena-50);
+  --text-secondary: var(--doctena-200);
+  --text-muted: var(--doctena-300);
+  --text-faint: var(--doctena-500);
+  --accent: var(--doctena-sky-400);
+  --accent-fill: var(--doctena-blue-600);
+  --accent-fill-hi: var(--doctena-blue-700);
+  --accent-soft: var(--doctena-blue-500-a24);
+  --control-border: var(--doctena-blue-600);
+  --pos: var(--doctena-mint-400);
+  --neg: var(--doctena-coral-400);
+  --pos-soft: var(--doctena-mint-400-a14);
+  --neg-soft: var(--doctena-coral-400-a14);
+}
+
+/* Breakpoints are 640 / 1024 / 1440 / 1920.
+ *
+ * They are NOT tokens, deliberately. A CSS custom property cannot be used in
+ * a media-query condition — `@media (min-width: var(--bp-md))` never matches,
+ * silently — so a `--bp-*` token would look usable and would not be. The
+ * literals live in the media queries; the canonical list also lives in
+ * `src/app/ui/breakpoints.ts` for the TS side. */
+
+/* ===== Tier 3: component tokens (spec v167 §3) ===== */
+/* What a panel, a control, a chip and a button LOOK like, named once, so a
+ * component reads these instead of re-spelling background + border +
+ * radius + shadow. Every colour here derives from tier 2 by var(): a
+ * palette change reaches it. The only rgb()/rgba() literals here are black
+ * or white at an alpha, inside --shadow-overlay and --scrim-soft (the
+ * colour gate, primitives.spec.ts).
+ *
+ * v195 §1.2 / §1.5 (Graphite): flat. A panel is the --surface step and a
+ * 1px --border, with no gradient and no shadow (--panel-shadow is none);
+ * the primary button is one flat fill. Depth comes only from the surface
+ * steps; the one shadow left is --shadow-overlay, for out-of-flow
+ * elements. The ambient glow, the button glow, the hover-lift shadow and
+ * the route-entrance duration are deleted (tokens.spec.ts checks no
+ * reader is left).
+ *
+ * Last block in the file on purpose: scripts/dev/dump_tokens.py and
+ * resolve-token.ts read every top-level :root, and tokens.spec.ts slices
+ * tier 3 from this banner to the end. */
+:root {
+  /* The four radius targets (v195 §1.5; v240 §3 values: doctena's shapes).
+   * Every border-radius in the app is one of these, --pill-radius, or 50%
+   * (status dots), 0 (flush edges) or inherit. */
+  --panel-radius: 10px;    /* panels, cards, drawers' inner sections, dialogs */
+  --control-radius: 12px;  /* buttons, inputs, selects, segmented controls */
+  --pill-radius: 999px;    /* fully round ends: chips, tags, bars and tracks under 6px tall */
+  --chip-radius: var(--pill-radius); /* chips and tags are pills (v240 §3) */
+  --radius-sm: 6px;        /* cells, swatches, bars and tracks 6px tall or more */
+
+  /* The panel (L1/L2), painted by sb-panel, sb-figure-strip and
+   * sb-chart-container. The global .sb-panel class still casts
+   * var(--panel-shadow), which is none under v195. */
+  --panel-bg: var(--surface);
+  --panel-border: 1px solid var(--border);
+  --panel-shadow: none;
+  /* A panel nested in a panel: one surface step up, no shadow. */
+  --panel-inner-bg: var(--surface-raised);
+  --panel-inner-radius: 8px;
+
+  /* Out of flow (L3): dropdown, popover, tooltip, toast, drawer, dialog,
+   * through the global .elev-overlay class -- the one shadow v195 keeps. */
+  /* Box-shadow geometry (blur/offset) is intentionally exempt from the "px only for 1px/2px borders" rule per design spec D2 -- shadow values have no natural expression via the closed --space-* scale. */
+  --shadow-overlay: 0 16px 40px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .4);
+
+  /* The primary button: one flat fill, --accent-fill (white 5.74:1), and
+   * --accent-fill-hi on hover (white 5.00:1); contrast.spec.ts checks
+   * both. Colours, not images, so they transition. */
+  --btn-fill: var(--accent-fill);
+  --btn-fill-hover: var(--accent-fill-hi);
+
+  /* The mobile-nav scrim (shell.css), given a name. Softer than --scrim,
+   * which dims behind a modal. */
+  --scrim-soft: rgb(0 0 0 / 0.5);
+
+  /* -- motion (spec v168 §1) ---------------------------------------------
+   * --motion-scale is 1 here and 0 only under [data-motion=off]
+   * (styles/_motion.scss). Never a fraction: Reduced is written as
+   * [data-motion=reduced] rules, not as a faster multiplier. Every
+   * --dur-* token, here and in tier 2, is calc(<ms> * var(--motion-scale)).
+   * The default must live in this file: _motion.scss is outside the token
+   * resolver's STYLE_FILES, so the fixture would not see it. */
+  --motion-scale: 1;
+  --dur-count: calc(900ms * var(--motion-scale));   /* first count-up */
+  --dur-draw: calc(1200ms * var(--motion-scale));   /* chart draw-in */
+
+  /* The text colour a changed cell takes while its tint fades (#8). */
+  --flash-up-text: var(--pos);
+  --flash-down-text: var(--neg);
+}

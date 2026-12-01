@@ -1,0 +1,4 @@
+/* The harness loads tokens in a plain browser, which cannot read SCSS. The
+ * README's run steps compile this to tokens.css (git-ignored). */
+@use '../src/styles/palette';
+@use '../src/styles/tokens';

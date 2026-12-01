@@ -3,7 +3,6 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { MarketStatus } from '../api/models';
 import { LiveValuesStore } from '../stores/live-values.store';
 import { marketAgeLabel } from './age-hint';
-import { BREAKPOINTS } from './breakpoints';
 import { CLOCK } from './clock';
 import { Spinner } from './spinner';
 
@@ -41,30 +40,7 @@ function priceErrorVisible(
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.mv-empty]': 'empty()', '[class.mv-err-only]': 'errorOnly()', '[class.mv-has-err]': 'showError()' },
   template: `<span class="mv" [attr.data-tone]="tone()"><span class="mv-value" [hidden]="valueHidden()"><ng-content /></span><span class="mv-meta">@if (spinning()) {<sb-spinner label="Refreshing" />} @if (label().text; as t) {<span class="mv-age">{{ t }}</span>} @if (showError()) {<span class="mv-err" [attr.title]="error()">{{ errorText() }}</span>}</span></span>`,
-  styles: `
-    :host { display: inline-block; max-width: 100%; }
-    /* Nothing to show (no as-of, no spinner, no error): take no line, so a
-       cell's other content (the Watchlist bar date) centres in its row
-       instead of sitting under an empty line (layout audit, 9px low). */
-    :host(.mv-empty) { display: none; }
-    .mv { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-4); max-width: 100%; }
-    /* baseline + a centred spinner: the age text, not the textless spinner's
-       bottom edge, gives the meta its baseline, so "12 s ago" sits on the
-       price's baseline (layout audit, 3px off before). */
-    .mv-meta sb-spinner { align-self: center; }
-    .mv-meta { display: inline-flex; align-items: baseline; gap: var(--space-4); font-size: var(--text-micro); color: var(--text-muted); font-variant-numeric: tabular-nums; --spinner-size: 10px; }
-    [data-tone=stale] .mv-age, [data-tone=stalled] .mv-age { color: var(--warn); }
-    [data-tone=failed] .mv-age { color: var(--neg); }
-    .mv-err { color: var(--neg); }
-    @media (max-width: ${BREAKPOINTS.sm - 1}px) {
-      .mv { flex-direction: column; align-items: flex-start; }
-      .mv-meta { white-space: normal; overflow-wrap: anywhere; }
-      /* The error-only host sits in a nowrap compact line beside a figure: a full-width
-         basis puts it on its own line, where the error wraps instead of running off-screen. */
-      :host(.mv-err-only), :host(.mv-has-err) { display: block; flex: 1 1 100%; min-width: 0; white-space: normal; }
-      :host(.mv-err-only) .mv, :host(.mv-has-err) .mv { white-space: normal; }
-    }
-  `,
+  styleUrl: './market-value.component.scss',
 })
 export class MarketValue {
   readonly asOf = input<string | null>(null);

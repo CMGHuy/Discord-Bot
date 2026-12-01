@@ -134,7 +134,7 @@ If resolution takes more than one second, the shell keeps its sidebar and topbar
 ## Admin UI
 
 The admin UI's look is driven by one design-token layer, not scattered
-per-page CSS: `frontend/src/styles/tokens.css` is the single palette, type
+per-page CSS: `frontend/src/styles/_tokens.scss` is the single palette, type
 and spacing source (direction C, "TradingView Blue", spec v80). The bot's
 Discord chart PNGs share that palette: `swingbot/core/charts/chart_style.THEME`
 copies the tokens it names, and `tests/charts/test_chart_theme.py` compares

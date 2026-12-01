@@ -1,14 +1,15 @@
-import { readFileSync } from 'node:fs'; import { join } from 'node:path'; import { Component, provideZonelessChangeDetection } from '@angular/core'; import { TestBed } from '@angular/core/testing'; import { beforeEach, describe, expect, it } from 'vitest';
+import { Component, provideZonelessChangeDetection } from '@angular/core'; import { TestBed } from '@angular/core/testing'; import { beforeEach, describe, expect, it } from 'vitest';
 import { Panel } from './layout'; import { Viewport } from './breakpoints'; import { PanelGrid, PanelTrack } from './panel-grid';
 import { ComponentFixture } from '@angular/core/testing';
 import { signal } from '@angular/core';
-const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/panel-grid.ts'), 'utf8');
+import { componentCss } from './testing/component-css';
+const SOURCE_CSS = componentCss('app/ui/panel-grid.ts');
 @Component({ imports: [PanelGrid, Panel], template: `<sb-panel-grid [track]="track"><sb-panel heading="One" /><sb-panel heading="Two" /><sb-panel heading="Three" /></sb-panel-grid>` }) class Host { track: PanelTrack = 'narrow'; }
 function render(track?: PanelTrack) { const f = TestBed.createComponent(Host); if (track) f.componentInstance.track = track; f.detectChanges(); return (f.nativeElement as HTMLElement).querySelector('sb-panel-grid') as HTMLElement; }
 describe('PanelGrid (v80 D4)', () => { beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
   it('defaults narrow and accepts wide', () => { expect(render().classList).toContain('narrow'); expect(render('wide').classList).toContain('wide'); });
   it('lays panels directly as grid items', () => { const grid = render(); expect(getComputedStyle(grid).display).toBe('grid'); expect([...grid.children]).toHaveLength(3); });
-  it('offers two track widths and one-column phone fallback', () => { expect([...SOURCE.matchAll(/minmax\(min\((\d+)px, 100%\), 1fr\)/g)].map(([, width]) => width)).toEqual(['220', '320']); expect(SOURCE).toMatch(/@media \(max-width: 639px\) \{\s*:host, :host\(\.wide\) \{ grid-template-columns: minmax\(0, 1fr\); \}/); });
+  it('offers two track widths and one-column phone fallback', () => { expect([...SOURCE_CSS.matchAll(/minmax\(min\((\d+)px, 100%\), 1fr\)/g)].map(([, width]) => width)).toEqual(['220', '320']); expect(SOURCE_CSS).toMatch(/@media \(max-width: 639px\) \{\s*:host,\s*:host\(\.wide\) \{\s*grid-template-columns: minmax\(0, 1fr\);\s*\}/); });
 });
 
 @Component({

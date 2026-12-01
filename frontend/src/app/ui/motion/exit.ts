@@ -1,5 +1,5 @@
 /**
- * Longer than every exit in styles/motion.css (200ms), so a missed
+ * Longer than every exit in styles/_motion.scss (200ms), so a missed
  * animationend (a hidden tab, an animation the browser skipped) can never
  * strand an open dialog.
  */

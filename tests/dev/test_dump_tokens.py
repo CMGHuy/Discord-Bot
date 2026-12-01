@@ -62,8 +62,8 @@ def test_resolve_rejects_fallback_syntax():
 
 
 def test_resolve_tokens_merges_files_in_order_and_sorts(tmp_path):
-    palette = tmp_path / "palette.css"
-    tokens = tmp_path / "tokens.css"
+    palette = tmp_path / "_palette.scss"
+    tokens = tmp_path / "_tokens.scss"
     palette.write_text(":root { --navy-950: #070b14; }", encoding="utf-8")
     tokens.write_text(":root { --bg: var(--navy-950); --accent: #7cc4ff; }", encoding="utf-8")
     result = dt.resolve_tokens((palette, tokens))
@@ -72,7 +72,7 @@ def test_resolve_tokens_merges_files_in_order_and_sorts(tmp_path):
 
 
 def _point_at(monkeypatch, tmp_path, css):
-    tokens = tmp_path / "tokens.css"
+    tokens = tmp_path / "_tokens.scss"
     tokens.write_text(css, encoding="utf-8")
     monkeypatch.setattr(dt, "STYLE_FILES", (tokens,))
     monkeypatch.setattr(dt, "FIXTURE", tmp_path / "resolved_tokens.json")
@@ -88,13 +88,13 @@ def test_main_writes_the_fixture_and_check_passes_on_it(monkeypatch, tmp_path):
 def test_check_fails_and_names_the_first_stale_token(monkeypatch, tmp_path, capsys):
     _point_at(monkeypatch, tmp_path, ":root { --a: 1px; }")
     dt.main([])
-    (tmp_path / "tokens.css").write_text(":root { --a: 2px; }", encoding="utf-8")
+    (tmp_path / "_tokens.scss").write_text(":root { --a: 2px; }", encoding="utf-8")
     assert dt.main(["--check"]) == 1
     assert "--a" in capsys.readouterr().out
 
 
 def test_the_committed_fixture_is_current():
-    """A palette.css / tokens.css edit without `python scripts/dev/dump_tokens.py`
+    """A _palette.scss / _tokens.scss edit without `python scripts/dev/dump_tokens.py`
     fails here, in the fast tier (test_chart_theme.py runs only in the slow tier)."""
     assert dt.main(["--check"]) == 0
 
@@ -109,12 +109,12 @@ def test_parse_root_skips_the_navy_selector():
 
 def test_navy_block_is_invisible_to_the_discord_fixture(tmp_path):
     """Spec v225: the Discord PNGs stay Graphite. Two in-memory runs over the
-    real palette.css + tokens.css, with and without the Navy block, must give
+    real _palette.scss + _tokens.scss, with and without the Navy block, must give
     the same tokens -- never compared against the committed file, so a
     regenerated fixture cannot hide a resolver that learned the theme."""
     palette_src, tokens_src = (p.read_text(encoding="utf-8") for p in dt.STYLE_FILES)
     assert len(_NAVY_BLOCK.findall(tokens_src)) == 1, "the Navy block moved, was renamed or holds a brace"
-    palette = tmp_path / "palette.css"
+    palette = tmp_path / "_palette.scss"
     with_navy = tmp_path / "tokens-navy.css"
     without_navy = tmp_path / "tokens-graphite.css"
     palette.write_text(palette_src, encoding="utf-8")

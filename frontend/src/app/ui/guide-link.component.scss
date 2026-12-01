@@ -1,0 +1,29 @@
+@use 'sb' as *;
+
+:host {
+  display: inline-flex;
+  vertical-align: middle;
+}
+.guide-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4em;
+  height: 1.4em;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  color: var(--text-muted);
+  font-size: var(--text-micro);
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  @include transition(color, border-color);
+}
+.guide-link:hover {
+  color: var(--text);
+  border-color: var(--text-muted);
+}
+.guide-link:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}

@@ -8,7 +8,7 @@ import { MotionService } from './motion/motion.service';
  *
  * Under real-time push a CARD flash on every event is a permanent flicker
  * rather than feedback, so v168 still forbids re-animating anything on a push
- * (styles/motion.css, spec v168 §4). What stays open is motion scoped to the
+ * (styles/_motion.scss, spec v168 §4). What stays open is motion scoped to the
  * specific cell whose number moved, which is the useful half.
  *
  * Two rules make it feedback instead of noise:
@@ -17,7 +17,7 @@ import { MotionService } from './motion/motion.service';
  *     change, and Angular does plenty of them)
  *
  * The tint is --pos-soft / --neg-soft fading over 1.1s, with the text briefly
- * in --flash-up-text / --flash-down-text (styles/motion.css). Motion = Off
+ * in --flash-up-text / --flash-down-text (styles/_motion.scss). Motion = Off
  * scales that duration to zero, and an animation that never runs never fires
  * animationend to take the class off again, so under Off this adds nothing.
  * Reduced keeps the flash: it is colour, not movement. Every flash it starts

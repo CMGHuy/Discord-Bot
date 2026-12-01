@@ -15,6 +15,7 @@ import { Router, provideRouter } from '@angular/router';
 
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { compactKeys, drawerKeys, openRowDrawer } from './testing/reachability';
+import { componentCss, ruleBody } from '../testing/component-css';
 import type { Browser, Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -968,11 +969,11 @@ class CompactHost {
 
 const DATA_TABLE_SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/data-table/data-table.ts'), 'utf8');
 
-/** The body of the first `<selector> {` rule in data-table.ts's styles. */
-function tableRule(selector: string): string {
-  const at = DATA_TABLE_SOURCE.indexOf(`${selector} {`);
-  return at < 0 ? '' : DATA_TABLE_SOURCE.slice(at, DATA_TABLE_SOURCE.indexOf('}', at));
-}
+/** v252: the table's compiled CSS, wherever it lives. */
+const DATA_TABLE_CSS = componentCss('app/ui/data-table/data-table.ts');
+
+/** Every `<selector>` rule in the table's styles, bodies joined; '' when none. */
+const tableRule = (selector: string) => ruleBody(DATA_TABLE_CSS, selector);
 
 describe('DataTable compact rows (v179 §3.1)', () => {
   let fixture: ComponentFixture<CompactHost>;
@@ -1287,7 +1288,7 @@ describe('DataTable header cells are the column-reorder handle (v179 layout audi
   // drag), so on a touch width it is a control: as tall as one and never narrower than the hit minimum.
   it('gives a header cell the control height and the hit minimum, so the handle is 44px on touch', () => {
     expect(tableRule('thead th')).toContain('height: var(--control-h)');
-    expect(DATA_TABLE_SOURCE).toMatch(/thead th:not\(\.expander-cell\)\s*\{[^}]*min-width:\s*var\(--hit-min\)/);
+    expect(DATA_TABLE_CSS).toMatch(/thead th:not\(\.expander-cell\)\s*\{[^}]*min-width:\s*var\(--hit-min\)/);
   });
 });
 
@@ -1295,14 +1296,14 @@ describe('DataTable header cells are the column-reorder handle (v179 layout audi
 
 describe('DataTable look (v195 Phase 2)', () => {
   it('sizes the row toggle by its touch target, not by a glyph font size (v240 §4)', () => {
-    const expander = DATA_TABLE_SOURCE.match(/\n\s*\.expander\s*\{[^}]*\}/)?.[0] ?? '';
+    const expander = DATA_TABLE_CSS.match(/\n\s*\.expander\s*\{[^}]*\}/)?.[0] ?? '';
     expect(expander).not.toBe('');
     expect(expander).not.toContain('font-size');
-    expect(DATA_TABLE_SOURCE).toMatch(/\.detail-toggle\s*\{[^}]*min-height: var\(--control-h\);[^}]*min-width: var\(--control-h\)/);
+    expect(DATA_TABLE_CSS).toMatch(/\.detail-toggle\s*\{[^}]*min-height: var\(--control-h\);[^}]*min-width: var\(--control-h\)/);
   });
 
   it('pads every cell with the row-density tokens', () => {
-    // Dense 4px/8px, comfortable 10px/14px, touch 10px/10px (tokens.css, V195-6).
+    // Dense 4px/8px, comfortable 10px/14px, touch 10px/10px (_tokens.scss, V195-6).
     expect(tableRule('th, td')).toContain('padding: var(--cell-pad-y) var(--cell-pad-x)');
     expect(tableRule('th, td')).not.toMatch(/padding: var\(--space-/);
   });
@@ -1318,6 +1319,6 @@ describe('DataTable look (v195 Phase 2)', () => {
   it('sets the header in the muted micro label, never the faint rule colour', () => {
     // Correction 13: --text-faint is a rule/divider colour, not text.
     expect(DATA_TABLE_SOURCE).toMatch(/<th\s+class="sb-label"/);
-    expect(DATA_TABLE_SOURCE).not.toContain('color: var(--text-faint)');
+    expect(DATA_TABLE_CSS).not.toContain('color: var(--text-faint)');
   });
 });

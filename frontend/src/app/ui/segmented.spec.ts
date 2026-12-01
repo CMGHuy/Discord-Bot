@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs'; import { join } from 'node:path';
 import { Component, provideZonelessChangeDetection, signal } from '@angular/core'; import { ComponentFixture, TestBed } from '@angular/core/testing'; import { beforeEach, describe, expect, it } from 'vitest';
 import { SegmentOption, Segmented } from './segmented';
-const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/segmented.ts'), 'utf8');
+import { componentCss } from './testing/component-css';
+const SOURCE_CSS = componentCss('app/ui/segmented.ts');
 const OPTIONS: SegmentOption[] = [{ value: 'open', label: 'Open', count: 4 }, { value: 'partial', label: 'Partial' }, { value: 'closed', label: 'Closed', count: 12 }];
 @Component({ imports: [Segmented], template: `<sb-segmented label="Status" [options]="options" [(value)]="value" />` }) class Host { readonly options = OPTIONS; readonly value = signal('open'); }
 describe('Segmented (v80 D4)', () => {
@@ -15,14 +15,14 @@ describe('Segmented (v80 D4)', () => {
   it('keeps one selected tab stop or first fallback', () => { expect(buttons().map((b) => b.tabIndex)).toEqual([0, -1, -1]); host.value.set('expired'); fixture.detectChanges(); expect(buttons().map((b) => b.tabIndex)).toEqual([0, -1, -1]); });
   it('moves and wraps with arrows and ends', () => { key('ArrowLeft'); expect(host.value()).toBe('closed'); key('Home'); expect(host.value()).toBe('open'); key('End'); expect(host.value()).toBe('closed'); });
   it('moves focus with selection', () => { buttons()[0].focus(); key('ArrowRight'); expect(document.activeElement).toBe(buttons()[1]); });
-  it('has scrolling, nonwrapping touch-sized options', () => { expect(SOURCE).toMatch(/\.track \{[^}]*overflow-x: auto/); expect(SOURCE).toMatch(/\.segment \{[^}]*flex: 0 0 auto/); expect(SOURCE).toMatch(/\.segment \{[^}]*min-height: var\(--control-h\)/); });
+  it('has scrolling, nonwrapping touch-sized options', () => { expect(SOURCE_CSS).toMatch(/\.track \{[^}]*overflow-x: auto/); expect(SOURCE_CSS).toMatch(/\.segment \{[^}]*flex: 0 0 auto/); expect(SOURCE_CSS).toMatch(/\.segment \{[^}]*min-height: var\(--control-h\)/); });
 });
 
 /* v195 Phase 2: hover is the raised surface, and the accent tint marks the
  * selected segment only, so a hovered option never looks chosen. */
 describe('Segmented is flat (v195 Phase 2)', () => {
   const rule = (selector: string) =>
-    SOURCE.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{[^}]*\\}`))?.[0] ?? '';
+    SOURCE_CSS.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{[^}]*\\}`))?.[0] ?? '';
 
   it('raises an unselected segment on hover and keeps the accent for the selected one', () => {
     const hover = rule('.segment:not(.current):hover');
@@ -30,7 +30,7 @@ describe('Segmented is flat (v195 Phase 2)', () => {
     expect(hover).toContain('background: var(--surface-raised);');
     expect(hover).not.toContain('accent');
     expect(rule('.current')).toContain('background: var(--accent-soft);');
-    expect(SOURCE).not.toMatch(/\.segment:hover \{/);
+    expect(SOURCE_CSS).not.toMatch(/\.segment:hover \{/);
   });
 });
 
@@ -45,7 +45,7 @@ class SizedHost { readonly options = signal<SegmentOption[]>(TWO); readonly valu
 describe('Segmented on a phone (v246 §A2)', () => {
   beforeEach(() => { TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }); });
 
-  const PHONE = SOURCE.match(/@media \(max-width: 639px\) \{([\s\S]*?)\n {4}\}/)?.[1] ?? '';
+  const PHONE = SOURCE_CSS.match(/@media \(max-width: 639px\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
   const phoneRule = (selector: string) =>
     PHONE.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{[^}]*\\}`))?.[0] ?? '';
 
@@ -81,24 +81,24 @@ describe('Segmented on a phone (v246 §A2)', () => {
     expect(phoneRule(':host(.many) .track')).toContain('display: flex');
     expect(phoneRule(':host(.many) .track')).toContain('width: 100%');
     // Outside the phone block the track stays inline-flex at its natural width.
-    expect(SOURCE).toMatch(/\n {4}\.track \{ display: inline-flex;/);
+    expect(SOURCE_CSS).toMatch(/(?:^|\n)\.track \{\s*display: inline-flex;/);
   });
 
   it('splits the row into equal segments that keep the touch target', () => {
     const segment = phoneRule(':host(.many) .segment');
     expect(segment).toContain('flex: 1 1 0');
     expect(segment).toContain('min-width: var(--hit-min)');
-    expect(SOURCE).toMatch(/\.segment \{[^}]*min-height: var\(--control-h\)/);
+    expect(SOURCE_CSS).toMatch(/\.segment \{[^}]*min-height: var\(--control-h\)/);
   });
 
   it('never wraps: a row too narrow for every option scrolls instead', () => {
-    expect(SOURCE).not.toMatch(/flex-wrap:\s*wrap/);
-    expect(SOURCE).toMatch(/\.track \{[^}]*overflow-x: auto/);
-    expect(SOURCE).toMatch(/\.segment \{[^}]*white-space: nowrap/);
+    expect(SOURCE_CSS).not.toMatch(/flex-wrap:\s*wrap/);
+    expect(SOURCE_CSS).toMatch(/\.track \{[^}]*overflow-x: auto/);
+    expect(SOURCE_CSS).toMatch(/\.segment \{[^}]*white-space: nowrap/);
   });
 
   it('declares the phone block at 639px, not one pixel into tablet', () => {
-    expect(SOURCE).toContain('@media (max-width: 639px)');
-    expect(SOURCE).not.toContain('max-width: 640px');
+    expect(SOURCE_CSS).toContain('@media (max-width: 639px)');
+    expect(SOURCE_CSS).not.toContain('max-width: 640px');
   });
 });
