@@ -1,0 +1,91 @@
+{
+ "cells": [],
+ "cols": [
+  "2w",
+  "4w",
+  "2m",
+  "3m",
+  "4m",
+  "5m",
+  "6m",
+  "7m",
+  "8m",
+  "9m"
+ ],
+ "folded": {
+  "cells": [
+   {
+    "c": 0,
+    "exp_r": null,
+    "n": 1,
+    "win_rate": null
+   },
+   {
+    "c": 1,
+    "exp_r": null,
+    "n": 5,
+    "win_rate": null
+   },
+   {
+    "c": 2,
+    "exp_r": null,
+    "n": 0,
+    "win_rate": null
+   },
+   {
+    "c": 3,
+    "exp_r": null,
+    "n": 0,
+    "win_rate": null
+   },
+   {
+    "c": 4,
+    "exp_r": null,
+    "n": 0,
+    "win_rate": null
+   },
+   {
+    "c": 5,
+    "exp_r": null,
+    "n": 0,
+    "win_rate": null
+   },
+   {
+    "c": 6,
+    "exp_r": null,
+    "n": 0,
+    "win_rate": null
+   },
+   {
+    "c": 7,
+    "exp_r": null,
+    "n": 0,
+    "win_rate": null
+   },
+   {
+    "c": 8,
+    "exp_r": null,
+    "n": 0,
+    "win_rate": null
+   },
+   {
+    "c": 9,
+    "exp_r": null,
+    "n": 0,
+    "win_rate": null
+   }
+  ],
+  "n_strategies": 3
+ },
+ "min_cell_n": 20,
+ "n": 6,
+ "rows": [],
+ "scope": {
+  "direction": null,
+  "from": null,
+  "horizon": null,
+  "ledger": "main",
+  "strategy": null,
+  "to": null
+ }
+}

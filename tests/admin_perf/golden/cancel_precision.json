@@ -1,0 +1,595 @@
+{
+ "baseline": {
+  "counts": {
+   "right": 2,
+   "unresolved": 0,
+   "untriggered_after_cancel": 0,
+   "wrong": 2
+  },
+  "excluded": 0,
+  "n": 4,
+  "net_r": -1.0,
+  "net_r_ci": [
+   -6.0,
+   4.0
+  ],
+  "precision": 0.5,
+  "precision_ci": [
+   0.0,
+   1.0
+  ],
+  "r_avoided": 2.0,
+  "r_missed": 3.0,
+  "small_n": true,
+  "ties": 0,
+  "total": 4,
+  "unresolved_r": 0.0
+ },
+ "caption": "Hypothetical replay, before commissions, slippage and tax",
+ "cards": {
+  "expired": {
+   "counts": {
+    "right": 3,
+    "unresolved": 0,
+    "untriggered_after_cancel": 0,
+    "wrong": 1
+   },
+   "excluded": 0,
+   "n": 4,
+   "net_r": 1.5,
+   "net_r_ci": [
+    -3.5,
+    4.0
+   ],
+   "precision": 0.75,
+   "precision_ci": [
+    0.25,
+    1.0
+   ],
+   "r_avoided": 3.0,
+   "r_missed": 1.5,
+   "small_n": true,
+   "ties": 0,
+   "total": 4,
+   "unresolved_r": 0.0
+  },
+  "invalidated": {
+   "counts": {
+    "right": 6,
+    "unresolved": 0,
+    "untriggered_after_cancel": 0,
+    "wrong": 2
+   },
+   "excluded": 0,
+   "n": 8,
+   "net_r": 3.0,
+   "net_r_ci": [
+    -2.06,
+    8.0
+   ],
+   "precision": 0.75,
+   "precision_ci": [
+    0.4969,
+    1.0
+   ],
+   "r_avoided": 6.0,
+   "r_missed": 3.0,
+   "small_n": true,
+   "ties": 0,
+   "total": 8,
+   "unresolved_r": 0.0
+  },
+  "other": {
+   "counts": {
+    "right": 0,
+    "unresolved": 0,
+    "untriggered_after_cancel": 0,
+    "wrong": 0
+   },
+   "excluded": 0,
+   "n": 0,
+   "net_r": 0.0,
+   "net_r_ci": null,
+   "precision": null,
+   "precision_ci": null,
+   "r_avoided": 0.0,
+   "r_missed": 0.0,
+   "small_n": true,
+   "ties": 0,
+   "total": 0,
+   "unresolved_r": 0.0
+  },
+  "risk_cap": {
+   "counts": {
+    "right": 0,
+    "unresolved": 0,
+    "untriggered_after_cancel": 0,
+    "wrong": 0
+   },
+   "excluded": 0,
+   "n": 0,
+   "net_r": 0.0,
+   "net_r_ci": null,
+   "precision": null,
+   "precision_ci": null,
+   "r_avoided": 0.0,
+   "r_missed": 0.0,
+   "small_n": true,
+   "ties": 0,
+   "total": 0,
+   "unresolved_r": 0.0
+  },
+  "risk_cap_fill": {
+   "counts": {
+    "right": 0,
+    "unresolved": 0,
+    "untriggered_after_cancel": 0,
+    "wrong": 0
+   },
+   "excluded": 0,
+   "n": 0,
+   "net_r": 0.0,
+   "net_r_ci": null,
+   "precision": null,
+   "precision_ci": null,
+   "r_avoided": 0.0,
+   "r_missed": 0.0,
+   "small_n": true,
+   "ties": 0,
+   "total": 0,
+   "unresolved_r": 0.0
+  }
+ },
+ "data_as_of": "2026-11-03",
+ "generated_at": "2026-11-04T12:00:00+00:00",
+ "headline": {
+  "all": {
+   "counts": {
+    "right": 9,
+    "unresolved": 0,
+    "untriggered_after_cancel": 0,
+    "wrong": 3
+   },
+   "excluded": 0,
+   "n": 12,
+   "net_r": 4.5,
+   "net_r_ci": [
+    -3.0,
+    12.0
+   ],
+   "precision": 0.75,
+   "precision_ci": [
+    0.5,
+    1.0
+   ],
+   "r_avoided": 9.0,
+   "r_missed": 4.5,
+   "small_n": false,
+   "ties": 0,
+   "total": 12,
+   "unresolved_r": 0.0
+  },
+  "without_risk_cap": {
+   "counts": {
+    "right": 9,
+    "unresolved": 0,
+    "untriggered_after_cancel": 0,
+    "wrong": 3
+   },
+   "excluded": 0,
+   "n": 12,
+   "net_r": 4.5,
+   "net_r_ci": [
+    -3.0,
+    12.0
+   ],
+   "precision": 0.75,
+   "precision_ci": [
+    0.5,
+    1.0
+   ],
+   "r_avoided": 9.0,
+   "r_missed": 4.5,
+   "small_n": false,
+   "ties": 0,
+   "total": 12,
+   "unresolved_r": 0.0
+  }
+ },
+ "out_of_scope": {
+  "manual": 0
+ },
+ "risk_cap_label": "Outcome of the skipped setup, unaffordable at the cap",
+ "rows": [
+  {
+   "badge": "WEAK",
+   "cancel_date": "2026-10-19",
+   "cap_size_pct": null,
+   "direction": "long",
+   "entry": 105.0,
+   "entry_model": "trigger",
+   "entry_source": null,
+   "excluded": null,
+   "exit_date": "2026-10-21",
+   "horizon_key": "2w",
+   "origin": "regular",
+   "outcome": "right",
+   "plan_id": "cccccccc-cccc-4ccc-8ccc-000000000011",
+   "r": -1.0,
+   "raw_reason": "invalidated",
+   "reason": "invalidated",
+   "stop": 95.0,
+   "stop_ceiling_pct": 2.0,
+   "strategy": "Fibonacci",
+   "ticker": "CPC11",
+   "tie": false,
+   "tp1": 120.0
+  },
+  {
+   "badge": "WEAK",
+   "cancel_date": "2026-10-12",
+   "cap_size_pct": null,
+   "direction": "long",
+   "entry": 105.0,
+   "entry_model": "trigger",
+   "entry_source": null,
+   "excluded": null,
+   "exit_date": "2026-10-14",
+   "horizon_key": "2w",
+   "origin": "regular",
+   "outcome": "right",
+   "plan_id": "cccccccc-cccc-4ccc-8ccc-000000000010",
+   "r": -1.0,
+   "raw_reason": "invalidated",
+   "reason": "invalidated",
+   "stop": 95.0,
+   "stop_ceiling_pct": 2.0,
+   "strategy": "Fibonacci",
+   "ticker": "CPC10",
+   "tie": false,
+   "tp1": 120.0
+  },
+  {
+   "badge": "WEAK",
+   "cancel_date": "2026-10-05",
+   "cap_size_pct": null,
+   "direction": "long",
+   "entry": 105.0,
+   "entry_model": "trigger",
+   "entry_source": null,
+   "excluded": null,
+   "exit_date": "2026-10-07",
+   "horizon_key": "2w",
+   "origin": "regular",
+   "outcome": "wrong",
+   "plan_id": "cccccccc-cccc-4ccc-8ccc-000000000009",
+   "r": 1.5,
+   "raw_reason": "expired",
+   "reason": "expired",
+   "stop": 95.0,
+   "stop_ceiling_pct": 2.0,
+   "strategy": "Fibonacci",
+   "ticker": "CPC09",
+   "tie": false,
+   "tp1": 120.0
+  },
+  {
+   "badge": "WEAK",
+   "cancel_date": "2026-09-28",
+   "cap_size_pct": null,
+   "direction": "long",
+   "entry": 105.0,
+   "entry_model": "trigger",
+   "entry_source": null,
+   "excluded": null,
+   "exit_date": "2026-09-30",
+   "horizon_key": "2w",
+   "origin": "regular",
+   "outcome": "right",
+   "plan_id": "cccccccc-cccc-4ccc-8ccc-000000000008",
+   "r": -1.0,
+   "raw_reason": "invalidated",
+   "reason": "invalidated",
+   "stop": 95.0,
+   "stop_ceiling_pct": 2.0,
+   "strategy": "Fibonacci",
+   "ticker": "CPC08",
+   "tie": false,
+   "tp1": 120.0
+  },
+  {
+   "badge": "WEAK",
+   "cancel_date": "2026-09-21",
+   "cap_size_pct": null,
+   "direction": "long",
+   "entry": 105.0,
+   "entry_model": "trigger",
+   "entry_source": null,
+   "excluded": null,
+   "exit_date": "2026-09-23",
+   "horizon_key": "2w",
+   "origin": "regular",
+   "outcome": "right",
+   "plan_id": "cccccccc-cccc-4ccc-8ccc-000000000007",
+   "r": -1.0,
+   "raw_reason": "invalidated",
+   "reason": "invalidated",
+   "stop": 95.0,
+   "stop_ceiling_pct": 2.0,
+   "strategy": "Fibonacci",
+   "ticker": "CPC07",
+   "tie": false,
+   "tp1": 120.0
+  },
+  {
+   "badge": "WEAK",
+   "cancel_date": "2026-09-14",
+   "cap_size_pct": null,
+   "direction": "long",
+   "entry": 105.0,
+   "entry_model": "trigger",
+   "entry_source": null,
+   "excluded": null,
+   "exit_date": "2026-09-16",
+   "horizon_key": "2w",
+   "origin": "regular",
+   "outcome": "right",
+   "plan_id": "cccccccc-cccc-4ccc-8ccc-000000000006",
+   "r": -1.0,
+   "raw_reason": "expired",
+   "reason": "expired",
+   "stop": 95.0,
+   "stop_ceiling_pct": 2.0,
+   "strategy": "Fibonacci",
+   "ticker": "CPC06",
+   "tie": false,
+   "tp1": 120.0
+  },
+  {
+   "badge": "WEAK",
+   "cancel_date": "2026-09-07",
+   "cap_size_pct": null,
+   "direction": "long",
+   "entry": 105.0,
+   "entry_model": "trigger",
+   "entry_source": null,
+   "excluded": null,
+   "exit_date": "2026-09-09",
+   "horizon_key": "2w",
+   "origin": "regular",
+   "outcome": "wrong",
+   "plan_id": "cccccccc-cccc-4ccc-8ccc-000000000005",
+   "r": 1.5,
+   "raw_reason": "invalidated",
+   "reason": "invalidated",
+   "stop": 95.0,
+   "stop_ceiling_pct": 2.0,
+   "strategy": "Fibonacci",
+   "ticker": "CPC05",
+   "tie": false,
+   "tp1": 120.0
+  },
+  {
+   "badge": "WEAK",
+   "cancel_date": "2026-08-31",
+   "cap_size_pct": null,
+   "direction": "long",
+   "entry": 105.0,
+   "entry_model": "trigger",
+   "entry_source": null,
+   "excluded": null,
+   "exit_date": "2026-09-02",
+   "horizon_key": "2w",
+   "origin": "regular",
+   "outcome": "right",
+   "plan_id": "cccccccc-cccc-4ccc-8ccc-000000000004",
+   "r": -1.0,
+   "raw_reason": "invalidated",
+   "reason": "invalidated",
+   "stop": 95.0,
+   "stop_ceiling_pct": 2.0,
+   "strategy": "Fibonacci",
+   "ticker": "CPC04",
+   "tie": false,
+   "tp1": 120.0
+  },
+  {
+   "badge": "WEAK",
+   "cancel_date": "2026-08-24",
+   "cap_size_pct": null,
+   "direction": "long",
+   "entry": 105.0,
+   "entry_model": "trigger",
+   "entry_source": null,
+   "excluded": null,
+   "exit_date": "2026-08-26",
+   "horizon_key": "2w",
+   "origin": "regular",
+   "outcome": "right",
+   "plan_id": "cccccccc-cccc-4ccc-8ccc-000000000003",
+   "r": -1.0,
+   "raw_reason": "expired",
+   "reason": "expired",
+   "stop": 95.0,
+   "stop_ceiling_pct": 2.0,
+   "strategy": "Fibonacci",
+   "ticker": "CPC03",
+   "tie": false,
+   "tp1": 120.0
+  },
+  {
+   "badge": "WEAK",
+   "cancel_date": "2026-08-17",
+   "cap_size_pct": null,
+   "direction": "long",
+   "entry": 105.0,
+   "entry_model": "trigger",
+   "entry_source": null,
+   "excluded": null,
+   "exit_date": "2026-08-19",
+   "horizon_key": "2w",
+   "origin": "regular",
+   "outcome": "right",
+   "plan_id": "cccccccc-cccc-4ccc-8ccc-000000000002",
+   "r": -1.0,
+   "raw_reason": "invalidated",
+   "reason": "invalidated",
+   "stop": 95.0,
+   "stop_ceiling_pct": 2.0,
+   "strategy": "Fibonacci",
+   "ticker": "CPC02",
+   "tie": false,
+   "tp1": 120.0
+  },
+  {
+   "badge": "WEAK",
+   "cancel_date": "2026-08-10",
+   "cap_size_pct": null,
+   "direction": "long",
+   "entry": 105.0,
+   "entry_model": "trigger",
+   "entry_source": null,
+   "excluded": null,
+   "exit_date": "2026-08-12",
+   "horizon_key": "2w",
+   "origin": "regular",
+   "outcome": "wrong",
+   "plan_id": "cccccccc-cccc-4ccc-8ccc-000000000001",
+   "r": 1.5,
+   "raw_reason": "invalidated",
+   "reason": "invalidated",
+   "stop": 95.0,
+   "stop_ceiling_pct": 2.0,
+   "strategy": "Fibonacci",
+   "ticker": "CPC01",
+   "tie": false,
+   "tp1": 120.0
+  },
+  {
+   "badge": "WEAK",
+   "cancel_date": "2026-08-03",
+   "cap_size_pct": null,
+   "direction": "long",
+   "entry": 105.0,
+   "entry_model": "trigger",
+   "entry_source": null,
+   "excluded": null,
+   "exit_date": "2026-08-05",
+   "horizon_key": "2w",
+   "origin": "regular",
+   "outcome": "right",
+   "plan_id": "cccccccc-cccc-4ccc-8ccc-000000000000",
+   "r": -1.0,
+   "raw_reason": "expired",
+   "reason": "expired",
+   "stop": 95.0,
+   "stop_ceiling_pct": 2.0,
+   "strategy": "Fibonacci",
+   "ticker": "CPC00",
+   "tie": false,
+   "tp1": 120.0
+  }
+ ],
+ "rule_changes": [
+  {
+   "date": "2026-09-28",
+   "label": "v104 structural stops and stop-ceiling scope"
+  },
+  {
+   "date": "2026-10-14",
+   "label": "v139 stored stop ceiling"
+  }
+ ],
+ "small_n_threshold": 10,
+ "splits": {
+  "direction": {
+   "long": {
+    "counts": {
+     "right": 9,
+     "unresolved": 0,
+     "untriggered_after_cancel": 0,
+     "wrong": 3
+    },
+    "excluded": 0,
+    "n": 12,
+    "net_r": 4.5,
+    "net_r_ci": [
+     -3.0,
+     12.0
+    ],
+    "precision": 0.75,
+    "precision_ci": [
+     0.5,
+     1.0
+    ],
+    "r_avoided": 9.0,
+    "r_missed": 4.5,
+    "small_n": false,
+    "ties": 0,
+    "total": 12,
+    "unresolved_r": 0.0
+   }
+  },
+  "horizon": {
+   "2w": {
+    "counts": {
+     "right": 9,
+     "unresolved": 0,
+     "untriggered_after_cancel": 0,
+     "wrong": 3
+    },
+    "excluded": 0,
+    "n": 12,
+    "net_r": 4.5,
+    "net_r_ci": [
+     -3.0,
+     12.0
+    ],
+    "precision": 0.75,
+    "precision_ci": [
+     0.5,
+     1.0
+    ],
+    "r_avoided": 9.0,
+    "r_missed": 4.5,
+    "small_n": false,
+    "ties": 0,
+    "total": 12,
+    "unresolved_r": 0.0
+   }
+  },
+  "origin": {
+   "regular": {
+    "counts": {
+     "right": 9,
+     "unresolved": 0,
+     "untriggered_after_cancel": 0,
+     "wrong": 3
+    },
+    "excluded": 0,
+    "n": 12,
+    "net_r": 4.5,
+    "net_r_ci": [
+     -3.0,
+     12.0
+    ],
+    "precision": 0.75,
+    "precision_ci": [
+     0.5,
+     1.0
+    ],
+    "r_avoided": 9.0,
+    "r_missed": 4.5,
+    "small_n": false,
+    "ties": 0,
+    "total": 12,
+    "unresolved_r": 0.0
+   }
+  }
+ },
+ "tp1_note": "A TP1 hit counts the full target R with no partial exit; the bot does not bank winners in full.",
+ "window": {
+  "first": "2026-08-03",
+  "last": "2026-10-19"
+ }
+}
