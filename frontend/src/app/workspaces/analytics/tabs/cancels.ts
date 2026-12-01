@@ -18,14 +18,7 @@ import { CancelsTable } from '../../cancels/cancels-table';
   selector: 'sb-cancels-tab',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Async, Button, Panel, CancelsSummary, CancelsTable],
-  styles: `
-    :host { display: block; min-width: 0; }
-    sb-async { display: grid; gap: var(--space-14); }
-    .filter-line {
-      display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-8);
-      margin: 0 0 var(--space-8); font-size: var(--text-body);
-    }
-  `,
+  styleUrl: './cancels.component.scss',
   template: `
     <sb-async [loading]="async().loading" [error]="async().error" [empty]="async().empty"
       [staleAsOf]="async().staleAsOf" emptyReason="measured-zero" emptyTitle="Nothing to replay"

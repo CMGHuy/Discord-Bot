@@ -57,6 +57,7 @@ export function sparklinePath(points: readonly number[]): string {
 @Component({
   selector: 'sb-sparkline',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[style.--chart-stroke-thin]': 'chartStrokeThin' },
   imports: [DrawIn],
   template: `
     @if (path(); as d) {
@@ -71,28 +72,10 @@ export function sparklinePath(points: readonly number[]): string {
       </svg>
     }
   `,
-  styles: `
-    /* Block, not inline-block: an inline box sits on the text baseline and
-       the line keeps descender room under it, so the line rode ~2px above
-       the middle of its table row (layout audit vcenter, 2026-10-23). */
-    :host { display: block; width: 100%; height: 24px; }
-    svg { display: block; width: 100%; height: 100%; overflow: visible; }
-    path {
-      fill: none;
-      /* Flat or unknown: use a quieter ink for a trend inside a tile. */
-      stroke: var(--text-muted);
-      stroke-width: ${SVG_CHART_TOKENS.strokeWidthThin};
-      stroke-linejoin: round;
-      stroke-linecap: round;
-      /* The line is scaled non-uniformly by preserveAspectRatio, which would
-         otherwise stretch the stroke with it. */
-      vector-effect: non-scaling-stroke;
-    }
-    .pos { stroke: var(${SVG_CHART_TOKENS.pos}); }
-    .neg { stroke: var(${SVG_CHART_TOKENS.neg}); }
-  `,
+  styleUrl: './sparkline.component.scss',
 })
 export class Sparkline {
+  protected readonly chartStrokeThin = SVG_CHART_TOKENS.strokeWidthThin;
   readonly points = input.required<readonly number[]>();
   /** Named for assistive technology — "Equity, last 30 days". */
   readonly label = input('Trend');

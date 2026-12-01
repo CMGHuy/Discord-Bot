@@ -48,29 +48,7 @@ import { ABSENT } from './format';
       }
     </span>
   `,
-  styles: `
-    .conf {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-4);
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
-      font-size: var(--text-table);
-      white-space: nowrap;
-    }
-    .badge { font-weight: 500; }
-    .score { color: var(--text-secondary); }
-    /* Spacing in the text, not a margin -- Angular strips whitespace between
-       elements, and textContent is what a screen reader reads out. */
-    .sep { color: var(--text-muted); white-space: pre; }
-    .absent { color: var(--text-muted); }
-
-    .q1 { color: var(--quality-1); }
-    .q2 { color: var(--quality-2); }
-    .q3 { color: var(--quality-3); }
-    .q4 { color: var(--quality-4); }
-    .q5 { color: var(--quality-5); }
-  `,
+  styleUrl: './confidence-cell.component.scss',
 })
 export class ConfidenceCell {
   readonly level = input<number | null>(null);

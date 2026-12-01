@@ -4,10 +4,10 @@ import { join } from 'node:path';
 /**
  * The TypeScript half of the token resolver pair (spec v167 § 1).
  *
- * Tier 1 (palette.css) holds raw colours; tier 2 and tier 3 (tokens.css) refer
+ * Tier 1 (_palette.scss) holds raw colours; tier 2 and tier 3 (_tokens.scss) refer
  * to them through var(). A spec that needs a token's literal value -- contrast,
  * chart palette, chart theme -- asks this module, never a private regexp over
- * tokens.css, which stops matching the moment a token becomes a var().
+ * _tokens.scss, which stops matching the moment a token becomes a var().
  *
  * scripts/dev/dump_tokens.py is the Python half. The rules are identical, line
  * for line: comments stripped; only top-level `:root { }` blocks read (every
@@ -21,7 +21,7 @@ import { join } from 'node:path';
  * Files are read from `process.cwd()` (= frontend/ under `ng test`), never
  * `import.meta.url` or `?raw`: see test-setup.ts for why both fail here.
  */
-export const STYLE_FILES = ['src/styles/palette.css', 'src/styles/tokens.css'] as const;
+export const STYLE_FILES = ['src/styles/_palette.scss', 'src/styles/_tokens.scss'] as const;
 
 /** Relative to `process.cwd()`, which `ng test` sets to frontend/. */
 export const FIXTURE_PATH = '../tests/charts/resolved_tokens.json';
@@ -102,7 +102,7 @@ function sortedByKey(tokens: Record<string, string>): Record<string, string> {
 
 let memo: Record<string, string> | undefined;
 
-/** palette.css then tokens.css, resolved; read once per worker. */
+/** _palette.scss then _tokens.scss, resolved; read once per worker. */
 export function resolvedTokens(): Record<string, string> {
   if (!memo) {
     const declared: Record<string, string> = {};

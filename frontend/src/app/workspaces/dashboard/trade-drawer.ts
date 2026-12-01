@@ -154,64 +154,7 @@ export function tradeDrawerFields(row: TradeRow, currency: string, nowMs: number
       </div>
     </sb-drawer>
   `,
-  styles: `
-    /* v195 §1.4: entry, stop, targets and size are order figures and never
-       shrink below the 14px body step, in either density. Every field reads
-       --text-table; display: contents still passes custom properties down. */
-    :host { display: contents; --text-table: var(--text-body); }
-    .paper-marker-row { display: inline-flex; align-items: center; gap: var(--space-4); }
-    .paper-marker {
-      padding: 0 var(--space-6);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--chip-radius);
-      color: var(--text-secondary);
-      font-size: var(--text-chip);
-      letter-spacing: .04em;
-      text-transform: uppercase;
-      white-space: nowrap;
-    }
-    .fields { display: grid; gap: var(--space-6); margin: 0; }
-    /* Label and value at two faces (UI and numeric) on one line: baseline,
-       never centre (spec §3.4). */
-    .field {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: var(--space-10);
-      min-width: 0;
-    }
-    /* Meaning carried by colour: risk levels red, targets green, the setup
-       (strategy, horizon) in the accent; rows get a faint raised surface. */
-    .field { padding: var(--space-4) var(--space-8); border-radius: var(--radius-sm); background: var(--surface-raised); border-left: 2px solid transparent; }
-    .field[data-field='stop'], .field[data-field='working_stop'] { border-left-color: var(--neg); }
-    .field[data-field='stop'] dd, .field[data-field='working_stop'] dd { color: var(--neg); }
-    .field[data-field='tp1'], .field[data-field='tp2'] { border-left-color: var(--pos); }
-    .field[data-field='tp1'] dd, .field[data-field='tp2'] dd { color: var(--pos); }
-    .field[data-field='entry'], .field[data-field='trigger'], .field[data-field='rr'] { border-left-color: var(--accent); }
-    .field[data-field='entry'] dd, .field[data-field='trigger'] dd { color: var(--accent); }
-    .field[data-field='strategy'] dd, .field[data-field='horizon'] dd { color: var(--accent); }
-    .field[data-field='direction'] dd.long { color: var(--pos); font-weight: 600; }
-    .field[data-field='direction'] dd.short { color: var(--neg); font-weight: 600; }
-    dd.pos { color: var(--pos); }
-    dd.neg { color: var(--neg); }
-    dt { color: var(--text-secondary); font-size: var(--text-table); }
-    dd { margin: 0; min-width: 0; font-size: var(--text-table); text-align: right; overflow-wrap: anywhere; }
-    .drawer-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-10);
-      margin-top: var(--space-14);
-      padding-top: var(--space-10);
-      border-top: 1px solid var(--border);
-    }
-    /* RowActions opens towards its left: keep its trigger at the right edge
-       so the menu stays inside the drawer, including when the line wraps. */
-    sb-row-actions { margin-left: auto; }
-    .full-trade { color: var(--accent); font-size: var(--text-table); text-decoration: none; }
-    .full-trade:hover { text-decoration: underline; }
-  `,
+  styleUrl: './trade-drawer.component.scss',
 })
 export class TradeDrawer {
   readonly row = input.required<TradeRow>();

@@ -11,7 +11,7 @@ import {
  * resolve-token.ts and scripts/dev/dump_tokens.py read bare `:root` blocks
  * only, so they always answer Graphite -- which is what the jsdom fixture
  * and the Discord chart parity need. This helper layers the one
- * `:root[data-theme="navy"]` block of tokens.css over those `:root` blocks
+ * `:root[data-theme="navy"]` block of _tokens.scss over those `:root` blocks
  * and resolves again, for the specs that must measure Navy (contrast,
  * tokens, the cold-load copy). Never fold this into resolve-token.ts: its
  * Python twin would have to learn the theme too, and the Discord PNGs would
@@ -24,9 +24,9 @@ export const TOKEN_THEMES: readonly TokenTheme[] = ['graphite', 'navy'];
 export const NAVY_SELECTOR = ':root[data-theme="navy"]';
 
 /**
- * The tokens the Navy block re-points, in tokens.css order: the ground and
+ * The tokens the Navy block re-points, in _tokens.scss order: the ground and
  * ink (v225), then the accent, the control border and P&L (v240 §1). Every
- * other token is shared by both themes (tokens.css header).
+ * other token is shared by both themes (_tokens.scss header).
  */
 export const NAVY_TOKENS: readonly string[] = [
   '--bg', '--surface', '--surface-raised', '--surface-overlay', '--overlay-dim',

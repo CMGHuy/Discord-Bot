@@ -45,15 +45,7 @@ export function entryTypeWord(entryType: string | null, direction: string | null
       <p class="paper-line muted">{{ paperLine }}</p>
     </sb-panel>
   `,
-  styles: `
-    :host { display: block; }
-    dl { display: grid; gap: var(--space-6); }
-    dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-10); }
-    dt, dd { font-size: var(--text-table); }
-    dt { color: var(--text-secondary); }
-    dd { text-align: right; }
-    .paper-line { margin-top: var(--space-10); font-size: var(--text-table); line-height: 1.6; }
-  `,
+  styleUrl: './levels-block.component.scss',
 })
 export class LevelsBlock {
   readonly direction = input<string | null>(null);

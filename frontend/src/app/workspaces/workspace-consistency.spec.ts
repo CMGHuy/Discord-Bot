@@ -13,7 +13,13 @@ function workspaceSources(): { name: string; path: string; source: string }[] {
     for (const file of readdirSync(join(ROOT, dir.name))) {
       if (!file.endsWith('.ts') || file.endsWith('.spec.ts') || file.endsWith('.routes.ts')) continue;
       const path = join(ROOT, dir.name, file);
-      out.push({ name: `${dir.name}/${file}`, path, source: readFileSync(path, 'utf8') });
+      const base = file.slice(0, -'.ts'.length);
+      // v252: and the .component.scss files beside it, so the style checks
+      // below (metric grids, compact rows) still read the moved styles.
+      const own = readdirSync(join(ROOT, dir.name))
+        .filter((f) => f.startsWith(`${base}.`) && f.endsWith('.component.scss'))
+        .map((f) => readFileSync(join(ROOT, dir.name, f), 'utf8'));
+      out.push({ name: `${dir.name}/${file}`, path, source: [readFileSync(path, 'utf8'), ...own].join('\n') });
     }
   }
   return out;
@@ -21,9 +27,26 @@ function workspaceSources(): { name: string; path: string; source: string }[] {
 
 const SOURCES = workspaceSources();
 
+/**
+ * The selector of the rule that holds line `i`: the line's own `selector {`
+ * when a rule sits on one line, else the nearest earlier line that opens a
+ * block (a .component.scss declares one property per line).
+ */
+function ruleOwner(lines: string[], i: number): string {
+  const own = /^\s*([^{}]+?)\s*\{/.exec(lines[i]);
+  if (own) return own[1];
+  for (let j = i - 1; j >= 0; j--) {
+    const opens = /^\s*([^{}]+?)\s*\{\s*$/.exec(lines[j]);
+    if (opens) return opens[1];
+  }
+  return '';
+}
+
 describe('workspace consistency (v85)', () => {
   it('finds workspace sources at all', () => {
     expect(SOURCES.length).toBeGreaterThan(0);
+    // v252: the styles are read too, wherever they live.
+    expect(SOURCES.filter((s) => /display:\s*(grid|flex)/.test(s.source)).length).toBeGreaterThan(28);
   });
 
   it('writes no h1 of its own — sb-page renders the one heading (D4, v195)', () => {
@@ -61,9 +84,9 @@ describe('workspace consistency (v85)', () => {
       // grid-template-areas at fixed container widths, and its cards' two-column
       // `dl` only exists at >= 640px; neither is a metric grid.
       .filter((s) => /grid-template-columns:\s*repeat\(\s*\d/.test(s.source)
-        && !/\.week, \.weekhead|\.grid \{[\s\S]*weekday/.test(s.source)
-        && s.source.split('\n').some((line) => /grid-template-columns:\s*repeat\(\s*\d/.test(line)
-          && !/^\s*(\.card-grid|dl) \{/.test(line)))
+        && !/\.week,\s*\.weekhead|\.grid \{[\s\S]*weekday/.test(s.source)
+        && s.source.split('\n').some((line, i, lines) => /grid-template-columns:\s*repeat\(\s*\d/.test(line)
+          && !/^(\.card-grid|dl)$/.test(ruleOwner(lines, i))))
       .map((s) => s.name);
     expect(offenders).toEqual([]);
   });

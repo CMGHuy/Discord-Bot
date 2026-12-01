@@ -73,7 +73,7 @@ function noPriceYet(r: StatusCellRow): boolean {
  * § 1d); the arithmetic still arrives on the row.
  *
  * The colour comes from `progress_band` naming a pair of tokens, never from a
- * hex on the wire, so a repaint is a change to tokens.css and not to the API.
+ * hex on the wire, so a repaint is a change to _tokens.scss and not to the API.
  *
  * Degraded states reuse `StatusIndicator` rather than reimplementing a chip.
  * There is one definition of what an ACTIVE pill looks like and this is not
@@ -147,71 +147,7 @@ export const STATUS_STALE_HINT = "This position's price could not be freshly fet
       </span>
     }
   `,
-  styles: `
-    .cell { display: inline-flex; align-items: baseline; gap: var(--space-6); }
-    /* The hint + reason cell wraps; the bar cell (dot, track, percentage) never does. */
-    .cell.no-bar { flex-wrap: wrap; }
-
-    .track {
-      position: relative;
-      align-self: center;
-      width: 72px;
-      height: 4px;
-      border-radius: var(--pill-radius);
-      background: var(--surface-raised);
-      overflow: hidden;
-    }
-    .fill {
-      display: block;
-      height: 100%;
-      transition: width var(--dur-base) var(--ease-out);
-    }
-    /* The band names which pair to interpolate between; the pair itself lives
-       in tokens.css. Neutral is flat -- a gradient with nowhere to go reads as
-       a gradient that failed to load. */
-    .fill.toward_target { background: linear-gradient(90deg, var(--text-muted), var(--pos)); }
-    .fill.toward_stop   { background: linear-gradient(90deg, var(--neg), var(--text-muted)); }
-    .fill.neutral       { background: var(--text-muted); }
-
-    .tick {
-      position: absolute;
-      top: -2px;
-      width: 1px;
-      height: 8px;
-      background: var(--text-secondary);
-      transform: translateX(-0.5px);
-    }
-
-    .dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      flex: none;
-      background: currentColor;
-      animation-name: sb-pulse-blink;
-      animation-timing-function: ease-in-out;
-      animation-iteration-count: infinite;
-    }
-    .dot.toward_target { color: var(--pos); }
-    .dot.toward_stop   { color: var(--neg); }
-    .dot.neutral       { color: var(--text-muted); }
-    .dot[data-still] { animation: none; }
-
-
-    /* Motion = Off steadies the dot and the fill: styles/motion.css. */
-
-    .end { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-chip); }
-    .end.neg { color: var(--neg); }
-    .end.pos { color: var(--pos); }
-    .pct { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-table); color: var(--text-secondary); }
-    .hint { font-size: var(--text-chip); color: var(--text-muted); }
-    .reason { font-size: var(--text-micro); color: var(--text-muted); }
-    /* --warn is the design system's designated token for stale data (see
-       tokens.css's own legend) -- distinct from the plain --text-faint
-       "no price" hint, because this bar DID get a number, just not
-       necessarily a live one. */
-    .hint.stale { color: var(--warn); }
-  `,
+  styleUrl: './status-cell.component.scss',
 })
 export class StatusCell {
   readonly row = input.required<StatusCellRow>();

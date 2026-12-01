@@ -11,6 +11,7 @@ import { installDialogPolyfill } from '../testing/dialog-polyfill';
 import { Button } from './button';
 import { ConfirmDialog } from './confirm-dialog';
 import { Page } from './page';
+import { componentCss, ruleBody } from './testing/component-css';
 
 @Component({
   imports: [Page],
@@ -75,7 +76,8 @@ class WithDestructive {
   }
 }
 
-const pageSource = () => readFileSync(join(process.cwd(), 'src/app/ui/page.ts'), 'utf8');
+/** v252: the page's compiled CSS, wherever it lives. */
+const pageCss = componentCss('app/ui/page.ts');
 
 describe('sb-page (v195 Phase 4)', () => {
   beforeAll(() => installDialogPolyfill());
@@ -154,19 +156,18 @@ describe('sb-page (v195 Phase 4)', () => {
       expect(page.querySelector(`.${name}`)!.matches(':empty'), name).toBe(true);
     }
     expect(page.querySelector('.primary')!.matches(':empty')).toBe(false);
-    expect(pageSource()).toContain('.slot:empty { display: none; }');
+    expect(ruleBody(pageCss, '.slot:empty')).toBe('display: none;');
   });
 
   it('opts into two secondary columns on a landscape tablet (640px+) only when asked', () => {
     const source = readFileSync(join(process.cwd(), 'src/app/ui/page.ts'), 'utf8');
     expect(source).toContain("'[class.secondary-tablet]': 'secondaryFromTablet()'");
-    expect(source).toMatch(/@media \(min-width: 640px\) and \(orientation: landscape\) \{\s*:host\(\.secondary-tablet\) \.secondary \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/);
+    expect(pageCss).toMatch(/@media \(min-width: 640px\) and \(orientation: landscape\) \{\s*:host\(\.secondary-tablet\) \.secondary \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);\s*\}/);
   });
 
   it('lays the secondary grid out in two columns from lg (1440px) and one below', () => {
-    const source = pageSource();
-    expect(source).toMatch(/\.secondary \{[^}]*grid-template-columns: minmax\(0, 1fr\);/);
-    expect(source).toMatch(/@media \(min-width: 1440px\) \{\s*\.secondary \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/);
+    expect(pageCss).toMatch(/\.secondary \{[^}]*grid-template-columns: minmax\(0, 1fr\);/);
+    expect(pageCss).toMatch(/@media \(min-width: 1440px\) \{\s*\.secondary \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);\s*\}/);
   });
 
   it('keeps a destructive action in the header and opens the confirm dialog from it', async () => {
@@ -205,7 +206,7 @@ describe('sb-page (v195 Phase 4)', () => {
   });
 
   it('paints no surface of its own: the panels inside it do', () => {
-    const styles = pageSource().slice(pageSource().indexOf('styles:'));
-    expect(styles).not.toMatch(/background|box-shadow|border:/);
+    expect(pageCss).toContain('.slot:empty');
+    expect(pageCss).not.toMatch(/background|box-shadow|border:/);
   });
 });

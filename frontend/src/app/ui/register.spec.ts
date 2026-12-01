@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { callSites } from './testing/call-sites';
 import { resolveToken } from './testing/resolve-token';
 
-const GLOBAL = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
+const GLOBAL = readFileSync(join(process.cwd(), 'src/styles.scss'), 'utf8');
 
 const rule = (name: string) => GLOBAL.match(new RegExp(`\\.${name}\\s*\\{[^}]*\\}`, 's'))?.[0] ?? '';
 

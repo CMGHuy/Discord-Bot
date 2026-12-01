@@ -56,36 +56,7 @@ function controlName(field: FieldContext | null, label: string | null, ariaLabel
       </select>
     </label>
   `,
-  styles: `
-    .field { display: inline-flex; flex-direction: column; gap: var(--space-4); }
-    /* v246: inside an sb-field the control is block-level, so a width of
-       100% (below 640px) resolves against the field, not its own content. */
-    :host(.in-field) { display: block; min-width: 0; }
-    :host(.in-field) .field { display: flex; }
-    /* v80 D4: a hairline field; the caption is the global .sb-label.
-       --text-control is 16px on touch, the size below which a phone zooms
-       into a focused field. v195 Phase 2: the panel is the flat --surface
-       now, so the field sits one step down on the --bg well, behind the
-       control border (v240, 3:1 in Navy), and its edge brightens on hover. */
-    select {
-      height: var(--control-h);
-      /* The field's size token (ui/field.ts); native width standalone. */
-      width: var(--sb-control-w, auto);
-      max-width: 100%;
-      padding: 0 var(--space-8);
-      background: var(--bg);
-      border: 1px solid var(--control-border);
-      border-radius: var(--control-radius);
-      color: var(--text);
-      font: inherit;
-      font-size: var(--text-control);
-      transition: border-color var(--transition);
-    }
-    select:hover:not(:disabled) { border-color: var(--text-muted); }
-    select:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
-    /* Opacity, not the divider-only grey (contrast.spec.ts). */
-    select:disabled { opacity: 0.45; }
-  `,
+  styleUrl: './form-controls.select.component.scss',
 })
 export class Select {
   readonly value = model<string>('');
@@ -128,35 +99,7 @@ export class Select {
       />
     </label>
   `,
-  styles: `
-    :host { min-width: 0; }
-    /* max-width + min-width: 0: in a narrow grid cell (the filter bar's two
-       columns at 390) the field shrinks to the cell instead of keeping the
-       native 20-character input width and running past the panel. */
-    .field { display: inline-flex; flex-direction: column; gap: var(--space-4); max-width: 100%; }
-    /* v246: see sb-select above. */
-    :host(.in-field) { display: block; min-width: 0; }
-    :host(.in-field) .field { display: flex; }
-    /* Same field as sb-select above (v80 D4). */
-    input {
-      min-width: 0;
-      height: var(--control-h);
-      /* The field's size token (ui/field.ts); native width standalone. */
-      width: var(--sb-control-w, auto);
-      padding: 0 var(--space-8);
-      background: var(--bg);
-      border: 1px solid var(--control-border);
-      border-radius: var(--control-radius);
-      color: var(--text);
-      font: inherit;
-      font-size: var(--text-control);
-      transition: border-color var(--transition);
-    }
-    input::placeholder { color: var(--text-muted); }
-    input:hover:not(:disabled) { border-color: var(--text-muted); }
-    input:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
-    input:disabled { opacity: 0.45; }
-  `,
+  styleUrl: './form-controls.text-input.component.scss',
 })
 export class TextInput {
   readonly value = model<string>('');
@@ -223,25 +166,7 @@ export class TextInput {
       </span>
     </label>
   `,
-  styles: `
-    .field {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-6);
-      font-size: var(--text-table);
-      color: var(--text);
-      cursor: pointer;
-    }
-    /* Label above, control below -- the same two bands sb-select and
-       sb-text-input have, so a checkbox can share a row with them. */
-    .stacked { flex-direction: column; align-items: flex-start; gap: var(--space-4); }
-    /* .top-label's typography is the global .sb-label (v80 D3). */
-    /* The control band. Height matched to every other control so the row
-       aligns on the box, not on the caption's text. */
-    .box { display: inline-flex; align-items: center; gap: var(--space-6); height: var(--control-h); min-width: var(--hit-min); }
-    .field:has(input:disabled) { opacity: 0.45; cursor: default; }
-    input { accent-color: var(--accent); }
-  `,
+  styleUrl: './form-controls.checkbox.component.scss',
 })
 export class Checkbox {
   readonly checked = model(false);

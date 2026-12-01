@@ -1,0 +1,92 @@
+:host {
+  display: block;
+}
+.feed {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-8);
+}
+.event {
+  display: block;
+}
+/* Mixed text faces share a baseline; glyphs centre independently.
+   --control-h reaches 44px on touch devices and below 1024px. */
+.event-hit {
+  display: grid;
+  grid-template-columns: auto auto auto 1fr auto;
+  align-items: baseline;
+  /* The text row sits in the middle of the 44px target, so the centred
+     icon and the baseline-aligned text share one line. */
+  align-content: center;
+  gap: var(--space-8);
+  width: 100%;
+  min-height: var(--control-h);
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-table);
+  text-align: left;
+  cursor: pointer;
+}
+.event-hit sb-icon {
+  align-self: center;
+}
+.event-hit:hover .ticker {
+  text-decoration: underline;
+}
+.event-hit:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+/* Neutral on purpose (2026-09-14): the icon's SHAPE is the status now
+   (pending/opened/partial/closed/cancelled -- see icon.ts's
+   STATUS_ICON), not a kind-coloured up/down arrow. Colour stays out of
+   it so this cannot drift back into implying win/loss, which a plan
+   simply having opened or closed is not. */
+sb-icon {
+  color: var(--text-muted);
+  cursor: inherit;
+}
+.ticker {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  font-weight: 600;
+}
+/* 1fr with no min-width: 0 is a min-content floor -- a long detail string
+   widens the row instead of ellipsising inside it (v95 A4). */
+.detail {
+  color: var(--text-secondary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.detail.pos {
+  color: var(--pos);
+}
+.detail.neg {
+  color: var(--neg);
+}
+.at {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-chip);
+}
+.all-link {
+  color: var(--accent);
+  font-size: var(--text-table);
+  text-decoration: none;
+}
+.all-link:hover {
+  text-decoration: underline;
+}

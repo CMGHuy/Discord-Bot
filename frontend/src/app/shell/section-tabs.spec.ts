@@ -7,6 +7,7 @@ import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { allSources } from '../ui/testing/all-sources';
+import { componentCss } from '../ui/testing/component-css';
 import { NAV_ENTRIES, NavEntry, NavSection } from './nav';
 import { SectionTabs } from './section-tabs';
 
@@ -14,6 +15,7 @@ import { SectionTabs } from './section-tabs';
 class Blank {}
 
 const SOURCE = readFileSync(join(process.cwd(), 'src/app/shell/section-tabs.ts'), 'utf8');
+const SOURCE_CSS = componentCss('app/shell/section-tabs.ts');
 const entry = (path: string) => NAV_ENTRIES.find((candidate) => candidate.path === path)!;
 const section = (path: string) => NAV_ENTRIES.flatMap((e) => e.sections ?? []).find((s) => s.path === path)!;
 
@@ -72,11 +74,11 @@ describe('SectionTabs (sb-section-tabs, v202 §1)', () => {
   });
 
   it("grows each segment to the hit size and reuses sb-segmented's tokens, no literal colour", () => {
-    expect(SOURCE).toMatch(/\.segment \{[^}]*min-height: var\(--control-h\)/);
-    expect(SOURCE).toMatch(/\.segment \{[^}]*min-width: var\(--hit-min\)/);
-    expect(SOURCE).toMatch(/\.current \{[^}]*background: var\(--accent-soft\)/);
-    expect(SOURCE).toMatch(/\.track \{[^}]*overflow-x: auto/);
-    expect(SOURCE).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
+    expect(SOURCE_CSS).toMatch(/\.segment \{[^}]*min-height: var\(--control-h\)/);
+    expect(SOURCE_CSS).toMatch(/\.segment \{[^}]*min-width: var\(--hit-min\)/);
+    expect(SOURCE_CSS).toMatch(/\.current \{[^}]*background: var\(--accent-soft\)/);
+    expect(SOURCE_CSS).toMatch(/\.track \{[^}]*overflow-x: auto/);
+    expect(`${SOURCE}\n${SOURCE_CSS}`).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
   });
 
   it('is drawn by the shell alone: no workspace renders it', () => {

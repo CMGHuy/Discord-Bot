@@ -1,0 +1,120 @@
+@use 'sb' as *;
+
+/* Structural only -- exists so sbFocusTrap has one element to own, not
+   a layout box. Everything inside lays out exactly as if it were still
+   a direct child of dialog. */
+.drawer-content {
+  display: contents;
+}
+
+.drawer {
+  width: min(480px, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0 0 0 auto;
+  padding: 0;
+  color: var(--text);
+}
+/* The body is the scroller: the dialog is a column that never scrolls
+   itself, so the header stays put and `.body` gets a bounded height.
+   Without this `.body` grew to its content, the dialog scrolled instead,
+   and the phone sheet's `overscroll-behavior: contain` on `.body` (a
+   scroll container that never overflowed) swallowed the scroll before it
+   reached the dialog -- a long day on the Calendar could not be scrolled.
+   `[open]` keeps a closed dialog display:none. */
+.drawer[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.drawer::backdrop {
+  background: var(--scrim);
+}
+/* elev-overlay's border-radius and 4-sided border assume a panel that
+ * floats clear of the viewport on every edge. This one doesn't -- right,
+ * top and bottom sit flush against the screen, so rounding those corners
+ * would curve them away from the actual corners and show the scrim
+ * through the gap. Only the left edge is a real boundary against the
+ * page behind it, so that is the only side that keeps a border. */
+.drawer.elev-overlay {
+  border-radius: 0;
+  border-width: 0 0 0 1px;
+}
+
+/* v195 Phase 2: the drawer pads like a panel (--panel-pad follows row
+   density); its surface and shadow are .elev-overlay's alone. */
+header {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-10);
+  padding: var(--space-10) var(--panel-pad);
+  border-bottom: 1px solid var(--border);
+}
+h2 {
+  font-family: var(--font-sans);
+  font-size: var(--text-subhead);
+  font-weight: 600;
+  letter-spacing: normal;
+}
+.close {
+  margin-left: auto;
+  min-width: var(--control-h);
+  min-height: var(--control-h);
+  padding: 0 var(--space-6);
+  background: none;
+  border: 0;
+  color: var(--text-muted);
+  line-height: 1;
+  cursor: pointer;
+}
+.close:hover {
+  color: var(--text);
+}
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--panel-pad);
+  overflow-y: auto;
+}
+/* v168 §3a: below 640px the drawer is a bottom sheet rising from the
+   foot of the screen, with a drag handle and rounded top corners (its
+   other edges sit flush, as on desktop); 640-1023px it is 85vw from the
+   right; from 1024px the width above. */
+.drag-handle {
+  display: none;
+  flex: none;
+}
+@include phone {
+  .drawer {
+    margin: auto 0 0;
+    width: 100vw;
+    height: auto;
+    max-height: 85dvh;
+  }
+  .drawer.elev-overlay {
+    border-radius: var(--panel-radius) var(--panel-radius) 0 0;
+    border-width: 1px 0 0;
+  }
+  .drawer {
+    will-change: transform;
+  }
+  .body {
+    overscroll-behavior: contain;
+  }
+  .drag-handle {
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: var(--space-8) auto 0;
+    border-radius: var(--pill-radius);
+    background: var(--border-strong);
+  }
+}
+@include tablet-only {
+  .drawer {
+    width: 85vw;
+  }
+}

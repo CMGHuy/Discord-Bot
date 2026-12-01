@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { PartialsRunnerEndings } from '../../../api/models';
 import { Hint } from '../../../ui/hint';
+import { componentCss, ruleBody } from '../../../ui/testing/component-css';
 
 import { RUNNER_ENDINGS_EMPTY, RUNNER_ENDINGS_FIXTURE } from './partials.fixture';
 import {
@@ -188,23 +189,24 @@ describe('RunnerEndings', () => {
 
 describe('runner-endings.ts layout source', () => {
   const src = readFileSync(join(process.cwd(), 'src/app/workspaces/analytics/tabs/runner-endings.ts'), 'utf8');
+  const srcCss = componentCss('app/workspaces/analytics/tabs/runner-endings.ts');
 
   it('uses only declared breakpoint values in width queries', () => {
     const allowed = new Set(['639', '1023', '1439', '1919', '640', '1024', '1440', '1920']);
-    const widths = [...src.matchAll(/\(\s*(?:max|min)-width:\s*(\d+)px\s*\)/g)].map((m) => m[1]);
+    const widths = [...srcCss.matchAll(/\(\s*(?:max|min)-width:\s*(\d+)px\s*\)/g)].map((m) => m[1]);
     expect(widths.length).toBeGreaterThan(0);
     expect(widths.filter((w) => !allowed.has(w))).toEqual([]);
   });
 
   it('puts the cards 2x2 below desktop and stacks each odds bar on phone', () => {
-    expect(src).toContain('.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))');
-    expect(src).toContain('@media(max-width:1023px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}');
-    expect(src).toContain('@media(max-width:639px){.odds-row{grid-template-columns:minmax(0,1fr)}');
+    expect(ruleBody(srcCss, '.cards')).toContain('display: grid; grid-template-columns: repeat(4, minmax(0, 1fr))');
+    expect(srcCss).toMatch(/@media \(max-width:\s*1023px\)\s*\{\s*\.cards\s*\{\s*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);?\s*\}\s*\}/);
+    expect(srcCss).toMatch(/@media \(max-width:\s*639px\)\s*\{\s*\.odds-row\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\);?\s*\}/);
   });
 
   it('scrolls the scorecard inside its panel with an opaque pinned Ending column', () => {
     expect(src).toContain('<div class="table-scroll"><table class="scorecard">');
-    expect(src).toContain('.table-scroll{overflow-x:auto;max-width:100%}');
-    expect(src).toContain('.scorecard .pin{position:sticky;left:0;z-index:1;background:var(--panel-bg)');
+    expect(ruleBody(srcCss, '.table-scroll')).toBe('overflow-x: auto; max-width: 100%;');
+    expect(ruleBody(srcCss, '.scorecard .pin')).toContain('position: sticky; left: 0; z-index: 1; background: var(--panel-bg);');
   });
 });

@@ -11,19 +11,19 @@ import { styleRules } from './testing/style-rules';
  * pinned non-heading, so a new title-size rule has to be classified.
  */
 const HEADINGS: [file: string, selector: string][] = [
-  ['app/shell/login/login.css', '.mark'],
-  ['app/ui/page.ts', '.title'],
-  ['app/ui/section-head.ts', 'h1'],
-  ['app/workspaces/dashboard/panels/portfolio-value.ts', '.figure'],
-  ['app/workspaces/gallery/gallery.ts', 'h1'],
-  ['app/workspaces/plans/plan-detail.ts', '.plan-title'],
-  ['app/workspaces/trades/outcome-strip.ts', '.tile-value'],
-  ['app/workspaces/trades/trade-detail.ts', '.trade-title'],
+  ['app/shell/login/login.component.scss', '.mark'],
+  ['app/ui/page.component.scss', '.title'],
+  ['app/ui/section-head.component.scss', 'h1'],
+  ['app/workspaces/dashboard/panels/portfolio-value.component.scss', '.figure'],
+  ['app/workspaces/gallery/gallery.component.scss', 'h1'],
+  ['app/workspaces/plans/plan-detail.component.scss', '.plan-title'],
+  ['app/workspaces/trades/outcome-strip.component.scss', '.tile-value'],
+  ['app/workspaces/trades/trade-detail.component.scss', '.trade-title'],
 ];
 
 /** Title-size rules that are not headings: nothing to tighten. */
 const NOT_HEADINGS: [file: string, selector: string, why: string][] = [
-  ['app/ui/figure.ts', '.value', "the @container size step of a display figure; the base .value rule tracks"],
+  ['app/ui/figure.figure.component.scss', '.value',"the @container size step of a display figure; the base .value rule tracks"],
 ];
 
 const TITLE_SIZE = /(?:^|[\s;{])font-size:\s*var\(--text-title\)/;

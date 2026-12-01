@@ -1,0 +1,96 @@
+/* Tier 1: the Graphite palette -- spec v195 §1.1
+ * (docs/superpowers/specs/2026-10-25-v195-graphite-frontend-redesign.md),
+ * replacing v167's Arctic Navy.
+ *
+ * THE ONLY FILE under frontend/src that holds hued colour literals (the
+ * exceptions are named in the spec: --chart-1..6 and --quality-4 stay
+ * literal in _tokens.scss, and index.html / manifest.webmanifest carry copies
+ * of the two grounds for the cold load (spec v225, v240; primitives.spec.ts
+ * pins each copy to its palette entry)).
+ *
+ * A palette name says what a colour IS (hue and step), never what it is
+ * FOR. Meaning lives in _tokens.scss tier 2 (--bg, --accent, --pos ...), which
+ * references these with var(). A component never reads a palette name.
+ *
+ * The -aNN entries are the soft tints and the overlay dim: literal rgba of a
+ * palette hue at NN% alpha. They live here, not as color-mix() in
+ * _tokens.scss, so jsdom and lightweight-charts receive a plain colour string
+ * (spec v167, amendment 2, still in force under v195).
+ *
+ * Two values differ from the v195 spec's first table, measured and amended
+ * in the spec by V195-2: --red-500 (#e5534b failed WCAG AA on the raised
+ * and overlay surfaces and on its own tint) and --violet-400 (#b392f0 sat
+ * within OKLab dE 10 of the accent entry line in the Discord image).
+ *
+ * Change a value here, then run `python scripts/dev/dump_tokens.py` and
+ * commit tests/charts/resolved_tokens.json with it. If the token is one
+ * chart_style.THEME names, THEME and STYLE_VERSION change in the same
+ * commit (tests/charts/test_chart_theme.py pins the pair).
+ */
+:root {
+  /* ground and structure, darkest first */
+  --graphite-950: #0d0f12;
+  --graphite-900: #15181d;
+  --graphite-850: #1c2128;
+  --graphite-800: #1f242b;
+  --graphite-750: #23272e;
+  --graphite-700: #2d333b;
+  /* rules, dividers and disabled glyphs only -- never text */
+  --graphite-500: #6b7280;
+
+  /* v240 doctena night, the Dark blue (Navy) look, darkest first.
+     _tokens.scss's :root[data-theme="navy"] block re-points the ground, ink,
+     accent, control border and P&L tokens to these. Hues from doctena.de,
+     lifted where a contrast gate needed it (spec v240 §1). */
+  --doctena-950: #00131f;
+  --doctena-900: #001e30;
+  --doctena-850: #032a42;
+  --doctena-800: #073652;
+  --doctena-750: #0d3d59;
+  --doctena-700: #1d5373;
+  /* rules, dividers and disabled glyphs only -- never text */
+  --doctena-500: #6e94a8;
+  --doctena-300: #8fb3c8;
+  --doctena-200: #c8e1ef;
+  --doctena-50: #fafdff;
+  /* doctena blue: sky-400 is the text-safe accent (doctena's #328ec0 is
+     4.1:1 on the raised surface); blue-600 and blue-700 are the fills
+     under white ink (5.21:1 and 7.30:1) and blue-600 the control border. */
+  --doctena-sky-400: #5aa9d6;
+  --doctena-blue-600: #0072b0;
+  --doctena-blue-700: #005b8c;
+  /* doctena mint for gains; a coral lifted from doctena's error #c52020
+     so a loss reads on a dark ground */
+  --doctena-mint-400: #53ceb5;
+  --doctena-coral-400: #f07a7a;
+
+  /* ink */
+  --grey-400: #9aa4b2;
+  --grey-300: #c9d1d9;
+  --grey-100: #e6e8eb;
+  --white: #ffffff;
+
+  /* steel blue: interactive only. 400 is the text-safe accent; 500 and
+     600 are the fills that carry white ink (5.00:1 and 5.74:1). */
+  --steel-400: #6ea8fe;
+  --steel-500: #2d6cd3;
+  --steel-600: #2563c4;
+
+  /* valence and category hues, muted for a calm surface */
+  --green-500: #3fb68b;
+  --red-500: #f06e66;
+  --amber-500: #d29922;
+  --violet-400: #c193ed;
+
+  /* alpha entries: tints and the overlay dim */
+  --graphite-950-a72: rgba(13, 15, 18, 0.72);
+  --doctena-950-a72: rgba(0, 19, 31, 0.72);
+  --doctena-blue-500-a24: rgba(50, 142, 192, 0.24);
+  --doctena-mint-400-a14: rgba(83, 206, 181, 0.14);
+  --doctena-coral-400-a14: rgba(240, 122, 122, 0.14);
+  --green-500-a12: rgba(63, 182, 139, 0.12);
+  --red-500-a12: rgba(240, 110, 102, 0.12);
+  --amber-500-a12: rgba(210, 153, 34, 0.12);
+  --steel-400-a18: rgba(110, 168, 254, 0.18);
+  --violet-400-a14: rgba(193, 147, 237, 0.14);
+}

@@ -1,10 +1,9 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { Freshness } from './freshness';
+import { componentCss } from './testing/component-css';
 
 const NOW = new Date('2026-09-11T14:30:00Z');
 
@@ -61,8 +60,8 @@ describe('Freshness (v85 D30)', () => {
   });
 
   it('is hidden below desktop width (phone and tablet)', () => {
-    const source = readFileSync(join(process.cwd(), 'src/app/ui/freshness.ts'), 'utf8');
-    expect(source).toMatch(/@media \(max-width: 1023px\) \{ :host \{ display: none; \} \}/);
+    const sourceCss = componentCss('app/ui/freshness.ts');
+    expect(sourceCss).toMatch(/@media \(max-width: 1023px\) \{\s*:host \{\s*display: none;\s*\}\s*\}/);
   });
 
   it('is announced politely rather than interrupting', () => {

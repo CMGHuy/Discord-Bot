@@ -16,6 +16,7 @@ import {
   loadingInterceptor,
 } from '../../api/interceptors';
 import { VersionHistory } from '../../api/models';
+import { componentCss } from '../../ui/testing/component-css';
 import { Versions } from './versions';
 import { VersionsStore } from '../../stores/versions.store';
 import { RouteTitleService } from '../../routing/route-title.service';
@@ -227,7 +228,9 @@ describe('Versions', () => {
     expect(row.querySelectorAll('button.chip').length).toBeGreaterThan(0);
     const src = readFileSync(join(process.cwd(), 'src/app/workspaces/versions/versions.ts'), 'utf8');
     expect(src).not.toMatch(/<div class="headline">/);
-    expect(src).not.toMatch(/\.headline \{[^}]*display: flex/);
+    const srcCss = componentCss('app/workspaces/versions/versions.ts');
+    expect(srcCss).not.toBe('');
+    expect(srcCss).not.toMatch(/\.headline\s*\{[^}]*display:\s*flex/);
   });
 });
 
@@ -277,7 +280,7 @@ describe('Versions states', () => {
 /* -- v95 D5 -- lane rail width and the strip's scroll affordance ---------- */
 
 describe('Versions lane rail', () => {
-  const src = readFileSync(join(process.cwd(), 'src/app/workspaces/versions/versions.ts'), 'utf8');
+  const src = componentCss('app/workspaces/versions/versions.ts');
 
   it('expresses the rail width once', () => {
     // 4.5rem appeared in five rules; changing one and missing the others
@@ -300,15 +303,16 @@ describe('Versions lane rail', () => {
 
   it('gives the strip a scroll affordance instead of hiding overflow', () => {
     const strip = src.match(/\.strip\s*\{[^}]*\}/s)?.[0] ?? '';
+    expect(strip).not.toBe('');
     expect(strip).not.toMatch(/overflow:\s*hidden/);
   });
 });
 
 describe('Versions telemetry line on one baseline (v179 layout audit)', () => {
-  const src = readFileSync(join(process.cwd(), 'src/app/workspaces/versions/versions.ts'), 'utf8');
+  const src = componentCss('app/workspaces/versions/versions.ts');
 
   it('sets the 13px figures and the 11px N= count on the text baseline', () => {
-    expect(src.match(/\.telemetry-cards \{[^}]*\}/)![0]).toMatch(/align-items:\s*baseline/);
+    expect(src.match(/\.telemetry-cards\s*\{[^}]*\}/)![0]).toMatch(/align-items:\s*baseline/);
   });
 });
 

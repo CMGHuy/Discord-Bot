@@ -6,8 +6,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { PageSpec } from './data-table/data-table.types';
 import { PaginationComponent } from './pagination';
+import { componentCss } from './testing/component-css';
 
 const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/pagination.ts'), 'utf8');
+/** v252: the pager's compiled CSS, wherever it lives. */
+const SOURCE_CSS = componentCss('app/ui/pagination.ts');
 
 /* NG39 — the pager. Every assertion here is really about one thing: the
  * numbers come from `total`, which is the post-filter pre-slice count, and
@@ -100,12 +103,13 @@ describe('PaginationComponent', () => {
 
 describe('PaginationComponent touch sizing (v80 D4)', () => {
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const rule = (selector: string) => SOURCE.match(new RegExp(`${esc(selector)}\\s*\\{[^}]*\\}`))?.[0] ?? '';
+  /** A selector list may break after any comma (prettier does, in the .scss). */
+  const rule = (selector: string) => SOURCE_CSS.match(new RegExp(`${esc(selector).replace(/, /g, ',\\s*')}\\s*\\{[^}]*\\}`))?.[0] ?? '';
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
   it('sizes pager buttons from --control-h', () => { expect(rule('button')).toContain('min-height: var(--control-h)'); expect(rule('button')).toContain('min-width: var(--control-h)'); });
   it('sizes page jump and rows select with touch text', () => { const r = rule('.per-page select, .jump'); expect(r).toContain('height: var(--control-h)'); expect(r).toContain('font-size: var(--text-control)'); });
   it('labels rows in the shared label style', () => { const f = TestBed.createComponent(PaginationComponent); f.componentRef.setInput('pagination', { page: 1, perPage: 25, total: 100 }); f.componentRef.setInput('showPerPage', true); f.detectChanges(); expect((f.nativeElement as HTMLElement).querySelector('.per-page .sb-label')!.textContent!.trim()).toBe('Rows'); });
-  it('never prints readable text in divider grey', () => expect(SOURCE).not.toContain('--text-faint'));
+  it('never prints readable text in divider grey', () => expect(`${SOURCE}\n${SOURCE_CSS}`).not.toContain('--text-faint'));
 });
 
 // --- SR15: the per-page selector -----------------------------------------
@@ -181,19 +185,19 @@ describe('PaginationComponent per-page selector', () => {
 
 describe('PaginationComponent narrow layout (v167)', () => {
   it('re-flows on its own container width, not the viewport', () => {
-    expect(SOURCE).toContain('container: pager / inline-size');
-    expect(SOURCE).toContain('@container pager (max-width: 639px)');
+    expect(SOURCE_CSS).toContain('container: pager/inline-size');
+    expect(SOURCE_CSS).toContain('@container pager (max-width: 639px)');
   });
 
   it('gives phone and tablet prev/next a 44px target', () => {
-    expect(SOURCE).toMatch(/@container pager \(max-width: 639px\)[\s\S]*min-height: 2\.75rem/);
+    expect(SOURCE_CSS).toMatch(/@container pager \(max-width: 639px\)[\s\S]*min-height: 2\.75rem/);
   });
 });
 
 describe('PaginationComponent inset (v195 Phase 2)', () => {
   it('pads sideways with the table cells\' --cell-pad-x, so the pager shares their left edge', () => {
-    expect(SOURCE).toMatch(/\.bar \{[^}]*padding: var\(--space-10\) var\(--cell-pad-x\);/);
-    expect(SOURCE).toContain("the table cells' --cell-pad-x inset");
+    expect(SOURCE_CSS).toMatch(/\.bar \{[^}]*padding: var\(--space-10\) var\(--cell-pad-x\);/);
+    expect(SOURCE_CSS).toContain("the table cells' --cell-pad-x inset");
   });
 });
 

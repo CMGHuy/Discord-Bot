@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { BREAKPOINTS } from './breakpoints';
 import { num } from './format';
 import { MarketValue } from './market-value';
 import {
@@ -87,44 +86,7 @@ type PriceMode = 'live' | 'prev' | 'close' | 'none' | 'empty';
       }
     }
   `,
-  styles: `
-    :host {
-      display: inline-flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      column-gap: var(--space-4);
-      max-width: 100%;
-    }
-    .pp,
-    .last-close {
-      color: var(--text-muted);
-      display: inline-flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      column-gap: var(--space-4);
-    }
-    .pp-value,
-    .last-close-value {
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-    .pp-tag,
-    .last-close-tag,
-    .pp-reason {
-      font-size: var(--text-micro);
-    }
-    .pp-none {
-      white-space: nowrap;
-    }
-    @media (max-width: ${BREAKPOINTS.sm - 1}px) {
-      :host,
-      .pp {
-        flex-direction: column;
-        align-items: flex-start;
-      }
-    }
-  `,
+  styleUrl: './position-price.position-price.component.scss',
 })
 export class PositionPrice {
   readonly row = input.required<PositionPriceRow>();
@@ -154,28 +116,7 @@ export class PositionPrice {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<span class="fig">{{ fig().text }}</span
     >@if (fig().suffix; as s) {<span class="fig-suffix" [attr.aria-label]="aria">{{ s }}</span>}`,
-  styles: `
-    :host {
-      display: inline-flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      column-gap: var(--space-4);
-    }
-    .fig {
-      white-space: nowrap;
-      font-variant-numeric: tabular-nums;
-    }
-    .fig-suffix {
-      font-size: var(--text-micro);
-      color: var(--text-muted);
-    }
-    @media (max-width: ${BREAKPOINTS.sm - 1}px) {
-      :host {
-        flex-direction: column;
-        align-items: flex-start;
-      }
-    }
-  `,
+  styleUrl: './position-price.position-figure.component.scss',
 })
 export class PositionFigure {
   readonly value = input<number | null>(null);

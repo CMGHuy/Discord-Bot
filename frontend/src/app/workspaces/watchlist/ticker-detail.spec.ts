@@ -15,8 +15,7 @@ import { ChartStore } from '../../stores/chart.store';
 import { TradesStore } from '../../stores/trades.store';
 import { TickerDetail } from './ticker-detail';
 import { TradeChart } from '../../ui/chart/trade-chart';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { componentCss } from '../../ui/testing/component-css';
 import { RouteTitleService } from '../../routing/route-title.service';
 
 // The canvas chart needs browser APIs absent in jsdom; these cases exercise
@@ -185,7 +184,7 @@ describe('TickerDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
   });
 
   it('sets its order figures on the 14px body step, in both densities', () => {
-    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/watchlist/ticker-detail.ts'), 'utf8');
-    expect(src).toMatch(/:host \{[^}]*--text-table: var\(--text-body\);/);
+    const srcCss = componentCss('app/workspaces/watchlist/ticker-detail.ts');
+    expect(srcCss).toMatch(/:host\s*\{[^}]*--text-table:\s*var\(--text-body\);/);
   });
 });

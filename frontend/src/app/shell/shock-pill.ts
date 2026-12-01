@@ -19,18 +19,7 @@ import { shockSummary } from './tape/tape';
             [attr.aria-label]="summary()" [attr.title]="summary()">{{ s.label }}</span>
     }
   `,
-  styles: `
-    :host { display: inline-flex; }
-    .shock-pill { display: inline-flex; align-items: center; flex: none; height: 24px;
-                  padding: 0 var(--space-6); border: 1px solid currentColor;
-                  border-radius: var(--chip-radius); font-size: var(--text-chip);
-                  font-weight: 650; letter-spacing: .06em; white-space: nowrap; }
-    .shock-pill[data-label='SHOCK'] { color: var(--neg); background: var(--neg-soft); }
-    .shock-pill[data-label='RECOVERY'] { color: var(--warn); background: var(--warn-soft); }
-    @media (min-width: 640px) {
-      :host { display: none; }
-    }
-  `,
+  styleUrl: './shock-pill.component.scss',
 })
 export class ShockPill {
   readonly shock = input<TapeShock | null>(null);

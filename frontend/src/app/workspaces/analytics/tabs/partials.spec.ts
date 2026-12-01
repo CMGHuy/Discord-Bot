@@ -16,6 +16,7 @@ import {
 import { PARTIALS_FIXTURE, RUNNER_ENDINGS_EMPTY } from './partials.fixture';
 import { RunnerEndings } from './runner-endings';
 import { Hint } from '../../../ui/hint';
+import { componentCss, ruleBody } from '../../../ui/testing/component-css';
 import { PERFORMANCE_CAVEAT } from '../../../ui/stat-tile';
 
 function render(payload: AnalyticsPartials | null, error: string | null = null) {
@@ -150,9 +151,9 @@ describe('PartialsTab', () => {
 
 describe('partials.ts breakpoints', () => {
   it('uses only declared breakpoint values in width queries', () => {
-    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/analytics/tabs/partials.ts'), 'utf8');
+    const srcCss = componentCss('app/workspaces/analytics/tabs/partials.ts');
     const allowed = new Set(['639', '1023', '1439', '1919', '640', '1024', '1440', '1920']);
-    const widths = [...src.matchAll(/\(\s*(?:max|min)-width:\s*(\d+)px\s*\)/g)].map((m) => m[1]);
+    const widths = [...srcCss.matchAll(/\(\s*(?:max|min)-width:\s*(\d+)px\s*\)/g)].map((m) => m[1]);
     expect(widths.length).toBeGreaterThan(0);
     expect(widths.filter((w) => !allowed.has(w))).toEqual([]);
   });
@@ -160,21 +161,22 @@ describe('partials.ts breakpoints', () => {
 
 describe('partials.ts never widens the page (v179 §2.1, §6b.7)', () => {
   const src = readFileSync(join(process.cwd(), 'src/app/workspaces/analytics/tabs/partials.ts'), 'utf8');
+  const srcCss = componentCss('app/workspaces/analytics/tabs/partials.ts');
 
   beforeEach(() => TestBed.resetTestingModule());
 
   it('sizes its one column to the tab, not to its widest child', () => {
-    expect(src).toContain(':host{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-14)}');
+    expect(ruleBody(srcCss, ':host')).toBe('display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-14);');
   });
 
   it('keeps the phone panel track shrinkable', () => {
-    expect(src).toContain('@media(max-width:639px){.panels{grid-template-columns:minmax(0,1fr)}}');
-    expect(src).not.toMatch(/\.panels\{grid-template-columns:1fr\}/);
+    expect(srcCss).toMatch(/@media \(max-width:\s*639px\)\s*\{\s*\.panels\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\);?\s*\}\s*\}/);
+    expect(srcCss).not.toMatch(/\.panels\s*\{\s*grid-template-columns:\s*1fr;?\s*\}/);
   });
 
   it('scrolls the seven-column breakdown table inside its panel', () => {
     expect(src).toContain('<div class="table-scroll"><table class="breakdown">');
-    expect(src).toContain('.table-scroll{overflow-x:auto;max-width:100%}');
+    expect(ruleBody(srcCss, '.table-scroll')).toBe('overflow-x: auto; max-width: 100%;');
   });
 
   it('keeps every breakdown column when scrolling', () => {

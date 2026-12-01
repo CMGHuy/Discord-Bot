@@ -23,6 +23,7 @@ import { FakeLiveValues } from '../../testing/fake-live-values';
 import { LiveValuesStore } from '../../stores/live-values.store';
 import { isInline } from '../../ui/priority';
 import { ToolbarControl } from '../../ui/toolbar';
+import { componentCss, ruleBody } from '../../ui/testing/component-css';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { compactKeys, drawerKeys, openRowDrawer, phoneViewport } from '../../ui/data-table/testing/reachability';
 import { LEG_HINT_TEXT } from './leg-label';
@@ -270,6 +271,7 @@ describe('Trades — the opened-at range', () => {
 
 describe('Trades toolbar fields (v246 §A2)', () => {
   const SOURCE = readFileSync(join(process.cwd(), 'src/app/workspaces/trades/trades.ts'), 'utf8');
+  const SOURCE_CSS = componentCss('app/workspaces/trades/trades.ts');
   const FIELDS: [slot: string, label: string, size: string][] = [
     ['density', 'Density', 'auto'],
     ['dates', 'Opened', 'auto'],
@@ -310,7 +312,7 @@ describe('Trades toolbar fields (v246 §A2)', () => {
     const dates = slot(render().nativeElement as HTMLElement, 'dates');
     expect(dates.classList).toContain('full-row');
     expect(dates.classList).toContain('range-field');
-    expect(SOURCE).toMatch(/\.range-field \{ grid-column: 1 \/ -1; \}/);
+    expect(ruleBody(SOURCE_CSS, '.range-field')).toBe('grid-column: 1/-1;');
   });
 
   it('wraps every select, text input, date range and segmented in the template in a field', () => {
@@ -328,7 +330,8 @@ describe('Trades toolbar fields (v246 §A2)', () => {
     expect(group.getAttribute('aria-label')).toBe('Row density');
     expect([...group.querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(['Compact', 'Full']);
     expect(el.querySelector('.density')).toBeNull();
-    expect(SOURCE).not.toMatch(/\.density \{/);
+    expect(SOURCE_CSS).not.toBe('');
+    expect(SOURCE_CSS).not.toMatch(/\.density\s*\{/);
   });
 
   it('presses the current density (compact by default) and switches on a press', () => {
@@ -353,7 +356,7 @@ describe('Trades toolbar fields (v246 §A2)', () => {
   });
 
   it('centres the Export CSV link on the control row: its box is one control tall', () => {
-    expect(SOURCE).toMatch(/\.export-wrap \{[^}]*min-height: var\(--control-h\)/);
+    expect(SOURCE_CSS).toMatch(/\.export-wrap\s*\{[^}]*min-height:\s*var\(--control-h\)/);
   });
 });
 
@@ -744,8 +747,8 @@ describe('Trades — leg rows (v194 B3)', () => {
   it('gives a leg tooltip its own touch area below the trade identifier', () => {
     const el = renderLegRows([row({ leg_index: 0, leg_total: 2, leg_exit_reason: 'tp1' })]);
     expect(el.querySelector('sb-leg-name .name')?.getAttribute('tabindex')).toBe('0');
-    const source = readFileSync(join(process.cwd(), 'src/app/workspaces/trades/leg-name.ts'), 'utf8');
-    expect(source).toMatch(/@media \(pointer: coarse\), \(max-width: 1023px\)\s*\{\s*\.name\s*\{[^}]*min-height: var\(--control-h\)/);
+    const source = componentCss('app/workspaces/trades/leg-name.ts');
+    expect(source).toMatch(/@media \(pointer: coarse\), \(max-width: 1023px\)\s*\{\s*\.name\s*\{[^}]*min-height:\s*var\(--control-h\)/);
   });
 
   it('carries the label into the expansion the phone drawer reuses', () => {
@@ -896,7 +899,9 @@ describe('Trades on sb-page (v195 Phase 4, §5.2)', () => {
   it('carries no hand-laid page grid of its own any more', () => {
     const src = readFileSync(join(process.cwd(), 'src/app/workspaces/trades/trades.ts'), 'utf8');
     expect(src).toContain('<sb-page');
-    expect(src).not.toMatch(/:host \{[^}]*grid-template-columns/);
+    const srcCss = componentCss('app/workspaces/trades/trades.ts');
+    expect(srcCss).not.toBe('');
+    expect(srcCss).not.toMatch(/:host\s*\{[^}]*grid-template-columns/);
   });
 });
 

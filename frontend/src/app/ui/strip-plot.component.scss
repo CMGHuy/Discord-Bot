@@ -1,0 +1,35 @@
+.host {
+  position: relative;
+}
+svg {
+  display: block;
+}
+.label {
+  fill: var(--text);
+  font-size: var(--text-micro);
+}
+.sub {
+  fill: var(--text-muted);
+  font-size: var(--text-micro);
+}
+.base {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.tick {
+  stroke-width: 2;
+  opacity: 0.7;
+}
+.tick[data-tone='pos'] {
+  stroke: var(--pos);
+}
+.tick[data-tone='neg'] {
+  stroke: var(--neg);
+}
+.tick[data-tone='accent'] {
+  stroke: var(--accent);
+}
+.median {
+  stroke: var(--text);
+  stroke-width: 2;
+}

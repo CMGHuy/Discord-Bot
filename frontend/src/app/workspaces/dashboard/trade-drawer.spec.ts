@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { TradeRow } from '../../api/models';
 import { ConnectionStore } from '../../stores/connection.store';
 import { CLOCK } from '../../ui/clock';
+import { componentCss } from '../../ui/testing/component-css';
 import { RowActions } from './row-actions';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { provideMotion } from '../../ui/motion/motion.service';
@@ -227,8 +228,8 @@ describe('sb-trade-drawer (v179 §3.2)', () => {
           el.querySelector<HTMLButtonElement>('sb-row-actions .trigger')!.click();
           fixture.detectChanges();
           const scopedCss = [...document.head.querySelectorAll('style')].map((style) => style.textContent).join('\n');
-          const globalCss = ['styles/palette.css', 'styles/tokens.css', 'styles.css']
-            .map((path) => readFileSync(join(process.cwd(), 'src', path), 'utf8').replace(/@import[^;]+;/g, '')).join('\n');
+          const globalCss = ['styles/_palette.scss', 'styles/_tokens.scss', 'styles.scss']
+            .map((path) => readFileSync(join(process.cwd(), 'src', path), 'utf8').replace(/@(?:import|use)[^;]+;/g, '')).join('\n');
           const page = await browser.newPage({ viewport: { width, height: 844 } });
           try {
             await page.setContent(`<style>${scopedCss}\n${globalCss}</style>${el.outerHTML}`);
@@ -263,11 +264,12 @@ describe('sb-trade-drawer (v179 §3.2)', () => {
   }, 30000);
 
   it('aligns each field on the text baseline and centres the action line', () => {
-    const css = readFileSync(join(process.cwd(), 'src/app/workspaces/dashboard/trade-drawer.ts'), 'utf8');
-    expect(css).toMatch(/\.field \{[^}]*align-items: baseline/);
-    expect(css).toMatch(/\.drawer-actions \{[^}]*align-items: center/);
+    const css = componentCss('app/workspaces/dashboard/trade-drawer.ts');
+    expect(css).toMatch(/\.field\s*\{[^}]*align-items:\s*baseline/);
+    expect(css).toMatch(/\.drawer-actions\s*\{[^}]*align-items:\s*center/);
     // No workspace media query (spec §4 anti-goal): the drawer's phone,
     // tablet and desktop geometry is sb-drawer's own.
+    expect(css).not.toBe('');
     expect(css).not.toMatch(/@media/);
   });
 
@@ -292,10 +294,10 @@ describe('sb-trade-drawer (v179 §3.2)', () => {
 
 describe('sb-trade-drawer order figures (v195 §1.4)', () => {
   it('sets entry, stop, targets and size on the 14px body step, in both densities', () => {
-    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/dashboard/trade-drawer.ts'), 'utf8');
-    expect(src).toMatch(/:host \{[^}]*display: contents;[^}]*--text-table: var\(--text-body\);/);
+    const srcCss = componentCss('app/workspaces/dashboard/trade-drawer.ts');
+    expect(srcCss).toMatch(/:host\s*\{[^}]*display:\s*contents;[^}]*--text-table:\s*var\(--text-body\);/);
     // The fields read --text-table, so re-pointing it on the host is what
     // lifts them; a field on its own fixed size would escape the floor.
-    expect(src).toMatch(/dd \{[^}]*font-size: var\(--text-table\)/);
+    expect(srcCss).toMatch(/dd\s*\{[^}]*font-size:\s*var\(--text-table\)/);
   });
 });

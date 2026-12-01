@@ -45,7 +45,7 @@ import {
       <sb-data-table [rows]="store.drift()" [columns]="driftColumns" [visible]="driftVisible" [rowKey]="driftKey" [emptyState]="driftEmpty"/>
     </sb-panel>
   </div>`,
-  styles: `.panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-14)}.wide{grid-column:1/-1}.note{margin:var(--space-6) 0 0;color:var(--text-muted);font-size:var(--text-table)}@media(max-width:639px){.panels{grid-template-columns:1fr}}`,
+  styleUrl: './edge.component.scss',
 })
 export class EdgeTab {
   readonly store = inject(AnalyticsStore);

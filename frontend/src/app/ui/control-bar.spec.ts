@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
@@ -8,6 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { ControlBar } from './control-bar';
 import { Field } from './field';
 import { Select } from './form-controls';
+import { componentCss, ruleBody } from './testing/component-css';
 
 @Component({
   imports: [ControlBar],
@@ -67,7 +66,7 @@ describe('ControlBar (v85 D22)', () => {
   });
 });
 
-const CONTROL_BAR_SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/control-bar.ts'), 'utf8');
+const CONTROL_BAR_CSS = componentCss('app/ui/control-bar.ts');
 
 describe('ControlBar one row pattern (v179 §3.3)', () => {
   beforeEach(() => {
@@ -76,12 +75,13 @@ describe('ControlBar one row pattern (v179 §3.3)', () => {
 
   // The phone block, whatever it contains, as one string.
   const phoneBlock = () =>
-    CONTROL_BAR_SOURCE.match(/@media \(max-width: 639px\) \{([\s\S]*?)\n {4}\}/)?.[1] ?? '';
+    CONTROL_BAR_CSS.match(/@media \(max-width: 639px\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
 
   it('stacks at the declared phone breakpoint, not one pixel into tablet', () => {
     // 640px is the first `sm` (tablet) width -- BREAKPOINTS.sm in breakpoints.ts.
-    expect(CONTROL_BAR_SOURCE).toContain('@media (max-width: 639px)');
-    expect(CONTROL_BAR_SOURCE).not.toContain('max-width: 640px');
+    expect(phoneBlock()).not.toBe('');
+    expect(CONTROL_BAR_CSS).toContain('@media (max-width: 639px)');
+    expect(CONTROL_BAR_CSS).not.toContain('max-width: 640px');
   });
 
   it('lays phone filters out as two equal columns instead of a ragged wrap', () => {
@@ -100,8 +100,11 @@ describe('ControlBar one row pattern (v179 §3.3)', () => {
 /* v195 Phase 2: Clear is the same quiet control as sb-filter-bar's ghost
  * "Clear all", not an accent link: the accent is for selected state. */
 describe('ControlBar Clear is a quiet control (v195 Phase 2)', () => {
-  const rule = (selector: string) =>
-    CONTROL_BAR_SOURCE.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{[^}]*\\}`))?.[0] ?? '';
+  const rule = (selector: string) => {
+    const found = CONTROL_BAR_CSS.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{[^}]*\\}`))?.[0] ?? '';
+    expect(found, selector).not.toBe('');
+    return found;
+  };
 
   it('sets Clear in the secondary text on no fill, one control tall, 4px corners', () => {
     const clear = rule('.clear');
@@ -148,10 +151,13 @@ describe('ControlBar aligns fields on the bottom edge (v246 §A2)', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
   });
-  const rule = (selector: string) =>
-    CONTROL_BAR_SOURCE.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{[^}]*\\}`))?.[0] ?? '';
+  const rule = (selector: string) => {
+    const found = CONTROL_BAR_CSS.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{[^}]*\\}`))?.[0] ?? '';
+    expect(found, selector).not.toBe('');
+    return found;
+  };
   const phoneBlock = () =>
-    CONTROL_BAR_SOURCE.match(/@media \(max-width: 639px\) \{([\s\S]*?)\n {4}\}/)?.[1] ?? '';
+    CONTROL_BAR_CSS.match(/@media \(max-width: 639px\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
 
   it('projects sb-field wrappers into both slots, Clear after the scope fields', () => {
     const f = TestBed.createComponent(FieldHost);
@@ -163,18 +169,20 @@ describe('ControlBar aligns fields on the bottom edge (v246 §A2)', () => {
   });
   it('aligns the bar and both groups along the bottom edge, never their centres', () => {
     expect(rule('.bar')).toContain('align-items: flex-end');
-    expect(CONTROL_BAR_SOURCE).toMatch(/\.filters,\s*\.scope \{[^}]*align-items: flex-end;/);
-    expect(CONTROL_BAR_SOURCE).not.toMatch(/align-items:\s*center/);
+    expect(CONTROL_BAR_CSS).toMatch(/\.filters,\s*\.scope \{[^}]*align-items: flex-end;/);
+    expect(CONTROL_BAR_CSS).not.toMatch(/align-items:\s*center/);
   });
   it('makes Clear exactly one control tall, the box every field ends in', () => {
     expect(rule('.clear')).toMatch(/\sheight: var\(--control-h\);/);
     expect(rule('.clear')).toContain('min-height: var(--control-h);');
   });
   it('fills each phone grid cell with its field and keeps the bottoms on one line', () => {
+    expect(phoneBlock()).not.toBe('');
     const filters = phoneBlock().match(/\.filters \{[^}]*\}/)?.[0] ?? '';
+    expect(filters).not.toBe('');
     expect(filters).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))');
     expect(filters).toContain('align-items: end');
     expect(filters).toContain('justify-items: stretch');
-    expect(phoneBlock()).toMatch(/\.bar \{ flex-direction: column; align-items: stretch; \}/);
+    expect(ruleBody(phoneBlock(), '.bar')).toBe('flex-direction: column; align-items: stretch;');
   });
 });

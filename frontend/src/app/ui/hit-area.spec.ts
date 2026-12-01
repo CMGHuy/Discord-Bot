@@ -11,8 +11,8 @@ import { resolveToken } from './testing/resolve-token';
  * nothing out (see tokens.spec.ts for why the stylesheet is read from disk).
  */
 const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
-const TOKENS = read('src/styles/tokens.css');
-const GLOBAL = read('src/styles.css');
+const TOKENS = read('src/styles/_tokens.scss');
+const GLOBAL = read('src/styles.scss');
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** The first rule whose selector STARTS a line, so `.rail-link` does not match
  *  a nested rule. '' when absent. */
@@ -32,7 +32,7 @@ describe('v179: --hit-min and the touch block', () => {
   });
 
   it('leaves no phone-only or bare coarse-pointer touch block anywhere', () => {
-    const sources = [...allSources(), { name: 'styles/tokens.css', source: TOKENS }];
+    const sources = [...allSources(), { name: 'styles/_tokens.scss', source: TOKENS }];
     const offenders = sources
       .filter(({ source }) => /@media \(pointer: coarse\), \(max-width: 639px\)/.test(source)
         || /@media \(pointer: coarse\)\s*\{/.test(source))
@@ -61,20 +61,20 @@ describe('v179: the .sb-hit utility', () => {
 describe('v179: controls that grow to the hit size', () => {
   const GROWN: [file: string, selector: string, declaration: string][] = [
     // v247 (spec v240 §5): a 44x44 rail entry is the 44px hit size at every width.
-    ['src/app/shell/shell.css', '.rail-link', 'width: 44px'],
-    ['src/app/shell/shell.css', '.rail-link', 'height: 44px'],
-    ['src/app/ui/filter-bar.ts', '.chip', 'min-height: var(--control-h)'],
-    ['src/app/ui/filter-bar.ts', '.chip', 'min-width: var(--hit-min)'],
-    ['src/app/ui/column-picker.ts', '.trigger', 'min-height: var(--control-h)'],
-    ['src/app/ui/column-picker.ts', 'label', 'min-height: var(--hit-min)'],
-    ['src/app/ui/column-picker.ts', '.reset', 'min-height: var(--hit-min)'],
-    ['src/app/ui/segmented.ts', '.segment', 'min-width: var(--hit-min)'],
+    ['src/app/shell/shell.component.scss', '.rail-link', 'width: 44px'],
+    ['src/app/shell/shell.component.scss', '.rail-link', 'height: 44px'],
+    ['src/app/ui/filter-bar.filter-chips.component.scss', '.chip', 'min-height: var(--control-h)'],
+    ['src/app/ui/filter-bar.filter-chips.component.scss', '.chip', 'min-width: var(--hit-min)'],
+    ['src/app/ui/column-picker.component.scss', '.trigger', 'min-height: var(--control-h)'],
+    ['src/app/ui/column-picker.component.scss', 'label', 'min-height: var(--hit-min)'],
+    ['src/app/ui/column-picker.component.scss', '.reset', 'min-height: var(--hit-min)'],
+    ['src/app/ui/segmented.component.scss', '.segment', 'min-width: var(--hit-min)'],
     // v246 §A2: every option is one control tall (44px below 1024px), and the
     // equal phone segments of a 3+ option group never shrink under the target.
-    ['src/app/ui/segmented.ts', '.segment', 'min-height: var(--control-h)'],
-    ['src/app/ui/segmented.ts', ':host(.many) .segment', 'min-width: var(--hit-min)'],
-    ['src/app/ui/form-controls.ts', '.box', 'min-width: var(--hit-min)'],
-    ['src/app/workspaces/system/settings-tab.ts', '.import-file input', 'min-height: var(--control-h)'],
+    ['src/app/ui/segmented.component.scss', '.segment', 'min-height: var(--control-h)'],
+    ['src/app/ui/segmented.component.scss', ':host(.many) .segment', 'min-width: var(--hit-min)'],
+    ['src/app/ui/form-controls.checkbox.component.scss', '.box', 'min-width: var(--hit-min)'],
+    ['src/app/workspaces/system/settings-tab.component.scss', '.import-file input', 'min-height: var(--control-h)'],
   ];
 
   it.each(GROWN)('%s %s sets %s', (file, selector, declaration) => {
@@ -123,7 +123,7 @@ describe('v195 §1.4: density never reaches touch', () => {
     expect(TOKENS).toMatch(/@media \(min-width: 1024px\) and \(pointer: fine\)\s*\{\s*html\[data-density=comfortable\]/);
   });
 
-  it('keeps every data-density selector in tokens.css', () => {
+  it('keeps every data-density selector in _tokens.scss', () => {
     const offenders = allSources()
       .filter(({ source }) => /\[data-density/.test(stripComments(source)))
       .map(({ name }) => name);

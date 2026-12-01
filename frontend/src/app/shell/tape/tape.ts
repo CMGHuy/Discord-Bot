@@ -95,7 +95,7 @@ export const TAPE_PROXY_HINT = "Yahoo had no value; an ETF tracking this index s
   standalone: true,
   imports: [RouterLink, Flash, MarketValue, Hint],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styleUrl: './tape.css',
+  styleUrl: './tape.component.scss',
   template: `
     <div class="lane" role="region" aria-label="Market tape"
          [attr.title]="asOfTime() === ABSENT ? null : 'Tape data as of ' + asOfTime()">

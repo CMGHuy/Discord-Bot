@@ -28,7 +28,7 @@ import { TextInput } from '../../ui/form-controls';
   imports: [Button, TextInput],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './login.html',
-  styleUrl: './login.css',
+  styleUrl: './login.component.scss',
 })
 export class Login implements AfterViewInit {
   private readonly session = inject(SessionStore);

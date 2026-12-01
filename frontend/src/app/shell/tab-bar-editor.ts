@@ -92,61 +92,7 @@ type RowAction = 'up' | 'down' | 'remove' | 'add';
       </div>
     </sb-drawer>
   `,
-  styles: `
-    :host { display: contents; }
-    .editor { display: flex; flex-direction: column; gap: var(--space-10); }
-    /* The bar as it will look: equal shares, the label truncating like the real bar's. */
-    .preview {
-      display: grid;
-      grid-auto-flow: column;
-      grid-auto-columns: minmax(0, 1fr);
-      gap: var(--space-4);
-      margin: 0;
-      padding: var(--space-6);
-      border: 1px solid var(--border);
-      border-radius: var(--panel-radius);
-      background: var(--bg);
-    }
-    .preview-tab { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); min-width: 0; color: var(--text-muted); }
-    .preview-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-micro); font-weight: 600; }
-    .list-label { margin: var(--space-4) 0 0; color: var(--text-muted); font-size: var(--text-micro); font-weight: 600; }
-    .rows { display: flex; flex-direction: column; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
-    .row {
-      display: flex;
-      align-items: center;
-      gap: var(--space-8);
-      min-height: 44px;
-      padding: 0 var(--space-4) 0 var(--space-10);
-      border: 1px solid var(--border);
-      border-radius: var(--control-radius);
-      background: var(--surface-raised);
-    }
-    .glyph { display: inline-flex; line-height: 0; color: var(--text-muted); }
-    .row-label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; color: var(--text); font-size: var(--text-body); }
-    .pinned { padding-right: var(--space-10); color: var(--text-muted); font-size: var(--text-micro); }
-    /* 44x44 at every width: the editor is a touch surface first (spec v240 §6). */
-    .act {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 44px;
-      min-height: 44px;
-      padding: 0;
-      border: 0;
-      border-radius: var(--control-radius);
-      background: none;
-      color: var(--text-secondary);
-      cursor: pointer;
-    }
-    .act:hover { background: var(--surface-overlay); color: var(--text); }
-    .act:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-    .act[aria-disabled='true'] { color: var(--text-muted); opacity: 0.5; cursor: not-allowed; }
-    .reason { margin: 0; color: var(--text-secondary); font-size: var(--text-micro); }
-    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin-top: var(--space-4); }
-    .actions button { min-height: 44px; }
-    .actions .done { margin-left: auto; }
-    .announce { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  `,
+  styleUrl: './tab-bar-editor.component.scss',
 })
 export class TabBarEditor {
   readonly open = input(false);

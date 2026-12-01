@@ -3,9 +3,11 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { allSources, stripComments } from './testing/all-sources';
+import { componentCss, globalCss } from './testing/component-css';
 import { resolveToken } from './testing/resolve-token';
 
-const GLOBAL = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
+/** styles.scss's own rules, compiled: its shadows are written through elevation() (v252 §1.3). */
+const GLOBAL = globalCss();
 const ui = (file: string) => readFileSync(join(process.cwd(), 'src/app/ui', file), 'utf8');
 
 /**
@@ -73,21 +75,19 @@ describe('the panel primitives paint the panel tokens (v167 §3)', () => {
   };
 
   it('sb-panel puts .sb-panel on its section and paints .panel from the tokens', () => {
-    const source = ui('layout.ts');
-    expect(source).toContain('<section class="panel sb-panel">');
-    expectPanelRule(source.match(/\.panel\s*\{[^}]*\}/)![0]);
+    expect(ui('layout.ts')).toContain('<section class="panel sb-panel">');
+    expectPanelRule(componentCss('app/ui/layout.ts', 'sb-panel').match(/\.panel\s*\{[^}]*\}/)![0]);
   });
 
   it('sb-figure-strip carries .sb-panel on its host and paints :host from the tokens', () => {
     const line = ui('figure.ts').split('\n').find((l) => l.includes("selector: 'sb-figure-strip'"))!;
     expect(line).toMatch(/host:\s*\{\s*class:\s*'sb-panel'/);
-    expectPanelRule(line.match(/:host\s*\{[^}]*\}/)![0]);
+    expectPanelRule(componentCss('app/ui/figure.ts', 'sb-figure-strip').match(/:host\s*\{[^}]*\}/)![0]);
   });
 
   it('sb-chart-container puts .sb-panel on its frame and paints .frame from the tokens', () => {
-    const source = ui('chart-container.ts');
-    expect(source).toContain('<figure class="frame sb-panel" [style.height.px]="height()">');
-    expectPanelRule(source.match(/\.frame\s*\{[^}]*\}/)![0]);
+    expect(ui('chart-container.ts')).toContain('<figure class="frame sb-panel" [style.height.px]="height()">');
+    expectPanelRule(componentCss('app/ui/chart-container.ts').match(/\.frame\s*\{[^}]*\}/)![0]);
   });
 });
 
@@ -99,7 +99,7 @@ describe('the panel primitives paint the panel tokens (v167 §3)', () => {
  * makes it flat, so a later spec can restore depth in one place.
  */
 describe('v195 §1.2: panels are flat', () => {
-  const TOKENS = readFileSync(join(process.cwd(), 'src/styles/tokens.css'), 'utf8');
+  const TOKENS = readFileSync(join(process.cwd(), 'src/styles/_tokens.scss'), 'utf8');
 
   it('paints the panel on the surface step, not a gradient', () => {
     expect(TOKENS).toMatch(/^\s*--panel-bg:\s*var\(--surface\);/m);
@@ -134,6 +134,9 @@ describe('v195 Phase 2: one overlay surface', () => {
   const LAYOUT = src('src/app/ui/layout.ts');
   const DRAWER = LAYOUT.slice(LAYOUT.indexOf("selector: 'sb-drawer'"), LAYOUT.indexOf('export class Drawer'));
   const TOAST = src('src/app/shell/toast-host.ts');
+  const DIALOG_CSS = '\n' + stripComments(componentCss('app/ui/confirm-dialog.ts'));
+  const DRAWER_CSS = '\n' + stripComments(componentCss('app/ui/layout.ts', 'sb-drawer'));
+  const TOAST_CSS = '\n' + stripComments(componentCss('app/shell/toast-host.ts'));
 
   it('puts the confirm dialog, the drawer and every toast on .elev-overlay', () => {
     expect(DIALOG).toContain('<dialog #dialog class="elev-overlay"');
@@ -143,25 +146,25 @@ describe('v195 Phase 2: one overlay surface', () => {
 
   it('paints no surface and casts no shadow of their own', () => {
     const own: [string, string][] = [
-      ['dialog', ruleOf(DIALOG, 'dialog')],
-      ['.drawer', ruleOf(DRAWER, '.drawer')],
-      ['.drawer.elev-overlay', ruleOf(DRAWER, '.drawer.elev-overlay')],
-      ['.toast', ruleOf(TOAST, '.toast')],
+      ['dialog', ruleOf(DIALOG_CSS, 'dialog')],
+      ['.drawer', ruleOf(DRAWER_CSS, '.drawer')],
+      ['.drawer.elev-overlay', ruleOf(DRAWER_CSS, '.drawer.elev-overlay')],
+      ['.toast', ruleOf(TOAST_CSS, '.toast')],
     ];
     for (const [name, rule] of own) {
       expect(rule, name).not.toBe('');
       expect(rule, name).not.toMatch(/background|box-shadow/);
     }
-    for (const source of [DIALOG, DRAWER, TOAST]) expect(source).not.toMatch(/box-shadow\s*:/);
+    for (const source of [DIALOG_CSS, DRAWER_CSS, TOAST_CSS]) expect(source).not.toMatch(/box-shadow\s*:/);
   });
 
   it('dims behind a modal with the scrim token', () => {
-    expect(ruleOf(DIALOG, 'dialog::backdrop')).toContain('background: var(--scrim)');
-    expect(ruleOf(DRAWER, '.drawer::backdrop')).toContain('background: var(--scrim)');
+    expect(ruleOf(DIALOG_CSS, 'dialog::backdrop')).toContain('background: var(--scrim)');
+    expect(ruleOf(DRAWER_CSS, '.drawer::backdrop')).toContain('background: var(--scrim)');
   });
 
   it('titles a dialog and a drawer alike, sentence case in the UI face', () => {
-    for (const [name, source] of [['confirm-dialog', DIALOG], ['drawer', DRAWER]] as const) {
+    for (const [name, source] of [['confirm-dialog', DIALOG_CSS], ['drawer', DRAWER_CSS]] as const) {
       const h2 = ruleOf(source, 'h2');
       for (const declaration of [
         'font-family: var(--font-sans);',
@@ -174,7 +177,7 @@ describe('v195 Phase 2: one overlay surface', () => {
   });
 
   it('pads the drawer like a panel, following row density', () => {
-    expect(ruleOf(DRAWER, 'header')).toContain('padding: var(--space-10) var(--panel-pad);');
-    expect(ruleOf(DRAWER, '.body')).toContain('padding: var(--panel-pad);');
+    expect(ruleOf(DRAWER_CSS, 'header')).toContain('padding: var(--space-10) var(--panel-pad);');
+    expect(ruleOf(DRAWER_CSS, '.body')).toContain('padding: var(--panel-pad);');
   });
 });

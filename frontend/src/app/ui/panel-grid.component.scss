@@ -1,0 +1,16 @@
+@use 'sb' as *;
+
+:host {
+  display: grid;
+  gap: var(--space-14);
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+}
+:host(.wide) {
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+}
+@include phone {
+  :host,
+  :host(.wide) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

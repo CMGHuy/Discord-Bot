@@ -1,0 +1,65 @@
+@use 'sb' as *;
+
+:host {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 8;
+  display: block;
+}
+/* One equal column per tab, 2 to 5 of them; five fit a 320px phone. */
+.tabs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  box-sizing: border-box;
+  height: calc(56px + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+.tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: var(--hit-min);
+  margin: 0;
+  padding: 0 var(--space-4);
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  @include transition(color);
+}
+.tab.active {
+  color: var(--text);
+}
+/* The pill the active tab fills: --accent-soft behind an --accent icon (v240 §6). */
+.glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 28px;
+  border-radius: var(--pill-radius);
+  line-height: 0;
+  @include transition(background, color);
+}
+.tab.active .glyph {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+/* The 12px floor (--text-micro, Decision 8) at weight 600; a long label
+   truncates instead of widening its column. */
+.tab-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-micro);
+  font-weight: 600;
+}

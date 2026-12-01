@@ -30,6 +30,7 @@ import { ViewportService } from '../ui/breakpoints';
 import { CLOCK } from '../ui/clock';
 import { DENSITY_STORAGE } from '../ui/density.service';
 import { THEME_STORAGE, ThemeStorage } from '../ui/theme.service';
+import { componentCss } from '../ui/testing/component-css';
 import { styleRules } from '../ui/testing/style-rules';
 import { HINT_HOVER_DELAY_MS } from '../ui/hint';
 import { LONG_PRESS_MS } from '../ui/long-press';
@@ -126,6 +127,8 @@ function shellProviders(routes: Routes = []) {
 }
 
 const readSource = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
+/** v252: sb-shell's compiled stylesheet, read the same before and after shell.css becomes shell.component.scss. */
+const SHELL_CSS = componentCss('app/shell/shell.ts');
 
 afterEach(() => {
   delete document.documentElement.dataset['theme'];
@@ -182,7 +185,7 @@ describe('shell navigation', () => {
     const f = createShell();
     f.detectChanges();
     expect((f.nativeElement as HTMLElement).querySelector('header.topbar .clock')).toBeNull();
-    expect(readSource('src/app/shell/shell.css').replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/\.clock\b/);
+    expect(SHELL_CSS.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/\.clock\b/);
     const code = readSource('src/app/shell/shell.ts').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
     expect(code).not.toMatch(/readonly now\b/);
   });
@@ -243,7 +246,7 @@ describe('shell navigation', () => {
     expect(el.querySelector('.workspace sb-scan-progress')).toBeNull();
     // Absolute (its own :host), re-anchored under the bar's bottom edge: it
     // never takes layout, so a scan every few minutes never shunts the page.
-    const css = readSource('src/app/shell/shell.css');
+    const css = SHELL_CSS;
     expect(css.match(/^\.topbar > sb-scan-progress \{[^}]*\}/m)?.[0]).toContain('inset: 100% 0 auto 0;');
   });
 
@@ -329,7 +332,7 @@ describe('shell navigation', () => {
   });
 
   it('marks the active entry with the accent-soft fill and a 3px accent bar on the inner edge (v247 §5)', () => {
-    const css = readSource('src/app/shell/shell.css');
+    const css = SHELL_CSS;
     const active = css.match(/^\.rail-link\.active \{[^}]*\}/m)?.[0] ?? '';
     expect(active).toContain('background: var(--accent-soft);');
     expect(active).toContain('color: var(--text);');
@@ -347,7 +350,7 @@ describe('shell navigation', () => {
   });
 
   it('sizes each entry 44x44 with a 24px icon and no label rule (v247 §5)', () => {
-    const css = readSource('src/app/shell/shell.css');
+    const css = SHELL_CSS;
     const link = css.match(/^\.rail-link \{[^}]*\}/m)?.[0] ?? '';
     expect(link).toContain('width: 44px;');
     expect(link).toContain('height: 44px;');
@@ -392,7 +395,7 @@ describe('shell navigation', () => {
   });
 
   it('drops the tape on a phone before it lets the bar overflow', () => {
-    const css = readSource('src/app/shell/shell.css');
+    const css = SHELL_CSS;
     // v95 A2's declared breakpoint. The subtitle it used to drop at 1023px
     // has left the bar (v195: the breadcrumb leads, sb-page carries the title).
     expect(css).toMatch(/max-width:\s*639px[\s\S]*\.tape-strip[\s\S]*display:\s*none/);
@@ -424,7 +427,7 @@ describe('shell navigation', () => {
 });
 
 describe('shell.css breakpoints', () => {
-  const css = readFileSync(join(process.cwd(), 'src/app/shell/shell.css'), 'utf8');
+  const css = SHELL_CSS;
 
   it('uses only declared breakpoint values in width queries', () => {
     // A media query at 900px or 720px puts the stylesheet and
@@ -439,7 +442,7 @@ describe('shell.css breakpoints', () => {
 });
 
 describe('shell phone bar worst case (v210)', () => {
-  const css = readFileSync(join(process.cwd(), 'src/app/shell/shell.css'), 'utf8');
+  const css = SHELL_CSS;
   const phone = css.slice(css.lastIndexOf('@media (max-width: 639px)'));
 
   it('lets the chip cluster shrink so search and the profile avatar stay on screen', () => {
@@ -544,8 +547,6 @@ describe('shell motion preference (v168 §1)', () => {
 });
 
 describe('live cues (v168 §3 #10)', () => {
-  const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
-
   /** The first `<selector> { ... }` rule, verbatim. */
   function ruleOf(css: string, selector: string): string {
     const at = css.indexOf(`${selector} {`);
@@ -555,7 +556,7 @@ describe('live cues (v168 §3 #10)', () => {
 
   /* v195 §1.2: the glow layer and the stacking context it needed are gone. */
   it('declares no ambient layer and no stacking context for one', () => {
-    const css = read('src/app/shell/shell.css');
+    const css = SHELL_CSS;
     const code = css.replace(/\/\*[\s\S]*?\*\//g, '');
     expect(ruleOf(css, '.shell')).not.toContain('isolation');
     expect(code).not.toMatch(/\.ambient\s*\{/);
@@ -563,21 +564,21 @@ describe('live cues (v168 §3 #10)', () => {
   });
 
   it('blinks a halo behind the avatar, green when the bot is live and red when offline', () => {
-    const source = read('src/app/shell/profile-menu.ts');
-    expect(source).toMatch(/\.halo\.up\s*\{[^}]*var\(--pos\)[^}]*animation:\s*sb-halo-blink/s);
-    expect(source).toMatch(/\.halo\.down\s*\{[^}]*var\(--neg\)[^}]*animation:\s*sb-halo-blink/s);
-    expect(source).toMatch(/\.halo\.resting\s*\{\s*animation:\s*none;\s*\}/s);
+    const profileCss = componentCss('app/shell/profile-menu.ts');
+    expect(profileCss).toMatch(/\.halo\.up\s*\{[^}]*var\(--pos\)[^}]*animation:\s*sb-halo-blink/s);
+    expect(profileCss).toMatch(/\.halo\.down\s*\{[^}]*var\(--neg\)[^}]*animation:\s*sb-halo-blink/s);
+    expect(profileCss).toMatch(/\.halo\.resting\s*\{\s*animation:\s*none;\s*\}/s);
   });
 
   it('sweeps the scan strip with an accent gradient, same keyframe and timing', () => {
-    const css = read('src/app/shell/scan-progress.css');
+    const css = componentCss('app/shell/scan-progress.ts');
     expect(css).toMatch(/\.fill\.sweeping\s*\{[^}]*background:\s*linear-gradient\(90deg, transparent, var\(--accent\)\);/s);
     expect(css).toMatch(/\.fill\.sweeping\s*\{[^}]*animation:\s*sb-scan-sweep 1\.4s ease-in-out infinite;/s);
   });
 });
 
 describe('shell topbar centred on one axis (v179 layout audit)', () => {
-  const css = readFileSync(join(process.cwd(), 'src/app/shell/shell.css'), 'utf8');
+  const css = SHELL_CSS;
   const rule = (selector: string) => css.match(
     new RegExp(`^${selector.replaceAll('.', '\\.')} \\{[^}]*\\}`, 'm'),
   )?.[0] ?? '';
@@ -953,14 +954,14 @@ describe('shell top bar (v195 Phase 3, correction 9)', () => {
   });
 
   it('sizes the rail and the bar from two shell tokens, with no animated width', () => {
-    const css = readSource('src/app/shell/shell.css');
+    const css = SHELL_CSS;
     const shell = css.match(/^\.shell \{[^}]*\}/m)?.[0] ?? '';
     expect(shell).toContain('--rail-width: 64px;');
     expect(shell).toContain('--topbar-h: 40px;');
     expect(shell).toContain('grid-template-columns: var(--rail-width) 1fr;');
     expect(shell).not.toContain('transition');
     // The touch rules win (spec §1.4): the bar grows to hold 44px controls.
-    expect(css).toMatch(/@media \(pointer: coarse\), \(max-width: 1023px\)\s*\{\s*\.shell \{ --topbar-h: 48px; \}/);
+    expect(css).toMatch(/@media \(pointer: coarse\), \(max-width: 1023px\)\s*\{\s*\.shell \{\s*--topbar-h: 48px;\s*\}/);
   });
 });
 
@@ -1016,7 +1017,7 @@ describe('shell top-bar cluster (v195 Phase 3)', () => {
     expect([...cluster.children].map((c) => c.tagName.toLowerCase()))
       .toEqual(['sb-voice-chip', 'sb-alarm-chip', 'sb-killswitch-chip']);
     expect(el.querySelector('header.topbar sb-freshness-chip, header.topbar sb-connection-status')).toBeNull();
-    const css = readSource('src/app/shell/shell.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    const css = SHELL_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
     expect(css).not.toMatch(/(sb-killswitch-chip|sb-alarm-chip|sb-voice-chip|\.status-cluster)[^{}]*\{[^}]*display:\s*none/);
   });
 
@@ -1131,11 +1132,11 @@ describe('shell top-bar cluster (v195 Phase 3)', () => {
   });
 
   it('shows the pressed state as the accent glyph on the accent tint', () => {
-    const css = readSource('src/app/shell/shell.css');
-    const rule = css.match(/\.theme-toggle\[aria-pressed="true"\][^{]*\{[^}]*\}/)?.[0] ?? '';
+    const css = SHELL_CSS;
+    const rule = css.match(/\.theme-toggle\[aria-pressed=true\][^{]*\{[^}]*\}/)?.[0] ?? '';
     expect(rule).toContain('color: var(--accent);');
     expect(rule).toContain('background: var(--accent-soft);');
-    expect(css).toMatch(/\.theme-toggle\[aria-pressed="true"\]:not\(\[disabled\]\):hover/);
+    expect(css).toMatch(/\.theme-toggle\[aria-pressed=true\]:not\(\[disabled\]\):hover/);
   });
 });
 
@@ -1262,11 +1263,11 @@ describe('shell on a phone (v195 Phase 3)', () => {
     const { el } = await mount();
     expect(el.querySelector('sb-phone-tab-bar')).not.toBeNull();
     expect(sheet(el)).toBeNull();
-    const css = readSource('src/app/shell/shell.css');
+    const css = SHELL_CSS;
     const phoneBlock = css.slice(css.indexOf('@media (max-width: 639px)'));
-    expect(phoneBlock).toMatch(/\.rail \{ display: none; \}/);
-    expect(phoneBlock).toMatch(/\.shell \{ grid-template-columns: 1fr; \}/);
-    expect(phoneBlock).toContain('.main { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }');
+    expect(phoneBlock).toMatch(/\.rail \{\s*display: none;\s*\}/);
+    expect(phoneBlock).toMatch(/\.shell \{\s*grid-template-columns: 1fr;\s*\}/);
+    expect(phoneBlock).toMatch(/\.main \{\s*padding-bottom: calc\(56px \+ env\(safe-area-inset-bottom\)\);\s*\}/);
   });
 
   it('leads the phone bar with the diamond and the wordmark, then the cluster, the search icon and the avatar', async () => {
@@ -1627,7 +1628,7 @@ describe('shell live dock (v203)', () => {
   });
 
   it('sizes the column from one token: 320px open, 40px collapsed, sticky under the bar', () => {
-    const css = readSource('src/app/shell/shell.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    const css = SHELL_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = (selector: string) => css.match(new RegExp(`^${selector.replace(/[.]/g, '\\.')} \\{[^}]*\\}`, 'm'))?.[0] ?? '';
     expect(rule('.dock-open')).toContain('--dock-width: 320px;');
     expect(rule('.dock-collapsed')).toContain('--dock-width: 40px;');
@@ -1744,7 +1745,7 @@ describe('shell top bar (v203, spec v202 §3)', () => {
     expect(brand.getAttribute('href')).toBe('/dashboard');
     expect(brand.getAttribute('aria-label')).toBe('Bomeo Capital — go to the Dashboard');
     expect(brand.querySelector('sb-icon')).toBeNull();          // the diamond heads the rail above phone width
-    const css = readSource('src/app/shell/shell.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    const css = SHELL_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = (selector: string) =>
       css.match(new RegExp('^' + selector.replace(/[.]/g, '[.]') + ' [{][^}]*[}]', 'm'))?.[0] ?? '';
     const word = rule('.brand .word');
@@ -1836,7 +1837,7 @@ describe('shell voice notifications (v227)', () => {
   });
 
   it('never lets the chip shrink on a phone', () => {
-    const css = readSource('src/app/shell/shell.css');
+    const css = SHELL_CSS;
     const phone = css.slice(css.lastIndexOf('@media (max-width: 639px)'));
     expect(phone).toMatch(/sb-voice-chip \{[^}]*flex: none;/);
   });

@@ -47,7 +47,7 @@ let navyStyle: HTMLStyleElement;
 
 beforeEach(() => {
   // jsdom has no theme-color meta and resolves only the flat Graphite fixture:
-  // add the meta, and a Navy --bg the way tokens.css would supply it.
+  // add the meta, and a Navy --bg the way _tokens.scss would supply it.
   meta = document.createElement('meta');
   meta.name = 'theme-color';
   meta.content = resolveToken('--bg');

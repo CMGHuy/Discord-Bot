@@ -35,12 +35,7 @@ import { ABSENT, money, pct } from './format';
       <span class="absent">{{ absent }}</span>
     }
   `,
-  styles: `
-    .pnl { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-table); white-space: nowrap; }
-    /* The amount is the second figure: same colour, one step smaller. */
-    .amount { font-size: var(--text-chip); }
-    .absent { color: var(--text-muted); }
-  `,
+  styleUrl: './pnl-cell.component.scss',
 })
 export class PnlCell {
   readonly pct = input.required<number | null>();

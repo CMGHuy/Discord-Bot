@@ -1,0 +1,19 @@
+@use 'sb' as *;
+
+.freshness {
+  font-size: var(--text-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+.stale {
+  color: var(--warn);
+}
+.flag {
+  font-style: italic;
+}
+/* Phone and tablet: the clock is chrome, not data; desktop keeps it. */
+@include tablet-down {
+  :host {
+    display: none;
+  }
+}

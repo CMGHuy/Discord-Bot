@@ -10,6 +10,7 @@ import { PreferencesStore } from '../stores/preferences.store';
 import { ColumnPickerComponent, PickableColumn } from './column-picker';
 import { Density } from './data-table/data-table.types';
 import { readTableColumns } from './table-prefs';
+import { componentCss } from './testing/component-css';
 
 /* NG39 — the column picker.
  *
@@ -188,11 +189,12 @@ const SHARED_CONTROL_BUTTON = [
 
 describe('ColumnPicker trigger (v179 §3.3)', () => {
   const picker = read('column-picker.ts');
-  const toolbar = read('toolbar.ts');
+  const pickerCss = componentCss('app/ui/column-picker.ts');
+  const toolbarCss = componentCss('app/ui/toolbar.ts');
 
   it('matches the Filters button: one height, one look', () => {
-    const trigger = ruleIn(picker, '.trigger');
-    const filters = ruleIn(toolbar, '.toolbar-sheet-button');
+    const trigger = ruleIn(pickerCss, '.trigger');
+    const filters = ruleIn(toolbarCss, '.toolbar-sheet-button');
     for (const declaration of SHARED_CONTROL_BUTTON) {
       expect(trigger).toContain(declaration);
       expect(filters).toContain(declaration);
@@ -201,6 +203,7 @@ describe('ColumnPicker trigger (v179 §3.3)', () => {
 
   it('shows visible/total as the same badge the Filters button uses', () => {
     expect(picker).toContain('<span class="count num">{{ visible().length }}/{{ columns().length }}</span>');
-    expect(ruleIn(picker, '.count')).toBe(ruleIn(toolbar, '.count'));
+    expect(ruleIn(pickerCss, '.count')).not.toBe('');
+    expect(ruleIn(pickerCss, '.count')).toBe(ruleIn(toolbarCss, '.count'));
   });
 });

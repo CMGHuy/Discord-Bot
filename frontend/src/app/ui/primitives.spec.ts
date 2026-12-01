@@ -4,9 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { allSources, stripComments } from './testing/all-sources';
 import { callSites } from './testing/call-sites';
+import { globalCss } from './testing/component-css';
 import { resolveToken } from './testing/resolve-token';
 import { resolveTokenIn } from './testing/theme-tokens';
 import { THEME_PREF_KEY } from './theme.service';
+
+/** v252: the template-bearing call sites only. callSites() also yields every .component.scss, whose
+ *  comments may name a tag (`<input>`); the raw-element gates read markup, the style gates read both. */
+const markupSites = () => callSites().filter((site) => !site.name.endsWith('.scss'));
 
 /**
  * Raw buttons that stay raw, each with the reason.
@@ -47,7 +52,7 @@ const RAW_BUTTON_ALLOWLIST = new Map<string, string>([
 ]);
 
 describe('no call site hand-rolls a button', () => {
-  for (const { name, source } of callSites()) {
+  for (const { name, source } of markupSites()) {
     it(`${name} routes every button through sb-button`, () => {
       const allowed = RAW_BUTTON_ALLOWLIST.get(name);
       const raw = [...source.matchAll(/<button\b[^>]*>/gs)]
@@ -81,7 +86,7 @@ const RAW_CONTROL_ALLOWLIST = new Map<string, string>([
 ]);
 
 describe('no call site hand-rolls a form control', () => {
-  for (const { name, source } of callSites()) {
+  for (const { name, source } of markupSites()) {
     it(`${name} routes every input and select through a primitive`, () => {
       const allowed = RAW_CONTROL_ALLOWLIST.get(name);
       const raw = [...source.matchAll(/<(input|select)\b[^>]*>/gs)]
@@ -102,14 +107,45 @@ const PROMOTED_ALLOWLIST = new Map<string, string[]>([
   // rich content, not a string. sb-section-head's `heading` input is
   // `string` only (Task 5's given design); there is no slot to project a
   // component into in its place.
-  ['workspaces/trades/trade-detail.ts', ['head']],
+  ['workspaces/trades/trade-detail.component.scss', ['head']],
+  // v252 batch 4: three analytics tabs style a `.note`, a small muted caption paragraph under a
+  // panel (edge, runner-endings: one rule; override-fidelity-panel: grouped with `.waiting-on`
+  // and `.recorded`). Inline they were minified mid-line, so the line-anchored pattern above
+  // never saw them; the move writes one selector per line and exposes them. It is not the
+  // promoted `note` composite, and the move must compile identically.
+  ['workspaces/analytics/tabs/edge.component.scss', ['note']],
+  ['workspaces/analytics/tabs/override-fidelity-panel.component.scss', ['note']],
+  ['workspaces/analytics/tabs/runner-endings.component.scss', ['note']],
+  // v252 batch 5: the same exposure. why-panel groups `.note` into `.parts, .note, .caveat`
+  // (a margin-top) and cancels-summary into `.caption, .note, .as-of, ...` (a muted caption
+  // line): grouped local rules, not the promoted composite.
+  ['workspaces/trades/why/why-panel.component.scss', ['note']],
+  ['workspaces/cancels/cancels-summary.component.scss', ['note']],
+]);
+
+/**
+ * Valence classes a call site's own stylesheet may still carry, each with the reason.
+ * Adding a name here is a claim about the file, so it needs a reason.
+ */
+const VALENCE_ALLOWLIST = new Map<string, string[]>([
+  // Both sections group `.muted` into one rule with `.aside-note` and `.as-of`
+  // (`.aside-note, .muted, .as-of { color: var(--text-muted); }`), which paints a
+  // `<p class="muted">` placeholder. Inline, the list sat on one line, so the line-anchored
+  // pattern below never saw it; the v252 move writes one selector per line and exposes it. Left
+  // as is: the move must compile identically, and the group is a shared grey, not a forked red/green.
+  ['shell/live/live-awaiting-section.component.scss', ['muted']],
+  ['shell/live/live-heat-section.component.scss', ['muted']],
+  // v252 batch 5: why-panel groups `.muted` as `dt, .muted { color: var(--text-secondary); }`,
+  // a shared grey, not a forked red/green; the move must compile identically.
+  ['workspaces/trades/why/why-panel.component.scss', ['muted']],
 ]);
 
 describe('the valence law is not forked', () => {
   for (const { name, source } of callSites()) {
     it(`${name} does not redefine .pos, .neg or .muted`, () => {
+      const allowed = new Set(VALENCE_ALLOWLIST.get(name) ?? []);
       const offenders = ['pos', 'neg', 'muted'].filter((cls) =>
-        new RegExp(`^\\s*\\.${cls}\\s*[,{]`, 'm').test(source),
+        !allowed.has(cls) && new RegExp(`^\\s*\\.${cls}\\s*[,{]`, 'm').test(source),
       );
       expect(offenders).toEqual([]);
     });
@@ -134,7 +170,7 @@ describe('no call site redefines a promoted composite', () => {
  * the gate this block used to be (hex only, over callSites() only).
  *
  * Scope: allSources() -- every .ts/.css/.html under src/, so ui/, every
- * stylesheet, styles.css and index.html, minus specs and styles/.
+ * stylesheet, styles.scss and index.html, minus specs and styles/.
  * Pattern: a hex literal, or rgb()/rgba()/hsl()/hsla() in either the comma
  * or the space syntax. (?<!&) keeps an HTML numeric character reference
  * (a glyph entity such as &#9650;) from reading as a hex colour; since v241
@@ -154,7 +190,7 @@ const HEX_ALLOWLIST = new Map<string, string[]>([
   // the default look since v240), NAVY_BG and GRAPHITE_BG in index.html's
   // pre-paint script, and the inline html/body ground (Navy). They paint
   // before any stylesheet has loaded, so they cannot read var(--bg); the
-  // cold-load describes below fail the moment one drifts from palette.css.
+  // cold-load describes below fail the moment one drifts from _palette.scss.
   ['index.html', ['#00131f', '#00131f', '#0d0f12', '#00131f']],
 ]);
 
@@ -168,8 +204,8 @@ describe('no colour is declared outside the token files', () => {
 });
 
 /**
- * tokens.css under its own rules (spec v167 §5). palette.css is tier 1, the
- * only file free to hold hued literals. tokens.css keeps hex only on the
+ * _tokens.scss under its own rules (spec v167 §5). _palette.scss is tier 1, the
+ * only file free to hold hued literals. _tokens.scss keeps hex only on the
  * seven names jsdom and chart-palette.spec read as literals, and
  * rgb()/rgba() only inside the four tier-3 shadow and scrim tokens, black
  * or white at some alpha. A hued glow derives from a tier-2 token with
@@ -182,10 +218,10 @@ const TOKENS_HEX_ALLOWED = new Set([
  * panel shadow is `none` under v195 and stays allowed, not required. */
 const TIER3_RGB = new Set(['--panel-shadow', '--shadow-overlay', '--scrim-soft']);
 
-describe('tokens.css holds no hued literal (v167 §5)', () => {
+describe('_tokens.scss holds no hued literal (v167 §5)', () => {
   const styles = (file: string) =>
     stripComments(readFileSync(join(process.cwd(), 'src/styles', file), 'utf8'));
-  const TOKENS = styles('tokens.css');
+  const TOKENS = styles('_tokens.scss');
   const declarations = [...TOKENS.matchAll(/(--[\w-]+):\s*([^;]+);/g)]
     .map(([, name, value]) => ({ name, value }));
   const hexIn = (text: string) => text.match(/(?<!&)#[0-9a-fA-F]{3,8}\b/g) ?? [];
@@ -221,7 +257,7 @@ describe('tokens.css holds no hued literal (v167 §5)', () => {
 
   it('uses hsl() in neither token file', () => {
     expect(TOKENS).not.toMatch(/\bhsla?\(/);
-    expect(styles('palette.css')).not.toMatch(/\bhsla?\(/);
+    expect(styles('_palette.scss')).not.toMatch(/\bhsla?\(/);
   });
 });
 
@@ -359,7 +395,7 @@ describe('every allowlist entry is justified', () => {
   // trade-detail.ts rich-heading exception) -- the plan's own list here
   // named only the three it introduced, but the principle is general.
   for (const list of [
-    'RAW_CONTROL_ALLOWLIST', 'RAW_BUTTON_ALLOWLIST', 'HEX_ALLOWLIST', 'PROMOTED_ALLOWLIST',
+    'RAW_CONTROL_ALLOWLIST', 'RAW_BUTTON_ALLOWLIST', 'HEX_ALLOWLIST', 'PROMOTED_ALLOWLIST', 'VALENCE_ALLOWLIST',
   ]) {
     it(`${list} has a comment above every entry`, () => {
       const body = SOURCE.slice(SOURCE.indexOf(`const ${list}`));
@@ -372,10 +408,10 @@ describe('every allowlist entry is justified', () => {
 });
 
 /**
- * G3 -- a non-inset box-shadow appears in exactly two rules of styles.css,
+ * G3 -- a non-inset box-shadow appears in exactly two rules of styles.scss,
  * .sb-panel (in flow, --panel-shadow) and .elev-overlay (out of flow,
  * --shadow-overlay), in that order. v168 §3 #5 added a hover lift and a
- * button glow in styles/motion.css; v195 §1.2 deleted both, so motion.css
+ * button glow in styles/_motion.scss; v195 §1.2 deleted both, so _motion.scss
  * casts none. No component casts one itself.
  *
  * Superseded by v167 (docs/superpowers/specs/2026-10-16-v167-arctic-navy-token-foundation-design.md §3):
@@ -399,13 +435,12 @@ describe('G3: only the two elevation rules cast a shadow', () => {
     });
   }
 
-  it('styles.css casts exactly two, both tokens, the panel first', () => {
-    const global = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
-    expect(shadows(global)).toEqual(['var(--panel-shadow)', 'var(--shadow-overlay)']);
+  it('styles.scss casts exactly two, both tokens, the panel first', () => {
+    expect(shadows(globalCss())).toEqual(['var(--panel-shadow)', 'var(--shadow-overlay)']);
   });
 
-  it('motion.css casts no shadow: no lift, no glow (v195 §1.2)', () => {
-    const motion = readFileSync(join(process.cwd(), 'src/styles/motion.css'), 'utf8')
+  it('_motion.scss casts no shadow: no lift, no glow (v195 §1.2)', () => {
+    const motion = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '');
     expect(shadows(motion)).toEqual([]);
   });
@@ -416,7 +451,7 @@ describe('G3: only the two elevation rules cast a shadow', () => {
  * styles/ reads one of the four tier-3 targets: --panel-radius,
  * --control-radius, --chip-radius or --radius-sm. A px value is a corner
  * nobody classified. var(--radius) and var(--radius-chip) are retired:
- * tokens.css no longer declares them, so either would resolve to nothing
+ * _tokens.scss no longer declares them, so either would resolve to nothing
  * and the browser would silently square the corner. 50%, 0 and inherit
  * carry no px and stay legal.
  *
@@ -439,8 +474,8 @@ describe('no raw or retired radius (v167 §3)', () => {
     });
   }
 
-  it('tokens.css declares neither --radius nor --radius-chip', () => {
-    const tokens = stripComments(readFileSync(join(process.cwd(), 'src/styles/tokens.css'), 'utf8'));
+  it('_tokens.scss declares neither --radius nor --radius-chip', () => {
+    const tokens = stripComments(readFileSync(join(process.cwd(), 'src/styles/_tokens.scss'), 'utf8'));
     expect(tokens).not.toMatch(/--radius:/);
     expect(tokens).not.toMatch(/--radius-chip:/);
   });

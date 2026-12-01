@@ -1,0 +1,15 @@
+figure {
+  margin: 0;
+}
+svg {
+  width: 100%;
+  height: auto;
+}
+line {
+  stroke: var(--text-muted);
+  stroke-width: 0.5;
+}
+figcaption {
+  font-size: var(--text-micro);
+  color: var(--text-muted);
+}

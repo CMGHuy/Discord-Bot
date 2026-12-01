@@ -5,6 +5,7 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { componentCss } from '../ui/testing/component-css';
 import { AlarmChip } from './alarm-chip';
 import { Alarm } from './live/live-state';
 
@@ -62,9 +63,10 @@ describe('AlarmChip (v203, spec v202 §3)', () => {
 
   it('takes the warning tone, never the loss red, and keeps only the dot on a phone', () => {
     const source = readFileSync(join(process.cwd(), 'src/app/shell/alarm-chip.ts'), 'utf8');
-    expect(source).toContain('background: var(--warn-soft);');
-    expect(source).toContain('color: var(--warn);');
-    expect(source).not.toMatch(/var\(--neg/);
-    expect(source).toMatch(/@media \(max-width: 639px\) \{ \.text \{ display: none; \} \}/);
+    const sourceCss = componentCss('app/shell/alarm-chip.ts');
+    expect(sourceCss).toContain('background: var(--warn-soft);');
+    expect(sourceCss).toContain('color: var(--warn);');
+    expect(`${source}\n${sourceCss}`).not.toMatch(/var\(--neg/);
+    expect(sourceCss).toMatch(/@media \(max-width: 639px\) \{\s*\.text \{\s*display: none;\s*\}\s*\}/);
   });
 });

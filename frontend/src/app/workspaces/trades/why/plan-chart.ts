@@ -31,9 +31,7 @@ import { TradeChart } from '../../../ui/chart/trade-chart';
       <sb-trade-chart [data]="chart.data()" />
     </sb-chart-container>
   `,
-  styles: `
-    :host { display: block; }
-  `,
+  styleUrl: './plan-chart.component.scss',
 })
 export class PlanChart {
   protected readonly chart = inject(ChartStore);

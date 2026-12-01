@@ -45,7 +45,7 @@ const MARGIN = 8;
 /** Inside the legend's own border, between its edge and the text. */
 const PADDING = 8;
 /** Multiplier on font size. Typography convention, not a token: the type
- *  scale in `tokens.css` is font SIZE only, and no component in this app has
+ *  scale in `_tokens.scss` is font SIZE only, and no component in this app has
  *  needed to name a line-height as a design decision before this one. */
 const LINE_SPACING = 1.4;
 /** Estimated average glyph width as a fraction of font size, standing in for

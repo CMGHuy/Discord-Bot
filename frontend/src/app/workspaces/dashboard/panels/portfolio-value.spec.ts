@@ -10,6 +10,7 @@ import { EquityCandlesResponse, MarketMeta } from '../../../api/models';
 import { EquityCandlesStore } from '../../../stores/equity-candles.store';
 import { LiveValuesStore } from '../../../stores/live-values.store';
 import { FakeLiveValues } from '../../../testing/fake-live-values';
+import { componentCss, ruleBody } from '../../../ui/testing/component-css';
 import { equityCandlesStoreStub } from '../../../testing/equity-candles-store.stub';
 import { installMatchMediaPolyfill } from '../../../testing/match-media-polyfill';
 import { EquityCandles } from './equity-candles';
@@ -124,9 +125,10 @@ describe('portfolio figure face (v186 D4)', () => {
     join(process.cwd(), 'src/app/workspaces/dashboard/panels/portfolio-value.ts'),
     'utf8',
   );
+  const SOURCE_CSS = componentCss('app/workspaces/dashboard/panels/portfolio-value.ts');
 
   it('tracks the hero figure like every display figure, keeping its Inter 600 title size', () => {
-    const figure = SOURCE.match(/\n\s*\.figure \{[^}]*\}/)![0];
+    const figure = ('\n' + SOURCE_CSS).match(/\n\s*\.figure\s*\{[^}]*\}/)![0];
     expect(figure).toContain('letter-spacing: var(--figure-tracking);');
     expect(figure).toContain('font-weight: 600;');
     expect(figure).toContain('font-size: var(--text-title);');
@@ -134,7 +136,7 @@ describe('portfolio figure face (v186 D4)', () => {
   });
 
   it('shows the missing-balance dash in a readable colour', () => {
-    expect(SOURCE).toMatch(/\.figure\.muted \{ color: var\(--text-muted\); \}/);
-    expect(SOURCE).not.toMatch(/color:\s*var\(--text-faint\)/);
+    expect(ruleBody(SOURCE_CSS, '.figure.muted')).toBe('color: var(--text-muted);');
+    expect(`${SOURCE}\n${SOURCE_CSS}`).not.toMatch(/color:\s*var\(--text-faint\)/);
   });
 });

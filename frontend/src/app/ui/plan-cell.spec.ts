@@ -1,11 +1,9 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { PlanCell, bankedLegAmount, bankedLegPct, runnerExitLabel } from './plan-cell';
+import { componentCss } from './testing/component-css';
 
 function render(entry: number | null, target: number | null, stop: number | null) {
   const f = TestBed.createComponent(PlanCell);
@@ -18,9 +16,9 @@ function render(entry: number | null, target: number | null, stop: number | null
 
 describe('PlanCell compact rows', () => {
   it('wraps plan text and retains the separator spacing only in a compact cell', () => {
-    const source = readFileSync(join(process.cwd(), 'src/app/ui/plan-cell.ts'), 'utf8');
-    expect(source).toMatch(/:host-context\(\.compact-cell\) \.plan,\s*:host-context\(\.compact-cell\) \.line \{ white-space: normal; \}/);
-    expect(source).toMatch(/:host-context\(\.compact-cell\) \.sep \{ white-space: pre-wrap; \}/);
+    const sourceCss = componentCss('app/ui/plan-cell.ts');
+    expect(sourceCss).toMatch(/:host-context\(\.compact-cell\) \.plan,\s*:host-context\(\.compact-cell\) \.line \{\s*white-space: normal;\s*\}/);
+    expect(sourceCss).toMatch(/:host-context\(\.compact-cell\) \.sep \{\s*white-space: pre-wrap;\s*\}/);
   });
 });
 

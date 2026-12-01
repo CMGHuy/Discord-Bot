@@ -221,9 +221,9 @@ from dataclasses import dataclass, field  # noqa: E402  (grouped with its users)
 # regression.
 ESCALATE_PREFIXES = (
     "swingbot/core/charts/",
-    # The whole token directory, not one file: palette.css (tier 1) and
-    # tokens.css (tiers 2 and 3) both feed test_chart_theme.py through the
-    # resolver (spec v167 § 1). fonts.css rides along; it is rarely edited.
+    # The whole token directory, not one file: _palette.scss (tier 1) and
+    # _tokens.scss (tiers 2 and 3) both feed test_chart_theme.py through the
+    # resolver (spec v167 § 1). _fonts.scss rides along; it is rarely edited.
     "frontend/src/styles/",
 )
 
@@ -380,6 +380,8 @@ DATA_READERS: tuple[tuple[str, tuple[str, ...]], ...] = (
      ("tests/admin_perf/test_golden_endpoints.py", "tests/admin_perf/test_snapshot_goldens.py",
       "tests/admin_perf/test_today_block.py", "tests/admin_perf/test_analytics_goldens.py",
       "tests/admin_perf/test_memo_isolation.py")),
+    # v252 V252-2: the shot plan is data the screenshot tool's test loads.
+    ("scripts/dev/ui_screenshot_plan.json", ("tests/dev/test_ui_screenshot_diff.py",)),
 )
 
 # Known to affect no test. Distinct from "unplaceable", which widens: silence

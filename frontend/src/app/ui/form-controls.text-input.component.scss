@@ -1,0 +1,50 @@
+@use 'sb' as *;
+
+:host {
+  min-width: 0;
+}
+/* max-width + min-width: 0: in a narrow grid cell (the filter bar's two
+   columns at 390) the field shrinks to the cell instead of keeping the
+   native 20-character input width and running past the panel. */
+.field {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 100%;
+}
+/* v246: see sb-select above. */
+:host(.in-field) {
+  display: block;
+  min-width: 0;
+}
+:host(.in-field) .field {
+  display: flex;
+}
+/* Same field as sb-select above (v80 D4). */
+input {
+  min-width: 0;
+  height: var(--control-h);
+  /* The field's size token (ui/field.ts); native width standalone. */
+  width: var(--sb-control-w, auto);
+  padding: 0 var(--space-8);
+  background: var(--bg);
+  border: 1px solid var(--control-border);
+  border-radius: var(--control-radius);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-control);
+  @include transition(border-color);
+}
+input::placeholder {
+  color: var(--text-muted);
+}
+input:hover:not(:disabled) {
+  border-color: var(--text-muted);
+}
+input:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+input:disabled {
+  opacity: 0.45;
+}

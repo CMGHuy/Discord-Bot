@@ -30,6 +30,7 @@ yarn-error.log
 .history/*
 
 # Miscellaneous
+/chart-harness/tokens.css
 /.angular/cache
 .sass-cache/
 /connect.lock

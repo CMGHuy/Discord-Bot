@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EventName, EventStream } from '../../api/event-stream';
 import { TradesStore } from '../../stores/trades.store';
+import { componentCss } from '../../ui/testing/component-css';
 import { TRADE_EVENT_DEBOUNCE_MS } from '../../stores/trade-events';
 import { PositionsTable, POSITION_TABS } from './positions-table';
 import { tradeColumns } from '../trades/trades.columns';
@@ -339,12 +340,15 @@ describe('positions table on a trades event', () => {
 
 describe('positions table after the Dashboard moved onto sb-page', () => {
   const src = readFileSync(join(process.cwd(), 'src/app/workspaces/dashboard/positions-table.ts'), 'utf8');
+  const srcCss = componentCss('app/workspaces/dashboard/positions-table.ts');
 
   it('no longer projects table actions: Close all is the page header\'s', () => {
+    expect(srcCss).not.toBe('');
     expect(src).not.toContain('table-actions');
+    expect(srcCss).not.toContain('table-actions');
   });
 
   it('sets its order figures on the 14px body step, in both densities', () => {
-    expect(src).toMatch(/:host \{[^}]*--text-table: var\(--text-body\);/);
+    expect(srcCss).toMatch(/:host\s*\{[^}]*--text-table:\s*var\(--text-body\);/);
   });
 });

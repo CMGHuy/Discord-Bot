@@ -95,22 +95,7 @@ export const ACCOUNT_WIDE_NOTE = 'Equity is account-wide: ledger, strategy, hori
       </div>
     </sb-control-bar>
   `,
-  styles: `
-    .scope-line { display: flex; flex-wrap: wrap; align-items: last baseline; gap: var(--space-10); min-width: 0; }
-    /* v246 §A2: the date range takes a whole row where sb-control-bar's
-       .filters is a grid (two columns below 640px); fullRow covers a flex
-       row. On the field, which carries this component's style scope. */
-    .range-field { grid-column: 1 / -1; }
-    .account-wide { font-size: var(--text-chip); color: var(--text-secondary); min-width: 0; overflow-wrap: anywhere; }
-    .population { font-size: var(--text-chip); color: var(--text-secondary); }
-    .fx-caveat { font-size: var(--text-micro); color: var(--warn); min-width: 0; overflow-wrap: anywhere; }
-    .all-time { font-size: var(--text-micro); text-transform: uppercase; letter-spacing: .06em; color: var(--warn); }
-    /* v246 §A2: on a phone the scope line is the bar's full width, so the
-       full-row Units field fills the row and its segments split it evenly. */
-    @media (max-width: 639px) {
-      .scope-line { flex: 1 1 100%; }
-    }
-  `,
+  styleUrl: './scope-bar.component.scss',
 })
 export class ScopeBar {
   readonly scope = input.required<BookScope>();

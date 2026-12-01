@@ -27,24 +27,7 @@ const MANY_OPTIONS = 3;
         </button>
       }
     </div>`,
-  styles: `
-    :host { display: block; min-width: 0; max-width: 100%; }
-    .track { display: inline-flex; max-width: 100%; overflow-x: auto; scrollbar-width: thin; border: 1px solid var(--control-border); border-radius: var(--control-radius); }
-    .segment { flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--space-6); min-height: var(--control-h); min-width: var(--hit-min); justify-content: center; padding: 0 var(--space-10); background: transparent; border: 0; border-left: 1px solid var(--border); color: var(--text-secondary); font: inherit; font-size: var(--text-table); font-weight: 500; white-space: nowrap; cursor: pointer; transition: color var(--transition), background var(--transition); }
-    .segment:first-child { border-left: 0; }
-    /* v195 Phase 2: hover is the raised step; the accent tint is the selected segment's alone. */
-    .segment:not(.current):hover { color: var(--text); background: var(--surface-raised); }
-    .segment:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
-    .current { background: var(--accent-soft); color: var(--text); }
-    .count { color: var(--text-muted); font-size: var(--text-chip); }
-    /* v246 §A2: 3+ options fill the phone row in equal, never-wrapping
-       segments. 639px, not 640: 640 is the first tablet width (BREAKPOINTS.sm). */
-    @media (max-width: 639px) {
-      :host(.many) { width: 100%; }
-      :host(.many) .track { display: flex; width: 100%; }
-      :host(.many) .segment { flex: 1 1 0; min-width: var(--hit-min); padding: 0 var(--space-6); }
-    }
-  `,
+  styleUrl: './segmented.component.scss',
 })
 export class Segmented {
   readonly options = input.required<SegmentOption[]>(); readonly label = input.required<string>(); readonly value = model<string>('');

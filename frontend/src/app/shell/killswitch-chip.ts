@@ -31,34 +31,7 @@ import { RouterLink } from '@angular/router';
       </a>
     }
   `,
-  styles: `
-    :host { display: inline-flex; }
-    .chip {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-4);
-      padding: 2px var(--space-6);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--chip-radius);
-      color: var(--text-secondary);
-      font-size: var(--text-chip);
-      line-height: 1.4;
-      text-decoration: none;
-      white-space: nowrap;
-      transition: color var(--transition), border-color var(--transition);
-    }
-    .chip:hover { color: var(--text); border-color: var(--text-muted); }
-    /* A status dot: the one full-round shape the radius rules allow (§1.5). */
-    .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--pos); }
-    .chip.halted {
-      color: var(--neg);
-      border-color: var(--neg);
-      background: var(--neg-soft);
-      font-weight: 600;
-    }
-    .chip.halted .dot { background: var(--neg); }
-    .dot.unknown { background: var(--text-muted); }
-  `,
+  styleUrl: './killswitch-chip.component.scss',
 })
 export class KillswitchChip {
   /** `null` until the shell's first `/risk/killswitch` answer. */

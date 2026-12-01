@@ -12,8 +12,8 @@ import { installPopoverPolyfill } from './app/testing/popover-polyfill';
  * a stale fallback does not throw: it silently paints the previous design.
  *
  * **Flattened literals, not the CSS files (spec v167, Amendment 1).** Since
- * v167 the tokens come in tiers: palette.css holds the raw colours and
- * tokens.css refers to them (`--pos: var(--teal-400)`). jsdom resolves neither
+ * v167 the tokens come in tiers: _palette.scss holds the raw colours and
+ * _tokens.scss refers to them (`--pos: var(--teal-400)`). jsdom resolves neither
  * a nested `var()` inside a custom property nor `color-mix()`, so injecting the
  * files would hand the charts the string `var(--teal-400)`. Instead this
  * injects one `:root` block of literals built from

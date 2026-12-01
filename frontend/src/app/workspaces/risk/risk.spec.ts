@@ -34,6 +34,7 @@ import { StatTile } from '../../ui/stat-tile';
 import { ConnectionStore } from '../../stores/connection.store';
 import { RiskStore } from '../../stores/risk.store';
 import { ViewportService } from '../../ui/breakpoints';
+import { componentCss } from '../../ui/testing/component-css';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { compactKeys, drawerKeys, openRowDrawer, phoneViewport } from '../../ui/data-table/testing/reachability';
 
@@ -281,6 +282,7 @@ describe('Risk metric tiles', () => {
 
 describe('Risk metric tiles in a stat strip (v186 D3)', () => {
   const src = readFileSync(join(process.cwd(), 'src/app/workspaces/risk/risk.ts'), 'utf8');
+  const srcCss = componentCss('app/workspaces/risk/risk.ts');
 
   it('rules the six tiles with one stat strip, auto-fit at 140px', async () => {
     const fixture = await renderWithMetrics();
@@ -303,7 +305,8 @@ describe('Risk metric tiles in a stat strip (v186 D3)', () => {
   });
 
   it('declares no metric grid of its own', () => {
-    expect(src).not.toMatch(/\.metric-grid\s*\{/);
+    expect(srcCss).not.toBe('');
+    expect(srcCss).not.toMatch(/\.metric-grid\s*\{/);
     expect(src).toMatch(/<sb-stat-strip class="metric-grid">/);
   });
 });
@@ -489,7 +492,7 @@ describe('Risk freshness and chrome', () => {
 /* -- v95 D1 -- grid tracks that survive a 320px phone ----------------------- */
 
 describe('Risk grid floors', () => {
-  const src = readFileSync(join(process.cwd(), 'src/app/workspaces/risk/risk.ts'), 'utf8');
+  const src = `${readFileSync(join(process.cwd(), 'src/app/workspaces/risk/risk.ts'), 'utf8')}\n${componentCss('app/workspaces/risk/risk.ts')}`;
 
   it('never declares a fixed px floor a 320px phone cannot meet', () => {
     // minmax(300px, 1fr) overflows its container below ~330px of content

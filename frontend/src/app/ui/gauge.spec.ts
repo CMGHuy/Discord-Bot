@@ -1,11 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { Gauge } from './gauge';
+import { SVG_CHART_TOKENS } from './chart/chart-theme';
+import { componentCss, ruleBody } from './testing/component-css';
 
 function render(inputs: Record<string, unknown>): HTMLElement {
   const f = TestBed.createComponent(Gauge);
@@ -56,15 +55,13 @@ describe('Gauge (v85 D36)', () => {
   });
 });
 
-describe('Gauge reads SVG_CHART_TOKENS (v246 §A3)', () => {
-  const src = readFileSync(join(process.cwd(), 'src/app/ui/gauge.ts'), 'utf8');
+describe('Gauge reads SVG_CHART_TOKENS (v246 §A3; v252: as the names they hold)', () => {
+  const css = componentCss('app/ui/gauge.ts');
 
   it('draws the track, the needle and the over-limit state in the shared inks', () => {
-    expect(src).toMatch(/import \{[^}]*SVG_CHART_TOKENS[^}]*\} from '\.\/chart\/chart-theme'/);
-    expect(src).toContain('.track { stroke: var(${SVG_CHART_TOKENS.grid}); }');
-    expect(src).toContain('.needle { stroke: var(${SVG_CHART_TOKENS.line}); }');
-    expect(src).toContain('.over .needle { stroke: var(${SVG_CHART_TOKENS.neg}); }');
-    expect(src).toContain('.over .readout { color: var(${SVG_CHART_TOKENS.neg}); }');
-    expect(src).not.toMatch(/var\(--(neg|accent|border)\)/);
+    expect(ruleBody(css, '.track')).toBe(`stroke: var(${SVG_CHART_TOKENS.grid});`);
+    expect(ruleBody(css, '.needle')).toBe(`stroke: var(${SVG_CHART_TOKENS.line});`);
+    expect(ruleBody(css, '.over .needle')).toBe(`stroke: var(${SVG_CHART_TOKENS.neg});`);
+    expect(ruleBody(css, '.over .readout')).toBe(`color: var(${SVG_CHART_TOKENS.neg});`);
   });
 });
