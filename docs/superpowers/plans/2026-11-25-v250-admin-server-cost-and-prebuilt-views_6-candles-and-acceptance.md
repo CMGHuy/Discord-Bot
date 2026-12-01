@@ -12,10 +12,11 @@ Tasks: V250-18 (equity candle memo), V250-19 (Phase B acceptance on production).
 - `scripts/ops/admin_endpoint_timing.py` (V250-2): `--set all --runs 3`, summary header `| Endpoint | Runs | median ms | median app ms | median statements | Bytes | view |`, `view` from Server-Timing `view;desc=<hit|miss|off>` (V250-15 emits it; `-` when the route never reaches `serve`).
 - `@read_scope` on `equity_candles_view` (V250-3).
 
-Two decisions this part takes inside the ledger's contracts (recorded for the controller):
+Three decisions this part takes inside the ledger's contracts (recorded for the controller):
 
 1. **The candle memo key follows spec § B7.4, not § B5's `max(id)`.** `basis=mtm` keys on `fingerprints.equity_samples_fp(<the sources the timeframe reads>)`, which moves on an update or a same-count delete and reinsert. `basis=realized` reads every trade (open PARTIAL trades' banked legs included, `equity.realized_legs`) and the account's `base_balance`: it keys on `read_all()["trades"]` and `read_all()["account"]` (exact for the closed book and the account) plus `trades_repo().version()` and `store_generation.generation("trades")`, the v218 pair `cancel_precision._memo_key` already uses, for open trades' legs, which the closed-book fingerprint deliberately ignores. `limit` and `before` are not in the key: the memo holds the full built series before `fill_flat`, and `fill_flat(now)`, paging and `as_of` run per request after it.
 2. **`ADMIN_PREBUILT_VIEWS=off` also bypasses the candle memo**, so the switch rolls the whole of Phase B back to the Phase A request path (spec § Ops: `off` falls back to the Phase A path).
+3. **A `basis=realized` miss reads the database, not the v218 store snapshot** (partner 2026-12-01, index Handoff 27): `store_snapshot.read_direct()` before the build, so a series is never filed under a key newer than the rows it was built from (a V218-1 write whose NOTIFY has not arrived leaves the snapshot's trades older than the key's `read_all()` fingerprint). Switch off, mtm and memo hits are unchanged. Checked in code that the call is enough: `@read_scope` sits under `@require_auth`, so the read memo opens empty at the view; nothing before the build (`_choice`, `_limit`, `_before`, the key's direct-SQL `read_all` and `trades_repo().version()`, in-process `store_generation.generation`) loads a memo key; `_realized`'s first `TRADES` load goes `read_memo._stored` -> `store_snapshot.read`, which checks `_DIRECT` first. Server-Timing: a realized miss now says `snap;desc=off` (today `hit`/`miss`); a memo hit and mtm say `off` (no snapshot key read); switch off keeps today's value. No test pins the candle route's `snap` (`test_server_timing.py` uses `/api/v1/trades`) and V250-19 reports `view`, not `snap`.
 
 ---
 
@@ -26,11 +27,11 @@ Two decisions this part takes inside the ledger's contracts (recorded for the co
 **Model:** sonnet — one bounded in-process memo in one route module, with a key the ledger and spec § B7.4 fix and DB-backed route tests.
 
 **Files:**
-- Modify: `swingbot/admin/api_v1/equity.py` (module docstring, imports, `_mtm` :90, `equity_candles_view` :104; new `_sources`, `_candle_memo_key`, `_built_candles`, `reset_candle_memo`, `_CANDLE_MEMO`, `_CANDLE_MEMO_SIZE`, `_CANDLE_LOCK`)
+- Modify: `swingbot/admin/api_v1/equity.py` (module docstring, imports, `_mtm` :91, `equity_candles_view` :106; new `_sources`, `_candle_memo_key`, `_built_candles`, `reset_candle_memo`, `_CANDLE_MEMO`, `_CANDLE_MEMO_SIZE`, `_CANDLE_LOCK`)
 - Test: `tests/admin_perf/test_equity_candle_memo.py` (create; suite `admin-perf`, no `max_tests`)
 
 **Interfaces:**
-- Consumes: V250-11 `fingerprints.equity_samples_fp(sources, *, conn=None) -> str`, `fingerprints.read_all(*, conn=None) -> dict[str, str]`, `fingerprints.prebuilt_on() -> bool`; existing `trades_repo().version() -> tuple[int, str | None]` (`swingbot/core/db/repositories/trades.py:67`), `store_generation.generation("trades") -> int` (`swingbot/core/infra/store_generation.py:55`), `EquitySampleRepository().upsert_many` (ON CONFLICT (at, source, kind) DO UPDATE), `tests.store_seed.seed_store`; fixtures `admin_app`, `logged_in` (`tests/admin_perf/conftest.py`); V250-1's `test_route_matches_its_characterization_golden[equity_candles_mtm|equity_candles_realized]` in `tests/admin_perf/test_analytics_goldens.py`.
+- Consumes: V250-11 `fingerprints.equity_samples_fp(sources, *, conn=None) -> str`, `fingerprints.read_all(*, conn=None) -> dict[str, str]`, `fingerprints.prebuilt_on() -> bool`; existing `trades_repo().version() -> tuple[int, str | None]` (`swingbot/core/db/repositories/trades.py:67`), `store_generation.generation("trades") -> int` (`swingbot/core/infra/store_generation.py:55`), `EquitySampleRepository().upsert_many` (ON CONFLICT (at, source, kind) DO UPDATE), `tests.store_seed.seed_store`; V250-17c `store_snapshot.read_direct() -> None` (`store_snapshot.py:80`); fixtures `admin_app`, `logged_in`, `snapshot_on` (`tests/admin_perf/conftest.py`); V250-1's `test_route_matches_its_characterization_golden[equity_candles_mtm|equity_candles_realized]` in `tests/admin_perf/test_analytics_goldens.py`.
 - Produces (ledger contract): `_candle_memo_key(tf: str, basis: str) -> tuple`; `_CANDLE_MEMO: collections.OrderedDict[tuple, tuple[dict, ...]]` bounded at `_CANDLE_MEMO_SIZE = 32` (least recently used evicted); `reset_candle_memo() -> None`. Plus `_sources(tf: str) -> tuple[str, ...]` and `_built_candles(tf: str, basis: str) -> list[dict]`. No other task imports them; V250-19 measures the route.
 
 Why: spec § B5 (memoise the candle build; `as_of` and `fill_flat(now)` per request after the memo), § B7.4 (`equity_samples` is not append-only: `upsert_many`, `replace_backfill`, `update_realized`, `update_open_notional`; key on an md5 over the rows the timeframe reads, and `basis=realized` on the trades fingerprint), § Testing B5 ("memo hit with a new `now` changes only `as_of`/flat fill"). `/equity/candles` measured 6.7 s on production before v250; a memo hit runs one fingerprint statement instead of a full samples or trades load and the bucketing. Part decisions 1 and 2 above fix the key and the switch. The response body is byte-identical to today's: V250-1's two candle goldens must pass unchanged.
@@ -47,7 +48,8 @@ Create `tests/admin_perf/test_equity_candle_memo.py`:
 The memo holds the built series before fill_flat; fill_flat(now), limit/before
 paging and as_of run per request. mtm keys on the md5 of the samples rows the
 timeframe reads; realized on the closed-book and account fingerprints plus the
-trades version and NOTIFY generation (open trades' banked legs)."""
+trades version and NOTIFY generation (open trades' banked legs). A realized miss
+reads its trades past the v218 store snapshot (partner 2026-12-01)."""
 import copy
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -57,6 +59,7 @@ import pytest
 from swingbot import config
 from swingbot.core.analytics import fingerprints
 from swingbot.core.db.repositories.equity_samples import EquitySampleRepository
+from swingbot.core.infra import store_generation, store_snapshot
 from tests.store_seed import seed_store
 
 URL = "/api/v1/equity/candles"
@@ -246,6 +249,52 @@ def test_reset_empties_the_memo(eq, logged_in):
     assert eq._CANDLE_MEMO
     eq.reset_candle_memo()
     assert not eq._CANDLE_MEMO
+
+
+@pytest.fixture
+def stale_snapshot(eq, snapshot_on, monkeypatch):
+    """As V250-17c's notify_late: the snapshot vouches for rows a V218-1 write replaced."""
+    monkeypatch.setattr(store_generation, "token", lambda: (0, 0, 0))
+    monkeypatch.setattr(store_snapshot, "_query_versions", lambda: ("v218-1", "unmoved"))
+    store_snapshot.reset()
+    return eq
+
+
+def test_a_realized_miss_reads_past_a_snapshot_the_notify_has_not_reached(stale_snapshot, logged_in,
+                                                                          monkeypatch):
+    one = [_trade("t1", 50.0, "2026-10-14T15:00:00+00:00")]
+    seed_store("trades", one)
+    monkeypatch.setattr(config, "ADMIN_PREBUILT_VIEWS", "off", raising=False)
+    stale = logged_in.get(URL + "?basis=realized").get_json()      # the snapshot holds one trade
+    seed_store("trades", one + [_trade("t2", -20.0, "2026-10-14T18:00:00+00:00")])
+    monkeypatch.setattr(config, "ADMIN_PREBUILT_VIEWS", "on", raising=False)
+    miss = logged_in.get(URL + "?basis=realized")                  # new key: a memo miss
+    assert "snap;desc=off" in miss.headers["Server-Timing"]
+    monkeypatch.setattr(config, "ADMIN_STORE_SNAPSHOT", "off", raising=False)
+    monkeypatch.setattr(config, "ADMIN_PREBUILT_VIEWS", "off", raising=False)
+    truth = logged_in.get(URL + "?basis=realized").get_json()      # straight from the database
+    assert truth["candles"] != stale["candles"]
+    assert miss.get_json() == truth, "a stale snapshot book was filed under the new key"
+
+
+def test_the_switch_off_never_reads_past_the_snapshot(eq, builds, logged_in, monkeypatch):
+    direct = []
+    monkeypatch.setattr(eq.store_snapshot, "read_direct", lambda: direct.append(1))
+    monkeypatch.setattr(config, "ADMIN_PREBUILT_VIEWS", "off", raising=False)
+    seed_store("trades", [_trade("t1", 50.0, "2026-10-14T15:00:00+00:00")])
+    assert logged_in.get(URL + "?basis=realized").status_code == 200
+    assert builds == [("realized", "1D")] and direct == [] and not eq._CANDLE_MEMO
+
+
+def test_only_a_realized_miss_reads_past_the_snapshot(eq, builds, logged_in, monkeypatch):
+    direct = []
+    monkeypatch.setattr(eq.store_snapshot, "read_direct", lambda: direct.append(1))
+    _live_days()
+    seed_store("trades", [_trade("t1", 50.0, "2026-10-14T15:00:00+00:00")])
+    logged_in.get(URL)                                             # mtm miss
+    logged_in.get(URL + "?basis=realized")                         # realized miss
+    logged_in.get(URL + "?basis=realized")                         # realized hit: loads no trades
+    assert builds == [("mtm", "1D"), ("realized", "1D")] and direct == [1]
 ```
 
 `seed_store("trades", rows)` upserts each row (`tests/store_seed.py:56`, it never deletes), so the second seed in the open-trade test rewrites `t9` with a different `shares` and moves `updated_at` while the closed rows stay byte-equal.
@@ -257,7 +306,7 @@ Expected: FAIL — `AttributeError: module 'swingbot.admin.api_v1.equity' has no
 
 - [ ] **Step 3: Implement the memo in `swingbot/admin/api_v1/equity.py`**
 
-Imports (module level, so tests patch them by attribute): `import threading`, `from collections import OrderedDict`, `from swingbot.core.analytics import fingerprints`, `from swingbot.core.db.repositories.trades import trades_repo`, `from swingbot.core.infra import store_generation`.
+Imports (module level, so tests patch them by attribute): `import threading`, `from collections import OrderedDict`, `from swingbot.core.analytics import fingerprints`, `from swingbot.core.db.repositories.trades import trades_repo`, `from swingbot.core.infra import store_generation, store_snapshot`.
 
 Module docstring: append this paragraph:
 
@@ -267,8 +316,10 @@ bounded to the 32 most recently used keys. `basis=mtm` keys on
 `fingerprints.equity_samples_fp` over the sources the timeframe reads (the
 table is not append-only); `basis=realized` on the closed-book and account
 fingerprints plus the trades version and NOTIFY generation, which cover open
-trades' banked legs. The key is read before the build, so a write during a
-build can only make the stored series newer than its key, never older.
+trades' banked legs. The key is read before the build, and a realized miss
+reads its trades past the v218 store snapshot (`store_snapshot.read_direct()`;
+the mtm build never reads it), so a write during a build can only make the
+stored series newer than its key, never older.
 `fill_flat(now)`, paging and `as_of` run per request after the memo.
 `ADMIN_PREBUILT_VIEWS=off` bypasses it (V250-18).
 ```
@@ -294,18 +345,18 @@ The rest (each well under complexity 15):
 
 - `_mtm(tf)`: use `_sources(tf)` instead of its inline tuple (behaviour unchanged).
 - `_candle_memo_key(tf: str, basis: str) -> tuple`: for `"mtm"` return `("mtm", tf, fingerprints.equity_samples_fp(_sources(tf)))`; otherwise `live = fingerprints.read_all()` and return `("realized", tf, live["trades"], live["account"], *trades_repo().version(), store_generation.generation("trades"))`.
-- `_built_candles(tf: str, basis: str) -> list[dict]`: `build = _mtm if basis == "mtm" else _realized` (looked up at call time, so the test spies see it). When `not fingerprints.prebuilt_on()`, return `build(tf)` without reading the key or touching the memo. Else `key = _candle_memo_key(tf, basis)`; under `_CANDLE_LOCK`, on a hit `move_to_end(key)` and return `list(hit)`. On a miss, build **outside** the lock (a slow build never blocks other threads' hits), then under the lock store `tuple(candles)`, `move_to_end(key)` and `popitem(last=False)` while `len(_CANDLE_MEMO) > _CANDLE_MEMO_SIZE`; return `candles`. Two concurrent misses on one key both build and store equal series; that is accepted (the route is not under single-flight, and the ledger adds none).
+- `_built_candles(tf: str, basis: str) -> list[dict]`: `build = _mtm if basis == "mtm" else _realized` (looked up at call time, so the test spies see it). When `not fingerprints.prebuilt_on()`, return `build(tf)` without reading the key or touching the memo. Else `key = _candle_memo_key(tf, basis)`; under `_CANDLE_LOCK`, on a hit `move_to_end(key)` and return `list(hit)` (a hit loads no trades or samples). On a realized miss, call `store_snapshot.read_direct()` before the build (part decision 3). Then build **outside** the lock (a slow build never blocks other threads' hits), then under the lock store `tuple(candles)`, `move_to_end(key)` and `popitem(last=False)` while `len(_CANDLE_MEMO) > _CANDLE_MEMO_SIZE`; return `candles`. Two concurrent misses on one key both build and store equal series; that is accepted (the route is not under single-flight, and the ledger adds none).
 - `equity_candles_view`: replace `candles = _mtm(tf) if basis == "mtm" else _realized(tf)` with `candles = _built_candles(tf, basis)`; `fill_flat`, `_page` and the `jsonify` body (`recording_since`, `as_of`) are unchanged. `fill_flat` and `_page` build new lists and never write into a candle dict, which `test_no_request_writes_into_a_memoised_candle` pins.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `python scripts/dev/testrun.py file tests/admin_perf/test_equity_candle_memo.py`
-Expected: PASS (13 tests).
+Expected: PASS (16 tests).
 
 Then the route's existing contract and the characterization goldens, unchanged:
 
 Run: `python scripts/dev/testrun.py file tests/admin/test_api_v1_equity.py`
-Expected: PASS with no test edited (each test's rows differ in content or in `updated_at`, so no key carries a stale series between tests; `admin_app` reloads the module, which empties the memo).
+Expected: PASS with no test edited. `admin_app` does **not** reload `api_v1.equity` (`api_v1.*` stays out of `_RELOAD_MODULES`; do not add it), so the memo persists across a worker's tests. Safe: an entry is served only under an equal key, i.e. equal build inputs, and those tests patch only `_now` (applied after the memo).
 
 Run: `python -m pytest tests/admin_perf/test_analytics_goldens.py -k "equity_candles" -q`
 Expected: PASS — `equity_candles_mtm` and `equity_candles_realized` byte-identical to V250-1's goldens. A failure means the code is fixed, never the golden.
