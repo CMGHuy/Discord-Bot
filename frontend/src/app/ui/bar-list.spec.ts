@@ -4,6 +4,9 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { BarList, BarListMode, BarRow } from './bar-list';
+import { CHART_CHROME } from './chart/chart-frame';
+import { SVG_CHART_TOKENS } from './chart/chart-theme';
+import { componentCss, ruleBody } from './testing/component-css';
 
 function render(rows: BarRow[], opts: { mode?: BarListMode; max?: number; reference?: number; floor?: number } = {}) {
   const fixture = TestBed.createComponent(BarList);
@@ -27,25 +30,24 @@ describe('BarList', () => {
 });
 
 const BAR_SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/bar-list.ts'), 'utf8');
+const BAR_CSS = componentCss('app/ui/bar-list.ts');
+const bar = (selector: string) => ruleBody(BAR_CSS, selector);
 
 describe('BarList narrow container (v179 §3.3)', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
 
   it('is its own size container and can shrink inside a grid', () => {
-    expect(BAR_SOURCE).toContain(':host{display:block;min-width:0;container:bar-list/inline-size}');
+    expect(bar(':host')).toBe('display: block; min-width: 0; container: bar-list/inline-size;');
   });
 
   it('drops to two lines -- label, value and n, then the bar -- in a narrow box', () => {
-    const narrow = BAR_SOURCE.match(/@container bar-list \(max-width: 26rem\)\{([\s\S]*?\})\}/)?.[1] ?? '';
-    expect(narrow).toContain("grid-template-areas:'label value n' 'track track track'");
-    expect(narrow).toContain('grid-template-columns:minmax(0,1fr) auto auto');
-    for (const area of ['.label{grid-area:label}', '.track{grid-area:track}', '.value{grid-area:value}', '.n{grid-area:n}']) {
-      expect(narrow).toContain(area);
-    }
+    expect(BAR_CSS).toMatch(/@container bar-list \(max-width: 26rem\)/);
+    expect(bar('li')).toContain("grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: 'label value n' 'track track track';");
+    for (const area of ['label', 'track', 'value', 'n']) expect(bar(`.${area}`)).toContain(`grid-area: ${area};`);
   });
 
   it('no longer squeezes fixed tracks by viewport width', () => {
-    expect(BAR_SOURCE).not.toContain('@media(max-width:639px)');
+    expect(BAR_CSS).not.toMatch(/@media/);
   });
 
   it('still renders label, bar, value and n for every row -- nothing is dropped', () => {
@@ -58,19 +60,20 @@ describe('BarList narrow container (v179 §3.3)', () => {
   });
 });
 
-describe('BarList reads SVG_CHART_TOKENS (v246 §A3)', () => {
-  it('imports the shared tokens and declares no chart ink, radius or hairline of its own', () => {
+describe('BarList reads SVG_CHART_TOKENS (v246 §A3; v252: as the names they hold)', () => {
+  it('binds the thin stroke from the tokens onto its host', () => {
     expect(BAR_SOURCE).toMatch(/import \{[^}]*SVG_CHART_TOKENS[^}]*\} from '\.\/chart\/chart-theme'/);
-    expect(BAR_SOURCE).not.toMatch(/var\(--(pos|neg|accent|radius-sm)\)/);
-    expect(BAR_SOURCE).not.toMatch(/border-left:1px/);
+    expect(BAR_SOURCE).toMatch(/'\[style\.--chart-stroke-thin\]':\s*'chartStrokeThin'/);
+    expect(BAR_SOURCE).toMatch(/chartStrokeThin\s*=\s*SVG_CHART_TOKENS\.strokeWidthThin/);
   });
 
   it('takes tones, the zero axis, the reference line and labels from the tokens', () => {
-    expect(BAR_SOURCE).toContain(".fill[data-tone='pos']{background:var(${SVG_CHART_TOKENS.pos})}");
-    expect(BAR_SOURCE).toContain(".fill[data-tone='neg']{background:var(${SVG_CHART_TOKENS.neg})}");
-    expect(BAR_SOURCE).toContain(".fill[data-tone='above']{background:var(${SVG_CHART_TOKENS.line})}");
-    expect(BAR_SOURCE).toContain('border-left:${SVG_CHART_TOKENS.strokeWidthThin}px solid var(${CHART_CHROME.axis})');
-    expect(BAR_SOURCE).toContain('border-left:${SVG_CHART_TOKENS.strokeWidthThin}px dashed var(${SVG_CHART_TOKENS.crosshair})');
-    expect(BAR_SOURCE).toContain('.label{color:var(${SVG_CHART_TOKENS.axisText});font-size:var(${SVG_CHART_TOKENS.labelSize})');
+    expect(bar(".fill[data-tone='pos']")).toBe(`background: var(${SVG_CHART_TOKENS.pos});`);
+    expect(bar(".fill[data-tone='neg']")).toBe(`background: var(${SVG_CHART_TOKENS.neg});`);
+    expect(bar(".fill[data-tone='above']")).toBe(`background: var(${SVG_CHART_TOKENS.line});`);
+    expect(bar('.axis')).toContain(`border-left: calc(var(--chart-stroke-thin) * 1px) solid var(${CHART_CHROME.axis});`);
+    expect(bar('.ref')).toContain(`border-left: calc(var(--chart-stroke-thin) * 1px) dashed var(${SVG_CHART_TOKENS.crosshair});`);
+    expect(bar('.label')).toContain(`color: var(${SVG_CHART_TOKENS.axisText}); font-size: var(${SVG_CHART_TOKENS.labelSize});`);
+    expect(BAR_CSS).not.toMatch(/border-left:\s*1px/);
   });
 });

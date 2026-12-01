@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { componentCss, ruleBody } from './testing/component-css';
 import { provideZonelessChangeDetection } from '@angular/core'; import { TestBed } from '@angular/core/testing'; import { beforeEach, describe, expect, it } from 'vitest'; import { Waterfall } from './waterfall';
 describe('Waterfall', () => { beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] })); it('walks from zero through each step to total', () => { const fixture = TestBed.createComponent(Waterfall); fixture.componentRef.setInput('steps', [{ label: 'MACD', value: 4, n: 40 }, { label: 'RSI', value: -6, n: 30 }, { label: 'Other', value: 1, n: 12 }]); fixture.detectChanges(); const bars = [...(fixture.nativeElement as HTMLElement).querySelectorAll('rect.bar')]; expect(bars.length).toBe(4); expect(bars[0].getAttribute('data-tone')).toBe('pos'); expect(bars[1].getAttribute('data-tone')).toBe('neg'); expect(bars[3].getAttribute('data-tone')).toBe('total'); expect(fixture.componentInstance['runs']()).toEqual([[0, 4], [4, -2], [-2, -1], [0, -1]]); }); });
 
@@ -35,9 +34,9 @@ describe('Waterfall containment (v179 §3.3)', () => {
   });
 
   it('clips at its own box instead of painting past it', () => {
-    const src = readFileSync(join(process.cwd(), 'src/app/ui/waterfall.ts'), 'utf8');
-    expect(src).toContain('svg { display:block; overflow:hidden; }');
-    expect(src).toContain(':host { display:block; min-width:0; }');
+    const css = componentCss('app/ui/waterfall.ts');
+    expect(ruleBody(css, 'svg')).toBe('display: block; overflow: hidden;');
+    expect(ruleBody(css, ':host')).toBe('display: block; min-width: 0;');
   });
 });
 
@@ -62,9 +61,9 @@ describe('Waterfall draws at its own width (v179 layout audit: 11px text stays 1
   });
 
   it('sizes its labels and values from the 11px token, not a literal', () => {
-    const src = readFileSync(join(process.cwd(), 'src/app/ui/waterfall.ts'), 'utf8');
-    expect(src).not.toMatch(/font-size:\s*11px/);
-    expect(src).toMatch(/\.label \{[^;]*;\s*font-size:\s*var\(--text-micro\)/);
-    expect(src).toMatch(/\.value \{[^}]*font-size:\s*var\(--text-micro\)/);
+    const css = componentCss('app/ui/waterfall.ts');
+    expect(css).not.toMatch(/font-size:\s*11px/);
+    expect(ruleBody(css, '.label')).toContain('font-size: var(--text-micro);');
+    expect(ruleBody(css, '.value')).toContain('font-size: var(--text-micro);');
   });
 });

@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { SVG_CHART_TOKENS } from './chart/chart-theme';
 
 import { DrawIn } from './motion/draw-in';
 
@@ -54,26 +53,7 @@ import { DrawIn } from './motion/draw-in';
       @if (caption()) { <div class="caption">{{ caption() }}</div> }
     </div>
   `,
-  styles: `
-    .gauge { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-    .track { stroke: var(${SVG_CHART_TOKENS.grid}); }
-    .needle { stroke: var(${SVG_CHART_TOKENS.line}); }
-    .over .needle { stroke: var(${SVG_CHART_TOKENS.neg}); }
-    .readout {
-      font-size: var(--text-metric);
-      font-variant-numeric: tabular-nums;
-      color: var(--text);
-    }
-    .over .readout { color: var(${SVG_CHART_TOKENS.neg}); }
-    .flag { font-size: var(--text-micro); font-style: italic; }
-    .label {
-      font-size: var(--text-micro);
-      text-transform: uppercase;
-      letter-spacing: 0.1em;
-      color: var(--text-muted);
-    }
-    .caption { font-size: var(--text-micro); color: var(--text-muted); text-align: center; }
-  `,
+  styleUrl: './gauge.component.scss',
 })
 export class Gauge {
   readonly value = input.required<number | null>();

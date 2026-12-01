@@ -1,0 +1,22 @@
+@use 'sb' as *;
+
+:host {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-4);
+}
+.fig {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.fig-suffix {
+  font-size: var(--text-micro);
+  color: var(--text-muted);
+}
+@include phone {
+  :host {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

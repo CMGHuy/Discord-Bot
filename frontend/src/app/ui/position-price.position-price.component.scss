@@ -1,0 +1,38 @@
+@use 'sb' as *;
+
+:host {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-4);
+  max-width: 100%;
+}
+.pp,
+.last-close {
+  color: var(--text-muted);
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-4);
+}
+.pp-value,
+.last-close-value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pp-tag,
+.last-close-tag,
+.pp-reason {
+  font-size: var(--text-micro);
+}
+.pp-none {
+  white-space: nowrap;
+}
+@include phone {
+  :host,
+  .pp {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

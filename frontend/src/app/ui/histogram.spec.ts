@@ -6,6 +6,8 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { Histogram, HistogramBin } from './histogram';
+import { SVG_CHART_TOKENS } from './chart/chart-theme';
+import { componentCss, ruleBody } from './testing/component-css';
 
 /* SR51 — extracted from the Analytics workspace while adding the grid results,
  * because SR54 needs the same shape twice more (the P&L distribution and the
@@ -131,17 +133,13 @@ describe('Histogram', () => {
 });
 
 describe('histogram label overflow', () => {
-  const css = readFileSync(join(process.cwd(), 'src/app/ui/histogram.ts'), 'utf8');
+  const label = ruleBody(componentCss('app/ui/histogram.ts'), '.label');
 
   it('lets the label shrink below its content width', () => {
     // A grid item's automatic minimum is min-content. Without min-width: 0
     // a long label pushes the bar column out of the panel instead of
     // ellipsising -- and every caller builds labels longer than the 4rem
     // track (strategy-contribution.ts, exit-quality.ts).
-    // Matched to the rule's closing brace rather than the first `}`: the
-    // declarations interpolate `${CHART_CHROME.*}`, whose own brace ends a
-    // [^}]* match before it reaches the rule body.
-    const label = css.match(/\.label\s*\{[\s\S]*?\n    \}/)?.[0] ?? '';
     expect(label).toMatch(/min-width:\s*0/);
     expect(label).toMatch(/text-overflow:\s*ellipsis/);
     expect(label).toMatch(/overflow:\s*hidden/);
@@ -150,27 +148,28 @@ describe('histogram label overflow', () => {
 
 describe('Histogram containment (v179 §3.3)', () => {
   it('has a host that can shrink inside a grid track', () => {
-    const src = readFileSync(join(process.cwd(), 'src/app/ui/histogram.ts'), 'utf8');
-    expect(src).toMatch(/:host \{ display: block; min-width: 0; \}/);
+    expect(ruleBody(componentCss('app/ui/histogram.ts'), ':host')).toBe('display: block; min-width: 0;');
   });
 });
 
-describe('Histogram reads SVG_CHART_TOKENS (v246 §A3)', () => {
+describe('Histogram reads SVG_CHART_TOKENS (v246 §A3; v252: as the names they hold)', () => {
   const src = readFileSync(join(process.cwd(), 'src/app/ui/histogram.ts'), 'utf8');
+  const css = componentCss('app/ui/histogram.ts');
 
-  it('imports the shared tokens and declares no chart ink, radius or gap of its own', () => {
+  it('binds the bar gap and the thin stroke from the tokens onto its host', () => {
     expect(src).toMatch(/import \{[^}]*SVG_CHART_TOKENS[^}]*\} from '\.\/chart\/chart-theme'/);
-    expect(src).not.toMatch(/var\(--(pos|neg|accent|radius-sm)\)/);
-    expect(src).not.toMatch(/gap: 2px|border-left: 1px/);
+    expect(src).toMatch(/'\[style\.--chart-bar-gap\]':\s*'chartBarGap'/);
+    expect(src).toMatch(/'\[style\.--chart-stroke-thin\]':\s*'chartStrokeThin'/);
+    expect(css).not.toMatch(/gap: 2px|border-left: 1px/);
   });
 
   it('colours gains and losses, rounds bars and spaces them from the tokens', () => {
-    expect(src).toMatch(/\.fill \{[^}]*background: var\(\$\{SVG_CHART_TOKENS\.pos\}\);[^}]*border-radius: var\(\$\{SVG_CHART_TOKENS\.barRadius\}\);/);
-    expect(src).toContain('.fill.negative { background: var(${SVG_CHART_TOKENS.neg}); }');
-    expect(src).toContain('ul { display: grid; gap: ${SVG_CHART_TOKENS.barGap}px; list-style: none; }');
+    expect(ruleBody(css, '.fill')).toContain(`background: var(${SVG_CHART_TOKENS.pos}); border-radius: var(${SVG_CHART_TOKENS.barRadius});`);
+    expect(ruleBody(css, '.fill.negative')).toBe(`background: var(${SVG_CHART_TOKENS.neg});`);
+    expect(ruleBody(css, 'ul')).toBe('display: grid; gap: calc(var(--chart-bar-gap) * 1px); list-style: none;');
   });
 
   it('writes bin labels in the axis-text ink at the label size', () => {
-    expect(src).toMatch(/\.label \{\s*color: var\(\$\{SVG_CHART_TOKENS\.axisText\}\);\s*font-size: var\(\$\{SVG_CHART_TOKENS\.labelSize\}\);/);
+    expect(ruleBody(css, '.label')).toContain(`color: var(${SVG_CHART_TOKENS.axisText}); font-size: var(${SVG_CHART_TOKENS.labelSize});`);
   });
 });

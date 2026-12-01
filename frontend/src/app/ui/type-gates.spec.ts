@@ -107,22 +107,11 @@ describe('v240 type gates: they still have something to check', () => {
 });
 
 describe('v240 type gates: nothing hides from them', () => {
-  /* The chart components whose styles use shared token interpolation. */
-  const INTERPOLATED = [
-    'app/ui/bar-list.ts',
-    'app/ui/chart-tooltip.ts',
-    'app/ui/dot-plot.ts',
-    'app/ui/gauge.ts',
-    'app/ui/histogram.ts',
-    'app/ui/line-chart.ts',
-    'app/ui/share-bar.ts',
-    'app/ui/sparkline.ts',
-    'app/ui/strip-plot.ts',
-    'app/ui/waterfall.ts',
-  ];
+  /* v252 V252-8 moved the last interpolating component; none is left. */
+  const INTERPOLATED: string[] = [];
   const holdsExpr = (rules: StyleRule[]) => rules.some((rule) => `${rule.selector} ${rule.body}`.includes('__expr__'));
 
-  it('pins the files whose style rules interpolate, read raw', () => {
+  it('pins that no style rule interpolates, read raw', () => {
     const raw = SOURCES.filter(({ name, source }) => holdsExpr(styleRules(name, source))).map(({ name }) => name);
     expect(raw).toEqual(INTERPOLATED);
   });

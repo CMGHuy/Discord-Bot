@@ -1,0 +1,49 @@
+@use 'sb' as *;
+
+:host {
+  display: contents;
+}
+.tooltip {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  transform: translate(12px, -50%);
+  min-width: 9rem;
+  padding: var(--space-6) var(--space-8);
+  background: var(--surface-overlay);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--control-radius);
+  @include elevation(overlay);
+  font-size: var(--text-chip);
+}
+.tooltip.flip {
+  transform: translate(calc(-100% - 12px), -50%);
+}
+.title {
+  color: var(--text-muted);
+  font-size: var(--text-micro);
+  margin-bottom: 2px;
+}
+.row {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: var(--space-6);
+}
+.swatch {
+  display: inline-block;
+  width: 12px;
+  height: 2px;
+  border-radius: var(--pill-radius);
+}
+.value {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.label {
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

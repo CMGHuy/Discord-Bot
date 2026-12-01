@@ -6,6 +6,8 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { Sparkline } from './sparkline';
+import { SVG_CHART_TOKENS } from './chart/chart-theme';
+import { componentCss, ruleBody } from './testing/component-css';
 
 function render(points: readonly number[]): SVGPathElement | null {
   const fixture = TestBed.createComponent(Sparkline);
@@ -29,15 +31,16 @@ describe('Sparkline tone (v246 §A3)', () => {
   });
 });
 
-describe('Sparkline reads SVG_CHART_TOKENS (v246 §A3)', () => {
+describe('Sparkline reads SVG_CHART_TOKENS (v246 §A3; v252: as the names they hold)', () => {
   const src = readFileSync(join(process.cwd(), 'src/app/ui/sparkline.ts'), 'utf8');
 
   it('takes its stroke width and gain/loss inks from the shared tokens', () => {
+    const css = componentCss('app/ui/sparkline.ts');
     expect(src).toMatch(/import \{[^}]*SVG_CHART_TOKENS[^}]*\} from '\.\/chart\/chart-theme'/);
-    expect(src).toContain('stroke-width: ${SVG_CHART_TOKENS.strokeWidthThin};');
-    expect(src).toContain('.pos { stroke: var(${SVG_CHART_TOKENS.pos}); }');
-    expect(src).toContain('.neg { stroke: var(${SVG_CHART_TOKENS.neg}); }');
-    expect(src).not.toMatch(/stroke-width:\s*[\d.]/);
-    expect(src).not.toMatch(/var\(--(pos|neg)\)/);
+    expect(src).toMatch(/'\[style\.--chart-stroke-thin\]':\s*'chartStrokeThin'/);
+    expect(css).toContain('stroke-width: var(--chart-stroke-thin);');
+    expect(ruleBody(css, '.pos')).toBe(`stroke: var(${SVG_CHART_TOKENS.pos});`);
+    expect(ruleBody(css, '.neg')).toBe(`stroke: var(${SVG_CHART_TOKENS.neg});`);
+    expect(css).not.toMatch(/stroke-width:\s*[\d.]/);
   });
 });

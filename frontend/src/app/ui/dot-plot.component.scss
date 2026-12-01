@@ -1,0 +1,34 @@
+.host {
+  position: relative;
+}
+svg {
+  display: block;
+}
+.axis {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+.floor {
+  stroke: var(--text-faint);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+.dot {
+  fill: var(--accent);
+}
+.dot.withheld {
+  fill: none;
+  stroke: var(--text-faint);
+  stroke-width: 1.5;
+}
+.hit {
+  fill: transparent;
+  outline: none;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}

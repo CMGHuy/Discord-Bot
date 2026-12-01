@@ -55,7 +55,7 @@ describe('v240 §3: thin bars are pills, not 6px corners', () => {
     ['app/ui/magnitude.ts', ':host'],
     ['app/ui/magnitude.ts', '.bar'],
     ['app/shell/scan-progress.css', '.track'],
-    ['app/ui/chart-tooltip.ts', '.swatch'],
+    ['app/ui/chart-tooltip.component.scss', '.swatch'],
     ['app/ui/status-cell.ts', '.track'],
     ['app/ui/status-indicator.ts', '.track'],
   ];
