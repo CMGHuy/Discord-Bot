@@ -73,6 +73,7 @@ describe('GuideLinkComponent styles (source)', () => {
   const styles = componentCss('app/ui/guide-link.ts');
 
   it('never grows its row: no padding, min-height or min-width on the link', () => {
+    expect(styles).not.toBe('');
     expect(styles).not.toMatch(/padding|min-height|min-width/);
   });
 

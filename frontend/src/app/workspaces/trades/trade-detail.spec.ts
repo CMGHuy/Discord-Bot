@@ -1082,7 +1082,7 @@ describe('TradeDetail — responsive card layout (v166 TD11)', () => {
 
   it('keeps obsolete panel and definition-list rules out of the page', () => {
     expect(styles).not.toBe('');
-    expect(source.split('template: `')[1].split('styles: `')[0]).not.toMatch(/<dl\b|class="panels"/);
+    expect(source.split('template: `')[1]).not.toMatch(/<dl\b|class="panels"/);
     expect(styles).not.toMatch(/\.panels\b|(?:^|\})\s*(?:dl|dt|dd)\b/);
   });
 

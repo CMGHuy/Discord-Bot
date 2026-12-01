@@ -547,8 +547,6 @@ describe('shell motion preference (v168 §1)', () => {
 });
 
 describe('live cues (v168 §3 #10)', () => {
-  const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
-
   /** The first `<selector> { ... }` rule, verbatim. */
   function ruleOf(css: string, selector: string): string {
     const at = css.indexOf(`${selector} {`);
