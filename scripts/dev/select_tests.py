@@ -380,6 +380,8 @@ DATA_READERS: tuple[tuple[str, tuple[str, ...]], ...] = (
      ("tests/admin_perf/test_golden_endpoints.py", "tests/admin_perf/test_snapshot_goldens.py",
       "tests/admin_perf/test_today_block.py", "tests/admin_perf/test_analytics_goldens.py",
       "tests/admin_perf/test_memo_isolation.py")),
+    # v252 V252-2: the shot plan is data the screenshot tool's test loads.
+    ("scripts/dev/ui_screenshot_plan.json", ("tests/dev/test_ui_screenshot_diff.py",)),
 )
 
 # Known to affect no test. Distinct from "unplaceable", which widens: silence
