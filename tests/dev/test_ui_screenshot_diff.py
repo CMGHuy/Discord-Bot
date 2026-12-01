@@ -173,11 +173,44 @@ def test_a_state_grows_the_viewport_before_its_steps(steps, events):
     assert page.events == events
 
 
+def _label(root, label, rgb=(0, 0, 0), names=("page.png",), done=True):
+    shot = root / label / "s"
+    shot.mkdir(parents=True)
+    for name in names:
+        Image.fromarray(_img(rgb=rgb)).save(shot / name)
+    if done:
+        (shot / "done.json").write_text("{}", encoding="utf-8")
+
+
 def test_compare_exits_one_on_a_region_over_the_limit(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sh, "SHOTS", tmp_path)
-    for label, rgb in (("x", (0, 0, 0)), ("y", (255, 255, 255))):
-        (tmp_path / label / "s").mkdir(parents=True)
-        Image.fromarray(_img(rgb=rgb)).save(tmp_path / label / "s" / "page.png")
+    _label(tmp_path, "x")
+    _label(tmp_path, "y", rgb=(255, 255, 255))
     assert sh.main(["compare", "--before", "x", "--after", "x"]) == 0
     assert sh.main(["compare", "--before", "x", "--after", "y"]) == 1
     assert "s/page.png" in capsys.readouterr().out
+
+
+def test_an_after_only_region_counts_as_changed(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(sh, "SHOTS", tmp_path)
+    _label(tmp_path, "x")
+    _label(tmp_path, "y", names=("page.png", "00-region.png"))
+    assert dict(sh.compare_dirs(tmp_path / "x", tmp_path / "y")) == {"s/00-region.png": 1.0, "s/page.png": 0.0}
+    assert sh.main(["compare", "--before", "x", "--after", "y"]) == 1
+    assert "s/00-region.png" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("before, after", [
+    ("typo", "good"),          # a mistyped or missing baseline must not pass as 0 regions
+    ("empty", "good"),
+    ("half", "good"),          # a shot without done.json: the capture was cut off
+    ("good", "typo"),
+    ("good", "half"),
+])
+def test_compare_cannot_run_on_a_missing_or_partial_label(tmp_path, monkeypatch, capsys, before, after):
+    monkeypatch.setattr(sh, "SHOTS", tmp_path)
+    _label(tmp_path, "good")
+    _label(tmp_path, "half", done=False)
+    (tmp_path / "empty").mkdir()
+    assert sh.main(["compare", "--before", before, "--after", after]) == 2
+    assert "cannot compare" in capsys.readouterr().out

@@ -74,11 +74,21 @@ def _png(path: Path) -> np.ndarray:
 
 
 def compare_dirs(before: Path, after: Path) -> list[tuple[str, float]]:
-    results = []
-    for path in sorted(before.rglob("*.png")):
-        rel = path.relative_to(before).as_posix()
-        results.append((rel, diff_ratio(_png(path), _png(after / rel)) if (after / rel).exists() else 1.0))
-    return results
+    """Every PNG of either side; one that only one side has counts as wholly changed."""
+    rels = sorted({p.relative_to(side).as_posix() for side in (before, after) for p in side.rglob("*.png")})
+    return [(rel, _ratio(before / rel, after / rel)) for rel in rels]
+
+
+def _ratio(a: Path, b: Path) -> float:
+    return diff_ratio(_png(a), _png(b)) if a.exists() and b.exists() else 1.0
+
+
+def _unfinished(label: Path) -> str | None:
+    """Why this label cannot be compared, or None: it has no shot, or one without done.json."""
+    if not any(label.rglob("*.png")):
+        return f"no PNGs under {label}"
+    half = sorted(d.name for d in label.iterdir() if d.is_dir() and not (d / "done.json").exists())
+    return f"unfinished shot(s) under {label}: {', '.join(half[:5])}" if half else None
 
 
 def load_plan(path: Path = PLAN) -> dict:
@@ -238,6 +248,10 @@ def capture(label: str, base: str, record: bool, only: str | None) -> int:
 
 
 def compare(before: str, after: str) -> int:
+    problem = _unfinished(SHOTS / before) or _unfinished(SHOTS / after)
+    if problem:
+        print(f"cannot compare: {problem}")
+        return 2
     results = compare_dirs(SHOTS / before, SHOTS / after)
     failing = [(rel, r) for rel, r in results if r > LIMIT]
     lines = [f"# {before} vs {after}: {len(results)} regions, {len(failing)} over {LIMIT:.1%}", "",
