@@ -8,6 +8,7 @@ reads its trades past the v218 store snapshot (partner 2026-12-01)."""
 import copy
 from datetime import datetime, timezone
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 
@@ -83,6 +84,13 @@ def test_a_second_request_with_unchanged_samples_is_a_memo_hit(eq, builds, logge
     assert builds == [("mtm", "1D")]
 
 
+def test_an_empty_series_is_a_memo_hit_too(eq, builds, logged_in):
+    first = logged_in.get(URL).get_json()                         # no samples recorded
+    second = logged_in.get(URL).get_json()
+    assert first["candles"] == second["candles"] == []
+    assert builds == [("mtm", "1D")]
+
+
 def test_a_memo_hit_with_a_later_now_changes_only_as_of_and_the_flat_fill(eq, builds, logged_in,
                                                                            monkeypatch):
     _live_days()
@@ -149,6 +157,32 @@ def test_the_realized_key_moves_on_a_base_balance_edit(eq, logged_in):
     seed_store("trades", [_trade("t1", 50.0, "2026-10-14T15:00:00+00:00")])
     key = eq._candle_memo_key("1D", "realized")
     _account(base=12000.0)
+    assert eq._candle_memo_key("1D", "realized") != key
+
+
+def _pin_version(eq, monkeypatch):
+    """The trades version held still, so another key input has to move the key."""
+    monkeypatch.setattr(eq, "trades_repo", lambda: SimpleNamespace(version=lambda: (1, "pinned")))
+
+
+def test_the_realized_key_moves_on_the_notify_generation_alone(eq, logged_in, monkeypatch):
+    seed_store("trades", [_trade("t1", 50.0, "2026-10-14T15:00:00+00:00")])
+    _pin_version(eq, monkeypatch)
+    generations = {"trades": 1}
+    monkeypatch.setattr(eq.store_generation, "generation", generations.__getitem__)
+    key = eq._candle_memo_key("1D", "realized")
+    assert eq._candle_memo_key("1D", "realized") == key        # nothing moved yet
+    generations["trades"] = 2                                   # a NOTIFY, rows unchanged
+    assert eq._candle_memo_key("1D", "realized") != key
+
+
+def test_the_realized_key_moves_on_a_close_the_version_and_generation_miss(eq, logged_in,
+                                                                           monkeypatch):
+    _pin_version(eq, monkeypatch)
+    monkeypatch.setattr(eq.store_generation, "generation", lambda concern: 1)
+    seed_store("trades", [_trade("t9", 0.0, None, status="open")])
+    key = eq._candle_memo_key("1D", "realized")
+    seed_store("trades", [_trade("t9", 50.0, "2026-10-14T15:00:00+00:00")])
     assert eq._candle_memo_key("1D", "realized") != key
 
 
