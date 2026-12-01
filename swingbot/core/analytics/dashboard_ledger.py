@@ -30,7 +30,7 @@ def is_on(iso_ts: str | None, day: date) -> bool:
         if stamp.tzinfo is None:
             stamp = stamp.replace(tzinfo=timezone.utc)
         return stamp.astimezone(fx_convert.FX_DAY_TZ).date() == day
-    except Exception:
+    except (TypeError, ValueError, OverflowError):   # not a string, malformed, off the calendar
         return False
 
 
