@@ -421,7 +421,13 @@ Fixes needed during the proof: none. The first full compare showed one region ov
 the limit (`insights-analytics@1440-graphite-base/page.png`, 0.232%; its six
 panel regions and the navy twin were at 0%); deleting and re-shooting that one shot
 directory from the same HAR gave 0 over 0.1%, so it was capture noise, not the
-move, and no source file changed.
+move, and no source file changed. Evidence: the re-shot page.png is byte-identical
+(same SHA-1) in `before`, `before-check` and `after-p1`; the flagged original came
+from a capture run that ended in a Playwright `TargetClosedError` and was resumed;
+and the capture's own noise floor (`before` vs `before-check`) has the same maximum,
+0.0867%, on the same ui page.png.
+Gaps: `before` was captured partly in slices (V252-2), and the ui@390 page.png is
+tiled past 16384 px (Chromium paints nothing beyond it), so those are proven per tile.
 Masks: the plan JSON's `hidden` list (`sb-tape`, `sb-equity-candles .readout`,
 `sb-equity-candles .stage`), unchanged since V252-2. Not pixel-proven because of
 it: the equity-candles chart stage and readout, hidden in both labels.
