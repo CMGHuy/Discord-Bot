@@ -30,6 +30,7 @@ export interface HistogramBin {
 @Component({
   selector: 'sb-histogram',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[style.--chart-stroke-thin]': 'chartStrokeThin', '[style.--chart-bar-gap]': 'chartBarGap' },
   imports: [ChartTooltip],
   template: `
     <div class="wrap" #host>
@@ -56,69 +57,11 @@ export interface HistogramBin {
       <sb-chart-tooltip [state]="hover()" [hostWidth]="host.clientWidth" />
     </div>
   `,
-  styles: `
-    :host { display: block; min-width: 0; }
-    /* The reference line sits in a grid layer of its own (.wrap), whose
-       three columns exactly mirror each .li's own 4rem/1fr/2.5rem grid, so
-       an absolutely-positioned line in the middle column lands on the bars
-       themselves rather than spanning the label/count columns too. */
-    .wrap {
-      position: relative;
-      display: grid;
-      grid-template-columns: 4rem 1fr 2.5rem;
-      gap: var(--space-8);
-    }
-    .wrap > ul { grid-column: 1 / -1; }
-    .track-col { grid-column: 2; grid-row: 1; position: relative; align-self: stretch; }
-    .reference-line {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      border-left: ${SVG_CHART_TOKENS.strokeWidthThin}px dashed var(${SVG_CHART_TOKENS.crosshair});
-    }
-    ul { display: grid; gap: ${SVG_CHART_TOKENS.barGap}px; list-style: none; }
-    li {
-      display: grid;
-      grid-template-columns: 4rem 1fr 2.5rem;
-      align-items: center;
-      gap: var(--space-8);
-    }
-    /* v54 D5: "The bin labels are the axis" (this file's own docstring) --
-       so the LABEL takes the shared axis ink and size, as on every
-       other chart's axis text. The count is the observation itself, not the
-       axis -- it keeps the body-text pair every other value in this app
-       uses, so the number the reader is there to read does not get dimmer
-       and smaller than its own label. */
-    /* A grid item's automatic minimum is min-content, so without min-width: 0
-       a label longer than its 4rem track pushes the bar column out of the
-       panel rather than ellipsising -- v95 A4. */
-    .label {
-      color: var(${SVG_CHART_TOKENS.axisText});
-      font-size: var(${SVG_CHART_TOKENS.labelSize});
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .count { color: var(--text-secondary); font-size: var(--text-chip); text-align: right; }
-    .track {
-      height: 10px;
-      background: var(--bg);
-      border-radius: var(${SVG_CHART_TOKENS.barRadius});
-      overflow: hidden;
-    }
-    .fill {
-      display: block;
-      height: 100%;
-      /* Gains and losses are P&L direction — the one place the green/red pair
-         is allowed by the colour rule. */
-      background: var(${SVG_CHART_TOKENS.pos});
-      border-radius: var(${SVG_CHART_TOKENS.barRadius});
-    }
-    .fill.negative { background: var(${SVG_CHART_TOKENS.neg}); }
-  `,
+  styleUrl: './histogram.component.scss',
 })
 export class Histogram {
+  protected readonly chartStrokeThin = SVG_CHART_TOKENS.strokeWidthThin;
+  protected readonly chartBarGap = SVG_CHART_TOKENS.barGap;
   readonly bins = input.required<readonly HistogramBin[]>();
 
   /** Defaults to "a label starting with a minus sign", which covers every

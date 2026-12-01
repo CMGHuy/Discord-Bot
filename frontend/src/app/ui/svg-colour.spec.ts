@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -30,7 +30,13 @@ const SVG_PRIMITIVES = [
 const FAINT_ALLOWED: Partial<Record<(typeof SVG_PRIMITIVES)[number], string[]>> = {};
 
 const read = (stem: string) =>
-  stripComments(readFileSync(join(process.cwd(), 'src/app/ui', `${stem}.ts`), 'utf8'));
+  stripComments(
+    [`${stem}.ts`, `${stem}.component.scss`]
+      .map((file) => join(process.cwd(), 'src/app/ui', file))
+      .filter((path) => existsSync(path))
+      .map((path) => readFileSync(path, 'utf8'))
+      .join('\n'),
+  );
 
 /** A named colour keyword as the value of a colour property or an SVG paint attribute. */
 const NAMED_COLOUR =

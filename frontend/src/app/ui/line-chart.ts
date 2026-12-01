@@ -1,7 +1,7 @@
 import { fixed } from './format';
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 
-import { CHART_CHROME, token } from './chart/chart-frame';
+import { token } from './chart/chart-frame';
 import { SVG_CHART_TOKENS, themedToken } from './chart/chart-theme';
 
 export interface LineChartPoint {
@@ -103,6 +103,7 @@ function seriesColour(index: number): string {
 @Component({
   selector: 'sb-line-chart',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[style.--chart-stroke-w]': 'chartStrokeW', '[style.--chart-stroke-thin]': 'chartStrokeThin' },
   template: `
     @if (hasData()) {
       <svg viewBox="0 0 600 220" preserveAspectRatio="none" role="img"
@@ -142,35 +143,11 @@ function seriesColour(index: number): string {
       <p class="empty">No data to chart.</p>
     }
   `,
-  styles: `
-    :host { display: block; }
-    svg { width: 100%; height: 140px; }
-    path.series { stroke-width: ${SVG_CHART_TOKENS.strokeWidth}; vector-effect: non-scaling-stroke; }
-    line.zero { stroke: var(${CHART_CHROME.axis}); stroke-width: ${SVG_CHART_TOKENS.strokeWidthThin}; vector-effect: non-scaling-stroke; }
-    line.reference {
-      stroke: var(${SVG_CHART_TOKENS.crosshair});
-      stroke-width: ${SVG_CHART_TOKENS.strokeWidthThin};
-      stroke-dasharray: 4 3;
-      vector-effect: non-scaling-stroke;
-    }
-    .legend { display: flex; flex-wrap: wrap; gap: var(--space-10); margin-top: var(--space-8);
-              font-size: var(--text-chip); color: var(--text-secondary); }
-    .entry { display: inline-flex; align-items: center; gap: var(--space-4); }
-    .entry i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
-    .entry i.dashed { width: 14px; height: 0; border-radius: 0; border-top: 2px dashed; }
-    .empty { color: var(--text-muted); font-size: var(--text-table); }
-    .tooltip {
-      position: absolute;
-      padding: var(--space-6) var(--space-8);
-      background: var(${CHART_CHROME.tooltipSurface});
-      border: 1px solid var(${CHART_CHROME.tooltipBorder});
-      border-radius: var(--control-radius);
-      font-size: var(--text-chip);
-      pointer-events: none;
-    }
-  `,
+  styleUrl: './line-chart.component.scss',
 })
 export class LineChart {
+  protected readonly chartStrokeW = SVG_CHART_TOKENS.strokeWidth;
+  protected readonly chartStrokeThin = SVG_CHART_TOKENS.strokeWidthThin;
   readonly series = input.required<readonly LineChartSeries[]>();
   readonly yDomain = input<{ min: number; max: number } | null>(null);
   readonly referenceLine = input<number | null>(null);

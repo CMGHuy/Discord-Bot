@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { componentCss } from './testing/component-css';
+
 /**
  * The vertical-centre rules (docs/claude/ui-design.md § Checklist): a table
  * row's figures share one line, an icon sits on the centre of its text.
@@ -28,7 +30,7 @@ describe('vertical centring', () => {
   });
 
   it('a sparkline is a block box, so no baseline strut lifts it off the middle', () => {
-    expect(rule(read('src/app/ui/sparkline.ts'), ':host')).toMatch(/display:\s*block/);
+    expect(rule(componentCss('app/ui/sparkline.ts'), ':host')).toMatch(/display:\s*block/);
   });
 
   it('an icon set inline in text centres on that text', () => {
