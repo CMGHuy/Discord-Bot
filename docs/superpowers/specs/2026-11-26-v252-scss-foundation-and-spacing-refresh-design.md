@@ -377,3 +377,7 @@ Run 2026-11-26 on the spec as committed (2c2b997a).
 | Non-inset `box-shadow` sites | 3 |
 | Components warned over 5 kB in `ng build` | 4 |
 | Start gate | open |
+
+### Screenshot proof (V252-2)
+
+Shots with state steps (overlay states) are taken at the fixed 900 px viewport with regions cut to it, so an overlay is proven at the height a user sees; other shots grow the viewport to the content (16384 px cap, scrolled `page-tile` PNGs below it) because a resize during capture raced the app's responsive layout; moving elements are hidden by screenshot style, not masked (a mask paints over overlays); added helpers: `prune_har`, `_match`, `_act`, `_grow`, `tile_spans`, `clip_to_viewport`, `_unfinished`.
