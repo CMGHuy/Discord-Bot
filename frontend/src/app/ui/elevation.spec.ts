@@ -3,9 +3,11 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { allSources, stripComments } from './testing/all-sources';
+import { globalCss } from './testing/component-css';
 import { resolveToken } from './testing/resolve-token';
 
-const GLOBAL = readFileSync(join(process.cwd(), 'src/styles.scss'), 'utf8');
+/** styles.scss's own rules, compiled: its shadows are written through elevation() (v252 §1.3). */
+const GLOBAL = globalCss();
 const ui = (file: string) => readFileSync(join(process.cwd(), 'src/app/ui', file), 'utf8');
 
 /**

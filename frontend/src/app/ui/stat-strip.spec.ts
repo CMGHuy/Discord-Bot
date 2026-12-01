@@ -8,6 +8,7 @@ import { PreferencesStore } from '../stores/preferences.store';
 import { MetricCard } from './metric-card';
 import { StatStrip } from './stat-strip';
 import { StatTile } from './stat-tile';
+import { globalCss } from './testing/component-css';
 
 /**
  * v186 D3. jsdom lays nothing out, matches no @media and resolves no
@@ -183,11 +184,14 @@ describe('the strip grid (styles.scss, v186 D3)', () => {
   it('pins 2 columns below 640px, colsMd from 640px and cols from 1024px', () => {
     expect(rule(/(?:^|\n)\.sb-strip-grid\.sb-strip-fixed\s*\{[^}]*\}/))
       .toContain('grid-template-columns: repeat(2, minmax(0, 1fr));');
-    expect(GLOBAL).toMatch(
-      /@media \(min-width: 640px\) \{\s*\.sb-strip-grid\.sb-strip-fixed \{ grid-template-columns: repeat\(var\(--strip-cols-md, 2\), minmax\(0, 1fr\)\); \}\s*\}/,
+    expect(GLOBAL).toContain('@include tablet-up {');
+    expect(GLOBAL).toContain('@include desktop-up {');
+    const compiled = globalCss();
+    expect(compiled).toMatch(
+      /@media \(min-width: 640px\) \{\s*\.sb-strip-grid\.sb-strip-fixed \{\s*grid-template-columns: repeat\(var\(--strip-cols-md, 2\), minmax\(0, 1fr\)\);\s*\}\s*\}/,
     );
-    expect(GLOBAL).toMatch(
-      /@media \(min-width: 1024px\) \{\s*\.sb-strip-grid\.sb-strip-fixed \{ grid-template-columns: repeat\(var\(--strip-cols, 4\), minmax\(0, 1fr\)\); \}\s*\}/,
+    expect(compiled).toMatch(
+      /@media \(min-width: 1024px\) \{\s*\.sb-strip-grid\.sb-strip-fixed \{\s*grid-template-columns: repeat\(var\(--strip-cols, 4\), minmax\(0, 1fr\)\);\s*\}\s*\}/,
     );
   });
 

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { allSources, stripComments } from './testing/all-sources';
 import { callSites } from './testing/call-sites';
+import { globalCss } from './testing/component-css';
 import { resolveToken } from './testing/resolve-token';
 import { resolveTokenIn } from './testing/theme-tokens';
 import { THEME_PREF_KEY } from './theme.service';
@@ -400,8 +401,7 @@ describe('G3: only the two elevation rules cast a shadow', () => {
   }
 
   it('styles.scss casts exactly two, both tokens, the panel first', () => {
-    const global = readFileSync(join(process.cwd(), 'src/styles.scss'), 'utf8');
-    expect(shadows(global)).toEqual(['var(--panel-shadow)', 'var(--shadow-overlay)']);
+    expect(shadows(globalCss())).toEqual(['var(--panel-shadow)', 'var(--shadow-overlay)']);
   });
 
   it('_motion.scss casts no shadow: no lift, no glow (v195 §1.2)', () => {
