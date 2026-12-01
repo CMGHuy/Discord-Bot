@@ -25,6 +25,12 @@ cancel-precision memo key reuse.
 
 A miss on a request that carries a fingerprint tag reads the database past the
 cross-request store snapshot (V250-17c), so its body is never older than its tag.
+
+Final fix F3: a ``META_ROUTES`` tag also hashes the ``market_meta.as_of`` its body
+carries (the oldest FX pair-file date, which no fingerprint covers). It is computed
+once per request (``meta_as_of``) from the tickers the body uses -- the live row's
+on a hit, the closed book's otherwise -- and the body carries that same value; the
+stored row is read once per request too, for the tag and ``serve`` alike.
 """
 from __future__ import annotations
 
@@ -60,6 +66,8 @@ _G_VIEWS = "_v250_view_fingerprints"
 _G_STATE = "_v250_view_state"
 _G_FAILED = "_v250_live_failed"
 _G_TAG_FP = "_v250_tag_fingerprint"
+_G_ROWS = "_v250_stored_rows"
+_G_AS_OF = "_v250_meta_as_of"
 
 
 class FingerprintUnavailable(RuntimeError):
@@ -126,15 +134,42 @@ def _request_view(route_key: str, args) -> ViewSpec | None:
 
 
 def etag_inputs(route_key: str, args) -> tuple:
-    """The prebuilt tag's inputs, or ``()`` when no registry view serves the request."""
+    """The prebuilt tag's inputs, or ``()`` when no registry view serves the request; a
+    ``META_ROUTES`` tag also hashes the ``market_meta.as_of`` its body will carry."""
     spec = _request_view(route_key, args)
     if spec is None:
         return ()
     fingerprint = live_view_fingerprint(spec)
     inputs = (route_key, build_identity.build_version(), fingerprint,
               conditional.normalised_query(args), conditional._principal())
+    if route_key in META_ROUTES:
+        as_of = meta_as_of(spec)
+        inputs += (as_of,)
+        fingerprint = f"{fingerprint}@{as_of}"   # a flight joins only a body with the same as_of
     setattr(g, _G_TAG_FP, fingerprint)      # V250-17b: the flight key carries what the tag hashes
     return inputs
+
+
+def meta_as_of(spec: ViewSpec) -> str | None:
+    """The ``market_meta.as_of`` this request's body carries, computed once per request from
+    the live row's tickers, else the closed book's (what the computed body converts)."""
+    if hasattr(g, _G_AS_OF):
+        return getattr(g, _G_AS_OF)
+    from swingbot.admin.api_v1 import analytics  # lazy: analytics imports this module
+
+    row = None if _fresh() else _row(spec)
+    tickers = (row["inputs"].get("tickers") or []) if row is not None else analytics._closed_tickers()
+    as_of = analytics._fx_as_of(tickers)
+    setattr(g, _G_AS_OF, as_of)
+    return as_of
+
+
+def request_as_of(compute: Callable[[], str | None]) -> str | None:
+    """The ``as_of`` a request body's ``market_meta`` carries: the one its tag hashed, else
+    ``compute()`` (no tag: switch off, no view, forced fresh)."""
+    if hasattr(g, _G_AS_OF):
+        return getattr(g, _G_AS_OF)
+    return compute()
 
 
 def admit_all(_args) -> bool:
@@ -160,6 +195,18 @@ def _stored(spec: ViewSpec) -> dict | None:
     except Exception as exc:
         swallowed(log, "ops.admin.prebuilt.read", exc)
         return None
+
+
+def _fresh() -> bool:
+    return request.headers.get(FRESH_HEADER) == "1"
+
+
+def _row(spec: ViewSpec) -> dict | None:
+    """``_stored(spec)``, read once per request (the tag's ``meta_as_of`` and ``serve`` share it)."""
+    rows = g.setdefault(_G_ROWS, {})
+    if spec.key not in rows:
+        rows[spec.key] = _stored(spec)
+    return rows[spec.key]
 
 
 def _legacy(route: str, scope: BookScope | None, compute: Callable[[], dict]) -> dict:
@@ -201,8 +248,8 @@ def serve(route: str, compute: Callable[[], dict], *, scope: BookScope | None = 
         return _legacy(route, scope, compute)
     spec = prebuilt_views.view_for(route, scope=scope, variant=variant)
     row = None
-    if spec is not None and request.headers.get(FRESH_HEADER) != "1":
-        row = _stored(spec)
+    if spec is not None and not _fresh():
+        row = _row(spec)
     if row is None:
         setattr(g, _G_STATE, "off" if spec is None else "miss")
         if spec is not None and tag_fingerprint() is not None:
