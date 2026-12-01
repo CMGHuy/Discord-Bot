@@ -139,3 +139,16 @@ def test_the_answer_is_never_one_for_a_missing_rate(table, clock):
     answers = [fx_daily.lookup(base, "EUR", date(2026, 11, d))
                for base in ("USD", "GBP", "ZAR") for d in range(1, 15)]
     assert 1.0 not in answers and None in answers
+
+
+def test_a_failed_table_read_is_counted_and_still_answers_none(table, clock):
+    table.fail = True
+    before = fx_daily.read_failures()
+    assert fx_daily.lookup("USD", "EUR", date(2026, 11, 2)) is None
+    assert fx_daily.read_failures() == before + 1
+
+
+def test_a_healthy_read_counts_no_failure(table, clock):
+    before = fx_daily.read_failures()
+    assert fx_daily.lookup("USD", "EUR", date(2026, 11, 2)) == 0.86
+    assert fx_daily.read_failures() == before

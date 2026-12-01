@@ -278,3 +278,18 @@ def test_a_memo_cleared_between_check_and_read_never_raises(monkeypatch):
     monkeypatch.setattr(fx, "quote_currency_repo", lambda: NoRows())
     assert fx.stored_codes(["AAPL"]) == {"AAPL": None}
     assert fx.quote_currency_code("MSFT", fetch=False) is None
+
+
+def test_a_failed_quote_code_read_is_counted_and_still_answers_none(monkeypatch):
+    class Down:
+        def get_many(self, keys):
+            raise RuntimeError("store down")
+    monkeypatch.setattr(fx, "quote_currency_repo", lambda: Down())
+    before = fx.store_read_failures()
+    assert fx.stored_codes(["SAP.DE"]) == {"SAP.DE": None}
+    assert fx.store_read_failures() == before + 1
+
+
+def test_store_read_failures_includes_the_daily_rate_table(monkeypatch):
+    monkeypatch.setattr(fx_daily, "read_failures", lambda: 1000)
+    assert fx.store_read_failures() >= 1000

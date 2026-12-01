@@ -25,6 +25,7 @@ caller can flag the row instead of showing a dollar amount as euros.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta, timezone
@@ -71,6 +72,9 @@ SPOT_METAL_QUOTE = "USD"
 _frames: dict[str, tuple[float, pd.DataFrame | None]] = {}
 _quote_codes: dict[str, str] = {}
 _unknown_until: dict[str, float] = {}
+#: v250 V250-12b: swallowed quote-code store reads (see `store_read_failures`).
+_failed = 0
+_failed_lock = threading.Lock()
 
 
 def account_currency_code() -> str:
@@ -95,6 +99,12 @@ def reset_quote_memo() -> None:
     so a clear from another thread never raises."""
     _quote_codes.clear()
     _unknown_until.clear()
+
+
+def store_read_failures() -> int:
+    """Every FX store read this process swallowed, quote codes and day rates
+    (only ever grows): a prebuilt build that saw it move discards itself."""
+    return _failed + fx_daily.read_failures()
 
 
 def quote_currency_code(ticker: str, *, fetch: bool = True) -> str | None:
@@ -165,6 +175,7 @@ def _ask_store(keys: list[str], now: float) -> dict[str, str | None]:
         rows = quote_currency_repo().get_many(keys)
     except Exception as exc:
         swallowed(log, "marketdata.fx.stored_code", exc, level=logging.DEBUG)
+        _note_store_failure()
         return dict.fromkeys(keys)
     out: dict[str, str | None] = {}
     for key in keys:
@@ -177,6 +188,13 @@ def _ask_store(keys: list[str], now: float) -> dict[str, str | None]:
             _unknown_until[key] = now + UNKNOWN_MEMO_S
             out[key] = None
     return out
+
+
+def _note_store_failure() -> None:
+    """Count one failed quote-code store read."""
+    global _failed
+    with _failed_lock:
+        _failed += 1
 
 
 def _ask_provider(key: str) -> tuple[str | None, bool]:
