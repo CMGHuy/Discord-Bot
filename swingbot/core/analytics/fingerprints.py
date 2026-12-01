@@ -54,7 +54,11 @@ CONFIG_KEYS = ("ACCOUNT_BALANCE", "ALPACA_ENABLED", "CURRENCY_SYMBOL", "MAX_OPEN
                "MAX_POSITION_SIZE_PCT", "MAX_POSITION_VALUE_ABSOLUTE", "MAX_RISK_AMOUNT_ABSOLUTE",
                "POSITION_SIZE_PCT_OF_ACCOUNT", "POSITION_SIZING_MODE", "RISK_PER_TRADE_PCT",
                "STRUCTURAL_STOP_SCOPE")
-CODE_FILES = ("VERSION.json", "swingbot/core/backtesting/validation_registry.json")
+CODE_FILES = ("VERSION.json", "swingbot/core/backtesting/validation_registry.json",
+              "swingbot/core/backtesting/instrument/stats.py", "swingbot/core/backtesting/registry.py",
+              "swingbot/core/edge/strategy_soak.py", "swingbot/core/marketdata/daily_delta.py",
+              "swingbot/core/marketdata/fx.py", "swingbot/core/marketdata/fx_convert.py",
+              "swingbot/core/marketdata/fx_daily.py")
 CODE_DIRS = ("swingbot/core/analytics", "swingbot/core/tracking")
 
 _READ_ALL = sa.text("""
@@ -144,7 +148,8 @@ def _code_paths(root: pathlib.Path) -> list[str]:
 
 @functools.cache
 def code_token() -> str:
-    """A hash of the files the prebuilt bodies depend on: an edit re-keys every view."""
+    """A hash of the files the prebuilt bodies depend on (core/analytics, core/tracking
+    and CODE_FILES): an edit re-keys every view."""
     root = pathlib.Path(config._PROJECT_ROOT)
     digest = hashlib.sha256()
     for rel in _code_paths(root):

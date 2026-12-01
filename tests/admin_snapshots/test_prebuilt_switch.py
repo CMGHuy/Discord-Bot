@@ -73,3 +73,15 @@ def test_filled_plan_fields_cover_what_filled_rows_reads():
         except Exception as exc:            # a crash means the field is read
             raise AssertionError(f"filled_rows reads {key!r}: {exc!r}") from exc
         assert got == want, f"filled_rows reads {key!r}; add it to FILLED_PLAN_FIELDS"
+
+
+BODY_MODULES = ("swingbot/core/backtesting/instrument/stats.py", "swingbot/core/backtesting/registry.py",
+                "swingbot/core/edge/strategy_soak.py", "swingbot/core/marketdata/daily_delta.py",
+                "swingbot/core/marketdata/fx.py", "swingbot/core/marketdata/fx_convert.py",
+                "swingbot/core/marketdata/fx_daily.py")
+
+
+def test_code_token_hashes_the_modules_bodies_read_outside_the_code_dirs():
+    paths = fp._code_paths(REPO)
+    for rel in BODY_MODULES:
+        assert (REPO / rel).is_file() and rel in paths, rel
