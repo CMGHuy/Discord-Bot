@@ -64,9 +64,9 @@ describe('styleRules (v240)', () => {
     expect(styleRules('a.css', 'stray words\n.a { b: c; }')).toEqual([{ selector: '.a', body: 'b: c;' }]);
   });
 
-  it("reads a real component: button.ts's :host rule", () => {
-    const source = readFileSync(join(process.cwd(), 'src/app/ui/button.ts'), 'utf8');
-    const host = styleRules('app/ui/button.ts', source).find((rule) => rule.selector === ':host');
+  it("reads a real component: button.component.scss's :host rule", () => {
+    const source = readFileSync(join(process.cwd(), 'src/app/ui/button.component.scss'), 'utf8');
+    const host = styleRules('app/ui/button.component.scss', source).find((rule) => rule.selector === ':host');
     expect(host?.body).toContain('border-radius: var(--control-radius);');
   });
 
@@ -78,9 +78,9 @@ describe('styleRules (v240)', () => {
     ]);
   });
 
-  it("reads button.ts's rules after its escaped-backtick comments", () => {
-    const source = readFileSync(join(process.cwd(), 'src/app/ui/button.ts'), 'utf8');
-    const selectors = styleRules('app/ui/button.ts', source).map((rule) => rule.selector);
+  it("reads button.component.scss's rules after its escaped-backtick comments", () => {
+    const source = readFileSync(join(process.cwd(), 'src/app/ui/button.component.scss'), 'utf8');
+    const selectors = styleRules('app/ui/button.component.scss', source).map((rule) => rule.selector);
     expect(selectors).toContain(':host(.danger-icon)');
     expect(selectors).toContain(':host(.chip)');
     expect(selectors).toContain(':host(.segment)');

@@ -1,0 +1,64 @@
+@use 'sb' as *;
+
+:host {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+.chips {
+  display: flex;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  flex: 0 0 auto;
+  min-height: var(--control-h);
+  min-width: var(--hit-min);
+  justify-content: center;
+  padding: 0 var(--space-10);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--chip-radius);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-table);
+  white-space: nowrap;
+  cursor: pointer;
+  @include transition(color, border-color);
+}
+/* v195 Phase 2: hover is the raised step, never the accent. */
+.chip:not(.active):hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+  background: var(--surface-raised);
+}
+.chip:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+/* Selection is interactive state, which is what the accent is for: the
+   accent edge on the same accent tint a selected segment carries. */
+.chip.active {
+  color: var(--text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.count {
+  color: var(--text-muted);
+  font-size: var(--text-chip);
+}
+/* v179 chips */
+@include phone {
+  :host {
+    flex: 1 1 100%;
+  }
+  .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    padding-bottom: 2px;
+  }
+}

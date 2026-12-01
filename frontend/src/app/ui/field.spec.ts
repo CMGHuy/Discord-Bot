@@ -1,14 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { Component, inject, provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { Field, FieldSize, SB_FIELD } from './field';
 import { resolveToken } from './testing/resolve-token';
+import { componentCss, ruleBody } from './testing/component-css';
 
-const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/field.ts'), 'utf8');
-const PHONE = SOURCE.match(/@media \(max-width: 639px\) \{([\s\S]*?)\n {4}\}/)?.[1] ?? '';
+const SOURCE_CSS = componentCss('app/ui/field.ts');
+const PHONE = SOURCE_CSS.match(/@media \(max-width: 639px\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
 
 /** Stands in for sb-select / sb-text-input: reads the field context the way they will (V246-4). */
 @Component({ selector: 'sb-probe', template: '{{ ctx?.label() ?? "none" }}' })
@@ -93,14 +92,15 @@ describe('Field (v246 §A2)', () => {
   });
 
   it('maps each size to its width token and leaves auto to the control', () => {
-    expect(SOURCE).toMatch(/:host\(\[data-size='s'\]\) \{ --sb-control-w: var\(--field-s\); \}/);
-    expect(SOURCE).toMatch(/:host\(\[data-size='m'\]\) \{ --sb-control-w: var\(--field-m\); \}/);
-    expect(SOURCE).toMatch(/:host\(\[data-size='l'\]\) \{ --sb-control-w: var\(--field-l\); \}/);
-    expect(SOURCE).toMatch(/:host\(\[data-size='auto'\]\) \{ --sb-control-w: initial; \}/);
+    expect(ruleBody(SOURCE_CSS, ":host([data-size='s'])")).toBe('--sb-control-w: var(--field-s);');
+    expect(ruleBody(SOURCE_CSS, ":host([data-size='m'])")).toBe('--sb-control-w: var(--field-m);');
+    expect(ruleBody(SOURCE_CSS, ":host([data-size='l'])")).toBe('--sb-control-w: var(--field-l);');
+    expect(ruleBody(SOURCE_CSS, ":host([data-size='auto'])")).toBe('--sb-control-w: initial;');
   });
 
   it('stacks label over control with the shared gap, never centring them', () => {
-    const rule = SOURCE.match(/\n {4}:host \{[^}]*\}/)?.[0] ?? '';
+    const rule = ('\n' + SOURCE_CSS).match(/\n:host \{[^}]*\}/)?.[0] ?? '';
+    expect(rule).not.toBe('');
     expect(rule).toContain('flex-direction: column');
     expect(rule).toContain('gap: var(--space-4)');
     expect(rule).toContain('min-width: 0');
@@ -108,9 +108,10 @@ describe('Field (v246 §A2)', () => {
   });
 
   it('fills its row or cell below 640px, and a full-row field drops its empty filler there', () => {
-    expect(PHONE).toMatch(/:host\(:not\(\[data-size='auto'\]\)\) \{ --sb-control-w: 100%; \}/);
+    expect(PHONE).not.toBe('');
+    expect(ruleBody(PHONE, ":host(:not([data-size='auto']))")).toBe('--sb-control-w: 100%;');
     expect(PHONE).toMatch(/:host\(\.full-row\) \{[^}]*width: 100%/);
-    expect(PHONE).toMatch(/:host\(\.full-row\.no-label\) \.field-label \{ display: none; \}/);
+    expect(ruleBody(PHONE, ':host(.full-row.no-label) .field-label')).toBe('display: none;');
   });
 
   it('reads real width tokens', () => {

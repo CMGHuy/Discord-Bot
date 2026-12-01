@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { allSources, stripComments } from './testing/all-sources';
+import { componentCss } from './testing/component-css';
 
 /**
  * v80 D3: one label style and one help-text style, defined once in the
@@ -67,7 +68,6 @@ describe('v195 Phase 2: the one quiet-meta style', () => {
 });
 
 describe('v195 Phase 2: one panel title, sentence case', () => {
-  const read = (path: string) => stripComments(readFileSync(join(process.cwd(), path), 'utf8'));
   const titles = (source: string) => [...source.matchAll(/[\s`]h[12]\s*\{[^}]*\}/g)].map(([m]) => m);
   const TITLE = [
     'font-family: var(--font-sans);',
@@ -77,9 +77,13 @@ describe('v195 Phase 2: one panel title, sentence case', () => {
     'letter-spacing: normal;',
   ];
 
+  const LAYOUT_CSS = ['sb-panel', 'sb-tab-bar', 'sb-control-row', 'sb-drawer']
+    .map((selector) => componentCss('app/ui/layout.ts', selector))
+    .join('\n');
+
   it('sets sb-panel and sb-panel-header titles identically, at the 13px table step', () => {
-    const panel = titles(read('src/app/ui/layout.ts'))[0];
-    const header = titles(read('src/app/ui/panel-header.ts'))[0];
+    const panel = titles('\n' + componentCss('app/ui/layout.ts', 'sb-panel'))[0];
+    const header = titles('\n' + componentCss('app/ui/panel-header.ts'))[0];
     for (const declaration of TITLE) {
       expect(panel, `layout.ts ${declaration}`).toContain(declaration);
       expect(header, `panel-header.ts ${declaration}`).toContain(declaration);
@@ -87,8 +91,13 @@ describe('v195 Phase 2: one panel title, sentence case', () => {
   });
 
   it('uppercases no title in the panel, panel-header or section-head primitive', () => {
-    for (const path of ['src/app/ui/layout.ts', 'src/app/ui/panel-header.ts', 'src/app/ui/section-head.ts']) {
-      const found = titles(read(path));
+    const sheets: [string, string][] = [
+      ['layout.ts', LAYOUT_CSS],
+      ['panel-header.ts', componentCss('app/ui/panel-header.ts')],
+      ['section-head.ts', componentCss('app/ui/section-head.ts')],
+    ];
+    for (const [path, css] of sheets) {
+      const found = titles('\n' + css);
       expect(found.length, path).toBeGreaterThan(0);
       for (const title of found) expect(title, path).not.toContain('text-transform');
     }

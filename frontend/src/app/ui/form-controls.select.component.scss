@@ -1,0 +1,46 @@
+@use 'sb' as *;
+
+.field {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+/* v246: inside an sb-field the control is block-level, so a width of
+   100% (below 640px) resolves against the field, not its own content. */
+:host(.in-field) {
+  display: block;
+  min-width: 0;
+}
+:host(.in-field) .field {
+  display: flex;
+}
+/* v80 D4: a hairline field; the caption is the global .sb-label.
+   --text-control is 16px on touch, the size below which a phone zooms
+   into a focused field. v195 Phase 2: the panel is the flat --surface
+   now, so the field sits one step down on the --bg well, behind the
+   control border (v240, 3:1 in Navy), and its edge brightens on hover. */
+select {
+  height: var(--control-h);
+  /* The field's size token (ui/field.ts); native width standalone. */
+  width: var(--sb-control-w, auto);
+  max-width: 100%;
+  padding: 0 var(--space-8);
+  background: var(--bg);
+  border: 1px solid var(--control-border);
+  border-radius: var(--control-radius);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-control);
+  @include transition(border-color);
+}
+select:hover:not(:disabled) {
+  border-color: var(--text-muted);
+}
+select:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+/* Opacity, not the divider-only grey (contrast.spec.ts). */
+select:disabled {
+  opacity: 0.45;
+}

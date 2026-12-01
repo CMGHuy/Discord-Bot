@@ -12,13 +12,6 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
   selector: 'sb-chip-row',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<ng-content />`,
-  styles: `
-    :host {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-6);
-    }
-  `,
+  styleUrl: './chip-row.component.scss',
 })
 export class ChipRow {}

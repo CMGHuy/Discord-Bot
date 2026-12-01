@@ -31,7 +31,7 @@ const RING_FROM_MONEY = /(?:^|[\s;{])(?:outline(?:-color)?|box-shadow)\s*:[^;]*v
  *  is a [file, exact selector] the scan lets read --pos/--neg. */
 const STATUS_STATES: [file: string, selector: string, why: string][] = [
   [
-    'app/ui/button.ts',
+    'app/ui/button.component.scss',
     ':host(.danger-icon:not([disabled]):hover), :host(.danger-icon:not([disabled]):focus-visible)',
     'the delete icon turns red on hover or focus: danger status; the ring stays :host(:focus-visible) accent',
   ],

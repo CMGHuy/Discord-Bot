@@ -305,7 +305,7 @@ describe('Off keeps every fallback (spec v168 §1)', () => {
     },
     {
       site: 'chart-container spinner',
-      file: 'app/ui/chart-container.ts',
+      file: 'app/ui/chart-container.component.scss',
       rules: ['[data-motion=off] sb-chart-container .spinner { animation-duration: 2.4s !important; }'],
     },
     {

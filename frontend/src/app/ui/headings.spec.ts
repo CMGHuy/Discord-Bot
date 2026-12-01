@@ -23,7 +23,7 @@ const HEADINGS: [file: string, selector: string][] = [
 
 /** Title-size rules that are not headings: nothing to tighten. */
 const NOT_HEADINGS: [file: string, selector: string, why: string][] = [
-  ['app/ui/figure.ts', '.value', "the @container size step of a display figure; the base .value rule tracks"],
+  ['app/ui/figure.figure.component.scss', '.value',"the @container size step of a display figure; the base .value rule tracks"],
 ];
 
 const TITLE_SIZE = /(?:^|[\s;{])font-size:\s*var\(--text-title\)/;

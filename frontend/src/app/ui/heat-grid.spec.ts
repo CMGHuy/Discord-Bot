@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { componentCss, ruleBody } from './testing/component-css';
 import{provideZonelessChangeDetection}from'@angular/core';import{TestBed}from'@angular/core/testing';import{beforeEach,describe,expect,it}from'vitest';import{HeatGrid}from'./heat-grid';describe('HeatGrid',()=>{beforeEach(()=>TestBed.configureTestingModule({providers:[provideZonelessChangeDetection()]}));it('blanks withheld cells and renders folded row',()=>{const f=TestBed.createComponent(HeatGrid);f.componentRef.setInput('rows',['MACD']);f.componentRef.setInput('cols',['2w','1m']);f.componentRef.setInput('cells',[{r:0,c:0,n:3,value:null},{r:0,c:1,n:40,value:.3}]);f.componentRef.setInput('foldedRow',{label:'Other (5)',cells:[{c:0,n:7,value:null},{c:1,n:2,value:null}]});f.detectChanges();const e=f.nativeElement as HTMLElement,tds=[...e.querySelectorAll('td')];expect(tds[0].classList.contains('withheld')).toBe(true);expect(tds[0].textContent!.trim()).toBe('n=3');expect(tds[1].getAttribute('data-step')).toBe('p2');expect(e.querySelectorAll('tbody tr').length).toBe(2)})});
 
 const HEAT_SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/heat-grid.ts'), 'utf8');
+const HEAT_CSS = componentCss('app/ui/heat-grid.ts');
 
 function setGeometry(el: HTMLElement, scrollWidth: number, clientWidth: number, scrollLeft: number): void {
   Object.defineProperty(el, 'scrollWidth', { configurable: true, value: scrollWidth });
@@ -41,8 +43,8 @@ describe('HeatGrid containment (v179 §3.3)', () => {
   });
 
   it('shrinks with its panel and scrolls only inside its own box', () => {
-    expect(HEAT_SOURCE).toContain(':host{display:block;min-width:0;max-width:100%}');
-    expect(HEAT_SOURCE).toContain('.scroll-x{overflow-x:auto}');
+    expect(ruleBody(HEAT_CSS, ':host')).toBe('display: block; min-width: 0; max-width: 100%;');
+    expect(ruleBody(HEAT_CSS, '.scroll-x')).toBe('overflow-x: auto;');
     expect(HEAT_SOURCE).toContain("import{edgeFades}from'./scroll-rail'");
   });
 });

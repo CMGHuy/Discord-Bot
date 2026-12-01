@@ -39,7 +39,7 @@ describe("allSources(): the colour and radius gates' scope", () => {
   });
 
   it('returns the raw source, comments included', () => {
-    const button = allSources().find(({ name }) => name === 'app/ui/button.ts')!;
+    const button = allSources().find(({ name }) => name === 'app/ui/button.component.scss')!;
     expect(button.source).toContain('/*');
   });
 });

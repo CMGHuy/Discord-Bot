@@ -44,30 +44,7 @@ import { SB_FIELD } from './field';
       />
     </span>
   `,
-  styles: `
-    :host { display: inline-block; max-width: 100%; }
-    .field { display: inline-flex; align-items: center; gap: var(--space-6); }
-    .sep { color: var(--text-muted); }
-    input {
-      min-width: 0;
-      width: var(--field-m);
-      height: var(--control-h);
-      padding: 0 var(--space-8);
-      background: var(--surface);
-      border: 1px solid var(--control-border);
-      border-radius: var(--control-radius);
-      color: var(--text);
-      font: inherit;
-      font-size: var(--text-control);
-    }
-    input:hover { border-color: var(--text-muted); }
-    input:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
-    @media (max-width: 639px) {
-      :host { display: block; width: 100%; }
-      .field { display: flex; }
-      input { flex: 1 1 0; width: auto; }
-    }
-  `,
+  styleUrl: './date-range.component.scss',
 })
 export class DateRange {
   readonly from = input<string | null>(null);

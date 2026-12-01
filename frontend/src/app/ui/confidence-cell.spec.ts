@@ -5,8 +5,10 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { ConfidenceCell } from './confidence-cell';
+import { componentCss, ruleBody } from './testing/component-css';
 
 const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/confidence-cell.ts'), 'utf8');
+const SOURCE_CSS = componentCss('app/ui/confidence-cell.ts');
 
 function render(level: number | null, score: number | null, direction: string | null = null) {
   const f = TestBed.createComponent(ConfidenceCell);
@@ -95,6 +97,6 @@ describe('ConfidenceCell', () => {
 describe('ConfidenceCell cell contract (v80 D4)', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
   it('is text, never a meter', () => { const el = render(4, 78); expect(el.querySelector('meter, progress, .bar, .meter')).toBeNull(); expect(text(el)).toBe('Lv4 · 78'); });
-  it('sets the level in a self-hosted mono weight', () => expect(SOURCE).toMatch(/\.badge \{ font-weight: 500; \}/));
-  it('prints separator and dash in readable grey', () => { expect(SOURCE).not.toContain('--text-faint'); expect(SOURCE).toMatch(/\.score \{ color: var\(--text-secondary\); \}/); });
+  it('sets the level in a self-hosted mono weight', () => expect(ruleBody(SOURCE_CSS, '.badge')).toBe('font-weight: 500;'));
+  it('prints separator and dash in readable grey', () => { expect(`${SOURCE}\n${SOURCE_CSS}`).not.toContain('--text-faint'); expect(ruleBody(SOURCE_CSS, '.score')).toBe('color: var(--text-secondary);'); });
 });

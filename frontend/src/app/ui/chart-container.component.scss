@@ -1,0 +1,56 @@
+.frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel-bg);
+  border: var(--panel-border);
+  border-radius: var(--panel-radius);
+  overflow: hidden;
+}
+figcaption {
+  padding: var(--space-8) var(--space-10);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: var(--text-micro);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.surface {
+  flex: 1;
+  min-height: 0;
+}
+/* Hidden rather than removed, so the element keeps its measured size. */
+.hidden {
+  visibility: hidden;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: var(--space-10);
+}
+.retry {
+  padding: var(--space-6) var(--space-14);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--control-radius);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-table);
+  cursor: pointer;
+}
+.retry:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--text-secondary);
+  border-radius: 50%;
+  animation: sb-spin 700ms linear infinite;
+}

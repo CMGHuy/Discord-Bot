@@ -110,16 +110,7 @@ function snapshotLabel(
       <span class="age-hint" [attr.title]="'Price is ' + t.replace(' ago', '') + ' old'">{{ t }}</span>
     }
   `,
-  styles: `
-    :host { display: inline; }
-    .age-hint {
-      font-size: var(--text-micro);
-      color: var(--text-muted);
-      white-space: nowrap;
-      margin-inline-start: var(--space-4);
-      font-variant-numeric: tabular-nums;
-    }
-  `,
+  styleUrl: './age-hint.component.scss',
 })
 export class AgeHint {
   readonly ageS = input<number | null>(null);

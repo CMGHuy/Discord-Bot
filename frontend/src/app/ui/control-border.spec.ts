@@ -12,9 +12,9 @@ import { styleRules } from './testing/style-rules';
  * relative to src/, and its exact selector (the first rule with it).
  */
 const CONTROLS: [file: string, selector: string][] = [
-  ['app/ui/form-controls.ts', 'select'],
-  ['app/ui/form-controls.ts', 'input'],
-  ['app/ui/date-range.ts', 'input'],
+  ['app/ui/form-controls.select.component.scss', 'select'],
+  ['app/ui/form-controls.text-input.component.scss', 'input'],
+  ['app/ui/date-range.component.scss', 'input'],
   ['app/ui/segmented.ts', '.track'],
   ['app/ui/pagination.ts', '.per-page select, .jump'],
   ['app/ui/data-table/data-table.ts', '.phone-sort select'],

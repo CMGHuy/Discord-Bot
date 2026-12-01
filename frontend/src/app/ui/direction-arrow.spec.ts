@@ -1,13 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { DirectionArrow } from './direction-arrow';
+import { componentCss } from './testing/component-css';
 import { styleRules } from './testing/style-rules';
-
-const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/direction-arrow.ts'), 'utf8');
 
 /** The `long` and `short` drawings from icon.ts (V241-2). sb-icon's `name`
  *  is a property binding with no DOM trace, so the drawing is the check. */
@@ -82,7 +79,7 @@ describe('DirectionArrow', () => {
   });
 
   it('colours long and short with --pos and --neg, the recorded valence exception', () => {
-    const rules = styleRules('direction-arrow.ts', SOURCE);
+    const rules = styleRules('direction-arrow.css', componentCss('app/ui/direction-arrow.ts'));
     expect(rules.find((r) => r.selector === '.long')?.body).toContain('var(--pos)');
     expect(rules.find((r) => r.selector === '.short')?.body).toContain('var(--neg)');
   });

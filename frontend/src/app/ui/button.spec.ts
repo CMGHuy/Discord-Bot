@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { Button, type ButtonVariant } from './button';
+import { componentCss, ruleBody } from './testing/component-css';
 import { styleRules } from './testing/style-rules';
 import { allSources, stripComments } from './testing/all-sources';
 import { resolveToken } from './testing/resolve-token';
@@ -52,10 +53,14 @@ describe('Button variants', () => {
   });
 });
 
-const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/button.ts'), 'utf8');
+/** v252: the button's compiled CSS, wherever it lives. */
+const SOURCE_CSS = componentCss('app/ui/button.ts');
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const rule = (selector: string) =>
-  SOURCE.match(new RegExp(`${esc(selector)}\\s*\\{[^}]*\\}`))?.[0] ?? '';
+const rule = (selector: string) => {
+  const found = SOURCE_CSS.match(new RegExp(`${esc(selector)}\\s*\\{[^}]*\\}`))?.[0] ?? '';
+  expect(found, selector).not.toBe('');
+  return found;
+};
 
 /* v80 D4. Asserted against the stylesheet text, as tokens.spec.ts does:
  * jsdom does not resolve var() inside a shorthand, so a computed-style
@@ -117,21 +122,19 @@ describe('v80 D4: the button restyle', () => {
   });
 
   it('grows both icon variants to a square touch target', () => {
-    const block = SOURCE.match(/@media \(pointer: coarse\), \(max-width: 1023px\) \{([\s\S]*?)\n {4}\}/);
+    const block = SOURCE_CSS.match(/@media \(pointer: coarse\), \(max-width: 1023px\) \{([\s\S]*?)\n\}/);
     expect(block).not.toBeNull();
-    expect(block![1]).toContain(':host(.icon), :host(.danger-icon)');
+    expect(block![1]).toMatch(/:host\(\.icon\),\s*:host\(\.danger-icon\)/);
     expect(block![1]).toContain('min-width: var(--control-h)');
     expect(block![1]).toContain('min-height: var(--control-h)');
   });
 
   it('marks segment and chip deprecated in favour of sb-segmented', () => {
-    expect(SOURCE).toMatch(/Deprecated \(v80 D4\)[\s\S]*sb-segmented/);
+    expect(SOURCE_CSS).toMatch(/Deprecated \(v80 D4\)[\s\S]*sb-segmented/);
   });
 });
 
 describe('button touch floor', () => {
-  const read = (p: string) => readFileSync(join(process.cwd(), p), 'utf8');
-
   it.each([':host(.ghost)', ':host(.chip)', ':host(.link)'])(
     '%s keeps a one-glyph label at the --hit-min width (v179 layout audit)',
     (selector) => {
@@ -139,16 +142,15 @@ describe('button touch floor', () => {
     },
   );
 
-  it.each([
-    'src/app/ui/button.ts',
-    'src/app/ui/chip.ts',
-    'src/app/ui/control-bar.ts',
-  ])('%s never sets min-height: 0 on an interactive host', (path) => {
-    // _tokens.scss raises --control-h to 44px under a coarse pointer. A
-    // component that sets min-height: 0 opts every one of its call sites out
-    // of that floor, which is how chips reached ~28px on a phone.
-    expect(read(path)).not.toMatch(/min-height:\s*0\b/);
-  });
+  it.each(['app/ui/button.ts', 'app/ui/chip.ts', 'app/ui/control-bar.ts'])(
+    '%s never sets min-height: 0 on an interactive host',
+    (path) => {
+      // tokens.css raises --control-h to 44px under a coarse pointer. A
+      // component that sets min-height: 0 opts every one of its call sites out
+      // of that floor, which is how chips reached ~28px on a phone.
+      expect(componentCss(path)).not.toMatch(/min-height:\s*0\b/);
+    },
+  );
 });
 
 /* Spec v168 §3 #5. The primary gradient cannot transition (v167 §3), so
@@ -166,7 +168,7 @@ describe('v168 #5: hover and press', () => {
   });
 
   it('presses every enabled button to .97', () => {
-    expect(rule(':host(:not([disabled]):active)')).toContain('transform: scale(.97)');
+    expect(rule(':host(:not([disabled]):active)')).toContain('transform: scale(0.97)');
   });
 
   it('transitions the press and the brightness, not the gradient', () => {
@@ -176,13 +178,13 @@ describe('v168 #5: hover and press', () => {
   });
 
   it('tints the press on touch with an inset, so it is not elevation', () => {
-    const block = SOURCE.match(/@media \(hover: none\) \{([\s\S]*?)\n {4}\}/);
+    const block = SOURCE_CSS.match(/@media \(hover: none\) \{[\s\S]*?\n\}/);
     expect(block).not.toBeNull();
-    expect(block![1]).toContain(':host(:not([disabled]):active) { box-shadow: inset 0 0 0 100vmax var(--accent-soft); }');
+    expect(ruleBody(block![0], ':host(:not([disabled]):active)')).toBe('box-shadow: inset 0 0 0 100vmax var(--accent-soft);');
   });
 
   it('casts no elevation shadow itself, and nothing glows on hover (v195 §1.2)', () => {
-    const own = [...SOURCE.matchAll(/box-shadow:\s*([^;]+);/g)]
+    const own = [...SOURCE_CSS.matchAll(/box-shadow:\s*([^;]+);/g)]
       .map(([, value]) => value.trim())
       .filter((value) => !value.startsWith('inset'));
     expect(own).toEqual([]);
@@ -223,7 +225,7 @@ describe('v195: danger is the killswitch alone', () => {
 describe('v240: uppercase text buttons', () => {
   const RESET = ':host(.icon), :host(.danger-icon), :host(.chip), :host(.segment), :host(.link)';
   const body = (selector: string) =>
-    styleRules('app/ui/button.ts', SOURCE).find((rule) => rule.selector === selector)?.body ?? '';
+    styleRules('button.css', SOURCE_CSS).find((rule) => rule.selector === selector)?.body ?? '';
 
   it('sets every button in uppercase, +0.04em, weight 600 on :host', () => {
     const host = body(':host');
@@ -239,7 +241,7 @@ describe('v240: uppercase text buttons', () => {
   });
 
   it('sets text-transform in no other rule, so no variant drifts back to mixed case', () => {
-    const setters = styleRules('app/ui/button.ts', SOURCE)
+    const setters = styleRules('button.css', SOURCE_CSS)
       .filter((rule) => /text-transform:/.test(rule.body))
       .map((rule) => rule.selector);
     expect(setters).toEqual([':host', RESET]);
