@@ -1,0 +1,72 @@
+{
+ "as_of": "2026-11-03",
+ "fx_missing_count": 0,
+ "min_cell_n": 20,
+ "n": 6,
+ "rows": [
+  {
+   "avg_loss_r": null,
+   "avg_win_r": null,
+   "exp_r": null,
+   "key": "Tuesday",
+   "losses": 1,
+   "max_drawdown_r": 0.6,
+   "n": 3,
+   "profit_factor": null,
+   "total_pnl": 137.36,
+   "total_r": 1.6,
+   "win_rate": null,
+   "wins": 2
+  },
+  {
+   "avg_loss_r": null,
+   "avg_win_r": null,
+   "exp_r": null,
+   "key": "Friday",
+   "losses": 1,
+   "max_drawdown_r": 0.8,
+   "n": 1,
+   "profit_factor": null,
+   "total_pnl": -40.0,
+   "total_r": -0.8,
+   "win_rate": null,
+   "wins": 0
+  },
+  {
+   "avg_loss_r": null,
+   "avg_win_r": null,
+   "exp_r": null,
+   "key": "Monday",
+   "losses": 0,
+   "max_drawdown_r": 0.0,
+   "n": 1,
+   "profit_factor": null,
+   "total_pnl": 60.38,
+   "total_r": 1.4,
+   "win_rate": null,
+   "wins": 1
+  },
+  {
+   "avg_loss_r": null,
+   "avg_win_r": null,
+   "exp_r": null,
+   "key": "Wednesday",
+   "losses": 0,
+   "max_drawdown_r": 0.0,
+   "n": 1,
+   "profit_factor": null,
+   "total_pnl": 51.72,
+   "total_r": 1.2,
+   "win_rate": null,
+   "wins": 1
+  }
+ ],
+ "scope": {
+  "direction": null,
+  "from": null,
+  "horizon": null,
+  "ledger": "main",
+  "strategy": null,
+  "to": null
+ }
+}

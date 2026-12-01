@@ -148,3 +148,56 @@ def test_an_older_server_without_the_entries_gives_none():
     client = _Client(_Response(header='total;dur=5.0, db;dur=1.5;desc="3 statements"'))
     [row] = timing.time_endpoints(client, {}, {"trades": "/api/v1/trades"}, runs=1)
     assert row["app_ms"] is None and row["snap"] is None
+
+
+from tests.admin_perf.analytics_endpoints import ANALYTICS_ENDPOINTS  # noqa: E402
+
+
+def test_analytics_set_is_the_characterization_routes_plus_the_dashboard():
+    paths = timing.analytics_endpoints()
+    expected = set(ANALYTICS_ENDPOINTS) - {"analytics_performance_30d", "equity_candles_realized"}
+    assert set(paths) == expected | {"dashboard"}
+    for name in expected:
+        assert paths[name] == ANALYTICS_ENDPOINTS[name], name
+    assert paths["dashboard"] == "/api/v1/dashboard"
+
+
+def test_endpoint_sets():
+    pinned = timing.endpoint_set("pinned", "2026-11", "2026-11-03")
+    assert pinned == timing.endpoints("2026-11", "2026-11-03")
+    assert timing.endpoint_set("analytics", "2026-11", "2026-11-03") == timing.analytics_endpoints()
+    both = timing.endpoint_set("all", "2026-11", "2026-11-03")
+    assert set(both) == set(pinned) | set(timing.analytics_endpoints()) and len(both) == 23
+
+
+def test_parse_reads_the_view_state_and_drops_an_unknown_one():
+    parsed = timing.parse_server_timing('total;dur=5.0, snap;desc=off, view;desc=hit')
+    assert parsed["view"] == {"desc": "hit"} and parsed["snap"] == {"desc": "off"}
+    assert "view" not in timing.parse_server_timing("view;desc=maybe")
+
+
+def test_rows_and_table_carry_the_view_column():
+    client = _Client(_Response(header='total;dur=5.0, view;desc=miss'))
+    rows = timing.time_endpoints(client, {}, {"cancel_precision": "/api/v1/cancel-precision"}, runs=1)
+    assert rows[0]["view"] == "miss"
+    table = timing.format_table(rows)
+    assert table.splitlines()[0].endswith("| view |")
+    assert table.rstrip().endswith("| miss |")
+
+
+def test_summary_takes_the_median_of_the_runs():
+    rows = [{"name": "dashboard", "ms": ms, "app_ms": app, "statements": 9, "bytes": 100, "view": None}
+            for ms, app in ((10.0, 8.0), (30.0, None), (20.0, 12.0))]
+    [row] = timing.summarise(rows)
+    assert (row["runs"], row["median_ms"], row["median_app_ms"], row["statements"]) == (3, 20.0, 10.0, 9)
+    assert "| dashboard | 3 | 20.0 | 10.0 | 9 | 100 | - |" in timing.format_summary(rows)
+
+
+def test_main_with_the_analytics_set_times_exactly_those_paths(monkeypatch, capsys):
+    client = _Client(_Response())
+    monkeypatch.setattr(timing, "_client", lambda: client)
+    monkeypatch.setenv("ADMIN_USERNAME", "partner")
+    monkeypatch.setenv("ADMIN_PASSWORD", "pw")
+    assert timing.main(["--set", "analytics", "--runs", "1"]) == 0
+    assert [c[0] for c in client.calls] == list(timing.analytics_endpoints().values())
+    assert "median ms" in capsys.readouterr().out

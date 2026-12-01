@@ -11,7 +11,7 @@ import pytest
 REPO = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "scripts" / "ops"))
 import rollback_checks as rc  # noqa: E402
-from tests.scripts.rollback_repo import make_repo, sha_of  # noqa: E402
+from tests.rollback.rollback_repo import make_repo, sha_of  # noqa: E402
 
 needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
 

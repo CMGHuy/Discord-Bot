@@ -1,0 +1,171 @@
+{
+ "coverage": {
+  "exit_efficiency": {
+   "non_null": 0,
+   "pct": 0.0,
+   "total": 0
+  },
+  "mae_r": {
+   "non_null": 0,
+   "pct": 0.0,
+   "total": 0
+  },
+  "mfe_r": {
+   "non_null": 0,
+   "pct": 0.0,
+   "total": 0
+  }
+ },
+ "efficiency": {
+  "bins": [],
+  "median": null,
+  "n": 0
+ },
+ "excursion": {
+  "excluded": 0,
+  "included": 0,
+  "sources": {},
+  "total": 0
+ },
+ "exit_reasons": [
+  {
+   "avg_r": null,
+   "n": 0,
+   "reason": "tp1",
+   "share_pct": 0.0,
+   "total_r": 0.0,
+   "win_rate": null
+  },
+  {
+   "avg_r": null,
+   "n": 0,
+   "reason": "runner_tp2",
+   "share_pct": 0.0,
+   "total_r": 0.0,
+   "win_rate": null
+  },
+  {
+   "avg_r": null,
+   "n": 0,
+   "reason": "runner_trail",
+   "share_pct": 0.0,
+   "total_r": 0.0,
+   "win_rate": null
+  },
+  {
+   "avg_r": null,
+   "n": 0,
+   "reason": "runner_be",
+   "share_pct": 0.0,
+   "total_r": 0.0,
+   "win_rate": null
+  },
+  {
+   "avg_r": null,
+   "n": 0,
+   "reason": "stop",
+   "share_pct": 0.0,
+   "total_r": 0.0,
+   "win_rate": null
+  },
+  {
+   "avg_r": null,
+   "n": 0,
+   "reason": "scratch",
+   "share_pct": 0.0,
+   "total_r": 0.0,
+   "win_rate": null
+  },
+  {
+   "avg_r": null,
+   "n": 0,
+   "reason": "timeout",
+   "share_pct": 0.0,
+   "total_r": 0.0,
+   "win_rate": null
+  },
+  {
+   "avg_r": null,
+   "n": 0,
+   "reason": "reversed",
+   "share_pct": 0.0,
+   "total_r": 0.0,
+   "win_rate": null
+  },
+  {
+   "avg_r": 0.5667,
+   "n": 6,
+   "reason": "other",
+   "share_pct": 100.0,
+   "total_r": 3.4,
+   "win_rate": 66.66666666666666
+  }
+ ],
+ "hold_by_outcome": {
+  "avg_loser_days": 4.72,
+  "avg_winner_days": 5.34,
+  "n_losers": 2,
+  "n_winners": 4,
+  "ratio": null,
+  "severity": null
+ },
+ "hold_points": [
+  {
+   "days": 7.0,
+   "outcome": "win"
+  },
+  {
+   "days": 7.2708,
+   "outcome": "win"
+  },
+  {
+   "days": 6.3958,
+   "outcome": "loss"
+  },
+  {
+   "days": 6.0417,
+   "outcome": "win"
+  },
+  {
+   "days": 1.0417,
+   "outcome": "win"
+  },
+  {
+   "days": 3.0417,
+   "outcome": "loss"
+  }
+ ],
+ "mae": {
+  "bins": [],
+  "median": null,
+  "n": 0
+ },
+ "min_cell_n": 20,
+ "n": 6,
+ "scatter": [],
+ "scope": {
+  "direction": null,
+  "from": null,
+  "horizon": null,
+  "ledger": "main",
+  "strategy": null,
+  "to": null
+ },
+ "unmapped_reasons": [
+  {
+   "n": 3,
+   "status": "win",
+   "text": ""
+  },
+  {
+   "n": 2,
+   "status": "loss",
+   "text": ""
+  },
+  {
+   "n": 1,
+   "status": "win",
+   "text": "trail"
+  }
+ ]
+}

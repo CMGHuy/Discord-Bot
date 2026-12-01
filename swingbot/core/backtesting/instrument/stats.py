@@ -17,6 +17,7 @@ import math
 from collections import defaultdict
 from datetime import date
 from pathlib import Path
+from typing import Any, Callable
 
 import numpy as np
 
@@ -74,6 +75,40 @@ def week_cluster_bootstrap(baseline, component, statistic, *,
         if value is not None:
             out.append(value)
     return np.asarray(out, dtype=float)
+
+
+def week_sums(items, columns: Callable[[Any], tuple[float, ...]]) -> np.ndarray:
+    """Per-ISO-week column sums of ``items`` (grouped as ``group_by_week`` does):
+    one row per week in sorted week order, one column per value ``columns``
+    returns for an item. ``(0, 0)`` when there are no items."""
+    by_week = group_by_week(items)
+    weeks = sorted(by_week)
+    if not weeks:
+        return np.empty((0, 0))
+    rows = [[sum(values) for values in zip(*(columns(item) for item in by_week[week]))]
+            for week in weeks]
+    return np.asarray(rows, dtype=float)
+
+
+def week_cluster_bootstrap_sums(week_sums: np.ndarray,
+                                statistic: Callable[[np.ndarray], np.ndarray], *,
+                                n_resamples: int = WEEK_BOOTSTRAP_RESAMPLES,
+                                seed: int = WEEK_BOOTSTRAP_SEED) -> np.ndarray:
+    """v250: ``week_cluster_bootstrap``'s pick matrix (same seed, same weeks), vectorised
+    for statistics of per-week sums. ``statistic`` maps the ``(n_resamples, k)`` totals
+    ``counts @ week_sums`` to ``(n_resamples,)``; a NaN draw is dropped, never zero-filled.
+    The old function is never edited (tests/backtesting/test_week_bootstrap_pin.py)."""
+    sums = np.asarray(week_sums, dtype=float)
+    n_weeks = sums.shape[0] if sums.ndim == 2 else 0
+    if n_weeks == 0:
+        return np.array([])
+    rng = np.random.default_rng(seed)
+    picks = rng.integers(0, n_weeks, size=(n_resamples, n_weeks))
+    flat = (np.arange(n_resamples)[:, None] * n_weeks + picks).ravel()
+    counts = np.bincount(flat, minlength=n_resamples * n_weeks).reshape(n_resamples, n_weeks)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        values = np.asarray(statistic(counts @ sums), dtype=float)
+    return values[~np.isnan(values)]
 
 
 def _checked_p(value) -> float:
