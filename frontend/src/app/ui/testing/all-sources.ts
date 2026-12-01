@@ -35,7 +35,8 @@ function walk(dir: string, keep: (entry: string) => boolean, skip: string | null
   }
 }
 
-function sorted(out: Source[], min: number, what: string): Source[] {
+/** Name order, once the walk is long enough to be believed. Exported for its spec. */
+export function sorted(out: Source[], min: number, what: string): Source[] {
   if (out.length < min) throw new Error(`${what} walked ${out.length} files, fewer than ${min}: the walk is broken`);
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
