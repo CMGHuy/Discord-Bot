@@ -1,6 +1,7 @@
 import { CHART_CHROME } from '../chart/chart-frame';
 import { SVG_CHART_TOKENS } from '../chart/chart-theme';
 import { stripComments } from './all-sources';
+import { compileScss } from './compile-scss';
 
 /**
  * One CSS rule as written in a source file: its selector and the text
@@ -20,6 +21,7 @@ const INTERPOLATION_RE = /\$\{[^}]*\}/g;
  * Every CSS rule in one source file, in order, read only from real style
  * text, so a gate never mistakes `if (x) { y(); }` or a template's
  * `{{ v }}` for a rule:
+ * - a `.scss` file: compiled with Sass first (v252 D7), then read whole;
  * - a `.css` file: the whole file;
  * - a `.ts` file: every template literal under a component's `styles:`,
  *   one literal or an array of them;
@@ -31,8 +33,36 @@ const INTERPOLATION_RE = /\$\{[^}]*\}/g;
  * `name` is the file name as allSources() gives it ('app/ui/button.ts').
  */
 export function styleRules(name: string, source: string): StyleRule[] {
-  const texts = name.endsWith('.css') ? [source] : name.endsWith('.ts') ? stylesLiterals(source) : [];
+  const texts = name.endsWith('.scss')
+    ? [compiledOrNamed(name, source)]
+    : name.endsWith('.css') ? [source] : name.endsWith('.ts') ? stylesLiterals(source) : [];
   return texts.flatMap((text) => rulesIn(stripComments(text).replace(INTERPOLATION_RE, '__expr__')));
+}
+
+/** `@use 'styles/…'` loads a global partial; a file's own rules never include it. */
+const GLOBAL_USE_RE = /^@use\s+'styles\/[^']+'\s*;[ \t]*$/gm;
+const COMPILED = new Map<string, string>();
+
+/**
+ * One file's own CSS, compiled with the builder's Sass. styles.scss @uses the
+ * four global partials; their CSS is theirs, so those lines are dropped
+ * first. Memoised on the source text: a gate compiles each file once.
+ */
+export function compileOwnScss(source: string): string {
+  let css = COMPILED.get(source);
+  if (css === undefined) {
+    css = compileScss(source.replace(GLOBAL_USE_RE, ''));
+    COMPILED.set(source, css);
+  }
+  return css;
+}
+
+function compiledOrNamed(name: string, source: string): string {
+  try {
+    return compileOwnScss(source);
+  } catch (error) {
+    throw new Error(`${name}: ${(error as Error).message}`);
+  }
 }
 
 function rulesIn(css: string): StyleRule[] {
@@ -48,7 +78,7 @@ function lastSelector(raw: string): string {
 }
 
 /** The text of every template literal under `styles:`, single or in an array. */
-function stylesLiterals(source: string): string[] {
+export function stylesLiterals(source: string): string[] {
   const out: string[] = [];
   for (const match of source.matchAll(/\bstyles:\s*(\[)?/g)) {
     let literal = literalAt(source, match.index! + match[0].length);

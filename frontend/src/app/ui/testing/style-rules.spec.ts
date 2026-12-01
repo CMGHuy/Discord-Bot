@@ -100,4 +100,27 @@ describe('styleRules (v240)', () => {
     expect(withChartTokens('a ${CHART_CHROME.nope} b')).toBe('a ${CHART_CHROME.nope} b');
     expect(withChartTokens('a ${BREAKPOINTS.sm - 1} b')).toBe('a ${BREAKPOINTS.sm - 1} b');
   });
+
+  it('compiles a .scss file with Sass first, so nesting and mixins read as flat rules (v252 D7)', () => {
+    const scss = "@use 'sb' as *;\n.a { color: red; &:hover { color: blue; } @include phone { gap: 0; } }";
+    expect(styleRules('app/ui/x.component.scss', scss)).toEqual([
+      { selector: '.a', body: 'color: red;' },
+      { selector: '.a:hover', body: 'color: blue;' },
+      { selector: '.a', body: 'gap: 0;' },
+    ]);
+    const ring = styleRules('app/ui/x.component.scss', "@use 'sb' as *;\n.f { @include focus-ring; }");
+    expect(ring[0].body).toMatch(/^outline: 2px solid var\(--accent\);\s+outline-offset: 1px;$/);
+  });
+
+  it("reads styles.scss's own rules, never the partials it @uses", () => {
+    const source = readFileSync(join(process.cwd(), 'src/styles.scss'), 'utf8');
+    const selectors = styleRules('styles.scss', source).map((rule) => rule.selector);
+    expect(selectors).toContain('.sb-panel');
+    expect(selectors).not.toContain('@font-face');
+    expect(selectors.filter((selector) => selector.startsWith(':root'))).toEqual([]);
+  });
+
+  it('names the file when Sass rejects it', () => {
+    expect(() => styleRules('app/ui/bad.component.scss', '.a { @include nope; }')).toThrow(/bad\.component\.scss/);
+  });
 });
