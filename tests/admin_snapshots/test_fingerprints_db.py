@@ -145,6 +145,15 @@ def test_an_opened_trade_moves_only_open_trades(book):
     assert _moved(lambda: seed_store("trades", [{**_open_trades()[0], "id": "o-new"}])) == {"open_trades"}
 
 
+def test_a_null_open_trade_column_never_hides_the_doc_copy(book):
+    """merge_doc order: a null column leaves the doc value in the projection."""
+    def doc_entry(value, extra=""):
+        _sql(f"UPDATE trades SET {extra}doc = doc || '{{\"entry\": {value}}}'::jsonb "
+             f"WHERE trade_id = '{OPEN_1}'")
+    doc_entry(100, extra="entry = NULL, ")
+    assert _moved(lambda: doc_entry(101)) == {"open_trades"}
+
+
 def test_the_account_currency_moves_account_and_fx_and_a_same_code_symbol_only_account(book, monkeypatch):
     assert _moved(lambda: monkeypatch.setattr(config, "CURRENCY_SYMBOL", "EUR")) == {"account"}
     assert _moved(lambda: monkeypatch.setattr(config, "CURRENCY_SYMBOL", "$")) == {"account", "fx"}
