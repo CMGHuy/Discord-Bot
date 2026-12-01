@@ -1,0 +1,106 @@
+"""v250 V250-12: the prebuilt view registry, its keys and the build stamp (spec B2, B6, B7)."""
+import datetime as dt
+
+import pytest
+
+from swingbot import config
+from swingbot.core.analytics import aggregate, dashboard_ledger
+from swingbot.core.analytics import fingerprints as fp
+from swingbot.core.analytics import prebuilt_views as pv
+from swingbot.core.analytics.scope import BookScope
+from swingbot.core.marketdata import fx_convert
+from swingbot.core.marketdata.shared import admin_refresh as ar
+
+DAY = dt.date(2026, 11, 2)
+LIVE = {**{n: f"{n}-1" for n in fp.FINGERPRINTS}, "berlin_date": DAY.isoformat()}
+
+
+@pytest.fixture(autouse=True)
+def on(monkeypatch):
+    monkeypatch.setattr(config, "ADMIN_PREBUILT_VIEWS", "on")
+    monkeypatch.setattr(fx_convert, "berlin_today", lambda: DAY)
+
+
+def _expected_keys():
+    ledgers = ("main", "weak", "both")
+    keys = [f"dashboard.ledger:{m}" for m in ("active", "today", "all")]
+    keys += ["analytics.heat_grid", *[f"analytics.by_dimension:{d}" for d in ("horizon", "direction", "dow")],
+             "analytics.by_dimension:strategy", "analytics.exit_quality"]
+    for route in ("analytics.equity_curve", "analytics.performance"):
+        keys += [f"{route}:{l}" for l in ledgers]
+        keys += [f"{route}:{l}:{p}" for l in ledgers for p in ("30d", "90d", "ytd")]
+    keys.append("analytics.variance_band")
+    return keys + (["analytics.cancel_precision"] if pv.CANCEL_PRECISION_PREBUILT else [])
+
+
+def test_registry_holds_exactly_the_spec_views_cheapest_first():
+    specs = pv.views()
+    assert [s.key for s in specs] == _expected_keys()
+    assert [s.cost_rank for s in specs] == sorted(s.cost_rank for s in specs)
+    assert all(ar.is_snapshot_key(s.key) and s.inputs <= set(fp.FINGERPRINTS) for s in specs)
+    by_key = {s.key: s for s in specs}
+    assert by_key["analytics.by_dimension:strategy"].inputs == {"trades", "fx", "plans", "berlin_date"}
+    assert by_key["analytics.performance:weak:30d"].inputs == {"trades", "open_trades", "account", "fx",
+                                                               "berlin_date"}
+    assert by_key["dashboard.ledger:today"].scope is None
+
+
+def test_the_switch_off_empties_the_registry(monkeypatch):
+    monkeypatch.setattr(config, "ADMIN_PREBUILT_VIEWS", "off")
+    assert pv.views() == []
+
+
+def test_preset_scopes_resolve_on_the_berlin_date():
+    assert pv.preset_scope("main", "30d", DAY) == BookScope(start="2026-10-04", end="2026-11-02")
+    assert pv.preset_scope("weak", "90d", DAY) == BookScope(start="2026-08-05", end="2026-11-02", ledger="weak")
+    assert pv.preset_scope("both", "ytd", DAY) == BookScope(start="2026-01-01", end="2026-11-02", ledger="both")
+
+
+def test_view_for_matches_route_scope_and_variant():
+    assert pv.view_for("analytics.performance", scope=BookScope(ledger="weak")).key == "analytics.performance:weak"
+    dated = BookScope(start="2026-10-04", end="2026-11-02")
+    assert pv.view_for("analytics.equity_curve", scope=dated).key == "analytics.equity_curve:main:30d"
+    assert pv.view_for("analytics.by_dimension", scope=BookScope(), variant="dow").key == "analytics.by_dimension:dow"
+    assert pv.view_for("dashboard.ledger", variant="all").key == "dashboard.ledger:all"
+    assert pv.view_for("analytics.performance", scope=BookScope(strategy="RSI")) is None
+    assert pv.view_for("analytics.partials", scope=BookScope()) is None
+
+
+def _spec(inputs, doc):
+    return pv.ViewSpec(key="analytics.heat_grid", route="analytics.heat_grid", variant="",
+                       inputs=frozenset(inputs), build=lambda: dict(doc), cost_rank=1, scope=None)
+
+
+def _reads(*seq):
+    it = iter(seq)
+    return lambda: next(it)
+
+
+def test_build_view_stamps_the_fingerprint_and_the_build_time():
+    spec = _spec({"journal", "bars"}, {"generated_at": "clock", "v": 1})
+    res = pv.build_view(spec, read=_reads(LIVE, LIVE))
+    assert res.inputs["fingerprint"] == fp.combine(spec.inputs, LIVE, "")
+    assert res.inputs["fingerprints"] == {"bars": "bars-1", "journal": "journal-1"}
+    assert res.inputs["tickers"] == [] and res.inputs["view"] == "analytics.heat_grid"
+    assert res.doc == {"generated_at": res.inputs["computed_at"], "v": 1}
+    assert res.stale_inputs is False
+
+
+def test_a_build_whose_declared_input_moved_is_discarded_and_an_undeclared_one_is_ignored():
+    spec = _spec({"journal"}, {"v": 1})
+    with pytest.raises(pv.StaleBuild) as caught:
+        pv.build_view(spec, read=_reads(LIVE, {**LIVE, "journal": "journal-2"}))
+    assert (caught.value.key, caught.value.moved) == ("analytics.heat_grid", ("journal",))
+    assert pv.build_view(spec, read=_reads(LIVE, {**LIVE, "plans": "plans-2"})).doc == {"v": 1}
+
+
+def test_keys_and_restated_vocabularies():
+    assert ar.SIG_DAILY_BARS == fp.BARS_ROW_KEY and ar.is_snapshot_key(ar.SIG_DAILY_BARS)
+    assert set(ar._DIMS) <= set(aggregate.DIMENSIONS)
+    assert ar._MODES == dashboard_ledger.LEDGER_MODES and ar.PRESETS == ("30d", "90d", "ytd")
+    assert ar.view_key("analytics.performance", "main:ytd") == "analytics.performance:main:ytd"
+    assert ar.view_key("analytics.variance_band") == "analytics.variance_band"
+    for bad in (("analytics.by_dimension", "tier"), ("dashboard.ledger", "range"),
+                ("analytics.performance", "main:7d"), ("analytics.partials", "")):
+        with pytest.raises(ValueError):
+            ar.view_key(*bad)

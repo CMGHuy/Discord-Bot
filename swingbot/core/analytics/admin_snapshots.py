@@ -38,10 +38,12 @@ class SnapshotResult:
     stale_inputs: bool
 
 
-#: The routes V204-2 measured too slow to compute on request
+#: The routes V204-2 measured too slow to compute on request, plus v250's prebuilt views
 #: (docs/superpowers/results/2026-10-29-v204-measure-first.md; pinned by a test).
 SNAPSHOT_ROUTES: frozenset[str] = frozenset(
-    {"analytics.performance", "analytics.equity_curve", "calendar.pnl"})
+    {"analytics.performance", "analytics.equity_curve", "calendar.pnl", "analytics.by_dimension",
+     "analytics.heat_grid", "analytics.variance_band", "analytics.exit_quality",
+     "analytics.cancel_precision", "dashboard.ledger"})
 
 RISK_MIN_ROWS = 21     # risk_metrics._MIN_BARS returns need _MIN_BARS + 1 closes
 _SCAN_GRACE_HOUR_ET = 20
@@ -242,6 +244,12 @@ def _scope_ledgers() -> tuple[str, ...]:
     return scope.LEDGERS
 
 
+def _view_builders() -> dict:
+    """v250's prebuilt views, each built by `prebuilt_views.build_view` (empty when off)."""
+    from swingbot.core.analytics import prebuilt_views   # it imports this module
+    return {s.key: functools.partial(prebuilt_views.build_view, s) for s in prebuilt_views.views()}
+
+
 def builders(now: datetime | None = None) -> dict[str, Callable[[], SnapshotResult]]:
     """Every snapshot key the refresher stores, mapped to the builder that computes it."""
     out: dict = {admin_refresh.SNAPSHOT_RISK: build_risk,
@@ -250,4 +258,5 @@ def builders(now: datetime | None = None) -> dict[str, Callable[[], SnapshotResu
     if "calendar.pnl" in SNAPSHOT_ROUTES:
         for month in admin_refresh.calendar_months(now or _now()):
             out[admin_refresh.calendar_key(month)] = functools.partial(build_calendar, month)
+    out.update(_view_builders())
     return out
