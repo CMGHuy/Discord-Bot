@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Callable, Iterable, Mapping, Sequence
 
 from swingbot import config
-from swingbot.core.analytics import admin_snapshots
+from swingbot.core.analytics import admin_snapshots, fingerprints, prebuilt_views
 from swingbot.core.analytics.prebuilt_views import StaleBuild
 from swingbot.core.db import notify
 from swingbot.core.db.repositories.admin_snapshots import admin_snapshot_repo
@@ -268,6 +268,8 @@ _last_runs: dict[str, datetime] = {}
 _trades_fp: tuple | None = None
 _was_scanning: bool = False
 _pruned_for: tuple[str, str] | None = None
+_prebuilt_live: dict[str, str] = {}   # live fingerprints last fully submitted
+_prebuilt_seen: dict[str, str] = {}   # the previous tick's reading
 _WORKER: SnapshotWorker | None = None
 _WORKER_LOCK = threading.Lock()
 
@@ -348,6 +350,87 @@ def _submit_due(ctx: CycleContext, due: list[str]) -> None:
         ctx.report.changed = True
 
 
+# --- v250: prebuilt views rebuild when the fingerprint of their inputs moves -------
+
+def _view_fingerprints(specs, live: Mapping[str, str]) -> dict[str, str]:
+    """View key -> the fingerprint `build_view` would stamp from the reading `live`."""
+    day = live["berlin_date"]
+    return {s.key: fingerprints.combine(s.inputs, live,
+                                        fingerprints.scope_token(s.scope, berlin_date=day))
+            for s in specs}
+
+
+def _stored_fingerprints(keys: list[str]) -> dict[str, str | None]:
+    """View key -> its stored row's fingerprint (None when there is none), in one read."""
+    rows = admin_snapshot_repo().read_many(keys)
+    return {k: ((rows.get(k) or {}).get("inputs") or {}).get("fingerprint") for k in keys}
+
+
+def changed_views(live: dict[str, str], stored: dict[str, str | None]) -> list[str]:
+    """View keys of `live` whose stored fingerprint differs or is missing, in `live`'s order."""
+    return [k for k, f in live.items() if stored.get(k) != f]
+
+
+def _write_bars() -> None:
+    """Refresh the bars signature row first, so a new bar day is in this tick's reading."""
+    if not prebuilt_views.CANCEL_PRECISION_PREBUILT:
+        return
+    try:
+        fingerprints.write_bars_signature()
+    except Exception as exc:  # noqa: BLE001 - the stored signature stands until the next tick
+        swallowed(log, "ops.refresher.prebuilt.bars", exc)
+
+
+def _submit_changed(live: dict[str, str], now: datetime) -> list[str]:
+    """Submit the stale views, cheapest first; remember `live` once all of them were taken."""
+    global _prebuilt_live
+    current = _view_fingerprints(prebuilt_views.views(), live)
+    changed = changed_views(current, _stored_fingerprints(list(current)))
+    accepted = list(worker().submit(changed)) if changed else []
+    for key in accepted:
+        _last_runs[key] = now
+    if len(accepted) == len(changed):  # a busy key is retried on the next tick
+        _prebuilt_live = live
+    return accepted
+
+
+def poll_prebuilt(now: datetime | None = None) -> list[str]:
+    """One inner tick's check: submit the views whose inputs moved, one tick after they
+    stop moving. Returns the keys submitted; no SQL with the refresher or switch off."""
+    global _prebuilt_live, _prebuilt_seen
+    if not (admin_refresh.refresher_on() and fingerprints.prebuilt_on()):
+        _prebuilt_live, _prebuilt_seen = {}, {}
+        return []
+    _write_bars()
+    live = fingerprints.read_all()
+    if live != _prebuilt_seen:  # settle window
+        _prebuilt_seen = live
+        return []
+    if live == _prebuilt_live:
+        return []
+    return _submit_changed(live, now or datetime.now(timezone.utc))
+
+
+def _only_stale_views(due: list[str], now: datetime) -> list[str]:
+    """The cadence safety net: a due prebuilt view stays due only when its stored row is
+    stale; a fresh one waits a full cadence. Every other key passes unchanged."""
+    if not fingerprints.prebuilt_on():
+        return due
+    wanted = set(due)
+    specs = [s for s in prebuilt_views.views() if s.key in wanted]
+    if not specs:
+        return due
+    try:
+        live = fingerprints.read_all()
+    except Exception as exc:  # noqa: BLE001 - fail open: a build reads again and fails on its own
+        swallowed(log, "ops.refresher.prebuilt.cadence", exc, level=logging.DEBUG)
+        return due
+    current = _view_fingerprints(specs, live)
+    fresh = set(current) - set(changed_views(current, _stored_fingerprints(list(current))))
+    _last_runs.update(dict.fromkeys(fresh, now))
+    return [k for k in due if k not in fresh]
+
+
 def snapshot_step(ctx: CycleContext) -> None:
     """The cycle's snapshot step: schedule keys on the worker; never builds, never publishes."""
     if not admin_refresh.refresher_on():
@@ -357,6 +440,7 @@ def snapshot_step(ctx: CycleContext) -> None:
                    builder_keys=list(admin_snapshots.builders(ctx.now)),
                    trades_changed=trades_changed, scan_completed=scan_completed,
                    queued=ctx.queued_snapshots)
+    due = _only_stale_views(due, ctx.now)
     if due:
         _submit_due(ctx, due)
     ctx.report.snapshots_written = tuple(worker().drain_landed())
