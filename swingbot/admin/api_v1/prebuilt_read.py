@@ -240,6 +240,17 @@ def _served(route: str, row: dict) -> dict:
     return {**doc, "market_meta": meta}
 
 
+def _servable(spec: ViewSpec | None, usable: Callable[[dict], bool] | None) -> dict | None:
+    """The live stored row ``serve`` may serve: none without a view, on a forced-fresh
+    request, or when ``usable`` rejects its doc."""
+    if spec is None or _fresh():
+        return None
+    row = _row(spec)
+    if row is None or (usable is not None and not usable(row["doc"])):
+        return None
+    return row
+
+
 def serve(route: str, compute: Callable[[], dict], *, scope: BookScope | None = None,
           variant: str = "", usable: Callable[[dict], bool] | None = None) -> dict:
     """``route``'s body: the stored view when its fingerprint is live (and ``usable(doc)``,
@@ -248,11 +259,7 @@ def serve(route: str, compute: Callable[[], dict], *, scope: BookScope | None = 
         setattr(g, _G_STATE, "off")
         return _legacy(route, scope, compute)
     spec = prebuilt_views.view_for(route, scope=scope, variant=variant)
-    row = None
-    if spec is not None and not _fresh():
-        row = _row(spec)
-    if row is not None and usable is not None and not usable(row["doc"]):
-        row = None
+    row = _servable(spec, usable)
     if row is None:
         setattr(g, _G_STATE, "off" if spec is None else "miss")
         if spec is not None and tag_fingerprint() is not None:
