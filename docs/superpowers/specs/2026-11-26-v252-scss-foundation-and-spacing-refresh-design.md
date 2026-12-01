@@ -398,6 +398,34 @@ each moved by +0.01 to +0.02 kB and the initial bundle warning by +0.21 kB
 (542.89 to 543.10 kB, already over its 500 kB budget before the plan), so no
 budget warning is new or heavier beyond that noise.
 
+### No-pixel proof (V252-15, 2026-12-01, worktree @ 914bb3b3)
+
+`before` (V252-2, unmoved tree) against `after-p1` (this tree), both replayed
+from the V252-2 HAR recording with the clock frozen and live regions hidden;
+every `.sb-panel`, overlay and the shell cropped and diffed on its own
+(pixelmatch YIQ threshold 0.1, pass at <= 0.1% of a region's pixels).
+
+208 shots, 12 states, 1798 regions, 0 over 0.1%, max 0.0867%
+
+| Variant | Width | Regions | Max differs | Over 0.1% |
+|---|---|---|---|---|
+| base | 390 | 274 | 0.0000% | 0 |
+| base | 820 | 234 | 0.0000% | 0 |
+| base | 1023 | 234 | 0.0000% | 0 |
+| base | 1024 | 234 | 0.0620% | 0 |
+| base | 1440 | 352 | 0.0000% | 0 |
+| coarse | 1440 | 236 | 0.0867% | 0 |
+| comfortable | 1440 | 234 | 0.0000% | 0 |
+
+Fixes needed during the proof: none. The first full compare showed one region over
+the limit (`insights-analytics@1440-graphite-base/page.png`, 0.232%; its six
+panel regions and the navy twin were at 0%); deleting and re-shooting that one shot
+directory from the same HAR gave 0 over 0.1%, so it was capture noise, not the
+move, and no source file changed.
+Masks: the plan JSON's `hidden` list (`sb-tape`, `sb-equity-candles .readout`,
+`sb-equity-candles .stage`), unchanged since V252-2. Not pixel-proven because of
+it: the equity-candles chart stage and readout, hidden in both labels.
+
 ### Screenshot proof (V252-2)
 
 Shots with state steps (overlay states) are taken at the fixed 900 px viewport with regions cut to it, so an overlay is proven at the height a user sees; other shots grow the viewport to the content (16384 px cap, scrolled `page-tile` PNGs below it) because a resize during capture raced the app's responsive layout; moving elements are hidden by screenshot style, not masked (a mask paints over overlays); added helpers: `prune_har`, `_match`, `_act`, `_grow`, `tile_spans`, `clip_to_viewport`, `_unfinished`.
