@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { allSources, stripComments } from './testing/all-sources';
+import { allSources, allStyleSources, MIN_SOURCES, MIN_STYLE_SOURCES, stripComments } from './testing/all-sources';
 
 /**
  * The colour and radius gates' scope -- spec v167 §5 and amendment 3.
@@ -11,8 +11,7 @@ import { allSources, stripComments } from './testing/all-sources';
 describe("allSources(): the colour and radius gates' scope", () => {
   const names = allSources().map(({ name }) => name);
 
-  // styles.scss rejoins when V252-5 walks .scss
-  for (const included of ['app/ui/button.ts', 'app/shell/shell.css', 'index.html']) {
+  for (const included of ['app/ui/button.ts', 'app/shell/shell.css', 'styles.scss', 'index.html']) {
     it(`reaches ${included}`, () => {
       expect(names).toContain(included);
     });
@@ -26,8 +25,12 @@ describe("allSources(): the colour and radius gates' scope", () => {
     expect(names.filter((name) => name.endsWith('.spec.ts'))).toEqual([]);
   });
 
-  it('keeps only .ts, .css and .html', () => {
-    expect(names.filter((name) => !/\.(ts|css|html)$/.test(name))).toEqual([]);
+  it('keeps only .ts, .css, .scss and .html', () => {
+    expect(names.filter((name) => !/\.(ts|css|scss|html)$/.test(name))).toEqual([]);
+  });
+
+  it(`walks at least ${MIN_SOURCES} files, so no gate passes on an empty walk`, () => {
+    expect(names.length).toBeGreaterThanOrEqual(MIN_SOURCES);
   });
 
   it('names files relative to src/ with forward slashes, in a stable order', () => {
@@ -38,6 +41,16 @@ describe("allSources(): the colour and radius gates' scope", () => {
   it('returns the raw source, comments included', () => {
     const button = allSources().find(({ name }) => name === 'app/ui/button.ts')!;
     expect(button.source).toContain('/*');
+  });
+});
+
+describe("allStyleSources(): the SCSS rules' scope (v252 §1.5)", () => {
+  const names = allStyleSources().map(({ name }) => name);
+
+  it('reaches the partials and the entry file, and only .scss', () => {
+    expect(names).toEqual(expect.arrayContaining(['styles.scss', 'styles/_tokens.scss', 'styles/_mixins.scss']));
+    expect(names.filter((name) => !name.endsWith('.scss'))).toEqual([]);
+    expect(names.length).toBeGreaterThanOrEqual(MIN_STYLE_SOURCES);
   });
 });
 
