@@ -45,10 +45,9 @@ detail belongs in `docs/claude/`.
 
 ## Far-off scheduled work
 
-Work that must run later (next trading day, a week out) is scheduled on the
-Hetzner VM as cron (scripts under `scripts/ops/` with an idempotent
-`install_<name>_cron.sh`, logging to `logs/<name>.log`), never on the dev
-laptop. Cron runs read-only checks; suite runs, commits and close-outs wait. Detail: `docs/claude/working-conventions.md` § Scheduling.
+Work that must run later is scheduled on the Hetzner VM as cron
+(`scripts/ops/`, idempotent `install_<name>_cron.sh`, logs in `logs/`), never
+on the dev laptop. Cron runs read-only checks; suite runs, commits and close-outs wait. Detail: `docs/claude/working-conventions.md` § Scheduling.
 
 ## No paid usage
 
@@ -247,8 +246,8 @@ before you act.** If it did not trigger on its own, invoke it (`$<name>`):
 `task-brief` (trap preflight for a plan task's handoff) is not explicit-only: run it right after `task_handoff.py` writes one.
 
 Explicit-only rituals, which you run as `$<name>` whenever Claude would run
-`/<name>`: `gate` (pre-push checks), `deploy` (Hetzner deploy; refuses while held), `stable-snapshot` (pin a known-good point),
-`rollback` (code-only, keeps trades; holds deploys until `--release`), `backup-pull` (off-VM pull), `result-digest` (compare two backtest `--json` files),
+`/<name>`: `gate` (pre-push checks), `deploy` (refuses while held), `stable-snapshot` (pin a known-good point),
+`rollback` (code-only, keeps trades; holds deploys until `--release`), `backup-pull` (off-VM pull), `result-digest` (diff two backtest `--json` files),
 `handoff` (write the plan's `## Handoff` block before a session stops),
 `screen` (one real idea-screen run per idea, after the definition, ledger and
 results-doc checks), `prereg` (commit a pre-registration stub before the
@@ -336,17 +335,17 @@ A deny is final: never route around it with another tool.
 ```bash
 python scripts/dev/testrun.py full                    # full suite, -n 4: one-line verdict
 python scripts/dev/testrun.py fast                    # ~27s, skips the slow tier
-python scripts/dev/testrun.py changed                 # only tests reaching your diff; widens to full when unsure
+python scripts/dev/testrun.py changed                 # tests reaching your diff; widens when unsure
 python scripts/dev/testrun.py file tests/test_foo.py  # one file (~7s): use while iterating
 python -m pytest tests/test_foo.py::test_bar -v       # single test, raw pytest
 make check                                            # py_compile pass (Windows: python -m py_compile)
-python scripts/data/fetch_backtest_data.py            # populate the CSV cache (once, network); every backtest/grid needs it
+python scripts/data/fetch_backtest_data.py            # CSV cache (once, network); every backtest needs it
 python scripts/backtest/run_backtest_range.py --train|--validation [--exit-model v2 --scale-out] [--strategy "RSI"] [--json out.json]
 python scripts/backtest/tune_strategy.py --strategy "RSI" --grid key=v1,v2 --exit-model v2 --scale-out   # TRAIN-only grid
-python scripts/reports/shadow_parity_report.py        # v2-vs-legacy comparison from data/shadow_plans.jsonl
-python scripts/reports/regime_parity.py               # v239: stored market_regime_days vs a cache replay (boundary days reported, not failed)
-python scripts/research/regime_base_rates.py          # v244: SPY base rates under the bear-regime rules (DESCRIPTION; refuses a changed cache, checkpointed per year)
-python scripts/reports/regime_shadow_report.py        # v244: N/WR/ExpR per stamped regime_action, closed main ledger (monitoring, never a screen)
+python scripts/reports/shadow_parity_report.py        # v2-vs-legacy from data/shadow_plans.jsonl
+python scripts/reports/regime_parity.py               # v239: stored regime days vs a cache replay
+python scripts/research/regime_base_rates.py          # v244: SPY base rates under the bear-regime rules
+python scripts/reports/regime_shadow_report.py        # v244: N/WR/ExpR per regime_action (monitoring only)
 make up / make logs / make restart                    # docker compose lifecycle
 ```
 
@@ -400,9 +399,9 @@ project Codex config enforces this one-agent limit.
 Claude's role agents are mirrored as Codex agents (`.codex/agents/`); route the
 same work to them so bulk output stays out of your context:
 `test-runner` (full or fast suite), `backtest-runner` (runs past ~2 minutes),
-`prod-inspector` (read-only VM questions), `symbol-verifier` (a plan's named
-symbols exist), `task-implementer` then `task-reviewer` (one plan task each: `task_handoff.py <plan> <id>` writes the handoff; `agent_cost.py` checks cost),
-`plan-briefer` (gathers a spec's code context into
+`prod-inspector` (read-only VM questions), `symbol-verifier` (named symbols
+exist), `task-implementer` then `task-reviewer` (one plan task each: `task_handoff.py <plan> <id>` writes the handoff; `agent_cost.py` checks cost),
+`plan-briefer` (a spec's code context into
 `.superpowers/briefs/<plan base>.md` first), `plan-writer` (specs and plans are written at the `opus` tier only; a plan from a
 spec and that brief: `mode=index` (index and task ledger) first,
 then one `mode=part <N>` per part, one at a time here, each appending task by

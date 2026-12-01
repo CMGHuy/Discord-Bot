@@ -30,7 +30,7 @@ from swingbot.core.market import bear_regime as br  # noqa: E402
 from swingbot.core.market import regime_episodes as ep  # noqa: E402
 
 END = "2026-11-20"
-HORIZONS = (5, 20, 60)
+FORWARD_DAYS = (5, 20, 60)
 NAMED = {2000: "convert", 2008: "convert", 2022: "convert",
          2010: "check", 2011: "check", 2018: "check", 2020: "check"}
 WINDOW_BARS = br.MIN_BARS + 40
@@ -184,7 +184,7 @@ def named_rows(spells: list[dict]) -> list[dict]:
 PULLBACK = "PULLBACK"
 
 
-def forward_returns(spy: pd.DataFrame, dates, horizons=HORIZONS, lag: int = 1) -> dict[int, list[float]]:
+def forward_returns(spy: pd.DataFrame, dates, horizons=FORWARD_DAYS, lag: int = 1) -> dict[int, list[float]]:
     """Percent return from the close ``lag`` bars before D to ``h`` bars after it.
 
     lag=1 anchors at s, the bar before D (pullback days: the trigger reads bars <= s).
@@ -214,7 +214,7 @@ def forward_rows(spy: pd.DataFrame, groups: dict) -> list[list[str]]:
     rows = []
     for name, dates in groups.items():
         fwd = forward_returns(spy, dates, lag=1 if name.startswith(PULLBACK) else 0)
-        rows.extend([name, str(h), str(len(fwd[h])), *_stats(fwd[h])] for h in HORIZONS)
+        rows.extend([name, str(h), str(len(fwd[h])), *_stats(fwd[h])] for h in FORWARD_DAYS)
     return rows
 
 

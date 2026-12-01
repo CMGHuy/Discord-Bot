@@ -39,8 +39,11 @@ export const TITLE_ALLOW: readonly TitleSite[] = [
   { file: 'ui/icon.ts', binding: "'[attr.title]': 'tip()'", kind: 'control-name', note: 'names an icon' },
   { file: 'ui/layout.ts', binding: '[attr.title]="tab.icon ? tab.label : null"', kind: 'control-name', note: 'icon-only tab, beside its aria-label' },
   { file: 'ui/matrix.ts', binding: '[attr.title]="cellTitle(row, col, r, c)"', kind: 'echo', note: 'row, column and value the cell colour encodes' },
+  { file: 'ui/market-value.ts', binding: '[attr.title]="error()"', kind: 'echo', note: 'full text of the shortened "refresh failed: ..." the cell prints (v248)' },
+  { file: 'ui/position-price.ts', binding: '[title]="prevTitle()"', kind: 'echo', note: 'spells out the visible "prev MM-DD" tag: previous close, not live (v248)' },
+  { file: 'ui/position-price.ts', binding: "[title]=\"'No live quote -- last close, ' + (row().last_close_date ?? 'date unknown')\"", kind: 'echo', note: 'restates the greyed "close MM-DD" tag the cell prints; moved from trades.ts (v248)' },
   { file: 'ui/plan-cell.ts', binding: '[title]="tooltip()"', kind: 'echo', note: 'the levels the trade detail plan card shows, spelled out' },
-  { file: 'ui/status-cell.ts', binding: '[title]="row().status_label"', kind: 'echo', note: 'the status label the cell prints' },
+  { file: 'ui/status-cell.ts', binding: '[title]="b.title"', kind: 'echo', note: 'same text as the progress bar aria-label: the status label, or the previous-close label (v248)' },
   // -- calendar --------------------------------------------------------------
   // -- cancels / dashboard ---------------------------------------------------
   { file: 'workspaces/dashboard/panels/equity-candles.ts', binding: 'title="Back to today: chart and figures"', kind: 'control-name', note: 'reset button, beside its aria-label' },
@@ -51,7 +54,6 @@ export const TITLE_ALLOW: readonly TitleSite[] = [
   { file: 'workspaces/system/swallowed-errors-panel.ts', binding: '[attr.title]="line.lastSeenAt"', kind: 'echo', note: 'exact timestamp of the relative time shown' },
   // -- trades ----------------------------------------------------------------
   { file: 'workspaces/trades/trade-detail.ts', binding: "[title]=\"'Trade ID: ' + trade.id\"", kind: 'echo', note: 'the id printed beside it' },
-  { file: 'workspaces/trades/trades.ts', binding: "[title]=\"'No live quote -- last close, ' + (row.last_close_date ?? 'date unknown')\"", kind: 'echo', note: 'restates the greyed "close MM-DD" tag the cell prints' },
   // -- versions / watchlist --------------------------------------------------
   { file: 'workspaces/versions/versions.ts', binding: "[attr.title]=\"component + ' ' + version + ' — click to filter'\"", kind: 'control-name', note: 'filter chip button: names what a click does' },
 ];

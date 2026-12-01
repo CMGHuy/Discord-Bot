@@ -74,6 +74,7 @@ import { PERFORMANCE_CAVEAT, StatTile } from '../../ui/stat-tile';
 import { StatStrip } from '../../ui/stat-strip';
 import { Status } from '../../ui/status';
 import { StatusCell, StatusCellRow } from '../../ui/status-cell';
+import { PositionFigure, PositionPrice, PositionPriceRow } from '../../ui/position-price';
 import { StatusIndicator } from '../../ui/status-indicator';
 import { StripGroup, StripPlot } from '../../ui/strip-plot';
 import { Timeline, TimelineItem } from '../../ui/timeline';
@@ -217,6 +218,8 @@ interface ContractRow {
     StatStrip,
     Status,
     StatusCell,
+    PositionPrice,
+    PositionFigure,
     StatusIndicator,
     StripPlot,
     TabBar,
@@ -537,6 +540,16 @@ interface ContractRow {
         <sb-direction-arrow direction="bearish" />
         <sb-confidence-cell [level]="4" [score]="81" direction="bullish" />
         <sb-plan-cell [entry]="100" [target]="120" [stop]="95" [trigger]="null" />
+      </sb-control-row>
+      <!-- v248 shared position cells: NOW price (live / prev close / last
+           close / none) and the P&L % or R figure beside it. -->
+      <sb-control-row>
+        @for (row of positionPriceRows; track $index) {
+          <sb-position-price [row]="row" />
+        }
+        <sb-position-figure [value]="2.41" unit="pct" kind="live" />
+        <sb-position-figure [value]="-1.65" unit="r" kind="prev_close" />
+        <sb-position-figure [value]="null" unit="r" />
       </sb-control-row>
       <sb-control-row>
         <sb-magnitude [value]="2.1" [max]="4" style="width: 80px" />
@@ -1136,6 +1149,13 @@ export class Gallery {
     status_label: 'Active',
     current_price_stale: false,
   };
+
+  protected readonly positionPriceRows: PositionPriceRow[] = [
+    { status: 'ACTIVE', current_price: 131.07, price_kind: 'live', price_as_of: '2026-11-25T14:46:00Z' },
+    { status: 'ACTIVE', current_price: 1234.56, price_kind: 'prev_close', last_close_date: '2026-11-24' },
+    { status: 'PENDING', current_price: null, last_close: 88.2, last_close_date: '2026-11-24' },
+    { status: 'ACTIVE', current_price: null },
+  ];
 
   protected readonly sparklinePoints = [1, 3, 2, 5, 4, 6, 5, 7];
   protected readonly histogramBins: HistogramBin[] = [
