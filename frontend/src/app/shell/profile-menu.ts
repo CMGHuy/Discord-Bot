@@ -156,7 +156,7 @@ const THEME_OPTIONS: SegmentOption[] = [
     /* The bot's live status: a blinking disc behind the photo, green while
        the stream is live and the bot confirmed alive, red when it reported
        itself offline. Idle (nothing known yet) draws nothing. Stilled by
-       styles/motion.css under Reduced, Off and pending, and while the market
+       styles/_motion.scss under Reduced, Off and pending, and while the market
        is closed (.resting) -- a blink would claim activity that is not there. */
     .halo { position: absolute; inset: -2px; border-radius: 50%; pointer-events: none; opacity: 0; }
     .halo.up { background: var(--pos); opacity: 0.55; animation: sb-halo-blink 2s ease-in-out infinite; }
@@ -209,7 +209,7 @@ const THEME_OPTIONS: SegmentOption[] = [
       max-width: 22ch;
     }
     /* Spec v168 §1 and §5: 44px targets on touch -- phone and tablet since
-       v179, the tokens.css touch condition. --control-h already gives the
+       v179, the _tokens.scss touch condition. --control-h already gives the
        height there; this gives a short label like "On" the same width. */
     @media (pointer: coarse), (max-width: 1023px) {
       :host ::ng-deep .motion-control .segment,

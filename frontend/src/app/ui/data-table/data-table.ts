@@ -361,7 +361,7 @@ const PIN_KEYS = ['ticker', 'symbol'];
      * stuff -- status phrases, plan names, strategy labels -- which is width
      * the table did not need. The scroller stays as the backstop for the
      * genuinely un-shrinkable case. */
-    /* v195 §1.4: cell padding follows row density (tokens.css: 4px/8px dense,
+    /* v195 §1.4: cell padding follows row density (_tokens.scss: 4px/8px dense,
        10px/14px comfortable, 10px/10px on touch), as --row-h does the height. */
     th, td {
       padding: var(--cell-pad-y) var(--cell-pad-x);
@@ -413,7 +413,7 @@ const PIN_KEYS = ['ticker', 'symbol'];
     /* A pulse, not a hard on/off flash: WCAG's flash-rate guidance exists
        for a reason, and an opacity/background fade reads as "attention"
        without the seizure risk of a true blink. Under Motion = Off the row
-       still needs telling apart, so styles/motion.css falls it back to a
+       still needs telling apart, so styles/_motion.scss falls it back to a
        steady tint rather than losing the signal entirely. */
     .blink { animation: sb-row-blink 1.6s ease-in-out infinite; }
     .blink:hover { animation-play-state: paused; }

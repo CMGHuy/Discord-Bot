@@ -26,7 +26,7 @@ const PRESS_POINTERS: ReadonlySet<string> = new Set(['touch', 'pen']);
  * browser that sends no click after a hold never eats a later tap.
  *
  * The OS must not fight it: the host gets class `sb-long-press`, whose global
- * rule (styles.css) turns off the link preview callout and text selection, and
+ * rule (styles.scss) turns off the link preview callout and text selection, and
  * a touch-originated contextmenu is prevented. A mouse right-click and the
  * keyboard menu key keep the native menu. pointerdown is never prevented: the
  * rail and the tab bar still scroll, and the anchor still takes focus.

@@ -73,11 +73,11 @@ export function seriesPath(
  * Series colours, read from the token namespace rather than declared here.
  *
  * These were eight raw hexes — the only colours in the app outside
- * tokens.css, and unharmonised with the valence law: nothing stopped one of
+ * _tokens.scss, and unharmonised with the valence law: nothing stopped one of
  * them drifting into green, on a screen where green means gain.
  *
  * Read through `token()` (`chart-frame.ts`) because an SVG stroke needs a
- * resolved value, not a `var()`. `test-setup.ts` injects tokens.css into the
+ * resolved value, not a `var()`. `test-setup.ts` injects _tokens.scss into the
  * test document, so this resolves under vitest too.
  */
 // Six, not eight (v80 D2). A seventh series wraps back to --chart-1 here;

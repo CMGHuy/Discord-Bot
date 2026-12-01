@@ -766,7 +766,7 @@ export function largestCluster<T extends { tickers: readonly string[] }>(cluster
       color: var(--text-secondary);
       /* --text-micro, not --register-label: this is an eyebrow tag, not a
          caption, and --register-label grows to --text-table in the
-         presentation register (styles.css's register comment) -- an eyebrow
+         presentation register (styles.scss's register comment) -- an eyebrow
          must not grow just because it sits inside a presentation panel. */
       font-size: var(--text-micro);
       text-transform: uppercase;

@@ -11,8 +11,8 @@ import { resolveToken } from './testing/resolve-token';
  * like tokens.spec.ts: an Angular `?raw` import of a .css returns a style
  * object, not the source.
  */
-const FONTS = stripComments(readFileSync(join(process.cwd(), 'src/styles/fonts.css'), 'utf8'));
-const TOKENS = readFileSync(join(process.cwd(), 'src/styles/tokens.css'), 'utf8');
+const FONTS = stripComments(readFileSync(join(process.cwd(), 'src/styles/_fonts.scss'), 'utf8'));
+const TOKENS = readFileSync(join(process.cwd(), 'src/styles/_tokens.scss'), 'utf8');
 
 /** Every @font-face body, in file order. */
 const FACES = [...FONTS.matchAll(/@font-face\s*\{([^}]*)\}/g)].map(([, body]) => body);

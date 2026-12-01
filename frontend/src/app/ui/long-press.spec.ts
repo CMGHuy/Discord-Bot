@@ -257,11 +257,11 @@ describe('LongPress on a routed link (v247)', () => {
 });
 
 describe('sb-long-press global rule (v247, spec v240 section 6)', () => {
-  // Source text: jsdom computes no -webkit-touch-callout (hit-area.spec.ts reads styles.css the same way).
-  const GLOBAL = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
+  // Source text: jsdom computes no -webkit-touch-callout (hit-area.spec.ts reads styles.scss the same way).
+  const GLOBAL = readFileSync(join(process.cwd(), 'src/styles.scss'), 'utf8');
   const rule = GLOBAL.match(/^\.sb-long-press\s*\{[^}]*\}/m)?.[0] ?? '';
 
-  it('exists at the top level of styles.css', () => {
+  it('exists at the top level of styles.scss', () => {
     expect(rule).not.toBe('');
   });
 

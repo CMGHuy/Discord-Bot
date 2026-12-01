@@ -250,7 +250,7 @@ import { LaneSegment, VersionsStore } from '../../stores/versions.store';
              max-width: 68ch; }
 
     /* --text-micro, not --register-label -- an eyebrow tag; see
-       styles.css's register comment for why an eyebrow must not grow. */
+       styles.scss's register comment for why an eyebrow must not grow. */
     .label { font-size: var(--text-micro); color: var(--text-muted);
               text-transform: uppercase; letter-spacing: .04em; }
 
@@ -418,7 +418,7 @@ export class Versions {
    * exists to fix was that every non-current segment shared one flat colour
    * with no boundary between them.
    *
-   * **One hue, not one per version.** `styles/tokens.css` reserves five hues
+   * **One hue, not one per version.** `styles/_tokens.scss` reserves five hues
    * for meaning (pos/neg/warn/accent/info) and calls a sixth "a review
    * defect" -- this is exactly the design system's own ordinal case (a
    * version's place in a time-ordered sequence, not a nominal identity), so

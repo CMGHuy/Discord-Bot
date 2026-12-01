@@ -23,8 +23,8 @@ const STRIP = read('src/app/ui/stat-strip.ts');
 const STRIP_CSS = uncomment(STRIP.slice(STRIP.indexOf('styles:'), STRIP.indexOf('export class StatStrip')));
 const TILE = read('src/app/ui/stat-tile.ts');
 const CARD = read('src/app/ui/metric-card.ts');
-const GLOBAL = uncomment(read('src/styles.css'));
-const MOTION = uncomment(read('src/styles/motion.css'));
+const GLOBAL = uncomment(read('src/styles.scss'));
+const MOTION = uncomment(read('src/styles/_motion.scss'));
 const hostRule = () => STRIP_CSS.match(/:host\s*\{[^}]*\}/)?.[0] ?? '';
 
 @Component({
@@ -170,7 +170,7 @@ describe('sb-stat-strip (v186 D3)', () => {
   });
 });
 
-describe('the strip grid (styles.css, v186 D3)', () => {
+describe('the strip grid (styles.scss, v186 D3)', () => {
   const rule = (pattern: RegExp) => GLOBAL.match(pattern)?.[0] ?? '';
 
   it('auto-fits 140px columns by default, with no gap (the rules are the gap)', () => {
@@ -207,7 +207,7 @@ describe('the strip grid (styles.css, v186 D3)', () => {
 /* v186 D3 cancelled the hover lift inside a strip; v195 §1.2 deleted the
  * lift, so there is nothing left to cancel. */
 describe('nothing in a strip lifts (v195 §1.2)', () => {
-  it('has no lift rule in motion.css and no lift token on the strip', () => {
+  it('has no lift rule in _motion.scss and no lift token on the strip', () => {
     expect(MOTION).not.toContain('sb-lift');
     expect(STRIP).not.toContain('--panel-shadow-lift');
   });

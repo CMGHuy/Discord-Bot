@@ -4,8 +4,8 @@
     python scripts/dev/dump_tokens.py           # rewrite tests/charts/resolved_tokens.json
     python scripts/dev/dump_tokens.py --check   # exit 1 when the fixture is stale
 
-Spec v167 § 1. Tokens come in three tiers: palette.css holds raw named colours
-(tier 1); tokens.css maps meanings onto them through var() (tier 2) and builds
+Spec v167 § 1. Tokens come in three tiers: _palette.scss holds raw named colours
+(tier 1); _tokens.scss maps meanings onto them through var() (tier 2) and builds
 component tokens on top (tier 3). Anything that needs a literal -- the Discord
 chart THEME (tests/charts/test_chart_theme.py), the jsdom test document
 (frontend/src/test-setup.ts) and the contrast / chart-palette gates -- reads
@@ -30,7 +30,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 _STYLES = REPO / "frontend" / "src" / "styles"
-STYLE_FILES: tuple[Path, Path] = (_STYLES / "palette.css", _STYLES / "tokens.css")
+STYLE_FILES: tuple[Path, Path] = (_STYLES / "_palette.scss", _STYLES / "_tokens.scss")
 FIXTURE = REPO / "tests" / "charts" / "resolved_tokens.json"
 
 _COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)

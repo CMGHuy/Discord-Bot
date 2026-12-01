@@ -73,7 +73,7 @@ function noPriceYet(r: StatusCellRow): boolean {
  * § 1d); the arithmetic still arrives on the row.
  *
  * The colour comes from `progress_band` naming a pair of tokens, never from a
- * hex on the wire, so a repaint is a change to tokens.css and not to the API.
+ * hex on the wire, so a repaint is a change to _tokens.scss and not to the API.
  *
  * Degraded states reuse `StatusIndicator` rather than reimplementing a chip.
  * There is one definition of what an ACTIVE pill looks like and this is not
@@ -167,7 +167,7 @@ export const STATUS_STALE_HINT = "This position's price could not be freshly fet
       transition: width var(--dur-base) var(--ease-out);
     }
     /* The band names which pair to interpolate between; the pair itself lives
-       in tokens.css. Neutral is flat -- a gradient with nowhere to go reads as
+       in _tokens.scss. Neutral is flat -- a gradient with nowhere to go reads as
        a gradient that failed to load. */
     .fill.toward_target { background: linear-gradient(90deg, var(--text-muted), var(--pos)); }
     .fill.toward_stop   { background: linear-gradient(90deg, var(--neg), var(--text-muted)); }
@@ -198,7 +198,7 @@ export const STATUS_STALE_HINT = "This position's price could not be freshly fet
     .dot[data-still] { animation: none; }
 
 
-    /* Motion = Off steadies the dot and the fill: styles/motion.css. */
+    /* Motion = Off steadies the dot and the fill: styles/_motion.scss. */
 
     .end { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-chip); }
     .end.neg { color: var(--neg); }
@@ -207,7 +207,7 @@ export const STATUS_STALE_HINT = "This position's price could not be freshly fet
     .hint { font-size: var(--text-chip); color: var(--text-muted); }
     .reason { font-size: var(--text-micro); color: var(--text-muted); }
     /* --warn is the design system's designated token for stale data (see
-       tokens.css's own legend) -- distinct from the plain --text-faint
+       _tokens.scss's own legend) -- distinct from the plain --text-faint
        "no price" hint, because this bar DID get a number, just not
        necessarily a live one. */
     .hint.stale { color: var(--warn); }

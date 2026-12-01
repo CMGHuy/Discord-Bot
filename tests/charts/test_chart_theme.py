@@ -2,7 +2,7 @@
 """The Discord chart palette is the admin palette (spec v80 D5, spec v167 § 4).
 
 `chart_style.THEME` copies the frontend tokens it names. This file resolves
-them through scripts/dev/dump_tokens.py (palette.css then tokens.css, every
+them through scripts/dev/dump_tokens.py (_palette.scss then _tokens.scss, every
 var() hop followed to a literal) and holds every chart colour to D5's rules:
 it is a D1 token or a D2 series, it is not confusable with gain or loss, and
 roles drawn together are distinct.
@@ -100,7 +100,7 @@ CO_OCCURRING = {
 def _resolve() -> dict[str, str]:
     """Every admin token with its var() hops followed to a literal (spec v167 § 1).
 
-    Not a private regexp over tokens.css: once tier 2 is var(--palette-name),
+    Not a private regexp over _tokens.scss: once tier 2 is var(--palette-name),
     a hex-only match finds nothing. One resolver per language, both held to
     tests/charts/resolved_tokens.json."""
     return {name: value.lower() for name, value in dump_tokens.resolve_tokens().items()}

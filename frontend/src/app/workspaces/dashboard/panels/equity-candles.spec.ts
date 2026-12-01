@@ -864,7 +864,7 @@ describe('sb-equity-candles', () => {
 
   describe('follows the theme (v225)', () => {
     // jsdom resolves token() against the flat Graphite fixture (test-setup.ts);
-    // the Navy ground is layered here the way tokens.css layers it.
+    // the Navy ground is layered here the way _tokens.scss layers it.
     // v246: the shared theme writes axis text in --text-secondary, so Navy layers that ink too.
     const NAVY_TEXT_SECONDARY = resolveTokenIn('navy', '--text-secondary');
     const NAVY_CSS = ':root[data-theme="navy"]{--surface:#0c1424;--text-muted:#9fb0c8;--text-faint:#5f6f8a;'

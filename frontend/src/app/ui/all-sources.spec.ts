@@ -11,7 +11,8 @@ import { allSources, stripComments } from './testing/all-sources';
 describe("allSources(): the colour and radius gates' scope", () => {
   const names = allSources().map(({ name }) => name);
 
-  for (const included of ['app/ui/button.ts', 'app/shell/shell.css', 'styles.css', 'index.html']) {
+  // styles.scss rejoins when V252-5 walks .scss
+  for (const included of ['app/ui/button.ts', 'app/shell/shell.css', 'index.html']) {
     it(`reaches ${included}`, () => {
       expect(names).toContain(included);
     });

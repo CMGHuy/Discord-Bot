@@ -14,7 +14,7 @@
   transition: $parts;
 }
 
-// Verbatim entries, for var(--dur-*), `linear` and mixed lists.
+// Verbatim entries, for the --dur-* tokens, `linear` and mixed lists.
 @mixin transition-list($entries...) {
   transition: list.join((), $entries, $separator: comma);
 }

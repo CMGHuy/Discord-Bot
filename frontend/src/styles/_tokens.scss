@@ -63,7 +63,7 @@
   /* v195 §1.1, Graphite (supersedes v167 §2's Arctic Navy). A neutral
    * near-black ground stepping 0d0f12 -> 15181d -> 1c2128 -> 1f242b; depth
    * comes from these steps and 1px borders only (v195 §1.2). Every colour
-   * in this tier is a var() into styles/palette.css (tier 1): a tier-2
+   * in this tier is a var() into styles/_palette.scss (tier 1): a tier-2
    * token names a MEANING and never holds a hue. --surface is still the
    * Discord chart ground (chart_style.CHART_BG). */
   --bg: var(--graphite-950);
@@ -86,7 +86,7 @@
    * panels (L1/L2) cast --panel-shadow through the global .sb-panel class;
    * out-of-flow elements (L3) cast --shadow-overlay through .elev-overlay.
    * Both tokens live in tier 3 at the end of this file, and
-   * primitives.spec.ts G3 holds styles.css to exactly those two. An inset
+   * primitives.spec.ts G3 holds styles.scss to exactly those two. An inset
    * box-shadow is still a border, not elevation. Original text, kept:
    *
    * ONE shadow, and it means one thing: this element is not part of the
@@ -146,7 +146,7 @@
   /* 12% tints, for cell and chip backgrounds, hover states and the chart's
    * risk/reward bands; --info-soft is 14%; --accent-soft (the selected-
    * segment ground) is 18% of the accent. v167 amendment 2: each is a
-   * tier-1 alpha entry in palette.css (literal rgba of the hue), so jsdom
+   * tier-1 alpha entry in _palette.scss (literal rgba of the hue), so jsdom
    * and lightweight-charts still receive a plain colour string and this
    * file holds no hued rgba. */
   --pos-soft: var(--green-500-a12);
@@ -216,7 +216,7 @@
    * and a component should be choosing "this is a chip" rather than
    * "this is 10px". A size not on this list is a review defect.
    */
-  /* v240 §2 -- Jost, self-hosted (styles/fonts.css), is the one face for
+  /* v240 §2 -- Jost, self-hosted (styles/_fonts.scss), is the one face for
      every piece of text, numbers included. The two fallback families are
      local faces scaled to Jost's metrics, so a slow load does not shift the
      layout. --font-mono stays as a name (labels and code samples read it)
@@ -334,7 +334,7 @@
 
   /* v179 §3.4 -- the smallest hit area an interactive control may have.
      24px is WCAG 2.2's minimum target for a mouse; the touch block below
-     raises it to 44px. Read by the global .sb-hit (styles.css), which pads a
+     raises it to 44px. Read by the global .sb-hit (styles.scss), which pads a
      control to this size without growing what you see. */
   --hit-min: 24px;
 
@@ -366,14 +366,14 @@
    *   --dur-count, --dur-draw (tier 3): count-up, draw-in
    *
    * Every duration is multiplied by --motion-scale (tier 3): 1 normally, 0
-   * under the shell's Motion = Off, which styles/motion.css sets.
+   * under the shell's Motion = Off, which styles/_motion.scss sets.
    *
    * The OS reduced-motion setting is deliberately ignored (spec v168 D2).
    * Windows reports it whenever "Animation effects" is off, which is common
    * on laptops, and honouring it left this admin with no motion and no way
    * back. The shell's Motion control (On / Reduced / Off, persisted as
    * shell.motion) is the one switch; every Off and Reduced fallback lives in
-   * styles/motion.css.
+   * styles/_motion.scss.
    */
   /* v80 D3: 2px, was 4px / 3px -- a pro terminal's corners, not a card's.
      Superseded by v167 (docs/superpowers/specs/2026-10-16-v167-arctic-navy-token-foundation-design.md §3):
@@ -382,7 +382,7 @@
      raw px radius or either old name anywhere outside styles/. */
 
   /* v168 §1: scaled by --motion-scale (tier 3, below), which is 1 and
-   * becomes 0 only under [data-motion=off] in styles/motion.css. */
+   * becomes 0 only under [data-motion=off] in styles/_motion.scss. */
   --dur-instant: calc(90ms * var(--motion-scale));
   --dur-ui: calc(120ms * var(--motion-scale));
   --dur-base: calc(160ms * var(--motion-scale));
@@ -450,7 +450,7 @@
 /* v225, v240 -- the Dark blue (Navy) look, "doctena night" (spec v240 §1).
  * Re-points exactly the twenty tokens named in the header to the doctena-*
  * palette and nothing else; var() references only, the hues live in
- * palette.css. Outside the bare :root on purpose -- dump_tokens.py and
+ * _palette.scss. Outside the bare :root on purpose -- dump_tokens.py and
  * resolve-token.ts read only `:root`, so the fixture and the Discord PNGs
  * stay Graphite. Never write this selector as part of a `:root, ...` list,
  * and never put a closing brace in a comment inside it
@@ -542,10 +542,10 @@
 
   /* -- motion (spec v168 §1) ---------------------------------------------
    * --motion-scale is 1 here and 0 only under [data-motion=off]
-   * (styles/motion.css). Never a fraction: Reduced is written as
+   * (styles/_motion.scss). Never a fraction: Reduced is written as
    * [data-motion=reduced] rules, not as a faster multiplier. Every
    * --dur-* token, here and in tier 2, is calc(<ms> * var(--motion-scale)).
-   * The default must live in this file: motion.css is outside the token
+   * The default must live in this file: _motion.scss is outside the token
    * resolver's STYLE_FILES, so the fixture would not see it. */
   --motion-scale: 1;
   --dur-count: calc(900ms * var(--motion-scale));   /* first count-up */

@@ -9,7 +9,7 @@ import { allSources, stripComments } from './testing/all-sources';
  * than restating the typography. Asserted as text, like tokens.spec.ts:
  * jsdom does not resolve the cascade well enough to assert computed styles.
  */
-const GLOBAL = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
+const GLOBAL = readFileSync(join(process.cwd(), 'src/styles.scss'), 'utf8');
 
 const rule = (name: string) =>
   GLOBAL.match(new RegExp(`\\.${name}\\s*\\{[^}]*\\}`, 's'))?.[0] ?? '';

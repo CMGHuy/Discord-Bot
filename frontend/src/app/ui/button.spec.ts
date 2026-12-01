@@ -144,7 +144,7 @@ describe('button touch floor', () => {
     'src/app/ui/chip.ts',
     'src/app/ui/control-bar.ts',
   ])('%s never sets min-height: 0 on an interactive host', (path) => {
-    // tokens.css raises --control-h to 44px under a coarse pointer. A
+    // _tokens.scss raises --control-h to 44px under a coarse pointer. A
     // component that sets min-height: 0 opts every one of its call sites out
     // of that floor, which is how chips reached ~28px on a phone.
     expect(read(path)).not.toMatch(/min-height:\s*0\b/);
@@ -152,10 +152,10 @@ describe('button touch floor', () => {
 });
 
 /* Spec v168 §3 #5. The primary gradient cannot transition (v167 §3), so
- * hover brightens it with a filter (v195 §1.2 deleted motion.css's glow); every
+ * hover brightens it with a filter (v195 §1.2 deleted _motion.scss's glow); every
  * enabled button presses to .97; on touch the press also tints. */
 describe('v168 #5: hover and press', () => {
-  const MOTION = readFileSync(join(process.cwd(), 'src/styles/motion.css'), 'utf8')
+  const MOTION = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/\s+/g, ' ');
 

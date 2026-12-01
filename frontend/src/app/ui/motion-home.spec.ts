@@ -3,12 +3,12 @@ import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Spec v168 §2: every @keyframes in the app lives in styles/motion.css, and
+ * Spec v168 §2: every @keyframes in the app lives in styles/_motion.scss, and
  * every animation names one of them.
  *
  * Before v168, `pulse` was declared four times in three different shapes
  * and `spin` twice; a fifth copy would have been one more silent variant.
- * Keyframe names are global, so a component references motion.css's names
+ * Keyframe names are global, so a component references _motion.scss's names
  * directly.
  *
  * The walk covers every .ts and .css under src/ (styles/ included, which
@@ -18,7 +18,7 @@ import { describe, expect, it } from 'vitest';
  * records why).
  */
 const SRC = join(process.cwd(), 'src');
-const KEYFRAME_HOME = 'styles/motion.css';
+const KEYFRAME_HOME = 'styles/_motion.scss';
 
 function sourceFiles(): { name: string; source: string }[] {
   const found: { name: string; source: string }[] = [];
@@ -29,7 +29,7 @@ function sourceFiles(): { name: string; source: string }[] {
         walk(path);
         continue;
       }
-      if (!/\.(ts|css)$/.test(entry.name) || entry.name.endsWith('.spec.ts')) continue;
+      if (!/\.(ts|css|scss)$/.test(entry.name) || entry.name.endsWith('.spec.ts')) continue;
       found.push({ name: relative(SRC, path).split(sep).join('/'), source: readFileSync(path, 'utf8') });
     }
   };
@@ -49,20 +49,20 @@ describe('one keyframe home (v168 §2)', () => {
   it('walks the sources it is meant to', () => {
     const names = files.map(({ name }) => name);
     expect(names).toContain(KEYFRAME_HOME);
-    expect(names).toContain('styles.css');
+    expect(names).toContain('styles.scss');
     expect(names).toContain('app/ui/async.ts');
     expect(names).toContain('app/shell/scan-progress.css');
     expect(names.filter((name) => name.endsWith('.spec.ts'))).toEqual([]);
   });
 
-  it('declares @keyframes only in styles/motion.css', () => {
+  it('declares @keyframes only in styles/_motion.scss', () => {
     const offenders = files
       .filter(({ name, source }) => name !== KEYFRAME_HOME && /@keyframes\s+[\w-]+\s*\{/.test(uncomment(source)))
       .map(({ name }) => name);
     expect(offenders).toEqual([]);
   });
 
-  it('names only keyframes that motion.css defines', () => {
+  it('names only keyframes that _motion.scss defines', () => {
     const home = files.find(({ name }) => name === KEYFRAME_HOME)!;
     const defined = new Set([...uncomment(home.source).matchAll(KEYFRAME_DECL)].map(([, name]) => name));
     const unknown = files.flatMap(({ name, source }) =>

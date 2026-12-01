@@ -1302,7 +1302,7 @@ describe('DataTable look (v195 Phase 2)', () => {
   });
 
   it('pads every cell with the row-density tokens', () => {
-    // Dense 4px/8px, comfortable 10px/14px, touch 10px/10px (tokens.css, V195-6).
+    // Dense 4px/8px, comfortable 10px/14px, touch 10px/10px (_tokens.scss, V195-6).
     expect(tableRule('th, td')).toContain('padding: var(--cell-pad-y) var(--cell-pad-x)');
     expect(tableRule('th, td')).not.toMatch(/padding: var\(--space-/);
   });
