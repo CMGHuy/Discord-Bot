@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it, beforeEach } from 'vitest';
 
+import { componentCss } from '../../../ui/testing/component-css';
 import { RecentActivity } from './recent-activity';
 
 describe('recent activity panel', () => {
@@ -98,7 +99,8 @@ describe('recent activity panel', () => {
 });
 
 const SOURCE = readFileSync(join(process.cwd(), 'src/app/workspaces/dashboard/panels/recent-activity.ts'), 'utf8');
-const rule = (selector: string) => SOURCE.match(
+const SOURCE_CSS = componentCss('app/workspaces/dashboard/panels/recent-activity.ts');
+const rule = (selector: string) => SOURCE_CSS.match(
   new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{[^}]*\\}`),
 )?.[0] ?? '';
 
@@ -149,7 +151,7 @@ describe('recent activity rows open a trade (v179 section 3.2, section 6b.3)', (
     expect(rule('.event-hit sb-icon')).toContain('align-self: center');
     // The arrow is text-like and shares the baseline (5fc0efa6): no centring rule for it.
     expect(rule('.event-hit sb-direction-arrow')).toBe('');
-    expect(SOURCE).not.toMatch(/\.event \{[^}]*display: grid/);
+    expect(SOURCE_CSS).not.toMatch(/\.event\s*\{[^}]*display:\s*grid/);
   });
 
   it('shows keyboard focus on the row button', () => {
@@ -216,6 +218,6 @@ describe('recent activity row names (v246 §A1)', () => {
     const detail = mount().querySelector('.detail')!;
     expect(detail.textContent!.trim()).toBe('−1.00R');
     expect(detail.classList).toContain('neg');
-    expect(SOURCE).not.toMatch(/class\.(win|loss)/);
+    expect(`${SOURCE}\n${SOURCE_CSS}`).not.toMatch(/class\.(win|loss)/);
   });
 });

@@ -661,7 +661,7 @@ describe('dead card-mode contract', () => {
     // --sep-wrap have been set by nothing since. Reading them made the
     // widest cell on the page permanently nowrap behind a comment claiming
     // it was handled.
-    const src = read('src/app/workspaces/dashboard/dashboard.ts');
+    const src = `${read('src/app/workspaces/dashboard/dashboard.ts')}\n${componentCss('app/workspaces/dashboard/dashboard.ts')}`;
     expect(src).not.toMatch(/--cell-wrap/);
     expect(src).not.toMatch(/--sep-wrap/);
   });
@@ -687,9 +687,10 @@ describe('Dashboard panel order', () => {
   });
 
   it('no longer carries an undeclared breakpoint', () => {
-    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/dashboard/dashboard.ts'), 'utf8');
+    const srcCss = componentCss('app/workspaces/dashboard/dashboard.ts');
     const allowed = new Set(['639', '1023', '1439', '1919', '640', '1024', '1440', '1920']);
-    const widths = [...src.matchAll(/\(\s*(?:max|min)-width:\s*(\d+)px\s*\)/g)].map((m) => m[1]);
+    const widths = [...srcCss.matchAll(/\(\s*(?:max|min)-width:\s*(\d+)px\s*\)/g)].map((m) => m[1]);
+    expect(widths.length).toBeGreaterThan(0);
     expect(widths.filter((w) => !allowed.has(w))).toEqual([]);
   });
 });
@@ -1343,7 +1344,7 @@ describe('Dashboard boot /trades calls (v217 V217-1)', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('sb-exposure-by-horizon')).toBeNull();
     const src = readFileSync(join(process.cwd(), 'src/app/workspaces/dashboard/dashboard.ts'), 'utf8');
-    expect(src).not.toContain('sb-exposure-by-horizon');
+    expect(`${src}\n${componentCss('app/workspaces/dashboard/dashboard.ts')}`).not.toContain('sb-exposure-by-horizon');
   });
 
   it('shows an ACTIVE position older than the feed window in the table, not in the feed', async () => {

@@ -34,10 +34,7 @@ import { reloadOnTradeEvents } from '../../../stores/trade-events';
       }
     </sb-panel>
   `,
-  styles: `
-    :host { display: block; }
-    .empty { margin: 0; color: var(--text-muted); font-size: var(--text-chip); }
-  `,
+  styleUrl: './exposure-by-horizon.component.scss',
 })
 export class ExposureByHorizon {
   protected readonly about = PANEL_HELP.exposureByHorizon;

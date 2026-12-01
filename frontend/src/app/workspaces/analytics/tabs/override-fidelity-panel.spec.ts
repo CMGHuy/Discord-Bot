@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -10,6 +7,7 @@ import { OverrideFidelity } from '../../../api/models';
 import { AnalyticsStore } from '../../../stores/analytics.store';
 import { PreferencesStore } from '../../../stores/preferences.store';
 import { Hint } from '../../../ui/hint';
+import { componentCss, ruleBody } from '../../../ui/testing/component-css';
 import { OverrideFidelityPanel } from './override-fidelity-panel';
 import { APPROX_LABEL, CAPTION } from './override-fidelity.model';
 import {
@@ -164,8 +162,7 @@ describe('OverrideFidelityPanel', () => {
 });
 
 describe('override-fidelity-panel.ts styles', () => {
-  const src = readFileSync(
-    join(process.cwd(), 'src/app/workspaces/analytics/tabs/override-fidelity-panel.ts'), 'utf8');
+  const src = componentCss('app/workspaces/analytics/tabs/override-fidelity-panel.ts');
 
   it('uses only declared breakpoint values in width queries', () => {
     const allowed = new Set(['639', '1023', '1439', '1919', '640', '1024', '1440', '1920']);
@@ -176,16 +173,18 @@ describe('override-fidelity-panel.ts styles', () => {
 
   it('swaps the nine-column table for cards at tablet width, so the delta never scrolls off', () => {
     // Measured at 768px: the table scrolled sideways and hid the delta column.
-    const q = src.match(/@media\(max-width:1023px\)\{([^@]*?\}\})/)?.[1] ?? '';
-    expect(q).toContain('.table-wrap{display:none}');
-    expect(q).toContain('.cards{display:grid}');
+    const q = src.match(/@media \(max-width:\s*1023px\)\s*\{([\s\S]*?\n\})/)?.[1] ?? '';
+    expect(q).not.toBe('');
+    expect(q).toMatch(/\.table-wrap\s*\{\s*display:\s*none;?\s*\}/);
+    expect(q).toMatch(/\.cards\s*\{\s*display:\s*grid;?\s*\}/);
   });
 
   it('sets the caption at body size in the secondary text colour, never clipped', () => {
-    const rule = src.match(/\.caption\{([^}]*)\}/)?.[1] ?? '';
-    expect(rule).toContain('font-size:var(--text-body)');
-    expect(rule).toContain('color:var(--text-secondary)');
-    expect(rule).not.toMatch(/text-overflow|line-clamp|max-height|white-space:nowrap/);
+    const rule = ruleBody(src, '.caption');
+    expect(rule).not.toBe('');
+    expect(rule).toContain('font-size: var(--text-body)');
+    expect(rule).toContain('color: var(--text-secondary)');
+    expect(rule).not.toMatch(/text-overflow|line-clamp|max-height|white-space:\s*nowrap/);
   });
 
   it('never truncates the badge text', () => {

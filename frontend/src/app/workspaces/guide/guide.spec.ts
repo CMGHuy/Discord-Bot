@@ -14,6 +14,7 @@ import { RouteTitleService } from '../../routing/route-title.service';
 import { GuideStore } from '../../stores/guide.store';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { ViewportService } from '../../ui/breakpoints';
+import { componentCss, ruleBody } from '../../ui/testing/component-css';
 import { styleRules } from '../../ui/testing/style-rules';
 import { GUIDE_NOTICE, Guide } from './guide';
 import { GUIDE_FIGURES } from './guide-figures';
@@ -302,20 +303,22 @@ describe('Guide page: search', () => {
 
 describe('Guide page styles (source)', () => {
   const source = readFileSync(join(process.cwd(), 'src/app/workspaces/guide/guide.ts'), 'utf8');
+  const sourceCss = componentCss('app/workspaces/guide/guide.ts');
 
   it('gives every link inside a chapter the shared hit area without growing its line (layout audit tap check, v236)', () => {
-    expect(source).toMatch(/sb-guide \.md a::after \{[^}]*width: max\(100%, var\(--hit-min\)\)[^}]*height: max\(100%, var\(--hit-min\)\)/);
-    expect(source).toMatch(/sb-guide \.md a \{ position: relative; \}/);
+    expect(sourceCss).toMatch(/sb-guide \.md a::after\s*\{[^}]*width:\s*max\(100%, var\(--hit-min\)\)[^}]*height:\s*max\(100%, var\(--hit-min\)\)/);
+    // Two rules style this selector (the accent colour, then the hit-area anchor): both bodies join.
+    expect(ruleBody(sourceCss, 'sb-guide .md a')).toBe('color: var(--accent); position: relative;');
   });
 
   it('draws the fold marker with the chevron icons through a mask, not a text glyph (v240 §4)', () => {
     // Sanitised markdown runs no Angular component, so sb-icon cannot render
     // here; the marker masks the same 24-grid paths icon.ts draws.
-    const rules = styleRules('app/workspaces/guide/guide.ts', source);
+    const rules = styleRules('guide.css', sourceCss);
     const closed = rules.find((r) => r.selector === 'sb-guide .md summary::before')?.body ?? '';
     const open = rules.find((r) => r.selector === 'sb-guide .md details[open] > summary::before')?.body ?? '';
 
-    expect(closed).toContain("content: ''");
+    expect(closed).toContain('content: ""');   // Sass writes the empty string double-quoted
     expect(closed).toContain('width: 16px');
     expect(closed).toContain('height: 16px');
     expect(closed).toContain('background: currentColor');
@@ -330,6 +333,6 @@ describe('Guide page styles (source)', () => {
     expect(open).toContain("d='M6 9l6 6 6-6'");     // down
     expect(open).not.toContain("d='M9 6l6 6-6 6'");
 
-    expect(source).not.toMatch(/content: '[▸▾]'/);
+    expect(`${source}\n${sourceCss}`).not.toMatch(/content: '[▸▾]'/);
   });
 });

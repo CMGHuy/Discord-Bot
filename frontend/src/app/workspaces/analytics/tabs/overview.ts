@@ -232,27 +232,7 @@ export const DRAWDOWN_CHART_LABEL = 'Drawdown below the running high, in R';
       <sb-variance-band-panel class="wide" />
     </div>
   `,
-  styles: `
-    :host { display: grid; gap: var(--space-20); }
-    .panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-14); }
-    /* v175: the Normal bad luck panel spans both columns; its own two bars
-       take the columns from 640px up and stack below. */
-    .wide { grid-column: 1 / -1; }
-    .as-of { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-8); align-items: baseline; font-size: var(--text-micro); color: var(--text-muted); min-width: 0; }
-    .basis-line { margin: var(--space-4) 0 0; min-width: 0; }
-    /* v246 §A3: the drawdown pane's own header -- its title, then the money
-       units a retail trader feels. The facts wrap under the title on a narrow card. */
-    .pane-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-4) var(--space-10); margin: var(--space-10) 0 var(--space-4); min-width: 0; }
-    .pane-label { font-size: var(--text-chip); color: var(--text-secondary); margin: 0; }
-    .pane-facts { margin: 0; font-size: var(--text-chip); color: var(--text-muted); min-width: 0; }
-    .pane-facts .num { color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .benchmark-link-row { font-size: var(--text-chip); margin: var(--space-6) 0 0; }
-    .pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--space-8); margin: var(--space-10) 0 0; }
-    .pairs dt { font-size: var(--text-micro); color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.1em; }
-    .pairs dd { margin: var(--space-4) 0 0; color: var(--text); font-variant-numeric: tabular-nums; }
-    .pairs .missing dd { color: var(--warn); font-style: italic; }
-    @media (max-width: 639px) { .panels { grid-template-columns: 1fr; } }
-  `,
+  styleUrl: './overview.component.scss',
 })
 export class OverviewTab {
   readonly store = inject(AnalyticsStore);

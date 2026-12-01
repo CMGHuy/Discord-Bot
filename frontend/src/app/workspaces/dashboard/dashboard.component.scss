@@ -1,0 +1,158 @@
+@use 'sb' as *;
+
+/* -- SR58: scope toggle ---------------------------------------- */
+/* Groups the stale message and the scope toggle into one actions
+   projection -- as two separate ones they would land at opposite
+   ends of sb-section-head's space-between instead of clustered. */
+/* v195 Phase 4: sb-page lays out the header, the KPI strip, the primary
+   panel and the secondary grid, and owns their gaps; the host is only a
+   block. No backticks in here: these styles live in a TS template
+   literal. */
+:host {
+  display: block;
+}
+.performance-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--section-gap);
+}
+
+/* Same overlay pattern as sb-profile-menu's own dropdown: relative
+   wrapper, absolutely-positioned menu, elev-overlay for the shared
+   surface/shadow treatment. Right-aligned under the trigger rather than
+   left -- this sits at the right of the page header, and a left-aligned
+   menu would spill past the page's right edge. */
+.close-all-menu {
+  position: relative;
+  display: inline-flex;
+}
+.close-all-menu .menu {
+  position: absolute;
+  top: calc(100% + var(--space-6));
+  right: 0;
+  z-index: 20;
+  min-width: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6);
+}
+.close-all-menu .menu button {
+  justify-content: flex-start;
+}
+
+.lifecycle-hint {
+  margin-left: var(--space-4);
+}
+.hint-heading,
+.hint-copy {
+  display: block;
+}
+.hint-heading {
+  margin-bottom: var(--space-4);
+  font-weight: 600;
+}
+.hint-copy {
+  margin-bottom: var(--space-8);
+  color: var(--text-secondary);
+}
+.lifecycle-hint sb-plan-lifecycle-diagram {
+  display: block;
+  min-width: 280px;
+}
+
+/* The panel is flush so the table can run edge to edge; anything else
+   inside it has to bring its own padding. */
+.table-error {
+  padding: var(--space-8) var(--space-14);
+  color: var(--warn);
+  font-size: var(--text-table);
+}
+
+.all-link {
+  color: var(--accent);
+  font-size: var(--text-table);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.all-link:hover {
+  text-decoration: underline;
+}
+
+/* Only colour and font-family reach through sb-row-link's own
+   :host{display:contents} into its inner .row-link's color: inherit --
+   text-decoration cannot: the primitive explicitly resets it to none,
+   even on hover, so the old underline becomes the primitive's own
+   background-tint hover instead. */
+sb-row-link {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Muted, not accent: the glyph flags the leg, it isn't part of the id. */
+sb-row-link .leg-icon {
+  color: var(--text-muted);
+  flex: none;
+}
+.fx-caveat {
+  color: var(--text-secondary);
+  font-size: var(--text-table);
+  margin: 0;
+}
+.leg {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--text-chip);
+  white-space: nowrap;
+}
+
+/* No size or weight of its own -- it used to render smaller than the %
+   it rides beside, which read as a footnote rather than the dollar side
+   of the same figure. Both are the headline number now, just in
+   different units. No colour of its own either, so it inherits
+   tone() from the span it sits inside (row.pnl_pct on the Closed
+   table, livePnlPct(row) on the other three) -- it is the same gain or
+   loss, not a separate number. */
+/* Same "not real yet" language as PlanCell's own .entry.pending -- a
+   dashed underline rather than a colour, since the pos/neg palette
+   already means something else (gain vs loss) and this axis (realised
+   vs projected) is orthogonal to it. */
+.expected {
+  border-bottom: 1px dashed currentColor;
+}
+
+/* The live-to-target-to-stop P&L line -- same layout language as
+   PlanCell's own entry → target / stop (font, separators, fixed
+   target/stop colours), just in percent rather than price. */
+/* The widest cell on the page -- four figures in two units,
+   '+2.34% (+118.20 USD) → +8.00% - −3.00%'. It measured 279px at 375px
+   and must not wrap: a wrapped plan line reads as two separate trades.
+   Below md the column demotes into the row expansion instead (v95 C4),
+   which is what keeps it off a phone rather than a wrap rule.
+   (v80 D4 removed card mode; the wrap hook it fed died with it.) */
+.pnl-plan {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-table);
+  white-space: nowrap;
+}
+.pnl-plan .sep {
+  color: var(--text-muted);
+  white-space: pre;
+}
+.pnl-plan .tp {
+  color: var(--pos);
+}
+.pnl-plan .sl {
+  color: var(--neg);
+}
+
+/* The order is sb-page's slots, the same at every band -- see DASHBOARD_PANEL_ORDER. Nothing here reorders. */
+@include phone {
+  .lifecycle-hint sb-plan-lifecycle-diagram {
+    min-width: 0;
+  }
+}

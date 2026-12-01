@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -7,6 +5,7 @@ import { AnalyticsBenchmark, BookScope } from '../../../api/models';
 import { AnalyticsStore, DEFAULT_SCOPE } from '../../../stores/analytics.store';
 import { ConnectionStore } from '../../../stores/connection.store';
 import { PreferencesStore } from '../../../stores/preferences.store';
+import { componentCss, ruleBody } from '../../../ui/testing/component-css';
 import { BenchmarkTab, DEFAULT_VISIBLE, POLL_MS } from './benchmark';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -394,9 +393,9 @@ describe('BenchmarkTab table, capture and layout (v208)', () => {
     expect(text(el.querySelector('.capture .beat'))).toContain('not evidence of edge');
   });
   it('sizes the controls for touch and stacks the tiles in two columns on phone', () => {
-    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/analytics/tabs/benchmark.ts'), 'utf8');
-    expect(src).toMatch(/\.more\{[^}]*min-height:44px/);
-    expect(src).toMatch(/@media \(max-width:639px\)\{[^@]*\.tiles\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)\}/);
+    const srcCss = componentCss('app/workspaces/analytics/tabs/benchmark.ts');
+    expect(ruleBody(srcCss, '.more')).toContain('min-height: 44px');
+    expect(srcCss).toMatch(/@media \(max-width:\s*639px\)\s*\{[^@]*\.tiles\s*\{\s*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);?\s*\}/);
   });
 });
 

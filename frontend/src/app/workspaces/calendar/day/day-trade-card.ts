@@ -91,49 +91,7 @@ function sign(value: number | null): 'pos' | 'neg' | null {
       }
     </article>
   `,
-  styles: `
-    :host { display: block; min-width: 0; }
-    .card { padding: var(--space-10) 0; border-bottom: 1px solid var(--border); }
-    header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-8); }
-    .direction, .setup, .leg { color: var(--text-secondary); font-size: var(--text-table); }
-    .leg { font-size: var(--text-micro); }
-    .figures { display: inline-flex; gap: var(--space-10); margin-left: auto; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-    .pnl.pos, .r.pos { color: var(--pos); }
-    .pnl.neg, .r.neg { color: var(--neg); }
-    .r { cursor: help; }
-    .return { color: var(--text-secondary); }
-    .prices, .stats {
-      margin: var(--space-4) 0 0;
-      color: var(--text-secondary);
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
-      font-size: var(--text-micro);
-      overflow-wrap: anywhere;
-    }
-    /* v228: the marker rides in the MFE · MAE line and wraps with it on a
-       390px phone (the line already has overflow-wrap: anywhere). */
-    .stats sb-excursion-est { margin-left: var(--space-4); }
-    footer {
-      display: flex; flex-wrap: wrap; align-items: center;
-      gap: var(--space-14); margin-top: var(--space-6);
-    }
-    .open {
-      display: inline-flex; align-items: center; justify-content: center;
-      min-height: 44px; min-width: 44px; margin-left: auto;
-      color: var(--accent); font-weight: 600; text-decoration: none;
-    }
-    .open:hover, .open:focus-visible { text-decoration: underline; }
-    .lesson { margin: var(--space-6) 0 0; font-size: var(--text-table); }
-    .tags { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: var(--space-6) 0 0; }
-    .tag {
-      padding: 1px var(--space-6);
-      border: 1px solid var(--border);
-      border-radius: var(--chip-radius);
-      color: var(--text-secondary);
-      font-size: var(--text-chip);
-    }
-    @media (max-width: 639px) { .figures { margin-left: 0; width: 100%; } }
-  `,
+  styleUrl: './day-trade-card.component.scss',
 })
 export class DayTradeCard {
   readonly trade = input.required<CalendarTrade>();

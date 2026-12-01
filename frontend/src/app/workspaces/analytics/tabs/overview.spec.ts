@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -21,6 +18,7 @@ import { PreferencesStore } from '../../../stores/preferences.store';
 import { ANALYTICS_DRAWDOWN_LABEL, ANALYTICS_EXPR_ABOUT, ANALYTICS_SHARPE_LABEL, DRAWDOWN_CHART_LABEL, OverviewTab } from './overview';
 import { BAND_OK } from './variance-band.fixture';
 import { Hint } from '../../../ui/hint';
+import { componentCss } from '../../../ui/testing/component-css';
 import { PERFORMANCE_CAVEAT, StatTile } from '../../../ui/stat-tile';
 
 // sb-time-series creates a real lightweight-charts chart; fancy-canvas needs matchMedia.
@@ -290,12 +288,9 @@ describe('overview.ts breakpoints', () => {
   it('uses only declared breakpoint values in width queries', () => {
     // A media query at 800px puts this file and ViewportService on
     // different scales -- see breakpoints.ts. v95 A7.
-    const src = readFileSync(
-      join(process.cwd(), 'src/app/workspaces/analytics/tabs/overview.ts'),
-      'utf8',
-    );
+    const srcCss = componentCss('app/workspaces/analytics/tabs/overview.ts');
     const allowed = new Set(['639', '1023', '1439', '1919', '640', '1024', '1440', '1920']);
-    const widths = [...src.matchAll(/\(\s*(?:max|min)-width:\s*(\d+)px\s*\)/g)].map((m) => m[1]);
+    const widths = [...srcCss.matchAll(/\(\s*(?:max|min)-width:\s*(\d+)px\s*\)/g)].map((m) => m[1]);
     expect(widths.length).toBeGreaterThan(0);
     expect(widths.filter((w) => !allowed.has(w))).toEqual([]);
   });
@@ -379,8 +374,9 @@ describe('OverviewTab performance strip (v195 §5.2)', () => {
     const strip = el.querySelector('sb-stat-strip.kpis')!;
     expect(strip.querySelectorAll('sb-stat-tile')).toHaveLength(6);
     expect(strip.querySelector('.sb-strip-grid')!.classList).not.toContain('sb-strip-fixed');
-    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/analytics/tabs/overview.ts'), 'utf8');
-    expect(src).not.toMatch(/\.kpis\s*\{/);
+    const srcCss = componentCss('app/workspaces/analytics/tabs/overview.ts');
+    expect(srcCss).not.toBe('');
+    expect(srcCss).not.toMatch(/\.kpis\s*\{/);
   });
 });
 

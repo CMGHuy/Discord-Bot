@@ -14,6 +14,7 @@ import { FakeLiveValues } from '../../../testing/fake-live-values';
 import { equityCandlesStoreStub } from '../../../testing/equity-candles-store.stub';
 import { installMatchMediaPolyfill } from '../../../testing/match-media-polyfill';
 import { ViewportService } from '../../../ui/breakpoints';
+import { componentCss, ruleBody } from '../../../ui/testing/component-css';
 import { SCOPE_PRESETS, ScopePreset, ScopeSelection, TimeWindow, rangeChipLabel } from './equity-range.model';
 import { KPI_HELP, PANEL_HELP } from './panel-help';
 import { PortfolioValue } from './portfolio-value';
@@ -431,6 +432,7 @@ describe('trading-performance tablet band', () => {
     join(process.cwd(), 'src/app/workspaces/dashboard/panels/trading-performance.ts'),
     'utf8',
   );
+  const srcCss = componentCss('app/workspaces/dashboard/panels/trading-performance.ts');
 
   it('has a treatment between sm and md, not only below sm', () => {
     // v186: colsMd carries the tablet band through the strip's shared grid.
@@ -440,14 +442,15 @@ describe('trading-performance tablet band', () => {
   it('never leaves a four-track KPI grid below md', () => {
     expect(src).toMatch(/<sb-stat-strip class="grid"[^>]*\[cols\]="4"/);
     // The strip owns the columns; the panel declares no grid of its own.
-    expect(src).not.toMatch(/\.grid\s*\{[^}]*grid-template-columns/);
+    expect(srcCss).not.toBe('');
+    expect(srcCss).not.toMatch(/\.grid\s*\{[^}]*grid-template-columns/);
   });
 
   it('gives the portfolio block the full panel width at every width (v172 candles)', () => {
     // A `minmax(0, 1fr) auto` split left the chart a ~240px column beside the KPI grid.
-    const combined = src.match(/\.combined\s*\{[^}]*\}/)?.[0] ?? '';
+    const combined = srcCss.match(/\.combined\s*\{[^}]*\}/)?.[0] ?? '';
     expect(combined).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\);/);
-    expect(src).not.toMatch(/\.combined\s*\{\s*display:\s*none/);
+    expect(srcCss).not.toMatch(/\.combined\s*\{\s*display:\s*none/);
   });
 
   it('widens the seventh card to fill its row, so seven cards leave no hole', () => {
@@ -460,12 +463,13 @@ describe('trading-performance tablet band', () => {
   });
 
   it('lets the odd last phone summary row span both columns', () => {
-    expect(src).toMatch(/\.mobile-summary > div:last-child:nth-child\(odd\)\s*\{\s*grid-column:\s*1 \/ -1;\s*\}/);
+    expect(srcCss).toMatch(/\.mobile-summary > div:last-child:nth-child\(odd\)\s*\{\s*grid-column:\s*1\s*\/\s*-1;\s*\}/);
   });
 
   it('uses only declared breakpoint values', () => {
     const allowed = new Set(['639', '1023', '1439', '1919', '640', '1024', '1440', '1920']);
-    const widths = [...src.matchAll(/\(\s*(?:max|min)-width:\s*(\d+)px\s*\)/g)].map((m) => m[1]);
+    const widths = [...srcCss.matchAll(/\(\s*(?:max|min)-width:\s*(\d+)px\s*\)/g)].map((m) => m[1]);
+    expect(widths.length).toBeGreaterThan(0);
     expect(widths.filter((w) => !allowed.has(w))).toEqual([]);
   });
 });
@@ -536,6 +540,7 @@ describe('trading performance KPI strip (v186 D3)', () => {
     join(process.cwd(), 'src/app/workspaces/dashboard/panels/trading-performance.ts'),
     'utf8',
   );
+  const srcCss = componentCss('app/workspaces/dashboard/panels/trading-performance.ts');
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -576,17 +581,19 @@ describe('trading performance KPI strip (v186 D3)', () => {
   });
 
   it('keeps the stale dim and the phone hand-off to the summary on the strip host', () => {
-    expect(src).toMatch(/\.grid\.stale, \.mobile-summary\.stale \{ opacity: 0\.55; \}/);
-    const phone = src.match(/@media \(max-width: 639px\) \{[\s\S]*?\.mobile-summary \{/)?.[0] ?? '';
-    expect(phone).toMatch(/\.grid \{ display: none; \}/);
+    expect(ruleBody(srcCss, '.grid.stale, .mobile-summary.stale')).toBe('opacity: 0.55;');
+    const phone = srcCss.match(/@media \(max-width: 639px\) \{[\s\S]*?\.mobile-summary \{/)?.[0] ?? '';
+    expect(phone).not.toBe('');
+    expect(phone).toMatch(/\.grid\s*\{\s*display:\s*none;\s*\}/);
   });
 
   it('draws no frame or gap of its own around the cards', () => {
-    expect(src).not.toMatch(/\.grid\s*\{[^}]*gap:/);
+    expect(srcCss).not.toBe('');
+    expect(srcCss).not.toMatch(/\.grid\s*\{[^}]*gap:/);
     // The projected cards are grandchildren of the strip host.
-    expect(src).not.toMatch(/\.grid\s*>/);
-    if (/nth-child\(4n \+ 3\)/.test(src)) {
-      expect(src).toMatch(/\.grid sb-metric-card:last-child:nth-child\(4n \+ 3\) \{ grid-column: span 2; \}/);
+    expect(srcCss).not.toMatch(/\.grid\s*>/);
+    if (/nth-child\(4n \+ 3\)/.test(srcCss)) {
+      expect(srcCss).toMatch(/\.grid sb-metric-card:last-child:nth-child\(4n \+ 3\)\s*\{\s*grid-column:\s*span 2;\s*\}/);
     }
   });
 });

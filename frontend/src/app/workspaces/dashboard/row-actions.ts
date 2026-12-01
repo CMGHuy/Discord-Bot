@@ -52,18 +52,7 @@ const CLOSEABLE = new Set(['ACTIVE', 'PARTIAL']);
     }
     </ng-container>
   `,
-  styles: `
-    :host { position: relative; display: inline-flex; }
-    .menu {
-      position: absolute; top: calc(100% + var(--space-4)); right: 0; z-index: 20;
-      min-width: 160px; display: flex; flex-direction: column; gap: var(--space-4);
-      padding: var(--space-6);
-    }
-    /* In a scrolling container (the drawer body) a menu below the trigger is
-       clipped and stretches the scroll area; "up" opens it over the content. */
-    .menu.up { top: auto; bottom: calc(100% + var(--space-4)); }
-    .menu button { justify-content: flex-start; font-size: var(--text-table); }
-  `,
+  styleUrl: './row-actions.component.scss',
 })
 export class RowActions {
   private readonly api = inject(ApiClient);

@@ -1,0 +1,38 @@
+:host {
+  display: block;
+}
+.as-of {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+  align-items: baseline;
+  font-size: var(--text-micro);
+  color: var(--text-muted);
+  min-width: 0;
+  margin: 0 0 var(--space-10);
+}
+.figure {
+  margin: 0;
+  font-size: var(--text-title);
+  font-weight: 600;
+  letter-spacing: var(--figure-tracking);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  /* v95 A5: the figure is one number -- wrapped, it reads as several. */
+  white-space: nowrap;
+}
+.figure.muted {
+  color: var(--text-muted);
+}
+.change {
+  margin: var(--space-4) 0 var(--space-10);
+  font-size: var(--text-body);
+  font-variant-numeric: tabular-nums;
+}
+.change.pos {
+  color: var(--pos);
+}
+.change.neg {
+  color: var(--neg);
+}

@@ -1,0 +1,39 @@
+/* v195 Phase 4: sb-page owns the page rhythm. §1.4: entry and the live
+   price are order figures and never shrink below the 14px body step, in
+   either density; every figure here reads --text-table, so the page
+   re-points it on its own host. */
+:host {
+  display: block;
+  min-width: 0;
+  --text-table: var(--text-body);
+}
+/* A table: it takes both columns of the secondary grid from 1440px. */
+.trades-panel {
+  grid-column: 1 / -1;
+}
+
+.counts {
+  color: var(--text-secondary);
+  font-size: var(--text-table);
+}
+
+.all-link {
+  color: var(--accent);
+  font-size: var(--text-table);
+  text-decoration: none;
+}
+.all-link:hover {
+  text-decoration: underline;
+}
+
+.table-error {
+  padding: var(--space-8) var(--space-14);
+  color: var(--warn);
+  font-size: var(--text-table);
+}
+
+sb-row-link {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}

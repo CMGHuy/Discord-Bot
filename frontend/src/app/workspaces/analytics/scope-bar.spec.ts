@@ -5,6 +5,7 @@ import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { componentCss } from '../../ui/testing/component-css';
 import { DEFAULT_SCOPE } from '../../stores/analytics.store';
 import { ConnectionStore } from '../../stores/connection.store';
 import { ACCOUNT_WIDE_NOTE, ScopeBar, fxMissingOf, fxMissingText } from './scope-bar';
@@ -90,9 +91,9 @@ describe('ScopeBar', () => {
     const line = el.querySelector('sb-control-bar .scope .scope-line')!;
     expect(line.querySelector('sb-field sb-segmented')).not.toBeNull();
     expect(line.querySelector('.population')).not.toBeNull();
-    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/analytics/scope-bar.ts'), 'utf8');
+    const srcCss = componentCss('app/workspaces/analytics/scope-bar.ts');
     // The Units field's first line is its caption; its last is the buttons'.
-    expect(src).toMatch(/\.scope-line \{[^}]*align-items: last baseline/);
+    expect(srcCss).toMatch(/\.scope-line\s*\{[^}]*align-items:\s*last baseline/);
   });
 
   it('labels the money toggle with the account currency, keeping the value key (v194 B7)', () => {
@@ -121,7 +122,8 @@ describe('ScopeBar', () => {
 
 describe('ScopeBar fields (v246 §A2)', () => {
   const SOURCE = readFileSync(join(process.cwd(), 'src/app/workspaces/analytics/scope-bar.ts'), 'utf8');
-  const PHONE = SOURCE.match(/@media \(max-width: 639px\) \{([\s\S]*?)\n {4}\}/)?.[1] ?? '';
+  const SOURCE_CSS = componentCss('app/workspaces/analytics/scope-bar.ts');
+  const PHONE = SOURCE_CSS.match(/@media \(max-width: 639px\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
   /** Bounds no preset produces, so the preset select reads "Custom…". */
   const CUSTOM = { ...DEFAULT_SCOPE, from: '2026-01-05', to: '2026-02-01' };
 
@@ -191,8 +193,9 @@ describe('ScopeBar fields (v246 §A2)', () => {
   });
 
   it('spans the phone grid with the date range and the phone row with the scope line', () => {
-    expect(SOURCE).toMatch(/\.range-field \{ grid-column: 1 \/ -1; \}/);
-    expect(PHONE).toMatch(/\.scope-line \{ flex: 1 1 100%; \}/);
+    expect(PHONE).not.toBe('');
+    expect(SOURCE_CSS).toMatch(/\.range-field\s*\{\s*grid-column:\s*1\s*\/\s*-1;\s*\}/);
+    expect(PHONE).toMatch(/\.scope-line\s*\{\s*flex:\s*1 1 100%;\s*\}/);
   });
 
   it('wraps every select, date range and segmented of the bar in a field, none captioning itself', () => {
