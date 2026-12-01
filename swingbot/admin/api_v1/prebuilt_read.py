@@ -14,6 +14,9 @@ on this request, as it is today, and nothing is stored.
 Only the refresher writes `admin_snapshots` rows; this module never writes. It
 reads with `admin_snapshot_repo().read`, never `market_values.read_snapshot`,
 which enqueues refreshes (spec B7.7).
+
+``etagged`` tags a request a view serves with that view's live fingerprint
+(spec B4), so an unchanged view answers 304 without reading or building it.
 """
 from __future__ import annotations
 
@@ -22,10 +25,13 @@ from collections.abc import Callable
 
 from flask import g, request
 
+from swingbot.admin import build_identity
+from swingbot.admin.api_v1 import conditional
 from swingbot.admin.freshness import FRESH_HEADER
 from swingbot.core.analytics import fingerprints, prebuilt_views
+from swingbot.core.analytics.aggregate import DIMENSIONS
 from swingbot.core.analytics.prebuilt_views import ViewSpec
-from swingbot.core.analytics.scope import BookScope
+from swingbot.core.analytics.scope import BookScope, ScopeError, parse_scope, reject_unknown
 from swingbot.core.db.repositories.admin_snapshots import admin_snapshot_repo
 from swingbot.core.infra.swallowed import swallowed
 
@@ -33,6 +39,12 @@ log = logging.getLogger(__name__)
 
 #: The routes whose body carries a request ``market_meta``.
 META_ROUTES = frozenset({"analytics.performance", "analytics.equity_curve"})
+
+#: The prebuilt routes whose view takes no query at all, and those whose view is scoped.
+_NO_ARG_ROUTES = frozenset({"analytics.variance_band", "analytics.cancel_precision"})
+_SCOPED_ROUTES = frozenset({"analytics.performance", "analytics.equity_curve",
+                            "analytics.by_dimension", "analytics.heat_grid",
+                            "analytics.exit_quality"})
 
 _G_LIVE = "_v250_live_fingerprints"
 _G_VIEWS = "_v250_view_fingerprints"
@@ -50,6 +62,42 @@ def live_view_fingerprint(spec: ViewSpec) -> str:
         memo[spec.key] = fingerprints.combine(
             spec.inputs, live, fingerprints.scope_token(spec.scope, berlin_date=live["berlin_date"]))
     return memo[spec.key]
+
+
+def _request_view(route_key: str, args) -> ViewSpec | None:
+    """The registry view this request's route and query name, as the route resolves it."""
+    if route_key in _NO_ARG_ROUTES:
+        return None if args else prebuilt_views.view_for(route_key)
+    if route_key not in _SCOPED_ROUTES:
+        return None
+    dim = (args.get("dim") or "").strip() if route_key == "analytics.by_dimension" else ""
+    if route_key == "analytics.by_dimension" and dim not in DIMENSIONS:
+        return None                      # view_for("", ...) would match the first dim's view
+    try:
+        reject_unknown(args, ("dim",) if dim else ())
+        scope = parse_scope(args)
+    except ScopeError:
+        return None
+    return prebuilt_views.view_for(route_key, scope=scope, variant=dim)
+
+
+def etag_inputs(route_key: str, args) -> tuple:
+    """The prebuilt tag's inputs, or ``()`` when no registry view serves the request."""
+    spec = _request_view(route_key, args)
+    if spec is None:
+        return ()
+    return (route_key, build_identity.build_version(), live_view_fingerprint(spec),
+            conditional.normalised_query(args), conditional._principal())
+
+
+def admit_all(_args) -> bool:
+    """Every query is admitted; ``etag_inputs`` is what withholds a tag."""
+    return True
+
+
+def etagged(route_key: str):
+    """``conditional`` for a prebuilt route; under ``@require_auth``, above the flight."""
+    return conditional.conditional(route_key, admit_all, inputs_fn=etag_inputs)
 
 
 def request_view_state() -> str:

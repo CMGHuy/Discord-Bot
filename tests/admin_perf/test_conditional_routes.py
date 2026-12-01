@@ -3,7 +3,9 @@
 The allow-list is the union of the route audits (V218-10..12, v206
 `### Plan 3 route audits (V218-10..12)`): /trades in its closed-only shape.
 Every other view keeps Cache-Control: no-store. The behaviour tests run the
-admitted shape on the golden book, snapshot vouched for, refresher on."""
+admitted shape on the golden book, snapshot vouched for, refresher on.
+v250 V250-17 adds the prebuilt analytics views, tagged by their fingerprint;
+the Dashboard stays excluded because its overlay changes with every quote."""
 import datetime as dt
 
 import pytest
@@ -19,8 +21,18 @@ from tests.admin_perf.test_trades_conditional_audit import (  # noqa: F401  (fix
     CLOSED, UTC, closed_page, refresher_on)
 from tests.store_seed import seed_store
 
-CONDITIONAL = {"api_v1.list_trades"}
-ROUTE_KEYS = {"api_v1.list_trades": "trades"}
+PREBUILT_ROUTE_KEYS = {
+    "api_v1.analytics_performance": "analytics.performance",
+    "api_v1.analytics_equity_curve": "analytics.equity_curve",
+    "api_v1.analytics_by_dimension": "analytics.by_dimension",
+    "api_v1.analytics_heat_grid": "analytics.heat_grid",
+    "api_v1.analytics_exit_quality": "analytics.exit_quality",
+    "api_v1.analytics_variance_band": "analytics.variance_band",
+    "api_v1.cancel_precision": "analytics.cancel_precision",
+}
+ROUTE_KEYS = {"api_v1.list_trades": "trades", **PREBUILT_ROUTE_KEYS}
+CONDITIONAL = set(ROUTE_KEYS)
+# the Dashboard: live overlay, never tagged (v250 V250-17, spec B4)
 EXCLUDED = ("api_v1.dashboard", "api_v1.get_live", "api_v1.calendar_pnl", "api_v1.calendar_pnl_day",
             "api_v1.calendar_pnl_day_sparklines")
 _REAL_AUTO_RELOAD = config.auto_reload_if_changed
