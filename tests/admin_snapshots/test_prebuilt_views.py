@@ -86,6 +86,17 @@ def test_build_view_stamps_the_fingerprint_and_the_build_time():
     assert res.stale_inputs is False
 
 
+def test_a_scoped_build_folds_its_dated_scope_into_the_fingerprint():
+    dated = BookScope(start="2026-10-04", end="2026-11-02", ledger="weak")
+    spec = pv.ViewSpec(key="analytics.performance:weak:30d", route="analytics.performance",
+                       variant="weak:30d", inputs=frozenset({"journal"}), build=lambda: {"v": 1},
+                       cost_rank=1, scope=dated)
+    res = pv.build_view(spec, read=_reads(LIVE, LIVE))
+    token = fp.scope_token(dated, berlin_date=LIVE["berlin_date"])
+    assert token and res.inputs["fingerprint"] == fp.combine(spec.inputs, LIVE, token)
+    assert res.inputs["fingerprint"] != fp.combine(spec.inputs, LIVE, "")
+
+
 def test_a_build_whose_declared_input_moved_is_discarded_and_an_undeclared_one_is_ignored():
     spec = _spec({"journal"}, {"v": 1})
     with pytest.raises(pv.StaleBuild) as caught:
