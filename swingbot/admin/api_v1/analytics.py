@@ -534,9 +534,11 @@ def analytics_variance_band():
     """v175: the range of losing-day runs and drawdowns this book's own closed
     trades produce by chance, and where the book sits now against it.
 
-    Computed on request (no snapshot) so the ExpR beside the band is
-    re-derived every call. Takes no parameters: a scope filter would be a
-    lie here, so any parameter is a 400, never silently ignored."""
+    v250: served from the refresher's prebuilt view when its fingerprint is
+    live (the closed book it was drawn from is unchanged, so the band and the
+    ExpR beside it are too), else computed on request. Takes no parameters: a
+    scope filter would be a lie here, so any parameter is a 400, never
+    silently ignored."""
     if request.args:
         raise ApiError("invalid", f"unknown parameter {sorted(request.args)[0]!r}; allowed: []", 400)
     return jsonify(prebuilt_read.serve(
