@@ -23,7 +23,7 @@ KEYS = [s.key for s in SPECS]
 
 class FakeWorker:
     def __init__(self):
-        self.submitted, self.busy = [], set()
+        self.submitted, self.busy, self.stale = [], set(), []
 
     def submit(self, keys):
         keys = list(keys)
@@ -32,6 +32,10 @@ class FakeWorker:
 
     def drain_landed(self):
         return []
+
+    def drain_stale(self):
+        stale, self.stale = self.stale, []
+        return stale
 
 
 class FakeRepo:
@@ -61,9 +65,8 @@ def env(monkeypatch):
     monkeypatch.setattr(fp, "write_bars_signature", lambda *a, **kw: e.calls.append("bars") or False)
     monkeypatch.setattr(snapshot_job, "worker", lambda: e.worker)
     monkeypatch.setattr(snapshot_job, "admin_snapshot_repo", lambda: e.repo)
-    monkeypatch.setattr(snapshot_job, "_prebuilt_live", {})
     monkeypatch.setattr(snapshot_job, "_prebuilt_seen", {})
-    monkeypatch.setattr(snapshot_job, "_prebuilt_taken", frozenset())
+    monkeypatch.setattr(snapshot_job, "_prebuilt_taken", {})
     monkeypatch.setattr(snapshot_job, "_last_runs", {})
     e.land = lambda keys=KEYS: e.repo.stored.update(
         {k: v for k, v in snapshot_job._view_fingerprints(SPECS, e.live).items() if k in keys})
@@ -145,15 +148,43 @@ def test_views_that_never_land_are_taken_once_per_reading_despite_a_refusal(env)
     assert tick(10) == [] and len(env.worker.submitted) == 3
 
 
+def test_a_moving_input_holds_back_only_the_views_that_read_it(env):
+    """Final fix F2: the settle window is per view fingerprint, not the whole reading."""
+    env.live["bars"] = "bars-1"
+    assert tick() == []
+    env.live["bars"] = "bars-2"                       # a scan rewriting bar files tick after tick
+    assert tick() == ["dashboard.ledger:all", "analytics.exit_quality"]
+    env.land(["dashboard.ledger:all", "analytics.exit_quality"])
+    env.live["bars"] = "bars-3"
+    assert tick() == []
+    assert tick() == ["analytics.cancel_precision"]   # bars stopped moving: it settles too
+    assert tick(3) == [] and len(env.worker.submitted) == 2
+
+
+def test_a_build_discarded_as_stale_is_retried_on_a_later_poll(env):
+    """Final fix F2: a StaleBuild (e.g. another thread's FX read failing) moved no reading."""
+    tick(2)
+    env.land(["dashboard.ledger:all", "analytics.cancel_precision"])
+    env.worker.stale = ["analytics.exit_quality"]
+    assert tick() == ["analytics.exit_quality"]
+    assert tick(3) == [] and len(env.worker.submitted) == 2
+
+
+def test_a_build_that_errors_waits_for_the_cadence(env):
+    """Final fix F2 keeps V250-14: an erroring build is never resubmitted for the same reading."""
+    tick(2)
+    env.land(["dashboard.ledger:all", "analytics.cancel_precision"])     # exit_quality errored
+    assert tick(10) == [] and env.worker.submitted == [KEYS]
+
+
 @pytest.mark.parametrize("attr", ["ADMIN_PREBUILT_VIEWS", "ADMIN_REFRESHER"])
 def test_the_switch_or_the_refresher_off_polls_nothing(env, monkeypatch, attr):
     tick(2)
-    assert snapshot_job._prebuilt_taken == frozenset(KEYS)
+    assert set(snapshot_job._prebuilt_taken) == set(KEYS)
     monkeypatch.setattr(config, attr, "off")
     env.calls.clear()
     assert tick(2) == [] and env.calls == []
-    assert snapshot_job._prebuilt_seen == {} and snapshot_job._prebuilt_live == {}
-    assert snapshot_job._prebuilt_taken == frozenset()
+    assert snapshot_job._prebuilt_seen == {} and not snapshot_job._prebuilt_taken
 
 
 def test_the_bars_row_is_written_only_while_cancel_precision_is_prebuilt(env, monkeypatch):
