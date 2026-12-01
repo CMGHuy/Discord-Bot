@@ -91,8 +91,8 @@ LEGS = '[{"fraction": 0.5, "exit_price": 110.0, "r": 2.0}]'
 
 
 @pytest.mark.parametrize("statement, moved", [
-    # trades: the closed book, whole rows minus updated_at
-    ("UPDATE trades SET updated_at = now() - interval '1 day' WHERE status <> 'open'", set()),
+    # trades: the closed book by row id and row version (V250-18b): any committed write moves it
+    ("UPDATE trades SET updated_at = now() - interval '1 day' WHERE status <> 'open'", {"trades"}),
     ("UPDATE trades SET doc = doc || '{\"exit_reason\": \"x\"}'::jsonb WHERE status <> 'open'", {"trades"}),
     # open trades: requotes move nothing; legs, fills, confidence, closes and deletes move it
     ("UPDATE trades SET doc = doc || '{\"near_tp\": 1}'::jsonb WHERE status = 'open'", set()),
@@ -108,7 +108,7 @@ LEGS = '[{"fraction": 0.5, "exit_price": 110.0, "r": 2.0}]'
     (f"UPDATE trades SET status = 'win', closed_at = now() WHERE trade_id = '{OPEN_1}'",
      {"trades", "open_trades"}),
     (f"DELETE FROM trades WHERE trade_id = '{OPEN_1}'", {"open_trades"}),
-    # plans: terminal whole rows, filled fields of ACTIVE/PARTIAL, a column beats a stale doc copy
+    # plans: terminal row versions, filled fields of ACTIVE/PARTIAL, a column beats a stale doc copy
     ("UPDATE plans SET doc = doc || '{\"trigger_price\": 1}'::jsonb WHERE plan_id = 'pend'", set()),
     ("UPDATE plans SET doc = doc || '{\"note\": \"requote\"}'::jsonb WHERE plan_id IN ('fill', 'part')", set()),
     ("UPDATE plans SET doc = doc || '{\"ticker\": \"STALE\"}'::jsonb WHERE plan_id = 'fill'", set()),
@@ -215,14 +215,14 @@ def test_code_token_follows_a_body_module_edit(tmp_path, monkeypatch):
     ("DELETE FROM plans WHERE plan_id = 'canc'", {"plans"}),
     ("DELETE FROM plans WHERE plan_id = 'part'", {"plans"}),
     ("DELETE FROM plans WHERE plan_id = 'pend'", set()),
-    # PARTIAL and CLOSED plans: filled fields and whole terminal rows; updated_at alone never
+    # PARTIAL and CLOSED plans: filled fields and terminal row versions; updated_at moves terminal rows only
     ("UPDATE plans SET doc = doc || '{\"stop_loss\": 91}'::jsonb WHERE plan_id = 'part'", {"plans"}),
     ("UPDATE plans SET doc = doc || '{\"tp1\": 125}'::jsonb WHERE plan_id = 'part'", {"plans"}),
     ("UPDATE plans SET doc = doc || '{\"note\": \"x\"}'::jsonb WHERE plan_id = 'clos'", {"plans"}),
-    ("UPDATE plans SET updated_at = now() - interval '1 day' WHERE plan_id IN ('canc', 'clos', 'fill', 'part')",
-     set()),
-    # journal: whole rows, never updated_at
-    ("UPDATE journal_entries SET updated_at = now() - interval '1 day'", set()),
+    ("UPDATE plans SET updated_at = now() - interval '1 day' WHERE plan_id IN ('canc', 'clos')", {"plans"}),
+    ("UPDATE plans SET updated_at = now() - interval '1 day' WHERE plan_id IN ('fill', 'part')", set()),
+    # journal: row versions, so an updated_at-only write moves it too (V250-18b)
+    ("UPDATE journal_entries SET updated_at = now() - interval '1 day'", {"journal"}),
     ("UPDATE journal_entries SET doc = doc || '{\"note\": \"edited\"}'::jsonb", {"journal"}),
     ("UPDATE journal_entries SET outcome = 'loss'", {"journal"}),
     ("DELETE FROM journal_entries", {"journal"}),
@@ -230,11 +230,15 @@ def test_code_token_follows_a_body_module_edit(tmp_path, monkeypatch):
     ("UPDATE account SET doc = doc || '{\"base_balance\": 5}'::jsonb", {"account"}),
     ("UPDATE account SET updated_at = now() - interval '1 day'", set()),
     ("UPDATE account_balance_history SET balance = 9000", {"account"}),
+    ("UPDATE account_balance_history SET updated_at = now() - interval '1 day'", set()),
     ("INSERT INTO account_balance_history (ts, balance) VALUES ('2026-11-02T00:00:00+00:00', 10100)",
      {"account"}),
     ("DELETE FROM account_balance_history", {"account"}),
     # fx: rate, pair and day of a stored rate; a quote row's code, outcome and deletion
     ("UPDATE fx_daily_rates SET rate = 1.2", {"fx"}),
+    ("UPDATE fx_daily_rates SET day = day - 1", {"fx"}),
+    ("UPDATE fx_daily_rates SET base = 'GBP'", {"fx"}),
+    ("UPDATE fx_daily_rates SET account = 'CHF'", {"fx"}),
     ("UPDATE fx_daily_rates SET updated_at = now() - interval '1 day'", set()),
     ("INSERT INTO quote_currencies (symbol, code, outcome, checked_at) VALUES ('7203.T', 'JPY', 'known', now())",
      {"fx"}),
@@ -252,3 +256,65 @@ def test_read_all_on_a_callers_connection_equals_a_fresh_read(book):
     _sql("UPDATE account_balance_history SET balance = 9000")
     with engine.get_engine().connect() as conn:
         assert fp.read_all(conn=conn)["account"] != on_conn["account"]
+
+
+# V250-18b: trades, terminal plans and journal hash each row's id and Postgres row version (xmin).
+# xmin moves only when a write commits, so each write below is its own committed transaction
+# (_sql, seed_store and JournalStore().add each commit) and _moved reads on fresh connections.
+ROW_SETS = {          # fingerprint -> (table, key column, one row inside the set)
+    "trades": ("trades", "trade_id", "C1"),
+    "plans": ("plans", "plan_id", "canc"),
+    "journal": ("journal_entries", "trade_id", "C1"),
+}
+INSERTS = {
+    "trades": lambda: seed_store("trades", [_closed("C2", "MSFT", OPENED, False, "main")]),
+    "plans": lambda: seed_store("plans", [_with_id(_cancelled(), "canc2")]),
+    "journal": lambda: JournalStore().add({"trade_id": "C2", "strategy": "RSI", "outcome": "loss",
+                                           "closed_at": "2026-09-04T15:00:00+00:00"}),
+}
+
+
+@pytest.mark.parametrize("name", sorted(ROW_SETS))
+def test_a_row_version_set_moves_on_every_committed_write_to_its_rows(book, name):
+    table, key, value = ROW_SETS[name]
+    where = f"WHERE {key} = '{value}'"
+    assert _moved(INSERTS[name]) == {name}
+    assert _moved(lambda: _sql(f"UPDATE {table} SET doc = doc || '{{\"note\": \"edited\"}}'::jsonb {where}")) == {name}
+    assert _moved(lambda: _sql(f"UPDATE {table} SET doc = doc {where}")) == {name}             # identical content
+    assert _moved(lambda: _sql(f"UPDATE {table} SET updated_at = now() {where}")) == {name}    # updated_at only
+    assert _moved(lambda: _sql(f"DELETE FROM {table} {where}")) == {name}
+
+
+def test_an_edit_reverted_inside_one_transaction_still_moves_the_closed_book(book):
+    """Row versions err towards a rebuild: the committed version is new even though its content is not."""
+    def edit_and_revert():
+        with engine.get_engine().begin() as conn:
+            conn.execute(sa.text("UPDATE trades SET doc = doc || '{\"v250_probe\": 1}'::jsonb WHERE trade_id = 'C1'"))
+            conn.execute(sa.text("UPDATE trades SET doc = doc - 'v250_probe' WHERE trade_id = 'C1'"))
+    assert _moved(edit_and_revert) == {"trades"}
+
+
+def test_a_rolled_back_write_moves_nothing(book):
+    def rolled_back():
+        with engine.get_engine().connect() as conn:
+            conn.execute(sa.text("UPDATE trades SET doc = doc || '{\"v250_probe\": 1}'::jsonb WHERE status <> 'open'"))
+            conn.execute(sa.text("UPDATE journal_entries SET outcome = 'loss'"))
+            conn.rollback()
+    assert _moved(rolled_back) == set()
+
+
+@pytest.mark.parametrize("statement", [
+    "UPDATE trades SET doc = doc, updated_at = now() WHERE status = 'open'",
+    f"UPDATE trades SET doc = doc || '{REQUOTE}'::jsonb WHERE status = 'open'",
+    "UPDATE plans SET doc = doc, updated_at = now() WHERE plan_id IN ('pend', 'fill', 'part')",
+    "UPDATE plans SET doc = doc || '{\"note\": \"requote\"}'::jsonb WHERE plan_id IN ('pend', 'fill', 'part')",
+])
+def test_rewriting_every_row_outside_the_row_version_sets_moves_nothing(book, statement):
+    """Open trades, PENDING plans and the filled-plan projection are content hashes: a requote moves none."""
+    assert _moved(lambda: _sql(statement)) == set()
+
+
+def test_a_store_requote_of_an_open_trade_rewrites_no_closed_row(book):
+    """The real writer path: one open trade's upsert leaves every closed row's version alone."""
+    requoted = {**_open_trades()[0], "near_tp_since": "2026-11-02T15:00:00+00:00"}
+    assert _moved(lambda: seed_store("trades", [requoted])) == set()
