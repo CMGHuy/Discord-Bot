@@ -196,6 +196,7 @@ def analytics_soak():
 
 @api_v1.route("/analytics/performance", methods=["GET"])
 @require_auth
+@prebuilt_read.etagged("analytics.performance")
 @single_flight.flight
 @read_scope
 def analytics_performance():
@@ -207,6 +208,7 @@ def analytics_performance():
 
 @api_v1.route("/analytics/equity-curve", methods=["GET"])
 @require_auth
+@prebuilt_read.etagged("analytics.equity_curve")
 @single_flight.flight
 @read_scope
 def analytics_equity_curve():
@@ -221,6 +223,7 @@ def analytics_equity_curve():
 
 @api_v1.route("/analytics/by-dimension", methods=["GET"])
 @require_auth
+@prebuilt_read.etagged("analytics.by_dimension")
 @single_flight.flight
 @read_scope
 def analytics_by_dimension():
@@ -271,6 +274,7 @@ def analytics_by_dimension():
 
 @api_v1.route("/analytics/heat-grid", methods=["GET"])
 @require_auth
+@prebuilt_read.etagged("analytics.heat_grid")
 @single_flight.flight
 @read_scope
 def analytics_heat_grid():
@@ -392,6 +396,7 @@ def analytics_strategies():
 
 @api_v1.route("/analytics/exit-quality", methods=["GET"])
 @require_auth
+@prebuilt_read.etagged("analytics.exit_quality")
 @single_flight.flight
 @read_scope
 def analytics_exit_quality():
@@ -522,6 +527,7 @@ def _closed_book() -> list[dict]:
 
 @api_v1.route("/analytics/variance-band", methods=["GET"])
 @require_auth
+@prebuilt_read.etagged("analytics.variance_band")
 @single_flight.flight
 @read_scope
 def analytics_variance_band():

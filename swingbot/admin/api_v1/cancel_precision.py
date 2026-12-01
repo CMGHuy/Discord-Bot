@@ -69,6 +69,7 @@ def _computed() -> dict:
 
 @api_v1.route("/cancel-precision", methods=["GET"])
 @require_auth
+@prebuilt_read.etagged("analytics.cancel_precision")
 @single_flight.flight
 @read_scope
 def cancel_precision():
