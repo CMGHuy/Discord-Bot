@@ -214,3 +214,31 @@ def test_the_module_imports_no_flask_or_admin_code():
     names = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
     names |= {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
     assert not {name for name in names if name.startswith(("flask", "swingbot.admin"))}
+
+
+def test_a_direct_request_loads_every_key_and_stores_nothing(versions):
+    """v250 V250-17c: a fingerprint-tagged miss reads past the snapshot; read_memo still memoises."""
+    calls, value = [], {"p1": {"status": "ACTIVE"}}
+    _request(PLANS, _loader(calls, value))                 # stored under the current token
+    ss.begin_request()
+    try:
+        ss.read_direct()
+        with read_memo.scope():
+            assert ss.read(PLANS, _loader(calls, {"p2": {}})) == {"p2": {}}
+            assert ss.request_state() == "off"
+    finally:
+        ss.end_request()
+    assert calls == [1, 1] and ss.stored(PLANS) is value
+    assert _request(PLANS, _loader(calls, value)) == (value, "hit")
+
+
+def test_the_direct_flag_never_outlives_its_request(versions):
+    ss.begin_request()
+    ss.read_direct()
+    assert ss.reading_direct()
+    ss.end_request()
+    assert not ss.reading_direct()
+    ss.read_direct()
+    ss.begin_request()
+    assert not ss.reading_direct()
+    ss.end_request()

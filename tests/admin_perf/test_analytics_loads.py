@@ -73,8 +73,8 @@ def test_soak_for_uses_the_given_plans_and_loads_none(admin_app, monkeypatch):
 
 
 def test_plans_once_loads_on_first_call_only(admin_app, plan_parses):
-    from swingbot.admin.api_v1 import analytics
-    load = analytics._plans_once()
+    from swingbot.core.analytics import view_bodies
+    load = view_bodies._plans_once(None)
     assert plan_parses == []
     assert load() is load()
     assert len(plan_parses) == 1

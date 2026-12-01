@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from swingbot import config
 from swingbot.core.analytics import admin_snapshots as snaps
 from swingbot.core.analytics import snapshots
 from swingbot.core.marketdata.shared import admin_refresh as ar
@@ -13,7 +14,9 @@ from tests.admin_snapshots.golden_book import (  # noqa: F401
     GOLDEN_MONTH, _clear_login_limiter, admin_app, assert_matches_golden, client, golden_book,
     golden_payload)
 
-ROUTES = ("analytics.performance", "analytics.equity_curve", "calendar.pnl")
+ROUTES = ("analytics.performance", "analytics.equity_curve", "calendar.pnl", "analytics.by_dimension",
+          "analytics.heat_grid", "analytics.variance_band", "analytics.exit_quality",
+          "analytics.cancel_precision", "dashboard.ledger")
 RESULTS = Path(__file__).resolve().parents[2] / "docs/superpowers/results/2026-10-29-v204-measure-first.md"
 NOW = datetime(2026, 10, 2, 15, 0, tzinfo=timezone.utc)
 
@@ -29,6 +32,7 @@ def test_snapshot_routes_follow_the_measured_verdicts():
 
 
 def test_builders_order_with_every_route_snapshotted(monkeypatch):
+    monkeypatch.setattr(config, "ADMIN_PREBUILT_VIEWS", "off")
     monkeypatch.setattr(snaps, "SNAPSHOT_ROUTES", frozenset(ROUTES))
     for name in ("build_performance", "build_equity_curve", "build_calendar"):
         monkeypatch.setattr(snaps, name, lambda *a: None, raising=False)
@@ -38,6 +42,18 @@ def test_builders_order_with_every_route_snapshotted(monkeypatch):
                     "analytics.performance:weak", "analytics.equity_curve:weak",
                     "analytics.performance:both", "analytics.equity_curve:both",
                     *[ar.calendar_key(m) for m in ar.calendar_months(NOW)]]
+
+
+def test_builders_add_every_prebuilt_view_after_todays_keys(monkeypatch):
+    from swingbot.core.analytics import prebuilt_views as pv
+    monkeypatch.setattr(config, "ADMIN_PREBUILT_VIEWS", "on")
+    keys = list(snaps.builders(NOW))
+    legacy = ["risk", "analytics.snapshot", *[f"analytics.{r}:{l}" for l in ("main", "weak", "both")
+              for r in ("performance", "equity_curve")], *[ar.calendar_key(m) for m in ar.calendar_months(NOW)]]
+    view_keys = [s.key for s in pv.views()]
+    assert keys == legacy + [k for k in view_keys if k not in legacy]
+    built = snaps.builders(NOW)["analytics.performance:main"]
+    assert built.func is pv.build_view and built.args[0].key == "analytics.performance:main"
 
 
 def test_builders_hold_only_the_routes_marked_snapshot():
@@ -113,6 +129,7 @@ def test_calendar_builder_matches_the_golden_month(golden_book):
 
 
 def test_partial_builders_are_bound_to_their_scope(monkeypatch):
+    monkeypatch.setattr(config, "ADMIN_PREBUILT_VIEWS", "off")
     monkeypatch.setattr(snaps, "SNAPSHOT_ROUTES", frozenset({"analytics.performance"}))
     monkeypatch.setattr(snaps, "build_performance", lambda ledger: ledger, raising=False)
     fn = snaps.builders(NOW)["analytics.performance:weak"]

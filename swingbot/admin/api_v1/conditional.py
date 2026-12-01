@@ -15,13 +15,20 @@ No tag at all -- the view runs exactly as before -- when the switch
 client sent ``X-Swingbot-Fresh: 1``, ``admit(request.args)`` says no, or any
 input raises (logged once through ``swallowed``). Which views carry the
 decorator is pinned exactly by tests/admin_perf/test_conditional_routes.py.
+
+v250: a view given ``inputs_fn`` is tagged from ``inputs_fn(route_key,
+request.args)`` instead (the prebuilt views' fingerprint,
+``prebuilt_read.etag_inputs``); it is eligible whenever
+``ADMIN_PREBUILT_VIEWS`` is on and no ``X-Swingbot-Fresh: 1`` was sent,
+whatever the store-snapshot switch and listener say, and an empty tuple means
+no tag.
 """
 from __future__ import annotations
 
 import functools
 import hashlib
 import logging
-from typing import Callable, TypeVar
+from typing import Callable, Mapping, TypeVar
 from urllib.parse import urlencode
 
 from flask import make_response, request
@@ -36,6 +43,7 @@ from swingbot.core.marketdata import fx_convert
 log = logging.getLogger(__name__)
 
 F = TypeVar("F", bound=Callable)
+InputsFn = Callable[[str, Mapping], tuple]
 
 CONDITIONAL_ATTR = "__conditional__"
 CACHE_CONTROL = "private, no-cache"
@@ -75,12 +83,29 @@ def _eligible() -> bool:
             and request.headers.get(FRESH_HEADER) != "1")
 
 
-def compute_etag(route_key: str, args: MultiDict) -> str | None:
+def _prebuilt_eligible() -> bool:
+    from swingbot.admin.freshness import FRESH_HEADER
+    from swingbot.core.analytics import fingerprints
+    return fingerprints.prebuilt_on() and request.headers.get(FRESH_HEADER) != "1"
+
+
+def _tag_inputs(route_key: str, args: MultiDict, inputs_fn) -> tuple | None:
+    """The tuple the tag hashes, or None for no tag."""
+    if inputs_fn is None:
+        return etag_inputs(route_key, args) if _eligible() else None
+    if not _prebuilt_eligible():
+        return None
+    return inputs_fn(route_key, args) or None
+
+
+def compute_etag(route_key: str, args: MultiDict,
+                 inputs_fn: InputsFn | None = None) -> str | None:
     """``W/"<32 hex>"``, or None when ineligible or when any input raises."""
     try:
-        if not _eligible():
+        inputs = _tag_inputs(route_key, args, inputs_fn)
+        if inputs is None:
             return None
-        digest = hashlib.sha256(repr(etag_inputs(route_key, args)).encode("utf-8")).hexdigest()
+        digest = hashlib.sha256(repr(inputs).encode("utf-8")).hexdigest()
     except Exception as exc:
         swallowed(log, "ops.admin.etag.compute", exc)
         return None
@@ -114,13 +139,14 @@ def _with_tag(response, tag: str):
     return response
 
 
-def conditional(route_key: str, admit: Callable[[MultiDict], bool]) -> Callable[[F], F]:
+def conditional(route_key: str, admit: Callable[[MultiDict], bool], *,
+                inputs_fn: InputsFn | None = None) -> Callable[[F], F]:
     """Weak ETag / 304 for one GET view; place it under @require_auth, above @read_scope."""
 
     def decorate(view: F) -> F:
         @functools.wraps(view)
         def wrapper(*args, **kwargs):
-            tag = compute_etag(route_key, request.args) if _admitted(admit) else None
+            tag = compute_etag(route_key, request.args, inputs_fn) if _admitted(admit) else None
             if tag is not None and if_none_match_hits(request.headers.get("If-None-Match"), tag):
                 return _with_tag(make_response("", 304), tag)
             response = make_response(view(*args, **kwargs))

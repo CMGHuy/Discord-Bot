@@ -1057,7 +1057,7 @@ export class Dashboard {
 
   /** v194 B3: "Leg N of M[ · reason]" for a leg row, null otherwise. */
   protected readonly legLabel = legLabel;
-  /** v194 A4: the chips count each realised leg (`dashboard.py` `_realized_parts`). */
+  /** v194 A4: the chips count each realised leg (`dashboard_ledger.leg_records`, `chips_from_legs`). */
   protected readonly legNote = 'On this page win rate and N count each realised leg as its own trade; Analytics counts plans.';
   protected readonly legHelp = (row: TradeRow): string => legExplanation(row, this.legNote);
 

@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Callable, Iterable, Mapping, Sequence
 
 from swingbot import config
-from swingbot.core.analytics import admin_snapshots
+from swingbot.core.analytics import admin_snapshots, fingerprints, prebuilt_views
+from swingbot.core.analytics.prebuilt_views import StaleBuild
 from swingbot.core.db import notify
 from swingbot.core.db.repositories.admin_snapshots import admin_snapshot_repo
 from swingbot.core.db.repositories.market_refresh import refresh_mark_repo
@@ -32,6 +34,11 @@ WAKE_POLL_S = 1.0
 
 def _describe(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {exc}"
+
+
+def _log_prebuilt(key: str, box: dict, outcome: str) -> None:
+    fingerprint = "-" if outcome == "stale" else box.get("fingerprint") or "-"
+    log.info("prebuilt view=%s ms=%d fingerprint=%s outcome=%s", key, box.get("ms", 0), fingerprint, outcome)
 
 
 @dataclass
@@ -62,6 +69,7 @@ class SnapshotWorker:
         self._marking: set[str] = set()
         self._abandoned: dict[str, threading.Thread] = {}
         self._landed: list[str] = []
+        self._stale: list[str] = []
         self._wake = threading.Event()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -156,6 +164,12 @@ class SnapshotWorker:
             landed, self._landed = self._landed, []
         return landed
 
+    def drain_stale(self) -> list[str]:
+        """Keys discarded as `StaleBuild` since the last call (the poll retries them)."""
+        with self._lock:
+            stale, self._stale = self._stale, []
+        return stale
+
     # -- helpers -----------------------------------------------------------
 
     def _mark(self, keys: list[str]) -> None:
@@ -202,23 +216,40 @@ class SnapshotWorker:
             self._clear(key, error=f"budget exceeded after {budget:g}s")
             log.warning("snapshot %s abandoned: budget exceeded after %gs", key, budget)
             return "error"
+        return self._finish(key, box)
+
+    def _finish(self, key: str, box: dict) -> str:
+        if "stale" in box:                    # inputs moved during the build: a later poll rebuilds
+            with self._lock:
+                self._stale.append(key)
+            self._clear(key)
+            _log_prebuilt(key, box, "stale")
+            return "kept"
         if "exc" in box:
             exc = box["exc"]
             self._clear(key, error=_describe(exc))
             swallowed(log, "ops.refresher.snapshot.build", exc, level=logging.WARNING)
             return "error"
         self._clear(key)
+        if box.get("fingerprint"):
+            _log_prebuilt(key, box, "landed" if box.get("written") else "rejected")
         return "landed" if box.get("written") else "kept"
 
     def _build_and_put(self, key: str, builder, box: dict) -> None:
+        started = time.monotonic()
         try:
             res = builder()
             box["written"] = self._repo_fn().put(
                 key, res.doc, res.inputs,
                 computed_at=datetime.fromisoformat(res.inputs["computed_at"]),
                 stale_inputs=res.stale_inputs)
-        except Exception as exc:  # noqa: BLE001 - reported by _run_one
+            box["fingerprint"] = res.inputs.get("fingerprint")
+        except StaleBuild as exc:  # reported by _finish as a discard, not an error
+            box["stale"] = exc
+        except Exception as exc:  # noqa: BLE001 - reported by _finish
             box["exc"] = exc
+        finally:
+            box["ms"] = int((time.monotonic() - started) * 1000)
 
     def _loop(self) -> None:
         while not self._stop.is_set():
@@ -246,6 +277,9 @@ _last_runs: dict[str, datetime] = {}
 _trades_fp: tuple | None = None
 _was_scanning: bool = False
 _pruned_for: tuple[str, str] | None = None
+_prebuilt_seen: dict[str, str] = {}    # view key -> its fingerprint on the previous tick
+_prebuilt_taken: dict[str, str] = {}   # view key -> the fingerprint it was handled at
+_prebuilt_retried: dict[str, str] = {}   # view key -> the fingerprint its stale retry was spent at
 _WORKER: SnapshotWorker | None = None
 _WORKER_LOCK = threading.Lock()
 
@@ -326,6 +360,103 @@ def _submit_due(ctx: CycleContext, due: list[str]) -> None:
         ctx.report.changed = True
 
 
+# --- v250: prebuilt views rebuild when the fingerprint of their inputs moves -------
+
+def _view_fingerprints(specs, live: Mapping[str, str]) -> dict[str, str]:
+    """View key -> the fingerprint `build_view` would stamp from the reading `live`."""
+    day = live["berlin_date"]
+    return {s.key: fingerprints.combine(s.inputs, live,
+                                        fingerprints.scope_token(s.scope, berlin_date=day))
+            for s in specs}
+
+
+def _stored_fingerprints(keys: list[str]) -> dict[str, str | None]:
+    """View key -> its stored row's fingerprint (None when there is none), in one read
+    that loads no doc."""
+    return admin_snapshot_repo().fingerprints(keys)
+
+
+def changed_views(live: dict[str, str], stored: dict[str, str | None]) -> list[str]:
+    """View keys of `live` whose stored fingerprint differs or is missing, in `live`'s order."""
+    return [k for k, f in live.items() if stored.get(k) != f]
+
+
+def _write_bars() -> None:
+    """Refresh the bars signature row first, so a new bar day is in this tick's reading."""
+    if not prebuilt_views.CANCEL_PRECISION_PREBUILT:
+        return
+    try:
+        fingerprints.write_bars_signature()
+    except Exception as exc:  # noqa: BLE001 - the stored signature stands until the next tick
+        swallowed(log, "ops.refresher.prebuilt.bars", exc)
+
+
+def _submit_changed(settled: dict[str, str], now: datetime) -> list[str]:
+    """Submit the settled views whose stored fingerprint differs, cheapest first, unless one
+    was already handled at that fingerprint. A view found current, or taken by the worker, is
+    handled; a busy one is retried on the next tick. A build that errors is left to the cadence
+    safety net; one discarded as stale is retried once per fingerprint (`_retry_stale`)."""
+    global _prebuilt_taken
+    todo = {k: f for k, f in settled.items() if _prebuilt_taken.get(k) != f}
+    if not todo:
+        return []
+    changed = changed_views(todo, _stored_fingerprints(list(todo)))
+    accepted = list(worker().submit(changed)) if changed else []
+    handled = (set(todo) - set(changed)) | set(accepted)
+    _prebuilt_taken = {**_prebuilt_taken, **{k: todo[k] for k in handled}}
+    for key in accepted:
+        _last_runs[key] = now
+    return accepted
+
+
+def _retry_stale(stale: list[str], current: Mapping[str, str]) -> None:
+    """Forget a stale-discarded view so a later poll resubmits it, once per fingerprint: a
+    deterministic FX read failure discards every build, and must not loop every tick."""
+    for key in stale:
+        fingerprint = current.get(key)
+        if fingerprint is None or _prebuilt_retried.get(key) == fingerprint:
+            continue
+        _prebuilt_retried[key] = fingerprint
+        _prebuilt_taken.pop(key, None)
+
+
+def poll_prebuilt(now: datetime | None = None) -> list[str]:
+    """One inner tick's check: submit each view whose inputs moved, one tick after its own
+    fingerprint stops moving (an input moving every tick holds back only the views reading
+    it). Returns the keys submitted; no SQL with the refresher or switch off."""
+    global _prebuilt_seen, _prebuilt_taken, _prebuilt_retried
+    if not (admin_refresh.refresher_on() and fingerprints.prebuilt_on()):
+        _prebuilt_seen, _prebuilt_taken, _prebuilt_retried = {}, {}, {}
+        return []
+    _write_bars()
+    current = _view_fingerprints(prebuilt_views.views(), fingerprints.read_all())
+    _retry_stale(worker().drain_stale(), current)
+    settled = {k: f for k, f in current.items() if _prebuilt_seen.get(k) == f}
+    _prebuilt_seen = current
+    return _submit_changed(settled, now or datetime.now(timezone.utc))
+
+
+def _only_stale_views(due: list[str], now: datetime) -> list[str]:
+    """The cadence safety net: a due prebuilt view stays due only when its stored row is
+    stale; a fresh one waits a full cadence. Every other key passes first, then the stale
+    views cheapest first, the order the worker builds them in."""
+    if not fingerprints.prebuilt_on():
+        return due
+    wanted = set(due)
+    specs = [s for s in prebuilt_views.views() if s.key in wanted]
+    if not specs:
+        return due
+    try:
+        live = fingerprints.read_all()
+    except Exception as exc:  # noqa: BLE001 - fail open: a build reads again and fails on its own
+        swallowed(log, "ops.refresher.prebuilt.cadence", exc, level=logging.DEBUG)
+        return due
+    current = _view_fingerprints(specs, live)
+    stale = changed_views(current, _stored_fingerprints(list(current)))
+    _last_runs.update(dict.fromkeys(set(current) - set(stale), now))
+    return [k for k in due if k not in current] + stale
+
+
 def snapshot_step(ctx: CycleContext) -> None:
     """The cycle's snapshot step: schedule keys on the worker; never builds, never publishes."""
     if not admin_refresh.refresher_on():
@@ -335,6 +466,7 @@ def snapshot_step(ctx: CycleContext) -> None:
                    builder_keys=list(admin_snapshots.builders(ctx.now)),
                    trades_changed=trades_changed, scan_completed=scan_completed,
                    queued=ctx.queued_snapshots)
+    due = _only_stale_views(due, ctx.now)
     if due:
         _submit_due(ctx, due)
     ctx.report.snapshots_written = tuple(worker().drain_landed())

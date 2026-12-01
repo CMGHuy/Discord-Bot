@@ -81,9 +81,17 @@ _SNAPSHOT_CADENCE_ATTR = {
 }
 _MONTH = r"\d{4}-(?:0[1-9]|1[0-2])"
 _LEDGER = "|".join(_LEDGERS)
+PRESETS = ("30d", "90d", "ytd")
+#: aggregate.DIMENSIONS' prebuilt subset and dashboard_ledger.LEDGER_MODES, restated (pinned by test).
+_DIMS = ("strategy", "horizon", "direction", "dow")
+_MODES = ("active", "today", "all")
+SIG_DAILY_BARS = "sig.daily_bars"
 _SNAPSHOT_KEY = re.compile(
-    rf"(?:risk|analytics\.snapshot|analytics\.(?:performance|equity_curve):(?:{_LEDGER})"
-    rf"|calendar\.pnl:{_MONTH})")
+    rf"(?:risk|analytics\.snapshot"
+    rf"|analytics\.(?:performance|equity_curve):(?:{_LEDGER})(?::(?:{'|'.join(PRESETS)}))?"
+    rf"|analytics\.by_dimension:(?:{'|'.join(_DIMS)})"
+    rf"|analytics\.(?:heat_grid|variance_band|exit_quality|cancel_precision)"
+    rf"|dashboard\.ledger:(?:{'|'.join(_MODES)})|sig\.daily_bars|calendar\.pnl:{_MONTH})")
 _MARK_PREFIX = "snapshot:"
 
 
@@ -120,6 +128,14 @@ def calendar_key(month: str) -> str:
 
 def is_snapshot_key(key) -> bool:
     return isinstance(key, str) and _SNAPSHOT_KEY.fullmatch(key) is not None
+
+
+def view_key(route: str, variant: str = "") -> str:
+    """A prebuilt view's snapshot key: ``route`` or ``route:variant``."""
+    key = f"{route}:{variant}" if variant else route
+    if not is_snapshot_key(key):
+        raise ValueError(f"not a prebuilt view key: {key!r}")
+    return key
 
 
 def snapshot_mark_key(key: str) -> str:

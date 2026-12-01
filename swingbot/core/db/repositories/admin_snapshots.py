@@ -1,7 +1,8 @@
 """v204: stored admin snapshot payloads (`admin_snapshots`), one row per key.
 
 Writer: the refresher's snapshot worker, and only it (`put`, `prune`).
-Readers: the admin request door (`read`, `read_many`) and `/market/updates`
+Readers: the admin request door (`read`, `read_many`), the v250 prebuilt views
+(`fingerprints` for the refresher's poll, `read_if_fingerprint` for the admin) and `/market/updates`
 (`changed_since`, which reads the promoted columns without the payload).
 
 Compare-and-set: `put` writes only when the row is absent or its stored
@@ -74,6 +75,30 @@ class AdminSnapshotRepository(Repository):
         stmt = sa.select(*self._cols(_ROW_COLUMNS)).where(self.table.c.key.in_(wanted))
         with self._tx(conn) as c:
             return {r["key"]: dict(r) for r in c.execute(stmt).mappings()}
+
+    def fingerprints(self, keys: Iterable[str], *,
+                     conn: sa.Connection | None = None) -> dict[str, str | None]:
+        """Key -> its row's ``inputs.fingerprint`` (None for no row or none stored); no doc
+        is loaded (v250: the refresher's poll compares fingerprints only)."""
+        wanted = list(dict.fromkeys(keys))
+        if not wanted:
+            return {}
+        t = self.table
+        stmt = sa.select(t.c.key, t.c.inputs["fingerprint"].astext).where(t.c.key.in_(wanted))
+        with self._tx(conn) as c:
+            found = dict(c.execute(stmt).all())
+        return {k: found.get(k) for k in wanted}
+
+    def read_if_fingerprint(self, key: str, fingerprint: str, *,
+                            conn: sa.Connection | None = None) -> dict | None:
+        """The row when its ``inputs.fingerprint`` equals ``fingerprint``, else None: one
+        statement, and a stale row's doc is never loaded (v250: the admin's stored read)."""
+        t = self.table
+        stmt = (sa.select(*self._cols(_ROW_COLUMNS))
+                .where(t.c.key == key, t.c.inputs["fingerprint"].astext == fingerprint))
+        with self._tx(conn) as c:
+            row = c.execute(stmt).mappings().first()
+        return dict(row) if row is not None else None
 
     def changed_since(self, since: datetime, *,
                       conn: sa.Connection | None = None) -> list[dict]:

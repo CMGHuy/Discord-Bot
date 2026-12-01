@@ -26,7 +26,7 @@ from flask import jsonify, request
 
 from swingbot.admin import market_values
 from swingbot.admin.queries import analytics_snapshot_read
-from swingbot.core.analytics import admin_snapshots, page_bodies
+from swingbot.core.analytics import admin_snapshots, page_bodies, view_bodies
 from swingbot.core.analytics.scope import BookScope, closed_only
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.marketdata.shared import admin_refresh
@@ -34,6 +34,7 @@ from swingbot.core.tracking.performance import TradeLog
 
 from . import ApiError, _positive_int, api_v1
 from .auth import require_auth
+from . import prebuilt_read
 from . import single_flight
 from .read_scope import read_scope
 
@@ -137,7 +138,7 @@ def request_market_meta(*, fx_missing: int, tickers: Iterable[str], refreshing: 
     """The MarketMeta of a body computed on this request (`source: "request"`): the FX
     rows the body left unconverted count as missing."""
     meta = market_values.total_meta([], extra_missing=fx_missing)
-    meta["as_of"] = _fx_as_of(tickers)
+    meta["as_of"] = prebuilt_read.request_as_of(lambda: _fx_as_of(tickers))   # v250 F3: the tagged value
     meta["refreshing"] = bool(meta["refreshing"] or refreshing)
     if error:
         meta["error"] = error
@@ -169,32 +170,11 @@ def default_view_body(route: str, key: str | None, compute: Callable[[], dict]) 
 
 
 def _soak_for(strategy: str, plans: list | None = None):
-    """The strategy's soak verdict and badge. ``plans`` is every plan, already loaded by the
-    caller (V250-3: by-dimension loads once for all its rows); None loads them here."""
-    from swingbot.core.backtesting.registry import get_badge
-    from swingbot.core.edge.strategy_soak import soak_verdict
-    from swingbot.core.planning.plan_store import PlanStore
-    from swingbot.core.tracking.origin import is_regular
+    """v250: alias of ``view_bodies.soak_for``; None loads every plan here."""
     if plans is None:
+        from swingbot.core.planning.plan_store import PlanStore
         plans = PlanStore().all()
-    picked = [plan for plan in plans
-              if plan.source == "strategy" and plan.strategy == strategy and is_regular(plan)]
-    badge = get_badge("strategy", strategy)
-    return soak_verdict(picked, badge), badge
-
-
-def _plans_once() -> Callable[[], list]:
-    """A loader that reads ``PlanStore().all()`` on its first call only, so a route that may
-    need plans for many rows parses them once, and not at all when no row needs them."""
-    box: list[list] = []
-
-    def load() -> list:
-        if not box:
-            from swingbot.core.planning.plan_store import PlanStore
-            box.append(PlanStore().all())
-        return box[0]
-
-    return load
+    return view_bodies.soak_for(strategy, plans)
 
 
 @api_v1.route("/analytics/soak", methods=["GET"])
@@ -216,26 +196,26 @@ def analytics_soak():
 
 @api_v1.route("/analytics/performance", methods=["GET"])
 @require_auth
+@prebuilt_read.etagged("analytics.performance")
 @single_flight.flight
 @read_scope
 def analytics_performance():
     """The scoped performance record: the default view's snapshot, else computed on request."""
     scope = _scope()
-    return jsonify(default_view_body("analytics.performance",
-                                     _ledger_default_key("analytics.performance", scope),
-                                     lambda: _performance_body(scope)))
+    return jsonify(prebuilt_read.serve("analytics.performance", lambda: _performance_body(scope),
+                                       scope=scope))
 
 
 @api_v1.route("/analytics/equity-curve", methods=["GET"])
 @require_auth
+@prebuilt_read.etagged("analytics.equity_curve")
 @single_flight.flight
 @read_scope
 def analytics_equity_curve():
     """The scoped equity curve: the default view's snapshot, else computed on request."""
     scope = _scope()
-    body = default_view_body("analytics.equity_curve",
-                             _ledger_default_key("analytics.equity_curve", scope),
-                             lambda: _equity_curve_body(scope))
+    body = prebuilt_read.serve("analytics.equity_curve", lambda: _equity_curve_body(scope),
+                               scope=scope)
     # Older snapshots can outlive the retired overlay until the next refresh.
     body.pop("benchmark", None)
     return jsonify(body)
@@ -243,6 +223,7 @@ def analytics_equity_curve():
 
 @api_v1.route("/analytics/by-dimension", methods=["GET"])
 @require_auth
+@prebuilt_read.etagged("analytics.by_dimension")
 @single_flight.flight
 @read_scope
 def analytics_by_dimension():
@@ -280,75 +261,20 @@ def analytics_by_dimension():
     spec v94 D7/H1: every `aggregate.DIMENSIONS` value, not just
     strategy/horizon; rate fields are null under `MIN_CELL_N`.
     """
-    from swingbot.core.analytics import metrics as m
-    from swingbot.core.analytics.aggregate import DIMENSIONS, MIN_CELL_N, group_by
-    from swingbot.core.analytics.risk_metrics import max_drawdown_r
-    from swingbot.core.analytics.scope import closed_only, echo, select
-    from swingbot.core.backtesting.registry import get_badge
-    from swingbot.core.market.strategy_types import HORIZONS
-    from swingbot.core.tracking.performance import primary_strategy_label
-
-    from .money import missing_count, to_account_currency
+    from swingbot.core.analytics.aggregate import DIMENSIONS
 
     scope = _scope(extra=("dim",))
     dim = (request.args.get("dim") or "").strip()
     if dim not in DIMENSIONS:
         raise ApiError("invalid", f"dim must be one of {list(DIMENSIONS)}, got {dim!r}", 400)
-
-    scoped = select(to_account_currency(closed_only(_all_trades(TradeLog()))), scope)
-
-    if dim == "strategy":            # the real per-trade label, as before
-        groups: dict[str, list[dict]] = {}
-        for t in scoped:
-            groups.setdefault(primary_strategy_label(t), []).append(t)
-    elif dim == "horizon":
-        groups = {k: v for k, v in group_by(scoped, dim).items() if k in HORIZONS}
-    else:
-        groups = group_by(scoped, dim)
-
-    if dim == "horizon":
-        order = {h: i for i, h in enumerate(HORIZONS)}
-        keys = sorted(groups, key=lambda k: order.get(k, len(order)))
-    elif dim == "month":
-        keys = sorted(groups)
-    else:
-        keys = sorted(groups, key=lambda k: (-len(groups[k]), str(k)))
-
-    plans = _plans_once()
-    rows = []
-    for key in keys:
-        trades = groups[key]
-        ordered = sorted(trades, key=lambda t: t.get("closed_at") or "")
-        rs = [r for t in ordered if (r := m.r_multiple(t)) is not None]
-        thin = len(trades) < MIN_CELL_N
-        row = {
-            "key": str(key), "n": len(trades),
-            "wins": sum(1 for t in trades if t.get("status") == "win"),
-            "losses": sum(1 for t in trades if t.get("status") == "loss"),
-            "exp_r": None if thin else m.expectancy_r(trades),
-            "win_rate": None if thin else m.win_rate(trades),
-            "profit_factor": None if thin else m.profit_factor(trades),
-            "avg_win_r": None if thin else m.avg_win_r(trades),
-            "avg_loss_r": None if thin else m.avg_loss_r(trades),
-            "total_r": (round(sum(rs), 4) if rs else None),
-            "total_pnl": round(sum(float(t.get("realized_pnl_amount") or 0.0) for t in trades), 2),
-            "max_drawdown_r": max_drawdown_r(rs),
-        }
-        if dim == "strategy":
-            row["badge"] = get_badge("strategy", key).status
-            verdict, _ = _soak_for(key, plans())
-            row["soak"] = {"pass": verdict["pass"], "n_closed": verdict["n_closed"],
-                           "clauses": verdict["clauses"]} if verdict["n_closed"] else None
-        rows.append(row)
-
-    dated = [t["closed_at"][:10] for trades in groups.values() for t in trades if t.get("closed_at")]
-    return jsonify({"rows": rows, "as_of": max(dated) if dated else None,
-                    "min_cell_n": MIN_CELL_N, "fx_missing_count": missing_count(scoped),
-                    **echo(scope, len(scoped))})
+    return jsonify(prebuilt_read.serve("analytics.by_dimension",
+                                       lambda: view_bodies.by_dimension_body(scope, dim),
+                                       scope=scope, variant=dim))
 
 
 @api_v1.route("/analytics/heat-grid", methods=["GET"])
 @require_auth
+@prebuilt_read.etagged("analytics.heat_grid")
 @single_flight.flight
 @read_scope
 def analytics_heat_grid():
@@ -359,60 +285,9 @@ def analytics_heat_grid():
     confident-looking wall of noise. Every cell under the floor carries its
     count and null rates for the client to render as a blank, dotted cell.
     """
-    from swingbot.core.analytics import metrics as m
-    from swingbot.core.analytics.aggregate import MIN_CELL_N
-    from swingbot.core.analytics.scope import closed_only, echo, select
-    from swingbot.core.market.strategy_types import HORIZONS, live_horizons
-    from swingbot.core.tracking.performance import primary_strategy_label
-
     scope = _scope()
-    scoped = select(closed_only(_all_trades(TradeLog())), scope)
-    cols = list(live_horizons())
-    by_strategy: dict[str, list[dict]] = {}
-    for trade in scoped:
-        if trade.get("horizon_key") in HORIZONS:
-            by_strategy.setdefault(primary_strategy_label(trade), []).append(trade)
-
-    def cell(trades: list[dict]) -> dict:
-        thin = len(trades) < MIN_CELL_N
-        return {
-            "n": len(trades),
-            "exp_r": None if thin else m.expectancy_r(trades),
-            "win_rate": None if thin else m.win_rate(trades),
-        }
-
-    fat = sorted(
-        (strategy for strategy, trades in by_strategy.items() if len(trades) >= MIN_CELL_N),
-        key=lambda strategy: (-len(by_strategy[strategy]), strategy),
-    )
-    cells = []
-    for row, strategy in enumerate(fat):
-        for column, horizon in enumerate(cols):
-            cells.append({
-                "r": row,
-                "c": column,
-                **cell([trade for trade in by_strategy[strategy]
-                        if trade.get("horizon_key") == horizon]),
-            })
-
-    folded_names = [strategy for strategy in by_strategy if strategy not in fat]
-    folded_trades = [trade for strategy in folded_names for trade in by_strategy[strategy]]
-    folded = {
-        "n_strategies": len(folded_names),
-        "cells": [
-            {"c": column, **cell([trade for trade in folded_trades
-                                   if trade.get("horizon_key") == horizon])}
-            for column, horizon in enumerate(cols)
-        ],
-    }
-    return jsonify({
-        "rows": fat,
-        "cols": cols,
-        "cells": cells,
-        "folded": folded,
-        "min_cell_n": MIN_CELL_N,
-        **echo(scope, len(scoped)),
-    })
+    return jsonify(prebuilt_read.serve("analytics.heat_grid",
+                                       lambda: view_bodies.heat_grid_body(scope), scope=scope))
 
 
 @api_v1.route("/analytics/journal", methods=["GET"])
@@ -521,6 +396,7 @@ def analytics_strategies():
 
 @api_v1.route("/analytics/exit-quality", methods=["GET"])
 @require_auth
+@prebuilt_read.etagged("analytics.exit_quality")
 @single_flight.flight
 @read_scope
 def analytics_exit_quality():
@@ -530,41 +406,9 @@ def analytics_exit_quality():
     histograms describe the same population as the exit strip above them.
     v228: efficiency, mae and scatter use trusted entries only (exit_quality.is_trusted); "excursion" carries the per-source and exclusion counts.
     """
-
-    from swingbot.core.analytics import exit_quality as eq
-    from swingbot.core.analytics import metrics as m
-    from swingbot.core.analytics.aggregate import MIN_CELL_N
-    from swingbot.core.analytics.journal import JournalStore
-    from swingbot.core.analytics.scope import closed_only, echo, select
-    from swingbot.core.tracking.origin import ALL
-
     scope = _scope()
-    scoped = select(closed_only(_all_trades(TradeLog())), scope)
-    # The strip plot needs observations, not only the two aggregates in
-    # hold_by_outcome.  Keep the same scoped population and cap the payload
-    # so a long-lived book cannot turn an analytics view into a bulk export.
-    hold_points = [
-        {"outcome": m.resolve_outcome(trade), "days": round(days, 4)}
-        for trade in scoped
-        if (days := m._holding_days(trade)) is not None
-    ][:2000]
-    ids = {trade.get("id") for trade in scoped}
-    entries = [entry for entry in JournalStore().entries(cohort=ALL) if entry.get("trade_id") in ids]
-    # v228: short holds measured on daily bars overstate MFE/MAE; the
-    # aggregates use trusted entries only and the excursion block says how
-    # many were left out. Coverage keeps describing every scoped entry.
-    trusted = [entry for entry in entries if eq.is_trusted(entry)]
-    return jsonify({"exit_reasons": m.exit_reason_split(scoped),
-                    "unmapped_reasons": m.unmapped_exit_reasons(scoped),
-                    "hold_by_outcome": m.hold_by_outcome(scoped),
-                    "hold_points": hold_points,
-                    "efficiency": eq.efficiency_histogram(trusted),
-                    "mae": eq.mae_histogram(trusted),
-                    "scatter": eq.mfe_mae_points(trusted),
-                    "coverage": eq.coverage(entries),
-                    "excursion": eq.excursion_summary(entries),
-                    "min_cell_n": MIN_CELL_N,
-                    **echo(scope, len(scoped))})
+    return jsonify(prebuilt_read.serve("analytics.exit_quality",
+                                       lambda: view_bodies.exit_quality_body(scope), scope=scope))
 
 
 def _manual_exit_prices() -> dict[str, float]:
@@ -683,20 +527,23 @@ def _closed_book() -> list[dict]:
 
 @api_v1.route("/analytics/variance-band", methods=["GET"])
 @require_auth
+@prebuilt_read.etagged("analytics.variance_band")
 @single_flight.flight
 @read_scope
 def analytics_variance_band():
     """v175: the range of losing-day runs and drawdowns this book's own closed
     trades produce by chance, and where the book sits now against it.
 
-    Computed on request (no snapshot) so the ExpR beside the band is
-    re-derived every call. Takes no parameters: a scope filter would be a
-    lie here, so any parameter is a 400, never silently ignored."""
-    from swingbot.core.analytics import variance_band as vb
-
+    v250: served from the refresher's prebuilt view when its fingerprint is
+    live (the closed book it was drawn from is unchanged, so the band and the
+    ExpR beside it are too), else computed on request. Takes no parameters: a
+    scope filter would be a lie here, so any parameter is a 400, never
+    silently ignored."""
     if request.args:
         raise ApiError("invalid", f"unknown parameter {sorted(request.args)[0]!r}; allowed: []", 400)
-    return jsonify(vb.variance_band(_closed_book()))
+    return jsonify(prebuilt_read.serve(
+        "analytics.variance_band",
+        lambda: view_bodies.variance_band_body(all_raw=_closed_book())))
 
 
 @api_v1.route("/analytics/registry", methods=["GET"])

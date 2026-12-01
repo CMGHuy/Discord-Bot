@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import bisect
 import logging
+import threading
 import time
 from dataclasses import dataclass, field
 from datetime import date
@@ -76,10 +77,26 @@ class _Memo:
 
 
 _memo: _Memo | None = None
+#: v250 V250-12b: every swallowed table read, so a prebuilt build can tell a rate
+#: that is missing from one a failed read hid.
+_failed = 0
+_failed_lock = threading.Lock()
+
+
+def _note_read_failure() -> None:
+    """Count one failed table read."""
+    global _failed
+    with _failed_lock:
+        _failed += 1
+
+
+def read_failures() -> int:
+    """How many table reads this process has swallowed (only ever grows)."""
+    return _failed
 
 
 def reset_memo() -> None:
-    """Forget the loaded table (tests; nothing in production calls it)."""
+    """Forget the loaded table (tests, and v250 build_view before it reads its fingerprints)."""
     global _memo
     _memo = None
 
@@ -136,6 +153,7 @@ def lookup(base: str, account: str, day: date) -> float | None:
         memo = _current(now)
     except Exception as exc:
         swallowed(log, "marketdata.fx_daily.lookup", exc, level=logging.DEBUG)
+        _note_read_failure()
         kept = _memo
         _memo = _Memo(kept.version if kept else None, now, kept.pairs if kept else {})
         return None
