@@ -68,7 +68,7 @@ def test_a_hit_never_rebuilds_the_ledger_blocks(dash, monkeypatch):
 def test_a_new_scale_out_leg_of_an_open_trade_shows_on_a_hit(dash):
     store_ledger("all")
     _state, before = _get(dash, "/api/v1/dashboard?mode=all")
-    seed_store("trades", gb.trades() + [_runner(LEG_1, LEG_2)])      # open trade: not fingerprinted
+    seed_store("trades", [_runner(LEG_1, LEG_2)])      # the open runner only: no closed row is rewritten
     state, after = _get(dash, "/api/v1/dashboard?mode=all")
     assert state == "hit"
     assert json.loads(after)["realized"] != json.loads(before)["realized"]
