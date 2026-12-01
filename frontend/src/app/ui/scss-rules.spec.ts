@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+
+import { allStyleSources } from './testing/all-sources';
+import { RULE_HOMES, cssOnlyViolations, inlineStyles, rawMediaPx, rawShadows, rawTransitions } from './testing/scss-rules';
+
+/** v252 §1.5 rules 1-5: a failing and a passing fixture each, then the tree. */
+const X = 'app/ui/x.component.scss';
+
+describe('rule 1: a breakpoint px lives only in _breakpoints.scss', () => {
+  it('flags a px @media with its line, passes a mixin, a px-free query, a comment and a home', () => {
+    expect(rawMediaPx(X, '.a { x: 1; }\n@media (max-width:639px) { .a { x: 2; } }')).toEqual([`${X}:2`]);
+    expect(rawMediaPx(X, "@use 'sb' as *;\n.a { @include phone { x: 2; } }\n@media (hover: none) { .b { y: 1; } }")).toEqual([]);
+    expect(rawMediaPx(X, '/* @media (max-width: 639px) { */\n// @media (min-width: 1px)\n.a { x: 1; }')).toEqual([]);
+    expect(rawMediaPx('styles/_tokens.scss', '@media (max-width: 639px) { :root { --a: 1; } }')).toEqual([]);
+  });
+});
+
+describe('rule 2: transition: is written by the mixins', () => {
+  it('flags a hand-written transition, passes the mixin, a .transition selector and a home', () => {
+    expect(rawTransitions(X, '.a {\n  transition: opacity var(--transition);\n}')).toEqual([`${X}:2`]);
+    expect(rawTransitions(X, "@use 'sb' as *;\n.a { @include transition(opacity); }\n.transition:hover { x: 1; }")).toEqual([]);
+    expect(rawTransitions('styles/_motion.scss', '[data-motion=off] * { transition: none !important; }')).toEqual([]);
+  });
+});
+
+describe('rule 3: elevation is cast only through the mixin', () => {
+  it('flags a token or literal cast, passes inset, none, the mixin and a home', () => {
+    expect(rawShadows(X, '.a { box-shadow: var(--shadow-overlay); }\n.b { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); }'))
+      .toEqual([`${X}:1`, `${X}:2`]);
+    expect(rawShadows(X, ".a { box-shadow: inset 0 0 0 1px var(--accent); }\n.b { box-shadow: none; }\n@use 'sb' as *;\n.c { @include elevation(overlay); }"))
+      .toEqual([]);
+    expect(rawShadows('styles/_tokens.scss', '.x { box-shadow: var(--shadow-overlay); }')).toEqual([]);
+  });
+});
+
+describe('rule 4: no component declares inline styles:', () => {
+  it('flags a styles: literal or array, passes a styleUrl and any non-.ts file', () => {
+    expect(inlineStyles('app/ui/a.ts', "@Component({\n  selector: 'sb-a',\n  styles: `.a { x: 1; }`,\n})")).toEqual(['app/ui/a.ts:3']);
+    expect(inlineStyles('app/ui/a.ts', '@Component({ styles: [`.a {}`] })')).toEqual(['app/ui/a.ts:1']);
+    expect(inlineStyles('app/ui/a.ts', "@Component({ selector: 'sb-a', styleUrl: './a.component.scss' })")).toEqual([]);
+    expect(inlineStyles(X, 'styles: `x`')).toEqual([]);
+  });
+});
+
+describe('rule 5: the two partials Python reads stay CSS-only', () => {
+  it('flags //, $, @include, & and a rule nested in a rule', () => {
+    const scss = ':root {\n  --a: 1; // note\n  --b: $x;\n  @include y;\n  .c { --d: 2; }\n  &:hover { --e: 3; }\n}';
+    expect(cssOnlyViolations('styles/_tokens.scss', scss)).toEqual([2, 3, 4, 5, 6].map((n) => `styles/_tokens.scss:${n}`));
+  });
+
+  it('passes block comments holding //, @media around :root, and a URL', () => {
+    const css = '/* // not a line comment */\n@media (max-width: 639px) {\n  :root { --a: url(https://x.test/a.woff2); }\n}';
+    expect(cssOnlyViolations('styles/_tokens.scss', css)).toEqual([]);
+  });
+});
+
+describe('v252 §1.5: every .scss obeys rules 1-3, the CSS-only partials rule 5', () => {
+  const SOURCES = allStyleSources();
+
+  for (const { name, source } of SOURCES) {
+    it(`${name} keeps breakpoints, transitions and shadows in the mixins`, () => {
+      expect([...rawMediaPx(name, source), ...rawTransitions(name, source), ...rawShadows(name, source)]).toEqual([]);
+    });
+  }
+
+  for (const name of RULE_HOMES.cssOnly) {
+    it(`${name} stays CSS-only: dump_tokens.py and resolve-token.ts read it`, () => {
+      const found = SOURCES.find((source) => source.name === name);
+      expect(found, name).toBeDefined();
+      expect(cssOnlyViolations(name, found!.source)).toEqual([]);
+    });
+  }
+});
