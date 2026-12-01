@@ -143,8 +143,10 @@ def _inline_move(region: str, offset: int, selector: str) -> Move | None:
         raise Refused("its styles interpolate TS (`${`); move it by hand (V252-8)")
     key = region.rfind("styles", 0, block.start)
     end = block.end + 1
-    closing = re.match(r"[\s,]*\]", region[end:])
-    if "[" in region[key:block.start] and closing:
+    if "[" in region[key:block.start]:
+        closing = re.match(r"[\s,]*\]", region[end:])
+        if not closing:
+            raise Refused("its styles array holds more than template literals; move it by hand")
         end += closing.end()
     return Move(selector, offset + key, offset + end, unescape_template(block.text), None)
 
