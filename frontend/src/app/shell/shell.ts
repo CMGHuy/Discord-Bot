@@ -22,6 +22,7 @@ import { MarketIndexStore } from '../stores/market-index.store';
 import { PreferencesStore } from '../stores/preferences.store';
 import { TapeFeed } from '../stores/tape-feed';
 import { TapeStore } from '../stores/tape.store';
+import { AttentionService } from '../ui/attention/attention.service';
 import { CLOCK } from '../ui/clock';
 import { ViewportService } from '../ui/breakpoints';
 import { Button } from '../ui/button';
@@ -108,6 +109,7 @@ export class Shell {
   protected readonly connection = inject(ConnectionStore);
   private readonly preferences = inject(PreferencesStore);
   protected readonly routeLoading = inject(RouteLoadingService);
+  protected readonly attention = inject(AttentionService);
   private readonly routeRefresh = inject(RouteRefreshService);
   private readonly tape = inject(TapeStore);
   private readonly marketIndex = inject(MarketIndexStore);

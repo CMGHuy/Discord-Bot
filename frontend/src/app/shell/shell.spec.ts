@@ -26,6 +26,7 @@ import { LiveValuesStore } from '../stores/live-values.store';
 import { TapeFeed } from '../stores/tape-feed';
 import { TapeStore } from '../stores/tape.store';
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
+import { AttentionService } from '../ui/attention/attention.service';
 import { ViewportService } from '../ui/breakpoints';
 import { CLOCK } from '../ui/clock';
 import { DENSITY_STORAGE } from '../ui/density.service';
@@ -1927,5 +1928,24 @@ describe('shell regime banner (v239)', () => {
     expect(main.children[1].classList).toContain('tape-strip');
     expect(main.querySelector('header.topbar sb-regime-banner')).toBeNull();
     expect(main.querySelector('sb-regime-banner .lead')?.textContent?.trim()).toBe('Trend: Correction');
+  });
+});
+
+describe('shell attention live regions (v253 §2.2)', () => {
+  beforeEach(() => TestBed.configureTestingModule({ providers: shellProviders() }));
+
+  it('holds one polite and one assertive region and speaks into them', () => {
+    const fixture = createShell();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const region = (mode: string) => el.querySelectorAll(`.att-live[aria-live="${mode}"]`);
+    expect([region('polite').length, region('assertive').length]).toEqual([1, 1]);
+    const attention = TestBed.inject(AttentionService);
+    attention.announce({ kind: 'stop', id: 'p1', chip: 'STOP', announce: 'NVDA stop hit, −1.0R', assertive: true });
+    attention.announce({ kind: 'filled', id: 'p2', chip: 'FILLED', announce: 'AAPL entry filled', assertive: false });
+    fixture.detectChanges();
+    expect(region('assertive')[0].textContent!.trim()).toBe('NVDA stop hit, −1.0R');
+    expect(region('polite')[0].textContent!.trim()).toBe('AAPL entry filled');
+    expect(region('polite')[0].getAttribute('aria-atomic')).toBe('true');
   });
 });

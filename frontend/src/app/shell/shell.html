@@ -224,5 +224,8 @@
        first and the palette's records that as the place to go back to. -->
   <sb-command-palette [open]="paletteOpen()" (closed)="closePalette()" />
 
+  <!-- v253 §2.2: each attention event is spoken once; stops and gaps interrupt. -->
+  <div class="att-live" aria-live="polite" aria-atomic="true">{{ attention.politeMessage() }}</div>
+  <div class="att-live" aria-live="assertive" aria-atomic="true">{{ attention.assertiveMessage() }}</div>
   <sb-toast-host />
 </div>
