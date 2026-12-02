@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-02 12:38:11 UTC",
+  "generated_at": "2026-12-02 22:32:04 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
     "bot"
   ],
   "current": {
-    "ui": "1.52.0",
-    "bot": "2.20.3"
+    "ui": "1.53.0",
+    "bot": "2.20.4"
   },
   "releases": [
     {
@@ -2958,6 +2958,20 @@
       },
       "changed": [
         "ui"
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "last_seen": "2026-12-02",
+      "commit": "46444e9c",
+      "subject": "release(ui): 1.53.0 -- v253 motion for everyone with OS reduced motion, attention rings and chips, loading skeletons and route bar; bot 2.20.4 close_reason on trade rows",
+      "versions": {
+        "ui": "1.53.0",
+        "bot": "2.20.4"
+      },
+      "changed": [
+        "ui",
+        "bot"
       ]
     }
   ]
