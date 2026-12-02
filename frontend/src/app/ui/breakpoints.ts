@@ -17,6 +17,9 @@ export const BREAKPOINTS = { sm: 640, md: 1024, lg: 1440, xl: 1920 } as const;
 
 export type Viewport = 'xs' | keyof typeof BREAKPOINTS;
 
+/** The primary pointer is a mouse or trackpad (spec v254 §1.2, §3). */
+export const FINE_POINTER_QUERY = '(pointer: fine)';
+
 /** Pure, so the boundary arithmetic can be tested without a browser. */
 export function viewportFor(width: number): Viewport {
   if (width >= BREAKPOINTS.xl) return 'xl';
@@ -41,6 +44,11 @@ export class ViewportService {
     typeof window === 'undefined' ? BREAKPOINTS.lg : window.innerWidth,
   );
 
+  private readonly fine = signal(false);
+
+  /** True on a fine primary pointer; false where `matchMedia` is missing (jsdom, SSR). */
+  readonly finePointer = this.fine.asReadonly();
+
   readonly viewport = computed<Viewport>(() => viewportFor(this.width()));
 
   /** True below `sm` — where the sidebar becomes an overlay. */
@@ -56,5 +64,8 @@ export class ViewportService {
       // what keeps this a single source of truth rather than two.
       query.addEventListener('change', () => this.width.set(window.innerWidth));
     }
+    const pointer = window.matchMedia(FINE_POINTER_QUERY);
+    this.fine.set(pointer.matches);
+    pointer.addEventListener('change', (event) => this.fine.set(event.matches));
   }
 }
