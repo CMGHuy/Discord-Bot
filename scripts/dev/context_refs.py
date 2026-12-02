@@ -6,10 +6,11 @@ docs/claude/document-conventions.md, Context refs.
 """
 from __future__ import annotations
 
+import ast
 import re
 import subprocess
 from pathlib import Path
-from typing import Iterable, NamedTuple, Sequence
+from typing import Iterable, Iterator, NamedTuple, Sequence
 
 REFS_HEADING = "## Context refs"
 FIELDS = ("part", "code", "spec", "needs")
@@ -258,3 +259,94 @@ def decode(data: bytes) -> str:
         return data.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
         raise RefsError(f"not UTF-8 text (byte {exc.start})") from exc
+
+
+class Span(NamedTuple):
+    start: int  # 1-based, inclusive
+    end: int
+
+
+class Match(NamedTuple):
+    span: Span
+    signature: Span
+    others: tuple[Span, ...]
+
+
+class _PyDef(NamedTuple):
+    name: str       # dotted path from the module
+    node: ast.stmt
+    top: bool       # at module level
+    in_function: bool
+
+
+_FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
+_DEFINITIONS = (*_FUNCTIONS, ast.ClassDef)
+
+
+def _parse_python(text: str) -> ast.Module:
+    """ast of the text with `splitlines()` line numbers, the ones excerpts use."""
+    try:
+        return ast.parse("\n".join(text.splitlines()))
+    except (SyntaxError, ValueError, RecursionError, MemoryError) as exc:
+        raise RefsError(f"not parsable as Python: {exc}") from exc
+
+
+def _assigned(node: ast.AST) -> list[str]:
+    if isinstance(node, ast.Assign):
+        targets = node.targets
+    elif isinstance(node, ast.AnnAssign):
+        targets = [node.target]
+    else:
+        return []
+    return [target.id for target in targets if isinstance(target, ast.Name)]
+
+
+def _definitions(node: ast.AST, prefix: str = "", in_function: bool = False) -> Iterator[_PyDef]:
+    """Functions, classes and module- or class-level names, in source order."""
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, _DEFINITIONS):
+            name = f"{prefix}{child.name}"
+            yield _PyDef(name, child, not prefix, in_function)
+            yield from _definitions(child, f"{name}.", in_function or isinstance(child, _FUNCTIONS))
+        elif isinstance(child, (ast.stmt, ast.ExceptHandler, ast.match_case)):
+            for name in [] if in_function else _assigned(child):
+                yield _PyDef(f"{prefix}{name}", child, not prefix, in_function)
+            yield from _definitions(child, prefix, in_function)
+
+
+def _node_start(node: ast.stmt) -> int:
+    return min([node.lineno, *(d.lineno for d in getattr(node, "decorator_list", []))])
+
+
+def _node_span(node: ast.stmt) -> Span:
+    return Span(_node_start(node), node.end_lineno)
+
+
+def _signature(node: ast.stmt) -> Span:
+    """Decorators to the last line before the body; an assignment's first line."""
+    start = _node_start(node)
+    if not isinstance(node, _DEFINITIONS):
+        return Span(start, start)
+    return Span(start, max(node.lineno, _node_start(node.body[0]) - 1))
+
+
+def resolve_python(text: str, symbol: str) -> Match | None:
+    """A dotted path must match whole; a bare name takes module level first, then source order."""
+    found = list(_definitions(_parse_python(text)))
+    if "." in symbol:
+        hits = [d for d in found if d.name == symbol]
+    else:
+        named = [d for d in found if d.name.rpartition(".")[2] == symbol]
+        hits = sorted(named, key=lambda d: not d.top)
+    if not hits:
+        return None
+    first, *rest = (d.node for d in hits)
+    return Match(_node_span(first), _signature(first), tuple(_node_span(node) for node in rest))
+
+
+def outline_python(text: str) -> list[tuple[Span, str]]:
+    """Functions, classes, methods and module constants, each with its first signature line."""
+    lines = text.splitlines()
+    shown = [d for d in _definitions(_parse_python(text))
+             if not d.in_function and (d.top or isinstance(d.node, _DEFINITIONS))]
+    return [(_node_span(d.node), lines[d.node.lineno - 1].rstrip()) for d in shown]
