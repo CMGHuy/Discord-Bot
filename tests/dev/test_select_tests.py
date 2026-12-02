@@ -457,7 +457,7 @@ def _with_readers(repo: pathlib.Path) -> pathlib.Path:
      ["tests/dev/test_context_wording.py", "tests/hooks/",
       "tests/scout/test_trade_scout_skill.py"]),
     ("CLAUDE.md", ["tests/hooks/"]),
-    ("AGENTS.md", ["tests/hooks/", "tests/scout/test_generator_roles.py"]),
+    ("AGENTS.md", ["tests/dev/", "tests/hooks/", "tests/scout/test_generator_roles.py"]),
     ("README.md", ["tests/dev/test_readme_paths.py"]),
     ("scripts/dev/complexity_baseline.json", ["tests/dev/test_complexity_gate.py"]),
     ("docs/claude/backtest-methodology.md",
@@ -478,6 +478,29 @@ def test_data_read_path_routes_to_its_readers(sel, tmp_path, path, expected):
             (repo / target).write_text("X = 1\n", encoding="utf-8")
     result = sel.select([path], repo)
     assert (result.full, result.targets) == (False, expected)
+
+
+@pytest.mark.parametrize("path", [
+    "AGENTS.md",
+    ".claude/agents/plan-writer.md",
+    ".claude/agents/task-implementer.md",
+    ".claude/agents/task-reviewer.md",
+    ".claude/skills/close-out/SKILL.md",
+    ".claude/skills/new-doc/SKILL.md",
+    ".claude/skills/task-brief/SKILL.md",
+    "docs/claude/skills-tools.md",
+    "docs/claude/document-conventions.md",
+    "docs/claude/document-lifecycle.md",
+])
+def test_wording_pinned_files_route_to_the_dev_tests_and_the_hooks(sel, tmp_path, monkeypatch, path):
+    """v258: tests/dev/ pins wording in these. The directory, never one of its
+    files: a tagged wording revert deletes some of them."""
+    monkeypatch.setattr(sel, "_threshold_reason", lambda *_a: None)  # tiny fixture tree
+    result = sel.select([path], _with_readers(_repo(tmp_path)))
+    assert not result.full, result.reason
+    assert "tests/dev/" in result.targets
+    assert any(target.startswith("tests/hooks/") for target in result.targets)
+    assert not any(t.startswith("tests/dev/") and t != "tests/dev/" for t in result.targets)
 
 
 @pytest.mark.parametrize("path", [
@@ -717,11 +740,10 @@ def test_targets_inside_a_selected_directory_are_collapsed(sel, tmp_path):
     """tests/hooks/ plus tests/hooks/test_guardrails.py would hand pytest the
     same file twice; the directory already covers it. The docs/claude/ reader
     outside tests/hooks/ is not covered by it and stays."""
-    result = sel.select(["AGENTS.md", "docs/claude/testing-cost.md"],
+    result = sel.select(["CLAUDE.md", "docs/claude/testing-cost.md"],
                         _with_readers(_repo(tmp_path)))
     assert (result.full, result.targets) == (
-        False, ["tests/dev/test_doc_section.py", "tests/hooks/",
-                "tests/scout/test_generator_roles.py"])
+        False, ["tests/dev/test_doc_section.py", "tests/hooks/"])
 
 
 def test_shock_replay_fixtures_route_to_the_replay_test(sel):
