@@ -351,3 +351,13 @@ Run 2026-11-26 on the spec as committed (a73b75a6).
 - **Id uniqueness:** plan rows key on `plan_id`, `str(uuid.uuid4())` in
   `swingbot/core/planning/builders.py`, unique across bot restarts; leg
   rows share it, so cues attach to `leg_index === 0` only (Handoff 11).
+
+### V253-19 — layout audit and release
+
+- Frozen audit, 390/820/1023/1024/1440: graphite exit 0, navy exit 0; 0 unallowed, 0 allowed (none). The first graphite run found 35 unallowed on 8 pages; all were fixed in V253-19b (shared components first: the page-header market chip, the toolbar inline row and the control-bar scope row on the last baseline, panel-header title tap target, the confidence cell, the top bar gaps below 1440, the scorecard cells, the pipeline hit rect, the leg name on touch, the logs toolbar floor, the watchlist signal cell).
+- Mid-transition audit (route cross-fade paused at 50%), graphite: exit 0; routes with no transition: 0; sideways findings: 0.
+- Allow-list entries added: 0 (none).
+- Screenshots `v253` against `after-p2`: compare exit 1 (expected: the skeleton, the stale chip, the route bar and the baseline fixes move pixels on every page); the review index was generated, regions were not read one by one.
+- Guide: `07-trade-plan.md` § How a plan closes (marks until opened, per browser, reduce-motion); `guide_sources.py`: guide: no chapter sources touched.
+- Release: ui 1.52.0 → 1.53.0, bot 2.20.3 → 2.20.4.
+
