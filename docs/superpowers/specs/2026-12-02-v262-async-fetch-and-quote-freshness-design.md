@@ -2,7 +2,7 @@
 
 **Version:** ui 1.52.0 · bot 2.20.3
 **Bump:** bot minor · ui patch
-**Edge:** volume
+**Edge:** none (integrity)
 **Screen:** exempt (integrity)
 **Panel:** staff-engineer, quant-engineer, veteran-trader
 
@@ -36,8 +36,10 @@ mp_context=spawn)`), which imports pandas before doing any work.
 Freshness: a live price can fall back to the daily close with no visible
 age, and until v260 the source telemetry counted cache hits as `none`.
 
-**Edge: volume.** More tickers inside the interval means more qualifying
-setups seen per day; nothing here changes how a setup is judged.
+**Edge: none (integrity).** More tickers inside the interval is expected to
+mean more qualifying setups seen per day, but this adds no strategy or filter
+and nothing here changes how a setup is judged (reclassified from `volume`,
+partner, 2026-12-02).
 
 ## Goals
 

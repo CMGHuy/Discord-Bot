@@ -2,8 +2,8 @@
 
 **Version:** ui 1.52.0 · bot 2.20.3
 **Bump:** bot minor
-**Edge:** harvest
-**Screen:** exempt (post-signal)
+**Edge:** none (integrity)
+**Screen:** exempt (integrity)
 **Panel:** veteran-trader, risk-manager, staff-engineer
 
 ## Why
@@ -21,11 +21,12 @@ faster "issuing trade", and chose (2026-12-02) two meanings:
    every 60 s; the heartbeat shows tick and price ages of 10–66 s. The
    partner chose **≤ 10 s, near real time**.
 
-**Edge: harvest.** Earlier alerts give earlier resting orders; faster
-touch detection makes paper fills and closes land at the print that
-caused them. No setup is judged differently. **Screen: exempt
-(post-signal)**: this changes when a signal is delivered and when a touch
-is noticed, not which signals exist.
+**Edge: none (integrity).** Earlier alerts are expected to give earlier
+resting orders, and faster touch detection makes paper fills and closes land
+at the print that caused them. No setup is judged differently. **Screen:
+exempt (integrity)**: this changes when a signal is delivered and when a
+touch is noticed, not which signals exist and not any stop or target
+(reclassified from `harvest`, partner, 2026-12-02).
 
 Depends on v261 (events: `alert.posted`, `exit.detected`) and v262 (the
 market-data loop thread and the alert-time freshness check).
