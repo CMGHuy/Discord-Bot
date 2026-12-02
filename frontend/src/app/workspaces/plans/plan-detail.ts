@@ -13,6 +13,8 @@ import type { TradeDetailFields } from '../../api/models';
 import { RouteTitleService } from '../../routing/route-title.service';
 import { TradeDetailStore } from '../../stores/trade-detail.store';
 import { asyncInputs, Async } from '../../ui/async';
+import { AttentionService } from '../../ui/attention/attention.service';
+import { markOpened } from '../../ui/attention/row-cue';
 import { QualityChip } from '../../ui/chip';
 import { dateTime, quantity, text } from '../../ui/format';
 import { Page } from '../../ui/page';
@@ -286,6 +288,7 @@ export class PlanDetail {
   private readonly router = inject(Router);
   protected readonly store = inject(TradeDetailStore);
   private readonly titles = inject(RouteTitleService);
+  private readonly attention = inject(AttentionService);
 
   readonly id = input.required<string>();
 
@@ -360,6 +363,12 @@ export class PlanDetail {
       const crumb = trade ? tradeCrumb(trade.ticker, trade.id) : '';
       this.titles.detail();
       untracked(() => this.titles.setDetail(crumb));
+    });
+
+    // v253 §2.1: opening the plan page opens the alert; a legacy id never loads, so writes nothing.
+    effect(() => {
+      const trade = this.store.trade();
+      untracked(() => markOpened(this.attention, trade));
     });
   }
 
