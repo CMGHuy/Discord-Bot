@@ -6,16 +6,20 @@ may be read; nothing here opens a referenced file without `safe_path`.
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
-from typing import NamedTuple
+from typing import Callable, NamedTuple, Sequence
 
 # scripts/dev is sys.path[0] when run directly, but not when a test loads this
 # file via spec_from_file_location (same reason as task_handoff.py).
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import context_refs  # noqa: E402
+import plan_lint  # noqa: E402
 from context_refs import CodeItem, Marks, Match, RefRow, RefsError, Span  # noqa: E402
 
 PART_BUDGET = 40_000  # UTF-8 bytes of a part pack
@@ -153,3 +157,84 @@ def extract(row: RefRow, marks: Marks, root: Path, listed: frozenset[str]) -> Re
         if reason and line not in found.unresolved:
             found.unresolved.append(line)
     return found
+
+
+class Plan(NamedTuple):
+    base: str
+    index: Path
+    index_text: str
+    rows: tuple[RefRow, ...]
+    ledger: dict[str, str]  # task id -> its ledger row line, in ledger order
+    spec_text: str
+    brief_text: str | None
+
+
+SPEC_LINK_RE = re.compile(r"^\*\*Spec:\*\*\s*\[[^\]]*\]\(([^)#]+)", re.M)
+
+
+def _git(start: Path, *args: str) -> str:
+    done = subprocess.run(["git", "-C", str(start), *args], capture_output=True, check=False)
+    if done.returncode != 0:
+        raise PackError(f"not a git checkout: {start}")
+    return done.stdout.decode("utf-8").strip()
+
+
+def main_checkout(start: Path) -> Path:
+    """The main checkout's root, from any of its worktrees (via --git-common-dir)."""
+    return (start / _git(start, "rev-parse", "--git-common-dir")).resolve().parent
+
+
+def _read_text(path: Path, what: str) -> str:
+    try:
+        return context_refs.decode(path.read_bytes())
+    except (OSError, RefsError) as exc:
+        raise PackError(f"cannot read the {what} {path}: {exc}") from exc
+
+
+def _spec_text(index: Path, index_text: str) -> str:
+    """The spec behind the header's link: a listed file of the index's checkout, nothing else."""
+    link = SPEC_LINK_RE.search(index_text)
+    if link is None:
+        raise PackError("the index has no **Spec:** link")
+    top = Path(_git(index.parent, "rev-parse", "--show-toplevel")).resolve()
+    target = Path(os.path.normpath(index.parent / link[1].strip()))
+    if not target.is_relative_to(top):
+        raise PackError(f"the spec is outside the checkout: {link[1]}")
+    try:
+        path = context_refs.safe_path(top, target.relative_to(top).as_posix(), context_refs.listed_files(top))
+    except RefsError as exc:
+        raise PackError(f"the spec cannot be read: {exc}") from exc
+    return _read_text(path, "spec")
+
+
+def _ledger(index_text: str) -> dict[str, str]:
+    section = context_refs.md_section(index_text, "Task ledger") or ""
+    rows = [(plan_lint.LEDGER_ROW_RE.match(line), line) for line in section.splitlines()]
+    return {match[1]: line for match, line in rows if match}
+
+
+def _load_index(index: Path) -> Plan:
+    """The plan without its brief, which the `task` command never reads."""
+    if not index.is_file():
+        raise PackError(f"index not found: {index}")
+    first = plan_lint.plan_files(index.resolve())[0]
+    text = _read_text(first, "index")
+    rows, problems = context_refs.parse_refs(text)
+    if problems:
+        raise PackError(problems[0])
+    base = plan_lint.PART_SUFFIX_RE.sub("", first.name).removesuffix(".md")
+    return Plan(base, first, text, tuple(rows), _ledger(text), _spec_text(first, text), None)
+
+
+def _brief_text(main_root: Path, base: str) -> str | None:
+    """A missing or unreadable brief costs its two sections, never the pack."""
+    path = main_root / ".superpowers" / "briefs" / f"{base}.md"
+    try:
+        return _read_text(path, "brief")
+    except PackError:
+        return None
+
+
+def load_plan(index: Path, main_root: Path) -> Plan:
+    plan = _load_index(index)
+    return plan._replace(brief_text=_brief_text(main_root, plan.base))
