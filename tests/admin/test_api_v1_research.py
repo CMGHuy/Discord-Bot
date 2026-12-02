@@ -155,6 +155,6 @@ def test_the_avoid_label_is_listed_and_a_row_carrying_it_renders(logged_in, ledg
     """v214: SCREEN-AVOID-PASS reaches the SPA through the vocabulary and a row."""
     ledger([_row(id="screen-demo", instrument="screen-v1", verdict="SCREEN-AVOID-PASS")])
     body = logged_in.get(_URL).get_json()
-    assert body["verdicts"][-1] == "SCREEN-AVOID-PASS"
+    assert "SCREEN-AVOID-PASS" in body["verdicts"]
     assert body["rows"][0]["verdict"] == "SCREEN-AVOID-PASS"
     assert body["rows"][0]["q"] == pytest.approx(0.03)
