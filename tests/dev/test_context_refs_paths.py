@@ -155,6 +155,31 @@ def test_a_symlink_inside_the_root_cannot_reach_a_denied_or_ignored_file(root, t
         _safe(root, "pkg/link.py")
 
 
+def _need_case_sensitive(folder: Path) -> None:
+    (folder / "case-probe").write_text("", encoding="utf-8")
+    if (folder / "CASE-PROBE").exists():
+        pytest.skip("the filesystem ignores case")
+
+
+def test_a_symlink_to_an_ignored_file_differing_only_by_case_is_refused(root, tmp_path):
+    _need_case_sensitive(tmp_path)
+    _write(root, ".gitignore", "pkg/a.py\n")
+    _write(root, "pkg/a.py")
+    _link(root / "pkg" / "A.py", root / "pkg" / "a.py")
+    with pytest.raises(RefsError, match="which no pack may read"):
+        _safe(root, "pkg/A.py")
+
+
+def test_a_linked_folder_to_an_ignored_one_differing_only_by_case_is_refused(root, tmp_path):
+    _need_case_sensitive(tmp_path)
+    _write(root, ".gitignore", "pkg/low/\n")
+    _write(root, "pkg/low/x.py")
+    _link(root / "pkg" / "LOW", root / "pkg" / "low", directory=True)
+    listed = context_refs.listed_files(root) | {"pkg/LOW/x.py"}
+    with pytest.raises(RefsError, match="which no pack may read"):
+        context_refs.safe_path(root, "pkg/LOW/x.py", listed)
+
+
 def test_decode():
     assert context_refs.decode("é\r\n".encode("utf-8")) == "é\r\n"
     assert context_refs.decode(b"\xef\xbb\xbfx") == "x"

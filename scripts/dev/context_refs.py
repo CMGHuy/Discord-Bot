@@ -225,6 +225,12 @@ def _denied(rel: str) -> bool:
             or "/".join(parts) in DENIED_FILES)
 
 
+def _through_link(base: Path, name: str) -> bool:
+    """True when the file or any folder on the way to it is a symlink."""
+    parts = name.split("/")
+    return any(base.joinpath(*parts[:count]).is_symlink() for count in range(1, len(parts) + 1))
+
+
 def safe_path(root: Path, rel: str, listed: frozenset[str]) -> Path:
     """The resolved file of a ref; RefsError when it is not one a pack may read."""
     name = normalise_path(rel)
@@ -237,7 +243,9 @@ def safe_path(root: Path, rel: str, listed: frozenset[str]) -> Path:
     if not target.is_relative_to(base):
         raise RefsError(f"`{name}` resolves outside the checkout")
     inner = target.relative_to(base).as_posix()
-    if inner.casefold() != name.casefold() and (_denied(inner) or inner not in listed):
+    # A difference of case alone is the disk's own spelling, unless a link made it.
+    redirected = inner != name and (inner.casefold() != name.casefold() or _through_link(base, name))
+    if redirected and (_denied(inner) or inner not in listed):
         raise RefsError(f"`{name}` links to `{inner}`, which no pack may read")
     if not target.is_file():
         raise RefsError(f"`{name}` is missing on disk")
