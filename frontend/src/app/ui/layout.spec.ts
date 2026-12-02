@@ -365,6 +365,8 @@ describe('sb-panel header: one height, one baseline (v179 §3.3, §3.4)', () => 
     const actions = ruleIn(PANEL, '.actions');
     expect(actions).toContain('flex: 1 1 auto');
     expect(actions).toContain('min-width: min(100%, 12rem)'); // a long title wraps the actions below it, never squeezes them
+    // an empty actions box is no box: its floor would otherwise wrap an empty second line under every title
+    expect(ruleIn(PANEL, '.actions:empty')).toContain('display: none');
     expect(actions).toContain('justify-content: flex-end');
   });
 

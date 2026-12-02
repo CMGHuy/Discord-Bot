@@ -60,6 +60,9 @@ h2 {
   align-items: baseline;
   gap: var(--space-8);
 }
+.actions:empty {
+  display: none;
+}
 .body {
   padding: var(--panel-pad);
 }
