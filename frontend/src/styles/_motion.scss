@@ -110,6 +110,8 @@ tr.att-halo > td { animation: sb-att-halo-cell var(--dur-glow) var(--ease-out) 3
   color: var(--att-color); font: 600 var(--text-chip)/1.5 var(--font-mono);
   font-variant-numeric: tabular-nums; white-space: nowrap; vertical-align: middle;
 }
+/* V253-14: on a list card the chip is its own line under the card's button (data-table compact rows). */
+li.att > .att-chip { margin: 0 var(--space-10) var(--space-8); }
 .att-dot:not(.att-halo) .att-chip::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 @keyframes sb-att-halo { from { box-shadow: 0 0 0 0 var(--att-color); } to { box-shadow: 0 0 0 10px transparent; } }
 @keyframes sb-att-halo-cell { from { box-shadow: inset 0 0 0 2px var(--att-color); } to { box-shadow: inset 0 0 0 2px transparent; } }
