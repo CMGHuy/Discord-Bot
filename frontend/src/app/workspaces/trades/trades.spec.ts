@@ -19,6 +19,7 @@ import { ConnectionStore } from '../../stores/connection.store';
 import { RouteTitleService } from '../../routing/route-title.service';
 import { PreferencesStore } from '../../stores/preferences.store';
 import { TradesStore } from '../../stores/trades.store';
+import { ATTENTION_STORAGE, AttentionService } from '../../ui/attention/attention.service';
 import { FakeLiveValues } from '../../testing/fake-live-values';
 import { LiveValuesStore } from '../../stores/live-values.store';
 import { isInline } from '../../ui/priority';
@@ -35,7 +36,10 @@ import { Role } from '../../api/models';
 import { SessionStore } from '../../stores/session.store';
 
 let role: Role = 'admin';
-beforeEach(() => { role = 'admin'; });
+/** V253-15: the seen-store. null = a first run (the default, so older tests see their first answer seeded, no cues). */
+let seenRaw: string | null = null;
+const seenStore = { getItem: () => seenRaw, setItem: (_k: string, v: string) => { seenRaw = v; } };
+beforeEach(() => { role = 'admin'; seenRaw = null; });
 function signInAs(as: Role): void {
   patchState(unprotected(TestBed.inject(SessionStore)), {
     status: 'authenticated', username: as === 'admin' ? 'admin' : 'viewer1', role: as,
@@ -70,6 +74,7 @@ describe('Trades rowKey', () => {
         provideHttpClient(), provideHttpClientTesting(),
         { provide: LiveValuesStore, useClass: FakeLiveValues },
         TradesStore,
+        { provide: ATTENTION_STORAGE, useValue: seenStore },
       ],
     });
     signInAs(role);
@@ -122,6 +127,7 @@ function render(footer?: FooterFixture): ComponentFixture<Trades> {
       provideHttpClientTesting(),
       { provide: LiveValuesStore, useClass: FakeLiveValues },
       TradesStore,
+      { provide: ATTENTION_STORAGE, useValue: seenStore },
       { provide: ConnectionStore, useValue: connectionStub },
       { provide: PreferencesStore, useValue: preferencesStub },
     ],
@@ -578,6 +584,7 @@ function renderPhone(items: TradeRow[]): ComponentFixture<Trades> {
       provideHttpClientTesting(),
       { provide: LiveValuesStore, useClass: FakeLiveValues },
       TradesStore,
+      { provide: ATTENTION_STORAGE, useValue: seenStore },
       { provide: ConnectionStore, useValue: connectionStub },
       { provide: PreferencesStore, useValue: preferencesStub },
       phoneViewport(),
@@ -1057,5 +1064,63 @@ describe('Trades on a phone - refresh error in the P&L cell (v248)', () => {
   it('a closed session with a current error shows none', () => {
     const fixture = renderPhone([phoneRow({ price_error_at: '2026-10-29T14:05:00Z' })]);
     expect(pnlCellText(fixture, { ...regular, session: 'closed' })).not.toContain('refresh failed');
+  });
+});
+
+describe('Trades attention cues (V253-15)', () => {
+  const active = (id: string, ticker = 'AAPL') =>
+    row({ id, ticker, status: 'ACTIVE', exit_price: null, current_price: 105, price_as_of: AT });
+  function mounted(): ComponentFixture<Trades> {
+    const fixture = render();
+    (fixture.componentInstance as unknown as { setDensity(d: 'full' | 'compact'): void }).setDensity('full');
+    return fixture;
+  }
+  function answer(fixture: ComponentFixture<Trades>, items: TradeRow[]): HTMLElement {
+    patchState(unprotected(TestBed.inject(TradesStore)), {
+      data: { items, total: items.length, page: 1, per_page: 50 }, query: { page: 1, per_page: 50 },
+    });
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('rings an unseen fill with its chip; a row click marks it seen and the ring drops', () => {
+    seenRaw = '[]';
+    const f = mounted();
+    const el = answer(f, [active('a')]);
+    const tr = el.querySelector<HTMLElement>('tbody tr.row')!;
+    expect([...tr.classList]).toEqual(expect.arrayContaining(['att', 'att-filled', 'att-ring']));
+    expect(tr.querySelector('.att-chip')!.textContent).toBe('FILLED');
+    tr.querySelector('td')!.click();
+    f.detectChanges();
+    expect(JSON.parse(seenRaw!)).toEqual(['filled:a']);
+    expect(el.querySelector('tbody tr.row')!.classList).not.toContain('att');
+  });
+
+  it('on a first run the first answer is history; a fill on a later answer is news', () => {
+    const f = mounted();
+    let el = answer(f, [active('a')]);
+    expect(el.querySelectorAll('tbody .att').length).toBe(0);
+    el = answer(f, [active('a'), active('b', 'MSFT')]);
+    const rows = el.querySelectorAll('tbody tr.row');
+    expect([rows[0].classList.contains('att'), rows[1].classList.contains('att-filled')]).toEqual([false, true]);
+  });
+
+  it('a close with no cue draws nothing (CLOSED, manual)', () => {
+    seenRaw = '[]';
+    const el = answer(mounted(), [row({ id: 'a', close_reason: 'manual' })]);
+    expect(el.querySelectorAll('tbody .att, tbody .att-chip').length).toBe(0);
+  });
+
+  it('puts MARKET CLOSED and the off-screen count in the page header', () => {
+    const f = mounted();
+    const el = answer(f, [active('a')]);
+    const header = () => el.querySelector('sb-page [page-actions]')!;
+    expect([header().querySelector('.market-chip'), header().querySelector('.att-count')]).toEqual([null, null]);
+    (TestBed.inject(LiveValuesStore) as unknown as FakeLiveValues).status.set({ session: 'closed', last_close_at: null,
+      stale_price_s: null, heartbeat: { beat_at: null, cadence_s: 15, stalled: false } } as never);
+    TestBed.inject(AttentionService).setOffscreen('filled:x', el.querySelector('.table-body sb-data-table')!);
+    f.detectChanges();
+    expect(header().querySelector('sb-market-chip')!.textContent!.trim()).toBe('MARKET CLOSED');
+    expect(header().querySelector('.att-count')!.textContent).toContain('1 new');
   });
 });
