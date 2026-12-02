@@ -86,8 +86,9 @@ export function barWidth(col: number): string {
  * The loading branch is a SHAPED skeleton, not a spinner: it occupies the
  * geometry the loaded content will, so nothing reflows at the moment the
  * reader starts reading. A spinner swapped for a table moves every element on
- * the page. `shape` picks the outline (a table by default, a panel, a
- * single figure, or a row of stat tiles); thin bars shimmer under a 3px top
+ * the page. `shape` (required, v253 §3) picks the outline — a table, a
+ * panel, a single figure or a row of stat tiles — and `size` its rows and
+ * cols or its tile count; thin bars shimmer under a 3px top
  * bar (sb-load-bar) to mark it as loading (spec v253 §3); under OS reduced
  * motion the bars rest as a static tint and the bar as a still strip
  * (styles/_motion.scss).
@@ -164,22 +165,15 @@ export class Async {
   readonly emptyHint = input<string | undefined>(undefined);
   /** 'HH:MM', or null when the data is fresh. */
   readonly staleAsOf = input<string | null>(null);
-  readonly skeletonRows = input(6);
-  readonly skeletonCols = input(4);
-  /** The placeholder's outline while loading (v168 §3 #4). */
-  readonly shape = input<SkeletonShape>('table');
-  /** The skeleton's size (v253 §3). A key left unset falls back to
-   *  skeletonRows / skeletonCols until V253-8 deletes them. */
+  /** The placeholder's outline while loading (v168 §3 #4). Required since
+   *  v253 §3: a call site says what it is loading, so no page inherits a
+   *  table skeleton over a chart. */
+  readonly shape = input.required<SkeletonShape>();
+  /** The skeleton's size (v253 §3): rows and cols for a table, n for tiles.
+   *  A key left unset takes the default (6 rows of 4 cells, 4 tiles). */
   readonly size = input<SkeletonSize>({});
 
-  protected readonly sized = computed(() => {
-    const size = this.size();
-    return skeletonSize(this.shape(), {
-      rows: size.rows ?? this.skeletonRows(),
-      cols: size.cols ?? this.skeletonCols(),
-      n: size.n,
-    });
-  });
+  protected readonly sized = computed(() => skeletonSize(this.shape(), this.size()));
   /** A short summary of what just changed, or null. Announced politely. */
   readonly announce = input<string | null>(null);
 
