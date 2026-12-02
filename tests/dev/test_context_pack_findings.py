@@ -163,6 +163,33 @@ def test_an_unusable_reference_keeps_the_quoted_note(root, line, reason):
     assert section.pointer == ""
 
 
+def test_a_reference_the_system_refuses_keeps_the_quoted_note(root, monkeypatch):
+    real = Path.is_file
+
+    def is_file(path):
+        if path.name == "long.py":
+            raise OSError(36, "File name too long")
+        return real(path)
+
+    _findings(root, "2", "pkg/long.py::x — prose", "pkg/a.py::two — returns 2")
+    monkeypatch.setattr(Path, "is_file", is_file)
+    refused, fine = _sections(root, "1")
+    assert refused.body.startswith(f"{NOTE}\n\n> pkg/long.py::x — prose\n\nReference not resolved: ")
+    assert refused.body.endswith("pkg/long.py::x -- File name too long")
+    assert refused.pointer == ""
+    assert "def two" in fine.body
+
+
+def test_findings_come_from_the_main_root_and_excerpts_from_the_root(root, tmp_path_factory):
+    main_root = tmp_path_factory.mktemp("main")
+    _findings(main_root, "2", "pkg/a.py::two — returns 2")
+    _write(main_root, "pkg/a.py", "def two():\n    return 'main'\n")
+    plan = context_pack.load_plan(root / f"docs/superpowers/plans/{BASE}_0-index.md", root)
+    (section,) = context_pack.findings_sections(plan, "1", root, main_root)
+    assert "return 2" in section.body
+    assert "'main'" not in section.body
+
+
 @pytest.mark.parametrize("rel", [".superpowers/x.py", ".env", "data/x.py"])
 def test_a_finding_cannot_pull_a_denied_or_ignored_file(root, rel):
     _write(root, rel, "def secret(): pass  # TOP\n")
