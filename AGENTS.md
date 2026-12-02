@@ -388,7 +388,9 @@ exist), `task-implementer` then `task-reviewer` (one plan task each: `task_hando
 `plan-briefer` (a spec's code context into
 `.superpowers/briefs/<plan base>.md` first), `plan-writer` (specs and plans are written at the `opus` tier only; a plan from a
 spec and that brief: `mode=index` (index and task ledger) first,
-then one `mode=part <N>` per part, one at a time here, each appending task by
+then, per part, `context_pack.py part <index> <N>` and one `mode=part <N>` given
+that pack and the index (no pack: spec, index and brief, and log `CTX-FALLBACK
+<plan> <N>: <reason>`), one at a time here, each appending task by
 task to disk; at most 2 plans in progress per session; a plan cut off
 mid-write resumes from its first missing task, never skipped or restarted. The
 SessionStart hook prints `PLAN WIP` for such a plan: resume it before new work.

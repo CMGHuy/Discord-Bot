@@ -356,14 +356,20 @@ in parts, two at a time, to disk as it goes:
    `.superpowers/briefs/<plan base>.md`. Exploration was most of the old
    cost — 50–390 one-line Opus turns per run, each re-reading a growing
    context, repeated by every part writer. On Sonnet, once, it is one file
-   every writer reads. The brief is gitignored but in the shared working
+   the index author and every pack read. The brief is gitignored but in the shared working
    tree, so a resuming session or account reuses it (re-brief if missing).
 1. Dispatch `plan-writer` with `mode=index`, the spec path and the brief path. It writes the
    index first (header, constraints, parallelisation, Context refs, a task ledger fixing
    every cross-task file and contract). A single-file plan (≤ ~1300 lines)
    comes back `DONE` from this one run.
-2. On `PARTS`, dispatch one `plan-writer` per part with `mode=part <N>`, the
-   spec, index and brief paths — **at most 2 part writers at once**: two in
+2. On `PARTS`, run `python scripts/dev/context_pack.py part <index> <suffix>`
+   for both parts of the pair before dispatching either (it prints the pack
+   path; rebuild it before a re-dispatch). Then dispatch one `plan-writer` per
+   part with `mode=part <N>`,
+   its pack path and the index path. On exit 2 or 3, or a plan without Context
+   refs, dispatch with the spec, index and brief paths instead and log
+   `CTX-FALLBACK <plan> <part>: <reason>` in `.superpowers/sdd/progress.md`.
+   Dispatch **at most 2 part writers at once**: two in
    one message, the next pair only when both have returned (a part that
    returns `BLOCKED:` frees its slot). This is the standing exception to
    serial dispatch, and it stops at two: four Opus writers at once drain the
@@ -388,7 +394,9 @@ in parts, two at a time, to disk as it goes:
 
 Every writer appends one task per tool call, so the files fill visibly; a
 part that finds a wrong shared contract returns `BLOCKED:` instead of
-diverging from the ledger.
+diverging from the ledger. A part writer appends one line to
+`.superpowers/ctx/<plan base>/findings/part-<N>.md` for each thing its pack
+lacked; later packs quote those lines, and each one marks a gap in the refs.
 
 **Never more than 2 plans being written at once in one session.** A plan
 counts from its `mode=index` dispatch until all its parts are committed; a
