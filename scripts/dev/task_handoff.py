@@ -42,10 +42,16 @@ def _lines(text: str) -> list[str]:
     return text.replace("\r\n", "\n").split("\n")
 
 
+def _scan_fences(lines: list[str]) -> tuple[list[bool], bool]:
+    """(per line: opens, sits in or closes a fence; True when the last fence never closes)."""
+    state = {"fence": None}
+    fenced = [plan_lint.update_fence(line, state) for line in lines]
+    return fenced, state["fence"] is not None
+
+
 def _fenced(lines: list[str]) -> list[bool]:
     """Per line: True while it opens, sits in or closes a fenced block."""
-    state = {"fence": None}
-    return [plan_lint.update_fence(line, state) for line in lines]
+    return _scan_fences(lines)[0]
 
 
 def _starts(lines: list[str], fenced: list[bool], task_id: str) -> list[int]:
@@ -318,11 +324,33 @@ def main_checkout(start: Path) -> Path:
     return common.resolve().parent
 
 
+def section_bounds(lines: list[str], name: str) -> tuple[int, int] | None:
+    """0-based [start, end) of `## <name>`, heading included; None when absent or a fence never closes."""
+    fenced, unclosed = _scan_fences(lines)
+    if unclosed:
+        return None
+    heads = [i for i, line in enumerate(lines) if not fenced[i] and line.startswith("## ")]
+    start = next((i for i in heads if lines[i].rstrip() == f"## {name}"), None)
+    if start is None:
+        return None
+    return start, next((i for i in heads if i > start), len(lines))
+
+
+def slot_open(text: str, section: str, marker: str) -> bool:
+    """True when the section's own body is the marker line and nothing else."""
+    lines = _lines(text)
+    bounds = section_bounds(lines, section)
+    if bounds is None:
+        return False
+    body = [line.strip() for line in lines[bounds[0] + 1:bounds[1]] if line.strip()]
+    return body == [marker]
+
+
 def _refuse_filled(target: Path) -> None:
+    """Only an open Preflight may be overwritten; the Code slot is filled by script."""
     if not target.exists():
         return
-    text = target.read_text(encoding="utf-8")
-    if PREFLIGHT_SLOT not in text or CODE_SLOT not in text:
+    if not slot_open(target.read_text(encoding="utf-8"), "Preflight", PREFLIGHT_SLOT):
         raise HandoffError(f"{target} is already filled by /task-brief; delete it to regenerate")
 
 
