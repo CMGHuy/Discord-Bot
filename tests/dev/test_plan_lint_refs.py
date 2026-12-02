@@ -146,6 +146,32 @@ def test_a_failed_import_leaves_every_other_check_running(repo, tmp_path, module
     assert "Edge 'vibes'" in out and "2 problem(s)" in out
 
 
+_STUB = ("def parse_refs(text):\n    return [], []\n"
+         "def check_grammar(head, ids):\n    {grammar}\n"
+         "def check_resolution(rows, root, spec):\n    {resolution}\n")
+_OK = "return ['context refs: kept']"
+_BOOM = "raise RuntimeError('boom')"
+
+
+@pytest.mark.parametrize(("grammar", "resolution", "kept", "count"), [
+    (_BOOM, _OK, "context refs: kept", 3),
+    (_OK, _BOOM, "context refs: kept", 3),
+    (_BOOM, _BOOM, "", 3),
+])
+def test_a_check_that_raises_is_one_problem_line(repo, tmp_path, grammar, resolution, kept, count):
+    alone = tmp_path / "alone"
+    alone.mkdir()
+    script = alone / "plan_lint.py"
+    shutil.copy(SCRIPT, script)
+    (alone / "context_refs.py").write_text(
+        _STUB.format(grammar=grammar, resolution=resolution), encoding="utf-8")
+    text = (HEAD + _refs(*GOOD) + TASKS).replace("**Edge:** none (integrity)", "**Edge:** vibes")
+    code, out = _run("--resolve-refs", _plan(repo, text), script=script)
+    assert code == 1
+    assert "context refs: check failed: RuntimeError: boom" in out
+    assert "Edge 'vibes'" in out and kept in out and f"{count} problem(s)" in out
+
+
 @pytest.mark.parametrize("args", [(), ("--resolve-refs",), ("nope.md",), ("a.md", "b.md")])
 def test_usage_names_the_flag(args):
     code, out = _run(*args)
