@@ -4,7 +4,9 @@
 
 The handoff carries the task text verbatim, numbered deliverables D1..Dn
 derived from the task's **Files:** clause and `- [ ]` steps, the environment
-facts implementers used to probe for, and two slots /task-brief fills.
+facts implementers used to probe for, a Preflight slot /task-brief fills, and
+the Code excerpts context_pack.py cuts from the worktree. When it cannot, Code
+keeps its slot and a `CTX-FALLBACK <plan> <id>: <reason>` line comes first.
 Prints the handoff's absolute path as its last line. Exit code 2, with a
 one-line reason, when the task is missing, duplicated, or yields no
 deliverables.
@@ -441,20 +443,27 @@ def code_body(index: Path, task_id: str, worktree: Path) -> tuple[str, str]:
     return body or CODE_SLOT, _one_line(reason)
 
 
-def build_handoff(plan: Path, task_id: str, worktree: Path, attribution: str) -> Path:
-    """Locate, derive, render and write one task's handoff; returns its path."""
+class Built(NamedTuple):
+    path: Path
+    fallback: str    # why Code kept its slot, or ""
+
+
+def build_handoff(plan: Path, task_id: str, worktree: Path, attribution: str) -> Built:
+    """Locate, derive, render and write one task's handoff."""
     if not plan.is_file():
         raise HandoffError(f"plan file not found: {plan}")
-    _, section = find_task(plan_lint.plan_files(plan.resolve()), task_id)
+    files = plan_lint.plan_files(plan.resolve())
+    _, section = find_task(files, task_id)
     deliverables = derive_deliverables(section, task_id)
     paths = [path for _, path in files_paths(section)]
     branch = _git(worktree, "rev-parse", "--abbrev-ref", "HEAD")
     environment = environment_block(worktree.resolve(), branch, paths, attribution)
     target = handoff_path(main_checkout(worktree), plan, task_id)
     _refuse_filled(target)
+    code, fallback = code_body(files[0], task_id, worktree.resolve())
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(render_handoff(section, deliverables, environment), encoding="utf-8")
-    return target
+    target.write_text(render_handoff(section, deliverables, environment, code), encoding="utf-8")
+    return Built(target, fallback)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -469,11 +478,13 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
-        target = build_handoff(args.plan, args.task_id, args.worktree, args.attribution)
+        built = build_handoff(args.plan, args.task_id, args.worktree, args.attribution)
     except HandoffError as exc:
         print(f"task_handoff: {exc}")
         return 2
-    print(target.resolve())
+    if built.fallback:
+        print(f"CTX-FALLBACK {plan_base(args.plan)} {args.task_id}: {built.fallback}")
+    print(built.path.resolve())
     return 0
 
 

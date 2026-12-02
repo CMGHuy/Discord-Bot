@@ -78,12 +78,16 @@ def test_cli_writes_the_handoff_and_prints_its_path_last(checkout, capsys):
     main, wt, part = checkout
     code, out = _run(part, "V198-1", wt, capsys)
     assert code == 0
-    assert Path(out.splitlines()[-1]) == _target(main)
+    fallback, path = out.splitlines()
+    prefix = f"CTX-FALLBACK {PLAN_BASE} V198-1: "
+    assert fallback.startswith(prefix) and len(fallback) > len(prefix)
+    assert Path(path) == _target(main)
     text = _target(main).read_text(encoding="utf-8")
     assert text.startswith("# Handoff: Task V198-1\n")
     assert "`feat`" in text and ATTRIBUTION in text
     assert "- D1 Modify `swingbot/core/edge/portfolio_state.py`" in text
-    assert task_handoff.PREFLIGHT_SLOT in text and task_handoff.CODE_SLOT in text
+    assert task_handoff.slot_open(text, "Preflight", task_handoff.PREFLIGHT_SLOT)
+    assert task_handoff.slot_open(text, "Code", task_handoff.CODE_SLOT)
     assert not (wt / ".superpowers").exists()
 
 

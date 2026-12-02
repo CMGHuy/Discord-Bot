@@ -4,6 +4,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -127,3 +128,117 @@ def test_the_reason_is_one_short_ascii_line(fake, tmp_path):
     fake(f"sys.stderr.buffer.write({message.encode('utf-8')!r})\nsys.exit(2)\n")
     reason = _body(tmp_path)[1]
     assert reason.isascii() and "\n" not in reason and len(reason) <= 200
+
+
+BASE = "2026-12-01-v300-demo"
+INDEX = f"""\
+# v300 Demo
+
+**Bump:** none
+**Edge:** none (integrity)
+**Spec:** [spec](../specs/{BASE}-design.md)
+
+## Global Constraints
+
+- None.
+
+## Context refs
+
+{FENCE}text
+V300-1 | part: 1 | code: pkg/mod.py::build | spec: - | needs: -
+{FENCE}
+
+## @LEDGER@
+
+| Id | Title |
+|---|---|
+| V300-1 | one |
+""".replace("@LEDGER@", "Task ledger")
+PART = ("# Part\n\n### Task V300-1: t\n**Model:** sonnet\n\n"
+        "**Files:** Modify `pkg/mod.py`.\n\n- [ ] Change it.\n")
+
+
+def _git(*args) -> None:
+    subprocess.run(["git", *map(str, args)], capture_output=True, text=True, check=True)
+
+
+@pytest.fixture
+def checkout(tmp_path):
+    """(main checkout, linked worktree, plan part file) of a committed demo plan."""
+    main = tmp_path / "main"
+    plans = main / "docs" / "superpowers" / "plans"
+    _write(main / "pkg" / "mod.py", "def build():\n    return 1\n")
+    _write(main / "docs" / "superpowers" / "specs" / f"{BASE}-design.md", "# Spec\n\n## Why\n\nx\n")
+    _write(plans / f"{BASE}_0-index.md", INDEX)
+    part = _write(plans / f"{BASE}_1-one.md", PART)
+    _git("-C", main, "init", "-q")
+    _git("-C", main, "add", "-A")
+    _git("-C", main, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "init")
+    _git("-C", main, "worktree", "add", "-q", "-b", "feat", tmp_path / "wt")
+    return main, tmp_path / "wt", part
+
+
+def _main(part: Path, wt: Path, capsys) -> tuple[int, list[str]]:
+    code = task_handoff.main([str(part), "V300-1", "--worktree", str(wt), "--attribution", "A"])
+    return code, capsys.readouterr().out.splitlines()
+
+
+def _target(main: Path) -> Path:
+    return main.resolve() / ".superpowers" / "sdd" / BASE / "task-V300-1-handoff.md"
+
+
+def test_cli_fills_code_and_prints_only_the_path(checkout, fake, capsys):
+    main, wt, part = checkout
+    fake(_emit(EXCERPT.encode("utf-8")))
+    code, out = _main(part, wt, capsys)
+    assert code == 0 and out == [str(_target(main))]
+    text = _target(main).read_text(encoding="utf-8")
+    assert text.endswith(f"## Code\n\n{EXCERPT}")
+    assert task_handoff.slot_open(text, "Preflight", task_handoff.PREFLIGHT_SLOT)
+    assert task_handoff.CODE_SLOT not in text
+
+
+def test_cli_passes_the_index_even_when_given_a_part(checkout, fake, capsys):
+    main, wt, part = checkout
+    fake("print('- ' + sys.argv[2].replace(chr(92), '/'))\n")
+    _main(part, wt, capsys)
+    assert f"plans/{BASE}_0-index.md" in _target(main).read_text(encoding="utf-8")
+
+
+def test_cli_prints_the_fallback_before_the_path(checkout, fake, capsys):
+    main, wt, part = checkout
+    fake("print('context_pack: no row', file=sys.stderr)\nsys.exit(2)\n")
+    code, out = _main(part, wt, capsys)
+    assert code == 0
+    assert out == [f"CTX-FALLBACK {BASE} V300-1: no row", str(_target(main))]
+    text = _target(main).read_text(encoding="utf-8")
+    assert task_handoff.slot_open(text, "Code", task_handoff.CODE_SLOT)
+
+
+def test_cli_regenerates_a_handoff_whose_code_the_script_filled(checkout, fake, capsys):
+    main, wt, part = checkout
+    fake(_emit(EXCERPT.encode("utf-8")))
+    assert _main(part, wt, capsys)[0] == 0
+    fake(_emit(b"- newer\n"))
+    assert _main(part, wt, capsys)[0] == 0
+    assert _target(main).read_text(encoding="utf-8").endswith("## Code\n\n- newer\n")
+
+
+def test_a_filled_preflight_is_refused_before_the_child_runs(checkout, fake, tmp_path, capsys):
+    main, wt, part = checkout
+    ran = tmp_path / "ran.txt"
+    fake(f"open({str(ran)!r}, 'w').close()\n")
+    _write(_target(main), "# Handoff: Task V300-1\n\n## Preflight\n\nfilled\n")
+    assert _main(part, wt, capsys)[0] == 2
+    assert not ran.exists()
+
+
+def test_the_real_context_pack_fills_code_from_the_worktree(checkout, capsys):
+    main, wt, part = checkout
+    (wt / "pkg" / "mod.py").write_text("X = 1\n\n\ndef build():\n    return 'worktree'\n", encoding="utf-8")
+    code, out = _main(part, wt, capsys)
+    assert code == 0 and out == [str(_target(main))]
+    text = _target(main).read_text(encoding="utf-8")
+    assert "pkg/mod.py:4-5 (blob " in text and "return 'worktree'" in text
+    start, _ = task_handoff.section_bounds(text.split("\n"), "Code")
+    assert f"- Code starts at line {start + 1}\n" in text
