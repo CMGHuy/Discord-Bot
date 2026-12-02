@@ -16,10 +16,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import sys
+from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Iterator, Mapping, NamedTuple, Sequence
+from typing import Iterable, Iterator, Mapping, NamedTuple, Sequence
 
 # scripts/dev is sys.path[0] when run directly, but not when a test loads this
 # file via spec_from_file_location (same reason as agent_cost.py).
@@ -288,3 +290,84 @@ def fix_round_tasks(runs: Sequence[Run]) -> dict[str, set[str]]:
         if run.task and run.outcomes.findings:
             tasks.setdefault(run.plan, set()).add(run.task)
     return tasks
+
+
+CACHE_VERSION = 1  # raise it whenever Run or any definition behind it changes
+
+
+def project_roots(config_root: Path, slug: str) -> list[Path]:
+    """projects/<slug> and projects/<slug>--claude-worktrees-*, those that exist."""
+    projects = config_root / "projects"
+    found = [projects / slug, *sorted(projects.glob(f"{slug}--claude-worktrees-*"))]
+    return [path for path in found if path.is_dir()]
+
+
+def _to_json(run: Run) -> str:
+    return json.dumps(run._replace(delivered=sorted(run.delivered))._asdict())
+
+
+def _from_json(text: str) -> Run:
+    data = json.loads(text)
+    lookups = tuple(Lookup(tuple((key, size) for key, size in lines), total)
+                    for lines, total in data["lookups"])
+    return Run(**{**data, "lookups": lookups, "delivered": frozenset(data["delivered"]),
+                  "outcomes": Outcomes(*data["outcomes"])})
+
+
+def _cache_file(cache: Path, run: agent_cost.RunFile, stat: os.stat_result) -> Path:
+    parts = (CACHE_VERSION, run.path, run.agent, stat.st_size, stat.st_mtime_ns)
+    name = hashlib.blake2b("|".join(map(str, parts)).encode("utf-8"), digest_size=16).hexdigest()
+    return cache / f"{name}.json"
+
+
+def _cached(target: Path) -> Run | None:
+    try:
+        return _from_json(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _read_cached(run: agent_cost.RunFile, stat: os.stat_result, cache: Path | None) -> Run:
+    """read_run, stored on disk the moment it is done; a restart skips it."""
+    if cache is None:
+        return read_run(run)
+    target = _cache_file(cache, run, stat)
+    found = _cached(target)
+    if found is None:
+        found = read_run(run)
+        cache.mkdir(parents=True, exist_ok=True)
+        partial = target.with_suffix(".tmp")
+        partial.write_text(_to_json(found), encoding="utf-8")
+        partial.replace(target)
+    return found
+
+
+def _before(stat: os.stat_result, since: date | None) -> bool:
+    """Last written before the window opens, so the run cannot have started inside it."""
+    return since is not None and datetime.fromtimestamp(stat.st_mtime, timezone.utc).date() < since
+
+
+def _candidates(config_roots: Iterable[Path], slug: str,
+                since: date | None) -> list[tuple[agent_cost.RunFile, os.stat_result]]:
+    files = [run for root in config_roots for project in project_roots(root, slug)
+             for run in agent_cost.find_runs(project)]
+    stated = [(run, run.path.stat()) for run in files]
+    return [(run, stat) for run, stat in stated if not _before(stat, since)]
+
+
+def load_runs(config_roots: Sequence[Path], slug: str, since: date | None, until: date | None,
+              cache: Path | None) -> list[Run]:
+    """Every run of the window, once per run id, with percent progress on stderr."""
+    files = _candidates(config_roots, slug, since)
+    found: dict[str, Run] = {}
+    shown = -1
+    for done, (file, stat) in enumerate(files, start=1):
+        if file.path.stem not in found:
+            run = _read_cached(file, stat, cache)
+            if agent_cost._in_window(run.started, since, until):
+                found[run.run_id] = run
+        percent = done * 100 // len(files)
+        if percent // 5 != shown:
+            shown = percent // 5
+            print(f"shared_lookups: {percent}% ({done}/{len(files)})", file=sys.stderr, flush=True)
+    return list(found.values())
