@@ -1,3 +1,5 @@
+@use 'sb' as *;
+
 :host {
   display: grid;
   gap: var(--space-14);
@@ -31,6 +33,12 @@ code {
   display: block;
   padding: var(--space-10) var(--space-14);
   border-bottom: 1px solid var(--border);
+}
+/* v252 §2.1 -- sb-panel-header now rules itself. Here the host already does,
+   across its own padding, so the inner rule and its margin drop. */
+:host ::ng-deep .flush-head > header {
+  margin-bottom: 0;
+  border-bottom: 0;
 }
 sb-panel .section-help {
   padding: 0 var(--space-14);
@@ -101,4 +109,20 @@ sb-panel .section-help {
 .proposal .muted {
   display: block;
   margin: var(--space-8) 0;
+}
+
+/* v252 §2.1 -- a phone's flush body has a 12px gutter, which these blocks'
+   own 14px would stack on. The header (with its rule) and the log (with its
+   fill) run across the gutter and keep their text at 12px; the rest sits on
+   the gutter. Last, so it wins over the rules above. */
+@include phone {
+  .flush-head,
+  .log {
+    margin-inline: calc(-1 * var(--space-12));
+    padding-inline: var(--space-12);
+  }
+  .jobhead,
+  .flush-head ~ .section-help {
+    padding-inline: 0;
+  }
 }
