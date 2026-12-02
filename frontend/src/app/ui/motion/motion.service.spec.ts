@@ -1,170 +1,154 @@
-import { provideZonelessChangeDetection, signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-import { PreferencesStore } from '../../stores/preferences.store';
-import { ViewportService } from '../breakpoints';
-import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
+import { provideZonelessChangeDetection } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, describe, expect, it } from 'vitest';
+
 import {
-  MOTION_MODES,
-  MOTION_PREF_KEY,
+  MOTION_FIXED,
+  MOTION_TEST_DEFAULT_KEY,
   MotionService,
-  MotionState,
-  defaultMotion,
-  parseMotion,
+  REDUCED_MOTION_QUERY,
   provideMotion,
 } from './motion.service';
 
-type Prefs = Record<string, unknown>;
+type Listener = (event: { matches: boolean }) => void;
 
-/** A stand-in for the signal store: the three members MotionService reads. */
-function fakePreferences(loaded: boolean, values: Prefs = {}) {
-  const isLoaded = signal(loaded);
-  const current = signal<Prefs>(values);
-  const update = vi.fn((mutate: (prefs: Prefs) => Prefs) => current.update(mutate));
-  return { isLoaded, current, update, store: { isLoaded, values: current, update } };
+/** A controllable matchMedia: the shared polyfill never evaluates a query,
+ *  so a spec that needs `matches` or a change event installs this. */
+function installFakeMedia(initial: boolean | null) {
+  let current = initial ?? false;
+  const fake = {
+    queries: [] as string[],
+    listeners: new Set<Listener>(),
+    flip(matches: boolean) {
+      current = matches;
+      for (const listener of [...fake.listeners]) listener({ matches });
+    },
+  };
+  window.matchMedia = (initial === null ? undefined : ((query: string) => {
+    fake.queries.push(query);
+    return {
+      media: query,
+      get matches() { return current; },
+      onchange: null,
+      addEventListener: (_type: string, fn: Listener) => fake.listeners.add(fn),
+      removeEventListener: (_type: string, fn: Listener) => fake.listeners.delete(fn),
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => true,
+    } as unknown as MediaQueryList;
+  })) as typeof window.matchMedia;
+  return fake;
 }
 
-/** `phone` stands in for ViewportService.isPhone (below 640px); a signal lets a spec resize. */
-function live(fake: ReturnType<typeof fakePreferences>, phone = signal(false)): MotionService {
-  TestBed.configureTestingModule({
-    providers: [
-      provideZonelessChangeDetection(),
-      provideMotion('live'),
-      { provide: PreferencesStore, useValue: fake.store },
-      { provide: ViewportService, useValue: { isPhone: phone } },
-    ],
-  });
+const realMatchMedia = window.matchMedia;
+afterEach(() => {
+  window.matchMedia = realMatchMedia;
+  (globalThis as Record<string, unknown>)[MOTION_TEST_DEFAULT_KEY] = false;
+});
+
+function service(...providers: unknown[]): MotionService {
+  TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), ...(providers as never[])] });
   return TestBed.inject(MotionService);
 }
 
-function fixed(mode: MotionState): MotionService {
-  TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion(mode)] });
-  return TestBed.inject(MotionService);
-}
-
-describe('parseMotion', () => {
-  it('accepts the three modes', () => {
-    for (const mode of MOTION_MODES) expect(parseMotion(mode)).toBe(mode);
+describe('MotionService.animate (spec v253 §1.1)', () => {
+  it('is false in every spec that does not ask: the global test default', () => {
+    expect((globalThis as Record<string, unknown>)[MOTION_TEST_DEFAULT_KEY]).toBe(false);
+    const motion = service();
+    expect(TestBed.inject(MOTION_FIXED)).toBe(false);
+    expect(motion.animate()).toBe(false);
   });
 
-  it('falls back to on for anything else (validated, not trusted)', () => {
-    for (const junk of [undefined, null, '', 'pending', 'fast', 'ON', 42, {}]) {
-      expect(parseMotion(junk), String(junk)).toBe('on');
-    }
-  });
-});
-
-describe('defaultMotion', () => {
-  it('is off on a phone and on everywhere else', () => {
-    expect(defaultMotion(true)).toBe('off');
-    expect(defaultMotion(false)).toBe('on');
-  });
-});
-
-describe('MotionService, live (spec v168 §1)', () => {
-  afterEach(() => vi.restoreAllMocks());
-
-  it('is pending until preferences load, so a cold load plays nothing', () => {
-    const fake = fakePreferences(false);
-    const motion = live(fake);
-    expect(motion.mode()).toBe('pending');
-    fake.isLoaded.set(true);
-    expect(motion.mode()).toBe('on');
+  it('provideMotion(true) and provideMotion(false) pin it without asking the browser', () => {
+    const fake = installFakeMedia(true);
+    expect(service(provideMotion(true)).animate()).toBe(true);
+    TestBed.resetTestingModule();
+    expect(service(provideMotion(false)).animate()).toBe(false);
+    expect(fake.queries).toEqual([]);
   });
 
-  it('defaults to on when nothing is stored (tablet and desktop)', () => {
-    expect(live(fakePreferences(true)).mode()).toBe('on');
+  it("'live' animates when the OS does not ask for reduced motion", () => {
+    const fake = installFakeMedia(false);
+    expect(service(provideMotion('live')).animate()).toBe(true);
+    expect(fake.queries).toEqual([REDUCED_MOTION_QUERY]);
   });
 
-  it('defaults to off on a phone when nothing is stored', () => {
-    expect(live(fakePreferences(true), signal(true)).mode()).toBe('off');
+  it("'live' stops when the OS asks for reduced motion", () => {
+    installFakeMedia(true);
+    expect(service(provideMotion('live')).animate()).toBe(false);
   });
 
-  it('a stored on wins on a phone too', () => {
-    expect(live(fakePreferences(true, { [MOTION_PREF_KEY]: 'on' }), signal(true)).mode()).toBe('on');
+  it('follows a change of the OS setting while running, both ways', () => {
+    const fake = installFakeMedia(false);
+    const motion = service(provideMotion('live'));
+    fake.flip(true);
+    expect(motion.animate()).toBe(false);
+    fake.flip(false);
+    expect(motion.animate()).toBe(true);
   });
 
-  it('a stored reduced wins on a phone too', () => {
-    expect(live(fakePreferences(true, { [MOTION_PREF_KEY]: 'reduced' }), signal(true)).mode()).toBe('reduced');
+  it('stops listening when its injector is destroyed', () => {
+    const fake = installFakeMedia(false);
+    service(provideMotion('live'));
+    expect(fake.listeners.size).toBe(1);
+    TestBed.resetTestingModule();
+    expect(fake.listeners.size).toBe(0);
   });
 
-  it('a stored off stays off on a tablet or desktop', () => {
-    expect(live(fakePreferences(true, { [MOTION_PREF_KEY]: 'off' })).mode()).toBe('off');
+  it('animates when the browser has no matchMedia at all', () => {
+    installFakeMedia(null);
+    expect(service(provideMotion('live')).animate()).toBe(true);
   });
 
-  it('the unchosen default follows the viewport when it crosses the phone breakpoint', () => {
-    const phone = signal(true);
-    const motion = live(fakePreferences(true), phone);
-    expect(motion.mode()).toBe('off');
-    phone.set(false);
-    expect(motion.mode()).toBe('on');
+  it('ignores a non-boolean test default (a stale mode string) and follows the browser', () => {
+    (globalThis as Record<string, unknown>)[MOTION_TEST_DEFAULT_KEY] = 'off';
+    installFakeMedia(false);
+    expect(service().animate()).toBe(true);
   });
 
-  it('an unknown stored value falls back to the device default', () => {
-    expect(live(fakePreferences(true, { [MOTION_PREF_KEY]: 'sparkly' }), signal(true)).mode()).toBe('off');
-  });
-
-  it('restores a persisted value', () => {
-    expect(live(fakePreferences(true, { [MOTION_PREF_KEY]: 'reduced' })).mode()).toBe('reduced');
-  });
-
-  it('restores off', () => {
-    expect(live(fakePreferences(true, { 'shell.motion': 'off' })).mode()).toBe('off');
-  });
-
-  it('falls back to on for an unknown stored value', () => {
-    expect(live(fakePreferences(true, { 'shell.motion': 'sparkly' })).mode()).toBe('on');
-  });
-
-  it('persists a choice through PreferencesStore under shell.motion, keeping other keys', () => {
-    const fake = fakePreferences(true, { 'shell.zoom': 110 });
-    const motion = live(fake);
-    motion.set('off');
-    expect(fake.update).toHaveBeenCalledTimes(1);
-    expect(fake.current()).toEqual({ 'shell.zoom': 110, 'shell.motion': 'off' });
-    expect(motion.mode()).toBe('off');
-  });
-
-  it('never consults the OS reduced-motion setting (spec D2)', () => {
-    installMatchMediaPolyfill();
-    const spy = vi.spyOn(window, 'matchMedia');
-    const fake = fakePreferences(false);
-    const motion = live(fake);
-    motion.mode();
-    fake.isLoaded.set(true);
-    motion.mode();
-    motion.full();
-    motion.active();
-    motion.set('reduced');
-    motion.mode();
-    expect(spy).not.toHaveBeenCalled();
+  it('test-setup sets the same key to false', () => {
+    const setup = readFileSync(join(process.cwd(), 'src/test-setup.ts'), 'utf8');
+    expect(setup).toContain(`['${MOTION_TEST_DEFAULT_KEY}'] = false;`);
   });
 });
 
-describe('MotionService, fixed', () => {
-  it('derives full and active from the mode', () => {
-    const table: [MotionState, boolean, boolean][] = [
-      ['on', true, true],
-      ['reduced', false, true],
-      ['off', false, false],
-      ['pending', false, false],
-    ];
-    for (const [mode, full, active] of table) {
-      TestBed.resetTestingModule();
-      const motion = fixed(mode);
-      expect([motion.mode(), motion.full(), motion.active()], mode).toEqual([mode, full, active]);
-    }
+describe('the Motion switch is gone from source (spec v253 Tests)', () => {
+  const walk = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) return walk(path);
+      return /\.(ts|html)$/.test(entry.name) ? [path] : [];
+    });
+  const root = join(process.cwd(), 'src');
+  const all = walk(join(root, 'app'));
+  // Specs may name the old API in their own negative regexes (V253-3's do).
+  const sources = all.filter((path) => !path.endsWith('.spec.ts'));
+  const specs = all.filter((path) => path.endsWith('.spec.ts') && !path.endsWith('motion.service.spec.ts'));
+  const hits = (files: string[], pattern: RegExp) =>
+    files.filter((path) => pattern.test(readFileSync(path, 'utf8'))).map((path) => path.slice(root.length + 1));
+
+  const SOURCE_FORBIDDEN: [string, RegExp][] = [
+    ['mode()/full()/active()/set() on the service', /\bmotion\.(mode|full|active|set)\(/],
+    ['the MotionMode / MotionState types', /\bMotion(Mode|State)\b/],
+    ['the stored-preference helpers', /\b(MOTION_PREF_KEY|MOTION_MODES|parseMotion|defaultMotion)\b/],
+  ];
+  const SPEC_FORBIDDEN: [string, RegExp][] = [
+    ['a mode string passed to provideMotion', /provideMotion\('(on|off|reduced|pending)'\)/],
+    ['an import of MotionMode / MotionState', /import \{[^}]*\bMotion(Mode|State)\b[^}]*\} from/],
+  ];
+
+  it('walks a real tree', () => {
+    expect(sources.length).toBeGreaterThan(300);
+    expect(specs.length).toBeGreaterThan(300);
   });
 
-  it('needs no PreferencesStore (and so no HttpClient), and set() stays local', () => {
-    const motion = fixed('on');
-    motion.set('reduced');
-    expect(motion.mode()).toBe('reduced');
-  });
-
-  it('is off for every spec that does not ask (the global test default)', () => {
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
-    expect(TestBed.inject(MotionService).mode()).toBe('off');
-  });
+  for (const [what, pattern] of SOURCE_FORBIDDEN) {
+    it(`no source names ${what}`, () => expect(hits(sources, pattern)).toEqual([]));
+  }
+  for (const [what, pattern] of SPEC_FORBIDDEN) {
+    it(`no spec uses ${what}`, () => expect(hits(specs, pattern)).toEqual([]));
+  }
 });
