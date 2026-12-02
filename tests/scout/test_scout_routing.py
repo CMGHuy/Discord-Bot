@@ -30,7 +30,8 @@ CASES = {
     "docs/claude/backtest-methodology.md": DOCS_CLAUDE + ("tests/scout/test_scout_merge_parse.py",
                                                           "tests/scout/test_scout_merge.py"),
     # v258: tests/dev/ pins the wording of this file and of AGENTS.md.
-    "docs/claude/skills-tools.md": DOCS_CLAUDE + ("tests/dev/", "tests/scout/test_trade_scout_skill.py"),
+    # tests/dev/ contains test_doc_section.py, so the row names the directory.
+    "docs/claude/skills-tools.md": DOCS_CLAUDE[:-1] + ("tests/dev/", "tests/scout/test_trade_scout_skill.py"),
     ".claude/skills/setup-scout/references/playbook.md": ("tests/hooks/",
                                                           "tests/scout/test_generator_roles.py",
                                                           "tests/scout/test_trade_scout_skill.py"),
