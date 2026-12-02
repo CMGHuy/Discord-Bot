@@ -5,7 +5,7 @@
  * docs/superpowers/specs/2026-10-19-v179-mobile-layout-consistency-design.md §3.5, §6a.6).
  *
  * Visits every route and tab (layout-audit-lib.mjs ROUTES) at each width,
- * headless, on browse.mjs's persistent profile, and reports ten checks:
+ * headless, on browse.mjs's persistent profile, and reports eleven checks:
  *   overflow   the page (document, body or the shell's <main> pane) is wider than the viewport
  *   offscreen  text past the right edge of the viewport, outside any scroll box
  *   clipped    text cut by its own overflow/ellipsis or by an overflow:hidden ancestor (never sr-only)
@@ -29,12 +29,19 @@
  *   profile-menu  at widths below 640 the profile menu, opened from sb-profile-menu .avatar, must sit
  *              inside the viewport and its Theme row show two segments at least 44px wide (spec v225).
  *              Never allowed.
+ *   transition  (--mid-transition only) an in-app navigation that reached its route with no view
+ *              transition to pause (spec v253 Tests).
+ * The default run freezes animations at their end state (finite ones finished, infinite ones
+ * cancelled) before measuring. --mid-transition enters every route in-app from transitionFrom(route),
+ * pauses the ::view-transition-* animations at MID_TRANSITION_FRACTION of their end time, re-measures
+ * overflow and offscreen only, writes <slug>@<width>[-navy]-mid.png viewport shots, never prunes, and
+ * judges only allow-list entries for its three checks.
  * A finding the allow-list names (with a reason and a date) passes; anything
  * else makes the exit code 1. Entries nothing matches any more print as STALE;
  * --prune removes them (only on a run at 390, 768 and 1440).
  *
  *   node frontend/scripts/layout-audit.mjs [--base http://localhost:1234] [--widths 390,768,1440]
- *        [--out DIR] [--allow FILE] [--settle MS] [--prune] [--theme graphite|navy]
+ *        [--out DIR] [--allow FILE] [--settle MS] [--prune] [--theme graphite|navy] [--mid-transition]
  *
  * Sign in once with `node frontend/scripts/browse.mjs login --base <base>`
  * (headed; close that window first, the profile allows one browser). When
@@ -56,8 +63,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import {
-  CHECKS, DOCK_MIN_WIDTH, DOCK_SELECTORS, FULL_WIDTHS, MAX_BASELINE_OFFSET_PX, MAX_CENTER_OFFSET_PX, MIN_TAP_PX, MIN_TEXT_PX, PROFILE_MENU_MAX_WIDTH, PROFILE_MENU_SELECTORS, RAIL_MIN_WIDTH, ROUTES, THEME_KEY, TOUCH_MAX_WIDTH,
-  classify, countByCheck, dedupe, dockVerdict, formatFinding, hintVerdict, inScope, isVisuallyHidden, parseArgs, pickIds, probeHintTwice, profileMenuVerdict, railLabelVerdict,
+  DOCK_MIN_WIDTH, DOCK_SELECTORS, FULL_WIDTHS, MID_TRANSITION_FRACTION, MAX_BASELINE_OFFSET_PX, MAX_CENTER_OFFSET_PX, MIN_TAP_PX, MIN_TEXT_PX, PROFILE_MENU_MAX_WIDTH, PROFILE_MENU_SELECTORS, RAIL_MIN_WIDTH, ROUTES, THEME_KEY, TOUCH_MAX_WIDTH,
+  appPrefix, classify, countByCheck, dedupe, defaultOutName, freezeAction, midTransitionFindings, runChecks, transitionFrom, dockVerdict, formatFinding, hintVerdict, inScope, isVisuallyHidden, parseArgs, pickIds, probeHintTwice, profileMenuVerdict, railLabelVerdict,
   resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
 } from './layout-audit-lib.mjs';
 
@@ -539,16 +546,18 @@ async function resolveIds(page, base) {
   });
 }
 
-async function withContext(width, theme, fn) {
+async function withContext(width, opts, fn) {
   const context = await chromium.launchPersistentContext(PROFILE, {
     headless: true, viewport: { width, height: 900 }, deviceScaleFactor: 1,
     serviceWorkers: 'block', // the app's ngsw would serve the profile's cached build, not the one under test
     hasTouch: width <= TOUCH_MAX_WIDTH, isMobile: width < 640,
+    reducedMotion: 'no-preference', // under OS reduced motion the route cross-fade is dropped (V253-10)
   });
   // Seed the theme on every document before any page script (the persistent profile may hold the other value).
   await context.addInitScript(([key, value]) => {
     try { localStorage.setItem(key, value); } catch { /* blocked storage: the check below reports it */ }
-  }, [THEME_KEY, theme]);
+  }, [THEME_KEY, opts.theme]);
+  if (opts.midTransition) await context.addInitScript(catchViewTransitions);
   try {
     return await fn(context.pages()[0] ?? (await context.newPage()));
   } finally {
@@ -565,37 +574,120 @@ async function screenshot(page, file, width) {
   ));
   await page.setViewportSize({ width, height: Math.min(Math.ceil(tallest) + 40, 8000) });
   await page.waitForTimeout(500);
-  await page.screenshot({ path: file, fullPage: true });
+  await page.screenshot({ path: file, fullPage: true, animations: 'disabled' });
   await page.setViewportSize({ width, height: 900 });
 }
 
+/** Init script (mid-transition run): remember the last view transition Angular's router starts. */
+function catchViewTransitions() {
+  const start = Document.prototype.startViewTransition;
+  if (!start) return;
+  Document.prototype.startViewTransition = function startAndKeep(...args) {
+    const transition = start.apply(this, args);
+    window.__sbAuditVt = transition;
+    return transition;
+  };
+}
+
+/** Frozen run: every animation at its end state (layout-audit-lib freezeAction decides). */
+function freezeAnimations(actionSrc) {
+  const action = new Function(`return ${actionSrc}`)();
+  const animations = document.getAnimations();
+  for (const animation of animations) {
+    const timing = animation.effect?.getComputedTiming() ?? {};
+    try {
+      if (action({ endTime: timing.endTime, iterations: timing.iterations }) === 'finish') animation.finish();
+      else animation.cancel();
+    } catch {
+      animation.cancel();
+    }
+  }
+  return animations.length;
+}
+
+/** Mid-transition run: pause the cross-fade at `fraction` of each pseudo-element animation. 0 = none ran. */
+async function pauseViewTransition(fraction) {
+  const transition = window.__sbAuditVt;
+  if (!transition) return 0;
+  try {
+    await transition.ready; // a skipped transition rejects ready
+  } catch {
+    return 0;
+  }
+  const parts = document.getAnimations()
+    .filter((animation) => String(animation.effect?.pseudoElement ?? '').startsWith('::view-transition'));
+  for (const animation of parts) {
+    const end = animation.effect.getComputedTiming().endTime;
+    animation.pause();
+    if (Number.isFinite(end)) animation.currentTime = end * fraction;
+  }
+  return parts.length;
+}
+
+function resumeViewTransition() {
+  document.getAnimations().forEach((animation) => animation.play());
+  return window.__sbAuditVt?.finished.catch(() => null) ?? null;
+}
+
+/** Angular's router follows popstate, so this is an in-app navigation (the cross-fade runs). */
+function navigateInApp(target) {
+  window.__sbAuditVt = null;
+  history.pushState(null, '', target);
+  dispatchEvent(new PopStateEvent('popstate', { state: null }));
+}
+
+/** The first visit of a width: the page must have come up in the requested theme. */
+async function checkTheme(page, opts, width) {
+  const applied = await page.evaluate(() => document.documentElement.dataset.theme ?? null);
+  if ((opts.theme === 'navy') !== (applied === 'navy')) {
+    throw new CannotRun(`--theme ${opts.theme} did not apply at ${width}px (data-theme=${applied})`);
+  }
+}
+
+/** Default run: one route with every animation frozen at its end state; all five finding sources, raw. */
+async function auditFrozen(page, route, width, opts, limits) {
+  await page.goto(`${opts.base}${resolveRoute(route, opts.ids)}`, { waitUntil: 'load' });
+  await page.waitForFunction(ready, null, { timeout: 30_000 })
+    .catch(() => console.error(`still loading after 30s: ${route} @${width}`));
+  await page.waitForTimeout(opts.settle);
+  const frozen = await page.evaluate(freezeAnimations, freezeAction.toString());
+  const raw = await page.evaluate(auditPage, { ...limits, hiddenSrc: isVisuallyHidden.toString(), geometrySrc: vcenterGeometry.toString() });
+  await screenshot(page, join(opts.out, `${slug(route)}@${width}${themeSuffix(opts.theme)}.png`), width);
+  const hints = await auditHints(page, width);
+  const rails = await auditRailLabels(page, width);
+  const docks = await auditDock(page, width);
+  const menus = width <= PROFILE_MENU_MAX_WIDTH && route === ROUTES[0] ? await auditProfileMenu(page, width, opts) : [];
+  console.error(`${route} @${width}: froze ${frozen} animation(s), ${raw.length + hints.length + rails.length + docks.length + menus.length} raw finding(s)`);
+  return [...raw, ...hints, ...rails, ...docks, ...menus];
+}
+
+/** --mid-transition run: enter `route` in-app from another path and measure with the cross-fade paused. */
+async function auditMid(page, route, width, opts, limits) {
+  const from = transitionFrom(route);
+  await page.goto(`${opts.base}${from}`, { waitUntil: 'load' });
+  await page.waitForFunction(ready, null, { timeout: 30_000 })
+    .catch(() => console.error(`still loading after 30s: ${from} @${width}`));
+  const prefix = appPrefix(new URL(page.url()).pathname, from);
+  await page.evaluate(navigateInApp, `${prefix}${resolveRoute(route, opts.ids)}`);
+  await page.waitForFunction(() => window.__sbAuditVt, null, { timeout: 15_000 }).catch(() => null);
+  const paused = await page.evaluate(pauseViewTransition, MID_TRANSITION_FRACTION);
+  const raw = await page.evaluate(auditPage, { ...limits, hiddenSrc: isVisuallyHidden.toString(), geometrySrc: vcenterGeometry.toString() });
+  await page.screenshot({ path: join(opts.out, `${slug(route)}@${width}${themeSuffix(opts.theme)}-mid.png`) });
+  await page.evaluate(resumeViewTransition);
+  console.error(`${route} @${width}: paused ${paused} view-transition animation(s), ${raw.length} raw finding(s)`);
+  return midTransitionFindings(raw, paused);
+}
+
 async function auditWidth(width, opts) {
-  return withContext(width, opts.theme, async (page) => {
+  return withContext(width, opts, async (page) => {
     await requireSession(page, opts.base);
-    let checked = false;
     const limits = { touch: width <= TOUCH_MAX_WIDTH, minTap: MIN_TAP_PX, minText: MIN_TEXT_PX, maxBaseline: MAX_BASELINE_OFFSET_PX, maxCenter: MAX_CENTER_OFFSET_PX };
+    const visit = opts.midTransition ? auditMid : auditFrozen;
     const findings = [];
-    for (const route of ROUTES) {
-      await page.goto(`${opts.base}${resolveRoute(route, opts.ids)}`, { waitUntil: 'load' });
-      await page.waitForFunction(ready, null, { timeout: 30_000 })
-        .catch(() => console.error(`still loading after 30s: ${route} @${width}`));
-      if (!checked) {
-        checked = true;
-        const applied = await page.evaluate(() => document.documentElement.dataset.theme ?? null);
-        if ((opts.theme === 'navy') !== (applied === 'navy')) {
-          throw new CannotRun(`--theme ${opts.theme} did not apply at ${width}px (data-theme=${applied})`);
-        }
-      }
-      await page.waitForTimeout(opts.settle);
-      const raw = await page.evaluate(auditPage, { ...limits, hiddenSrc: isVisuallyHidden.toString(), geometrySrc: vcenterGeometry.toString() });
+    for (const [index, route] of ROUTES.entries()) {
+      const raw = await visit(page, route, width, opts, limits);
+      if (index === 0) await checkTheme(page, opts, width);
       findings.push(...raw.map((f) => ({ route, width, ...f })));
-      await screenshot(page, join(opts.out, `${slug(route)}@${width}${themeSuffix(opts.theme)}.png`), width);
-      const hints = await auditHints(page, width);
-      const rails = await auditRailLabels(page, width);
-      const docks = await auditDock(page, width);
-      const menus = width <= PROFILE_MENU_MAX_WIDTH && route === ROUTES[0] ? await auditProfileMenu(page, width, opts) : [];
-      findings.push(...[...hints, ...rails, ...docks, ...menus].map((f) => ({ route, width, ...f })));
-      console.error(`${route} @${width}: ${raw.length + hints.length + rails.length + docks.length + menus.length} raw finding(s)`);
     }
     return findings;
   });
@@ -603,8 +695,8 @@ async function auditWidth(width, opts) {
 
 function report(verdict, opts) {
   const counts = countByCheck(verdict.unallowed);
-  console.log(`layout audit ${opts.base} @ ${opts.widths.join(',')} (${opts.theme}): ${verdict.unallowed.length} unallowed, ${verdict.allowed.length} allowed`);
-  console.log(CHECKS.map((check) => `${check}=${counts[check]}`).join(' '));
+  console.log(`layout audit ${opts.base} @ ${opts.widths.join(',')} (${opts.theme}${opts.midTransition ? ', mid-transition' : ''}): ${verdict.unallowed.length} unallowed, ${verdict.allowed.length} allowed`);
+  console.log(runChecks(opts.midTransition).map((check) => `${check}=${counts[check]}`).join(' '));
   for (const f of verdict.unallowed) console.log(`  FAIL ${formatFinding(f)}`);
   for (const e of verdict.stale) console.log(`  STALE ${e.route} @${e.width} ${e.check} ${e.selector} (added ${e.date})`);
   console.log(`screenshots and audit.json: ${opts.out}`);
@@ -624,7 +716,8 @@ function setUp(argv) {
     throw new CannotRun(error.message);
   }
   opts.allow ??= DEFAULT_ALLOW;
-  opts.out ??= join(tmpdir(), `swingbot-layout-audit${themeSuffix(opts.theme)}`);
+  opts.out ??= join(tmpdir(), defaultOutName(opts.theme, opts.midTransition));
+  if (opts.prune && opts.midTransition) throw new CannotRun('--prune needs a frozen run (drop --mid-transition)');
   if (opts.prune && !FULL_WIDTHS.every((w) => opts.widths.includes(w))) {
     throw new CannotRun(`--prune needs a run at ${FULL_WIDTHS.join(',')}`);
   }
@@ -646,7 +739,7 @@ async function main() {
   const today = new Date().toISOString().slice(0, 10);
   const doc = loadAllow(opts.allow, today);
   mkdirSync(opts.out, { recursive: true });
-  opts.ids = await withContext(1440, opts.theme, async (page) => {
+  opts.ids = await withContext(1440, opts, async (page) => {
     await requireSession(page, opts.base);
     return resolveIds(page, opts.base);
   });
@@ -657,9 +750,9 @@ async function main() {
   }
   const findings = [];
   for (const width of opts.widths) findings.push(...(await auditWidth(width, opts)));
-  const verdict = classify(dedupe(findings), doc.entries.filter((entry) => inScope(entry, opts.widths)), today);
+  const verdict = classify(dedupe(findings), doc.entries.filter((entry) => inScope(entry, opts.widths, runChecks(opts.midTransition))), today);
   writeFileSync(join(opts.out, 'audit.json'),
-    `${JSON.stringify({ base: opts.base, widths: opts.widths, theme: opts.theme, ids: opts.ids, date: today, ...verdict }, null, 1)}\n`);
+    `${JSON.stringify({ base: opts.base, widths: opts.widths, theme: opts.theme, mode: opts.midTransition ? 'mid-transition' : 'frozen', ids: opts.ids, date: today, ...verdict }, null, 1)}\n`);
   report(verdict, opts);
   if (opts.prune && verdict.stale.length) prune(doc, verdict.stale, opts.allow);
   return verdict.unallowed.length ? 1 : 0;
