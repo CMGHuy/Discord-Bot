@@ -208,7 +208,7 @@ def read_run(run: agent_cost.RunFile) -> Run:
         doc_reads=len(docs),
         delivered=frozenset(key for text in delivered for key, _ in line_keys(text)),
         unparsed=sum(event.kind == "unparsed" for event in events),
-        outcomes=Outcomes(),
+        outcomes=count_outcomes(events, run.agent),
     )
 
 
@@ -241,3 +241,50 @@ def repeats(runs: Sequence[Run]) -> dict[str, Repeat]:
         found[run.run_id] = _repeat(run, earlier)
         earlier.update(key for lookup in run.lookups for key, _ in lookup.lines)
     return found
+
+
+_LINT_RE = re.compile(r"^PLAN LINT: (PASS|FAIL)\s+\d+ file\(s\), (\d+) problem\(s\)\s*$")
+_EXPECTED_PROBLEM = "ledger: no ### Task yet"
+_BLOCKED_RE = re.compile(r"^\W*(?:STATUS|VERDICT):\W*BLOCKED\b", re.M)
+_FINDINGS_RE = re.compile(r"^\W*VERDICT:\W*FINDINGS(?![\w-])", re.M)
+
+
+def _lint_failures(text: str) -> int:
+    """FAIL verdicts whose problems are more than the parts still to be written."""
+    failures, problems = 0, []
+    for line in text.splitlines():
+        verdict = _LINT_RE.match(line)
+        if verdict is None:
+            problems += [line.strip()] if line.startswith("  ") else []
+            continue
+        expected = (verdict.group(2) == "1" and bool(problems)
+                    and problems[-1].startswith(_EXPECTED_PROBLEM))
+        failures += verdict.group(1) == "FAIL" and not expected
+        problems = []
+    return failures
+
+
+def _ran_lint(name: str, tool_input: Mapping) -> bool:
+    return name == "Bash" and "plan_lint" in str(tool_input.get("command", ""))
+
+
+def count_outcomes(events: Sequence[agent_cost.Event], agent: str) -> Outcomes:
+    """Lint failures the run saw, and what its final report says."""
+    calls = _calls(events)
+    turns = [event for event in events if event.kind == "assistant"]
+    report = agent_cost._report_text(turns, [(name, tool_input) for name, tool_input, _ in calls])
+    return Outcomes(
+        lint_failures=sum(_lint_failures(text) for name, tool_input, text in calls
+                          if _ran_lint(name, tool_input)),
+        blocked=int(bool(_BLOCKED_RE.search(report))),
+        findings=int(agent == REVIEWER and bool(_FINDINGS_RE.search(report))),
+    )
+
+
+def fix_round_tasks(runs: Sequence[Run]) -> dict[str, set[str]]:
+    """plan -> ids of tasks with at least one `VERDICT: FINDINGS`."""
+    tasks: dict[str, set[str]] = {}
+    for run in runs:
+        if run.task and run.outcomes.findings:
+            tasks.setdefault(run.plan, set()).add(run.task)
+    return tasks
