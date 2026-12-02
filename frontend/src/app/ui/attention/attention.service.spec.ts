@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AttentionCue } from './attention';
-import { ATTENTION_STORAGE, AttentionService, SEEN_LIMIT, SEEN_STORE_KEY, SeenStorage, parseSeen } from './attention.service';
+import { ANNOUNCE_CLEAR_MS, ATTENTION_STORAGE, AttentionService, SEEN_LIMIT, SEEN_STORE_KEY, SeenStorage, parseSeen } from './attention.service';
 
 const cue = (kind: AttentionCue['kind'], id = 'p1'): AttentionCue => ({ kind, id, chip: kind, announce: null, assertive: false });
 function memory(initial?: string[]) {
@@ -86,5 +86,62 @@ describe('first-run seeding (Handoff 16)', () => {
     svc.seedIfFirstRun([cue('stop', 'a')]);
     expect(svc.visible(cue('stop', 'a'))).not.toBeNull();
     expect(storage.setItem).not.toHaveBeenCalled();
+  });
+});
+
+describe('AttentionService off-screen registry (spec §2.2)', () => {
+  it('counts the waiting rows inside a scope and jumps to the first in document order', () => {
+    const svc = service(memory([]));
+    const scope = document.createElement('div');
+    const [a, b, outside] = [document.createElement('p'), document.createElement('p'), document.createElement('p')];
+    scope.append(a, b);
+    a.scrollIntoView = vi.fn();
+    b.scrollIntoView = vi.fn();
+    svc.setOffscreen('stop:b', b);
+    svc.setOffscreen('new:a', a);
+    svc.setOffscreen('new:x', outside);
+    expect([svc.offscreenIn(scope), svc.offscreen().size]).toEqual([2, 3]);
+    svc.jumpTo(scope);
+    expect(a.scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' });
+    expect(b.scrollIntoView).not.toHaveBeenCalled();
+    const before = svc.offscreen();
+    svc.setOffscreen('new:a', a);
+    expect(svc.offscreen()).toBe(before);
+    svc.setOffscreen('new:a', null);
+    svc.setOffscreen('stop:b', null);
+    expect(svc.offscreenIn(scope)).toBe(0);
+    expect(() => svc.jumpTo(scope)).not.toThrow();
+  });
+});
+
+describe('AttentionService announcements (spec §2.2)', () => {
+  const said = (kind: AttentionCue['kind'], id: string, announce: string | null, assertive = false): AttentionCue =>
+    ({ kind, id, chip: kind, announce, assertive });
+
+  it('speaks each event once per page load, stops and gaps assertively, then clears', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const svc = service(memory([]));
+    svc.announce(said('filled', 'a', 'AAPL entry filled'));
+    svc.announce(said('tp1', 'b', 'MSFT TP1 hit'));
+    svc.announce(said('stop', 'c', 'NVDA stop hit, −1.0R', true));
+    svc.announce(said('filled', 'a', 'AAPL entry filled'));
+    svc.announce(said('stale', 'd', null));
+    svc.announce(said('stop', '', 'kind-only', true));
+    expect([svc.politeMessage(), svc.assertiveMessage()]).toEqual(['AAPL entry filled. MSFT TP1 hit', 'NVDA stop hit, −1.0R']);
+    vi.advanceTimersByTime(ANNOUNCE_CLEAR_MS);
+    expect([svc.politeMessage(), svc.assertiveMessage()]).toEqual(['', '']);
+    svc.announce(said('filled', 'a', 'AAPL entry filled'));
+    expect(svc.politeMessage()).toBe('');
+    vi.useRealTimers();
+  });
+
+  it('cancels the pending clear when the service is destroyed', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const svc = service(memory([]));
+    svc.announce(said('filled', 'a', 'AAPL entry filled'));
+    expect(vi.getTimerCount()).toBe(1);
+    TestBed.resetTestingModule();
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
   });
 });
