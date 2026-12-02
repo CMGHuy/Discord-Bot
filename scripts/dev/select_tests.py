@@ -262,6 +262,9 @@ DATA_READERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # rows first (first match wins), repeating the broad row's target.
     (".claude/skills/", ("tests/hooks/", "tests/scout/test_generator_roles.py",
                          "tests/scout/test_trade_scout_skill.py")),
+    # v258: the briefer's pinned headings are read by the context-pack wording test.
+    (".claude/agents/plan-briefer.md", ("tests/hooks/", "tests/scout/test_trade_scout_skill.py",
+                                         "tests/dev/test_context_wording.py")),
     (".claude/agents/", ("tests/hooks/", "tests/scout/test_trade_scout_skill.py")),
     # Skill/agent/settings shape and the Codex mirror: test_skill_shape,
     # test_agent_shape, test_codex_mirror (directly and via sync_codex.py),

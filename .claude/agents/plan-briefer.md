@@ -19,23 +19,24 @@ every worktree and times out). Batch: one command may run several greps and
 
 ## The brief
 
-Write it to the path you were given, in this order:
+Write it to the path you were given, as six sections, in this order, under
+exactly these headings (`scripts/dev/context_pack.py` finds two by name):
 
-1. **Files to change** — per spec section: each file, its role in one line,
+1. `## 1. Files to change` — per spec section: each file, its role in one line,
    and its line count.
-2. **Signatures** — every function, class, dataclass field, config `Field`
+2. `## 2. Signatures` — every function, class, dataclass field, config `Field`
    and table the spec names or the change must touch: `path:line` plus the
    exact signature or definition line.
-3. **Excerpts** — the code a task will edit or call, ≤ 60 lines each, with
+3. `## 3. Excerpts` — the code a task will edit or call, ≤ 60 lines each, with
    `path:start-end` so a writer can cite line ranges. Current complexity of
    any function to be changed (`scripts/dev/complexity_gate.py` enforces the
    limit; `python -m radon cc -s -n C <files>` is for iterating) — note which
    are already ≥ 15.
-4. **Test patterns** — for each test file a task will extend or mirror: its
+4. `## 4. Test patterns` — for each test file a task will extend or mirror: its
    path, fixtures and helpers used, and one representative test verbatim.
-5. **Symbols** — table `Symbol | EXISTS path:line / MISSING (spec creates it) /
+5. `## 5. Symbols` — table `Symbol | EXISTS path:line / MISSING (spec creates it) /
    WRONG MODULE (real location)`. Report only what `git grep` shows.
-6. **Traps** — only those that apply, one line each with the source doc
+6. `## 6. Traps` — only those that apply, one line each with the source doc
    (`docs/claude/known-traps.md`, `schema-evolution.md`, `no-lookahead`).
 
 Budget: **≤ 60 KB**. Prefer a signature over an excerpt, an excerpt over a
