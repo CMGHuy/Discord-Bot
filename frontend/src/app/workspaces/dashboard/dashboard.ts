@@ -23,6 +23,8 @@ import { DashboardStore } from '../../stores/dashboard.store';
 import { TapeStore } from '../../stores/tape.store';
 import { TradesStore, liveTickers } from '../../stores/trades.store';
 import { reloadOnTradeEvents } from '../../stores/trade-events';
+import { AttentionCount } from '../../ui/attention/attention-count';
+import { MarketChip } from '../../ui/attention/market-chip';
 import { MarketRefresh } from '../../ui/market-refresh';
 import { MarketValue } from '../../ui/market-value';
 import { Async, asyncInputs } from '../../ui/async';
@@ -181,7 +183,7 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
     PositionFigure,
     Magnitude, Panel, PositionsTable, RowActions, IfAdminDirective, ConfirmDialog,
     StatusCell, PlanCell, ConfidenceCell, Async, Button, Flash,
-    Hint, MarketValue, MarketRefresh, PlanLifecycleDiagram, RowLink, Icon, TradingPerformance,
+    Hint, MarketValue, MarketRefresh, MarketChip, AttentionCount, PlanLifecycleDiagram, RowLink, Icon, TradingPerformance,
     RecentActivity, MarketMovers, TradeDrawer, Page, LegName,
   ],
   // TradesStore, not DashboardStore -- that one is provided at the route
@@ -306,11 +308,16 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
     </div>
     </sb-async>
 
-    <sb-panel page-primary class="positions-panel" heading="Open positions" [flush]="true" [description]="positionsAbout" [descriptionHint]="false">
+    <sb-panel #positionsPanel page-primary class="positions-panel" heading="Open positions" [flush]="true" [description]="positionsAbout" [descriptionHint]="false">
       <!-- The lifecycle and sizing context share one help trigger. The
            per-trade sizing mode belongs on the detail view, where its source
            data is available. -->
       <!-- v201: Refresh asks the refresher for the live rows' prices. -->
+      <!-- v253 §2: MARKET CLOSED once instead of dimming rows; N new ↓ while cued rows wait off screen. -->
+      <sb-market-chip panel-actions />
+      @if (positionsScope(); as scope) {
+        <sb-attention-count panel-actions [scope]="scope" />
+      }
       <sb-market-refresh *sbIfAdmin panel-actions [symbols]="liveSymbols()" />
       <sb-hint panel-actions class="lifecycle-hint" [xl]="true" align="left"
                label="About open positions">
@@ -700,6 +707,9 @@ export class Dashboard {
   protected readonly closeAllMenuOpen = signal(false);
   private readonly closeAllMenuRef =
     viewChild<ElementRef<HTMLElement>>('closeAllMenu');
+  /** Handoff 35: the count's scope is the panel element itself. */
+  private readonly positionsPanel = viewChild('positionsPanel', { read: ElementRef });
+  protected readonly positionsScope = computed<Element | null>(() => this.positionsPanel()?.nativeElement ?? null);
 
   /** ACTIVE + PARTIAL only — a PENDING plan never filled, so there is nothing
    *  to close and cancelling is the different act that applies to it. */
