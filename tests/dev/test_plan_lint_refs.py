@@ -146,7 +146,8 @@ def test_a_failed_import_leaves_every_other_check_running(repo, tmp_path, module
     assert "Edge 'vibes'" in out and "2 problem(s)" in out
 
 
-_STUB = ("def parse_refs(text):\n    return [], []\n"
+_STUB = ("import re\nSPEC_LINK_RE = re.compile(r'\\]\\(([^)]+)')\n"
+         "def parse_refs(text):\n    return [], []\n"
          "def check_grammar(head, ids):\n    {grammar}\n"
          "def check_resolution(rows, root, spec):\n    {resolution}\n")
 _OK = "return ['context refs: kept']"
