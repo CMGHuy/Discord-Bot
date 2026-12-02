@@ -328,3 +328,11 @@ describe('the gallery is the sb-page reference (v195 §5.1, Phase 4)', () => {
     expect(hint.querySelector('button')).toBeNull();
   });
 });
+
+/* v252 §2.1: phone panels run edge to edge. sb-panel bleeds by the 14px shell
+ * gutter only, so this page's own side padding must go on a phone. */
+describe('v252 §2.1: the gallery lets phone panels reach the screen edges', () => {
+  it('drops the host side padding on a phone', () => {
+    expect(GALLERY_CSS).toMatch(/@media \(max-width: 639px\)\s*\{\s*:host\s*\{\s*padding-inline: 0;/);
+  });
+});

@@ -88,6 +88,9 @@ const REQUIRED = [
   '--field-m',
   '--field-l',
   '--section-gap',
+  '--space-12',
+  '--space-16',
+  '--space-24',
   // v195 §1.4: the tokens row density moves
   '--cell-pad-y',
   '--cell-pad-x',
@@ -95,7 +98,6 @@ const REQUIRED = [
 
   // v167 §3, tier 3
   '--panel-radius',
-  '--control-radius',
   '--chip-radius',
   '--pill-radius',
   '--radius-sm',
@@ -545,15 +547,21 @@ describe('v80 D3: type, shape and touch', () => {
   /* v167 §3 supersedes v80 D3's single 2px: four targets, all in tier 3,
    * and the two old tokens are gone so no unclassified corner survives.
    * v240 §3 keeps the four targets and moves them to doctena's shapes:
-   * 10px panels, 12px controls, pill chips, 6px cells; --pill-radius is
+   * 14px panels (12px below 1024px, v252 §2.1), 8px controls
+   * (--panel-inner-radius, v252 §2.1), pill chips, 6px cells; --pill-radius is
    * the round end chips and thin bars read. */
   it('defines the four radius targets', () => {
-    expect(TIER3).toMatch(/^\s*--panel-radius:\s*10px;/m);
-    expect(TIER3).toMatch(/^\s*--control-radius:\s*12px;/m);
+    expect(TIER3).toMatch(/^\s*--panel-radius:\s*14px;/m);
+    expect(TIER3).toMatch(/^\s*--panel-inner-radius:\s*8px;/m);
     expect(TIER3).toMatch(/^\s*--pill-radius:\s*999px;/m);
     expect(TIER3).toMatch(/^\s*--chip-radius:\s*var\(--pill-radius\);/m);
     expect(TIER3).toMatch(/^\s*--radius-sm:\s*6px;/m);
     expect(CSS).not.toMatch(/^\s*--radius(?:-chip)?:/m);
+  });
+
+  it('has retired --control-radius (v252 §2.1)', () => {
+    expect(CSS.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/--control-radius/);
+    expect(() => resolveToken('--control-radius')).toThrow();
   });
 
   it('resolves a chip corner to the pill and a nested panel to 8px (v240 §3)', () => {
@@ -589,8 +597,7 @@ describe('v167 §3: the tier-3 component tokens', () => {
     TIER3.match(new RegExp(`^\\s*${name}:\\s*([^;]+);`, 'm'))?.[1].replace(/\s+/g, ' ').trim();
 
   const VALUES: Record<string, string> = {
-    '--panel-radius': '10px',
-    '--control-radius': '12px',
+    '--panel-radius': '14px',
     '--pill-radius': '999px',
     '--chip-radius': 'var(--pill-radius)',
     '--radius-sm': '6px',
@@ -605,10 +612,16 @@ describe('v167 §3: the tier-3 component tokens', () => {
     '--scrim-soft': 'rgb(0 0 0 / 0.5)',
   };
 
-  it('sits in one :root block after every other block, under its banner', () => {
+  it('sits in one :root block after every other block, under its banner, followed only by the tablet-down corner', () => {
     expect(TIER3).not.toBe('');
-    expect(TIER3.match(/:root\s*\{/g)).toHaveLength(1);
-    expect(TIER3).not.toContain('@media');
+    const code = TIER3.replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(code.match(/@media[^{]*\{/g)).toEqual(['@media (max-width: 1023px) {']);
+    expect(code).toMatch(/\n\}\s*@media \(max-width: 1023px\) \{\s*:root \{\s*--panel-radius: 12px;\s*\}\s*\}\s*$/);
+    expect(code.replace(/@media[\s\S]*$/, '').match(/:root\s*\{/g)).toHaveLength(1);
+  });
+
+  it('resolves the panel corner to the 14px desktop default (v252 §2.1)', () => {
+    expect(resolveToken('--panel-radius')).toBe('14px');
   });
 
   for (const [name, value] of Object.entries(VALUES)) {
@@ -861,15 +874,17 @@ describe('v195 §1.4: row density', () => {
     CSS.match(/@media \(min-width: 1024px\) and \(pointer: fine\)\s*\{\s*html\[data-density=comfortable\]\s*\{([^}]*)\}\s*\}/)?.[1] ?? '';
   const touch = () => CSS.match(/@media \(pointer: coarse\), \(max-width: 1023px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
 
-  it('defaults to dense in :root: 28px rows, 4x8px cells, 14px panel padding', () => {
+  it('defaults to dense in :root: 28px rows, 6x10px cells, 16px panel padding, 24px section gap (v252 §2.1)', () => {
     expect(declared(CSS, '--row-h')).toBe('28px');
-    expect(declared(CSS, '--cell-pad-y')).toBe('var(--space-4)');
-    expect(declared(CSS, '--cell-pad-x')).toBe('var(--space-8)');
-    expect(declared(CSS, '--panel-pad')).toBe('var(--space-14)');
+    expect(declared(CSS, '--cell-pad-y')).toBe('var(--space-6)');
+    expect(declared(CSS, '--cell-pad-x')).toBe('var(--space-10)');
+    expect(declared(CSS, '--panel-pad')).toBe('var(--space-16)');
+    expect(declared(CSS, '--section-gap')).toBe('var(--space-24)');
     expect(resolveToken('--row-h')).toBe('28px');
-    expect(resolveToken('--cell-pad-y')).toBe('4px');
-    expect(resolveToken('--cell-pad-x')).toBe('8px');
-    expect(resolveToken('--panel-pad')).toBe('14px');
+    expect(resolveToken('--cell-pad-y')).toBe('6px');
+    expect(resolveToken('--cell-pad-x')).toBe('10px');
+    expect(resolveToken('--panel-pad')).toBe('16px');
+    expect(resolveToken('--section-gap')).toBe('24px');
   });
 
   it('switches to comfortable only on a desktop-width window with a fine pointer', () => {
@@ -877,8 +892,8 @@ describe('v195 §1.4: row density', () => {
     expect(body).not.toBe('');
     const EXPECTED: Record<string, string> = {
       '--row-h': '44px',
-      '--cell-pad-y': 'var(--space-10)',
-      '--cell-pad-x': 'var(--space-14)',
+      '--cell-pad-y': 'var(--space-12)',
+      '--cell-pad-x': 'var(--space-16)',
       '--panel-pad': 'var(--space-20)',
       '--text-table': 'calc(14px * var(--text-scale))',
     };
@@ -906,6 +921,7 @@ describe('v195 §1.4: row density', () => {
     expect(declared(body, '--cell-pad-y')).toBe('var(--space-10)');
     expect(declared(body, '--cell-pad-x')).toBe('var(--space-10)');
     expect(declared(body, '--panel-pad')).toBe('var(--space-14)');
+    expect(declared(body, '--section-gap')).toBe('var(--space-20)');
   });
 
   it('never moves the body step, so order figures stay at 14px or larger in both densities', () => {

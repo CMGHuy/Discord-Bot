@@ -101,7 +101,7 @@ describe('v195 Phase 2: flat fields', () => {
       expect(rule, tag).not.toBe('');
       expect(rule, tag).toContain('background: var(--bg);');
       expect(rule, tag).toContain('border: 1px solid var(--control-border);');
-      expect(rule, tag).toContain('border-radius: var(--control-radius);');
+      expect(rule, tag).toContain('border-radius: var(--panel-inner-radius);');
       expect(rule, tag).toContain('transition: border-color var(--transition);');
     }
     expect(SOURCE_CSS).not.toContain('background: var(--surface);');

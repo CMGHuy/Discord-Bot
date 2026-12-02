@@ -55,7 +55,7 @@
   min-height: 44px;
   padding: 0 var(--space-4) 0 var(--space-10);
   border: 1px solid var(--border);
-  border-radius: var(--control-radius);
+  border-radius: var(--panel-inner-radius);
   background: var(--surface-raised);
 }
 .glyph {
@@ -84,7 +84,7 @@
   min-height: 44px;
   padding: 0;
   border: 0;
-  border-radius: var(--control-radius);
+  border-radius: var(--panel-inner-radius);
   background: none;
   color: var(--text-secondary);
   cursor: pointer;

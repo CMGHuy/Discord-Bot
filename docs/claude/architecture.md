@@ -48,7 +48,10 @@ Referenced from the root `CLAUDE.md`. Read this before touching
   outside it may touch `discord.Color`; its AST guard enforces that boundary.
 - **Frontend (`frontend/`, the admin SPA).** **Spacing between panels (v89):**
   one token, `--section-gap`; workspaces stack panels in `.sb-stack`/host
-  grids; panels never own outer margins. Enforced by
+  grids; panels never own outer margins, bar the v252 phone inline bleed that
+  runs `sb-panel` edge to edge (never a vertical margin). Component styles
+  live in `<base>.component.scss` (`@use 'sb' as *;` for the mixins in
+  `src/styles/`); control corners read `--panel-inner-radius`. Enforced by
   `frontend/src/app/ui/spacing.spec.ts` and
   `frontend/src/app/workspaces/workspace-gaps.spec.ts`; measured live with
   `scripts/dev/ui_spacing_audit.js`.

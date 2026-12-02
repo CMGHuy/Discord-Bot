@@ -35,7 +35,7 @@ describe('styleRules (v240)', () => {
   it("reads a real component: button.component.scss's :host rule", () => {
     const source = readFileSync(join(process.cwd(), 'src/app/ui/button.component.scss'), 'utf8');
     const host = styleRules('app/ui/button.component.scss', source).find((rule) => rule.selector === ':host');
-    expect(host?.body).toContain('border-radius: var(--control-radius);');
+    expect(host?.body).toContain('border-radius: var(--panel-inner-radius);');
   });
 
   it("reads button.component.scss's rules", () => {

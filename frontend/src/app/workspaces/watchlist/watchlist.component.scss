@@ -53,7 +53,7 @@
   overflow-y: auto;
   background: var(--surface-raised);
   border: 1px solid var(--border-strong);
-  border-radius: var(--control-radius);
+  border-radius: var(--panel-inner-radius);
 }
 /* justify-content/align-items/width/colour/font override the ghost
    variant's defaults for a full-width, baseline-aligned result row;
