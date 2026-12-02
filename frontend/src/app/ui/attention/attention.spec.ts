@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { TradeRow } from '../../api/models';
-import { ATTENTION_KINDS, ATTENTION_PRIORITY, PERSISTENT_KINDS, eventCue, formatR, isGapStop, realisedR, seenKey } from './attention';
+import { MarketStatus, TradeRow } from '../../api/models';
+import {
+  ATTENTION_KINDS, ATTENTION_PRIORITY, PERSISTENT_KINDS, eventCue, formatR, isGapStop, marketClosed,
+  nearStopCue, realisedR, rowCue, seenKey, staleCue, staleThresholdS,
+} from './attention';
 
 const NOW = Date.parse('2026-11-27T15:00:00Z');
 const ago = (s: number) => new Date(NOW - s * 1000).toISOString();
@@ -13,6 +16,11 @@ const row = (o: Partial<TradeRow> = {}) => ({
 }) as TradeRow;
 const closed = (close_reason: string, exit_price: number, o: Partial<TradeRow> = {}) => row({ status: 'CLOSED', close_reason, exit_price, ...o });
 const SHORT: Partial<TradeRow> = { direction: 'bearish', stop_loss: 104, risk_stop: 104 };
+const market = (session: MarketStatus['session'], stale_price_s: number | null = 180): MarketStatus =>
+  ({ session, last_close_at: null, stale_price_s, heartbeat: { beat_at: null, cadence_s: 15, stalled: false } });
+const OPEN = market('regular');
+const near = (o: Partial<TradeRow>, s: MarketStatus | null = OPEN) => nearStopCue(row(o), s, NOW, 15);
+const stale = (o: Partial<TradeRow>, s: MarketStatus | null = OPEN) => staleCue(row(o), s, NOW, 15);
 
 describe('the vocabulary (spec v253 §2.1, §2.2)', () => {
   it('names nine kinds, seven persistent, ranked stop = gap > tp1 = tp2 > filled > expired > new', () => {
@@ -62,5 +70,55 @@ describe('realisedR and formatR', () => {
       expect(realisedR(row(o)), JSON.stringify(o)).toBeNull();
     }
     expect([formatR(-1.44), formatR(2), formatR(-0.04)]).toEqual(['−1.4R', '+2.0R', '0.0R']);
+  });
+});
+
+describe('nearStopCue (spec §2.1: within 0.25R of the working stop, inclusive)', () => {
+  it('shows at exactly 0.25R and hides just above, for both sides and a trailed stop', () => {
+    expect(near({ current_price: 97 })).toMatchObject({ kind: 'near', chip: 'NEAR', announce: 'AAPL near stop' });
+    expect(near({ current_price: 97.01 })).toBeNull();
+    expect(near({ stop_loss: 101, current_price: 102 })).not.toBeNull();
+    expect([near({ ...SHORT, current_price: 103 }) !== null, near({ ...SHORT, current_price: 102.9 })]).toEqual([true, null]);
+  });
+
+  it('never shows without a stop or a price, on a stale price, or on a pending row', () => {
+    for (const o of [{ stop_loss: null }, { current_price_stale: true }, { price_as_of: ago(180) }, { status: 'PENDING' }]) {
+      expect(near({ current_price: 97, ...o }), JSON.stringify(o)).toBeNull();
+    }
+    expect(near({ current_price: null })).toBeNull();
+  });
+});
+
+describe('staleCue and the session (spec D6, Handoff 8, 9)', () => {
+  it('shows STALE at exactly the server limit while the market is open', () => {
+    expect(stale({ price_as_of: ago(180) })).toMatchObject({ kind: 'stale', chip: 'STALE 3m', announce: null });
+    expect(stale({ price_as_of: ago(179) })).toBeNull();
+  });
+
+  it('falls back to twice the page window when the server sends no limit', () => {
+    const noLimit = market('regular', null);
+    expect(staleThresholdS(noLimit, 15)).toBe(30);
+    expect([stale({ price_as_of: ago(30) }, noLimit)?.chip, stale({ price_as_of: ago(29) }, noLimit)]).toEqual(['STALE 30s', null]);
+  });
+
+  it('takes the server flag at any age, and writes hours', () => {
+    expect(stale({ current_price_stale: true })?.chip).toBe('STALE 5s');
+    expect(stale({ current_price_stale: true, price_as_of: null })?.chip).toBe('STALE');
+    expect(stale({ price_as_of: ago(7300) })?.chip).toBe('STALE 2h');
+  });
+
+  it('never shows while closed, in extended hours or with no session; extended counts as closed', () => {
+    for (const s of [market('closed'), market('extended'), null]) expect(stale({ price_as_of: ago(9999) }, s)).toBeNull();
+    expect([market('closed'), market('extended'), OPEN, null].map(marketClosed)).toEqual([true, true, false, false]);
+  });
+});
+
+describe('rowCue: one cue per row', () => {
+  it('puts near stop first, then an unseen event, then stale', () => {
+    const old = row({ price_as_of: ago(200) });
+    expect(rowCue(row({ current_price: 97 }), OPEN, NOW, 15)?.kind).toBe('near');
+    expect(rowCue(old, OPEN, NOW, 15)?.kind).toBe('filled');
+    expect(rowCue(old, OPEN, NOW, 15, (cue) => cue.kind === 'filled')?.kind).toBe('stale');
+    expect(rowCue(row(), OPEN, NOW, 15, () => true)).toBeNull();
   });
 });
