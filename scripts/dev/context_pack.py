@@ -459,6 +459,72 @@ def findings_sections(plan: Plan, suffix: str, root: Path, main_root: Path) -> l
             for part, findings in others for finding in findings]
 
 
+SHRINK_PREFIXES = (FINDING_PREFIX, BRIEF_PREFIX + "Test patterns", SPEC_PREFIX)
+
+
+def _section_order(sections: Sequence[Section]) -> list[int]:
+    """Which sections may shrink, in shrink order: findings, Test patterns, spec; largest first."""
+    order = []
+    for prefix in SHRINK_PREFIXES:
+        group = [i for i, s in enumerate(sections) if s.pointer and s.name.startswith(prefix)]
+        order += sorted(group, key=lambda i: (-_size(sections[i].body), i))
+    return order
+
+
+def _shrink_note(section: Section) -> str:
+    """One line: the pointer's last line names where the dropped body is."""
+    return f"{section.name} -- {section.pointer.splitlines()[-1]}"
+
+
+def _compose_part(title: str, sections: Sequence[Section], found: Resolution,
+                  shrunk: Sequence[int], extra: Sequence[str]) -> str:
+    """`shrunk` holds excerpt numbers, then section numbers offset by the excerpt count."""
+    offset = len(found.excerpts)
+    gone = [i for i in shrunk if i < offset]
+    small = [i - offset for i in shrunk if i >= offset]
+    parts = [title]
+    parts += [f"## {s.name}\n\n{s.pointer if i in small else s.body}" for i, s in enumerate(sections)]
+    parts += ["## Code", *_code_parts(found, gone)]
+    parts += _listed("## Unresolved", found.unresolved)
+    notes = _pointer_notes(found, gone) + [_shrink_note(sections[i]) for i in small] + list(extra)
+    return "\n\n".join(parts + _listed("## Over budget", notes)) + "\n"
+
+
+def part_text(plan: Plan, suffix: str, root: Path, main_root: Path) -> tuple[str, int]:
+    """(the pack within PART_BUDGET, unresolved count); ("", count) when no excerpt resolved."""
+    sections, found = part_sections(plan, suffix, root)
+    count = len(found.unresolved)
+    if not found.excerpts:
+        return "", count
+    sections = sections + findings_sections(plan, suffix, root, main_root)
+    title = (f"# Context pack: {plan.base}, part {suffix}\n\n"
+             f"Cut from `{root.resolve().as_posix()}`; line numbers and blob hashes are of that checkout.")
+    offset = len(found.excerpts)
+    order = _largest_first(found) + [offset + i for i in _section_order(sections)]
+
+    def compose(shrunk: list[int], extra: list[str]) -> str:
+        return _compose_part(title, sections, found, shrunk, extra)
+
+    return _fit(compose, order, PART_BUDGET), count
+
+
+def _run_part(args: argparse.Namespace) -> int:
+    main_root = main_checkout(args.root or args.index.resolve().parent)
+    plan = load_plan(args.index, main_root)
+    text, unresolved = part_text(plan, args.suffix, args.root or main_root, main_root)
+    target = main_root / ".superpowers" / "ctx" / plan.base / f"part-{args.suffix}.md"
+    if not text:
+        target.unlink(missing_ok=True)
+        print(f"context_pack: nothing resolved to an excerpt for part {args.suffix}", file=sys.stderr)
+        return 3
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(text.encode("utf-8"))
+    line = f"{target}  {_size(text) / 1000:.1f} KB  {unresolved} unresolved\n"
+    sys.stdout.buffer.write(line.encode("utf-8"))
+    sys.stdout.buffer.flush()
+    return 0
+
+
 # --- command line ---
 
 
@@ -480,6 +546,11 @@ def _parser() -> argparse.ArgumentParser:
     task.add_argument("task_id")
     task.add_argument("--root", type=Path, required=True, help="the worktree the excerpts are cut from")
     task.set_defaults(run=_run_task)
+    part = commands.add_parser("part", help="write one part's pack under .superpowers/ctx/")
+    part.add_argument("index", type=Path)
+    part.add_argument("suffix", help="the part's suffix in Context refs: 1, 2b; 0 for a single file")
+    part.add_argument("--root", type=Path, help="checkout to cut from (default: the main checkout)")
+    part.set_defaults(run=_run_part)
     return parser
 
 
