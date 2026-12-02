@@ -435,3 +435,18 @@ def test_a_hit_and_the_switch_off_never_read_past_the_snapshot(notify_late, monk
     assert _tag(hit) and hit.headers["Server-Timing"].endswith("view;desc=hit")
     monkeypatch.setattr(config, "ADMIN_PREBUILT_VIEWS", "off")
     _untagged(notify_late.get(HEAT))
+
+
+@pytest.mark.parametrize("url", list(META_URLS))
+def test_a_tagged_meta_miss_loads_the_trades_book_once_and_past_the_snapshot(notify_late, monkeypatch, url):
+    """The tag's as_of tickers and the computed body share one direct load (V250-19 fix)."""
+    from swingbot.core.tracking import performance
+    loads: list[bool] = []
+    real = performance._load_trade_records
+
+    def counted(*args, **kwargs):
+        loads.append(store_snapshot.reading_direct())
+        return real(*args, **kwargs)
+    monkeypatch.setattr(performance, "_load_trade_records", counted)
+    _tag(notify_late.get(url))
+    assert loads == [True]
