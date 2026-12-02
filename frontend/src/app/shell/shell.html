@@ -126,7 +126,6 @@
       }
       <sb-profile-menu [zoom]="zoom()" [state]="connection.state()"
                        [botAlive]="connection.botAlive()" [marketActive]="connection.marketActive()" (zoomCycled)="cycleZoom()"
-                       [motion]="motionMode()" (motionChanged)="setMotion($event)"
                        [density]="density.density()" (densityChanged)="density.set($event)"
                        [theme]="theme.theme()" (themeChanged)="theme.set($event)"
                        (signedOut)="logout()" />

@@ -22,7 +22,6 @@ import { MarketIndexStore } from '../stores/market-index.store';
 import { PreferencesStore } from '../stores/preferences.store';
 import { TapeFeed } from '../stores/tape-feed';
 import { TapeStore } from '../stores/tape.store';
-import { MotionMode, MotionService } from '../ui/motion/motion.service';
 import { CLOCK } from '../ui/clock';
 import { ViewportService } from '../ui/breakpoints';
 import { Button } from '../ui/button';
@@ -287,32 +286,6 @@ export class Shell {
     });
   });
 
-  /* -- v168: Motion preference --------------------------------------- */
-
-  /**
-   * The one TS source of the Motion mode (spec v168 §1). Persisted through
-   * `PreferencesStore` under `shell.motion` by `MotionService.set`, never
-   * `localStorage` -- the same plan v21 Global Constraint as `shell.zoom`.
-   * The OS reduced-motion setting is deliberately not read (spec D2).
-   */
-  protected readonly motion = inject(MotionService);
-
-  /** Narrowed for the profile menu: `pending` is a load state, not a choice,
-   *  so the control shows the default (On) until preferences arrive. */
-  protected readonly motionMode = computed<MotionMode>(() => {
-    const mode = this.motion.mode();
-    return mode === 'pending' ? 'on' : mode;
-  });
-
-  /**
-   * Written to `<html>` for the same reason as `--text-scale` above: dialogs,
-   * the drawer and the toast host sit outside this component. CSS reads only
-   * this attribute; TS reads only `MotionService`.
-   */
-  private readonly applyMotion = effect(() => {
-    document.documentElement.dataset['motion'] = this.motion.mode();
-  });
-
   /** Row density for this device (v195 §1.4): read by the profile menu,
    *  written through DensityService, which owns `ui.density` and the
    *  `data-density` attribute on <html>. */
@@ -326,10 +299,6 @@ export class Shell {
   /** The bar button's element, for its anchored hint: `#themeToggle` on a
    *  `button[sb-button]` names the Button component, not the element. */
   protected readonly themeToggleRef = viewChild('themeToggle', { read: ElementRef<HTMLElement> });
-
-  protected setMotion(mode: MotionMode): void {
-    this.motion.set(mode);
-  }
 
   /**
    * Killswitch state, owned by the shell rather than by RiskStore.

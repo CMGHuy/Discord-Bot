@@ -459,7 +459,7 @@ describe('shell phone bar worst case (v210)', () => {
   });
 });
 
-describe('shell motion preference (v168 §1)', () => {
+describe('no in-app motion setting (v253 §1.1)', () => {
   const html = document.documentElement;
 
   beforeEach(() => {
@@ -472,8 +472,6 @@ describe('shell motion preference (v168 §1)', () => {
         { provide: EventStream, useValue: new FakeEventStream() },
         { provide: TapeStore, useValue: { load: vi.fn(), visible: signal(false), rows: signal([]), asOf: signal(null) } },
         { provide: LiveValuesStore, useValue: fakeLiveValues() },
-    { provide: LiveValuesStore, useValue: fakeLiveValues() },
-        provideMotion('live'),
       ],
     });
   });
@@ -482,67 +480,45 @@ describe('shell motion preference (v168 §1)', () => {
     delete html.dataset['motion'];
   });
 
-  function flushPreferences(preferences: Record<string, unknown>): void {
-    TestBed.inject(HttpTestingController)
-      .expectOne((request) => request.method === 'GET' && request.url.endsWith('/system/preferences'))
-      .flush({ preferences });
-  }
-
   async function settle(fixture: { detectChanges(): void; whenStable(): Promise<unknown> }): Promise<void> {
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
   }
 
-  it('starts the cold load as pending in index.html, before any script runs', () => {
+  it('index.html opens <html> with no data-motion attribute', () => {
     const source = readFileSync(join(process.cwd(), 'src/index.html'), 'utf8');
-    expect(source).toMatch(/<html lang="en" data-motion="pending">/);
+    expect(source).toMatch(/<html lang="en">/);
+    expect(source).not.toContain('data-motion');
   });
 
-  it('keeps <html data-motion> pending until preferences load', async () => {
+  it('never writes data-motion onto <html>, before or after preferences load', async () => {
     const fixture = createShell();
     await settle(fixture);
-    expect(html.dataset['motion']).toBe('pending');
+    expect(html.hasAttribute('data-motion')).toBe(false);
+    TestBed.inject(HttpTestingController)
+      .expectOne((request) => request.method === 'GET' && request.url.endsWith('/system/preferences'))
+      .flush({ preferences: {} });
+    await settle(fixture);
+    expect(html.hasAttribute('data-motion')).toBe(false);
   });
 
-  it('defaults to on once preferences load without a stored mode', async () => {
+  it('ignores a legacy stored shell.motion value (left inert, Handoff 15)', async () => {
     const fixture = createShell();
     await settle(fixture);
-    flushPreferences({});
+    TestBed.inject(HttpTestingController)
+      .expectOne((request) => request.method === 'GET' && request.url.endsWith('/system/preferences'))
+      .flush({ preferences: { 'shell.motion': 'off' } });
     await settle(fixture);
-    expect(html.dataset['motion']).toBe('on');
-  });
-
-  it('restores a stored mode onto <html>', async () => {
-    const fixture = createShell();
-    await settle(fixture);
-    flushPreferences({ 'shell.motion': 'reduced' });
-    await settle(fixture);
-    expect(html.dataset['motion']).toBe('reduced');
-  });
-
-  it('falls back to on for an unknown stored value', async () => {
-    const fixture = createShell();
-    await settle(fixture);
-    flushPreferences({ 'shell.motion': 'sparkly' });
-    await settle(fixture);
-    expect(html.dataset['motion']).toBe('on');
-  });
-
-  it('writes shell.motion and data-motion when the control is used', async () => {
-    const fixture = createShell();
-    await settle(fixture);
-    flushPreferences({});
-    await settle(fixture);
-    const el = fixture.nativeElement as HTMLElement;
-    el.querySelector<HTMLButtonElement>('sb-profile-menu .avatar')!.click();
-    fixture.detectChanges();
-    const off = Array.from(el.querySelectorAll<HTMLButtonElement>('sb-profile-menu .motion-control .segment'))
-      .find((button) => button.textContent!.trim() === 'Off')!;
-    off.click();
-    await settle(fixture);
-    expect(html.dataset['motion']).toBe('off');
+    expect(html.hasAttribute('data-motion')).toBe(false);
     expect(TestBed.inject(PreferencesStore).values()['shell.motion']).toBe('off');
+  });
+
+  it('binds no motion input on the profile menu and keeps no motion code', () => {
+    const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
+    expect(read('src/app/shell/shell.html')).not.toMatch(/motion/i);
+    const shellTs = read('src/app/shell/shell.ts');
+    expect(shellTs).not.toMatch(/MotionService|MotionMode|setMotion|motionMode|dataset\['motion'\]/);
   });
 });
 
