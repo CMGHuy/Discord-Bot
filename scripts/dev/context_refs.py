@@ -365,12 +365,22 @@ TS_SUFFIXES = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts")
 SCSS_SUFFIXES = (".scss", ".css")
 _IDENT = r"[A-Za-z_$][\w$]*"
 _FILLER = '"'  # stands for the characters of a masked string; no pattern below matches it
-_TS_TOKEN_RE = re.compile(
+# A `/` opens a regex literal after one of these, or at a line start with no space after it.
+_REGEX_AFTER = r"(?<=[(,=:\[!&|?{};])|(?<==>)" + "".join(
+    rf"|(?<=(?<![\w$.]){word})" for word in
+    "return typeof case throw delete void yield await else do in of instanceof".split())
+_REGEX_BODY = r"(?:[^/\\\n\[]|\\.|\[(?:[^\]\\\n]|\\.)*\])+/"
+_TS_SKIP = (
     r"(?P<comment>//[^\n]*|/\*[\s\S]*?\*/)"
-    r"|\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\[\s\S])*`"
-    r"|(?<=[(,=:\[!&|?{};])[ \t]*/(?![/*])(?:[^/\\\n\[]|\\.|\[(?:[^\]\\\n]|\\.)*\])+/")
+    r"|\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*'"
+    rf"|(?:{_REGEX_AFTER})[ \t]*/(?![/*]){_REGEX_BODY}"
+    rf"|(?<![^\n])[ \t]*/(?![/* \t]){_REGEX_BODY}")
+_TS_TOKEN_RE = re.compile(_TS_SKIP + r"|`")
+_TEMPLATE_CODE_RE = re.compile(_TS_SKIP + r"|[`{}]")  # inside ${...}
+_TEMPLATE_TEXT_RE = re.compile(r"\\[\s\S]|`|\$\{")
 _SCSS_TOKEN_RE = re.compile(
-    r"(?P<comment>(?<!:)//[^\n]*|/\*[\s\S]*?\*/)"
+    r"(?P<comment>(?<!:)(?<!url\()//[^\n]*|/\*[\s\S]*?\*/)"
+    r"|(?<=url\()(?:[^\"'()\n#]|#\{[^{}()\n]*\}|#(?!\{))+(?=\))"  # an unquoted url
     r"|\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*'|#\{[^}\n]*\}")
 _TS_DECL_RE = re.compile(
     r"^\s*(?:(?:export|default|declare|abstract|async)\s+)*"
@@ -382,6 +392,7 @@ _TS_MEMBER_RE = re.compile(
     rf"\*?#?(?P<name>{_IDENT})(?=\s*[?!]?\s*(?:[:=;(<]|$))")
 _TS_CONTINUES = (*"=,(?:&|+-*/<![", "=>")
 _OPEN, _CLOSE = "{([", "})]"
+_HEADER_RE = re.compile(r"=>|[(<)>{]")  # `=>` is matched so that its `>` closes nothing
 
 
 class _Decl(NamedTuple):
@@ -391,12 +402,31 @@ class _Decl(NamedTuple):
     top: bool
 
 
+def _template_end(text: str, pos: int) -> int:
+    """The index after the template opened just before pos; len(text) when it never closes."""
+    stack = ["`"]  # "`" for template text, "{" for a brace of code inside ${...}
+    while stack:
+        token = (_TEMPLATE_TEXT_RE if stack[-1] == "`" else _TEMPLATE_CODE_RE).search(text, pos)
+        if not token:
+            return len(text)
+        pos = token.end()
+        if token[0] == "}" or (token[0] == "`" and stack[-1] == "`"):
+            stack.pop()
+        elif token[0] in ("`", "{", "${"):
+            stack.append(token[0][-1])
+    return pos
+
+
 def _mask(text: str, token_re: re.Pattern) -> list[str]:
     """Lines with comments blanked and strings filled, same line and column positions."""
-    def blank(match: re.Match) -> str:
+    text = "\n".join(text.splitlines())
+    parts, done = [], 0
+    while match := token_re.search(text, done):
+        end = _template_end(text, match.end()) if match[0] == "`" else match.end()
         filler = " " if match.group("comment") is not None else _FILLER
-        return re.sub(r"[^\n]", filler, match.group(0))
-    return token_re.sub(blank, "\n".join(text.splitlines())).split("\n")
+        parts += [text[done:match.start()], re.sub(r"[^\n]", filler, text[match.start():end])]
+        done = end
+    return "".join([*parts, text[done:]]).split("\n")
 
 
 def _enclosing(lines: list[str]) -> list[tuple[int, int] | None]:
@@ -413,11 +443,24 @@ def _enclosing(lines: list[str]) -> list[tuple[int, int] | None]:
     return starts
 
 
+def _nest(stack: list[str], token: str) -> None:
+    """Track `(` and `<`; a `>` inside parentheses is a comparison and closes nothing."""
+    if token in ("(", "<"):
+        stack.append(token)
+    elif token == ">" and stack[-1:] == ["<"]:
+        stack.pop()
+    elif token == ")" and "(" in stack:
+        del stack[len(stack) - 1 - stack[::-1].index("("):]
+
+
 def _body_brace(lines: list[str], number: int, column: int) -> tuple[int, int] | None:
+    """The first `{` after a class name that is outside every `(...)` and `<...>`."""
+    stack: list[str] = []
     for index in range(number, len(lines)):
-        found = lines[index].find("{", column if index == number else 0)
-        if found >= 0:
-            return index, found
+        for token in _HEADER_RE.finditer(lines[index], column if index == number else 0):
+            if token[0] == "{" and not stack:
+                return index, token.start()
+            _nest(stack, token[0])
     return None
 
 
@@ -465,7 +508,7 @@ def _ts_hits(text: str, symbol: str) -> list[int]:
 def _scss_pattern(symbol: str) -> re.Pattern:
     if symbol.startswith("@mixin "):
         return re.compile(rf"@mixin\s+{re.escape(symbol[7:])}(?![\w-])")
-    before = "" if symbol[0] in ".%$" else r"(?<![\w.#%$&-])"
+    before = "" if symbol[0] in ".%$" else r"(?<![\w.#%$&:=\[-])"
     after = r"\s*:" if symbol[0] == "$" else ""
     return re.compile(rf"{before}{re.escape(symbol)}(?![\w-]){after}")
 
