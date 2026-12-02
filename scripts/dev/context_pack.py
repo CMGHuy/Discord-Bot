@@ -293,6 +293,99 @@ def task_text(plan: Plan, task_id: str, root: Path) -> str:
     return _fit(compose, _largest_first(found), TASK_BUDGET)
 
 
+class Section(NamedTuple):
+    name: str
+    body: str
+    pointer: str  # replaces the body when the budget shrinks it; "" never shrinks
+
+
+SPEC_PREFIX = "Spec: "
+BRIEF_PREFIX = "Brief: "
+BRIEF_SECTIONS = ("Test patterns", "Traps")
+
+
+def _part_ids(plan: Plan, suffix: str) -> list[str]:
+    """Ledger ids of one part; a `<id>b` without its own refs row belongs to `<id>`'s part."""
+    rows = {task: context_refs.row_for(plan.rows, task) for task in plan.ledger}
+    ids = [task for task, row in rows.items() if row is not None and row.part == suffix]
+    if not ids:
+        raise PackError(f"no task of part {suffix} in the ledger and Context refs")
+    return ids
+
+
+def _part_rows(plan: Plan, ids: Sequence[str]) -> list[RefRow]:
+    return list(dict.fromkeys(context_refs.row_for(plan.rows, task) for task in ids))
+
+
+def _inner(section: str) -> str:
+    """A Markdown section without its heading line."""
+    return section.partition("\n")[2].strip("\n")
+
+
+def _ledger_table(plan: Plan, ids: Sequence[str]) -> str:
+    section = context_refs.md_section(plan.index_text, "Task ledger") or ""
+    head = [line for line in section.splitlines() if line.startswith("|")][:2]
+    return "\n".join(head + [plan.ledger[task] for task in ids])
+
+
+def _constraints(plan: Plan, missing: list[str]) -> list[Section]:
+    text = context_refs.md_section(plan.index_text, "Global Constraints")
+    if text is None:
+        missing.append("Global Constraints -- section missing in the index")
+        return []
+    return [Section("Global Constraints", _inner(text), "")]
+
+
+def _needed(plan: Plan, ids: Sequence[str], rows: Sequence[RefRow], missing: list[str]) -> list[Section]:
+    wanted = dict.fromkeys(need for row in rows for need in row.needs if need not in ids)
+    missing += [f"needs {need} -- no ledger row" for need in wanted if need not in plan.ledger]
+    known = [task for task in plan.ledger if task in wanted]
+    return [Section("Ledger rows they need", _ledger_table(plan, known), "")] if known else []
+
+
+def _spec_sections(plan: Plan, rows: Sequence[RefRow], missing: list[str]) -> list[Section]:
+    found = []
+    for heading in dict.fromkeys(name for row in rows for name in row.spec):
+        text = context_refs.md_section(plan.spec_text, heading)
+        if text is None:
+            missing.append(f"spec heading `{heading}` -- not in the spec")
+        else:
+            found.append(Section(SPEC_PREFIX + heading, _inner(text), f"read `{heading}` in the spec"))
+    return found
+
+
+def _brief_sections(plan: Plan, missing: list[str]) -> list[Section]:
+    found = []
+    for name in BRIEF_SECTIONS:
+        text = context_refs.brief_section(plan.brief_text or "", name)
+        if text is None:
+            missing.append(f"brief section `{name}` -- missing")
+        else:
+            found.append(Section(BRIEF_PREFIX + name, _inner(text), f"read `{name}` in the brief"))
+    return found
+
+
+def _extract_all(plan: Plan, rows: Sequence[RefRow], root: Path) -> Resolution:
+    marks, listed = context_refs.plan_marks(plan.rows), context_refs.listed_files(root)
+    parts = [extract(row, marks, root, listed) for row in rows]
+    return Resolution(list(dict.fromkeys(e for part in parts for e in part.excerpts)),
+                      list(dict.fromkeys(line for part in parts for line in part.unresolved)))
+
+
+def part_sections(plan: Plan, suffix: str, root: Path) -> tuple[list[Section], Resolution]:
+    """A part pack's sections before Findings, and its code excerpts with everything unresolved."""
+    ids = _part_ids(plan, suffix)
+    rows = _part_rows(plan, ids)
+    missing: list[str] = []
+    sections = _constraints(plan, missing)
+    sections.append(Section(f"Ledger rows of part {suffix}", _ledger_table(plan, ids), ""))
+    sections += _needed(plan, ids, rows, missing)
+    sections += _spec_sections(plan, rows, missing)
+    sections += _brief_sections(plan, missing)
+    found = _extract_all(plan, rows, root)
+    return sections, Resolution(found.excerpts, missing + found.unresolved)
+
+
 # --- command line ---
 
 
