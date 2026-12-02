@@ -350,7 +350,9 @@ Run 2026-11-26 on the spec as committed (a73b75a6).
 
 - **Id uniqueness:** plan rows key on `plan_id`, `str(uuid.uuid4())` in
   `swingbot/core/planning/builders.py`, unique across bot restarts; leg
-  rows share it, so cues attach to `leg_index === 0` only (Handoff 11).
+  rows share it. Correction (V253-19b): a scaled-out plan expands to a CLOSED
+  leg 0 plus the live remainder, so the cue rides the live leg (the last one,
+  `leg_index >= leg_total - 1`), never `leg_index === 0` (Handoff 11).
 
 ### V253-19 — layout audit and release
 
@@ -360,4 +362,5 @@ Run 2026-11-26 on the spec as committed (a73b75a6).
 - Screenshots `v253` against `after-p2`: compare exit 1 (expected: the skeleton, the stale chip, the route bar and the baseline fixes move pixels on every page); the review index was generated, regions were not read one by one.
 - Guide: `07-trade-plan.md` § How a plan closes (marks until opened, per browser, reduce-motion); `guide_sources.py`: guide: no chapter sources touched.
 - Release: ui 1.52.0 → 1.53.0, bot 2.20.3 → 2.20.4.
-
+- Ruling (V253-19b, 3): seeding on a first run covers the whole page load; that is the pinned intended design.
+- Ruling (V253-19b, 7): near stop is hidden on a stale price; that is the spec rule.
