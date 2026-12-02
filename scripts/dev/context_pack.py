@@ -427,7 +427,10 @@ def other_findings(ctx_dir: Path, suffix: str) -> list[tuple[str, list[Finding]]
 def _reference(finding: Finding, marks: Marks, root: Path, listed: frozenset[str]) -> Resolution:
     if finding.item is None:
         return Resolution([], ["malformed line, shown as text"])
-    return extract(RefRow("finding", "0", (finding.item,), (), ()), marks, root, listed)
+    try:
+        return extract(RefRow("finding", "0", (finding.item,), (), ()), marks, root, listed)
+    except OSError as exc:  # untrusted text can name a path the system refuses to stat
+        return Resolution([], [f"{_label(finding.item)} -- {exc.strerror or 'cannot be read'}"])
 
 
 def _finding_section(part: str, finding: Finding, found: Resolution, seen: set[Excerpt]) -> Section:
