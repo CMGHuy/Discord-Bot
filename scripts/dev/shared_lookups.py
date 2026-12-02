@@ -1,0 +1,212 @@
+"""Measure how much looked-up code agents on one plan fetch again (spec v258 section 6).
+
+    python scripts/dev/shared_lookups.py --root <config root> [--root ...]
+        [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--cache <dir>]
+
+A root is a Claude config root (the folder that holds projects/). Each subagent
+transcript is reduced to a Run: what it looked up, as short line hashes, never
+as text. Transcript discovery, parsing and de-duplication come from agent_cost.
+
+Fixed definitions: a code lookup is an agent_cost lookup that names no excluded
+path (packs, briefs, handoffs, findings, specs, plans); lines shorter than
+MIN_LINE characters are ignored; a plan is identified by a path in the dispatch
+prompt, never by a bare vN.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Iterator, Mapping, NamedTuple, Sequence
+
+# scripts/dev is sys.path[0] when run directly, but not when a test loads this
+# file via spec_from_file_location (same reason as agent_cost.py).
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import agent_cost  # noqa: E402
+
+UNATTRIBUTED = "unattributed"
+MIN_LINE = 25
+WRITER = "plan-writer"
+REVIEWER = "task-reviewer"
+IMPLEMENTER = "task-implementer"
+
+EXCLUDED_RE = re.compile(
+    r"\.superpowers[\\/]+(?:ctx|briefs|sdd)(?![\w-])|docs[\\/]+superpowers[\\/]+(?:specs|plans)(?![\w-])")
+_DELIVERED_RE = re.compile(
+    r"\.superpowers[\\/]+(?:ctx[\\/]+[^\\/\s]+[\\/]+part-|sdd[\\/]+[^\\/\s]+[\\/]+task-[\w-]+-handoff)")
+_HANDOFF_RE = re.compile(r"\.superpowers[\\/]+sdd[\\/]+([^\\/\s]+)[\\/]+task-([A-Za-z0-9-]+)-handoff\.md")
+_PLAN_RE = re.compile(r"docs[\\/]+superpowers[\\/]+plans[\\/]+(?:[\w.-]+[\\/]+)*(\d{4}-\d\d-\d\d-v\d+-[\w.-]+?)\.md")
+_SPEC_RE = re.compile(r"docs[\\/]+superpowers[\\/]+specs[\\/]+(?:[\w.-]+[\\/]+)*(\d{4}-\d\d-\d\d-v\d+-[\w.-]+?)\.md")
+_PART_RE = re.compile(r"_\d+[a-z]?(?:-.*)?$")
+_MODE_RE = re.compile(r"\bmode=(index|part)\b")
+_HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n.*?(?:^[ \t]*\2[ \t]*$|\Z)", re.S | re.M)
+_CAT_WRITE_RE = re.compile(r"\bcat\s*>>?[^\n;&|]*")
+_NUMBER_RE = re.compile(r"^\s*\d+(?:\t|→|[:-])")
+_PATH_NUMBER_RE = re.compile(r"^(?:[A-Za-z]:)?[\w./\\~-]+\.\w+[:-]\d+[:-]")
+_SAVED_RE = re.compile(r"Full output saved to: \S*?([\w-]+\.txt)")
+
+
+class Lookup(NamedTuple):
+    lines: tuple[tuple[str, int], ...]  # (line key, UTF-8 bytes) of lines of MIN_LINE+ characters
+    size: int                           # UTF-8 bytes of the whole result
+
+
+class Outcomes(NamedTuple):
+    lint_failures: int = 0
+    blocked: int = 0
+    findings: int = 0                   # reviewer `VERDICT: FINDINGS`
+
+
+class Run(NamedTuple):
+    run_id: str                         # transcript file stem; the de-dup key across roots
+    agent: str
+    mode: str                           # "index", "part" or "-" (only plan-writer has a mode)
+    plan: str                           # "2026-11-30-v258-shared-context-packs" or UNATTRIBUTED
+    task: str                           # task id from a handoff path, else ""
+    started: str                        # first timestamp, "" when none
+    lookups: tuple[Lookup, ...]         # code lookups only
+    doc_reads: int                      # lookups of excluded files
+    delivered: frozenset[str]           # line keys received from packs and handoffs
+    unparsed: int                       # events agent_cost could not parse
+    outcomes: Outcomes
+
+
+def plan_identity(prompt: str) -> tuple[str, str]:
+    """(plan, task id or ""), from a handoff path, else a plan path, else a spec path."""
+    handoff = _HANDOFF_RE.search(prompt)
+    if handoff:
+        return handoff.group(1), handoff.group(2)
+    plan = _PLAN_RE.search(prompt)
+    if plan:
+        return _PART_RE.sub("", plan.group(1)), ""
+    spec = _SPEC_RE.search(prompt)
+    if spec:
+        return spec.group(1).removesuffix("-design"), ""
+    return UNATTRIBUTED, ""
+
+
+def run_mode(agent: str, prompt: str) -> str:
+    mode = _MODE_RE.search(prompt) if agent == WRITER else None
+    return mode.group(1) if mode else "-"
+
+
+def _bare_line(line: str) -> str:
+    """The line without a Read, `grep -n` or `path:12:` prefix, whitespace trimmed."""
+    without = _NUMBER_RE.sub("", line, count=1)
+    if without == line:
+        without = _PATH_NUMBER_RE.sub("", line, count=1)
+    return without.strip()
+
+
+def line_keys(text: str) -> tuple[tuple[str, int], ...]:
+    """(short hash, UTF-8 bytes) of every line of MIN_LINE+ characters, repeats kept."""
+    keys = []
+    for line in text.splitlines():
+        bare = _bare_line(line)
+        if len(bare) >= MIN_LINE:
+            data = bare.encode("utf-8", "surrogatepass")
+            keys.append((hashlib.blake2b(data, digest_size=8).hexdigest(), len(data)))
+    return tuple(keys)
+
+
+def _is_read(name: str, tool_input: Mapping) -> bool:
+    """An agent_cost lookup, ignoring heredoc bodies and `cat >` / `cat >>` writes."""
+    command = tool_input.get("command")
+    if name == "Bash" and isinstance(command, str):
+        bare = _CAT_WRITE_RE.sub(" ", _HEREDOC_RE.sub(r"\3", command))
+        return agent_cost.is_lookup(name, {"command": bare})
+    return agent_cost.is_lookup(name, tool_input)
+
+
+def _input_text(tool_input: Mapping) -> str:
+    return "\n".join(value for value in tool_input.values() if isinstance(value, str))
+
+
+def is_code_lookup(name: str, tool_input: Mapping) -> bool:
+    """A lookup that names no excluded path; one that does is excluded whole."""
+    return _is_read(name, tool_input) and not EXCLUDED_RE.search(_input_text(tool_input))
+
+
+def _result_text(block: Mapping) -> str:
+    content = block.get("content")
+    if isinstance(content, str):
+        return content
+    items = content if isinstance(content, list) else []
+    return "\n".join(str(i.get("text") or "") for i in items
+                     if isinstance(i, Mapping) and i.get("type") == "text")
+
+
+def _blocks(events: Sequence[agent_cost.Event], kind: str, block_type: str) -> Iterator[Mapping]:
+    for event in events:
+        for block in event.blocks if event.kind == kind else ():
+            if isinstance(block, Mapping) and block.get("type") == block_type:
+                yield block
+
+
+def _calls(events: Sequence[agent_cost.Event]) -> list[tuple[str, Mapping, str]]:
+    """(tool name, input, result text) of every call; a call without a result gets ""."""
+    results = {b.get("tool_use_id"): _result_text(b) for b in _blocks(events, "user", "tool_result")}
+    calls = []
+    for block in _blocks(events, "assistant", "tool_use"):
+        tool_input = block.get("input")
+        tool_input = tool_input if isinstance(tool_input, Mapping) else {}
+        calls.append((str(block.get("name", "")), tool_input, results.get(block.get("id"), "")))
+    return calls
+
+
+def _split_calls(calls: Sequence[tuple[str, Mapping, str]]) -> tuple[list[str], list[str], list[str]]:
+    """Result texts of (code lookups, document lookups, packs and handoffs).
+
+    A large result of a document lookup is saved to a file the agent reads
+    next; that second read is a document lookup too.
+    """
+    code, docs, delivered = [], [], []
+    saved: dict[str, bool] = {}  # saved file name -> it holds a pack or a handoff
+    for name, tool_input, text in calls:
+        if not _is_read(name, tool_input):
+            continue
+        named = _input_text(tool_input)
+        followed = [is_pack for file, is_pack in saved.items() if file in named]
+        if is_code_lookup(name, tool_input) and not followed:
+            code.append(text)
+            continue
+        docs.append(text)
+        is_pack = bool(_DELIVERED_RE.search(named)) or any(followed)
+        if is_pack:
+            delivered.append(text)
+        saved.update({file: is_pack for file in _SAVED_RE.findall(text)})
+    return code, docs, delivered
+
+
+def _dispatch_prompt(lines: Sequence[str]) -> str:
+    """The first user line's text; agent_cost.Event drops a string prompt."""
+    for line in lines:
+        try:
+            data = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(data, dict) and data.get("type") == "user":
+            message = data.get("message")
+            return _result_text(message) if isinstance(message, Mapping) else ""
+    return ""
+
+
+def read_run(run: agent_cost.RunFile) -> Run:
+    """One subagent transcript, reduced."""
+    with run.path.open(encoding="utf-8", errors="replace") as handle:
+        lines = list(handle)
+    events = agent_cost.dedup(agent_cost.iter_events(lines))
+    prompt = _dispatch_prompt(lines)
+    plan, task = plan_identity(prompt)
+    code, docs, delivered = _split_calls(_calls(events))
+    return Run(
+        run_id=run.path.stem, agent=run.agent, mode=run_mode(run.agent, prompt), plan=plan, task=task,
+        started=next((e.timestamp for e in events if e.timestamp), ""),
+        lookups=tuple(Lookup(line_keys(text), len(text.encode("utf-8", "replace"))) for text in code),
+        doc_reads=len(docs),
+        delivered=frozenset(key for text in delivered for key, _ in line_keys(text)),
+        unparsed=sum(event.kind == "unparsed" for event in events),
+        outcomes=Outcomes(),
+    )
