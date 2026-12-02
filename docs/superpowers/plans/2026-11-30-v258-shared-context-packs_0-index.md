@@ -258,11 +258,13 @@ Rules behind the contracts:
 The spec's two reverts must be possible as one commit each, so the tasks that
 would revert carry a tag at the end of their commit subject:
 
-- `[ctx-writing]`: V258-23 only.
-- `[ctx-execution]`: V258-19, V258-19b and V258-24.
-- `[ctx-refs]`: V258-11 and V258-22.
+- `[ctx-writing]`: V258-23 and its follow-up fixes.
+- `[ctx-execution]`: V258-19, V258-19b, V258-24 and their follow-up fixes.
+- `[ctx-refs]`: V258-11, V258-22 and their follow-up fixes.
 
-A tagged commit contains nothing else. V258-17 and V258-18 are untagged: the
+A revert takes every commit carrying the tag, newest first; a fix to lines a
+tagged commit owns is its own commit ending its subject with that tag. A tagged
+commit contains nothing else. V258-17 and V258-18 are untagged: the
 fence-aware slot matching stays, and the Code line number is harmless alone.
 
 ## Parallelisation
@@ -351,11 +353,11 @@ written **and executed**. The controller of that plan's close-out does it.
 
 1. Take the next two plans numbered above 258 whose index has `## Context refs` and whose parts were built with `context_pack.py part`. Write both bases and their first and last run dates in the spec's `## Results`.
 2. Run the command V258-5 recorded with the same four config roots, the same cache folder, and `--since`/`--until` covering both plans. A config root added since is not summed.
-3. Pass `--plan <base>` once per plan, so every row and measures A-D cover those two plans only. Record beside the baseline: A `mode=part` `lookups_per_run`; B the writers' `repeated_share` (with `pack_reread_share` and `doc_reads_per_run`); C writer lint failures and `BLOCKED:` per plan; D tasks with a fix round and implementer `BLOCKED:` per plan. Also record the number of `CTX-FALLBACK` lines for the two plans (grep them in `.superpowers/sdd/progress.md`) and findings lines per part (count them before `/close-out` removes the ctx folder).
+3. Pass `--plan <base>` once per plan, so every row and measures A-D cover those two plans only. Record beside the baseline: A `mode=part` `lookups_per_run`; B the writers' `repeated_share` (with `pack_reread_share` and `doc_reads_per_run`); C writer lint failures and `BLOCKED:` per plan; D tasks with a fix round and implementer `BLOCKED:` per plan. Also record the number of `CTX-FALLBACK` lines for the two plans (grep them in `.superpowers/sdd/progress.md` in the main checkout) and findings lines per part (count them in `.superpowers/ctx/<base>/findings/` in the main checkout before `/close-out` removes the ctx folder).
 4. Verdict: A passes at 25% or more below baseline; B passes lower; C and D pass when not higher. No second look at a missed target and no changed window.
-5. **A or C fails → writing revert, one commit:** `git revert --no-commit` the `[ctx-writing]` commit, run `sync_codex.py`, keep AGENTS.md under its cap, commit. Refs and their lint stay.
-6. **D fails → execution revert, one commit:** `git revert --no-commit` all four `[ctx-execution]` commits (V258-19, 19b, 24 and the V258-24 review fix `ce46e04e`), newest first; the slot matching and the Code line number stay.
-7. **Both → also** revert the two `[ctx-refs]` commits in the same way.
+5. **A or C fails → writing revert, one commit:** `git revert --no-commit` every commit carrying `[ctx-writing]`, newest first, run `sync_codex.py`, keep AGENTS.md under its cap, commit. Refs and their lint stay.
+6. **D fails → execution revert, one commit:** `git revert --no-commit` every commit carrying `[ctx-execution]`, newest first; the slot matching and the Code line number stay.
+7. **Both → also** revert every commit carrying `[ctx-refs]`, newest first, in the same way.
 8. B alone failing reverts nothing; record it. Commit the Results either way and tell the partner the verdict.
 
 ## Review Focus
