@@ -450,6 +450,7 @@ const RUNNER_ROWS: TradeRow[] = [
         stop_kind: 'trailing', bar_kind: 'trailing', exit_price: 58.33,
         risk_stop: 61.85, runner_best: 49.94, tp1: null, best_pnl_pct: null,
         stop_pnl_pct: null, runner_exit_price: null, runner_exit_reason: null,
+        close_reason: null,
         leg_index: 0, leg_total: 2 }),
   row({ id: 'p1', status: 'PARTIAL', status_label: 'PARTIAL', direction: 'bearish',
         entry: 60.67, stop_loss: 52.437, target: null, target_is_banked_tp1: true,
@@ -460,6 +461,7 @@ const RUNNER_ROWS: TradeRow[] = [
   row({ id: 'c1', status: 'CLOSED', direction: 'bearish', entry: 60.67,
         stop_loss: 61.85, target: 58.33, exit_price: 52.44, tp1: null,
         runner_exit_price: 52.44, runner_exit_reason: 'tp1_runner_trail',
+        close_reason: 'tp1_runner_trail',
         leg_index: 1, leg_total: 2 }),
 ];
 
