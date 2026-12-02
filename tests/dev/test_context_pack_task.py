@@ -78,6 +78,18 @@ def test_load_plan_reads_rows_ledger_spec_and_brief(root):
     assert "Mind it." in plan.brief_text
 
 
+@pytest.mark.parametrize("line", [
+    "**Spec:** see [the design]({rel})",
+    "**Spec:** [spec]({rel}#data-flow)",
+    '**Spec:** [spec]({rel} "title")',
+])
+def test_the_spec_link_is_read_as_the_lint_reads_it(root, line):
+    rel = f"../specs/{BASE}-design.md"
+    text = _index().replace(f"**Spec:** [spec]({rel})", line.format(rel=rel))
+    _write(root, f"{PLANS}/{BASE}_0-index.md", text)
+    assert "Bytes — in." in _load(root).spec_text
+
+
 def test_a_part_file_finds_its_index(root):
     plan = context_pack.load_plan(root / PLANS / f"{BASE}_1-first.md", root)
     assert plan.index.name == f"{BASE}_0-index.md"

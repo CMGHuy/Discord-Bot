@@ -169,9 +169,6 @@ class Plan(NamedTuple):
     brief_text: str | None
 
 
-SPEC_LINK_RE = re.compile(r"^\*\*Spec:\*\*\s*\[[^\]]*\]\(([^)#]+)", re.M)
-
-
 def _git(start: Path, *args: str) -> str:
     done = subprocess.run(["git", "-C", str(start), *args], capture_output=True, check=False)
     if done.returncode != 0:
@@ -193,7 +190,7 @@ def _read_text(path: Path, what: str) -> str:
 
 def _spec_text(index: Path, index_text: str) -> str:
     """The spec behind the header's link: a listed file of the index's checkout, nothing else."""
-    link = SPEC_LINK_RE.search(index_text)
+    link = context_refs.SPEC_LINK_RE.search(index_text)
     if link is None:
         raise PackError("the index has no **Spec:** link")
     top = Path(_git(index.parent, "rev-parse", "--show-toplevel")).resolve()
