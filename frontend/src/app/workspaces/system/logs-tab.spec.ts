@@ -128,4 +128,3 @@ describe('LogsTab after System moved onto sb-page (v195 Phase 4)', () => {
     expect(ruleBody(componentCss('app/workspaces/system/logs-tab.ts'), 'sb-toolbar')).toContain('min-width: 12rem');
   });
 });
-
