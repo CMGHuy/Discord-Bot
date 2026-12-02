@@ -21,13 +21,12 @@ describe('AttentionService seen-store (spec v253 §2.2)', () => {
   it('writes on open, never on render; near and stale are never hidden', () => {
     const storage = memory([]);
     const svc = service(storage);
-    expect(svc.visible(cue('stop'))).toEqual(cue('stop'));
+    expect(svc.isSeen(cue('stop'))).toBe(false);
     expect(storage.setItem).not.toHaveBeenCalled();
     svc.markSeen(cue('stop'));
     svc.markSeen(cue('near'));
     expect(stored(storage)).toEqual(['stop:p1']);
-    expect([svc.visible(cue('stop')), svc.isSeen(cue('stop')), svc.visible(null)]).toEqual([null, true, null]);
-    expect(svc.visible(cue('near'))).toEqual(cue('near'));
+    expect([svc.isSeen(cue('stop')), svc.isSeen(cue('near'))]).toEqual([true, false]);
   });
 
   it('prunes to the last 500, a re-seen key moving to the end', () => {
@@ -42,11 +41,11 @@ describe('AttentionService seen-store (spec v253 §2.2)', () => {
   it('survives storage that throws, none at all and a full quota: an open hides the cue until reload', () => {
     const svc = service({ getItem: fail, setItem: fail });
     svc.seedIfFirstRun([cue('stop')]);
-    expect(svc.visible(cue('stop'))).not.toBeNull();
+    expect(svc.isSeen(cue('stop'))).toBe(false);
     expect(() => svc.markSeen(cue('stop'))).not.toThrow();
-    expect(svc.visible(cue('stop'))).toBeNull();
+    expect(svc.isSeen(cue('stop'))).toBe(true);
     TestBed.resetTestingModule();
-    expect(service(null).visible(cue('gap'))).not.toBeNull();
+    expect(service(null).isSeen(cue('gap'))).toBe(false);
     TestBed.resetTestingModule();
     const full = { ...memory([]), setItem: vi.fn(fail) };
     const quota = service(full);
@@ -84,7 +83,7 @@ describe('first-run seeding (Handoff 16)', () => {
     const storage = memory([]);
     const svc = service(storage);
     svc.seedIfFirstRun([cue('stop', 'a')]);
-    expect(svc.visible(cue('stop', 'a'))).not.toBeNull();
+    expect(svc.isSeen(cue('stop', 'a'))).toBe(false);
     expect(storage.setItem).not.toHaveBeenCalled();
   });
 });

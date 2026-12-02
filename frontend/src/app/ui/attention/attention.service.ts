@@ -66,10 +66,6 @@ export class AttentionService {
     if (this.firstRun && this.usable) this.commit(cues.filter((cue) => PERSISTENT_KINDS.has(cue.kind)).map(seenKey));
   }
 
-  visible(cue: AttentionCue | null): AttentionCue | null {
-    return cue !== null && PERSISTENT_KINDS.has(cue.kind) && this.isSeen(cue) ? null : cue;
-  }
-
   private readonly halos = new HaloQueue();
   private readonly haloed = new Set<string>();
 
