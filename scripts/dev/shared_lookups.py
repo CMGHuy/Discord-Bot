@@ -210,3 +210,34 @@ def read_run(run: agent_cost.RunFile) -> Run:
         unparsed=sum(event.kind == "unparsed" for event in events),
         outcomes=Outcomes(),
     )
+
+
+class Repeat(NamedTuple):
+    bytes: int         # looked-up code, over lines of MIN_LINE+ characters
+    repeated: int      # of those, already returned to an earlier run, or delivered to this one
+    pack_reread: int   # of those, delivered to this run in a pack or a handoff
+
+
+def _repeat(run: Run, earlier: set[str]) -> Repeat:
+    total = repeated = reread = 0
+    for lookup in run.lookups:
+        for key, size in lookup.lines:
+            in_pack = key in run.delivered
+            total += size
+            reread += size * in_pack
+            repeated += size * (in_pack or key in earlier)
+    return Repeat(total, repeated, reread)
+
+
+def repeats(runs: Sequence[Run]) -> dict[str, Repeat]:
+    """run_id -> Repeat. A run without a plan has nothing to compare with: Repeat(0, 0, 0)."""
+    seen: dict[str, set[str]] = {}
+    found: dict[str, Repeat] = {}
+    for run in sorted(runs, key=lambda r: (r.started, r.run_id)):
+        if run.plan == UNATTRIBUTED:
+            found[run.run_id] = Repeat(0, 0, 0)
+            continue
+        earlier = seen.setdefault(run.plan, set())
+        found[run.run_id] = _repeat(run, earlier)
+        earlier.update(key for lookup in run.lookups for key, _ in lookup.lines)
+    return found
