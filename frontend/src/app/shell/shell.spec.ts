@@ -320,6 +320,10 @@ describe('shell navigation', () => {
     expect(ruleBody(css, '.palette-trigger')).toMatch(/flex: 0 20 260px/);
     expect(ruleBody(css, '.topbar-lead')).toContain('flex: 0 1 auto');
   });
+  it('tightens the top bar gaps below 1440 so the crumb and the search words are not ellipsised (v253 audit)', () => {
+    const css = componentCss('app/shell/shell.ts').replace(/\s+/g, ' ');
+    expect(css).toMatch(/max-width: 1439px\) \{ \.topbar \{[^}]*gap: var\(--space-10\)/);
+  });
   it('keeps the work destinations and System as two named lists', () => {
     const f = createShell();
     f.detectChanges();
