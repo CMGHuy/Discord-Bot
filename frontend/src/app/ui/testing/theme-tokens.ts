@@ -29,7 +29,7 @@ export const NAVY_SELECTOR = ':root[data-theme="navy"]';
  * other token is shared by both themes (_tokens.scss header).
  */
 export const NAVY_TOKENS: readonly string[] = [
-  '--bg', '--surface', '--surface-raised', '--surface-overlay', '--overlay-dim',
+  '--bg', '--surface', '--surface-raised', '--surface-overlay', '--overlay-dim', '--scrim-blur',
   '--border', '--border-strong', '--text', '--text-secondary', '--text-muted', '--text-faint',
   '--accent', '--accent-fill', '--accent-fill-hi', '--accent-soft',
   '--control-border', '--pos', '--neg', '--pos-soft', '--neg-soft',
