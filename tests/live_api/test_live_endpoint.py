@@ -9,7 +9,8 @@ HEAT = {**SECTION, "open_pct": NULLABLE_NUMBER, "cap_pct": NULLABLE_NUMBER,
         "cap_amount": NULLABLE_NUMBER, "headroom_pct": NULLABLE_NUMBER,
         "headroom_amount": NULLABLE_NUMBER, "balance": NULLABLE_NUMBER,
         "includes_resting": bool}
-AWAITING = {**SECTION, "count": (int, type(None)), "next_expiry": NULLABLE_STR}
+AWAITING = {**SECTION, "count": (int, type(None)), "next_expiry": NULLABLE_STR,
+            "plan_ids": (list, type(None))}
 KILLSWITCH = {**SECTION, "engaged": (bool, type(None)), "since": NULLABLE_STR,
               "detail": NULLABLE_STR}
 
@@ -81,6 +82,14 @@ def test_awaiting_counts_pending_plans_and_the_soonest_exact_expiry(logged_in):
     assert awaiting["availability"] == "ok"
     assert awaiting["count"] == 4
     assert awaiting["next_expiry"] == "2030-01-15T21:00:00+00:00"   # 16:00 ET close, EST
+    # v253: the dock's NEW dot intersects the alerted feed with the plans really awaiting an order.
+    assert sorted(awaiting["plan_ids"]) == ["p1", "p2", "p3", "p4"]
+
+
+def test_awaiting_plan_ids_are_empty_with_nothing_pending_and_null_when_unavailable(logged_in, monkeypatch):
+    assert _live(logged_in)["awaiting"]["plan_ids"] == []
+    monkeypatch.setattr("swingbot.core.db.repositories.plans.plans_repo", _boom)
+    assert _live(logged_in)["awaiting"]["plan_ids"] is None
 
 
 def test_awaiting_without_session_plans_has_no_expiry(logged_in):
