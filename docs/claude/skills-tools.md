@@ -373,7 +373,8 @@ in parts, two at a time, to disk as it goes:
    part with `mode=part <N>`,
    its pack path and the index path. On exit 2 or 3, or a plan without Context
    refs, dispatch with the spec, index and brief paths instead and log
-   `CTX-FALLBACK <plan> <part>: <reason>` in `.superpowers/sdd/progress.md`.
+   `CTX-FALLBACK <plan> <part>: <reason>` in `.superpowers/sdd/progress.md`
+   in the main checkout.
    Dispatch **at most 2 part writers at once**: two in
    one message, the next pair only when both have returned (a part that
    returns `BLOCKED:` frees its slot). This is the standing exception to
@@ -400,7 +401,8 @@ in parts, two at a time, to disk as it goes:
 Every writer appends one task per tool call, so the files fill visibly; a
 part that finds a wrong shared contract returns `BLOCKED:` instead of
 diverging from the ledger. A part writer appends one line to
-`.superpowers/ctx/<plan base>/findings/part-<N>.md` for each thing its pack
+`.superpowers/ctx/<plan base>/findings/part-<N>.md` in the main checkout (next
+to its pack, by the pack's absolute path) for each thing its pack
 lacked; later packs quote those lines, and each one marks a gap in the refs.
 
 **Never more than 2 plans being written at once in one session.** A plan
