@@ -354,8 +354,8 @@
   /* -- radii, motion ---------------------------------------------------
    * Tight radii: terminal, not consumer app.
    * Superseded by v167 (docs/superpowers/specs/2026-10-16-v167-arctic-navy-token-foundation-design.md §3):
-   * the corners are the four targets in the tier-3 block at the end of this
-   * file (v240 §3: --panel-radius 14px/12px (v252 §2.1),--control-radius 12px, --chip-radius
+   * the corners are the targets in the tier-3 block at the end of this
+   * file (v240 §3: --panel-radius 14px/12px (v252 §2.1), --chip-radius
    * the 999px --pill-radius, --radius-sm 6px); --radius and --radius-chip
    * are deleted.
    *
@@ -410,13 +410,13 @@
  * too -- v179 asks for 44px targets on both device classes, and a tablet in
  * a desktop browser is still held in the hand often enough. Only these move
  * (v252 §2.1 also holds the section gap at 20px here while the desktop
- * default grows to 24): gutters stay put, so this is a hit-target change, not a zoom. 16px
- * control text is also the size below which mobile browsers zoom into a
- * focused field. Every component's own touch block uses this exact
- * condition (ui/hit-area.spec.ts). v195 §1.4 (correction 15): because the
- * condition includes (pointer: coarse) at any width, a touch device wider
- * than 1023px also gets these, so row density can never shrink a touch
- * target. */
+ * default grows to 24): gutters stay put, so this is a hit-target change,
+ * not a zoom. 16px control text is also the size below which mobile
+ * browsers zoom into a focused field. Every component's own touch block
+ * uses this exact condition (ui/hit-area.spec.ts). v195 §1.4 (correction
+ * 15): because the condition includes (pointer: coarse) at any width, a
+ * touch device wider than 1023px also gets these, so row density can never
+ * shrink a touch target. */
 @media (pointer: coarse), (max-width: 1023px) {
   :root {
     --control-h: 44px;
@@ -521,11 +521,11 @@
  * resolve-token.ts read every top-level :root, and tokens.spec.ts slices
  * tier 3 from this banner to the end. */
 :root {
-  /* The four radius targets (v195 §1.5; v240 §3 values: doctena's shapes).
-   * Every border-radius in the app is one of these, --pill-radius, or 50%
-   * (status dots), 0 (flush edges) or inherit. */
+  /* The radius targets (v195 §1.5; v240 §3; v252 §2.1 nests them: 14px
+   * panels, 8px controls inside them). Every border-radius in the app is one
+   * of these, --panel-inner-radius, 50% (status dots), 0 (flush edges) or
+   * inherit. */
   --panel-radius: 14px;    /* panels, cards, drawers' inner sections, dialogs; 12px below 1024px */
-  --control-radius: 12px;  /* buttons, inputs, selects, segmented controls */
   --pill-radius: 999px;    /* fully round ends: chips, tags, bars and tracks under 6px tall */
   --chip-radius: var(--pill-radius); /* chips and tags are pills (v240 §3) */
   --radius-sm: 6px;        /* cells, swatches, bars and tracks 6px tall or more */
@@ -538,7 +538,9 @@
   --panel-shadow: none;
   /* A panel nested in a panel: one surface step up, no shadow. */
   --panel-inner-bg: var(--surface-raised);
-  --panel-inner-radius: 8px;
+  --panel-inner-radius: 8px; /* v252 §2.1, the spec's --inner-radius: buttons,
+    inputs, selects, segmented controls and cards inside a padded panel, and
+    a panel nested in a panel */
 
   /* Out of flow (L3): dropdown, popover, tooltip, toast, drawer, dialog,
    * through the global .elev-overlay class -- the one shadow v195 keeps. */

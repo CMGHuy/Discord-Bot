@@ -98,7 +98,6 @@ const REQUIRED = [
 
   // v167 §3, tier 3
   '--panel-radius',
-  '--control-radius',
   '--chip-radius',
   '--pill-radius',
   '--radius-sm',
@@ -548,15 +547,21 @@ describe('v80 D3: type, shape and touch', () => {
   /* v167 §3 supersedes v80 D3's single 2px: four targets, all in tier 3,
    * and the two old tokens are gone so no unclassified corner survives.
    * v240 §3 keeps the four targets and moves them to doctena's shapes:
-   * 14px panels (12px below 1024px, v252 §2.1), 12px controls, pill chips, 6px cells; --pill-radius is
+   * 14px panels (12px below 1024px, v252 §2.1), 8px controls
+   * (--panel-inner-radius, v252 §2.1), pill chips, 6px cells; --pill-radius is
    * the round end chips and thin bars read. */
   it('defines the four radius targets', () => {
     expect(TIER3).toMatch(/^\s*--panel-radius:\s*14px;/m);
-    expect(TIER3).toMatch(/^\s*--control-radius:\s*12px;/m);
+    expect(TIER3).toMatch(/^\s*--panel-inner-radius:\s*8px;/m);
     expect(TIER3).toMatch(/^\s*--pill-radius:\s*999px;/m);
     expect(TIER3).toMatch(/^\s*--chip-radius:\s*var\(--pill-radius\);/m);
     expect(TIER3).toMatch(/^\s*--radius-sm:\s*6px;/m);
     expect(CSS).not.toMatch(/^\s*--radius(?:-chip)?:/m);
+  });
+
+  it('has retired --control-radius (v252 §2.1)', () => {
+    expect(CSS.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/--control-radius/);
+    expect(() => resolveToken('--control-radius')).toThrow();
   });
 
   it('resolves a chip corner to the pill and a nested panel to 8px (v240 §3)', () => {
@@ -593,7 +598,6 @@ describe('v167 §3: the tier-3 component tokens', () => {
 
   const VALUES: Record<string, string> = {
     '--panel-radius': '14px',
-    '--control-radius': '12px',
     '--pill-radius': '999px',
     '--chip-radius': 'var(--pill-radius)',
     '--radius-sm': '6px',
