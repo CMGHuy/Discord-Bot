@@ -141,7 +141,7 @@ programme can be read in one place.
 ## Close-out needs no go-ahead
 
 **The partner has standing-authorised `/close-out`:** once every task of a plan
-is merged to `main` (final full-suite task green, results recorded), run
+is merged to `main` (results recorded), run
 `/close-out` yourself. Do not stop to ask or wait for a "go". It still obeys
 every other rule (unresolved `BLOCKING` panel finding, backup branches, a
 concurrent session on the branch: `git-safety.md`, `worktree-lifecycle`).

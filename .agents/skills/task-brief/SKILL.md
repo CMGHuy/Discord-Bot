@@ -20,8 +20,9 @@ which printed that path as its last line
 (`.superpowers/sdd/<plan base>/task-<id>-handoff.md` under the main checkout).
 Read the handoff whole. Its `## Task` section is the plan task verbatim and
 its `## Environment` names the worktree; every check below runs in that
-worktree. Never open the plan file. If either slot marker is already gone,
-the handoff has been filled: stop and say so.
+worktree. Never open the plan file. If the marker is gone from `## Preflight`,
+the handoff has been filled: stop and say so. A filled `## Code` is normal: the
+script cut it from the plan's Context refs.
 
 `/task-brief <id>` without a handoff is the fallback for a task the script
 refused (`no deliverables derivable for <id>`). Pull the task with an exact
@@ -37,6 +38,12 @@ An id found in no file, or in two, is a stop, not a guess. Never `cat`
 `.superpowers/sdd/progress.md` (173 KB); `tail` it if you need the last task.
 
 ## Step 2 — Gather the code excerpts
+
+**Do not gather or edit a filled `## Code`.** Look up only the entries under its
+`### Unresolved` (one command, several ranges) and write each result in
+Preflight: the excerpt with its `path:start-end`, or that it does not exist yet.
+A symbol that Code or the task names wrongly is CORRECTED there too. The rest of
+this step applies when the Code marker is still in its slot.
 
 For every symbol and file the task names, take a bounded excerpt: the
 signature plus the lines the task changes, with line numbers
@@ -163,18 +170,25 @@ in the brief and do not start a backtest.
 
 ## Step 5 — Fill the two slots
 
-With a handoff, write exactly two things into it, with the Edit tool, each
-marker line as the `old_string`:
+With a handoff, write these into it with the Edit tool, in this order, each
+marker line (with its heading, which stays) as the `old_string`:
 
 - the line `<!-- task-brief: fill Preflight -->` becomes the Preflight: the
   task's `**Model:**` line check (plans above v145 — if it is missing, say
   so rather than guessing a tier), every 3a-3l result as CONFIRMED /
-  CORRECTED / NA with the correction made, and the Step 4 tree check;
-- the line `<!-- task-brief: fill Code -->` becomes the Code from Step 2,
-  each excerpt headed by its `path:start-end`.
+  CORRECTED / NA with the correction made, the Unresolved entries of a filled
+  Code, and the Step 4 tree check. Start no Preflight line with `## `;
+- the line `<!-- task-brief: fill Code -->`, when it is still in its slot,
+  becomes the Code from Step 2, each excerpt headed by its `path:start-end`;
+- last, the final line of `## Environment`, `- Code starts at line <n>`, gets its
+  new number, because Preflight grew: the first `## Code` line below the
+  `## Preflight` you filled (`grep -nE "^## (Preflight|Code)" <handoff path>`).
+  Find the old line with `grep -nE "^- Code starts at line [0-9]+$"`; `## Task`
+  may quote it, so if more than one matches, the one just above the filled `## Preflight`.
+  A handoff without that line gets none.
 
 Change nothing else in the file: not `## Task`, not `## Deliverables`, not
-`## Environment`. A correction to the task goes in Preflight, never into the
+`## Environment` beyond that one line. A correction to the task goes in Preflight, never into the
 task text. Return one line: the handoff path, then
 `Preflight: <n> CONFIRMED, <n> CORRECTED, <n> NA; Code: <size> KB`. Flag
 anything you could not verify rather than guessing.

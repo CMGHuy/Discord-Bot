@@ -113,9 +113,18 @@ def test_render_handoff_has_the_contract_layout():
     assert "- D1 Modify `swingbot/core/edge/portfolio_state.py`" in lines
     assert "  - D3.1 test_characterized_success_has_original_fields" in lines
     assert "- D4 Fetch/status and inspect recent commits." in lines
+    assert f"- env line\n- Code starts at line {lines.index('## Code') + 1}\n\n## Preflight" in text
     assert f"## Preflight\n\n{task_handoff.PREFLIGHT_SLOT}\n\n## Code" in text
     assert text.endswith(f"## Code\n\n{task_handoff.CODE_SLOT}\n")
     assert section.rstrip("\n") in text
+
+
+def test_render_handoff_puts_the_given_code_in_the_code_section():
+    section = task_handoff.task_section(PART, "V198-1")
+    items = task_handoff.derive_deliverables(section, "V198-1")
+    text = task_handoff.render_handoff(section, items, "- env line\n")
+    filled = task_handoff.render_handoff(section, items, "- env line\n", "excerpt\n")
+    assert filled == text.removesuffix(f"{task_handoff.CODE_SLOT}\n") + "excerpt\n"
 
 
 def test_render_rejects_text_without_a_task_heading():
