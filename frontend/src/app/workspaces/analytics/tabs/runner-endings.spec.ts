@@ -222,5 +222,8 @@ describe('runner-endings.ts layout source', () => {
     expect(body).toContain('align-items: center');
     expect(body).toContain('flex-wrap: wrap');
     expect(ruleBody(srcCss, '.scorecard .pin-body .thin-mark')).toContain('white-space: nowrap');
+    // the key swatch and the label are one item: a swatch alone on a line pulled the ink 6px low
+    expect(src).toContain('<span class="pin-name"><span class="key"');
+    expect(ruleBody(srcCss, '.scorecard .pin-name')).toContain('display: inline-flex');
   });
 });
