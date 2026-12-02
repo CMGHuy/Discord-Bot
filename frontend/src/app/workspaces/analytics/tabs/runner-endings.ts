@@ -134,7 +134,7 @@ export function exclusionNote(block: PartialsRunnerEndings): string {
       </tr></thead>
       <tbody>@for (row of rows(); track row.ending) {
         <tr [class.thin]="row.thin" [class.cross]="row.cross">
-          <th class="pin" scope="row"><div class="pin-body"><span class="key" [attr.data-tone]="row.tone"></span><span class="row-label">{{ row.label }}</span>
+          <th class="pin" scope="row"><div class="pin-body"><span class="pin-name"><span class="key" [attr.data-tone]="row.tone"></span><span class="row-label">{{ row.label }}</span></span>
             @if (row.hint) { <sb-hint [text]="row.hint" [label]="row.label + ' definition'" /> }
             @if (row.thin) { <span class="thin-mark">thin <sb-hint [text]="thinTitle()" label="Thin sample definition" /></span> }</div></th>
           <td class="num">{{ row.n }}</td>

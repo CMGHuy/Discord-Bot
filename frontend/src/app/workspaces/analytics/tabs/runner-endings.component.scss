@@ -109,7 +109,13 @@
   align-items: center;
   gap: var(--space-4) var(--space-6);
 }
-.scorecard .pin-body .key {
+.scorecard .pin-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+}
+.scorecard .pin-name .key {
   margin-right: 0;
 }
 .scorecard .pin-body .thin-mark {
