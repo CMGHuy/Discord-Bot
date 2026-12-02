@@ -5,7 +5,7 @@ import { Component, provideZonelessChangeDetection } from '@angular/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { FreshRequestService } from '../api/fresh-request.service';
-import { asyncInputs, Async, BAR_WIDTHS, barWidth, skeletonGrid, type AsyncEmptyReason, type SkeletonShape } from './async';
+import { asyncInputs, Async, BAR_WIDTHS, barWidth, skeletonGrid, skeletonSize, type AsyncEmptyReason, type SkeletonShape, type SkeletonSize } from './async';
 import { componentCss } from './testing/component-css';
 
 @Component({
@@ -21,6 +21,7 @@ import { componentCss } from './testing/component-css';
       [skeletonRows]="3"
       [skeletonCols]="cols"
       [shape]="shape"
+      [size]="size"
       [announce]="announce"
       (retry)="retried = retried + 1; onRetried()"
     >
@@ -39,6 +40,7 @@ class Host {
   onRetried: () => void = () => undefined;
   shape: SkeletonShape = 'table';
   cols = 2;
+  size: SkeletonSize = {};
 }
 
 function render(patch: Partial<Host> = {}) {
@@ -194,16 +196,16 @@ describe('Async skeleton shapes (v168 #4)', () => {
   });
 
   it('draws tiles as label and value bars on the strip grid', () => {
-    const { el } = render({ loading: true, shape: 'tiles', cols: 2 });
+    const { el } = render({ loading: true, shape: 'tiles', size: { n: 6 } });
     const skeleton = el.querySelector('.skeleton')!;
     expect(skeleton.classList).toContain('shape-tiles');
     expect(skeleton.getAttribute('aria-hidden')).toBe('true');
     expect(el.querySelector('.skeleton-row')).toBeNull();
     const grid = skeleton.querySelector(':scope > .sb-strip-grid') as HTMLElement;
     expect(grid.classList).toContain('sb-strip-fixed');
-    expect(grid.style.getPropertyValue('--strip-cols')).toBe('2');
+    expect(grid.style.getPropertyValue('--strip-cols')).toBe('6');
     const tiles = [...grid.querySelectorAll(':scope > .skeleton-tile')];
-    expect(tiles.length).toBe(6); // skeletonRows 3 x skeletonCols 2
+    expect(tiles.length).toBe(6); // size.n
     for (const tile of tiles) {
       expect([...tile.children].map((bar) => bar.className)).toEqual(['skeleton-bar label', 'skeleton-bar value']);
     }
@@ -225,13 +227,14 @@ describe('Async skeleton shapes (v168 #4)', () => {
     const bar = sourceCss.match(/\.skeleton-cell::before,\s*\.skeleton-bar\s*\{[^}]*\}/)![0];
     expect(bar).toContain('height: 8px;');
     expect(bar).toContain('border-radius: var(--radius-sm);');
-    expect(bar).toContain('animation: sb-skeleton-pulse 1800ms ease-in-out infinite;');
-    expect(bar).not.toContain('--motion-scale');
+    expect(bar).toContain('animation: sb-shimmer 1.4s linear infinite;');
+    expect(bar).toContain('background-size: 200% 100%;');
+    expect(bar).toContain('background-image: linear-gradient(90deg, transparent 35%, var(--text-muted) 50%, transparent 65%);');
     expect(sourceCss.match(/\.skeleton-cell::before\s*\{[^}]*\}/)![0]).toContain('width: var(--bar-w, 60%);');
     expect(sourceCss.match(/\.skeleton-bar\.label\s*\{[^}]*\}/)![0]).toContain('width: 35%;');
     expect(sourceCss.match(/\.skeleton-bar\.value\s*\{[^}]*\}/)![0]).toContain('width: 60%;');
-    expect(`${source}\n${sourceCss}`).not.toContain('sb-shimmer');
-    expect(`${source}\n${sourceCss}`).not.toContain('sb-pulse-soft');
+    expect(sourceCss).not.toContain('sb-skeleton-pulse');
+    expect(sourceCss).not.toContain('sb-pulse-soft');
   });
 });
 
@@ -323,11 +326,79 @@ describe('one empty, loading and error style (v195 Phase 2)', () => {
 
   it('paints skeleton bars in the strong rule colour and mixes none', () => {
     const bar = ASYNC_STYLES.match(/\.skeleton-cell::before,\s*\.skeleton-bar\s*\{[^}]*\}/)![0];
-    expect(bar).toContain('background: var(--border-strong);');
+    expect(bar).toContain('background-color: var(--border-strong);');
     expect(ASYNC_STYLES).not.toContain('color-mix(');
   });
 
   it('pads a tiles skeleton like the KPI cell it stands in for (V195-11)', () => {
     expect(ruleIn(ASYNC_STYLES, '.skeleton-tile')).toContain('padding: var(--space-10) var(--panel-pad);');
+  });
+});
+
+describe('skeletonSize (v253 §3)', () => {
+  it('defaults to 6 rows of 4 cells, and 4 tiles', () => {
+    expect(skeletonSize('table', {})).toEqual({ rows: 6, cols: 4, n: 4 });
+    expect(skeletonSize('tiles', {})).toEqual({ rows: 1, cols: 4, n: 4 });
+  });
+
+  it('keeps a table at the size it is given', () => {
+    expect(skeletonSize('table', { rows: 3, cols: 7 })).toEqual({ rows: 3, cols: 7, n: 4 });
+  });
+
+  it('normalises each shape to what it draws', () => {
+    expect(skeletonSize('panel', { rows: 5, cols: 9 })).toEqual({ rows: 5, cols: 1, n: 4 });
+    expect(skeletonSize('figure', { rows: 9, cols: 9 })).toEqual({ rows: 2, cols: 1, n: 4 });
+    expect(skeletonSize('tiles', { rows: 3, cols: 2, n: 7 })).toEqual({ rows: 1, cols: 7, n: 7 });
+  });
+
+  it('falls back on zero, negative, fractional-below-one and non-finite values', () => {
+    expect(skeletonSize('table', { rows: 0, cols: -2, n: Number.NaN })).toEqual({ rows: 6, cols: 4, n: 4 });
+    expect(skeletonSize('table', { rows: 0.5, cols: Number.POSITIVE_INFINITY })).toEqual({ rows: 6, cols: 4, n: 4 });
+  });
+
+  it('floors a fractional size', () => {
+    expect(skeletonSize('table', { rows: 2.9, cols: 3.2 })).toEqual({ rows: 2, cols: 3, n: 4 });
+  });
+});
+
+describe('Async first load: top bar and size (v253 §3)', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+  });
+
+  it('draws the top bar over the skeleton for every shape', () => {
+    for (const shape of ['table', 'panel', 'figure', 'tiles'] as const) {
+      const { el } = render({ loading: true, shape });
+      const bar = el.querySelector('sb-async > sb-load-bar.load-bar');
+      expect(bar, shape).not.toBeNull();
+      expect(bar!.getAttribute('role'), shape).toBe('progressbar');
+      expect(el.querySelector('.skeleton'), shape).not.toBeNull();
+    }
+  });
+
+  it('draws no top bar with content, an error or an empty state', () => {
+    for (const patch of [{}, { error: 'Request failed' }, { empty: true }]) {
+      expect(render(patch).el.querySelector('sb-load-bar'), JSON.stringify(patch)).toBeNull();
+    }
+  });
+
+  it('sizes a table skeleton from size, over the legacy inputs', () => {
+    const { el } = render({ loading: true, size: { rows: 5, cols: 3 } });
+    const rows = el.querySelectorAll('.skeleton-row');
+    expect(rows.length).toBe(5);
+    expect(rows[0].querySelectorAll('.skeleton-cell').length).toBe(3);
+  });
+
+  it('keeps the legacy rows and cols when size leaves them unset', () => {
+    const { el } = render({ loading: true, size: { cols: 3 } });
+    expect(el.querySelectorAll('.skeleton-row').length).toBe(3); // skeletonRows 3
+    expect(el.querySelectorAll('.skeleton-row')[0].querySelectorAll('.skeleton-cell').length).toBe(3);
+  });
+
+  it('draws n tiles, 4 by default', () => {
+    const { el } = render({ loading: true, shape: 'tiles' });
+    const grid = el.querySelector('.sb-strip-grid') as HTMLElement;
+    expect(grid.querySelectorAll('.skeleton-tile').length).toBe(4);
+    expect(grid.style.getPropertyValue('--strip-cols')).toBe('4');
   });
 });
