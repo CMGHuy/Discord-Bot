@@ -28,62 +28,120 @@ Discord warning after **7 days** without a good pull.
 
 ## Design
 
+### Job status files (the one source of "last success")
+
+Log files are a poor health source: v264 rotates `pitr_backup.log` and
+`pitr_verify.log` weekly, so a monthly `VERDICT ... PASS` moves into a
+`.gz` within days, and v261 writes no events on weekends. So every backup
+job writes its own status file at the end of each run, atomically (temp
+file then rename), the way v264's `housekeeping_status.json` does:
+`backups/status/<job>.json` = `{job, finished, outcome, detail}` for
+`backup_db` (the 03:00 cron run only, see below), `pitr_backup`,
+`restic_hourly`, `pitr_verify`, `pitr_drill` and `pc_pull`. A small shared
+helper, `scripts/ops/write_status.sh <job> <outcome> [detail]`, does the
+write so every script uses one format. Log lines stay for humans
+(`DEPLOY_HETZNER.md:556` keeps reading them).
+
 ### Scheduled pull
 
 - `scripts/ops/install_pull_task.ps1` (run once by the partner, kept in
   the repo): registers the Windows scheduled task **"SwingBot backup
   pull"**, daily 09:00 local, `StartWhenAvailable` (a missed run starts as
-  soon as the PC is on), only when a network is available, running the
-  existing `scripts/ops/pull_backups.sh` through Git Bash from the main
-  checkout, appending to `backups/pull_task.log`. `-Uninstall` removes it.
+  soon as the PC is on), only when a network is available, and **only when
+  the user is logged on** (`ssh-hetzner.sh:14-16` shells out to `wsl ssh`,
+  which needs the logon session). It runs the existing
+  `scripts/ops/pull_backups.sh` through Git Bash from the main checkout,
+  appending to `backups/pull_task.log`. `-Uninstall` removes it.
+- **A recorded exception to "scheduled work runs on the VM"**
+  (`working-conventions.md` § Scheduling far-off work): pulling *to* the
+  PC can only run on the PC. The partner chose it (2026-12-02); this spec
+  adds one line to that section naming the task as the exception.
 - `pull_backups.sh` is unchanged in what it pulls and verifies (manifest
-  verify, keep 10, `LAST_GOOD_PULL`). Two additions:
+  verify, keep 10, `LAST_GOOD_PULL`). Additions:
   - after a verified pull it writes `/opt/swing-bot/backups/LAST_PC_PULL`
-    on the VM (`<iso stamp> <bytes> <manifest sha256>`) through
-    `ssh-hetzner.sh`;
+    (`<iso stamp> <bytes> <manifest sha256>`) and `backups/status/pc_pull.json`
+    on the VM through `ssh-hetzner.sh`;
   - after a failed pull it writes `LAST_PC_PULL_FAILED` (`<iso stamp>
-    <reason>`), so the VM knows the difference between "PC off" and
-    "pull broken".
-- v264's legacy archive (`backups/legacy/`) is included in the pull set.
+    <reason>`), so the VM knows "PC off" from "pull broken";
+  - both writes happen in `cleanup_outbox` (`pull_backups.sh:135-150`)
+    **without masking `rc`**: the pull's own verdict is the exit status,
+    and a failed status write after a good pull is logged as a warning,
+    never turning PASS into FAIL or the reverse.
+- The pull stage's own `backup_db.sh` run (`pull_backups.sh:55`) passes
+  `--source pull`, which writes no `backup_db` status, so a daily 09:00
+  pull can never hide a dead 03:00 cron.
+- v264's legacy archive (`backups/legacy/`, ~60 MB, written once) is pulled
+  **once**, keyed by its sha256 (skipped when the PC already holds that
+  hash), and kept outside the `--keep 10` rotation.
 
-### Backup freshness watch (on the VM)
+### Backup freshness watch (on the VM host)
 
-A check in the existing ops watch, run hourly, reading file stamps and log
-verdicts the jobs already write:
+There is no hourly ops watch to extend; the host already runs
+`scripts/ops/heartbeat_watch.sh` every 5 minutes from cron
+(`install_heartbeat_watch_cron.sh`), posting through its webhook, and v264
+adds its resource step there. v265 adds a **backup step** to the same
+script, evaluated once an hour (tracked in its existing state file,
+`logs/heartbeat_watch.state`), reading only the status files:
 
-| Backup | Source of "last success" | Warn when older than |
+| Backup | Status file | Warn when older than |
 |---|---|---|
-| PC pull | `backups/LAST_PC_PULL` | **7 days** |
-| pg_dump | newest `data/backups/db/*.sql.gz` mtime | 26 h |
-| pgBackRest | last `expire command end: completed successfully` in `logs/pitr_backup.log` (or `pgbackrest info` JSON, whichever the plan finds more robust) | 26 h |
-| restic | `restic snapshots --latest 1 --json` time | 3 h |
-| monthly verify | last `VERDICT ... PASS` in `logs/pitr_verify.log` | 35 days |
-| restore drill | last `VERDICT ... PASS` in `logs/pitr_drill.log` | 35 days |
+| PC pull | `pc_pull.json` (plus `LAST_PC_PULL_FAILED` for the reason) | **7 days** |
+| pg_dump (03:00 cron) | `backup_db.json` | 26 h |
+| pgBackRest | `pitr_backup.json` | 26 h |
+| restic | `restic_hourly.json` | 3 h |
+| monthly verify | `pitr_verify.json` | 35 days |
+| restore drill | `pitr_drill.json` | 35 days |
 
-A stale or failed item posts **one Discord ops notice per day** until it
+A stale or failed item posts **one webhook notice per day** until it
 recovers (naming the item, its age, and for the PC pull the failure reason
-if `LAST_PC_PULL_FAILED` is newer), and emits a v261 `backup.job` event
-with `outcome=stale`. Recovery posts a single all-clear.
+if `LAST_PC_PULL_FAILED` is newer); recovery posts a single all-clear. The
+per-item "last notified" day and state live in `logs/heartbeat_watch.state`,
+never in events. On weekdays the step also calls
+`scripts/ops/emit_event.py --container host backup.job ... outcome=stale`
+(v261), best-effort only; weekends write none, and nothing reads events
+for health. The decision is a pure function in the same Python helper v264
+adds, unit-tested without cron or Discord. Owner: this spec; the step
+lives as long as the backups it watches.
 
 The SessionStart hook (`.claude/hooks/session-cursor.ps1`) uses the same
 7-day threshold for its local warning, so both sides agree.
 
 ### Monthly automated drill
 
-- Cron on the VM: `30 4 2 * *` (the 2nd, after the 1st's verify), under
-  the same `flock` as restic and verify (`logs/restic.lock`), so none of
-  the three overlap; skip-and-log if the lock is held, as the existing
-  entries do.
-- Runs `pitr_drill.sh` unchanged in its core checks (before/after marks,
-  trade record hash, `signal_state` hash) and adds:
-  - row counts of `trades`, `plans` and `signal_state` in the restored
-    database equal production's counts at the target second (counted on
-    production inside the same transaction that records the target);
-  - a restic spot check: restore one recent file from the latest
-    `market_data` snapshot into a temp dir and compare its sha256 with the
-    live file.
+- Cron on the VM: `30 4 2 * *` (the 2nd, after the 1st's verify), added
+  to `install_pitr_crons.sh` (`:20-28`: chmod list, the `grep -vE`
+  filter, `cronline "30 4 2 * *" pitr_drill.sh restic pitr_drill.log`), so
+  reruns stay idempotent and a rebuilt VM gets it; the cron table in
+  `docs/deploy/DEPLOY_HETZNER.md:666` gains the row. It runs under the same
+  `flock` as restic and verify (`logs/restic.lock`), so none of the three
+  overlap; skip-and-log if the lock is held, as the existing entries do.
+- **Teardown on every exit.** `pitr_drill.sh` has no `trap` today (it runs
+  `set -euo pipefail`, line 11, and tears down only at line 62), so any
+  earlier failure would leave the `swingbot-drill` Postgres running on the
+  3.8 GB VM. The script gains `trap cleanup EXIT` that always runs
+  `docker compose -p swingbot-drill ... down -v`, and writes a `VERDICT`
+  line and `pitr_drill.json` on every exit path (FAIL with the step that
+  failed).
+- **Memory budget.** The scratch Postgres runs with `mem_limit: 512m`,
+  and the drill first checks free memory (`/proc/meminfo` `MemAvailable`
+  ≥ 900 MB, v264's limits included); below that it skips with
+  `outcome=skipped-memory`, which the watch reports like a failure after
+  35 days.
+- Core checks unchanged (before/after marks, trade record hash,
+  `signal_state` hash), plus:
+  - row counts of `trades`, `plans` and `signal_state` with a predicate
+    pinned to the target: `created_at <= target` (or the table's commit
+    timestamp column the plan's brief names) on production and on the
+    restore, so rows committed later in the same second
+    (`pitr_drill.sh:29-33` truncates to the whole second) never cause a
+    false FAIL;
+  - a restic spot check: restore from the latest `market_data` snapshot
+    one file whose live mtime **predates** the snapshot time, and compare
+    sha256s; if every candidate changed since, compare against the
+    snapshot's own recorded content hash instead.
 - Verdict: PASS → one line in the ops channel; FAIL → an ops notice with
-  the failing check. Both emit `backup.job job=drill` (v261).
+  the failing check; both via the webhook, plus the weekday-only
+  `backup.job job=drill` event.
 - The cron line and the script changes are committed; installing the cron
   goes through `mirror-prod`.
 
@@ -91,33 +149,46 @@ The SessionStart hook (`.claude/hooks/session-cursor.ps1`) uses the same
 
 - Pull task failures never delete anything; the existing `.partial`
   handling stays.
-- A freshness check that cannot read its source reports `unknown`, which
+- A status file that is missing or unreadable reports `unknown`, which
   counts as stale after its threshold.
-- A drill failure leaves the scratch compose project torn down (existing
-  `trap`), and never touches production data beyond the existing
-  `pitr_drill` marks schema.
+- A drill failure always tears the scratch project down (the new `trap`)
+  and never touches production data beyond the existing `pitr_drill`
+  marks schema.
 
 ## Testing
 
 - `pull_backups.sh` test seams (`PULL_STAMP`, `SWINGBOT_BACKUPS_DIR`,
-  `SSH_HETZNER` stub): success writes `LAST_PC_PULL` with the manifest
-  hash; failure writes `LAST_PC_PULL_FAILED` with the reason.
+  `SSH_HETZNER` stub): success writes `LAST_PC_PULL` and `pc_pull.json`
+  with the manifest hash; failure writes `LAST_PC_PULL_FAILED` with the
+  reason; a failing status write after a good pull still exits 0, and
+  after a bad pull still exits non-zero; `--source pull` writes no
+  `backup_db` status; the legacy archive is skipped when its hash is
+  already held.
+- `write_status.sh`: atomic write, fixed format.
 - `install_pull_task.ps1`: a Pester-free smoke test that the generated
-  task XML has `StartWhenAvailable`, the 09:00 trigger and the right
-  command (run with `-WhatIf`).
-- Freshness watch: each source parsed from fixture files; thresholds at
-  boundary ages; one notice per day; all-clear once; `unknown` handling.
-- Drill additions: the row-count comparison and restic spot-check
-  functions unit-tested on fixtures; the full drill is proven by its first
-  scheduled run on the VM, recorded in `## Results`.
+  task XML has `StartWhenAvailable`, the 09:00 trigger, "run only when
+  user is logged on" and the right command (run with `-WhatIf`).
+- Freshness step: each status file parsed from fixtures; thresholds at
+  boundary ages; one notice per day; one all-clear; `unknown` handling;
+  state survives a restart without re-notifying.
+- Drill: the `trap` tears down after a forced early failure (stubbed
+  docker); the memory pre-check skips; the pinned row-count comparison and
+  the restic spot-check picker unit-tested on fixtures; the full drill is
+  proven by its first scheduled run on the VM, recorded in `## Results`.
 
 ## Rollout
 
 1. Worktree; one release.
 2. Partner runs `install_pull_task.ps1` once; first scheduled pull recorded.
-3. Via `mirror-prod`: install the drill cron; run the drill once by hand
-   to prove it; record the verdict.
-4. Confirm the freshness watch reports all items fresh.
+3. Via `mirror-prod`: rerun `install_pitr_crons.sh` (adds the drill),
+   run the drill once by hand to prove it; record the verdict.
+4. Confirm the freshness step reports all items fresh.
+
+**Rollback.** Windows task: `install_pull_task.ps1 -Uninstall`. Drill
+cron: remove its line via `install_pitr_crons.sh` from the previous
+commit. Freshness step: revert `heartbeat_watch.sh`. Status files are
+inert if nothing reads them. `pitr_drill.sh` changes revert with the
+commit; the `trap` only adds a teardown.
 
 ## Out of scope
 
@@ -128,3 +199,20 @@ The SessionStart hook (`.claude/hooks/session-cursor.ps1`) uses the same
 ## Results
 
 _Filled after the first scheduled pull and drill._
+
+## Panel review
+
+Panel 2026-12-02 (staff-engineer).
+
+- staff-engineer (BLOCKING): `pitr_drill.sh` has no `trap`; an early failure leaves the scratch Postgres running and writes no VERDICT -- applied: `trap cleanup EXIT`, verdict and status on every path
+- staff-engineer: v264's weekly log rotation hides monthly verdicts -- applied: atomic per-job status files are the only health source
+- staff-engineer: the pull's own `backup_db.sh` run hides a dead 03:00 cron -- applied: `--source pull` writes no status
+- staff-engineer: no hourly ops watch exists; name script, installer, state -- applied: backup step in `heartbeat_watch.sh`, hourly via its state file
+- staff-engineer: `backup.job` events best-effort; weekend silence -- applied: health never read from events
+- staff-engineer: drill cron belongs in `install_pitr_crons.sh` and the DEPLOY_HETZNER cron table -- applied
+- staff-engineer: same-second rows cause false FAILs -- applied: counts pinned with `<= target`
+- staff-engineer: restic spot check against a live file rewritten hourly -- applied: pick a file older than the snapshot
+- staff-engineer: WSL needs a logged-on user; record the PC-task exception -- applied
+- staff-engineer: status writes must not mask `rc` -- applied, both cases tested
+- staff-engineer: pull the legacy archive once, outside `--keep 10` -- applied
+- staff-engineer: no rollback; scratch Postgres memory budget -- applied: rollback steps, 512 MB limit, `MemAvailable` pre-check
