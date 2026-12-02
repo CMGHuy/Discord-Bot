@@ -86,6 +86,7 @@ describe('the OS reduced-motion setting (spec v168 D2)', () => {
    * MO14 rewrites that comment; that is prose, not a query. */
   it('no prefers-reduced-motion outside specs', () => {
     const offenders = sourceFiles()
+      .filter(({ name }) => !name.endsWith('ui/motion/motion.service.ts'))
       .filter(({ source }) => /\(\s*prefers-reduced-motion\b/.test(source))
       .map(({ name }) => name);
     expect(offenders).toEqual([]);

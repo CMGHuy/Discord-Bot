@@ -389,7 +389,7 @@ describe('dialog exits under Motion = On (v168 §3a)', () => {
 
   beforeEach(() => {
     installDialogPolyfill();
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion('on')] });
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion(true)] });
     fixture = TestBed.createComponent(Host);
     host = fixture.componentInstance;
     fixture.detectChanges();
@@ -518,7 +518,7 @@ describe('dialog exits under Motion = Off (v168 §3a)', () => {
 
   beforeEach(() => {
     installDialogPolyfill();
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion('off')] });
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion(false)] });
     fixture = TestBed.createComponent(Host);
     host = fixture.componentInstance;
     fixture.detectChanges();

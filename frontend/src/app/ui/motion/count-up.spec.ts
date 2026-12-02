@@ -10,7 +10,7 @@ import { MetricChip } from '../metric-chip';
 import { StatTile } from '../stat-tile';
 import { COUNT_MS, CountUp, easeOutCubic } from './count-up';
 import { MotionStarts } from './motion-starts';
-import { MotionState, provideMotion } from './motion.service';
+import { provideMotion } from './motion.service';
 
 let frames: FrameRequestCallback[] = [];
 let handles = new Map<number, FrameRequestCallback>();
@@ -22,12 +22,12 @@ function frame(at: number): void {
   for (const callback of due) callback(at);
 }
 
-function configure(mode: MotionState): void {
+function configure(animate: boolean): void {
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
       provideRouter([]),
-      provideMotion(mode),
+      provideMotion(animate),
       { provide: PreferencesStore, useValue: { values: () => ({}) } },
     ],
   });
@@ -84,7 +84,7 @@ describe('easeOutCubic', () => {
 
 describe('CountUp (spec v168 §3 #3)', () => {
   it('under On counts 0 to the value through intermediate values and settles on the formatted value', () => {
-    configure('on');
+    configure(true);
     const { text } = mount();
     expect(text()).toBe('0.0');
     frame(0);
@@ -97,7 +97,7 @@ describe('CountUp (spec v168 §3 #3)', () => {
   });
 
   it('under On eases a later change from A to B', () => {
-    configure('on');
+    configure(true);
     const { fixture, text } = mount();
     frame(0);
     frame(COUNT_MS);
@@ -113,7 +113,7 @@ describe('CountUp (spec v168 §3 #3)', () => {
   });
 
   it('shows the absent text at once for null, with no count', () => {
-    configure('on');
+    configure(true);
     TestBed.overrideTemplate(Host, `<span class="value" [sbCountUp]="null" [countFormat]="format"
       countKey="figure:Expectancy"></span>`);
     const { text } = mount();
@@ -123,7 +123,7 @@ describe('CountUp (spec v168 §3 #3)', () => {
   });
 
   it('uses countAbsent for null when one is given', () => {
-    configure('on');
+    configure(true);
     const { fixture, text } = mount();
     fixture.componentInstance.absent.set('n/a');
     fixture.componentInstance.value.set(null);
@@ -131,21 +131,19 @@ describe('CountUp (spec v168 §3 #3)', () => {
     expect(text()).toBe('n/a');
   });
 
-  for (const mode of ['off', 'reduced', 'pending'] as const) {
-    it(`under ${mode} renders the final value synchronously, first value and changes alike`, () => {
-      configure(mode);
-      const { fixture, text } = mount();
-      expect(text()).toBe('100.0');
-      fixture.componentInstance.value.set(42);
-      fixture.detectChanges();
-      expect(text()).toBe('42.0');
-      expect(frames).toHaveLength(0);
-      expect(TestBed.inject(MotionStarts).entries()).toEqual([]);
-    });
-  }
+  it('with motion off renders the final value synchronously, first value and changes alike', () => {
+    configure(false);
+    const { fixture, text } = mount();
+    expect(text()).toBe('100.0');
+    fixture.componentInstance.value.set(42);
+    fixture.detectChanges();
+    expect(text()).toBe('42.0');
+    expect(frames).toHaveLength(0);
+    expect(TestBed.inject(MotionStarts).entries()).toEqual([]);
+  });
 
   it('does not replay: a re-created element with a spent claim renders its final value', () => {
-    configure('on');
+    configure(true);
     const first = mount();
     first.fixture.destroy();
     const second = mount();
@@ -154,7 +152,7 @@ describe('CountUp (spec v168 §3 #3)', () => {
   });
 
   it('cancels its frame on destroy', () => {
-    configure('on');
+    configure(true);
     const { fixture } = mount();
     expect(frames).toHaveLength(1);
     fixture.destroy();
@@ -163,7 +161,7 @@ describe('CountUp (spec v168 §3 #3)', () => {
 
   it('writes the final value when requestAnimationFrame does not exist', () => {
     vi.stubGlobal('requestAnimationFrame', undefined);
-    configure('on');
+    configure(true);
     const { text } = mount();
     expect(text()).toBe('100.0');
   });
@@ -176,7 +174,7 @@ describe('CountUp wired into the KPI primitives (spec amendment 1)', () => {
   }
 
   it('sb-figure counts its value and settles on the unit-formatted text', () => {
-    configure('on');
+    configure(true);
     const f = TestBed.createComponent(Figure);
     f.componentRef.setInput('label', 'Expectancy');
     f.componentRef.setInput('value', 1234.5);
@@ -191,7 +189,7 @@ describe('CountUp wired into the KPI primitives (spec amendment 1)', () => {
   });
 
   it('sb-stat-tile counts the number inside its pre-formatted text', () => {
-    configure('on');
+    configure(true);
     const f = TestBed.createComponent(StatTile);
     f.componentRef.setInput('label', 'Total P&L');
     f.componentRef.setInput('value', '+$1,240');
@@ -204,7 +202,7 @@ describe('CountUp wired into the KPI primitives (spec amendment 1)', () => {
   });
 
   it('sb-stat-tile shows text with no number as it is', () => {
-    configure('on');
+    configure(true);
     const f = TestBed.createComponent(StatTile);
     f.componentRef.setInput('label', 'Status');
     f.componentRef.setInput('value', 'n/a');
@@ -214,7 +212,7 @@ describe('CountUp wired into the KPI primitives (spec amendment 1)', () => {
   });
 
   it('sb-metric-card counts with toFixed and its unit', () => {
-    configure('on');
+    configure(true);
     const f = TestBed.createComponent(MetricCard);
     f.componentRef.setInput('label', 'Balance');
     f.componentRef.setInput('value', 50);
@@ -227,7 +225,7 @@ describe('CountUp wired into the KPI primitives (spec amendment 1)', () => {
   });
 
   it('sb-metric-chip counts with toFixed and its unit', () => {
-    configure('on');
+    configure(true);
     const f = TestBed.createComponent(MetricChip);
     f.componentRef.setInput('label', 'Win rate');
     f.componentRef.setInput('value', 61);
@@ -241,7 +239,7 @@ describe('CountUp wired into the KPI primitives (spec amendment 1)', () => {
   });
 
   it('sb-figure shows its final value at once under the Off test default', () => {
-    configure('off');
+    configure(false);
     const f = TestBed.createComponent(Figure);
     f.componentRef.setInput('label', 'Expectancy');
     f.componentRef.setInput('value', 54.23);

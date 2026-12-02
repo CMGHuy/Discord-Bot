@@ -593,7 +593,7 @@ class DrawerSlotHost {}
 describe('sb-drawer header slot (v179 §3.2)', () => {
   beforeEach(() => {
     installDialogPolyfill();
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion('off')] });
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion(false)] });
   });
 
   it('projects [drawer-header] content into the header, after the heading', () => {
@@ -622,7 +622,7 @@ describe('sb-drawer header slot (v179 §3.2)', () => {
 describe('sb-drawer close draws the close icon (v240 §4)', () => {
   beforeEach(() => {
     installDialogPolyfill();
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion('off')] });
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion(false)] });
   });
 
   it('is the close icon in a button named Close, with no text', () => {
@@ -673,7 +673,7 @@ describe('sb-drawer swipe down to close (phone sheet)', () => {
     installDialogPolyfill();
     TestBed.configureTestingModule({
       providers: [
-        provideZonelessChangeDetection(), provideMotion('off'),
+        provideZonelessChangeDetection(), provideMotion(false),
         { provide: ViewportService, useValue: { isPhone: () => phone } },
       ],
     });
