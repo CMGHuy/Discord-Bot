@@ -257,3 +257,35 @@ Run 2026-11-26 on the spec as committed (560acd19).
 - senior-engineer 6: toast kinds, persistent errors, no target, click conflict -- applied (D5, §4)
 - senior-engineer 7: hold tests and the existing confirm specs -- applied (Tests)
 - senior-engineer 8: split pane must not be a `<dialog>`; second focus path -- applied (§1.1, §1.5)
+
+## Results
+
+### V254-1 start gate (2026-12-02, 9abb3974)
+
+- **Dependencies:** **BLOCKED** -- v252 markers present; v253 not merged
+  (`attention.service.ts`, `MotionService.animate`, `DataTable.rowAttention`,
+  `AttentionService.announce` missing). V253-19: not merged. The partner asked
+  for the v254 tasks that do not depend on v253: V254-1, V254-2, V254-8 and
+  V254-11 only. Re-run the gate before any other task.
+- **Confirm sites:** 17 production sites in 9 files, equal to the plan's
+  Handoff 6.
+
+  | Site (file:line at this HEAD) | Title | `requireHold` |
+  |---|---|---|
+  | workspaces/analytics/tabs/tuning.ts:234 | Delete this proposal? | true |
+  | workspaces/analytics/tabs/tuning.ts:247 | Stage these parameters? | false |
+  | workspaces/dashboard/dashboard.ts:375 | closeAllTitle() | true |
+  | workspaces/gallery/gallery.ts:423 | Delete this? | true |
+  | workspaces/gallery/gallery.ts:952 | Clear the demo log? | true |
+  | workspaces/gallery/gallery.ts:960 | Halt trading? | true |
+  | workspaces/gallery/gallery.ts:969 | Delete this demo row? | true |
+  | workspaces/risk/risk.ts:630 | dialogTitle() | true |
+  | workspaces/system/system.ts:158 | Restart the bot | true |
+  | workspaces/system/system.ts:168 | Clear the log | true |
+  | workspaces/system/system.ts:177 | Discard unsaved settings? | false |
+  | workspaces/system/users-tab.ts:191 | 'Delete ' + (deleting()?.username ?? '') | true |
+  | workspaces/trades/trade-detail.ts:455 | confirmTitle() | true |
+  | workspaces/trades/trades.ts:610 | confirmTitle() | true |
+  | workspaces/trades/trades.ts:624 | bulkTitle() | true |
+  | workspaces/trades/trades.ts:633 | Reset while the kill switch is tripped | true |
+  | workspaces/watchlist/watchlist.ts:434 | Remove from the watchlist | false |
