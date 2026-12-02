@@ -25,7 +25,7 @@ export const ROUTES = Object.freeze([
   '/ui',
 ]);
 
-export const CHECKS = Object.freeze(['overflow', 'offscreen', 'clipped', 'tap', 'text', 'baseline', 'vcenter', 'hint', 'rail-label', 'dock', 'profile-menu']);
+export const CHECKS = Object.freeze(['overflow', 'offscreen', 'clipped', 'tap', 'text', 'baseline', 'vcenter', 'hint', 'rail-label', 'dock', 'profile-menu', 'transition']);
 
 /** Phone, tablet and desktop (docs/claude/ui-design.md § Device classes). */
 export const FULL_WIDTHS = Object.freeze([390, 768, 1440]);
@@ -36,6 +36,40 @@ export const THEMES = Object.freeze(['graphite', 'navy']);
 export const THEME_KEY = 'ui.theme';
 /** Navy runs write `<slug>@<width>-navy.png` and their own out dir, so both themes' shots sit side by side. */
 export const themeSuffix = (theme) => (theme === 'navy' ? '-navy' : '');
+
+/** Spec v253 Tests (Layout): the default run measures with every animation frozen at its end
+ *  state and judges every check but `transition`. */
+export const FROZEN_CHECKS = Object.freeze(CHECKS.filter((check) => check !== 'transition'));
+/** `--mid-transition` re-measures only sideways overflow while the route cross-fade is paused, and
+ *  reports `transition` when the in-app navigation reached its route with no view transition. */
+export const MID_TRANSITION_CHECKS = Object.freeze(['overflow', 'offscreen', 'transition']);
+/** Where the run pauses each ::view-transition-* animation: this share of its end time. */
+export const MID_TRANSITION_FRACTION = 0.5;
+export const runChecks = (midTransition) => (midTransition ? MID_TRANSITION_CHECKS : FROZEN_CHECKS);
+
+/** A route template without its query: the cross-fade is skipped when only the query changes (V253-10). */
+export const routePathOf = (route) => route.split('?')[0];
+/** The page a mid-transition visit starts from: always a different path than the route. */
+export const transitionFrom = (route) => (routePathOf(route) === '/dashboard' ? '/trades' : '/dashboard');
+
+/** The app's base path, from where `fromPath` actually loaded (the server may serve it under /app). */
+export function appPrefix(loadedPath, fromPath) {
+  if (!loadedPath.endsWith(fromPath)) throw new Error(`loaded ${loadedPath}, expected a path ending ${fromPath}`);
+  return loadedPath.slice(0, loadedPath.length - fromPath.length);
+}
+
+/** Frozen run: a finite animation jumps to its end, an infinite or unknown one is stopped at rest. */
+export function freezeAction({ endTime, iterations } = {}) {
+  return Number.isFinite(endTime) && Number.isFinite(iterations) ? 'finish' : 'cancel';
+}
+
+/** A mid-transition visit's findings: the sideways checks, or `transition` when nothing was paused. */
+export function midTransitionFindings(raw, paused) {
+  if (paused === 0) return [{ check: 'transition', selector: '::view-transition', text: '', detail: 'no view transition to pause' }];
+  return raw.filter((f) => f.check === 'overflow' || f.check === 'offscreen');
+}
+
+export const defaultOutName = (theme, midTransition) => `swingbot-layout-audit${themeSuffix(theme)}${midTransition ? '-mid' : ''}`;
 /** The tap check runs at or below this width: the 44px rule covers phone
  *  and tablet, `(pointer: coarse), (max-width: 1023px)` (v179 V179-2). */
 export const TOUCH_MAX_WIDTH = 1023;
@@ -45,7 +79,7 @@ export const MAX_BASELINE_OFFSET_PX = 2;
 /** A table cell's content, or an icon beside its text, off centre by more than this. */
 export const MAX_CENTER_OFFSET_PX = 2;
 
-const DEFAULTS = Object.freeze({ base: 'http://localhost:1234', out: null, allow: null, prune: false, settle: 1500, theme: 'graphite' });
+const DEFAULTS = Object.freeze({ base: 'http://localhost:1234', out: null, allow: null, prune: false, midTransition: false, settle: 1500, theme: 'graphite' });
 
 function parseWidths(value) {
   const widths = value.split(',').map(Number);
@@ -65,12 +99,15 @@ const FLAGS = {
   },
 };
 
+/** Flags that take no value: the option each one sets to true. */
+const SWITCHES = Object.freeze({ '--prune': 'prune', '--mid-transition': 'midTransition' });
+
 export function parseArgs(argv) {
   const opts = { ...DEFAULTS, widths: [...FULL_WIDTHS] };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
-    if (flag === '--prune') {
-      opts.prune = true;
+    if (SWITCHES[flag]) {
+      opts[SWITCHES[flag]] = true;
       continue;
     }
     const apply = FLAGS[flag];
@@ -338,8 +375,9 @@ export function classify(findings, allow, today) {
   return { unallowed, allowed, stale: allow.filter((_, index) => !used.has(index)) };
 }
 
-/** Whether a run at `widths` can judge `entry` stale. */
-export const inScope = (entry, widths) => entry.width === '*' || widths.includes(entry.width);
+/** Whether a run at `widths` that judged `checks` can call `entry` stale. */
+export const inScope = (entry, widths, checks = CHECKS) => checks.includes(entry.check)
+  && (entry.width === '*' || widths.includes(entry.width));
 
 export function formatFinding(f) {
   const text = f.text ? ` "${f.text}"` : '';
