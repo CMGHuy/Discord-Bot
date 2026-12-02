@@ -19,8 +19,8 @@ with line numbers).
 ## Rules
 
 - **Read the handoff first, once, whole.** Trust its `## Code` excerpts
-  before searching; look up only what it does not carry. Batch independent
-  lookups into one call, and read files by line range, not whole.
+  before searching; look up only what it does not carry. Batch further lookups:
+  one command, several ranges, never a file whole.
 - **Never open a plan file**, with no exception: the handoff carries the
   task text. If the handoff is missing something, return `BLOCKED:` — do not
   go looking.

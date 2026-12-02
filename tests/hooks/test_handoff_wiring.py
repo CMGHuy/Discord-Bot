@@ -69,10 +69,11 @@ def test_reviewer_reads_the_handoff_not_the_report():
     assert "`[spec]` finding" in body
 
 
-def test_task_brief_fills_only_the_two_slots():
+def test_task_brief_fills_the_slots_and_refreshes_one_line():
     skill = _text(".claude/skills/task-brief/SKILL.md")
     assert task_handoff.PREFLIGHT_SLOT in skill
     assert task_handoff.CODE_SLOT in skill
+    assert task_handoff.CODE_LINE.format(n="<n>") in skill
     assert "task_handoff.py" in skill
     assert "`## Task`" in skill
     assert "12 KB" in skill and "path:line-range" in skill

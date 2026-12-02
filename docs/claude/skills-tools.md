@@ -313,8 +313,11 @@ sonnet, so their tool output never reaches the Opus context.
    filled, or `no deliverables derivable for <id>`. For the last, fix the
    plan task or fall back to `/task-brief <id>` and a pasted brief; both
    agents then report `DELIVERABLES: n/a (no handoff)`.
-2. `/task-brief <handoff path>` fills its Preflight and Code slots and
-   nothing else.
+   The script also fills `## Code` from the plan's Context refs. When it cannot,
+   it prints `CTX-FALLBACK <plan> <id>: <reason>` above the path and leaves the
+   Code marker: log that line in `.superpowers/sdd/progress.md` and carry on.
+2. `/task-brief <handoff path>` fills the Preflight slot, the Code slot when the
+   script left it, refreshes `Code starts at line <n>`, and changes nothing else.
 3. Dispatch with exactly this prompt — no environment, no plan paths, no
    "sed -n the plan":
 
