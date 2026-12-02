@@ -311,6 +311,30 @@ export class ControlRow {
 }
 
 
+/** What the drawer's ‹ › may do (spec v254 §1.1); `null` draws no stepper. */
+export interface DrawerStepper { hasPrev: boolean; hasNext: boolean }
+
+/** Elements that own ←/→ themselves: typing, choosing, tabs, sliders, grids. */
+const OWNS_ARROWS = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), '
+  + '[role="slider"], [role="tab"], [role="radio"], [role="option"], [role="gridcell"], [role="separator"]';
+
+function scrollsSideways(element: Element): boolean {
+  const overflow = getComputedStyle(element).overflowX;
+  return (overflow === 'auto' || overflow === 'scroll') && element.scrollWidth > element.clientWidth;
+}
+
+/** True when an arrow key from `target` belongs to the target itself (a field,
+ *  an ARIA widget, or a sideways scroller up to the dialog), so a stepper
+ *  must not act on it (index Handoff 12, Review Focus 5). */
+export function isStepKeyTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target.closest(OWNS_ARROWS)) return true;
+  for (let node: Element | null = target; node && node.tagName !== 'DIALOG'; node = node.parentElement) {
+    if (scrollsSideways(node)) return true;
+  }
+  return false;
+}
+
 /**
  * A panel that slides in from the right — row detail that is too big to
  * expand inline, without navigating away from the list behind it.

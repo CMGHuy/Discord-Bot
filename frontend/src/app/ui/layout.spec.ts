@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture } from '@angular/core/testing';
 
 import { Viewport } from './breakpoints';
-import { ControlRow, Drawer, Panel, Tab, TabBar } from './layout';
+import { ControlRow, Drawer, Panel, Tab, TabBar, isStepKeyTarget } from './layout';
 import { Field } from './field';
 import { ViewportService } from './breakpoints';
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
@@ -888,5 +888,59 @@ describe('v252 §2.1: panel chrome — header divider, nested corners, phone pan
       'app/workspaces/guide/guide top=var(--space-14)',
       'app/workspaces/system/settings-tab bottom=0',
     ]);
+  });
+});
+
+describe('isStepKeyTarget (spec v254 §1.2, index Handoff 12)', () => {
+  let root: HTMLElement;
+  const make = (html: string) => {
+    root = document.createElement('dialog');
+    root.innerHTML = html;
+    document.body.append(root);
+    return (selector: string) => root.querySelector(selector)!;
+  };
+  afterEach(() => root?.remove());
+
+  it('is false for nothing, the document and plain content', () => {
+    const at = make('<p class="p">Body</p>');
+    expect([isStepKeyTarget(null), isStepKeyTarget(document), isStepKeyTarget(at('.p'))]).toEqual([false, false, false]);
+  });
+
+  it('is true for fields, editables and arrow-owning widgets, inner nodes included', () => {
+    const at = make(`
+      <input class="field" /><textarea class="area"></textarea><select class="pick"><option>1</option></select>
+      <div class="editable" contenteditable="true"><b class="inner">x</b></div>
+      <div role="tablist"><button role="tab" class="tab">A</button></div>
+      <div role="slider" class="slider" tabindex="0"></div>`);
+    for (const selector of ['.field', '.area', '.pick', '.editable', '.inner', '.tab', '.slider']) {
+      expect(isStepKeyTarget(at(selector)), selector).toBe(true);
+    }
+  });
+
+  it('is false inside a contenteditable="false" island', () => {
+    const at = make('<div contenteditable="false"><span class="s">x</span></div>');
+    expect(isStepKeyTarget(at('.s'))).toBe(false);
+  });
+
+  it('is true inside a sideways scroller that overflows, false when it fits', () => {
+    const at = make('<div class="scroller" style="overflow-x: auto"><span class="cell">wide</span></div>');
+    const scroller = at('.scroller');
+    Object.defineProperty(scroller, 'clientWidth', { configurable: true, value: 300 });
+    Object.defineProperty(scroller, 'scrollWidth', { configurable: true, value: 900 });
+    expect(isStepKeyTarget(at('.cell'))).toBe(true);
+    Object.defineProperty(scroller, 'scrollWidth', { configurable: true, value: 300 });
+    expect(isStepKeyTarget(at('.cell'))).toBe(false);
+  });
+
+  it('stops at the dialog: a scroller outside it does not count', () => {
+    const outer = document.createElement('div');
+    outer.style.overflowX = 'auto';
+    Object.defineProperty(outer, 'clientWidth', { value: 300 });
+    Object.defineProperty(outer, 'scrollWidth', { value: 900 });
+    const at = make('<p class="p">Body</p>');
+    outer.append(root);
+    document.body.append(outer);
+    expect(isStepKeyTarget(at('.p'))).toBe(false);
+    outer.remove();
   });
 });
