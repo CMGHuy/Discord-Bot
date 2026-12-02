@@ -12,7 +12,7 @@
   padding: var(--space-6) var(--space-8);
   background: var(--surface-overlay);
   border: 1px solid var(--border-strong);
-  border-radius: var(--control-radius);
+  border-radius: var(--panel-inner-radius);
   @include elevation(overlay);
   font-size: var(--text-chip);
 }
