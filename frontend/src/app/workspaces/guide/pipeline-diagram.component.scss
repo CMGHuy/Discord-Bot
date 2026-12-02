@@ -32,6 +32,11 @@ text {
 .pipeline-link rect {
   stroke: var(--accent);
 }
+/* The tap padding around a linked box: invisible, so only the box itself draws. */
+rect.hit {
+  fill: transparent;
+  stroke: none;
+}
 .pipeline-link text {
   fill: var(--accent);
 }
