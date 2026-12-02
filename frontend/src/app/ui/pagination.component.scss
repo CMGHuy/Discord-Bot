@@ -32,7 +32,7 @@
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--control-border);
-  border-radius: var(--control-radius);
+  border-radius: var(--panel-inner-radius);
   font: inherit;
   font-size: var(--text-control);
 }
@@ -70,7 +70,7 @@ button {
   padding: 0 var(--space-10);
   background: transparent;
   border: 1px solid var(--border-strong);
-  border-radius: var(--control-radius);
+  border-radius: var(--panel-inner-radius);
   color: var(--text);
   font: inherit;
   cursor: pointer;

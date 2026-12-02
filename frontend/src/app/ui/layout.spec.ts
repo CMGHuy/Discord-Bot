@@ -12,7 +12,9 @@ import { Field } from './field';
 import { ViewportService } from './breakpoints';
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
 import { provideMotion } from './motion/motion.service';
+import { allStyleSources, stripComments } from './testing/all-sources';
 import { componentCss, ruleBody } from './testing/component-css';
+import { styleRules } from './testing/style-rules';
 
 const SOURCE = readFileSync(join(process.cwd(), 'src/app/ui/layout.ts'), 'utf8');
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -95,7 +97,8 @@ describe('sb-tab-bar overflow (v80 D4)', () => {
   });
 
   it('swaps the label for icon + count on a phone, via CSS', () => {
-    const block = LAYOUT_CSS.match(/@media \(max-width: 639px\) \{([\s\S]*?)\n\}/);
+    // The tab bar's own CSS: sb-panel, earlier in LAYOUT_CSS, has phone blocks too (v252 §2.1).
+    const block = componentCss('app/ui/layout.ts', 'sb-tab-bar').match(/@media \(max-width: 639px\) \{([\s\S]*?)\n\}/);
     expect(block).not.toBeNull();
     expect(block![1]).toMatch(/\.tab\.iconed \.label \{\s*display: none;/);
     expect(block![1]).toMatch(/\.tab\.iconed \.count \{\s*display: inline;/);
@@ -378,7 +381,9 @@ describe('sb-panel header: one height, one baseline (v179 §3.3, §3.4)', () => 
     expect(ruleIn(PANEL, '.body')).toContain('padding: var(--panel-pad)');
     expect(ruleIn(PANEL, '.panel-digest')).toContain('padding: var(--space-10) var(--panel-pad)');
     expect(ruleIn(PANEL, '.panel-problem')).toContain('padding: var(--space-10) var(--panel-pad)');
-    expect(`${PANEL_SOURCE}\n${PANEL}`).not.toContain('var(--space-14)');
+    // One declaration is exempt: v252 §2.1's phone bleed is the gutter's own 14px, not a padding.
+    const unbled = PANEL.replace('margin-inline: calc(-1 * var(--space-14));', '');
+    expect(`${PANEL_SOURCE}\n${unbled}`).not.toContain('var(--space-14)');
   });
 
   it('puts the hint right beside the title, before the actions (v195 Phase 2)', () => {
@@ -743,12 +748,9 @@ describe('sb-panel title and conditional header rule (v186 D1, D2)', () => {
     expect(h2).not.toContain('--text-body');
   });
 
-  it('keeps a 1px header rule on every header, transparent unless ruled', () => {
+  it('keeps the ruled class on flush and divided headers; the divider itself is on every header (v252 §2.1)', () => {
     const header = ruleIn(PANEL, 'header');
-    expect(header).toContain('border-bottom: 1px solid transparent;');
-    expect(header).not.toContain('border-bottom: 1px solid var(--border)');
     expect(header).toContain('min-height: calc(var(--control-h) + 2 * var(--space-10) + 1px)');
-    expect(ruleIn(PANEL, 'header.ruled')).toContain('border-bottom-color: var(--border);');
   });
 
   it('rules the header of a flush panel', () => {
@@ -769,7 +771,7 @@ describe('sb-panel title and conditional header rule (v186 D1, D2)', () => {
     const { header, body } = mount({ heading: 'Exposure' });
     expect(header!.classList).not.toContain('ruled');
     expect(body.classList).toContain('tight');
-    expect(ruleIn(PANEL, '.body.tight')).toContain('padding-top: var(--space-4);');
+    expect(ruleIn(PANEL, '.body.tight')).toContain('padding-top: var(--space-12)');
   });
 
   it('keeps the full body padding on a panel with no heading', () => {
@@ -804,4 +806,87 @@ describe('panels whose body opens with a tab strip or a table are divided (v186 
       expect(tag).toContain('[divided]="true"');
     });
   }
+});
+
+/* v252 §2.1: Sass's expanded output closes each top-level @media at column 0.
+ * Comments go first: shell's says "@media", which would start a false match. */
+const MEDIA_RE = /@media ([^{]+) \{([\s\S]*?)\n\}/g;
+const mediaIn = (css: string, query: string) =>
+  [...stripComments(css).matchAll(MEDIA_RE)].filter((m) => m[1] === query).map((m) => m[2]).join('\n');
+const outsideMedia = (css: string) => stripComments(css).replace(MEDIA_RE, '');
+const flat = (css: string) => css.replace(/\s+/g, ' ');
+
+describe('v252 §2.1: panel chrome — header divider, nested corners, phone panels edge to edge', () => {
+  const PANEL_CSS = componentCss('app/ui/layout.ts', 'sb-panel');
+  const BASE = outsideMedia(PANEL_CSS);
+  const PHONE = mediaIn(PANEL_CSS, '(max-width: 639px)');
+  const HEADER_CSS = componentCss('app/ui/panel-header.ts');
+
+  it('draws the 1px divider under every sb-panel header, ruled or not', () => {
+    expect(ruleBody(BASE, 'header')).toContain('border-bottom: 1px solid var(--border);');
+    expect(ruleBody(BASE, 'header')).not.toContain('transparent');
+    expect(ruleBody(PANEL_CSS, 'header.ruled')).toBe('');
+  });
+
+  it('keeps one header height and padding, so two panels side by side still line up', () => {
+    expect(ruleBody(BASE, 'header')).toContain('min-height: calc(var(--control-h) + 2 * var(--space-10) + 1px);');
+    expect(ruleBody(BASE, 'header')).toContain('padding: var(--space-10) var(--panel-pad);');
+  });
+
+  it('starts a headed body 12px under the divider, 8px on phone', () => {
+    expect(ruleBody(BASE, '.body.tight')).toBe('padding-top: var(--space-12);');
+    expect(ruleBody(PHONE, '.body.tight')).toBe('padding-top: var(--space-8);');
+  });
+
+  it('rules every sb-panel-header and leaves 12px under it, 8px on phone (it adds 13px, 9px on phone)', () => {
+    const header = ruleBody(outsideMedia(HEADER_CSS), 'header');
+    expect(header).toContain('border-bottom: 1px solid var(--border);');
+    expect(header).toContain('margin-bottom: var(--space-12);');
+    expect(ruleBody(mediaIn(HEADER_CSS, '(max-width: 639px)'), 'header')).toBe('margin-bottom: var(--space-8);');
+  });
+
+  it('runs a phone panel edge to edge over the workspace gutter, rounding only its top corners', () => {
+    expect(ruleBody(PHONE, ':host')).toBe('display: block; margin-inline: calc(-1 * var(--space-14));');
+    expect(ruleBody(PHONE, '.panel')).toBe('border-inline-width: 0; border-radius: var(--panel-radius) var(--panel-radius) 0 0;');
+  });
+
+  it('bleeds exactly the gutter the shell gives a phone workspace', () => {
+    const shell = componentCss('app/shell/shell.ts');
+    expect(ruleBody(mediaIn(shell, '(max-width: 1439px)'), '.workspace')).toBe('padding: var(--space-14);');
+    expect(ruleBody(mediaIn(shell, '(max-width: 639px)'), '.workspace')).toBe('');
+  });
+
+  it('keeps a 12px gutter in a flush phone body, so table text and focus rings clear the screen edge', () => {
+    expect(ruleBody(PHONE, '.flush')).toBe('padding-inline: var(--space-12);');
+  });
+
+  it('rounds a nested panel 8px on all four corners and leaves a drawer\'s panels as they were', () => {
+    const phone = flat(PHONE);
+    expect(phone).toContain(':host-context(.panel) { margin-inline: 0; }');
+    expect(phone).toContain(':host-context(.panel) .panel { border-inline-width: 1px; border-radius: var(--panel-inner-radius); }');
+    expect(phone).toContain(':host-context(.drawer) { margin-inline: 0; }');
+    expect(phone).toContain(':host-context(.drawer) .panel { border-inline-width: 1px; border-radius: var(--panel-radius); }');
+    expect(phone.indexOf(':host-context(.panel) .panel')).toBeGreaterThan(phone.indexOf(':host-context(.drawer) .panel'));
+  });
+
+  it('leaves every sticky element on its current offset; sb-panel\'s header is not one of them', () => {
+    const OFFSET_RE = /(?:^|;)\s*(top|left|bottom):\s*([^;]+)/;
+    const sticky = allStyleSources().flatMap(({ name, source }) =>
+      styleRules(name, source)
+        .filter((rule) => /position:\s*sticky/.test(rule.body))
+        .map((rule) => {
+          const offset = OFFSET_RE.exec(rule.body);
+          return `${name.replace(/\.component\.scss$/, '')} ${offset ? `${offset[1]}=${offset[2].trim()}` : 'none'}`;
+        }));
+    expect([...new Set(sticky)].sort()).toEqual([
+      'app/shell/shell top=0',
+      'app/shell/shell top=var(--topbar-h)',
+      'app/ui/data-table/data-table left=0',
+      'app/ui/data-table/data-table top=0',
+      'app/ui/matrix left=0',
+      'app/workspaces/analytics/tabs/runner-endings left=0',
+      'app/workspaces/guide/guide top=var(--space-14)',
+      'app/workspaces/system/settings-tab bottom=0',
+    ]);
+  });
 });

@@ -73,7 +73,7 @@
   box-sizing: border-box;
   width: 44px;
   height: 44px;
-  border-radius: var(--control-radius);
+  border-radius: var(--panel-inner-radius);
   color: var(--text-muted);
   text-decoration: none;
   @include transition(color, background);

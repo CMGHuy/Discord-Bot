@@ -1,3 +1,5 @@
+@use 'sb' as *;
+
 /* v195 Phase 4: sb-page owns the page rhythm. §1.4: the levels, the
    sizing panel and the short-order notes are order figures and never
    shrink below the 14px body step, in either density; they read
@@ -90,4 +92,7 @@
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: var(--section-gap);
   align-items: start;
+  /* v252 §2.1 -- phone panels bleed 14px a side, more than the 16px gap
+     between two columns can hold. */
+  @include phone { grid-template-columns: minmax(0, 1fr); }
 }

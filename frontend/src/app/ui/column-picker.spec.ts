@@ -183,7 +183,7 @@ const SHARED_CONTROL_BUTTON = [
   'padding: 0 var(--space-10)',
   'background: var(--surface-raised)',
   'border: 1px solid var(--border)',
-  'border-radius: var(--control-radius)',
+  'border-radius: var(--panel-inner-radius)',
   'font-size: var(--text-table)',
 ];
 

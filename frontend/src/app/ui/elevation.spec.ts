@@ -181,3 +181,22 @@ describe('v195 Phase 2: one overlay surface', () => {
     expect(ruleOf(DRAWER_CSS, '.body')).toContain('padding: var(--panel-pad);');
   });
 });
+
+/* v252 §2.1: an edge-to-edge phone panel changes its bleed, side borders and
+ * corners, never its surface or depth: it stays the flat v195 panel. */
+describe('v252 §2.1: phone panels stay flat', () => {
+  const css = componentCss('app/ui/layout.ts', 'sb-panel');
+  const phone = [...css.matchAll(/@media \(max-width: 639px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join('\n');
+
+  it('has a phone block to check', () => {
+    expect(phone).toContain('.panel');
+  });
+
+  it('casts no shadow and paints no new surface on phone', () => {
+    expect(phone).not.toMatch(/box-shadow|background|--panel-bg|--panel-shadow|elevation/);
+  });
+
+  it('keeps the top and bottom borders, so stacked phone panels still read as surfaces', () => {
+    expect(phone).not.toMatch(/border(-top|-bottom|-block)?(-width)?:\s*0\b/);
+  });
+});

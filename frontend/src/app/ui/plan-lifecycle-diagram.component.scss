@@ -37,7 +37,7 @@ svg {
   min-width: 0;
   padding: var(--space-8) var(--space-10);
   border: 1px solid var(--border);
-  border-radius: var(--control-radius);
+  border-radius: var(--panel-inner-radius);
   background: var(--surface);
 }
 .step.terminal {
