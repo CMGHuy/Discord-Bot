@@ -10,10 +10,11 @@ its builder reads and a cost rank; `views()` lists them cheapest first:
 - by-dimension for horizon, direction and weekday (trades, FX), then strategy,
   which also reads plans and the Berlin date (badge decay is date-relative);
 - exit quality, reading trades and the journal;
-- the equity curve per ledger (trades, account, FX), then per ledger and date
-  preset (`30d`, `90d`, `ytd`, resolved on today's Berlin date, which it also
-  declares);
-- performance per ledger and per ledger and preset, as the equity curve but
+- the equity curve per ledger (trades, account, FX), then the main ledger per
+  date preset (`30d`, `90d`, `ytd`, resolved on today's Berlin date, which it
+  also declares); the `weak` and `both` presets are computed on request, because
+  a full pass with them took 176 s against the 120 s goal (spec B6, V250-19);
+- performance per ledger and per main-ledger preset, as the equity curve but
   also reading the open trades;
 - the variance band, unscoped, reading trades;
 - cancel precision, only when V250-2b measured filled plans as quiet enough to
@@ -53,6 +54,7 @@ _LEDGER_BODIES = {"analytics.equity_curve": page_bodies.equity_curve_body,
                   "analytics.performance": page_bodies.performance_body}
 _LEDGER_RANKS = {"analytics.equity_curve": 60, "analytics.performance": 70}
 _PRESET_DAYS = {"30d": 29, "90d": 89}
+_PRESET_LEDGERS = ("main",)      # spec B6 drop rule: the other ledgers' presets miss
 
 
 @dataclass(frozen=True)
@@ -112,11 +114,11 @@ def _book_views() -> list[ViewSpec]:
 
 
 def _ledger_views(route: str, day: dt.date) -> list[ViewSpec]:
-    """One route's per-ledger views, then its per-ledger date-preset views."""
+    """One route's per-ledger views, then the date-preset views of `_PRESET_LEDGERS`."""
     inputs, body, rank = _LEDGER_INPUTS[route], _LEDGER_BODIES[route], _LEDGER_RANKS[route]
     out = [_spec(route, ledger, inputs, functools.partial(body, BookScope(ledger=ledger)), rank,
                  BookScope(ledger=ledger)) for ledger in LEDGERS]
-    for ledger in LEDGERS:
+    for ledger in _PRESET_LEDGERS:
         for preset in admin_refresh.PRESETS:
             scope = preset_scope(ledger, preset, day)
             out.append(_spec(route, f"{ledger}:{preset}", inputs | {"berlin_date"},
