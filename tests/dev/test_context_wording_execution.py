@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 from pathlib import Path
 
 import pytest
@@ -80,6 +81,29 @@ def test_reviewer_reads_the_handoff_up_to_code():
     assert f"`{CODE_LINE}`" in flat
     assert "Read the handoff up to that line" in flat
     assert "only for a finding the diff cannot settle" in flat
+
+
+LINE_REGEX = "^" + task_handoff.CODE_LINE.format(n="[0-9]+") + "$"
+
+
+@pytest.mark.parametrize("rel", [".claude/agents/task-reviewer.md", BRIEF])
+def test_the_line_is_found_by_the_anchored_regex_above_preflight(rel):
+    flat = _flat(rel)
+    assert f'grep -nE "{LINE_REGEX}"' in flat
+    assert "if more than one matches, the one just above the filled `## Preflight`" in flat
+
+
+def test_a_task_that_quotes_the_line_does_not_win():
+    quote = task_handoff.CODE_LINE.format(n=3)
+    text = task_handoff.render_handoff(
+        f"### Task V300-1: t\n\n{FENCE}text\n{quote}\n{FENCE}\n",
+        [task_handoff.Deliverable("D1", "x")], "- env\n")
+    lines = text.split("\n")
+    matches = [i for i, line in enumerate(lines) if re.fullmatch(LINE_REGEX, line)]
+    preflight = task_handoff.section_bounds(lines, "Preflight")[0]
+    environment = range(*task_handoff.section_bounds(lines, "Environment"))
+    assert len(matches) == 2 and matches[0] not in environment
+    assert max(i for i in matches if i < preflight) in environment
 
 
 def test_docs_say_who_fills_code_and_who_logs_the_fallback():
