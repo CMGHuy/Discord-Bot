@@ -214,4 +214,13 @@ describe('runner-endings.ts layout source', () => {
     expect(ruleBody(srcCss, '.scorecard th, .scorecard td')).toContain('vertical-align: middle');
     expect(ruleBody(srcCss, '.scorecard th, .scorecard td')).not.toContain('vertical-align: top');
   });
+
+  it('lays the Ending cell out as a centred wrapping row, so a "thin" flag and its hint wrap as one unit (v253 audit)', () => {
+    expect(src).toContain('<th class="pin" scope="row"><div class="pin-body">');
+    const body = ruleBody(srcCss, '.scorecard .pin-body');
+    expect(body).toContain('display: flex');
+    expect(body).toContain('align-items: center');
+    expect(body).toContain('flex-wrap: wrap');
+    expect(ruleBody(srcCss, '.scorecard .pin-body .thin-mark')).toContain('white-space: nowrap');
+  });
 });
