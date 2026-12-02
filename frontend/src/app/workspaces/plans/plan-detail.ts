@@ -187,8 +187,7 @@ export function shortOrderNotes(
         [staleAsOf]="async().staleAsOf"
         emptyReason="measured-zero"
         emptyTitle="Plan not found"
-        [skeletonRows]="3"
-        [skeletonCols]="4"
+        shape="panel" [size]="{ rows: 3 }"
         (retry)="store.load()"
       >
         @if (store.trade(); as trade) {

@@ -293,8 +293,7 @@ export const WATCHLIST_OLD_PRINT_HINT =
             emptyReason="no-data-yet"
             emptyTitle="No tickers on the watchlist"
             emptyHint="Add a ticker to start scanning."
-            [skeletonRows]="10"
-            [skeletonCols]="4"
+            shape="table" [size]="{ rows: 10, cols: 4 }"
             [announce]="announce()"
             (retry)="store.load()"
           >
@@ -334,8 +333,7 @@ export const WATCHLIST_OLD_PRINT_HINT =
             emptyReason="no-data-yet"
             emptyTitle="No earnings to display"
             emptyHint="Add a ticker to start tracking earnings dates."
-            [skeletonRows]="5"
-            [skeletonCols]="7"
+            shape="table" [size]="{ rows: 5, cols: 7 }"
             (retry)="store.load()"
           >
             <sb-panel heading="Earnings">

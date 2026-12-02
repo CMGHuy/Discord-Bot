@@ -281,8 +281,7 @@ export function tradeCrumb(ticker: string | null, id: string | null): string {
           [staleAsOf]="async().staleAsOf"
           emptyReason="measured-zero"
           emptyTitle="Trade not found"
-          [skeletonRows]="3"
-          [skeletonCols]="4"
+          shape="panel" [size]="{ rows: 3 }"
           (retry)="store.load()"
         >
         @switch (activeTab()) {

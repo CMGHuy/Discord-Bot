@@ -80,8 +80,7 @@ const fixed = (value: number | null, digits: number): string | null =>
       emptyReason="no-data-yet"
       emptyTitle="No ledger"
       emptyHint="The pre-registration ledger is empty in this build."
-      [skeletonRows]="10"
-      [skeletonCols]="6"
+      shape="table" [size]="{ rows: 10, cols: 6 }"
       (retry)="store.load()"
     >
       <sb-panel heading="Strategy registry">
@@ -91,6 +90,7 @@ const fixed = (value: number | null, digits: number): string | null =>
           [staleAsOf]="null"
           emptyReason="measured-zero"
           emptyTitle="No strategy has a registry entry"
+          shape="table"
         >
           <sb-data-table
             [rows]="store.registry()"

@@ -260,8 +260,7 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
       [staleAsOf]="async().staleAsOf"
       emptyReason="measured-zero"
       emptyTitle="No open positions"
-      [skeletonRows]="3"
-      [skeletonCols]="5"
+      shape="tiles" [size]="{ n: 6 }"
       (retry)="store.load()"
     >
     <!-- v85: the five metric cards, the chip row, the realised-count line
@@ -361,13 +360,13 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
 
     <sb-async page-secondary class="activity-async" [loading]="activityAsync().loading" [error]="activityAsync().error" [empty]="false"
               emptyReason="measured-zero" emptyTitle="Recent activity"
-              [skeletonRows]="4" [skeletonCols]="3"
+              shape="table" [size]="{ rows: 4, cols: 3 }"
               (retry)="recent.load()">
       <sb-recent-activity [events]="activity()" (eventActivate)="openActivity($event)" />
     </sb-async>
     <sb-async page-secondary class="movers-async" [loading]="tapeAsync().loading" [error]="tapeAsync().error" [empty]="false"
               emptyReason="measured-zero" emptyTitle="Market movers"
-              [skeletonRows]="4" [skeletonCols]="2"
+              shape="table" [size]="{ rows: 4, cols: 2 }"
               (retry)="tape.load()">
       <sb-market-movers [rows]="tape.rows()" />
     </sb-async>

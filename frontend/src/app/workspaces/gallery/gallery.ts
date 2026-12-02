@@ -510,8 +510,7 @@ interface ContractRow {
         [emptyReason]="asyncEmptyReason()"
         emptyTitle="No rows"
         emptyHint="Try a different filter."
-        [skeletonRows]="3"
-        [skeletonCols]="4"
+        shape="panel" [size]="{ rows: 3 }"
       >
         <p>Loaded content.</p>
       </sb-async>
@@ -909,6 +908,7 @@ interface ContractRow {
         [empty]="false"
         emptyReason="no-data-yet"
         emptyTitle="unused"
+        shape="panel"
         [announce]="announceDemo() > 0 ? announceDemo() + ' update(s) announced' : null"
       >
         <p class="section-help">
