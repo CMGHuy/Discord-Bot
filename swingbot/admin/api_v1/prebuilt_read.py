@@ -41,6 +41,7 @@ from flask import g, request
 
 from swingbot.admin import build_identity
 from swingbot.admin.api_v1 import conditional
+from swingbot.admin.api_v1.read_scope import read_scope
 from swingbot.admin.freshness import FRESH_HEADER
 from swingbot.core.analytics import fingerprints, prebuilt_views
 from swingbot.core.analytics.aggregate import DIMENSIONS
@@ -158,6 +159,8 @@ def meta_as_of(spec: ViewSpec) -> str | None:
     from swingbot.admin.api_v1 import analytics  # lazy: analytics imports this module
 
     row = None if _fresh() else _row(spec)
+    if row is None:
+        store_snapshot.read_direct()     # V250-17c: the tagged miss body reuses this load
     tickers = (row["inputs"].get("tickers") or []) if row is not None else analytics._closed_tickers()
     as_of = analytics._fx_as_of(tickers)
     setattr(g, _G_AS_OF, as_of)
@@ -178,8 +181,10 @@ def admit_all(_args) -> bool:
 
 
 def etagged(route_key: str):
-    """``conditional`` for a prebuilt route; under ``@require_auth``, above the flight."""
-    return conditional.conditional(route_key, admit_all, inputs_fn=etag_inputs)
+    """``conditional`` for a prebuilt route; under ``@require_auth``, above the flight. One
+    read scope covers the tag and the view, so a store the tag loads is not loaded again."""
+    tagged = conditional.conditional(route_key, admit_all, inputs_fn=etag_inputs)
+    return lambda view: read_scope(tagged(view))
 
 
 def request_view_state() -> str:
