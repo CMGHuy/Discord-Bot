@@ -20,7 +20,11 @@ import { SessionStore } from '../../stores/session.store';
 import { IfAdminDirective } from '../../auth/if-admin.directive';
 import { TradeDetailStore } from '../../stores/trade-detail.store';
 import { liveTickers } from '../../stores/trades.store';
+import { PAGE_PRICE_WINDOW_S } from '../../ui/age-hint';
 import { asyncInputs, Async } from '../../ui/async';
+import { SbAttention } from '../../ui/attention/attention.directive';
+import { AttentionService } from '../../ui/attention/attention.service';
+import { injectRowCue, markOpened } from '../../ui/attention/row-cue';
 import { Button } from '../../ui/button';
 import { Chip, ChipTone, QualityChip } from '../../ui/chip';
 import { rMultiple } from '../../ui/format';
@@ -132,6 +136,7 @@ export function tradeCrumb(ticker: string | null, id: string | null): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     Page,
+    SbAttention,
     TabBar,
     StatusIndicator,
     QualityChip,
@@ -193,7 +198,7 @@ export function tradeCrumb(ticker: string | null, id: string | null): string {
 
             @if (store.trade(); as trade) {
               <div class="identity">
-                <div class="trade-title" role="heading" aria-level="2">
+                <div class="trade-title" role="heading" aria-level="2" [sbAttention]="conditionCue(trade)">
                   <span class="ticker">{{ trade.ticker }}</span>
                   @if (side(); as label) {
                     <span class="side">{{ label }}</span>
@@ -476,6 +481,9 @@ export class TradeDetail {
   });
   protected readonly chart = inject(ChartStore);
   private readonly titles = inject(RouteTitleService);
+  private readonly attention = inject(AttentionService);
+  /** v253 §2: this page is the open, so its event is already seen; only near stop and stale show. */
+  protected readonly conditionCue = injectRowCue(PAGE_PRICE_WINDOW_S, false);
 
   protected readonly side: Signal<'Long' | 'Short' | null> = computed(() =>
     sideLabel(this.store.trade()?.direction ?? null),
@@ -740,6 +748,13 @@ export class TradeDetail {
       const crumb = trade ? tradeCrumb(trade.ticker, trade.id) : '';
       this.titles.detail();
       untracked(() => this.titles.setDetail(crumb));
+    });
+
+    // v253 §2.2: opening the trade page is an open; it marks the trade's event seen
+    // (also an event that lands while the page is open).
+    effect(() => {
+      const trade = this.store.trade();
+      untracked(() => markOpened(this.attention, trade));
     });
   }
 

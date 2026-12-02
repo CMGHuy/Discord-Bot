@@ -26,6 +26,7 @@ import { ChartStore } from '../../stores/chart.store';
 import { TradeDetailStore } from '../../stores/trade-detail.store';
 import { FakeLiveValues } from '../../testing/fake-live-values';
 import { LiveValuesStore } from '../../stores/live-values.store';
+import { ATTENTION_STORAGE } from '../../ui/attention/attention.service';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
@@ -81,6 +82,10 @@ class FakeEventStream {
 }
 
 const ID = 'ffffffffffffffff';
+
+/** V253-15: a memory seen-store; '[]' = not a first run. */
+const memorySeen = (raw: string | null = '[]') => ({ raw, writes: 0,
+  getItem(): string | null { return this.raw; }, setItem(_k: string, v: string) { this.raw = v; this.writes++; } });
 
 const DETAIL = {
   trade_id: ID,
@@ -164,6 +169,7 @@ describe('TradeDetail — the fields that rendered nowhere', () => {
         provideHttpClientTesting(),
         { provide: LiveValuesStore, useClass: FakeLiveValues },
         TradeDetailStore,
+        { provide: ATTENTION_STORAGE, useValue: memorySeen() },
         ChartStore,
         { provide: EventStream, useValue: new FakeEventStream() },
       ],
@@ -317,6 +323,7 @@ describe('TradeDetail — identity line (v166 TD6)', () => {
         provideHttpClientTesting(),
         { provide: LiveValuesStore, useClass: FakeLiveValues },
         TradeDetailStore,
+        { provide: ATTENTION_STORAGE, useValue: memorySeen() },
         ChartStore,
         { provide: EventStream, useValue: new FakeEventStream() },
       ],
@@ -335,6 +342,27 @@ describe('TradeDetail — identity line (v166 TD6)', () => {
     fixture.detectChanges();
     return { fixture, el: fixture.nativeElement as HTMLElement };
   }
+
+  const seenOf = () => TestBed.inject(ATTENTION_STORAGE) as unknown as ReturnType<typeof memorySeen>;
+  const titleOf = (el: HTMLElement) => el.querySelector('header.head > .identity > .trade-title')!;
+
+  it('opening the trade marks its event seen, once, and draws no event chip (V253-15)', () => {
+    const { el } = mount('CLOSED', { leg_index: 0, close_reason: 'loss', exit_price: 95 });
+    expect([JSON.parse(seenOf().raw!), seenOf().writes]).toEqual([[`stop:${ID}`], 1]);
+    expect(titleOf(el).querySelector('.att-chip')).toBeNull();
+  });
+
+  it('keeps the near-stop edge on the title while the condition holds (V253-15)', () => {
+    const { el } = mount('ACTIVE', { leg_index: 0, current_price: 96 });   // entry 100, stop 95: 0.2R away
+    expect([...titleOf(el).classList]).toEqual(expect.arrayContaining(['att', 'att-near']));
+    expect(titleOf(el).querySelector('.att-chip')!.textContent).toBe('NEAR');
+    expect(JSON.parse(seenOf().raw!)).toEqual([`filled:${ID}`]);
+  });
+
+  it('a close with no cue writes nothing and draws nothing (V253-15)', () => {
+    const { el } = mount('CLOSED', { leg_index: 0, close_reason: 'manual', exit_price: 101 });
+    expect([seenOf().writes, titleOf(el).classList.contains('att')]).toEqual([0, false]);
+  });
 
   it.each([['bullish', 'Long'], ['SHORT', 'Short']])('names the ACTIVE %s side beside its ticker and status', (direction, side) => {
     const { el } = mount('ACTIVE', { direction });
@@ -415,6 +443,7 @@ describe('TradeDetail — the cohort risk chip (v86 C8)', () => {
         provideHttpClientTesting(),
         { provide: LiveValuesStore, useClass: FakeLiveValues },
         TradeDetailStore,
+        { provide: ATTENTION_STORAGE, useValue: memorySeen() },
         ChartStore,
         { provide: EventStream, useValue: new FakeEventStream() },
       ],
@@ -539,6 +568,7 @@ describe('TradeDetail — banked leg and open runner', () => {
         provideHttpClientTesting(),
         { provide: LiveValuesStore, useClass: FakeLiveValues },
         TradeDetailStore,
+        { provide: ATTENTION_STORAGE, useValue: memorySeen() },
         ChartStore,
         { provide: EventStream, useValue: new FakeEventStream() },
       ],
@@ -607,6 +637,7 @@ describe('TradeDetail states', () => {
         provideHttpClientTesting(),
         { provide: LiveValuesStore, useClass: FakeLiveValues },
         TradeDetailStore,
+        { provide: ATTENTION_STORAGE, useValue: memorySeen() },
         ChartStore,
         { provide: EventStream, useValue: new FakeEventStream() },
       ],
@@ -651,6 +682,7 @@ describe('TradeDetail — the shared Why components (v151)', () => {
         provideHttpClientTesting(),
         { provide: LiveValuesStore, useClass: FakeLiveValues },
         TradeDetailStore,
+        { provide: ATTENTION_STORAGE, useValue: memorySeen() },
         ChartStore,
         { provide: EventStream, useValue: new FakeEventStream() },
       ],
@@ -985,6 +1017,7 @@ describe('TradeDetail — arrival banner from the plan page (v151)', () => {
         provideHttpClientTesting(),
         { provide: LiveValuesStore, useClass: FakeLiveValues },
         TradeDetailStore,
+        { provide: ATTENTION_STORAGE, useValue: memorySeen() },
         ChartStore,
         { provide: EventStream, useValue: new FakeEventStream() },
       ],
@@ -1178,6 +1211,7 @@ describe('TradeDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
         provideHttpClientTesting(),
         { provide: LiveValuesStore, useClass: FakeLiveValues },
         TradeDetailStore,
+        { provide: ATTENTION_STORAGE, useValue: memorySeen() },
         ChartStore,
         { provide: EventStream, useValue: new FakeEventStream() },
       ],
@@ -1281,6 +1315,7 @@ describe('TradeDetail for a viewer (v207)', () => {
         provideHttpClientTesting(),
         { provide: LiveValuesStore, useClass: FakeLiveValues },
         TradeDetailStore,
+        { provide: ATTENTION_STORAGE, useValue: memorySeen() },
         ChartStore,
         { provide: EventStream, useValue: new FakeEventStream() },
       ],
@@ -1356,6 +1391,7 @@ describe('TradeDetail — excursion estimates on the Journal tab (v228)', () => 
         provideHttpClientTesting(),
         { provide: LiveValuesStore, useClass: FakeLiveValues },
         TradeDetailStore,
+        { provide: ATTENTION_STORAGE, useValue: memorySeen() },
         ChartStore,
         { provide: EventStream, useValue: new FakeEventStream() },
       ],
@@ -1420,6 +1456,7 @@ describe('TradeDetail — regime chip (v239)', () => {
         provideHttpClientTesting(),
         { provide: LiveValuesStore, useClass: FakeLiveValues },
         TradeDetailStore,
+        { provide: ATTENTION_STORAGE, useValue: memorySeen() },
         ChartStore,
         { provide: EventStream, useValue: new FakeEventStream() },
       ],

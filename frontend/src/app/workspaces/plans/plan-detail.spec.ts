@@ -23,6 +23,7 @@ import { ChartStore } from '../../stores/chart.store';
 import { TradeDetailStore } from '../../stores/trade-detail.store';
 import { FakeLiveValues } from '../../testing/fake-live-values';
 import { LiveValuesStore } from '../../stores/live-values.store';
+import { ATTENTION_STORAGE } from '../../ui/attention/attention.service';
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { RouteTitleService } from '../../routing/route-title.service';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
@@ -163,8 +164,11 @@ describe('shortOrderNotes', () => {
 describe('PlanDetail', () => {
   let backend: HttpTestingController;
   let navigate: MockInstance<Router['navigate']>;
+  let seen: { raw: string | null; writes: number };
 
   beforeEach(() => {
+    seen = { raw: '[]', writes: 0 };
+    const store = { getItem: () => seen.raw, setItem: (_k: string, v: string) => { seen.raw = v; seen.writes++; } };
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
@@ -175,6 +179,7 @@ describe('PlanDetail', () => {
         provideHttpClientTesting(),
         { provide: LiveValuesStore, useClass: FakeLiveValues },
         TradeDetailStore,
+        { provide: ATTENTION_STORAGE, useValue: store },
         ChartStore,
         { provide: EventStream, useValue: new FakeEventStream() },
       ],
@@ -196,6 +201,16 @@ describe('PlanDetail', () => {
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
+
+  it('opening a pending plan marks its new alert seen (V253-15)', () => {
+    render('PENDING', { leg_index: 0 });
+    expect([JSON.parse(seen.raw!), seen.writes]).toEqual([[`new:${PLAN_ID}`], 1]);
+  });
+
+  it('a legacy id writes nothing (V253-15)', () => {
+    mount(LEGACY_ID);
+    expect(seen.writes).toBe(0);
+  });
 
   it('renders an ACTIVE plan: header, levels, Why panel, chart, outcome path, record link', () => {
     const el = render('ACTIVE');
