@@ -1,7 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { LiveAwaiting } from '../../api/models';
+import { LiveAwaiting, LiveEvent } from '../../api/models';
+import { LiveStore } from '../../stores/live.store';
+import { AttentionCue, AttentionKind, CHIP_TEXT } from '../../ui/attention/attention';
+import { SbAttention } from '../../ui/attention/attention.directive';
+import { AttentionService } from '../../ui/attention/attention.service';
 import { isStale, liveTime } from './live-state';
 
 export type AwaitingState = 'loading' | 'unavailable' | 'empty' | 'ok';
@@ -35,6 +39,18 @@ export function awaitingView(a: LiveAwaiting | null, loading: boolean, now: Date
   };
 }
 
+/** The seen-store cue of one alert: the `new:<plan id>` key a PENDING row's cue writes (Handoff 38). */
+export function alertCue(planId: string): AttentionCue {
+  return { kind: 'new', id: planId, chip: CHIP_TEXT.new, announce: null, assertive: false };
+}
+
+/** Plan ids alerted in the live feed that have not filled there, each once (Handoff 38). */
+export function alertedPlanIds(events: readonly LiveEvent[]): string[] {
+  const filled = new Set(events.filter((e) => e.kind === 'paper_filled').map((e) => e.ref));
+  const ids = events.filter((e) => e.kind === 'plan_alerted' && e.ref !== null && !filled.has(e.ref)).map((e) => e.ref as string);
+  return [...new Set(ids)];
+}
+
 let nextId = 0;
 
 /**
@@ -46,7 +62,7 @@ let nextId = 0;
 @Component({
   selector: 'sb-live-awaiting',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [RouterLink, SbAttention],
   template: `
     <section class="live-section" [attr.aria-labelledby]="headingId">
       <h2 class="title" [id]="headingId">Plans awaiting order</h2>
@@ -56,7 +72,7 @@ let nextId = 0;
           <p class="muted">Plans unavailable@if (view().reason; as reason) { · {{ reason }}}</p>
         }
         @default {
-          <p class="figure"><span class="count">{{ view().count }}</span> awaiting order</p>
+          <p class="figure" sbAttention [kind]="cueKind()"><span class="count">{{ view().count }}</span> awaiting order</p>
           @if (view().state === 'ok') {
             @if (view().expiry; as expiry) { <p class="aside-note">Next expires {{ expiry }}</p> }
             <a class="link sb-hit" routerLink="/trades" [queryParams]="pendingParams">Show in Book ›</a>
@@ -77,4 +93,24 @@ export class LiveAwaitingSection {
   /** The Book's own filter vocabulary (trades.ts: `{ value: 'PENDING', param: 'status' }`). */
   protected readonly pendingParams = { status: 'PENDING' };
   protected readonly view = computed(() => awaitingView(this.awaiting(), this.loading(), this.now()));
+  private readonly live = inject(LiveStore);
+  private readonly attention = inject(AttentionService);
+  private seeded = false;
+
+  /** v253 §2.1: the new dot while an alerted plan is unopened. Kind-only: the dock has no rows,
+   *  so no halo and no announcement (the Book's rows carry those). */
+  protected readonly cueKind = computed<AttentionKind | null>(() => {
+    if (this.view().state !== 'ok') return null;
+    return alertedPlanIds(this.live.events()).some((id) => !this.attention.isSeen(alertCue(id))) ? 'new' : null;
+  });
+
+  constructor() {
+    // Handoff 16: on a first run the first non-empty feed is history.
+    effect(() => {
+      const ids = alertedPlanIds(this.live.events());
+      if (this.seeded || ids.length === 0) return;
+      this.seeded = true;
+      untracked(() => this.attention.seedIfFirstRun(ids.map(alertCue)));
+    });
+  }
 }
