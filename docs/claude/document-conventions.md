@@ -447,6 +447,37 @@ Be honest about a group of one. A phase that is genuinely a chain says so —
 and that sentence is worth as much as a wide group, because it stops the next
 session re-deriving the dependency graph to find out.
 
+## Context refs in a plan index (above v258)
+
+The index of a plan numbered above 258 carries `## Context refs` directly after
+the ledger: one fenced `text` block, one row per task. `context_pack.py` cuts
+the part packs and the handoffs' code excerpts from it.
+
+```text
+V259-1 | part: 1 | code: +swingbot/core/x.py, swingbot/config.py | spec: Data flow | needs: -
+V259-3 | part: 2b | code: swingbot/core/x.py::build_row, tests/x/test_x.py::+test_row | spec: Data flow; Tests | needs: V259-1
+```
+
+- The fields are the id, `part:`, `code:`, `spec:` and `needs:`, in this order,
+  all five always present, separated by ` | `. `-` is an empty field.
+- `part:` is the part file's suffix (`1`, `2b`); `0` for a single-file plan. It
+  is the only source of the part-to-task mapping.
+- `code:` holds comma-separated `path` or `path::Symbol` (`Class.method`
+  allowed). A bare path yields the file's outline, never its body.
+- `+` marks what the plan creates: `+path` or `+path::Symbol` for a new file,
+  `path::+Symbol` for a new symbol in an existing file. Every new test is one.
+  A mark is plan-wide: other rows may name the item without `+`.
+- `spec:` holds heading texts of the spec without `#`, separated by semicolons.
+- `needs:` holds the task ids whose ledger row (the contract) the task consumes.
+- A split task `<id>b` without its own row uses the row of `<id>`.
+- The ledger is prose with shortened paths and is not parsed for files.
+
+`plan_lint.py` checks the grammar on every run: the section is present, every
+ledger id has a row, every row has a ledger id, every `needs:` id is known. With
+`--resolve-refs` it also checks that each path, Python symbol and spec heading
+exists. The controller passes that flag once, when the index returns: executing
+the plan renames and deletes code, so a later lint would fail for no defect.
+
 ## No full suite in a plan: the pipeline runs it
 
 **A plan never schedules a full-suite task, Python or frontend.** The full

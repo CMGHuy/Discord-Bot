@@ -171,8 +171,8 @@ checklists for an explicit slash command. `/deploy`, `/stable-snapshot`,
 `/prereg` and `/data-check` also carry
 `disable-model-invocation: true`: the model never decides to run them. `/new-doc`, `/close-out` and `/replicate-prod-db` do not (the partner let
 Claude run the first two 2026-10-08, the third 2026-10-18): Claude invokes `new-doc` right before creating a
-numbered spec or plan, `close-out` once a plan's final full-suite task is
-green and its results are recorded, and `replicate-prod-db` before a task's
+numbered spec or plan, `close-out` once every task of a plan is merged and
+its results are recorded, and `replicate-prod-db` before a task's
 first test run against the database. `/task-brief` (grandfathered, outside the tiers) was opened to Claude too (partner, 2026-11-05): Claude invokes it right after `task_handoff.py` writes a handoff. `MODEL_RUN_RITUALS` in
 `tests/hooks/test_skill_shape.py` pins the split.
 
@@ -313,8 +313,13 @@ sonnet, so their tool output never reaches the Opus context.
    filled, or `no deliverables derivable for <id>`. For the last, fix the
    plan task or fall back to `/task-brief <id>` and a pasted brief; both
    agents then report `DELIVERABLES: n/a (no handoff)`.
-2. `/task-brief <handoff path>` fills its Preflight and Code slots and
-   nothing else.
+   The script also fills `## Code` from the plan's Context refs. When it cannot,
+   it prints `CTX-FALLBACK <plan> <id>: <reason>` above the path and leaves the
+   Code marker: log that line in `.superpowers/sdd/progress.md` in the main
+   checkout (from a worktree the relative path is another file) and carry on.
+2. `/task-brief <handoff path>` fills the Preflight slot, the Code slot when the
+   script left it, refreshes `Code starts at line <n>` (the `## Environment` line,
+   never a quote of it in `## Task`), and changes nothing else.
 3. Dispatch with exactly this prompt — no environment, no plan paths, no
    "sed -n the plan":
 
@@ -356,19 +361,30 @@ in parts, two at a time, to disk as it goes:
    `.superpowers/briefs/<plan base>.md`. Exploration was most of the old
    cost — 50–390 one-line Opus turns per run, each re-reading a growing
    context, repeated by every part writer. On Sonnet, once, it is one file
-   every writer reads. The brief is gitignored but in the shared working
+   the index author and every pack read. The brief is gitignored but in the shared working
    tree, so a resuming session or account reuses it (re-brief if missing).
 1. Dispatch `plan-writer` with `mode=index`, the spec path and the brief path. It writes the
-   index first (header, constraints, parallelisation, a task ledger fixing
+   index first (header, constraints, parallelisation, Context refs, a task ledger fixing
    every cross-task file and contract). A single-file plan (≤ ~1300 lines)
    comes back `DONE` from this one run.
-2. On `PARTS`, dispatch one `plan-writer` per part with `mode=part <N>`, the
-   spec, index and brief paths — **at most 2 part writers at once**: two in
+2. On `PARTS`, run `python scripts/dev/context_pack.py part <index> <suffix>`
+   for both parts of the pair before dispatching either (it prints the pack
+   path; rebuild it before a re-dispatch). Then dispatch one `plan-writer` per
+   part with `mode=part <N>`,
+   its pack path and the index path. On exit 2 or 3, or a plan without Context
+   refs, dispatch with the spec, index and brief paths instead and log
+   `CTX-FALLBACK <plan> <part>: <reason>` in `.superpowers/sdd/progress.md`
+   in the main checkout.
+   Dispatch **at most 2 part writers at once**: two in
    one message, the next pair only when both have returned (a part that
    returns `BLOCKED:` frees its slot). This is the standing exception to
    serial dispatch, and it stops at two: four Opus writers at once drain the
    5h window before any part is committed. A resume counts the same —
    incomplete parts are re-dispatched two at a time.
+   **When phase 1 returns, run
+   `python scripts/dev/plan_lint.py <index> --resolve-refs`** (plans above v258):
+   every ref must exist now; later lints leave the flag out, because executing
+   the plan renames and deletes code. `no ### Task yet` is expected here.
    **Commit the index as soon as phase 1 returns**
    (`docs(vN): plan index -- parts pending`), and each part as it returns, so
    a session that runs out of tokens leaves committed, resumable work.
@@ -384,7 +400,10 @@ in parts, two at a time, to disk as it goes:
 
 Every writer appends one task per tool call, so the files fill visibly; a
 part that finds a wrong shared contract returns `BLOCKED:` instead of
-diverging from the ledger.
+diverging from the ledger. A part writer appends one line to
+`.superpowers/ctx/<plan base>/findings/part-<N>.md` in the main checkout (next
+to its pack, by the pack's absolute path) for each thing its pack
+lacked; later packs quote those lines, and each one marks a gap in the refs.
 
 **Never more than 2 plans being written at once in one session.** A plan
 counts from its `mode=index` dispatch until all its parts are committed; a
