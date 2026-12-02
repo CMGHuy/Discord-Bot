@@ -11,9 +11,14 @@
   flex-wrap: wrap;
   container: toolbar / inline-size;
 }
+/* The inline row's text shares one baseline (last baseline: a field's label
+   sits above its control, so the control's line is the one that lines up):
+   bottoms lined a 17px link up 4.5px under a 44px button's label (v253 audit).
+   flex-end stays as the fallback for a browser without `last baseline`. */
 .toolbar-inline {
   display: flex;
   align-items: flex-end;
+  align-items: last baseline;
   gap: var(--space-10);
   flex-wrap: wrap;
   min-width: 0;
