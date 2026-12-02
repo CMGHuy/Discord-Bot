@@ -14,6 +14,7 @@ prompt, never by a bare vN.
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import os
@@ -371,3 +372,150 @@ def load_runs(config_roots: Sequence[Path], slug: str, since: date | None, until
             shown = percent // 5
             print(f"shared_lookups: {percent}% ({done}/{len(files)})", file=sys.stderr, flush=True)
     return list(found.values())
+
+
+TOTAL = "(all)"
+
+
+class Row(NamedTuple):
+    plan: str                           # TOTAL on a total row
+    agent: str
+    mode: str
+    runs: int
+    lookups_per_run: float
+    doc_reads_per_run: float
+    kb_per_run: float
+    repeated_share: float               # of looked-up code of attributed runs
+    pack_reread_share: float
+    lint_failures: int
+    blocked: int
+    fix_rounds: int                     # tasks with a fix round; reviewer rows only
+    unparsed: int
+
+
+def _share(part: int, whole: int) -> float:
+    return part / whole if whole else 0.0
+
+
+def _row(plan: str, agent: str, mode: str, runs: Sequence[Run], repeat: Mapping[str, Repeat]) -> Row:
+    count, found = len(runs), [repeat[run.run_id] for run in runs]
+    code = sum(r.bytes for r in found)
+    fixed = fix_round_tasks(runs) if agent == REVIEWER else {}
+    return Row(
+        plan=plan, agent=agent, mode=mode, runs=count,
+        lookups_per_run=sum(len(run.lookups) for run in runs) / count,
+        doc_reads_per_run=sum(run.doc_reads for run in runs) / count,
+        kb_per_run=sum(lookup.size for run in runs for lookup in run.lookups) / 1000 / count,
+        repeated_share=_share(sum(r.repeated for r in found), code),
+        pack_reread_share=_share(sum(r.pack_reread for r in found), code),
+        lint_failures=sum(run.outcomes.lint_failures for run in runs),
+        blocked=sum(run.outcomes.blocked for run in runs),
+        fix_rounds=sum(len(tasks) for tasks in fixed.values()),
+        unparsed=sum(run.unparsed for run in runs),
+    )
+
+
+def _rows(runs: Sequence[Run], repeat: Mapping[str, Repeat]) -> list[Row]:
+    """Total rows per agent and mode first, then one row per plan, agent and mode."""
+    groups: dict[tuple[str, str, str], list[Run]] = {}
+    for run in runs:
+        for plan in (TOTAL, run.plan):
+            groups.setdefault((plan, run.agent, run.mode), []).append(run)
+    ordered = sorted(groups, key=lambda key: (key[0] != TOTAL, key))
+    return [_row(*key, groups[key], repeat) for key in ordered]
+
+
+def table(runs: Sequence[Run]) -> list[Row]:
+    return _rows(runs, repeats(runs))
+
+
+def _blocked(runs: Sequence[Run]) -> int:
+    return sum(run.outcomes.blocked for run in runs)
+
+
+def _writer_measures(writers: Sequence[Run], repeat: Mapping[str, Repeat]) -> list[str]:
+    parts = [len(run.lookups) for run in writers if run.mode == "part"]
+    code = [repeat[run.run_id] for run in writers]
+    plans = len({run.plan for run in writers})
+    lint = sum(run.outcomes.lint_failures for run in writers)
+    share = _share(sum(r.repeated for r in code), sum(r.bytes for r in code))
+    return [
+        f"- A. `mode=part` lookups per run: {_share(sum(parts), len(parts)):.1f} ({len(parts)} runs)",
+        f"- B. Repeated share, writers: {share:.1%}",
+        f"- C. Per plan, writers: {_share(lint, plans):.2f} lint failures,"
+        f" {_share(_blocked(writers), plans):.2f} BLOCKED ({plans} plans)",
+    ]
+
+
+def _measures(runs: Sequence[Run], repeat: Mapping[str, Repeat]) -> list[str]:
+    """Proof measures A-D, over attributed runs; C and D are per plan that has such runs."""
+    known = [run for run in runs if run.plan != UNATTRIBUTED]
+    writers = [run for run in known if run.agent == WRITER]
+    builders = [run for run in known if run.agent == IMPLEMENTER]
+    plans = len({run.plan for run in builders})
+    fixed = sum(len(tasks) for tasks in fix_round_tasks(known).values())
+    return [
+        *_writer_measures(writers, repeat),
+        f"- D. Per plan: {_share(fixed, plans):.2f} tasks with a fix round,"
+        f" {_share(_blocked(builders), plans):.2f} implementer BLOCKED ({plans} plans)",
+    ]
+
+
+def _cell(name: str, value: object) -> str:
+    if name.endswith("_share"):
+        return f"{value:.1%}"
+    return f"{value:.1f}" if isinstance(value, float) else str(value)
+
+
+def _render(runs: Sequence[Run], repeat: Mapping[str, Repeat]) -> str:
+    lost = sum(run.plan == UNATTRIBUTED for run in runs)
+    lines = [f"Runs: {len(runs)}; unattributed: {lost} ({lost / len(runs):.1%}); "
+             f"unparsed events: {sum(run.unparsed for run in runs)}", "", *_measures(runs, repeat), "",
+             "| " + " | ".join(Row._fields) + " |", "|" + "---|" * len(Row._fields)]
+    for row in _rows(runs, repeat):
+        lines.append("| " + " | ".join(_cell(n, v) for n, v in zip(Row._fields, row)) + " |")
+    return "\n".join(lines) + "\n"
+
+
+def _default_root() -> Path:
+    config = os.environ.get("CLAUDE_CONFIG_DIR", "").strip()
+    return Path(config) if config else Path.home() / ".claude"
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Looked-up code that agents on one plan fetch again.")
+    parser.add_argument("--root", type=Path, action="append",
+                        help="a Claude config root; repeat it to sum several")
+    parser.add_argument("--since", type=date.fromisoformat)
+    parser.add_argument("--until", type=date.fromisoformat)
+    parser.add_argument("--cache", type=Path, default=None)
+    parser.add_argument("--plan", action="append", default=[], metavar="BASE",
+                        help="show only this plan; repeat it for several")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    roots = args.root or [_default_root()]
+    slug = agent_cost.repo_slug(agent_cost._main_checkout())
+    missing = [str(root) for root in roots if not project_roots(root, slug)]
+    if missing:
+        print(f"shared_lookups: no transcripts of this repo under {', '.join(missing)}", file=sys.stderr)
+        return 1
+    runs = load_runs(roots, slug, args.since, args.until, args.cache)
+    if not runs:
+        print("shared_lookups: no run in the given dates", file=sys.stderr)
+        return 1
+    unknown = sorted(set(args.plan) - {run.plan for run in runs})
+    if unknown:
+        print(f"shared_lookups: no run of plan {', '.join(unknown)} in the given dates", file=sys.stderr)
+        return 2
+    repeat = repeats(runs)  # over every run, before any filter
+    shown = [run for run in runs if not args.plan or run.plan in args.plan]
+    sys.stdout.buffer.write(_render(shown, repeat).encode("utf-8"))
+    sys.stdout.buffer.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
