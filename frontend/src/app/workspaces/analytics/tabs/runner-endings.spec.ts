@@ -209,4 +209,9 @@ describe('runner-endings.ts layout source', () => {
     expect(ruleBody(srcCss, '.table-scroll')).toBe('overflow-x: auto; max-width: 100%;');
     expect(ruleBody(srcCss, '.scorecard .pin')).toContain('position: sticky; left: 0; z-index: 1; background: var(--panel-bg);');
   });
+
+  it('centres every scorecard cell on its row: a one-line figure beside a two-line Share cell sat 9.7px high (v253 audit)', () => {
+    expect(ruleBody(srcCss, '.scorecard th, .scorecard td')).toContain('vertical-align: middle');
+    expect(ruleBody(srcCss, '.scorecard th, .scorecard td')).not.toContain('vertical-align: top');
+  });
 });
