@@ -20,6 +20,8 @@ ID_RE = re.compile(r"[A-Z][A-Za-z0-9-]*\d[a-z]?")
 PART_RE = re.compile(r"\d+[a-z]?")
 SYMBOL_RE = re.compile(rf"(?:@mixin |[.%$])?{_NAME}(?:\.{_NAME})*")
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
+# The index header's spec link, shared by the lint and the packs so both read one line alike.
+SPEC_LINK_RE = re.compile(r"^\*\*Spec:\*\*[^\n]*?\]\(([^)#\s]+)", re.M)
 
 
 class RefsError(Exception):
