@@ -46,6 +46,19 @@ const ANALYTICS_PANELS = [
   'workspaces/analytics/tabs/execution.ts',
 ];
 
+/**
+ * Every `<sb-async …>` opening tag in a source (v253 §3). Quote-aware: a `>`
+ * inside an attribute value (`[emptyTitle]="n > 0 ? … : …"`) does not end the
+ * tag, which the old `[^>]*>` pattern got wrong on trades.ts. The lookahead,
+ * not `\b`, keeps `<sb-async-anything>` out.
+ */
+function asyncTags(source: string): string[] {
+  return [...source.matchAll(/<sb-async(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>/g)].map(([tag]) => tag);
+}
+
+/** `shape="…"` or `[shape]="…"` as an attribute, not as text in a value. */
+const hasShape = (tag: string): boolean => /\s(?:shape|\[shape\])="/.test(tag);
+
 const sources = new Map(callSites().map(({ name, source }) => [name, source]));
 
 describe('G1: every fetching surface uses sb-async', () => {
@@ -64,7 +77,7 @@ describe('G1: every fetching surface uses sb-async', () => {
 
 describe('G2: every sb-async names which empty it is', () => {
   for (const { name, source } of callSites()) {
-    const uses = [...source.matchAll(/<sb-async\b[^>]*>/gs)].map(([tag]) => tag);
+    const uses = asyncTags(source);
     if (!uses.length) continue;
     it(`${name} passes emptyReason on every sb-async`, () => {
       expect(uses.filter((tag) => !tag.includes('emptyReason'))).toEqual([]);
@@ -88,4 +101,45 @@ describe('no workspace still hand-rolls a loading or error branch', () => {
       expect(source).not.toMatch(/class="(skeleton|loading|error-panel)"/);
     });
   }
+});
+
+describe('asyncTags reads whole opening tags (v253 §3)', () => {
+  it('does not stop at a > inside an attribute value', () => {
+    const src = `<sb-async [emptyTitle]="n > 0 ? 'a' : 'b'" shape="table"><p>x</p></sb-async>`;
+    expect(asyncTags(src)).toEqual([`<sb-async [emptyTitle]="n > 0 ? 'a' : 'b'" shape="table">`]);
+  });
+
+  it('finds multi-line and self-closing tags', () => {
+    expect(asyncTags('<sb-async\n  shape="panel"\n  [loading]="x()"\n/>')).toHaveLength(1);
+    expect(asyncTags('<sb-async shape="figure"></sb-async><sb-async shape="tiles">')).toHaveLength(2);
+  });
+
+  it('finds nothing in an empty source or in a longer element name', () => {
+    expect(asyncTags('')).toEqual([]);
+    expect(asyncTags('<sb-async-demo shape="table"></sb-async-demo>')).toEqual([]);
+  });
+
+  it('tells a tag that passes shape from one that does not', () => {
+    expect(hasShape('<sb-async shape="tiles">')).toBe(true);
+    expect(hasShape('<sb-async\n  [shape]="shape()">')).toBe(true);
+    expect(hasShape('<sb-async emptyTitle="Pick a shape">')).toBe(false);
+    expect(hasShape('<sb-async [skeletonShape]="x">')).toBe(false);
+  });
+});
+
+describe('G3: every sb-async names its shape (v253 §3)', () => {
+  const all = callSites().flatMap(({ name, source }) => asyncTags(source).map((tag) => ({ name, tag })));
+
+  it('still sees every call site (23 tags in 17 files on 2026-11-27)', () => {
+    expect(all.length).toBeGreaterThanOrEqual(23);
+    expect(new Set(all.map(({ name }) => name)).size).toBeGreaterThanOrEqual(17);
+  });
+
+  it('passes shape on every tag', () => {
+    expect(all.filter(({ tag }) => !hasShape(tag)).map(({ name }) => name)).toEqual([]);
+  });
+
+  it('sizes the skeleton through size, never the deleted rows and cols inputs', () => {
+    expect(all.filter(({ tag }) => /skeleton(?:Rows|Cols)/.test(tag)).map(({ name }) => name)).toEqual([]);
+  });
 });

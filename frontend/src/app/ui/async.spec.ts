@@ -18,10 +18,8 @@ import { componentCss } from './testing/component-css';
       [emptyReason]="reason"
       [emptyTitle]="'No closed trades'"
       [staleAsOf]="staleAsOf"
-      [skeletonRows]="3"
-      [skeletonCols]="cols"
       [shape]="shape"
-      [size]="size"
+      [size]="size ?? { rows: 3, cols: cols }"
       [announce]="announce"
       (retry)="retried = retried + 1; onRetried()"
     >
@@ -40,7 +38,7 @@ class Host {
   onRetried: () => void = () => undefined;
   shape: SkeletonShape = 'table';
   cols = 2;
-  size: SkeletonSize = {};
+  size: SkeletonSize | null = null;
 }
 
 function render(patch: Partial<Host> = {}) {
@@ -123,7 +121,7 @@ describe('Async skeleton shapes (v168 #4)', () => {
 
   const cells = (row: Element) => [...row.querySelectorAll('.skeleton-cell')];
 
-  it('defaults to the table shape it always had', () => {
+  it('draws the table shape as rows of cells', () => {
     const { el } = render({ loading: true });
     const skeleton = el.querySelector('.skeleton')!;
     expect(skeleton.classList).toContain('shape-table');
@@ -382,17 +380,31 @@ describe('Async first load: top bar and size (v253 §3)', () => {
     }
   });
 
-  it('sizes a table skeleton from size, over the legacy inputs', () => {
+  it('sizes a table skeleton from size', () => {
     const { el } = render({ loading: true, size: { rows: 5, cols: 3 } });
     const rows = el.querySelectorAll('.skeleton-row');
     expect(rows.length).toBe(5);
     expect(rows[0].querySelectorAll('.skeleton-cell').length).toBe(3);
   });
 
-  it('keeps the legacy rows and cols when size leaves them unset', () => {
-    const { el } = render({ loading: true, size: { cols: 3 } });
-    expect(el.querySelectorAll('.skeleton-row').length).toBe(3); // skeletonRows 3
-    expect(el.querySelectorAll('.skeleton-row')[0].querySelectorAll('.skeleton-cell').length).toBe(3);
+  it('draws the 6 x 4 default when size names nothing', () => {
+    const { el } = render({ loading: true, size: {} });
+    const rows = el.querySelectorAll('.skeleton-row');
+    expect(rows.length).toBe(6);
+    expect(rows[0].querySelectorAll('.skeleton-cell').length).toBe(4);
+  });
+
+  it('sizes tiles from size.n alone, whatever rows and cols say', () => {
+    const { el } = render({ loading: true, shape: 'tiles', size: { rows: 9, cols: 2, n: 3 } });
+    const grid = el.querySelector('.sb-strip-grid') as HTMLElement;
+    expect(grid.querySelectorAll('.skeleton-tile').length).toBe(3);
+    expect(grid.style.getPropertyValue('--strip-cols')).toBe('3');
+  });
+
+  it('requires shape and has no rows or cols input any more (source text)', () => {
+    const src = readFileSync(join(process.cwd(), 'src/app/ui/async.ts'), 'utf8');
+    expect(src).toContain('readonly shape = input.required<SkeletonShape>();');
+    expect(src).not.toMatch(/skeleton(?:Rows|Cols)/);
   });
 
   it('draws n tiles, 4 by default', () => {
