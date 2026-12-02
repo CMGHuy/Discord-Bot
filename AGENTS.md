@@ -249,7 +249,7 @@ results-doc checks), `prereg` (commit a pre-registration stub before the
 measurement, append the ledger row after it) and `data-check` (run
 `validate_data.py` and report each cache's verdict from its output). Four may
 also run implicitly: `new-doc` right before creating a numbered spec or plan,
-`close-out` once a plan's final full-suite task is green, `replicate-prod-db`
+`close-out` once every task of a plan is merged, `replicate-prod-db`
 (read-only copy of the production database to a local replica) before a task's
 first test run against the database, and `panel` (expert role reviewers one at a
 time through `expert-reviewer`, findings merged) right after committing a spec
@@ -350,12 +350,9 @@ never re-run the full suite to check a local change:
 - `file tests/test_foo.py` (~7s) while iterating; `fast` (~27s, skips the slow
   tier) for broader checks.
 - `suite <name>` runs one feature's suite; `suites` lists them.
-- `full` once as final verification of an entire plan; not again after a clean
-  merge unless conflicts were resolved.
-- Same cadence for the frontend: `npm test -- --include <spec>` per task, a bare
-  `cd frontend && npm test` once as the final verification if the plan touches
-  `frontend/`. A full run to chase an observed failure is debugging, not a second
-  verification.
+- `full` is CI's job, as is a bare `npm test`; frontend: `npm test -- --include
+  <spec>` per task. A full run to chase an observed failure is debugging, not a
+  plan step.
 
 **Tests live in suites** (`tests/suites.toml`). A new `tests/` directory joins
 exactly one suite in the same commit; a suite past `max_tests` is split by
@@ -365,8 +362,8 @@ Detail: `docs/claude/testing-cost.md` § Test suites.
 
 **A failed test is fixed and re-run alone** (`testrun.py file ...` or
 `pytest path::test`), never by re-running the whole suite; a fix touching other
-files widens to `testrun.py changed`. **No full suite after merging back to
-`main`**: it ran once, before the merge.
+files widens to `testrun.py changed`. **No full suite before or after merging
+to `main`**: CI runs it.
 Every feature, fix or change updates the unit tests it affects and adds new ones
 for what is new, in the same work (backend and frontend, edge and empty cases),
 run green before you call it done; the partner never has to ask.
