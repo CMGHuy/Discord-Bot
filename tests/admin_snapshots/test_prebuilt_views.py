@@ -32,7 +32,7 @@ def _expected_keys():
              "analytics.by_dimension:strategy", "analytics.exit_quality"]
     for route in ("analytics.equity_curve", "analytics.performance"):
         keys += [f"{route}:{l}" for l in ledgers]
-        keys += [f"{route}:{l}:{p}" for l in ledgers for p in ("30d", "90d", "ytd")]
+        keys += [f"{route}:main:{p}" for p in ("30d", "90d", "ytd")]
     keys.append("analytics.variance_band")
     return keys + (["analytics.cancel_precision"] if pv.CANCEL_PRECISION_PREBUILT else [])
 
@@ -44,7 +44,7 @@ def test_registry_holds_exactly_the_spec_views_cheapest_first():
     assert all(ar.is_snapshot_key(s.key) and s.inputs <= set(fp.FINGERPRINTS) for s in specs)
     by_key = {s.key: s for s in specs}
     assert by_key["analytics.by_dimension:strategy"].inputs == {"trades", "fx", "plans", "berlin_date"}
-    assert by_key["analytics.performance:weak:30d"].inputs == {"trades", "open_trades", "account", "fx",
+    assert by_key["analytics.performance:main:30d"].inputs == {"trades", "open_trades", "account", "fx",
                                                                "berlin_date"}
     assert by_key["dashboard.ledger:today"].scope is None
 
@@ -68,6 +68,15 @@ def test_preset_scopes_resolve_on_the_berlin_date():
     assert pv.preset_scope("main", "30d", DAY) == BookScope(start="2026-10-04", end="2026-11-02")
     assert pv.preset_scope("weak", "90d", DAY) == BookScope(start="2026-08-05", end="2026-11-02", ledger="weak")
     assert pv.preset_scope("both", "ytd", DAY) == BookScope(start="2026-01-01", end="2026-11-02", ledger="both")
+
+
+@pytest.mark.parametrize("route", ["analytics.equity_curve", "analytics.performance"])
+@pytest.mark.parametrize("ledger", ["weak", "both"])
+@pytest.mark.parametrize("preset", ["30d", "90d", "ytd"])
+def test_non_main_ledger_presets_are_not_prebuilt(route, ledger, preset):
+    """Spec B6: the full pass exceeded 120 s (V250-19), so these compute on request."""
+    assert pv.view_for(route, scope=pv.preset_scope(ledger, preset, DAY)) is None
+    assert pv.view_for(route, scope=BookScope(ledger=ledger)).key == f"{route}:{ledger}"
 
 
 def test_view_for_matches_route_scope_and_variant():
