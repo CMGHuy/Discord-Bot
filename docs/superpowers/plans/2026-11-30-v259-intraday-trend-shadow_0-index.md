@@ -59,7 +59,7 @@ nothing; only Plan B's shot can.
 - **Pure decision** `swingbot/core/scanning/intraday_gate.py` (V259-6): `decide()` is table-driven. `IntradayContext` is one immutable snapshot per scan pass, and `stamp_plan()` writes the `entry_context["intraday_trend"]` stamp.
 - **Pass wiring** `swingbot/core/scanning/intraday_scan.py` (V259-10): `context_for_pass()` runs once per scan pass, beside `regime_scan.regime_for_pass()`. It never raises, and under `off` it returns None without fetching. It writes new flips write-once, enqueuing the capped simple-channel notice in the same transaction, and loads today's prior holds. `gate_plan()` and `record_verdict()` do the DB-writing half. `qualify.py` stays pure (it only decides and stamps), so Plan B can use it in the replay.
 - **Call sites:** `qualify.qualify_short_item` returns `Rejected(item, "intraday_trend", reason)` on a hold (V259-11). `short_run` covers the short lane plus its requote rebuild (V259-12). `scan_run` covers the base lane merge loop through the new branch-free `_keep_unless_held`, plus `_rebuild_item` (V259-13). `strategy_pass._emit_signal` gates before `plan_store.add` (V259-14). Holds revoke through hold-specific wrappers, never `_revoke`/`_skip_rejected_plan` (their "plan rejected" log would be wrong).
-- **Storage:** Alembic `v259_001` creates the write-once `intraday_trend_flips` and `intraday_trend_holds` tables (V259-7), with repositories in V259-8. The holds table also carries `released` rows: the first pass after a hold in mode `on` records when the setup came free and at what entry.
+- **Storage:** Alembic `v259_001` creates the write-once `intraday_trend_flips` and `intraday_trend_holds` tables (V259-7), with repositories in V259-8 (flips) and V259-8b (holds). The holds table also carries `released` rows: the first pass after a hold in mode `on` records when the setup came free and at what entry.
 - **Surfaces:** a lifecycle kind `intraday_trend` with its own simple-channel routing (V259-9); alert lines read from the plan's own stamp (V259-16); `GET /api/v1/market/intraday` (V259-17); the readback script (V259-18); Angular store, banner segment, phone pill, flips card and held-back list (V259-19..V259-22).
 
 ## Parts
@@ -67,7 +67,8 @@ nothing; only Plan B's shot can.
 | Part | File | Tasks | Scope |
 |---|---|---|---|
 | 1 | `2026-11-30-v259-intraday-trend-shadow_1-reader-and-input.md` | V259-1..V259-4 | pure reader, live SPY adapter, vendor agreement script |
-| 2 | `2026-11-30-v259-intraday-trend-shadow_2-config-gate-storage.md` | V259-5..V259-8 | config keys and deploy doc, decision module, Alembic tables, repositories |
+| 2 | `2026-11-30-v259-intraday-trend-shadow_2-config-gate-storage.md` | V259-5..V259-8 | config keys and deploy doc, decision module, Alembic tables, flips repository |
+| 2b | `2026-11-30-v259-intraday-trend-shadow_2b-holds-repository.md` | V259-8b | holds repository |
 | 3 | `2026-11-30-v259-intraday-trend-shadow_3-notices-and-pass.md` | V259-9..V259-11 | lifecycle kind and notices, pass wiring module, qualify gate and funnel stage |
 | 4 | `2026-11-30-v259-intraday-trend-shadow_4-call-sites.md` | V259-12..V259-15 | short lane, base lane, strategy pass, live/replay parity |
 | 5 | `2026-11-30-v259-intraday-trend-shadow_5-alerts-api-readback.md` | V259-16..V259-18 | alert lines, admin endpoint, shadow readback |
@@ -87,7 +88,7 @@ nothing; only Plan B's shot can.
 - **Alert lines (verbatim shape):** "Intraday market: Up since 10:45 ET"; after a hold: "held back 11:20–14:35 while the market trend was down · first qualified at 142.10 · expiry counts from now". Both are read from the plan's own `entry_context["intraday_trend"]` stamp, never from today's live state. A plan without the stamp renders exactly as before.
 - **Complexity < 15** for every function written or changed (`python scripts/dev/complexity_gate.py`). `_sync_run_scan` (F 94) and `build_embed` (E 33) must not get worse: new calls there are branch-free (a helper call, a keyword argument, one `sections["plan"].extend(...)`). `qualify_short_item` (B 10) and `attach_plan_v2` (C 12) have little headroom.
 - **Schema discipline** (`docs/claude/schema-evolution.md`): both tables carry `doc JSONB NOT NULL DEFAULT '{}'` and `updated_at`, with promoted columns plus `PROMOTION_REASONS` (≤ 100 characters each), a `tests/db/test_unknown_field_round_trip.py` entry, a one-head Alembic test, `ROLLBACK_SAFE` text and a `docs/deploy/DEPLOY_HETZNER.md` section. Rows are write-once (`on_conflict_do_nothing`).
-- **Tests that reach Postgres run `/replicate-prod-db` first** in the one shared `swing-db` container (port 56789, `.env` credentials never printed). Applies to V259-7, V259-8 and V259-10.
+- **Tests that reach Postgres run `/replicate-prod-db` first** in the one shared `swing-db` container (port 56789, `.env` credentials never printed). Applies to V259-7, V259-8, V259-8b and V259-10.
 - **`tests/conftest.py` autouse pin** `_pin_dotenv_settings` sets `config.INTRADAY_TREND_MODE = "off"`, `INTRADAY_TREND_LONG = False` and `INTRADAY_TREND_SHORT = False` (V259-5).
 - **Suites:** new Python tests go in existing directories: `tests/market/` and `tests/regime/` (suite `market-signals`), `tests/marketdata/` (`market-data`), `tests/scanning/` (`scanning`), `tests/db/` (`storage`), `tests/infra/` (`infra`), `tests/admin/test_api*.py` (`admin`), loose `tests/test_*.py` (`config`). Do not add to `tests/scripts/` (suite `tooling` sits near `max_tests`). Never raise `max_tests`.
 - **UI:** every screen is designed and checked at phone (<640), tablet (640–1023) and desktop (≥1024) widths together (`frontend/src/app/ui/breakpoints.ts`, `ViewportService`), with 44 px touch targets, stated empty states and pagers per `docs/claude/ui-design.md` § Tables and pagers. Component styles live in a sibling `*.component.scss` via `styleUrl` (current repo convention).
@@ -353,6 +354,7 @@ below is sequential, with its reason.
 - **V259-5** has no dependency; it runs in parallel with part 1.
 - **V259-6 after V259-2:** it consumes `IntradayTrend` and the state constants.
 - **V259-7 → V259-8:** the repositories need the registered tables.
+- **V259-8 → V259-8b:** same module and test file; the holds repository reuses V259-8's row checks. **V259-8b before V259-9, V259-10 and V259-17** (V259-10 and V259-17 need the holds repository).
 - **V259-9 after V259-2** (state names) and **V259-8** (its tests drive `notice_for` through `insert_flip`). It shares no file with V259-6/V259-7.
 - **V259-10 after V259-3, V259-5, V259-6, V259-8, V259-9:** it composes all of them.
 - **V259-11 after V259-6:** `qualify.py` imports `intraday_gate`; it also edits `short_funnel.py` and `tests/scanning/test_short_funnel.py`.
@@ -378,7 +380,8 @@ below is sequential, with its reason.
 | V259-5 | Config keys, `.env.example`, test pin, deploy doc | 2 | haiku | M `swingbot/config.py`, M `.env.example`, M `tests/conftest.py`, C `tests/test_config_v259_keys.py`, M `docs/deploy/DEPLOY_HETZNER.md` | `config.INTRADAY_TREND_MODE`, `INTRADAY_TREND_LONG`, `INTRADAY_TREND_SHORT` |
 | V259-6 | Decision module: `decide`, context, stamp | 2 | sonnet | C `swingbot/core/scanning/intraday_gate.py`, C `tests/scanning/test_intraday_gate.py` | `Decision`, `decide`, `HoldRef`, `IntradayContext`, `hold_key`, `decide_for`, `stamp_plan`, `funnel_reason`, reason constants |
 | V259-7 | Alembic `v259_001`: flips and holds tables | 2 | opus | C `swingbot/core/db/migrations/versions/v259_001_intraday_trend.py`, M `swingbot/core/db/schema.py`, M `tests/db/test_unknown_field_round_trip.py`, C `tests/db/test_v259_intraday_trend_schema.py` | tables `intraday_trend_flips`, `intraday_trend_holds` |
-| V259-8 | Flips and holds repositories | 2 | sonnet | C `swingbot/core/db/repositories/intraday_trend.py`, C `tests/db/test_intraday_trend_repository.py` | `IntradayFlipsRepository`, `IntradayHoldsRepository`, `intraday_flips_repo`, `intraday_holds_repo` |
+| V259-8 | Flips repository and shared row checks | 2 | sonnet | C `swingbot/core/db/repositories/intraday_trend.py`, C `tests/db/test_intraday_trend_repository.py` | `IntradayFlipsRepository`, `intraday_flips_repo` |
+| V259-8b | Holds repository | 2b | sonnet | M `swingbot/core/db/repositories/intraday_trend.py`, M `tests/db/test_intraday_trend_repository.py` | `IntradayHoldsRepository`, `intraday_holds_repo` |
 | V259-9 | Lifecycle kind, notice payload/event/embed, wording | 3 | opus | M `swingbot/core/infra/lifecycle_events.py`, M `swingbot/core/scanning/lifecycle_notifications.py`, C `swingbot/core/scanning/intraday_notices.py`, C `swingbot/core/presentation/intraday_text.py`, M `tests/infra/test_lifecycle_events_market_shock.py`, M `tests/infra/test_lifecycle_events_bear_regime.py`, C `tests/infra/test_lifecycle_events_intraday_trend.py`, C `tests/scanning/test_intraday_notices.py` | `KIND`, `NOTICE_CAP`, `payload`, `notice_event`, `notice_for`, `build_intraday_embed`, `et_clock`, `notice_line`, `alert_line`, `held_line` |
 | V259-10 | Pass wiring: `context_for_pass`, flips writer, `gate_plan`, `record_verdict` | 3 | opus | C `swingbot/core/scanning/intraday_scan.py`, C `tests/scanning/test_intraday_scan.py` | `intraday_mode`, `context_for_pass`, `gate_plan`, `record_verdict` |
 | V259-11 | Qualify gate, hold revoke, funnel stage | 3 | opus | M `swingbot/core/scanning/qualify.py`, M `swingbot/core/scanning/short_funnel.py`, M `tests/scanning/test_short_funnel.py`, C `tests/scanning/test_intraday_qualify.py` | `QualifyContext.intraday`, `qualify._revoke_hold`, `item.intraday_decision`, stage `intraday_trend` |
@@ -407,7 +410,7 @@ below is sequential, with its reason.
 | § 2 re-issue on current prices, "first qualified at", expiry from issue | V259-6 (stamp), V259-10 (prior holds, release row), V259-16 (alert line) |
 | § 2 funnel row only on hold, both stage lists, no `gate_rejections` | V259-11, V259-13 |
 | § 2 entry-context stamp | V259-6, wired at every call site |
-| § 3 flips and holds tables | V259-7, V259-8 |
+| § 3 flips and holds tables | V259-7, V259-8, V259-8b |
 | § 3 site: banner segment, phone pill, flips card, held-back list, API | V259-17, V259-19..V259-22 |
 | § 3 alert lines | V259-16 |
 | § 3 Discord flip notices, simple channel, cap, choppy line, dedup, `KINDS` pins | V259-9, V259-10 |
