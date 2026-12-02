@@ -315,7 +315,8 @@ sonnet, so their tool output never reaches the Opus context.
    agents then report `DELIVERABLES: n/a (no handoff)`.
    The script also fills `## Code` from the plan's Context refs. When it cannot,
    it prints `CTX-FALLBACK <plan> <id>: <reason>` above the path and leaves the
-   Code marker: log that line in `.superpowers/sdd/progress.md` and carry on.
+   Code marker: log that line in `.superpowers/sdd/progress.md` in the main
+   checkout (from a worktree the relative path is another file) and carry on.
 2. `/task-brief <handoff path>` fills the Preflight slot, the Code slot when the
    script left it, refreshes `Code starts at line <n>` (the `## Environment` line,
    never a quote of it in `## Task`), and changes nothing else.
