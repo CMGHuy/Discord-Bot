@@ -47,21 +47,15 @@ h2 {
 }
 /* A size-contained toolbar has no intrinsic width. Allocate the header's
    remaining space before its controls lay out, keeping ordinary actions
-   at the right edge and long log paths inside the padded header. The
-   floor keeps a long title from squeezing the toolbar to a few pixels (it
-   spilled out of the panel at 820): under 12rem left, the actions wrap
-   to their own line (v253 audit). */
+   at the right edge and long log paths inside the padded header. */
 .actions {
   display: flex;
   flex: 1 1 auto;
-  min-width: min(100%, 12rem);
+  min-width: 0;
   justify-content: flex-end;
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-8);
-}
-.actions:empty {
-  display: none;
 }
 .body {
   padding: var(--panel-pad);
