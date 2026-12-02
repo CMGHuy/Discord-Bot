@@ -29,13 +29,14 @@ CASES = {
     "docs/superpowers/results/preregistration-ledger.jsonl": LEDGER_READERS + ("tests/scout/",),
     "docs/claude/backtest-methodology.md": DOCS_CLAUDE + ("tests/scout/test_scout_merge_parse.py",
                                                           "tests/scout/test_scout_merge.py"),
-    "docs/claude/skills-tools.md": DOCS_CLAUDE + ("tests/scout/test_trade_scout_skill.py",),
+    # v258: tests/dev/ pins the wording of this file and of AGENTS.md.
+    "docs/claude/skills-tools.md": DOCS_CLAUDE + ("tests/dev/", "tests/scout/test_trade_scout_skill.py"),
     ".claude/skills/setup-scout/references/playbook.md": ("tests/hooks/",
                                                           "tests/scout/test_generator_roles.py",
                                                           "tests/scout/test_trade_scout_skill.py"),
     ".claude/agents/scout.md": ("tests/hooks/", "tests/scout/test_trade_scout_skill.py"),
     ".agents/skills/regime-desk/SKILL.md": ("tests/hooks/", "tests/scout/test_generator_roles.py"),
-    "AGENTS.md": ("tests/hooks/", "tests/scout/test_generator_roles.py"),
+    "AGENTS.md": ("tests/hooks/", "tests/scout/test_generator_roles.py", "tests/dev/"),
 }
 
 UNCHANGED = {
