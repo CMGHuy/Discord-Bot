@@ -59,6 +59,21 @@ describe('positions table', () => {
     f.detectChanges();
   }
 
+  it('keeps the rows on a refresh and names the price time, not the fetch time (v253 §3)', () => {
+    const f = mount();
+    const store = f.debugElement.injector.get(TradesStore) as unknown as Parameters<typeof patchState>[0];
+    const pricedAt = new Date(2026, 7, 23, 14, 32, 5).toISOString();
+    patchState(store, {
+      data: { items: [], total: 0, page: 1, per_page: 10, prices_as_of: pricedAt } as never,
+      dataQuery: { status: 'ACTIVE', page: 1, per_page: 10 },
+      loading: true,
+    });
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('sb-data-table')).not.toBeNull();
+    expect(el.querySelector('.refresh-chip .refresh-text')?.textContent?.trim()).toBe('as of 14:32:05');
+  });
+
   it('offers the five lifecycle tabs, in lifecycle order', () => {
     const f = mount();
     const labels = [...(f.nativeElement as HTMLElement).querySelectorAll('[role="tab"] .label')]

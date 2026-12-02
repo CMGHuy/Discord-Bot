@@ -163,6 +163,12 @@ describe('the gallery is the v80 D6 reference', () => {
     }
   });
 
+  it('demos the two in-place states of sb-async (v253 §3)', () => {
+    expect(GALLERY).toContain(`[refreshing]="asyncDemo() === 'refreshing'"`);
+    expect(GALLERY).toContain(`[stale]="asyncDemo() === 'stale'"`);
+    expect(GALLERY).toContain(`(click)="asyncDemo.set('stale')"`);
+  });
+
   it('shows all nine chip tones', () => {
     for (const tone of ['neutral', 'good', 'warn', 'info', 'q1', 'q2', 'q3', 'q4', 'q5']) {
       expect(GALLERY).toContain(`'${tone}'`);
