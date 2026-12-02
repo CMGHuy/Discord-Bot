@@ -96,4 +96,9 @@ describe('the OS reduced-motion setting (spec v253 D1)', () => {
       .map(({ name }) => name);
     expect(readers).toEqual(['app/ui/motion/motion.service.ts']);
   });
+
+  it('leaves no data-motion anywhere, comments and index.html included', () => {
+    expect(sourceFiles().filter(({ source }) => source.includes('data-motion')).map(({ name }) => name)).toEqual([]);
+    expect(readFileSync(join(SRC, 'index.html'), 'utf8')).not.toContain('data-motion');
+  });
 });

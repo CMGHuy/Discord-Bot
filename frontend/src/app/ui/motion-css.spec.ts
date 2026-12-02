@@ -91,7 +91,6 @@ const NEW_KEYFRAMES = KEYFRAMES.slice(KEYFRAMES.indexOf('sb-fade-in'));
 const COMPOSITOR = new Set(['transform', 'opacity', 'filter', 'clip-path', 'background-position']);
 /** The dialog, sheet and chart reveals: the only entrances v195 keeps. */
 const ENTRANCES = ['.sb-pop-in', '.sb-drawer-in', '.sb-sheet-in', '.sb-draw-in', '.sb-draw-in-radial'];
-const NEW_CLASSES = [...ENTRANCES, '.sb-drawer-out', '.sb-fade-out'];
 
 describe('styles/_motion.scss: the one motion home (v168 §2)', () => {
   it('is used by styles.scss right after _tokens.scss, every partial in tier order', () => {
@@ -120,9 +119,9 @@ describe('styles/_motion.scss: the one motion home (v168 §2)', () => {
     expect(body['sb-spin']).toBe('to { transform: rotate(360deg); }');
   });
 
-  it('zeroes the scale only under Off', () => {
-    const scaled = rules(MOTION).filter(({ body }) => body.includes('--motion-scale:'));
-    expect(scaled).toEqual([{ selector: '[data-motion=off]', body: '--motion-scale: 0;' }]);
+  it('writes no data-motion rule and reads no --motion-scale (v253 D1)', () => {
+    expect(MOTION).not.toContain('data-motion');
+    expect(MOTION).not.toContain('--motion-scale');
   });
 
   it('animates only compositor-friendly properties in the new keyframes', () => {
@@ -136,8 +135,8 @@ describe('styles/_motion.scss: the one motion home (v168 §2)', () => {
 
   it('refines the cell flash: 1.1s, tint plus the tier-3 text colour (#8)', () => {
     const body = Object.fromEntries(keyframeList(MOTION));
-    expect(bodiesFor(MOTION, '.flash-up')).toEqual(['animation: sb-flash-up calc(1100ms * var(--motion-scale)) var(--ease-out);']);
-    expect(bodiesFor(MOTION, '.flash-down')).toEqual(['animation: sb-flash-down calc(1100ms * var(--motion-scale)) var(--ease-out);']);
+    expect(bodiesFor(MOTION, '.flash-up')).toEqual(['animation: sb-flash-up 1100ms var(--ease-out);']);
+    expect(bodiesFor(MOTION, '.flash-down')).toEqual(['animation: sb-flash-down 1100ms var(--ease-out);']);
     expect(body['sb-flash-up']).toBe('from { background: var(--pos-soft); color: var(--flash-up-text); } to { background: transparent; }');
     expect(body['sb-flash-down']).toBe('from { background: var(--neg-soft); color: var(--flash-down-text); } to { background: transparent; }');
   });
@@ -184,7 +183,7 @@ describe('the motion classes (v168 §3)', () => {
   it('fades and blurs the dialog backdrops in (#7)', () => {
     for (const host of ['sb-drawer', 'sb-confirm-dialog']) {
       expect(bodiesFor(MOTION, `${host} dialog[open]::backdrop`)).toEqual([
-        'backdrop-filter: blur(2px); animation: sb-fade-in calc(200ms * var(--motion-scale)) var(--ease-out) backwards;',
+        'backdrop-filter: blur(2px); animation: sb-fade-in 200ms var(--ease-out) backwards;',
       ]);
     }
   });
@@ -196,147 +195,6 @@ describe('the motion classes (v168 §3)', () => {
       .flatMap(({ selector }) => splitList(selector));
     expect(holders.length).toBeGreaterThan(0);
     expect(holders.filter((selector) => !TRANSIENT.has(selector))).toEqual([]);
-  });
-});
-
-describe('the mode rules for the new classes (v168 §1)', () => {
-  it('stops every new animation under Off and while preferences load', () => {
-    for (const mode of ['off', 'pending']) {
-      for (const cls of NEW_CLASSES) {
-        expect(bodiesFor(MOTION, `[data-motion=${mode}] ${cls}`), `${mode} ${cls}`).toContain('animation: none;');
-      }
-      for (const host of ['sb-drawer', 'sb-confirm-dialog']) {
-        expect(bodiesFor(MOTION, `[data-motion=${mode}] ${host} dialog[open]::backdrop`)).toContain('animation: none;');
-      }
-    }
-  });
-
-  it('turns the dialogs and sheets into a plain fade under Reduced', () => {
-    for (const cls of ['.sb-pop-in', '.sb-drawer-in', '.sb-sheet-in']) {
-      expect(bodiesFor(MOTION, `[data-motion=reduced] ${cls}`), cls).toContain(
-        'animation-name: sb-fade-in; animation-duration: var(--dur-base);',
-      );
-    }
-    expect(bodiesFor(MOTION, '[data-motion=reduced] .sb-drawer-out')).toContain('animation-name: sb-fade-out;');
-  });
-
-  it('draws no chart in under Reduced (#9)', () => {
-    for (const cls of ['.sb-draw-in', '.sb-draw-in-radial']) {
-      expect(bodiesFor(MOTION, `[data-motion=reduced] ${cls}`), cls).toContain('animation: none;');
-    }
-  });
-
-  /* v195 §1.2: the ambient layer is gone (V195-4), and so is its drift. */
-  it('has no ambient drift', () => {
-    expect(rules(MOTION).filter(({ selector }) => selector.includes('.ambient'))).toEqual([]);
-    expect(keyframeList(MOTION).map(([name]) => name)).not.toContain('sb-ambient-drift');
-  });
-
-  it('stills the bot-status halo outside On (#10)', () => {
-    for (const mode of ['reduced', 'off', 'pending']) {
-      expect(new Set(bodiesFor(MOTION, `[data-motion=${mode}] sb-profile-menu .halo`)), mode).toContain('animation: none;');
-    }
-  });
-
-  it('stills the skeleton bars under Reduced and Off (#4, v186 D5)', () => {
-    for (const mode of ['reduced', 'off']) {
-      expect(bodiesFor(MOTION, `[data-motion=${mode}] sb-async .skeleton-cell::before`), mode).toContain('animation: none;');
-      expect(bodiesFor(MOTION, `[data-motion=${mode}] sb-async .skeleton-bar`), mode).toContain('animation: none;');
-      // The cell box paints nothing any more, so the old target is gone.
-      expect(bodiesFor(MOTION, `[data-motion=${mode}] sb-async .skeleton-cell`), mode).toEqual([]);
-    }
-  });
-
-  it('pulses the skeleton bars gently, opacity 0.5 to 0.9 and back (v186 D5)', () => {
-    const body = Object.fromEntries(keyframeList(MOTION));
-    expect(body['sb-shimmer']).toBeUndefined();
-    expect(body['sb-skeleton-pulse']).toBe('0%, 100% { opacity: 0.5; } 50% { opacity: 0.9; }');
-  });
-});
-
-describe('Off keeps every fallback (spec v168 §1)', () => {
-  /* Whitespace-flattened, so a rule is asserted by its text whatever the line
-   * breaks. Read from disk, never `?raw` (see tokens.spec.ts's header). */
-  const fallbackCss = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8')
-    .replace(/\s+/g, ' ');
-  const readSource = (path: string) => readFileSync(join(process.cwd(), 'src', path), 'utf8');
-  const frozen = ':is([data-motion=off], [data-motion=reduced], [data-motion=pending])';
-
-  const fallbackSites: { site: string; file: string; rules: string[] }[] = [
-    {
-      site: '_tokens.scss global block',
-      file: 'styles/_tokens.scss',
-      rules: ['[data-motion=off] { --motion-scale: 0; }'],
-    },
-    {
-      site: 'profile-menu bot-status halo',
-      file: 'app/shell/profile-menu.component.scss',
-      rules: ['[data-motion=off] sb-profile-menu .halo { animation: none !important; }'],
-    },
-    {
-      site: 'scan-progress strip and sweep',
-      file: 'app/shell/scan-progress.component.scss',
-      rules: [
-        '[data-motion=off] sb-scan-progress .strip { animation: none !important; }',
-        '[data-motion=off] sb-scan-progress .fill { transition: none !important; }',
-        '[data-motion=off] sb-scan-progress .fill.sweeping { animation: none !important; width: 100% !important; opacity: .4 !important; }',
-      ],
-    },
-    {
-      site: 'shell sidebar width and route spinner',
-      file: 'app/shell/shell.component.scss',
-      rules: [
-        '[data-motion=off] sb-shell .shell, [data-motion=off] sb-shell .shell.overlay .sidebar { transition: none !important; }',
-        '[data-motion=off] sb-shell .route-loading-mark { animation-duration: 2.4s !important; }',
-      ],
-    },
-    {
-      site: 'tape track',
-      file: 'app/shell/tape/tape.component.scss',
-      rules: [
-        `${frozen} sb-tape .track { animation: none !important; }`,
-        `${frozen} sb-tape .viewport { overflow-x: auto !important; }`,
-      ],
-    },
-    {
-      site: 'data-table spinner and blinking row',
-      file: 'app/ui/data-table/data-table.component.scss',
-      rules: [
-        '[data-motion=off] sb-data-table .loading-spinner { animation-duration: 2.4s !important; }',
-        '[data-motion=off] sb-data-table .blink { animation: none !important; background: color-mix(in srgb, var(--warn) 10%, transparent) !important; }',
-      ],
-    },
-    {
-      site: 'chart-container spinner',
-      file: 'app/ui/chart-container.component.scss',
-      rules: ['[data-motion=off] sb-chart-container .spinner { animation-duration: 2.4s !important; }'],
-    },
-    {
-      site: 'status-indicator open dot',
-      file: 'app/ui/status-indicator.component.scss',
-      rules: ['[data-motion=off] sb-status-indicator .open { animation: none !important; }'],
-    },
-    {
-      site: 'status-cell dot and fill',
-      file: 'app/ui/status-cell.component.scss',
-      rules: [
-        '[data-motion=off] sb-status-cell .dot { animation: none !important; }',
-        '[data-motion=off] sb-status-cell .fill { transition: none !important; }',
-      ],
-    },
-  ];
-
-  for (const { site, file, rules } of fallbackSites) {
-    it(`${site}: carries its [data-motion] fallback and no OS media block`, () => {
-      for (const rule of rules) expect(fallbackCss).toContain(rule);
-      expect(readSource(file)).not.toContain('prefers-reduced-motion');
-    });
-  }
-
-  it('never stops a spinner: loading spinners only slow down', () => {
-    const stops = /(?:spinner|route-loading-mark)[^{}]*\{[^}]*animation:\s*none/;
-    /* Comments stripped: prose naming a spinner must not pair with the next rule. */
-    expect(fallbackCss.replace(/\/\*.*?\*\//g, '')).not.toMatch(stops);
   });
 });
 
@@ -392,5 +250,16 @@ describe('the one reduced-motion block (v253 §1)', () => {
   it('keeps fades and colour: flash, backdrop, strip fade-in, halo blink, pulses, row blink', () => {
     const KEPT = ['.flash-up', '.flash-down', 'dialog[open]::backdrop', 'sb-scan-progress .strip', 'sb-profile-menu .halo', 'sb-data-table .blink', 'sb-status-indicator .open', 'sb-status-cell .dot'];
     for (const kept of KEPT) expect(touched.filter((selector) => selector.endsWith(kept)), kept).toEqual([]);
+  });
+
+  /* v195 §1.2: the ambient layer is gone (V195-4), and so is its drift. */
+  it('has no ambient drift', () => {
+    expect(rules(MOTION).filter(({ selector }) => selector.includes('.ambient'))).toEqual([]);
+    expect(keyframeList(MOTION).map(([name]) => name)).not.toContain('sb-ambient-drift');
+  });
+
+  it('pulses the skeleton bars gently, opacity 0.5 to 0.9 and back (v186 D5)', () => {
+    const body = Object.fromEntries(keyframeList(MOTION));
+    expect(body['sb-skeleton-pulse']).toBe('0%, 100% { opacity: 0.5; } 50% { opacity: 0.9; }');
   });
 });

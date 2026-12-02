@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { resolveToken } from './testing/resolve-token';
 import { componentCss } from './testing/component-css';
+import { reducedMotionBlock } from './testing/style-rules';
 import { allSources, stripComments } from './testing/all-sources';
 import { NAVY_SELECTOR, NAVY_TOKENS, navyRepoints, resolveTokenIn } from './testing/theme-tokens';
 
@@ -143,13 +144,13 @@ describe('design tokens', () => {
     expect(touch).not.toContain('--field-');
   });
 
-  /* Inverted by v168 (spec D2): the OS reduced-motion setting is ignored by
-   * design, and the shell's Motion control drives data-motion instead. The
-   * media-feature name must not come back into this file, comments included. */
-  it('ignores the OS reduced-motion setting: no media block; _motion.scss carries the Off rules', () => {
+  /* Inverted again by v253 (spec D1): the OS setting is honoured, but only by
+   * the one block in _motion.scss; the token file names it nowhere. */
+  it('leaves reduced motion to the one block in _motion.scss', () => {
     expect(CSS).not.toContain('prefers-reduced-motion');
+    expect(CSS).not.toContain('data-motion');
     const motion = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8');
-    expect(motion).toMatch(/\[data-motion="?off"?\]\s*\{\s*--motion-scale:\s*0;\s*\}/);
+    expect(() => reducedMotionBlock(motion)).not.toThrow();
   });
 
   it('has dropped --space-28', () => {
