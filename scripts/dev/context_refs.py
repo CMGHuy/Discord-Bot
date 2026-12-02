@@ -9,7 +9,7 @@ from __future__ import annotations
 import ast
 import re
 import subprocess
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Iterable, Iterator, NamedTuple, Sequence
 
 REFS_HEADING = "## Context refs"
@@ -358,3 +358,176 @@ def outline_python(text: str) -> list[tuple[Span, str]]:
     shown = [d for d in _definitions(_parse_python(text))
              if not d.in_function and (d.top or isinstance(d.node, _DEFINITIONS))]
     return [(_node_span(d.node), lines[d.node.lineno - 1].rstrip()) for d in shown]
+
+
+WEB_BEFORE, WEB_AFTER = 5, 40
+TS_SUFFIXES = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts")
+SCSS_SUFFIXES = (".scss", ".css")
+_IDENT = r"[A-Za-z_$][\w$]*"
+_FILLER = '"'  # stands for the characters of a masked string; no pattern below matches it
+_TS_TOKEN_RE = re.compile(
+    r"(?P<comment>//[^\n]*|/\*[\s\S]*?\*/)"
+    r"|\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\[\s\S])*`"
+    r"|(?<=[(,=:\[!&|?{};])[ \t]*/(?![/*])(?:[^/\\\n\[]|\\.|\[(?:[^\]\\\n]|\\.)*\])+/")
+_SCSS_TOKEN_RE = re.compile(
+    r"(?P<comment>(?<!:)//[^\n]*|/\*[\s\S]*?\*/)"
+    r"|\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*'|#\{[^}\n]*\}")
+_TS_DECL_RE = re.compile(
+    r"^\s*(?:(?:export|default|declare|abstract|async)\s+)*"
+    r"(?:(?:function\b\s*\*?|class|interface|const\s+enum|enum|const|let)\s*(?<![\w$])"
+    rf"(?P<name>{_IDENT})|type\s+(?P<alias>{_IDENT})(?=\s*[<=]))")
+_TS_MEMBER_RE = re.compile(
+    r"^\s*(?:@[\w$.]+(?:\([^)]*\))?\s*)*"
+    r"(?:(?:public|private|protected|static|readonly|override|abstract|async|declare|get|set|accessor)\s+)*"
+    rf"\*?#?(?P<name>{_IDENT})(?=\s*[?!]?\s*(?:[:=;(<]|$))")
+_TS_CONTINUES = (*"=,(?:&|+-*/<![", "=>")
+_OPEN, _CLOSE = "{([", "})]"
+
+
+class _Decl(NamedTuple):
+    name: str
+    owner: str  # the class of a member, else ""
+    line: int   # 1-based
+    top: bool
+
+
+def _mask(text: str, token_re: re.Pattern) -> list[str]:
+    """Lines with comments blanked and strings filled, same line and column positions."""
+    def blank(match: re.Match) -> str:
+        filler = " " if match.group("comment") is not None else _FILLER
+        return re.sub(r"[^\n]", filler, match.group(0))
+    return token_re.sub(blank, "\n".join(text.splitlines())).split("\n")
+
+
+def _enclosing(lines: list[str]) -> list[tuple[int, int] | None]:
+    """Per line: the (line, column) of the innermost bracket open at its start."""
+    stack: list[tuple[int, int]] = []
+    starts = []
+    for number, line in enumerate(lines):
+        starts.append(stack[-1] if stack else None)
+        for column, char in enumerate(line):
+            if char in _OPEN:
+                stack.append((number, column))
+            elif char in _CLOSE and stack:
+                stack.pop()
+    return starts
+
+
+def _body_brace(lines: list[str], number: int, column: int) -> tuple[int, int] | None:
+    for index in range(number, len(lines)):
+        found = lines[index].find("{", column if index == number else 0)
+        if found >= 0:
+            return index, found
+    return None
+
+
+def _starts_statement(lines: list[str], number: int) -> bool:
+    """False when the text before the line leaves an expression unfinished."""
+    before = next((line.rstrip() for line in reversed(lines[:number]) if line.strip()), "")
+    return not before.endswith(_TS_CONTINUES)
+
+
+def _ts_match(lines: list[str], number: int, owner: str) -> re.Match | None:
+    """A declaration on the line; inside a class body, a member that starts its statement."""
+    if not owner:
+        return _TS_DECL_RE.match(lines[number])
+    match = _TS_MEMBER_RE.match(lines[number])
+    return match if match and _starts_statement(lines, number) else None
+
+
+def _ts_decls(text: str) -> list[_Decl]:
+    lines = _mask(text, _TS_TOKEN_RE)
+    enclosing = _enclosing(lines)
+    bodies: dict[tuple[int, int] | None, str] = {}
+    decls = []
+    for number in range(len(lines)):
+        owner = bodies.get(enclosing[number], "")
+        match = _ts_match(lines, number, owner)
+        if not match:
+            continue
+        name = match["name"] if owner else match["name"] or match["alias"]
+        decls.append(_Decl(name, owner, number + 1, enclosing[number] is None))
+        if not owner and re.search(r"\bclass\s", match[0]):
+            bodies[_body_brace(lines, number, match.end()) or (-1, -1)] = name
+    return decls
+
+
+def _window(line: int, total: int) -> Span:
+    return Span(max(1, line - WEB_BEFORE), min(total, line + WEB_AFTER))
+
+
+def _ts_hits(text: str, symbol: str) -> list[int]:
+    owner, _, name = symbol.rpartition(".")
+    hits = [d for d in _ts_decls(text) if d.name == name and (not owner or d.owner == owner)]
+    return [d.line for d in sorted(hits, key=lambda d: not d.top)]
+
+
+def _scss_pattern(symbol: str) -> re.Pattern:
+    if symbol.startswith("@mixin "):
+        return re.compile(rf"@mixin\s+{re.escape(symbol[7:])}(?![\w-])")
+    before = "" if symbol[0] in ".%$" else r"(?<![\w.#%$&-])"
+    after = r"\s*:" if symbol[0] == "$" else ""
+    return re.compile(rf"{before}{re.escape(symbol)}(?![\w-]){after}")
+
+
+def _is_selector(text: str, start: int, end: int) -> bool:
+    """The text around [start, end) opens a rule, not an at-rule, include or value."""
+    head = re.split(r"[{};]", text[:start])[-1].lstrip()
+    stop = re.search(r"[{};]", text[end:])
+    return not head.startswith("@") and stop is not None and stop[0] == "{"
+
+
+def _scss_hits(text: str, symbol: str) -> list[int]:
+    masked = "\n".join(_mask(text, _SCSS_TOKEN_RE))
+    hits = []
+    for match in _scss_pattern(symbol).finditer(masked):
+        if symbol[0] in "@$":  # a definition starts its statement; a parameter or use does not
+            found = re.split(r"[{};]", masked[:match.start()])[-1].strip() == ""
+        else:
+            found = _is_selector(masked, *match.span())
+        if found:
+            hits.append(masked.count("\n", 0, match.start()) + 1)
+    return list(dict.fromkeys(hits))
+
+
+def resolve_web(path: str, text: str, symbol: str) -> Match | None:
+    """A TS/JS or SCSS declaration, 5 lines before and 40 after; never a call site."""
+    hits = (_ts_hits if path.endswith(TS_SUFFIXES) else _scss_hits)(text, symbol)
+    if not hits:
+        return None
+    total = len(text.splitlines())
+    first, *rest = hits
+    return Match(_window(first, total), Span(first, first), tuple(_window(line, total) for line in rest))
+
+
+def resolve(path: str, text: str, symbol: str) -> Match | None:
+    """The symbol's declaration by file suffix; None when absent or the suffix has no resolver."""
+    if path.endswith(".py"):
+        return resolve_python(text, symbol)
+    if path.endswith(TS_SUFFIXES + SCSS_SUFFIXES):
+        return resolve_web(path, text, symbol)
+    return None
+
+
+def _outline_ts(text: str) -> list[tuple[Span, str]]:
+    lines = text.splitlines()
+    return [(Span(d.line, d.line), lines[d.line - 1].rstrip())
+            for d in _ts_decls(text) if d.top or d.owner]
+
+
+def _outline_scss(text: str) -> list[tuple[Span, str]]:
+    """Top-level variables, mixins and rules."""
+    lines, masked = text.splitlines(), _mask(text, _SCSS_TOKEN_RE)
+    shown = re.compile(r"^\s*(?:\$[\w-]+\s*:|@mixin\s|[^@}\s][^;]*\{)")
+    return [(Span(i + 1, i + 1), lines[i].rstrip())
+            for i, start in enumerate(_enclosing(masked)) if start is None and shown.match(masked[i])]
+
+
+_OUTLINES = {".py": outline_python, **dict.fromkeys(TS_SUFFIXES, _outline_ts),
+             **dict.fromkeys(SCSS_SUFFIXES, _outline_scss)}
+
+
+def outline(path: str, text: str) -> list[tuple[Span, str]]:
+    """The file's declarations with their first line; [] for a suffix that has none."""
+    builder = _OUTLINES.get(PurePosixPath(path).suffix)
+    return builder(text) if builder else []
