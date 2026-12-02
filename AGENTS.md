@@ -97,9 +97,7 @@ run as separate containers. Configuration is schema-driven through
 `swingbot/config.py` and hot-reloaded by SIGHUP.
 
 **Admin SPA spacing (v89):** sibling panels are gapped by one token,
-`--section-gap` (`.sb-stack`/host grids); panels never own outer margins, bar
-the phone inline bleed. Component styles live in `<base>.component.scss`;
-control corners read `--panel-inner-radius`.
+`--section-gap` (`.sb-stack`/host grids); no panel outer margins bar phone bleed.
 
 ## Who you are on this repo
 
