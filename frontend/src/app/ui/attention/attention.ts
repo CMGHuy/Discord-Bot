@@ -1,4 +1,4 @@
-import { TradeRow } from '../../api/models';
+import { MarketStatus, TradeRow } from '../../api/models';
 
 /** Spec v253 §2.1: the whole vocabulary. Nothing outside it glows. */
 export type AttentionKind = 'new' | 'filled' | 'tp1' | 'tp2' | 'stop' | 'gap' | 'expired' | 'near' | 'stale';
@@ -14,6 +14,8 @@ export const CHIP_TEXT: Readonly<Record<AttentionKind, string>> = {
   new: 'NEW', filled: 'FILLED', tp1: 'TP1', tp2: 'TP2', stop: 'STOP', gap: 'GAP', expired: 'EXPIRED', near: 'NEAR', stale: 'STALE',
 };
 const GAP_TOLERANCE = 0.01;
+export const NEAR_STOP_R = 0.25;
+const OPEN_STATUSES: ReadonlySet<string> = new Set(['ACTIVE', 'PARTIAL']);
 /** plan_manager `_STOPPED_REASONS`. */
 const STOPPED_REASONS: ReadonlySet<string> = new Set(['loss', 'scratch', 'tp1_runner_be', 'tp1_runner_trail']);
 const EPS = 1e-9;
@@ -79,4 +81,55 @@ export function eventCue(row: TradeRow): AttentionCue | null {
     case 'CANCELLED': return make('expired', row, `${row.ticker} plan ${row.close_reason === 'invalidated' ? 'invalidated' : 'expired'}`);
     default: return null;
   }
+}
+
+export function marketClosed(status: MarketStatus | null): boolean {
+  return status !== null && status.session !== 'regular';
+}
+
+export function staleThresholdS(status: MarketStatus | null, windowS: number): number {
+  return status?.stale_price_s ?? 2 * windowS;
+}
+
+function priceAgeS(row: TradeRow, nowMs: number): number | null {
+  if (row.price_as_of) return Math.max(0, (nowMs - Date.parse(row.price_as_of)) / 1000);
+  return row.price_age_s ?? null;
+}
+
+function stalePrice(row: TradeRow, status: MarketStatus | null, nowMs: number, windowS: number): boolean {
+  const age = priceAgeS(row, nowMs);
+  return row.current_price_stale || (age !== null && age >= staleThresholdS(status, windowS));
+}
+
+const openPriced = (row: TradeRow) => carriesCue(row) && OPEN_STATUSES.has(row.status) && row.current_price !== null;
+
+export function nearStopCue(row: TradeRow, status: MarketStatus | null, nowMs: number, windowS: number): AttentionCue | null {
+  if (!openPriced(row) || row.entry === null || row.stop_loss === null) return null;
+  if (stalePrice(row, status, nowMs, windowS)) return null;
+  const risk = Math.abs(row.entry - (row.risk_stop ?? row.stop_loss));
+  if (risk === 0) return null;
+  const price = row.current_price as number;
+  const distance = (isShort(row) ? row.stop_loss - price : price - row.stop_loss) / risk;
+  return distance <= NEAR_STOP_R + EPS ? make('near', row, `${row.ticker} near stop`) : null;
+}
+
+function staleChip(age: number | null): string {
+  if (age === null) return 'STALE';
+  if (age < 60) return `STALE ${Math.floor(age)}s`;
+  return age < 3600 ? `STALE ${Math.floor(age / 60)}m` : `STALE ${Math.floor(age / 3600)}h`;
+}
+
+export function staleCue(row: TradeRow, status: MarketStatus | null, nowMs: number, windowS: number): AttentionCue | null {
+  if (status?.session !== 'regular' || !openPriced(row) || !stalePrice(row, status, nowMs, windowS)) return null;
+  return make('stale', row, null, staleChip(priceAgeS(row, nowMs)));
+}
+
+export function rowCue(
+  row: TradeRow, status: MarketStatus | null, nowMs: number, windowS: number,
+  seen: (cue: AttentionCue) => boolean = () => false,
+): AttentionCue | null {
+  const near = nearStopCue(row, status, nowMs, windowS);
+  if (near) return near;
+  const event = eventCue(row);
+  return event && !seen(event) ? event : staleCue(row, status, nowMs, windowS);
 }
