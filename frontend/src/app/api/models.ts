@@ -2794,7 +2794,11 @@ export interface LiveHeat extends LiveSectionBase {
 }
 
 /** PENDING plans. `next_expiry` only among plans with a `valid_session`. */
-export interface LiveAwaiting extends LiveSectionBase { count: number | null; next_expiry: string | null; }
+export interface LiveAwaiting extends LiveSectionBase {
+  count: number | null; next_expiry: string | null;
+  /** v253: the PENDING plans' ids (null while unavailable); optional: older payloads omit it. */
+  plan_ids?: string[] | null;
+}
 
 /** The current killswitch row. `since` is set only while engaged. */
 export interface LiveKillswitch extends LiveSectionBase { engaged: boolean | null; since: string | null; detail: string | null; }
