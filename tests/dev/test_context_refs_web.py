@@ -176,5 +176,66 @@ def test_the_scss_outline_lists_top_level_definitions():
                      ".tile:hover {", ".row-#{$gap} { margin: 0; }", "table tr { margin: 0; }"]
 
 
+@pytest.mark.parametrize("template", [
+    "const a = `${xs.map(x => `\nconst ghost = 1;\n`)}`;\n",
+    "const a = `${ { k: `}` }.k } ${'`'} /* ` */\n${`${b}\nconst ghost = 1;\n`}\n`;\n",
+    "const a = `\\` ${/[`}]/.source}\nconst ghost = 1;\n`;\n",
+    "const a = `${b\nconst ghost = 1;\n",  # never closed
+])
+def test_a_nested_template_hides_its_text(template):
+    assert context_refs.resolve_web("x.ts", template, "ghost") is None
+    assert context_refs.resolve_web("x.ts", template, "a").signature == Span(1, 1)
+
+
+def test_code_after_a_nested_template_still_resolves():
+    text = "const a = `${f(`x${y}`)} {`;\nconst real = 1;\n"
+    assert context_refs.resolve_web("x.ts", text, "real").signature == Span(2, 2)
+
+
+@pytest.mark.parametrize("statement", [
+    "  return /`/.test(s);", "  return /'`/.test(s);", "  return s.some(c => /`/.test(c));",
+    "  const f = c => /`/;", "  /`/.test(s);", "  return typeof /`/;", "  case /`/.source:",
+    "  return /{/.test(s);",
+])
+def test_a_regex_after_an_arrow_keyword_or_line_start_is_masked(statement):
+    text = f"function f(s) {{\n{statement}\n}}\nconst t = `\nconst ghost = 1;\n`;\nexport class C {{}}\n"
+    assert context_refs.resolve_web("x.ts", text, "ghost") is None
+    assert context_refs.resolve_web("x.ts", text, "t").signature == Span(4, 4)
+    assert context_refs.outline("x.ts", text)[-1] == (Span(7, 7), "export class C {}")
+
+
+def test_a_division_on_a_continuation_line_keeps_its_brackets():
+    text = "const r = a\n  / (total / 2);\nexport class C {}\n"
+    assert context_refs.outline("x.ts", text)[-1] == (Span(3, 3), "export class C {}")
+
+
+@pytest.mark.parametrize("url", [
+    "url(//cdn/x.png)", "url( //cdn/x.png )", "url(data:image/png;base64,AB//CD)",
+    "url(//cdn/x.svg#icon)", "url(//cdn/#{$name}.png)", "url(//cdn/#{f($a)}.png)",
+])
+def test_an_unquoted_scss_url_is_not_a_comment(url):
+    text = f".a {{ background: {url}; }}\n.b {{ x: y; }}\n"
+    assert [span.start for span, _ in context_refs.outline("x.scss", text)] == [1, 2]
+    assert context_refs.resolve_web("x.scss", text, ".b").signature == Span(2, 2)
+
+
+@pytest.mark.parametrize("header", [
+    "class A extends mix({\n  foo: 1,\n}) {",
+    "class A extends mix(a > 1, {\n  foo: 1,\n}) {",
+    "class A<T extends () => {\n  foo: 1,\n}> {",
+    "class A extends B<{\n  foo: 1,\n}> implements I {",
+])
+def test_a_class_body_is_the_first_brace_outside_the_header_brackets(header):
+    text = f"{header}\n  run() {{}}\n}}\n"
+    assert context_refs.resolve_web("x.ts", text, "A.foo") is None
+    assert context_refs.resolve_web("x.ts", text, "A.run").signature == Span(4, 4)
+
+
+@pytest.mark.parametrize("symbol", ["hover", "before", "type", "text", "disabled"])
+def test_scss_pseudo_classes_and_attributes_never_resolve(symbol):
+    text = ".tile:hover { x: y; }\na::before { x: y; }\ninput[type=text] { x: y; }\n[disabled] { x: y; }\n"
+    assert context_refs.resolve_web("x.scss", text, symbol) is None
+
+
 def test_the_python_outline_is_reached_by_suffix():
     assert context_refs.outline("x.py", "def f():\n    pass\n") == [(Span(1, 2), "def f():")]
