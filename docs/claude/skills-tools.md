@@ -359,7 +359,7 @@ in parts, two at a time, to disk as it goes:
    every writer reads. The brief is gitignored but in the shared working
    tree, so a resuming session or account reuses it (re-brief if missing).
 1. Dispatch `plan-writer` with `mode=index`, the spec path and the brief path. It writes the
-   index first (header, constraints, parallelisation, a task ledger fixing
+   index first (header, constraints, parallelisation, Context refs, a task ledger fixing
    every cross-task file and contract). A single-file plan (≤ ~1300 lines)
    comes back `DONE` from this one run.
 2. On `PARTS`, dispatch one `plan-writer` per part with `mode=part <N>`, the
@@ -369,6 +369,10 @@ in parts, two at a time, to disk as it goes:
    serial dispatch, and it stops at two: four Opus writers at once drain the
    5h window before any part is committed. A resume counts the same —
    incomplete parts are re-dispatched two at a time.
+   **When phase 1 returns, run
+   `python scripts/dev/plan_lint.py <index> --resolve-refs`** (plans above v258):
+   every ref must exist now; later lints leave the flag out, because executing
+   the plan renames and deletes code. `no ### Task yet` is expected here.
    **Commit the index as soon as phase 1 returns**
    (`docs(vN): plan index -- parts pending`), and each part as it returns, so
    a session that runs out of tokens leaves committed, resumable work.

@@ -77,6 +77,19 @@ expected while they are still being written — ignore only those.
    the SessionStart hook parses it to detect an unfinished plan. The ledger
    is the contract that lets parts be written independently — make every
    cross-task name, signature and file path final here.
+   Plans above v258 then carry `## Context refs` directly after the ledger:
+   one fenced `text` block, one row per ledger id, all five fields, `-` = empty
+   (full grammar: `document-conventions.md` § Context refs in a plan index):
+
+   ```text
+   V259-3 | part: 2b | code: bot.py::main, tests/dev/test_x.py::+test_row | spec: Data flow; Tests | needs: V259-1
+   ```
+
+   Name what the task reads or changes: `path::Symbol` gives its body, a bare
+   path its outline. `+path` is a new file, `path::+Symbol` a new symbol in an
+   existing one; every new test is a new symbol. `part:` is the part file's
+   suffix, `0` for a single file. The ledger is not parsed for files, so a file
+   named only there reaches no writer.
    - Split plan: this is `_0-index.md`, plus a parts table (part → file,
      task ids, one-line scope). Stop and return `PARTS`.
    - Single file: this is the top of the plan file itself. Carry straight on

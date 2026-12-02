@@ -452,6 +452,8 @@ release versions are independent (`document-conventions.md`).
 Plans v146 and above stamp `**Model:** <haiku|sonnet|opus> — <reason>` first under
 every `### Task`, per `docs/claude/model-routing.md`
 (`tests/hooks/test_plan_model_stamp.py` enforces; v145 and earlier exempt).
+Above v258 the index also carries `## Context refs` (grammar:
+`document-conventions.md`); lint it once with `--resolve-refs` when written.
 
 Never hard-code a `ui`/`bot` version in a plan, and give it no `Version:` line.
 `Bump:` states the level only: `bot patch`, `ui minor`, `none`. Numbers resolve
