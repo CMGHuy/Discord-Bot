@@ -1,5 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { componentCss } from '../ui/testing/component-css';
@@ -107,50 +109,28 @@ describe('ProfileMenu', () => {
     expect(cycled).toBe(1);
   });
 
-  describe('Motion control (v168 §1)', () => {
-    const control = () => el.querySelector('sb-segmented.motion-control');
-    const segments = () =>
-      Array.from(el.querySelectorAll<HTMLButtonElement>('sb-segmented.motion-control .segment'));
-
-    it('offers On, Reduced and Off under the label "Motion"', () => {
+  describe('no Motion control (v253 §1.1)', () => {
+    it('renders no Motion row, label or control: Density and Theme are the only rows', () => {
       openMenu();
-      expect(control()).not.toBeNull();
-      expect(control()!.querySelector('[role=group]')!.getAttribute('aria-label')).toBe('Motion');
-      expect(segments().map((b) => b.textContent!.trim())).toEqual(['On', 'Reduced', 'Off']);
+      expect(el.querySelector('.motion-row')).toBeNull();
+      expect(el.querySelector('sb-segmented.motion-control')).toBeNull();
+      const labels = [...el.querySelectorAll('.menu-label')].map((n) => n.textContent!.trim());
+      expect(labels).toEqual(['Density', 'Theme']);
+      const groups = [...el.querySelectorAll('sb-segmented [role=group]')].map((g) => g.getAttribute('aria-label'));
+      expect(groups).toEqual(['Density', 'Theme']);
     });
 
-    it('marks the current mode from the motion input', () => {
-      fixture.componentRef.setInput('motion', 'reduced');
-      openMenu();
-      const current = segments().filter((b) => b.getAttribute('aria-pressed') === 'true');
-      expect(current.map((b) => b.textContent!.trim())).toEqual(['Reduced']);
+    it('has no motion input or output any more', () => {
+      const menu = fixture.componentInstance as unknown as Record<string, unknown>;
+      expect(menu['motion']).toBeUndefined();
+      expect(menu['motionChanged']).toBeUndefined();
+      expect(menu['onMotion']).toBeUndefined();
     });
 
-    it('defaults to On when no mode is bound', () => {
-      openMenu();
-      const current = segments().find((b) => b.getAttribute('aria-pressed') === 'true');
-      expect(current!.textContent!.trim()).toBe('On');
-    });
-
-    it('emits the chosen mode and keeps the menu open', () => {
-      const chosen: string[] = [];
-      fixture.componentInstance.motionChanged.subscribe((mode) => chosen.push(mode));
-      openMenu();
-      segments()[2].click();
-      fixture.detectChanges();
-      expect(chosen).toEqual(['off']);
-      expect(menu()).not.toBeNull();
-    });
-
-    it('is keyboard-operable: ArrowRight moves to the next mode', () => {
-      const chosen: string[] = [];
-      fixture.componentInstance.motionChanged.subscribe((mode) => chosen.push(mode));
-      openMenu();
-      control()!.querySelector('[role=group]')!.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
-      );
-      fixture.detectChanges();
-      expect(chosen).toEqual(['reduced']);
+    it('carries no motion selector in its stylesheet and no motion import in its class', () => {
+      expect(componentCss('app/shell/profile-menu.ts')).not.toMatch(/\.motion-(row|control)/);
+      const source = readFileSync(join(process.cwd(), 'src/app/shell/profile-menu.ts'), 'utf8');
+      expect(source).not.toMatch(/MotionMode|parseMotion|MOTION_OPTIONS|motion\.service/);
     });
   });
 
@@ -243,9 +223,9 @@ describe('ProfileMenu', () => {
       expect(el.querySelector('.theme-row .menu-note')).toBeNull();
     });
 
-    it('lays the row out like Motion and Density, with 44px segments on touch', () => {
+    it('lays the row out like Density, with 44px segments on touch', () => {
       const sourceCss = componentCss('app/shell/profile-menu.ts');
-      expect(sourceCss).toMatch(/\.motion-row,\s*\.density-row,\s*\.theme-row\s*\{\s*display: flex;/);
+      expect(sourceCss).toMatch(/\.density-row,\s*\.theme-row\s*\{\s*display: flex;/);
       expect(sourceCss).toMatch(
         /@media \(pointer: coarse\), \(max-width: 1023px\) \{[^{}]*\.theme-control \.segment \{\s*min-width: 44px;/,
       );

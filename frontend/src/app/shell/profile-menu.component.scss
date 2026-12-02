@@ -24,9 +24,8 @@
 }
 /* The bot's live status: a blinking disc behind the photo, green while
    the stream is live and the bot confirmed alive, red when it reported
-   itself offline. Idle (nothing known yet) draws nothing. Stilled by
-   styles/_motion.scss under Reduced, Off and pending, and while the market
-   is closed (.resting) -- a blink would claim activity that is not there. */
+   itself offline. Idle (nothing known yet) draws nothing. Stilled while
+   the market is closed (.resting); styles/_motion.scss owns the reduced-motion fallback -- a blink would claim activity that is not there. */
 .halo {
   position: absolute;
   inset: -2px;
@@ -72,11 +71,10 @@
   padding: var(--space-4) var(--space-6);
   font-size: var(--text-body);
 }
-/* The Motion control is a segmented group, not a menu row: it keeps its
+/* The Density and Theme controls are segmented groups, not a menu row: it keeps its
    own centred segments. The ".menu button" rule above does not reach
    them (emulated encapsulation scopes it to this template's own
    buttons), so nothing has to be undone here. */
-.motion-row,
 .density-row,
 .theme-row {
   display: flex;
@@ -97,7 +95,6 @@
    v179, the _tokens.scss touch condition. --control-h already gives the
    height there; this gives a short label like "On" the same width. */
 @include touch {
-  :host ::ng-deep .motion-control .segment,
   :host ::ng-deep .density-control .segment,
   :host ::ng-deep .theme-control .segment {
     min-width: 44px;
