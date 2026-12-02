@@ -184,7 +184,8 @@
    follows the cluster at the bar's right edge (spec v202 §3): the cluster's
    auto left margin takes the free space. */
 .palette-trigger {
-  flex: 0 1 260px;
+  /* Shrinks 20x faster than the breadcrumb, so the crumb is never ellipsised for the search field (v253 audit). */
+  flex: 0 20 260px;
   min-width: 0;
   justify-content: flex-start;
   gap: var(--space-8);

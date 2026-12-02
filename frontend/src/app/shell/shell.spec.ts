@@ -315,6 +315,11 @@ describe('shell navigation', () => {
     expect(ruleBody(css, '.topbar > sb-scan-progress')).toContain('inset: 100% 0 auto 0;');
     expect(css).not.toMatch(/route-loading-(?:overlay|mark)|sb-route-spin/);
   });
+  it('lets the palette trigger give way before the breadcrumb: the crumb was ellipsised 10px at 1024 (v253 audit)', () => {
+    const css = componentCss('app/shell/shell.ts');
+    expect(ruleBody(css, '.palette-trigger')).toMatch(/flex: 0 20 260px/);
+    expect(ruleBody(css, '.topbar-lead')).toContain('flex: 0 1 auto');
+  });
   it('keeps the work destinations and System as two named lists', () => {
     const f = createShell();
     f.detectChanges();
