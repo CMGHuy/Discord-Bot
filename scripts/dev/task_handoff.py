@@ -27,6 +27,7 @@ import testrun  # noqa: E402
 SECTIONS = ("Task", "Deliverables", "Environment", "Preflight", "Code")
 PREFLIGHT_SLOT = "<!-- task-brief: fill Preflight -->"
 CODE_SLOT = "<!-- task-brief: fill Code -->"
+CODE_LINE = "- Code starts at line {n}"
 REPORT_PREFIX = "DELIVERABLES:"
 IMPLEMENTER_STATES = ("done", "deviated")
 REVIEWER_STATES = ("done", "missing", "different")
@@ -288,6 +289,20 @@ def _deliverable_line(item: Deliverable) -> str:
     return f"{indent}- {item.id} {item.text}"
 
 
+def _block(name: str, body: str) -> str:
+    return f"## {name}\n\n{body}"
+
+
+def _with_code_line(environment: str, n: int) -> str:
+    return "\n".join(filter(None, [environment.rstrip("\n"), CODE_LINE.format(n=n)]))
+
+
+def _head(task_id: str, bodies: dict[str, str]) -> str:
+    """Everything above `## Code`: the title and the other sections, in order."""
+    blocks = [_block(name, bodies[name]) for name in SECTIONS if name != "Code"]
+    return "\n\n".join([f"# Handoff: Task {task_id}", *blocks])
+
+
 def render_handoff(task_text: str, deliverables: list[Deliverable], environment: str) -> str:
     """The handoff file: heading, then the SECTIONS in order; slots left for /task-brief."""
     heading = _TASK_HEADING_RE.match(task_text)
@@ -296,12 +311,13 @@ def render_handoff(task_text: str, deliverables: list[Deliverable], environment:
     bodies = {
         "Task": task_text.rstrip("\n"),
         "Deliverables": "\n".join(_deliverable_line(d) for d in deliverables),
-        "Environment": environment.rstrip("\n"),
+        "Environment": _with_code_line(environment, 0),
         "Preflight": PREFLIGHT_SLOT,
-        "Code": CODE_SLOT,
     }
-    blocks = [f"# Handoff: Task {heading.group(1)}"] + [f"## {name}\n\n{bodies[name]}" for name in SECTIONS]
-    return "\n\n".join(blocks) + "\n"
+    # The head's line count, then a blank line, then the heading itself.
+    code_line = _head(heading.group(1), bodies).count("\n") + 1 + 2
+    bodies["Environment"] = _with_code_line(environment, code_line)
+    return _head(heading.group(1), bodies) + "\n\n" + _block("Code", CODE_SLOT) + "\n"
 
 
 def handoff_path(main_root: Path, plan: Path, task_id: str) -> Path:

@@ -129,3 +129,47 @@ def test_guard_refuses_when_preflight_is_not_open(tmp_path, text):
     with pytest.raises(task_handoff.HandoffError, match="already filled"):
         task_handoff._refuse_filled(target)
     assert target.read_text(encoding="utf-8") == text
+
+
+LINE_PREFIX = "- Code starts at line "
+
+
+def _render(task: str = "Do it.", environment: str = "- env\n", count: int = 1) -> list[str]:
+    items = [task_handoff.Deliverable(f"D{n}", "x") for n in range(1, count + 1)]
+    text = task_handoff.render_handoff(f"### Task V300-1: t\n\n{task}\n", items, environment)
+    return text.split("\n")
+
+
+def _named_line(lines: list[str]) -> int:
+    return int(next(line for line in lines if line.startswith(LINE_PREFIX))[len(LINE_PREFIX):])
+
+
+@pytest.mark.parametrize("kwargs", [
+    {},
+    {"task": QUOTE},
+    {"task": "many\n" * 400},
+    {"task": f"{FENCE}python\nnever closed"},
+    {"environment": "- a\n- b\n- c\n"},
+    {"environment": ""},
+    {"count": 120},
+])
+def test_environment_names_the_line_of_the_code_heading(kwargs):
+    lines = _render(**kwargs)
+    number = _named_line(lines)
+    assert lines[number - 1] == "## Code"
+    assert lines[number:] == ["", CODE, ""]
+
+
+def test_the_code_line_is_the_last_line_of_environment():
+    lines = _render(environment="- a\n- b\n")
+    start, end = task_handoff.section_bounds(lines, "Environment")
+    body = [line for line in lines[start + 1:end] if line]
+    assert body[:2] == ["- a", "- b"] and len(body) == 3
+    assert body[2].startswith(LINE_PREFIX)
+
+
+def test_a_task_quoting_the_code_line_does_not_move_it():
+    lines = _render(task=f"Text:\n\n{LINE_PREFIX}3\n")
+    start, end = task_handoff.section_bounds(lines, "Environment")
+    number = _named_line(lines[start:end])
+    assert lines[number - 1] == "## Code"
