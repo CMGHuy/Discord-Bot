@@ -238,3 +238,98 @@ def _brief_text(main_root: Path, base: str) -> str | None:
 def load_plan(index: Path, main_root: Path) -> Plan:
     plan = _load_index(index)
     return plan._replace(brief_text=_brief_text(main_root, plan.base))
+
+
+def _size(text: str) -> int:
+    return len(text.encode("utf-8"))
+
+
+def _fit(compose: Callable[[list[int], list[str]], str], order: Sequence[int], budget: int) -> str:
+    """Shrink units in `order` until compose(shrunk units, extra notes) fits `budget`."""
+    shrunk: list[int] = []
+    text = compose(shrunk, [])
+    for unit in order:
+        if _size(text) <= budget:
+            return text
+        shrunk.append(unit)
+        text = compose(shrunk, [])
+    if _size(text) <= budget:
+        return text
+    return compose(shrunk, [f"still {_size(text)} bytes of a {budget} byte budget after every reduction"])
+
+
+def _listed(heading: str, lines: Sequence[str]) -> list[str]:
+    return [heading + "\n\n" + "\n".join(f"- {line}" for line in lines)] if lines else []
+
+
+def _code_parts(resolution: Resolution, gone: Sequence[int]) -> list[str]:
+    return [render_excerpt(e) for i, e in enumerate(resolution.excerpts) if i not in gone]
+
+
+def _pointer_notes(resolution: Resolution, gone: Sequence[int]) -> list[str]:
+    return [f"{pointer(resolution.excerpts[i])} (blob {resolution.excerpts[i].blob}) -- read it there"
+            for i in gone]
+
+
+def _largest_first(resolution: Resolution) -> list[int]:
+    sizes = [_size(render_excerpt(e)) for e in resolution.excerpts]
+    return sorted(range(len(sizes)), key=lambda i: (-sizes[i], i))
+
+
+def task_text(plan: Plan, task_id: str, root: Path) -> str:
+    """One task's excerpts within TASK_BUDGET, for its handoff's Code; "" when nothing resolved."""
+    row = context_refs.row_for(plan.rows, task_id)
+    if row is None:
+        raise PackError(f"no Context refs row for {task_id}")
+    found = extract(row, context_refs.plan_marks(plan.rows), root, context_refs.listed_files(root))
+    if not found.excerpts:
+        return ""
+
+    def compose(gone: list[int], extra: list[str]) -> str:
+        parts = _code_parts(found, gone) + _listed("### Unresolved", found.unresolved)
+        parts += _listed("### Over budget", _pointer_notes(found, gone) + extra)
+        return "\n\n".join(parts) + "\n"
+
+    return _fit(compose, _largest_first(found), TASK_BUDGET)
+
+
+# --- command line ---
+
+
+def _run_task(args: argparse.Namespace) -> int:
+    text = task_text(_load_index(args.index), args.task_id, args.root)
+    if not text:
+        print(f"context_pack: nothing resolved to an excerpt for {args.task_id}", file=sys.stderr)
+        return 3
+    sys.stdout.buffer.write(text.encode("utf-8"))
+    sys.stdout.buffer.flush()
+    return 0
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="context_pack.py", description="Build a plan's context packs.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    task = commands.add_parser("task", help="print one task's code excerpts")
+    task.add_argument("index", type=Path)
+    task.add_argument("task_id")
+    task.add_argument("--root", type=Path, required=True, help="the worktree the excerpts are cut from")
+    task.set_defaults(run=_run_task)
+    return parser
+
+
+def _one_line(exc: Exception) -> str:
+    return " ".join(str(exc).split())
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Exit 0 written, 2 with a one-line reason on stderr, 3 when nothing resolved to an excerpt."""
+    args = _parser().parse_args(argv)
+    try:
+        return args.run(args)
+    except (PackError, RefsError, OSError) as exc:
+        print(f"context_pack: {_one_line(exc)}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
