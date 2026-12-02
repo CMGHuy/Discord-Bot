@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { compileScssFile } from './testing/compile-scss';
+import { reducedMotionBlock } from './testing/style-rules';
+
 /**
  * styles/_motion.scss (spec v168 §1-§3), asserted as SOURCE TEXT. jsdom sees
  * flattened tokens and no @media (v167), so a computed-style read would
@@ -334,5 +337,60 @@ describe('Off keeps every fallback (spec v168 §1)', () => {
     const stops = /(?:spinner|route-loading-mark)[^{}]*\{[^}]*animation:\s*none/;
     /* Comments stripped: prose naming a spinner must not pair with the next rule. */
     expect(fallbackCss.replace(/\/\*.*?\*\//g, '')).not.toMatch(stops);
+  });
+});
+
+/* Spec v253 §1, D1: the OS setting is the only switch. One block, every
+ * selector at :root so it weighs what the retired attribute weighed. */
+describe('the one reduced-motion block (v253 §1)', () => {
+  const BLOCK = reducedMotionBlock(MOTION);
+  const inBlock = (selector: string) => bodiesFor(BLOCK, selector);
+  const touched = rules(BLOCK).flatMap(({ selector }) => splitList(selector));
+
+  it('compiles: the Sass output still carries exactly one', () => {
+    expect(() => reducedMotionBlock(compileScssFile('styles/_motion.scss'))).not.toThrow();
+  });
+
+  it('starts every selector at :root', () => {
+    expect(touched.length).toBeGreaterThan(0);
+    expect(touched.filter((selector) => !selector.startsWith(':root '))).toEqual([]);
+  });
+
+  it('turns the dialogs and sheets into a plain fade', () => {
+    for (const cls of ['.sb-pop-in', '.sb-drawer-in', '.sb-sheet-in']) {
+      expect(inBlock(`:root ${cls}`), cls).toContain('animation-name: sb-fade-in; animation-duration: var(--dur-base);');
+    }
+    expect(inBlock(':root .sb-drawer-out')).toContain('animation-name: sb-fade-out;');
+  });
+
+  it('draws no chart in and stills the skeleton bars', () => {
+    for (const selector of [':root .sb-draw-in', ':root .sb-draw-in-radial', ':root sb-async .skeleton-cell::before', ':root sb-async .skeleton-bar']) {
+      expect(inBlock(selector).join(' '), selector).toContain('animation: none;');
+    }
+  });
+
+  it('stops the movement: press scale, tape, scan sweep, sidebar and bar widths', () => {
+    expect(inBlock(':root button[sb-button]:not([disabled]):active')).toEqual(['transform: none;']);
+    expect(inBlock(':root sb-tape .track')).toEqual(['animation: none !important;']);
+    expect(inBlock(':root sb-tape .viewport')).toEqual(['overflow-x: auto !important;']);
+    expect(inBlock(':root sb-scan-progress .fill')).toEqual(['transition: none !important;']);
+    expect(inBlock(':root sb-scan-progress .fill.sweeping')).toEqual([
+      'animation: none !important; width: 100% !important; opacity: .4 !important;',
+    ]);
+    expect(inBlock(':root sb-shell .shell')).toEqual(['transition: none !important;']);
+    expect(inBlock(':root sb-shell .shell.overlay .sidebar')).toEqual(['transition: none !important;']);
+    expect(inBlock(':root sb-status-cell .fill')).toEqual(['transition: none !important;']);
+  });
+
+  it('slows every spinner to 2.4s and stops none (a spinner is status)', () => {
+    for (const spinner of ['sb-shell .route-loading-mark', 'sb-data-table .loading-spinner', 'sb-chart-container .spinner', 'sb-spinner .ring']) {
+      expect(inBlock(`:root ${spinner}`), spinner).toEqual(['animation-duration: 2.4s !important;']);
+    }
+    expect(MOTION).not.toMatch(/(?:spinner|route-loading-mark|\.ring)[^{}]*\{[^}]*animation:\s*none/);
+  });
+
+  it('keeps fades and colour: flash, backdrop, strip fade-in, halo blink, pulses, row blink', () => {
+    const KEPT = ['.flash-up', '.flash-down', 'dialog[open]::backdrop', 'sb-scan-progress .strip', 'sb-profile-menu .halo', 'sb-data-table .blink', 'sb-status-indicator .open', 'sb-status-cell .dot'];
+    for (const kept of KEPT) expect(touched.filter((selector) => selector.endsWith(kept)), kept).toEqual([]);
   });
 });

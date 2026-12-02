@@ -79,16 +79,21 @@ describe('one keyframe home (v168 §2)', () => {
   });
 });
 
-describe('the OS reduced-motion setting (spec v168 D2)', () => {
-  /* Matches the media feature as a query uses it -- "(prefers-reduced-motion"
-   * in an @media rule or a matchMedia() string -- so prose that names the
-   * feature is not an offence. flash.ts's doc comment still names it until
-   * MO14 rewrites that comment; that is prose, not a query. */
-  it('no prefers-reduced-motion outside specs', () => {
-    const offenders = sourceFiles()
-      .filter(({ name }) => !name.endsWith('ui/motion/motion.service.ts'))
-      .filter(({ source }) => /\(\s*prefers-reduced-motion\b/.test(source))
+/* Spec v253 D1 (inverts v168 D2): the OS setting is honoured, in CSS by one
+ * block in the keyframe home, in TypeScript only by MotionService. */
+describe('the OS reduced-motion setting (spec v253 D1)', () => {
+  const MEDIA = /@media[^{;]*\(\s*prefers-reduced-motion\b/g;
+  const QUERY = /\(\s*prefers-reduced-motion\b/;
+
+  it('has exactly one @media block, in styles/_motion.scss', () => {
+    const blocks = sourceFiles().flatMap(({ name, source }) => [...uncomment(source).matchAll(MEDIA)].map(() => name));
+    expect(blocks).toEqual([KEYFRAME_HOME]);
+  });
+
+  it('is read in TypeScript only by MotionService', () => {
+    const readers = sourceFiles()
+      .filter(({ name, source }) => name.endsWith('.ts') && QUERY.test(uncomment(source)))
       .map(({ name }) => name);
-    expect(offenders).toEqual([]);
+    expect(readers).toEqual(['app/ui/motion/motion.service.ts']);
   });
 });

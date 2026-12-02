@@ -239,3 +239,46 @@ sb-confirm-dialog dialog[open]::backdrop {
 [data-motion=off] sb-status-indicator .open { animation: none !important; }
 [data-motion=off] sb-status-cell .dot { animation: none !important; }
 [data-motion=off] sb-status-cell .fill { transition: none !important; }
+
+/* ===== OS reduced motion (spec v253 §1, D1) ================================
+ * The one block. It replaces v168's Reduced, Off and pending rules and the
+ * per-site Off fallbacks. Movement goes, fades and colour stay:
+ *   dialogs, drawer, sheet   fade instead of scaling or sliding
+ *   chart draw-in            none (a clip-path reveal)
+ *   skeleton bars            still
+ *   button press             no scale
+ *   tape                     frozen, scrollable by hand
+ *   scan strip sweep         a static bar at .4, still told apart
+ *   sidebar and bar widths   snap
+ *   spinners                 slow to 2.4s, never stop (status)
+ * Kept on purpose: the cell flash, the backdrop fade, the scan strip's
+ * fade-in, the bot-status halo blink, the status pulses and the
+ * earnings-week row blink -- opacity and colour, not movement.
+ * Every selector starts at :root, which weighs (0,1,0), so it still beats
+ * a component's emulated `.x[_ngcontent-…]` when it names the host too.
+ */
+@media (prefers-reduced-motion: reduce) {
+  :root .sb-pop-in,
+  :root .sb-drawer-in,
+  :root .sb-sheet-in {
+    animation-name: sb-fade-in;
+    animation-duration: var(--dur-base);
+  }
+  :root .sb-drawer-out { animation-name: sb-fade-out; }
+  :root .sb-draw-in,
+  :root .sb-draw-in-radial { animation: none; }
+  :root sb-async .skeleton-cell::before,
+  :root sb-async .skeleton-bar { animation: none; }
+  :root button[sb-button]:not([disabled]):active { transform: none; }
+  :root sb-tape .track { animation: none !important; }
+  :root sb-tape .viewport { overflow-x: auto !important; }
+  :root sb-scan-progress .fill { transition: none !important; }
+  :root sb-scan-progress .fill.sweeping { animation: none !important; width: 100% !important; opacity: .4 !important; }
+  :root sb-shell .shell,
+  :root sb-shell .shell.overlay .sidebar { transition: none !important; }
+  :root sb-status-cell .fill { transition: none !important; }
+  :root sb-shell .route-loading-mark { animation-duration: 2.4s !important; }
+  :root sb-data-table .loading-spinner { animation-duration: 2.4s !important; }
+  :root sb-chart-container .spinner { animation-duration: 2.4s !important; }
+  :root sb-spinner .ring { animation-duration: 2.4s !important; }
+}
