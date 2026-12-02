@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output } f
 
 import { FreshRequestService } from '../api/fresh-request.service';
 import { EmptyStateComponent } from './empty-state';
+import { LoadBar } from './load-bar';
 
 /** Which empty this is. Not optional -- see the class comment. */
 export type AsyncEmptyReason = 'no-data-yet' | 'measured-zero';
@@ -12,6 +13,35 @@ export type SkeletonShape = 'table' | 'panel' | 'figure' | 'tiles';
 
 /** The shapes drawn as rows of cells. `'tiles'` has its own template branch. */
 export type GridShape = Exclude<SkeletonShape, 'tiles'>;
+
+/** The skeleton's size (v253 §3): rows and cols for a table, n for tiles. */
+export interface SkeletonSize {
+  rows?: number;
+  cols?: number;
+  n?: number;
+}
+
+const DEFAULT_SIZE: Required<SkeletonSize> = { rows: 6, cols: 4, n: 4 };
+
+/** A whole count >= 1, or the fallback. */
+const whole = (value: number | undefined, fallback: number) =>
+  value !== undefined && Number.isFinite(value) && value >= 1 ? Math.floor(value) : fallback;
+
+/** What each shape draws, so the returned size is the geometry on screen. */
+const SIZE_RULES: Record<SkeletonShape, (size: Required<SkeletonSize>) => Required<SkeletonSize>> = {
+  table: (size) => size,
+  panel: (size) => ({ ...size, cols: 1 }),
+  figure: (size) => ({ ...size, rows: 2, cols: 1 }),
+  tiles: (size) => ({ ...size, rows: 1, cols: size.n }),
+};
+
+export function skeletonSize(shape: SkeletonShape, size: SkeletonSize): Required<SkeletonSize> {
+  return SIZE_RULES[shape]({
+    rows: whole(size.rows, DEFAULT_SIZE.rows),
+    cols: whole(size.cols, DEFAULT_SIZE.cols),
+    n: whole(size.n, DEFAULT_SIZE.n),
+  });
+}
 
 /**
  * Rows of cell modifier classes for each grid shape (`''` is a plain cell).
@@ -57,9 +87,10 @@ export function barWidth(col: number): string {
  * geometry the loaded content will, so nothing reflows at the moment the
  * reader starts reading. A spinner swapped for a table moves every element on
  * the page. `shape` picks the outline (a table by default, a panel, a
- * single figure, or a row of stat tiles); thin bars pulsing quietly mark it
- * as loading (spec v186 D5, after v168 §3 #4's shimmer), still under
- * Motion = Reduced or Off (styles/_motion.scss).
+ * single figure, or a row of stat tiles); thin bars shimmer under a 3px top
+ * bar (sb-load-bar) to mark it as loading (spec v253 §3); under OS reduced
+ * motion the bars rest as a static tint and the bar as a still strip
+ * (styles/_motion.scss).
  *
  * Branch order is error > loading > empty > content, so a refetch that fails
  * reports the failure rather than spinning forever.
@@ -72,7 +103,7 @@ export function barWidth(col: number): string {
 @Component({
   selector: 'sb-async',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyStateComponent],
+  imports: [EmptyStateComponent, LoadBar],
   host: { '[attr.aria-busy]': 'loading() ? "true" : null' },
   template: `
     <!-- One region per sb-async, and therefore one per fetch-backed surface.
@@ -86,9 +117,10 @@ export function barWidth(col: number): string {
         <button class="retry" type="button" (click)="onRetry()">Retry</button>
       </div>
     } @else if (loading()) {
+      <sb-load-bar class="load-bar" />
       @if (shape() === 'tiles') {
         <div class="skeleton shape-tiles" aria-hidden="true">
-          <div class="sb-strip-grid sb-strip-fixed" [style.--strip-cols]="skeletonCols()">
+          <div class="sb-strip-grid sb-strip-fixed" [style.--strip-cols]="sized().cols">
             @for (tile of tiles(); track $index) {
               <div class="skeleton-tile">
                 <span class="skeleton-bar label"></span>
@@ -136,6 +168,18 @@ export class Async {
   readonly skeletonCols = input(4);
   /** The placeholder's outline while loading (v168 §3 #4). */
   readonly shape = input<SkeletonShape>('table');
+  /** The skeleton's size (v253 §3). A key left unset falls back to
+   *  skeletonRows / skeletonCols until V253-8 deletes them. */
+  readonly size = input<SkeletonSize>({});
+
+  protected readonly sized = computed(() => {
+    const size = this.size();
+    return skeletonSize(this.shape(), {
+      rows: size.rows ?? this.skeletonRows(),
+      cols: size.cols ?? this.skeletonCols(),
+      n: size.n,
+    });
+  });
   /** A short summary of what just changed, or null. Announced politely. */
   readonly announce = input<string | null>(null);
 
@@ -152,13 +196,11 @@ export class Async {
 
   protected readonly grid = computed(() => {
     const shape = this.shape();
-    return shape === 'tiles' ? [] : skeletonGrid(shape, this.skeletonRows(), this.skeletonCols());
+    return shape === 'tiles' ? [] : skeletonGrid(shape, this.sized().rows, this.sized().cols);
   });
 
-  /** 'tiles': skeletonRows rows of skeletonCols tiles (v186 D5). */
-  protected readonly tiles = computed(() =>
-    Array.from({ length: Math.max(this.skeletonRows(), 1) * Math.max(this.skeletonCols(), 1) }, (_, i) => i),
-  );
+  /** 'tiles': n tiles on the strip grid (v253 §3). */
+  protected readonly tiles = computed(() => Array.from({ length: this.sized().n }, (_, i) => i));
 
   protected readonly barWidth = barWidth;
 }

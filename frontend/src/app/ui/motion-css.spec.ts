@@ -84,8 +84,8 @@ const KEYFRAMES = [
   // new (v168 §3), less the route entrance and the ambient drift (v195 §1.2)
   'sb-fade-in', 'sb-pop-in', 'sb-drawer-in', 'sb-drawer-out', 'sb-sheet-in', 'sb-sheet-out',
   'sb-fade-out', 'sb-ping', 'sb-draw-inset', 'sb-draw-circle', 'sb-halo-blink',
-  // new (v186 D5): the skeleton's quiet pulse replaced sb-shimmer
-  'sb-skeleton-pulse',
+  // v253 §3: the skeleton shimmers again (a background-position sweep), and the top load bar
+  'sb-shimmer', 'sb-load-bar',
 ];
 const NEW_KEYFRAMES = KEYFRAMES.slice(KEYFRAMES.indexOf('sb-fade-in'));
 const COMPOSITOR = new Set(['transform', 'opacity', 'filter', 'clip-path', 'background-position']);
@@ -258,8 +258,16 @@ describe('the one reduced-motion block (v253 §1)', () => {
     expect(keyframeList(MOTION).map(([name]) => name)).not.toContain('sb-ambient-drift');
   });
 
-  it('pulses the skeleton bars gently, opacity 0.5 to 0.9 and back (v186 D5)', () => {
+  it('sweeps the skeleton by background-position and the load bar by transform (v253 §3)', () => {
     const body = Object.fromEntries(keyframeList(MOTION));
-    expect(body['sb-skeleton-pulse']).toBe('0%, 100% { opacity: 0.5; } 50% { opacity: 0.9; }');
+    expect(body['sb-skeleton-pulse']).toBeUndefined();
+    expect(body['sb-shimmer']).toBe('from { background-position: 100% 0; } to { background-position: 0 0; }');
+    expect(body['sb-load-bar']).toBe('from { transform: translateX(-100%); } to { transform: translateX(300%); }');
+  });
+
+  it('rests the skeleton as a static tint and the load bar as a static strip', () => {
+    expect(inBlock(':root sb-async .skeleton-bar')).toEqual(['animation: none; background-image: none;']);
+    expect(inBlock(':root sb-async .skeleton-cell::before')).toEqual(['animation: none; background-image: none;']);
+    expect(inBlock(':root sb-load-bar .seg')).toEqual(['animation: none; transform: none; width: 100%; opacity: .4;']);
   });
 });

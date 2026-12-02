@@ -38,7 +38,7 @@
 
 /* -- moved keyframes: one copy each, every call site keeps its duration ----- */
 /* `pulse` was declared four times in three shapes (spec amendment 7); the
-   skeleton's soft one became the shimmer (MO9), now sb-skeleton-pulse (v186), so two shapes remain. */
+   skeleton's soft one became the shimmer (MO9), pulsed in v186, and shimmers again (v253), so two shapes remain. */
 @keyframes sb-pulse-dim { 50% { opacity: 0.35; } }                             /* live dot, open-trade dot */
 @keyframes sb-pulse-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }  /* status-cell dot */
 /* `spin` was declared twice (data-table, chart-container), identically. */
@@ -82,7 +82,8 @@
 @keyframes sb-fade-out { to { opacity: 0; } }
 @keyframes sb-halo-blink { 50% { opacity: 0.15; } }                               /* bot-status halo */
 @keyframes sb-ping { from { opacity: 0.6; transform: scale(1); } to { opacity: 0; transform: scale(2.6); } }
-@keyframes sb-skeleton-pulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 0.9; } }  /* sb-async skeleton bars (v186 D5) */
+@keyframes sb-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }        /* sb-async skeleton bars (v253 §3) */
+@keyframes sb-load-bar { from { transform: translateX(-100%); } to { transform: translateX(300%); } }  /* sb-load-bar segment (v253 §3) */
 @keyframes sb-draw-inset { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes sb-draw-circle { from { clip-path: circle(0); } to { clip-path: circle(75%); } }
 
@@ -137,7 +138,8 @@ sb-confirm-dialog dialog[open]::backdrop {
  * per-site Off fallbacks. Movement goes, fades and colour stay:
  *   dialogs, drawer, sheet   fade instead of scaling or sliding
  *   chart draw-in            none (a clip-path reveal)
- *   skeleton bars            still
+ *   skeleton bars            a static tint, no sweep
+ *   load bar                 a still strip at .4, still told apart
  *   button press             no scale
  *   tape                     frozen, scrollable by hand
  *   scan strip sweep         a static bar at .4, still told apart
@@ -160,7 +162,8 @@ sb-confirm-dialog dialog[open]::backdrop {
   :root .sb-draw-in,
   :root .sb-draw-in-radial { animation: none; }
   :root sb-async .skeleton-cell::before,
-  :root sb-async .skeleton-bar { animation: none; }
+  :root sb-async .skeleton-bar { animation: none; background-image: none; }
+  :root sb-load-bar .seg { animation: none; transform: none; width: 100%; opacity: .4; }
   :root button[sb-button]:not([disabled]):active { transform: none; }
   :root sb-tape .track { animation: none !important; }
   :root sb-tape .viewport { overflow-x: auto !important; }
