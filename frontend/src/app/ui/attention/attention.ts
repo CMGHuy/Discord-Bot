@@ -29,8 +29,12 @@ export interface AttentionCue {
   assertive: boolean;
 }
 
+/** A gap is a stop that filled beyond its price: one event, so one seen key (a list row and a detail page
+ *  can disagree on which of the two a plan's exit was, never on whether the stop event was opened). */
+const SEEN_AS: Readonly<Partial<Record<AttentionKind, AttentionKind>>> = { gap: 'stop' };
+
 export function seenKey(cue: Pick<AttentionCue, 'kind' | 'id'>): string {
-  return `${cue.kind}:${cue.id}`;
+  return `${SEEN_AS[cue.kind] ?? cue.kind}:${cue.id}`;
 }
 
 function make(kind: AttentionKind, row: TradeRow, announce: string | null, chip: string = CHIP_TEXT[kind]): AttentionCue {
@@ -38,7 +42,13 @@ function make(kind: AttentionKind, row: TradeRow, announce: string | null, chip:
 }
 
 const isShort = (row: TradeRow) => row.direction === 'bearish';
-const carriesCue = (row: TradeRow) => row.origin === 'plan' && row.leg_index === 0;
+/**
+ * The event cue rides the row that IS the live position (v253 final review). A scaled-out plan is split into
+ * one row per leg (`_expand_plan_row`): while it is open the remainder row is the last (PARTIAL, the TP1 leg
+ * before it is CLOSED with no reason); once closed the runner's own leg is the last, and its exit is what
+ * the stop and gap cues read. A plain plan is one row, 0 of 1.
+ */
+const carriesCue = (row: TradeRow) => row.origin === 'plan' && row.leg_index >= Math.max(1, row.leg_total) - 1;
 
 export function formatR(r: number): string {
   const text = Math.abs(r).toFixed(1);
@@ -71,6 +81,13 @@ function closedCue(row: TradeRow): AttentionCue | null {
   return make('gap', row, withR(`${row.ticker} gapped through stop`, r), r === null ? 'GAP' : `GAP ${formatR(r)}`);
 }
 
+/** What a cancelled plan's reason says to a screen reader; the chip stays EXPIRED (spec §2.1). */
+const CANCELLED_TEXT: Readonly<Record<string, string>> = {
+  expired: 'expired', invalidated: 'invalidated', gap_through_stop: 'cancelled, price gapped through its stop',
+  limit_cancelled: 'limit order cancelled', risk_cap: 'cancelled by the risk cap', missed_open: 'missed the open',
+};
+const cancelledText = (reason: string | null | undefined): string => CANCELLED_TEXT[reason ?? ''] ?? 'cancelled';
+
 export function eventCue(row: TradeRow): AttentionCue | null {
   if (!carriesCue(row)) return null;
   switch (row.status) {
@@ -78,7 +95,7 @@ export function eventCue(row: TradeRow): AttentionCue | null {
     case 'ACTIVE': return make('filled', row, `${row.ticker} entry filled`);
     case 'PARTIAL': return make('tp1', row, `${row.ticker} TP1 hit`);
     case 'CLOSED': return closedCue(row);
-    case 'CANCELLED': return make('expired', row, `${row.ticker} plan ${row.close_reason === 'invalidated' ? 'invalidated' : 'expired'}`);
+    case 'CANCELLED': return make('expired', row, `${row.ticker} plan ${cancelledText(row.close_reason)}`);
     default: return null;
   }
 }
