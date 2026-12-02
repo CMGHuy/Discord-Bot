@@ -113,7 +113,7 @@ describe('ControlBar Clear is a quiet control (v195 Phase 2)', () => {
       'min-width: var(--control-h);',
       'background: transparent;',
       'border: 0;',
-      'border-radius: var(--control-radius);',
+      'border-radius: var(--panel-inner-radius);',
       'color: var(--text-secondary);',
       'font: inherit;',
       'font-size: var(--text-table);',

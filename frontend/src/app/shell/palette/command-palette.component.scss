@@ -67,7 +67,7 @@
   gap: var(--space-8);
   min-height: var(--control-h);
   padding: 0 var(--space-10);
-  border-radius: var(--control-radius);
+  border-radius: var(--panel-inner-radius);
   color: var(--text-secondary);
   cursor: pointer;
   @include transition(background, color);
