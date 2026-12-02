@@ -125,3 +125,119 @@ def test_an_unusable_index_is_a_pack_error(root, index, reason):
 def test_a_missing_index_is_a_pack_error(root):
     with pytest.raises(PackError, match="index not found"):
         context_pack.load_plan(root / "gone.md", root)
+
+
+def _cli(root: Path, *args: str) -> tuple[int, str, str]:
+    done = subprocess.run([sys.executable, str(SCRIPT), *args], cwd=root, capture_output=True, timeout=60)
+    return done.returncode, done.stdout.decode("utf-8"), done.stderr.decode("utf-8", "replace")
+
+
+def _task(root: Path, task_id: str) -> tuple[int, str, str]:
+    return _cli(root, "task", str(_index_path(root)), task_id, "--root", str(root))
+
+
+def test_task_text_has_excerpts_then_unresolved_and_no_h2(root):
+    text = context_pack.task_text(_load(root), "V900-1", root)
+    assert text.startswith("### pkg/a.py:1-62 (blob ")
+    assert text.endswith("### Unresolved\n\n- pkg/gone.py::x -- no such file\n")
+    assert not [line for line in text.splitlines() if line.startswith("## ")]
+    assert "### Over budget" not in text
+
+
+def test_a_split_task_uses_its_parents_row(root):
+    plan = _load(root)
+    assert context_pack.task_text(plan, "V900-1b", root) == context_pack.task_text(plan, "V900-1", root)
+
+
+@pytest.mark.parametrize("task_id", ["V900-9", "V900-1c"])
+def test_an_unknown_task_is_a_pack_error(root, task_id):
+    with pytest.raises(PackError, match=f"no Context refs row for {task_id}"):
+        context_pack.task_text(_load(root), task_id, root)
+
+
+def test_a_file_a_needed_task_has_not_merged_is_unresolved(root):
+    text = context_pack.task_text(_load(root), "V900-4", root)
+    assert "- pkg/new.py::make -- created by this plan, not in this checkout" in text
+
+
+def test_nothing_resolved_is_empty_text(root):
+    assert context_pack.task_text(_load(root), "V900-2", root) == ""
+
+
+def test_the_largest_excerpt_becomes_a_pointer_first(root, monkeypatch):
+    plan = _load(root)
+    monkeypatch.setattr(context_pack, "TASK_BUDGET", 10**6)
+    whole = context_pack.task_text(plan, "V900-3", root)
+    monkeypatch.setattr(context_pack, "TASK_BUDGET", len(whole.encode("utf-8")) - 1)
+    text = context_pack.task_text(plan, "V900-3", root)
+    assert "def two" not in text and "def one" in text and "def small" in text
+    notes = text.partition("### Over budget\n\n")[2].splitlines()
+    assert len(notes) == 1
+    assert notes[0].startswith("- pkg/a.py:129-190 (blob ") and notes[0].endswith("-- read it there")
+
+
+def test_a_budget_met_exactly_shrinks_nothing(root, monkeypatch):
+    plan = _load(root)
+    monkeypatch.setattr(context_pack, "TASK_BUDGET", 10**6)
+    whole = context_pack.task_text(plan, "V900-3", root)
+    monkeypatch.setattr(context_pack, "TASK_BUDGET", len(whole.encode("utf-8")))
+    assert context_pack.task_text(plan, "V900-3", root) == whole
+
+
+def test_still_over_after_every_reduction_says_so_and_keeps_the_pointers(root, monkeypatch):
+    monkeypatch.setattr(context_pack, "TASK_BUDGET", 50)
+    text = context_pack.task_text(_load(root), "V900-3", root)
+    assert "def " not in text
+    assert text.count("-- read it there") == 3
+    assert "of a 50 byte budget after every reduction" in text
+
+
+def test_the_default_task_budget_holds(root):
+    rows = ["V900-1 | part: 1 | code: pkg/b.py::f0, pkg/b.py::f1, pkg/b.py::f2, pkg/b.py::f3 | spec: - | needs: -"]
+    _write(root, f"{PLANS}/{BASE}_0-index.md", _index(rows=rows))
+    _write(root, "pkg/b.py", "".join(_function(f"f{n}", 5000) for n in range(4)))
+    text = context_pack.task_text(_load(root), "V900-1", root)
+    assert 4000 < len(text.encode("utf-8")) <= context_pack.TASK_BUDGET == 12_000
+
+
+def test_cli_prints_utf8_excerpts_and_exits_0(root):
+    _write(root, "pkg/a.py", 'def one():\n    return "é €"\n')
+    code, out, err = _task(root, "V900-1")
+    assert (code, err) == (0, "")
+    assert '"é €"' in out and "\r" not in out
+
+
+def test_cli_cuts_from_the_given_root_not_from_the_indexs_checkout(root, tmp_path):
+    other = tmp_path / "other"
+    subprocess.run(["git", "init", "-q", str(other)], check=True)
+    _write(other, "pkg/a.py", "def one():\n    return 'other root'\n")
+    code, out, _ = _cli(root, "task", str(_index_path(root)), "V900-1", "--root", str(other))
+    assert code == 0 and "other root" in out
+
+
+def test_cli_never_reads_the_brief(root):
+    (root / ".superpowers" / "briefs" / f"{BASE}.md").mkdir(parents=True)
+    assert _task(root, "V900-1")[0] == 0
+
+
+def test_cli_exits_2_with_one_line(root):
+    for args in (["V900-9", "--root", str(root)], ["V900-1", "--root", str(root.parent / "nowhere")]):
+        code, out, err = _cli(root, "task", str(_index_path(root)), *args)
+        assert (code, out) == (2, "")
+        assert err.startswith("context_pack: ") and len(err.splitlines()) == 1
+
+
+def test_cli_exits_2_on_malformed_refs(root):
+    _write(root, f"{PLANS}/{BASE}_0-index.md", _index(rows=["V900-1 | nonsense"]))
+    code, out, err = _task(root, "V900-1")
+    assert (code, out) == (2, "") and len(err.splitlines()) == 1
+
+
+def test_cli_exits_3_when_nothing_resolves(root):
+    code, out, err = _task(root, "V900-2")
+    assert (code, out) == (3, "")
+    assert err.strip() == "context_pack: nothing resolved to an excerpt for V900-2"
+
+
+def test_cli_without_a_command_exits_2(root):
+    assert _cli(root)[0] == 2
