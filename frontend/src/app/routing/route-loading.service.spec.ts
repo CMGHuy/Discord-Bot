@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Component, provideZonelessChangeDetection } from '@angular/core';
 import { NavigationCancel, NavigationEnd, NavigationStart, Router, RouterStateSnapshot, ResolveEnd, ResolveStart, provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
@@ -35,6 +37,12 @@ describe('RouteLoadingService', () => {
 
     it('is 750ms: the 450ms entrance plus five 60ms stagger steps', () => {
       expect(ROUTE_ENTER_MS).toBe(450 + 5 * 60);
+    });
+
+    it('is pinned to the tokens: --dur-enter plus five --stagger steps (v253 §4), so a token change fails here', () => {
+      const tokens = readFileSync(join(process.cwd(), 'src/styles/_tokens.scss'), 'utf8');
+      const ms = (name: string) => Number(new RegExp(`--${name}:\\s*(\\d+)ms`).exec(tokens)?.[1]);
+      expect(ROUTE_ENTER_MS).toBe(ms('dur-enter') + 5 * ms('stagger'));
     });
 
     it('is true for exactly ROUTE_ENTER_MS after a navigation to a new path', () => {
