@@ -16,7 +16,6 @@ import { RowDensity } from '../ui/density.service';
 import { Theme } from '../ui/theme.service';
 import { SegmentOption, Segmented } from '../ui/segmented';
 
-
 /** The two row densities, in the order the control shows them (v195 §1.4). */
 const DENSITY_OPTIONS: SegmentOption[] = [
   { value: 'dense', label: 'Dense' },

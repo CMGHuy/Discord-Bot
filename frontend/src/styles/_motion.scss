@@ -182,10 +182,10 @@ sb-confirm-dialog dialog[open]::backdrop {
  *   sidebar and bar widths   snap
  *   spinners                 slow to 2.4s, never stop (status)
  *   route cross-fade         none, the page swaps at once
+ *   attention halo           a static 2px ring
  * Kept on purpose: the cell flash, the backdrop fade, the scan strip's
  * fade-in, the bot-status halo blink, the status pulses and the
  * earnings-week row blink -- opacity and colour, not movement.
- * attention halo           a static 2px ring
  * Every selector starts at :root, which weighs (0,1,0), so it still beats
  * a component's emulated `.x[_ngcontent-…]` when it names the host too.
  */
