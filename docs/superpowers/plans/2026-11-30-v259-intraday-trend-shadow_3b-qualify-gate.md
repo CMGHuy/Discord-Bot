@@ -15,6 +15,8 @@ Part 3 ([2026-11-30-v259-intraday-trend-shadow_3-notices-and-pass.md](2026-11-30
 - Modify: `swingbot/core/scanning/qualify.py` (`QualifyContext`, `qualify_short_item`, new `_intraday_hold`, `_revoke_hold`, `_FUNNEL_STAGES`, `record_verdict`)
 - Modify: `swingbot/core/scanning/short_funnel.py` (`STAGES`)
 - Modify: `tests/scanning/test_short_funnel.py` (the `STAGES` pin)
+- Modify: `tests/scanning/test_shock_short_lane.py` (field-position pin, :43)
+- Modify: `tests/regime/test_regime_stamp.py` (field-order pin, :131)
 - Create: `tests/scanning/test_intraday_qualify.py`
 
 **Interfaces:**
@@ -338,6 +340,13 @@ def record_verdict(funnel, verdict) -> None:
         _record_reached(funnel, verdict.item, name)
 ```
 
+- [ ] **Step 4b: Move the two field-position pins**
+
+`intraday` becomes the last `QualifyContext` field, so two existing pins shift by one:
+
+- `tests/scanning/test_shock_short_lane.py:43`: `assert fields[-2] is shock` -> `assert fields[-3] is shock` (comment: `# v239 regime_day, v259 intraday follow it`).
+- `tests/regime/test_regime_stamp.py:131`: `assert names[-2:] == ["shock_state", "regime_day"]` -> `assert names[-3:-1] == ["shock_state", "regime_day"]`.
+
 - [ ] **Step 5: Run the tests to verify they pass**
 
 ```bash
@@ -345,6 +354,8 @@ python scripts/dev/testrun.py file tests/scanning/test_intraday_qualify.py
 python scripts/dev/testrun.py file tests/scanning/test_short_funnel.py
 python scripts/dev/testrun.py file tests/scanning/test_short_qualify.py
 python scripts/dev/testrun.py file tests/regime/test_regime_wiring.py
+python scripts/dev/testrun.py file tests/scanning/test_shock_short_lane.py
+python scripts/dev/testrun.py file tests/regime/test_regime_stamp.py
 ```
 
 Expected: PASS each. `test_short_qualify.py` is the unchanged characterisation: off leaves every kept item, plan and funnel row as it was.
@@ -356,7 +367,7 @@ Expected: exit 0; `qualify_short_item` at 11, `record_verdict` and the new helpe
 
 ```bash
 git add swingbot/core/scanning/qualify.py swingbot/core/scanning/short_funnel.py \
-  tests/scanning/test_short_funnel.py tests/scanning/test_intraday_qualify.py
+  tests/scanning/test_short_funnel.py tests/scanning/test_intraday_qualify.py \n  tests/scanning/test_shock_short_lane.py tests/regime/test_regime_stamp.py
 git commit -m "feat(v259): qualify intraday gate -- hold revokes the confirmation, funnel stage"
 ```
 
