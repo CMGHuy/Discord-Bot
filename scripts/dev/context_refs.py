@@ -10,7 +10,7 @@ import ast
 import re
 import subprocess
 from pathlib import Path, PurePosixPath
-from typing import Iterable, Iterator, NamedTuple, Sequence
+from typing import Callable, Iterable, Iterator, NamedTuple, Sequence
 
 REFS_HEADING = "## Context refs"
 FIELDS = ("part", "code", "spec", "needs")
@@ -574,3 +574,95 @@ def outline(path: str, text: str) -> list[tuple[Span, str]]:
     """The file's declarations with their first line; [] for a suffix that has none."""
     builder = _OUTLINES.get(PurePosixPath(path).suffix)
     return builder(text) if builder else []
+
+
+_HEADING_RE = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
+
+
+def md_headings(text: str) -> list[tuple[int, str, int]]:
+    """(level, text, 1-based line) of every ATX heading outside a fence."""
+    lines = text.splitlines()
+    found = []
+    for number, (line, fenced) in enumerate(zip(lines, _fenced(lines)), 1):
+        match = None if fenced else _HEADING_RE.match(line)
+        if match:
+            found.append((len(match[1]), match[2].strip(), number))
+    return found
+
+
+def _section_at(text: str, headings: list[tuple[int, str, int]], index: int) -> str:
+    level, _, start = headings[index]
+    lines = text.splitlines()
+    end = next((line - 1 for deep, _, line in headings[index + 1:] if deep <= level), len(lines))
+    return "\n".join(lines[start - 1:end]).rstrip() + "\n"
+
+
+def _first_section(text: str, wanted: Callable[[int, str], object]) -> str | None:
+    headings = md_headings(text)
+    index = next((i for i, (level, name, _) in enumerate(headings) if wanted(level, name)), None)
+    return None if index is None else _section_at(text, headings, index)
+
+
+def md_section(text: str, heading: str) -> str | None:
+    """The first section with this heading text: heading line to the next same-or-higher one."""
+    return _first_section(text, lambda _, name: name == heading.strip())
+
+
+def brief_section(text: str, name: str) -> str | None:
+    """A brief's `## <n>. <name>` section; None when it has none."""
+    pattern = re.compile(rf"\d+\. {re.escape(name)}")
+    return _first_section(text, lambda level, found: level == 2 and pattern.fullmatch(found))
+
+
+def check_grammar(text: str, ledger_ids: Sequence[str]) -> list[str]:
+    """Every defect of the refs block that needs no file system (the lint's always-on half)."""
+    rows, problems = parse_refs(text)
+    if not rows and problems:
+        return problems
+    known = set(ledger_ids)
+    problems += [f"context refs: no row for {task}" for task in ledger_ids if row_for(rows, task) is None]
+    problems += [f"context refs: row {row.task_id} is not in the ledger"
+                 for row in rows if row.task_id not in known]
+    problems += [f"context refs: {row.task_id} needs unknown task {need}"
+                 for row in rows for need in row.needs if need not in known]
+    return problems
+
+
+def _symbol_problem(item: CodeItem, root: Path, listed: frozenset[str]) -> str:
+    try:
+        text = decode(safe_path(root, item.path, listed).read_bytes())
+        found = resolve_python(text, item.symbol)
+    except (RefsError, OSError) as exc:
+        return f"{item.path}::{item.symbol}: {exc}"
+    return "" if found else f"{item.path}::{item.symbol}: no such symbol"
+
+
+def _item_problem(item: CodeItem, marks: Marks, root: Path, listed: frozenset[str]) -> str:
+    if item.path in marks.files:
+        return ""
+    if item.path not in listed or not (root / item.path).exists():
+        return f"{item.path}: no such file in the checkout"
+    unchecked = item.symbol is None or is_marked(item, marks) or _denied(item.path)
+    if unchecked or not item.path.endswith(".py"):
+        return ""
+    return _symbol_problem(item, root, listed)
+
+
+def check_resolution(rows: Sequence[RefRow], root: Path, spec_text: str) -> list[str]:
+    """Paths, Python symbols and spec headings that do not exist (`--resolve-refs`)."""
+    try:
+        listed = listed_files(root)
+    except RefsError as exc:
+        return [f"context refs: {exc}"]
+    marks = plan_marks(rows)
+    headings = {name for _, name, _ in md_headings(spec_text)}
+    problems = []
+    for row in rows:
+        found = [_item_problem(item, marks, root, listed) for item in row.code]
+        found += [f"spec has no heading `{name}`" for name in row.spec if name not in headings]
+        problems += [f"context refs: {row.task_id}: {problem}" for problem in found if problem]
+    return problems
+
+
+_OUTLINES[".md"] = lambda text: [(Span(line, line), f"{'#' * level} {name}")
+                                 for level, name, line in md_headings(text)]
