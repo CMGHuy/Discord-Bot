@@ -87,6 +87,12 @@ describe('nearStopCue (spec §2.1: within 0.25R of the working stop, inclusive)'
     }
     expect(near({ current_price: null })).toBeNull();
   });
+
+  it('covers a partial row, falls back to stop_loss without a risk_stop, and guards zero risk', () => {
+    expect(near({ status: 'PARTIAL', current_price: 97 })).not.toBeNull();
+    expect(near({ risk_stop: null, current_price: 97 })).not.toBeNull();
+    expect(near({ entry: 96, risk_stop: 96, current_price: 96 })).toBeNull();
+  });
 });
 
 describe('staleCue and the session (spec D6, Handoff 8, 9)', () => {
