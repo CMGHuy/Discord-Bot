@@ -284,3 +284,70 @@ Run 2026-11-26 on the spec as committed (a73b75a6).
 - veteran-trader 6: earnings/OPEX in the holding window -- rejected for this spec: a separate event source needing a fundamental-analyst review; listed in Out of scope as a candidate spec
 - veteran-trader 7: queue priority and per-browser seen -- applied (§2.2)
 - veteran-trader 8: chip must show price time, not fetch time -- applied (§3 refresh)
+
+## Results
+
+### V253-1 start gate (2026-12-02, 624cf2f0)
+
+- **v252:** merged (every marker of `scripts/dev/v253_start_gate.py` present).
+- **v249:** unbuilt. Per Handoff 1, the v253 refresh/stale chip
+  (per panel, price time) and v249's `sb-as-of-mark` (page heading, fetch
+  time) are separate and both stay; V253-9 checks they do not overlap if
+  v249 is built by then.
+- **Motion-switch footprint:** 235 references in 31 files (tokens
+  `MotionService`, `provideMotion`, `data-motion`, `--motion-scale`,
+  `MotionMode`, `MotionState`; specs included):
+
+  | File | Refs |
+  |---|---|
+  | `frontend/src/app/shell/profile-menu.ts` | 4 |
+  | `frontend/src/app/shell/shell.spec.ts` | 6 |
+  | `frontend/src/app/shell/shell.ts` | 7 |
+  | `frontend/src/app/shell/tab-bar-editor.spec.ts` | 2 |
+  | `frontend/src/app/ui/async.component.scss` | 1 |
+  | `frontend/src/app/ui/async.spec.ts` | 1 |
+  | `frontend/src/app/ui/button.spec.ts` | 1 |
+  | `frontend/src/app/ui/confirm-dialog.ts` | 2 |
+  | `frontend/src/app/ui/controls.spec.ts` | 3 |
+  | `frontend/src/app/ui/flash.spec.ts` | 6 |
+  | `frontend/src/app/ui/flash.ts` | 2 |
+  | `frontend/src/app/ui/hint.spec.ts` | 3 |
+  | `frontend/src/app/ui/layout.spec.ts` | 4 |
+  | `frontend/src/app/ui/layout.ts` | 2 |
+  | `frontend/src/app/ui/motion/count-up.spec.ts` | 4 |
+  | `frontend/src/app/ui/motion/count-up.ts` | 2 |
+  | `frontend/src/app/ui/motion/draw-in.spec.ts` | 4 |
+  | `frontend/src/app/ui/motion/draw-in.ts` | 2 |
+  | `frontend/src/app/ui/motion/motion.service.spec.ts` | 15 |
+  | `frontend/src/app/ui/motion/motion.service.ts` | 20 |
+  | `frontend/src/app/ui/motion-css.spec.ts` | 34 |
+  | `frontend/src/app/ui/pnl-cell.spec.ts` | 2 |
+  | `frontend/src/app/ui/scss-rules.spec.ts` | 1 |
+  | `frontend/src/app/ui/spinner.spec.ts` | 1 |
+  | `frontend/src/app/ui/tokens.spec.ts` | 13 |
+  | `frontend/src/app/workspaces/dashboard/dashboard.spec.ts` | 2 |
+  | `frontend/src/app/workspaces/dashboard/trade-drawer.spec.ts` | 2 |
+  | `frontend/src/index.html` | 2 |
+  | `frontend/src/styles/_motion.scss` | 69 |
+  | `frontend/src/styles/_tokens.scss` | 14 |
+  | `frontend/src/test-setup.ts` | 4 |
+
+- **Event sources (§2.4):** every row confirmed against code; the client
+  cannot tell why a row closed, so the bot patch adds `close_reason`
+  (V253-2).
+
+  | Event | Client source | Confirmed by |
+  |---|---|---|
+  | New alert | `status === 'PENDING'` | `TradeRow.status` |
+  | Entry filled | `status === 'ACTIVE'` | `TradeRow.status` |
+  | TP1 | `PARTIAL`, or `CLOSED` + `close_reason === 'win'` | `reason="tp1_partial"`, `reason == "win"` |
+  | TP2 | `CLOSED` + `close_reason === 'tp1_runner_tp2'` | `_close_runner(..., "tp1_runner_tp2")` |
+  | Stop hit | `CLOSED` + `close_reason` in `loss`/`scratch`/`tp1_runner_be`/`tp1_runner_trail`, not a gap | `_STOPPED_REASONS` |
+  | Gap through stop | stop hit with `exit_price` beyond `stop_loss` by > 0.01; R from `risk_stop` | `risk_stop` on the row |
+  | Expired / invalidated | `status === 'CANCELLED'` | `reason="expired"`, `reason="invalidated"` |
+  | Near stop | open row + fresh price + stop ≤ 0.25R | `stop_loss`, `risk_stop`, `current_price` |
+  | Stale | open row + market open + age ≥ `stale_price_s` | `MarketStatus` |
+
+- **Id uniqueness:** plan rows key on `plan_id`, `str(uuid.uuid4())` in
+  `swingbot/core/planning/builders.py`, unique across bot restarts; leg
+  rows share it, so cues attach to `leg_index === 0` only (Handoff 11).
