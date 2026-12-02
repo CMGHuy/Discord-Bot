@@ -103,6 +103,18 @@ def test_block_defects_give_no_rows_and_one_problem(text, needle):
     assert rows == [] and len(problems) == 1 and needle in problems[0]
 
 
+def test_a_longer_fence_keeps_an_inner_fence_and_heading_hidden():
+    text = "# Plan\n\n````md\n```\n## Context refs\n```\n````\n"
+    rows, problems = context_refs.parse_refs(text)
+    assert rows == [] and problems == ["context refs: no `## Context refs` section"]
+
+
+def test_the_section_ends_at_the_next_heading():
+    text = _index(ROW) + "\n```text\nnot a row\n```\n"
+    rows, problems = context_refs.parse_refs(text)
+    assert problems == [] and [r.task_id for r in rows] == ["V259-3"]
+
+
 def test_crlf_index_parses():
     rows, problems = context_refs.parse_refs(_index(ROW).replace("\n", "\r\n"))
     assert problems == [] and rows[0].needs == ("V259-1", "V259-2b")
