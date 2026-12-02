@@ -33,7 +33,6 @@ MAX_TASK_BYTES = 20_000  # decimal KB; about the p90 of v186-v194 (v196 spec)
 CAPS_FROM = 196          # the task-size cap applies to plans above this; no cap on task count
 REFS_ABOVE = 258         # the Context refs checks apply to plans above this
 RESOLVE_FLAG = "--resolve-refs"
-SPEC_LINK_RE = re.compile(r"^\*\*Spec:\*\*[^\n]*?\]\(([^)#\s]+)", re.M)
 EDGES = ("expectancy", "harvest", "volume", "none (integrity)")
 MODEL_TIERS = ("haiku", "sonnet", "opus")
 TASK_RE = re.compile(r"^### Task ([A-Za-z0-9-]+)")
@@ -214,7 +213,7 @@ def _checkout(index: Path) -> Path:
 
 def _resolution_problems(refs: ModuleType, index: Path, head: str) -> list[str]:
     rows, _ = refs.parse_refs(head)
-    link = SPEC_LINK_RE.search(head)
+    link = refs.SPEC_LINK_RE.search(head)
     problems = []
     try:
         spec_text = (index.resolve().parent / link[1]).read_text(encoding="utf-8") if link else None
