@@ -1,12 +1,12 @@
 {
-  "generated_at": "2026-12-01 21:52:15 UTC",
+  "generated_at": "2026-12-02 12:38:11 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
     "bot"
   ],
   "current": {
-    "ui": "1.51.2",
+    "ui": "1.52.0",
     "bot": "2.20.3"
   },
   "releases": [
@@ -2941,6 +2941,19 @@
       "subject": "release(ui): 1.51.2 -- SCSS foundation: every component's styles in its own .component.scss, no pixel changed (v252 Part 1)",
       "versions": {
         "ui": "1.51.2",
+        "bot": "2.20.3"
+      },
+      "changed": [
+        "ui"
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "last_seen": "2026-12-02",
+      "commit": "07569b22",
+      "subject": "release(ui): 1.52.0 -- spacing and corner refresh: airy frame, dense data; nested corners; edge-to-edge phone panels (v252 Part 2)",
+      "versions": {
+        "ui": "1.52.0",
         "bot": "2.20.3"
       },
       "changed": [
