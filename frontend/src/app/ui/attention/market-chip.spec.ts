@@ -35,4 +35,8 @@ describe('sb-market-chip (spec v253 D6)', () => {
     expect(body).toContain('color: var(--text-muted)');
     expect(body).not.toMatch(/box-shadow|animation/);
   });
+
+  it('is no box of its own, so an empty chip is not a zero-height flex item that sets the header baseline', () => {
+    expect(ruleBody(componentCss('app/ui/attention/market-chip.ts'), ':host')).toContain('display: contents');
+  });
 });
