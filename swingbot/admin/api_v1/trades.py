@@ -261,6 +261,23 @@ def _terminal_at(plan: dict, trade: dict | None) -> str | None:
     return history[-1].get("at") if history else None
 
 
+_CLOSE_REASON_STATUSES = frozenset({"CLOSED", "CANCELLED"})
+
+
+def _close_reason(plan: dict) -> str | None:
+    """Why a plan row ended (v253): the stored `reason` of the plan's last
+    `status_history` transition, on a CLOSED or CANCELLED plan.
+
+    Passed through as stored (`loss`, `tp1_runner_tp2`, `expired`, `manual`,
+    ...); the SPA maps it to an attention cue. None on every other status and
+    when the plan has no history. Read-only: nothing is stored.
+    """
+    if plan.get("status") not in _CLOSE_REASON_STATUSES:
+        return None
+    history = plan.get("status_history") or []
+    return history[-1].get("reason") if history else None
+
+
 def _row_from_plan(plan: dict, trade: dict | None, noted: set) -> dict:
     """A plan is the identity; its trade row supplies execution detail.
 
@@ -375,6 +392,9 @@ def _row_from_plan(plan: dict, trade: dict | None, noted: set) -> dict:
         "leg_total": 1,
         # v194 B3 -- set only on a realised leg row (`_row_from_leg`).
         "leg_exit_reason": None,
+        # v253 -- why the plan ended (CLOSED/CANCELLED only), for the SPA's
+        # attention cues. A call, not a branch: this function is pinned at 15.
+        "close_reason": _close_reason(plan),
     }
     # v177 -- the Plan cell's runner fields. One call and no branch here:
     # this function is pinned at complexity 15, every condition lives in the
@@ -719,6 +739,8 @@ def _row_from_trade(t: dict, noted: set) -> dict:
         "leg_total": 1,
         # v194 B3 -- set only on a realised leg row (`_row_from_leg`).
         "leg_exit_reason": None,
+        # v253 -- a legacy trade never gets an attention cue (Handoff 10).
+        "close_reason": None,
     }
 
 
