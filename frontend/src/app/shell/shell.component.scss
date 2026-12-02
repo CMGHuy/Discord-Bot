@@ -352,6 +352,15 @@
   }
 }
 
+/* Between 1024 and 1439 the bar holds the wordmark, crumb, status cluster,
+   search field and the two buttons with no slack: tighter gaps (24px back) keep
+   the crumb and the search words whole instead of ellipsised (v253 audit). */
+@include below-wide {
+  .topbar {
+    gap: var(--space-10);
+  }
+}
+
 /* v203: below 1024px the bar also holds the wordmark, so the trigger shrinks
    to its magnifier and the breadcrumb keeps its room. The words stay in the
    accessible name (visually hidden, never display:none). */
