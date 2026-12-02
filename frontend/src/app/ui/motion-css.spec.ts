@@ -79,7 +79,7 @@ function keyframeList(css: string): [string, string][] {
 
 const KEYFRAMES = [
   // moved (v168 §2, amendment 7)
-  'sb-pulse-dim', 'sb-pulse-blink', 'sb-spin', 'sb-route-spin', 'sb-scan-sweep',
+  'sb-pulse-dim', 'sb-pulse-blink', 'sb-spin', 'sb-scan-sweep',
   'sb-scan-strip-in', 'sb-flash-up', 'sb-flash-down', 'sb-row-blink', 'sb-tape-slide',
   // new (v168 §3), less the route entrance and the ambient drift (v195 §1.2)
   'sb-fade-in', 'sb-pop-in', 'sb-drawer-in', 'sb-drawer-out', 'sb-sheet-in', 'sb-sheet-out',
@@ -211,7 +211,7 @@ describe('the one reduced-motion block (v253 §1)', () => {
 
   it('starts every selector at :root', () => {
     expect(touched.length).toBeGreaterThan(0);
-    expect(touched.filter((selector) => !selector.startsWith(':root '))).toEqual([]);
+    expect(touched.filter((selector) => !/^:root(?: |::view-transition-)/.test(selector))).toEqual([]);
   });
 
   it('turns the dialogs and sheets into a plain fade', () => {
@@ -241,10 +241,10 @@ describe('the one reduced-motion block (v253 §1)', () => {
   });
 
   it('slows every spinner to 2.4s and stops none (a spinner is status)', () => {
-    for (const spinner of ['sb-shell .route-loading-mark', 'sb-data-table .loading-spinner', 'sb-chart-container .spinner', 'sb-spinner .ring']) {
+    for (const spinner of ['sb-data-table .loading-spinner', 'sb-chart-container .spinner', 'sb-spinner .ring']) {
       expect(inBlock(`:root ${spinner}`), spinner).toEqual(['animation-duration: 2.4s !important;']);
     }
-    expect(MOTION).not.toMatch(/(?:spinner|route-loading-mark|\.ring)[^{}]*\{[^}]*animation:\s*none/);
+    expect(MOTION).not.toMatch(/(?:spinner|\.ring)[^{}]*\{[^}]*animation:\s*none/);
   });
 
   it('keeps fades and colour: flash, backdrop, strip fade-in, halo blink, pulses, row blink', () => {
@@ -269,5 +269,27 @@ describe('the one reduced-motion block (v253 §1)', () => {
     expect(inBlock(':root sb-async .skeleton-bar')).toEqual(['animation: none; background-image: none;']);
     expect(inBlock(':root sb-async .skeleton-cell::before')).toEqual(['animation: none; background-image: none;']);
     expect(inBlock(':root sb-load-bar .seg')).toEqual(['animation: none; transform: none; width: 100%; opacity: .4;']);
+  });
+});
+
+/* Spec v253 §4, D5: routes cross-fade; the route bar keeps moving through it. */
+describe('route view transitions (v253 §4)', () => {
+  const inBlock = (selector: string) => bodiesFor(reducedMotionBlock(MOTION), selector);
+
+  it('cross-fades the root over --dur-slow and never freezes the route bar', () => {
+    for (const side of ['old', 'new']) {
+      expect(bodiesFor(MOTION, `::view-transition-${side}(root)`), side)
+        .toEqual(['animation-duration: var(--dur-slow); animation-timing-function: var(--ease-out);']);
+    }
+    expect(bodiesFor(MOTION, '::view-transition-group(route-bar)')).toEqual(['animation: none; z-index: 2;']);
+    expect(bodiesFor(MOTION, '::view-transition-old(route-bar)')).toEqual(['display: none;']);
+    expect(bodiesFor(MOTION, '::view-transition-new(route-bar)')).toEqual(['animation: none;']);
+  });
+
+  it('drops the cross-fade under OS reduced motion (spec §1) and spins no route mark', () => {
+    for (const part of ['group', 'old', 'new']) {
+      expect(inBlock(`:root::view-transition-${part}(*)`), part).toEqual(['animation: none !important;']);
+    }
+    expect(keyframeList(MOTION).map(([name]) => name)).not.toContain('sb-route-spin');
   });
 });

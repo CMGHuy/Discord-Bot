@@ -133,6 +133,9 @@
            automatic scan runs every SCAN_INTERVAL_MINUTES all session, and a
            strip that took layout would shunt the page down and back. In the
            sticky bar it shows on every route. -->
+      @if (routeLoading.visible()) {
+        <sb-load-bar class="route-bar" [label]="routeLoading.label()" />
+      }
       <sb-scan-progress
         [running]="connection.scanRunning()"
         [progress]="connection.scanProgress()"
@@ -183,9 +186,7 @@
           <sb-section-tabs [entry]="navHere()?.entry ?? null" [active]="navHere()?.section ?? null" />
           <router-outlet />
         </div>
-        @if (routeLoading.visible()) {
-          <div class="route-loading-overlay" role="status" aria-live="polite"><span class="route-loading-mark" aria-hidden="true"></span><span>{{ routeLoading.label() }}</span></div>
-        }
+        <span class="route-status" role="status" aria-live="polite">{{ routeLoading.visible() ? routeLoading.label() : '' }}</span>
       </main>
       @if (dock.docked()) {
         <aside class="live-column" aria-label="Live">
