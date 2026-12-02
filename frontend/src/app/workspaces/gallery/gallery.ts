@@ -494,6 +494,10 @@ interface ContractRow {
       <sb-control-row>
         <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'content'"
                 (click)="asyncDemo.set('content')">content</button>
+        <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'refreshing'"
+                (click)="asyncDemo.set('refreshing')">refreshing</button>
+        <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'stale'"
+                (click)="asyncDemo.set('stale')">stale</button>
         <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'loading'"
                 (click)="asyncDemo.set('loading')">loading</button>
         <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'error'"
@@ -505,6 +509,9 @@ interface ContractRow {
       </sb-control-row>
       <sb-async
         [loading]="asyncDemo() === 'loading'"
+        [refreshing]="asyncDemo() === 'refreshing'"
+        [stale]="asyncDemo() === 'stale'"
+        [asOf]="'14:32:05'"
         [error]="asyncDemo() === 'error' ? 'Request failed' : null"
         [empty]="asyncDemo() === 'no-data-yet' || asyncDemo() === 'measured-zero'"
         [emptyReason]="asyncEmptyReason()"
@@ -1080,7 +1087,7 @@ export class Gallery {
     { label: 'Absent', value: null },
   ];
 
-  protected readonly asyncDemo = signal<'content' | 'loading' | 'error' | 'no-data-yet' | 'measured-zero'>(
+  protected readonly asyncDemo = signal<'content' | 'loading' | 'error' | 'no-data-yet' | 'measured-zero' | 'refreshing' | 'stale'>(
     'content',
   );
   protected readonly asyncEmptyReason = signal<AsyncEmptyReason>('no-data-yet');
