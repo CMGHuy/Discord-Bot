@@ -97,11 +97,13 @@ export class LiveAwaitingSection {
   private readonly attention = inject(AttentionService);
   private seeded = false;
 
-  /** v253 §2.1: the new dot while an alerted plan is unopened. Kind-only: the dock has no rows,
+  /** v253 §2.1: the new dot while an alerted plan that is still awaiting an order is unopened. Kind-only: the dock has no rows,
    *  so no halo and no announcement (the Book's rows carry those). */
   protected readonly cueKind = computed<AttentionKind | null>(() => {
     if (this.view().state !== 'ok') return null;
-    return alertedPlanIds(this.live.events()).some((id) => !this.attention.isSeen(alertCue(id))) ? 'new' : null;
+    const awaiting = this.awaiting()?.plan_ids;
+    const ids = alertedPlanIds(this.live.events()).filter((id) => !awaiting || awaiting.includes(id));
+    return ids.some((id) => !this.attention.isSeen(alertCue(id))) ? 'new' : null;
   });
 
   constructor() {

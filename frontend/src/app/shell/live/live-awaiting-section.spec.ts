@@ -11,7 +11,7 @@ import { LiveAwaitingSection, alertCue, alertedPlanIds, awaitingView, expiryDay 
 const NOW = new Date('2026-10-29T13:00:00Z');              // 14:00 Berlin
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
 const awaiting = (over: Partial<LiveAwaiting> = {}): LiveAwaiting => ({
-  availability: 'ok', as_of: ago(6), reason: null, count: 3, next_expiry: '2026-10-30T20:00:00+00:00', ...over,
+  availability: 'ok', as_of: ago(6), reason: null, count: 3, next_expiry: '2026-10-30T20:00:00+00:00', plan_ids: ['p1', 'p2'], ...over,
 });
 
 describe('expiryDay', () => {
@@ -130,8 +130,22 @@ describe('LiveAwaitingSection attention (V253-15, Handoff 38)', () => {
     ['the alert filled', [alerted('p1'), alerted('p1', 'paper_filled')], {}],
     ['the feed is empty', [], {}],
     ['nothing awaits', [alerted('p1')], { count: 0, next_expiry: null }],
+    ['the alerted plan is no longer awaiting (cancelled or expired while the count is not zero)', [alerted('gone')], { plan_ids: ['p1', 'p2'] }],
   ])('shows no dot when %s', (_label, feed, change) => {
     expect(figure(mount(feed, awaiting(change))).classList).not.toContain('att');
+  });
+
+  it('counts only alerts whose plan is awaiting: a dot for p2 stays while p1 left the awaiting list', () => {
+    const f = mount([alerted('p1'), alerted('p2')], awaiting({ plan_ids: ['p2'] }));
+    expect(figure(f).classList).toContain('att-new');
+    TestBed.inject(AttentionService).markSeen(alertCue('p2'));
+    f.detectChanges();
+    expect(figure(f).classList).not.toContain('att');
+  });
+
+  it('keeps the old behaviour against a payload without plan_ids', () => {
+    const f = mount([alerted('p1')], awaiting({ plan_ids: undefined }));
+    expect(figure(f).classList).toContain('att-new');
   });
 
   it('on a first run the alerts already in the feed are history; a later alert is news', () => {
