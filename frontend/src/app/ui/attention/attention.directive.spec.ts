@@ -182,4 +182,19 @@ describe('SbAttention chip cell (V253-14)', () => {
     const chip = (fixture.nativeElement as HTMLElement).querySelector('.att-chip')!;
     expect(chip.parentElement!.hasAttribute('data-att-chip')).toBe(true);
   });
+
+  it('a cue cleared while the row has no cells leaves no chip when the cells arrive, and drops its observer', async () => {
+    const disconnect = vi.spyOn(MutationObserver.prototype, 'disconnect');
+    const fixture = TestBed.createComponent(ChipCellHost);
+    fixture.componentInstance.cue.set({ kind: 'stop', id: 'p1', chip: 'STOP', announce: null, assertive: true });
+    fixture.detectChanges();
+    fixture.componentInstance.cue.set(null);
+    fixture.detectChanges();
+    fixture.componentInstance.cells.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.att-chip')).toBeNull();
+    expect(disconnect).toHaveBeenCalled();
+    disconnect.mockRestore();
+  });
 });
