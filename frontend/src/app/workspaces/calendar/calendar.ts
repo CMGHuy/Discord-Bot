@@ -173,8 +173,7 @@ const SIGNED_METRICS: ReadonlySet<CalendarMetric> = new Set<CalendarMetric>(['r'
         emptyReason="measured-zero"
         emptyTitle="No closed trades this month"
         emptyHint="Pick another month, or widen the filters."
-        [skeletonRows]="6"
-        [skeletonCols]="7"
+        shape="table" [size]="{ rows: 6, cols: 7 }"
         (retry)="store.load()"
       >
 

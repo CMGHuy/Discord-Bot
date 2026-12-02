@@ -314,8 +314,7 @@ export function largestCluster<T extends { tickers: readonly string[] }>(cluster
       emptyReason="measured-zero"
       emptyTitle="No open risk"
       emptyHint="No position is currently exposed."
-      [skeletonRows]="6"
-      [skeletonCols]="5"
+      shape="panel" [size]="{ rows: 6 }"
       [announce]="announce()"
       (retry)="store.load()"
     >
@@ -485,8 +484,7 @@ export function largestCluster<T extends { tickers: readonly string[] }>(cluster
       [empty]="false"
       emptyReason="measured-zero"
       emptyTitle="No open risk"
-      [skeletonRows]="2"
-      [skeletonCols]="6"
+      shape="tiles" [size]="{ n: 5 }"
     >
     <sb-panel heading="Risk metrics">
       <div class="metrics">

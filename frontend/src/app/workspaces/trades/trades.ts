@@ -404,8 +404,7 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
         emptyReason="measured-zero"
         [emptyTitle]="store.activeFilterCount() > 0 ? 'No trades match this filter' : 'No trades yet'"
         [emptyHint]="store.activeFilterCount() > 0 ? 'Clear the filters to see the full log.' : undefined"
-        [skeletonRows]="12"
-        [skeletonCols]="8"
+        shape="table" [size]="{ rows: 12, cols: 8 }"
         [announce]="announce()"
         (retry)="store.load()"
       >

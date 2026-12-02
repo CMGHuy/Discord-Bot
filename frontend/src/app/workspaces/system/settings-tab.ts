@@ -63,8 +63,7 @@ export const SETTINGS_RESTART_HINT = 'Restart required to take effect.';
       [staleAsOf]="settingsAsync().staleAsOf"
       emptyReason="no-data-yet"
       emptyTitle="No settings loaded"
-      [skeletonRows]="10"
-      [skeletonCols]="2"
+      shape="panel" [size]="{ rows: 10 }"
       (retry)="store.loadSettings()"
     >
     <!-- SR56. Over a hundred fields had no way to find one by name. The

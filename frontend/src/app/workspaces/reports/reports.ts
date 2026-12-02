@@ -54,8 +54,7 @@ const RUN_COMMAND: Record<ReportTab, string> = {
           emptyReason="no-data-yet"
           emptyTitle="Not yet run"
           [emptyHint]="runHint()"
-          [skeletonRows]="8"
-          [skeletonCols]="5"
+          shape="panel" [size]="{ rows: 8 }"
           (retry)="store.load()"
         >
           @switch (store.tab()) {

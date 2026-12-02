@@ -74,8 +74,7 @@ import { LaneSegment, VersionsStore } from '../../stores/versions.store';
       emptyReason="no-data-yet"
       emptyTitle="No version history"
       emptyHint="Run python scripts/dev/build_version_matrix.py to generate it."
-      [skeletonRows]="8"
-      [skeletonCols]="3"
+      shape="panel" [size]="{ rows: 8 }"
       (retry)="store.load()"
     >
       @if (store.basis(); as basis) {

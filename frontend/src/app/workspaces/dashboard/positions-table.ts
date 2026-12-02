@@ -65,7 +65,7 @@ const EMPTY_STATES: Record<string, EmptyState> = {
     <sb-async [loading]="async().loading" [error]="async().error" [empty]="false"
               [staleAsOf]="async().staleAsOf"
               emptyReason="measured-zero" emptyTitle="Open positions"
-              [skeletonRows]="3" [skeletonCols]="5"
+              shape="table" [size]="{ rows: 3, cols: 5 }"
               (retry)="trades.load()">
       <div class="table-head">
         <a class="all-link sb-hit" routerLink="/trades" [queryParams]="{ status: active() }">

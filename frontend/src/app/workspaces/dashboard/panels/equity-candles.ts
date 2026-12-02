@@ -197,8 +197,7 @@ export function targetNeedsOlder(
         [empty]="state() === 'empty'"
         emptyReason="no-data-yet"
         [emptyTitle]="emptyTitle()"
-        [skeletonRows]="3"
-        [skeletonCols]="1"
+        shape="figure"
         (retry)="store.load()"
       />
     }
