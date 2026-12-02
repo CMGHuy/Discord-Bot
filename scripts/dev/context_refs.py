@@ -322,12 +322,19 @@ def _node_span(node: ast.stmt) -> Span:
     return Span(_node_start(node), node.end_lineno)
 
 
-def _signature(node: ast.stmt) -> Span:
-    """Decorators to the last line before the body; an assignment's first line."""
+def _header_end(body: ast.stmt, lines: list[str]) -> int:
+    """The body's first line if header text precedes the body on it, else the line before."""
+    line = _node_start(body)
+    before = lines[line - 1].encode()[:body.col_offset]  # col_offset counts UTF-8 bytes
+    return line if before.strip() else line - 1
+
+
+def _signature(node: ast.stmt, lines: list[str]) -> Span:
+    """Decorators to the last line of the header; an assignment's first line."""
     start = _node_start(node)
     if not isinstance(node, _DEFINITIONS):
         return Span(start, start)
-    return Span(start, max(node.lineno, _node_start(node.body[0]) - 1))
+    return Span(start, max(node.lineno, _header_end(node.body[0], lines)))
 
 
 def resolve_python(text: str, symbol: str) -> Match | None:
@@ -341,7 +348,8 @@ def resolve_python(text: str, symbol: str) -> Match | None:
     if not hits:
         return None
     first, *rest = (d.node for d in hits)
-    return Match(_node_span(first), _signature(first), tuple(_node_span(node) for node in rest))
+    signature = _signature(first, text.splitlines())
+    return Match(_node_span(first), signature, tuple(_node_span(node) for node in rest))
 
 
 def outline_python(text: str) -> list[tuple[Span, str]]:
