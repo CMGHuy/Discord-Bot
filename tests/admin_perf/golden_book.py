@@ -54,6 +54,10 @@ ADDED_POINTERS: dict[str, dict[str, str]] = {
         f"/trades/{index}/excursion_source": "v228 80443c84; tests/admin/test_api_v1_calendar.py"
         for index in (0, 1)
     },
+    "trades": {f"/items/{i}/close_reason": "v253 V253-2 read-only close reason; tests/admin/test_api_v1_trades.py"
+               for i in range(7)},
+    "trades_open": {f"/items/{i}/close_reason": "v253 V253-2 read-only close reason; tests/admin/test_api_v1_trades.py"
+                    for i in range(2)},
     "calendar_month": {
         "/market_meta": "v204 calendar snapshot meta; tests/admin_snapshots",
         "/month_day_of_week": "fa6290fd by-weekday table for the month on show; tests/admin/test_api_v1_calendar.py",

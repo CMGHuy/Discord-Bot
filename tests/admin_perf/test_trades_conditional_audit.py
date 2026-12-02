@@ -22,7 +22,7 @@ TOP_LEVEL = {"items": "rows", "market_meta": "rows", "page": "query", "per_page"
 
 _STORED = (
     "badge banked_contribution_r banked_exit_price banked_fraction banked_r bar_kind "
-    "bars_to_expiry best_pnl_pct closed_at cohort_label cohort_stats confidence_level "
+    "bars_to_expiry best_pnl_pct close_reason closed_at cohort_label cohort_stats confidence_level "
     "confidence_score created_at direction distance_to_trigger_r entry entry_shares exit_price "
     "floor_r headroom_r held_hours horizon id leg_exit_reason leg_index leg_total open_shares "
     "opened_at origin outcome pnl_pct position_value price_r quality_score r_multiple "

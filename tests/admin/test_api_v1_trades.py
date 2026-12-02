@@ -98,6 +98,10 @@ TRADE_ROW = {
     "leg_total": int,
     # v194 B3 -- what closed this leg; None on a row that is not a leg.
     "leg_exit_reason": NULLABLE_STR,
+    # v253 -- why a CLOSED/CANCELLED plan row ended: the last status_history
+    # transition's stored reason (loss, tp1_runner_tp2, expired, ...). None on
+    # every other status and on legacy rows. Read by the SPA's attention cues.
+    "close_reason": NULLABLE_STR,
     "risk_reward": NULLABLE_NUMBER,
     "shares": NULLABLE_NUMBER,
     # The share count still exposed to price movement -- `shares` is the
@@ -1710,3 +1714,81 @@ def test_noted_ids_reads_the_journal_every_time_outside_a_scope(monkeypatch):
     assert _noted_ids() == {"t1"}
     assert _noted_ids() == {"t1"}
     assert len(calls) == 2
+
+
+# --- v253 V253-2: close_reason ---------------------------------------------
+
+from swingbot.admin.api_v1.trades import _close_reason  # noqa: E402
+
+
+def _hist(*reasons_by_status):
+    return [{"status": s, "reason": r, "at": "2026-08-04T15:00:00+00:00"}
+            for s, r in reasons_by_status]
+
+
+@pytest.mark.parametrize("status, history, expected", [
+    ("CLOSED", _hist(("ACTIVE", "trigger"), ("CLOSED", "loss")), "loss"),
+    ("CLOSED", _hist(("ACTIVE", "trigger"), ("PARTIAL", "tp1_partial"),
+                     ("CLOSED", "tp1_runner_tp2")), "tp1_runner_tp2"),
+    ("CLOSED", _hist(("CLOSED", "manual")), "manual"),
+    ("CANCELLED", _hist(("CANCELLED", "expired")), "expired"),
+    ("CANCELLED", _hist(("CANCELLED", "gap_through_stop")), "gap_through_stop"),
+    ("CLOSED", [], None),                                   # no history at all
+    ("CLOSED", None, None),                                 # history key null
+    ("CLOSED", [{"status": "CLOSED", "at": "x"}], None),    # entry without a reason
+    ("PENDING", [], None),
+    ("ACTIVE", _hist(("ACTIVE", "trigger")), None),
+    ("PARTIAL", _hist(("ACTIVE", "trigger"), ("PARTIAL", "tp1_partial")), None),
+])
+def test_close_reason_is_the_last_reason_on_a_terminal_plan_only(status, history, expected):
+    assert _close_reason({"status": status, "status_history": history}) == expected
+
+
+def test_close_reason_of_a_plan_without_a_history_key_is_none():
+    assert _close_reason({"status": "CLOSED"}) is None
+
+
+def test_a_stopped_plan_row_carries_its_close_reason(seed, logged_in):
+    pid = "44444444-4444-4444-8444-444444444444"
+    plan = _plan(pid, status="CLOSED")
+    plan["status_history"] = _hist(("ACTIVE", "trigger"), ("CLOSED", "loss"))
+    seed(plans=[plan], trades=[_trade("cccccccccccccccc", plan_id=pid, status="loss")])
+    body = logged_in.get("/api/v1/trades").get_json()
+    assert_collection(body, TRADE_ROW, envelope={"prices_as_of": (str, type(None)), "market_meta": dict})
+    assert body["items"][0]["close_reason"] == "loss"
+
+
+def test_an_expired_plan_row_carries_expired(seed, logged_in):
+    plan = _plan("55555555-5555-4555-8555-555555555555", status="CANCELLED")
+    plan["status_history"] = _hist(("CANCELLED", "expired"))
+    seed(plans=[plan])
+    row = logged_in.get("/api/v1/trades?status=CANCELLED").get_json()["items"][0]
+    assert row["close_reason"] == "expired"
+
+
+def test_open_and_pending_rows_have_no_close_reason(seed, logged_in, monkeypatch):
+    monkeypatch.setattr("swingbot.admin.api_v1.trades._attach_current_prices", lambda rows: None)
+    active = "66666666-6666-4666-8666-666666666666"
+    seed(plans=[_plan("77777777-7777-4777-8777-777777777777"), _plan(active, status="ACTIVE")],
+         trades=[_trade("dddddddddddddddd", plan_id=active)])
+    items = logged_in.get("/api/v1/trades").get_json()["items"]
+    assert sorted(r["status"] for r in items) == ["ACTIVE", "PENDING"]
+    assert [r["close_reason"] for r in items] == [None, None]
+
+
+def test_a_legacy_row_has_no_close_reason(seed, logged_in):
+    seed(trades=[_trade("eeeeeeeeeeeeeeee", status="loss")])
+    row = logged_in.get("/api/v1/trades").get_json()["items"][0]
+    assert row["origin"] == "legacy" and row["close_reason"] is None
+
+
+def test_every_leg_row_of_a_split_plan_carries_the_plans_close_reason(seed, logged_in, monkeypatch):
+    monkeypatch.setattr("swingbot.admin.api_v1.trades._attach_current_prices", lambda rows: None)
+    pid = "88888888-8888-4888-8888-888888888888"
+    plan = _two_leg_plan(pid, second_leg={"reason": "tp1_runner_be"})
+    plan["status_history"] = _hist(("ACTIVE", "trigger"), ("PARTIAL", "tp1_partial"),
+                                   ("CLOSED", "tp1_runner_be"))
+    seed(plans=[plan], trades=[_trade("ffffffffffffffff", plan_id=pid, status="win")])
+    legs = _leg_rows(logged_in, pid)
+    assert [(r["leg_index"], r["leg_total"]) for r in legs] == [(0, 2), (1, 2)]
+    assert {r["close_reason"] for r in legs} == {"tp1_runner_be"}
