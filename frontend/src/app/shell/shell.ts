@@ -48,6 +48,7 @@ import { navEntriesFor, navEntryFor } from './nav';
 import { ReadOnlyBadge } from './read-only-badge';
 import { SectionTabs } from './section-tabs';
 import { ScanProgressStrip } from './scan-progress';
+import { LoadBar } from '../ui/load-bar';
 import { LiveStore } from '../stores/live.store';
 import { DockState } from './live/dock-state';
 import { LiveDock } from './live/live-dock';
@@ -91,7 +92,7 @@ const ZOOM_DEFAULT = 100;
   selector: 'sb-shell',
   imports: [
     RouterOutlet, RouterLink, AlarmChip, ToastHost,
-    ScanProgressStrip, Icon, Hint, LongPress, Breadcrumb, KillswitchChip, VoiceChip, ProfileMenu, Tape,
+    ScanProgressStrip, LoadBar, Icon, Hint, LongPress, Breadcrumb, KillswitchChip, VoiceChip, ProfileMenu, Tape,
     Button, PhoneTabBar, MoreSheet, TabBarEditor, CommandPalette, RefresherBanner, RegimeBannerComponent, SectionTabs,
     LiveDock, LiveEdgeTab, LiveStrip, LiveSheet, ReadOnlyBadge, ShockPill,
   ],

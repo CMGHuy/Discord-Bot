@@ -30,7 +30,7 @@ import { ViewportService } from '../ui/breakpoints';
 import { CLOCK } from '../ui/clock';
 import { DENSITY_STORAGE } from '../ui/density.service';
 import { THEME_STORAGE, ThemeStorage } from '../ui/theme.service';
-import { componentCss } from '../ui/testing/component-css';
+import { componentCss, ruleBody } from '../ui/testing/component-css';
 import { styleRules } from '../ui/testing/style-rules';
 import { HINT_HOVER_DELAY_MS } from '../ui/hint';
 import { LONG_PRESS_MS } from '../ui/long-press';
@@ -287,17 +287,32 @@ describe('shell navigation', () => {
     expect(tapeStub.load).toHaveBeenCalledTimes(1);
   });
 
-  it('shows an accessible, non-interactive overlay inside the pending workspace', () => {
+  it('draws the route bar on the top bar while a route is pending, and dims the workspace (v253 §3)', () => {
     const routeLoading = { visible: signal(false), label: signal('Loading Trades') };
     TestBed.overrideProvider(RouteLoadingService, { useValue: routeLoading });
     const f = createShell();
     f.detectChanges();
+    const root = f.nativeElement as HTMLElement;
+    const status = () => root.querySelector('.workspace .route-status')!;
+    expect(root.querySelector('sb-load-bar.route-bar')).toBeNull();
+    expect(status().textContent!.trim()).toBe('');
     routeLoading.visible.set(true);
     f.detectChanges();
-    const workspace = (f.nativeElement as HTMLElement).querySelector('.workspace')!;
-    expect(workspace.classList.contains('route-pending')).toBe(true);
-    expect(workspace.querySelector('[role="status"]')?.textContent).toContain('Loading Trades');
-    expect(workspace.querySelector('.route-loading-overlay')).not.toBeNull();
+    const bar = root.querySelector('.topbar > sb-load-bar.route-bar')!;
+    expect(bar.getAttribute('role')).toBe('progressbar');
+    expect(bar.getAttribute('aria-label')).toBe('Loading Trades');
+    expect(root.querySelector('.workspace')!.classList.contains('route-pending')).toBe(true);
+    expect(root.querySelector('.workspace-content')!.hasAttribute('inert')).toBe(true);
+    expect(status().getAttribute('role')).toBe('status');
+    expect(status().textContent!.trim()).toBe('Loading Trades');
+    expect(root.querySelector('.route-loading-overlay, .route-loading-mark')).toBeNull();
+  });
+
+  it('names the route bar for view transitions, on the edge opposite the scan strip (source text)', () => {
+    const css = componentCss('app/shell/shell.ts');
+    expect(ruleBody(css, '.topbar > .route-bar')).toMatch(/inset: 0 0 auto;[\s\S]*view-transition-name: route-bar;/);
+    expect(ruleBody(css, '.topbar > sb-scan-progress')).toContain('inset: 100% 0 auto 0;');
+    expect(css).not.toMatch(/route-loading-(?:overlay|mark)|sb-route-spin/);
   });
   it('keeps the work destinations and System as two named lists', () => {
     const f = createShell();

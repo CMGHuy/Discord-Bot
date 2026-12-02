@@ -43,7 +43,6 @@
 @keyframes sb-pulse-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }  /* status-cell dot */
 /* `spin` was declared twice (data-table, chart-container), identically. */
 @keyframes sb-spin { to { transform: rotate(360deg); } }
-@keyframes sb-route-spin { to { transform: rotate(360deg); } }                 /* the shell's route spinner */
 @keyframes sb-scan-sweep {
   0%   { margin-left: -35%; }
   100% { margin-left: 100%; }
@@ -121,6 +120,13 @@ sb-confirm-dialog dialog[open]::backdrop {
   animation: sb-fade-in 200ms var(--ease-out) backwards;
 }
 
+/* Route cross-fade (v253 §4). The route bar: no old image, a live new one. */
+::view-transition-old(root),
+::view-transition-new(root) { animation-duration: var(--dur-slow); animation-timing-function: var(--ease-out); }
+::view-transition-group(route-bar) { animation: none; z-index: 2; }
+::view-transition-old(route-bar) { display: none; }
+::view-transition-new(route-bar) { animation: none; }
+
 /* -- #9 chart draw-in --------------------------------------------------------
  * A clip-path reveal on the chart's host, the same for SVG and canvas
  * (sbDrawIn, MO15); the radial variant is for the gauge and the donut. */
@@ -145,6 +151,7 @@ sb-confirm-dialog dialog[open]::backdrop {
  *   scan strip sweep         a static bar at .4, still told apart
  *   sidebar and bar widths   snap
  *   spinners                 slow to 2.4s, never stop (status)
+ *   route cross-fade         none, the page swaps at once
  * Kept on purpose: the cell flash, the backdrop fade, the scan strip's
  * fade-in, the bot-status halo blink, the status pulses and the
  * earnings-week row blink -- opacity and colour, not movement.
@@ -172,7 +179,9 @@ sb-confirm-dialog dialog[open]::backdrop {
   :root sb-shell .shell,
   :root sb-shell .shell.overlay .sidebar { transition: none !important; }
   :root sb-status-cell .fill { transition: none !important; }
-  :root sb-shell .route-loading-mark { animation-duration: 2.4s !important; }
+  :root::view-transition-group(*),
+  :root::view-transition-old(*),
+  :root::view-transition-new(*) { animation: none !important; }
   :root sb-data-table .loading-spinner { animation-duration: 2.4s !important; }
   :root sb-chart-container .spinner { animation-duration: 2.4s !important; }
   :root sb-spinner .ring { animation-duration: 2.4s !important; }
