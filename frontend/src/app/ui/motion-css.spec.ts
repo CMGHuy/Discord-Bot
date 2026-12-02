@@ -2,8 +2,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { ATTENTION_KINDS } from './attention/attention';
+import { allSources, allStyleSources } from './testing/all-sources';
 import { compileScssFile } from './testing/compile-scss';
-import { reducedMotionBlock } from './testing/style-rules';
+import { reducedMotionBlock, styleRules } from './testing/style-rules';
 
 /**
  * styles/_motion.scss (spec v168 §1-§3), asserted as SOURCE TEXT. jsdom sees
@@ -296,5 +298,68 @@ describe('route view transitions (v253 §4)', () => {
       expect(inBlock(`:root::view-transition-${part}(*)`), part).toEqual(['animation: none !important;']);
     }
     expect(keyframeList(MOTION).map(([name]) => name)).not.toContain('sb-route-spin');
+  });
+});
+
+/** The kinds a template sets statically on an sbAttention host. */
+function templateKinds(source: string): string[] {
+  return [...source.matchAll(/<[a-z][^>]*>/gs)]
+    .map(([tag]) => tag)
+    .filter((tag) => /(?<![\w-])sbAttention(?![\w-])/.test(tag))
+    .flatMap((tag) => [...tag.matchAll(/(?<![\w.[-])kind="([\w-]+)"|\[kind\]="'([\w-]+)'"/g)].map((m) => m[1] ?? m[2]));
+}
+
+/* Spec v253 §2.3: glow and collapse stay in _motion.scss; only the vocabulary glows. */
+describe('attention cues and the named exceptions (v253 §2.3)', () => {
+  const frames = Object.fromEntries(keyframeList(MOTION));
+  const animating = (property: string) => Object.keys(frames).filter((name) => frames[name].includes(`${property}:`));
+  const attRules = rules(MOTION).filter(({ selector }) => selector.includes('.att'));
+
+  it('animates box-shadow only in the halo keyframes and grid-template-rows only in the collapse ones', () => {
+    expect(animating('box-shadow').sort()).toEqual(GLOW_KEYFRAMES);
+    expect(animating('grid-template-rows').sort()).toEqual(COLLAPSE_KEYFRAMES);
+  });
+
+  it('no other stylesheet transitions box-shadow or grid-template-rows', () => {
+    /* Pre-v253 exception: the button's hover shadow (button.component.scss :host) transitions box-shadow. */
+    const offenders = allStyleSources()
+      .filter(({ name }) => name !== 'styles/_motion.scss' && name !== 'app/ui/button.component.scss')
+      .flatMap(({ name, source }) => styleRules(name, source)
+        .filter(({ body }) => /transition[\w-]*\s*:[^;]*(?:box-shadow|grid-template-rows)/.test(body))
+        .map(({ selector }) => `${name} ${selector}`));
+    expect(offenders).toEqual([]);
+  });
+
+  it('colours the rings with the four existing tokens, never --glow-accent', () => {
+    const colour = (cls: string) => bodiesFor(MOTION, cls).filter((body) => body.includes('--att-color:')).map((body) => body.split(' opacity')[0]).join(' ');
+    expect(['.att-new', '.att-filled'].map(colour)).toEqual(Array(2).fill('--att-color: var(--accent);'));
+    expect(['.att-tp1', '.att-tp2'].map(colour)).toEqual(Array(2).fill('--att-color: var(--pos);'));
+    expect(['.att-stop', '.att-gap', '.att-near'].map(colour)).toEqual(Array(3).fill('--att-color: var(--neg);'));
+    expect(['.att-expired', '.att-stale'].map(colour)).toEqual(Array(2).fill('--att-color: var(--warn);'));
+    expect(attRules.some(({ body }) => body.includes('--glow-accent'))).toBe(false);
+  });
+
+  it('draws steady rings 2px and inset, and never glows on hover', () => {
+    const shadows = attRules.flatMap(({ body }) => [...body.matchAll(/box-shadow:\s*([^;]+);/g)].map((m) => m[1]));
+    expect(shadows.length).toBeGreaterThan(0);
+    for (const value of shadows) expect(value.split(/,\s*(?=inset)/).every((layer) => /^inset .*2px/.test(layer)), value).toBe(true);
+    expect(attRules.filter(({ selector }) => selector.includes(':hover'))).toEqual([]);
+  });
+
+  it('runs the halo three times over --dur-glow, a static 2px ring under reduced motion', () => {
+    expect(bodiesFor(MOTION, '.att-halo:not(tr)')).toEqual(['animation: sb-att-halo var(--dur-glow) var(--ease-out) 3;']);
+    expect(bodiesFor(MOTION, 'tr.att-halo > td')).toEqual(['animation: sb-att-halo-cell var(--dur-glow) var(--ease-out) 3;']);
+    const block = reducedMotionBlock(MOTION);
+    for (const selector of [':root .att-halo:not(tr)', ':root tr.att-halo > td']) {
+      expect(bodiesFor(block, selector), selector).toEqual(['animation: none; box-shadow: inset 0 0 0 2px var(--att-color);']);
+    }
+  });
+
+  it('reads static kinds from a template, and every sbAttention kind is in the vocabulary', () => {
+    expect(templateKinds(`<tr sbAttention kind="stop"><li [sbAttention]="c" [kind]="'gap'"><p kind="x"><i sbAttention [kind]="k">`))
+      .toEqual(['stop', 'gap']);
+    const unknown = allSources().flatMap(({ name, source }) =>
+      templateKinds(source).filter((kind) => !(ATTENTION_KINDS as readonly string[]).includes(kind)).map((kind) => `${name}: ${kind}`));
+    expect(unknown).toEqual([]);
   });
 });
