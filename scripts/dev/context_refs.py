@@ -7,6 +7,8 @@ docs/claude/document-conventions.md, Context refs.
 from __future__ import annotations
 
 import re
+import subprocess
+from pathlib import Path
 from typing import Iterable, NamedTuple, Sequence
 
 REFS_HEADING = "## Context refs"
@@ -43,13 +45,6 @@ class Marks(NamedTuple):
     symbols: frozenset[tuple[str, str]]
 
 
-def _clean_path(raw: str) -> str:
-    path = raw.strip().replace("\\", "/")
-    if not path or "`" in path or path.startswith("+"):
-        raise RefsError(f"malformed path `{raw}`")
-    return path
-
-
 def parse_code_item(raw: str) -> CodeItem:
     """`path`, `path::Symbol`, `+path`, `+path::Symbol` or `path::+Symbol`."""
     text = raw.strip()
@@ -61,7 +56,7 @@ def parse_code_item(raw: str) -> CodeItem:
         raise RefsError(f"`{text}`: mark the file or the symbol, not both")
     if separator and not SYMBOL_RE.fullmatch(symbol):
         raise RefsError(f"malformed symbol in `{text}`")
-    return CodeItem(_clean_path(path), symbol if separator else None, new_file, new_symbol)
+    return CodeItem(normalise_path(path), symbol if separator else None, new_file, new_symbol)
 
 
 def _fence_step(line: str, open_mark: str | None) -> tuple[bool, str | None]:
@@ -196,3 +191,62 @@ def is_marked(item: CodeItem, marks: Marks) -> bool:
     parts = (item.symbol or "").split(".")
     names = (".".join(parts[:count]) for count in range(1, len(parts) + 1))
     return any((item.path, name) in marks.symbols for name in names)
+
+
+DENIED_FOLDERS = ("data", "logs")
+DENIED_FILES = ("scripts/ops/ssh-hetzner.sh",)
+
+
+def normalise_path(raw: str) -> str:
+    """A repo-relative path with `/` separators; RefsError when it could leave the root."""
+    path = raw.strip().replace("\\", "/")
+    parts = [part for part in path.split("/") if part not in ("", ".")]
+    if path.startswith("/") or ":" in path or ".." in parts:
+        raise RefsError(f"path `{raw}` is not relative to the checkout")
+    if not parts or "`" in path or path.startswith("+"):
+        raise RefsError(f"malformed path `{raw}`")
+    return "/".join(parts)
+
+
+def listed_files(root: Path) -> frozenset[str]:
+    """Files git tracks, plus untracked files it does not ignore."""
+    done = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        capture_output=True, check=False)
+    if done.returncode != 0:
+        raise RefsError(f"not a git checkout: {root}")
+    return frozenset(done.stdout.decode("utf-8", "replace").split("\0")) - {""}
+
+
+def _denied(rel: str) -> bool:
+    """Excluded by name: some of these files are tracked, so git alone does not exclude them."""
+    parts = rel.casefold().split("/")
+    return (parts[-1].startswith(".env") or (len(parts) > 1 and parts[0] in DENIED_FOLDERS)
+            or "/".join(parts) in DENIED_FILES)
+
+
+def safe_path(root: Path, rel: str, listed: frozenset[str]) -> Path:
+    """The resolved file of a ref; RefsError when it is not one a pack may read."""
+    name = normalise_path(rel)
+    if _denied(name):
+        raise RefsError(f"`{name}` is denied")
+    if name not in listed:
+        raise RefsError(f"`{name}` is not in the checkout")
+    base = root.resolve()
+    target = (base / name).resolve()
+    if not target.is_relative_to(base):
+        raise RefsError(f"`{name}` resolves outside the checkout")
+    inner = target.relative_to(base).as_posix()
+    if inner.casefold() != name.casefold() and (_denied(inner) or inner not in listed):
+        raise RefsError(f"`{name}` links to `{inner}`, which no pack may read")
+    if not target.is_file():
+        raise RefsError(f"`{name}` is missing on disk")
+    return target
+
+
+def decode(data: bytes) -> str:
+    """UTF-8 text without a leading BOM; RefsError for anything else."""
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise RefsError(f"not UTF-8 text (byte {exc.start})") from exc
