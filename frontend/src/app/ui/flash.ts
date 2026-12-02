@@ -1,7 +1,6 @@
-import { Directive, effect, ElementRef, inject, input, untracked } from '@angular/core';
+import { Directive, effect, ElementRef, inject, input } from '@angular/core';
 
 import { MotionStarts } from './motion/motion-starts';
-import { MotionService } from './motion/motion.service';
 
 /**
  * Flash a cell when its value actually changed.
@@ -17,18 +16,16 @@ import { MotionService } from './motion/motion.service';
  *     change, and Angular does plenty of them)
  *
  * The tint is --pos-soft / --neg-soft fading over 1.1s, with the text briefly
- * in --flash-up-text / --flash-down-text (styles/_motion.scss). Motion = Off
- * scales that duration to zero, and an animation that never runs never fires
- * animationend to take the class off again, so under Off this adds nothing.
- * Reduced keeps the flash: it is colour, not movement. Every flash it starts
- * is recorded in MotionStarts for the no-replay gate.
+ * in --flash-up-text / --flash-down-text (styles/_motion.scss). It runs
+ * whatever the OS motion setting: the tint is colour, not movement, so the
+ * reduced-motion block in styles/_motion.scss keeps it (spec v253 §1). Every
+ * flash it starts is recorded in MotionStarts for the no-replay gate.
  */
 @Directive({ selector: '[sbFlash]' })
 export class Flash {
   readonly sbFlash = input.required<number | null | undefined>();
 
   private readonly host = inject(ElementRef<HTMLElement>).nativeElement as HTMLElement;
-  private readonly motion = inject(MotionService);
   private readonly starts = inject(MotionStarts);
   private previous: number | null | undefined;
   private seen = false;
@@ -42,9 +39,6 @@ export class Flash {
       if (!this.seen) { this.seen = true; return; }
       if (next === prior) return;
       if (typeof next !== 'number' || typeof prior !== 'number') return;
-      // Read untracked: a mode change is not a value change and must not
-      // re-run this effect.
-      if (untracked(() => this.motion.mode()) === 'off') return;
 
       const cls = next > prior ? 'flash-up' : 'flash-down';
       this.host.classList.remove('flash-up', 'flash-down');
