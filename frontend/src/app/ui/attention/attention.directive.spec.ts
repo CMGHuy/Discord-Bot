@@ -138,4 +138,26 @@ describe('sbAttention (spec v253 §2.1-2.2)', () => {
     FakeIO.last.emit(true);
     expect(haloing()).toEqual([true]);
   });
+
+  it('registers an off-screen row for the count chip and drops it when it scrolls in', () => {
+    vi.stubGlobal('IntersectionObserver', FakeIO);
+    render((h) => h.cues.set([cue('stop', 'p1')]));
+    const svc = TestBed.inject(AttentionService);
+    FakeIO.last.emit(false);
+    expect(svc.offscreen().get('stop:p1')).toBe(hosts()[0]);
+    FakeIO.last.emit(true);
+    expect(svc.offscreen().size).toBe(0);
+    FakeIO.last.emit(false);
+    render((h) => h.cues.set([null]));
+    expect(svc.offscreen().size).toBe(0);
+  });
+
+  it('announces a cue once, even when it is drawn again', () => {
+    const svc = TestBed.inject(AttentionService);
+    const spoken: AttentionCue = { ...cue('gap', 'p1'), announce: 'AAPL gapped through stop', assertive: true };
+    render((h) => h.cues.set([spoken]));
+    render((h) => h.cues.set([null]));
+    render((h) => h.cues.set([spoken]));
+    expect(svc.assertiveMessage()).toBe('AAPL gapped through stop');
+  });
 });

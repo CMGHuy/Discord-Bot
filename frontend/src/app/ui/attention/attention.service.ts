@@ -2,10 +2,12 @@ import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Injectable, InjectionToken, Signal, computed, inject, signal } from '@angular/core';
 
 import { ATTENTION_PRIORITY, AttentionCue, PERSISTENT_KINDS, seenKey } from './attention';
+import { MotionService } from '../motion/motion.service';
 import { HaloQueue } from './halo-queue';
 
 export const SEEN_STORE_KEY = 'sb.attention.seen';
 export const SEEN_LIMIT = 500;
+export const ANNOUNCE_CLEAR_MS = 4000;
 export type SeenStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
 function browserStorage(): SeenStorage | null {
@@ -48,6 +50,7 @@ export class AttentionService {
     this.usable = raw !== undefined;
     this.firstRun = raw === null;
     this.keys.set(parseSeen(raw ?? null));
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.clearTimer));
     this.listen();
   }
 
@@ -82,6 +85,54 @@ export class AttentionService {
   releaseHalo(key: string, played: boolean): void {
     if (played) this.haloed.add(key);
     this.halos.release(key);
+  }
+
+  private readonly motion = inject(MotionService);
+  private readonly away = signal<ReadonlyMap<string, Element>>(new Map());
+  /** Persistent cues whose halo waits for their row to scroll in (spec §2.2). */
+  readonly offscreen: Signal<ReadonlyMap<string, Element>> = this.away.asReadonly();
+  private readonly announced = new Set<string>();
+  private readonly polite = signal('');
+  private readonly assertive = signal('');
+  readonly politeMessage: Signal<string> = this.polite.asReadonly();
+  readonly assertiveMessage: Signal<string> = this.assertive.asReadonly();
+  private clearTimer: ReturnType<typeof setTimeout> | undefined;
+
+  setOffscreen(key: string, el: Element | null): void {
+    const map = this.away();
+    if ((map.get(key) ?? null) === el) return;
+    const next = new Map(map);
+    if (el) next.set(key, el);
+    else next.delete(key);
+    this.away.set(next);
+  }
+
+  offscreenIn(scope: Element): number {
+    return this.waitingIn(scope).length;
+  }
+
+  jumpTo(scope: Element): void {
+    this.waitingIn(scope)[0]?.scrollIntoView?.({ block: 'center', behavior: this.motion.animate() ? 'smooth' : 'auto' });
+  }
+
+  /** Once per event per page load; stop and gap interrupt (spec §2.2). Batched until ANNOUNCE_CLEAR_MS of quiet. */
+  announce(cue: AttentionCue): void {
+    const key = seenKey(cue);
+    if (!cue.announce || !cue.id || this.announced.has(key)) return;
+    this.announced.add(key);
+    const text = cue.announce;
+    (cue.assertive ? this.assertive : this.polite).update((now) => (now ? `${now}. ${text}` : text));
+    clearTimeout(this.clearTimer);
+    this.clearTimer = setTimeout(() => {
+      this.polite.set('');
+      this.assertive.set('');
+    }, ANNOUNCE_CLEAR_MS);
+  }
+
+  private waitingIn(scope: Element): Element[] {
+    return [...this.away().values()]
+      .filter((el) => scope.contains(el))
+      .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
   }
 
   /** null when absent, undefined when storage is unusable. */

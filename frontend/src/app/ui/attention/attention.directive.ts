@@ -41,6 +41,7 @@ export class SbAttention {
     if (!next) return;
     this.shown = next;
     this.host.classList.add('att', `att-${next.kind}`, restOf(next.kind));
+    this.attention.announce(next);
     this.chip = this.host.ownerDocument.createElement('span');
     this.chip.className = 'att-chip';
     this.chip.textContent = next.chip;
@@ -53,8 +54,11 @@ export class SbAttention {
   private watch(cue: AttentionCue): void {
     const request = () => this.attention.requestHalo(cue, () => this.startHalo());
     if (typeof IntersectionObserver === 'undefined') return request();
+    const key = seenKey(cue);
     this.observer = new IntersectionObserver((entries) => {
-      if (entries[entries.length - 1].isIntersecting) request();
+      const visible = entries[entries.length - 1].isIntersecting;
+      this.attention.setOffscreen(key, visible || this.haloing ? null : this.host);
+      if (visible) request();
       else if (!this.haloing) this.attention.releaseHalo(seenKey(cue), false);
     });
     this.observer.observe(this.host);
@@ -92,6 +96,7 @@ export class SbAttention {
   private clear(): void {
     const old = this.shown;
     if (old) {
+      this.attention.setOffscreen(seenKey(old), null);
       this.host.classList.remove('att', `att-${old.kind}`, restOf(old.kind), 'att-halo');
       this.attention.releaseHalo(seenKey(old), this.haloing);
     }
