@@ -482,3 +482,18 @@ guide pipeline; `clipped` breadcrumb on `/calendar/:date` and guide pipeline at
 1024 and the log toolbar on `/system?tab=logs` at 820; `vcenter` on `/trades`
 and the partials runner-endings table; `baseline` on `/watchlist`,
 `/system?tab=logs`, Analytics benchmark and `/ui`.
+
+### Close-out panel, Part 2 (2026-12-02)
+
+Seats senior-engineer, staff-engineer and ux-designer, run in the controller
+session at the partner's request (no background agents), so **not independent
+reviews**. Diff `7e6000e7..2fdebc3b` plus the release commits. No BLOCKING.
+
+- ADVISORY (ux): the layout audit is not clean app-wide; see the follow-up list
+  above, including two touch targets under 44px that predate Part 2.
+- ADVISORY (ux): `/ui` after its fix is proven at 390 by the phone probe and a
+  navy audit; the graphite audit cell reported `rendered=false`.
+- ADVISORY (senior): the `sb-panel-header` divider applies to every use of the
+  header; a host that already rules itself must suppress it, as tuning does.
+- ADVISORY (staff): the phone bleed assumes the shell's 14px gutter; a page
+  that adds its own side padding must drop it on a phone, as `/ui` does.
