@@ -26,6 +26,7 @@ import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
+from typing import Callable
 
 MAX_LINES = 1500
 MAX_TASK_BYTES = 20_000  # decimal KB; about the p90 of v186-v194 (v196 spec)
@@ -233,8 +234,18 @@ def refs_problems(index: Path, head: str, resolve: bool) -> list[str]:
         refs = _context_refs()
     except Exception as exc:  # any defect in the leaf, a syntax error included
         return [f"context refs: not checked, cannot import context_refs: {exc}"]
-    problems = refs.check_grammar(head, ledger_ids(head))
-    return problems + (_resolution_problems(refs, index, head) if resolve else [])
+    problems = _guarded(lambda: refs.check_grammar(head, ledger_ids(head)))
+    if resolve:
+        problems += _guarded(lambda: _resolution_problems(refs, index, head))
+    return problems
+
+
+def _guarded(check: Callable[[], list[str]]) -> list[str]:
+    """`check`'s problems; a defect that raises in it is one problem, not a crash."""
+    try:
+        return check()
+    except Exception as exc:
+        return [f"context refs: check failed: {type(exc).__name__}: {exc}"]
 
 
 def lint(any_file: Path, resolve_refs: bool = False) -> list[str]:
