@@ -170,6 +170,7 @@ describe('ControlBar aligns fields on the bottom edge (v246 §A2)', () => {
   it('aligns the bar and both groups along the bottom edge, never their centres', () => {
     expect(rule('.bar')).toContain('align-items: flex-end');
     expect(CONTROL_BAR_CSS).toMatch(/\.filters,\s*\.scope \{[^}]*align-items: flex-end;/);
+    expect(ruleBody(CONTROL_BAR_CSS, '.scope')).toContain('align-items: last baseline'); // the scope line and Clear share one text line (v253 audit)
     expect(CONTROL_BAR_CSS).not.toMatch(/align-items:\s*center/);
   });
   it('makes Clear exactly one control tall, the box every field ends in', () => {

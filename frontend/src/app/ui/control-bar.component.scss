@@ -19,6 +19,11 @@
   gap: var(--space-10);
   min-width: 0;
 }
+/* The scope row holds a line of text beside a Clear button: they share a text
+   baseline (bottoms put the 17px line 5px under the 28px button's label). */
+.scope {
+  align-items: last baseline;
+}
 /* v246: one control tall, the box every field ends in. */
 /* v195 Phase 2: the same quiet control as sb-filter-bar's ghost
    "Clear all" -- secondary text, the raised step on hover, the accent
