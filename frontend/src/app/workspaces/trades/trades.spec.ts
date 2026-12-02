@@ -364,6 +364,10 @@ describe('Trades toolbar fields (v246 §A2)', () => {
   it('centres the Export CSV link on the control row: its box is one control tall', () => {
     expect(SOURCE_CSS).toMatch(/\.export-wrap\s*\{[^}]*min-height:\s*var\(--control-h\)/);
   });
+
+  it('bottom-aligns the Export CSV box in the toolbar row: its hint made the last baseline sit 4px off the chips (v253 audit)', () => {
+    expect(SOURCE_CSS).toMatch(/\.export-wrap\s*\{[^}]*align-self:\s*flex-end/);
+  });
 });
 
 /* -- R6-05 -- the count footer ------------------------------------------- */
