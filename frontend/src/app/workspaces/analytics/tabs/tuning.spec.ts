@@ -6,6 +6,7 @@ import { AnalyticsStrategies, TuneDefaults } from '../../../api/models';
 import { AnalyticsStore, GridRow, JobStatus, JobSummary, ProposalRow } from '../../../stores/analytics.store';
 import { PreferencesStore } from '../../../stores/preferences.store';
 import { installDialogPolyfill } from '../../../testing/dialog-polyfill';
+import { componentCss, ruleBody } from '../../../ui/testing/component-css';
 import { TuningTab } from './tuning';
 
 // ConfirmDialog is a real <dialog>; jsdom has no showModal()/close(). See the
@@ -293,5 +294,27 @@ describe('TuningTab', () => {
       grid: signal([gridRow()]), gridStrategy: signal('RSI'), gridDataSource: signal('alpaca'),
     }));
     expect(el.textContent).toContain('Grid results — RSI · training data: alpaca');
+  });
+});
+
+/* v252 §2.1: every sb-panel-header draws its own divider; the flush panels'
+ * header already has one on its host, and the flush body now has a phone
+ * gutter under these blocks' own 14px. */
+describe('flush panel headers and the v252 panel chrome', () => {
+  const css = componentCss('app/workspaces/analytics/tabs/tuning.ts');
+  const phone = [...css.matchAll(/@media \(max-width: 639px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join('\n');
+
+  it('draws one rule per flush header: the host keeps it, the inner header drops its rule and margin', () => {
+    expect(ruleBody(css, '.flush-head')).toContain('border-bottom: 1px solid var(--border);');
+    expect(ruleBody(css, ':host ::ng-deep .flush-head > header')).toBe('margin-bottom: 0; border-bottom: 0;');
+  });
+
+  it('runs the header rule and the log across the phone gutter, their text at 12px', () => {
+    expect(ruleBody(phone, '.flush-head, .log'))
+      .toBe('margin-inline: calc(-1 * var(--space-12)); padding-inline: var(--space-12);');
+  });
+
+  it('adds no 14px of its own to the phone gutter under the job line and the help text', () => {
+    expect(ruleBody(phone, '.jobhead, .flush-head ~ .section-help')).toBe('padding-inline: 0;');
   });
 });

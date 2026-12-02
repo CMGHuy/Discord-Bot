@@ -381,8 +381,9 @@ describe('sb-panel header: one height, one baseline (v179 §3.3, §3.4)', () => 
     expect(ruleIn(PANEL, '.body')).toContain('padding: var(--panel-pad)');
     expect(ruleIn(PANEL, '.panel-digest')).toContain('padding: var(--space-10) var(--panel-pad)');
     expect(ruleIn(PANEL, '.panel-problem')).toContain('padding: var(--space-10) var(--panel-pad)');
-    // Media blocks are excluded: v252 §2.1's phone bleed is the gutter's own 14px, not a padding.
-    expect(`${PANEL_SOURCE}\n${outsideMedia(PANEL)}`).not.toContain('var(--space-14)');
+    // One declaration is exempt: v252 §2.1's phone bleed is the gutter's own 14px, not a padding.
+    const unbled = PANEL.replace('margin-inline: calc(-1 * var(--space-14));', '');
+    expect(`${PANEL_SOURCE}\n${unbled}`).not.toContain('var(--space-14)');
   });
 
   it('puts the hint right beside the title, before the actions (v195 Phase 2)', () => {
