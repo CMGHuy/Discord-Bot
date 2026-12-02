@@ -69,7 +69,7 @@
   animation: none;
 }
 
-/* Motion = Off steadies the dot and the fill: styles/_motion.scss. */
+/* OS reduced motion snaps the fill (the dot's pulse is colour, so it stays): styles/_motion.scss. */
 
 .end {
   font-family: var(--font-mono);
