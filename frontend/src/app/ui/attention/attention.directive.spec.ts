@@ -1,0 +1,108 @@
+import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ATTENTION_KINDS, AttentionCue, AttentionKind, CHIP_TEXT } from './attention';
+import { HALO_MS, SbAttention } from './attention.directive';
+import { ATTENTION_STORAGE, AttentionService } from './attention.service';
+
+const cue = (kind: AttentionKind, id: string = kind): AttentionCue => ({ kind, id, chip: CHIP_TEXT[kind], announce: null, assertive: false });
+
+@Component({
+  imports: [SbAttention],
+  template: `
+    @for (c of cues(); track $index) { <div class="host" [sbAttention]="c">x</div> }
+    <table><tbody><tr [sbAttention]="row()"><td>a</td><td>b</td></tr></tbody></table>
+    <span class="kind-only" sbAttention [kind]="kind()"></span>`,
+})
+class Host {
+  readonly cues = signal<(AttentionCue | null)[]>([]);
+  readonly row = signal<AttentionCue | null>(null);
+  readonly kind = signal<AttentionKind | null>(null);
+}
+
+class FakeIO {
+  static last: FakeIO;
+  constructor(private readonly cb: (entries: { isIntersecting: boolean }[]) => void) { FakeIO.last = this; }
+  observe(): void {}
+  disconnect(): void {}
+  emit(isIntersecting: boolean): void { this.cb([{ isIntersecting }]); }
+}
+
+let fixture: ComponentFixture<Host>;
+const render = (patch: (h: Host) => void) => { patch(fixture.componentInstance); fixture.detectChanges(); };
+const el = () => fixture.nativeElement as HTMLElement;
+const hosts = () => [...el().querySelectorAll<HTMLElement>('.host')];
+const haloing = () => hosts().map((h) => h.classList.contains('att-halo'));
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  vi.stubGlobal('IntersectionObserver', undefined);
+  TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), { provide: ATTENTION_STORAGE, useValue: null }] });
+  fixture = TestBed.createComponent(Host);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('sbAttention (spec v253 §2.1-2.2)', () => {
+  it('gives each kind its class, its resting look and its chip', () => {
+    render((h) => h.cues.set(ATTENTION_KINDS.map((kind) => cue(kind))));
+    const rest: Record<string, string> = { new: 'att-dot', near: 'att-edge', stale: 'att-stale' };
+    hosts().forEach((h, i) => {
+      const kind = ATTENTION_KINDS[i];
+      expect(h.classList.contains('att') && h.classList.contains(`att-${kind}`), kind).toBe(true);
+      expect(h.classList.contains(rest[kind] ?? 'att-ring'), kind).toBe(true);
+      expect(h.querySelector(':scope > .att-chip')?.textContent, kind).toBe(CHIP_TEXT[kind]);
+    });
+  });
+
+  it('rings a table row and puts the chip in its first cell (Handoff 18)', () => {
+    render((h) => h.row.set(cue('stop', 'p1')));
+    const tr = el().querySelector('tr')!;
+    expect([tr.classList.contains('att-ring'), tr.querySelector('td:first-child > .att-chip')?.textContent]).toEqual([true, 'STOP']);
+    expect(tr.querySelector(':scope > .att-chip')).toBeNull();
+  });
+
+  it('draws a kind-only cue with its chip and no halo, and clears it', () => {
+    render((h) => h.kind.set('gap'));
+    const span = el().querySelector('.kind-only')!;
+    expect([span.className, span.textContent]).toEqual(['kind-only att att-gap att-ring', 'GAP']);
+    render((h) => h.kind.set(null));
+    expect([span.className, span.querySelector('.att-chip')]).toEqual(['kind-only', null]);
+  });
+
+  it('pulses a halo, rests after HALO_MS or the animation end, and never replays it', () => {
+    render((h) => h.cues.set([cue('new', 'a'), cue('stop', 'b')]));
+    expect(haloing()).toEqual([true, true]);
+    hosts()[1].dispatchEvent(Object.assign(new Event('animationend'), { animationName: 'sb-att-halo' }));
+    expect(haloing()).toEqual([true, false]);
+    vi.advanceTimersByTime(HALO_MS);
+    expect(haloing()).toEqual([false, false]);
+    expect(hosts()[0].classList.contains('att-dot')).toBe(true);
+    render((h) => h.cues.set([null, null]));
+    render((h) => h.cues.set([cue('new', 'a'), cue('stop', 'b')]));
+    expect(haloing()).toEqual([false, false]);
+    expect(TestBed.inject(AttentionService).hasHaloed(cue('new', 'a'))).toBe(true);
+  });
+
+  it('caps at three; a removed host ends clean and frees its slot by priority', () => {
+    render((h) => h.cues.set([cue('new', 'a'), cue('new', 'b'), cue('new', 'c'), cue('new', 'd'), cue('stop', 'e')]));
+    expect(haloing()).toEqual([true, true, true, false, false]);
+    render((h) => h.cues.set([null, cue('new', 'b'), cue('new', 'c'), cue('new', 'd'), cue('stop', 'e')]));
+    expect(hosts()[0].className).toBe('host');
+    expect(hosts()[0].querySelector('.att-chip')).toBeNull();
+    expect(haloing()).toEqual([false, true, true, false, true]);
+  });
+
+  it('waits off screen and starts when the row scrolls in', () => {
+    vi.stubGlobal('IntersectionObserver', FakeIO);
+    render((h) => h.cues.set([cue('stop', 'p1')]));
+    FakeIO.last.emit(false);
+    expect(haloing()).toEqual([false]);
+    FakeIO.last.emit(true);
+    expect(haloing()).toEqual([true]);
+  });
+});
