@@ -68,6 +68,8 @@ export class SbAttention {
   }
 
   private readonly onEnd = (event: Event) => {
+    const target = event.target as Element | null;
+    if (target?.closest('.att') !== this.host) return;
     if ((event as AnimationEvent).animationName?.startsWith('sb-att-halo')) this.endHalo();
   };
 

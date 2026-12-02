@@ -2,7 +2,7 @@ import { Component, provideZonelessChangeDetection, signal } from '@angular/core
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ATTENTION_KINDS, AttentionCue, AttentionKind, CHIP_TEXT } from './attention';
+import { ATTENTION_KINDS, AttentionCue, AttentionKind, CHIP_TEXT, PERSISTENT_KINDS } from './attention';
 import { HALO_MS, SbAttention } from './attention.directive';
 import { ATTENTION_STORAGE, AttentionService } from './attention.service';
 
@@ -13,12 +13,15 @@ const cue = (kind: AttentionKind, id: string = kind): AttentionCue => ({ kind, i
   template: `
     @for (c of cues(); track $index) { <div class="host" [sbAttention]="c">x</div> }
     <table><tbody><tr [sbAttention]="row()"><td>a</td><td>b</td></tr></tbody></table>
+    <div class="outer" [sbAttention]="outer()"><div class="inner" [sbAttention]="inner()">i</div></div>
     <span class="kind-only" sbAttention [kind]="kind()"></span>`,
 })
 class Host {
   readonly cues = signal<(AttentionCue | null)[]>([]);
   readonly row = signal<AttentionCue | null>(null);
   readonly kind = signal<AttentionKind | null>(null);
+  readonly outer = signal<AttentionCue | null>(null);
+  readonly inner = signal<AttentionCue | null>(null);
 }
 
 class FakeIO {
@@ -57,6 +60,36 @@ describe('sbAttention (spec v253 §2.1-2.2)', () => {
       expect(h.classList.contains(rest[kind] ?? 'att-ring'), kind).toBe(true);
       expect(h.querySelector(':scope > .att-chip')?.textContent, kind).toBe(CHIP_TEXT[kind]);
     });
+  });
+
+  it('halos persistent kinds only: the first three, never near, stale or a kind-only cue', () => {
+    render((h) => { h.cues.set(ATTENTION_KINDS.map((kind) => cue(kind))); h.kind.set('gap'); });
+    const persistent = ATTENTION_KINDS.map((kind) => PERSISTENT_KINDS.has(kind));
+    expect(haloing()).toEqual(persistent.map((p, i) => p && i < 3));
+    expect(el().querySelector('.kind-only')!.classList.contains('att-halo')).toBe(false);
+  });
+
+  it('never queues near or stale for a halo, even with an id', () => {
+    render((h) => h.cues.set([cue('near', 'n1'), cue('stale', 's1')]));
+    expect(haloing()).toEqual([false, false]);
+    vi.advanceTimersByTime(HALO_MS);
+    expect(TestBed.inject(AttentionService).hasHaloed(cue('near', 'n1'))).toBe(false);
+  });
+
+  it('ignores an animationend bubbling from a nested host', () => {
+    render((h) => { h.outer.set(cue('stop', 'o')); h.inner.set(cue('stop', 'i')); });
+    const outer = el().querySelector<HTMLElement>('.outer')!;
+    const inner = el().querySelector<HTMLElement>('.inner')!;
+    expect([outer.classList.contains('att-halo'), inner.classList.contains('att-halo')]).toEqual([true, true]);
+    inner.dispatchEvent(Object.assign(new Event('animationend', { bubbles: true }), { animationName: 'sb-att-halo' }));
+    expect([outer.classList.contains('att-halo'), inner.classList.contains('att-halo')]).toEqual([true, false]);
+  });
+
+  it('ends a row halo when a cell animation bubbles up', () => {
+    render((h) => h.row.set(cue('stop', 'p1')));
+    const tr = el().querySelector('tr')!;
+    tr.querySelector('td')!.dispatchEvent(Object.assign(new Event('animationend', { bubbles: true }), { animationName: 'sb-att-halo-cell' }));
+    expect(tr.classList.contains('att-halo')).toBe(false);
   });
 
   it('rings a table row and puts the chip in its first cell (Handoff 18)', () => {
