@@ -14,13 +14,14 @@
   outline-offset: 2px;
 }
 /* The identifier above the label is another target. Give the leg its own
-   space on touch layouts so the two controls do not share a hit area. */
+   space on touch layouts so the two controls do not share a hit area.
+   The text sits on the box's bottom edge (no block padding): a padded
+   bottom put the cell's ink 2px above the middle of the row (v253 audit). */
 @include touch {
   .name {
     display: inline-flex;
     align-items: flex-end;
     min-width: var(--hit-min);
     min-height: var(--control-h);
-    padding-block-end: var(--space-4);
   }
 }
