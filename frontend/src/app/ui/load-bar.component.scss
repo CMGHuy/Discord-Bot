@@ -1,0 +1,18 @@
+:host {
+  display: block;
+  position: relative;
+  height: 3px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* A third of the track, swept from off the left edge to off the right
+   (sb-load-bar in styles/_motion.scss); the drop-shadow is the soft glow. */
+.seg {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 35%;
+  background: var(--accent);
+  filter: drop-shadow(0 0 3px var(--accent));
+  animation: sb-load-bar 1.2s var(--ease-out) infinite;
+}
