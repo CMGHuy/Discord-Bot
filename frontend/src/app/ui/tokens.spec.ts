@@ -654,13 +654,12 @@ describe('v167 §3: the tier-3 component tokens', () => {
 });
 
 /**
- * v168 §1: every duration is a calc() over --motion-scale, so one declaration
- * in styles/_motion.scss ([data-motion=off] { --motion-scale: 0; }) zeroes them
- * all. The scale's default and every new v168 token sit INSIDE v167's tier-3
+ * v168 §1: every duration is a calc() over --motion-scale, a constant 1 since
+ * v253 (nothing in styles/_motion.scss sets it to 0 any more). The scale's
+ * default and every new v168 token sit INSIDE v167's tier-3
  * block (spec v168 amendment 9): dump_tokens.py and resolve-token.ts read
  * every top-level :root, and _motion.scss is outside both, so the default must
- * live here. Reduced is not a multiplier (spec §1): the scale is only ever 1
- * or 0.
+ * live here. Reduced is not a multiplier (spec §1): the scale is only ever 1.
  */
 describe('v168 §1: motion tokens', () => {
   const declared = (source: string, name: string) =>

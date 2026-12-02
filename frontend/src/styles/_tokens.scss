@@ -383,7 +383,7 @@
      one of the four tier-3 radius targets, and primitives.spec.ts fails a
      raw px radius or either old name anywhere outside styles/. */
 
-/* Still read through --motion-scale, a constant 1; spec v253 §1.1 step 4 makes these plain values. */
+  /* Still read through --motion-scale, a constant 1; spec v253 §1.1 step 4 makes these plain values. */
   --dur-instant: calc(90ms * var(--motion-scale));
   --dur-ui: calc(120ms * var(--motion-scale));
   --dur-base: calc(160ms * var(--motion-scale));
