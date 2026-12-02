@@ -1,8 +1,7 @@
-"""Lint an implementation plan in one call -- replaces the ad-hoc validation
-scripts plan writers used to improvise (see docs/claude/skills-tools.md,
-Plan writing).
+"""Lint an implementation plan in one call -- replaces the ad-hoc validation scripts
+plan writers used to improvise (see docs/claude/skills-tools.md, Plan writing).
 
-    python scripts/dev/plan_lint.py docs/superpowers/plans/<any file of the plan>
+    python scripts/dev/plan_lint.py [--resolve-refs] docs/superpowers/plans/<any file of the plan>
 
 Checks the whole plan (a split plan's index and every part):
   * header: **Bump:**, **Edge:** (one of the four classes), **Spec:**
@@ -14,19 +13,26 @@ Checks the whole plan (a split plan's index and every part):
     the next task, a `# `/`## ` heading outside a code fence, or end of its file)
   * every `Modify:` path exists (tracked or on disk) or is created by an earlier task
   * no leftover heredoc delimiter, no TBD / "similar to Task" placeholders
+  * plans above v258: the `## Context refs` grammar; with --resolve-refs also that
+    its paths, Python symbols and spec headings exist (once, when the index returns)
 
 Prints one line per problem and a verdict; exit code 1 when anything failed.
 """
 from __future__ import annotations
 
+import importlib
 import re
 import subprocess
 import sys
 from pathlib import Path
+from types import ModuleType
 
 MAX_LINES = 1500
 MAX_TASK_BYTES = 20_000  # decimal KB; about the p90 of v186-v194 (v196 spec)
 CAPS_FROM = 196          # the task-size cap applies to plans above this; no cap on task count
+REFS_ABOVE = 258         # the Context refs checks apply to plans above this
+RESOLVE_FLAG = "--resolve-refs"
+SPEC_LINK_RE = re.compile(r"^\*\*Spec:\*\*[^\n]*?\]\(([^)#\s]+)", re.M)
 EDGES = ("expectancy", "harvest", "volume", "none (integrity)")
 MODEL_TIERS = ("haiku", "sonnet", "opus")
 TASK_RE = re.compile(r"^### Task ([A-Za-z0-9-]+)")
@@ -189,7 +195,49 @@ def check_ledger(ledger: list[str], tasks: list[str]) -> list[str]:
     return problems
 
 
-def lint(any_file: Path) -> list[str]:
+def _context_refs() -> ModuleType:
+    """Imported here, not at the top: a broken leaf must not stop the other checks."""
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    return importlib.import_module("context_refs")
+
+
+def _checkout(index: Path) -> Path:
+    """The root of the checkout holding the index, or its folder when git knows none."""
+    folder = index.resolve().parent
+    done = subprocess.run(["git", "-C", str(folder), "rev-parse", "--show-toplevel"],
+                          capture_output=True, text=True, encoding="utf-8", check=False)
+    return Path(done.stdout.strip()) if done.returncode == 0 else folder
+
+
+def _resolution_problems(refs: ModuleType, index: Path, head: str) -> list[str]:
+    rows, _ = refs.parse_refs(head)
+    link = SPEC_LINK_RE.search(head)
+    problems = []
+    try:
+        spec_text = (index.resolve().parent / link[1]).read_text(encoding="utf-8") if link else None
+    except (OSError, UnicodeDecodeError):
+        spec_text = None
+    if spec_text is None:
+        problems = ["context refs: the spec named in **Spec:** cannot be read"]
+        rows = [row._replace(spec=()) for row in rows]
+    return problems + refs.check_resolution(rows, _checkout(index), spec_text or "")
+
+
+def refs_problems(index: Path, head: str, resolve: bool) -> list[str]:
+    """Context refs problems: grammar always, existence only with `resolve`."""
+    if plan_number([index]) <= REFS_ABOVE:
+        return []
+    try:
+        refs = _context_refs()
+    except Exception as exc:  # any defect in the leaf, a syntax error included
+        return [f"context refs: not checked, cannot import context_refs: {exc}"]
+    problems = refs.check_grammar(head, ledger_ids(head))
+    return problems + (_resolution_problems(refs, index, head) if resolve else [])
+
+
+def lint(any_file: Path, resolve_refs: bool = False) -> list[str]:
     files = plan_files(any_file)
     head = files[0].read_text(encoding="utf-8")
     ctx = {"tasks": [], "created": set(), "tracked": tracked_paths(),
@@ -199,17 +247,20 @@ def lint(any_file: Path) -> list[str]:
     for path in files:
         problems += scan_file(path, ctx)
     problems += check_ledger(ledger_ids(head), ctx["tasks"])
+    problems += refs_problems(files[0], head, resolve_refs)
     return problems
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 2 or not Path(argv[1]).is_file():
+    args = [arg for arg in argv[1:] if arg != RESOLVE_FLAG]
+    if len(args) != 1 or not Path(args[0]).is_file():
         print(__doc__.strip().splitlines()[3].strip())
         return 2
-    problems = lint(Path(argv[1]))
+    plan = Path(args[0])
+    problems = lint(plan, resolve_refs=RESOLVE_FLAG in argv[1:])
     for p in problems:
         print(f"  {p}")
-    files = plan_files(Path(argv[1]))
+    files = plan_files(plan)
     verdict = "FAIL" if problems else "PASS"
     print(f"PLAN LINT: {verdict}  {len(files)} file(s), {len(problems)} problem(s)")
     return 1 if problems else 0
