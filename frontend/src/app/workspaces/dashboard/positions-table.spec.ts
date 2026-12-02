@@ -10,19 +10,38 @@ import { patchState } from '@ngrx/signals';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EventName, EventStream } from '../../api/event-stream';
+import { TradeRow } from '../../api/models';
+import { LiveValuesStore } from '../../stores/live-values.store';
+import { FakeLiveValues } from '../../testing/fake-live-values';
 import { TradesStore } from '../../stores/trades.store';
+import { CLOCK } from '../../ui/clock';
+import { ATTENTION_STORAGE, AttentionService } from '../../ui/attention/attention.service';
 import { componentCss } from '../../ui/testing/component-css';
 import { TRADE_EVENT_DEBOUNCE_MS } from '../../stores/trade-events';
 import { PositionsTable, POSITION_TABS } from './positions-table';
 import { tradeColumns } from '../trades/trades.columns';
+
+const NOW = Date.parse('2026-11-27T15:00:00Z');
+/** The seen-store; `raw = null` makes the next mount a first run. */
+const seenStore = { raw: '[]' as string | null,
+  getItem(): string | null { return this.raw; }, setItem(_k: string, v: string) { this.raw = v; } };
+const trade = (o: Partial<TradeRow> = {}) => ({
+  id: 'p1', origin: 'plan', status: 'ACTIVE', ticker: 'AAPL', direction: 'bullish', entry: 100, stop_loss: 96,
+  risk_stop: 96, current_price: 105, current_price_stale: false, price_as_of: new Date(NOW - 5000).toISOString(),
+  exit_price: null, leg_index: 0, leg_total: 1, close_reason: null, ...o,
+}) as TradeRow;
 
 describe('positions table', () => {
   let setQuery: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     setQuery = vi.fn();
+    seenStore.raw = '[]';
     TestBed.configureTestingModule({
       providers: [
+        { provide: ATTENTION_STORAGE, useValue: seenStore },
+        { provide: LiveValuesStore, useClass: FakeLiveValues },
+        { provide: CLOCK, useValue: signal(NOW) },
         provideZonelessChangeDetection(),
         provideRouter([]),
         provideHttpClient(),
@@ -48,6 +67,42 @@ describe('positions table', () => {
     f.detectChanges();
     return f;
   }
+
+  /** The Open tab answers with `items`. */
+  function answer(f: ReturnType<typeof mount>, items: TradeRow[]): HTMLElement {
+    const store = f.debugElement.injector.get(TradesStore) as unknown as Parameters<typeof patchState>[0];
+    patchState(store, { data: { items, total: items.length, page: 1, per_page: 10 } as never,
+      dataQuery: { status: 'ACTIVE', page: 1, per_page: 10 }, loading: false });
+    f.detectChanges();
+    return f.nativeElement as HTMLElement;
+  }
+  const cued = { columns: [{ key: 'ticker', header: 'Ticker' }], visibleFor: () => ['ticker'] };
+
+  it('rings an unseen fill and drops it once the fill is seen (V253-14)', () => {
+    const f = mount(cued);
+    const el = answer(f, [trade()]);
+    expect(el.querySelector('tbody tr.row')!.classList).toContain('att-filled');
+    expect(el.querySelector('tbody .att-chip')!.textContent).toBe('FILLED');
+    TestBed.inject(AttentionService).markSeen({ kind: 'filled', id: 'p1', chip: 'FILLED', announce: null, assertive: false });
+    f.detectChanges();
+    expect(el.querySelector('tbody tr.row')!.classList).not.toContain('att');
+  });
+
+  it('on a first run the first answer is history, unspoken; a fill on refresh is news (V253-14)', () => {
+    seenStore.raw = null;
+    const f = mount(cued);
+    let el = answer(f, [trade()]);
+    expect(el.querySelectorAll('tbody .att').length).toBe(0);
+    expect(TestBed.inject(AttentionService).politeMessage()).toBe('');
+    el = answer(f, [trade(), trade({ id: 'p2', ticker: 'MSFT' })]);
+    const rows = el.querySelectorAll('tbody tr.row');
+    expect([rows[0].classList.contains('att'), rows[1].classList.contains('att-filled')]).toEqual([false, true]);
+  });
+
+  it('cueFor reads the dashboard price window: near stop at 0.25R (V253-14)', () => {
+    const f = mount(cued);
+    expect(f.componentInstance.cueFor(trade({ current_price: 97 }))?.kind).toBe('near');
+  });
 
   /** Clicks the tab strip button for `id`, by its fixed POSITION_TABS index --
    *  the rendered label carries a live count too, so an id lookup is more
