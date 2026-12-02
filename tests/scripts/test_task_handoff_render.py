@@ -119,6 +119,14 @@ def test_render_handoff_has_the_contract_layout():
     assert section.rstrip("\n") in text
 
 
+def test_render_handoff_puts_the_given_code_in_the_code_section():
+    section = task_handoff.task_section(PART, "V198-1")
+    items = task_handoff.derive_deliverables(section, "V198-1")
+    text = task_handoff.render_handoff(section, items, "- env line\n")
+    filled = task_handoff.render_handoff(section, items, "- env line\n", "excerpt\n")
+    assert filled == text.removesuffix(f"{task_handoff.CODE_SLOT}\n") + "excerpt\n"
+
+
 def test_render_rejects_text_without_a_task_heading():
     with pytest.raises(task_handoff.HandoffError):
         task_handoff.render_handoff("no heading\n", [], "")

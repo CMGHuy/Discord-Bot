@@ -15,6 +15,7 @@ import argparse
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
@@ -28,6 +29,10 @@ SECTIONS = ("Task", "Deliverables", "Environment", "Preflight", "Code")
 PREFLIGHT_SLOT = "<!-- task-brief: fill Preflight -->"
 CODE_SLOT = "<!-- task-brief: fill Code -->"
 CODE_LINE = "- Code starts at line {n}"
+CONTEXT_PACK = Path(__file__).resolve().parent / "context_pack.py"  # run, never imported
+CTX_TIMEOUT_S = 30
+CTX_REASON_MAX = 200
+CTX_REASON_PREFIX = "context_pack:"    # how it starts its one-line reason on stderr
 REPORT_PREFIX = "DELIVERABLES:"
 IMPLEMENTER_STATES = ("done", "deviated")
 REVIEWER_STATES = ("done", "missing", "different")
@@ -303,8 +308,9 @@ def _head(task_id: str, bodies: dict[str, str]) -> str:
     return "\n\n".join([f"# Handoff: Task {task_id}", *blocks])
 
 
-def render_handoff(task_text: str, deliverables: list[Deliverable], environment: str) -> str:
-    """The handoff file: heading, then the SECTIONS in order; slots left for /task-brief."""
+def render_handoff(task_text: str, deliverables: list[Deliverable], environment: str,
+                   code: str = CODE_SLOT) -> str:
+    """The handoff file: heading, then the SECTIONS in order; Preflight left for /task-brief."""
     heading = _TASK_HEADING_RE.match(task_text)
     if not heading:
         raise HandoffError("task text does not start with a `### Task <id>:` heading")
@@ -317,7 +323,7 @@ def render_handoff(task_text: str, deliverables: list[Deliverable], environment:
     # The head's line count, then a blank line, then the heading itself.
     code_line = _head(heading.group(1), bodies).count("\n") + 1 + 2
     bodies["Environment"] = _with_code_line(environment, code_line)
-    return _head(heading.group(1), bodies) + "\n\n" + _block("Code", CODE_SLOT) + "\n"
+    return _head(heading.group(1), bodies) + "\n\n" + _block("Code", code.strip("\n")) + "\n"
 
 
 def handoff_path(main_root: Path, plan: Path, task_id: str) -> Path:
@@ -368,6 +374,71 @@ def _refuse_filled(target: Path) -> None:
         return
     if not slot_open(target.read_text(encoding="utf-8"), "Preflight", PREFLIGHT_SLOT):
         raise HandoffError(f"{target} is already filled by /task-brief; delete it to regenerate")
+
+
+def _last_line(data: bytes) -> str:
+    lines = [line.strip() for line in data.decode("utf-8", "replace").splitlines() if line.strip()]
+    return lines[-1] if lines else ""
+
+
+def _one_line(reason: str) -> str:
+    """Printable on any console: one ASCII line, bounded."""
+    flat = " ".join(reason.split())
+    return flat.encode("ascii", "backslashreplace").decode("ascii")[:CTX_REASON_MAX]
+
+
+def _exit_reason(returncode: int, line: str) -> str:
+    """context_pack's own one-line reason; the exit code and whatever else it wrote otherwise."""
+    reason = line.removeprefix(CTX_REASON_PREFIX).strip()
+    if reason and line.startswith(CTX_REASON_PREFIX):
+        return reason
+    return f"context_pack exit {returncode}" + (f": {reason}" if reason else "")
+
+
+def _run_context_pack(index: Path, task_id: str, worktree: Path) -> tuple[int, bytes, bytes]:
+    """(exit code, stdout, stderr). Files, not pipes: a grandchild cannot outlast the timeout."""
+    command = [sys.executable, str(CONTEXT_PACK), "task", str(index), task_id, "--root", str(worktree)]
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        done = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
+                              timeout=CTX_TIMEOUT_S, check=False)
+        out.seek(0)
+        err.seek(0)
+        return done.returncode, out.read(), err.read()
+
+
+def _breaks_sections(body: str) -> bool:
+    """An unfenced `## ` line or an unclosed fence would end or swallow the Code section."""
+    lines = _lines(body)
+    fenced, unclosed = _scan_fences(lines)
+    return unclosed or any(line.startswith("## ") and not inside for line, inside in zip(lines, fenced))
+
+
+def _checked_body(returncode: int, out: bytes, err: bytes) -> tuple[str, str]:
+    """(excerpts, "") when the output can be used, else ("", reason)."""
+    if returncode != 0:
+        return "", _exit_reason(returncode, _last_line(err))
+    try:
+        body = "\n".join(_lines(out.decode("utf-8"))).strip("\n")
+    except UnicodeDecodeError:
+        return "", "context_pack output is not UTF-8"
+    if not body.strip():
+        return "", "context_pack printed nothing"
+    if _breaks_sections(body):
+        return "", "context_pack output would break the handoff's sections"
+    return body, ""
+
+
+def code_body(index: Path, task_id: str, worktree: Path) -> tuple[str, str]:
+    """(Code body, "") from context_pack.py, or (CODE_SLOT, one-line reason) on any failure."""
+    if not CONTEXT_PACK.is_file():
+        return CODE_SLOT, f"{CONTEXT_PACK.name} is missing"
+    try:
+        body, reason = _checked_body(*_run_context_pack(index, task_id, worktree))
+    except subprocess.TimeoutExpired:
+        body, reason = "", f"context_pack timed out after {CTX_TIMEOUT_S} s"
+    except OSError as exc:
+        body, reason = "", f"context_pack did not start: {exc}"
+    return body or CODE_SLOT, _one_line(reason)
 
 
 def build_handoff(plan: Path, task_id: str, worktree: Path, attribution: str) -> Path:
