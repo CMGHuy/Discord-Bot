@@ -1,8 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { TradeRow } from '../../api/models';
 import { ConnectionStore } from '../../stores/connection.store';
+import { AttentionService } from '../../ui/attention/attention.service';
+import { markOpened } from '../../ui/attention/row-cue';
 import { CLOCK } from '../../ui/clock';
 import { ABSENT, dateTime, elapsedHours, held, money, num, pct, text } from '../../ui/format';
 import { Hint } from '../../ui/hint';
@@ -163,6 +165,12 @@ export class TradeDrawer {
 
   private readonly connection = inject(ConnectionStore);
   private readonly now = inject(CLOCK);
+  private readonly attention = inject(AttentionService);
+
+  constructor() {
+    // v253 §2.2: the drawer is an open (positions table, activity feed, a ?trade= link).
+    effect(() => markOpened(this.attention, this.row()));
+  }
 
   protected readonly paperMarker = PAPER_MARKER;
   protected readonly paperHint = PAPER_HINT;
