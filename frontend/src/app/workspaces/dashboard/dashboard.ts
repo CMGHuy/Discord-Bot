@@ -257,7 +257,7 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
       [loading]="async().loading"
       [error]="async().error"
       [empty]="false"
-      [staleAsOf]="async().staleAsOf"
+      [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
       emptyReason="measured-zero"
       emptyTitle="No open positions"
       shape="tiles" [size]="{ n: 6 }"
@@ -653,7 +653,7 @@ export class Dashboard {
   /** Zero open positions is a RESULT (the scan found nothing qualifying in
    *  this scope), not missing data -- measured-zero, not no-data-yet. */
   protected readonly async = computed(() =>
-    asyncInputs(this.store, { isEmpty: (data) => data.open_trades === 0 }),
+    asyncInputs(this.store, { isEmpty: (data) => data.open_trades === 0, priceTime: (data) => data.market_meta?.as_of ?? null }),
   );
 
   /** A polite summary for the workspace's one live region — null while there

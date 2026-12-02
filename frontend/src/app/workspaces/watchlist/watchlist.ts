@@ -289,7 +289,7 @@ export const WATCHLIST_OLD_PRINT_HINT =
             [loading]="async().loading"
             [error]="async().error"
             [empty]="async().empty"
-            [staleAsOf]="async().staleAsOf"
+            [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
             emptyReason="no-data-yet"
             emptyTitle="No tickers on the watchlist"
             emptyHint="Add a ticker to start scanning."

@@ -63,7 +63,7 @@ const EMPTY_STATES: Record<string, EmptyState> = {
     <sb-tab-bar [tabs]="tabs()" [active]="active()" (activeChange)="choose($event)" />
 
     <sb-async [loading]="async().loading" [error]="async().error" [empty]="false"
-              [staleAsOf]="async().staleAsOf"
+              [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
               emptyReason="measured-zero" emptyTitle="Open positions"
               shape="table" [size]="{ rows: 3, cols: 5 }"
               (retry)="trades.load()">
@@ -143,7 +143,7 @@ export class PositionsTable {
   protected readonly async = computed(() => asyncInputs(
     { data: () => this.trades.empty() || this.otherTab() ? null : this.trades.rows(),
       loading: this.trades.loading, error: this.trades.error },
-    { isEmpty: () => false },
+    { isEmpty: () => false, priceTime: () => this.trades.pricesAsOf() },
   ));
   protected readonly visible = computed(() => this.visibleFor()(this.active()));
   protected readonly emptyState = computed(() => EMPTY_STATES[this.active()] ?? null);

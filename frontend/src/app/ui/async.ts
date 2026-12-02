@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output } f
 
 import { FreshRequestService } from '../api/fresh-request.service';
 import { EmptyStateComponent } from './empty-state';
+import { Spinner } from './spinner';
 import { LoadBar } from './load-bar';
 
 /** Which empty this is. Not optional -- see the class comment. */
@@ -104,8 +105,8 @@ export function barWidth(col: number): string {
 @Component({
   selector: 'sb-async',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyStateComponent, LoadBar],
-  host: { '[attr.aria-busy]': 'loading() ? "true" : null' },
+  imports: [EmptyStateComponent, LoadBar, Spinner],
+  host: { '[attr.aria-busy]': 'loading() || refreshing() ? "true" : null' },
   template: `
     <!-- One region per sb-async, and therefore one per fetch-backed surface.
          Per-CELL live regions on a push-driven UI announce continuously,
@@ -145,10 +146,21 @@ export function barWidth(col: number): string {
       <!-- v195 Phase 2: the one empty style, reason included. -->
       <sb-empty-state [title]="emptyTitle()" [hint]="emptyHint()" [reason]="emptyReason()" />
     } @else {
-      @if (staleAsOf(); as at) {
-        <span class="stale-badge">as of {{ at }}</span>
+      @if (refreshing() || stale()) {
+        <p class="refresh-chip" [class.stale]="stale()">
+          @if (refreshing()) {
+            <sb-spinner aria-hidden="true" label="Updating" />
+          }
+          <span class="refresh-text">{{ chipText() }}</span>
+        </p>
       }
-      <div class="content" [class.stale]="staleAsOf() !== null">
+      @if (stale()) {
+        <div class="retry-bar" role="alert">
+          <p class="retry-text">Refresh failed. Showing the last data.</p>
+          <button class="retry" type="button" (click)="onRetry()">Retry</button>
+        </div>
+      }
+      <div class="content" [class.stale]="stale()">
         <ng-content />
       </div>
     }
@@ -163,8 +175,16 @@ export class Async {
   readonly emptyReason = input.required<AsyncEmptyReason>();
   readonly emptyTitle = input.required<string>();
   readonly emptyHint = input<string | undefined>(undefined);
-  /** 'HH:MM', or null when the data is fresh. */
-  readonly staleAsOf = input<string | null>(null);
+  /** v253 §3: refresh in place — asyncInputs().refreshing / .stale / .asOf (price time). */
+  readonly refreshing = input(false);
+  readonly stale = input(false);
+  readonly asOf = input<string | null>(null);
+
+  protected readonly chipText = computed(() => {
+    const at = this.asOf();
+    if (at) return `as of ${at}`;
+    return this.refreshing() ? 'updating' : 'not updated';
+  });
   /** The placeholder's outline while loading (v168 §3 #4). Required since
    *  v253 §3: a call site says what it is loading, so no page inherits a
    *  table skeleton over a chart. */
@@ -209,7 +229,18 @@ export interface AsyncInputs {
   loading: boolean;
   error: string | null;
   empty: boolean;
-  staleAsOf: string | null;
+  refreshing: boolean; // a load in flight over data on screen
+  stale: boolean; // the last load failed over data on screen
+  asOf: string | null; // the payload's price time, local HH:MM:SS
+}
+
+/** An ISO instant as local `HH:MM:SS`, or null when absent or unparseable (v253 §3). */
+export function priceClock(iso: string | null): string | null {
+  if (!iso) return null;
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return null;
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${two(at.getHours())}:${two(at.getMinutes())}:${two(at.getSeconds())}`;
 }
 
 /**
@@ -221,34 +252,28 @@ export interface AsyncInputs {
  * Binding [error]="store.error()" straight through would break that on every
  * screen at once, so the mapping lives here and every call site uses it.
  *
- *   nothing on screen + error   -> error   ("there is nothing to show, and why")
- *   data on screen    + error   -> stale   ("these numbers stopped updating")
- *   nothing on screen + loading -> loading (skeleton)
- *   data on screen    + loading -> neither (a background refresh must not blank
- *                                           a screen the reader is reading)
+ *   nothing on screen + error   -> error      ("there is nothing to show, and why")
+ *   data on screen    + error   -> stale      ("these numbers stopped updating": data stays, Retry bar)
+ *   nothing on screen + loading -> loading    (skeleton under the top bar)
+ *   data on screen    + loading -> refreshing (data stays; a 12px spinner and the chip)
+ * asOf is the payload's PRICE time (opts.priceTime), never the fetch time.
  */
 export function asyncInputs<T>(
   source: AsyncSource<T>,
-  opts: { isEmpty: (data: T) => boolean; now?: () => Date },
+  opts: { isEmpty: (data: T) => boolean; priceTime?: (data: T) => string | null },
 ): AsyncInputs {
   const data = source.data();
   const error = source.error();
-  const has = data !== null;
-
-  if (!has) {
-    return {
-      loading: source.loading(),
-      error: source.loading() ? null : error,
-      empty: false,
-      staleAsOf: null,
-    };
+  const loading = source.loading();
+  if (data === null) {
+    return { loading, error: loading ? null : error, empty: false, refreshing: false, stale: false, asOf: null };
   }
-
-  const clock = opts.now ?? (() => new Date());
-  const stamp = clock();
-  const staleAsOf = error
-    ? `${String(stamp.getHours()).padStart(2, '0')}:${String(stamp.getMinutes()).padStart(2, '0')}`
-    : null;
-
-  return { loading: false, error: null, empty: opts.isEmpty(data), staleAsOf };
+  return {
+    loading: false,
+    error: null,
+    empty: opts.isEmpty(data),
+    refreshing: loading,
+    stale: error !== null,
+    asOf: priceClock(opts.priceTime?.(data) ?? null),
+  };
 }

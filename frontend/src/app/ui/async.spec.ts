@@ -5,8 +5,8 @@ import { Component, provideZonelessChangeDetection } from '@angular/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { FreshRequestService } from '../api/fresh-request.service';
-import { asyncInputs, Async, BAR_WIDTHS, barWidth, skeletonGrid, skeletonSize, type AsyncEmptyReason, type SkeletonShape, type SkeletonSize } from './async';
-import { componentCss } from './testing/component-css';
+import { asyncInputs, Async, priceClock, BAR_WIDTHS, barWidth, skeletonGrid, skeletonSize, type AsyncEmptyReason, type SkeletonShape, type SkeletonSize } from './async';
+import { componentCss, ruleBody } from './testing/component-css';
 
 @Component({
   imports: [Async],
@@ -17,7 +17,7 @@ import { componentCss } from './testing/component-css';
       [empty]="empty"
       [emptyReason]="reason"
       [emptyTitle]="'No closed trades'"
-      [staleAsOf]="staleAsOf"
+      [refreshing]="refreshing" [stale]="stale" [asOf]="asOf"
       [shape]="shape"
       [size]="size ?? { rows: 3, cols: cols }"
       [announce]="announce"
@@ -32,7 +32,9 @@ class Host {
   error: string | null = null;
   empty = false;
   reason: AsyncEmptyReason = 'no-data-yet';
-  staleAsOf: string | null = null;
+  refreshing = false;
+  stale = false;
+  asOf: string | null = null;
   announce: string | null = null;
   retried = 0;
   onRetried: () => void = () => undefined;
@@ -83,12 +85,6 @@ describe('Async', () => {
       .toContain('Awaiting data');
     expect(render({ empty: true, reason: 'measured-zero' }).el.textContent)
       .toContain('Result: 0');
-  });
-
-  it('dims the content and names the time when the data is stale', () => {
-    const { el } = render({ staleAsOf: '15:42' });
-    expect(el.querySelector('.content')).toBeTruthy();
-    expect(el.querySelector('.stale-badge')!.textContent).toContain('as of 15:42');
   });
 
   it('prefers error over loading, and loading over empty', () => {
@@ -236,31 +232,24 @@ describe('Async skeleton shapes (v168 #4)', () => {
   });
 });
 
-const at = () => new Date('2026-08-23T15:42:00');
-
 describe('asyncInputs', () => {
-  const src = (data: unknown, loading: boolean, error: string | null) => ({
-    data: () => data as never,
-    loading: () => loading,
-    error: () => error,
-  });
-  const opts = { isEmpty: (d: unknown[]) => d.length === 0, now: at };
+  const src = (data: unknown, loading: boolean, error: string | null) =>
+    ({ data: () => data as never, loading: () => loading, error: () => error });
+  const opts = { isEmpty: (d: unknown[]) => d.length === 0 };
+  const pricedAt = new Date(2026, 7, 23, 9, 5, 7).toISOString();
+  const priced = { ...opts, priceTime: () => pricedAt };
+  const none = { loading: false, error: null, empty: false, refreshing: false, stale: false, asOf: null };
 
-  it('reports a first-load failure as an error', () => {
-    expect(asyncInputs(src(null, false, 'boom'), opts))
-      .toEqual({ loading: false, error: 'boom', empty: false, staleAsOf: null });
-  });
-
-  it('demotes a refetch failure to stale so the numbers stay on screen', () => {
-    expect(asyncInputs(src([1], false, 'boom'), opts))
-      .toEqual({ loading: false, error: null, empty: false, staleAsOf: '15:42' });
+  it('reports a first-load failure as an error, a refetch failure as stale', () => {
+    expect(asyncInputs(src(null, false, 'boom'), opts)).toEqual({ ...none, error: 'boom' });
+    expect(asyncInputs(src([1], false, 'boom'), opts)).toEqual({ ...none, stale: true });
   });
 
-  it('reports loading only while there is nothing to show', () => {
-    expect(asyncInputs(src(null, true, null), opts).loading).toBe(true);
-    // A background refresh over existing data is not a loading state: the
-    // skeleton would blank a screen the reader is already reading.
-    expect(asyncInputs(src([1], true, null), opts).loading).toBe(false);
+  it('reports loading while nothing is shown, refreshing once something is', () => {
+    expect(asyncInputs(src(null, true, null), opts)).toEqual({ ...none, loading: true });
+    // A background refresh must not blank a screen the reader is reading.
+    expect(asyncInputs(src([1], true, null), opts)).toEqual({ ...none, refreshing: true });
+    expect(asyncInputs(src([1], true, 'boom'), opts)).toEqual({ ...none, refreshing: true, stale: true });
   });
 
   it('reports empty only once data has actually arrived', () => {
@@ -268,6 +257,83 @@ describe('asyncInputs', () => {
     expect(asyncInputs(src([], false, null), opts).empty).toBe(true);
   });
 
+  it('names the payload price time; none without priceTime, a null one or data', () => {
+    expect(asyncInputs(src([1], true, null), priced).asOf).toBe('09:05:07');
+    expect(asyncInputs(src([1], false, 'boom'), priced).asOf).toBe('09:05:07');
+    expect(asyncInputs(src([1], true, null), opts).asOf).toBeNull();
+    expect(asyncInputs(src([1], true, null), { ...opts, priceTime: () => null }).asOf).toBeNull();
+    let asked = false;
+    asyncInputs(src(null, true, null), { ...opts, priceTime: () => { asked = true; return pricedAt; } });
+    expect(asked).toBe(false);
+  });
+
+});
+
+describe('priceClock (v253 §3)', () => {
+  it('reads an ISO instant as local zero-padded HH:MM:SS; null for null, empty, junk', () => {
+    expect(priceClock(new Date(2026, 0, 2, 3, 4, 5).toISOString())).toBe('03:04:05');
+    expect(priceClock(new Date(2026, 10, 27, 23, 59, 59).toISOString())).toBe('23:59:59');
+    for (const bad of [null, '', 'not a time']) expect(priceClock(bad)).toBeNull();
+  });
+});
+
+describe('Async refresh in place (v253 §3)', () => {
+  beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
+  const chip = (el: HTMLElement) => el.querySelector('.refresh-chip');
+  const text = (el: HTMLElement) => el.querySelector('.refresh-chip .refresh-text')?.textContent?.trim();
+  const spin = (el: HTMLElement) => el.querySelector('.refresh-chip sb-spinner');
+
+  it('keeps the data and shows a hidden 12px spinner with the price time while refreshing', () => {
+    const { el } = render({ refreshing: true, asOf: '14:32:05' });
+    expect(el.querySelector('.content')).not.toBeNull();
+    expect(el.querySelector('.skeleton, sb-load-bar, .retry-bar')).toBeNull();
+    expect(text(el)).toBe('as of 14:32:05');
+    expect(chip(el)!.classList.contains('stale')).toBe(false);
+    expect(spin(el)!.getAttribute('aria-hidden')).toBe('true');
+    expect(el.querySelector('sb-async')!.getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('reads "updating" / "not updated" with no price time; no chip once settled', () => {
+    expect(text(render({ refreshing: true }).el)).toBe('updating');
+    expect(text(render({ stale: true }).el)).toBe('not updated');
+    const settled = render({ asOf: '14:32:05' }).el;
+    expect(chip(settled)).toBeNull();
+    expect(settled.querySelector('sb-async')!.getAttribute('aria-busy')).toBeNull();
+  });
+
+  it('keeps the data dimmed after a failed refresh, turns the chip amber and offers Retry', () => {
+    const { f, el } = render({ stale: true, asOf: '14:32:05' });
+    expect(el.querySelector('.content.stale')).not.toBeNull();
+    expect(chip(el)!.classList.contains('stale')).toBe(true);
+    expect(text(el)).toBe('as of 14:32:05');
+    expect(spin(el)).toBeNull();
+    const bar = el.querySelector('.retry-bar')!;
+    expect(bar.getAttribute('role')).toBe('alert');
+    expect(bar.textContent).toContain('Refresh failed');
+    bar.querySelector<HTMLButtonElement>('.retry')!.click();
+    expect(f.componentInstance.retried).toBe(1);
+    expect(spin(render({ stale: true, refreshing: true }).el)).not.toBeNull();
+  });
+
+  it('leaves the first load, the empty state and the error state alone', () => {
+    expect(chip(render({ loading: true, refreshing: true }).el)).toBeNull();
+    expect(chip(render({ empty: true, refreshing: true }).el)).toBeNull();
+    const failed = render({ error: 'boom', stale: true }).el;
+    expect(failed.querySelector('.failed')).not.toBeNull();
+    expect(failed.querySelector('.retry-bar, .content')).toBeNull();
+  });
+
+  it('places the chip top-right from 640px and on its own line on phone (source text)', () => {
+    const css = componentCss('app/ui/async.ts');
+    expect(ruleBody(css, '.refresh-chip')).toMatch(/position: absolute;[\s\S]*right: 0;[\s\S]*--spinner-size: 12px;/);
+    expect(css.slice(css.indexOf('@media (max-width: 639px)'))).toMatch(/\.refresh-chip\s*\{[^}]*position: static;/);
+    expect(ruleBody(css, '.refresh-chip.stale')).toContain('color: var(--warn);');
+    expect(ruleBody(css, '.retry-bar .retry')).toContain('min-height: max(var(--control-h), var(--hit-min));');
+    expect(css).not.toMatch(/stale-badge|color-mix\(/);
+  });
+});
+
+describe('asyncInputs retry', () => {
   it('emits Retry inside markFresh, so the reload it triggers is fresh (v171 D2)', () => {
     const fresh = TestBed.inject(FreshRequestService);
     const { f, el } = render({ error: 'The admin could not be reached.' });

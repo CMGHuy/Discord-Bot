@@ -122,7 +122,7 @@ export const LOG_CONTROLS: ToolbarControl[] = [
         [loading]="logsAsync().loading"
         [error]="logsAsync().error"
         [empty]="logsAsync().empty"
-        [staleAsOf]="logsAsync().staleAsOf"
+        [refreshing]="logsAsync().refreshing" [stale]="logsAsync().stale" [asOf]="logsAsync().asOf"
         emptyReason="no-data-yet"
         emptyTitle="This log is empty"
         shape="panel" [size]="{ rows: 15 }"

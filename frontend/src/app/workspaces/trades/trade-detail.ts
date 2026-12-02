@@ -278,7 +278,7 @@ export function tradeCrumb(ticker: string | null, id: string | null): string {
           [loading]="async().loading"
           [error]="async().error"
           [empty]="async().empty"
-          [staleAsOf]="async().staleAsOf"
+          [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
           emptyReason="measured-zero"
           emptyTitle="Trade not found"
           shape="panel" [size]="{ rows: 3 }"
@@ -537,7 +537,7 @@ export class TradeDetail {
     statusGroup(this.store.trade()?.status ?? null, this.store.trade()?.exit_price ?? null),
   );
 
-  protected readonly async = computed(() => asyncInputs(this.store, { isEmpty: () => false }));
+  protected readonly async = computed(() => asyncInputs(this.store, { isEmpty: () => false, priceTime: (data) => data.market_meta?.as_of ?? data.price_as_of ?? null }));
 
   readonly id = input.required<string>();
   /** The active tab, as a query parameter. */
