@@ -62,6 +62,18 @@ def test_measures_are_over_attributed_runs():
     assert "1.00 tasks with a fix round, 1.00 implementer BLOCKED (1 plans)" in lines[3]
 
 
+@pytest.mark.parametrize("built, measure", [
+    (True, "1.00 tasks with a fix round, 0.00 implementer BLOCKED (1 plans)"),
+    (False, "0.00 tasks with a fix round, 0.00 implementer BLOCKED (0 plans)"),
+])
+def test_fix_rounds_count_only_plans_with_implementer_runs(built, measure):
+    runs = [run("r", "task-reviewer", "-", task="V900-1", outcomes=(0, 0, 1)),
+            run("o", "task-reviewer", "-", plan=OTHER, task="V899-1", outcomes=(0, 0, 1))]
+    if built:
+        runs.append(run("i", "task-implementer", "-", task="V900-1"))
+    assert measure in shared_lookups._measures(runs, shared_lookups.repeats(runs))[3]
+
+
 @pytest.fixture
 def slug(monkeypatch):
     monkeypatch.setattr(shared_lookups.agent_cost, "_main_checkout", lambda: Path("repo"))

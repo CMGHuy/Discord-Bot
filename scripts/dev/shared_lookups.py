@@ -452,12 +452,12 @@ def _measures(runs: Sequence[Run], repeat: Mapping[str, Repeat]) -> list[str]:
     known = [run for run in runs if run.plan != UNATTRIBUTED]
     writers = [run for run in known if run.agent == WRITER]
     builders = [run for run in known if run.agent == IMPLEMENTER]
-    plans = len({run.plan for run in builders})
-    fixed = sum(len(tasks) for tasks in fix_round_tasks(known).values())
+    plans = {run.plan for run in builders}
+    fixed = sum(len(tasks) for plan, tasks in fix_round_tasks(known).items() if plan in plans)
     return [
         *_writer_measures(writers, repeat),
-        f"- D. Per plan: {_share(fixed, plans):.2f} tasks with a fix round,"
-        f" {_share(_blocked(builders), plans):.2f} implementer BLOCKED ({plans} plans)",
+        f"- D. Per plan: {_share(fixed, len(plans)):.2f} tasks with a fix round,"
+        f" {_share(_blocked(builders), len(plans)):.2f} implementer BLOCKED ({len(plans)} plans)",
     ]
 
 
