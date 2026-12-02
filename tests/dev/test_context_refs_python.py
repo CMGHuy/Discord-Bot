@@ -77,6 +77,20 @@ def test_symbol_spans(symbol, span, signature):
     assert match == context_refs.Match(Span(*span), Span(*signature), ())
 
 
+@pytest.mark.parametrize(("text", "symbol", "signature"), [
+    ("def f(a,\n      b): return a\n", "f", (1, 2)),
+    ("def f(a='é',\n      b='ééééééé'): return a\n", "f", (1, 2)),
+    ("class A:\n    def f(self,\n          b): return b\n", "A.f", (2, 3)),
+    ("@dec\ndef f(a,\n      b): return a\n", "f", (1, 3)),
+    ("class A(\n    Base): size = 1\n", "A", (1, 2)),
+    ("def f(a,\n      b='é'\n      ):\n    return a\n", "f", (1, 3)),
+    ("class A:\n    @dec\n    def f(self): pass\n", "A", (1, 1)),
+    ("def f():\n    (yield)\n", "f", (1, 1)),
+])
+def test_a_signature_includes_the_line_its_body_shares_with_the_header(text, symbol, signature):
+    assert context_refs.resolve_python(text, symbol).signature == Span(*signature)
+
+
 def test_a_property_setter_shares_its_dotted_path_and_is_listed():
     match = context_refs.resolve_python(SOURCE, "First.value")
     assert match.span == Span(13, 15) and match.others == (Span(17, 19),)
