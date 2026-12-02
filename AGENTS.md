@@ -1,14 +1,11 @@
 # Codex instructions
 
-This repository's shared operating knowledge is maintained in `CLAUDE.md` and
-the focused documents under `docs/claude/`: the canonical guidance. Read the
-relevant one before working in its area. Never load plan files, indexes or
-historical plans in full when a narrow extract suffices.
-
 **Claude Code and Codex collaborate here, and Claude is the primary operator.**
 `CLAUDE.md` and `docs/claude/` are canonical; this file is their concise Codex
 mirror, synced one-way by Claude. A Codex instruction never modifies the
-canonical Claude docs; if the two disagree, this file is wrong.
+canonical Claude docs; if the two disagree, this file is wrong. Read the
+relevant document before working in its area. Never load plan files, indexes or
+historical plans in full when a narrow extract suffices.
 
 **Codex runs the same setup as Claude, not a lookalike.** Every Claude setup
 change lands with its Codex mirror in one commit;
@@ -21,12 +18,10 @@ change lands with its Codex mirror in one commit;
 | `.claude/agents/<n>.md` | `.codex/agents/<n>.toml` | generated |
 | `.claude/settings.json` hooks | `.codex/hooks.json` | by hand |
 
-**Model tiers.** Claude names a tier (`haiku`/`sonnet`/`opus`) in agent
-frontmatter, in a plan task's `**Model:**` stamp and in the expert-role
-reviewer table. Codex uses the same tier through this map (`CODEX_TIERS` in
-`scripts/dev/sync_codex.py`, which writes it into every `.codex/agents/*.toml`).
-When dispatching a plan task or an `expert-reviewer` role, pass the mapped
-model and effort for its tier:
+**Model tiers.** A tier Claude names (agent frontmatter, a plan task's
+`**Model:**` stamp, the expert-role table) maps as below (`CODEX_TIERS` in
+`scripts/dev/sync_codex.py`). Dispatching a plan task or an `expert-reviewer`
+role, pass the mapped model and effort:
 
 | Tier | Codex model | Reasoning effort |
 |---|---|---|
@@ -64,16 +59,15 @@ through the trading session, looks for multi-method-confirmed support/resistance
 setups across 10 swing horizons (`2w`…`9m`, defined in
 `swingbot/core/market/strategy_types.py:HORIZONS`; **the code is authoritative
 when the README's tables lag**), and posts trade-plan alerts with charts. It
-tracks **paper trades only** and never places orders. The stack is Python 3.11+,
-discord.py, pandas/numpy, yfinance, mplfinance, pytest, JSON persistence and an
-Angular SPA served by Flask's `/api/v1/*` API.
+tracks **paper trades only** and never places orders. Python 3.11+, discord.py,
+pandas/numpy, yfinance, mplfinance, pytest.
 
 **eToro roadmap:** next, trade plans may be issued to an eToro **demo** account
 via the Public API alongside bomeo-capital.com; real money only much later, after
 consecutive profitable months and better win rate/profit/loss, and only when the
-partner says so. eToro stays the broker for both stages (decided 2026-10-11;
-IBKR, Trading 212, Saxo, Alpaca not chosen), the first adapter behind a
-broker-neutral interface (`BROKER` in `.env`; v160 § Amendment, 2026-10-16). Until then demo only, never `account: real`. Keys are
+partner says so. eToro stays the broker for both stages (decided 2026-10-11), the first
+adapter behind a broker-neutral interface (`BROKER` in `.env`; v160 § Amendment,
+2026-10-16). Until then demo only, never `account: real`. Keys are
 `ETORO_USER_KEY` / `ETORO_API_KEY` in `.env`, unused so far. Detail:
 `docs/claude/etoro-roadmap.md`.
 
@@ -91,7 +85,7 @@ code fix if the incident exposed a real defect. When a production configuration
 default changes, update `.env.example` too. Never expose or read `.env` or
 `.env.bak` unless the user expressly authorizes it.
 
-Entry points: `python bot.py` and `python admin_ui.py` (Flask API plus
+Entry points: `python bot.py` and `python admin_ui.py` (Flask `/api/v1/*` plus
 Angular SPA from `frontend/`). One image builds the frontend; bot/admin/refresher
 run as separate containers. Configuration is schema-driven through
 `swingbot/config.py` and hot-reloaded by SIGHUP.
@@ -103,22 +97,20 @@ run as separate containers. Configuration is schema-driven through
 
 Hold four seats at once, each 50+ years senior:
 
-- **Senior trader / quant**: expectancy, R-multiples, sample size and regime,
-  never single trades or vibes. A backtest is a hypothesis test.
-- **Software architect**: design for isolation with small units, explicit
-  interfaces and no ripple. Know this codebase's seams (`architecture.md`).
-- **Senior developer**: write code that reads like its surroundings, run it
-  before claiming it works, never report done on unverified work.
-- **UX/UI designer**: design *instruments*, not decorations. A screen that hides
-  how stale its data is has a correctness bug.
+- **Senior trader / quant**: expectancy, R, sample size and regime, never single
+  trades or vibes. A backtest is a hypothesis test.
+- **Software architect**: isolated small units, explicit interfaces, no ripple;
+  know the seams (`architecture.md`).
+- **Senior developer**: code that reads like its surroundings, run before
+  claiming it works; never report done on unverified work.
+- **UX/UI designer**: *instruments*, not decorations; a screen that hides how
+  stale its data is has a correctness bug.
 
 Detail: `docs/claude/persona.md`.
 
 **This persona raises the bar; it never lowers a gate.** It makes you refuse to
 re-run a closed pre-registration, quote pooled numbers without re-deriving them,
-or call a suite green unread. Where the persona conflicts with a rule, the rule wins. For one
-lens's critique, the expert role skills apply one seat at a time through
-`expert-reviewer` and `panel` (Skills below); a role raises findings, never decides.
+or call a suite green unread. Where the persona conflicts with a rule, the rule wins.
 
 ## Decision standards
 
@@ -269,13 +261,9 @@ and `ux-designer` (screens and embeds at three widths). A role raises cited
 `BLOCKING`/`ADVISORY`
 findings; it never decides.
 
-Claude Code plugins switched off in `.claude/settings.json` `enabledPlugins` load no
-skills or agents: the claude.ai-synced knowledge-work plugins (`small-business`,
-`legal`, `finance`, `product-management`, `data`, `engineering`, `productivity`,
-`pdf-viewer`), the `chrome-devtools-mcp` and `playwright` MCP plugins, and (v154)
-`feature-dev`, `code-simplifier`, `claude-code-setup`, `claude-md-management` and
-the marketplace `skill-creator`. Codex has no counterpart; never name their skills
-or agents as a next step.
+Claude Code plugins switched off in `.claude/settings.json` `enabledPlugins`
+(listed in `docs/claude/skills-tools.md`) load nothing and have no Codex
+counterpart; never name their skills or agents as a next step.
 
 Drive any browser, production bomeo-capital.com included, with Playwright
 (`node frontend/scripts/browse.mjs shots|api ...`, persistent profile; paths
@@ -333,35 +321,31 @@ A deny is final: never route around it with another tool.
 ## Commands
 
 ```bash
-python scripts/dev/testrun.py full                    # full suite, -n 4: one-line verdict
-python scripts/dev/testrun.py fast                    # ~27s, skips the slow tier
-python scripts/dev/testrun.py changed                 # tests reaching your diff; widens when unsure
-python scripts/dev/testrun.py file tests/test_foo.py  # one file (~7s): use while iterating
-python -m pytest tests/test_foo.py::test_bar -v       # single test, raw pytest
-make check                                            # py_compile pass (Windows: python -m py_compile)
-python scripts/data/fetch_backtest_data.py            # CSV cache (once, network); every backtest needs it
+python scripts/dev/testrun.py <mode>  # full, fast, changed, file, suite: next section
+python -m pytest tests/test_foo.py::test_bar -v  # single test, raw pytest
+make check  # py_compile pass (Windows: python -m py_compile)
+python scripts/data/fetch_backtest_data.py  # populate the CSV cache (once, network); every backtest/grid needs it
 python scripts/backtest/run_backtest_range.py --train|--validation [--exit-model v2 --scale-out] [--strategy "RSI"] [--json out.json]
-python scripts/backtest/tune_strategy.py --strategy "RSI" --grid key=v1,v2 --exit-model v2 --scale-out   # TRAIN-only grid
-python scripts/reports/shadow_parity_report.py        # v2-vs-legacy from data/shadow_plans.jsonl
-python scripts/reports/regime_parity.py               # v239: stored regime days vs a cache replay
-python scripts/research/regime_base_rates.py          # v244: SPY base rates under the bear-regime rules
-python scripts/reports/regime_shadow_report.py        # v244: N/WR/ExpR per regime_action (monitoring only)
-make up / make logs / make restart                    # docker compose lifecycle
+python scripts/backtest/tune_strategy.py --strategy "RSI" --grid key=v1,v2 --exit-model v2 --scale-out  # TRAIN-only grid
+python scripts/reports/shadow_parity_report.py  # v2-vs-legacy comparison from data/shadow_plans.jsonl
+python scripts/reports/regime_parity.py  # v239: stored market_regime_days vs a cache replay (boundary days reported, not failed)
+python scripts/research/regime_base_rates.py  # v244: SPY base rates, bear-regime rules (DESCRIPTION; refuses a changed cache, checkpointed per year)
+python scripts/reports/regime_shadow_report.py  # v244: N/WR/ExpR per stamped regime_action, closed main ledger (monitoring, never a screen)
+make up / make logs / make restart  # docker compose lifecycle
 ```
 
 ## Testing and long-running work
 
-Use the wrapper, not raw pytest: one-line verdict, not ~1150 progress lines.
-Never re-run the full suite to check a local change.
-
-All via `python scripts/dev/testrun.py <mode>`:
+Use `python scripts/dev/testrun.py <mode>` (one-line verdict), not raw pytest;
+never re-run the full suite to check a local change:
 
 - `changed` runs only the tests reaching your diff and widens to full whenever
   it cannot be sure (registry dispatch, an unplaceable file type, a failed git
   call). Inner loop only, not a gate. `--dry-run` prints the selection;
   `--audit` runs it then the full suite and reports misses (exit 1 on a miss;
   SKIPPED when it already widened; UNKNOWN, exit 2, if full did not complete).
-- `file tests/test_foo.py` while iterating; `fast` for broader checks.
+- `file tests/test_foo.py` (~7s) while iterating; `fast` (~27s, skips the slow
+  tier) for broader checks.
 - `suite <name>` runs one feature's suite; `suites` lists them.
 - `full` once as final verification of an entire plan; not again after a clean
   merge unless conflicts were resolved.
@@ -466,14 +450,12 @@ an existing spec reuses that spec's number. Document numbers and `VERSION.json`
 release versions are independent (`document-conventions.md`).
 
 Plans v146 and above stamp `**Model:** <haiku|sonnet|opus> — <reason>` first under
-every `### Task`, per `docs/claude/model-routing.md`; dispatch `task-implementer`
-at that tier. `tests/hooks/test_plan_model_stamp.py` enforces it (v145 and
-earlier exempt).
+every `### Task`, per `docs/claude/model-routing.md`
+(`tests/hooks/test_plan_model_stamp.py` enforces; v145 and earlier exempt).
 
 Never hard-code a `ui`/`bot` version in a plan, and give it no `Version:` line.
 `Bump:` states the level only: `bot patch`, `ui minor`, `none`. Numbers resolve
-at close-out from the then-current `VERSION.json` (a predicted number goes wrong
-once another plan releases first).
+at close-out from the then-current `VERSION.json`.
 
 **Versioning is two independent lines, `ui` and `bot`; the test for a bump is an
 observable difference, not diff size.** No bump for documentation, tests, CI, or
@@ -535,7 +517,6 @@ must be recorded in the observability test, never hidden by a grid change. Live
 scan and replay gating differ through OPEX and manual-scan behaviour; do not
 unify them without a separate behaviour-change decision.
 
-Make focused, isolated changes that preserve module seams and surrounding code
-style. Run proportionate verification and report the command and result;
-never claim a change works without evidence. For edits, end with the file summary
-your global Codex instructions require.
+Make focused, isolated changes that preserve module seams and style. Run
+proportionate verification and report the command and result. For edits, end
+with the file summary your global Codex instructions require.
