@@ -86,6 +86,34 @@
 @keyframes sb-draw-inset { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes sb-draw-circle { from { clip-path: circle(0); } to { clip-path: circle(75%); } }
 
+/* ===== Attention cues (spec v253 §2), drawn by [sbAttention] only =========
+ * Rings 2px and inset, on a row's cells (Handoff 18); the halo is §1's box-shadow exception. */
+.att-new, .att-filled { --att-color: var(--accent); }
+.att-tp1, .att-tp2 { --att-color: var(--pos); }
+.att-stop, .att-gap, .att-near { --att-color: var(--neg); }
+.att-expired, .att-stale { --att-color: var(--warn); }
+.att-ring:not(tr) { box-shadow: inset 0 0 0 2px var(--att-color); }
+tr.att-ring > td { box-shadow: inset 0 2px 0 var(--att-color), inset 0 -2px 0 var(--att-color); }
+tr.att-ring > td:first-child { box-shadow: inset 2px 0 0 var(--att-color), inset 0 2px 0 var(--att-color), inset 0 -2px 0 var(--att-color); }
+tr.att-ring > td:last-child { box-shadow: inset -2px 0 0 var(--att-color), inset 0 2px 0 var(--att-color), inset 0 -2px 0 var(--att-color); }
+tr.att-ring > td:only-child { box-shadow: inset 0 0 0 2px var(--att-color); }
+.att-edge:not(tr), tr.att-edge > td:first-child { box-shadow: inset 2px 0 0 var(--att-color); }
+.att-stale { opacity: .55; }
+.att-stale:not(tr) { outline: 1px dashed var(--att-color); outline-offset: -1px; }
+tr.att-stale > td { border-block: 1px dashed var(--att-color); }
+.att-halo:not(tr) { animation: sb-att-halo var(--dur-glow) var(--ease-out) 3; }
+tr.att-halo > td { animation: sb-att-halo-cell var(--dur-glow) var(--ease-out) 3; }
+.att-chip {
+  display: inline-flex; align-items: center; gap: var(--space-4);
+  margin-inline-start: var(--space-6); padding: 0 var(--space-6);
+  border: 1px solid currentColor; border-radius: var(--radius-sm);
+  color: var(--att-color); font: 600 var(--text-chip)/1.5 var(--font-mono);
+  font-variant-numeric: tabular-nums; white-space: nowrap; vertical-align: middle;
+}
+.att-dot:not(.att-halo) .att-chip::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+@keyframes sb-att-halo { from { box-shadow: 0 0 0 0 var(--att-color); } to { box-shadow: 0 0 0 10px transparent; } }
+@keyframes sb-att-halo-cell { from { box-shadow: inset 0 0 0 2px var(--att-color); } to { box-shadow: inset 0 0 0 2px transparent; } }
+
 /* -- press ------------------------------------------------------------------
  * v195 §1.2 deleted the panel hover lift (.sb-lift, --panel-shadow-lift)
  * and the primary button's hover glow (--glow-accent). The button's own
@@ -155,6 +183,7 @@ sb-confirm-dialog dialog[open]::backdrop {
  * Kept on purpose: the cell flash, the backdrop fade, the scan strip's
  * fade-in, the bot-status halo blink, the status pulses and the
  * earnings-week row blink -- opacity and colour, not movement.
+ * attention halo           a static 2px ring
  * Every selector starts at :root, which weighs (0,1,0), so it still beats
  * a component's emulated `.x[_ngcontent-…]` when it names the host too.
  */
@@ -185,4 +214,6 @@ sb-confirm-dialog dialog[open]::backdrop {
   :root sb-data-table .loading-spinner { animation-duration: 2.4s !important; }
   :root sb-chart-container .spinner { animation-duration: 2.4s !important; }
   :root sb-spinner .ring { animation-duration: 2.4s !important; }
+  :root .att-halo:not(tr),
+  :root tr.att-halo > td { animation: none; box-shadow: inset 0 0 0 2px var(--att-color); }
 }

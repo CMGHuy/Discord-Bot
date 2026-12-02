@@ -86,8 +86,13 @@ const KEYFRAMES = [
   'sb-fade-out', 'sb-ping', 'sb-draw-inset', 'sb-draw-circle', 'sb-halo-blink',
   // v253 §3: the skeleton shimmers again (a background-position sweep), and the top load bar
   'sb-shimmer', 'sb-load-bar',
+  // v253 §2: the attention halo, the named box-shadow exception
+  'sb-att-halo', 'sb-att-halo-cell',
 ];
-const NEW_KEYFRAMES = KEYFRAMES.slice(KEYFRAMES.indexOf('sb-fade-in'));
+/** Spec v253 §1: the two named exceptions, confined to _motion.scss. */
+const GLOW_KEYFRAMES = ['sb-att-halo', 'sb-att-halo-cell'];
+const COLLAPSE_KEYFRAMES: string[] = [];
+const NEW_KEYFRAMES = KEYFRAMES.slice(KEYFRAMES.indexOf('sb-fade-in')).filter((name) => ![...GLOW_KEYFRAMES, ...COLLAPSE_KEYFRAMES].includes(name));
 const COMPOSITOR = new Set(['transform', 'opacity', 'filter', 'clip-path', 'background-position']);
 /** The dialog, sheet and chart reveals: the only entrances v195 keeps. */
 const ENTRANCES = ['.sb-pop-in', '.sb-drawer-in', '.sb-sheet-in', '.sb-draw-in', '.sb-draw-in-radial'];
