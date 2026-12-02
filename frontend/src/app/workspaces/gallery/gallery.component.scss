@@ -1,7 +1,16 @@
+@use 'sb' as *;
+
 :host {
   display: block;
   min-width: 0;
   padding: var(--space-20);
+}
+/* v252 2.1: phone panels bleed through the 14px shell gutter; no extra side
+ * padding may sit between them and the screen edge. */
+@include phone {
+  :host {
+    padding-inline: 0;
+  }
 }
 .page-actions {
   display: flex;

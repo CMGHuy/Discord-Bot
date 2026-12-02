@@ -25,7 +25,7 @@ import { FakeLiveValues } from '../../testing/fake-live-values';
 import { LiveValuesStore } from '../../stores/live-values.store';
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { RouteTitleService } from '../../routing/route-title.service';
-import { componentCss } from '../../ui/testing/component-css';
+import { componentCss, ruleBody } from '../../ui/testing/component-css';
 import { PlanDetail, looksLikePlanId, redirectFor, shortOrderNotes, timingLines } from './plan-detail';
 
 // The page renders sb-plan-chart, whose TradeChart asks for matchMedia.
@@ -438,5 +438,16 @@ describe('PlanDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
   it('sets its order figures on the 14px body step, in both densities', () => {
     const srcCss = componentCss('app/workspaces/plans/plan-detail.ts');
     expect(srcCss).toMatch(/:host\s*\{[^}]*--text-table:\s*var\(--text-body\);/);
+  });
+});
+
+/* v252 §2.1: phone panels bleed 14px a side, more than the 16px gap between
+ * two columns can hold, so no grid of panels keeps two below 640px. */
+describe('plan-detail panels on a phone', () => {
+  const css = componentCss('app/workspaces/plans/plan-detail.ts');
+  const phone = [...css.matchAll(/@media \(max-width: 639px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join('\n');
+
+  it('stacks the order block, the targets and the sizing panel in one column', () => {
+    expect(ruleBody(phone, '.panels')).toBe('grid-template-columns: minmax(0, 1fr);');
   });
 });

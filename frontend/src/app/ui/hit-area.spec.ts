@@ -137,6 +137,16 @@ describe('v195 §1.4: density never reaches touch', () => {
     expect(block![1]).toMatch(/--hit-min:\s*44px;/);
   });
 
+  it('keeps the touch padding while the desktop frame grows, and phone moves only the frame (v252 §2.1)', () => {
+    const touch = TOKENS.match(/@media \(pointer: coarse\), \(max-width: 1023px\)\s*\{([\s\S]*?)\n\}/)![1];
+    expect(touch).toMatch(/--cell-pad-y:\s*var\(--space-10\);/);
+    expect(touch).toMatch(/--cell-pad-x:\s*var\(--space-10\);/);
+    expect(touch).toMatch(/--panel-pad:\s*var\(--space-14\);/);
+    const phone = TOKENS.match(/@media \(max-width: 639px\)\s*\{([\s\S]*?)\n\}/);
+    expect(phone).not.toBeNull();
+    expect(phone![1]).not.toMatch(/--(row-h|control-h|hit-min|cell-pad-[xy])\s*:/);
+  });
+
   it('holds the dense desktop default at a 28px row over the 24px minimum target', () => {
     expect(resolveToken('--row-h')).toBe('28px');
     expect(resolveToken('--hit-min')).toBe('24px');

@@ -5,7 +5,7 @@ import { componentCss, componentCssOf, globalCss, ruleBody } from './component-c
 describe("componentCss (v252 §1.4): one component's compiled CSS, before and after its move", () => {
   it('reads a styleUrl relative to the .ts file', () => {
     const ts = "@Component({ selector: 'sb-x', styleUrl: './button.component.scss' })";
-    expect(ruleBody(componentCssOf('app/ui/x.ts', ts), ':host')).toContain('border-radius: var(--control-radius);');
+    expect(ruleBody(componentCssOf('app/ui/x.ts', ts), ':host')).toContain('border-radius: var(--panel-inner-radius);');
   });
 
   it('needs the selector when a file styles two components', () => {
@@ -22,7 +22,7 @@ describe("componentCss (v252 §1.4): one component's compiled CSS, before and af
   });
 
   it('reads real components wherever their styles live', () => {
-    expect(ruleBody(componentCss('app/ui/button.ts'), ':host')).toContain('border-radius: var(--control-radius);');
+    expect(ruleBody(componentCss('app/ui/button.ts'), ':host')).toContain('border-radius: var(--panel-inner-radius);');
     expect(ruleBody(componentCss('app/ui/layout.ts', 'sb-panel'), '.panel')).toContain('border-radius: var(--panel-radius);');
     expect(componentCss('app/shell/shell.ts')).toContain('.topbar');
   });

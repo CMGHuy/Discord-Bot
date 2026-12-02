@@ -1,3 +1,5 @@
+@use 'sb' as *;
+
 .panel {
   background: var(--panel-bg);
   border: var(--panel-border);
@@ -22,16 +24,12 @@ header {
   gap: var(--space-6) var(--space-10);
   min-height: calc(var(--control-h) + 2 * var(--space-10) + 1px);
   padding: var(--space-10) var(--panel-pad);
-  border-bottom: 1px solid transparent;
+  border-bottom: 1px solid var(--border);
 }
-/* v186 D2 -- the rule shows only where it separates something: a flush
-   body (a table edge to edge) or a divided one (a body that opens with a
-   tab strip or a table). Unruled headers keep the 1px border, transparent,
-   so the min-height above describes both and two panels side by side
-   still share one header height. */
-header.ruled {
-  border-bottom-color: var(--border);
-}
+/* v252 §2.1 (was v186 D2's rule-only-where-it-separates) -- every header
+   carries its 1px --border divider. Padding and min-height did not move,
+   so two panels side by side still share one header height. The ruled
+   class stays on flush and divided headers for the specs that read it. */
 /* v186 D1 -- the one panel title, the same declarations as
    sb-panel-header's h2: sentence case as given, Jost 600. v195 Phase 2:
    at the 13px table step (spec §1.3), a step under the 14px body so the
@@ -62,10 +60,11 @@ h2 {
 .body {
   padding: var(--panel-pad);
 }
-/* v186 D2 -- with no rule under the title, the full body padding read as
-   a gap; title to first row is the header's --space-10 plus this. */
+/* v252 §2.1 -- the first content sits 12px under the divider (8px on a
+   phone, where every pixel of height counts). */
 .body.tight {
-  padding-top: var(--space-4);
+  padding-top: var(--space-12);
+  @include phone { padding-top: var(--space-8); }
 }
 
 /* v179 §3.3 -- one gap to the first row: the body's padding, never the
@@ -101,4 +100,24 @@ h2 {
 }
 .panel-toggle:hover {
   color: var(--text);
+}
+
+/* v252 §2.1 -- phone panels run edge to edge. The host bleeds over the
+   workspace's 14px phone gutter (shell.component.scss, below-wide), the
+   side borders drop and only the top corners round, so stacked panels read
+   as full-width sheets. A flush body keeps a 12px gutter so table text and
+   focus rings never touch the screen edge (overflow: hidden on .panel
+   would clip a ring at the edge). A panel inside a drawer keeps its look
+   (v254 owns drawers and sheets); a panel nested in a panel rounds all four
+   corners at the inner radius. Nested comes last so it wins inside a
+   drawer too. Inline bleed only: the vertical gap between panels is still
+   the stack's --section-gap (spacing.spec.ts). */
+@include phone {
+  :host { display: block; margin-inline: calc(-1 * var(--space-14)); }
+  .panel { border-inline-width: 0; border-radius: var(--panel-radius) var(--panel-radius) 0 0; }
+  .flush { padding-inline: var(--space-12); }
+  :host-context(.drawer) { margin-inline: 0; }
+  :host-context(.drawer) .panel { border-inline-width: 1px; border-radius: var(--panel-radius); }
+  :host-context(.panel) { margin-inline: 0; }
+  :host-context(.panel) .panel { border-inline-width: 1px; border-radius: var(--panel-inner-radius); }
 }

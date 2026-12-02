@@ -435,3 +435,65 @@ it: the equity-candles chart stage and readout, hidden in both labels.
 ### Screenshot proof (V252-2)
 
 Shots with state steps (overlay states) are taken at the fixed 900 px viewport with regions cut to it, so an overlay is proven at the height a user sees; other shots grow the viewport to the content (16384 px cap, scrolled `page-tile` PNGs below it) because a resize during capture raced the app's responsive layout; moving elements are hidden by screenshot style, not masked (a mask paints over overlays); added helpers: `prune_har`, `_match`, `_act`, `_grow`, `tile_spans`, `clip_to_viewport`, `_unfinished`.
+
+## Results (Part 2)
+
+Measured 2026-12-02 on the worktree @ 2fdebc3b, served locally with `.env`
+credentials against the replica database, API replayed from the V252-2 HAR
+recording with the clock frozen.
+
+### Values shipped (V252-16..V252-18)
+
+| Context | Cell pad y/x | Row | Panel pad | Section gap | Panel corner |
+|---|---|---|---|---|---|
+| Dense, fine pointer, >=1024 | 6/10 | 28 | 16 | 24 | 14 |
+| Comfortable, fine pointer, >=1024 | 12/16 | 44 | 20 | 24 | 14 |
+| Touch (coarse, or <=1023) | 10/10 | 44 | 14 | 20 | 14 at >=1024, 12 below |
+| Phone <=639 | 10/10 | 44 | 12 | 16 | 12, top corners only |
+
+Controls inside panels round 8px (`--panel-inner-radius`; `--control-radius`
+retired, pills unchanged). Every panel header carries a 1px `--border`
+divider.
+
+### Acceptance (2.2)
+
+- Layout audit, 390/820/1023/1024/1440, both themes: **not clean**. Matched
+  finding by finding against a Part 1 build: 0 findings only on Part 2, 54 on
+  both builds, 9 only on Part 1 (a finding = one route, check, selector, width
+  and theme; some Part 1-only rows are likely tables not yet rendered). No
+  allow-list row added. `/ui` was re-audited at 390 after its fix: 0 findings
+  in both themes (graphite reported `rendered=false`, so navy is the proof).
+- The 54 older findings include two touch targets under 44px (the Analytics
+  partials "Funnel" header hint, 35x17; guide pipeline nodes, 112x42), so 2.2's
+  target bar is not met app-wide. They predate this refresh.
+- Phone panels (2.1 checks, 390px): `0 problems on 12 routes`, after the `/ui`
+  fix (2fdebc3b). `/trades`, `/system/versions` and `/insights/reports` have no
+  panel, so only sideways scroll was checked there.
+- Shots: `after-p1` vs `after-p2`, 1802 regions compared, 1428 changed by
+  design (counted before the `/ui` fix). Build: no component over the 8 kB
+  error budget; the same warning-level budget lines as before.
+- Partner side-by-side review: signed off 2026-12-02. Flagged: `/ui` phone
+  side padding, fixed in 2fdebc3b.
+
+### Follow-up (not in v252)
+
+Older audit findings, present on Part 1 too: `tap` on Analytics partials and
+guide pipeline; `clipped` breadcrumb on `/calendar/:date` and guide pipeline at
+1024 and the log toolbar on `/system?tab=logs` at 820; `vcenter` on `/trades`
+and the partials runner-endings table; `baseline` on `/watchlist`,
+`/system?tab=logs`, Analytics benchmark and `/ui`.
+
+### Close-out panel, Part 2 (2026-12-02)
+
+Seats senior-engineer, staff-engineer and ux-designer, run in the controller
+session at the partner's request (no background agents), so **not independent
+reviews**. Diff `7e6000e7..2fdebc3b` plus the release commits. No BLOCKING.
+
+- ADVISORY (ux): the layout audit is not clean app-wide; see the follow-up list
+  above, including two touch targets under 44px that predate Part 2.
+- ADVISORY (ux): `/ui` after its fix is proven at 390 by the phone probe and a
+  navy audit; the graphite audit cell reported `rendered=false`.
+- ADVISORY (senior): the `sb-panel-header` divider applies to every use of the
+  header; a host that already rules itself must suppress it, as tuning does.
+- ADVISORY (staff): the phone bleed assumes the shell's 14px gutter; a page
+  that adds its own side padding must drop it on a phone, as `/ui` does.
