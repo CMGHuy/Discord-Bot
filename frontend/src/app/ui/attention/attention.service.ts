@@ -1,7 +1,8 @@
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Injectable, InjectionToken, Signal, computed, inject, signal } from '@angular/core';
 
-import { AttentionCue, PERSISTENT_KINDS, seenKey } from './attention';
+import { ATTENTION_PRIORITY, AttentionCue, PERSISTENT_KINDS, seenKey } from './attention';
+import { HaloQueue } from './halo-queue';
 
 export const SEEN_STORE_KEY = 'sb.attention.seen';
 export const SEEN_LIMIT = 500;
@@ -64,6 +65,23 @@ export class AttentionService {
 
   visible(cue: AttentionCue | null): AttentionCue | null {
     return cue !== null && PERSISTENT_KINDS.has(cue.kind) && this.isSeen(cue) ? null : cue;
+  }
+
+  private readonly halos = new HaloQueue();
+  private readonly haloed = new Set<string>();
+
+  /** Played this page load: a re-render never replays it. */
+  hasHaloed(cue: AttentionCue): boolean {
+    return this.haloed.has(seenKey(cue));
+  }
+
+  requestHalo(cue: AttentionCue, start: () => void): void {
+    if (!this.hasHaloed(cue)) this.halos.request(seenKey(cue), ATTENTION_PRIORITY[cue.kind], start);
+  }
+
+  releaseHalo(key: string, played: boolean): void {
+    if (played) this.haloed.add(key);
+    this.halos.release(key);
   }
 
   /** null when absent, undefined when storage is unusable. */
