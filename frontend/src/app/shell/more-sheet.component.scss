@@ -31,7 +31,7 @@
   min-height: var(--control-h);
   padding: 0 var(--space-10);
   border: 1px solid var(--border-strong);
-  border-radius: var(--control-radius);
+  border-radius: var(--panel-inner-radius);
   background: var(--bg);
   color: var(--text-muted);
   font: inherit;
@@ -58,7 +58,7 @@
   gap: var(--space-8);
   min-height: var(--control-h);
   padding: 0 var(--space-10);
-  border-radius: var(--control-radius);
+  border-radius: var(--panel-inner-radius);
   color: var(--text-secondary);
   font-size: var(--text-body);
   text-decoration: none;

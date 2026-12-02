@@ -175,7 +175,7 @@
   min-height: var(--control-h);
   padding: 2px var(--space-8);
   border: 1px solid var(--border);
-  border-radius: var(--control-radius);
+  border-radius: var(--panel-inner-radius);
   background: var(--surface);
   color: var(--accent);
   font: inherit;
@@ -371,7 +371,7 @@ summary {
   padding: var(--space-8);
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: var(--control-radius);
+  border-radius: var(--panel-inner-radius);
   color: var(--text);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;

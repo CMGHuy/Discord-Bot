@@ -281,18 +281,23 @@
    *
    * --space-28 was removed in v18: it was unused at every breakpoint, and
    * the responsive pass tightens workspace padding rather than widening it.
+   * v252 §2.1 adds 12, 16 and 24 for the option-C frame (airy frame,
+   * dense data): cell, panel and section padding, never row height.
    */
   --space-4: 4px;
   --space-6: 6px;
   --space-8: 8px;
   --space-10: 10px;
+  --space-12: 12px;
   --space-14: 14px;
+  --space-16: 16px;
   --space-20: 20px;
+  --space-24: 24px;
 
   /* v89 -- THE gap between sibling panels, vertical and horizontal, in both
    * registers (spec §4.2). --register-pad still governs density INSIDE a
    * panel; it no longer decides how far apart two panels sit. */
-  --section-gap: var(--space-20);
+  --section-gap: var(--space-24);
 
   /* -- controls --------------------------------------------------------
    * ONE height for every interactive control, so a button beside a field
@@ -327,10 +332,12 @@
 
   /* v195 §1.4: the padding that moves with the row height -- a table
    * cell's vertical and horizontal padding and a panel body's padding.
-   * Dense values here; comfortable and touch values below. */
-  --cell-pad-y: var(--space-4);
-  --cell-pad-x: var(--space-8);
-  --panel-pad: var(--space-14);
+   * Dense values here; comfortable and touch values below. v252 §2.1:
+   * 6/10 cells inside the same 28px row (16px left for 13px table text),
+   * a 16px panel body. */
+  --cell-pad-y: var(--space-6);
+  --cell-pad-x: var(--space-10);
+  --panel-pad: var(--space-16);
 
   /* v179 §3.4 -- the smallest hit area an interactive control may have.
      24px is WCAG 2.2's minimum target for a mouse; the touch block below
@@ -347,8 +354,8 @@
   /* -- radii, motion ---------------------------------------------------
    * Tight radii: terminal, not consumer app.
    * Superseded by v167 (docs/superpowers/specs/2026-10-16-v167-arctic-navy-token-foundation-design.md §3):
-   * the corners are the four targets in the tier-3 block at the end of this
-   * file (v240 §3: --panel-radius 10px, --control-radius 12px, --chip-radius
+   * the corners are the targets in the tier-3 block at the end of this
+   * file (v240 §3: --panel-radius 14px/12px (v252 §2.1), --chip-radius
    * the 999px --pill-radius, --radius-sm 6px); --radius and --radius-chip
    * are deleted.
    *
@@ -396,25 +403,20 @@
   --transition: var(--dur-ui) var(--ease-out);
 }
 
-/* v89 -- width only, not pointer: a touch laptop at 1440 keeps desktop
- * rhythm; only a narrow viewport tightens it. */
-@media (max-width: 639px) {
-  :root { --section-gap: var(--space-14); }
-}
-
 /* v80 D3, widened by v179 §3.4 -- touch, phone AND tablet. A finger needs
  * about 44px; a mouse row of 28px controls shows more data. `pointer:
  * coarse` catches touch at any width, and 1023px (breakpoints.ts's md
  * floor, less one) catches a phone or tablet-width window driven by a mouse
  * too -- v179 asks for 44px targets on both device classes, and a tablet in
- * a desktop browser is still held in the hand often enough. Only these four
- * move: gutters stay put, so this is a hit-target change, not a zoom. 16px
- * control text is also the size below which mobile browsers zoom into a
- * focused field. Every component's own touch block uses this exact
- * condition (ui/hit-area.spec.ts). v195 §1.4 (correction 15): because the
- * condition includes (pointer: coarse) at any width, a touch device wider
- * than 1023px also gets these, so row density can never shrink a touch
- * target. */
+ * a desktop browser is still held in the hand often enough. Only these move
+ * (v252 §2.1 also holds the section gap at 20px here while the desktop
+ * default grows to 24): gutters stay put, so this is a hit-target change,
+ * not a zoom. 16px control text is also the size below which mobile
+ * browsers zoom into a focused field. Every component's own touch block
+ * uses this exact condition (ui/hit-area.spec.ts). v195 §1.4 (correction
+ * 15): because the condition includes (pointer: coarse) at any width, a
+ * touch device wider than 1023px also gets these, so row density can never
+ * shrink a touch target. */
 @media (pointer: coarse), (max-width: 1023px) {
   :root {
     --control-h: 44px;
@@ -424,6 +426,18 @@
     --cell-pad-y: var(--space-10);
     --cell-pad-x: var(--space-10);
     --panel-pad: var(--space-14);
+    --section-gap: var(--space-20);
+  }
+}
+
+/* v89, v252 §2.1 -- width only, not pointer: a touch laptop at 1440 keeps
+ * desktop rhythm; only a narrow viewport tightens the frame (16px between
+ * panels, 12px inside them). Below the touch block on purpose: a phone is
+ * also touch, and this --section-gap must win over the touch block's. */
+@media (max-width: 639px) {
+  :root {
+    --section-gap: var(--space-16);
+    --panel-pad: var(--space-12);
   }
 }
 
@@ -440,8 +454,8 @@
 @media (min-width: 1024px) and (pointer: fine) {
   html[data-density=comfortable] {
     --row-h: 44px;
-    --cell-pad-y: var(--space-10);
-    --cell-pad-x: var(--space-14);
+    --cell-pad-y: var(--space-12);
+    --cell-pad-x: var(--space-16);
     --panel-pad: var(--space-20);
     --text-table: calc(14px * var(--text-scale));
   }
@@ -502,15 +516,16 @@
  * the route-entrance duration are deleted (tokens.spec.ts checks no
  * reader is left).
  *
- * Last block in the file on purpose: scripts/dev/dump_tokens.py and
+ * The last :root block in the file on purpose (only the tablet-down corner
+ * override below follows it): scripts/dev/dump_tokens.py and
  * resolve-token.ts read every top-level :root, and tokens.spec.ts slices
  * tier 3 from this banner to the end. */
 :root {
-  /* The four radius targets (v195 §1.5; v240 §3 values: doctena's shapes).
-   * Every border-radius in the app is one of these, --pill-radius, or 50%
-   * (status dots), 0 (flush edges) or inherit. */
-  --panel-radius: 10px;    /* panels, cards, drawers' inner sections, dialogs */
-  --control-radius: 12px;  /* buttons, inputs, selects, segmented controls */
+  /* The radius targets (v195 §1.5; v240 §3; v252 §2.1 nests them: 14px
+   * panels, 8px controls inside them). Every border-radius in the app is one
+   * of these, --panel-inner-radius, 50% (status dots), 0 (flush edges) or
+   * inherit. */
+  --panel-radius: 14px;    /* panels, cards, drawers' inner sections, dialogs; 12px below 1024px */
   --pill-radius: 999px;    /* fully round ends: chips, tags, bars and tracks under 6px tall */
   --chip-radius: var(--pill-radius); /* chips and tags are pills (v240 §3) */
   --radius-sm: 6px;        /* cells, swatches, bars and tracks 6px tall or more */
@@ -523,7 +538,9 @@
   --panel-shadow: none;
   /* A panel nested in a panel: one surface step up, no shadow. */
   --panel-inner-bg: var(--surface-raised);
-  --panel-inner-radius: 8px;
+  --panel-inner-radius: 8px; /* v252 §2.1, the spec's --inner-radius: buttons,
+    inputs, selects, segmented controls and cards inside a padded panel, and
+    a panel nested in a panel */
 
   /* Out of flow (L3): dropdown, popover, tooltip, toast, drawer, dialog,
    * through the global .elev-overlay class -- the one shadow v195 keeps. */
@@ -554,4 +571,12 @@
   /* The text colour a changed cell takes while its tint fades (#8). */
   --flash-up-text: var(--pos);
   --flash-down-text: var(--neg);
+}
+
+/* v252 §2.1 -- panels round 14px from 1024px up and 12px below, by width
+ * only (a touch laptop at 1440 keeps 14). After the tier-3 :root on
+ * purpose: placed earlier, that :root would win the cascade back. The
+ * resolvers read only bare :root, so the fixture holds the 14px default. */
+@media (max-width: 1023px) {
+  :root { --panel-radius: 12px; }
 }

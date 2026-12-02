@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { allSources, stripComments } from './testing/all-sources';
+import { allSources, allStyleSources, stripComments } from './testing/all-sources';
 import { callSites } from './testing/call-sites';
 import { globalCss } from './testing/component-css';
 import { resolveToken } from './testing/resolve-token';
@@ -448,8 +448,9 @@ describe('G3: only the two elevation rules cast a shadow', () => {
 
 /**
  * No raw or retired radius -- spec v167 §3 and §5. Every corner outside
- * styles/ reads one of the four tier-3 targets: --panel-radius,
- * --control-radius, --chip-radius or --radius-sm. A px value is a corner
+ * styles/ reads one of the tier-3 targets: --panel-radius,
+ * --panel-inner-radius, --pill-radius/--chip-radius or --radius-sm
+ * (v252 §2.1 retired --control-radius). A px value is a corner
  * nobody classified. var(--radius) and var(--radius-chip) are retired:
  * _tokens.scss no longer declares them, so either would resolve to nothing
  * and the browser would silently square the corner. 50%, 0 and inherit
@@ -501,5 +502,26 @@ describe('v195 §1.2: no surface carries .sb-lift', () => {
       .filter(({ source: text }) => /\bsb-lift\b/.test(stripComments(text)))
       .map(({ name }) => name);
     expect(offenders).toEqual([]);
+  });
+});
+
+/* v252 §2.1 -- corners nest: a control inside a padded panel rounds 8px
+ * (--panel-inner-radius) inside the panel's 14px (12px below 1024px).
+ * --control-radius (12px, rounder than its 10px container) is retired, so
+ * no source may name it; pills keep --pill-radius and --chip-radius. */
+describe('v252 §2.1: controls nest inside their panels', () => {
+  const sources = [...allSources(), ...allStyleSources()];
+
+  it('names the retired --control-radius nowhere', () => {
+    const offenders = sources
+      .filter(({ source }) => /--control-radius\b/.test(stripComments(source)))
+      .map(({ name }) => name);
+    expect(offenders).toEqual([]);
+  });
+
+  it('rounds a control tighter than the panel that holds it, at both panel sizes', () => {
+    expect(resolveToken('--panel-inner-radius')).toBe('8px');
+    expect(parseFloat(resolveToken('--panel-inner-radius'))).toBeLessThan(12);
+    expect(parseFloat(resolveToken('--panel-radius'))).toBe(14);
   });
 });
