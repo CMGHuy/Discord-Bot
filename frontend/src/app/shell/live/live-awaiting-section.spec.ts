@@ -1,10 +1,12 @@
-import { provideZonelessChangeDetection } from '@angular/core';
+import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { LiveAwaiting } from '../../api/models';
-import { LiveAwaitingSection, awaitingView, expiryDay } from './live-awaiting-section';
+import { LiveAwaiting, LiveEvent } from '../../api/models';
+import { LiveStore } from '../../stores/live.store';
+import { ATTENTION_STORAGE, AttentionService } from '../../ui/attention/attention.service';
+import { LiveAwaitingSection, alertCue, alertedPlanIds, awaitingView, expiryDay } from './live-awaiting-section';
 
 const NOW = new Date('2026-10-29T13:00:00Z');              // 14:00 Berlin
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
@@ -39,7 +41,9 @@ describe('awaitingView (spec v202 §4.2, §6)', () => {
 });
 
 describe('LiveAwaitingSection', () => {
-  beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideRouter([])] }));
+  beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideRouter([]),
+    { provide: LiveStore, useValue: { events: signal<readonly LiveEvent[]>([]) } },
+    { provide: ATTENTION_STORAGE, useValue: { getItem: () => '[]', setItem: () => undefined } }] }));
 
   function mount(value: LiveAwaiting | null, loading = false) {
     const fixture = TestBed.createComponent(LiveAwaitingSection);
@@ -83,5 +87,59 @@ describe('LiveAwaitingSection', () => {
 
   it('tones a stale as-of line', () => {
     expect(mount(awaiting({ as_of: ago(30) })).querySelector('.as-of')!.classList).toContain('warn');
+  });
+});
+
+const alerted = (ref: string | null, kind: LiveEvent['kind'] = 'plan_alerted'): LiveEvent =>
+  ({ at: ago(2), kind, text: 'Alert · AAPL', tone: 'info', ref, pnl: null });
+
+describe('alertedPlanIds (V253-15, Handoff 38)', () => {
+  it('lists each alerted plan once and drops the ones that filled or carry no ref', () =>
+    expect(alertedPlanIds([alerted('a'), alerted('b'), alerted('a'), alerted('b', 'paper_filled'), alerted(null)]))
+      .toEqual(['a']));
+});
+
+describe('LiveAwaitingSection attention (V253-15, Handoff 38)', () => {
+  let raw: string | null;
+  const events = signal<readonly LiveEvent[]>([]);
+  function mount(feed: LiveEvent[], value: LiveAwaiting = awaiting(), first = false) {
+    raw = first ? null : '[]';
+    events.set(feed);
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideRouter([]),
+      { provide: LiveStore, useValue: { events } },
+      { provide: ATTENTION_STORAGE, useValue: { getItem: () => raw, setItem: (_k: string, v: string) => { raw = v; } } }] });
+    const fixture = TestBed.createComponent(LiveAwaitingSection);
+    fixture.componentRef.setInput('awaiting', value);
+    fixture.componentRef.setInput('now', NOW);
+    fixture.detectChanges();
+    return fixture;
+  }
+  const figure = (f: ReturnType<typeof mount>) => (f.nativeElement as HTMLElement).querySelector('.figure')!;
+
+  it('puts the NEW dot on the count while an alerted plan is unopened; opening the plan clears it', () => {
+    const f = mount([alerted('p1')]);
+    expect([...figure(f).classList]).toEqual(expect.arrayContaining(['att', 'att-new', 'att-dot']));
+    expect(figure(f).querySelector('.att-chip')!.textContent).toBe('NEW');
+    expect((f.nativeElement as HTMLElement).querySelector('.att-halo')).toBeNull();
+    TestBed.inject(AttentionService).markSeen(alertCue('p1'));
+    f.detectChanges();
+    expect(figure(f).classList).not.toContain('att');
+  });
+
+  it.each<[string, LiveEvent[], Partial<LiveAwaiting>]>([
+    ['the alert filled', [alerted('p1'), alerted('p1', 'paper_filled')], {}],
+    ['the feed is empty', [], {}],
+    ['nothing awaits', [alerted('p1')], { count: 0, next_expiry: null }],
+  ])('shows no dot when %s', (_label, feed, change) => {
+    expect(figure(mount(feed, awaiting(change))).classList).not.toContain('att');
+  });
+
+  it('on a first run the alerts already in the feed are history; a later alert is news', () => {
+    const f = mount([alerted('p1')], awaiting(), true);
+    expect(figure(f).classList).not.toContain('att');
+    events.set([alerted('p2'), alerted('p1')]);
+    f.detectChanges();
+    expect(figure(f).classList).toContain('att-new');
+    expect(JSON.parse(raw!)).toEqual(['new:p1']);
   });
 });
