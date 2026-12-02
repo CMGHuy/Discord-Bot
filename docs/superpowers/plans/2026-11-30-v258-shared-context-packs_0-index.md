@@ -354,7 +354,7 @@ written **and executed**. The controller of that plan's close-out does it.
 3. Pass `--plan <base>` once per plan, so every row and measures A-D cover those two plans only. Record beside the baseline: A `mode=part` `lookups_per_run`; B the writers' `repeated_share` (with `pack_reread_share` and `doc_reads_per_run`); C writer lint failures and `BLOCKED:` per plan; D tasks with a fix round and implementer `BLOCKED:` per plan. Also record the number of `CTX-FALLBACK` lines for the two plans (grep them in `.superpowers/sdd/progress.md`) and findings lines per part (count them before `/close-out` removes the ctx folder).
 4. Verdict: A passes at 25% or more below baseline; B passes lower; C and D pass when not higher. No second look at a missed target and no changed window.
 5. **A or C fails → writing revert, one commit:** `git revert --no-commit` the `[ctx-writing]` commit, run `sync_codex.py`, keep AGENTS.md under its cap, commit. Refs and their lint stay.
-6. **D fails → execution revert, one commit:** `git revert --no-commit` all three `[ctx-execution]` commits (V258-19, 19b, 24), newest first; the slot matching and the Code line number stay.
+6. **D fails → execution revert, one commit:** `git revert --no-commit` all four `[ctx-execution]` commits (V258-19, 19b, 24 and the V258-24 review fix `ce46e04e`), newest first; the slot matching and the Code line number stay.
 7. **Both → also** revert the two `[ctx-refs]` commits in the same way.
 8. B alone failing reverts nothing; record it. Commit the Results either way and tell the partner the verdict.
 
