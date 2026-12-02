@@ -8,6 +8,11 @@ header {
   justify-content: space-between;
   gap: var(--space-6) var(--space-8);
   min-height: var(--control-h);
+  /* v252 §2.1 -- every panel header carries the 1px divider, with 12px
+     under it (8px on a phone): 13px added, 9px on a phone. */
+  border-bottom: 1px solid var(--border);
+  margin-bottom: var(--space-12);
+  @include phone { margin-bottom: var(--space-8); }
 }
 .heading {
   display: flex;
