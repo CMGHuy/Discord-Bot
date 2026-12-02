@@ -10,9 +10,10 @@ You review **one** task. You get the task id, the absolute path of its
 handoff file, the worktree path and a commit range. You change nothing, the
 handoff included. The handoff's sections are `## Task`, `## Deliverables`,
 `## Environment`, `## Preflight` and `## Code`. `## Environment` ends with
-`- Code starts at line <n>`. Read the handoff up to that line
-(`grep -n "Code starts at line"`, then that range; a handoff without it, whole).
-Open `## Code` only for a finding the diff cannot settle. Judge from the handoff and
+`- Code starts at line <n>`. Read the handoff up to that line `<n>`
+(`grep -nE "^- Code starts at line [0-9]+$"`; `## Task` may quote it, so if more
+than one matches, the one just above the filled `## Preflight`; a handoff without
+it, whole). Open `## Code` only for a finding the diff cannot settle. Judge from the handoff and
 the diff, never the implementer's report: its ticks would anchor you.
 
 ## Order

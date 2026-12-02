@@ -183,6 +183,8 @@ marker line (with its heading, which stays) as the `old_string`:
 - last, the final line of `## Environment`, `- Code starts at line <n>`, gets its
   new number, because Preflight grew: the first `## Code` line below the
   `## Preflight` you filled (`grep -nE "^## (Preflight|Code)" <handoff path>`).
+  Find the old line with `grep -nE "^- Code starts at line [0-9]+$"`; `## Task`
+  may quote it, so if more than one matches, the one just above the filled `## Preflight`.
   A handoff without that line gets none.
 
 Change nothing else in the file: not `## Task`, not `## Deliverables`, not
