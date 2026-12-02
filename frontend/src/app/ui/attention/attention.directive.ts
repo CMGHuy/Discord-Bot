@@ -1,4 +1,4 @@
-import { DestroyRef, Directive, ElementRef, computed, effect, inject, input, untracked } from '@angular/core';
+import { DestroyRef, Directive, ElementRef, Injector, afterNextRender, computed, effect, inject, input, untracked } from '@angular/core';
 
 import { AttentionCue, AttentionKind, CHIP_TEXT, PERSISTENT_KINDS, seenKey } from './attention';
 import { AttentionService } from './attention.service';
@@ -17,6 +17,7 @@ export class SbAttention {
 
   private readonly host = inject(ElementRef<HTMLElement>).nativeElement as HTMLElement;
   private readonly attention = inject(AttentionService);
+  private readonly injector = inject(Injector);
   private readonly cue = computed<AttentionCue | null>(() => {
     const kind = this.kind();
     return this.sbAttention() ?? (kind ? { kind, id: '', chip: CHIP_TEXT[kind], announce: null, assertive: false } : null);
@@ -24,6 +25,7 @@ export class SbAttention {
   private shown: AttentionCue | null = null;
   private chip: HTMLElement | null = null;
   private observer: IntersectionObserver | null = null;
+  private cells: MutationObserver | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private haloing = false;
 
@@ -45,9 +47,35 @@ export class SbAttention {
     this.chip = this.host.ownerDocument.createElement('span');
     this.chip.className = 'att-chip';
     this.chip.textContent = next.chip;
-    const cell = this.host.tagName === 'TR' ? this.host.querySelector(':scope > td, :scope > th') : null;
-    (cell ?? this.host).appendChild(this.chip);
+    this.placeChip();
     if (PERSISTENT_KINDS.has(next.kind) && next.id && !this.attention.hasHaloed(next)) this.watch(next);
+  }
+
+  /** A row's chip goes in its `[data-att-chip]` cell (a table's identity column), else its first cell.
+   *  A row's cells, or their `data-att-chip` mark, can land after this effect: it places now and once
+   *  more after the next render, and a row still without a cell waits for its first child. */
+  private placeChip(retry = false): void {
+    const chip = this.chip;
+    if (!chip) return;
+    const isRow = this.host.tagName === 'TR';
+    const cell = isRow
+      ? this.host.querySelector(':scope > [data-att-chip]') ?? this.host.querySelector(':scope > td, :scope > th')
+      : this.host;
+    cell?.appendChild(chip);
+    if (!isRow) return;
+    if (!retry) afterNextRender(() => { if (this.chip === chip) this.placeChip(true); }, { injector: this.injector });
+    else if (!cell) this.awaitCells(chip);
+  }
+
+  private awaitCells(chip: HTMLElement): void {
+    this.cells?.disconnect();
+    this.cells = new MutationObserver(() => {
+      if (this.chip !== chip || !this.host.querySelector(':scope > td, :scope > th')) return;
+      this.cells?.disconnect();
+      this.cells = null;
+      this.placeChip(true);
+    });
+    this.cells.observe(this.host, { childList: true });
   }
 
   /** Viewport only; no IntersectionObserver counts as visible. */
@@ -102,6 +130,8 @@ export class SbAttention {
     }
     this.chip?.remove();
     this.observer?.disconnect();
+    this.cells?.disconnect();
+    this.cells = null;
     this.stopHalo();
     this.chip = null;
     this.observer = null;

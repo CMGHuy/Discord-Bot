@@ -161,3 +161,25 @@ describe('sbAttention (spec v253 §2.1-2.2)', () => {
     expect(svc.assertiveMessage()).toBe('AAPL gapped through stop');
   });
 });
+
+@Component({
+  imports: [SbAttention],
+  template: `<table><tbody><tr [sbAttention]="cue()">@if (cells()) {<td class="lead">›</td><td data-att-chip>AAPL</td>}</tr></tbody></table>`,
+})
+class ChipCellHost {
+  readonly cue = signal<AttentionCue | null>(null);
+  readonly cells = signal(false);
+}
+
+describe('SbAttention chip cell (V253-14)', () => {
+  it('puts a row chip in its [data-att-chip] cell, also when the cells render after the cue', async () => {
+    const fixture = TestBed.createComponent(ChipCellHost);
+    fixture.componentInstance.cue.set({ kind: 'stop', id: 'p1', chip: 'STOP', announce: null, assertive: true });
+    fixture.detectChanges();
+    fixture.componentInstance.cells.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const chip = (fixture.nativeElement as HTMLElement).querySelector('.att-chip')!;
+    expect(chip.parentElement!.hasAttribute('data-att-chip')).toBe(true);
+  });
+});
