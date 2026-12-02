@@ -236,6 +236,8 @@ before you act.** If it did not trigger on its own, invoke it (`$<name>`):
 | Using the eToro Public API MCP (portfolio, instruments, demo or real trades) | `etoro-public-api-operations` |
 
 `task-brief` (trap preflight for a plan task's handoff) is not explicit-only: run it right after `task_handoff.py` writes one.
+The script pre-fills `## Code`; log a `CTX-FALLBACK` line it prints. `task-brief`
+fills what is open and refreshes `Code starts at line <n>`; reviewers stop there.
 
 Explicit-only rituals, which you run as `$<name>` whenever Claude would run
 `/<name>`: `gate` (pre-push checks), `deploy` (refuses while held), `stable-snapshot` (pin a known-good point),
