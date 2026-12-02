@@ -67,11 +67,11 @@ top-level ones, so the program stays together (`document-lifecycle.md`
 
 For an `implemented/` close: remove the worktree and its branch, per
 `document-lifecycle.md`'s naming. Never delete a branch containing `backup`
-— `guardrails.py` denies it, and that deny is correct.
+— `guardrails.py` denies it, and that deny is correct. For a `no-lift/` close:
+leave the worktree and branch in place. They are the only copy of that unmerged
+work; deleting them is the human partner's call, not a default step here.
 
-For a `no-lift/` close: leave the worktree and branch in place. They are the
-only copy of that unmerged work; deleting them is the human partner's call,
-not a default step here.
+Either close: delete `.superpowers/ctx/<plan base>/` in the main checkout.
 
 ## The gate
 
