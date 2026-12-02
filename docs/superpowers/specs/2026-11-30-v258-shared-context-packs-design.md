@@ -258,6 +258,57 @@ Writer effort levels, contract tasks, controller restarts, review tiers,
 outcome logging, closed-pre-registration lookup. Each is separate so savings
 stay attributable.
 
+## Results
+
+### Baseline
+
+Measured 2026-12-02 10:58 UTC with `scripts/dev/shared_lookups.py`, before any agent, skill or
+document wording changed. Window 2026-11-01 to 2026-11-30, inclusive, on each
+run's first timestamp. Summed config roots: `config-bo`, `config-meo`,
+`config-personal` and `config-work` under `E:/Claude/claude-config/`, each with
+its worktree project folders. The readback repeats it with its own dates and `--plan`:
+
+```
+python scripts/dev/shared_lookups.py --root E:/Claude/claude-config/config-bo --root E:/Claude/claude-config/config-meo --root E:/Claude/claude-config/config-personal --root E:/Claude/claude-config/config-work \
+  --since 2026-11-01 --until 2026-11-30 \
+  --cache E:/Documents/Private/Projects/Discord-Bot/.superpowers/shared-lookups
+```
+
+Runs: 2030; unattributed: 120 (5.9%); unparsed events: 0
+
+- A. `mode=part` lookups per run: 18.5 (202 runs)
+- B. Repeated share, writers: 36.6%
+- C. Per plan, writers: 5.07 lint failures, 0.16 BLOCKED (56 plans)
+- D. Per plan: 2.16 tasks with a fix round, 0.70 implementer BLOCKED (43 plans)
+
+Measure D counts only plans that have `task-implementer` runs: both its fix
+rounds and its BLOCKED count are taken over those plans, and a fix round in a
+plan with no implementer run is left out (a user ruling, commit 8d5da693).
+
+The figures in the Why section used a looser method and are not this baseline. Lookups
+here are code lookups; reads of packs, handoffs, briefs, specs and plans are
+`doc_reads_per_run`. Unattributed runs have no plan path in their dispatch
+prompt and stay out of measures A-D and of every share. The measures are over
+attributed runs, so A can differ from the `(all)` row, which counts all.
+Runs still open at the measuring time are counted as far as they had got.
+
+| plan | agent | mode | runs | lookups_per_run | doc_reads_per_run | kb_per_run | repeated_share | pack_reread_share | lint_failures | blocked | fix_rounds | unparsed |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| (all) | Explore | - | 9 | 37.1 | 3.0 | 161.8 | 0.0% | 0.0% | 0 | 0 | 0 | 0 |
+| (all) | backtest-runner | - | 16 | 13.4 | 0.1 | 7.4 | 0.0% | 0.0% | 0 | 0 | 0 | 0 |
+| (all) | expert-reviewer | - | 238 | 7.1 | 1.5 | 33.4 | 37.8% | 0.0% | 0 | 0 | 0 | 0 |
+| (all) | general-purpose | - | 375 | 4.8 | 1.9 | 19.0 | 62.1% | 3.0% | 0 | 0 | 0 | 0 |
+| (all) | plan-briefer | - | 44 | 29.2 | 5.4 | 165.8 | 15.6% | 0.0% | 0 | 0 | 0 | 0 |
+| (all) | plan-writer | - | 7 | 18.6 | 15.9 | 65.0 | 17.3% | 0.0% | 2 | 0 | 0 | 0 |
+| (all) | plan-writer | index | 50 | 9.5 | 9.1 | 33.5 | 46.8% | 0.0% | 11 | 0 | 0 | 0 |
+| (all) | plan-writer | part | 202 | 18.5 | 17.0 | 71.5 | 35.8% | 0.0% | 272 | 9 | 0 | 0 |
+| (all) | prod-inspector | - | 19 | 16.4 | 0.0 | 37.9 | 0.0% | 0.0% | 0 | 0 | 0 | 0 |
+| (all) | scout | - | 3 | 2.3 | 0.0 | 23.0 | 0.0% | 0.0% | 0 | 0 | 0 | 0 |
+| (all) | task-implementer | - | 579 | 10.3 | 1.4 | 14.7 | 43.7% | 5.0% | 0 | 30 | 0 | 0 |
+| (all) | task-reviewer | - | 474 | 3.3 | 1.5 | 10.5 | 48.8% | 9.5% | 0 | 2 | 93 | 0 |
+| (all) | test-runner | - | 12 | 14.5 | 0.3 | 10.4 | 0.0% | 0.0% | 0 | 0 | 0 | 0 |
+| (all) | web-fetch | - | 2 | 0.0 | 0.0 | 0.0 | 0.0% | 0.0% | 0 | 0 | 0 | 0 |
+
 ## Panel review
 
 2026-11-30, at c7745882. `staff-engineer` (opus) and `senior-engineer`
