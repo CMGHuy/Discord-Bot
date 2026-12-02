@@ -814,7 +814,7 @@ async function routed(url: string) {
         { path: 'trades/:id', component: TradePage },
       ]),
       provideLocationMocks(),
-      provideMotion('off'),
+      provideMotion(false),
       provideHttpClient(withInterceptors([authInterceptor, errorInterceptor, loadingInterceptor])),
       provideHttpClientTesting(),
       DashboardStore,

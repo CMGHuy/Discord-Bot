@@ -1825,7 +1825,7 @@ describe('shell tab-bar editor (v240 §6)', () => {
   beforeEach(() => {
     installDialogPolyfill();
     phone = signal(true);
-    TestBed.configureTestingModule({ providers: [...shellProviders([{ path: 'dashboard', component: Blank }]), provideMotion('off')] });
+    TestBed.configureTestingModule({ providers: [...shellProviders([{ path: 'dashboard', component: Blank }]), provideMotion(false)] });
     TestBed.overrideProvider(ViewportService, { useValue: { isPhone: phone, isNarrow: signal(true), viewport: signal('xs') } });
     patchState(unprotected(TestBed.inject(SessionStore)), { status: 'authenticated', username: 'admin', role: 'admin' });
   });

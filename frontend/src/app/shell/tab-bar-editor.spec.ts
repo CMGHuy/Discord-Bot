@@ -27,7 +27,7 @@ function mount(role: 'admin' | 'viewer' = 'admin', saved?: string) {
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
-      provideMotion('off'),
+      provideMotion(false),
       { provide: ViewportService, useValue: { isPhone: () => true } },
       {
         provide: TAB_BAR_STORAGE,

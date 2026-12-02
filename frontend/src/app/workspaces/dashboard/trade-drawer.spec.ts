@@ -136,7 +136,7 @@ describe('sb-trade-drawer (v179 §3.2)', () => {
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideMotion('off'),
+        provideMotion(false),
         { provide: CLOCK, useValue: signal(NOW) },
         { provide: ConnectionStore, useValue: { currency: signal('€') } },
       ],

@@ -1,10 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { TestBed } from '@angular/core/testing';
 import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { Flash } from './flash';
 import { MotionStarts } from './motion/motion-starts';
-import { provideMotion } from './motion/motion.service';
+import { MotionService } from './motion/motion.service';
 
 @Component({
   imports: [Flash],
@@ -20,7 +23,7 @@ function setup() {
 
 describe('Flash', () => {
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion('on')] });
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
   });
 
   it('does not flash on first render', () => {
@@ -51,28 +54,42 @@ describe('Flash', () => {
   });
 });
 
-/* Spec v168 §3 #8: under Off --motion-scale is 0, so the flash would last 0s
- * and, with no animation running, animationend would never fire to remove the
- * class. The directive therefore adds nothing under Off. */
-describe('Flash under Motion = Off', () => {
+/* Spec v253 §1: the flash is colour, not movement, so it runs with motion
+ * off too -- the spec default (`animate()` false) and the OS reduced-motion
+ * setting alike. Nothing scales its duration to zero any more, so its
+ * animationend still fires and takes the class off. */
+describe('Flash with motion off', () => {
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion('off')] });
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
   });
 
-  it('adds no class when the value changes', () => {
+  it('still flashes under the false test default', () => {
+    expect(TestBed.inject(MotionService).animate()).toBe(false);
     const { f, span } = setup();
     f.componentInstance.value.set(2);
     f.detectChanges();
+    expect(span.classList).toContain('flash-up');
+    expect(TestBed.inject(MotionStarts).count('flash')).toBe(1);
+  });
+
+  it('takes the class off on animationend', () => {
+    const { f, span } = setup();
     f.componentInstance.value.set(0);
     f.detectChanges();
+    expect(span.classList).toContain('flash-down');
+    span.dispatchEvent(new Event('animationend'));
     expect(span.className).toBe('');
-    expect(TestBed.inject(MotionStarts).count('flash')).toBe(0);
+  });
+
+  it('does not read MotionService at all', () => {
+    const source = readFileSync(join(process.cwd(), 'src/app/ui/flash.ts'), 'utf8');
+    expect(source).not.toMatch(/MotionService|motion\.(mode|animate)\(/);
   });
 });
 
 describe('Flash records its starts (v168 §4)', () => {
   it('records one flash per real change, none on first render or a repeat', () => {
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion('on')] });
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
     const starts = TestBed.inject(MotionStarts);
     const { f } = setup();
     expect(starts.count('flash')).toBe(0);
@@ -88,11 +105,4 @@ describe('Flash records its starts (v168 §4)', () => {
     ]);
   });
 
-  it('still flashes under Reduced (the tint is colour, not movement)', () => {
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion('reduced')] });
-    const { f, span } = setup();
-    f.componentInstance.value.set(2);
-    f.detectChanges();
-    expect(span.classList).toContain('flash-up');
-  });
 });
