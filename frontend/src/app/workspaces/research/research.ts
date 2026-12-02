@@ -76,7 +76,7 @@ const fixed = (value: number | null, digits: number): string | null =>
       [loading]="async().loading"
       [error]="async().error"
       [empty]="async().empty"
-      [staleAsOf]="async().staleAsOf"
+      [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
       emptyReason="no-data-yet"
       emptyTitle="No ledger"
       emptyHint="The pre-registration ledger is empty in this build."
@@ -87,7 +87,7 @@ const fixed = (value: number | null, digits: number): string | null =>
         <p class="caption">Figures in R, pre-tax.</p>
         <sb-async
           [empty]="store.registry().length === 0"
-          [staleAsOf]="null"
+          [stale]="false"
           emptyReason="measured-zero"
           emptyTitle="No strategy has a registry entry"
           shape="table"

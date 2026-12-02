@@ -400,7 +400,7 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
         [loading]="async().loading"
         [error]="async().error"
         [empty]="async().empty"
-        [staleAsOf]="async().staleAsOf"
+        [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
         emptyReason="measured-zero"
         [emptyTitle]="store.activeFilterCount() > 0 ? 'No trades match this filter' : 'No trades yet'"
         [emptyHint]="store.activeFilterCount() > 0 ? 'Clear the filters to see the full log.' : undefined"
@@ -920,7 +920,7 @@ export class Trades {
    *  empty() is true), so that prop is gone rather than left as a second,
    *  now-unreachable answer to the same question. */
   protected readonly async = computed(() =>
-    asyncInputs(this.store, { isEmpty: (data) => data.items.length === 0 }),
+    asyncInputs(this.store, { isEmpty: (data) => data.items.length === 0, priceTime: (data) => data.prices_as_of ?? null }),
   );
 
   /** A polite summary for the workspace's one live region — null until the

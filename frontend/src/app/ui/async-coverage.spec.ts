@@ -143,3 +143,17 @@ describe('G3: every sb-async names its shape (v253 §3)', () => {
     expect(all.filter(({ tag }) => /skeleton(?:Rows|Cols)/.test(tag)).map(({ name }) => name)).toEqual([]);
   });
 });
+
+describe('G4: refresh in place is bound whole (v253 §3)', () => {
+  const all = callSites().flatMap(({ name, source }) => asyncTags(source).map((tag) => ({ name, tag })));
+
+  it('binds no staleAsOf, and refreshing only with stale and asOf', () => {
+    expect(all.filter(({ tag }) => tag.includes('staleAsOf')).map(({ name }) => name)).toEqual([]);
+    const partial = all.filter(({ tag }) => tag.includes('[refreshing]=') && !(tag.includes('[stale]=') && tag.includes('[asOf]=')));
+    expect(partial.map(({ name }) => name)).toEqual([]);
+  });
+
+  it('binds stale on every tag that bound staleAsOf (16 on 2026-11-27)', () => {
+    expect(all.filter(({ tag }) => tag.includes('[stale]=')).length).toBeGreaterThanOrEqual(16);
+  });
+});

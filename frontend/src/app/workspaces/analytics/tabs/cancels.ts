@@ -21,7 +21,7 @@ import { CancelsTable } from '../../cancels/cancels-table';
   styleUrl: './cancels.component.scss',
   template: `
     <sb-async [loading]="async().loading" [error]="async().error" [empty]="async().empty"
-      [staleAsOf]="async().staleAsOf" emptyReason="measured-zero" emptyTitle="Nothing to replay"
+      [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf" emptyReason="measured-zero" emptyTitle="Nothing to replay"
       shape="panel" (retry)="reload()">
       @if (store.data(); as data) {
         <sb-cancels-summary [data]="data" [filter]="store.filter()"

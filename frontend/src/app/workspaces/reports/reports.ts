@@ -50,7 +50,7 @@ const RUN_COMMAND: Record<ReportTab, string> = {
           [loading]="async().loading"
           [error]="async().error"
           [empty]="async().empty"
-          [staleAsOf]="async().staleAsOf"
+          [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
           emptyReason="no-data-yet"
           emptyTitle="Not yet run"
           [emptyHint]="runHint()"

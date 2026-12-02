@@ -70,7 +70,7 @@ import { LaneSegment, VersionsStore } from '../../stores/versions.store';
       [loading]="async().loading"
       [error]="async().error"
       [empty]="async().empty"
-      [staleAsOf]="async().staleAsOf"
+      [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
       emptyReason="no-data-yet"
       emptyTitle="No version history"
       emptyHint="Run python scripts/dev/build_version_matrix.py to generate it."

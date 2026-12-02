@@ -184,7 +184,7 @@ export function shortOrderNotes(
         [loading]="async().loading"
         [error]="async().error"
         [empty]="async().empty"
-        [staleAsOf]="async().staleAsOf"
+        [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
         emptyReason="measured-zero"
         emptyTitle="Plan not found"
         shape="panel" [size]="{ rows: 3 }"
@@ -289,7 +289,7 @@ export class PlanDetail {
 
   readonly id = input.required<string>();
 
-  protected readonly async = computed(() => asyncInputs(this.store, { isEmpty: () => false }));
+  protected readonly async = computed(() => asyncInputs(this.store, { isEmpty: () => false, priceTime: (data) => data.market_meta?.as_of ?? data.price_as_of ?? null }));
   protected readonly sections = WHY_SECTIONS;
 
   protected readonly fmtText = text;

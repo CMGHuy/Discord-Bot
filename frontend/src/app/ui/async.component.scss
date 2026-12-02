@@ -132,18 +132,29 @@
   width: 60%;
 }
 
-.stale-badge {
-  position: absolute;
-  top: 0;
-  right: 0;
-  padding: var(--space-4) var(--space-6);
-  border-radius: var(--chip-radius);
-  background: var(--warn-soft);
-  color: var(--warn);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: var(--text-micro);
-}
 .content.stale {
   color: var(--text-secondary);
+}
+
+/* v253 §3: price time; top-right from 640px, own line on phone. */
+.refresh-chip {
+  position: absolute; top: 0; right: 0; z-index: 1;
+  display: inline-flex; align-items: center; gap: var(--space-4);
+  margin: 0; padding: var(--space-4) var(--space-6); border-radius: var(--chip-radius);
+  background: var(--surface-raised); color: var(--text-secondary);
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-micro);
+  --spinner-size: 12px;
+}
+.refresh-chip.stale { background: var(--warn-soft); color: var(--warn); }
+.retry-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--space-8); margin-bottom: var(--space-8); padding: var(--space-6) var(--space-10);
+  border-left: 2px solid var(--warn); border-radius: var(--radius-sm);
+  background: var(--warn-soft); color: var(--text); font-size: var(--text-table);
+}
+.retry-text { margin: 0; }
+.retry-bar .retry { min-height: max(var(--control-h), var(--hit-min)); }
+
+@include phone {
+  .refresh-chip { position: static; display: flex; width: fit-content; margin-bottom: var(--space-6); }
 }

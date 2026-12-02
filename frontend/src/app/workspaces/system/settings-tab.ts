@@ -60,7 +60,7 @@ export const SETTINGS_RESTART_HINT = 'Restart required to take effect.';
       [loading]="settingsAsync().loading"
       [error]="settingsAsync().error"
       [empty]="settingsAsync().empty"
-      [staleAsOf]="settingsAsync().staleAsOf"
+      [refreshing]="settingsAsync().refreshing" [stale]="settingsAsync().stale" [asOf]="settingsAsync().asOf"
       emptyReason="no-data-yet"
       emptyTitle="No settings loaded"
       shape="panel" [size]="{ rows: 10 }"
