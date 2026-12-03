@@ -389,7 +389,7 @@ both rows record a BH q-value via `ledger_qvalues`
 
 | Stage | Window | What it decides |
 |---|---|---|
-| −1 reachability | the methodology's pilot (2018-06..2020-12, 10 tickers), hourly cadence | refused (`refused:zero-diff`) if the gate changes zero outcomes; reports removed / delayed (held then issued on a different price) / unchanged counts |
+| −1 reachability | the methodology's pilot (2018-06..2020-12, 10 tickers), hourly cadence | refused (`refused:zero-diff`) if the gate changes zero outcomes; reports removed / delayed (held then issued at a later scan, any price) / unchanged counts |
 | 0 MDE precheck | the methodology's fold-train 2018-06-01..2022-12-31 (`arms/windows.py`) | the TRAIN effect clears the methodology's MDE for the arm's N |
 | 1 plateau | fold-train, as Stage 0 | no selection (one frozen cell). `plateau_report()` is satisfied by **disclosed neighbours** — EMA 8/21, 9/26 and `CONFIRM_BARS` 1 and 3 — run and reported, never selectable; an isolated peak on 9/21/2 fails the stage |
 | 2 walk-forward | fold-test years 2021, 2022, 2023 | the methodology's rule (≥ 2 of 3 folds improving, no fold worse than −1.0pp, ≥ 30 trades per fold) |
@@ -454,8 +454,10 @@ disagree, this list wins.
    producer's key adds the scan timestamp. Removed and delayed are found by a
    baseline-versus-gated join on (ticker, strategy, horizon, direction, D):
    - **removed** means the trade is in the baseline only;
-   - **delayed** means the gated run issued it at a later scan on a different
-     price.
+   - **delayed** means the gated run issued it at a later scan, at any price
+     (clarified 2026-12-03 while writing Plan B: a limit at an S/R level is
+     usually re-issued at the same price, and such a trade is not "in the
+     baseline only", so it never reaches clause 6 as removed).
 5. **Windows** are the methodology's, as the funnel table above now states.
 6. **Stage −1 token** is `refused:zero-diff`.
 7. **Bespoke producer enforces the stamp checks itself.** `--bespoke-instrument`
@@ -504,8 +506,10 @@ disagree, this list wins.
     starts 2018-01-01.
 15. **Closed neighbours.** The methodology note records the v192 exemption
     ruling. It also states that this is not the closed `REGIME_ALLOW` (v17 P2a)
-    or the v139 regime veto: those were daily regime gates, and this is an
-    intraday SPY VWAP/EMA deferral.
+    or any other closed daily regime gate: those were daily regime gates, and
+    this is an intraday SPY VWAP/EMA deferral. (Corrected 2026-12-03: an
+    earlier draft cited a "v139 regime veto"; v139 closed two confluence
+    stop rules, arms S and D, not a regime gate.)
 
 ## Build order — two plans from this spec
 
