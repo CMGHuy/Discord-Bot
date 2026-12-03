@@ -234,6 +234,7 @@ interface ProposalView extends ProposalRow {
     <sb-confirm-dialog
       [open]="pendingDelete() !== null"
       title="Delete this proposal?"
+      [requireHold]="true"
       [consequence]="deleteConsequence()"
       confirmLabel="Delete"
       (confirmed)="confirmDelete()"
@@ -244,9 +245,11 @@ interface ProposalView extends ProposalRow {
          It is not destructive, but it is not nothing either, and the dialog is
          where the difference between staging and applying gets said out loud
          rather than left to a panel note further down the page. -->
+    <!-- v254 §2: no hold -- staging creates a proposal, and deleting it undoes that -->
     <sb-confirm-dialog
       [open]="pendingPropose() !== null"
       title="Stage these parameters?"
+      [requireHold]="false"
       [consequence]="proposeConsequence()"
       confirmLabel="Propose"
       [working]="store.proposing() !== null"

@@ -2,6 +2,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -9,7 +10,9 @@ import { errorInterceptor } from '../../api/interceptors';
 import { AdminUser } from '../../api/models';
 import { PASSWORD_RULE } from '../../stores/users.store';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
+import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { compactKeys, drawerKeys, openRowDrawer, phoneViewport } from '../../ui/data-table/testing/reachability';
+import { confirmTwoStep } from '../../ui/testing/confirm';
 import { UsersTab, deleteConsequence, lastSignIn } from './users-tab';
 
 const URL = '/api/v1/users';
@@ -42,6 +45,12 @@ async function press(selector: string): Promise<void> {
 }
 const dialogButton = (label: string) => [...openDialog()!.querySelectorAll<HTMLButtonElement>('button')]
   .find((button) => button.textContent!.trim() === label)!;
+/** v254 §2: title -> requireHold for every rendered sb-confirm-dialog. */
+const holds = (fixture: ComponentFixture<unknown>) => Object.fromEntries(
+  fixture.debugElement.queryAll(By.directive(ConfirmDialog))
+    .map((d) => d.componentInstance as ConfirmDialog)
+    .map((d) => [d.title(), d.requireHold()]),
+);
 function type(name: string, value: string): void {
   const input = openDialog()!.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
   input.value = value;
@@ -101,7 +110,7 @@ describe('System → Users tab (v207)', () => {
     backend.expectNone({ method: 'DELETE', url: `${URL}/1` });
 
     await press('[data-action="delete"]');
-    dialogButton('Delete').click();
+    confirmTwoStep(el(), fixture);
     await settle();
     backend.expectOne({ method: 'DELETE', url: `${URL}/1` }).flush(null, NO_CONTENT);
     await settle();
@@ -110,10 +119,15 @@ describe('System → Users tab (v207)', () => {
     expect(q('[role="status"]')!.textContent).toContain('Deleted alice.');
   });
 
+  it('holds the account delete (v254 §2)', async () => {
+    await mount([user()]);
+    expect(Object.values(holds(fixture))).toEqual([true]);
+  });
+
   it('names the account and keeps the row when a delete fails', async () => {
     await mount([user()]);
     await press('[data-action="delete"]');
-    dialogButton('Delete').click();
+    confirmTwoStep(el(), fixture);
     await settle();
     backend.expectOne({ method: 'DELETE', url: `${URL}/1` }).flush(...failure('unavailable', 503, 'down'));
     await settle();
@@ -158,7 +172,7 @@ describe('System → Users tab (v207)', () => {
     openRowDrawer(q('sb-data-table')!);
     await settle();
     await press('sb-drawer.row-drawer [data-action="delete"]');
-    dialogButton('Delete').click();
+    confirmTwoStep(el(), fixture);
     await settle();
     backend.expectOne({ method: 'DELETE', url: `${URL}/1` }).flush(null, NO_CONTENT);
     await settle();

@@ -1,12 +1,15 @@
 import { provideZonelessChangeDetection, signal, WritableSignal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AnalyticsStrategies, TuneDefaults } from '../../../api/models';
 import { AnalyticsStore, GridRow, JobStatus, JobSummary, ProposalRow } from '../../../stores/analytics.store';
 import { PreferencesStore } from '../../../stores/preferences.store';
 import { installDialogPolyfill } from '../../../testing/dialog-polyfill';
+import { ConfirmDialog } from '../../../ui/confirm-dialog';
 import { componentCss, ruleBody } from '../../../ui/testing/component-css';
+import { confirmTwoStep } from '../../../ui/testing/confirm';
 import { TuningTab } from './tuning';
 
 // ConfirmDialog is a real <dialog>; jsdom has no showModal()/close(). See the
@@ -106,6 +109,13 @@ function render(store: StoreStub) {
   fixture.detectChanges();
   return { fixture, el: fixture.nativeElement as HTMLElement };
 }
+
+/** v254 §2: title -> requireHold for every rendered sb-confirm-dialog. */
+const holds = (fixture: ComponentFixture<unknown>) => Object.fromEntries(
+  fixture.debugElement.queryAll(By.directive(ConfirmDialog))
+    .map((d) => d.componentInstance as ConfirmDialog)
+    .map((d) => [d.title(), d.requireHold()]),
+);
 
 describe('TuningTab', () => {
   beforeEach(() => TestBed.resetTestingModule());
@@ -219,8 +229,13 @@ describe('TuningTab', () => {
     expect(dialogs[0].open).toBe(true);
     expect(dialogs[0].textContent).toContain('Removes the staged RSI proposal from disk.');
 
-    [...dialogs[0].querySelectorAll('button')].at(-1)!.click();
+    confirmTwoStep(dialogs[0], fixture);
     expect(store.removeProposal).toHaveBeenCalledWith('rsi-2.json');
+  });
+
+  it('holds Delete, not Propose (v254 §2)', () => {
+    const { fixture } = render(storeStub({ proposals: signal([proposalRow({ filename: 'rsi-2.json', strategy: 'RSI' })]) }));
+    expect(holds(fixture)).toEqual({ 'Delete this proposal?': true, 'Stage these parameters?': false });
   });
 
   it('renders the parameter diff and the TRAIN summary for each proposal', () => {

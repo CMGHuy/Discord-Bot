@@ -628,6 +628,7 @@ export function largestCluster<T extends { tickers: readonly string[] }>(cluster
     <sb-confirm-dialog
       [open]="asking()"
       [title]="dialogTitle()"
+      [requireHold]="true"
       [consequence]="dialogConsequence()"
       [confirmLabel]="dialogConfirm()"
       [working]="store.toggling()"
