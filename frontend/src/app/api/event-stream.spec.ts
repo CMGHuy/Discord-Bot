@@ -2,7 +2,7 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { EVENT_NAMES, EventStream, POLL_INTERVAL_MS } from './event-stream';
+import { EVENT_NAMES, EventStream, POLL_INTERVAL_MS, SILENCE_LIMIT_MS } from './event-stream';
 
 /* NG31 — the event stream.
  *
@@ -17,6 +17,8 @@ class FakeEventSource {
   readonly listeners = new Map<string, ((event: MessageEvent) => void)[]>();
   onerror: (() => void) | null = null;
   closed = false;
+  /** 0 connecting (the browser is retrying), 2 closed for good. */
+  readyState = 0;
 
   constructor(
     readonly url: string,
@@ -48,6 +50,12 @@ class FakeEventSource {
 
   fail(): void {
     this.onerror?.();
+  }
+
+  /** A non-200 answer: the browser fails the connection and never retries. */
+  refuse(): void {
+    this.readyState = 2;
+    this.fail();
   }
 
   static latest(): FakeEventSource {
@@ -278,6 +286,84 @@ describe('EventStream', () => {
 
     expect(stream.state()).toBe('live');
     expect(trades()).toBe(afterRecovery); // no poll ticks on top of live events
+  });
+
+  /* -- a stream that dies without saying so ----------------------------- */
+
+  it('degrades at once when the browser gives up on the connection', () => {
+    // One onerror and nothing after it: counting to three would wait for
+    // ever, and no store would hear another event until a reload.
+    const trades = stream.changes('trades');
+    const source = FakeEventSource.latest();
+    source.emit('resync');
+    source.refuse();
+
+    expect(stream.state()).toBe('degraded');
+    vi.advanceTimersByTime(POLL_INTERVAL_MS);
+    expect(trades()).toBe(2);
+    vi.advanceTimersByTime(30_000);
+    expect(FakeEventSource.instances).toHaveLength(2);
+  });
+
+  it('replaces a stream that has gone silent past the pings', () => {
+    const first = FakeEventSource.latest();
+    first.emit('resync');
+
+    vi.advanceTimersByTime(SILENCE_LIMIT_MS + 15_000);
+
+    expect(first.closed).toBe(true);
+    expect(FakeEventSource.instances).toHaveLength(2);
+    expect(stream.state()).toBe('connecting');
+  });
+
+  it('keeps a stream that is still pinging', () => {
+    const source = FakeEventSource.latest();
+    for (let i = 0; i < 12; i++) {
+      source.emit('ping');
+      vi.advanceTimersByTime(20_000);
+    }
+
+    expect(FakeEventSource.instances).toHaveLength(1);
+    expect(source.closed).toBe(false);
+  });
+
+  it('checks for silence as soon as the tab is looked at again', () => {
+    const first = FakeEventSource.latest();
+    first.emit('resync');
+    // A slept laptop: the clock moved on, no timer ran.
+    vi.setSystemTime(Date.now() + SILENCE_LIMIT_MS + 1);
+
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    expect(first.closed).toBe(true);
+    expect(FakeEventSource.instances).toHaveLength(2);
+  });
+
+  it('leaves a fresh stream alone when the tab is looked at again', () => {
+    FakeEventSource.latest().emit('resync');
+
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    expect(FakeEventSource.instances).toHaveLength(1);
+  });
+
+  it('stops watching for silence after disconnect', () => {
+    stream.disconnect();
+    vi.advanceTimersByTime(SILENCE_LIMIT_MS * 3);
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    expect(FakeEventSource.instances).toHaveLength(1);
+  });
+
+  it('stops watching for silence when its injector is destroyed, so no instance outlives its app', () => {
+    const first = FakeEventSource.latest();
+
+    TestBed.resetTestingModule();
+    vi.setSystemTime(Date.now() + SILENCE_LIMIT_MS + 1);
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    expect(first.closed).toBe(true);
+    expect(FakeEventSource.instances).toHaveLength(1);
   });
 
   /* -- the scan payload (v206 P1-c) ------------------------------------- */

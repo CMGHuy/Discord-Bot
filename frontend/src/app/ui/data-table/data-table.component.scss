@@ -175,9 +175,8 @@ thead th:not(.expander-cell) {
 
 /* A pulse, not a hard on/off flash: WCAG's flash-rate guidance exists
    for a reason, and an opacity/background fade reads as "attention"
-   without the seizure risk of a true blink. Under Motion = Off the row
-   still needs telling apart, so styles/_motion.scss falls it back to a
-   steady tint rather than losing the signal entirely. */
+   without the seizure risk of a true blink. The earnings-week row blinks
+   its warn tint; it is colour, not movement, so OS reduced motion keeps it. */
 .blink {
   animation: sb-row-blink 1.6s ease-in-out infinite;
 }

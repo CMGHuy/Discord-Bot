@@ -240,6 +240,16 @@ REGISTRY_PREFIXES = (
     "swingbot/config.py",
 )
 
+# v258: tests/dev/ pins context-pack and full-suite wording in some agent,
+# skill and reference files. The directory, never one of its files: reverting a
+# tagged wording commit deletes some of them, and a missing target widens.
+_DEV_TESTS = "tests/dev/"
+_PINNED_AGENT = ("tests/hooks/", "tests/scout/test_trade_scout_skill.py", _DEV_TESTS)
+_PINNED_SKILL = ("tests/hooks/", "tests/scout/test_generator_roles.py",
+                 "tests/scout/test_trade_scout_skill.py", _DEV_TESTS)
+_DOC_HOOKS = ("tests/hooks/test_guardrails.py", "tests/hooks/test_codex_mirror.py",
+              "tests/hooks/test_role_skills.py", "tests/hooks/test_doc_sections.py")
+
 # Non-Python files that tests READ as data (open/read_text/json.load/glob),
 # which an import graph cannot see. Checked BEFORE the inert rule: partner
 # decision 2026-09-29 -- the widening rule beats the inert allowlist. A key
@@ -257,11 +267,21 @@ DATA_READERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # v239 V239-16: market_regime_days export replayed by the parity check.
     ("tests/fixtures/regime/market_regime_days_export.json",
      ("tests/regime/test_regime_parity.py",)),
+    # v258: wording pinned by tests/dev/, ahead of the broad .claude/ rows.
+    (".claude/skills/close-out/SKILL.md", _PINNED_SKILL),
+    (".claude/skills/new-doc/SKILL.md", _PINNED_SKILL),
+    (".claude/skills/task-brief/SKILL.md", _PINNED_SKILL),
+    (".claude/agents/plan-writer.md", _PINNED_AGENT),
+    (".claude/agents/task-implementer.md", _PINNED_AGENT),
+    (".claude/agents/task-reviewer.md", _PINNED_AGENT),
     # v161: the generator role skills, the playbook and the trade-scout skill
     # are read by tests/scout/ shape tests as well as tests/hooks/. Narrower
     # rows first (first match wins), repeating the broad row's target.
     (".claude/skills/", ("tests/hooks/", "tests/scout/test_generator_roles.py",
                          "tests/scout/test_trade_scout_skill.py")),
+    # v258: the briefer's pinned headings are read by the context-pack wording test.
+    (".claude/agents/plan-briefer.md", ("tests/hooks/", "tests/scout/test_trade_scout_skill.py",
+                                         "tests/dev/test_context_wording.py")),
     (".claude/agents/", ("tests/hooks/", "tests/scout/test_trade_scout_skill.py")),
     # Skill/agent/settings shape and the Codex mirror: test_skill_shape,
     # test_agent_shape, test_codex_mirror (directly and via sync_codex.py),
@@ -277,7 +297,8 @@ DATA_READERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # Codex mirror outputs, compared against a fresh render by test_codex_mirror.
     # v161: test_generator_roles pins the scout row, the .agents/ copies and
     # the 32 KiB Codex cap.
-    ("AGENTS.md", ("tests/hooks/", "tests/scout/test_generator_roles.py")),
+    # v258: and tests/dev/ pins its size and wording.
+    ("AGENTS.md", ("tests/hooks/", "tests/scout/test_generator_roles.py", _DEV_TESTS)),
     (".agents/", ("tests/hooks/", "tests/scout/test_generator_roles.py")),
     (".codex/", ("tests/hooks/",)),
     # backtest-methodology.md's closed table (test_guardrails); every
@@ -295,12 +316,11 @@ DATA_READERS: tuple[tuple[str, tuple[str, ...]], ...] = (
                                              "tests/scout/test_scout_merge_parse.py",
                                              "tests/scout/test_scout_merge.py")),
     # v161: § Generator roles carries the thresholds the role skills cite.
-    ("docs/claude/skills-tools.md", ("tests/hooks/test_guardrails.py",
-                                     "tests/hooks/test_codex_mirror.py",
-                                     "tests/hooks/test_role_skills.py",
-                                     "tests/hooks/test_doc_sections.py",
-                                     "tests/dev/test_doc_section.py",
+    ("docs/claude/skills-tools.md", (*_DOC_HOOKS, _DEV_TESTS,
                                      "tests/scout/test_trade_scout_skill.py")),
+    # v258: wording pinned by tests/dev/.
+    ("docs/claude/document-conventions.md", (*_DOC_HOOKS, _DEV_TESTS)),
+    ("docs/claude/document-lifecycle.md", (*_DOC_HOOKS, _DEV_TESTS)),
     ("docs/claude/", ("tests/hooks/test_guardrails.py",
                       "tests/hooks/test_codex_mirror.py",
                       "tests/hooks/test_role_skills.py",

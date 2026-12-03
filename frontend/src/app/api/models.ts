@@ -294,6 +294,13 @@ export interface TradeRow extends RowQuoteFields {
    *  for a v176 give-back stop); null on a row that is not a leg, or a leg
    *  with no recorded reason. Optional: older payloads omit it. */
   leg_exit_reason?: string | null;
+  /** v253: why a CLOSED or CANCELLED plan row ended -- the stored reason of
+   *  the plan's last status transition (`loss`, `scratch`, `tp1_runner_be`,
+   *  `tp1_runner_trail`, `win`, `tp1_runner_tp2`, `expired`, `invalidated`,
+   *  `gap_through_stop`, `manual`, ...; unknown strings pass through). Null
+   *  on every other status and on legacy rows. Optional: older payloads omit
+   *  it. Read by the attention cues (`ui/attention/attention.ts`). */
+  close_reason?: string | null;
 }
 
 export type GateKey = 'rs' | 'regime' | 'earnings';
@@ -2787,7 +2794,11 @@ export interface LiveHeat extends LiveSectionBase {
 }
 
 /** PENDING plans. `next_expiry` only among plans with a `valid_session`. */
-export interface LiveAwaiting extends LiveSectionBase { count: number | null; next_expiry: string | null; }
+export interface LiveAwaiting extends LiveSectionBase {
+  count: number | null; next_expiry: string | null;
+  /** v253: the PENDING plans' ids (null while unavailable); optional: older payloads omit it. */
+  plan_ids?: string[] | null;
+}
 
 /** The current killswitch row. `since` is set only while engaged. */
 export interface LiveKillswitch extends LiveSectionBase { engaged: boolean | null; since: string | null; detail: string | null; }

@@ -71,15 +71,15 @@ export class CountUp {
     this.play(kind === 'count-first' ? 0 : (previous ?? 0), value, format, kind);
   }
 
-  /** The first value spends the claim; only On ever counts. */
+  /** The first value spends the claim; only an animating browser counts. */
   private kindFor(previous: number | null, value: number): CountKind | null {
     if (!this.claimed) {
       this.claimed = true;
       const fresh = this.entry.claim(this.countKey());
-      return fresh && this.motion.full() ? 'count-first' : null;
+      return fresh && this.motion.animate() ? 'count-first' : null;
     }
     if (previous === null || previous === value) return null;
-    return this.motion.full() ? 'count-change' : null;
+    return this.motion.animate() ? 'count-change' : null;
   }
 
   private play(from: number, to: number, format: Format, kind: CountKind): void {

@@ -579,6 +579,15 @@ def test_chapter_7_pending_plan_is_cancelled_when_price_trades_through_the_stop(
     assert "closes through its stop" not in section
 
 
+def test_chapter_7_how_a_plan_closes_says_the_marks_wait_until_opened_per_browser():
+    """v253 §2.2 and D1: the admin marks last until the plan is opened, 'seen' is per browser,
+    and motion follows the device's reduce-motion setting (phones now animate)."""
+    section = _section(_chapter("trade-plan").body, "How a plan closes")
+    for phrase in ("until you open the plan", "FILLED", "TP1", "STOP", "GAP", "EXPIRED", "NEAR",
+                   "this browser only", "Phones now animate too", "reduce-motion setting"):
+        assert phrase in section, phrase
+
+
 def test_chapter_7_resolves_and_links_only_written_chapters():
     chapter = _chapter("trade-plan")
     assert "{{" not in placeholders.resolve(chapter.body)

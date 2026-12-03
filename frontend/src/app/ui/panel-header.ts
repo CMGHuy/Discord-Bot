@@ -18,7 +18,7 @@ import { Hint } from './hint';
     <header>
       <div class="heading">
         @if (titleTip() && hint()) {
-          <h2 #name class="tip" tabindex="0">{{ title() }}</h2>
+          <h2 #name class="tip sb-hit" tabindex="0">{{ title() }}</h2>
           <sb-hint [anchor]="name" [wide]="true" [text]="hint()!" [label]="title() + ' definition'" />
         } @else {
           <h2>{{ title() }}</h2>

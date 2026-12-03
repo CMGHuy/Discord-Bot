@@ -35,6 +35,9 @@
   align-items: center;
   gap: var(--space-4);
   min-height: var(--control-h);
+  /* The toolbar row sits on the last text baseline; this box's last item is the hint icon, so
+     it keeps the old bottom edge instead (v253 audit). */
+  align-self: flex-end;
 }
 
 /* v246 §A2: fullRow handles flex; the range also spans the sheet grid. */

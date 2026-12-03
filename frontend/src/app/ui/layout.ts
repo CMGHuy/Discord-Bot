@@ -476,7 +476,7 @@ export class Drawer {
     this.closing.set(true);
     // Hints inside close now, not after the exit (v194 A1; hint.ts).
     element.dispatchEvent(new Event(DIALOG_CLOSING_EVENT));
-    this.cancelExit = playExit(element, 'sb-drawer-out', this.motion.active(), () => element.close());
+    this.cancelExit = playExit(element, 'sb-drawer-out', this.motion.animate(), () => element.close());
   }
 
   protected onCancel(event: Event): void {

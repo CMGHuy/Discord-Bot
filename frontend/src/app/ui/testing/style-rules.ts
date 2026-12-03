@@ -65,3 +65,29 @@ function lastSelector(raw: string): string {
   while (start > 0 && lines[start - 1].endsWith(',')) start--;
   return lines.slice(start).join(' ');
 }
+
+/* The feature name is split so this helper is not itself a reader of the OS
+ * setting: motion-home.spec.ts counts every non-spec source naming the query. */
+const FEATURE = 'prefers-reduced-' + 'motion';
+const REDUCED_MOTION_RE = new RegExp(String.raw`@media\s*\(\s*${FEATURE}\s*:\s*reduce\s*\)\s*\{`, 'g');
+
+/**
+ * The body of the ONE reduce-motion `@media` block in a stylesheet, comments
+ * stripped (spec v253 §1: one block, in styles/_motion.scss). Throws when
+ * there is none or more than one, so a gate reading it fails loudly instead
+ * of passing on an empty string.
+ */
+export function reducedMotionBlock(css: string): string {
+  const text = stripComments(css);
+  const opens = [...text.matchAll(REDUCED_MOTION_RE)];
+  if (opens.length !== 1) {
+    throw new Error(`expected exactly one reduce-motion @media block, found ${opens.length}`);
+  }
+  const open = opens[0].index! + opens[0][0].length - 1;
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === '{') depth++;
+    if (text[i] === '}' && --depth === 0) return text.slice(open + 1, i);
+  }
+  throw new Error('unclosed reduce-motion @media block');
+}

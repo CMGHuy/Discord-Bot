@@ -99,4 +99,5 @@ describe('ConfidenceCell cell contract (v80 D4)', () => {
   it('is text, never a meter', () => { const el = render(4, 78); expect(el.querySelector('meter, progress, .bar, .meter')).toBeNull(); expect(text(el)).toBe('Lv4 · 78'); });
   it('sets the level in a self-hosted mono weight', () => expect(ruleBody(SOURCE_CSS, '.badge')).toBe('font-weight: 500;'));
   it('prints separator and dash in readable grey', () => { expect(`${SOURCE}\n${SOURCE_CSS}`).not.toContain('--text-faint'); expect(ruleBody(SOURCE_CSS, '.score')).toBe('color: var(--text-secondary);'); });
+  it('is its own inline-flex box, so it is as tall as its text and sits on the baseline of the cells beside it (v253 audit)', () => expect(ruleBody(SOURCE_CSS, ':host')).toBe('display: inline-flex;'));
 });

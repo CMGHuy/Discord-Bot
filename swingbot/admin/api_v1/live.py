@@ -29,7 +29,7 @@ MAX_LIMIT = 50
 _HEAT_KEYS = ("open_pct", "cap_pct", "utilisation_pct", "open_amount", "cap_amount",
               "headroom_pct", "headroom_amount", "balance")
 _HEAT_EMPTY = {**{key: None for key in _HEAT_KEYS}, "includes_resting": True}
-_AWAITING_EMPTY = {"count": None, "next_expiry": None}
+_AWAITING_EMPTY = {"count": None, "next_expiry": None, "plan_ids": None}
 _KILLSWITCH_EMPTY = {"engaged": None, "since": None, "detail": None}
 
 
@@ -112,7 +112,9 @@ def _awaiting_values(now: datetime) -> dict:
     fills, expires or is cancelled."""
     from swingbot.core.planning.plan_store import PlanStore
     pending = [p for p in PlanStore().records() if p.get("status") == "PENDING"]
-    return {"count": len(pending), "next_expiry": _next_expiry(pending, now)}
+    # The ids too (v253): the dock's NEW dot counts only alerts whose plan is still waiting here.
+    return {"count": len(pending), "next_expiry": _next_expiry(pending, now),
+            "plan_ids": [p["plan_id"] for p in pending]}
 
 
 def awaiting_section(now: datetime) -> dict:
