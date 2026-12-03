@@ -7,7 +7,7 @@ import { marketClosed } from './attention';
 @Component({
   selector: 'sb-market-chip',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `@if (closed()) {<span class="market-chip" title="US market closed: prices are the last trade, rows are not dimmed">MARKET CLOSED</span>}`,
+  template: `@if (closed()) {<span class="market-chip">MARKET CLOSED</span>}`,
   styleUrl: './market-chip.component.scss',
 })
 export class MarketChip {
