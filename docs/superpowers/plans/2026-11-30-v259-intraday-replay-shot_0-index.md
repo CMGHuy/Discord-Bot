@@ -70,7 +70,7 @@ with that direction true; a failing arm is closed for this mechanism (§ 4.4).
 - **Pure scan-time helpers** `swingbot/core/scanning/scan_replay_intraday.py` (V259B-1, extended by V259B-8): scan times from the 09:30-anchored hourly grid cut strictly before `session_hours(D).close`, the session-trimmed 15-minute window, the partial daily bar and the as-of frames (bars dated < D plus the partial row, never D's completed row). It imports nothing from `scan_replay` (no cycle). V259B-8 adds the per-scan `IntradayContext` builder from config and the SPY 15-minute frame.
 - **One walk across two resolutions** (V259B-2, V259B-3, V259B-4): `exit_sim.runner_from_tp1` is a branch-free public wrapper around `_WalkCtx` + `_runner_phase` + `_runner_result`. `swingbot/core/planning/intraday_walk.py` fills on 15-minute bars after the scan time and walks the rest of D at 15-minute resolution (stop and TP1 only, stop first). It hands over at D's daily row: `simulate_exit` for an entry still pending (its loop starts at D+1, expiry in sessions), `simulate_exit_from_fill(fill_index=D row, fill_bar_check=False)` for a filled trade with nothing hit on D, and `runner_from_tp1(tp1_index=D row)` when TP1 banked on D. ATR, pivots and structure therefore come from daily rows only; caps count sessions from the fill session (correction 12). `net_r` books R net through `frictions.net_r_legs`, with commission and short borrow.
 - **Replay cadence** `swingbot/core/scanning/scan_replay.py` (V259B-5..V259B-7, V259B-8b, V259B-12): `ReplaySpec.cadence` / `intraday_bars`, new optional fields on `ReplayAlert` / `ReplayExclusion` / `_Day` (all `None` under `daily`), `_Lane.open_at` on exit timestamps, an hourly `_run_lane` loop, `_scan_inputs`, an hourly `_alert` through `intraday_walk`, an explicit `intraday=` on every replay `QualifyContext`, and `lane_state` / `restore_lane` for checkpoints.
-- **Bespoke producer** `scripts/backtest/measure_intraday_trend.py` (V259B-11, V259B-11b, V259B-12, V259B-12b, V259B-16, V259B-17): refuses without a committed v259 pre-registration, self-enforces the stamp checks `--bespoke-instrument` turns off, sets the arm through config, loads the PIT store per ticker and year, checkpoints month units with lane state, runs stages −1..3, exports `validate_component` arms and writes ledger rows. Statistics live apart in `scripts/backtest/intraday_trend_stats.py` (V259B-13..V259B-15): the baseline-versus-gated join, removed/delayed/unchanged, paired re-pricing, v72 clauses with clause 6 on removed only, the session-label permutation, strata, the week bootstrap and the 2 × slippage line.
+- **Bespoke producer** `scripts/backtest/measure_intraday_trend.py` (V259B-11, V259B-11b, V259B-12, V259B-12b, V259B-16, V259B-16b, V259B-17, V259B-17b): refuses without a committed v259 pre-registration, self-enforces the stamp checks `--bespoke-instrument` turns off, sets the arm through config, loads the PIT store per ticker and year, checkpoints month units with lane state, runs stages −1..3, exports `validate_component` arms and writes ledger rows. Statistics live apart in `scripts/backtest/intraday_trend_stats.py` (V259B-13..V259B-15): the baseline-versus-gated join, removed/delayed/unchanged, paired re-pricing, v72 clauses with clause 6 on removed only, the session-label permutation, strata, the week bootstrap and the 2 × slippage line.
 - **Evidence and docs** (V259B-18..V259B-24): methodology note, frozen pre-registration and `OPEN` rows, stage runs through `backtest-runner`, verdict rows with BH q-values, results doc beside Plan A's live readback.
 
 ## Parts
@@ -82,7 +82,8 @@ with that direction true; a failing arm is closed for this mechanism (§ 4.4).
 | 3 | `2026-11-30-v259-intraday-replay-shot_3-replay-gate-and-pins.md` | V259B-8..V259B-10 (incl. V259B-8b, V259B-10b) | intraday context in replay and the flipped pin; truncation and per-lane pins; partial-bar reconciliation |
 | 4 | `2026-11-30-v259-intraday-replay-shot_4-producer-core.md` | V259B-11..V259B-12b (incl. V259B-11b, V259B-12b) | producer refusals and own stamp check; arms, neighbours, loading; lane state and month unit files; the month-by-month build and resume parity |
 | 4b | `2026-11-30-v259-intraday-replay-shot_4b-rows-and-pairing.md` | V259B-13 | rows and pairing, Stage −1 counts, re-pricing (split off so part 4 stays under 1500 lines) |
-| 5 | `2026-11-30-v259-intraday-replay-shot_5-shot-statistics.md` | V259B-14..V259B-17 | clauses and permutation; strata, bootstrap, slippage; stage runners and CLI; arms export and ledger rows |
+| 5 | `2026-11-30-v259-intraday-replay-shot_5-shot-statistics.md` | V259B-14..V259B-16b (incl. V259B-16b) | clauses and permutation; strata, bootstrap, slippage; the stage frame and Stage −1; Stages 0–3 |
+| 5b | `2026-11-30-v259-intraday-replay-shot_5b-ledger-and-cli.md` | V259B-17, V259B-17b | arms export and ledger rows; the producer CLI (split off so part 5 stays under 1500 lines) |
 | 6 | `2026-11-30-v259-intraday-replay-shot_6-preregistration-and-shot.md` | V259B-18..V259B-24 | methodology note; pre-registration; Stage −1, 0–1, 2, 3 runs; results doc (last task) |
 
 ## Global Constraints
@@ -209,7 +210,7 @@ def lane_state(lane: _Lane) -> dict            # V259B-12: {"name", "confirmatio
 def restore_lane(state: dict) -> _Lane         # V259B-12: inverse; alerts/excluded empty
 ```
 
-`scripts/backtest/measure_intraday_trend.py` (V259B-11 creates; V259B-11b, V259B-12, V259B-12b, V259B-16, V259B-17 extend):
+`scripts/backtest/measure_intraday_trend.py` (V259B-11 creates; V259B-11b, V259B-12, V259B-12b, V259B-16, V259B-16b, V259B-17, V259B-17b extend):
 
 ```python
 PREREG_SUFFIX = "-v259-preregistration.md"
@@ -237,13 +238,20 @@ def checkpoint_fingerprint(run: RunSpec) -> str               # V259B-12
 def save_unit(directory, fingerprint: str, name: str, rows: list[dict], lane: dict) -> None   # V259B-12
 def load_units(directory, fingerprint: str, names: Sequence[str]) -> dict[str, dict]       # V259B-12: {"rows", "lane"}
 def build(run: RunSpec, *, out_dir, replay=None) -> list[dict]   # V259B-12b: resumes, percent, removes the dir when done
-def run_stage(stage: str, out_dir, *, preregistration, build=build) -> dict   # V259B-16: stage in ("-1","0","1","2","3")
-def main(argv=None) -> int                                    # V259B-16: --stage --preregistration --out [--tickers]
+def run_stage(stage: str, out_dir, *, preregistration, build=build, tickers=None,
+              resamples=acceptance.BOOTSTRAP_RESAMPLES, loaders=None) -> dict
+    # V259B-16 (frame, Stage -1), V259B-16b (Stages 0-3, DEFAULT_LOADERS); stage in ("-1","0","1","2","3");
+    # tickers=N is a smoke run (scratch --out, never stage 3); writes <out>/stage<stage>.json {"stage", "arms", "provenance"}
 LEDGER_INSTRUMENT = "v2"; LEDGER_DATA_SOURCE = "alpaca"       # V259B-17
 LEDGER_IDS = {"long": ("v259-long-open", "v259-long"), "short": ("v259-short-open", "v259-short")}
-def arms_blob(stage: str, arm: str, baseline_rows, gated_rows) -> dict   # V259B-17: validate_component --arms input
+def arms_blob(stage: str, arm: str, baseline_rows, gated_rows) -> dict   # V259B-17: stage "3" --arms, "2" walkforward folds
+def export_arms(out_dir, arm: str, *, stage: str = "3") -> tuple[Path, Path]
+    # V259B-17: <out>/arms-<arm>-stage<stage>.json and <out>/mechanism-<arm>-stage<stage>.json (--mechanism-json)
 def open_rows(run_date: str, record: str) -> list[dict]       # V259B-17
-def verdict_rows(out_dir, run_date: str, record: str) -> list[dict]      # V259B-17: with ledger_qvalues
+def verdict_rows(out_dir, run_date: str, record: str) -> list[dict]      # V259B-17; q via row_qvalues
+def row_qvalues(rows, ledger=stats.LEDGER_PATH) -> dict       # V259B-17: stats.ledger_qvalues over the ledger + rows
+def main(argv=None) -> int                                    # V259B-17b: exactly one of --stage S | --ledger open|verdict
+    # (--run-date --record [--append] [--ledger-file]) | --export-arms ARM [--export-stage 2|3]; --preregistration --out [--tickers] [--resamples]
 ```
 
 `scripts/backtest/intraday_trend_stats.py` (V259B-13 creates; V259B-14, V259B-15 extend):
@@ -259,14 +267,17 @@ def stage_minus1(baseline_rows, gated_rows) -> dict
 def repricing(delayed) -> dict               # {"n", "mean_delta_r", "deltas", "unpriced"}: gated r_net - baseline r_net per pair
 def to_trades(rows) -> list[ArmTrade]
 def arm_rows(rows, arm: str) -> list         # long: base-lane bullish; short: base-lane bearish + extra lane
-def clauses(baseline_rows, gated_rows, *, stage: str, permutation_p: float | None) -> dict   # V259B-14
+def clauses(baseline_rows, gated_rows, *, stage: str, permutation_p: float | None,
+            n_resamples: int = BOOTSTRAP_RESAMPLES, seed: int = 42) -> dict   # V259B-14: stage "2" | "3"; rows cut to one arm
+def removed_mechanism(baseline_rows, gated_rows) -> ClauseResult   # V259B-14: v72 clause 6 on removed vs unchanged
 def spy_states(spy_15m: pd.DataFrame, sessions: Sequence[str]) -> dict[str, dict[str, str]]  # V259B-14: session -> "HH:MM" -> state
 def session_permutation(baseline_rows, states: Mapping[str, Mapping[str, str]], arm: str, *,
                         n_perm: int = 200, seed: int = 42) -> dict   # V259B-14: {"p", "observed", "null"}
 def gap_flags(daily: Mapping[str, pd.DataFrame], rows) -> dict[tuple, bool]   # V259B-15: |open - prior close| > ticker's 20-day median gap
+def beta_buckets(daily, *, spy: str, before: str) -> dict[str, str]           # V259B-15: low/mid/high beta over 252 sessions before `before`
 def strata(baseline_rows, gated_rows, *, gap: Mapping[tuple, bool], sector_of: Mapping[str, str],
            beta_bucket: Mapping[str, str]) -> dict    # V259B-15, non-gating
-def week_bootstrap(baseline_rows, gated_rows) -> dict  # V259B-15: stats.week_cluster_bootstrap, non-gating
+def week_bootstrap(baseline_rows, gated_rows, *, n_resamples=..., seed=...) -> dict  # V259B-15: stats.week_cluster_bootstrap, non-gating
 def slippage_line(rows) -> dict                        # V259B-15: ExpR at 2 x slippage, printed, never gates
 ```
 
@@ -293,9 +304,9 @@ below is sequential, with its reason. All of Plan B waits for Plan A's merge.
 - **V259B-12 → V259B-12b:** same script and test file; the build composes V259B-12's unit files with V259B-11b's loading, arm and neighbour context managers.
 - **V259B-13 after V259B-7:** `alert_row` reads `ReplayAlert`'s new fields. New file; parallel with V259B-11..V259B-12b.
 - **V259B-13 → V259B-14 → V259B-15:** same file `intraday_trend_stats.py` (test files are separate). V259B-14 also needs V259B-8 (`spy_states` calls `classify` through Plan A).
-- **V259B-16 after V259B-12b and V259B-15:** stage runners compose `build` and the statistics. **V259B-16 → V259B-17:** same file.
+- **V259B-16 after V259B-12b and V259B-13:** the stage frame composes `build` and Stage −1's counts. **V259B-16 → V259B-16b** (after V259B-15 too): same script and test file; Stages 0–3 extend `STAGE_RUNNERS` and read every statistic. **V259B-16b → V259B-17 → V259B-17b:** same script; V259B-17 reads the stage files and `_arm_pair`, V259B-17b's CLI calls `run_stage` and V259B-17's functions, and both share `test_measure_intraday_trend_ledger.py`.
 - **V259B-18** (docs) has no code dependency; it may run any time, but must be committed before V259B-19.
-- **V259B-19 after V259B-17 and V259B-18:** the pre-registration cites the producer's commands, conventions and ledger ids; it is committed before any compute.
+- **V259B-19 after V259B-17b and V259B-18:** the pre-registration cites the producer's commands, conventions and ledger ids; it is committed before any compute.
 - **V259B-20 → V259B-21 → V259B-22 → V259B-23 → V259B-24:** each stage gates the next (a refused or failed stage stops the funnel and jumps to V259B-24 for the record).
 
 ## Task ledger
@@ -321,10 +332,12 @@ below is sequential, with its reason. All of Plan B waits for Plan A's merge.
 | V259B-12 | Carried lane state and the month unit files | 4 | sonnet | M `swingbot/core/scanning/scan_replay.py`, M `scripts/backtest/measure_intraday_trend.py`, C `tests/backtest_scripts/test_measure_intraday_trend_checkpoint.py` | `lane_state`, `restore_lane`, `unit_names`, `checkpoint_fingerprint`, `save_unit`, `load_units`, `HORIZONS` |
 | V259B-12b | The month-by-month build, resume, and parity on the real replay | 4 | sonnet | M `scripts/backtest/measure_intraday_trend.py`, M `tests/backtest_scripts/test_measure_intraday_trend_checkpoint.py` | `build`, `_replay_unit(run, window, daily, bars, lane) -> _Lane` |
 | V259B-13 | Rows, pairing join, removed/delayed, Stage −1 counts, re-pricing | 4b | opus | C `scripts/backtest/intraday_trend_stats.py`, C `tests/backtest_scripts/test_intraday_trend_pairs.py` | `alert_row`, `join_key`, `classify_pairs`, `stage_minus1`, `repricing`, `to_trades`, `arm_rows`, `ZERO_DIFF`, `REACHABLE`, `ARMS` |
-| V259B-14 | v72 clauses (clause 6 on removed) and the session-label permutation | 5 | opus | M `scripts/backtest/intraday_trend_stats.py`, C `tests/backtest_scripts/test_intraday_trend_clauses.py` | `clauses`, `spy_states`, `session_permutation` |
-| V259B-15 | Strata, week bootstrap, 2 × slippage line | 5 | sonnet | M `scripts/backtest/intraday_trend_stats.py`, C `tests/backtest_scripts/test_intraday_trend_strata.py` | `gap_flags`, `strata`, `week_bootstrap`, `slippage_line` |
-| V259B-16 | Stage runners −1..3, disclosed neighbours, one-shot guard, CLI | 5 | opus | M `scripts/backtest/measure_intraday_trend.py`, C `tests/backtest_scripts/test_measure_intraday_trend_stages.py` | `run_stage`, `main`, evidence layout |
-| V259B-17 | `validate_component` arms export and ledger rows | 5 | sonnet | M `scripts/backtest/measure_intraday_trend.py`, C `tests/backtest_scripts/test_measure_intraday_trend_ledger.py` | `arms_blob`, `open_rows`, `verdict_rows`, `LEDGER_*` |
+| V259B-14 | v72 clauses (clause 6 on removed) and the session-label permutation | 5 | opus | M `scripts/backtest/intraday_trend_stats.py`, C `tests/backtest_scripts/test_intraday_trend_clauses.py` | `clauses`, `removed_mechanism`, `spy_states`, `session_permutation`, `ACCEPTANCE_STAGES`, `AGAINST` |
+| V259B-15 | Strata, week bootstrap, 2 × slippage line | 5 | sonnet | M `scripts/backtest/intraday_trend_stats.py`, C `tests/backtest_scripts/test_intraday_trend_strata.py` | `gap_flags`, `beta_buckets`, `strata`, `week_bootstrap`, `slippage_line` |
+| V259B-16 | Stage runners −1..3, disclosed neighbours, one-shot guard, CLI (here: the stage frame and Stage −1) | 5 | opus | M `scripts/backtest/measure_intraday_trend.py`, C `tests/backtest_scripts/test_measure_intraday_trend_stages.py` | `run_stage`, `stage_path`, `STAGES`, `ADVANCES`, `PREVIOUS`, `CLOSED`, `STAGE_RUNNERS`, `_arm_pair`, evidence layout |
+| V259B-16b | Stages 0–3: the MDE, the disclosed neighbours, the folds and the validation shot | 5 | opus | M `scripts/backtest/measure_intraday_trend.py`, M `tests/backtest_scripts/test_measure_intraday_trend_stages.py` | `STAGE_RUNNERS` 0–3, `DEFAULT_LOADERS`, `FOLD_YEARS`, `NEIGHBOUR_AXES`, Stage 3 arm record (`verdict`, `n`, `exp_r`, `p`) |
+| V259B-17 | `validate_component` arms export and ledger rows | 5b | sonnet | M `scripts/backtest/measure_intraday_trend.py`, C `tests/backtest_scripts/test_measure_intraday_trend_ledger.py` | `arms_blob`, `export_arms`, `open_rows`, `verdict_rows`, `row_qvalues`, `LEDGER_*` |
+| V259B-17b | The producer's CLI: one stage, one ledger step or one export per call | 5b | sonnet | M `scripts/backtest/measure_intraday_trend.py`, M `tests/backtest_scripts/test_measure_intraday_trend_ledger.py` | `main`, the CLI commands |
 | V259B-18 | Methodology note: v259 exemption beside v192, closed neighbours named | 6 | sonnet | M `docs/claude/backtest-methodology.md`, M `AGENTS.md` | none |
 | V259B-19 | Frozen pre-registration doc and the two `OPEN` ledger rows | 6 | opus | C `docs/superpowers/results/<date>-v259-preregistration.md`, M `docs/superpowers/results/preregistration-ledger.jsonl` | the pre-registration path |
 | V259B-20 | Stage −1 reachability run (pilot) | 6 | sonnet | C `docs/superpowers/results/v259/stage-1.json`, C `docs/superpowers/results/v259/rows/` | Stage −1 evidence |
@@ -357,14 +370,16 @@ V259B-12b | part: 4 | code: scripts/backtest/measure_intraday_trend.py, tests/ba
 V259B-13 | part: 4b | code: +scripts/backtest/intraday_trend_stats.py, +tests/backtest_scripts/test_intraday_trend_pairs.py, swingbot/core/backtesting/acceptance.py::ArmTrade, swingbot/core/backtesting/arms/pairing.py::changed_outcomes, swingbot/core/scanning/scan_replay.py::ReplayAlert, scripts/backtest/measure_confluence_limit.py::stage_minus1, swingbot/core/backtesting/arms/confluence_engine.py::SKIPPED, swingbot/core/backtesting/arms/pairing.py::index_by_key | spec: 4.3 The funnel, stage by stage; 4.5 Corrections against the Plan B code brief (2026-12-02) | needs: V259B-7
 V259B-14 | part: 5 | code: scripts/backtest/intraday_trend_stats.py, +tests/backtest_scripts/test_intraday_trend_clauses.py, swingbot/core/backtesting/acceptance.py::evaluate, swingbot/core/backtesting/acceptance.py::population_split, swingbot/core/backtesting/acceptance.py::_clause_mechanism, scripts/backtest/permutation_test.py::arm_pair_permutation, scripts/backtest/permutation_test.py::p_value, scripts/backtest/measure_confluence_limit.py::clauses | spec: 4.3 The funnel, stage by stage | needs: V259B-8, V259B-13
 V259B-15 | part: 5 | code: scripts/backtest/intraday_trend_stats.py, +tests/backtest_scripts/test_intraday_trend_strata.py, swingbot/core/backtesting/instrument/stats.py::week_cluster_bootstrap, swingbot/core/backtesting/instrument/stats.py::iso_week_key, swingbot/core/edge/frictions.py::apply_frictions, scripts/backtest/measure_confluence_limit.py::load_sectors | spec: 4.3 The funnel, stage by stage; 4.5 Corrections against the Plan B code brief (2026-12-02) | needs: V259B-13, V259B-14
-V259B-16 | part: 5 | code: scripts/backtest/measure_intraday_trend.py, +tests/backtest_scripts/test_measure_intraday_trend_stages.py, swingbot/core/backtesting/arms/windows.py, swingbot/core/backtesting/backtest_wf.py::plateau_report, swingbot/core/backtesting/backtest_wf.py::gate_win_rate, swingbot/core/backtesting/acceptance.py::mde_paired, scripts/backtest/measure_confluence_limit.py::run_stage, scripts/backtest/measure_confluence_limit.py::stage0, scripts/backtest/measure_confluence_limit.py::stage2 | spec: 4.3 The funnel, stage by stage; 4.5 Corrections against the Plan B code brief (2026-12-02) | needs: V259B-12b, V259B-15
-V259B-17 | part: 5 | code: scripts/backtest/measure_intraday_trend.py, +tests/backtest_scripts/test_measure_intraday_trend_ledger.py, scripts/backtest/validate_component.py, scripts/backtest/measure_confluence_limit.py::ledger_rows, scripts/reports/preregistration_ledger.py::row_from_args, swingbot/core/backtesting/instrument/stats.py::ledger_qvalues, swingbot/core/backtesting/instrument/stats.py::LEDGER_FIELDS, swingbot/core/backtesting/instrument/stats.py::INSTRUMENTS | spec: 4.3 The funnel, stage by stage; 4.5 Corrections against the Plan B code brief (2026-12-02) | needs: V259B-16
+V259B-16 | part: 5 | code: scripts/backtest/measure_intraday_trend.py, +tests/backtest_scripts/test_measure_intraday_trend_stages.py, scripts/backtest/measure_intraday_trend.py::+run_stage, scripts/backtest/measure_intraday_trend.py::+stage_path, scripts/backtest/measure_intraday_trend.py::+_arm_pair, swingbot/core/backtesting/arms/windows.py, scripts/backtest/measure_confluence_limit.py::run_stage, scripts/backtest/measure_confluence_limit.py::_previous | spec: 4.3 The funnel, stage by stage; 4.5 Corrections against the Plan B code brief (2026-12-02) | needs: V259B-12b, V259B-13
+V259B-16b | part: 5 | code: scripts/backtest/measure_intraday_trend.py, tests/backtest_scripts/test_measure_intraday_trend_stages.py, scripts/backtest/measure_intraday_trend.py::+DEFAULT_LOADERS, swingbot/core/backtesting/backtest_wf.py::plateau_report, swingbot/core/backtesting/backtest_wf.py::gate_win_rate, swingbot/core/backtesting/backtest_wf.py::win_rate_fold_row, swingbot/core/backtesting/acceptance.py::mde_paired, swingbot/core/backtesting/acceptance.py::project_target_n, scripts/backtest/measure_confluence_limit.py::stage0, scripts/backtest/measure_confluence_limit.py::stage2, scripts/backtest/measure_confluence_limit.py::load_sectors | spec: 4.3 The funnel, stage by stage; 4.5 Corrections against the Plan B code brief (2026-12-02) | needs: V259B-16, V259B-15
+V259B-17 | part: 5b | code: scripts/backtest/measure_intraday_trend.py, +tests/backtest_scripts/test_measure_intraday_trend_ledger.py, scripts/backtest/measure_intraday_trend.py::+export_arms, scripts/backtest/validate_component.py::load_arms, scripts/backtest/validate_component.py::load_folds, scripts/backtest/validate_component.py::load_clause, scripts/backtest/measure_confluence_limit.py::ledger_rows, scripts/reports/preregistration_ledger.py::row_from_args, swingbot/core/backtesting/instrument/stats.py::ledger_qvalues, swingbot/core/backtesting/instrument/stats.py::validate_ledger_row, swingbot/core/backtesting/instrument/stats.py::append_ledger_row, swingbot/core/backtesting/instrument/stats.py::LEDGER_FIELDS, swingbot/core/backtesting/instrument/stats.py::INSTRUMENTS | spec: 4.3 The funnel, stage by stage; 4.5 Corrections against the Plan B code brief (2026-12-02) | needs: V259B-16b
+V259B-17b | part: 5b | code: scripts/backtest/measure_intraday_trend.py, tests/backtest_scripts/test_measure_intraday_trend_ledger.py, scripts/backtest/measure_intraday_trend.py::+main, scripts/backtest/measure_confluence_limit.py::main, scripts/backtest/measure_confluence_limit.py::_cmd_ledger | spec: 4.3 The funnel, stage by stage | needs: V259B-17
 V259B-18 | part: 6 | code: docs/claude/backtest-methodology.md, AGENTS.md, CLAUDE.md, tests/hooks/test_codex_mirror.py, tests/hooks/test_spec_screen_header.py | spec: Screen ruling (partner, 2026-11-30); 4.5 Corrections against the Plan B code brief (2026-12-02) | needs: -
-V259B-19 | part: 6 | code: docs/superpowers/results/2026-11-11-v212-preregistration.md, docs/superpowers/results/preregistration-ledger.jsonl, scripts/reports/preregistration_ledger.py, swingbot/core/marketdata/pit_integrity.py::load_integrity, scripts/backtest/measure_intraday_trend.py | spec: 4.1 Intraday replay mode; 4.2 Universe, data and instrument; 4.3 The funnel, stage by stage; 4.5 Corrections against the Plan B code brief (2026-12-02) | needs: V259B-17, V259B-18
+V259B-19 | part: 6 | code: docs/superpowers/results/2026-11-11-v212-preregistration.md, docs/superpowers/results/preregistration-ledger.jsonl, scripts/reports/preregistration_ledger.py, swingbot/core/marketdata/pit_integrity.py::load_integrity, scripts/backtest/measure_intraday_trend.py | spec: 4.1 Intraday replay mode; 4.2 Universe, data and instrument; 4.3 The funnel, stage by stage; 4.5 Corrections against the Plan B code brief (2026-12-02) | needs: V259B-17b, V259B-18
 V259B-20 | part: 6 | code: scripts/backtest/measure_intraday_trend.py | spec: 4.3 The funnel, stage by stage | needs: V259B-19
 V259B-21 | part: 6 | code: scripts/backtest/measure_intraday_trend.py | spec: 4.3 The funnel, stage by stage | needs: V259B-20
 V259B-22 | part: 6 | code: scripts/backtest/measure_intraday_trend.py | spec: 4.3 The funnel, stage by stage | needs: V259B-21
-V259B-23 | part: 6 | code: scripts/backtest/measure_intraday_trend.py, scripts/backtest/validate_component.py, scripts/reports/preregistration_ledger.py | spec: 4.3 The funnel, stage by stage; 4.4 Outcome | needs: V259B-17, V259B-22
+V259B-23 | part: 6 | code: scripts/backtest/measure_intraday_trend.py, scripts/backtest/validate_component.py, scripts/reports/preregistration_ledger.py | spec: 4.3 The funnel, stage by stage; 4.4 Outcome | needs: V259B-17b, V259B-22
 V259B-24 | part: 6 | code: docs/superpowers/results/2026-11-11-v212-confluence-limit-entry.md, docs/superpowers/plans/2026-11-30-v259-intraday-trend-shadow_0-index.md | spec: 4.3 The funnel, stage by stage; 4.4 Outcome; Risks | needs: V259B-23
 ```
 
@@ -380,12 +395,12 @@ V259B-24 | part: 6 | code: docs/superpowers/results/2026-11-11-v212-confluence-l
 | § 4.1 intraday open-ticker rule | V259B-5, V259B-5b, V259B-7 |
 | § 4.1 instrument conventions | V259B-6 (confirmation counts hourly scans), V259B-19 (recorded) |
 | § 4.1 carried-state checkpoints, resume parity, percent | V259B-12, V259B-12b |
-| § 4.2 PIT root, manifest SHA-256s, universe × 10 horizons, bespoke instrument | V259B-11, V259B-11b, V259B-17, V259B-19 |
-| § 4.3 pre-registration before TRAIN, two arms, short arm pooled, 2 looks, BH q | V259B-13 (arm rows), V259B-17, V259B-19, V259B-23 |
+| § 4.2 PIT root, manifest SHA-256s, universe × 10 horizons, bespoke instrument | V259B-11, V259B-11b, V259B-16 (stamp before any build), V259B-17, V259B-19 |
+| § 4.3 pre-registration before TRAIN, two arms, short arm pooled, 2 looks, BH q | V259B-13 (arm rows), V259B-16 (`ARM_LANES`), V259B-17, V259B-17b, V259B-19, V259B-23 |
 | § 4.3 Stage −1 (removed/delayed/unchanged, `refused:zero-diff`) | V259B-13, V259B-16, V259B-20 |
-| § 4.3 Stage 0 MDE, Stage 1 disclosed neighbours, Stage 2 folds, Stage 3 one shot | V259B-11b (neighbours), V259B-16, V259B-21, V259B-22, V259B-23 |
-| § 4.3 clause 6 on removed, paired re-pricing, session permutation, week bootstrap, strata | V259B-13, V259B-14, V259B-15 |
+| § 4.3 Stage 0 MDE, Stage 1 disclosed neighbours, Stage 2 folds, Stage 3 one shot | V259B-11b (neighbours), V259B-16 (one-shot guard), V259B-16b, V259B-21, V259B-22, V259B-23 |
+| § 4.3 clause 6 on removed, paired re-pricing, session permutation, week bootstrap, strata | V259B-13, V259B-14, V259B-15, V259B-16b (Stage 3 report), V259B-17 (`--mechanism-json`) |
 | § 4.4 outcome, closed mechanism, live readback beside the result | V259B-23, V259B-24 |
-| § 4.5 corrections 1–15 | 1: V259B-1; 2, 12: V259B-2, V259B-3, V259B-3b; 3: V259B-4, V259B-13; 4: V259B-5, V259B-13; 5, 6: V259B-16; 7: V259B-11; 8: V259B-17, V259B-19; 9: V259B-8, V259B-8b; 10: V259B-6, V259B-9; 11: V259B-5, V259B-5b, V259B-7; 13: V259B-5, V259B-6; 14: V259B-11b, V259B-12, V259B-12b; 15: V259B-18 |
+| § 4.5 corrections 1–15 | 1: V259B-1; 2, 12: V259B-2, V259B-3, V259B-3b; 3: V259B-4, V259B-13; 4: V259B-5, V259B-13; 5, 6: V259B-16, V259B-16b; 7: V259B-11, V259B-16; 8: V259B-17, V259B-17b, V259B-19; 9: V259B-8, V259B-8b; 10: V259B-6, V259B-9; 11: V259B-5, V259B-5b, V259B-7; 13: V259B-5, V259B-6; 14: V259B-11b, V259B-12, V259B-12b; 15: V259B-18 |
 | Screen ruling: methodology note beside v192 | V259B-18 |
 | Sections 1–3 (reader, gate, shadow, surfaces) | Plan A (not here) |
