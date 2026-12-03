@@ -45,18 +45,23 @@ interface Swipe {
 @Directive({ selector: '[sbToastCountdown]' })
 export class ToastCountdown {
   readonly sbToastCountdown = input.required<number>();
+  readonly toastId = input.required<number>();
   readonly paused = input(false);
   private animation: Animation | null = null;
 
   constructor() {
     const el = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     const motion = inject(MotionService);
+    const toasts = inject(ToastService);
     afterNextRender(() => {
       if (!motion.animate() || typeof el.animate !== 'function') return;
+      const total = this.sbToastCountdown();
       this.animation = el.animate(
         [{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }],
-        { duration: this.sbToastCountdown(), easing: 'linear', fill: 'forwards' },
+        { duration: total, easing: 'linear', fill: 'forwards' },
       );
+      // A toast back from `+N more` has already run part of its time.
+      this.animation.currentTime = total - (toasts.remaining(this.toastId()) ?? total);
       if (this.paused()) this.animation.pause();
     });
     effect(() => {
@@ -94,7 +99,7 @@ export class ToastCountdown {
             <sb-icon name="close" title="Dismiss" />
           </button>
           @if (toast.ms !== null) {
-            <span class="toast-countdown" aria-hidden="true" [sbToastCountdown]="toast.ms" [paused]="toast.paused"></span>
+            <span class="toast-countdown" aria-hidden="true" [sbToastCountdown]="toast.ms" [toastId]="toast.id" [paused]="toast.paused"></span>
           }
         </div>
       }

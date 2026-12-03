@@ -88,9 +88,7 @@ export class ToastService {
   pause(id: number): void {
     const clock = this.clocks.get(id);
     if (!clock) return;
-    if (clock.timer !== undefined) {
-      clock.remaining = Math.max(0, clock.remaining - (Date.now() - clock.startedAt));
-    }
+    clock.remaining = this.left(clock);
     this.stop(clock);
     this.setPaused(id, true);
   }
@@ -107,6 +105,17 @@ export class ToastService {
     }
     this.run(id, clock.remaining);
     this.setPaused(id, false);
+  }
+
+  /** Time left on a toast's clock; `null` when it has none. */
+  remaining(id: number): number | null {
+    const clock = this.clocks.get(id);
+    return clock ? this.left(clock) : null;
+  }
+
+  private left(clock: Clock): number {
+    if (clock.timer === undefined) return clock.remaining;
+    return Math.max(0, clock.remaining - (Date.now() - clock.startedAt));
   }
 
   private run(id: number, ms: number): void {

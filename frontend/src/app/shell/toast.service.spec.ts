@@ -149,4 +149,14 @@ describe('ToastService (spec v254 §4)', () => {
     expect((Object.keys(TOAST_MS) as ToastKind[]).filter(isAttentionKind))
       .toEqual(['alert', 'fill', 'expired', 'target', 'stop', 'gap']);
   });
+  it('reports the time left, running or paused, and none without a clock', () => {
+    const id = toasts.show('Saved');
+    vi.advanceTimersByTime(3000);
+    expect(toasts.remaining(id)).toBe(5000);
+    toasts.pause(id);
+    vi.advanceTimersByTime(10_000);
+    expect(toasts.remaining(id)).toBe(5000);
+    expect(toasts.remaining(toasts.show('boom', 'error'))).toBeNull();
+    expect(toasts.remaining(999)).toBeNull();
+  });
 });

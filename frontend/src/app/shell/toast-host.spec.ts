@@ -325,6 +325,30 @@ describe('ToastHost (spec v254 §4)', () => {
     expect(host).toBeLessThan(z('app/shell/more-sheet.ts', '.scrim'));
   });
 
+
+  it('starts the countdown of a toast back from +N more at the time it has left', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const made: { currentTime: number; pause: () => void; play: () => void; cancel: () => void }[] = [];
+    const animate = vi.fn(() => {
+      const anim = { currentTime: 0, pause: vi.fn(), play: vi.fn(), cancel: vi.fn() };
+      made.push(anim);
+      return anim;
+    });
+    Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true });
+    const { fixture, toasts } = mount(true);
+    toasts.show('Saved');
+    fixture.detectChanges();
+    expect(made[0].currentTime).toBe(0);
+    vi.advanceTimersByTime(3000);
+    const newer = [1, 2, 3, 4].map((i) => toasts.show(`e${i}`, 'error'));
+    fixture.detectChanges();
+    vi.advanceTimersByTime(2000);
+    toasts.dismiss(newer[0]);
+    fixture.detectChanges();
+    expect(made.length).toBe(2);
+    expect(made[1].currentTime).toBe(5000);
+  });
+
 });
 
 describe('ToastHost motion (v168 §3a)', () => {
