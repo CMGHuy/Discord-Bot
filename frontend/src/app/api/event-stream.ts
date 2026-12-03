@@ -58,6 +58,16 @@ interface Throttle {
 /** How often a degraded client tries the stream again. */
 const RECOVERY_INTERVAL_MS = 30_000;
 
+/** No frame for this long means the stream is dead whatever the browser says.
+ *  The server pings every 20 s, so this is two pings missed and some slack. */
+export const SILENCE_LIMIT_MS = 50_000;
+
+/** How often silence is looked for. */
+const SILENCE_CHECK_MS = 10_000;
+
+/** `EventSource.CLOSED`, spelled out: tests stub the global. */
+const SOURCE_CLOSED = 2;
+
 /**
  * One `EventSource` for the application, exposed as signals.
  *
@@ -88,6 +98,13 @@ const RECOVERY_INTERVAL_MS = 30_000;
  * which mode it is in, so there is no second code path to keep correct --
  * and the UI stays correct with the stream entirely dead, which spec v12
  * names as the acceptance criterion.
+ *
+ * **A stream can die without saying so.** A non-200 on a reconnect closes
+ * the `EventSource` for good after one `error`, and a slept or re-networked
+ * machine can leave one that delivers nothing and never errors. Either left
+ * every event-driven table frozen while other polls kept moving the figures
+ * beside it. So a closed source degrades at once, and a silent one is
+ * replaced (the new connection's `resync` refetches everything).
  */
 @Injectable({ providedIn: 'root' })
 export class EventStream {
@@ -105,6 +122,12 @@ export class EventStream {
   private readonly scanPayload = signal<ScanEventProgress | null>(null);
   private readonly scanPayloadView = this.scanPayload.asReadonly();
   private visibilityBound = false;
+  /** When the current source was opened or last said anything (ms). */
+  private lastFrameAt = 0;
+  private silenceTimer: ReturnType<typeof setInterval> | null = null;
+  private readonly checkOnReturn = (): void => {
+    if (!document.hidden) this.replaceIfSilent();
+  };
   /** Timestamps of recent connection failures, inside the rolling window. */
   private failures: number[] = [];
   private pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -171,13 +194,16 @@ export class EventStream {
     // rather than looking like an event someone forgot.
     source.addEventListener('ping', (event) => this.markLive(event as MessageEvent));
 
-    source.onerror = () => this.onFailure();
+    source.onerror = () => this.onFailure(source);
+    this.lastFrameAt = Date.now();
+    this.watchSilence();
   }
 
   disconnect(): void {
     this.source?.close();
     this.source = null;
     this.stopPolling();
+    this.stopWatchingSilence();
     for (const throttle of this.throttles.values()) {
       if (throttle.timer !== null) clearTimeout(throttle.timer);
       throttle.timer = null;
@@ -245,6 +271,7 @@ export class EventStream {
     // window resets here rather than on `onopen`: EventSource reports open
     // before the server has necessarily said anything.
     this.failures = [];
+    this.lastFrameAt = Date.now();
     this.state.set('live');
     this.stopPolling();
     try {
@@ -258,7 +285,35 @@ export class EventStream {
     }
   }
 
-  private onFailure(): void {
+  private watchSilence(): void {
+    if (this.silenceTimer !== null) return;
+    this.silenceTimer = setInterval(() => this.replaceIfSilent(), SILENCE_CHECK_MS);
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.checkOnReturn);
+  }
+
+  private stopWatchingSilence(): void {
+    if (this.silenceTimer === null) return;
+    clearInterval(this.silenceTimer);
+    this.silenceTimer = null;
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.checkOnReturn);
+  }
+
+  /** Open a new connection in place of one that has missed its pings. A
+   *  degraded client stays degraded: only a frame proves otherwise. */
+  private replaceIfSilent(): void {
+    if (!this.source || Date.now() - this.lastFrameAt <= SILENCE_LIMIT_MS) return;
+    this.source.close();
+    this.source = null;
+    if (this.state() === 'live') this.state.set('connecting');
+    this.connect();
+  }
+
+  private onFailure(source: EventSource): void {
+    // Closed means the browser will not retry, so there is nothing to count.
+    if (source.readyState === SOURCE_CLOSED) {
+      this.degrade();
+      return;
+    }
     const now = Date.now();
     this.failures = this.failures.filter((at) => now - at < FAILURE_WINDOW_MS);
     this.failures.push(now);
