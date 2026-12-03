@@ -7,7 +7,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
-  z-index: 10;
+  /* Over the sticky top bar (15), which the phone stack overlaps; under menus
+     (20) and sheets (30). */
+  z-index: 16;
 }
 /* Only the opened stack scrolls: a scroller clips what paints outside it,
    the toasts' overlay shadow included. */

@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ICON_NAMES } from '../ui/icon';
 import { provideMotion } from '../ui/motion/motion.service';
 import { OverlayStateService } from '../ui/overlay-state';
-import { componentCss } from '../ui/testing/component-css';
+import { componentCss, ruleBody } from '../ui/testing/component-css';
 import { TOAST_META, TOAST_SWIPE_PX, ToastHost, toastTargetLink } from './toast-host';
 import { ToastService } from './toast.service';
 
@@ -313,6 +313,16 @@ describe('ToastHost (spec v254 §4)', () => {
     expect(held().paused).toBe(false);
     vi.advanceTimersByTime(8000);
     expect(held()).toBeUndefined();
+  });
+
+
+  it('stacks above the sticky top bar, which it overlaps on a phone, and below menus and sheets', () => {
+    const z = (file: string, selector: string) =>
+      Number(/z-index: (\d+)/.exec(ruleBody(componentCss(file), selector))![1]);
+    const host = z('app/shell/toast-host.ts', '.host');
+    expect(host).toBeGreaterThan(z('app/shell/shell.ts', '.topbar'));
+    expect(host).toBeLessThan(z('app/shell/profile-menu.ts', '.menu'));
+    expect(host).toBeLessThan(z('app/shell/more-sheet.ts', '.scrim'));
   });
 
 });
