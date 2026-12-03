@@ -284,7 +284,7 @@ V263-6b | part: 2 | code: tests/scanning/test_build_alert.py | spec: Part A: pos
 V263-7 | part: 2 | code: swingbot/core/scanning/scan_run.py::_build_alert, swingbot/core/scanning/scan_run.py::_log_heat_block, swingbot/core/scanning/scan_run.py::_revoke_cluster_siblings, swingbot/core/scanning/scan_run.py::_skip_rejected_plan, swingbot/core/edge/heat.py::heat_check, swingbot/core/edge/correlation.py::cluster_exposure, swingbot/core/edge/correlation.py::cluster_check, swingbot/core/edge/throttle.py::kill_state, tests/edge/test_risk_of_loss.py, tests/scanning/test_gap_sizing_cap_invariants.py, +tests/scanning/test_build_alert_checks.py | spec: Part A: post each alert as soon as it is built; Panel review | needs: V263-6, V263-2
 V263-8 | part: 3 | code: swingbot/core/scanning/scan_run.py::_sync_run_scan, swingbot/core/edge/throttle.py::check_kill_triggers, swingbot/core/edge/throttle.py::drawdown_pct, swingbot/core/edge/throttle.py::set_kill, swingbot/core/scanning/scan_run.py::+_kill_inputs, swingbot/core/scanning/scan_run.py::+_KillWatch, +tests/scanning/test_kill_split.py | spec: Part A: post each alert as soon as it is built | needs: V263-7
 V263-9 | part: 3 | code: swingbot/core/scanning/requote.py::Requote, swingbot/core/scanning/requote.py::+sum_stats, swingbot/core/scanning/scan_run.py::_rebuild_stats, tests/scanning/test_requote.py, +tests/scanning/test_requote_per_ticker.py | spec: Part A: post each alert as soon as it is built | needs: -
-V263-10 | part: 3 | code: swingbot/core/scanning/fetch.py::map_tickers, swingbot/core/infra/logsetup.py::with_current_context, swingbot/core/db/write_failure.py::StoreWriteHalt, swingbot/core/db/write_failure.py::halts_issuance, swingbot/core/scanning/alert_outbox.py, +swingbot/core/scanning/early_post.py, +tests/scanning/test_early_post.py | spec: Part A: post each alert as soon as it is built; Error handling | needs: V263-3
+V263-10 | part: 3 | code: swingbot/core/scanning/fetch.py::map_tickers, swingbot/core/infra/logsetup.py::with_current_context, swingbot/core/db/write_failure.py::StoreWriteHalt, swingbot/core/db/write_failure.py::halts_issuance, swingbot/core/scanning/alert_outbox.py, +swingbot/core/scanning/early_post.py, +tests/scanning/test_early_post.py | spec: Part A: post each alert as soon as it is built; Error handling | needs: V263-3, V263-3b
 V263-11 | part: 4 | code: swingbot/core/scanning/scan_run.py::_sync_run_scan, swingbot/core/scanning/scan_run.py::ScanProgress, swingbot/core/scanning/scan_run.py::_reload_config_before_scan, swingbot/core/scanning/scan_run.py::+_early_process, swingbot/core/scanning/scan_run.py::+_end_pass, swingbot/core/scanning/dedup.py::dedup_scan_items, swingbot/core/scanning/early_post.py, swingbot/core/scanning/alert_outbox.py, tests/scanning/test_scan_rebuild_wiring.py, scripts/dev/complexity_baseline.json, +tests/scanning/test_early_post_scan.py | spec: Part A: post each alert as soon as it is built; Error handling | needs: V263-1, V263-7, V263-8, V263-9, V263-10
 V263-12 | part: 4 | code: swingbot/core/scanning/scan_run.py::run_scan, swingbot/core/scanning/scan_run.py::_run_scan_in_context, swingbot/commands/scanning/loops.py::_run_scan_posting_partial, swingbot/commands/scanning/loops.py::_session_scan_tick, swingbot/commands/scanning/loops.py::_ops_channel, swingbot/commands/scanning/loops.py::+_scan_and_send, swingbot/commands/scanning/loops.py::+_post_kill_listing, swingbot/commands/scanning/alert_delivery.py, tests/commands/test_loops_cooldown.py, tests/commands/test_book_status_latch.py, scripts/dev/complexity_baseline.json, +tests/commands/test_early_post_loops.py | spec: Part A: post each alert as soon as it is built | needs: V263-4, V263-11
 V263-13 | part: 5 | code: swingbot/core/scanning/scan_run.py::_sync_run_scan, swingbot/core/scanning/dedup.py::dedup_scan_items, swingbot/core/edge/heat.py::heat_check, +swingbot/core/scanning/early_shadow.py, +scripts/reports/early_post_report.py, +tests/scanning/test_early_shadow.py, +tests/scanning/test_early_post_report.py | spec: Part A: post each alert as soon as it is built; Goals and measurement; Rollout | needs: V263-11
@@ -493,12 +493,22 @@ Brief findings resolved here (the code wins over the spec):
     "update last" columns. `T` (Form T, extended hours) stays eligible:
     otherwise every pre-market print would be ignored, and a touch only
     wakes the manager, which decides on its own quote.
+22. **Requote once per pass (part 3, V263-9).** `Requote.iter_fresh` clears
+    `_requoted` at the start of each call, so a symbol is re-quoted at most
+    once per pass, not once per object. A held item keeping its per-ticker
+    Requote can be re-quoted again at the end pass. An `off` scan is
+    unaffected (its Requote is always new). Part 4 always passes the end-pass
+    batch Requote to `_rebuild_stats`.
+23. **Early-process error contract (part 3, V263-10 -> part 4, V263-11).**
+    `EarlyPoster` puts a ticker in `fallback` on any non-halt exception from
+    `process`. `_early_process` must therefore catch its own errors after the
+    merge step and route those items to the end pass itself, or they would be
+    merged twice. On a DB failure in `EarlySink.fill` the halt carries
+    `alerts=[]`: the outbox stub posts the fallback embed later, and carrying
+    the alert would post it twice.
 
-Open for the controller to check:
+Open for the controller to check (resolved 2026-12-03):
 
-- Item 2 changes the `off` path's heat flag at the cap's edge. If the partner
-  wants `off` byte-identical, V263-7 would keep the post-log heat read when
-  `ap.sink is None`. That is a one-line change of contract, and nothing
-  else depends on it.
+- Item 2: resolved, partner chose `off` byte-identical (see item 2).
 - Item 11's cap credit: early alerts are capped in arrival order, not by
   follow score.
