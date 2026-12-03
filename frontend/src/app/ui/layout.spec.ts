@@ -681,7 +681,7 @@ describe('sb-drawer swipe down to close (phone sheet)', () => {
     const fixture = TestBed.createComponent(DrawerSlotHost);
     fixture.detectChanges();
     const dialog = (fixture.nativeElement as HTMLElement).querySelector('dialog')!;
-    return { dialog, body: dialog.querySelector<HTMLElement>('.body')! };
+    return { fixture, dialog, body: dialog.querySelector<HTMLElement>('.body')! };
   }
   const touch = (type: string, y: number, target: Element) => {
     const event = new Event(type, { bubbles: true });
@@ -724,6 +724,25 @@ describe('sb-drawer swipe down to close (phone sheet)', () => {
     touch('touchstart', 100, body); touch('touchmove', 130, body);
     expect(state.sheetDragging()).toBe(true);
     touch('touchend', 130, body);
+    expect(state.sheetDragging()).toBe(false);
+  });
+
+  it('drops the flag when the sheet is destroyed mid-drag', () => {
+    const { fixture, body } = setup(true);
+    const state = TestBed.inject(OverlayStateService);
+    touch('touchstart', 100, body); touch('touchmove', 130, body);
+    expect(state.sheetDragging()).toBe(true);
+    fixture.destroy();
+    expect(state.sheetDragging()).toBe(false);
+  });
+
+  it('drops the flag when the drag turns into reading the body', () => {
+    const { body } = setup(true);
+    const state = TestBed.inject(OverlayStateService);
+    touch('touchstart', 100, body); touch('touchmove', 130, body);
+    expect(state.sheetDragging()).toBe(true);
+    body.scrollTop = 50;
+    touch('touchmove', 150, body);
     expect(state.sheetDragging()).toBe(false);
   });
 
