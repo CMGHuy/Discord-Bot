@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Spec:** [2026-11-26-v253-motion-attention-glow-and-loading-design.md](../specs/2026-11-26-v253-motion-attention-glow-and-loading-design.md)
+**Spec:** [2026-11-26-v253-motion-attention-glow-and-loading-design.md](../../specs/implemented/2026-11-26-v253-motion-attention-glow-and-loading-design.md)
 **Index:** [2026-11-26-v253-motion-attention-glow-and-loading_0-index.md](2026-11-26-v253-motion-attention-glow-and-loading_0-index.md) — Goal, Architecture, `## Global Constraints`, `## Parallelisation`, the task ledger and the `## Handoff` decisions bind the task below (here Handoff 2, 23, 25, 26 and 29).
 
 Tasks V253-19 and V253-19b, last of the plan (V253-19 passed 20 KB, so it is split: the audit tool, then the runs, the Guide and the release). They audit the final tree, so they run after V253-15 is merged on the plan's branch. Ids V253-16..V253-18 are retired (moved to v256, Handoff 25). Post-v252 paths throughout; browser work is Playwright on a local instance built from `.env` (never `admin/admin`, no credential printed). No task runs the full suite; CI does.

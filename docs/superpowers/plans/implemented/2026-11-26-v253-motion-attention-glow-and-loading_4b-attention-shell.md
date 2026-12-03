@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Spec:** [2026-11-26-v253-motion-attention-glow-and-loading-design.md](../specs/2026-11-26-v253-motion-attention-glow-and-loading-design.md)
+**Spec:** [2026-11-26-v253-motion-attention-glow-and-loading-design.md](../../specs/implemented/2026-11-26-v253-motion-attention-glow-and-loading-design.md)
 **Index:** [2026-11-26-v253-motion-attention-glow-and-loading_0-index.md](2026-11-26-v253-motion-attention-glow-and-loading_0-index.md) — Goal, Architecture, `## Global Constraints`, `## Parallelisation`, the task ledger and the `## Handoff` decisions bind every task below (here Handoff 15, 17, 31 and 32).
 
 Task V253-13b, split off Part 4 (`_4-attention-core.md`) only because that file would pass 1500 lines. Run it after V253-13 and before Part 5. Paths, test commands and browser rules are Part 4's: post-v252 paths, `node frontend/scripts/ng-test.mjs frontend --include <spec>`, Playwright through `node frontend/scripts/browse.mjs` on a local instance built from `.env`, no credential printed. No task runs the full suite; CI does.
