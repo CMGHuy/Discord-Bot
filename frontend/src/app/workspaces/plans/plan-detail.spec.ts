@@ -91,6 +91,8 @@ function planResponse(status: string, overrides: object = {}, detail: object = {
   return {
     id: PLAN_ID,
     origin: 'plan',
+    leg_index: 0,
+    leg_total: 1,
     status,
     ticker: 'AAPL',
     direction: 'bullish',
