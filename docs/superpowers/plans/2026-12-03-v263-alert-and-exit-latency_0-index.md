@@ -41,9 +41,10 @@ plan fields and the stored plan are unchanged for every alert the end-of-scan
 path would also have posted. Fill and close rules, session rules, quiet
 hours and fill prices are unchanged, and the 60 s poll stays as the backstop
 and the only path for futures and metals. Both switches default to `off`,
-and `off` is today's behaviour, with one exception: the heat, cluster and
-kill labels are now evaluated before `log_trade`, as the risk-manager panel
-asked (see `## Handoff`).
+and `off` is today's behaviour byte for byte. On the early path only, the
+heat, cluster and kill labels are evaluated before `log_trade`, as the
+risk-manager panel asked; `off` keeps today's order (partner, 2026-12-03;
+see `## Handoff` item 2).
 
 Success is measured from v261 events over one weekday session per switch:
 `alert.posted signal_to_post_s` p50 ≤ 15 s and p90 ≤ 30 s. Fewer than 5 %
@@ -60,7 +61,7 @@ stream uptime ≥ 99 % in session, and the poll-first share is reported.
 `_build_alert` (the per-item body of the alert loop). Both stay in
 `scan_run.py` so the many tests that monkeypatch `scan_run.build_embed`,
 `scan_run.PlanStore`, `scan_run.notify_secondary` and the rest keep working.
-`_build_alert` then gains the label order before persist, the reserve hold,
+`_build_alert` then gains, on the early path only, the label order before persist, the reserve hold,
 cross-ticker suppression and an outbox sink. `early_post.EarlyPoster` owns the
 consumer thread and the bounded queue. The worker callback that `map_tickers`
 runs only analyses and calls `EarlyPoster.submit`. `_early_process` (in
@@ -345,14 +346,17 @@ Partner decisions (2026-12-03), binding:
    picked up after quiet hours end, which is today's behaviour. V263-19 pins
    this with a test. V263-23 records it in the spec's `## Results` as a known
    limit.
-2. **Label order.** The heat, cluster and kill labels are evaluated before
-   persist and `log_trade` on **both** paths. This is the spec's intended
-   change (risk-manager panel), not drift. One visible effect on the `off`
-   path: today `heat_check` runs after the candidate's own trade is logged,
-   so the candidate's risk is counted twice (once in `open_trades`, once as
-   `candidate_risk_pct`). Evaluated first, it is counted once, so a plan that
-   used to be flagged at the cap's edge may no longer be. V263-7 pins both
-   sides of that edge in a test.
+2. **Label order (partner, 2026-12-03: `off` stays byte-identical).** On
+   the early path (`ap.sink` set) the heat, cluster and kill labels are
+   evaluated before persist and `log_trade`, as the spec intends
+   (risk-manager panel). On the `off` path (`ap.sink is None`) the old order
+   is kept exactly: labels after `log_trade` and the chart, so the
+   candidate's own risk is still counted twice at the cap's edge (once in
+   `open_trades`, once as `candidate_risk_pct`), today's behaviour. Rollback
+   to `off` is therefore a true rollback. V263-7 pins the `off` order and
+   the cap-edge outcome as today's, and pins the early path's single count.
+   Removing the double count on `off` is a separate follow-up, not this
+   plan.
 3. **Scheduled-only kwarg.** `loops.py:116` is the `run_scan` call inside
    `_run_scan_posting_partial`, which the scheduled loop (l.271) and the
    admin-UI scan (l.495, `require_confirmation=False`) share. A new
