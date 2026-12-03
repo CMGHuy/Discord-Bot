@@ -206,7 +206,7 @@ Final names and shapes. A part writer that finds one wrong returns
 
 **V263-18 (monitor lock and publisher, `loops.py`)**
 - `_MONITOR_LOCK: asyncio.Lock`. `trade_monitor` runs `_monitor_tick` under it.
-- `_publish_monitor_results(closed: list, plan_events: list, *, source: str, touches: dict | None = None, decided_at: float | None = None) -> None`: plan events, exit failures, close notices and presence, plus `_emit_plan_exits` and `stream_levels.mark_dirty()` when anything changed.
+- `async def _publish_monitor_results(closed: list, plan_events: list, *, source: str, touches: dict | None = None, decided_at: float | None = None) -> None` (a coroutine: it posts to Discord; `_emit_plan_exits` stays sync and runs in `asyncio.to_thread`): plan events, exit failures, close notices and presence, plus `_emit_plan_exits` and `stream_levels.mark_dirty()` when anything changed.
 - `plan_exit_kind(reason: str | None) -> str | None` maps to `EXIT_KINDS`. `_emit_plan_exits(plan_events: list, *, source: str, touches: dict | None = None, decided_at: float | None = None) -> None`.
 
 **V263-19 (`swingbot/commands/scanning/stream_monitor.py`)**
@@ -265,6 +265,7 @@ Final names and shapes. A part writer that finds one wrong returns
 | V263-17 | `stream_levels`: levels from open trades and pending plans; dirty flag | 6 | sonnet | C `swingbot/core/planning/stream_levels.py`, C `tests/planning/test_stream_levels.py`, M `swingbot/core/scanning/scan_run.py` (`_persist_plan_v2`: one `mark_dirty()` after a successful add) | `streamable`, `build_levels`, `current_levels`, `mark_dirty`, `take_dirty` |
 | V263-18 | Monitor lock, `_publish_monitor_results`, plan-exit events with `source=poll` | 7 | sonnet | M `swingbot/commands/scanning/loops.py`, M `tests/planning/test_plan_manager_exit_retry.py`, C `tests/commands/test_monitor_publish.py` | `_MONITOR_LOCK`, `_publish_monitor_results`, `plan_exit_kind`, `_emit_plan_exits` |
 | V263-19 | `stream_wake` loop and the woken pass | 7 | opus | C `swingbot/commands/scanning/stream_monitor.py`, M `swingbot/commands/scanning/loops.py`, C `tests/commands/test_stream_monitor.py` | `stream_wake`, `woken_pass`, `debounce`, `_check_open_ticker(source=, touch_to_detect_s=)` |
+| V263-19b | Stream-woken monitor pass: `stream_wake`, levels read, registration in `_always_on_loops` | 7 | opus | M `swingbot/commands/scanning/stream_monitor.py`, M `swingbot/commands/scanning/loops.py`, M `tests/commands/test_stream_monitor.py` | `stream_wake`, `stream_monitor._read_levels` |
 | V263-20 | Monitor quotes on the md_loop under `MARKETDATA_ASYNC=on` | 7 | opus | M `swingbot/core/marketdata/data.py`, M `swingbot/core/planning/plan_manager.py`, C `tests/planning/test_monitor_quotes_async.py` | `get_quote_batch(ask=, yf_fetch=)`, `_monitor_quotes_async` |
 | V263-21 | Docs, traps, deploy notes, skill alignment, Codex mirror | 8 | haiku | M `docs/claude/architecture.md`, M `docs/claude/known-traps.md`, M `AGENTS.md`, M `docs/deploy/DEPLOY_HETZNER.md`, M `docs/deploy/LIFECYCLE_NOTIFICATIONS.md`, M `.claude/skills/alert-surface/SKILL.md` (+ `sync_codex.py`) | — |
 | V263-22 | Rollout step 2: `ALERT_EARLY_POST=on` session, report, verdict | 8 | opus | M spec `## Results`, M this index `## Handoff` | — |
@@ -298,6 +299,7 @@ V263-16b | part: 6 | code: swingbot/core/marketdata/stream_watch.py, swingbot/co
 V263-17 | part: 6 | code: swingbot/core/scanning/scan_run.py::_persist_plan_v2, swingbot/core/planning/plan_types.py::TradePlanV2, swingbot/core/planning/plan_store.py::PlanStore.open_plans, swingbot/core/marketdata/asset_class.py::classify, swingbot/core/tracking/performance.py::TradeLog.get_trades, swingbot/core/marketdata/stream_watch.py, +swingbot/core/planning/stream_levels.py, +tests/planning/test_stream_levels.py | spec: Part B: streaming monitor for open positions and pending entries | needs: V263-15
 V263-18 | part: 7 | code: swingbot/commands/scanning/loops.py::trade_monitor, swingbot/commands/scanning/loops.py::_monitor_tick, swingbot/commands/scanning/loops.py::_post_plan_events, swingbot/commands/scanning/loops.py::+_publish_monitor_results, swingbot/commands/scanning/loops.py::+_emit_plan_exits, swingbot/commands/scanning/loops.py::+plan_exit_kind, swingbot/core/planning/plan_manager.py::PlanEvent, tests/planning/test_plan_manager_exit_retry.py, tests/commands/test_trade_monitor_task.py, +tests/commands/test_monitor_publish.py | spec: Part B: streaming monitor for open positions and pending entries; Goals and measurement | needs: V263-2, V263-17
 V263-19 | part: 7 | code: swingbot/commands/scanning/loops.py::_check_open_ticker, swingbot/commands/scanning/loops.py::_always_on_loops, swingbot/commands/scanning/loops.py::_ops_channel, swingbot/core/planning/plan_manager.py::run_manager_tick, swingbot/core/planning/plan_manager.py::monitor_quotes, swingbot/core/marketdata/stream_watch.py, swingbot/core/planning/stream_levels.py, swingbot/core/market/session.py::is_quiet_hours, tests/commands/test_trade_monitor_task.py, +swingbot/commands/scanning/stream_monitor.py, +tests/commands/test_stream_monitor.py | spec: Part B: streaming monitor for open positions and pending entries; Testing; Error handling | needs: V263-16, V263-17, V263-18
+V263-19b | part: 7 | code: swingbot/commands/scanning/stream_monitor.py, swingbot/commands/scanning/loops.py::_always_on_loops, tests/commands/test_stream_monitor.py | spec: Part B: streaming monitor for open positions and pending entries; Testing | needs: V263-19, V263-16b, V263-17
 V263-20 | part: 7 | code: swingbot/core/planning/plan_manager.py::monitor_quotes, swingbot/core/planning/plan_manager.py::_monitor_quote_worker, swingbot/core/planning/plan_manager.py::+_monitor_quotes_async, swingbot/core/marketdata/data.py::get_quote_batch, swingbot/core/marketdata/data.py::_marked_quotes, tests/commands/test_trade_monitor_shared_quote.py, +tests/planning/test_monitor_quotes_async.py | spec: Part B: streaming monitor for open positions and pending entries; Testing | needs: -
 V263-21 | part: 8 | code: docs/claude/architecture.md, docs/claude/known-traps.md, AGENTS.md, docs/deploy/DEPLOY_HETZNER.md, docs/deploy/LIFECYCLE_NOTIFICATIONS.md, .claude/skills/alert-surface/SKILL.md | spec: Rollout; Error handling | needs: V263-14, V263-19, V263-20
 V263-22 | part: 8 | code: scripts/reports/early_post_report.py | spec: Rollout; Goals and measurement; Results | needs: V263-21
@@ -527,6 +529,13 @@ Brief findings resolved here (the code wins over the spec):
     With early posting off, every early helper returns today's objects and
     `_sync_run_scan` gains no branch. Cooldown-held early alerts are not
     folded into `_post_cooldown_note` (V263-12 gives the reason).
+26. **Woken monitor (part 7).** `_publish_monitor_results` is `async def`
+    (V263-19 awaits it). V263-18 reorders the 60 s tick: closed-trade notice
+    and presence now run before the equity sample, still after every close is
+    written. Each woken pass runs the whole manager tick (item 18). Helpers
+    outside the ledger: `loops._plan_ticker`, `loops._exit_source`,
+    `stream_monitor._read_levels` (fetches pending-entry quotes only when
+    more than 30 symbols are wanted, to rank pending entries by distance).
 
 Open for the controller to check (resolved 2026-12-03):
 
