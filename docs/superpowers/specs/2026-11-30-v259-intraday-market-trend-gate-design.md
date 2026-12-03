@@ -318,9 +318,10 @@ during the session is unreachable in it by construction. This spec adds a
 **cadence** to `ReplaySpec`: `daily` (default, unchanged, byte-identical) or
 `hourly`.
 
-- **Scan times:** the close of each hourly bar the v162 store actually holds
-  for that session, excluding the bar that ends at the session close (that
-  time is `OFF_HOURS`). Normal day: 10:30, 11:30, 12:30, 13:30, 14:30, 15:30
+- **Scan times:** the close of each hourly bar the v162 store holds for that
+  session whose close is **strictly before** `session_hours(D).close` (the
+  store's 09:30-anchored grid is not truncated on half days and holds
+  post-close bars, § 4.5 item 1). Normal day: 10:30, 11:30, 12:30, 13:30, 14:30, 15:30
   ET (6 scans); early-close day: 10:30, 11:30, 12:30.
 - **Every as-of input is taken at the scan time, not at day D's close.** The
   stock, SPY, every sector ETF and the reference panel each get today's
@@ -380,15 +381,17 @@ The pre-registration is written to
 `docs/superpowers/results/preregistration-ledger.jsonl` **before any TRAIN row
 is read**, with the § 1 constants, the § 2 rule, the § 4.1 conventions and the
 § 4.2 data block. Two arms, long and short, each a separate ledger row; a
-short result never changes the long decision. **Looks:** 2 (2 arms × 1 cell);
+short result never changes the long decision. The **short arm pools every
+SHORT-direction plan the live gate touches**: bearish base-lane items and the
+`short_universe` extra lane (partner, 2026-12-02). **Looks:** 2 (2 arms × 1 cell);
 both rows record a BH q-value via `ledger_qvalues`
 (`swingbot/core/backtesting/instrument/stats.py`).
 
 | Stage | Window | What it decides |
 |---|---|---|
-| −1 reachability | the methodology's pilot (2018-06..2020-12, 10 tickers), hourly cadence | refused (`refused:unreachable`) if the gate changes zero outcomes; reports removed / delayed (held then issued on a different price) / unchanged counts |
-| 0 MDE precheck | TRAIN 2020-01-01..2023-12-31 | the TRAIN effect clears the methodology's MDE for the arm's N |
-| 1 plateau | TRAIN | no selection (one frozen cell). `plateau_report()` is satisfied by **disclosed neighbours** — EMA 8/21, 9/26 and `CONFIRM_BARS` 1 and 3 — run and reported, never selectable; an isolated peak on 9/21/2 fails the stage |
+| −1 reachability | the methodology's pilot (2018-06..2020-12, 10 tickers), hourly cadence | refused (`refused:zero-diff`) if the gate changes zero outcomes; reports removed / delayed (held then issued on a different price) / unchanged counts |
+| 0 MDE precheck | the methodology's fold-train 2018-06-01..2022-12-31 (`arms/windows.py`) | the TRAIN effect clears the methodology's MDE for the arm's N |
+| 1 plateau | fold-train, as Stage 0 | no selection (one frozen cell). `plateau_report()` is satisfied by **disclosed neighbours** — EMA 8/21, 9/26 and `CONFIRM_BARS` 1 and 3 — run and reported, never selectable; an isolated peak on 9/21/2 fails the stage |
 | 2 walk-forward | fold-test years 2021, 2022, 2023 | the methodology's rule (≥ 2 of 3 folds improving, no fold worse than −1.0pp, ≥ 30 trades per fold) |
 | 3 validation | VALIDATION 2024-01-01..2025-12-31 | the one budgeted run; v72 acceptance gate |
 
@@ -421,6 +424,88 @@ over shadow stamps — would-hold count per direction, outcomes of would-hold
 trades vs the rest, share of alerts issued inside the gated window, vendor
 agreement — printed next to the replay result so the backtest claim carries
 its live-book gap.
+
+### 4.5 Corrections against the Plan B code brief (2026-12-02)
+
+The Plan B brief (`.superpowers/briefs/2026-11-30-v259-intraday-replay-shot.md`
+§ 0) checked § 4 against the code. Where this list and the text above
+disagree, this list wins.
+
+1. **Half days.** The PIT hourly store keeps a 09:30 grid with post-close
+   bars on early-close days, and `history_store.load(session="rth")` does not
+   know early closes. Scan times use "bar close strictly before
+   `session_hours(D).close`". The partial-bar builder trims 15-minute bars by
+   `session_hours`, the same way Plan A's `usable_bars` does.
+2. **One walk across two resolutions has to be designed.** Every walker counts
+   rows as sessions: the hold cap, pending `expiry_bars`, ATR(14), the runner
+   structure and `_hold_cap_bars`. Plan B defines the switch:
+   - ATR, pivots and structure come from daily history as of D.
+   - Caps and expiry count sessions, not rows.
+   - A test carries TP1 and trailing state across the switch.
+   - The seam is `exit_sim.simulate_exit_from_fill`.
+3. **Frictions follow the methodology.** Replay applies no costs today. The
+   shot books every row as R net of frictions through `frictions.net_r_legs`:
+   - entry and exits slipped against the trade, one round-trip commission;
+   - shorts pay `frictions.borrow_r`;
+   - the producer stamps `provenance["r_basis"] = "net"`;
+   - 2 × slippage is printed beside the result and never gates.
+4. **Pairing key carries the issue time.** `ArmTrade.key` is day-granular, and
+   `index_by_key` raises on a duplicate. Under the hourly cadence the
+   producer's key adds the scan timestamp. Removed and delayed are found by a
+   baseline-versus-gated join on (ticker, strategy, horizon, direction, D):
+   - **removed** means the trade is in the baseline only;
+   - **delayed** means the gated run issued it at a later scan on a different
+     price.
+5. **Windows** are the methodology's, as the funnel table above now states.
+6. **Stage −1 token** is `refused:zero-diff`.
+7. **Bespoke producer enforces the stamp checks itself.** `--bespoke-instrument`
+   turns off `validate_component`'s `check_stamp`, so the producer refuses on
+   its own:
+   - window contact, engine hash, universe and horizon width;
+   - a pre-registration file that is not tracked and clean in git.
+
+   The precedent is `measure_confluence_limit.py`. The producer uses neither
+   `measure_arms` routing nor a reachability reclassification, so Plan A's
+   `excluded` search class stands.
+8. **Pre-registration form.** The frozen block is a committed results doc
+   (`docs/superpowers/results/<date>-v259-preregistration.md`, v212 form),
+   committed before any TRAIN row is read:
+   - Each arm gets an `OPEN` ledger row (`p: null`) at freeze time.
+   - The BH q-values come at verdict time.
+   - The ledger `instrument` value is the closest existing enum value, with
+     the bespoke reason in the doc. No new enum value is added.
+9. **Replay passes `intraday=` explicitly.** Plan B flips Plan A's
+   `test_replay_and_outlook_contexts_carry_no_intraday` for `scan_replay`
+   (outlook stays pinned) and adds a positive pin. Replay stamps carry no
+   `first_held_at`; re-issue lineage exists only through the `MemoryState`
+   confirmation revoke.
+10. **"Exactly as live" means per lane, as live does it.** Live drops the
+    forming daily bar in `scan_run._short_reference`, in
+    `short_reference.align_completed` and in `strategy_pass.completed_frame`
+    during regular trading hours. The replay copies what live does for each
+    input: the partial bar where live keeps the provider's partial row, and
+    the completed frame where live drops it. A test pins the choice per input.
+11. **Open-ticker rule uses timestamps.** `open_until` holds exit timestamps,
+    and a scan is blocked only while it falls before the exit time.
+    `ReplayAlert` gains an exit timestamp, and `daily` output stays
+    byte-identical.
+12. **Hold cap** counts sessions from the fill session, as every walker does
+    today, not from D. For a same-session market fill the two are the same.
+13. **Replay entry points** gain a cadence and a 15-minute source on
+    `ReplaySpec`. `_asof` for hourly scans excludes D's completed daily bar
+    (reusing it would be lookahead).
+14. **Scale.** The PIT 15-minute store is 3.1 GB. The producer:
+    - loads it per ticker and year;
+    - checkpoints each finished ticker-year with the carried lane state
+      (§ 4.1 checkpointing);
+    - prints a percent.
+
+    Scans start at or after 2018-06, inside the session calendar, which
+    starts 2018-01-01.
+15. **Closed neighbours.** The methodology note records the v192 exemption
+    ruling. It also states that this is not the closed `REGIME_ALLOW` (v17 P2a)
+    or the v139 regime veto: those were daily regime gates, and this is an
+    intraday SPY VWAP/EMA deferral.
 
 ## Build order — two plans from this spec
 

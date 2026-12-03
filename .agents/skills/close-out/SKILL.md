@@ -1,6 +1,6 @@
 ---
 name: close-out
-description: "The plan close-out ritual -- resolve the version bump from VERSION.json, regenerate version_history.json, move the plan document to implemented/ or no-lift/, and remove its worktree. Run as /close-out, or by Claude itself once a plan's final task (the full-suite run) is green and its results are recorded."
+description: "The plan close-out ritual -- resolve the version bump from VERSION.json, regenerate version_history.json, move the plan document to implemented/ or no-lift/, and remove its worktree. Run as /close-out, or by Claude itself once every task of a plan is merged and its results are recorded."
 ---
 <!-- GENERATED from .claude/skills/close-out/SKILL.md by scripts/dev/sync_codex.py -- edit the source, then re-run the script. Never edit this copy. -->
 
@@ -67,11 +67,11 @@ top-level ones, so the program stays together (`document-lifecycle.md`
 
 For an `implemented/` close: remove the worktree and its branch, per
 `document-lifecycle.md`'s naming. Never delete a branch containing `backup`
-— `guardrails.py` denies it, and that deny is correct.
+— `guardrails.py` denies it, and that deny is correct. For a `no-lift/` close:
+leave the worktree and branch in place. They are the only copy of that unmerged
+work; deleting them is the human partner's call, not a default step here.
 
-For a `no-lift/` close: leave the worktree and branch in place. They are the
-only copy of that unmerged work; deleting them is the human partner's call,
-not a default step here.
+Either close: delete `.superpowers/ctx/<plan base>/` in the main checkout.
 
 ## The gate
 

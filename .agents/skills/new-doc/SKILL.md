@@ -77,5 +77,5 @@ writing, rename before your own commit, never after one has landed. A spec with 
 ## The gate
 
 The file name matches the convention, the counter was recomputed in the
-same minute as the commit, and the plan ends with a single full-suite
-verification task.
+same minute as the commit, and no task of a plan schedules a full-suite
+run (CI runs it).
