@@ -22,3 +22,17 @@ export function confirmTwoStep(root: ParentNode, fixture: ComponentFixture<unkno
   }
   press();
 }
+
+// A tag runs to the first ">" outside a quoted attribute value (an event
+// binding may hold "a > b"). Same shape as V254-1's census regex. The opener
+// is written "[<]" so this file does not match its own gate.
+const CONFIRM_TAG = /[<]sb-confirm-dialog\b((?:[^>"']|"[^"]*"|'[^']*')*)>/g;
+const HOLD_BINDING = /\[requireHold\]\s*=/;
+
+/** v254 §2: one "<name>:<line>" per sb-confirm-dialog tag in `source` that
+ *  carries no [requireHold] binding; the line is where the tag opens. */
+export function confirmTagsMissingHold(name: string, source: string): string[] {
+  return [...source.matchAll(CONFIRM_TAG)]
+    .filter((match) => !HOLD_BINDING.test(match[1]))
+    .map((match) => `${name}:${source.slice(0, match.index).split('\n').length}`);
+}
