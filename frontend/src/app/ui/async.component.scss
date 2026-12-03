@@ -136,7 +136,7 @@
   color: var(--text-secondary);
 }
 
-/* v253 §3: price time; top-right from 640px, own line on phone. */
+/* v253 §3: price time; top-right from 640px, own line on phone and whenever stale (the Retry bar owns that corner). */
 .refresh-chip {
   position: absolute; top: 0; right: 0; z-index: 1;
   display: inline-flex; align-items: center; gap: var(--space-4);
@@ -145,7 +145,10 @@
   font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-micro);
   --spinner-size: 12px;
 }
-.refresh-chip.stale { background: var(--warn-soft); color: var(--warn); }
+.refresh-chip.stale {
+  position: static; display: flex; width: fit-content; margin-bottom: var(--space-6);
+  background: var(--warn-soft); color: var(--warn);
+}
 .retry-bar {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: var(--space-8); margin-bottom: var(--space-8); padding: var(--space-6) var(--space-10);
