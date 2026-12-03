@@ -47,6 +47,7 @@ default to today's calls, byte for byte. V262-8b (threading the hooks through
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import threading
 import time
 
@@ -187,6 +188,23 @@ def test_submit_returns_a_future_without_blocking():
     assert fut.result(timeout=2.0) == "done"
 
 
+_PROBE: contextvars.ContextVar[str] = contextvars.ContextVar("md_loop_probe", default="unset")
+
+
+def test_fn_sees_the_callers_context_vars():
+    # The router's asker and v261's scan_id are ContextVars; a coroutine on
+    # the loop thread must see the submitting thread's values, not the loop's.
+    async def read():
+        return _PROBE.get()
+
+    token = _PROBE.set("caller")
+    try:
+        assert md_loop.run(read, 2.0, "ctx") == "caller"
+    finally:
+        _PROBE.reset(token)
+    assert md_loop.run(read, 2.0, "ctx-unset") == "unset"
+
+
 def test_run_from_the_loop_thread_itself_is_refused():
     async def nested():
         return md_loop.run(_value(1), 1.0, "nested")
@@ -281,6 +299,7 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import contextlib
+import contextvars
 import logging
 import threading
 import time
@@ -412,8 +431,15 @@ def _check_caller() -> None:
         raise RuntimeError("md_loop called from the market-data loop itself (would deadlock)")
 
 
-async def _invoke(fn: Callable[[], Awaitable[T]]) -> T:
+async def _call(fn: Callable[[], Awaitable[T]]) -> T:
     return await fn()
+
+
+async def _invoke(fn: Callable[[], Awaitable[T]], ctx: contextvars.Context) -> T:
+    # Run fn in the caller's context: the router's asker and v261's scan_id
+    # are ContextVars, and a task on the loop thread would otherwise see the
+    # loop's own (default) values. Cancelling this coroutine cancels the task.
+    return await asyncio.get_running_loop().create_task(_call(fn), context=ctx)
 
 
 def submit(fn: Callable[[], Awaitable[T]], label: str) -> concurrent.futures.Future:
@@ -421,7 +447,7 @@ def submit(fn: Callable[[], Awaitable[T]], label: str) -> concurrent.futures.Fut
     _check_caller()
     state = _ensure()
     log.debug("md_loop submit %s (generation %d)", label, state.generation)
-    return asyncio.run_coroutine_threadsafe(_invoke(fn), state.loop)
+    return asyncio.run_coroutine_threadsafe(_invoke(fn, contextvars.copy_context()), state.loop)
 
 
 def run(fn: Callable[[], Awaitable[T]], deadline_s: float, label: str) -> T | None:
