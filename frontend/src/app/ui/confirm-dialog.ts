@@ -1,7 +1,12 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
+  Injector,
+  Signal,
+  afterNextRender,
+  computed,
   effect,
   inject,
   input,
@@ -18,6 +23,16 @@ import { ControlRow } from './layout';
 import { playExit } from './motion/exit';
 import { MotionService } from './motion/motion.service';
 
+export const HOLD_MS = 1200;
+export const ARM_MS = 5000;
+
+/** v254 §2: "Confirm restart — press again". A blank or default "Confirm"
+ *  label is not repeated. */
+export function armedLabel(confirmLabel: string): string {
+  const verb = confirmLabel.trim().toLowerCase();
+  return verb === '' || verb === 'confirm' ? 'Confirm — press again' : `Confirm ${verb} — press again`;
+}
+
 /**
  * The gate in front of every destructive action — close, cancel, delete,
  * clear-open, the killswitch (the only caller that sets dangerVariant="danger").
@@ -33,6 +48,9 @@ import { MotionService } from './motion/motion.service';
  * Built on `<dialog>`: the browser supplies the top layer, the backdrop, focus
  * trapping, the Escape key and the inert background. A div-plus-overlay
  * re-implements all five and typically gets focus trapping wrong.
+ *
+ * v254 §2: `requireHold` is required at every call site; a hold dialog confirms
+ * by a 1.2s pointer hold or by two activations within 5s.
  */
 @Component({
   selector: 'sb-confirm-dialog',
@@ -51,19 +69,23 @@ import { MotionService } from './motion/motion.service';
           <p class="consequence">{{ consequence() }}</p>
 
           <sb-control-row class="actions">
-            <button sb-button variant="ghost" type="button" (click)="requestClose()">
+            <button #cancel class="cancel" sb-button variant="ghost" type="button" (click)="requestClose()">
               {{ cancelLabel() }}
             </button>
             <button
+              class="confirm"
+              [class.armed]="armed()"
+              [attr.data-hold]="requireHold() ? '' : null"
               sb-button
               [variant]="destructive() ? dangerVariant() : 'primary'"
               type="button"
               [loading]="working()"
-              (click)="confirmed.emit()"
+              (click)="onConfirmClick($event)"
             >
-              {{ confirmLabel() }}
+              {{ armed() ? armedText() : confirmLabel() }}
             </button>
           </sb-control-row>
+          <span class="arm-status sr-only" aria-live="polite">{{ armed() ? armedText() : '' }}</span>
         </div>
       }
     </dialog>
@@ -90,26 +112,51 @@ export class ConfirmDialog {
   /** The command is in flight — the confirm button locks so it cannot be
    *  sent twice. */
   readonly working = input(false);
+  /** Whether confirming takes a deliberate gesture (v254 §2). Required, so
+   *  every call site states it. */
+  readonly requireHold = input.required<boolean>();
 
   readonly confirmed = output<void>();
   readonly cancelled = output<void>();
 
   protected readonly closing = signal(false);
+  private readonly armedState = signal(false);
+  readonly armed: Signal<boolean> = this.armedState.asReadonly();
+  protected readonly armedText = computed(() => armedLabel(this.confirmLabel()));
 
   private readonly motion = inject(MotionService);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
+  private readonly cancelButton = viewChild<ElementRef<HTMLButtonElement>>('cancel');
+  private readonly injector = inject(Injector);
   private cancelExit: () => void = () => undefined;
+  private armTimer: ReturnType<typeof setTimeout> | null = null;
+  private destroyed = false;
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      this.clearTimers();
+    });
     effect(() => {
       const element = this.dialog().nativeElement;
       // showModal() twice throws, and close() on a closed dialog fires a
       // spurious `close` event that would look like a cancellation.
-      if (this.open() && !element.open) {
-        untracked(() => this.stopExit());
-        element.showModal();
-      } else if (!this.open() && element.open) element.close();
+      if (this.open() && !element.open) untracked(() => this.show(element));
+      else if (!this.open() && element.open) untracked(() => this.hide(element));
     });
+  }
+
+  private show(element: HTMLDialogElement): void {
+    this.stopExit();
+    this.clearTimers();
+    element.showModal();
+    // Cancel is the safe default for Enter (v254 §2), whatever the DOM order.
+    afterNextRender(() => this.cancelButton()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  private hide(element: HTMLDialogElement): void {
+    this.clearTimers();
+    element.close();
   }
 
   /** Cancel and Escape: one path, the fade-out first (v168 §3a). The
@@ -117,6 +164,7 @@ export class ConfirmDialog {
   protected requestClose(): void {
     const element = this.dialog().nativeElement;
     if (this.closing() || !element.open) return;
+    this.clearTimers();
     this.closing.set(true);
     // Hints inside close now, not after the fade (v194 A1; hint.ts).
     element.dispatchEvent(new Event(DIALOG_CLOSING_EVENT));
@@ -130,7 +178,35 @@ export class ConfirmDialog {
 
   protected onClosed(): void {
     this.stopExit();
+    this.clearTimers();
     this.cancelled.emit();
+  }
+
+  /** A hold dialog leaves pointer clicks (detail >= 1) to the pointer hold;
+   *  keyboard and assistive tech (detail 0) arm first, then confirm. */
+  protected onConfirmClick(event: MouseEvent): void {
+    if (!this.requireHold()) this.emitConfirmed();
+    else if (event.detail !== 0) return;
+    else if (this.armed()) this.emitConfirmed();
+    else this.arm();
+  }
+
+  private arm(): void {
+    this.armedState.set(true);
+    this.armTimer = setTimeout(() => this.clearTimers(), ARM_MS);
+  }
+
+  private clearTimers(): void {
+    if (this.armTimer !== null) clearTimeout(this.armTimer);
+    this.armTimer = null;
+    this.armedState.set(false);
+  }
+
+  private emitConfirmed(): void {
+    this.clearTimers();
+    if (this.destroyed || this.closing() || this.working()) return;
+    if (!this.dialog().nativeElement.open) return;
+    this.confirmed.emit();
   }
 
   private stopExit(): void {

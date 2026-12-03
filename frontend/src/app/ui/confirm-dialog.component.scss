@@ -55,3 +55,17 @@ h2 {
   justify-content: flex-end;
   margin-top: var(--space-20);
 }
+
+// v254 §2: both buttons reach 44px on touch -- sb-button's min-height is
+// --control-h (44px there); the width needs the same floor.
+.actions button { min-width: var(--hit-min); }
+
+// The armed announcement is spoken, not shown: the button already says it.
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

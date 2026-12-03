@@ -3,13 +3,14 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Button } from './button';
-import { ConfirmDialog } from './confirm-dialog';
+import { ARM_MS, ConfirmDialog, armedLabel } from './confirm-dialog';
 import { FilterBar, FilterChip, FilterChips } from './filter-bar';
 import { Checkbox, Select, TextInput } from './form-controls';
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
 import { ControlRow, Drawer, Tab, TabBar } from './layout';
 import { EXIT_FALLBACK_MS } from './motion/exit';
 import { provideMotion } from './motion/motion.service';
+import { componentCss } from './testing/component-css';
 
 /* NG41 — input and layout.
  *
@@ -65,6 +66,7 @@ const TABS: Tab[] = [
       [open]="confirmOpen()"
       title="Delete trade"
       consequence="AAPL, opened 3 Jan. Its notes and history are deleted permanently."
+      [requireHold]="holdRequired()"
       (confirmed)="onConfirmed()"
       (cancelled)="onCancelled()"
     />
@@ -87,6 +89,7 @@ class Host {
   readonly status = signal<string | null>(null);
   readonly tab = signal('plan');
   readonly confirmOpen = signal(false);
+  readonly holdRequired = signal(false);
   readonly drawerOpen = signal(false);
 
   readonly strategy = signal('');
@@ -553,6 +556,7 @@ describe('dialog exits under Motion = Off (v168 §3a)', () => {
       consequence="No new trade opens until it is released."
       [destructive]="destructive()"
       [dangerVariant]="variant()"
+      [requireHold]="false"
     />
   `,
 })
@@ -592,5 +596,164 @@ describe('ConfirmDialog dangerVariant', () => {
     fixture.detectChanges();
     expect(confirm().classList).toContain('primary');
     expect(confirm().className).not.toContain('danger');
+  });
+});
+
+@Component({
+  imports: [ConfirmDialog],
+  template: `
+    @if (shown()) {
+      <sb-confirm-dialog
+        [open]="open()"
+        title="Restart the bot"
+        consequence="Open trades keep their stops; the scan pauses for about a minute."
+        confirmLabel="Restart"
+        [requireHold]="hold()"
+        [working]="working()"
+        (confirmed)="onConfirmed()"
+        (cancelled)="onCancelled()"
+      />
+    }
+  `,
+})
+class HoldHost {
+  readonly shown = signal(true);
+  readonly open = signal(true);
+  readonly hold = signal(true);
+  readonly working = signal(false);
+  confirmed = 0;
+  cancelled = 0;
+  onConfirmed(): void { this.confirmed += 1; }
+  onCancelled(): void { this.cancelled += 1; }
+}
+
+describe('ConfirmDialog requireHold: focus and two-step (v254 §2)', () => {
+  let fixture: ComponentFixture<HoldHost>;
+  const root = () => fixture.nativeElement as HTMLElement;
+  const confirm = () => root().querySelector<HTMLButtonElement>('sb-confirm-dialog button.confirm')!;
+  const cancel = () => root().querySelector<HTMLButtonElement>('sb-confirm-dialog button.cancel')!;
+  const status = () => root().querySelector<HTMLElement>('sb-confirm-dialog .arm-status')!;
+  const press = (detail: number) => {
+    confirm().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+    fixture.detectChanges();
+  };
+
+  beforeEach(() => {
+    installDialogPolyfill();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    fixture = TestBed.createComponent(HoldHost);
+    fixture.detectChanges();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('formats the armed label from the confirm label', () => {
+    expect(armedLabel('Restart')).toBe('Confirm restart — press again');
+    expect(armedLabel('Force reset')).toBe('Confirm force reset — press again');
+    expect(armedLabel('Confirm')).toBe('Confirm — press again');
+    expect(armedLabel('  ')).toBe('Confirm — press again');
+  });
+
+  it('puts focus on Cancel when it opens', async () => {
+    vi.useRealTimers();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(cancel());
+  });
+
+  it('keeps Cancel first and Confirm last, the live text outside both', () => {
+    const buttons = [...root().querySelectorAll('sb-confirm-dialog button')];
+    expect(buttons.at(0)).toBe(cancel());
+    expect(buttons.at(-1)).toBe(confirm());
+    expect(status().closest('button')).toBeNull();
+    expect(status().getAttribute('aria-live')).toBe('polite');
+    expect(confirm().textContent!.trim()).toBe('Restart');
+  });
+
+  it('confirms on any click when no hold is required', () => {
+    fixture.componentInstance.hold.set(false);
+    fixture.detectChanges();
+    press(1);
+    press(0);
+    expect(fixture.componentInstance.confirmed).toBe(2);
+  });
+
+  it('arms on a keyboard press and says so, without confirming', () => {
+    press(0);
+    const text = 'Confirm restart — press again';
+    expect(confirm().textContent!.trim()).toBe(text);
+    expect(confirm().classList).toContain('armed');
+    expect(status().textContent!.trim()).toBe(text);
+    expect(fixture.componentInstance.confirmed).toBe(0);
+  });
+
+  it('confirms on a second keyboard press inside ARM_MS', () => {
+    press(0);
+    vi.advanceTimersByTime(ARM_MS - 1);
+    press(0);
+    expect(fixture.componentInstance.confirmed).toBe(1);
+    expect(confirm().classList).not.toContain('armed');
+  });
+
+  it('disarms after ARM_MS, so the next press arms again', () => {
+    press(0);
+    vi.advanceTimersByTime(ARM_MS);
+    fixture.detectChanges();
+    expect(confirm().textContent!.trim()).toBe('Restart');
+    expect(status().textContent!.trim()).toBe('');
+    press(0);
+    expect(fixture.componentInstance.confirmed).toBe(0);
+  });
+
+  it('ignores a pointer click on a hold dialog', () => {
+    press(1);
+    press(1);
+    expect(fixture.componentInstance.confirmed).toBe(0);
+    expect(confirm().classList).not.toContain('armed');
+  });
+
+  it('drops the arm when the dialog closes, and does not carry it into the next open', () => {
+    press(0);
+    fixture.componentInstance.open.set(false);
+    fixture.detectChanges();
+    // Flushes the zoneless scheduler's own 0ms timer; an arm timer would survive it.
+    vi.advanceTimersByTime(1);
+    expect(vi.getTimerCount()).toBe(0);
+    fixture.componentInstance.open.set(true);
+    fixture.detectChanges();
+    press(0);
+    expect(fixture.componentInstance.confirmed).toBe(0);
+    expect(confirm().classList).toContain('armed');
+  });
+
+  it('never confirms once the native dialog has closed', () => {
+    press(0);
+    cancel().click();
+    fixture.detectChanges();
+    press(0);
+    press(0);
+    expect(fixture.componentInstance.confirmed).toBe(0);
+    expect(fixture.componentInstance.cancelled).toBe(1);
+  });
+
+  it('never confirms while working', () => {
+    fixture.componentInstance.working.set(true);
+    fixture.detectChanges();
+    press(0);
+    press(0);
+    expect(fixture.componentInstance.confirmed).toBe(0);
+  });
+
+  it('leaves no timer behind when destroyed while armed', () => {
+    press(0);
+    fixture.componentInstance.shown.set(false);
+    fixture.detectChanges();
+    // Flushes the zoneless scheduler's own 0ms timer; an arm timer would survive it.
+    vi.advanceTimersByTime(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('gives both buttons the touch hit width', () => {
+    const css = componentCss('app/ui/confirm-dialog.ts').replace(/\s+/g, ' ');
+    expect(css).toMatch(/\.actions button \{ min-width: var\(--hit-min\); \}/);
   });
 });
