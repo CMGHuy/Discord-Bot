@@ -210,9 +210,9 @@ re-derived, same frame, no lookahead); and stamps `quote_at`, `quote_kind`,
 - **Still stale after the refetch** (in a session): D5's existing outcome
   holds (built on the scan price, `price_confirmed=False`) and the embed
   and the site's plan view add one line: **"as of 15:42 ET (21:42 Berlin)
-  · 7 min old · entry 1.8 % above last"**. Age reads in s under 2 min,
-  then min, then h; the drift is entry versus the last quote, so the
-  partner sees whether a resting order is already through the market. A
+  · 7 min old"**. Age reads in s under 2 min, then min, then h. No drift
+  text (partner, 2026-12-03: it would need a new stored field for the last
+  quote's price; dropped rather than add one). A
   yfinance or other delayed-feed price is labelled with its source
   ("yfinance, delayed"), never shown as live.
 - Futures and metals (GC=F, SI=F, XAUUSD, XAGUSD) keep their existing spot
@@ -299,7 +299,7 @@ from the live `market_data/` cache into a committed fixture directory
   uncomparable never counts as a match; the power floor extends the soak.
 - Freshness: closed session gives "last close" and no refetch; budget
   denial gives the label; a delayed feed is labelled; unknown age is
-  stale; age units and drift text.
+  stale; age units.
 
 ## Rollout
 
