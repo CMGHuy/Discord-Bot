@@ -87,6 +87,7 @@ export function armedLabel(confirmLabel: string): string {
               (click)="onConfirmClick($event)"
               (keydown)="onConfirmKeydown($event)"
               (pointerdown)="onHoldStart($event)"
+              (pointermove)="onHoldMove($event)"
               (pointerup)="cancelHold()"
               (pointercancel)="cancelHold()"
               (pointerleave)="cancelHold()"
@@ -232,6 +233,15 @@ export class ConfirmDialog {
     else this.holdInSteps();
   }
 
+  /** Touch captures the pointer implicitly, so sliding off the button fires no
+   *  pointerleave until the lift: every move checks the position. */
+  protected onHoldMove(event: PointerEvent): void {
+    if (!this.holding()) return;
+    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const { clientX: x, clientY: y } = event;
+    if (x < box.left || x > box.right || y < box.top || y > box.bottom) this.cancelHold();
+  }
+
   protected cancelHold(): void {
     this.holdTimers.forEach((timer) => clearTimeout(timer));
     this.holdTimers = [];
@@ -259,7 +269,9 @@ export class ConfirmDialog {
   private showStep(step: HoldStep, count: number): void {
     this.holdStep.set(step);
     this.holdProgressState.set(count / HOLD_STEPS.length);
-    if (count === HOLD_STEPS.length) this.emitConfirmed();
+    // Confirming resets the hold, so the last label goes back up afterwards to
+    // be painted; a release, a close or the next show takes it down.
+    if (count === HOLD_STEPS.length && this.emitConfirmed()) this.holdStep.set(step);
   }
 
   private arm(): void {
@@ -274,11 +286,13 @@ export class ConfirmDialog {
     this.armedState.set(false);
   }
 
-  private emitConfirmed(): void {
+  /** Returns whether `confirmed` was emitted. */
+  private emitConfirmed(): boolean {
     this.clearTimers();
-    if (this.destroyed || this.closing() || this.working()) return;
-    if (!this.dialog().nativeElement.open) return;
+    if (this.destroyed || this.closing() || this.working()) return false;
+    if (!this.dialog().nativeElement.open) return false;
     this.confirmed.emit();
+    return true;
   }
 
   private stopExit(): void {

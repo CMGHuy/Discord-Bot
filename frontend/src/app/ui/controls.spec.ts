@@ -938,6 +938,77 @@ describe('ConfirmDialog requireHold: pointer hold (v254 §2)', () => {
     expect(fixture.componentInstance.confirmed).toBe(0);
     after(HOLD_MS / 3);
     expect(fixture.componentInstance.confirmed).toBe(1);
+    expect(step()!.textContent!.trim()).toBe(HOLD_STEPS[2]);
+    expect(confirm().classList).not.toContain('holding');
+    after(HOLD_MS);
+    expect(step()!.textContent!.trim()).toBe(HOLD_STEPS[2]);
+    expect(fixture.componentInstance.confirmed).toBe(1);
+    pointer('pointerup');
+    expect(step()).toBeNull();
+  });
+
+  it('keeps done until the dialog closes when no release arrives', () => {
+    mount(false);
+    pointer('pointerdown');
+    after(HOLD_MS);
+    expect(confirm().querySelector('span.hold-step')).not.toBeNull();
+    fixture.componentInstance.open.set(false);
+    fixture.detectChanges();
+    fixture.componentInstance.open.set(true);
+    fixture.detectChanges();
+    expect(confirm().querySelector('span.hold-step')).toBeNull();
+  });
+
+  it('shows no done when the finished hold could not confirm', () => {
+    mount(false);
+    pointer('pointerdown');
+    after(HOLD_MS / 2);
+    fixture.componentInstance.working.set(true);
+    fixture.detectChanges();
+    after(HOLD_MS);
+    expect(fixture.componentInstance.confirmed).toBe(0);
+    expect(confirm().querySelector('span.hold-step')).toBeNull();
+  });
+
+  it('cancels when a captured pointer slides off the button', () => {
+    mount(true);
+    vi.spyOn(confirm(), 'getBoundingClientRect').mockReturnValue(
+      { left: 10, right: 110, top: 10, bottom: 54 } as DOMRect,
+    );
+    const move = (clientX: number, clientY: number) => {
+      confirm().dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX, clientY }));
+      fixture.detectChanges();
+    };
+    for (const [x, y] of [[9, 30], [111, 30], [50, 9], [50, 55]]) {
+      pointer('pointerdown');
+      move(60, 30);
+      expect(confirm().classList).toContain('holding');
+      move(x, y);
+      expect(confirm().classList).not.toContain('holding');
+      expect(dialog().holdProgress()).toBe(0);
+      after(HOLD_MS);
+    }
+    expect(fixture.componentInstance.confirmed).toBe(0);
+  });
+
+  it('drops the first timer when pressed again mid-hold', () => {
+    mount(true);
+    pointer('pointerdown');
+    after(HOLD_MS / 2);
+    pointer('pointerdown');
+    pointer('pointerup');
+    after(HOLD_MS);
+    expect(fixture.componentInstance.confirmed).toBe(0);
+  });
+
+  it('starts no hold while the dialog is fading out', () => {
+    mount(true);
+    root().querySelector<HTMLButtonElement>('sb-confirm-dialog button.cancel')!.click();
+    fixture.detectChanges();
+    pointer('pointerdown');
+    expect(confirm().classList).not.toContain('holding');
+    after(HOLD_MS);
+    expect(fixture.componentInstance.confirmed).toBe(0);
   });
 
   it('never emits after the dialog closes mid-hold', () => {
