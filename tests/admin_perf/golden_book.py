@@ -58,6 +58,7 @@ ADDED_POINTERS: dict[str, dict[str, str]] = {
                for i in range(7)},
     "trades_open": {f"/items/{i}/close_reason": "v253 V253-2 read-only close reason; tests/admin/test_api_v1_trades.py"
                     for i in range(2)},
+    "live": {"/awaiting/plan_ids": "v253 626085e2 pending plan ids for the dock dot; tests/live_api/test_live_endpoint.py"},
     "calendar_month": {
         "/market_meta": "v204 calendar snapshot meta; tests/admin_snapshots",
         "/month_day_of_week": "fa6290fd by-weekday table for the month on show; tests/admin/test_api_v1_calendar.py",
