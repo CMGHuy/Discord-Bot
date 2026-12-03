@@ -9,13 +9,14 @@ import { ICON_NAMES } from '../ui/icon';
 import { provideMotion } from '../ui/motion/motion.service';
 import { OverlayStateService } from '../ui/overlay-state';
 import { componentCss } from '../ui/testing/component-css';
-import { TOAST_META, ToastHost, toastTargetLink } from './toast-host';
+import { TOAST_META, TOAST_SWIPE_PX, ToastHost, toastTargetLink } from './toast-host';
 import { ToastService } from './toast.service';
 
 describe('ToastHost (spec v254 §4)', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    delete (HTMLElement.prototype as Partial<HTMLElement>).animate;
   });
 
   function mount(motion = false) {
@@ -183,6 +184,137 @@ describe('ToastHost (spec v254 §4)', () => {
       expect(css, kind).toMatch(new RegExp(`\\.toast\\.${kind} \\{[^}]*border-left-color: var\\(${meta.edge}\\)`));
     }
   });
+  const pointer = (type: string, pointerType: string) => {
+    const event = new MouseEvent(type);
+    Object.defineProperty(event, 'pointerType', { value: pointerType });
+    return event;
+  };
+  const touch = (target: Element, type: string, x: number) => {
+    const event = new Event(type, { bubbles: true });
+    Object.defineProperty(event, 'touches', { value: type === 'touchend' ? [] : [{ clientX: x, clientY: 0 }] });
+    target.dispatchEvent(event);
+  };
+
+  it('pauses on hover and on focus, and resumes once both have gone', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const { fixture, shown, toasts } = mount();
+    toasts.show('Saved');
+    fixture.detectChanges();
+    vi.advanceTimersByTime(7000);
+    const toast = shown()[0];
+    const body = toast.querySelector('button.toast-body')!;
+    toast.dispatchEvent(pointer('pointerenter', 'mouse'));
+    body.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    toast.dispatchEvent(pointer('pointerleave', 'mouse'));
+    vi.advanceTimersByTime(30_000);
+    expect(toasts.toasts()[0].paused).toBe(true);
+    body.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: toast.querySelector('button.toast-dismiss') }));
+    expect(toasts.toasts()[0].paused).toBe(true);
+    body.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+    expect(toasts.toasts()[0].paused).toBe(false);
+    vi.advanceTimersByTime(1000);
+    expect(toasts.toasts()).toEqual([]);
+  });
+
+  it('ignores a touch hover; a touch pauses and resumes 2s after release', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const { fixture, shown, toasts } = mount();
+    toasts.show('Saved');
+    fixture.detectChanges();
+    shown()[0].dispatchEvent(pointer('pointerenter', 'touch'));
+    expect(toasts.toasts()[0].paused).toBe(false);
+    touch(shown()[0], 'touchstart', 10);
+    expect(toasts.toasts()[0].paused).toBe(true);
+    touch(shown()[0], 'touchend', 10);
+    vi.advanceTimersByTime(1999);
+    expect(toasts.toasts()[0].paused).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(toasts.toasts()[0].paused).toBe(false);
+  });
+
+  it('dismisses on a swipe right past 80px and springs back from a short or leftward one', async () => {
+    const { shown, toasts, render } = mount();
+    toasts.show('Saved');
+    await render();
+    const toast = shown()[0];
+    touch(toast, 'touchstart', 100);
+    touch(toast, 'touchmove', 40);
+    expect(toast.style.transform).toBe('');
+    touch(toast, 'touchmove', 150);
+    expect(toast.style.transform).toBe('translateX(50px)');
+    touch(toast, 'touchend', 150);
+    expect(toast.style.transform).toBe('');
+    expect(toasts.toasts().length).toBe(1);
+    touch(toast, 'touchstart', 10);
+    touch(toast, 'touchmove', 10 + TOAST_SWIPE_PX + 1);
+    touch(toast, 'touchend', 0);
+    await render();
+    expect(toasts.toasts()).toEqual([]);
+    expect(shown()).toEqual([]);
+  });
+
+  it('runs the countdown over the toast time and pauses it with the toast; none for an error', async () => {
+    const anim = { pause: vi.fn(), play: vi.fn(), cancel: vi.fn() };
+    const animate = vi.fn<(frames: unknown, options: unknown) => typeof anim>(() => anim);
+    Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true });
+    const { fixture, shown, toasts, render } = mount(true);
+    toasts.show('boom', 'error');
+    const id = toasts.show('AAPL entry filled', 'fill');
+    await render();
+    expect(shown()[1].querySelector('.toast-countdown')).toBeNull();
+    expect(shown()[0].querySelector('.toast-countdown')!.getAttribute('aria-hidden')).toBe('true');
+    expect(animate).toHaveBeenCalledTimes(1);
+    expect(animate.mock.calls[0][1]).toMatchObject({ duration: 12000, easing: 'linear', fill: 'forwards' });
+    toasts.pause(id);
+    fixture.detectChanges();
+    expect(anim.pause).toHaveBeenCalled();
+    toasts.resume(id);
+    fixture.detectChanges();
+    expect(anim.play).toHaveBeenCalled();
+    toasts.dismiss(id);
+    await render();
+    expect(anim.cancel).toHaveBeenCalled();
+  });
+
+  it('starts no countdown animation under reduced motion, and leaves the bar static', async () => {
+    const animate = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true });
+    const { shown, toasts, render } = mount(false);
+    toasts.show('Saved');
+    await render();
+    expect(shown()[0].querySelector('.toast-countdown')).not.toBeNull();
+    expect(animate).not.toHaveBeenCalled();
+  });
+
+  it('draws the countdown as a 2px bar along the bottom edge, shrinking from the left', () => {
+    const css = componentCss('app/shell/toast-host.ts').replace(/\s+/g, ' ');
+    expect(css).toMatch(/\.toast-countdown \{[^}]*position: absolute;[^}]*bottom: 0;[^}]*height: 2px;[^}]*transform-origin: left/);
+    expect(css).not.toContain('@keyframes');
+  });
+
+  it('resumes a held toast whose element is pushed out into +N more, leaving no stale hold', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const { fixture, shown, toasts } = mount();
+    const id = toasts.show('Saved');
+    fixture.detectChanges();
+    const held = () => toasts.toasts().find((t) => t.id === id)!;
+    shown()[0].dispatchEvent(pointer('pointerenter', 'mouse'));
+    shown()[0].querySelector('button.toast-body')!.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    expect(held().paused).toBe(true);
+    const newer = [1, 2, 3, 4].map((i) => toasts.show(`e${i}`, 'error'));
+    fixture.detectChanges();
+    expect(held().paused).toBe(false);
+    toasts.dismiss(newer[0]);
+    fixture.detectChanges();
+    const back = shown().find((t) => t.textContent!.includes('Saved'))!;
+    back.dispatchEvent(pointer('pointerenter', 'mouse'));
+    expect(held().paused).toBe(true);
+    back.dispatchEvent(pointer('pointerleave', 'mouse'));
+    expect(held().paused).toBe(false);
+    vi.advanceTimersByTime(8000);
+    expect(held()).toBeUndefined();
+  });
+
 });
 
 describe('ToastHost motion (v168 §3a)', () => {

@@ -34,6 +34,16 @@
   font-size: var(--text-table);
   overflow: hidden;
 }
+/* v254 §4: scaled down by [sbToastCountdown]; full and static without motion. */
+.toast-countdown {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--border-strong);
+  transform-origin: left;
+}
 .toast-body {
   flex: 1;
   min-width: 0;
