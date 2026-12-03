@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Spec:** [2026-11-26-v253-motion-attention-glow-and-loading-design.md](../specs/2026-11-26-v253-motion-attention-glow-and-loading-design.md)
+**Spec:** [2026-11-26-v253-motion-attention-glow-and-loading-design.md](../../specs/implemented/2026-11-26-v253-motion-attention-glow-and-loading-design.md)
 **Index:** [2026-11-26-v253-motion-attention-glow-and-loading_0-index.md](2026-11-26-v253-motion-attention-glow-and-loading_0-index.md) — Goal, Architecture, `## Global Constraints`, `## Parallelisation`, the task ledger and the `## Handoff` decisions all live there and bind every task below (here above all Handoff 8, 9, 10, 11, 15, 16 and 18, and the V253-11/12/13 notes).
 
 Tasks V253-11..V253-13 (V253-13b is in Part 4b: the file would pass 1500 lines). Run strictly in id order, after Part 3 (V253-10
