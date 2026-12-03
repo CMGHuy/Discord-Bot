@@ -26,6 +26,14 @@ describe('ProfileMenu', () => {
     fixture.detectChanges();
   }
 
+  it('marks its host while the menu is open, so the top bar can rise over the toasts', () => {
+    expect(el.classList).not.toContain('menu-open');
+    openMenu();
+    expect(el.classList).toContain('menu-open');
+    openMenu();
+    expect(el.classList).not.toContain('menu-open');
+  });
+
   it('opens on the avatar', () => {
     expect(menu()).toBeNull();
     openMenu();

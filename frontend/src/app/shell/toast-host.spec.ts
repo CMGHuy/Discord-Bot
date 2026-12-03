@@ -316,13 +316,16 @@ describe('ToastHost (spec v254 §4)', () => {
   });
 
 
-  it('stacks above the sticky top bar, which it overlaps on a phone, and below menus and sheets', () => {
+  /* The profile menu sits inside header.topbar, a stacking context: against
+   * the toasts it paints at the bar's layer, whatever its own z-index says. */
+  it('stacks above the top bar, below the bar while its profile menu is open, and below sheets', () => {
     const z = (file: string, selector: string) =>
       Number(/z-index: (\d+)/.exec(ruleBody(componentCss(file), selector))![1]);
     const host = z('app/shell/toast-host.ts', '.host');
+    const menuOpenBar = z('app/shell/shell.ts', '.topbar:has(> sb-profile-menu.menu-open)');
     expect(host).toBeGreaterThan(z('app/shell/shell.ts', '.topbar'));
-    expect(host).toBeLessThan(z('app/shell/profile-menu.ts', '.menu'));
-    expect(host).toBeLessThan(z('app/shell/more-sheet.ts', '.scrim'));
+    expect(menuOpenBar).toBeGreaterThan(host);
+    expect(menuOpenBar).toBeLessThan(z('app/shell/more-sheet.ts', '.scrim'));
   });
 
 
@@ -347,6 +350,34 @@ describe('ToastHost (spec v254 §4)', () => {
     fixture.detectChanges();
     expect(made.length).toBe(2);
     expect(made[1].currentTime).toBe(5000);
+  });
+
+
+  it('springs back and resumes 2s after a cancelled touch', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const { fixture, shown, toasts } = mount();
+    toasts.show('Saved');
+    fixture.detectChanges();
+    const toast = shown()[0];
+    touch(toast, 'touchstart', 10);
+    touch(toast, 'touchmove', 40);
+    expect(toast.style.transform).toBe('translateX(30px)');
+    touch(toast, 'touchcancel', 40);
+    expect(toast.style.transform).toBe('');
+    vi.advanceTimersByTime(1999);
+    expect(toasts.toasts()[0].paused).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(toasts.toasts()[0].paused).toBe(false);
+  });
+
+  it('pauses the countdown at once when the toast is already paused as it renders', async () => {
+    const anim = { pause: vi.fn(), play: vi.fn(), cancel: vi.fn() };
+    Object.defineProperty(HTMLElement.prototype, 'animate', { value: () => anim, configurable: true });
+    const { toasts, render } = mount(true);
+    toasts.pause(toasts.show('Saved'));
+    await render();
+    expect(anim.pause).toHaveBeenCalledTimes(1);
+    expect(anim.play).not.toHaveBeenCalled();
   });
 
 });

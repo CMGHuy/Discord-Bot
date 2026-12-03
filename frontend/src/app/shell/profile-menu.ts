@@ -57,6 +57,8 @@ const THEME_OPTIONS: SegmentOption[] = [
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Button, Icon, Segmented],
   host: {
+    // The shell lifts its top bar over the toasts while this is set.
+    '[class.menu-open]': 'open()',
     '(document:click)': 'onDocumentClick($event)',
     '(document:keydown.escape)': 'close()',
   },

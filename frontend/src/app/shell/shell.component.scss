@@ -138,6 +138,11 @@
   background: var(--bg);
   border-bottom: 1px solid var(--border);
 }
+/* The profile menu is capped at the bar's layer (a stacking context), so the
+   bar itself rises over the toasts (16) while it is open, under sheets (30). */
+.topbar:has(> sb-profile-menu.menu-open) {
+  z-index: 17;
+}
 
 .topbar-lead {
   flex: 0 1 auto;

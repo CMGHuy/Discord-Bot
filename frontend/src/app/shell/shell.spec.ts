@@ -181,6 +181,17 @@ describe('shell navigation', () => {
     expect(el.querySelector('header.topbar sb-tape')).toBeNull();
   });
 
+  it('keeps the profile menu a direct child of the bar and marked while open, as the lift over the toasts selects it', () => {
+    const f = createShell();
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const lifted = () => el.querySelector('header.topbar > sb-profile-menu.menu-open');
+    expect(lifted()).toBeNull();
+    el.querySelector<HTMLButtonElement>('sb-profile-menu .avatar')!.click();
+    f.detectChanges();
+    expect(lifted()).not.toBeNull();
+  });
+
   it('keeps no clock in the bar: times live in the dock and the strip', () => {
     // v203 Retired 'shows the date and time from the ambient clock' (spec v202 D5).
     const f = createShell();
