@@ -621,6 +621,7 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
       <sb-confirm-dialog
         [open]="pending() !== null"
         [title]="confirmTitle()"
+        [requireHold]="true"
         [consequence]="confirmConsequence()"
         [confirmLabel]="confirmLabel()"
         [working]="working()"
@@ -635,6 +636,7 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
       <sb-confirm-dialog
         [open]="bulk() !== null"
         [title]="bulkTitle()"
+        [requireHold]="true"
         [consequence]="bulkConsequence()"
         confirmLabel="Clear"
         [working]="store.clearing() !== null"
@@ -645,6 +647,7 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
         data-dialog="force-reset"
         [open]="forceOpen()"
         title="Reset while the kill switch is tripped"
+        [requireHold]="true"
         [consequence]="forceResetConsequence"
         confirmLabel="Force reset"
         [working]="store.clearing() !== null"

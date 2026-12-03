@@ -25,6 +25,8 @@ import { ConnectionStore } from '../../stores/connection.store';
 import { PreferencesStore } from '../../stores/preferences.store';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { ATTENTION_STORAGE, AttentionService } from '../../ui/attention/attention.service';
+import { ConfirmDialog } from '../../ui/confirm-dialog';
+import { confirmTwoStep } from '../../ui/testing/confirm';
 import { componentCss } from '../../ui/testing/component-css';
 import { Dashboard, DASHBOARD_COLUMNS, DASHBOARD_PANEL_ORDER } from './dashboard';
 import { RouteTitleService } from '../../routing/route-title.service';
@@ -545,14 +547,20 @@ describe('Dashboard portfolio value', () => {
 describe('Dashboard v85 close-all', () => {
   // ConfirmDialog exposes no [role="dialog"]/[data-confirm] of its own --
   // every existing consumer (controls.spec.ts) reads the native `dialog`
-  // element and its `.open` property, and picks the confirm button by
-  // position (the last button inside sb-confirm-dialog). Matched here rather
-  // than inventing a second selection convention.
+  // element and its `.open` property. The confirm button is found by its
+  // `confirm` class through ui/testing/confirm.ts, not by position.
   const dialogText = (el: HTMLElement) => el.querySelector('sb-confirm-dialog dialog')!.textContent!;
   const isDialogOpen = (el: HTMLElement) =>
     el.querySelector<HTMLDialogElement>('sb-confirm-dialog dialog')!.open;
-  const clickConfirm = (el: HTMLElement) =>
-    [...el.querySelectorAll<HTMLButtonElement>('sb-confirm-dialog button')].at(-1)!.click();
+  // v254 §2: closing trades needs a hold; specs confirm the keyboard way.
+  const clickConfirm = (fixture: ComponentFixture<Dashboard>) =>
+    confirmTwoStep(fixture.nativeElement as HTMLElement, fixture);
+
+  it('holds the close-all confirm (v254 §2)', async () => {
+    const fixture = await loaded({ lifecycle: { ACTIVE: 2, PARTIAL: 1 } as never });
+    const dialog = fixture.debugElement.query(By.directive(ConfirmDialog)).componentInstance as ConfirmDialog;
+    expect(dialog.requireHold()).toBe(true);
+  });
 
   /** Opens the dropdown and picks one of its three menu items by label
    *  ("Close all open", "Close all partial", "Close all open/partial"). */
@@ -599,7 +607,7 @@ describe('Dashboard v85 close-all', () => {
     const backend = TestBed.inject(HttpTestingController);
     const el = fixture.nativeElement as HTMLElement;
     pickCloseAllScope(fixture, 'Close all open/partial');
-    clickConfirm(el);
+    clickConfirm(fixture);
 
     const req = backend.expectOne('/api/v1/trades/close-open?scope=open_partial');
     expect(req.request.method).toBe('POST');
@@ -614,7 +622,7 @@ describe('Dashboard v85 close-all', () => {
 
     pickCloseAllScope(fixture, 'Close all open');
     expect(dialogText(el)).toContain('Close all open positions?');
-    clickConfirm(el);
+    clickConfirm(fixture);
 
     backend.expectOne('/api/v1/trades/close-open?scope=open')
       .flush({ closed: 2, failed: 0, tickers: ['ASTS', 'HOOD'] });
@@ -626,7 +634,7 @@ describe('Dashboard v85 close-all', () => {
     const backend = TestBed.inject(HttpTestingController);
     const el = fixture.nativeElement as HTMLElement;
     pickCloseAllScope(fixture, 'Close all open/partial');
-    clickConfirm(el);
+    clickConfirm(fixture);
 
     backend.expectOne('/api/v1/trades/close-open?scope=open_partial')
       .flush({ closed: 1, failed: 1, tickers: ['ASTS'] });

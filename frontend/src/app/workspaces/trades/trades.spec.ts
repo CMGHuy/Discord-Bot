@@ -2,6 +2,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection, signal } from '@angular/core';
+import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
@@ -20,6 +21,7 @@ import { RouteTitleService } from '../../routing/route-title.service';
 import { PreferencesStore } from '../../stores/preferences.store';
 import { TradesStore } from '../../stores/trades.store';
 import { ATTENTION_STORAGE, AttentionService } from '../../ui/attention/attention.service';
+import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { FakeLiveValues } from '../../testing/fake-live-values';
 import { LiveValuesStore } from '../../stores/live-values.store';
 import { isInline } from '../../ui/priority';
@@ -832,6 +834,10 @@ describe('Trades — explanations are hints, not titles (v194 A3)', () => {
 
 /* -- v195 Phase 4 and §5.2 -- Trades on sb-page ----------------------------- */
 
+const holdValues = (fixture: ComponentFixture<unknown>) =>
+  fixture.debugElement.queryAll(By.directive(ConfirmDialog))
+    .map((d) => (d.componentInstance as ConfirmDialog).requireHold());
+
 describe('Trades on sb-page (v195 Phase 4, §5.2)', () => {
   function mountPage(): ComponentFixture<Trades> {
     installDialogPolyfill();
@@ -846,6 +852,10 @@ describe('Trades on sb-page (v195 Phase 4, §5.2)', () => {
     const page = el(mountPage());
     expect(page.querySelectorAll('h1')).toHaveLength(1);
     expect(page.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('Trades');
+  });
+
+  it('holds the trade, bulk-clear and force-reset confirms (v254 §2)', () => {
+    expect(holdValues(mountPage())).toEqual([true, true, true]);
   });
 
   it('puts Clear open and Clear history in the header actions, quiet, never solid', () => {

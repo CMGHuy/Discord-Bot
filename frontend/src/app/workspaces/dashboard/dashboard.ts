@@ -381,6 +381,7 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
     <sb-confirm-dialog
       [open]="confirmCloseAll() !== null"
       [title]="closeAllTitle()"
+      [requireHold]="true"
       [consequence]="closeAllConsequence()"
       [confirmLabel]="closeAllConfirmLabel()"
       (confirmed)="closeAll()"
