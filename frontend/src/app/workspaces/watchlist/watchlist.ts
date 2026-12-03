@@ -429,9 +429,11 @@ export const WATCHLIST_OLD_PRINT_HINT =
         }
       </sb-panel>
 
+      <!-- v254 §2: no hold -- membership only; re-adding restores the ticker -->
       <sb-confirm-dialog
         [open]="pending() !== null"
         title="Remove from the watchlist"
+        [requireHold]="false"
         [consequence]="consequence()"
         confirmLabel="Remove"
         [working]="store.removing() !== null"

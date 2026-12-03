@@ -429,6 +429,7 @@ interface ContractRow {
       <sb-confirm-dialog
         [open]="confirmOpen()"
         title="Delete this?"
+        [requireHold]="true"
         consequence="This cannot be undone."
         (confirmed)="confirmOpen.set(false)"
         (cancelled)="confirmOpen.set(false)"
@@ -969,6 +970,7 @@ interface ContractRow {
       <sb-confirm-dialog
         [open]="headerConfirmOpen()"
         title="Clear the demo log?"
+        [requireHold]="true"
         consequence="Nothing is cleared: this is the gallery's demo of a header action."
         confirmLabel="Clear"
         (confirmed)="headerConfirmOpen.set(false)"
@@ -977,6 +979,7 @@ interface ContractRow {
       <sb-confirm-dialog
         [open]="haltConfirmOpen()"
         title="Halt trading?"
+        [requireHold]="true"
         consequence="Demo only. On Risk this stops every new plan until it is re-armed."
         confirmLabel="Halt"
         dangerVariant="danger"
@@ -986,6 +989,7 @@ interface ContractRow {
       <sb-confirm-dialog
         [open]="quietConfirmOpen()"
         title="Delete this demo row?"
+        [requireHold]="true"
         consequence="Demo only. Housekeeping confirms in the quiet style."
         confirmLabel="Delete"
         (confirmed)="quietConfirmOpen.set(false)"
