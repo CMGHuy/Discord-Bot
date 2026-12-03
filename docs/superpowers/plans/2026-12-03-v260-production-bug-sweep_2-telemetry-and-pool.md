@@ -1041,7 +1041,7 @@ git commit -m "fix(v260): role-sized side pool with its own queue wait; pool wai
 - Produces (index § Contracts, final):
   - `side_engine.MAIN_POOL_PER_PROCESS = engine._POOL_SIZE + engine._MAX_OVERFLOW` (10).
   - `side_engine.connection_budget(scan_workers: int) -> int` — `3 * MAIN_POOL_PER_PROCESS + sum(role_limits(r)) for r in ("bot", "admin", "refresher") + (scan_workers + 1) * sum(role_limits("worker"))`. With the defaults and `SCAN_WORKERS=1`: `30 + (5 + 4 + 2) + 2 * 2 = 45`.
-  - `side_engine.check_connection_budget(show_max_connections: Callable[[], int], *, scan_workers: int) -> bool` — True and one WARNING when `budget > 0.8 * max_connections`; False and one INFO line otherwise (exactly 80 % is quiet); a raising callable is `swallowed(log, "db.side_engine.budget", exc, ...)` and returns False. Both log lines state the assumption that bot, admin and refresher read the same `.env`.
+  - `side_engine.check_connection_budget(show_max_connections: Callable[[], int], *, scan_workers: int) -> bool` — True and one WARNING when `budget > 0.8 * max_connections`; False and one INFO line otherwise (exactly 80 % is quiet); a raising callable is `swallowed(log, "ops.side_engine_budget", exc, ...)` and returns False. Both log lines state the assumption that bot, admin and refresher read the same `.env`.
   - `bot_core._show_max_connections() -> int` — `SHOW max_connections` on the main engine.
   - `bot_core._check_connection_budget() -> None` (async) — role `bot` only (`getattr(config, "PROCESS_ROLE", "local") == "bot"`); `await asyncio.to_thread(side_engine.check_connection_budget, _show_max_connections, scan_workers=int(config.SCAN_WORKERS))`. `setup_hook` awaits it after `views.register_persistent_views(bot)`.
 
@@ -1134,7 +1134,7 @@ def test_a_failing_reader_is_swallowed(pool_keys, caplog):
     with caplog.at_level(logging.INFO, logger=side_engine.log.name):
         assert side_engine.check_connection_budget(boom, scan_workers=1) is False
     assert [r.swallowed_tag for r in caplog.records
-            if getattr(r, "swallowed_tag", None)] == ["db.side_engine.budget"]
+            if getattr(r, "swallowed_tag", None)] == ["ops.side_engine_budget"]
 
 
 @pytest.fixture
@@ -1193,7 +1193,7 @@ Expected: FAIL — `AttributeError: module 'swingbot.core.db.side_engine' has no
 1. Imports: `import logging`, `from typing import Callable, Iterator`, `from swingbot.core.db import engine as _main_engine` (beside the existing `DatabaseUnavailable` import), `from swingbot.core.infra.swallowed import swallowed`; `log = logging.getLogger(__name__)`.
 2. Constants: `MAIN_POOL_PER_PROCESS = _main_engine._POOL_SIZE + _main_engine._MAX_OVERFLOW`, `_BUDGET_SHARE = 0.8`, `_CONTAINER_ROLES = ("bot", "admin", "refresher")`.
 3. `connection_budget(scan_workers: int) -> int` per Interfaces.
-4. `check_connection_budget(show_max_connections, *, scan_workers) -> bool`: compute the budget; read `max_connections = int(show_max_connections())` inside `try` / `except Exception as exc:` → `swallowed(log, "db.side_engine.budget", exc, "Postgres connection budget not checked: %s", exc)`, return False; then compare `budget > _BUDGET_SHARE * max_connections`. Log lines (exact wording):
+4. `check_connection_budget(show_max_connections, *, scan_workers) -> bool`: compute the budget; read `max_connections = int(show_max_connections())` inside `try` / `except Exception as exc:` → `swallowed(log, "ops.side_engine_budget", exc, "Postgres connection budget not checked: %s", exc)`, return False; then compare `budget > _BUDGET_SHARE * max_connections`. Log lines (exact wording):
 
 ```python
 _ASSUMPTION = "assumes bot, admin and refresher read the same .env"
