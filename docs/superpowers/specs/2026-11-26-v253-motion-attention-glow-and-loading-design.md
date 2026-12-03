@@ -372,7 +372,8 @@ Run 2026-11-26 on the spec as committed (a73b75a6).
 - Found and fixed: the stale chip covered Retry (a1fff3c6); the floating refresh chip took header clicks (89a50b25); gallery demos missing (f0da90d2); native title on the market chip (5f209bb0); detail fixtures without `leg_total` (c16e65b6); one lint error (a1fff3c6).
 - Frontend suite after the fixes: 12977 passed, 3 timeouts (5 s) in `trades.spec.ts`, which passed alone (95/95). Lint clean.
 - Python (second pass): `tests/admin_perf`, `tests/admin_snapshots`, `tests/live_api` pass after declaring `/awaiting/plan_ids` as an added pointer (7c35afe2); `tests/admin`, `tests/charts`, `tests/dev` pass except 7 in `test_deploy_hold_job.py` run from PowerShell (Git Unix tools off PATH), whose file passes from Bash. Complexity gate passes.
-- Layout audit (graphite) on the final tree: 390 and 820 done, one finding, `/insights/analytics?tab=partials` @390 `vcenter` on `sb-runner-endings th.pin` "Giveback (any ending)" (11px high), not yet fixed. 1023, 1024, 1440 stopped by low memory at 1023; navy and mid-transition not re-run.
+- Layout audit on the final tree: graphite 390/820/1023/1024/1440, mid-transition at the same five, navy 390/820/1440: 0 unallowed. One earlier `vcenter` finding at 390 (`sb-runner-endings` "Giveback" header) did not repeat on a re-run; the cell measures centred. Navy 1023/1024 not re-run.
+- Guide: `guide_sources.py` names `03-pipeline.md` (pipeline-diagram.ts, a transparent touch hit rect): no reader-visible change.
 
 Panel (diff, ux-designer, senior-engineer, veteran-trader): no BLOCKING. Applied: ux 1 (89a50b25). Carried as follow-ups, not applied:
 
