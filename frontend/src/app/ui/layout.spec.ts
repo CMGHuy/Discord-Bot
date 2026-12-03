@@ -12,6 +12,7 @@ import { Field } from './field';
 import { ViewportService } from './breakpoints';
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
 import { provideMotion } from './motion/motion.service';
+import { OverlayStateService } from './overlay-state';
 import { allStyleSources, stripComments } from './testing/all-sources';
 import { componentCss, ruleBody } from './testing/component-css';
 import { styleRules } from './testing/style-rules';
@@ -715,6 +716,21 @@ describe('sb-drawer swipe down to close (phone sheet)', () => {
     touch('touchstart', 100, body); touch('touchmove', 300, body); touch('touchend', 300, body);
     expect(dialog.open).toBe(true);
     expect(dialog.style.transform).toBe('');
+  });
+
+  it('flags the sheet drag for the toast host while the finger pulls', () => {
+    const { body } = setup(true);
+    const state = TestBed.inject(OverlayStateService);
+    touch('touchstart', 100, body); touch('touchmove', 130, body);
+    expect(state.sheetDragging()).toBe(true);
+    touch('touchend', 130, body);
+    expect(state.sheetDragging()).toBe(false);
+  });
+
+  it('never flags a drag off the phone', () => {
+    const { body } = setup(false);
+    touch('touchstart', 100, body); touch('touchmove', 300, body);
+    expect(TestBed.inject(OverlayStateService).sheetDragging()).toBe(false);
   });
 });
 

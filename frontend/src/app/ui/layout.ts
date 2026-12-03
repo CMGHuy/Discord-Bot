@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   afterRenderEffect,
   computed,
@@ -21,6 +22,7 @@ import { playExit } from './motion/exit';
 import { MotionService } from './motion/motion.service';
 import { isInline } from './priority';
 import { edgeFades, revealActive } from './scroll-rail';
+import { OverlayStateService } from './overlay-state';
 
 /* Spec 3's layout inventory: panel, tab bar, split view, drawer. */
 
@@ -390,6 +392,7 @@ export class Drawer {
 
   private readonly motion = inject(MotionService);
   private readonly viewport = inject(ViewportService);
+  private readonly overlay = inject(OverlayStateService);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private cancelExit: () => void = () => undefined;
   /** A downward drag on the phone sheet: where the finger began and how far it has pulled. */
@@ -403,6 +406,8 @@ export class Drawer {
         element.showModal();
       } else if (!this.open() && element.open) element.close();
     });
+    // A sheet destroyed mid-drag must not leave the toasts hidden for good.
+    inject(DestroyRef).onDestroy(() => this.overlay.sheetDragging.set(false));
   }
 
   /** A click on the scrim lands on the dialog element itself; one inside the
@@ -432,15 +437,18 @@ export class Drawer {
     if (this.bodyScrolled(event.target)) {
       this.swipe = null;
       this.slide(0);
+      this.overlay.sheetDragging.set(false);
       return;
     }
     this.swipe.dy = Math.max(0, event.touches[0].clientY - this.swipe.y);
+    this.overlay.sheetDragging.set(this.swipe.dy > 0);
     // Own the gesture once the sheet is moving, so the page and body don't scroll or rubber-band under it.
     if (this.swipe.dy > 0 && event.cancelable) event.preventDefault();
     this.slide(this.swipe.dy);
   }
 
   protected onTouchEnd(): void {
+    this.overlay.sheetDragging.set(false);
     const pulled = this.swipe?.dy ?? 0;
     this.swipe = null;
     if (pulled > SWIPE_CLOSE_PX) this.closeFrom(pulled);
