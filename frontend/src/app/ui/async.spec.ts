@@ -212,7 +212,6 @@ describe('Async skeleton shapes (v168 #4)', () => {
   });
 
   it('keeps each cell a table row tall and moves the paint onto a thin bar (source text)', () => {
-    const source = readFileSync(join(process.cwd(), 'src/app/ui/async.ts'), 'utf8');
     const sourceCss = componentCss('app/ui/async.ts');
     const cell = sourceCss.match(/\.skeleton-cell\s*\{[^}]*\}/)![0];
     expect(cell).toContain('height: var(--control-h);');
@@ -330,6 +329,13 @@ describe('Async refresh in place (v253 §3)', () => {
     expect(ruleBody(css, '.refresh-chip.stale')).toContain('color: var(--warn);');
     expect(ruleBody(css, '.retry-bar .retry')).toContain('min-height: max(var(--control-h), var(--hit-min));');
     expect(css).not.toMatch(/stale-badge|color-mix\(/);
+  });
+
+  it('takes the stale chip into the flow, so it never covers the Retry bar under it (source text)', () => {
+    const stale = ruleBody(componentCss('app/ui/async.ts'), '.refresh-chip.stale');
+    expect(stale).toContain('position: static;');
+    expect(stale).toContain('width: fit-content;');
+    expect(stale).toContain('margin-bottom: var(--space-6);');
   });
 });
 
