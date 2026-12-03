@@ -911,8 +911,12 @@ describe('isStepKeyTarget (spec v254 §1.2, index Handoff 12)', () => {
       <input class="field" /><textarea class="area"></textarea><select class="pick"><option>1</option></select>
       <div class="editable" contenteditable="true"><b class="inner">x</b></div>
       <div role="tablist"><button role="tab" class="tab">A</button></div>
-      <div role="slider" class="slider" tabindex="0"></div>`);
-    for (const selector of ['.field', '.area', '.pick', '.editable', '.inner', '.tab', '.slider']) {
+      <div role="slider" class="slider" tabindex="0"></div>
+      <div role="radio" class="radio"></div><div role="option" class="option"></div>
+      <div role="gridcell" class="gridcell"></div><div role="separator" class="separator"></div>`);
+    for (const selector of [
+      '.field', '.area', '.pick', '.editable', '.inner', '.tab', '.slider', '.radio', '.option', '.gridcell', '.separator',
+    ]) {
       expect(isStepKeyTarget(at(selector)), selector).toBe(true);
     }
   });
@@ -930,6 +934,13 @@ describe('isStepKeyTarget (spec v254 §1.2, index Handoff 12)', () => {
     expect(isStepKeyTarget(at('.cell'))).toBe(true);
     Object.defineProperty(scroller, 'scrollWidth', { configurable: true, value: 300 });
     expect(isStepKeyTarget(at('.cell'))).toBe(false);
+  });
+
+  it('counts an overflow-x: scroll element that overflows too', () => {
+    const at = make('<div class="scroller" style="overflow-x: scroll"><span class="cell">wide</span></div>');
+    Object.defineProperty(at('.scroller'), 'clientWidth', { value: 300 });
+    Object.defineProperty(at('.scroller'), 'scrollWidth', { value: 900 });
+    expect(isStepKeyTarget(at('.cell'))).toBe(true);
   });
 
   it('stops at the dialog: a scroller outside it does not count', () => {

@@ -27,6 +27,7 @@ export class SelectionModel {
 
   readonly vanished = computed(() => {
     const id = this.selected();
+    this.lastIndex(); // keeps the remembered index current for a consumer that reads only this
     return id !== null && !this.ids().includes(id);
   });
   private readonly nextIndex = computed(() => (this.vanished() ? this.lastIndex() : this.lastIndex() + 1));

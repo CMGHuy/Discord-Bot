@@ -80,6 +80,19 @@ describe('SelectionModel (spec v254 §1.1, §1.4)', () => {
     expect([sel.vanished(), sel.hasPrev(), sel.hasNext()]).toEqual([true, false, false]);
   });
 
+  it('remembers the latest index when only vanished is read between refreshes', () => {
+    const { list, sel } = model();
+    list.set(['a', 'b', 'c', 'd']);
+    sel.select('b');
+    list.set(['c', 'd', 'a', 'b']);
+    expect(sel.vanished()).toBe(false);
+    list.set(['c', 'd', 'a']);
+    expect(sel.vanished()).toBe(true);
+    expect(sel.hasNext()).toBe(false);
+    sel.prev();
+    expect(sel.selected()).toBe('a');
+  });
+
   it('recovers when the vanished id returns', () => {
     const { list, sel } = model();
     sel.select('b');
