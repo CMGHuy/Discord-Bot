@@ -142,7 +142,7 @@ describe('v195 Phase 2: one overlay surface', () => {
   it('puts the confirm dialog, the drawer and every toast on .elev-overlay', () => {
     expect(DIALOG).toContain('<dialog #dialog class="elev-overlay"');
     expect(DRAWER).toContain('<dialog #dialog class="drawer elev-overlay"');
-    expect(TOAST).toContain('<button class="toast elev-overlay"');
+    expect(TOAST).toContain('<div class="toast elev-overlay"');
   });
 
   it('paints no surface and casts no shadow of their own', () => {
