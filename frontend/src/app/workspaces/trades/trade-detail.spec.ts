@@ -117,6 +117,8 @@ function tradeResponse(detail: object, status = 'ACTIVE', overrides: object = {}
   return {
     id: ID,
     origin: 'plan',
+    leg_index: 0,
+    leg_total: 1,
     status,
     ticker: 'AAPL',
     direction: 'bullish',
