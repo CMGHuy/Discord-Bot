@@ -70,6 +70,8 @@ import { MultiplePane, SmallMultiples } from '../../ui/small-multiples';
 import { Sparkline } from '../../ui/sparkline';
 import { ScatterComponent } from '../../ui/scatter';
 import { LoadBar } from '../../ui/load-bar';
+import { AttentionCount } from '../../ui/attention/attention-count';
+import { MarketChip } from '../../ui/attention/market-chip';
 import { Spinner } from '../../ui/spinner';
 import { PERFORMANCE_CAVEAT, StatTile } from '../../ui/stat-tile';
 import { StatStrip } from '../../ui/stat-strip';
@@ -195,6 +197,8 @@ interface ContractRow {
     MetricCard,
     MetricChip,
     LoadBar,
+    AttentionCount,
+    MarketChip,
     Spinner,
     Panel,
     PaginationComponent,
@@ -600,6 +604,9 @@ interface ContractRow {
                         description="A figure being refetched keeps its last value, dimmed, with a ring." />
         <sb-spinner label="Loading" />
         <sb-load-bar label="Loading the gallery" style="width: 8rem" />
+        <!-- v253 attention: both stay empty until their condition holds (market closed; cues off screen). -->
+        <sb-market-chip />
+        <div #attentionDemo><sb-attention-count [scope]="attentionDemo" /></div>
         <sb-metric-chip label="Win rate" [value]="54.2" unit="%" [decimals]="1" />
       </sb-control-row>
       <sb-sparkline [points]="sparklinePoints" label="Trend" />
