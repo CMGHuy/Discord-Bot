@@ -125,7 +125,7 @@ Alpaca IEX ws ─► StreamWatcher thread (filter, compare) ─► TouchQueue �
 2. Two tickers finishing in the same instant near the reserve: only one passes. (V263-10 serialises; V263-14 `test_two_tickers_together_never_both_pass_the_reserve`.)
 3. A process restart between the outbox stub and the fill: after 120 s the plan's fallback embed posts once, and the trade, if logged, is not duplicated. (V263-4 `test_an_unfilled_stub_posts_the_plan_fallback_after_the_hold`.)
 4. The stream connected after 17:00 ET with quiet hours on: a touch wakes the pass, `run_manager_tick` returns `[]` and nothing closes. That is a known limit. (V263-19 `test_quiet_hours_woken_pass_closes_nothing`; V263-23 records it.)
-5. A dev instance with `STREAM_MONITOR=on` copied from production `.env`: no socket opens because `PROCESS_ROLE` is `local`. (V263-16 `test_no_connection_without_bot_role`.)
+5. A dev instance with `STREAM_MONITOR=on` copied from production `.env`: no socket opens because `PROCESS_ROLE` is `local`. (V263-16b `test_no_connection_without_bot_role`.)
 
 ## Contracts
 
@@ -260,6 +260,7 @@ Final names and shapes. A part writer that finds one wrong returns
 | V263-14 | Part A scenario tests: parity, binding cap, suppression, kill, halt, other callers | 5 | opus | C `tests/scanning/test_early_post_scenarios.py` | — |
 | V263-15 | `stream_watch` pure parts: filter, levels, selection, touch queue | 6 | sonnet | C `swingbot/core/marketdata/stream_watch.py`, C `tests/marketdata/test_stream_watch.py` | `WatchLevel`, `Touch`, `qualifies`, `touched`, `select_symbols`, `parse_print_ts`, `TouchQueue`, constants |
 | V263-16 | `StreamWatcher`: own thread and loop, auth/subscribe, backoff, session window, resync, events | 6 | opus | M `swingbot/core/marketdata/stream_watch.py`, M `requirements.txt` (pin `websockets==16.0`), C `tests/marketdata/test_stream_watcher_conn.py` | `StreamWatcher`, `get_watcher`, `BACKOFF_S`, `RESYNC_S` |
+| V263-16b | `StreamWatcher.start`/`stop`/`_run`, `get_watcher`; role, credentials and import-guard tests | 6 | opus | M `swingbot/core/marketdata/stream_watch.py`, M `tests/marketdata/test_stream_watcher_conn.py` | `StreamWatcher.start`, `StreamWatcher.stop`, `get_watcher` |
 | V263-17 | `stream_levels`: levels from open trades and pending plans; dirty flag | 6 | sonnet | C `swingbot/core/planning/stream_levels.py`, C `tests/planning/test_stream_levels.py`, M `swingbot/core/scanning/scan_run.py` (`_persist_plan_v2`: one `mark_dirty()` after a successful add) | `streamable`, `build_levels`, `current_levels`, `mark_dirty`, `take_dirty` |
 | V263-18 | Monitor lock, `_publish_monitor_results`, plan-exit events with `source=poll` | 7 | sonnet | M `swingbot/commands/scanning/loops.py`, M `tests/planning/test_plan_manager_exit_retry.py`, C `tests/commands/test_monitor_publish.py` | `_MONITOR_LOCK`, `_publish_monitor_results`, `plan_exit_kind`, `_emit_plan_exits` |
 | V263-19 | `stream_wake` loop and the woken pass | 7 | opus | C `swingbot/commands/scanning/stream_monitor.py`, M `swingbot/commands/scanning/loops.py`, C `tests/commands/test_stream_monitor.py` | `stream_wake`, `woken_pass`, `debounce`, `_check_open_ticker(source=, touch_to_detect_s=)` |
@@ -291,6 +292,7 @@ V263-13 | part: 5 | code: swingbot/core/scanning/scan_run.py::_sync_run_scan, sw
 V263-14 | part: 5 | code: tests/scanning/test_early_post_scan.py, tests/scanning/test_scan_rebuild_wiring.py, swingbot/core/scanning/scan_run.py::_sync_run_scan, swingbot/core/scanning/short_run.py, swingbot/commands/scanning/recap.py, swingbot/commands/scanning/commands.py, +tests/scanning/test_early_post_scenarios.py | spec: Testing; Part A: post each alert as soon as it is built | needs: V263-12, V263-13
 V263-15 | part: 6 | code: +swingbot/core/marketdata/stream_watch.py, +tests/marketdata/test_stream_watch.py | spec: Part B: streaming monitor for open positions and pending entries; Testing | needs: -
 V263-16 | part: 6 | code: swingbot/core/marketdata/stream_watch.py, swingbot/core/market/session.py::is_tape_open, swingbot/config.py, requirements.txt, +tests/marketdata/test_stream_watcher_conn.py | spec: Part B: streaming monitor for open positions and pending entries; Testing; Error handling | needs: V263-1, V263-2, V263-15
+V263-16b | part: 6 | code: swingbot/core/marketdata/stream_watch.py, swingbot/config.py, tests/marketdata/test_stream_watcher_conn.py | spec: Part B: streaming monitor for open positions and pending entries; Testing; Error handling | needs: V263-16
 V263-17 | part: 6 | code: swingbot/core/scanning/scan_run.py::_persist_plan_v2, swingbot/core/planning/plan_types.py::TradePlanV2, swingbot/core/planning/plan_store.py::PlanStore.open_plans, swingbot/core/marketdata/asset_class.py::classify, swingbot/core/tracking/performance.py::TradeLog.get_trades, swingbot/core/marketdata/stream_watch.py, +swingbot/core/planning/stream_levels.py, +tests/planning/test_stream_levels.py | spec: Part B: streaming monitor for open positions and pending entries | needs: V263-15
 V263-18 | part: 7 | code: swingbot/commands/scanning/loops.py::trade_monitor, swingbot/commands/scanning/loops.py::_monitor_tick, swingbot/commands/scanning/loops.py::_post_plan_events, swingbot/commands/scanning/loops.py::+_publish_monitor_results, swingbot/commands/scanning/loops.py::+_emit_plan_exits, swingbot/commands/scanning/loops.py::+plan_exit_kind, swingbot/core/planning/plan_manager.py::PlanEvent, tests/planning/test_plan_manager_exit_retry.py, tests/commands/test_trade_monitor_task.py, +tests/commands/test_monitor_publish.py | spec: Part B: streaming monitor for open positions and pending entries; Goals and measurement | needs: V263-2, V263-17
 V263-19 | part: 7 | code: swingbot/commands/scanning/loops.py::_check_open_ticker, swingbot/commands/scanning/loops.py::_always_on_loops, swingbot/commands/scanning/loops.py::_ops_channel, swingbot/core/planning/plan_manager.py::run_manager_tick, swingbot/core/planning/plan_manager.py::monitor_quotes, swingbot/core/marketdata/stream_watch.py, swingbot/core/planning/stream_levels.py, swingbot/core/market/session.py::is_quiet_hours, tests/commands/test_trade_monitor_task.py, +swingbot/commands/scanning/stream_monitor.py, +tests/commands/test_stream_monitor.py | spec: Part B: streaming monitor for open positions and pending entries; Testing; Error handling | needs: V263-16, V263-17, V263-18
@@ -506,6 +508,16 @@ Brief findings resolved here (the code wins over the spec):
     merged twice. On a DB failure in `EarlySink.fill` the halt carries
     `alerts=[]`: the outbox stub posts the fallback embed later, and carrying
     the alert would post it twice.
+24. **Stream levels and events (part 6 -> V263-18, V263-19).** Exit levels
+    come from ACTIVE and PARTIAL plans, never from a plan-linked trade's
+    frozen `take_profit`/`stop_loss`; non-plan trades use `stop_loss` and
+    `take_profit` (what `close_if_live_price_hit` compares). `take_dirty()`
+    starts True, so the first read after start-up loads the levels.
+    `stream.down` fires once per outage, and on a planned close with reason
+    `disabled`, `no_credentials`, `session_closed` or `stopped`;
+    `down_since` is set only by a failure, so the down-over-5-minutes notice
+    never fires at 20:00 ET or after a switch to off. `symbols` in both
+    events is a count.
 
 Open for the controller to check (resolved 2026-12-03):
 
