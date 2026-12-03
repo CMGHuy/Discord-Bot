@@ -234,7 +234,7 @@ Final names and shapes; part writers must not change them.
 | V261-21 | `sb-segmented` radiogroup semantics | 5 | haiku | M `frontend/src/app/ui/segmented.ts`, M `frontend/src/app/ui/segmented.spec.ts` | `semantics` input |
 | V261-22 | Events tab: range control, four cards, loading / empty / error / partial | 5 | sonnet | M `frontend/src/app/workspaces/system/events-tab.ts`, C `frontend/src/app/workspaces/system/events-tab.component.scss`, C `frontend/src/app/workspaces/system/events-tab.spec.ts` | `EventsTab` |
 | V261-23 | Top errors table, responsive grid, layout audit | 5 | sonnet | M `frontend/src/app/workspaces/system/events-tab.ts`, M `frontend/src/app/workspaces/system/events-tab.component.scss`, M `frontend/src/app/workspaces/system/events-tab.spec.ts`, M `frontend/scripts/layout-audit-lib.mjs`, M `frontend/scripts/layout-audit-lib.test.mjs` | — |
-| V261-24 | Production check and `## Results` | 5 | sonnet | M `docs/superpowers/specs/2026-12-02-v261-event-logging-design.md` | — |
+| V261-24 | Production check and `## Results` | 5 | sonnet | M `docs/superpowers/specs/2026-12-02-v261-event-logging-design.md`, M `frontend/src/app/workspaces/system/events-tab.ts` | — |
 
 ## Context refs
 
@@ -262,7 +262,7 @@ V261-20 | part: 5 | code: frontend/src/app/api/models.ts, frontend/src/app/api/a
 V261-21 | part: 5 | code: frontend/src/app/ui/segmented.ts, frontend/src/app/ui/segmented.spec.ts | spec: Reader | needs: -
 V261-22 | part: 5 | code: frontend/src/app/workspaces/system/events-tab.ts, +frontend/src/app/workspaces/system/events-tab.component.scss, +frontend/src/app/workspaces/system/events-tab.spec.ts, frontend/src/app/workspaces/system/providers-tab.ts, frontend/src/app/workspaces/system/providers-tab.spec.ts, frontend/src/app/ui/segmented.ts | spec: Reader; Error handling; Testing | needs: V261-20, V261-21
 V261-23 | part: 5 | code: frontend/src/app/workspaces/system/events-tab.ts, frontend/src/app/workspaces/system/events-tab.component.scss, frontend/src/app/workspaces/system/events-tab.spec.ts, frontend/src/app/ui/data-table/data-table.ts, frontend/src/app/ui/data-table/data-table.types.ts, frontend/src/app/workspaces/cancels/cancels-table.ts, frontend/scripts/layout-audit-lib.mjs, frontend/scripts/layout-audit-lib.test.mjs | spec: Reader; Testing | needs: V261-22
-V261-24 | part: 5 | code: scripts/ops/events_report.py, docs/superpowers/specs/2026-12-02-v261-event-logging-design.md | spec: Rollout; Results | needs: V261-17
+V261-24 | part: 5 | code: scripts/ops/events_report.py, docs/superpowers/specs/2026-12-02-v261-event-logging-design.md, frontend/src/app/workspaces/system/events-tab.ts | spec: Rollout; Results | needs: V261-17
 ```
 
 ## Parts
