@@ -5,6 +5,9 @@ import { RouterLink } from '@angular/router';
 
 import { TradeQuery, TradeRow } from '../../api/models';
 import { TradesStore } from '../../stores/trades.store';
+import { DASHBOARD_PRICE_WINDOW_S } from '../../ui/age-hint';
+import { AttentionService } from '../../ui/attention/attention.service';
+import { FirstLoadSeed, injectRowCue } from '../../ui/attention/row-cue';
 import { reloadOnTradeEvents } from '../../stores/trade-events';
 import { DataTable } from '../../ui/data-table/data-table';
 import { ColumnDef, EmptyState, PhoneTap } from '../../ui/data-table/data-table.types';
@@ -63,9 +66,9 @@ const EMPTY_STATES: Record<string, EmptyState> = {
     <sb-tab-bar [tabs]="tabs()" [active]="active()" (activeChange)="choose($event)" />
 
     <sb-async [loading]="async().loading" [error]="async().error" [empty]="false"
-              [staleAsOf]="async().staleAsOf"
+              [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
               emptyReason="measured-zero" emptyTitle="Open positions"
-              [skeletonRows]="3" [skeletonCols]="5"
+              shape="table" [size]="{ rows: 3, cols: 5 }"
               (retry)="trades.load()">
       <div class="table-head">
         <a class="all-link sb-hit" routerLink="/trades" [queryParams]="{ status: active() }">
@@ -80,6 +83,7 @@ const EMPTY_STATES: Record<string, EmptyState> = {
         [pinned]="pinned()"
         [rowKey]="rowKey()"
         [phoneTap]="phoneTap()"
+        [rowAttention]="cueFor"
         [emptyState]="emptyState()"
         [pagination]="otherTab() ? null : trades.pagination()"
         [fillPage]="false"
@@ -96,6 +100,9 @@ const EMPTY_STATES: Record<string, EmptyState> = {
 })
 export class PositionsTable {
   protected readonly trades = inject(TradesStore);
+  /** v253 §2: near stop, an unseen event, then stale, on the dashboard's price window. */
+  readonly cueFor = injectRowCue(DASHBOARD_PRICE_WINDOW_S);
+  private readonly firstLoad = new FirstLoadSeed(inject(AttentionService));
 
   /** Lifecycle counts from the dashboard payload, keyed by status. Rendered
    *  on the tab labels so the strip answers "how many" before it is clicked. */
@@ -143,7 +150,7 @@ export class PositionsTable {
   protected readonly async = computed(() => asyncInputs(
     { data: () => this.trades.empty() || this.otherTab() ? null : this.trades.rows(),
       loading: this.trades.loading, error: this.trades.error },
-    { isEmpty: () => false },
+    { isEmpty: () => false, priceTime: () => this.trades.pricesAsOf() },
   ));
   protected readonly visible = computed(() => this.visibleFor()(this.active()));
   protected readonly emptyState = computed(() => EMPTY_STATES[this.active()] ?? null);
@@ -204,6 +211,16 @@ export class PositionsTable {
         page: this.page(),
         per_page: perPageForApi(this.perPage()),
       });
+    });
+
+    // Handoff 16: on a first run each query's first answer is history. A
+    // component effect runs before this view's template, so seeded rows never
+    // draw, halo or speak.
+    effect(() => {
+      if (this.otherTab() || this.trades.empty()) return;
+      const rows = this.trades.rows();
+      const query = this.trades.dataQuery();
+      untracked(() => this.firstLoad.seed(query, rows));
     });
   }
 }

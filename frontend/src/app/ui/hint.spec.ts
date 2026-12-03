@@ -446,7 +446,7 @@ describe('Hint inside a closing dialog host (v194 A1)', () => {
     installDialogPolyfill();
     // Motion on, so the drawer's exit is still running when we look: the hint
     // must hide when the close STARTS, not when the dialog finally closes.
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion('on')] });
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion(true)] });
     fixture = TestBed.createComponent(DrawerHost);
     fixture.detectChanges();
   });
@@ -513,7 +513,7 @@ class ConfirmHost {}
 describe('ConfirmDialog announces its close (v194 A1)', () => {
   it('dispatches a non-bubbling sb-dialog-closing on its <dialog> when Cancel starts the exit', () => {
     installDialogPolyfill();
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion('on')] });
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion(true)] });
     const fixture = TestBed.createComponent(ConfirmHost);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;

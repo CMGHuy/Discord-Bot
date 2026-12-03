@@ -17,7 +17,7 @@ import {
 } from '../../api/interceptors';
 import { Ticker } from '../../api/models';
 import { date } from '../../ui/format';
-import { componentCss } from '../../ui/testing/component-css';
+import { componentCss, ruleBody } from '../../ui/testing/component-css';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { compactKeys, drawerKeys, openRowDrawer, phoneViewport } from '../../ui/data-table/testing/reachability';
 import { SortSpec } from '../../ui/data-table/data-table.types';
@@ -778,6 +778,12 @@ describe('Watchlist on sb-page (v195 Phase 4, §5.2)', () => {
     const srcCss = componentCss('app/workspaces/watchlist/watchlist.ts');
     expect(srcCss).not.toBe('');
     expect(srcCss).not.toMatch(/:host\s*\{[^}]*grid-template-columns/);
+  });
+
+  it('puts the signal cell state and its chip on one text baseline, not their centres (v253 audit)', () => {
+    const signal = ruleBody(componentCss('app/workspaces/watchlist/watchlist.ts'), '.signal');
+    expect(signal).toContain('align-items: baseline');
+    expect(signal).not.toContain('align-items: center');
   });
 });
 

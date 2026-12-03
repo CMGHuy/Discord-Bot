@@ -7,7 +7,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
  * replaces it -- the previous number stays on screen, dimmed by the host, so a
  * pan of the equity chart does not make the page jump. The same ring the data
  * table and chart container use (`sb-spin`), sized by `--spinner-size`.
- * Under Motion = Off it slows rather than stops (_motion.scss): a spinner is
+ * Under OS reduced motion it slows rather than stops (_motion.scss): a spinner is
  * status, not decoration.
  *
  * v195 Phase 2: the ring turns in the secondary grey, not the accent -- a

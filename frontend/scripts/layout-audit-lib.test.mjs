@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-  CHECKS, DOCK_MIN_WIDTH, DOCK_SELECTORS, FULL_WIDTHS, PROFILE_MENU_MAX_WIDTH, PROFILE_MENU_SELECTORS, RAIL_MIN_WIDTH, ROUTES, THEMES, THEME_KEY, classify, countByCheck, dedupe, formatFinding, dockVerdict, hintVerdict, inScope, isVisuallyHidden,
+  CHECKS, FROZEN_CHECKS, MID_TRANSITION_CHECKS, MID_TRANSITION_FRACTION, appPrefix, defaultOutName, freezeAction, midTransitionFindings, routePathOf, runChecks, transitionFrom, DOCK_MIN_WIDTH, DOCK_SELECTORS, FULL_WIDTHS, PROFILE_MENU_MAX_WIDTH, PROFILE_MENU_SELECTORS, RAIL_MIN_WIDTH, ROUTES, THEMES, THEME_KEY, classify, countByCheck, dedupe, formatFinding, dockVerdict, hintVerdict, inScope, isVisuallyHidden,
   parseArgs, pickIds, probeHint, probeHintTwice, profileMenuVerdict, railLabelVerdict, resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
 } from './layout-audit-lib.mjs';
 
@@ -117,8 +117,8 @@ test('ROUTES visits every destination, section and tab once, on the v202 paths o
   assert.deepEqual(ROUTES.filter((route) => route.startsWith('/trades/calendar')), []);
 });
 
-test('CHECKS are the spec six plus vcenter, hint (v194 A2), rail-label (v195 Phase 7), dock (v203) and profile-menu (v225), in order', () => {
-  assert.deepEqual([...CHECKS], ['overflow', 'offscreen', 'clipped', 'tap', 'text', 'baseline', 'vcenter', 'hint', 'rail-label', 'dock', 'profile-menu']);
+test('CHECKS are the spec six plus vcenter, hint (v194 A2), rail-label (v195 Phase 7), dock (v203) profile-menu (v225) and transition (v253), in order', () => {
+  assert.deepEqual([...CHECKS], ['overflow', 'offscreen', 'clipped', 'tap', 'text', 'baseline', 'vcenter', 'hint', 'rail-label', 'dock', 'profile-menu', 'transition']);
 });
 
 test('parseArgs: defaults are the local replica at the three widths', () => {
@@ -254,7 +254,7 @@ test('formatFinding names route, width, check, selector, text, detail and repeat
 
 test('countByCheck counts every check, zero included', () => {
   assert.deepEqual(countByCheck([finding(), finding({ check: 'tap' }), finding({ check: 'tap' })]),
-    { overflow: 0, offscreen: 1, clipped: 0, tap: 2, text: 0, baseline: 0, vcenter: 0, hint: 0, 'rail-label': 0, dock: 0, 'profile-menu': 0 });
+    { overflow: 0, offscreen: 1, clipped: 0, tap: 2, text: 0, baseline: 0, vcenter: 0, hint: 0, 'rail-label': 0, dock: 0, 'profile-menu': 0, transition: 0 });
 });
 
 test('slug matches browse.mjs file names', () => {
@@ -495,4 +495,65 @@ test('the audit seeds the theme before any page script, and checks it took', () 
   assert.match(src, /THEME_KEY/);
   assert.match(src, /dataset\.theme/);
   assert.match(src, /profileMenuVerdict/);
+});
+
+test('parseArgs: --mid-transition is a switch, off by default', () => {
+  assert.equal(parseArgs([]).midTransition, false);
+  const opts = parseArgs(['--mid-transition', '--widths', '390,820,1023,1024,1440']);
+  assert.equal(opts.midTransition, true);
+  assert.deepEqual(opts.widths, [390, 820, 1023, 1024, 1440]);
+  assert.equal(parseArgs(['--prune', '--mid-transition']).prune, true);
+});
+
+test('runChecks: a frozen run judges every check but transition; a mid-transition run only the sideways ones', () => {
+  assert.deepEqual([...FROZEN_CHECKS], CHECKS.filter((check) => check !== 'transition'));
+  assert.deepEqual([...MID_TRANSITION_CHECKS], ['overflow', 'offscreen', 'transition']);
+  assert.equal(runChecks(false), FROZEN_CHECKS);
+  assert.equal(runChecks(true), MID_TRANSITION_CHECKS);
+  assert.equal(MID_TRANSITION_FRACTION, 0.5);
+});
+
+test('transitionFrom: every route is entered from a different path, so the cross-fade is never skipped', () => {
+  assert.equal(routePathOf('/trades/:id?tab=why'), '/trades/:id');
+  assert.equal(routePathOf('/risk'), '/risk');
+  assert.equal(transitionFrom('/dashboard'), '/trades');
+  assert.equal(transitionFrom('/trades'), '/dashboard');
+  for (const route of ROUTES) assert.notEqual(routePathOf(transitionFrom(route)), routePathOf(route), route);
+});
+
+test('appPrefix: the part of the loaded path before the route, or a clear error', () => {
+  assert.equal(appPrefix('/app/dashboard', '/dashboard'), '/app');
+  assert.equal(appPrefix('/dashboard', '/dashboard'), '');
+  assert.throws(() => appPrefix('/login', '/dashboard'), /loaded \/login, expected a path ending \/dashboard/);
+});
+
+test('freezeAction: finite animations finish, infinite or unknown ones are cancelled', () => {
+  assert.equal(freezeAction({ endTime: 450, iterations: 1 }), 'finish');
+  assert.equal(freezeAction({ endTime: 4800, iterations: 3 }), 'finish');
+  assert.equal(freezeAction({ endTime: Infinity, iterations: Infinity }), 'cancel');
+  assert.equal(freezeAction({ endTime: 1400, iterations: Infinity }), 'cancel');
+  assert.equal(freezeAction({}), 'cancel');
+});
+
+test('midTransitionFindings: no paused animation is a transition finding; otherwise only sideways checks stay', () => {
+  const raw = [finding({ check: 'overflow', selector: 'document' }), finding({ check: 'tap' }), finding({ check: 'offscreen' }), finding({ check: 'clipped' })];
+  assert.deepEqual(midTransitionFindings(raw, 3).map((f) => f.check), ['overflow', 'offscreen']);
+  assert.deepEqual(midTransitionFindings(raw, 0),
+    [{ check: 'transition', selector: '::view-transition', text: '', detail: 'no view transition to pause' }]);
+  assert.deepEqual(midTransitionFindings([], 2), []);
+});
+
+test('inScope: a run judges only the entries for the checks it ran', () => {
+  assert.equal(inScope(entry({ check: 'tap' }), [390], MID_TRANSITION_CHECKS), false);
+  assert.equal(inScope(entry({ check: 'offscreen' }), [390], MID_TRANSITION_CHECKS), true);
+  assert.equal(inScope(entry({ check: 'transition', selector: '::view-transition' }), [390], FROZEN_CHECKS), false);
+  assert.equal(inScope(entry({ check: 'tap' }), [390]), true);
+});
+
+test('validateAllow accepts a transition entry; defaultOutName keeps the runs apart', () => {
+  assert.doesNotThrow(() => validateAllow([entry({ check: 'transition', selector: '::view-transition' })], TODAY));
+  assert.equal(defaultOutName('graphite', false), 'swingbot-layout-audit');
+  assert.equal(defaultOutName('navy', false), 'swingbot-layout-audit-navy');
+  assert.equal(defaultOutName('graphite', true), 'swingbot-layout-audit-mid');
+  assert.equal(defaultOutName('navy', true), 'swingbot-layout-audit-navy-mid');
 });

@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-03 10:30:23 UTC",
+  "generated_at": "2026-12-03 13:48:23 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
     "bot"
   ],
   "current": {
-    "ui": "1.52.1",
-    "bot": "2.20.3"
+    "ui": "1.53.0",
+    "bot": "2.20.4"
   },
   "releases": [
     {
@@ -2961,6 +2961,20 @@
       ]
     },
     {
+      "date": "2026-12-02",
+      "last_seen": "2026-12-02",
+      "commit": "46444e9c",
+      "subject": "release(ui): 1.53.0 -- v253 motion for everyone with OS reduced motion, attention rings and chips, loading skeletons and route bar; bot 2.20.4 close_reason on trade rows",
+      "versions": {
+        "ui": "1.53.0",
+        "bot": "2.20.4"
+      },
+      "changed": [
+        "ui",
+        "bot"
+      ]
+    },
+    {
       "date": "2026-12-03",
       "last_seen": "2026-12-03",
       "commit": "6f740712",
@@ -2970,7 +2984,22 @@
         "bot": "2.20.3"
       },
       "changed": [
-        "ui"
+        "ui",
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-03",
+      "last_seen": "2026-12-03",
+      "commit": "61e0ebd1",
+      "subject": "release(ui): 1.53.0 -- v253 motion for everyone with OS reduced motion, attention rings and chips, loading skeletons and route bar; bot 2.20.4 close_reason on trade rows (merged main's ui 1.52.1)",
+      "versions": {
+        "ui": "1.53.0",
+        "bot": "2.20.4"
+      },
+      "changed": [
+        "ui",
+        "bot"
       ]
     }
   ]

@@ -19,6 +19,8 @@ import { componentCss, ruleBody } from '../testing/component-css';
 import type { Browser, Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AttentionCue } from '../attention/attention';
+import { ATTENTION_STORAGE } from '../attention/attention.service';
 import { Viewport } from '../breakpoints';
 import { isInline } from '../priority';
 import { RowLink } from '../row-link';
@@ -1320,5 +1322,74 @@ describe('DataTable look (v195 Phase 2)', () => {
     // Correction 13: --text-faint is a rule/divider colour, not text.
     expect(DATA_TABLE_SOURCE).toMatch(/<th\s+class="sb-label"/);
     expect(DATA_TABLE_CSS).not.toContain('color: var(--text-faint)');
+  });
+});
+
+interface CueRow { id: string; ticker: string }
+const STOP_A: AttentionCue = { kind: 'stop', id: 'a', chip: 'STOP', announce: null, assertive: true };
+
+@Component({
+  imports: [DataTable],
+  template: `<sb-data-table [rows]="rows" [columns]="columns" [visible]="['id', 'ticker']" [rowKey]="key"
+    [rowAttention]="cueFn()" [cardsAt]="cards()" (rowActivate)="activated.push($event)" />`,
+})
+class AttentionHost {
+  readonly rows: CueRow[] = [{ id: 'a', ticker: 'AAPL' }, { id: 'b', ticker: 'MSFT' }];
+  readonly columns: ColumnDef<CueRow>[] = [{ key: 'id', header: 'Id', compact: { line: 2, order: 1 } }, { key: 'ticker', header: 'Ticker', compact: { line: 1, order: 1 } }];
+  readonly key = (row: CueRow) => row.id;
+  readonly cards = signal<boolean | null>(false);
+  readonly activated: CueRow[] = [];
+  readonly cueFn = signal<((row: CueRow) => AttentionCue | null) | null>((row) => (row.id === 'a' ? STOP_A : null));
+}
+
+describe('DataTable rowAttention (spec v253 §2, Handoff 18)', () => {
+  let written: string[];
+  function mount(cards = false) {
+    written = [];
+    installDialogPolyfill();
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideRouter([]),
+      { provide: ATTENTION_STORAGE, useValue: { getItem: () => '[]', setItem: (_k: string, v: string) => { written = JSON.parse(v); } } }] });
+    const fixture = TestBed.createComponent(AttentionHost);
+    fixture.componentInstance.cards.set(cards);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('rings a cued row and puts its chip in the identity (pinned) cell, not the first', async () => {
+    const fixture = mount();
+    await fixture.whenStable();
+    const [a, b] = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr.row'));
+    expect([...a.classList]).toEqual(expect.arrayContaining(['att', 'att-stop', 'att-ring']));
+    expect(a.querySelector('td.pin[data-att-chip] .att-chip')!.textContent).toBe('STOP');
+    expect(b.classList).not.toContain('att');
+    expect(b.querySelector('.att-chip')).toBeNull();
+  });
+
+  it('a row click marks its cue seen and still emits; a row with no cue writes nothing', () => {
+    const fixture = mount();
+    const rows = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('tbody tr.row');
+    rows[1].querySelector('td')!.click();
+    expect(written).toEqual([]);
+    rows[0].querySelector('td')!.click();
+    expect(written).toEqual(['stop:a']);
+    expect(fixture.componentInstance.activated.map((row) => row.id)).toEqual(['b', 'a']);
+  });
+
+  it('a compact card carries the cue, and a tap that opens the row drawer marks it seen', () => {
+    const fixture = mount(true);
+    const card = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('li.compact-row')!;
+    expect(card.classList).toContain('att-stop');
+    expect(card.querySelector(':scope > .att-chip')!.textContent).toBe('STOP');
+    card.querySelector<HTMLButtonElement>('.compact-hit')!.click();
+    expect(written).toEqual(['stop:a']);
+  });
+
+  it('no rowAttention: no ring, no chip, nothing written on a click', () => {
+    const fixture = mount();
+    fixture.componentInstance.cueFn.set(null);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLElement>('tbody tr.row td')!.click();
+    expect([el.querySelectorAll('.att').length, el.querySelectorAll('.att-chip').length, written]).toEqual([0, 0, []]);
   });
 });

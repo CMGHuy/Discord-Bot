@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { styleRules } from './style-rules';
+import { reducedMotionBlock, styleRules } from './style-rules';
 
 describe('styleRules (v240)', () => {
   it('reads a .css file whole, including the rules inside @media', () => {
@@ -68,5 +68,44 @@ describe('styleRules (v240)', () => {
 
   it('names the file when Sass rejects it', () => {
     expect(() => styleRules('app/ui/bad.component.scss', '.a { @include nope; }')).toThrow(/bad\.component\.scss/);
+  });
+});
+
+describe('reducedMotionBlock (v253 §1)', () => {
+  it('returns the body of the one block, comments stripped', () => {
+    const css = `.a { b: c; }
+@media (prefers-reduced-motion: reduce) {
+  /* why */
+  :root .x { animation: none; }
+}
+.d { e: f; }`;
+    expect(reducedMotionBlock(css).replace(/\s+/g, ' ').trim()).toBe(':root .x { animation: none; }');
+  });
+
+  it('reads nested braces to the matching close', () => {
+    const css = '@media (prefers-reduced-motion: reduce) { :root .x { a: b; } :root .y { c: d; } }';
+    expect(reducedMotionBlock(css)).toContain(':root .y { c: d; }');
+  });
+
+  it('accepts tight spacing', () => {
+    expect(reducedMotionBlock('@media (prefers-reduced-motion:reduce){:root .x{a:b}}')).toBe(':root .x{a:b}');
+  });
+
+  it('throws on none', () => {
+    expect(() => reducedMotionBlock('.a { b: c; }')).toThrow(/exactly one.*found 0/);
+  });
+
+  it('throws on two', () => {
+    const one = '@media (prefers-reduced-motion: reduce) { :root .x { a: b; } }';
+    expect(() => reducedMotionBlock(`${one}
+${one}`)).toThrow(/found 2/);
+  });
+
+  it('ignores a block that only a comment names', () => {
+    expect(() => reducedMotionBlock('/* @media (prefers-reduced-motion: reduce) { } */')).toThrow(/found 0/);
+  });
+
+  it('throws on an unclosed block', () => {
+    expect(() => reducedMotionBlock('@media (prefers-reduced-motion: reduce) { :root .x { a: b; }')).toThrow(/unclosed/);
   });
 });

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 import { Button, type ButtonVariant } from './button';
 import { componentCss, ruleBody } from './testing/component-css';
-import { styleRules } from './testing/style-rules';
+import { reducedMotionBlock, styleRules } from './testing/style-rules';
 import { allSources, stripComments } from './testing/all-sources';
 import { resolveToken } from './testing/resolve-token';
 
@@ -192,8 +192,11 @@ describe('v168 #5: hover and press', () => {
     expect(MOTION).not.toContain('button[sb-button].primary:not([disabled]):hover');
   });
 
-  it('does not scale the press under Motion = Reduced', () => {
-    expect(MOTION).toContain('[data-motion=reduced] button[sb-button]:not([disabled]):active { transform: none; }');
+  it('does not scale the press under OS reduced motion (v253 §1)', () => {
+    expect(reducedMotionBlock(MOTION).replace(/\s+/g, ' ')).toContain(
+      ':root button[sb-button]:not([disabled]):active { transform: none; }',
+    );
+    expect(MOTION).not.toContain('data-motion');
   });
 });
 

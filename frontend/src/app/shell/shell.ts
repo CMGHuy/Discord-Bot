@@ -22,7 +22,7 @@ import { MarketIndexStore } from '../stores/market-index.store';
 import { PreferencesStore } from '../stores/preferences.store';
 import { TapeFeed } from '../stores/tape-feed';
 import { TapeStore } from '../stores/tape.store';
-import { MotionMode, MotionService } from '../ui/motion/motion.service';
+import { AttentionService } from '../ui/attention/attention.service';
 import { CLOCK } from '../ui/clock';
 import { ViewportService } from '../ui/breakpoints';
 import { Button } from '../ui/button';
@@ -49,6 +49,7 @@ import { navEntriesFor, navEntryFor } from './nav';
 import { ReadOnlyBadge } from './read-only-badge';
 import { SectionTabs } from './section-tabs';
 import { ScanProgressStrip } from './scan-progress';
+import { LoadBar } from '../ui/load-bar';
 import { LiveStore } from '../stores/live.store';
 import { DockState } from './live/dock-state';
 import { LiveDock } from './live/live-dock';
@@ -92,7 +93,7 @@ const ZOOM_DEFAULT = 100;
   selector: 'sb-shell',
   imports: [
     RouterOutlet, RouterLink, AlarmChip, ToastHost,
-    ScanProgressStrip, Icon, Hint, LongPress, Breadcrumb, KillswitchChip, VoiceChip, ProfileMenu, Tape,
+    ScanProgressStrip, LoadBar, Icon, Hint, LongPress, Breadcrumb, KillswitchChip, VoiceChip, ProfileMenu, Tape,
     Button, PhoneTabBar, MoreSheet, TabBarEditor, CommandPalette, RefresherBanner, RegimeBannerComponent, SectionTabs,
     LiveDock, LiveEdgeTab, LiveStrip, LiveSheet, ReadOnlyBadge, ShockPill,
   ],
@@ -108,6 +109,7 @@ export class Shell {
   protected readonly connection = inject(ConnectionStore);
   private readonly preferences = inject(PreferencesStore);
   protected readonly routeLoading = inject(RouteLoadingService);
+  protected readonly attention = inject(AttentionService);
   private readonly routeRefresh = inject(RouteRefreshService);
   private readonly tape = inject(TapeStore);
   private readonly marketIndex = inject(MarketIndexStore);
@@ -287,32 +289,6 @@ export class Shell {
     });
   });
 
-  /* -- v168: Motion preference --------------------------------------- */
-
-  /**
-   * The one TS source of the Motion mode (spec v168 §1). Persisted through
-   * `PreferencesStore` under `shell.motion` by `MotionService.set`, never
-   * `localStorage` -- the same plan v21 Global Constraint as `shell.zoom`.
-   * The OS reduced-motion setting is deliberately not read (spec D2).
-   */
-  protected readonly motion = inject(MotionService);
-
-  /** Narrowed for the profile menu: `pending` is a load state, not a choice,
-   *  so the control shows the default (On) until preferences arrive. */
-  protected readonly motionMode = computed<MotionMode>(() => {
-    const mode = this.motion.mode();
-    return mode === 'pending' ? 'on' : mode;
-  });
-
-  /**
-   * Written to `<html>` for the same reason as `--text-scale` above: dialogs,
-   * the drawer and the toast host sit outside this component. CSS reads only
-   * this attribute; TS reads only `MotionService`.
-   */
-  private readonly applyMotion = effect(() => {
-    document.documentElement.dataset['motion'] = this.motion.mode();
-  });
-
   /** Row density for this device (v195 §1.4): read by the profile menu,
    *  written through DensityService, which owns `ui.density` and the
    *  `data-density` attribute on <html>. */
@@ -326,10 +302,6 @@ export class Shell {
   /** The bar button's element, for its anchored hint: `#themeToggle` on a
    *  `button[sb-button]` names the Button component, not the element. */
   protected readonly themeToggleRef = viewChild('themeToggle', { read: ElementRef<HTMLElement> });
-
-  protected setMotion(mode: MotionMode): void {
-    this.motion.set(mode);
-  }
 
   /**
    * Killswitch state, owned by the shell rather than by RiskStore.

@@ -1,7 +1,13 @@
 import { ViewportService } from '../../ui/breakpoints';
+import { PAGE_PRICE_WINDOW_S } from '../../ui/age-hint';
+import { MarketChip } from '../../ui/attention/market-chip';
+import { AttentionCount } from '../../ui/attention/attention-count';
+import { AttentionService } from '../../ui/attention/attention.service';
+import { FirstLoadSeed, injectRowCue } from '../../ui/attention/row-cue';
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   TemplateRef,
   computed,
   effect,
@@ -165,6 +171,8 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
   // need to reach.
   host: { class: 'register-instrument' },
   imports: [
+    MarketChip,
+    AttentionCount,
     Page,
     Async,
     Toolbar,
@@ -205,6 +213,9 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
            danger-quiet and open the bulk confirm below; the result and the
            error read beside the buttons that sent them. -->
       <div page-actions class="page-actions">
+        <!-- v253 §2: MARKET CLOSED once instead of dimming rows; N new ↓ while cued rows wait off screen. -->
+        <sb-market-chip />
+        @if (tableScope(); as scope) { <sb-attention-count [scope]="scope" /> }
         <!-- v201: how fresh the prices on screen are, what a total left out,
              and a Refresh for the live rows. -->
         <span class="prices-meta">
@@ -391,7 +402,7 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
       </div>
 
       <!-- v195 §5.2: the trade table is the primary panel. -->
-      <div page-primary class="table-body">
+      <div page-primary class="table-body" #tableBody>
       <!-- v54: rows=12 cols=8, measured against a full table page at Slow
            3G (Task 21 G6). measured-zero always -- an empty filtered set is
            a measured answer, not missing data; asyncInputs already suppresses
@@ -400,16 +411,16 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
         [loading]="async().loading"
         [error]="async().error"
         [empty]="async().empty"
-        [staleAsOf]="async().staleAsOf"
+        [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
         emptyReason="measured-zero"
         [emptyTitle]="store.activeFilterCount() > 0 ? 'No trades match this filter' : 'No trades yet'"
         [emptyHint]="store.activeFilterCount() > 0 ? 'Clear the filters to see the full log.' : undefined"
-        [skeletonRows]="12"
-        [skeletonCols]="8"
+        shape="table" [size]="{ rows: 12, cols: 8 }"
         [announce]="announce()"
         (retry)="store.load()"
       >
         <sb-data-table
+          [rowAttention]="cueFor"
           [rows]="store.rows()"
           [columns]="allColumns()"
           [visible]="visible()"
@@ -661,6 +672,22 @@ export class Trades {
   /** For the currency symbol alone, same as the Dashboard's own use of it. */
   protected readonly connection = inject(ConnectionStore);
   private readonly session = inject(SessionStore);
+
+  /** v253 §2: near stop, an unseen event, then stale, on the page price window. A row click,
+   *  card tap or the overview drawer marks the event seen (sb-data-table, TradeDrawer). */
+  protected readonly cueFor = injectRowCue(PAGE_PRICE_WINDOW_S);
+  private readonly firstLoad = new FirstLoadSeed(inject(AttentionService));
+  private readonly tableBody = viewChild('tableBody', { read: ElementRef });
+  /** Handoff 35: the count's scope is the element holding the table. */
+  protected readonly tableScope = computed<Element | null>(() => this.tableBody()?.nativeElement ?? null);
+  /** Handoff 16: on a first run each query's first answer is history. A component effect runs
+   *  before this view's template, so seeded rows never draw, halo or speak. */
+  private readonly seedFirstLoad = effect(() => {
+    if (this.store.empty()) return;
+    const rows = this.store.rows();
+    const query = this.store.dataQuery();
+    untracked(() => this.firstLoad.seed(query, rows));
+  });
 
   /* Query parameters, arriving as inputs through withComponentInputBinding.
    * All strings, because that is what a URL carries. */
@@ -921,7 +948,7 @@ export class Trades {
    *  empty() is true), so that prop is gone rather than left as a second,
    *  now-unreachable answer to the same question. */
   protected readonly async = computed(() =>
-    asyncInputs(this.store, { isEmpty: (data) => data.items.length === 0 }),
+    asyncInputs(this.store, { isEmpty: (data) => data.items.length === 0, priceTime: (data) => data.prices_as_of ?? null }),
   );
 
   /** A polite summary for the workspace's one live region — null until the

@@ -51,11 +51,11 @@ export class DrawIn {
     inject(DestroyRef).onDestroy(() => this.finish());
   }
 
-  /** The claim is always spent first; the mode only decides whether to clip. */
+  /** The claim is always spent first; `animate()` only decides whether to clip. */
   private begin(): void {
     this.spent = true;
     const key = this.sbDrawIn();
-    if (!this.entry.claim(key) || !this.motion.full()) return;
+    if (!this.entry.claim(key) || !this.motion.animate()) return;
     this.start(CLASS_FOR[this.drawShape()], key);
   }
 

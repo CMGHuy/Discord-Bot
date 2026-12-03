@@ -69,6 +69,9 @@ import { ShareBar, ShareSegment } from '../../ui/share-bar';
 import { MultiplePane, SmallMultiples } from '../../ui/small-multiples';
 import { Sparkline } from '../../ui/sparkline';
 import { ScatterComponent } from '../../ui/scatter';
+import { LoadBar } from '../../ui/load-bar';
+import { AttentionCount } from '../../ui/attention/attention-count';
+import { MarketChip } from '../../ui/attention/market-chip';
 import { Spinner } from '../../ui/spinner';
 import { PERFORMANCE_CAVEAT, StatTile } from '../../ui/stat-tile';
 import { StatStrip } from '../../ui/stat-strip';
@@ -193,6 +196,9 @@ interface ContractRow {
     Matrix,
     MetricCard,
     MetricChip,
+    LoadBar,
+    AttentionCount,
+    MarketChip,
     Spinner,
     Panel,
     PaginationComponent,
@@ -492,6 +498,10 @@ interface ContractRow {
       <sb-control-row>
         <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'content'"
                 (click)="asyncDemo.set('content')">content</button>
+        <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'refreshing'"
+                (click)="asyncDemo.set('refreshing')">refreshing</button>
+        <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'stale'"
+                (click)="asyncDemo.set('stale')">stale</button>
         <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'loading'"
                 (click)="asyncDemo.set('loading')">loading</button>
         <button sb-button variant="chip" type="button" [class.on]="asyncDemo() === 'error'"
@@ -503,13 +513,15 @@ interface ContractRow {
       </sb-control-row>
       <sb-async
         [loading]="asyncDemo() === 'loading'"
+        [refreshing]="asyncDemo() === 'refreshing'"
+        [stale]="asyncDemo() === 'stale'"
+        [asOf]="'14:32:05'"
         [error]="asyncDemo() === 'error' ? 'Request failed' : null"
         [empty]="asyncDemo() === 'no-data-yet' || asyncDemo() === 'measured-zero'"
         [emptyReason]="asyncEmptyReason()"
         emptyTitle="No rows"
         emptyHint="Try a different filter."
-        [skeletonRows]="3"
-        [skeletonCols]="4"
+        shape="panel" [size]="{ rows: 3 }"
       >
         <p>Loaded content.</p>
       </sb-async>
@@ -591,6 +603,10 @@ interface ContractRow {
         <sb-metric-card label="Updating" [value]="0.21" unit="R" [tone]="'pnl'" [loading]="true"
                         description="A figure being refetched keeps its last value, dimmed, with a ring." />
         <sb-spinner label="Loading" />
+        <sb-load-bar label="Loading the gallery" style="width: 8rem" />
+        <!-- v253 attention: both stay empty until their condition holds (market closed; cues off screen). -->
+        <sb-market-chip />
+        <div #attentionDemo><sb-attention-count [scope]="attentionDemo" /></div>
         <sb-metric-chip label="Win rate" [value]="54.2" unit="%" [decimals]="1" />
       </sb-control-row>
       <sb-sparkline [points]="sparklinePoints" label="Trend" />
@@ -906,6 +922,7 @@ interface ContractRow {
         [empty]="false"
         emptyReason="no-data-yet"
         emptyTitle="unused"
+        shape="panel"
         [announce]="announceDemo() > 0 ? announceDemo() + ' update(s) announced' : null"
       >
         <p class="section-help">
@@ -1077,7 +1094,7 @@ export class Gallery {
     { label: 'Absent', value: null },
   ];
 
-  protected readonly asyncDemo = signal<'content' | 'loading' | 'error' | 'no-data-yet' | 'measured-zero'>(
+  protected readonly asyncDemo = signal<'content' | 'loading' | 'error' | 'no-data-yet' | 'measured-zero' | 'refreshing' | 'stale'>(
     'content',
   );
   protected readonly asyncEmptyReason = signal<AsyncEmptyReason>('no-data-yet');

@@ -86,3 +86,10 @@
   color: var(--text-secondary);
   font-size: var(--text-table);
 }
+
+/* The toolbar sits in the panel header beside the log path. Size-contained, it has no intrinsic
+   width, so a long path squeezed it to 9px and spilled its buttons out of the panel at 820.
+   The floor makes the header wrap the toolbar below the path instead (v253 audit). */
+sb-toolbar {
+  min-width: 12rem;
+}

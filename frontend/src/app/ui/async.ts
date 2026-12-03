@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output } f
 
 import { FreshRequestService } from '../api/fresh-request.service';
 import { EmptyStateComponent } from './empty-state';
+import { Spinner } from './spinner';
+import { LoadBar } from './load-bar';
 
 /** Which empty this is. Not optional -- see the class comment. */
 export type AsyncEmptyReason = 'no-data-yet' | 'measured-zero';
@@ -12,6 +14,35 @@ export type SkeletonShape = 'table' | 'panel' | 'figure' | 'tiles';
 
 /** The shapes drawn as rows of cells. `'tiles'` has its own template branch. */
 export type GridShape = Exclude<SkeletonShape, 'tiles'>;
+
+/** The skeleton's size (v253 §3): rows and cols for a table, n for tiles. */
+export interface SkeletonSize {
+  rows?: number;
+  cols?: number;
+  n?: number;
+}
+
+const DEFAULT_SIZE: Required<SkeletonSize> = { rows: 6, cols: 4, n: 4 };
+
+/** A whole count >= 1, or the fallback. */
+const whole = (value: number | undefined, fallback: number) =>
+  value !== undefined && Number.isFinite(value) && value >= 1 ? Math.floor(value) : fallback;
+
+/** What each shape draws, so the returned size is the geometry on screen. */
+const SIZE_RULES: Record<SkeletonShape, (size: Required<SkeletonSize>) => Required<SkeletonSize>> = {
+  table: (size) => size,
+  panel: (size) => ({ ...size, cols: 1 }),
+  figure: (size) => ({ ...size, rows: 2, cols: 1 }),
+  tiles: (size) => ({ ...size, rows: 1, cols: size.n }),
+};
+
+export function skeletonSize(shape: SkeletonShape, size: SkeletonSize): Required<SkeletonSize> {
+  return SIZE_RULES[shape]({
+    rows: whole(size.rows, DEFAULT_SIZE.rows),
+    cols: whole(size.cols, DEFAULT_SIZE.cols),
+    n: whole(size.n, DEFAULT_SIZE.n),
+  });
+}
 
 /**
  * Rows of cell modifier classes for each grid shape (`''` is a plain cell).
@@ -56,10 +87,12 @@ export function barWidth(col: number): string {
  * The loading branch is a SHAPED skeleton, not a spinner: it occupies the
  * geometry the loaded content will, so nothing reflows at the moment the
  * reader starts reading. A spinner swapped for a table moves every element on
- * the page. `shape` picks the outline (a table by default, a panel, a
- * single figure, or a row of stat tiles); thin bars pulsing quietly mark it
- * as loading (spec v186 D5, after v168 §3 #4's shimmer), still under
- * Motion = Reduced or Off (styles/_motion.scss).
+ * the page. `shape` (required, v253 §3) picks the outline — a table, a
+ * panel, a single figure or a row of stat tiles — and `size` its rows and
+ * cols or its tile count; thin bars shimmer under a 3px top
+ * bar (sb-load-bar) to mark it as loading (spec v253 §3); under OS reduced
+ * motion the bars rest as a static tint and the bar as a still strip
+ * (styles/_motion.scss).
  *
  * Branch order is error > loading > empty > content, so a refetch that fails
  * reports the failure rather than spinning forever.
@@ -72,8 +105,8 @@ export function barWidth(col: number): string {
 @Component({
   selector: 'sb-async',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyStateComponent],
-  host: { '[attr.aria-busy]': 'loading() ? "true" : null' },
+  imports: [EmptyStateComponent, LoadBar, Spinner],
+  host: { '[attr.aria-busy]': 'loading() || refreshing() ? "true" : null' },
   template: `
     <!-- One region per sb-async, and therefore one per fetch-backed surface.
          Per-CELL live regions on a push-driven UI announce continuously,
@@ -86,9 +119,10 @@ export function barWidth(col: number): string {
         <button class="retry" type="button" (click)="onRetry()">Retry</button>
       </div>
     } @else if (loading()) {
+      <sb-load-bar class="load-bar" />
       @if (shape() === 'tiles') {
         <div class="skeleton shape-tiles" aria-hidden="true">
-          <div class="sb-strip-grid sb-strip-fixed" [style.--strip-cols]="skeletonCols()">
+          <div class="sb-strip-grid sb-strip-fixed" [style.--strip-cols]="sized().cols">
             @for (tile of tiles(); track $index) {
               <div class="skeleton-tile">
                 <span class="skeleton-bar label"></span>
@@ -112,10 +146,21 @@ export function barWidth(col: number): string {
       <!-- v195 Phase 2: the one empty style, reason included. -->
       <sb-empty-state [title]="emptyTitle()" [hint]="emptyHint()" [reason]="emptyReason()" />
     } @else {
-      @if (staleAsOf(); as at) {
-        <span class="stale-badge">as of {{ at }}</span>
+      @if (refreshing() || stale()) {
+        <p class="refresh-chip" [class.stale]="stale()">
+          @if (refreshing()) {
+            <sb-spinner aria-hidden="true" label="Updating" />
+          }
+          <span class="refresh-text">{{ chipText() }}</span>
+        </p>
       }
-      <div class="content" [class.stale]="staleAsOf() !== null">
+      @if (stale()) {
+        <div class="retry-bar" role="alert">
+          <p class="retry-text">Refresh failed. Showing the last data.</p>
+          <button class="retry" type="button" (click)="onRetry()">Retry</button>
+        </div>
+      }
+      <div class="content" [class.stale]="stale()">
         <ng-content />
       </div>
     }
@@ -130,12 +175,25 @@ export class Async {
   readonly emptyReason = input.required<AsyncEmptyReason>();
   readonly emptyTitle = input.required<string>();
   readonly emptyHint = input<string | undefined>(undefined);
-  /** 'HH:MM', or null when the data is fresh. */
-  readonly staleAsOf = input<string | null>(null);
-  readonly skeletonRows = input(6);
-  readonly skeletonCols = input(4);
-  /** The placeholder's outline while loading (v168 §3 #4). */
-  readonly shape = input<SkeletonShape>('table');
+  /** v253 §3: refresh in place — asyncInputs().refreshing / .stale / .asOf (price time). */
+  readonly refreshing = input(false);
+  readonly stale = input(false);
+  readonly asOf = input<string | null>(null);
+
+  protected readonly chipText = computed(() => {
+    const at = this.asOf();
+    if (at) return `as of ${at}`;
+    return this.refreshing() ? 'updating' : 'not updated';
+  });
+  /** The placeholder's outline while loading (v168 §3 #4). Required since
+   *  v253 §3: a call site says what it is loading, so no page inherits a
+   *  table skeleton over a chart. */
+  readonly shape = input.required<SkeletonShape>();
+  /** The skeleton's size (v253 §3): rows and cols for a table, n for tiles.
+   *  A key left unset takes the default (6 rows of 4 cells, 4 tiles). */
+  readonly size = input<SkeletonSize>({});
+
+  protected readonly sized = computed(() => skeletonSize(this.shape(), this.size()));
   /** A short summary of what just changed, or null. Announced politely. */
   readonly announce = input<string | null>(null);
 
@@ -152,13 +210,11 @@ export class Async {
 
   protected readonly grid = computed(() => {
     const shape = this.shape();
-    return shape === 'tiles' ? [] : skeletonGrid(shape, this.skeletonRows(), this.skeletonCols());
+    return shape === 'tiles' ? [] : skeletonGrid(shape, this.sized().rows, this.sized().cols);
   });
 
-  /** 'tiles': skeletonRows rows of skeletonCols tiles (v186 D5). */
-  protected readonly tiles = computed(() =>
-    Array.from({ length: Math.max(this.skeletonRows(), 1) * Math.max(this.skeletonCols(), 1) }, (_, i) => i),
-  );
+  /** 'tiles': n tiles on the strip grid (v253 §3). */
+  protected readonly tiles = computed(() => Array.from({ length: this.sized().n }, (_, i) => i));
 
   protected readonly barWidth = barWidth;
 }
@@ -173,7 +229,18 @@ export interface AsyncInputs {
   loading: boolean;
   error: string | null;
   empty: boolean;
-  staleAsOf: string | null;
+  refreshing: boolean; // a load in flight over data on screen
+  stale: boolean; // the last load failed over data on screen
+  asOf: string | null; // the payload's price time, local HH:MM:SS
+}
+
+/** An ISO instant as local `HH:MM:SS`, or null when absent or unparseable (v253 §3). */
+export function priceClock(iso: string | null): string | null {
+  if (!iso) return null;
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return null;
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${two(at.getHours())}:${two(at.getMinutes())}:${two(at.getSeconds())}`;
 }
 
 /**
@@ -185,34 +252,28 @@ export interface AsyncInputs {
  * Binding [error]="store.error()" straight through would break that on every
  * screen at once, so the mapping lives here and every call site uses it.
  *
- *   nothing on screen + error   -> error   ("there is nothing to show, and why")
- *   data on screen    + error   -> stale   ("these numbers stopped updating")
- *   nothing on screen + loading -> loading (skeleton)
- *   data on screen    + loading -> neither (a background refresh must not blank
- *                                           a screen the reader is reading)
+ *   nothing on screen + error   -> error      ("there is nothing to show, and why")
+ *   data on screen    + error   -> stale      ("these numbers stopped updating": data stays, Retry bar)
+ *   nothing on screen + loading -> loading    (skeleton under the top bar)
+ *   data on screen    + loading -> refreshing (data stays; a 12px spinner and the chip)
+ * asOf is the payload's PRICE time (opts.priceTime), never the fetch time.
  */
 export function asyncInputs<T>(
   source: AsyncSource<T>,
-  opts: { isEmpty: (data: T) => boolean; now?: () => Date },
+  opts: { isEmpty: (data: T) => boolean; priceTime?: (data: T) => string | null },
 ): AsyncInputs {
   const data = source.data();
   const error = source.error();
-  const has = data !== null;
-
-  if (!has) {
-    return {
-      loading: source.loading(),
-      error: source.loading() ? null : error,
-      empty: false,
-      staleAsOf: null,
-    };
+  const loading = source.loading();
+  if (data === null) {
+    return { loading, error: loading ? null : error, empty: false, refreshing: false, stale: false, asOf: null };
   }
-
-  const clock = opts.now ?? (() => new Date());
-  const stamp = clock();
-  const staleAsOf = error
-    ? `${String(stamp.getHours()).padStart(2, '0')}:${String(stamp.getMinutes()).padStart(2, '0')}`
-    : null;
-
-  return { loading: false, error: null, empty: opts.isEmpty(data), staleAsOf };
+  return {
+    loading: false,
+    error: null,
+    empty: opts.isEmpty(data),
+    refreshing: loading,
+    stale: error !== null,
+    asOf: priceClock(opts.priceTime?.(data) ?? null),
+  };
 }

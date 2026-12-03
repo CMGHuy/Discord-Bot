@@ -15,6 +15,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationStart, Router, RouterLink } from '@angular/router';
 import { filter } from 'rxjs';
 
+import { AttentionCue } from '../attention/attention';
+import { SbAttention } from '../attention/attention.directive';
+import { AttentionService } from '../attention/attention.service';
 import { Drawer } from '../layout';
 import { EmptyStateComponent } from '../empty-state';
 import { Hint } from '../hint';
@@ -73,7 +76,7 @@ const PIN_KEYS = ['ticker', 'symbol'];
 @Component({
   selector: 'sb-data-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, EmptyStateComponent, Hint, Icon, PaginationComponent, Drawer, RouterLink],
+  imports: [NgTemplateOutlet, EmptyStateComponent, Hint, Icon, PaginationComponent, Drawer, RouterLink, SbAttention],
   template: `
     <div class="wrap" [class.phone]="phone()" [attr.aria-busy]="loading()">
       @if (showSpinner()) {
@@ -95,7 +98,7 @@ const PIN_KEYS = ['ticker', 'symbol'];
              render through #cellTemplate, the same template the drawer uses. -->
         <ul class="compact-list">
           @for (row of shownRows(); track rowKey()(row)) {
-            <li class="compact-row" [class]="rowClass()(row)">
+            <li class="compact-row" [class]="rowClass()(row)" [sbAttention]="cueOf(row)">
               <button type="button" class="compact-hit" [attr.aria-labelledby]="compactLabelledBy(row)" (click)="onCompactTap(row)">
                 @for (line of compactRow(); track line.name) {
                   <span [class]="line.name" [id]="compactLineId(row, line.name)" inert>
@@ -160,7 +163,7 @@ const PIN_KEYS = ['ticker', 'symbol'];
 
         <tbody>
           @for (row of shownRows(); track rowKey()(row)) {
-            <tr class="row" [class]="rowClass()(row)" (click)="activate(row, $event)">
+            <tr class="row" [class]="rowClass()(row)" [sbAttention]="cueOf(row)" (click)="activate(row, $event)">
               @if (hasDetail()) {
                 <td class="expander-cell detail-cell">
                   <button
@@ -175,7 +178,7 @@ const PIN_KEYS = ['ticker', 'symbol'];
                 </td>
               }
               @for (col of inlineColumns(); track col.key) {
-                <td [class.num]="col.numeric" [class.pin]="col.key === pinKey()">
+                <td [class.num]="col.numeric" [class.pin]="col.key === pinKey()" [attr.data-att-chip]="col.key === pinKey() ? '' : null">
                   @if (col.cell; as cellTemplate) {
                     <ng-container
                       [ngTemplateOutlet]="cellTemplate"
@@ -309,6 +312,20 @@ export class DataTable<T> {
    *  e.g. a blink animation on a row whose date is imminent. Optional and a
    *  no-op when unset, so the three other call sites are unaffected. */
   readonly rowClass = input<(row: T) => string | null>(() => null);
+
+  /** v253 §2: a row's attention cue (ring, chip, halo), or null. Opening a row
+   *  here -- a click, a card tap, the row drawer -- marks its cue seen. */
+  readonly rowAttention = input<((row: T) => AttentionCue | null) | null>(null);
+  private readonly attention = inject(AttentionService);
+
+  protected cueOf(row: T): AttentionCue | null {
+    return this.rowAttention()?.(row) ?? null;
+  }
+
+  private opened(row: T): void {
+    const cue = this.cueOf(row);
+    if (cue) this.attention.markSeen(cue);
+  }
 
   readonly sort = input<SortSpec | null>(null);
   /** `null` means this data is not paginated: render every row, show no
@@ -539,6 +556,7 @@ export class DataTable<T> {
 
   /** A compact-row tap: the drawer, or only the event (`phoneTap`). */
   protected onCompactTap(row: T): void {
+    this.opened(row);
     if (this.phoneTap() === 'emit') {
       this.rowActivate.emit(row);
       return;
@@ -779,6 +797,7 @@ export class DataTable<T> {
   protected activate(row: T, event: Event): void {
     const target = event.target as HTMLElement | null;
     if (target?.closest('button, a, input, select, textarea, label')) return;
+    this.opened(row);
     this.rowActivate.emit(row);
   }
 }

@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { Spinner } from './spinner';
 import { componentCss } from './testing/component-css';
+import { reducedMotionBlock } from './testing/style-rules';
 
 const MOTION = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8');
 
@@ -33,8 +34,9 @@ describe('sb-spinner', () => {
     expect(mount('Updating win rate').getAttribute('aria-label')).toBe('Updating win rate');
   });
 
-  it('slows under Motion = Off but never stops (a spinner is status)', () => {
-    expect(MOTION).toMatch(/\[data-motion=off\] sb-spinner \.ring \{ animation-duration: 2\.4s !important; \}/);
+  it('slows under OS reduced motion but never stops (a spinner is status)', () => {
+    expect(reducedMotionBlock(MOTION).replace(/\s+/g, ' ')).toContain(':root sb-spinner .ring { animation-duration: 2.4s !important; }');
+    expect(MOTION).not.toContain('[data-motion=off] sb-spinner');
     expect(MOTION).not.toMatch(/sb-spinner[^{]*\{[^}]*animation:\s*none/);
   });
 });

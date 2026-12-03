@@ -1,0 +1,15 @@
+/* The host draws nothing: its chip is the flex item. Empty, it must not be an item at all -- a
+   zero-height first item set the header's baseline 4px off the title (v253 audit). */
+:host {
+  display: contents;
+}
+.market-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-6);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font: 600 var(--text-chip)/1.5 var(--font-sans);
+  white-space: nowrap;
+}

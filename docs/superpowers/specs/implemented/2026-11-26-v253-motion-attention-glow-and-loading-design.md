@@ -284,3 +284,106 @@ Run 2026-11-26 on the spec as committed (a73b75a6).
 - veteran-trader 6: earnings/OPEX in the holding window -- rejected for this spec: a separate event source needing a fundamental-analyst review; listed in Out of scope as a candidate spec
 - veteran-trader 7: queue priority and per-browser seen -- applied (§2.2)
 - veteran-trader 8: chip must show price time, not fetch time -- applied (§3 refresh)
+
+## Results
+
+### V253-1 start gate (2026-12-02, 624cf2f0)
+
+- **v252:** merged (every marker of `scripts/dev/v253_start_gate.py` present).
+- **v249:** unbuilt. Per Handoff 1, the v253 refresh/stale chip
+  (per panel, price time) and v249's `sb-as-of-mark` (page heading, fetch
+  time) are separate and both stay; V253-9 checks they do not overlap if
+  v249 is built by then.
+- **Motion-switch footprint:** 235 references in 31 files (tokens
+  `MotionService`, `provideMotion`, `data-motion`, `--motion-scale`,
+  `MotionMode`, `MotionState`; specs included):
+
+  | File | Refs |
+  |---|---|
+  | `frontend/src/app/shell/profile-menu.ts` | 4 |
+  | `frontend/src/app/shell/shell.spec.ts` | 6 |
+  | `frontend/src/app/shell/shell.ts` | 7 |
+  | `frontend/src/app/shell/tab-bar-editor.spec.ts` | 2 |
+  | `frontend/src/app/ui/async.component.scss` | 1 |
+  | `frontend/src/app/ui/async.spec.ts` | 1 |
+  | `frontend/src/app/ui/button.spec.ts` | 1 |
+  | `frontend/src/app/ui/confirm-dialog.ts` | 2 |
+  | `frontend/src/app/ui/controls.spec.ts` | 3 |
+  | `frontend/src/app/ui/flash.spec.ts` | 6 |
+  | `frontend/src/app/ui/flash.ts` | 2 |
+  | `frontend/src/app/ui/hint.spec.ts` | 3 |
+  | `frontend/src/app/ui/layout.spec.ts` | 4 |
+  | `frontend/src/app/ui/layout.ts` | 2 |
+  | `frontend/src/app/ui/motion/count-up.spec.ts` | 4 |
+  | `frontend/src/app/ui/motion/count-up.ts` | 2 |
+  | `frontend/src/app/ui/motion/draw-in.spec.ts` | 4 |
+  | `frontend/src/app/ui/motion/draw-in.ts` | 2 |
+  | `frontend/src/app/ui/motion/motion.service.spec.ts` | 15 |
+  | `frontend/src/app/ui/motion/motion.service.ts` | 20 |
+  | `frontend/src/app/ui/motion-css.spec.ts` | 34 |
+  | `frontend/src/app/ui/pnl-cell.spec.ts` | 2 |
+  | `frontend/src/app/ui/scss-rules.spec.ts` | 1 |
+  | `frontend/src/app/ui/spinner.spec.ts` | 1 |
+  | `frontend/src/app/ui/tokens.spec.ts` | 13 |
+  | `frontend/src/app/workspaces/dashboard/dashboard.spec.ts` | 2 |
+  | `frontend/src/app/workspaces/dashboard/trade-drawer.spec.ts` | 2 |
+  | `frontend/src/index.html` | 2 |
+  | `frontend/src/styles/_motion.scss` | 69 |
+  | `frontend/src/styles/_tokens.scss` | 14 |
+  | `frontend/src/test-setup.ts` | 4 |
+
+- **Event sources (§2.4):** every row confirmed against code; the client
+  cannot tell why a row closed, so the bot patch adds `close_reason`
+  (V253-2).
+
+  | Event | Client source | Confirmed by |
+  |---|---|---|
+  | New alert | `status === 'PENDING'` | `TradeRow.status` |
+  | Entry filled | `status === 'ACTIVE'` | `TradeRow.status` |
+  | TP1 | `PARTIAL`, or `CLOSED` + `close_reason === 'win'` | `reason="tp1_partial"`, `reason == "win"` |
+  | TP2 | `CLOSED` + `close_reason === 'tp1_runner_tp2'` | `_close_runner(..., "tp1_runner_tp2")` |
+  | Stop hit | `CLOSED` + `close_reason` in `loss`/`scratch`/`tp1_runner_be`/`tp1_runner_trail`, not a gap | `_STOPPED_REASONS` |
+  | Gap through stop | stop hit with `exit_price` beyond `stop_loss` by > 0.01; R from `risk_stop` | `risk_stop` on the row |
+  | Expired / invalidated | `status === 'CANCELLED'` | `reason="expired"`, `reason="invalidated"` |
+  | Near stop | open row + fresh price + stop ≤ 0.25R | `stop_loss`, `risk_stop`, `current_price` |
+  | Stale | open row + market open + age ≥ `stale_price_s` | `MarketStatus` |
+
+- **Id uniqueness:** plan rows key on `plan_id`, `str(uuid.uuid4())` in
+  `swingbot/core/planning/builders.py`, unique across bot restarts; leg
+  rows share it. Correction (V253-19b): a scaled-out plan expands to a CLOSED
+  leg 0 plus the live remainder, so the cue rides the live leg (the last one,
+  `leg_index >= leg_total - 1`), never `leg_index === 0` (Handoff 11).
+
+### V253-19 — layout audit and release
+
+- Frozen audit, 390/820/1023/1024/1440: graphite exit 0, navy exit 0; 0 unallowed, 0 allowed (none). The first graphite run found 35 unallowed on 8 pages; all were fixed in V253-19b (shared components first: the page-header market chip, the toolbar inline row and the control-bar scope row on the last baseline, panel-header title tap target, the confidence cell, the top bar gaps below 1440, the scorecard cells, the pipeline hit rect, the leg name on touch, the logs toolbar floor, the watchlist signal cell).
+- Mid-transition audit (route cross-fade paused at 50%), graphite: exit 0; routes with no transition: 0; sideways findings: 0.
+- Allow-list entries added: 0 (none).
+- Screenshots `v253` against `after-p2`: compare exit 1 (expected: the skeleton, the stale chip, the route bar and the baseline fixes move pixels on every page); the review index was generated, regions were not read one by one.
+- Guide: `07-trade-plan.md` § How a plan closes (marks until opened, per browser, reduce-motion); `guide_sources.py`: guide: no chapter sources touched.
+- Release: ui 1.52.0 → 1.53.0, bot 2.20.3 → 2.20.4.
+- Ruling (V253-19b, 3): seeding on a first run covers the whole page load; that is the pinned intended design.
+- Ruling (V253-19b, 7): near stop is hidden on a stale price; that is the spec rule.
+
+### Pre-close-out check and panel (2026-12-03)
+
+- Branch merged `main` (f219428e). Local instance on a fresh production replica (MATCH, v239_001).
+- Browser, 390/820/1440: rings, chips, halos, `N new` (390, 820) and the dock NEW dot render; row states and the pending id were shaped in the browser. The stale chip and Retry bar were seen at 820/1440 on the Trading performance panel; not triggered at 390.
+- Found and fixed: the stale chip covered Retry (a1fff3c6); the floating refresh chip took header clicks (89a50b25); gallery demos missing (f0da90d2); native title on the market chip (5f209bb0); detail fixtures without `leg_total` (c16e65b6); one lint error (a1fff3c6).
+- Frontend suite after the fixes: 12977 passed, 3 timeouts (5 s) in `trades.spec.ts`, which passed alone (95/95). Lint clean.
+- Python (second pass): `tests/admin_perf`, `tests/admin_snapshots`, `tests/live_api` pass after declaring `/awaiting/plan_ids` as an added pointer (7c35afe2); `tests/admin`, `tests/charts`, `tests/dev` pass except 7 in `test_deploy_hold_job.py` run from PowerShell (Git Unix tools off PATH), whose file passes from Bash. Complexity gate passes.
+- Layout audit on the final tree: graphite 390/820/1023/1024/1440, mid-transition at the same five, navy 390/820/1440: 0 unallowed. One earlier `vcenter` finding at 390 (`sb-runner-endings` "Giveback" header) did not repeat on a re-run; the cell measures centred. Navy 1023/1024 not re-run.
+- Guide: `guide_sources.py` names `03-pipeline.md` (pipeline-diagram.ts, a transparent touch hit rect): no reader-visible change.
+
+Panel (diff, ux-designer, senior-engineer, veteran-trader): no BLOCKING. Applied: ux 1 (89a50b25). Carried as follow-ups, not applied:
+
+- A runner or break-even stop gapping through the working stop reads STOP, not GAP (needs the working stop on the row); a profitable runner stop-out shows the same STOP chip as a full loss.
+- First-run seeding covers only the first page load; older unopened stop/TP/expired rows ring and are announced after a reload (ruling V253-19b 3; partner's call).
+- `gap_target`, `stall_exit`, `tp1_runner_progress_stall` and `time_exit` closes carry no cue.
+- Stop/gap/expired cues are not surfaced while the Dashboard is on the Open tab; an unseen event cue hides STALE.
+- A card tap on a NEAR row does not mark the underlying event seen.
+- Empty data plus a failed refresh shows no stale mark or Retry; some Dashboard, Risk and Watchlist panels bind neither `refreshing` nor `stale`; the Retry bar drops the error message; the chip time has no date.
+- Loading: phone refresh chip shifts rows; the performance and table skeletons are shorter than their content.
+- Accessibility: compact-row chip is outside the card's name; `N new` drops focus when it disappears; the live region may re-read earlier messages.
+- Pre-existing, not v253: at 390 the Armed chip and search icon overlap in the top bar.
+

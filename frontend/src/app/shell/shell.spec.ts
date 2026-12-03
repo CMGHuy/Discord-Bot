@@ -26,11 +26,12 @@ import { LiveValuesStore } from '../stores/live-values.store';
 import { TapeFeed } from '../stores/tape-feed';
 import { TapeStore } from '../stores/tape.store';
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
+import { AttentionService } from '../ui/attention/attention.service';
 import { ViewportService } from '../ui/breakpoints';
 import { CLOCK } from '../ui/clock';
 import { DENSITY_STORAGE } from '../ui/density.service';
 import { THEME_STORAGE, ThemeStorage } from '../ui/theme.service';
-import { componentCss } from '../ui/testing/component-css';
+import { componentCss, ruleBody } from '../ui/testing/component-css';
 import { styleRules } from '../ui/testing/style-rules';
 import { HINT_HOVER_DELAY_MS } from '../ui/hint';
 import { LONG_PRESS_MS } from '../ui/long-press';
@@ -287,17 +288,41 @@ describe('shell navigation', () => {
     expect(tapeStub.load).toHaveBeenCalledTimes(1);
   });
 
-  it('shows an accessible, non-interactive overlay inside the pending workspace', () => {
+  it('draws the route bar on the top bar while a route is pending, and dims the workspace (v253 §3)', () => {
     const routeLoading = { visible: signal(false), label: signal('Loading Trades') };
     TestBed.overrideProvider(RouteLoadingService, { useValue: routeLoading });
     const f = createShell();
     f.detectChanges();
+    const root = f.nativeElement as HTMLElement;
+    const status = () => root.querySelector('.workspace .route-status')!;
+    expect(root.querySelector('sb-load-bar.route-bar')).toBeNull();
+    expect(status().textContent!.trim()).toBe('');
     routeLoading.visible.set(true);
     f.detectChanges();
-    const workspace = (f.nativeElement as HTMLElement).querySelector('.workspace')!;
-    expect(workspace.classList.contains('route-pending')).toBe(true);
-    expect(workspace.querySelector('[role="status"]')?.textContent).toContain('Loading Trades');
-    expect(workspace.querySelector('.route-loading-overlay')).not.toBeNull();
+    const bar = root.querySelector('.topbar > sb-load-bar.route-bar')!;
+    expect(bar.getAttribute('role')).toBe('progressbar');
+    expect(bar.getAttribute('aria-label')).toBe('Loading Trades');
+    expect(root.querySelector('.workspace')!.classList.contains('route-pending')).toBe(true);
+    expect(root.querySelector('.workspace-content')!.hasAttribute('inert')).toBe(true);
+    expect(status().getAttribute('role')).toBe('status');
+    expect(status().textContent!.trim()).toBe('Loading Trades');
+    expect(root.querySelector('.route-loading-overlay, .route-loading-mark')).toBeNull();
+  });
+
+  it('names the route bar for view transitions, on the edge opposite the scan strip (source text)', () => {
+    const css = componentCss('app/shell/shell.ts');
+    expect(ruleBody(css, '.topbar > .route-bar')).toMatch(/inset: 0 0 auto;[\s\S]*view-transition-name: route-bar;/);
+    expect(ruleBody(css, '.topbar > sb-scan-progress')).toContain('inset: 100% 0 auto 0;');
+    expect(css).not.toMatch(/route-loading-(?:overlay|mark)|sb-route-spin/);
+  });
+  it('lets the palette trigger give way before the breadcrumb: the crumb was ellipsised 10px at 1024 (v253 audit)', () => {
+    const css = componentCss('app/shell/shell.ts');
+    expect(ruleBody(css, '.palette-trigger')).toMatch(/flex: 0 20 260px/);
+    expect(ruleBody(css, '.topbar-lead')).toContain('flex: 0 1 auto');
+  });
+  it('tightens the top bar gaps below 1440 so the crumb and the search words are not ellipsised (v253 audit)', () => {
+    const css = componentCss('app/shell/shell.ts').replace(/\s+/g, ' ');
+    expect(css).toMatch(/max-width: 1439px\) \{ \.topbar \{[^}]*gap: var\(--space-10\)/);
   });
   it('keeps the work destinations and System as two named lists', () => {
     const f = createShell();
@@ -459,7 +484,7 @@ describe('shell phone bar worst case (v210)', () => {
   });
 });
 
-describe('shell motion preference (v168 §1)', () => {
+describe('no in-app motion setting (v253 §1.1)', () => {
   const html = document.documentElement;
 
   beforeEach(() => {
@@ -472,8 +497,6 @@ describe('shell motion preference (v168 §1)', () => {
         { provide: EventStream, useValue: new FakeEventStream() },
         { provide: TapeStore, useValue: { load: vi.fn(), visible: signal(false), rows: signal([]), asOf: signal(null) } },
         { provide: LiveValuesStore, useValue: fakeLiveValues() },
-    { provide: LiveValuesStore, useValue: fakeLiveValues() },
-        provideMotion('live'),
       ],
     });
   });
@@ -482,67 +505,45 @@ describe('shell motion preference (v168 §1)', () => {
     delete html.dataset['motion'];
   });
 
-  function flushPreferences(preferences: Record<string, unknown>): void {
-    TestBed.inject(HttpTestingController)
-      .expectOne((request) => request.method === 'GET' && request.url.endsWith('/system/preferences'))
-      .flush({ preferences });
-  }
-
   async function settle(fixture: { detectChanges(): void; whenStable(): Promise<unknown> }): Promise<void> {
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
   }
 
-  it('starts the cold load as pending in index.html, before any script runs', () => {
+  it('index.html opens <html> with no data-motion attribute', () => {
     const source = readFileSync(join(process.cwd(), 'src/index.html'), 'utf8');
-    expect(source).toMatch(/<html lang="en" data-motion="pending">/);
+    expect(source).toMatch(/<html lang="en">/);
+    expect(source).not.toContain('data-motion');
   });
 
-  it('keeps <html data-motion> pending until preferences load', async () => {
+  it('never writes data-motion onto <html>, before or after preferences load', async () => {
     const fixture = createShell();
     await settle(fixture);
-    expect(html.dataset['motion']).toBe('pending');
+    expect(html.hasAttribute('data-motion')).toBe(false);
+    TestBed.inject(HttpTestingController)
+      .expectOne((request) => request.method === 'GET' && request.url.endsWith('/system/preferences'))
+      .flush({ preferences: {} });
+    await settle(fixture);
+    expect(html.hasAttribute('data-motion')).toBe(false);
   });
 
-  it('defaults to on once preferences load without a stored mode', async () => {
+  it('ignores a legacy stored shell.motion value (left inert, Handoff 15)', async () => {
     const fixture = createShell();
     await settle(fixture);
-    flushPreferences({});
+    TestBed.inject(HttpTestingController)
+      .expectOne((request) => request.method === 'GET' && request.url.endsWith('/system/preferences'))
+      .flush({ preferences: { 'shell.motion': 'off' } });
     await settle(fixture);
-    expect(html.dataset['motion']).toBe('on');
-  });
-
-  it('restores a stored mode onto <html>', async () => {
-    const fixture = createShell();
-    await settle(fixture);
-    flushPreferences({ 'shell.motion': 'reduced' });
-    await settle(fixture);
-    expect(html.dataset['motion']).toBe('reduced');
-  });
-
-  it('falls back to on for an unknown stored value', async () => {
-    const fixture = createShell();
-    await settle(fixture);
-    flushPreferences({ 'shell.motion': 'sparkly' });
-    await settle(fixture);
-    expect(html.dataset['motion']).toBe('on');
-  });
-
-  it('writes shell.motion and data-motion when the control is used', async () => {
-    const fixture = createShell();
-    await settle(fixture);
-    flushPreferences({});
-    await settle(fixture);
-    const el = fixture.nativeElement as HTMLElement;
-    el.querySelector<HTMLButtonElement>('sb-profile-menu .avatar')!.click();
-    fixture.detectChanges();
-    const off = Array.from(el.querySelectorAll<HTMLButtonElement>('sb-profile-menu .motion-control .segment'))
-      .find((button) => button.textContent!.trim() === 'Off')!;
-    off.click();
-    await settle(fixture);
-    expect(html.dataset['motion']).toBe('off');
+    expect(html.hasAttribute('data-motion')).toBe(false);
     expect(TestBed.inject(PreferencesStore).values()['shell.motion']).toBe('off');
+  });
+
+  it('binds no motion input on the profile menu and keeps no motion code', () => {
+    const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
+    expect(read('src/app/shell/shell.html')).not.toMatch(/motion/i);
+    const shellTs = read('src/app/shell/shell.ts');
+    expect(shellTs).not.toMatch(/MotionService|MotionMode|setMotion|motionMode|dataset\['motion'\]/);
   });
 });
 
@@ -1849,7 +1850,7 @@ describe('shell tab-bar editor (v240 §6)', () => {
   beforeEach(() => {
     installDialogPolyfill();
     phone = signal(true);
-    TestBed.configureTestingModule({ providers: [...shellProviders([{ path: 'dashboard', component: Blank }]), provideMotion('off')] });
+    TestBed.configureTestingModule({ providers: [...shellProviders([{ path: 'dashboard', component: Blank }]), provideMotion(false)] });
     TestBed.overrideProvider(ViewportService, { useValue: { isPhone: phone, isNarrow: signal(true), viewport: signal('xs') } });
     patchState(unprotected(TestBed.inject(SessionStore)), { status: 'authenticated', username: 'admin', role: 'admin' });
   });
@@ -1936,5 +1937,24 @@ describe('shell regime banner (v239)', () => {
     expect(main.children[1].classList).toContain('tape-strip');
     expect(main.querySelector('header.topbar sb-regime-banner')).toBeNull();
     expect(main.querySelector('sb-regime-banner .lead')?.textContent?.trim()).toBe('Trend: Correction');
+  });
+});
+
+describe('shell attention live regions (v253 §2.2)', () => {
+  beforeEach(() => TestBed.configureTestingModule({ providers: shellProviders() }));
+
+  it('holds one polite and one assertive region and speaks into them', () => {
+    const fixture = createShell();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const region = (mode: string) => el.querySelectorAll(`.att-live[aria-live="${mode}"]`);
+    expect([region('polite').length, region('assertive').length]).toEqual([1, 1]);
+    const attention = TestBed.inject(AttentionService);
+    attention.announce({ kind: 'stop', id: 'p1', chip: 'STOP', announce: 'NVDA stop hit, −1.0R', assertive: true });
+    attention.announce({ kind: 'filled', id: 'p2', chip: 'FILLED', announce: 'AAPL entry filled', assertive: false });
+    fixture.detectChanges();
+    expect(region('assertive')[0].textContent!.trim()).toBe('NVDA stop hit, −1.0R');
+    expect(region('polite')[0].textContent!.trim()).toBe('AAPL entry filled');
+    expect(region('polite')[0].getAttribute('aria-atomic')).toBe('true');
   });
 });
