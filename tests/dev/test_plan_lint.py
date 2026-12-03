@@ -28,9 +28,9 @@ def _lint(tmp_path: Path, files: dict[str, str]) -> tuple[int, str]:
 
 def test_complete_split_plan_passes(tmp_path):
     code, out = _lint(tmp_path, {
-        "2026-10-09-v900-demo_0-index.md": HEADER,
-        "2026-10-09-v900-demo_1-a.md": TASK.format(id="V900-1"),
-        "2026-10-09-v900-demo_2-b.md": TASK.format(id="V900-2"),
+        "2026-10-09-v258-demo_0-index.md": HEADER,
+        "2026-10-09-v258-demo_1-a.md": TASK.format(id="V900-1"),
+        "2026-10-09-v258-demo_2-b.md": TASK.format(id="V900-2"),
     })
     assert code == 0, out
     assert "PLAN LINT: PASS  3 file(s)" in out
@@ -38,7 +38,7 @@ def test_complete_split_plan_passes(tmp_path):
 
 def test_missing_task_model_line_and_bad_path_fail(tmp_path):
     body = HEADER + "### Task V900-1: t\n\nNo model line.\n\n- Modify: `nope/gone.py`\n"
-    code, out = _lint(tmp_path, {"2026-10-09-v900-demo.md": body})
+    code, out = _lint(tmp_path, {"2026-10-09-v258-demo.md": body})
     assert code == 1
     assert "no ### Task yet for V900-2" in out
     assert "Task V900-1 -- first line is not **Model:**" in out
@@ -48,14 +48,14 @@ def test_missing_task_model_line_and_bad_path_fail(tmp_path):
 def test_created_earlier_then_modified_is_fine(tmp_path):
     body = (HEADER + "### Task V900-1: t\n\n**Model:** haiku — docs\n\n- Create: `new/mod.py`\n\n"
             + "### Task V900-2: t\n\n**Model:** sonnet — code\n\n- Modify: `new/mod.py`\n")
-    code, out = _lint(tmp_path, {"2026-10-09-v900-demo.md": body})
+    code, out = _lint(tmp_path, {"2026-10-09-v258-demo.md": body})
     assert code == 0, out
 
 
 def test_header_cap_duplicates_and_placeholders(tmp_path):
     body = ("# v900\n\n**Bump:** none\n**Edge:** vibes\n\n" + TASK.format(id="V900-1") * 2
             + "TBD\nPLAN_TASK_EOF\n" + "x\n" * 1500)
-    code, out = _lint(tmp_path, {"2026-10-09-v900-demo.md": body})
+    code, out = _lint(tmp_path, {"2026-10-09-v258-demo.md": body})
     assert code == 1
     for needle in ("missing **Spec:**", "Edge 'vibes'", "missing ## Parallelisation",
                    "appears twice", "TBD", "PLAN_TASK_EOF", "cap 1500"):
@@ -80,22 +80,22 @@ def _sized_task(task_id: str, nbytes: int) -> str:
 
 def test_task_exactly_at_the_byte_cap_passes(tmp_path):
     body = HEADER + _sized_task("V900-1", 20_000) + SECOND
-    code, out = _lint(tmp_path, {"2026-10-09-v900-demo.md": body})
+    code, out = _lint(tmp_path, {"2026-10-09-v258-demo.md": body})
     assert code == 0, out
 
 
 def test_task_one_byte_over_the_cap_fails(tmp_path):
     body = HEADER + _sized_task("V900-1", 20_001) + SECOND
-    code, out = _lint(tmp_path, {"2026-10-09-v900-demo.md": body})
+    code, out = _lint(tmp_path, {"2026-10-09-v258-demo.md": body})
     assert code == 1
-    assert ("2026-10-09-v900-demo.md: Task V900-1 is 20.0 KB (cap 20 KB) "
+    assert ("2026-10-09-v258-demo.md: Task V900-1 is 20.0 KB (cap 20 KB) "
             "-- split into two tasks, never compress") in out
     assert "Task V900-2 is" not in out
 
 
 def test_size_is_printed_to_one_decimal(tmp_path):
     body = HEADER + _sized_task("V900-1", 23_456) + SECOND
-    code, out = _lint(tmp_path, {"2026-10-09-v900-demo.md": body})
+    code, out = _lint(tmp_path, {"2026-10-09-v258-demo.md": body})
     assert code == 1
     assert "Task V900-1 is 23.5 KB (cap 20 KB)" in out
 
@@ -104,15 +104,15 @@ def test_size_is_printed_to_one_decimal(tmp_path):
 def test_size_ends_at_a_phase_or_section_heading(tmp_path, heading):
     # 15 000 + 10 000 would be over the cap if the heading did not close the span.
     body = HEADER + _sized_task("V900-1", 15_000) + heading + FILLER + SECOND
-    code, out = _lint(tmp_path, {"2026-10-09-v900-demo.md": body})
+    code, out = _lint(tmp_path, {"2026-10-09-v258-demo.md": body})
     assert code == 0, out
 
 
 def test_size_resets_per_file(tmp_path):
     code, out = _lint(tmp_path, {
-        "2026-10-09-v900-demo_0-index.md": HEADER,
-        "2026-10-09-v900-demo_1-a.md": _sized_task("V900-1", 15_000),
-        "2026-10-09-v900-demo_2-b.md": FILLER + SECOND,
+        "2026-10-09-v258-demo_0-index.md": HEADER,
+        "2026-10-09-v258-demo_1-a.md": _sized_task("V900-1", 15_000),
+        "2026-10-09-v258-demo_2-b.md": FILLER + SECOND,
     })
     assert code == 0, out
 
@@ -121,7 +121,7 @@ def test_utf8_bytes_count_not_characters(tmp_path):
     head = "### Task V900-1: t\n\n**Model:** sonnet — mechanical\n\n"
     task = head + ("é" * 49 + "\n") * 300  # 99 bytes but 50 characters per line
     assert len(task) < 20_000 < len(task.encode("utf-8"))
-    code, out = _lint(tmp_path, {"2026-10-09-v900-demo.md": HEADER + task + SECOND})
+    code, out = _lint(tmp_path, {"2026-10-09-v258-demo.md": HEADER + task + SECOND})
     assert code == 1
     assert "Task V900-1 is 29.8 KB (cap 20 KB)" in out
 
@@ -129,7 +129,7 @@ def test_utf8_bytes_count_not_characters(tmp_path):
 def test_comment_inside_a_code_fence_does_not_end_the_task(tmp_path):
     head = "### Task V900-1: t\n\n**Model:** sonnet — mechanical\n\n"
     task = head + "```python\n# tests/dev/test_x.py\n" + ("x" * 99 + "\n") * 250 + "```\n"
-    code, out = _lint(tmp_path, {"2026-10-09-v900-demo.md": HEADER + task + SECOND})
+    code, out = _lint(tmp_path, {"2026-10-09-v258-demo.md": HEADER + task + SECOND})
     assert code == 1
     assert "Task V900-1 is 25.1 KB (cap 20 KB)" in out
 
@@ -153,26 +153,26 @@ def _tasks(ids: list[str]) -> str:
 @pytest.mark.parametrize("count", [20, 21, 60])
 def test_any_number_of_ledger_rows_passes(tmp_path, count):
     body = _ledger_header(_ids(count)) + _tasks(_ids(count))
-    code, out = _lint(tmp_path, {"2026-10-09-v900-demo.md": body})
+    code, out = _lint(tmp_path, {"2026-10-09-v258-demo.md": body})
     assert code == 0, out
 
 
 def test_a_b_split_row_past_twenty_passes(tmp_path):
     ids = _ids(20) + ["V900-20b"]
     body = _ledger_header(ids) + _tasks(ids)
-    code, out = _lint(tmp_path, {"2026-10-09-v900-demo.md": body})
+    code, out = _lint(tmp_path, {"2026-10-09-v258-demo.md": body})
     assert code == 0, out
 
 
 def test_many_headings_without_a_ledger_pass(tmp_path):
     body = NO_LEDGER_HEADER + _tasks(_ids(21))
-    code, out = _lint(tmp_path, {"2026-10-09-v900-demo.md": body})
+    code, out = _lint(tmp_path, {"2026-10-09-v258-demo.md": body})
     assert code == 0, out
 
 
 def test_many_tasks_do_not_lift_the_file_cap(tmp_path):
     body = _ledger_header(_ids(21)) + _tasks(_ids(21)) + "line\n" * 1500
-    code, out = _lint(tmp_path, {"2026-10-09-v900-demo.md": body})
+    code, out = _lint(tmp_path, {"2026-10-09-v258-demo.md": body})
     assert code == 1
     assert "(cap 1500)" in out
 
