@@ -361,3 +361,7 @@ Decisions taken at plan time (binding for part writers and implementers):
   V260-3 and asks the partner (AskUserQuestion) whether to split.
 - **Spec mis-citations** corrected in Global Constraints
   (`session_expiry`, `mfe_mae` module paths).
+- **Risk page buckets (partner, 2026-12-03):** no UI in v260. The spec line
+  "the Risk page lists the two new buckets" is not built; v260 adds the
+  `cache`/`stale` buckets to the stats only, and price sources become
+  visible through v261's `quotes.summary` (System > Events).
