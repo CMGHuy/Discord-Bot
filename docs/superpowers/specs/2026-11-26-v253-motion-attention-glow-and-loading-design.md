@@ -364,3 +364,24 @@ Run 2026-11-26 on the spec as committed (a73b75a6).
 - Release: ui 1.52.0 → 1.53.0, bot 2.20.3 → 2.20.4.
 - Ruling (V253-19b, 3): seeding on a first run covers the whole page load; that is the pinned intended design.
 - Ruling (V253-19b, 7): near stop is hidden on a stale price; that is the spec rule.
+
+### Pre-close-out check and panel (2026-12-03)
+
+- Branch merged `main` (f219428e). Local instance on a fresh production replica (MATCH, v239_001).
+- Browser, 390/820/1440: rings, chips, halos, `N new` (390, 820) and the dock NEW dot render; row states and the pending id were shaped in the browser. The stale chip and Retry bar were seen at 820/1440 on the Trading performance panel; not triggered at 390.
+- Found and fixed: the stale chip covered Retry (a1fff3c6); the floating refresh chip took header clicks (89a50b25); gallery demos missing (f0da90d2); native title on the market chip (5f209bb0); detail fixtures without `leg_total` (c16e65b6); one lint error (a1fff3c6).
+- Frontend suite after the fixes: 12977 passed, 3 timeouts (5 s) in `trades.spec.ts`, which passed alone (95/95). Lint clean.
+- NOT verified: `testrun.py changed` (stopped by low memory, no verdict); the layout audit has not been re-run since the main merge and these fixes.
+
+Panel (diff, ux-designer, senior-engineer, veteran-trader): no BLOCKING. Applied: ux 1 (89a50b25). Carried as follow-ups, not applied:
+
+- A runner or break-even stop gapping through the working stop reads STOP, not GAP (needs the working stop on the row); a profitable runner stop-out shows the same STOP chip as a full loss.
+- First-run seeding covers only the first page load; older unopened stop/TP/expired rows ring and are announced after a reload (ruling V253-19b 3; partner's call).
+- `gap_target`, `stall_exit`, `tp1_runner_progress_stall` and `time_exit` closes carry no cue.
+- Stop/gap/expired cues are not surfaced while the Dashboard is on the Open tab; an unseen event cue hides STALE.
+- A card tap on a NEAR row does not mark the underlying event seen.
+- Empty data plus a failed refresh shows no stale mark or Retry; some Dashboard, Risk and Watchlist panels bind neither `refreshing` nor `stale`; the Retry bar drops the error message; the chip time has no date.
+- Loading: phone refresh chip shifts rows; the performance and table skeletons are shorter than their content.
+- Accessibility: compact-row chip is outside the card's name; `N new` drops focus when it disappears; the live region may re-read earlier messages.
+- Pre-existing, not v253: at 390 the Armed chip and search icon overlap in the top bar.
+
