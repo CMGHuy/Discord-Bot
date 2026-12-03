@@ -506,8 +506,10 @@ disagree, this list wins.
     starts 2018-01-01.
 15. **Closed neighbours.** The methodology note records the v192 exemption
     ruling. It also states that this is not the closed `REGIME_ALLOW` (v17 P2a)
-    or the v139 regime veto: those were daily regime gates, and this is an
-    intraday SPY VWAP/EMA deferral.
+    or any other closed daily regime gate: those were daily regime gates, and
+    this is an intraday SPY VWAP/EMA deferral. (Corrected 2026-12-03: an
+    earlier draft cited a "v139 regime veto"; v139 closed two confluence
+    stop rules, arms S and D, not a regime gate.)
 
 ## Build order — two plans from this spec
 
