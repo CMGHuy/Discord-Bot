@@ -382,6 +382,7 @@ git commit -m "feat(v259): replay cadence fields, exit-timestamp open rule, dail
 **Files:**
 - Modify: `swingbot/core/scanning/scan_replay.py` (`_qualified` :222-230, `_post` :251-261, `_decision_frames` :270-285, `_base_day` :290-306, `_extra_reference` :311-320, `_candidates` :323-334, `_extra_day` :337-357; line numbers before V259B-5)
 - Modify: `tests/scanning/test_replay_hourly_fields.py` (append)
+- Modify (created by Plan A V259-15): `tests/scanning/test_intraday_live_replay_parity.py` (`_replay` moves to the new `_qualified` signature, Step 3)
 
 **Interfaces:**
 - Consumes (V259B-5): `_Day.scan_at`, `_scan_stamp(inputs) -> str | None`, `_open_tickers(lane, inputs) -> frozenset`, `_Lane.exclude(..., at=None)`.
@@ -533,7 +534,16 @@ In `_extra_day`, replace `lane.exclude(inputs.day, None, None, "candidate", "no_
     _post(lane, inputs, _qualified(items, context, lane, inputs), frames)
 ```
 
-Check nothing else calls the old signatures: `git grep -n "_post(\|_qualified(" -- swingbot scripts tests` lists only `scan_replay.py`'s own definitions and the two call sites above.
+Plan A's parity test calls `_qualified` with the day string. In `tests/scanning/test_intraday_live_replay_parity.py::_replay`, replace `_qualified(items, context, lane, DAY)` with:
+
+```python
+    inputs = scan_replay._Day(DAY, scan_replay.decision_now(DAY), {}, None, None, None, None, None)
+    kept = scan_replay._qualified(items, context, lane, inputs)
+```
+
+(keep the left-hand name the test already uses for the result). A daily `_Day` (no `scan_at`) gives exclusions `at=None`, the same records the test checked before.
+
+Check nothing else calls the old signatures: `git grep -n "_post(\|_qualified(" -- swingbot scripts tests` lists only `scan_replay.py`'s own definitions, the two call sites above and the parity test's migrated call.
 
 
 - [ ] **Step 4: Run the tests to verify they pass, with the daily neighbours**
@@ -541,7 +551,7 @@ Check nothing else calls the old signatures: `git grep -n "_post(\|_qualified(" 
 Run: `python scripts/dev/testrun.py file tests/scanning/test_replay_hourly_fields.py`
 Expected: all pass, `0 failed`; `test_daily_cadence_rows_match_the_recording` matches the V259B-5 golden unchanged (never regenerate it in this task).
 
-Then run each of: `python scripts/dev/testrun.py file tests/backtesting/test_measure_short_universe.py` and `python scripts/dev/testrun.py file tests/scanning/test_v192_live_replay_parity.py`.
+Then run each of: `python scripts/dev/testrun.py file tests/backtesting/test_measure_short_universe.py`, `python scripts/dev/testrun.py file tests/scanning/test_v192_live_replay_parity.py` and `python scripts/dev/testrun.py file tests/scanning/test_intraday_live_replay_parity.py`.
 Expected: each `0 failed`, unchanged.
 
 - [ ] **Step 5: Complexity and syntax**
@@ -552,7 +562,7 @@ Expected: the gate passes; no syntax error.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add swingbot/core/scanning/scan_replay.py tests/scanning/test_replay_hourly_fields.py
+git add swingbot/core/scanning/scan_replay.py tests/scanning/test_replay_hourly_fields.py tests/scanning/test_intraday_live_replay_parity.py
 git commit -m "feat(v259): scan time on every replay exclusion, open set by cadence (V259B-5b)"
 ```
 

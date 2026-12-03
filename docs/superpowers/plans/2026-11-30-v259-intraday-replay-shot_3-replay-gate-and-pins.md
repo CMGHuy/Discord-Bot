@@ -506,7 +506,7 @@ Then run `git grep -n "scan_replay" tests/scanning/test_intraday_qualify.py`. If
 
 - [ ] **Step 5: Keep Plan A's live/replay parity test on the new `_qualified` signature**
 
-Run `git grep -n "_qualified(items, context, lane, DAY)" tests/scanning/test_intraday_live_replay_parity.py`. If it matches (V259B-5b changed `_qualified` to take the scan's `_Day` but left this Plan A test alone), replace that line in `_replay` with:
+Run `git grep -n "_qualified(items, context, lane, DAY)" tests/scanning/test_intraday_live_replay_parity.py`. V259B-5b migrates this call itself, so normally nothing matches; this step is a guard. If it does match (5b's migration was lost), replace that line in `_replay` with:
 
 ```python
     inputs = scan_replay._Day(DAY, scan_replay.decision_now(DAY), {}, None, None, None, None, None)
