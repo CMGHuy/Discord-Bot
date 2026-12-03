@@ -76,6 +76,17 @@ describe('ToastService (spec v254 §4)', () => {
     expect(present(id)).toBe(false);
   });
 
+  it('ignores a resume on a toast that was never paused', () => {
+    const id = toasts.show('m', 'info');
+    vi.advanceTimersByTime(5000);
+    toasts.resume(id);
+    toasts.resume(id, 2000);
+    vi.advanceTimersByTime(2999);
+    expect(present(id)).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(present(id)).toBe(false);
+  });
+
   it('waits out a delayed resume, and a new pause cancels the pending one', () => {
     const id = toasts.show('m', 'info');
     vi.advanceTimersByTime(6000);
