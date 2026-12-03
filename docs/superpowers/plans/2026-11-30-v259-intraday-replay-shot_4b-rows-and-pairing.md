@@ -31,8 +31,8 @@ The rules (spec § 4.3 Stage −1, clause 6; § 4.5 items 4 and 6; Global Constr
 - **The join** is on `(ticker, strategy, horizon_key, direction, decision_date)`, never on the issue time, which the gate moves. Inside one key both runs are sorted by `issued_at` and paired in that order. A ticker can re-issue the same day after an exit, so one key can hold several rows per run.
 - **Each pair is one of:**
   - **unchanged**: same `issued_at` and same entry (to 6 decimals);
-  - **delayed**: gated `issued_at` later and entry different, the spec's "held then issued at a later scan on a different price";
-  - any other pair (earlier, same time with another entry, later at the same entry) is not the same decision under those definitions. Its baseline row counts as **removed** and its gated row as **added**.
+  - **delayed**: gated `issued_at` later, at any entry (spec § 4.5 item 4 as clarified 2026-12-03: a limit at an S/R level is usually re-issued at the same price, and a held-then-issued trade is never "in the baseline only", so it must not reach clause 6 as removed);
+  - any other pair (an earlier gated issue, or the same scan with another entry) comes from lane state, not the gate's hold. Its baseline row counts as **removed** and its gated row as **added**.
 
   Unpaired baseline rows are **removed**; unpaired gated rows are **added**.
 - **Stage −1:** the four counts, and `status` `refused:zero-diff` when removed, delayed and added are all zero, else `REACHABLE`. It reads no outcome.
@@ -110,9 +110,14 @@ def test_a_later_issue_on_a_different_entry_is_delayed():
     assert _pairs([base], [gated])["delayed"] == [(base, gated)]
 
 
-@pytest.mark.parametrize("gated", [_row("13:30", 100.0),     # later, same entry
-                                   _row("10:30", 101.5)])    # same scan, another entry
-def test_a_pair_neither_unchanged_nor_delayed_is_removed_and_added(gated):
+def test_a_later_issue_at_the_same_entry_is_delayed_not_removed():
+    base, gated = _row("10:30", 100.0), _row("13:30", 100.0)
+    out = _pairs([base], [gated])
+    assert out["delayed"] == [(base, gated)] and out["removed"] == [] and out["added"] == []
+
+
+def test_the_same_scan_with_another_entry_is_removed_and_added():
+    gated = _row("10:30", 101.5)
     out = _pairs([_row("10:30", 100.0)], [gated])
     assert out["removed"] == [_row("10:30", 100.0)] and out["added"] == [gated]
     assert out["delayed"] == [] and out["unchanged"] == []
@@ -249,7 +254,7 @@ def _pair_kind(base, gated) -> str:
     same_entry = round(gated["entry"], 6) == round(base["entry"], 6)
     if _issued(gated) == _issued(base) and same_entry:
         return "unchanged"
-    if _issued(gated) > _issued(base) and not same_entry:
+    if _issued(gated) > _issued(base):
         return "delayed"
     return "other"
 
@@ -269,7 +274,7 @@ def _classify_key(base: list, gated: list, out: dict) -> None:
 
 
 def classify_pairs(baseline_rows, gated_rows) -> dict:
-    """Removed (baseline only), delayed (later issue, other entry), unchanged, added."""
+    """Removed (baseline only), delayed (later issue, any entry), unchanged, added."""
     out = {kind: [] for kind in _KINDS}
     base, gated = _by_key(baseline_rows), _by_key(gated_rows)
     for key in sorted(base.keys() | gated.keys(), key=repr):
