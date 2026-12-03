@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture } from '@angular/core/testing';
 
 import { Viewport } from './breakpoints';
-import { ControlRow, Drawer, Panel, Tab, TabBar, isStepKeyTarget } from './layout';
+import { ControlRow, Drawer, DrawerStepper, Panel, Tab, TabBar, isStepKeyTarget } from './layout';
 import { Field } from './field';
 import { ViewportService } from './breakpoints';
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
@@ -1009,5 +1009,116 @@ describe('sb-drawer overlay shape (v254 §3)', () => {
     expect(DRAWER.replace(/\s+/g, ' ')).toContain(
       '.drawer.elev-overlay { border-radius: var(--panel-radius) var(--panel-radius) 0 0; border-width: 1px 0 0; }',
     );
+  });
+});
+
+@Component({
+  imports: [Drawer],
+  template: `
+    <sb-drawer [open]="true" heading="AAPL" [stepper]="stepper()" (prev)="onPrev()" (next)="onNext()">
+      <span drawer-header class="mark">Paper trade</span>
+      <input class="field" />
+      <p class="content">Body</p>
+    </sb-drawer>
+  `,
+})
+class StepperHost {
+  readonly stepper = signal<DrawerStepper | null>({ hasPrev: true, hasNext: true });
+  prevs = 0;
+  nexts = 0;
+  onPrev(): void { this.prevs += 1; }
+  onNext(): void { this.nexts += 1; }
+}
+
+describe('sb-drawer stepper (spec v254 §1.1)', () => {
+  let fixture: ComponentFixture<StepperHost>;
+  const q = <T extends Element>(selector: string) => (fixture.nativeElement as HTMLElement).querySelector<T>(selector);
+  const key = (selector: string, k: string, init: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init });
+    q(selector)!.dispatchEvent(event);
+    return event;
+  };
+  const counts = () => [fixture.componentInstance.prevs, fixture.componentInstance.nexts];
+
+  beforeEach(() => {
+    installDialogPolyfill();
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion(false)] });
+    fixture = TestBed.createComponent(StepperHost);
+    fixture.detectChanges();
+  });
+
+  it('draws ‹ › between the header slot and Close, named Previous and Next', () => {
+    const header = q('sb-drawer header')!;
+    const order = [...header.children].map((child) => child.className.split(' ')[0] || child.tagName.toLowerCase());
+    expect(order).toEqual(['h2', 'mark', 'stepper', 'close']);
+    expect(q('button.step-prev')!.getAttribute('aria-label')).toBe('Previous');
+    expect(q('button.step-next')!.getAttribute('aria-label')).toBe('Next');
+    expect(q('button.step-prev')!.getAttribute('type')).toBe('button');
+    expect(q('button.step-prev sb-icon')).not.toBeNull();
+  });
+
+  it('emits prev and next on click and disables a missing direction', () => {
+    q<HTMLButtonElement>('button.step-prev')!.click();
+    q<HTMLButtonElement>('button.step-next')!.click();
+    expect(counts()).toEqual([1, 1]);
+    fixture.componentInstance.stepper.set({ hasPrev: false, hasNext: true });
+    fixture.detectChanges();
+    expect(q<HTMLButtonElement>('button.step-prev')!.disabled).toBe(true);
+    expect(q<HTMLButtonElement>('button.step-next')!.disabled).toBe(false);
+  });
+
+  it('renders no stepper and steps nothing without the input', () => {
+    fixture.componentInstance.stepper.set(null);
+    fixture.detectChanges();
+    expect(q('sb-drawer .stepper')).toBeNull();
+    expect(key('.content', 'ArrowRight').defaultPrevented).toBe(false);
+    expect(counts()).toEqual([0, 0]);
+  });
+
+  it('steps on ← and → from the drawer body and owns the key', () => {
+    expect(key('.content', 'ArrowLeft').defaultPrevented).toBe(true);
+    expect(key('.content', 'ArrowRight').defaultPrevented).toBe(true);
+    expect(counts()).toEqual([1, 1]);
+  });
+
+  it('leaves the key alone at an end, with a modifier held, or for other keys', () => {
+    fixture.componentInstance.stepper.set({ hasPrev: false, hasNext: true });
+    fixture.detectChanges();
+    expect(key('.content', 'ArrowLeft').defaultPrevented).toBe(false);
+    for (const mod of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) key('.content', 'ArrowRight', { [mod]: true });
+    key('.content', 'ArrowDown');
+    expect(counts()).toEqual([0, 0]);
+  });
+
+  it('ignores arrow keys from a form field (isStepKeyTarget)', () => {
+    expect(key('.field', 'ArrowLeft').defaultPrevented).toBe(false);
+    expect(key('.field', 'ArrowRight').defaultPrevented).toBe(false);
+    expect(counts()).toEqual([0, 0]);
+  });
+});
+
+describe('sb-drawer stepper and grab handle styles (spec v254 §1.1, Tests)', () => {
+  const css = () => componentCss('app/ui/layout.ts', 'sb-drawer').replace(/\s+/g, ' ');
+
+  it('sizes ‹ › like Close: 44px on touch through --control-h', () => {
+    expect(css()).toMatch(/\.step \{[^}]*min-width: var\(--control-h\);[^}]*min-height: var\(--control-h\)/);
+    expect(css()).toMatch(/\.stepper \{[^}]*margin-left: auto/);
+    expect(css()).toMatch(/\.stepper ~ \.close \{[^}]*margin-left: 0/);
+  });
+
+  it('gives the phone sheet a 44px grab area around the 4px handle', () => {
+    expect(css()).toMatch(/\.grab \{[^}]*display: none/);
+    const phone = css().split('@media (max-width: 639px)').slice(1).join(' ');
+    expect(phone).toMatch(/\.grab \{[^}]*display: flex;[^}]*min-height: var\(--hit-min\)/);
+  });
+
+  it('keeps the handle inside the grab area', () => {
+    installDialogPolyfill();
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion(false)] });
+    const fixture = TestBed.createComponent(DrawerSlotHost);
+    fixture.detectChanges();
+    const grab = (fixture.nativeElement as HTMLElement).querySelector('sb-drawer .grab')!;
+    expect(grab.getAttribute('aria-hidden')).toBe('true');
+    expect(grab.querySelector(':scope > .drag-handle')).not.toBeNull();
   });
 });

@@ -11,6 +11,7 @@ import { installDialogPolyfill } from '../testing/dialog-polyfill';
 import { ControlRow, Drawer, Tab, TabBar } from './layout';
 import { EXIT_FALLBACK_MS } from './motion/exit';
 import { provideMotion } from './motion/motion.service';
+import { SelectionModel } from './selection';
 import { componentCss } from './testing/component-css';
 import { compileScssFile } from './testing/compile-scss';
 
@@ -1064,5 +1065,42 @@ describe('ConfirmDialog requireHold: pointer hold (v254 §2)', () => {
     expect(css).toMatch(/\.hold-fill[^{]*\{[^}]*transform: scaleX\(var\(--hold, 0\)\)/);
     expect(css).toMatch(/\.holding[^{]*\.hold-fill[^{]*\{[^}]*transition: transform var\(--dur-draw\) linear/);
     expect(css).not.toContain('prefers-reduced-motion');
+  });
+});
+
+@Component({
+  imports: [Drawer],
+  template: `
+    <sb-drawer [open]="sel.selected() !== null" [heading]="sel.selected() ?? ''" [stepper]="sel.stepper()"
+      (prev)="sel.prev()" (next)="sel.next()" (closed)="sel.clear()">
+      <p class="content">{{ sel.selected() }}</p>
+    </sb-drawer>
+  `,
+})
+class SteppedHost {
+  readonly ids = signal<readonly string[]>(['AAPL', 'MSFT', 'NVDA']);
+  readonly sel = new SelectionModel(this.ids);
+}
+
+describe('a SelectionModel drives a stepped drawer (spec v254 §1.1)', () => {
+  it('walks the list with ‹ › and ←/→ and closes back to no selection', () => {
+    installDialogPolyfill();
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion(false)] });
+    const fixture = TestBed.createComponent(SteppedHost);
+    const el = fixture.nativeElement as HTMLElement;
+    const heading = () => el.querySelector('sb-drawer h2')!.textContent!.trim();
+    fixture.componentInstance.sel.select('AAPL');
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLButtonElement>('.step-prev')!.disabled).toBe(true);
+    el.querySelector<HTMLButtonElement>('.step-next')!.click();
+    fixture.detectChanges();
+    expect(heading()).toBe('MSFT');
+    el.querySelector('.content')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    fixture.detectChanges();
+    expect(heading()).toBe('NVDA');
+    expect(el.querySelector<HTMLButtonElement>('.step-next')!.disabled).toBe(true);
+    el.querySelector<HTMLButtonElement>('sb-drawer .close')!.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.sel.selected()).toBeNull();
   });
 });

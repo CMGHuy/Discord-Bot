@@ -337,6 +337,8 @@ export function isStepKeyTarget(target: EventTarget | null): boolean {
   return false;
 }
 
+const STEP_KEYS: Readonly<Record<string, 'prev' | 'next'>> = { ArrowLeft: 'prev', ArrowRight: 'next' };
+
 /**
  * A panel that slides in from the right — row detail that is too big to
  * expand inline, without navigating away from the list behind it.
@@ -351,6 +353,8 @@ export function isStepKeyTarget(target: EventTarget | null): boolean {
  * Off or pending it closes at once, as before.
  * `[drawer-header]` content goes beside the heading (v179); everything else
  * goes to the body.
+ * `stepper` adds ‹ › to the header and binds ←/→ (v254 §1.1); there is no
+ * swipe-to-step (§1.4).
  */
 /** How far (px) a phone sheet must be pulled down before letting go closes it. */
 const SWIPE_CLOSE_PX = 80;
@@ -364,16 +368,23 @@ const SWIPE_CLOSE_PX = 80;
          so the exit plays; the native close then fires (close) once. -->
     <dialog #dialog class="drawer elev-overlay" [class.sb-drawer-in]="!closing()"
             (close)="onClosed()" (cancel)="onCancel($event)" (click)="onDialogClick($event)"
+            (keydown)="onKeydown($event)"
             (touchstart)="onTouchStart($event)" (touchmove)="onTouchMove($event)"
             (touchend)="onTouchEnd()" (touchcancel)="onTouchEnd()">
       <!-- Only present while open, so sbFocusTrap's constructor/ngOnDestroy
            pair runs on exactly open and close -- see focus-trap.ts. -->
       @if (open()) {
         <div sbFocusTrap class="drawer-content">
-          <div class="drag-handle" aria-hidden="true"></div>
+          <div class="grab" aria-hidden="true"><div class="drag-handle"></div></div>
           <header>
             <h2>{{ heading() }}</h2>
             <ng-content select="[drawer-header]" />
+            @if (stepper(); as step) {
+              <span class="stepper">
+                <button type="button" class="step step-prev" aria-label="Previous" [disabled]="!step.hasPrev" (click)="prev.emit()"><sb-icon name="collapse" title="" /></button>
+                <button type="button" class="step step-next" aria-label="Next" [disabled]="!step.hasNext" (click)="next.emit()"><sb-icon name="expand" title="" /></button>
+              </span>
+            }
             <button type="button" class="close" aria-label="Close" (click)="requestClose()"><sb-icon name="close" title="" /></button>
           </header>
           <div class="body"><ng-content /></div>
@@ -387,6 +398,9 @@ export class Drawer {
   readonly open = input(false);
   readonly heading = input('');
   readonly closed = output<void>();
+  readonly stepper = input<DrawerStepper | null>(null);
+  readonly prev = output<void>();
+  readonly next = output<void>();
 
   protected readonly closing = signal(false);
 
@@ -408,6 +422,18 @@ export class Drawer {
     });
     // A sheet destroyed mid-drag must not leave the toasts hidden for good.
     inject(DestroyRef).onDestroy(() => this.overlay.sheetDragging.set(false));
+  }
+
+  /** ←/→ step while focus is anywhere in the drawer, unless the key is the target's own. */
+  protected onKeydown(event: KeyboardEvent): void {
+    const step = this.stepper();
+    const direction = STEP_KEYS[event.key];
+    if (!step || !direction || this.closing()) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (isStepKeyTarget(event.target)) return;
+    if (direction === 'prev' ? !step.hasPrev : !step.hasNext) return;
+    event.preventDefault();
+    (direction === 'prev' ? this.prev : this.next).emit();
   }
 
   /** A click on the scrim lands on the dialog element itself; one inside the

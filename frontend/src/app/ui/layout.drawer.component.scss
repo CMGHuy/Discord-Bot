@@ -126,3 +126,24 @@ h2 {
     width: 85vw;
   }
 }
+/* v254 §1.1: ‹ › sit before Close at Close's size (44px on touch through --control-h). */
+.stepper { display: inline-flex; margin-left: auto; }
+.stepper ~ .close { margin-left: 0; }
+.step {
+  min-width: var(--control-h);
+  min-height: var(--control-h);
+  padding: 0 var(--space-6);
+  background: none;
+  border: 0;
+  color: var(--text-muted);
+  line-height: 1;
+  cursor: pointer;
+}
+.step:hover:not(:disabled) { color: var(--text); }
+.step:disabled { opacity: 0.4; cursor: default; }
+/* The 4px handle gets a 44px grab area on the phone sheet (v254 Tests). */
+.grab { display: none; flex: none; }
+@include phone {
+  .grab { display: flex; justify-content: center; align-items: center; min-height: var(--hit-min); }
+  .grab > .drag-handle { margin: 0; }
+}
