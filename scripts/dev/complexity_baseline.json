@@ -31,7 +31,6 @@
     "swingbot.admin.api_v1.trades:list_trades": 32,
     "swingbot.admin.dashboard:build_open_trade_views": 17,
     "swingbot.admin.queries:_plan_lifecycle": 20,
-    "swingbot.admin.queries:_plan_rows": 18,
     "swingbot.commands.backtest:_run_backtest_combo": 15,
     "swingbot.commands.plans:render_board": 22,
     "swingbot.commands.scanning.loops:_session_scan_tick": 15,
