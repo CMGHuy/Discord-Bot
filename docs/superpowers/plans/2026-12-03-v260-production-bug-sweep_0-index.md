@@ -365,3 +365,7 @@ Decisions taken at plan time (binding for part writers and implementers):
   "the Risk page lists the two new buckets" is not built; v260 adds the
   `cache`/`stale` buckets to the stats only, and price sources become
   visible through v261's `quotes.summary` (System > Events).
+- **Accepted risk (controller, 2026-12-03):** `_normalize_cached` reads any
+  tz-aware timestamp as its UTC instant without knowing the interval, so a
+  daily file stored with a non-US offset would shift date. No daily writer
+  stores tz-aware dates today; left open rather than widening the contract.
