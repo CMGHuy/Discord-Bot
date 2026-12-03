@@ -205,7 +205,7 @@ finds one wrong returns `BLOCKED:` rather than changing it.
   - V262-16 needs V262-15 (`is_stale`, `quote_age_s`). V262-17 and V262-18 need V262-16 (stamped `quote_at`, `label_line` inputs). V262-19 needs V262-18 (same `quote-line.ts`/`models.ts`).
   - V262-21 needs V262-20 (golden hashes are recorded before the change). V262-22 needs V262-21, V262-11 and V262-13b (`scan_run.py`).
   - V262-23 edits `swingbot/config.py` after V262-2 and needs V262-11b (call counts per kind). V262-26 also deletes the sync delta branch in `fetch.py`, and the shadow names V262-13/13b add (`shadow_quotes`, `shadow_frames`, `shadow_telemetry`, `reset_shadow`, `shadow_crawl`, `fetch._shadow_points`).
-  - V262-24 needs every code task. V262-25 needs the release plus the 5-session soak. V262-26 needs V262-25 plus 10 clean weekday sessions on `on`.
+  - V262-24 needs every code task. V262-25 needs the release plus the 5-session soak. V262-26 needs V262-25 plus 10 clean weekday sessions on `on`; V262-26 → V262-26b (same release; 26b edits `fetch.py` after 26). V262-23 needs V262-14 (`tests/reports/` and its suite entry).
   - Cross-plan: V262-6 needs V261-1. V262-4 needs V261-8. V262-7 needs V260-11 and V261-10. V262-8b needs V260-7; V262-8 needs V261-8. V262-10 needs V260-8 and V261-11. V262-16 needs V260-15.
 - **Group B (parallel):** V262-17 (Python embed) and V262-18 (API + frontend) touch disjoint files once V262-16 is in.
 
@@ -238,13 +238,14 @@ finds one wrong returns `BLOCKED:` rather than changing it.
 | V262-17 | Discord quote line: stale label, closed-session close, delayed feed | 5 | sonnet | M `swingbot/core/scanning/alert_embeds.py`, M `tests/scanning/test_embed_quote_line.py` | — |
 | V262-18 | Trades API `quote.label`; `quoteLine` renders it; plan detail page at three widths | 5 | sonnet | M `swingbot/admin/api_v1/trades.py`, M `frontend/src/app/api/models.ts`, M `frontend/src/app/workspaces/trades/quote-line.ts`, M `frontend/src/app/workspaces/trades/quote-line.spec.ts`, M `frontend/src/app/workspaces/plans/plan-detail.ts`, M `frontend/src/app/workspaces/plans/plan-detail.component.scss`, M `tests/admin/test_api_quote_fields.py`, C `tests/admin/test_quote_stamp_label.py` | API key `"label"`, `QuoteStamp.label`, `quoteLabel(q)` |
 | V262-19 | Trade detail and position card: the label at three widths | 5 | sonnet | M `frontend/src/app/workspaces/trades/trade-detail.ts`, M `frontend/src/app/workspaces/trades/position-card.ts`, C `frontend/src/app/workspaces/trades/quote-label-layout.spec.ts` | — |
-| V262-20 | Recorded-scan fixture and golden enrichment hashes | 6 | sonnet | C `scripts/dev/record_scan_fixture.py`, C `tests/fixtures/v262_recorded_scan/` (frames + `manifest.json` + `golden_hashes.json`), C `tests/scanning/test_enrichment_golden.py` | `enrich_frames(frames, spy_df) -> dict`, `hash_frames(frames) -> dict[str, str]` (in the test module) |
+| V262-20 | Recorded-scan fixture and golden enrichment hashes | 6 | sonnet | C `scripts/dev/record_scan_fixture.py`, C `tests/fixtures/v262_recorded_scan/` (frames + `manifest.json` + `golden_hashes.json`), C `tests/scanning/test_enrichment_golden.py`, M `tests/suites.toml` (split `scanning`: new `scanning-short-shock` takes `test_sh*.py`) | `enrich_frames(frames, spy_df) -> dict`, `hash_frames(frames) -> dict[str, str]` (in the test module) |
 | V262-21 | `context_block` and `attach(ctx=)` bit for bit | 6 | opus | M `swingbot/core/market/market_context.py`, M `tests/market/test_market_context.py` | `ContextBlock`, `context_block`, `block_for`, `attach(..., ctx=)` |
 | V262-22 | The three `attach` callers pass the block | 6 | opus | M `swingbot/core/scanning/scan_run.py`, M `swingbot/core/scanning/short_run.py`, M `swingbot/core/scanning/strategy_pass.py`, C `tests/scanning/test_context_block_callers.py` | — |
 | V262-23 | Headroom table and provider budget defaults | 6 | sonnet | C `scripts/reports/alpaca_headroom.py`, C `tests/reports/test_alpaca_headroom.py`, M `swingbot/config.py`, M `.env.example`, M spec `## Results` | `headroom(calls_per_scan: dict[str, float], scans_per_min: float, tickers: int, limit: int) -> dict` |
 | V262-24 | Docs and runbook: architecture, known traps, deploy with `shadow`, Codex mirror | 6 | haiku | M `docs/claude/architecture.md`, M `docs/claude/known-traps.md`, M `AGENTS.md`, M `docs/deploy/DEPLOY_HETZNER.md` | — |
-| V262-25 | Soak readback, switch `on` via mirror-prod, goals 1-2, refresher retune, watchlist steps | 6 | opus | M spec `## Results`, M `.env.example` (documented default stays `off`), M this index `## Handoff` | — |
-| V262-26 | Delete the scan's sync Alpaca branch and the shadow artifacts (after 10 clean sessions on `on`) | 6 | opus | M `swingbot/core/scanning/fetch.py`, M `swingbot/core/scanning/fetch_async.py`, D `swingbot/core/scanning/async_shadow.py`, D `scripts/reports/async_shadow_report.py`, D their tests, M `swingbot/core/scanning/scan_run.py` | — |
+| V262-25 | Soak readback, switch `on` via mirror-prod, goals 1-2, refresher retune, watchlist steps | 6b | opus | M spec `## Results`, M `docs/deploy/DEPLOY_HETZNER.md`, M `.env.example` (documented default stays `off`), M this index `## Handoff` | — |
+| V262-26 | Delete the shadow artifacts: comparator, report, log, `async_diffs`, the `shadow` mode | 6b | opus | D `swingbot/core/scanning/async_shadow.py`, D `scripts/reports/async_shadow_report.py`, D `tests/scanning/test_async_shadow.py`, D `tests/scanning/test_shadow_wiring.py`, D `tests/reports/test_async_shadow_report.py`, M `swingbot/core/scanning/fetch_async.py`, M `swingbot/core/scanning/fetch.py`, M `swingbot/core/scanning/scan_run.py`, M `swingbot/config.py`, M `swingbot/core/marketdata/async_mode.py`, M `.env.example`, M `tests/test_config_v262_keys.py`, M `tests/marketdata/test_async_mode.py`, M `tests/scanning/test_fetch_async.py`, M `docs/claude/architecture.md`, M `docs/claude/known-traps.md`, M `docs/deploy/DEPLOY_HETZNER.md` | `MARKETDATA_ASYNC` choices `off|on` |
+| V262-26b | Delete the scan's sync Alpaca branches (live prices, cold batches, delta crawl) | 6b | opus | M `swingbot/core/scanning/fetch.py`, M `tests/conftest.py`, M `pytest.ini`, M `tests/scanning/test_live_prices_async.py`, M `tests/scanning/test_frames_async.py`, M `tests/scanning/test_delta_async.py`, M `tests/scanning/test_fetch_async.py`, M `docs/claude/known-traps.md` | test marker `real_fetch_async` |
 
 ## Context refs
 
@@ -276,10 +277,11 @@ V262-19 | part: 5 | code: frontend/src/app/workspaces/trades/trade-detail.ts, fr
 V262-20 | part: 6 | code: swingbot/core/scanning/scan_run.py::_sync_run_scan, swingbot/core/market/market_context.py::attach, swingbot/core/scanning/fetch.py::_load_cached_daily, tests/suites.toml, +scripts/dev/record_scan_fixture.py, +tests/fixtures/v262_recorded_scan, +tests/scanning/test_enrichment_golden.py | spec: Enrichment: profile first; Testing | needs: -
 V262-21 | part: 6 | code: swingbot/core/market/market_context.py::attach, swingbot/core/market/market_context.py::_rv_percentile, swingbot/core/market/market_context.py::_spy_down, swingbot/core/market/market_context.py::_spy_ret63, tests/market/test_market_context.py, tests/market/test_market_context.py::+test_attach_ctx_equals_per_frame | spec: Enrichment: profile first; Testing | needs: V262-20
 V262-22 | part: 6 | code: swingbot/core/scanning/scan_run.py::_sync_run_scan, swingbot/core/scanning/short_run.py, swingbot/core/scanning/strategy_pass.py, swingbot/core/market/market_context.py, tests/scanning/test_enrichment_golden.py, +tests/scanning/test_context_block_callers.py | spec: Enrichment: profile first | needs: V262-21, V262-13b
-V262-23 | part: 6 | code: swingbot/config.py, .env.example, swingbot/core/marketdata/shared/budget.py::take, +scripts/reports/alpaca_headroom.py, +tests/reports/test_alpaca_headroom.py | spec: Refresh budget and rate-limit headroom; Goals | needs: V262-2, V262-11b
+V262-23 | part: 6 | code: swingbot/config.py, .env.example, swingbot/core/marketdata/shared/budget.py::take, +scripts/reports/alpaca_headroom.py, +tests/reports/test_alpaca_headroom.py | spec: Refresh budget and rate-limit headroom; Goals | needs: V262-2, V262-11b, V262-14
 V262-24 | part: 6 | code: docs/claude/architecture.md, docs/claude/known-traps.md, AGENTS.md, docs/deploy/DEPLOY_HETZNER.md | spec: Rollout; Error handling; Who still spawns processes | needs: V262-22, V262-23, V262-19, V262-14
-V262-25 | part: 6 | code: scripts/reports/async_shadow_report.py | spec: Rollout; Goals; Refresh budget and rate-limit headroom; Results | needs: V262-24
-V262-26 | part: 6 | code: swingbot/core/scanning/fetch.py, swingbot/core/scanning/fetch_async.py, swingbot/core/scanning/async_shadow.py, swingbot/core/scanning/scan_run.py::_sync_run_scan, scripts/reports/async_shadow_report.py | spec: Switch and shadow soak; Rollout; Error handling | needs: V262-25
+V262-25 | part: 6b | code: scripts/reports/async_shadow_report.py | spec: Rollout; Goals; Refresh budget and rate-limit headroom; Results | needs: V262-24
+V262-26 | part: 6b | code: swingbot/core/scanning/fetch.py, swingbot/core/scanning/fetch_async.py, swingbot/core/scanning/async_shadow.py, swingbot/core/scanning/scan_run.py::_sync_run_scan, scripts/reports/async_shadow_report.py, swingbot/config.py, swingbot/core/marketdata/async_mode.py, .env.example, tests/marketdata/test_async_mode.py, tests/scanning/test_fetch_async.py, docs/claude/architecture.md, docs/claude/known-traps.md, docs/deploy/DEPLOY_HETZNER.md | spec: Switch and shadow soak; Rollout; Error handling | needs: V262-25
+V262-26b | part: 6b | code: swingbot/core/scanning/fetch.py, tests/conftest.py, pytest.ini, tests/scanning/test_live_prices_async.py, tests/scanning/test_frames_async.py, tests/scanning/test_delta_async.py, tests/scanning/test_fetch_async.py, docs/claude/known-traps.md | spec: Rollout; Who still spawns processes | needs: V262-26
 ```
 
 ## Parts
@@ -295,7 +297,8 @@ V262-26 | part: 6 | code: swingbot/core/scanning/fetch.py, swingbot/core/scannin
 | 4 | `2026-12-03-v262-async-fetch-and-quote-freshness_4-shadow-soak.md` | V262-12..V262-13b | Comparator and shadow wiring |
 | 4b | `2026-12-03-v262-async-fetch-and-quote-freshness_4b-soak-report.md` | V262-14 | Soak report |
 | 5 | `2026-12-03-v262-async-fetch-and-quote-freshness_5-quote-freshness.md` | V262-15..V262-19 | Freshness rules, stale refetch, Discord and site labels |
-| 6 | `2026-12-03-v262-async-fetch-and-quote-freshness_6-enrichment-release.md` | V262-20..V262-26 | Enrichment block, headroom, docs, soak readback, switch, sync deletion |
+| 6 | `2026-12-03-v262-async-fetch-and-quote-freshness_6-enrichment-release.md` | V262-20..V262-24 | Recorded-scan golden, context block, headroom, docs |
+| 6b | `2026-12-03-v262-async-fetch-and-quote-freshness_6b-release.md` | V262-25..V262-26b | Soak readback, switch on, shadow and sync deletion |
 
 ## Spec coverage
 
@@ -308,12 +311,12 @@ V262-26 | part: 6 | code: swingbot/core/scanning/fetch.py, swingbot/core/scannin
 | Market-data loop | V262-2 (config), V262-6, V262-7, V262-9 |
 | Who still spawns processes | V262-9..V262-11 (scan only); V262-24 (documented) |
 | yfinance stays a fallback, in a process | V262-8 (hooks), V262-9 (bounded workers) |
-| Switch and shadow soak | V262-2, V262-3, V262-12..V262-14, V262-25, V262-26 |
+| Switch and shadow soak | V262-2, V262-3, V262-12..V262-14, V262-25, V262-26, V262-26b |
 | Quote freshness | V262-15..V262-19 |
 | Enrichment: profile first | V262-1, V262-20..V262-22, V262-11 (sector frames) |
 | Refresh budget and rate-limit headroom | V262-23, V262-25 (refresher retune) |
 | Error handling / blast radius / rollback | V262-6, V262-9, V262-16, V262-24 |
-| Rollout 1-4 | V262-24..V262-26 |
+| Rollout 1-4 | V262-24..V262-26b |
 
 ## Handoff
 
