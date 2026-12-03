@@ -111,7 +111,7 @@ quote age, and a clean shadow soak before `on`.
 - Quote age = `now - quote_at` (print or quote time), never cache-write time. A quote with no timestamp has unknown age, which counts as stale.
 - Refetch: at most one per ticker per scan (shared with the existing 5 s re-quote), at `Asker.REQUOTE`. A budget denial or failure labels the plan and never blocks the post.
 - Closed session: no refetch, no stale warning, label `last close, <Ddd D Mon>` (e.g. `last close, Fri 28 Nov`).
-- Still-stale label text: `as of 15:42 ET (21:42 Berlin) · 7 min old · entry 1.8 % above last`. Age in s under 2 min, then min, then h. A delayed-feed price reads `yfinance, delayed`, never live.
+- Still-stale label text: `as of 15:42 ET (21:42 Berlin) · 7 min old` (no drift text: partner, 2026-12-03). Age in s under 2 min, then min, then h. A delayed-feed price reads `yfinance, delayed`, never live.
 - Futures and metals (GC=F, SI=F, XAUUSD, XAGUSD): no refetch. They use their own near-24 h clock and are labelled only when older than 5 min while their market is open.
 - Refetch and label are live-only. Replay and backtest carry no `quote_at`.
 - Enrichment changes are output-identical: `attach(ctx=...)` equals `attach(...)` bit for bit, `test_attach_is_truncation_invariant` keeps passing, and a recorded-scan frame-hash fixture (copied from live `market_data/`, never `data/backtest_cache/`) proves the scan path.
@@ -181,15 +181,14 @@ finds one wrong returns `BLOCKED:` rather than changing it.
 **V262-15 (`swingbot/core/planning/freshness.py`)**
 - `FUTURES_STALE_S = 300.0`; `is_spot_or_future(ticker: str) -> bool`; `futures_market_open(now: datetime) -> bool` (CME Globex: Sun 18:00 ET to Fri 17:00 ET, daily 17:00-18:00 ET break).
 - `quote_age_s(quote: QuoteDetail | None, now: datetime) -> float | None` (freshest of `trade_at`/`quote_at`); `stale_limit_s(session: str) -> float | None` (`None` for `closed`); `is_stale(ticker: str, quote: QuoteDetail | None, now: datetime) -> bool`.
-- `age_text(seconds: float) -> str`; `drift_text(entry: float, last: float, direction: str) -> str`; `label_line(*, ticker: str, kind: str | None, confirmed: bool | None, session: str | None, quote_at: str | None, issued_at: str | None, quote_last: float | None, entry: float | None) -> str | None`.
+- `age_text(seconds: float) -> str`; `label_line(*, ticker: str, kind: str | None, confirmed: bool | None, session: str | None, quote_at: str | None, issued_at: str | None) -> str | None`. No `drift_text` (partner, 2026-12-03).
 
 **V262-16 (refetch and stamping)**
-- `RebuildPrice.last: float | None = None` (new trailing field). `stamp_quote` writes `plan.quote_last = price.last`. `quote_record` adds key `"last"`.
-- `TradePlanV2.quote_last: float | None = None`, listed in `_OMIT_WHEN_NONE`; the same attribute set on a legacy `Scenario` by `stamp_quote`.
+- No new stored field: no `RebuildPrice.last`, no `quote_last`, no `quote_record["last"]` (partner, 2026-12-03). An unconfirmed in-session plan stamps `quote_at` with the stale quote's own time.
 - `Requote.stats()` gains `stale_refetches` and `stale_after`.
 
 **V262-18 (API)**
-- `_QUOTE_PLAN_FIELDS` gains `("last", "quote_last")`; `_quote_stamp` adds `"label"` (from `freshness.label_line`). `QuoteStamp` (frontend) gains `last: number | null` and `label: string | null`.
+- `_QUOTE_PLAN_FIELDS` unchanged; `_quote_stamp` adds `"label"` (from `freshness.label_line`). `QuoteStamp` (frontend) gains `label: string | null`.
 
 **V262-21 (`swingbot/core/market/market_context.py`)**
 - `@dataclass(frozen=True) ContextBlock(series: tuple[tuple[str, pd.Series], ...])`; `context_block(spy_df: pd.DataFrame) -> ContextBlock`; `block_for(spy_df: pd.DataFrame) -> ContextBlock` (one-entry memo keyed by `(id(spy_df), len(spy_df), spy_df.index[-1])`, holding a strong reference); `attach(df, *, spy_df, cot_df=None, ctx: ContextBlock | None = None)`.
@@ -203,7 +202,7 @@ finds one wrong returns `BLOCKED:` rather than changing it.
   - V262-10, V262-11, V262-13, V262-22, V262-26 all edit `swingbot/core/scanning/fetch.py` and/or `scan_run.py`, so they run in that order.
   - V262-13 needs V262-3 (`SCAN_SHADOW`), V262-12 (comparator) and V262-11 (frames path).
   - V262-14 needs V262-12 (reads the log format).
-  - V262-16 needs V262-15 (`is_stale`, `quote_age_s`). V262-17 and V262-18 need V262-16 (`quote_last`, `label_line` inputs). V262-19 needs V262-18 (same `quote-line.ts`/`models.ts`).
+  - V262-16 needs V262-15 (`is_stale`, `quote_age_s`). V262-17 and V262-18 need V262-16 (stamped `quote_at`, `label_line` inputs). V262-19 needs V262-18 (same `quote-line.ts`/`models.ts`).
   - V262-21 needs V262-20 (golden hashes are recorded before the change). V262-22 needs V262-21 and V262-11 (`scan_run.py`).
   - V262-23 edits `swingbot/config.py` after V262-2 and needs V262-11 (call counts per kind).
   - V262-24 needs every code task. V262-25 needs the release plus the 5-session soak. V262-26 needs V262-25 plus 10 clean weekday sessions on `on`.
@@ -228,8 +227,8 @@ finds one wrong returns `BLOCKED:` rather than changing it.
 | V262-12 | Shadow comparator: frame and price rules, buckets, power counts, rotating log | 4 | opus | C `swingbot/core/scanning/async_shadow.py`, C `tests/scanning/test_async_shadow.py` | `completed_bars`, `frame_hash`, `compare_frames`, `compare_quotes`, `QuotePoint`, `ShadowTally`, `append_log`, `cold_sample_due`, `SHADOW_LOG_PATH` |
 | V262-13 | Shadow wiring: cache-bypassing refetch at tier 5, `async_diffs`, daily cold sample | 4 | opus | M `swingbot/core/scanning/fetch_async.py`, M `swingbot/core/scanning/fetch.py`, M `swingbot/core/scanning/scan_run.py`, C `tests/scanning/test_shadow_wiring.py` | `shadow_quotes`, `shadow_frames`, telemetry `async_diffs` |
 | V262-14 | Shadow soak report with the switch criteria and power floor | 4 | opus | C `scripts/reports/async_shadow_report.py`, C `tests/reports/test_async_shadow_report.py` | `evaluate(rows, *, min_sessions=5, min_pairs=200) -> dict` |
-| V262-15 | Freshness rules and label text (pure) | 5 | sonnet | C `swingbot/core/planning/freshness.py`, C `tests/planning/test_freshness.py` | `quote_age_s`, `stale_limit_s`, `is_stale`, `is_spot_or_future`, `futures_market_open`, `age_text`, `drift_text`, `label_line`, `FUTURES_STALE_S` |
-| V262-16 | One stale refetch per ticker in `Requote`; carry and stamp the last quote | 5 | opus | M `swingbot/core/scanning/requote.py`, M `swingbot/core/planning/rebuild.py`, M `swingbot/core/planning/plan_types.py`, M `tests/scanning/test_requote.py`, M `tests/planning/test_rebuild.py`, C `tests/scanning/test_requote_stale.py` | `RebuildPrice.last`, `quote_last`, `quote_record["last"]`, `Requote.stats()` keys |
+| V262-15 | Freshness rules and label text (pure) | 5 | sonnet | C `swingbot/core/planning/freshness.py`, C `tests/planning/test_freshness.py` | `quote_age_s`, `stale_limit_s`, `is_stale`, `is_spot_or_future`, `futures_market_open`, `age_text`, `label_line`, `FUTURES_STALE_S` |
+| V262-16 | One stale refetch per ticker in `Requote`; stamp the stale quote's time | 5 | opus | M `swingbot/core/scanning/requote.py`, M `swingbot/core/planning/rebuild.py`, M `swingbot/core/planning/plan_types.py`, M `tests/scanning/test_requote.py`, M `tests/planning/test_rebuild.py`, C `tests/scanning/test_requote_stale.py` | `Requote.stats()` keys |
 | V262-17 | Discord quote line: stale label, closed-session close, delayed feed | 5 | sonnet | M `swingbot/core/scanning/alert_embeds.py`, M `tests/scanning/test_embed_quote_line.py` | — |
 | V262-18 | Trades API `quote.last`/`quote.label`; `quoteLine` renders it; plan detail page at three widths | 5 | sonnet | M `swingbot/admin/api_v1/trades.py`, M `frontend/src/app/api/models.ts`, M `frontend/src/app/workspaces/trades/quote-line.ts`, M `frontend/src/app/workspaces/trades/quote-line.spec.ts`, C `tests/admin/test_quote_stamp_label.py` | API keys `last`, `label`; `QuoteStamp.last`, `QuoteStamp.label` |
 | V262-19 | Trade detail and position card: the label at three widths | 5 | sonnet | M `frontend/src/app/workspaces/trades/trade-detail.ts`, M `frontend/src/app/workspaces/trades/position-card.ts`, C `frontend/src/app/workspaces/trades/quote-label-layout.spec.ts` | — |
@@ -358,15 +357,12 @@ Decisions made while writing the index (controller, check these):
   are swapped. In `on` mode, spot metals still go through the existing spawned
   worker (`_price_batch_with_sources`), because spot quotes can reach yfinance
   in-process.
-- **`quote_last` is one new optional stored field.** The still-stale label's
-  drift ("entry 1.8 % above last") needs the last quote's price, and no
-  existing plan field holds it (D5 stamps `quote_at=None` and the scan price
-  on an unconfirmed plan). V262-16 therefore adds `TradePlanV2.quote_last`
-  (None default, in `_OMIT_WHEN_NONE`, additive, no backfill) and
-  `quote_record["last"]`. For an unconfirmed in-session plan it also stamps
-  `quote_at` with the stale quote's own time, so the label is reproducible
-  from stamped fields. The spec says "adds no stored field", so this
-  departure is flagged to the controller.
+- **No new stored field (partner, 2026-12-03).** The index writer proposed
+  `TradePlanV2.quote_last` for a drift phrase ("entry 1.8 % above last"); the
+  partner dropped the drift text instead. The still-stale label shows only
+  the quote time and age. For an unconfirmed in-session plan V262-16 stamps
+  the existing `quote_at` with the stale quote's own time, so the label is
+  reproducible from stamped fields; the spec's "adds no stored field" holds.
 - **The label is computed server-side.** `freshness.label_line` renders it
   for the embed, and the trades API returns it as `quote.label`. The site
   shows `label` when present (so ET/Berlin formatting is not duplicated in
