@@ -26,7 +26,7 @@ import { LiveValuesStore } from '../stores/live-values.store';
 import { TapeFeed } from '../stores/tape-feed';
 import { TapeStore } from '../stores/tape.store';
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
-import { AttentionService } from '../ui/attention/attention.service';
+import { ATTENTION_STORAGE, AttentionService } from '../ui/attention/attention.service';
 import { ViewportService } from '../ui/breakpoints';
 import { CLOCK } from '../ui/clock';
 import { DENSITY_STORAGE } from '../ui/density.service';
@@ -40,6 +40,8 @@ import { provideMotion } from '../ui/motion/motion.service';
 import { NAV_ENTRIES } from './nav';
 import { Shell } from './shell';
 import { TAB_BAR_STORAGE, TabBarStorage } from './tab-bar-prefs';
+import { AttentionToasts } from './attention-toasts';
+import { ToastService } from './toast.service';
 import { SessionStore } from '../stores/session.store';
 import { RegimeBanner, RegimeStore } from '../stores/regime.store';
 
@@ -1967,5 +1969,38 @@ describe('shell attention live regions (v253 §2.2)', () => {
     expect(region('assertive')[0].textContent!.trim()).toBe('NVDA stop hit, −1.0R');
     expect(region('polite')[0].textContent!.trim()).toBe('AAPL entry filled');
     expect(region('polite')[0].getAttribute('aria-atomic')).toBe('true');
+  });
+});
+
+describe('shell attention toasts (v254 §4)', () => {
+  it('starts the attention bridge once, when the shell is created', () => {
+    const start = vi.fn();
+    TestBed.configureTestingModule({
+      providers: [...shellProviders(), { provide: AttentionToasts, useValue: { start } }],
+    });
+    createShell().detectChanges();
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows an attention event as one silent toast while the live region speaks it once', () => {
+    TestBed.configureTestingModule({
+      providers: [...shellProviders(), { provide: ATTENTION_STORAGE, useValue: null }],
+    });
+    const fixture = createShell();
+    fixture.detectChanges();
+    TestBed.inject(AttentionService).announce({
+      kind: 'filled', id: 'p2', chip: 'FILLED', announce: 'AAPL entry filled', assertive: false,
+    });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const toast = el.querySelector('sb-toast-host div.toast.fill')!;
+    expect(toast.querySelector('.toast-message')!.textContent!.trim()).toBe('AAPL entry filled');
+    expect(toast.hasAttribute('role')).toBe(false);
+    expect(el.querySelectorAll(
+      'sb-toast-host [aria-live], sb-toast-host [role="status"], sb-toast-host [role="alert"]',
+    ).length).toBe(0);
+    expect(el.querySelector('.att-live[aria-live="polite"]')!.textContent!.trim()).toBe('AAPL entry filled');
+    const service = TestBed.inject(ToastService);
+    service.toasts().forEach((t) => service.dismiss(t.id));
   });
 });

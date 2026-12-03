@@ -58,6 +58,7 @@ import { LiveSheet } from './live/live-sheet';
 import { LiveStrip } from './live/live-strip';
 import { alarmFor, heatStripText, liveWarnings } from './live/live-state';
 import { Tape } from './tape/tape';
+import { AttentionToasts } from './attention-toasts';
 import { ToastHost } from './toast-host';
 import { VoiceChip } from './voice-chip';
 import { VoiceNotifier } from '../voice/voice-notifier';
@@ -379,6 +380,10 @@ export class Shell {
     // v227: speak simple-channel posts while this tab is open. Root service;
     // start() is idempotent and does nothing on a browser without speech.
     inject(VoiceNotifier).start();
+    // v254 §4: attention events (fills, targets, stops, gaps, expiries, new
+    // alerts) raise a toast that opens the trade. Root service; start() is
+    // idempotent.
+    inject(AttentionToasts).start();
   }
 
   protected refreshKillswitch(): void {
