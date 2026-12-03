@@ -81,6 +81,7 @@ export function armedLabel(confirmLabel: string): string {
               type="button"
               [loading]="working()"
               (click)="onConfirmClick($event)"
+              (keydown)="onConfirmKeydown($event)"
             >
               {{ armed() ? armedText() : confirmLabel() }}
             </button>
@@ -126,7 +127,8 @@ export class ConfirmDialog {
 
   private readonly motion = inject(MotionService);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
-  private readonly cancelButton = viewChild<ElementRef<HTMLButtonElement>>('cancel');
+  // `read` because sb-button is a component: a bare ref yields its instance.
+  private readonly cancelButton = viewChild('cancel', { read: ElementRef<HTMLButtonElement> });
   private readonly injector = inject(Injector);
   private cancelExit: () => void = () => undefined;
   private armTimer: ReturnType<typeof setTimeout> | null = null;
@@ -189,6 +191,12 @@ export class ConfirmDialog {
     else if (event.detail !== 0) return;
     else if (this.armed()) this.emitConfirmed();
     else this.arm();
+  }
+
+  /** A held Enter auto-repeats its click (detail 0), which would arm and then
+   *  confirm in one gesture. Other keys keep repeating, Tab included. */
+  protected onConfirmKeydown(event: KeyboardEvent): void {
+    if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
   }
 
   private arm(): void {

@@ -1,5 +1,6 @@
 import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Button } from './button';
@@ -660,6 +661,16 @@ describe('ConfirmDialog requireHold: focus and two-step (v254 §2)', () => {
     expect(document.activeElement).toBe(cancel());
   });
 
+  it('focuses Cancel itself, not only through the focus trap', () => {
+    // Swallow the trap's own focus call, so only the dialog's rule is left.
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementationOnce(() => undefined);
+    const fresh = TestBed.createComponent(HoldHost);
+    fresh.detectChanges();
+    TestBed.tick();
+    focus.mockRestore();
+    expect(document.activeElement).toBe((fresh.nativeElement as HTMLElement).querySelector('button.cancel'));
+  });
+
   it('keeps Cancel first and Confirm last, the live text outside both', () => {
     const buttons = [...root().querySelectorAll('sb-confirm-dialog button')];
     expect(buttons.at(0)).toBe(cancel());
@@ -702,6 +713,46 @@ describe('ConfirmDialog requireHold: focus and two-step (v254 §2)', () => {
     expect(status().textContent!.trim()).toBe('');
     press(0);
     expect(fixture.componentInstance.confirmed).toBe(0);
+  });
+
+  // jsdom does not turn Enter into a click; a browser does, once per keydown
+  // (auto-repeats included) unless the keydown is default-prevented.
+  const enter = (repeat: boolean) => {
+    const key = new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
+    confirm().dispatchEvent(key);
+    if (!key.defaultPrevented) press(0);
+  };
+
+  it('does not confirm from a held Enter: auto-repeat only arms', () => {
+    enter(false);
+    enter(true);
+    enter(true);
+    expect(fixture.componentInstance.confirmed).toBe(0);
+    expect(confirm().classList).toContain('armed');
+  });
+
+  it('confirms on two separate Enter presses', () => {
+    enter(false);
+    enter(false);
+    expect(fixture.componentInstance.confirmed).toBe(1);
+  });
+
+  it('leaves a repeated Tab alone, so focus can still move off Confirm', () => {
+    const key = new KeyboardEvent('keydown', { key: 'Tab', repeat: true, bubbles: true, cancelable: true });
+    confirm().dispatchEvent(key);
+    expect(key.defaultPrevented).toBe(false);
+  });
+
+  it('never confirms once destroyed', () => {
+    fixture.componentInstance.hold.set(false);
+    fixture.detectChanges();
+    const dialog = fixture.debugElement.query(By.directive(ConfirmDialog)).componentInstance as ConfirmDialog;
+    const emit = vi.spyOn(dialog.confirmed, 'emit');
+    fixture.componentInstance.shown.set(false);
+    fixture.detectChanges();
+    // No DOM path reaches a destroyed dialog; a late timer would call this.
+    (dialog as unknown as { emitConfirmed(): void }).emitConfirmed();
+    expect(emit).not.toHaveBeenCalled();
   });
 
   it('ignores a pointer click on a hold dialog', () => {
@@ -755,5 +806,37 @@ describe('ConfirmDialog requireHold: focus and two-step (v254 §2)', () => {
   it('gives both buttons the touch hit width', () => {
     const css = componentCss('app/ui/confirm-dialog.ts').replace(/\s+/g, ' ');
     expect(css).toMatch(/\.actions button \{ min-width: var\(--hit-min\); \}/);
+  });
+});
+
+describe('ConfirmDialog requireHold: during the fade-out (v254 §2)', () => {
+  beforeEach(() => {
+    installDialogPolyfill();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion(true)] });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('never confirms after Cancel, while the dialog is still fading out', () => {
+    const fixture = TestBed.createComponent(HoldHost);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const confirm = () => root.querySelector<HTMLButtonElement>('sb-confirm-dialog button.confirm')!;
+    const press = () => {
+      confirm().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
+      fixture.detectChanges();
+    };
+
+    root.querySelector<HTMLButtonElement>('sb-confirm-dialog button.cancel')!.click();
+    fixture.detectChanges();
+    press();
+    press();
+
+    expect(root.querySelector('sb-confirm-dialog dialog')!.hasAttribute('open')).toBe(true);
+    expect(fixture.componentInstance.confirmed).toBe(0);
+
+    vi.advanceTimersByTime(EXIT_FALLBACK_MS);
+    expect(fixture.componentInstance.cancelled).toBe(1);
+    expect(fixture.componentInstance.confirmed).toBe(0);
   });
 });
