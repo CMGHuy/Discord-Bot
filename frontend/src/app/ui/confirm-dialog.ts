@@ -25,6 +25,9 @@ import { MotionService } from './motion/motion.service';
 
 export const HOLD_MS = 1200;
 export const ARM_MS = 5000;
+/** The stepped label that stands in for the fill under reduced motion. */
+export const HOLD_STEPS = ['33%', '66%', 'done'] as const;
+type HoldStep = (typeof HOLD_STEPS)[number];
 
 /** v254 §2: "Confirm restart — press again". A blank or default "Confirm"
  *  label is not repeated. */
@@ -80,10 +83,22 @@ export function armedLabel(confirmLabel: string): string {
               [variant]="destructive() ? dangerVariant() : 'primary'"
               type="button"
               [loading]="working()"
+              [class.holding]="holding()"
               (click)="onConfirmClick($event)"
               (keydown)="onConfirmKeydown($event)"
+              (pointerdown)="onHoldStart($event)"
+              (pointerup)="cancelHold()"
+              (pointercancel)="cancelHold()"
+              (pointerleave)="cancelHold()"
+              (contextmenu)="onContextMenu($event)"
             >
               {{ armed() ? armedText() : confirmLabel() }}
+              @if (fill()) {
+                <span class="hold-fill" aria-hidden="true" [style.--hold]="holdProgress()"></span>
+              }
+              @if (!fill() && holdStep(); as step) {
+                <span class="hold-step" aria-hidden="true">{{ step }}</span>
+              }
             </button>
           </sb-control-row>
           <span class="arm-status sr-only" aria-live="polite">{{ armed() ? armedText() : '' }}</span>
@@ -125,7 +140,16 @@ export class ConfirmDialog {
   readonly armed: Signal<boolean> = this.armedState.asReadonly();
   protected readonly armedText = computed(() => armedLabel(this.confirmLabel()));
 
+  private readonly holdProgressState = signal(0);
+  /** The fill's target, 0..1: 1 as soon as a full-motion hold starts (CSS runs
+   *  it over --dur-draw), or a third per reduced-motion step; 0 when idle. */
+  readonly holdProgress: Signal<number> = this.holdProgressState.asReadonly();
+  protected readonly holding = signal(false);
+  protected readonly holdStep = signal<HoldStep | null>(null);
+
   private readonly motion = inject(MotionService);
+  protected readonly fill = computed(() => this.requireHold() && this.motion.animate());
+  private holdTimers: ReturnType<typeof setTimeout>[] = [];
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   // `read` because sb-button is a component: a bare ref yields its instance.
   private readonly cancelButton = viewChild('cancel', { read: ElementRef<HTMLButtonElement> });
@@ -199,12 +223,52 @@ export class ConfirmDialog {
     if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
   }
 
+  /** The pointer path: the primary button held for HOLD_MS confirms. */
+  protected onHoldStart(event: PointerEvent): void {
+    if (event.button !== 0 || !this.requireHold() || this.working() || this.closing()) return;
+    this.cancelHold();
+    this.holding.set(true);
+    if (this.motion.animate()) this.holdWithFill();
+    else this.holdInSteps();
+  }
+
+  protected cancelHold(): void {
+    this.holdTimers.forEach((timer) => clearTimeout(timer));
+    this.holdTimers = [];
+    this.holding.set(false);
+    this.holdProgressState.set(0);
+    this.holdStep.set(null);
+  }
+
+  /** A long press on touch must not open the OS menu over a hold. */
+  protected onContextMenu(event: Event): void {
+    if (this.requireHold()) event.preventDefault();
+  }
+
+  private holdWithFill(): void {
+    this.holdProgressState.set(1);
+    this.holdTimers = [setTimeout(() => this.emitConfirmed(), HOLD_MS)];
+  }
+
+  private holdInSteps(): void {
+    this.holdTimers = HOLD_STEPS.map((step, i) =>
+      setTimeout(() => this.showStep(step, i + 1), (HOLD_MS / HOLD_STEPS.length) * (i + 1)),
+    );
+  }
+
+  private showStep(step: HoldStep, count: number): void {
+    this.holdStep.set(step);
+    this.holdProgressState.set(count / HOLD_STEPS.length);
+    if (count === HOLD_STEPS.length) this.emitConfirmed();
+  }
+
   private arm(): void {
     this.armedState.set(true);
     this.armTimer = setTimeout(() => this.clearTimers(), ARM_MS);
   }
 
   private clearTimers(): void {
+    this.cancelHold();
     if (this.armTimer !== null) clearTimeout(this.armTimer);
     this.armTimer = null;
     this.armedState.set(false);

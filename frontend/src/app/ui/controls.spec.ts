@@ -4,7 +4,7 @@ import { By } from '@angular/platform-browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Button } from './button';
-import { ARM_MS, ConfirmDialog, armedLabel } from './confirm-dialog';
+import { ARM_MS, ConfirmDialog, HOLD_MS, HOLD_STEPS, armedLabel } from './confirm-dialog';
 import { FilterBar, FilterChip, FilterChips } from './filter-bar';
 import { Checkbox, Select, TextInput } from './form-controls';
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
@@ -12,6 +12,7 @@ import { ControlRow, Drawer, Tab, TabBar } from './layout';
 import { EXIT_FALLBACK_MS } from './motion/exit';
 import { provideMotion } from './motion/motion.service';
 import { componentCss } from './testing/component-css';
+import { compileScssFile } from './testing/compile-scss';
 
 /* NG41 — input and layout.
  *
@@ -838,5 +839,159 @@ describe('ConfirmDialog requireHold: during the fade-out (v254 §2)', () => {
     vi.advanceTimersByTime(EXIT_FALLBACK_MS);
     expect(fixture.componentInstance.cancelled).toBe(1);
     expect(fixture.componentInstance.confirmed).toBe(0);
+  });
+});
+
+describe('ConfirmDialog requireHold: pointer hold (v254 §2)', () => {
+  let fixture: ComponentFixture<HoldHost>;
+  const root = () => fixture.nativeElement as HTMLElement;
+  const confirm = () => root().querySelector<HTMLButtonElement>('sb-confirm-dialog button.confirm')!;
+  const dialog = () =>
+    fixture.debugElement.query(By.directive(ConfirmDialog)).componentInstance as ConfirmDialog;
+  const pointer = (type: string, button = 0) => {
+    confirm().dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button }));
+    fixture.detectChanges();
+  };
+  const after = (ms: number) => {
+    vi.advanceTimersByTime(ms);
+    fixture.detectChanges();
+  };
+  function mount(animate: boolean): void {
+    installDialogPolyfill();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection(), provideMotion(animate)],
+    });
+    fixture = TestBed.createComponent(HoldHost);
+    fixture.detectChanges();
+  }
+  afterEach(() => vi.useRealTimers());
+
+  it('confirms a hold only once HOLD_MS has passed', () => {
+    mount(true);
+    pointer('pointerdown');
+    expect(confirm().classList).toContain('holding');
+    after(HOLD_MS - 1);
+    expect(fixture.componentInstance.confirmed).toBe(0);
+    after(1);
+    expect(fixture.componentInstance.confirmed).toBe(1);
+  });
+
+  it.each(['pointerup', 'pointercancel', 'pointerleave'])('cancels and empties on %s', (type) => {
+    mount(true);
+    pointer('pointerdown');
+    after(HOLD_MS / 2);
+    pointer(type);
+    expect(dialog().holdProgress()).toBe(0);
+    expect(confirm().classList).not.toContain('holding');
+    after(HOLD_MS);
+    expect(fixture.componentInstance.confirmed).toBe(0);
+  });
+
+  it('ignores a secondary button, a no-hold dialog and a working one', () => {
+    mount(true);
+    pointer('pointerdown', 2);
+    expect(confirm().classList).not.toContain('holding');
+    fixture.componentInstance.working.set(true);
+    fixture.detectChanges();
+    pointer('pointerdown');
+    expect(confirm().classList).not.toContain('holding');
+    fixture.componentInstance.working.set(false);
+    fixture.componentInstance.hold.set(false);
+    fixture.detectChanges();
+    pointer('pointerdown');
+    after(HOLD_MS);
+    expect(fixture.componentInstance.confirmed).toBe(0);
+  });
+
+  it('does not count the click that ends a completed hold', () => {
+    mount(true);
+    pointer('pointerdown');
+    after(HOLD_MS);
+    confirm().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    expect(fixture.componentInstance.confirmed).toBe(1);
+  });
+
+  it('fills a bar under full motion, with no stepped label', () => {
+    mount(true);
+    const fill = confirm().querySelector<HTMLElement>('span.hold-fill')!;
+    expect(fill.getAttribute('aria-hidden')).toBe('true');
+    expect(fill.style.getPropertyValue('--hold')).toBe('0');
+    pointer('pointerdown');
+    expect(dialog().holdProgress()).toBe(1);
+    expect(fill.style.getPropertyValue('--hold')).toBe('1');
+    expect(confirm().querySelector('span.hold-step')).toBeNull();
+    expect(confirm().textContent!.trim()).toBe('Restart');
+  });
+
+  it('steps the label 33%, 66%, done under reduced motion, then confirms', () => {
+    mount(false);
+    expect(confirm().querySelector('span.hold-fill')).toBeNull();
+    pointer('pointerdown');
+    const step = () => confirm().querySelector<HTMLElement>('span.hold-step');
+    after(HOLD_MS / 3);
+    expect(step()!.textContent!.trim()).toBe(HOLD_STEPS[0]);
+    expect(step()!.getAttribute('aria-hidden')).toBe('true');
+    expect(dialog().holdProgress()).toBeCloseTo(1 / 3);
+    after(HOLD_MS / 3);
+    expect(step()!.textContent!.trim()).toBe('66%');
+    expect(fixture.componentInstance.confirmed).toBe(0);
+    after(HOLD_MS / 3);
+    expect(fixture.componentInstance.confirmed).toBe(1);
+  });
+
+  it('never emits after the dialog closes mid-hold', () => {
+    mount(true);
+    pointer('pointerdown');
+    after(HOLD_MS / 2);
+    fixture.componentInstance.open.set(false);
+    fixture.detectChanges();
+    vi.advanceTimersByTime(1);
+    expect(vi.getTimerCount()).toBe(0);
+    after(HOLD_MS);
+    expect(fixture.componentInstance.confirmed).toBe(0);
+  });
+
+  it('emits nothing when destroyed mid-hold or while armed', () => {
+    mount(false);
+    pointer('pointerdown');
+    after(HOLD_MS / 3);
+    fixture.componentInstance.shown.set(false);
+    fixture.detectChanges();
+    vi.advanceTimersByTime(1);
+    expect(vi.getTimerCount()).toBe(0);
+    after(HOLD_MS);
+    expect(fixture.componentInstance.confirmed).toBe(0);
+
+    fixture.componentInstance.shown.set(true);
+    fixture.detectChanges();
+    confirm().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }));
+    fixture.detectChanges();
+    fixture.componentInstance.shown.set(false);
+    fixture.detectChanges();
+    vi.advanceTimersByTime(1);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(fixture.componentInstance.confirmed).toBe(0);
+  });
+
+  it('blocks the long-press menu on a hold button only', () => {
+    mount(true);
+    const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    confirm().dispatchEvent(menu);
+    expect(menu.defaultPrevented).toBe(true);
+    fixture.componentInstance.hold.set(false);
+    fixture.detectChanges();
+    const plain = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    confirm().dispatchEvent(plain);
+    expect(plain.defaultPrevented).toBe(false);
+  });
+
+  it('runs the fill over --dur-draw, which is HOLD_MS, and adds no reduced-motion block', () => {
+    const css = componentCss('app/ui/confirm-dialog.ts').replace(/\s+/g, ' ');
+    expect(HOLD_MS).toBe(1200);
+    expect(compileScssFile('styles/_tokens.scss')).toMatch(/--dur-draw: 1200ms/);
+    expect(css).toMatch(/\.hold-fill[^{]*\{[^}]*transform: scaleX\(var\(--hold, 0\)\)/);
+    expect(css).toMatch(/\.holding[^{]*\.hold-fill[^{]*\{[^}]*transition: transform var\(--dur-draw\) linear/);
+    expect(css).not.toContain('prefers-reduced-motion');
   });
 });

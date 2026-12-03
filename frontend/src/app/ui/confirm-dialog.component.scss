@@ -69,3 +69,26 @@ h2 {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+// v254 §2: the hold. The fill grows left to right over --dur-draw (1200ms
+// = HOLD_MS) while pressed and empties at once on release -- no transition
+// outside .holding. Reduced motion never renders it (a TS-stepped label
+// replaces it), so no second reduced-motion block exists.
+.confirm[data-hold] {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.hold-fill {
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  opacity: 0.22;
+  transform: scaleX(var(--hold, 0));
+  transform-origin: left center;
+  pointer-events: none;
+}
+.holding .hold-fill { @include transition-list(transform var(--dur-draw) linear); }
+.hold-step { margin-left: var(--space-6); font-variant-numeric: tabular-nums; }
