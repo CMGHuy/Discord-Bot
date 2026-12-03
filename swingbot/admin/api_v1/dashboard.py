@@ -31,6 +31,7 @@ taken that decision away from it.
 """
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 
 from flask import jsonify, request
@@ -38,6 +39,7 @@ from flask import jsonify, request
 from swingbot import config
 from swingbot.admin import dashboard as dash
 from swingbot.admin.queries import analytics_snapshot_read
+from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.planning.plan_engine import DEFAULT_EXPIRY_BARS
 from swingbot.core.tracking.performance import TradeLog, expand_realized_legs
 from swingbot.core.marketdata import fx_convert
@@ -48,6 +50,8 @@ from .auth import require_auth
 from .read_scope import read_scope
 from .closed_window import ClosedWindow, closed_in_window, parse_closed_window
 from .money import convert_amount
+
+log = logging.getLogger(__name__)
 
 
 def _equity_30d() -> dict:
@@ -122,39 +126,51 @@ def _closed_row_in_scope(row: dict, mode: str, window: ClosedWindow | None) -> b
     return mode == "all" or bool(row["today"])
 
 
-def _lifecycle_counts(mode: str, all_trades: list[dict],
+def _lifecycle_basis(all_trades: list[dict]) -> tuple[dict, list[dict]] | None:
+    """The plan counts and the Closed table's rows both lifecycle strips count, read once per
+    request (v250 V250-20: ``mode=all``/``range`` count a second, ``today`` strip from the same
+    reads). None when either read fails: this is the landing page, and one blank strip is better
+    than a 500 for the other nine figures."""
+    try:
+        from swingbot.admin.queries import plan_counts
+        from swingbot.core.planning.plan_store import PlanStore
+        from .trades import build_rows
+
+        return plan_counts(PlanStore().all()), build_rows(all_trades)
+    except Exception as exc:
+        swallowed(log, "ops.admin.dashboard.lifecycle_basis", exc, level=logging.DEBUG)
+        return None
+
+
+def _lifecycle_counts(mode: str, basis: tuple[dict, list[dict]] | None,
                       window: ClosedWindow | None = None) -> dict:
     """The five plan-lifecycle counts the Jinja dashboard's strip showed.
 
-    SR53. PENDING/ACTIVE/PARTIAL are all-time -- `_plan_rows` already counts
+    SR53. PENDING/ACTIVE/PARTIAL are all-time -- `queries.plan_counts` counts
     them that way, so those three are projected from it unchanged.
 
-    CLOSED/CANCELLED are NOT projected from `_plan_rows`: that function counts
+    CLOSED/CANCELLED are NOT projected from the plan counts: those count
     PLANS only, by `status_history`'s own timestamp, which is two different
     things from what the Dashboard's own Closed table (and the Trades
     collection behind it, `trades.build_rows`) shows -- a plan-only count
     misses legacy trades that never had a plan at all, and a `status_history`
     timestamp is a different clock than the trade's own `closed_at`
-    (`trades._terminal_at`). Both gaps make the strip's number disagree with
-    what clicking through to the table actually lists. So CLOSED/CANCELLED
-    are counted from `build_rows()` instead -- the exact same rows and the
-    exact same `today` flag the Closed table's own query uses -- which makes
-    the two structurally unable to disagree. `mode` selects between them the
+    (`trades._terminal_at`). So CLOSED/CANCELLED are counted from the Closed
+    table's rows instead -- the exact same rows and the exact same `today`
+    flag the Closed table's own query uses. `mode` selects between them the
     same way `today` is bound in trade-group.ts: 'all' counts every close
     ever, anything else counts only today's.
     v181: with a window, CLOSED/CANCELLED rows count when their terminal
     time falls inside it, using the same rule as the Closed table.
 
-    Returns an empty dict on failure rather than raising: this is the landing
-    page, and one degraded panel is better than a 500 for the other nine
-    figures.
+    ``basis`` is `_lifecycle_basis`'s reading; None (a failed read) gives an
+    empty dict, never a raise.
     """
+    if basis is None:
+        return {}
     try:
-        from swingbot.admin.queries import _plan_rows
-        from .trades import build_rows
-
-        counts = dict(_plan_rows()["counts"])
-        rows = build_rows(all_trades)
+        status_counts, rows = basis
+        counts = dict(status_counts)
         for status in ("CLOSED", "CANCELLED"):
             counts[status] = sum(
                 1 for r in rows
@@ -375,11 +391,12 @@ def live_overlay(mode: str, all_raw: list[dict], *, window: ClosedWindow | None 
     still_open = [t for t in all_raw if t.get("status") == "open"]
     main_open = [t for t in still_open if is_main(t)]
     keep = _keep(mode, window)
+    basis = _lifecycle_basis(all_raw)
     overlay = {
         "account_balance": account_cfg.get("balance"), **open_figures, **_risk_figures(all_raw),
         "equity_30d": _equity_30d(),
         "position_premium": dash.build_sizing_note(account_cfg),
-        "lifecycle": _lifecycle_counts(mode, all_raw, window),
+        "lifecycle": _lifecycle_counts(mode, basis, window),
         "default_expiry_bars": DEFAULT_EXPIRY_BARS,
         "scope": _scope_echo(mode, window),
         "_open_missing": open_missing,
@@ -389,7 +406,7 @@ def live_overlay(mode: str, all_raw: list[dict], *, window: ClosedWindow | None 
     }
     if mode in _TODAY_BLOCK_MODES:
         overlay["_legs"]["today_main"] = dl.leg_records(main_open, dl.mode_keep("today", dl.berlin_date()))
-        overlay["_today_lifecycle"] = _lifecycle_counts("today", all_raw)
+        overlay["_today_lifecycle"] = _lifecycle_counts("today", basis)
     return overlay
 
 
