@@ -30,15 +30,23 @@
 }
 .drawer::backdrop {
   background: var(--scrim);
+  // v254 §3 (D6): the lighter dim goes with the blur _motion.scss adds under
+  // the same two conditions; reduced transparency keeps the plain dim.
+  @include fine-pointer {
+    @include supports-backdrop-blur {
+      background: var(--scrim-blur);
+    }
+  }
+  @include reduced-transparency {
+    background: var(--scrim);
+  }
 }
-/* elev-overlay's border-radius and 4-sided border assume a panel that
- * floats clear of the viewport on every edge. This one doesn't -- right,
- * top and bottom sit flush against the screen, so rounding those corners
- * would curve them away from the actual corners and show the scrim
- * through the gap. Only the left edge is a real boundary against the
- * page behind it, so that is the only side that keeps a border. */
+// Right, top and bottom sit flush against the screen, so they keep no border;
+// the left edge is the open one, against the page behind it, so it keeps the
+// hairline and -- v254 §3, "--panel-radius on their open edges" -- its two
+// corners take the panel radius, as the phone sheet's top corners do.
 .drawer.elev-overlay {
-  border-radius: 0;
+  border-radius: var(--panel-radius) 0 0 var(--panel-radius);
   border-width: 0 0 0 1px;
 }
 

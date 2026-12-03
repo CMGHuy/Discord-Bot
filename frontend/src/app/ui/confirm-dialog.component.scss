@@ -1,3 +1,5 @@
+@use 'sb' as *;
+
 /* v89: a closed dialog is display:none, but this host element is not,
    so in a grid parent it became a zero-height item that added a second gap. */
 :host {
@@ -10,6 +12,16 @@ dialog {
 }
 dialog::backdrop {
   background: var(--scrim);
+  // v254 §3 (D6): the lighter dim goes with the blur _motion.scss adds under
+  // the same two conditions; reduced transparency keeps the plain dim.
+  @include fine-pointer {
+    @include supports-backdrop-blur {
+      background: var(--scrim-blur);
+    }
+  }
+  @include reduced-transparency {
+    background: var(--scrim);
+  }
 }
 
 /* Structural only -- exists so sbFocusTrap has one element to own, not

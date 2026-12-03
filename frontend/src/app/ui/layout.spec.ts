@@ -955,3 +955,24 @@ describe('isStepKeyTarget (spec v254 §1.2, index Handoff 12)', () => {
     outer.remove();
   });
 });
+
+describe('sb-drawer overlay shape (v254 §3)', () => {
+  const DRAWER = componentCss('app/ui/layout.ts', 'sb-drawer');
+  /** A top-level rule's body (column 0 in Sass's expanded output), never one nested in @media. */
+  const topLevel = (selector: string) => {
+    const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return DRAWER.match(new RegExp(`^${esc} \\{([^}]*)\\}`, 'm'))?.[1].replace(/\s+/g, ' ').trim() ?? '';
+  };
+
+  it('rounds the side drawer on its open (left) edge only, from 640px', () => {
+    expect(topLevel('.drawer.elev-overlay')).toBe(
+      'border-radius: var(--panel-radius) 0 0 var(--panel-radius); border-width: 0 0 0 1px;',
+    );
+  });
+
+  it('keeps the phone sheet rounded on its open (top) edge', () => {
+    expect(DRAWER.replace(/\s+/g, ' ')).toContain(
+      '.drawer.elev-overlay { border-radius: var(--panel-radius) var(--panel-radius) 0 0; border-width: 1px 0 0; }',
+    );
+  });
+});
