@@ -331,6 +331,10 @@ describe('Async refresh in place (v253 §3)', () => {
     expect(css).not.toMatch(/stale-badge|color-mix\(/);
   });
 
+  it('lets clicks through the floating refresh chip to the header controls under it (source text)', () => {
+    expect(ruleBody(componentCss('app/ui/async.ts'), '.refresh-chip')).toContain('pointer-events: none;');
+  });
+
   it('takes the stale chip into the flow, so it never covers the Retry bar under it (source text)', () => {
     const stale = ruleBody(componentCss('app/ui/async.ts'), '.refresh-chip.stale');
     expect(stale).toContain('position: static;');

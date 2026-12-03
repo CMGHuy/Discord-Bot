@@ -138,7 +138,7 @@
 
 /* v253 §3: price time; top-right from 640px, own line on phone and whenever stale (the Retry bar owns that corner). */
 .refresh-chip {
-  position: absolute; top: 0; right: 0; z-index: 1;
+  position: absolute; top: 0; right: 0; z-index: 1; pointer-events: none;
   display: inline-flex; align-items: center; gap: var(--space-4);
   margin: 0; padding: var(--space-4) var(--space-6); border-radius: var(--chip-radius);
   background: var(--surface-raised); color: var(--text-secondary);
