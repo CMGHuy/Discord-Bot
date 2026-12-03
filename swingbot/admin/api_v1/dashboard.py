@@ -134,9 +134,9 @@ def _lifecycle_basis(all_trades: list[dict]) -> tuple[dict, list[dict]] | None:
     try:
         from swingbot.admin.queries import plan_counts
         from swingbot.core.planning.plan_store import PlanStore
-        from .trades import build_rows
+        from .trades import lifecycle_marks
 
-        return plan_counts(PlanStore().all()), build_rows(all_trades)
+        return plan_counts(PlanStore().all()), lifecycle_marks(all_trades)
     except Exception as exc:
         swallowed(log, "ops.admin.dashboard.lifecycle_basis", exc, level=logging.DEBUG)
         return None
@@ -156,10 +156,12 @@ def _lifecycle_counts(mode: str, basis: tuple[dict, list[dict]] | None,
     misses legacy trades that never had a plan at all, and a `status_history`
     timestamp is a different clock than the trade's own `closed_at`
     (`trades._terminal_at`). So CLOSED/CANCELLED are counted from the Closed
-    table's rows instead -- the exact same rows and the exact same `today`
-    flag the Closed table's own query uses. `mode` selects between them the
-    same way `today` is bound in trade-group.ts: 'all' counts every close
-    ever, anything else counts only today's.
+    table's rows instead -- `trades.lifecycle_marks`, each row's status,
+    closed_at and `today` flag through the same join and helpers as
+    `build_rows` (v250 V250-21; test_lifecycle_marks.py pins them equal).
+    `mode` selects between them the same way `today` is bound in
+    trade-group.ts: 'all' counts every close ever, anything else counts only
+    today's.
     v181: with a window, CLOSED/CANCELLED rows count when their terminal
     time falls inside it, using the same rule as the Closed table.
 
