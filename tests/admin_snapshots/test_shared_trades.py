@@ -4,6 +4,9 @@ read after the build's `before` fingerprints and before any load."""
 from __future__ import annotations
 
 import contextlib
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
@@ -67,6 +70,14 @@ def _doc(res) -> dict:
 def _a_trade_id() -> str:
     with engine.get_engine().connect() as conn:
         return conn.execute(sa.text("SELECT trade_id FROM trades ORDER BY id LIMIT 1")).scalar_one()
+
+
+def test_the_module_default_leaves_sharing_off():
+    """A fresh interpreter: in this process the fixtures have already reset the switch."""
+    probe = ("import swingbot.core.analytics.prebuilt_views as pv; "
+             "raise SystemExit(0 if pv.sharing_trades() is False else 1)")
+    root = Path(__file__).resolve().parents[2]
+    assert subprocess.run([sys.executable, "-c", probe], cwd=root, timeout=120).returncode == 0
 
 
 def test_sharing_is_off_until_the_refresher_turns_it_on(book, trade_loads):
