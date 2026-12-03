@@ -1090,6 +1090,34 @@ describe('sb-drawer stepper (spec v254 §1.1)', () => {
     expect(counts()).toEqual([0, 0]);
   });
 
+  it.each([
+    ['step-next', 'step-prev', { hasPrev: true, hasNext: false }, 'ArrowLeft', [1, 1]],
+    ['step-prev', 'step-next', { hasPrev: false, hasNext: true }, 'ArrowRight', [1, 1]],
+  ] as const)('moves focus off %s when it reaches its end, so the opposite arrow still steps', (used, other, end, arrow, expected) => {
+    const button = q<HTMLButtonElement>(`button.${used}`)!;
+    button.focus();
+    button.click();
+    fixture.componentInstance.stepper.set(end);
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(q(`button.${other}`));
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: arrow, bubbles: true, cancelable: true }));
+    expect(counts()).toEqual(expected);
+  });
+
+  it('falls back to Close when both directions run out under the focused button', () => {
+    q<HTMLButtonElement>('button.step-next')!.focus();
+    fixture.componentInstance.stepper.set({ hasPrev: false, hasNext: false });
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(q('sb-drawer button.close'));
+  });
+
+  it('leaves focus where it is when the focused element is not a disabled step', () => {
+    q<HTMLInputElement>('.field')!.focus();
+    fixture.componentInstance.stepper.set({ hasPrev: false, hasNext: false });
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(q('.field'));
+  });
+
   it('ignores arrow keys from a form field (isStepKeyTarget)', () => {
     expect(key('.field', 'ArrowLeft').defaultPrevented).toBe(false);
     expect(key('.field', 'ArrowRight').defaultPrevented).toBe(false);
