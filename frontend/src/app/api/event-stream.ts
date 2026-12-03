@@ -1,4 +1,4 @@
-import { Injectable, Signal, WritableSignal, signal } from '@angular/core';
+import { DestroyRef, Injectable, Signal, WritableSignal, inject, signal } from '@angular/core';
 import { Subject } from 'rxjs';
 
 import { ScanEventProgress } from './models';
@@ -132,6 +132,11 @@ export class EventStream {
   private failures: number[] = [];
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private recoveryTimer: ReturnType<typeof setInterval> | null = null;
+
+  constructor() {
+    // The timers and document listeners must not outlive the injector that owns them.
+    inject(DestroyRef).onDestroy(() => this.disconnect());
+  }
 
   /**
    * A counter that increases every time `name` is raised.
