@@ -29,7 +29,7 @@ export function toastTargetLink(target: ToastTarget): { commands: unknown[]; que
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon],
   template: `
-    <div class="host" [class.dragging]="overlay.sheetDragging()">
+    <div class="host" [class.dragging]="overlay.sheetDragging()" [class.expanded]="toasts.expanded()">
       @for (toast of toasts.visible(); track toast.id) {
         @let meta = META[toast.kind];
         <!-- v168 §3a: pops in, fades out before leaving the DOM. The classes

@@ -8,6 +8,10 @@
   flex-direction: column;
   gap: var(--space-8);
   z-index: 10;
+}
+/* Only the opened stack scrolls: a scroller clips what paints outside it,
+   the toasts' overlay shadow included. */
+.host.expanded {
   max-height: calc(100dvh - 2 * var(--space-20));
   overflow-y: auto;
 }
@@ -32,6 +36,7 @@
 }
 .toast-body {
   flex: 1;
+  min-width: 0;
   display: grid;
   grid-template-columns: auto 1fr;
   gap: var(--space-4) var(--space-8);
@@ -48,6 +53,7 @@
 }
 .toast-message {
   grid-column: 1 / -1;
+  overflow-wrap: anywhere;
 }
 .toast-dismiss {
   min-width: var(--control-h);
@@ -88,6 +94,8 @@
 .toast-dismiss:focus-visible,
 .toast-more:focus-visible {
   @include focus-ring;
+  /* Inset: .toast and the expanded stack both clip an outer ring. */
+  outline-offset: -2px;
 }
 .toast-more {
   flex-shrink: 0;
@@ -104,6 +112,9 @@
     left: var(--space-12);
     right: var(--space-12);
     bottom: auto;
+  }
+  .host.expanded {
+    max-height: calc(100dvh - env(safe-area-inset-top) - 2 * var(--space-12));
   }
   .toast {
     max-width: none;

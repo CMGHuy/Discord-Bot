@@ -139,6 +139,38 @@ describe('ToastHost (spec v254 §4)', () => {
     expect(el.querySelector('.host')!.classList).toContain('dragging');
   });
 
+  it('rings every toast button inside its own box, where no clipping parent can cut it', () => {
+    const css = componentCss('app/shell/toast-host.ts').replace(/\s+/g, ' ');
+    expect(css).toMatch(
+      /\.toast-body:focus-visible, \.toast-dismiss:focus-visible, \.toast-more:focus-visible \{[^}]*outline-offset: -2px; \}/,
+    );
+  });
+
+  it('scrolls the stack only when expanded, so the collapsed one never clips a shadow', async () => {
+    const { el, toasts, render } = mount();
+    for (let i = 1; i <= 6; i++) toasts.show(`t${i}`, 'stop');
+    await render();
+    const host = el.querySelector('.host')!;
+    expect(host.classList).not.toContain('expanded');
+    el.querySelector<HTMLButtonElement>('button.toast-more')!.click();
+    await render();
+    expect(host.classList).toContain('expanded');
+
+    const css = componentCss('app/shell/toast-host.ts').replace(/\s+/g, ' ');
+    expect(css).not.toMatch(/\.host \{[^}]*(overflow|max-height)/);
+    expect(css).toMatch(/\.host\.expanded \{[^}]*max-height: calc\(100dvh - 2 \* var\(--space-20\)\);[^}]*overflow-y: auto/);
+    const phone = css.slice(css.indexOf('@media (max-width: 639px)'));
+    expect(phone).toMatch(
+      /\.host\.expanded \{[^}]*max-height: calc\(100dvh - env\(safe-area-inset-top\) - 2 \* var\(--space-12\)\)/,
+    );
+  });
+
+  it('wraps a long unbroken token instead of pushing the dismiss button out', () => {
+    const css = componentCss('app/shell/toast-host.ts').replace(/\s+/g, ' ');
+    expect(css).toMatch(/\.toast-body \{[^}]*min-width: 0;/);
+    expect(css).toMatch(/\.toast-message \{[^}]*overflow-wrap: anywhere;/);
+  });
+
   it('sits bottom-right from 640, at the top under the safe area on a phone, hidden while a sheet drags', () => {
     const css = componentCss('app/shell/toast-host.ts').replace(/\s+/g, ' ');
     expect(css).toMatch(/\.host \{[^}]*right: var\(--space-20\);[^}]*bottom: var\(--space-20\)/);
