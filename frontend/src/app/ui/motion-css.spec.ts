@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { ATTENTION_KINDS } from './attention/attention';
-import { allSources, allStyleSources } from './testing/all-sources';
+import { allSources, allStyleSources, stripComments } from './testing/all-sources';
 import { compileScssFile } from './testing/compile-scss';
 import { reducedMotionBlock, styleRules } from './testing/style-rules';
 
@@ -16,7 +16,7 @@ import { reducedMotionBlock, styleRules } from './testing/style-rules';
  */
 const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
 const uncomment = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
-const MOTION = uncomment(read('src/styles/_motion.scss'));
+const MOTION = uncomment(read('src/styles/_motion.scss')).replace(/^@use\s[^;]+;\s*$/gm, '');
 const STYLES = uncomment(read('src/styles.scss'));
 
 /** The body of the block whose `{` is the first one at or after `from`, braces matched. */
@@ -187,10 +187,12 @@ describe('the motion classes (v168 §3)', () => {
     expect(bodiesFor(phone, 'sb-drawer dialog.sb-drawer-out')).toEqual(['animation-name: sb-sheet-out;']);
   });
 
-  it('fades and blurs the dialog backdrops in (#7)', () => {
+  it('fades the dialog backdrops in and leaves the blur to the pointer rules (#7, v254 §3)', () => {
     for (const host of ['sb-drawer', 'sb-confirm-dialog']) {
       expect(bodiesFor(MOTION, `${host} dialog[open]::backdrop`)).toEqual([
-        'backdrop-filter: blur(2px); animation: sb-fade-in 200ms var(--ease-out) backwards;',
+        'animation: sb-fade-in 200ms var(--ease-out) backwards;',
+        'backdrop-filter: blur(6px);',
+        'backdrop-filter: none;',
       ]);
     }
   });
@@ -361,5 +363,36 @@ describe('attention cues and the named exceptions (v253 §2.3)', () => {
     const unknown = allSources().flatMap(({ name, source }) =>
       templateKinds(source).filter((kind) => !(ATTENTION_KINDS as readonly string[]).includes(kind)).map((kind) => `${name}: ${kind}`));
     expect(unknown).toEqual([]);
+  });
+});
+
+describe('v254 §3 (D6): the backdrop blurs on a fine pointer only', () => {
+  const LIST = 'sb-drawer dialog[open]::backdrop, sb-confirm-dialog dialog[open]::backdrop';
+  const COMPILED = compileScssFile('styles/_motion.scss').replace(/\s+/g, ' ');
+  const FINE = `@media (pointer: fine) { @supports (backdrop-filter: blur(1px)) { ${LIST} { backdrop-filter: blur(6px); } } }`;
+  const REDUCED = `@media (prefers-reduced-transparency: reduce) { ${LIST} { backdrop-filter: none; } }`;
+
+  it('blurs 6px under a fine pointer where backdrop-filter is supported', () => {
+    expect(COMPILED).toContain(FINE);
+  });
+
+  it('drops the blur under prefers-reduced-transparency, after the fine-pointer rule so it wins', () => {
+    expect(COMPILED).toContain(REDUCED);
+    expect(COMPILED.indexOf(REDUCED)).toBeGreaterThan(COMPILED.indexOf(FINE));
+  });
+
+  it('declares no other backdrop-filter: touch and unsupported browsers get no blur', () => {
+    expect(COMPILED.match(/\{ backdrop-filter: [^;]+;/g)).toEqual([
+      '{ backdrop-filter: blur(6px);',
+      '{ backdrop-filter: none;',
+    ]);
+    expect(COMPILED).not.toContain('blur(2px)');
+  });
+
+  it('is the only file under src/ that declares backdrop-filter (tool drawers inherit it)', () => {
+    const holders = allStyleSources()
+      .filter(({ source }) => /^\s*backdrop-filter\s*:/m.test(stripComments(source)))
+      .map(({ name }) => name);
+    expect(holders).toEqual(['styles/_motion.scss']);
   });
 });
