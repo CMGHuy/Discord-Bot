@@ -30,6 +30,7 @@ describe('PanelHeader titleTip', () => {
     const title = el.querySelector('h2')!;
     expect(title.classList).toContain('tip');
     expect(title.getAttribute('tabindex')).toBe('0');
+    expect(title.classList).toContain('sb-hit'); // the title is the tap target: 44px on touch (v253 audit)
     expect(el.querySelector('sb-hint button')).toBeNull();
     expect(el.querySelector('[role="tooltip"]')!.textContent).toContain('Share of fills.');
   });
@@ -38,6 +39,7 @@ describe('PanelHeader titleTip', () => {
     const el = render({ title: 'Funnel', hint: 'Share of fills.' });
     expect(el.querySelector('sb-hint button')).not.toBeNull();
     expect(el.querySelector('h2')!.getAttribute('tabindex')).toBeNull();
+    expect(el.querySelector('h2')!.classList).not.toContain('sb-hit');
   });
 
   it('draws no tip and no tabstop on a titleTip header without a hint', () => {

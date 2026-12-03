@@ -5,8 +5,8 @@ import { Component, provideZonelessChangeDetection } from '@angular/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { FreshRequestService } from '../api/fresh-request.service';
-import { asyncInputs, Async, BAR_WIDTHS, barWidth, skeletonGrid, type AsyncEmptyReason, type SkeletonShape } from './async';
-import { componentCss } from './testing/component-css';
+import { asyncInputs, Async, priceClock, BAR_WIDTHS, barWidth, skeletonGrid, skeletonSize, type AsyncEmptyReason, type SkeletonShape, type SkeletonSize } from './async';
+import { componentCss, ruleBody } from './testing/component-css';
 
 @Component({
   imports: [Async],
@@ -17,10 +17,9 @@ import { componentCss } from './testing/component-css';
       [empty]="empty"
       [emptyReason]="reason"
       [emptyTitle]="'No closed trades'"
-      [staleAsOf]="staleAsOf"
-      [skeletonRows]="3"
-      [skeletonCols]="cols"
+      [refreshing]="refreshing" [stale]="stale" [asOf]="asOf"
       [shape]="shape"
+      [size]="size ?? { rows: 3, cols: cols }"
       [announce]="announce"
       (retry)="retried = retried + 1; onRetried()"
     >
@@ -33,12 +32,15 @@ class Host {
   error: string | null = null;
   empty = false;
   reason: AsyncEmptyReason = 'no-data-yet';
-  staleAsOf: string | null = null;
+  refreshing = false;
+  stale = false;
+  asOf: string | null = null;
   announce: string | null = null;
   retried = 0;
   onRetried: () => void = () => undefined;
   shape: SkeletonShape = 'table';
   cols = 2;
+  size: SkeletonSize | null = null;
 }
 
 function render(patch: Partial<Host> = {}) {
@@ -85,12 +87,6 @@ describe('Async', () => {
       .toContain('Result: 0');
   });
 
-  it('dims the content and names the time when the data is stale', () => {
-    const { el } = render({ staleAsOf: '15:42' });
-    expect(el.querySelector('.content')).toBeTruthy();
-    expect(el.querySelector('.stale-badge')!.textContent).toContain('as of 15:42');
-  });
-
   it('prefers error over loading, and loading over empty', () => {
     const { el } = render({ error: 'boom', loading: true, empty: true });
     expect(el.textContent).toContain('boom');
@@ -121,7 +117,7 @@ describe('Async skeleton shapes (v168 #4)', () => {
 
   const cells = (row: Element) => [...row.querySelectorAll('.skeleton-cell')];
 
-  it('defaults to the table shape it always had', () => {
+  it('draws the table shape as rows of cells', () => {
     const { el } = render({ loading: true });
     const skeleton = el.querySelector('.skeleton')!;
     expect(skeleton.classList).toContain('shape-table');
@@ -194,16 +190,16 @@ describe('Async skeleton shapes (v168 #4)', () => {
   });
 
   it('draws tiles as label and value bars on the strip grid', () => {
-    const { el } = render({ loading: true, shape: 'tiles', cols: 2 });
+    const { el } = render({ loading: true, shape: 'tiles', size: { n: 6 } });
     const skeleton = el.querySelector('.skeleton')!;
     expect(skeleton.classList).toContain('shape-tiles');
     expect(skeleton.getAttribute('aria-hidden')).toBe('true');
     expect(el.querySelector('.skeleton-row')).toBeNull();
     const grid = skeleton.querySelector(':scope > .sb-strip-grid') as HTMLElement;
     expect(grid.classList).toContain('sb-strip-fixed');
-    expect(grid.style.getPropertyValue('--strip-cols')).toBe('2');
+    expect(grid.style.getPropertyValue('--strip-cols')).toBe('6');
     const tiles = [...grid.querySelectorAll(':scope > .skeleton-tile')];
-    expect(tiles.length).toBe(6); // skeletonRows 3 x skeletonCols 2
+    expect(tiles.length).toBe(6); // size.n
     for (const tile of tiles) {
       expect([...tile.children].map((bar) => bar.className)).toEqual(['skeleton-bar label', 'skeleton-bar value']);
     }
@@ -216,7 +212,6 @@ describe('Async skeleton shapes (v168 #4)', () => {
   });
 
   it('keeps each cell a table row tall and moves the paint onto a thin bar (source text)', () => {
-    const source = readFileSync(join(process.cwd(), 'src/app/ui/async.ts'), 'utf8');
     const sourceCss = componentCss('app/ui/async.ts');
     const cell = sourceCss.match(/\.skeleton-cell\s*\{[^}]*\}/)![0];
     expect(cell).toContain('height: var(--control-h);');
@@ -225,40 +220,35 @@ describe('Async skeleton shapes (v168 #4)', () => {
     const bar = sourceCss.match(/\.skeleton-cell::before,\s*\.skeleton-bar\s*\{[^}]*\}/)![0];
     expect(bar).toContain('height: 8px;');
     expect(bar).toContain('border-radius: var(--radius-sm);');
-    expect(bar).toContain('animation: sb-skeleton-pulse calc(1800ms * var(--motion-scale)) ease-in-out infinite;');
+    expect(bar).toContain('animation: sb-shimmer 1.4s linear infinite;');
+    expect(bar).toContain('background-size: 200% 100%;');
+    expect(bar).toContain('background-image: linear-gradient(90deg, transparent 35%, var(--text-muted) 50%, transparent 65%);');
     expect(sourceCss.match(/\.skeleton-cell::before\s*\{[^}]*\}/)![0]).toContain('width: var(--bar-w, 60%);');
     expect(sourceCss.match(/\.skeleton-bar\.label\s*\{[^}]*\}/)![0]).toContain('width: 35%;');
     expect(sourceCss.match(/\.skeleton-bar\.value\s*\{[^}]*\}/)![0]).toContain('width: 60%;');
-    expect(`${source}\n${sourceCss}`).not.toContain('sb-shimmer');
-    expect(`${source}\n${sourceCss}`).not.toContain('sb-pulse-soft');
+    expect(sourceCss).not.toContain('sb-skeleton-pulse');
+    expect(sourceCss).not.toContain('sb-pulse-soft');
   });
 });
 
-const at = () => new Date('2026-08-23T15:42:00');
-
 describe('asyncInputs', () => {
-  const src = (data: unknown, loading: boolean, error: string | null) => ({
-    data: () => data as never,
-    loading: () => loading,
-    error: () => error,
-  });
-  const opts = { isEmpty: (d: unknown[]) => d.length === 0, now: at };
+  const src = (data: unknown, loading: boolean, error: string | null) =>
+    ({ data: () => data as never, loading: () => loading, error: () => error });
+  const opts = { isEmpty: (d: unknown[]) => d.length === 0 };
+  const pricedAt = new Date(2026, 7, 23, 9, 5, 7).toISOString();
+  const priced = { ...opts, priceTime: () => pricedAt };
+  const none = { loading: false, error: null, empty: false, refreshing: false, stale: false, asOf: null };
 
-  it('reports a first-load failure as an error', () => {
-    expect(asyncInputs(src(null, false, 'boom'), opts))
-      .toEqual({ loading: false, error: 'boom', empty: false, staleAsOf: null });
-  });
-
-  it('demotes a refetch failure to stale so the numbers stay on screen', () => {
-    expect(asyncInputs(src([1], false, 'boom'), opts))
-      .toEqual({ loading: false, error: null, empty: false, staleAsOf: '15:42' });
+  it('reports a first-load failure as an error, a refetch failure as stale', () => {
+    expect(asyncInputs(src(null, false, 'boom'), opts)).toEqual({ ...none, error: 'boom' });
+    expect(asyncInputs(src([1], false, 'boom'), opts)).toEqual({ ...none, stale: true });
   });
 
-  it('reports loading only while there is nothing to show', () => {
-    expect(asyncInputs(src(null, true, null), opts).loading).toBe(true);
-    // A background refresh over existing data is not a loading state: the
-    // skeleton would blank a screen the reader is already reading.
-    expect(asyncInputs(src([1], true, null), opts).loading).toBe(false);
+  it('reports loading while nothing is shown, refreshing once something is', () => {
+    expect(asyncInputs(src(null, true, null), opts)).toEqual({ ...none, loading: true });
+    // A background refresh must not blank a screen the reader is reading.
+    expect(asyncInputs(src([1], true, null), opts)).toEqual({ ...none, refreshing: true });
+    expect(asyncInputs(src([1], true, 'boom'), opts)).toEqual({ ...none, refreshing: true, stale: true });
   });
 
   it('reports empty only once data has actually arrived', () => {
@@ -266,6 +256,94 @@ describe('asyncInputs', () => {
     expect(asyncInputs(src([], false, null), opts).empty).toBe(true);
   });
 
+  it('names the payload price time; none without priceTime, a null one or data', () => {
+    expect(asyncInputs(src([1], true, null), priced).asOf).toBe('09:05:07');
+    expect(asyncInputs(src([1], false, 'boom'), priced).asOf).toBe('09:05:07');
+    expect(asyncInputs(src([1], true, null), opts).asOf).toBeNull();
+    expect(asyncInputs(src([1], true, null), { ...opts, priceTime: () => null }).asOf).toBeNull();
+    let asked = false;
+    asyncInputs(src(null, true, null), { ...opts, priceTime: () => { asked = true; return pricedAt; } });
+    expect(asked).toBe(false);
+  });
+
+});
+
+describe('priceClock (v253 §3)', () => {
+  it('reads an ISO instant as local zero-padded HH:MM:SS; null for null, empty, junk', () => {
+    expect(priceClock(new Date(2026, 0, 2, 3, 4, 5).toISOString())).toBe('03:04:05');
+    expect(priceClock(new Date(2026, 10, 27, 23, 59, 59).toISOString())).toBe('23:59:59');
+    for (const bad of [null, '', 'not a time']) expect(priceClock(bad)).toBeNull();
+  });
+});
+
+describe('Async refresh in place (v253 §3)', () => {
+  beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
+  const chip = (el: HTMLElement) => el.querySelector('.refresh-chip');
+  const text = (el: HTMLElement) => el.querySelector('.refresh-chip .refresh-text')?.textContent?.trim();
+  const spin = (el: HTMLElement) => el.querySelector('.refresh-chip sb-spinner');
+
+  it('keeps the data and shows a hidden 12px spinner with the price time while refreshing', () => {
+    const { el } = render({ refreshing: true, asOf: '14:32:05' });
+    expect(el.querySelector('.content')).not.toBeNull();
+    expect(el.querySelector('.skeleton, sb-load-bar, .retry-bar')).toBeNull();
+    expect(text(el)).toBe('as of 14:32:05');
+    expect(chip(el)!.classList.contains('stale')).toBe(false);
+    expect(spin(el)!.getAttribute('aria-hidden')).toBe('true');
+    expect(el.querySelector('sb-async')!.getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('reads "updating" / "not updated" with no price time; no chip once settled', () => {
+    expect(text(render({ refreshing: true }).el)).toBe('updating');
+    expect(text(render({ stale: true }).el)).toBe('not updated');
+    const settled = render({ asOf: '14:32:05' }).el;
+    expect(chip(settled)).toBeNull();
+    expect(settled.querySelector('sb-async')!.getAttribute('aria-busy')).toBeNull();
+  });
+
+  it('keeps the data dimmed after a failed refresh, turns the chip amber and offers Retry', () => {
+    const { f, el } = render({ stale: true, asOf: '14:32:05' });
+    expect(el.querySelector('.content.stale')).not.toBeNull();
+    expect(chip(el)!.classList.contains('stale')).toBe(true);
+    expect(text(el)).toBe('as of 14:32:05');
+    expect(spin(el)).toBeNull();
+    const bar = el.querySelector('.retry-bar')!;
+    expect(bar.getAttribute('role')).toBe('alert');
+    expect(bar.textContent).toContain('Refresh failed');
+    bar.querySelector<HTMLButtonElement>('.retry')!.click();
+    expect(f.componentInstance.retried).toBe(1);
+    expect(spin(render({ stale: true, refreshing: true }).el)).not.toBeNull();
+  });
+
+  it('leaves the first load, the empty state and the error state alone', () => {
+    expect(chip(render({ loading: true, refreshing: true }).el)).toBeNull();
+    expect(chip(render({ empty: true, refreshing: true }).el)).toBeNull();
+    const failed = render({ error: 'boom', stale: true }).el;
+    expect(failed.querySelector('.failed')).not.toBeNull();
+    expect(failed.querySelector('.retry-bar, .content')).toBeNull();
+  });
+
+  it('places the chip top-right from 640px and on its own line on phone (source text)', () => {
+    const css = componentCss('app/ui/async.ts');
+    expect(ruleBody(css, '.refresh-chip')).toMatch(/position: absolute;[\s\S]*right: 0;[\s\S]*--spinner-size: 12px;/);
+    expect(css.slice(css.indexOf('@media (max-width: 639px)'))).toMatch(/\.refresh-chip\s*\{[^}]*position: static;/);
+    expect(ruleBody(css, '.refresh-chip.stale')).toContain('color: var(--warn);');
+    expect(ruleBody(css, '.retry-bar .retry')).toContain('min-height: max(var(--control-h), var(--hit-min));');
+    expect(css).not.toMatch(/stale-badge|color-mix\(/);
+  });
+
+  it('lets clicks through the floating refresh chip to the header controls under it (source text)', () => {
+    expect(ruleBody(componentCss('app/ui/async.ts'), '.refresh-chip')).toContain('pointer-events: none;');
+  });
+
+  it('takes the stale chip into the flow, so it never covers the Retry bar under it (source text)', () => {
+    const stale = ruleBody(componentCss('app/ui/async.ts'), '.refresh-chip.stale');
+    expect(stale).toContain('position: static;');
+    expect(stale).toContain('width: fit-content;');
+    expect(stale).toContain('margin-bottom: var(--space-6);');
+  });
+});
+
+describe('asyncInputs retry', () => {
   it('emits Retry inside markFresh, so the reload it triggers is fresh (v171 D2)', () => {
     const fresh = TestBed.inject(FreshRequestService);
     const { f, el } = render({ error: 'The admin could not be reached.' });
@@ -322,11 +400,93 @@ describe('one empty, loading and error style (v195 Phase 2)', () => {
 
   it('paints skeleton bars in the strong rule colour and mixes none', () => {
     const bar = ASYNC_STYLES.match(/\.skeleton-cell::before,\s*\.skeleton-bar\s*\{[^}]*\}/)![0];
-    expect(bar).toContain('background: var(--border-strong);');
+    expect(bar).toContain('background-color: var(--border-strong);');
     expect(ASYNC_STYLES).not.toContain('color-mix(');
   });
 
   it('pads a tiles skeleton like the KPI cell it stands in for (V195-11)', () => {
     expect(ruleIn(ASYNC_STYLES, '.skeleton-tile')).toContain('padding: var(--space-10) var(--panel-pad);');
+  });
+});
+
+describe('skeletonSize (v253 §3)', () => {
+  it('defaults to 6 rows of 4 cells, and 4 tiles', () => {
+    expect(skeletonSize('table', {})).toEqual({ rows: 6, cols: 4, n: 4 });
+    expect(skeletonSize('tiles', {})).toEqual({ rows: 1, cols: 4, n: 4 });
+  });
+
+  it('keeps a table at the size it is given', () => {
+    expect(skeletonSize('table', { rows: 3, cols: 7 })).toEqual({ rows: 3, cols: 7, n: 4 });
+  });
+
+  it('normalises each shape to what it draws', () => {
+    expect(skeletonSize('panel', { rows: 5, cols: 9 })).toEqual({ rows: 5, cols: 1, n: 4 });
+    expect(skeletonSize('figure', { rows: 9, cols: 9 })).toEqual({ rows: 2, cols: 1, n: 4 });
+    expect(skeletonSize('tiles', { rows: 3, cols: 2, n: 7 })).toEqual({ rows: 1, cols: 7, n: 7 });
+  });
+
+  it('falls back on zero, negative, fractional-below-one and non-finite values', () => {
+    expect(skeletonSize('table', { rows: 0, cols: -2, n: Number.NaN })).toEqual({ rows: 6, cols: 4, n: 4 });
+    expect(skeletonSize('table', { rows: 0.5, cols: Number.POSITIVE_INFINITY })).toEqual({ rows: 6, cols: 4, n: 4 });
+  });
+
+  it('floors a fractional size', () => {
+    expect(skeletonSize('table', { rows: 2.9, cols: 3.2 })).toEqual({ rows: 2, cols: 3, n: 4 });
+  });
+});
+
+describe('Async first load: top bar and size (v253 §3)', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+  });
+
+  it('draws the top bar over the skeleton for every shape', () => {
+    for (const shape of ['table', 'panel', 'figure', 'tiles'] as const) {
+      const { el } = render({ loading: true, shape });
+      const bar = el.querySelector('sb-async > sb-load-bar.load-bar');
+      expect(bar, shape).not.toBeNull();
+      expect(bar!.getAttribute('role'), shape).toBe('progressbar');
+      expect(el.querySelector('.skeleton'), shape).not.toBeNull();
+    }
+  });
+
+  it('draws no top bar with content, an error or an empty state', () => {
+    for (const patch of [{}, { error: 'Request failed' }, { empty: true }]) {
+      expect(render(patch).el.querySelector('sb-load-bar'), JSON.stringify(patch)).toBeNull();
+    }
+  });
+
+  it('sizes a table skeleton from size', () => {
+    const { el } = render({ loading: true, size: { rows: 5, cols: 3 } });
+    const rows = el.querySelectorAll('.skeleton-row');
+    expect(rows.length).toBe(5);
+    expect(rows[0].querySelectorAll('.skeleton-cell').length).toBe(3);
+  });
+
+  it('draws the 6 x 4 default when size names nothing', () => {
+    const { el } = render({ loading: true, size: {} });
+    const rows = el.querySelectorAll('.skeleton-row');
+    expect(rows.length).toBe(6);
+    expect(rows[0].querySelectorAll('.skeleton-cell').length).toBe(4);
+  });
+
+  it('sizes tiles from size.n alone, whatever rows and cols say', () => {
+    const { el } = render({ loading: true, shape: 'tiles', size: { rows: 9, cols: 2, n: 3 } });
+    const grid = el.querySelector('.sb-strip-grid') as HTMLElement;
+    expect(grid.querySelectorAll('.skeleton-tile').length).toBe(3);
+    expect(grid.style.getPropertyValue('--strip-cols')).toBe('3');
+  });
+
+  it('requires shape and has no rows or cols input any more (source text)', () => {
+    const src = readFileSync(join(process.cwd(), 'src/app/ui/async.ts'), 'utf8');
+    expect(src).toContain('readonly shape = input.required<SkeletonShape>();');
+    expect(src).not.toMatch(/skeleton(?:Rows|Cols)/);
+  });
+
+  it('draws n tiles, 4 by default', () => {
+    const { el } = render({ loading: true, shape: 'tiles' });
+    const grid = el.querySelector('.sb-strip-grid') as HTMLElement;
+    expect(grid.querySelectorAll('.skeleton-tile').length).toBe(4);
+    expect(grid.style.getPropertyValue('--strip-cols')).toBe('4');
   });
 });

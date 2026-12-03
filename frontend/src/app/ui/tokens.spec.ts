@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { resolveToken } from './testing/resolve-token';
 import { componentCss } from './testing/component-css';
-import { allSources, stripComments } from './testing/all-sources';
+import { reducedMotionBlock } from './testing/style-rules';
+import { allSources, allStyleSources, stripComments } from './testing/all-sources';
 import { NAVY_SELECTOR, NAVY_TOKENS, navyRepoints, resolveTokenIn } from './testing/theme-tokens';
 
 /**
@@ -111,8 +112,11 @@ const REQUIRED = [
   '--btn-fill-hover',
   '--scrim-soft',
 
-  // v168 §1, motion (tier 3); v195 §1.2 deleted --dur-enter and --panel-shadow-lift
-  '--motion-scale',
+  // v168 §1, motion (tier 3); v253 §1 deleted --motion-scale and re-added
+  // --dur-enter (v195 had deleted it), with --dur-glow and --stagger
+  '--dur-enter',
+  '--dur-glow',
+  '--stagger',
   '--dur-count',
   '--dur-draw',
   '--flash-up-text',
@@ -143,13 +147,13 @@ describe('design tokens', () => {
     expect(touch).not.toContain('--field-');
   });
 
-  /* Inverted by v168 (spec D2): the OS reduced-motion setting is ignored by
-   * design, and the shell's Motion control drives data-motion instead. The
-   * media-feature name must not come back into this file, comments included. */
-  it('ignores the OS reduced-motion setting: no media block; _motion.scss carries the Off rules', () => {
+  /* Inverted again by v253 (spec D1): the OS setting is honoured, but only by
+   * the one block in _motion.scss; the token file names it nowhere. */
+  it('leaves reduced motion to the one block in _motion.scss', () => {
     expect(CSS).not.toContain('prefers-reduced-motion');
+    expect(CSS).not.toContain('data-motion');
     const motion = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8');
-    expect(motion).toMatch(/\[data-motion="?off"?\]\s*\{\s*--motion-scale:\s*0;\s*\}/);
+    expect(() => reducedMotionBlock(motion)).not.toThrow();
   });
 
   it('has dropped --space-28', () => {
@@ -653,15 +657,14 @@ describe('v167 §3: the tier-3 component tokens', () => {
 });
 
 /**
- * v168 §1: every duration is a calc() over --motion-scale, so one declaration
- * in styles/_motion.scss ([data-motion=off] { --motion-scale: 0; }) zeroes them
- * all. The scale's default and every new v168 token sit INSIDE v167's tier-3
- * block (spec v168 amendment 9): dump_tokens.py and resolve-token.ts read
- * every top-level :root, and _motion.scss is outside both, so the default must
- * live here. Reduced is not a multiplier (spec §1): the scale is only ever 1
- * or 0.
+ * v168 §1, v253 §1: the duration tokens. v168 multiplied every one by
+ * --motion-scale so the in-app Off mode could zero them; v253 removed the
+ * mode (the OS setting is honoured by one block in _motion.scss, which
+ * changes what animates, not how long), so every duration is a plain value
+ * and --motion-scale is gone. --dur-count and --dur-draw stay in tier 3
+ * (amendment 9: dump_tokens.py reads every top-level :root).
  */
-describe('v168 §1: motion tokens', () => {
+describe('v168 §1, v253 §1: motion tokens', () => {
   const declared = (source: string, name: string) =>
     source.match(new RegExp(`^\\s*${name}:\\s*([^;]+);`, 'm'))?.[1].replace(/\s+/g, ' ').trim();
 
@@ -670,19 +673,40 @@ describe('v168 §1: motion tokens', () => {
     '--dur-ui': '120ms',
     '--dur-base': '160ms',
     '--dur-slow': '260ms',
+    '--dur-enter': '450ms',
+    '--dur-glow': '1600ms',
+    '--stagger': '60ms',
     '--dur-count': '900ms',
     '--dur-draw': '1200ms',
   };
 
-  it('scales every duration by --motion-scale', () => {
+  it('declares every duration once, as a plain value', () => {
     for (const [name, ms] of Object.entries(DURATIONS)) {
-      expect(declared(CSS, name), name).toBe(`calc(${ms} * var(--motion-scale))`);
+      expect(declared(CSS, name), name).toBe(ms);
+      expect([...CSS.matchAll(new RegExp(`^\\s*${name}:`, 'gm'))], name).toHaveLength(1);
     }
   });
 
-  it('declares the scale once, as 1, in tier 3', () => {
-    expect(declared(TIER3, '--motion-scale')).toBe('1');
-    expect([...CSS.matchAll(/^\s*--motion-scale:/gm)]).toHaveLength(1);
+  it('fits the 5-step stagger cap (300ms) inside the entrance (spec §1)', () => {
+    const ms = (name: string) => Number(declared(CSS, name)!.replace('ms', ''));
+    expect(5 * ms('--stagger')).toBe(300);
+    expect(5 * ms('--stagger')).toBeLessThan(ms('--dur-enter'));
+  });
+
+  it('deletes --motion-scale: declared nowhere, read nowhere', () => {
+    expect(CSS).not.toMatch(/^\s*--motion-scale:/m);
+    const readers = [...allSources(), ...allStyleSources()]
+      .filter(({ source }) => stripComments(source).includes('--motion-scale'))
+      .map(({ name }) => name);
+    expect([...new Set(readers)]).toEqual([]);
+  });
+
+  it('reaches jsdom as plain values, and the scale not at all', () => {
+    expect(resolveToken('--dur-base')).toBe('160ms');
+    expect(resolveToken('--dur-enter')).toBe('450ms');
+    expect(resolveToken('--dur-glow')).toBe('1600ms');
+    expect(resolveToken('--stagger')).toBe('60ms');
+    expect(() => resolveToken('--motion-scale')).toThrow(/not a token/);
   });
 
   it('puts every new v168 token inside the tier-3 block', () => {
@@ -701,11 +725,6 @@ describe('v168 §1: motion tokens', () => {
   it('gives the flash text its spec values', () => {
     expect(declared(TIER3, '--flash-up-text')).toBe('var(--pos)');
     expect(declared(TIER3, '--flash-down-text')).toBe('var(--neg)');
-  });
-
-  it('reaches jsdom with the scale already resolved', () => {
-    expect(resolveToken('--dur-base')).toBe('calc(160ms * 1)');
-    expect(resolveToken('--motion-scale')).toBe('1');
   });
 });
 
@@ -834,7 +853,8 @@ describe('v186: the display-figure tokens', () => {
  */
 describe('v195 §1.2: decoration tokens deleted, 120ms transitions', () => {
   const MOTION_CSS = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8');
-  const DELETED = ['--glow-ambient', '--glow-accent', '--panel-shadow-lift', '--dur-enter'];
+  // --dur-enter came back in v253 §1.
+  const DELETED = ['--glow-ambient', '--glow-accent', '--panel-shadow-lift'];
 
   it.each(DELETED)('declares no %s', (name) => {
     expect(CSS).not.toMatch(new RegExp(`^\\s*${name}:`, 'm'));
@@ -852,9 +872,9 @@ describe('v195 §1.2: decoration tokens deleted, 120ms transitions', () => {
   });
 
   it('times every UI transition at 120ms through --transition', () => {
-    expect(CSS).toMatch(/^\s*--dur-ui:\s*calc\(120ms \* var\(--motion-scale\)\);/m);
+    expect(CSS).toMatch(/^\s*--dur-ui:\s*120ms;/m);
     expect(CSS).toMatch(/^\s*--transition:\s*var\(--dur-ui\) var\(--ease-out\);/m);
-    expect(resolveToken('--dur-ui')).toBe('calc(120ms * 1)');
+    expect(resolveToken('--dur-ui')).toBe('120ms');
   });
 });
 

@@ -15,6 +15,7 @@ import {
 import { Logs } from '../../api/models';
 import { SystemStore } from '../../stores/system.store';
 import { LOG_CONTROLS, LogsTab } from './logs-tab';
+import { componentCss, ruleBody } from '../../ui/testing/component-css';
 
 function payload(overrides: Partial<Logs> = {}): Logs {
   return { source: 'bot', lines: 500, path: 'logs/bot.log', content: '', ...overrides };
@@ -121,5 +122,9 @@ describe('LogsTab after System moved onto sb-page (v195 Phase 4)', () => {
     expect(labels).not.toContain('Clear');
     expect(el.querySelector('sb-confirm-dialog')).toBeNull();
     expect(el.querySelector('a.raw')).toBeTruthy();
+  });
+
+  it('gives the panel-header toolbar a 12rem floor: a long log path left it 9px wide and spilled the buttons at 820 (v253 audit)', () => {
+    expect(ruleBody(componentCss('app/workspaces/system/logs-tab.ts'), 'sb-toolbar')).toContain('min-width: 12rem');
   });
 });

@@ -14,15 +14,7 @@ import { Button } from '../ui/button';
 import { Icon } from '../ui/icon';
 import { RowDensity } from '../ui/density.service';
 import { Theme } from '../ui/theme.service';
-import { MotionMode, parseMotion } from '../ui/motion/motion.service';
 import { SegmentOption, Segmented } from '../ui/segmented';
-
-/** The three Motion modes, in the order the control shows them (spec v168 §1). */
-const MOTION_OPTIONS: SegmentOption[] = [
-  { value: 'on', label: 'On' },
-  { value: 'reduced', label: 'Reduced' },
-  { value: 'off', label: 'Off' },
-];
 
 /** The two row densities, in the order the control shows them (v195 §1.4). */
 const DENSITY_OPTIONS: SegmentOption[] = [
@@ -50,7 +42,7 @@ const THEME_OPTIONS: SegmentOption[] = [
  * trigger when it does — a menu that closes while leaving focus on a
  * now-hidden item strands a keyboard user at the top of the document.
  *
- * Density (v195 §1.4) sits beside Motion: a per-device choice the shell
+ * Density (v195 §1.4) is a per-device choice the shell
  * writes through `DensityService`. It changes rows only on a desktop with a
  * fine pointer; the note under it says so, because on a phone or tablet the
  * 44px touch rules win and the control would otherwise seem broken.
@@ -101,16 +93,6 @@ const THEME_OPTIONS: SegmentOption[] = [
           <sb-icon name="expand" [size]="20" />
           <span>Aa {{ zoom() }}%</span>
         </button>
-        <div class="motion-row" role="none">
-          <span class="menu-label" aria-hidden="true">Motion</span>
-          <sb-segmented
-            class="motion-control"
-            label="Motion"
-            [options]="motionOptions"
-            [value]="motion()"
-            (valueChange)="onMotion($event)"
-          />
-        </div>
         <div class="density-row" role="none">
           <span class="menu-label" aria-hidden="true">Density</span>
           <sb-segmented
@@ -165,17 +147,6 @@ export class ProfileMenu {
   readonly signedOut = output<void>();
   readonly zoom = input<number>(100);
   readonly zoomCycled = output<void>();
-
-  /** The current Motion mode, owned by the shell's MotionService. */
-  readonly motion = input<MotionMode>('on');
-  readonly motionChanged = output<MotionMode>();
-
-  protected readonly motionOptions = MOTION_OPTIONS;
-
-  /** Validated, not trusted: the segmented control hands back a string. */
-  protected onMotion(value: string): void {
-    this.motionChanged.emit(parseMotion(value));
-  }
 
   /** The current row density, owned by the shell's DensityService. */
   readonly density = input<RowDensity>('dense');

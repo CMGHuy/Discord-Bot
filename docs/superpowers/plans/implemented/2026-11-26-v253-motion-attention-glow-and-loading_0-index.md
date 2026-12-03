@@ -5,7 +5,7 @@
 **Bump:** ui minor, bot patch
 **Edge:** none (integrity)
 **Screen:** exempt (integrity)
-**Spec:** [2026-11-26-v253-motion-attention-glow-and-loading-design.md](../specs/2026-11-26-v253-motion-attention-glow-and-loading-design.md)
+**Spec:** [2026-11-26-v253-motion-attention-glow-and-loading-design.md](../../specs/implemented/2026-11-26-v253-motion-attention-glow-and-loading-design.md)
 **Brief:** `.superpowers/briefs/2026-11-26-v253-motion-attention-glow-and-loading.md` — its §0 corrections override the spec's counts and cites wherever they disagree (resolutions in the Handoff). The spec's `**Version:**` line (ui 1.51.0 · bot 2.20.2) is a forecast; V253-19 reads `VERSION.json` again.
 **Depends on:** v252 ([index](2026-11-26-v252-scss-foundation-and-spacing-refresh_0-index.md)) fully merged — V253-1 stops with `BLOCKED` otherwise.
 

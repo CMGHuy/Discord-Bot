@@ -29,7 +29,8 @@ describe('rule 2: transition: is written by the mixins', () => {
   it('flags a hand-written transition, passes the mixin, a .transition selector and a home', () => {
     expect(rawTransitions(X, '.a {\n  transition: opacity var(--transition);\n}')).toEqual([`${X}:2`]);
     expect(rawTransitions(X, "@use 'sb' as *;\n.a { @include transition(opacity); }\n.transition:hover { x: 1; }")).toEqual([]);
-    expect(rawTransitions('styles/_motion.scss', '[data-motion=off] * { transition: none !important; }')).toEqual([]);
+    expect(rawTransitions('styles/_motion.scss', '@media (prefers-reduced-motion: reduce) {\n  :root sb-shell .shell { transition: none !important; }\n}')).toEqual([]);
+    expect(rawShadows('styles/_motion.scss', '@keyframes sb-att-halo { from { box-shadow: 0 0 0 0 var(--accent); } }')).toEqual([]);
   });
 });
 

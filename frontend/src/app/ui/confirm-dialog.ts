@@ -120,7 +120,7 @@ export class ConfirmDialog {
     this.closing.set(true);
     // Hints inside close now, not after the fade (v194 A1; hint.ts).
     element.dispatchEvent(new Event(DIALOG_CLOSING_EVENT));
-    this.cancelExit = playExit(element, 'sb-fade-out', this.motion.active(), () => element.close());
+    this.cancelExit = playExit(element, 'sb-fade-out', this.motion.animate(), () => element.close());
   }
 
   protected onCancel(event: Event): void {

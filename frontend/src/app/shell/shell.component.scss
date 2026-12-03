@@ -184,7 +184,8 @@
    follows the cluster at the bar's right edge (spec v202 §3): the cluster's
    auto left margin takes the free space. */
 .palette-trigger {
-  flex: 0 1 260px;
+  /* Shrinks 20x faster than the breadcrumb, so the crumb is never ellipsised for the search field (v253 audit). */
+  flex: 0 20 260px;
   min-width: 0;
   justify-content: flex-start;
   gap: var(--space-8);
@@ -335,26 +336,10 @@
   pointer-events: none;
   user-select: none;
 }
-.route-loading-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 10;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: var(--space-10);
-  color: var(--text-secondary);
-  background: color-mix(in srgb, var(--surface) 58%, transparent);
-  backdrop-filter: blur(1px);
-}
-.route-loading-mark {
-  width: 24px;
-  height: 24px;
-  border: 2px solid var(--border-strong);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: sb-route-spin 700ms linear infinite;
-}
+/* v253 §3: on the bar's top edge (the scan strip hangs from its bottom); named so a cross-fade never freezes it. */
+.topbar > .route-bar { position: absolute; inset: 0 0 auto; z-index: 2; view-transition-name: route-bar; }
+/* Screen-reader label; always in the DOM so it is announced. */
+.route-status, .att-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* The touch rules win (spec §1.4): under a coarse pointer or below 1024px
    the bar's controls are 44px, so the bar grows to hold them. */
@@ -364,6 +349,15 @@
   }
   .palette-trigger .shortcut {
     display: none;
+  }
+}
+
+/* Between 1024 and 1439 the bar holds the wordmark, crumb, status cluster,
+   search field and the two buttons with no slack: tighter gaps (24px back) keep
+   the crumb and the search words whole instead of ellipsised (v253 audit). */
+@include below-wide {
+  .topbar {
+    gap: var(--space-10);
   }
 }
 

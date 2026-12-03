@@ -10,12 +10,12 @@ import { Gauge } from '../gauge';
 import { Sparkline } from '../sparkline';
 import { DRAW_FALLBACK_MS, DrawIn, DrawShape } from './draw-in';
 import { MotionStarts } from './motion-starts';
-import { MotionState, provideMotion } from './motion.service';
+import { provideMotion } from './motion.service';
 import { RouteEntryService } from './route-entry.service';
 
-function configure(mode: MotionState): void {
+function configure(animate: boolean): void {
   TestBed.configureTestingModule({
-    providers: [provideZonelessChangeDetection(), provideRouter([]), provideMotion(mode)],
+    providers: [provideZonelessChangeDetection(), provideRouter([]), provideMotion(animate)],
   });
 }
 
@@ -42,21 +42,21 @@ function mount(patch: (host: Host) => void = () => undefined) {
 
 describe('DrawIn (spec v168 §3 #9)', () => {
   it('under On clips the chart in with the inset reveal and records the start', () => {
-    configure('on');
+    configure(true);
     const { chart, starts } = mount();
     expect(chart().classList).toContain('sb-draw-in');
     expect(starts.entries()).toContainEqual({ kind: 'draw-in', key: 'sparkline:Equity' });
   });
 
   it('uses the radial reveal for drawShape circle', () => {
-    configure('on');
+    configure(true);
     const { chart } = mount((host) => host.shape.set('circle'));
     expect(chart().classList).toContain('sb-draw-in-radial');
     expect(chart().classList).not.toContain('sb-draw-in');
   });
 
   it('a second claim in the same activation renders unclipped', () => {
-    configure('on');
+    configure(true);
     mount();
     const second = mount();
     expect(second.chart().classList).not.toContain('sb-draw-in');
@@ -64,7 +64,7 @@ describe('DrawIn (spec v168 §3 #9)', () => {
   });
 
   it('re-created after a refetch, the chart does not draw in again', () => {
-    configure('on');
+    configure(true);
     const { fixture, chart, starts } = mount();
     fixture.componentInstance.shown.set(false);
     fixture.detectChanges();
@@ -74,18 +74,16 @@ describe('DrawIn (spec v168 §3 #9)', () => {
     expect(starts.count('draw-in')).toBe(1);
   });
 
-  for (const mode of ['reduced', 'off', 'pending'] as const) {
-    it(`spends the claim but never clips under ${mode}`, () => {
-      configure(mode);
-      const { chart, starts, entry } = mount();
-      expect(chart().classList).not.toContain('sb-draw-in');
-      expect(starts.count('draw-in')).toBe(0);
-      expect(entry.claim('sparkline:Equity')).toBe(false);
-    });
-  }
+  it('spends the claim but never clips with motion off', () => {
+    configure(false);
+    const { chart, starts, entry } = mount();
+    expect(chart().classList).not.toContain('sb-draw-in');
+    expect(starts.count('draw-in')).toBe(0);
+    expect(entry.claim('sparkline:Equity')).toBe(false);
+  });
 
   it('waits for drawReady before it claims, then draws in once ready', () => {
-    configure('on');
+    configure(true);
     const { fixture, chart, starts } = mount((host) => host.ready.set(false));
     expect(chart().classList).not.toContain('sb-draw-in');
     expect(starts.count('draw-in')).toBe(0);
@@ -96,7 +94,7 @@ describe('DrawIn (spec v168 §3 #9)', () => {
   });
 
   it("removes the class on its own animationend, not on a child's", () => {
-    configure('on');
+    configure(true);
     const { chart } = mount();
     chart().querySelector('.inner')!.dispatchEvent(new Event('animationend', { bubbles: true }));
     expect(chart().classList).toContain('sb-draw-in');
@@ -105,7 +103,7 @@ describe('DrawIn (spec v168 §3 #9)', () => {
   });
 
   it('removes the class after DRAW_FALLBACK_MS when no animationend arrives', async () => {
-    configure('on');
+    configure(true);
     const { chart } = mount();
     expect(chart().classList).toContain('sb-draw-in');
     await new Promise((resolve) => setTimeout(resolve, DRAW_FALLBACK_MS + 50));
@@ -113,7 +111,7 @@ describe('DrawIn (spec v168 §3 #9)', () => {
   });
 
   it('leaves no class behind when destroyed mid-reveal', () => {
-    configure('on');
+    configure(true);
     const { fixture, chart } = mount();
     const element = chart();
     fixture.destroy();
@@ -127,7 +125,7 @@ describe('the five chart primitives draw in (spec v168 §3 #9)', () => {
   }
 
   it('sb-sparkline reveals its svg left to right', () => {
-    configure('on');
+    configure(true);
     const f = TestBed.createComponent(Sparkline);
     f.componentRef.setInput('points', [1, 3, 2]);
     f.componentRef.setInput('label', 'Equity');
@@ -137,7 +135,7 @@ describe('the five chart primitives draw in (spec v168 §3 #9)', () => {
   });
 
   it('sb-gauge reveals its svg radially', () => {
-    configure('on');
+    configure(true);
     const f = TestBed.createComponent(Gauge);
     f.componentRef.setInput('label', 'Heat utilisation');
     f.componentRef.setInput('value', 62);
@@ -147,7 +145,7 @@ describe('the five chart primitives draw in (spec v168 §3 #9)', () => {
   });
 
   it('sb-donut reveals its svg radially', () => {
-    configure('on');
+    configure(true);
     const f = TestBed.createComponent(DonutComponent);
     f.componentRef.setInput('slices', [
       { label: 'Win', count: 3, tone: 'pos' },
@@ -159,7 +157,7 @@ describe('the five chart primitives draw in (spec v168 §3 #9)', () => {
   });
 
   it('sb-dot-plot reveals its svg left to right', () => {
-    configure('on');
+    configure(true);
     const f = TestBed.createComponent(DotPlot);
     f.componentRef.setInput('points', [{ label: 'MACD', n: 140, value: 0.2 }]);
     f.componentRef.setInput('floor', 20);
@@ -169,7 +167,7 @@ describe('the five chart primitives draw in (spec v168 §3 #9)', () => {
   });
 
   it('sb-chart-container waits for the chart to be ready, then reveals the surface', () => {
-    configure('on');
+    configure(true);
     const f = TestBed.createComponent(ChartContainer);
     f.componentRef.setInput('caption', 'Price');
     f.componentRef.setInput('loading', true);
@@ -184,7 +182,7 @@ describe('the five chart primitives draw in (spec v168 §3 #9)', () => {
   });
 
   it('under the Off test default no primitive clips', () => {
-    configure('off');
+    configure(false);
     const f = TestBed.createComponent(Sparkline);
     f.componentRef.setInput('points', [1, 3, 2]);
     f.detectChanges();

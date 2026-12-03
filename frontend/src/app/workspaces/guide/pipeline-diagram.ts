@@ -79,6 +79,9 @@ const EDGES = POINTS.slice(1).map((point, i) => edge(POINTS[i], point));
           <a class="pipeline-node" [class.pipeline-link]="!!stage.href" [attr.href]="stage.href"
              [attr.aria-label]="stage.href ? stage.label : null">
             <rect [attr.x]="stage.x" [attr.y]="stage.y" width="140" height="52" rx="8" />
+            @if (stage.href) {
+              <rect class="hit" [attr.x]="stage.x" [attr.y]="stage.y - HIT_PAD" width="140" [attr.height]="52 + 2 * HIT_PAD" />
+            }
             @for (line of stage.text; track $index) {
               <text [attr.x]="stage.x + 70" [attr.y]="line.y">{{ line.text }}</text>
             }
@@ -97,6 +100,8 @@ export class GuidePipelineDiagram {
   /** 1 at full size, below 1 as the host narrows; the CSS divides the text token by it. */
   protected readonly scale = computed(() => Math.round(Math.min(1, this.width() / VIEWBOX_W) * 1000) / 1000);
   protected readonly edges = EDGES;
+  /** Units added above and below a linked box: a tablet scales the figure to ~0.8, and 52 units would fall under 44px. */
+  protected readonly HIT_PAD = 8;
 
   protected readonly stages = computed(() => {
     const written = new Set(this.store.chapters().map((c) => c.slug));

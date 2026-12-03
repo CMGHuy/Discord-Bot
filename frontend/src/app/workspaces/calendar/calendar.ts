@@ -169,12 +169,11 @@ const SIGNED_METRICS: ReadonlySet<CalendarMetric> = new Set<CalendarMetric>(['r'
         [loading]="async().loading"
         [error]="async().error"
         [empty]="async().empty"
-        [staleAsOf]="async().staleAsOf"
+        [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
         emptyReason="measured-zero"
         emptyTitle="No closed trades this month"
         emptyHint="Pick another month, or widen the filters."
-        [skeletonRows]="6"
-        [skeletonCols]="7"
+        shape="table" [size]="{ rows: 6, cols: 7 }"
         (retry)="store.load()"
       >
 
@@ -421,7 +420,7 @@ export class Calendar {
     'On this page win rate and N count each realised leg as its own trade; Analytics counts plans.');
 
   protected readonly async = computed(() =>
-    asyncInputs(this.store, { isEmpty: (data) => data.totals.trade_count === 0 }),
+    asyncInputs(this.store, { isEmpty: (data) => data.totals.trade_count === 0, priceTime: (data) => data.market_meta?.as_of ?? null }),
   );
 
   /** v195 §5.2: the KPI strip sits outside the sb-async, so it carries the

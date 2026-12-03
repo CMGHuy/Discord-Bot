@@ -67,6 +67,23 @@ describe('GuidePipelineDiagram', () => {
       '/insights/guide/levels', '/insights/guide/levels', '/insights/guide/levels', '/insights/guide/gates']);
   });
 
+  it('pads every linked box with a transparent hit rect so a scaled tablet box is still 44px tall (v253 audit)', async () => {
+    const el = await render(false, ['pipeline', 'levels', 'gates']);
+    for (const link of el.querySelectorAll('a.pipeline-link')) {
+      const [box, hit] = [...link.querySelectorAll('rect')];
+      expect(hit.classList.contains('hit')).toBe(true);
+      expect(Number(hit.getAttribute('height'))).toBeGreaterThanOrEqual(Number(box.getAttribute('height')) + 16);
+      expect(Number(hit.getAttribute('y'))).toBeLessThan(Number(box.getAttribute('y')));
+    }
+    const unlinked = await render(false, ['what-it-is']);
+    expect(unlinked.querySelectorAll('rect.hit')).toHaveLength(0);
+  });
+
+  it('draws the hit rect with no fill and no stroke', () => {
+    const css = componentCss('app/workspaces/guide/pipeline-diagram.ts');
+    expect(css).toMatch(/rect\.hit\s*\{[^}]*fill:\s*transparent[^}]*stroke:\s*none/);
+  });
+
   it('becomes an ordered list of real text on phones, with the same links', async () => {
     const el = await render(true, ['pipeline', 'gates']);
     expect(el.querySelector('svg')).toBeNull();

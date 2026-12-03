@@ -105,12 +105,12 @@ describe('workspace consistency (v85)', () => {
 
   it('declares a freshness marker on every page that fetches (D30)', () => {
     const offenders = SOURCES
-      // `sb-async` owns the per-panel stale timestamp when the page's API
+      // `sb-async` owns the per-panel refresh/stale chip, v253 when the page's API
       // response has no independently meaningful source timestamp. Pages
       // with a source timestamp add `sb-freshness`; either contract must be
       // explicit, rather than requiring an unknown-age marker everywhere.
       .filter((s) => /sb-async/.test(s.source)
-        && !/sb-freshness|\[staleAsOf\]/.test(s.source))
+        && !/sb-freshness|\[stale\]=/.test(s.source))
       .map((s) => s.name);
     expect(offenders).toEqual([]);
   });

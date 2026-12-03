@@ -11,7 +11,8 @@ export const RULE_HOMES: Readonly<Record<RuleName, readonly string[]>> = {
   // Handoff 14); _motion.scss is only renamed in v252 (v253 rewrites it).
   rawMediaPx: ['styles/_breakpoints.scss', 'styles/_palette.scss', 'styles/_tokens.scss', 'styles/_motion.scss'],
   rawTransitions: ['styles/_mixins.scss', 'styles/_motion.scss'],
-  rawShadows: ['styles/_mixins.scss', 'styles/_tokens.scss'],
+  // _motion.scss: the attention halo keyframes (v253 §1).
+  rawShadows: ['styles/_mixins.scss', 'styles/_tokens.scss', 'styles/_motion.scss'],
   cssOnly: ['styles/_palette.scss', 'styles/_tokens.scss'],
 };
 

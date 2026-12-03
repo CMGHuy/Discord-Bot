@@ -24,6 +24,7 @@ import { Dashboard as DashboardData, EquityCandlesResponse, TradeRow } from '../
 import { ConnectionStore } from '../../stores/connection.store';
 import { PreferencesStore } from '../../stores/preferences.store';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
+import { ATTENTION_STORAGE, AttentionService } from '../../ui/attention/attention.service';
 import { componentCss } from '../../ui/testing/component-css';
 import { Dashboard, DASHBOARD_COLUMNS, DASHBOARD_PANEL_ORDER } from './dashboard';
 import { RouteTitleService } from '../../routing/route-title.service';
@@ -138,6 +139,7 @@ function seed(): { fixture: ComponentFixture<Dashboard>; backend: HttpTestingCon
       provideHttpClientTesting(),
       DashboardStore,
       { provide: LiveValuesStore, useClass: FakeLiveValues },
+      { provide: ATTENTION_STORAGE, useValue: { getItem: () => '[]', setItem: () => undefined } },
       { provide: ConnectionStore, useValue: connectionStub },
       { provide: PreferencesStore, useValue: preferencesStub },
       { provide: EquityCandlesStore, useValue: equityCandlesStoreStub(CANDLES) },
@@ -814,7 +816,7 @@ async function routed(url: string) {
         { path: 'trades/:id', component: TradePage },
       ]),
       provideLocationMocks(),
-      provideMotion('off'),
+      provideMotion(false),
       provideHttpClient(withInterceptors([authInterceptor, errorInterceptor, loadingInterceptor])),
       provideHttpClientTesting(),
       DashboardStore,
@@ -1435,5 +1437,20 @@ describe('Dashboard - shared position cells (v248)', () => {
     expect(el.querySelector('sb-positions-table tbody .pnl-plan sb-market-value')).not.toBeNull();
     expect(el.querySelector('sb-positions-table tbody .fig-suffix')).toBeNull();
     expect(el.querySelector('sb-positions-table tbody .expected')).not.toBeNull();
+  });
+});
+
+describe('Dashboard attention header chips (V253-14, Handoff 35)', () => {
+  it('puts MARKET CLOSED and the off-screen count in the positions panel header', async () => {
+    const fixture = await loaded();
+    const el = fixture.nativeElement as HTMLElement;
+    const actions = () => el.querySelector('sb-panel.positions-panel header .actions')!;
+    expect([actions().querySelector('.market-chip'), actions().querySelector('.att-count')]).toEqual([null, null]);
+    (TestBed.inject(LiveValuesStore) as unknown as FakeLiveValues).status.set({ session: 'closed', last_close_at: null,
+      stale_price_s: null, heartbeat: { beat_at: null, cadence_s: 15, stalled: false } } as never);
+    TestBed.inject(AttentionService).setOffscreen('stop:x', el.querySelector('sb-panel.positions-panel sb-positions-table')!);
+    fixture.detectChanges();
+    expect(actions().querySelector('sb-market-chip')!.textContent!.trim()).toBe('MARKET CLOSED');
+    expect(actions().querySelector('.att-count')!.textContent).toContain('1 new');
   });
 });

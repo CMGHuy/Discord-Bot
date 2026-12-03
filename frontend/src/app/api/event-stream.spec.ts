@@ -355,6 +355,17 @@ describe('EventStream', () => {
     expect(FakeEventSource.instances).toHaveLength(1);
   });
 
+  it('stops watching for silence when its injector is destroyed, so no instance outlives its app', () => {
+    const first = FakeEventSource.latest();
+
+    TestBed.resetTestingModule();
+    vi.setSystemTime(Date.now() + SILENCE_LIMIT_MS + 1);
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    expect(first.closed).toBe(true);
+    expect(FakeEventSource.instances).toHaveLength(1);
+  });
+
   /* -- the scan payload (v206 P1-c) ------------------------------------- */
 
   const RECORD = {

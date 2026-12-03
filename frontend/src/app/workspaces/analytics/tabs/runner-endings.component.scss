@@ -86,7 +86,7 @@
   text-align: left;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
-  vertical-align: top;
+  vertical-align: middle;
 }
 .scorecard .num {
   text-align: right;
@@ -100,6 +100,30 @@
   white-space: normal;
   min-width: 8rem;
   max-width: 11rem;
+}
+/* The Ending cell is one centred row of key, label, hint and flag; a long label wraps the
+   flag-and-hint pair whole, never a lone icon on a second line (v253 audit). */
+.scorecard .pin-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-6);
+}
+.scorecard .pin-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+}
+.scorecard .pin-name .key {
+  margin-right: 0;
+}
+.scorecard .pin-body .thin-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-left: 0;
+  white-space: nowrap;
 }
 .scorecard small,
 .scorecard .of {

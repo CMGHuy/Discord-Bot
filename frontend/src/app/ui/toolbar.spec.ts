@@ -255,6 +255,10 @@ describe('sb-toolbar aligns fields on the bottom edge (v246 §A2)', () => {
       expect(toolbarRule(selector), selector).not.toContain('align-items: center');
     }
   });
+  it('puts the inline row on the last text baseline, so a link and a button label line up (v253 audit)', () => {
+    expect(toolbarRule('.toolbar-inline')).toMatch(/align-items: flex-end;\s*align-items: last baseline/);
+    expect(toolbarRule(':host')).not.toContain('last baseline');
+  });
   it('sizes the sheet columns so the widest field (L) fits one cell', () => {
     expect(toolbarRule('.toolbar-sheet.open')).toContain('grid-template-columns: repeat(auto-fill, minmax(var(--field-l), 1fr))');
     expect(toolbarRule('.toolbar-sheet.open')).toContain('align-items: end');

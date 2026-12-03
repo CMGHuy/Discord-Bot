@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { TradeRow } from '../../api/models';
 import { ConnectionStore } from '../../stores/connection.store';
+import { ATTENTION_STORAGE } from '../../ui/attention/attention.service';
 import { CLOCK } from '../../ui/clock';
 import { componentCss } from '../../ui/testing/component-css';
 import { RowActions } from './row-actions';
@@ -125,18 +126,23 @@ describe('tradeDrawerFields (v179 §3.2)', () => {
   });
 });
 
+const seenStore = { raw: '[]' as string | null, writes: 0,
+  getItem(): string | null { return this.raw; }, setItem(_k: string, v: string) { this.raw = v; this.writes++; } };
+
 describe('sb-trade-drawer (v179 §3.2)', () => {
   let fixture: ComponentFixture<TradeDrawer>;
 
   beforeEach(() => {
+    seenStore.raw = '[]'; seenStore.writes = 0;
     installDialogPolyfill();
     TestBed.configureTestingModule({
       providers: [
+        { provide: ATTENTION_STORAGE, useValue: seenStore },
         provideZonelessChangeDetection(),
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideMotion('off'),
+        provideMotion(false),
         { provide: CLOCK, useValue: signal(NOW) },
         { provide: ConnectionStore, useValue: { currency: signal('€') } },
       ],
@@ -150,6 +156,17 @@ describe('sb-trade-drawer (v179 §3.2)', () => {
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
+
+  it('opening the drawer marks the row\'s event seen, once (V253-14)', () => {
+    mount(tradeRow({ status: 'ACTIVE' }));
+    fixture.detectChanges();
+    expect([JSON.parse(seenStore.raw!), seenStore.writes]).toEqual([['filled:t1'], 1]);
+  });
+
+  it('a close with no cue writes nothing (V253-14)', () => {
+    mount(tradeRow({ status: 'CLOSED', close_reason: 'manual', exit_price: 101 }));
+    expect(seenStore.writes).toBe(0);
+  });
 
   it('opens a drawer headed by the ticker, marked as a paper trade', () => {
     const el = mount();

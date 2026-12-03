@@ -310,12 +310,11 @@ export function largestCluster<T extends { tickers: readonly string[] }>(cluster
       [loading]="async().loading"
       [error]="async().error"
       [empty]="async().empty"
-      [staleAsOf]="async().staleAsOf"
+      [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
       emptyReason="measured-zero"
       emptyTitle="No open risk"
       emptyHint="No position is currently exposed."
-      [skeletonRows]="6"
-      [skeletonCols]="5"
+      shape="panel" [size]="{ rows: 6 }"
       [announce]="announce()"
       (retry)="store.load()"
     >
@@ -485,8 +484,7 @@ export function largestCluster<T extends { tickers: readonly string[] }>(cluster
       [empty]="false"
       emptyReason="measured-zero"
       emptyTitle="No open risk"
-      [skeletonRows]="2"
-      [skeletonCols]="6"
+      shape="tiles" [size]="{ n: 5 }"
     >
     <sb-panel heading="Risk metrics">
       <div class="metrics">
@@ -739,6 +737,7 @@ export class Risk {
     isEmpty: (data) => data.positions?.length === 0
       && (['positions', 'heat', 'sector_heat', 'clusters'] as const)
         .every((key) => data.availability?.[key]?.state === 'ok'),
+    priceTime: (data) => data.market_meta?.as_of ?? null,
   }));
   protected readonly announce = computed(() => this.positionsKnown()
     ? `${this.store.positions().length} open positions`

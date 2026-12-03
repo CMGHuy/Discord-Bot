@@ -209,4 +209,21 @@ describe('runner-endings.ts layout source', () => {
     expect(ruleBody(srcCss, '.table-scroll')).toBe('overflow-x: auto; max-width: 100%;');
     expect(ruleBody(srcCss, '.scorecard .pin')).toContain('position: sticky; left: 0; z-index: 1; background: var(--panel-bg);');
   });
+
+  it('centres every scorecard cell on its row: a one-line figure beside a two-line Share cell sat 9.7px high (v253 audit)', () => {
+    expect(ruleBody(srcCss, '.scorecard th, .scorecard td')).toContain('vertical-align: middle');
+    expect(ruleBody(srcCss, '.scorecard th, .scorecard td')).not.toContain('vertical-align: top');
+  });
+
+  it('lays the Ending cell out as a centred wrapping row, so a "thin" flag and its hint wrap as one unit (v253 audit)', () => {
+    expect(src).toContain('<th class="pin" scope="row"><div class="pin-body">');
+    const body = ruleBody(srcCss, '.scorecard .pin-body');
+    expect(body).toContain('display: flex');
+    expect(body).toContain('align-items: center');
+    expect(body).toContain('flex-wrap: wrap');
+    expect(ruleBody(srcCss, '.scorecard .pin-body .thin-mark')).toContain('white-space: nowrap');
+    // the key swatch and the label are one item: a swatch alone on a line pulled the ink 6px low
+    expect(src).toContain('<span class="pin-name"><span class="key"');
+    expect(ruleBody(srcCss, '.scorecard .pin-name')).toContain('display: inline-flex');
+  });
 });
