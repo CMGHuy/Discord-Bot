@@ -289,3 +289,9 @@ Run 2026-11-26 on the spec as committed (560acd19).
   | workspaces/trades/trades.ts:624 | bulkTitle() | true |
   | workspaces/trades/trades.ts:633 | Reset while the kill switch is tripped | true |
   | workspaces/watchlist/watchlist.ts:434 | Remove from the watchlist | false |
+
+### V254-1 start gate re-run (2026-12-03, 45f547fe)
+
+- **Dependencies:** PASS -- v252/v253 merged into the branch; V253-19 merged.
+- **Confirm sites:** 17 production sites in 9 files, census matches Handoff 6;
+  titles and `requireHold` values unchanged, line numbers shifted with v253.
