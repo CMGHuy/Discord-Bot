@@ -268,9 +268,9 @@ Final names and shapes. A part writer that finds one wrong returns
 | V263-19b | Stream-woken monitor pass: `stream_wake`, levels read, registration in `_always_on_loops` | 7 | opus | M `swingbot/commands/scanning/stream_monitor.py`, M `swingbot/commands/scanning/loops.py`, M `tests/commands/test_stream_monitor.py` | `stream_wake`, `stream_monitor._read_levels` |
 | V263-20 | Monitor quotes on the md_loop under `MARKETDATA_ASYNC=on` | 7 | opus | M `swingbot/core/marketdata/data.py`, M `swingbot/core/planning/plan_manager.py`, C `tests/planning/test_monitor_quotes_async.py` | `get_quote_batch(ask=, yf_fetch=)`, `_monitor_quotes_async` |
 | V263-21 | Docs, traps, deploy notes, skill alignment, Codex mirror | 8 | haiku | M `docs/claude/architecture.md`, M `docs/claude/known-traps.md`, M `AGENTS.md`, M `docs/deploy/DEPLOY_HETZNER.md`, M `docs/deploy/LIFECYCLE_NOTIFICATIONS.md`, M `.claude/skills/alert-surface/SKILL.md` (+ `sync_codex.py`) | — |
-| V263-22 | Rollout step 2: `ALERT_EARLY_POST=on` session, report, verdict | 8 | opus | M spec `## Results`, M this index `## Handoff` | — |
-| V263-23 | Rollout step 3: `STREAM_MONITOR=on` session, report, quiet-hours limit | 8 | opus | M spec `## Results`, M this index `## Handoff` | — |
-| V263-24 | Remove the shadow dry run and its file (one release after the verdict) | 8 | sonnet | M `swingbot/core/scanning/scan_run.py`, D `swingbot/core/scanning/early_shadow.py`, D `tests/scanning/test_early_shadow.py`, M `scripts/reports/early_post_report.py` or D, M `tests/scanning/test_early_post_report.py` or D | — |
+| V263-22 | Rollout step 2: `ALERT_EARLY_POST=on` session, report, verdict | 8 | opus | M spec `## Results`, M this index `## Handoff`, M `docs/deploy/DEPLOY_HETZNER.md` (flag row) | — |
+| V263-23 | Rollout step 3: `STREAM_MONITOR=on` session, report, quiet-hours limit | 8 | opus | M spec `## Results`, M this index `## Handoff`, M `docs/deploy/DEPLOY_HETZNER.md` (flag row) | — |
+| V263-24 | Remove the shadow dry run and its file (one release after the verdict) | 8 | sonnet | M `swingbot/core/scanning/scan_run.py`, D `swingbot/core/scanning/early_shadow.py`, D `tests/scanning/test_early_shadow.py`, D `scripts/reports/early_post_report.py`, D `tests/scanning/test_early_post_report.py`, M `tests/scanning/test_early_post_scan.py`, M `docs/deploy/DEPLOY_HETZNER.md` | — |
 
 ## Context refs
 
@@ -304,7 +304,7 @@ V263-20 | part: 7 | code: swingbot/core/planning/plan_manager.py::monitor_quotes
 V263-21 | part: 8 | code: docs/claude/architecture.md, docs/claude/known-traps.md, AGENTS.md, docs/deploy/DEPLOY_HETZNER.md, docs/deploy/LIFECYCLE_NOTIFICATIONS.md, .claude/skills/alert-surface/SKILL.md | spec: Rollout; Error handling | needs: V263-14, V263-19, V263-20
 V263-22 | part: 8 | code: scripts/reports/early_post_report.py | spec: Rollout; Goals and measurement; Results | needs: V263-21
 V263-23 | part: 8 | code: - | spec: Rollout; Goals and measurement; Results | needs: V263-22
-V263-24 | part: 8 | code: swingbot/core/scanning/scan_run.py::_sync_run_scan, swingbot/core/scanning/early_shadow.py, scripts/reports/early_post_report.py, tests/scanning/test_early_shadow.py, tests/scanning/test_early_post_report.py | spec: Part A: post each alert as soon as it is built; Rollout | needs: V263-22
+V263-24 | part: 8 | code: swingbot/core/scanning/scan_run.py::_sync_run_scan, swingbot/core/scanning/early_shadow.py, scripts/reports/early_post_report.py, tests/scanning/test_early_shadow.py, tests/scanning/test_early_post_report.py, tests/scanning/test_early_post_scan.py | spec: Part A: post each alert as soon as it is built; Rollout | needs: V263-22
 ```
 
 ## Parts
@@ -542,12 +542,12 @@ Brief findings resolved here (the code wins over the spec):
     `_end_pass`; a failed write logs `scan.early_post.shadow` and never stops
     the scan. V263-13 points `early_shadow.SHADOW_PATH` at `tmp_path` in the
     `early` fixture of `test_early_post_scan.py`.
-28. **Resume point (2026-12-03, partner paused the session).** Parts 1-7
-    (incl. 1b) are committed: V263-1..V263-20 with b tasks. Only part 8
-    (`_8-docs-rollout.md`, V263-21..V263-24) is unwritten: rebuild its pack
-    (`context_pack.py part <index> 8`) and dispatch `plan-writer mode=part 8`,
-    then run `plan_lint.py` on the index for `PASS`, commit, and run `/panel`
-    if the plan review calls for it.
+28. **Plan complete (2026-12-03).** All parts 1-8 (incl. 1b) are written
+    and committed. Part 8: V263-22 does not judge a session with zero alerts
+    (the switch stays on and the next weekday is the session); V263-24 runs
+    after a FAIL verdict too, as the spec says (a retry reverts its commit to
+    restore the shadow). V263-22/23 append Handoff items 29/30 with their
+    verdicts.
 
 Open for the controller to check (resolved 2026-12-03):
 
