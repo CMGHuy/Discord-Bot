@@ -84,7 +84,7 @@ with that direction true; a failing arm is closed for this mechanism (§ 4.4).
 | 4b | `2026-11-30-v259-intraday-replay-shot_4b-rows-and-pairing.md` | V259B-13 | rows and pairing, Stage −1 counts, re-pricing (split off so part 4 stays under 1500 lines) |
 | 5 | `2026-11-30-v259-intraday-replay-shot_5-shot-statistics.md` | V259B-14..V259B-16b (incl. V259B-16b) | clauses and permutation; strata, bootstrap, slippage; the stage frame and Stage −1; Stages 0–3 |
 | 5b | `2026-11-30-v259-intraday-replay-shot_5b-ledger-and-cli.md` | V259B-17, V259B-17b | arms export and ledger rows; the producer CLI (split off so part 5 stays under 1500 lines) |
-| 6 | `2026-11-30-v259-intraday-replay-shot_6-preregistration-and-shot.md` | V259B-18..V259B-24 | methodology note; pre-registration; Stage −1, 0–1, 2, 3 runs; results doc (last task) |
+| 6 | `2026-11-30-v259-intraday-replay-shot_6-preregistration-and-shot.md` | V259B-18..V259B-24 (incl. V259B-19b) | methodology note; run environment, production parity and fingerprint; pre-registration; Stage −1, 0–1, 2, 3 runs; results doc (last task) |
 
 ## Global Constraints
 
@@ -106,7 +106,7 @@ with that direction true; a failing arm is closed for this mechanism (§ 4.4).
 - **Replay stamps carry no `first_held_at`** (correction 9): the replay's `IntradayContext.prior_holds` is empty; re-issue lineage exists only through the `MemoryState` confirmation revoke.
 - **Complexity < 15** for every function written or changed (`python scripts/dev/complexity_gate.py`). `scan_replay` functions are A/B today; grow them through helpers.
 - **Suites:** new tests go in existing directories: `tests/scanning/` (suite `scanning`), `tests/planning/test_i*.py` (suite `planning`), `tests/backtest_scripts/` (suite `backtest-scripts`), `tests/hooks/` (as exists). No new `tests/` directory. A suite past `max_tests` is split by feature, never raised.
-- **Verification per task:** `python scripts/dev/testrun.py file <test>`. No task runs the full suite; CI does. Plan B touches no database, so no `/replicate-prod-db`.
+- **Verification per task:** `python scripts/dev/testrun.py file <test>`. No task runs the full suite; CI does. Plan B's code and tests touch no database. The shot's universe reads the watchlist from Postgres (`load_watchlist`), so V259B-19 runs `/replicate-prod-db` once before the freeze. Every producer call in part 6 then goes through the git-ignored `logs/v259-run.py`, which points `DATABASE_URL` at the replica.
 - **Long runs** (V259B-20..V259B-23) go to the `backtest-runner` agent, one stage-and-arm unit per dispatch, from the plan's worktree; evidence JSON lands in `docs/superpowers/results/v259/`.
 - **No version bump in any task:** `/close-out` resolves `Bump:`.
 - Work in the plan's worktree; each task ends in its own scoped commit there. Nothing is committed on `main` by an implementer.
@@ -306,8 +306,8 @@ below is sequential, with its reason. All of Plan B waits for Plan A's merge.
 - **V259B-13 → V259B-14 → V259B-15:** same file `intraday_trend_stats.py` (test files are separate). V259B-14 also needs V259B-8 (`spy_states` calls `classify` through Plan A).
 - **V259B-16 after V259B-12b and V259B-13:** the stage frame composes `build` and Stage −1's counts. **V259B-16 → V259B-16b** (after V259B-15 too): same script and test file; Stages 0–3 extend `STAGE_RUNNERS` and read every statistic. **V259B-16b → V259B-17 → V259B-17b:** same script; V259B-17 reads the stage files and `_arm_pair`, V259B-17b's CLI calls `run_stage` and V259B-17's functions, and both share `test_measure_intraday_trend_ledger.py`.
 - **V259B-18** (docs) has no code dependency; it may run any time, but must be committed before V259B-19.
-- **V259B-19 after V259B-17b and V259B-18:** the pre-registration cites the producer's commands, conventions and ledger ids; it is committed before any compute.
-- **V259B-20 → V259B-21 → V259B-22 → V259B-23 → V259B-24:** each stage gates the next (a refused or failed stage stops the funnel and jumps to V259B-24 for the record).
+- **V259B-19 after V259B-17b and V259B-18:** the run wrapper drives V259B-17b's CLI, and the fingerprint is taken on the committed code. **V259B-19 → V259B-19b:** the pre-registration cites the fingerprint, the wrapper's text and SHA-256 and the production parity result; it cites the producer's commands, conventions and ledger ids too, and it is committed before any compute.
+- **V259B-19b → V259B-20 → V259B-21 → V259B-22 → V259B-23 → V259B-24:** each stage gates the next (a refused or failed stage stops the funnel and jumps to V259B-24 for the record).
 
 ## Task ledger
 
@@ -339,12 +339,13 @@ below is sequential, with its reason. All of Plan B waits for Plan A's merge.
 | V259B-17 | `validate_component` arms export and ledger rows | 5b | sonnet | M `scripts/backtest/measure_intraday_trend.py`, C `tests/backtest_scripts/test_measure_intraday_trend_ledger.py` | `arms_blob`, `export_arms`, `open_rows`, `verdict_rows`, `row_qvalues`, `LEDGER_*` |
 | V259B-17b | The producer's CLI: one stage, one ledger step or one export per call | 5b | sonnet | M `scripts/backtest/measure_intraday_trend.py`, M `tests/backtest_scripts/test_measure_intraday_trend_ledger.py` | `main`, the CLI commands |
 | V259B-18 | Methodology note: v259 exemption beside v192, closed neighbours named | 6 | sonnet | M `docs/claude/backtest-methodology.md`, M `AGENTS.md` | none |
-| V259B-19 | Frozen pre-registration doc and the two `OPEN` ledger rows | 6 | opus | C `docs/superpowers/results/<date>-v259-preregistration.md`, M `docs/superpowers/results/preregistration-ledger.jsonl` | the pre-registration path |
-| V259B-20 | Stage −1 reachability run (pilot) | 6 | sonnet | C `docs/superpowers/results/v259/stage-1.json`, C `docs/superpowers/results/v259/rows/` | Stage −1 evidence |
+| V259B-19 | The run environment, production parity of the frozen short modes, and the fingerprint | 6 | opus | C `logs/v259-run.py` (git-ignored, never committed), C `docs/superpowers/results/v259/fingerprint.json` | `python logs/v259-run.py run <producer args>` / `fingerprint <path>`; `fingerprint.json` (`pit_root`, `store`, `manifest_sha256`, `config_sha256`, `extra_modes`, `pilot`, `universe_train`, `universe_validation`) |
+| V259B-19b | Frozen pre-registration doc and the two `OPEN` ledger rows | 6 | opus | C `docs/superpowers/results/<date>-v259-preregistration.md`, M `docs/superpowers/results/preregistration-ledger.jsonl` | the pre-registration path |
+| V259B-20 | Stage −1 reachability run (pilot) | 6 | sonnet | C `docs/superpowers/results/v259/stage-1.json`, C `docs/superpowers/results/v259/rows/`, C `docs/superpowers/results/v259/rows/SHA256SUMS` | Stage −1 evidence |
 | V259B-21 | Stage 0 MDE and Stage 1 plateau run (fold-train) | 6 | sonnet | C `docs/superpowers/results/v259/stage0.json`, C `docs/superpowers/results/v259/stage1.json` | Stage 0/1 evidence |
-| V259B-22 | Stage 2 walk-forward run (2021–2023) | 6 | sonnet | C `docs/superpowers/results/v259/stage2.json` | Stage 2 evidence |
-| V259B-23 | Stage 3 validation shot, `validate_component`, verdict rows | 6 | opus | C `docs/superpowers/results/v259/stage3.json`, C `docs/superpowers/results/v259/validate-<arm>.json`, M `docs/superpowers/results/preregistration-ledger.jsonl` | verdicts |
-| V259B-24 | Results doc beside the live readback; plan's last task | 6 | opus | C `docs/superpowers/results/<date>-v259-intraday-trend-gate.md` | none |
+| V259B-22 | Stage 2 walk-forward run (2021–2023) | 6 | sonnet | C `docs/superpowers/results/v259/stage2.json`, C `docs/superpowers/results/v259/arms-<arm>-stage2.json`, C `docs/superpowers/results/v259/validate-<arm>-stage2.json` | Stage 2 evidence |
+| V259B-23 | Stage 3 validation shot, `validate_component`, verdict rows | 6 | opus | C `docs/superpowers/results/v259/stage3.json`, C `docs/superpowers/results/v259/arms-<arm>-stage3.json`, C `docs/superpowers/results/v259/mechanism-<arm>-stage3.json`, C `docs/superpowers/results/v259/validate-<arm>.json`, C `docs/superpowers/results/v259/validate-<arm>.md`, M `docs/superpowers/results/preregistration-ledger.jsonl` | verdicts |
+| V259B-24 | Results doc beside the live readback; plan's last task | 6 | opus | C `docs/superpowers/results/<date>-v259-intraday-trend-gate.md`, M `docs/claude/backtest-methodology.md` (closed rows) | none |
 
 ## Context refs
 
@@ -375,12 +376,13 @@ V259B-16b | part: 5 | code: scripts/backtest/measure_intraday_trend.py, tests/ba
 V259B-17 | part: 5b | code: scripts/backtest/measure_intraday_trend.py, +tests/backtest_scripts/test_measure_intraday_trend_ledger.py, scripts/backtest/measure_intraday_trend.py::+export_arms, scripts/backtest/validate_component.py::load_arms, scripts/backtest/validate_component.py::load_folds, scripts/backtest/validate_component.py::load_clause, scripts/backtest/measure_confluence_limit.py::ledger_rows, scripts/reports/preregistration_ledger.py::row_from_args, swingbot/core/backtesting/instrument/stats.py::ledger_qvalues, swingbot/core/backtesting/instrument/stats.py::validate_ledger_row, swingbot/core/backtesting/instrument/stats.py::append_ledger_row, swingbot/core/backtesting/instrument/stats.py::LEDGER_FIELDS, swingbot/core/backtesting/instrument/stats.py::INSTRUMENTS | spec: 4.3 The funnel, stage by stage; 4.5 Corrections against the Plan B code brief (2026-12-02) | needs: V259B-16b
 V259B-17b | part: 5b | code: scripts/backtest/measure_intraday_trend.py, tests/backtest_scripts/test_measure_intraday_trend_ledger.py, scripts/backtest/measure_intraday_trend.py::+main, scripts/backtest/measure_confluence_limit.py::main, scripts/backtest/measure_confluence_limit.py::_cmd_ledger | spec: 4.3 The funnel, stage by stage | needs: V259B-17
 V259B-18 | part: 6 | code: docs/claude/backtest-methodology.md, AGENTS.md, CLAUDE.md, tests/hooks/test_codex_mirror.py, tests/hooks/test_spec_screen_header.py | spec: Screen ruling (partner, 2026-11-30); 4.5 Corrections against the Plan B code brief (2026-12-02) | needs: -
-V259B-19 | part: 6 | code: docs/superpowers/results/2026-11-11-v212-preregistration.md, docs/superpowers/results/preregistration-ledger.jsonl, scripts/reports/preregistration_ledger.py, swingbot/core/marketdata/pit_integrity.py::load_integrity, scripts/backtest/measure_intraday_trend.py | spec: 4.1 Intraday replay mode; 4.2 Universe, data and instrument; 4.3 The funnel, stage by stage; 4.5 Corrections against the Plan B code brief (2026-12-02) | needs: V259B-17b, V259B-18
-V259B-20 | part: 6 | code: scripts/backtest/measure_intraday_trend.py | spec: 4.3 The funnel, stage by stage | needs: V259B-19
+V259B-19 | part: 6 | code: scripts/backtest/measure_intraday_trend.py, scripts/dev/swing_db.py::local_url, scripts/dev/swing_db.py::main_checkout, swingbot/core/marketdata/history_store.py::store_root, swingbot/core/marketdata/pit_integrity.py::load_integrity, swingbot/core/scanning/short_candidates.py::admitted_short_modes, swingbot/core/marketdata/watchlist.py::load_watchlist | spec: 4.2 Universe, data and instrument; 4.5 Corrections against the Plan B code brief (2026-12-02) | needs: V259B-17b, V259B-18
+V259B-19b | part: 6 | code: docs/superpowers/results/2026-11-11-v212-preregistration.md, docs/superpowers/results/preregistration-ledger.jsonl, scripts/dev/doc_section.py, scripts/reports/partial_bar_reconcile.py, scripts/backtest/measure_intraday_trend.py | spec: 4.1 Intraday replay mode; 4.2 Universe, data and instrument; 4.3 The funnel, stage by stage; 4.5 Corrections against the Plan B code brief (2026-12-02) | needs: V259B-19
+V259B-20 | part: 6 | code: scripts/backtest/measure_intraday_trend.py | spec: 4.3 The funnel, stage by stage | needs: V259B-19b
 V259B-21 | part: 6 | code: scripts/backtest/measure_intraday_trend.py | spec: 4.3 The funnel, stage by stage | needs: V259B-20
-V259B-22 | part: 6 | code: scripts/backtest/measure_intraday_trend.py | spec: 4.3 The funnel, stage by stage | needs: V259B-21
-V259B-23 | part: 6 | code: scripts/backtest/measure_intraday_trend.py, scripts/backtest/validate_component.py, scripts/reports/preregistration_ledger.py | spec: 4.3 The funnel, stage by stage; 4.4 Outcome | needs: V259B-17b, V259B-22
-V259B-24 | part: 6 | code: docs/superpowers/results/2026-11-11-v212-confluence-limit-entry.md, docs/superpowers/plans/2026-11-30-v259-intraday-trend-shadow_0-index.md | spec: 4.3 The funnel, stage by stage; 4.4 Outcome; Risks | needs: V259B-23
+V259B-22 | part: 6 | code: scripts/backtest/measure_intraday_trend.py, scripts/backtest/validate_component.py::stage_walkforward | spec: 4.3 The funnel, stage by stage | needs: V259B-21
+V259B-23 | part: 6 | code: scripts/backtest/measure_intraday_trend.py, scripts/backtest/validate_component.py::_instrument_gate, scripts/backtest/validate_component.py::_run_gate, scripts/backtest/validate_component.py::load_clause, scripts/reports/preregistration_ledger.py | spec: 4.3 The funnel, stage by stage; 4.4 Outcome | needs: V259B-17b, V259B-22
+V259B-24 | part: 6 | code: docs/superpowers/results/2026-11-11-v212-confluence-limit-entry.md, docs/claude/backtest-methodology.md, docs/superpowers/plans/2026-11-30-v259-intraday-trend-shadow_0-index.md | spec: 4.3 The funnel, stage by stage; 4.4 Outcome; Risks | needs: V259B-23
 ```
 
 ## Spec coverage
@@ -390,17 +392,17 @@ V259B-24 | part: 6 | code: docs/superpowers/results/2026-11-11-v212-confluence-l
 | § 4.1 cadence, scan times, half days | V259B-1, V259B-5, V259B-6 |
 | § 4.1 scan-time as-of inputs, partial bar, per-lane fidelity | V259B-1, V259B-6, V259B-9 |
 | § 4.1 truncation test, determinism, daily byte-identity | V259B-5, V259B-9 |
-| § 4.1 volume convention and reconciliation test | V259B-1 (session-only volume), V259B-10, V259B-10b, V259B-19 (recorded) |
+| § 4.1 volume convention and reconciliation test | V259B-1 (session-only volume), V259B-10, V259B-10b, V259B-19b (recorded) |
 | § 4.1 one walker, frictions once, hold cap | V259B-2, V259B-3, V259B-3b, V259B-4, V259B-7 |
 | § 4.1 intraday open-ticker rule | V259B-5, V259B-5b, V259B-7 |
-| § 4.1 instrument conventions | V259B-6 (confirmation counts hourly scans), V259B-19 (recorded) |
+| § 4.1 instrument conventions | V259B-6 (confirmation counts hourly scans), V259B-19b (recorded) |
 | § 4.1 carried-state checkpoints, resume parity, percent | V259B-12, V259B-12b |
-| § 4.2 PIT root, manifest SHA-256s, universe × 10 horizons, bespoke instrument | V259B-11, V259B-11b, V259B-16 (stamp before any build), V259B-17, V259B-19 |
-| § 4.3 pre-registration before TRAIN, two arms, short arm pooled, 2 looks, BH q | V259B-13 (arm rows), V259B-16 (`ARM_LANES`), V259B-17, V259B-17b, V259B-19, V259B-23 |
+| § 4.2 PIT root, manifest SHA-256s, universe × 10 horizons, bespoke instrument | V259B-11, V259B-11b, V259B-16 (stamp before any build), V259B-17, V259B-19 (fingerprint), V259B-19b |
+| § 4.3 pre-registration before TRAIN, two arms, short arm pooled, 2 looks, BH q | V259B-13 (arm rows), V259B-16 (`ARM_LANES`), V259B-17, V259B-17b, V259B-19b, V259B-23 |
 | § 4.3 Stage −1 (removed/delayed/unchanged, `refused:zero-diff`) | V259B-13, V259B-16, V259B-20 |
 | § 4.3 Stage 0 MDE, Stage 1 disclosed neighbours, Stage 2 folds, Stage 3 one shot | V259B-11b (neighbours), V259B-16 (one-shot guard), V259B-16b, V259B-21, V259B-22, V259B-23 |
 | § 4.3 clause 6 on removed, paired re-pricing, session permutation, week bootstrap, strata | V259B-13, V259B-14, V259B-15, V259B-16b (Stage 3 report), V259B-17 (`--mechanism-json`) |
 | § 4.4 outcome, closed mechanism, live readback beside the result | V259B-23, V259B-24 |
-| § 4.5 corrections 1–15 | 1: V259B-1; 2, 12: V259B-2, V259B-3, V259B-3b; 3: V259B-4, V259B-13; 4: V259B-5, V259B-13; 5, 6: V259B-16, V259B-16b; 7: V259B-11, V259B-16; 8: V259B-17, V259B-17b, V259B-19; 9: V259B-8, V259B-8b; 10: V259B-6, V259B-9; 11: V259B-5, V259B-5b, V259B-7; 13: V259B-5, V259B-6; 14: V259B-11b, V259B-12, V259B-12b; 15: V259B-18 |
+| § 4.5 corrections 1–15 | 1: V259B-1; 2, 12: V259B-2, V259B-3, V259B-3b; 3: V259B-4, V259B-13; 4: V259B-5, V259B-13; 5, 6: V259B-16, V259B-16b; 7: V259B-11, V259B-16; 8: V259B-17, V259B-17b, V259B-19b; 9: V259B-8, V259B-8b; 10: V259B-6, V259B-9; 11: V259B-5, V259B-5b, V259B-7; 13: V259B-5, V259B-6; 14: V259B-11b, V259B-12, V259B-12b; 15: V259B-18 |
 | Screen ruling: methodology note beside v192 | V259B-18 |
 | Sections 1–3 (reader, gate, shadow, surfaces) | Plan A (not here) |
