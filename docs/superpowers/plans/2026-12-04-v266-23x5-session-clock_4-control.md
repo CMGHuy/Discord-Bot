@@ -10,11 +10,11 @@
 
 Tasks V266-9 and V266-10. V266-9 writes `scripts/ops/rth_guard_check.py`: for
 each watchlist ticker and source it compares the provider's daily bars with
-30-minute bins the way the guard does (each field in its SIP window, Close by
-range), buckets every mismatch by the window that explains it, and checkpoints one JSONL row per ticker x
+the RTH bar `rth_guard` rebuilds from 30-minute bins, buckets every mismatch
+by the window that explains it, and checkpoints one JSONL row per ticker x
 source. V266-10 runs it **before 2026-12-06 21:00 New York (2026-12-07 02:00
 UTC)**, locally with `.env`'s Alpaca keys (controller decision, index
-Handoff), confirms or amends `rth_guard.FIELD_WINDOWS` by a fixed decision table, and
+Handoff), settles `rth_guard.GUARD_WINDOW` by a fixed decision table, and
 writes the spec's `## Results`.
 
 ### Task V266-9: Control measurement script: per-day comparison and summary
@@ -26,10 +26,10 @@ writes the spec's `## Results`.
 - Create: `tests/scripts/test_rth_guard_check.py` (suite `tooling`; V266-9b appends to it)
 
 **Interfaces:**
-- Consumes: `rth_guard.guard_bar`, `compare_guard`, `FIELD_WINDOWS` (read per call, as a module attribute), `rebuild_bar`, `compare_bar`, `bucketing`, `WINDOWS`, `FIELDS` (V266-7, V266-7b); `session.NYSE_HOLIDAYS`, `session.US_MARKET_TZ` (exist, pre-v266).
+- Consumes: `rth_guard.rebuild_bar`, `compare_bar`, `bucketing`, `GUARD_WINDOW` (read per call, as a module attribute), `WINDOWS`, `FIELDS` (V266-7); `session.NYSE_HOLIDAYS`, `session.US_MARKET_TZ` (exist, pre-v266).
 - Produces (consumed by V266-9b, V266-10, V266-22):
-  - `check_ticker(ticker: str, daily: pd.DataFrame, bins: pd.DataFrame, *, source: str, since: date | None) -> dict` — row keys `ticker, source, checked, mismatches, non_trading_dates, unchecked`. A day is checked as the guard checks it: `compare_guard(bar, guard_bar(bins, day, field_windows=FIELD_WINDOWS))`. `mismatches`: `[{date, fields, bucketing, field_windows}]` (`fields` from `compare_guard`; `field_windows` = per failing field, the first window in `WINDOWS` order whose rebuild matches that field alone, else `"unexplained"`; an addition inside the ledger's mismatch entry, it shows a split verdict such as prices in `rth` and Volume in `extended`). `non_trading_dates`: ISO dates of daily rows on a non-trading day (listed, never checked). `unchecked`: `[{date, reason}]`, reasons `no-daily`, `no-bins` (whole pair, `date: None`), `no-rth-bins` (that day), and from V266-9b `fetch-failed` (with `error`) and `not-alpaca-eligible`.
-  - `summarise(rows: list[dict]) -> dict` — `{"guard", "sources": {source: {pairs, checked, mismatch_days, mismatch_tickers, fields, bucketing, field_windows, non_trading_dates, unchecked, last_mismatch}}, "clean"}` (`guard` = a copy of `FIELD_WINDOWS`); `clean` needs at least one checked day and no mismatch day.
+  - `check_ticker(ticker: str, daily: pd.DataFrame, bins: pd.DataFrame, *, source: str, since: date | None) -> dict` — row keys `ticker, source, checked, mismatches, non_trading_dates, unchecked`. `mismatches`: `[{date, fields, bucketing, field_windows}]` (`field_windows` = per failing field, the first window in `WINDOWS` order whose rebuild matches that field alone, else `"unexplained"`; an addition inside the ledger's mismatch entry, it shows a split verdict such as prices in `rth` and Volume in `extended`). `non_trading_dates`: ISO dates of daily rows on a non-trading day (listed, never checked). `unchecked`: `[{date, reason}]`, reasons `no-daily`, `no-bins` (whole pair, `date: None`), `no-rth-bins` (that day), and from V266-9b `fetch-failed` (with `error`) and `not-alpaca-eligible`.
+  - `summarise(rows: list[dict]) -> dict` — `{"guard_window", "sources": {source: {pairs, checked, mismatch_days, mismatch_tickers, fields, bucketing, field_windows, non_trading_dates, unchecked, last_mismatch}}, "clean"}`; `clean` needs at least one checked day and no mismatch day.
   - Constants `SOURCES = ("alpaca", "yfinance")`, `NO_DAILY`, `NO_BINS`, `NO_RTH_BINS`, `FETCH_FAILED`, `NOT_ELIGIBLE`.
 
 **Rules:**
@@ -78,7 +78,7 @@ def _daily(bars):
 
 
 def _clean(bins, *days):
-    return _daily({d: g.guard_bar(bins, d) for d in days})
+    return _daily({d: g.rebuild_bar(bins, d) for d in days})
 
 
 def test_clean_days_are_checked_and_match():
@@ -93,40 +93,34 @@ def test_an_evening_high_is_a_mismatch_bucketed_extended():
     bins.loc[pd.Timestamp(f"{THU} 18:00", tz=NY), "High"] = 105.0
     daily = _daily({THU: g.rebuild_bar(bins, THU, window="extended")})
     row = chk.check_ticker("AAPL", daily, bins, source="alpaca", since=None)
-    assert row["mismatches"] == [{"date": "2026-10-15", "fields": ["High"],
+    assert row["mismatches"] == [{"date": "2026-10-15", "fields": ["High", "Volume"],
                                   "bucketing": "extended",
-                                  "field_windows": {"High": "extended"}}]
+                                  "field_windows": {"High": "extended", "Volume": "extended"}}]
 
 
-def test_the_official_close_passes_inside_the_range_and_fails_outside_it():
+def test_a_split_verdict_shows_per_field():
     bins = _bins(THU)
-    daily = _clean(bins, THU)
-    daily.loc[pd.Timestamp(THU), "Close"] = 100.4         # off the 16:00 cross print, inside 99.5-100.5
-    assert chk.check_ticker("AAPL", daily, bins, source="alpaca", since=None)["mismatches"] == []
+    daily = _daily({THU: {**g.rebuild_bar(bins, THU),
+                          "Volume": g.rebuild_bar(bins, THU, window="extended")["Volume"]}})
+    (m,) = chk.check_ticker("AAPL", daily, bins, source="alpaca", since=None)["mismatches"]
+    assert m["fields"] == ["Volume"] and m["field_windows"] == {"Volume": "extended"}
+    assert m["bucketing"] == "extended"
     daily.loc[pd.Timestamp(THU), "Close"] = 103.0
     (m,) = chk.check_ticker("AAPL", daily, bins, source="alpaca", since=None)["mismatches"]
-    assert m["fields"] == ["Close"] and m["bucketing"] == "unexplained"
-    assert m["field_windows"] == {"Close": "unexplained"}
-
-
-def test_a_per_field_verdict_names_the_window_that_explains_the_field():
-    bins = _bins(THU)
-    daily = _daily({THU: {**g.guard_bar(bins, THU), "Volume": g.rebuild_bar(bins, THU)["Volume"]}})
-    (m,) = chk.check_ticker("AAPL", daily, bins, source="alpaca", since=None)["mismatches"]
-    assert m["fields"] == ["Volume"] and m["field_windows"] == {"Volume": "rth"}
-    assert m["bucketing"] == "rth"
+    assert m["bucketing"] == "unexplained"
+    assert m["field_windows"] == {"Close": "unexplained", "Volume": "extended"}
 
 
 def test_a_sunday_row_is_listed_not_checked():
     bins = _bins(THU, FRI)
-    daily = pd.concat([_clean(bins, THU), _daily({SUN: g.guard_bar(bins, THU)})])
+    daily = pd.concat([_clean(bins, THU), _daily({SUN: g.rebuild_bar(bins, THU)})])
     row = chk.check_ticker("AAPL", daily, bins, source="alpaca", since=None)
     assert row["checked"] == 1 and row["non_trading_dates"] == ["2026-10-18"]
 
 
 def test_since_and_the_bins_reach_limit_the_checked_days():
     bins = _bins(THU, FRI)
-    daily = _daily({WED: g.guard_bar(_bins(WED), WED), **{d: g.guard_bar(bins, d) for d in (THU, FRI)}})
+    daily = _daily({WED: g.rebuild_bar(_bins(WED), WED), **{d: g.rebuild_bar(bins, d) for d in (THU, FRI)}})
     assert chk.check_ticker("AAPL", daily, bins, source="alpaca", since=None)["checked"] == 2
     assert chk.check_ticker("AAPL", daily, bins, source="alpaca", since=FRI)["checked"] == 1
 
@@ -138,7 +132,7 @@ def test_a_bin_from_2000_the_evening_before_opens_that_days_reach():
 
 def test_a_day_without_regular_bins_is_unchecked():
     bins = pd.concat([_bins(THU), _bins(FRI, end="09:00")])
-    daily = _daily({THU: g.guard_bar(bins, THU), FRI: g.guard_bar(bins, THU)})
+    daily = _daily({THU: g.rebuild_bar(bins, THU), FRI: g.rebuild_bar(bins, THU)})
     row = chk.check_ticker("AAPL", daily, bins, source="alpaca", since=None)
     assert row["checked"] == 1
     assert row["unchecked"] == [{"date": "2026-10-16", "reason": "no-rth-bins"}]
@@ -153,11 +147,11 @@ def test_missing_daily_or_bins_leaves_the_pair_unchecked(daily, bins, reason):
     assert row["checked"] == 0 and row["unchecked"] == [{"date": None, "reason": reason}]
 
 
-def test_the_field_windows_are_read_per_call(monkeypatch):
+def test_the_guard_window_is_read_per_call(monkeypatch):
     bins = _bins(THU)
-    daily = _daily({THU: g.rebuild_bar(bins, THU)})        # RTH volume
+    daily = _daily({THU: g.rebuild_bar(bins, THU, window="extended")})
     assert chk.check_ticker("AAPL", daily, bins, source="alpaca", since=None)["mismatches"]
-    monkeypatch.setattr(g, "FIELD_WINDOWS", {**g.FIELD_WINDOWS, "Volume": "rth"})
+    monkeypatch.setattr(g, "GUARD_WINDOW", "extended")
     assert chk.check_ticker("AAPL", daily, bins, source="alpaca", since=None)["mismatches"] == []
 
 
@@ -176,7 +170,7 @@ def test_summarise_counts_per_source():
         _r("A", "yfinance", 9, [{"date": "2026-10-16", "fields": ["Volume"], "bucketing": "unexplained"}]),
     ]
     out = chk.summarise(rows)
-    assert out["guard"] == g.FIELD_WINDOWS and out["clean"] is False
+    assert out["guard_window"] == "rth" and out["clean"] is False
     assert out["sources"]["alpaca"] == {
         "pairs": 2, "checked": 15, "mismatch_days": 1, "mismatch_tickers": ["A"],
         "fields": {"High": 1, "Volume": 1}, "bucketing": {"extended": 1},
@@ -204,8 +198,8 @@ CLI V266-9b adds; `argparse`, `json`, `Path`, `last_regular_close`,
 
 ```python
 #!/usr/bin/env python3
-"""v266 control measurement: do daily bars pass the RTH guard's per-field
-comparison with 30-minute bins (closing cross included)?
+"""v266 control measurement: do daily bars equal the RTH bar rebuilt from
+30-minute bins (closing cross included)?
 
   python scripts/ops/rth_guard_check.py --out logs/v266-control/rows.jsonl \
       [--summary logs/v266-control/summary.json] [--tickers A,B] [--days N] \
@@ -216,9 +210,8 @@ skips finished pairs and retries fetch-failed ones. Sources:
   alpaca    Alpaca SIP daily bars vs bins, both Adjustment.ALL (same pass);
   yfinance  yfinance auto_adjust=False dailies vs bins at Adjustment.SPLIT
             (both split-adjusted only, so a dividend never false-alarms).
-Every day is compared as the guard compares it (rth_guard.guard_bar and
-compare_guard under rth_guard.FIELD_WINDOWS, read per call; Close by range)
-and each mismatch is bucketed (rth_guard.bucketing). Imports only names on the
+Every day is compared in rth_guard.GUARD_WINDOW (read per call) and each
+mismatch is bucketed (rth_guard.bucketing). Imports only names on the
 pre-v266 image plus the pure rth_guard module. Exit 0 when at least one day
 was checked and no day mismatched, 1 otherwise. Never prints a credential.
 """
@@ -283,17 +276,17 @@ def _field_windows(bar: dict, bins: pd.DataFrame, day: dt.date, fields) -> dict[
             for f in fields}
 
 
-def _check_day(row: dict, day: dt.date, bar: dict, bins: pd.DataFrame, windows: dict) -> None:
+def _check_day(row: dict, day: dt.date, bar: dict, bins: pd.DataFrame, window: str) -> None:
     iso = day.isoformat()
     if not _is_trading_day(day):
         row["non_trading_dates"].append(iso)
         return
-    reference = rth_guard.guard_bar(bins, day, field_windows=windows)
-    if reference is None:
+    rebuilt = rth_guard.rebuild_bar(bins, day, window=window)
+    if rebuilt is None:
         row["unchecked"].append({"date": iso, "reason": NO_RTH_BINS})
         return
     row["checked"] += 1
-    fields = rth_guard.compare_guard(bar, reference)
+    fields = rth_guard.compare_bar(bar, rebuilt)
     if fields:
         row["mismatches"].append({"date": iso, "fields": list(fields),
                                   "bucketing": rth_guard.bucketing(bar, bins, day),
@@ -303,18 +296,18 @@ def _check_day(row: dict, day: dt.date, bar: dict, bins: pd.DataFrame, windows: 
 def check_ticker(ticker: str, daily: pd.DataFrame, bins: pd.DataFrame, *,
                  source: str, since: dt.date | None) -> dict:
     """One row: every daily bar from ``since`` within the bins' reach compared
-    with its guard_bar under rth_guard.FIELD_WINDOWS; non-trading-dated rows listed."""
+    with its rebuild in rth_guard.GUARD_WINDOW; non-trading-dated rows listed."""
     row = _row(ticker, source)
     if daily is None or daily.empty:
         return _skip(row, NO_DAILY)
     if bins is None or bins.empty:
         return _skip(row, NO_BINS)
-    windows, first = dict(rth_guard.FIELD_WINDOWS), _first_day(bins)
+    window, first = rth_guard.GUARD_WINDOW, _first_day(bins)
     for stamp, values in daily.sort_index().iterrows():
         day = pd.Timestamp(stamp).date()
         if day >= first and (since is None or day >= since):
             bar = {f: float(values[f]) for f in rth_guard.FIELDS}
-            _check_day(row, day, bar, bins, windows)
+            _check_day(row, day, bar, bins, window)
     return row
 
 
@@ -350,14 +343,14 @@ def summarise(rows: list[dict]) -> dict:
         by_source.setdefault(row["source"], []).append(row)
     sources = {s: _source_summary(rs) for s, rs in sorted(by_source.items())}
     checked = sum(s["checked"] for s in sources.values())
-    return {"guard": dict(rth_guard.FIELD_WINDOWS), "sources": sources,
+    return {"guard_window": rth_guard.GUARD_WINDOW, "sources": sources,
             "clean": checked > 0 and all(s["mismatch_days"] == 0 for s in sources.values())}
 ```
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `python scripts/dev/testrun.py file tests/scripts/test_rth_guard_check.py`
-Expected: PASS (14 tests), `0 failed`, `0 xfailed`.
+Expected: PASS (13 tests), `0 failed`, `0 xfailed`.
 
 - [ ] **Step 5: Syntax and complexity check**
 
@@ -368,7 +361,7 @@ Expected: no output from `py_compile`; the gate reports no regression (largest f
 
 ```bash
 git add scripts/ops/rth_guard_check.py tests/scripts/test_rth_guard_check.py
-git commit -m "feat(v266): rth_guard_check -- per-day guard comparison, per-field windows, summary"
+git commit -m "feat(v266): rth_guard_check -- per-day RTH comparison, per-field windows, summary"
 ```
 
 ### Task V266-9b: Control measurement script: checkpointed run, fetch, CLI
@@ -455,7 +448,7 @@ def test_check_window_ends_at_the_last_completed_session(now, since, expected):
 
 def test_main_writes_the_summary_and_exits_1_on_a_mismatch(tmp_path, capsys):
     bins = _bins(THU)
-    bad = _daily({THU: {**g.guard_bar(bins, THU), "High": 105.0}})
+    bad = _daily({THU: g.rebuild_bar(bins, THU, window="extended")})
     out, summary = tmp_path / "rows.jsonl", tmp_path / "summary.json"
     code = chk.main(["--tickers", "aapl", "--sources", "alpaca", "--days", "10",
                      "--out", str(out), "--summary", str(summary)],
@@ -674,7 +667,7 @@ def main(argv=None, *, fetch=None, now=None) -> int:
     if args.summary:
         args.summary.parent.mkdir(parents=True, exist_ok=True)
         args.summary.write_text(json.dumps(summary, indent=2, sort_keys=True), encoding="utf-8")
-    print(f"window {start}..{end}, guard windows {summary['guard']}: "
+    print(f"window {start}..{end}, guard window {summary['guard_window']}: "
           f"{'CLEAN' if summary['clean'] else 'MISMATCHES'}")
     for source, s in summary["sources"].items():
         print(f"  {source}: {s['pairs']} pairs, {s['checked']} days checked, "
@@ -689,7 +682,7 @@ if __name__ == "__main__":
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `python scripts/dev/testrun.py file tests/scripts/test_rth_guard_check.py`
-Expected: PASS (24 tests), `0 failed`, `0 xfailed`.
+Expected: PASS (23 tests), `0 failed`, `0 xfailed`.
 
 - [ ] **Step 5: Syntax, complexity and a usage smoke**
 
@@ -703,40 +696,31 @@ git add scripts/ops/rth_guard_check.py tests/scripts/test_rth_guard_check.py
 git commit -m "feat(v266): rth_guard_check -- checkpointed run, matched-adjustment fetch, CLI"
 ```
 
-### Task V266-10: Pre-launch control run; confirm or amend `FIELD_WINDOWS`; record Results
+### Task V266-10: Pre-launch control run; settle `GUARD_WINDOW`; record Results
 
-**Model:** sonnet — an operational run with a fixed decision table; the only code change is one dictionary value and its test pin, in one branch of the table.
+**Model:** sonnet — an operational run with a fixed decision table; the only code change is one constant and its test pin, in one branch of the table.
 
 **Deadline:** before **2026-12-06 21:00 New York = 2026-12-07 02:00 UTC** (the first overnight session). Runs **locally** with `.env`'s Alpaca keys (index Handoff, controller decision 2026-12-04), not inside the production container; production is touched read-only, once, for the watchlist.
 
 **Files:**
-- Modify: `docs/superpowers/specs/2026-12-04-v266-23x5-session-clock-design.md` (new `### Control run, pre-launch` subsection at the end of the existing `## Results`, directly above `## Sources`)
-- Modify (case B only): `swingbot/core/marketdata/rth_guard.py` (one `FIELD_WINDOWS` value and its comment)
+- Modify: `docs/superpowers/specs/2026-12-04-v266-23x5-session-clock-design.md` (new `## Results` section, directly above `## Sources`)
+- Modify (case B only): `swingbot/core/marketdata/rth_guard.py` (`GUARD_WINDOW`)
 - Modify (case B only): `tests/marketdata/test_rth_guard.py` (append the pin)
 - Not committed: `logs/v266-control/` (gitignored: tickers, rows, summaries, run log)
 
 **Interfaces:**
-- Consumes: the `scripts/ops/rth_guard_check.py` CLI and its summary JSON (`guard`, per-source `fields`, `field_windows`; V266-9, V266-9b); `rth_guard.FIELD_WINDOWS`, `WINDOWS` (V266-7).
-- Produces: the confirmed (cases A, C1) or amended (case B) `rth_guard.FIELD_WINDOWS`, consumed by V266-12 (the write-path guard). Case C2 produces no value: the task returns `BLOCKED:` and V266-12 waits for the partner.
+- Consumes: the `scripts/ops/rth_guard_check.py` CLI and its summary JSON (V266-9, V266-9b); `rth_guard.GUARD_WINDOW`, `WINDOWS` (V266-7).
+- Produces: the settled `rth_guard.GUARD_WINDOW` value, consumed by V266-12 (the write-path guard). Case C2 produces no value: the task returns `BLOCKED:` and V266-12 waits for the partner.
 
-**What is already settled.** The spec (§ 3, amended at de53ccdc after the
-writer's first smoke) makes the per-field windows the baseline: Open, High and
-Low against the RTH bins, Close inside their Low-High range (the official
-close), Volume against the 04:00-20:00 bins. The first smoke's finding (SIP
-Volume = the 04:00-20:00 window on 42/42 days, Close off the 16:00 bin's Open on
-8/42, SPY/AAPL/QQQ) is that baseline, so it is **case A, not a reason to ask
-the partner**. This run confirms the baseline on the whole watchlist or amends
-it; only a residual mismatch beyond it goes to the partner.
-
-**Plan-time evidence under the amended rules (plan amendment smoke, 2026-12-04, not a substitute for this run):**
-8 tickers (SPY, AAPL, QQQ, MSFT, NVDA, IWM, TSLA, GLD), Alpaca only,
-2026-11-13..2026-12-03, 112 days checked: SPY and QQQ clean; **19/112 mismatch
-days**, every `field_windows` entry `unexplained`. Open on 9 (MSFT 4, TSLA 5):
-the daily Open is the official opening print, up to 0.66 off the 09:30 bin's
-Open (MSFT 2026-12-03: 470.31 vs 469.70) and inside that bin's Low-High.
-Volume on 10 (AAPL, MSFT, IWM, GLD): the daily volume is 2.1-4.4 % above the
-04:00-20:00 sum, always a surplus. High on 1 (NVDA 2026-11-17: 157.94 vs
-157.21). Unless the partner amends the spec's per-field rules first, expect
+**Plan-time evidence (writer's smoke, 2026-12-04, not a substitute for this run):**
+SPY, AAPL, QQQ over 2026-11-13..2026-12-03 (14 days, both sources) with the
+V266-7 rules: Open, High and Low matched on every day. **Volume failed on
+42/42 days**: the SIP daily volume equals the `extended` window's (04:00-20:00)
+volume within 0-2.7 % and exceeds the `rth` rebuild by 3-23 %. **Close failed
+on 8/42 days** (2026-11-20, the 2026-11-27 early close, 2026-11-30, AAPL also
+2026-11-23): the daily close is the official close, up to 1.62 away from the
+16:00 bin's Open (AAPL 2026-11-30: 354.00 vs 352.38). `bucketing` was
+`unexplained` on 42/42. Unless the guard's contract changes first, expect
 **case C2** below.
 
 - [ ] **Step 1: Check the deadline and the preconditions**
@@ -777,10 +761,9 @@ python scripts/ops/rth_guard_check.py --tickers SPY,AAPL --days 10 \
   --out logs/v266-control/smoke.jsonl --summary logs/v266-control/smoke.json; echo "exit $?"
 ```
 
-Expected: a `window <start>..<end>, guard windows {'Open': 'rth', ..., 'Volume': 'extended'}: ...`
-line, two source lines and `exit 0` or `exit 1` (1 = mismatches, a
-measurement, not an error). A traceback, or every row `fetch-failed` with an
-auth error: stop, `BLOCKED:`.
+Expected: a `window <start>..<end>, guard window rth: ...` line, two source
+lines and `exit 0` or `exit 1` (1 = mismatches, a measurement, not an error).
+A traceback, or every row `fetch-failed` with an auth error: stop, `BLOCKED:`.
 
 - [ ] **Step 4: Full run (background, checkpointed)**
 
@@ -810,7 +793,7 @@ import rth_guard_check as chk
 s = json.loads(Path("logs/v266-control/summary.json").read_text())
 cut = (dt.date.fromisoformat(s["window"][1]) - dt.timedelta(days=30)).isoformat()
 rows = chk.load_rows(Path("logs/v266-control/rows.jsonl"))
-print("window", s["window"], "guard", s["guard"], "tickers", s["tickers"], "clean", s["clean"])
+print("window", s["window"], "guard", s["guard_window"], "tickers", s["tickers"], "clean", s["clean"])
 for src, v in s["sources"].items():
     recent = sum(1 for r in rows if r["source"] == src for m in r["mismatches"] if m["date"] >= cut)
     share = v["mismatch_days"] / v["checked"] if v["checked"] else 0.0
@@ -823,66 +806,63 @@ EOF
 (Case B's confirm run: the same snippet with `summary-confirm.json` and
 `rows-confirm.jsonl`.)
 
-- [ ] **Step 6: Decide by the table (the `alpaca` source alone decides; first matching row wins, top to bottom)**
+- [ ] **Step 6: Decide by the table (the `alpaca` source alone decides)**
 
 | Case | Condition on the `alpaca` line | Action |
 |---|---|---|
-| A | `mismatch_days == 0` | the per-field baseline is confirmed; `FIELD_WINDOWS` unchanged; go to Step 9 |
-| C1 | share <= 0.5 % **and** `recent30 == 0` | baseline confirmed (the guard screens only new bars, so old mismatches never hold a write); Step 9 |
-| B | share >= 50 %, `fields` names exactly one field `F` other than `Close`, **and** one window `W` other than `FIELD_WINDOWS[F]` holds >= 90 % of `field_windows[F]` | SIP dailies measure `F` over `W`: amend that one value, Steps 7 and 8, then 9 |
-| C2 | anything else: a residual beyond the baseline (Close outside the RTH range past C1, several fields, scattered or recent mismatches, `field_windows` `unexplained`) | no code change; Steps 9 and 10, then return `BLOCKED:` |
+| A | `mismatch_days == 0` | `GUARD_WINDOW` stays `"rth"`; go to Step 9 |
+| B | share >= 50 % **and** one window `W` in `extended`, `calendar`, `trade_date` holds >= 90 % of `bucketing` | SIP dailies are built over `W`: Steps 7 and 8, then 9 |
+| C1 | share <= 0.5 % **and** `recent30 == 0` | `GUARD_WINDOW` stays `"rth"` (the guard screens only new bars, so old mismatches never hold a write); Step 9 |
+| C2 | anything else: scattered mismatches, recent ones, or a split verdict (`field_windows` naming different windows per field, e.g. Volume `extended` with prices clean in `rth`, or Close `unexplained`) | no code change; Steps 9 and 10, then return `BLOCKED:` |
 
-The `yfinance` line never changes `FIELD_WINDOWS` (the write-path guard
+The `yfinance` line never changes `GUARD_WINDOW` (the write-path guard
 screens `alpaca-all` only, Handoff); its figures go to Results for V266-22's
-router decision. Do not tune a tolerance, the Close range or a rebuild rule
-here: in case C2 the fix changes the spec's per-field rules (and V266-7,
-V266-8b, V266-12) and is the partner's call. Close is never amended to a
-window: it is checked by range, so a Close residual is always C2.
+router decision. Do not tune a tolerance or a rebuild rule here: in case C2
+the fix changes `rth_guard`'s contract (V266-7, V266-8b, V266-12) and is the
+partner's call.
 
-- [ ] **Step 7 (case B only): Amend the one value and pin it**
+- [ ] **Step 7 (case B only): Settle the constant and pin it**
 
-In `swingbot/core/marketdata/rth_guard.py`, in the `FIELD_WINDOWS` literal,
-replace field `F`'s value with the window name `W` from Step 6 (the example
-below is Volume in `trade_date`) and add one comment line above it:
+In `swingbot/core/marketdata/rth_guard.py` replace the two `#:` comment lines
+and the constant above `FIELDS` with (the literal window name from Step 6 in
+place of `extended` if it differs):
 
 ```python
-#: Amended by the V266-10 control run (spec ## Results): Volume in trade_date.
-FIELD_WINDOWS = {"Open": "rth", "High": "rth", "Low": "rth", "Close": "rth",
-                 "Volume": "trade_date"}
+#: The window the write-path guard compares in, settled by the V266-10 control
+#: run (spec ## Results): SIP daily bars are built over this window.
+GUARD_WINDOW = "extended"
 ```
 
-The V266-7/V266-8b tests were written for the 2026-12-04 baseline (`FLAT_GUARD`
-and several screen tests rely on it), so append to
-`tests/marketdata/test_rth_guard.py` (same `F` and `W` in the pin):
+The V266-7/V266-8b tests were written for the `rth` default (several screen
+tests rely on it), so append to `tests/marketdata/test_rth_guard.py` (same
+window name in the pin):
 
 ```python
-#: --- V266-10: the amended per-field windows ------------------------------------------
 
-BASELINE_FIELD_WINDOWS = {"Open": "rth", "High": "rth", "Low": "rth", "Close": "rth",
-                          "Volume": "extended"}
-SETTLED_FIELD_WINDOWS = dict(g.FIELD_WINDOWS)      #: read at import, before the fixture below
+
+#: --- V266-10: the settled guard window -----------------------------------------------
+
+SETTLED_WINDOW = g.GUARD_WINDOW        #: read at import, before the fixture below
 
 
 @pytest.fixture(autouse=True)
-def _rule_tests_run_on_the_baseline(monkeypatch):
-    """The rule and screen tests above were written for the 2026-12-04
-    baseline; the control run amended one field, which only the pin asserts."""
-    monkeypatch.setattr(g, "FIELD_WINDOWS", dict(BASELINE_FIELD_WINDOWS))
+def _rule_tests_run_in_rth(monkeypatch):
+    """The rule and screen tests above were written for the rth window; the
+    control run settled the guard on another one, which only the pin asserts."""
+    monkeypatch.setattr(g, "GUARD_WINDOW", "rth")
 
 
-def test_field_windows_are_the_control_run_verdict():
-    assert SETTLED_FIELD_WINDOWS == {**BASELINE_FIELD_WINDOWS, "Volume": "trade_date"}
-    assert SETTLED_FIELD_WINDOWS["Close"] == "rth"
-    assert set(SETTLED_FIELD_WINDOWS.values()) <= set(g.WINDOWS)
+def test_guard_window_is_the_control_run_verdict():
+    assert SETTLED_WINDOW == "extended"
+    assert SETTLED_WINDOW in g.WINDOWS
 ```
 
 Run: `python scripts/dev/testrun.py file tests/marketdata/test_rth_guard.py`
 and `python scripts/dev/testrun.py file tests/scripts/test_rth_guard_check.py`
 Expected: both PASS, `0 failed`, `0 xfailed`. Note for the controller in the
-report: V266-12's tests must pass `field_windows=` explicitly or carry the same
-autouse baseline pin.
+report: V266-12's tests must pass `window="rth"` or carry the same autouse pin.
 
-- [ ] **Step 8 (case B only): Confirm under the amended windows**
+- [ ] **Step 8 (case B only): Confirm under the settled window**
 
 Again with `run_in_background: true`:
 
@@ -891,7 +871,7 @@ python scripts/ops/rth_guard_check.py --tickers "$(cat logs/v266-control/tickers
   --out logs/v266-control/rows-confirm.jsonl --summary logs/v266-control/summary-confirm.json; echo "exit $?"
 ```
 
-Expected: the confirm summary's `guard` carries `F: W` and its Step 5 figures
+Expected: the confirm summary's `guard_window` is `W` and its Step 5 figures
 meet case A or C1. Otherwise revert Step 7
 (`git checkout -- swingbot/core/marketdata/rth_guard.py tests/marketdata/test_rth_guard.py`)
 and treat the run as case C2.
@@ -915,12 +895,12 @@ for src, v in s["sources"].items():
 EOF
 ```
 
-The spec already has a `## Results` section (the 2026-12-04 control paragraph
-that set the baseline). Add this subsection at its end, directly above the
-`## Sources` heading, filling each `<...>` from Steps 1-8 (the run's UTC time,
-the ticker count, the window, the figures):
+Insert directly above the spec's `## Sources` heading, filling each `<...>`
+from Steps 1-8 (the run's UTC time, the ticker count, the window, the figures):
 
 ```markdown
+## Results
+
 ### Control run, pre-launch (V266-10, <YYYY-MM-DD HH:MM> UTC)
 
 Run locally from the plan worktree with `.env`'s Alpaca keys, loaded inside
@@ -928,25 +908,24 @@ the script and never printed (controller decision 2026-12-04: copying files
 into the production container is not read-only access, and the market data
 is the same from either machine). Tickers: the production watchlist, read
 through `scripts/ops/ssh-hetzner.sh` (<N> symbols). Window <start>..<end>
-New York (`INTRADAY_DAYS`), compared as the guard compares
-(`rth_guard.FIELD_WINDOWS = <guard>`, Close by range). `alpaca` = SIP dailies
-vs 30-minute bins, both `Adjustment.ALL`; `yfinance` = `auto_adjust=False`
-dailies vs bins at `Adjustment.SPLIT`. Rows: `logs/v266-control/rows.jsonl`
-(local, not committed).
+New York (`INTRADAY_DAYS`), compared in `rth_guard.GUARD_WINDOW = "rth"`.
+`alpaca` = SIP dailies vs 30-minute bins, both `Adjustment.ALL`; `yfinance` =
+`auto_adjust=False` dailies vs bins at `Adjustment.SPLIT`. Rows:
+`logs/v266-control/rows.jsonl` (local, not committed).
 
 <the rendered table>
 
 **Verdict (case <A|B|C1|C2>):** <the sentence for the case, below>
 
 **yfinance:** <mismatch days>/<checked>, fields <fields>, per-field windows
-<field_windows>; input to V266-22's router decision, never to `FIELD_WINDOWS`.
+<field_windows>; input to V266-22's router decision, never to `GUARD_WINDOW`.
 ```
 
 Verdict sentence per case, with the run's figures:
-- A: "Every checked Alpaca SIP daily bar passes the per-field guard (Open/High/Low = RTH bins, Close inside their range, Volume = 04:00-20:00 bins); the baseline is confirmed, so a post-launch mismatch is attributable to overnight prints."
-- C1: "<n> historical mismatch days (<share>), none in the last 30 days; the baseline is confirmed; the guard screens only new bars, so these never hold a write."
-- B: "Alpaca SIP daily `<F>` is measured over `<W>`, not `<old>` (<share> of checked days, <pct> of its per-field windows); `FIELD_WINDOWS["<F>"]` is now `"<W>"`; the confirm run found <n> mismatch days."
-- C2: "Residual mismatches beyond the per-field baseline (fields <fields>, per-field windows <field_windows>). `FIELD_WINDOWS` unchanged: as specified, the guard would hold these tickers' new bars (V266-12). Returned to the partner before V266-12."
+- A: "Alpaca SIP daily bars equal the RTH rebuild on every checked day; `GUARD_WINDOW` stays `"rth"`, so a post-launch mismatch is attributable to overnight prints."
+- B: "Alpaca SIP daily bars are built over the `<W>` window (<share> of checked days mismatch `rth`, <pct> bucketed `<W>`); `GUARD_WINDOW` is now `"<W>"`; the confirm run found <n> mismatch days."
+- C1: "<n> historical mismatch days (<share>), none in the last 30 days; `GUARD_WINDOW` stays `"rth"`; the guard screens only new bars, so these never hold a write."
+- C2: "Mismatches no single window explains (fields <fields>, per-field windows <field_windows>). `GUARD_WINDOW` unchanged: as specified, the guard would hold these tickers' new bars (V266-12). Returned to the partner before V266-12."
 
 - [ ] **Step 10: Commit**
 
@@ -954,18 +933,18 @@ Cases A, C1, C2:
 
 ```bash
 git add docs/superpowers/specs/2026-12-04-v266-23x5-session-clock-design.md
-git commit -m "docs(v266): pre-launch control run results -- case <A|C1|C2>, FIELD_WINDOWS <confirmed|unchanged>"
+git commit -m "docs(v266): pre-launch control run results -- case <A|C1|C2>, GUARD_WINDOW rth"
 ```
 
-Case B adds the amended value and its pin to the same commit:
+Case B adds the constant and its pin to the same commit:
 
 ```bash
 git add docs/superpowers/specs/2026-12-04-v266-23x5-session-clock-design.md swingbot/core/marketdata/rth_guard.py tests/marketdata/test_rth_guard.py
-git commit -m "feat(v266): amend FIELD_WINDOWS from the pre-launch control run (case B)"
+git commit -m "feat(v266): settle GUARD_WINDOW from the pre-launch control run (case B)"
 ```
 
 Report: the case, the `alpaca` and `yfinance` lines from Step 5, and the
-resulting `FIELD_WINDOWS`. **Case C2 reports `BLOCKED:`** with those lines:
-the controller asks the partner how the guard treats the residual fields
-before V266-12 starts.
+settled `GUARD_WINDOW`. **Case C2 reports `BLOCKED:`** with those lines: the
+controller asks the partner how the guard compares Volume and Close before
+V266-12 starts.
 
