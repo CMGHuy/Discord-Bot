@@ -17,7 +17,7 @@ import { componentCss } from '../../ui/testing/component-css';
 import { RowActions } from './row-actions';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { provideMotion } from '../../ui/motion/motion.service';
-import { PAPER_HINT, PAPER_MARKER, TradeDrawer, drawerPnl, tradeDrawerFields } from './trade-drawer';
+import { PAPER_HINT, PAPER_MARKER, TradeDrawer, TradeDrawerHeader, drawerPnl, tradeDrawerFields } from './trade-drawer';
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
 import { Role } from '../../api/models';
@@ -168,14 +168,11 @@ describe('sb-trade-drawer (v179 §3.2)', () => {
     expect(seenStore.writes).toBe(0);
   });
 
-  it('opens a drawer headed by the ticker, marked as a paper trade', () => {
+  it('is detail content: no drawer, no dialog, no closed output of its own (v254 §1.3)', () => {
     const el = mount();
-    const dialog = el.querySelector<HTMLDialogElement>('sb-drawer dialog')!;
-    expect(dialog.open).toBe(true);
-    expect(el.querySelector('sb-drawer header h2')!.textContent!.trim()).toBe('AAPL');
-    const marker = el.querySelector('sb-drawer header .paper-marker')!;
-    expect(marker.textContent!.trim()).toBe(PAPER_MARKER);
-    expect(PAPER_MARKER).toBe('Paper trade');
+    expect(el.querySelector('sb-drawer, dialog')).toBeNull();
+    expect(el.querySelector('dl.fields')).not.toBeNull();
+    expect('closed' in fixture.componentInstance).toBe(false);
   });
 
   it('explains the leg field with how the Dashboard counts legs (A4 audit)', () => {
@@ -184,10 +181,16 @@ describe('sb-trade-drawer (v179 §3.2)', () => {
     expect(tip).toContain('count each realised leg as its own trade');
   });
 
-  it('explains the paper marker in a hint, not a native title (v194 A3)', () => {
-    const el = mount();
+  it('marks the trade as paper in its own header piece, explained in a hint (v194 A3)', () => {
+    const header = TestBed.createComponent(TradeDrawerHeader);
+    header.componentRef.setInput('row', tradeRow());
+    header.detectChanges();
+    const el = header.nativeElement as HTMLElement;
+    expect(el.classList).toContain('paper-marker-row');
+    expect(el.querySelector('.paper-marker')!.textContent!.trim()).toBe(PAPER_MARKER);
+    expect(PAPER_MARKER).toBe('Paper trade');
     expect(el.querySelector('.paper-marker')!.hasAttribute('title')).toBe(false);
-    expect(el.querySelector('.paper-marker-row sb-hint [role="tooltip"]')!.textContent!.trim()).toBe(PAPER_HINT);
+    expect(el.querySelector('sb-hint [role="tooltip"]')!.textContent!.trim()).toBe(PAPER_HINT);
   });
 
   it('renders each field as a label/value pair, numbers in the numeric face', () => {
@@ -224,15 +227,6 @@ describe('sb-trade-drawer (v179 §3.2)', () => {
     expect(completed).toBe(1);
   });
 
-  it('reports the close the drawer makes', () => {
-    const el = mount();
-    let closed = 0;
-    fixture.componentInstance.closed.subscribe(() => (closed += 1));
-    el.querySelector<HTMLButtonElement>('sb-drawer .close')!.click();
-    fixture.detectChanges();
-    expect(closed).toBe(1);
-  });
-
   // Native clipping and pointer targeting require layout, which jsdom lacks.
   // Opt in with SB_DRAWER_BROWSER_TESTS=1; no app server or database needed.
   it.runIf(process.env['SB_DRAWER_BROWSER_TESTS'] === '1')('keeps every row action visible and clickable inside the drawer', async () => {
@@ -249,7 +243,7 @@ describe('sb-trade-drawer (v179 §3.2)', () => {
             .map((path) => readFileSync(join(process.cwd(), 'src', path), 'utf8').replace(/@(?:import|use)[^;]+;/g, '')).join('\n');
           const page = await browser.newPage({ viewport: { width, height: 844 } });
           try {
-            await page.setContent(`<style>${scopedCss}\n${globalCss}</style>${el.outerHTML}`);
+            await page.setContent(`<style>${scopedCss}\n${globalCss}</style><dialog>${el.outerHTML}</dialog>`);
             await page.evaluate(() => {
               const dialog = document.querySelector('dialog')!;
               dialog.removeAttribute('open');
@@ -281,7 +275,7 @@ describe('sb-trade-drawer (v179 §3.2)', () => {
   }, 30000);
 
   it('aligns each field on the text baseline and centres the action line', () => {
-    const css = componentCss('app/workspaces/dashboard/trade-drawer.ts');
+    const css = componentCss('app/workspaces/dashboard/trade-drawer.ts', 'sb-trade-drawer');
     expect(css).toMatch(/\.field\s*\{[^}]*align-items:\s*baseline/);
     expect(css).toMatch(/\.drawer-actions\s*\{[^}]*align-items:\s*center/);
     // No workspace media query (spec §4 anti-goal): the drawer's phone,
@@ -311,7 +305,7 @@ describe('sb-trade-drawer (v179 §3.2)', () => {
 
 describe('sb-trade-drawer order figures (v195 §1.4)', () => {
   it('sets entry, stop, targets and size on the 14px body step, in both densities', () => {
-    const srcCss = componentCss('app/workspaces/dashboard/trade-drawer.ts');
+    const srcCss = componentCss('app/workspaces/dashboard/trade-drawer.ts', 'sb-trade-drawer');
     expect(srcCss).toMatch(/:host\s*\{[^}]*display:\s*contents;[^}]*--text-table:\s*var\(--text-body\);/);
     // The fields read --text-table, so re-pointing it on the host is what
     // lifts them; a field on its own fixed size would escape the floor.
