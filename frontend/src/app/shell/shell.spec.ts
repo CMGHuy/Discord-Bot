@@ -1786,6 +1786,11 @@ describe('shell live dock (v203)', () => {
       const css = componentCss('app/shell/shell.ts');
       expect(css).toMatch(new RegExp(`\\.dock-folded\\s*\\{[^}]*--dock-width:\\s*${FOLDED_LIVE_PX}px`));
     });
+
+    it('clips the folded column on both axes: the 1px border leaves 55px for the 56px strip', () => {
+      const css = componentCss('app/shell/shell.ts');
+      expect(css).toMatch(/\.live-column\.folded\s*\{\s*overflow:\s*hidden;?\s*\}/);
+    });
   });
 });
 
