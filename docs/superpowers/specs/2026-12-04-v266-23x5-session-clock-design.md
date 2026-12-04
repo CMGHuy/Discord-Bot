@@ -93,7 +93,8 @@ New:
 ### 2. Ops cadence on the new phases
 
 - `swingbot/core/marketdata/shared/admin_refresh.py:26-58,77-81`:
-  `cadence_s` / `stale_after_s` are keyed on the six phases (every key
+  `cadence_s` / `stale_after_s` (and `snapshot_cadence_s`, called at
+  `snapshot_job.py:300`) are keyed on the six phases (every key
   present; an unknown phase falls back to the `closed` values instead of
   raising `ValueError`). Callers switch from `session_state` to
   `session_phase`: `refresher/loop.py:121-122`,
@@ -106,7 +107,9 @@ New:
   judge freshness with `is_market_live`, so an overnight print is live.
 - Admin API: `market_updates.py:162` keeps `session` (old values) and adds
   `phase`. Frontend: `MarketStatus` (`frontend/src/app/api/models.ts:66`)
-  gains `phase`; `age-hint.ts:50` labels `overnight` and `pause` from `phase`
+  gains an **optional** `phase` (five spec files build `MarketStatus`
+  literals); `test_admin_refresh_contract.py:37-41`, which pins `ValueError`
+  for an unknown state, flips to the closed-values fallback; `age-hint.ts:50` labels `overnight` and `pause` from `phase`
   instead of guessing from the ET hour. Checked at mobile, tablet and desktop
   widths (`docs/claude/ui-design.md`).
 - **Deferred to v267**, listed so they are not forgotten:
@@ -128,44 +131,75 @@ New:
   **including the 16:00-stamped closing cross** (not from `to_yf_hourly`,
   whose `between_time("09:30","15:59")`, `providers/base.py:53-62`, drops
   the cross where ETFs often set their extreme).
-- Compares **O, H, L, C and V** to the provider's daily bar. Tolerance per
-  price field: `max(1 tick, 0.05 % of price)`; volume: 2 %.
+- Compares each field against **the window today's SIP daily bar is
+  measured to use** (control run 2026-12-04, `## Results`). Price tolerance
+  `max(1 tick, 0.05 % of price)`, volume 2 %:
+  - **Open, High, Low:** equal to the RTH bins (09:30-16:00, the 16:00 cross
+    included).
+  - **Close:** the official close, which no bin reproduces (the 16:00 bin's
+    open missed it by up to 0.46 %). It must lie **inside the RTH bins' low-high
+    range**. A leaked calendar-day close (a late-evening print) is caught when
+    it falls outside that range.
+  - **Volume:** equal to the sum of the **04:00-20:00** bins (today's
+    extended-window basis). Overnight volume leaking in shows as a surplus.
 - Both sides come from **the same fetch pass with the same adjustment**
   (`daily_bars_between` takes `adjustment`, `alpaca_provider.py:120-127`),
   so a dividend or split never false-alarms.
 - Runs **before `write_daily`** on every new bar, not after it as a log. A
   failing bar is not persisted; it is logged `rth_guard mismatch <ticker>
-  <date> <fields>` and counted in the refresher's heartbeat doc (the store ops
-  status already reads).
+  <date> <fields>` and counted in a new `rth_guard_mismatches` column on
+  `refresher_heartbeat` (today: key, beat_at, cadence_s, session, cycle_ms,
+  last_error), added by an Alembic revision (`schema-evolution.md`) and shown
+  in the admin market status.
 - Cost: one 30-minute fetch per ticker per new bar, run in the refresher after
-  the close, counted against the provider budget (`BudgetDeferred` defers it,
-  and the bar waits). The guard reaches back only as far as
+  the close. Alpaca has no budget tier (`BudgetDeferred` is raised only by
+  the yfinance tiers, `shared/budget.py:42`), so the guard paces itself under
+  Alpaca's rate limit, and a failed fetch leaves the bar unwritten until the
+  next cycle. The guard reaches back only as far as
   `INTRADAY_DAYS` (`alpaca_provider.py:129-135`); older bars are not
   checkable and the spec claims nothing about them.
 
 **Persist rule.** The writer (`daily_delta.py:30`, "write only bars dated
 before today") persists bar D only after D's 16:00 close (early close
 included) plus `SIP_DELAY`, by `session.py`'s regular-close function, not
-"before the calendar today". A calendar-dated bar holding partial evening
+"before the calendar today". `write_daily` takes `today: date`; it gains a
+keyword `now: datetime` (callers `_apply_delta`, `_write_full`,
+`delta_update`, `full_refetch` pass it; `today=` keeps working for tests
+and derives the old rule). `SIP_DELAY` (`alpaca_provider.py:20`) moves to a
+shared constant both modules import. A calendar-dated bar holding partial evening
 prints therefore never reaches the cache.
 
 **Dating.** Daily rows dated on a non-trading day (a Sunday bar from the
-21:00 open) are dropped at `to_yf_daily`. How Alpaca buckets overnight prints
+21:00 open) are dropped in the Alpaca provider, **not** in `to_yf_daily`,
+which the v162 training store also uses (`scripts/data/alpaca_history/fetch.py:29`)
+and which must not change under it. How Alpaca buckets overnight prints
 (calendar day vs trade date) is measured, not assumed (below).
 
 **Bar-side kill switch, ready before launch.** `RTH_BAR_SOURCE=provider|rebuild`
 (config, read per call). `rebuild` makes the Alpaca provider build daily
-OHLCV from the guard's RTH 30-minute bars (open = the 09:30 opening print,
-close = the closing-cross print) under a **new basis name `alpaca-rth`**, so
+OHLCV in today's measured basis: open, high and low from the RTH bins,
+volume from the 04:00-20:00 bins, close = the provider's daily close when it
+passes the in-range check, else the 16:00 bin's open, flagged `close_approx`.
+All of it is written under a **new basis name `alpaca-rth`**, so
 `daily_delta`'s overlap check (`daily_delta.py:24-29,70`) treats the switch as
 a new basis and refetches once, instead of a storm of overlap mismatches
-against old `alpaca-all` bars. Default `provider`. `SESSION_MODEL` does not
+against old `alpaca-all` bars. The new basis needs `daily_delta`'s
+`cache_file` (`:105`, which today sends any non-`alpaca-all` basis to the
+yfinance path), `_SOURCES`, `basis_for` and `_cold_reason`. Default `provider`. `SESSION_MODEL` does not
 touch bars; this switch is the bars' rollback.
 
-**`completed_frame`** (`strategy_pass.py:33-39`) is unchanged: today's drop
-of a today-dated bar during the regular session is still correct because the
-persist rule and the guard keep overnight-dated rows out. A truncation parity
-test pins it (Tests).
+**`completed_frame`** (`strategy_pass.py:33-39`) changes. Today it drops a
+today-dated bar only while `is_regular_session(now)`. But `daily_delta._with_forming`
+(`:401`) attaches, in memory, every provider bar dated on or after the NY
+calendar today, and under 23/5 that includes a D+1-dated bar of partial
+overnight prints from 00:00 ET. Between 00:00 and 09:30 that bar would
+survive and reach the strategies: **lookahead into the next session**. New
+predicate: drop every trailing bar whose date is later than the last
+completed trade date, i.e. dated `>= trade_date(now)` while `now` is before
+that trade date's regular close (early close included), or dated after
+`trade_date(now)` at all. Under `SESSION_MODEL=rth` the predicate reproduces
+today's behaviour for every RTH timestamp. Truncation parity tests pin it at
+22:00 on D, 02:00 and 08:00 on D+1 (premarket), and at an early close.
 
 **Measurement, run on the VM** (`working-conventions.md` § Scheduling):
 
@@ -212,8 +246,15 @@ real overnight data.
 - `to_yf_daily` drops a Sunday-dated row and keeps Friday's.
 - `RTH_BAR_SOURCE=rebuild` writes basis `alpaca-rth` and the overlap check
   refetches once.
-- Truncation parity: a scan at 22:00 on D and a replay of the frame cut at D
-  return identical signals (`no-lookahead`).
+- Truncation parity: scans at 22:00 on D, 02:00 and 08:00 on D+1, and after
+  an early close, each with a D+1-dated partial bar injected by
+  `_with_forming`, return the same signals as a replay of the frame cut at D
+  (`no-lookahead`).
+- `write_daily(now=...)` and `today=` paths agree for RTH timestamps; the
+  training-store `to_yf_daily` output is unchanged.
+- Config: `SESSION_MODEL` and `RTH_BAR_SOURCE` are in `_MODE_VALUES` and
+  `_MODE_FALLBACK` (`config.py:1857`), so a bad value falls back to the
+  default, not to `off`; both are in `.env.example`.
 - Frontend: `phase` labels at three widths.
 
 ## Rollout
@@ -223,6 +264,16 @@ Ships before 2026-12-06 if possible, with `SESSION_MODEL=23x5` and
 exchanges slip, set `SESSION_MODEL=rth`; if bars leak, `RTH_BAR_SOURCE=rebuild`
 (VM `.env`, mirrored per `working-conventions.md`). Code rollback:
 `scripts/ops/rollback_to.sh` per `docs/deploy/DEPLOY_HETZNER.md`.
+
+## Results
+
+**Control run, 2026-12-04** (plan writer, local run with `.env` Alpaca keys,
+SPY/AAPL/QQQ, 2026-11-13..12-03, 42 ticker-days): SIP daily Open, High and
+Low matched the RTH 30-minute bins on every day; Volume matched the
+04:00-20:00 window, not RTH, on 42/42; Close is the official close and
+missed the 16:00 bin's open on 8/42 (up to 1.62, AAPL 2026-11-30). The guard's
+per-field windows above follow this baseline. V266-10's full watchlist run
+confirms or amends it.
 
 ## Sources
 
@@ -261,3 +312,5 @@ quant-engineer (2026-12-04):
 8. ADVISORY — rebuild creates a basis break -- applied: new basis `alpaca-rth`, `INTRADAY_DAYS` reach stated, budget stated.
 9. ADVISORY — `completed_frame` predicate untested -- applied: kept unchanged (persist rule carries the guarantee) with a truncation parity test.
 10. ADVISORY — tests miss the cache and bar path -- applied: Tests section extended.
+
+plan-briefer code check (2026-12-04), applied before the plan: `_with_forming` + `completed_frame` let a D+1 overnight bar through 00:00-09:30 (lookahead) -> new predicate and tests; `write_daily` takes a date -> `now=` keyword, shared `SIP_DELAY`; `to_yf_daily` shared with the v162 store -> Sunday drop moved to the provider; `alpaca-rth` basis plumbing named; config mode lists; `snapshot_cadence_s`; contract test flip; heartbeat counter column; Alpaca has no budget tier.
