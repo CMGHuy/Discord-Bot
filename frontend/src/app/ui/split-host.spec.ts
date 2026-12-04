@@ -265,13 +265,54 @@ describe('sb-split-host (spec v254 §1.1, §1.2, §1.4)', () => {
     expect(q('sb-split-divider')!.getAttribute('aria-valuemin')).toBe('48');
   });
 
+  it('lifts a saved share under the 720px floor to the floor, without overwriting it', () => {
+    localStorage.setItem('sb.split.test', '40');
+    mount('xl', true);
+    resize(1500);
+    open('a');
+    const share = () => q<HTMLElement>('sb-split-host')!.style.getPropertyValue('--split-list');
+    expect(q('section.pane')).not.toBeNull();
+    expect([share(), q('sb-split-divider')!.getAttribute('aria-valuenow')]).toEqual(['48', '48']);
+    q('sb-split-divider')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    fixture.detectChanges();
+    expect(localStorage.getItem('sb.split.test')).toBe('40');
+    resize(2000);
+    expect(share()).toBe('40');
+  });
+
+  it('splits at 70 when only that fits the floor, and takes the drawer when even 70 cannot', () => {
+    localStorage.setItem('sb.split.test', '40');
+    mount('xl', true);
+    resize(1029);
+    open('a');
+    expect(q('sb-split-divider')!.getAttribute('aria-valuenow')).toBe('70');
+    resize(1028);
+    expect(q('section.pane')).toBeNull();
+    expect(q<HTMLDialogElement>('sb-drawer dialog')!.open).toBe(true);
+    expect(localStorage.getItem('sb.split.test')).toBe('40');
+  });
+
+  it('holds the mode and the lifted share across the live column fold', () => {
+    localStorage.setItem('sb.split.test', '40');
+    mount('lg', true);
+    resize(1016, 320);
+    open('a');
+    const seen = () => [q('section.pane') !== null, q<HTMLElement>('sb-split-host')!.style.getPropertyValue('--split-list')];
+    expect(seen()).toEqual([true, '57']);
+    resize(1280, 56);
+    expect(seen()).toEqual([true, '57']);
+  });
+
   it('closes on Esc in split mode and returns focus to where it was', () => {
     const host = mount('lg');
     resize(1280);
     const opener = q<HTMLButtonElement>('.opener')!;
     opener.focus();
     open('b');
-    q('.pane .detail')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    const inPane = q<HTMLButtonElement>('.pane .close')!;
+    inPane.focus();
+    expect(document.activeElement).toBe(inPane);
+    inPane.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     fixture.detectChanges();
     expect([host.sel.selected(), host.closes]).toEqual([null, 1]);
     expect(document.activeElement).toBe(opener);

@@ -73,7 +73,7 @@ let nextHeadingId = 0;
   host: {
     '[class.split]': "mode() === 'split'",
     '[class.open]': 'selection().selected() !== null',
-    '[style.--split-list]': 'listPct()',
+    '[style.--split-list]': 'share()',
     '(keydown.escape)': 'onEscape($event)',
   },
   template: `
@@ -81,7 +81,7 @@ let nextHeadingId = 0;
     @if (mode() === 'split') {
       @if (selection().selected(); as id) {
         @if (viewport.finePointer()) {
-          <sb-split-divider [value]="listPct()" [min]="dividerMin()" (valueChange)="onSplit($event)" />
+          <sb-split-divider [value]="share()" [min]="dividerMin()" (valueChange)="onSplit($event)" />
         }
         <section #pane class="pane" role="region" [attr.aria-labelledby]="headingId">
           <header>
@@ -149,9 +149,13 @@ export class SplitHost {
   /** The divider never takes the list under its 720px floor. */
   protected readonly dividerMin = computed(() =>
     Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, Math.ceil((LIST_MIN_PX * 100) / Math.max(1, this.totalWidth())))));
+  /** The share in use: on a fine pointer a smaller saved one is lifted to that floor, and kept as saved.
+   *  It follows the width alone, never the mode, so the two cannot chase each other. */
+  protected readonly share = computed(() =>
+    this.viewport.finePointer() ? Math.max(this.listPct(), this.dividerMin()) : this.listPct());
   private opener: Element | null = null;
 
-  readonly mode = computed<SplitMode>(() => splitMode(this.viewport.viewport(), this.totalWidth(), this.listPct()));
+  readonly mode = computed<SplitMode>(() => splitMode(this.viewport.viewport(), this.totalWidth(), this.share()));
 
   constructor() {
     this.observeWidth();
