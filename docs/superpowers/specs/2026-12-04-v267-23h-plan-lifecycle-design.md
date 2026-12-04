@@ -53,9 +53,15 @@ no prints occur, so nothing fills, and the first valid print afterwards (the
   print when the first valid print after a gap is already better than the
   limit (a gap-down open below a buy limit fills at the print).
 - **Target limit** fills the same way.
-- **Stop** fills at the **valid crossing print**, not at the stop level. A
-  gap through the stop books the actual loss in R (below −1R when the print is
-  beyond the stop).
+- **Stop** fills per the bar model of § 2: at the stop (plus frictions) when
+  the minute bar that crossed it opened on the safe side, at that bar's open
+  when it opened beyond the stop (a gap), and at the sampled print when only
+  a sampled price exists. A gap through the stop books the actual loss in R
+  (below −1R). Outside `regular`, today's at-stop shortcut
+  (`poll_stop_fill`, `plan_manager.py:61-62`, and the `_continuous` path at
+  `:1086-1090,1445`, which books the stop whenever the previous poll was on the
+  safe side) is replaced by this rule. A poll above the stop at 02:13 and a
+  print 3 ATR below at 02:14 is a gap, not continuity.
 - **Bracket honesty.** Price can gap through both entry and stop (a weekend
   gap, a post-earnings print). The broker would fill the entry and trigger the
   stop on the same or next print. The bot books exactly that. Today's
@@ -71,10 +77,22 @@ no prints occur, so nothing fills, and the first valid print afterwards (the
 - Signals, levels and share counts are unchanged: shares are fixed at issue
   from the planned entry-to-stop distance (§ 3).
 
-### 2. Print filter (replaces the earlier liquidity guard)
+### 2. What the bot sees between polls, and the print filter
 
-A real resting order fires on a real trade, not on a bad tick. Outside
-`regular`, a print counts for **any leg** only when:
+**Intra-poll high and low.** A ~60 s poll samples one price, while the
+broker's resting order and the replay's touch rules (`fills.py:43,58`) act on
+every trade. Outside `regular`, each poll therefore also reads the **1-minute
+bars since the last poll** (Alpaca, when § 7's check finds overnight bars)
+and evaluates every leg against their High/Low in time order. The same
+minute bar touching both stop and target books the stop (the replay's
+stop-first rule). When no minute bars exist, the plan runs on sampled prices
+and every fill and exit it books is flagged `sampled`. The live arm is then
+an approximation, and § 6 reports the sampled share and excludes sampled
+pairs from the decisive CI.
+
+**Print filter.** A real resting order fires on a real trade, not on a bad
+tick. Outside `regular`, a print or minute bar counts for **any leg** only
+when:
 
 - with quote data: it sits inside the current NBBO widened by
   `max(1 tick, EXT_PRINT_BAND_R × R)` (default 0.10R), and the quote is no
@@ -83,8 +101,18 @@ A real resting order fires on a real trade, not on a bad tick. Outside
   `PREMARKET_STOP_CONFIRM_POLLS` consecutive polls (today 2), the existing
   confirm count, now applied to every leg outside `regular`.
 
-Rejected prints are logged with the reason. Inside `regular` the PlanManager
-behaves as today.
+With poll confirmation the fill price is the **second** confirming print
+(the first the bot could have acted on). A tick is $0.01 at or above $1 and
+$0.0001 below (Reg NMS). Every price comparison against a level uses a
+tolerance of half a tick, and the live "through" rule is pinned to the
+replay's `limit_strict_fill` (`exit_sim_v2.py:337`), so a live and a
+counterfactual fill at the same level cannot disagree through float
+comparison.
+
+Rejected prints are logged with the reason. The **accepted** print or bar
+(price, timestamp, source, quote age, `sampled` flag) is persisted on the
+fill or exit event, so an audit can reproduce the outcome. Inside `regular`
+the PlanManager behaves as today.
 
 ### 3. Risk: the 2 % cap, heat and the loss brake
 
@@ -155,30 +183,58 @@ behaves as today.
   is resting or open, closed cadence otherwise),
   `analytics/admin_snapshots.py:116-120`. `core/market/events.py`
   earnings `days_away` stays on the calendar date (not a session concept).
+- `_last_seen` / `first_seen_price` (`plan_manager.py:585,801-819`) move to
+  `trade_date` keys: one bucket per 23h trade date. Across the pause and the
+  weekend, a last-seen print from an earlier trade date never makes the first
+  print of the next one "continuous"; it is a gap. `_last_seen` lives in
+  memory only, so after a restart continuity is unknown and the next crossing
+  is booked as a gap (pessimistic, never flattering).
 - `session_scan` keeps running on completed RTH bars; `next_session_scan`
   (23:30 Berlin) keeps its slot, and its plans rest immediately instead of
   waiting for 09:30.
 
 ### 6. RTH counterfactual and the decision rule
 
-- When a plan closes, the existing replay (`exit_sim_v2`, gap-aware fills from
-  `backtesting/instrument/fills.py`) re-runs it on completed RTH daily bars
-  under today's model (`Open[t+1]`, open-gap rules, RTH expiry). Stored per
-  plan: `rth_cf_filled`, `rth_cf_outcome`, `rth_cf_r`; also `activated_at`,
-  `fill_session`, `exit_session`, `exit_print_r` (the realised R at the
-  crossing print). One Alembic revision (`docs/claude/schema-evolution.md`),
-  no read-time upcasting; earlier plans keep NULL.
-- **Frictions on both arms** (`swingbot/core/edge/frictions.py`): the live
-  arm pays the measured half-spread at each fill outside `regular` where a
-  quote exists (else the frictions model's extended-hours cost), the
-  counterfactual pays the model's RTH cost. Neither arm is booked at a
-  frictionless print.
-- **Pairing:** a plan unfilled in one arm scores 0R in that arm; the pair is
-  kept.
+- **When it is written.** The counterfactual (`exit_sim_v2`, gap-aware fills
+  from `backtesting/instrument/fills.py`) replays the plan on completed RTH
+  daily bars under today's model (`Open[t+1]`, open-gap rules, RTH expiry,
+  breakeven, chandelier, giveback and time exit, `exit_sim_v2.py:154-245`).
+  Its walk can outlive the live plan, e.g. live stopped overnight on t+1 while
+  the RTH arm would still be open. So a daily job (refresher, after the close)
+  re-runs every pending counterfactual on the bars available and writes it
+  **only once its walk terminates** (filled-and-exited, or expired unfilled).
+  Until then it is pending and the pair does not count.
+- **Where it lives.** A new table `plan_rth_cf` (plan id, `rth_cf_filled`,
+  `rth_cf_outcome`, `rth_cf_net_r`, terminated_at, replay version). On the
+  plan: `fill_session` and `exit_session`, stored copies of the v266 phase at
+  fill/exit time so a later boundary change never rewrites history;
+  `net_r_total` (all legs, net of frictions); `exit_print_r`. `activated_at`
+  is already read as a plan attribute (`plan_manager.py:2220-2222`): the
+  plan's first task checks whether it is stored and either promotes it or adds
+  it, per `docs/claude/schema-evolution.md`. One Alembic revision, no
+  read-time upcasting; earlier plans keep NULL.
+- **R and frictions, booked once.** R's denominator is the planned risk
+  (`|planned entry − initial stop|`, shares fixed at issue); the numerator
+  uses the actual fills, all legs (TP1 partial and runner) summed in
+  `net_r_total`. Keep the existing `risk > 0` guard (`plan_manager.py:1442`).
+  Frictions are applied **once**, through `costs.book` / `net_r_legs`
+  (`swingbot/core/edge/frictions.py:71`), on both arms. Today the live arm
+  books gross R (`plan_manager.py:1445-1450`) and the replay books net
+  (`exit_sim_v2.py:88-106`); the live arm moves onto the same booking point.
+  On legs outside `regular` the measured half-spread replaces the model
+  slippage when a quote exists. Never both.
+- **Pairing and population.** A plan unfilled in one arm scores 0R in that
+  arm. The population is the **union**: plans whose live arm *or*
+  counterfactual had any entry, exit or stop event that differs by session
+  from the other arm, or any live event outside regular hours. That way the
+  filter is not conditioned on the live arm alone. Pairs flagged `sampled`
+  (§ 2) are reported but excluded from the decisive CI.
 - **Pre-registered comparison** (one shot, `backtest-methodology.md`): at
-  **N = 100** closed plans with at least one entry, exit or stop event outside
-  regular hours, compute paired R (live − counterfactual) with a bootstrap
-  95 % CI. CI wholly below zero → `EXT_ENTRIES=off` (entries and targets in
+  **N = 100** terminated, non-sampled pairs in that population, compute
+  paired net R (live − counterfactual) with the seeded
+  `week_cluster_bootstrap` (`backtesting/instrument/stats.py:26,58`). Sunday
+  gaps and earnings hit many plans at once, so pairs are not i.i.d. The
+  window and the seed are recorded in the ledger row, giving a 95 % CI. CI wholly below zero → `EXT_ENTRIES=off` (entries and targets in
   regular hours only; stops stay 23h). Otherwise 23h stays. No re-run, no
   shrinking N; verdict to a ledger row and this spec's `## Results`.
   Reported beside it, not deciding: dollars at fixed risk, worst single loss
@@ -187,7 +243,7 @@ behaves as today.
 ### 7. Overnight quotes from providers
 
 - First plan task, first trading day after launch, run on the VM: check
-  whether the Alpaca account serves overnight trades and quotes (SIP, or an
+  whether the Alpaca account serves overnight trades, quotes and 1-minute bars (SIP, or an
   overnight feed on the same plan). Result in `## Results`.
 - If yes: quotes for the print filter and the half-spread come from Alpaca.
   If no: the filter uses poll confirmation (§ 2), the live arm uses the model
@@ -238,8 +294,19 @@ gap risk (a harvest question for the counterfactual's data, not a guess now).
   still resting at Sunday 21:00.
 - Watched print: at 02:00 ET yesterday's after-hours print is not live
   (2026-09-14 regression).
-- Counterfactual: `rth_cf_r` equals the `exit_sim_v2` replay with frictions;
-  unfilled → 0R in that arm.
+- Counterfactual: `rth_cf_net_r` equals the `exit_sim_v2` replay; unfilled
+  → 0R in that arm; a counterfactual still open when the live plan closes
+  stays pending and is not counted; frictions booked once per arm (live net R
+  = gross R − `costs.book`, never twice).
+- Stop at-stop shortcut: polls above the stop, then a print 3 ATR below,
+  book the print or bar open, not the stop (`poll_stop_fill` regression).
+- Intra-poll bars: a minute bar dipping through the entry and recovering
+  between two polls fills the entry; one bar touching stop and target books
+  the stop; with no minute bars the fill is flagged `sampled`.
+- Continuity: a Friday last-seen print does not make Sunday 21:00's first
+  print continuous; after a restart the next crossing is a gap.
+- Tolerance: a live and a counterfactual fill at the same level agree under
+  float noise (half-tick tolerance, `limit_strict_fill`).
 - Each migrated caller in § 5 keeps byte-identical RTH behaviour under
   `SESSION_MODEL=rth`.
 - Frontend: order line, session labels and the panel at three widths, empty
@@ -276,3 +343,16 @@ risk-manager (2026-12-04):
 5. ADVISORY — R-only view -- applied: dollars at fixed risk and worst loss in the panel and the report.
 6. ADVISORY — pause-hour exposure -- applied: § 1, the first print after the pause is a gap exit.
 7. ADVISORY — admin risk view and rejection log -- applied: § 3.
+
+quant-engineer (2026-12-04):
+
+1. BLOCKING — `poll_stop_fill` books the stop whenever the previous poll was safe, a frictionless −1R overnight -- applied: § 1 replaces the shortcut outside `regular`; regression test.
+2. BLOCKING — 60 s polls miss prints through a level between polls -- applied: § 2 reads 1-minute bars since the last poll; else `sampled`, excluded from the decisive CI; fill price under poll confirmation stated.
+3. BLOCKING — counterfactual may still be open when the live plan closes -- applied: § 6 deferred write on walk termination, pending pairs not counted.
+4. BLOCKING — frictions booking point unnamed (live gross vs replay net) -- applied: § 6 single booking via `costs.book`/`net_r_legs` on both arms.
+5. ADVISORY — R denominator and multi-leg R -- applied: planned risk, `net_r_total` over all legs.
+6. ADVISORY — tick and float tolerance -- applied: Reg NMS tick, half-tick tolerance, pinned to `limit_strict_fill`.
+7. ADVISORY — population conditioned on the live arm; i.i.d. bootstrap -- applied: union population, seeded `week_cluster_bootstrap`, seed in the ledger row.
+8. ADVISORY — `_last_seen` across pause, weekend, restart -- applied: § 5, gaps after either; tests.
+9. ADVISORY — `activated_at` existing vs new; stored vs derived sessions; CF table -- applied: § 6.
+10. ADVISORY — accepted prints not reproducible -- applied: § 2 persists the accepted print on each event.
