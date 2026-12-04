@@ -23,6 +23,7 @@ import {
 import { Dashboard as DashboardData, EquityCandlesResponse, TradeRow } from '../../api/models';
 import { ConnectionStore } from '../../stores/connection.store';
 import { PreferencesStore } from '../../stores/preferences.store';
+import { TradesStore } from '../../stores/trades.store';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { ATTENTION_STORAGE, AttentionService } from '../../ui/attention/attention.service';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
@@ -849,8 +850,49 @@ async function settled(harness: RouterTestingHarness) {
   harness.detectChanges();
 }
 
-const drawer = (harness: RouterTestingHarness) =>
-  harness.routeNativeElement!.querySelector('sb-trade-drawer');
+/** The open trade's drawer: sb-split-host's sb-drawer, once it holds a trade (drawer mode in jsdom). */
+const drawer = (harness: RouterTestingHarness): HTMLElement | null => {
+  const host = harness.routeNativeElement!.querySelector('sb-split-host.positions-split');
+  return host?.querySelector('sb-trade-drawer') ? host.querySelector<HTMLElement>('sb-drawer') : null;
+};
+
+async function answerPositions(harness: RouterTestingHarness, backend: HttpTestingController, rows: TradeRow[]) {
+  for (const req of backend.match((r) => r.url === '/api/v1/trades' && r.params.has('status'))) {
+    req.flush({ items: rows, total: rows.length, page: 1, per_page: 20 });
+  }
+  await settled(harness);
+}
+
+/** The Dashboard with two open positions in its table. */
+async function withPositions() {
+  const page = await routed('/dashboard');
+  await answer(page.harness, page.backend, []);
+  const table = page.harness.routeDebugElement!.query(By.directive(PositionsTable));
+  const p1 = tradeRow({ id: 'p1', ticker: 'HOOD', status: 'ACTIVE' });
+  const p2 = tradeRow({ id: 'p2', ticker: 'PLTR', status: 'ACTIVE' });
+  const reload = async (rows: TradeRow[]) => {
+    table.injector.get(TradesStore).load();
+    await answerPositions(page.harness, page.backend, rows);
+  };
+  await reload([p1, p2]);
+  const open = async (row: TradeRow) => {
+    (table.componentInstance as PositionsTable).rowActivate.emit(row);
+    await settled(page.harness);
+  };
+  const heading = () => drawer(page.harness)?.querySelector('header h2')?.textContent?.trim();
+  const next = async () => {
+    drawer(page.harness)!.querySelector<HTMLButtonElement>('.step-next')!.click();
+    await settled(page.harness);
+  };
+  /** The activity feed refetches: `recentSettled` flips under an unchanged URL. */
+  const reloadRecent = async () => {
+    (page.harness.routeDebugElement!.componentInstance as unknown as { recent: { load(): void } }).recent.load();
+    page.harness.detectChanges();
+    await answer(page.harness, page.backend, []);
+    await settled(page.harness);
+  };
+  return { ...page, p1, p2, reload, open, heading, next, reloadRecent };
+}
 
 describe('Dashboard trade drawer (v179 §3.2)', () => {
   it('opens an activity row in the drawer and pushes ?trade=', async () => {
@@ -962,6 +1004,54 @@ describe('Dashboard trade drawer (v179 §3.2)', () => {
     await settled(harness);
     expect(location.path()).toBe('/trades/t1');
   });
+
+  it('steps through the open positions and says when the open one leaves the table (v254 §1.4)', async () => {
+    const page = await withPositions();
+    await page.open(page.p1);
+    expect(drawer(page.harness)!.querySelector('header sb-trade-drawer-header .paper-marker')!.textContent!.trim()).toBe('Paper trade');
+    await page.next();
+    expect(page.heading()).toBe('PLTR');
+    expect(page.location.path()).toBe('/dashboard?trade=p1');
+    await page.reload([page.p1]);
+    const host = page.harness.routeNativeElement!.querySelector('sb-split-host.positions-split')!;
+    expect(host.querySelector('.vanished')!.textContent).toContain('This item is no longer in the list');
+    expect(host.querySelector('sb-trade-drawer')).toBeNull();
+  });
+
+  it('keeps the stepped trade when the activity rows reload under an unchanged link (v254 §1.4)', async () => {
+    const page = await withPositions();
+    await page.open(page.p1);
+    await page.next();
+    await page.reloadRecent();
+    expect(page.heading()).toBe('PLTR');
+    expect(page.location.path()).toBe('/dashboard?trade=p1');
+  });
+
+  it('keeps a keyboard selection, which has no ?trade=, when the activity rows reload', async () => {
+    const page = await withPositions();
+    (page.harness.routeDebugElement!.componentInstance as unknown as { selection: { select(id: string): void } })
+      .selection.select('p2:0');
+    await settled(page.harness);
+    await page.reloadRecent();
+    expect(page.heading()).toBe('PLTR');
+    expect(page.location.path()).toBe('/dashboard');
+  });
+
+  it('replaces the entry for a second row opened beside the first, so × returns to the list', async () => {
+    const page = await withPositions();
+    const before = page.location.urlChanges.length;
+    await page.open(page.p1);
+    await page.open(page.p2);
+    expect(page.heading()).toBe('PLTR');
+    expect(page.location.path()).toBe('/dashboard?trade=p2');
+    expect(page.location.urlChanges.slice(before).filter((url) => !url.startsWith('replace: '))).toHaveLength(1);
+    drawer(page.harness)!.querySelector<HTMLButtonElement>('.close')!.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    await settled(page.harness);
+    expect(page.location.path()).toBe('/dashboard');
+    expect(drawer(page.harness)).toBeNull();
+  });
+
 });
 
 describe('Dashboard v181 scope link', () => {
@@ -1145,7 +1235,7 @@ describe('Dashboard on sb-page (v195 Phase 4)', () => {
     const lead = el.querySelector('sb-page div.kpis.slot > [page-kpis]')!;
     expect(lead.classList).toContain('performance-async');
     expect(lead.querySelector('sb-trading-performance')).not.toBeNull();
-    expect(el.querySelector('sb-page div.primary.slot > sb-panel.positions-panel')).not.toBeNull();
+    expect(el.querySelector('sb-page div.primary.slot > sb-split-host.positions-split sb-panel.positions-panel')).not.toBeNull();
     // Document order is the visual order: the slots render kpis, then primary.
     expect(lead.compareDocumentPosition(el.querySelector('sb-panel.positions-panel')!)
       & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

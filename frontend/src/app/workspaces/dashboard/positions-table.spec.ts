@@ -5,6 +5,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Signal, provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { patchState } from '@ngrx/signals';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,6 +17,8 @@ import { FakeLiveValues } from '../../testing/fake-live-values';
 import { TradesStore } from '../../stores/trades.store';
 import { CLOCK } from '../../ui/clock';
 import { ATTENTION_STORAGE, AttentionService } from '../../ui/attention/attention.service';
+import { DataTable } from '../../ui/data-table/data-table';
+import { SelectionModel } from '../../ui/selection';
 import { componentCss } from '../../ui/testing/component-css';
 import { TRADE_EVENT_DEBOUNCE_MS } from '../../stores/trade-events';
 import { PositionsTable, POSITION_TABS } from './positions-table';
@@ -67,6 +70,19 @@ describe('positions table', () => {
     f.detectChanges();
     return f;
   }
+
+  it('hands the page selection to its table and shows its rows to the page (v254 V254-16)', () => {
+    const selection = new SelectionModel(signal<readonly string[]>([]));
+    const f = mount({ selection });
+    const table = f.debugElement.query(By.directive(DataTable)).componentInstance as DataTable<unknown>;
+    expect(table.selection()).toBe(selection);
+    expect(f.componentInstance.rows()).toEqual([]);
+  });
+
+  it('passes no selection when the page gives none', () => {
+    const table = mount().debugElement.query(By.directive(DataTable)).componentInstance as DataTable<unknown>;
+    expect(table.selection()).toBeNull();
+  });
 
   /** The Open tab answers with `items`. */
   function answer(f: ReturnType<typeof mount>, items: TradeRow[]): HTMLElement {

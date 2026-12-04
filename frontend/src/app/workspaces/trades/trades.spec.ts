@@ -646,6 +646,15 @@ describe('Trades on a phone (v179 §3.1)', () => {
     expect(link.getAttribute('href')).toBe('/trades/t9');
     expect(navigate).not.toHaveBeenCalled();
   });
+
+  it('opens one drawer on a phone tap, the table’s own, never the page detail too', () => {
+    const fixture = renderPhone([row({})]);
+    openRowDrawer(tradesTable(fixture));
+    fixture.detectChanges();
+    const open = (fixture.nativeElement as HTMLElement).querySelectorAll('sb-drawer dialog[open]');
+    expect(open).toHaveLength(1);
+    expect(open[0].closest('sb-drawer')!.classList).toContain('row-drawer');
+  });
 });
 
 
@@ -663,6 +672,18 @@ describe('Trades row click vs the # link', () => {
     TestBed.tick();
     expect(navigate).not.toHaveBeenCalled();
     expect(document.querySelector('sb-trade-drawer') ?? el.querySelector('sb-trade-drawer')).not.toBeNull();
+  });
+
+  it('steps the overview to the next row with ‹ › (v254 §1.1)', () => {
+    const el = renderLegRows([row({ id: 'a1', ticker: 'AAA' }), row({ id: 'b2', ticker: 'BBB' })]);
+    (el.querySelector('tbody tr') as HTMLElement).click();
+    TestBed.tick();
+    const drawer = el.querySelector('sb-split-host.trades-split sb-drawer')!;
+    expect(drawer.querySelector('header h2')!.textContent!.trim()).toBe('AAA');
+    drawer.querySelector<HTMLButtonElement>('.step-next')!.click();
+    TestBed.tick();
+    expect(drawer.querySelector('header h2')!.textContent!.trim()).toBe('BBB');
+    expect(drawer.querySelector('sb-trade-drawer')).not.toBeNull();
   });
 
   it('keeps the # link pointing at the trade page, and a click on it opens no drawer', () => {

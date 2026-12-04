@@ -70,7 +70,9 @@ import { Hint } from '../../ui/hint';
 import { fxMissingText } from '../analytics/scope-bar';
 import { legExplanation, legLabel } from './leg-label';
 import { LegName } from './leg-name';
-import { TradeDrawer } from '../dashboard/trade-drawer';
+import { TradeDrawer, TradeDrawerHeader } from '../dashboard/trade-drawer';
+import { SelectionModel } from '../../ui/selection';
+import { SplitDetail, SplitHeader, SplitHost } from '../../ui/split-host';
 import {
   ACTION_LABELS,
   ACTION_TITLES,
@@ -192,6 +194,10 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
     Hint,
     LegName,
     TradeDrawer,
+    TradeDrawerHeader,
+    SplitHost,
+    SplitDetail,
+    SplitHeader,
     DirectionArrow,
     PlanCell,
     ConfidenceCell,
@@ -401,8 +407,11 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
       <sb-filter-bar [activeCount]="store.activeFilterCount()" (cleared)="clearFilters()" />
       </div>
 
-      <!-- v195 §5.2: the trade table is the primary panel. -->
-      <div page-primary class="table-body" #tableBody>
+      <!-- v195 §5.2: the trade table is the primary panel; v254 §1.3: its
+           overview opens beside it from 1440px. -->
+      <sb-split-host page-primary class="trades-split" pageKey="trades" [selection]="selection"
+                     [heading]="drawerTrade()?.ticker ?? 'Trade'" (closed)="closeDrawer()">
+      <div split-list class="table-body" #tableBody>
       <!-- v54: rows=12 cols=8, measured against a full table page at Slow
            3G (Task 21 G6). measured-zero always -- an empty filtered set is
            a measured answer, not missing data; asyncInputs already suppresses
@@ -429,6 +438,7 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
           [pagination]="store.pagination()"
           [expansion]="expansionTemplate()"
           phoneTap="drawer"
+          [selection]="selection"
           [detailLink]="tradeLink"
           (sortChange)="onSort($event)"
           (pageChange)="navigate({ page: $event }, false)"
@@ -461,6 +471,16 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
         <p class="fx-caveat" role="note">{{ fxText(fxMissing()) }}</p>
       }
       </div>
+      <!-- A row click or Enter opens this overview; a phone tap opens the
+           table's own row drawer (phoneTap="drawer"). The "#" link (and "Open
+           full trade") is what goes to the trade page. -->
+      <ng-template sbSplitHeader>
+        @if (drawerTrade(); as trade) { <sb-trade-drawer-header [row]="trade" /> }
+      </ng-template>
+      <ng-template sbSplitDetail>
+        @if (drawerTrade(); as trade) { <sb-trade-drawer [row]="trade" (actionDone)="onDrawerAction()" /> }
+      </ng-template>
+      </sb-split-host>
 
       <!-- cells ---------------------------------------------------------- -->
 
@@ -654,11 +674,6 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
         (confirmed)="runForceReset()"
         (cancelled)="forceOpen.set(false)"
       />
-      <!-- A row click opens this overview on every device; the "#" link (and
-           the drawer's "Open full trade") is what goes to the trade page. -->
-      @if (drawerTrade(); as trade) {
-        <sb-trade-drawer [row]="trade" (closed)="closeDrawer()" (actionDone)="onDrawerAction()" />
-      }
     </sb-page>
   `,
   styleUrl: './trades.component.scss',
@@ -1188,14 +1203,18 @@ export class Trades {
     });
   }
 
-  /** The row whose overview drawer is open (component state, like the
-   *  table's own row drawer). */
-  protected readonly drawerTrade = signal<TradeRow | null>(null);
+  /** The row whose overview is open, over the loaded page (v254 §1.1); one
+   *  that leaves it reads as vanished in the split host. */
+  protected readonly selection = new SelectionModel(computed(() => this.store.rows().map(this.rowKey)));
+  protected readonly drawerTrade = computed<TradeRow | null>(() => {
+    const key = this.selection.selected();
+    return key === null ? null : this.store.rows().find((row) => this.rowKey(row) === key) ?? null;
+  });
 
-  /** A tablet/desktop row click opens the overview drawer; going to the
-   *  trade page is the `#` link's job. */
+  /** A tablet/desktop row click opens the overview; going to the trade page
+   *  is the `#` link's job. */
   protected open(row: TradeRow): void {
-    this.drawerTrade.set(row);
+    this.selection.select(this.rowKey(row));
   }
 
   /** On a phone a tap opens the table's own row drawer instead (every
@@ -1206,7 +1225,7 @@ export class Trades {
   });
 
   protected closeDrawer(): void {
-    this.drawerTrade.set(null);
+    this.selection.clear();
   }
 
   /** A drawer action (close, cancel ...) changed the trade: reload and close. */
