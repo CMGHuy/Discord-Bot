@@ -140,8 +140,11 @@ New:
   discrepancy is explained by the outside window, and is otherwise logged as
   `unexplained` and counted, never held:
   - **High / Low:** held when the daily High exceeds the RTH bins' high (Low:
-    falls below the low) beyond tolerance **and** the 20:00-04:00 bins of the
-    same trade-date span reach that value.
+    falls below the low) beyond tolerance **and** a bin outside 04:00-20:00
+    reaches that value: either the trade-date span (20:00 the evening before
+    → 04:00) or the calendar day's own 20:00-24:00. Alpaca's bucketing is
+    unmeasured, so both are attributed. Volume attribution uses the same two
+    spans.
   - **Open:** must lie inside the 09:30 bin's low-high range (an official
     opening print does). Held when outside it **and** an overnight or
     premarket bin explains it.
