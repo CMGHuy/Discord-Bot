@@ -489,6 +489,37 @@ approved design.
     so a requote still moves nothing. No migration, no new column (task
     V250-18b; plan index Handoff 28).
 
+16. **Dashboard lifecycle cost and the rebuild pass (V250-19 first complete
+    run, 2026-12-03; partner: "Keep v250 open -- fix the Dashboard and
+    rebuild time inside v250 with new tasks before closing").** That run
+    measured a stored-hit `/dashboard` at 1682 ms (Goal 3: 200 ms) and a
+    full rebuild pass at 122 s with close-to-rebuilt 124 s (Goal 4: 120 s;
+    full bursts 105-135 s). All 23 views stay (dropping the main-ledger
+    presets was offered and not chosen). Every body and stored document stays
+    byte-identical, and the fingerprint and stale-build rules are unchanged.
+    *Dashboard:* the lifecycle strips counted plans through the Plans board's
+    `_plan_rows`, which ranks and serialises every plan, and ran twice with
+    the Closed table's full rows for `mode=all`/`range`. They now count plan
+    statuses directly, read their inputs once per request, and count each
+    Closed-table row's status, close time and today flag through the same
+    join and helpers as the rows (a parity test pins the two equal). The
+    other live figures are unchanged. *Rebuild pass:* each build parsed the
+    whole trades table, twice in the performance and equity-curve views (34
+    parses, about two thirds of the pass). Builds in the refresher now share
+    one load of the trades table while a token over every trades row's id
+    and row version (`xmin`, open rows included) is unchanged. The token is
+    read after a build's `before` fingerprints and before any load, and a
+    load is filed under the token read before it; so a build reuses rows
+    only when no write has landed since they were loaded, and is built from
+    the table as it stood between `before` and `after`, exactly as an
+    unshared build. This is a cross-build cache, and it is needed: sharing
+    within one build removes only the 12 account-balance parses (an
+    estimated 95-100 s pass), sharing across builds about 40-50 s. The FX
+    memos stay reset per build (§ B7.14; about 6 % of the pass), and
+    nothing outside the refresher shares. A requote moves the token, so
+    during market hours the next build reloads once. Tasks V250-20..V250-23,
+    plan index Handoff 32.
+
 Prebuilt set after these corrections: `analytics.performance`,
 `analytics.equity_curve` (ledger × scope keys), `by-dimension`
 (strategy/horizon/direction/dow), `heat-grid`, `variance-band`,

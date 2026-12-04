@@ -94,6 +94,15 @@ def mapping(key: str, loader: Callable[[], dict[str, dict]]) -> dict[str, dict]:
     return {name: dict(record) for name, record in _stored(key, loader).items()}
 
 
+def seed(key: str, value: object) -> None:
+    """Inside a scope, make ``value`` the memoised value of ``key`` unless one is loaded; outside
+    a scope, nothing. Callers still get shallow copies, so the seeder keeps the same no-writes
+    contract as a load (v250 V250-22: a prebuilt build reuses the previous build's trades)."""
+    memo = _MEMO.get()
+    if memo is not None and key not in memo:
+        memo[key] = value
+
+
 def peek(key: str) -> object | None:
     """Test seam: the stored value for ``key``, or None (never loads)."""
     memo = _MEMO.get()
