@@ -57,6 +57,7 @@ import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
 import { Role } from '../../api/models';
 import { SessionStore } from '../../stores/session.store';
+import { BACKGROUND_REFRESH_INFO } from '../../routing/route-loading.service';
 
 let role: Role = 'admin';
 beforeEach(() => { role = 'admin'; });
@@ -1036,6 +1037,18 @@ describe('Dashboard trade drawer (v179 §3.2)', () => {
     await TestBed.inject(Router).navigate(['/dashboard'], { queryParams: { trade: 'p1' } });
     await settled(page.harness);
     expect(page.heading()).toBe('HOOD');
+    expect(page.location.path()).toBe('/dashboard?trade=p1');
+  });
+
+  it('keeps the stepped trade through a background refresh of the same URL (v254 §1.4)', async () => {
+    const page = await withPositions();
+    await page.open(page.p1);
+    await page.next();
+    const router = TestBed.inject(Router);
+    // As RouteRefreshService asks after a successful mutation.
+    await router.navigateByUrl(router.url, { onSameUrlNavigation: 'reload', replaceUrl: true, info: BACKGROUND_REFRESH_INFO });
+    await settled(page.harness);
+    expect(page.heading()).toBe('PLTR');
     expect(page.location.path()).toBe('/dashboard?trade=p1');
   });
 

@@ -12,6 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute, NavigationEnd, NavigationStart, Router } from '@angular/router';
+import { isBackgroundRefresh } from '../../routing/route-loading.service';
 import { CLOCK } from '../../ui/clock';
 import { Viewport, ViewportService } from '../../ui/breakpoints';
 
@@ -668,13 +669,19 @@ export class Dashboard {
 
   /** A toast or link to the URL already shown changes no parameter, so the
    *  effect above stays quiet: after stepping away, show the linked trade
-   *  again. A reload of the data is no navigation and keeps the stepped one. */
+   *  again. A data reload keeps the stepped one, and so does the background
+   *  refresh after a mutation, although it navigates to the same URL. */
   private reselectOnSameUrlNavigation(): void {
     let sameUrl = false;
     this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
-      if (event instanceof NavigationStart) sameUrl = event.url === this.router.url;
+      if (event instanceof NavigationStart) sameUrl = this.revisits(event.url);
       else if (event instanceof NavigationEnd && sameUrl) this.reselectLinked();
     });
+  }
+
+  /** Whether a starting navigation is someone asking for the URL on screen again. */
+  private revisits(url: string): boolean {
+    return url === this.router.url && !isBackgroundRefresh(this.router.currentNavigation()?.extras.info);
   }
 
   private reselectLinked(): void {
