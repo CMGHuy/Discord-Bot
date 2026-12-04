@@ -927,6 +927,14 @@ describe('v252 §2.1: panel chrome — header divider, nested corners, phone pan
   });
 });
 
+describe('isStepKeyTarget on a menu (v254 final review)', () => {
+  it('leaves arrows to a focused menu item', () => {
+    const item = document.createElement('button');
+    item.setAttribute('role', 'menuitem');
+    expect(isStepKeyTarget(item)).toBe(true);
+  });
+});
+
 describe('isStepKeyTarget (spec v254 §1.2, index Handoff 12)', () => {
   let root: HTMLElement;
   const make = (html: string) => {

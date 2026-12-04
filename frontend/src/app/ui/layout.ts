@@ -318,7 +318,8 @@ export interface DrawerStepper { hasPrev: boolean; hasNext: boolean }
 
 /** Elements that own ←/→ themselves: typing, choosing, tabs, sliders, grids. */
 const OWNS_ARROWS = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), '
-  + '[role="slider"], [role="tab"], [role="radio"], [role="option"], [role="gridcell"], [role="separator"]';
+  + '[role="slider"], [role="tab"], [role="radio"], [role="option"], [role="gridcell"], [role="separator"], '
+  + '[role="menuitem"]';
 
 function scrollsSideways(element: Element): boolean {
   const overflow = getComputedStyle(element).overflowX;
