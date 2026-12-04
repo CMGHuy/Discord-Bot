@@ -719,7 +719,7 @@ git commit -m "feat(v266): rth_guard rules -- RTH rebuild with the closing cross
 
 ### Task V266-7b: `rth_guard` attribution: hold a field only when outside prints explain it
 
-**Model:** sonnet — a pure addition over V266-7's rebuild with every rule fixed by spec § 3 (amended at b2c6642c); the care is in the five per-field verdicts and the spans, which the tests pin one by one.
+**Model:** sonnet — a pure addition over V266-7's rebuild with every rule fixed by spec § 3 (amended at b2c6642c and 3de27ff8); the care is in the five per-field verdicts and the spans, which the tests pin one by one.
 
 Second half of the V266-7 ledger row (split at 20 KB). Needs V266-7 (same file; `rebuild_bar`, `_off`, `_wall`, `_at`, `_MIDNIGHT`, `price_tolerance`, `FIELDS`, `VOLUME_TOL_PCT`).
 
@@ -731,7 +731,7 @@ Second half of the V266-7 ledger row (split at 20 KB). Needs V266-7 (same file; 
 - Consumes: `rth_guard.rebuild_bar`, `_wall`, `_at`, `_MIDNIGHT`, `price_tolerance`, `FIELDS`, `VOLUME_TOL_PCT`, and the session names V266-7 imports (`RTH_OPEN`, `TAPE_OPEN`, `TAPE_CLOSE`, `session_close`); the test helpers `_bins`, `_set`, `_two_days`, `FLAT_RTH`, `DAY`, `PREV` from V266-7's test file.
 - Produces (final, consumed by V266-8b, V266-9, V266-10, V266-12, V266-13, V266-22):
   - `HELD = "held"`, `UNEXPLAINED = "unexplained"`, `VOLUME_HOLD_PCT = 0.05`.
-  - `ATTRIBUTION_SPANS: dict[str, tuple[int, time, int, time]]` — per field, the span (start day offset, start time, end day offset, end time; New York wall clock relative to the day; start inclusive, end exclusive) whose prints hold the field: Open `(-1, 20:00, 0, 09:30)` (overnight and premarket), High/Low/Volume `(-1, 20:00, 0, 04:00)` (the trade date's 20:00-04:00), Close `(0, 20:00, 1, 00:00)` (after 20:00 of the day). There is no `GUARD_WINDOW` and no `FIELD_WINDOWS`.
+  - `ATTRIBUTION_SPANS: dict[str, tuple[tuple[int, time, int, time], ...]]` — per field, the spans (each: start day offset, start time, end day offset, end time; New York wall clock relative to the day; start inclusive, end exclusive) whose prints hold the field when one of them explains it: Open `((-1, 20:00, 0, 09:30),)` (overnight and premarket); High, Low and Volume `((-1, 20:00, 0, 04:00), (0, 20:00, 1, 00:00))` (both spans outside 04:00-20:00: the trade date's night and the calendar day's own evening, because Alpaca's bucketing is unmeasured); Close `((0, 20:00, 1, 00:00),)` (after 20:00 of the day). There is no `GUARD_WINDOW` and no `FIELD_WINDOWS`.
   - `guard_bar(bins: pd.DataFrame, day: date) -> dict[str, float] | None` — the baseline bar: the `rth` rebuild with Volume summed over 04:00-20:00; `None` without a regular-session bin. Its Close is the 16:00 cross bin's Open, the rebuild kill switch's fallback (V266-13).
   - `close_in_range(close: float, reference: Mapping[str, float]) -> bool` — `reference Low - price_tolerance(Low) <= close <= reference High + price_tolerance(High)`; NaN → `False` (also V266-13's Close check).
   - `attribute_bar(provider: Mapping[str, float], bins: pd.DataFrame, day: date) -> tuple[tuple[str, ...], tuple[str, ...]] | None` — `(held, unexplained)`, each in `FIELDS` order, every discrepant field in exactly one; `((), ())` when clean; `None` when the bins hold no regular-session bin for `day`.
@@ -748,15 +748,17 @@ means some bin of the span has `Low - tol <= value <= High + tol`.
   opening print is). Outside it: held when an overnight or premarket bin
   explains it, else unexplained.
 - **High:** clean within tolerance of the RTH high. Held when above it **and**
-  the span's highest High reaches it (`>= value - tol`); any other difference
+  a bin of either span (20:00 the evening before to 04:00, or the day's own
+  20:00-24:00) reaches it (`>= value - tol`); any other difference
   (including a High below the RTH high) is unexplained. **Low** mirrors it.
 - **Close:** clean inside the RTH Low-High range (`close_in_range`). Outside it:
   held when a bin after 20:00 of the day explains it (a calendar-day late
   print), else unexplained.
 - **Volume:** clean within 2 % of the 04:00-20:00 sum. Held when the surplus
   exceeds `max(5 % of that sum, half the span's volume)` **and** the span's
-  volume is at least the surplus; any other difference (a small surplus, a
-  shortfall) is unexplained.
+  volume is at least the surplus, for one of the same two spans judged on its
+  own (never their sum, which would halve the test's reach); any other
+  difference (a small surplus, a shortfall) is unexplained.
 - NaN in any provider field is unexplained, never held. Before launch no
   20:00-04:00 bin exists, so only an Open explained by premarket can be held.
 - `compare_bar` (exact, every field) stays the measurement compare: `bucketing`
@@ -780,10 +782,10 @@ def _premarket_to_evening(day=DAY):
 
 
 def test_attribution_spans_follow_the_spec():
+    night, evening = (-1, g.TAPE_CLOSE, 0, g.TAPE_OPEN), (0, g.TAPE_CLOSE, 1, g._MIDNIGHT)
     assert g.ATTRIBUTION_SPANS == {
-        "Open": (-1, g.TAPE_CLOSE, 0, g.RTH_OPEN), "High": (-1, g.TAPE_CLOSE, 0, g.TAPE_OPEN),
-        "Low": (-1, g.TAPE_CLOSE, 0, g.TAPE_OPEN), "Close": (0, g.TAPE_CLOSE, 1, g._MIDNIGHT),
-        "Volume": (-1, g.TAPE_CLOSE, 0, g.TAPE_OPEN)}
+        "Open": ((-1, g.TAPE_CLOSE, 0, g.RTH_OPEN),), "High": (night, evening),
+        "Low": (night, evening), "Close": (evening,), "Volume": (night, evening)}
     assert g.VOLUME_HOLD_PCT == 0.05
 
 
@@ -814,9 +816,10 @@ def test_a_clean_bar_and_the_official_prints_are_clean():
 
 @pytest.mark.parametrize("hhmm, day, verdict", [
     ("22:00", PREV, "held"), ("02:00", DAY, "held"),             # the trade date's 20:00-04:00
+    ("22:00", DAY, "held"),                                      # the calendar day's own evening
     ("18:00", DAY, "unexplained"), (None, None, "unexplained"),  # after-hours only / no print
 ])
-def test_a_high_is_held_only_when_the_overnight_bins_reach_it(hhmm, day, verdict):
+def test_a_high_is_held_only_when_a_bin_outside_0400_to_2000_reaches_it(hhmm, day, verdict):
     bins = _two_days()
     if hhmm:
         _set(bins, hhmm, day, High=105.0)
@@ -828,9 +831,11 @@ def test_a_high_below_the_rth_high_is_unexplained():
     assert g.attribute_bar({**FLAT_GUARD, "High": 100.0}, _two_days(), DAY) == ((), ("High",))
 
 
-def test_a_low_is_held_only_when_the_overnight_bins_reach_it():
+def test_a_low_is_held_only_when_a_bin_outside_0400_to_2000_reaches_it():
     bins = _set(_two_days(), "23:00", PREV, Low=95.0)
     assert g.attribute_bar({**FLAT_GUARD, "Low": 95.0}, bins, DAY) == (("Low",), ())
+    evening = _set(_two_days(), "23:00", DAY, Low=95.0)
+    assert g.attribute_bar({**FLAT_GUARD, "Low": 95.0}, evening, DAY) == (("Low",), ())
     assert g.attribute_bar({**FLAT_GUARD, "Low": 95.0}, _two_days(), DAY) == ((), ("Low",))
 
 
@@ -854,16 +859,17 @@ def test_a_close_outside_the_range_is_held_only_when_a_bin_after_2000_explains_i
     (32000.0 * 1.04, "unexplained"),    # a 4 % surplus: under 5 %, the second smoke's case
     (14000.0, "unexplained"),           # a shortfall is never held
     (48000.0, "held"),                  # the trade date's 20:00-04:00 (16 bins) leaked in
-    (40000.0, "unexplained"),           # 8000 surplus: under half the 16000 overnight volume
+    (40000.0, "held"),                  # the day's own 20:00-24:00 (8 bins) leaked in
+    (36000.0, "unexplained"),           # 4000 surplus: not above half of either span
 ])
-def test_volume_is_held_only_when_the_overnight_bins_carry_a_large_surplus(volume, verdict):
+def test_volume_is_held_only_when_one_outside_span_carries_a_large_surplus(volume, verdict):
     held, unexplained = g.attribute_bar({**FLAT_GUARD, "Volume": volume}, _two_days(), DAY)
     expected = {None: CLEAN, "held": (("Volume",), ()), "unexplained": ((), ("Volume",))}[verdict]
     assert (held, unexplained) == expected
 
 
 def test_volume_needs_the_overnight_bins_to_carry_the_surplus():
-    one_day = _bins()                   # overnight span holds only 00:00-03:30: 8000
+    one_day = _bins()                   # each span holds 8 bins: 00:00-03:30 and 20:00-23:30
     assert g.attribute_bar({**FLAT_GUARD, "Volume": 40000.0}, one_day, DAY) == (("Volume",), ())
     assert g.attribute_bar({**FLAT_GUARD, "Volume": 41000.0}, one_day, DAY) == ((), ("Volume",))
 
@@ -886,12 +892,14 @@ def test_an_adjustment_mismatch_is_never_held():
     assert g.attribute_bar(FLAT_GUARD, bins, DAY) == ((), ("Open", "High", "Low", "Close"))
 ```
 
-The numbers: in `_two_days()` the 04:00-20:00 sum is 32 bins (32000) and the
-trade date's 20:00-04:00 span holds PREV 20:00-23:30 plus DAY 00:00-03:30, 16
-bins (16000); 48000 is a surplus of 16000 > `max(1600, 8000)` carried by
-16000, so held; 40000 is a surplus of 8000, not above half of 16000, so
-unexplained. With `_bins()` alone the span holds 8000, so 40000 is held and
-41000 (surplus 9000, more than the 8000 the span carries) is not. The Close edges are
+The numbers: in `_two_days()` the 04:00-20:00 sum is 32 bins (32000), the
+trade date's night span holds PREV 20:00-23:30 plus DAY 00:00-03:30 (16 bins,
+16000) and the day's own evening DAY 20:00-23:30 (8 bins, 8000). 48000 is a
+surplus of 16000 > `max(1600, 8000)` carried by the night span, so held; 40000
+is a surplus of 8000 > `max(1600, 4000)` carried by the evening span, so held;
+36000 (surplus 4000) is not above half of either span, so unexplained. With
+`_bins()` alone each span holds 8000, so 40000 is held and 41000 (surplus 9000,
+more than either span carries) is not. The Close edges are
 `99.5 - 0.04975` and `100.5 + 0.05025`.
 
 - [ ] **Step 2: Run the tests to verify they fail**
@@ -913,15 +921,19 @@ UNEXPLAINED = "unexplained"
 #: Volume is held only past this surplus over the 04:00-20:00 sum (and past half
 #: the 20:00-04:00 bins' volume, which must carry the surplus).
 VOLUME_HOLD_PCT = 0.05
-#: field -> the span whose prints, when they explain the field's discrepancy,
-#: hold the bar: (start day offset, start time, end day offset, end time), New
-#: York wall clock relative to the day; start inclusive, end exclusive.
+#: field -> the spans whose prints, when one of them explains the field's
+#: discrepancy, hold the bar. A span is (start day offset, start time, end day
+#: offset, end time), New York wall clock relative to the day; start inclusive,
+#: end exclusive. High, Low and Volume take both spans outside 04:00-20:00
+#: because Alpaca's bucketing is unmeasured (spec section 3).
+_TRADE_DATE_NIGHT = (-1, TAPE_CLOSE, 0, TAPE_OPEN)    # 20:00 the evening before -> 04:00
+_SAME_DAY_EVENING = (0, TAPE_CLOSE, 1, _MIDNIGHT)     # the calendar day's own 20:00-24:00
 ATTRIBUTION_SPANS = {
-    "Open": (-1, TAPE_CLOSE, 0, RTH_OPEN),     # overnight and premarket
-    "High": (-1, TAPE_CLOSE, 0, TAPE_OPEN),    # the trade date's 20:00-04:00
-    "Low": (-1, TAPE_CLOSE, 0, TAPE_OPEN),
-    "Close": (0, TAPE_CLOSE, 1, _MIDNIGHT),    # after 20:00: a calendar-day late print
-    "Volume": (-1, TAPE_CLOSE, 0, TAPE_OPEN),
+    "Open": ((-1, TAPE_CLOSE, 0, RTH_OPEN),),         # overnight and premarket
+    "High": (_TRADE_DATE_NIGHT, _SAME_DAY_EVENING),
+    "Low": (_TRADE_DATE_NIGHT, _SAME_DAY_EVENING),
+    "Close": (_SAME_DAY_EVENING,),                    # after 20:00: a calendar-day late print
+    "Volume": (_TRADE_DATE_NIGHT, _SAME_DAY_EVENING),
 }
 
 
@@ -958,13 +970,13 @@ def _traded_at(value: float, outside: pd.DataFrame) -> bool:
     return bool(((outside["Low"] - tol <= value) & (value <= outside["High"] + tol)).any())
 
 
-def _open_verdict(value, reference, frame, day, outside) -> str | None:
+def _open_verdict(value, reference, frame, day, outside: list) -> str | None:
     wall = _wall(frame)
     body = frame.loc[(wall >= _at(day, 0, RTH_OPEN)) & (wall < _at(day, 0, session_close(day)))]
     first = body.iloc[0]
     if _in_range(value, float(first["Low"]), float(first["High"])):
         return None
-    return HELD if _traded_at(value, outside) else UNEXPLAINED
+    return HELD if any(_traded_at(value, span) for span in outside) else UNEXPLAINED
 
 
 def _high_verdict(value, reference, frame, day, outside) -> str | None:
@@ -972,7 +984,8 @@ def _high_verdict(value, reference, frame, day, outside) -> str | None:
     if abs(value - high) <= price_tolerance(high):
         return None
     # an empty span's max is NaN, which never reaches
-    reached = value > high and float(outside["High"].max()) >= value - price_tolerance(value)
+    reached = value > high and any(float(span["High"].max()) >= value - price_tolerance(value)
+                                   for span in outside)
     return HELD if reached else UNEXPLAINED
 
 
@@ -980,22 +993,25 @@ def _low_verdict(value, reference, frame, day, outside) -> str | None:
     low = float(reference["Low"])
     if abs(value - low) <= price_tolerance(low):
         return None
-    reached = value < low and float(outside["Low"].min()) <= value + price_tolerance(value)
+    reached = value < low and any(float(span["Low"].min()) <= value + price_tolerance(value)
+                                  for span in outside)
     return HELD if reached else UNEXPLAINED
 
 
 def _close_verdict(value, reference, frame, day, outside) -> str | None:
     if close_in_range(value, reference):
         return None
-    return HELD if _traded_at(value, outside) else UNEXPLAINED
+    return HELD if any(_traded_at(value, span) for span in outside) else UNEXPLAINED
 
 
 def _volume_verdict(value, reference, frame, day, outside) -> str | None:
     base = float(reference["Volume"])
     if abs(value - base) <= VOLUME_TOL_PCT * abs(base):
         return None
-    surplus, night = value - base, float(outside["Volume"].sum())
-    held = surplus > max(VOLUME_HOLD_PCT * base, 0.5 * night) and night >= surplus
+    surplus = value - base
+    nights = (float(span["Volume"].sum()) for span in outside)     # each span on its own
+    held = any(surplus > max(VOLUME_HOLD_PCT * base, 0.5 * night) and night >= surplus
+               for night in nights)
     return HELD if held else UNEXPLAINED
 
 
@@ -1006,7 +1022,7 @@ _VERDICTS = {"Open": _open_verdict, "High": _high_verdict, "Low": _low_verdict,
 def attribute_bar(provider: Mapping[str, float], bins: pd.DataFrame,
                   day: dt.date) -> tuple[tuple[str, ...], tuple[str, ...]] | None:
     """``(held, unexplained)`` fields of ``provider``'s bar for ``day``, each in
-    FIELDS order: held when prints from the field's ATTRIBUTION_SPANS window
+    FIELDS order: held when prints from one of the field's ATTRIBUTION_SPANS
     explain its discrepancy, unexplained for any other discrepancy. None when
     ``bins`` hold no regular-session bin for ``day``."""
     reference = guard_bar(bins, day)
@@ -1014,7 +1030,8 @@ def attribute_bar(provider: Mapping[str, float], bins: pd.DataFrame,
         return None
     frame = bins.sort_index()
     verdicts = {f: _VERDICTS[f](float(provider[f]), reference, frame, day,
-                                _span(frame, day, ATTRIBUTION_SPANS[f])) for f in FIELDS}
+                                [_span(frame, day, s) for s in ATTRIBUTION_SPANS[f]])
+                for f in FIELDS}
     return (tuple(f for f in FIELDS if verdicts[f] == HELD),
             tuple(f for f in FIELDS if verdicts[f] == UNEXPLAINED))
 ```
@@ -1025,12 +1042,12 @@ No import changes: `Mapping`, `pd`, `RTH_OPEN`, `TAPE_OPEN`, `TAPE_CLOSE` and
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `python scripts/dev/testrun.py file tests/marketdata/test_rth_guard.py`
-Expected: PASS (56 tests), `0 failed`, `0 xfailed`.
+Expected: PASS (58 tests), `0 failed`, `0 xfailed`.
 
 - [ ] **Step 5: Syntax and complexity check**
 
 Run: `python -m py_compile swingbot/core/marketdata/rth_guard.py && python scripts/dev/complexity_gate.py`
-Expected: no output from `py_compile`; the gate reports no regression (`attribute_bar` is radon complexity 7, every `_*_verdict` at most 4).
+Expected: no output from `py_compile`; the gate reports no regression (`attribute_bar` is radon complexity 8, every `_*_verdict` at most 6).
 
 - [ ] **Step 6: Commit**
 
