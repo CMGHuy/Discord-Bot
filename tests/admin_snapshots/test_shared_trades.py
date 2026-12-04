@@ -150,6 +150,33 @@ def test_no_build_writes_into_the_shared_trades(shared):
             normalise(trades_repo().list_all()), key=lambda t: t["trade_id"])
 
 
+def test_a_load_the_table_moved_under_is_never_filed(shared, monkeypatch):
+    """A row inserted after the token read and deleted again would bring the token back."""
+    tid, real = _a_trade_id(), performance._load_trade_records
+
+    def write_then_load():
+        trades_repo().patch(tid, {"near_close_alerted": True})
+        return real()
+    monkeypatch.setattr(performance, "_load_trade_records", write_then_load)
+    _build("analytics.heat_grid")
+    assert pv.shared_trades() == {}
+
+
+def test_a_moved_token_drops_the_old_copy_before_the_reload(shared, monkeypatch):
+    """Never two parsed copies of the table held at once."""
+    _build("analytics.heat_grid")
+    assert pv.shared_trades()
+    trades_repo().patch(_a_trade_id(), {"near_close_alerted": True})
+    real, held_at_load = performance._load_trade_records, []
+
+    def spy():
+        held_at_load.append(pv.shared_trades())
+        return real()
+    monkeypatch.setattr(performance, "_load_trade_records", spy)
+    _build("analytics.heat_grid")
+    assert held_at_load and held_at_load[0] == {}
+
+
 def test_an_unreadable_token_shares_nothing(shared, trade_loads, monkeypatch):
     def down(**_kw):
         raise RuntimeError("db down")
