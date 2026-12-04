@@ -220,18 +220,59 @@ describe('Research on sb-page (v195 Phase 4)', () => {
 
   it('keeps the registry above the ledger and the footer last, in one primary element', () => {
     const { fixture } = create();
-    const primary = (fixture.nativeElement as HTMLElement).querySelector('sb-page [page-primary]')!;
+    const primary = (fixture.nativeElement as HTMLElement).querySelector('sb-page [page-primary] .research-body')!;
     const text = primary.textContent ?? '';
     expect(text.indexOf('Strategy registry')).toBeLessThan(text.indexOf('Pre-registration ledger'));
     expect(primary.lastElementChild!.classList).toContain('disclaimer');
     expect(primary.querySelectorAll('sb-data-table')).toHaveLength(2);
   });
 
-  it('keeps the row drawer in the default slot, with no header action or scope bar', () => {
+  it('keeps the row drawer in the split host, with no header action or scope bar', () => {
     const { fixture } = create();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('sb-page > sb-drawer')).not.toBeNull();
+    expect(el.querySelector('sb-page sb-split-host.research-split sb-drawer')).not.toBeNull();
     expect(el.querySelector('[page-actions]')).toBeNull();
     expect(el.querySelector('[page-scope]')).toBeNull();
+  });
+});
+
+describe('Research ledger detail in sb-split-host (v254 §1.3)', () => {
+  it('steps the ledger detail with ‹ › and writes it back to the store', () => {
+    const { fixture, store } = create();
+    const ids = store.visible().map((row) => row.id);
+    store.select(ids[0]);
+    fixture.detectChanges();
+    TestBed.tick();
+    const drawer = (fixture.nativeElement as HTMLElement).querySelector('sb-split-host.research-split sb-drawer')!;
+    expect(drawer.querySelector('header h2')!.textContent!.trim()).toBe(ids[0]);
+    drawer.querySelector<HTMLButtonElement>('.step-next')!.click();
+    TestBed.tick();
+    expect(store.selected()!.id).toBe(ids[1]);
+    expect(drawer.querySelector('dl.detail')).not.toBeNull();
+  });
+
+  it('clears the store selection when the host closes', () => {
+    const { fixture, store } = create();
+    store.select('v136-rs');
+    fixture.detectChanges();
+    TestBed.tick();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('sb-split-host.research-split sb-drawer .close')!.click();
+    TestBed.tick();
+    expect(store.selected()).toBeNull();
+  });
+
+  it('does not carry "Copied" to the next row, even one with the same record path', () => {
+    const { fixture, store } = create();
+    store.select('v136-rs');
+    fixture.detectChanges();
+    TestBed.tick();
+    const drawer = (fixture.nativeElement as HTMLElement).querySelector('sb-split-host.research-split sb-drawer')!;
+    const copy = () => drawer.querySelector<HTMLButtonElement>('dl.detail button')!;
+    copy().click();
+    TestBed.tick();
+    expect(copy().textContent!.trim()).toBe('Copied');
+    store.select('v140-screen');
+    TestBed.tick();
+    expect(copy().textContent!.trim()).toBe('Copy path');
   });
 });
