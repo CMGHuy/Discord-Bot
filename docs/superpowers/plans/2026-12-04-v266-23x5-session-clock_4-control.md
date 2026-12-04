@@ -296,7 +296,7 @@ Also update the last line of the module docstring from
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `python scripts/dev/testrun.py file tests/marketdata/test_rth_guard.py tests/marketdata/test_provider_router.py`
-Expected: PASS, `0 failed`, `0 xfailed` (`test_rth_guard.py`: 70 tests).
+Expected: PASS, `0 failed`, `0 xfailed` (`test_rth_guard.py`: 72 tests).
 
 - [ ] **Step 5: Prove the import contract still holds**
 
@@ -1036,7 +1036,7 @@ git commit -m "feat(v266): rth_guard_check -- checkpointed run, matched-adjustme
 
 **What this run can and cannot show.** The guard holds a field only when
 prints outside its baseline window explain the discrepancy (spec § 3, amended
-at b2c6642c). Before launch no 20:00-04:00 print exists, so nothing should be
+at b2c6642c and 3de27ff8). Before launch no 20:00-04:00 print exists, so nothing should be
 held: a clean run shows only that the guard does not false-alarm; the first
 post-launch run (V266-22) is the real test. Unexplained fields are expected
 (official open and close, volume the bins exclude) and are recorded, never a
