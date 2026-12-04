@@ -131,8 +131,17 @@ New:
   **including the 16:00-stamped closing cross** (not from `to_yf_hourly`,
   whose `between_time("09:30","15:59")`, `providers/base.py:53-62`, drops
   the cross where ETFs often set their extreme).
-- Compares **O, H, L, C and V** to the provider's daily bar. Tolerance per
-  price field: `max(1 tick, 0.05 % of price)`; volume: 2 %.
+- Compares each field against **the window today's SIP daily bar is
+  measured to use** (control run 2026-12-04, `## Results`). Price tolerance
+  `max(1 tick, 0.05 % of price)`, volume 2 %:
+  - **Open, High, Low:** equal to the RTH bins (09:30-16:00, the 16:00 cross
+    included).
+  - **Close:** the official close, which no bin reproduces (the 16:00 bin's
+    open missed it by up to 0.46 %). It must lie **inside the RTH bins' low-high
+    range**. A leaked calendar-day close (a late-evening print) is caught when
+    it falls outside that range.
+  - **Volume:** equal to the sum of the **04:00-20:00** bins (today's
+    extended-window basis). Overnight volume leaking in shows as a surplus.
 - Both sides come from **the same fetch pass with the same adjustment**
   (`daily_bars_between` takes `adjustment`, `alpaca_provider.py:120-127`),
   so a dividend or split never false-alarms.
@@ -168,8 +177,10 @@ and which must not change under it. How Alpaca buckets overnight prints
 
 **Bar-side kill switch, ready before launch.** `RTH_BAR_SOURCE=provider|rebuild`
 (config, read per call). `rebuild` makes the Alpaca provider build daily
-OHLCV from the guard's RTH 30-minute bars (open = the 09:30 opening print,
-close = the closing-cross print) under a **new basis name `alpaca-rth`**, so
+OHLCV in today's measured basis: open, high and low from the RTH bins,
+volume from the 04:00-20:00 bins, close = the provider's daily close when it
+passes the in-range check, else the 16:00 bin's open, flagged `close_approx`.
+All of it is written under a **new basis name `alpaca-rth`**, so
 `daily_delta`'s overlap check (`daily_delta.py:24-29,70`) treats the switch as
 a new basis and refetches once, instead of a storm of overlap mismatches
 against old `alpaca-all` bars. The new basis needs `daily_delta`'s
@@ -253,6 +264,16 @@ Ships before 2026-12-06 if possible, with `SESSION_MODEL=23x5` and
 exchanges slip, set `SESSION_MODEL=rth`; if bars leak, `RTH_BAR_SOURCE=rebuild`
 (VM `.env`, mirrored per `working-conventions.md`). Code rollback:
 `scripts/ops/rollback_to.sh` per `docs/deploy/DEPLOY_HETZNER.md`.
+
+## Results
+
+**Control run, 2026-12-04** (plan writer, local run with `.env` Alpaca keys,
+SPY/AAPL/QQQ, 2026-11-13..12-03, 42 ticker-days): SIP daily Open, High and
+Low matched the RTH 30-minute bins on every day; Volume matched the
+04:00-20:00 window, not RTH, on 42/42; Close is the official close and
+missed the 16:00 bin's open on 8/42 (up to 1.62, AAPL 2026-11-30). The guard's
+per-field windows above follow this baseline. V266-10's full watchlist run
+confirms or amends it.
 
 ## Sources
 
