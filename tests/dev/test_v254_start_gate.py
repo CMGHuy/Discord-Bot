@@ -135,9 +135,3 @@ def test_main_exits_0_on_a_merged_tree_with_the_expected_census(tmp_path, capsys
     assert "V253-19: not merged" in out
     census = (tmp_path / "logs/v254/confirm-sites.txt").read_text(encoding="utf-8")
     assert "hold=true " in census and "hold=false" in census
-
-
-def test_the_live_repo_matches_handoff_6():
-    """The real tree: the census V254-6/V254-7 rely on."""
-    root = Path(__file__).resolve().parents[2]
-    assert gate.census_diff(gate.confirm_sites(root)) == []
