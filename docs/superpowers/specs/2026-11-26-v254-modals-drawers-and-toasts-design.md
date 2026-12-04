@@ -383,3 +383,16 @@ MATCH, alembic `v239_001`), graphite, one width per run with
   table shows the `actions` column (it is in no baseline column set, files this
   branch does not change), so the Trades phone drawer has no row menu either.
   The row-isolation case is covered by `row-actions.spec.ts` (20 passed).
+
+### Last fixes before merge (2026-12-04)
+
+- **`DataTable.rowDetail` (§1.3):** shipped and covered by `data-table.spec.ts`,
+  but no production page sets it yet; the pages with a detail view host their
+  own `sb-split-host`. The `selection` input beside it is passed on its own by
+  the Dashboard positions table, Trades and Research.
+- **Background refresh keeps the stepped trade:** the "link to the URL on
+  screen re-selects" rule above also fired on `RouteRefreshService`'s
+  same-URL refresh after a mutation, jumping the Dashboard detail back to the
+  `?trade=` one. A navigation carrying `BACKGROUND_REFRESH_INFO` is now skipped.
+- `scripts/dev/v254_start_gate.py` and its test are removed: a one-off gate
+  whose expected confirm sites were stale. The plan's mentions are history.
