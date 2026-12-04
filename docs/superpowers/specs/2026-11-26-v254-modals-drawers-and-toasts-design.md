@@ -354,3 +354,18 @@ MATCH, alembic `v239_001`), graphite, one width per run with
   themes, 232 shots), all with `done.json`, exit 0. The replay was stopped once
   by a low-memory reap of the background shell and resumed where it stopped.
   The shots live in the worktree's gitignored `logs/v252-shots/`.
+
+### Final-review fix wave (2026-12-04)
+
+- **Hold for both row-menu commands (partner ruling, 2026-12-04):**
+  `sb-row-actions` "Close position" and "Cancel plan" no longer send on one
+  click. Both open `sb-confirm-dialog` with `[requireHold]="true"`, titled and
+  worded by `trade-actions.ts`, bound to the trade chosen. A row that becomes
+  another trade, a status that no longer allows the command, or a destroyed
+  menu drops the dialog with nothing sent. Escape on the open menu closes the
+  menu alone; left/right on a menu item do not step trades.
+- **A link to the trade already in `?trade=`:** after stepping to another trade,
+  following a toast or link to the URL on screen shows the linked trade again.
+  A reload of the data still keeps the stepped one.
+- The V254-1 gate test that pinned the live tree to 17 confirm sites is gone
+  (this adds a site); `confirm-usage.spec.ts` enforces `[requireHold]`.
