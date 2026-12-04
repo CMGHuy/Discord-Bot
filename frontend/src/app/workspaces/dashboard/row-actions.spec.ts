@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
+import { Component, provideZonelessChangeDetection } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -219,6 +219,7 @@ describe('row actions confirm (v254 final review: hold for close and cancel)', (
 @Component({
   imports: [RowActions],
   template: `
+    <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -- stands in for a row: it only listens -->
     <div (click)="note('click')" (keydown)="onKey($event)" (touchstart)="note('touchstart')"
          (touchmove)="note('touchmove')" (touchend)="note('touchend')">
       <sb-row-actions [row]="trade" />

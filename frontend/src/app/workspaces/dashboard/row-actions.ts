@@ -65,6 +65,7 @@ interface PendingAction {
     <!-- The dialog sits inside whatever holds the menu (a clickable table row,
          a drawer, a split pane): nothing done in it may reach them. -->
     @if (pending(); as action) {
+      <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -- a barrier, not a control -->
       <span class="confirm-slot" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()"
             (touchstart)="$event.stopPropagation()" (touchmove)="$event.stopPropagation()"
             (touchend)="$event.stopPropagation()">

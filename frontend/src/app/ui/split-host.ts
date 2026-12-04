@@ -50,6 +50,7 @@ export interface SplitContext { $implicit: string }
 @Directive({ selector: 'ng-template[sbSplitDetail]' })
 export class SplitDetail {
   readonly template = inject<TemplateRef<SplitContext>>(TemplateRef);
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the type predicate is the use
   static ngTemplateContextGuard(_dir: SplitDetail, ctx: unknown): ctx is SplitContext { return true; }
 }
 
@@ -57,6 +58,7 @@ export class SplitDetail {
 @Directive({ selector: 'ng-template[sbSplitHeader]' })
 export class SplitHeader {
   readonly template = inject<TemplateRef<SplitContext>>(TemplateRef);
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the type predicate is the use
   static ngTemplateContextGuard(_dir: SplitHeader, ctx: unknown): ctx is SplitContext { return true; }
 }
 

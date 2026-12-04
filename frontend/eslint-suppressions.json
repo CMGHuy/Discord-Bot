@@ -60,9 +60,6 @@
     }
   },
   "src/app/ui/layout.ts": {
-    "@angular-eslint/template/click-events-have-key-events": {
-      "count": 1
-    },
     "@angular-eslint/template/interactive-supports-focus": {
       "count": 2
     }

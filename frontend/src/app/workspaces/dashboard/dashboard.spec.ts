@@ -607,7 +607,6 @@ describe('Dashboard v85 close-all', () => {
   it('posts once confirmed and refetches the page', async () => {
     const fixture = await loaded({ lifecycle: { ACTIVE: 2, PARTIAL: 1 } as never });
     const backend = TestBed.inject(HttpTestingController);
-    const el = fixture.nativeElement as HTMLElement;
     pickCloseAllScope(fixture, 'Close all open/partial');
     clickConfirm(fixture);
 
@@ -634,7 +633,6 @@ describe('Dashboard v85 close-all', () => {
   it('reports a partial failure rather than claiming success', async () => {
     const fixture = await loaded({ lifecycle: { ACTIVE: 2, PARTIAL: 1 } as never });
     const backend = TestBed.inject(HttpTestingController);
-    const el = fixture.nativeElement as HTMLElement;
     pickCloseAllScope(fixture, 'Close all open/partial');
     clickConfirm(fixture);
 
