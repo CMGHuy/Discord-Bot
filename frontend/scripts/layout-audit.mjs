@@ -5,7 +5,7 @@
  * docs/superpowers/specs/2026-10-19-v179-mobile-layout-consistency-design.md §3.5, §6a.6).
  *
  * Visits every route and tab (layout-audit-lib.mjs ROUTES) at each width,
- * headless, on browse.mjs's persistent profile, and reports eleven checks:
+ * headless, on browse.mjs's persistent profile, and reports thirteen checks:
  *   overflow   the page (document, body or the shell's <main> pane) is wider than the viewport
  *   offscreen  text past the right edge of the viewport, outside any scroll box
  *   clipped    text cut by its own overflow/ellipsis or by an overflow:hidden ancestor (never sr-only)
@@ -31,6 +31,9 @@
  *              Never allowed.
  *   transition  (--mid-transition only) an in-app navigation that reached its route with no view
  *              transition to pause (spec v253 Tests).
+ *   open       (--open detail,dialog) each OPEN_PROBES route opens a row detail or the gallery
+ *              confirm and is judged for sideways scroll, 44px targets and, from 1024px, the live
+ *              column's fold (spec v254 Tests). Never allowed.
  * The default run freezes animations at their end state (finite ones finished, infinite ones
  * cancelled) before measuring. --mid-transition enters every route in-app from transitionFrom(route),
  * pauses the ::view-transition-* animations at MID_TRANSITION_FRACTION of their end time, re-measures
@@ -42,6 +45,7 @@
  *
  *   node frontend/scripts/layout-audit.mjs [--base http://localhost:1234] [--widths 390,768,1440]
  *        [--out DIR] [--allow FILE] [--settle MS] [--prune] [--theme graphite|navy] [--mid-transition]
+ *        [--open detail,dialog]
  *
  * Sign in once with `node frontend/scripts/browse.mjs login --base <base>`
  * (headed; close that window first, the profile allows one browser). When
@@ -64,6 +68,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import {
   DOCK_MIN_WIDTH, DOCK_SELECTORS, FULL_WIDTHS, MID_TRANSITION_FRACTION, MAX_BASELINE_OFFSET_PX, MAX_CENTER_OFFSET_PX, MIN_TAP_PX, MIN_TEXT_PX, PROFILE_MENU_MAX_WIDTH, PROFILE_MENU_SELECTORS, RAIL_MIN_WIDTH, ROUTES, THEME_KEY, TOUCH_MAX_WIDTH,
+  OPEN_PROBES, OPEN_SELECTORS, TARGET_SELECTORS, openVerdict,
   appPrefix, classify, countByCheck, dedupe, defaultOutName, freezeAction, midTransitionFindings, runChecks, transitionFrom, dockVerdict, formatFinding, hintVerdict, inScope, isVisuallyHidden, parseArgs, pickIds, probeHintTwice, profileMenuVerdict, railLabelVerdict,
   resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
 } from './layout-audit-lib.mjs';
@@ -414,6 +419,8 @@ function measureDock() {
     column: rect(document.querySelector('aside.live-column')),
     workspace: content,
     strip: Boolean(rect(document.querySelector('sb-live-strip button.live-strip'))),
+    detailOpen: Boolean(document.querySelector('sb-split-host.split.open')),
+    folded: Boolean(document.querySelector('aside.live-column.folded')),
     viewport: { width: root.clientWidth, height: root.clientHeight },
   };
 }
@@ -455,6 +462,69 @@ async function auditDock(page, width) {
   const verdict = dockVerdict(facts);
   if (verdict.ok) return [];
   return [{ check: 'dock', selector: DOCK_SELECTORS[verdict.reason], text: '', detail: `live dock ${verdict.reason} at ${width}px` }];
+}
+
+/** How long an opened detail or dialog gets for its entrance, and for its exit. */
+const OPEN_SETTLE_MS = 600;
+
+/** Runs inside the page (self-contained): opened, sideways scroll, visible named targets. */
+function measureOpen({ shown, targets }) {
+  const root = document.documentElement;
+  const sizes = [];
+  for (const { name, selector } of targets) {
+    for (const el of document.querySelectorAll(selector)) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) sizes.push({ name, selector, width: r.width, height: r.height });
+    }
+  }
+  return { opened: Boolean(document.querySelector(shown)), overflowPx: Math.max(0, root.scrollWidth - root.clientWidth), sizes };
+}
+
+async function clickFirst(page, selectors, touch) {
+  for (const selector of selectors) {
+    const target = page.locator(selector).first();
+    if (!(await target.isVisible().catch(() => false))) continue;
+    await (touch ? target.tap({ timeout: 2000 }) : target.click({ timeout: 2000 }));
+    return true;
+  }
+  return false;
+}
+
+const openFinding = (kind, width) => ({ reason, selector }) =>
+  ({ check: 'open', selector, text: kind, detail: `${kind} ${reason} at ${width}px` });
+
+/** The fold, judged only where the column docks: below it nothing taps the live strip here. */
+async function openDockFindings(page, width) {
+  if (width < DOCK_MIN_WIDTH) return [];
+  const verdict = dockVerdict({ ...(await page.evaluate(measureDock)), width, sheet: null });
+  if (verdict.ok) return [];
+  return [{ check: 'dock', selector: DOCK_SELECTORS[verdict.reason], text: '', detail: `live dock ${verdict.reason} at ${width}px` }];
+}
+
+/** Open, settle, judge (openVerdict, the dock's fold), shoot, Escape. */
+async function probeOpen(page, kind, probe, width, opts) {
+  const finding = openFinding(kind, width);
+  if (!(await clickFirst(page, probe.open, width <= TOUCH_MAX_WIDTH))) {
+    console.error(`  open ${kind} ${probe.route} @${width}: nothing to open`);
+    return probe.required ? [finding({ reason: 'not-opened', selector: probe.open.join(', ') })] : [];
+  }
+  await page.waitForTimeout(OPEN_SETTLE_MS);
+  const facts = await page.evaluate(measureOpen, { shown: OPEN_SELECTORS[kind], targets: TARGET_SELECTORS });
+  const docks = await openDockFindings(page, width);
+  await page.screenshot({ path: join(opts.out, `${slug(probe.route)}@${width}-open-${kind}${themeSuffix(opts.theme)}.png`) });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(OPEN_SETTLE_MS);
+  return [...openVerdict({ ...facts, kind, width }).map(finding), ...docks];
+}
+
+async function auditOpen(page, route, width, opts) {
+  const findings = [];
+  for (const kind of opts.open) {
+    for (const probe of OPEN_PROBES[kind].filter((p) => p.route === route)) {
+      findings.push(...(await probeOpen(page, kind, probe, width, opts)));
+    }
+  }
+  return findings;
 }
 
 /** Runs inside the page: the open profile menu's rect and its Theme segments' widths. Self-contained. */
@@ -657,8 +727,10 @@ async function auditFrozen(page, route, width, opts, limits) {
   const rails = await auditRailLabels(page, width);
   const docks = await auditDock(page, width);
   const menus = width <= PROFILE_MENU_MAX_WIDTH && route === ROUTES[0] ? await auditProfileMenu(page, width, opts) : [];
-  console.error(`${route} @${width}: froze ${frozen} animation(s), ${raw.length + hints.length + rails.length + docks.length + menus.length} raw finding(s)`);
-  return [...raw, ...hints, ...rails, ...docks, ...menus];
+  const opens = opts.open.length ? await auditOpen(page, route, width, opts) : [];
+  const found = [...raw, ...hints, ...rails, ...docks, ...menus, ...opens];
+  console.error(`${route} @${width}: froze ${frozen} animation(s), ${found.length} raw finding(s)`);
+  return found;
 }
 
 /** --mid-transition run: enter `route` in-app from another path and measure with the cross-fade paused. */
