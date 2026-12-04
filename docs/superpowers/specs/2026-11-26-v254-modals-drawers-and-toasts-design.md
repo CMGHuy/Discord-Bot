@@ -295,3 +295,45 @@ Run 2026-11-26 on the spec as committed (560acd19).
 - **Dependencies:** PASS -- v252/v253 merged into the branch; V253-19 merged.
 - **Confirm sites:** 17 production sites in 9 files, census matches Handoff 6;
   titles and `requireHold` values unchanged, line numbers shifted with v253.
+
+### V254-18 (2026-12-04)
+
+Local build of the branch against `swingbot_prod_replica` (full rebuild,
+MATCH, alembic `v239_001`), graphite, one width per run with
+`--open detail,dialog`. Commits `c18ab155` (audit probes), `390271ec`
+(`capture --widths`), `cbcb8109` (audit toast fix). No allow-list entry added.
+
+| Width | Verdict |
+|---|---|
+| 390 | 1 unallowed, 0 allowed (the `vcenter` finding below) |
+| 768 | 0 unallowed, 0 allowed |
+| 1023 | 0 unallowed, 0 allowed |
+| 1024 | 0 unallowed, 0 allowed |
+| 1440 | 0 unallowed, 0 allowed |
+| 1920 | 0 unallowed, 0 allowed |
+
+- **Open, outside v254's files:** `/insights/analytics?tab=partials` @390,
+  `vcenter`, `sb-runner-endings > th.pin "Giveback (any ending)"`, content high
+  by 11px (v219/v253 component; not fixed, not allowed).
+- **Audit fix:** the first 390 run failed the dock and profile-menu taps
+  because attention toasts (phone, top, §4) covered the live strip and the
+  account avatar. The component follows §4; the audit now hides
+  `sb-toast-host` for its tap-driven checks, after the frozen measure and shot.
+  **Observation:** while toasts show on a phone, both controls are covered.
+- **Owed browser checks (V254-16, V254-17), `/dashboard`, `/trades`,
+  `/calendar`, `/insights/research`:** 390 a bottom sheet (on `/trades` it is
+  the table's row drawer, without a stepper, by design); 768, 1023 and 1024 the
+  drawer with previous/next (44px up to 1023, 28px at 1024); Next and the arrow
+  keys step both ways in the drawer; 1440 list and pane with the live column
+  folded to 56px and no horizontal scroll box in it; 1920 list, pane and live
+  column side by side (the column in its 40px collapsed state), arrows unused
+  in split view per §1.2. No page scrolled sideways with a detail open. The
+  audit reported no "nothing to open", `/dashboard` included. The confirm
+  dialog is centred (contact sheets).
+- **Observations, not changed:** opening the position drawer (below 1440) puts
+  focus on "About paper trades", so its hint opens with the drawer; the
+  collapsed 40px live column (1024, 1920) overflows its own box by 1px
+  (`40>39`); while a scan strip shows, `sb-scan-progress` (y 39..80,
+  `pointer-events: none`) overlays the top of a stuck split-pane header
+  (`/insights/research`, buttons stay clickable).
+- **V254-5 browser hold check:** PASSED at 390, 768 and 1440.
