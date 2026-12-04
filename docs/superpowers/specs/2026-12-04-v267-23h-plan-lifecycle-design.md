@@ -260,6 +260,9 @@ the PlanManager behaves as today.
 - Fill and exit embeds show their session and print: "stopped · overnight
   02:14 ET at 41.20 (−1.35R)". Plan cards and the trade drawer show the
   order line and the cancel-by time instead of "at the open".
+- The header `MarketChip` reads `session`, so it shows MARKET CLOSED during
+  the overnight session (noted by the v266 plan, part 8). It moves to v266's
+  `phase` and shows OVERNIGHT / PAUSE at all three widths.
 - New Insights panel "23h vs RTH": ExpR, win rate, N, dollars at fixed risk
   and worst loss in R for the live book against its counterfactual on the
   same plans, split by fill and exit session. Mobile, tablet and desktop
