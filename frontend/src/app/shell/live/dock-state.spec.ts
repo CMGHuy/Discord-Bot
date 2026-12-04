@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Preferences } from '../../api/models';
 import { PreferencesStore } from '../../stores/preferences.store';
-import { ViewportService } from '../../ui/breakpoints';
+import { Viewport, ViewportService } from '../../ui/breakpoints';
+import { SplitLayoutService } from '../../ui/split-layout.service';
 import { DockState, pathOf } from './dock-state';
 import { DOCK_PREF_KEY } from './live-state';
 
@@ -21,6 +22,7 @@ describe('DockState (v203)', () => {
   const data = signal<Preferences>({});
   const loaded = signal(false);
   const narrow = signal(false);
+  const vp = signal<Viewport>('lg');
   const prefs = { values: () => data(), isLoaded: () => loaded(), update: vi.fn((m: (p: Preferences) => Preferences) => data.set(m(data()))) };
   let dock: DockState;
   const go = (url: string) => TestBed.inject(Router).navigateByUrl(url);
@@ -29,13 +31,14 @@ describe('DockState (v203)', () => {
     data.set({});
     loaded.set(true);
     narrow.set(false);
+    vp.set('lg');
     prefs.update.mockClear();
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
         provideRouter(ROUTES),
         { provide: PreferencesStore, useValue: prefs },
-        { provide: ViewportService, useValue: { isNarrow: narrow, isPhone: signal(false) } },
+        { provide: ViewportService, useValue: { isNarrow: narrow, isPhone: signal(false), viewport: vp } },
       ],
     });
     dock = TestBed.inject(DockState);
@@ -151,5 +154,44 @@ describe('DockState (v203)', () => {
 
   it.each([['/a?b=1#c', '/a'], ['/a#c', '/a'], ['/a', '/a'], ['', '']])('pathOf(%s) is %s', (url, path) => {
     expect(pathOf(url)).toBe(path);
+  });
+
+  describe('the fold (spec v254 §1.2)', () => {
+    const owner = {};
+    const split = () => TestBed.inject(SplitLayoutService);
+
+    it.each<[string, boolean, boolean, Viewport, boolean]>([
+      ['docked, claimed, 1440', false, true, 'lg', true],
+      ['not claimed', false, false, 'lg', false],
+      ['1920: side by side, nothing folds', false, true, 'xl', false],
+      ['below 1024: never docked', true, true, 'lg', false],
+    ])('folds only while docked, claimed and at lg: %s', (_name, isNarrow, claimed, viewport, folded) => {
+      narrow.set(isNarrow);
+      vp.set(viewport);
+      if (claimed) split().claim(owner);
+      expect(dock.folded()).toBe(folded);
+      split().release(owner);
+    });
+
+    it('closes the fold sheet when the detail releases the fold', () => {
+      split().claim(owner);
+      dock.foldSheetOpen.set(true);
+      TestBed.tick();
+      expect(dock.foldSheetOpen()).toBe(true);
+      split().release(owner);
+      TestBed.tick();
+      expect(dock.foldSheetOpen()).toBe(false);
+    });
+
+    it('reveals the folded column as its sheet, without writing the dock preference', async () => {
+      await go('/trades');
+      split().claim(owner);
+      dock.reveal();
+      expect(dock.foldSheetOpen()).toBe(true);
+      expect(prefs.update).not.toHaveBeenCalled();
+      dock.closeSheet();
+      expect(dock.foldSheetOpen()).toBe(false);
+      split().release(owner);
+    });
   });
 });

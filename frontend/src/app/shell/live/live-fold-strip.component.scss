@@ -1,0 +1,21 @@
+@use 'sb' as *;
+
+:host { display: block; height: 100%; }
+
+.fold-strip {
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-14);
+  width: 56px; height: 100%; padding: var(--space-14) 0;
+  border: 0; background: transparent; color: var(--text-secondary);
+  font: inherit; font-size: var(--text-micro); cursor: pointer;
+  @include transition(background, color);
+}
+.fold-strip:hover { background: var(--surface-raised); color: var(--text); }
+.fold-strip:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
+
+.dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--pos); }
+.item { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); }
+.figure { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.count { min-width: 20px; padding: 2px 4px; border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--text); text-align: center; font-variant-numeric: tabular-nums; }
+
+.warn { background: var(--warn-soft); color: var(--warn); }
+.warn .dot { background: var(--warn); }
