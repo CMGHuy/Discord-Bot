@@ -105,8 +105,19 @@ def _state_shots(plan: dict) -> list[Shot]:
             for r in s["routes"] for w in s.get("widths", [1440]) for t in THEMES]
 
 
-def shot_matrix(plan: dict) -> list[Shot]:
-    shots = [Shot(r, w, t, "base", None) for r in plan["routes"] for w in SHOT_WIDTHS for t in THEMES]
+def parse_widths(text: str) -> tuple[int, ...]:
+    """`--widths 390,768,...`: distinct integer widths of at least 320px."""
+    try:
+        widths = tuple(int(part) for part in text.split(","))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"bad --widths {text!r}") from exc
+    if min(widths) < 320 or len(set(widths)) != len(widths):
+        raise argparse.ArgumentTypeError(f"bad --widths {text!r}")
+    return widths
+
+
+def shot_matrix(plan: dict, widths: tuple[int, ...] = SHOT_WIDTHS) -> list[Shot]:
+    shots = [Shot(r, w, t, "base", None) for r in plan["routes"] for w in widths for t in THEMES]
     shots += [Shot(r, 1440, t, v, None) for r in plan["routes"] for t in THEMES for v in VARIANTS[1:]]
     return shots + _state_shots(plan)
 
@@ -285,10 +296,11 @@ def _shoot(browser, plan: dict, shot: Shot, out: Path, base: str, record: bool) 
             prune_har(_har_path(shot))
 
 
-def capture(label: str, base: str, record: bool, only: str | None) -> int:
+def capture(label: str, base: str, record: bool, only: str | None,
+            widths: tuple[int, ...] = SHOT_WIDTHS) -> int:
     from playwright.sync_api import Error, sync_playwright
     plan = load_plan()
-    shots = [s for s in shot_matrix(plan)
+    shots = [s for s in shot_matrix(plan, widths)
              if (only is None or s.route == only) and not (record and s.theme != THEMES[0])]
     (SHOTS / "har").mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
@@ -340,6 +352,7 @@ def main(argv: list[str] | None = None) -> int:
     cap.add_argument("--label", required=True)
     cap.add_argument("--base", default="http://localhost:1234")
     cap.add_argument("--only")
+    cap.add_argument("--widths", type=parse_widths, default=SHOT_WIDTHS)
     mode = cap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--record-har", action="store_true")
     mode.add_argument("--replay-har", action="store_true")
@@ -349,7 +362,7 @@ def main(argv: list[str] | None = None) -> int:
         cmd.add_argument("--after", required=True)
     args = parser.parse_args(argv)
     if args.cmd == "capture":
-        return capture(args.label, args.base.rstrip("/"), args.record_har, args.only)
+        return capture(args.label, args.base.rstrip("/"), args.record_har, args.only, args.widths)
     return (compare if args.cmd == "compare" else review)(args.before, args.after)
 
 
