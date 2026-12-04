@@ -369,3 +369,17 @@ MATCH, alembic `v239_001`), graphite, one width per run with
   A reload of the data still keeps the stepped one.
 - The V254-1 gate test that pinned the live tree to 17 confirm sites is gone
   (this adds a site); `confirm-usage.spec.ts` enforces `[requireHold]`.
+
+### Pre-merge verification (2026-12-04)
+
+- AOT production build exit 0, no budget error (budget warnings only).
+- Local instance on the replica, Playwright at 390/768/1440: Dashboard trade
+  detail (sheet/drawer/pane), and the Trades drawer/pane at 768/1440: row menu,
+  Escape on menu and on confirm each close only their own layer, Cancel closes
+  only the confirm, confirm on top with focus on Cancel, buttons and menu items
+  44px at 390/768, no sideways scroll; gallery split panels fit at 390. No
+  mutating request was attempted; no hold was completed.
+- Not reachable in a browser: a table row's menu or inline row action. Neither
+  table shows the `actions` column (it is in no baseline column set, files this
+  branch does not change), so the Trades phone drawer has no row menu either.
+  The row-isolation case is covered by `row-actions.spec.ts` (20 passed).
