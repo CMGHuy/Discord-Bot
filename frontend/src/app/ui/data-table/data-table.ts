@@ -23,6 +23,8 @@ import { EmptyStateComponent } from '../empty-state';
 import { Hint } from '../hint';
 import { Icon } from '../icon';
 import { PaginationComponent } from '../pagination';
+import { SelectionModel } from '../selection';
+import { SplitDetail, SplitHost } from '../split-host';
 import { Viewport, ViewportService } from '../breakpoints';
 import { isInline } from '../priority';
 import { PreferencesStore } from '../../stores/preferences.store';
@@ -44,6 +46,9 @@ export const SPINNER_DELAY_MS = 200;
 
 /** Column keys that name a row, in preference order. */
 const PIN_KEYS = ['ticker', 'symbol'];
+
+/** ↑/↓ on a grid table (spec v254 §1.2); ←/→ stay the row's own. */
+const GRID_STEP: Readonly<Record<string, 1 | -1>> = { ArrowDown: 1, ArrowUp: -1 };
 
 /**
  * The load-bearing table — spec `2026-08-08-v14-angular-workspaces-design.md`
@@ -76,8 +81,24 @@ const PIN_KEYS = ['ticker', 'symbol'];
 @Component({
   selector: 'sb-data-table',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, EmptyStateComponent, Hint, Icon, PaginationComponent, Drawer, RouterLink, SbAttention],
+  imports: [NgTemplateOutlet, EmptyStateComponent, Hint, Icon, PaginationComponent, Drawer, RouterLink, SbAttention, SplitDetail, SplitHost],
   template: `
+    <!-- v254 §1.3: a rowDetail table opens its detail at every width. -->
+    @if (rowDetail(); as detailTpl) {
+      <sb-split-host [selection]="detailSelection()" [heading]="detailHeading()" [pageKey]="detailKey()" drawerClass="row-drawer">
+        <div split-list><ng-container [ngTemplateOutlet]="listTpl" /></div>
+        <ng-template sbSplitDetail let-id>
+          @if (rowFor(id); as row) {
+            <div class="detail-body"><ng-container [ngTemplateOutlet]="detailTpl" [ngTemplateOutletContext]="{ $implicit: row }" /></div>
+            @if (compact()) { <ng-container [ngTemplateOutlet]="rowDump" [ngTemplateOutletContext]="{ $implicit: row }" /> }
+          }
+        </ng-template>
+      </sb-split-host>
+    } @else {
+      <ng-container [ngTemplateOutlet]="listTpl" />
+    }
+
+    <ng-template #listTpl>
     <div class="wrap" [class.phone]="phone()" [attr.aria-busy]="loading()">
       @if (showSpinner()) {
         <span class="loading-spinner" aria-hidden="true"></span>
@@ -124,8 +145,9 @@ const PIN_KEYS = ['ticker', 'symbol'];
           </p>
         }
       } @else {
-      <div class="scroller" tabindex="0">
-      <table>
+      <div class="scroller" [attr.tabindex]="gridSelection() ? null : 0">
+      <table [attr.role]="gridSelection() ? 'grid' : null" [attr.tabindex]="gridSelection() ? 0 : null"
+             [attr.aria-activedescendant]="activeRowId()" (keydown)="onGridKeydown($event)">
         <thead>
           <tr>
             @if (hasDetail()) {
@@ -163,7 +185,9 @@ const PIN_KEYS = ['ticker', 'symbol'];
 
         <tbody>
           @for (row of shownRows(); track rowKey()(row)) {
-            <tr class="row" [class]="rowClass()(row)" [sbAttention]="cueOf(row)" (click)="activate(row, $event)">
+            <tr class="row" [class]="rowClass()(row)" [class.selected]="isSelected(row)" [sbAttention]="cueOf(row)"
+                [attr.id]="gridSelection() ? 'row-' + rowKey()(row) : null"
+                [attr.aria-selected]="gridSelection() ? isSelected(row) : null" (click)="activate(row, $event)">
               @if (hasDetail()) {
                 <td class="expander-cell detail-cell">
                   <button
@@ -246,37 +270,42 @@ const PIN_KEYS = ['ticker', 'symbol'];
           (pageChange)="onPage($event)" (perPageChange)="onPerPage($event)" />
       }
     </div>
+    </ng-template>
 
 
     <!-- v179 §3.1 / §6a.4: the generic row drawer -- columns outside the
          compact row, plus opted-in interactive cells (v194), through the same
          #cellTemplate, then the call site's expansion and the detail link.
          Component state only. -->
-    @if (phoneTap() === 'drawer' && (compact() || drawerRow() !== null)) {
+    @if (rowDetail() === null && phoneTap() === 'drawer' && (compact() || drawerRow() !== null)) {
       <sb-drawer class="row-drawer" [open]="drawerRow() !== null && compact()" [heading]="drawerHeading()"
                  (closed)="drawerRow.set(null)">
-        @if (drawerRow(); as row) {
-          <dl class="drawer-fields">
-            @for (col of drawerFields(); track col.key) {
-              <div class="drawer-field" [attr.data-col]="col.key">
-                <dt class="sb-label">{{ col.header || 'Actions' }}</dt>
-                <dd [class.num]="col.numeric">
-                  <ng-container [ngTemplateOutlet]="cellTemplate" [ngTemplateOutletContext]="{ $implicit: col, row: row }" />
-                </dd>
-              </div>
-            }
-          </dl>
-          @if (expansion(); as expansionTemplate) {
-            <div class="drawer-expansion">
-              <ng-container [ngTemplateOutlet]="expansionTemplate" [ngTemplateOutletContext]="{ $implicit: row }" />
-            </div>
-          }
-          @if (drawerLink(); as link) {
-            <a class="drawer-detail-link" [routerLink]="link.commands" (click)="drawerRow.set(null)">{{ link.label }}</a>
-          }
-        }
+        @if (drawerRow(); as row) { <ng-container [ngTemplateOutlet]="rowDump" [ngTemplateOutletContext]="{ $implicit: row }" /> }
       </sb-drawer>
     }
+
+    <!-- The phone column dump (v179 §6a.4): the row drawer's body, and a
+         rowDetail table's phone detail after its template (v254 Handoff 14). -->
+    <ng-template #rowDump let-row>
+      <dl class="drawer-fields">
+        @for (col of drawerFields(); track col.key) {
+          <div class="drawer-field" [attr.data-col]="col.key">
+            <dt class="sb-label">{{ col.header || 'Actions' }}</dt>
+            <dd [class.num]="col.numeric">
+              <ng-container [ngTemplateOutlet]="cellTemplate" [ngTemplateOutletContext]="{ $implicit: col, row: row }" />
+            </dd>
+          </div>
+        }
+      </dl>
+      @if (expansion(); as expansionTemplate) {
+        <div class="drawer-expansion">
+          <ng-container [ngTemplateOutlet]="expansionTemplate" [ngTemplateOutletContext]="{ $implicit: row }" />
+        </div>
+      }
+      @if (linkFor(row); as link) {
+        <a class="drawer-detail-link" [routerLink]="link.commands" (click)="closeRowViews()">{{ link.label }}</a>
+      }
+    </ng-template>
 
     <ng-template #footerTemplate let-col>
       {{ footerText(col) }}
@@ -391,7 +420,7 @@ export class DataTable<T> {
     return rows.slice(start, start + page.perPage);
   });
   protected onPage(page: number): void {
-    this.drawerRow.set(null);
+    this.closeRowViews();
     if (this.clientPaging() === null) this.pageChange.emit(page);
     else this.requestedPage.set(page);
   }
@@ -439,7 +468,7 @@ export class DataTable<T> {
     // root, so this needs no provideRouter in a test that never navigates.
     inject(Router).events
       .pipe(filter((event) => event instanceof NavigationStart), takeUntilDestroyed())
-      .subscribe(() => this.drawerRow.set(null));
+      .subscribe(() => this.closeRowViews());
     // v207: the drawer follows its row by key. A replaced row (a status
     // change) shows its new values; a row that left `rows` (a deleted
     // account) closes the drawer instead of offering commands on it.
@@ -539,11 +568,66 @@ export class DataTable<T> {
     const row = this.drawerRow();
     return row === null ? '' : this.rowLabel(row);
   });
-  protected readonly drawerLink = computed(() => {
-    const row = this.drawerRow();
-    const link = this.detailLink();
-    return row === null || link === null ? null : link(row);
+
+  /** v254 §1.3: the row's detail, opened at every width through sb-split-host.
+   *  Null keeps the phone-only row drawer above, unchanged. */
+  readonly rowDetail = input<TemplateRef<{ $implicit: T }> | null>(null);
+  /** A page-owned selection (v254 §1.2): the table highlights it and steps it
+   *  with ↑/↓; a rowDetail table without one uses its own. */
+  readonly selection = input<SelectionModel | null>(null);
+
+  private readonly rowIds = computed(() => this.shownRows().map((row) => this.rowKey()(row)));
+  private readonly ownSelection = new SelectionModel(this.rowIds);
+  protected readonly detailSelection = computed(() => this.selection() ?? this.ownSelection);
+  /** The selection the grid drives, or null for a plain table. */
+  protected readonly gridSelection = computed(() => (this.rowDetail() ? this.detailSelection() : this.selection()));
+  protected readonly activeRowId = computed(() => {
+    const selection = this.gridSelection();
+    const id = selection?.selected() ?? null;
+    return id === null || selection!.vanished() ? null : `row-${id}`;
   });
+  protected readonly detailHeading = computed(() => {
+    const row = this.rowFor(this.detailSelection().selected());
+    return row === null ? '' : this.rowLabel(row);
+  });
+  /** Names the remembered divider position (V254-13). */
+  protected readonly detailKey = computed(() => `table.${this.clientPaging() ?? 'rows'}`);
+
+  protected rowFor(id: string | null): T | null {
+    return id === null ? null : (this.rows().find((row) => this.rowKey()(row) === id) ?? null);
+  }
+
+  protected isSelected(row: T): boolean {
+    return this.gridSelection()?.selected() === this.rowKey()(row);
+  }
+
+  protected linkFor(row: T): DetailLink | null {
+    const link = this.detailLink();
+    return link === null ? null : link(row);
+  }
+
+  /** Closes the table's own row views: the phone drawer and its own detail. */
+  protected closeRowViews(): void {
+    this.drawerRow.set(null);
+    this.ownSelection.clear();
+  }
+
+  /** ↑/↓ on the focused grid; keys from a control inside it stay the control's. */
+  protected onGridKeydown(event: KeyboardEvent): void {
+    const selection = this.gridSelection();
+    const step = GRID_STEP[event.key];
+    if (selection === null || step === undefined || event.target !== event.currentTarget) return;
+    event.preventDefault();
+    if (selection.selected() === null) {
+      const ids = selection.ids();
+      const first = step > 0 ? ids[0] : ids[ids.length - 1];
+      if (first !== undefined) selection.select(first);
+    } else if (step > 0) {
+      selection.next();
+    } else {
+      selection.prev();
+    }
+  }
 
   /** Explicit references keep inert rich cell content in the button's name. */
   protected compactLabelledBy(row: T): string {
@@ -559,6 +643,10 @@ export class DataTable<T> {
     this.opened(row);
     if (this.phoneTap() === 'emit') {
       this.rowActivate.emit(row);
+      return;
+    }
+    if (this.rowDetail() !== null) {
+      this.detailSelection().select(this.rowKey()(row));
       return;
     }
     this.drawerRow.set(row);
@@ -789,7 +877,8 @@ export class DataTable<T> {
    * Without this a workspace could not put a "close trade" button in a cell
    * without it also navigating away.
    *
-   * Activation is mouse-only by design. A call site that needs the row
+   * Activation is mouse-only unless the table has a selection, which makes it
+   * a keyboard grid (v254). A call site that needs a plain table's row
    * reachable by keyboard puts a real `<a>` or `<button>` in a cell (Trades
    * uses the `#` column); making every row focusable would put Risk's and
    * Watchlist's read-only rows into the tab order for nothing.
@@ -798,6 +887,12 @@ export class DataTable<T> {
     const target = event.target as HTMLElement | null;
     if (target?.closest('button, a, input, select, textarea, label')) return;
     this.opened(row);
+    const selection = this.gridSelection();
+    if (selection !== null) {
+      // Focus first: Esc in split view hands focus back here (V254-13).
+      (event.currentTarget as HTMLElement | null)?.closest<HTMLElement>('table')?.focus({ preventScroll: true });
+      selection.select(this.rowKey()(row));
+    }
     this.rowActivate.emit(row);
   }
 }
