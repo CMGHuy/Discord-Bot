@@ -30,23 +30,29 @@ Only routes in `admin_snapshots.SNAPSHOT_ROUTES` are listed, and nothing when
 the fingerprints before and after the build and discards a build that swallowed
 an FX store read, or a
 build whose declared inputs moved (`StaleBuild`); the stored inputs carry the
-combined fingerprint the admin compares with the live one.
+combined fingerprint the admin compares with the live one. With sharing on (the
+refresher), a build reuses the trades table the previous builds loaded while
+`fingerprints.trades_table_token()` is unchanged (V250-22, spec § B7.16).
 """
 from __future__ import annotations
 
 import datetime as dt
 import functools
+import logging
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from swingbot.core.analytics import admin_snapshots, dashboard_ledger, fingerprints, page_bodies, view_bodies
 from swingbot.core.analytics.scope import LEDGERS, BookScope, closed_only, select
 from swingbot.core.infra import read_memo
+from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.marketdata import fx, fx_convert, fx_daily
 from swingbot.core.marketdata.shared import admin_refresh
 from swingbot.core.tracking.performance import TradeLog
 
 CANCEL_PRECISION_PREBUILT: bool = "analytics.cancel_precision" in admin_snapshots.SNAPSHOT_ROUTES
+log = logging.getLogger(__name__)
 
 _LEDGER_INPUTS = {"analytics.equity_curve": frozenset({"trades", "account", "fx"}),
                   "analytics.performance": frozenset({"trades", "open_trades", "account", "fx"})}
@@ -168,6 +174,85 @@ def _inputs(spec: ViewSpec, raw: list[dict]) -> dict:
     return inputs
 
 
+#: v250 V250-22 (spec § B7.16): the trades table as earlier builds loaded it -- TradeLog's
+#: records and the account balance's normalised rows -- filed under the
+#: `fingerprints.trades_table_token()` read before the load. A build reuses them only while the
+#: live token equals it, i.e. while the table is exactly what they were loaded from. Off unless
+#: the refresher turns it on (`swingbot/refresher/__main__.py`); the admin never builds views.
+SHARED_KEYS = (read_memo.TRADES, read_memo.TRADE_ROWS)
+_shared_lock = threading.Lock()
+_shared_on = False
+_shared_token: str | None = None
+_shared_values: dict[str, object] = {}
+
+
+def share_trades_across_builds(on: bool = True) -> None:
+    """Turn sharing on (the refresher's entry point) or off (tests)."""
+    global _shared_on
+    _shared_on = on
+
+
+def sharing_trades() -> bool:
+    return _shared_on
+
+
+def forget_shared_trades() -> None:
+    """Drop the shared copy (tests)."""
+    global _shared_token
+    with _shared_lock:
+        _shared_token = None
+        _shared_values.clear()
+
+
+def shared_trades() -> dict[str, object]:
+    """Test seam: the filed values by memo key (never loads)."""
+    with _shared_lock:
+        return dict(_shared_values)
+
+
+def _live_token() -> str | None:
+    """The live trades token; None while sharing is off or the token cannot be read."""
+    if not _shared_on:
+        return None
+    try:
+        return fingerprints.trades_table_token()
+    except Exception as exc:
+        swallowed(log, "ops.prebuilt.seed_shared", exc, level=logging.DEBUG)
+        return None
+
+
+def _seed_shared() -> str | None:
+    """The live trades token, read after ``before`` and before any load, with this scope's memo
+    seeded from earlier builds when they were filed under the same token. A copy filed under
+    another token is dropped before the reload, so two copies of the table are never held."""
+    global _shared_token
+    token = _live_token()
+    if token is None:
+        return None
+    with _shared_lock:
+        if token != _shared_token:
+            _shared_token = None
+            _shared_values.clear()
+        for key, value in _shared_values.items():
+            read_memo.seed(key, value)
+    return token
+
+
+def _file_shared(token: str | None) -> None:
+    """File what this scope holds for ``SHARED_KEYS`` under ``token``, only if the table still
+    has it after the build: a row inserted during the load and deleted later would otherwise
+    bring the token back over a copy that still holds it."""
+    global _shared_token
+    if token is None or _live_token() != token:
+        return
+    held = {key: value for key in SHARED_KEYS if (value := read_memo.peek(key)) is not None}
+    with _shared_lock:
+        if token != _shared_token:
+            _shared_token = token
+            _shared_values.clear()
+        _shared_values.update(held)
+
+
 def _forget_fx_memos() -> None:
     """The FX memos may predate the fingerprint a build reads (60 s / 300 s): drop them first."""
     fx_daily.reset_memo()
@@ -182,9 +267,11 @@ def build_view(spec: ViewSpec, *, read=fingerprints.read_all) -> admin_snapshots
     failed = fx.store_read_failures()
     with read_memo.scope():
         before = read()
+        token = _seed_shared()
         doc = spec.build()
         raw = page_bodies._all_trades(TradeLog()) if "trades" in spec.inputs else []
         after = read()
+        _file_shared(token)
     inputs = _inputs(spec, raw)                     # scoped inputs read the FX store too
     if fx.store_read_failures() != failed:
         after = {**after, "fx": object()}           # a hidden failure counts as fx moving

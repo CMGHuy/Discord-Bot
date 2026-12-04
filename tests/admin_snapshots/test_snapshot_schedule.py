@@ -161,6 +161,7 @@ def test_snapshot_step_runs_after_the_quote_and_fx_steps():
 
 
 def test_main_starts_the_worker_before_the_loop_and_stops_it_after(monkeypatch):
+    monkeypatch.setattr(entry.prebuilt_views, "share_trades_across_builds", lambda on=True: None)
     fake = FakeWorker()
     monkeypatch.setattr(snapshot_job, "worker", lambda: fake)
 

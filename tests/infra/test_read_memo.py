@@ -152,3 +152,23 @@ def test_it_is_a_leaf_module():
         elif isinstance(node, ast.ImportFrom):
             imported.add((node.module or "").split(".")[0])
     assert imported <= set(sys.stdlib_module_names) | {"__future__"}, imported
+
+
+def test_seed_fills_an_unloaded_key_inside_a_scope_only():
+    read_memo.seed("v250_seed", [{"a": 1}])          # outside a scope: nothing happens
+    with read_memo.scope():
+        assert read_memo.peek("v250_seed") is None
+        value = [{"a": 1}]
+        read_memo.seed("v250_seed", value)
+        assert read_memo.peek("v250_seed") is value
+        assert read_memo.records("v250_seed", lambda: pytest.fail("seeded key loaded")) == [{"a": 1}]
+    with read_memo.scope():
+        assert read_memo.peek("v250_seed") is None   # a seed never outlives its scope
+
+
+def test_seed_never_replaces_a_loaded_key():
+    with read_memo.scope():
+        loaded = read_memo.records("v250_seed", lambda: [{"a": 1}])
+        stored = read_memo.peek("v250_seed")
+        read_memo.seed("v250_seed", [{"a": 2}])
+        assert read_memo.peek("v250_seed") is stored and loaded == [{"a": 1}]
