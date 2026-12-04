@@ -610,9 +610,10 @@ git commit -m "feat(v266): delta_update and full_refetch persist on the close-ba
 - Modify: `swingbot/core/scanning/regime_calendar.py` (module docstring lines 9-12 describe the old helper; text only)
 
 The last two files are not in the ledger row: the test pins the old
-behaviour this task removes (measured: with the new predicate patched in,
-it is the only failure across `tests/scanning`, `tests/regime`,
-`tests/market`, `tests/backtesting` and `tests/planning`), and the docstring
+behaviour this task removes (with the new predicate patched in, it was the
+only failure seen in a partial run over `tests/scanning`, `tests/regime`,
+`tests/market`, `tests/backtesting` and `tests/planning`; Step 5 runs every
+caller's test file), and the docstring
 would otherwise state the opposite of the code.
 
 **Interfaces:**
@@ -887,7 +888,7 @@ OHLCV = ["Open", "High", "Low", "Close", "Volume"]
 HORIZON_KEYS = ("2w", "4w", "3m")
 REPO = Path(__file__).resolve().parents[2]
 
-# (D: last completed session, D+1: the next trade date, the scan instant)
+#: (D: last completed session, D+1: the next trade date, the scan instant)
 CASES = [
     pytest.param(date(2026, 11, 23), date(2026, 11, 24), dt.datetime(2026, 11, 23, 22, 0, tzinfo=ET), id="22:00-on-D"),
     pytest.param(date(2026, 11, 23), date(2026, 11, 24), dt.datetime(2026, 11, 24, 2, 0, tzinfo=ET), id="02:00-on-D+1"),
