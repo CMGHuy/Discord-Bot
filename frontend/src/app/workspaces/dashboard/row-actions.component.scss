@@ -2,6 +2,11 @@
   position: relative;
   display: inline-flex;
 }
+/* The confirm dialog inherits from the table cell that holds the menu. */
+.confirm-slot {
+  text-align: left;
+  white-space: normal;
+}
 .menu {
   position: absolute;
   top: calc(100% + var(--space-4));
