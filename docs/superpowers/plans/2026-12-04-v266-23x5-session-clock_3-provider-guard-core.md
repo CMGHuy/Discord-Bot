@@ -12,7 +12,8 @@ Tasks V266-6..V266-8. V266-6 makes the Alpaca provider drop daily rows dated
 on a non-trading day (the Sunday bar the 21:00 open creates) and judge print
 freshness by `session.is_market_live`. V266-7 creates the pure guard rules in
 `swingbot/core/marketdata/rth_guard.py` (rebuild a day's bar from 30-minute
-bins with the closing cross, compare with tolerance, bucket a mismatch).
+bins with the closing cross, compare each field in the window today's SIP
+daily bar is measured to use, bucket a mismatch).
 V266-8 serves all-session 30-minute bins from the provider and the router and
 adds `screen_new_bars`, which part 5 (V266-12) calls inside `write_daily`.
 
@@ -319,21 +320,23 @@ git commit -m "feat(v266): Alpaca provider drops non-trading-dated daily rows an
 
 **Model:** sonnet — a new pure module with every rule fixed by the Global Constraints; the care is in the closing-cross and window arithmetic, which the tests pin bin by bin.
 
+This task carries the rebuild and measurement half of the ledger row; the per-field guard compare (`FIELD_WINDOWS`, `guard_bar`, `close_in_range`, `compare_guard`) is in **V266-7b** directly below (split at 20 KB, never compressed). The module docstring written here already describes both halves.
+
 **Files:**
 - Create: `swingbot/core/marketdata/rth_guard.py`
 - Create: `tests/marketdata/test_rth_guard.py` (suite `market-data`)
 
 **Interfaces:**
 - Consumes (all present at HEAD 353531b3, so `scripts/ops/rth_guard_check.py` in part 4 runs against the deployed image): `session.NYSE_HOLIDAYS`, `session.RTH_OPEN` (09:30), `session.TAPE_OPEN` (04:00), `session.TAPE_CLOSE` (20:00), `session.US_MARKET_TZ`, `session.session_close(d) -> dt.time` (13:00 on early-close days). No V266-2 name (`_is_trading_day`, `session_phase`) is imported here.
-- Produces (final, consumed by V266-8, V266-9, V266-10, V266-12, V266-13):
-  - Constants `TICK = 0.01`, `PRICE_TOL_PCT = 0.0005`, `VOLUME_TOL_PCT = 0.02`, `WINDOWS = ("rth", "extended", "calendar", "trade_date")`, `GUARD_WINDOW = "rth"`, `FIELDS = ("Open", "High", "Low", "Close", "Volume")`.
+- Produces (final, consumed by V266-7b, V266-8b, V266-9, V266-10, V266-12, V266-13, V266-22):
+  - Constants `TICK = 0.01`, `PRICE_TOL_PCT = 0.0005`, `VOLUME_TOL_PCT = 0.02`, `WINDOWS = ("rth", "extended", "calendar", "trade_date")`, `FIELDS = ("Open", "High", "Low", "Close", "Volume")`. There is **no** `GUARD_WINDOW` (V266-7b adds the per-field `FIELD_WINDOWS`).
   - `price_tolerance(price: float) -> float` = `max(TICK, PRICE_TOL_PCT * abs(price))`.
   - `rebuild_bar(bins: pd.DataFrame, day: date, *, window: str = "rth") -> dict[str, float] | None` — `bins`: 30-minute bars, tz-aware index (any zone; read on the New York wall clock), yf columns `Open..Volume`, each bin stamped at its start. `None` when the window holds no bin (for `rth`: no bin in 09:30 to the close). Unknown window: `ValueError`.
-  - `compare_bar(provider: Mapping[str, float], rebuilt: Mapping[str, float]) -> tuple[str, ...]` — failing fields in `FIELDS` order, `()` when clean; a NaN on either side fails.
+  - `compare_bar(provider: Mapping[str, float], rebuilt: Mapping[str, float]) -> tuple[str, ...]` — exact compare (every field within tolerance), failing fields in `FIELDS` order, `()` when clean; a NaN on either side fails. Measurement only (bucketing, the check script's per-field windows).
   - `rebuild_frame(bins: pd.DataFrame, *, window: str = "rth") -> pd.DataFrame` — one row per trading day the bins reach, naive `Date` index, columns `FIELDS`, float64, sorted; empty frame with those columns when nothing rebuilds.
-  - `bucketing(provider: Mapping[str, float], bins: pd.DataFrame, day: date) -> str` — the first window in `WINDOWS` order whose rebuild compares clean, else `"unexplained"`.
+  - `bucketing(provider: Mapping[str, float], bins: pd.DataFrame, day: date) -> str` — the first window in `WINDOWS` order whose rebuild compares clean under `compare_bar`, else `"unexplained"`.
 
-**The rules (Global Constraints, verbatim in effect):**
+**The rules (Global Constraints):**
 - `rth`: bins stamped from 09:30 up to and including the bin stamped
   `session_close(day)` (the closing-cross bin). O = Open of the first body bin
   (the 09:30 bin when it exists); C = Open of the close-stamped bin (the cross
@@ -344,7 +347,7 @@ git commit -m "feat(v266): Alpaca provider drops non-trading-dated daily rows an
 - `extended` = bins 04:00 <= t < 20:00 of `day`; `calendar` = 00:00 <= t < 24:00
   of `day`; `trade_date` = 20:00 of the previous calendar day <= t < 20:00 of
   `day`. O first Open, H max, L min, C last Close, V sum.
-- Price field fails when `abs(provider - rebuilt) > max(0.01, 0.0005 * abs(rebuilt))`;
+- Tolerance: a price field fails when `abs(provider - rebuilt) > max(0.01, 0.0005 * abs(rebuilt))`;
   Volume fails when `abs(provider - rebuilt) > 0.02 * rebuilt`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -353,7 +356,8 @@ Create `tests/marketdata/test_rth_guard.py`:
 
 ```python
 """v266 rth_guard rules: rebuild a day's bar from 30-minute bins (closing cross
-included), compare it with the provider's daily bar, bucket a mismatch."""
+included), compare each field of the provider's daily bar in its measured SIP
+window, bucket a mismatch."""
 from datetime import date
 
 import pandas as pd
@@ -461,7 +465,7 @@ def test_trade_date_window_starts_at_2000_the_evening_before():
     assert g.rebuild_bar(bins, DAY, window="calendar")["High"] == 100.5
 
 
-#: --- compare and tolerance -------------------------------------------------------------
+#: --- exact compare (measurement) and tolerance ---------------------------------------
 
 def test_price_tolerance_is_a_tick_or_five_basis_points():
     assert g.price_tolerance(10.0) == 0.01
@@ -478,28 +482,6 @@ def test_price_tolerance_is_a_tick_or_five_basis_points():
 ])
 def test_compare_bar_tolerance(field, value, fails):
     assert g.compare_bar({**FLAT_RTH, field: value}, FLAT_RTH) == ((field,) if fails else ())
-
-
-def test_flags_an_injected_overnight_high():
-    bins = _set(_bins(), "02:00", High=105.0)
-    rebuilt = g.rebuild_bar(bins, DAY)
-    assert rebuilt == FLAT_RTH                                  # the 02:00 print is not RTH
-    assert g.compare_bar({**FLAT_RTH, "High": 105.0}, rebuilt) == ("High",)
-
-
-def test_flags_an_injected_evening_close():
-    provider = {**FLAT_RTH, "High": 101.7, "Close": 101.7}     # an 18:00 print as the close
-    assert g.compare_bar(provider, g.rebuild_bar(_bins(), DAY)) == ("High", "Close")
-
-
-def test_passes_across_a_dividend_when_both_sides_share_the_adjustment():
-    factor = 0.98
-    bins = _bins()
-    bins[["Open", "High", "Low", "Close"]] *= factor
-    provider = {f: v * factor if f != "Volume" else v for f, v in FLAT_RTH.items()}
-    assert g.compare_bar(provider, g.rebuild_bar(bins, DAY)) == ()
-    # an unadjusted side against an adjusted one is exactly what same-pass avoids
-    assert g.compare_bar(FLAT_RTH, g.rebuild_bar(bins, DAY)) == ("Open", "High", "Low", "Close")
 
 
 #: --- rebuild_frame ---------------------------------------------------------------------
@@ -554,14 +536,21 @@ Expected: FAIL — `ModuleNotFoundError: No module named 'swingbot.core.marketda
 Create `swingbot/core/marketdata/rth_guard.py`:
 
 ```python
-"""v266 RTH guard: rebuild a day's regular-session bar from 30-minute bins and
-compare it with the provider's daily bar, so a daily bar carrying overnight or
-evening prints never reaches the alpaca-all cache.
+"""v266 RTH guard: rebuild a day's bar from 30-minute bins and compare it with
+the provider's daily bar, so a daily bar carrying overnight or evening prints
+never reaches the alpaca-all cache.
+
+Each field is compared in the window today's SIP daily bar is measured to use
+(spec section 3, control run 2026-12-04, FIELD_WINDOWS): Open, High and Low
+equal the rth rebuild; Volume equals the extended (04:00-20:00) sum; Close is
+the official close, which no bin reproduces, so it only has to lie inside the
+reference bar's Low-High range (a leaked evening close is caught when it falls
+outside it).
 
 The rth rebuild keeps the bin stamped at the official close (16:00, 13:00 on
 an early close): its Open is the closing-cross print, where ETFs often set
 their extreme. base.to_yf_hourly drops that bin (between_time 09:30-15:59),
-so it is never used here. The other windows exist for measurement only
+so it is never used here. The windows also serve measurement
 (scripts/ops/rth_guard_check.py) and name how a provider bucketed its prints.
 
 This module imports only pandas, the stdlib and session names that exist on
@@ -581,9 +570,6 @@ TICK = 0.01
 PRICE_TOL_PCT = 0.0005
 VOLUME_TOL_PCT = 0.02
 WINDOWS = ("rth", "extended", "calendar", "trade_date")
-#: The window the write-path guard compares in. V266-10 sets it to the window
-#: that explains today's SIP dailies if the control run finds they are not RTH.
-GUARD_WINDOW = "rth"
 FIELDS = ("Open", "High", "Low", "Close", "Volume")
 
 _MIDNIGHT = dt.time(0, 0)
@@ -666,7 +652,9 @@ def _off(field: str, provider: Mapping[str, float], rebuilt: Mapping[str, float]
 
 
 def compare_bar(provider: Mapping[str, float], rebuilt: Mapping[str, float]) -> tuple[str, ...]:
-    """The fields of ``provider`` outside tolerance of ``rebuilt``, in FIELDS order."""
+    """Exact compare: the fields of ``provider`` outside tolerance of ``rebuilt``,
+    in FIELDS order. Measurement only (bucketing, the check script's per-field
+    windows); the guard compares per field (compare_guard, below)."""
     return tuple(field for field in FIELDS if _off(field, provider, rebuilt))
 
 
@@ -692,7 +680,8 @@ def rebuild_frame(bins: pd.DataFrame, *, window: str = "rth") -> pd.DataFrame:
 
 
 def bucketing(provider: Mapping[str, float], bins: pd.DataFrame, day: dt.date) -> str:
-    """The first window (WINDOWS order) whose rebuild explains ``provider``."""
+    """The first window (WINDOWS order) whose rebuild explains ``provider``
+    exactly (compare_bar), else "unexplained"."""
     for window in WINDOWS:
         rebuilt = rebuild_bar(bins, day, window=window)
         if rebuilt is not None and not compare_bar(provider, rebuilt):
@@ -703,7 +692,7 @@ def bucketing(provider: Mapping[str, float], bins: pd.DataFrame, day: dt.date) -
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `python scripts/dev/testrun.py file tests/marketdata/test_rth_guard.py`
-Expected: PASS, `0 failed`, `0 xfailed`.
+Expected: PASS (28 tests), `0 failed`, `0 xfailed`.
 
 - [ ] **Step 5: Prove the import contract**
 
@@ -720,13 +709,215 @@ prints `6`.
 - [ ] **Step 6: Syntax and complexity check**
 
 Run: `python -m py_compile swingbot/core/marketdata/rth_guard.py && python scripts/dev/complexity_gate.py`
-Expected: no output from `py_compile`; the gate reports no regression (the largest function, `rebuild_frame`, is complexity 5).
+Expected: no output from `py_compile`; the gate reports no regression (the largest function, `rebuild_frame`, is radon complexity 6).
 
 - [ ] **Step 7: Commit**
 
 ```bash
 git add swingbot/core/marketdata/rth_guard.py tests/marketdata/test_rth_guard.py
 git commit -m "feat(v266): rth_guard rules -- RTH rebuild with the closing cross, tolerance compare, bucketing"
+```
+
+### Task V266-7b: `rth_guard` per-field guard: `FIELD_WINDOWS`, `guard_bar`, `close_in_range`, `compare_guard`
+
+**Model:** sonnet — a pure addition over V266-7's rebuild with every rule fixed by spec § 3 (amended at de53ccdc); the care is in the Close range edges and the per-call read of `FIELD_WINDOWS`, which the tests pin.
+
+Second half of the V266-7 ledger row (split at 20 KB). Needs V266-7 (same file; `rebuild_bar`, `_off`, `price_tolerance`, `FIELDS`, `WINDOWS`).
+
+**Files:**
+- Modify: `swingbot/core/marketdata/rth_guard.py` (append the guard section at the end of the module)
+- Modify: `tests/marketdata/test_rth_guard.py` (append)
+
+**Interfaces:**
+- Consumes: `rth_guard.rebuild_bar`, `_off`, `price_tolerance`, `FIELDS`, `WINDOWS` (V266-7); the test helpers `_bins`, `_set`, `FLAT_RTH`, `DAY` from V266-7's test file.
+- Produces (final, consumed by V266-8b, V266-9, V266-10, V266-12, V266-13, V266-22):
+  - `FIELD_WINDOWS = {"Open": "rth", "High": "rth", "Low": "rth", "Close": "rth", "Volume": "extended"}` — module attribute, read per call (never bound at import by a caller); V266-10 confirms it or amends one non-Close value.
+  - `guard_bar(bins: pd.DataFrame, day: date, *, field_windows: Mapping[str, str] | None = None) -> dict[str, float] | None` — the guard's reference bar: each field from its window's `rebuild_bar` (`None` → `FIELD_WINDOWS` read now); `None` when a window it needs holds no bin; an unknown window raises `ValueError` (from `rebuild_bar`). Its `Close` is the approximate close (the 16:00 cross bin's Open), the kill switch's fallback (V266-13).
+  - `close_in_range(close: float, reference: Mapping[str, float]) -> bool` — `reference Low - price_tolerance(Low) <= close <= reference High + price_tolerance(High)`; NaN → `False`.
+  - `compare_guard(provider: Mapping[str, float], reference: Mapping[str, float]) -> tuple[str, ...]` — the fields the guard rejects, `FIELDS` order: Close when not `close_in_range`, every other field by `compare_bar`'s tolerance (`_off`).
+  - Test constant `FLAT_GUARD = {**FLAT_RTH, "Volume": 32000.0}` in `tests/marketdata/test_rth_guard.py` (V266-8b's screen tests use it).
+
+**The guard rules (Global Constraints, Guard comparison; spec § 3 Guard):**
+each field is compared against the window today's SIP daily bar is measured to
+use (control run 2026-12-04, the spec's `## Results`), price tolerance
+`max(1 tick, 0.05 % of price)`, volume 2 %:
+- **Open, High, Low:** equal to the `rth` rebuild (09:30-16:00, the 16:00 cross included).
+- **Close:** the official close, which no bin reproduces (the 16:00 bin's Open
+  missed it by up to 0.46 %). It must lie inside the reference bar's Low-High
+  range, each edge widened by its price tolerance. A leaked calendar-day close
+  (a late-evening print) is caught when it falls outside that range.
+- **Volume:** equal to the sum of the `extended` (04:00-20:00) bins. Overnight
+  volume leaking in shows as a surplus; RTH-only volume as a shortfall.
+- `compare_bar` (exact, every field) stays the measurement compare: `bucketing`
+  and the check script's per-field windows use it, never the write path.
+
+- [ ] **Step 1: Write the failing tests**
+
+Append to `tests/marketdata/test_rth_guard.py`:
+
+```python
+#: --- the guard: per-field SIP windows (V266-7b) -------------------------------------------
+
+#: The guard's reference for a flat all-day frame: rth prices, 04:00-20:00 volume (32 bins).
+FLAT_GUARD = {**FLAT_RTH, "Volume": 32000.0}
+
+
+def test_field_windows_baseline_is_the_2026_12_04_control_run():
+    assert g.FIELD_WINDOWS == {"Open": "rth", "High": "rth", "Low": "rth", "Close": "rth",
+                               "Volume": "extended"}
+    assert set(g.FIELD_WINDOWS) == set(g.FIELDS) and set(g.FIELD_WINDOWS.values()) <= set(g.WINDOWS)
+
+
+def test_guard_bar_takes_prices_from_rth_and_volume_from_0400_to_2000():
+    bins = _set(_set(_bins(), "02:00", High=105.0, Volume=9000.0), "16:00", Open=100.2)
+    assert g.guard_bar(bins, DAY) == {**FLAT_GUARD, "Close": 100.2}   # 02:00 never counts
+
+
+def test_guard_bar_follows_the_field_windows_it_is_given():
+    windows = {**g.FIELD_WINDOWS, "Volume": "calendar"}
+    assert g.guard_bar(_bins(), DAY, field_windows=windows)["Volume"] == 48000.0
+
+
+def test_guard_bar_reads_field_windows_per_call(monkeypatch):
+    monkeypatch.setattr(g, "FIELD_WINDOWS", {**g.FIELD_WINDOWS, "Volume": "rth"})
+    assert g.guard_bar(_bins(), DAY) == FLAT_RTH
+
+
+def test_guard_bar_is_none_without_regular_bins():
+    assert g.guard_bar(_bins(start="04:00", end="09:00"), DAY) is None
+    assert g.guard_bar(_bins().iloc[0:0], DAY) is None
+
+
+@pytest.mark.parametrize("close, inside", [
+    (100.0, True), (100.4, True), (99.46, True), (100.54, True),
+    (99.44, False), (100.56, False), (float("nan"), False),
+])
+def test_close_in_range_widens_each_edge_by_its_tolerance(close, inside):
+    assert g.close_in_range(close, FLAT_GUARD) is inside
+
+
+def test_the_official_close_inside_the_range_passes_the_guard():
+    provider = {**FLAT_GUARD, "Close": 100.4}                   # off the cross print by 0.4
+    assert g.compare_guard(provider, g.guard_bar(_bins(), DAY)) == ()
+    assert g.compare_bar(provider, g.rebuild_bar(_bins(), DAY)) == ("Close", "Volume")
+
+
+@pytest.mark.parametrize("volume, fails", [
+    (32000.0, False), (32000.0 * 1.019, False), (32000.0 * 0.981, False),
+    (14000.0, True),                                            # RTH-only volume
+    (48000.0, True),                                            # overnight volume leaking in
+])
+def test_guard_volume_is_the_0400_to_2000_sum(volume, fails):
+    provider = {**FLAT_GUARD, "Volume": volume}
+    assert g.compare_guard(provider, g.guard_bar(_bins(), DAY)) == (("Volume",) if fails else ())
+
+
+def test_guard_flags_an_injected_overnight_high():
+    bins = _set(_bins(), "02:00", High=105.0)
+    reference = g.guard_bar(bins, DAY)
+    assert reference == FLAT_GUARD                              # the 02:00 print is not RTH
+    assert g.compare_guard({**FLAT_GUARD, "High": 105.0}, reference) == ("High",)
+
+
+def test_guard_flags_an_injected_evening_close_outside_the_range():
+    provider = {**FLAT_GUARD, "High": 101.7, "Close": 101.7}   # an 18:00 print as the close
+    assert g.compare_guard(provider, g.guard_bar(_bins(), DAY)) == ("High", "Close")
+    assert g.compare_guard({**FLAT_GUARD, "Close": 101.7}, g.guard_bar(_bins(), DAY)) == ("Close",)
+
+
+def test_guard_passes_across_a_dividend_when_both_sides_share_the_adjustment():
+    factor = 0.98
+    bins = _bins()
+    bins[["Open", "High", "Low", "Close"]] *= factor
+    provider = {f: v * factor if f != "Volume" else v for f, v in FLAT_GUARD.items()}
+    assert g.compare_guard(provider, g.guard_bar(bins, DAY)) == ()
+    # an unadjusted side against an adjusted one is exactly what same-pass avoids
+    assert g.compare_guard(FLAT_GUARD, g.guard_bar(bins, DAY)) == ("Open", "High", "Low", "Close")
+
+
+def test_guard_bar_rejects_an_unknown_window():
+    with pytest.raises(ValueError):
+        g.guard_bar(_bins(), DAY, field_windows={**g.FIELD_WINDOWS, "Volume": "session"})
+```
+
+`FLAT_GUARD`'s 32000 is the 32 bins 04:00-19:30 of V266-7's flat all-day
+frame; the Close edges are `99.5 - 0.04975` and `100.5 + 0.05025`.
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `python scripts/dev/testrun.py file tests/marketdata/test_rth_guard.py`
+Expected: FAIL — the new tests with
+`AttributeError: module 'swingbot.core.marketdata.rth_guard' has no attribute 'FIELD_WINDOWS'`
+(also `guard_bar`, `close_in_range`, `compare_guard`). The V266-7 tests still pass.
+
+- [ ] **Step 3: Append the guard section**
+
+Append at the end of `swingbot/core/marketdata/rth_guard.py` (after `bucketing`):
+
+```python
+#: --- the guard: each field in its measured SIP window (V266-7b) -----------------------
+
+#: The window each field of today's SIP daily bar is measured to use (control
+#: run 2026-12-04, spec ## Results). Read per call; V266-10 confirms it or
+#: amends one non-Close value. Close's window only feeds the reference bar's
+#: approximate close (the cross print); the guard checks Close by range.
+FIELD_WINDOWS = {"Open": "rth", "High": "rth", "Low": "rth", "Close": "rth",
+                 "Volume": "extended"}
+
+
+def guard_bar(bins: pd.DataFrame, day: dt.date, *,
+              field_windows: Mapping[str, str] | None = None) -> dict[str, float] | None:
+    """The guard's reference bar for ``day``: each field from its window's
+    rebuild (``field_windows``, default FIELD_WINDOWS read now). None when a
+    window it needs holds no bin. Its Close is the approximate close (the
+    cross print), the value the rebuild kill switch falls back to."""
+    windows = FIELD_WINDOWS if field_windows is None else field_windows
+    rebuilt = {}
+    for window in dict.fromkeys(windows[f] for f in FIELDS):
+        bar = rebuild_bar(bins, day, window=window)
+        if bar is None:
+            return None
+        rebuilt[window] = bar
+    return {f: rebuilt[windows[f]][f] for f in FIELDS}
+
+
+def close_in_range(close: float, reference: Mapping[str, float]) -> bool:
+    """True when ``close`` lies inside the reference bar's Low-High range, each
+    edge widened by its price tolerance. NaN is never in range."""
+    low, high = float(reference["Low"]), float(reference["High"])
+    return low - price_tolerance(low) <= float(close) <= high + price_tolerance(high)
+
+
+def _rejects(field: str, provider: Mapping[str, float], reference: Mapping[str, float]) -> bool:
+    if field == "Close":
+        return not close_in_range(provider["Close"], reference)
+    return _off(field, provider, reference)
+
+
+def compare_guard(provider: Mapping[str, float], reference: Mapping[str, float]) -> tuple[str, ...]:
+    """The fields of ``provider`` the guard rejects against ``reference`` (a
+    guard_bar), in FIELDS order: Close outside the reference range, any other
+    field outside tolerance."""
+    return tuple(field for field in FIELDS if _rejects(field, provider, reference))
+```
+
+No import changes: `Mapping` and `pd` are already imported by V266-7.
+
+- [ ] **Step 4: Run the tests to verify they pass**
+
+Run: `python scripts/dev/testrun.py file tests/marketdata/test_rth_guard.py`
+Expected: PASS (50 tests), `0 failed`, `0 xfailed`.
+
+- [ ] **Step 5: Syntax and complexity check**
+
+Run: `python -m py_compile swingbot/core/marketdata/rth_guard.py && python scripts/dev/complexity_gate.py`
+Expected: no output from `py_compile`; the gate reports no regression (`guard_bar` is radon complexity 6, `compare_guard` 3, `_rejects` 2).
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add swingbot/core/marketdata/rth_guard.py tests/marketdata/test_rth_guard.py
+git commit -m "feat(v266): rth_guard per-field guard -- Open/High/Low in RTH, Close by range, Volume 04:00-20:00"
 ```
 
 ### Task V266-8: 30-minute bins in provider and router; `screen_new_bars`
@@ -944,26 +1135,27 @@ git commit -m "feat(v266): all-session 30-minute bins in the Alpaca provider and
 
 **Model:** sonnet — a pure screen over the V266-7 rules with a fully specified hold-the-tail rule and an injected fetch; every branch is pinned by a test.
 
-Second half of the V266-8 ledger row (split at 20 KB). Needs V266-7 (the rules) and V266-8 (`router.halfhour_bins`, the default fetch).
+Second half of the V266-8 ledger row (split at 20 KB). Needs V266-7 and V266-7b (the rules) and V266-8 (`router.halfhour_bins`, the default fetch).
 
 **Files:**
 - Modify: `swingbot/core/marketdata/rth_guard.py` (widen the session import by `now_et`; add `dataclass`/`Callable` imports; append the screen section; the docstring's last line)
 - Modify: `tests/marketdata/test_rth_guard.py`
 
 **Interfaces:**
-- Consumes: `rth_guard.rebuild_bar`, `compare_bar`, `GUARD_WINDOW`, `FIELDS` (V266-7); `router.halfhour_bins(tickers, start, end) -> dict | None` (V266-8, imported lazily); `alpaca_provider.INTRADAY_DAYS` (exists, 700; imported lazily); `session.now_et` (exists at HEAD 353531b3, `session.py:30`).
+- Consumes: `rth_guard.guard_bar`, `compare_guard`, `FIELD_WINDOWS`, `FIELDS` (V266-7b; the tests also use `FLAT_GUARD` (V266-7b), `FLAT_RTH`, `_bins`, `_set` (V266-7) from the test file); `router.halfhour_bins(tickers, start, end) -> dict | None` (V266-8, imported lazily); `alpaca_provider.INTRADAY_DAYS` (exists, 700; imported lazily); `session.now_et` (exists at HEAD 353531b3, `session.py:30`).
 - Produces (final; V266-12 calls `screen_new_bars` inside `write_daily` and passes its result to `record_result`):
   - `rth_guard.UNCHECKED_NO_PROVIDER = "no-provider"`, `rth_guard.UNCHECKED_FETCH_FAILED = "fetch-failed"`.
-  - `rth_guard.Mismatch(ticker: str, day: date, fields: tuple[str, ...])` — frozen dataclass.
+  - `rth_guard.Mismatch(ticker: str, day: date, fields: tuple[str, ...])` — frozen dataclass; `fields` come from `compare_guard`.
   - `rth_guard.GuardResult(kept: pd.DataFrame, mismatches: tuple[Mismatch, ...] = (), unchecked: str | None = None)` — frozen dataclass, `eq=False` (it holds a DataFrame).
-  - `rth_guard.screen_new_bars(ticker: str, closed: pd.DataFrame, *, after: pd.Timestamp | None, now: datetime, fetch: Callable[[list[str], date, date], dict | None] | None = None, window: str | None = None) -> GuardResult`.
+  - `rth_guard.screen_new_bars(ticker: str, closed: pd.DataFrame, *, after: pd.Timestamp | None, now: datetime, fetch: Callable[[list[str], date, date], dict | None] | None = None, field_windows: Mapping[str, str] | None = None) -> GuardResult`.
 
-**`screen_new_bars` rules (Global Constraints, Guard placement):**
+**`screen_new_bars` rules (Global Constraints, Guard comparison and Guard placement):**
 - `closed` is the frame `write_daily` is about to persist (naive `Date` index, yf columns, already cut by the persist rule). A row is **new** when dated after `after` (`None`: every row is new). New rows dated before `now_et(now).date() - INTRADAY_DAYS` pass unchecked; the rest are **checkable**. No checkable row: `GuardResult(kept=closed)`, and `fetch` is not called.
-- One fetch per call: `fetch([ticker], first_checkable_day, last_checkable_day)`; `fetch=None` means the lazy `router.halfhour_bins`. `window=None` means the module's `GUARD_WINDOW`, read at call time (V266-10 may change it).
+- One fetch per call: `fetch([ticker], first_checkable_day, last_checkable_day)`; `fetch=None` means the lazy `router.halfhour_bins`. `field_windows=None` means the module's `FIELD_WINDOWS`, read at call time (V266-10 may amend it).
+- Each checkable day is compared as `compare_guard(closed row, guard_bar(bins, day, field_windows=...))`: Open/High/Low against the RTH rebuild, Volume against 04:00-20:00, Close inside the reference range.
 - Fetch returned `None` (no active Alpaca provider): `kept=closed`, `unchecked="no-provider"`.
 - Fetch returned no frame for `ticker` (`{}`, ticker missing, empty frame): every checkable row and everything after it is held: `kept` = rows dated before the first checkable day, `unchecked="fetch-failed"`.
-- Checkable days in date order: a day whose rebuild is `None` (no bin for it) holds that day and every later row, `unchecked="fetch-failed"`; the first day whose `compare_bar` is non-empty holds that day and every later row, `mismatches=(Mismatch(ticker, day, fields),)`. The cache therefore never gains a hole; the next cycle retries.
+- Checkable days in date order: a day whose `guard_bar` is `None` (no bin for it) holds that day and every later row, `unchecked="fetch-failed"`; the first day whose `compare_guard` is non-empty holds that day and every later row, `mismatches=(Mismatch(ticker, day, fields),)`. The cache therefore never gains a hole; the next cycle retries.
 - Logging and the heartbeat counter are not here: V266-12's `record_result` handles them.
 
 - [ ] **Step 1: Write the failing screen tests**
@@ -971,8 +1163,6 @@ Second half of the V266-8 ledger row (split at 20 KB). Needs V266-7 (the rules) 
 Append to `tests/marketdata/test_rth_guard.py`:
 
 ```python
-
-
 #: --- screen_new_bars (V266-8b) ----------------------------------------------------------
 from datetime import datetime, timezone
 
@@ -1000,7 +1190,7 @@ class _Fetch:
 
 
 def _clean():
-    return _daily({d: FLAT_RTH for d in (D1, D2, D3)})
+    return _daily({d: FLAT_GUARD for d in (D1, D2, D3)})
 
 
 def test_screen_keeps_clean_new_bars_and_fetches_only_the_new_span():
@@ -1011,13 +1201,26 @@ def test_screen_keeps_clean_new_bars_and_fetches_only_the_new_span():
     assert fetch.calls == [(["AAPL"], D2, D3)]
 
 
+def test_screen_accepts_an_official_close_inside_the_range():
+    closed = _daily({D3: {**FLAT_GUARD, "Close": 100.42}})
+    res = g.screen_new_bars("AAPL", closed, after=None, now=NOW, fetch=_Fetch({"AAPL": _week_bins()}))
+    pd.testing.assert_frame_equal(res.kept, closed)
+    assert res.mismatches == ()
+
+
 def test_screen_holds_every_bar_from_the_first_mismatch():
-    closed = _daily({D1: FLAT_RTH, D2: {**FLAT_RTH, "High": 105.0}, D3: FLAT_RTH})
+    closed = _daily({D1: FLAT_GUARD, D2: {**FLAT_GUARD, "High": 105.0}, D3: FLAT_GUARD})
     fetch = _Fetch({"AAPL": _week_bins()})
     res = g.screen_new_bars("AAPL", closed, after=None, now=NOW, fetch=fetch)
     assert list(res.kept.index) == [pd.Timestamp(D1)]
     assert res.mismatches == (g.Mismatch("AAPL", D2, ("High",)),)
     assert res.unchecked is None and fetch.calls == [(["AAPL"], D1, D3)]
+
+
+def test_screen_holds_rth_only_volume():
+    closed = _daily({D3: FLAT_RTH})                     # 09:30-16:00 volume, not 04:00-20:00
+    res = g.screen_new_bars("AAPL", closed, after=None, now=NOW, fetch=_Fetch({"AAPL": _week_bins()}))
+    assert res.kept.empty and res.mismatches == (g.Mismatch("AAPL", D3, ("Volume",)),)
 
 
 def test_screen_without_a_provider_passes_everything_unchecked():
@@ -1042,7 +1245,7 @@ def test_screen_holds_from_a_day_the_bins_do_not_cover():
 
 def test_screen_passes_bars_older_than_intraday_reach_unchecked():
     old = date(2024, 10, 15)                       # > INTRADAY_DAYS (700) before NOW
-    closed = _daily({old: {**FLAT_RTH, "High": 999.0}})
+    closed = _daily({old: {**FLAT_GUARD, "High": 999.0}})
     fetch = _Fetch({"AAPL": _week_bins()})
     res = g.screen_new_bars("AAPL", closed, after=None, now=NOW, fetch=fetch)
     pd.testing.assert_frame_equal(res.kept, closed)
@@ -1051,7 +1254,7 @@ def test_screen_passes_bars_older_than_intraday_reach_unchecked():
 
 def test_screen_checks_only_the_reachable_part_of_a_mixed_write():
     old = date(2024, 10, 15)
-    closed = _daily({old: FLAT_RTH, D3: {**FLAT_RTH, "Close": 101.0}})
+    closed = _daily({old: FLAT_GUARD, D3: {**FLAT_GUARD, "Close": 101.0}})   # outside 99.5-100.5
     fetch = _Fetch({"AAPL": _week_bins()})
     res = g.screen_new_bars("AAPL", closed, after=None, now=NOW, fetch=fetch)
     assert list(res.kept.index) == [pd.Timestamp(old)]
@@ -1067,17 +1270,17 @@ def test_screen_with_nothing_new_does_not_fetch():
     assert fetch.calls == []
 
 
-def test_screen_reads_the_guard_window_per_call(monkeypatch):
-    bins = _set(_week_bins(), "17:00", D3, High=103.0)
-    extended = g.rebuild_bar(bins, D3, window="extended")
-    closed = _daily({D3: extended})
+def test_screen_reads_the_field_windows_per_call(monkeypatch):
+    closed = _daily({D3: {**FLAT_GUARD, "Volume": 48000.0}})     # whole calendar day
+    bins = _week_bins()
     assert g.screen_new_bars("AAPL", closed, after=None, now=NOW,
                              fetch=_Fetch({"AAPL": bins})).mismatches != ()
-    monkeypatch.setattr(g, "GUARD_WINDOW", "extended")
+    calendar = {**g.FIELD_WINDOWS, "Volume": "calendar"}
+    monkeypatch.setattr(g, "FIELD_WINDOWS", calendar)
     assert g.screen_new_bars("AAPL", closed, after=None, now=NOW,
                              fetch=_Fetch({"AAPL": bins})).mismatches == ()
-    monkeypatch.setattr(g, "GUARD_WINDOW", "rth")
-    assert g.screen_new_bars("AAPL", closed, after=None, now=NOW, window="extended",
+    monkeypatch.setattr(g, "FIELD_WINDOWS", {**calendar, "Volume": "extended"})
+    assert g.screen_new_bars("AAPL", closed, after=None, now=NOW, field_windows=calendar,
                              fetch=_Fetch({"AAPL": bins})).mismatches == ()
 
 
@@ -1094,7 +1297,7 @@ def test_screen_default_fetch_is_the_router(monkeypatch):
 Run: `python scripts/dev/testrun.py file tests/marketdata/test_rth_guard.py`
 Expected: FAIL — the screen tests with
 `AttributeError: module 'swingbot.core.marketdata.rth_guard' has no attribute 'screen_new_bars'`
-(also `Mismatch`, `UNCHECKED_*`). The V266-7 tests still pass.
+(also `Mismatch`, `UNCHECKED_*`). The V266-7/V266-7b tests still pass.
 
 - [ ] **Step 3: Add the screen to `rth_guard.py`**
 
@@ -1117,8 +1320,6 @@ from swingbot.core.market.session import (
 contract holds.) Then append at the end of the module:
 
 ```python
-
-
 #: --- v266 V266-8b: the screen the write path runs --------------------------------------
 
 UNCHECKED_NO_PROVIDER = "no-provider"
@@ -1166,12 +1367,12 @@ def _before(closed: pd.DataFrame, day: dt.date) -> pd.DataFrame:
 
 
 def _screen_days(ticker: str, closed: pd.DataFrame, bins: pd.DataFrame,
-                 days: list[dt.date], window: str) -> GuardResult:
+                 days: list[dt.date], field_windows: Mapping[str, str] | None) -> GuardResult:
     for day in days:
-        rebuilt = rebuild_bar(bins, day, window=window)
-        if rebuilt is None:
+        reference = guard_bar(bins, day, field_windows=field_windows)
+        if reference is None:
             return GuardResult(kept=_before(closed, day), unchecked=UNCHECKED_FETCH_FAILED)
-        fields = compare_bar(closed.loc[pd.Timestamp(day)], rebuilt)
+        fields = compare_guard(closed.loc[pd.Timestamp(day)], reference)
         if fields:
             return GuardResult(kept=_before(closed, day),
                                mismatches=(Mismatch(ticker, day, fields),))
@@ -1181,11 +1382,12 @@ def _screen_days(ticker: str, closed: pd.DataFrame, bins: pd.DataFrame,
 def screen_new_bars(ticker: str, closed: pd.DataFrame, *, after: pd.Timestamp | None,
                     now: dt.datetime,
                     fetch: Callable[[list[str], dt.date, dt.date], dict | None] | None = None,
-                    window: str | None = None) -> GuardResult:
-    """Screen the rows of ``closed`` dated after ``after`` against their RTH
-    rebuild; the first failing (or uncheckable) day and every later row are
-    held out of ``kept``, so the cache never gains a hole. Rows older than
-    Alpaca's intraday reach pass unchecked."""
+                    field_windows: Mapping[str, str] | None = None) -> GuardResult:
+    """Screen the rows of ``closed`` dated after ``after`` against their
+    guard_bar (each field in its SIP window, Close by range); the first failing
+    (or uncheckable) day and every later row are held out of ``kept``, so the
+    cache never gains a hole. Rows older than Alpaca's intraday reach pass
+    unchecked."""
     days = _checkable_days(closed, after, now)
     if not days:
         return GuardResult(kept=closed)
@@ -1195,17 +1397,18 @@ def screen_new_bars(ticker: str, closed: pd.DataFrame, *, after: pd.Timestamp | 
     bins = got.get(ticker)
     if bins is None or bins.empty:
         return GuardResult(kept=_before(closed, days[0]), unchecked=UNCHECKED_FETCH_FAILED)
-    return _screen_days(ticker, closed, bins, days, window or GUARD_WINDOW)
+    return _screen_days(ticker, closed, bins, days, field_windows)
 ```
 
 Also update the last line of the module docstring from
-`The fetch and the screen live below the rules (V266-8).` to
-`The screen (screen_new_bars) lives below the rules; its default fetch is router.halfhour_bins, imported lazily.`
+`The fetch and the screen live below the rules (V266-8).` to the two lines
+`The screen (screen_new_bars) lives below the rules; its default fetch is` /
+`router.halfhour_bins, imported lazily.`
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `python scripts/dev/testrun.py file tests/marketdata/test_rth_guard.py tests/marketdata/test_provider_router.py`
-Expected: PASS, `0 failed`, `0 xfailed`.
+Expected: PASS, `0 failed`, `0 xfailed` (`test_rth_guard.py`: 64 tests).
 
 - [ ] **Step 5: Prove the import contract still holds**
 
@@ -1216,7 +1419,7 @@ router and provider imports are inside `_default_fetch` and `_reach`).
 - [ ] **Step 6: Syntax and complexity check**
 
 Run: `python -m py_compile swingbot/core/marketdata/rth_guard.py && python scripts/dev/complexity_gate.py`
-Expected: no output from `py_compile`; the gate reports no regression (`screen_new_bars` is complexity 5, `_screen_days` 4).
+Expected: no output from `py_compile`; the gate reports no regression (`screen_new_bars` is radon complexity 6, `_screen_days` 4).
 
 - [ ] **Step 7: Commit**
 
