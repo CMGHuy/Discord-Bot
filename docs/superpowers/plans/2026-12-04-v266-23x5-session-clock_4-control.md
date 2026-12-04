@@ -1,4 +1,4 @@
-# v266 — One 23/5 session clock, RTH-only daily bars — Part 4: control measurement
+# v266 — One 23/5 session clock, RTH-only daily bars — Part 4: write-path screen and control measurement
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -8,14 +8,313 @@
 **Spec:** [2026-12-04-v266-23x5-session-clock-design.md](../specs/2026-12-04-v266-23x5-session-clock-design.md)
 **Index:** [2026-12-04-v266-23x5-session-clock_0-index.md](2026-12-04-v266-23x5-session-clock_0-index.md) — Global Constraints, Parallelisation, the task ledger and the Handoff live there and bind every task below.
 
-Tasks V266-9 and V266-10. V266-9 writes `scripts/ops/rth_guard_check.py`: for
-each watchlist ticker and source it compares the provider's daily bars with
-the RTH bar `rth_guard` rebuilds from 30-minute bins, buckets every mismatch
-by the window that explains it, and checkpoints one JSONL row per ticker x
-source. V266-10 runs it **before 2026-12-06 21:00 New York (2026-12-07 02:00
+Tasks V266-8b, V266-9, V266-9b and V266-10. V266-8b adds
+`rth_guard.screen_new_bars`, which part 5 (V266-12) calls inside `write_daily`
+(moved here from part 3, which passed 1500 lines; its tests live in
+`tests/marketdata/`, suite `market-data`). V266-9 writes
+`scripts/ops/rth_guard_check.py`: for each watchlist ticker and source it
+judges the provider's daily bars as the guard does (`rth_guard.attribute_bar`),
+reports held and unexplained fields separately, buckets each by the window that
+explains it, and checkpoints one JSONL row per ticker x source. V266-10 runs it **before 2026-12-06 21:00 New York (2026-12-07 02:00
 UTC)**, locally with `.env`'s Alpaca keys (controller decision, index
-Handoff), settles `rth_guard.GUARD_WINDOW` by a fixed decision table, and
-writes the spec's `## Results`.
+Handoff), checks that nothing is held before launch, records the unexplained
+counts, and writes the spec's `## Results`.
+
+### Task V266-8b: `rth_guard.screen_new_bars`: hold every bar from the first held field
+
+**Model:** sonnet — a pure screen over the V266-7b attribution with a fully specified hold-the-tail rule and an injected fetch; every branch is pinned by a test.
+
+Second half of the V266-8 ledger row (split at 20 KB). Needs V266-7 and V266-7b (the rules) and V266-8 (`router.halfhour_bins`, the default fetch).
+
+**Files:**
+- Modify: `swingbot/core/marketdata/rth_guard.py` (widen the session import by `now_et`; add `dataclass`/`Callable` imports; append the screen section; the docstring's last line)
+- Modify: `tests/marketdata/test_rth_guard.py`
+
+**Interfaces:**
+- Consumes: `rth_guard.attribute_bar`, `FIELDS` (V266-7b, V266-7; the tests also use `FLAT_GUARD` (V266-7b), `FLAT_RTH`, `_bins`, `_set` (V266-7) from the test file); `router.halfhour_bins(tickers, start, end) -> dict | None` (V266-8, imported lazily; it serves bins from 20:00 the evening before `start` to midnight after `end`, which covers every attribution span); `alpaca_provider.INTRADAY_DAYS` (exists, 700; imported lazily); `session.now_et` (exists at HEAD 353531b3, `session.py:30`).
+- Produces (final; V266-12 calls `screen_new_bars` inside `write_daily` and passes its result to `record_result`):
+  - `rth_guard.UNCHECKED_NO_PROVIDER = "no-provider"`, `rth_guard.UNCHECKED_FETCH_FAILED = "fetch-failed"`.
+  - `rth_guard.Mismatch(ticker: str, day: date, fields: tuple[str, ...])` — frozen dataclass.
+  - `rth_guard.GuardResult(kept: pd.DataFrame, mismatches: tuple[Mismatch, ...] = (), unchecked: str | None = None, unexplained: tuple[Mismatch, ...] = ())` — frozen dataclass, `eq=False` (it holds a DataFrame). `mismatches` carries **held** fields only (at most one day: the first held one); `unexplained` carries one `Mismatch` per checked day with unexplained fields (the tally is its length), for logging and counting, never for holding.
+  - `rth_guard.screen_new_bars(ticker: str, closed: pd.DataFrame, *, after: pd.Timestamp | None, now: datetime, fetch: Callable[[list[str], date, date], dict | None] | None = None) -> GuardResult`. There is no `window` or `field_windows` keyword.
+
+**`screen_new_bars` rules (Global Constraints, Guard attribution and Guard placement):**
+- `closed` is the frame `write_daily` is about to persist (naive `Date` index, yf columns, already cut by the persist rule). A row is **new** when dated after `after` (`None`: every row is new). New rows dated before `now_et(now).date() - INTRADAY_DAYS` pass unchecked; the rest are **checkable**. No checkable row: `GuardResult(kept=closed)`, and `fetch` is not called.
+- One fetch per call: `fetch([ticker], first_checkable_day, last_checkable_day)`; `fetch=None` means the lazy `router.halfhour_bins`.
+- Fetch returned `None` (no active Alpaca provider): `kept=closed`, `unchecked="no-provider"`.
+- Fetch returned no frame for `ticker` (`{}`, ticker missing, empty frame): every checkable row and everything after it is held: `kept` = rows dated before the first checkable day, `unchecked="fetch-failed"`.
+- Checkable days in date order, each judged by `attribute_bar(closed row, bins, day)`: `None` (no regular bin for the day) holds that day and every later row, `unchecked="fetch-failed"`; unexplained fields append `Mismatch(ticker, day, unexplained)` and the screen goes on; the first day with a held field holds that day and every later row, `mismatches=(Mismatch(ticker, day, held),)`. The unexplained found so far travel with every result. The cache therefore never gains a hole; the next cycle retries.
+- Logging and the heartbeat counter are not here: V266-12's `record_result` handles them (held and unexplained alike are logged and counted, spec § 3).
+
+- [ ] **Step 1: Write the failing screen tests**
+
+Append to `tests/marketdata/test_rth_guard.py`:
+
+```python
+#: --- screen_new_bars (V266-8b) ----------------------------------------------------------
+from datetime import datetime, timezone
+
+D1, D2, D3 = date(2026, 10, 13), date(2026, 10, 14), date(2026, 10, 15)   # Tue, Wed, Thu
+NOW = datetime(2026, 10, 15, 21, 0, tzinfo=timezone.utc)                    # 17:00 ET Thu
+
+
+def _daily(rows):
+    return pd.DataFrame(list(rows.values()),
+                        index=pd.DatetimeIndex([pd.Timestamp(d) for d in rows], name="Date"),
+                        columns=list(g.FIELDS))
+
+
+def _week_bins(days=(D1, D2, D3)):
+    return pd.concat([_bins(d) for d in days])
+
+
+class _Fetch:
+    def __init__(self, answer):
+        self.answer, self.calls = answer, []
+
+    def __call__(self, tickers, start, end):
+        self.calls.append((list(tickers), start, end))
+        return self.answer
+
+
+def _clean():
+    return _daily({d: FLAT_GUARD for d in (D1, D2, D3)})
+
+
+def test_screen_keeps_clean_new_bars_and_fetches_only_the_new_span():
+    fetch = _Fetch({"AAPL": _week_bins()})
+    res = g.screen_new_bars("AAPL", _clean(), after=pd.Timestamp(D1), now=NOW, fetch=fetch)
+    pd.testing.assert_frame_equal(res.kept, _clean())
+    assert res.mismatches == () and res.unchecked is None
+    assert fetch.calls == [(["AAPL"], D2, D3)]
+
+
+def test_screen_accepts_an_official_close_inside_the_range():
+    closed = _daily({D3: {**FLAT_GUARD, "Close": 100.42}})
+    res = g.screen_new_bars("AAPL", closed, after=None, now=NOW, fetch=_Fetch({"AAPL": _week_bins()}))
+    pd.testing.assert_frame_equal(res.kept, closed)
+    assert res.mismatches == () and res.unexplained == ()
+
+
+def test_screen_holds_every_bar_from_the_first_held_field():
+    closed = _daily({D1: FLAT_GUARD, D2: {**FLAT_GUARD, "High": 105.0}, D3: FLAT_GUARD})
+    fetch = _Fetch({"AAPL": _set(_week_bins(), "02:00", D2, High=105.0)})   # overnight print
+    res = g.screen_new_bars("AAPL", closed, after=None, now=NOW, fetch=fetch)
+    assert list(res.kept.index) == [pd.Timestamp(D1)]
+    assert res.mismatches == (g.Mismatch("AAPL", D2, ("High",)),) and res.unexplained == ()
+    assert res.unchecked is None and fetch.calls == [(["AAPL"], D1, D3)]
+
+
+def test_screen_reports_an_unexplained_field_and_keeps_the_bar():
+    closed = _daily({D1: FLAT_GUARD, D2: {**FLAT_GUARD, "High": 105.0}, D3: FLAT_RTH})
+    res = g.screen_new_bars("AAPL", closed, after=None, now=NOW, fetch=_Fetch({"AAPL": _week_bins()}))
+    pd.testing.assert_frame_equal(res.kept, closed)
+    assert res.mismatches == ()
+    assert res.unexplained == (g.Mismatch("AAPL", D2, ("High",)), g.Mismatch("AAPL", D3, ("Volume",)))
+
+
+def test_screen_keeps_the_unexplained_days_before_a_held_one():
+    closed = _daily({D1: {**FLAT_GUARD, "Volume": 34000.0}, D2: {**FLAT_GUARD, "High": 105.0}})
+    bins = _set(_week_bins(), "22:00", D1, High=105.0)                      # D2's overnight
+    res = g.screen_new_bars("AAPL", closed, after=None, now=NOW, fetch=_Fetch({"AAPL": bins}))
+    assert list(res.kept.index) == [pd.Timestamp(D1)]
+    assert res.mismatches == (g.Mismatch("AAPL", D2, ("High",)),)
+    assert res.unexplained == (g.Mismatch("AAPL", D1, ("Volume",)),)
+
+
+def test_screen_checks_only_the_reachable_part_of_a_mixed_write():
+    old = date(2024, 10, 15)
+    closed = _daily({old: FLAT_GUARD, D3: {**FLAT_GUARD, "Close": 101.0}})   # outside 99.5-100.5
+    fetch = _Fetch({"AAPL": _set(_week_bins(), "21:00", D3, High=101.2)})    # a late print explains it
+    res = g.screen_new_bars("AAPL", closed, after=None, now=NOW, fetch=fetch)
+    assert list(res.kept.index) == [pd.Timestamp(old)]
+    assert res.mismatches == (g.Mismatch("AAPL", D3, ("Close",)),)
+    assert fetch.calls == [(["AAPL"], D3, D3)]
+
+
+def test_screen_without_a_provider_passes_everything_unchecked():
+    res = g.screen_new_bars("AAPL", _clean(), after=None, now=NOW, fetch=_Fetch(None))
+    pd.testing.assert_frame_equal(res.kept, _clean())
+    assert res.mismatches == () and res.unchecked == g.UNCHECKED_NO_PROVIDER
+
+
+@pytest.mark.parametrize("answer", [{}, {"MSFT": _week_bins()}, {"AAPL": _week_bins().iloc[0:0]}])
+def test_screen_failed_fetch_holds_every_new_bar(answer):
+    res = g.screen_new_bars("AAPL", _clean(), after=pd.Timestamp(D1), now=NOW, fetch=_Fetch(answer))
+    assert list(res.kept.index) == [pd.Timestamp(D1)]
+    assert res.mismatches == () and res.unchecked == g.UNCHECKED_FETCH_FAILED
+
+
+def test_screen_holds_from_a_day_the_bins_do_not_cover():
+    fetch = _Fetch({"AAPL": _week_bins((D2,))})
+    res = g.screen_new_bars("AAPL", _clean(), after=pd.Timestamp(D1), now=NOW, fetch=fetch)
+    assert list(res.kept.index) == [pd.Timestamp(D1), pd.Timestamp(D2)]
+    assert res.unchecked == g.UNCHECKED_FETCH_FAILED and res.mismatches == ()
+
+
+def test_screen_passes_bars_older_than_intraday_reach_unchecked():
+    old = date(2024, 10, 15)                       # > INTRADAY_DAYS (700) before NOW
+    closed = _daily({old: {**FLAT_GUARD, "High": 999.0}})
+    fetch = _Fetch({"AAPL": _week_bins()})
+    res = g.screen_new_bars("AAPL", closed, after=None, now=NOW, fetch=fetch)
+    pd.testing.assert_frame_equal(res.kept, closed)
+    assert fetch.calls == [] and res.unchecked is None
+
+
+def test_screen_with_nothing_new_does_not_fetch():
+    fetch = _Fetch({"AAPL": _week_bins()})
+    for closed, after in ((_clean(), pd.Timestamp(D3)), (_clean().iloc[0:0], None)):
+        res = g.screen_new_bars("AAPL", closed, after=after, now=NOW, fetch=fetch)
+        pd.testing.assert_frame_equal(res.kept, closed)
+    assert fetch.calls == []
+
+
+def test_screen_default_fetch_is_the_router(monkeypatch):
+    from swingbot.core.marketdata.providers import router
+    fake = _Fetch({"AAPL": _week_bins()})
+    monkeypatch.setattr(router, "halfhour_bins", fake)
+    res = g.screen_new_bars("AAPL", _clean(), after=pd.Timestamp(D2), now=NOW)
+    assert fake.calls == [(["AAPL"], D3, D3)] and res.unchecked is None
+```
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `python scripts/dev/testrun.py file tests/marketdata/test_rth_guard.py`
+Expected: FAIL — the screen tests with
+`AttributeError: module 'swingbot.core.marketdata.rth_guard' has no attribute 'screen_new_bars'`
+(also `Mismatch`, `UNCHECKED_*`). The V266-7/V266-7b tests still pass.
+
+- [ ] **Step 3: Add the screen to `rth_guard.py`**
+
+In `swingbot/core/marketdata/rth_guard.py`, change the imports to:
+
+```python
+from __future__ import annotations
+
+import datetime as dt
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+
+import pandas as pd
+
+from swingbot.core.market.session import (
+    NYSE_HOLIDAYS, RTH_OPEN, TAPE_CLOSE, TAPE_OPEN, US_MARKET_TZ, now_et, session_close)
+```
+
+(`now_et` exists at HEAD 353531b3, `session.py:30`, so the pre-deploy import
+contract holds.) Then append at the end of the module:
+
+```python
+#: --- v266 V266-8b: the screen the write path runs --------------------------------------
+
+UNCHECKED_NO_PROVIDER = "no-provider"
+UNCHECKED_FETCH_FAILED = "fetch-failed"
+
+
+@dataclass(frozen=True)
+class Mismatch:
+    ticker: str
+    day: dt.date
+    fields: tuple[str, ...]
+
+
+@dataclass(frozen=True, eq=False)       # holds a DataFrame: no field-wise ==
+class GuardResult:
+    kept: pd.DataFrame
+    mismatches: tuple[Mismatch, ...] = ()       # held fields only: at most one day
+    unchecked: str | None = None
+    unexplained: tuple[Mismatch, ...] = ()      # logged and counted, never held
+
+
+def _default_fetch(tickers: list[str], start: dt.date, end: dt.date) -> dict | None:
+    # Lazy: the rules above stay importable without the router (check script).
+    from swingbot.core.marketdata.providers import router
+    return router.halfhour_bins(tickers, start, end)
+
+
+def _reach(now: dt.datetime) -> dt.date:
+    """The oldest date the guard can check: Alpaca's intraday reach."""
+    from swingbot.core.marketdata.providers.alpaca_provider import INTRADAY_DAYS
+    return now_et(now).date() - dt.timedelta(days=INTRADAY_DAYS)
+
+
+def _checkable_days(closed: pd.DataFrame, after, now: dt.datetime) -> list[dt.date]:
+    if closed is None or closed.empty:
+        return []
+    idx = pd.DatetimeIndex(closed.index)
+    mask = idx >= pd.Timestamp(_reach(now))
+    if after is not None:
+        mask &= idx > pd.Timestamp(after)
+    return [ts.date() for ts in idx[mask]]
+
+
+def _before(closed: pd.DataFrame, day: dt.date) -> pd.DataFrame:
+    return closed.loc[pd.DatetimeIndex(closed.index) < pd.Timestamp(day)]
+
+
+def _screen_days(ticker: str, closed: pd.DataFrame, bins: pd.DataFrame,
+                 days: list[dt.date]) -> GuardResult:
+    unexplained = []
+    for day in days:
+        verdict = attribute_bar(closed.loc[pd.Timestamp(day)], bins, day)
+        if verdict is None:
+            return GuardResult(kept=_before(closed, day), unchecked=UNCHECKED_FETCH_FAILED,
+                               unexplained=tuple(unexplained))
+        held, odd = verdict
+        if odd:
+            unexplained.append(Mismatch(ticker, day, odd))
+        if held:
+            return GuardResult(kept=_before(closed, day), mismatches=(Mismatch(ticker, day, held),),
+                               unexplained=tuple(unexplained))
+    return GuardResult(kept=closed, unexplained=tuple(unexplained))
+
+
+def screen_new_bars(ticker: str, closed: pd.DataFrame, *, after: pd.Timestamp | None,
+                    now: dt.datetime,
+                    fetch: Callable[[list[str], dt.date, dt.date], dict | None] | None = None) -> GuardResult:
+    """Screen the rows of ``closed`` dated after ``after`` by attribute_bar: the
+    first day with a held field (or no bins) and every later row are held out
+    of ``kept``, so the cache never gains a hole; unexplained fields are only
+    reported. Rows older than Alpaca's intraday reach pass unchecked."""
+    days = _checkable_days(closed, after, now)
+    if not days:
+        return GuardResult(kept=closed)
+    got = (fetch or _default_fetch)([ticker], days[0], days[-1])
+    if got is None:
+        return GuardResult(kept=closed, unchecked=UNCHECKED_NO_PROVIDER)
+    bins = got.get(ticker)
+    if bins is None or bins.empty:
+        return GuardResult(kept=_before(closed, days[0]), unchecked=UNCHECKED_FETCH_FAILED)
+    return _screen_days(ticker, closed, bins, days)
+```
+
+Also update the last line of the module docstring from
+`The fetch and the screen live below the rules (V266-8).` to the two lines
+`The screen (screen_new_bars) lives below the rules; its default fetch is` /
+`router.halfhour_bins, imported lazily.`
+
+- [ ] **Step 4: Run the tests to verify they pass**
+
+Run: `python scripts/dev/testrun.py file tests/marketdata/test_rth_guard.py tests/marketdata/test_provider_router.py`
+Expected: PASS, `0 failed`, `0 xfailed` (`test_rth_guard.py`: 70 tests).
+
+- [ ] **Step 5: Prove the import contract still holds**
+
+Run: `git grep -n "^from swingbot\|^import swingbot" swingbot/core/marketdata/rth_guard.py`
+Expected: exactly one line, the `swingbot.core.market.session` import (the
+router and provider imports are inside `_default_fetch` and `_reach`).
+
+- [ ] **Step 6: Syntax and complexity check**
+
+Run: `python -m py_compile swingbot/core/marketdata/rth_guard.py && python scripts/dev/complexity_gate.py`
+Expected: no output from `py_compile`; the gate reports no regression (`screen_new_bars` is radon complexity 6, `_screen_days` 5).
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add swingbot/core/marketdata/rth_guard.py tests/marketdata/test_rth_guard.py
+git commit -m "feat(v266): rth_guard.screen_new_bars holds every bar from the first held field, reports unexplained ones"
+```
 
 ### Task V266-9: Control measurement script: per-day comparison and summary
 
@@ -26,10 +325,10 @@ writes the spec's `## Results`.
 - Create: `tests/scripts/test_rth_guard_check.py` (suite `tooling`; V266-9b appends to it)
 
 **Interfaces:**
-- Consumes: `rth_guard.rebuild_bar`, `compare_bar`, `bucketing`, `GUARD_WINDOW` (read per call, as a module attribute), `WINDOWS`, `FIELDS` (V266-7); `session.NYSE_HOLIDAYS`, `session.US_MARKET_TZ` (exist, pre-v266).
+- Consumes: `rth_guard.attribute_bar` (V266-7b); `rebuild_bar`, `compare_bar`, `bucketing`, `WINDOWS`, `FIELDS` (V266-7); `session.NYSE_HOLIDAYS`, `session.US_MARKET_TZ` (exist, pre-v266).
 - Produces (consumed by V266-9b, V266-10, V266-22):
-  - `check_ticker(ticker: str, daily: pd.DataFrame, bins: pd.DataFrame, *, source: str, since: date | None) -> dict` — row keys `ticker, source, checked, mismatches, non_trading_dates, unchecked`. `mismatches`: `[{date, fields, bucketing, field_windows}]` (`field_windows` = per failing field, the first window in `WINDOWS` order whose rebuild matches that field alone, else `"unexplained"`; an addition inside the ledger's mismatch entry, it shows a split verdict such as prices in `rth` and Volume in `extended`). `non_trading_dates`: ISO dates of daily rows on a non-trading day (listed, never checked). `unchecked`: `[{date, reason}]`, reasons `no-daily`, `no-bins` (whole pair, `date: None`), `no-rth-bins` (that day), and from V266-9b `fetch-failed` (with `error`) and `not-alpaca-eligible`.
-  - `summarise(rows: list[dict]) -> dict` — `{"guard_window", "sources": {source: {pairs, checked, mismatch_days, mismatch_tickers, fields, bucketing, field_windows, non_trading_dates, unchecked, last_mismatch}}, "clean"}`; `clean` needs at least one checked day and no mismatch day.
+  - `check_ticker(ticker: str, daily: pd.DataFrame, bins: pd.DataFrame, *, source: str, since: date | None) -> dict` — row keys `ticker, source, checked, held, unexplained, non_trading_dates, unchecked`. Each checked day is judged by `attribute_bar(bar, bins, day)`. `held` and `unexplained`: `[{date, fields, bucketing, field_windows}]` (`fields` from `attribute_bar`; `field_windows` = per failing field, the first window in `WINDOWS` order whose rebuild matches that field alone, else `"unexplained"`; an addition inside the ledger's mismatch entry, it shows a split verdict such as prices in `rth` and Volume in `extended`). `non_trading_dates`: ISO dates of daily rows on a non-trading day (listed, never checked). `unchecked`: `[{date, reason}]`, reasons `no-daily`, `no-bins` (whole pair, `date: None`), `no-rth-bins` (that day), and from V266-9b `fetch-failed` (with `error`) and `not-alpaca-eligible`.
+  - `summarise(rows: list[dict]) -> dict` — `{"sources": {source: {pairs, checked, held, unexplained, non_trading_dates, unchecked}}, "clean"}`; `held` and `unexplained` are each `{days, tickers, fields, bucketing, field_windows, last}`; `clean` needs at least one checked day and no held day (unexplained fields never make a run unclean).
   - Constants `SOURCES = ("alpaca", "yfinance")`, `NO_DAILY`, `NO_BINS`, `NO_RTH_BINS`, `FETCH_FAILED`, `NOT_ELIGIBLE`.
 
 **Rules:**
@@ -78,49 +377,73 @@ def _daily(bars):
 
 
 def _clean(bins, *days):
-    return _daily({d: g.rebuild_bar(bins, d) for d in days})
+    return _daily({d: g.guard_bar(bins, d) for d in days})
+
+
+def _overnight_high(price=105.0):
+    """THU bins plus WED 20:00-23:30 (THU's trade-date overnight), one print at ``price``."""
+    bins = pd.concat([_bins(WED, start="20:00", end="23:30"), _bins(THU)])
+    bins.loc[pd.Timestamp(f"{WED} 22:00", tz=NY), "High"] = price
+    return bins
 
 
 def test_clean_days_are_checked_and_match():
     bins = _bins(THU, FRI)
     assert chk.check_ticker("AAPL", _clean(bins, THU, FRI), bins, source="alpaca", since=None) == {
-        "ticker": "AAPL", "source": "alpaca", "checked": 2, "mismatches": [],
+        "ticker": "AAPL", "source": "alpaca", "checked": 2, "held": [], "unexplained": [],
         "non_trading_dates": [], "unchecked": []}
 
 
-def test_an_evening_high_is_a_mismatch_bucketed_extended():
+def test_an_overnight_high_is_held():
+    bins = _overnight_high()
+    daily = _daily({THU: {**g.guard_bar(bins, THU), "High": 105.0}})
+    row = chk.check_ticker("AAPL", daily, bins, source="alpaca", since=None)
+    assert row["unexplained"] == []
+    assert row["held"] == [{"date": "2026-10-15", "fields": ["High"], "bucketing": "unexplained",
+                            "field_windows": {"High": "trade_date"}}]
+
+
+def test_an_evening_high_is_unexplained_not_held():
     bins = _bins(THU)
     bins.loc[pd.Timestamp(f"{THU} 18:00", tz=NY), "High"] = 105.0
     daily = _daily({THU: g.rebuild_bar(bins, THU, window="extended")})
     row = chk.check_ticker("AAPL", daily, bins, source="alpaca", since=None)
-    assert row["mismatches"] == [{"date": "2026-10-15", "fields": ["High", "Volume"],
-                                  "bucketing": "extended",
-                                  "field_windows": {"High": "extended", "Volume": "extended"}}]
+    assert row["held"] == []
+    assert row["unexplained"] == [{"date": "2026-10-15", "fields": ["High"], "bucketing": "extended",
+                                   "field_windows": {"High": "extended"}}]
 
 
-def test_a_split_verdict_shows_per_field():
+def test_the_official_close_inside_the_range_is_clean_and_outside_it_unexplained():
     bins = _bins(THU)
-    daily = _daily({THU: {**g.rebuild_bar(bins, THU),
-                          "Volume": g.rebuild_bar(bins, THU, window="extended")["Volume"]}})
-    (m,) = chk.check_ticker("AAPL", daily, bins, source="alpaca", since=None)["mismatches"]
-    assert m["fields"] == ["Volume"] and m["field_windows"] == {"Volume": "extended"}
-    assert m["bucketing"] == "extended"
+    daily = _clean(bins, THU)
+    daily.loc[pd.Timestamp(THU), "Close"] = 100.4         # off the 16:00 cross print, inside 99.5-100.5
+    row = chk.check_ticker("AAPL", daily, bins, source="alpaca", since=None)
+    assert row["held"] == [] and row["unexplained"] == []
     daily.loc[pd.Timestamp(THU), "Close"] = 103.0
-    (m,) = chk.check_ticker("AAPL", daily, bins, source="alpaca", since=None)["mismatches"]
-    assert m["bucketing"] == "unexplained"
-    assert m["field_windows"] == {"Close": "unexplained", "Volume": "extended"}
+    row = chk.check_ticker("AAPL", daily, bins, source="alpaca", since=None)
+    assert row["held"] == [] and [m["fields"] for m in row["unexplained"]] == [["Close"]]
+
+
+def test_held_and_unexplained_fields_of_one_day_are_reported_separately():
+    bins = _overnight_high()
+    guard = g.guard_bar(bins, THU)
+    daily = _daily({THU: {**guard, "High": 105.0, "Volume": guard["Volume"] * 1.04}})
+    row = chk.check_ticker("AAPL", daily, bins, source="alpaca", since=None)
+    assert [m["fields"] for m in row["held"]] == [["High"]]
+    assert [m["fields"] for m in row["unexplained"]] == [["Volume"]]
+    assert row["unexplained"][0]["field_windows"] == {"Volume": "unexplained"}
 
 
 def test_a_sunday_row_is_listed_not_checked():
     bins = _bins(THU, FRI)
-    daily = pd.concat([_clean(bins, THU), _daily({SUN: g.rebuild_bar(bins, THU)})])
+    daily = pd.concat([_clean(bins, THU), _daily({SUN: g.guard_bar(bins, THU)})])
     row = chk.check_ticker("AAPL", daily, bins, source="alpaca", since=None)
     assert row["checked"] == 1 and row["non_trading_dates"] == ["2026-10-18"]
 
 
 def test_since_and_the_bins_reach_limit_the_checked_days():
     bins = _bins(THU, FRI)
-    daily = _daily({WED: g.rebuild_bar(_bins(WED), WED), **{d: g.rebuild_bar(bins, d) for d in (THU, FRI)}})
+    daily = _daily({WED: g.guard_bar(_bins(WED), WED), **{d: g.guard_bar(bins, d) for d in (THU, FRI)}})
     assert chk.check_ticker("AAPL", daily, bins, source="alpaca", since=None)["checked"] == 2
     assert chk.check_ticker("AAPL", daily, bins, source="alpaca", since=FRI)["checked"] == 1
 
@@ -132,7 +455,7 @@ def test_a_bin_from_2000_the_evening_before_opens_that_days_reach():
 
 def test_a_day_without_regular_bins_is_unchecked():
     bins = pd.concat([_bins(THU), _bins(FRI, end="09:00")])
-    daily = _daily({THU: g.rebuild_bar(bins, THU), FRI: g.rebuild_bar(bins, THU)})
+    daily = _daily({THU: g.guard_bar(bins, THU), FRI: g.guard_bar(bins, THU)})
     row = chk.check_ticker("AAPL", daily, bins, source="alpaca", since=None)
     assert row["checked"] == 1
     assert row["unchecked"] == [{"date": "2026-10-16", "reason": "no-rth-bins"}]
@@ -147,42 +470,43 @@ def test_missing_daily_or_bins_leaves_the_pair_unchecked(daily, bins, reason):
     assert row["checked"] == 0 and row["unchecked"] == [{"date": None, "reason": reason}]
 
 
-def test_the_guard_window_is_read_per_call(monkeypatch):
-    bins = _bins(THU)
-    daily = _daily({THU: g.rebuild_bar(bins, THU, window="extended")})
-    assert chk.check_ticker("AAPL", daily, bins, source="alpaca", since=None)["mismatches"]
-    monkeypatch.setattr(g, "GUARD_WINDOW", "extended")
-    assert chk.check_ticker("AAPL", daily, bins, source="alpaca", since=None)["mismatches"] == []
+def _r(ticker, source, checked, held=(), unexplained=(), non_trading=(), unchecked=()):
+    return {"ticker": ticker, "source": source, "checked": checked, "held": list(held),
+            "unexplained": list(unexplained), "non_trading_dates": list(non_trading),
+            "unchecked": list(unchecked)}
 
 
-def _r(ticker, source, checked, mismatches=(), non_trading=(), unchecked=()):
-    return {"ticker": ticker, "source": source, "checked": checked, "mismatches": list(mismatches),
-            "non_trading_dates": list(non_trading), "unchecked": list(unchecked)}
-
-
-def test_summarise_counts_per_source():
+def test_summarise_counts_held_and_unexplained_per_source():
     rows = [
-        _r("A", "alpaca", 10, [{"date": "2026-10-15", "fields": ["High", "Volume"],
-                                "bucketing": "extended",
-                                "field_windows": {"High": "extended", "Volume": "extended"}}],
-           ["2026-10-18"]),
+        _r("A", "alpaca", 10,
+           held=[{"date": "2026-10-15", "fields": ["High"], "bucketing": "unexplained",
+                  "field_windows": {"High": "trade_date"}}],
+           unexplained=[{"date": "2026-10-16", "fields": ["Volume"], "bucketing": "unexplained",
+                         "field_windows": {"Volume": "unexplained"}}],
+           non_trading=["2026-10-18"]),
         _r("B", "alpaca", 5, unchecked=[{"date": None, "reason": "not-alpaca-eligible"}]),
-        _r("A", "yfinance", 9, [{"date": "2026-10-16", "fields": ["Volume"], "bucketing": "unexplained"}]),
+        _r("A", "yfinance", 9, unexplained=[{"date": "2026-10-16", "fields": ["Open"],
+                                             "bucketing": "unexplained"}]),
     ]
     out = chk.summarise(rows)
-    assert out["guard_window"] == "rth" and out["clean"] is False
+    assert out["clean"] is False and set(out) == {"sources", "clean"}
     assert out["sources"]["alpaca"] == {
-        "pairs": 2, "checked": 15, "mismatch_days": 1, "mismatch_tickers": ["A"],
-        "fields": {"High": 1, "Volume": 1}, "bucketing": {"extended": 1},
-        "field_windows": {"High": {"extended": 1}, "Volume": {"extended": 1}},
-        "non_trading_dates": 1, "unchecked": {"not-alpaca-eligible": 1},
-        "last_mismatch": "2026-10-15"}
-    assert out["sources"]["yfinance"]["bucketing"] == {"unexplained": 1}
+        "pairs": 2, "checked": 15,
+        "held": {"days": 1, "tickers": ["A"], "fields": {"High": 1}, "bucketing": {"unexplained": 1},
+                 "field_windows": {"High": {"trade_date": 1}}, "last": "2026-10-15"},
+        "unexplained": {"days": 1, "tickers": ["A"], "fields": {"Volume": 1},
+                        "bucketing": {"unexplained": 1},
+                        "field_windows": {"Volume": {"unexplained": 1}}, "last": "2026-10-16"},
+        "non_trading_dates": 1, "unchecked": {"not-alpaca-eligible": 1}}
+    assert out["sources"]["yfinance"]["held"]["days"] == 0
+    assert out["sources"]["yfinance"]["unexplained"]["fields"] == {"Open": 1}
 
 
-def test_clean_needs_a_checked_day():
+def test_clean_needs_a_checked_day_and_ignores_unexplained_fields():
     assert chk.summarise([])["clean"] is False
     assert chk.summarise([_r("A", "alpaca", 3)])["clean"] is True
+    odd = [{"date": "2026-10-16", "fields": ["Volume"], "bucketing": "unexplained"}]
+    assert chk.summarise([_r("A", "alpaca", 3, unexplained=odd)])["clean"] is True
 ```
 
 - [ ] **Step 2: Run the tests to verify they fail**
@@ -198,8 +522,8 @@ CLI V266-9b adds; `argparse`, `json`, `Path`, `last_regular_close`,
 
 ```python
 #!/usr/bin/env python3
-"""v266 control measurement: do daily bars equal the RTH bar rebuilt from
-30-minute bins (closing cross included)?
+"""v266 control measurement: would the RTH guard hold any daily bar, and which
+fields differ from the 30-minute bins without an outside print to explain them?
 
   python scripts/ops/rth_guard_check.py --out logs/v266-control/rows.jsonl \
       [--summary logs/v266-control/summary.json] [--tickers A,B] [--days N] \
@@ -210,10 +534,11 @@ skips finished pairs and retries fetch-failed ones. Sources:
   alpaca    Alpaca SIP daily bars vs bins, both Adjustment.ALL (same pass);
   yfinance  yfinance auto_adjust=False dailies vs bins at Adjustment.SPLIT
             (both split-adjusted only, so a dividend never false-alarms).
-Every day is compared in rth_guard.GUARD_WINDOW (read per call) and each
-mismatch is bucketed (rth_guard.bucketing). Imports only names on the
+Every day is judged as the guard judges it (rth_guard.attribute_bar): held
+fields and unexplained fields are reported separately, each bucketed
+(rth_guard.bucketing) with per-field windows. Imports only names on the
 pre-v266 image plus the pure rth_guard module. Exit 0 when at least one day
-was checked and no day mismatched, 1 otherwise. Never prints a credential.
+was checked and no field was held, 1 otherwise. Never prints a credential.
 """
 from __future__ import annotations
 
@@ -249,7 +574,7 @@ def _is_trading_day(d: dt.date) -> bool:
 
 
 def _row(ticker: str, source: str) -> dict:
-    return {"ticker": ticker, "source": source, "checked": 0, "mismatches": [],
+    return {"ticker": ticker, "source": source, "checked": 0, "held": [], "unexplained": [],
             "non_trading_dates": [], "unchecked": []}
 
 
@@ -276,81 +601,83 @@ def _field_windows(bar: dict, bins: pd.DataFrame, day: dt.date, fields) -> dict[
             for f in fields}
 
 
-def _check_day(row: dict, day: dt.date, bar: dict, bins: pd.DataFrame, window: str) -> None:
+def _entry(iso: str, fields, bar: dict, bins: pd.DataFrame, day: dt.date) -> dict:
+    return {"date": iso, "fields": list(fields), "bucketing": rth_guard.bucketing(bar, bins, day),
+            "field_windows": _field_windows(bar, bins, day, fields)}
+
+
+def _check_day(row: dict, day: dt.date, bar: dict, bins: pd.DataFrame) -> None:
     iso = day.isoformat()
     if not _is_trading_day(day):
         row["non_trading_dates"].append(iso)
         return
-    rebuilt = rth_guard.rebuild_bar(bins, day, window=window)
-    if rebuilt is None:
+    verdict = rth_guard.attribute_bar(bar, bins, day)
+    if verdict is None:
         row["unchecked"].append({"date": iso, "reason": NO_RTH_BINS})
         return
     row["checked"] += 1
-    fields = rth_guard.compare_bar(bar, rebuilt)
-    if fields:
-        row["mismatches"].append({"date": iso, "fields": list(fields),
-                                  "bucketing": rth_guard.bucketing(bar, bins, day),
-                                  "field_windows": _field_windows(bar, bins, day, fields)})
+    for kind, fields in zip(("held", "unexplained"), verdict):
+        if fields:
+            row[kind].append(_entry(iso, fields, bar, bins, day))
 
 
 def check_ticker(ticker: str, daily: pd.DataFrame, bins: pd.DataFrame, *,
                  source: str, since: dt.date | None) -> dict:
     """One row: every daily bar from ``since`` within the bins' reach compared
-    with its rebuild in rth_guard.GUARD_WINDOW; non-trading-dated rows listed."""
+    by rth_guard.attribute_bar; non-trading-dated rows listed."""
     row = _row(ticker, source)
     if daily is None or daily.empty:
         return _skip(row, NO_DAILY)
     if bins is None or bins.empty:
         return _skip(row, NO_BINS)
-    window, first = rth_guard.GUARD_WINDOW, _first_day(bins)
+    first = _first_day(bins)
     for stamp, values in daily.sort_index().iterrows():
         day = pd.Timestamp(stamp).date()
         if day >= first and (since is None or day >= since):
             bar = {f: float(values[f]) for f in rth_guard.FIELDS}
-            _check_day(row, day, bar, bins, window)
+            _check_day(row, day, bar, bins)
     return row
 
 
-def _tally(rows: list[dict]):
-    fields, buckets, reasons = Counter(), Counter(), Counter()
+def _kind_summary(rows: list[dict], kind: str) -> dict:
+    """Counts for one kind of finding (held or unexplained) across rows."""
+    fields, buckets = Counter(), Counter()
     per_field: dict[str, Counter] = {}
-    for row in rows:
-        for m in row["mismatches"]:
-            fields.update(m["fields"])
-            buckets[m["bucketing"]] += 1
-            for f, w in m.get("field_windows", {}).items():
-                per_field.setdefault(f, Counter())[w] += 1
-        reasons.update(u["reason"] for u in row["unchecked"])
-    return fields, buckets, reasons, per_field
+    for m in (m for row in rows for m in row[kind]):
+        fields.update(m["fields"])
+        buckets[m["bucketing"]] += 1
+        for f, w in m.get("field_windows", {}).items():
+            per_field.setdefault(f, Counter())[w] += 1
+    dates = [m["date"] for row in rows for m in row[kind]]
+    return {"days": len(dates), "tickers": sorted(r["ticker"] for r in rows if r[kind]),
+            "fields": dict(fields), "bucketing": dict(buckets),
+            "field_windows": {f: dict(c) for f, c in sorted(per_field.items())},
+            "last": max(dates, default=None)}
 
 
 def _source_summary(rows: list[dict]) -> dict:
-    fields, buckets, reasons, per_field = _tally(rows)
-    dates = [m["date"] for r in rows for m in r["mismatches"]]
     return {"pairs": len(rows), "checked": sum(r["checked"] for r in rows),
-            "mismatch_days": len(dates),
-            "mismatch_tickers": sorted(r["ticker"] for r in rows if r["mismatches"]),
-            "fields": dict(fields), "bucketing": dict(buckets),
-            "field_windows": {f: dict(c) for f, c in sorted(per_field.items())},
+            "held": _kind_summary(rows, "held"), "unexplained": _kind_summary(rows, "unexplained"),
             "non_trading_dates": sum(len(r["non_trading_dates"]) for r in rows),
-            "unchecked": dict(reasons), "last_mismatch": max(dates, default=None)}
+            "unchecked": dict(Counter(u["reason"] for r in rows for u in r["unchecked"]))}
 
 
 def summarise(rows: list[dict]) -> dict:
-    """Per-source counts; clean = at least one day checked and none mismatched."""
+    """Per-source counts; clean = at least one day checked and no field held
+    (unexplained fields never make a run unclean)."""
     by_source: dict[str, list[dict]] = {}
     for row in rows:
         by_source.setdefault(row["source"], []).append(row)
     sources = {s: _source_summary(rs) for s, rs in sorted(by_source.items())}
     checked = sum(s["checked"] for s in sources.values())
-    return {"guard_window": rth_guard.GUARD_WINDOW, "sources": sources,
-            "clean": checked > 0 and all(s["mismatch_days"] == 0 for s in sources.values())}
+    return {"sources": sources,
+            "clean": checked > 0 and all(s["held"]["days"] == 0 for s in sources.values())}
 ```
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `python scripts/dev/testrun.py file tests/scripts/test_rth_guard_check.py`
-Expected: PASS (13 tests), `0 failed`, `0 xfailed`.
+Expected: PASS (14 tests), `0 failed`, `0 xfailed`.
 
 - [ ] **Step 5: Syntax and complexity check**
 
@@ -361,7 +688,7 @@ Expected: no output from `py_compile`; the gate reports no regression (largest f
 
 ```bash
 git add scripts/ops/rth_guard_check.py tests/scripts/test_rth_guard_check.py
-git commit -m "feat(v266): rth_guard_check -- per-day RTH comparison, per-field windows, summary"
+git commit -m "feat(v266): rth_guard_check -- per-day attribution, held vs unexplained, summary"
 ```
 
 ### Task V266-9b: Control measurement script: checkpointed run, fetch, CLI
@@ -390,7 +717,6 @@ git commit -m "feat(v266): rth_guard_check -- per-day RTH comparison, per-field 
 Append to `tests/scripts/test_rth_guard_check.py`:
 
 ```python
-
 class _Fetch:
     def __init__(self, fail=()):
         self.calls, self.fail = [], set(fail)
@@ -446,17 +772,17 @@ def test_check_window_ends_at_the_last_completed_session(now, since, expected):
     assert chk.check_window(now, 10, since) == expected
 
 
-def test_main_writes_the_summary_and_exits_1_on_a_mismatch(tmp_path, capsys):
-    bins = _bins(THU)
-    bad = _daily({THU: g.rebuild_bar(bins, THU, window="extended")})
+def test_main_writes_the_summary_and_exits_1_on_a_held_field(tmp_path, capsys):
+    bins = _overnight_high()
+    bad = _daily({THU: {**g.guard_bar(bins, THU), "High": 105.0}})
     out, summary = tmp_path / "rows.jsonl", tmp_path / "summary.json"
     code = chk.main(["--tickers", "aapl", "--sources", "alpaca", "--days", "10",
                      "--out", str(out), "--summary", str(summary)],
                     fetch=lambda t, s: (bad, bins), now=datetime(2026, 10, 17, 16, 0, tzinfo=timezone.utc))
     data = json.loads(summary.read_text())
-    assert code == 1 and data["sources"]["alpaca"]["mismatch_days"] == 1
+    assert code == 1 and data["sources"]["alpaca"]["held"]["days"] == 1
     assert data["window"] == ["2026-10-06", "2026-10-16"] and data["tickers"] == 1
-    assert "MISMATCHES" in capsys.readouterr().out
+    assert "HELD" in capsys.readouterr().out
 
 
 def test_main_rejects_an_unknown_source(tmp_path):
@@ -505,8 +831,6 @@ Expected: FAIL — `AttributeError: module 'rth_guard_check' has no attribute 'r
 Append to the end of `scripts/ops/rth_guard_check.py` (after `summarise`):
 
 ```python
-
-
 def load_rows(path: Path) -> list[dict]:
     """The checkpoint's rows, last row per (ticker, source); a cut line is skipped."""
     if not path.exists():
@@ -560,7 +884,7 @@ def run(tickers, sources, out: Path, fetch, *, since=None, eligible=None, log=pr
         row = _pair(ticker, source, fetch, since, eligible)
         _append(out, row)
         log(f"[{i}/{len(todo)} {100 * i // len(todo)}%] {ticker} {source}: "
-            f"checked {row['checked']}, mismatches {len(row['mismatches'])}")
+            f"checked {row['checked']}, held {len(row['held'])}, unexplained {len(row['unexplained'])}")
     return load_rows(out)
 
 
@@ -667,11 +991,11 @@ def main(argv=None, *, fetch=None, now=None) -> int:
     if args.summary:
         args.summary.parent.mkdir(parents=True, exist_ok=True)
         args.summary.write_text(json.dumps(summary, indent=2, sort_keys=True), encoding="utf-8")
-    print(f"window {start}..{end}, guard window {summary['guard_window']}: "
-          f"{'CLEAN' if summary['clean'] else 'MISMATCHES'}")
+    print(f"window {start}..{end}: {'CLEAN' if summary['clean'] else 'HELD'}")
     for source, s in summary["sources"].items():
         print(f"  {source}: {s['pairs']} pairs, {s['checked']} days checked, "
-              f"{s['mismatch_days']} mismatch days, bucketing {s['bucketing']}")
+              f"{s['held']['days']} held days {s['held']['fields']}, "
+              f"{s['unexplained']['days']} unexplained days {s['unexplained']['fields']}")
     return 0 if summary["clean"] else 1
 
 
@@ -682,7 +1006,7 @@ if __name__ == "__main__":
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `python scripts/dev/testrun.py file tests/scripts/test_rth_guard_check.py`
-Expected: PASS (23 tests), `0 failed`, `0 xfailed`.
+Expected: PASS (24 tests), `0 failed`, `0 xfailed`.
 
 - [ ] **Step 5: Syntax, complexity and a usage smoke**
 
@@ -696,32 +1020,34 @@ git add scripts/ops/rth_guard_check.py tests/scripts/test_rth_guard_check.py
 git commit -m "feat(v266): rth_guard_check -- checkpointed run, matched-adjustment fetch, CLI"
 ```
 
-### Task V266-10: Pre-launch control run; settle `GUARD_WINDOW`; record Results
+### Task V266-10: Pre-launch control run: zero held, unexplained counts recorded
 
-**Model:** sonnet — an operational run with a fixed decision table; the only code change is one constant and its test pin, in one branch of the table.
+**Model:** sonnet — an operational run with a two-row decision table and no code change.
 
 **Deadline:** before **2026-12-06 21:00 New York = 2026-12-07 02:00 UTC** (the first overnight session). Runs **locally** with `.env`'s Alpaca keys (index Handoff, controller decision 2026-12-04), not inside the production container; production is touched read-only, once, for the watchlist.
 
 **Files:**
-- Modify: `docs/superpowers/specs/2026-12-04-v266-23x5-session-clock-design.md` (new `## Results` section, directly above `## Sources`)
-- Modify (case B only): `swingbot/core/marketdata/rth_guard.py` (`GUARD_WINDOW`)
-- Modify (case B only): `tests/marketdata/test_rth_guard.py` (append the pin)
-- Not committed: `logs/v266-control/` (gitignored: tickers, rows, summaries, run log)
+- Modify: `docs/superpowers/specs/2026-12-04-v266-23x5-session-clock-design.md` (new `### Control run, pre-launch` subsection at the end of the existing `## Results`, directly above `## Sources`)
+- Not committed: `logs/v266-control/` (gitignored: tickers, rows, summary, run log)
 
 **Interfaces:**
-- Consumes: the `scripts/ops/rth_guard_check.py` CLI and its summary JSON (V266-9, V266-9b); `rth_guard.GUARD_WINDOW`, `WINDOWS` (V266-7).
-- Produces: the settled `rth_guard.GUARD_WINDOW` value, consumed by V266-12 (the write-path guard). Case C2 produces no value: the task returns `BLOCKED:` and V266-12 waits for the partner.
+- Consumes: the `scripts/ops/rth_guard_check.py` CLI and its summary JSON (per source `held` and `unexplained`, each `{days, tickers, fields, bucketing, field_windows, last}`; V266-9, V266-9b); `rth_guard.attribute_bar`, `ATTRIBUTION_SPANS` (V266-7b).
+- Produces: the pre-launch verdict V266-12 waits for: case A (zero held) unblocks V266-12; case B returns `BLOCKED:` (a guard bug) and V266-12 waits. No code value changes in either case.
 
-**Plan-time evidence (writer's smoke, 2026-12-04, not a substitute for this run):**
-SPY, AAPL, QQQ over 2026-11-13..2026-12-03 (14 days, both sources) with the
-V266-7 rules: Open, High and Low matched on every day. **Volume failed on
-42/42 days**: the SIP daily volume equals the `extended` window's (04:00-20:00)
-volume within 0-2.7 % and exceeds the `rth` rebuild by 3-23 %. **Close failed
-on 8/42 days** (2026-11-20, the 2026-11-27 early close, 2026-11-30, AAPL also
-2026-11-23): the daily close is the official close, up to 1.62 away from the
-16:00 bin's Open (AAPL 2026-11-30: 354.00 vs 352.38). `bucketing` was
-`unexplained` on 42/42. Unless the guard's contract changes first, expect
-**case C2** below.
+**What this run can and cannot show.** The guard holds a field only when
+prints outside its baseline window explain the discrepancy (spec § 3, amended
+at b2c6642c). Before launch no 20:00-04:00 print exists, so nothing should be
+held: a clean run shows only that the guard does not false-alarm; the first
+post-launch run (V266-22) is the real test. Unexplained fields are expected
+(official open and close, volume the bins exclude) and are recorded, never a
+reason to stop.
+
+**Plan-time evidence (plan amendment smoke, 2026-12-04, not a substitute for this run):**
+8 tickers (SPY, AAPL, QQQ, MSFT, NVDA, IWM, TSLA, GLD), Alpaca only,
+2026-11-13..2026-12-03, 112 days checked, under the attribution rules: **0 held
+days**; 11 unexplained days: Volume on 10 (AAPL, MSFT, IWM, GLD, 2.1-4.4 %
+above the 04:00-20:00 sum) and High on 1 (NVDA 2026-11-17). The official opens
+(MSFT, TSLA) lie inside the 09:30 bin and are clean. Expect **case A**.
 
 - [ ] **Step 1: Check the deadline and the preconditions**
 
@@ -733,10 +1059,10 @@ git log --oneline -5 -- scripts/ops/rth_guard_check.py swingbot/core/marketdata/
 python -c "from swingbot import config; print(bool(config.ALPACA_API_KEY_ID), bool(config.ALPACA_API_SECRET_KEY))"
 ```
 
-Expected: a time before `2026-12-07T02:00Z`; the V266-7, V266-9 and V266-9b
-commits listed; `True True` (the worktree has no `.env`; `config` falls back
-to `load_dotenv()`, which finds the main checkout's; only booleans are
-printed, never a value). Past the deadline, or `False` anywhere: stop and
+Expected: a time before `2026-12-07T02:00Z`; the V266-7, V266-7b, V266-9 and
+V266-9b commits listed; `True True` (the worktree has no `.env`; `config`
+falls back to `load_dotenv()`, which finds the main checkout's; only booleans
+are printed, never a value). Past the deadline, or `False` anywhere: stop and
 return `BLOCKED:` with the line that failed.
 
 - [ ] **Step 2: Read the production watchlist (read-only)**
@@ -761,9 +1087,10 @@ python scripts/ops/rth_guard_check.py --tickers SPY,AAPL --days 10 \
   --out logs/v266-control/smoke.jsonl --summary logs/v266-control/smoke.json; echo "exit $?"
 ```
 
-Expected: a `window <start>..<end>, guard window rth: ...` line, two source
-lines and `exit 0` or `exit 1` (1 = mismatches, a measurement, not an error).
-A traceback, or every row `fetch-failed` with an auth error: stop, `BLOCKED:`.
+Expected: a `window <start>..<end>: CLEAN` (or `HELD`) line, two source lines
+(`... held days {...}, ... unexplained days {...}`) and `exit 0` (`exit 1` =
+a held field: go on, Step 6 decides). A traceback, or every row
+`fetch-failed` with an auth error: stop, `BLOCKED:`.
 
 - [ ] **Step 4: Full run (background, checkpointed)**
 
@@ -786,121 +1113,61 @@ they never block this task.
 
 ```bash
 python - <<'EOF'
-import datetime as dt, json, sys
+import json, sys
 from pathlib import Path
 sys.path.insert(0, "scripts/ops")
 import rth_guard_check as chk
 s = json.loads(Path("logs/v266-control/summary.json").read_text())
-cut = (dt.date.fromisoformat(s["window"][1]) - dt.timedelta(days=30)).isoformat()
-rows = chk.load_rows(Path("logs/v266-control/rows.jsonl"))
-print("window", s["window"], "guard", s["guard_window"], "tickers", s["tickers"], "clean", s["clean"])
+print("window", s["window"], "tickers", s["tickers"], "clean", s["clean"])
 for src, v in s["sources"].items():
-    recent = sum(1 for r in rows if r["source"] == src for m in r["mismatches"] if m["date"] >= cut)
-    share = v["mismatch_days"] / v["checked"] if v["checked"] else 0.0
-    print(src, "checked", v["checked"], "mismatch_days", v["mismatch_days"], f"share {share:.2%}", "recent30", recent)
-    print("  fields", v["fields"], "bucketing", v["bucketing"], "last", v["last_mismatch"])
-    print("  field_windows", v["field_windows"], "unchecked", v["unchecked"], "non_trading", v["non_trading_dates"])
+    print(src, "pairs", v["pairs"], "checked", v["checked"], "non_trading", v["non_trading_dates"],
+          "unchecked", v["unchecked"])
+    for kind in ("held", "unexplained"):
+        k = v[kind]
+        print(f"  {kind}: days {k['days']}, tickers {len(k['tickers'])}, fields {k['fields']}, "
+              f"windows {k['field_windows']}, last {k['last']}")
+for r in chk.load_rows(Path("logs/v266-control/rows.jsonl")):
+    for m in r["held"]:
+        print("HELD", r["source"], r["ticker"], m["date"], m["fields"], m["field_windows"])
 EOF
 ```
-
-(Case B's confirm run: the same snippet with `summary-confirm.json` and
-`rows-confirm.jsonl`.)
 
 - [ ] **Step 6: Decide by the table (the `alpaca` source alone decides)**
 
 | Case | Condition on the `alpaca` line | Action |
 |---|---|---|
-| A | `mismatch_days == 0` | `GUARD_WINDOW` stays `"rth"`; go to Step 9 |
-| B | share >= 50 % **and** one window `W` in `extended`, `calendar`, `trade_date` holds >= 90 % of `bucketing` | SIP dailies are built over `W`: Steps 7 and 8, then 9 |
-| C1 | share <= 0.5 % **and** `recent30 == 0` | `GUARD_WINDOW` stays `"rth"` (the guard screens only new bars, so old mismatches never hold a write); Step 9 |
-| C2 | anything else: scattered mismatches, recent ones, or a split verdict (`field_windows` naming different windows per field, e.g. Volume `extended` with prices clean in `rth`, or Close `unexplained`) | no code change; Steps 9 and 10, then return `BLOCKED:` |
+| A | `held: days 0` | the guard does not false-alarm; Steps 7 and 8; report done |
+| B | `held: days` > 0 | a guard bug (nothing can be explained by 20:00-04:00 prints before launch); Steps 7 and 8, then return `BLOCKED:` with every `HELD` line |
 
-The `yfinance` line never changes `GUARD_WINDOW` (the write-path guard
-screens `alpaca-all` only, Handoff); its figures go to Results for V266-22's
-router decision. Do not tune a tolerance or a rebuild rule here: in case C2
-the fix changes `rth_guard`'s contract (V266-7, V266-8b, V266-12) and is the
-partner's call.
+Unexplained counts never change the case, whatever their size. The `yfinance`
+line never changes the case either (the write-path guard screens `alpaca-all`
+only, Handoff); its figures go to Results for V266-22's router decision. Do
+not tune a tolerance, a span or `VOLUME_HOLD_PCT` here: a case B fix changes
+`rth_guard` (V266-7b) and is the controller's call.
 
-- [ ] **Step 7 (case B only): Settle the constant and pin it**
+- [ ] **Step 7: Write the spec's Results**
 
-In `swingbot/core/marketdata/rth_guard.py` replace the two `#:` comment lines
-and the constant above `FIELDS` with (the literal window name from Step 6 in
-place of `extended` if it differs):
-
-```python
-#: The window the write-path guard compares in, settled by the V266-10 control
-#: run (spec ## Results): SIP daily bars are built over this window.
-GUARD_WINDOW = "extended"
-```
-
-The V266-7/V266-8b tests were written for the `rth` default (several screen
-tests rely on it), so append to `tests/marketdata/test_rth_guard.py` (same
-window name in the pin):
-
-```python
-
-
-#: --- V266-10: the settled guard window -----------------------------------------------
-
-SETTLED_WINDOW = g.GUARD_WINDOW        #: read at import, before the fixture below
-
-
-@pytest.fixture(autouse=True)
-def _rule_tests_run_in_rth(monkeypatch):
-    """The rule and screen tests above were written for the rth window; the
-    control run settled the guard on another one, which only the pin asserts."""
-    monkeypatch.setattr(g, "GUARD_WINDOW", "rth")
-
-
-def test_guard_window_is_the_control_run_verdict():
-    assert SETTLED_WINDOW == "extended"
-    assert SETTLED_WINDOW in g.WINDOWS
-```
-
-Run: `python scripts/dev/testrun.py file tests/marketdata/test_rth_guard.py`
-and `python scripts/dev/testrun.py file tests/scripts/test_rth_guard_check.py`
-Expected: both PASS, `0 failed`, `0 xfailed`. Note for the controller in the
-report: V266-12's tests must pass `window="rth"` or carry the same autouse pin.
-
-- [ ] **Step 8 (case B only): Confirm under the settled window**
-
-Again with `run_in_background: true`:
-
-```bash
-python scripts/ops/rth_guard_check.py --tickers "$(cat logs/v266-control/tickers.txt)" --sources alpaca \
-  --out logs/v266-control/rows-confirm.jsonl --summary logs/v266-control/summary-confirm.json; echo "exit $?"
-```
-
-Expected: the confirm summary's `guard_window` is `W` and its Step 5 figures
-meet case A or C1. Otherwise revert Step 7
-(`git checkout -- swingbot/core/marketdata/rth_guard.py tests/marketdata/test_rth_guard.py`)
-and treat the run as case C2.
-
-- [ ] **Step 9: Write the spec's Results**
-
-Render the table from `summary.json` (the run that decided; case B names the
-confirm figures in its verdict):
+Render the table from `summary.json`:
 
 ```bash
 python - <<'EOF'
 import json
 from pathlib import Path
 s = json.loads(Path("logs/v266-control/summary.json").read_text())
-print("| Source | Pairs | Days checked | Mismatch days | Mismatch tickers | Fields | Bucketing | Per-field windows | Non-trading rows | Unchecked | Last mismatch |")
+print("| Source | Pairs | Days checked | Held days | Held fields | Unexplained days | Unexplained tickers | Unexplained fields | Unexplained per-field windows | Non-trading rows | Unchecked |")
 print("|---|---|---|---|---|---|---|---|---|---|---|")
 for src, v in s["sources"].items():
-    print(f"| {src} | {v['pairs']} | {v['checked']} | {v['mismatch_days']} | {len(v['mismatch_tickers'])} | "
-          f"{v['fields']} | {v['bucketing']} | {v['field_windows']} | {v['non_trading_dates']} | "
-          f"{v['unchecked']} | {v['last_mismatch']} |")
+    h, u = v["held"], v["unexplained"]
+    print(f"| {src} | {v['pairs']} | {v['checked']} | {h['days']} | {h['fields']} | {u['days']} | "
+          f"{len(u['tickers'])} | {u['fields']} | {u['field_windows']} | {v['non_trading_dates']} | {v['unchecked']} |")
 EOF
 ```
 
-Insert directly above the spec's `## Sources` heading, filling each `<...>`
-from Steps 1-8 (the run's UTC time, the ticker count, the window, the figures):
+The spec already has a `## Results` section (the control paragraph and the
+second smoke). Add this subsection at its end, directly above the
+`## Sources` heading, filling each `<...>` from Steps 1-6:
 
 ```markdown
-## Results
-
 ### Control run, pre-launch (V266-10, <YYYY-MM-DD HH:MM> UTC)
 
 Run locally from the plan worktree with `.env`'s Alpaca keys, loaded inside
@@ -908,43 +1175,31 @@ the script and never printed (controller decision 2026-12-04: copying files
 into the production container is not read-only access, and the market data
 is the same from either machine). Tickers: the production watchlist, read
 through `scripts/ops/ssh-hetzner.sh` (<N> symbols). Window <start>..<end>
-New York (`INTRADAY_DAYS`), compared in `rth_guard.GUARD_WINDOW = "rth"`.
+New York (`INTRADAY_DAYS`), judged as the guard judges (`rth_guard.attribute_bar`).
 `alpaca` = SIP dailies vs 30-minute bins, both `Adjustment.ALL`; `yfinance` =
 `auto_adjust=False` dailies vs bins at `Adjustment.SPLIT`. Rows:
 `logs/v266-control/rows.jsonl` (local, not committed).
 
 <the rendered table>
 
-**Verdict (case <A|B|C1|C2>):** <the sentence for the case, below>
+**Verdict (case <A|B>):** <the sentence for the case, below>
 
-**yfinance:** <mismatch days>/<checked>, fields <fields>, per-field windows
-<field_windows>; input to V266-22's router decision, never to `GUARD_WINDOW`.
+**yfinance:** <held days> held, <unexplained days>/<checked> unexplained,
+fields <fields>; input to V266-22's router decision, never to the guard.
 ```
 
 Verdict sentence per case, with the run's figures:
-- A: "Alpaca SIP daily bars equal the RTH rebuild on every checked day; `GUARD_WINDOW` stays `"rth"`, so a post-launch mismatch is attributable to overnight prints."
-- B: "Alpaca SIP daily bars are built over the `<W>` window (<share> of checked days mismatch `rth`, <pct> bucketed `<W>`); `GUARD_WINDOW` is now `"<W>"`; the confirm run found <n> mismatch days."
-- C1: "<n> historical mismatch days (<share>), none in the last 30 days; `GUARD_WINDOW` stays `"rth"`; the guard screens only new bars, so these never hold a write."
-- C2: "Mismatches no single window explains (fields <fields>, per-field windows <field_windows>). `GUARD_WINDOW` unchanged: as specified, the guard would hold these tickers' new bars (V266-12). Returned to the partner before V266-12."
+- A: "No Alpaca field was held on <checked> checked days: the guard does not false-alarm before launch. <n> days carry unexplained fields (<fields>), logged and counted in production, never held; they are the pre-launch baseline V266-22 compares against."
+- B: "<n> Alpaca days had a held field before launch (<fields>), which no 20:00-04:00 print can explain: a guard bug. Returned to the controller before V266-12."
 
-- [ ] **Step 10: Commit**
-
-Cases A, C1, C2:
+- [ ] **Step 8: Commit**
 
 ```bash
 git add docs/superpowers/specs/2026-12-04-v266-23x5-session-clock-design.md
-git commit -m "docs(v266): pre-launch control run results -- case <A|C1|C2>, GUARD_WINDOW rth"
+git commit -m "docs(v266): pre-launch control run results -- case <A|B>, <n> held, <m> unexplained days"
 ```
 
-Case B adds the constant and its pin to the same commit:
-
-```bash
-git add docs/superpowers/specs/2026-12-04-v266-23x5-session-clock-design.md swingbot/core/marketdata/rth_guard.py tests/marketdata/test_rth_guard.py
-git commit -m "feat(v266): settle GUARD_WINDOW from the pre-launch control run (case B)"
-```
-
-Report: the case, the `alpaca` and `yfinance` lines from Step 5, and the
-settled `GUARD_WINDOW`. **Case C2 reports `BLOCKED:`** with those lines: the
-controller asks the partner how the guard compares Volume and Close before
-V266-12 starts.
+Report: the case, the `alpaca` and `yfinance` lines from Step 5. **Case B
+reports `BLOCKED:`** with every `HELD` line: the controller fixes the guard
+before V266-12 starts.
 
