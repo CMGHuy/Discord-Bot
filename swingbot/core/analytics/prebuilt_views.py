@@ -210,29 +210,40 @@ def shared_trades() -> dict[str, object]:
         return dict(_shared_values)
 
 
-def _seed_shared() -> str | None:
-    """The live trades token, read after ``before`` and before any load, with this scope's memo
-    seeded from earlier builds when they were filed under the same token. None (nothing seeded,
-    nothing filed) while sharing is off or the token cannot be read."""
+def _live_token() -> str | None:
+    """The live trades token; None while sharing is off or the token cannot be read."""
     if not _shared_on:
         return None
     try:
-        token = fingerprints.trades_table_token()
+        return fingerprints.trades_table_token()
     except Exception as exc:
         swallowed(log, "ops.prebuilt.seed_shared", exc, level=logging.DEBUG)
         return None
+
+
+def _seed_shared() -> str | None:
+    """The live trades token, read after ``before`` and before any load, with this scope's memo
+    seeded from earlier builds when they were filed under the same token. A copy filed under
+    another token is dropped before the reload, so two copies of the table are never held."""
+    global _shared_token
+    token = _live_token()
+    if token is None:
+        return None
     with _shared_lock:
-        if token == _shared_token:
-            for key, value in _shared_values.items():
-                read_memo.seed(key, value)
+        if token != _shared_token:
+            _shared_token = None
+            _shared_values.clear()
+        for key, value in _shared_values.items():
+            read_memo.seed(key, value)
     return token
 
 
 def _file_shared(token: str | None) -> None:
-    """File what this scope holds for ``SHARED_KEYS`` under ``token``: loaded after it was read,
-    so never older than the table it names."""
+    """File what this scope holds for ``SHARED_KEYS`` under ``token``, only if the table still
+    has it after the build: a row inserted during the load and deleted later would otherwise
+    bring the token back over a copy that still holds it."""
     global _shared_token
-    if token is None:
+    if token is None or _live_token() != token:
         return
     held = {key: value for key in SHARED_KEYS if (value := read_memo.peek(key)) is not None}
     with _shared_lock:
