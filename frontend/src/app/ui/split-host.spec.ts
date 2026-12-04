@@ -4,18 +4,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
 import { Viewport, ViewportService } from './breakpoints';
+import { Hint } from './hint';
 import { provideMotion } from './motion/motion.service';
 import { SelectionModel } from './selection';
 import { SplitDetail, SplitHeader, SplitHost, listFits, liveFoldGain, splitMode } from './split-host';
 import { SplitLayoutService } from './split-layout.service';
+import { componentCss } from './testing/component-css';
 import { viewportStub } from './testing/viewport-stub';
 
 @Component({
-  imports: [SplitHost, SplitDetail, SplitHeader],
+  imports: [SplitHost, SplitDetail, SplitHeader, Hint],
   template: `
     <sb-split-host [selection]="sel" heading="Detail" pageKey="test" [drawerClass]="drawerClass()" (closed)="onClosed()">
       <div split-list><button type="button" class="opener">list</button></div>
-      <ng-template sbSplitDetail let-id><p class="detail">{{ id }}</p></ng-template>
+      <ng-template sbSplitDetail let-id>
+        <p class="detail">{{ id }}</p>
+        <sb-hint label="About">tip</sb-hint>
+      </ng-template>
       <ng-template sbSplitHeader let-id><span class="mark">{{ id }} mark</span></ng-template>
     </sb-split-host>
   `,
@@ -42,9 +47,9 @@ describe('sb-split-host (spec v254 §1.1, §1.2, §1.4)', () => {
   const el = () => fixture.nativeElement as HTMLElement;
   const q = <T extends Element>(selector: string) => el().querySelector<T>(selector);
   const layout = () => TestBed.inject(SplitLayoutService);
-  function mount(viewport: Viewport): Host {
+  function mount(viewport: Viewport, finePointer = false): Host {
     TestBed.configureTestingModule({
-      providers: [provideZonelessChangeDetection(), provideMotion(false), { provide: ViewportService, useValue: viewportStub(viewport) }],
+      providers: [provideZonelessChangeDetection(), provideMotion(false), { provide: ViewportService, useValue: viewportStub(viewport, { finePointer }) }],
     });
     fixture = TestBed.createComponent(Host);
     fixture.detectChanges();
@@ -71,6 +76,7 @@ describe('sb-split-host (spec v254 §1.1, §1.2, §1.4)', () => {
   });
   afterEach(() => {
     vi.unstubAllGlobals();
+    localStorage.clear();
     document.querySelector('aside.live-column')?.remove();
   });
 
@@ -231,5 +237,95 @@ describe('sb-split-host (spec v254 §1.1, §1.2, §1.4)', () => {
     open('a');
     fixture.destroy();
     expect(layout().foldLive()).toBe(false);
+  });
+
+  it('remembers the split per page on a fine pointer; no divider and a fixed 60 on a coarse one', () => {
+    localStorage.setItem('sb.split.test', '65');
+    mount('xl', true);
+    resize(1500);
+    open('a');
+    const divider = q<HTMLElement>('sb-split-divider')!;
+    expect(divider.getAttribute('aria-valuenow')).toBe('65');
+    expect(q<HTMLElement>('sb-split-host')!.style.getPropertyValue('--split-list')).toBe('65');
+    divider.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    fixture.detectChanges();
+    expect(localStorage.getItem('sb.split.test')).toBe('70');
+    TestBed.resetTestingModule();
+    mount('xl');
+    resize(1500);
+    open('a');
+    expect(q<HTMLElement>('sb-split-host')!.style.getPropertyValue('--split-list')).toBe('60');
+    expect(q('sb-split-divider')).toBeNull();
+  });
+
+  it('floors the divider at the 720px list minimum', () => {
+    mount('xl', true);
+    resize(1500);
+    open('a');
+    expect(q('sb-split-divider')!.getAttribute('aria-valuemin')).toBe('48');
+  });
+
+  it('closes on Esc in split mode and returns focus to where it was', () => {
+    const host = mount('lg');
+    resize(1280);
+    const opener = q<HTMLButtonElement>('.opener')!;
+    opener.focus();
+    open('b');
+    q('.pane .detail')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect([host.sel.selected(), host.closes]).toEqual([null, 1]);
+    expect(document.activeElement).toBe(opener);
+    expect(layout().foldLive()).toBe(false);
+  });
+
+  it('leaves Escape to the dialog in drawer mode', () => {
+    const host = mount('md');
+    resize(1000);
+    open('b');
+    q('sb-drawer .detail')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect([host.sel.selected(), host.closes]).toEqual(['b', 0]);
+  });
+
+  it('lays the split out list-then-pane with the list share from --split-list', () => {
+    const css = componentCss('app/ui/split-host.ts').replace(/\s+/g, ' ');
+    expect(css).toMatch(/:host\(\.split\.open\) \{[^}]*display: flex/);
+    expect(css).toMatch(/:host\(\.split\.open\) \.list \{[^}]*flex: 0 0 calc\(var\(--split-list\) \* 1%\)/);
+    expect(css).toMatch(/\.pane \{[^}]*position: sticky;[^}]*min-width: 0/);
+    expect(css).toMatch(/\.step, \.close \{[^}]*min-height: var\(--control-h\)/);
+  });
+
+  const escape = (selector: string): KeyboardEvent => {
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    q(selector)!.dispatchEvent(event);
+    fixture.detectChanges();
+    return event;
+  };
+
+  it('spends the first Esc on an open hint inside the pane, the next on the pane', () => {
+    const host = mount('xl');
+    resize(1500);
+    open('b');
+    q<HTMLButtonElement>('.pane sb-hint .trigger')!.focus();
+    fixture.detectChanges();
+    expect(q('.pane sb-hint .trigger')!.getAttribute('aria-expanded')).toBe('true');
+    escape('.pane sb-hint .trigger');
+    expect(q('.pane sb-hint .trigger')!.getAttribute('aria-expanded')).toBe('false');
+    expect([host.sel.selected(), host.closes]).toEqual(['b', 0]);
+    escape('.pane sb-hint .trigger');
+    expect([host.sel.selected(), host.closes]).toEqual([null, 1]);
+  });
+
+  it('leaves Esc to a dialog opened inside the pane, unprevented so it can cancel', () => {
+    const host = mount('xl');
+    resize(1500);
+    open('b');
+    const dialog = document.createElement('dialog');
+    dialog.className = 'inner';
+    dialog.append(document.createElement('button'));
+    q('.pane .pane-body')!.append(dialog);
+    dialog.showModal();
+    const event = escape('.pane dialog.inner button');
+    expect([host.sel.selected(), host.closes, event.defaultPrevented]).toEqual(['b', 0, false]);
   });
 });

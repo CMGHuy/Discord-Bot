@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy, Component, DestroyRef, Directive, ElementRef, TemplateRef,
-  afterRenderEffect, computed, contentChild, effect, inject, input, output, signal, untracked, viewChild,
+  afterRenderEffect, computed, contentChild, effect, inject, input, linkedSignal, output, signal, untracked, viewChild,
 } from '@angular/core';
 
 import { Viewport, ViewportService } from './breakpoints';
@@ -9,13 +9,13 @@ import { Button } from './button';
 import { Icon } from './icon';
 import { Drawer, leaveDisabledStep } from './layout';
 import { SelectionModel } from './selection';
+import { SPLIT_DEFAULT, SPLIT_MAX, SPLIT_MIN, SplitDivider, readSplit, writeSplit } from './split-divider';
 import { SplitLayoutService } from './split-layout.service';
 
 export type SplitMode = 'drawer' | 'split';
 /** The list never narrows below this in split view (spec v254 §1.2). */
 export const LIST_MIN_PX = 720;
-/** The list's share of the split, in percent (§1.2). */
-export const SPLIT_DEFAULT = 60;
+export { SPLIT_DEFAULT } from './split-divider';
 /** The live column's folded strip (V254-14). */
 export const FOLDED_LIVE_PX = 56;
 export const LIVE_COLUMN_SELECTOR = 'aside.live-column';
@@ -34,6 +34,14 @@ export function splitMode(viewport: Viewport, hostWidth: number, listPct: number
 export function liveFoldGain(doc: Document): number {
   const column = doc.querySelector(LIVE_COLUMN_SELECTOR);
   return column ? column.getBoundingClientRect().width - FOLDED_LIVE_PX : 0;
+}
+
+/** An Esc the pane must leave alone: a dialog's own, or the one an open hint
+ *  spends closing (neither marks the event; the hint has not re-rendered yet). */
+function isInnerEscape(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target.closest('dialog')) return true;
+  return !!target.closest('sb-hint')?.querySelector('[aria-expanded="true"]');
 }
 
 export interface SplitContext { $implicit: string }
@@ -60,17 +68,21 @@ let nextHeadingId = 0;
 @Component({
   selector: 'sb-split-host',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Button, Drawer, Icon, NgTemplateOutlet],
+  imports: [Button, Drawer, Icon, NgTemplateOutlet, SplitDivider],
   styleUrl: './split-host.component.scss',
   host: {
     '[class.split]': "mode() === 'split'",
     '[class.open]': 'selection().selected() !== null',
     '[style.--split-list]': 'listPct()',
+    '(keydown.escape)': 'onEscape($event)',
   },
   template: `
     <div class="list"><ng-content select="[split-list]" /></div>
     @if (mode() === 'split') {
       @if (selection().selected(); as id) {
+        @if (viewport.finePointer()) {
+          <sb-split-divider [value]="listPct()" [min]="dividerMin()" (valueChange)="onSplit($event)" />
+        }
         <section #pane class="pane" role="region" [attr.aria-labelledby]="headingId">
           <header>
             <h2 [id]="headingId">{{ heading() }}</h2>
@@ -122,27 +134,34 @@ export class SplitHost {
   protected readonly headerTemplate = computed(() => this.header()?.template ?? null);
   protected readonly headingId = `sb-split-heading-${nextHeadingId++}`;
   private readonly pane = viewChild<ElementRef<HTMLElement>>('pane');
-  /** The list's share in split view; V254-13 makes it adjustable. */
-  protected readonly listPct = signal(SPLIT_DEFAULT);
 
-  private readonly viewport = inject(ViewportService);
+  protected readonly viewport = inject(ViewportService);
   private readonly layout = inject(SplitLayoutService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
   private readonly width = signal(typeof window === 'undefined' ? 0 : window.innerWidth);
   private readonly gain = signal(0);
 
-  readonly mode = computed<SplitMode>(() => {
-    const viewport = this.viewport.viewport();
-    const width = this.width() + (viewport === 'lg' ? this.gain() : 0);
-    return splitMode(viewport, width, this.listPct());
-  });
+  /** The list's share: remembered per page on a fine pointer, fixed at 60 on touch (§1.2). */
+  protected readonly listPct = linkedSignal(() =>
+    this.viewport.finePointer() ? readSplit(this.pageKey()) : SPLIT_DEFAULT);
+  private readonly totalWidth = computed(() => this.width() + (this.viewport.viewport() === 'lg' ? this.gain() : 0));
+  /** The divider never takes the list under its 720px floor. */
+  protected readonly dividerMin = computed(() =>
+    Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, Math.ceil((LIST_MIN_PX * 100) / Math.max(1, this.totalWidth())))));
+  private opener: Element | null = null;
+
+  readonly mode = computed<SplitMode>(() => splitMode(this.viewport.viewport(), this.totalWidth(), this.listPct()));
 
   constructor() {
     this.observeWidth();
     effect(() => {
       const fold = this.mode() === 'split' && this.viewport.viewport() === 'lg' && this.selection().selected() !== null;
       untracked(() => (fold ? this.layout.claim(this) : this.layout.release(this)));
+    });
+    effect(() => {
+      const open = this.selection().selected() !== null;
+      untracked(() => { this.opener = open ? (this.opener ?? document.activeElement) : null; });
     });
     this.destroyRef.onDestroy(() => this.layout.release(this));
     // The drawer does this for its own ‹ ›; the pane's are drawn here.
@@ -153,11 +172,28 @@ export class SplitHost {
     });
   }
 
-  /** ✕, the vanished Close, or the drawer's own close: one path. */
+  /** ✕, Esc, the vanished Close, or the drawer's own close: one path. */
   protected close(): void {
+    const opener = this.opener;
+    const split = this.mode() === 'split';
+    this.opener = null;
     this.selection().clear();
     this.layout.release(this);
     this.closed.emit();
+    if (split && opener instanceof HTMLElement && opener.isConnected) opener.focus();
+  }
+
+  protected onSplit(value: number): void {
+    this.listPct.set(value);
+    writeSplit(this.pageKey(), value);
+  }
+
+  /** Split view only: the drawer's dialog owns Escape and its own focus return. */
+  protected onEscape(event: Event): void {
+    if (this.mode() !== 'split' || this.selection().selected() === null || event.defaultPrevented) return;
+    if (isInnerEscape(event.target)) return;
+    event.preventDefault();
+    this.close();
   }
 
   /** The drawer closed itself (✕, Escape, backdrop, swipe); a page-made clear is not reported. */
