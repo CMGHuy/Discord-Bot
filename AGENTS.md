@@ -192,7 +192,7 @@ Read the `docs/claude/` file:
 
 - `architecture.md`: changing `swingbot/core`, plan engine, scan pipeline or the bear-regime shadow (v239, `BEAR_REGIME_MODE`; never a gate).
 - `known-traps.md`: data caching (every provider call goes through `core/marketdata/shared/`), scan output, embeds, the 2% stop
-  cap/clamp, the liquidity floor, production `.env` (never `sed -i`).
+  cap/clamp, the liquidity floor, production `.env` (never `sed -i`), the v245 analysis prefix cache (`ANALYSIS_CACHE`).
 - `backtest-methodology.md`: running or interpreting a backtest, grid or
   validation. `edge-priorities.md`: choosing strategy work.
 - `document-conventions.md`: authoring a spec or plan.

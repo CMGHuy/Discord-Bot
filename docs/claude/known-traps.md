@@ -675,3 +675,42 @@ change, never a fixture to refresh.
 - **A pass licenses neither knob.** `MARKET_ENTRY_NEXT_OPEN` changes every
   market plan's fill and needs its own non-inferiority pre-registration
   (next-open vs close fill) before the partner flips both.
+
+## Analysis prefix cache (v245): exact, and rollback by off only before growth
+
+`ANALYSIS_CACHE` (`off` | `on`, hot-reloaded; production `on` since
+2026-12-04) caches, per ticker, work that is a pure function of the
+frame minus its last bar: the units in
+`swingbot/core/scanning/structure.py:PREFIX_UNITS` (the trendline pair
+search per side, and any unit the v245 profile added). Alerts are
+byte-identical to `off`, pinned by the `_scan_one` golden
+`tests/fixtures/scanning/v245_scan_one_golden.json`. A golden that moves is
+a behaviour change, never a fixture to refresh.
+
+- **Never cached.** Anything reading the last row, the forming bar, `now`
+  or `current_price`: `_apply_pullback_dryup`, `_band_live`, floor pivots,
+  rolling S/R, indicator series, `_cluster_levels`, scenarios, confluence,
+  confidence, requirements. A new cached unit must be a pure function of
+  `frame.iloc[:m]` under `prefix_fingerprint(frame, m)`, frozen (tuples),
+  and named per horizon if it depends on one.
+- **One code path.** Each refactored function takes an optional prefix
+  result and builds it itself when given none. Replay (`scan_replay.py`)
+  and the outlook (`outlook_run.py`) pass no cache, so they never see it.
+- **Clearing.** Every config-changing SIGHUP clears the whole cache
+  (`structure.apply_config_change`); a moved fingerprint is a rebuild,
+  never a stale hit. A build or keying failure logs
+  `analysis cache: building|keying <unit> failed for <ticker>` at WARNING
+  and computes that ticker uncached for the scan.
+- **Telemetry.** `scan_telemetry` rows carry `cache_mode`, `cache_hits`,
+  `cache_misses`, `cache_evictions`, `cache_entries`, `rss_mb` and
+  `phases_s.analysis_prefix`; `scripts/perf/analysis_phase_report.py`
+  turns them into seconds per ticker.
+- **Rollback.** Before any watchlist growth, `ANALYSIS_CACHE=off` alone is
+  a full rollback (same alerts, ~3.2 s per ticker). After growth, `off`
+  must come with shrinking the watchlist to the last size whose scan p90
+  was under 300 s without the cache (92 tickers in 2026-11), or scans run
+  back to back past the interval. The removed tickers' open trades stay
+  monitored.
+- **Shadow mode** (`shadow`, comparing a third of the watchlist uncached
+  into `logs/analysis_cache_shadow.jsonl`) exists until V245-17 removes it;
+  a stale `shadow` in `.env` then reads as `off` with a warning.
