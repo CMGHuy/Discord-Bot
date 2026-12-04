@@ -9,6 +9,14 @@
 **Brief:** `.superpowers/briefs/2026-11-23-v245-exact-analysis-cache.md` (code context, line numbers as of eec00b44; gitignored)
 **Gates:** V245-6 is a **stop gate** (exit criterion). V245-15 waits **5 trading days** of shadow with zero diffs. V245-17 waits **10 trading days** of `on` with no incident.
 
+## Handoff
+
+2026-12-04: V245-1..15 done; soak verdict PASS (0 diffs). V245-16 steps 1-3,
+6 and 7 done (`SWITCH_AT=2026-12-04T09:14:24Z`). Open: steps 4-5 (after the
+2026-12-04 close, 21:00 UTC: `analysis_phase_report.py --since <SWITCH_AT>`,
+then `### Phase C` in the spec's `## Results`). V245-17 starts no earlier
+than 2026-12-18, then `/close-out`.
+
 ## Goal
 
 The live scan no longer fits its own interval. On production (92 tickers,
