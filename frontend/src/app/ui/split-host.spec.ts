@@ -280,16 +280,28 @@ describe('sb-split-host (spec v254 §1.1, §1.2, §1.4)', () => {
     expect(share()).toBe('40');
   });
 
-  it('splits at 70 when only that fits the floor, and takes the drawer when even 70 cannot', () => {
-    localStorage.setItem('sb.split.test', '40');
+  it.each([null, '40'])('takes the drawer at 1199 and splits at 60 from 1200 (saved share: %s)', (saved) => {
+    if (saved !== null) localStorage.setItem('sb.split.test', saved);
+    mount('xl', true);
+    resize(1199);
+    open('a');
+    expect(q('section.pane')).toBeNull();
+    expect(q<HTMLDialogElement>('sb-drawer dialog')!.open).toBe(true);
+    resize(1200);
+    const divider = q('sb-split-divider')!;
+    expect([divider.getAttribute('aria-valuenow'), divider.getAttribute('aria-valuemin')]).toEqual(['60', '60']);
+    expect(localStorage.getItem('sb.split.test')).toBe(saved);
+  });
+
+  it('leaves a share saved above the default alone, down to where it stops fitting', () => {
+    localStorage.setItem('sb.split.test', '70');
     mount('xl', true);
     resize(1029);
     open('a');
-    expect(q('sb-split-divider')!.getAttribute('aria-valuenow')).toBe('70');
+    const divider = q('sb-split-divider')!;
+    expect([divider.getAttribute('aria-valuenow'), divider.getAttribute('aria-valuemin')]).toEqual(['70', '70']);
     resize(1028);
     expect(q('section.pane')).toBeNull();
-    expect(q<HTMLDialogElement>('sb-drawer dialog')!.open).toBe(true);
-    expect(localStorage.getItem('sb.split.test')).toBe('40');
   });
 
   it('holds the mode and the lifted share across the live column fold', () => {

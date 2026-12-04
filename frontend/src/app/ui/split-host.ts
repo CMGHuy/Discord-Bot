@@ -149,10 +149,12 @@ export class SplitHost {
   /** The divider never takes the list under its 720px floor. */
   protected readonly dividerMin = computed(() =>
     Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, Math.ceil((LIST_MIN_PX * 100) / Math.max(1, this.totalWidth())))));
-  /** The share in use: on a fine pointer a smaller saved one is lifted to that floor, and kept as saved.
-   *  It follows the width alone, never the mode, so the two cannot chase each other. */
-  protected readonly share = computed(() =>
-    this.viewport.finePointer() ? Math.max(this.listPct(), this.dividerMin()) : this.listPct());
+  /** The share in use: a saved one under the default is lifted towards that floor, never past the
+   *  default, and kept as saved. It follows the width, never the mode, so the two cannot chase each other. */
+  protected readonly share = computed(() => {
+    const saved = this.listPct();
+    return saved >= SPLIT_DEFAULT ? saved : Math.max(saved, Math.min(this.dividerMin(), SPLIT_DEFAULT));
+  });
   private opener: Element | null = null;
 
   readonly mode = computed<SplitMode>(() => splitMode(this.viewport.viewport(), this.totalWidth(), this.share()));
