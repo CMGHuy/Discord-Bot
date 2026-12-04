@@ -7,6 +7,7 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   output,
   signal,
 } from '@angular/core';
@@ -586,9 +587,14 @@ export class DataTable<T> {
     const id = selection?.selected() ?? null;
     return id === null || selection!.vanished() ? null : `row-${id}`;
   });
-  protected readonly detailHeading = computed(() => {
-    const row = this.rowFor(this.detailSelection().selected());
-    return row === null ? '' : this.rowLabel(row);
+  /** The open row's name; a vanished row keeps it, so the drawer or pane stays named. */
+  protected readonly detailHeading = linkedSignal<{ id: string | null; label: string }, string>({
+    source: () => {
+      const id = this.detailSelection().selected();
+      const row = this.rowFor(id);
+      return { id, label: row === null ? '' : this.rowLabel(row) };
+    },
+    computation: ({ id, label }, previous) => label || (previous?.source.id === id ? previous.value : ''),
   });
   /** Names the remembered divider position (V254-13). */
   protected readonly detailKey = computed(() => `table.${this.clientPaging() ?? 'rows'}`);
@@ -618,6 +624,12 @@ export class DataTable<T> {
     const step = GRID_STEP[event.key];
     if (selection === null || step === undefined || event.target !== event.currentTarget) return;
     event.preventDefault();
+    this.stepSelection(selection, step);
+    this.revealRow(event.currentTarget as HTMLTableElement, selection.selected());
+  }
+
+  /** One key step; with nothing selected, ↓ takes the first row and ↑ the last. */
+  private stepSelection(selection: SelectionModel, step: 1 | -1): void {
     if (selection.selected() === null) {
       const ids = selection.ids();
       const first = step > 0 ? ids[0] : ids[ids.length - 1];
@@ -627,6 +639,12 @@ export class DataTable<T> {
     } else {
       selection.prev();
     }
+  }
+
+  /** `aria-activedescendant` scrolls nothing: bring a key-selected row into view. */
+  private revealRow(table: HTMLTableElement, id: string | null): void {
+    const row = Array.from(table.tBodies[0]?.rows ?? []).find((candidate) => candidate.id === `row-${id}`);
+    row?.scrollIntoView?.({ block: 'nearest' });
   }
 
   /** Explicit references keep inert rich cell content in the button's name. */

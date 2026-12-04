@@ -1525,6 +1525,7 @@ describe('DataTable row detail at every width (spec v254 §1.2-§1.4)', () => {
     detect();
     expect(drawerOpen()).toBe(true);
     expect(q('sb-drawer.row-drawer .vanished')!.textContent).toContain('This item is no longer in the list');
+    expect(q('sb-drawer.row-drawer h2')!.textContent!.trim()).toBe('MSFT');
     host.rows.set(ROWS);
     detect();
     expect(q('sb-drawer.row-drawer .detail-text')!.textContent).toBe('MSFT detail');
@@ -1553,6 +1554,22 @@ describe('DataTable row detail at every width (spec v254 §1.2-§1.4)', () => {
     expect(selection.selected()).toBe('a');
     expect(q('sb-drawer')).toBeNull();
     expect(q('sb-split-host')).toBeNull();
+  });
+
+  it('scrolls the row a key selects into view, and leaves a clicked one where it is', () => {
+    pageSelection(mount('md'));
+    const scrolled: [string, unknown][] = [];
+    for (const index of [0, 1, 2]) {
+      const row = rowEl(index);
+      row.scrollIntoView = (options) => { scrolled.push([row.id, options]); };
+    }
+    rowEl(2).click();
+    detect();
+    expect(scrolled).toEqual([]);
+    key('ArrowUp');
+    key('ArrowUp');
+    key('ArrowDown');
+    expect(scrolled).toEqual(['row-b', 'row-a', 'row-b'].map((id) => [id, { block: 'nearest' }]));
   });
 
   it('starts from the last row on ↑ and ignores arrows from a control inside a row', () => {
