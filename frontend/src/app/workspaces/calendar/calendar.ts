@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { CalendarDay, CalendarTrade, CalendarWeekday } from '../../api/models';
@@ -16,7 +16,9 @@ import { PnlBasis } from '../../ui/pnl-basis';
 import { Spinner } from '../../ui/spinner';
 import { Viewport, ViewportService } from '../../ui/breakpoints';
 import { ABSENT, dateTime, money, rMultiple } from '../../ui/format';
-import { ControlRow, Drawer, Panel } from '../../ui/layout';
+import { ControlRow, Panel } from '../../ui/layout';
+import { SelectionModel } from '../../ui/selection';
+import { SplitDetail, SplitHost } from '../../ui/split-host';
 import { isInline } from '../../ui/priority';
 import { Select } from '../../ui/form-controls';
 import { Page } from '../../ui/page';
@@ -40,7 +42,7 @@ const SIGNED_METRICS: ReadonlySet<CalendarMetric> = new Set<CalendarMetric>(['r'
   selector: 'sb-calendar',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    Button, ControlRow, Drawer, ExcursionEstimate, Field, LegName, Panel, Page, RouterLink, Segmented, Select, StatStrip, StatTile, Async,
+    Button, ControlRow, SplitHost, SplitDetail, ExcursionEstimate, Field, LegName, Panel, Page, RouterLink, Segmented, Select, StatStrip, StatTile, Async,
     IncompleteNote, MarketValue, NgTemplateOutlet, PnlBasis, Spinner,
   ],
   // v54 D1: "how am I doing this month?" -- hero totals, room to breathe --
@@ -164,8 +166,10 @@ const SIGNED_METRICS: ReadonlySet<CalendarMetric> = new Set<CalendarMetric>(['r'
         }
       </div>
 
+      <sb-split-host page-primary class="calendar-split" pageKey="calendar" [selection]="selection"
+                     [heading]="store.selectedDay() ?? ''">
       <sb-async
-        page-primary
+        split-list
         [loading]="async().loading"
         [error]="async().error"
         [empty]="async().empty"
@@ -259,6 +263,90 @@ const SIGNED_METRICS: ReadonlySet<CalendarMetric> = new Set<CalendarMetric>(['r'
       </sb-panel>
       </sb-async>
 
+      <!-- v165 D6: the quick preview; the page is the full day. v254 §1.3:
+           sheet, drawer to 1439px, split pane from 1440. -->
+      <ng-template sbSplitDetail let-day>
+        <a class="open-day" [routerLink]="['/calendar', day]" [queryParams]="dayLinkParams()">Open full day →</a>
+        <!-- A failed day request is an empty day by design (calendar.store.ts),
+             so there is no error to show; Retry re-selects the day. -->
+        <sb-async shape="panel" [size]="{ rows: 6 }" [loading]="store.dayLoading()" [error]="null" [empty]="false"
+                  emptyReason="measured-zero" emptyTitle="No closed trades on this day" (retry)="store.selectDay(day)">
+          @if (store.dayDetail() === null || store.dayDetail()!.trades.length === 0) {
+            <p class="day-empty">No closed trades on this day under the current filter.</p>
+          } @else if (store.dayDetail(); as detail) {
+            <p class="day-caption">{{ paperCaption }}</p>
+            @if ((detail.fx_missing_count ?? 0) > 0) {
+              <p class="fx-caveat" role="note">{{ fxText(detail.fx_missing_count!) }}</p>
+            }
+            <div class="day-summary">
+              <sb-stat-tile label="Total" [value]="rLabel(detail.total_r)" [sample]="detail.trade_count" />
+              <sb-stat-tile label="Total P&L" [value]="ccyLabel(detail.total_ccy)" [sample]="detail.trade_count" [tone]="toneOf(detail.total_ccy)" />
+              <sb-stat-tile label="Win rate" [value]="winRateLabel(detail.win_rate)" [sample]="detail.trade_count" />
+              <sb-stat-tile label="Winners" [value]="detail.winners.toString()" [sample]="detail.trade_count" tone="pos" />
+              <sb-stat-tile label="Losers" [value]="detail.losers.toString()" [sample]="detail.trade_count" tone="neg" />
+              <sb-stat-tile label="Average trade" [value]="rLabel(detail.avg_trade_r)" [sample]="detail.trade_count" />
+              <sb-stat-tile label="Worst drawdown" [value]="rLabel(detail.worst_drawdown_r)" [sample]="detail.trade_count" tone="neg" />
+            </div>
+            @if (hasLegs(detail.trades)) {
+              <p class="day-sample-note">{{ legsNote(detail.trade_count) }}</p>
+            }
+            <div class="day-leaders">
+              <section class="contributors">
+                <h3>Contributors</h3>
+                @if (detail.contributors.length) {
+                  @for (row of detail.contributors; track $index) {
+                    <p class="leader pos"><span class="who">{{ row.ticker }}</span><span class="amt">{{ leaderLabel(row) }}</span></p>
+                  }
+                } @else { <p>Nothing gained today.</p> }
+              </section>
+              <section class="detractors">
+                <h3>Detractors</h3>
+                @if (detail.detractors.length) {
+                  @for (row of detail.detractors; track $index) {
+                    <p class="leader neg"><span class="who">{{ row.ticker }}</span><span class="amt">{{ leaderLabel(row) }}</span></p>
+                  }
+                } @else { <p>Nothing lost money today.</p> }
+              </section>
+            </div>
+            @for (trade of detail.trades; track trade.trade_id + ':' + trade.leg_index) {
+              <article class="day-row">
+                <header>
+                  <strong>{{ trade.ticker }}</strong>
+                  <a class="trade-id" [routerLink]="['/trades', trade.plan_id ?? trade.trade_id]"
+                     (click)="store.closeDay()">{{ shortTradeId(trade) }}</a>
+                  <span class="meta">{{ trade.strategy }} · {{ trade.horizon }}</span>
+                  <span class="amount" [class.pos]="(trade.pnl_amount ?? 0) >= 0"
+                        [class.neg]="(trade.pnl_amount ?? 0) < 0">
+                    {{ tradeValue(trade) }}
+                  </span>
+                </header>
+                <p class="meta">Opened {{ dateTime(trade.opened_at) }} · Closed {{ dateTime(trade.closed_at) }}</p>
+                <p class="meta">
+                  @if (legLabel(trade); as leg) {
+                    <span class="leg"><sb-leg-name [label]="leg" [help]="legHelp(trade)" /></span> ·
+                  }
+                  {{ trade.outcome }} · {{ rLabel(trade.r_multiple) }}
+                  @if (trade.mfe_r !== null) { · MFE {{ rLabel(trade.mfe_r) }} }
+                  @if (trade.mae_r !== null) { · MAE {{ rLabel(trade.mae_r) }} }
+                  @if (excursionEstimate(trade)) { <sb-excursion-est class="est-marker" /> }
+                </p>
+                @if (trade.auto_lesson; as lesson) {
+                  <p class="lesson">{{ lesson }}</p>
+                }
+                @if (trade.tags.length) {
+                  <p class="tags">
+                    @for (tag of trade.tags; track tag) {
+                      <span class="tag">{{ tag }}</span>
+                    }
+                  </p>
+                }
+              </article>
+            }
+          }
+        </sb-async>
+      </ng-template>
+      </sb-split-host>
+
     <!-- All-time, not this-month: deliberately outside the sb-async above
          so a THIS MONTH empty state cannot hide it (see the head-status
          comment). Degrades safely via weekdays()'s own [] default before
@@ -301,93 +389,6 @@ const SIGNED_METRICS: ReadonlySet<CalendarMetric> = new Set<CalendarMetric>(['r'
           </table>
         </sb-panel>
       </div>
-
-    <sb-drawer
-      [open]="store.selectedDay() !== null"
-      [heading]="store.selectedDay() ?? ''"
-      (closed)="store.closeDay()"
-    >
-      @if (store.selectedDay(); as day) {
-        <!-- v165 D6: the drawer is the quick preview; the page is the full day. -->
-        <a class="open-day" [routerLink]="['/calendar', day]" [queryParams]="dayLinkParams()">Open full day →</a>
-      }
-      @if (store.dayLoading()) {
-        <p class="day-loading">Loading...</p>
-      } @else if (store.dayDetail() === null) {
-        <p class="day-empty">No closed trades on this day under the current filter.</p>
-      } @else if (store.dayDetail()!.trades.length === 0) {
-        <p class="day-empty">No closed trades on this day under the current filter.</p>
-      } @else if (store.dayDetail(); as detail) {
-        <p class="day-caption">{{ paperCaption }}</p>
-        @if ((detail.fx_missing_count ?? 0) > 0) {
-          <p class="fx-caveat" role="note">{{ fxText(detail.fx_missing_count!) }}</p>
-        }
-        <div class="day-summary">
-          <sb-stat-tile label="Total" [value]="rLabel(detail.total_r)" [sample]="detail.trade_count" />
-          <sb-stat-tile label="Total P&L" [value]="ccyLabel(detail.total_ccy)" [sample]="detail.trade_count" [tone]="toneOf(detail.total_ccy)" />
-          <sb-stat-tile label="Win rate" [value]="winRateLabel(detail.win_rate)" [sample]="detail.trade_count" />
-          <sb-stat-tile label="Winners" [value]="detail.winners.toString()" [sample]="detail.trade_count" tone="pos" />
-          <sb-stat-tile label="Losers" [value]="detail.losers.toString()" [sample]="detail.trade_count" tone="neg" />
-          <sb-stat-tile label="Average trade" [value]="rLabel(detail.avg_trade_r)" [sample]="detail.trade_count" />
-          <sb-stat-tile label="Worst drawdown" [value]="rLabel(detail.worst_drawdown_r)" [sample]="detail.trade_count" tone="neg" />
-        </div>
-        @if (hasLegs(detail.trades)) {
-          <p class="day-sample-note">{{ legsNote(detail.trade_count) }}</p>
-        }
-        <div class="day-leaders">
-          <section class="contributors">
-            <h3>Contributors</h3>
-            @if (detail.contributors.length) {
-              @for (row of detail.contributors; track $index) {
-                <p class="leader pos"><span class="who">{{ row.ticker }}</span><span class="amt">{{ leaderLabel(row) }}</span></p>
-              }
-            } @else { <p>Nothing gained today.</p> }
-          </section>
-          <section class="detractors">
-            <h3>Detractors</h3>
-            @if (detail.detractors.length) {
-              @for (row of detail.detractors; track $index) {
-                <p class="leader neg"><span class="who">{{ row.ticker }}</span><span class="amt">{{ leaderLabel(row) }}</span></p>
-              }
-            } @else { <p>Nothing lost money today.</p> }
-          </section>
-        </div>
-        @for (trade of detail.trades; track trade.trade_id + ':' + trade.leg_index) {
-          <article class="day-row">
-            <header>
-              <strong>{{ trade.ticker }}</strong>
-              <a class="trade-id" [routerLink]="['/trades', trade.plan_id ?? trade.trade_id]"
-                 (click)="store.closeDay()">{{ shortTradeId(trade) }}</a>
-              <span class="meta">{{ trade.strategy }} · {{ trade.horizon }}</span>
-              <span class="amount" [class.pos]="(trade.pnl_amount ?? 0) >= 0"
-                    [class.neg]="(trade.pnl_amount ?? 0) < 0">
-                {{ tradeValue(trade) }}
-              </span>
-            </header>
-            <p class="meta">Opened {{ dateTime(trade.opened_at) }} · Closed {{ dateTime(trade.closed_at) }}</p>
-            <p class="meta">
-              @if (legLabel(trade); as leg) {
-                <span class="leg"><sb-leg-name [label]="leg" [help]="legHelp(trade)" /></span> ·
-              }
-              {{ trade.outcome }} · {{ rLabel(trade.r_multiple) }}
-              @if (trade.mfe_r !== null) { · MFE {{ rLabel(trade.mfe_r) }} }
-              @if (trade.mae_r !== null) { · MAE {{ rLabel(trade.mae_r) }} }
-              @if (excursionEstimate(trade)) { <sb-excursion-est class="est-marker" /> }
-            </p>
-            @if (trade.auto_lesson; as lesson) {
-              <p class="lesson">{{ lesson }}</p>
-            }
-            @if (trade.tags.length) {
-              <p class="tags">
-                @for (tag of trade.tags; track tag) {
-                  <span class="tag">{{ tag }}</span>
-                }
-              </p>
-            }
-          </article>
-        }
-      }
-    </sb-drawer>
     </sb-page>
   `,
   styleUrl: './calendar.component.scss',
@@ -468,6 +469,27 @@ export class Calendar {
   protected readonly weeks = computed<GridCell[][]>(() =>
     monthMatrix(this.store.month()),
   );
+
+  /** The days a cell opens (in the month, a weekday, not after today): what ‹ › steps through. */
+  private readonly dayIds = computed(() => this.weeks().flat()
+    .filter((cell) => cell.inMonth && !cell.weekend && cell.date <= this.today)
+    .map((cell) => cell.date));
+  /** The open day for sb-split-host. The store owns it: a month or filter change clears it. */
+  protected readonly selection = new SelectionModel(this.dayIds);
+  private readonly dayFromStore = effect(() => {
+    const day = this.store.selectedDay();
+    untracked(() => (day === null ? this.selection.clear() : this.selection.select(day)));
+  });
+  /** ‹ ›, ✕ and Esc in the host write back. The store is read untracked, so
+   *  only a selection change runs this. */
+  private readonly dayToStore = effect(() => {
+    const day = this.selection.selected();
+    untracked(() => {
+      if (day === this.store.selectedDay()) return;
+      if (day === null) this.store.closeDay();
+      else this.store.selectDay(day);
+    });
+  });
 
   /** Net this month's tone (v179): by sign for R and money; neutral for a
    *  trade count or a win rate -- the old metric card's `pnl` tone used to paint
