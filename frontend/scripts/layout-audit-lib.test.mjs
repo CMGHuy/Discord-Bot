@@ -618,11 +618,15 @@ test('the audit page code probes open states and measures the fold', () => {
   for (const name of ['OPEN_PROBES', 'openVerdict', 'TARGET_SELECTORS', 'detailOpen', 'folded']) assert.match(src, new RegExp(name));
 });
 
-test('the tap-driven checks run with the transient toasts hidden, after the frozen measure and shot', () => {
+test('only the dock check runs with the transient toasts hidden, and they come back after it', () => {
   assert.equal(TOASTS_OFF_CSS, 'sb-toast-host { display: none !important; }');
   const src = readFileSync(join(HERE, 'layout-audit.mjs'), 'utf8');
   const frozen = src.slice(src.indexOf('async function auditFrozen'), src.indexOf('async function auditMid'));
-  const at = (text) => frozen.indexOf(text);
-  assert.ok(at('addStyleTag({ content: TOASTS_OFF_CSS })') > at('await screenshot('));
-  assert.ok(at('addStyleTag({ content: TOASTS_OFF_CSS })') < at('await auditHints('));
+  const at = (text) => {
+    assert.ok(frozen.includes(text), text);
+    return frozen.indexOf(text);
+  };
+  const order = ['await screenshot(', 'await auditHints(', 'await auditRailLabels(', 'addStyleTag({ content: TOASTS_OFF_CSS })',
+    'await auditDock(', 'el.remove()', 'await auditProfileMenu(', 'await auditOpen('].map(at);
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
 });

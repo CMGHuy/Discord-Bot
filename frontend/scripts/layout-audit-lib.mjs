@@ -111,9 +111,8 @@ export const OPEN_PROBES = Object.freeze({
   ]),
 });
 
-/** Injected before the tap-driven checks (hint, dock, profile-menu, open): v254 puts phone toasts
- *  at the top, over the account avatar and the live strip, and which ones show depends on what the
- *  instance just announced. The frozen measure and its screenshot still include them. */
+/** Injected around the dock check only: v254 phone toasts start just below the top bar, over the
+ *  live strip that check taps, and which ones show depends on what the instance just announced. */
 export const TOASTS_OFF_CSS = 'sb-toast-host { display: none !important; }';
 
 /** What shows once each open state opened. */

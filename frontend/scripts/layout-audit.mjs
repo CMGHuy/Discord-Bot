@@ -34,8 +34,8 @@
  *   open       (--open detail,dialog) each OPEN_PROBES route opens a row detail or the gallery
  *              confirm and is judged for sideways scroll, 44px targets and, from 1024px, the live
  *              column's fold (spec v254 Tests). Never allowed.
- * The tap-driven checks (hint, rail-label, dock, profile-menu, open) run with sb-toast-host hidden:
- * the frozen measure and its screenshot include any toasts.
+ * The dock check alone runs with sb-toast-host hidden (phone toasts cover the live strip it taps);
+ * every other check, the frozen measure and its screenshot include any toasts.
  * The default run freezes animations at their end state (finite ones finished, infinite ones
  * cancelled) before measuring. --mid-transition enters every route in-app from transitionFrom(route),
  * pauses the ::view-transition-* animations at MID_TRANSITION_FRACTION of their end time, re-measures
@@ -725,10 +725,11 @@ async function auditFrozen(page, route, width, opts, limits) {
   const frozen = await page.evaluate(freezeAnimations, freezeAction.toString());
   const raw = await page.evaluate(auditPage, { ...limits, hiddenSrc: isVisuallyHidden.toString(), geometrySrc: vcenterGeometry.toString() });
   await screenshot(page, join(opts.out, `${slug(route)}@${width}${themeSuffix(opts.theme)}.png`), width);
-  await page.addStyleTag({ content: TOASTS_OFF_CSS });
   const hints = await auditHints(page, width);
   const rails = await auditRailLabels(page, width);
+  const mask = await page.addStyleTag({ content: TOASTS_OFF_CSS });
   const docks = await auditDock(page, width);
+  await mask.evaluate((el) => el.remove());
   const menus = width <= PROFILE_MENU_MAX_WIDTH && route === ROUTES[0] ? await auditProfileMenu(page, width, opts) : [];
   const opens = opts.open.length ? await auditOpen(page, route, width, opts) : [];
   const found = [...raw, ...hints, ...rails, ...docks, ...menus, ...opens];
