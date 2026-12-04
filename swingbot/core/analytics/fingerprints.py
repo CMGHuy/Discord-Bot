@@ -115,6 +115,11 @@ SELECT count(*), md5(coalesce(string_agg((to_jsonb(s) - 'updated_at')::text, '|'
   FROM equity_samples s WHERE s.source = ANY(:sources)
 """)
 
+_TRADES_TABLE = sa.text("""
+SELECT count(*), md5(coalesce(string_agg(t.id::text || ':' || t.xmin::text, '|' ORDER BY t.id), ''))
+  FROM trades t
+""")
+
 
 def prebuilt_on() -> bool:
     """The ADMIN_PREBUILT_VIEWS switch, read at call time (hot reload)."""
@@ -255,3 +260,12 @@ def equity_samples_fp(sources: tuple[str, ...], *, conn=None) -> str:
     """Count and content hash of the equity samples from ``sources`` (V250-18)."""
     n, h = _execute(_EQUITY_SAMPLES, {"sources": list(sources)}, conn)
     return f"{n}:{h}"
+
+
+def trades_table_token(*, conn=None) -> str:
+    """Every trades row's id and row version, open rows included (v250 V250-22): any committed
+    insert, update or delete moves it, a requote too. Wider than ``read_all()["trades"]``, which
+    covers what views read: this vouches for a whole loaded copy of the table, which
+    `prebuilt_views` shares between builds."""
+    count, digest = _execute(_TRADES_TABLE, {}, conn)
+    return f"{count}:{digest}"

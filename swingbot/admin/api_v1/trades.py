@@ -824,6 +824,68 @@ def _attach_follow_scores(rows: list[dict], plans: list[dict]) -> None:
             row["follow_score"] = by_id[row["id"]]
 
 
+def _join(plans: list[dict], trades: list[dict]) -> tuple[list[tuple[dict, dict | None]], list[dict]]:
+    """build_rows' join: each plan with its trade (the last trade naming it), then the trades no
+    plan claimed -- legacy v1, or an orphan whose plan is gone. Shared with `lifecycle_marks`
+    (v250 V250-21), so the Dashboard's counts and the Closed table walk the same rows."""
+    by_plan_id: dict[str, dict] = {}
+    for t in trades:
+        pid = t.get("plan_id")
+        if pid:
+            by_plan_id[pid] = t
+    # Structural: a trade cannot be emitted twice because it is only
+    # reached when its plan_id matched nothing above.
+    claimed = {p.get("plan_id") for p in plans}
+    unclaimed = [t for t in trades if not t.get("plan_id") or t.get("plan_id") not in claimed]
+    return [(p, by_plan_id.get(p.get("plan_id"))) for p in plans], unclaimed
+
+
+def _plan_mark(plan: dict, trade: dict | None) -> dict:
+    """`_row_from_plan`'s status, closed_at and today, without building the row."""
+    status = plan.get("status")
+    closed_at = (trade or {}).get("closed_at")
+    if not trade and status in _UNFILLED_TERMINAL:
+        closed_at = _terminal_at(plan, None)
+    return {"status": status, "closed_at": closed_at,
+            "today": _in_today_scope(status, _terminal_at(plan, trade))}
+
+
+def _leg_mark(plan: dict, trade: dict, leg: dict, leg_index: int) -> dict:
+    """`_row_from_leg`'s status, closed_at and today."""
+    closed_at = _leg_closed_at(plan, trade, leg, leg_index)
+    return {"status": "CLOSED", "closed_at": closed_at, "today": _in_today_scope("CLOSED", closed_at)}
+
+
+def _plan_marks(plan: dict, trade: dict | None) -> list[dict]:
+    """`_expand_plan_row`'s rows as marks: one per realized leg, plus the remainder while the plan
+    is not CLOSED; a plan that never scaled out is its one row."""
+    legs = plan.get("legs_realized") or []
+    if not legs:
+        return [_plan_mark(plan, trade)]
+    t = trade or {}
+    marks = [_leg_mark(plan, t, leg, i) for i, leg in enumerate(legs)]
+    if plan.get("status") != "CLOSED":
+        marks.append(_plan_mark(plan, trade))
+    return marks
+
+
+def _trade_mark(t: dict) -> dict:
+    """`_row_from_trade`'s status, closed_at and today."""
+    status = _LEGACY_STATUS.get(t.get("status"), "CLOSED")
+    return {"status": status, "closed_at": t.get("closed_at"),
+            "today": _in_today_scope(status, t.get("closed_at"))}
+
+
+def lifecycle_marks(trades: list[dict]) -> list[dict]:
+    """Each ``build_rows(trades)`` row's ``status``, ``closed_at`` and ``today``, in its order,
+    without building the rows (v250 V250-21): the Dashboard's lifecycle strips read only these.
+    Same join and same helpers as the rows; tests/admin_perf/test_lifecycle_marks.py pins the
+    two equal on every row shape. Reads the plans only: no journal, no follow scores."""
+    pairs, unclaimed = _join(PlanStore().records(), trades)
+    marks = [mark for plan, trade in pairs for mark in _plan_marks(plan, trade)]
+    return marks + [_trade_mark(t) for t in unclaimed]
+
+
 def build_rows(trades: list[dict] | None = None) -> list[dict]:
     """The join. Every row the collection can return, unfiltered.
 
@@ -836,25 +898,12 @@ def build_rows(trades: list[dict] | None = None) -> list[dict]:
         trades = TradeLog().get_trades(status=None, limit=None, sort_by="opened_at") or []
     noted = _noted_ids()
 
-    by_plan_id: dict[str, dict] = {}
-    for t in trades:
-        pid = t.get("plan_id")
-        if pid:
-            by_plan_id[pid] = t
-
+    pairs, unclaimed = _join(plans, trades)
     rows = []
-    for p in plans:
-        rows.extend(_expand_plan_row(p, by_plan_id.get(p.get("plan_id")), noted))
+    for plan, trade in pairs:
+        rows.extend(_expand_plan_row(plan, trade, noted))
     _attach_follow_scores(rows, plans)
-
-    # Anything no plan claimed. Structural: a trade cannot be emitted twice
-    # because it is only reached when its plan_id matched nothing above.
-    claimed = {p.get("plan_id") for p in plans}
-    rows += [
-        _row_from_trade(t, noted)
-        for t in trades
-        if not t.get("plan_id") or t.get("plan_id") not in claimed
-    ]
+    rows += [_row_from_trade(t, noted) for t in unclaimed]
     return rows
 
 

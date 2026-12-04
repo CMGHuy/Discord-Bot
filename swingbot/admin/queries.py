@@ -59,6 +59,21 @@ def _ranked_plan_rows(plans: list) -> list[dict]:
     return [dict(plan_to_dict(p), follow_score=follow_score(p)) for p in ranked]
 
 
+def plan_counts(plans: list) -> dict:
+    """The lifecycle strip's per-status plan counts over ``plans``: PENDING/ACTIVE/PARTIAL
+    all-time, CLOSED/CANCELLED only when their last ``status_history`` stamp is today in Berlin.
+    ``_plan_rows`` and the Dashboard (v250 V250-20) share it, so the Dashboard counts without
+    ranking or serialising a single plan."""
+    counts = {s: 0 for s in _ALL_PLAN_STATUSES}
+    for p in plans:
+        if p.status in (PlanStatus.CLOSED, PlanStatus.CANCELLED):
+            last_at = p.status_history[-1]["at"] if p.status_history else None
+            if not _is_today_berlin(last_at):
+                continue  # only today's closes/cancels count toward the strip
+        counts[p.status] = counts.get(p.status, 0) + 1
+    return counts
+
+
 def _plan_rows(status: str | None = None, level: int | None = None,
                badge: str | None = None, ticker: str | None = None) -> dict:
     """Shared by the Plans board page (this task) and /api/plans (api.py
@@ -66,13 +81,7 @@ def _plan_rows(status: str | None = None, level: int | None = None,
     always computed from the UNFILTERED set (Task C15 refines this
     further to scope CLOSED/CANCELLED counts to "today")."""
     all_plans = PlanStore().all()
-    counts = {s: 0 for s in _ALL_PLAN_STATUSES}
-    for p in all_plans:
-        if p.status in (PlanStatus.CLOSED, PlanStatus.CANCELLED):
-            last_at = p.status_history[-1]["at"] if p.status_history else None
-            if not _is_today_berlin(last_at):
-                continue  # only today's closes/cancels count toward the strip
-        counts[p.status] = counts.get(p.status, 0) + 1
+    counts = plan_counts(all_plans)
 
     rows = _ranked_plan_rows(all_plans)
     if status:

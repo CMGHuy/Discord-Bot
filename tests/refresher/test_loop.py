@@ -141,6 +141,7 @@ def test_heartbeat_key_matches_the_contract():
 
 
 def test_main_runs_the_loop_with_a_stop_event(monkeypatch):
+    monkeypatch.setattr(entry.prebuilt_views, "share_trades_across_builds", lambda on=True: None)
     got = []
     monkeypatch.setattr(entry.loop, "run_forever", got.append)
     assert entry.main() == 0 and isinstance(got[0], threading.Event)

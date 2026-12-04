@@ -4,6 +4,7 @@ import signal
 import threading
 
 from swingbot import config
+from swingbot.core.analytics import prebuilt_views
 from swingbot.refresher import loop, snapshot_job
 
 
@@ -15,6 +16,7 @@ def main() -> int:
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     if hasattr(signal, "SIGHUP"):
         signal.signal(signal.SIGHUP, lambda *_: config.reload())
+    prebuilt_views.share_trades_across_builds()  # v250 V250-22: one trades parse per unchanged pass
     job = snapshot_job.worker()  # refresher process only, never the admin or bot containers
     job.start()
     try:
