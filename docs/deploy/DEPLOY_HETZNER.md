@@ -745,7 +745,7 @@ The `v171_001` tables stay on every rollback.
 
 | Flag | Production value | Set |
 |---|---|---|
-| `ANALYSIS_CACHE` | `shadow` | 2026-11-25T16:15:54Z (V245-15; Phase B deployed 2026-11-25T15:15:52Z with `off`) |
+| `ANALYSIS_CACHE` | `on` | 2026-11-25T16:15:54Z (V245-15; Phase B deployed 2026-11-25T15:15:52Z with `off`); on since 2026-12-04T09:14:24Z (V245-16) |
 
 Soak: 5 trading days of `shadow` with zero diffs (`cache_diffs` in
 `data/scan_telemetry.jsonl`, one JSON line per diff in
@@ -759,8 +759,19 @@ volume-profile rewrite among them) land inside the soak and must not restart
 it. The soak is no parity evidence for v251, because the shadow runs the new
 function on both sides; v251's parity rests on its oracle test and the v245
 golden.
-Rollback: `python3 scripts/ops/env_set.py ANALYSIS_CACHE off` plus
-`docker compose kill -s HUP bot` (same alerts, slower scans).
+Soak result: PASS on 2026-12-04 (counted 2026-11-27 and 2026-11-30 to
+2026-12-03, 0 diffs).
+
+Rollback (spec § Rollout step 6): before any watchlist growth,
+`python3 scripts/ops/env_set.py ANALYSIS_CACHE off` plus
+`docker compose kill -s HUP bot` is a full rollback (same alerts, slower
+scans). After growth, `off` alone brings back ~3.2 s of analysis per ticker
+on the bigger list: switch `off` **and** have the partner shrink the
+watchlist to the last size whose scan p90 was under 300 s without the cache
+(92 tickers in 2026-11). The bot keeps the removed tickers' open trades
+monitored. Watchlist growth itself is not part of v245: it waits for
+sub-project B (fetch path) and goes in steps, each held a full trading day
+with scan p90 < 300 s.
 
 ## Not scheduled yet: the option-chain archive
 
