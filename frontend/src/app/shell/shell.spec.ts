@@ -27,8 +27,10 @@ import { TapeFeed } from '../stores/tape-feed';
 import { TapeStore } from '../stores/tape.store';
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
 import { ATTENTION_STORAGE, AttentionService } from '../ui/attention/attention.service';
-import { ViewportService } from '../ui/breakpoints';
+import { Viewport, ViewportService } from '../ui/breakpoints';
 import { CLOCK } from '../ui/clock';
+import { FOLDED_LIVE_PX } from '../ui/split-host';
+import { SplitLayoutService } from '../ui/split-layout.service';
 import { DENSITY_STORAGE } from '../ui/density.service';
 import { THEME_STORAGE, ThemeStorage } from '../ui/theme.service';
 import { componentCss, ruleBody } from '../ui/testing/component-css';
@@ -1558,6 +1560,7 @@ describe('shell live dock (v203)', () => {
   const NOW = Date.parse('2026-10-29T13:00:00Z');
   const narrow = signal(false);
   const phone = signal(false);
+  const viewport = signal<Viewport>('lg');
   const at = '2026-10-29T12:59:00Z';
   const SNAPSHOT = {
     heat: { availability: 'ok', as_of: at, reason: null, open_pct: 5.1, cap_pct: 6, utilisation_pct: 85, open_amount: 2459,
@@ -1575,9 +1578,10 @@ describe('shell live dock (v203)', () => {
   beforeEach(() => {
     narrow.set(false);
     phone.set(false);
+    viewport.set('lg');
     TestBed.configureTestingModule({ providers: shellProviders(['dashboard', 'trades', 'risk'].map((path) => ({ path, component: Blank }))) });
     TestBed.overrideProvider(CLOCK, { useValue: signal(NOW) });
-    TestBed.overrideProvider(ViewportService, { useValue: { isPhone: phone, isNarrow: narrow, viewport: signal('lg') } });
+    TestBed.overrideProvider(ViewportService, { useValue: { isPhone: phone, isNarrow: narrow, viewport } });
   });
 
   async function settle(fixture: { detectChanges(): void; whenStable(): Promise<unknown> }): Promise<void> {
@@ -1721,6 +1725,67 @@ describe('shell live dock (v203)', () => {
     el.querySelector<HTMLButtonElement>('sb-alarm-chip button.alarm-chip')!.click();
     await settle(fixture);
     expect(el.querySelector('sb-live-sheet [role=dialog] sb-live-dock')).not.toBeNull();
+  });
+
+  describe('folded while a split detail is open (spec v254 §1.2)', () => {
+    const owner = {};
+    afterEach(() => TestBed.inject(SplitLayoutService).release(owner));
+
+    async function fold(fixture: ComponentFixture<Shell>, claimed = true): Promise<void> {
+      const split = TestBed.inject(SplitLayoutService);
+      if (claimed) split.claim(owner); else split.release(owner);
+      await settle(fixture);
+    }
+
+    it('folds the column to the strip at 1440 and restores it when the detail closes', async () => {
+      const { fixture, el } = await mount('/dashboard');
+      await fold(fixture);
+      const row = el.querySelector('.workspace-row')!;
+      expect(row.classList).toContain('dock-folded');
+      expect(row.classList).not.toContain('dock-open');
+      expect(row.querySelector(':scope > main.workspace + aside.live-column.folded[aria-label="Live"] > sb-live-fold-strip button.fold-strip')).not.toBeNull();
+      expect(el.querySelector('aside.live-column sb-live-dock')).toBeNull();
+      await fold(fixture, false);
+      expect(row.classList).toContain('dock-open');
+      expect(el.querySelector('aside.live-column.folded')).toBeNull();
+      expect(el.querySelector('aside.live-column > sb-live-dock')).not.toBeNull();
+      expect(TestBed.inject(PreferencesStore).values()['shell.dock']).toBeUndefined();
+    });
+
+    it('opens the folded column as a sheet from the right; closing the detail closes it', async () => {
+      const { fixture, el } = await mount('/trades');
+      await fold(fixture);
+      el.querySelector<HTMLButtonElement>('button.fold-strip')!.click();
+      await settle(fixture);
+      const sheet = el.querySelector('sb-live-sheet [role=dialog]')!;
+      expect(sheet.classList).toContain('right');
+      expect(sheet.querySelector('sb-live-dock')).not.toBeNull();
+      await fold(fixture, false);
+      expect(el.querySelector('sb-live-sheet [role=dialog]')).toBeNull();
+      expect(el.querySelector('aside.live-column > sb-live-edge-tab')).not.toBeNull();
+    });
+
+    it('never folds at 1920: list, detail and live column side by side', async () => {
+      viewport.set('xl');
+      const { fixture, el } = await mount('/dashboard');
+      await fold(fixture);
+      expect(el.querySelector('.workspace-row')!.classList).not.toContain('dock-folded');
+      expect(el.querySelector('aside.live-column > sb-live-dock')).not.toBeNull();
+    });
+
+    it('opens the sheet from the alarm chip while folded', async () => {
+      const { fixture, el, backend } = await mount('/trades');
+      for (const request of backend.match((r) => r.url.endsWith('/system/scan'))) request.flush(scan(false));
+      await fold(fixture);
+      el.querySelector<HTMLButtonElement>('sb-alarm-chip button.alarm-chip')!.click();
+      await settle(fixture);
+      expect(el.querySelector('sb-live-sheet [role=dialog] sb-live-dock')).not.toBeNull();
+    });
+
+    it('sizes the folded column from the same token, at the split host width', () => {
+      const css = componentCss('app/shell/shell.ts');
+      expect(css).toMatch(new RegExp(`\\.dock-folded\\s*\\{[^}]*--dock-width:\\s*${FOLDED_LIVE_PX}px`));
+    });
   });
 });
 

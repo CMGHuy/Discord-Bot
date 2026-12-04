@@ -54,6 +54,7 @@ import { LiveStore } from '../stores/live.store';
 import { DockState } from './live/dock-state';
 import { LiveDock } from './live/live-dock';
 import { LiveEdgeTab } from './live/live-edge-tab';
+import { LiveFoldStrip } from './live/live-fold-strip';
 import { LiveSheet } from './live/live-sheet';
 import { LiveStrip } from './live/live-strip';
 import { alarmFor, heatStripText, liveWarnings } from './live/live-state';
@@ -96,7 +97,7 @@ const ZOOM_DEFAULT = 100;
     RouterOutlet, RouterLink, AlarmChip, ToastHost,
     ScanProgressStrip, LoadBar, Icon, Hint, LongPress, Breadcrumb, KillswitchChip, VoiceChip, ProfileMenu, Tape,
     Button, PhoneTabBar, MoreSheet, TabBarEditor, CommandPalette, RefresherBanner, RegimeBannerComponent, SectionTabs,
-    LiveDock, LiveEdgeTab, LiveStrip, LiveSheet, ReadOnlyBadge, ShockPill,
+    LiveDock, LiveEdgeTab, LiveFoldStrip, LiveStrip, LiveSheet, ReadOnlyBadge, ShockPill,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell.html',

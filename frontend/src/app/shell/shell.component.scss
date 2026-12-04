@@ -321,6 +321,9 @@
 .dock-collapsed {
   --dock-width: 40px;
 }
+/* v254 §1.2: folded beside a split detail (FOLDED_LIVE_PX in ui/split-host.ts). */
+.dock-folded { --dock-width: 56px; }
+.live-column.folded { overflow-y: hidden; }
 .live-column {
   flex: 0 0 var(--dock-width);
   width: var(--dock-width);
