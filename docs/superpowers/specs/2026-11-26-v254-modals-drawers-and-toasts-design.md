@@ -337,3 +337,8 @@ MATCH, alembic `v239_001`), graphite, one width per run with
   `pointer-events: none`) overlays the top of a stuck split-pane header
   (`/insights/research`, buttons stay clickable).
 - **V254-5 browser hold check:** PASSED at 390, 768 and 1440.
+- **Screenshots:** `capture --widths 390,768,1023,1024,1440,1920`; label
+  `v254-rec` (`--record-har`, 116 shots) and `v254` (`--replay-har`, both
+  themes, 232 shots), all with `done.json`, exit 0. The replay was stopped once
+  by a low-memory reap of the background shell and resumed where it stopped.
+  The shots live in the worktree's gitignored `logs/v252-shots/`.
