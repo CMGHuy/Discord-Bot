@@ -7,8 +7,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
-  /* Over the sticky top bar (15), which the phone stack overlaps; under that
-     bar while its profile menu is open (17) and under sheets (30). */
+  /* Over the sticky top bar (15), which a tall expanded bottom-right stack
+     can reach; under that bar while its profile menu is open (17), whose panel
+     drops over the stack, and under sheets (30). */
   z-index: 16;
 }
 /* Only the opened stack scrolls: a scroller clips what paints outside it,
@@ -118,15 +119,17 @@
   font: inherit;
   cursor: pointer;
 }
+/* Below the top bar, so the avatar stays tappable (partner, 2026-12-04). The
+   bar sits at top 0 and adds no safe-area inset, so --topbar-h is its edge. */
 @include phone {
   .host {
-    top: calc(env(safe-area-inset-top) + var(--space-12));
+    top: calc(var(--topbar-h) + var(--space-12));
     left: var(--space-12);
     right: var(--space-12);
     bottom: auto;
   }
   .host.expanded {
-    max-height: calc(100dvh - env(safe-area-inset-top) - 2 * var(--space-12));
+    max-height: calc(100dvh - var(--topbar-h) - 2 * var(--space-12));
   }
   .toast {
     max-width: none;

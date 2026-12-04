@@ -162,7 +162,7 @@ describe('ToastHost (spec v254 §4)', () => {
     expect(css).toMatch(/\.host\.expanded \{[^}]*max-height: calc\(100dvh - 2 \* var\(--space-20\)\);[^}]*overflow-y: auto/);
     const phone = css.slice(css.indexOf('@media (max-width: 639px)'));
     expect(phone).toMatch(
-      /\.host\.expanded \{[^}]*max-height: calc\(100dvh - env\(safe-area-inset-top\) - 2 \* var\(--space-12\)\)/,
+      /\.host\.expanded \{[^}]*max-height: calc\(100dvh - var\(--topbar-h\) - 2 \* var\(--space-12\)\)/,
     );
   });
 
@@ -172,11 +172,13 @@ describe('ToastHost (spec v254 §4)', () => {
     expect(css).toMatch(/\.toast-message \{[^}]*overflow-wrap: anywhere;/);
   });
 
-  it('sits bottom-right from 640, at the top under the safe area on a phone, hidden while a sheet drags', () => {
+  it('sits bottom-right from 640, below the top bar on a phone, hidden while a sheet drags', () => {
     const css = componentCss('app/shell/toast-host.ts').replace(/\s+/g, ' ');
     expect(css).toMatch(/\.host \{[^}]*right: var\(--space-20\);[^}]*bottom: var\(--space-20\)/);
     const phone = css.slice(css.indexOf('@media (max-width: 639px)'));
-    expect(phone).toMatch(/\.host \{[^}]*top: calc\(env\(safe-area-inset-top\) \+ var\(--space-12\)\)/);
+    expect(phone).toMatch(/\.host \{[^}]*top: calc\(var\(--topbar-h\) \+ var\(--space-12\)\)/);
+    /* The bar sits at top 0 with no inset of its own, so --topbar-h is its bottom edge. */
+    expect(phone).not.toContain('safe-area-inset-top');
     expect(phone).toMatch(/\.host \{[^}]*left: var\(--space-12\);[^}]*right: var\(--space-12\);[^}]*bottom: auto/);
     expect(css).toMatch(/\.host\.dragging \{[^}]*visibility: hidden/);
     expect(css).toMatch(/\.toast-dismiss \{[^}]*min-width: var\(--control-h\);[^}]*min-height: var\(--control-h\)/);
