@@ -1,13 +1,13 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy, Component, DestroyRef, Directive, ElementRef, TemplateRef,
-  computed, contentChild, effect, inject, input, output, signal, untracked,
+  afterRenderEffect, computed, contentChild, effect, inject, input, output, signal, untracked, viewChild,
 } from '@angular/core';
 
 import { Viewport, ViewportService } from './breakpoints';
 import { Button } from './button';
 import { Icon } from './icon';
-import { Drawer } from './layout';
+import { Drawer, leaveDisabledStep } from './layout';
 import { SelectionModel } from './selection';
 import { SplitLayoutService } from './split-layout.service';
 
@@ -71,7 +71,7 @@ let nextHeadingId = 0;
     <div class="list"><ng-content select="[split-list]" /></div>
     @if (mode() === 'split') {
       @if (selection().selected(); as id) {
-        <section class="pane" role="region" [attr.aria-labelledby]="headingId">
+        <section #pane class="pane" role="region" [attr.aria-labelledby]="headingId">
           <header>
             <h2 [id]="headingId">{{ heading() }}</h2>
             @if (header(); as h) {
@@ -121,6 +121,7 @@ export class SplitHost {
   protected readonly header = contentChild(SplitHeader);
   protected readonly headerTemplate = computed(() => this.header()?.template ?? null);
   protected readonly headingId = `sb-split-heading-${nextHeadingId++}`;
+  private readonly pane = viewChild<ElementRef<HTMLElement>>('pane');
   /** The list's share in split view; V254-13 makes it adjustable. */
   protected readonly listPct = signal(SPLIT_DEFAULT);
 
@@ -144,6 +145,12 @@ export class SplitHost {
       untracked(() => (fold ? this.layout.claim(this) : this.layout.release(this)));
     });
     this.destroyRef.onDestroy(() => this.layout.release(this));
+    // The drawer does this for its own ‹ ›; the pane's are drawn here.
+    afterRenderEffect(() => {
+      this.selection().stepper();
+      const pane = this.pane()?.nativeElement;
+      if (pane) untracked(() => leaveDisabledStep(pane));
+    });
   }
 
   /** ✕, the vanished Close, or the drawer's own close: one path. */

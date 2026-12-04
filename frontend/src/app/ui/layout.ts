@@ -339,6 +339,14 @@ export function isStepKeyTarget(target: EventTarget | null): boolean {
 
 const STEP_KEYS: Readonly<Record<string, 'prev' | 'next'>> = { ArrowLeft: 'prev', ArrowRight: 'next' };
 
+/** A focused ‹ or › in `container` that just reached its end would drop focus
+ *  to the body: hand it to the other step, else Close. Call after render. */
+export function leaveDisabledStep(container: HTMLElement): void {
+  const focused = document.activeElement;
+  if (!focused?.matches('.stepper > .step:disabled') || !container.contains(focused)) return;
+  container.querySelector<HTMLButtonElement>('.step:not(:disabled), .close')?.focus();
+}
+
 /**
  * A panel that slides in from the right — row detail that is too big to
  * expand inline, without navigating away from the list behind it.
@@ -421,7 +429,7 @@ export class Drawer {
       } else if (!this.open() && element.open) element.close();
     });
     afterRenderEffect(() => {
-      if (this.stepper()) untracked(() => this.leaveDisabledStep());
+      if (this.stepper()) untracked(() => leaveDisabledStep(this.dialog().nativeElement));
     });
     // A sheet destroyed mid-drag must not leave the toasts hidden for good.
     inject(DestroyRef).onDestroy(() => this.overlay.sheetDragging.set(false));
@@ -437,15 +445,6 @@ export class Drawer {
     if (direction === 'prev' ? !step.hasPrev : !step.hasNext) return;
     event.preventDefault();
     (direction === 'prev' ? this.prev : this.next).emit();
-  }
-
-  /** A focused ‹ or › that just reached its end would drop focus to the body,
-   *  outside the dialog that hears ←/→: hand it to the other step, else Close. */
-  private leaveDisabledStep(): void {
-    const dialog = this.dialog().nativeElement;
-    const focused = document.activeElement;
-    if (!focused?.matches('.stepper > .step:disabled') || !dialog.contains(focused)) return;
-    dialog.querySelector<HTMLButtonElement>('.step:not(:disabled), .close')?.focus();
   }
 
   /** A click on the scrim lands on the dialog element itself; one inside the

@@ -161,6 +161,31 @@ describe('sb-split-host (spec v254 §1.1, §1.2, §1.4)', () => {
     expect(host.sel.selected()).toBe('b');
   });
 
+  it.each([
+    ['step-next', 'step-prev'],
+    ['step-prev', 'step-next'],
+  ])('moves pane focus off %s when it reaches its end, onto %s', (used, other) => {
+    mount('xl');
+    resize(1500);
+    open('b');
+    const button = q<HTMLButtonElement>(`.pane .${used}`)!;
+    button.focus();
+    button.click();
+    fixture.detectChanges();
+    expect(button.disabled).toBe(true);
+    expect(document.activeElement).toBe(q(`.pane .${other}`));
+  });
+
+  it('falls back to the pane Close when both steps run out under the focused one', () => {
+    const host = mount('xl');
+    resize(1500);
+    open('b');
+    q<HTMLButtonElement>('.pane .step-next')!.focus();
+    host.ids.set(['b']);
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(q('.pane button.close'));
+  });
+
   it('shows the vanished copy and closes from it', () => {
     const host = mount('xl');
     resize(1500);
