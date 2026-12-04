@@ -1,7 +1,7 @@
 # v266 — One 23/5 session clock, RTH-only daily bars
 
 **Version:** ui 1.53.0 · bot 2.20.4
-**Bump:** bot patch
+**Bump:** bot patch, ui patch
 **Edge:** none (integrity)
 **Screen:** exempt (integrity)
 **Panel:** staff-engineer, quant-engineer
@@ -19,143 +19,210 @@ night session 21:00-04:00, with a one-hour maintenance gap 20:00-21:00. A
 trade after the 20:00 cut carries the **next** trading day's trade date.
 Settlement stays T+1.
 
-The bot has one clock (`swingbot/core/market/session.py`) that knows three
-states (regular / extended / closed), treats 20:00-04:00 New York as closed,
-and dates everything by the calendar day. Beside it sit duplicate clocks
-(`swingbot/core/marketdata/data.py:990 is_us_market_active`, Berlin-hour
-gates in `bot_core.in_session` and `session.is_quiet_hours`). From the first
-night session, prices move while every one of these says "closed":
+The bot's clock (`swingbot/core/market/session.py`) knows three states
+(regular / extended / closed) and treats 20:00-04:00 New York as closed. Two
+risks follow from the first night session:
 
-- `is_tape_open` / `session_state` mislabel overnight prints; the refresher
-  (`swingbot/refresher/loop.py:121-197`) runs its closed cadence through a
-  live session; `alpaca_provider._price_verdict` and the stale-snapshot
-  checks judge a fresh overnight print as stale.
-- `session_date` / `market_today` give a 22:00 print today's date where the
-  market gives it tomorrow's.
-- Alpaca daily bars come from the SIP feed (`alpaca_provider.py:111-126`).
-  Once the SIP carries overnight prints, a daily bar's High/Low may start to
-  include them. Every level, signal and backtest in this repo is measured on
-  regular-hours (09:30-16:00) bars; an overnight High leaking into a stored
-  bar moves levels and breaks live/replay parity silently
-  (`docs/claude/known-traps.md`, the two OHLCV caches).
+1. **Ops mislabel a live session.** The refresher (`swingbot/refresher/loop.py:121-197`)
+   and the admin market status run their closed cadence and staleness through
+   a live market.
+2. **Overnight prints leak into daily bars.** Alpaca daily bars come from the
+   SIP feed (`alpaca_provider.py:106-113`). Once the SIP carries overnight
+   prints, a daily bar's O/H/L/C/V may include them, and `to_yf_daily`
+   (`providers/base.py:46-50`) dates bars by the New York calendar day, not the
+   trade date. Every level, signal and backtest in this repo is measured on
+   RTH (09:30-16:00) bars; a leak moves levels, gets persisted to
+   `market_data/daily_alpaca`, and splits live from replay silently
+   (`docs/claude/known-traps.md`, the two OHLCV caches).
 
 Partner decisions (brainstorm 2026-12-04): the bot trades the whole 23h day
 apart from the maintenance pause; the pause is anchored to **New York
 20:00-21:00** all year (not Berlin/UTC, which drift an hour during the 2-3
-DST-mismatch weeks); **signals stay on completed RTH daily bars**. This spec
-delivers only the clock and the bar guarantee; it changes no fill, no stop and
-no alert timing (v267).
+DST-mismatch weeks); **signals stay on completed RTH daily bars**.
+
+**This spec changes no fill, no stop, no plan timing and no day-bucketing of
+plan events.** Those are v267's subject. It is therefore strictly **additive**
+on the clock: every existing helper keeps its exact meaning.
 
 ## What changes
 
-### 1. Five-state session model in `session.py`
+### 1. Additive session API in `session.py`
 
-`session_state(ts)` returns one of:
+Existing functions are **unchanged**: `session_state` (still
+`regular|extended|closed`, still the admin/frontend contract),
+`is_tape_open` (still 04:00-20:00, holiday-aware), `is_regular_session`,
+`is_nyse_regular_session`, `last_regular_close`, `session_date`,
+`market_today`. Their callers (notably `plan_manager.py:799-815`, whose
+2026-09-14 comment documents the gap-fill defect a wider tape would revive,
+`market_open.py:104`, and the ~35 `session_date`/`market_today` call sites
+in `plan_manager.py` and `core/market/events.py`) are untouched here; v267
+migrates the planning callers deliberately.
 
-| State | New York, weekdays | Trade date |
-|---|---|---|
-| `overnight` | 21:00 → 04:00 | the next trading date |
-| `premarket` | 04:00 → 09:30 | today |
-| `regular` | 09:30 → 16:00 (13:00 on early-close days) | today |
-| `afterhours` | 16:00 → 20:00 (early-close days: 13:00 → 17:00) | today |
-| `pause` | 20:00 → 21:00 | none |
-| `closed` | weekend, holidays, gaps listed below | none |
+New:
 
-Rules the table does not show:
+- `session_phase(ts)` → `overnight | premarket | regular | afterhours | pause | closed`:
 
-- The week opens **Sunday 21:00** with an `overnight` session dated Monday and
-  closes **Friday 20:00**.
-- An `overnight` session exists only when its trade date is a trading day: the
-  evening before a holiday (or before a Saturday) is `closed` from 20:00.
-- The hours live in one table (`SESSION_WINDOWS`), not in conditionals, so the
-  exchanges moving a boundary is a one-line change. The early-close
-  after-hours end (17:00) is an assumption to confirm against the first early
-  close (2026-12-24); it sits in the same table.
-- `SESSION_MODEL=rth|23x5` (`swingbot/config.py`, hot-reloaded) selects the
-  window table. `rth` reproduces today's tape exactly (04:00-20:00, no
-  overnight): the fallback if the 2026-12-06 launch slips or the SIP is not
-  ready. Default `23x5`.
-- Existing helpers keep their names and meaning: `is_regular_session`,
-  `is_nyse_regular_session` and `last_regular_close` are unchanged;
-  `is_tape_open` becomes "state in {overnight, premarket, regular,
-  afterhours}". Callers wanting the old three-way answer get it from one
-  mapping function, not by re-deriving it.
+  | Phase | New York, weekdays | Trade date |
+  |---|---|---|
+  | `overnight` | 21:00 → 04:00 | the next trading date |
+  | `premarket` | 04:00 → 09:30 | today |
+  | `regular` | 09:30 → 16:00 (13:00 on early-close days) | today |
+  | `afterhours` | 16:00 → 20:00 | today |
+  | `pause` | 20:00 → 21:00 | none |
+  | `closed` | weekend, holidays, rules below | none |
 
-### 2. Trade date
+  - The week opens **Sunday 21:00** with an `overnight` phase dated Monday and
+    closes **Friday 20:00**.
+  - `overnight` exists only when its trade date is a trading day: the evening
+    before a holiday or a weekend is `closed` from 20:00.
+  - Early-close days keep after-hours to 20:00 in this table (today's
+    behaviour, `session.py:27`). Whether exchanges end it at 17:00 is checked
+    at the first early close (2026-12-24) and is a one-row table change.
+- `trade_date(ts)` → `date | None`: the trade date per the table; `None` in
+  `pause` and `closed`. No existing caller switches to it in this spec.
+- `is_market_live(ts)` → phase in {overnight, premarket, regular, afterhours}.
+- The hours live in one table (`SESSION_WINDOWS`), not in conditionals.
+- `SESSION_MODEL=rth|23x5` (`swingbot/config.py`) selects the window table and
+  is read **per call**, never frozen at import. Under `rth`, `session_phase`
+  never returns `overnight`, and `pause` covers 20:00-04:00 as `closed`, so
+  every new function maps 1:1 onto today's `session_state`. Default `23x5`.
+  Each container picks the flag up through its own reload path: the bot on
+  SIGHUP, the admin in its before-request hook (`swingbot/admin/app.py:26-33`),
+  the refresher by its `.env` signature poll (`refresher/loop.py:152-159`).
 
-New `trade_date(ts)` returns the trade date per the table (overnight → next
-trading date). `session_date` / `market_today` become aliases of it.
-`plans.valid_session` (`swingbot/core/db/schema.py:103`) already stores "an
-ISO date of one NYSE session" and keeps that meaning; no schema change.
+### 2. Ops cadence on the new phases
 
-### 3. One clock, no copies
+- `swingbot/core/marketdata/shared/admin_refresh.py:26-58,77-81`:
+  `cadence_s` / `stale_after_s` are keyed on the six phases (every key
+  present; an unknown phase falls back to the `closed` values instead of
+  raising `ValueError`). Callers switch from `session_state` to
+  `session_phase`: `refresher/loop.py:121-122`,
+  `admin/api_v1/market_updates.py:155-161`, `admin/market_values.py:91,132,202,227`.
+- `config.py:962-1019`: cadence, staleness and the `ADMIN_SNAPSHOT_*` /
+  `ADMIN_STALE_SNAPSHOT_*` tables gain `premarket`, `afterhours`,
+  `overnight` and `pause` entries; `premarket`/`afterhours` default to
+  today's `extended` values so nothing changes outside the new night window.
+- `alpaca_provider._tape_is_live` / `_price_verdict` (`:78-83`, `:160-174`)
+  judge freshness with `is_market_live`, so an overnight print is live.
+- Admin API: `market_updates.py:162` keeps `session` (old values) and adds
+  `phase`. Frontend: `MarketStatus` (`frontend/src/app/api/models.ts:66`)
+  gains `phase`; `age-hint.ts:50` labels `overnight` and `pause` from `phase`
+  instead of guessing from the ET hour. Checked at mobile, tablet and desktop
+  widths (`docs/claude/ui-design.md`).
+- **Deferred to v267**, listed so they are not forgotten:
+  `data.py:990 is_us_market_active` and its callers
+  (`admin/api_v1/session.py:127`, `admin/freshness.py:133`,
+  `admin/watchlist_rows.py:221,233,279`, `commands/scanning/loops.py:1363`
+  `tape_feed`, which would poll all night under a wider clock),
+  `plan_manager._session_label`, its copy `planning/rebuild.py:50-56`,
+  `daily_delta.py:91 _today_ny`, `bot_core.in_session`,
+  `session.is_quiet_hours`, `analytics/admin_snapshots.py:116-120`
+  (`expected_bar_date`). `scripts/ops/heartbeat_watch.sh` reads the
+  heartbeat's `market_open` flag, not a session state, and needs no change.
 
-Every caller from the brainstorm map moves onto `session.py`:
+### 3. Daily bars stay RTH-only
 
-- `data.py:990 is_us_market_active` → deleted, callers use `is_tape_open`.
-- refresher cadence (`refresher/loop.py`, `config.py:962-1019`): adds an
-  `overnight` cadence and staleness value; `pause` uses the closed cadence.
-- `alpaca_provider._tape_is_live` / `_price_verdict`: judge staleness
-  against the current state, so an overnight print is live, a print from
-  before the pause is stale after it.
-- `admin/market_values.py:143-147` (market day starts 04:00) → starts at the
-  trade date's first session (21:00 the evening before under `23x5`).
-- `admin_snapshots.py:116-120`, `ops_watch.py:148-150,437`,
-  `benchmark_view.py:63`, `plan_manager._session_label`,
-  `scripts/ops/heartbeat_watch.sh:18-56`: read the five states; labels gain
-  "overnight" and "pause".
-- `bot_core.in_session` (Berlin scan window) and `session.is_quiet_hours`
-  (Berlin PlanManager quiet hours) are **not** changed here: they gate when
-  the bot acts, which is v267's subject. This spec only stops them from
-  being the source of truth for "is the market open".
+**Guard.** New `swingbot/core/marketdata/rth_guard.py`:
 
-### 4. Daily bars stay RTH-only
+- Rebuilds a day's RTH bar from **30-minute** bars over 09:30-16:00
+  **including the 16:00-stamped closing cross** (not from `to_yf_hourly`,
+  whose `between_time("09:30","15:59")`, `providers/base.py:53-62`, drops
+  the cross where ETFs often set their extreme).
+- Compares **O, H, L, C and V** to the provider's daily bar. Tolerance per
+  price field: `max(1 tick, 0.05 % of price)`; volume: 2 %.
+- Both sides come from **the same fetch pass with the same adjustment**
+  (`daily_bars_between` takes `adjustment`, `alpaca_provider.py:120-127`),
+  so a dividend or split never false-alarms.
+- Runs **before `write_daily`** on every new bar, not after it as a log. A
+  failing bar is not persisted; it is logged `rth_guard mismatch <ticker>
+  <date> <fields>` and counted in the refresher's heartbeat doc (the store ops
+  status already reads).
+- Cost: one 30-minute fetch per ticker per new bar, run in the refresher after
+  the close, counted against the provider budget (`BudgetDeferred` defers it,
+  and the bar waits). The guard reaches back only as far as
+  `INTRADAY_DAYS` (`alpaca_provider.py:129-135`); older bars are not
+  checkable and the spec claims nothing about them.
 
-- `completed_frame` (`strategy_pass.py:33-39`) and the forming-bar rule in
-  `daily_delta.py:30-39` key on `trade_date`, not the calendar date: an
-  overnight session never counts as a new completed bar, and the forming bar
-  of trade date D is dropped from 21:00 on D-1 until D's 16:00 close.
-- New `swingbot/core/marketdata/rth_guard.py`: rebuilds a day's RTH High/Low
-  from hourly bars inside 09:30-16:00 (hourly bars already exist,
-  `providers/base.py:51`) and compares them to the stored daily bar. A
-  mismatch above tolerance (one tick, or 0.05 % of price) logs
-  `rth_guard mismatch <ticker> <date>` and counts it in ops status.
-- Measurement task, the first trading day after the launch: run the guard
-  over the watchlist's Alpaca daily bars for the first overnight session
-  dates. **If overnight prints leaked into the SIP daily bars**, the Alpaca
-  provider rebuilds daily OHLC from RTH-filtered intraday bars (open = first
-  09:30 print, close = official close as today). If not, the guard stays as a
-  standing check. Either way the result is written to this spec's
-  `## Results`.
-- yfinance daily bars (`data.py:62,128`, no `prepost`) are RTH-only and need
-  no change; the guard checks them too.
+**Persist rule.** The writer (`daily_delta.py:30`, "write only bars dated
+before today") persists bar D only after D's 16:00 close (early close
+included) plus `SIP_DELAY`, by `session.py`'s regular-close function, not
+"before the calendar today". A calendar-dated bar holding partial evening
+prints therefore never reaches the cache.
+
+**Dating.** Daily rows dated on a non-trading day (a Sunday bar from the
+21:00 open) are dropped at `to_yf_daily`. How Alpaca buckets overnight prints
+(calendar day vs trade date) is measured, not assumed (below).
+
+**Bar-side kill switch, ready before launch.** `RTH_BAR_SOURCE=provider|rebuild`
+(config, read per call). `rebuild` makes the Alpaca provider build daily
+OHLCV from the guard's RTH 30-minute bars (open = the 09:30 opening print,
+close = the closing-cross print) under a **new basis name `alpaca-rth`**, so
+`daily_delta`'s overlap check (`daily_delta.py:24-29,70`) treats the switch as
+a new basis and refetches once, instead of a storm of overlap mismatches
+against old `alpaca-all` bars. Default `provider`. `SESSION_MODEL` does not
+touch bars; this switch is the bars' rollback.
+
+**`completed_frame`** (`strategy_pass.py:33-39`) is unchanged: today's drop
+of a today-dated bar during the regular session is still correct because the
+persist rule and the guard keep overnight-dated rows out. A truncation parity
+test pins it (Tests).
+
+**Measurement, run on the VM** (`working-conventions.md` § Scheduling):
+
+1. **Control, before 2026-12-06:** run the guard over the watchlist's last
+   `INTRADAY_DAYS` Alpaca and yfinance daily bars. Expected: clean. If SIP
+   daily bars already include extended-hours prints, that is today's basis,
+   recorded, and the guard's comparison window is adjusted before launch so a
+   post-launch mismatch is attributable to overnight prints.
+2. **First trading day after launch:** run it over the first overnight-era
+   dates and record Alpaca's bucketing. Any mismatch → set
+   `RTH_BAR_SOURCE=rebuild` on the VM (mirrored to the repo). yfinance
+   mismatches → route daily bars for the affected tickers through the Alpaca
+   `rebuild` path (`providers/router.py`).
+
+Both results go in this spec's `## Results`.
 
 ## Out of scope (v267 or later)
 
-Plan activation, fills, stop monitoring, expiry, liquidity guard, the RTH
-counterfactual, overnight quotes from providers, scan/outlook timing, Discord
-and UI wording for overnight fills. Using overnight moves as a signal filter
-needs its own screen on several weeks of real overnight data.
+Plan activation, fills, stop monitoring, expiry, day-bucketing of plan
+events, the liquidity guard, the RTH counterfactual, overnight quotes, scan
+and outlook timing, the deferred callers in § 2, Discord wording. Using
+overnight moves as a signal filter needs its own screen on several weeks of
+real overnight data.
 
 ## Tests
 
-- Table-driven `session_state` / `trade_date` over every boundary minute:
-  Sunday 20:59/21:00, Monday 03:59/04:00, 09:29/09:30, 15:59/16:00,
-  19:59/20:00, 20:59/21:00, Friday 20:00, Friday 21:00 (closed), the evening
-  before a holiday, an early close (13:00/17:00), both US DST transitions and
-  one EU-only DST week (proves New York anchoring). Each case also asserted
-  under `SESSION_MODEL=rth` against today's behaviour.
-- `completed_frame` with an overnight timestamp keeps D-1's bar as the last
-  completed one.
-- `rth_guard` flags an injected overnight High and passes a clean bar.
-- Each migrated caller keeps a test proving its old regular-hours behaviour
-  is byte-identical under `SESSION_MODEL=rth`.
+- `session_phase` / `trade_date` table over every boundary minute: Sunday
+  20:59/21:00, Monday 03:59/04:00, 09:29/09:30, 15:59/16:00, 19:59/20:00,
+  20:59/21:00, Friday 20:00/21:00, the evening before a holiday, an early
+  close, both US DST transitions and one EU-only DST week. Every case also
+  under `SESSION_MODEL=rth`, asserting the 1:1 map onto today's
+  `session_state`.
+- Existing `session_state`, `is_tape_open`, `session_date` tests unchanged
+  and green (proves additivity).
+- `admin_refresh`: every phase has a cadence and staleness; an unknown phase
+  returns the closed values; the refresher cycle at 02:00 ET under `23x5`
+  does not raise.
+- `rth_guard`: flags an injected overnight High and an injected evening
+  Close; passes a clean bar whose extreme sits in the 16:00 closing cross;
+  passes across a dividend (same-pass adjustment); passes the 09:30
+  half-hour bin.
+- Persist rule: `write_daily` refuses bar D at 22:00 on D-1 and at 15:00 on
+  D, accepts it after D's close plus `SIP_DELAY`; early close.
+- `to_yf_daily` drops a Sunday-dated row and keeps Friday's.
+- `RTH_BAR_SOURCE=rebuild` writes basis `alpaca-rth` and the overlap check
+  refetches once.
+- Truncation parity: a scan at 22:00 on D and a replay of the frame cut at D
+  return identical signals (`no-lookahead`).
+- Frontend: `phase` labels at three widths.
 
 ## Rollout
 
-Ships before or within days of 2026-12-06 with `SESSION_MODEL=23x5`. If the
-exchanges slip, set `rth` in the VM `.env` (SIGHUP reload, mirrored to the repo
-per `working-conventions.md`).
+Ships before 2026-12-06 if possible, with `SESSION_MODEL=23x5` and
+`RTH_BAR_SOURCE=provider`; the control measurement runs before launch. If the
+exchanges slip, set `SESSION_MODEL=rth`; if bars leak, `RTH_BAR_SOURCE=rebuild`
+(VM `.env`, mirrored per `working-conventions.md`). Code rollback:
+`scripts/ops/rollback_to.sh` per `docs/deploy/DEPLOY_HETZNER.md`.
 
 ## Sources
 
@@ -165,3 +232,32 @@ per `working-conventions.md`).
   https://liquidityfinder.com/news/dtccs-nscc-goes-live-with-24x5-clearing-opening-us-equities-markets-around-the-clock
 - December 6 overnight-session targets (Nasdaq, NYSE Arca, others):
   https://tradesatnight.com/nasdaq-23-hour-trading-december-6/
+
+## Panel review
+
+staff-engineer (2026-12-04):
+
+1. BLOCKING — new phases make `admin_refresh.cadence_s`/`stale_after_s` raise; refresher, admin status and market values crash -- applied: § 2 keys every phase, unknown → closed values, callers named.
+2. BLOCKING — widening `is_tape_open` revives the 2026-09-14 gap-fill-at-stop defect in `plan_manager.py:799-815` and flips `market_open.py:104` -- applied: § 1 made additive, existing helpers unchanged; planning callers moved to v267.
+3. BLOCKING — aliasing `session_date`/`market_today` to a `trade_date` that returns None crashes ~35 call sites and re-buckets stop/breakeven days -- applied: aliases dropped; `trade_date` is new and unused here.
+4. BLOCKING — "`rth` reproduces today exactly" unsupported (string `extended`, 17:00 early close, ungated changes, no code rollback) -- applied: existing helpers untouched, early-close after-hours kept at 20:00, rollback script named.
+5. ADVISORY — `MarketStatus.session` type and `age-hint.ts` blast radius -- applied: `phase` field added, `session` kept; ui patch bump.
+6. ADVISORY — missing callers in the one-clock list -- applied: listed as deferred to v267 in § 2.
+7. ADVISORY — `is_us_market_active` → `is_tape_open` changes holiday behaviour -- applied: replacement deferred to v267.
+8. ADVISORY — citation fixes -- applied: paths corrected, `heartbeat_watch.sh` and `ops_watch` dropped.
+9. ADVISORY — guard store, cadence, cost, VM run -- applied: § 3 names heartbeat doc, refresher, budget, VM.
+10. ADVISORY — per-container reload, read per call -- applied: § 1.
+11. ADVISORY — overnight bar dating is quant-engineer's -- applied via quant-engineer 2.
+
+quant-engineer (2026-12-04):
+
+1. BLOCKING — no bar-side switch before launch; `SESSION_MODEL` does not cover bars -- applied: `RTH_BAR_SOURCE` kill switch.
+2. BLOCKING — dating rule unspecified, guard checks only H/L -- applied: Sunday rows dropped, bucketing measured, guard on O/H/L/C/V.
+3. BLOCKING — persist rule keyed on calendar date, guard after write -- applied: writer waits for D's close plus `SIP_DELAY`; guard runs before `write_daily`.
+4. ADVISORY — hourly rebuild drops the 16:00 closing cross -- applied: 30-minute bars including the cross.
+5. ADVISORY — adjustment drift; tolerance min/max ambiguous -- applied: same-pass, same adjustment; `max(1 tick, 0.05 %)`.
+6. ADVISORY — no pre-launch baseline -- applied: control run before 2026-12-06.
+7. ADVISORY — yfinance asserted clean without evidence -- applied: guard measures it, router fallback.
+8. ADVISORY — rebuild creates a basis break -- applied: new basis `alpaca-rth`, `INTRADAY_DAYS` reach stated, budget stated.
+9. ADVISORY — `completed_frame` predicate untested -- applied: kept unchanged (persist rule carries the guarantee) with a truncation parity test.
+10. ADVISORY — tests miss the cache and bar path -- applied: Tests section extended.
