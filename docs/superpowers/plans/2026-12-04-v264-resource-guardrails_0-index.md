@@ -277,3 +277,5 @@ Choices made at index time; the deviations from the spec are marked.
 - **CLI is dry-run only.** An apply from a second process would bypass the
   refresher lock the spec requires; `--dry-run` is required and the script
   exits 2 without it.
+
+- **2026-12-04, part 1 writer:** `RuleResult.removed` counts planned *actions*, not rows; a DB rule (e.g. V264-8's `market_fetch_counts` prune) plans one action and puts its row count in `Action.detail`. Part 3 follows this contract.
