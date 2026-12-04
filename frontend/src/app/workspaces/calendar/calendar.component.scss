@@ -286,8 +286,7 @@ sb-panel.calendar-panel {
   color: var(--text-secondary);
   font-size: var(--text-micro);
 }
-.day-empty,
-.day-loading {
+.day-empty {
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--text-table);

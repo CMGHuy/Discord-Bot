@@ -536,7 +536,32 @@ describe('Calendar day drawer', () => {
     expect(store.dayLoading()).toBe(false);
   });
 
-  it('ignores a day that answers, or fails, after the detail was closed', () => {
+  it('ignores a late failure for a day already stepped away from', () => {
+    const fixture = seed();
+    const store = fixture.componentInstance.store;
+    const backend = TestBed.inject(HttpTestingController);
+    const day = (date: string) => backend.expectOne((r) => r.url === '/api/v1/calendar/pnl/day' && r.params.get('date') === date);
+    store.selectDay('2026-08-03');
+    const first = day('2026-08-03');
+    store.selectDay('2026-08-04');
+    day('2026-08-04');
+    first.flush('gone', { status: 404, statusText: 'Not Found' });
+    expect(store.dayTrades()).toBeNull();
+    expect(store.dayLoading()).toBe(true);
+  });
+
+  it('ignores a day that fails after the detail was closed', () => {
+    const fixture = seed();
+    const store = fixture.componentInstance.store;
+    const backend = TestBed.inject(HttpTestingController);
+    store.selectDay('2026-08-03');
+    const request = backend.expectOne((r) => r.url === '/api/v1/calendar/pnl/day');
+    store.closeDay();
+    request.flush('gone', { status: 404, statusText: 'Not Found' });
+    expect(store.dayTrades()).toBeNull();
+  });
+
+  it('ignores a day that answers after the detail was closed', () => {
     const fixture = seed();
     const store = fixture.componentInstance.store;
     const backend = TestBed.inject(HttpTestingController);

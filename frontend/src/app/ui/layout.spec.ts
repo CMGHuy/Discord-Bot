@@ -919,6 +919,7 @@ describe('v252 §2.1: panel chrome — header divider, nested corners, phone pan
       'app/ui/data-table/data-table left=0',
       'app/ui/data-table/data-table top=0',
       'app/ui/matrix left=0',
+      'app/ui/split-host top=var(--topbar-h)',
       'app/workspaces/analytics/tabs/runner-endings left=0',
       'app/workspaces/guide/guide top=var(--space-14)',
       'app/workspaces/system/settings-tab bottom=0',
