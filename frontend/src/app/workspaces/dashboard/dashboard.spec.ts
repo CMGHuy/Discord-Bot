@@ -1037,6 +1037,40 @@ describe('Dashboard trade drawer (v179 §3.2)', () => {
     expect(page.location.path()).toBe('/dashboard');
   });
 
+  /** The first position's drawer, with its actions menu out. */
+  async function openedWithMenu() {
+    const page = await withPositions();
+    await page.open(page.p1);
+    const detail = () => drawer(page.harness)!.querySelector('sb-trade-drawer')!;
+    detail().querySelector<HTMLButtonElement>('sb-row-actions .trigger')!.click();
+    await settled(page.harness);
+    expect(detail().querySelector('[role="menu"]')).not.toBeNull();
+    return { ...page, detail };
+  }
+
+  it('never carries an open actions menu to another trade when the selection moves (v254 V254-16)', async () => {
+    const page = await openedWithMenu();
+    // A row arriving after the first answer is news: not seeded as seen, so its open must mark it.
+    const fresh = tradeRow({ id: `fresh-${Date.now()}`, ticker: 'PLTR', status: 'ACTIVE' });
+    await page.reload([page.p1, fresh]);
+    const markSeen = vi.spyOn(TestBed.inject(AttentionService), 'markSeen');
+    const before = page.detail();
+    (page.harness.routeDebugElement!.componentInstance as unknown as { selection: { next(): void } }).selection.next();
+    await settled(page.harness);
+    expect(page.heading()).toBe('PLTR');
+    expect(page.detail()).not.toBe(before);
+    expect(page.detail().querySelector('[role="menu"]')).toBeNull();
+    expect(markSeen).toHaveBeenCalledWith(expect.objectContaining({ kind: 'filled', id: fresh.id }));
+  });
+
+  it('keeps the open actions menu when the same row is refreshed', async () => {
+    const page = await openedWithMenu();
+    const before = page.detail();
+    await page.reload([{ ...page.p1, current_price: 111 }, page.p2]);
+    expect(page.detail()).toBe(before);
+    expect(page.detail().querySelector('[role="menu"]')).not.toBeNull();
+  });
+
   it('replaces the entry for a second row opened beside the first, so × returns to the list', async () => {
     const page = await withPositions();
     const before = page.location.urlChanges.length;

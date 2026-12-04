@@ -686,6 +686,52 @@ describe('Trades row click vs the # link', () => {
     expect(drawer.querySelector('sb-trade-drawer')).not.toBeNull();
   });
 
+  /** Two open rows, the first one's overview open with its actions menu out. */
+  function openedWithMenu() {
+    seenRaw = '[]';
+    const open = (id: string, ticker: string) => row({
+      id, ticker, status: 'ACTIVE', status_label: 'ACTIVE', exit_price: null, pnl_pct: null,
+      opened_at: new Date().toISOString(),
+    });
+    const fixture = render();
+    const page = fixture.componentInstance as unknown as { selection: { next(): void } };
+    const answer = (items: TradeRow[]) => {
+      patchState(unprotected(TestBed.inject(TradesStore)), {
+        data: { items, total: items.length, page: 1, per_page: 50 }, query: { page: 1, per_page: 50 },
+      });
+      fixture.detectChanges();
+    };
+    answer([open('a1', 'AAA'), open('b2', 'BBB')]);
+    const el = fixture.nativeElement as HTMLElement;
+    (el.querySelector('tbody tr') as HTMLElement).click();
+    fixture.detectChanges();
+    const detail = () => el.querySelector('sb-split-host.trades-split sb-trade-drawer')!;
+    detail().querySelector<HTMLButtonElement>('sb-row-actions .trigger')!.click();
+    fixture.detectChanges();
+    expect(detail().querySelector('[role="menu"]')).not.toBeNull();
+    const step = () => { page.selection.next(); fixture.detectChanges(); };
+    const refresh = () => answer([{ ...open('a1', 'AAA'), current_price: 111 }, open('b2', 'BBB')]);
+    return { detail, step, refresh };
+  }
+
+  it('never carries an open actions menu to another trade when the selection moves (v254 V254-16)', () => {
+    const page = openedWithMenu();
+    const before = page.detail();
+    page.step();
+    expect(page.detail()).not.toBe(before);
+    expect(page.detail().querySelector('a.full-trade')!.getAttribute('href')).toBe('/trades/b2');
+    expect(page.detail().querySelector('[role="menu"]')).toBeNull();
+    expect(JSON.parse(seenRaw!)).toEqual(expect.arrayContaining(['filled:a1', 'filled:b2']));
+  });
+
+  it('keeps the open actions menu when the same row is refreshed', () => {
+    const page = openedWithMenu();
+    const before = page.detail();
+    page.refresh();
+    expect(page.detail()).toBe(before);
+    expect(page.detail().querySelector('[role="menu"]')).not.toBeNull();
+  });
+
   it('keeps the # link pointing at the trade page, and a click on it opens no drawer', () => {
     const el = desktopRows();
     const link = el.querySelector('sb-row-link a') as HTMLAnchorElement;

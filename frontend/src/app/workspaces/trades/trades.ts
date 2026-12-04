@@ -478,7 +478,10 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
         @if (drawerTrade(); as trade) { <sb-trade-drawer-header [row]="trade" /> }
       </ng-template>
       <ng-template sbSplitDetail>
-        @if (drawerTrade(); as trade) { <sb-trade-drawer [row]="trade" (actionDone)="onDrawerAction()" /> }
+        <!-- One drawer per row key: an open actions menu never carries to another trade; a reload keeps it. -->
+        @if (drawerTrade(); as trade) {
+          @for (item of [trade]; track rowKey(item)) { <sb-trade-drawer [row]="item" (actionDone)="onDrawerAction()" /> }
+        }
       </ng-template>
       </sb-split-host>
 

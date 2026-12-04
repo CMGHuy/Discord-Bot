@@ -375,7 +375,10 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
         @if (drawerTrade(); as trade) { <sb-trade-drawer-header [row]="trade" /> }
       </ng-template>
       <ng-template sbSplitDetail>
-        @if (drawerTrade(); as trade) { <sb-trade-drawer [row]="trade" (actionDone)="onTradeAction()" /> }
+        <!-- One drawer per row key: an open actions menu never carries to another trade; a reload keeps it. -->
+        @if (drawerTrade(); as trade) {
+          @for (item of [trade]; track rowKey(item)) { <sb-trade-drawer [row]="item" (actionDone)="onTradeAction()" /> }
+        }
       </ng-template>
     </sb-split-host>
 
