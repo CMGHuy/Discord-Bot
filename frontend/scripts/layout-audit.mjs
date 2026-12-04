@@ -34,6 +34,8 @@
  *   open       (--open detail,dialog) each OPEN_PROBES route opens a row detail or the gallery
  *              confirm and is judged for sideways scroll, 44px targets and, from 1024px, the live
  *              column's fold (spec v254 Tests). Never allowed.
+ * The tap-driven checks (hint, rail-label, dock, profile-menu, open) run with sb-toast-host hidden:
+ * the frozen measure and its screenshot include any toasts.
  * The default run freezes animations at their end state (finite ones finished, infinite ones
  * cancelled) before measuring. --mid-transition enters every route in-app from transitionFrom(route),
  * pauses the ::view-transition-* animations at MID_TRANSITION_FRACTION of their end time, re-measures
@@ -68,7 +70,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import {
   DOCK_MIN_WIDTH, DOCK_SELECTORS, FULL_WIDTHS, MID_TRANSITION_FRACTION, MAX_BASELINE_OFFSET_PX, MAX_CENTER_OFFSET_PX, MIN_TAP_PX, MIN_TEXT_PX, PROFILE_MENU_MAX_WIDTH, PROFILE_MENU_SELECTORS, RAIL_MIN_WIDTH, ROUTES, THEME_KEY, TOUCH_MAX_WIDTH,
-  OPEN_PROBES, OPEN_SELECTORS, TARGET_SELECTORS, openVerdict,
+  OPEN_PROBES, OPEN_SELECTORS, TARGET_SELECTORS, TOASTS_OFF_CSS, openVerdict,
   appPrefix, classify, countByCheck, dedupe, defaultOutName, freezeAction, midTransitionFindings, runChecks, transitionFrom, dockVerdict, formatFinding, hintVerdict, inScope, isVisuallyHidden, parseArgs, pickIds, probeHintTwice, profileMenuVerdict, railLabelVerdict,
   resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
 } from './layout-audit-lib.mjs';
@@ -723,6 +725,7 @@ async function auditFrozen(page, route, width, opts, limits) {
   const frozen = await page.evaluate(freezeAnimations, freezeAction.toString());
   const raw = await page.evaluate(auditPage, { ...limits, hiddenSrc: isVisuallyHidden.toString(), geometrySrc: vcenterGeometry.toString() });
   await screenshot(page, join(opts.out, `${slug(route)}@${width}${themeSuffix(opts.theme)}.png`), width);
+  await page.addStyleTag({ content: TOASTS_OFF_CSS });
   const hints = await auditHints(page, width);
   const rails = await auditRailLabels(page, width);
   const docks = await auditDock(page, width);

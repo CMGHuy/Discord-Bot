@@ -111,6 +111,11 @@ export const OPEN_PROBES = Object.freeze({
   ]),
 });
 
+/** Injected before the tap-driven checks (hint, dock, profile-menu, open): v254 puts phone toasts
+ *  at the top, over the account avatar and the live strip, and which ones show depends on what the
+ *  instance just announced. The frozen measure and its screenshot still include them. */
+export const TOASTS_OFF_CSS = 'sb-toast-host { display: none !important; }';
+
 /** What shows once each open state opened. */
 export const OPEN_SELECTORS = Object.freeze({
   detail: 'sb-drawer dialog[open], sb-split-host.open section.pane',

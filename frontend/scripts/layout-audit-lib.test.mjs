@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   CHECKS, FROZEN_CHECKS, MID_TRANSITION_CHECKS, MID_TRANSITION_FRACTION, appPrefix, defaultOutName, freezeAction, midTransitionFindings, routePathOf, runChecks, transitionFrom, DOCK_MIN_WIDTH, DOCK_SELECTORS, FULL_WIDTHS, PROFILE_MENU_MAX_WIDTH, PROFILE_MENU_SELECTORS, RAIL_MIN_WIDTH, ROUTES, THEMES, THEME_KEY, classify, countByCheck, dedupe, formatFinding, dockVerdict, hintVerdict, inScope, isVisuallyHidden,
   parseArgs, pickIds, probeHint, probeHintTwice, profileMenuVerdict, railLabelVerdict, resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
-  OPEN_KINDS, OPEN_PROBES, OPEN_SELECTORS, TARGET_SELECTORS, openVerdict, WIDE_MIN_WIDTH, XL_MIN_WIDTH, FOLDED_LIVE_PX,
+  OPEN_KINDS, OPEN_PROBES, OPEN_SELECTORS, TARGET_SELECTORS, openVerdict, WIDE_MIN_WIDTH, XL_MIN_WIDTH, FOLDED_LIVE_PX, TOASTS_OFF_CSS,
 } from './layout-audit-lib.mjs';
 
 function hintSteps(overrides = {}) {
@@ -616,4 +616,13 @@ test('dockVerdict: a split detail folds the column from 1440 to 1919, never from
 test('the audit page code probes open states and measures the fold', () => {
   const src = readFileSync(join(HERE, 'layout-audit.mjs'), 'utf8');
   for (const name of ['OPEN_PROBES', 'openVerdict', 'TARGET_SELECTORS', 'detailOpen', 'folded']) assert.match(src, new RegExp(name));
+});
+
+test('the tap-driven checks run with the transient toasts hidden, after the frozen measure and shot', () => {
+  assert.equal(TOASTS_OFF_CSS, 'sb-toast-host { display: none !important; }');
+  const src = readFileSync(join(HERE, 'layout-audit.mjs'), 'utf8');
+  const frozen = src.slice(src.indexOf('async function auditFrozen'), src.indexOf('async function auditMid'));
+  const at = (text) => frozen.indexOf(text);
+  assert.ok(at('addStyleTag({ content: TOASTS_OFF_CSS })') > at('await screenshot('));
+  assert.ok(at('addStyleTag({ content: TOASTS_OFF_CSS })') < at('await auditHints('));
 });
