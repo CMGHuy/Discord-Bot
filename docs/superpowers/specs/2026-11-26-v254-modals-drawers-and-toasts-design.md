@@ -177,9 +177,10 @@ non-modal path, described in §1.1.
 - **Stacking:** at most 4 visible, newest on top. Older ones collapse into a
   `+N more` **button** that expands the stack; it is reachable by keyboard
   and touch.
-- **Position:** bottom-right on ≥640px. On a phone, top, full width minus
-  12px gutters, below `env(safe-area-inset-top)`, and hidden while a bottom
-  sheet is being dragged. Swipe right dismisses, besides the ✕.
+- **Position:** bottom-right on ≥640px. On a phone, full width minus 12px
+  gutters, 12px below the top bar (`--topbar-h`), so the account avatar stays
+  tappable (partner, 2026-12-04; replaces the very-top placement), and hidden
+  while a bottom sheet is being dragged. Swipe right dismisses, besides the ✕.
 - **Announcement:**
   - `info`, `warn` and `error` toasts use `role="status"` (error:
     `role="alert"`)
@@ -316,10 +317,21 @@ MATCH, alembic `v239_001`), graphite, one width per run with
   `vcenter`, `sb-runner-endings > th.pin "Giveback (any ending)"`, content high
   by 11px (v219/v253 component; not fixed, not allowed).
 - **Audit fix:** the first 390 run failed the dock and profile-menu taps
-  because attention toasts (phone, top, §4) covered the live strip and the
-  account avatar. The component follows §4; the audit now hides
-  `sb-toast-host` for its tap-driven checks, after the frozen measure and shot.
-  **Observation:** while toasts show on a phone, both controls are covered.
+  because attention toasts (phone, very top at the time) covered the live strip
+  and the account avatar; `cbcb8109` hid `sb-toast-host` for every tap-driven
+  check. Superseded by the follow-up below.
+- **Toast placement follow-up (partner, 2026-12-04):** phone toasts now start
+  12px below the top bar; `--topbar-h` carries no safe-area inset and the bar
+  adds none, so the rule no longer reads `env(safe-area-inset-top)`. A 390 run
+  with no mask passed hint, profile-menu and open, and failed only the dock
+  taps (`/dashboard`, `/trades`: "live strip: cannot tap"). The mask now wraps
+  the dock check alone. **Still covered while phone toasts show:** the live
+  strip and the page content under the stack (about two toasts reach y≈180 on
+  `/dashboard`; up to four plus `+N more` reach further). The top bar and the
+  avatar stay free; errors persist, so they cover the strip until dismissed
+  (✕ or swipe). Confirm run with the narrowed mask: 390, 0 unallowed, 0
+  allowed; the partials `vcenter` finding below did not reproduce in it (that
+  tab's "Other definition" hint also failed to open, so treat it as open).
 - **Owed browser checks (V254-16, V254-17), `/dashboard`, `/trades`,
   `/calendar`, `/insights/research`:** 390 a bottom sheet (on `/trades` it is
   the table's row drawer, without a stepper, by design); 768, 1023 and 1024 the
