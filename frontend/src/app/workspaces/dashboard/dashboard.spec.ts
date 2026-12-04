@@ -8,7 +8,7 @@ import {
 } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
-import { Router, provideRouter } from '@angular/router';
+import { Router, provideRouter, withRouterConfig } from '@angular/router';
 import { Location } from '@angular/common';
 import { SpyLocation, provideLocationMocks } from '@angular/common/testing';
 import { By } from '@angular/platform-browser';
@@ -823,7 +823,7 @@ async function routed(url: string) {
           resolve: { ready: () => { resolverRuns += 1; return true; } },
         },
         { path: 'trades/:id', component: TradePage },
-      ]),
+      ], withRouterConfig({ onSameUrlNavigation: 'reload' })), // as app.config.ts
       provideLocationMocks(),
       provideMotion(false),
       provideHttpClient(withInterceptors([authInterceptor, errorInterceptor, loadingInterceptor])),
@@ -1024,6 +1024,18 @@ describe('Dashboard trade drawer (v179 §3.2)', () => {
     await page.next();
     await page.reloadRecent();
     expect(page.heading()).toBe('PLTR');
+    expect(page.location.path()).toBe('/dashboard?trade=p1');
+  });
+
+  it('shows the linked trade again when a link to it is followed after stepping away (v254 final review)', async () => {
+    const page = await withPositions();
+    await page.open(page.p1);
+    await page.next();
+    expect(page.heading()).toBe('PLTR');
+    // A toast's link: the URL already on screen.
+    await TestBed.inject(Router).navigate(['/dashboard'], { queryParams: { trade: 'p1' } });
+    await settled(page.harness);
+    expect(page.heading()).toBe('HOOD');
     expect(page.location.path()).toBe('/dashboard?trade=p1');
   });
 

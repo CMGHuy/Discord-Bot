@@ -11,7 +11,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, NavigationStart, Router } from '@angular/router';
 import { CLOCK } from '../../ui/clock';
 import { Viewport, ViewportService } from '../../ui/breakpoints';
 
@@ -78,7 +78,7 @@ import { RowActions } from './row-actions';
 import { SessionStore } from '../../stores/session.store';
 import { IfAdminDirective } from '../../auth/if-admin.directive';
 import { Location } from '@angular/common';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { ActivityEvent, deriveActivity } from './panels/activity';
 import { TradeDrawer, TradeDrawerHeader } from './trade-drawer';
@@ -663,6 +663,24 @@ export class Dashboard {
     // fetch has to be wider than the feed.
     this.recent.setQuery({ sort: '-opened_at', page: 1, per_page: 20 });
     reloadOnTradeEvents(this.recent);
+    this.reselectOnSameUrlNavigation();
+  }
+
+  /** A toast or link to the URL already shown changes no parameter, so the
+   *  effect above stays quiet: after stepping away, show the linked trade
+   *  again. A reload of the data is no navigation and keeps the stepped one. */
+  private reselectOnSameUrlNavigation(): void {
+    let sameUrl = false;
+    this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
+      if (event instanceof NavigationStart) sameUrl = event.url === this.router.url;
+      else if (event instanceof NavigationEnd && sameUrl) this.reselectLinked();
+    });
+  }
+
+  private reselectLinked(): void {
+    const row = this.opened();
+    if (row === null || row.id !== this.tradeParam()) return;
+    if (this.selection.selected() !== this.rowKey(row)) this.show(row);
   }
 
   /** Zero open positions is a RESULT (the scan found nothing qualifying in
