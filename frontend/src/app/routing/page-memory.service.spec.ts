@@ -325,6 +325,16 @@ describe('PageMemoryService (v249)', () => {
       expect(memory.served()).toBeNull();
     });
 
+    it('a retry for another key, or with no mark shown, changes nothing', () => {
+      memory.showServed('/trades', T0);
+      memory.settleServed('/trades', false);
+      memory.markServedUpdating('/risk');
+      expect(memory.served()).toEqual({ key: '/trades', fetchedAt: T0, status: 'failed' });
+      memory.clearServed();
+      memory.markServedUpdating('/trades');
+      expect(memory.served()).toBeNull();
+    });
+
     it('a clear removes the mark', () => {
       memory.showServed('/trades', T0);
       memory.clear();
