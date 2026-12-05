@@ -32,6 +32,22 @@ This file is session hygiene: commits, shared state, and versioning.
   `git worktree list` before assuming a stray path is dead. Never edit files
   there from a main-tree session — you will be editing a different branch.
 
+## Commit identity
+
+**Every commit on this repo made with Claude has `caominhgiahuy@gmail.com` as
+both author and committer** (partner, 2026-12-05). It applies to every profile
+(`claude`, `claude-bo`, `claude-meo`), every subagent and worktree, and Codex.
+
+- The repo's `.git/config` sets it, and worktrees inherit it. The global git
+  config holds a different address, so check `git config user.email` before the
+  first commit in a new clone; if it differs, run
+  `git config user.email caominhgiahuy@gmail.com` (repo-local, never `--global`).
+- Never override it with `--author`, `-c user.email=...` or the
+  `GIT_AUTHOR_EMAIL` / `GIT_COMMITTER_EMAIL` variables.
+- `Co-Authored-By:` trailers are not the author and stay as they are.
+- History was rewritten to this address on 2026-12-05. Never merge or push from
+  a clone made before then: it brings the old history back.
+
 ## Versioning: when to bump `VERSION.json`
 
 `VERSION.json` carries **two independent version lines**, `ui` and `bot`, and
