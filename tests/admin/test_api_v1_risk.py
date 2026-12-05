@@ -1328,3 +1328,25 @@ def test_closed_projection_history_retains_invalid_records_for_counting(distribu
     assert metrics["max_drawdown_r"]["invalid_date_count"] == 1
     assert availability["drawdown_r"]["state"] == "partial"
     assert "private diagnostic" not in str(availability)
+
+
+@pytest.mark.parametrize("base, pnl, on_request, from_snapshot", [
+    (10_000.0, 2_500.0, 12_500.0, 12_500.0),  # the live balance (base + realized) wins
+    (10_000.0, -10_000.0, None, 10_000.0),    # zero never reaches the page
+    (10_000.0, -10_050.0, None, 10_000.0),    # nor does a negative balance
+    (0.0, 0.0, None, None),                   # nothing positive: null, the page shows "—"
+    (-1.0, -49.0, None, None),
+])
+def test_account_balance_is_positive_or_null(logged_in, monkeypatch, base, pnl,
+                                             on_request, from_snapshot):
+    """v249 V249-4: the Risk page's money figures read only this field.
+
+    The two paths differ on a non-positive live balance: the request-time
+    compute answers null, the snapshot path falls back to base_balance."""
+    from swingbot.admin.api_v1 import risk
+
+    seed_store("trades", [_settled("a" * 16, pnl=pnl, closed_at="2026-07-02T00:00:00+00:00")])
+    seed_store("account", {"base_balance": base, "risk_pct": 1.0})
+    for refresher_on, expected in ((False, on_request), (True, from_snapshot)):
+        monkeypatch.setattr(risk.admin_refresh, "refresher_on", lambda on=refresher_on: on)
+        assert logged_in.get("/api/v1/risk").get_json()["account"]["balance"] == expected
