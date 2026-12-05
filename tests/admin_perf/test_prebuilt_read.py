@@ -101,6 +101,44 @@ def test_a_hit_loads_no_trade_plan_or_journal_table(views_on, url, monkeypatch):
     assert not LOADERS & set(calls), calls
 
 
+def _count_loads(monkeypatch) -> list[str]:
+    calls: list[str] = []
+    real = Repository.list_all
+
+    def counting(self, *args, **kwargs):
+        calls.append(type(self).__name__)
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Repository, "list_all", counting)
+    return calls
+
+
+def test_a_dims_block_with_a_live_stored_view_is_that_view(views_on, monkeypatch):
+    """v249 V249-2: each `dims=` block goes through the single form's `serve`."""
+    _store(CASES["/api/v1/analytics/by-dimension?dim=strategy"])
+    single = views_on.get("/api/v1/analytics/by-dimension?dim=strategy")
+    assert _view(single) == "hit"
+    calls = _count_loads(monkeypatch)
+    response = views_on.get("/api/v1/analytics/by-dimension?dims=strategy")
+    assert response.status_code == 200
+    assert response.get_json()["blocks"]["strategy"] == single.get_json()
+    assert "TradeRepository" not in calls, calls              # every block a hit: no trade load
+
+
+def test_a_dims_request_mixing_hits_and_computed_blocks_loads_the_trades_once(views_on, monkeypatch):
+    _store(CASES["/api/v1/analytics/by-dimension?dim=strategy"])
+    calls = _count_loads(monkeypatch)
+    response = views_on.get("/api/v1/analytics/by-dimension?dims=strategy,horizon,direction,dow",
+                            headers=FRESH)
+    assert response.status_code == 200
+    assert set(response.get_json()["blocks"]) == {"strategy", "horizon", "direction", "dow"}
+    assert calls.count("TradeRepository") == 1, calls
+    calls.clear()
+    response = views_on.get("/api/v1/analytics/by-dimension?dims=strategy,horizon,direction,dow")
+    assert response.status_code == 200
+    assert calls.count("TradeRepository") == 1, calls     # strategy a hit, the rest computed once
+
+
 def test_a_moved_input_takes_the_miss_path_and_leaves_the_row_alone(views_on):
     url = "/api/v1/analytics/performance"
     stored = _store(CASES[url])

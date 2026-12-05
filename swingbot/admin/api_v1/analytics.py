@@ -221,6 +221,79 @@ def analytics_equity_curve():
     return jsonify(body)
 
 
+_DIMENSION_FAILED = "dimension_failed"
+
+
+def _dimension_body(scoped: list[dict], scope: BookScope, dim: str) -> dict:
+    """One dimension's whole body -- the `?dim=` response and each `?dims=` block alike."""
+    return view_bodies.dimension_body(scoped, scope, dim)
+
+
+def _scoped_once(scope: BookScope) -> Callable[[], list[dict]]:
+    """The scoped closed trades, loaded on first call only; a failed load is
+    remembered as a failure (re-raised), never as an empty success."""
+    box: list = []
+
+    def load() -> list[dict]:
+        if not box:
+            try:
+                box.append((True, view_bodies.scoped_closed(scope)))
+            except Exception as exc:  # noqa: BLE001 -- re-raised now and for every later block
+                box.append((False, exc))
+        ok, value = box[0]
+        if not ok:
+            raise value
+        return value
+
+    return load
+
+
+def _dimension_block(scoped: Callable[[], list[dict]], scope: BookScope, dim: str) -> dict:
+    """One `?dims=` block through the single form's `serve`: a live stored view is a
+    hit (no trade load), otherwise the block is computed over the shared scoped trades."""
+    return prebuilt_read.serve("analytics.by_dimension",
+                               lambda: _dimension_body(scoped(), scope, dim),
+                               scope=scope, variant=dim)
+
+
+def _dims_param() -> list[str] | None:
+    """`?dims=a,b`: names in request order, duplicates collapsed; None when absent.
+
+    An unknown name, an empty list, or `dim` beside it is a 400 for the whole
+    request, as an unknown `dim` is today."""
+    from swingbot.core.analytics.aggregate import DIMENSIONS
+
+    if "dims" not in request.args:
+        return None
+    if "dim" in request.args:
+        raise ApiError("invalid", "pass dim or dims, not both", 400)
+    names = list(dict.fromkeys(n.strip() for n in request.args.get("dims", "").split(",") if n.strip()))
+    if not names:
+        raise ApiError("invalid", f"dims must name at least one of {list(DIMENSIONS)}", 400)
+    unknown = [n for n in names if n not in DIMENSIONS]
+    if unknown:
+        raise ApiError("invalid", f"dims must be from {list(DIMENSIONS)}, got {unknown[0]!r}", 400)
+    return names
+
+
+def _multi_dimension_body(scoped: Callable[[], list[dict]], scope: BookScope, dims: list[str]) -> dict:
+    """One block per dimension over the same scoped trades (`scoped` loads them at
+    most once); a failing dimension is its own `{"error": ...}` block, every one
+    failing is a 500 (spec v249 § 7)."""
+    blocks: dict[str, dict] = {}
+    failed = 0
+    for dim in dims:
+        try:
+            blocks[dim] = _dimension_block(scoped, scope, dim)
+        except Exception as exc:  # noqa: BLE001 -- one dimension's failure is its own block
+            swallowed(log, "ops.admin.analytics.by_dimension_block", exc, level=logging.ERROR, exc_info=True)
+            blocks[dim] = {"error": {"code": _DIMENSION_FAILED, "message": f"{type(exc).__name__}: {exc}"}}
+            failed += 1
+    if failed == len(dims):
+        raise ApiError(_DIMENSION_FAILED, f"every dimension failed: {', '.join(dims)}", 500)
+    return {"blocks": blocks}
+
+
 @api_v1.route("/analytics/by-dimension", methods=["GET"])
 @require_auth
 @prebuilt_read.etagged("analytics.by_dimension")
@@ -260,10 +333,19 @@ def analytics_by_dimension():
 
     spec v94 D7/H1: every `aggregate.DIMENSIONS` value, not just
     strategy/horizon; rate fields are null under `MIN_CELL_N`.
+
+    spec v249 § 2: `?dims=a,b,...` answers `{"blocks": {name: <the ?dim=name
+    body>}}` from ONE load and scope of the closed trades; a dimension that
+    raises becomes `{"error": {"code": "dimension_failed", ...}}` in place of
+    its body (HTTP 200 while one block stands, 500 when none does). `dim` and
+    `dims` together, an empty list or an unknown name are a 400.
     """
     from swingbot.core.analytics.aggregate import DIMENSIONS
 
-    scope = _scope(extra=("dim",))
+    scope = _scope(extra=("dim", "dims"))
+    dims = _dims_param()
+    if dims is not None:
+        return jsonify(_multi_dimension_body(_scoped_once(scope), scope, dims))
     dim = (request.args.get("dim") or "").strip()
     if dim not in DIMENSIONS:
         raise ApiError("invalid", f"dim must be one of {list(DIMENSIONS)}, got {dim!r}", 400)

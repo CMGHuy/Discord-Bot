@@ -388,6 +388,106 @@ def test_by_dimension_strategy_rows_carry_soak_key(seed, logged_in):
 
 
 # ---------------------------------------------------------------------------
+# v249 V249-2: ?dims= -- several dimensions in one request, trades scoped once
+# ---------------------------------------------------------------------------
+_FOUR = ("strategy", "horizon", "direction", "dow")
+
+
+def _dims_book():
+    """Three closes; `c` has a horizon outside HORIZONS, so only the horizon
+    block drops it -- its as_of differs from the other blocks'."""
+    return [
+        _closed("a" * 16, strategy="MACD", horizon_key="4w"),
+        _closed("b" * 16, status="loss", direction="bearish", strategy="RSI Divergence", horizon_key="2w",
+                closed_at="2026-08-05T15:00:00+00:00"),
+        _closed("c" * 16, horizon_key="legacy", closed_at="2026-08-06T15:00:00+00:00"),
+    ]
+
+
+@pytest.mark.parametrize("scope", ["", "&direction=bullish"])
+def test_dims_equals_the_four_single_calls_block_for_block(seed, logged_in, scope):
+    seed(trades=_dims_book())
+    response = logged_in.get(f"/api/v1/analytics/by-dimension?dims={','.join(_FOUR)}{scope}")
+    assert response.status_code == 200
+    blocks = response.get_json()["blocks"]
+    assert set(blocks) == set(_FOUR)
+    for dim in _FOUR:
+        assert blocks[dim] == logged_in.get(f"/api/v1/analytics/by-dimension?dim={dim}{scope}").get_json(), dim
+
+
+def test_dims_keeps_as_of_per_block_and_collapses_duplicates(seed, logged_in):
+    seed(trades=_dims_book())
+    body = logged_in.get("/api/v1/analytics/by-dimension?dims=horizon,horizon,%20dow").get_json()
+    assert set(body["blocks"]) == {"horizon", "dow"}
+    assert body["blocks"]["horizon"]["as_of"] == "2026-08-05"   # the legacy-horizon close is dropped here only
+    assert body["blocks"]["dow"]["as_of"] == "2026-08-06"
+    assert body["blocks"]["dow"]["n"] == 3
+
+
+def test_dims_loads_and_scopes_the_closed_trades_once(seed, logged_in, monkeypatch):
+    from swingbot.core.tracking.performance import TradeLog
+
+    seed(trades=_dims_book())
+    calls = []
+    original = TradeLog.get_trades
+
+    def counting(self, *args, **kwargs):
+        calls.append(kwargs.get("status"))
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(TradeLog, "get_trades", counting)
+    assert logged_in.get(f"/api/v1/analytics/by-dimension?dims={','.join(_FOUR)}").status_code == 200
+    assert len(calls) == 1, f"get_trades called {len(calls)} times: {calls}"
+
+
+def _failing_for(monkeypatch, failing):
+    from swingbot.core.analytics import view_bodies
+
+    real = view_bodies._dimension_groups
+
+    def flaky(scoped, dim):
+        if dim in failing:
+            raise ValueError(f"no {dim}")
+        return real(scoped, dim)
+
+    monkeypatch.setattr(view_bodies, "_dimension_groups", flaky)
+
+
+def test_dims_answers_a_failing_dimension_with_its_own_error_block(seed, logged_in, monkeypatch):
+    seed(trades=_dims_book())
+    _failing_for(monkeypatch, {"dow"})
+    response = logged_in.get("/api/v1/analytics/by-dimension?dims=strategy,dow")
+    assert response.status_code == 200
+    blocks = response.get_json()["blocks"]
+    assert blocks["dow"] == {"error": {"code": "dimension_failed", "message": "ValueError: no dow"}}
+    assert [row["key"] for row in blocks["strategy"]["rows"]]          # the other block is whole
+
+
+def test_dims_is_a_500_when_every_dimension_fails(seed, logged_in, monkeypatch):
+    seed(trades=_dims_book())
+    _failing_for(monkeypatch, {"strategy", "dow"})
+    assert_error(logged_in.get("/api/v1/analytics/by-dimension?dims=strategy,dow"), "dimension_failed", 500)
+
+
+@pytest.mark.parametrize("query", [
+    "dims=strategy,tier",              # an unknown name fails the whole request
+    "dims=",                           # an empty list
+    "dims=%20,%20",                    # only blanks
+    "dim=strategy&dims=horizon",       # both forms at once
+])
+def test_dims_rejects_unknown_empty_or_mixed(logged_in, query):
+    assert_error(logged_in.get(f"/api/v1/analytics/by-dimension?{query}"), "invalid", 400)
+
+
+def test_dims_requires_auth(client):
+    assert_error(client.get("/api/v1/analytics/by-dimension?dims=strategy"), "auth", 401)
+
+
+def test_dims_still_rejects_an_unknown_parameter(logged_in):
+    assert_error(logged_in.get("/api/v1/analytics/by-dimension?dims=strategy&bogus=1"), "invalid", 400)
+
+
+# ---------------------------------------------------------------------------
 # v164 LW5: the live loss watch on /analytics/calibration
 # ---------------------------------------------------------------------------
 _LIVE_LOSS_ROW = {
