@@ -47,7 +47,19 @@ and normalises the whole `trades` table.
 - The read was timed on an idle Saturday, from a second process in the bot's
   cgroup.
 
-## What follows (not started)
+## Implemented 2026-12-05 (items 1 and 2 below; not deployed, not measured)
+
+- The scan's and the monitor's open-trade checks, the open listing and the
+  open-trade lookups read only open rows. The track record
+  (`get_stats`, per scenario) still reads the whole table: it needs the closed
+  rows. A tick that closes a trade still re-reads the table once to apply it.
+- `bot.py` skips its command imports when run as `__mp_main__`. Laptop child
+  import cost: 2.6-3.6 CPU s (was 3.7-5.4); `bot_core` and `discord` still
+  load, because the child's logging is configured there.
+- Owed after the next deploy: analysis p50 over one regular session, with
+  `analysis_phase_report.py --since <deploy>`.
+
+## What follows
 
 1. Query only the rows each caller needs (open rows for a ticker; closed rows
    for the track record) instead of the whole table. Same outputs; it removes
