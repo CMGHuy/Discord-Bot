@@ -1,13 +1,16 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 
 import { RouteTitleService } from '../routing/route-title.service';
+import { AsOfMark } from './as-of-mark';
 
 /**
  * The page template every workspace route renders -- v195 Phase 4.
  *
  * Five slots, in this order, each optional:
  *
- * 1. Header: the page's one `<h1>` and a one-line description on the left,
+ * 1. Header: the page's one `<h1>`, the reserved "as of" line of a page
+ *    served from page memory (`sb-as-of-mark`, v249), and a one-line
+ *    description on the left,
  *    `[page-actions]` on the right. The actions slot is the only home for a
  *    destructive control (killswitch, restart, stop, clear, discard, delete),
  *    and each opens `sb-confirm-dialog`: the killswitch as `danger`,
@@ -34,11 +37,13 @@ import { RouteTitleService } from '../routing/route-title.service';
 @Component({
   selector: 'sb-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '[class.secondary-tablet]': 'secondaryFromTablet()' },
+  imports: [AsOfMark],
+  host:{ '[class.secondary-tablet]': 'secondaryFromTablet()' },
   template: `
     <header class="bar">
       <div class="heading">
         <h1 class="title">{{ headingText() }}</h1>
+        <sb-as-of-mark />
         @if (descriptionText(); as text) {
           <p class="description">{{ text }}</p>
         }
