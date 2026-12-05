@@ -463,6 +463,22 @@ def test_dims_answers_a_failing_dimension_with_its_own_error_block(seed, logged_
     assert [row["key"] for row in blocks["strategy"]["rows"]]          # the other block is whole
 
 
+def test_dims_a_failing_trade_load_is_tried_once_and_is_a_500(seed, logged_in, monkeypatch):
+    from swingbot.core.analytics import view_bodies
+
+    seed(trades=_dims_book())
+    attempts = []
+
+    def broken(scope, **_kw):
+        attempts.append(scope)
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(view_bodies, "scoped_closed", broken)
+    assert_error(logged_in.get("/api/v1/analytics/by-dimension?dims=strategy,horizon,dow"),
+                 "dimension_failed", 500)
+    assert len(attempts) == 1, attempts             # the failure is remembered, never retried per block
+
+
 def test_dims_is_a_500_when_every_dimension_fails(seed, logged_in, monkeypatch):
     seed(trades=_dims_book())
     _failing_for(monkeypatch, {"strategy", "dow"})

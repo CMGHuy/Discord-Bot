@@ -281,14 +281,18 @@ def _multi_dimension_body(scoped: Callable[[], list[dict]], scope: BookScope, di
     most once); a failing dimension is its own `{"error": ...}` block, every one
     failing is a 500 (spec v249 § 7)."""
     blocks: dict[str, dict] = {}
+    states: list[str] = []
     failed = 0
     for dim in dims:
+        prebuilt_read.take_view_state()        # each block's state is its own
         try:
             blocks[dim] = _dimension_block(scoped, scope, dim)
         except Exception as exc:  # noqa: BLE001 -- one dimension's failure is its own block
             swallowed(log, "ops.admin.analytics.by_dimension_block", exc, level=logging.ERROR, exc_info=True)
             blocks[dim] = {"error": {"code": _DIMENSION_FAILED, "message": f"{type(exc).__name__}: {exc}"}}
             failed += 1
+        states.append(prebuilt_read.take_view_state())
+    prebuilt_read.combine_view_states(states)  # Server-Timing names the whole request, not the last block
     if failed == len(dims):
         raise ApiError(_DIMENSION_FAILED, f"every dimension failed: {', '.join(dims)}", 500)
     return {"blocks": blocks}
