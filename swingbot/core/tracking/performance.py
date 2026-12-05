@@ -724,6 +724,13 @@ def _load_trade_records() -> list[dict]:
     return [_json_record(row) for row in trades_repo().list_all()]
 
 
+def _load_open_trade_records(ticker: str | None = None) -> list[dict]:
+    """The open rows only, in the same shape. One full read cost 0.96 s on
+    production (1616 rows, 11 open) and the scan paid it once per ticker."""
+    from swingbot.core.db.repositories.trades import trades_repo
+    return [_json_record(row) for row in trades_repo().open_rows(ticker)]
+
+
 def _manual_close_quote(ticker: str) -> float | None:
     """The live price a manual close settles at when its caller has none.
     Never raises: a network hiccup must never block the close itself."""
@@ -796,12 +803,24 @@ class TradeLog:
         each call gets shallow copies; outside one, today's direct read."""
         return read_memo.records(read_memo.TRADES, _load_trade_records)
 
+    def _open_trades(self, ticker: str | None = None) -> list[dict]:
+        """Open trades only, optionally one ticker's. Inside an admin read scope
+        the scope's one memoised read is filtered, so no second query runs."""
+        if not read_memo.active():
+            return _load_open_trade_records(ticker)
+        return [t for t in self._all() if t["status"] == "open"
+                and (ticker is None or t["ticker"] == ticker)]
+
+    def _listing_base(self, status: str | None) -> list[dict]:
+        """What `get_trades` filters: an open listing never needs closed rows."""
+        return self._open_trades() if status == "open" else list(self._all())
+
     def _open_trade_for_plan(self, plan_id: str, *, conn=None) -> dict | None:
         """The plan's open trade. Standalone: from ``self._all()`` exactly as
         before. Inside a transaction: read and row-locked on ``conn``."""
         if conn is None:
-            return next((t for t in self._all()
-                         if t.get("plan_id") == plan_id and t["status"] == "open"), None)
+            return next((t for t in self._open_trades()
+                         if t.get("plan_id") == plan_id), None)
         return _locked_open_trade(plan_id, conn)
 
     def _open_trade_by_id(self, trade_id: str, *, conn=None) -> dict | None:
@@ -809,8 +828,7 @@ class TradeLog:
         Inside a transaction: read and row-locked on `conn` (lock order plan ->
         trade -> account), in TradeLog's JSON shape. None when not open."""
         if conn is None:
-            return next((t for t in self._all()
-                         if t["id"] == trade_id and t["status"] == "open"), None)
+            return next((t for t in self._open_trades() if t["id"] == trade_id), None)
         from swingbot.core.db.repositories.trades import OPEN_STATUS, trades_repo
         row = trades_repo().get_for_update(trade_id, conn=conn)
         return _json_record(row) if row and row.get("status") == OPEN_STATUS else None
@@ -1152,8 +1170,7 @@ class TradeLog:
         # close is silently dropped. plan_manager.py is the sole authority
         # on when a plan-linked trade closes -- matches the same guard
         # check_near_tp_timeout() already applies below, for the same reason.
-        open_trades = [t for t in self._all() if t["ticker"] == ticker
-                       and t["status"] == "open" and not t.get("plan_id")]
+        open_trades = [t for t in self._open_trades(ticker) if not t.get("plan_id")]
         if not open_trades:
             return []
 
@@ -1425,7 +1442,7 @@ class TradeLog:
         Always reads the trades table, so it reflects changes made by the
         admin UI (or any other process).
         """
-        trades = list(self._all())
+        trades = self._listing_base(status)
         from swingbot.core.tracking import ledger as _ledger
         if ledger == _ledger.MAIN:
             trades = [trade for trade in trades if _ledger.is_main(trade)]
@@ -1823,9 +1840,7 @@ class TradeLog:
         # event and the eventual close_plan_trade both found no open trade and
         # silently did nothing -- the entire scale-out mechanism never reached
         # the trades table or the account for any plan-linked trade.
-        open_trades = [t for t in self._all()
-                       if t["ticker"] == ticker and t["status"] == "open"
-                       and not t.get("plan_id")]
+        open_trades = [t for t in self._open_trades(ticker) if not t.get("plan_id")]
         if not open_trades:
             return []
 
@@ -1919,8 +1934,7 @@ class TradeLog:
         if not config.NEAR_TP_TIMEOUT_ENABLED:
             return []
 
-        open_trades = [t for t in self._all()
-                       if t["ticker"] == ticker and t["status"] == "open"]
+        open_trades = self._open_trades(ticker)
         if not open_trades:
             return []
 
