@@ -280,6 +280,39 @@ directory.
 
 **Phase A (V245-1..6), measured on production 2026-11-25** with `scripts/perf/analysis_phase_report.py --since-deploy` (bot 2.19.8, deployed 10:31 UTC, 12 scans): analysis p50 **3.12 s per ticker**, p90 3.28 s, against the 0.7 s target and the ~3.2 s baseline. Verdict **MISSED**: the byte-identical fixes F1-F4 and F6 (F5 skipped: its frame is a fresh trim per call, and V245-8 reshapes that function) saved about 2.5 %, far under the profiler's forming-bar estimate. Phase B (Part 3 onward) starts.
 
+### Phase C (V245-15, V245-16, 2026-12-05)
+
+Prefix cache deployed 2026-11-25T15:15:52Z with `off`; `shadow` from
+2026-11-25T16:15:54Z; soak passed on 2026-11-27 and 2026-11-30 to 2026-12-03:
+21,939 comparisons, 0 diffs.
+`on` from 2026-12-04T09:14:24Z; measured over 119 production scans to
+2026-12-04T22:05:16Z, 92 tickers, `SCAN_WORKERS=1`, `cpus: 1.0`.
+
+| Measure | Before (spec § Why) | After Phase A | After `on` |
+|---|---|---|---|
+| Analysis per ticker, p50 | ~3.2 s (293.5 s / 92) | 3.12 s | 2.74 s |
+| Analysis per ticker, p90 | — | 3.28 s | 3.59 s |
+| Prefix building per ticker, p50 | — | — | 0.0005 s |
+| Cache hit rate | — | — | 0.94 |
+| Bot RSS, max | — | — | 824.7 MB |
+| Build/keying failures | — | — | 0 |
+
+**Verdict: MISSED** against 0.7 s per ticker (p50).
+
+The goal is missed by 2.04 s. `on` stays (identical alerts); § Deferred
+alternative returns to the partner as its own decision. The shadow
+scaffolding is still removed after 10 trading days of `on` (V245-17).
+
+Reading the number (not part of the verdict): the window's first scan started
+before the switch took effect and is a `shadow` row; without it the p50 is
+2.76 s. Over the 55 scans of the regular session (14:30-21:00 UTC) alone the
+p50 is 3.15 s, level with Phase A, so the lower all-day figure is not a gain
+during market hours. The cache hits as designed; the units it holds are too
+small a share of analysis time to move it. The comparison is also not
+isolated: v239 and v251 shipped between the two measurements. Scan duration
+over the window was 349 s at the median and 445 s at p90, still over the
+300 s interval.
+
 ## Deferred alternative: frozen completed-bar structure
 
 The first draft of this spec cached all structure on completed bars once per
