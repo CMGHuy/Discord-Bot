@@ -730,3 +730,81 @@ The V250-17 preflight found two more windows of the same kind; the partner chose
 With the switch off both keys are exactly as before; a failing fingerprint read never fails a request, and no request reads the fingerprints more than once.
 
 - **Store snapshot under a tagged miss (V250-17c, from V250-17's task review).** The tag hashes a direct content fingerprint, but a miss body loads trades and plans through the admin's cross-request store snapshot (valid while the NOTIFY generation and per-store `(count, max(updated_at))` hold). A V218-1 write committed under an older stamp whose NOTIFY has not arrived therefore gave the old body under the new tag. A computed response that carries a fingerprint tag now reads the database directly; the per-request read memo still applies, and hits, 304s, untagged requests, filtered scopes with no view, `X-Swingbot-Fresh: 1` and the switch off read exactly as before. The cancel-precision memo was the same hole (an untagged forced-fresh build read plans through the snapshot under the fingerprint key), so its key also records whether the body was read directly. The other process caches on that path were checked and are not holes: the code token and the badge registry freeze together per process, and the bar-frame memo is re-checked against each file on every read, so a body can be newer than its tag but never older.
+
+## Results (Phase B)
+
+First complete run (V250-19, measured 2026-12-03 evening Berlin, production, off-hours), recorded by the controller from `logs/v250-acceptance/run-2026-12-03/` (Handoff 32).
+
+phase B deployed: 5dd064cb0db8
+full pass: 122 s (build time 122 s, 23 views)
+close-to-rebuilt: 124 s (missed; trade kS4Y8MZQ3KVn9Z66, written 2026-12-03T14:37:38.647067+00:00, closed_at 2026-12-03 14:37:36.523025+00:00, 23 builds)
+dropped keys: the 12 `analytics.{performance,equity_curve}:{weak,both}:{30d,90d,ytd}` keys (dropped 2026-12-02, Handoff 30)
+fingerprint read: 63 ms
+
+Release note: the confidence bands of variance-band and cancel-precision were re-drawn once (vectorised resampling, fixed seed per call); every other figure is unchanged.
+
+### Stored views (in-process server time, median of 3)
+
+| Endpoint | Runs | median ms | median app ms | median statements | Bytes | view |
+|---|---|---|---|---|---|---|
+| dashboard | 3 | 1682.3 | 1565.5 | 12 | 1666 | hit |
+| dashboard_today | 3 | 1441.0 | 1384.5 | 12 | 1665 | hit |
+| trades | 3 | 309.5 | 303.5 | 5 | 43367 | - |
+| trades_open | 3 | 313.3 | 307.6 | 5 | 9268 | - |
+| live | 3 | 95.0 | 89.3 | 6 | 2052 | - |
+| calendar_month | 3 | 6.9 | 4.2 | 3 | 3038 | - |
+| calendar_day | 3 | 395.0 | 334.0 | 4 | 23813 | - |
+| calendar_sparklines | 3 | 369.5 | 322.0 | 4 | 6871 | - |
+| analytics_performance | 3 | 175.5 | 112.5 | 2 | 246279 | hit |
+| analytics_equity_curve | 3 | 135.2 | 67.8 | 2 | 154233 | hit |
+| analytics_by_dimension_strategy | 3 | 79.7 | 8.6 | 2 | 13067 | hit |
+| analytics_by_dimension_horizon | 3 | 82.4 | 6.3 | 2 | 2637 | hit |
+| analytics_by_dimension_direction | 3 | 76.2 | 6.7 | 2 | 691 | hit |
+| analytics_by_dimension_dow | 3 | 61.0 | 5.7 | 2 | 1652 | hit |
+| analytics_heat_grid | 3 | 72.3 | 8.3 | 2 | 11912 | hit |
+| analytics_strategies | 3 | 120.9 | 98.6 | 6 | 67336 | - |
+| analytics_calibration | 3 | 37.0 | 19.6 | 3 | 7708 | - |
+| analytics_exit_quality | 3 | 86.9 | 29.6 | 2 | 236985 | hit |
+| analytics_partials | 3 | 421.6 | 400.0 | 3 | 22583 | - |
+| analytics_override_fidelity | 3 | 1378.3 | 1372.2 | 4 | 15843 | - |
+| analytics_variance_band | 3 | 87.1 | 9.5 | 2 | 862 | hit |
+| cancel_precision | 3 | 99.2 | 18.8 | 2 | 84750 | hit |
+| equity_candles_mtm | 3 | 114.3 | 12.0 | 2 | 16226 | - |
+
+### Goal 3 verdicts
+
+| Endpoint | median ms | view | Goal 3 (< 200 ms stored) |
+|---|---|---|---|
+| dashboard | 1682.3 | hit | missed |
+| dashboard_today | 1441.0 | hit | - |
+| trades | 309.5 | - | - |
+| trades_open | 313.3 | - | - |
+| live | 95.0 | - | - |
+| calendar_month | 6.9 | - | - |
+| calendar_day | 395.0 | - | - |
+| calendar_sparklines | 369.5 | - | - |
+| analytics_performance | 175.5 | hit | met |
+| analytics_equity_curve | 135.2 | hit | met |
+| analytics_by_dimension_strategy | 79.7 | hit | met |
+| analytics_by_dimension_horizon | 82.4 | hit | met |
+| analytics_by_dimension_direction | 76.2 | hit | met |
+| analytics_by_dimension_dow | 61.0 | hit | met |
+| analytics_heat_grid | 72.3 | hit | met |
+| analytics_strategies | 120.9 | - | - |
+| analytics_calibration | 37.0 | - | - |
+| analytics_exit_quality | 86.9 | hit | met |
+| analytics_partials | 421.6 | - | - |
+| analytics_override_fidelity | 1378.3 | - | - |
+| analytics_variance_band | 87.1 | hit | met |
+| cancel_precision | 99.2 | hit | met |
+| equity_candles_mtm | 114.3 | - | - |
+
+Every prebuilt endpoint except `dashboard` was served stored under 200 ms.
+
+### Client page loads (v249 script)
+
+Not recorded for this run; v249 re-baselines its own page loads.
+
+### Goal 4 verdict
+
+missed, from the close-to-rebuilt line; refresher outcomes: 3 stale, 0 rejected of 386.
