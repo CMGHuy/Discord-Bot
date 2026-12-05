@@ -23,6 +23,14 @@ class TradeRepository(Repository):
         return self.list_all(conn=conn, where=trades.c.status != OPEN_STATUS,
                              order_by=trades.c.closed_at.desc(), limit=limit)
 
+    def open_rows(self, ticker: str | None = None, *, conn=None) -> list[dict]:
+        """Open rows in `list_all`'s own order, optionally for one ticker
+        (matched exactly, as TradeLog compares it)."""
+        where = trades.c.status == OPEN_STATUS
+        if ticker is not None:
+            where = sa.and_(where, trades.c.ticker == ticker)
+        return self.list_all(conn=conn, where=where)
+
     def by_ticker(self, ticker: str, *, conn=None) -> list[dict]:
         return self.list_all(
             conn=conn,
