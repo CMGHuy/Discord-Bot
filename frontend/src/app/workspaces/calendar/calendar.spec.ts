@@ -716,7 +716,10 @@ describe('Calendar URL (v165 D6)', () => {
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
-        provideRouter([{ path: 'calendar', children: calendarRoutes }], withComponentInputBinding()),
+        provideRouter(
+          [{ path: 'calendar', children: calendarRoutes }, { path: 'elsewhere', children: [] }],
+          withComponentInputBinding(),
+        ),
         provideLocationMocks(),
         provideHttpClient(withInterceptors([authInterceptor, errorInterceptor, loadingInterceptor, ...extra])),
         provideHttpClientTesting(),
@@ -837,6 +840,22 @@ describe('Calendar URL (v165 D6)', () => {
     calls[0].flush({ ...RESPONSE, as_of: '2026-08-11T12:00:00Z' });
     await settle();
     expect(store.data()?.as_of).toBe('2026-08-11T12:00:00Z');
+    expect(TestBed.inject(PageMemoryService).served()).toBeNull();
+  });
+
+  it('returning from another page to the same remembered month refreshes it once (v249)', async () => {
+    const { harness } = await openAt('/calendar?month=2026-08', [pageMemoryInterceptor]);
+    const backend = TestBed.inject(HttpTestingController);
+    await harness.navigateByUrl('/elsewhere');
+
+    await harness.navigateByUrl('/calendar?month=2026-08');
+    await settle();
+    const calls = backend.match((r) => r.url === MONTH_URL);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].request.params.get('month')).toBe('2026-08');
+    expect(TestBed.inject(PageMemoryService).served()).toMatchObject({ status: 'updating' });
+    calls[0].flush(RESPONSE);
+    await settle();
     expect(TestBed.inject(PageMemoryService).served()).toBeNull();
   });
 

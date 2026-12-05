@@ -5,7 +5,7 @@ import { map, of } from 'rxjs';
 import { onEvents, routeData } from '../../routing/route-metadata';
 import { startRoute } from '../../routing/route-resolver';
 import { CalendarDayStore } from '../../stores/calendar-day.store';
-import { CalendarStore, CalendarUrlParams } from '../../stores/calendar.store';
+import { CALENDAR_URL_WRITE_INFO, CalendarStore, CalendarUrlParams } from '../../stores/calendar.store';
 
 const listParams = (route: ActivatedRouteSnapshot): CalendarUrlParams => ({
   month: route.queryParamMap.get('month'),
@@ -13,26 +13,12 @@ const listParams = (route: ActivatedRouteSnapshot): CalendarUrlParams => ({
   horizon: route.queryParamMap.get('horizon'),
 });
 
-/** The same-URL reload RouteRefreshService makes after a `trades` event. */
-const isBackgroundRefresh = (): boolean => {
-  const info = inject(Router).currentNavigation()?.extras.info as { backgroundRefresh?: boolean } | undefined;
-  return info?.backgroundRefresh === true;
-};
-
-type Calendars = InstanceType<typeof CalendarStore>;
-
-/** The skip decision of each resolver run, keyed on its snapshot (a new one
- *  per navigation). v249 calls a run's load again (replay, then refresh, then
- *  Retry): asked afresh, the store a replay just filled would match its URL
- *  and the remembered month would never refresh. */
-const skipDecisions = new WeakMap<ActivatedRouteSnapshot, boolean>();
-
-const alreadyShown = (route: ActivatedRouteSnapshot, store: Calendars, params: CalendarUrlParams): boolean => {
-  const decided = skipDecisions.get(route)
-    ?? (store.data() !== null && store.matchesUrl(params) && !isBackgroundRefresh());
-  skipDecisions.set(route, decided);
-  return decided;
-};
+/** True during the navigation CalendarStore makes to write its state to the
+ *  URL: it has already requested that state. Every other arrival loads, a
+ *  return to a month the surviving store still holds included, and so does
+ *  v249's Retry, which runs outside any navigation. */
+const isOwnUrlWrite = (): boolean =>
+  inject(Router).currentNavigation()?.extras.info === CALENDAR_URL_WRITE_INFO;
 
 export const calendarRoutes: Routes = [
   {
@@ -44,14 +30,13 @@ export const calendarRoutes: Routes = [
     // v165 D6, store-driven: the store reads the URL once here and writes
     // every change back itself (replaceUrl) after making the one request for
     // it. That write is a navigation and this route runs its resolver
-    // 'always', so URL == state with data loaded is a no-op -- one request
-    // per filter change. A first visit, a hand-edited URL, back/forward and
-    // a background refresh still load.
+    // 'always', so the tagged write with URL == state and data loaded is a
+    // no-op -- one request per filter change. Every other navigation loads.
     resolve: {
       ready: startRoute((route) => {
         const store = inject(CalendarStore);
         const params = listParams(route);
-        if (alreadyShown(route, store, params)) return of(undefined);
+        if (isOwnUrlWrite() && store.data() !== null && store.matchesUrl(params)) return of(undefined);
         store.applyUrl(params);
         return store.resolve();
       }),

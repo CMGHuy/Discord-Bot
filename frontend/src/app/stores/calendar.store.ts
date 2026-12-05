@@ -61,6 +61,10 @@ export interface CalendarUrlParams {
   horizon: string | null;
 }
 
+/** Navigation `info` of the store writing its own state back to the URL: the
+ *  one navigation whose load the list route skips (calendar.routes.ts). */
+export const CALENDAR_URL_WRITE_INFO = { calendarUrlWrite: true } as const;
+
 const MONTH_PARAM = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /** The store state a URL stands for: an absent or malformed month is the
@@ -213,8 +217,8 @@ export const CalendarStore = signalStore(
 
     /** v165 D6: the month and filters live in the URL, so a filtered month is
      *  a link and the day page's back link lands on it. The store has already
-     *  loaded for this state; the route's resolver sees URL == state and does
-     *  nothing (see calendar.routes.ts), so this costs no second request. */
+     *  loaded for this state; the route's resolver sees the tag and URL == state
+     *  and does nothing (see calendar.routes.ts), so this costs no second request. */
     const writeUrl = (): void => {
       void router.navigate([], {
         queryParams: {
@@ -224,6 +228,7 @@ export const CalendarStore = signalStore(
         },
         queryParamsHandling: 'merge',
         replaceUrl: true,
+        info: CALENDAR_URL_WRITE_INFO,
       });
     };
 
