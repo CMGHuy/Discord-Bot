@@ -111,11 +111,13 @@ def test_bot_command_modules_parses_only_command_imports(tmp_path):
     fake.write_text(
         "from swingbot.commands import scanning   # noqa: F401\n"
         "from swingbot.commands import watchlist  # noqa: F401\n"
-        "    from swingbot.commands import indented\n"
-        "from swingbot.core import other\n",
+        "    from swingbot.commands import guarded\n"
+        "from swingbot.core import other\n"
+        "# from swingbot.commands import commented\n",
         encoding="utf-8",
     )
-    assert modules.bot_command_modules(fake) == ["swingbot.commands.scanning", "swingbot.commands.watchlist"]
+    assert modules.bot_command_modules(fake) == [
+        "swingbot.commands.scanning", "swingbot.commands.watchlist", "swingbot.commands.guarded"]
 
 
 def test_every_registered_command_comes_from_a_bot_py_module():

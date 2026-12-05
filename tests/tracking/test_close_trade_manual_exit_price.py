@@ -24,6 +24,8 @@ def book(monkeypatch):
         return state["quote"]
 
     monkeypatch.setattr(TradeLog, "_all", lambda self: state["rows"])
+    monkeypatch.setattr(TradeLog, "_open_trades", lambda self, ticker=None: [
+        t for t in state["rows"] if t["status"] == "open" and ticker in (None, t["ticker"])])
     monkeypatch.setattr(TradeLog, "_db_upsert",
                         staticmethod(lambda trade, conn=None: state["upserts"].append(dict(trade))))
     monkeypatch.setattr(TradeLog, "_settle_account_balance", lambda self, trade: None)
