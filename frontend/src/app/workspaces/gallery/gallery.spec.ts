@@ -14,6 +14,7 @@ import { componentCss } from '../../ui/testing/component-css';
 import { Gallery } from './gallery';
 import { Hint } from '../../ui/hint';
 import { ICON_NAMES } from '../../ui/icon';
+import { PageMemoryService } from '../../routing/page-memory.service';
 import { RouteTitleService } from '../../routing/route-title.service';
 import { PERFORMANCE_CAVEAT, StatTile } from '../../ui/stat-tile';
 
@@ -128,6 +129,24 @@ describe('the gallery renders', () => {
     expect(element.querySelectorAll('sb-gauge .over').length).toBeGreaterThan(0);
     expect(element.querySelectorAll('sb-freshness .stale').length).toBeGreaterThan(0);
     expect(element.querySelectorAll('sb-matrix .missing').length).toBeGreaterThan(0);
+  });
+
+  it('shows both as-of mark states from local demos, leaving the page\'s own mark empty (v249)', () => {
+    // Synchronous on purpose: awaiting here lets the demo chart draw a frame in
+    // jsdom, which has no canvas, and lightweight-charts throws.
+    const fixture = TestBed.createComponent(Gallery);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const words = (selector: string) => element.querySelector(selector)!.textContent!.replace(/\s+/g, ' ').trim();
+
+    expect(words('[data-demo="as-of-updating"] .as-of')).toMatch(/^as of \d\d:\d\d · updating$/);
+    expect(words('[data-demo="as-of-failed"] .as-of-text')).toMatch(/^as of \d\d:\d\d · refresh failed$/);
+    expect(words('header.bar .heading .as-of')).toBe('');
+
+    element.querySelector<HTMLButtonElement>('[data-demo="as-of-failed"] button.retry')!.click();
+    fixture.detectChanges();
+    expect(words('[data-demo="as-of-failed"] .as-of')).toMatch(/· updating$/);
+    expect(TestBed.inject(PageMemoryService).served()).toBeNull();
   });
 
   it('renders one row per cell-contract case, with minutes in every Held value', () => {
