@@ -93,7 +93,7 @@ describe('app.config interceptor order (v207)', () => {
     const list = /withInterceptors\(\[([^\]]*)\]\)/.exec(source)![1].split(',').map((name) => name.trim()).filter(Boolean);
     expect(list).toEqual([
       'loadingInterceptor', 'forbiddenInterceptor', 'errorInterceptor',
-      'authInterceptor', 'routeRefreshInterceptor', 'freshInterceptor',
+      'authInterceptor', 'routeRefreshInterceptor', 'freshInterceptor', 'pageMemoryInterceptor',
     ]);
   });
 });
