@@ -42,19 +42,23 @@ log = logging.getLogger(__name__)
 # Import each command module so its @bot.command()/@bot.group() decorators
 # register on the shared bot instance. Order doesn't matter functionally,
 # but commands.scanning defines on_ready/the scan loop so it's listed first.
-from swingbot.commands import scanning   # noqa: F401
-from swingbot.commands import watchlist  # noqa: F401
-from swingbot.commands import info       # noqa: F401
-from swingbot.commands import trades     # noqa: F401
-from swingbot.commands import backtest   # noqa: F401
-from swingbot.commands import account    # noqa: F401
-from swingbot.commands import data       # noqa: F401
-from swingbot.commands import notify     # noqa: F401  — /notify settings
-from swingbot.commands import slash      # noqa: F401  — shared choice lists + tree error handler
-from swingbot.commands import history    # noqa: F401  — !plans command
-from swingbot.commands import plans      # noqa: F401  — !liveplans command (v2 lifecycle board)
-from swingbot.commands import stats      # noqa: F401  — !top ranked plans command
-from swingbot.commands import growth     # noqa: F401  — !growth compounding reality dashboard
+# Not in a spawned worker: fetch._run_bounded starts its children with
+# "spawn", which re-runs this file as __mp_main__, and a quote fetch needs no
+# command module. Loading them all cost more CPU than the fetch's own imports.
+if __name__ != "__mp_main__":
+    from swingbot.commands import scanning   # noqa: F401
+    from swingbot.commands import watchlist  # noqa: F401
+    from swingbot.commands import info       # noqa: F401
+    from swingbot.commands import trades     # noqa: F401
+    from swingbot.commands import backtest   # noqa: F401
+    from swingbot.commands import account    # noqa: F401
+    from swingbot.commands import data       # noqa: F401
+    from swingbot.commands import notify     # noqa: F401  — /notify settings
+    from swingbot.commands import slash      # noqa: F401  — shared choice lists + tree error handler
+    from swingbot.commands import history    # noqa: F401  — !plans command
+    from swingbot.commands import plans      # noqa: F401  — !liveplans command (v2 lifecycle board)
+    from swingbot.commands import stats      # noqa: F401  — !top ranked plans command
+    from swingbot.commands import growth     # noqa: F401  — !growth compounding reality dashboard
 
 if __name__ == "__main__":
     from swingbot.core.infra.deploy_marker import record_boot
