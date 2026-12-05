@@ -1012,22 +1012,20 @@ describe('Dashboard lifecycle tab counts (v194 B1)', () => {
     expect(tabLabels(fixture.nativeElement as HTMLElement).slice(0, 3)).toEqual(['Pending 2', 'Open 8', 'Partial 1']);
   });
 
-  /** 1D load superseded by 1M, then every today request fails; the 1M answer carries the counts. */
+  /** The 1D load fails, then 1M is picked and answers with the counts. That
+   *  answer has no `today` block (the store sends no fallback since v249),
+   *  so today's figures stay failed while the scoped counts land. */
   async function todayFailedInPeriod(): Promise<ComponentFixture<Dashboard>> {
     const { fixture, backend } = seed();
     fixture.detectChanges();
     flushTradeGroups(backend);
     const store = TestBed.inject(DashboardStore);
-    const first = backend.expectOne('/api/v1/dashboard?mode=today');
+    fail(backend.expectOne('/api/v1/dashboard?mode=today'));
     store.setPreset('1M');
-    fail(first);
     for (const req of backend.match((r) => r.url === '/api/v1/dashboard')) {
-      if (req.request.params.get('mode') === 'today') fail(req);
-      else req.flush(payload({ scope: { mode: 'range' }, lifecycle: { ...LIFECYCLE, CLOSED: 40 } as never }));
+      req.flush(payload({ scope: { mode: 'range' }, lifecycle: { ...LIFECYCLE, CLOSED: 40 } as never }));
     }
-    // v217: the 1M answer has no `today` block (an older backend) and no today
-    // answer has landed, so the store falls back to a today request: it fails too.
-    for (const req of backend.match('/api/v1/dashboard?mode=today')) fail(req);
+    backend.expectNone((r) => r.url === '/api/v1/dashboard');
     await fixture.whenStable();
     fixture.detectChanges();
     return fixture;

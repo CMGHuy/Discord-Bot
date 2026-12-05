@@ -45,11 +45,11 @@ interface DashboardSlice {
   /** Today's realised block and lifecycle counts, kept beside the scoped
    *  response: the Realised today card and the Open positions tabs read
    *  today in every mode. Under 1D it is the scoped response itself; under
-   *  a wider scope it is that response's `today` block (v217), or a
-   *  today-only fetch's answer when the block is missing (older backend).
-   *  Null until one lands. */
+   *  a wider scope it is that response's `today` block (v217; v249 removed
+   *  the today-only fallback, the SPA never runs against a server without
+   *  the block). Null until one lands. */
   todayData: DashboardToday | null;
-  /** A today-only fetch is in flight (the scoped fetch is `loading`). */
+  /** A scoped request that owes today's figures is in flight. */
   todayLoading: boolean;
   /** The last today fetch failed and no newer one has answered. Kept beside
    *  `todayData` (which keeps the previous figures) so the panel can say
@@ -74,10 +74,6 @@ function sameWindow(selection: ScopeSelection, window: TimeWindow): boolean {
 function isPreset(selection: ScopeSelection, preset: ScopePreset): boolean {
   return selection.kind === 'preset' && selection.preset === preset;
 }
-
-/** Whether a wider answer without a `today` block (older backend) sends the
- *  today-only fetch: always on a load, only while nothing landed on a pick. */
-type TodayFallback = 'always' | 'when-empty';
 
 /** How one scoped request serves today's figures. */
 interface TodayRoad {
@@ -334,11 +330,11 @@ export const DashboardStore = signalStore(
   })),
   withMethods((store, api = inject(ApiClient)) => {
     let latestRequest = 0;
-    // Today's figures arrive by two roads -- a 1D scoped fetch and the
-    // today-only fetch -- stamped on one counter. Any today answer is
-    // today's, whatever the scope became meanwhile, so it lands unless a
-    // newer today answer already has; `todayLoading` clears only once the
-    // newest stamp has settled.
+    // Today's figures arrive by two roads -- a 1D scoped response and a
+    // wider response's `today` block -- stamped on one counter. Any today
+    // answer is today's, whatever the scope became meanwhile, so it lands
+    // unless a newer today answer already has; `todayLoading` clears only
+    // once the newest stamp has settled.
     let todayIssued = 0;
     let todayLanded = 0;
     const landToday = (stamp: number, data: DashboardToday): void => {
@@ -358,17 +354,6 @@ export const DashboardStore = signalStore(
     let rangeGeneration = 0;
     const ranges = new Subject<{ window: TimeWindow; generation: number }>();
 
-    /** Today's response alone: the fallback when a wider answer carries no
-     *  `today` block. A failure keeps the previous figures and says so. */
-    const loadToday = (): void => {
-      const stamp = ++todayIssued;
-      patchState(store, { todayLoading: true });
-      api.dashboard('today').subscribe({
-        next: (data) => landToday(stamp, data),
-        error: (error: ApiError) => failToday(stamp, error),
-      });
-    };
-
     /** Under 1D the scoped response is today's: stamped like a today fetch. */
     const dayRoad = (): TodayRoad => {
       const stamp = ++todayIssued;
@@ -383,11 +368,11 @@ export const DashboardStore = signalStore(
 
     /** v217 (v205 P3-a): a wider answer carries today's figures as its
      *  `today` block, so no second request goes out. The stamp is taken at
-     *  issue: a today fetch issued earlier never lands on top of the block.
-     *  Without a block (older backend) the today-only fetch follows, but
-     *  only where today was owed before v217 (see `TodayFallback`). */
-    const widerRoad = (fallback: TodayFallback): TodayRoad => {
-      const owed = fallback === 'always' || untracked(() => store.todayData()) === null;
+     *  issue: an older 1D answer never lands on top of the block. `always`:
+     *  a full load owes today (loading shown, a failure reported); a pick
+     *  owes it only while nothing has landed. */
+    const widerRoad = (always: boolean): TodayRoad => {
+      const owed = always || untracked(() => store.todayData()) === null;
       const stamp = ++todayIssued;
       if (owed) patchState(store, { todayLoading: true });
       const settle = (): void => {
@@ -396,7 +381,6 @@ export const DashboardStore = signalStore(
       return {
         next: (data) => {
           if (data.today !== undefined) landToday(stamp, data.today);
-          else if (owed) loadToday();
           else settle();
         },
         error: (error) => {
@@ -411,11 +395,11 @@ export const DashboardStore = signalStore(
     // subscribes. `untracked`: `load()` runs inside the onInit effect, and a
     // tracked read would refetch on every selection change on top of the
     // method's own refetch.
-    const resolveScoped = (fallback: TodayFallback): Observable<void> => defer(() => {
+    const requestScoped = (always: boolean): Observable<void> => defer(() => {
       const request = ++latestRequest;
       const current = (): boolean => request === latestRequest;
       const { mode, window } = scopeToRequest(untracked(() => store.selection()), new Date());
-      const today = mode === 'today' ? dayRoad() : widerRoad(fallback);
+      const today = mode === 'today' ? dayRoad() : widerRoad(always);
       let settled = false;
       return routeRequest(api.dashboard(mode, window), {
         start: () => patchState(store, { loading: true }),
@@ -436,19 +420,22 @@ export const DashboardStore = signalStore(
       }));
     });
 
-    /** Public: a full load's rules (today owed). */
-    const resolve = (): Observable<void> => resolveScoped('always');
+    /** The scoped request under a full load's rules (today owed). */
+    const resolveScoped = (): Observable<void> => requestScoped(true);
 
-    const refetch = (fallback: TodayFallback): void => {
-      resolveScoped(fallback).subscribe({ error: () => undefined });
+    /** Public: a full load's rules (today owed). */
+    const resolve = (): Observable<void> => resolveScoped();
+
+    const refetch = (source: Observable<void>): void => {
+      source.subscribe({ error: () => undefined });
     };
 
     /** First load and every event refresh. One request in every scope. */
-    const load = (): void => refetch('always');
+    const load = (): void => refetch(resolveScoped());
 
     const select = (selection: ScopeSelection): void => {
       patchState(store, { selection });
-      refetch('when-empty');
+      refetch(requestScoped(false));
     };
 
     /** Never persisted: every visit opens on 1D (Today). */

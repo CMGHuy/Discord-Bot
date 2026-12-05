@@ -539,9 +539,9 @@ describe('DashboardStore', () => {
     const TO = '2026-10-21T22:00:00.000Z';
     const W1 = { from: '2026-09-03T04:00:00.000Z', to: '2026-10-19T04:00:00.000Z' };
     const W2 = { from: '2026-09-10T04:00:00.000Z', to: '2026-10-19T04:00:00.000Z' };
-    // The today-only fetch (mode=today, the Realised today card) is, since v217, only a fallback
-    // after a wider answer without a `today` block; its own describe below covers it. These
-    // helpers see the scoped requests only.
+    // Since v249 a wider answer never sends a today-only fetch (mode=today): its `today` block is
+    // today's figures. A 1D request still in flight when a wider preset is picked is the only
+    // mode=today request these helpers must ignore.
     const scoped = (req: { url: string; params: { get(k: string): string | null; has(k: string): boolean } }) =>
       req.url === '/api/v1/dashboard' && !(req.params.get('mode') === 'today' && !req.params.has('from') && lastIsWider());
     const lastIsWider = () => store.selection().kind === 'range' || store.preset() !== '1D';
@@ -735,9 +735,6 @@ describe('DashboardStore', () => {
       reqs.filter((r) => modeOf(r) !== 'today')
         .forEach((r) => r.flush({ ...RESPONSE, scope: { mode: 'range' }, realized: SCOPED, ...extra }));
     };
-    const flushToday = (reqs: ReturnType<typeof requests>, realized = TODAY) => {
-      reqs.filter((r) => modeOf(r) === 'today').forEach((r) => r.flush({ ...RESPONSE, realized }));
-    };
 
     beforeEach(() => {
       vi.useFakeTimers();
@@ -815,25 +812,14 @@ describe('DashboardStore', () => {
       expect(requests()).toHaveLength(0);
     });
 
-    it('falls back to the today request when the wider response has no block (older backend)', () => {
+    it('sends no today request when a wider answer has no block (v249: no fallback)', () => {
       const reqs = widenThenPush();
       expect(reqs.map(modeOf)).toEqual(['range']);
       flushScoped(reqs);
-      expect(store.todayLoading()).toBe(true);
-      const fallback = requests();
-      expect(fallback.map(modeOf)).toEqual(['today']);
-      flushToday(fallback, FRESH);
+      expect(requests()).toHaveLength(0);
       expect(store.todayLoading()).toBe(false);
-      expect(store.todayRealized()).toEqual(FRESH);
-      expect(store.realized()).toEqual(SCOPED);
-    });
-
-    it('keeps the previous today figures and stops loading when the fallback today fetch fails', () => {
-      flushScoped(widenThenPush());
-      requests().filter((r) => modeOf(r) === 'today')
-        .forEach((r) => r.flush('boom', { status: 500, statusText: 'Server Error' }));
-      expect(store.todayLoading()).toBe(false);
-      expect(store.todayRealized()).toEqual(TODAY);
+      expect(store.todayError()).toBeNull();
+      expect(store.todayRealized()).toEqual(TODAY);       // the previous figures stay
     });
 
     it('keeps the previous today figures, sending no fallback, when the wider request fails', () => {
@@ -946,61 +932,38 @@ describe('DashboardStore', () => {
       expect(store.data()).toBeNull();
     });
 
-    it('keeps the newest today answer when an older fallback lands after it', () => {
-      flushScoped(widenThenPush());                      // no block: fallback 1 goes out
-      const older = requests();
-      expect(older.map(modeOf)).toEqual(['today']);
-      events.raise('trades');
+    it('never lets an older 1D answer overwrite a newer block', () => {
       tick();
-      vi.advanceTimersByTime(300);
-      flushScoped(requests());                           // no block again: fallback 2
-      const newer = requests();
-      expect(newer.map(modeOf)).toEqual(['today']);
+      const [first] = requests();                        // the 1D load, left in flight
+      store.setPreset('1M');
       const newerFigures = { amount: 45, pct: 1.5, n: 4, wins: 3, losses: 1 };
-      flushToday(newer, newerFigures);
-      flushToday(older, FRESH);
+      flushScoped(requests(), block(newerFigures));      // the wider answer carries the block
+      expect(store.todayRealized()).toEqual(newerFigures);
+      first.flush({ ...RESPONSE, realized: TODAY });     // the older 1D answer lands last
       expect(store.todayRealized()).toEqual(newerFigures);
       expect(store.todayLoading()).toBe(false);
     });
 
-    it('never lets an older today fetch overwrite a newer block', () => {
-      flushScoped(widenThenPush());                      // no block: a fallback goes out, left in flight
-      const older = requests();
-      expect(older.map(modeOf)).toEqual(['today']);
-      events.raise('trades');
-      tick();
-      vi.advanceTimersByTime(300);
-      const newerFigures = { amount: 45, pct: 1.5, n: 4, wins: 3, losses: 1 };
-      flushScoped(requests(), block(newerFigures));      // the newer wider answer carries the block
-      expect(store.todayRealized()).toEqual(newerFigures);
-      flushToday(older, FRESH);                          // the older fetch answers last
-      expect(store.todayRealized()).toEqual(newerFigures);
-      expect(store.todayLoading()).toBe(false);
-    });
-
-    it('reports a failed today fetch instead of loading forever', () => {
+    it('reports a failed wider request as today failing while today is owed, never loading forever', () => {
       tick();
       const [first] = requests();
       store.setPreset('1M');                             // before any today answer: today owed
       fail(first);
-      flushScoped(requests());                           // no block: the fallback goes out now
-      const fallback = requests();
-      expect(fallback.map(modeOf)).toEqual(['today']);
-      fallback.forEach(fail);
+      requests().forEach(fail);                          // the 1M request fails too
       expect(store.todayLoading()).toBe(false);
       expect(store.todayError()).not.toBeNull();
       expect(store.todayLifecycle()).toEqual([]);
-      expect(store.realized()).toEqual(SCOPED);
+      expect(requests()).toHaveLength(0);                // and no today request follows
     });
 
-    it('clears the today error once a today answer lands', () => {
-      flushScoped(widenThenPush());
-      requests().filter((r) => modeOf(r) === 'today').forEach(fail);
+    it('clears the today error once a today block lands', () => {
+      const [scopedReq] = widenThenPush();
+      fail(scopedReq);                                   // a load owes today: its failure is today's
       expect(store.todayError()).not.toBeNull();
       events.raise('trades');
       tick();
       vi.advanceTimersByTime(300);
-      flushScoped(requests(), block(TODAY));             // a block clears it like a fetch would
+      flushScoped(requests(), block(TODAY));
       expect(store.todayError()).toBeNull();
       expect(store.todayLoading()).toBe(false);
       expect(requests()).toHaveLength(0);
