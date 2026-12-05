@@ -194,8 +194,8 @@ export const DashboardStore = signalStore(
     // open, however old" (see Trades' `today` filter), so a separate
     // "+ open" mode has nothing left to add. 'active' stays a valid value
     // the server accepts, for any link that still names it.
-    // v181: 'today' is now the 1D preset, 'all' the All preset. Every visit
-    // opens on 1D (Today); a wider preset or a Range lasts for that visit.
+    // v181: 'today' is now the 1D preset, 'all' the All preset. A reload opens
+    // on 1D (Today); the selection lasts with the route's surviving store.
     data: null, loading: false, error: null,
     selection: { kind: 'preset', preset: '1D' },
     stale: false, targetSeq: 0,

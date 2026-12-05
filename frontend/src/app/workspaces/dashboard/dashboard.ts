@@ -119,10 +119,11 @@ const ALL_TIME_STATUSES = new Set(['PENDING', 'ACTIVE', 'PARTIAL']);
  * headline figures, open risk included, linking to Risk), Open positions is
  * the primary panel, and Recent activity and Market movers are secondary.
  *
- * The data path is NG36's tracer bullet, unchanged: the stores are provided on
- * the component, this component reads signals and never fetches, and there is
- * no subscription or refresh call anywhere in this file -- each store's own
- * effect owns both the first load and every refetch.
+ * The data path is NG36's tracer bullet: this component reads signals from its
+ * stores, whose own effects own the event-driven refetches. `DashboardStore` is
+ * provided on the route and survives between visits, so its effect covers only
+ * the first load; each later creation of this component reopens the page
+ * through `activate()` (v249).
  */
 
 /** The page's order, top to bottom. */
