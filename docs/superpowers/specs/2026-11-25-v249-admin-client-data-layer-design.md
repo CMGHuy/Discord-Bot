@@ -67,7 +67,35 @@ layout.
   `startPolling` → `bumpAll`, `POLL_INTERVAL_MS = 5_000`), so the current
   page reloads in full every 5 s for as long as the stream is down.
 
-### Baseline (production, before)
+### Baseline (production, after v250)
+
+2026-12-05 about 11:30-12:00 UTC, a **Saturday** (partner, 2026-12-05: measure now with `--allow-any-hour` instead of waiting for the weekday window), production at `a71af1a63511` (v250 code), script `scripts/dev/admin_data_layer_timing.py`, 3 runs. With the market closed the 60 s idle counts are likely below a weekday's, so the after-run is compared only against another weekend run. "—" is not measured.
+
+| Step | Time to content ms | Idle ms | Req | API bytes |
+|---|---|---|---|---|
+| cold-dashboard | 2531 / 2047 | 9187 / 12313 | 24 / 24 | 33598 / 33264 |
+| trades | 1296 / 2203 | 7766 / 875 | 5 / 1 | 29115 / 32464 |
+| back-to-dashboard | 188 / 219 | 3468 / 1125 | 3 / 3 | 12305 / 12091 |
+| risk | 1891 / 2360 | 1719 / 2219 | 2 / 2 | 4305 / 4319 |
+| analytics-overview | 1359 / 1359 | 1109 / 1125 | 3 / 3 | 9749 / 9784 |
+| analytics-attribution | 984 / 937 | 1172 / 1375 | 7 / 7 | 13544 / 13554 |
+| analytics-execution | 2484 / 2438 | 5984 / 2156 | 6 / 4 | 17883 / 15475 |
+| analytics-edge | 312 / 469 | 1813 / 843 | 5 / 3 | 11471 / 10368 |
+| analytics-pipeline | 407 / 391 | 516 / 360 | 2 / 1 | 1871 / 843 |
+| analytics-tuning | 78 / 94 | 141 / 141 | 3 / 3 | 1414 / 1374 |
+| analytics-partials | 453 / 906 | 344 / 391 | 1 / 1 | 3136 / 3164 |
+| analytics-cancels | 297 / 359 | 234 / 234 | 1 / 1 | 11223 / 11233 |
+| analytics-benchmark | 891 / 922 | 484 / 593 | 1 / 1 | 3674 / 3700 |
+| analytics-return-overview | 203 / 203 | 734 / 860 | 3 / 3 | 9709 / 9742 |
+| dashboard-idle-60s | — / — | 60000 / 60000 | 11 / 9 | 25015 / 23690 |
+
+- Against the history table: Back to Dashboard time to content fell from 868 / 781 to 188 / 219 ms.
+- Dashboard → Trades phone idle rose from 598 to 7766 ms (5 requests against 1); desktop stayed under 2x.
+- Analytics Attribution idle fell from 17406 / 6854 to 1172 / 1375 ms.
+- Analytics Cancels time to content fell from 17143 / 17331 to 297 / 359 ms, and its idle from 24341 / 17273 to 234 / 234 ms.
+- Analytics Overview on return fell from 19760 / 17071 ms idle to 734 / 860 ms (`analytics-return-overview`).
+
+### Baseline (production, before v250 — history)
 
 Playwright, 2026-11-25 18:12–18:42 UTC, fresh browser context per run,
 median of 3 runs, phone / desktop. "Req" counts `/api/v1/` requests the step
