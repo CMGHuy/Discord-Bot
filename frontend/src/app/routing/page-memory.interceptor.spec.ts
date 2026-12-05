@@ -4,11 +4,11 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { Subject, switchMap } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FRESH_HEADER } from '../api/fresh-request.service';
 import { pageMemoryInterceptor } from './page-memory.interceptor';
-import { MemoryScope, PageEntry, PageMemoryService, PageRecording } from './page-memory.service';
+import { MemoryScope, PAGE_MEMORY_TTL_MS, PageEntry, PageMemoryService, PageRecording } from './page-memory.service';
 
 const TRADES = '/api/v1/trades?page=2';
 const OTHER = '/api/v1/trades/summary';
@@ -30,7 +30,10 @@ describe('pageMemoryInterceptor (v249)', () => {
     backend = TestBed.inject(HttpTestingController);
     memory = TestBed.inject(PageMemoryService);
   });
-  afterEach(() => backend.verify());
+  afterEach(() => {
+    vi.useRealTimers();
+    backend.verify();
+  });
 
   const record = (key = '/trades'): { recording: PageRecording; scope: MemoryScope } => {
     const recording = memory.beginRecording(key, () => false);
@@ -198,6 +201,49 @@ describe('pageMemoryInterceptor (v249)', () => {
     backend.expectOne(OTHER).flush({}, { status: 401, statusText: 'Unauthorized' });
     expect(memory.generation()).toBe(before + 1);
     expect(memory.hit('/trades')).toBeNull();
+  });
+
+  it('a 401 on a GET inside a record scope empties page memory', () => {
+    rememberPage('/trades', TRADES, {});
+    const before = memory.generation();
+    getIn(record('/risk').scope, OTHER);
+    backend.expectOne(OTHER).flush({}, { status: 401, statusText: 'Unauthorized' });
+    expect(memory.generation()).toBe(before + 1);
+    expect(memory.hit('/trades')).toBeNull();
+  });
+
+  describe('a page holding a shared copy is as old as its oldest body', () => {
+    const T0 = 1_000_000;
+    const KEY = '/analytics';
+
+    /** A shared read lands at T0; 50 s later a page load runs `urls` in order. */
+    const loadAfterSharedRead = (urls: readonly string[]): void => {
+      vi.useFakeTimers();
+      vi.setSystemTime(T0);
+      http.get(PERF).subscribe();
+      backend.expectOne(PERF).flush({ n: 1 });
+      vi.setSystemTime(T0 + 50_000);
+      const { recording, scope } = record(KEY);
+      for (const url of urls) {
+        getIn(scope, url);
+        if (url !== PERF) backend.expectOne(url).flush({ rows: [] });
+      }
+      recording.seal();
+    };
+    const expectExpiryWithTheSharedRead = (): void => {
+      expect(memory.hit(KEY, T0 + PAGE_MEMORY_TTL_MS - 1)?.fetchedAt).toBe(T0);
+      expect(memory.hit(KEY, T0 + PAGE_MEMORY_TTL_MS)).toBeNull();
+    };
+
+    it('when the shared copy is the first body recorded', () => {
+      loadAfterSharedRead([PERF, TRADES]);
+      expectExpiryWithTheSharedRead();
+    });
+
+    it('when a newer body was recorded before the shared copy', () => {
+      loadAfterSharedRead([TRADES, PERF]);
+      expectExpiryWithTheSharedRead();
+    });
   });
 
   it('a non-GET is never served from memory nor recorded', () => {

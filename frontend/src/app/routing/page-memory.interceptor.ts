@@ -77,7 +77,9 @@ export const pageMemoryInterceptor: HttpInterceptorFn = (req, next) => {
   const scope = memory.currentScope();
   const body = req.headers.has(FRESH_HEADER) ? undefined : remembered(memory, scope, url);
   if (body === undefined) return fetchAndRecord(memory, scope, req, next);
-  if (scope?.kind === 'record') memory.recordBody(scope.recording, url, body);
+  // A body reaching a record scope here is a shared copy: it ages the page
+  // from when it was fetched, not from now.
+  if (scope?.kind === 'record') memory.recordBody(scope.recording, url, body, memory.sharedFetchedAt(url));
   if (scope?.kind === 'replay' && memory.entryStatus(scope.entry, url) === NOT_FOUND) {
     return throwError(() => new HttpErrorResponse({ status: NOT_FOUND, statusText: 'Not Found', url, error: body }));
   }

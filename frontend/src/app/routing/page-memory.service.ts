@@ -25,7 +25,8 @@ export const SHARED_READS: readonly SharedRead[] = [
 export interface PageEntry {
   readonly key: string;
   readonly staleOn: StalePredicate;
-  readonly fetchedAt: number;
+  /** When its oldest body was fetched; moves back if an older one joins. */
+  fetchedAt: number;
   readonly bodies: Map<string, unknown>;
   /** Non-200 answers kept as answers (a 404, V249-6), by URL; absent = 200. */
   readonly statuses: Map<string, number>;
@@ -40,7 +41,7 @@ export class PageRecording {
   readonly bodies = new Map<string, unknown>();
   /** Their non-200 statuses; becomes its entry's map. */
   readonly statuses = new Map<string, number>();
-  /** When the first body landed: the age of any entry made from `bodies`. */
+  /** When the oldest body was fetched: the age of any entry made from `bodies`. */
   firstBodyAt: number | null = null;
   private inFlight = 0;
   private sealed = false;
@@ -196,15 +197,19 @@ export class PageMemoryService {
   /** `status`: 200 for a 2xx body; V249-6 passes 404 for a measured not-found. */
   recordBody(recording: PageRecording, url: string, body: unknown, now = Date.now(), status = 200): void {
     if (!this.mayWrite(recording)) return;
-    const live = this.entries.get(recording.key)?.bodies === recording.bodies;
+    const current = this.entries.get(recording.key);
+    const live = current?.bodies === recording.bodies;
     // A settled recording is out of markStale's reach once its entry is gone.
     if (!live && recording.isSettled() && recording.firstBodyAt !== null) return;
-    recording.firstBodyAt ??= now;
+    recording.firstBodyAt = Math.min(recording.firstBodyAt ?? now, now);
     this.keyFloors.set(recording.key, recording.seq);
     recording.bodies.set(url, structuredClone(body));
     if (status === 200) recording.statuses.delete(url);
     else recording.statuses.set(url, status);
-    if (live) return;
+    if (live) {
+      current.fetchedAt = recording.firstBodyAt;
+      return;
+    }
     touch(this.entries, recording.key, {
       key: recording.key, staleOn: recording.staleOn, fetchedAt: recording.firstBodyAt,
       bodies: recording.bodies, statuses: recording.statuses, stale: false,
@@ -232,6 +237,11 @@ export class PageMemoryService {
     }
     touch(this.shared, url, entry);
     return structuredClone(entry.body);
+  }
+
+  /** When the remembered shared read was fetched; undefined when there is none. */
+  sharedFetchedAt(url: string): number | undefined {
+    return this.shared.get(url)?.fetchedAt;
   }
 
   recordShared(url: string, body: unknown, ticket: number, now = Date.now()): void {
