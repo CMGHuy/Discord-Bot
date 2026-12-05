@@ -808,3 +808,44 @@ Not recorded for this run; v249 re-baselines its own page loads.
 ### Goal 4 verdict
 
 missed, from the close-to-rebuilt line; refresher outcomes: 3 stale, 0 rejected of 386.
+
+### Re-run after V250-20..V250-22 (V250-23, 2026-12-05 12:10 Berlin, production, off-hours)
+
+deployed: a71af1a63511
+full pass: 52 s (build time 52 s, 23 views)
+full bursts: 11, build s 44-52 (first run: 12 bursts, 105-135 s)
+close-to-rebuilt: 52 s (met; trade IjuFJxPYHqeoIjnI, written 2026-12-04T14:43:46.613524+00:00, closed_at 2026-12-04 14:43:43.956293+00:00, 24 builds) (first run: 124 s, missed)
+fingerprint read: 77 ms (first run: 63 ms)
+dashboard: 363.5 ms stored hit (first run: 1682 ms); dashboard_today: 361.8 ms (first run: 1441 ms)
+
+| Endpoint | median ms | view | Goal 3 (< 200 ms stored) |
+|---|---|---|---|
+| dashboard | 363.5 | hit | missed |
+| dashboard_today | 361.8 | hit | - |
+| trades | 385.3 | - | - |
+| trades_open | 312.5 | - | - |
+| live | 95.9 | - | - |
+| calendar_month | 11.5 | - | - |
+| calendar_day | 436.9 | - | - |
+| calendar_sparklines | 385.9 | - | - |
+| analytics_performance | 187.6 | hit | met |
+| analytics_equity_curve | 180.2 | hit | met |
+| analytics_by_dimension_strategy | 82.9 | hit | met |
+| analytics_by_dimension_horizon | 89.8 | hit | met |
+| analytics_by_dimension_direction | 89.9 | hit | met |
+| analytics_by_dimension_dow | 80.4 | hit | met |
+| analytics_heat_grid | 79.8 | hit | met |
+| analytics_strategies | 117.6 | - | - |
+| analytics_calibration | 49.8 | - | - |
+| analytics_exit_quality | 107.0 | hit | met |
+| analytics_partials | 247.1 | - | - |
+| analytics_override_fidelity | 912.5 | - | - |
+| analytics_variance_band | 75.5 | hit | met |
+| cancel_precision | 77.6 | hit | met |
+| equity_candles_mtm | 70.1 | - | - |
+
+Goal 3 (server half): missed: `dashboard` (363.5 ms against < 200 ms; estimate was 150-250 ms). Every other prebuilt endpoint was served stored under 200 ms. Goal 4: met; this part's <= 90 s aim: met. Refresher outcomes: 2 stale, 0 rejected of 496.
+
+The timing run exited 1 because `calendar_day` asked for 2026-12-05, a Saturday with no closed trades, which that route answers 404 by design (`swingbot/admin/api_v1/calendar.py`); every other request was 200. Its median is a 404's.
+
+`dashboard` profile (above 300 ms; warm `mode=today` stored hit, cumulative seconds under cProfile; `logs/v250-acceptance/profile_dash.txt`), the largest `swingbot` frames below the route wrappers: `dashboard.live_overlay` 0.255 of 0.355; `dashboard._lifecycle_basis` 0.162; `PlanStore.all` 0.110 (1311 `plan_from_dict` calls, 0.102); `dashboard._ledger` / `prebuilt_read.serve` 0.081; `fingerprints.read_all` 0.063.
