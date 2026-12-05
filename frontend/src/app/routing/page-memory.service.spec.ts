@@ -146,6 +146,33 @@ describe('PageMemoryService (v249)', () => {
     });
   });
 
+  describe('discard', () => {
+    it('forgets what the pass landed and refuses anything it lands later', () => {
+      const recording = memory.beginRecording('/trades', onTrades);
+      memory.recordBody(recording, TRADES, { v: 1 }, T0);
+      memory.discard(recording);
+      expect(memory.hit('/trades', T0)).toBeNull();
+      memory.recordBody(recording, PERF, { n: 1 }, T0);
+      expect(memory.hit('/trades', T0)).toBeNull();
+    });
+
+    it('leaves the entry and the writes of a newer pass of the page alone', () => {
+      const older = memory.beginRecording('/trades', onTrades);
+      const newer = memory.beginRecording('/trades', onTrades);
+      memory.recordBody(newer, TRADES, { v: 2 }, T0);
+      memory.discard(older);
+      memory.recordBody(newer, PERF, { n: 2 }, T0);
+      expect(bodyOf('/trades', TRADES)).toEqual({ v: 2 });
+      expect(bodyOf('/trades', PERF)).toEqual({ n: 2 });
+    });
+
+    it('lets the next pass of the page write again', () => {
+      memory.discard(memory.beginRecording('/trades', onTrades));
+      remember('/trades', { [TRADES]: { v: 3 } });
+      expect(bodyOf('/trades', TRADES)).toEqual({ v: 3 });
+    });
+  });
+
   describe('PageRecording.settled', () => {
     const watch = (recording: PageRecording): boolean[] => {
       const seen: boolean[] = [];

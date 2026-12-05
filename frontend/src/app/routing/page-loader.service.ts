@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, untracked } from '@angular/core';
 import { ActivatedRouteSnapshot } from '@angular/router';
 import { Observable, Subscription, defer, merge, take } from 'rxjs';
@@ -67,17 +68,30 @@ export class PageLoader {
       let ended = false;
       let cancelled = false;
       if (owns) this.own(recording, () => !cancelled);
+      // The load holds the pass open: a throw after its last response must still be able to fail it.
+      recording.track();
+      const end = (ok: boolean): void => { ended = true; recording.untrack(ok); };
       const inner = this.memory.within({ kind: 'record', recording }, defer(load)).subscribe({
         next: (value) => subscriber.next(value),
-        error: (error: unknown) => { ended = true; subscriber.error(error); },
-        complete: () => { ended = true; subscriber.complete(); },
+        error: (error: unknown) => { end(this.judge(recording, error)); subscriber.error(error); },
+        complete: () => { end(true); subscriber.complete(); },
       });
       recording.seal();
       return () => {
-        if (!ended) cancelled = true;
+        const abandoned = !ended;
+        if (abandoned) cancelled = true;
         inner.unsubscribe();
+        if (abandoned) end(true);
       };
     });
+  }
+
+  /** False when the load itself threw: no request counted that, and its bodies must not be
+   *  replayed. An HTTP error was already judged request by request (a 404 is an answer). */
+  private judge(recording: PageRecording, error: unknown): boolean {
+    if (error instanceof HttpErrorResponse) return true;
+    this.memory.discard(recording);
+    return false;
   }
 
   private own(recording: PageRecording, live: () => boolean): void {

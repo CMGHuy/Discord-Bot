@@ -216,6 +216,13 @@ export class PageMemoryService {
     });
   }
 
+  /** A pass whose load threw: what it landed is not remembered, and it writes no more. */
+  discard(recording: PageRecording): void {
+    if (this.entries.get(recording.key)?.bodies === recording.bodies) this.entries.delete(recording.key);
+    const floor = this.keyFloors.get(recording.key) ?? 0;
+    this.keyFloors.set(recording.key, Math.max(floor, recording.seq + 1));
+  }
+
   sharedReadFor(url: string): SharedRead | null {
     const path = pathOf(url);
     return SHARED_READS.find((read) => read.path === path) ?? null;

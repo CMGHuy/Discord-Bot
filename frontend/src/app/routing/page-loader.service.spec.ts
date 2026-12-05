@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRouteSnapshot, NavigationStart, Router, convertToParamMap } from '@angular/router';
-import { Observable, Subject, catchError, map, of, tap } from 'rxjs';
+import { Observable, Subject, catchError, defer, map, of, switchMap, take, tap } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EventName } from '../api/event-stream';
@@ -17,6 +17,7 @@ import { routeData } from './route-metadata';
 
 const TRADES = '/api/v1/trades';
 const PERF = '/api/v1/analytics/performance?days=30';
+const SIDE = '/api/v1/trades/summary';
 const PAGE: PageOpen = { key: '/trades', staleOn: (event) => event === 'trades' };
 
 describe('PageLoader (v249)', () => {
@@ -154,6 +155,94 @@ describe('PageLoader (v249)', () => {
     firstVisit();
     pages.retry();
     backend.expectNone(TRADES);
+  });
+
+  it('retry does nothing when the mark belongs to another page', () => {
+    firstVisit();
+    memory.showServed('/other', Date.now());
+    pages.retry();
+    backend.expectNone(TRADES);
+    expect(memory.served()).toMatchObject({ key: '/other', status: 'updating' });
+  });
+
+  it('opening a page while a retry is in flight cancels the retry', () => {
+    firstVisit();
+    openPage();
+    backend.expectOne(TRADES).flush({}, { status: 503, statusText: 'Down' });
+    pages.retry();
+    const retried = backend.expectOne(TRADES);
+    openPage();
+    expect(retried.cancelled).toBe(true);
+    backend.expectOne(TRADES).flush({ v: 2 });
+    expect(memory.served()).toBeNull();
+  });
+
+  /** The page's load with a side GET it starts but does not wait for (a resolver's fetchPanel). */
+  const withSide = (factory = load()) => (): Observable<void> => defer(() => {
+    http.get(SIDE).subscribe();
+    return factory();
+  });
+
+  it('a superseded pass settling late leaves the mark to the newer pass', () => {
+    openPage(undefined, withSide());
+    backend.expectOne(SIDE).flush({});
+    backend.expectOne(TRADES).flush({ v: 1 });
+    openPage(undefined, withSide());
+    backend.expectOne(TRADES).flush({ v: 2 });
+    const lateSide = backend.expectOne(SIDE);
+    openPage({ background: true });
+    lateSide.flush({});
+    expect(memory.served()?.status).toBe('updating');
+    backend.expectOne(TRADES).flush({ v: 3 });
+    expect(memory.served()).toBeNull();
+  });
+
+  /** Accepts the remembered body and throws on any newer one: a mapper bug behind a 200. */
+  const mapped = (body: unknown): void => {
+    if ((body as { v: number }).v !== 1) throw new Error('mapper');
+  };
+  const throwing = (): Observable<void> => http.get(TRADES).pipe(map(mapped));
+  const openFailing = (factory: () => Observable<void>, options?: PageOpenOptions) =>
+    pages.open(PAGE, factory, options).subscribe({ error: () => undefined });
+
+  it('a load that throws after a 200 fails the mark and is not remembered', () => {
+    firstVisit();
+    openFailing(throwing);
+    backend.expectOne(TRADES).flush({ v: 2 });
+    expect(memory.served()?.status).toBe('failed');
+    expect(memory.hit('/trades')).toBeNull();
+  });
+
+  it('a load that throws after its last response landed never clears the mark first', () => {
+    firstVisit();
+    const gate = new Subject<void>();
+    openFailing(() => http.get(TRADES).pipe(switchMap((body) => gate.pipe(take(1), map(() => mapped(body))))));
+    backend.expectOne(TRADES).flush({ v: 2 });
+    expect(memory.served()?.status).toBe('updating');
+    gate.next();
+    expect(memory.served()?.status).toBe('failed');
+    expect(memory.hit('/trades')).toBeNull();
+  });
+
+  it('a side GET landing after the load threw does not bring the entry back', () => {
+    openPage(undefined, withSide());
+    backend.expectOne(SIDE).flush({});
+    backend.expectOne(TRADES).flush({ v: 1 });
+    openFailing(withSide(throwing));
+    backend.expectOne(TRADES).flush({ v: 2 });
+    backend.expectOne(SIDE).flush({});
+    expect(memory.served()?.status).toBe('failed');
+    expect(memory.hit('/trades')).toBeNull();
+  });
+
+  it('a 404 the load lets through is still an answer, not a failed pass', () => {
+    firstVisit();
+    openPage();
+    backend.expectOne(TRADES);
+    openFailing(() => http.get(TRADES).pipe(map(() => undefined)), { background: true });
+    backend.match(TRADES).filter((req) => !req.cancelled)[0].flush({}, { status: 404, statusText: 'Gone' });
+    expect(memory.served()).toBeNull();
+    expect(memory.hit('/trades')).not.toBeNull();
   });
 });
 
