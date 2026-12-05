@@ -90,6 +90,33 @@ describe('PageMemoryService (v249)', () => {
   });
 
   describe('late writes', () => {
+    it('an open recording whose entry expired cannot bring its old bodies back as fresh', () => {
+      const recording = memory.beginRecording('/trades', onTrades);
+      memory.recordBody(recording, TRADES, { v: 1 }, T0);
+      const later = T0 + PAGE_MEMORY_TTL_MS;
+      expect(memory.hit('/trades', later)).toBeNull();
+      memory.recordBody(recording, '/api/v1/other', { v: 2 }, later);
+      expect(memory.hit('/trades', later)).toBeNull();
+    });
+
+    it('an entry recreated after LRU eviction keeps the age of its first body', () => {
+      const recording = memory.beginRecording('/trades', onTrades);
+      memory.recordBody(recording, TRADES, { v: 1 }, T0);
+      for (let i = 0; i < PAGE_MEMORY_CAP; i++) remember(`/p${i}`, { [`/api/v1/p${i}`]: i });
+      expect(memory.hit('/trades', T0)).toBeNull();
+      memory.recordBody(recording, '/api/v1/other', { v: 2 }, T0 + 10);
+      expect(memory.hit('/trades', T0 + 10)!.fetchedAt).toBe(T0);
+      expect(memory.hit('/trades', T0 + PAGE_MEMORY_TTL_MS)).toBeNull();
+    });
+
+    it('a settled recording never recreates an evicted entry, which a stale mark could no longer reach', () => {
+      const recording = remember('/trades', { [TRADES]: { v: 1 } });
+      for (let i = 0; i < PAGE_MEMORY_CAP; i++) remember(`/p${i}`, { [`/api/v1/p${i}`]: i });
+      memory.markStale('trades');
+      memory.recordBody(recording, '/api/v1/other', { v: 2 }, T0);
+      expect(memory.hit('/trades', T0)).toBeNull();
+    });
+
     it('a clear during an in-flight recording keeps the cache empty', () => {
       const recording = memory.beginRecording('/trades', onTrades);
       const before = memory.generation();
@@ -164,6 +191,35 @@ describe('PageMemoryService (v249)', () => {
       source.next(1);
       expect(seen).toEqual([scope, scope]);
       expect(memory.currentScope()).toBeNull();
+    });
+
+    it('within sets the scope inside the error handler, then restores it', () => {
+      const scope: MemoryScope = { kind: 'record', recording: memory.beginRecording('/x', onTrades) };
+      const source = new Subject<number>();
+      const seen: unknown[] = [];
+      memory.within(scope, source).subscribe({ error: () => seen.push(memory.currentScope()) });
+      source.error(new Error('boom'));
+      expect(seen).toEqual([scope]);
+      expect(memory.currentScope()).toBeNull();
+    });
+
+    it('within sets the scope inside the complete handler, then restores it', () => {
+      const scope: MemoryScope = { kind: 'record', recording: memory.beginRecording('/x', onTrades) };
+      const source = new Subject<number>();
+      const seen: unknown[] = [];
+      memory.within(scope, source).subscribe({ complete: () => seen.push(memory.currentScope()) });
+      source.complete();
+      expect(seen).toEqual([scope]);
+      expect(memory.currentScope()).toBeNull();
+    });
+
+    it('unsubscribing the result unsubscribes the source', () => {
+      const scope: MemoryScope = { kind: 'record', recording: memory.beginRecording('/x', onTrades) };
+      let torndown = false;
+      const subscription = memory.within(scope, new Observable<number>(() => () => { torndown = true; })).subscribe();
+      expect(torndown).toBe(false);
+      subscription.unsubscribe();
+      expect(torndown).toBe(true);
     });
 
     it('a nested scope restores the outer one', () => {
