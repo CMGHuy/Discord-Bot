@@ -11,7 +11,7 @@ import {
 import { ApiClient } from '../api/api-client';
 import { ApiError } from '../api/api-error';
 import { unavailableKillswitch } from '../api/risk-state';
-import { Observable, defer } from 'rxjs';
+import { Observable } from 'rxjs';
 
 import { routeRequest } from '../routing/route-request';
 import {
@@ -41,13 +41,6 @@ interface RiskSlice {
    *  the screen the reader must act on -- believing the bot stopped taking
    *  positions when it did not is the worst outcome this workspace has. */
   commandError: string | null;
-
-  /** v195 §5.2: the account balance, read from the existing `GET /dashboard`
-   *  beside `GET /risk`, so risk can be shown in money as well as % of
-   *  account (`pct / 100 × balance`, the server's own relation in
-   *  `trade_risk_pct`). Null until a read lands; a failed read leaves the
-   *  last value, never a guess. */
-  balance: number | null;
 }
 
 /** A balance is money only when it is a finite number; anything else from
@@ -96,11 +89,12 @@ function tickerList(value: unknown): string[] | null {
  * decision someone makes on purpose in the SPA, not something that happens
  * because a store forgot to expose a field.
  *
- * **One read beside it (v195 §5.2).** `GET /risk` carries risk as % of
- * account only, and the KPI strip shows money and % together. The balance
- * comes from the existing `GET /dashboard` (`account_balance`), read each
- * time the resolver runs and never waited on: a slow or failed read leaves
- * the money half of each figure blank, it does not hold or fail the route.
+ * **Money beside %.** `GET /risk` carries risk as % of account and, since
+ * v249, the store also takes the account balance from that same body
+ * (`account.balance`: finite and positive, or null; from a snapshot the
+ * server falls back to `base_balance`, `risk.py` `_account_balance`). Every
+ * Risk figure comes from one read; a null balance leaves the money half of
+ * each KPI blank ("— · 3.00%"), it never fails the route.
  */
 export const RiskStore = signalStore(
   withState<RiskSlice>({
@@ -110,7 +104,6 @@ export const RiskStore = signalStore(
     error: null,
     toggling: false,
     commandError: null,
-    balance: null,
   }),
   withComputed(({ data, control }) => ({
     /** True until the first response and never again -- a skeleton once,
@@ -220,9 +213,8 @@ export const RiskStore = signalStore(
     lowerBound: computed(() => new Set(store.data()?.lower_bound ?? [])),
     positionTickers: computed(() =>
       [...new Set((store.data()?.positions ?? []).map((p) => p.ticker.toUpperCase()))]),
-    /** The Risk body's own balance wins; the `/dashboard` read stays as the
-     *  fallback for an older server. */
-    accountBalance: computed(() => finiteOrNull(store.data()?.account?.balance) ?? store.balance()),
+    /** The `/risk` body's own balance (v249: the only source; no `/dashboard` read). */
+    accountBalance: computed(() => finiteOrNull(store.data()?.account?.balance)),
     correlationNote: computed(() => {
       const c = store.data()?.correlation;
       return c && c.values === null ? unavailableLabel(c.reason) : null;
@@ -234,31 +226,15 @@ export const RiskStore = signalStore(
     };
   }),
   withMethods((store, api = inject(ApiClient)) => {
-    /** Fire and forget: the route never waits for it, and a failure keeps the
-     *  last balance (null before the first), so the KPIs fall back to
-     *  "— · 3.00%" instead of failing the page. */
-    const readBalance = (): void => {
-      api.dashboard().subscribe({
-        next: (dashboard) => {
-          const balance = finiteOrNull(dashboard.account_balance);
-          if (balance !== null || store.balance() === null) patchState(store, { balance });
-        },
-        error: () => undefined,
-      });
-    };
-    /** `defer`: both reads start when the resolver is subscribed, not when it
-     *  is built, so a resolver that is never subscribed reads nothing. */
-    const resolve = (): Observable<void> => defer(() => {
-      readBalance();
-      return routeRequest(api.risk(), {
-        start: () => patchState(store, { loading: true }),
-        next: (data) => patchState(store, { data, control: data.killswitch, loading: false, error: null }),
-        error: (error) => patchState(store, {
-          control: unavailableKillswitch(store.control()),
-          loading: false,
-          error: error.code === 'unavailable' ? 'The admin is not responding — these figures may be stale.' : error.message,
-        }),
-      });
+    /** The one read; `routeRequest` starts it when the resolver subscribes. */
+    const resolve = (): Observable<void> => routeRequest(api.risk(), {
+      start: () => patchState(store, { loading: true }),
+      next: (data) => patchState(store, { data, control: data.killswitch, loading: false, error: null }),
+      error: (error) => patchState(store, {
+        control: unavailableKillswitch(store.control()),
+        loading: false,
+        error: error.code === 'unavailable' ? 'The admin is not responding — these figures may be stale.' : error.message,
+      }),
     });
     return {
       resolve,

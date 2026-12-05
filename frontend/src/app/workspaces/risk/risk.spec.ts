@@ -962,11 +962,11 @@ const OPEN_POSITION = {
 const DOWN = { error: { code: 'unavailable', message: 'down' } };
 const UNAVAILABLE = { status: 503, statusText: 'Service Unavailable' };
 
-/** Flushes /risk and then the balance read the store makes beside it.
- *  `balance: 'fail'` answers the dashboard read with a 503. */
+/** Flushes /risk, whose `account.balance` is the page's only balance (v249).
+ *  `balance: null` is a body with no usable balance. */
 async function renderPage(
   overrides: Partial<RiskData> = {},
-  balance: number | null | 'fail' = 10000,
+  balance: number | null = 10000,
 ): Promise<ComponentFixture<Risk>> {
   const { fixture, backend } = seed();
   TestBed.inject(RouteTitleService).set('Risk', 'Exposure, heat and the killswitch');
@@ -974,11 +974,10 @@ async function renderPage(
   backend.expectOne('/api/v1/risk').flush(payload({
     heat: { open_pct: 3, cap_pct: 20, utilisation_pct: 15 },
     positions: [OPEN_POSITION],
+    account: { balance, currency: 'USD' },
     ...overrides,
   }));
-  const read = backend.expectOne('/api/v1/dashboard');
-  if (balance === 'fail') read.flush(DOWN, UNAVAILABLE);
-  else read.flush({ account_balance: balance });
+  backend.expectNone('/api/v1/dashboard');
   await fixture.whenStable();
   fixture.detectChanges();
   return fixture;
@@ -1101,10 +1100,15 @@ describe('Risk KPI strip (v195 §5.2)', () => {
     expect(tiles.get('Cap headroom')!.tone()).toBe('neg');
   });
 
-  it('never invents money when the balance read fails', async () => {
-    const tiles = kpis(await renderPage({}, 'fail'));
+  it('never invents money when the /risk body has no balance', async () => {
+    const tiles = kpis(await renderPage({}, null));
     expect(tiles.get('Open risk')!.value()).toBe('— · 3.00%');
     expect(tiles.get('Cap headroom')!.value()).toBe('— · 17.00%');
+  });
+
+  it("shows the /risk body's balance in the money half, not any other read", async () => {
+    const tiles = kpis(await renderPage({}, 12_500));
+    expect(tiles.get('Open risk')!.value()).toBe('375 € · 3.00%');
   });
 
   it('names the top sector with its risk in both units, and the largest cluster with its tickers', async () => {
