@@ -1,8 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, untracked } from '@angular/core';
 import { ActivatedRouteSnapshot } from '@angular/router';
-import { Observable, Subscription, defer, merge, take } from 'rxjs';
+import { EMPTY, Observable, Subscription, catchError, defer, merge, take } from 'rxjs';
 
+import { ApiError } from '../api/api-error';
 import { FreshRequestService } from '../api/fresh-request.service';
 import { PageMemoryService, PageRecording, StalePredicate } from './page-memory.service';
 import { RESOLVER_ROUTE_DATA, ResolverRouteData } from './route-metadata';
@@ -47,7 +48,9 @@ export class PageLoader {
       const owns = entry !== null || untracked(this.memory.served)?.key === page.key;
       if (entry === null) return this.recordPass(page, load, owns);
       this.memory.showServed(page.key, entry.fetchedAt);
-      return merge(this.memory.within({ kind: 'replay', entry }, defer(load)), this.recordPass(page, load, owns));
+      // A replay that fails is dropped: merge must still run the record pass, which settles the mark.
+      const replay = this.memory.within({ kind: 'replay', entry }, defer(load)).pipe(catchError(() => EMPTY));
+      return merge(replay, this.recordPass(page, load, owns));
     });
   }
 
@@ -89,7 +92,7 @@ export class PageLoader {
   /** False when the load itself threw: no request counted that, and its bodies must not be
    *  replayed. An HTTP error was already judged request by request (a 404 is an answer). */
   private judge(recording: PageRecording, error: unknown): boolean {
-    if (error instanceof HttpErrorResponse) return true;
+    if (error instanceof ApiError || error instanceof HttpErrorResponse) return true;
     this.memory.discard(recording);
     return false;
   }

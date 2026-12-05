@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EventName } from '../api/event-stream';
 import { FRESH_HEADER, FreshRequestService } from '../api/fresh-request.service';
-import { freshInterceptor } from '../api/interceptors';
+import { errorInterceptor, freshInterceptor } from '../api/interceptors';
 import { PageLoader, PageOpen, PageOpenOptions, staleOnRoute } from './page-loader.service';
 import { pageMemoryInterceptor } from './page-memory.interceptor';
 import { PAGE_MEMORY_TTL_MS, PageMemoryService } from './page-memory.service';
@@ -31,7 +31,8 @@ describe('PageLoader (v249)', () => {
     const routerEvents = new Subject<unknown>();
     TestBed.configureTestingModule({ providers: [
       provideZonelessChangeDetection(),
-      provideHttpClient(withInterceptors([freshInterceptor, pageMemoryInterceptor])),
+      // errorInterceptor sits outside page memory as in app.config: a load sees ApiError.
+      provideHttpClient(withInterceptors([errorInterceptor, freshInterceptor, pageMemoryInterceptor])),
       provideHttpClientTesting(),
       { provide: Router, useValue: { events: routerEvents } },
     ] });
@@ -136,6 +137,22 @@ describe('PageLoader (v249)', () => {
     expect(live).toHaveLength(1);
     live[0].flush({ v: 3 });
     expect(memory.served()).toBeNull();
+  });
+
+  it('a replay pass that throws still lets the record pass run and settle the mark', () => {
+    firstVisit();
+    let runs = 0;
+    const failsOnce = (): Observable<void> => {
+      const first = ++runs === 1;
+      return load()().pipe(map(() => { if (first) throw new Error('replay'); }));
+    };
+    const failed = vi.fn();
+    pages.open(PAGE, failsOnce).subscribe({ error: failed });
+    backend.expectOne(TRADES).flush({ v: 2 });
+    expect(failed).not.toHaveBeenCalled();
+    expect(seen).toEqual([{ v: 1 }, { v: 2 }]);
+    expect(memory.served()).toBeNull();
+    expect(memory.entryBody(memory.hit('/trades')!, TRADES)).toEqual({ v: 2 });
   });
 
   it('retry re-runs the served page fresh and sets the mark back to updating', () => {
