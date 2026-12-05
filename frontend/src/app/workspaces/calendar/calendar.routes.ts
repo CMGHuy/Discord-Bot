@@ -19,6 +19,21 @@ const isBackgroundRefresh = (): boolean => {
   return info?.backgroundRefresh === true;
 };
 
+type Calendars = InstanceType<typeof CalendarStore>;
+
+/** The skip decision of each resolver run, keyed on its snapshot (a new one
+ *  per navigation). v249 calls a run's load again (replay, then refresh, then
+ *  Retry): asked afresh, the store a replay just filled would match its URL
+ *  and the remembered month would never refresh. */
+const skipDecisions = new WeakMap<ActivatedRouteSnapshot, boolean>();
+
+const alreadyShown = (route: ActivatedRouteSnapshot, store: Calendars, params: CalendarUrlParams): boolean => {
+  const decided = skipDecisions.get(route)
+    ?? (store.data() !== null && store.matchesUrl(params) && !isBackgroundRefresh());
+  skipDecisions.set(route, decided);
+  return decided;
+};
+
 export const calendarRoutes: Routes = [
   {
     path: '',
@@ -36,9 +51,7 @@ export const calendarRoutes: Routes = [
       ready: startRoute((route) => {
         const store = inject(CalendarStore);
         const params = listParams(route);
-        if (store.data() !== null && store.matchesUrl(params) && !isBackgroundRefresh()) {
-          return of(undefined);
-        }
+        if (alreadyShown(route, store, params)) return of(undefined);
         store.applyUrl(params);
         return store.resolve();
       }),
