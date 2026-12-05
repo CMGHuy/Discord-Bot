@@ -1,5 +1,6 @@
-import { Injectable, Signal, signal, untracked } from '@angular/core';
-import { Observable, ReplaySubject } from 'rxjs';
+import { Injectable, Signal, inject, signal, untracked } from '@angular/core';
+import { NavigationStart, Router } from '@angular/router';
+import { Observable, ReplaySubject, filter } from 'rxjs';
 
 import { EventName } from '../api/event-stream';
 
@@ -10,6 +11,15 @@ export const PAGE_MEMORY_CAP = 12;
 
 /** Does this raised event invalidate what a page (or shared read) remembers? */
 export type StalePredicate = (event: EventName) => boolean;
+
+/** A read several pages make with the same URL, remembered once by URL. */
+export interface SharedRead { readonly path: string; readonly staleOn: StalePredicate; }
+
+/** v249 spec § 2/§ 7: Overview, Attribution, Execution and Edge all read
+ *  performance for the same scope; one cache, keyed by the request URL. */
+export const SHARED_READS: readonly SharedRead[] = [
+  { path: '/api/v1/analytics/performance', staleOn: (event) => event === 'analytics' },
+];
 
 /** One page's remembered API bodies, by request URL (`urlWithParams`). */
 export interface PageEntry {
@@ -75,6 +85,11 @@ export type MemoryScope =
   | { readonly kind: 'record'; readonly recording: PageRecording }
   | { readonly kind: 'replay'; readonly entry: PageEntry };
 
+export type ServedStatus = 'updating' | 'failed';
+export interface ServedMark { readonly key: string; readonly fetchedAt: number; readonly status: ServedStatus; }
+
+interface SharedEntry { readonly body: unknown; readonly fetchedAt: number; }
+
 export const pathOf = (url: string): string => url.split('?')[0];
 
 /** Re-insert as most recent, then drop the least recent past the cap. */
@@ -99,6 +114,14 @@ export function touch<V>(map: Map<string, V>, key: string, value: V): void {
 @Injectable({ providedIn: 'root' })
 export class PageMemoryService {
   private readonly entries = new Map<string, PageEntry>();
+  private readonly shared = new Map<string, SharedEntry>();
+  /** Shared tickets at or below a floor are dead: per URL (newest wins), per path (stale). */
+  private readonly urlFloors = new Map<string, number>();
+  private readonly pathFloors = new Map<string, number>();
+  private tickets = 0;
+  private ticketFloor = 0;
+  private readonly servedMark = signal<ServedMark | null>(null);
+  readonly served: Signal<ServedMark | null> = this.servedMark.asReadonly();
   /** Lowest recording seq still allowed to write, per page key. */
   private readonly keyFloors = new Map<string, number>();
   private readonly open = new Set<PageRecording>();
@@ -107,6 +130,15 @@ export class PageMemoryService {
   private scope: MemoryScope | null = null;
   private readonly on = signal(true);
   readonly enabled: Signal<boolean> = this.on.asReadonly();
+
+  constructor() {
+    inject(Router).events
+      .pipe(filter((event): event is NavigationStart => event instanceof NavigationStart))
+      .subscribe((event) => {
+        const mark = untracked(this.servedMark);
+        if (mark && mark.key !== event.url) this.clearServed();
+      });
+  }
 
   generation(): number { return this.gen; }
 
@@ -179,6 +211,35 @@ export class PageMemoryService {
     });
   }
 
+  sharedReadFor(url: string): SharedRead | null {
+    const path = pathOf(url);
+    return SHARED_READS.find((read) => read.path === path) ?? null;
+  }
+
+  /** Taken when a shared read is issued; 0 (never writable) for any other URL. */
+  sharedTicket(url: string): number {
+    if (!this.sharedReadFor(url)) return 0;
+    this.tickets += 1;
+    return this.tickets;
+  }
+
+  sharedHit(url: string, now = Date.now()): unknown | undefined {
+    const entry = this.isOn() ? this.shared.get(url) : undefined;
+    if (!entry) return undefined;
+    if (now - entry.fetchedAt >= PAGE_MEMORY_TTL_MS) {
+      this.shared.delete(url);
+      return undefined;
+    }
+    touch(this.shared, url, entry);
+    return structuredClone(entry.body);
+  }
+
+  recordShared(url: string, body: unknown, ticket: number, now = Date.now()): void {
+    if (!this.isOn() || ticket <= this.sharedFloor(url)) return;
+    this.urlFloors.set(url, ticket);
+    touch(this.shared, url, { body: structuredClone(body), fetchedAt: now });
+  }
+
   /** Every raised event, before any throttle (V249-8 calls this). */
   markStale(event: EventName): void {
     for (const entry of this.entries.values()) {
@@ -189,18 +250,45 @@ export class PageMemoryService {
     for (const recording of this.open) {
       if (recording.staleOn(event)) this.bumpKey(recording.key);
     }
+    for (const read of SHARED_READS) {
+      if (read.staleOn(event)) this.dropShared(read.path);
+    }
   }
 
   clear(): void {
     this.gen += 1;
     this.entries.clear();
     this.keyFloors.clear();
+    this.shared.clear();
+    this.urlFloors.clear();
+    this.pathFloors.clear();
+    this.ticketFloor = this.tickets;
+    this.servedMark.set(null);
   }
 
   /** Off (degraded stream, V249-14) empties memory and serves nothing. */
   setEnabled(on: boolean): void {
     if (!on) this.clear();
     this.on.set(on);
+  }
+
+  showServed(key: string, fetchedAt: number): void {
+    this.servedMark.set({ key, fetchedAt, status: 'updating' });
+  }
+
+  settleServed(key: string, ok: boolean): void {
+    const mark = untracked(this.servedMark);
+    if (mark?.key !== key) return;
+    this.servedMark.set(ok ? null : { ...mark, status: 'failed' });
+  }
+
+  markServedUpdating(key: string): void {
+    const mark = untracked(this.servedMark);
+    if (mark?.key === key) this.servedMark.set({ ...mark, status: 'updating' });
+  }
+
+  clearServed(): void {
+    this.servedMark.set(null);
   }
 
   private isOn(): boolean {
@@ -215,5 +303,16 @@ export class PageMemoryService {
   private bumpKey(key: string): void {
     this.seqs += 1;
     this.keyFloors.set(key, this.seqs);
+  }
+
+  private sharedFloor(url: string): number {
+    return Math.max(this.ticketFloor, this.urlFloors.get(url) ?? 0, this.pathFloors.get(pathOf(url)) ?? 0);
+  }
+
+  private dropShared(path: string): void {
+    this.pathFloors.set(path, this.tickets);
+    for (const url of [...this.shared.keys()]) {
+      if (pathOf(url) === path) this.shared.delete(url);
+    }
   }
 }

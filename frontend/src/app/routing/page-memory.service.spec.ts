@@ -1,14 +1,16 @@
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { NavigationStart, Router } from '@angular/router';
 import { Observable, Subject, defer, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  MemoryScope, PAGE_MEMORY_CAP, PAGE_MEMORY_TTL_MS, PageMemoryService, PageRecording, StalePredicate,
+  MemoryScope, PAGE_MEMORY_CAP, PAGE_MEMORY_TTL_MS, PageMemoryService, PageRecording,
+  SHARED_READS, StalePredicate,
 } from './page-memory.service';
 
 const T0 = 1_000_000;
 const TRADES = '/api/v1/trades';
+const PERF = '/api/v1/analytics/performance?days=30';
 const onTrades: StalePredicate = (event) => event === 'trades';
 
 describe('PageMemoryService (v249)', () => {
@@ -246,5 +248,95 @@ describe('PageMemoryService (v249)', () => {
     memory.setEnabled(true);
     remember('/trades', { [TRADES]: {} });
     expect(memory.hit('/trades', T0)).not.toBeNull();
+  });
+
+  describe('shared reads', () => {
+    it('lists performance alone, stale on analytics', () => {
+      expect(SHARED_READS.map((read) => read.path)).toEqual(['/api/v1/analytics/performance']);
+      expect(memory.sharedReadFor(PERF)?.staleOn('analytics')).toBe(true);
+      expect(memory.sharedReadFor(PERF)?.staleOn('trades')).toBe(false);
+      expect(memory.sharedReadFor(TRADES)).toBeNull();
+      expect(memory.sharedTicket(TRADES)).toBe(0);
+    });
+
+    it('answers a clone under 60 s, keyed by the full URL, and misses at 60 s', () => {
+      memory.recordShared(PERF, { n: 1 }, memory.sharedTicket(PERF), T0);
+      (memory.sharedHit(PERF, T0 + 1) as { n: number }).n = 9;
+      expect(memory.sharedHit(PERF, T0 + 1)).toEqual({ n: 1 });
+      expect(memory.sharedHit('/api/v1/analytics/performance?days=90', T0)).toBeUndefined();
+      expect(memory.sharedHit(PERF, T0 + PAGE_MEMORY_TTL_MS)).toBeUndefined();
+    });
+
+    it('an older response landing after a newer one never overwrites it', () => {
+      const older = memory.sharedTicket(PERF);
+      const newer = memory.sharedTicket(PERF);
+      memory.recordShared(PERF, { n: 2 }, newer, T0);
+      memory.recordShared(PERF, { n: 1 }, older, T0);
+      expect(memory.sharedHit(PERF, T0)).toEqual({ n: 2 });
+    });
+
+    it('a clear or an analytics event drops shared reads and kills tickets in flight', () => {
+      const beforeClear = memory.sharedTicket(PERF);
+      memory.clear();
+      memory.recordShared(PERF, { n: 1 }, beforeClear, T0);
+      expect(memory.sharedHit(PERF, T0)).toBeUndefined();
+      memory.recordShared(PERF, { n: 2 }, memory.sharedTicket(PERF), T0);
+      memory.markStale('trades');
+      expect(memory.sharedHit(PERF, T0)).toEqual({ n: 2 });
+      const beforeStale = memory.sharedTicket(PERF);
+      memory.markStale('analytics');
+      expect(memory.sharedHit(PERF, T0)).toBeUndefined();
+      memory.recordShared(PERF, { n: 3 }, beforeStale, T0);
+      expect(memory.sharedHit(PERF, T0)).toBeUndefined();
+    });
+
+    it('memory off serves and writes no shared read', () => {
+      memory.recordShared(PERF, { n: 1 }, memory.sharedTicket(PERF), T0);
+      memory.setEnabled(false);
+      expect(memory.sharedHit(PERF, T0)).toBeUndefined();
+      memory.recordShared(PERF, { n: 2 }, memory.sharedTicket(PERF), T0);
+      memory.setEnabled(true);
+      expect(memory.sharedHit(PERF, T0)).toBeUndefined();
+    });
+
+    it('keeps at most PAGE_MEMORY_CAP shared reads, apart from page entries', () => {
+      for (let i = 0; i <= PAGE_MEMORY_CAP; i++) {
+        const url = `/api/v1/analytics/performance?days=${i}`;
+        memory.recordShared(url, i, memory.sharedTicket(url), T0);
+      }
+      remember('/trades', { [TRADES]: {} });
+      expect(memory.sharedHit('/api/v1/analytics/performance?days=0', T0)).toBeUndefined();
+      expect(memory.sharedHit(`/api/v1/analytics/performance?days=${PAGE_MEMORY_CAP}`, T0)).toBe(PAGE_MEMORY_CAP);
+      expect(memory.hit('/trades', T0)).not.toBeNull();
+    });
+  });
+
+  describe('the served mark', () => {
+    it('shows updating, reads failed on a failed settle, clears on a clean one', () => {
+      memory.showServed('/trades', T0);
+      expect(memory.served()).toEqual({ key: '/trades', fetchedAt: T0, status: 'updating' });
+      memory.settleServed('/risk', false);
+      expect(memory.served()?.status).toBe('updating');
+      memory.settleServed('/trades', false);
+      expect(memory.served()).toEqual({ key: '/trades', fetchedAt: T0, status: 'failed' });
+      memory.markServedUpdating('/trades');
+      expect(memory.served()?.status).toBe('updating');
+      memory.settleServed('/trades', true);
+      expect(memory.served()).toBeNull();
+    });
+
+    it('a clear removes the mark', () => {
+      memory.showServed('/trades', T0);
+      memory.clear();
+      expect(memory.served()).toBeNull();
+    });
+
+    it('a navigation elsewhere removes the mark; a reload of the same URL keeps it', () => {
+      memory.showServed('/trades?page=2', T0);
+      routerEvents.next(new NavigationStart(1, '/trades?page=2'));
+      expect(memory.served()).not.toBeNull();
+      routerEvents.next(new NavigationStart(2, '/risk'));
+      expect(memory.served()).toBeNull();
+    });
   });
 });
