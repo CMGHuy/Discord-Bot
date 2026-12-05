@@ -3,6 +3,7 @@ import { NavigationCancel, NavigationEnd, NavigationError, Router } from '@angul
 import { Subject, debounceTime, filter } from 'rxjs';
 
 import { EventName, EventStream } from '../api/event-stream';
+import { PageMemoryService } from './page-memory.service';
 import { BACKGROUND_REFRESH_INFO, RouteLoadingService } from './route-loading.service';
 import { RESOLVER_ROUTE_DATA, ResolverRouteData, resolvedRoute } from './route-metadata';
 
@@ -21,6 +22,7 @@ export const EVENT_MIN_INTERVAL_MS: Partial<Record<EventName, number>> = { scan:
 export class RouteRefreshService {
   private readonly router = inject(Router);
   private readonly loading = inject(RouteLoadingService);
+  private readonly memory = inject(PageMemoryService);
   private readonly settle = new Subject<void>();
   private readonly events = new Set<EventName>();
   private readonly lastAccepted = new Map<EventName, number>();
@@ -28,7 +30,13 @@ export class RouteRefreshService {
   private mutationPending = false;
 
   constructor() {
-    inject(EventStream).raised.subscribe((event) => this.accept(event));
+    inject(EventStream).raised.subscribe((event) => {
+      // v249: page memory first -- before the scan throttle, the 300 ms
+      // debounce and refresh()'s pending-navigation return, none of which
+      // may lose an invalidation. Marks every remembered page, on screen or not.
+      this.memory.markStale(event);
+      this.accept(event);
+    });
     this.router.events.pipe(
       filter((event) => event instanceof NavigationEnd || event instanceof NavigationCancel || event instanceof NavigationError),
     ).subscribe(() => this.settle.next());
@@ -39,7 +47,10 @@ export class RouteRefreshService {
     });
   }
 
+  /** A write landed: no remembered page may outlive it (v249), and the
+   *  page on screen reloads. */
   requestMutationRefresh(): void {
+    this.memory.clear();
     this.mutationPending = true;
     this.settle.next();
   }

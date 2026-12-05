@@ -4,6 +4,7 @@ import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EventName, EventStream } from '../api/event-stream';
+import { PageMemoryService, StalePredicate } from './page-memory.service';
 import { RouteLoadingService, BACKGROUND_REFRESH_INFO } from './route-loading.service';
 import { RefreshPredicate, routeData } from './route-metadata';
 import { EVENT_MIN_INTERVAL_MS, RouteRefreshService } from './route-refresh.service';
@@ -12,7 +13,7 @@ describe('RouteRefreshService', () => {
   let raised: Subject<EventName>;
   let navigateByUrl: ReturnType<typeof vi.fn>;
 
-  const start = (refreshOn: RefreshPredicate, url = '/dashboard') => {
+  const start = (refreshOn: RefreshPredicate, url = '/dashboard', pending = false) => {
     raised = new Subject<EventName>();
     navigateByUrl = vi.fn();
     const router = { url, events: new Subject(), navigateByUrl,
@@ -20,7 +21,7 @@ describe('RouteRefreshService', () => {
     TestBed.configureTestingModule({ providers: [
       { provide: Router, useValue: router },
       { provide: EventStream, useValue: { raised } },
-      { provide: RouteLoadingService, useValue: { pending: () => false } },
+      { provide: RouteLoadingService, useValue: { pending: () => pending } },
     ] });
     TestBed.inject(RouteRefreshService);
   };
@@ -96,5 +97,53 @@ describe('RouteRefreshService', () => {
     TestBed.resetTestingModule();
     vi.advanceTimersByTime(10_000);
     expect(navigateByUrl).toHaveBeenCalledTimes(1);
+  });
+
+  describe('page memory (v249)', () => {
+    /** A remembered page `key`, recorded now (fake timers keep `now` fixed). */
+    const remember = (key: string, staleOn: StalePredicate): PageMemoryService => {
+      const memory = TestBed.inject(PageMemoryService);
+      const recording = memory.beginRecording(key, staleOn);
+      memory.recordBody(recording, `/api/v1${key}`, {});
+      recording.seal();
+      return memory;
+    };
+
+    it('an event marks a page that is not on screen stale: its next visit misses', () => {
+      start(() => false, '/dashboard');
+      const memory = remember('/trades', (event) => event === 'trades');
+      remember('/risk', (event) => event === 'risk');
+      raised.next('trades');
+      expect(memory.hit('/trades')).toBeNull();
+      expect(memory.hit('/risk')).not.toBeNull();
+      vi.advanceTimersByTime(300);
+      expect(navigateByUrl).not.toHaveBeenCalled();
+    });
+
+    it('marks every raised event, even a scan the 5 s throttle holds back', () => {
+      start((event) => event === 'scan', '/system/scan');
+      const markStale = vi.spyOn(TestBed.inject(PageMemoryService), 'markStale');
+      raised.next('scan');
+      raised.next('scan');
+      expect(markStale.mock.calls).toEqual([['scan'], ['scan']]);
+    });
+
+    it('marks while a navigation is pending, though the reload is skipped', () => {
+      start((event) => event === 'trades', '/trades', true);
+      const memory = remember('/trades', (event) => event === 'trades');
+      raised.next('trades');
+      vi.advanceTimersByTime(300);
+      expect(navigateByUrl).not.toHaveBeenCalled();
+      expect(memory.hit('/trades')).toBeNull();
+    });
+
+    it('a mutation refresh empties page memory', () => {
+      start(() => false);
+      const memory = remember('/trades', () => false);
+      const before = memory.generation();
+      TestBed.inject(RouteRefreshService).requestMutationRefresh();
+      expect(memory.generation()).toBe(before + 1);
+      expect(memory.hit('/trades')).toBeNull();
+    });
   });
 });
