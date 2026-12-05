@@ -711,6 +711,7 @@ a behaviour change, never a fixture to refresh.
   was under 300 s without the cache (92 tickers in 2026-11), or scans run
   back to back past the interval. The removed tickers' open trades stay
   monitored.
-- **Shadow mode** (`shadow`, comparing a third of the watchlist uncached
-  into `logs/analysis_cache_shadow.jsonl`) exists until V245-17 removes it;
-  a stale `shadow` in `.env` then reads as `off` with a warning.
+- **No shadow mode.** `shadow` (the soak's uncached comparison) was removed
+  in V245-17; a stale `ANALYSIS_CACHE=shadow` in `.env` reads as `off` with
+  an `invalid ANALYSIS_CACHE` warning, so a "slow again" bot after an
+  `.env` restore is this first.
