@@ -5,15 +5,17 @@ import {
 } from '@angular/common/http/testing';
 import {
   ApplicationRef,
-  EnvironmentInjector,
+  Component,
   Signal,
   WritableSignal,
   computed,
-  createEnvironmentInjector,
+  inject,
   provideZonelessChangeDetection,
   signal,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Router, Routes, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EVENT_NAMES, EventStream } from '../api/event-stream';
@@ -1071,15 +1073,32 @@ describe('DashboardStore snapshots (v204)', () => {
   });
 });
 
+/** A stand-in for the Dashboard component: it reports each of its creations. */
+@Component({ template: '' })
+class DashboardPage {
+  readonly store = inject(DashboardStore);
+  constructor() { this.store.activate(); }
+}
+@Component({ template: '' })
+class ElsewherePage {}
+
+/** A fresh table per test: the router caches a route's injector on the route
+ *  object. */
+const visitRoutes = (): Routes => [
+  { path: 'dashboard', providers: [DashboardStore], component: DashboardPage },
+  { path: 'elsewhere', component: ElsewherePage },
+];
+
 describe('DashboardStore page memory (v249)', () => {
   let backend: HttpTestingController;
   let memory: PageMemoryService;
-  let visit: EnvironmentInjector | null = null;
+  let harness: RouterTestingHarness;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
+        provideRouter(visitRoutes()),
         provideHttpClient(withInterceptors([loadingInterceptor, errorInterceptor, authInterceptor, pageMemoryInterceptor])),
         provideHttpClientTesting(),
         { provide: EventStream, useValue: new FakeEventStream() },
@@ -1088,21 +1107,28 @@ describe('DashboardStore page memory (v249)', () => {
     });
     backend = TestBed.inject(HttpTestingController);
     memory = TestBed.inject(PageMemoryService);
+    harness = await RouterTestingHarness.create();
   });
-  afterEach(() => {
-    visit?.destroy();
-    visit = null;
-    vi.useRealTimers();
-  });
+  afterEach(() => vi.useRealTimers());
 
   const tick = () => TestBed.inject(ApplicationRef).tick();
-  /** Open the Dashboard as its route does: a fresh route-scoped store whose
-   *  first effect run is the load. The previous visit's store is destroyed. */
-  const open = (): InstanceType<typeof DashboardStore> => {
-    visit?.destroy();
-    visit = createEnvironmentInjector([DashboardStore], TestBed.inject(EnvironmentInjector));
-    const store = visit.get(DashboardStore);
+  const go = async (url: string): Promise<void> => {
+    await TestBed.inject(Router).navigateByUrl(url);
+    harness.detectChanges();
     tick();
+  };
+  /** Visit the Dashboard through the router. The route's injector, and so the
+   *  store, is created on the first visit and survives every later one. */
+  const open = async (): Promise<InstanceType<typeof DashboardStore>> => {
+    await go('/dashboard');
+    return (harness.routeDebugElement!.componentInstance as DashboardPage).store;
+  };
+  const leave = () => go('/elsewhere');
+  /** First visit, answered, then away. */
+  const visitAndLeave = async (): Promise<InstanceType<typeof DashboardStore>> => {
+    const store = await open();
+    scoped().flush(RESPONSE);
+    await leave();
     return store;
   };
   const scoped = () => backend.expectOne((req) => req.url === '/api/v1/dashboard');
@@ -1112,10 +1138,15 @@ describe('DashboardStore page memory (v249)', () => {
     expect(EVENT_NAMES.filter(DASHBOARD_STALE_ON)).toEqual(['trades', 'account', 'market']);
   });
 
-  it('a revisit inside 60 s shows the remembered dashboard at once, then refreshes it', () => {
-    open();
+  it('the first visit issues one request, not one per opener', async () => {
+    await open();
     scoped().flush(RESPONSE);
-    const again = open();
+  });
+
+  it('a revisit inside 60 s shows the remembered dashboard at once, then refreshes it', async () => {
+    const first = await visitAndLeave();
+    const again = await open();
+    expect(again).toBe(first);
     expect(again.balance()).toBe(10_000);
     expect(memory.served()).toMatchObject({ key: DASHBOARD_PAGE_KEY, status: 'updating' });
     scoped().flush({ ...RESPONSE, account_balance: 12_000 });
@@ -1123,36 +1154,34 @@ describe('DashboardStore page memory (v249)', () => {
     expect(memory.served()).toBeNull();
   });
 
-  it.each(['account', 'trades', 'market'] as const)('a %s event while away makes the revisit a fresh load', (event) => {
-    open();
-    scoped().flush(RESPONSE);
+  it.each(['account', 'trades', 'market'] as const)('a %s event while away makes the revisit a fresh load', async (event) => {
+    await visitAndLeave();
     memory.markStale(event);
-    const again = open();
-    expect(again.data()).toBeNull();
+    const again = await open();
+    expect(memory.served()).toBeNull();
+    scoped().flush({ ...RESPONSE, account_balance: 12_000 });
+    expect(again.balance()).toBe(12_000);
+  });
+
+  it('an unrelated event leaves the remembered dashboard usable', async () => {
+    await visitAndLeave();
+    memory.markStale('analytics');
+    await open();
+    expect(memory.served()).not.toBeNull();
+    scoped().flush(RESPONSE);
+  });
+
+  it('after 60 s the revisit loads fresh', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    await visitAndLeave();
+    vi.advanceTimersByTime(PAGE_MEMORY_TTL_MS);
+    await open();
     expect(memory.served()).toBeNull();
     scoped().flush(RESPONSE);
-    expect(again.balance()).toBe(10_000);
   });
 
-  it('an unrelated event leaves the remembered dashboard usable', () => {
-    open();
-    scoped().flush(RESPONSE);
-    memory.markStale('analytics');
-    expect(open().data()).not.toBeNull();
-    scoped().flush(RESPONSE);
-  });
-
-  it('after 60 s the revisit loads fresh', () => {
-    vi.useFakeTimers();
-    open();
-    scoped().flush(RESPONSE);
-    vi.advanceTimersByTime(PAGE_MEMORY_TTL_MS);
-    expect(open().data()).toBeNull();
-    scoped().flush(RESPONSE);
-  });
-
-  it('event refreshes stay outside page memory: the remembered body is the first load', () => {
-    const store = open();
+  it('event refreshes stay outside page memory: the remembered body is the page open', async () => {
+    const store = await open();
     scoped().flush(RESPONSE);
     store.load();
     scoped().flush({ ...RESPONSE, account_balance: 12_000 });
@@ -1160,12 +1189,27 @@ describe('DashboardStore page memory (v249)', () => {
     expect(memory.entryBody(entry, '/api/v1/dashboard?mode=today')).toMatchObject({ account_balance: 10_000 });
   });
 
-  it('leaving before the first load lands cancels its request and remembers nothing', () => {
-    open();
+  it('leaving before the first load lands keeps it running: it fills the surviving store', async () => {
+    const store = await open();
     const pending = scoped();
-    visit?.destroy();
-    visit = null;
-    expect(pending.cancelled).toBe(true);
-    expect(memory.hit(DASHBOARD_PAGE_KEY)).toBeNull();
+    await leave();
+    expect(pending.cancelled).toBe(false);
+    pending.flush(RESPONSE);
+    expect(store.balance()).toBe(10_000);
+    expect(memory.hit(DASHBOARD_PAGE_KEY)).not.toBeNull();
+  });
+
+  it('a revisit on a wider range loads that range fresh: only today is remembered', async () => {
+    const store = await visitAndLeave();
+    await open();
+    scoped().flush(RESPONSE);
+    store.setPreset('All');
+    scoped().flush(RESPONSE);
+    await leave();
+    await open();
+    expect(memory.served()).toBeNull();
+    const request = scoped();
+    expect(request.request.urlWithParams).toContain('mode=all');
+    request.flush(RESPONSE);
   });
 });

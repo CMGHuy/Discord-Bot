@@ -30,7 +30,7 @@ import {
 } from '../workspaces/dashboard/panels/equity-range.model';
 
 /** v249: the Dashboard's page-memory key. The route has no resolver (v201),
- *  so the store opens the page itself, under the URL it lives at. */
+ *  so the page is opened by the store, under the URL it lives at. */
 export const DASHBOARD_PAGE_KEY = '/dashboard';
 
 /** The events that invalidate a remembered Dashboard: the three counters the
@@ -403,8 +403,8 @@ export const DashboardStore = signalStore(
     };
 
     // `defer`: the request number and the window are taken when a method
-    // subscribes. `untracked`: the first load subscribes inside the onInit
-    // effect, and a tracked read would refetch on every selection change on
+    // subscribes. `untracked`: a load may subscribe inside the onInit effect,
+    // and a tracked read would refetch on every selection change on
     // top of the method's own refetch.
     const requestScoped = (always: boolean): Observable<void> => defer(() => {
       const request = ++latestRequest;
@@ -445,14 +445,26 @@ export const DashboardStore = signalStore(
      *  every scope. */
     const load = (): void => refetch(resolveScoped());
 
-    /** v249: the first load opens the page through page memory -- a revisit
-     *  inside 60 s shows the remembered body at once (with the "as of" mark)
-     *  and refreshes it in the background. Event refreshes stay on `load`.
-     *  Leaving the page cancels a first load still pending. */
-    const firstLoad = (): void => {
+    /** v249: a load through page memory -- inside 60 s the remembered body
+     *  shows at once (with the "as of" mark) and is refreshed in the
+     *  background. Event refreshes stay on `load`. The route injector, and so
+     *  this store, outlives the visit: leaving the page cancels nothing. */
+    let opened = false;
+    const openPage = (): void => {
+      opened = true;
       pages.open({ key: DASHBOARD_PAGE_KEY, staleOn: DASHBOARD_STALE_ON }, resolveScoped)
         .pipe(takeUntilDestroyed(destroyRef))
         .subscribe({ error: () => undefined });
+    };
+
+    /** v249: called by the Dashboard component on each creation. On the first
+     *  one the onInit effect has not run yet and opens the page itself; every
+     *  later one is a revisit of this surviving store. Page memory holds the
+     *  Today body only, so a revisit on a wider selection loads fresh. */
+    const activate = (): void => {
+      if (!opened) return;
+      if (untracked(() => isPreset(store.selection(), '1D'))) openPage();
+      else load();
     };
 
     const select = (selection: ScopeSelection): void => {
@@ -460,7 +472,8 @@ export const DashboardStore = signalStore(
       refetch(requestScoped(false));
     };
 
-    /** Never persisted: every visit opens on 1D (Today). */
+    /** Never persisted: a reload opens on 1D (Today). The selection does last
+     *  across navigation, with the route's surviving store. */
     const setPreset = (preset: ScopePreset): void => {
       rangeGeneration += 1;
       patchState(store, { targetSeq: store.targetSeq() + 1 });
@@ -478,7 +491,8 @@ export const DashboardStore = signalStore(
     return {
       resolve,
       load,
-      firstLoad,
+      openPage,
+      activate,
       setPreset,
       /** Chart "Latest": back to Today -- the 1D window ending now. Moves the
        *  chart and returns every KPI figure to today's. */
@@ -513,11 +527,12 @@ export const DashboardStore = signalStore(
       // route level.
       //
       // The FIRST effect run is exempted from the debounce -- it IS the
-      // initial load (see `firstLoad()`'s call site below), and
+      // initial load (see `openPage()`'s call site below), and
       // there is nothing racing it yet to coalesce against; debouncing it
       // too would just add 300ms to the dashboard's first paint for no
       // benefit.
-      // v249: that first run is `firstLoad()`, which may answer from page memory.
+      // v249: that first run is `openPage()`, which may answer from page memory;
+      // later visits come through `activate()`.
       const refresh = new Subject<void>();
       refresh.pipe(debounceTime(300), takeUntilDestroyed()).subscribe(() => store['load']());
       let first = true;
@@ -529,7 +544,7 @@ export const DashboardStore = signalStore(
           first = false;
           // v249: through page memory; untracked, because on a hit the replay
           // lands the body synchronously inside this effect run.
-          untracked(() => store['firstLoad']());
+          untracked(() => store['openPage']());
         } else {
           refresh.next();
         }
