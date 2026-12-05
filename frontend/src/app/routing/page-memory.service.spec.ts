@@ -1,0 +1,194 @@
+import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
+import { Observable, Subject, defer, of } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import {
+  MemoryScope, PAGE_MEMORY_CAP, PAGE_MEMORY_TTL_MS, PageMemoryService, PageRecording, StalePredicate,
+} from './page-memory.service';
+
+const T0 = 1_000_000;
+const TRADES = '/api/v1/trades';
+const onTrades: StalePredicate = (event) => event === 'trades';
+
+describe('PageMemoryService (v249)', () => {
+  let memory: PageMemoryService;
+  let routerEvents: Subject<unknown>;
+
+  beforeEach(() => {
+    // V249-5b subscribes to Router.events; the fake keeps this spec router-free.
+    routerEvents = new Subject();
+    TestBed.configureTestingModule({ providers: [{ provide: Router, useValue: { events: routerEvents } }] });
+    memory = TestBed.inject(PageMemoryService);
+  });
+  afterEach(() => TestBed.resetTestingModule());
+
+  /** One finished recording of `key`, every body landed at `at`. */
+  const remember = (key: string, bodies: Record<string, unknown>, at = T0): PageRecording => {
+    const recording = memory.beginRecording(key, onTrades);
+    for (const [url, body] of Object.entries(bodies)) memory.recordBody(recording, url, body, at);
+    recording.seal();
+    return recording;
+  };
+  const bodyOf = (key: string, url: string): unknown => {
+    const entry = memory.hit(key, T0);
+    return entry ? memory.entryBody(entry, url) : undefined;
+  };
+
+  describe('the 60 s rule', () => {
+    it('hits a fresh entry and answers a clone of each body', () => {
+      remember('/trades', { [TRADES]: { rows: [1] } });
+      const entry = memory.hit('/trades', T0 + PAGE_MEMORY_TTL_MS - 1)!;
+      (memory.entryBody(entry, TRADES) as { rows: number[] }).rows.push(2);
+      expect(memory.entryBody(entry, TRADES)).toEqual({ rows: [1] });
+      expect(memory.entryBody(entry, '/api/v1/other')).toBeUndefined();
+    });
+
+    it('keeps the body as received, never the caller patching it afterwards', () => {
+      const body = { price: 10 };
+      memory.recordBody(memory.beginRecording('/risk', onTrades), '/api/v1/risk', body, T0);
+      body.price = 11;
+      expect(bodyOf('/risk', '/api/v1/risk')).toEqual({ price: 10 });
+    });
+
+    it('remembers a 404 answer with its status; a later 200 for the URL drops the status', () => {
+      const DAY = '/api/v1/calendar/pnl/day?date=2026-09-27';
+      const recording = memory.beginRecording('/calendar/2026-09-27', onTrades);
+      memory.recordBody(recording, DAY, { error: { code: 'not_found' } }, T0, 404);
+      memory.recordBody(recording, TRADES, { rows: [] }, T0);
+      const entry = memory.hit('/calendar/2026-09-27', T0)!;
+      expect(memory.entryStatus(entry, DAY)).toBe(404);
+      expect(memory.entryBody(entry, DAY)).toEqual({ error: { code: 'not_found' } });
+      expect(memory.entryStatus(entry, TRADES)).toBe(200);
+      expect(memory.entryStatus(entry, '/api/v1/other')).toBe(200);
+      memory.recordBody(recording, DAY, { day: 1 }, T0);
+      expect(memory.entryStatus(entry, DAY)).toBe(200);
+    });
+
+    it('misses at exactly 60 s and drops the entry', () => {
+      remember('/trades', { [TRADES]: {} });
+      expect(memory.hit('/trades', T0 + PAGE_MEMORY_TTL_MS)).toBeNull();
+      expect(memory.hit('/trades', T0)).toBeNull();
+    });
+
+    it('a stale entry is a miss whatever its age', () => {
+      remember('/trades', { [TRADES]: {} });
+      memory.markStale('analytics');
+      expect(memory.hit('/trades', T0)).not.toBeNull();
+      memory.markStale('trades');
+      expect(memory.hit('/trades', T0)).toBeNull();
+    });
+
+    it('keeps at most PAGE_MEMORY_CAP entries, least recently used out', () => {
+      for (let i = 0; i < PAGE_MEMORY_CAP; i++) remember(`/p${i}`, { [`/api/v1/p${i}`]: i });
+      memory.hit('/p0', T0);
+      remember('/extra', { '/api/v1/extra': 1 });
+      expect(memory.hit('/p1', T0)).toBeNull();
+      expect(memory.hit('/p0', T0)).not.toBeNull();
+      expect(memory.hit('/extra', T0)).not.toBeNull();
+    });
+  });
+
+  describe('late writes', () => {
+    it('a clear during an in-flight recording keeps the cache empty', () => {
+      const recording = memory.beginRecording('/trades', onTrades);
+      const before = memory.generation();
+      memory.clear();
+      expect(memory.generation()).toBe(before + 1);
+      memory.recordBody(recording, TRADES, {}, T0);
+      expect(memory.hit('/trades', T0)).toBeNull();
+    });
+
+    it('a stale mark stops a recording already in flight; a newer one may write', () => {
+      const old = memory.beginRecording('/trades', onTrades);
+      memory.markStale('trades');
+      memory.recordBody(old, TRADES, { v: 1 }, T0);
+      expect(memory.hit('/trades', T0)).toBeNull();
+      memory.recordBody(memory.beginRecording('/trades', onTrades), TRADES, { v: 2 }, T0);
+      expect(bodyOf('/trades', TRADES)).toEqual({ v: 2 });
+    });
+
+    it('overlapping recordings of one key keep the newest', () => {
+      const older = memory.beginRecording('/trades', onTrades);
+      const newer = memory.beginRecording('/trades', onTrades);
+      memory.recordBody(newer, TRADES, { v: 2 }, T0);
+      memory.recordBody(older, TRADES, { v: 1 }, T0);
+      expect(bodyOf('/trades', TRADES)).toEqual({ v: 2 });
+    });
+  });
+
+  describe('PageRecording.settled', () => {
+    const watch = (recording: PageRecording): boolean[] => {
+      const seen: boolean[] = [];
+      recording.settled.subscribe((ok) => seen.push(ok));
+      return seen;
+    };
+
+    it('settles true once sealed with nothing in flight', () => {
+      const recording = memory.beginRecording('/x', onTrades);
+      const seen = watch(recording);
+      recording.track();
+      recording.seal();
+      expect(seen).toEqual([]);
+      recording.untrack(true);
+      expect(seen).toEqual([true]);
+    });
+
+    it('settles false when any request failed, and only once', () => {
+      const recording = memory.beginRecording('/x', onTrades);
+      const seen = watch(recording);
+      recording.track(); recording.track(); recording.seal();
+      recording.untrack(false); recording.untrack(true);
+      recording.track(); recording.untrack(true);
+      expect(seen).toEqual([false]);
+    });
+
+    it('a pass that needed no network settles at seal', () => {
+      const recording = memory.beginRecording('/x', onTrades);
+      const seen = watch(recording);
+      recording.seal();
+      expect(seen).toEqual([true]);
+    });
+  });
+
+  describe('scopes', () => {
+    it('within sets the scope for the subscribe and every notification, then restores it', () => {
+      const scope: MemoryScope = { kind: 'record', recording: memory.beginRecording('/x', onTrades) };
+      const source = new Subject<number>();
+      const seen: unknown[] = [];
+      memory.within(scope, new Observable<number>((subscriber) => {
+        seen.push(memory.currentScope());
+        return source.subscribe(subscriber);
+      })).subscribe(() => seen.push(memory.currentScope()));
+      expect(memory.currentScope()).toBeNull();
+      source.next(1);
+      expect(seen).toEqual([scope, scope]);
+      expect(memory.currentScope()).toBeNull();
+    });
+
+    it('a nested scope restores the outer one', () => {
+      remember('/x', { '/api/v1/x': 1 });
+      const outer: MemoryScope = { kind: 'record', recording: memory.beginRecording('/y', onTrades) };
+      const inner: MemoryScope = { kind: 'replay', entry: memory.hit('/x', T0)! };
+      const seen: unknown[] = [];
+      memory.within(outer, defer(() => {
+        memory.within(inner, of(1)).subscribe(() => seen.push(memory.currentScope()));
+        seen.push(memory.currentScope());
+        return of(undefined);
+      })).subscribe();
+      expect(seen).toEqual([inner, outer]);
+    });
+  });
+
+  it('turning memory off empties it; nothing is served or written until it is back on', () => {
+    remember('/trades', { [TRADES]: {} });
+    memory.setEnabled(false);
+    expect(memory.enabled()).toBe(false);
+    expect(memory.hit('/trades', T0)).toBeNull();
+    remember('/trades', { [TRADES]: {} });
+    expect(memory.hit('/trades', T0)).toBeNull();
+    memory.setEnabled(true);
+    remember('/trades', { [TRADES]: {} });
+    expect(memory.hit('/trades', T0)).not.toBeNull();
+  });
+});
