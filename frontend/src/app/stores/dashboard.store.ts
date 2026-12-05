@@ -1,4 +1,4 @@
-import { computed, effect, inject, untracked } from '@angular/core';
+import { DestroyRef, computed, effect, inject, untracked } from '@angular/core';
 import {
   patchState,
   signalStore,
@@ -14,6 +14,8 @@ import { EventStream, MARKET_DATA_MIN_INTERVAL_MS } from '../api/event-stream';
 import { Observable, Subject, debounceTime, defer, finalize } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
+import { PageLoader } from '../routing/page-loader.service';
+import { StalePredicate } from '../routing/page-memory.service';
 import { routeRequest } from '../routing/route-request';
 import { LiveValuesStore } from './live-values.store';
 import { followSnapshot, snapshotMeta } from './snapshot-follow';
@@ -26,6 +28,15 @@ import {
   chartWindowFor,
   scopeToRequest,
 } from '../workspaces/dashboard/panels/equity-range.model';
+
+/** v249: the Dashboard's page-memory key. The route has no resolver (v201),
+ *  so the store opens the page itself, under the URL it lives at. */
+export const DASHBOARD_PAGE_KEY = '/dashboard';
+
+/** The events that invalidate a remembered Dashboard: the three counters the
+ *  onInit effect refetches on. */
+export const DASHBOARD_STALE_ON: StalePredicate = (event) =>
+  event === 'account' || event === 'trades' || event === 'market';
 
 interface DashboardSlice {
   data: Dashboard | null;
@@ -328,7 +339,7 @@ export const DashboardStore = signalStore(
     equityMeta: computed(() =>
       snapshotMeta(store.data()?.equity_30d?.market_meta, live.snapshot('analytics.snapshot')())),
   })),
-  withMethods((store, api = inject(ApiClient)) => {
+  withMethods((store, api = inject(ApiClient), pages = inject(PageLoader), destroyRef = inject(DestroyRef)) => {
     let latestRequest = 0;
     // Today's figures arrive by two roads -- a 1D scoped response and a
     // wider response's `today` block -- stamped on one counter. Any today
@@ -392,9 +403,9 @@ export const DashboardStore = signalStore(
     };
 
     // `defer`: the request number and the window are taken when a method
-    // subscribes. `untracked`: `load()` runs inside the onInit effect, and a
-    // tracked read would refetch on every selection change on top of the
-    // method's own refetch.
+    // subscribes. `untracked`: the first load subscribes inside the onInit
+    // effect, and a tracked read would refetch on every selection change on
+    // top of the method's own refetch.
     const requestScoped = (always: boolean): Observable<void> => defer(() => {
       const request = ++latestRequest;
       const current = (): boolean => request === latestRequest;
@@ -430,8 +441,19 @@ export const DashboardStore = signalStore(
       source.subscribe({ error: () => undefined });
     };
 
-    /** First load and every event refresh. One request in every scope. */
+    /** A full load outside page memory: every event refresh. One request in
+     *  every scope. */
     const load = (): void => refetch(resolveScoped());
+
+    /** v249: the first load opens the page through page memory -- a revisit
+     *  inside 60 s shows the remembered body at once (with the "as of" mark)
+     *  and refreshes it in the background. Event refreshes stay on `load`.
+     *  Leaving the page cancels a first load still pending. */
+    const firstLoad = (): void => {
+      pages.open({ key: DASHBOARD_PAGE_KEY, staleOn: DASHBOARD_STALE_ON }, resolveScoped)
+        .pipe(takeUntilDestroyed(destroyRef))
+        .subscribe({ error: () => undefined });
+    };
 
     const select = (selection: ScopeSelection): void => {
       patchState(store, { selection });
@@ -456,6 +478,7 @@ export const DashboardStore = signalStore(
     return {
       resolve,
       load,
+      firstLoad,
       setPreset,
       /** Chart "Latest": back to Today -- the 1D window ending now. Moves the
        *  chart and returns every KPI figure to today's. */
@@ -490,10 +513,11 @@ export const DashboardStore = signalStore(
       // route level.
       //
       // The FIRST effect run is exempted from the debounce -- it IS the
-      // initial load (see the comment on `load()`'s call site below), and
+      // initial load (see `firstLoad()`'s call site below), and
       // there is nothing racing it yet to coalesce against; debouncing it
       // too would just add 300ms to the dashboard's first paint for no
       // benefit.
+      // v249: that first run is `firstLoad()`, which may answer from page memory.
       const refresh = new Subject<void>();
       refresh.pipe(debounceTime(300), takeUntilDestroyed()).subscribe(() => store['load']());
       let first = true;
@@ -503,7 +527,9 @@ export const DashboardStore = signalStore(
         market();
         if (first) {
           first = false;
-          store['load']();
+          // v249: through page memory; untracked, because on a hit the replay
+          // lands the body synchronously inside this effect run.
+          untracked(() => store['firstLoad']());
         } else {
           refresh.next();
         }

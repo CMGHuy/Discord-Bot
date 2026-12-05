@@ -5,23 +5,27 @@ import {
 } from '@angular/common/http/testing';
 import {
   ApplicationRef,
+  EnvironmentInjector,
   Signal,
   WritableSignal,
   computed,
+  createEnvironmentInjector,
   provideZonelessChangeDetection,
   signal,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { EventStream } from '../api/event-stream';
+import { EVENT_NAMES, EventStream } from '../api/event-stream';
 import {
   authInterceptor,
   errorInterceptor,
   loadingInterceptor,
 } from '../api/interceptors';
 import { Dashboard, MarketMeta, SnapshotUpdate } from '../api/models';
-import { DashboardStore, RANGE_DEBOUNCE_MS } from './dashboard.store';
+import { pageMemoryInterceptor } from '../routing/page-memory.interceptor';
+import { PAGE_MEMORY_TTL_MS, PageMemoryService } from '../routing/page-memory.service';
+import { DASHBOARD_PAGE_KEY, DASHBOARD_STALE_ON, DashboardStore, RANGE_DEBOUNCE_MS } from './dashboard.store';
 import { LiveValuesStore } from './live-values.store';
 
 /* NG35/NG36 — the reference store, and the tracer bullet's data path.
@@ -1064,5 +1068,104 @@ describe('DashboardStore snapshots (v204)', () => {
     vi.advanceTimersByTime(300);
     tick();
     expect(backend.match(DASH_URL)).toHaveLength(1);
+  });
+});
+
+describe('DashboardStore page memory (v249)', () => {
+  let backend: HttpTestingController;
+  let memory: PageMemoryService;
+  let visit: EnvironmentInjector | null = null;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideHttpClient(withInterceptors([loadingInterceptor, errorInterceptor, authInterceptor, pageMemoryInterceptor])),
+        provideHttpClientTesting(),
+        { provide: EventStream, useValue: new FakeEventStream() },
+        fakeLive().provider,
+      ],
+    });
+    backend = TestBed.inject(HttpTestingController);
+    memory = TestBed.inject(PageMemoryService);
+  });
+  afterEach(() => {
+    visit?.destroy();
+    visit = null;
+    vi.useRealTimers();
+  });
+
+  const tick = () => TestBed.inject(ApplicationRef).tick();
+  /** Open the Dashboard as its route does: a fresh route-scoped store whose
+   *  first effect run is the load. The previous visit's store is destroyed. */
+  const open = (): InstanceType<typeof DashboardStore> => {
+    visit?.destroy();
+    visit = createEnvironmentInjector([DashboardStore], TestBed.inject(EnvironmentInjector));
+    const store = visit.get(DashboardStore);
+    tick();
+    return store;
+  };
+  const scoped = () => backend.expectOne((req) => req.url === '/api/v1/dashboard');
+
+  it('accepts exactly account, trades and market as invalidating', () => {
+    expect(DASHBOARD_PAGE_KEY).toBe('/dashboard');
+    expect(EVENT_NAMES.filter(DASHBOARD_STALE_ON)).toEqual(['trades', 'account', 'market']);
+  });
+
+  it('a revisit inside 60 s shows the remembered dashboard at once, then refreshes it', () => {
+    open();
+    scoped().flush(RESPONSE);
+    const again = open();
+    expect(again.balance()).toBe(10_000);
+    expect(memory.served()).toMatchObject({ key: DASHBOARD_PAGE_KEY, status: 'updating' });
+    scoped().flush({ ...RESPONSE, account_balance: 12_000 });
+    expect(again.balance()).toBe(12_000);
+    expect(memory.served()).toBeNull();
+  });
+
+  it.each(['account', 'trades', 'market'] as const)('a %s event while away makes the revisit a fresh load', (event) => {
+    open();
+    scoped().flush(RESPONSE);
+    memory.markStale(event);
+    const again = open();
+    expect(again.data()).toBeNull();
+    expect(memory.served()).toBeNull();
+    scoped().flush(RESPONSE);
+    expect(again.balance()).toBe(10_000);
+  });
+
+  it('an unrelated event leaves the remembered dashboard usable', () => {
+    open();
+    scoped().flush(RESPONSE);
+    memory.markStale('analytics');
+    expect(open().data()).not.toBeNull();
+    scoped().flush(RESPONSE);
+  });
+
+  it('after 60 s the revisit loads fresh', () => {
+    vi.useFakeTimers();
+    open();
+    scoped().flush(RESPONSE);
+    vi.advanceTimersByTime(PAGE_MEMORY_TTL_MS);
+    expect(open().data()).toBeNull();
+    scoped().flush(RESPONSE);
+  });
+
+  it('event refreshes stay outside page memory: the remembered body is the first load', () => {
+    const store = open();
+    scoped().flush(RESPONSE);
+    store.load();
+    scoped().flush({ ...RESPONSE, account_balance: 12_000 });
+    const entry = memory.hit(DASHBOARD_PAGE_KEY)!;
+    expect(memory.entryBody(entry, '/api/v1/dashboard?mode=today')).toMatchObject({ account_balance: 10_000 });
+  });
+
+  it('leaving before the first load lands cancels its request and remembers nothing', () => {
+    open();
+    const pending = scoped();
+    visit?.destroy();
+    visit = null;
+    expect(pending.cancelled).toBe(true);
+    expect(memory.hit(DASHBOARD_PAGE_KEY)).toBeNull();
   });
 });
