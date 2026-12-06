@@ -19,6 +19,7 @@ import { RouteTitleService } from '../../routing/route-title.service';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { SystemStore } from '../../stores/system.store';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
+import { componentCss } from '../../ui/testing/component-css';
 import { confirmTwoStep } from '../../ui/testing/confirm';
 import { System } from './system';
 
@@ -275,5 +276,48 @@ describe('System on sb-page (v195 Phase 4, §5.2)', () => {
       expect(src, file).not.toMatch(/variant="danger/);
       expect(src, file).not.toContain('<sb-confirm-dialog');
     }
+  });
+});
+
+/* -- v256 §1 -- the open tab slides in from the side of travel ------------ */
+
+describe('System tab body slides (v256 §1)', () => {
+  function settleSlide(fixture: ComponentFixture<System>): void {
+    fixture.detectChanges();
+    TestBed.tick();
+  }
+  const body = (el: HTMLElement) => el.querySelector('sb-page [page-primary]') as HTMLElement;
+
+  it('makes the tab body the clipping slide host; the strip, actions and dialogs stay outside', async () => {
+    const { el } = await mount();
+    expect(body(el).classList).toContain('tab-body');
+    expect(body(el).classList).toContain('sb-tab-slide');
+    expect(body(el).querySelector('sb-tab-bar, sb-confirm-dialog, [data-action]')).toBeNull();
+    expect(body(el).hasAttribute('data-travel')).toBe(false);
+    expect(body(el).querySelector(':scope > sb-settings-tab')!.className).not.toMatch(/slide-/);
+  });
+
+  it('slides Logs in from the right of Settings, and Scan in from the left', async () => {
+    const { fixture, el } = await mount();
+    fixture.componentRef.setInput('tab', 'logs');
+    settleSlide(fixture);
+    expect(body(el).getAttribute('data-travel')).toBe('right');
+    expect(body(el).querySelector(':scope > sb-logs-tab')!.classList).toContain('slide-right');
+    fixture.componentRef.setInput('tab', 'scan');
+    settleSlide(fixture);
+    expect(body(el).getAttribute('data-travel')).toBe('left');
+    expect(body(el).querySelector(':scope > sb-scan-tab')!.classList).toContain('slide-left');
+  });
+
+  it('slides nothing for an unknown ?tab=, which lands on Settings again', async () => {
+    const { fixture, el } = await mount();
+    fixture.componentRef.setInput('tab', 'nonsense');
+    settleSlide(fixture);
+    expect(body(el).hasAttribute('data-travel')).toBe(false);
+    expect(body(el).querySelector(':scope > sb-settings-tab')!.className).not.toMatch(/slide-/);
+  });
+
+  it('keeps every sliding child a block box: the tab body is a grid', () => {
+    expect(componentCss('app/workspaces/system/system.ts')).toMatch(/\.tab-body[^{]*\{[^}]*display:\s*grid/);
   });
 });
