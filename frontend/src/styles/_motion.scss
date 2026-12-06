@@ -170,6 +170,60 @@ li.att > .att-chip { margin: 0 var(--space-10) var(--space-8); }
 .sb-tab-slide > .slide-right { animation: sb-slide-from-right var(--dur-slow) var(--ease-out); }
 .sb-tab-slide > .slide-left { animation: sb-slide-from-left var(--dur-slow) var(--ease-out); }
 
+/* v256 §1 list insert and remove, for sb-data-table [rowMotion] (V256-13).
+ * Insert: .row-enter on the tr / li (never a td, so v253's cell halo keeps
+ * its animation) slides it down 6px and sweeps a mint tint away by
+ * background-position; it comes off at sb-row-tint's animationend.
+ * Remove: .row-leave fades the row while every .row-fold inside it closes
+ * its grid track; .row-fold-inner has no padding or min-height so the 0fr
+ * track reaches 0, and .row-fold-pad carries the cell's measured padding.
+ * sb-row-out is the only grid-template-rows animation (COLLAPSE_KEYFRAMES). */
+@keyframes sb-row-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sb-row-tint {
+  from { background-position: 0 0; }
+  to { background-position: 0 100%; }
+}
+@keyframes sb-row-out {
+  from { opacity: 1; grid-template-rows: 1fr; }
+  to { opacity: 0; grid-template-rows: 0fr; }
+}
+.row-enter {
+  animation: sb-row-in var(--dur-slow) var(--ease-out), sb-row-tint 600ms var(--ease-out);
+  background-image: linear-gradient(to bottom, color-mix(in srgb, var(--pos) 18%, transparent) 50%, transparent 50%);
+  background-size: 100% 200%;
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+}
+/* v253's .att-halo:not(tr) outranks .row-enter: list all three on a card. */
+li.row-enter.att-halo {
+  animation: sb-row-in var(--dur-slow) var(--ease-out), sb-row-tint 600ms var(--ease-out), sb-att-halo var(--dur-glow) var(--ease-out) 3;
+}
+.row-leave {
+  animation: sb-row-out var(--dur-slow) var(--ease-out) forwards;
+  pointer-events: none;
+}
+/* !important: the component's emulated tbody tr.row > td[_ngcontent-…]
+ * height and padding would otherwise hold the row open. */
+:root sb-data-table tr.row-leave > td,
+:root sb-data-table li.row-leave {
+  padding: 0 !important;
+  height: auto !important;
+}
+.row-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.row-leave .row-fold { animation: sb-row-out var(--dur-slow) var(--ease-out) forwards; }
+.row-fold-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+.row-fold-pad { box-sizing: border-box; }
+li.att .row-fold-pad > .att-chip { margin: 0 var(--space-10) var(--space-8); }
+
 /* -- press ------------------------------------------------------------------
  * v195 §1.2 deleted the panel hover lift (.sb-lift, --panel-shadow-lift)
  * and the primary button's hover glow (--glow-accent). The button's own
@@ -258,6 +312,9 @@ sb-confirm-dialog dialog[open]::backdrop {
  *   page enter (v256)        none: the sections appear at once
  *   tab body slide (v256)    none: the new tab's content swaps in place
  *   tab indicator (v256)     jumps to the chosen tab, no slide
+ *   new table row (v256)     no slide; the mint tint stays (colour only)
+ *   new card with a halo     the tint stays; v253's static ring replaces the halo
+ *   leaving table row        no CSS line: V256-13 removes it at once, no fold
  * Kept on purpose: the cell flash, the backdrop fade, the scan strip's
  * fade-in, the bot-status halo blink, the status pulses and the
  * earnings-week row blink -- opacity and colour, not movement.
@@ -296,4 +353,6 @@ sb-confirm-dialog dialog[open]::backdrop {
   :root [data-route-enter] sb-page > :is(.bar, .scope, .kpis, .primary, .secondary) { animation: none; }
   :root .sb-tab-slide > .slide-right, :root .sb-tab-slide > .slide-left { animation: none; }
   :root .sb-indicator.ready { transition: none; }
+  :root .row-enter { animation: sb-row-tint 600ms var(--ease-out); }
+  :root li.row-enter.att-halo { animation: sb-row-tint 600ms var(--ease-out); }
 }

@@ -92,10 +92,13 @@ const KEYFRAMES = [
   'sb-att-halo', 'sb-att-halo-cell',
   // v256 §1: a new route's sb-page sections fade up in order
   'sb-enter-up', 'sb-slide-from-left', 'sb-slide-from-right',
+  // v256 §1: list insert and remove
+  'sb-row-in', 'sb-row-tint', 'sb-row-out',
 ];
 /** Spec v253 §1: the two named exceptions, confined to _motion.scss. */
 const GLOW_KEYFRAMES = ['sb-att-halo', 'sb-att-halo-cell'];
-const COLLAPSE_KEYFRAMES: string[] = [];
+/** v256: sb-row-out folds a leaving sb-data-table row (index Handoff 1, 7). */
+const COLLAPSE_KEYFRAMES = ['sb-row-out'];
 const NEW_KEYFRAMES = KEYFRAMES.slice(KEYFRAMES.indexOf('sb-fade-in')).filter((name) => ![...GLOW_KEYFRAMES, ...COLLAPSE_KEYFRAMES].includes(name));
 const COMPOSITOR = new Set(['transform', 'opacity', 'filter', 'clip-path', 'background-position']);
 /** The dialog, sheet and chart reveals: the only entrances v195 keeps. */
@@ -483,5 +486,100 @@ describe('tab indicator and tab slide (v256 §1)', () => {
     expect(bodiesFor(block, ':root .sb-tab-slide > .slide-right')).toEqual(['animation: none;']);
     expect(bodiesFor(block, ':root .sb-tab-slide > .slide-left')).toEqual(['animation: none;']);
     expect(bodiesFor(block, ':root .sb-indicator.ready')).toEqual(['transition: none;']);
+  });
+});
+
+/* Spec v256 §1 "List insert" and "List remove", §2; index Handoff 1 and 7.
+ * A new row slides down 6px under a mint tint that a background-position
+ * sweep removes; a leaving row fades while a grid wrapper in each cell
+ * closes its height. Nothing animates a td, so v253's cell halo survives. */
+const ROW_IN = 'sb-row-in var(--dur-slow) var(--ease-out)';
+const ROW_TINT = 'sb-row-tint 600ms var(--ease-out)';
+const ROW_OUT = 'sb-row-out var(--dur-slow) var(--ease-out) forwards';
+
+describe('row motion (v256 §1)', () => {
+  const frames = Object.fromEntries(keyframeList(MOTION));
+
+  it('slides a new row down 6px out of transparent, on transform and opacity only', () => {
+    expect(frames['sb-row-in']).toBe('from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; }');
+  });
+
+  it('sweeps the mint tint away with background-position alone', () => {
+    expect(frames['sb-row-tint']).toBe('from { background-position: 0 0; } to { background-position: 0 100%; }');
+  });
+
+  it('collapses a leaving row with grid-template-rows and fades it', () => {
+    expect(frames['sb-row-out']).toBe('from { opacity: 1; grid-template-rows: 1fr; } to { opacity: 0; grid-template-rows: 0fr; }');
+  });
+
+  it('paints the tint on the row itself and rests on the transparent half', () => {
+    expect(bodiesFor(MOTION, '.row-enter')).toEqual([
+      `animation: ${ROW_IN}, ${ROW_TINT}; `
+      + 'background-image: linear-gradient(to bottom, color-mix(in srgb, var(--pos) 18%, transparent) 50%, transparent 50%); '
+      + 'background-size: 100% 200%; background-repeat: no-repeat; background-position: 0 100%;',
+    ]);
+  });
+
+  it("keeps a new compact card's attention halo running beside the slide and the tint", () => {
+    const halo = /animation: ([^;]+);/.exec(bodiesFor(MOTION, '.att-halo:not(tr)')[0])?.[1];
+    expect(halo).toMatch(/^sb-att-halo /);
+    expect(bodiesFor(MOTION, 'li.row-enter.att-halo')).toEqual([`animation: ${ROW_IN}, ${ROW_TINT}, ${halo};`]);
+  });
+
+  it('folds a leaving row: no pointer, unpadded cells, content in a collapsing grid', () => {
+    expect(bodiesFor(MOTION, '.row-leave')).toEqual([`animation: ${ROW_OUT}; pointer-events: none;`]);
+    expect(bodiesFor(MOTION, ':root sb-data-table tr.row-leave > td')).toEqual(['padding: 0 !important; height: auto !important;']);
+    expect(bodiesFor(MOTION, ':root sb-data-table li.row-leave')).toEqual(['padding: 0 !important; height: auto !important;']);
+    expect(bodiesFor(MOTION, '.row-fold')).toEqual(['display: grid; grid-template-rows: 1fr;']);
+    expect(bodiesFor(MOTION, '.row-leave .row-fold')).toEqual([`animation: ${ROW_OUT};`]);
+    expect(bodiesFor(MOTION, '.row-fold-inner')).toEqual(['min-height: 0; overflow: hidden;']);
+    expect(bodiesFor(MOTION, '.row-fold-pad')).toEqual(['box-sizing: border-box;']);
+  });
+
+  it("keeps a compact card's chip margin while it folds", () => {
+    const margin = /margin: [^;]+;/.exec(bodiesFor(MOTION, 'li.att > .att-chip')[0])?.[0];
+    expect(margin).toBeTruthy();
+    expect(bodiesFor(MOTION, 'li.att .row-fold-pad > .att-chip')).toEqual([margin]);
+  });
+
+  it("sets no animation on any td, so v253's tr.att-halo > td keeps running", () => {
+    const cellAnimations = rules(MOTION).filter(
+      ({ selector, body }) => /row-(?:enter|leave|fold)/.test(selector) && /\btd\b/.test(selector) && body.includes('animation'),
+    );
+    expect(cellAnimations).toEqual([]);
+  });
+
+  it('under reduced motion drops the slide and keeps the tint, halo card included', () => {
+    const block = reducedMotionBlock(MOTION);
+    expect(bodiesFor(block, ':root .row-enter')).toEqual([`animation: ${ROW_TINT};`]);
+    expect(bodiesFor(block, ':root li.row-enter.att-halo')).toEqual([`animation: ${ROW_TINT};`]);
+    expect(block).not.toContain('sb-row-in');
+    expect(block).not.toContain('row-leave');
+  });
+});
+
+/* Spec v256 §1: "No will-change is left on an element after its animation
+ * ends." v256's fills are backwards or come off at animationend, so it adds
+ * no will-change at all (index Global Constraints). */
+describe('no will-change from v256 (spec v256 §1)', () => {
+  const V256_SELECTOR = /data-route-enter|sb-indicator|sb-tab-slide|slide-(?:left|right)|row-(?:enter|leave|fold)|count-glow/;
+  const TOUCHED = [
+    'src/app/ui/data-table/data-table.ts',
+    'src/app/ui/data-table/data-table.component.scss',
+    'src/app/ui/motion/indicator.ts',
+    'src/app/ui/motion/tab-slide.ts',
+    'src/app/ui/motion/count-up.ts',
+    'src/app/ui/layout.tab-bar.component.scss',
+    'src/app/ui/segmented.component.scss',
+    'src/app/shell/section-tabs.component.scss',
+  ];
+
+  it('sets will-change on no v256 rule in the motion home', () => {
+    const offenders = rules(MOTION).filter(({ selector, body }) => V256_SELECTOR.test(selector) && body.includes('will-change'));
+    expect(offenders).toEqual([]);
+  });
+
+  it('leaves will-change out of every component v256 touches', () => {
+    expect(TOUCHED.filter((path) => read(path).includes('will-change'))).toEqual([]);
   });
 });
