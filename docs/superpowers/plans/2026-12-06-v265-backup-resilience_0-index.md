@@ -199,6 +199,8 @@ V265-14 | part: 5 | code: VERSION.json | spec: Rollout; Results | needs: V265-1,
 
 ## Handoff
 
+- Partner decision 2026-12-06: `/close-out` runs once the hand-run drill and all six freshness items pass at rollout (V265-14); the first scheduled drill (2027-01-02) is appended to the spec's Results afterwards, not waited on.
+
 Choices made at index time; deviations from the spec are marked.
 
 - **Watch helper is v265's own `scripts/ops/backup_watch.py` (deviation).**
