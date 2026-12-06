@@ -62,3 +62,40 @@ describe('market movers panel', () => {
     expect(symbols(f)).toEqual(['B']);
   });
 });
+
+/* -- v256 §1 -- the list slides from the side of travel; the strip stays put -- */
+
+describe('market movers list slides (v256 §1)', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+  });
+  const pane = (f: ComponentFixture<MarketMovers>) =>
+    (f.nativeElement as HTMLElement).querySelector('.movers-pane') as HTMLElement;
+  const rows = [tape({ symbol: 'A', change_pct: 2.69 }), tape({ symbol: 'D', change_pct: -3.4 })];
+
+  it('wraps only the list in the clipping slide host, the strip outside it', () => {
+    const f = mount({ rows });
+    TestBed.tick();
+    expect(pane(f).classList).toContain('sb-tab-slide');
+    expect(pane(f).querySelector('sb-tab-bar')).toBeNull();
+    expect([...pane(f).children].map((c) => `${c.tagName.toLowerCase()}.${c.classList[0]}`)).toEqual(['ul.movers']);
+    expect(pane(f).previousElementSibling!.tagName.toLowerCase()).toBe('sb-tab-bar');
+    expect(pane(f).hasAttribute('data-travel')).toBe(false);
+  });
+
+  it('slides losers in from the right and gainers back from the left, on the same list', () => {
+    const f = mount({ rows });
+    TestBed.tick();
+    const list = pane(f).querySelector(':scope > ul.movers')!;
+    click(f, 'losers');
+    TestBed.tick();
+    expect(pane(f).getAttribute('data-travel')).toBe('right');
+    expect(list.classList).toContain('slide-right');
+    expect(symbols(f)).toEqual(['D']);
+    click(f, 'gainers');
+    TestBed.tick();
+    expect(pane(f).getAttribute('data-travel')).toBe('left');
+    expect(pane(f).querySelector(':scope > ul.movers')).toBe(list);
+    expect([...list.classList].filter((c) => c.startsWith('slide-'))).toEqual(['slide-left']);
+  });
+});
