@@ -469,3 +469,22 @@ export function countByCheck(findings) {
 export function slug(path) {
   return path.replace(/^\//, '').replace(/[^a-zA-Z0-9]+/g, '_').replace(/_$/, '') || 'root';
 }
+
+/** Spec v256 Tests (Layout): the in-page motions `--mid-transition` also holds half-way, after the
+ *  route cross-fades. `route` is where the held frame is measured (a ROUTES path, so an allow-list
+ *  entry validates); `animations` are the CSS animation names held. The tab slide starts on the
+ *  route's path and clicks the tab its `tab=` query names. */
+export const MID_MOTION_CASES = Object.freeze([
+  Object.freeze({ id: 'page-enter', route: '/insights/analytics', animations: Object.freeze(['sb-enter-up']) }),
+  Object.freeze({ id: 'tab-slide', route: '/insights/analytics?tab=attribution', animations: Object.freeze(['sb-slide-from-right']) }),
+  Object.freeze({ id: 'row-insert', route: '/ui', animations: Object.freeze(['sb-row-in']) }),
+]);
+
+/** A motion case's viewport shot: `<case>@<width>[-navy]-motion.png`. */
+export const motionCaseShot = (caseId, width, theme) => `${caseId}@${width}${themeSuffix(theme)}-motion.png`;
+
+/** A motion case's findings: the sideways checks, or `transition` when none of its animations ran. */
+export function motionMidFindings(raw, paused) {
+  if (paused === 0) return [{ check: 'transition', selector: 'in-page animation', text: '', detail: 'no in-page animation to pause' }];
+  return midTransitionFindings(raw, paused);
+}
