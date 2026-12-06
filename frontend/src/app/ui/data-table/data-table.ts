@@ -11,6 +11,7 @@ import {
   linkedSignal,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -33,7 +34,7 @@ import { isInline } from '../priority';
 import { PreferencesStore } from '../../stores/preferences.store';
 import { readTablePerPage, writeTablePerPage } from '../table-prefs';
 import { compactLines, drawerColumns, hasCompact } from './compact';
-import { RowMotionDiff, playRowEnter, playRowLeave, rowMotionDiff } from './row-motion';
+import { EMPTY_ROW_DIFF, RowMotionDiff, playRowEnter, playRowLeave, rowMotionDiff } from './row-motion';
 import {
   ColumnDef,
   DetailLink,
@@ -448,18 +449,39 @@ export class DataTable<T> {
     source: this.shownKeys,
     computation: (next, previous) => rowMotionDiff(previous?.source ?? [], next),
   });
-  /** Leaving rows still folding; `fillerRows` holds that many slots back (index Handoff 8). */
-  protected readonly leavingCount = linkedSignal(() => this.rowDiff().leaving.size);
+  /**
+   * Leaving rows still folding; `fillerRows` holds that many slots back (index
+   * Handoff 8). A new live removal adds to the folds still running rather than
+   * replacing them; only rows that will fold count, so nothing is left owed.
+   */
+  protected readonly leavingCount = linkedSignal<RowMotionDiff, number>({
+    source: this.rowDiff,
+    computation: (diff, previous) => (previous?.value ?? 0) + untracked(() => this.foldingCount(diff)),
+  });
+  /** The entering keys already played for one diff: a recreated element (phone/desktop swap, a detail opened later) replays nothing (index Handoff 5). */
+  private played: { diff: RowMotionDiff; keys: Set<string> } = { diff: EMPTY_ROW_DIFF, keys: new Set() };
 
   /**
-   * A row that arrived in a live change slides and tints; enter never blocks.
-   * The diff is read before any gate: every render that creates or destroys
-   * a row reads it, so its `previous` is always the last rendered set.
+   * A row that arrived in a live change slides and tints once; enter never
+   * blocks. The diff is read before any gate: every render that creates or
+   * destroys a row reads it, so its `previous` is always the last rendered set.
    */
   protected onRowEnter(event: AnimationCallbackEvent, row: T): void {
     const diff = this.rowDiff();
-    if (this.rowMotion() && diff.entering.has(this.rowKey()(row))) playRowEnter(event.target);
+    if (this.rowMotion() && this.firstPlay(diff, this.rowKey()(row))) playRowEnter(event.target);
     event.animationComplete();
+  }
+
+  private firstPlay(diff: RowMotionDiff, key: string): boolean {
+    if (!diff.entering.has(key)) return false;
+    if (this.played.diff !== diff) this.played = { diff, keys: new Set() };
+    if (this.played.keys.has(key)) return false;
+    this.played.keys.add(key);
+    return true;
+  }
+
+  private foldingCount(diff: RowMotionDiff): number {
+    return diff.live && this.rowMotion() && this.motion.animate() ? diff.leaving.size : 0;
   }
 
   /** A row that left in a live change folds before Angular removes it; anything else goes at once. */

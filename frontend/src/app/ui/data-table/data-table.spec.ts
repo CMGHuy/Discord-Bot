@@ -15,6 +15,7 @@ import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
+import { ROW_ENTER_MS } from './row-motion';
 import { compactKeys, drawerKeys, openRowDrawer } from './testing/reachability';
 import { componentCss, ruleBody } from '../testing/component-css';
 import type { Browser, Page } from 'playwright';
@@ -1901,6 +1902,57 @@ describe('DataTable rowMotion (v256 §1)', () => {
     expect(msft.querySelector('.row-fold')).toBeNull();
     expect(el().querySelector('tbody tr.row')).toBeNull();
     expect(el().querySelectorAll('li.compact-row')).toHaveLength(3);
+  });
+
+  it('replays nothing for an arrived row on a later phone/desktop swap', () => {
+    mount(true);
+    host.rows.set([AMD, ...ROWS]);
+    settle();
+    enterAll();
+    expect(entering()).toEqual(['AMD']);
+    vi.advanceTimersByTime(ROW_ENTER_MS + 100);
+    host.cardsAt.set(true);
+    settle();
+    enterAll();
+    expect(entering()).toEqual([]);
+  });
+
+  it('replays nothing when the detail of an arrived row opens later', () => {
+    mount(true);
+    host.withExpansion.set(true);
+    settle();
+    host.rows.set([AMD, ...ROWS]);
+    settle();
+    enterAll();
+    vi.advanceTimersByTime(ROW_ENTER_MS + 100);
+    row('AMD')!.querySelector<HTMLButtonElement>('.detail-toggle')!.click();
+    settle();
+    const detail = el().querySelector<HTMLElement>('tr.expansion')!;
+    hooks.onRowEnter(event(detail), AMD);
+    expect(el().querySelector('.row-enter')).toBeNull();
+  });
+
+  it('keeps the first fold in the filler hold when a second row leaves mid-fold', () => {
+    mount(true);
+    host.pagination.set({ total: 3, page: 1, perPage: 4 });
+    settle();
+    const msft = row('MSFT')!;
+    host.rows.set([ROWS[0], ROWS[2]]);
+    settle();
+    leave(msft, 'MSFT');
+    vi.advanceTimersByTime(EXIT_FALLBACK_MS / 2);
+    const aapl = row('AAPL')!;
+    host.rows.set([ROWS[2]]);
+    settle();
+    leave(aapl, 'AAPL');
+    settle();
+    expect(fillers()).toBe(1);
+    vi.advanceTimersByTime(EXIT_FALLBACK_MS / 2);
+    settle();
+    expect(fillers()).toBe(2);
+    vi.advanceTimersByTime(EXIT_FALLBACK_MS);
+    settle();
+    expect(fillers()).toBe(3);
   });
 
   it('ends a leave cleanly when the table re-sorts mid-fold, keeping the filler hold', () => {
