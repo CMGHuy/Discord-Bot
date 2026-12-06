@@ -486,6 +486,9 @@ export class DataTable<T> {
 
   /** A row that left in a live change folds before Angular removes it; anything else goes at once. */
   protected onRowLeave(event: AnimationCallbackEvent, row: T, counts = true): void {
+    // Count this diff now, under the gate of the removal: a lazy count read later (the OS
+    // setting flipped, pagination appeared) would owe folds for rows long gone.
+    this.leavingCount();
     if (!this.leaveFolds(row)) {
       event.animationComplete();
       return;

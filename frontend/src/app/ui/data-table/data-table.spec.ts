@@ -1705,7 +1705,7 @@ describe('DataTable rowMotion (v256 §1)', () => {
     return ev;
   }
 
-  function mount(animate: boolean): void {
+  function mount(animate: boolean | 'live'): void {
     TestBed.configureTestingModule({
       providers: [provideZonelessChangeDetection(), provideMotion(animate)],
     });
@@ -1824,6 +1824,32 @@ describe('DataTable rowMotion (v256 §1)', () => {
     vi.advanceTimersByTime(EXIT_FALLBACK_MS);
     settle();
     expect(fillers()).toBe(2);
+  });
+
+  it('leaves no stuck filler hold when the OS setting flips after a reduced-motion removal', () => {
+    const listeners: Array<(e: { matches: boolean }) => void> = [];
+    const list = {
+      matches: true,
+      addEventListener: (_: string, fn: (e: { matches: boolean }) => void) => listeners.push(fn),
+      removeEventListener: () => undefined,
+    };
+    const win = window as unknown as { matchMedia?: unknown };
+    const saved = win.matchMedia;
+    win.matchMedia = () => list;
+    try {
+      mount('live');
+      host.pagination.set({ total: 3, page: 1, perPage: 4 });
+      settle();
+      const msft = row('MSFT')!;
+      host.rows.set([ROWS[0], ROWS[2]]);
+      settle();
+      leave(msft, 'MSFT'); // reduced motion: removed at once, nothing folds
+      for (const fn of listeners) fn({ matches: false }); // the OS now allows motion
+      settle();
+      expect(fillers()).toBe(2);
+    } finally {
+      win.matchMedia = saved;
+    }
   });
 
   it('holds no filler under reduced motion', () => {
