@@ -607,6 +607,9 @@ def _args(argv: list[str] | None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # LF line ends on every OS: the shell step parses this output with $(...), which keeps a CR.
+    sys.stdout.reconfigure(newline="
+")
     args = _args(argv)
     now = parse_iso(args.now) if args.now else datetime.now(timezone.utc).replace(microsecond=0)
     if now is None:

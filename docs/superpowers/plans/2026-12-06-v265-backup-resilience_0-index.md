@@ -117,11 +117,11 @@ implementers at once (session rule).
 - **Status spine:** V265-1 first (`write_status.sh` is called by V265-2, V265-3, V265-4, V265-9). V265-2 and V265-3 are disjoint (`backup_db.sh` + `test_backup_db.py` vs the three PITR scripts + `test_pitr_crons.py`) and run in parallel after V265-1.
 - **Pull:** V265-4 → V265-5 (same file `pull_backups.sh`, same test file). V265-4 also needs V265-2 (`--source pull` must exist before the stage passes it). V265-6 is independent of everything (new `.ps1` and its test).
 - **Watch:** V265-7 → V265-7b → V265-8 (the shell step consumes the helper's CLI and line protocol). V265-7 needs no other task (it reads status files by contract only).
-- **Drill:** V265-9 → V265-11 (same file `pitr_drill.sh`). V265-10 is independent (new `drill_checks.py`) and runs in parallel with V265-9; V265-11 needs V265-9 and V265-10.
+- **Drill:** V265-9 → V265-9b → V265-11 (same file `pitr_drill.sh`). V265-10 is independent (new `drill_checks.py`) and runs in parallel with V265-9; V265-11 needs V265-9 and V265-10.
 - **Cron:** V265-12 after V265-3 (both edit `tests/scripts/test_pitr_crons.py`) and V265-9 (the installer chmods the drill and the drill must be cron-safe).
 - **Docs:** V265-13 after V265-6, V265-8, V265-12 (it documents the task name, the watch and the cron row).
 - **Release:** V265-14 after every task.
-- **Parallel groups after their prerequisites:** {V265-1, V265-6, V265-7, V265-10}; {V265-2, V265-3, V265-7b}; {V265-8, V265-9}; {V265-5, V265-11}.
+- **Parallel groups after their prerequisites:** {V265-1, V265-6, V265-7, V265-10}; {V265-2, V265-3, V265-7b}; {V265-8, V265-9}; {V265-9b}; {V265-5, V265-11}.
 - **Cross-plan file overlap:** v261 V261-14 edits `pitr_backup.sh`, `backup_db.sh` and `tests/scripts/test_backup_db.py` (an `emit_event.py` call at the end); v264 V264-14 adds a resource step to `heartbeat_watch.sh` and V264-15 a row to the `DEPLOY_HETZNER.md` cron table; v262/v263/v266 also edit `DEPLOY_HETZNER.md`. Whichever lands second rebases; no task changes another plan's lines, and the EXIT-trap pattern here leaves room for v261's event call before `exit "$rc"`.
 
 ## Task ledger
@@ -137,7 +137,8 @@ implementers at once (session rule).
 | V265-7 | Pure backup freshness decision `backup_watch.py` | 3 | sonnet | C `scripts/ops/backup_watch.py`, C `tests/scripts/test_backup_watch.py` | `Item(job: str, label: str, max_age: timedelta)` frozen dataclass; `ITEMS: tuple[Item, ...]`; `Status(job: str, finished: datetime \| None, outcome: str, detail: str)`; `read_status(path: Path) -> Status`; `load_state`; `decide(statuses: dict[str, Status], state: dict, now: datetime, pc_reason: str = "") -> Decision`; `Decision(lines: list[str], state: dict, due: bool)` |
 | V265-7b | `backup_watch.py` PC failure reason, state write and CLI | 3 | sonnet | M `scripts/ops/backup_watch.py`, M `tests/scripts/test_backup_watch.py` | `pc_failure_reason(backups_dir: Path, ok_finished: datetime \| None) -> str`; `write_next`; CLI `python3 scripts/ops/backup_watch.py --status-dir DIR --backups-dir DIR --state FILE [--now ISO]` printing `SKIP not-due` or `ITEM <job> <verdict> age_h=<n>` / `POST <text>` / `EVENT <job> <outcome>` and writing `<state>.next` |
 | V265-8 | `heartbeat_watch.sh` backup step | 3 | sonnet | M `scripts/ops/heartbeat_watch.sh`, M `tests/scripts/test_heartbeat_watch_monitor.py`, C `tests/scripts/test_heartbeat_watch_backup.py` | function `backup_check`; vars `BACKUP_STATE_FILE="$ROOT/logs/backup_watch.state"`, `BACKUP_WATCH_PY="${BACKUP_WATCH_PY:-python3}"`; log lines `<iso> backup <job> verdict=<v> action=<post\|none>` |
-| V265-9 | Drill teardown on every exit, VERDICT and status on every path, memory pre-check, 512 MB limit | 4 | opus | M `scripts/ops/pitr_drill.sh`, M `deploy/db/docker-compose.drill.yml`, M `tests/scripts/test_pitr_drill_shape.py` | functions `drill_main`, `cleanup`, `mem_ok`, `fail_at <step>`, `notify <text>`; vars `DRILL_ROOT`, `DRILL_MEMINFO`, `STEP`, `VERDICT_DONE` |
+| V265-9 | Drill teardown on every exit, VERDICT and status on every path | 4 | opus | M `scripts/ops/pitr_drill.sh`, M `tests/scripts/test_pitr_drill_shape.py` | functions `drill_main`, `cleanup`, `fail_at <step>`, `notify <text>`; vars `DRILL_ROOT`, `STEP`, `VERDICT_DONE` |
+| V265-9b | Drill memory pre-check (MemAvailable ≥ 900 MB) and the 512 MB scratch limit | 4 | sonnet | M `scripts/ops/pitr_drill.sh`, M `deploy/db/docker-compose.drill.yml`, M `tests/scripts/test_pitr_drill_shape.py` | function `mem_ok`; vars `DRILL_MEMINFO`, `MIN_MEM_MB=900`, `AVAIL_MB`, `SKIP_MB`; step `memory`; VERDICT `target=none SKIP memory avail_mb=<n>`, outcome `skipped-memory` |
 | V265-10 | Pure drill checks `drill_checks.py`: pinned counts, spot-file picker, single-blob hash | 4 | sonnet | C `scripts/ops/drill_checks.py`, C `tests/scripts/test_drill_checks.py` | `parse_counts(text: str) -> dict[str, int]`; `count_mismatches(prod: dict[str, int], restored: dict[str, int]) -> list[str]`; `pick_spot_file(lines: list[str], snapshot_epoch: float, margin_s: int = 60) -> str \| None`; `single_blob_id(tree: dict, name: str) -> str \| None`; CLI subcommands `counts --prod S --restored S` (exit 0 equal / 1 mismatch, prints `OK` or mismatches), `pick --snapshot-epoch E` (stdin `<mtime_epoch> <path>` lines), `blob --name N` (stdin tree JSON) |
 | V265-11 | Drill wires pinned counts, restic spot check and verdict notices | 4 | sonnet | M `scripts/ops/pitr_drill.sh`, M `tests/scripts/test_pitr_drill_shape.py` | `COUNT_SQL` (returns `trades=<n> plans=<n> signal_state=<n>`); function `restic_spot_check`; steps `counts`, `restic-spot` |
 | V265-12 | Drill cron in `install_pitr_crons.sh` | 5 | sonnet | M `scripts/ops/install_pitr_crons.sh`, M `tests/scripts/test_pitr_crons.py` | cron line `30 4 2 * * flock -n -E 199 .../logs/restic.lock .../scripts/ops/pitr_drill.sh >> .../logs/pitr_drill.log 2>&1; ...` |
@@ -156,12 +157,13 @@ V265-6 | part: 2 | code: +scripts/ops/install_pull_task.ps1, tests/hooks/test_se
 V265-7 | part: 3 | code: +scripts/ops/backup_watch.py, +tests/scripts/test_backup_watch.py | spec: Backup freshness watch (on the VM host); Error handling; Testing | needs: -
 V265-7b | part: 3 | code: scripts/ops/backup_watch.py, tests/scripts/test_backup_watch.py | spec: Backup freshness watch (on the VM host); Error handling; Testing | needs: V265-7
 V265-8 | part: 3 | code: scripts/ops/heartbeat_watch.sh, tests/scripts/test_heartbeat_watch.py, tests/scripts/test_heartbeat_watch_monitor.py, +tests/scripts/test_heartbeat_watch_backup.py | spec: Backup freshness watch (on the VM host); Testing | needs: V265-7b
-V265-9 | part: 4 | code: scripts/ops/pitr_drill.sh, deploy/db/docker-compose.drill.yml, tests/scripts/test_pitr_drill_shape.py, tests/scripts/test_pitr_drill_shape.py::+test_trap_tears_down_after_an_early_failure | spec: Monthly automated drill; Error handling; Testing | needs: V265-1
+V265-9 | part: 4 | code: scripts/ops/pitr_drill.sh, tests/scripts/test_pitr_drill_shape.py, tests/scripts/test_pitr_drill_shape.py::+test_trap_tears_down_after_an_early_failure | spec: Monthly automated drill; Error handling; Testing | needs: V265-1
+V265-9b | part: 4 | code: scripts/ops/pitr_drill.sh, deploy/db/docker-compose.drill.yml, tests/scripts/test_pitr_drill_shape.py::+test_low_memory_skips_before_touching_production | spec: Monthly automated drill; Testing | needs: V265-9
 V265-10 | part: 4 | code: swingbot/core/db/schema.py, +scripts/ops/drill_checks.py, +tests/scripts/test_drill_checks.py | spec: Monthly automated drill; Testing | needs: -
-V265-11 | part: 4 | code: scripts/ops/pitr_drill.sh, scripts/ops/restic_hourly.sh, scripts/ops/drill_checks.py, tests/scripts/test_pitr_drill_shape.py::+test_counts_are_captured_beside_the_target_hashes | spec: Monthly automated drill; Testing | needs: V265-9, V265-10
+V265-11 | part: 4 | code: scripts/ops/pitr_drill.sh, scripts/ops/restic_hourly.sh, scripts/ops/drill_checks.py, tests/scripts/test_pitr_drill_shape.py::+test_counts_are_captured_beside_the_target_hashes | spec: Monthly automated drill; Testing | needs: V265-9, V265-9b, V265-10
 V265-12 | part: 5 | code: scripts/ops/install_pitr_crons.sh, tests/scripts/test_pitr_crons.py, tests/scripts/test_pitr_crons.py::+test_installer_schedules_the_drill_on_the_second_under_the_restic_lock | spec: Monthly automated drill; Rollout | needs: V265-3, V265-9
 V265-13 | part: 5 | code: docs/deploy/DEPLOY_HETZNER.md, docs/claude/working-conventions.md, AGENTS.md, .claude/skills/backup-pull/SKILL.md, scripts/dev/sync_codex.py, tests/scripts/test_backup_db.py, tests/hooks/test_codex_mirror.py | spec: Scheduled pull; Monthly automated drill; Rollout | needs: V265-6, V265-8, V265-12
-V265-14 | part: 5 | code: VERSION.json | spec: Rollout; Results | needs: V265-1, V265-2, V265-3, V265-4, V265-5, V265-6, V265-7, V265-7b, V265-8, V265-9, V265-10, V265-11, V265-12, V265-13
+V265-14 | part: 5 | code: VERSION.json | spec: Rollout; Results | needs: V265-1, V265-2, V265-3, V265-4, V265-5, V265-6, V265-7, V265-7b, V265-8, V265-9, V265-9b, V265-10, V265-11, V265-12, V265-13
 ```
 
 ## Parts
@@ -171,7 +173,7 @@ V265-14 | part: 5 | code: VERSION.json | spec: Rollout; Results | needs: V265-1,
 | 1 | `2026-12-06-v265-backup-resilience_1-status-files.md` | V265-1..V265-3 | shared status writer, `backup_db --source`, PITR job statuses |
 | 2 | `2026-12-06-v265-backup-resilience_2-pc-pull.md` | V265-4..V265-6 | VM markers from the pull, legacy archive once, Windows task |
 | 3 | `2026-12-06-v265-backup-resilience_3-freshness-watch.md` | V265-7..V265-8 (incl. V265-7b) | pure decision helper, CLI, `heartbeat_watch.sh` backup step |
-| 4 | `2026-12-06-v265-backup-resilience_4-drill.md` | V265-9..V265-11 | trap/verdict/memory, pure drill checks, counts + restic spot check |
+| 4 | `2026-12-06-v265-backup-resilience_4-drill.md` | V265-9..V265-11 (incl. V265-9b) | trap/verdict/memory, pure drill checks, counts + restic spot check |
 | 5 | `2026-12-06-v265-backup-resilience_5-cron-docs-release.md` | V265-12..V265-14 | drill cron, docs and mirrors, release and rollout |
 
 ## Spec coverage
@@ -189,7 +191,7 @@ V265-14 | part: 5 | code: VERSION.json | spec: Rollout; Results | needs: V265-1,
 | SessionStart hook 7-day threshold | already in place (`session-cursor.ps1:152`, pinned by `tests/hooks/test_session_backup_line.py`); no task, see Handoff |
 | Drill cron `30 4 2 * *` in `install_pitr_crons.sh`, restic lock, cron table row | V265-12 (installer), V265-13 (table) |
 | `trap cleanup EXIT`, VERDICT and status on every path | V265-9 |
-| `mem_limit: 512m`, `MemAvailable` ≥ 900 MB, `skipped-memory` | V265-9 |
+| `mem_limit: 512m`, `MemAvailable` ≥ 900 MB, `skipped-memory` | V265-9b |
 | Pinned row counts | V265-10 (compare), V265-11 (SQL + wiring) |
 | Restic spot check, older-than-snapshot picker, recorded-hash fallback | V265-10 (picker, blob id), V265-11 (wiring) |
 | PASS/FAIL webhook | V265-9 (`notify`), V265-11 (failing-check text) |
