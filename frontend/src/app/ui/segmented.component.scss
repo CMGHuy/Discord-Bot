@@ -12,8 +12,12 @@
   scrollbar-width: thin;
   border: 1px solid var(--control-border);
   border-radius: var(--panel-inner-radius);
+  position: relative;
+  isolation: isolate;
 }
 .segment {
+  position: relative;
+  z-index: 1;
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -46,9 +50,10 @@
   outline-offset: -2px;
 }
 .current {
-  background: var(--accent-soft);
   color: var(--text);
 }
+/* v256 §1: the one pill; the global .sb-indicator rule positions it and slides it. */
+.segment-indicator { top: 0; bottom: 0; z-index: 0; background: var(--accent-soft); }
 .count {
   color: var(--text-muted);
   font-size: var(--text-chip);
