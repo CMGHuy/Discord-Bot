@@ -94,6 +94,8 @@ const KEYFRAMES = [
   'sb-enter-up', 'sb-slide-from-left', 'sb-slide-from-right',
   // v256 §1: list insert and remove
   'sb-row-in', 'sb-row-tint', 'sb-row-out',
+  // v256 §1: a later count change glows
+  'sb-count-glow-up', 'sb-count-glow-down',
 ];
 /** Spec v253 §1: the two named exceptions, confined to _motion.scss. */
 const GLOW_KEYFRAMES = ['sb-att-halo', 'sb-att-halo-cell'];
@@ -581,5 +583,32 @@ describe('no will-change from v256 (spec v256 §1)', () => {
 
   it('leaves will-change out of every component v256 touches', () => {
     expect(TOUCHED.filter((path) => read(path).includes('will-change'))).toEqual([]);
+  });
+});
+
+/* Spec v256 §1 "Value change" and §2; index Handoff 1 and 9. A later value
+ * change glows mint (up) or coral (down) for the count's own --dur-count.
+ * The glow animates filter: drop-shadow, never text-shadow, so v253's
+ * compositor gate holds; it is colour only, so reduced motion keeps it. */
+describe('count-change glow (v256 §1)', () => {
+  const frames = Object.fromEntries(keyframeList(MOTION));
+
+  it('glows mint up and coral down through filter: drop-shadow, fading to nothing', () => {
+    expect(frames['sb-count-glow-up']).toBe('from { filter: drop-shadow(0 0 6px var(--pos)); } to { filter: drop-shadow(0 0 0 transparent); }');
+    expect(frames['sb-count-glow-down']).toBe('from { filter: drop-shadow(0 0 6px var(--neg)); } to { filter: drop-shadow(0 0 0 transparent); }');
+  });
+
+  it('animates text-shadow in no keyframe at all', () => {
+    const offenders = Object.entries(frames).filter(([, body]) => body.includes('text-shadow')).map(([name]) => name);
+    expect(offenders).toEqual([]);
+  });
+
+  it("runs each glow once for --dur-count, the count-up's 900ms, with no fill", () => {
+    expect(bodiesFor(MOTION, '.count-glow-up')).toEqual(['animation: sb-count-glow-up var(--dur-count) var(--ease-out);']);
+    expect(bodiesFor(MOTION, '.count-glow-down')).toEqual(['animation: sb-count-glow-down var(--dur-count) var(--ease-out);']);
+  });
+
+  it('keeps the glow under reduced motion: the block never names it', () => {
+    expect(reducedMotionBlock(MOTION)).not.toContain('count-glow');
   });
 });

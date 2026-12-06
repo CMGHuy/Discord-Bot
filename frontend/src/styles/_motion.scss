@@ -224,6 +224,22 @@ li.row-enter.att-halo {
 .row-fold-pad { box-sizing: border-box; }
 li.att .row-fold-pad > .att-chip { margin: 0 var(--space-10) var(--space-8); }
 
+/* v256 §1 count-change glow. CountUp (ui/motion/count-up.ts) puts
+ * .count-glow-up / .count-glow-down on its host for every later value change,
+ * motion on or off, and takes it off at animationend. filter: drop-shadow,
+ * not text-shadow, keeps the compositor gate (index Handoff 1); it runs for
+ * --dur-count, the count's own 900ms, and leaves no fill behind. */
+@keyframes sb-count-glow-up {
+  from { filter: drop-shadow(0 0 6px var(--pos)); }
+  to { filter: drop-shadow(0 0 0 transparent); }
+}
+@keyframes sb-count-glow-down {
+  from { filter: drop-shadow(0 0 6px var(--neg)); }
+  to { filter: drop-shadow(0 0 0 transparent); }
+}
+.count-glow-up { animation: sb-count-glow-up var(--dur-count) var(--ease-out); }
+.count-glow-down { animation: sb-count-glow-down var(--dur-count) var(--ease-out); }
+
 /* -- press ------------------------------------------------------------------
  * v195 §1.2 deleted the panel hover lift (.sb-lift, --panel-shadow-lift)
  * and the primary button's hover glow (--glow-accent). The button's own
@@ -315,6 +331,7 @@ sb-confirm-dialog dialog[open]::backdrop {
  *   new table row (v256)     no slide; the mint tint stays (colour only)
  *   new card with a halo     the tint stays; v253's static ring replaces the halo
  *   leaving table row        no CSS line: V256-13 removes it at once, no fold
+ *   count-change glow (v256) no CSS line: colour only, it stays
  * Kept on purpose: the cell flash, the backdrop fade, the scan strip's
  * fade-in, the bot-status halo blink, the status pulses and the
  * earnings-week row blink -- opacity and colour, not movement.
