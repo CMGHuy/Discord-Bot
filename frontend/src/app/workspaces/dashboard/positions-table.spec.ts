@@ -478,3 +478,13 @@ describe('positions table after the Dashboard moved onto sb-page', () => {
     expect(srcCss).toMatch(/:host\s*\{[^}]*--text-table:\s*var\(--text-body\);/);
   });
 });
+
+/* Spec v256 §1 "List insert" / "List remove": a live table opts in. */
+describe('positions table row motion (v256 §1)', () => {
+  it('opts its table into row motion', () => {
+    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/dashboard/positions-table.ts'), 'utf8');
+    const tables = src.match(/<sb-data-table\b[\s\S]*?\/>/g) ?? [];
+    expect(tables).toHaveLength(1);
+    expect(tables[0]).toContain('[rowMotion]="true"');
+  });
+});

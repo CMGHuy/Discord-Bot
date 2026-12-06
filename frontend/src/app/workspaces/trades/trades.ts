@@ -434,6 +434,7 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
           [columns]="allColumns()"
           [visible]="visible()"
           [rowKey]="rowKey"
+          [rowMotion]="true"
           [sort]="store.sort()"
           [pagination]="store.pagination()"
           [expansion]="expansionTemplate()"

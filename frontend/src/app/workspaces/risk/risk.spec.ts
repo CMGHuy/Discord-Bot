@@ -1359,3 +1359,13 @@ describe('Risk for a viewer (v207)', () => {
     expect((chip.nativeElement as HTMLElement).querySelector('button')).toBeNull();
   });
 });
+
+/* Spec v256 §1 "List insert" / "List remove": a live table opts in. */
+describe('Risk row motion (v256 §1)', () => {
+  it('opts its exposure table into row motion', () => {
+    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/risk/risk.ts'), 'utf8');
+    const tables = src.match(/<sb-data-table\b[\s\S]*?\/>/g) ?? [];
+    expect(tables).toHaveLength(1);
+    expect(tables[0]).toContain('[rowMotion]="true"');
+  });
+});

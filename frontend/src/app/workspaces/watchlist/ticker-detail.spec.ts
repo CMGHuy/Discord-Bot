@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, input, provideZonelessChangeDetection } from '@angular/core';
@@ -186,5 +188,15 @@ describe('TickerDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
   it('sets its order figures on the 14px body step, in both densities', () => {
     const srcCss = componentCss('app/workspaces/watchlist/ticker-detail.ts');
     expect(srcCss).toMatch(/:host\s*\{[^}]*--text-table:\s*var\(--text-body\);/);
+  });
+});
+
+/* Spec v256 §1 "List insert" / "List remove": a live table opts in. */
+describe('TickerDetail row motion (v256 §1)', () => {
+  it("opts the ticker's trades table into row motion", () => {
+    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/watchlist/ticker-detail.ts'), 'utf8');
+    const tables = src.match(/<sb-data-table\b[\s\S]*?\/>/g) ?? [];
+    expect(tables).toHaveLength(1);
+    expect(tables[0]).toContain('[rowMotion]="true"');
   });
 });

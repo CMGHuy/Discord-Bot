@@ -90,6 +90,7 @@ const EMPTY_STATES: Record<string, EmptyState> = {
         [visible]="visible()"
         [pinned]="pinned()"
         [rowKey]="rowKey()"
+        [rowMotion]="true"
         [phoneTap]="phoneTap()"
         [selection]="selection()"
         [rowAttention]="cueFor"

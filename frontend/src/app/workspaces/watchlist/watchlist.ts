@@ -312,6 +312,7 @@ export const WATCHLIST_OLD_PRINT_HINT =
                 [columns]="columns()"
                 [visible]="visible"
                 [rowKey]="rowKey"
+                [rowMotion]="true"
                 [rowClass]="rowClassFn"
                 [sort]="sort()"
                 [emptyState]="emptyState"
