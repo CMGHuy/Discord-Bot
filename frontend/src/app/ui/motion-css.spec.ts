@@ -91,7 +91,7 @@ const KEYFRAMES = [
   // v253 §2: the attention halo, the named box-shadow exception
   'sb-att-halo', 'sb-att-halo-cell',
   // v256 §1: a new route's sb-page sections fade up in order
-  'sb-enter-up',
+  'sb-enter-up', 'sb-slide-from-left', 'sb-slide-from-right',
 ];
 /** Spec v253 §1: the two named exceptions, confined to _motion.scss. */
 const GLOW_KEYFRAMES = ['sb-att-halo', 'sb-att-halo-cell'];
@@ -440,5 +440,48 @@ describe('page enter (v256 §1)', () => {
 
   it('turns the fade-up off under reduced motion: the sections appear at once', () => {
     expect(bodiesFor(reducedMotionBlock(MOTION), `:root ${ENTER_TARGET}`)).toEqual(['animation: none;']);
+  });
+});
+
+/* Spec v256 §1 "Tab and segment switch": one indicator element moved by a
+ * transform transition that only `.ready` carries (no slide in from 0 on
+ * mount), and a clipping tab body whose children slide --slide-dx (16px,
+ * 12px on a phone) from the side of travel. */
+describe('tab indicator and tab slide (v256 §1)', () => {
+  const frames = Object.fromEntries(keyframeList(MOTION));
+  const COMPILED = uncomment(compileScssFile('styles/_motion.scss'));
+
+  it('positions one 1px indicator that scales from its left edge', () => {
+    expect(bodiesFor(MOTION, '.sb-indicator')).toEqual(['position: absolute; left: 0; width: 1px; transform-origin: 0 0; pointer-events: none;']);
+  });
+
+  it('slides the indicator only once it is ready, on transform alone', () => {
+    expect(bodiesFor(MOTION, '.sb-indicator.ready')).toEqual(['transition: transform var(--dur-slow) var(--ease-out);']);
+  });
+
+  it('clips the tab body so a slide never widens the page, keeping halos and focus rings visible', () => {
+    // Second body: the phone override (raw source; the compiled check below proves it sits in the phone query).
+    expect(bodiesFor(MOTION, '.sb-tab-slide')).toEqual([
+      '--slide-dx: 16px; overflow: clip; overflow-clip-margin: var(--space-10);',
+      '--slide-dx: 12px;',
+    ]);
+  });
+
+  it('slides 12px on a phone', () => {
+    expect(bodiesFor(blocksOf(COMPILED, '@media (max-width: 639px)'), '.sb-tab-slide')).toEqual(['--slide-dx: 12px;']);
+  });
+
+  it('slides in from the side of travel by --slide-dx, on transform and opacity only', () => {
+    expect(frames['sb-slide-from-right']).toBe('from { opacity: 0; transform: translateX(var(--slide-dx)); } to { opacity: 1; transform: none; }');
+    expect(frames['sb-slide-from-left']).toBe('from { opacity: 0; transform: translateX(calc(-1 * var(--slide-dx))); } to { opacity: 1; transform: none; }');
+    expect(bodiesFor(MOTION, '.sb-tab-slide > .slide-right')).toEqual(['animation: sb-slide-from-right var(--dur-slow) var(--ease-out);']);
+    expect(bodiesFor(MOTION, '.sb-tab-slide > .slide-left')).toEqual(['animation: sb-slide-from-left var(--dur-slow) var(--ease-out);']);
+  });
+
+  it('under reduced motion swaps the content and makes the indicator jump', () => {
+    const block = reducedMotionBlock(MOTION);
+    expect(bodiesFor(block, ':root .sb-tab-slide > .slide-right')).toEqual(['animation: none;']);
+    expect(bodiesFor(block, ':root .sb-tab-slide > .slide-left')).toEqual(['animation: none;']);
+    expect(bodiesFor(block, ':root .sb-indicator.ready')).toEqual(['transition: none;']);
   });
 });

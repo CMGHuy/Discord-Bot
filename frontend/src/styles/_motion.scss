@@ -135,6 +135,41 @@ li.att > .att-chip { margin: 0 var(--space-10) var(--space-8); }
 [data-route-enter] sb-page > .primary { animation-delay: calc(var(--stagger) * 3); }
 [data-route-enter] sb-page > .secondary { animation-delay: calc(var(--stagger) * 4); }
 
+/* v256 §1 tab and segment switch. One indicator per strip: a 1px span the
+ * component moves with translateX(left) scaleX(width). It transitions only
+ * once it carries .ready, which the component adds after its first measure,
+ * so it never slides in from 0 on mount. */
+.sb-indicator {
+  position: absolute;
+  left: 0;
+  width: 1px;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.sb-indicator.ready { transition: transform var(--dur-slow) var(--ease-out); }
+
+/* The tab body ([sbTabSlide]) clips its sliding children: overflow: clip
+ * adds no scroll width and is not a scroll container, so thead th sticky
+ * still works; the 10px margin keeps v253's halo and focus rings visible. */
+.sb-tab-slide {
+  --slide-dx: 16px;
+  overflow: clip;
+  overflow-clip-margin: var(--space-10);
+}
+@include phone {
+  .sb-tab-slide { --slide-dx: 12px; }
+}
+@keyframes sb-slide-from-right {
+  from { opacity: 0; transform: translateX(var(--slide-dx)); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sb-slide-from-left {
+  from { opacity: 0; transform: translateX(calc(-1 * var(--slide-dx))); }
+  to { opacity: 1; transform: none; }
+}
+.sb-tab-slide > .slide-right { animation: sb-slide-from-right var(--dur-slow) var(--ease-out); }
+.sb-tab-slide > .slide-left { animation: sb-slide-from-left var(--dur-slow) var(--ease-out); }
+
 /* -- press ------------------------------------------------------------------
  * v195 §1.2 deleted the panel hover lift (.sb-lift, --panel-shadow-lift)
  * and the primary button's hover glow (--glow-accent). The button's own
@@ -221,6 +256,8 @@ sb-confirm-dialog dialog[open]::backdrop {
  *   route cross-fade         none, the page swaps at once
  *   attention halo           a static 2px ring
  *   page enter (v256)        none: the sections appear at once
+ *   tab body slide (v256)    none: the new tab's content swaps in place
+ *   tab indicator (v256)     jumps to the chosen tab, no slide
  * Kept on purpose: the cell flash, the backdrop fade, the scan strip's
  * fade-in, the bot-status halo blink, the status pulses and the
  * earnings-week row blink -- opacity and colour, not movement.
@@ -257,4 +294,6 @@ sb-confirm-dialog dialog[open]::backdrop {
   :root .att-halo:not(tr),
   :root tr.att-halo > td { animation: none; box-shadow: inset 0 0 0 2px var(--att-color); }
   :root [data-route-enter] sb-page > :is(.bar, .scope, .kpis, .primary, .secondary) { animation: none; }
+  :root .sb-tab-slide > .slide-right, :root .sb-tab-slide > .slide-left { animation: none; }
+  :root .sb-indicator.ready { transition: none; }
 }
