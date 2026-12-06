@@ -8,7 +8,7 @@ import {
 } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
-import { Router, provideRouter } from '@angular/router';
+import { Router, provideRouter, withRouterConfig } from '@angular/router';
 import { Location } from '@angular/common';
 import { SpyLocation, provideLocationMocks } from '@angular/common/testing';
 import { By } from '@angular/platform-browser';
@@ -23,8 +23,11 @@ import {
 import { Dashboard as DashboardData, EquityCandlesResponse, TradeRow } from '../../api/models';
 import { ConnectionStore } from '../../stores/connection.store';
 import { PreferencesStore } from '../../stores/preferences.store';
+import { TradesStore } from '../../stores/trades.store';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { ATTENTION_STORAGE, AttentionService } from '../../ui/attention/attention.service';
+import { ConfirmDialog } from '../../ui/confirm-dialog';
+import { confirmTwoStep } from '../../ui/testing/confirm';
 import { componentCss } from '../../ui/testing/component-css';
 import { Dashboard, DASHBOARD_COLUMNS, DASHBOARD_PANEL_ORDER } from './dashboard';
 import { RouteTitleService } from '../../routing/route-title.service';
@@ -54,6 +57,7 @@ import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
 import { Role } from '../../api/models';
 import { SessionStore } from '../../stores/session.store';
+import { BACKGROUND_REFRESH_INFO } from '../../routing/route-loading.service';
 
 let role: Role = 'admin';
 beforeEach(() => { role = 'admin'; });
@@ -545,14 +549,20 @@ describe('Dashboard portfolio value', () => {
 describe('Dashboard v85 close-all', () => {
   // ConfirmDialog exposes no [role="dialog"]/[data-confirm] of its own --
   // every existing consumer (controls.spec.ts) reads the native `dialog`
-  // element and its `.open` property, and picks the confirm button by
-  // position (the last button inside sb-confirm-dialog). Matched here rather
-  // than inventing a second selection convention.
+  // element and its `.open` property. The confirm button is found by its
+  // `confirm` class through ui/testing/confirm.ts, not by position.
   const dialogText = (el: HTMLElement) => el.querySelector('sb-confirm-dialog dialog')!.textContent!;
   const isDialogOpen = (el: HTMLElement) =>
     el.querySelector<HTMLDialogElement>('sb-confirm-dialog dialog')!.open;
-  const clickConfirm = (el: HTMLElement) =>
-    [...el.querySelectorAll<HTMLButtonElement>('sb-confirm-dialog button')].at(-1)!.click();
+  // v254 §2: closing trades needs a hold; specs confirm the keyboard way.
+  const clickConfirm = (fixture: ComponentFixture<Dashboard>) =>
+    confirmTwoStep(fixture.nativeElement as HTMLElement, fixture);
+
+  it('holds the close-all confirm (v254 §2)', async () => {
+    const fixture = await loaded({ lifecycle: { ACTIVE: 2, PARTIAL: 1 } as never });
+    const dialog = fixture.debugElement.query(By.directive(ConfirmDialog)).componentInstance as ConfirmDialog;
+    expect(dialog.requireHold()).toBe(true);
+  });
 
   /** Opens the dropdown and picks one of its three menu items by label
    *  ("Close all open", "Close all partial", "Close all open/partial"). */
@@ -597,9 +607,8 @@ describe('Dashboard v85 close-all', () => {
   it('posts once confirmed and refetches the page', async () => {
     const fixture = await loaded({ lifecycle: { ACTIVE: 2, PARTIAL: 1 } as never });
     const backend = TestBed.inject(HttpTestingController);
-    const el = fixture.nativeElement as HTMLElement;
     pickCloseAllScope(fixture, 'Close all open/partial');
-    clickConfirm(el);
+    clickConfirm(fixture);
 
     const req = backend.expectOne('/api/v1/trades/close-open?scope=open_partial');
     expect(req.request.method).toBe('POST');
@@ -614,7 +623,7 @@ describe('Dashboard v85 close-all', () => {
 
     pickCloseAllScope(fixture, 'Close all open');
     expect(dialogText(el)).toContain('Close all open positions?');
-    clickConfirm(el);
+    clickConfirm(fixture);
 
     backend.expectOne('/api/v1/trades/close-open?scope=open')
       .flush({ closed: 2, failed: 0, tickers: ['ASTS', 'HOOD'] });
@@ -624,9 +633,8 @@ describe('Dashboard v85 close-all', () => {
   it('reports a partial failure rather than claiming success', async () => {
     const fixture = await loaded({ lifecycle: { ACTIVE: 2, PARTIAL: 1 } as never });
     const backend = TestBed.inject(HttpTestingController);
-    const el = fixture.nativeElement as HTMLElement;
     pickCloseAllScope(fixture, 'Close all open/partial');
-    clickConfirm(el);
+    clickConfirm(fixture);
 
     backend.expectOne('/api/v1/trades/close-open?scope=open_partial')
       .flush({ closed: 1, failed: 1, tickers: ['ASTS'] });
@@ -814,7 +822,7 @@ async function routed(url: string) {
           resolve: { ready: () => { resolverRuns += 1; return true; } },
         },
         { path: 'trades/:id', component: TradePage },
-      ]),
+      ], withRouterConfig({ onSameUrlNavigation: 'reload' })), // as app.config.ts
       provideLocationMocks(),
       provideMotion(false),
       provideHttpClient(withInterceptors([authInterceptor, errorInterceptor, loadingInterceptor])),
@@ -841,8 +849,49 @@ async function settled(harness: RouterTestingHarness) {
   harness.detectChanges();
 }
 
-const drawer = (harness: RouterTestingHarness) =>
-  harness.routeNativeElement!.querySelector('sb-trade-drawer');
+/** The open trade's drawer: sb-split-host's sb-drawer, once it holds a trade (drawer mode in jsdom). */
+const drawer = (harness: RouterTestingHarness): HTMLElement | null => {
+  const host = harness.routeNativeElement!.querySelector('sb-split-host.positions-split');
+  return host?.querySelector('sb-trade-drawer') ? host.querySelector<HTMLElement>('sb-drawer') : null;
+};
+
+async function answerPositions(harness: RouterTestingHarness, backend: HttpTestingController, rows: TradeRow[]) {
+  for (const req of backend.match((r) => r.url === '/api/v1/trades' && r.params.has('status'))) {
+    req.flush({ items: rows, total: rows.length, page: 1, per_page: 20 });
+  }
+  await settled(harness);
+}
+
+/** The Dashboard with two open positions in its table. */
+async function withPositions() {
+  const page = await routed('/dashboard');
+  await answer(page.harness, page.backend, []);
+  const table = page.harness.routeDebugElement!.query(By.directive(PositionsTable));
+  const p1 = tradeRow({ id: 'p1', ticker: 'HOOD', status: 'ACTIVE' });
+  const p2 = tradeRow({ id: 'p2', ticker: 'PLTR', status: 'ACTIVE' });
+  const reload = async (rows: TradeRow[]) => {
+    table.injector.get(TradesStore).load();
+    await answerPositions(page.harness, page.backend, rows);
+  };
+  await reload([p1, p2]);
+  const open = async (row: TradeRow) => {
+    (table.componentInstance as PositionsTable).rowActivate.emit(row);
+    await settled(page.harness);
+  };
+  const heading = () => drawer(page.harness)?.querySelector('header h2')?.textContent?.trim();
+  const next = async () => {
+    drawer(page.harness)!.querySelector<HTMLButtonElement>('.step-next')!.click();
+    await settled(page.harness);
+  };
+  /** The activity feed refetches: `recentSettled` flips under an unchanged URL. */
+  const reloadRecent = async () => {
+    (page.harness.routeDebugElement!.componentInstance as unknown as { recent: { load(): void } }).recent.load();
+    page.harness.detectChanges();
+    await answer(page.harness, page.backend, []);
+    await settled(page.harness);
+  };
+  return { ...page, p1, p2, reload, open, heading, next, reloadRecent };
+}
 
 describe('Dashboard trade drawer (v179 §3.2)', () => {
   it('opens an activity row in the drawer and pushes ?trade=', async () => {
@@ -954,6 +1003,112 @@ describe('Dashboard trade drawer (v179 §3.2)', () => {
     await settled(harness);
     expect(location.path()).toBe('/trades/t1');
   });
+
+  it('steps through the open positions and says when the open one leaves the table (v254 §1.4)', async () => {
+    const page = await withPositions();
+    await page.open(page.p1);
+    expect(drawer(page.harness)!.querySelector('header sb-trade-drawer-header .paper-marker')!.textContent!.trim()).toBe('Paper trade');
+    await page.next();
+    expect(page.heading()).toBe('PLTR');
+    expect(page.location.path()).toBe('/dashboard?trade=p1');
+    await page.reload([page.p1]);
+    const host = page.harness.routeNativeElement!.querySelector('sb-split-host.positions-split')!;
+    expect(host.querySelector('.vanished')!.textContent).toContain('This item is no longer in the list');
+    expect(host.querySelector('sb-trade-drawer')).toBeNull();
+  });
+
+  it('keeps the stepped trade when the activity rows reload under an unchanged link (v254 §1.4)', async () => {
+    const page = await withPositions();
+    await page.open(page.p1);
+    await page.next();
+    await page.reloadRecent();
+    expect(page.heading()).toBe('PLTR');
+    expect(page.location.path()).toBe('/dashboard?trade=p1');
+  });
+
+  it('shows the linked trade again when a link to it is followed after stepping away (v254 final review)', async () => {
+    const page = await withPositions();
+    await page.open(page.p1);
+    await page.next();
+    expect(page.heading()).toBe('PLTR');
+    // A toast's link: the URL already on screen.
+    await TestBed.inject(Router).navigate(['/dashboard'], { queryParams: { trade: 'p1' } });
+    await settled(page.harness);
+    expect(page.heading()).toBe('HOOD');
+    expect(page.location.path()).toBe('/dashboard?trade=p1');
+  });
+
+  it('keeps the stepped trade through a background refresh of the same URL (v254 §1.4)', async () => {
+    const page = await withPositions();
+    await page.open(page.p1);
+    await page.next();
+    const router = TestBed.inject(Router);
+    // As RouteRefreshService asks after a successful mutation.
+    await router.navigateByUrl(router.url, { onSameUrlNavigation: 'reload', replaceUrl: true, info: BACKGROUND_REFRESH_INFO });
+    await settled(page.harness);
+    expect(page.heading()).toBe('PLTR');
+    expect(page.location.path()).toBe('/dashboard?trade=p1');
+  });
+
+  it('keeps a keyboard selection, which has no ?trade=, when the activity rows reload', async () => {
+    const page = await withPositions();
+    (page.harness.routeDebugElement!.componentInstance as unknown as { selection: { select(id: string): void } })
+      .selection.select('p2:0');
+    await settled(page.harness);
+    await page.reloadRecent();
+    expect(page.heading()).toBe('PLTR');
+    expect(page.location.path()).toBe('/dashboard');
+  });
+
+  /** The first position's drawer, with its actions menu out. */
+  async function openedWithMenu() {
+    const page = await withPositions();
+    await page.open(page.p1);
+    const detail = () => drawer(page.harness)!.querySelector('sb-trade-drawer')!;
+    detail().querySelector<HTMLButtonElement>('sb-row-actions .trigger')!.click();
+    await settled(page.harness);
+    expect(detail().querySelector('[role="menu"]')).not.toBeNull();
+    return { ...page, detail };
+  }
+
+  it('never carries an open actions menu to another trade when the selection moves (v254 V254-16)', async () => {
+    const page = await openedWithMenu();
+    // A row arriving after the first answer is news: not seeded as seen, so its open must mark it.
+    const fresh = tradeRow({ id: `fresh-${Date.now()}`, ticker: 'PLTR', status: 'ACTIVE' });
+    await page.reload([page.p1, fresh]);
+    const markSeen = vi.spyOn(TestBed.inject(AttentionService), 'markSeen');
+    const before = page.detail();
+    (page.harness.routeDebugElement!.componentInstance as unknown as { selection: { next(): void } }).selection.next();
+    await settled(page.harness);
+    expect(page.heading()).toBe('PLTR');
+    expect(page.detail()).not.toBe(before);
+    expect(page.detail().querySelector('[role="menu"]')).toBeNull();
+    expect(markSeen).toHaveBeenCalledWith(expect.objectContaining({ kind: 'filled', id: fresh.id }));
+  });
+
+  it('keeps the open actions menu when the same row is refreshed', async () => {
+    const page = await openedWithMenu();
+    const before = page.detail();
+    await page.reload([{ ...page.p1, current_price: 111 }, page.p2]);
+    expect(page.detail()).toBe(before);
+    expect(page.detail().querySelector('[role="menu"]')).not.toBeNull();
+  });
+
+  it('replaces the entry for a second row opened beside the first, so × returns to the list', async () => {
+    const page = await withPositions();
+    const before = page.location.urlChanges.length;
+    await page.open(page.p1);
+    await page.open(page.p2);
+    expect(page.heading()).toBe('PLTR');
+    expect(page.location.path()).toBe('/dashboard?trade=p2');
+    expect(page.location.urlChanges.slice(before).filter((url) => !url.startsWith('replace: '))).toHaveLength(1);
+    drawer(page.harness)!.querySelector<HTMLButtonElement>('.close')!.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    await settled(page.harness);
+    expect(page.location.path()).toBe('/dashboard');
+    expect(drawer(page.harness)).toBeNull();
+  });
+
 });
 
 describe('Dashboard v181 scope link', () => {
@@ -1137,7 +1292,7 @@ describe('Dashboard on sb-page (v195 Phase 4)', () => {
     const lead = el.querySelector('sb-page div.kpis.slot > [page-kpis]')!;
     expect(lead.classList).toContain('performance-async');
     expect(lead.querySelector('sb-trading-performance')).not.toBeNull();
-    expect(el.querySelector('sb-page div.primary.slot > sb-panel.positions-panel')).not.toBeNull();
+    expect(el.querySelector('sb-page div.primary.slot > sb-split-host.positions-split sb-panel.positions-panel')).not.toBeNull();
     // Document order is the visual order: the slots render kpis, then primary.
     expect(lead.compareDocumentPosition(el.querySelector('sb-panel.positions-panel')!)
       & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

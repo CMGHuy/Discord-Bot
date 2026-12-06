@@ -420,3 +420,9 @@ thead th:not(.expander-cell) {
   font-weight: 600;
   color: var(--text);
 }
+
+/* v254 §1.2: a table with a selection is a grid; its selected row shows it. */
+table[role='grid']:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+tbody tr.row.selected > td { background: var(--accent-soft); }
+/* The tint is translucent: a sticky pin layers it over the surface so scrolled cells stay hidden. */
+tbody tr.row.selected > td.pin { background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--surface); }

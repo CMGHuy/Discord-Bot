@@ -191,6 +191,7 @@ export class UserFormDialog {
     <sb-confirm-dialog
       [open]="deleting() !== null"
       [title]="'Delete ' + (deleting()?.username ?? '')"
+      [requireHold]="true"
       [consequence]="deleteText()"
       confirmLabel="Delete"
       [working]="store.busy() !== null"

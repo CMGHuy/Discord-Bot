@@ -506,7 +506,7 @@ describe('Hint inside a closing dialog host (v194 A1)', () => {
 
 @Component({
   imports: [ConfirmDialog],
-  template: `<sb-confirm-dialog [open]="true" title="Close AAPL" consequence="The paper trade closes at the last price." />`,
+  template: `<sb-confirm-dialog [open]="true" title="Close AAPL" consequence="The paper trade closes at the last price." [requireHold]="false" />`,
 })
 class ConfirmHost {}
 

@@ -44,6 +44,9 @@ import { Histogram, HistogramBin } from '../../ui/histogram';
 import { ICON_NAMES, Icon, IconName, IconSize } from '../../ui/icon';
 import { InlineMd } from '../../ui/inline-md';
 import { ControlRow, Drawer, Panel, Tab, TabBar } from '../../ui/layout';
+import { SelectionModel } from '../../ui/selection';
+import { SPLIT_DEFAULT, SplitDivider } from '../../ui/split-divider';
+import { SplitDetail, SplitHost } from '../../ui/split-host';
 import { LineChartSeries } from '../../ui/line-chart';
 import { LineChart } from '../../ui/line-chart';
 import { ExposureStrip } from '../../ui/exposure-strip';
@@ -171,6 +174,9 @@ interface ContractRow {
     DonutComponent,
     DotPlot,
     Drawer,
+    SplitDetail,
+    SplitDivider,
+    SplitHost,
     EmptyStateComponent,
     Figure,
     FigureStrip,
@@ -422,6 +428,23 @@ interface ContractRow {
         <p>Drawer content.</p>
       </sb-drawer>
     </sb-panel>
+    <sb-panel heading="sb-split-host: a pane beside the list from 1440, a drawer below">
+      <sb-split-host [selection]="splitSelection" heading="Demo detail" pageKey="gallery">
+        <sb-control-row split-list>
+          @for (id of splitIds(); track id) {
+            <button sb-button variant="ghost" type="button" (click)="splitSelection.select(id)">{{ id }}</button>
+          }
+        </sb-control-row>
+        <ng-template sbSplitDetail let-id><p>Detail of {{ id }}.</p></ng-template>
+      </sb-split-host>
+    </sb-panel>
+    <sb-panel heading="sb-split-divider: drag, or arrow keys, Home and End">
+      <div class="split-demo">
+        <span>List {{ splitShare() }}%</span>
+        <sb-split-divider [(value)]="splitShare" label="Resize the demo split" />
+        <span>Detail</span>
+      </div>
+    </sb-panel>
     <sb-panel heading="sb-confirm-dialog">
       <button sb-button variant="danger-quiet" type="button" (click)="confirmOpen.set(true)">
         Open confirm dialog
@@ -429,6 +452,7 @@ interface ContractRow {
       <sb-confirm-dialog
         [open]="confirmOpen()"
         title="Delete this?"
+        [requireHold]="true"
         consequence="This cannot be undone."
         (confirmed)="confirmOpen.set(false)"
         (cancelled)="confirmOpen.set(false)"
@@ -969,6 +993,7 @@ interface ContractRow {
       <sb-confirm-dialog
         [open]="headerConfirmOpen()"
         title="Clear the demo log?"
+        [requireHold]="true"
         consequence="Nothing is cleared: this is the gallery's demo of a header action."
         confirmLabel="Clear"
         (confirmed)="headerConfirmOpen.set(false)"
@@ -977,6 +1002,7 @@ interface ContractRow {
       <sb-confirm-dialog
         [open]="haltConfirmOpen()"
         title="Halt trading?"
+        [requireHold]="true"
         consequence="Demo only. On Risk this stops every new plan until it is re-armed."
         confirmLabel="Halt"
         dangerVariant="danger"
@@ -986,6 +1012,7 @@ interface ContractRow {
       <sb-confirm-dialog
         [open]="quietConfirmOpen()"
         title="Delete this demo row?"
+        [requireHold]="true"
         consequence="Demo only. Housekeeping confirms in the quiet style."
         confirmLabel="Delete"
         (confirmed)="quietConfirmOpen.set(false)"
@@ -996,6 +1023,10 @@ interface ContractRow {
   styleUrl: './gallery.component.scss',
 })
 export class Gallery {
+  protected readonly splitIds = signal<readonly string[]>(['AAPL', 'PLTR']);
+  protected readonly splitSelection = new SelectionModel(this.splitIds);
+  protected readonly splitShare = signal(SPLIT_DEFAULT);
+
   protected readonly buttonVariants: ButtonVariant[] = [
     'primary', 'secondary', 'danger', 'danger-quiet', 'ghost', 'icon', 'danger-icon', 'link', 'chip', 'segment',
   ];

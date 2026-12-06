@@ -1,0 +1,18 @@
+import { signal } from '@angular/core';
+
+import { Viewport, ViewportService } from '../breakpoints';
+
+/**
+ * A `ViewportService` for specs (v254). jsdom never matches a media query,
+ * so a spec that needs a width or a pointer provides this instead:
+ * `{ provide: ViewportService, useValue: viewportStub('lg', { finePointer: true }) }`.
+ * isPhone/isNarrow are derived exactly as the service derives them.
+ */
+export function viewportStub(viewport: Viewport, opts: { finePointer?: boolean } = {}): Partial<ViewportService> {
+  return {
+    viewport: signal(viewport),
+    isPhone: signal(viewport === 'xs'),
+    isNarrow: signal(viewport === 'xs' || viewport === 'sm'),
+    finePointer: signal(opts.finePointer ?? false),
+  };
+}

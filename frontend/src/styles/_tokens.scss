@@ -13,8 +13,8 @@
  * and spec v240 makes Navy the default look. There is
  * still no light theme and no `prefers-color-scheme` block.
  *
- * The Navy list is named, twenty tokens: the ground and ink (--bg,
- * --surface, --surface-raised, --surface-overlay, --overlay-dim, --border,
+ * The Navy list is named, twenty-one tokens: the ground and ink (--bg,
+ * --surface, --surface-raised, --surface-overlay, --overlay-dim, --scrim-blur, --border,
  * --border-strong, --text, --text-secondary, --text-muted, --text-faint),
  * then the accent (--accent, --accent-fill, --accent-fill-hi,
  * --accent-soft), --control-border, and P&L (--pos, --neg, --pos-soft,
@@ -107,6 +107,12 @@
    * colour; this names what it is for, so a scrim stops being hand-rolled
    * (versions.ts faked one with a 9999px spread). */
   --scrim: var(--overlay-dim);
+
+  /* v254 §3 (D6): the lighter dim behind a modal when the backdrop is also
+   * blurred (a fine pointer that supports backdrop-filter). The blur carries
+   * the separation, so the dim drops from 0.72 to 0.45; everywhere else the
+   * backdrop stays on --scrim. */
+  --scrim-blur: var(--graphite-950-a45);
 
   --text: var(--grey-100);
   --text-secondary: var(--grey-300);
@@ -462,7 +468,7 @@
 }
 
 /* v225, v240 -- the Dark blue (Navy) look, "doctena night" (spec v240 §1).
- * Re-points exactly the twenty tokens named in the header to the doctena-*
+ * Re-points exactly the twenty-one tokens named in the header to the doctena-*
  * palette and nothing else; var() references only, the hues live in
  * _palette.scss. Outside the bare :root on purpose -- dump_tokens.py and
  * resolve-token.ts read only `:root`, so the fixture and the Discord PNGs
@@ -475,6 +481,7 @@
   --surface-raised: var(--doctena-850);
   --surface-overlay: var(--doctena-800);
   --overlay-dim: var(--doctena-950-a72);
+  --scrim-blur: var(--doctena-950-a45);
   --border: var(--doctena-750);
   --border-strong: var(--doctena-700);
   --text: var(--doctena-50);

@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { provideZonelessChangeDetection } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, describe, expect, it } from 'vitest';
 
-import { BREAKPOINTS, viewportFor } from './breakpoints';
+import { BREAKPOINTS, FINE_POINTER_QUERY, ViewportService, viewportFor } from './breakpoints';
 
 /* SR23. The arithmetic is tested at the boundaries and only at the
  * boundaries, because that is the only place it can be wrong: an off-by-one
@@ -70,5 +72,68 @@ describe('sidebar state', () => {
 
   it('treats the phone range as narrow too', () => {
     expect(railed(500, false)).toBe(true);
+  });
+});
+
+describe('ViewportService.finePointer (v254 §1.2, §3)', () => {
+  type Listener = (event: { matches: boolean }) => void;
+  const original = window.matchMedia;
+  let listeners: Map<string, Listener>;
+
+  function fakeMatchMedia(fine: boolean): void {
+    listeners = new Map();
+    window.matchMedia = ((query: string) => ({
+      matches: query === FINE_POINTER_QUERY ? fine : false,
+      media: query,
+      addEventListener: (_type: string, listener: Listener) => listeners.set(query, listener),
+      removeEventListener: () => undefined,
+    })) as unknown as typeof window.matchMedia;
+  }
+
+  function service(): ViewportService {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    return TestBed.inject(ViewportService);
+  }
+
+  afterEach(() => {
+    window.matchMedia = original;
+    TestBed.resetTestingModule();
+  });
+
+  it('asks the OS for (pointer: fine)', () => {
+    expect(FINE_POINTER_QUERY).toBe('(pointer: fine)');
+  });
+
+  it('is false where matchMedia is missing, as in jsdom', () => {
+    (window as { matchMedia?: unknown }).matchMedia = undefined;
+    expect(service().finePointer()).toBe(false);
+  });
+
+  it('reads the query at start: true on a mouse', () => {
+    fakeMatchMedia(true);
+    expect(service().finePointer()).toBe(true);
+  });
+
+  it('reads the query at start: false on touch', () => {
+    fakeMatchMedia(false);
+    expect(service().finePointer()).toBe(false);
+  });
+
+  it('follows the query when the pointer changes (a tablet docks a mouse, then undocks)', () => {
+    fakeMatchMedia(false);
+    const viewport = service();
+    listeners.get(FINE_POINTER_QUERY)!({ matches: true });
+    expect(viewport.finePointer()).toBe(true);
+    listeners.get(FINE_POINTER_QUERY)!({ matches: false });
+    expect(viewport.finePointer()).toBe(false);
+  });
+
+  it('keeps the four width listeners and adds exactly one pointer listener', () => {
+    fakeMatchMedia(true);
+    service();
+    expect([...listeners.keys()]).toEqual([
+      ...Object.values(BREAKPOINTS).map((value) => `(min-width: ${value}px)`),
+      FINE_POINTER_QUERY,
+    ]);
   });
 });

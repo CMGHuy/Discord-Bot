@@ -25,7 +25,7 @@ export const ROUTES = Object.freeze([
   '/ui',
 ]);
 
-export const CHECKS = Object.freeze(['overflow', 'offscreen', 'clipped', 'tap', 'text', 'baseline', 'vcenter', 'hint', 'rail-label', 'dock', 'profile-menu', 'transition']);
+export const CHECKS = Object.freeze(['overflow', 'offscreen', 'clipped', 'tap', 'text', 'baseline', 'vcenter', 'hint', 'rail-label', 'dock', 'profile-menu', 'transition', 'open']);
 
 /** Phone, tablet and desktop (docs/claude/ui-design.md § Device classes). */
 export const FULL_WIDTHS = Object.freeze([390, 768, 1440]);
@@ -87,6 +87,51 @@ function parseWidths(value) {
   return widths;
 }
 
+/** The open states `--open` probes (spec v254 Tests): a row detail and a confirm dialog. */
+export const OPEN_KINDS = Object.freeze(['detail', 'dialog']);
+
+function parseOpen(value) {
+  const kinds = value.split(',');
+  if (kinds.some((kind) => !OPEN_KINDS.includes(kind))) throw new Error(`bad --open ${value}`);
+  return [...new Set(kinds)];
+}
+
+/** The first selector with a visible match is clicked (tapped <= TOUCH_MAX_WIDTH). `required`: the
+ *  route always has something to open. The dialog is the gallery's killswitch demo (confirms nothing). */
+export const OPEN_PROBES = Object.freeze({
+  detail: Object.freeze([
+    Object.freeze({ route: '/trades', required: true, open: ['sb-data-table li.compact-row button.compact-hit', 'sb-data-table tbody tr'] }),
+    Object.freeze({ route: '/dashboard', required: false, open: ['sb-positions-table li.compact-row button.compact-hit', 'sb-positions-table tbody tr'] }),
+    Object.freeze({ route: '/calendar', required: false, open: ['.grid .cell button.value', 'ul.agenda button.agenda-hit'] }),
+    Object.freeze({ route: '/insights/research', required: true,
+      open: ['sb-panel:has(sb-toolbar) sb-data-table li.compact-row button.compact-hit', 'sb-panel:has(sb-toolbar) sb-data-table tbody tr'] }),
+  ]),
+  dialog: Object.freeze([
+    Object.freeze({ route: '/ui', required: true, open: ['button[data-demo="killswitch"]'] }),
+  ]),
+});
+
+/** Injected around the dock check only: v254 phone toasts start just below the top bar, over the
+ *  live strip that check taps, and which ones show depends on what the instance just announced. */
+export const TOASTS_OFF_CSS = 'sb-toast-host { display: none !important; }';
+
+/** What shows once each open state opened. */
+export const OPEN_SELECTORS = Object.freeze({
+  detail: 'sb-drawer dialog[open], sb-split-host.open section.pane',
+  dialog: 'sb-confirm-dialog dialog[open]',
+});
+
+/** Named 44px targets (spec v254 Tests): judged <= TOUCH_MAX_WIDTH; `always` at every width (the
+ *  divider exists on a fine pointer only). */
+export const TARGET_SELECTORS = Object.freeze([
+  Object.freeze({ name: 'hold', selector: 'sb-confirm-dialog button.confirm', always: false }),
+  Object.freeze({ name: 'cancel', selector: 'sb-confirm-dialog button.cancel', always: false }),
+  Object.freeze({ name: 'step', selector: 'sb-drawer .step-prev, sb-drawer .step-next, sb-split-host .pane .step', always: false }),
+  Object.freeze({ name: 'close', selector: 'sb-drawer button.close, sb-split-host .pane button.close', always: false }),
+  Object.freeze({ name: 'grab', selector: 'sb-drawer .grab', always: false }),
+  Object.freeze({ name: 'divider', selector: 'sb-split-divider', always: true }),
+]);
+
 const FLAGS = {
   '--base': (opts, value) => { opts.base = value.replace(/\/$/, ''); },
   '--widths': (opts, value) => { opts.widths = parseWidths(value); },
@@ -97,13 +142,14 @@ const FLAGS = {
     if (!THEMES.includes(value)) throw new Error(`unknown theme ${value}`);
     opts.theme = value;
   },
+  '--open': (opts, value) => { opts.open = parseOpen(value); },
 };
 
 /** Flags that take no value: the option each one sets to true. */
 const SWITCHES = Object.freeze({ '--prune': 'prune', '--mid-transition': 'midTransition' });
 
 export function parseArgs(argv) {
-  const opts = { ...DEFAULTS, widths: [...FULL_WIDTHS] };
+  const opts = { ...DEFAULTS, widths: [...FULL_WIDTHS], open: [] };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     if (SWITCHES[flag]) {
@@ -259,6 +305,13 @@ export function railLabelVerdict(entry) {
 export const DOCK_MIN_WIDTH = 1024;
 /** Sub-pixel slack: rects meeting at a shared edge, or a sheet at -0.4px, are rounding, not a defect. */
 const DOCK_EDGE_SLACK_PX = 0.5;
+/** Split view (spec v254 §1.2): from 1440 to 1919 an open split detail folds the column to a 56px
+ *  strip; from 1920 nothing folds. */
+export const WIDE_MIN_WIDTH = 1440;
+export const XL_MIN_WIDTH = 1920;
+export const FOLDED_LIVE_PX = 56;
+const inFoldRange = (f) => f.width >= WIDE_MIN_WIDTH && f.width < XL_MIN_WIDTH;
+const columnWidth = (f) => (f.column ? f.column.right - f.column.left : 0);
 
 const overlapPx = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left);
 const outsideViewport = (r, v) => r.left < -DOCK_EDGE_SLACK_PX || r.top < -DOCK_EDGE_SLACK_PX
@@ -270,6 +323,8 @@ const DOCK_RULES = Object.freeze([
   ['no-column', (f) => isDocked(f) && !f.column],
   ['overlaps-workspace', (f) => isDocked(f) && Boolean(f.workspace) && overlapPx(f.column, f.workspace) > DOCK_EDGE_SLACK_PX],
   ['strip-when-docked', (f) => isDocked(f) && f.strip],
+  ['not-folded', (f) => inFoldRange(f) && Boolean(f.detailOpen) && columnWidth(f) > FOLDED_LIVE_PX + DOCK_EDGE_SLACK_PX],
+  ['folded-at-xl', (f) => f.width >= XL_MIN_WIDTH && Boolean(f.folded)],
   ['docked-below-1024', (f) => !isDocked(f) && Boolean(f.column)],
   ['no-strip', (f) => !isDocked(f) && !f.strip],
   ['sheet-not-opened', (f) => !isDocked(f) && !f.sheet],
@@ -281,6 +336,8 @@ export const DOCK_SELECTORS = Object.freeze({
   'no-column': 'aside.live-column',
   'overlaps-workspace': 'aside.live-column',
   'strip-when-docked': 'sb-live-strip',
+  'not-folded': 'aside.live-column',
+  'folded-at-xl': 'aside.live-column.folded',
   'docked-below-1024': 'aside.live-column',
   'no-strip': 'sb-live-strip',
   'sheet-not-opened': 'sb-live-sheet [role=dialog]',
@@ -291,12 +348,29 @@ export const DOCK_SELECTORS = Object.freeze({
  * The dock check's verdict (spec v202 §8 "Layout", v203) on one page's measured facts:
  * `{ width, column, workspace, strip, sheet, viewport }`. `column` is aside.live-column's rect,
  * `workspace` main.workspace's content box, `strip` whether the live strip shows, `sheet` the opened
- * sheet dialog's rect (null when none opened); rects are {left, right, top, bottom} or null. Runs in
- * Node on the measured numbers, never shipped into the page.
+ * sheet dialog's rect (null when none opened); rects are {left, right, top, bottom} or null.
+ * `detailOpen` (a split detail is open) and `folded` (the column is the folded strip) are false when
+ * absent. Runs in Node on the measured numbers, never shipped into the page.
  */
 export function dockVerdict(facts) {
   const broken = DOCK_RULES.find(([, fails]) => fails(facts));
   return broken ? { ok: false, reason: broken[0] } : { ok: true, reason: null };
+}
+
+const TARGET_SLACK_PX = 0.5;
+const judged = (width, name) => width <= TOUCH_MAX_WIDTH || TARGET_SELECTORS.some((t) => t.name === name && t.always);
+
+/** Verdict on `{ kind, width, opened, overflowPx, sizes }` (sizes: visible TARGET_SELECTORS matches
+ *  as `{ name, selector, width, height }`): `[{ reason, selector }]`, empty when it passes. */
+export function openVerdict(facts) {
+  if (!facts.opened) return [{ reason: 'not-opened', selector: OPEN_SELECTORS[facts.kind] }];
+  const found = facts.overflowPx > 0 ? [{ reason: 'sideways-scroll', selector: 'document' }] : [];
+  for (const target of facts.sizes) {
+    if (judged(facts.width, target.name) && Math.min(target.width, target.height) < MIN_TAP_PX - TARGET_SLACK_PX) {
+      found.push({ reason: `${target.name}-under-44`, selector: target.selector });
+    }
+  }
+  return found;
 }
 
 /** The profile menu holds the phone's only theme switch (spec v225), so at phone widths the audit

@@ -21,9 +21,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { AttentionCue } from '../attention/attention';
 import { ATTENTION_STORAGE } from '../attention/attention.service';
-import { Viewport } from '../breakpoints';
+import { Viewport, ViewportService } from '../breakpoints';
+import { provideMotion } from '../motion/motion.service';
 import { isInline } from '../priority';
 import { RowLink } from '../row-link';
+import { SelectionModel } from '../selection';
+import { viewportStub } from '../testing/viewport-stub';
 import { DataTable, SPINNER_DELAY_MS } from './data-table';
 import {
   ColumnDef,
@@ -1391,5 +1394,228 @@ describe('DataTable rowAttention (spec v253 §2, Handoff 18)', () => {
     const el = fixture.nativeElement as HTMLElement;
     el.querySelector<HTMLElement>('tbody tr.row td')!.click();
     expect([el.querySelectorAll('.att').length, el.querySelectorAll('.att-chip').length, written]).toEqual([0, 0, []]);
+  });
+});
+
+@Component({
+  imports: [DataTable],
+  template: `
+    <ng-template #actionCell><button type="button" class="action">Close</button></ng-template>
+    <ng-template #detail let-row><p class="detail-text">{{ row.ticker }} detail</p></ng-template>
+    <sb-data-table [rows]="rows()" [columns]="columns()" [visible]="visible" [rowKey]="rowKey"
+      [rowDetail]="withDetail() ? detail : null" [selection]="selection()" [phoneTap]="phoneTap()"
+      [pagination]="pagination()" (rowActivate)="activated.push($event.id)" />
+  `,
+})
+class DetailHost {
+  readonly rows = signal<Row[]>(ROWS);
+  readonly withDetail = signal(true);
+  readonly selection = signal<SelectionModel | null>(null);
+  readonly phoneTap = signal<PhoneTap>('drawer');
+  readonly activated: string[] = [];
+  readonly pagination = signal<PageSpec | null>(null);
+  readonly visible = ['ticker', 'pnl', 'held', 'action'];
+  readonly rowKey = (row: Row) => row.id;
+  private readonly actionCell = viewChild.required<TemplateRef<RowContext<Row>>>('actionCell');
+  readonly columns = computed<ColumnDef<Row>[]>(() => [
+    { key: 'ticker', header: 'Ticker', value: (row) => row.ticker, compact: { line: 1, order: 1 } },
+    { key: 'pnl', header: 'P&L %', value: (row) => row.pnl, numeric: true, compact: { line: 1, order: 2 } },
+    { key: 'held', header: 'Held', value: (row) => row.held },
+    { key: 'action', header: '', cell: this.actionCell() },
+  ]);
+}
+
+describe('DataTable row detail at every width (spec v254 §1.2-§1.4)', () => {
+  let fixture: ComponentFixture<DetailHost>;
+  const observers: ResizeObserverCallback[] = [];
+  const el = () => fixture.nativeElement as HTMLElement;
+  const q = <E extends Element>(selector: string) => el().querySelector<E>(selector);
+  const rowEl = (index: number) => el().querySelectorAll<HTMLTableRowElement>('tbody tr.row')[index];
+  const grid = () => q<HTMLTableElement>('table')!;
+  const drawerOpen = () => q<HTMLDialogElement>('sb-drawer.row-drawer dialog')?.open ?? false;
+  const detect = () => fixture.detectChanges();
+  function key(name: string, target: Element = grid()): void {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+    detect();
+  }
+  function mount(viewport: Viewport, width = 1000): DetailHost {
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(), provideMotion(false), provideRouter([{ path: 'away', children: [] }]),
+        { provide: ViewportService, useValue: viewportStub(viewport, { finePointer: true }) },
+      ],
+    });
+    fixture = TestBed.createComponent(DetailHost);
+    detect();
+    for (const callback of observers) callback([{ contentRect: { width } } as ResizeObserverEntry], {} as ResizeObserver);
+    detect();
+    return fixture.componentInstance;
+  }
+  function pageSelection(host: DetailHost): SelectionModel {
+    const selection = new SelectionModel(signal(['a', 'b', 'c']));
+    host.withDetail.set(false);
+    host.selection.set(selection);
+    detect();
+    return selection;
+  }
+
+  beforeEach(() => {
+    installDialogPolyfill();
+    observers.length = 0;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: ResizeObserverCallback) { observers.push(callback); }
+      observe(): void {}
+      disconnect(): void {}
+    });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
+
+  it('opens the detail in the row drawer at desktop width, template only, and still emits', () => {
+    const host = mount('md');
+    rowEl(1).click();
+    detect();
+    expect(drawerOpen()).toBe(true);
+    expect(q('sb-drawer.row-drawer h2')!.textContent!.trim()).toBe('MSFT');
+    expect(q('sb-drawer.row-drawer .detail-text')!.textContent).toBe('MSFT detail');
+    expect(q('sb-drawer.row-drawer dl.drawer-fields')).toBeNull();
+    expect(host.activated).toEqual(['b']);
+  });
+
+  it('shows the detail beside the list from 1440, follows ↑/↓, and Esc returns to the grid', () => {
+    mount('xl', 1500);
+    rowEl(0).click();
+    detect();
+    expect(q('sb-split-host .list table')).not.toBeNull();
+    expect(q('section.pane[role=region] .detail-text')!.textContent).toBe('AAPL detail');
+    expect(q('sb-drawer')).toBeNull();
+    expect(document.activeElement).toBe(grid());
+    key('ArrowDown');
+    expect(q('section.pane .detail-text')!.textContent).toBe('MSFT detail');
+    expect(grid().getAttribute('aria-activedescendant')).toBe('row-b');
+    key('Escape');
+    expect(q('section.pane')).toBeNull();
+    expect(document.activeElement).toBe(grid());
+  });
+
+  it('keeps the column dump after the detail on a phone, so reachability finds every column', () => {
+    const host = mount('xs');
+    openRowDrawer(el(), 0);
+    detect();
+    expect(drawerOpen()).toBe(true);
+    expect(q('sb-drawer.row-drawer .detail-text')!.textContent).toBe('AAPL detail');
+    expect([...compactKeys(el()), ...drawerKeys(el())]).toEqual(expect.arrayContaining(['ticker', 'pnl', 'held']));
+    expect(host.activated).toEqual([]);
+  });
+
+  it("only emits under phoneTap 'emit'", () => {
+    const host = mount('xs');
+    host.phoneTap.set('emit');
+    detect();
+    openRowDrawer(el(), 1);
+    detect();
+    expect(host.activated).toEqual(['b']);
+    expect(drawerOpen()).toBe(false);
+  });
+
+  it('shows the vanished message when the open row leaves, and the detail when it returns', () => {
+    const host = mount('md');
+    rowEl(1).click();
+    detect();
+    host.rows.set(ROWS.filter((row) => row.id !== 'b'));
+    detect();
+    expect(drawerOpen()).toBe(true);
+    expect(q('sb-drawer.row-drawer .vanished')!.textContent).toContain('This item is no longer in the list');
+    expect(q('sb-drawer.row-drawer h2')!.textContent!.trim()).toBe('MSFT');
+    host.rows.set(ROWS);
+    detect();
+    expect(q('sb-drawer.row-drawer .detail-text')!.textContent).toBe('MSFT detail');
+  });
+
+  it('closes its own detail on navigation', async () => {
+    mount('md');
+    rowEl(0).click();
+    detect();
+    await TestBed.inject(Router).navigateByUrl('/away');
+    detect();
+    expect(drawerOpen()).toBe(false);
+  });
+
+  it('is a keyboard grid over a page-owned selection; the page owns the detail', () => {
+    const selection = pageSelection(mount('md'));
+    expect([grid().getAttribute('role'), grid().getAttribute('tabindex')]).toEqual(['grid', '0']);
+    expect(q('.scroller')!.hasAttribute('tabindex')).toBe(false);
+    key('ArrowDown');
+    expect(selection.selected()).toBe('a');
+    key('ArrowDown');
+    expect([selection.selected(), grid().getAttribute('aria-activedescendant'), rowEl(1).id]).toEqual(['b', 'row-b', 'row-b']);
+    expect([rowEl(0), rowEl(1)].map((row) => row.getAttribute('aria-selected'))).toEqual(['false', 'true']);
+    expect(rowEl(1).classList).toContain('selected');
+    key('ArrowUp');
+    expect(selection.selected()).toBe('a');
+    expect(q('sb-drawer')).toBeNull();
+    expect(q('sb-split-host')).toBeNull();
+  });
+
+  it('scrolls the row a key selects into view, and leaves a clicked one where it is', () => {
+    pageSelection(mount('md'));
+    const scrolled: [string, unknown][] = [];
+    for (const index of [0, 1, 2]) {
+      const row = rowEl(index);
+      row.scrollIntoView = (options) => { scrolled.push([row.id, options]); };
+    }
+    rowEl(2).click();
+    detect();
+    expect(scrolled).toEqual([]);
+    key('ArrowUp');
+    key('ArrowUp');
+    key('ArrowDown');
+    expect(scrolled).toEqual(['row-b', 'row-a', 'row-b'].map((id) => [id, { block: 'nearest' }]));
+  });
+
+  it('starts from the last row on ↑ and ignores arrows from a control inside a row', () => {
+    const selection = pageSelection(mount('md'));
+    key('ArrowDown', rowEl(0).querySelector('button.action')!);
+    expect(selection.selected()).toBeNull();
+    key('ArrowUp');
+    expect(selection.selected()).toBe('c');
+  });
+
+  it('keeps today\'s behaviour with neither input: no grid, no ids, no detail at desktop width', () => {
+    const host = mount('md');
+    host.withDetail.set(false);
+    detect();
+    rowEl(0).click();
+    detect();
+    expect([grid().hasAttribute('role'), grid().hasAttribute('tabindex'), rowEl(0).hasAttribute('id')]).toEqual([false, false, false]);
+    expect(q('.scroller')!.getAttribute('tabindex')).toBe('0');
+    expect(q('sb-drawer')).toBeNull();
+    expect(host.activated).toEqual(['a']);
+  });
+
+  it('closes its own detail on a page change', () => {
+    const host = mount('md');
+    host.pagination.set({ page: 1, perPage: 3, total: 9 });
+    detect();
+    rowEl(0).click();
+    detect();
+    fixture.debugElement.query(By.css('sb-pagination')).triggerEventHandler('pageChange', 2);
+    detect();
+    expect(drawerOpen()).toBe(false);
+  });
+
+  it('highlights a clicked row for a page-owned selection, and drops the descendant when it vanishes', () => {
+    const host = mount('md');
+    const selection = pageSelection(host);
+    rowEl(2).click();
+    detect();
+    expect([selection.selected(), document.activeElement === grid(), host.activated]).toEqual(['c', true, ['c']]);
+    selection.select('gone');
+    detect();
+    expect(grid().hasAttribute('aria-activedescendant')).toBe(false);
+  });
+
+  it("keeps a selected row's pinned cell opaque: the translucent tint is layered over the surface", () => {
+    expect(tableRule('tbody tr.row.selected > td.pin'))
+      .toContain('background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--surface)');
   });
 });

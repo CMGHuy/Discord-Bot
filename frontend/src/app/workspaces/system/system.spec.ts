@@ -5,6 +5,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -17,6 +18,8 @@ import { SettingField } from '../../api/models';
 import { RouteTitleService } from '../../routing/route-title.service';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { SystemStore } from '../../stores/system.store';
+import { ConfirmDialog } from '../../ui/confirm-dialog';
+import { confirmTwoStep } from '../../ui/testing/confirm';
 import { System } from './system';
 
 async function mount(tab?: string): Promise<{ fixture: ComponentFixture<System>; el: HTMLElement }> {
@@ -127,6 +130,13 @@ function confirmButton(el: HTMLElement, label: string): HTMLButtonElement {
     .find((button) => button.textContent!.trim() === label)!;
 }
 
+/** v254 §2: title -> requireHold for every rendered sb-confirm-dialog. */
+const holds = (fixture: ComponentFixture<unknown>) => Object.fromEntries(
+  fixture.debugElement.queryAll(By.directive(ConfirmDialog))
+    .map((d) => d.componentInstance as ConfirmDialog)
+    .map((d) => [d.title(), d.requireHold()]),
+);
+
 describe('System on sb-page (v195 Phase 4, §5.2)', () => {
   beforeAll(() => installDialogPolyfill());
 
@@ -157,7 +167,7 @@ describe('System on sb-page (v195 Phase 4, §5.2)', () => {
     await settle(fixture);
     expect(openDialog(el)!.textContent).toContain('logs/bot.log will be emptied');
 
-    confirmButton(el, 'Clear').click();
+    confirmTwoStep(el, fixture);
     await settle(fixture);
     const request = backend.expectOne((r) => r.method === 'DELETE' && r.url === '/api/v1/system/logs');
     expect(request.request.params.get('source')).toBe('bot');
@@ -184,11 +194,24 @@ describe('System on sb-page (v195 Phase 4, §5.2)', () => {
     const confirm = confirmButton(el, 'Restart');
     expect(confirm.classList).toContain('danger-quiet');
 
-    confirm.click();
+    confirmTwoStep(el, fixture);
     await settle(fixture);
     backend.expectOne('/api/v1/system/bot/restart').flush({ message: 'Restarting the bot.' });
     await settle(fixture);
     expect(el.textContent).toContain('Restarting the bot.');
+  });
+
+  it('holds Restart and Clear, not the Discard guard (v254 §2)', async () => {
+    const { fixture } = await mount('scan');
+    const backend = TestBed.inject(HttpTestingController);
+    TestBed.inject(SystemStore).loadSettings();
+    backend.expectOne('/api/v1/system/settings').flush(settingsPayload(true));
+    await settle(fixture);
+    expect(holds(fixture)).toMatchObject({
+      'Restart the bot': true,
+      'Clear the log': true,
+      'Discard unsaved settings?': false,
+    });
   });
 
   it('offers no restart where the deployment cannot, and says so in the tab', async () => {

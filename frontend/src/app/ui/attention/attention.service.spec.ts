@@ -1,6 +1,6 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AttentionCue } from './attention';
 import { ANNOUNCE_CLEAR_MS, ATTENTION_STORAGE, AttentionService, SEEN_LIMIT, SEEN_STORE_KEY, SeenStorage, parseSeen } from './attention.service';
@@ -142,5 +142,53 @@ describe('AttentionService announcements (spec §2.2)', () => {
     TestBed.resetTestingModule();
     expect(vi.getTimerCount()).toBe(0);
     vi.useRealTimers();
+  });
+});
+
+describe('AttentionService onEvent (spec v254 §4, Handoff 1)', () => {
+  const said = (kind: AttentionCue['kind'], id: string, announce: string | null, assertive = false): AttentionCue =>
+    ({ kind, id, chip: kind, announce, assertive });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    TestBed.resetTestingModule();
+  });
+
+  it('tells a listener once per announced cue, after speaking it, until it unsubscribes', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const svc = service(memory([]));
+    const heard: string[] = [];
+    const spoken: string[] = [];
+    const off = svc.onEvent((cue) => {
+      heard.push(`${cue.kind}:${cue.id}`);
+      spoken.push(`${svc.politeMessage()}|${svc.assertiveMessage()}`);
+    });
+    svc.announce(said('filled', 'a', 'AAPL entry filled'));
+    svc.announce(said('filled', 'a', 'AAPL entry filled'));
+    svc.announce(said('stale', 'd', null));
+    svc.announce(said('stop', '', 'kind-only', true));
+    svc.announce(said('stop', 'c', 'NVDA stop hit, −1.0R', true));
+    expect(heard).toEqual(['filled:a', 'stop:c']);
+    expect(spoken).toEqual(['AAPL entry filled|', 'AAPL entry filled|NVDA stop hit, −1.0R']);
+    off();
+    svc.announce(said('tp1', 'b', 'MSFT TP1 hit'));
+    expect(heard).toEqual(['filled:a', 'stop:c']);
+    expect(svc.politeMessage()).toBe('AAPL entry filled. MSFT TP1 hit');
+  });
+
+  it('serves several listeners in order; one leaving keeps the other; announcing works with none', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const svc = service(memory([]));
+    const order: string[] = [];
+    const offFirst = svc.onEvent((cue) => order.push(`first:${cue.id}`));
+    const offSecond = svc.onEvent((cue) => order.push(`second:${cue.id}`));
+    svc.announce(said('gap', 'g1', 'TSLA gapped through the stop', true));
+    offFirst();
+    offFirst();
+    svc.announce(said('expired', 'e1', 'AMD plan expired'));
+    offSecond();
+    expect(() => svc.announce(said('new', 'n1', 'New alert: QQQ'))).not.toThrow();
+    expect(order).toEqual(['first:g1', 'second:g1', 'second:e1']);
+    expect(svc.politeMessage()).toBe('AMD plan expired. New alert: QQQ');
   });
 });

@@ -177,8 +177,9 @@
     <!-- v203 (spec v202 §4): the workspace and, from 1024px, the Live dock
          beside it -- 320px open, a 40px edge tab collapsed. Below 1024px the
          dock never docks; the live strip opens it as a sheet. -->
-    <div class="workspace-row" [class.dock-open]="dock.docked() && dock.open()"
-         [class.dock-collapsed]="dock.docked() && !dock.open()">
+    <div class="workspace-row" [class.dock-open]="dock.docked() && dock.open() && !dock.folded()"
+         [class.dock-collapsed]="dock.docked() && !dock.open() && !dock.folded()"
+         [class.dock-folded]="dock.folded()">
       <main class="workspace" [class.route-pending]="routeLoading.visible()" [attr.aria-busy]="routeLoading.visible() ? 'true' : null">
         <!-- v202 §1: the destination's section tabs, drawn here from the nav
              model and never by a workspace, above the page's sb-page header. -->
@@ -189,8 +190,13 @@
         <span class="route-status" role="status" aria-live="polite">{{ routeLoading.visible() ? routeLoading.label() : '' }}</span>
       </main>
       @if (dock.docked()) {
-        <aside class="live-column" aria-label="Live">
-          @if (dock.open()) {
+        <!-- v254 §1.2: at 1440-1919 an open split detail folds the column
+             to a 56px strip; still aside.live-column (index Handoff 8). -->
+        <aside class="live-column" [class.folded]="dock.folded()" aria-label="Live">
+          @if (dock.folded()) {
+            <sb-live-fold-strip [warnings]="dockWarnings()" [heatText]="heatText()" [awaitingCount]="awaitingCount()"
+                                (expand)="dock.foldSheetOpen.set(true)" />
+          } @else if (dock.open()) {
             <sb-live-dock variant="docked" (close)="dock.toggle()" />
           } @else {
             <sb-live-edge-tab [warnings]="dockWarnings()" [heatText]="heatText()" [awaitingCount]="awaitingCount()"
@@ -215,9 +221,10 @@
 
   <!-- v203: the Live dock as a sheet below 1024px -- from the right on a
        tablet, from the bottom on a phone. DockState closes it on navigation
-       and when the window widens to docked; a docked window never shows it. -->
-  <sb-live-sheet [open]="dock.sheetOpen() && !dock.docked()" [side]="isPhone() ? 'bottom' : 'right'"
-                 (closed)="dock.closeSheet()" />
+       and when the window widens to docked; a docked window never shows it.
+       v254: and, while folded, the column's sheet from the right. -->
+  <sb-live-sheet [open]="(dock.sheetOpen() && !dock.docked()) || (dock.folded() && dock.foldSheetOpen())"
+                 [side]="isPhone() ? 'bottom' : 'right'" (closed)="dock.closeSheet()" />
 
   <!-- v195 §3.1: the command palette. After the More sheet on purpose: when
        the sheet's search field opens it, the sheet's focus trap returns focus

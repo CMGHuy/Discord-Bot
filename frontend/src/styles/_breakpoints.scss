@@ -24,3 +24,12 @@ $xl: 1920px;
 @mixin tablet-landscape { @media (min-width: $sm) and (orientation: landscape) { @content; } }
 @mixin earnings-narrow { @media (max-width: 720px) { @content; } }                  // watchlist earnings calendar
 @mixin tape-narrow { @media (max-width: $sm) { @content; } }                        // tape: <= 640, one px past phone
+
+// v254 §1.2, §3: the pointer and transparency queries, named so no component
+// writes them raw (scss-foundation.spec.ts scans for that). Not width queries,
+// so they carry no $sm..$xl.
+@mixin fine-pointer { @media (pointer: fine) { @content; } }
+@mixin coarse-pointer { @media (pointer: coarse) { @content; } }
+// An override, never a `no-preference` gate: a browser without the feature
+// keeps the default (the blur), and only an explicit `reduce` removes it.
+@mixin reduced-transparency { @media (prefers-reduced-transparency: reduce) { @content; } }

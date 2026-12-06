@@ -36,6 +36,8 @@
  * their animation ends.
  */
 
+@use 'sb' as *;
+
 /* -- moved keyframes: one copy each, every call site keeps its duration ----- */
 /* `pulse` was declared four times in three shapes (spec amendment 7); the
    skeleton's soft one became the shimmer (MO9), pulsed in v186, and shimmers again (v253), so two shapes remain. */
@@ -146,8 +148,26 @@ li.att > .att-chip { margin: 0 var(--space-10) var(--space-8); }
 }
 sb-drawer dialog[open]::backdrop,
 sb-confirm-dialog dialog[open]::backdrop {
-  backdrop-filter: blur(2px);
   animation: sb-fade-in 200ms var(--ease-out) backwards;
+}
+/* v254 §3 (D6): blur only where it is cheap and wanted -- a fine pointer on a
+ * browser that supports it. Touch keeps the plain dim (a blur costs frames on
+ * low-end phones); reduced transparency removes it, and comes second so it
+ * wins. The lighter --scrim-blur dim lives in each overlay's own ::backdrop
+ * rule, whose encapsulated selector outranks this one. */
+@include fine-pointer {
+  @include supports-backdrop-blur {
+    sb-drawer dialog[open]::backdrop,
+    sb-confirm-dialog dialog[open]::backdrop {
+      backdrop-filter: blur(6px);
+    }
+  }
+}
+@include reduced-transparency {
+  sb-drawer dialog[open]::backdrop,
+  sb-confirm-dialog dialog[open]::backdrop {
+    backdrop-filter: none;
+  }
 }
 
 /* Route cross-fade (v253 §4). The route bar: no old image, a live new one. */

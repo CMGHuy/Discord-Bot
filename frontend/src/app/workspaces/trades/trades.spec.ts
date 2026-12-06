@@ -2,6 +2,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection, signal } from '@angular/core';
+import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
@@ -20,6 +21,7 @@ import { RouteTitleService } from '../../routing/route-title.service';
 import { PreferencesStore } from '../../stores/preferences.store';
 import { TradesStore } from '../../stores/trades.store';
 import { ATTENTION_STORAGE, AttentionService } from '../../ui/attention/attention.service';
+import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { FakeLiveValues } from '../../testing/fake-live-values';
 import { LiveValuesStore } from '../../stores/live-values.store';
 import { isInline } from '../../ui/priority';
@@ -644,6 +646,15 @@ describe('Trades on a phone (v179 §3.1)', () => {
     expect(link.getAttribute('href')).toBe('/trades/t9');
     expect(navigate).not.toHaveBeenCalled();
   });
+
+  it('opens one drawer on a phone tap, the table’s own, never the page detail too', () => {
+    const fixture = renderPhone([row({})]);
+    openRowDrawer(tradesTable(fixture));
+    fixture.detectChanges();
+    const open = (fixture.nativeElement as HTMLElement).querySelectorAll('sb-drawer dialog[open]');
+    expect(open).toHaveLength(1);
+    expect(open[0].closest('sb-drawer')!.classList).toContain('row-drawer');
+  });
 });
 
 
@@ -661,6 +672,64 @@ describe('Trades row click vs the # link', () => {
     TestBed.tick();
     expect(navigate).not.toHaveBeenCalled();
     expect(document.querySelector('sb-trade-drawer') ?? el.querySelector('sb-trade-drawer')).not.toBeNull();
+  });
+
+  it('steps the overview to the next row with ‹ › (v254 §1.1)', () => {
+    const el = renderLegRows([row({ id: 'a1', ticker: 'AAA' }), row({ id: 'b2', ticker: 'BBB' })]);
+    (el.querySelector('tbody tr') as HTMLElement).click();
+    TestBed.tick();
+    const drawer = el.querySelector('sb-split-host.trades-split sb-drawer')!;
+    expect(drawer.querySelector('header h2')!.textContent!.trim()).toBe('AAA');
+    drawer.querySelector<HTMLButtonElement>('.step-next')!.click();
+    TestBed.tick();
+    expect(drawer.querySelector('header h2')!.textContent!.trim()).toBe('BBB');
+    expect(drawer.querySelector('sb-trade-drawer')).not.toBeNull();
+  });
+
+  /** Two open rows, the first one's overview open with its actions menu out. */
+  function openedWithMenu() {
+    seenRaw = '[]';
+    const open = (id: string, ticker: string) => row({
+      id, ticker, status: 'ACTIVE', status_label: 'ACTIVE', exit_price: null, pnl_pct: null,
+      opened_at: new Date().toISOString(),
+    });
+    const fixture = render();
+    const page = fixture.componentInstance as unknown as { selection: { next(): void } };
+    const answer = (items: TradeRow[]) => {
+      patchState(unprotected(TestBed.inject(TradesStore)), {
+        data: { items, total: items.length, page: 1, per_page: 50 }, query: { page: 1, per_page: 50 },
+      });
+      fixture.detectChanges();
+    };
+    answer([open('a1', 'AAA'), open('b2', 'BBB')]);
+    const el = fixture.nativeElement as HTMLElement;
+    (el.querySelector('tbody tr') as HTMLElement).click();
+    fixture.detectChanges();
+    const detail = () => el.querySelector('sb-split-host.trades-split sb-trade-drawer')!;
+    detail().querySelector<HTMLButtonElement>('sb-row-actions .trigger')!.click();
+    fixture.detectChanges();
+    expect(detail().querySelector('[role="menu"]')).not.toBeNull();
+    const step = () => { page.selection.next(); fixture.detectChanges(); };
+    const refresh = () => answer([{ ...open('a1', 'AAA'), current_price: 111 }, open('b2', 'BBB')]);
+    return { detail, step, refresh };
+  }
+
+  it('never carries an open actions menu to another trade when the selection moves (v254 V254-16)', () => {
+    const page = openedWithMenu();
+    const before = page.detail();
+    page.step();
+    expect(page.detail()).not.toBe(before);
+    expect(page.detail().querySelector('a.full-trade')!.getAttribute('href')).toBe('/trades/b2');
+    expect(page.detail().querySelector('[role="menu"]')).toBeNull();
+    expect(JSON.parse(seenRaw!)).toEqual(expect.arrayContaining(['filled:a1', 'filled:b2']));
+  });
+
+  it('keeps the open actions menu when the same row is refreshed', () => {
+    const page = openedWithMenu();
+    const before = page.detail();
+    page.refresh();
+    expect(page.detail()).toBe(before);
+    expect(page.detail().querySelector('[role="menu"]')).not.toBeNull();
   });
 
   it('keeps the # link pointing at the trade page, and a click on it opens no drawer', () => {
@@ -832,6 +901,10 @@ describe('Trades — explanations are hints, not titles (v194 A3)', () => {
 
 /* -- v195 Phase 4 and §5.2 -- Trades on sb-page ----------------------------- */
 
+const holdValues = (fixture: ComponentFixture<unknown>) =>
+  fixture.debugElement.queryAll(By.directive(ConfirmDialog))
+    .map((d) => (d.componentInstance as ConfirmDialog).requireHold());
+
 describe('Trades on sb-page (v195 Phase 4, §5.2)', () => {
   function mountPage(): ComponentFixture<Trades> {
     installDialogPolyfill();
@@ -846,6 +919,10 @@ describe('Trades on sb-page (v195 Phase 4, §5.2)', () => {
     const page = el(mountPage());
     expect(page.querySelectorAll('h1')).toHaveLength(1);
     expect(page.querySelector('sb-page h1.title')!.textContent!.trim()).toBe('Trades');
+  });
+
+  it('holds the trade, bulk-clear and force-reset confirms (v254 §2)', () => {
+    expect(holdValues(mountPage())).toEqual([true, true, true]);
   });
 
   it('puts Clear open and Clear history in the header actions, quiet, never solid', () => {

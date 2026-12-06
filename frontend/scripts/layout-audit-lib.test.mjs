@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   CHECKS, FROZEN_CHECKS, MID_TRANSITION_CHECKS, MID_TRANSITION_FRACTION, appPrefix, defaultOutName, freezeAction, midTransitionFindings, routePathOf, runChecks, transitionFrom, DOCK_MIN_WIDTH, DOCK_SELECTORS, FULL_WIDTHS, PROFILE_MENU_MAX_WIDTH, PROFILE_MENU_SELECTORS, RAIL_MIN_WIDTH, ROUTES, THEMES, THEME_KEY, classify, countByCheck, dedupe, formatFinding, dockVerdict, hintVerdict, inScope, isVisuallyHidden,
   parseArgs, pickIds, probeHint, probeHintTwice, profileMenuVerdict, railLabelVerdict, resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
+  OPEN_KINDS, OPEN_PROBES, OPEN_SELECTORS, TARGET_SELECTORS, openVerdict, WIDE_MIN_WIDTH, XL_MIN_WIDTH, FOLDED_LIVE_PX, TOASTS_OFF_CSS,
 } from './layout-audit-lib.mjs';
 
 function hintSteps(overrides = {}) {
@@ -117,8 +118,8 @@ test('ROUTES visits every destination, section and tab once, on the v202 paths o
   assert.deepEqual(ROUTES.filter((route) => route.startsWith('/trades/calendar')), []);
 });
 
-test('CHECKS are the spec six plus vcenter, hint (v194 A2), rail-label (v195 Phase 7), dock (v203) profile-menu (v225) and transition (v253), in order', () => {
-  assert.deepEqual([...CHECKS], ['overflow', 'offscreen', 'clipped', 'tap', 'text', 'baseline', 'vcenter', 'hint', 'rail-label', 'dock', 'profile-menu', 'transition']);
+test('CHECKS are the spec six plus vcenter, hint (v194 A2), rail-label (v195 Phase 7), dock (v203) profile-menu (v225), transition (v253) and open (v254), in order', () => {
+  assert.deepEqual([...CHECKS], ['overflow', 'offscreen', 'clipped', 'tap', 'text', 'baseline', 'vcenter', 'hint', 'rail-label', 'dock', 'profile-menu', 'transition', 'open']);
 });
 
 test('parseArgs: defaults are the local replica at the three widths', () => {
@@ -254,7 +255,7 @@ test('formatFinding names route, width, check, selector, text, detail and repeat
 
 test('countByCheck counts every check, zero included', () => {
   assert.deepEqual(countByCheck([finding(), finding({ check: 'tap' }), finding({ check: 'tap' })]),
-    { overflow: 0, offscreen: 1, clipped: 0, tap: 2, text: 0, baseline: 0, vcenter: 0, hint: 0, 'rail-label': 0, dock: 0, 'profile-menu': 0, transition: 0 });
+    { overflow: 0, offscreen: 1, clipped: 0, tap: 2, text: 0, baseline: 0, vcenter: 0, hint: 0, 'rail-label': 0, dock: 0, 'profile-menu': 0, transition: 0, open: 0 });
 });
 
 test('slug matches browse.mjs file names', () => {
@@ -450,7 +451,8 @@ test('dockVerdict: below 1024px a column, no strip, an unopened or an off-screen
 test('DOCK_MIN_WIDTH docks at 1440 only of the three widths, and every reason names its element', () => {
   assert.equal(DOCK_MIN_WIDTH, 1024);
   assert.deepEqual(FULL_WIDTHS.filter((width) => width >= DOCK_MIN_WIDTH), [1440]);
-  assert.deepEqual(Object.keys(DOCK_SELECTORS).sort(), ['docked-below-1024', 'no-column', 'no-strip', 'overlaps-workspace',
+  assert.deepEqual(Object.keys(DOCK_SELECTORS).sort(), [
+    'docked-below-1024', 'folded-at-xl', 'no-column', 'no-strip', 'not-folded', 'overlaps-workspace',
     'sheet-not-opened', 'sheet-off-screen', 'strip-when-docked']);
   assert.ok(Object.values(DOCK_SELECTORS).every((selector) => selector.length > 0));
 });
@@ -556,4 +558,75 @@ test('validateAllow accepts a transition entry; defaultOutName keeps the runs ap
   assert.equal(defaultOutName('navy', false), 'swingbot-layout-audit-navy');
   assert.equal(defaultOutName('graphite', true), 'swingbot-layout-audit-mid');
   assert.equal(defaultOutName('navy', true), 'swingbot-layout-audit-navy-mid');
+});
+
+// v254: open states, named 44px targets, the folded live column.
+test('parseArgs takes the six v254 widths and the open states, default none', () => {
+  const opts = parseArgs(['--widths', '390,768,1023,1024,1440,1920', '--open', 'detail,dialog']);
+  assert.deepEqual(opts.widths, [390, 768, 1023, 1024, 1440, 1920]);
+  assert.deepEqual(opts.open, ['detail', 'dialog']);
+  assert.deepEqual(parseArgs([]).open, []);
+  assert.deepEqual(parseArgs([]).widths, [...FULL_WIDTHS]);
+  assert.deepEqual(parseArgs(['--open', 'dialog,dialog']).open, ['dialog']);
+  assert.throws(() => parseArgs(['--open', 'drawer']), /bad --open/);
+});
+
+test('OPEN_PROBES open on audited routes, the dialog only on the gallery demo', () => {
+  assert.deepEqual(Object.keys(OPEN_PROBES), [...OPEN_KINDS]);
+  for (const probe of Object.values(OPEN_PROBES).flat()) assert.ok(ROUTES.includes(probe.route) && probe.open.length, probe.route);
+  assert.deepEqual(OPEN_PROBES.dialog.map((p) => p.route), ['/ui']);
+});
+
+test('TARGET_SELECTORS name the hold button, prev/next, close, divider and the sheet grab handle', () => {
+  assert.deepEqual(TARGET_SELECTORS.map((t) => t.name), ['hold', 'cancel', 'step', 'close', 'grab', 'divider']);
+  assert.equal(TARGET_SELECTORS.find((t) => t.name === 'grab').selector, 'sb-drawer .grab');
+  assert.deepEqual(TARGET_SELECTORS.filter((t) => t.always).map((t) => t.name), ['divider']);
+});
+
+const openFacts = (over = {}) => ({ kind: 'detail', width: 390, opened: true, overflowPx: 0, sizes: [], ...over });
+const tgt = (name, width, height, selector = name) => ({ name, selector, width, height });
+
+test('openVerdict: 44px targets pass (half-pixel slack); not opened, sideways scroll, a small touch target fail', () => {
+  assert.deepEqual(openVerdict(openFacts({ sizes: [tgt('close', 43.6, 44), tgt('grab', 390, 44)] })), []);
+  assert.deepEqual(openVerdict(openFacts({ opened: false, kind: 'dialog' })), [{ reason: 'not-opened', selector: OPEN_SELECTORS.dialog }]);
+  assert.deepEqual(openVerdict(openFacts({ overflowPx: 12 })), [{ reason: 'sideways-scroll', selector: 'document' }]);
+  assert.deepEqual(openVerdict(openFacts({ width: 1023, sizes: [tgt('hold', 120, 28, 'sb-confirm-dialog button.confirm')] })),
+    [{ reason: 'hold-under-44', selector: 'sb-confirm-dialog button.confirm' }]);
+});
+
+test('openVerdict: above 1023 only the divider is judged', () => {
+  assert.deepEqual(openVerdict(openFacts({ width: 1440, sizes: [tgt('step', 28, 28), tgt('close', 28, 28)] })), []);
+  assert.deepEqual(openVerdict(openFacts({ width: 1920, sizes: [tgt('divider', 20, 800)] })),
+    [{ reason: 'divider-under-44', selector: 'divider' }]);
+});
+
+test('dockVerdict: a split detail folds the column from 1440 to 1919, never from 1920', () => {
+  const column = (left, right) => ({ left, right, top: 0, bottom: 900 });
+  const base = { width: 1440, workspace: dockBox(94, 1384), strip: false, sheet: null, detailOpen: true, folded: true };
+  assert.deepEqual(dockVerdict({ ...base, column: column(1384, 1440) }), { ok: true, reason: null });
+  assert.deepEqual(dockVerdict({ ...base, workspace: dockBox(94, 1120), column: column(1120, 1440), folded: false }),
+    { ok: false, reason: 'not-folded' });
+  const xl = { ...base, width: 1920, workspace: dockBox(94, 1600), column: column(1600, 1920) };
+  assert.deepEqual(dockVerdict({ ...xl, folded: false }), { ok: true, reason: null });
+  assert.deepEqual(dockVerdict(xl), { ok: false, reason: 'folded-at-xl' });
+  assert.equal(DOCK_SELECTORS['folded-at-xl'], 'aside.live-column.folded');
+  assert.deepEqual([WIDE_MIN_WIDTH, XL_MIN_WIDTH, FOLDED_LIVE_PX], [1440, 1920, 56]);
+});
+
+test('the audit page code probes open states and measures the fold', () => {
+  const src = readFileSync(join(HERE, 'layout-audit.mjs'), 'utf8');
+  for (const name of ['OPEN_PROBES', 'openVerdict', 'TARGET_SELECTORS', 'detailOpen', 'folded']) assert.match(src, new RegExp(name));
+});
+
+test('only the dock check runs with the transient toasts hidden, and they come back after it', () => {
+  assert.equal(TOASTS_OFF_CSS, 'sb-toast-host { display: none !important; }');
+  const src = readFileSync(join(HERE, 'layout-audit.mjs'), 'utf8');
+  const frozen = src.slice(src.indexOf('async function auditFrozen'), src.indexOf('async function auditMid'));
+  const at = (text) => {
+    assert.ok(frozen.includes(text), text);
+    return frozen.indexOf(text);
+  };
+  const order = ['await screenshot(', 'await auditHints(', 'await auditRailLabels(', 'addStyleTag({ content: TOASTS_OFF_CSS })',
+    'await auditDock(', 'el.remove()', 'await auditProfileMenu(', 'await auditOpen('].map(at);
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
 });

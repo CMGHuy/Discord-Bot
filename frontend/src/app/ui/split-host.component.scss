@@ -1,0 +1,48 @@
+@use 'sb' as *;
+
+:host { display: block; min-width: 0; }
+.list { min-width: 0; }
+
+/* v254 §1.2: from 1440 the detail sits beside the list; --split-list is the list's percent. */
+:host(.split.open) { display: flex; align-items: flex-start; }
+:host(.split.open) .list { flex: 0 0 calc(var(--split-list) * 1%); }
+
+.pane {
+  position: sticky;
+  top: var(--topbar-h);
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  max-height: calc(100dvh - var(--topbar-h));
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+}
+/* The same header as sb-drawer's, so a detail reads the same in both forms. */
+.pane header {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-10);
+  padding: var(--space-10) var(--panel-pad);
+  border-bottom: 1px solid var(--border);
+}
+.pane h2 { font-family: var(--font-sans); font-size: var(--text-subhead); font-weight: 600; letter-spacing: normal; }
+.stepper { display: inline-flex; margin-left: auto; }
+.step,
+.close {
+  min-width: var(--control-h);
+  min-height: var(--control-h);
+  padding: 0 var(--space-6);
+  background: none;
+  border: 0;
+  color: var(--text-muted);
+  line-height: 1;
+  cursor: pointer;
+}
+.step:hover:not(:disabled),
+.close:hover { color: var(--text); }
+.step:disabled { opacity: 0.4; cursor: default; }
+.pane-body { flex: 1 1 auto; min-height: 0; padding: var(--panel-pad); overflow-y: auto; }
+.vanished { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-10); color: var(--text-muted); }

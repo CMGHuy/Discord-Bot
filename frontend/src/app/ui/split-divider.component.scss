@@ -1,0 +1,25 @@
+@use 'sb' as *;
+
+/* 44px hit area taking no width (overlaps each pane by 22px); fine pointer only, so not --hit-min. */
+:host {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  align-self: stretch;
+  width: 44px;
+  margin-inline: -22px;
+  cursor: col-resize;
+  touch-action: none;
+}
+:host::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: transparent;
+  @include transition(background-color);
+}
+:host(:hover)::after,
+:host(:focus-visible)::after { background: var(--accent); }

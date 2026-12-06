@@ -93,6 +93,13 @@ export class AttentionService {
   readonly politeMessage: Signal<string> = this.polite.asReadonly();
   readonly assertiveMessage: Signal<string> = this.assertive.asReadonly();
   private clearTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly listeners = new Set<(cue: AttentionCue) => void>();
+
+  /** v254 §4: called once per cue, when announce() speaks it. Returns the unsubscribe. */
+  onEvent(listener: (cue: AttentionCue) => void): () => void {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  }
 
   setOffscreen(key: string, el: Element | null): void {
     const map = this.away();
@@ -123,6 +130,7 @@ export class AttentionService {
       this.polite.set('');
       this.assertive.set('');
     }, ANNOUNCE_CLEAR_MS);
+    for (const listener of [...this.listeners]) listener(cue);
   }
 
   private waitingIn(scope: Element): Element[] {

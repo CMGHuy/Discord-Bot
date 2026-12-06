@@ -14,6 +14,7 @@ import { ColumnDef, EmptyState, PhoneTap } from '../../ui/data-table/data-table.
 import { STATUS_ICON } from '../../ui/icon';
 import { Tab, TabBar } from '../../ui/layout';
 import { Async, asyncInputs } from '../../ui/async';
+import { SelectionModel } from '../../ui/selection';
 import { tablePerPage } from '../../ui/table-per-page';
 import { perPageForApi } from '../../ui/table-prefs';
 import { TimeWindow } from './panels/equity-range.model';
@@ -83,6 +84,7 @@ const EMPTY_STATES: Record<string, EmptyState> = {
         [pinned]="pinned()"
         [rowKey]="rowKey()"
         [phoneTap]="phoneTap()"
+        [selection]="selection()"
         [rowAttention]="cueFor"
         [emptyState]="emptyState()"
         [pagination]="otherTab() ? null : trades.pagination()"
@@ -122,6 +124,9 @@ export class PositionsTable {
    *  opens its own trade drawer on every device, so the table's generic
    *  drawer must not open a second one. */
   readonly phoneTap = input<PhoneTap>('drawer');
+  /** The page's selection (v254 §1.2): the table's grid keyboard moves it,
+   *  and the page's split host shows the selected trade. */
+  readonly selection = input<SelectionModel | null>(null);
   /** Rows per page: saved per device class, 10 on desktop and 5 on tablet
    *  and phone (v167). "All" is sent as the API's cap. */
   private readonly perPageState = tablePerPage('dashboard-positions');
@@ -139,7 +144,7 @@ export class PositionsTable {
     return JSON.stringify([this.active(), this.closedScope(tab?.scoped ?? false)]);
   });
 
-  protected readonly rows = computed(() => this.trades.rows());
+  readonly rows = computed(() => this.trades.rows());
   /** The rows on hand answer another tab's query: a refetch keeps old rows on
    *  screen, which on a tab switch would show the previous tab's trades
    *  under the new tab's name until the response lands. */

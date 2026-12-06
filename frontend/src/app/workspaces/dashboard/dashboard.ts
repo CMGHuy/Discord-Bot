@@ -6,11 +6,13 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
   signal,
   untracked,
   viewChild,
 } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, NavigationStart, Router } from '@angular/router';
+import { isBackgroundRefresh } from '../../routing/route-loading.service';
 import { CLOCK } from '../../ui/clock';
 import { Viewport, ViewportService } from '../../ui/breakpoints';
 
@@ -77,10 +79,12 @@ import { RowActions } from './row-actions';
 import { SessionStore } from '../../stores/session.store';
 import { IfAdminDirective } from '../../auth/if-admin.directive';
 import { Location } from '@angular/common';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { ActivityEvent, deriveActivity } from './panels/activity';
-import { TradeDrawer } from './trade-drawer';
+import { TradeDrawer, TradeDrawerHeader } from './trade-drawer';
+import { SelectionModel } from '../../ui/selection';
+import { SplitDetail, SplitHeader, SplitHost } from '../../ui/split-host';
 import { PANEL_HELP } from './panels/panel-help';
 import { TradingPerformance } from './panels/trading-performance';
 import { RecentActivity } from './panels/recent-activity';
@@ -184,7 +188,7 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
     Magnitude, Panel, PositionsTable, RowActions, IfAdminDirective, ConfirmDialog,
     StatusCell, PlanCell, ConfidenceCell, Async, Button, Flash,
     Hint, MarketValue, MarketRefresh, MarketChip, AttentionCount, PlanLifecycleDiagram, RowLink, Icon, TradingPerformance,
-    RecentActivity, MarketMovers, TradeDrawer, Page, LegName,
+    RecentActivity, MarketMovers, TradeDrawer, TradeDrawerHeader, SplitHost, SplitDetail, SplitHeader, Page, LegName,
   ],
   // TradesStore, not DashboardStore -- that one is provided at the route
   // level (dashboard.routes.ts). This instance is this page's own, for the
@@ -308,62 +312,76 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
     </div>
     </sb-async>
 
-    <sb-panel #positionsPanel page-primary class="positions-panel" heading="Open positions" [flush]="true" [description]="positionsAbout" [descriptionHint]="false">
-      <!-- The lifecycle and sizing context share one help trigger. The
-           per-trade sizing mode belongs on the detail view, where its source
-           data is available. -->
-      <!-- v201: Refresh asks the refresher for the live rows' prices. -->
-      <!-- v253 §2: MARKET CLOSED once instead of dimming rows; N new ↓ while cued rows wait off screen. -->
-      <sb-market-chip panel-actions />
-      @if (positionsScope(); as scope) {
-        <sb-attention-count panel-actions [scope]="scope" />
-      }
-      <sb-market-refresh *sbIfAdmin panel-actions [symbols]="liveSymbols()" />
-      <sb-hint panel-actions class="lifecycle-hint" [xl]="true" align="left"
-               label="About open positions">
-        <span class="hint-heading">Plan lifecycle</span>
-        <span class="hint-copy">
-          <strong>What appears here:</strong> Only trades that meet <em>every</em>
-          configured requirement (min reward, stop distance, risk:reward, min
-          strategies confirmed, min confidence) are logged as paper trades.
-          PENDING → ACTIVE → PARTIAL → CLOSED shows a plan from entry through
-          its first and final exits.
-        </span>
-        <sb-plan-lifecycle-diagram />
-        <span class="hint-heading">Columns</span>
-        <span class="hint-copy">
-          <strong>P&amp;L:</strong> live P&L, then projected P&L at target and at stop.
-          <strong>Expected R:</strong> projected R if price reaches target.
-        </span>
-        <span class="hint-heading">Sizing</span>
-        @if (premiumExplanation(); as explanation) {
-          <span class="hint-copy">{{ explanation }}</span>
+    <sb-split-host page-primary class="positions-split" pageKey="dashboard" [selection]="selection"
+                   [heading]="drawerTrade()?.ticker ?? 'Trade'" (closed)="closeTrade()">
+      <sb-panel #positionsPanel split-list class="positions-panel" heading="Open positions" [flush]="true" [description]="positionsAbout" [descriptionHint]="false">
+        <!-- The lifecycle and sizing context share one help trigger. The
+             per-trade sizing mode belongs on the detail view, where its source
+             data is available. -->
+        <!-- v201: Refresh asks the refresher for the live rows' prices. -->
+        <!-- v253 §2: MARKET CLOSED once instead of dimming rows; N new ↓ while cued rows wait off screen. -->
+        <sb-market-chip panel-actions />
+        @if (positionsScope(); as scope) {
+          <sb-attention-count panel-actions [scope]="scope" />
         }
-        <span class="hint-copy">
-          Share counts are snapshotted when a position opens. A trade logged
-          before that snapshot existed shows an estimate instead, and a position
-          opened under a different sizing mode will not match the premium note
-          above.
-        </span>
-      </sb-hint>
+        <sb-market-refresh *sbIfAdmin panel-actions [symbols]="liveSymbols()" />
+        <sb-hint panel-actions class="lifecycle-hint" [xl]="true" align="left"
+                 label="About open positions">
+          <span class="hint-heading">Plan lifecycle</span>
+          <span class="hint-copy">
+            <strong>What appears here:</strong> Only trades that meet <em>every</em>
+            configured requirement (min reward, stop distance, risk:reward, min
+            strategies confirmed, min confidence) are logged as paper trades.
+            PENDING → ACTIVE → PARTIAL → CLOSED shows a plan from entry through
+            its first and final exits.
+          </span>
+          <sb-plan-lifecycle-diagram />
+          <span class="hint-heading">Columns</span>
+          <span class="hint-copy">
+            <strong>P&amp;L:</strong> live P&L, then projected P&L at target and at stop.
+            <strong>Expected R:</strong> projected R if price reaches target.
+          </span>
+          <span class="hint-heading">Sizing</span>
+          @if (premiumExplanation(); as explanation) {
+            <span class="hint-copy">{{ explanation }}</span>
+          }
+          <span class="hint-copy">
+            Share counts are snapshotted when a position opens. A trade logged
+            before that snapshot existed shows an estimate instead, and a position
+            opened under a different sizing mode will not match the premium note
+            above.
+          </span>
+        </sb-hint>
 
-      <!-- v85 D11: one table, five lifecycle tabs, replacing the four
-           stacked groups. Only the active tab fetches -- see
-           positions-table.ts's own docstring for why that is strictly less
-           work for the same answer. -->
-      <sb-positions-table
-        [counts]="lifecycleCounts()"
-        [today]="true"
-        [columns]="columns()"
-        [visibleFor]="columnsForTab"
-        [pinned]="pinned"
-        [rowKey]="rowKey"
-        phoneTap="emit"
-        (rowActivate)="openTrade($event)"
-        (reorder)="onReorder($event)"
-      >
-      </sb-positions-table>
-    </sb-panel>
+        <!-- v85 D11: one table, five lifecycle tabs, replacing the four
+             stacked groups. Only the active tab fetches -- see
+             positions-table.ts's own docstring for why that is strictly less
+             work for the same answer. -->
+        <sb-positions-table
+          [counts]="lifecycleCounts()"
+          [today]="true"
+          [columns]="columns()"
+          [visibleFor]="columnsForTab"
+          [pinned]="pinned"
+          [rowKey]="rowKey"
+          phoneTap="emit"
+          [selection]="selection"
+          (rowActivate)="openTrade($event)"
+          (reorder)="onReorder($event)"
+        >
+        </sb-positions-table>
+      </sb-panel>
+      <!-- v254 §1.3: sheet, drawer to 1439px, split pane from 1440; the open trade lives in ?trade=. -->
+      <ng-template sbSplitHeader>
+        @if (drawerTrade(); as trade) { <sb-trade-drawer-header [row]="trade" /> }
+      </ng-template>
+      <ng-template sbSplitDetail>
+        <!-- One drawer per row key: an open actions menu never carries to another trade; a reload keeps it. -->
+        @if (drawerTrade(); as trade) {
+          @for (item of [trade]; track rowKey(item)) { <sb-trade-drawer [row]="item" (actionDone)="onTradeAction()" /> }
+        }
+      </ng-template>
+    </sb-split-host>
 
     <sb-async page-secondary class="activity-async" [loading]="activityAsync().loading" [error]="activityAsync().error" [empty]="false"
               emptyReason="measured-zero" emptyTitle="Recent activity"
@@ -381,18 +399,13 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
     <sb-confirm-dialog
       [open]="confirmCloseAll() !== null"
       [title]="closeAllTitle()"
+      [requireHold]="true"
       [consequence]="closeAllConsequence()"
       [confirmLabel]="closeAllConfirmLabel()"
       (confirmed)="closeAll()"
       (cancelled)="confirmCloseAll.set(null)"
     />
 
-    <!-- v179 §3.2: one trade in a drawer on every device (a side panel on
-         desktop, a bottom sheet on a phone). Mounted only while a trade is
-         open; the open trade lives in ?trade= (see openTrade). -->
-    @if (drawerTrade(); as trade) {
-      <sb-trade-drawer [row]="trade" (closed)="closeTrade()" (actionDone)="onTradeAction()" />
-    }
     </sb-page>
 
     <!-- v248 § 1f: NOW reads as on Trades -- the shared sb-position-price. -->
@@ -623,10 +636,6 @@ export class Dashboard {
     { initialValue: null },
   );
 
-  /** The trade in the drawer, held here because a position row comes from
-   *  sb-positions-table's own TradesStore, which this page cannot read
-   *  (spec §3.2 "Row source"); an activity row comes from `recent`. */
-  protected readonly drawerTrade = signal<TradeRow | null>(null);
   /** Opened from a link (reload, shared URL, Forward): there is no entry of
    *  ours for × to go back over, so × replaces the URL instead. */
   private coldOpen = false;
@@ -655,6 +664,30 @@ export class Dashboard {
     // fetch has to be wider than the feed.
     this.recent.setQuery({ sort: '-opened_at', page: 1, per_page: 20 });
     reloadOnTradeEvents(this.recent);
+    this.reselectOnSameUrlNavigation();
+  }
+
+  /** A toast or link to the URL already shown changes no parameter, so the
+   *  effect above stays quiet: after stepping away, show the linked trade
+   *  again. A data reload keeps the stepped one, and so does the background
+   *  refresh after a mutation, although it navigates to the same URL. */
+  private reselectOnSameUrlNavigation(): void {
+    let sameUrl = false;
+    this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
+      if (event instanceof NavigationStart) sameUrl = this.revisits(event.url);
+      else if (event instanceof NavigationEnd && sameUrl) this.reselectLinked();
+    });
+  }
+
+  /** Whether a starting navigation is someone asking for the URL on screen again. */
+  private revisits(url: string): boolean {
+    return url === this.router.url && !isBackgroundRefresh(this.router.currentNavigation()?.extras.info);
+  }
+
+  private reselectLinked(): void {
+    const row = this.opened();
+    if (row === null || row.id !== this.tradeParam()) return;
+    if (this.selection.selected() !== this.rowKey(row)) this.show(row);
   }
 
   /** Zero open positions is a RESULT (the scan found nothing qualifying in
@@ -675,6 +708,37 @@ export class Dashboard {
    *  is not unique and the table's trackBy would collapse the two rows into
    *  one. Same key Trades and the ticker detail use. */
   protected readonly rowKey = (row: TradeRow) => `${row.id}:${row.leg_index}`;
+
+  /* -- v254 §1: the open trade. A position row comes from sb-positions-table's
+     own TradesStore, an activity or linked row from `recent`, so the page
+     remembers the row it opened. -- */
+
+  private readonly positionsTable = viewChild(PositionsTable);
+  private readonly positionRows = computed(() => this.positionsTable()?.rows() ?? []);
+  private readonly positionKeys = computed(() => this.positionRows().map(this.rowKey));
+  /** The row this page opened (a position row, an activity row or a link's). */
+  private readonly opened = signal<TradeRow | null>(null);
+  private readonly openedKey = computed(() => { const row = this.opened(); return row ? this.rowKey(row) : null; });
+  /** The opened row has been in the positions table: leaving it is "no longer in the list" (v254 §1.4). */
+  private readonly listed = linkedSignal<{ key: string | null; keys: readonly string[] }, boolean>({
+    source: () => ({ key: this.openedKey(), keys: this.positionKeys() }),
+    computation: ({ key, keys }, previous) =>
+      key !== null && (keys.includes(key) || (previous?.source.key === key && previous.value)),
+  });
+  /** Row keys: the positions tab, plus the opened row when it came from elsewhere. */
+  protected readonly selection = new SelectionModel(computed(() => {
+    const keys = this.positionKeys();
+    const key = this.openedKey();
+    const listed = this.listed();   // read on every pass, so it sees the row while it is in the table
+    return key === null || listed || keys.includes(key) ? keys : [...keys, key];
+  }));
+  protected readonly drawerTrade = computed<TradeRow | null>(() => {
+    const key = this.selection.selected();
+    if (key === null) return null;
+    const opened = this.opened();
+    return this.positionRows().find((row) => this.rowKey(row) === key)
+      ?? (opened !== null && this.rowKey(opened) === key ? opened : null);
+  });
 
   /** The lifecycle strip's counts, reshaped for the tab labels. The strip
    *  itself is gone (R4-07) -- these numbers moved onto the tabs. Today's
@@ -999,15 +1063,28 @@ export class Dashboard {
   protected expectedR = expectedR;
 
   /** A position or activity row: show it at once, then push ?trade= so Back
-   *  closes it and the link can be shared. Pushed, never replaceUrl (spec
-   *  §3.2). The ticker cell's anchor still goes to the full page. */
+   *  closes it and the link can be shared (spec §3.2). The split pane leaves
+   *  the list clickable, so a further row replaces that entry: × still goes
+   *  back to the list. The ticker cell's anchor goes to the full page. */
   protected openTrade(row: TradeRow): void {
-    this.coldOpen = false;
+    const replaceUrl = this.tradeParam() !== null;
+    if (!replaceUrl) this.coldOpen = false;
     this.pendingId = row.id;
-    this.drawerTrade.set(row);
+    this.show(row);
     void this.router
-      .navigate([], { relativeTo: this.route, queryParams: { [TRADE_PARAM]: row.id }, queryParamsHandling: 'merge' })
+      .navigate([], { relativeTo: this.route, queryParams: { [TRADE_PARAM]: row.id }, queryParamsHandling: 'merge', replaceUrl })
       .finally(() => { this.pendingId = null; });
+  }
+
+  private show(row: TradeRow): void {
+    this.opened.set(row);
+    this.selection.select(this.rowKey(row));
+  }
+
+  /** A page-made clear: the split host reports no close for it. */
+  private clearTrade(): void {
+    this.selection.clear();
+    this.opened.set(null);
   }
 
   /** Activity events derive from `recent`'s rows, so the row is there; the
@@ -1022,7 +1099,7 @@ export class Dashboard {
    *  After Back the parameter is already gone: nothing to undo. */
   protected closeTrade(): void {
     const cold = this.coldOpen;
-    this.drawerTrade.set(null);
+    this.clearTrade();
     this.coldOpen = false;
     if (this.tradeParam() === null) return;
     if (!cold) {
@@ -1043,19 +1120,21 @@ export class Dashboard {
   }
 
   /** URL → drawer. Back (no id) closes; a new id from a link opens the row
-   *  once the activity rows have answered, or redirects with replaceUrl. */
+   *  once the activity rows have answered, or redirects with replaceUrl.
+   *  The URL is compared with the opened row, not the shown one: stepping
+   *  leaves it alone, and a keyboard selection has no ?trade= at all. */
   private syncTrade(id: string | null, settled: boolean): void {
     if (id === null) {
-      if (this.pendingId === null) this.drawerTrade.set(null);
+      if (this.pendingId === null && this.opened() !== null) this.clearTrade();
       return;
     }
-    if (this.drawerTrade()?.id === id || !settled) return;
+    if (this.opened()?.id === id || !settled) return;
     const row = findTrade(this.recent.rows(), id);
     if (row === null) {
       void this.router.navigate(['/trades', id], { replaceUrl: true });
       return;
     }
     this.coldOpen = true;
-    this.drawerTrade.set(row);
+    this.show(row);
   }
 }

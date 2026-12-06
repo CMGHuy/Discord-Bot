@@ -5,6 +5,7 @@ import { filter, map } from 'rxjs';
 
 import { PreferencesStore } from '../../stores/preferences.store';
 import { ViewportService } from '../../ui/breakpoints';
+import { SplitLayoutService } from '../../ui/split-layout.service';
 import { destinationFor } from '../nav';
 import { dockDefaultOpen, readDockOpen, writeDockOpen } from './live-state';
 
@@ -31,6 +32,7 @@ export class DockState {
     { initialValue: this.router.url },
   );
   private readonly sheet = signal(false);
+  private readonly split = inject(SplitLayoutService);
 
   readonly destination = computed(() => destinationFor(this.url()));
   readonly docked = computed(() => !this.viewport.isNarrow());
@@ -41,6 +43,15 @@ export class DockState {
     return readDockOpen(this.preferences.values(), destination, fallback);
   });
   readonly sheetOpen = this.sheet.asReadonly();
+  /**
+   * v254 §1.2: at 1440–1919 an open split detail folds the docked column to
+   * its 56px strip. Read in this order: the short-circuit leaves the
+   * viewport unread until a detail claims the fold. Never touches the
+   * per-page open preference.
+   */
+  readonly folded = computed(() => this.docked() && this.split.foldLive() && this.viewport.viewport() === 'lg');
+  /** The folded column opened as an overlay sheet from the right (the strip's tap). */
+  readonly foldSheetOpen = signal(false);
 
   constructor() {
     // Close on leaving the page, not on every NavigationEnd: RouteRefreshService
@@ -58,6 +69,10 @@ export class DockState {
     effect(() => {
       if (this.docked()) untracked(() => this.sheet.set(false));
     });
+    // Closing the detail restores the column (§1.2), so its sheet goes too.
+    effect(() => {
+      if (!this.folded()) untracked(() => this.foldSheetOpen.set(false));
+    });
   }
 
   /** Flips the current destination's choice; off the nav model it writes nothing. */
@@ -68,10 +83,15 @@ export class DockState {
     this.preferences.update((prefs) => writeDockOpen(prefs, destination, next));
   }
 
-  /** What an alarm or a strip tap asks for: the docked dock open, or the sheet. */
+  /** What an alarm or a strip tap asks for: the docked dock open, the
+   *  folded column's sheet, or the narrow sheet. */
   reveal(): void {
     if (!this.docked()) {
       this.openSheet();
+      return;
+    }
+    if (this.folded()) {
+      this.foldSheetOpen.set(true);
       return;
     }
     if (!this.open()) this.toggle();
@@ -83,5 +103,6 @@ export class DockState {
 
   closeSheet(): void {
     this.sheet.set(false);
+    this.foldSheetOpen.set(false);
   }
 }

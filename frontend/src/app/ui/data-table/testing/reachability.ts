@@ -1,6 +1,7 @@
-import { Provider, signal } from '@angular/core';
+import { Provider } from '@angular/core';
 
-import { Viewport, ViewportService } from '../../breakpoints';
+import { ViewportService } from '../../breakpoints';
+import { viewportStub } from '../../testing/viewport-stub';
 
 /**
  * Column reachability on a phone, read off the DOM -- spec v179 §7.5.
@@ -37,10 +38,11 @@ export function openRowDrawer(root: HTMLElement, index = 0): void {
 
 /** A `ViewportService` that reads as a phone. jsdom never matches a media
  *  query, and a workspace spec cannot reach `sb-data-table`'s `cardsAt`;
- *  the app reads the service only through these three signals. */
+ *  the app reads the service only through these signals. It is also a coarse
+ *  pointer. */
 export function phoneViewport(): Provider {
   return {
     provide: ViewportService,
-    useValue: { viewport: signal<Viewport>('xs'), isPhone: signal(true), isNarrow: signal(true) },
+    useValue: viewportStub('xs'),
   };
 }

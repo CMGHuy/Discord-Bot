@@ -13,6 +13,7 @@ import { PreferencesStore } from '../../stores/preferences.store';
 import { TradesStore } from '../../stores/trades.store';
 import { REFUSED, RESET } from '../../stores/trades-clear.fixture';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
+import { confirmTwoStep } from '../../ui/testing/confirm';
 import { FORCE_RESET_CONSEQUENCE, Trades } from './trades';
 import { Role } from '../../api/models';
 import { SessionStore } from '../../stores/session.store';
@@ -87,9 +88,7 @@ describe('Trades bulk-clear replies (v189)', () => {
     expect(FORCE_RESET_CONSEQUENCE).toContain('The kill switch stays on');
     backend.expectNone((r) => r.url === HISTORY_URL);
 
-    const buttons = forceDialog().querySelectorAll('button');
-    (buttons[buttons.length - 1] as HTMLButtonElement).click();
-    fixture.detectChanges();
+    confirmTwoStep(forceDialog(), fixture);
     const req = backend.expectOne((r) => r.method === 'POST' && r.url === HISTORY_URL);
     expect(req.request.body).toEqual({ force: true });
     req.flush({ ...RESET, kill_switch: true });

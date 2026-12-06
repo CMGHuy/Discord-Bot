@@ -1,4 +1,5 @@
 """scripts/dev/ui_screenshot_diff.py: spec v252 §1.6, the per-region no-pixel proof."""
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -365,3 +366,34 @@ def test_compare_cannot_run_on_a_missing_or_partial_label(tmp_path, monkeypatch,
     (tmp_path / "empty").mkdir()
     assert sh.main(["compare", "--before", before, "--after", after]) == 2
     assert "cannot compare" in capsys.readouterr().out
+
+
+SIX = (390, 768, 1023, 1024, 1440, 1920)
+
+
+def test_shot_matrix_takes_other_widths_and_keeps_the_default():
+    plan = sh.load_plan()
+    base = [s for s in sh.shot_matrix(plan, SIX) if s.state is None and s.variant == "base"]
+    assert {s.width for s in base} == set(SIX)
+    assert len(base) == len(plan["routes"]) * len(SIX) * len(sh.THEMES)
+    assert sh.shot_matrix(plan) == sh.shot_matrix(plan, sh.SHOT_WIDTHS)
+
+
+def test_parse_widths():
+    assert sh.parse_widths("390,1920") == (390, 1920)
+    for bad in ("390,abc", "100,390", "390,390", ""):
+        with pytest.raises(argparse.ArgumentTypeError):
+            sh.parse_widths(bad)
+
+
+def test_capture_passes_widths(monkeypatch):
+    seen = []
+
+    def fake(label, base, record, only, widths=sh.SHOT_WIDTHS):
+        seen.append(widths)
+        return 0
+
+    monkeypatch.setattr(sh, "capture", fake)
+    assert sh.main(["capture", "--label", "x", "--replay-har", "--widths", ",".join(map(str, SIX))]) == 0
+    sh.main(["capture", "--label", "x", "--replay-har"])
+    assert seen == [SIX, sh.SHOT_WIDTHS]

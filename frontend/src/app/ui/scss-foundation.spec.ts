@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 
 import { BREAKPOINTS } from './breakpoints';
+import { allStyleSources, stripComments } from './testing/all-sources';
 import { compileScss, compileScssFile } from './testing/compile-scss';
 
 /** v252 §1.1 and §1.3: the Sass build, the partials and every mixin's CSS output, pinned. */
@@ -67,6 +68,9 @@ describe('v252 §1.3: _breakpoints.scss mirrors BREAKPOINTS', () => {
     ['tablet-landscape', '(min-width: 640px) and (orientation: landscape)'],
     ['earnings-narrow', '(max-width: 720px)'],
     ['tape-narrow', '(max-width: 640px)'],
+    ['fine-pointer', '(pointer: fine)'],
+    ['coarse-pointer', '(pointer: coarse)'],
+    ['reduced-transparency', '(prefers-reduced-transparency: reduce)'],
   ];
   it.each(QUERIES)('@include %s is @media %s', (mixin, query) => {
     expect(withSb(`a { @include ${mixin} { color: red; } }`)).toBe(`@media ${query} { a { color: red; } }`);
@@ -122,5 +126,26 @@ describe('v252 D1/D2: the partials stay token-free and colour-function-free', ()
 
   it('compileScssFile compiles a file under src/', () => {
     expect(flat(compileScssFile('styles/_mixins.scss'))).toBe('');
+  });
+});
+
+describe('v254 §3: the overlay queries are named once', () => {
+  it('@include supports-backdrop-blur is @supports (backdrop-filter: blur(1px))', () => {
+    expect(withSb('a { @include supports-backdrop-blur { color: red; } }'))
+      .toBe('@supports (backdrop-filter: blur(1px)) { a { color: red; } }');
+  });
+
+  it('nests: a fine pointer that supports the blur', () => {
+    expect(withSb('a { @include fine-pointer { @include supports-backdrop-blur { color: red; } } }'))
+      .toBe('@media (pointer: fine) { @supports (backdrop-filter: blur(1px)) { a { color: red; } } }');
+  });
+
+  it('writes a bare pointer query, the transparency query and the backdrop-filter test only in the two partials', () => {
+    const RAW = /@media\s*\(pointer:\s*(?:fine|coarse)\)\s*\{|prefers-reduced-transparency|@supports\s*\(\s*backdrop-filter/;
+    const HOMES = ['styles/_breakpoints.scss', 'styles/_mixins.scss'];
+    const offenders = allStyleSources()
+      .filter(({ name, source }) => !HOMES.includes(name) && RAW.test(stripComments(source)))
+      .map(({ name }) => name);
+    expect(offenders).toEqual([]);
   });
 });

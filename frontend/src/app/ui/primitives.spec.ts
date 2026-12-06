@@ -21,11 +21,11 @@ const markupSites = () => callSites().filter((site) => !site.name.endsWith('.scs
  * exceptions are normal.
  */
 const RAW_BUTTON_ALLOWLIST = new Map<string, string>([
-  // The whole toast IS the dismiss control -- a full-bleed surface with its
-  // own kind-coloured background, not a button sitting inside a toast. Giving
-  // it a variant would mean a variant used exactly once, which is a worse
-  // answer than one justified exception.
-  ['shell/toast-host.ts', 'class="toast elev-overlay"'],
+  // The toast is a div holding three raw buttons: the body (a full-bleed
+  // icon, label and message surface that opens the target), the dismiss cross
+  // and the "+N more" strip under the stack. Each is a surface or a strip with
+  // its own geometry, not an sb-button variant.
+  ['shell/toast-host.ts', 'class="toast'],
   // The whole activity row IS the drawer trigger (v179 §6a.4) -- icon, arrow,
   // ticker, detail and time laid out inside one native button, so the row
   // gets keyboard activation and focus for free. sb-button's variants style a
@@ -46,6 +46,8 @@ const RAW_BUTTON_ALLOWLIST = new Map<string, string>([
   ['shell/alarm-chip.ts', 'class="alarm-chip sb-hit"'],
   ['shell/live/live-edge-tab.ts', 'class="edge-tab sb-hit"'],
   ['shell/live/live-strip.ts', 'class="live-strip sb-hit"'],
+  // v254: the folded live column is one full-height 56px strip of icons and counts.
+  ['shell/live/live-fold-strip.ts', 'class="fold-strip sb-hit"'],
   // v227: the voice chip is a top-bar chip like the alarm chip -- speaker glyph
   // + state word, padded to 44px by .sb-hit, aria-label naming its action.
   ['shell/voice-chip.ts', 'class="voice-chip sb-hit"'],
