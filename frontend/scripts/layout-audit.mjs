@@ -41,6 +41,14 @@
  * pauses the ::view-transition-* animations at MID_TRANSITION_FRACTION of their end time, re-measures
  * overflow and offscreen only, writes <slug>@<width>[-navy]-mid.png viewport shots, never prunes, and
  * judges only allow-list entries for its three checks.
+ * Under --mid-transition the run also holds three in-page motions per width, after the routes
+ * (layout-audit-lib MID_MOTION_CASES, spec v256 Tests): a page enter (in-app navigation to
+ * /insights/analytics, holding sb-enter-up), a tab slide (the Attribution tab on /insights/analytics,
+ * holding sb-slide-from-right) and a row insert (Add row in the /ui gallery demo, holding sb-row-in).
+ * Each named animation is swapped for a paused copy at MID_TRANSITION_FRACTION of its end time, so a
+ * class that comes off meanwhile cannot end it; overflow and offscreen are re-measured, a viewport shot
+ * <case>@<width>[-navy]-motion.png is written, and a case whose animation never started reports
+ * `transition`.
  * A finding the allow-list names (with a reason and a date) passes; anything
  * else makes the exit code 1. Entries nothing matches any more print as STALE;
  * --prune removes them (only on a run at 390, 768 and 1440).
@@ -73,6 +81,7 @@ import {
   OPEN_PROBES, OPEN_SELECTORS, TARGET_SELECTORS, TOASTS_OFF_CSS, openVerdict,
   appPrefix, classify, countByCheck, dedupe, defaultOutName, freezeAction, midTransitionFindings, runChecks, transitionFrom, dockVerdict, formatFinding, hintVerdict, inScope, isVisuallyHidden, parseArgs, pickIds, probeHintTwice, profileMenuVerdict, railLabelVerdict,
   resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
+  MID_MOTION_CASES, motionCaseShot, motionMidFindings, routePathOf,
 } from './layout-audit-lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -708,6 +717,36 @@ function navigateInApp(target) {
   dispatchEvent(new PopStateEvent('popstate', { state: null }));
 }
 
+/** Mid-transition run, v256 cases: wait up to `frames` frames for the CSS animations named in `names`,
+ *  then swap each for a paused script copy at `fraction` of its end time. A CSS animation is cancelled
+ *  when its rule stops matching (data-route-enter after 750ms, .row-enter at animationend), paused or
+ *  not; a script copy is not. Returns how many were held. */
+async function holdCssAnimations({ names, fraction, frames }) {
+  const named = () => document.getAnimations().filter((animation) => names.includes(animation.animationName));
+  let found = named();
+  for (let i = 0; i < frames && found.length === 0; i += 1) {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    found = named();
+  }
+  window.__sbAuditHeld = found.map((css) => {
+    const { effect } = css;
+    const end = effect.getComputedTiming().endTime;
+    const pseudo = effect.pseudoElement ? { pseudoElement: effect.pseudoElement } : {};
+    const held = effect.target.animate(effect.getKeyframes(), { ...effect.getTiming(), ...pseudo });
+    held.pause();
+    held.currentTime = Number.isFinite(end) ? end * fraction : 0;
+    css.cancel();
+    return held;
+  });
+  return found.length;
+}
+
+/** Ends every held copy: the elements show their end state and the next case starts clean. */
+function releaseCssAnimations() {
+  for (const held of window.__sbAuditHeld ?? []) held.cancel();
+  window.__sbAuditHeld = [];
+}
+
 /** The first visit of a width: the page must have come up in the requested theme. */
 async function checkTheme(page, opts, width) {
   const applied = await page.evaluate(() => document.documentElement.dataset.theme ?? null);
@@ -754,6 +793,62 @@ async function auditMid(page, route, width, opts, limits) {
   return midTransitionFindings(raw, paused);
 }
 
+/** How long a v256 case waits for its animations to start: about one second of frames. */
+const MOTION_WAIT_FRAMES = 60;
+
+/** Holds every CSS animation named in `names` at `fraction` of its end time; resolves to how many. */
+function pauseCssAnimations(page, names, fraction) {
+  return page.evaluate(holdCssAnimations, { names: [...names], fraction, frames: MOTION_WAIT_FRAMES });
+}
+
+async function gotoReady(page, url, label) {
+  await page.goto(url, { waitUntil: 'load' });
+  await page.waitForFunction(ready, null, { timeout: 30_000 })
+    .catch(() => console.error(`still loading after 30s: ${label}`));
+}
+
+/** How each v256 case sets its motion going (spec v256 Tests, Layout; index Handoff 12). */
+const MOTION_STARTS = Object.freeze({
+  'page-enter': async (page, kase, opts, width) => {
+    const from = transitionFrom(kase.route);
+    await gotoReady(page, `${opts.base}${from}`, `${from} @${width}`);
+    const prefix = appPrefix(new URL(page.url()).pathname, from);
+    await page.evaluate(navigateInApp, `${prefix}${kase.route}`);
+  },
+  'tab-slide': async (page, kase, opts, width) => {
+    const start = routePathOf(kase.route);
+    await gotoReady(page, `${opts.base}${start}`, `${start} @${width}`);
+    await page.waitForTimeout(opts.settle);
+    const tab = new URLSearchParams(kase.route.split('?')[1]).get('tab');
+    await page.getByRole('tab', { name: new RegExp(`^${tab}$`, 'i') }).click();
+  },
+  'row-insert': async (page, kase, opts, width) => {
+    await gotoReady(page, `${opts.base}${kase.route}`, `${kase.route} @${width}`);
+    await page.waitForTimeout(opts.settle);
+    await page.locator('#motion-demo button[data-demo=add-row]').click();
+  },
+});
+
+/** One v256 case at one width: start it, hold it half-way, measure sideways overflow, shoot, release. */
+async function auditMotionMid(page, kase, width, opts, limits) {
+  await MOTION_STARTS[kase.id](page, kase, opts, width);
+  const paused = await pauseCssAnimations(page, kase.animations, MID_TRANSITION_FRACTION);
+  const raw = await page.evaluate(auditPage, { ...limits, hiddenSrc: isVisuallyHidden.toString(), geometrySrc: vcenterGeometry.toString() });
+  await page.screenshot({ path: join(opts.out, motionCaseShot(kase.id, width, opts.theme)) }); // no animations: 'disabled', it would finish the held copies
+  await page.evaluate(releaseCssAnimations);
+  console.error(`${kase.route} @${width} [${kase.id}]: paused ${paused} in-page animation(s), ${raw.length} raw finding(s)`);
+  return motionMidFindings(raw, paused);
+}
+
+async function auditMotionCases(page, width, opts, limits) {
+  const findings = [];
+  for (const kase of MID_MOTION_CASES) {
+    const found = await auditMotionMid(page, kase, width, opts, limits);
+    findings.push(...found.map((f) => ({ route: kase.route, width, ...f })));
+  }
+  return findings;
+}
+
 async function auditWidth(width, opts) {
   return withContext(width, opts, async (page) => {
     await requireSession(page, opts.base);
@@ -765,6 +860,7 @@ async function auditWidth(width, opts) {
       if (index === 0) await checkTheme(page, opts, width);
       findings.push(...raw.map((f) => ({ route, width, ...f })));
     }
+    if (opts.midTransition) findings.push(...(await auditMotionCases(page, width, opts, limits)));
     return findings;
   });
 }
