@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
+  type AnimationCallbackEvent,
   Component,
   TemplateRef,
   computed,
@@ -22,6 +23,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { AttentionCue } from '../attention/attention';
 import { ATTENTION_STORAGE } from '../attention/attention.service';
 import { Viewport, ViewportService } from '../breakpoints';
+import { EXIT_FALLBACK_MS } from '../motion/exit';
 import { provideMotion } from '../motion/motion.service';
 import { isInline } from '../priority';
 import { RowLink } from '../row-link';
@@ -1617,5 +1619,313 @@ describe('DataTable row detail at every width (spec v254 §1.2-§1.4)', () => {
   it("keeps a selected row's pinned cell opaque: the translucent tint is layered over the surface", () => {
     expect(tableRule('tbody tr.row.selected > td.pin'))
       .toContain('background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--surface)');
+  });
+});
+
+/* Spec v256 §1 "List insert" / "List remove", §2, D3; index Handoff 5-8;
+ * Review Focus 1 and 2. Only rows that arrive or leave in a live change of
+ * the same set move; everything else re-renders still.
+ *
+ * Angular never calls (animate.enter)/(animate.leave) here: core decides at
+ * import time that animations are unsupported because jsdom has no
+ * getAnimations(), and the builder imports core before any setup file can
+ * add one. Stubbing it would make every leave removal async and break the
+ * synchronous row assertions across the suite. So these tests do what the
+ * browser's Angular does: call onRowEnter on each rendered row after a change
+ * and onRowLeave on the element of a row that just went, reading the same
+ * live diff. The source pin at the end keeps the bindings on the template. */
+const AMD: Row = { id: 'd', ticker: 'AMD', pnl: 1.1, held: '2d' };
+const TSLA: Row = { id: 'e', ticker: 'TSLA', pnl: 0, held: '1d' };
+
+@Component({
+  imports: [DataTable],
+  template: `
+    <ng-template #expansion let-row><div class="expansion-body">{{ row.ticker }} detail</div></ng-template>
+    <sb-data-table
+      [rows]="rows()"
+      [columns]="columns"
+      [visible]="['ticker', 'pnl']"
+      [rowKey]="rowKey"
+      [pagination]="pagination()"
+      [cardsAt]="cardsAt()"
+      [rowMotion]="rowMotion()"
+      [expansion]="withExpansion() ? expansionTemplate() : null"
+    />
+  `,
+})
+class MotionHost {
+  readonly rows = signal<Row[]>(ROWS);
+  readonly pagination = signal<PageSpec | null>(null);
+  readonly cardsAt = signal<boolean | null>(false);
+  readonly rowMotion = signal(true);
+  readonly withExpansion = signal(false);
+  readonly expansionTemplate = viewChild.required<TemplateRef<RowContext<Row>>>('expansion');
+  readonly columns: ColumnDef<Row>[] = [
+    { key: 'ticker', header: 'Ticker', value: (row) => row.ticker, compact: { line: 1, order: 1 } },
+    { key: 'pnl', header: 'P&L %', value: (row) => row.pnl, numeric: true, compact: { line: 1, order: 2 } },
+  ];
+  readonly rowKey = (row: Row) => row.id;
+}
+
+/** The two callbacks Angular invokes from the template (protected on DataTable). */
+interface RowMotionHooks {
+  onRowEnter(event: AnimationCallbackEvent, row: Row): void;
+  onRowLeave(event: AnimationCallbackEvent, row: Row, counts?: boolean): void;
+}
+
+describe('DataTable rowMotion (v256 §1)', () => {
+  let fixture: ComponentFixture<MotionHost>;
+  let host: MotionHost;
+  let hooks: RowMotionHooks;
+  const settle = () => { fixture.detectChanges(); TestBed.tick(); };
+  const el = (): HTMLElement => fixture.nativeElement;
+  const rowEls = () => [...el().querySelectorAll<HTMLElement>('tbody tr.row, li.compact-row')];
+  const row = (ticker: string) => rowEls().find((r) => r.textContent!.includes(ticker));
+  const label = (r: Element) => r.querySelector('td:not(.expander-cell), .compact-cell')!.textContent!.trim();
+  const entering = () => [...el().querySelectorAll('.row-enter')].map(label);
+  const fillers = () => el().querySelectorAll('tbody tr.filler').length;
+  const byTicker = (ticker: string) => [AMD, TSLA, ...ROWS].find((r) => r.ticker === ticker)!;
+
+  function event(target: Element): AnimationCallbackEvent & { animationComplete: ReturnType<typeof vi.fn> } {
+    return { target, animationComplete: vi.fn() } as unknown as AnimationCallbackEvent & {
+      animationComplete: ReturnType<typeof vi.fn>;
+    };
+  }
+
+  /** What Angular does after a render: the enter hook on every row element (only new ones in a browser; calling it on all is stricter). */
+  function enterAll(): void {
+    for (const r of rowEls()) hooks.onRowEnter(event(r), byTicker(label(r)));
+  }
+
+  /** What Angular does at removal: the leave hook on the element that went. */
+  function leave(target: HTMLElement, ticker: string, counts = true) {
+    const ev = event(target);
+    hooks.onRowLeave(ev, byTicker(ticker), counts);
+    return ev;
+  }
+
+  function mount(animate: boolean): void {
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection(), provideMotion(animate)],
+    });
+    fixture = TestBed.createComponent(MotionHost);
+    host = fixture.componentInstance;
+    settle();
+    hooks = fixture.debugElement.query(By.directive(DataTable)).componentInstance as unknown as RowMotionHooks;
+    enterAll(); // the browser's first render calls the enter hook on every row
+  }
+
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
+  afterEach(() => vi.useRealTimers());
+
+  it('moves nothing on the first render', () => {
+    mount(true);
+    expect(entering()).toEqual([]);
+  });
+
+  it('slides and tints only the row that arrives in a live change; enter never blocks', () => {
+    mount(true);
+    host.rows.set([AMD, ...ROWS]);
+    settle();
+    const amd = event(row('AMD')!);
+    hooks.onRowEnter(amd, AMD);
+    enterAll();
+    expect(entering()).toEqual(['AMD']);
+    expect(amd.animationComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves nothing when no key survives: a page, sort-replaced page or scope change', () => {
+    mount(true);
+    const msft = row('MSFT')!;
+    host.rows.set([AMD, TSLA]);
+    settle();
+    enterAll();
+    const gone = leave(msft, 'MSFT');
+    expect(entering()).toEqual([]);
+    expect(gone.animationComplete).toHaveBeenCalledTimes(1);
+    expect(msft.classList.contains('row-leave')).toBe(false);
+  });
+
+  it('keeps the tint under reduced motion (the CSS block drops the slide)', () => {
+    mount(false);
+    host.rows.set([AMD, ...ROWS]);
+    settle();
+    enterAll();
+    expect(entering()).toEqual(['AMD']);
+  });
+
+  it('folds a leaving row, inert, until it is gone, leaving no motion trace', () => {
+    mount(true);
+    const msft = row('MSFT')!;
+    host.rows.set([ROWS[0], ROWS[2]]);
+    settle();
+    const gone = leave(msft, 'MSFT');
+    expect(msft.classList.contains('row-leave')).toBe(true);
+    expect(msft.hasAttribute('inert')).toBe(true);
+    expect(msft.querySelectorAll('td > .row-fold')).toHaveLength(msft.querySelectorAll('td').length);
+    expect(gone.animationComplete).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(EXIT_FALLBACK_MS);
+    settle();
+    expect(gone.animationComplete).toHaveBeenCalledTimes(1);
+    expect(row('MSFT')).toBeUndefined();
+    expect(el().querySelector('.row-leave, .row-fold, [inert]')).toBeNull();
+    expect(el().querySelector('[style*="will-change"]')).toBeNull();
+  });
+
+  it('removes a row at once under reduced motion, without a fold', () => {
+    mount(false);
+    const msft = row('MSFT')!;
+    host.rows.set([ROWS[0], ROWS[2]]);
+    settle();
+    const gone = leave(msft, 'MSFT');
+    expect(gone.animationComplete).toHaveBeenCalledTimes(1);
+    expect(msft.querySelector('.row-fold')).toBeNull();
+    expect(row('MSFT')).toBeUndefined();
+  });
+
+  it('tints a row re-added after a reduced-motion removal: every leave reads the diff', () => {
+    mount(false);
+    const msft = row('MSFT')!;
+    host.rows.set([ROWS[0], ROWS[2]]);
+    settle();
+    leave(msft, 'MSFT');
+    host.rows.set(ROWS);
+    settle();
+    enterAll();
+    expect(entering()).toEqual(['MSFT']);
+  });
+
+  it('removes at once and moves nothing when rowMotion is off', () => {
+    mount(true);
+    host.rowMotion.set(false);
+    settle();
+    const msft = row('MSFT')!;
+    host.rows.set([AMD, ROWS[0], ROWS[2]]);
+    settle();
+    enterAll();
+    const gone = leave(msft, 'MSFT');
+    expect(entering()).toEqual([]);
+    expect(gone.animationComplete).toHaveBeenCalledTimes(1);
+    expect(msft.querySelector('.row-fold')).toBeNull();
+  });
+
+  it('holds a filler slot back while a row folds, then fills it', () => {
+    mount(true);
+    host.pagination.set({ total: 3, page: 1, perPage: 4 });
+    settle();
+    expect(fillers()).toBe(1);
+    const msft = row('MSFT')!;
+    host.rows.set([ROWS[0], ROWS[2]]);
+    settle();
+    leave(msft, 'MSFT');
+    settle();
+    expect(fillers()).toBe(1);
+    vi.advanceTimersByTime(EXIT_FALLBACK_MS);
+    settle();
+    expect(fillers()).toBe(2);
+  });
+
+  it('holds no filler under reduced motion', () => {
+    mount(false);
+    host.pagination.set({ total: 3, page: 1, perPage: 4 });
+    settle();
+    host.rows.set([ROWS[0], ROWS[2]]);
+    settle();
+    expect(fillers()).toBe(2);
+  });
+
+  it('folds an open expansion row with its row and counts them as one', () => {
+    mount(true);
+    host.withExpansion.set(true);
+    host.pagination.set({ total: 3, page: 1, perPage: 4 });
+    settle();
+    row('MSFT')!.querySelector<HTMLButtonElement>('.detail-toggle')!.click();
+    settle();
+    const msft = row('MSFT')!;
+    const detail = el().querySelector<HTMLElement>('tr.expansion')!;
+    host.rows.set([ROWS[0], ROWS[2]]);
+    settle();
+    leave(msft, 'MSFT');
+    const detailGone = leave(detail, 'MSFT', false);
+    expect(detail.classList.contains('row-leave')).toBe(true);
+    settle();
+    expect(fillers()).toBe(1);
+    vi.advanceTimersByTime(EXIT_FALLBACK_MS);
+    settle();
+    expect(detailGone.animationComplete).toHaveBeenCalledTimes(1);
+    expect(el().querySelector('tr.expansion')).toBeNull();
+    expect(fillers()).toBe(2);
+  });
+
+  it('does not count an expansion row as a leaving row of its own', () => {
+    mount(true);
+    host.withExpansion.set(true);
+    host.pagination.set({ total: 3, page: 1, perPage: 4 });
+    settle();
+    row('MSFT')!.querySelector<HTMLButtonElement>('.detail-toggle')!.click();
+    settle();
+    const detail = el().querySelector<HTMLElement>('tr.expansion')!;
+    host.rows.set([ROWS[0], ROWS[2]]);
+    settle();
+    leave(detail, 'MSFT', false);
+    vi.advanceTimersByTime(EXIT_FALLBACK_MS);
+    settle();
+    expect(fillers()).toBe(1);
+  });
+
+  it('moves compact cards the same way', () => {
+    mount(true);
+    host.cardsAt.set(true);
+    settle();
+    const msft = row('MSFT')!;
+    host.rows.set([AMD, ROWS[0], ROWS[2]]);
+    settle();
+    enterAll();
+    const gone = leave(msft, 'MSFT');
+    expect(row('AMD')!.classList.contains('row-enter')).toBe(true);
+    expect(msft.querySelector(':scope > .row-fold > .row-fold-inner > .row-fold-pad > .compact-hit')).not.toBeNull();
+    vi.advanceTimersByTime(EXIT_FALLBACK_MS);
+    expect(gone.animationComplete).toHaveBeenCalledTimes(1);
+    expect(row('MSFT')).toBeUndefined();
+  });
+
+  it('moves nothing on a phone/desktop swap of the same rows', () => {
+    mount(true);
+    const msft = row('MSFT')!;
+    host.cardsAt.set(true);
+    settle();
+    enterAll();
+    const gone = leave(msft, 'MSFT');
+    expect(entering()).toEqual([]);
+    expect(gone.animationComplete).toHaveBeenCalledTimes(1);
+    expect(msft.querySelector('.row-fold')).toBeNull();
+    expect(el().querySelector('tbody tr.row')).toBeNull();
+    expect(el().querySelectorAll('li.compact-row')).toHaveLength(3);
+  });
+
+  it('ends a leave cleanly when the table re-sorts mid-fold, keeping the filler hold', () => {
+    mount(true);
+    host.pagination.set({ total: 3, page: 1, perPage: 4 });
+    settle();
+    const msft = row('MSFT')!;
+    host.rows.set([ROWS[0], ROWS[2]]);
+    settle();
+    const gone = leave(msft, 'MSFT');
+    host.rows.set([{ ...ROWS[2], pnl: 9.9 }, { ...ROWS[0], pnl: 5 }]);
+    settle();
+    expect(fillers()).toBe(1);
+    vi.advanceTimersByTime(EXIT_FALLBACK_MS);
+    settle();
+    expect(gone.animationComplete).toHaveBeenCalledTimes(1);
+    expect(fillers()).toBe(2);
+    expect([...el().querySelectorAll('tbody tr.row')].map(label)).toEqual(['NVDA', 'AAPL']);
+    expect(el().querySelector('.row-leave, .row-enter, .row-fold')).toBeNull();
+  });
+
+  it('binds the hooks on the row, its expansion and the compact card', () => {
+    const source = readFileSync(join(process.cwd(), 'src/app/ui/data-table/data-table.ts'), 'utf8');
+    expect(source).toMatch(/<li class="compact-row"[^>]*\(animate\.enter\)="onRowEnter\(\$event, row\)"[^>]*\(animate\.leave\)="onRowLeave\(\$event, row\)"/);
+    expect(source).toMatch(/<tr class="row"[^>]*\(animate\.enter\)="onRowEnter\(\$event, row\)"[^>]*\(animate\.leave\)="onRowLeave\(\$event, row\)"/);
+    expect(source).toMatch(/<tr class="expansion[^>]*\(animate\.enter\)="onRowEnter\(\$event, row\)"[^>]*\(animate\.leave\)="onRowLeave\(\$event, row, false\)"/);
   });
 });
