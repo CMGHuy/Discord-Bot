@@ -68,5 +68,6 @@ def test_another_plans_trade_is_never_returned(tlog):
 
 def test_it_does_not_rescan_the_whole_log(tlog, monkeypatch):
     _log(tlog)
-    monkeypatch.setattr(TradeLog, "_all", lambda self: pytest.fail("rescanned every trade"))
+    for name in ("_all", "_open_trades"):
+        monkeypatch.setattr(TradeLog, name, lambda self, *a: pytest.fail("rescanned the trades"))
     assert tlog.trade_for_plan("p1")["plan_id"] == "p1"

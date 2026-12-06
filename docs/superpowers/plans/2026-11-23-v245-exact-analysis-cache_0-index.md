@@ -11,11 +11,17 @@
 
 ## Handoff
 
-2026-12-04: V245-1..15 done; soak verdict PASS (0 diffs). V245-16 steps 1-3,
-6 and 7 done (`SWITCH_AT=2026-12-04T09:14:24Z`). Open: steps 4-5 (after the
-2026-12-04 close, 21:00 UTC: `analysis_phase_report.py --since <SWITCH_AT>`,
-then `### Phase C` in the spec's `## Results`). V245-17 starts no earlier
-than 2026-12-18, then `/close-out`.
+2026-12-05: V245-1..16 done. Phase C verdict MISSED (p50 2.74 s per ticker,
+regular session alone 3.15 s; target 0.7 s); `ANALYSIS_CACHE=on` stays and the
+spec's § Deferred alternative goes back to the partner. Open: V245-17, no
+earlier than 2026-12-18 (`SWITCH_AT=2026-12-04T09:14:24Z`, needs 10 trading
+days of `on` with no incident), then `/close-out`.
+
+2026-12-05: V245-17 **Steps 2-9 are already built, do not redo them**: commits
+d5df917e8 and 2e7ea3167 on branch `2026-11-23-v245-exact-analysis-cache`, held
+unmerged on the partner's call. The tests moved to `tests/analysis_cache/`.
+Owed from 2026-12-18: Step 1 (production gate), then merge (rebase if `main`
+moved, re-run the Step 7 files), Step 10 (deploy, delete the jsonl), `/close-out`.
 
 ## Goal
 

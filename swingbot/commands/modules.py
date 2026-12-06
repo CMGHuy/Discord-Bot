@@ -14,11 +14,12 @@ from pathlib import Path
 from types import ModuleType
 
 BOT_PY = Path(__file__).resolve().parents[2] / "bot.py"
-_COMMAND_IMPORT = re.compile(r"^from swingbot\.commands import (\w+)", re.MULTILINE)
+# Indented too: bot.py guards the imports so a spawned worker skips them.
+_COMMAND_IMPORT = re.compile(r"^[ \t]*from swingbot\.commands import (\w+)", re.MULTILINE)
 
 
 def bot_command_modules(bot_py: Path = BOT_PY) -> list[str]:
-    """Dotted names of the command modules bot.py imports at top level, in file order."""
+    """Dotted names of the command modules bot.py imports, in file order."""
     text = Path(bot_py).read_text(encoding="utf-8")
     return [f"swingbot.commands.{name}" for name in _COMMAND_IMPORT.findall(text)]
 

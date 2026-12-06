@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-04 14:52:50 UTC",
+  "generated_at": "2026-12-05 11:56:01 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
     "bot"
   ],
   "current": {
-    "ui": "1.54.0",
-    "bot": "2.20.4"
+    "ui": "1.53.0",
+    "bot": "2.20.6"
   },
   "releases": [
     {
@@ -3003,16 +3003,29 @@
       ]
     },
     {
-      "date": "2026-12-04",
-      "last_seen": "2026-12-04",
-      "commit": "066943a8",
-      "subject": "release(ui): 1.54.0 -- split-view detail, hold-to-confirm, typed toasts",
+      "date": "2026-12-05",
+      "last_seen": "2026-12-05",
+      "commit": "18f7772b",
+      "subject": "release(bot): 2.20.5 -- v250 admin per-request cost cut and exact prebuilt views",
       "versions": {
-        "ui": "1.54.0",
-        "bot": "2.20.4"
+        "ui": "1.53.0",
+        "bot": "2.20.5"
       },
       "changed": [
-        "ui"
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-05",
+      "last_seen": "2026-12-05",
+      "commit": "607ba07d",
+      "subject": "release(bot): 2.20.6 -- scan and stop monitor read only open trades; lighter fetch workers",
+      "versions": {
+        "ui": "1.53.0",
+        "bot": "2.20.6"
+      },
+      "changed": [
+        "bot"
       ]
     }
   ]

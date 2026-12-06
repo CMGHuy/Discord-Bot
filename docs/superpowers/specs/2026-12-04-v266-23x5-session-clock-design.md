@@ -131,17 +131,32 @@ New:
   **including the 16:00-stamped closing cross** (not from `to_yf_hourly`,
   whose `between_time("09:30","15:59")`, `providers/base.py:53-62`, drops
   the cross where ETFs often set their extreme).
-- Compares each field against **the window today's SIP daily bar is
-  measured to use** (control run 2026-12-04, `## Results`). Price tolerance
-  `max(1 tick, 0.05 % of price)`, volume 2 %:
-  - **Open, High, Low:** equal to the RTH bins (09:30-16:00, the 16:00 cross
-    included).
-  - **Close:** the official close, which no bin reproduces (the 16:00 bin's
-    open missed it by up to 0.46 %). It must lie **inside the RTH bins' low-high
-    range**. A leaked calendar-day close (a late-evening print) is caught when
-    it falls outside that range.
-  - **Volume:** equal to the sum of the **04:00-20:00** bins (today's
-    extended-window basis). Overnight volume leaking in shows as a surplus.
+- **The guard's question is attribution, not reconstruction:** *did prints
+  from outside the field's baseline window reach the daily bar?* SIP daily
+  bars cannot be rebuilt exactly from 30-minute bins (control runs
+  2026-12-04, `## Results`): the Open is the official opening print, the
+  Close the official close, and Volume runs 2-4 % above the bins on some
+  tickers (prints the bins exclude). So a field is **held** only when its
+  discrepancy is explained by the outside window, and is otherwise logged as
+  `unexplained` and counted, never held:
+  - **High / Low:** held when the daily High exceeds the RTH bins' high (Low:
+    falls below the low) beyond tolerance **and** a bin outside 04:00-20:00
+    reaches that value: either the trade-date span (20:00 the evening before
+    → 04:00) or the calendar day's own 20:00-24:00. Alpaca's bucketing is
+    unmeasured, so both are attributed. Volume attribution uses the same two
+    spans.
+  - **Open:** must lie inside the 09:30 bin's low-high range (an official
+    opening print does). Held when outside it **and** an overnight or
+    premarket bin explains it.
+  - **Close:** must lie inside the RTH bins' low-high range. Held when outside
+    it **and** a bin after 20:00 explains it (a calendar-day late print).
+  - **Volume:** held when the surplus over the 04:00-20:00 sum exceeds
+    `max(5 %, half of the 20:00-04:00 bins' volume)` **and** the 20:00-04:00
+    bins carry at least that surplus.
+  - Before launch there are no 20:00-04:00 prints, so nothing can be held. A
+    clean control run therefore shows only that the guard does not
+    false-alarm; the first post-launch run is the real test. Price tolerance
+    `max(1 tick, 0.05 % of price)`.
 - Both sides come from **the same fetch pass with the same adjustment**
   (`daily_bars_between` takes `adjustment`, `alpaca_provider.py:120-127`),
   so a dividend or split never false-alarms.
@@ -274,6 +289,16 @@ Low matched the RTH 30-minute bins on every day; Volume matched the
 missed the 16:00 bin's open on 8/42 (up to 1.62, AAPL 2026-11-30). The guard's
 per-field windows above follow this baseline. V266-10's full watchlist run
 confirms or amends it.
+
+**Second smoke, 2026-12-04** (plan writer, 8 tickers SPY/AAPL/QQQ/MSFT/NVDA/
+IWM/TSLA/GLD, 2026-11-13..12-03, 112 ticker-days, per-field windows): SPY and
+QQQ clean. 19 days still mismatched: Open on 9 days (MSFT, TSLA; the official
+opening print, up to 0.66 from the 09:30 bin's open, always inside that bin's
+range); Volume on 10 days (AAPL, MSFT, IWM, GLD; 2.1-4.4 % above the
+04:00-20:00 sum, always a surplus); High on 1 day (NVDA 2026-11-17, 157.94 vs
+157.21). No 20:00-04:00 prints existed, so none of these can be overnight
+leakage. Controller decision: the guard switched from reconstruction to
+attribution (§ 3).
 
 ## Sources
 
