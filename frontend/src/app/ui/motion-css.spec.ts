@@ -90,6 +90,8 @@ const KEYFRAMES = [
   'sb-shimmer', 'sb-load-bar',
   // v253 §2: the attention halo, the named box-shadow exception
   'sb-att-halo', 'sb-att-halo-cell',
+  // v256 §1: a new route's sb-page sections fade up in order
+  'sb-enter-up',
 ];
 /** Spec v253 §1: the two named exceptions, confined to _motion.scss. */
 const GLOW_KEYFRAMES = ['sb-att-halo', 'sb-att-halo-cell'];
@@ -394,5 +396,49 @@ describe('v254 §3 (D6): the backdrop blurs on a fine pointer only', () => {
       .filter(({ source }) => /^\s*backdrop-filter\s*:/m.test(stripComments(source)))
       .map(({ name }) => name);
     expect(holders).toEqual(['styles/_motion.scss']);
+  });
+});
+
+/* Spec v256 §1 "Page enter": a new route's sb-page sections fade up 8px in
+ * DOM order, --stagger apart, capped at STAGGER_STEPS steps. The attribute
+ * the shell sets while RouteLoadingService.entering() is the only trigger:
+ * without [data-route-enter] nothing animates, so a background refresh, a
+ * same-URL reload or a tab switch (a query-param navigation) stays still. */
+const STAGGER_STEPS = 5;
+const PAGE_SECTIONS = ['.bar', '.scope', '.kpis', '.primary', '.secondary'];
+const ENTER_TARGET = `[data-route-enter] sb-page > :is(${PAGE_SECTIONS.join(', ')})`;
+
+describe('page enter (v256 §1)', () => {
+  const frames = Object.fromEntries(keyframeList(MOTION));
+  const enterRules = rules(MOTION).filter(({ selector }) => selector.startsWith('[data-route-enter]'));
+  const delayOf = (section: string) => bodiesFor(MOTION, `[data-route-enter] sb-page > ${section}`).join(' ');
+
+  it('fades up 8px from transparent, on transform and opacity only', () => {
+    expect(frames['sb-enter-up']).toBe('from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; }');
+  });
+
+  it('runs on the five sb-page sections, held at its start through the delay', () => {
+    expect(bodiesFor(MOTION, ENTER_TARGET)).toEqual(['animation: sb-enter-up var(--dur-enter) var(--ease-out) backwards;']);
+  });
+
+  it('staggers the sections in DOM order, one --stagger apart', () => {
+    expect(PAGE_SECTIONS.map(delayOf)).toEqual(PAGE_SECTIONS.map((_, i) => `animation-delay: calc(var(--stagger) * ${i});`));
+  });
+
+  it(`caps the stagger below ${STAGGER_STEPS} steps, so no delay reaches 300ms`, () => {
+    const steps = enterRules.flatMap(({ body }) => [...body.matchAll(/calc\(var\(--stagger\) \* (\d+)\)/g)].map((m) => Number(m[1])));
+    expect(steps).toHaveLength(PAGE_SECTIONS.length);
+    expect(Math.max(...steps)).toBeLessThan(STAGGER_STEPS);
+  });
+
+  it('targets sb-page sections only: never the section tabs or a nested panel', () => {
+    const targets = enterRules.flatMap(({ selector }) => splitList(selector));
+    expect(targets.length).toBeGreaterThan(0);
+    expect(targets.filter((selector) => !selector.startsWith('[data-route-enter] sb-page > '))).toEqual([]);
+    expect(MOTION).not.toMatch(/data-route-enter[^{]*sb-section-tabs/);
+  });
+
+  it('turns the fade-up off under reduced motion: the sections appear at once', () => {
+    expect(bodiesFor(reducedMotionBlock(MOTION), `:root ${ENTER_TARGET}`)).toEqual(['animation: none;']);
   });
 });
