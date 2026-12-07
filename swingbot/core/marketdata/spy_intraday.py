@@ -16,6 +16,7 @@ from datetime import date, datetime, timedelta
 
 import pandas as pd
 
+from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.market import session
 from swingbot.core.marketdata import yf_safe
 
@@ -65,8 +66,9 @@ def download_spy_15m(period_days: int, *, download=None) -> pd.DataFrame | None:
                     lock_timeout=LOCK_WAIT_SECONDS)
         return _naive_new_york(raw)
     except Exception as exc:  # noqa: BLE001 -- DownloadBusy, BudgetDeferred, network, parse
-        log.warning("SPY 15m download failed (%s: %s); the intraday trend reads stale",
-                    type(exc).__name__, exc)
+        swallowed(log, "marketdata.spy_intraday.download", exc,
+                  "SPY 15m download failed (%s: %s); the intraday trend reads stale",
+                  type(exc).__name__, exc, exc_info=True)
         return None
 
 

@@ -1,11 +1,13 @@
 """v259 V259-3: the live SPY 15-minute adapter (spec § 1 Live input)."""
 from __future__ import annotations
 
+import logging
 from datetime import date, datetime
 
 import pandas as pd
 import pytest
 
+from swingbot.core.infra import swallowed as swallowed_mod
 from swingbot.core.marketdata import spy_intraday as si
 from swingbot.core.marketdata.yf_safe import BudgetDeferred, DownloadBusy
 
@@ -102,6 +104,17 @@ def test_duplicates_keep_the_last_row_and_the_index_is_sorted():
 ])
 def test_any_failure_gives_none(outcome):
     assert si.download_spy_15m(15, download=FakeDownload(outcome)) is None
+
+
+def test_a_raised_failure_is_counted_and_logged_with_its_traceback(caplog):
+    tag = "marketdata.spy_intraday.download"
+    before = swallowed_mod.snapshot().get(tag, {}).get("count", 0)
+    with caplog.at_level(logging.WARNING, logger=si.log.name):
+        assert si.download_spy_15m(15, download=FakeDownload(RuntimeError("down"))) is None
+    assert swallowed_mod.snapshot()[tag]["count"] == before + 1
+    record = next(r for r in caplog.records if getattr(r, "swallowed_tag", None) == tag)
+    assert record.exc_info is not None
+    assert "SPY 15m download failed" in record.getMessage()
 
 
 def test_fetch_reuses_the_memo_until_the_next_bar_is_due():
