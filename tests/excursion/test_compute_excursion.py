@@ -61,7 +61,8 @@ def test_constants_and_ranks():
 
 def test_entry_bar_is_dropped_and_exit_bar_is_kept():
     m = compute_excursion(_trade(), {"5min": _spiky_5min()})
-    assert m == {"mfe_r": 2.0, "mae_r": 0.25, "exit_efficiency": 0.25, "excursion_source": "5min"}
+    assert m == {"mfe_r": 2.0, "mae_r": 0.25, "exit_efficiency": 0.25, "excursion_source": "5min",
+                 "mfe_price": 104.0, "mae_price": 99.5}
 
 
 @pytest.mark.parametrize("opened,mfe", [("15:00:00", 5.0), ("15:00:01", 2.0), ("15:01:00", 2.0)])
@@ -76,7 +77,8 @@ def test_a_trade_inside_one_bar_is_answered_from_its_anchors():
     loss = _trade(opened_at=f"{DAY}T15:31:00+00:00", closed_at=f"{DAY}T15:33:00+00:00",
                   exit_price=99.0, status="loss")
     assert compute_excursion(loss, {"5min": _spiky_5min()}) == {
-        "mfe_r": 0.0, "mae_r": 0.5, "exit_efficiency": None, "excursion_source": "5min"}
+        "mfe_r": 0.0, "mae_r": 0.5, "exit_efficiency": None, "excursion_source": "5min",
+        "mfe_price": 100.0, "mae_price": 99.0}
     win = dict(loss, exit_price=101.2, status="win")
     m = compute_excursion(win, {"5min": _spiky_5min()})
     assert (m["mfe_r"], m["mae_r"], m["exit_efficiency"]) == (0.6, 0.0, 1.0)
@@ -157,7 +159,8 @@ def test_daily_keeps_todays_arithmetic_without_anchors():
          "opened_at": "2026-03-02T15:00:00+00:00", "closed_at": "2026-03-05T15:00:00+00:00",
          "status": "win"}
     assert compute_excursion(t, {"daily": df}) == {
-        "mfe_r": 2.0, "mae_r": 0.5, "exit_efficiency": 0.5, "excursion_source": "daily"}
+        "mfe_r": 2.0, "mae_r": 0.5, "exit_efficiency": 0.5, "excursion_source": "daily",
+        "mfe_price": 108.0, "mae_price": 98.0}
     beyond = make_ohlcv([100, 101], spread_pct=0.0, start="2026-03-02")
     t2 = dict(t, closed_at="2026-03-03T15:00:00+00:00")
     assert compute_excursion(t2, {"daily": beyond})["mfe_r"] == 0.25   # exit 104 is NOT an anchor
@@ -200,3 +203,24 @@ def test_rounding_and_efficiency_clamp():
     assert m["mfe_r"] == 0.3333 and m["mae_r"] == 0.1667 and m["exit_efficiency"] == 0.0
     clamp = compute_excursion(_trade(exit_price=96.0, status="loss"), {"5min": _session()})
     assert clamp["mfe_r"] == 0.25 and clamp["mae_r"] == 2.0 and clamp["exit_efficiency"] == -5.0
+
+
+def test_prices_round_trip_through_the_same_stop_as_the_r_values():
+    t = _trade()
+    m = compute_excursion(t, {"5min": _spiky_5min()})
+    risk = abs(t["entry"] - t["stop_loss"])
+    assert (m["mfe_price"] - t["entry"]) / risk == pytest.approx(m["mfe_r"])
+    assert (t["entry"] - m["mae_price"]) / risk == pytest.approx(m["mae_r"])
+
+
+def test_a_short_trade_prices_mirror_below_and_above_the_entry():
+    """Bearish, entry 100, stop 102 (risk 2). Bars 15:05..15:30 are kept: low 99.5,
+    the 15:30 exit bar's high 104. The exit at 99 is an anchor (+0.5R)."""
+    short = _trade(direction="bearish", stop_loss=102.0, exit_price=99.0)
+    m = compute_excursion(short, {"5min": _spiky_5min()})
+    assert (m["mfe_r"], m["mae_r"]) == (0.5, 2.0)
+    assert (m["mfe_price"], m["mae_price"]) == (99.0, 104.0)
+
+
+def test_an_unusable_trade_still_returns_none():
+    assert compute_excursion(_trade(stop_loss=100.0), {"5min": _spiky_5min()}) is None
