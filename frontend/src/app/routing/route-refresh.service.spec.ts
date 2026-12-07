@@ -1,9 +1,10 @@
+import { WritableSignal, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { EventName, EventStream } from '../api/event-stream';
+import { EVENT_NAMES, EventName, EventStream, StreamState } from '../api/event-stream';
 import { PageMemoryService, StalePredicate } from './page-memory.service';
 import { RouteLoadingService, BACKGROUND_REFRESH_INFO } from './route-loading.service';
 import { RefreshPredicate, routeData } from './route-metadata';
@@ -12,15 +13,28 @@ import { EVENT_MIN_INTERVAL_MS, RouteRefreshService } from './route-refresh.serv
 describe('RouteRefreshService', () => {
   let raised: Subject<EventName>;
   let navigateByUrl: ReturnType<typeof vi.fn>;
+  let streamState: WritableSignal<StreamState>;
+  let reconnects: Subject<void>;
+  let interests: ((event: EventName) => boolean)[];
+  /** The route on screen: tests swap its `data` to simulate a route change. */
+  let leaf: { data: Record<string | symbol, unknown>; firstChild: null };
 
   const start = (refreshOn: RefreshPredicate, url = '/dashboard', pending = false) => {
     raised = new Subject<EventName>();
     navigateByUrl = vi.fn();
+    streamState = signal<StreamState>('live');
+    reconnects = new Subject<void>();
+    interests = [];
+    leaf = { data: routeData('Page', refreshOn), firstChild: null };
     const router = { url, events: new Subject(), navigateByUrl,
-      routerState: { snapshot: { root: { data: {}, firstChild: { data: routeData('Page', refreshOn), firstChild: null } } } } };
+      routerState: { snapshot: { root: { data: {}, firstChild: leaf } } } };
+    const pollInterest = (accepts: (event: EventName) => boolean) => {
+      interests.push(accepts);
+      return () => undefined;
+    };
     TestBed.configureTestingModule({ providers: [
       { provide: Router, useValue: router },
-      { provide: EventStream, useValue: { raised } },
+      { provide: EventStream, useValue: { raised, state: streamState, reconnects, pollInterest } },
       { provide: RouteLoadingService, useValue: { pending: () => pending } },
     ] });
     TestBed.inject(RouteRefreshService);
@@ -143,6 +157,50 @@ describe('RouteRefreshService', () => {
       const before = memory.generation();
       TestBed.inject(RouteRefreshService).requestMutationRefresh();
       expect(memory.generation()).toBe(before + 1);
+      expect(memory.hit('/trades')).toBeNull();
+    });
+  });
+
+  describe('degraded stream (v249 § 5)', () => {
+    const remember = (key = '/trades'): PageMemoryService => {
+      const memory = TestBed.inject(PageMemoryService);
+      const recording = memory.beginRecording(key, () => false);
+      memory.recordBody(recording, `/api/v1${key}`, {});
+      recording.seal();
+      return memory;
+    };
+
+    it('registers one poll interest: the refreshOn of the route on screen', () => {
+      start((event) => event === 'trades');
+      expect(interests).toHaveLength(1);
+      expect(EVENT_NAMES.filter(interests[0])).toEqual(['trades']);
+    });
+
+    it('follows a route change without registering again', () => {
+      start((event) => event === 'trades');
+      leaf.data = routeData('Risk', (event) => event === 'risk' || event === 'trades');
+      expect(EVENT_NAMES.filter(interests[0]).sort()).toEqual(['risk', 'trades']);
+      expect(interests).toHaveLength(1);
+    });
+
+    it('polls nothing for a route without resolver data', () => {
+      start(() => true);
+      leaf.data = {};
+      expect(EVENT_NAMES.some(interests[0])).toBe(false);
+    });
+
+    it('a reconnect empties page memory', () => {
+      start(() => false);
+      const memory = remember();
+      reconnects.next();
+      expect(memory.hit('/trades')).toBeNull();
+    });
+
+    it('page memory serves nothing while the stream is degraded', () => {
+      start(() => false);
+      const memory = remember();
+      streamState.set('degraded');
+      expect(memory.enabled()).toBe(false);
       expect(memory.hit('/trades')).toBeNull();
     });
   });

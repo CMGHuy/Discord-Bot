@@ -30,18 +30,25 @@ export class RouteRefreshService {
   private mutationPending = false;
 
   constructor() {
-    inject(EventStream).raised.subscribe((event) => {
+    const stream = inject(EventStream);
+    stream.raised.subscribe((event) => {
       // v249: page memory first -- before the scan throttle, the 300 ms
       // debounce and refresh()'s pending-navigation return, none of which
       // may lose an invalidation. Marks every remembered page, on screen or not.
       this.memory.markStale(event);
       this.accept(event);
     });
+    // v249 § 5: page memory empties on every reconnect and is off while the
+    // stream is degraded; the degraded poller bumps what the route on screen
+    // listens to (the Dashboard, which has no refreshOn, registers its own).
+    this.memory.followStream(stream);
+    const stopPolling = stream.pollInterest((event) => this.currentRouteAccepts(event));
     this.router.events.pipe(
       filter((event) => event instanceof NavigationEnd || event instanceof NavigationCancel || event instanceof NavigationError),
     ).subscribe(() => this.settle.next());
     this.settle.pipe(debounceTime(300)).subscribe(() => this.refresh());
     inject(DestroyRef).onDestroy(() => {
+      stopPolling();
       for (const timer of this.held.values()) clearTimeout(timer);
       this.held.clear();
     });
@@ -80,12 +87,18 @@ export class RouteRefreshService {
   private refresh(): void {
     if (this.loading.pending()) return;
 
-    const route = resolvedRoute(this.router.routerState.snapshot.root);
-    const meta = route?.data[RESOLVER_ROUTE_DATA] as ResolverRouteData | undefined;
-    const shouldRefresh = this.mutationPending || [...this.events].some((event) => meta?.refreshOn(event, route!) ?? false);
+    const shouldRefresh = this.mutationPending || [...this.events].some((event) => this.currentRouteAccepts(event));
     this.events.clear();
     this.mutationPending = false;
     if (!shouldRefresh) return;
     void this.router.navigateByUrl(this.router.url, { onSameUrlNavigation: 'reload', replaceUrl: true, info: BACKGROUND_REFRESH_INFO });
+  }
+
+  /** Whether the route on screen reloads on `event` (its `refreshOn`); also
+   *  the degraded poller's interest, asked afresh on every tick. */
+  private currentRouteAccepts(event: EventName): boolean {
+    const route = resolvedRoute(this.router.routerState.snapshot.root);
+    const meta = route?.data[RESOLVER_ROUTE_DATA] as ResolverRouteData | undefined;
+    return route !== null && meta !== undefined && meta.refreshOn(event, route);
   }
 }

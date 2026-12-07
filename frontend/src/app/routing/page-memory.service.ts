@@ -1,8 +1,8 @@
-import { Injectable, Signal, inject, signal, untracked } from '@angular/core';
+import { Injectable, Injector, Signal, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NavigationStart, Router } from '@angular/router';
-import { Observable, ReplaySubject, filter } from 'rxjs';
+import { Observable, ReplaySubject, Subscription, filter } from 'rxjs';
 
-import { EventName } from '../api/event-stream';
+import { EventName, StreamState } from '../api/event-stream';
 
 /** v249: a remembered page this old (or older) is a miss, dropped on read. */
 export const PAGE_MEMORY_TTL_MS = 60_000;
@@ -89,6 +89,13 @@ export type MemoryScope =
 export type ServedStatus = 'updating' | 'failed';
 export interface ServedMark { readonly key: string; readonly fetchedAt: number; readonly status: ServedStatus; }
 
+/** What page memory needs from the event stream (v249 § 5, § 7):
+ *  `EventStream` satisfies it. */
+export interface StreamFollow {
+  readonly state: () => StreamState;
+  readonly reconnects: Observable<void>;
+}
+
 interface SharedEntry { readonly body: unknown; readonly fetchedAt: number; }
 
 export const pathOf = (url: string): string => url.split('?')[0];
@@ -130,7 +137,15 @@ export class PageMemoryService {
   private seqs = 0;
   private scope: MemoryScope | null = null;
   private readonly on = signal(true);
-  readonly enabled: Signal<boolean> = this.on.asReadonly();
+  /** v249 § 5: set when the stream degrades, cleared by the next `resync`. */
+  private readonly outage = signal(false);
+  private readonly streamState = signal<(() => StreamState) | null>(null);
+  private following: Subscription | null = null;
+  private readonly injector = inject(Injector);
+  /** Off when switched off, while the stream is degraded, and after an
+   *  outage until the stream is live again (its first `resync`). */
+  readonly enabled: Signal<boolean> = computed(() =>
+    this.on() && !this.outage() && this.streamState()?.() !== 'degraded');
 
   constructor() {
     inject(Router).events
@@ -283,10 +298,36 @@ export class PageMemoryService {
     this.servedMark.set(null);
   }
 
-  /** Off (degraded stream, V249-14) empties memory and serves nothing. */
+  /** Switched off: empties memory and serves nothing. */
   setEnabled(on: boolean): void {
     if (!on) this.clear();
     this.on.set(on);
+  }
+
+  /**
+   * v249 § 5/§ 7: page memory follows the event stream. Every `resync` (a
+   * reconnect) empties it -- events raised while the stream was down, or lost
+   * to an admin restart resetting the broker, could otherwise leave an
+   * invalidated page looking fresh. Entering `degraded` empties it too, and
+   * nothing is served or written until the stream is live again: the
+   * degraded poller raises only the page on screen's events, so other
+   * entries could no longer be marked stale. Called once, by
+   * RouteRefreshService; a second call is ignored.
+   */
+  followStream(stream: StreamFollow): void {
+    if (this.following) return;
+    this.streamState.set(stream.state);
+    this.following = stream.reconnects.subscribe(() => {
+      this.clear();
+      this.outage.set(false);
+    });
+    effect(() => {
+      if (stream.state() !== 'degraded') return;
+      untracked(() => {
+        this.outage.set(true);
+        this.clear();
+      });
+    }, { injector: this.injector });
   }
 
   showServed(key: string, fetchedAt: number): void {
@@ -309,7 +350,7 @@ export class PageMemoryService {
   }
 
   private isOn(): boolean {
-    return untracked(this.on);
+    return untracked(this.enabled);
   }
 
   private mayWrite(recording: PageRecording): boolean {

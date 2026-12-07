@@ -1,8 +1,10 @@
+import { WritableSignal, provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { NavigationStart, Router } from '@angular/router';
 import { Observable, Subject, defer, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { StreamState } from '../api/event-stream';
 import {
   MemoryScope, PAGE_MEMORY_CAP, PAGE_MEMORY_TTL_MS, PageMemoryService, PageRecording,
   SHARED_READS, StalePredicate,
@@ -375,5 +377,70 @@ describe('PageMemoryService (v249)', () => {
       routerEvents.next(new NavigationStart(2, '/risk'));
       expect(memory.served()).toBeNull();
     });
+  });
+});
+
+describe('PageMemoryService follows the event stream (v249 § 5, § 7)', () => {
+  let memory: PageMemoryService;
+  let state: WritableSignal<StreamState>;
+  let reconnects: Subject<void>;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [
+      provideZonelessChangeDetection(),
+      { provide: Router, useValue: { events: new Subject() } },
+    ] });
+    memory = TestBed.inject(PageMemoryService);
+    state = signal<StreamState>('live');
+    reconnects = new Subject<void>();
+    memory.followStream({ state, reconnects });
+  });
+  afterEach(() => TestBed.resetTestingModule());
+
+  const remember = (key = '/trades'): void => {
+    const recording = memory.beginRecording(key, () => false);
+    memory.recordBody(recording, `/api/v1${key}`, { key });
+    recording.seal();
+  };
+
+  it('empties on every reconnect, bumping the generation', () => {
+    remember();
+    const before = memory.generation();
+    reconnects.next();
+    expect(memory.hit('/trades')).toBeNull();
+    expect(memory.generation()).toBe(before + 1);
+  });
+
+  it('serves nothing from the moment the stream degrades, empties, and stays off until the next resync', () => {
+    remember();
+    state.set('degraded');
+    expect(memory.enabled()).toBe(false);
+    expect(memory.hit('/trades')).toBeNull();
+    TestBed.tick();
+    state.set('connecting'); // the 30 s recovery attempt
+    remember('/risk');
+    expect(memory.hit('/risk')).toBeNull();
+    state.set('live');
+    expect(memory.enabled()).toBe(false); // live frames before the resync
+    reconnects.next();
+    expect(memory.enabled()).toBe(true);
+    expect(memory.hit('/trades')).toBeNull(); // emptied on entering degraded
+    remember('/risk');
+    expect(memory.hit('/risk')).not.toBeNull();
+  });
+
+  it('a recording begun before an outage never writes after it', () => {
+    const recording = memory.beginRecording('/trades', () => false);
+    state.set('degraded');
+    TestBed.tick();
+    state.set('live');
+    reconnects.next();
+    memory.recordBody(recording, '/api/v1/trades', {});
+    expect(memory.hit('/trades')).toBeNull();
+  });
+
+  it('follows one stream only: a second call is ignored', () => {
+    memory.followStream({ state: signal<StreamState>('degraded'), reconnects: new Subject<void>() });
+    expect(memory.enabled()).toBe(true);
   });
 });
