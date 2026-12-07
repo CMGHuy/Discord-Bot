@@ -31,6 +31,7 @@
 }
 .ticker {
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   color: var(--text);
 }
 .setup {

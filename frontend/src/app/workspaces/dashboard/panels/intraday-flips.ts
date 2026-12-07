@@ -56,6 +56,7 @@ export function flipsEmptyText(state: IntradayState | null): string {
               @if (!first) { <span class="sep" aria-hidden="true">→</span> }
               <time class="clock" [attr.datetime]="row.at">{{ row.clock }}</time>
               <span class="state">{{ row.label }}</span>
+              <span class="sr-only">{{ row.detail }}</span>
             </li>
           }
         </ol>

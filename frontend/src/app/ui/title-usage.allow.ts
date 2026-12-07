@@ -25,6 +25,7 @@ export interface TitleSite {
 export const TITLE_INPUT_ELEMENTS: readonly string[] = ['sb-panel-header', 'sb-empty-state', 'sb-confirm-dialog', 'sb-icon'];
 
 export const TITLE_ALLOW: readonly TitleSite[] = [
+  { file: 'workspaces/dashboard/panels/intraday-flips.ts', binding: '[attr.title]="row.detail"', kind: 'echo', note: "same SPY numbers as the row's visually hidden span (v259)" },
   // -- shell ---------------------------------------------------------------
   { file: 'shell/shock-pill.ts', binding: '[attr.title]="summary()"', kind: 'echo', note: 'same sentence as its aria-label: the market-shock summary (v210)' },
   { file: 'shell/tape/tape.ts', binding: '[attr.title]="shockTitle()"', kind: 'echo', note: 'same sentence as its aria-label: the market-shock summary (v210)' },

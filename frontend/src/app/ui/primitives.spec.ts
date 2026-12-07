@@ -51,6 +51,9 @@ const RAW_BUTTON_ALLOWLIST = new Map<string, string>([
   // v227: the voice chip is a top-bar chip like the alarm chip -- speaker glyph
   // + state word, padded to 44px by .sb-hit, aria-label naming its action.
   ['shell/voice-chip.ts', 'class="voice-chip sb-hit"'],
+  // v259: the phone intraday pill is a top-bar chip of the same family -- a 44px
+  // target around a 24px face, named by its aria-label.
+  ['shell/intraday-pill.ts', 'class="intraday-pill"'],
 ]);
 
 describe('no call site hand-rolls a button', () => {
@@ -123,6 +126,8 @@ const PROMOTED_ALLOWLIST = new Map<string, string[]>([
   // line): grouped local rules, not the promoted composite.
   ['workspaces/trades/why/why-panel.component.scss', ['note']],
   ['workspaces/cancels/cancels-summary.component.scss', ['note']],
+  // v259: `.note, .empty` is one muted caption line, not the promoted composite.
+  ['workspaces/dashboard/panels/intraday-flips.component.scss', ['note']],
 ]);
 
 /**
