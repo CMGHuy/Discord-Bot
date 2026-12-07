@@ -139,6 +139,12 @@ def _pin_dotenv_settings(config, monkeypatch):
     # v239: the bear-regime pass fetches SPY/^VIX and writes market_regime_days;
     # off for every test, the regime tests switch it on with their own fakes.
     monkeypatch.setattr(config, "BEAR_REGIME_MODE", "off")
+    # v259: the intraday trend pass fetches SPY 15-minute bars and writes
+    # intraday_trend_flips / _holds; off for every test, the intraday tests
+    # switch it on with their own fakes.
+    monkeypatch.setattr(config, "INTRADAY_TREND_MODE", "off")
+    monkeypatch.setattr(config, "INTRADAY_TREND_LONG", False)
+    monkeypatch.setattr(config, "INTRADAY_TREND_SHORT", False)
     # Strategy/plan knobs a deployment tunes in .env; the goldens and witnesses
     # replay the shipped defaults.
     by_key = {f.key: f for f in config.FIELDS}

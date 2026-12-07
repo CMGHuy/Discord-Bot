@@ -454,6 +454,50 @@ re-create them on the Users tab after rolling forward. The other route is
 `scripts/ops/rollback_to.sh` (point-in-time restore), which also discards
 everything written since.
 
+### v259: intraday trend gate (`intraday_trend_flips`, `intraday_trend_holds`)
+
+Revision `v259_001` (down revision `v239_001`) creates two write-once tables.
+`intraday_trend_flips` holds one row per confirmed change of SPY's intraday
+trend, keyed `(session_date, flipped_at)`; `intraday_trend_holds` holds one
+row per hold (mode `on`), would-hold (mode `shadow`) or release, keyed
+`(session_date, ticker, direction, strategy, horizon, held_at)`. Both are
+written only with `INSERT ... ON CONFLICT DO NOTHING`, never updated, never
+backfilled, and raise no SSE events. Under `INTRADAY_TREND_MODE=off` nothing
+is fetched and neither table is written.
+
+Each scan pass reads Yahoo SPY 15-minute bars (one `yf_safe.download`, not
+the 4-hour intraday cache), classifies the session, writes new flips and
+enqueues at most three `intraday_trend` notices per session (a fourth flip
+posts one "Choppy session" line, later flips nothing) in the v197 notify
+queue (`manual_close_notify`), delivered to `DISCORD_CHANNEL_TRADES_SIMPLE_ID`
+only. A blank simple-channel id leaves the event blocked
+(`destination_unresolved`); there is no fallback channel.
+
+| Flag | Production value | Set |
+|---|---|---|
+| `INTRADAY_TREND_MODE` | `shadow` (stamp, record, show, notify; **no plan held**) | explicitly in `.env` after the v259 deploy |
+| `INTRADAY_TREND_LONG` | `false` | default; only Plan B's passed shot may change it |
+| `INTRADAY_TREND_SHORT` | `false` | default; only Plan B's passed shot may change it |
+
+After the deploy, through `mirror-prod`:
+`python3 scripts/ops/env_set.py INTRADAY_TREND_MODE shadow` plus
+`docker compose kill -s HUP bot`, then mirror and commit.
+
+Shadow stamps count as evidence only while the Yahoo-vs-store agreement is at
+least 95%: `python scripts/reports/intraday_vendor_agreement.py --json logs/intraday_vendor_agreement.json`.
+
+**Read-back:**
+
+    bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T db psql -U swingbot -d swingbot -c \"SELECT session_date, flipped_at, from_state, to_state, spy_close FROM intraday_trend_flips ORDER BY flipped_at DESC LIMIT 10\""
+    bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T db psql -U swingbot -d swingbot -c \"SELECT session_date, held_at, ticker, direction, strategy, reason, mode FROM intraday_trend_holds ORDER BY held_at DESC LIMIT 20\""
+
+**Rollback, in this order:**
+1. Behaviour: `python3 scripts/ops/env_set.py INTRADAY_TREND_MODE off`, then `docker compose restart bot admin`. That means no fetch, no stamp, no row, no notice, no banner segment.
+2. Schema: § Rolling back (`alembic downgrade v239_001` from the new image).
+3. Queue: the previous image does not know the `intraday_trend` kind. After an image rollback check `SELECT count(*) FROM manual_close_notify WHERE delivered_at IS NULL AND doc::text LIKE '%intraday_trend%'` and, if it is not `0`, ask before deleting those rows.
+
+The tables stay after a behaviour rollback; dropping them is never needed to roll back.
+
 ### v239: bear-regime engine (`market_regime_days`)
 
 Revision `v239_001` creates `market_regime_days`: one write-once row per NYSE

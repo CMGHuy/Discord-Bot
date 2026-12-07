@@ -174,6 +174,33 @@ FIELDS: list[Field] = [
           help="Consecutive failed scan ticks before a health alert is posted to Discord. "
                "At the default 5-minute interval, 3 is about 15 minutes. One alert per "
                "outage, plus one when it recovers."),
+    Field("INTRADAY_TREND_MODE", "INTRADAY_TREND_MODE", "Scanning & Session",
+          "Intraday market trend gate (v259)",
+          type="select", default="off",
+          options=[("off", "Off -- no fetch, no stamp, no row, no notice; behaviour as before"),
+                   ("shadow", "Shadow -- read SPY 15-minute trend, stamp, record and show "
+                              "would-holds, notify flips; hold nothing"),
+                   ("on", "On -- hold new entries against the trend, per enabled direction")],
+          help="v259. Every scan pass reads SPY's 15-minute bars and classifies the session "
+               "Up / Down / Neutral (close vs session VWAP, EMA 9 vs EMA 21, two closed bars "
+               "to confirm). shadow: every new plan's entry_context gains intraday_trend, "
+               "would-holds are recorded in intraday_trend_holds, flips in "
+               "intraday_trend_flips, flips post to the simple channel (at most 3 per "
+               "session) and the site shows the trend -- no plan is held. on: a new long is "
+               "held while SPY is Down when INTRADAY_TREND_LONG is true, a new short while "
+               "SPY is Up when INTRADAY_TREND_SHORT is true; a direction whose switch is "
+               "false behaves as shadow. Open trades and sent alerts are never touched. off: "
+               "a byte-identical kill switch. An unknown value falls back to off."),
+    Field("INTRADAY_TREND_LONG", "INTRADAY_TREND_LONG", "Scanning & Session",
+          "Hold new longs while SPY trends down", type="checkbox", default="false",
+          help="v259. Acts only with INTRADAY_TREND_MODE=on; otherwise longs are shadowed "
+               "(stamped and recorded, never held). Stays off until the pre-registered "
+               "intraday replay shot passes for longs."),
+    Field("INTRADAY_TREND_SHORT", "INTRADAY_TREND_SHORT", "Scanning & Session",
+          "Hold new shorts while SPY trends up", type="checkbox", default="false",
+          help="v259. Acts only with INTRADAY_TREND_MODE=on; otherwise shorts are shadowed "
+               "(stamped and recorded, never held). Independent of INTRADAY_TREND_LONG. Stays "
+               "off until the pre-registered intraday replay shot passes for shorts."),
 
     # --- Trade filters & risk ---
     Field("MIN_REWARD_PCT", "MIN_REWARD_PCT", "Trade Filters & Risk", "Min reward %",
@@ -1838,6 +1865,7 @@ _MODE_VALUES = {
     "ADMIN_PREBUILT_VIEWS": ("on", "off"),
     "MARKET_SHOCK_MODE": ("off", "shadow", "live"),
     "BEAR_REGIME_MODE": ("off", "shadow", "live"),
+    "INTRADAY_TREND_MODE": ("off", "shadow", "on"),
 }
 
 # v128: "off" is a signal change for FVG_LEVELS_MODE (it removes a level
