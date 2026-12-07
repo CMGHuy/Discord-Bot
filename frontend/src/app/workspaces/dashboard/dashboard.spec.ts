@@ -43,6 +43,8 @@ import { FakeLiveValues } from '../../testing/fake-live-values';
 import { NO_PRICE_REASON } from '../../ui/position-format';
 import { ToastService } from '../../shell/toast.service';
 import { EquityCandlesStore } from '../../stores/equity-candles.store';
+import { IntradayTrendStore } from '../../stores/intraday-trend.store';
+import { intradayResponse, intradayStoreStub } from '../../stores/intraday-trend.fixture';
 import { equityCandlesStoreStub } from '../../testing/equity-candles-store.stub';
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { provideMotion } from '../../ui/motion/motion.service';
@@ -133,8 +135,11 @@ function flushTradeGroups(backend: HttpTestingController): void {
   }
 }
 
+let intradayStub = intradayStoreStub();
+
 function seed(): { fixture: ComponentFixture<Dashboard>; backend: HttpTestingController } {
   TestBed.resetTestingModule();
+  intradayStub = intradayStoreStub();
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
@@ -147,6 +152,7 @@ function seed(): { fixture: ComponentFixture<Dashboard>; backend: HttpTestingCon
       { provide: ConnectionStore, useValue: connectionStub },
       { provide: PreferencesStore, useValue: preferencesStub },
       { provide: EquityCandlesStore, useValue: equityCandlesStoreStub(CANDLES) },
+      { provide: IntradayTrendStore, useValue: intradayStub },
     ],
   });
   signInAs(role);
@@ -692,7 +698,7 @@ describe('Dashboard panel order', () => {
     // into a KPI strip that repeated the panel's own cards. The strip is
     // merged into the panel, which leads again.
     for (const band of ['xs', 'sm', 'md', 'lg', 'xl'] as const) {
-      expect(DASHBOARD_PANEL_ORDER[band]).toEqual(['performance', 'positions', 'activity', 'movers']);
+      expect(DASHBOARD_PANEL_ORDER[band]).toEqual(['performance', 'positions', 'activity', 'flips', 'movers']);
     }
   });
 
@@ -832,6 +838,7 @@ async function routed(url: string) {
       { provide: ConnectionStore, useValue: connectionStub },
       { provide: PreferencesStore, useValue: preferencesStub },
       { provide: EquityCandlesStore, useValue: equityCandlesStoreStub(CANDLES) },
+      { provide: IntradayTrendStore, useValue: intradayStoreStub() },
     ],
   });
   signInAs(role);
@@ -1297,7 +1304,7 @@ describe('Dashboard on sb-page (v195 Phase 4)', () => {
     expect(lead.compareDocumentPosition(el.querySelector('sb-panel.positions-panel')!)
       & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const secondary = [...el.querySelectorAll('sb-page div.secondary.slot > [page-secondary]')];
-    const names = ['activity-async', 'movers-async'];
+    const names = ['activity-async', 'flips-async', 'movers-async'];
     expect(secondary.map((s) => names.find((name) => s.classList.contains(name))))
       .toEqual(names);
   });
@@ -1607,5 +1614,41 @@ describe('Dashboard attention header chips (V253-14, Handoff 35)', () => {
     fixture.detectChanges();
     expect(actions().querySelector('sb-market-chip')!.textContent!.trim()).toBe('MARKET CLOSED');
     expect(actions().querySelector('.att-count')!.textContent).toContain('1 new');
+  });
+});
+
+describe('Dashboard intraday flips card (v259)', () => {
+  async function render(setup: () => void = () => undefined): Promise<HTMLElement> {
+    const { fixture, backend } = seed();
+    setup();
+    fixture.detectChanges();
+    flushTradeGroups(backend);
+    backend.expectOne('/api/v1/dashboard?mode=today').flush(payload());
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it("shows Today's flips in shadow, fed from the intraday store", async () => {
+    const el = await render();
+    expect(el.querySelectorAll('.flips-async sb-intraday-flips li.flip').length).toBe(2);
+  });
+
+  it('shows it in mode on too', async () => {
+    const el = await render(() => intradayStub.response.set(intradayResponse({ mode: 'on' })));
+    expect(el.querySelector('.flips-async sb-intraday-flips')).not.toBeNull();
+  });
+
+  it('leaves the dashboard unchanged when the gate is off', async () => {
+    const el = await render(() => intradayStub.response.set(
+      { mode: 'off', session: null, state: null, flips: [], holds: [] }));
+    expect(el.querySelector('.flips-async')).toBeNull();
+    expect(el.querySelector('sb-intraday-flips')).toBeNull();
+  });
+
+  it('shows the failed state with Retry when the intraday fetch failed', async () => {
+    const el = await render(() => { intradayStub.response.set(null); intradayStub.status.set('error'); });
+    expect(el.querySelector('.flips-async [role="alert"]')?.textContent).toContain('The intraday market trend did not load.');
+    expect(el.querySelector('.flips-async button.retry')).not.toBeNull();
   });
 });

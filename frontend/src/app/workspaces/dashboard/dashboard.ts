@@ -89,6 +89,8 @@ import { PANEL_HELP } from './panels/panel-help';
 import { TradingPerformance } from './panels/trading-performance';
 import { RecentActivity } from './panels/recent-activity';
 import { MarketMovers } from './panels/market-movers';
+import { IntradayFlips } from './panels/intraday-flips';
+import { IntradayTrendStore } from '../../stores/intraday-trend.store';
 
 /** Lifecycle statuses the server counts all-time in every scope
  *  (`_lifecycle_counts`): the scoped answer's numbers for these are as true
@@ -121,7 +123,7 @@ const ALL_TIME_STATUSES = new Set(['PENDING', 'ACTIVE', 'PARTIAL']);
  * **On `sb-page` (v195 Phase 4, §5.2).** The route title is the page's one
  * `h1`; Close all is the header's action. Trading performance leads (the
  * headline figures, open risk included, linking to Risk), Open positions is
- * the primary panel, and Recent activity and Market movers are secondary.
+ * the primary panel, and Recent activity, Today's flips (v259, only while the intraday gate is shadow or on) and Market movers are secondary.
  *
  * The data path is NG36's tracer bullet, unchanged: the stores are provided on
  * the component, this component reads signals and never fetches, and there is
@@ -130,7 +132,7 @@ const ALL_TIME_STATUSES = new Set(['PENDING', 'ACTIVE', 'PARTIAL']);
  */
 
 /** The page's order, top to bottom. */
-const PAGE_ORDER = ['performance', 'positions', 'activity', 'movers'];
+const PAGE_ORDER = ['performance', 'positions', 'activity', 'flips', 'movers'];
 
 /**
  * Panel order per band — v95 C3, re-decided in v195 §5.2, then again when the
@@ -188,7 +190,7 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
     Magnitude, Panel, PositionsTable, RowActions, IfAdminDirective, ConfirmDialog,
     StatusCell, PlanCell, ConfidenceCell, Async, Button, Flash,
     Hint, MarketValue, MarketRefresh, MarketChip, AttentionCount, PlanLifecycleDiagram, RowLink, Icon, TradingPerformance,
-    RecentActivity, MarketMovers, TradeDrawer, TradeDrawerHeader, SplitHost, SplitDetail, SplitHeader, Page, LegName,
+    RecentActivity, IntradayFlips, MarketMovers, TradeDrawer, TradeDrawerHeader, SplitHost, SplitDetail, SplitHeader, Page, LegName,
   ],
   // TradesStore, not DashboardStore -- that one is provided at the route
   // level (dashboard.routes.ts). This instance is this page's own, for the
@@ -389,6 +391,15 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
               (retry)="recent.load()">
       <sb-recent-activity [events]="activity()" (eventActivate)="openActivity($event)" />
     </sb-async>
+    @if (intradayShown()) {
+      <sb-async page-secondary class="flips-async" [error]="intradayError()" [empty]="false"
+                emptyReason="measured-zero" emptyTitle="Today's flips"
+                shape="table" [size]="{ rows: 2, cols: 3 }"
+                (retry)="intraday.refresh()">
+        <sb-intraday-flips [flips]="intraday.flips()" [session]="intraday.response()?.session ?? null"
+                           [state]="intraday.response()?.state ?? null" />
+      </sb-async>
+    }
     <sb-async page-secondary class="movers-async" [loading]="tapeAsync().loading" [error]="tapeAsync().error" [empty]="false"
               emptyReason="measured-zero" emptyTitle="Market movers"
               shape="table" [size]="{ rows: 4, cols: 2 }"
@@ -624,6 +635,12 @@ export class Dashboard {
   /** v201: unique tickers of the live (not yet closed) rows, for Refresh. */
   protected readonly liveSymbols = computed(() => liveTickers(this.recent.rows()));
   protected readonly activity = computed(() => deriveActivity(this.recent.rows()));
+  /** v259: SPY's intraday trend, today's flips and holds (root store; refetches per scan pass). */
+  protected readonly intraday = inject(IntradayTrendStore);
+  /** The intraday cards show while the gate is shadow or on, and on a failed fetch (with Retry). */
+  protected readonly intradayShown = computed(() => this.intraday.enabled() || this.intraday.status() === 'error');
+  protected readonly intradayError = computed(() =>
+    this.intraday.status() === 'error' ? 'The intraday market trend did not load.' : null);
   protected readonly activityAsync = computed(() => asyncInputs(
     { data: () => this.recent.empty() ? null : this.recent.rows(),
       loading: this.recent.loading, error: this.recent.error },
