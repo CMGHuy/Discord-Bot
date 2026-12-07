@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from testaudit import collect, inventory, protect  # noqa: E402
+from testaudit import collect, inventory, protect, report  # noqa: E402
 
 import suites  # noqa: E402  (scripts/dev, on sys.path above)
 
@@ -99,12 +99,48 @@ def _add_skips(sub) -> None:
     p.set_defaults(func=_cmd_skips)
 
 
+def _cmd_analyse(args: argparse.Namespace) -> int:
+    names = args.suites or suites.names()
+    if _unknown_suites(names):
+        return 2
+    for name, removable in report.suite_order(report.analyse(names)):
+        print(f"{name}: {removable} removable")
+    print(f"wrote {collect.AUDIT_DIR / 'analysis.json'}")
+    return 0
+
+
+def _add_analyse(sub) -> None:
+    p = sub.add_parser("analyse", help="bucket candidates per suite into .test-audit/analysis.json")
+    p.add_argument("suites", nargs="*", help="suite names (default: every suite)")
+    p.set_defaults(func=_cmd_analyse)
+
+
+def _cmd_report(args: argparse.Namespace) -> int:
+    try:
+        analysis = report.load_analysis()
+    except FileNotFoundError:
+        print("no .test-audit/analysis.json; run `analyse` first")
+        return 1
+    print(f"wrote {report.write_report(analysis)}")
+    for i, (name, removable) in enumerate(report.suite_order(analysis)[:args.top], 1):
+        print(f"{i}. {name}: {removable} removable")
+    return 0
+
+
+def _add_report(sub) -> None:
+    p = sub.add_parser("report", help="write the ranked .test-audit/report.md from analysis.json")
+    p.add_argument("--top", type=int, default=10, help="suites to print (default 10)")
+    p.set_defaults(func=_cmd_report)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="test_audit.py", description="v268 test audit (read-only)")
     sub = parser.add_subparsers(dest="command", required=True)
     _add_inventory(sub)
     _add_collect(sub)
     _add_skips(sub)
+    _add_analyse(sub)
+    _add_report(sub)
     return parser
 
 
