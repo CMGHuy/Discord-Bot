@@ -99,6 +99,17 @@ describe('ApiClient — scope and analytics', () => {
     expect(got).toEqual(body);
   });
 
+  it('marketIntraday GETs /market/intraday with no params and returns the body untouched', () => {
+    let got: unknown;
+    api.marketIntraday().subscribe((r) => (got = r));
+    const req = http.expectOne((r) => r.url.endsWith('/market/intraday'));
+    expect(req.request.method).toBe('GET');
+    expect(req.request.params.keys()).toEqual([]);
+    const body = { mode: 'off', session: null, state: null, flips: [], holds: [] };
+    req.flush(body);
+    expect(got).toEqual(body);
+  });
+
   it('reportExpectancyAttribution GETs /reports/expectancy-attribution and returns the envelope untouched', () => {
     let got: unknown;
     api.reportExpectancyAttribution().subscribe((r) => (got = r));

@@ -2646,6 +2646,63 @@ export interface RegimeResponse {
   episode: RegimeEpisode | null;
 }
 
+/** v259: SPY's 15-minute intraday trend (`GET /api/v1/market/intraday`). */
+export type IntradayStateName = 'UP' | 'DOWN' | 'NEUTRAL' | 'OFF_HOURS';
+
+export interface IntradaySession {
+  date: string;
+  /** UTC ISO. */
+  open: string;
+  /** UTC ISO; 13:00 New York on an early close. */
+  close: string;
+  early_close: boolean;
+}
+
+export interface IntradayState {
+  state: IntradayStateName;
+  /** UTC ISO of the confirming bar's close; null for NEUTRAL and OFF_HOURS. */
+  since: string | null;
+}
+
+export interface IntradayFlip {
+  flipped_at: string;
+  from_state: string;
+  to_state: string;
+  spy_close: number;
+  vwap: number | null;
+  ema_fast: number;
+  ema_slow: number;
+}
+
+/** One held setup today: all hold rows of one (ticker, direction, strategy,
+ *  horizon), first-hold order. `released_*` mean the setup came free on a
+ *  later pass, not that an alert was sent. */
+export interface IntradayHold {
+  ticker: string;
+  direction: 'bullish' | 'bearish';
+  strategy: string;
+  horizon: string;
+  sector: string | null;
+  mode: 'shadow' | 'on';
+  reason: string;
+  first_held_at: string;
+  last_held_at: string;
+  first_entry: number;
+  first_stop: number;
+  released_at: string | null;
+  released_entry: number | null;
+}
+
+export interface IntradayResponse {
+  mode: 'off' | 'shadow' | 'on';
+  /** Null on a non-session day, when off, and when the store is unreadable. */
+  session: IntradaySession | null;
+  /** Null when off, and when the store is unreadable (mode not off: "No data"). */
+  state: IntradayState | null;
+  flips: IntradayFlip[];
+  holds: IntradayHold[];
+}
+
 /* -- equity candles (v172) ------------------------------------------------ */
 
 /** Candle width. Buckets are Berlin wall clock, weekdays 08:00-22:00: 4H starts at
