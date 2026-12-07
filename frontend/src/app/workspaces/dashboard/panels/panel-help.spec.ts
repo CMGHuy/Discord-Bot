@@ -8,7 +8,7 @@ describe('dashboard tooltip copy', () => {
 
   it('covers every panel and every KPI card on the page', () => {
     expect(Object.keys(PANEL_HELP).sort()).toEqual([
-      'exposureByHorizon', 'marketMovers', 'openPositions', 'recentActivity',
+      'exposureByHorizon', 'intradayFlips', 'marketMovers', 'openPositions', 'recentActivity',
       'tradingPerformance', 'watchlist',
     ]);
     expect(Object.keys(KPI_HELP).sort()).toEqual([
@@ -36,6 +36,10 @@ describe('dashboard tooltip copy', () => {
 });
 
 describe('dashboard tooltip copy (A4 audit)', () => {
+  it('says a flip never touches alerts already sent or resting orders (v259)', () => {
+    expect(PANEL_HELP.intradayFlips).toContain('never changes alerts already sent or your resting orders');
+  });
+
   it('says the Recent activity R is pre-tax and before modelled frictions (v246 §A1)', () => {
     expect(PANEL_HELP.recentActivity).toContain('pre-tax and before modelled frictions');
   });
