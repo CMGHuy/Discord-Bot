@@ -413,10 +413,12 @@ describe('PageMemoryService follows the event stream (v249 § 5, § 7)', () => {
 
   it('serves nothing from the moment the stream degrades, empties, and stays off until the next resync', () => {
     remember();
+    const before = memory.generation();
     state.set('degraded');
     expect(memory.enabled()).toBe(false);
     expect(memory.hit('/trades')).toBeNull();
     TestBed.tick();
+    expect(memory.generation()).toBe(before + 1); // emptied by the outage itself, not the resync
     state.set('connecting'); // the 30 s recovery attempt
     remember('/risk');
     expect(memory.hit('/risk')).toBeNull();
