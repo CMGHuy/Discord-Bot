@@ -628,6 +628,27 @@ describe('AnalyticsStore', () => {
     backend.verify();
   });
 
+  it('resolves Attribution to an error state when the breakdown request fails (v249)', async () => {
+    tick();
+    respondOverview();
+    const done = firstValueFrom(store.resolveTab('attribution'), { defaultValue: undefined });
+    expect(store.loading()).toBe(true);
+    const breakdowns = breakdownsRequest();
+    backend.expectOne((req) => req.url === '/api/v1/analytics/heat-grid').flush(HEAT_GRID);
+    respondStrategies();
+    backend.expectOne((req) => req.url === '/api/v1/analytics/performance').flush(PERFORMANCE);
+    // Last, so no neighbour's response can be what settles the state below.
+    breakdowns.flush({ error: { code: 'dimension_failed', message: 'every dimension failed' } },
+      { status: 500, statusText: 'Server Error' });
+    await done;
+    expect(store.loading()).toBe(false);
+    expect(store.error()).not.toBeNull();
+    for (const error of [store.byDimensionError(), store.byHorizonError(), store.byDirectionError(), store.byDowError()]) {
+      expect(error).not.toBeNull();
+    }
+    backend.verify();
+  });
+
   it('fetches exit quality, the journal and the record for Execution', () => {
     tick();
     respondOverview();
