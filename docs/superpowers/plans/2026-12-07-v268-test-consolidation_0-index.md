@@ -251,10 +251,10 @@ controller dispatches the groups in report order (see Parallelisation).
 | V268-26 | Scanning group: CONTRACT | 6 | sonnet | C `tests/_contracts/<feature>_contract.py`, M test files under `tests/scanning/`, M `keep` | - |
 | V268-27 | Scanning group: DUP/SUBSUMED | 6 | sonnet | M test files under `tests/scanning/`, M `keep` | - |
 | V268-28 | Scanning group: fixtures | 6 | sonnet | M/C `tests/scanning/conftest.py`, M test files under `tests/scanning/` | - |
-| V268-29 | Admin group: PARAM (`admin`, `admin-core`, `admin-perf`, `admin-snapshots`) | 6 | sonnet | M test files under `tests/admin/`, `tests/admin_perf/`, `tests/admin_snapshots/`, M `keep`, M `tests/suites.toml` if a file vanishes | - |
-| V268-30 | Admin group: CONTRACT | 6 | sonnet | C `tests/_contracts/<feature>_contract.py`, M admin test files, M `keep` | - |
-| V268-31 | Admin group: DUP/SUBSUMED | 6 | sonnet | M admin test files, M `keep` | - |
-| V268-32 | Admin group: fixtures | 6 | sonnet | M/C `tests/admin*/conftest.py`, M admin test files | - |
+| V268-29 | Admin group: PARAM (`admin`, `admin-core`, `admin-perf`, `admin-snapshots`) | 6b | sonnet | M test files under `tests/admin/`, `tests/admin_perf/`, `tests/admin_snapshots/`, M `keep`, M `tests/suites.toml` if a file vanishes | - |
+| V268-30 | Admin group: CONTRACT | 6b | sonnet | C `tests/_contracts/<feature>_contract.py`, M admin test files, M `keep` | - |
+| V268-31 | Admin group: DUP/SUBSUMED | 6b | sonnet | M admin test files, M `keep` | - |
+| V268-32 | Admin group: fixtures | 6b | sonnet | M/C `tests/admin*/conftest.py`, M admin test files | - |
 | V268-33 | Analytics: PARAM + CONTRACT (`analytics`) | 7 | sonnet | M test files under `tests/analytics/`, C `tests/_contracts/<feature>_contract.py`, M `keep` | - |
 | V268-34 | Analytics: DUP/SUBSUMED + fixtures | 7 | sonnet | M test files and `conftest.py` under `tests/analytics/`, M `keep` | - |
 | V268-35 | Scripts group, all buckets (`tooling`, `backtest-scripts`) | 7 | sonnet | M test files under `tests/scripts/`, `tests/backtest_scripts/`, M `keep`, M `tests/suites.toml` if a file vanishes | - |
@@ -306,10 +306,10 @@ V268-25 | part: 6 | code: scripts/dev/test_audit.py, scripts/dev/suites.py::coun
 V268-26 | part: 6 | code: tests/_contracts/__init__.py, scripts/dev/test_audit.py, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit) | needs: V268-16, V268-25
 V268-27 | part: 6 | code: scripts/dev/testaudit/mutate.py, scripts/dev/test_audit.py, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit) | needs: V268-26
 V268-28 | part: 6 | code: tests/conftest.py, scripts/dev/test_audit.py | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit) | needs: V268-27
-V268-29 | part: 6 | code: scripts/dev/test_audit.py, scripts/dev/suites.py::count_tests, tests/suites.toml, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit); 4. Rollout | needs: V268-15
-V268-30 | part: 6 | code: tests/_contracts/__init__.py, scripts/dev/test_audit.py, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit) | needs: V268-16, V268-29
-V268-31 | part: 6 | code: scripts/dev/testaudit/mutate.py, scripts/dev/test_audit.py, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit) | needs: V268-30
-V268-32 | part: 6 | code: tests/conftest.py, scripts/dev/test_audit.py | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit) | needs: V268-31
+V268-29 | part: 6b | code: scripts/dev/test_audit.py, scripts/dev/suites.py::count_tests, tests/suites.toml, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit); 4. Rollout | needs: V268-15
+V268-30 | part: 6b | code: tests/_contracts/__init__.py, scripts/dev/test_audit.py, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit) | needs: V268-16, V268-29
+V268-31 | part: 6b | code: scripts/dev/testaudit/mutate.py, scripts/dev/test_audit.py, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit) | needs: V268-30
+V268-32 | part: 6b | code: tests/conftest.py, scripts/dev/test_audit.py | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit) | needs: V268-31
 V268-33 | part: 7 | code: tests/_contracts/__init__.py, scripts/dev/test_audit.py, scripts/dev/suites.py::count_tests, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit); 4. Rollout | needs: V268-15, V268-16
 V268-34 | part: 7 | code: scripts/dev/testaudit/mutate.py, scripts/dev/test_audit.py, tests/conftest.py, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit) | needs: V268-33
 V268-35 | part: 7 | code: tests/_contracts/__init__.py, scripts/dev/testaudit/mutate.py, scripts/dev/test_audit.py, tests/suites.toml, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit); 4. Rollout | needs: V268-15, V268-16
@@ -342,7 +342,8 @@ V268-50 | part: 10 | code: scripts/dev/test_audit.py, scripts/dev/testaudit/gate
 | 4 | `2026-12-07-v268-test-consolidation_4-retire-and-contracts.md` | V268-14..V268-16 | RETIRED-DEAD sweep, witness protocol, `tests/_contracts/` package |
 | 5 | `2026-12-07-v268-test-consolidation_5-backtesting-planning.md` | V268-17..V268-20 | Phase 2 batches for the backtesting group, one task per bucket; its header's batch decisions bind part 5b too |
 | 5b | `2026-12-07-v268-test-consolidation_5b-planning.md` | V268-21..V268-24 | Phase 2 batches for the planning group, one task per bucket (split off: part 5 would pass the line cap) |
-| 6 | `2026-12-07-v268-test-consolidation_6-scanning-admin.md` | V268-25..V268-32 | Phase 2 batches for the scanning and admin groups, one task per bucket |
+| 6 | `2026-12-07-v268-test-consolidation_6-scanning-admin.md` | V268-25..V268-28 | Phase 2 batches for the scanning group, one task per bucket; its header's imported-name and helper-module rules bind part 6b too |
+| 6b | `2026-12-07-v268-test-consolidation_6b-admin.md` | V268-29..V268-32 | Phase 2 batches for the admin group, one task per bucket (split off: part 6 would pass the line cap) |
 | 7 | `2026-12-07-v268-test-consolidation_7-analytics-and-rest.md` | V268-33..V268-40 | Phase 2 batches for analytics (two tasks) and every remaining suite group |
 | 8 | `2026-12-07-v268-test-consolidation_8-frontend-tool.md` | V268-41..V268-43 | Node audit mirror (PARAM, CONTRACT, RETIRED-DEAD), CLI, coverage gate |
 | 9 | `2026-12-07-v268-test-consolidation_9-frontend-batches.md` | V268-44..V268-48 | frontend RETIRED-DEAD, PARAM per area, CONTRACT helpers |
