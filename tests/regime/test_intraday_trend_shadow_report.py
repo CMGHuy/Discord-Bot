@@ -147,3 +147,75 @@ def test_the_table_read_keeps_every_status_of_the_main_ledger(monkeypatch, capsy
     assert itr.main([]) == 0
     assert seen == {"status": None, "limit": None, "ledger": "main"}
     assert "records 5 · stamped 5 · closed stamped 3" in capsys.readouterr().out
+
+
+PASSING = {"sessions": 45, "bars": 1100, "agreeing": 1067, "share": 0.97, "floor": 0.95,
+           "passes": True, "computed_at": "2026-12-01T22:00:00+00:00"}
+
+
+def test_the_default_agreement_path_is_where_the_vendor_check_writes():
+    assert itr.DEFAULT_AGREEMENT.parts[-2:] == ("logs", "v259-vendor-agreement.json")
+
+
+@pytest.mark.parametrize("doc, words", [
+    (None, "not measured"),
+    ({**PASSING, "share": None, "passes": False, "sessions": 0}, "unmeasured"),
+    ({**PASSING, "share": None, "passes": True}, "unmeasured"),
+    ({**PASSING, "share": 0.91, "passes": False}, "91.0% below the 95% floor over 45 sessions"),
+    ({**PASSING, "floor": None}, "97.0% >= 95% over 45 sessions"),
+    (PASSING, "97.0% >= 95% over 45 sessions"),
+])
+def test_the_agreement_line(doc, words):
+    line = itr.agreement_line(doc)
+    assert line.startswith("Vendor agreement: ") and words in line
+    counts = doc is not None and doc.get("passes") is True and doc.get("share") is not None
+    assert ("count as monitoring evidence" in line) is counts
+    assert ("not monitoring evidence" in line) is (not counts)
+
+
+def test_load_agreement(tmp_path):
+    path = tmp_path / "agreement.json"
+    assert itr.load_agreement(path) is None
+    path.write_text("{not json", encoding="utf-8")
+    assert itr.load_agreement(path) is None
+    path.write_text("[1, 2]", encoding="utf-8")
+    assert itr.load_agreement(path) is None
+    path.write_text(json.dumps(PASSING), encoding="utf-8")
+    assert itr.load_agreement(path) == PASSING
+
+
+def test_render_prints_the_verdict_under_the_header():
+    trades = [_trade()]
+    text = itr.render(itr.window(trades), itr.summarise(trades), itr.coverage(trades),
+                      agreement=PASSING)
+    lines = text.splitlines()
+    assert lines[3].startswith("Vendor agreement: 97.0%")
+    assert lines.index(lines[3]) < next(i for i, l in enumerate(lines) if l.startswith("records"))
+
+
+def test_render_without_an_agreement_says_not_measured():
+    assert "Vendor agreement: not measured" in _text([_trade()])
+
+
+def test_main_reads_the_agreement_file(tmp_path, capsys):
+    path, agreement = tmp_path / "trades.json", tmp_path / "agreement.json"
+    path.write_text(json.dumps([_trade()]), encoding="utf-8")
+    agreement.write_text(json.dumps(PASSING), encoding="utf-8")
+    assert itr.main(["--trades", str(path), "--agreement", str(agreement)]) == 0
+    assert "count as monitoring evidence" in capsys.readouterr().out
+
+
+def test_main_with_an_unmeasured_agreement_says_so(tmp_path, capsys):
+    path, agreement = tmp_path / "trades.json", tmp_path / "agreement.json"
+    path.write_text("[]", encoding="utf-8")
+    agreement.write_text(json.dumps({**PASSING, "share": None, "passes": False}), encoding="utf-8")
+    assert itr.main(["--trades", str(path), "--agreement", str(agreement)]) == 0
+    out = capsys.readouterr().out
+    assert "unmeasured" in out and "count as monitoring evidence" not in out
+
+
+def test_main_without_an_agreement_file_says_not_measured(tmp_path, capsys):
+    path = tmp_path / "trades.json"
+    path.write_text("[]", encoding="utf-8")
+    assert itr.main(["--trades", str(path), "--agreement", str(tmp_path / "none.json")]) == 0
+    assert "not measured" in capsys.readouterr().out
