@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 
+import { IntradayTrendStore } from '../stores/intraday-trend.store';
 import { RegimeStore } from '../stores/regime.store';
 import { Button } from '../ui/button';
 import { Chip } from '../ui/chip';
@@ -7,7 +8,8 @@ import { Chip } from '../ui/chip';
 /** v239: the daily trend (bear regime, shadow) as a strip under the tape.
  *  Collapsed it reads "Trend: <label>", the confirmed-session count, the
  *  pullback chip and the number line (hidden inline on a phone); expanded it
- *  adds the plain-words sentence. Renders nothing on NORMAL, off or loading. */
+ *  adds the plain-words sentence. Renders nothing on NORMAL, off or loading.
+ *  v259: the intraday segment follows the strip, and shows alone on NORMAL; a phone reads it in sb-intraday-pill instead. */
 @Component({
   selector: 'sb-regime-banner',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -34,10 +36,14 @@ import { Chip } from '../ui/chip';
         </div>
       }
     }
+    @if (intraday(); as s) {
+      <div class="intraday-seg" role="status" [attr.data-tone]="s.tone">{{ s.text }}</div>
+    }
   `,
   styleUrl: './regime-banner.component.scss',
 })
 export class RegimeBannerComponent {
   protected readonly banner = inject(RegimeStore).banner;
+  protected readonly intraday = inject(IntradayTrendStore).segment;
   protected readonly open = signal(false);
 }

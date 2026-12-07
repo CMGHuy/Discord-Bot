@@ -5,6 +5,8 @@ import { WritableSignal, provideZonelessChangeDetection, signal } from '@angular
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { IntradaySegment, IntradayTrendStore, intradaySegment } from '../stores/intraday-trend.store';
+import { intradayResponse, utc } from '../stores/intraday-trend.fixture';
 import { RegimeBanner, RegimeStore } from '../stores/regime.store';
 import { componentCss } from '../ui/testing/component-css';
 import { RegimeBannerComponent } from './regime-banner';
@@ -15,21 +17,28 @@ const READING: RegimeBanner = {
   words: 'Dip in an uptrend, high volatility.', pullback: false,
   accessibleName: `Regime Correction, stress, 6 sessions; ${NUMBERS}`,
 };
+const DOWN = intradaySegment(intradayResponse())!;
+const UP = intradaySegment(intradayResponse({ state: { state: 'UP', since: utc(19, 30) } }))!;
+const NEUTRAL = intradaySegment(intradayResponse({ state: { state: 'NEUTRAL', since: null } }))!;
 const empty = (el: HTMLElement) => el.innerHTML.replace(/<!--[\s\S]*?-->/g, '').trim();
 
 describe('sb-regime-banner', () => {
   let banner: WritableSignal<RegimeBanner | null>;
+  let segment: WritableSignal<IntradaySegment | null>;
 
   beforeEach(() => {
     banner = signal<RegimeBanner | null>(null);
+    segment = signal<IntradaySegment | null>(null);
     TestBed.configureTestingModule({
       providers: [provideZonelessChangeDetection(),
-                  { provide: RegimeStore, useValue: { banner, status: signal('ready'), refresh: () => undefined } }],
+                  { provide: RegimeStore, useValue: { banner, status: signal('ready'), refresh: () => undefined } },
+                  { provide: IntradayTrendStore, useValue: { segment } }],
     });
   });
 
-  function render(value: RegimeBanner | null): HTMLElement {
+  function render(value: RegimeBanner | null, seg: IntradaySegment | null = null): HTMLElement {
     banner.set(value);
+    segment.set(seg);
     const fixture = TestBed.createComponent(RegimeBannerComponent);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
@@ -93,5 +102,32 @@ describe('sb-regime-banner', () => {
     expect(srcCss).toMatch(/\.regime-toggle \{[^}]*min-height: 44px;/);
     expect(srcCss).toMatch(/@media \(max-width: 639px\) \{[^}]*\.numbers \{\s*display: none;\s*\}/);
     expect(src).not.toMatch(/[⚠✕✖↓↑]/);
+  });
+
+  it('shows the intraday segment alone on a NORMAL day, when the daily part is hidden', () => {
+    const el = render(null, DOWN);
+    const seg = el.querySelector('.intraday-seg')!;
+    expect(seg.textContent?.trim()).toBe('Intraday: Down since 11:15 ET');
+    expect(seg.getAttribute('role')).toBe('status');
+    expect(seg.getAttribute('data-tone')).toBe('neg');
+    expect(el.querySelector('.regime-strip')).toBeNull();
+  });
+
+  it('puts the intraday segment right after the daily strip when both show', () => {
+    const el = render(READING, UP);
+    expect(el.querySelector('.regime-strip + .intraday-seg')?.textContent?.trim()).toBe('Intraday: Up since 14:30 ET');
+    expect(el.querySelector('.intraday-seg')?.getAttribute('data-tone')).toBe('pos');
+    expect(el.querySelector('.regime-toggle')?.getAttribute('aria-label')).toBe(READING.accessibleName);
+  });
+
+  it('greys a Neutral reading and shows it without a time', () => {
+    const seg = render(null, NEUTRAL).querySelector('.intraday-seg')!;
+    expect([seg.textContent?.trim(), seg.getAttribute('data-tone')]).toEqual(['Intraday: Neutral', 'muted']);
+  });
+
+  it('gives the segment a 44px line and leaves it to the phone pill below 640px', () => {
+    const srcCss = componentCss('app/shell/regime-banner.ts');
+    expect(srcCss).toMatch(/\.intraday-seg \{[^}]*min-height: 44px;/);
+    expect(srcCss).toMatch(/@media \(max-width: 639px\) \{[^@]*\.intraday-seg \{\s*display: none;\s*\}/);
   });
 });
