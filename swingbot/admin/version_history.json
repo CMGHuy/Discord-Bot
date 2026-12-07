@@ -1,12 +1,12 @@
 {
-  "generated_at": "2026-12-06 10:21:45 UTC",
+  "generated_at": "2026-12-07 13:42:40 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
     "bot"
   ],
   "current": {
-    "ui": "1.54.0",
+    "ui": "1.55.0",
     "bot": "2.20.6"
   },
   "releases": [
@@ -3049,6 +3049,19 @@
       "subject": "merge: main into v254 before close-out",
       "versions": {
         "ui": "1.54.0",
+        "bot": "2.20.6"
+      },
+      "changed": [
+        "ui"
+      ]
+    },
+    {
+      "date": "2026-12-07",
+      "last_seen": "2026-12-07",
+      "commit": "7abcf771",
+      "subject": "release(ui): 1.55.0 -- v256 page sections fade up, tabs slide with one indicator, live table rows enter and leave, count-change glow",
+      "versions": {
+        "ui": "1.55.0",
         "bot": "2.20.6"
       },
       "changed": [
