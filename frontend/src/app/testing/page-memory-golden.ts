@@ -153,6 +153,8 @@ export function stripAsOfMark(html: string): string {
 /** Generated id counters count up per render; the number is not the page. */
 function normalise(html: string): string {
   return stripAsOfMark(html)
+    // An emptied binding leaves an empty attribute that renders the same as none.
+    .replace(/ (?:class|style)=""/g, '')
     .replace(/(\s(?:id|for|aria-controls|aria-describedby|aria-labelledby|aria-owns)="[^"]*?)\d+"/g, '$1#"');
 }
 
