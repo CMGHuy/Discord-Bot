@@ -13,10 +13,13 @@ passed in, money is converted by `fx_convert` with
 from __future__ import annotations
 
 import datetime as dt
+import math
+import statistics
 
+from swingbot.core.analytics.pnl_calendar import day_of
 from swingbot.core.marketdata import fx_convert
 from swingbot.core.marketdata.shared import admin_refresh
-from swingbot.core.tracking.performance import TradeLog, closed_pnl_pct
+from swingbot.core.tracking.performance import TradeLog, closed_pnl_pct, primary_strategy_label
 
 missing_count = fx_convert.missing_count
 
@@ -338,4 +341,122 @@ def calendar_body(month: str, filters: tuple[str | None, str | None], *,
             [r for r in rows if r["day"].startswith(grid["month"])]),
         # Derived from the UNFILTERED set -- see `available_filters`.
         "filters": pc.available_filters(everything),
+    }
+
+
+#: v255 §2.2: the R distribution's grid. Values below R_BIN_LO and at or above
+#: R_BIN_HI fall in the two open bins; inner bins are [lo, hi).
+R_BIN_WIDTH = 0.5
+R_BIN_LO = -2.0
+R_BIN_HI = 4.0
+
+
+def _scoped_r(scope, all_raw: list[dict] | None) -> tuple[list[dict], list[tuple[dict, float]]]:
+    """(scoped closed trades, [(trade, R)] for those with a computable R).
+
+    R only, so no account-currency conversion and no FX fetch (v255 Handoff 10)."""
+    from swingbot.core.analytics import metrics as m
+    from swingbot.core.analytics.scope import closed_only, select
+
+    rows = _all_trades(TradeLog()) if all_raw is None else all_raw
+    scoped = select(closed_only(rows), scope)
+    pairs = [(t, r) for t in scoped if (r := m.r_multiple(t)) is not None]
+    return scoped, pairs
+
+
+def _bin_edges() -> list[tuple[float | None, float | None]]:
+    steps = round((R_BIN_HI - R_BIN_LO) / R_BIN_WIDTH)
+    inner = [(round(R_BIN_LO + i * R_BIN_WIDTH, 2), round(R_BIN_LO + (i + 1) * R_BIN_WIDTH, 2))
+             for i in range(steps)]
+    return [(None, R_BIN_LO), *inner, (R_BIN_HI, None)]
+
+
+def _bin_index(r: float, inner_n: int) -> int:
+    if r < R_BIN_LO:
+        return 0
+    if r >= R_BIN_HI:
+        return inner_n + 1
+    return 1 + min(inner_n - 1, math.floor((r - R_BIN_LO) / R_BIN_WIDTH))
+
+
+def r_bins(rs: list[float]) -> list[dict]:
+    """Counts on the fixed grid; [] for no values (an empty answer, not zeros)."""
+    if not rs:
+        return []
+    edges = _bin_edges()
+    counts = [0] * len(edges)
+    for r in rs:
+        counts[_bin_index(r, len(edges) - 2)] += 1
+    return [{"lo": lo, "hi": hi, "n": n} for (lo, hi), n in zip(edges, counts)]
+
+
+def _mean(values: list[float]) -> float | None:
+    return round(sum(values) / len(values), 4) if values else None
+
+
+def _r_stats(rs: list[float]) -> dict:
+    """Mean, median and the mean without the single best trade (one occurrence)."""
+    return {"mean_r": _mean(rs),
+            "median_r": round(statistics.median(rs), 4) if rs else None,
+            "mean_r_ex_top": _mean(sorted(rs)[:-1])}
+
+
+def _last_close_day(trades: list[dict]) -> str | None:
+    days = [d for t in trades if (d := day_of(t.get("closed_at")))]
+    return max(days) if days else None
+
+
+def r_histogram_body(scope, *, all_raw: list[dict] | None = None) -> dict:
+    """v255 §2.2/§3: closed trades' R on 0.5R bins with open ends, plus mean,
+    median and the mean without the top trade.
+
+    `n` is the count of trades with a computable R (the bins sum to it), not
+    the scoped count; trades whose R is not computable are left out and
+    counted in `skipped_n`, never folded in as 0R."""
+    from swingbot.core.analytics.scope import echo
+
+    scoped, pairs = _scoped_r(scope, all_raw)
+    rs = [r for _, r in pairs]
+    return {
+        "bins": r_bins(rs),
+        **_r_stats(rs),
+        "skipped_n": len(scoped) - len(rs),
+        "as_of": _last_close_day([t for t, _ in pairs]),
+        **echo(scope, len(rs)),
+    }
+
+
+def _by_close_day(pairs: list[tuple[dict, float]]) -> dict[str, list[tuple[dict, float]]]:
+    days: dict[str, list[tuple[dict, float]]] = {}
+    for t, r in sorted(pairs, key=lambda p: p[0].get("closed_at") or ""):
+        day = day_of(t.get("closed_at"))
+        if day:
+            days.setdefault(day, []).append((t, r))
+    return days
+
+
+def _day_row(day: str, rows: list[tuple[dict, float]]) -> dict:
+    return {"date": day, "r": round(sum(r for _, r in rows), 4), "n": len(rows),
+            "trades": [{"trade_id": t.get("id"), "ticker": t.get("ticker"),
+                        "strategy": primary_strategy_label(t), "r": round(r, 4)} for t, r in rows]}
+
+
+def daily_r_body(scope, *, all_raw: list[dict] | None = None) -> dict:
+    """v255 §2.3/§3: realised R summed per close day (`pnl_calendar.day_of`, a
+    UTC string slice), each day with its trades for the day panel.
+
+    Trade-level and multi-month, scoped by `BookScope` -- not
+    `pnl_calendar.day_summary`, which is leg-level and month-scoped.
+    `closing_days` drives the heatmap's colour-cap rule."""
+    from swingbot.core.analytics.scope import echo
+
+    scoped, pairs = _scoped_r(scope, all_raw)
+    days = [_day_row(day, rows) for day, rows in sorted(_by_close_day(pairs).items())]
+    n = sum(d["n"] for d in days)
+    return {
+        "days": days,
+        "closing_days": len(days),
+        "skipped_n": len(scoped) - n,
+        "as_of": days[-1]["date"] if days else None,
+        **echo(scope, n),
     }
