@@ -82,7 +82,7 @@ one-shot verdict row in the pre-registration ledger at N = 100.
 - **Counterfactual** (V267-24..V267-27): `analytics/rth_counterfactual.py`,
   a refresher step after the close, `analytics/rth_pairs.py` with the
   verdict script, and an analytics route.
-- **Frontend** (V267-28..V267-31b), docs and release (V267-32, V267-33).
+- **Frontend** (V267-28..V267-31b), docs, runbook and guide (V267-32, V267-32b), release (V267-33).
 
 **Tech stack:** Python 3.11, pandas, SQLAlchemy/Alembic on Postgres, discord.py,
 alpaca-py, pytest; Angular (standalone components, signals) with Jasmine/Karma specs.
@@ -130,7 +130,7 @@ contract dependency may run together; every sequential edge names its reason.
 - V267-20 needs V267-11 (`overnight_feed_status`) and V267-16 (same file `loops.py`). V267-21 needs V267-8 (v266 clock imports settled) and shares no file with V267-20: parallel pair. V267-22 needs V267-14 (`trade_date_end`) and V267-17 (`ext_eligible` stamped). V267-23 needs V267-15 (`detail["phase"]`, `detail["print"]`).
 - V267-24 needs V267-3 (repo) and V267-15 (`net_r_total`). V267-25 needs V267-24. V267-26 needs V267-24. V267-26b needs V267-26 (`rth_pairs`). V267-27 needs V267-26 and V267-26b.
 - V267-28 needs v266's `MarketStatus.phase` only (independent of the backend chain). V267-29 needs V267-22 (`order_line` key on the `/api/v1/trades` row shape). V267-30 needs V267-27 (route); V267-30b needs V267-30 (store, model); V267-30c needs V267-30b (component). V267-31 needs V267-19 (risk payload, brake route); V267-31b needs V267-31 (store members). V267-28..V267-31 all touch `frontend/src/app/api/models.ts` (file): run them in order.
-- V267-32 after V267-1..V267-31b (documents their names). V267-33 last.
+- V267-32 and V267-32b after V267-1..V267-31b (they document those names); disjoint files, so they may run together. V267-33 last (the bump follows every other commit; guide `reviewed_for` needs the new version).
 - **Parallel pairs:** {V267-1, V267-2}, {V267-3, V267-5}, {V267-13, V267-10}, {V267-17, V267-11}, {V267-20, V267-21}, {V267-24, V267-22}.
 - **Cross-plan:** v266 must be merged; any other plan touching `plan_manager.py`, `scan_run.py` or `config.py` rebases onto whichever lands first.
 
@@ -175,8 +175,9 @@ contract dependency may run together; every sequential edge names its reason.
 | V267-30c | Insights "23h vs RTH": the tab strip and the palette | 9 | sonnet | M `frontend/src/app/workspaces/analytics/analytics.ts`, M `analytics.spec.ts`, M `shell/palette/palette-items.ts` (+ spec), M `frontend/scripts/layout-audit-lib.mjs` (+ test) | tab id `'rth-cf'`, label `23h vs RTH`; audit route `?tab=rth-cf` |
 | V267-31 | Risk page: resting heat and brake clear — payload and store | 9b | sonnet | M `frontend/src/app/api/models.ts`, M `api/api-client.ts`, M `stores/risk.store.ts` (+ spec) | `ApiClient.clearExtBrake()`; `RiskStore.clearExtBrake()`, `dismissBrakeError()`; `ExtBrake` model |
 | V267-31b | Risk page: the Resting orders panel and the brake clear | 9b | sonnet | M `frontend/src/app/workspaces/risk/risk.ts` (+ spec) | panel "Resting orders" after Killswitch; brake clear dialog |
-| V267-32 | Docs, traps and Codex mirror | 10 | haiku | M `docs/claude/known-traps.md`, M `docs/claude/architecture.md`, M `AGENTS.md`, M `.claude/skills/alert-surface/SKILL.md` | none |
-| V267-33 | Release: version bump and the pre-registration row | 10 | haiku | M `VERSION.json`, M `docs/superpowers/results/preregistration-ledger.jsonl`, M spec `## Results` | ledger id `v267-23h-vs-rth` (verdict `OPEN`) |
+| V267-32 | Docs, traps and Codex mirror | 10 | haiku | M `docs/claude/known-traps.md`, M `docs/claude/architecture.md`, M `AGENTS.md`, M `.claude/skills/alert-surface/SKILL.md`, M `.claude/skills/prod-incident/SKILL.md`, M `.claude/skills/risk-manager/SKILL.md`, regen `.agents/skills/{alert-surface,prod-incident,risk-manager}/SKILL.md` | doc heading `23h plan lifecycle (v267)` in `known-traps.md` |
+| V267-32b | Deploy runbook and the guide chapters | 10 | sonnet | M `docs/deploy/DEPLOY_HETZNER.md`, M `docs/guide/03-pipeline.md`, M `docs/guide/07-trade-plan.md`, M `docs/guide/08-sizing-risk.md`, M `docs/guide/12-glossary.md`, regen `frontend/src/app/workspaces/guide/guide-anchors.json` | glossary anchor `resting-order` |
+| V267-33 | Release: version bump and the pre-registration row | 10 | haiku | M `VERSION.json`, regen `swingbot/admin/version_history.json`, M `docs/superpowers/results/preregistration-ledger.jsonl`, M spec `## Results`, M `reviewed_for` of `docs/guide/{03,07,08,12}-*.md` | ledger id `v267-23h-vs-rth` (verdict `OPEN`) |
 
 ## Context refs
 
@@ -218,8 +219,9 @@ V267-30b | part: 9 | code: frontend/src/app/workspaces/analytics/tabs/partials.t
 V267-30c | part: 9 | code: frontend/src/app/workspaces/analytics/analytics.ts, frontend/src/app/workspaces/analytics/analytics.spec.ts, frontend/src/app/shell/palette/palette-items.ts, frontend/src/app/shell/palette/palette-items.spec.ts, frontend/scripts/layout-audit-lib.mjs, frontend/scripts/layout-audit-lib.test.mjs | spec: 8. Discord and admin UI | needs: V267-30b
 V267-31 | part: 9b | code: frontend/src/app/api/models.ts, frontend/src/app/api/api-client.ts, frontend/src/app/stores/risk.store.ts, frontend/src/app/stores/risk.store.spec.ts | spec: 3. Risk: the 2 % cap, heat and the loss brake | needs: V267-19, V267-30c
 V267-31b | part: 9b | code: frontend/src/app/workspaces/risk/risk.ts, frontend/src/app/workspaces/risk/risk.spec.ts, frontend/src/app/shell/killswitch-chip.ts | spec: 3. Risk: the 2 % cap, heat and the loss brake | needs: V267-31
-V267-32 | part: 10 | code: docs/claude/known-traps.md, docs/claude/architecture.md, AGENTS.md, .claude/skills/alert-surface/SKILL.md | spec: Rollout | needs: V267-31b
-V267-33 | part: 10 | code: VERSION.json, scripts/reports/preregistration_ledger.py, docs/superpowers/results/preregistration-ledger.jsonl | spec: 6. RTH counterfactual and the decision rule; Rollout | needs: V267-32
+V267-32 | part: 10 | code: docs/claude/known-traps.md, docs/claude/architecture.md, AGENTS.md, .claude/skills/alert-surface/SKILL.md, .claude/skills/prod-incident/SKILL.md, .claude/skills/risk-manager/SKILL.md, scripts/dev/sync_codex.py | spec: Rollout | needs: V267-31b
+V267-32b | part: 10 | code: docs/deploy/DEPLOY_HETZNER.md, docs/guide/03-pipeline.md, docs/guide/07-trade-plan.md, docs/guide/08-sizing-risk.md, docs/guide/12-glossary.md, scripts/dev/guide_anchors.py | spec: Rollout; 3. Risk: the 2 % cap, heat and the loss brake | needs: V267-31b
+V267-33 | part: 10 | code: VERSION.json, scripts/reports/preregistration_ledger.py, docs/superpowers/results/preregistration-ledger.jsonl, scripts/dev/build_version_matrix.py | spec: 6. RTH counterfactual and the decision rule; Rollout | needs: V267-32, V267-32b
 ```
 
 ## Parts
@@ -236,7 +238,7 @@ V267-33 | part: 10 | code: VERSION.json, scripts/reports/preregistration_ledger.
 | 8 | `2026-12-04-v267-23h-plan-lifecycle_8-counterfactual.md` | V267-24, V267-25, V267-26, V267-26b, V267-27 | RTH replay, refresher step, pairing and verdict, analytics route |
 | 9 | `2026-12-04-v267-23h-plan-lifecycle_9-frontend.md` | V267-28, V267-29, V267-30, V267-30b, V267-30c | MarketChip phase, order line UI, Insights tab |
 | 9b | `2026-12-04-v267-23h-plan-lifecycle_9b-frontend-risk.md` | V267-31, V267-31b | risk page: resting heat and brake clear |
-| 10 | `2026-12-04-v267-23h-plan-lifecycle_10-docs-release.md` | V267-32, V267-33 | docs, Codex mirror, release, pre-registration row |
+| 10 | `2026-12-04-v267-23h-plan-lifecycle_10-docs-release.md` | V267-32, V267-32b, V267-33 | docs, Codex mirror, deploy runbook, guide chapters, release, pre-registration row |
 
 ## Spec coverage
 
