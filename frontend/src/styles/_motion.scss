@@ -89,16 +89,13 @@
 @keyframes sb-draw-circle { from { clip-path: circle(0); } to { clip-path: circle(75%); } }
 
 /* ===== Attention cues (spec v253 §2), drawn by [sbAttention] only =========
- * Rings 2px and inset, on a row's cells (Handoff 18); the halo is §1's box-shadow exception. */
+ * Rings 2px and inset; the halo is §1's box-shadow exception. A trade row or card never rests in a
+ * ring (partner, 2026-12-07: nearly every open trade was boxed) -- its chip carries the cue. */
 .att-new, .att-filled { --att-color: var(--accent); }
 .att-tp1, .att-tp2 { --att-color: var(--pos); }
 .att-stop, .att-gap, .att-near { --att-color: var(--neg); }
 .att-expired, .att-stale { --att-color: var(--warn); }
-.att-ring:not(tr) { box-shadow: inset 0 0 0 2px var(--att-color); }
-tr.att-ring > td { box-shadow: inset 0 2px 0 var(--att-color), inset 0 -2px 0 var(--att-color); }
-tr.att-ring > td:first-child { box-shadow: inset 2px 0 0 var(--att-color), inset 0 2px 0 var(--att-color), inset 0 -2px 0 var(--att-color); }
-tr.att-ring > td:last-child { box-shadow: inset -2px 0 0 var(--att-color), inset 0 2px 0 var(--att-color), inset 0 -2px 0 var(--att-color); }
-tr.att-ring > td:only-child { box-shadow: inset 0 0 0 2px var(--att-color); }
+.att-ring:not(tr, .compact-row) { box-shadow: inset 0 0 0 2px var(--att-color); }
 .att-edge:not(tr), tr.att-edge > td:first-child { box-shadow: inset 2px 0 0 var(--att-color); }
 .att-stale { opacity: .55; }
 .att-stale:not(tr) { outline: 1px dashed var(--att-color); outline-offset: -1px; }
