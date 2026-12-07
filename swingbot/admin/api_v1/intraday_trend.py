@@ -9,7 +9,10 @@ import logging
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 
-from . import iso
+from flask import jsonify
+
+from . import api_v1, iso
+from .auth import require_auth
 
 log = logging.getLogger(__name__)
 
@@ -113,3 +116,9 @@ def intraday_payload(now: datetime | None = None, *, flips_repo=None, holds_repo
     hours = session_hours(today)
     return {"mode": mode, "session": _session_wire(hours), "state": _state(hours, now_et, flips),
             "flips": [_flip_wire(row) for row in flips], "holds": _holds(holds)}
+
+
+@api_v1.route("/market/intraday", methods=["GET"])
+@require_auth
+def market_intraday_view():
+    return jsonify(intraday_payload())

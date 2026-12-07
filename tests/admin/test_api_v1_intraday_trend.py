@@ -5,6 +5,8 @@ import pytest
 
 from swingbot import config
 from swingbot.admin.api_v1 import iso
+from swingbot.core.db.repositories import intraday_trend as intraday_repo
+from tests.admin.api_v1_contract import NULLABLE_NUMBER, NULLABLE_STR, assert_error, assert_shape
 
 D = date(2026, 12, 1)                                          # a Tuesday, EST (UTC-5)
 NOW = datetime(2026, 12, 1, 19, 40, tzinfo=timezone.utc)       # 14:40 ET, in session
@@ -188,3 +190,52 @@ def test_an_unreadable_store_sends_the_empty_shape_with_the_mode(shadow, broken)
     holds = _Repo([_hold(16, 20)], fail=broken == "holds")
     body = _api().intraday_payload(now=NOW, flips_repo=flips, holds_repo=holds)
     assert body == {"mode": "shadow", "session": None, "state": None, "flips": [], "holds": []}
+
+
+URL = "/api/v1/market/intraday"
+FLIP_WIRE = {"flipped_at": str, "from_state": str, "to_state": str, "spy_close": (int, float),
+             "vwap": NULLABLE_NUMBER, "ema_fast": (int, float), "ema_slow": (int, float)}
+HOLD_WIRE = {"ticker": str, "direction": str, "strategy": str, "horizon": str,
+             "sector": NULLABLE_STR, "mode": str, "reason": str, "first_held_at": str,
+             "last_held_at": str, "first_entry": (int, float), "first_stop": (int, float),
+             "released_at": NULLABLE_STR, "released_entry": NULLABLE_NUMBER}
+
+
+def test_the_endpoint_requires_auth(client):
+    assert_error(client.get(URL), "auth", 401)
+
+
+def test_the_endpoint_shape(client, auth, shadow, monkeypatch):
+    monkeypatch.setattr(intraday_repo, "intraday_flips_repo", lambda: _Repo(FLIPS))
+    monkeypatch.setattr(intraday_repo, "intraday_holds_repo",
+                        lambda: _Repo([_hold(16, 20), _hold(19, 35, reason="released")]))
+    monkeypatch.setattr(_api(), "_utc_now", lambda: NOW)
+    response = client.get(URL, headers=auth)
+    assert response.status_code == 200
+    body = response.get_json()
+    assert_shape(body, {"mode": str, "session": dict, "state": dict, "flips": list, "holds": list})
+    assert_shape(body["session"], {"date": str, "open": str, "close": str, "early_close": bool},
+                 where="session")
+    assert_shape(body["state"], {"state": str, "since": NULLABLE_STR}, where="state")
+    assert len(body["flips"]) == 3 and len(body["holds"]) == 1
+    for flip in body["flips"]:
+        assert_shape(flip, FLIP_WIRE, where="flip")
+    for hold in body["holds"]:
+        assert_shape(hold, HOLD_WIRE, where="hold")
+    assert body["holds"][0]["released_at"] == iso(_utc(19, 35))
+
+
+def test_the_endpoint_under_off_reads_nothing(client, auth, monkeypatch):
+    monkeypatch.setattr(config, "INTRADAY_TREND_MODE", "off")
+    monkeypatch.setattr(intraday_repo, "intraday_flips_repo", lambda: pytest.fail("off read flips"))
+    monkeypatch.setattr(intraday_repo, "intraday_holds_repo", lambda: pytest.fail("off read holds"))
+    assert client.get(URL, headers=auth).get_json() == EMPTY_OFF
+
+
+def test_a_store_failure_over_http_is_the_empty_shape(client, auth, shadow, monkeypatch):
+    monkeypatch.setattr(intraday_repo, "intraday_flips_repo", lambda: _Repo(fail=True))
+    monkeypatch.setattr(intraday_repo, "intraday_holds_repo", lambda: _Repo())
+    response = client.get(URL, headers=auth)
+    assert response.status_code == 200
+    assert response.get_json() == {"mode": "shadow", "session": None, "state": None,
+                                   "flips": [], "holds": []}

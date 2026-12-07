@@ -210,7 +210,7 @@ def register(app) -> None:
     # access_hook must stay in this list, above register_blueprint(api_v1):
     # Flask refuses a before_request on an already-registered blueprint.
     from . import (access_hook, analytics, benchmark, calendar, cancel_precision, dashboard,  # noqa: F401
-                   equity, feed_posts, guide, jobs, live, market, market_regime,
+                   equity, feed_posts, guide, intraday_trend, jobs, live, market, market_regime,
                    market_updates, ops_health, reports, research, risk, session, system,
                    trade_commands, trades, users, versions, watchlist)  # (routes + the v207 access hook)
     # /api/v1/events lives outside this package -- it is one route on top of
