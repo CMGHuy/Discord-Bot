@@ -226,3 +226,25 @@ def test_a_passes_flag_alone_never_makes_stamps_evidence(share):
     line = itr.agreement_line({**PASSING, "share": share, "passes": True})
     assert "count as monitoring evidence" not in line
     assert "not monitoring evidence" in line
+
+
+def test_window_distinct_sessions_and_no_mode_caveat():
+    # 3 ET sessions (Dec 1, 2, 4), several trades per session; 03:00Z is the prior ET evening
+    opened = ["2026-12-01T15:00:00+00:00", "2026-12-01T18:00:00+00:00",
+              "2026-12-02T15:00:00+00:00", "2026-12-02T16:00:00+00:00",
+              "2026-12-05T03:00:00+00:00", "2026-12-04T20:00:00+00:00"]
+    trades = [_trade(opened_at=o) for o in opened] + [_trade(would_hold=False)]
+    span = itr.spans(trades)
+    assert span[("LONG", "would_hold")] == {"first": "2026-12-01", "last": "2026-12-04",
+                                            "sessions": 3}
+    assert span[("LONG", "rest")] == {"first": None, "last": None, "sessions": 0}
+    text = itr.render(itr.window(trades), itr.summarise(trades), itr.coverage(trades),
+                      span_rows=span)
+    assert "2026-12-01 .. 2026-12-04 ET · 3 distinct sessions" in text
+    assert "LONG  rest        window n/a · 0 sessions" in text
+    assert itr.NO_MODE_CAVEAT in text and "no mode" in text and "monitoring only" in text
+    assert itr.MIN_N == 30
+
+
+def test_the_caveat_prints_even_without_spans():
+    assert itr.NO_MODE_CAVEAT in _text([_trade()])

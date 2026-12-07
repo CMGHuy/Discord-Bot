@@ -17,6 +17,8 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
@@ -36,6 +38,9 @@ _SIDE = {"bullish": "LONG", "bearish": "SHORT"}
 NO_STAMPS = f"No stamped trades yet: no main-ledger trade carries entry_context.{STAMP_KEY}."
 DEFAULT_AGREEMENT = ROOT / "logs" / "v259-vendor-agreement.json"
 _NOT_EVIDENCE = "shadow stamps are not monitoring evidence."
+_ET = ZoneInfo("America/New_York")
+NO_MODE_CAVEAT = ("The stamp carries no mode, so these rows pool shadow and `on` periods"
+                  " -- monitoring only.")
 
 
 def _key(trade: Mapping) -> tuple[str, str] | None:
@@ -81,6 +86,29 @@ def summarise(trades: Iterable[Mapping]) -> list[dict]:
         if r is not None:
             buckets[key].append(r)
     return [_stats(direction, group, buckets[(direction, group)]) for direction, group in ROWS]
+
+
+def _session(trade: Mapping) -> str | None:
+    """ET session date of the trade's opened_at (naive times are taken as UTC), or None."""
+    try:
+        opened = datetime.fromisoformat(str(trade["opened_at"]))
+    except (KeyError, ValueError):
+        return None
+    if opened.tzinfo is None:
+        opened = opened.replace(tzinfo=ZoneInfo("UTC"))
+    return opened.astimezone(_ET).date().isoformat()
+
+
+def spans(trades: Iterable[Mapping]) -> dict[tuple[str, str], dict]:
+    """Per row: first and last ET session of the closed trades behind N, and distinct sessions."""
+    days: dict[tuple[str, str], set[str]] = {key: set() for key in ROWS}
+    for trade in trades:
+        key = _key(trade) if _closed(trade) else None
+        day = _session(trade) if key and closed_r_multiple(dict(trade)) is not None else None
+        if day:
+            days[key].add(day)
+    return {key: {"first": min(d) if d else None, "last": max(d) if d else None,
+                  "sessions": len(d)} for key, d in days.items()}
 
 
 def coverage(trades: Iterable[Mapping]) -> dict:
@@ -129,6 +157,14 @@ def _line(row: dict) -> str:
             f"  sum {row['sum_r']:+.2f}R")
 
 
+def _span_line(row: dict, span: Mapping | None) -> str:
+    head = f"{row['direction']:<6}{row['group']:<12}"
+    if not span or not span["sessions"]:
+        return f"{head}window n/a · 0 sessions"
+    return (f"{head}{span['first']} .. {span['last']} ET · {span['sessions']} distinct "
+            f"session{'s' if span['sessions'] != 1 else ''}")
+
+
 def _coverage_lines(cover: dict) -> list[str]:
     lines = [f"records {cover['records']} · stamped {cover['stamped']} · closed stamped "
              f"{cover['closed_stamped']} · no R {cover['no_r']}"]
@@ -136,13 +172,17 @@ def _coverage_lines(cover: dict) -> list[str]:
 
 
 def render(window_rows: list[dict], rows: list[dict], cover: dict,
-           agreement: Mapping | None = None) -> str:
+           agreement: Mapping | None = None,
+           span_rows: Mapping[tuple[str, str], dict] | None = None) -> str:
     lines = ["Intraday trend shadow report -- live monitoring, not a screen.",
              f"Rows below N = {MIN_N} show no figures. No figure here licenses a gate.", "",
              agreement_line(agreement), "", *_coverage_lines(cover), "",
              "Alerts inside the gated window (stamp would_hold):",
              *[_window_line(row) for row in window_rows], "",
-             f"{'side':<6}{'group':<12}{'N':>5}", *[_line(row) for row in rows]]
+             f"{'side':<6}{'group':<12}{'N':>5}", *[_line(row) for row in rows], "",
+             "Window behind N (closed trades, ET session of opened_at):",
+             *[_span_line(row, (span_rows or {}).get((row["direction"], row["group"])))
+               for row in rows], NO_MODE_CAVEAT]
     return "\n".join(lines) + "\n"
 
 
@@ -163,7 +203,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     trades = _trades(args.trades)
     sys.stdout.write(render(window(trades), summarise(trades), coverage(trades),
-                            agreement=load_agreement(args.agreement)))
+                            agreement=load_agreement(args.agreement),
+                            span_rows=spans(trades)))
     return 0
 
 
