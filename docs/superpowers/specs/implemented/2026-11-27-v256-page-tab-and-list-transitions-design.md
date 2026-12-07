@@ -106,3 +106,21 @@ Nothing queued.
 - Build budget: the same five warnings exist at the base commit 0ae441a3b (initial bundle 573.02 kB -> 580.19 kB with v256; the four SCSS components unchanged). No new warning, no budget error.
 - Guide: `guide_sources.py main..HEAD` reports no chapter sources touched; close-out records `guide: no reader-visible change`. Skills: none affected (`skill_citations.py` exit 0, no citation hit).
 - Release: ui 1.54.0 -> 1.55.0; bot 2.20.6 unchanged. Main already carries ui 1.54.1 (`569e766f0`) from another plan, so `VERSION.json` and `version_history.json` need reconciling at merge.
+
+## Panel review (pre-close-out, 2026-12-07)
+
+No `BLOCKING` finding from either seat. All advisories are carried, none applied in v256:
+
+- ux-designer: `.blink`, `.lagging`, `.has-position` and `.row:hover` outrank `.row-enter`, so those new rows lose the mint tint (a `.blink` row also the slide) -- carried.
+- ux-designer: the count-up glow follows numeric direction, so a rise that is bad would glow mint (a `financial-advisor` question) -- carried.
+- ux-designer: audits and screenshots ran before main's 1.54.1/1.54.2 row-attention styling was merged in -- carried.
+- senior-engineer: `indicatorReady` is not reset when the box goes null in `sb-segmented` and `sb-tab-bar`, so the next pill slides in from x=0 -- carried.
+- senior-engineer: the Angular side of row leave has no behavioural or browser check, and a descendant `animationend` can complete a leave early -- carried.
+- senior-engineer: `.att-halo:not(tr)` outranks `.row-leave` on a compact card -- carried.
+- senior-engineer: the indicator state is written three times; `TabBar.observeGeometry` repeats `observeResize` -- carried.
+- senior-engineer: Results carries no Vitest verdict -- applied below.
+- senior-engineer: `overflow-clip-margin` may be unsupported in Safari (unverified) -- carried.
+
+CI after merge: the first run failed 3 frontend tests (accent guard and two candle-chart
+observer fakes, test-only causes), fixed in `2594f74bd`; that run passed every job,
+including deploy.

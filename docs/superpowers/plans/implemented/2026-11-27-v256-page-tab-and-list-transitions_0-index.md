@@ -5,7 +5,7 @@
 **Bump:** ui minor
 **Edge:** none (integrity)
 **Screen:** exempt (integrity)
-**Spec:** [2026-11-27-v256-page-tab-and-list-transitions-design.md](../specs/2026-11-27-v256-page-tab-and-list-transitions-design.md)
+**Spec:** [2026-11-27-v256-page-tab-and-list-transitions-design.md](../../specs/implemented/2026-11-27-v256-page-tab-and-list-transitions-design.md)
 **Brief:** `.superpowers/briefs/2026-11-27-v256-page-tab-and-list-transitions.md` (§0 contradictions, §2 contracts from v252/v253, §3 current code, §6 hazards).
 **Depends on:** plans v252 and v253 merged (v253 needs v252). V256-1 Step 1 stops with `BLOCKED` when a v252/v253 marker is missing. Order against v254, v255 and v257 is free (brief §7); whichever lands second rebases the shared files listed under Parallelisation.
 

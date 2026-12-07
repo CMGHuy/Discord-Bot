@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Spec:** [2026-11-27-v256-page-tab-and-list-transitions-design.md](../specs/2026-11-27-v256-page-tab-and-list-transitions-design.md)
+**Spec:** [2026-11-27-v256-page-tab-and-list-transitions-design.md](../../specs/implemented/2026-11-27-v256-page-tab-and-list-transitions-design.md)
 **Index:** [2026-11-27-v256-page-tab-and-list-transitions_0-index.md](2026-11-27-v256-page-tab-and-list-transitions_0-index.md) -- Global Constraints, Review Focus, Parallelisation and the Handoff decisions apply to every task here.
 
 All paths are relative to the plan's worktree root. Files marked "created by V252-n / V253-n" do not exist on `main` until those plans merge; V256-1 Step 1 proves they do before anything else runs. Run every command from the worktree root, never `cd` into a sub-folder first.
