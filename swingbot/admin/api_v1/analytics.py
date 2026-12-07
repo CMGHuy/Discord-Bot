@@ -34,6 +34,7 @@ from swingbot.core.tracking.performance import TradeLog
 
 from . import ApiError, _positive_int, api_v1
 from .auth import require_auth
+from .dims_param import DimsInvalid, parse_dims
 from . import prebuilt_read
 from . import single_flight
 from .read_scope import read_scope
@@ -262,19 +263,10 @@ def _dims_param() -> list[str] | None:
 
     An unknown name, an empty list, or `dim` beside it is a 400 for the whole
     request, as an unknown `dim` is today."""
-    from swingbot.core.analytics.aggregate import DIMENSIONS
-
-    if "dims" not in request.args:
-        return None
-    if "dim" in request.args:
-        raise ApiError("invalid", "pass dim or dims, not both", 400)
-    names = list(dict.fromkeys(n.strip() for n in request.args.get("dims", "").split(",") if n.strip()))
-    if not names:
-        raise ApiError("invalid", f"dims must name at least one of {list(DIMENSIONS)}", 400)
-    unknown = [n for n in names if n not in DIMENSIONS]
-    if unknown:
-        raise ApiError("invalid", f"dims must be from {list(DIMENSIONS)}, got {unknown[0]!r}", 400)
-    return names
+    result = parse_dims(request.args)
+    if isinstance(result, DimsInvalid):
+        raise ApiError("invalid", result.message, 400)
+    return result
 
 
 def _multi_dimension_body(scoped: Callable[[], list[dict]], scope: BookScope, dims: list[str]) -> dict:
