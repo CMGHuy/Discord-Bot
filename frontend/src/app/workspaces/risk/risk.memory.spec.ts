@@ -39,7 +39,7 @@ describe('Risk from page memory renders identically (v249 § 1, with the live ov
   afterEach(() => vi.useRealTimers());
 
   it('the overlay patches the page from memory like a fresh one; the remembered body stays unpatched', async () => {
-    await expectSameFromMemory({
+    const result = await expectSameFromMemory({
       key: '/risk', staleOn: (event) => event === 'risk' || event === 'trades', providers: [RiskStore], component: Risk,
       load: (injector) => injector.get(RiskStore).resolve(),
       setup: () => (TestBed.inject(LiveValuesStore) as unknown as FakeLiveValues)
@@ -50,6 +50,11 @@ describe('Risk from page memory renders identically (v249 § 1, with the live ov
         patchState(unprotected(fixture.componentRef.injector.get(RiskStore)), { loading: false }),
       respond: respondWith({ '/api/v1/risk': RISK }),
     });
+    // The body says refreshing: false, so only the overlay can put this spinner there.
+    const page = new DOMParser().parseFromString(result.memory, 'text/html');
+    const snapshot = [...page.querySelectorAll('sb-market-value')]
+      .find((el) => el.querySelector('.mv-value')?.textContent?.trim() === 'Risk snapshot');
+    expect(snapshot?.querySelector('sb-spinner[label="Refreshing"]')).toBeTruthy();
     const memory = TestBed.inject(PageMemoryService);
     const body = memory.entryBody(memory.hit('/risk')!, '/api/v1/risk') as typeof RISK;
     expect(body.market_meta.refreshing).toBe(false);
