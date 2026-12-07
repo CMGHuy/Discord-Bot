@@ -716,6 +716,38 @@ export interface AnalyticsEquityCurve extends Scoped {
   fx_missing_count?: number;
 }
 
+/** v255 -- one bin of `GET /analytics/r-histogram`: half-open [lo, hi) in R.
+ *  `lo` null is the open bin below −2R, `hi` null the open bin at +4R and
+ *  above. Fourteen bins whenever `n > 0`, none when the scope is empty. */
+export interface RHistogramBin { lo: number | null; hi: number | null; n: number; }
+
+/** v255 -- realised R of the scope's closed trades. `n` counts trades with a
+ *  computable R (the bins sum to it); `skipped_n` the closed trades without
+ *  one, never folded in as 0R. `mean_r_ex_top` drops the single best trade;
+ *  null below two trades. */
+export interface AnalyticsRHistogram extends Scoped {
+  bins: RHistogramBin[];
+  mean_r: number | null;
+  median_r: number | null;
+  mean_r_ex_top: number | null;
+  skipped_n: number;
+  as_of: string | null;
+}
+
+export interface DailyRTrade { trade_id: string; ticker: string; strategy: string; r: number; }
+
+/** One close day (UTC, `pnl_calendar.day_of`): summed trade R and its trades. */
+export interface DailyRDay { date: string; r: number; n: number; trades: DailyRTrade[]; }
+
+/** v255 -- `GET /analytics/daily-r`, days ascending. `closing_days` drives
+ *  the heatmap's colour-cap rule (P95 only at 20 days or more). */
+export interface AnalyticsDailyR extends Scoped {
+  days: DailyRDay[];
+  closing_days: number;
+  skipped_n: number;
+  as_of: string | null;
+}
+
 /* -- v208: the Benchmark tab. Percentages (1.02 = +1.02 %), never fractions. -- */
 export type BenchmarkRange = '1W' | '1M' | '3M' | 'YTD' | '1Y' | 'All';
 export type BenchmarkIndexKey = 'SPY' | 'QQQ' | '^IXIC' | '^DJI';
@@ -876,6 +908,12 @@ export interface JournalEntry {
    *  server older than v228. A 'daily' figure on a hold under two days is
    *  an estimate (ui/excursion-estimate.ts). */
   excursion_source?: string | null;
+  /** v255 -- the prices behind `mfe_r`/`mae_r`, computed by the server from
+   *  the same entry and stop (mfe_mae.excursion_prices) so a chart box can
+   *  never be mis-scaled in the browser. Null whenever the R is null; absent
+   *  on a server older than v255 (every stored row is backfilled by v255_001). */
+  mfe_price?: number | null;
+  mae_price?: number | null;
   tags: string[];
   auto_lesson: string | null;
   note: string;

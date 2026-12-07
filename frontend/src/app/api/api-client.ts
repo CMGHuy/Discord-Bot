@@ -11,6 +11,7 @@ import {
   AnalyticsByDimension,
   AnalyticsByDimensions,
   AnalyticsCalibration,
+  AnalyticsDailyR,
   AnalyticsEquityCurve,
   AnalyticsHeatGrid,
   AnalyticsExitQuality,
@@ -18,6 +19,7 @@ import {
   AnalyticsPartials,
   AnalyticsPerformance,
   AnalyticsPlans,
+  AnalyticsRHistogram,
   AnalyticsRegistry,
   AnalyticsSnapshot,
   AnalyticsStrategies,
@@ -335,6 +337,20 @@ export class ApiClient {
     Observable<AnalyticsEquityCurve> {
     return this.http.get<AnalyticsEquityCurve>(
       `${this.base}/analytics/equity-curve`, { params: scopeParams(scope) });
+  }
+
+  /** v255 -- realised R in 0.5R bins with mean, median and the mean without
+   *  the best trade, over the same scope as the equity curve. R only: the
+   *  server does no currency conversion here. */
+  analyticsRHistogram(scope?: Partial<BookScope> | null): Observable<AnalyticsRHistogram> {
+    return this.http.get<AnalyticsRHistogram>(
+      `${this.base}/analytics/r-histogram`, { params: scopeParams(scope) });
+  }
+
+  /** v255 -- realised R summed by close day, each day with its trades. */
+  analyticsDailyR(scope?: Partial<BookScope> | null): Observable<AnalyticsDailyR> {
+    return this.http.get<AnalyticsDailyR>(
+      `${this.base}/analytics/daily-r`, { params: scopeParams(scope) });
   }
 
   /** v85 D40 (R9-02) — one row per strategy or per horizon, carrying BOTH
