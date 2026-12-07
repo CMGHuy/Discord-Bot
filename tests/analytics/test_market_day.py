@@ -196,3 +196,21 @@ def test_funnel_stage_counts_reads_one_direction_and_folds_reasons():
     assert md.funnel_stage_counts(snapshot) == {
         "confidence:ok": 7, "confidence:rejected": 5, "send:ok": 4}
     assert md.funnel_stage_counts(snapshot, "bearish") == {"confidence:ok": 9}
+
+
+def test_an_intraday_would_hold_passed_the_stage_and_a_real_hold_did_not():
+    snapshot = {
+        "bullish/base/base/intraday_trend/would_hold_down": 4,
+        "bullish/base/base/intraday_trend/intraday_trend_down": 2,
+        "bearish/short_universe/weak/intraday_trend/would_hold_up": 3,
+        "bearish/short_universe/weak/intraday_trend/intraday_trend_up": 1,
+    }
+    assert md.funnel_stage_counts(snapshot) == {
+        "intraday_trend:ok": 4, "intraday_trend:rejected": 2}
+    assert md.funnel_stage_counts(snapshot, "bearish") == {
+        "intraday_trend:ok": 3, "intraday_trend:rejected": 1}
+
+
+def test_a_would_hold_reason_at_another_stage_is_still_a_rejection():
+    snapshot = {"bullish/base/base/confidence/would_hold_down": 2}
+    assert md.funnel_stage_counts(snapshot) == {"confidence:rejected": 2}
