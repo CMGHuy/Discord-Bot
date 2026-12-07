@@ -200,7 +200,7 @@ def _maybe_run_strategy_pass(*,tickers, fresh_data, spy_df, regimes, rs_cache, s
         regimes=regimes, rs_combined_of=rs_combined_of, mode=mode, live_allow=live_allow,
         trade_log=trade_log, plan_store=PlanStore(), asof_of=asof_of,
         compression_of=compression_of, earnings_of=earnings_of,
-        shadow_seen=_compression_seen())
+        shadow_seen=_compression_seen(), intraday=intraday, sector_of=sector_of_ticker)
     alerts.extend(result.alerts)
     _record_compression_shadow(result)
     return {"strategy_plans": len(result.plans), "strategy_opened": result.opened,

@@ -25,6 +25,7 @@ from swingbot.core.market.strategy_types import HORIZONS
 from swingbot.core.scanning.alert_embeds import (build_strategy_alert_embed,
                                                  build_strategy_simple_embed)
 from swingbot.core.scanning import rejection_recorder
+from swingbot.core.scanning import intraday_gate, intraday_scan
 
 log = logging.getLogger(__name__)
 from swingbot.core.market.session import is_regular_session, session_date
@@ -102,6 +103,7 @@ class PassResult:
     compression_shadow: list = field(default_factory=list)  # audit records of the masked raw signal
     pullback_volume: int = 0
     headroom: int = 0
+    intraday_held: int = 0   # v259: built plans held back by the intraday trend (mode on)
 
 
 @dataclass
@@ -117,6 +119,8 @@ class _PassDeps:
     compression_of: object = None  # (ticker, frame) -> (mode, reason); None = fail closed
     earnings_of: object = None  # ticker -> EarningsSnapshot observed by `now`; None = fail closed
     now: object = None  # the decision timestamp (tz-aware)
+    intraday: object = None  # v259 IntradayContext; None = off, the gate is never called
+    sector_of: object = None  # ticker -> sector, for the hold row
 
 
 def _regime_for(regimes, frame):
@@ -251,6 +255,24 @@ def _dryup_blocked(frame, *, ticker, strategy, direction, horizon) -> bool:
     return True
 
 
+def _intraday_held(result: PassResult, plan, deps: _PassDeps) -> bool:
+    """v259: decide, stamp and record the built plan; True when mode on holds it.
+
+    A held plan is not stored: the strategy pass has no confirmation store, and its
+    dedup (`already_emitted`) reads the plan store, so the signal fires again on a later
+    pass and issues once the trend is no longer against it. Off never calls the gate."""
+    if deps.intraday is None:
+        return False
+    sector = (deps.sector_of or {}).get(plan.ticker)
+    decision = intraday_scan.gate_plan(plan, deps.intraday, sector=sector)
+    if decision.action != intraday_gate.HOLD:
+        return False
+    result.intraday_held += 1
+    log.info("%s (%s, %s, %s): held back -- intraday market trend %s; fires again later",
+             plan.ticker, plan.horizon_key, plan.strategy, plan.direction, decision.reason)
+    return True
+
+
 def _headroom_blocked(plan, frame, *, ticker, strategy, horizon) -> bool:
     """v135: veto a built plan whose path to TP1 is blocked. The level map is built here, on
     the pass's completed daily frame, and only while the strategy scope is active."""
@@ -304,6 +326,8 @@ def _emit_signal(result: PassResult, frame, *, ticker, strategy, direction, hori
             ticker, strategy, horizon, direction)
         result.sizing_blocked += 1
         return
+    if _intraday_held(result, plan, deps):
+        return
     _stamp_issued_for_open(plan, deps.now)
     deps.plan_store.add(plan)
     result.plans.append(plan)
@@ -335,14 +359,16 @@ def _shadow_step(result: PassResult, frame, *, ticker, horizon, deps: _PassDeps,
 def run_strategy_pass(tickers, fresh_data, *, now, horizons, spy_df, regimes,
                       rs_combined_of, mode: str, live_allow: set, trade_log, plan_store,
                       asof_of=None, compression_of=None, earnings_of=None,
-                      shadow_seen: set | None = None) -> PassResult:
+                      shadow_seen: set | None = None, intraday=None,
+                      sector_of=None) -> PassResult:
     """Build strategy plans after confluence; only eligible live plans open trades.
 
     `shadow_seen`: (ticker, horizon, bar_date) keys of compression shadow records already written; the
-    caller loads it so a re-scan of one completed bar records and counts it once."""
+    caller loads it so a re-scan of one completed bar records and counts it once.
+    `intraday` is the scan pass's v259 snapshot (None under off) and `sector_of` the ticker -> sector map for the hold rows."""
     result = PassResult()
     deps = _PassDeps(plan_store, trade_log, mode, live_allow, rs_combined_of, asof_of, compression_of,
-                     earnings_of, now)
+                     earnings_of, now, intraday=intraday, sector_of=sector_of)
     for ticker in tickers:
         raw = fresh_data.get(ticker)
         if raw is None or len(raw) == 0:
