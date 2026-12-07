@@ -35,8 +35,12 @@ export type StreamState = 'connecting' | 'live' | 'degraded';
 const FAILURE_LIMIT = 3;
 const FAILURE_WINDOW_MS = 60_000;
 
-/** The interval the old Jinja UI polled at, and what this falls back to. */
-export const POLL_INTERVAL_MS = 5_000;
+/** Degraded polling (v249 § 5): every 15 s for the first two minutes of an
+ *  outage, then every 60 s until the stream is back. A time-based back-off
+ *  needs no change signal from the server. */
+export const POLL_FAST_MS = 15_000;
+export const POLL_SLOW_MS = 60_000;
+export const POLL_FAST_WINDOW_MS = 120_000;
 
 /** How often a store that hits market data may react to `scan` (v132).
  *  `scan` fires about once a second while a scan runs (every
@@ -93,11 +97,12 @@ const SOURCE_CLOSED = 2;
  * `market` is answered by a catch-up fetch (`/market/updates`), still never a
  * patch from the event itself.
  *
- * **Degraded mode is invisible to subscribers.** When the stream fails, the
- * same counters get bumped by a 5-second timer instead. A store never asks
- * which mode it is in, so there is no second code path to keep correct --
- * and the UI stays correct with the stream entirely dead, which spec v12
- * names as the acceptance criterion.
+ * **Degraded mode polls what the page on screen listens to (v249).** When
+ * the stream fails, a timer bumps the counters instead -- every 15 s for the
+ * first two minutes of the outage, then every 60 s -- but only for events a
+ * registered {@link pollInterest} accepts (the current route's `refreshOn`,
+ * the Dashboard's events). A store still never asks which mode it is in;
+ * shell-level counters nobody registered simply wait for the stream.
  *
  * **A stream can die without saying so.** A non-200 on a reconnect closes
  * the `EventSource` for good after one `error`, and a slept or re-networked
@@ -130,7 +135,14 @@ export class EventStream {
   };
   /** Timestamps of recent connection failures, inside the rolling window. */
   private failures: number[] = [];
-  private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private pollTimer: ReturnType<typeof setTimeout> | null = null;
+  /** When this outage began; null while live. A route change never resets it. */
+  private degradedAt: number | null = null;
+  /** What the pages on screen listen to (v249): the poller bumps only these. */
+  private readonly interests = new Set<(event: EventName) => boolean>();
+  private readonly reconnectsSubject = new Subject<void>();
+  /** One emission per `resync` frame, before its bumps (v249: page memory empties here). */
+  readonly reconnects = this.reconnectsSubject.asObservable();
   private recoveryTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
@@ -173,6 +185,18 @@ export class EventStream {
     return this.scanPayloadView;
   }
 
+  /**
+   * Register what a page listens to while the stream is degraded (v249 § 5).
+   * A poll tick bumps only events some registered interest accepts; with
+   * none registered nothing is polled. Live frames are unaffected. Returns
+   * the unregister function.
+   */
+  pollInterest(accepts: (event: EventName) => boolean): () => void {
+    const entry = (event: EventName): boolean => accepts(event);
+    this.interests.add(entry);
+    return () => { this.interests.delete(entry); };
+  }
+
   connect(): void {
     if (this.source || typeof EventSource === 'undefined') return;
 
@@ -191,6 +215,7 @@ export class EventStream {
     // events are thin, one refetch fixes any amount of staleness.
     source.addEventListener('resync', (event) => {
       this.markLive(event as MessageEvent);
+      this.reconnectsSubject.next();
       this.bumpAll();
     });
 
@@ -208,6 +233,7 @@ export class EventStream {
     this.source?.close();
     this.source = null;
     this.stopPolling();
+    this.degradedAt = null;
     this.stopWatchingSilence();
     for (const throttle of this.throttles.values()) {
       if (throttle.timer !== null) clearTimeout(throttle.timer);
@@ -279,6 +305,7 @@ export class EventStream {
     this.lastFrameAt = Date.now();
     this.state.set('live');
     this.stopPolling();
+    this.degradedAt = null;
     try {
       const data = JSON.parse(event.data) as { seq?: number } | null;
       if (typeof data?.seq === 'number') this.lastSeq.set(data.seq);
@@ -341,29 +368,56 @@ export class EventStream {
     this.scanPayload.set(null);
     this.source?.close();
     this.source = null;
+    // A failed recovery attempt degrades again inside the same outage.
+    if (this.degradedAt === null) this.degradedAt = Date.now();
     this.startPolling();
     this.startRecovery();
   }
 
   private startPolling(): void {
     if (this.pollTimer !== null) return;
-    this.pollTimer = setInterval(() => {
-      // A tab nobody is looking at must not cost the server a refetch (v132).
-      if (typeof document !== 'undefined' && document.hidden) return;
-      this.bumpAll();
-    }, POLL_INTERVAL_MS);
+    this.schedulePoll();
     if (!this.visibilityBound && typeof document !== 'undefined') {
       this.visibilityBound = true;
       // One catch-up refetch when the tab is looked at again.
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && this.pollTimer !== null) this.bumpAll();
+        if (!document.hidden && this.pollTimer !== null) this.bumpPolled();
       });
     }
   }
 
+  /** One tick at a time, so each delay is read off the outage clock. */
+  private schedulePoll(): void {
+    this.pollTimer = setTimeout(() => {
+      // A tab nobody is looking at must not cost the server a refetch (v132).
+      if (typeof document === 'undefined' || !document.hidden) this.bumpPolled();
+      if (this.pollTimer !== null) this.schedulePoll();
+    }, this.pollDelay());
+  }
+
+  private pollDelay(): number {
+    const elapsed = Date.now() - (this.degradedAt ?? Date.now());
+    return elapsed < POLL_FAST_WINDOW_MS ? POLL_FAST_MS : POLL_SLOW_MS;
+  }
+
+  /** A poll tick: only what some page listens to (v249). */
+  private bumpPolled(): void {
+    this.scanPayload.set(null);
+    for (const name of EVENT_NAMES) {
+      if (this.polled(name)) this.bump(name);
+    }
+  }
+
+  private polled(name: EventName): boolean {
+    for (const accepts of this.interests) {
+      if (accepts(name)) return true;
+    }
+    return false;
+  }
+
   private stopPolling(): void {
     if (this.pollTimer === null) return;
-    clearInterval(this.pollTimer);
+    clearTimeout(this.pollTimer);
     this.pollTimer = null;
   }
 
