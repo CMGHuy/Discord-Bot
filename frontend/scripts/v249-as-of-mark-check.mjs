@@ -107,7 +107,7 @@ async function checkMark(page, day, viewport, base, out, label = 'calendar-day')
   await revisit(page);
   await markSays(page, '· updating');
   const updating = await page.evaluate(measureHeading, HEADING);
-  await page.locator(HEADING).screenshot({ path: join(out, `${at}-updating.png`) });
+  await shot(page, join(out, `${at}-updating.png`));
   read.mode = 'pass';
   for (const route of read.held.splice(0)) await route.continue();
   const end = await page.waitForFunction(() => {
@@ -121,7 +121,7 @@ async function checkMark(page, day, viewport, base, out, label = 'calendar-day')
   await revisit(page);
   await markSays(page, 'refresh failed');
   const failed = await page.evaluate(measureHeading, HEADING);
-  await page.locator(HEADING).screenshot({ path: join(out, `${at}-failed.png`) });
+  await shot(page, join(out, `${at}-failed.png`));
   check(`updating-${at}`, markProblems(updating, 'updating'));
   check(`failed-${at}`, markProblems(failed, 'failed'));
   const states = { empty, updating, cleared, failed };
@@ -143,6 +143,13 @@ async function checkDegraded(page, viewport, base, out) {
     panel, { timeout: 90000 }).catch(() => undefined);
   check(`degraded@${viewport.width}`, degradedVerdict(await page.locator(panel).first().innerText().catch(() => '')));
   await page.locator(panel).first().screenshot({ path: join(out, `degraded@${viewport.width}.png`) }).catch(() => undefined);
+}
+
+/** Evidence only: the verdicts come from measureHeading, so a heading swapped mid-capture is retried once, then skipped. */
+async function shot(page, path) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try { await page.locator(HEADING).screenshot({ path, timeout: 5000 }); return; } catch { /* re-resolve and retry */ }
+  }
 }
 
 async function runViewport(browser, state, viewport, base, out) {
