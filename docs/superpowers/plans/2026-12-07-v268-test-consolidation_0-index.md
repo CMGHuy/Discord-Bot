@@ -339,7 +339,7 @@ V268-44 | part: 9 | code: frontend/scripts/test-audit.mjs, frontend/scripts/test
 V268-45 | part: 9 | code: frontend/scripts/test-audit.mjs, frontend/scripts/test-audit-gate.mjs, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit) | needs: V268-44
 V268-46 | part: 9 | code: frontend/scripts/test-audit.mjs, frontend/scripts/test-audit-gate.mjs, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit) | needs: V268-44
 V268-47 | part: 9 | code: frontend/scripts/test-audit.mjs, frontend/scripts/test-audit-gate.mjs, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit) | needs: V268-44
-V268-48 | part: 9 | code: frontend/scripts/test-audit.mjs, frontend/scripts/test-audit-gate.mjs, frontend/tsconfig.spec.json, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit) | needs: V268-45, V268-46, V268-47
+V268-48 | part: 9 | code: frontend/scripts/test-audit.mjs, frontend/scripts/test-audit-gate.mjs, frontend/tsconfig.spec.json, frontend/tsconfig.app.json, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit) | needs: V268-45, V268-46, V268-47
 V268-49 | part: 10 | code: docs/claude/testing-cost.md, AGENTS.md, tests/dev/test_agents_md_size.py, tests/hooks/test_codex_mirror.py | spec: 2. Merge rules per bucket; 4. Rollout | needs: V268-16, V268-48
 V268-50 | part: 10 | code: scripts/dev/test_audit.py, scripts/dev/testaudit/gate_run.py, scripts/dev/testaudit/inventory.py, frontend/scripts/test-audit.mjs, docs/superpowers/results/2026-12-07-v268-protected-inventory.json | spec: Done when; Results | needs: V268-13, V268-49
 ```

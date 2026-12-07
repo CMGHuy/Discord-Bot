@@ -1015,7 +1015,7 @@ Expected: `tests` lower than before the batch (by every merged member: the contr
 Two compile outcomes the Handoff names:
 
 - **The test build cannot resolve or compile the new folder** (`tsconfig.spec.json` includes only `src/**/*.spec.ts` and `.d.ts`; imported files are compiled through their importers, so this is not expected): move the helper to `frontend/src/app/testing/<feature>.contract.ts`, fix the imports, re-run Step 4, and name the reason in the commit message's body (`helper in src/app/testing: <error line>`). Later features follow the same folder.
-- **The app build fails on the helper** (`build exit≠0` naming the `.contract.ts` file): restore the batch (`git checkout HEAD -- <edited specs>` and delete the new helper) and stop: report BLOCKED with the build error; the fix (`"src/testing/**"` in `frontend/tsconfig.app.json` `exclude`) is outside this task's files.
+- **The app build fails on the helper** (`build exit≠0` naming the `.contract.ts` file): add `"src/testing/**"` to `frontend/tsconfig.app.json` `exclude` with a comment in the style of the existing test-only entries (controller decision 2026-12-07: the repo already excludes test-only helpers there), re-run `npm --prefix frontend run build`, and commit that edit with the batch. Only if the build still fails: restore the batch and report BLOCKED with the build error.
 
 - [ ] **Step 5: Gate the batch (gate step 1)**
 
