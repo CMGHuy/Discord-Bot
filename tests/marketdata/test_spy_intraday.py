@@ -172,3 +172,24 @@ def test_a_tz_aware_clock_is_refused():
     with pytest.raises(ValueError):
         si.fetch_spy_15m(pd.Timestamp("2026-11-25 11:05", tz="America/New_York"),
                          download=FakeDownload(yahoo(at(9, 30), at(11, 0))))
+
+
+def test_the_download_runs_under_the_shared_intraday_lease(monkeypatch):
+    from contextlib import contextmanager
+
+    from swingbot.core.marketdata import spy_intraday
+    from swingbot.core.marketdata.shared.kinds import DataKind
+
+    events = []
+
+    @contextmanager
+    def fake_lease(kind, symbol, **kwargs):
+        events.append(("enter", kind, symbol))
+        yield True
+        events.append(("exit", kind, symbol))
+
+    monkeypatch.setattr(spy_intraday.layer, "lease", fake_lease)
+    spy_intraday.download_spy_15m(15, download=lambda *a, **k: events.append("download"))
+
+    assert events == [("enter", DataKind.INTRADAY_BARS, "SPY:15m"), "download",
+                      ("exit", DataKind.INTRADAY_BARS, "SPY:15m")]

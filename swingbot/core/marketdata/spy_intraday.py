@@ -3,8 +3,9 @@
 
 The router serves only 1h bars through Alpaca, and Alpaca's 15-minute SIP
 delay would exceed the reader's STALE_MINUTES, so live 15-minute bars are
-Yahoo bars. This adapter calls `yf_safe.download` directly and bypasses
-`data_store.get_intraday`, whose 4-hour freshness gate would serve stale bars.
+Yahoo bars. This adapter calls `yf_safe.download` under the shared layer's
+intraday lease (spec v171 D1) and bypasses `data_store.get_intraday`, whose
+4-hour freshness gate would serve stale bars.
 
 Returns naive America/New_York bar-START frames (the v162 store convention)
 or None. It never raises: the reader turns None into UNKNOWN / stale.
@@ -19,6 +20,9 @@ import pandas as pd
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.market import session
 from swingbot.core.marketdata import yf_safe
+from swingbot.core.marketdata.providers import router
+from swingbot.core.marketdata.shared import counters, layer
+from swingbot.core.marketdata.shared.kinds import PROVIDER_YF, DataKind
 
 log = logging.getLogger(__name__)
 
@@ -58,12 +62,16 @@ def _naive_new_york(raw) -> pd.DataFrame | None:
 
 
 def download_spy_15m(period_days: int, *, download=None) -> pd.DataFrame | None:
-    """One bounded Yahoo call for SPY 15-minute bars; None on any failure."""
+    """One bounded, single-flight Yahoo call for SPY 15-minute bars; None on any failure."""
     fetch = download or yf_safe.download
     try:
-        raw = fetch(SYMBOL, period=f"{period_days}d", interval="15m", auto_adjust=False,
-                    prepost=False, progress=False, timeout=TIMEOUT_SECONDS,
-                    lock_timeout=LOCK_WAIT_SECONDS)
+        asker = router.current_asker()
+        with layer.lease(DataKind.INTRADAY_BARS, f"{SYMBOL}:15m", asker=asker,
+                         deadline_s=LOCK_WAIT_SECONDS):
+            raw = fetch(SYMBOL, period=f"{period_days}d", interval="15m", auto_adjust=False,
+                        prepost=False, progress=False, timeout=TIMEOUT_SECONDS,
+                        lock_timeout=LOCK_WAIT_SECONDS)
+            counters.count(PROVIDER_YF, DataKind.INTRADAY_BARS, asker, "fetched")
         return _naive_new_york(raw)
     except Exception as exc:  # noqa: BLE001 -- DownloadBusy, BudgetDeferred, network, parse
         swallowed(log, "marketdata.spy_intraday.download", exc,
