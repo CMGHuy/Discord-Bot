@@ -221,6 +221,28 @@ def analytics_equity_curve():
     return jsonify(body)
 
 
+@api_v1.route("/analytics/r-histogram", methods=["GET"])
+@require_auth
+@single_flight.flight
+@read_scope
+def analytics_r_histogram():
+    """v255 §2.2: closed trades' R on 0.5R bins with open ends, mean, median and
+    the mean without the top trade, over the scope bar's BookScope (default:
+    main ledger). Computed on request, R only (no FX); an empty scope is a 200
+    with `bins: []`."""
+    return jsonify(page_bodies.r_histogram_body(_scope()))
+
+
+@api_v1.route("/analytics/daily-r", methods=["GET"])
+@require_auth
+@single_flight.flight
+@read_scope
+def analytics_daily_r():
+    """v255 §2.3: realised R per close day with that day's trades, for the
+    review heatmap and its day panel; same scope and posture as r-histogram."""
+    return jsonify(page_bodies.daily_r_body(_scope()))
+
+
 _DIMENSION_FAILED = "dimension_failed"
 
 
