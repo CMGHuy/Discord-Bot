@@ -74,7 +74,7 @@ export const PERF_BASIS = {
 /**
  * The KPI cards — v85 D9 (the Risk used card was dropped 2026-10-23).
  *
- * Two modes. **Today** (1D, the default on every visit) shows today's
+ * Two modes. **Today** (1D, the default after a reload) shows today's
  * figures: eight cards. **Period** (any wider preset, or a Range the chart
  * was dragged to) re-scopes win rate, expectancy, payoff and confidence to
  * that window and adds a Realised in period card: nine. Realised today is

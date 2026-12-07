@@ -783,6 +783,22 @@ export interface AnalyticsByDimension extends Scoped {
   fx_missing_count?: number;
 }
 
+/** v249: one dimension that failed inside a `dims=` response, in place of its body. */
+export interface AnalyticsDimensionError {
+  error: { code: string; message: string };
+}
+
+/** v249: `/analytics/by-dimension?dims=a,b,…` -- one block per requested
+ *  dimension, in request order, each identical to that `?dim=` body or an
+ *  error block. */
+export interface AnalyticsByDimensions {
+  blocks: Record<string, AnalyticsByDimension | AnalyticsDimensionError>;
+}
+
+export function isDimensionError(block: AnalyticsByDimension | AnalyticsDimensionError): block is AnalyticsDimensionError {
+  return 'error' in block;
+}
+
 export interface AnalyticsPerformance extends Scoped {
   market_meta?: MarketMeta;
   totals: Record<string, unknown>;

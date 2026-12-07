@@ -24,6 +24,7 @@ import {
   loadingInterceptor,
   routeRefreshInterceptor,
 } from './api/interceptors';
+import { pageMemoryInterceptor } from './routing/page-memory.interceptor';
 import { forbiddenInterceptor } from './auth/forbidden.interceptor';
 import { routes } from './app.routes';
 import { PwaUpdateService } from './pwa/pwa-update.service';
@@ -86,12 +87,15 @@ export const appConfig: ApplicationConfig = {
     //             error built, and can branch on `code === 'forbidden'`;
     //   loading   is FIRST, so its finalize() wraps the entire lifetime,
     //             including the time the other two spend on the way back.
-    //   fresh     is innermost: it only adds a header on the way out and never
+    //   fresh     is next to innermost: it only adds a header on the way out and never
     //             sees a response, so its position changes nothing else.
+    //   pageMemory is innermost of all (v249): it reads the header fresh has
+    //             just set, answers a remembered GET without the network,
+    //             and sees a raw 401 to empty the cache.
     // Swapping auth and error would silently break 401 detection: auth would
     // be matching `status === 401` against an ApiError that no longer is one.
     provideHttpClient(
-      withInterceptors([loadingInterceptor, forbiddenInterceptor, errorInterceptor, authInterceptor, routeRefreshInterceptor, freshInterceptor]),
+      withInterceptors([loadingInterceptor, forbiddenInterceptor, errorInterceptor, authInterceptor, routeRefreshInterceptor, freshInterceptor, pageMemoryInterceptor]),
     ),
     // Answer "who am I" BEFORE the app bootstraps. Angular waits on the
     // returned promise, so App never renders in the 'unknown' state -- which

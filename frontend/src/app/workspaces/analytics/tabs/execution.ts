@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { AnalyticsExitQuality } from '../../../api/models';
 
 import { AnalyticsStore } from '../../../stores/analytics.store';
+import { Async } from '../../../ui/async';
 import { Histogram } from '../../../ui/histogram';
 import { InlineMd } from '../../../ui/inline-md';
 import { Panel } from '../../../ui/layout';
@@ -28,15 +29,15 @@ export function exclusionCaption(excursion: AnalyticsExitQuality['excursion']): 
 
 /** Exit-quality is interpreted before it is charted: the verdict is the
  * actionable result; the distributions below explain it. */
-@Component({ selector: 'sb-execution-tab', changeDetection: ChangeDetectionStrategy.OnPush, imports: [Panel, PanelHeader, PanelError, Histogram, ShareBar, StripPlot, InlineMd, OverrideFidelityPanel], template: `
+@Component({ selector: 'sb-execution-tab', changeDetection: ChangeDetectionStrategy.OnPush, imports: [Panel, PanelHeader, PanelError, Histogram, ShareBar, StripPlot, InlineMd, OverrideFidelityPanel, Async], template: `
   <sb-panel><sb-panel-header title="Execution verdict" [n]="store.scopeN()" hint="Exit quality for the scoped closed book." />
-    <dl class="verdict">@for (v of verdict(); track v.label) { <div><dt>{{v.label}}</dt><dd>{{v.value}}</dd><small>{{v.hint}}</small></div> }</dl>
+    @if(store.exitQuality()===null && !store.exitQualityError()){<sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />}@else{<dl class="verdict">@for (v of verdict(); track v.label) { <div><dt>{{v.label}}</dt><dd>{{v.value}}</dd><small>{{v.hint}}</small></div> }</dl>}
   </sb-panel>
   <sb-override-fidelity-panel />
-  <div class="panels"><sb-panel><sb-panel-header title="Exit reasons" [n]="store.scopeN()" />@if(store.exitQualityError();as error){<sb-panel-error [message]="error" (retry)="store.reload('exitQuality')"/>}@else{<sb-share-bar label="Exit reasons" [segments]="exitReasonSegments()" />}</sb-panel>
-  <sb-panel><sb-panel-header title="Hold time by outcome" [n]="store.scopeN()" /><sb-strip-plot [groups]="holdGroups()" unit="d" /></sb-panel>
-  <sb-panel><sb-panel-header title="Exit efficiency" [n]="store.scopeN()" /><sb-histogram [bins]="efficiencyBins()" />@if (efficiencyCaption(); as caption) {<p class="caption">{{ caption }}</p>}</sb-panel>
-  <sb-panel><sb-panel-header title="Journal" [n]="store.scopeN()" />@for(line of journal()?.digest ?? [];track line){<p><sb-inline-md [text]="line" /></p>}</sb-panel></div>
+  <div class="panels"><sb-panel><sb-panel-header title="Exit reasons" [n]="store.scopeN()" />@if(store.exitQualityError();as error){<sb-panel-error [message]="error" (retry)="store.reload('exitQuality')"/>}@else if(store.exitQuality()===null){<sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />}@else{<sb-share-bar label="Exit reasons" [segments]="exitReasonSegments()" />}</sb-panel>
+  <sb-panel><sb-panel-header title="Hold time by outcome" [n]="store.scopeN()" />@if(store.exitQuality()===null && !store.exitQualityError()){<sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />}@else{<sb-strip-plot [groups]="holdGroups()" unit="d" />}</sb-panel>
+  <sb-panel><sb-panel-header title="Exit efficiency" [n]="store.scopeN()" />@if(store.exitQuality()===null && !store.exitQualityError()){<sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />}@else{<sb-histogram [bins]="efficiencyBins()" />@if (efficiencyCaption(); as caption) {<p class="caption">{{ caption }}</p>}}</sb-panel>
+  <sb-panel><sb-panel-header title="Journal" [n]="store.scopeN()" />@if(store.journal()===null && !store.journalError()){<sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />}@else{@for(line of journal()?.digest ?? [];track line){<p><sb-inline-md [text]="line" /></p>}}</sb-panel></div>
 `, styleUrl: './execution.component.scss' })
 export class ExecutionTab {
   readonly store = inject(AnalyticsStore);

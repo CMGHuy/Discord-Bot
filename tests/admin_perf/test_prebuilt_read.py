@@ -101,6 +101,101 @@ def test_a_hit_loads_no_trade_plan_or_journal_table(views_on, url, monkeypatch):
     assert not LOADERS & set(calls), calls
 
 
+def _count_loads(monkeypatch) -> list[str]:
+    calls: list[str] = []
+    real = Repository.list_all
+
+    def counting(self, *args, **kwargs):
+        calls.append(type(self).__name__)
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Repository, "list_all", counting)
+    return calls
+
+
+def test_a_dims_block_with_a_live_stored_view_is_that_view(views_on, monkeypatch):
+    """v249 V249-2: each `dims=` block goes through the single form's `serve`."""
+    _store(CASES["/api/v1/analytics/by-dimension?dim=strategy"])
+    single = views_on.get("/api/v1/analytics/by-dimension?dim=strategy")
+    assert _view(single) == "hit"
+    calls = _count_loads(monkeypatch)
+    response = views_on.get("/api/v1/analytics/by-dimension?dims=strategy")
+    assert response.status_code == 200
+    assert response.get_json()["blocks"]["strategy"] == single.get_json()
+    assert "TradeRepository" not in calls, calls              # every block a hit: no trade load
+
+
+def test_a_dims_request_mixing_hits_and_computed_blocks_loads_the_trades_once(views_on, monkeypatch):
+    _store(CASES["/api/v1/analytics/by-dimension?dim=strategy"])
+    calls = _count_loads(monkeypatch)
+    response = views_on.get("/api/v1/analytics/by-dimension?dims=strategy,horizon,direction,dow",
+                            headers=FRESH)
+    assert response.status_code == 200
+    assert set(response.get_json()["blocks"]) == {"strategy", "horizon", "direction", "dow"}
+    assert calls.count("TradeRepository") == 1, calls
+    calls.clear()
+    response = views_on.get("/api/v1/analytics/by-dimension?dims=strategy,horizon,direction,dow")
+    assert response.status_code == 200
+    assert calls.count("TradeRepository") == 1, calls     # strategy a hit, the rest computed once
+
+
+def test_a_failing_trade_load_leaves_a_stored_hit_block_whole(views_on, monkeypatch):
+    _store(CASES["/api/v1/analytics/by-dimension?dim=strategy"])
+    single = views_on.get("/api/v1/analytics/by-dimension?dim=strategy").get_json()
+    attempts: list[object] = []
+
+    def broken(scope, **_kw):
+        attempts.append(scope)
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(view_bodies, "scoped_closed", broken)
+    response = views_on.get("/api/v1/analytics/by-dimension?dims=strategy,horizon,dow")
+    assert response.status_code == 200
+    blocks = response.get_json()["blocks"]
+    assert blocks["strategy"] == single
+    failed = {"error": {"code": "dimension_failed", "message": "RuntimeError: db down"}}
+    assert blocks["horizon"] == failed and blocks["dow"] == failed
+    assert len(attempts) == 1, attempts
+
+
+@pytest.mark.parametrize("dims, state", [
+    ("strategy", "hit"),
+    ("strategy,dow", "miss"),          # a computed block after a hit
+    ("dow,strategy", "miss"),          # the hit last never hides the computed block
+    ("dow,horizon", "miss"),
+])
+def test_a_dims_request_reports_one_combined_view_state(views_on, dims, state):
+    _store(CASES["/api/v1/analytics/by-dimension?dim=strategy"])
+    assert _view(views_on.get(f"/api/v1/analytics/by-dimension?dims={dims}")) == state
+
+
+@pytest.mark.parametrize("states, combined", [
+    (["hit", "hit"], "hit"),
+    (["off", "off"], "off"),
+    (["miss", "miss"], "miss"),
+    (["hit", "miss"], "miss"),
+    (["miss", "hit"], "miss"),
+    (["hit", "off"], "miss"),
+    (["off", "hit"], "miss"),
+    (["off", "miss"], "miss"),
+    (["hit", ""], "hit"),               # a block that never reached serve says nothing
+    (["", ""], ""),
+])
+def test_combine_view_states_rule(admin_app, states, combined):
+    with admin_app.test_request_context("/api/v1/analytics/by-dimension?dims=strategy"):
+        assert prebuilt_read.combine_view_states(states) == combined
+        assert prebuilt_read.request_view_state() == combined
+
+
+def test_take_view_state_returns_and_clears(admin_app, monkeypatch):
+    monkeypatch.setattr(config, "ADMIN_PREBUILT_VIEWS", "off", raising=False)
+    with admin_app.test_request_context("/api/v1/analytics/heat-grid"):
+        assert prebuilt_read.take_view_state() == ""
+        prebuilt_read.serve("analytics.heat_grid", lambda: {})
+        assert prebuilt_read.take_view_state() == "off"
+        assert prebuilt_read.request_view_state() == ""
+
+
 def test_a_moved_input_takes_the_miss_path_and_leaves_the_row_alone(views_on):
     url = "/api/v1/analytics/performance"
     stored = _store(CASES[url])

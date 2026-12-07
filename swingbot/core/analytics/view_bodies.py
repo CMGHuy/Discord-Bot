@@ -108,11 +108,22 @@ def _soak_cell(strategy: str, plans: list) -> dict | None:
 def by_dimension_body(scope: BookScope, dim: str, *, all_raw: list[dict] | None = None,
                       plans: list | None = None) -> dict:
     """``/analytics/by-dimension``'s body (the route's docstring states the contract)."""
-    from swingbot.core.analytics.aggregate import DIMENSIONS, MIN_CELL_N
-    from swingbot.core.backtesting.registry import get_badge
+    from swingbot.core.analytics.aggregate import DIMENSIONS
     if dim not in DIMENSIONS:
         raise ValueError(f"dim must be one of {list(DIMENSIONS)}, got {dim!r}")
-    scoped = select(page_bodies.to_account_currency(closed_only(_book(all_raw))), scope)
+    return dimension_body(scoped_closed(scope, all_raw=all_raw), scope, dim, plans=plans)
+
+
+def scoped_closed(scope: BookScope, *, all_raw: list[dict] | None = None) -> list[dict]:
+    """The scoped closed trades in the account currency (v249: loaded once per ``dims=`` request)."""
+    return select(page_bodies.to_account_currency(closed_only(_book(all_raw))), scope)
+
+
+def dimension_body(scoped: list[dict], scope: BookScope, dim: str, *,
+                   plans: list | None = None) -> dict:
+    """One dimension's body over already-scoped trades: ``?dim=`` and each ``?dims=`` block alike."""
+    from swingbot.core.analytics.aggregate import MIN_CELL_N
+    from swingbot.core.backtesting.registry import get_badge
     groups = _dimension_groups(scoped, dim)
     load_plans = _plans_once(plans)
     rows = []

@@ -12,6 +12,7 @@ import {
   errorInterceptor,
   loadingInterceptor,
 } from '../api/interceptors';
+import { PageMemoryService } from '../routing/page-memory.service';
 import { SessionStore, arrivalUrl } from './session.store';
 
 /* NG28 — session state.
@@ -247,6 +248,26 @@ describe('SessionStore', () => {
     // must not strand someone inside a session they asked to leave.
     expect(store.isAuthenticated()).toBe(false);
     expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('empties page memory on logout (v249)', async () => {
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...window.location, reload: vi.fn() },
+    });
+    await boot(true, 'admin');
+    const clear = vi.spyOn(TestBed.inject(PageMemoryService), 'clear');
+    const done = store.logout();
+    backend.expectOne('/api/v1/session').flush({ authenticated: false, username: null, role: null });
+    await done;
+    expect(clear).toHaveBeenCalledOnce();
+  });
+
+  it('empties page memory when the session expires (v249)', async () => {
+    await boot(true, 'admin');
+    const clear = vi.spyOn(TestBed.inject(PageMemoryService), 'clear');
+    store.expire();
+    expect(clear).toHaveBeenCalledOnce();
   });
 
   /* -- SR58: the deep link ---------------------------------------------- */

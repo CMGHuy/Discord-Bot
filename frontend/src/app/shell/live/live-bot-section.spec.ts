@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { LiveKillswitch } from '../../api/models';
-import { BotSectionInput, LiveBotSection, botRows, killswitchText } from './live-bot-section';
+import { BotSectionInput, LiveBotSection, STREAM_WORDS, botRows, killswitchText } from './live-bot-section';
 
 const NOW = new Date('2026-10-29T13:00:00Z');              // 14:00 Berlin
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
@@ -59,10 +59,15 @@ describe('botRows (spec v202 §4 Bot, §6)', () => {
     expect(value({ ...healthy, lastSuccess: null, lastSeen: null }, 'freshness')).toMatchObject({ value: 'No scan yet', warn: true });
   });
 
-  it.each([['connecting', 'Connecting', false], ['live', 'Live', false], ['degraded', 'Polling (stream down)', true], ['dead', 'Offline', true]] as const)(
+  it.each([['connecting', 'Connecting', false], ['live', 'Live', false], ['degraded', 'Live updates paused (polling)', true], ['dead', 'Offline', true]] as const)(
     'words the %s stream as %s', (state, word, warn) => {
       expect(value({ ...healthy, streamState: state }, 'stream')).toMatchObject({ value: word, warn });
     });
+
+  it('says live updates are paused while the stream is down and the page polls (v249 § 7)', () => {
+    expect(STREAM_WORDS.degraded).toBe('Live updates paused (polling)');
+    expect(value({ ...healthy, streamState: 'degraded' }, 'stream').warn).toBe(true);
+  });
 
   it('reads the market as open or closed', () => {
     expect(value({ ...healthy, marketActive: false }, 'market')).toMatchObject({ value: 'Closed', warn: false });

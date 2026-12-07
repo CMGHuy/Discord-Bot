@@ -9,7 +9,7 @@
 ## Why
 
 The suite has grown to ~16.6k backend pytest tests in 1,555 files (665 of them
-already use `parametrize`) and 352 frontend Vitest spec files. Many were added
+already use `parametrize`) and 355 frontend Vitest spec files. Many were added
 plan by plan, so the same behaviour is often pinned twice, tests differ only in
 literals, the same contract is re-tested per class (stores, edge modules,
 embeds), and some tests witness code or experiments that no longer exist.
@@ -44,13 +44,13 @@ overhead before tests start.
 
 - **`collect <suite>`** — runs one suite under
   `pytest -n 4 --cov=swingbot --cov=scripts --cov-branch --cov-context=test`
-  with `pytest-cov` added to `requirements-dev` (new dependency). Each xdist
+  with `pytest-cov` added to the dev block of `requirements.txt` (new dependency; `testrun.py suite` has no `--cov` passthrough, so the tool invokes pytest itself). Each xdist
   worker writes its own data file (`COVERAGE_FILE` per worker), combined into
   `.test-audit/<suite>.coverage` (gitignored). Each finished suite is persisted;
   a restart skips suites already collected (long-run checkpoint rule). It is
   dispatched to `test-runner` one suite at a time — never as one local
   full-suite run — after `/replicate-prod-db` for the DB suites. Load-sensitive
-  timing tests (`testing-cost.md` § test_analytics_perf) are deselected under
+  timing tests (`tests/analytics/test_analytics_perf.py`; `testing-cost.md` names an older path) are deselected under
   collection. The pytest, coverage, pytest-cov and xdist versions and the exact
   command go into `## Results` with the baseline.
 - **`analyse`** — per test builds:
@@ -98,7 +98,7 @@ skips any test carrying it. The inventory (seed list + marker count) goes into
 `## Results`.
 
 - **`gate <suite> --before <coverage file>`** — re-runs the suite with a
-  pinned seed (`-p randomly` off, `PYTHONHASHSEED=0`) and compares line+branch
+  pinned seed (`PYTHONHASHSEED=0`; pytest-randomly is not installed) and compares line+branch
   coverage, **per source module, restricted to the lines/arcs the batch's
   deleted or merged tests covered before**. Any of those lines/arcs no longer
   covered by the suite fails. Modules reached only by other suites are
@@ -121,7 +121,7 @@ skips any test carrying it. The inventory (seed list + marker count) goes into
 - Frontend mirror: `frontend/scripts/test-audit.mjs` reads the TypeScript AST
   only and emits `PARAM`, `CONTRACT` and `RETIRED-DEAD` for
   `frontend/**/*.spec.ts`. Vitest v8 coverage is per run, so per-test
-  footprints would need 352 separate `ng test` starts under the 60 s start
+  footprints would need 355 separate `ng test` starts under the 60 s start
   timeout (`testing-cost.md` § Frontend: ng test times out); `DUP`/`SUBSUMED`
   are therefore **out of scope for the frontend**. Its gate is a whole-run
   `vitest --coverage` diff per batch on the touched source files.

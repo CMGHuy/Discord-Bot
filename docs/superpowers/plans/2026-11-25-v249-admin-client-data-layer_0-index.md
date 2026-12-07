@@ -289,6 +289,15 @@ most two writers at once.
 
 ## Handoff
 
+- **Resumed 2026-12-05 (Claude).** Implementation runs on branch `2026-12-05-v249-admin-client-data-layer`, worktree `.claude/worktrees/2026-12-05-v249-admin-client-data-layer`; the older `~/.codex` worktree is superseded. Resume at the first task without a `complete` line in the worktree's `.superpowers/sdd/2026-11-25-v249-admin-client-data-layer/progress.md`; if that is lost, use `git log`. V249-1 through V249-4 are done and reviewed; V249-5 is committed (`8c43f6fe`) and in review fix round 1.
+- **2026-12-05 (second session):** V249-1..9 done and reviewed (V249-9 ends at `527e7cc9f`); resume at V249-10.
+- **V249-8 fix:** the Calendar resolver skips its load only for the store's own URL write-back (`CALENDAR_URL_WRITE_INFO`).
+- **V249-9, wrong plan premise, applies to V249-14, V249-15 and V249-17:** Angular caches route-level injectors, so `DashboardStore` is one instance per app session, not one per visit. Its `onInit`/`DestroyRef` run once; the `Dashboard` component calls `store.activate()` on each later creation to reopen the page. A Dashboard poll interest must register per component creation and release with the component's `DestroyRef`. A revisit on a non-1D selection loads fresh with no mark. Known limit for close-out Results: after a refresh outside recording (retry, snapshot follow, a preset round trip), a revisit inside 60 s can briefly replay the older body under its "as of" mark.
+- **Start gate met (partner, 2026-12-05: "measure now, then build").** The post-v250 baseline is in the spec; it was taken on a Saturday, so the after-run is compared only against another weekend run.
+- **Plan excerpts predate v250, v252 and v253:** HEAD wins over line cites. V249-2 serves each `dims=` block through `prebuilt_read.serve`, as the single form does.
+- **For the close-out spec Results:** the `/risk` `base_balance` fallback applies only on the snapshot path; with the refresher off a non-positive live balance gives null.
+- **V249-5 deviation:** the task's verbatim code let a recreated entry re-date old bodies; the fix keeps the recording's first-body time (the 60 s rule governs).
+- **Deferred minor:** stale comment "The today-only fetch is in flight" at `panels/trading-performance.ts:232`.
 - **Start gate confirmed by the partner (2026-11-26):** V249-1 and V249-1b may merge early; V249-2 onwards waits until v250 is deployed and the re-baseline is recorded.
 - **Part 2 layout (2026-11-26):** V249-5 passed 20 KB and became V249-5 (core) + V249-5b (shared reads, served mark); V249-7 passed 20 KB, so `startRoute` moved out of it — into V249-8, not a `b` row, to stay at the 20-task cap; part 2 passed 1500 lines and became parts 2 and 2b. Parts 3 and 4 must stay inside the remaining ledger rows: any further split is a `SCOPE` (split the spec), never a 21st row.
 - V249-1b Step 7 (production re-baseline) needs Playwright run from the laptop between 23:15 and 07:00 UTC on a weekday.

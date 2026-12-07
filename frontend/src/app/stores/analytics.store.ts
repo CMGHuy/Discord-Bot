@@ -13,6 +13,7 @@ import { StrategyRow } from '../api/models';
 import { ApiError } from '../api/api-error';
 import { routeRequest } from '../routing/route-request';
 import { CancelsStore } from './cancels.store';
+import { attributionDims, breakdownFailure, breakdownPatch } from './analytics-breakdowns';
 import { EMPTY, Observable, catchError, defer, filter, throwError } from 'rxjs';
 import {
   AnalyticsBenchmark, BenchmarkRange,
@@ -415,8 +416,8 @@ interface AnalyticsSlice {
   byDimension: AnalyticsByDimension | null;   byDimensionError: string | null;
   heatGrid: AnalyticsHeatGrid | null;         heatGridError: string | null;
   /** v94 T2 -- the Attribution tab's fixed horizon/direction/day-of-week bar
-   *  lists, each its own `/by-dimension?dim=...` fetch and its own error
-   *  (spec v94 H4): a failed horizon fetch must not blank the direction bars
+   *  lists, filled by the tab's one `dims=` request (v249), each with its own
+   *  error (spec v94 H4): a failed horizon block must not blank the direction bars
    *  beside it. Month reuses `performance().calendar` via `monthBars()`
    *  rather than a fourth fetch -- that data is already on hand. */
   byHorizon: AnalyticsByDimension | null;     byHorizonError: string | null;
@@ -793,16 +794,20 @@ export const AnalyticsStore = signalStore(
       fetchPanel(api.analyticsEquityCurve(s()), 'equityCurve', 'equityCurveError');
       fetchPanel(api.analyticsVarianceBand(), 'varianceBand', 'varianceBandError');
     };
+    /** v249: the four Attribution bar lists in one `dims=` request; each
+     *  block lands in its own panel, a failed block as that panel's error. */
+    const loadBreakdowns = (): void => {
+      const breakdown = store.breakdown();
+      api.analyticsByDimensions(attributionDims(breakdown), s()).subscribe({
+        next: (body) => patchState(store, breakdownPatch(body, breakdown)),
+        error: (error: ApiError) => patchState(store, breakdownFailure(error)),
+      });
+    };
     const loadAttribution = (): void => {
-      fetchPanel(api.analyticsByDimension(store.breakdown(), s()), 'byDimension', 'byDimensionError');
+      loadBreakdowns();
       fetchPanel(api.analyticsHeatGrid(s()), 'heatGrid', 'heatGridError');
       fetchPanel(api.analyticsStrategies(s()), 'strategies', 'strategiesError');
       fetchPanel(api.analyticsPerformance(s()), 'performance', 'performanceError');
-      // T2's fixed bar lists -- one request per dimension, independent of
-      // whichever dimension `breakdown` is currently grouped by.
-      fetchPanel(api.analyticsByDimension('horizon', s()), 'byHorizon', 'byHorizonError');
-      fetchPanel(api.analyticsByDimension('direction', s()), 'byDirection', 'byDirectionError');
-      fetchPanel(api.analyticsByDimension('dow', s()), 'byDow', 'byDowError');
     };
     const loadExecution = (): void => {
       fetchPanel(api.analyticsExitQuality(s()), 'exitQuality', 'exitQualityError');
@@ -958,15 +963,21 @@ export const AnalyticsStore = signalStore(
         fetchPanel(api.analyticsVarianceBand(), 'varianceBand', 'varianceBandError');
       });
 
-    const resolveAttribution = (): Observable<void> =>
-      resolveOne(api.analyticsByDimension(store.breakdown(), s()), 'byDimension', 'byDimensionError', () => {
-        fetchPanel(api.analyticsHeatGrid(s()), 'heatGrid', 'heatGridError');
-        fetchPanel(api.analyticsStrategies(s()), 'strategies', 'strategiesError');
-        fetchPanel(api.analyticsPerformance(s()), 'performance', 'performanceError');
-        fetchPanel(api.analyticsByDimension('horizon', s()), 'byHorizon', 'byHorizonError');
-        fetchPanel(api.analyticsByDimension('direction', s()), 'byDirection', 'byDirectionError');
-        fetchPanel(api.analyticsByDimension('dow', s()), 'byDow', 'byDowError');
+    /** The breakdown request is the tab's headline (v249: one `dims=` call
+     *  where there were four); the rest start alongside it. */
+    const resolveAttribution = (): Observable<void> => {
+      const breakdown = store.breakdown();
+      return routeRequest(api.analyticsByDimensions(attributionDims(breakdown), s()), {
+        start: () => {
+          patchState(store, { loading: true });
+          fetchPanel(api.analyticsHeatGrid(s()), 'heatGrid', 'heatGridError');
+          fetchPanel(api.analyticsStrategies(s()), 'strategies', 'strategiesError');
+          fetchPanel(api.analyticsPerformance(s()), 'performance', 'performanceError');
+        },
+        next: (body) => patchState(store, { ...breakdownPatch(body, breakdown), loading: false, error: null }),
+        error: (error: ApiError) => { fail(error); patchState(store, breakdownFailure(error)); },
       });
+    };
 
     const resolveExecution = (): Observable<void> =>
       resolveOne(api.analyticsExitQuality(s()), 'exitQuality', 'exitQualityError', () => {

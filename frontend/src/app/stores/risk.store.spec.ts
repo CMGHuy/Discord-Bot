@@ -433,7 +433,7 @@ describe('RiskStore', () => {
 
 /* -- v195 §5.2 -- the account balance, so risk can be shown in money -- */
 
-describe('RiskStore balance and cap headroom (v195 §5.2)', () => {
+describe('RiskStore balance and cap headroom (v195 §5.2, v249: from the /risk body)', () => {
   let store: InstanceType<typeof RiskStore>;
   let backend: HttpTestingController;
 
@@ -447,52 +447,53 @@ describe('RiskStore balance and cap headroom (v195 §5.2)', () => {
     backend.expectOne('/api/v1/risk').flush({ ...RESPONSE, ...body });
   const unavailable = { status: 503, statusText: 'Service Unavailable' };
   const DOWN = { error: { code: 'unavailable', message: 'down' } };
+  const ACCOUNT = { balance: 10_000, currency: 'USD' };
 
-  it('reads the balance from the existing dashboard endpoint, beside /risk', () => {
+  it('takes the balance from the /risk body and makes no /dashboard request', () => {
     store.load();
-    respond();
-    backend.expectOne('/api/v1/dashboard').flush({ account_balance: 10000 });
+    respond({ account: ACCOUNT });
+    backend.expectNone('/api/v1/dashboard');
 
-    expect(store.balance()).toBe(10000);
+    expect(store.accountBalance()).toBe(10_000);
     expect(store.openHeatPct()).toBe(3);
   });
 
-  it('leaves the balance null and the risk loaded when the dashboard read fails', () => {
-    store.load();
-    respond();
-    backend.expectOne('/api/v1/dashboard').flush(DOWN, unavailable);
+  it('has no balance slice of its own any more', () => {
+    expect('balance' in store).toBe(false);
+  });
 
-    expect(store.balance()).toBeNull();
+  it('leaves the balance null, and the risk loaded, when the body has none', () => {
+    store.load();
+    respond({ account: { balance: null, currency: 'USD' } });
+
+    expect(store.accountBalance()).toBeNull();
     expect(store.error()).toBeNull();
     expect(store.positions()).toHaveLength(2);
   });
 
-  it('keeps the last balance when a later dashboard read fails', () => {
+  it("keeps the last body's balance when a later /risk read fails", () => {
     store.load();
-    respond();
-    backend.expectOne('/api/v1/dashboard').flush({ account_balance: 10000 });
+    respond({ account: ACCOUNT });
 
     store.load();
-    respond();
-    backend.expectOne('/api/v1/dashboard').flush(DOWN, unavailable);
-    expect(store.balance()).toBe(10000);
+    backend.expectOne('/api/v1/risk').flush(DOWN, unavailable);
+    expect(store.accountBalance()).toBe(10_000);
+    expect(store.error()).not.toBeNull();
   });
 
   it('never takes a balance that is not a finite number', () => {
     store.load();
-    respond();
-    backend.expectOne('/api/v1/dashboard').flush({ account_balance: null });
-    expect(store.balance()).toBeNull();
+    respond({ account: { balance: '10000' as never, currency: 'USD' } });
+    expect(store.accountBalance()).toBeNull();
   });
 
-  it('finishes the route on the /risk read alone, before the balance answers', () => {
+  it('finishes the route on the /risk read, with nothing else in flight', () => {
     let finished = 0;
     store.resolve().subscribe({ complete: () => { finished += 1; } });
-    respond();
+    respond({ account: ACCOUNT });
 
     expect(finished).toBe(1);
-    // Still in flight, and that holds nothing up.
-    expect(backend.match('/api/v1/dashboard')).toHaveLength(1);
+    backend.verify();
   });
 
   it('reads nothing until the resolver is subscribed', () => {
@@ -535,7 +536,6 @@ describe('RiskStore snapshot (v204)', () => {
     ({ key: 'risk', computed_at, stale_inputs: false, refreshing, error: null });
   const risk = (body: Partial<Risk> = {}) => {
     backend.expectOne('/api/v1/risk').flush({ ...RESPONSE, ...body });
-    backend.expectOne('/api/v1/dashboard').flush({ account_balance: 10_000 });
   };
   const setup = (extra: Provider[]) => {
     TestBed.resetTestingModule();
@@ -581,14 +581,15 @@ describe('RiskStore snapshot (v204)', () => {
     expect(store.positionTickers()).toEqual(['AAPL', 'MSFT']);
   });
 
-  it("accountBalance prefers the risk body's account balance", () => {
+  it("accountBalance is the risk body's account balance, with no fallback", () => {
     const store = setup([fakeLive().provider]);
     store.load(); tick();
     risk({ account: { balance: 12_500, currency: 'USD' } });
     expect(store.accountBalance()).toBe(12_500);
     store.load(); tick();
     risk({ account: undefined });
-    expect(store.accountBalance()).toBe(10_000);
+    expect(store.accountBalance()).toBeNull();
+    backend.expectNone('/api/v1/dashboard');
   });
 
   it('correlationNote names the reason for a null matrix', () => {

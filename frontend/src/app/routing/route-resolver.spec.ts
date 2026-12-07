@@ -1,12 +1,19 @@
-import { EnvironmentInjector, createEnvironmentInjector, inject } from '@angular/core';
+import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { EnvironmentInjector, createEnvironmentInjector, inject, provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRouteSnapshot, RouterStateSnapshot, Route } from '@angular/router';
-import { NEVER, Observable, Subject, finalize, of, tap, throwError } from 'rxjs';
+import { ActivatedRouteSnapshot, Router, RouterStateSnapshot, Route } from '@angular/router';
+import { NEVER, Observable, Subject, finalize, map, of, tap, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/api-error';
 import { PreferencesStore } from '../stores/preferences.store';
 import { SessionStore } from '../stores/session.store';
+import { PageLoader, PageOpen, PageOpenOptions } from './page-loader.service';
+import { pageMemoryInterceptor } from './page-memory.interceptor';
+import { PageMemoryService } from './page-memory.service';
+import { BACKGROUND_REFRESH_INFO } from './route-loading.service';
+import { onEvents, routeData } from './route-metadata';
 import { startRoute } from './route-resolver';
 
 const route = {} as ActivatedRouteSnapshot;
@@ -116,5 +123,55 @@ describe('startRoute (v201: routes never block)', () => {
     child.runInContext(() => resolver(routed(), state));
     child.destroy();
     expect(cancelled).toBe(1);
+  });
+});
+
+describe('startRoute through page memory (v249)', () => {
+  type Open = (page: PageOpen, load: () => Observable<void>, options?: PageOpenOptions) => Observable<void>;
+  const withLoader = (open: Open, extra: unknown[] = []) => TestBed.configureTestingModule({ providers: [
+    { provide: PreferencesStore, useValue: { resolve: () => of(undefined) } },
+    { provide: SessionStore, useValue: { expire: vi.fn() } },
+    { provide: PageLoader, useValue: { open } },
+    ...(extra as never[]),
+  ] });
+  const tradesRoute = { routeConfig: {}, data: routeData('Trades', onEvents('trades')), firstChild: null } as unknown as ActivatedRouteSnapshot;
+
+  it("opens the page under the router URL with the route's refreshOn", () => {
+    const open = vi.fn<Open>((_page, load) => load());
+    withLoader(open);
+    TestBed.runInInjectionContext(() => startRoute(() => of(undefined))(tradesRoute, state));
+    const [page, , options] = open.mock.calls[0];
+    expect(page.key).toBe('/trades?page=2');
+    expect(page.staleOn('trades')).toBe(true);
+    expect(page.staleOn('analytics')).toBe(false);
+    expect(options).toEqual({ background: false });
+  });
+
+  it('an event refresh (background navigation) opens with background: true', () => {
+    const open = vi.fn<Open>((_page, load) => load());
+    withLoader(open, [{ provide: Router, useValue: { currentNavigation: () => ({ extras: { info: BACKGROUND_REFRESH_INFO } }) } }]);
+    TestBed.runInInjectionContext(() => startRoute(() => of(undefined))(tradesRoute, state));
+    expect(open.mock.calls[0][2]).toEqual({ background: true });
+  });
+
+  it('a revisit inside 60 s replays the remembered body at once, then refreshes in the background', () => {
+    TestBed.configureTestingModule({ providers: [
+      provideZonelessChangeDetection(),
+      provideHttpClient(withInterceptors([pageMemoryInterceptor])),
+      provideHttpClientTesting(),
+      { provide: PreferencesStore, useValue: { resolve: () => of(undefined) } },
+      { provide: SessionStore, useValue: { expire: vi.fn() } },
+    ] });
+    const backend = TestBed.inject(HttpTestingController);
+    const seen: unknown[] = [];
+    const resolver = startRoute(() => inject(HttpClient).get('/api/v1/trades').pipe(tap((body) => seen.push(body)), map(() => undefined)));
+    TestBed.runInInjectionContext(() => resolver(routed({}), state));
+    backend.expectOne('/api/v1/trades').flush({ v: 1 });
+    TestBed.runInInjectionContext(() => resolver(routed({}), state));
+    expect(seen).toEqual([{ v: 1 }, { v: 1 }]);
+    expect(TestBed.inject(PageMemoryService).served()).toMatchObject({ key: '/trades?page=2', status: 'updating' });
+    backend.expectOne('/api/v1/trades').flush({ v: 2 });
+    expect(seen).toEqual([{ v: 1 }, { v: 1 }, { v: 2 }]);
+    expect(TestBed.inject(PageMemoryService).served()).toBeNull();
   });
 });

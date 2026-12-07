@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { AnalyticsPerformance, AnalyticsUnit, HistogramBucket } from '../../../api/models';
 import { ConnectionStore } from '../../../stores/connection.store';
 import { AnalyticsStore, RELOCATED_METRICS, requestAsOfText } from '../../../stores/analytics.store';
+import { Async } from '../../../ui/async';
 import { BarList } from '../../../ui/bar-list';
 import { TimeScaleSync } from '../../../ui/chart/time-scale-sync';
 import { TimeSeries, TimeSeriesFormat, TimeSeriesPoint } from '../../../ui/chart/time-series';
@@ -136,7 +137,7 @@ export const DRAWDOWN_CHART_LABEL = 'Drawdown below the running high, in R';
   imports: [
     Panel, PanelHeader, PanelError, EmptyStateComponent, StatTile, StatStrip, TimeSeries,
     ShareBar, Histogram, BarList, DataTable, RouterLink, VarianceBandPanel,
-    IncompleteNote, MarketValue, NgTemplateOutlet, PnlBasis, Spinner,
+    IncompleteNote, MarketValue, NgTemplateOutlet, PnlBasis, Spinner, Async,
   ],
   template: `
     <ng-template #asOf let-meta>
@@ -154,10 +155,14 @@ export const DRAWDOWN_CHART_LABEL = 'Drawdown below the running high, in R';
       }
     </ng-template>
 
-    <sb-stat-strip class="kpis">@for (tile of kpiTiles(); track tile.label) {
-      <sb-stat-tile [label]="tile.label" [value]="tile.value" [secondary]="tile.money"
-        [sample]="tile.sample" [trend]="tile.trend" [hint]="tile.hint" [about]="tile.about" />
-    }</sb-stat-strip>
+    @if (store.performance() === null && !store.performanceError()) {
+      <sb-async class="pending" [loading]="true" shape="tiles" emptyReason="no-data-yet" emptyTitle="Loading" />
+    } @else {
+      <sb-stat-strip class="kpis">@for (tile of kpiTiles(); track tile.label) {
+        <sb-stat-tile [label]="tile.label" [value]="tile.value" [secondary]="tile.money"
+          [sample]="tile.sample" [trend]="tile.trend" [hint]="tile.hint" [about]="tile.about" />
+      }</sb-stat-strip>
+    }
 
     <div class="panels">
       <sb-panel>
@@ -166,6 +171,8 @@ export const DRAWDOWN_CHART_LABEL = 'Drawdown below the running high, in R';
         <p class="basis-line"><sb-pnl-basis /></p>
         @if (store.equityCurveError(); as error) {
           <sb-panel-error [message]="error" (retry)="store.reload('equityCurve')" />
+        } @else if (store.equityCurve() === null) {
+          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />
         } @else if (!points().length) {
           <sb-empty-state title="No closed trades in this scope" reason="measured-zero" />
         } @else {
@@ -194,6 +201,8 @@ export const DRAWDOWN_CHART_LABEL = 'Drawdown below the running high, in R';
         <ng-container *ngTemplateOutlet="asOf; context: { $implicit: store.performanceMeta() }" />
         @if (store.performanceError(); as error) {
           <sb-panel-error [message]="error" (retry)="store.reload('performance')" />
+        } @else if (store.performance() === null) {
+          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />
         } @else {
           <sb-share-bar label="Outcome" [segments]="outcomeSegments()" />
           <dl class="pairs">
@@ -214,7 +223,11 @@ export const DRAWDOWN_CHART_LABEL = 'Drawdown below the running high, in R';
       <sb-panel>
         <sb-panel-header title="R distribution" [n]="store.scopeN()" [tableable]="true" [(tableOpen)]="rTableOpen"
           [hint]="rDistributionHint" />
-        <sb-histogram [bins]="rBins()" [isNegative]="negativeBin" />
+        @if (store.performance() === null && !store.performanceError()) {
+          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />
+        } @else {
+          <sb-histogram [bins]="rBins()" [isNegative]="negativeBin" />
+        }
         @if (rTableOpen()) {
           <sb-data-table [rows]="rRows()" [columns]="rColumns" [visible]="rVisible" [rowKey]="rRowKey" clientPaging="analytics-r-buckets" />
         }
@@ -223,7 +236,11 @@ export const DRAWDOWN_CHART_LABEL = 'Drawdown below the running high, in R';
       <sb-panel>
         <sb-panel-header title="By month" [n]="store.scopeN()" [tableable]="true" [(tableOpen)]="monthTableOpen"
           [hint]="monthHint" />
-        <sb-bar-list [rows]="monthBars()" mode="signed" [format]="monthFormat" />
+        @if (store.performance() === null && !store.performanceError()) {
+          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />
+        } @else {
+          <sb-bar-list [rows]="monthBars()" mode="signed" [format]="monthFormat" />
+        }
         @if (monthTableOpen()) {
           <sb-data-table [rows]="monthRows()" [columns]="monthColumns" [visible]="monthVisible" [rowKey]="monthRowKey" clientPaging="analytics-months" />
         }

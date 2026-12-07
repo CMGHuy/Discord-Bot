@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { HttpRequest, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpInterceptorFn, HttpRequest, provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
   HttpTestingController,
   TestRequest,
@@ -23,6 +23,8 @@ import {
   loadingInterceptor,
 } from '../../api/interceptors';
 import { CalendarTrade, MarketMeta, PnlCalendar } from '../../api/models';
+import { PageLoader } from '../../routing/page-loader.service';
+import { pageMemoryInterceptor } from '../../routing/page-memory.interceptor';
 import { BACKGROUND_REFRESH_INFO } from '../../routing/route-loading.service';
 import { PreferencesStore } from '../../stores/preferences.store';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
@@ -30,6 +32,7 @@ import { componentCss } from '../../ui/testing/component-css';
 import { Calendar } from './calendar';
 import { calendarRoutes } from './calendar.routes';
 import { CalendarStore } from '../../stores/calendar.store';
+import { PageMemoryService } from '../../routing/page-memory.service';
 import { fxMissingText } from '../analytics/scope-bar';
 import { PAPER_CAPTION } from './day/day-copy';
 import { By } from '@angular/platform-browser';
@@ -790,15 +793,18 @@ describe('Calendar phone agenda', () => {
 describe('Calendar URL (v165 D6)', () => {
   const MONTH_URL = '/api/v1/calendar/pnl';
 
-  function mount(): void {
+  function mount(extra: HttpInterceptorFn[] = []): void {
     installDialogPolyfill();
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
-        provideRouter([{ path: 'calendar', children: calendarRoutes }], withComponentInputBinding()),
+        provideRouter(
+          [{ path: 'calendar', children: calendarRoutes }, { path: 'elsewhere', children: [] }],
+          withComponentInputBinding(),
+        ),
         provideLocationMocks(),
-        provideHttpClient(withInterceptors([authInterceptor, errorInterceptor, loadingInterceptor])),
+        provideHttpClient(withInterceptors([authInterceptor, errorInterceptor, loadingInterceptor, ...extra])),
         provideHttpClientTesting(),
         { provide: LiveValuesStore, useClass: FakeLiveValues },
         // The real one would first ask /api/v1/preferences inside startRoute.
@@ -823,8 +829,10 @@ describe('Calendar URL (v165 D6)', () => {
     throw new Error('the expected request was never made');
   }
 
-  async function openAt(url: string): Promise<{ harness: RouterTestingHarness; store: InstanceType<typeof CalendarStore> }> {
-    mount();
+  async function openAt(
+    url: string, extra: HttpInterceptorFn[] = [],
+  ): Promise<{ harness: RouterTestingHarness; store: InstanceType<typeof CalendarStore> }> {
+    mount(extra);
     const harness = await RouterTestingHarness.create();
     const navigation = harness.navigateByUrl(url);
     (await take((r) => r.url === MONTH_URL)).flush(RESPONSE);
@@ -897,6 +905,77 @@ describe('Calendar URL (v165 D6)', () => {
     edited.flush(RESPONSE);
     await navigation;
     expect([store.month(), store.strategy()]).toEqual(['2026-07', '']);
+  });
+
+  it('a remembered month whose store holds another month replays and refreshes once (v249)', async () => {
+    const { harness, store } = await openAt('/calendar?month=2026-08', [pageMemoryInterceptor]);
+    const july = harness.navigateByUrl('/calendar?month=2026-07');
+    (await take((r) => r.url === MONTH_URL)).flush({ ...RESPONSE, month: '2026-07' });
+    await july;
+
+    await harness.navigateByUrl('/calendar?month=2026-08');
+    await settle();
+    expect(store.data()?.month).toBe('2026-08');           // replayed, the refresh still pending
+    const calls = TestBed.inject(HttpTestingController).match((r) => r.url === MONTH_URL);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].request.params.get('month')).toBe('2026-08');
+    expect(TestBed.inject(PageMemoryService).served()).toMatchObject({ status: 'updating' });
+    calls[0].flush({ ...RESPONSE, as_of: '2026-08-11T12:00:00Z' });
+    await settle();
+    expect(store.data()?.as_of).toBe('2026-08-11T12:00:00Z');
+    expect(TestBed.inject(PageMemoryService).served()).toBeNull();
+  });
+
+  it('returning from another page to the same remembered month refreshes it once (v249)', async () => {
+    const { harness } = await openAt('/calendar?month=2026-08', [pageMemoryInterceptor]);
+    const backend = TestBed.inject(HttpTestingController);
+    await harness.navigateByUrl('/elsewhere');
+
+    await harness.navigateByUrl('/calendar?month=2026-08');
+    await settle();
+    const calls = backend.match((r) => r.url === MONTH_URL);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].request.params.get('month')).toBe('2026-08');
+    expect(TestBed.inject(PageMemoryService).served()).toMatchObject({ status: 'updating' });
+    calls[0].flush(RESPONSE);
+    await settle();
+    expect(TestBed.inject(PageMemoryService).served()).toBeNull();
+  });
+
+  it('Retry after a failed refresh of a remembered month asks the server again (v249)', async () => {
+    const { harness } = await openAt('/calendar?month=2026-08', [pageMemoryInterceptor]);
+    const backend = TestBed.inject(HttpTestingController);
+    const july = harness.navigateByUrl('/calendar?month=2026-07');
+    (await take((r) => r.url === MONTH_URL)).flush({ ...RESPONSE, month: '2026-07' });
+    await july;
+    await harness.navigateByUrl('/calendar?month=2026-08');
+    (await take((r) => r.url === MONTH_URL)).error(new ProgressEvent('error'), { status: 0 });
+    await settle();
+    expect(TestBed.inject(PageMemoryService).served()).toMatchObject({ status: 'failed' });
+
+    TestBed.inject(PageLoader).retry();
+    await settle();
+    const retried = backend.match((r) => r.url === MONTH_URL);
+    expect(retried).toHaveLength(1);
+    retried[0].flush(RESPONSE);
+    await settle();
+    expect(TestBed.inject(PageMemoryService).served()).toBeNull();
+  });
+
+  it('writing a remembered month back to the URL makes no second request (v249)', async () => {
+    const { store } = await openAt('/calendar?month=2026-08', [pageMemoryInterceptor]);
+    const backend = TestBed.inject(HttpTestingController);
+
+    for (const [delta, month] of [[-1, '2026-07'], [1, '2026-08']] as const) {
+      store.stepMonth(delta);
+      await settle();
+      const calls = backend.match((r) => r.url === MONTH_URL);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].request.params.get('month')).toBe(month);
+      calls[0].flush({ ...RESPONSE, month });
+      await settle();
+      backend.expectNone((r) => r.url === MONTH_URL);
+    }
   });
 });
 

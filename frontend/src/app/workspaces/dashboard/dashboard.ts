@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   TemplateRef,
   computed,
@@ -126,10 +127,11 @@ const ALL_TIME_STATUSES = new Set(['PENDING', 'ACTIVE', 'PARTIAL']);
  * headline figures, open risk included, linking to Risk), Open positions is
  * the primary panel, and Recent activity, Today's flips and Held back today (v259, only while the intraday gate is shadow or on) and Market movers are secondary.
  *
- * The data path is NG36's tracer bullet, unchanged: the stores are provided on
- * the component, this component reads signals and never fetches, and there is
- * no subscription or refresh call anywhere in this file -- each store's own
- * effect owns both the first load and every refetch.
+ * The data path is NG36's tracer bullet: this component reads signals from its
+ * stores, whose own effects own the event-driven refetches. `DashboardStore` is
+ * provided on the route and survives between visits, so its effect covers only
+ * the first load; each later creation of this component reopens the page
+ * through `activate()` (v249).
  */
 
 /** The page's order, top to bottom. */
@@ -685,6 +687,8 @@ export class Dashboard {
   ));
 
   constructor() {
+    // v249: the store outlives this component; each new visit reopens the page.
+    this.store.activate(inject(DestroyRef));
     // Every status, newest first. ACTIVITY_WINDOW rows in, at most six events
     // out (deriveActivity's own cap) -- a row can yield two events, so the
     // fetch has to be wider than the feed.

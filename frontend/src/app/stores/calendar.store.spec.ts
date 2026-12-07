@@ -22,7 +22,7 @@ import {
   loadingInterceptor,
 } from '../api/interceptors';
 import { MarketMeta, PnlCalendar, Preferences, SnapshotUpdate } from '../api/models';
-import { CalendarStore } from './calendar.store';
+import { CALENDAR_URL_WRITE_INFO, CalendarStore } from './calendar.store';
 import { LiveValuesStore } from './live-values.store';
 import { PreferencesStore } from './preferences.store';
 
@@ -329,6 +329,7 @@ describe('CalendarStore', () => {
       queryParams: { month: '2026-09', strategy: 'EMA20', horizon: '4w' },
       queryParamsHandling: 'merge',
       replaceUrl: true,
+      info: CALENDAR_URL_WRITE_INFO,
     });
     store.setStrategy('');
     backend.expectOne((r) => r.url === '/api/v1/calendar/pnl').flush(RESPONSE);

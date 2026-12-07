@@ -41,12 +41,14 @@ function configure(authenticated: boolean, isAdmin = authenticated) {
 describe('routing, authenticated', () => {
   beforeEach(() => configure(true));
 
+  // The file's first lazy load: the cold Dashboard chunk alone can pass 5 s
+  // on a loaded machine, so this test gets its own limit.
   it('sends / to the dashboard', async () => {
     const harness = await RouterTestingHarness.create('/');
     expect(TestBed.inject(Router).url).toBe('/dashboard');
     // R1-11: the top bar owns the title now, not the workspace's own markup.
     expect(harness.routeNativeElement).not.toBeNull();
-  });
+  }, 30_000);
 
   it('sends an unknown path to the dashboard', async () => {
     // Six destinations and no external links in: a dedicated 404 view would

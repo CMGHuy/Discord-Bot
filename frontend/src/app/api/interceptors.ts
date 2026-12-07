@@ -6,6 +6,7 @@ import { ApiError } from './api-error';
 import { FRESH_HEADER, FRESH_REQUEST, FreshRequestService } from './fresh-request.service';
 import { LoadingService } from './loading.service';
 import { UnauthorizedService } from './unauthorized.service';
+import { PageMemoryService } from '../routing/page-memory.service';
 import { RouteRefreshService } from '../routing/route-refresh.service';
 
 export const SKIP_ROUTE_REFRESH = new HttpContextToken<boolean>(() => false);
@@ -85,15 +86,19 @@ export const loadingInterceptor: HttpInterceptorFn = (req, next) => {
   return next(req).pipe(finalize(() => loading.finished()));
 };
 
-/** Reload resolver-backed routes after successful mutations, never after reads. */
+/** Reload resolver-backed routes after successful mutations, never after
+ *  reads. v249: every successful write also empties page memory, including
+ *  the ones that skip the route refresh -- a remembered page must never
+ *  outlive a write. */
 export const routeRefreshInterceptor: HttpInterceptorFn = (req, next) => {
   const refresh = inject(RouteRefreshService);
+  const memory = inject(PageMemoryService);
   return next(req).pipe(tap((event) => {
-    if (event instanceof HttpResponse && req.method !== 'GET' && !req.context.get(SKIP_ROUTE_REFRESH)
-      // A Refresh click queues a fetch; it must never re-navigate and refetch the page.
-      && !req.url.endsWith('/market/refresh')) {
-      refresh.requestMutationRefresh();
-    }
+    if (!(event instanceof HttpResponse) || req.method === 'GET') return;
+    memory.clear();
+    // A Refresh click queues a fetch; it must never re-navigate and refetch the page.
+    if (req.context.get(SKIP_ROUTE_REFRESH) || req.url.endsWith('/market/refresh')) return;
+    refresh.requestMutationRefresh();
   }));
 };
 

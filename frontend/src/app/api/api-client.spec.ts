@@ -57,6 +57,19 @@ describe('ApiClient — scope and analytics', () => {
       .request.params.get('direction')).toBe('bearish');
   });
 
+  it('asks for several dimensions in one by-dimension request (v249)', () => {
+    let body: unknown;
+    api.analyticsByDimensions(['strategy', 'horizon', 'direction', 'dow'], { direction: 'bearish' })
+      .subscribe((value) => { body = value; });
+    const req = http.expectOne((r) => r.url.endsWith('/analytics/by-dimension'));
+    expect(req.request.method).toBe('GET');
+    expect(req.request.params.get('dims')).toBe('strategy,horizon,direction,dow');
+    expect(req.request.params.has('dim')).toBe(false);
+    expect(req.request.params.get('direction')).toBe('bearish');
+    req.flush({ blocks: {} });
+    expect(body).toEqual({ blocks: {} });
+  });
+
   it('analyticsJournal sends lessons only when provided, and scope fields alongside', () => {
     // First call: with lessons
     api.analyticsJournal({ from: '2026-08-01', strategy: 'RSI' }, 10).subscribe();
