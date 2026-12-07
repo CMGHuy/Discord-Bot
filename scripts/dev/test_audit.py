@@ -14,7 +14,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from testaudit import inventory, protect  # noqa: E402
+from testaudit import collect, inventory, protect  # noqa: E402
+
+import suites  # noqa: E402  (scripts/dev, on sys.path above)
 
 
 def _check_inventory(records, keep) -> int:
@@ -50,10 +52,59 @@ def _add_inventory(sub) -> None:
     p.set_defaults(func=_cmd_inventory)
 
 
+def _unknown_suites(names: list[str]) -> list[str]:
+    """Names not in tests/suites.toml; printed, so callers just return 2."""
+    unknown = sorted(set(names) - set(suites.names()))
+    if unknown:
+        print(f"unknown suite(s): {', '.join(unknown)}; known: {', '.join(suites.names())}")
+    return unknown
+
+
+def _cmd_collect(args: argparse.Namespace) -> int:
+    names = suites.names() if args.all else args.suites
+    if not names:
+        print("collect: name one or more suites, or pass --all")
+        return 2
+    if _unknown_suites(names):
+        return 2
+    print(f"versions: {collect.write_versions()}")
+    failed = 0
+    for name in names:
+        r = collect.collect_suite(name, force=args.force)
+        print(f"{name}: rc={r.rc} passed={r.passed} skipped={r.skipped} failed={r.failed} {r.seconds}s")
+        failed += r.rc != 0
+    return 1 if failed else 0
+
+
+def _add_collect(sub) -> None:
+    p = sub.add_parser("collect", help="per-test coverage of one or more suites (checkpointed)")
+    p.add_argument("suites", nargs="*", help="suite names from tests/suites.toml")
+    p.add_argument("--all", action="store_true", help="every suite, in manifest order")
+    p.add_argument("--force", action="store_true", help="re-run a suite that has a .done.json")
+    p.set_defaults(func=_cmd_collect)
+
+
+def _cmd_skips(args: argparse.Namespace) -> int:
+    if _unknown_suites(args.suites):
+        return 2
+    for name in args.suites:
+        counts = collect.record_skips(name)
+        print(f"{name}: skipped local={counts['local']} ci={counts['ci']}")
+    return 0
+
+
+def _add_skips(sub) -> None:
+    p = sub.add_parser("skips", help="skipped counts locally and in the CI-equivalent env")
+    p.add_argument("suites", nargs="+", help="suite names from tests/suites.toml")
+    p.set_defaults(func=_cmd_skips)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="test_audit.py", description="v268 test audit (read-only)")
     sub = parser.add_subparsers(dest="command", required=True)
     _add_inventory(sub)
+    _add_collect(sub)
+    _add_skips(sub)
     return parser
 
 
