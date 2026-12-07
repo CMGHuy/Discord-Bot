@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -196,5 +199,22 @@ describe('SbAttention chip cell (V253-14)', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector('.att-chip')).toBeNull();
     expect(disconnect).toHaveBeenCalled();
     disconnect.mockRestore();
+  });
+});
+
+describe('attention resting styles', () => {
+  it('never boxes a trade row or card at rest: the chip carries the cue there', () => {
+    const motion = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8');
+    expect(motion).not.toMatch(/tr\.att-ring/);
+    expect(motion).toContain('.att-ring:not(tr, .compact-row) {');
+  });
+
+  it('pulses a table row as one outline: only its end cells draw a side edge', () => {
+    const motion = readFileSync(join(process.cwd(), 'src/styles/_motion.scss'), 'utf8');
+    const frames = motion.match(/@keyframes sb-att-halo-cell \{.*\}/)![0];
+    expect(frames).not.toContain('inset 0 0 0 2px');
+    expect(frames).toContain('inset var(--att-left, 0) 0 0');
+    expect(motion).toContain('tr.att-halo > td:first-child { --att-left: 2px; }');
+    expect(motion).toContain('tr.att-halo > td:last-child { --att-right: -2px; }');
   });
 });
