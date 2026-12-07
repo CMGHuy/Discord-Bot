@@ -394,3 +394,28 @@ findings applied in Design § 7 unless noted.
 - senior-engineer 7: poller state machine unspecified -- applied
 - senior-engineer 8: complexity and suites not mentioned -- applied
 - senior-engineer 9: caching store state could remember overlay prices -- applied (cache API bodies only)
+
+## Panel review (pre-close-out, 2026-12-07)
+
+Range `eab1d34ab..05d5435c4`. ux-designer, staff-engineer and senior-engineer: no BLOCKING findings. ADVISORY, none applied in this work:
+
+- ux-designer 1: the mark's reserved line costs vertical space on pages never served from memory -- rejected: the reserved line is what keeps the heading from reflowing (Goal 2); the 390 px layout audit has 0 findings
+- ux-designer 2: a failed refresh over a remembered page announces politely, where the retry bar was `role="alert"` -- open, follow-up
+- ux-designer 3: focus is lost after the mark's Retry removes the button -- open, follow-up
+- ux-designer 4: `--warn` contrast at `--text-micro` in both themes not shown -- open, follow-up
+- staff-engineer 1+2: the `?dims=` form carries no ETag or tag, so it never answers 304 and bypasses the v250 `#fp=` single-flight and `read_direct` guards -- open, follow-up (a `dims=` key is owed by project 2)
+- staff-engineer 3: the 300 ms removal condition has no owner -- judged at the after-run below
+- staff-engineer 4: rollback is the whole-image `rollback_to.sh`; no runtime switch for page memory -- accepted: the layer is memory-only and `dims=` is additive
+- staff-engineer 5 / senior-engineer 1: a failed `dims=` block returns `f"{type(exc).__name__}: {exc}"` (analytics.py:293; `reports.py:47` does the same) -- open, follow-up (test line 462 pins the text)
+- senior-engineer 2-7: `_dimension_body` pass-through, `_scoped_once` box, `take_view_state` coupling, duplicate `loadBreakdowns`/`resolveAttribution`, `activate` mixing three jobs, `Async` edge coverage -- accepted as style or fragility notes, no defect found
+
+## Results (2026-12-07)
+
+Shipped as ui 1.56.0 / bot 2.20.7 (merge `05d5435c4`, CI green on `ce576c752`, deployed). Per-task reviews clean; final whole-branch review 0 blocking.
+
+- A second visit inside 60 s paints from page memory with an "as of HH:MM" mark; the Attribution tab makes one `dims=` request; a degraded stream polls at 15 s backing off to 60 s.
+- Three-width check 27/27 and `layout-audit.mjs` 0 unallowed at 390/768/1440, on a local instance over a prod replica whose sync ended MISMATCH on five volatile ops tables (partner accepted the copy for this check).
+- Found and fixed at the end: a doubled indicator (the mark beside `sb-async`'s own chip, spinner and Retry); `sb-async` now stays quiet while the mark is shown (`baf2a421c`). The KPI tile "Updating" spinners are left as they were.
+- Known limits: after a refresh outside recording (retry, snapshot follow, a preset round trip) a revisit inside 60 s can briefly replay the older body under its mark; the Guide chapter read and the Plan-detail chart read sit outside page memory; the `/risk` `base_balance` fallback applies only on the snapshot path (with the refresher off a non-positive live balance gives null).
+- **After-run not yet done (Goal 7).** The production after-numbers, weekend against the weekend baseline above, and the verdict on the 300 ms removal condition (§ 7) are owed. Run `V249-1`'s script off-hours against production, then record them here.
+
