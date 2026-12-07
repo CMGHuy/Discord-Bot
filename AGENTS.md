@@ -215,7 +215,9 @@ Read the `docs/claude/` file:
   (`.sb-hit`), phone tables `compact`. Before merging a UI change,
   `node frontend/scripts/layout-audit.mjs --base http://localhost:1234` must
   exit 0 (allow-list entries need reason and date; never `hint`,
-  `rail-label`, `dock`). UI: `shots --clip <css selector>`, one page per task.
+  `rail-label`, `dock`). A change that adds motion also runs it with
+  `--mid-transition` (route cross-fade and in-page motion held half-way).
+  UI: `shots --clip <css selector>`, one page per task.
 
 ## Skills: the same ones Claude uses
 

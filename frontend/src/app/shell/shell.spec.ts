@@ -304,7 +304,7 @@ describe('shell navigation', () => {
   });
 
   it('draws the route bar on the top bar while a route is pending, and dims the workspace (v253 §3)', () => {
-    const routeLoading = { visible: signal(false), label: signal('Loading Trades') };
+    const routeLoading = { visible: signal(false), label: signal('Loading Trades'), entering: signal(false) };
     TestBed.overrideProvider(RouteLoadingService, { useValue: routeLoading });
     const f = createShell();
     f.detectChanges();
@@ -322,6 +322,23 @@ describe('shell navigation', () => {
     expect(status().getAttribute('role')).toBe('status');
     expect(status().textContent!.trim()).toBe('Loading Trades');
     expect(root.querySelector('.route-loading-overlay, .route-loading-mark')).toBeNull();
+  });
+
+  it('marks the outlet host while a new route is entering, and only then (v256 §1)', () => {
+    const routeLoading = { visible: signal(false), label: signal(''), entering: signal(false) };
+    TestBed.overrideProvider(RouteLoadingService, { useValue: routeLoading });
+    const f = createShell();
+    f.detectChanges();
+    const content = () => (f.nativeElement as HTMLElement).querySelector('.workspace-content')!;
+    expect(content().hasAttribute('data-route-enter')).toBe(false);
+    routeLoading.entering.set(true);
+    f.detectChanges();
+    expect(content().getAttribute('data-route-enter')).toBe('');
+    // sb-section-tabs is chrome beside the routed page, not a stagger target.
+    expect(content().querySelector(':scope > sb-section-tabs')).not.toBeNull();
+    routeLoading.entering.set(false);
+    f.detectChanges();
+    expect(content().hasAttribute('data-route-enter')).toBe(false);
   });
 
   it('names the route bar for view transitions, on the edge opposite the scan strip (source text)', () => {

@@ -8,7 +8,7 @@ import { Figure } from '../figure';
 import { MetricCard } from '../metric-card';
 import { MetricChip } from '../metric-chip';
 import { StatTile } from '../stat-tile';
-import { COUNT_MS, CountUp, easeOutCubic } from './count-up';
+import { COUNT_MS, CountUp, easeOutCubic, glowFor } from './count-up';
 import { MotionStarts } from './motion-starts';
 import { provideMotion } from './motion.service';
 
@@ -247,5 +247,146 @@ describe('CountUp wired into the KPI primitives (spec amendment 1)', () => {
     f.componentRef.setInput('decimals', 1);
     f.detectChanges();
     expect((f.nativeElement as HTMLElement).querySelector('.value')!.textContent).toBe('54.2%');
+  });
+});
+
+/* Spec v256 §1 "Value change" and §2; index Handoff 9. A later value change
+ * glows mint (up) or coral (down), whether or not the number counts; the first
+ * value never glows. The class comes off at its own animationend, on the next
+ * change (to replay) and on destroy. */
+describe('glowFor (v256 §1)', () => {
+  it('names no glow for a first value or an unchanged one', () => {
+    expect(glowFor(null, 5)).toBeNull();
+    expect(glowFor(5, 5)).toBeNull();
+    expect(glowFor(0, -0)).toBeNull();
+  });
+
+  it('glows up for a rise and down for a fall, negatives included', () => {
+    expect(glowFor(5, 6)).toBe('count-glow-up');
+    expect(glowFor(6, 5)).toBe('count-glow-down');
+    expect(glowFor(-2, -1)).toBe('count-glow-up');
+    expect(glowFor(-1, -2)).toBe('count-glow-down');
+  });
+});
+
+@Component({
+  imports: [CountUp],
+  template: `<span class="value" [class]="tone()" [sbCountUp]="value()" [countFormat]="format" countKey="figure:Win rate"></span>`,
+})
+class ToneHost {
+  readonly value = signal<number | null>(50);
+  readonly tone = signal('pos');
+  readonly format = (value: number) => value.toFixed(1);
+}
+
+describe('CountUp count-change glow (v256 §1)', () => {
+  const GLOWS = ['count-glow-up', 'count-glow-down'];
+
+  function mountTone() {
+    const fixture = TestBed.createComponent(ToneHost);
+    fixture.detectChanges();
+    const span = (fixture.nativeElement as HTMLElement).querySelector('.value') as HTMLElement;
+    const change = (value: number | null) => {
+      fixture.componentInstance.value.set(value);
+      fixture.detectChanges();
+    };
+    const glows = () => GLOWS.filter((cls) => span.classList.contains(cls));
+    return { fixture, span, change, glows };
+  }
+
+  /** jsdom has no AnimationEvent; the directive reads only animationName. */
+  const animationEnd = (name: string) => Object.assign(new Event('animationend'), { animationName: name });
+
+  for (const animate of [true, false]) {
+    it(`never glows the first value (motion ${animate ? 'on' : 'off'})`, () => {
+      configure(animate);
+      const { glows } = mountTone();
+      expect(glows()).toEqual([]);
+    });
+
+    it(`glows mint on a rise and coral on a fall (motion ${animate ? 'on' : 'off'})`, () => {
+      configure(animate);
+      const { change, glows } = mountTone();
+      change(60);
+      expect(glows()).toEqual(['count-glow-up']);
+      change(40);
+      expect(glows()).toEqual(['count-glow-down']);
+    });
+  }
+
+  it('glows under reduced motion while the text is final at once and nothing counts', () => {
+    configure(false);
+    const { change, glows, span } = mountTone();
+    change(75);
+    expect(span.textContent).toBe('75.0');
+    expect(frames).toHaveLength(0);
+    expect(glows()).toEqual(['count-glow-up']);
+    expect(TestBed.inject(MotionStarts).entries()).toEqual([]);
+  });
+
+  it('glows while the number counts, and the count itself is unchanged', () => {
+    configure(true);
+    const { change, glows, span } = mountTone();
+    frame(0);
+    frame(COUNT_MS);
+    change(100);
+    expect(glows()).toEqual(['count-glow-up']);
+    expect(span.textContent).toBe('50.0');
+    frame(1000);
+    frame(1000 + COUNT_MS);
+    expect(span.textContent).toBe('100.0');
+    expect(TestBed.inject(MotionStarts).count('count-change')).toBe(1);
+  });
+
+  it('drops the glow at its own animationend and keeps it for any other animation', () => {
+    configure(false);
+    const { change, glows, span } = mountTone();
+    change(60);
+    span.dispatchEvent(animationEnd('sb-flash-up'));
+    expect(glows()).toEqual(['count-glow-up']);
+    span.dispatchEvent(animationEnd('sb-count-glow-down'));
+    expect(glows()).toEqual(['count-glow-up']);
+    span.dispatchEvent(animationEnd('sb-count-glow-up'));
+    expect(glows()).toEqual([]);
+  });
+
+  it('replays the glow on a second rise: removed, then added again', () => {
+    configure(false);
+    const { change, glows, span } = mountTone();
+    change(60);
+    const removed = vi.spyOn(span.classList, 'remove');
+    change(70);
+    expect(removed).toHaveBeenCalledWith('count-glow-up');
+    expect(glows()).toEqual(['count-glow-up']);
+  });
+
+  it("keeps the glow when the host's [class] binding changes in the same pass", () => {
+    configure(false);
+    const { fixture, span, glows } = mountTone();
+    fixture.componentInstance.value.set(30);
+    fixture.componentInstance.tone.set('neg');
+    fixture.detectChanges();
+    expect(span.classList.contains('value')).toBe(true);
+    expect(span.classList.contains('neg')).toBe(true);
+    expect(span.classList.contains('pos')).toBe(false);
+    expect(glows()).toEqual(['count-glow-down']);
+  });
+
+  it('drops the glow when the value goes absent, and the value after that does not glow', () => {
+    configure(false);
+    const { change, glows } = mountTone();
+    change(60);
+    change(null);
+    expect(glows()).toEqual([]);
+    change(80);
+    expect(glows()).toEqual([]);
+  });
+
+  it('drops the glow on destroy', () => {
+    configure(false);
+    const { fixture, change, glows } = mountTone();
+    change(60);
+    fixture.destroy();
+    expect(glows()).toEqual([]);
   });
 });

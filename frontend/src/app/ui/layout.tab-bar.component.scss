@@ -8,6 +8,7 @@
   border-bottom: 1px solid var(--border);
 }
 .tabs {
+  position: relative;
   display: flex;
   gap: var(--space-4);
   overflow-x: auto;
@@ -32,7 +33,7 @@
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  @include transition(color, border-color);
+  @include transition(color);
 }
 .tab:hover {
   color: var(--text);
@@ -43,8 +44,9 @@
 }
 .active {
   color: var(--text);
-  border-bottom-color: var(--accent);
 }
+/* v256 §1: the one underline; the global .sb-indicator rule positions it and slides it. */
+.tab-indicator { bottom: 0; height: 2px; background: var(--accent); }
 .count {
   display: none;
 }

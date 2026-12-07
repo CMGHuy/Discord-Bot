@@ -524,6 +524,7 @@ export function largestCluster<T extends { tickers: readonly string[] }>(cluster
         [columns]="columns()"
         [visible]="visible"
         [rowKey]="rowKey"
+        [rowMotion]="true"
         [sort]="sort()"
         [pagination]="exposurePage.pageSpec()"
         [showPerPage]="true"

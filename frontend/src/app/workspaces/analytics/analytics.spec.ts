@@ -25,6 +25,7 @@ import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
 import { Role } from '../../api/models';
 import { SessionStore } from '../../stores/session.store';
+import { componentCss } from '../../ui/testing/component-css';
 
 let role: Role = 'admin';
 beforeEach(() => { role = 'admin'; });
@@ -228,5 +229,61 @@ describe('Analytics for a viewer (v207)', () => {
     expect(await arrive()).toHaveBeenCalledWith([], {
       queryParams: { tab: null }, queryParamsHandling: 'merge', replaceUrl: true,
     });
+  });
+});
+
+/* -- v256 §1 -- the open tab slides in from the side of travel ------------ */
+
+describe('Analytics tab body slides (v256 §1)', () => {
+  /** detectChanges runs the directive's effect; TestBed.tick runs the
+   *  after-render hook that puts the slide class on the new tab. */
+  function settleSlide(fixture: ComponentFixture<Analytics>): void {
+    fixture.detectChanges();
+    TestBed.tick();
+  }
+  const body = (fixture: ComponentFixture<Analytics>) =>
+    (fixture.nativeElement as HTMLElement).querySelector('sb-page [page-primary]') as HTMLElement;
+
+  it('makes the tab body the clipping slide host, with the strip and scope bar outside it', () => {
+    const { fixture } = create();
+    settleSlide(fixture);
+    expect(body(fixture).classList).toContain('tab-body');
+    expect(body(fixture).classList).toContain('sb-tab-slide');
+    expect(body(fixture).querySelector('sb-tab-bar, sb-scope-bar')).toBeNull();
+    expect(body(fixture).hasAttribute('data-travel')).toBe(false);
+    expect(body(fixture).querySelector(':scope > sb-overview-tab')!.className).not.toMatch(/slide-/);
+  });
+
+  it('slides a tab to the right in from the right, and back in from the left', () => {
+    const { fixture } = create();
+    settleSlide(fixture);
+    const store = TestBed.inject(AnalyticsStore);
+    store.setTab('pipeline', false);
+    settleSlide(fixture);
+    expect(body(fixture).getAttribute('data-travel')).toBe('right');
+    expect(body(fixture).querySelector(':scope > sb-pipeline-tab')!.classList).toContain('slide-right');
+    store.setTab('attribution', false);
+    settleSlide(fixture);
+    expect(body(fixture).getAttribute('data-travel')).toBe('left');
+    expect(body(fixture).querySelector(':scope > sb-attribution-tab')!.classList).toContain('slide-left');
+  });
+
+  it('reads the travel from the strip the reader sees: Tuning slides for the admin only', () => {
+    const admin = create();
+    settleSlide(admin.fixture);
+    TestBed.inject(AnalyticsStore).setTab('tuning', false);
+    settleSlide(admin.fixture);
+    expect(body(admin.fixture).getAttribute('data-travel')).toBe('right');
+
+    role = 'viewer';
+    const viewer = create();
+    settleSlide(viewer.fixture);
+    TestBed.inject(AnalyticsStore).setTab('tuning', false);
+    settleSlide(viewer.fixture);
+    expect(body(viewer.fixture).hasAttribute('data-travel')).toBe(false); // not in the viewer's strip
+  });
+
+  it('keeps every sliding child a block box: the tab body is a grid', () => {
+    expect(componentCss('app/workspaces/analytics/analytics.ts')).toMatch(/\.tab-body[^{]*\{[^}]*display:\s*grid/);
   });
 });

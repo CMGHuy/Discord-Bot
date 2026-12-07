@@ -900,3 +900,76 @@ describe('Watchlist toolbar field (v246 §A2)', () => {
     expect([...form.querySelectorAll('.sb-label')].map((n) => n.textContent!.trim())).toEqual(['Symbol', 'Tag']);
   });
 });
+
+/* -- v256 §1 -- the tab body slides in from the side of travel ----------- */
+
+describe('Watchlist tab body slides (v256 §1)', () => {
+  function mountTabs(): ComponentFixture<Watchlist> {
+    installDialogPolyfill();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([]),
+        provideHttpClient(withInterceptors([authInterceptor, errorInterceptor, loadingInterceptor])),
+        provideHttpClientTesting(),
+        { provide: LiveValuesStore, useClass: FakeLiveValues },
+        WatchlistStore,
+      ],
+    });
+    signInAs(role);
+    const fixture = TestBed.createComponent(Watchlist);
+    TestBed.inject(RouteTitleService).set('Watchlist', 'The symbols being scanned');
+    patchState(unprotected(TestBed.inject(WatchlistStore)), {
+      tickers: [ticker({ symbol: 'NVDA' }), ticker({ symbol: 'AAPL', next_earnings_date: '2026-11-02' })],
+      loaded: true,
+    });
+    settleSlide(fixture);
+    return fixture;
+  }
+  function settleSlide(fixture: ComponentFixture<Watchlist>): void {
+    fixture.detectChanges();
+    TestBed.tick();
+  }
+  const body = (fixture: ComponentFixture<Watchlist>) =>
+    (fixture.nativeElement as HTMLElement).querySelector('sb-page [page-primary]') as HTMLElement;
+
+  it('makes the tab body the clipping slide host; strip, toolbar and Add tickers stay outside', () => {
+    const fixture = mountTabs();
+    expect(body(fixture).classList).toContain('tab-body');
+    expect(body(fixture).classList).toContain('sb-tab-slide');
+    expect(body(fixture).querySelector('sb-tab-bar, sb-toolbar, .add-panel')).toBeNull();
+    expect(body(fixture).hasAttribute('data-travel')).toBe(false);
+  });
+
+  it('slides Earnings in from the right and the table back in from the left', () => {
+    const fixture = mountTabs();
+    fixture.componentRef.setInput('tab', 'earnings');
+    settleSlide(fixture);
+    expect(body(fixture).getAttribute('data-travel')).toBe('right');
+    const earnings = body(fixture).querySelector(':scope > sb-async')!;
+    expect(earnings.querySelector('sb-earnings-calendar')).toBeTruthy();
+    expect(earnings.classList).toContain('slide-right');
+
+    fixture.componentRef.setInput('tab', 'watchlist');
+    settleSlide(fixture);
+    expect(body(fixture).getAttribute('data-travel')).toBe('left');
+    const table = body(fixture).querySelector(':scope > sb-async')!;
+    expect(table.querySelector('sb-data-table')).toBeTruthy();
+    expect(table.classList).toContain('slide-left');
+  });
+
+  it('keeps every sliding child a block box: the tab body is a grid', () => {
+    expect(componentCss('app/workspaces/watchlist/watchlist.ts')).toMatch(/\.tab-body[^{]*\{[^}]*display:\s*grid/);
+  });
+});
+
+/* Spec v256 §1 "List insert" / "List remove": a live table opts in. */
+describe('Watchlist row motion (v256 §1)', () => {
+  it('opts its table into row motion', () => {
+    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/watchlist/watchlist.ts'), 'utf8');
+    const tables = src.match(/<sb-data-table\b[\s\S]*?\/>/g) ?? [];
+    expect(tables).toHaveLength(1);
+    expect(tables[0]).toContain('[rowMotion]="true"');
+  });
+});

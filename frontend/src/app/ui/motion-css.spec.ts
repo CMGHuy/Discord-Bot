@@ -90,10 +90,17 @@ const KEYFRAMES = [
   'sb-shimmer', 'sb-load-bar',
   // v253 §2: the attention halo, the named box-shadow exception
   'sb-att-halo', 'sb-att-halo-cell',
+  // v256 §1: a new route's sb-page sections fade up in order
+  'sb-enter-up', 'sb-slide-from-left', 'sb-slide-from-right',
+  // v256 §1: list insert and remove
+  'sb-row-in', 'sb-row-tint', 'sb-row-out',
+  // v256 §1: a later count change glows
+  'sb-count-glow-up', 'sb-count-glow-down',
 ];
 /** Spec v253 §1: the two named exceptions, confined to _motion.scss. */
 const GLOW_KEYFRAMES = ['sb-att-halo', 'sb-att-halo-cell'];
-const COLLAPSE_KEYFRAMES: string[] = [];
+/** v256: sb-row-out folds a leaving sb-data-table row (index Handoff 1, 7). */
+const COLLAPSE_KEYFRAMES = ['sb-row-out'];
 const NEW_KEYFRAMES = KEYFRAMES.slice(KEYFRAMES.indexOf('sb-fade-in')).filter((name) => ![...GLOW_KEYFRAMES, ...COLLAPSE_KEYFRAMES].includes(name));
 const COMPOSITOR = new Set(['transform', 'opacity', 'filter', 'clip-path', 'background-position']);
 /** The dialog, sheet and chart reveals: the only entrances v195 keeps. */
@@ -394,5 +401,214 @@ describe('v254 §3 (D6): the backdrop blurs on a fine pointer only', () => {
       .filter(({ source }) => /^\s*backdrop-filter\s*:/m.test(stripComments(source)))
       .map(({ name }) => name);
     expect(holders).toEqual(['styles/_motion.scss']);
+  });
+});
+
+/* Spec v256 §1 "Page enter": a new route's sb-page sections fade up 8px in
+ * DOM order, --stagger apart, capped at STAGGER_STEPS steps. The attribute
+ * the shell sets while RouteLoadingService.entering() is the only trigger:
+ * without [data-route-enter] nothing animates, so a background refresh, a
+ * same-URL reload or a tab switch (a query-param navigation) stays still. */
+const STAGGER_STEPS = 5;
+const PAGE_SECTIONS = ['.bar', '.scope', '.kpis', '.primary', '.secondary'];
+const ENTER_TARGET = `[data-route-enter] sb-page > :is(${PAGE_SECTIONS.join(', ')})`;
+
+describe('page enter (v256 §1)', () => {
+  const frames = Object.fromEntries(keyframeList(MOTION));
+  const enterRules = rules(MOTION).filter(({ selector }) => selector.startsWith('[data-route-enter]'));
+  const delayOf = (section: string) => bodiesFor(MOTION, `[data-route-enter] sb-page > ${section}`).join(' ');
+
+  it('fades up 8px from transparent, on transform and opacity only', () => {
+    expect(frames['sb-enter-up']).toBe('from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; }');
+  });
+
+  it('runs on the five sb-page sections, held at its start through the delay', () => {
+    expect(bodiesFor(MOTION, ENTER_TARGET)).toEqual(['animation: sb-enter-up var(--dur-enter) var(--ease-out) backwards;']);
+  });
+
+  it('staggers the sections in DOM order, one --stagger apart', () => {
+    expect(PAGE_SECTIONS.map(delayOf)).toEqual(PAGE_SECTIONS.map((_, i) => `animation-delay: calc(var(--stagger) * ${i});`));
+  });
+
+  it(`caps the stagger below ${STAGGER_STEPS} steps, so no delay reaches 300ms`, () => {
+    const steps = enterRules.flatMap(({ body }) => [...body.matchAll(/calc\(var\(--stagger\) \* (\d+)\)/g)].map((m) => Number(m[1])));
+    expect(steps).toHaveLength(PAGE_SECTIONS.length);
+    expect(Math.max(...steps)).toBeLessThan(STAGGER_STEPS);
+  });
+
+  it('targets sb-page sections only: never the section tabs or a nested panel', () => {
+    const targets = enterRules.flatMap(({ selector }) => splitList(selector));
+    expect(targets.length).toBeGreaterThan(0);
+    expect(targets.filter((selector) => !selector.startsWith('[data-route-enter] sb-page > '))).toEqual([]);
+    expect(MOTION).not.toMatch(/data-route-enter[^{]*sb-section-tabs/);
+  });
+
+  it('turns the fade-up off under reduced motion: the sections appear at once', () => {
+    expect(bodiesFor(reducedMotionBlock(MOTION), `:root ${ENTER_TARGET}`)).toEqual(['animation: none;']);
+  });
+});
+
+/* Spec v256 §1 "Tab and segment switch": one indicator element moved by a
+ * transform transition that only `.ready` carries (no slide in from 0 on
+ * mount), and a clipping tab body whose children slide --slide-dx (16px,
+ * 12px on a phone) from the side of travel. */
+describe('tab indicator and tab slide (v256 §1)', () => {
+  const frames = Object.fromEntries(keyframeList(MOTION));
+  const COMPILED = uncomment(compileScssFile('styles/_motion.scss'));
+
+  it('positions one 1px indicator that scales from its left edge', () => {
+    expect(bodiesFor(MOTION, '.sb-indicator')).toEqual(['position: absolute; left: 0; width: 1px; transform-origin: 0 0; pointer-events: none;']);
+  });
+
+  it('slides the indicator only once it is ready, on transform alone', () => {
+    expect(bodiesFor(MOTION, '.sb-indicator.ready')).toEqual(['transition: transform var(--dur-slow) var(--ease-out);']);
+  });
+
+  it('clips the tab body so a slide never widens the page, keeping halos and focus rings visible', () => {
+    // Second body: the phone override (raw source; the compiled check below proves it sits in the phone query).
+    expect(bodiesFor(MOTION, '.sb-tab-slide')).toEqual([
+      '--slide-dx: 16px; overflow: clip; overflow-clip-margin: var(--space-10);',
+      '--slide-dx: 12px;',
+    ]);
+  });
+
+  it('slides 12px on a phone', () => {
+    expect(bodiesFor(blocksOf(COMPILED, '@media (max-width: 639px)'), '.sb-tab-slide')).toEqual(['--slide-dx: 12px;']);
+  });
+
+  it('slides in from the side of travel by --slide-dx, on transform and opacity only', () => {
+    expect(frames['sb-slide-from-right']).toBe('from { opacity: 0; transform: translateX(var(--slide-dx)); } to { opacity: 1; transform: none; }');
+    expect(frames['sb-slide-from-left']).toBe('from { opacity: 0; transform: translateX(calc(-1 * var(--slide-dx))); } to { opacity: 1; transform: none; }');
+    expect(bodiesFor(MOTION, '.sb-tab-slide > .slide-right')).toEqual(['animation: sb-slide-from-right var(--dur-slow) var(--ease-out);']);
+    expect(bodiesFor(MOTION, '.sb-tab-slide > .slide-left')).toEqual(['animation: sb-slide-from-left var(--dur-slow) var(--ease-out);']);
+  });
+
+  it('under reduced motion swaps the content and makes the indicator jump', () => {
+    const block = reducedMotionBlock(MOTION);
+    expect(bodiesFor(block, ':root .sb-tab-slide > .slide-right')).toEqual(['animation: none;']);
+    expect(bodiesFor(block, ':root .sb-tab-slide > .slide-left')).toEqual(['animation: none;']);
+    expect(bodiesFor(block, ':root .sb-indicator.ready')).toEqual(['transition: none;']);
+  });
+});
+
+/* Spec v256 §1 "List insert" and "List remove", §2; index Handoff 1 and 7.
+ * A new row slides down 6px under a mint tint that a background-position
+ * sweep removes; a leaving row fades while a grid wrapper in each cell
+ * closes its height. Nothing animates a td, so v253's cell halo survives. */
+const ROW_IN = 'sb-row-in var(--dur-slow) var(--ease-out)';
+const ROW_TINT = 'sb-row-tint 600ms var(--ease-out)';
+const ROW_OUT = 'sb-row-out var(--dur-slow) var(--ease-out) forwards';
+
+describe('row motion (v256 §1)', () => {
+  const frames = Object.fromEntries(keyframeList(MOTION));
+
+  it('slides a new row down 6px out of transparent, on transform and opacity only', () => {
+    expect(frames['sb-row-in']).toBe('from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; }');
+  });
+
+  it('sweeps the mint tint away with background-position alone', () => {
+    expect(frames['sb-row-tint']).toBe('from { background-position: 0 0; } to { background-position: 0 100%; }');
+  });
+
+  it('collapses a leaving row with grid-template-rows and fades it', () => {
+    expect(frames['sb-row-out']).toBe('from { opacity: 1; grid-template-rows: 1fr; } to { opacity: 0; grid-template-rows: 0fr; }');
+  });
+
+  it('paints the tint on the row itself and rests on the transparent half', () => {
+    expect(bodiesFor(MOTION, '.row-enter')).toEqual([
+      `animation: ${ROW_IN}, ${ROW_TINT}; `
+      + 'background-image: linear-gradient(to bottom, color-mix(in srgb, var(--pos) 18%, transparent) 50%, transparent 50%); '
+      + 'background-size: 100% 200%; background-repeat: no-repeat; background-position: 0 100%;',
+    ]);
+  });
+
+  it("keeps a new compact card's attention halo running beside the slide and the tint", () => {
+    const halo = /animation: ([^;]+);/.exec(bodiesFor(MOTION, '.att-halo:not(tr)')[0])?.[1];
+    expect(halo).toMatch(/^sb-att-halo /);
+    expect(bodiesFor(MOTION, 'li.row-enter.att-halo')).toEqual([`animation: ${ROW_IN}, ${ROW_TINT}, ${halo};`]);
+  });
+
+  it('folds a leaving row: no pointer, unpadded cells, content in a collapsing grid', () => {
+    expect(bodiesFor(MOTION, '.row-leave')).toEqual([`animation: ${ROW_OUT}; pointer-events: none;`]);
+    expect(bodiesFor(MOTION, ':root sb-data-table tr.row-leave > td')).toEqual(['padding: 0 !important; height: auto !important;']);
+    expect(bodiesFor(MOTION, ':root sb-data-table li.row-leave')).toEqual(['padding: 0 !important; height: auto !important;']);
+    expect(bodiesFor(MOTION, '.row-fold')).toEqual(['display: grid; grid-template-rows: 1fr;']);
+    expect(bodiesFor(MOTION, '.row-leave .row-fold')).toEqual([`animation: ${ROW_OUT};`]);
+    expect(bodiesFor(MOTION, '.row-fold-inner')).toEqual(['min-height: 0; overflow: hidden;']);
+    expect(bodiesFor(MOTION, '.row-fold-pad')).toEqual(['box-sizing: border-box;']);
+  });
+
+  it("keeps a compact card's chip margin while it folds", () => {
+    const margin = /margin: [^;]+;/.exec(bodiesFor(MOTION, 'li.att > .att-chip')[0])?.[0];
+    expect(margin).toBeTruthy();
+    expect(bodiesFor(MOTION, 'li.att .row-fold-pad > .att-chip')).toEqual([margin]);
+  });
+
+  it("sets no animation on any td, so v253's tr.att-halo > td keeps running", () => {
+    const cellAnimations = rules(MOTION).filter(
+      ({ selector, body }) => /row-(?:enter|leave|fold)/.test(selector) && /\btd\b/.test(selector) && body.includes('animation'),
+    );
+    expect(cellAnimations).toEqual([]);
+  });
+
+  it('under reduced motion drops the slide and keeps the tint, halo card included', () => {
+    const block = reducedMotionBlock(MOTION);
+    expect(bodiesFor(block, ':root .row-enter')).toEqual([`animation: ${ROW_TINT};`]);
+    expect(bodiesFor(block, ':root li.row-enter.att-halo')).toEqual([`animation: ${ROW_TINT};`]);
+    expect(block).not.toContain('sb-row-in');
+    expect(block).not.toContain('row-leave');
+  });
+});
+
+/* Spec v256 §1: "No will-change is left on an element after its animation
+ * ends." v256's fills are backwards or come off at animationend, so it adds
+ * no will-change at all (index Global Constraints). */
+describe('no will-change from v256 (spec v256 §1)', () => {
+  const V256_SELECTOR = /data-route-enter|sb-indicator|sb-tab-slide|slide-(?:left|right)|row-(?:enter|leave|fold)|count-glow/;
+  const TOUCHED = [
+    'src/app/ui/data-table/data-table.ts',
+    'src/app/ui/data-table/data-table.component.scss',
+    'src/app/ui/motion/indicator.ts',
+    'src/app/ui/motion/tab-slide.ts',
+    'src/app/ui/motion/count-up.ts',
+    'src/app/ui/layout.tab-bar.component.scss',
+    'src/app/ui/segmented.component.scss',
+    'src/app/shell/section-tabs.component.scss',
+  ];
+
+  it('sets will-change on no v256 rule in the motion home', () => {
+    const offenders = rules(MOTION).filter(({ selector, body }) => V256_SELECTOR.test(selector) && body.includes('will-change'));
+    expect(offenders).toEqual([]);
+  });
+
+  it('leaves will-change out of every component v256 touches', () => {
+    expect(TOUCHED.filter((path) => read(path).includes('will-change'))).toEqual([]);
+  });
+});
+
+/* Spec v256 §1 "Value change" and §2; index Handoff 1 and 9. A later value
+ * change glows mint (up) or coral (down) for the count's own --dur-count.
+ * The glow animates filter: drop-shadow, never text-shadow, so v253's
+ * compositor gate holds; it is colour only, so reduced motion keeps it. */
+describe('count-change glow (v256 §1)', () => {
+  const frames = Object.fromEntries(keyframeList(MOTION));
+
+  it('glows mint up and coral down through filter: drop-shadow, fading to nothing', () => {
+    expect(frames['sb-count-glow-up']).toBe('from { filter: drop-shadow(0 0 6px var(--pos)); } to { filter: drop-shadow(0 0 0 transparent); }');
+    expect(frames['sb-count-glow-down']).toBe('from { filter: drop-shadow(0 0 6px var(--neg)); } to { filter: drop-shadow(0 0 0 transparent); }');
+  });
+
+  it('animates text-shadow in no keyframe at all', () => {
+    const offenders = Object.entries(frames).filter(([, body]) => body.includes('text-shadow')).map(([name]) => name);
+    expect(offenders).toEqual([]);
+  });
+
+  it("runs each glow once for --dur-count, the count-up's 900ms, with no fill", () => {
+    expect(bodiesFor(MOTION, '.count-glow-up')).toEqual(['animation: sb-count-glow-up var(--dur-count) var(--ease-out);']);
+    expect(bodiesFor(MOTION, '.count-glow-down')).toEqual(['animation: sb-count-glow-down var(--dur-count) var(--ease-out);']);
+  });
+
+  it('keeps the glow under reduced motion: the block never names it', () => {
+    expect(reducedMotionBlock(MOTION)).not.toContain('count-glow');
   });
 });

@@ -1503,3 +1503,80 @@ describe('TradeDetail — regime chip (v239)', () => {
     expect(tagRow(ctx).querySelector('sb-regime-chip')).toBeNull();
   });
 });
+
+/* -- v256 §1 -- the tab body slides; the strip above it stays put ---------- */
+
+describe('TradeDetail tab body slides (v256 §1)', () => {
+  let backend: HttpTestingController;
+  beforeEach(() => {
+    installDialogPolyfill();
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([]),
+        provideHttpClient(withInterceptors([loadingInterceptor, errorInterceptor, authInterceptor])),
+        provideHttpClientTesting(),
+        { provide: LiveValuesStore, useClass: FakeLiveValues },
+        TradeDetailStore,
+        ChartStore,
+        { provide: EventStream, useValue: new FakeEventStream() },
+      ],
+    });
+    signInAs(role);
+    backend = TestBed.inject(HttpTestingController);
+  });
+
+  function settleSlide(fixture: ComponentFixture<TradeDetail>): void {
+    fixture.detectChanges();
+    TestBed.tick();
+  }
+  function mountLoaded(): ComponentFixture<TradeDetail> {
+    const fixture = TestBed.createComponent(TradeDetail);
+    fixture.componentRef.setInput('id', ID);
+    fixture.componentRef.setInput('tab', 'overview');
+    fixture.detectChanges();
+    backend.expectOne(`/api/v1/trades/${ID}`).flush(tradeResponse(DETAIL));
+    settleSlide(fixture);
+    return fixture;
+  }
+  const primary = (fixture: ComponentFixture<TradeDetail>) =>
+    (fixture.nativeElement as HTMLElement).querySelector('sb-page [page-primary]') as HTMLElement;
+  const pane = (fixture: ComponentFixture<TradeDetail>) =>
+    primary(fixture).querySelector(':scope > .tab-pane') as HTMLElement;
+
+  it('wraps only the body in the clipping slide host; the strip stays a sibling above it', () => {
+    const fixture = mountLoaded();
+    expect([...primary(fixture).children].map((c) => c.tagName.toLowerCase())).toEqual(['sb-tab-bar', 'div']);
+    expect(primary(fixture).classList).not.toContain('sb-tab-slide');
+    expect(pane(fixture).classList).toContain('sb-tab-slide');
+    expect(pane(fixture).querySelector('sb-tab-bar')).toBeNull();
+    expect([...pane(fixture).children].map((c) => c.tagName.toLowerCase())).toEqual(['sb-async']);
+    expect(pane(fixture).hasAttribute('data-travel')).toBe(false);
+  });
+
+  it('slides Journal in from the right and Why back in from the left', () => {
+    const fixture = mountLoaded();
+    fixture.componentRef.setInput('tab', 'journal');
+    settleSlide(fixture);
+    expect(pane(fixture).getAttribute('data-travel')).toBe('right');
+    expect(pane(fixture).querySelector(':scope > sb-async')!.classList).toContain('slide-right');
+
+    fixture.componentRef.setInput('tab', 'why');
+    settleSlide(fixture);
+    expect(pane(fixture).getAttribute('data-travel')).toBe('left');
+    const body = pane(fixture).querySelector(':scope > sb-async')!;
+    expect(body.classList).toContain('slide-left');
+    expect(body.classList).not.toContain('slide-right');
+  });
+
+  it('slides nothing when a legacy ?tab= lands on the tab already open', () => {
+    const fixture = mountLoaded();
+    fixture.componentRef.setInput('tab', 'plan'); // LEGACY_TABS: plan -> overview
+    settleSlide(fixture);
+    expect(pane(fixture).hasAttribute('data-travel')).toBe(false);
+  });
+
+  it('slides a block box: sb-async is display block', () => {
+    expect(componentCss('app/ui/async.ts')).toMatch(/:host\s*\{[^}]*display:\s*block/);
+  });
+});

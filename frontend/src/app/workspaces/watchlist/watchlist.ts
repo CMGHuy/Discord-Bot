@@ -34,6 +34,7 @@ import { Select, TextInput } from '../../ui/form-controls';
 import { Icon } from '../../ui/icon';
 import { Toolbar, ToolbarControl } from '../../ui/toolbar';
 import { ControlRow, Panel, Tab, TabBar } from '../../ui/layout';
+import { TabSlide } from '../../ui/motion/tab-slide';
 import { Page } from '../../ui/page';
 import { RowLink } from '../../ui/row-link';
 import { Sparkline } from '../../ui/sparkline';
@@ -186,7 +187,7 @@ export const WATCHLIST_OLD_PRINT_HINT =
 @Component({
   selector: 'sb-watchlist',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, Panel, Button, Chip, ConfirmDialog, Toolbar, ControlRow, FilterChips, Field, Freshness, Select, TabBar, TextInput, EarningsCalendar, RowLink, Page, Async, Icon, Sparkline, MarketValue, Hint, IfAdminDirective],
+  imports: [DataTable, Panel, Button, Chip, ConfirmDialog, Toolbar, ControlRow, FilterChips, Field, Freshness, Select, TabBar, TextInput, EarningsCalendar, RowLink, Page, TabSlide, Async, Icon, Sparkline, MarketValue, Hint, IfAdminDirective],
   // v54 D1: the whole point of this workspace (spec v14 Decision 9) is the
   // ticker table -- tight rows, more per screen -- so it defaults to the
   // instrument register. On the host (a static class, not a template
@@ -279,8 +280,9 @@ export const WATCHLIST_OLD_PRINT_HINT =
       </div>
 
       <!-- v195 §5.2: the page's main table (or, on Earnings, its calendar)
-           is the primary panel. One element; the tab switch is inside it. -->
-      <div page-primary class="tab-body">
+           is the primary panel. One element; the tab switch is inside it.
+           v256 §1: the tab switch slides this element's children in from the side of travel. -->
+      <div page-primary class="tab-body" [sbTabSlide]="activeTab()" [slideOrder]="tabOrder">
         @if (activeTab() === 'watchlist') {
           @if (store.removeError(); as message) {
             <p class="error" role="alert">{{ message }}</p>
@@ -310,6 +312,7 @@ export const WATCHLIST_OLD_PRINT_HINT =
                 [columns]="columns()"
                 [visible]="visible"
                 [rowKey]="rowKey"
+                [rowMotion]="true"
                 [rowClass]="rowClassFn"
                 [sort]="sort()"
                 [emptyState]="emptyState"
@@ -569,6 +572,8 @@ export class Watchlist {
   );
 
   protected readonly tabs = TABS;
+  /** The strip's keys in order, for the body's slide direction (spec v256 §1). */
+  protected readonly tabOrder = TABS.map((tab) => tab.id);
   /** Bound from `?tab=` via the app-wide withComponentInputBinding(), same
    *  as Analytics. An unknown or absent value falls back to Watchlist. */
   readonly tab = input<string>();
