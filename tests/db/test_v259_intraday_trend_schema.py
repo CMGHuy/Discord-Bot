@@ -58,18 +58,23 @@ def test_check_constraints(name):
     assert checks == CHECKS[name]
 
 
-def test_column_types():
-    flips, holds = schema.intraday_trend_flips, schema.intraday_trend_holds
-    assert isinstance(flips.c.session_date.type, sa.Date)
-    assert isinstance(holds.c.session_date.type, sa.Date)
-    for column in (flips.c.flipped_at, flips.c.computed_at, holds.c.held_at, holds.c.computed_at):
-        assert isinstance(column.type, sa.TIMESTAMP) and column.type.timezone is True, column.name
-    for column in ("spy_close", "vwap", "ema_fast", "ema_slow"):
-        assert isinstance(flips.c[column].type, sa.Float), column
-    for column in ("entry", "stop"):
-        assert isinstance(holds.c[column].type, sa.Float), column
-    for column in ("ticker", "direction", "strategy", "horizon", "reason", "mode", "sector"):
-        assert isinstance(holds.c[column].type, sa.Text), column
+TYPES = {
+    FLIPS: {sa.Date: ("session_date",), sa.Float: ("spy_close", "vwap", "ema_fast", "ema_slow")},
+    HOLDS: {sa.Date: ("session_date",), sa.Float: ("entry", "stop"),
+            sa.Text: ("ticker", "direction", "strategy", "horizon", "reason", "mode", "sector")},
+}
+TIMESTAMPS = {FLIPS: ("flipped_at", "computed_at"), HOLDS: ("held_at", "computed_at")}
+
+
+@pytest.mark.parametrize("name", [FLIPS, HOLDS])
+def test_column_types(name):
+    table = schema.METADATA.tables[name]
+    for kind, columns in TYPES[name].items():
+        for column in columns:
+            assert isinstance(table.c[column].type, kind), column
+    for column in TIMESTAMPS[name]:
+        column_type = table.c[column].type
+        assert isinstance(column_type, sa.TIMESTAMP) and column_type.timezone is True, column
 
 
 def test_v259_001_sits_on_the_previous_head_and_keeps_one_head():
