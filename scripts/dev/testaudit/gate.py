@@ -54,8 +54,11 @@ def _split(entry: str) -> tuple[str, int | None]:
 
 
 def _arc_kept(arc: tuple[str, int, int], files: set[str], lines: set[tuple[str, int]]) -> bool:
+    """A negative endpoint is coverage.py's code-object marker, not a line: only positive ones match."""
     path, start, end = arc
-    return path not in files and (path, abs(start)) not in lines and (path, abs(end)) not in lines
+    if path in files:
+        return False
+    return not any(n > 0 and (path, n) in lines for n in (start, end))
 
 
 def apply_exemptions(lost: Footprint, exempt: Iterable[str]) -> Footprint:
@@ -83,11 +86,11 @@ def skip_rise(before: dict[str, int], after: dict[str, int]) -> list[str]:
     return problems
 
 
-def lost_messages(fp: Footprint) -> list[str]:
+def lost_messages(fp: Footprint, label: str = "LOST") -> list[str]:
     messages = []
     for path, part in by_module(fp).items():
         nums = sorted({n for _, n in part.lines})
-        text = f"LOST {path}: {len(part.lines)} line(s), {len(part.arcs)} arc(s)"
+        text = f"{label} {path}: {len(part.lines)} line(s), {len(part.arcs)} arc(s)"
         if nums:
             more = " ..." if len(nums) > _SHOWN_LINES else ""
             text += "; lines " + ", ".join(str(n) for n in nums[:_SHOWN_LINES]) + more
@@ -98,11 +101,26 @@ def lost_messages(fp: Footprint) -> list[str]:
 def evaluate(before: dict[str, Footprint], before_tests: Iterable[str], after_tests: Iterable[str],
              still: Footprint, skips_before: dict[str, int], skips_after: dict[str, int],
              exempt: Iterable[str] = ()) -> GateResult:
+    exempt = list(exempt)
     gone = vanished(before_tests, after_tests)
     missing = apply_exemptions(lost(before, gone, still), exempt)
-    problems = lost_messages(missing) + skip_rise(skips_before, skips_after)
+    shrunk = _survivor_loss(before, gone, still, exempt, missing)
+    problems = (lost_messages(missing) + lost_messages(shrunk, "LOST (survivors)")
+                + skip_rise(skips_before, skips_after))
     summary = f"vanished tests: {len(gone)}; lost lines: {len(missing.lines)}, arcs: {len(missing.arcs)}"
+    unmeasured = len(gone - set(before))
+    if unmeasured:
+        summary += f"; vanished without a footprint: {unmeasured}"
     return GateResult(not problems, missing, [summary, *problems])
+
+
+def _survivor_loss(before: dict[str, Footprint], gone: set[str], still: Footprint,
+                   exempt: list[str], already: Footprint) -> Footprint:
+    """What surviving tests covered before that nothing covers now (a test kept under its name
+    but cut down), minus exemptions and minus what a vanished test's loss already reports."""
+    survivors = set(before) - gone
+    shrunk = apply_exemptions(lost(before, survivors, still), exempt)
+    return Footprint(shrunk.lines - already.lines, shrunk.arcs - already.arcs)
 
 
 def coverage_drop(before: Footprint, after: Footprint) -> dict[str, tuple[int, int]]:

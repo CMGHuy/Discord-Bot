@@ -67,13 +67,27 @@ def test_exempt_path_drops_the_file_and_path_line_drops_the_line_and_its_arcs():
     ({"local": 3, "ci": 9}, {"local": 3, "ci": 10}, 1),
     ({"local": 3, "ci": 9}, {"local": 4, "ci": 10}, 2),
     ({"local": 3}, {"local": 3, "ci": 0}, 1),
-], ids=["equal", "fell", "ci-rose", "both-rose", "missing-before"])
+    ({"local": 3, "ci": 9}, {"local": 3}, 1),
+], ids=["equal", "fell", "ci-rose", "both-rose", "missing-before", "missing-after"])
 def test_skip_rise_flags_a_rise_or_a_missing_count(before, after, expected):
     assert len(gate.skip_rise(before, after)) == expected
 
 
 def test_skip_rise_message_names_the_env_and_the_counts():
     assert gate.skip_rise({"ci": 9}, {"ci": 11}) == ["skipped tests rose in the ci env: 9 -> 11"]
+
+
+def test_skip_rise_names_the_side_a_count_is_missing_from():
+    assert gate.skip_rise({"local": 3, "ci": 9}, {"local": 3}) == ["skip count for the ci env missing after the batch"]
+    assert gate.skip_rise({"local": 3}, {"local": 3, "ci": 0}) == ["skip count for the ci env missing before the batch"]
+
+
+def test_exempt_line_ignores_a_negative_code_object_marker():
+    # coverage.py: (x, -L) exits and (-L, x) enters the code object defined at line L.
+    lost = fp(A, [], [(5, -3), (-3, 4)])
+    assert gate.apply_exemptions(lost, [f"{A}:3"]) == lost
+    assert gate.apply_exemptions(lost, [f"{A}:4"]) == fp(A, [], [(5, -3)])
+    assert gate.apply_exemptions(lost, [f"{A}:5"]) == fp(A, [], [(-3, 4)])
 
 
 def test_evaluate_passes_when_the_survivor_still_covers_the_deleted_tests_lines():
@@ -96,10 +110,44 @@ def test_evaluate_fails_and_names_the_module_and_its_lines():
 def test_evaluate_counts_another_suites_coverage_and_honours_exemptions():
     gone_only = ["tests/t.py::test_keep", "tests/t.py::test_other_module"]
     other_suite = fp(A, [3], [(2, 3)])
-    ok = gate.evaluate(BEFORE, list(BEFORE), gone_only, fp(A, [1, 2], [(1, 2)]).union(other_suite), {}, {})
+    survivors = fp(A, [1, 2], [(1, 2)]).union(fp(B, [7], [(-7, 7)]))
+    ok = gate.evaluate(BEFORE, list(BEFORE), gone_only, survivors.union(other_suite), {}, {})
     assert ok.ok
-    exempted = gate.evaluate(BEFORE, list(BEFORE), gone_only, fp(A, [1, 2], [(1, 2)]), {}, {}, exempt=[A])
+    exempted = gate.evaluate(BEFORE, list(BEFORE), gone_only, survivors, {}, {}, exempt=[A])
     assert exempted.ok
+
+
+def test_evaluate_fails_on_an_arc_only_loss():
+    result = gate.evaluate(BEFORE, list(BEFORE), ["tests/t.py::test_keep", "tests/t.py::test_other_module"],
+                           fp(A, [1, 2, 3], [(1, 2)]).union(fp(B, [7], [(-7, 7)])), {}, {})
+    assert not result.ok and result.lost == fp(A, [], [(2, 3)])
+    assert result.messages[1:] == ["LOST swingbot/a.py: 0 line(s), 1 arc(s)"]
+
+
+def test_evaluate_fails_when_a_surviving_test_covers_less():
+    after = list(BEFORE)  # nothing vanished: test_old survives under its name but was cut down
+    result = gate.evaluate(BEFORE, list(BEFORE), after,
+                           fp(A, [1, 2], [(1, 2)]).union(fp(B, [7], [(-7, 7)])), {}, {})
+    assert not result.ok and result.lost == EMPTY
+    assert result.messages == ["vanished tests: 0; lost lines: 0, arcs: 0",
+                               "LOST (survivors) swingbot/a.py: 1 line(s), 1 arc(s); lines 3"]
+
+
+def test_evaluate_survivor_loss_honours_exemptions_and_skips_what_a_vanished_test_already_lost():
+    still = fp(A, [1, 2], [(1, 2)]).union(fp(B, [7], [(-7, 7)]))
+    assert gate.evaluate(BEFORE, list(BEFORE), list(BEFORE), still, {}, {}, exempt=[f"{A}:3"]).ok
+    # test_keep survives, test_old vanished: line 3 is reported once, as a vanished-test loss
+    result = gate.evaluate(BEFORE, list(BEFORE), ["tests/t.py::test_keep", "tests/t.py::test_other_module"],
+                           still, {}, {})
+    assert result.messages[1:] == ["LOST swingbot/a.py: 1 line(s), 1 arc(s); lines 3"]
+
+
+def test_evaluate_counts_vanished_tests_without_a_footprint_without_failing():
+    before_tests = list(BEFORE) + ["tests/t.py::test_x[a]", "tests/t.py::test_y"]
+    full = fp(A, [1, 2, 3], [(1, 2), (2, 3)]).union(fp(B, [7], [(-7, 7)]))
+    result = gate.evaluate(BEFORE, before_tests, list(BEFORE), full, {}, {})
+    assert result.ok
+    assert result.messages == ["vanished tests: 2; lost lines: 0, arcs: 0; vanished without a footprint: 2"]
 
 
 def test_evaluate_fails_on_a_skip_rise_alone():
