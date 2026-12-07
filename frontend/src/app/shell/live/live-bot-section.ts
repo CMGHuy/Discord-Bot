@@ -16,8 +16,10 @@ export interface BotSectionInput {
   sessionActive?: boolean | null;
 }
 
-const STREAM_WORDS: Readonly<Record<ConnectionState, string>> = {
-  connecting: 'Connecting', live: 'Live', degraded: 'Polling (stream down)', dead: 'Offline',
+/** The Event stream row's words. Degraded says what the partner loses (v249
+ *  § 7, ux-designer 6): no pushed updates, the page on screen polls. */
+export const STREAM_WORDS: Readonly<Record<ConnectionState, string>> = {
+  connecting: 'Connecting', live: 'Live', degraded: 'Live updates paused (polling)', dead: 'Offline',
 };
 const STREAM_DOWN: ReadonlySet<ConnectionState> = new Set(['degraded', 'dead']);
 

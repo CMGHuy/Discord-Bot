@@ -339,7 +339,8 @@ export const DashboardStore = signalStore(
     equityMeta: computed(() =>
       snapshotMeta(store.data()?.equity_30d?.market_meta, live.snapshot('analytics.snapshot')())),
   })),
-  withMethods((store, api = inject(ApiClient), pages = inject(PageLoader), destroyRef = inject(DestroyRef)) => {
+  withMethods((store, api = inject(ApiClient), pages = inject(PageLoader), destroyRef = inject(DestroyRef),
+    events = inject(EventStream)) => {
     let latestRequest = 0;
     // Today's figures arrive by two roads -- a 1D scoped response and a
     // wider response's `today` block -- stamped on one counter. Any today
@@ -460,8 +461,12 @@ export const DashboardStore = signalStore(
     /** v249: called by the Dashboard component on each creation. On the first
      *  one the onInit effect has not run yet and opens the page itself; every
      *  later one is a revisit of this surviving store. Page memory holds the
-     *  Today body only, so a revisit on a wider selection loads fresh. */
-    const activate = (): void => {
+     *  Today body only, so a revisit on a wider selection loads fresh. Each
+     *  creation also holds a degraded-poll interest until `owner` dies. */
+    const activate = (owner: DestroyRef): void => {
+      // v249 § 5: one degraded-poll interest per Dashboard on screen. The
+      // store outlives the component, so the component's DestroyRef releases it.
+      owner.onDestroy(events.pollInterest(DASHBOARD_STALE_ON));
       if (!opened) return;
       if (untracked(() => isPreset(store.selection(), '1D'))) openPage();
       else load();

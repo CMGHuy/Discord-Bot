@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   TemplateRef,
   computed,
@@ -661,7 +662,7 @@ export class Dashboard {
 
   constructor() {
     // v249: the store outlives this component; each new visit reopens the page.
-    this.store.activate();
+    this.store.activate(inject(DestroyRef));
     // Every status, newest first. ACTIVITY_WINDOW rows in, at most six events
     // out (deriveActivity's own cap) -- a row can yield two events, so the
     // fetch has to be wider than the feed.

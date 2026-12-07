@@ -6,6 +6,7 @@ import {
 import {
   ApplicationRef,
   Component,
+  DestroyRef,
   Signal,
   WritableSignal,
   computed,
@@ -60,6 +61,17 @@ class FakeEventStream {
     const view = { name, interval: options.minIntervalMs, last: -Infinity, out: signal(0) };
     this.throttled.push(view);
     return view.out;
+  }
+
+  /** v249: what the degraded poller would bump (DashboardStore registers one). */
+  readonly interests: ((event: string) => boolean)[] = [];
+
+  pollInterest(accepts: (event: string) => boolean): () => void {
+    this.interests.push(accepts);
+    return () => {
+      const at = this.interests.indexOf(accepts);
+      if (at >= 0) this.interests.splice(at, 1);
+    };
   }
 
   /** Raise an event, the way a frame arriving on the real stream would. */
@@ -1077,7 +1089,7 @@ describe('DashboardStore snapshots (v204)', () => {
 @Component({ template: '' })
 class DashboardPage {
   readonly store = inject(DashboardStore);
-  constructor() { this.store.activate(); }
+  constructor() { this.store.activate(inject(DestroyRef)); }
 }
 @Component({ template: '' })
 class ElsewherePage {}
@@ -1211,5 +1223,18 @@ describe('DashboardStore page memory (v249)', () => {
     const request = scoped();
     expect(request.request.urlWithParams).toContain('mode=all');
     request.flush(RESPONSE);
+  });
+
+  it('holds a degraded-poll interest only while a Dashboard is on screen (v249 § 5)', async () => {
+    const stream = TestBed.inject(EventStream) as unknown as FakeEventStream;
+    await open();
+    scoped().flush(RESPONSE);
+    expect(stream.interests).toHaveLength(1);
+    expect(EVENT_NAMES.filter(stream.interests[0])).toEqual(['trades', 'account', 'market']);
+    await leave();
+    expect(stream.interests).toHaveLength(0);
+    await open();
+    expect(stream.interests).toHaveLength(1); // the surviving store registers again, once
+    scoped().flush(RESPONSE);
   });
 });
