@@ -450,3 +450,108 @@ def test_a_tagged_meta_miss_loads_the_trades_book_once_and_past_the_snapshot(not
     monkeypatch.setattr(performance, "_load_trade_records", counted)
     _tag(notify_late.get(url))
     assert loads == [True]
+
+
+# --- v269 V269-2: the composite dims= tag ----------------------------------------------------
+
+DIMS = "/api/v1/analytics/by-dimension?dims=strategy,dow"
+DIMS_REVERSED = "/api/v1/analytics/by-dimension?dims=dow,strategy"
+
+
+def test_a_dims_request_answers_a_bodiless_304(etag_on):
+    tag = _tag(etag_on.get(DIMS))
+    again = etag_on.get(DIMS, headers={"If-None-Match": tag})
+    assert again.status_code == 304 and again.get_data() == b""
+    assert again.headers["ETag"] == tag
+
+
+def test_a_dims_request_after_one_view_moved_gets_a_new_tag(etag_on):
+    """Anti-goal 1: a tag that matches while one block's view moved would be a stale 304."""
+    tag = _tag(etag_on.get(DIMS))
+    seed_store("plans", gb.plans() + ae.cancel_plans())        # moves the strategy view's fingerprint
+    assert etag_on.get(STRATEGY).status_code == 200
+    moved = etag_on.get(DIMS, headers={"If-None-Match": tag})
+    assert _tag(moved) != tag
+    assert set(moved.get_json()["blocks"]) == {"strategy", "dow"}
+
+
+def test_dims_order_is_part_of_the_tag(etag_on):
+    forward, reverse = _tag(etag_on.get(DIMS)), _tag(etag_on.get(DIMS_REVERSED))
+    assert forward != reverse
+    assert list(etag_on.get(DIMS_REVERSED).get_json()["blocks"]) == ["dow", "strategy"]
+    assert etag_on.get(DIMS, headers={"If-None-Match": forward}).status_code == 304
+    assert etag_on.get(DIMS_REVERSED, headers={"If-None-Match": forward}).status_code == 200
+
+
+def test_one_unreadable_dims_view_leaves_the_request_untagged(etag_on, monkeypatch):
+    keys = _flight_keys(monkeypatch)
+    real = prebuilt_read.live_view_fingerprint
+
+    def flaky(spec):
+        if spec.key.endswith(":dow"):
+            raise RuntimeError("fingerprint unreadable")
+        return real(spec)
+    monkeypatch.setattr(prebuilt_read, "live_view_fingerprint", flaky)
+    response = etag_on.get(DIMS, headers={"If-None-Match": "*"})
+    assert response.status_code == 200
+    _untagged(response)
+    assert all("#fp=" not in k for k in keys), keys
+
+
+@pytest.mark.parametrize("url, headers", [
+    (DIMS, {"X-Swingbot-Fresh": "1"}),
+    ("/api/v1/analytics/by-dimension?dims=strategy,dow&ledger=weak", {}),   # no view covers this scope
+])
+def test_a_dims_request_no_view_serves_carries_no_tag(notify_late, monkeypatch, url, headers):
+    _no_direct(monkeypatch)
+    response = notify_late.get(url, headers={**headers, "If-None-Match": "*"})
+    _untagged(response)
+    assert response.status_code == 200
+    assert "snap;desc=off" not in response.headers["Server-Timing"]
+
+
+@pytest.mark.parametrize("query", ["dims=strategy,tier", "dims=", "dim=strategy&dims=dow"])
+def test_an_invalid_dims_request_is_a_400_without_a_tag(etag_on, query):
+    response = etag_on.get(f"/api/v1/analytics/by-dimension?{query}", headers={"If-None-Match": "*"})
+    assert response.status_code == 400
+    _untagged(response)
+
+
+def test_the_dims_flight_key_carries_the_joined_fingerprint(etag_on, admin_app, monkeypatch):
+    keys = _flight_keys(monkeypatch)
+    _tag(etag_on.get(DIMS))
+    with admin_app.test_request_context(DIMS):
+        assert prebuilt_read.etag_inputs("analytics.by_dimension", MultiDict({"dims": "strategy,tier"})) == ()
+        assert prebuilt_read.tag_fingerprint() is None
+        specs = prebuilt_read._request_views("analytics.by_dimension", request.args)
+        assert [s.key for s in specs] == ["analytics.by_dimension:strategy", "analytics.by_dimension:dow"]
+        inputs = prebuilt_read.etag_inputs("analytics.by_dimension", request.args)
+        joined = "+".join(prebuilt_read.live_view_fingerprint(s) for s in specs)
+        assert inputs[0] == "analytics.by_dimension" and inputs[2] == joined
+        assert prebuilt_read.tag_fingerprint() == joined
+    assert keys[0].endswith(f"#fp={joined}")
+    seed_store("trades", gb.trades() + [gb._trade(
+        "v269-2-close", "AAPL", status="win", entry=100.0, shares=1,
+        closed_at="2026-11-04T10:00:00+00:00", exit_price=101.0, pnl=1.0)])
+    _tag(etag_on.get(DIMS))
+    assert keys[1] != keys[0], "a newer dims request would join the older leader's flight"
+
+
+def test_a_tagged_dims_miss_block_reads_past_the_snapshot_and_a_hit_block_is_served(notify_late, monkeypatch):
+    spec = next(s for s in pv.views() if s.key == "analytics.by_dimension:strategy")
+    res = pv.build_view(spec)
+    admin_snapshot_repo().put(spec.key, res.doc, res.inputs, stale_inputs=False,
+                              computed_at=datetime.fromisoformat(res.inputs["computed_at"]))
+    direct: list[bool] = []
+    real = view_bodies.scoped_closed
+
+    def scoped_closed(scope, **kw):
+        direct.append(store_snapshot.reading_direct())
+        return real(scope, **kw)
+    monkeypatch.setattr(view_bodies, "scoped_closed", scoped_closed)
+    response = notify_late.get(DIMS)
+    _tag(response)
+    blocks = response.get_json()["blocks"]
+    assert set(blocks) == {"strategy", "dow"} and not any("error" in b for b in blocks.values())
+    assert direct == [True], "the dow miss block's shared trade load read through the snapshot"
+    assert "snap;desc=off" in response.headers["Server-Timing"]

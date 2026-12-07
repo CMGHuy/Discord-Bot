@@ -143,7 +143,8 @@ def run(key: str, compute: Callable[[], T]) -> T:
 def request_key() -> str:
     """``<endpoint>?<normalised query>#<principal repr>``, plus ``#fresh`` when the request sends
     ``X-Swingbot-Fresh: 1`` (a forced-fresh request builds alone), else plus ``#fp=<fingerprint>``
-    when this request's ETag hashed a prebuilt view's fingerprint (V250-17b: a request that read a
+    when this request's ETag hashed a prebuilt view's fingerprint (a ``?dims=`` request: every named view's fingerprint joined with
+    ``+``, v269) (V250-17b: a request that read a
     newer fingerprint never joins an older leader's build and tags its body)."""
     key = f"{request.endpoint}?{normalised_query(request.args)}#{_principal()!r}"
     if request.headers.get(FRESH_HEADER) == "1":
