@@ -344,7 +344,7 @@ describe('attention cues and the named exceptions (v253 §2.3)', () => {
   it('draws steady rings 2px and inset, and never glows on hover', () => {
     const shadows = attRules.flatMap(({ body }) => [...body.matchAll(/box-shadow:\s*([^;]+);/g)].map((m) => m[1]));
     expect(shadows.length).toBeGreaterThan(0);
-    for (const value of shadows) expect(value.split(/,\s*(?=inset)/).every((layer) => /^inset .*2px/.test(layer)), value).toBe(true);
+    for (const value of shadows) expect(value.split(/,\s*(?=inset)/).every((layer) => /^inset .*(2px|var\(--att-(left|right), 0\))/.test(layer)), value).toBe(true);
     expect(attRules.filter(({ selector }) => selector.includes(':hover'))).toEqual([]);
   });
 
@@ -352,9 +352,9 @@ describe('attention cues and the named exceptions (v253 §2.3)', () => {
     expect(bodiesFor(MOTION, '.att-halo:not(tr)')).toEqual(['animation: sb-att-halo var(--dur-glow) var(--ease-out) 3;']);
     expect(bodiesFor(MOTION, 'tr.att-halo > td')).toEqual(['animation: sb-att-halo-cell var(--dur-glow) var(--ease-out) 3;']);
     const block = reducedMotionBlock(MOTION);
-    for (const selector of [':root .att-halo:not(tr)', ':root tr.att-halo > td']) {
-      expect(bodiesFor(block, selector), selector).toEqual(['animation: none; box-shadow: inset 0 0 0 2px var(--att-color);']);
-    }
+    expect(bodiesFor(block, ':root .att-halo:not(tr)')).toEqual(['animation: none; box-shadow: inset 0 0 0 2px var(--att-color);']);
+    const [row] = bodiesFor(block, ':root tr.att-halo > td');
+    expect(row).toContain('animation: none; box-shadow: inset var(--att-left, 0) 0 0 var(--att-color)');
   });
 
   it('reads static kinds from a template, and every sbAttention kind is in the vocabulary', () => {

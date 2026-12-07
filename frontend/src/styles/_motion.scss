@@ -102,6 +102,9 @@
 tr.att-stale > td { border-block: 1px dashed var(--att-color); }
 .att-halo:not(tr) { animation: sb-att-halo var(--dur-glow) var(--ease-out) 3; }
 tr.att-halo > td { animation: sb-att-halo-cell var(--dur-glow) var(--ease-out) 3; }
+/* One outline round the row: every cell draws top and bottom, only the end cells a side. */
+tr.att-halo > td:first-child { --att-left: 2px; }
+tr.att-halo > td:last-child { --att-right: -2px; }
 .att-chip {
   display: inline-flex; align-items: center; gap: var(--space-4);
   margin-inline-start: var(--space-6); padding: 0 var(--space-6);
@@ -113,7 +116,7 @@ tr.att-halo > td { animation: sb-att-halo-cell var(--dur-glow) var(--ease-out) 3
 li.att > .att-chip { margin: 0 var(--space-10) var(--space-8); }
 .att-dot:not(.att-halo) .att-chip::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 @keyframes sb-att-halo { from { box-shadow: 0 0 0 0 var(--att-color); } to { box-shadow: 0 0 0 10px transparent; } }
-@keyframes sb-att-halo-cell { from { box-shadow: inset 0 0 0 2px var(--att-color); } to { box-shadow: inset 0 0 0 2px transparent; } }
+@keyframes sb-att-halo-cell { from { box-shadow: inset var(--att-left, 0) 0 0 var(--att-color), inset var(--att-right, 0) 0 0 var(--att-color), inset 0 2px 0 var(--att-color), inset 0 -2px 0 var(--att-color); } to { box-shadow: inset var(--att-left, 0) 0 0 transparent, inset var(--att-right, 0) 0 0 transparent, inset 0 2px 0 transparent, inset 0 -2px 0 transparent; } }
 
 /* -- press ------------------------------------------------------------------
  * v195 §1.2 deleted the panel hover lift (.sb-lift, --panel-shadow-lift)
@@ -233,6 +236,6 @@ sb-confirm-dialog dialog[open]::backdrop {
   :root sb-data-table .loading-spinner { animation-duration: 2.4s !important; }
   :root sb-chart-container .spinner { animation-duration: 2.4s !important; }
   :root sb-spinner .ring { animation-duration: 2.4s !important; }
-  :root .att-halo:not(tr),
-  :root tr.att-halo > td { animation: none; box-shadow: inset 0 0 0 2px var(--att-color); }
+  :root .att-halo:not(tr) { animation: none; box-shadow: inset 0 0 0 2px var(--att-color); }
+  :root tr.att-halo > td { animation: none; box-shadow: inset var(--att-left, 0) 0 0 var(--att-color), inset var(--att-right, 0) 0 0 var(--att-color), inset 0 2px 0 var(--att-color), inset 0 -2px 0 var(--att-color); }
 }
