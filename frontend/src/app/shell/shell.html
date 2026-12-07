@@ -88,6 +88,8 @@
              calm market. Tablet and desktop read the tape's badge. -->
         @if (isPhone()) {
           <sb-shock-pill [shock]="shock()" />
+          <!-- v259: SPY's intraday trend; tablet and desktop read it in sb-regime-banner. -->
+          <sb-intraday-pill [segment]="intradaySegment()" />
         }
         <!-- v227: speech for simple-channel posts. Every width, never in a menu:
              browsers need this chip's tap on every load before they speak. -->

@@ -18,6 +18,7 @@ import { Killswitch } from '../api/models';
 import { unavailableKillswitch } from '../api/risk-state';
 import { EventStream } from '../api/event-stream';
 import { ConnectionStore } from '../stores/connection.store';
+import { IntradayTrendStore } from '../stores/intraday-trend.store';
 import { MarketIndexStore } from '../stores/market-index.store';
 import { PreferencesStore } from '../stores/preferences.store';
 import { TapeFeed } from '../stores/tape-feed';
@@ -44,6 +45,7 @@ import { PhoneTabBar } from './phone-tab-bar';
 import { RefresherBanner } from './refresher-banner';
 import { RegimeBannerComponent } from './regime-banner';
 import { AlarmChip } from './alarm-chip';
+import { IntradayPill } from './intraday-pill';
 import { ShockPill } from './shock-pill';
 import { navEntriesFor, navEntryFor } from './nav';
 import { ReadOnlyBadge } from './read-only-badge';
@@ -97,7 +99,7 @@ const ZOOM_DEFAULT = 100;
     RouterOutlet, RouterLink, AlarmChip, ToastHost,
     ScanProgressStrip, LoadBar, Icon, Hint, LongPress, Breadcrumb, KillswitchChip, VoiceChip, ProfileMenu, Tape,
     Button, PhoneTabBar, MoreSheet, TabBarEditor, CommandPalette, RefresherBanner, RegimeBannerComponent, SectionTabs,
-    LiveDock, LiveEdgeTab, LiveFoldStrip, LiveStrip, LiveSheet, ReadOnlyBadge, ShockPill,
+    LiveDock, LiveEdgeTab, LiveFoldStrip, LiveStrip, LiveSheet, ReadOnlyBadge, ShockPill, IntradayPill,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell.html',
@@ -116,6 +118,7 @@ export class Shell {
   private readonly tape = inject(TapeStore);
   private readonly marketIndex = inject(MarketIndexStore);
   protected readonly shock = inject(TapeFeed).shock;
+  protected readonly intradaySegment = inject(IntradayTrendStore).segment;
   protected readonly clock = inject(CLOCK);
 
   /** The rail's five work destinations and its foot (System), from the one
