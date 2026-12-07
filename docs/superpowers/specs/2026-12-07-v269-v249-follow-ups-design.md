@@ -66,7 +66,7 @@ deployed (ui 1.56.0 / bot 2.20.7); these are the gaps it shipped with.
    stay polite.
 4. After the mark's Retry, focus is on the page's `<h1>`.
 5. The mark's failed text meets 4.5:1 against `--surface` in both themes,
-   pinned by a test.
+   pinned by a test (already true: `contrast.spec.ts`; § 5).
 
 ## Non-goals
 
@@ -135,10 +135,16 @@ deployed (ui 1.56.0 / bot 2.20.7); these are the gaps it shipped with.
 - **A body with an error block is never tagged.** A partly failed `dims=`
   request is a 200 with an `{"error": …}` block; tagged, it would 304 on the
   panel's Retry until some view moved (anti-goal 1). `_multi_dimension_body`
-  marks the request on `g` when any block failed, and the tagging wrapper
-  (`conditional.py`, where a 200 is tagged) skips the ETag when that mark is
-  set. A single-`dim` failure is a 500 and is already never tagged.
-- **`read_direct` (V250-17c).** For this route only `serve`'s miss path
+  must mark the response so every request returning the body sees it,
+  including a single-flight follower: `etagged` wraps above `flight`, and a
+  follower gets the leader's frozen response, not its `g`. So the route sets
+  a response header (e.g. `X-Swingbot-Partial: 1`) on a body with an error
+  block; the frozen headers replay it to followers, and the tagging wrapper
+  (`conditional.py`, where a 200 is tagged) skips the ETag when the response
+  carries it. A test covers a follower. A single-`dim` failure is a 500 and is already never tagged.
+- **`read_direct` (V250-17c).** `serve`'s miss path already calls it
+  whenever `tag_fingerprint()` is set, so no `serve` change is needed. For
+  this route only `serve`'s miss path
   (`prebuilt_read.py:294`) applies; `meta_as_of`'s call (`:163`) is for
   `META_ROUTES` and stays untouched. `read_direct` sets a request-wide flag
   (`store_snapshot.py:80-82`) and is idempotent: the first miss block makes
@@ -172,11 +178,17 @@ deployed (ui 1.56.0 / bot 2.20.7); these are the gaps it shipped with.
 
 ### 3–4. Mark accessibility (`as-of-mark.ts`, `page.ts`)
 
-- **Two sibling regions, never nested.** Inside the reserved line: the
-  polite paragraph renders `as of HH:MM · updating` while updating and is
-  empty otherwise; a sibling element with `role="alert"` renders, only in
-  the failed state, the glyph (aria-hidden), the words `as of HH:MM ·
-  refresh failed` and Retry. While failed the polite paragraph is empty, so
+- **Two sibling regions, never nested.** `.as-of` stays the reserved line
+  and keeps its classes (`.as-of--failed` while failed) but is no longer a
+  live region itself. Inside it, two siblings: a polite element
+  (`aria-live="polite"`) that renders `as of HH:MM · updating` while
+  updating and is empty otherwise, and an element with `role="alert"` that
+  renders, only in the failed state, the glyph (aria-hidden), the words
+  `as of HH:MM · refresh failed` (in `.as-of-text`) and Retry. Every
+  selector the v249 check uses (`sb-as-of-mark .as-of`, `.as-of--failed`,
+  `.as-of-text`, `.glyph`, `button.retry`) still resolves inside `.as-of`,
+  whose box is still the reserved line; the existing unit assertion that
+  `.as-of` is polite moves to the polite child. While failed the polite element is empty, so
   the failure is read once, as an alert. The visible text and layout are
   unchanged and the v249 three-width check's exact-copy assertions pass
   unedited.
@@ -203,19 +215,14 @@ deployed (ui 1.56.0 / bot 2.20.7); these are the gaps it shipped with.
   inside the header and the content below must not move between states —
   the v249 check's reflow assertion covers it and must still pass.
 
-### 5. Contrast (tokens, spec only)
+### 5. Contrast (already covered: no change)
 
-- Measured during review: `--warn` (`--amber-500`, `#d29922`) is about 7:1
-  on Graphite `--surface` (`#15181d`) and about 6.8:1 on Navy (`#001e30`).
-  So no `--warn-text` token is expected; the change is the test.
-- A token spec resolves the mark's three small-text colours — failed
-  (`--warn`), Retry (`--accent`) and default (`--text-muted`) — against
-  `--surface` for Graphite (bare `:root`) and Navy (`:root[data-theme="navy"]`
-  overrides, `_tokens.scss` ~480) from the token and palette sources,
-  following `var()` indirection to a literal, and requires ≥ 4.5:1 each.
-  A token it cannot resolve fails the test (never a vacuous pass).
-- If any colour fails, the fix is a token for the mark only (e.g.
-  `--warn-text`), decided then; other users of the token are not changed.
+- Found while writing the plan: `frontend/src/app/ui/contrast.spec.ts`
+  already requires >= 4.5:1 on `--surface` in Graphite and Navy for `--warn`
+  (~line 100), `--accent` (~80) and `--text-muted` (~64), resolving tokens
+  through `ui/testing/theme-tokens.ts`. The mark uses exactly these three
+  tokens, so Goal 5 is already met and pinned: no new test, no new token.
+  (Measured: `--warn` about 7:1 Graphite, 6.8:1 Navy.)
 
 ## Testing
 
@@ -266,4 +273,4 @@ Spec review, 2026-12-07, on 3b035c80b. All findings applied above unless noted.
 - ux-designer 5: reuse `route-focus.ts`, scoped query -- applied
 - ux-designer 6: silence on success -- applied (stated as intended)
 - ux-designer 7: 390 px wrap must not shift content -- applied (v249 reflow assertion)
-
+- plan brief (2026-12-07): contrast already pinned by `contrast.spec.ts` -- § 5 reduced to no change; `.as-of` keeps the v249 check's selectors; the partial-failure mark rides a response header so a flight follower is not tagged; item-1 tests mirror `tests/admin_perf/test_prebuilt_etag.py`
