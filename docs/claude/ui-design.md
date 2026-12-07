@@ -72,6 +72,18 @@ each width (Playwright, never claude-in-chrome — `skills-tools.md`).
   with `--prune` removes them. A route or tab added to the app is added to
   `ROUTES` in `frontend/scripts/layout-audit-lib.mjs` in the same commit. It
   is not in CI (spec v179 §6a.6).
+- **Motion is audited while it moves (v253, v256).** The default audit run
+  freezes every animation at its end state before it measures. A change that
+  adds or changes motion (a transition, a keyframe, an enter or leave
+  animation) also runs
+  `node frontend/scripts/layout-audit.mjs --base http://localhost:1234 --widths 390,820,1023,1024,1440 --mid-transition`:
+  it enters every route in-app with the route cross-fade paused half-way, then
+  holds three in-page motions half-way (`MID_MOTION_CASES` in
+  `layout-audit-lib.mjs`: a page enter on `/insights/analytics`, a tab slide to
+  its Attribution tab, a row insert in the `/ui` gallery demo) and judges only
+  `overflow`, `offscreen` and `transition` (nothing was there to pause). It runs
+  in graphite only and never with `--prune`. A new in-page motion that could
+  widen a page adds its case to `MID_MOTION_CASES` in the same commit.
 
 ## UI tasks (v199)
 
