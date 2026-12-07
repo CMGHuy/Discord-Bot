@@ -155,3 +155,15 @@ def test_daily_r_empty_scope():
     body = _daily([])
     assert body["days"] == [] and body["closing_days"] == 0 and body["n"] == 0
     assert body["as_of"] is None and body["skipped_n"] == 0
+
+
+def test_daily_r_counts_a_trade_without_a_close_day_as_skipped():
+    undated = {**_t(1, 2.0), "closed_at": None}          # R computable, no day to put it on
+    body = _daily([_t(0, 1.0), undated])
+    assert [t["trade_id"] for d in body["days"] for t in d["trades"]] == ["t0"]
+    assert body["n"] == 1 and body["skipped_n"] == 1
+
+
+def test_daily_r_shows_the_primary_source_label_not_the_raw_strategy():
+    trade = {**_t(0, 1.0, strategy="RSI"), "target_sources": ["Fibonacci 61.8%"]}
+    assert _daily([trade])["days"][0]["trades"][0]["strategy"] == "Fibonacci 61.8%"
