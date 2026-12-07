@@ -1,12 +1,12 @@
 {
-  "generated_at": "2026-12-07 19:10:08 UTC",
+  "generated_at": "2026-12-07 19:46:31 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
     "bot"
   ],
   "current": {
-    "ui": "1.57.0",
+    "ui": "1.57.1",
     "bot": "2.21.0"
   },
   "releases": [
@@ -3114,6 +3114,19 @@
       "subject": "release(ui): 1.57.0 -- v259 intraday trend in the regime banner, a phone pill, Today's flips and Held back today on the dashboard",
       "versions": {
         "ui": "1.57.0",
+        "bot": "2.21.0"
+      },
+      "changed": [
+        "ui"
+      ]
+    },
+    {
+      "date": "2026-12-07",
+      "last_seen": "2026-12-07",
+      "commit": "1c59b37c",
+      "subject": "release(ui): 1.57.1 -- row motion and tab indicator fixes",
+      "versions": {
+        "ui": "1.57.1",
         "bot": "2.21.0"
       },
       "changed": [
