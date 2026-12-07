@@ -36,8 +36,9 @@ from swingbot.core.planning import rebuild
 from swingbot.core.planning.account import load_account_config
 from swingbot.scan_params import ScanParams
 
-from . import (analyze, dedup, fetch, lane_overlap, qualify, regime_scan, rejection_recorder, runstate,
-               scan_run, shock_scan, short_funnel, telemetry)
+from . import (analyze, dedup, fetch, intraday_gate, intraday_scan, lane_overlap, qualify,
+               regime_scan, rejection_recorder, runstate, scan_run, shock_scan, short_funnel,
+               telemetry)
 from .requote import Requote
 from .embeds import (build_embed, build_simple_alert, notify_closed_trades,
                      notify_near_close, plan_numbers_for_display)
@@ -149,7 +150,8 @@ def _qualify_context(require_confirmation, frames, lane) -> qualify.QualifyConte
         regime=lane["regime"], regimes=lane["regimes"],
         confirmations=state if require_confirmation else None,
         required_confirmations=config.SIGNAL_CONFIRMATION_SCANS,
-        shock_state=lane.get("shock_state"), regime_day=lane.get("regime_day"))
+        shock_state=lane.get("shock_state"), regime_day=lane.get("regime_day"),
+        intraday=lane.get("intraday"))
 
 
 def _qualified_items(items, require_confirmation, frames, lane) -> list:
@@ -159,6 +161,7 @@ def _qualified_items(items, require_confirmation, frames, lane) -> list:
     for item in items:
         verdict = qualify.qualify_short_item(item.candidate_context, item, context)
         qualify.record_verdict(lane.get("funnel"), verdict)
+        intraday_scan.record_verdict(verdict, context.intraday, sector_of=lane["sector_of"])
         rejection_recorder.record_short_verdict(verdict, frames)
         if isinstance(verdict, qualify.Accepted):
             kept.append(item)
@@ -315,11 +318,13 @@ def _alert_for(item, frames, spy_df, account_cfg, alerts, funnel=None, requote=N
     notify_secondary(item, plan, conf)
 
 
-def _bare_context(frames, shock_state=None, regime_day=None) -> qualify.QualifyContext:
+def _bare_context(frames, shock_state=None, regime_day=None,
+                  intraday=None) -> qualify.QualifyContext:
     """A context with no lane state, for callers that pass none (tests)."""
     return qualify.QualifyContext(frames=frames, spy=None, sector_of={}, etf_symbol_of={},
                                   sector_frames={}, regime=None, regimes=None,
-                                  shock_state=shock_state, regime_day=regime_day)
+                                  shock_state=shock_state, regime_day=regime_day,
+                                  intraday=intraday)
 
 
 def _rescenario_for(item, frames):
@@ -335,8 +340,26 @@ def _attach_for(item, context):
     return attach
 
 
+def _gate_requote(item, context, outcome):
+    """v259: re-stamp the rebuilt plan (the rebuild replaced the stamped one) and, in
+    mode on, hold it: the item and its cluster siblings give their confirmations back.
+    Off (no snapshot), a dropped rebuild or a missing plan return the outcome untouched."""
+    plan = getattr(item, "plan_v2", None)
+    if not outcome.kept or plan is None or context.intraday is None:
+        return outcome
+    sector = (context.sector_of or {}).get(item.result.ticker)
+    decision = intraday_scan.gate_plan(plan, context.intraday, sector=sector)
+    if decision.action != intraday_gate.HOLD:
+        return outcome
+    item.intraday_decision = decision
+    qualify._revoke_hold(item, context)
+    qualify.revoke_cluster_siblings(item, context)
+    return rebuild.RebuildOutcome(False, decision.reason, outcome.price)
+
+
 def _rebuild_fn(frames, context):
-    """`Requote.iter_fresh`'s rebuild callback; a drop revokes like a build-time rejection."""
+    """`Requote.iter_fresh`'s rebuild callback; a drop revokes like a build-time rejection,
+    a kept plan passes the v259 intraday gate again (`_gate_requote`)."""
     def run(item, price):
         outcome = rebuild.rebuild_before_post(
             item, price, rescenario=_rescenario_for(item, frames),
@@ -345,7 +368,8 @@ def _rebuild_fn(frames, context):
             item.plan_v2_rejected = outcome.reason
             qualify._revoke(item, context)
             qualify.revoke_cluster_siblings(item, context)
-        return outcome
+            return outcome
+        return _gate_requote(item, context, outcome)
     return run
 
 
@@ -408,7 +432,9 @@ def _lane_state(reference, snapshot, regime) -> dict:
     here, once per SHORT run, never inside planning (None under off or when the
     store is unreadable: those plans carry no shock_state key).
     v239: the bear-regime pass runs here too, once per SHORT run (it reads D's
-    stored row after the scan pass wrote it); None under off or on failure."""
+    stored row after the scan pass wrote it); None under off or on failure.
+    v259: the intraday trend snapshot is built here too, once per SHORT run; None under
+    INTRADAY_TREND_MODE=off (no fetch) or on failure."""
     regimes = None
     try:
         regimes = regime2.regime_series(reference.spy)
@@ -418,7 +444,8 @@ def _lane_state(reference, snapshot, regime) -> dict:
     return {"sector_of": snapshot.sector_of, "etf_symbol_of": fetch._etf_symbol_of_sector(),
             "sector_frames": dict(reference.sector_frames), "spy": reference.spy,
             "regime": regime, "regimes": regimes, "shock_state": shock_scan.current_label(),
-            "regime_day": regime_scan.regime_for_pass()}
+            "regime_day": regime_scan.regime_for_pass(),
+            "intraday": intraday_scan.context_for_pass()}
 
 
 def _analyze_candidates(candidates, frames, ctx, progress) -> list:
