@@ -54,10 +54,12 @@ import { LiveStore } from '../stores/live.store';
 import { DockState } from './live/dock-state';
 import { LiveDock } from './live/live-dock';
 import { LiveEdgeTab } from './live/live-edge-tab';
+import { LiveFoldStrip } from './live/live-fold-strip';
 import { LiveSheet } from './live/live-sheet';
 import { LiveStrip } from './live/live-strip';
 import { alarmFor, heatStripText, liveWarnings } from './live/live-state';
 import { Tape } from './tape/tape';
+import { AttentionToasts } from './attention-toasts';
 import { ToastHost } from './toast-host';
 import { VoiceChip } from './voice-chip';
 import { VoiceNotifier } from '../voice/voice-notifier';
@@ -95,7 +97,7 @@ const ZOOM_DEFAULT = 100;
     RouterOutlet, RouterLink, AlarmChip, ToastHost,
     ScanProgressStrip, LoadBar, Icon, Hint, LongPress, Breadcrumb, KillswitchChip, VoiceChip, ProfileMenu, Tape,
     Button, PhoneTabBar, MoreSheet, TabBarEditor, CommandPalette, RefresherBanner, RegimeBannerComponent, SectionTabs,
-    LiveDock, LiveEdgeTab, LiveStrip, LiveSheet, ReadOnlyBadge, ShockPill,
+    LiveDock, LiveEdgeTab, LiveFoldStrip, LiveStrip, LiveSheet, ReadOnlyBadge, ShockPill,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell.html',
@@ -379,6 +381,10 @@ export class Shell {
     // v227: speak simple-channel posts while this tab is open. Root service;
     // start() is idempotent and does nothing on a browser without speech.
     inject(VoiceNotifier).start();
+    // v254 §4: attention events (fills, targets, stops, gaps, expiries, new
+    // alerts) raise a toast that opens the trade. Root service; start() is
+    // idempotent.
+    inject(AttentionToasts).start();
   }
 
   protected refreshKillswitch(): void {

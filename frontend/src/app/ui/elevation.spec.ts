@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { allSources, stripComments } from './testing/all-sources';
+import { compileScssFile } from './testing/compile-scss';
 import { componentCss, globalCss } from './testing/component-css';
 import { resolveToken } from './testing/resolve-token';
 
@@ -141,7 +142,7 @@ describe('v195 Phase 2: one overlay surface', () => {
   it('puts the confirm dialog, the drawer and every toast on .elev-overlay', () => {
     expect(DIALOG).toContain('<dialog #dialog class="elev-overlay"');
     expect(DRAWER).toContain('<dialog #dialog class="drawer elev-overlay"');
-    expect(TOAST).toContain('<button class="toast elev-overlay"');
+    expect(TOAST).toContain('<div class="toast elev-overlay"');
   });
 
   it('paints no surface and casts no shadow of their own', () => {
@@ -161,6 +162,29 @@ describe('v195 Phase 2: one overlay surface', () => {
   it('dims behind a modal with the scrim token', () => {
     expect(ruleOf(DIALOG_CSS, 'dialog::backdrop')).toContain('background: var(--scrim)');
     expect(ruleOf(DRAWER_CSS, '.drawer::backdrop')).toContain('background: var(--scrim)');
+  });
+
+  it('lightens the dim to --scrim-blur only where the backdrop blurs (v254 §3)', () => {
+    const cases = [
+      ['confirm-dialog', DIALOG_CSS, 'dialog::backdrop'],
+      ['drawer', DRAWER_CSS, '.drawer::backdrop'],
+    ] as const;
+    for (const [name, css, selector] of cases) {
+      const flat = css.replace(/\s+/g, ' ');
+      const fine = `@media (pointer: fine) { @supports (backdrop-filter: blur(1px)) { ${selector} { background: var(--scrim-blur); } } }`;
+      const reduced = `@media (prefers-reduced-transparency: reduce) { ${selector} { background: var(--scrim); } }`;
+      expect(flat, name).toContain(fine);
+      expect(flat, name).toContain(reduced);
+      expect(flat.indexOf(reduced), name).toBeGreaterThan(flat.indexOf(fine));
+      expect(flat.match(/var\(--scrim-blur\)/g), name).toHaveLength(1);
+    }
+  });
+
+  it('keeps the confirm dialog on .elev-overlay: panel radius on every edge, the overlay shadow (v254 §3)', () => {
+    expect(ruleOf(DIALOG_CSS, 'dialog')).not.toMatch(/border-radius|box-shadow/);
+    const overlay = compileScssFile('styles.scss').match(/(?:^|\n)\.elev-overlay \{([^}]*)\}/)?.[1] ?? '';
+    expect(overlay).toContain('border-radius: var(--panel-radius);');
+    expect(overlay).toContain('box-shadow: var(--shadow-overlay);');
   });
 
   it('titles a dialog and a drawer alike, sentence case in the UI face', () => {

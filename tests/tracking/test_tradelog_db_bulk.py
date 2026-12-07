@@ -25,6 +25,10 @@ class FakeTradesRepo:
     def list_all(self, **_kw):
         return [dict(r) for r in self.rows.values()]
 
+    def open_rows(self, ticker=None, **_kw):
+        return [r for r in self.list_all()
+                if r["status"] == "open" and ticker in (None, r["ticker"])]
+
     def upsert(self, record, conn=None):
         self.upserts.append(record["trade_id"])
         self.rows[record["trade_id"]] = dict(record)

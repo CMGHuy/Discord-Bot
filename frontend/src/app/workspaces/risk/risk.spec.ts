@@ -28,6 +28,7 @@ import { By } from '@angular/platform-browser';
 
 import { RouteTitleService } from '../../routing/route-title.service';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
+import { confirmTwoStep } from '../../ui/testing/confirm';
 import { KillswitchChip } from '../../shell/killswitch-chip';
 import { StatTile } from '../../ui/stat-tile';
 
@@ -1036,6 +1037,7 @@ describe('Risk on sb-page (v195 Phase 4)', () => {
     expect(el.querySelector<HTMLDialogElement>('sb-confirm-dialog dialog')!.open).toBe(true);
     const dialog = fixture.debugElement.query(By.directive(ConfirmDialog)).componentInstance as ConfirmDialog;
     expect(dialog.dangerVariant()).toBe('danger');
+    expect(dialog.requireHold()).toBe(true);
     TestBed.inject(HttpTestingController).expectNone('/api/v1/risk/killswitch');
   });
 
@@ -1045,7 +1047,7 @@ describe('Risk on sb-page (v195 Phase 4)', () => {
     const backend = TestBed.inject(HttpTestingController);
     killButton(el).click();
     fixture.detectChanges();
-    [...el.querySelectorAll<HTMLButtonElement>('sb-confirm-dialog button')].at(-1)!.click();
+    confirmTwoStep(el, fixture);
     backend.expectOne('/api/v1/risk/killswitch').error(new ProgressEvent('error'), { status: 0 });
     fixture.detectChanges();
 

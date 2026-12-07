@@ -17,6 +17,12 @@ spec's § Deferred alternative goes back to the partner. Open: V245-17, no
 earlier than 2026-12-18 (`SWITCH_AT=2026-12-04T09:14:24Z`, needs 10 trading
 days of `on` with no incident), then `/close-out`.
 
+2026-12-05: V245-17 **Steps 2-9 are already built, do not redo them**: commits
+d5df917e8 and 2e7ea3167 on branch `2026-11-23-v245-exact-analysis-cache`, held
+unmerged on the partner's call. The tests moved to `tests/analysis_cache/`.
+Owed from 2026-12-18: Step 1 (production gate), then merge (rebase if `main`
+moved, re-run the Step 7 files), Step 10 (deploy, delete the jsonl), `/close-out`.
+
 ## Goal
 
 The live scan no longer fits its own interval. On production (92 tickers,

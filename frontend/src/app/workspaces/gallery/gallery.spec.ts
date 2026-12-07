@@ -12,6 +12,7 @@ import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { compactKeys, drawerKeys, openRowDrawer } from '../../ui/data-table/testing/reachability';
 import { componentCss } from '../../ui/testing/component-css';
 import { Gallery } from './gallery';
+import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { Hint } from '../../ui/hint';
 import { ICON_NAMES } from '../../ui/icon';
 import { PageMemoryService } from '../../routing/page-memory.service';
@@ -275,6 +276,13 @@ describe('the gallery shows compact rows (v179 §3.1)', () => {
 
 /* -- v195 §5.1 -- the gallery is the reference page for sb-page ------------- */
 
+/** v254 §2: title -> requireHold for every rendered sb-confirm-dialog. */
+const holds = (fixture: ComponentFixture<unknown>) => Object.fromEntries(
+  fixture.debugElement.queryAll(By.directive(ConfirmDialog))
+    .map((d) => d.componentInstance as ConfirmDialog)
+    .map((d) => [d.title(), d.requireHold()]),
+);
+
 describe('the gallery is the sb-page reference (v195 §5.1, Phase 4)', () => {
   beforeEach(() => {
     installDialogPolyfill();
@@ -291,6 +299,16 @@ describe('the gallery is the sb-page reference (v195 §5.1, Phase 4)', () => {
     fixture.detectChanges();
     return { fixture, el: fixture.nativeElement as HTMLElement };
   }
+
+  it('demos every destructive confirm with a hold (v254 §2)', () => {
+    const { fixture } = mount();
+    expect(holds(fixture)).toEqual({
+      'Delete this?': true,
+      'Clear the demo log?': true,
+      'Halt trading?': true,
+      'Delete this demo row?': true,
+    });
+  });
 
   it('renders the route title as its one h1, and writes none itself', () => {
     const { el } = mount();

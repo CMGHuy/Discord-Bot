@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { TOAST_META } from '../shell/toast-host';
 import { TOKEN_THEMES, resolveTokenIn } from './testing/theme-tokens';
 import { stripComments } from './testing/all-sources';
 import { componentCss } from './testing/component-css';
@@ -189,3 +190,14 @@ describe('no faint text in the v186 primitives (source scan)', () => {
     });
   }
 });
+
+/** v254 §4: a toast's edge is its type's colour cue; it must read at 3:1 on the overlay. */
+for (const theme of TOKEN_THEMES) {
+  describe(`v254: toast edges on --surface-overlay (${theme})`, () => {
+    for (const [kind, meta] of Object.entries(TOAST_META)) {
+      it(`${kind} (${meta.edge}) clears 3:1`, () => {
+        expect(ratio(resolveTokenIn(theme, meta.edge), resolveTokenIn(theme, '--surface-overlay'))).toBeGreaterThanOrEqual(3);
+      });
+    }
+  });
+}

@@ -5,21 +5,6 @@
   display: contents;
   --text-table: var(--text-body);
 }
-.paper-marker-row {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-}
-.paper-marker {
-  padding: 0 var(--space-6);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--chip-radius);
-  color: var(--text-secondary);
-  font-size: var(--text-chip);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
 .fields {
   display: grid;
   gap: var(--space-6);

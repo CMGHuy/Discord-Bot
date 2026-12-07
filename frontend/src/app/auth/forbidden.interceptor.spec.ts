@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/api-error';
 import { errorInterceptor } from '../api/interceptors';
-import { ToastService } from '../shell/toast.service';
+import { TOAST_MS, ToastService } from '../shell/toast.service';
 import { FORBIDDEN_TOAST, forbiddenInterceptor } from './forbidden.interceptor';
 
 const FORBIDDEN = { error: { code: 'forbidden', message: 'Read-only account.' } };
@@ -62,7 +62,7 @@ describe('forbiddenInterceptor (v207)', () => {
     call('GET', '/api/v1/versions', FORBIDDEN, 403);
     call('DELETE', '/api/v1/trades/7', FORBIDDEN, 403);
     expect(toasts.toasts()).toHaveLength(1);
-    vi.advanceTimersByTime(4000);
+    vi.advanceTimersByTime(TOAST_MS.warn!);
     expect(toasts.toasts()).toEqual([]);
     call('POST', '/api/v1/watchlist/tickers', FORBIDDEN, 403);
     expect(toasts.toasts()).toHaveLength(1);

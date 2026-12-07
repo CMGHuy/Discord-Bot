@@ -6,7 +6,8 @@ import {
   computed,
   effect,
   inject,
-  signal,
+  linkedSignal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { tablePerPage } from '../../ui/table-per-page';
@@ -20,9 +21,11 @@ import { Chip, ChipTone } from '../../ui/chip';
 import { DataTable } from '../../ui/data-table/data-table';
 import { ColumnDef, EmptyState, RowContext } from '../../ui/data-table/data-table.types';
 import { TextInput } from '../../ui/form-controls';
-import { Drawer, Panel } from '../../ui/layout';
+import { Panel } from '../../ui/layout';
 import { Page } from '../../ui/page';
 import { SegmentOption, Segmented } from '../../ui/segmented';
+import { SelectionModel } from '../../ui/selection';
+import { SplitDetail, SplitHost } from '../../ui/split-host';
 import { Toolbar, ToolbarControl } from '../../ui/toolbar';
 
 export const DISCLAIMER = 'Historical measurement on paper trades; not a forecast or advice.';
@@ -64,14 +67,16 @@ const fixed = (value: number | null, digits: number): string | null =>
 @Component({
   selector: 'sb-research',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Page, Async, Button, Chip, DataTable, Drawer, Panel, Segmented, TextInput, Toolbar],
+  imports: [Page, Async, Button, Chip, DataTable, SplitHost, SplitDetail, Panel, Segmented, TextInput, Toolbar],
   host: { class: 'register-instrument' },
   template: `
     <!-- v195 Phase 4: the route title is the page's one h1. One primary
          element: the registry stays above the ledger it gives context to
          (see the class comment), and the footer closes it. -->
     <sb-page>
-      <div page-primary class="research-body">
+    <sb-split-host page-primary class="research-split" pageKey="research" [selection]="selection"
+                   [heading]="store.selected()?.id ?? ''">
+      <div split-list class="research-body">
     <sb-async
       [loading]="async().loading"
       [error]="async().error"
@@ -127,6 +132,7 @@ const fixed = (value: number | null, digits: number): string | null =>
           [columns]="ledgerColumns()"
           [visible]="ledgerVisible"
           [rowKey]="ledgerKey"
+          [selection]="selection"
           [sort]="store.sort()"
           [pagination]="store.pageSpec()"
           [showPerPage]="true"
@@ -146,38 +152,40 @@ const fixed = (value: number | null, digits: number): string | null =>
 
     <p class="disclaimer">{{ disclaimer }}</p>
       </div>
-
-    <sb-drawer [open]="store.selected() !== null" [heading]="store.selected()?.id ?? ''"
-               (closed)="store.select(null)">
-      @if (store.selected(); as row) {
-        <dl class="detail">
-          <dt>Date</dt><dd>{{ row.date }}</dd>
-          <dt>Hypothesis</dt><dd>{{ row.hypothesis }}</dd>
-          <dt>Instrument</dt><dd>{{ row.instrument }}</dd>
-          <dt>Verdict</dt><dd><sb-chip [label]="row.verdict" [tone]="verdictTone(row.verdict)" /></dd>
-          <dt>N</dt><dd class="num">{{ row.n ?? '—' }}</dd>
-          <dt>ExpR</dt><dd class="num">{{ figure(row.exp_r, 3) }}</dd>
-          <dt>p</dt><dd class="num">{{ figure(row.p, 4) }}</dd>
-          <dt>q</dt>
-          <dd>
-            <span class="num">{{ figure(row.q, 4) }}</span>
-            <span class="aside">
-              reported, never gating — BH over all {{ store.familySize() }} ledger rows with a
-              p-value, mixing instruments; filters do not change it
-            </span>
-          </dd>
-          <dt>Record</dt>
-          <dd>
-            <code class="record" [class.missing]="!row.record_exists">{{ row.record }}</code>
-            <button sb-button variant="link" type="button" (click)="copy(row.record)">
-              {{ copied() === row.record ? 'Copied' : 'Copy path' }}
-            </button>
-            @if (!row.record_exists) { <span class="aside">not in this deploy</span> }
-            <span class="aside">window and method: see record</span>
-          </dd>
-        </dl>
-      }
-    </sb-drawer>
+      <ng-template sbSplitDetail>
+        <sb-async shape="panel" [size]="{ rows: 9 }" [loading]="async().loading" [error]="async().error"
+                  [empty]="false" emptyReason="no-data-yet" emptyTitle="No ledger" (retry)="store.load()">
+          @if (store.selected(); as row) {
+            <dl class="detail">
+              <dt>Date</dt><dd>{{ row.date }}</dd>
+              <dt>Hypothesis</dt><dd>{{ row.hypothesis }}</dd>
+              <dt>Instrument</dt><dd>{{ row.instrument }}</dd>
+              <dt>Verdict</dt><dd><sb-chip [label]="row.verdict" [tone]="verdictTone(row.verdict)" /></dd>
+              <dt>N</dt><dd class="num">{{ row.n ?? '—' }}</dd>
+              <dt>ExpR</dt><dd class="num">{{ figure(row.exp_r, 3) }}</dd>
+              <dt>p</dt><dd class="num">{{ figure(row.p, 4) }}</dd>
+              <dt>q</dt>
+              <dd>
+                <span class="num">{{ figure(row.q, 4) }}</span>
+                <span class="aside">
+                  reported, never gating — BH over all {{ store.familySize() }} ledger rows with a
+                  p-value, mixing instruments; filters do not change it
+                </span>
+              </dd>
+              <dt>Record</dt>
+              <dd>
+                <code class="record" [class.missing]="!row.record_exists">{{ row.record }}</code>
+                <button sb-button variant="link" type="button" (click)="copy(row.record)">
+                  {{ copied() === row.record ? 'Copied' : 'Copy path' }}
+                </button>
+                @if (!row.record_exists) { <span class="aside">not in this deploy</span> }
+                <span class="aside">window and method: see record</span>
+              </dd>
+            </dl>
+          }
+        </sb-async>
+      </ng-template>
+    </sb-split-host>
 
     <ng-template #tierCell let-row>
       <span class="tier">
@@ -203,7 +211,11 @@ export class Research {
   private readonly router = inject(Router);
 
   protected readonly disclaimer = DISCLAIMER;
-  protected readonly copied = signal<string | null>(null);
+  /** The record path just copied; forgotten when another row opens. */
+  protected readonly copied = linkedSignal<string | null, string | null>({
+    source: () => this.store.selectedId(),
+    computation: () => null,
+  });
 
   protected readonly async = computed(() =>
     asyncInputs(this.store, { isEmpty: (data) => data.ledger.rows.length === 0 }),
@@ -262,6 +274,20 @@ export class Research {
 
   protected readonly strategyKey = (row: StrategyRow): string => row.strategy;
   protected readonly ledgerKey = (row: LedgerRow): string => row.id;
+
+  /** The ledger row open in sb-split-host, over the visible page's ids. The store owns it. */
+  protected readonly selection = new SelectionModel(computed(() => this.store.visible().map(this.ledgerKey)));
+  private readonly rowFromStore = effect(() => {
+    const id = this.store.selectedId();
+    untracked(() => (id === null ? this.selection.clear() : this.selection.select(id)));
+  });
+  /** ‹ ›, ✕ and Esc in the host write back; the store is read untracked. */
+  private readonly rowToStore = effect(() => {
+    const id = this.selection.selected();
+    untracked(() => {
+      if (id !== this.store.selectedId()) this.store.select(id);
+    });
+  });
 
   protected isOn(verdict: string): boolean {
     return this.store.filters().verdicts.includes(verdict);

@@ -141,3 +141,12 @@ sb-panel {
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
   gap: var(--space-14);
 }
+
+/* The standalone divider needs a row to stretch in, and room for its overlap. */
+.split-demo {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-24);
+  min-height: var(--control-h);
+  align-items: center;
+}

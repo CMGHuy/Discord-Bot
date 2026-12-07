@@ -459,6 +459,7 @@ export function tradeCrumb(ticker: string | null, id: string | null): string {
       <sb-confirm-dialog
         [open]="pending() !== null"
         [title]="confirmTitle()"
+        [requireHold]="true"
         [consequence]="confirmConsequence()"
         [confirmLabel]="confirmLabel()"
         [working]="working()"

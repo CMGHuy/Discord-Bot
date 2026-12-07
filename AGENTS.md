@@ -47,6 +47,8 @@ on the dev laptop. Cron runs read-only checks; suite runs, commits and close-out
 ## No paid usage
 
 Commit in several scoped commits, never one big one.
+**Every commit on this repo has author and committer `caominhgiahuy@gmail.com`**
+(`docs/claude/working-conventions.md` § Commit identity).
 Never propose, offer or start anything billed beyond the subscription (API keys,
 `/code-review ultra`, `claude plugin eval`, skill `evals/` suites, paid services)
 unless the partner asks by name. Detail:

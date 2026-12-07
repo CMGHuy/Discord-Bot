@@ -7,11 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture } from '@angular/core/testing';
 
 import { Viewport } from './breakpoints';
-import { ControlRow, Drawer, Panel, Tab, TabBar } from './layout';
+import { ControlRow, Drawer, DrawerStepper, Panel, Tab, TabBar, isStepKeyTarget } from './layout';
 import { Field } from './field';
 import { ViewportService } from './breakpoints';
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
 import { provideMotion } from './motion/motion.service';
+import { OverlayStateService } from './overlay-state';
 import { allStyleSources, stripComments } from './testing/all-sources';
 import { componentCss, ruleBody } from './testing/component-css';
 import { styleRules } from './testing/style-rules';
@@ -680,7 +681,7 @@ describe('sb-drawer swipe down to close (phone sheet)', () => {
     const fixture = TestBed.createComponent(DrawerSlotHost);
     fixture.detectChanges();
     const dialog = (fixture.nativeElement as HTMLElement).querySelector('dialog')!;
-    return { dialog, body: dialog.querySelector<HTMLElement>('.body')! };
+    return { fixture, dialog, body: dialog.querySelector<HTMLElement>('.body')! };
   }
   const touch = (type: string, y: number, target: Element) => {
     const event = new Event(type, { bubbles: true });
@@ -715,6 +716,40 @@ describe('sb-drawer swipe down to close (phone sheet)', () => {
     touch('touchstart', 100, body); touch('touchmove', 300, body); touch('touchend', 300, body);
     expect(dialog.open).toBe(true);
     expect(dialog.style.transform).toBe('');
+  });
+
+  it('flags the sheet drag for the toast host while the finger pulls', () => {
+    const { body } = setup(true);
+    const state = TestBed.inject(OverlayStateService);
+    touch('touchstart', 100, body); touch('touchmove', 130, body);
+    expect(state.sheetDragging()).toBe(true);
+    touch('touchend', 130, body);
+    expect(state.sheetDragging()).toBe(false);
+  });
+
+  it('drops the flag when the sheet is destroyed mid-drag', () => {
+    const { fixture, body } = setup(true);
+    const state = TestBed.inject(OverlayStateService);
+    touch('touchstart', 100, body); touch('touchmove', 130, body);
+    expect(state.sheetDragging()).toBe(true);
+    fixture.destroy();
+    expect(state.sheetDragging()).toBe(false);
+  });
+
+  it('drops the flag when the drag turns into reading the body', () => {
+    const { body } = setup(true);
+    const state = TestBed.inject(OverlayStateService);
+    touch('touchstart', 100, body); touch('touchmove', 130, body);
+    expect(state.sheetDragging()).toBe(true);
+    body.scrollTop = 50;
+    touch('touchmove', 150, body);
+    expect(state.sheetDragging()).toBe(false);
+  });
+
+  it('never flags a drag off the phone', () => {
+    const { body } = setup(false);
+    touch('touchstart', 100, body); touch('touchmove', 300, body);
+    expect(TestBed.inject(OverlayStateService).sheetDragging()).toBe(false);
   });
 });
 
@@ -884,9 +919,243 @@ describe('v252 §2.1: panel chrome — header divider, nested corners, phone pan
       'app/ui/data-table/data-table left=0',
       'app/ui/data-table/data-table top=0',
       'app/ui/matrix left=0',
+      'app/ui/split-host top=var(--topbar-h)',
       'app/workspaces/analytics/tabs/runner-endings left=0',
       'app/workspaces/guide/guide top=var(--space-14)',
       'app/workspaces/system/settings-tab bottom=0',
     ]);
+  });
+});
+
+describe('isStepKeyTarget on a menu (v254 final review)', () => {
+  it('leaves arrows to a focused menu item', () => {
+    const item = document.createElement('button');
+    item.setAttribute('role', 'menuitem');
+    expect(isStepKeyTarget(item)).toBe(true);
+  });
+});
+
+describe('isStepKeyTarget (spec v254 §1.2, index Handoff 12)', () => {
+  let root: HTMLElement;
+  const make = (html: string) => {
+    root = document.createElement('dialog');
+    root.innerHTML = html;
+    document.body.append(root);
+    return (selector: string) => root.querySelector(selector)!;
+  };
+  afterEach(() => root?.remove());
+
+  it('is false for nothing, the document and plain content', () => {
+    const at = make('<p class="p">Body</p>');
+    expect([isStepKeyTarget(null), isStepKeyTarget(document), isStepKeyTarget(at('.p'))]).toEqual([false, false, false]);
+  });
+
+  it('is true for fields, editables and arrow-owning widgets, inner nodes included', () => {
+    const at = make(`
+      <input class="field" /><textarea class="area"></textarea><select class="pick"><option>1</option></select>
+      <div class="editable" contenteditable="true"><b class="inner">x</b></div>
+      <div role="tablist"><button role="tab" class="tab">A</button></div>
+      <div role="slider" class="slider" tabindex="0"></div>
+      <div role="radio" class="radio"></div><div role="option" class="option"></div>
+      <div role="gridcell" class="gridcell"></div><div role="separator" class="separator"></div>`);
+    for (const selector of [
+      '.field', '.area', '.pick', '.editable', '.inner', '.tab', '.slider', '.radio', '.option', '.gridcell', '.separator',
+    ]) {
+      expect(isStepKeyTarget(at(selector)), selector).toBe(true);
+    }
+  });
+
+  it('is false inside a contenteditable="false" island', () => {
+    const at = make('<div contenteditable="false"><span class="s">x</span></div>');
+    expect(isStepKeyTarget(at('.s'))).toBe(false);
+  });
+
+  it('is true inside a sideways scroller that overflows, false when it fits', () => {
+    const at = make('<div class="scroller" style="overflow-x: auto"><span class="cell">wide</span></div>');
+    const scroller = at('.scroller');
+    Object.defineProperty(scroller, 'clientWidth', { configurable: true, value: 300 });
+    Object.defineProperty(scroller, 'scrollWidth', { configurable: true, value: 900 });
+    expect(isStepKeyTarget(at('.cell'))).toBe(true);
+    Object.defineProperty(scroller, 'scrollWidth', { configurable: true, value: 300 });
+    expect(isStepKeyTarget(at('.cell'))).toBe(false);
+  });
+
+  it('counts an overflow-x: scroll element that overflows too', () => {
+    const at = make('<div class="scroller" style="overflow-x: scroll"><span class="cell">wide</span></div>');
+    Object.defineProperty(at('.scroller'), 'clientWidth', { value: 300 });
+    Object.defineProperty(at('.scroller'), 'scrollWidth', { value: 900 });
+    expect(isStepKeyTarget(at('.cell'))).toBe(true);
+  });
+
+  it('stops at the dialog: a scroller outside it does not count', () => {
+    const outer = document.createElement('div');
+    outer.style.overflowX = 'auto';
+    Object.defineProperty(outer, 'clientWidth', { value: 300 });
+    Object.defineProperty(outer, 'scrollWidth', { value: 900 });
+    const at = make('<p class="p">Body</p>');
+    outer.append(root);
+    document.body.append(outer);
+    expect(isStepKeyTarget(at('.p'))).toBe(false);
+    outer.remove();
+  });
+});
+
+describe('sb-drawer overlay shape (v254 §3)', () => {
+  const DRAWER = componentCss('app/ui/layout.ts', 'sb-drawer');
+  /** A top-level rule's body (column 0 in Sass's expanded output), never one nested in @media. */
+  const topLevel = (selector: string) => {
+    const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return DRAWER.match(new RegExp(`^${esc} \\{([^}]*)\\}`, 'm'))?.[1].replace(/\s+/g, ' ').trim() ?? '';
+  };
+
+  it('rounds the side drawer on its open (left) edge only, from 640px', () => {
+    expect(topLevel('.drawer.elev-overlay')).toBe(
+      'border-radius: var(--panel-radius) 0 0 var(--panel-radius); border-width: 0 0 0 1px;',
+    );
+  });
+
+  it('keeps the phone sheet rounded on its open (top) edge', () => {
+    expect(DRAWER.replace(/\s+/g, ' ')).toContain(
+      '.drawer.elev-overlay { border-radius: var(--panel-radius) var(--panel-radius) 0 0; border-width: 1px 0 0; }',
+    );
+  });
+});
+
+@Component({
+  imports: [Drawer],
+  template: `
+    <sb-drawer [open]="true" heading="AAPL" [stepper]="stepper()" (prev)="onPrev()" (next)="onNext()">
+      <span drawer-header class="mark">Paper trade</span>
+      <input class="field" />
+      <p class="content">Body</p>
+    </sb-drawer>
+  `,
+})
+class StepperHost {
+  readonly stepper = signal<DrawerStepper | null>({ hasPrev: true, hasNext: true });
+  prevs = 0;
+  nexts = 0;
+  onPrev(): void { this.prevs += 1; }
+  onNext(): void { this.nexts += 1; }
+}
+
+describe('sb-drawer stepper (spec v254 §1.1)', () => {
+  let fixture: ComponentFixture<StepperHost>;
+  const q = <T extends Element>(selector: string) => (fixture.nativeElement as HTMLElement).querySelector<T>(selector);
+  const key = (selector: string, k: string, init: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init });
+    q(selector)!.dispatchEvent(event);
+    return event;
+  };
+  const counts = () => [fixture.componentInstance.prevs, fixture.componentInstance.nexts];
+
+  beforeEach(() => {
+    installDialogPolyfill();
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion(false)] });
+    fixture = TestBed.createComponent(StepperHost);
+    fixture.detectChanges();
+  });
+
+  it('draws ‹ › between the header slot and Close, named Previous and Next', () => {
+    const header = q('sb-drawer header')!;
+    const order = [...header.children].map((child) => child.className.split(' ')[0] || child.tagName.toLowerCase());
+    expect(order).toEqual(['h2', 'mark', 'stepper', 'close']);
+    expect(q('button.step-prev')!.getAttribute('aria-label')).toBe('Previous');
+    expect(q('button.step-next')!.getAttribute('aria-label')).toBe('Next');
+    expect(q('button.step-prev')!.getAttribute('type')).toBe('button');
+    expect(q('button.step-prev sb-icon')).not.toBeNull();
+  });
+
+  it('emits prev and next on click and disables a missing direction', () => {
+    q<HTMLButtonElement>('button.step-prev')!.click();
+    q<HTMLButtonElement>('button.step-next')!.click();
+    expect(counts()).toEqual([1, 1]);
+    fixture.componentInstance.stepper.set({ hasPrev: false, hasNext: true });
+    fixture.detectChanges();
+    expect(q<HTMLButtonElement>('button.step-prev')!.disabled).toBe(true);
+    expect(q<HTMLButtonElement>('button.step-next')!.disabled).toBe(false);
+  });
+
+  it('renders no stepper and steps nothing without the input', () => {
+    fixture.componentInstance.stepper.set(null);
+    fixture.detectChanges();
+    expect(q('sb-drawer .stepper')).toBeNull();
+    expect(key('.content', 'ArrowRight').defaultPrevented).toBe(false);
+    expect(counts()).toEqual([0, 0]);
+  });
+
+  it('steps on ← and → from the drawer body and owns the key', () => {
+    expect(key('.content', 'ArrowLeft').defaultPrevented).toBe(true);
+    expect(key('.content', 'ArrowRight').defaultPrevented).toBe(true);
+    expect(counts()).toEqual([1, 1]);
+  });
+
+  it('leaves the key alone at an end, with a modifier held, or for other keys', () => {
+    fixture.componentInstance.stepper.set({ hasPrev: false, hasNext: true });
+    fixture.detectChanges();
+    expect(key('.content', 'ArrowLeft').defaultPrevented).toBe(false);
+    for (const mod of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) key('.content', 'ArrowRight', { [mod]: true });
+    key('.content', 'ArrowDown');
+    expect(counts()).toEqual([0, 0]);
+  });
+
+  it.each([
+    ['step-next', 'step-prev', { hasPrev: true, hasNext: false }, 'ArrowLeft', [1, 1]],
+    ['step-prev', 'step-next', { hasPrev: false, hasNext: true }, 'ArrowRight', [1, 1]],
+  ] as const)('moves focus off %s when it reaches its end, so the opposite arrow still steps', (used, other, end, arrow, expected) => {
+    const button = q<HTMLButtonElement>(`button.${used}`)!;
+    button.focus();
+    button.click();
+    fixture.componentInstance.stepper.set(end);
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(q(`button.${other}`));
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: arrow, bubbles: true, cancelable: true }));
+    expect(counts()).toEqual(expected);
+  });
+
+  it('falls back to Close when both directions run out under the focused button', () => {
+    q<HTMLButtonElement>('button.step-next')!.focus();
+    fixture.componentInstance.stepper.set({ hasPrev: false, hasNext: false });
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(q('sb-drawer button.close'));
+  });
+
+  it('leaves focus where it is when the focused element is not a disabled step', () => {
+    q<HTMLInputElement>('.field')!.focus();
+    fixture.componentInstance.stepper.set({ hasPrev: false, hasNext: false });
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(q('.field'));
+  });
+
+  it('ignores arrow keys from a form field (isStepKeyTarget)', () => {
+    expect(key('.field', 'ArrowLeft').defaultPrevented).toBe(false);
+    expect(key('.field', 'ArrowRight').defaultPrevented).toBe(false);
+    expect(counts()).toEqual([0, 0]);
+  });
+});
+
+describe('sb-drawer stepper and grab handle styles (spec v254 §1.1, Tests)', () => {
+  const css = () => componentCss('app/ui/layout.ts', 'sb-drawer').replace(/\s+/g, ' ');
+
+  it('sizes ‹ › like Close: 44px on touch through --control-h', () => {
+    expect(css()).toMatch(/\.step \{[^}]*min-width: var\(--control-h\);[^}]*min-height: var\(--control-h\)/);
+    expect(css()).toMatch(/\.stepper \{[^}]*margin-left: auto/);
+    expect(css()).toMatch(/\.stepper ~ \.close \{[^}]*margin-left: 0/);
+  });
+
+  it('gives the phone sheet a 44px grab area around the 4px handle', () => {
+    expect(css()).toMatch(/\.grab \{[^}]*display: none/);
+    const phone = css().split('@media (max-width: 639px)').slice(1).join(' ');
+    expect(phone).toMatch(/\.grab \{[^}]*display: flex;[^}]*min-height: var\(--hit-min\)/);
+  });
+
+  it('keeps the handle inside the grab area', () => {
+    installDialogPolyfill();
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion(false)] });
+    const fixture = TestBed.createComponent(DrawerSlotHost);
+    fixture.detectChanges();
+    const grab = (fixture.nativeElement as HTMLElement).querySelector('sb-drawer .grab')!;
+    expect(grab.getAttribute('aria-hidden')).toBe('true');
+    expect(grab.querySelector(':scope > .drag-handle')).not.toBeNull();
   });
 });

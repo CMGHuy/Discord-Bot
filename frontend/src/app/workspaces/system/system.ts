@@ -158,6 +158,7 @@ export function clearLogConsequence(path: string | null | undefined, source: Log
       <sb-confirm-dialog
         [open]="asking() === 'restart'"
         title="Restart the bot"
+        [requireHold]="true"
         consequence="The bot container will stop and start again. Any scan in progress is abandoned, and alerts are not delivered until it is back."
         confirmLabel="Restart"
         dangerVariant="danger-quiet"
@@ -168,15 +169,18 @@ export function clearLogConsequence(path: string | null | undefined, source: Log
       <sb-confirm-dialog
         [open]="asking() === 'clear-log'"
         title="Clear the log"
+        [requireHold]="true"
         [consequence]="clearConsequence()"
         confirmLabel="Clear"
         dangerVariant="danger-quiet"
         (confirmed)="confirm('clear-log')"
         (cancelled)="asking.set(null)"
       />
+      <!-- v254 §2: no hold -- a navigation guard; nothing saved is lost (partner, 2026-11-27) -->
       <sb-confirm-dialog
         [open]="asking() === 'discard'"
         title="Discard unsaved settings?"
+        [requireHold]="false"
         consequence="Every unsaved setting change in this form will be lost."
         confirmLabel="Discard changes"
         dangerVariant="danger-quiet"

@@ -36,6 +36,7 @@ import { PageMemoryService } from '../../routing/page-memory.service';
 import { fxMissingText } from '../analytics/scope-bar';
 import { PAPER_CAPTION } from './day/day-copy';
 import { By } from '@angular/platform-browser';
+import { Async } from '../../ui/async';
 import { RouteTitleService } from '../../routing/route-title.service';
 import { PERFORMANCE_CAVEAT, StatTile } from '../../ui/stat-tile';
 
@@ -491,6 +492,88 @@ describe('Calendar day drawer', () => {
 
     expect(fixture.componentInstance.store.selectedDay()).toBeNull();
     expect(el(fixture).querySelector('.day-row')).toBeNull();
+  });
+
+  it('steps to the next trading day with ‹ › and fetches it (v254 §1.1)', async () => {
+    const fixture = seed();
+    await openDay(fixture, [TRADE]);
+    el(fixture).querySelector<HTMLButtonElement>('sb-split-host.calendar-split sb-drawer .step-next')!.click();
+    TestBed.tick();
+    expect(fixture.componentInstance.store.selectedDay()).toBe('2026-08-04');
+    const req = TestBed.inject(HttpTestingController).expectOne((r) => r.url === '/api/v1/calendar/pnl/day');
+    expect(req.request.params.get('date')).toBe('2026-08-04');
+  });
+
+  it('shows the shaped skeleton while the day loads, not a Loading line (v254 §1.4)', () => {
+    const fixture = seed();
+    fixture.componentInstance.store.selectDay('2026-08-03');
+    TestBed.tick();
+    const async = fixture.debugElement.query(By.css('sb-split-host.calendar-split sb-drawer sb-async'));
+    expect((async.componentInstance as Async).loading()).toBe(true);
+    expect(el(fixture).textContent).not.toContain('Loading...');
+    TestBed.inject(HttpTestingController).expectOne((r) => r.url === '/api/v1/calendar/pnl/day');
+  });
+
+  it('clears the store day when the host closes (v254 §1.1)', async () => {
+    const fixture = seed();
+    await openDay(fixture, [TRADE]);
+    el(fixture).querySelector<HTMLButtonElement>('sb-split-host.calendar-split sb-drawer .close')!.click();
+    TestBed.tick();
+    expect(fixture.componentInstance.store.selectedDay()).toBeNull();
+  });
+
+  it('drops a late answer for a day already stepped away from (v254 §1.1)', () => {
+    const fixture = seed();
+    const store = fixture.componentInstance.store;
+    const backend = TestBed.inject(HttpTestingController);
+    const day = (date: string) => backend.expectOne((r) => r.url === '/api/v1/calendar/pnl/day' && r.params.get('date') === date);
+    store.selectDay('2026-08-03');
+    const first = day('2026-08-03');
+    store.selectDay('2026-08-04');
+    const second = day('2026-08-04');
+    first.flush({ date: '2026-08-03', trades: [TRADE] });
+    expect(store.dayDetail()).toBeNull();
+    expect(store.dayLoading()).toBe(true);
+    second.flush({ date: '2026-08-04', trades: [] });
+    expect(store.dayDetail()!.date).toBe('2026-08-04');
+    expect(store.dayLoading()).toBe(false);
+  });
+
+  it('ignores a late failure for a day already stepped away from', () => {
+    const fixture = seed();
+    const store = fixture.componentInstance.store;
+    const backend = TestBed.inject(HttpTestingController);
+    const day = (date: string) => backend.expectOne((r) => r.url === '/api/v1/calendar/pnl/day' && r.params.get('date') === date);
+    store.selectDay('2026-08-03');
+    const first = day('2026-08-03');
+    store.selectDay('2026-08-04');
+    day('2026-08-04');
+    first.flush('gone', { status: 404, statusText: 'Not Found' });
+    expect(store.dayTrades()).toBeNull();
+    expect(store.dayLoading()).toBe(true);
+  });
+
+  it('ignores a day that fails after the detail was closed', () => {
+    const fixture = seed();
+    const store = fixture.componentInstance.store;
+    const backend = TestBed.inject(HttpTestingController);
+    store.selectDay('2026-08-03');
+    const request = backend.expectOne((r) => r.url === '/api/v1/calendar/pnl/day');
+    store.closeDay();
+    request.flush('gone', { status: 404, statusText: 'Not Found' });
+    expect(store.dayTrades()).toBeNull();
+  });
+
+  it('ignores a day that answers after the detail was closed', () => {
+    const fixture = seed();
+    const store = fixture.componentInstance.store;
+    const backend = TestBed.inject(HttpTestingController);
+    store.selectDay('2026-08-03');
+    const request = backend.expectOne((r) => r.url === '/api/v1/calendar/pnl/day');
+    store.closeDay();
+    request.flush({ date: '2026-08-03', trades: [TRADE] });
+    expect(store.dayDetail()).toBeNull();
+    expect(store.dayTrades()).toBeNull();
   });
 
   it('offers the full day page, carrying the active filters', async () => {
@@ -1092,7 +1175,7 @@ describe('Calendar on sb-page (v195 Phase 4, §5.2)', () => {
     const strip = el(fixture).querySelector('sb-page [page-kpis] sb-stat-strip.totals')!;
     expect(strip.querySelectorAll('sb-stat-tile')).toHaveLength(8);
     const primary = el(fixture).querySelector('sb-page [page-primary]')!;
-    expect(primary.tagName.toLowerCase()).toBe('sb-async');
+    expect(primary.tagName.toLowerCase()).toBe('sb-split-host');
     expect(primary.querySelector('sb-panel.calendar-panel')).not.toBeNull();
     expect(primary.querySelector('.totals')).toBeNull();
   });
@@ -1122,7 +1205,7 @@ describe('Calendar on sb-page (v195 Phase 4, §5.2)', () => {
     expect(el(fixture).querySelector('[page-kpis] .totals')).not.toBeNull();
   });
 
-  it('keeps both weekday tables in the one secondary slot, the drawer in the default slot', async () => {
+  it('keeps both weekday tables in the one secondary slot, the day detail in the split host', async () => {
     const fixture = seed();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -1132,7 +1215,7 @@ describe('Calendar on sb-page (v195 Phase 4, §5.2)', () => {
     expect(secondary[0].querySelectorAll('.weekday-panel')).toHaveLength(2);
     expect(secondary[0].querySelectorAll('.weekday-panel:not(.month-weekday-panel) .dow-row'))
       .toHaveLength(RESPONSE.day_of_week.length);
-    expect(el(fixture).querySelector('sb-page > sb-drawer')).not.toBeNull();
+    expect(el(fixture).querySelector('sb-page sb-split-host.calendar-split sb-drawer')).not.toBeNull();
   });
 
   it('adds a second weekday table for the month on show, beside the all-history one', async () => {

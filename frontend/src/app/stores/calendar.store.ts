@@ -166,7 +166,12 @@ export const CalendarStore = signalStore(
     };
   }),
   withMethods((store, api = inject(ApiClient), preferences = inject(PreferencesStore), router = inject(Router)) => {
+    let dayIssued = 0;
     const fetchDay = (date: string): void => {
+      // ‹ › can leave a day before it answers: only the newest request, for
+      // the day still open, may write.
+      const stamp = ++dayIssued;
+      const current = (): boolean => stamp === dayIssued && store.selectedDay() === date;
       patchState(store, { dayLoading: true });
       api
         .calendarPnlDay({
@@ -175,11 +180,14 @@ export const CalendarStore = signalStore(
           horizon: store.horizon() || undefined,
         })
         .subscribe({
-          next: (body) =>
-            patchState(store, { dayDetail: body, dayTrades: body.trades, dayLoading: false }),
+          next: (body) => {
+            if (current()) patchState(store, { dayDetail: body, dayTrades: body.trades, dayLoading: false });
+          },
           // A 404 means the day holds nothing under this filter. That is an
           // empty drawer, not an error banner over the whole workspace.
-          error: () => patchState(store, { dayDetail: null, dayTrades: [], dayLoading: false }),
+          error: () => {
+            if (current()) patchState(store, { dayDetail: null, dayTrades: [], dayLoading: false });
+          },
         });
     };
 

@@ -43,6 +43,7 @@ const REQUIRED = [
   '--border-strong',
   '--control-border',
   '--scrim',
+  '--scrim-blur',
 
   '--text',
   '--text-secondary',
@@ -252,6 +253,7 @@ const NOT_CONTROL_ROWS = new Set([
   // Text and figures. Baseline or centre on running text is correct.
   'head', 'meta', 'cell', 'count', 'figures', 'tags',
   'jobhead', // a chip beside a timestamp
+  'split-demo', // v254: the gallery's split-divider specimen -- two text spans around a divider, not a control row
   'icon-set', // v241: the gallery's icon specimens in a wrapping row -- drawings, not controls
   'leg', // v194 B3: a "Leg N of M" label beside its info glyph -- text, not controls
   'guide-bar', // v236: the Guide's phone picker / tablet Contents button -- one control alone in its row, nothing to bottom-align
@@ -352,6 +354,7 @@ describe('v195 §1.1: the Graphite palette', () => {
     ['--surface-raised', '--graphite-850', '#1c2128'],
     ['--surface-overlay', '--graphite-800', '#1f242b'],
     ['--overlay-dim', '--graphite-950-a72', 'rgba(13, 15, 18, 0.72)'],
+    ['--scrim-blur', '--graphite-950-a45', 'rgba(13, 15, 18, 0.45)'],
     ['--border', '--graphite-750', '#23272e'],
     ['--border-strong', '--graphite-700', '#2d333b'],
     ['--text', '--grey-100', '#e6e8eb'],
@@ -422,6 +425,7 @@ describe('v240: the Navy block (doctena night)', () => {
     ['--surface-raised', '--doctena-850', '#032a42'],
     ['--surface-overlay', '--doctena-800', '#073652'],
     ['--overlay-dim', '--doctena-950-a72', 'rgba(0, 19, 31, 0.72)'],
+    ['--scrim-blur', '--doctena-950-a45', 'rgba(0, 19, 31, 0.45)'],
     ['--border', '--doctena-750', '#0d3d59'],
     ['--border-strong', '--doctena-700', '#1d5373'],
     ['--text', '--doctena-50', '#fafdff'],
@@ -528,7 +532,8 @@ describe('v240: the Navy block (doctena night)', () => {
     expect(header).toContain('v225');
     expect(header).toContain('v240');
     expect(header).toContain('--control-border');
-    expect(header).toMatch(/twenty tokens/i);
+    expect(header).toMatch(/twenty-one tokens/i);
+    expect(header).toContain('--scrim-blur');
     expect(header).toMatch(/no light theme/i);
   });
 });

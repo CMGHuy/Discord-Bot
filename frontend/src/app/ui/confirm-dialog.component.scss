@@ -1,3 +1,5 @@
+@use 'sb' as *;
+
 /* v89: a closed dialog is display:none, but this host element is not,
    so in a grid parent it became a zero-height item that added a second gap. */
 :host {
@@ -10,6 +12,16 @@ dialog {
 }
 dialog::backdrop {
   background: var(--scrim);
+  // v254 §3 (D6): the lighter dim goes with the blur _motion.scss adds under
+  // the same two conditions; reduced transparency keeps the plain dim.
+  @include fine-pointer {
+    @include supports-backdrop-blur {
+      background: var(--scrim-blur);
+    }
+  }
+  @include reduced-transparency {
+    background: var(--scrim);
+  }
 }
 
 /* Structural only -- exists so sbFocusTrap has one element to own, not
@@ -43,3 +55,40 @@ h2 {
   justify-content: flex-end;
   margin-top: var(--space-20);
 }
+
+// v254 §2: both buttons reach 44px on touch -- sb-button's min-height is
+// --control-h (44px there); the width needs the same floor.
+.actions button { min-width: var(--hit-min); }
+
+// The armed announcement is spoken, not shown: the button already says it.
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+// v254 §2: the hold. The fill grows left to right over --dur-draw (1200ms
+// = HOLD_MS) while pressed and empties at once on release -- no transition
+// outside .holding. Reduced motion never renders it (a TS-stepped label
+// replaces it), so no second reduced-motion block exists.
+.confirm[data-hold] {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.hold-fill {
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  opacity: 0.22;
+  transform: scaleX(var(--hold, 0));
+  transform-origin: left center;
+  pointer-events: none;
+}
+.holding .hold-fill { @include transition-list(transform var(--dur-draw) linear); }
+.hold-step { margin-left: var(--space-6); font-variant-numeric: tabular-nums; }

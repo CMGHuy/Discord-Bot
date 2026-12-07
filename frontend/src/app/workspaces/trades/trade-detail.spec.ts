@@ -11,7 +11,8 @@ import {
   provideZonelessChangeDetection,
   signal,
 } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -27,6 +28,7 @@ import { TradeDetailStore } from '../../stores/trade-detail.store';
 import { FakeLiveValues } from '../../testing/fake-live-values';
 import { LiveValuesStore } from '../../stores/live-values.store';
 import { ATTENTION_STORAGE } from '../../ui/attention/attention.service';
+import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
@@ -1199,6 +1201,10 @@ describe('tradeCrumb (v195 §3)', () => {
   });
 });
 
+const holdValues = (fixture: ComponentFixture<unknown>) =>
+  fixture.debugElement.queryAll(By.directive(ConfirmDialog))
+    .map((d) => (d.componentInstance as ConfirmDialog).requireHold());
+
 describe('TradeDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
   let backend: HttpTestingController;
   beforeEach(() => {
@@ -1234,6 +1240,11 @@ describe('TradeDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
     }
     return { fixture, el: fixture.nativeElement as HTMLElement };
   }
+
+  it('holds the close/delete confirm (v254 §2)', () => {
+    const { fixture } = mount();
+    expect(holdValues(fixture)).toEqual([true]);
+  });
 
   it('renders the route title as the one h1, from sb-page', () => {
     const { el } = mount();

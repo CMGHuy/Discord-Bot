@@ -1,19 +1,19 @@
 {
-  "generated_at": "2026-12-05 11:23:36 UTC",
+  "generated_at": "2026-12-07 09:25:33 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
     "bot"
   ],
   "current": {
-    "ui": "1.53.0",
-    "bot": "2.20.5"
+    "ui": "1.54.1",
+    "bot": "2.20.6"
   },
   "releases": [
     {
       "date": "2026-07-05",
       "last_seen": "2026-07-05",
-      "commit": "d2c7e4e1",
+      "commit": "78cc87e6",
       "subject": "First commit",
       "versions": {
         "ui": "1.0.1",
@@ -27,7 +27,7 @@
     {
       "date": "2026-07-07",
       "last_seen": "2026-07-07",
-      "commit": "e3b2b3e3",
+      "commit": "42304c07",
       "subject": "Update bot messages and add more emojs icons",
       "versions": {
         "ui": "1.0.3",
@@ -41,7 +41,7 @@
     {
       "date": "2026-07-07",
       "last_seen": "2026-07-07",
-      "commit": "e4e4424b",
+      "commit": "741c0166",
       "subject": "Enhance performance of making a trade plan",
       "versions": {
         "ui": "1.0.3",
@@ -54,7 +54,7 @@
     {
       "date": "2026-07-07",
       "last_seen": "2026-07-07",
-      "commit": "af6d5eba",
+      "commit": "31157be3",
       "subject": "Avoid duplicated trades",
       "versions": {
         "ui": "1.0.3",
@@ -67,7 +67,7 @@
     {
       "date": "2026-07-08",
       "last_seen": "2026-07-08",
-      "commit": "44792dd9",
+      "commit": "80d8340d",
       "subject": "Add more progress message for the bot and hard reload button in Logs page",
       "versions": {
         "ui": "1.0.4",
@@ -81,7 +81,7 @@
     {
       "date": "2026-07-08",
       "last_seen": "2026-07-08",
-      "commit": "3d00ff64",
+      "commit": "2da194e9",
       "subject": "Lower the tension a bit to find more trade",
       "versions": {
         "ui": "1.0.4",
@@ -94,7 +94,7 @@
     {
       "date": "2026-07-08",
       "last_seen": "2026-07-08",
-      "commit": "fd741b64",
+      "commit": "269e4501",
       "subject": "Lower the tension more",
       "versions": {
         "ui": "1.0.4",
@@ -107,7 +107,7 @@
     {
       "date": "2026-07-09",
       "last_seen": "2026-07-09",
-      "commit": "b9270a87",
+      "commit": "8b5cbbf6",
       "subject": "Fix Discord does not run scanning and add healthcheck message now",
       "versions": {
         "ui": "1.0.4",
@@ -120,7 +120,7 @@
     {
       "date": "2026-07-09",
       "last_seen": "2026-07-09",
-      "commit": "12b1ad5a",
+      "commit": "16bc2abb",
       "subject": "Lower the tension more",
       "versions": {
         "ui": "1.0.4",
@@ -133,7 +133,7 @@
     {
       "date": "2026-07-09",
       "last_seen": "2026-07-09",
-      "commit": "3f8fb647",
+      "commit": "db3fb4b5",
       "subject": "Simplify display and make more animation and beautiful",
       "versions": {
         "ui": "1.0.5",
@@ -147,7 +147,7 @@
     {
       "date": "2026-07-09",
       "last_seen": "2026-07-09",
-      "commit": "f5055012",
+      "commit": "d38ad7ce",
       "subject": "Also show trendline points and fib retracement 0 100% points",
       "versions": {
         "ui": "1.0.6",
@@ -161,7 +161,7 @@
     {
       "date": "2026-07-09",
       "last_seen": "2026-07-09",
-      "commit": "cad056fb",
+      "commit": "5e4bea91",
       "subject": "Silent healthcheck message",
       "versions": {
         "ui": "1.0.6",
@@ -174,7 +174,7 @@
     {
       "date": "2026-07-10",
       "last_seen": "2026-07-10",
-      "commit": "9059bed6",
+      "commit": "eafa2c33",
       "subject": "Add welcome and goodbye message",
       "versions": {
         "ui": "1.0.6",
@@ -187,7 +187,7 @@
     {
       "date": "2026-07-18",
       "last_seen": "2026-07-18",
-      "commit": "9b979be8",
+      "commit": "89017727",
       "subject": "docs: unified plan engine v2 \u00e2\u20ac\u201d final report (Task 110)",
       "versions": {
         "ui": "1.0.6",
@@ -200,7 +200,7 @@
     {
       "date": "2026-08-07",
       "last_seen": "2026-08-07",
-      "commit": "7a61431f",
+      "commit": "ba5edeb9",
       "subject": "chore: VERSION.json ui 1.0.6 -> 1.0.7",
       "versions": {
         "ui": "1.0.7",
@@ -213,7 +213,7 @@
     {
       "date": "2026-08-07",
       "last_seen": "2026-08-07",
-      "commit": "d80512f9",
+      "commit": "9218d581",
       "subject": "chore: VERSION.json bot 1.1.0 -> 1.1.1, stamp update time",
       "versions": {
         "ui": "1.0.7",
@@ -226,7 +226,7 @@
     {
       "date": "2026-08-07",
       "last_seen": "2026-08-07",
-      "commit": "0e63f9c2",
+      "commit": "f97ae20a",
       "subject": "chore: VERSION.json ui 1.0.7 -> 1.0.8, bot 1.1.1 -> 1.1.2",
       "versions": {
         "ui": "1.0.8",
@@ -240,7 +240,7 @@
     {
       "date": "2026-08-08",
       "last_seen": "2026-08-08",
-      "commit": "28aec49e",
+      "commit": "ae46ccb9",
       "subject": "refactor(admin): move dashboard JS and view-models out of the polled fragment",
       "versions": {
         "ui": "1.0.9",
@@ -253,7 +253,7 @@
     {
       "date": "2026-08-13",
       "last_seen": "2026-08-13",
-      "commit": "8ad637c2",
+      "commit": "0bc169aa",
       "subject": "release(ui): 1.1.0 -- Release A, the SPA becomes the default admin UI",
       "versions": {
         "ui": "1.1.0",
@@ -266,7 +266,7 @@
     {
       "date": "2026-08-14",
       "last_seen": "2026-08-14",
-      "commit": "1e5521b7",
+      "commit": "13d1e4b8",
       "subject": "release(ui): 1.2.0 -- the SPA refresh",
       "versions": {
         "ui": "1.2.0",
@@ -279,7 +279,7 @@
     {
       "date": "2026-08-14",
       "last_seen": "2026-08-14",
-      "commit": "511d586f",
+      "commit": "5cd0feee",
       "subject": "release(ui): 1.2.1 -- close plan v21",
       "versions": {
         "ui": "1.2.1",
@@ -292,7 +292,7 @@
     {
       "date": "2026-08-14",
       "last_seen": "2026-08-14",
-      "commit": "8bfd0507",
+      "commit": "363c02ce",
       "subject": "release(ui): 1.2.2 -- Release B, the Jinja UI is deleted",
       "versions": {
         "ui": "1.2.2",
@@ -305,7 +305,7 @@
     {
       "date": "2026-08-14",
       "last_seen": "2026-08-14",
-      "commit": "93100e2a",
+      "commit": "3433712a",
       "subject": "release(ui): 1.2.3 -- the version moves into the sidebar",
       "versions": {
         "ui": "1.2.3",
@@ -318,7 +318,7 @@
     {
       "date": "2026-08-15",
       "last_seen": "2026-08-15",
-      "commit": "49ac181f",
+      "commit": "0fd529bf",
       "subject": "release(ui): 1.2.4 -- control alignment and grouped settings",
       "versions": {
         "ui": "1.2.4",
@@ -331,7 +331,7 @@
     {
       "date": "2026-08-15",
       "last_seen": "2026-08-15",
-      "commit": "3c1c7429",
+      "commit": "c6ba42e3",
       "subject": "release(bot): 1.1.3 -- one stored trendline fit",
       "versions": {
         "ui": "1.2.4",
@@ -344,7 +344,7 @@
     {
       "date": "2026-08-15",
       "last_seen": "2026-08-15",
-      "commit": "273fb1a2",
+      "commit": "7603d8ca",
       "subject": "release(ui): 1.4.0 -- the annotated interactive trade chart",
       "versions": {
         "ui": "1.4.0",
@@ -357,7 +357,7 @@
     {
       "date": "2026-08-15",
       "last_seen": "2026-08-15",
-      "commit": "564edd24",
+      "commit": "e23a5a3d",
       "subject": "release(bot): 1.1.4 -- the v27 repo restructure",
       "versions": {
         "ui": "1.4.0",
@@ -370,7 +370,7 @@
     {
       "date": "2026-08-16",
       "last_seen": "2026-08-16",
-      "commit": "fa77d1db",
+      "commit": "b1a530d4",
       "subject": "release(ui): 1.5.0 -- the Versions timeline",
       "versions": {
         "ui": "1.5.0",
@@ -383,7 +383,7 @@
     {
       "date": "2026-08-16",
       "last_seen": "2026-08-16",
-      "commit": "1efc093f",
+      "commit": "527f1033",
       "subject": "release(ui): 1.5.1 -- dashboard grouping, versions shading, type scale, settings cleanup",
       "versions": {
         "ui": "1.5.1",
@@ -396,7 +396,7 @@
     {
       "date": "2026-08-16",
       "last_seen": "2026-08-16",
-      "commit": "3b676603",
+      "commit": "33a7db98",
       "subject": "release(ui): 1.6.0 -- the Analytics redesign",
       "versions": {
         "ui": "1.6.0",
@@ -409,7 +409,7 @@
     {
       "date": "2026-08-16",
       "last_seen": "2026-08-16",
-      "commit": "61a0dab5",
+      "commit": "49556d3d",
       "subject": "release(ui): 1.6.1 -- fix the Dashboard's three status panels showing the same trades",
       "versions": {
         "ui": "1.6.1",
@@ -422,7 +422,7 @@
     {
       "date": "2026-08-16",
       "last_seen": "2026-08-16",
-      "commit": "20e0132d",
+      "commit": "1bf82dd8",
       "subject": "release(ui): 1.6.2 -- watchlist earnings date, settings row fixes, dashboard polish",
       "versions": {
         "ui": "1.6.2",
@@ -435,7 +435,7 @@
     {
       "date": "2026-08-16",
       "last_seen": "2026-08-16",
-      "commit": "c79ca57a",
+      "commit": "cd386b02",
       "subject": "release(ui): 1.7.0 -- Watchlist Earnings calendar, column sorting, imminent-row pulse",
       "versions": {
         "ui": "1.7.0",
@@ -448,7 +448,7 @@
     {
       "date": "2026-08-16",
       "last_seen": "2026-08-16",
-      "commit": "f49c189a",
+      "commit": "b1075f31",
       "subject": "release(ui): 1.7.1 -- fix the Watchlist/Earnings 23s load",
       "versions": {
         "ui": "1.7.1",
@@ -461,7 +461,7 @@
     {
       "date": "2026-08-17",
       "last_seen": "2026-08-17",
-      "commit": "f36e10d0",
+      "commit": "4b8eb3cd",
       "subject": "release(bot): 1.2.0 -- structural target selection",
       "versions": {
         "ui": "1.7.1",
@@ -474,7 +474,7 @@
     {
       "date": "2026-08-17",
       "last_seen": "2026-08-17",
-      "commit": "5e5e6c86",
+      "commit": "390ef3e9",
       "subject": "chore(v32): bump bot 1.2.0->1.2.1, ui 1.7.1->1.7.2",
       "versions": {
         "ui": "1.7.2",
@@ -488,7 +488,7 @@
     {
       "date": "2026-08-18",
       "last_seen": "2026-08-18",
-      "commit": "767aa8aa",
+      "commit": "e53133f6",
       "subject": "release(ui): 1.7.3 -- Dashboard Closed trades table, group separator fix",
       "versions": {
         "ui": "1.7.3",
@@ -501,7 +501,7 @@
     {
       "date": "2026-08-18",
       "last_seen": "2026-08-18",
-      "commit": "04842fee",
+      "commit": "cfc16b32",
       "subject": "release(ui): 1.7.4 -- fix Closed table's Opened/Closed columns, real separator",
       "versions": {
         "ui": "1.7.4",
@@ -514,7 +514,7 @@
     {
       "date": "2026-08-18",
       "last_seen": "2026-08-18",
-      "commit": "c9a19b60",
+      "commit": "a88fba64",
       "subject": "release(ui): 1.7.5 -- Closed table missing multi-day trades, P&L amount",
       "versions": {
         "ui": "1.7.5",
@@ -527,7 +527,7 @@
     {
       "date": "2026-08-18",
       "last_seen": "2026-08-18",
-      "commit": "f58371a4",
+      "commit": "115c39a0",
       "subject": "release(ui): 1.7.6 -- Dashboard per-group columns, Hold, projected P&L/R",
       "versions": {
         "ui": "1.7.6",
@@ -540,7 +540,7 @@
     {
       "date": "2026-08-18",
       "last_seen": "2026-08-18",
-      "commit": "5e91d26d",
+      "commit": "e30c3a91",
       "subject": "release(ui): 1.7.7 -- lifecycle CLOSED count, reload jank, card spacing",
       "versions": {
         "ui": "1.7.7",
@@ -553,7 +553,7 @@
     {
       "date": "2026-08-18",
       "last_seen": "2026-08-18",
-      "commit": "cb3055f4",
+      "commit": "cb7ece13",
       "subject": "release(ui): 1.7.8 -- summary panel reorg, Direction into Confidence",
       "versions": {
         "ui": "1.7.8",
@@ -566,7 +566,7 @@
     {
       "date": "2026-08-18",
       "last_seen": "2026-08-18",
-      "commit": "67fddae3",
+      "commit": "a18a6fe8",
       "subject": "release(ui): 1.7.9 -- summary rows fill the row, equal height per row",
       "versions": {
         "ui": "1.7.9",
@@ -579,7 +579,7 @@
     {
       "date": "2026-08-18",
       "last_seen": "2026-08-18",
-      "commit": "d60839b8",
+      "commit": "1726c7fd",
       "subject": "release(ui): 1.7.10 -- inline lifecycle counts, plan-lifecycle flow diagram",
       "versions": {
         "ui": "1.7.10",
@@ -592,7 +592,7 @@
     {
       "date": "2026-08-18",
       "last_seen": "2026-08-18",
-      "commit": "ebe82806",
+      "commit": "2708a527",
       "subject": "release(ui): 1.7.11 -- diagram legend+centering, partial P&L sizing, colour",
       "versions": {
         "ui": "1.7.11",
@@ -605,7 +605,7 @@
     {
       "date": "2026-08-18",
       "last_seen": "2026-08-18",
-      "commit": "45e6209c",
+      "commit": "578e3d24",
       "subject": "release(ui): 1.7.12 -- diagram+legend same row/height, live expiry text",
       "versions": {
         "ui": "1.7.12",
@@ -618,7 +618,7 @@
     {
       "date": "2026-08-18",
       "last_seen": "2026-08-18",
-      "commit": "308627a3",
+      "commit": "1daeb51c",
       "subject": "release(ui): 1.7.13 -- Chart tab renders for real trades again",
       "versions": {
         "ui": "1.7.13",
@@ -631,7 +631,7 @@
     {
       "date": "2026-08-18",
       "last_seen": "2026-08-18",
-      "commit": "f60f49db",
+      "commit": "87dec9dd",
       "subject": "release(bot): 1.2.2 -- retire HTF_COUNTER_TREND_PENALTY and mtf_alignment quality-score input",
       "versions": {
         "ui": "1.7.2",
@@ -645,7 +645,7 @@
     {
       "date": "2026-08-18",
       "last_seen": "2026-08-18",
-      "commit": "446ac4d0",
+      "commit": "dac5da22",
       "subject": "Merge branch 'worktree-2026-08-16-v33-mtf-trend-alignment'",
       "versions": {
         "ui": "1.7.13",
@@ -658,7 +658,7 @@
     {
       "date": "2026-08-20",
       "last_seen": "2026-08-20",
-      "commit": "2b46d31a",
+      "commit": "bba25161",
       "subject": "release(bot): 1.3.0 -- RS gate ON, bearish setups must be relative laggards",
       "versions": {
         "ui": "1.7.13",
@@ -671,7 +671,7 @@
     {
       "date": "2026-08-20",
       "last_seen": "2026-08-20",
-      "commit": "bdabb43f",
+      "commit": "10992660",
       "subject": "feat(v35): judge AVWAP_LEVELS_ENABLED and set its default",
       "versions": {
         "ui": "1.7.13",
@@ -684,7 +684,7 @@
     {
       "date": "2026-08-20",
       "last_seen": "2026-08-20",
-      "commit": "49482003",
+      "commit": "b91a1b16",
       "subject": "release(ui): 1.8.0 -- versions strip newest-first axis + paired-version hover",
       "versions": {
         "ui": "1.8.0",
@@ -698,7 +698,7 @@
     {
       "date": "2026-08-20",
       "last_seen": "2026-08-20",
-      "commit": "6975d708",
+      "commit": "558fcd56",
       "subject": "Merge branch 'worktree-2026-08-16-v35-anchored-vwap'",
       "versions": {
         "ui": "1.8.0",
@@ -711,7 +711,7 @@
     {
       "date": "2026-08-20",
       "last_seen": "2026-08-20",
-      "commit": "3fe8af2e",
+      "commit": "dff23bf4",
       "subject": "release(bot): 1.3.2 -- runner stop starts at 2/3 of the TP1 move",
       "versions": {
         "ui": "1.8.0",
@@ -724,7 +724,7 @@
     {
       "date": "2026-08-22",
       "last_seen": "2026-08-22",
-      "commit": "886e96eb",
+      "commit": "e321d73a",
       "subject": "release(ui): 1.8.1 -- installable PWA with automatic update rollout",
       "versions": {
         "ui": "1.8.1",
@@ -737,7 +737,7 @@
     {
       "date": "2026-08-22",
       "last_seen": "2026-08-22",
-      "commit": "cb7a23db",
+      "commit": "90ddd23a",
       "subject": "chore(v41): bump bot patch version for the repo-cleanup fixes",
       "versions": {
         "ui": "1.8.1",
@@ -750,7 +750,7 @@
     {
       "date": "2026-08-23",
       "last_seen": "2026-08-23",
-      "commit": "18d3e3e8",
+      "commit": "bde262ab",
       "subject": "chore(v44): bot 1.4.0 -- opex-day caution",
       "versions": {
         "ui": "1.8.1",
@@ -763,7 +763,7 @@
     {
       "date": "2026-08-23",
       "last_seen": "2026-08-23",
-      "commit": "91e1b33c",
+      "commit": "b222c5b3",
       "subject": "docs(v47): record the live scan's new cache dependency, bump versions",
       "versions": {
         "ui": "1.8.2",
@@ -777,7 +777,7 @@
     {
       "date": "2026-08-23",
       "last_seen": "2026-08-23",
-      "commit": "fbd20d29",
+      "commit": "3259477e",
       "subject": "release(bot): 1.4.2 -- closed-trade attribution in the weekly digest",
       "versions": {
         "ui": "1.8.2",
@@ -790,7 +790,7 @@
     {
       "date": "2026-08-23",
       "last_seen": "2026-08-23",
-      "commit": "ae373038",
+      "commit": "e3c30aca",
       "subject": "feat(v52): registry evidence integrity -- decay verdicts and refusal tokens",
       "versions": {
         "ui": "1.8.3",
@@ -804,7 +804,7 @@
     {
       "date": "2026-08-23",
       "last_seen": "2026-08-23",
-      "commit": "e740c67b",
+      "commit": "57c9ef27",
       "subject": "chore: ui 1.8.4 -- the P&L calendar workspace",
       "versions": {
         "ui": "1.8.4",
@@ -817,7 +817,7 @@
     {
       "date": "2026-08-25",
       "last_seen": "2026-08-25",
-      "commit": "9f218384",
+      "commit": "3d2c9f4c",
       "subject": "release(ui): 1.8.5 -- Closed-table columns, P&L unit, Closed filter, Held, mobile cut-off",
       "versions": {
         "ui": "1.8.5",
@@ -830,7 +830,7 @@
     {
       "date": "2026-08-25",
       "last_seen": "2026-08-25",
-      "commit": "6cf25ca7",
+      "commit": "b9d3e5a6",
       "subject": "release(ui): 1.9.0 -- v54 complete: nav groups, live regions, focus, motion",
       "versions": {
         "ui": "1.9.0",
@@ -843,7 +843,7 @@
     {
       "date": "2026-08-26",
       "last_seen": "2026-08-26",
-      "commit": "75cd8664",
+      "commit": "358f1150",
       "subject": "release(ui,bot): 1.9.1 / 1.4.4 -- PARTIAL plan reads as a mini-position",
       "versions": {
         "ui": "1.9.1",
@@ -857,7 +857,7 @@
     {
       "date": "2026-08-27",
       "last_seen": "2026-08-27",
-      "commit": "d2c3456b",
+      "commit": "1fda59bb",
       "subject": "release(ui,bot): 1.9.2 / 1.4.5 -- v59 integrity fixes",
       "versions": {
         "ui": "1.9.2",
@@ -871,7 +871,7 @@
     {
       "date": "2026-08-29",
       "last_seen": "2026-08-29",
-      "commit": "38cba284",
+      "commit": "53ceed38",
       "subject": "release(bot): 1.5.0 -- the Discord message system",
       "versions": {
         "ui": "1.9.2",
@@ -884,7 +884,7 @@
     {
       "date": "2026-08-30",
       "last_seen": "2026-08-30",
-      "commit": "11b09c36",
+      "commit": "6e670130",
       "subject": "release(ui): 1.10.0 -- table pagination overhaul",
       "versions": {
         "ui": "1.10.0",
@@ -897,7 +897,7 @@
     {
       "date": "2026-08-30",
       "last_seen": "2026-08-30",
-      "commit": "38c077c6",
+      "commit": "1de0e612",
       "subject": "release(ui): 1.11.0 -- route-resolved data loading",
       "versions": {
         "ui": "1.11.0",
@@ -910,7 +910,7 @@
     {
       "date": "2026-09-02",
       "last_seen": "2026-09-02",
-      "commit": "9138601d",
+      "commit": "1517fc2a",
       "subject": "release(bot): 1.5.1 -- fix session_scan crashing on every tick's alert send",
       "versions": {
         "ui": "1.11.0",
@@ -923,7 +923,7 @@
     {
       "date": "2026-09-02",
       "last_seen": "2026-09-02",
-      "commit": "6730b43f",
+      "commit": "eeaa07dd",
       "subject": "release(bot): 1.5.2 -- fix config_watcher crashing on every tick",
       "versions": {
         "ui": "1.11.0",
@@ -936,7 +936,7 @@
     {
       "date": "2026-09-03",
       "last_seen": "2026-09-03",
-      "commit": "e1b37ede",
+      "commit": "06527841",
       "subject": "release(bot): 1.6.0 -- extended-hours stop/target exits",
       "versions": {
         "ui": "1.11.0",
@@ -949,7 +949,7 @@
     {
       "date": "2026-09-04",
       "last_seen": "2026-09-04",
-      "commit": "c61d3309",
+      "commit": "384d0c0c",
       "subject": "release(bot): 1.6.1 -- dead-cat-bounce veto (inert, VALIDATION failed)",
       "versions": {
         "ui": "1.11.0",
@@ -962,7 +962,7 @@
     {
       "date": "2026-09-09",
       "last_seen": "2026-09-09",
-      "commit": "a8a58a1e",
+      "commit": "b2041cc3",
       "subject": "release(ui): 1.12.0 -- Plan-view projection",
       "versions": {
         "ui": "1.12.0",
@@ -975,7 +975,7 @@
     {
       "date": "2026-09-09",
       "last_seen": "2026-09-09",
-      "commit": "d20d1b71",
+      "commit": "1b09fe5f",
       "subject": "release(bot): 1.6.2 -- Plan-view projection",
       "versions": {
         "ui": "1.12.0",
@@ -988,7 +988,7 @@
     {
       "date": "2026-09-10",
       "last_seen": "2026-09-10",
-      "commit": "f21756f6",
+      "commit": "08fc2b1d",
       "subject": "release(bot): 1.6.3 -- discrimination-first VALIDATION acceptance gate",
       "versions": {
         "ui": "1.12.0",
@@ -1001,7 +1001,7 @@
     {
       "date": "2026-09-10",
       "last_seen": "2026-09-10",
-      "commit": "bc84c06f",
+      "commit": "6c1a31e2",
       "subject": "release(ui): 1.13.0 -- live tape",
       "versions": {
         "ui": "1.13.0",
@@ -1014,7 +1014,7 @@
     {
       "date": "2026-09-10",
       "last_seen": "2026-09-10",
-      "commit": "361ece12",
+      "commit": "42ec7854",
       "subject": "release(bot): 1.6.4 -- injectable scan parameters",
       "versions": {
         "ui": "1.13.0",
@@ -1027,7 +1027,7 @@
     {
       "date": "2026-09-10",
       "last_seen": "2026-09-10",
-      "commit": "39080c4c",
+      "commit": "fa15b412",
       "subject": "chore(v78): bump ui and bot versions",
       "versions": {
         "ui": "1.14.0",
@@ -1041,7 +1041,7 @@
     {
       "date": "2026-09-10",
       "last_seen": "2026-09-10",
-      "commit": "5a6969e4",
+      "commit": "ace860a8",
       "subject": "release(ui): 1.15.0 -- terminal foundation",
       "versions": {
         "ui": "1.15.0",
@@ -1054,7 +1054,7 @@
     {
       "date": "2026-09-10",
       "last_seen": "2026-09-10",
-      "commit": "81fa2368",
+      "commit": "3fff53f9",
       "subject": "release(bot): 1.7.0 -- TradingView Blue chart palette",
       "versions": {
         "ui": "1.15.0",
@@ -1067,7 +1067,7 @@
     {
       "date": "2026-09-11",
       "last_seen": "2026-09-11",
-      "commit": "590dca1c",
+      "commit": "27631465",
       "subject": "release(ui): 1.15.1 -- earnings blackout setting counts trading sessions",
       "versions": {
         "ui": "1.15.1",
@@ -1080,7 +1080,7 @@
     {
       "date": "2026-09-11",
       "last_seen": "2026-09-11",
-      "commit": "d6d71697",
+      "commit": "34df22bb",
       "subject": "release(bot): 1.7.1 -- narrow Break & Retest and VWAP horizon gates",
       "versions": {
         "ui": "1.15.0",
@@ -1094,7 +1094,7 @@
     {
       "date": "2026-09-11",
       "last_seen": "2026-09-11",
-      "commit": "201e4706",
+      "commit": "e949ca7d",
       "subject": "Merge branch 'worktree-v84-strategy-rescue'",
       "versions": {
         "ui": "1.15.1",
@@ -1107,7 +1107,7 @@
     {
       "date": "2026-09-11",
       "last_seen": "2026-09-11",
-      "commit": "81ee007b",
+      "commit": "110ce976",
       "subject": "release(ui,bot): 1.15.2 / 1.7.2 -- scaled-out leg accounting",
       "versions": {
         "ui": "1.15.2",
@@ -1121,7 +1121,7 @@
     {
       "date": "2026-09-12",
       "last_seen": "2026-09-12",
-      "commit": "b23873f2",
+      "commit": "45c20c01",
       "subject": "release(ui): 1.16.0 -- shell, primitives and Dashboard redesign",
       "versions": {
         "ui": "1.16.0",
@@ -1134,7 +1134,7 @@
     {
       "date": "2026-09-12",
       "last_seen": "2026-09-12",
-      "commit": "760b0454",
+      "commit": "c65b0b80",
       "subject": "release(ui,bot): 1.17.0 / 1.7.3 -- Trades, Watchlist and Risk redesign",
       "versions": {
         "ui": "1.17.0",
@@ -1148,7 +1148,7 @@
     {
       "date": "2026-09-12",
       "last_seen": "2026-09-12",
-      "commit": "71eb99e3",
+      "commit": "2128beef",
       "subject": "release(ui,bot): 1.18.0 / 1.7.4 -- Analytics, Calendar, System and Versions redesign",
       "versions": {
         "ui": "1.18.0",
@@ -1162,7 +1162,7 @@
     {
       "date": "2026-09-15",
       "last_seen": "2026-09-15",
-      "commit": "e1432fe5",
+      "commit": "535266cb",
       "subject": "chore(v81): bump bot minor and ui patch, regenerate version history",
       "versions": {
         "ui": "1.18.1",
@@ -1176,7 +1176,7 @@
     {
       "date": "2026-09-15",
       "last_seen": "2026-09-15",
-      "commit": "c46273c3",
+      "commit": "be288e1d",
       "subject": "chore(v86): register the cohort-label pre-registration, bump versions",
       "versions": {
         "ui": "1.18.2",
@@ -1190,7 +1190,7 @@
     {
       "date": "2026-09-16",
       "last_seen": "2026-09-16",
-      "commit": "08264982",
+      "commit": "06bba7df",
       "subject": "chore(v89): ui patch release -- admin UI integrity and one spacing rule",
       "versions": {
         "ui": "1.18.3",
@@ -1203,7 +1203,7 @@
     {
       "date": "2026-09-17",
       "last_seen": "2026-09-17",
-      "commit": "d4fccbf3",
+      "commit": "4a350771",
       "subject": "release(bot): 1.9.1 -- intraday bar archive",
       "versions": {
         "ui": "1.18.3",
@@ -1216,7 +1216,7 @@
     {
       "date": "2026-09-18",
       "last_seen": "2026-09-18",
-      "commit": "1a543ba3",
+      "commit": "ae26d65e",
       "subject": "release(v93): strategy path live -- bot minor, ui minor; plan and spec closed out",
       "versions": {
         "ui": "1.19.0",
@@ -1230,7 +1230,7 @@
     {
       "date": "2026-09-21",
       "last_seen": "2026-09-21",
-      "commit": "f7d19187",
+      "commit": "bc148486",
       "subject": "release(bot): 1.10.1 -- 2% risk cap now applies to strategy plans, clearer cancellation notices",
       "versions": {
         "ui": "1.19.0",
@@ -1243,7 +1243,7 @@
     {
       "date": "2026-09-22",
       "last_seen": "2026-09-22",
-      "commit": "4da61e95",
+      "commit": "45f34bb5",
       "subject": "release(ui,bot): 1.20.0 / 1.10.2 -- Analytics workspace redesign: six tabs, one scope, honest charts",
       "versions": {
         "ui": "1.20.0",
@@ -1257,7 +1257,7 @@
     {
       "date": "2026-09-23",
       "last_seen": "2026-09-23",
-      "commit": "1ff0c52a",
+      "commit": "099fce0e",
       "subject": "release(ui): 1.21.0 -- Responsive content priority: one viewport floor, one destination, nothing hidden",
       "versions": {
         "ui": "1.21.0",
@@ -1270,7 +1270,7 @@
     {
       "date": "2026-09-23",
       "last_seen": "2026-09-23",
-      "commit": "13158732",
+      "commit": "3118b506",
       "subject": "fix(bot): serialise in-process yf.download; skip deploy markers in scan telemetry",
       "versions": {
         "ui": "1.21.0",
@@ -1283,7 +1283,7 @@
     {
       "date": "2026-09-28",
       "last_seen": "2026-09-28",
-      "commit": "5cc6f524",
+      "commit": "719c3282",
       "subject": "release(bot): 1.10.4 -- no more posted-then-cancelled plans past the 2% cap; silver scans again",
       "versions": {
         "ui": "1.21.0",
@@ -1296,7 +1296,7 @@
     {
       "date": "2026-09-29",
       "last_seen": "2026-09-29",
-      "commit": "f8435502",
+      "commit": "e55aecf6",
       "subject": "release(bot): 1.10.5 -- setups rejected at the 2% cap can still alert later; rejections logged",
       "versions": {
         "ui": "1.21.0",
@@ -1309,7 +1309,7 @@
     {
       "date": "2026-09-29",
       "last_seen": "2026-09-29",
-      "commit": "3a51b0ce",
+      "commit": "8c4d4a9d",
       "subject": "release(bot): 1.10.6 -- spot gold/silver alerts priced on spot (XAUUSD/XAGUSD)",
       "versions": {
         "ui": "1.21.0",
@@ -1322,7 +1322,7 @@
     {
       "date": "2026-09-30",
       "last_seen": "2026-09-30",
-      "commit": "5b3f34dc",
+      "commit": "87b1d57b",
       "subject": "release(bot): 1.11.0 -- distinct, colourful Discord notifications (one registry of kinds)",
       "versions": {
         "ui": "1.21.0",
@@ -1335,7 +1335,7 @@
     {
       "date": "2026-09-30",
       "last_seen": "2026-09-30",
-      "commit": "cca04def",
+      "commit": "5d26664d",
       "subject": "release(bot): 1.11.1 -- one logging setup, __name__ loggers, scan ids, lifecycle log lines",
       "versions": {
         "ui": "1.21.0",
@@ -1348,7 +1348,7 @@
     {
       "date": "2026-09-30",
       "last_seen": "2026-09-30",
-      "commit": "5225a1eb",
+      "commit": "30de0f25",
       "subject": "release(bot): 1.12.0 -- setups with a stop wider than 2% issue again, clamped to 1.75%; stop floor back to 2.0",
       "versions": {
         "ui": "1.21.0",
@@ -1361,7 +1361,7 @@
     {
       "date": "2026-09-30",
       "last_seen": "2026-09-30",
-      "commit": "ea831f81",
+      "commit": "669631b4",
       "subject": "release(bot): 1.12.1 -- email/push alert shows the clamped stop, matching the Discord alert",
       "versions": {
         "ui": "1.21.0",
@@ -1374,7 +1374,7 @@
     {
       "date": "2026-10-01",
       "last_seen": "2026-10-01",
-      "commit": "104a9b88",
+      "commit": "33b47c79",
       "subject": "release(bot): 2.0.0 -- stores are Postgres-only; whole-bot point-in-time rollback",
       "versions": {
         "ui": "1.21.0",
@@ -1387,7 +1387,7 @@
     {
       "date": "2026-10-02",
       "last_seen": "2026-10-02",
-      "commit": "4ed05134",
+      "commit": "5710efd5",
       "subject": "release(ui): 1.21.1 -- Partial tab P&L no longer double-counts the banked TP1 leg",
       "versions": {
         "ui": "1.21.1",
@@ -1400,7 +1400,7 @@
     {
       "date": "2026-10-04",
       "last_seen": "2026-10-04",
-      "commit": "db5464e5",
+      "commit": "80a8c037",
       "subject": "release(bot): 2.0.1 -- v121 structure/volume entry snapshot",
       "versions": {
         "ui": "1.21.1",
@@ -1413,7 +1413,7 @@
     {
       "date": "2026-10-06",
       "last_seen": "2026-10-06",
-      "commit": "21216132",
+      "commit": "500f53bf",
       "subject": "release(bot): 2.0.2 -- v125 location and plan-provenance entry snapshot",
       "versions": {
         "ui": "1.21.1",
@@ -1426,7 +1426,7 @@
     {
       "date": "2026-10-07",
       "last_seen": "2026-10-07",
-      "commit": "2c07ee7d",
+      "commit": "5241702e",
       "subject": "release(bot): 2.1.0 -- v137 backtest instrument v2: one plan constructor",
       "versions": {
         "ui": "1.21.1",
@@ -1439,7 +1439,7 @@
     {
       "date": "2026-10-07",
       "last_seen": "2026-10-07",
-      "commit": "f63a0385",
+      "commit": "b5f724e4",
       "subject": "release(bot): 2.2.0 -- instrument v2 statistics: week-clustered bootstrap, pre-registration ledger",
       "versions": {
         "ui": "1.21.1",
@@ -1452,7 +1452,7 @@
     {
       "date": "2026-10-08",
       "last_seen": "2026-10-08",
-      "commit": "e7df674a",
+      "commit": "4989ae7f",
       "subject": "release(bot): 2.2.1 -- FVG level-source mode (inert, default all)",
       "versions": {
         "ui": "1.21.1",
@@ -1465,7 +1465,7 @@
     {
       "date": "2026-10-08",
       "last_seen": "2026-10-08",
-      "commit": "37f57442",
+      "commit": "70651932",
       "subject": "Merge branch 'main' into 2026-10-03-v129-acceptance-failure-exits",
       "versions": {
         "ui": "1.21.1",
@@ -1478,7 +1478,7 @@
     {
       "date": "2026-10-09",
       "last_seen": "2026-10-09",
-      "commit": "a0edf802",
+      "commit": "365d83ca",
       "subject": "release(ui): 1.22.0 -- Partials analytics tab: did the runner earn its keep (v142)",
       "versions": {
         "ui": "1.22.0",
@@ -1491,7 +1491,7 @@
     {
       "date": "2026-10-09",
       "last_seen": "2026-10-09",
-      "commit": "fb2e1398",
+      "commit": "ceed01a2",
       "subject": "release(bot): 2.2.3 -- runner_path stamp at runner close, backfill and /analytics/partials endpoint (v142)",
       "versions": {
         "ui": "1.22.0",
@@ -1504,7 +1504,7 @@
     {
       "date": "2026-10-09",
       "last_seen": "2026-10-09",
-      "commit": "c1b5ca83",
+      "commit": "5656b9d9",
       "subject": "release(bot): 2.3.0 -- next-session outlook lane (inert, NEXT_SESSION_SCAN_ENABLED=false)",
       "versions": {
         "ui": "1.22.0",
@@ -1517,7 +1517,7 @@
     {
       "date": "2026-10-10",
       "last_seen": "2026-10-10",
-      "commit": "ab08e170",
+      "commit": "92f8af94",
       "subject": "release(bot): 2.3.1 -- admin tape cache and bounded Yahoo download lock (v132)",
       "versions": {
         "ui": "1.22.0",
@@ -1530,7 +1530,7 @@
     {
       "date": "2026-10-10",
       "last_seen": "2026-10-10",
-      "commit": "cb1df9d6",
+      "commit": "3d2ecf31",
       "subject": "release(ui): 1.22.1 -- bounded scan refresh and hidden-tab pause (v132)",
       "versions": {
         "ui": "1.22.1",
@@ -1543,7 +1543,7 @@
     {
       "date": "2026-10-11",
       "last_seen": "2026-10-11",
-      "commit": "ccc501c6",
+      "commit": "fa30fa88",
       "subject": "release(bot): 2.4.0 -- slash command parity: every ! command has a / twin through one shared handler",
       "versions": {
         "ui": "1.22.1",
@@ -1556,7 +1556,7 @@
     {
       "date": "2026-10-12",
       "last_seen": "2026-10-12",
-      "commit": "f352663d",
+      "commit": "d726d657",
       "subject": "release(ui): 1.23.0 -- plan page and shared Why panel on the trade page (v151)",
       "versions": {
         "ui": "1.23.0",
@@ -1569,7 +1569,7 @@
     {
       "date": "2026-10-12",
       "last_seen": "2026-10-12",
-      "commit": "870f7865",
+      "commit": "ad33a076",
       "subject": "release(bot): 2.4.1 -- plan-carrying embeds link to the plan page (v151)",
       "versions": {
         "ui": "1.23.0",
@@ -1582,7 +1582,7 @@
     {
       "date": "2026-10-12",
       "last_seen": "2026-10-12",
-      "commit": "beaa64ec",
+      "commit": "78e840f6",
       "subject": "release(bot): 2.5.0 -- Discord follower updates and scheduled alert cooldown",
       "versions": {
         "ui": "1.23.0",
@@ -1595,7 +1595,7 @@
     {
       "date": "2026-10-12",
       "last_seen": "2026-10-12",
-      "commit": "1566ff5f",
+      "commit": "d3ec8217",
       "subject": "release(ui): 1.23.1 -- followed-plan analytics breakdown",
       "versions": {
         "ui": "1.23.1",
@@ -1608,7 +1608,7 @@
     {
       "date": "2026-10-15",
       "last_seen": "2026-10-15",
-      "commit": "79278312",
+      "commit": "b6c60b9c",
       "subject": "release(bot): 2.5.1 -- v147 gate counterfactual: record what the RS, plan-rejection and compression gates discard",
       "versions": {
         "ui": "1.23.1",
@@ -1621,7 +1621,7 @@
     {
       "date": "2026-10-15",
       "last_seen": "2026-10-15",
-      "commit": "d2bb17d9",
+      "commit": "f325f9d2",
       "subject": "release(bot): 2.5.2 -- expectancy attribution instruments (numeric confidence points, earnings stamp, analytics dimensions)",
       "versions": {
         "ui": "1.23.1",
@@ -1634,7 +1634,7 @@
     {
       "date": "2026-10-15",
       "last_seen": "2026-10-15",
-      "commit": "15731b82",
+      "commit": "bdc6717c",
       "subject": "release(ui): 1.23.2 -- UX audit fixes: no live-refresh veil, phone layout, labelled scopes",
       "versions": {
         "ui": "1.23.2",
@@ -1647,7 +1647,7 @@
     {
       "date": "2026-10-15",
       "last_seen": "2026-10-15",
-      "commit": "70f6e762",
+      "commit": "c699980e",
       "subject": "release(ui): 1.24.0 -- Reports and Research workspaces",
       "versions": {
         "ui": "1.24.0",
@@ -1660,7 +1660,7 @@
     {
       "date": "2026-10-16",
       "last_seen": "2026-10-16",
-      "commit": "b0bce389",
+      "commit": "3a9d4264",
       "subject": "release(ui): 1.24.1 -- calendar and Dashboard count each partial leg as its own trade",
       "versions": {
         "ui": "1.24.1",
@@ -1673,7 +1673,7 @@
     {
       "date": "2026-10-16",
       "last_seen": "2026-10-16",
-      "commit": "35040ff5",
+      "commit": "8dc4b072",
       "subject": "release(ui): 1.25.0 -- P&L calendar day page",
       "versions": {
         "ui": "1.25.0",
@@ -1686,7 +1686,7 @@
     {
       "date": "2026-10-16",
       "last_seen": "2026-10-16",
-      "commit": "1ba2427d",
+      "commit": "ac161b30",
       "subject": "release(bot): 2.5.3 -- Alpaca history store as the training data (v162)",
       "versions": {
         "ui": "1.25.0",
@@ -1699,7 +1699,7 @@
     {
       "date": "2026-10-16",
       "last_seen": "2026-10-16",
-      "commit": "7f26526a",
+      "commit": "d8a22ed6",
       "subject": "release(bot): 2.6.0 -- Alpaca data provider behind the market-data router (v106)",
       "versions": {
         "ui": "1.25.0",
@@ -1712,7 +1712,7 @@
     {
       "date": "2026-10-16",
       "last_seen": "2026-10-16",
-      "commit": "b9c7fb23",
+      "commit": "f5048d16",
       "subject": "release(ui): 1.26.0 -- data-source card and watchlist price-source badge (v106)",
       "versions": {
         "ui": "1.26.0",
@@ -1725,7 +1725,7 @@
     {
       "date": "2026-10-17",
       "last_seen": "2026-10-17",
-      "commit": "831e3c3b",
+      "commit": "292ba6f5",
       "subject": "release(bot): 2.7.0 -- instrument v2 fills and costs: gap-through, next-open entries, slippage and commission in R (v157)",
       "versions": {
         "ui": "1.26.0",
@@ -1738,7 +1738,7 @@
     {
       "date": "2026-10-17",
       "last_seen": "2026-10-17",
-      "commit": "9d5177df",
+      "commit": "fcc11f2e",
       "subject": "release(ui): 1.26.1 -- System > Scan provider-health and swallowed-errors panels, login rate-limit message (v148)",
       "versions": {
         "ui": "1.26.1",
@@ -1751,7 +1751,7 @@
     {
       "date": "2026-10-17",
       "last_seen": "2026-10-17",
-      "commit": "6d7b5409",
+      "commit": "0bc7dd73",
       "subject": "release(bot): 2.7.1 -- gunicorn admin, constant-time login with limiter, swallowed-error counters, heartbeat watchdog and health endpoint (v148)",
       "versions": {
         "ui": "1.26.1",
@@ -1764,7 +1764,7 @@
     {
       "date": "2026-10-17",
       "last_seen": "2026-10-17",
-      "commit": "edcf62db",
+      "commit": "25d4b007",
       "subject": "release(bot): 2.8.0 -- instrument v2 window contract: contract-owned spans, purged anchored folds, causal PIT universe gate, --instrument on every live backtest script (v158)",
       "versions": {
         "ui": "1.26.1",
@@ -1777,7 +1777,7 @@
     {
       "date": "2026-10-17",
       "last_seen": "2026-10-17",
-      "commit": "6e0a8044",
+      "commit": "377d5c76",
       "subject": "release(bot): 2.9.0 -- live loss watch: confluence/strategy ExpR below zero with week-clustered bootstrap confidence, Sunday digest Part 11 and latched ops-channel flag (v164)",
       "versions": {
         "ui": "1.26.1",
@@ -1790,7 +1790,7 @@
     {
       "date": "2026-10-17",
       "last_seen": "2026-10-17",
-      "commit": "43550e79",
+      "commit": "e7f9a327",
       "subject": "release(ui): 1.27.0 -- Analytics Edge tab shows the live loss watch table and the win-rate drift table (v164)",
       "versions": {
         "ui": "1.27.0",
@@ -1803,7 +1803,7 @@
     {
       "date": "2026-10-17",
       "last_seen": "2026-10-17",
-      "commit": "172f31f4",
+      "commit": "1db7156b",
       "subject": "release(bot): 2.10.0 -- simple alerts: signed dollars beside R, one symbol table with broker verbs kept, persistent Chart/Breakdown/Watch/P&L-now buttons (v170)",
       "versions": {
         "ui": "1.27.0",
@@ -1816,7 +1816,7 @@
     {
       "date": "2026-10-18",
       "last_seen": "2026-10-18",
-      "commit": "7226b3e4",
+      "commit": "65fe380c",
       "subject": "release(ui): 1.28.0 -- trade detail reorganised: outcome strip, header actions, Overview/Why/Chart/Journal tabs, responsive card grid (v166)",
       "versions": {
         "ui": "1.28.0",
@@ -1829,7 +1829,7 @@
     {
       "date": "2026-10-18",
       "last_seen": "2026-10-18",
-      "commit": "b9cbce75",
+      "commit": "6e86d6d2",
       "subject": "release(ui): 1.29.0 -- Arctic Navy: three-tier tokens, refined-terminal radii and two-level elevation, gradient panels, chart PNG palette in lockstep (v167)",
       "versions": {
         "ui": "1.29.0",
@@ -1842,7 +1842,7 @@
     {
       "date": "2026-10-18",
       "last_seen": "2026-10-18",
-      "commit": "0a3b7646",
+      "commit": "11ba11e0",
       "subject": "release(bot): 2.10.1 -- chart PNG cache keys carry a style version so the Arctic Navy palette never serves stale charts (v167)",
       "versions": {
         "ui": "1.29.0",
@@ -1855,7 +1855,7 @@
     {
       "date": "2026-10-18",
       "last_seen": "2026-10-18",
-      "commit": "871fbfb4",
+      "commit": "1a7c4611",
       "subject": "release(ui): 1.30.0 -- equity candlestick chart on the Dashboard: 1H/4H/1D/1W, open + closed or closed-only, OHLC readout (v172)",
       "versions": {
         "ui": "1.30.0",
@@ -1868,7 +1868,7 @@
     {
       "date": "2026-10-18",
       "last_seen": "2026-10-18",
-      "commit": "13fa9ee0",
+      "commit": "40ed9fe9",
       "subject": "release(bot): 2.11.0 -- equity samples recorded by the trade monitor, equity candles API, raw-bar backfill script (v172)",
       "versions": {
         "ui": "1.30.0",
@@ -1881,7 +1881,7 @@
     {
       "date": "2026-10-19",
       "last_seen": "2026-10-19",
-      "commit": "3951d818",
+      "commit": "fa9643c5",
       "subject": "release(bot): 2.12.0 -- runner give-back exit (5% off the best price since TP1)",
       "versions": {
         "ui": "1.30.0",
@@ -1894,7 +1894,7 @@
     {
       "date": "2026-10-19",
       "last_seen": "2026-10-19",
-      "commit": "80f3ef29",
+      "commit": "101bc360",
       "subject": "release(ui): 1.31.0 -- Motion system: one motion file, Motion preference (On on tablet and desktop, Off on a phone), ten animations (v168)",
       "versions": {
         "ui": "1.31.0",
@@ -1907,7 +1907,7 @@
     {
       "date": "2026-10-20",
       "last_seen": "2026-10-20",
-      "commit": "95bccaf9",
+      "commit": "ef01df37",
       "subject": "release(bot): 2.13.0 -- manual closes stamp their exit price, bulk clears tagged manual_bulk (v173_001), override-fidelity report and API, verdict table (v173_002) with a daily one-time evaluation (v173)",
       "versions": {
         "ui": "1.31.0",
@@ -1920,7 +1920,7 @@
     {
       "date": "2026-10-20",
       "last_seen": "2026-10-20",
-      "commit": "d744b8b0",
+      "commit": "fc6bc376",
       "subject": "release(ui): 1.32.0 -- Overrides vs engine panel on Analytics Execution, Bulk close exit label (v173)",
       "versions": {
         "ui": "1.32.0",
@@ -1933,7 +1933,7 @@
     {
       "date": "2026-10-21",
       "last_seen": "2026-10-21",
-      "commit": "7a590236",
+      "commit": "1be5266e",
       "subject": "release(bot): 2.14.0 -- book-status message when the losing-run zone rises, variance-band API (v175)",
       "versions": {
         "ui": "1.32.0",
@@ -1946,7 +1946,7 @@
     {
       "date": "2026-10-21",
       "last_seen": "2026-10-21",
-      "commit": "4c7d41a9",
+      "commit": "05708df8",
       "subject": "release(ui): 1.33.0 -- Normal bad luck panel on Analytics -> Overview: losing-run and 50-day drawdown bands, whole book (v175)",
       "versions": {
         "ui": "1.33.0",
@@ -1959,7 +1959,7 @@
     {
       "date": "2026-10-21",
       "last_seen": "2026-10-21",
-      "commit": "b1d9c9d1",
+      "commit": "ded52e67",
       "subject": "release(bot): 2.14.1 -- simulator-only adaptive runner give-back modes (v178, inert by default)",
       "versions": {
         "ui": "1.33.0",
@@ -1972,7 +1972,7 @@
     {
       "date": "2026-10-21",
       "last_seen": "2026-10-21",
-      "commit": "d137825a",
+      "commit": "e2b7bb31",
       "subject": "release(ui): 1.33.1 -- Plan cell shows the original plan and a trail line for trailing runners, and the runner's exit on closed partial trades (v177)",
       "versions": {
         "ui": "1.33.1",
@@ -1985,7 +1985,7 @@
     {
       "date": "2026-10-21",
       "last_seen": "2026-10-21",
-      "commit": "e9228d6e",
+      "commit": "06e23422",
       "subject": "release(bot): 2.14.2 -- trades rows carry tp1, price-free runner percentages and the runner's exit price and reason (v177)",
       "versions": {
         "ui": "1.33.1",
@@ -1998,7 +1998,7 @@
     {
       "date": "2026-10-21",
       "last_seen": "2026-10-21",
-      "commit": "f56e0d9e",
+      "commit": "de08ca5e",
       "subject": "release(bot): 2.14.3 -- masked Turtle Soup entry and its research replay cell, pooled-WR acceptance statistic (v180, inert by default)",
       "versions": {
         "ui": "1.33.1",
@@ -2011,7 +2011,7 @@
     {
       "date": "2026-10-21",
       "last_seen": "2026-10-21",
-      "commit": "1d45647e",
+      "commit": "3c2a3fa7",
       "subject": "release(ui): 1.34.0 -- phone tables become two-line rows with a drawer; Dashboard trades open in a drawer; one look per primitive",
       "versions": {
         "ui": "1.34.0",
@@ -2024,7 +2024,7 @@
     {
       "date": "2026-10-23",
       "last_seen": "2026-10-23",
-      "commit": "cea9f60b",
+      "commit": "407a5bb1",
       "subject": "release(ui): 1.35.0 -- dashboard scope presets, range chart with history paging and auto timeframe, P&L colour (v181)",
       "versions": {
         "ui": "1.35.0",
@@ -2037,7 +2037,7 @@
     {
       "date": "2026-10-23",
       "last_seen": "2026-10-23",
-      "commit": "872aaa25",
+      "commit": "07ed55ce",
       "subject": "release(bot): 2.14.4 -- /dashboard range mode, /trades closed window, equity candles paging cursor (v181)",
       "versions": {
         "ui": "1.35.0",
@@ -2050,7 +2050,7 @@
     {
       "date": "2026-10-23",
       "last_seen": "2026-10-23",
-      "commit": "aec307ac",
+      "commit": "cf580471",
       "subject": "release(bot): 2.15.0 -- short plans sized so a p99 up-gap stays inside the dollar risk, squeeze/earnings/ex-div notice on every short alert (v183)",
       "versions": {
         "ui": "1.35.0",
@@ -2063,7 +2063,7 @@
     {
       "date": "2026-10-23",
       "last_seen": "2026-10-23",
-      "commit": "1e014043",
+      "commit": "743f3657",
       "subject": "release(ui): 1.35.1 -- plan page shows the short notice lines and the gap-risk cut in the order block, risk page shows open shorts' gap risk beside heat (v183)",
       "versions": {
         "ui": "1.35.1",
@@ -2076,7 +2076,7 @@
     {
       "date": "2026-10-24",
       "last_seen": "2026-10-24",
-      "commit": "d93f80ed",
+      "commit": "368af23e",
       "subject": "release(bot): 2.15.1 -- stop-monitor liveness and VM watcher alerts (v184)",
       "versions": {
         "ui": "1.35.1",
@@ -2089,7 +2089,7 @@
     {
       "date": "2026-10-24",
       "last_seen": "2026-10-24",
-      "commit": "88b7c906",
+      "commit": "fe19a6e6",
       "subject": "release(bot): 2.15.2 -- report failed plan steps as unchecked stops (v184)",
       "versions": {
         "ui": "1.35.1",
@@ -2102,7 +2102,7 @@
     {
       "date": "2026-10-24",
       "last_seen": "2026-10-24",
-      "commit": "45fc07d3",
+      "commit": "ba463c19",
       "subject": "release(ui): 1.36.0 -- one panel title, stat strips, Inter figures and quiet skeletons (v186)",
       "versions": {
         "ui": "1.36.0",
@@ -2115,7 +2115,7 @@
     {
       "date": "2026-10-25",
       "last_seen": "2026-10-25",
-      "commit": "715871f5",
+      "commit": "5e627329",
       "subject": "release(ui): 1.36.1 -- Cancels workspace: cancelled-plan precision screen (v188)",
       "versions": {
         "ui": "1.36.1",
@@ -2128,7 +2128,7 @@
     {
       "date": "2026-10-25",
       "last_seen": "2026-10-25",
-      "commit": "fcf6463d",
+      "commit": "3b4ee2ff",
       "subject": "release(bot): 2.15.3 -- cancelled-plan precision payload; risk_cap cancels record entry_price (v188)",
       "versions": {
         "ui": "1.36.1",
@@ -2141,7 +2141,7 @@
     {
       "date": "2026-10-26",
       "last_seen": "2026-10-26",
-      "commit": "42382d23",
+      "commit": "a1e3ae67",
       "subject": "release(bot): 2.15.4 -- administrator gates, safe account sizing and live limit entries",
       "versions": {
         "ui": "1.36.1",
@@ -2154,7 +2154,7 @@
     {
       "date": "2026-10-28",
       "last_seen": "2026-10-28",
-      "commit": "cdca28e1",
+      "commit": "f4d69102",
       "subject": "release(ui): 1.36.2 -- tooltips that open, figures that are true: sb-hint top layer, money in the account currency, leg labels, honest hint copy (v194)",
       "versions": {
         "ui": "1.36.2",
@@ -2167,7 +2167,7 @@
     {
       "date": "2026-10-28",
       "last_seen": "2026-10-28",
-      "commit": "81186be1",
+      "commit": "efd4da9b",
       "subject": "release(bot): 2.15.5 -- FX rates for admin money, sector-heat unmapped count and failure logging, leg_exit_reason, money drawdown on /risk (v194)",
       "versions": {
         "ui": "1.36.2",
@@ -2180,7 +2180,7 @@
     {
       "date": "2026-10-29",
       "last_seen": "2026-10-29",
-      "commit": "e84dc206",
+      "commit": "5ea8dd72",
       "subject": "release(ui): 1.37.0 -- Graphite: the whole admin UI redesigned -- icon rail, command palette, one page template, dense rows, true-minus signs, ExpR-first figures (v195)",
       "versions": {
         "ui": "1.37.0",
@@ -2193,7 +2193,7 @@
     {
       "date": "2026-10-29",
       "last_seen": "2026-10-29",
-      "commit": "d810b07b",
+      "commit": "e24df31c",
       "subject": "release(bot): 2.15.6 -- Discord chart images follow the Graphite palette, STYLE_VERSION v195 (v195)",
       "versions": {
         "ui": "1.37.0",
@@ -2206,7 +2206,7 @@
     {
       "date": "2026-10-29",
       "last_seen": "2026-10-29",
-      "commit": "7c32848d",
+      "commit": "28c8d545",
       "subject": "release(ui): 1.37.1 -- Trading performance leads the dashboard; the duplicate KPI strip is merged into it",
       "versions": {
         "ui": "1.37.1",
@@ -2219,7 +2219,7 @@
     {
       "date": "2026-10-29",
       "last_seen": "2026-10-29",
-      "commit": "d09b06e2",
+      "commit": "e4aa2782",
       "subject": "release(ui): 1.37.2 -- correct risk reporting and coverage",
       "versions": {
         "ui": "1.37.2",
@@ -2232,7 +2232,7 @@
     {
       "date": "2026-10-29",
       "last_seen": "2026-10-29",
-      "commit": "3de23143",
+      "commit": "a650d53d",
       "subject": "release(bot): 2.15.7 -- report unavailable portfolio data",
       "versions": {
         "ui": "1.37.2",
@@ -2245,7 +2245,7 @@
     {
       "date": "2026-10-30",
       "last_seen": "2026-10-30",
-      "commit": "f1f6b3cb",
+      "commit": "789226a7",
       "subject": "release(bot,ui): bot 2.15.8, ui 1.37.3 -- v189 book integrity and partial-trade truth",
       "versions": {
         "ui": "1.37.3",
@@ -2259,7 +2259,7 @@
     {
       "date": "2026-10-31",
       "last_seen": "2026-10-31",
-      "commit": "2d914d84",
+      "commit": "7cbabdcc",
       "subject": "release(bot): 2.15.9 -- instrument v3: point-in-time S&P 500 on the Alpaca store, integrity report, describe-only re-baseline",
       "versions": {
         "ui": "1.37.3",
@@ -2272,7 +2272,7 @@
     {
       "date": "2026-11-04",
       "last_seen": "2026-11-04",
-      "commit": "b7fb4496",
+      "commit": "538809ef",
       "subject": "release(ui,bot): ui 1.37.4 / bot 2.15.10 -- instant admin page loads (v201)",
       "versions": {
         "ui": "1.37.4",
@@ -2286,7 +2286,7 @@
     {
       "date": "2026-11-04",
       "last_seen": "2026-11-04",
-      "commit": "7d171b0e",
+      "commit": "4d41a87e",
       "subject": "release(bot): 2.15.11 -- v200 scout tooling integrity",
       "versions": {
         "ui": "1.37.4",
@@ -2299,7 +2299,7 @@
     {
       "date": "2026-11-04",
       "last_seen": "2026-11-04",
-      "commit": "10fd0b43",
+      "commit": "9c61e9a1",
       "subject": "release(ui,bot): ui 1.37.5 / bot 2.16.0 -- shared market-data fetch layer (v171)",
       "versions": {
         "ui": "1.37.5",
@@ -2313,7 +2313,7 @@
     {
       "date": "2026-11-04",
       "last_seen": "2026-11-04",
-      "commit": "d17fd17f",
+      "commit": "706412ad",
       "subject": "release(ui,bot): ui 1.38.0 / bot 2.16.1 -- six-destination shell and /live endpoint (v202)",
       "versions": {
         "ui": "1.38.0",
@@ -2327,7 +2327,7 @@
     {
       "date": "2026-11-05",
       "last_seen": "2026-11-05",
-      "commit": "c8b75df6",
+      "commit": "e1d8d2b1",
       "subject": "release(bot): 2.16.2 -- market-on-open entry and the gap-toward-stop reclaim veto, both inert; v192 measured NO-LIFT at Stage 1",
       "versions": {
         "ui": "1.38.0",
@@ -2340,7 +2340,7 @@
     {
       "date": "2026-11-05",
       "last_seen": "2026-11-05",
-      "commit": "f694c5b5",
+      "commit": "a94d2d15",
       "subject": "release(ui): 1.39.0 -- cockpit shell: labelled rail, Live dock, strip, sheet, alarm chip",
       "versions": {
         "ui": "1.39.0",
@@ -2353,7 +2353,7 @@
     {
       "date": "2026-11-05",
       "last_seen": "2026-11-05",
-      "commit": "322b0195",
+      "commit": "f6b7f86f",
       "subject": "release(bot): 2.16.3 -- admin read performance: read memo, fx_daily_rates, Berlin-day FX (v205)",
       "versions": {
         "ui": "1.39.0",
@@ -2366,7 +2366,7 @@
     {
       "date": "2026-11-05",
       "last_seen": "2026-11-05",
-      "commit": "d42dcb9f",
+      "commit": "e83f1b64",
       "subject": "release(bot): 2.16.4 -- v191 ATR-band stop path (default off), gap sizing for longs, measurement closed",
       "versions": {
         "ui": "1.39.0",
@@ -2379,7 +2379,7 @@
     {
       "date": "2026-11-05",
       "last_seen": "2026-11-05",
-      "commit": "10c75111",
+      "commit": "c72ce24e",
       "subject": "release(bot,ui): bot 2.16.5 / ui 1.39.1 -- durable lifecycle notifications (v197)",
       "versions": {
         "ui": "1.39.1",
@@ -2393,7 +2393,7 @@
     {
       "date": "2026-11-06",
       "last_seen": "2026-11-06",
-      "commit": "2f901493",
+      "commit": "1536e0ef",
       "subject": "release(ui,bot): ui 1.40.0, bot 2.17.0 -- v207 viewer accounts (read-only logins, Users page)",
       "versions": {
         "ui": "1.40.0",
@@ -2407,7 +2407,7 @@
     {
       "date": "2026-11-06",
       "last_seen": "2026-11-06",
-      "commit": "e9f43b2c",
+      "commit": "12b64ad0",
       "subject": "release(ui): 1.40.1 -- admin under load: the scan strip rides the scan event, no polling on scan (v206)",
       "versions": {
         "ui": "1.40.1",
@@ -2420,7 +2420,7 @@
     {
       "date": "2026-11-06",
       "last_seen": "2026-11-06",
-      "commit": "a20bf453",
+      "commit": "8ad916bb",
       "subject": "release(bot): 2.17.1 -- admin under load: scan events carry progress, /health reports sse_streams (v206)",
       "versions": {
         "ui": "1.40.1",
@@ -2433,7 +2433,7 @@
     {
       "date": "2026-11-06",
       "last_seen": "2026-11-06",
-      "commit": "55d8fa22",
+      "commit": "d142b293",
       "subject": "release(ui): 1.40.2 -- admin snapshot pages: Risk/Analytics/Calendar/sparkline read stored snapshots, two clocks, lower bounds, P&L basis (v204)",
       "versions": {
         "ui": "1.40.2",
@@ -2446,7 +2446,7 @@
     {
       "date": "2026-11-06",
       "last_seen": "2026-11-06",
-      "commit": "aca25660",
+      "commit": "bd68a50a",
       "subject": "release(bot): 2.17.2 -- admin snapshot pages: refresher snapshot worker, admin_snapshots table, Risk/Analytics/Calendar never compute on the request (v204)",
       "versions": {
         "ui": "1.40.2",
@@ -2459,7 +2459,7 @@
     {
       "date": "2026-11-06",
       "last_seen": "2026-11-06",
-      "commit": "cdcdd52d",
+      "commit": "0c401da9",
       "subject": "release(ui): 1.40.2 -- the Dashboard lands today from its scoped answer, the day page takes its neighbours from the server (v217)",
       "versions": {
         "ui": "1.40.2",
@@ -2472,7 +2472,7 @@
     {
       "date": "2026-11-06",
       "last_seen": "2026-11-06",
-      "commit": "3cfd3c3a",
+      "commit": "31499869",
       "subject": "release(bot): 2.17.2 -- /dashboard carries today for all/range, /calendar/pnl/day carries prev_day/next_day (v217)",
       "versions": {
         "ui": "1.40.2",
@@ -2485,7 +2485,7 @@
     {
       "date": "2026-11-06",
       "last_seen": "2026-11-06",
-      "commit": "8bf3e79c",
+      "commit": "f6975a7f",
       "subject": "merge: main into v217 -- versions 1.40.3 / 2.17.3 (main took 1.40.2 / 2.17.2 for v204)",
       "versions": {
         "ui": "1.40.3",
@@ -2499,7 +2499,7 @@
     {
       "date": "2026-11-10",
       "last_seen": "2026-11-10",
-      "commit": "c492ef33",
+      "commit": "169e0e96",
       "subject": "release(bot): 2.18.0 -- v209 market-shock detector (shadow)",
       "versions": {
         "ui": "1.40.3",
@@ -2512,7 +2512,7 @@
     {
       "date": "2026-11-10",
       "last_seen": "2026-11-10",
-      "commit": "1b9bd986",
+      "commit": "fee89b46",
       "subject": "release(bot): 2.18.1 -- provider alert counts only real Alpaca failures; old IEX prints tagged apart (v223)",
       "versions": {
         "ui": "1.40.3",
@@ -2525,7 +2525,7 @@
     {
       "date": "2026-11-10",
       "last_seen": "2026-11-10",
-      "commit": "f9400b4f",
+      "commit": "eff1d0ee",
       "subject": "release(ui): 1.40.4 -- Provider health Old prints column, watchlist old-print hint (v223)",
       "versions": {
         "ui": "1.40.4",
@@ -2538,7 +2538,7 @@
     {
       "date": "2026-11-10",
       "last_seen": "2026-11-10",
-      "commit": "b3d2ce5b",
+      "commit": "2e500b56",
       "subject": "release(bot,ui): bot 2.18.2 / ui 1.40.5 -- market-shock notice and tape badge (v210)",
       "versions": {
         "ui": "1.40.5",
@@ -2552,7 +2552,7 @@
     {
       "date": "2026-11-11",
       "last_seen": "2026-11-11",
-      "commit": "a0b4190a",
+      "commit": "46f10b94",
       "subject": "release(ui): 1.40.6 -- the idle tab reads /market/updates through the shared 30 s throttle (v218)",
       "versions": {
         "ui": "1.40.6",
@@ -2565,7 +2565,7 @@
     {
       "date": "2026-11-11",
       "last_seen": "2026-11-11",
-      "commit": "b21cf124",
+      "commit": "42ea2319",
       "subject": "release(bot): 2.18.3 -- admin store snapshot, ETag/304 on the closed /trades view, Server-Timing app and snap (v218)",
       "versions": {
         "ui": "1.40.6",
@@ -2578,7 +2578,7 @@
     {
       "date": "2026-11-12",
       "last_seen": "2026-11-12",
-      "commit": "57eb022f",
+      "commit": "97cdbfb7",
       "subject": "release(ui,bot): ui 1.41.0, bot 2.18.4 -- Partials tab Runner endings: ending cards, scorecard, odds; outcomes key replaced (v219)",
       "versions": {
         "ui": "1.41.0",
@@ -2592,7 +2592,7 @@
     {
       "date": "2026-11-12",
       "last_seen": "2026-11-12",
-      "commit": "dbf67f2d",
+      "commit": "f745394d",
       "subject": "release(bot): 2.18.5 -- code-only rollback: /rollback, deploy hold, rollback_smoke (v220)",
       "versions": {
         "ui": "1.41.0",
@@ -2605,7 +2605,7 @@
     {
       "date": "2026-11-13",
       "last_seen": "2026-11-13",
-      "commit": "5791cb73",
+      "commit": "2df8ebe7",
       "subject": "release(bot): 2.18.6 -- stable snapshots carry rollback fields and pinned images",
       "versions": {
         "ui": "1.41.0",
@@ -2618,7 +2618,7 @@
     {
       "date": "2026-11-13",
       "last_seen": "2026-11-13",
-      "commit": "28c3515a",
+      "commit": "fa48a3ee",
       "subject": "release(ui): 1.42.0 -- Dark blue theme beside Black, picked per browser (v225)",
       "versions": {
         "ui": "1.42.0",
@@ -2632,7 +2632,7 @@
     {
       "date": "2026-11-13",
       "last_seen": "2026-11-13",
-      "commit": "8e0dd5ad",
+      "commit": "ff90aeb9",
       "subject": "merge: v225 -- Dark blue theme beside Black, picked per browser",
       "versions": {
         "ui": "1.42.0",
@@ -2645,7 +2645,7 @@
     {
       "date": "2026-11-13",
       "last_seen": "2026-11-13",
-      "commit": "7bde905c",
+      "commit": "b95667cb",
       "subject": "release(ui,bot): ui 1.43.0, bot 2.18.7 -- voice notifications for simple-channel posts (v227)",
       "versions": {
         "ui": "1.43.0",
@@ -2659,7 +2659,7 @@
     {
       "date": "2026-11-16",
       "last_seen": "2026-11-16",
-      "commit": "18118ed6",
+      "commit": "92e41399",
       "subject": "release(ui,bot): ui 1.44.0, bot 2.19.0 -- Benchmark tab: bot account vs SPY, QQQ, Nasdaq, Dow (v208)",
       "versions": {
         "ui": "1.44.0",
@@ -2673,7 +2673,7 @@
     {
       "date": "2026-11-16",
       "last_seen": "2026-11-16",
-      "commit": "b53b73e6",
+      "commit": "1fe6b9f3",
       "subject": "release(bot): 2.19.1 -- loop restart, short-interest import, earnings exemption, error tracebacks, GHCR retention",
       "versions": {
         "ui": "1.44.0",
@@ -2686,7 +2686,7 @@
     {
       "date": "2026-11-17",
       "last_seen": "2026-11-17",
-      "commit": "6b903f2d",
+      "commit": "3f7685c8",
       "subject": "release(ui,bot): ui 1.44.1, bot 2.19.2 -- intraday MFE/MAE with estimate marker (v228)",
       "versions": {
         "ui": "1.44.1",
@@ -2700,7 +2700,7 @@
     {
       "date": "2026-11-18",
       "last_seen": "2026-11-18",
-      "commit": "2741ec24",
+      "commit": "8ad8830e",
       "subject": "release(bot): 2.19.3 -- v212 confluence limit entry (knob inert at 0), measurement NO-LIFT (UNDERPOWERED at Stage 0)",
       "versions": {
         "ui": "1.44.1",
@@ -2713,7 +2713,7 @@
     {
       "date": "2026-11-19",
       "last_seen": "2026-11-19",
-      "commit": "e12b5343",
+      "commit": "2e60ad0d",
       "subject": "release(bot): 2.19.4 -- guide foundation: chapter loader, live placeholders, /api/v1/guide, freshness gate (v235)",
       "versions": {
         "ui": "1.44.1",
@@ -2726,7 +2726,7 @@
     {
       "date": "2026-11-19",
       "last_seen": "2026-11-19",
-      "commit": "f0c4d2e6",
+      "commit": "a4a0781e",
       "subject": "release(ui): 1.45.0 -- Insights Guide page: chapters 1, 3, 12, contents navigation and search (v236)",
       "versions": {
         "ui": "1.45.0",
@@ -2739,7 +2739,7 @@
     {
       "date": "2026-11-22",
       "last_seen": "2026-11-22",
-      "commit": "f3bff2d4",
+      "commit": "b89f3012",
       "subject": "release(bot): 2.19.5 -- Insights Guide chapters 4-8: levels, strategies, gates, trade plan, sizing and risk (v237)",
       "versions": {
         "ui": "1.45.0",
@@ -2752,7 +2752,7 @@
     {
       "date": "2026-11-23",
       "last_seen": "2026-11-23",
-      "commit": "ee760a22",
+      "commit": "9d980b7e",
       "subject": "release(ui): 1.46.0 -- Doctena night theme: Jost type, Navy default, true minus (v240)",
       "versions": {
         "ui": "1.46.0",
@@ -2765,7 +2765,7 @@
     {
       "date": "2026-11-23",
       "last_seen": "2026-11-23",
-      "commit": "4567b5d3",
+      "commit": "2458ab5e",
       "subject": "release(bot): 2.19.6 -- vendored Jost fonts and font-file test dependency (v240)",
       "versions": {
         "ui": "1.46.0",
@@ -2778,7 +2778,7 @@
     {
       "date": "2026-11-23",
       "last_seen": "2026-11-23",
-      "commit": "3b4f9998",
+      "commit": "5580b4c8",
       "subject": "release(ui): 1.46.1 -- no Data stale alarm outside the bot's scan session",
       "versions": {
         "ui": "1.46.1",
@@ -2791,7 +2791,7 @@
     {
       "date": "2026-11-23",
       "last_seen": "2026-11-23",
-      "commit": "56ccc18b",
+      "commit": "3351d517",
       "subject": "release(ui): 1.47.0 -- doctena night icons: 24-grid sb-icon, nine new names, glyph controls drawn as icons (v241)",
       "versions": {
         "ui": "1.47.0",
@@ -2804,7 +2804,7 @@
     {
       "date": "2026-11-24",
       "last_seen": "2026-11-24",
-      "commit": "1cdcd94e",
+      "commit": "40f3e977",
       "subject": "release(ui): 1.48.0 -- doctena night shell: 64px icon rail, Calendar destination, Bomeo Capital wordmark, editable phone tab bar (v247)",
       "versions": {
         "ui": "1.48.0",
@@ -2817,7 +2817,7 @@
     {
       "date": "2026-11-24",
       "last_seen": "2026-11-24",
-      "commit": "614f2161",
+      "commit": "8d056405",
       "subject": "release(bot): 2.19.7 -- spa.py serves calendar as a destination; probe and smoke route lists follow (v247)",
       "versions": {
         "ui": "1.48.0",
@@ -2830,7 +2830,7 @@
     {
       "date": "2026-11-25",
       "last_seen": "2026-11-25",
-      "commit": "d5a77ceb",
+      "commit": "9aa62942",
       "subject": "release(bot): 2.19.8 -- v245 Phase A: per-scan indicator sharing across horizons",
       "versions": {
         "ui": "1.48.0",
@@ -2843,7 +2843,7 @@
     {
       "date": "2026-11-25",
       "last_seen": "2026-11-25",
-      "commit": "1cd96af4",
+      "commit": "46419a06",
       "subject": "release(ui): 1.49.0 -- v246 ui polish: sb-field bars aligned on one bottom edge, shared sb-time-series charts, whole-R distribution",
       "versions": {
         "ui": "1.49.0",
@@ -2856,7 +2856,7 @@
     {
       "date": "2026-11-25",
       "last_seen": "2026-11-25",
-      "commit": "e71fd4ac",
+      "commit": "e72667d0",
       "subject": "release(bot): 2.19.9 -- v246 R distribution on whole-R buckets (histogram whole_r)",
       "versions": {
         "ui": "1.49.0",
@@ -2869,7 +2869,7 @@
     {
       "date": "2026-11-25",
       "last_seen": "2026-11-25",
-      "commit": "49bed000",
+      "commit": "34fa2ae4",
       "subject": "release(bot): 2.19.10 -- v245 Phase B: exact analysis cache (off), shadow check, soak report",
       "versions": {
         "ui": "1.49.0",
@@ -2882,7 +2882,7 @@
     {
       "date": "2026-11-25",
       "last_seen": "2026-11-25",
-      "commit": "8f8602b1",
+      "commit": "8c0cdb1f",
       "subject": "release(bot): 2.20.0 -- v239 bear-regime engine (shadow): daily SPY/VIX regime label, stamp, alert line, notice; ui 1.50.0 Trend banner and chip",
       "versions": {
         "ui": "1.50.0",
@@ -2896,7 +2896,7 @@
     {
       "date": "2026-11-26",
       "last_seen": "2026-11-26",
-      "commit": "e0349ddd",
+      "commit": "72f3d868",
       "subject": "release(bot): 2.20.1 -- v251 volume profile without iterrows, byte-identical (faster analysis per ticker)",
       "versions": {
         "ui": "1.50.0",
@@ -2909,7 +2909,7 @@
     {
       "date": "2026-11-26",
       "last_seen": "2026-11-26",
-      "commit": "fffd1802",
+      "commit": "274f9b6f",
       "subject": "release(bot): 2.20.2 -- v248 open-positions price integrity: held rows always priced (prev close), session-aware ages, yfinance backoff, held-price ops notice, short-interest pool fix; ui 1.51.0 shared price cells",
       "versions": {
         "ui": "1.51.0",
@@ -2923,7 +2923,7 @@
     {
       "date": "2026-11-30",
       "last_seen": "2026-11-30",
-      "commit": "0c24f006",
+      "commit": "ee719724",
       "subject": "release(bot): 2.20.3 -- simple-channel close posts lead with \u00f0\u0178\u2019\u00b0/\u00f0\u0178\u00a9\u00b8/\u00e2\u0161\u00aa and carry R and money; ui 1.51.1 dashboard positions table, activity feed and exposure follow trades events",
       "versions": {
         "ui": "1.51.1",
@@ -2937,7 +2937,7 @@
     {
       "date": "2026-12-01",
       "last_seen": "2026-12-01",
-      "commit": "23fd6d2a",
+      "commit": "09d75e4f",
       "subject": "release(ui): 1.51.2 -- SCSS foundation: every component's styles in its own .component.scss, no pixel changed (v252 Part 1)",
       "versions": {
         "ui": "1.51.2",
@@ -2950,7 +2950,7 @@
     {
       "date": "2026-12-02",
       "last_seen": "2026-12-02",
-      "commit": "07569b22",
+      "commit": "68d83356",
       "subject": "release(ui): 1.52.0 -- spacing and corner refresh: airy frame, dense data; nested corners; edge-to-edge phone panels (v252 Part 2)",
       "versions": {
         "ui": "1.52.0",
@@ -2963,7 +2963,7 @@
     {
       "date": "2026-12-02",
       "last_seen": "2026-12-02",
-      "commit": "46444e9c",
+      "commit": "2d7c34da",
       "subject": "release(ui): 1.53.0 -- v253 motion for everyone with OS reduced motion, attention rings and chips, loading skeletons and route bar; bot 2.20.4 close_reason on trade rows",
       "versions": {
         "ui": "1.53.0",
@@ -2977,7 +2977,7 @@
     {
       "date": "2026-12-03",
       "last_seen": "2026-12-03",
-      "commit": "6f740712",
+      "commit": "27b95848",
       "subject": "release(ui): 1.52.1 -- a dropped live-update stream reconnects, so tables keep following the counts",
       "versions": {
         "ui": "1.52.1",
@@ -2991,7 +2991,7 @@
     {
       "date": "2026-12-03",
       "last_seen": "2026-12-03",
-      "commit": "61e0ebd1",
+      "commit": "bb6c1e6d",
       "subject": "release(ui): 1.53.0 -- v253 motion for everyone with OS reduced motion, attention rings and chips, loading skeletons and route bar; bot 2.20.4 close_reason on trade rows (merged main's ui 1.52.1)",
       "versions": {
         "ui": "1.53.0",
@@ -3003,16 +3003,69 @@
       ]
     },
     {
+      "date": "2026-12-04",
+      "last_seen": "2026-12-04",
+      "commit": "3e1d606a",
+      "subject": "release(ui): 1.54.0 -- split-view detail, hold-to-confirm, typed toasts",
+      "versions": {
+        "ui": "1.54.0",
+        "bot": "2.20.4"
+      },
+      "changed": [
+        "ui"
+      ]
+    },
+    {
       "date": "2026-12-05",
       "last_seen": "2026-12-05",
-      "commit": "18f7772b",
+      "commit": "4f7e1147",
       "subject": "release(bot): 2.20.5 -- v250 admin per-request cost cut and exact prebuilt views",
       "versions": {
         "ui": "1.53.0",
         "bot": "2.20.5"
       },
       "changed": [
+        "ui",
         "bot"
+      ]
+    },
+    {
+      "date": "2026-12-05",
+      "last_seen": "2026-12-05",
+      "commit": "99be1643",
+      "subject": "release(bot): 2.20.6 -- scan and stop monitor read only open trades; lighter fetch workers",
+      "versions": {
+        "ui": "1.53.0",
+        "bot": "2.20.6"
+      },
+      "changed": [
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-06",
+      "last_seen": "2026-12-06",
+      "commit": "65e7a446",
+      "subject": "merge: main into v254 before close-out",
+      "versions": {
+        "ui": "1.54.0",
+        "bot": "2.20.6"
+      },
+      "changed": [
+        "ui"
+      ]
+    },
+    {
+      "date": "2026-12-07",
+      "last_seen": "2026-12-07",
+      "commit": "569e766f",
+      "subject": "release(ui): 1.54.1 -- no permanent ring on trade rows",
+      "versions": {
+        "ui": "1.54.1",
+        "bot": "2.20.6"
+      },
+      "changed": [
+        "ui"
       ]
     }
   ]

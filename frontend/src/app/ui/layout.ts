@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   afterRenderEffect,
   computed,
@@ -21,6 +22,7 @@ import { playExit } from './motion/exit';
 import { MotionService } from './motion/motion.service';
 import { isInline } from './priority';
 import { edgeFades, revealActive } from './scroll-rail';
+import { OverlayStateService } from './overlay-state';
 
 /* Spec 3's layout inventory: panel, tab bar, split view, drawer. */
 
@@ -311,6 +313,41 @@ export class ControlRow {
 }
 
 
+/** What the drawer's ‹ › may do (spec v254 §1.1); `null` draws no stepper. */
+export interface DrawerStepper { hasPrev: boolean; hasNext: boolean }
+
+/** Elements that own ←/→ themselves: typing, choosing, tabs, sliders, grids. */
+const OWNS_ARROWS = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), '
+  + '[role="slider"], [role="tab"], [role="radio"], [role="option"], [role="gridcell"], [role="separator"], '
+  + '[role="menuitem"]';
+
+function scrollsSideways(element: Element): boolean {
+  const overflow = getComputedStyle(element).overflowX;
+  return (overflow === 'auto' || overflow === 'scroll') && element.scrollWidth > element.clientWidth;
+}
+
+/** True when an arrow key from `target` belongs to the target itself (a field,
+ *  an ARIA widget, or a sideways scroller up to the dialog), so a stepper
+ *  must not act on it (index Handoff 12, Review Focus 5). */
+export function isStepKeyTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target.closest(OWNS_ARROWS)) return true;
+  for (let node: Element | null = target; node && node.tagName !== 'DIALOG'; node = node.parentElement) {
+    if (scrollsSideways(node)) return true;
+  }
+  return false;
+}
+
+const STEP_KEYS: Readonly<Record<string, 'prev' | 'next'>> = { ArrowLeft: 'prev', ArrowRight: 'next' };
+
+/** A focused ‹ or › in `container` that just reached its end would drop focus
+ *  to the body: hand it to the other step, else Close. Call after render. */
+export function leaveDisabledStep(container: HTMLElement): void {
+  const focused = document.activeElement;
+  if (!focused?.matches('.stepper > .step:disabled') || !container.contains(focused)) return;
+  container.querySelector<HTMLButtonElement>('.step:not(:disabled), .close')?.focus();
+}
+
 /**
  * A panel that slides in from the right — row detail that is too big to
  * expand inline, without navigating away from the list behind it.
@@ -325,6 +362,8 @@ export class ControlRow {
  * Off or pending it closes at once, as before.
  * `[drawer-header]` content goes beside the heading (v179); everything else
  * goes to the body.
+ * `stepper` adds ‹ › to the header and binds ←/→ (v254 §1.1); there is no
+ * swipe-to-step (§1.4).
  */
 /** How far (px) a phone sheet must be pulled down before letting go closes it. */
 const SWIPE_CLOSE_PX = 80;
@@ -338,16 +377,23 @@ const SWIPE_CLOSE_PX = 80;
          so the exit plays; the native close then fires (close) once. -->
     <dialog #dialog class="drawer elev-overlay" [class.sb-drawer-in]="!closing()"
             (close)="onClosed()" (cancel)="onCancel($event)" (click)="onDialogClick($event)"
+            (keydown)="onKeydown($event)"
             (touchstart)="onTouchStart($event)" (touchmove)="onTouchMove($event)"
             (touchend)="onTouchEnd()" (touchcancel)="onTouchEnd()">
       <!-- Only present while open, so sbFocusTrap's constructor/ngOnDestroy
            pair runs on exactly open and close -- see focus-trap.ts. -->
       @if (open()) {
         <div sbFocusTrap class="drawer-content">
-          <div class="drag-handle" aria-hidden="true"></div>
+          <div class="grab" aria-hidden="true"><div class="drag-handle"></div></div>
           <header>
             <h2>{{ heading() }}</h2>
             <ng-content select="[drawer-header]" />
+            @if (stepper(); as step) {
+              <span class="stepper">
+                <button type="button" class="step step-prev" aria-label="Previous" [disabled]="!step.hasPrev" (click)="prev.emit()"><sb-icon name="collapse" title="" /></button>
+                <button type="button" class="step step-next" aria-label="Next" [disabled]="!step.hasNext" (click)="next.emit()"><sb-icon name="expand" title="" /></button>
+              </span>
+            }
             <button type="button" class="close" aria-label="Close" (click)="requestClose()"><sb-icon name="close" title="" /></button>
           </header>
           <div class="body"><ng-content /></div>
@@ -361,11 +407,15 @@ export class Drawer {
   readonly open = input(false);
   readonly heading = input('');
   readonly closed = output<void>();
+  readonly stepper = input<DrawerStepper | null>(null);
+  readonly prev = output<void>();
+  readonly next = output<void>();
 
   protected readonly closing = signal(false);
 
   private readonly motion = inject(MotionService);
   private readonly viewport = inject(ViewportService);
+  private readonly overlay = inject(OverlayStateService);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private cancelExit: () => void = () => undefined;
   /** A downward drag on the phone sheet: where the finger began and how far it has pulled. */
@@ -379,6 +429,23 @@ export class Drawer {
         element.showModal();
       } else if (!this.open() && element.open) element.close();
     });
+    afterRenderEffect(() => {
+      if (this.stepper()) untracked(() => leaveDisabledStep(this.dialog().nativeElement));
+    });
+    // A sheet destroyed mid-drag must not leave the toasts hidden for good.
+    inject(DestroyRef).onDestroy(() => this.overlay.sheetDragging.set(false));
+  }
+
+  /** ←/→ step while focus is anywhere in the drawer, unless the key is the target's own. */
+  protected onKeydown(event: KeyboardEvent): void {
+    const step = this.stepper();
+    const direction = STEP_KEYS[event.key];
+    if (!step || !direction || this.closing()) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (isStepKeyTarget(event.target)) return;
+    if (direction === 'prev' ? !step.hasPrev : !step.hasNext) return;
+    event.preventDefault();
+    (direction === 'prev' ? this.prev : this.next).emit();
   }
 
   /** A click on the scrim lands on the dialog element itself; one inside the
@@ -408,15 +475,18 @@ export class Drawer {
     if (this.bodyScrolled(event.target)) {
       this.swipe = null;
       this.slide(0);
+      this.overlay.sheetDragging.set(false);
       return;
     }
     this.swipe.dy = Math.max(0, event.touches[0].clientY - this.swipe.y);
+    this.overlay.sheetDragging.set(this.swipe.dy > 0);
     // Own the gesture once the sheet is moving, so the page and body don't scroll or rubber-band under it.
     if (this.swipe.dy > 0 && event.cancelable) event.preventDefault();
     this.slide(this.swipe.dy);
   }
 
   protected onTouchEnd(): void {
+    this.overlay.sheetDragging.set(false);
     const pulled = this.swipe?.dy ?? 0;
     this.swipe = null;
     if (pulled > SWIPE_CLOSE_PX) this.closeFrom(pulled);

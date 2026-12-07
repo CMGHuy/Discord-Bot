@@ -8,7 +8,6 @@ import { markOpened } from '../../ui/attention/row-cue';
 import { CLOCK } from '../../ui/clock';
 import { ABSENT, dateTime, elapsedHours, held, money, num, pct, text } from '../../ui/format';
 import { Hint } from '../../ui/hint';
-import { Drawer } from '../../ui/layout';
 import { legExplanation, legLabel } from '../trades/leg-label';
 import { LegName } from '../trades/leg-name';
 import { sideLabel } from '../trades/trade-figures';
@@ -115,52 +114,39 @@ export function tradeDrawerFields(row: TradeRow, currency: string, nowMs: number
 }
 
 /**
- * One trade, summarised in a drawer — v179 §3.2.
- *
- * Owns its `sb-drawer` so the "Paper trade" marker can be projected into the
- * drawer's header (`[drawer-header]`): Angular projects only what the
- * parent template writes between the `<sb-drawer>` tags. The Dashboard mounts
- * this only while a trade is open; `closed` tells it the drawer closed itself
- * (×, Escape, backdrop), `actionDone` that a row action changed the trade.
- *
- * Desktop: the drawer's side panel; phone: its bottom sheet. No media query
- * here -- the geometry is `sb-drawer`'s.
+ * One trade, summarised — v179 §3.2, as `sb-split-host` detail content
+ * (v254 §1.3): the page owns the drawer or the split pane, this component the
+ * fields and the actions; `actionDone` says a row action changed the trade.
+ * The "Paper trade" marker is `sb-trade-drawer-header`, in the host's header.
  */
 @Component({
   selector: 'sb-trade-drawer',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Drawer, Hint, LegName, RowActions, RouterLink, IfAdminDirective],
+  imports: [LegName, RowActions, RouterLink, IfAdminDirective],
   template: `
-    <sb-drawer [open]="true" [heading]="row().ticker" (closed)="closed.emit()">
-      <span drawer-header class="paper-marker-row">
-        <span class="paper-marker">{{ paperMarker }}</span>
-        <sb-hint [text]="paperHint" label="About paper trades" align="left" />
-      </span>
-      <dl class="fields">
-        @for (item of fields(); track item.key) {
-          <div class="field" [attr.data-field]="item.key">
-            <dt>{{ item.label }}</dt>
-            <dd [class.num]="item.numeric" [class.pos]="item.tone === 'pos'" [class.neg]="item.tone === 'neg'"
-                [class.long]="item.key === 'direction' && item.value.toLowerCase() === 'long'"
-                [class.short]="item.key === 'direction' && item.value.toLowerCase() === 'short'">@if (item.key === 'leg') {
-                <sb-leg-name [label]="item.value" [help]="legHelp()" />
-              } @else {
-                {{ item.value }}
-              }</dd>
-          </div>
-        }
-      </dl>
-      <div class="drawer-actions">
-        <a class="full-trade sb-hit" [routerLink]="['/trades', row().id]">Open full trade →</a>
-        <sb-row-actions *sbIfAdmin [row]="row()" placement="up" (done)="actionDone.emit()" />
-      </div>
-    </sb-drawer>
+    <dl class="fields">
+      @for (item of fields(); track item.key) {
+        <div class="field" [attr.data-field]="item.key">
+          <dt>{{ item.label }}</dt>
+          <dd [class.num]="item.numeric" [class.pos]="item.tone === 'pos'" [class.neg]="item.tone === 'neg'"
+              [class.long]="item.key === 'direction' && item.value.toLowerCase() === 'long'"
+              [class.short]="item.key === 'direction' && item.value.toLowerCase() === 'short'">@if (item.key === 'leg') {
+              <sb-leg-name [label]="item.value" [help]="legHelp()" />
+            } @else {
+              {{ item.value }}
+            }</dd>
+        </div>
+      }
+    </dl>
+    <div class="drawer-actions">
+      <a class="full-trade sb-hit" [routerLink]="['/trades', row().id]">Open full trade →</a>
+      <sb-row-actions *sbIfAdmin [row]="row()" placement="up" (done)="actionDone.emit()" />
+    </div>
   `,
   styleUrl: './trade-drawer.component.scss',
 })
 export class TradeDrawer {
   readonly row = input.required<TradeRow>();
-  readonly closed = output<void>();
   readonly actionDone = output<void>();
 
   private readonly connection = inject(ConnectionStore);
@@ -172,11 +158,29 @@ export class TradeDrawer {
     effect(() => markOpened(this.attention, this.row()));
   }
 
-  protected readonly paperMarker = PAPER_MARKER;
-  protected readonly paperHint = PAPER_HINT;
   /** v194 A4: the Dashboard chips count each realised leg. */
   protected readonly legHelp = computed(() => legExplanation(this.row(),
     'On this page win rate and N count each realised leg as its own trade; Analytics counts plans.'));
   protected readonly fields = computed(() =>
     tradeDrawerFields(this.row(), this.connection.currency(), this.now()));
+}
+
+/** The header marker for one trade (v194 A3): the bot only paper-trades, so
+ *  a detail that looks like a position ticket says so, with a hint (a native
+ *  title never shows on a phone). */
+@Component({
+  selector: 'sb-trade-drawer-header',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Hint],
+  styleUrl: './trade-drawer.trade-drawer-header.component.scss',
+  host: { class: 'paper-marker-row', '[attr.data-trade]': 'row().id' },
+  template: `
+    <span class="paper-marker">{{ paperMarker }}</span>
+    <sb-hint [text]="paperHint" label="About paper trades" align="left" />
+  `,
+})
+export class TradeDrawerHeader {
+  readonly row = input.required<TradeRow>();
+  protected readonly paperMarker = PAPER_MARKER;
+  protected readonly paperHint = PAPER_HINT;
 }

@@ -59,6 +59,7 @@ class InWorkspace {}
       <sb-confirm-dialog
         [open]="asking()"
         title="Restart the bot?"
+        [requireHold]="false"
         consequence="Scans stop until it is back."
         confirmLabel="Restart"
         dangerVariant="danger-quiet"

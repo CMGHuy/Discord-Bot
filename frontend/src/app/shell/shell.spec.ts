@@ -26,9 +26,11 @@ import { LiveValuesStore } from '../stores/live-values.store';
 import { TapeFeed } from '../stores/tape-feed';
 import { TapeStore } from '../stores/tape.store';
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
-import { AttentionService } from '../ui/attention/attention.service';
-import { ViewportService } from '../ui/breakpoints';
+import { ATTENTION_STORAGE, AttentionService } from '../ui/attention/attention.service';
+import { Viewport, ViewportService } from '../ui/breakpoints';
 import { CLOCK } from '../ui/clock';
+import { FOLDED_LIVE_PX } from '../ui/split-host';
+import { SplitLayoutService } from '../ui/split-layout.service';
 import { DENSITY_STORAGE } from '../ui/density.service';
 import { THEME_STORAGE, ThemeStorage } from '../ui/theme.service';
 import { componentCss, ruleBody } from '../ui/testing/component-css';
@@ -40,6 +42,8 @@ import { provideMotion } from '../ui/motion/motion.service';
 import { NAV_ENTRIES } from './nav';
 import { Shell } from './shell';
 import { TAB_BAR_STORAGE, TabBarStorage } from './tab-bar-prefs';
+import { AttentionToasts } from './attention-toasts';
+import { ToastService } from './toast.service';
 import { SessionStore } from '../stores/session.store';
 import { RegimeBanner, RegimeStore } from '../stores/regime.store';
 
@@ -179,6 +183,17 @@ describe('shell navigation', () => {
     expect(main.children[1].classList).toContain('tape-strip');
     expect(main.querySelector(':scope > .tape-strip > sb-tape')).not.toBeNull();
     expect(el.querySelector('header.topbar sb-tape')).toBeNull();
+  });
+
+  it('keeps the profile menu a direct child of the bar and marked while open, as the lift over the toasts selects it', () => {
+    const f = createShell();
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const lifted = () => el.querySelector('header.topbar > sb-profile-menu.menu-open');
+    expect(lifted()).toBeNull();
+    el.querySelector<HTMLButtonElement>('sb-profile-menu .avatar')!.click();
+    f.detectChanges();
+    expect(lifted()).not.toBeNull();
   });
 
   it('keeps no clock in the bar: times live in the dock and the strip', () => {
@@ -1545,6 +1560,7 @@ describe('shell live dock (v203)', () => {
   const NOW = Date.parse('2026-10-29T13:00:00Z');
   const narrow = signal(false);
   const phone = signal(false);
+  const viewport = signal<Viewport>('lg');
   const at = '2026-10-29T12:59:00Z';
   const SNAPSHOT = {
     heat: { availability: 'ok', as_of: at, reason: null, open_pct: 5.1, cap_pct: 6, utilisation_pct: 85, open_amount: 2459,
@@ -1562,9 +1578,10 @@ describe('shell live dock (v203)', () => {
   beforeEach(() => {
     narrow.set(false);
     phone.set(false);
+    viewport.set('lg');
     TestBed.configureTestingModule({ providers: shellProviders(['dashboard', 'trades', 'risk'].map((path) => ({ path, component: Blank }))) });
     TestBed.overrideProvider(CLOCK, { useValue: signal(NOW) });
-    TestBed.overrideProvider(ViewportService, { useValue: { isPhone: phone, isNarrow: narrow, viewport: signal('lg') } });
+    TestBed.overrideProvider(ViewportService, { useValue: { isPhone: phone, isNarrow: narrow, viewport } });
   });
 
   async function settle(fixture: { detectChanges(): void; whenStable(): Promise<unknown> }): Promise<void> {
@@ -1708,6 +1725,72 @@ describe('shell live dock (v203)', () => {
     el.querySelector<HTMLButtonElement>('sb-alarm-chip button.alarm-chip')!.click();
     await settle(fixture);
     expect(el.querySelector('sb-live-sheet [role=dialog] sb-live-dock')).not.toBeNull();
+  });
+
+  describe('folded while a split detail is open (spec v254 §1.2)', () => {
+    const owner = {};
+    afterEach(() => TestBed.inject(SplitLayoutService).release(owner));
+
+    async function fold(fixture: ComponentFixture<Shell>, claimed = true): Promise<void> {
+      const split = TestBed.inject(SplitLayoutService);
+      if (claimed) split.claim(owner); else split.release(owner);
+      await settle(fixture);
+    }
+
+    it('folds the column to the strip at 1440 and restores it when the detail closes', async () => {
+      const { fixture, el } = await mount('/dashboard');
+      await fold(fixture);
+      const row = el.querySelector('.workspace-row')!;
+      expect(row.classList).toContain('dock-folded');
+      expect(row.classList).not.toContain('dock-open');
+      expect(row.querySelector(':scope > main.workspace + aside.live-column.folded[aria-label="Live"] > sb-live-fold-strip button.fold-strip')).not.toBeNull();
+      expect(el.querySelector('aside.live-column sb-live-dock')).toBeNull();
+      await fold(fixture, false);
+      expect(row.classList).toContain('dock-open');
+      expect(el.querySelector('aside.live-column.folded')).toBeNull();
+      expect(el.querySelector('aside.live-column > sb-live-dock')).not.toBeNull();
+      expect(TestBed.inject(PreferencesStore).values()['shell.dock']).toBeUndefined();
+    });
+
+    it('opens the folded column as a sheet from the right; closing the detail closes it', async () => {
+      const { fixture, el } = await mount('/trades');
+      await fold(fixture);
+      el.querySelector<HTMLButtonElement>('button.fold-strip')!.click();
+      await settle(fixture);
+      const sheet = el.querySelector('sb-live-sheet [role=dialog]')!;
+      expect(sheet.classList).toContain('right');
+      expect(sheet.querySelector('sb-live-dock')).not.toBeNull();
+      await fold(fixture, false);
+      expect(el.querySelector('sb-live-sheet [role=dialog]')).toBeNull();
+      expect(el.querySelector('aside.live-column > sb-live-edge-tab')).not.toBeNull();
+    });
+
+    it('never folds at 1920: list, detail and live column side by side', async () => {
+      viewport.set('xl');
+      const { fixture, el } = await mount('/dashboard');
+      await fold(fixture);
+      expect(el.querySelector('.workspace-row')!.classList).not.toContain('dock-folded');
+      expect(el.querySelector('aside.live-column > sb-live-dock')).not.toBeNull();
+    });
+
+    it('opens the sheet from the alarm chip while folded', async () => {
+      const { fixture, el, backend } = await mount('/trades');
+      for (const request of backend.match((r) => r.url.endsWith('/system/scan'))) request.flush(scan(false));
+      await fold(fixture);
+      el.querySelector<HTMLButtonElement>('sb-alarm-chip button.alarm-chip')!.click();
+      await settle(fixture);
+      expect(el.querySelector('sb-live-sheet [role=dialog] sb-live-dock')).not.toBeNull();
+    });
+
+    it('sizes the folded column from the same token, at the split host width', () => {
+      const css = componentCss('app/shell/shell.ts');
+      expect(css).toMatch(new RegExp(`\\.dock-folded\\s*\\{[^}]*--dock-width:\\s*${FOLDED_LIVE_PX}px`));
+    });
+
+    it('clips the folded column on both axes: the 1px border leaves 55px for the 56px strip', () => {
+      const css = componentCss('app/shell/shell.ts');
+      expect(css).toMatch(/\.live-column\.folded\s*\{\s*overflow:\s*hidden;?\s*\}/);
+    });
   });
 });
 
@@ -1956,5 +2039,38 @@ describe('shell attention live regions (v253 §2.2)', () => {
     expect(region('assertive')[0].textContent!.trim()).toBe('NVDA stop hit, −1.0R');
     expect(region('polite')[0].textContent!.trim()).toBe('AAPL entry filled');
     expect(region('polite')[0].getAttribute('aria-atomic')).toBe('true');
+  });
+});
+
+describe('shell attention toasts (v254 §4)', () => {
+  it('starts the attention bridge once, when the shell is created', () => {
+    const start = vi.fn();
+    TestBed.configureTestingModule({
+      providers: [...shellProviders(), { provide: AttentionToasts, useValue: { start } }],
+    });
+    createShell().detectChanges();
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows an attention event as one silent toast while the live region speaks it once', () => {
+    TestBed.configureTestingModule({
+      providers: [...shellProviders(), { provide: ATTENTION_STORAGE, useValue: null }],
+    });
+    const fixture = createShell();
+    fixture.detectChanges();
+    TestBed.inject(AttentionService).announce({
+      kind: 'filled', id: 'p2', chip: 'FILLED', announce: 'AAPL entry filled', assertive: false,
+    });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const toast = el.querySelector('sb-toast-host div.toast.fill')!;
+    expect(toast.querySelector('.toast-message')!.textContent!.trim()).toBe('AAPL entry filled');
+    expect(toast.hasAttribute('role')).toBe(false);
+    expect(el.querySelectorAll(
+      'sb-toast-host [aria-live], sb-toast-host [role="status"], sb-toast-host [role="alert"]',
+    ).length).toBe(0);
+    expect(el.querySelector('.att-live[aria-live="polite"]')!.textContent!.trim()).toBe('AAPL entry filled');
+    const service = TestBed.inject(ToastService);
+    service.toasts().forEach((t) => service.dismiss(t.id));
   });
 });

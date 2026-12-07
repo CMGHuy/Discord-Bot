@@ -30,15 +30,23 @@
 }
 .drawer::backdrop {
   background: var(--scrim);
+  // v254 §3 (D6): the lighter dim goes with the blur _motion.scss adds under
+  // the same two conditions; reduced transparency keeps the plain dim.
+  @include fine-pointer {
+    @include supports-backdrop-blur {
+      background: var(--scrim-blur);
+    }
+  }
+  @include reduced-transparency {
+    background: var(--scrim);
+  }
 }
-/* elev-overlay's border-radius and 4-sided border assume a panel that
- * floats clear of the viewport on every edge. This one doesn't -- right,
- * top and bottom sit flush against the screen, so rounding those corners
- * would curve them away from the actual corners and show the scrim
- * through the gap. Only the left edge is a real boundary against the
- * page behind it, so that is the only side that keeps a border. */
+// Right, top and bottom sit flush against the screen, so they keep no border;
+// the left edge is the open one, against the page behind it, so it keeps the
+// hairline and -- v254 §3, "--panel-radius on their open edges" -- its two
+// corners take the panel radius, as the phone sheet's top corners do.
 .drawer.elev-overlay {
-  border-radius: 0;
+  border-radius: var(--panel-radius) 0 0 var(--panel-radius);
   border-width: 0 0 0 1px;
 }
 
@@ -117,4 +125,25 @@ h2 {
   .drawer {
     width: 85vw;
   }
+}
+/* v254 §1.1: ‹ › sit before Close at Close's size (44px on touch through --control-h). */
+.stepper { display: inline-flex; margin-left: auto; }
+.stepper ~ .close { margin-left: 0; }
+.step {
+  min-width: var(--control-h);
+  min-height: var(--control-h);
+  padding: 0 var(--space-6);
+  background: none;
+  border: 0;
+  color: var(--text-muted);
+  line-height: 1;
+  cursor: pointer;
+}
+.step:hover:not(:disabled) { color: var(--text); }
+.step:disabled { opacity: 0.4; cursor: default; }
+/* The 4px handle gets a 44px grab area on the phone sheet (v254 Tests). */
+.grab { display: none; flex: none; }
+@include phone {
+  .grab { display: flex; justify-content: center; align-items: center; min-height: var(--hit-min); }
+  .grab > .drag-handle { margin: 0; }
 }

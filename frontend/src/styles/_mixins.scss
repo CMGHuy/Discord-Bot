@@ -49,3 +49,11 @@
     padding: var(--panel-pad);
   }
 }
+
+// v254 §3: the one feature test for a blurred backdrop. Without support the
+// backdrop keeps the plain --scrim dim.
+@mixin supports-backdrop-blur {
+  @supports (backdrop-filter: blur(1px)) {
+    @content;
+  }
+}

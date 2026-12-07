@@ -4,6 +4,7 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { provideRouter, Router } from '@angular/router';
 import { patchState } from '@ngrx/signals';
@@ -17,6 +18,7 @@ import {
 } from '../../api/interceptors';
 import { Ticker } from '../../api/models';
 import { date } from '../../ui/format';
+import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { compactKeys, drawerKeys, openRowDrawer, phoneViewport } from '../../ui/data-table/testing/reachability';
@@ -265,6 +267,13 @@ describe('Watchlist states', () => {
   });
 });
 
+/** v254 §2: title -> requireHold for every rendered sb-confirm-dialog. */
+const holds = (fixture: ComponentFixture<unknown>) => Object.fromEntries(
+  fixture.debugElement.queryAll(By.directive(ConfirmDialog))
+    .map((d) => d.componentInstance as ConfirmDialog)
+    .map((d) => [d.title(), d.requireHold()]),
+);
+
 describe('Watchlist tape column', () => {
   let fixture: ComponentFixture<Watchlist>;
   let tapeStub: { toggle: ReturnType<typeof vi.fn>; symbols: () => string[] };
@@ -315,6 +324,10 @@ describe('Watchlist tape column', () => {
   it('labels the remove control for screen readers', () => {
     const remove = fixture.nativeElement.querySelector('button[variant="danger-icon"]');
     expect(remove.getAttribute('aria-label')).toBe('Remove NVDA');
+  });
+
+  it('removes without a hold: membership only (v254 §2, Handoff 6 Q2)', () => {
+    expect(holds(fixture)).toEqual({ 'Remove from the watchlist': false });
   });
 });
 

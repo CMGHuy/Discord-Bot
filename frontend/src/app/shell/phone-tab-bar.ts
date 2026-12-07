@@ -32,7 +32,7 @@ import { TabBarPrefs } from './tab-bar-prefs';
  * native title, which would otherwise join the visible label in the tab's
  * accessible name ("Trades Trades").
  *
- * Fixed under the page at `z-index: 8`, below the toasts (10), which may
+ * Fixed under the page at `z-index: 8`, below the toasts (16), which may
  * cover it while they show; the More sheet (30/31) covers both.
  */
 @Component({
