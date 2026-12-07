@@ -10,6 +10,8 @@ import {
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 
+import { focusHeading } from '../ui/focus-heading';
+
 /**
  * Move focus to the new workspace's heading after a route change.
  *
@@ -18,15 +20,10 @@ import { filter } from 'rxjs';
  * that replaced the one they were on, and a keyboard user's next Tab
  * continues through the sidebar rather than into the content.
  *
- * `tabindex="-1"` makes the heading focusable programmatically WITHOUT
- * putting it in the tab order — a heading that became a tab stop would be a
- * new obstacle on every page.
+ * The focus step (`tabindex="-1"`, not a tab stop) lives in `focusHeading`.
  */
 export function focusWorkspaceHeading(doc: Document): void {
-  const heading = doc.querySelector<HTMLElement>('.workspace h1');
-  if (!heading) return;
-  heading.setAttribute('tabindex', '-1');
-  heading.focus({ preventScroll: true });
+  focusHeading(doc.querySelector<HTMLElement>('.workspace h1'));
 }
 
 /**
@@ -61,11 +58,11 @@ export function provideRouteFocus(): EnvironmentProviders {
       const router = inject(Router);
       const doc = inject(DOCUMENT);
       const injector = inject(Injector);
-      const focusHeading = createHeadingFocuser(doc);
+      const focusAfterRender = createHeadingFocuser(doc);
       router.events
         .pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
         .subscribe(() => {
-          afterNextRender(focusHeading, { injector });
+          afterNextRender(focusAfterRender, { injector });
         });
     }),
   ]);
