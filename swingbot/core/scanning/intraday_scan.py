@@ -42,17 +42,17 @@ def _utc(naive_ny: datetime) -> datetime:
     return naive_ny.replace(tzinfo=US_MARKET_TZ).astimezone(timezone.utc)
 
 
-def _guarded(tag: str, fn: Callable, *args):
-    """fn(*args), or None after logging: a store step never costs the pass its trend."""
-    try:
-        return fn(*args)
-    except Exception as exc:
-        swallowed(log, tag, exc, "intraday: %s failed: %s", tag, exc)
-        return None
+# Each guarded step below logs and returns None on failure, so a store step never
+# costs the pass its trend. One handler per step: swallowed() tags are literals.
+_FAILED = "intraday: %s failed: %s"
 
 
 def _bars(fetch: Callable, now_et: datetime):
-    return _guarded("scan.intraday.fetch", fetch, now_et)
+    try:
+        return fetch(now_et)
+    except Exception as exc:
+        swallowed(log, "scan.intraday.fetch", exc, _FAILED, "scan.intraday.fetch", exc)
+        return None
 
 
 def _notice_mode(to_state: str, mode: str, long_on: bool, short_on: bool) -> str:
@@ -106,16 +106,38 @@ def _load_prior(session, repo) -> dict:
     return {} if session is None else _prior_holds(repo.holds_on(session.day))
 
 
+def _guarded_flips_found(bars, session, now_et: datetime) -> list:
+    try:
+        return _todays_flips(bars, session, now_et)
+    except Exception as exc:
+        swallowed(log, "scan.intraday.flips_found", exc, _FAILED, "scan.intraday.flips_found", exc)
+        return []
+
+
+def _guarded_write_flips(found: list, session, now: datetime, switches: tuple, repo) -> None:
+    try:
+        _write_flips(found, session, now, switches, repo)
+    except Exception as exc:
+        swallowed(log, "scan.intraday.flips", exc, _FAILED, "scan.intraday.flips", exc)
+
+
+def _guarded_prior(session, repo) -> dict:
+    try:
+        return _load_prior(session, repo)
+    except Exception as exc:
+        swallowed(log, "scan.intraday.holds", exc, _FAILED, "scan.intraday.holds", exc)
+        return {}
+
+
 def _build(now: datetime, mode: str, fetch: Callable, flips_repo, holds_repo) -> ig.IntradayContext:
     now_et = now.astimezone(US_MARKET_TZ).replace(tzinfo=None)
     session = it.session_hours(now_et.date())
     bars = _bars(fetch, now_et)
     trend = it.classify(bars, now_et=now_et, session=session)
     long_on, short_on = bool(config.INTRADAY_TREND_LONG), bool(config.INTRADAY_TREND_SHORT)
-    found = _guarded("scan.intraday.flips_found", _todays_flips, bars, session, now_et) or []
-    _guarded("scan.intraday.flips", _write_flips, found, session, now, (mode, long_on, short_on),
-             flips_repo)
-    prior = _guarded("scan.intraday.holds", _load_prior, session, holds_repo) or {}
+    found = _guarded_flips_found(bars, session, now_et) or []
+    _guarded_write_flips(found, session, now, (mode, long_on, short_on), flips_repo)
+    prior = _guarded_prior(session, holds_repo) or {}
     return ig.IntradayContext(trend=trend, mode=mode, long_on=long_on, short_on=short_on,
                               now=now, session_date=None if session is None else session.day,
                               prior_holds=prior)
@@ -159,8 +181,11 @@ def _record(plan, ctx: ig.IntradayContext, decision: ig.Decision, sector, repo) 
            "reason": kind[0], "mode": kind[1], "sector": sector,
            "entry": float(plan.trigger_price), "stop": float(plan.stop_loss),
            "computed_at": ctx.now}
-    stored = _guarded("scan.intraday.hold_row", lambda: (repo or intraday_holds_repo()).insert(row))
-    return bool(stored)
+    try:
+        return bool((repo or intraday_holds_repo()).insert(row))
+    except Exception as exc:
+        swallowed(log, "scan.intraday.hold_row", exc, _FAILED, "scan.intraday.hold_row", exc)
+        return False
 
 
 def gate_plan(plan, ctx: ig.IntradayContext | None, *, sector: str | None,

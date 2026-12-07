@@ -4,6 +4,7 @@ from datetime import date, datetime, timezone
 import pytest
 
 from swingbot import config
+from swingbot.core.infra import swallowed as swallowed_mod
 from swingbot.core.market import intraday_trend as it
 from swingbot.core.scanning import intraday_gate as ig
 from swingbot.core.scanning import intraday_scan as isc
@@ -262,6 +263,40 @@ def test_prior_holds_are_the_first_on_hold_of_each_unreleased_key(shadow, trend_
 def test_a_holds_store_failure_gives_no_prior_holds(shadow, trend_down):
     ctx = _pass(holds_repo=FakeHolds(fail=True))
     assert ctx is not None and dict(ctx.prior_holds) == {}
+
+
+def _raise_timeout(now_et):
+    raise TimeoutError("yahoo")
+
+
+def _raise_flips(bars, session):
+    raise RuntimeError("flips")
+
+
+@pytest.mark.parametrize("tag, over, broken_flips", [
+    ("scan.intraday.fetch", {"fetch": _raise_timeout}, False),
+    ("scan.intraday.flips_found", {}, True),
+    ("scan.intraday.flips", {"flips_repo": FakeFlips(fail=True)}, False),
+    ("scan.intraday.holds", {"holds_repo": FakeHolds(fail=True)}, False),
+])
+def test_each_guarded_step_degrades_alone_under_its_own_literal_tag(
+        shadow, trend_down, two_flips, monkeypatch, tag, over, broken_flips):
+    if broken_flips:
+        monkeypatch.setattr(it, "flips", _raise_flips)
+    def count(name):
+        return swallowed_mod.snapshot().get(name, {}).get("count", 0)
+    before, pass_before = count(tag), count("scan.intraday.pass")
+    ctx = _pass(**over)
+    assert ctx is not None and ctx.trend is TREND
+    assert (count(tag), count("scan.intraday.pass")) == (before + 1, pass_before)
+
+
+def test_a_flips_found_failure_still_loads_prior_holds(shadow, trend_down, monkeypatch):
+    monkeypatch.setattr(it, "flips", _raise_flips)
+    monkeypatch.setattr(it, "usable_bars", lambda bars, *, now_et: bars)
+    flips = FakeFlips()
+    ctx = _pass(flips_repo=flips)
+    assert ctx is not None and flips.rows == {} and ctx.session_date == DAY
 
 
 def test_a_non_session_day_reads_no_holds(shadow):
