@@ -157,3 +157,25 @@ def test_report_line_dict_and_absorb():
         "read": 0, "no_trade": 0, "no_file": 0, "unreadable": 0, "no_coverage": 0, "density": 0,
         "no_inputs": 0, "lost_race": 0,
         "upgraded": {"5min": 0, "15min": 0, "hourly": 0, "daily": 0}, "budget_hit": False}
+
+
+def test_the_upgrade_rewrites_the_excursion_prices_with_the_r_values(tmp_path, book):
+    """Trade entry 100, stop 96 (risk 4); the 5min pass measures 0.125R / 1.0R,
+    so the stale daily prices are replaced by 100.5 and 96.0."""
+    JournalStore().add(_entry(mfe_price=104.96, mae_price=95.6))
+    book["u1"] = _trade()
+    _archive(tmp_path, "5min")
+    upgrade_excursions(None, base_dir=str(tmp_path))
+    stored = JournalStore().get("u1")
+    assert (stored["mfe_r"], stored["mae_r"]) == (0.125, 1.0)
+    assert (stored["mfe_price"], stored["mae_price"]) == (100.5, 96.0)
+    assert stored["note"] == "partner note"
+
+
+def test_changes_rewrites_exactly_eight_keys():
+    m = {"mfe_r": 1.0, "mae_r": 0.5, "exit_efficiency": 0.2, "excursion_source": "5min",
+         "mfe_price": 104.0, "mae_price": 98.0}
+    changes = eu._changes(_entry(), _trade(), m)
+    assert set(changes) == {"mfe_r", "mae_r", "mfe_price", "mae_price", "exit_efficiency",
+                            "excursion_source", "tags", "auto_lesson"}
+    assert (changes["mfe_price"], changes["mae_price"]) == (104.0, 98.0)

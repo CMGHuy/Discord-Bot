@@ -255,3 +255,28 @@ def test_backfill_hands_the_frames_mapping_to_build_entry():
     daily = make_ohlcv([50.0, 51.0], spread_pct=1.0, start="2026-03-02")
     assert backfill([trade], store, lambda ticker: {"daily": daily}) == (1, 0)
     assert store.get("bf1")["excursion_source"] == "daily"
+
+
+def test_build_entry_stores_the_excursion_prices_after_the_source():
+    """Same trade as the finest-source test: entry 100, stop 96 (risk 4), 5min
+    MFE 0.125R and MAE 1.0R -> 100.5 and 96.0."""
+    e = build_entry(_same_day_loss(), {"5min": _five_minute_day()})
+    assert (e["mfe_price"], e["mae_price"]) == (100.5, 96.0)
+    keys = list(e)
+    assert keys.index("mfe_price") == keys.index("excursion_source") + 1
+    assert keys.index("mae_price") == keys.index("mfe_price") + 1
+
+
+def test_build_entry_without_frames_stores_null_prices():
+    e = build_entry(_same_day_loss(), {})
+    assert e["mfe_r"] is None
+    assert "mfe_price" in e and "mae_price" in e
+    assert e["mfe_price"] is None and e["mae_price"] is None
+
+
+def test_build_entry_with_an_unusable_trade_stores_null_prices():
+    """Zero risk: compute_excursion returns None, so R and prices are all null."""
+    trade = _base_trade(status="loss", exit_price=100.0, stop_loss=100.0,
+                        opened_at="2026-03-02T15:02:00+00:00", closed_at="2026-03-02T15:31:00+00:00")
+    e = build_entry(trade, {"5min": _five_minute_day()})
+    assert (e["mfe_r"], e["mfe_price"], e["mae_price"]) == (None, None, None)

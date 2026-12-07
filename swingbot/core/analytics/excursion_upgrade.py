@@ -2,8 +2,9 @@
 
 At close the 5min/15min archives are up to a day stale, so most entries are
 journaled from daily bars. This pass re-measures entries closed in a window
-whose excursion_source is coarser than 5min and rewrites six fields (mfe_r,
-mae_r, exit_efficiency, excursion_source, tags, auto_lesson) when -- and only
+whose excursion_source is coarser than 5min and rewrites eight fields (mfe_r,
+mae_r, mfe_price, mae_price, exit_efficiency, excursion_source, tags,
+auto_lesson; the prices since v255) when -- and only
 when -- a finer frame covers the trade. The write is
 JournalRepository.patch_if_coarser: the rank guard is in the UPDATE, so the
 bot's nightly pass and scripts/ops/backfill_excursions.py cannot downgrade
@@ -110,7 +111,9 @@ def _skip_reason(trade: dict, fs: FrameSet) -> str:
 
 
 def _changes(entry: dict, trade: dict, m: dict) -> dict:
-    return {"mfe_r": m["mfe_r"], "mae_r": m["mae_r"], "exit_efficiency": m["exit_efficiency"],
+    return {"mfe_r": m["mfe_r"], "mae_r": m["mae_r"],
+            "mfe_price": m["mfe_price"], "mae_price": m["mae_price"],
+            "exit_efficiency": m["exit_efficiency"],
             "excursion_source": m["excursion_source"], "tags": tags_for(trade, m),
             "auto_lesson": _auto_lesson(entry.get("outcome"), m["mfe_r"], m["mae_r"],
                                         m["exit_efficiency"], entry.get("r_realized"))}
