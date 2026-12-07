@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from testaudit import collect, inventory, protect, report  # noqa: E402
+from testaudit import collect, gate_run, inventory, protect, report  # noqa: E402
 
 import suites  # noqa: E402  (scripts/dev, on sys.path above)
 
@@ -133,6 +133,51 @@ def _add_report(sub) -> None:
     p.set_defaults(func=_cmd_report)
 
 
+def _cmd_gate(args: argparse.Namespace) -> int:
+    if _unknown_suites([args.suite]):
+        return 2
+    if not args.before.is_file():
+        print(f"no such coverage file: {args.before}")
+        return 2
+    if args.exempt is not None and not args.exempt.is_file():
+        print(f"no such exempt file: {args.exempt}")
+        return 2
+    result = gate_run.run_gate(args.suite, args.before, exempt=gate_run.read_exempt(args.exempt),
+                               promote=args.promote)
+    for line in result.messages:
+        print(line)
+    print("GATE PASS" if result.ok else "GATE FAIL")
+    return 0 if result.ok else 1
+
+
+def _add_gate(sub) -> None:
+    p = sub.add_parser("gate", help="safety gate for one batch: lost lines/arcs and skip counts")
+    p.add_argument("suite", help="suite name from tests/suites.toml")
+    p.add_argument("--before", type=Path, required=True, help="pre-batch .test-audit/<suite>.coverage")
+    p.add_argument("--exempt", type=Path, help="dead-code lines (path or path:line per line); witness batches")
+    p.add_argument("--promote", action="store_true", help="on a pass, make the after-run the working state")
+    p.set_defaults(func=_cmd_gate)
+
+
+def _cmd_coverage_diff(args: argparse.Namespace) -> int:
+    try:
+        drops = gate_run.coverage_diff(args.before_dir, args.after_dir)
+    except FileNotFoundError as exc:
+        print(exc)
+        return 2
+    for path, (n_lines, n_arcs) in drops.items():
+        print(f"DROP {path}: {n_lines} line(s), {n_arcs} arc(s)")
+    print(f"modules with a drop: {len(drops)}")
+    return 1 if drops else 0
+
+
+def _add_coverage_diff(sub) -> None:
+    p = sub.add_parser("coverage-diff", help="per-module line+branch drop between two collections")
+    p.add_argument("--before-dir", type=Path, required=True, help="e.g. .test-audit/baseline")
+    p.add_argument("--after-dir", type=Path, required=True, help="e.g. .test-audit")
+    p.set_defaults(func=_cmd_coverage_diff)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="test_audit.py", description="v268 test audit (read-only)")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -141,6 +186,8 @@ def build_parser() -> argparse.ArgumentParser:
     _add_skips(sub)
     _add_analyse(sub)
     _add_report(sub)
+    _add_gate(sub)
+    _add_coverage_diff(sub)
     return parser
 
 
