@@ -150,6 +150,7 @@ async function shot(page, path) {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try { await page.locator(HEADING).screenshot({ path, timeout: 5000 }); return; } catch { /* re-resolve and retry */ }
   }
+  console.log(`evidence shot skipped: ${path}`);
 }
 
 async function runViewport(browser, state, viewport, base, out) {
