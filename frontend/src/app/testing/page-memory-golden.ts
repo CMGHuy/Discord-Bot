@@ -150,9 +150,12 @@ export function stripAsOfMark(html: string): string {
   return html.replace(/<sb-as-of-mark\b([^>]*)>[\s\S]*?<\/sb-as-of-mark>/g, '<sb-as-of-mark$1></sb-as-of-mark>');
 }
 
-/** Generated id counters count up per render; the number is not the page. */
+/** Generated id counters count up per render, and a transient glow class comes and goes: neither is the page. */
 function normalise(html: string): string {
   return stripAsOfMark(html)
+    // v256 count-up glow: a value that changed on screen plays it once (the fresh
+    // visit's first figures); a replayed page paints its figures at once. Motion, not content.
+    .replace(/ count-glow-(?:up|down)/g, '')
     // An emptied binding leaves an empty attribute that renders the same as none.
     .replace(/ (?:class|style)=""/g, '')
     .replace(/(\s(?:id|for|aria-controls|aria-describedby|aria-labelledby|aria-owns)="[^"]*?)\d+"/g, '$1#"');

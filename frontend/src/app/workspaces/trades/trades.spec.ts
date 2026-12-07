@@ -1205,3 +1205,13 @@ describe('Trades attention cues (V253-15)', () => {
     expect(header().querySelector('.att-count')!.textContent).toContain('1 new');
   });
 });
+
+/* Spec v256 §1 "List insert" / "List remove": a live table opts in. */
+describe('Trades row motion (v256 §1)', () => {
+  it('opts its table into row motion', () => {
+    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/trades/trades.ts'), 'utf8');
+    const tables = src.match(/<sb-data-table\b[\s\S]*?\/>/g) ?? [];
+    expect(tables).toHaveLength(1);
+    expect(tables[0]).toContain('[rowMotion]="true"');
+  });
+});

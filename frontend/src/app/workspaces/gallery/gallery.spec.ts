@@ -5,7 +5,11 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { ConnectionStore } from '../../stores/connection.store';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { provideMotion } from '../../ui/motion/motion.service';
+import { EXIT_FALLBACK_MS } from '../../ui/motion/exit';
+import { callSites } from '../../ui/testing/call-sites';
 
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
@@ -377,5 +381,91 @@ describe('the gallery is the sb-page reference (v195 §5.1, Phase 4)', () => {
 describe('v252 §2.1: the gallery lets phone panels reach the screen edges', () => {
   it('drops the host side padding on a phone', () => {
     expect(GALLERY_CSS).toMatch(/@media \(max-width: 639px\)\s*\{\s*:host\s*\{\s*padding-inline: 0;/);
+  });
+});
+
+/* Spec v256 §1 "List insert" / "List remove" and "Tab and segment switch":
+ * the gallery demo the mid-motion layout audit (V256-17) drives on /ui. */
+describe('the gallery motion demo (v256 §1)', () => {
+  let fixture: ComponentFixture<Gallery>;
+  const settle = () => { fixture.detectChanges(); TestBed.tick(); };
+  const demo = (): HTMLElement => (fixture.nativeElement as HTMLElement).querySelector('#motion-demo')!;
+  const button = (name: string) => demo().querySelector<HTMLButtonElement>(`button[data-demo=${name}]`)!;
+  const shown = () => [...demo().querySelectorAll('tbody tr.row:not(.row-leave), li.compact-row:not(.row-leave)')]
+    .map((row) => row.querySelector('td, .compact-cell')!.textContent!.trim());
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    TestBed.configureTestingModule({
+      animationsEnabled: true,
+      providers: [provideZonelessChangeDetection(), provideRouter([]), provideMotion(true),
+        { provide: ConnectionStore, useValue: { marketActive: () => true } }],
+    });
+    fixture = TestBed.createComponent(Gallery);
+    settle();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('shows the two labelled buttons and three seeded rows, none moving', () => {
+    expect(button('add-row').textContent!.trim()).toBe('Add row');
+    expect(button('remove-row').textContent!.trim()).toBe('Remove row');
+    expect(shown()).toEqual(['AAPL', 'MSFT', 'NVDA']);
+    expect(demo().querySelector('.row-enter, .row-leave')).toBeNull();
+  });
+
+  it('slides a new row in on top', () => {
+    button('add-row').click();
+    settle();
+    // jsdom never fires Angular's animate.enter, so the enter class is not observable here.
+    expect(shown()).toEqual(['AMD', 'AAPL', 'MSFT', 'NVDA']);
+  });
+
+  it('folds the top row out, then drops it', () => {
+    button('remove-row').click();
+    settle();
+    // jsdom never fires animate.leave either, so no fold class: the row is gone, the rest stay.
+    expect(shown()).toEqual(['MSFT', 'NVDA']);
+    vi.advanceTimersByTime(EXIT_FALLBACK_MS);
+    settle();
+    expect(demo().querySelector('.row-leave')).toBeNull();
+    expect(demo().textContent).not.toContain('AAPL');
+  });
+
+  it('keeps the last row, so every removal it allows is a live one', () => {
+    button('remove-row').click();
+    settle();
+    button('remove-row').click();
+    settle();
+    expect(shown()).toEqual(['NVDA']);
+    expect(button('remove-row').disabled).toBe(true);
+  });
+
+  it('slides the tab body in from the side of travel', () => {
+    const tabs = demo().querySelectorAll<HTMLButtonElement>('sb-tab-bar button[role=tab]');
+    expect(tabs).toHaveLength(3);
+    tabs[1].click();
+    settle();
+    const body = demo().querySelector<HTMLElement>('[data-demo-body]')!;
+    expect(body.classList.contains('sb-tab-slide')).toBe(true);
+    expect(body.getAttribute('data-travel')).toBe('right');
+    expect(body.querySelector(':scope > [data-demo-panel=two]')!.classList.contains('slide-right')).toBe(true);
+  });
+});
+
+/* Spec v256 §1; index Handoff 5, Review Focus 1: only tables whose rows
+ * change while the reader watches opt in, plus this demo. Analytics,
+ * reports and the other tables change rows on a scope or tab change and
+ * must stay still. */
+describe('row motion call sites (v256 §1)', () => {
+  it('is on the five live tables and the gallery demo, nowhere else', () => {
+    const sites = callSites().filter(({ source }) => source.includes('[rowMotion]')).map(({ name }) => name).sort();
+    expect(sites).toEqual([
+      'workspaces/dashboard/positions-table.ts',
+      'workspaces/gallery/gallery.ts',
+      'workspaces/risk/risk.ts',
+      'workspaces/trades/trades.ts',
+      'workspaces/watchlist/ticker-detail.ts',
+      'workspaces/watchlist/watchlist.ts',
+    ]);
   });
 });

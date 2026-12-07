@@ -1,6 +1,6 @@
-import { Component, provideZonelessChangeDetection, signal } from '@angular/core'; import { ComponentFixture, TestBed } from '@angular/core/testing'; import { beforeEach, describe, expect, it } from 'vitest';
+import { Component, provideZonelessChangeDetection, signal } from '@angular/core'; import { ComponentFixture, TestBed } from '@angular/core/testing'; import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SegmentOption, Segmented } from './segmented';
-import { componentCss } from './testing/component-css';
+import { componentCss, ruleBody } from './testing/component-css';
 const SOURCE_CSS = componentCss('app/ui/segmented.ts');
 const OPTIONS: SegmentOption[] = [{ value: 'open', label: 'Open', count: 4 }, { value: 'partial', label: 'Partial' }, { value: 'closed', label: 'Closed', count: 12 }];
 @Component({ imports: [Segmented], template: `<sb-segmented label="Status" [options]="options" [(value)]="value" />` }) class Host { readonly options = OPTIONS; readonly value = signal('open'); }
@@ -29,7 +29,8 @@ describe('Segmented is flat (v195 Phase 2)', () => {
     expect(hover).toContain('color: var(--text);');
     expect(hover).toContain('background: var(--surface-raised);');
     expect(hover).not.toContain('accent');
-    expect(rule('.current')).toContain('background: var(--accent-soft);');
+    expect(ruleBody(componentCss('app/ui/segmented.ts'), '.current')).toBe('color: var(--text);');
+    expect(ruleBody(componentCss('app/ui/segmented.ts'), '.segment-indicator')).toContain('background: var(--accent-soft);');
     expect(SOURCE_CSS).not.toMatch(/\.segment:hover \{/);
   });
 });
@@ -100,5 +101,94 @@ describe('Segmented on a phone (v246 §A2)', () => {
   it('declares the phone block at 639px, not one pixel into tablet', () => {
     expect(SOURCE_CSS).toContain('@media (max-width: 639px)');
     expect(SOURCE_CSS).not.toContain('max-width: 640px');
+  });
+});
+
+/* Spec v256 §1 "Tab and segment switch": one pill slides to the chosen
+ * segment. jsdom has no layout: segment i is spied at i * 90px, 90px wide. */
+describe('Segmented sliding pill (v256 §1)', () => {
+  let fixture: ComponentFixture<Host>;
+  let segmentWidth: number;
+  let resized: ResizeObserverCallback | undefined;
+  let spies: { mockRestore(): void }[];
+
+  beforeEach(async () => {
+    segmentWidth = 90;
+    resized = undefined;
+    spies = [
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains('segment') ? segmentWidth : 0;
+      }),
+      vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+        return [...(this.parentElement?.children ?? [])].indexOf(this) * segmentWidth;
+      }),
+    ];
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: ResizeObserverCallback) { resized = callback; }
+      observe() {}
+      disconnect() {}
+    });
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    fixture = TestBed.createComponent(Host);
+    await settle();
+  });
+
+  afterEach(() => {
+    spies.forEach((spy) => spy.mockRestore());
+    vi.unstubAllGlobals();
+  });
+
+  async function settle() {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  const el = () => fixture.nativeElement as HTMLElement;
+  const pill = () => el().querySelector('.segment-indicator') as HTMLElement;
+
+  it('draws one pill, last in the track, hidden from assistive tech', () => {
+    expect(el().querySelectorAll('.sb-indicator')).toHaveLength(1);
+    expect(pill().parentElement!.classList).toContain('track');
+    expect(pill().parentElement!.lastElementChild).toBe(pill());
+    expect(pill().getAttribute('aria-hidden')).toBe('true');
+    expect(el().querySelectorAll('button')).toHaveLength(3);
+  });
+
+  it('sits behind the selected segment on first render without sliding there', () => {
+    expect(pill().style.transform).toBe('translateX(0px) scaleX(90)');
+    expect(pill().classList).not.toContain('ready');
+  });
+
+  it('slides to a clicked segment and to one chosen by arrow key', async () => {
+    (el().querySelectorAll('button')[2] as HTMLButtonElement).click();
+    await settle();
+    expect(pill().style.transform).toBe('translateX(180px) scaleX(90)');
+    expect(pill().classList).toContain('ready');
+    el().querySelector('[role=group]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    await settle();
+    expect(pill().style.transform).toBe('translateX(90px) scaleX(90)');
+  });
+
+  it('re-measures when the segments resize (the phone equal-width mode)', () => {
+    segmentWidth = 120;
+    resized?.([], {} as ResizeObserver);
+    fixture.detectChanges();
+    expect(pill().style.transform).toBe('translateX(0px) scaleX(120)');
+  });
+
+  it('hides the pill when no option holds the value', async () => {
+    fixture.componentInstance.value.set('expired');
+    await settle();
+    expect(pill().style.visibility).toBe('hidden');
+  });
+
+  it('stacks the pill under the labels and keeps the selected text colour only', () => {
+    const css = componentCss('app/ui/segmented.ts');
+    expect(ruleBody(css, '.segment-indicator')).toBe('top: 0; bottom: 0; z-index: 0; background: var(--accent-soft);');
+    expect(ruleBody(css, '.track')).toContain('position: relative;');
+    expect(ruleBody(css, '.track')).toContain('isolation: isolate;');
+    expect(ruleBody(css, '.segment')).toContain('position: relative;');
+    expect(ruleBody(css, '.segment')).toContain('z-index: 1;');
   });
 });

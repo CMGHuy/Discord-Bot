@@ -34,6 +34,7 @@ import { ExcursionEstimate } from '../../ui/excursion-estimate';
 import { Page } from '../../ui/page';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { Tab, TabBar } from '../../ui/layout';
+import { TabSlide } from '../../ui/motion/tab-slide';
 import { StatusIndicator } from '../../ui/status-indicator';
 import {
   ACTION_LABELS,
@@ -138,6 +139,7 @@ export function tradeCrumb(ticker: string | null, id: string | null): string {
     Page,
     SbAttention,
     TabBar,
+    TabSlide,
     StatusIndicator,
     QualityChip,
     Button,
@@ -279,6 +281,9 @@ export function tradeCrumb(ticker: string | null, id: string | null): string {
              while store.trade() was null with no visible indication at all. One
              trade is never "measured zero" once loaded (a missing trade is a
              fetch error, not an empty result), so isEmpty is always false. -->
+        <!-- v256 §1: only the body slides, never the strip above it, so the
+             clip host wraps the sb-async rather than sitting on .tab-body. -->
+        <div class="tab-pane" [sbTabSlide]="activeTab()" [slideOrder]="tabOrder">
         <sb-async
           [loading]="async().loading"
           [error]="async().error"
@@ -454,6 +459,7 @@ export function tradeCrumb(ticker: string | null, id: string | null): string {
           }
         }
         </sb-async>
+        </div>
       </div>
 
       <sb-confirm-dialog
@@ -586,6 +592,8 @@ export class TradeDetail {
   protected readonly whyGrid = computed<CardAreas>(() => whyAreas(this.whyPresent()));
 
   protected readonly tabs = TABS;
+  /** The strip's keys in order, for the body's slide direction (spec v256 §1). */
+  protected readonly tabOrder = TABS.map((tab) => tab.id);
 
   /* -- v86: the cohort risk chip --------------------------------------- */
 

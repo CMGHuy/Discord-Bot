@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import { Component, provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { allSources } from '../ui/testing/all-sources';
-import { componentCss } from '../ui/testing/component-css';
+import { componentCss, ruleBody } from '../ui/testing/component-css';
 import { NAV_ENTRIES, NavEntry, NavSection } from './nav';
 import { SectionTabs } from './section-tabs';
 
@@ -76,7 +76,8 @@ describe('SectionTabs (sb-section-tabs, v202 §1)', () => {
   it("grows each segment to the hit size and reuses sb-segmented's tokens, no literal colour", () => {
     expect(SOURCE_CSS).toMatch(/\.segment \{[^}]*min-height: var\(--control-h\)/);
     expect(SOURCE_CSS).toMatch(/\.segment \{[^}]*min-width: var\(--hit-min\)/);
-    expect(SOURCE_CSS).toMatch(/\.current \{[^}]*background: var\(--accent-soft\)/);
+    expect(ruleBody(componentCss('app/shell/section-tabs.ts'), '.current')).toBe('color: var(--text);');
+    expect(ruleBody(componentCss('app/shell/section-tabs.ts'), '.segment-indicator')).toBe('top: 0; bottom: 0; z-index: 0; background: var(--accent-soft);');
     expect(SOURCE_CSS).toMatch(/\.track \{[^}]*overflow-x: auto/);
     expect(`${SOURCE}\n${SOURCE_CSS}`).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
   });
@@ -86,5 +87,69 @@ describe('SectionTabs (sb-section-tabs, v202 §1)', () => {
       .filter((file) => file.name.startsWith('app/workspaces/') && file.source.includes('sb-section-tabs'))
       .map((file) => file.name);
     expect(drawers).toEqual([]);
+  });
+});
+
+/* Spec v256 §1: the section tabs' pill slides within one destination; a new
+ * destination's sections jump into place. Links are spied at i * 90px. */
+describe('SectionTabs sliding pill (v256 §1)', () => {
+  let fixture: ComponentFixture<SectionTabs>;
+  let spies: { mockRestore(): void }[];
+
+  beforeEach(() => {
+    spies = [
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains('segment') ? 90 : 0;
+      }),
+      vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+        return [...(this.parentElement?.children ?? [])].indexOf(this) * 90;
+      }),
+    ];
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection(), provideRouter([{ path: '**', component: Blank }])],
+    });
+    fixture = TestBed.createComponent(SectionTabs);
+  });
+
+  afterEach(() => spies.forEach((spy) => spy.mockRestore()));
+
+  async function show(navEntry: NavEntry | null, active: NavSection | null) {
+    fixture.componentRef.setInput('entry', navEntry);
+    fixture.componentRef.setInput('active', active);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  const pill = () => (fixture.nativeElement as HTMLElement).querySelector('.segment-indicator') as HTMLElement;
+
+  it('draws one pill, last in the nav, hidden from assistive tech, under the current section', async () => {
+    await show(entry('/insights'), section('/insights/research'));
+    const nav = (fixture.nativeElement as HTMLElement).querySelector('nav')!;
+    expect(nav.querySelectorAll('.sb-indicator')).toHaveLength(1);
+    expect(nav.lastElementChild).toBe(pill());
+    expect(pill().getAttribute('aria-hidden')).toBe('true');
+    expect(pill().style.transform).toBe('translateX(90px) scaleX(90)');
+    expect(pill().classList).not.toContain('ready');
+  });
+
+  it('slides to another section of the same destination', async () => {
+    await show(entry('/insights'), section('/insights/research'));
+    await show(entry('/insights'), section('/insights/reports'));
+    expect(pill().style.transform).toBe('translateX(180px) scaleX(90)');
+    expect(pill().classList).toContain('ready');
+  });
+
+  it("jumps into place on a new destination's sections", async () => {
+    await show(entry('/insights'), section('/insights/research'));
+    await show(entry('/insights'), section('/insights/reports'));
+    await show(entry('/system'), section('/system/versions'));
+    expect(pill().style.transform).toBe('translateX(90px) scaleX(90)');
+    expect(pill().classList).not.toContain('ready');
+  });
+
+  it('hides the pill when no section is current', async () => {
+    await show(entry('/system'), null);
+    expect(pill().style.visibility).toBe('hidden');
   });
 });

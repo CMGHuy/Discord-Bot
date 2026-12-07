@@ -359,6 +359,46 @@ describe('positions table', () => {
     expect(setQuery).not.toHaveBeenCalled();
   });
 
+  /* v256 §1: the table body slides from the side of travel; the strip stays put. */
+  const pane = (f: ReturnType<typeof mount>) =>
+    (f.nativeElement as HTMLElement).querySelector(':scope > .positions-pane') as HTMLElement;
+
+  it('wraps only the table body in the clipping slide host', () => {
+    const f = mount();
+    TestBed.tick();
+    const host = f.nativeElement as HTMLElement;
+    expect([...host.children].map((c) => c.tagName.toLowerCase())).toEqual(['sb-tab-bar', 'div']);
+    expect(pane(f).classList).toContain('sb-tab-slide');
+    expect([...pane(f).children].map((c) => c.tagName.toLowerCase())).toEqual(['sb-async']);
+    expect(pane(f).hasAttribute('data-travel')).toBe(false);
+  });
+
+  it('slides the same body in from the right for Closed and from the left for Pending', () => {
+    const f = mount();
+    TestBed.tick();
+    const body = pane(f).querySelector(':scope > sb-async')!;
+    clickTab(f, 'CLOSED');
+    TestBed.tick();
+    expect(pane(f).getAttribute('data-travel')).toBe('right');
+    expect(pane(f).querySelector(':scope > sb-async')).toBe(body); // survives the switch
+    expect(body.classList).toContain('slide-right');
+    clickTab(f, 'PENDING');
+    TestBed.tick();
+    expect(pane(f).getAttribute('data-travel')).toBe('left');
+    expect([...body.classList].filter((c) => c.startsWith('slide-'))).toEqual(['slide-left']);
+  });
+
+  it('slides nothing when the open tab is clicked again', () => {
+    const f = mount();
+    TestBed.tick();
+    clickTab(f, 'ACTIVE');
+    TestBed.tick();
+    expect(pane(f).hasAttribute('data-travel')).toBe(false);
+  });
+
+  it('slides a block box: sb-async is display block', () => {
+    expect(componentCss('app/ui/async.ts')).toMatch(/:host\s*\{[^}]*display:\s*block/);
+  });
 });
 
 /* -- live refresh: the rows follow the tab counts --------------------------- */
@@ -436,5 +476,15 @@ describe('positions table after the Dashboard moved onto sb-page', () => {
 
   it('sets its order figures on the 14px body step, in both densities', () => {
     expect(srcCss).toMatch(/:host\s*\{[^}]*--text-table:\s*var\(--text-body\);/);
+  });
+});
+
+/* Spec v256 §1 "List insert" / "List remove": a live table opts in. */
+describe('positions table row motion (v256 §1)', () => {
+  it('opts its table into row motion', () => {
+    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/dashboard/positions-table.ts'), 'utf8');
+    const tables = src.match(/<sb-data-table\b[\s\S]*?\/>/g) ?? [];
+    expect(tables).toHaveLength(1);
+    expect(tables[0]).toContain('[rowMotion]="true"');
   });
 });

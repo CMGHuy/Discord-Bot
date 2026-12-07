@@ -13,6 +13,18 @@ export function easeOutCubic(t: number): number {
   return 1 - rest * rest * rest;
 }
 
+/** The two count-change glows (spec v256 §1); `styles/_motion.scss` animates them for `--dur-count`. */
+export type CountGlow = 'count-glow-up' | 'count-glow-down';
+
+/**
+ * The glow a value change shows (spec v256 §1 "Value change", index Handoff 9):
+ * none for a first value or an unchanged one, mint for a rise, coral for a fall.
+ */
+export function glowFor(previous: number | null, value: number): CountGlow | null {
+  if (previous === null || previous === value) return null;
+  return value > previous ? 'count-glow-up' : 'count-glow-down';
+}
+
 type Format = (value: number) => string;
 type CountKind = Extract<MotionStartKind, 'count-first' | 'count-change'>;
 
@@ -28,8 +40,13 @@ type CountKind = Extract<MotionStartKind, 'count-first' | 'count-change'>;
  * scoped to the number that changed. Everything else writes the final text
  * synchronously, which is what keeps every spec under the Off test default
  * reading `.textContent` straight after one `detectChanges`.
+ *
+ * A later value change also puts `count-glow-up` or `count-glow-down` on the
+ * host (spec v256 §1), whether or not the number counts: the glow is colour
+ * only, so reduced motion keeps it (§2). The class comes off at its own
+ * `animationend`, on the next change (so the keyframe replays) and on destroy.
  */
-@Directive({ selector: '[sbCountUp]' })
+@Directive({ selector: '[sbCountUp]', host: { '(animationend)': 'onAnimationEnd($event)' } })
 export class CountUp {
   readonly sbCountUp = input.required<number | null>();
   readonly countFormat = input.required<Format>();
@@ -44,6 +61,7 @@ export class CountUp {
   private target: number | null = null;
   private claimed = false;
   private frame: number | null = null;
+  private glowing: CountGlow | null = null;
 
   constructor() {
     effect(() => {
@@ -63,6 +81,7 @@ export class CountUp {
       this.write(absent);
       return;
     }
+    this.showGlow(glowFor(previous, value));
     const kind = this.kindFor(previous, value);
     if (kind === null || typeof requestAnimationFrame === 'undefined') {
       this.write(format(value));
@@ -100,6 +119,26 @@ export class CountUp {
   private cancel(): void {
     if (this.frame !== null && typeof cancelAnimationFrame !== 'undefined') cancelAnimationFrame(this.frame);
     this.frame = null;
+    this.clearGlow();
+  }
+
+  /** Called from render after cancel() took any earlier glow off. */
+  private showGlow(glow: CountGlow | null): void {
+    if (glow === null) return;
+    void this.host.offsetWidth; // one reflow between the removal and this add, so the keyframe replays
+    this.host.classList.add(glow);
+    this.glowing = glow;
+  }
+
+  private clearGlow(): void {
+    if (this.glowing === null) return;
+    this.host.classList.remove(this.glowing);
+    this.glowing = null;
+  }
+
+  /** Only the glow's own keyframe (`sb-count-glow-up` / `-down`) ends it. */
+  protected onAnimationEnd(event: AnimationEvent): void {
+    if (this.glowing !== null && event.animationName === `sb-${this.glowing}`) this.clearGlow();
   }
 
   private write(text: string): void {

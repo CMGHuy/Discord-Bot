@@ -12,6 +12,7 @@ import { LogSource, SystemStore, SystemTab, systemTabFrom } from '../../stores/s
 import { Button } from '../../ui/button';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { Tab, TabBar } from '../../ui/layout';
+import { TabSlide } from '../../ui/motion/tab-slide';
 import { Page } from '../../ui/page';
 import { LogsTab } from './logs-tab';
 import { ProvidersTab } from './providers-tab';
@@ -79,7 +80,7 @@ export function clearLogConsequence(path: string | null | undefined, source: Log
 @Component({
   selector: 'sb-system',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Page, TabBar, Button, ConfirmDialog, SettingsTab, LogsTab, ScanTab, ProvidersTab, UsersTab],
+  imports: [Page, TabBar, TabSlide, Button, ConfirmDialog, SettingsTab, LogsTab, ScanTab, ProvidersTab, UsersTab],
   // v54 D1: the tabs behind this shell are dense operational surfaces --
   // tight rows, more per screen -- so it defaults to the instrument
   // register. On the host (a static class, not a template wrapper) because
@@ -135,7 +136,8 @@ export function clearLogConsequence(path: string | null | undefined, source: Log
 
       <sb-tab-bar page-scope [tabs]="tabs" [active]="activeTab()" (activeChange)="goToTab($event)" />
 
-      <div page-primary class="tab-body">
+      <!-- v256 §1: only the body slides; the strip and the header commands stay put. -->
+      <div page-primary class="tab-body" [sbTabSlide]="activeTab()" [slideOrder]="tabOrder">
         @switch (activeTab()) {
           @case ('scan') {
             <sb-scan-tab />
@@ -200,6 +202,8 @@ export class System {
   readonly tab = input<string>();
 
   protected readonly tabs = TABS;
+  /** The strip's keys in order, for the body's slide direction (spec v256 §1). */
+  protected readonly tabOrder = TABS.map((tab) => tab.id);
 
   /** An unknown or absent `?tab=` falls back to Settings rather than
    *  rendering nothing, so a hand-edited URL still shows something. */

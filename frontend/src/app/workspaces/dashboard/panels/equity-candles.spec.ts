@@ -347,10 +347,11 @@ describe('sb-equity-candles', () => {
     });
 
     it('retries a hidden target on resize, under the flag and only once', () => {
-      let notify: () => void = () => {};
+      // Others observe too (sb-segmented, the chart library): fire only the chart host's.
+      const observed = new Map<Element, () => void>();
       class FakeObserver {
-        constructor(cb: () => void) { notify = cb; }
-        observe(): void {}
+        constructor(private readonly cb: () => void) {}
+        observe(target: Element): void { observed.set(target, this.cb); }
         disconnect(): void {}
       }
       vi.stubGlobal('ResizeObserver', FakeObserver);
@@ -368,8 +369,8 @@ describe('sb-equity-candles', () => {
         fixture.detectChanges();
         expect(move).not.toHaveBeenCalled();
         widthSpy.mockReturnValue(600);
-        notify();
-        notify();
+        observed.get(fixture.componentInstance['host']().nativeElement)!();
+        observed.get(fixture.componentInstance['host']().nativeElement)!();
         expect(move).toHaveBeenCalledTimes(1);
         expect(seen).toEqual([]);
       } finally {
@@ -585,10 +586,11 @@ describe('sb-equity-candles', () => {
   });
 
   it('fits the view once, only after the host has a width (first load)', () => {
-    let notify: () => void = () => {};
+    // Others observe too (sb-segmented, the chart library): fire only the chart host's.
+    const observed = new Map<Element, () => void>();
     class FakeObserver {
-      constructor(cb: () => void) { notify = cb; }
-      observe(): void {}
+      constructor(private readonly cb: () => void) {}
+      observe(target: Element): void { observed.set(target, this.cb); }
       disconnect(): void {}
     }
     vi.stubGlobal('ResizeObserver', FakeObserver);
@@ -603,8 +605,8 @@ describe('sb-equity-candles', () => {
       fixture.detectChanges();
       expect(fit).not.toHaveBeenCalled();
       width = 600;
-      notify();
-      notify();
+      observed.get(fixture.componentInstance['host']().nativeElement)!();
+      observed.get(fixture.componentInstance['host']().nativeElement)!();
       expect(fit).toHaveBeenCalledTimes(1);
     } finally {
       widthSpy.mockRestore();

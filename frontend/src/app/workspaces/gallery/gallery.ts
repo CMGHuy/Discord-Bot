@@ -47,6 +47,7 @@ import { Histogram, HistogramBin } from '../../ui/histogram';
 import { ICON_NAMES, Icon, IconName, IconSize } from '../../ui/icon';
 import { InlineMd } from '../../ui/inline-md';
 import { ControlRow, Drawer, Panel, Tab, TabBar } from '../../ui/layout';
+import { TabSlide } from '../../ui/motion/tab-slide';
 import { SelectionModel } from '../../ui/selection';
 import { SPLIT_DEFAULT, SplitDivider } from '../../ui/split-divider';
 import { SplitDetail, SplitHost } from '../../ui/split-host';
@@ -145,6 +146,9 @@ export class GalleryServedMark {
     status: this.retried() ? 'updating' : this.sbGalleryServedMark(),
   }));
 }
+
+/** Tickers the motion demo's Add row cycles through (v256 §1). */
+const DEMO_TICKERS = ['AMD', 'TSLA', 'META', 'AMZN', 'GOOG'] as const;
 
 interface GalleryRow {
   id: string;
@@ -256,6 +260,7 @@ interface ContractRow {
     RowLink,
     SectionHead,
     Segmented,
+    TabSlide,
     Select,
     ScatterComponent,
     ShareBar,
@@ -867,6 +872,50 @@ interface ContractRow {
       />
     </sb-panel>
 
+    <!-- -- v256: row and tab motion; the mid-motion layout audit (V256-17)
+         clicks Add row here, so keep the ids and data-demo hooks. -------- -->
+    <sb-section-head [heading]="'Row and tab motion (v256)'" [level]="2" />
+    <sb-panel heading="Rows enter and leave -- spec v256 §1" id="motion-demo">
+      <p class="section-help">
+        A new row slides down under a brief mint tint; a removed row fades while
+        its height closes, so the rows below glide up. Under reduced motion the
+        rows appear and vanish at once and only the tint stays.
+      </p>
+      <sb-control-row>
+        <button sb-button variant="secondary" type="button" data-demo="add-row" (click)="addDemoRow()">Add row</button>
+        <button
+          sb-button
+          variant="secondary"
+          type="button"
+          data-demo="remove-row"
+          [disabled]="demoRows().length <= 1"
+          (click)="removeDemoRow()"
+        >Remove row</button>
+      </sb-control-row>
+      <sb-data-table
+        [rows]="demoRows()"
+        [columns]="tableColumns"
+        [visible]="['ticker', 'pnl']"
+        [rowKey]="rowKey"
+        [rowMotion]="true"
+        [fillPage]="false"
+      />
+      <sb-tab-bar [tabs]="demoTabs" [active]="demoTab()" (activeChange)="demoTab.set($event)" />
+      <div data-demo-body [sbTabSlide]="demoTab()" [slideOrder]="demoTabOrder">
+        @switch (demoTab()) {
+          @case ('history') {
+            <p class="section-help" data-demo-panel="two">History: the body slid in from the right, the side you moved towards.</p>
+          }
+          @case ('notes') {
+            <p class="section-help" data-demo-panel="three">Notes: one indicator slid under the tab; the page never scrolls sideways.</p>
+          }
+          @default {
+            <p class="section-help" data-demo-panel="one">Positions: pick a tab to the right or the left and watch the direction.</p>
+          }
+        }
+      </div>
+    </sb-panel>
+
     <sb-section-head [heading]="'Content priority (v95)'" [level]="2" />
     <sb-panel heading="Toolbar sheet -- spec §4.2">
       <p class="section-help">
@@ -1363,6 +1412,29 @@ export class Gallery {
     { key: 'pnl', header: 'P&L', value: (row) => row.pnl },
   ];
   protected readonly rowKey = (row: GalleryRow) => row.id;
+  /** v256 §1 motion demo: rows that enter on top and leave from the top. */
+  protected readonly demoRows = signal<GalleryRow[]>([
+    { id: 'm1', ticker: 'AAPL', pnl: 42 },
+    { id: 'm2', ticker: 'MSFT', pnl: -18 },
+    { id: 'm3', ticker: 'NVDA', pnl: 7 },
+  ]);
+  private demoAdded = 0;
+  protected addDemoRow(): void {
+    const ticker = DEMO_TICKERS[this.demoAdded % DEMO_TICKERS.length];
+    this.demoAdded += 1;
+    this.demoRows.update((rows) => [{ id: `m${3 + this.demoAdded}`, ticker, pnl: this.demoAdded * 5 }, ...rows]);
+  }
+  /** The top row leaves; the last row stays, so every removal is a live change (Handoff 5). */
+  protected removeDemoRow(): void {
+    this.demoRows.update((rows) => (rows.length > 1 ? rows.slice(1) : rows));
+  }
+  protected readonly demoTabs: Tab[] = [
+    { id: 'positions', label: 'Positions' },
+    { id: 'history', label: 'History' },
+    { id: 'notes', label: 'Notes' },
+  ];
+  protected readonly demoTabOrder: readonly string[] = this.demoTabs.map((tab) => tab.id);
+  protected readonly demoTab = signal('positions');
 
   /** v95: same rows as tableColumns, with a declared floor so the row
    *  detail toggle has something to demonstrate. */

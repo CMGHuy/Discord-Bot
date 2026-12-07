@@ -4,6 +4,7 @@ import { PANEL_HELP } from './panel-help';
 import { TapeRow } from '../../../api/models';
 import { Panel, TabBar } from '../../../ui/layout';
 import { pct } from '../../../ui/format';
+import { TabSlide } from '../../../ui/motion/tab-slide';
 
 type MoverTab = 'gainers' | 'losers';
 
@@ -17,22 +18,25 @@ type MoverTab = 'gainers' | 'losers';
 @Component({
   selector: 'sb-market-movers',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Panel, TabBar],
+  imports: [Panel, TabBar, TabSlide],
   template: `
     <sb-panel heading="Market movers" [description]="about" [divided]="true">
       <sb-tab-bar [tabs]="tabs" [active]="active()" (activeChange)="active.set($any($event))" />
-      <ul class="movers">
-        @for (row of visible(); track row.symbol) {
-          <li>
-            <span class="symbol">{{ row.symbol }}</span>
-            <span class="change" [class.pos]="row.change_pct! > 0" [class.neg]="row.change_pct! < 0">
-              {{ fmtPct(row.change_pct) }}
-            </span>
-          </li>
-        } @empty {
-          <li class="empty">No priced symbols yet.</li>
-        }
-      </ul>
+      <!-- v256 §1: the list slides from the side of travel; the strip stays put. -->
+      <div class="movers-pane" [sbTabSlide]="active()" [slideOrder]="tabOrder">
+        <ul class="movers">
+          @for (row of visible(); track row.symbol) {
+            <li>
+              <span class="symbol">{{ row.symbol }}</span>
+              <span class="change" [class.pos]="row.change_pct! > 0" [class.neg]="row.change_pct! < 0">
+                {{ fmtPct(row.change_pct) }}
+              </span>
+            </li>
+          } @empty {
+            <li class="empty">No priced symbols yet.</li>
+          }
+        </ul>
+      </div>
     </sb-panel>
   `,
   styleUrl: './market-movers.component.scss',
@@ -47,6 +51,8 @@ export class MarketMovers {
     { id: 'gainers', label: 'Top gainers' },
     { id: 'losers', label: 'Top losers' },
   ];
+  /** The strip's keys in order, for the list's slide direction (spec v256 §1). */
+  protected readonly tabOrder = this.tabs.map((tab) => tab.id);
 
   /** Unpriced symbols are dropped, not sorted as 0: a symbol whose quote has
    *  not arrived is not a symbol that did not move.

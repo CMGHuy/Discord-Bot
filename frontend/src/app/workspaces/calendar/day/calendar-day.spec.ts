@@ -503,3 +503,47 @@ describe('CalendarDayPage on sb-page (v195 Phase 4, §5.2)', () => {
     expect(secondary.every((panel) => panel.style.display === 'none')).toBe(true);
   });
 });
+
+/* -- v256 §1 -- the breakdown slides from the side of travel; the strip stays put -- */
+
+describe('CalendarDayPage breakdown slides (v256 §1)', () => {
+  const slide = (fixture: ComponentFixture<CalendarDayPage>) =>
+    el(fixture).querySelector('.drove-panel .breakdown-slide') as HTMLElement;
+  async function pick(fixture: ComponentFixture<CalendarDayPage>, label: string): Promise<void> {
+    await click(fixture, 'sb-tab-bar button', label);
+    TestBed.tick();
+  }
+
+  it('wraps the table scroller in the clipping slide host; strip and note stay outside', async () => {
+    const fixture = await open('2026-08-05');
+    TestBed.tick();
+    expect(slide(fixture).classList).toContain('sb-tab-slide');
+    expect([...slide(fixture).children].map((c) => c.className)).toEqual(['table-wrap']);
+    expect(el(fixture).querySelector('.table-wrap')!.classList).not.toContain('sb-tab-slide');
+    expect(slide(fixture).querySelector('sb-tab-bar, .win-note')).toBeNull();
+    expect(slide(fixture).previousElementSibling!.tagName.toLowerCase()).toBe('sb-tab-bar');
+    expect(slide(fixture).hasAttribute('data-travel')).toBe(false);
+  });
+
+  it('slides Horizon in from the right and Strategy back from the left, on the same scroller', async () => {
+    const fixture = await open('2026-08-05');
+    TestBed.tick();
+    const wrap = slide(fixture).querySelector(':scope > .table-wrap')!;
+    await pick(fixture, 'Horizon');
+    expect(slide(fixture).getAttribute('data-travel')).toBe('right');
+    expect(wrap.classList).toContain('slide-right');
+    expect([...el(fixture).querySelectorAll('.breakdown-row .key')].map((k) => k.textContent?.trim())).toEqual(['4w']);
+    await pick(fixture, 'Strategy');
+    expect(slide(fixture).getAttribute('data-travel')).toBe('left');
+    expect(slide(fixture).querySelector(':scope > .table-wrap')).toBe(wrap);
+    expect([...wrap.classList].filter((c) => c.startsWith('slide-'))).toEqual(['slide-left']);
+  });
+
+  it('slides nothing when the open dimension is picked again', async () => {
+    const fixture = await open('2026-08-05');
+    TestBed.tick();
+    await pick(fixture, 'Strategy');
+    expect(slide(fixture).hasAttribute('data-travel')).toBe(false);
+    expect(slide(fixture).querySelector(':scope > .table-wrap')!.className).toBe('table-wrap');
+  });
+});

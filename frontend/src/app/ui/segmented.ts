@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, input, model, viewChildren } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, input, model, signal, untracked, viewChild, viewChildren } from '@angular/core';
+import { IndicatorBox, indicatorTransform, measureIndicator, observeResize } from './motion/indicator';
 
 /** One choice in a segmented control. */
 export interface SegmentOption { value: string; label: string; count?: number; }
@@ -19,13 +20,15 @@ const MANY_OPTIONS = 3;
   selector: 'sb-segmented', changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.many]': 'many()' },
   template: `
-    <div class="track" role="group" [attr.aria-label]="label()" (keydown)="onKeydown($event)">
+    <div #track class="track" role="group" [attr.aria-label]="label()" (keydown)="onKeydown($event)">
       @for (option of options(); track option.value; let i = $index) {
         <button #segment type="button" class="segment" [class.current]="option.value === value()"
           [attr.aria-pressed]="option.value === value()" [tabindex]="i === focusIndex() ? 0 : -1" (click)="value.set(option.value)">
           {{ option.label }} @if (option.count !== undefined) { <span class="count num">{{ option.count }}</span> }
         </button>
       }
+      <span class="sb-indicator segment-indicator" aria-hidden="true" [class.ready]="indicatorReady()"
+        [style.transform]="indicatorCss()" [style.visibility]="indicator() ? null : 'hidden'"></span>
     </div>`,
   styleUrl: './segmented.component.scss',
 })
@@ -35,6 +38,36 @@ export class Segmented {
   readonly many = computed(() => this.options().length >= MANY_OPTIONS);
   private readonly segments = viewChildren<ElementRef<HTMLButtonElement>>('segment');
   protected readonly focusIndex = computed(() => Math.max(0, this.options().findIndex((option) => option.value === this.value())));
+  private readonly track = viewChild.required<ElementRef<HTMLElement>>('track');
+  /** v256 §1: the selected segment's box; null when no option holds the value. */
+  protected readonly indicator = signal<IndicatorBox | null>(null, {
+    equal: (a, b) => a?.left === b?.left && a?.width === b?.width,
+  });
+  /** False for the first box: the pill jumps into place on mount, later moves slide. */
+  protected readonly indicatorReady = signal(false);
+  protected readonly indicatorCss = computed(() => {
+    const box = this.indicator();
+    return box ? indicatorTransform(box) : null;
+  });
+
+  constructor() {
+    afterRenderEffect((onCleanup) => {
+      this.value();
+      this.options();
+      untracked(() => {
+        const track = this.track().nativeElement;
+        this.placeIndicator(track);
+        onCleanup(observeResize([track, ...track.querySelectorAll('.segment')], () => this.placeIndicator(track)));
+      });
+    });
+  }
+
+  private placeIndicator(track: HTMLElement): void {
+    const box = measureIndicator(track.querySelector<HTMLElement>('.segment.current'));
+    if (box && this.indicator()) this.indicatorReady.set(true);
+    this.indicator.set(box);
+  }
+
   protected onKeydown(event: KeyboardEvent): void {
     const options = this.options(); if (!options.length) return;
     const last = options.length - 1; const current = this.focusIndex();

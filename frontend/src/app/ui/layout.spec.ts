@@ -573,6 +573,110 @@ describe('sb-tab-bar keeps the active tab in view (v179 §6b.5)', () => {
   });
 });
 
+/* Spec v256 §1 "Tab and segment switch": one underline that slides to the
+ * chosen tab. jsdom has no layout, so offsetLeft/offsetWidth are spied: tab i
+ * sits at i * (gap + width) inside .tabs. */
+describe('sb-tab-bar sliding indicator (v256 §1)', () => {
+  let tabWidth: number;
+  let resized: ResizeObserverCallback | undefined;
+  let spies: { mockRestore(): void }[];
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    tabWidth = 100;
+    resized = undefined;
+    spies = [
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+        return this.getAttribute('role') === 'tab' ? tabWidth : 0;
+      }),
+      vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+        return [...(this.parentElement?.children ?? [])].indexOf(this) * (tabWidth + 4);
+      }),
+    ];
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: ResizeObserverCallback) { resized = callback; }
+      observe() {}
+      disconnect() {}
+    });
+  });
+
+  afterEach(() => {
+    spies.forEach((spy) => spy.mockRestore());
+    vi.unstubAllGlobals();
+  });
+
+  async function mount(active: string) {
+    const f = TestBed.createComponent(ActiveTabHost);
+    f.componentInstance.active.set(active);
+    f.detectChanges();
+    await f.whenStable();
+    f.detectChanges();
+    return f;
+  }
+
+  async function choose(f: ComponentFixture<ActiveTabHost>, active: string) {
+    f.componentInstance.active.set(active);
+    f.detectChanges();
+    await f.whenStable();
+    f.detectChanges();
+  }
+
+  const indicators = (f: ComponentFixture<ActiveTabHost>) => [...(f.nativeElement as HTMLElement).querySelectorAll('.sb-indicator')] as HTMLElement[];
+
+  it('draws exactly one indicator, last inside the scrolling list, hidden from assistive tech', async () => {
+    const f = await mount('overview');
+    const [bar, ...rest] = indicators(f);
+    expect(rest).toEqual([]);
+    expect(bar.classList).toContain('tab-indicator');
+    expect(bar.parentElement!.classList).toContain('tabs');
+    expect(bar.parentElement!.lastElementChild).toBe(bar);
+    expect(bar.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('lays it under the active tab on first render without sliding there', async () => {
+    const f = await mount('execution');
+    const [bar] = indicators(f);
+    expect(bar.style.transform).toBe('translateX(208px) scaleX(100)');
+    expect(bar.classList).not.toContain('ready');
+    expect(bar.style.visibility).toBe('');
+  });
+
+  it('slides to a newly chosen tab, still one element', async () => {
+    const f = await mount('overview');
+    await choose(f, 'edge');
+    expect(indicators(f)).toHaveLength(1);
+    const [bar] = indicators(f);
+    expect(bar.style.transform).toBe('translateX(312px) scaleX(100)');
+    expect(bar.classList).toContain('ready');
+  });
+
+  it('re-measures when the tabs resize (late fonts, the phone icon-only form)', async () => {
+    const f = await mount('attribution');
+    tabWidth = 120;
+    resized?.([], {} as ResizeObserver);
+    f.detectChanges();
+    expect(indicators(f)[0].style.transform).toBe('translateX(124px) scaleX(120)');
+  });
+
+  it('stays hidden while there is nothing to measure', async () => {
+    tabWidth = 0;
+    const f = await mount('overview');
+    const [bar] = indicators(f);
+    expect(bar.style.visibility).toBe('hidden');
+    expect(bar.style.transform).toBe('');
+  });
+
+  it('draws the underline with the indicator, not with a border on the active tab', () => {
+    const css = componentCss('app/ui/layout.ts', 'sb-tab-bar');
+    expect(ruleBody(css, '.tab-indicator')).toBe('bottom: 0; height: 2px; background: var(--accent);');
+    expect(ruleBody(css, '.tabs')).toContain('position: relative;');
+    expect(ruleBody(css, '.active')).toBe('color: var(--text);');
+    // The transparent 2px border stays, so a tab's height does not change.
+    expect(ruleBody(css, '.tab')).toContain('border-bottom: 2px solid transparent;');
+    expect(ruleBody(css, '.tab')).not.toContain('border-color');
+  });
+});
+
 /** The Drawer component's own styles: `rule('header')` alone would match
  *  sb-panel's header, which comes first in LAYOUT_CSS. First match wins, so
  *  the phone block's later .drawer rules stay out. */

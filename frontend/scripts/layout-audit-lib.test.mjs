@@ -4,11 +4,12 @@
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   CHECKS, FROZEN_CHECKS, MID_TRANSITION_CHECKS, MID_TRANSITION_FRACTION, appPrefix, defaultOutName, freezeAction, midTransitionFindings, routePathOf, runChecks, transitionFrom, DOCK_MIN_WIDTH, DOCK_SELECTORS, FULL_WIDTHS, PROFILE_MENU_MAX_WIDTH, PROFILE_MENU_SELECTORS, RAIL_MIN_WIDTH, ROUTES, THEMES, THEME_KEY, classify, countByCheck, dedupe, formatFinding, dockVerdict, hintVerdict, inScope, isVisuallyHidden,
   parseArgs, pickIds, probeHint, probeHintTwice, profileMenuVerdict, railLabelVerdict, resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
+  MID_MOTION_CASES, motionCaseShot, motionMidFindings,
   OPEN_KINDS, OPEN_PROBES, OPEN_SELECTORS, TARGET_SELECTORS, openVerdict, WIDE_MIN_WIDTH, XL_MIN_WIDTH, FOLDED_LIVE_PX, TOASTS_OFF_CSS,
 } from './layout-audit-lib.mjs';
 
@@ -629,4 +630,78 @@ test('only the dock check runs with the transient toasts hidden, and they come b
   const order = ['await screenshot(', 'await auditHints(', 'await auditRailLabels(', 'addStyleTag({ content: TOASTS_OFF_CSS })',
     'await auditDock(', 'el.remove()', 'await auditProfileMenu(', 'await auditOpen('].map(at);
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
+});
+
+// v256 mid-motion cases (spec v256 Tests, Layout; index Handoff 12; part 4 header).
+describe('v256 mid-motion cases (spec v256 Tests, Layout)', () => {
+  const appDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
+
+  test('MID_MOTION_CASES: page enter, tab slide, row insert, in that order, all frozen', () => {
+    assert.deepEqual(MID_MOTION_CASES.map((kase) => kase.id), ['page-enter', 'tab-slide', 'row-insert']);
+    assert.ok(Object.isFrozen(MID_MOTION_CASES));
+    for (const kase of MID_MOTION_CASES) {
+      assert.ok(Object.isFrozen(kase), kase.id);
+      assert.ok(Object.isFrozen(kase.animations), kase.id);
+    }
+  });
+
+  test('each case holds the keyframe its motion runs', () => {
+    assert.deepEqual(Object.fromEntries(MID_MOTION_CASES.map((kase) => [kase.id, [...kase.animations]])), {
+      'page-enter': ['sb-enter-up'],
+      'tab-slide': ['sb-slide-from-right'],
+      'row-insert': ['sb-row-in'],
+    });
+  });
+
+  test('every held animation is a keyframe defined in styles/_motion.scss', () => {
+    const scss = readFileSync(join(appDir, 'styles', '_motion.scss'), 'utf8');
+    for (const name of MID_MOTION_CASES.flatMap((kase) => kase.animations)) {
+      assert.match(scss, new RegExp(`@keyframes ${name}\\s*\\{`), name);
+    }
+  });
+
+  test('every case is measured on a distinct ROUTES path, so allow-list entries validate', () => {
+    for (const kase of MID_MOTION_CASES) assert.ok(ROUTES.includes(kase.route), kase.route);
+    assert.equal(new Set(MID_MOTION_CASES.map((kase) => kase.route)).size, MID_MOTION_CASES.length);
+  });
+
+  test('the tab slide starts on the page-enter page and lands on its Attribution tab; rows insert on /ui', () => {
+    const [pageEnter, tabSlide, rowInsert] = MID_MOTION_CASES;
+    assert.equal(pageEnter.route, '/insights/analytics');
+    assert.equal(routePathOf(tabSlide.route), pageEnter.route);
+    assert.equal(new URLSearchParams(tabSlide.route.split('?')[1]).get('tab'), 'attribution');
+    assert.equal(rowInsert.route, '/ui');
+  });
+
+  test('the hooks the driver clicks exist: the gallery demo button and Attribution as the second tab', () => {
+    const gallery = readFileSync(join(appDir, 'app', 'workspaces', 'gallery', 'gallery.ts'), 'utf8');
+    assert.match(gallery, /id="motion-demo"/);
+    assert.match(gallery, /data-demo="add-row"/);
+    const analytics = readFileSync(join(appDir, 'app', 'workspaces', 'analytics', 'analytics.ts'), 'utf8');
+    assert.match(analytics, /\{ id: 'overview', label: 'Overview' \}, \{ id: 'attribution', label: 'Attribution' \}/);
+  });
+
+  test('motionCaseShot names one viewport shot per case, width and theme', () => {
+    assert.equal(motionCaseShot('row-insert', 390, 'graphite'), 'row-insert@390-motion.png');
+    assert.equal(motionCaseShot('tab-slide', 1440, 'navy'), 'tab-slide@1440-navy-motion.png');
+  });
+
+  test('motionMidFindings: nothing held is one transition finding; otherwise only the sideways checks stay', () => {
+    const raw = [
+      { check: 'overflow', selector: 'main', text: '', detail: 'wider' },
+      { check: 'tap', selector: 'a', text: 'x', detail: 'small' },
+      { check: 'offscreen', selector: 'p', text: 'y', detail: 'past edge' },
+    ];
+    assert.deepEqual(motionMidFindings(raw, 2).map((f) => f.check), ['overflow', 'offscreen']);
+    assert.deepEqual(motionMidFindings(raw, 0),
+      [{ check: 'transition', selector: 'in-page animation', text: '', detail: 'no in-page animation to pause' }]);
+    assert.deepEqual(motionMidFindings([], 1), []);
+  });
+
+  test('every check a motion case can report is one the mid-transition run judges', () => {
+    const raw = [{ check: 'overflow' }, { check: 'offscreen' }, { check: 'clipped' }];
+    for (const f of [...motionMidFindings(raw, 1), ...motionMidFindings(raw, 0)]) {
+      assert.ok(MID_TRANSITION_CHECKS.includes(f.check), f.check);
+    }
+  });
 });
