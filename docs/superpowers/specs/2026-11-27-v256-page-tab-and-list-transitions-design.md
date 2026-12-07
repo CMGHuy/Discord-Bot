@@ -94,3 +94,15 @@ count-change glow stay (colour only).
 ## What follows
 
 Nothing queued.
+
+## Results
+
+### V256-18 -- audits, screenshots and release (2026-12-07)
+
+- Frozen audit, 390/820/1023/1024/1440: graphite 0 unallowed, navy 0 unallowed; allowed 0 (none).
+- Mid-transition audit (graphite): routes with no view transition 0; in-page cases holding nothing 0 of 15; sideways findings 0 unallowed. Shots read: tab slide @390 (Attribution body part-way in from the right, nothing past the edge), row insert @390 (the new row part-way down and faded, rows below still), page enter @390 (analytics sections part-way up; a stack of toasts sits over the top of the page, not a layout finding), tab slide @1440 (Attribution active, nothing past the edge).
+- Allow-list entries added: 0 (none).
+- Screenshots `v256` against `pre-v256` (a fresh capture at the branch point 0ae441a3b, taken back to back with v256 so data and clock match; `after-p2` is superseded): compare exit 1, 238 of 1844 regions over 0.1%. (a) 234 `ui` regions, 53-67 at every width: the bottom of the `/ui` gallery shifted by the intended V256-15 demo section ("Row and tab motion (v256)", `gallery.ts`); regions 0-52 are identical. (b) 4 `risk@390` regions (graphite and navy, 2.5-2.8%; page 0.33-0.37%): faint 1px seams between cells of the correlation heatmap after the page-enter fade-up. Deterministic; identical to baseline with the page-enter rule off; persists after a 2.5 s settle; `border-collapse: separate` and `isolation` did not remove it; seen only in headless Chromium, not verified on a real device. Partner accepted it on 2026-12-07 as a known exception to the 0.1% goal.
+- Build budget: the same five warnings exist at the base commit 0ae441a3b (initial bundle 573.02 kB -> 580.19 kB with v256; the four SCSS components unchanged). No new warning, no budget error.
+- Guide: `guide_sources.py main..HEAD` reports no chapter sources touched; close-out records `guide: no reader-visible change`. Skills: none affected (`skill_citations.py` exit 0, no citation hit).
+- Release: ui 1.54.0 -> 1.55.0; bot 2.20.6 unchanged. Main already carries ui 1.54.1 (`569e766f0`) from another plan, so `VERSION.json` and `version_history.json` need reconciling at merge.
