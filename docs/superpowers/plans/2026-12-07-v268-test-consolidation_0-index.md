@@ -206,7 +206,10 @@ dependency may run together; every sequential edge names its reason.
   V268-45..V268-47 (bucket order).
 - **Phase 4.** V268-49 (docs and Codex mirror) needs V268-16 and V268-48 (it
   documents the contract helpers on both sides). V268-50 (done-when
-  verification and `## Results`) is last.
+  verification in the worktree) needs V268-49 and every batch task. V268-50b
+  is last and runs on `main` after the controller merges and pushes the branch
+  (CI runs only on a push to `main`, so CI green and job seconds exist only
+  then).
 - **Parallel pairs:** {V268-2, V268-5}, {V268-10, V268-7}, {V268-16, any of
   V268-3..V268-15}, {V268-41, V268-43}, {V268-45, V268-46}, and two Phase 2
   groups sharing no suite.
@@ -278,8 +281,9 @@ controller dispatches the groups in report order (see Parallelisation).
 | V268-46 | Frontend batch: PARAM in `frontend/src/app/workspaces/` | 9 | sonnet | M `frontend/src/app/workspaces/**/*.spec.ts`, M `keep` | - |
 | V268-47 | Frontend batch: PARAM in `shell/`, `stores/`, `api/`, `auth/`, `pwa/`, `routing/`, `voice/`, `testing/`, root | 9 | sonnet | M those `*.spec.ts`, M `keep` | - |
 | V268-48 | Frontend batch: CONTRACT into `frontend/src/testing/` | 9 | sonnet | C `frontend/src/testing/<feature>.contract.ts`, M the spec files that adopt it, M `keep` | `describe<X>Contract(...)` per feature (names chosen from the report) |
-| V268-49 | Docs: "Writing tests that don't duplicate" and the Codex mirror | 10 | haiku | M `docs/claude/testing-cost.md`, M `AGENTS.md` | - |
-| V268-50 | Done-when verification and `## Results` before/after | 10 | sonnet | M spec `## Results`, M `docs/superpowers/results/2026-12-07-v268-protected-inventory.json` only for recorded renames | - |
+| V268-49 | Docs: "Writing tests that don't duplicate" and the Codex mirror | 10 | haiku | M `docs/claude/testing-cost.md`, M `AGENTS.md`, M `tests/dev/test_agents_md_size.py` (`KEPT` phrase) | section `## Writing tests that don't duplicate` in `testing-cost.md` |
+| V268-50 | Done-when verification in the worktree: fresh report, protected inventory, coverage vs Phase 0; `V268-50b` holds CI and before/after | 10 | sonnet | M spec `## Results` (`### Done when`, row `\| CI green \| pending: V268-50b \|`); the inventory JSON is not rewritten (renames go through `[renamed]`) | `### Done when (<date>, worktree HEAD <hash>)` in the spec |
+| V268-50b | On `main` after the merge: CI green, before/after counts, CI seconds, guide check (split from V268-50) | 10 | sonnet | M spec `## Results` (fills the CI row; `#### Before / after`, `#### Per suite after`, `#### CI seconds`, `#### Guide`) | - |
 
 ## Context refs
 
@@ -342,6 +346,7 @@ V268-47 | part: 9 | code: frontend/scripts/test-audit.mjs, frontend/scripts/test
 V268-48 | part: 9 | code: frontend/scripts/test-audit.mjs, frontend/scripts/test-audit-gate.mjs, frontend/tsconfig.spec.json, frontend/tsconfig.app.json, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit) | needs: V268-45, V268-46, V268-47
 V268-49 | part: 10 | code: docs/claude/testing-cost.md, AGENTS.md, tests/dev/test_agents_md_size.py, tests/hooks/test_codex_mirror.py | spec: 2. Merge rules per bucket; 4. Rollout | needs: V268-16, V268-48
 V268-50 | part: 10 | code: scripts/dev/test_audit.py, scripts/dev/testaudit/gate_run.py, scripts/dev/testaudit/inventory.py, frontend/scripts/test-audit.mjs, docs/superpowers/results/2026-12-07-v268-protected-inventory.json | spec: Done when; Results | needs: V268-13, V268-49
+V268-50b | part: 10 | code: scripts/dev/suites.py, scripts/dev/guide_sources.py, frontend/scripts/test-audit.mjs, .github/workflows/deploy.yml | spec: Done when; Results | needs: V268-50
 ```
 
 ## Parts
@@ -363,7 +368,7 @@ V268-50 | part: 10 | code: scripts/dev/test_audit.py, scripts/dev/testaudit/gate
 | 7c | `2026-12-07-v268-test-consolidation_7c-small-suites.md` | V268-40, V268-40b | Phase 2 batches for the small suites (split off: part 7b would pass the line cap) |
 | 8 | `2026-12-07-v268-test-consolidation_8-frontend-tool.md` | V268-41..V268-43 (with V268-42b) | Node audit mirror (PARAM, CONTRACT, RETIRED-DEAD), CLI (V268-42b, split from V268-42 at the 20 KB cap), coverage gate |
 | 9 | `2026-12-07-v268-test-consolidation_9-frontend-batches.md` | V268-44..V268-48 | frontend RETIRED-DEAD, PARAM per area, CONTRACT helpers |
-| 10 | `2026-12-07-v268-test-consolidation_10-docs-done.md` | V268-49, V268-50 | testing-cost.md section + AGENTS.md mirror, done-when checks and before/after results |
+| 10 | `2026-12-07-v268-test-consolidation_10-docs-done.md` | V268-49, V268-50, V268-50b | testing-cost.md section + AGENTS.md mirror, done-when checks in the worktree (V268-50), CI green and before/after results on `main` after the merge (V268-50b, split at the 20 KB cap) |
 
 ## Spec coverage
 
@@ -384,7 +389,7 @@ V268-50 | part: 10 | code: scripts/dev/test_audit.py, scripts/dev/testaudit/gate
 | §4 Phase 0 baseline into `## Results` | V268-13 |
 | §4 Phase 2 order from the report | Parallelisation, V268-13 |
 | §4 Phase 4 docs + `AGENTS.md` | V268-49 |
-| Done when | V268-50 |
+| Done when | V268-50, V268-50b |
 
 ## Handoff
 
