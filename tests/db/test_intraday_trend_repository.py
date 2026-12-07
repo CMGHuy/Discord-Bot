@@ -167,3 +167,91 @@ def test_two_concurrent_writers_insert_one_flip_and_enqueue_one_notice(db_engine
     assert repo.flips_on(D0, conn=db_committed)[0]["spy_close"] == {"a": 650.0, "b": 651.0}[winner]
     assert NotifyQueueRepository().count(conn=db_committed) == 1
     assert db_committed.execute(sa.text("SELECT count(*) FROM intraday_trend_flips")).scalar() == 1
+
+
+def _hold(at=T0, day=D0, ticker="AAPL", reason="intraday_trend_down", **over) -> dict:
+    base = dict(session_date=day, held_at=at, ticker=ticker, direction="bullish",
+                strategy="Confluence", horizon="4w", reason=reason, mode="shadow",
+                sector="Technology", entry=142.10, stop=139.5, computed_at=at)
+    return {**base, **over}
+
+
+@pytest.fixture
+def holds():
+    return itr.IntradayHoldsRepository()
+
+
+def test_the_holds_singleton_is_reused():
+    assert itr.intraday_holds_repo() is itr.intraday_holds_repo()
+
+
+def test_an_empty_holds_table_reads_as_nothing(holds, db_conn):
+    assert holds.holds_on(D0, conn=db_conn) == []
+
+
+def test_a_hold_round_trips_with_its_doc(holds, db_conn):
+    assert holds.insert({**_hold(), "doc": {"_probe": PROBE}}, conn=db_conn) is True
+    [got] = holds.holds_on(D0, conn=db_conn)
+    assert {k: got[k] for k in itr.HOLD_COLUMNS} == _hold()
+    assert got["doc"] == {"_probe": PROBE}
+
+
+def test_iso_strings_are_accepted_for_a_hold(holds, db_conn):
+    holds.insert(_hold(day="2026-11-27", at=T0.isoformat(), computed_at=T0.isoformat()),
+                 conn=db_conn)
+    [got] = holds.holds_on(D0, conn=db_conn)
+    assert (got["session_date"], got["held_at"]) == (D0, T0)
+
+
+def test_a_hold_without_a_sector_and_a_release_row(holds, db_conn):
+    holds.insert(_hold(sector=None, mode="on"), conn=db_conn)
+    holds.insert(_hold(T0 + timedelta(hours=3), mode="on", reason="released", entry=143.05,
+                       stop=140.2), conn=db_conn)
+    rows = holds.holds_on(D0, conn=db_conn)
+    assert [(r["reason"], r["mode"], r["sector"], r["entry"]) for r in rows] == [
+        ("intraday_trend_down", "on", None, 142.10), ("released", "on", "Technology", 143.05)]
+
+
+@pytest.mark.parametrize("over, error", [
+    ({"reason": "would_hold_down"}, "unknown reason"),
+    ({"mode": "off"}, "unknown mode"),
+    ({"direction": "long"}, "unknown direction"),
+    ({"held_at": datetime(2026, 11, 27, 11, 15)}, "timezone_required"),
+    ({"held_at": None}, "held_at_required"),
+    ({"computed_at": None}, "computed_at_required"),
+    ({"session_date": None}, "session_date_required"),
+    ({"entry": None}, "entry_required"),
+    ({"stop": math.inf}, "stop_required"),
+    ({"ticker": ""}, "ticker_required"),
+    ({"strategy": None}, "strategy_required"),
+    ({"horizon": ""}, "horizon_required"),
+])
+def test_a_bad_hold_is_refused_before_the_database(holds, over, error):
+    with pytest.raises(ValueError, match=error):
+        holds.insert(_hold(**over), conn=object())   # never reached: not a connection
+
+
+def test_holds_are_write_once_per_setup_and_instant(holds, db_conn):
+    assert holds.insert(_hold(), conn=db_conn) is True
+    assert holds.insert(_hold(entry=1.0), conn=db_conn) is False          # same key: refused
+    assert holds.insert(_hold(horizon="8w"), conn=db_conn) is True        # another horizon
+    assert holds.insert(_hold(direction="bearish", reason="intraday_trend_up"),
+                        conn=db_conn) is True                             # another direction
+    assert holds.insert(_hold(T0 + timedelta(minutes=5)), conn=db_conn) is True   # next pass
+    rows = holds.holds_on(D0, conn=db_conn)
+    assert len(rows) == 4 and {r["entry"] for r in rows} == {142.10}
+
+
+def test_holds_on_is_one_session_in_time_order(holds, db_conn):
+    holds.insert(_hold(T0 + timedelta(minutes=30), ticker="MSFT"), conn=db_conn)
+    holds.insert(_hold(T0, ticker="NVDA"), conn=db_conn)
+    holds.insert(_hold(T0, ticker="AMD"), conn=db_conn)
+    holds.insert(_hold(T0 - timedelta(days=1), day=D0 - timedelta(days=1)), conn=db_conn)
+    assert [r["ticker"] for r in holds.holds_on(D0, conn=db_conn)] == ["AMD", "NVDA", "MSFT"]
+
+
+def test_numpy_style_numbers_are_stored_as_floats(holds, db_conn):
+    import numpy as np
+    holds.insert(_hold(entry=np.float32(142.5), stop=np.float64(139.25)), conn=db_conn)
+    [got] = holds.holds_on(D0, conn=db_conn)
+    assert (got["entry"], got["stop"]) == (142.5, 139.25)

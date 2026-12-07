@@ -28,6 +28,7 @@ from swingbot.core.db.codec import sanitise_non_finite
 from swingbot.core.db.repositories.base import Repository
 from swingbot.core.db.repositories.notify_queue import NotifyQueueRepository
 from swingbot.core.db.schema import intraday_trend_flips as flips
+from swingbot.core.db.schema import intraday_trend_holds as holds
 
 #: Restated from core/market/intraday_trend and core/scanning/intraday_gate so the
 #: db layer imports nothing from core/market or core/scanning.
@@ -39,6 +40,8 @@ FLIP_COLUMNS = ("session_date", "flipped_at", "from_state", "to_state", "spy_clo
                 "ema_fast", "ema_slow", "computed_at")
 HOLD_COLUMNS = ("session_date", "held_at", "ticker", "direction", "strategy", "horizon", "reason",
                 "mode", "sector", "entry", "stop", "computed_at")
+_HOLD_KEY = ("session_date", "ticker", "direction", "strategy", "horizon", "held_at")
+_HOLD_TEXT = ("ticker", "strategy", "horizon")
 
 
 def _day(value) -> dt.date:
@@ -92,6 +95,20 @@ def _flip_values(row: dict) -> dict:
     return _common(row, values, ("flipped_at", "computed_at"))
 
 
+def _hold_values(row: dict) -> dict:
+    values = {"direction": _one_of(row.get("direction"), DIRECTIONS, "direction"),
+              "reason": _one_of(row.get("reason"), REASONS, "reason"),
+              "mode": _one_of(row.get("mode"), MODES, "mode"),
+              "sector": row.get("sector") or None}
+    for name in _HOLD_TEXT:
+        if not row.get(name):
+            raise ValueError(f"{name}_required")
+        values[name] = str(row[name])
+    for name in ("entry", "stop"):
+        values[name] = _number(row.get(name), name, required=True)
+    return _common(row, values, ("held_at", "computed_at"))
+
+
 def _read(row, columns: tuple) -> dict:
     mapping = row._mapping
     return {**{name: mapping[name] for name in columns}, "doc": dict(mapping["doc"] or {})}
@@ -132,6 +149,28 @@ class IntradayFlipsRepository(Repository):
         return [_read(row, FLIP_COLUMNS) for row in rows]
 
 
+class IntradayHoldsRepository(Repository):
+    def __init__(self):
+        super().__init__(holds, key="session_date")
+
+    def insert(self, row: dict, *, conn=None) -> bool:
+        """Insert the hold/would-hold/release row unless its key exists. Never updates."""
+        values = _hold_values(row)
+        statement = (pg_insert(holds).values(**values)
+                     .on_conflict_do_nothing(index_elements=[holds.c[name] for name in _HOLD_KEY])
+                     .returning(holds.c.session_date))
+        with self._tx(conn) as connection:
+            return connection.execute(statement).scalar_one_or_none() is not None
+
+    def holds_on(self, day: dt.date, *, conn=None) -> list[dict]:
+        order = [holds.c.held_at, holds.c.ticker, holds.c.direction, holds.c.strategy,
+                 holds.c.horizon]
+        statement = sa.select(holds).where(holds.c.session_date == _day(day)).order_by(*order)
+        with self._tx(conn) as connection:
+            rows = connection.execute(statement).all()
+        return [_read(row, HOLD_COLUMNS) for row in rows]
+
+
 _flips_repo: IntradayFlipsRepository | None = None
 
 
@@ -140,3 +179,13 @@ def intraday_flips_repo() -> IntradayFlipsRepository:
     if _flips_repo is None:
         _flips_repo = IntradayFlipsRepository()
     return _flips_repo
+
+
+_holds_repo: IntradayHoldsRepository | None = None
+
+
+def intraday_holds_repo() -> IntradayHoldsRepository:
+    global _holds_repo
+    if _holds_repo is None:
+        _holds_repo = IntradayHoldsRepository()
+    return _holds_repo
