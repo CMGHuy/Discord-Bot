@@ -19,6 +19,8 @@ from swingbot.core.market.chart_patterns import dead_cat_bounce, params_from_con
 from swingbot.core.scanning import engine as _engine  # noqa: F401
 from swingbot.core.scanning import analyze
 
+pytestmark = pytest.mark.invariant
+
 
 def _frames():
     peak, trough = 100.0, 70.0

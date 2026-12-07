@@ -2,6 +2,7 @@
 the ticker's own bar dates (frozen reading F1)."""
 import numpy as np
 import pandas as pd
+import pytest
 
 from swingbot.core.backtesting.screen.ideas import turn_of_month
 from tests.backtesting.screen.helpers import assert_prefix_stable, frame, random_walk
@@ -37,6 +38,7 @@ def test_turn_of_month_reads_no_prices():
     assert turn_of_month.events(a).name == "turn_of_month"
 
 
+@pytest.mark.invariant
 def test_reads_no_later_bar_except_the_truncated_frames_last_date():
     assert_prefix_stable(turn_of_month.events, random_walk(300),
                          [20, 21, 22, 150, 299], skip_last=True)

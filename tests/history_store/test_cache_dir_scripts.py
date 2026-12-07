@@ -94,21 +94,25 @@ def _ns(**kw):
 
 # --- the rule -------------------------------------------------------------------------
 
+@pytest.mark.invariant
 def test_an_explicit_cache_dir_pins_yfinance(csv_dir, store_root):
     assert cds.resolve(_ns(cache_dir=str(csv_dir))) == csv_dir
     assert training_data.active() == "yfinance"
 
 
+@pytest.mark.invariant
 def test_cache_dir_with_alpaca_is_an_error(csv_dir):
     with pytest.raises(SystemExit, match="yfinance-shaped"):
         cds.resolve(_ns(cache_dir=str(csv_dir), data_source="alpaca"))
 
 
+@pytest.mark.invariant
 def test_no_cache_dir_follows_the_switch(alpaca_store):
     assert cds.resolve(_ns()) is None
     assert training_data.active() == "alpaca"
 
 
+@pytest.mark.invariant
 def test_no_cache_dir_and_no_store_is_an_error(store_root):
     with pytest.raises(MissingStoreError):
         cds.resolve(_ns(data_source="alpaca"))

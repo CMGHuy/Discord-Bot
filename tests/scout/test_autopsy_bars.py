@@ -232,6 +232,7 @@ def test_a_bar_hitting_both_counts_the_wider_stop_first(tmp_path):
     assert _cut("near_stop_reversal", row) == "wider_stop_lost"
 
 
+@pytest.mark.invariant
 def test_the_exit_day_bar_is_never_read(tmp_path):
     series = _series()
     series[28][2] = 110.0   # the exit day itself: reading it would be lookahead into the stop bar
@@ -271,6 +272,7 @@ def test_fill_tallies_list_every_status_in_order_with_bar_covered_counts():
     assert by["risk_cap"].count == 0
 
 
+@pytest.mark.invariant
 def test_liquidity_and_coverage_are_unchanged_when_future_bars_are_removed(tmp_path):
     series = _series()
     series[25][4], series[25][5] = 900.0, 10 ** 9
@@ -309,6 +311,7 @@ def test_bearish_reversal_checks_the_wider_high_before_the_target_low(
     assert _cut("near_stop_reversal", row) == expected
 
 
+@pytest.mark.invariant
 def test_reversal_ignores_bars_after_its_ten_bar_window(tmp_path):
     series = _series()
     series[39][2] = 105.0

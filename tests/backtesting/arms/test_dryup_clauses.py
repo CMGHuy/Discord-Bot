@@ -64,6 +64,7 @@ def test_scoped_ratios_signal_slice_and_cache():
     assert dryup.scoped_ratios([confluence], lambda _: frame, 'confluence') == {confluence.key: .5}
 
 
+@pytest.mark.invariant
 def test_future_bars_cannot_change_flagged_ratio():
     frame = pullback_frame()
     signal = trade(str(frame.index[-1].date()))

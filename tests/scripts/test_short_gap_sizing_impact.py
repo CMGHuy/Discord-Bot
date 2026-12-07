@@ -299,6 +299,7 @@ def test_short_report_matches_pre_v191_output_bytes():
         "02d2dc5180e06f2e58070db6364fa16ef98492fc083419cc2c08dc272a9c07fe"
 
 
+@pytest.mark.invariant
 def test_long_p99_ignores_open_session_and_future_bars():
     early = _down_bars(0.5, n=300, start="2023-01-02")
     first_late = early.index[-1] + pd.offsets.BDay(1)

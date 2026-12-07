@@ -145,6 +145,7 @@ def test_no_row_computes_d_from_both_feeds_and_stores_it_once():
     assert len(calls) == 2 and len(repo.inserted) == 1
 
 
+@pytest.mark.invariant
 def test_a_partial_bar_and_later_bars_are_cut_before_classifying():
     day = _run(_Repo(), now=INTRADAY)                 # the frames carry the partial 11-20 bar
     hand = br.classify(SPY.loc[:"2026-11-19"], VIX.loc[:"2026-11-19"], last_session=S,

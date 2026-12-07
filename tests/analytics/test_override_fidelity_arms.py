@@ -19,6 +19,8 @@ from tests.analytics.test_override_fidelity_sessions import override_plan
 from tests.backtesting.test_pullback_dryup_witness import pin_code_defaults
 from tests.helpers import make_ohlcv
 
+pytestmark = pytest.mark.invariant
+
 ENTRY = (100.0, 100.5, 99.5, 100.0)
 FLAT = (100.0, 100.5, 99.5, 100.0)
 TP1_BAR = (105.0, 111.0, 104.0, 110.0)

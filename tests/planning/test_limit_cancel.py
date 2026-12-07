@@ -109,6 +109,7 @@ def test_a_plan_without_a_cancel_level_keeps_the_v113_rules():
     assert (res.outcome, res.cancel_reason) == ("not_triggered", None)
 
 
+@pytest.mark.invariant
 def test_truncating_after_the_cancel_bar_changes_nothing():
     full = _df(ABOVE, (104.0, 105.5, 102.0, 105.2), (100.5, 101.0, 99.0, 99.5))
     a = simulate_exit(full, 0, _plan(), scale_out=True)

@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 from swingbot.core.market.entry_filters import ma_ribbon_entries
 from tests.conftest import make_ohlcv, make_trend_df
 
@@ -56,6 +57,7 @@ def test_gate_off_is_byte_identical():
     assert (a == b).all()
 
 
+@pytest.mark.invariant
 def test_no_lookahead():
     df = make_trend_df(300, +0.3)
     full, _ = ma_ribbon_entries(df, "4w", params=GATED)

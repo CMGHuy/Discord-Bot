@@ -14,6 +14,7 @@ def test_v121_contract_is_merged():
     assert callable(structure.confirmed_pivots)
 
 
+@pytest.mark.invariant
 def test_frame_is_truncation_stable():
     df = stall_frame()
     full = runner_structure_frame(df)

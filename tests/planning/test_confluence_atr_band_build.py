@@ -186,6 +186,7 @@ def test_plan_geometry_today_path_matches_confluence_stop_geometry():
     assert geo == builders.PlanGeometry(pytest.approx(98.25), None, None, pytest.approx(104.375), None)
 
 
+@pytest.mark.invariant
 def test_band_geometry_at_the_creating_bar_is_unchanged_without_future_bars():
     """The builder consumes ATR at the creating bar, never the next bar's range."""
     from swingbot.core.market import atr_band

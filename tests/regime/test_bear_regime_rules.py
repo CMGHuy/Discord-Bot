@@ -106,6 +106,7 @@ def test_numbers_are_the_hand_computed_smas():
     assert (cross.sma200, cross.sma200_lag20, cross.sma50) == pytest.approx((175.0, 170.0, 100.0))
 
 
+@pytest.mark.invariant
 def test_no_lookahead_a_bar_after_s_never_changes_the_label():
     spy = _spy(CORRECTION)
     assert _classify(_with_bar_after_s(spy, 1.0)) == _classify(spy)
@@ -282,6 +283,7 @@ def test_no_vix_at_all_in_a_correction_records_the_gap():
     assert (day.pullback_trigger, day.pullback_reason, day.vix_close) == (False, br.VIX_GAP, None)
 
 
+@pytest.mark.invariant
 def test_no_lookahead_a_vix_bar_after_s_is_never_read():
     spy = _spy(CORRECTION_UP_DAY)
     vix = _vix(spy, tail=(30, 34, 36, 33, 30))

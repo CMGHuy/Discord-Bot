@@ -79,6 +79,7 @@ def _strip_edges(band: dict) -> dict:
     return band
 
 
+@pytest.mark.invariant
 def test_sample_paths_is_unchanged_by_the_refactor():
     blocks = _blocks()
     for h in vb.BAND_HORIZONS:
@@ -86,6 +87,7 @@ def test_sample_paths_is_unchanged_by_the_refactor():
         np.testing.assert_array_equal(new, _old_sample_paths(blocks, h, 500, np.random.default_rng(7)))
 
 
+@pytest.mark.invariant
 def test_everything_but_the_band_edges_is_byte_identical(monkeypatch):
     book = frozen_closed_book()
     new = vb.variance_band(book, **_FAST)
@@ -97,6 +99,7 @@ def test_everything_but_the_band_edges_is_byte_identical(monkeypatch):
     assert new["expr"]["ci"] == old["expr"]["ci"], "same pick matrix: index Handoff 4"
 
 
+@pytest.mark.invariant
 def test_expr_ci_is_exactly_old_on_a_book_whose_interval_straddles_zero():
     """ci drives not_positive and the Discord caveat (commands/scanning/book_status.py)."""
     book = frozen_closed_book((1.05, -1.0))
@@ -259,6 +262,7 @@ def _tolerance_misses(h: int, seed: int, spread=None):
     return edge_misses(new, ref, spread, widths), new, ref
 
 
+@pytest.mark.invariant
 @pytest.mark.slow
 @pytest.mark.parametrize("h", vb.BAND_HORIZONS)
 def test_band_edges_within_the_spec_tolerance(h):

@@ -188,6 +188,7 @@ def test_no_touch_no_level_or_no_atr_gives_none():
     assert lo.zone_departure_atr(df, 62, 100.0, "bullish", 0.0) is None
 
 
+@pytest.mark.invariant
 def test_departure_is_truncation_stable_on_every_cut():
     df = wavy_frame()
     for t in range(1, len(df)):

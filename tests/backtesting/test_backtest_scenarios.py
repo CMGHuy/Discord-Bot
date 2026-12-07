@@ -42,6 +42,7 @@ def test_cache_hits_within_5_bar_bucket(monkeypatch):
     assert calls["n"] == 3
 
 
+@pytest.mark.invariant
 def test_slice_never_sees_future_bars():
     """Last bar is a 3x spike; the as-of map at an earlier index must not
     contain any level anywhere near the spike price."""

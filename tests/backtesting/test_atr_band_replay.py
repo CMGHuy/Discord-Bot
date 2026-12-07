@@ -266,6 +266,7 @@ def test_dell_baseline_is_today_and_band_plans_store_their_ceiling():
     assert newly > 0, "the band must admit at least one scenario the legacy 2.0% floor refused"
 
 
+@pytest.mark.invariant
 def test_signal_context_matches_truncated_history_and_ignores_future():
     df = _frame(n=80)
     sig = abr.Signal(30, "bullish", TODAY, {}, {})

@@ -83,6 +83,7 @@ def test_series_has_no_confirmation_before_enough_history():
     assert not series.iloc[:24][["bullish_confirmed", "bearish_confirmed"]].any().any()
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("extra", [[104], [96], [104, 106]])
 def test_series_truncation_matches_full(extra):
     frame = _frame(extra)

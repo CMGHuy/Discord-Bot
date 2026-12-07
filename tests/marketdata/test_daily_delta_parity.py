@@ -13,6 +13,8 @@ from swingbot.core.marketdata import daily_delta as dd, data_store
 from swingbot.core.marketdata.shared.kinds import Asker
 from tests.marketdata.daily_fakes import OHLCV, Market
 
+pytestmark = pytest.mark.invariant
+
 T0, TMID, T1 = date(2026, 9, 30), date(2026, 10, 9), date(2026, 10, 16)
 BASES = [dd.BASIS_ALPACA, dd.BASIS_YF]
 

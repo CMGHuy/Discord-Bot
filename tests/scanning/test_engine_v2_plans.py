@@ -936,6 +936,7 @@ def test_regime_at_inside_the_span_is_unchanged_by_the_lag_fallback():
     assert analyze._regime_at(_lagging_regimes(), pd.Timestamp("2026-10-09")) == "bear_volatile"
 
 
+@pytest.mark.invariant
 def test_regime_at_truncation_test_never_reads_a_later_row():
     """NO-LOOKAHEAD: the label at bar k is identical with the future removed."""
     import pandas as pd

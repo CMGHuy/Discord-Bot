@@ -69,6 +69,7 @@ def test_reserved_cot_column_exists_but_is_empty():
 
 # --- alignment --------------------------------------------------------------
 
+@pytest.mark.invariant
 def test_ticker_bars_before_spy_history_are_nan_not_backfilled():
     spy = make_trend_df(200, 0.15)                      # starts 2019-01-01
     early = make_ohlcv(np.full(260, 50.0), start="2018-01-01")
@@ -90,6 +91,7 @@ def test_holes_in_the_ticker_index_forward_fill_from_the_last_spy_bar():
     assert out["ctx_regime"].equals(expected)
 
 
+@pytest.mark.invariant
 def test_attach_is_truncation_invariant():
     """Context at bar i must not change when the future is deleted.
 
@@ -215,6 +217,7 @@ def test_gate_masks_entries_when_context_comes_from_the_frame(monkeypatch, marke
     assert gated_bear.sum() == 0
 
 
+@pytest.mark.invariant
 def test_gate_is_inert_without_a_regime_allow_entry(monkeypatch, market_df):
     spy = _spy(len(market_df))
     df = mc.attach(market_df, spy_df=spy)
@@ -236,6 +239,7 @@ def test_entries_fail_closed_on_a_frame_that_never_saw_attach(monkeypatch):
         _entries(bare)
 
 
+@pytest.mark.invariant
 def test_entries_are_untouched_when_the_flag_is_off_and_context_is_absent(monkeypatch):
     # The default production state today: flag off, no context anywhere.
     monkeypatch.setattr("swingbot.config.REGIME_GATES_ENABLED", False, raising=False)
@@ -261,6 +265,7 @@ def test_spy_ret63_is_the_63_bar_return():
     assert out["ctx_spy_ret63"].iloc[-1] == pytest.approx(expected)
 
 
+@pytest.mark.invariant
 def test_new_spy_columns_are_truncation_invariant():
     spy = _spy(400)
     df = make_trend_df(400, 0.10)

@@ -7,6 +7,8 @@ from tests.planning.structure_fixtures import WARMUP, sawtooth, sawtooth_closes,
 from tests.planning.test_exit_sim_runner_structure import _runner_plan
 from tests.planning.test_plan_manager_structure_exit import at, manager, partial_plan
 
+pytestmark = pytest.mark.invariant
+
 
 @pytest.fixture(autouse=True)
 def _giveback_off(monkeypatch):

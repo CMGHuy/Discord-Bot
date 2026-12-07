@@ -106,6 +106,7 @@ def test_no_touch_in_an_elapsed_window_is_untriggered_after_cancel():
     assert out.elapsed is True
 
 
+@pytest.mark.invariant
 def test_the_cancel_day_bar_is_never_walked():
     """No-lookahead: a cancel-day bar through trigger, stop and TP1 decides nothing."""
     out = _long(_frame(pre=(FLAT, FLAT, (100, 125, 90, 110))))

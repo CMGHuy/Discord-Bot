@@ -10,6 +10,7 @@ the i-th business day from it -- i7 = Wed 07-29, i10 = Mon 08-03,
 i12 = Wed 08-05, i14 = Fri 08-07, i15 = Mon 08-10, i29 = Fri 08-28.
 """
 import pandas as pd
+import pytest
 
 from swingbot.core.analytics import day_sparklines as ds
 from tests.helpers import make_ohlcv
@@ -51,6 +52,7 @@ def test_the_window_runs_three_bars_before_entry_to_three_after_exit():
     assert series["stale"] is False
 
 
+@pytest.mark.invariant
 def test_the_series_never_reaches_past_three_bars_after_the_exit():
     """No-lookahead: a historical card never shows a later price."""
     series, _ = ds.series_for(_row(), _frame())
@@ -184,6 +186,7 @@ def test_the_input_frame_is_not_mutated():
     pd.testing.assert_frame_equal(frame, before)
 
 
+@pytest.mark.invariant
 def test_truncating_the_frame_three_bars_past_the_exit_changes_nothing():
     """No-lookahead truncation test: bars after exit + 3 never reach the
     series. Only `last_bar`/`stale` describe the frame's end, so they move."""

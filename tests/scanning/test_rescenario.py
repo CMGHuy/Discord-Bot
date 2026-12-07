@@ -128,6 +128,7 @@ def test_rescenario_without_a_frame_or_a_price_is_none(loose):
     assert analyze.rescenario(item, df, None) is None
 
 
+@pytest.mark.invariant
 def test_rescenario_reads_only_the_scan_frame(loose):
     """NO-LOOKAHEAD: the frame is the scan's, truncated at its last bar; the
     rebuild never appends, splices or mutates a bar."""

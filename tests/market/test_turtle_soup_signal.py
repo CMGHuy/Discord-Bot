@@ -39,15 +39,18 @@ def _assert_parity(df):
     pd.testing.assert_series_equal(live.turtle_soup_signal(df), screen.events(df))
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("seed, n", WALKS)
 def test_random_walks_match_the_screen_bar_for_bar(seed, n):
     _assert_parity(random_walk(n, seed=seed))
 
 
+@pytest.mark.invariant
 def test_the_random_walk_parity_is_not_vacuous():
     assert sum(int(live.turtle_soup_signal(random_walk(n, seed=s)).sum()) for s, n in WALKS) >= 10
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("close35", [100.0, 95.01, 95.0, 94.5])
 def test_the_screen_fixture_matches(close35):
     _assert_parity(_screen_fixture(close35=close35))
@@ -65,6 +68,7 @@ def test_equal_lows_age_from_the_latest_bar_holding_the_low(age, fires):
     assert live.sweep_frame(df)["age"].iloc[35] == age
 
 
+@pytest.mark.invariant
 def test_short_and_nan_frames_match_the_screen():
     for n in (5, 20, 21):
         _assert_parity(random_walk(n))
@@ -87,6 +91,7 @@ def test_sweep_frame_shape_and_frozen_params():
     assert live.turtle_soup_signal(df).name == "turtle_soup"
 
 
+@pytest.mark.invariant
 def test_reads_no_later_bar():
     assert live.turtle_soup_signal(random_walk(500)).any()      # non-vacuous
     assert_prefix_stable(live.turtle_soup_signal, random_walk(500), [30, 250, 499])

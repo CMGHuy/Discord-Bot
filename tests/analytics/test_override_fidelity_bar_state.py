@@ -17,6 +17,8 @@ from tests.analytics.test_override_fidelity_replay import (FILL_IDX, OV_IDX, fra
                                                            partial_frame, plan, replay)
 from tests.backtesting.test_pullback_dryup_witness import pin_code_defaults
 
+pytestmark = pytest.mark.invariant
+
 HIGHER = (102.0, 103.0, 101.0, 102.0)    # low above the entry: a breakeven stop never fires
 BE_WICK = (101.0, 106.0, 100.5, 102.0)   # high 106 >= 105; clamped high max(101, 102) = 102
 BE_BODY = (101.0, 106.0, 100.5, 105.5)   # clamped high 105.5 >= 105: armed on both frames

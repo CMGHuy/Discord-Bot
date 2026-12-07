@@ -316,6 +316,7 @@ def test_today_as_of_is_oldest_displayed_source_not_request_time():
     assert body["today"]["as_of"] == stale.isoformat()
 
 
+@pytest.mark.invariant
 def test_today_is_unchanged_when_future_account_samples_are_added():
     rows = [_row(THU, 10000), _row(FRI, 10100, hh=9, mm=50)]
     future = _row(FRI, 12000, hh=15, mm=0, realized=12000)

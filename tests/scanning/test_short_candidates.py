@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from swingbot.core.scanning.short_candidates import (build_reference_rels,
                                                      select_mode)
@@ -91,6 +92,7 @@ def test_forming_today_bar_is_dropped():
                        now=MID_SESSION)[0] is None
 
 
+@pytest.mark.invariant
 def test_truncation_at_t_equals_full_frame_with_forming_bar():
     t_stock, t_spy, t_sec = frame(100, 90), frame(100, 101), frame(100, 105)
     base = select_mode(t_stock, t_spy, t_sec, spy_regime=NEUTRAL,

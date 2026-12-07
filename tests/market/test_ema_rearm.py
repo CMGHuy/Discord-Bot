@@ -100,6 +100,7 @@ def test_max_touches_below_one_is_rejected():
         ef._touch_events_after(_mask(5, 0), _mask(5, 1), WINDOW, 0)
 
 
+@pytest.mark.invariant
 def test_helper_truncation_never_changes_an_earlier_event():
     rng = np.random.default_rng(7)
     cross = rng.random(80) < 0.1
@@ -148,6 +149,7 @@ def test_cross_mode_ignores_max_touches():
     assert a[0].equals(b[0]) and a[1].equals(b[1])
 
 
+@pytest.mark.invariant
 def test_frame_truncation_never_changes_an_earlier_entry():
     df = _cross_then_pullback()
     params = {"max_touches_bull": 3, "max_touches_bear": 3}

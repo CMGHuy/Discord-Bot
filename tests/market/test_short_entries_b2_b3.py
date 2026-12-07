@@ -98,6 +98,7 @@ def test_gap_drift_needs_earnings_context_and_a_reaction_day():
     assert not se.gap_drift_frame(df, HZ)["signal"].any()
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("builder,cut", [(_breakdown, 95), (_breakdown, 100), (_gap, 80), (_gap, 81)])
 def test_b2_b3_are_truncation_invariant(builder, cut):
     df, _ = builder()

@@ -73,6 +73,7 @@ def test_level_at_is_none_during_warm_up():
     assert ef.break_retest_level_at(df, 5, "2m", "bullish") is None
 
 
+@pytest.mark.invariant
 def test_level_at_never_sees_future_bars():
     df = load_ohlcv("DELL")
     for t in (400, 849, 1246):

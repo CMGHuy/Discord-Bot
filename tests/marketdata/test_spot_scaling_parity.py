@@ -19,6 +19,8 @@ from swingbot.core.market import entry_filters, levels
 from swingbot.core.market.strategy_types import HORIZONS
 from swingbot.core.marketdata import spot_metals as sm
 
+pytestmark = pytest.mark.invariant
+
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "v74"
 RATIO = 4151.70 / 4175.30          # the 2026-09-28 measured gold basis
 READING = sm.SpotRatio("XAUUSD", 4151.70, "GC=F", 4175.30, RATIO)

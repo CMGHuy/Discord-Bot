@@ -83,6 +83,7 @@ def test_a_swing_high_cannot_trigger_before_it_is_confirmed():
     assert out.resolved_index >= pivots.sh_pos[out.resolved_index] + 3
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("overrides, cell", [(MSB_FRAME, MSB5), (HL_FRAME, HL10),
                                              (CANCEL_FRAME, MSB5), (PIVOT_LAG_FRAME, MSB10)])
 def test_every_outcome_is_identical_on_every_truncation_past_it(overrides, cell):

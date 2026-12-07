@@ -39,6 +39,7 @@ def witness(delta=None) -> dict:
     return {"rows": sorted(rows, key=repr), "strategy_level_map_builds": len(builds)}
 
 
+@pytest.mark.invariant
 @pytest.mark.slow
 def test_defaults_off_replay_matches_the_pre_gate_witness(monkeypatch):
     # v176: v123's headroom instrument is the spec's cited baseline; pin the

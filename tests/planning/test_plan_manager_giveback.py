@@ -202,6 +202,7 @@ def test_bar_path_tightens_from_the_stored_extreme_before_its_test():
     assert leg["giveback_extreme"] == 120.0
 
 
+@pytest.mark.invariant
 def test_bar_path_never_reads_the_checked_bars_own_extreme():
     # No stored extreme. If the bar's own high (130) were used, the level
     # would be 123.5 > low 120 and the runner would close: lookahead.

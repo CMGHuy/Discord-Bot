@@ -3,6 +3,7 @@ import logging
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from swingbot.core.marketdata.history_splice import splice_cached_history
 
@@ -35,6 +36,7 @@ def test_splice_returns_cached_older_rows_plus_live():
     assert (out.dtypes == "float64").all()
 
 
+@pytest.mark.invariant
 def test_live_wins_on_overlap_and_future_rows_never_come_from_cache():
     cached, live = _pair()
     live.loc[live.index[5], "Close"] = live.loc[live.index[5], "Close"] * 1.004  # within tolerance
@@ -47,6 +49,7 @@ def test_live_wins_on_overlap_and_future_rows_never_come_from_cache():
     assert (out.iloc[-len(live):] == live).all().all()
 
 
+@pytest.mark.invariant
 def test_cached_rows_after_the_live_last_bar_are_never_used():
     cached, live = _pair()
     future = _frame("2030-01-01", 3)
@@ -118,6 +121,7 @@ def test_mixed_dtype_volume_is_coerced_to_the_live_dtypes():
     assert out["Volume"].dtype == "float64"
 
 
+@pytest.mark.invariant
 def test_truncating_live_never_changes_earlier_spliced_rows():
     """NO-LOOKAHEAD: the older slice depends only on live.index.min(), so for
     any cut k (keeping >= the overlap minimum) splice(live[:k]) equals the

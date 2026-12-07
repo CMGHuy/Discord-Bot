@@ -123,6 +123,7 @@ def test_gates_block_the_arm_on_real_indicators():
     assert not (setups["arm"] & ~allowed).any()
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("horizon", ["2w", "4w"])
 def test_truncation_invariance_every_cut(horizon):
     """No lookahead: row t of the full-frame result equals the last row of the
@@ -134,6 +135,7 @@ def test_truncation_invariance_every_cut(horizon):
         pd.testing.assert_series_equal(cut, full.iloc[t], check_names=False)
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("horizon", ["2w", "4w"])
 def test_price_and_cancel_functions_match_the_setup_frame(horizon):
     frame = _trending_frame(300, 0.06, seed=2)

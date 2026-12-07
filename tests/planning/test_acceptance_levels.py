@@ -188,6 +188,7 @@ def test_other_strategies_get_no_level(monkeypatch):
     assert plan.acceptance_level is None and plan.acceptance_close_below is None
 
 
+@pytest.mark.invariant
 def test_no_lookahead_stop_and_threshold(monkeypatch):
     """Spec § Testing: values for a plan created at bar t are identical when
     computed on df.iloc[:t+1]."""

@@ -63,6 +63,7 @@ def test_arm_summary_on_no_pairs_is_empty_not_zero():
                                              "exp_r": None, "total_r": 0.0, "exp_r_gross": None}
 
 
+@pytest.mark.invariant
 def test_delta_stats_defaults_are_the_pre_registered_ones():
     params = inspect.signature(analysis.delta_stats).parameters
     assert params["n_resamples"].default == 10_000

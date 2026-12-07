@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from swingbot.core.market.entry_filters import rsi_divergence_entries
 from tests.conftest import make_ohlcv, make_trend_df
@@ -63,6 +64,7 @@ def test_single_bar_turns_are_suppressed():
     assert on_bull.sum() == 0
 
 
+@pytest.mark.invariant
 def test_no_lookahead():
     df = make_trend_df(300, +0.3)
     full, _ = rsi_divergence_entries(df, "4w", params=GATED)
@@ -70,6 +72,7 @@ def test_no_lookahead():
     assert (full.iloc[:-1] == trunc).all()
 
 
+@pytest.mark.invariant
 def test_closed_rescue_params_still_default_off():
     from swingbot.core.market.entry_filters import DEFAULT_PARAMS
     p = DEFAULT_PARAMS["RSI Divergence"]

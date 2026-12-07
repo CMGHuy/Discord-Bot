@@ -33,6 +33,7 @@ def test_a_store_path_selects_its_reader_tests(sel, monkeypatch, path):
     assert (result.full, result.targets) == (False, READERS)
 
 
+@pytest.mark.invariant
 def test_the_root_live_cache_is_not_routed_as_the_store(sel):
     """`market_data/` (live, data_store.py) and `data/market_data/` (v162) share
     folder names; only the second one is the history store."""

@@ -4,6 +4,7 @@ import datetime as dt
 from typing import NamedTuple
 
 import numpy as np
+import pytest
 
 from swingbot.core.backtesting.instrument import stats
 
@@ -33,6 +34,7 @@ def _new(items, n=2000, seed=stats.WEEK_BOOTSTRAP_SEED):
                                              _mean_of, n_resamples=n, seed=seed)
 
 
+@pytest.mark.invariant
 def test_same_seed_draws_the_same_weeks_as_the_old_loop():
     old = stats.week_cluster_bootstrap([], _items(), _old_mean, n_resamples=2000)
     new = _new(_items())
@@ -67,11 +69,13 @@ def test_week_sums_rows_are_sorted_weeks_and_columns_are_sums():
                                   [[2.0, 0.5], [1.0, 2.0]])
 
 
+@pytest.mark.invariant
 def test_same_seed_twice_is_identical_and_the_seed_matters():
     np.testing.assert_array_equal(_new(_items()), _new(_items()))
     assert not np.array_equal(_new(_items()), _new(_items(), seed=7))
 
 
+@pytest.mark.invariant
 def test_each_call_owns_its_generator():
     np.random.seed(0)
     expected = np.random.rand()

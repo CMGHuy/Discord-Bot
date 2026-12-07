@@ -8,6 +8,8 @@ import pytest
 from scripts.reports import regime_parity as rp
 from swingbot.core.market import bear_regime as br
 
+pytestmark = pytest.mark.invariant
+
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "regime"
 EXPORT = FIXTURES / "market_regime_days_export.json"
 REPLAY = FIXTURES / "spy_vix_replay.csv"

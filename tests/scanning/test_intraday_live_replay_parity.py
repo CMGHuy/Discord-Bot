@@ -21,6 +21,8 @@ from tests.scanning.test_shock_plans_byte_identical import (  # noqa: F401  (lon
 from tests.scanning.test_short_qualify import (  # noqa: F401  (offline, autouse are fixtures)
     _context, _items, _no_notice_queue_write, offline)
 
+pytestmark = pytest.mark.invariant
+
 DAY = "2025-01-10"
 PASS_NOW = datetime(2026, 12, 1, 16, 20, tzinfo=timezone.utc)     # Tuesday 11:20 ET
 KEPT = {"4w": "kept", "3m": "kept"}

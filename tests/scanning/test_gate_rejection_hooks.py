@@ -256,6 +256,7 @@ def test_a_failing_write_leaves_the_short_lane_identical(monkeypatch):
 
 # --- where the hooks may not live -------------------------------------------------------
 
+@pytest.mark.invariant
 def test_no_hook_in_shared_or_worker_code():
     from swingbot.core.scanning import outlook_run, scan_replay
     for module in (qualify, outlook_run, scan_replay, analyze):

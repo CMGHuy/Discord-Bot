@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from swingbot.core.market.entry_filters import ma_ribbon_entries
 from tests.conftest import make_ohlcv, make_trend_df
@@ -54,6 +55,7 @@ def test_every_gated_entry_had_k_bars_of_alignment():
         assert above.iloc[i - 2:i + 1].all()
 
 
+@pytest.mark.invariant
 def test_closed_width_params_still_default_off():
     from swingbot.core.market.entry_filters import DEFAULT_PARAMS
     p = DEFAULT_PARAMS["MA Ribbon"]
@@ -61,6 +63,7 @@ def test_closed_width_params_still_default_off():
     assert p["require_expanding"] is False
 
 
+@pytest.mark.invariant
 def test_no_lookahead():
     df = make_trend_df(300, +0.3)
     full, _ = ma_ribbon_entries(df, "4w", params=GATED)

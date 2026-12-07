@@ -166,6 +166,7 @@ def test_never_acts_before_tp1(monkeypatch):
     assert simulate_exit(df, E, far, scale_out=True) == base
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("mode", ["hl_trail", "progress_stall"])
 def test_runner_stops_are_truncation_stable(monkeypatch, mode):
     """no-lookahead: the stop set after bar k is the same whether or not bars

@@ -78,6 +78,7 @@ def test_gate_off_restores_ungated_behavior():
     assert not bull_default.any()
 
 
+@pytest.mark.invariant
 def test_no_lookahead():
     df = _range_frame()
     full, _ = rsi_entries(df, "4w", params=GATED)

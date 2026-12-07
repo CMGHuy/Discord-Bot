@@ -246,6 +246,7 @@ def test_swing_distances_bearish_mirror_frame():
     assert out["swing_low_atr"] == st.structure_features(df, "bullish")["swing_low_atr"]
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("direction", ["bullish", "bearish"])
 def test_features_are_truncation_stable(direction):
     """Bars after n must not change what n bars knew: scrambling them leaves the

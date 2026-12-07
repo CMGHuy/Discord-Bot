@@ -39,6 +39,7 @@ def test_v2_refuses_the_v1_tp2_knob(frame):
         _run(frame, exit_model="v2", tp2_mode="levels", instrument=resolve("v2"))
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("flag", bt._LIVE_STATE_FLAGS)
 def test_v2_refuses_a_flag_that_reads_live_state(monkeypatch, frame, flag):
     """DATA_DRIVEN_STOPS_ENABLED and STALL_EXIT_ENABLED make the builder read the
@@ -51,6 +52,7 @@ def test_v2_refuses_a_flag_that_reads_live_state(monkeypatch, frame, flag):
         _run(frame, **V2_EXIT, instrument=resolve("v2"))
 
 
+@pytest.mark.invariant
 def test_the_live_state_guard_names_the_real_config_flags():
     from swingbot import config
     names = {field.attr for field in config.FIELDS}
@@ -68,6 +70,7 @@ def test_v1_ignores_the_live_state_flags(monkeypatch, frame):
     _run(frame, **V2_EXIT, instrument=resolve("v1"))
 
 
+@pytest.mark.invariant
 def test_v2_builds_every_plan_on_the_frame_truncated_at_its_signal_bar(monkeypatch, frame):
     pin_code_defaults(monkeypatch)
     calls = []
@@ -85,6 +88,7 @@ def test_v2_builds_every_plan_on_the_frame_truncated_at_its_signal_bar(monkeypat
     assert len(calls) >= len(summary.trades)
 
 
+@pytest.mark.invariant
 def test_v2_trade_rows_carry_the_live_plans_levels(monkeypatch, frame):
     pin_code_defaults(monkeypatch)
     summary = _run(frame, **V2_EXIT, instrument=resolve("v2"))

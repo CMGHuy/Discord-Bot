@@ -35,6 +35,7 @@ def test_forms_are_percent_returns_and_prior_day_is_yesterdays_same_day():
     assert days[keys[5]]["trailing_5d"] is None               # needs close[t-6]
 
 
+@pytest.mark.invariant
 def test_lagged_forms_do_not_move_when_later_bars_are_added():
     """prior_day and trailing_5d of day t use closes up to t-1 only, so
     appending or changing day t's own close cannot change them."""

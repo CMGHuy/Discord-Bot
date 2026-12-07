@@ -109,6 +109,7 @@ def test_an_expired_row_resolves_once_with_a_reproducible_hash():
     assert repo.calls == [(1, "filled")]
 
 
+@pytest.mark.invariant
 def test_it_reads_the_live_cache_and_never_a_cold_fetch(monkeypatch):
     from swingbot.core.marketdata import data, data_store
     seen = []

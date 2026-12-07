@@ -64,6 +64,7 @@ def test_defaults_match_the_ledger_contract():
     assert Path(args.ledger) == Path(stats.LEDGER_PATH) and args.today is None
 
 
+@pytest.mark.invariant
 def test_the_frozen_rule_matches_the_constants_the_code_runs_on():
     f = verdict.FROZEN
     assert analysis.LOWER_PCT == f["lower_pct"] and analysis.CALIBRATION_MIN == f["calibration_min"]

@@ -93,6 +93,7 @@ def test_stop_atr_is_the_signal_close_distance_in_atr14_units(df, hits):
     assert hit.plan.entry_context["stop_atr"] == pytest.approx(expected, abs=1e-6)
 
 
+@pytest.mark.invariant
 def test_stop_atr_from_the_truncated_spiked_frame_matches_the_replay(df, hits):
     hit = hits[len(hits) // 2]
     spiked = _spiked(df, min(hit.i + 1, len(df) - 1))

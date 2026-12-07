@@ -21,6 +21,7 @@ A 2.0% High/Low spread keeps ATR wide enough for `atr_floor`/`atr_calm`/
 `not_extended` throughout without changing the touch mechanic itself.
 """
 import numpy as np
+import pytest
 from swingbot.core.market.entry_filters import ema_cross_entries
 from swingbot.core.market.indicators import ema
 from swingbot.core.market.strategy_types import HORIZONS
@@ -105,6 +106,7 @@ def test_default_now_matches_adopted_pullback_config():
     assert (default == explicit).all()
 
 
+@pytest.mark.invariant
 def test_no_lookahead():
     df = _cross_then_pullback()
     full, _ = ema_cross_entries(df, "4w", params=PULLBACK)

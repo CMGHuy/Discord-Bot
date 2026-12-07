@@ -79,6 +79,7 @@ def test_every_day_is_a_full_reading_from_an_earlier_bar(labels):
         assert day.last_bar_date < d
 
 
+@pytest.mark.invariant
 def test_real_bar_labels_equal_frames_truncated_at_s(labels):
     raw = pd.read_csv(FIXTURE, parse_dates=["Date"], index_col="Date")
     for d, full in labels.items():

@@ -15,6 +15,8 @@ from swingbot.core.scanning import strategy_pass as sp
 from tests.edge.pullback_frames import IMPULSE_VOLUME, mirror, pullback_frame
 from tests.scanning.test_strategy_pass_emit import _Log, _Store
 
+pytestmark = pytest.mark.invariant
+
 
 BOUNDARY = [(0.75, True), (0.90, False)]
 

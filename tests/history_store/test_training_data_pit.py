@@ -16,6 +16,8 @@ import pytest
 from swingbot import config
 from swingbot.core.marketdata import history_store, pit_integrity, training_data
 
+pytestmark = pytest.mark.invariant
+
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT / "scripts" / "backtest") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts" / "backtest"))

@@ -141,6 +141,7 @@ def _frames_xs(frames):
                                   for t, df in frames.items()})
 
 
+@pytest.mark.invariant
 def test_pools_change_under_truncation_only_through_completeness():
     """Spec Constraints: cut every ticker's tail; the pool at t changes only
     through the race-completeness flag."""

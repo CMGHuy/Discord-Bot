@@ -63,6 +63,7 @@ def test_trend_alignment_needs_200_bars_and_follows_direction():
     assert fd.trend_aligned(df, 198, "bullish") is None   # 199 bars
 
 
+@pytest.mark.invariant
 def test_no_feature_changes_when_later_bars_are_removed():
     full = bar_frame([FLAT] * 220 + [STRONG_BULL, BULL_THIRD] + [ABOVE] * 5 + [LATER] * 30)
     i = 226
@@ -186,6 +187,7 @@ def test_volume_ratio_needs_twenty_bars():
     assert fd.volume_ratio(loud) == pytest.approx(3.0 / 1.1)   # 20-bar mean is 1.1M
 
 
+@pytest.mark.invariant
 def test_quality_inputs_and_confluence_count_ignore_later_bars(monkeypatch):
     monkeypatch.setattr(config, "HTF_CONFLUENCE_ENABLED", True)
     full = bar_frame([FLAT] * 220 + [STRONG_BULL, BULL_THIRD] + [ABOVE] * 5 + [LATER] * 30)

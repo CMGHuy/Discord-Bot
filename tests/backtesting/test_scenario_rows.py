@@ -140,6 +140,7 @@ def test_the_score_is_the_live_scorer_on_the_as_of_window(df, hits, spy):
     assert fields["confidence_points"], "the legacy scorer stamps points (V146-2)"
 
 
+@pytest.mark.invariant
 def test_signal_fields_ignore_every_bar_after_the_signal(df, hits, spy):
     hit = _late_hit(df, hits)
     signal_ts = df.index[hit.i]

@@ -1,6 +1,7 @@
 """v103 C: Fibonacci Continuation -- a held retracement's break of the swing extreme."""
 import numpy as np
 import pandas as pd
+import pytest
 
 from swingbot.core.market import entry_filters as ef
 from swingbot.core.market.indicators import atr
@@ -98,6 +99,7 @@ def test_nan_bars_do_not_fire():
     assert not ef.fib_continuation_frame(df, HZ, "bullish")["signal"].iloc[index]
 
 
+@pytest.mark.invariant
 def test_no_lookahead_truncation():
     df = _trending_frame(400, 0.06, seed=2)
     full = ef.fib_continuation_frame(df, "4w", "bullish")

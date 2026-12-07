@@ -54,6 +54,7 @@ def test_consecutive_breakouts_fire_on_distinct_bars_only():
     assert frame["level"].iloc[42] == 102.5 and frame["level"].iloc[43] == 101.0
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("k", [40, 41, 42, 45])
 def test_bull_trap_frame_is_truncation_invariant(k):
     df, _ = _trap_next_bar()

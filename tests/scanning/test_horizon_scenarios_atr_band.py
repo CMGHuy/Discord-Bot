@@ -88,6 +88,7 @@ def test_requirement_rows_without_a_band_are_todays_text(monkeypatch):
     assert detail == f"2.0% away (needs {config.MIN_STOP_DISTANCE_PCT:.1f}%+)"
 
 
+@pytest.mark.invariant
 def test_completed_band_matches_a_frame_truncated_before_the_forming_bar():
     df = _frame(n=61, end="2026-10-21")
     df.iloc[-1, df.columns.get_loc("High")] = 500.0

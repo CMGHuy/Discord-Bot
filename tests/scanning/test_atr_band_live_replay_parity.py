@@ -13,6 +13,8 @@ from swingbot.core.planning.plan_engine import build_confluence_plan
 from swingbot.core.scanning import analyze, scan_run
 from tests.market.test_atr_band import _frame
 
+pytestmark = pytest.mark.invariant
+
 SAT = datetime(2026, 10, 24, 12, 0, tzinfo=timezone.utc)   # no forming bar
 MAP = ([levels.Level(99.0, ["Rolling S/R"])], [levels.Level(108.0, ["Rolling S/R"])])
 

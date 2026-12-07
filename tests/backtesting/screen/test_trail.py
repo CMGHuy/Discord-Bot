@@ -54,6 +54,7 @@ def test_the_first_bar_carries_the_initial_stop_not_nan():
     assert stops.tolist() == [97.0, 144.0]
 
 
+@pytest.mark.invariant
 def test_a_later_high_never_changes_an_earlier_stop():
     """No lookahead: column j reads columns 0..j-1 only."""
     highs = np.array([104.0, 108.0, 110.0, 109.0, 111.0])
@@ -172,6 +173,7 @@ def _perturb_after(df, pos):
     return out
 
 
+@pytest.mark.invariant
 def test_a_bar_after_the_exit_does_not_change_the_race():
     """No lookahead on a fixture: rewrite every bar after the exit."""
     df = _frame([UP1, UP2, UP3, (106.0, 106.5, 103.0, 103.5), QUIET, QUIET])
@@ -182,6 +184,7 @@ def test_a_bar_after_the_exit_does_not_change_the_race():
         b.r.tolist(), b.exit_pos.tolist(), b.outcome.tolist())
 
 
+@pytest.mark.invariant
 def test_no_lookahead_on_a_random_walk():
     df = random_walk(900)
     atr = indicators.atr(df)

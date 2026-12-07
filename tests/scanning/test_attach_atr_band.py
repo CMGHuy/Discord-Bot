@@ -87,6 +87,7 @@ def test_a_pre_band_plan_still_uses_risk_sizing_ok(monkeypatch):
     assert _attach(96.5, 108.0).plan_v2.stop_loss == pytest.approx(98.25)
 
 
+@pytest.mark.invariant
 def test_band_stamp_uses_only_completed_bars_at_attachment():
     df = make_ohlcv([100.0] * 61)
     now = datetime.combine(df.index[-1].date(), datetime.min.time(), tzinfo=timezone.utc).replace(hour=16)

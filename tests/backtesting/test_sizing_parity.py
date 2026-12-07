@@ -36,6 +36,8 @@ from swingbot.core.risk_limits import capped_planned_loss_pct
 from tests.fixtures.legacy_trade_plan_at import legacy_trade_plan_at
 from tests.fixtures.ohlcv_parity import PARITY_CASES, load_ohlcv
 
+pytestmark = pytest.mark.invariant
+
 TOLERANCE = 1e-6
 
 

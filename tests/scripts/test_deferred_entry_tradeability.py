@@ -81,6 +81,7 @@ def test_skipped_arm_b_and_same_day_exits_have_no_gap():
     assert out["day_low_vs_stop_r"] == pytest.approx(-0.05)
 
 
+@pytest.mark.invariant
 def test_no_lookahead_day_extreme_ignores_bars_from_1530():
     frame = five_min(DAYS, overrides={**OVERRIDES, "2026-11-03 15:40": (100.0, 100.0, 90.0, 95.0)})
     deferral = tb.deferral_start(D)

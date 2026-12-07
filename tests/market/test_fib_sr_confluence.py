@@ -149,6 +149,7 @@ def test_filter_only_removes_signals(monkeypatch):
     assert not (bull1 & ~bull0).any() and not (bear1 & ~bear0).any()
 
 
+@pytest.mark.invariant
 def test_no_lookahead(monkeypatch):
     monkeypatch.setattr(config, "FIB_SR_CONFLUENCE_ATR", 0.75, raising=False)
     df = _frame()

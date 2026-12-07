@@ -131,6 +131,7 @@ def test_take_filters_every_field():
     assert kept.event_pos.tolist() == [3] and len(kept.outcome) == 1
 
 
+@pytest.mark.invariant
 def test_a_bar_after_the_event_does_not_change_the_earlier_race():
     """No lookahead: truncating the frame after the race leaves it unchanged."""
     full = _frame([QUIET, (101.0, 106.5, 100.0, 105.0), QUIET, QUIET])

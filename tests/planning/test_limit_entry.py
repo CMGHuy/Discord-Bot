@@ -85,6 +85,7 @@ def test_lifecycle_helpers():
     assert lifecycle.at_or_beyond_stop(sell, 102.0) and not lifecycle.at_or_beyond_stop(buy, 98.1)
 
 
+@pytest.mark.invariant
 def test_truncating_after_the_fill_bar_does_not_change_a_fill_bar_stop_out():
     """No-lookahead: the fill and a fill-bar stop read bar t+1 only, never t+2."""
     full = _df((99.8, 102.5, 99.5, 101.8), (99.0, 99.2, 90.0, 90.5))

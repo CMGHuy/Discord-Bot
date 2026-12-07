@@ -5,6 +5,9 @@ from swingbot.core.planning.plan_engine import TradePlanV2, PlanStatus, simulate
 
 from tests.fixtures.ohlcv_parity import PARITY_CASES, load_ohlcv
 
+pytestmark = pytest.mark.invariant
+
+
 def _plan_from_backtest_trade(t, ticker, strategy, horizon_key):
     """Market-entry plan with the legacy trade's exact numbers, so
     simulate_exit re-walks the identical exit problem."""

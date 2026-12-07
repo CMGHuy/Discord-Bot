@@ -21,6 +21,8 @@ from swingbot.core.planning.exit_sim import runner_floor
 from swingbot.core.planning.plan_types import PlanStatus, TradePlanV2
 from tests.backtesting.test_pullback_dryup_witness import pin_code_defaults
 
+pytestmark = pytest.mark.invariant
+
 START = date(2026, 9, 14)
 FILL_IDX, OV_IDX = 15, 17
 FILL_AT = "2026-10-05T14:00:00+00:00"      # Mon 10:00 ET -> index 15

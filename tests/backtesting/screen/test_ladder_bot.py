@@ -89,6 +89,7 @@ def test_bad_inputs_are_refused():
         lb.bot_stop(df, len(df), direction="long")
 
 
+@pytest.mark.invariant
 def test_stop_and_target_never_read_a_bar_after_the_signal():
     df = random_walk(260, seed=5)
     for t in (20, 120, 200):

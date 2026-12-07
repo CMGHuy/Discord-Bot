@@ -7,6 +7,7 @@ from swingbot.core.market.chart_patterns import (
 )
 
 
+@pytest.mark.invariant
 def test_the_veto_ships_off():
     field = next(f for f in config.FIELDS if f.key == "DEAD_CAT_BOUNCE_VETO")
     assert field.default == "false"

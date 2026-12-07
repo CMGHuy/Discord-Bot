@@ -156,6 +156,7 @@ def test_non_stop_runner_exits_and_single_legs_carry_no_stop_source():
     assert single.runner_stop_source is None
 
 
+@pytest.mark.invariant
 def test_flag_off_reproduces_the_frozen_scale_out_witness(monkeypatch):
     """Spec § Testing: flag off gives an identical trade list on an existing
     fixture. The new field is dropped before hashing (V176-6 moves that drop
@@ -193,6 +194,7 @@ def test_v2_flag_off_runner_rides_to_the_floor(monkeypatch):
     assert res.legs[1]["exit_price"] == pytest.approx(FLOOR)
 
 
+@pytest.mark.invariant
 def test_v1_and_v2_agree_on_the_giveback_exit():
     v1, v2 = _v1(BULL_BARS, _bull()), _v2(BULL_BARS, _bull())
     assert (v1.exit_index, v1.runner_outcome, v1.runner_stop_source) == \

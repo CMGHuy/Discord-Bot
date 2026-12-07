@@ -16,6 +16,8 @@ from swingbot.core.scanning import outlook_run as orun
 from swingbot.core.tracking import performance
 from tests.scanning.test_gap_sizing_resize_sites import CFG, STAMP, _decision_ctx, _plan, _trade
 
+pytestmark = pytest.mark.invariant
+
 LONG_STAMP = {"rule": "gap_p99", "down_gap_p99_pct": 3.0, "n_down_gaps": 125}
 LINE = "Risk $67 at stop · $100 on a p99 gap (3.0%) · size cut for gap risk"
 

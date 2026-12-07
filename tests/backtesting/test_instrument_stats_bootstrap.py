@@ -75,11 +75,13 @@ def test_group_by_week_reads_row_namespaces_too():
     assert list(stats.group_by_week(rows)) == ["2021-W01"]
 
 
+@pytest.mark.invariant
 def test_defaults_are_the_spec_values():
     assert stats.WEEK_BOOTSTRAP_RESAMPLES == 10_000
     assert stats.WEEK_BOOTSTRAP_SEED == 42
 
 
+@pytest.mark.invariant
 def test_week_bootstrap_is_deterministic_under_a_fixed_seed():
     pop = market_wide()
     a = stats.week_cluster_bootstrap([], pop, _expectancy, **FAST)
@@ -87,6 +89,7 @@ def test_week_bootstrap_is_deterministic_under_a_fixed_seed():
     assert np.array_equal(a, b)
 
 
+@pytest.mark.invariant
 def test_a_different_seed_gives_a_different_draw():
     pop = market_wide()
     a = stats.week_cluster_bootstrap([], pop, _expectancy, n_resamples=300, seed=42)
@@ -102,6 +105,7 @@ def test_week_clustering_sees_a_market_wide_move_ticker_clustering_misses():
     assert np.ptp(by_week) > 0.5
 
 
+@pytest.mark.invariant
 def test_both_arms_share_one_week_draw():
     """Pairing survives: identical arms give a delta of exactly 0 on every draw."""
     pop = market_wide()

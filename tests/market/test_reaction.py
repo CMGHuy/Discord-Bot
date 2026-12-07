@@ -78,6 +78,7 @@ def test_reaction_kind_precedence_and_test_requirements():
                             tested_prev=False, floor_index=0) == rx.R1
 
 
+@pytest.mark.invariant
 def test_predicates_never_read_past_t():
     """NO-LOOKAHEAD: every predicate at bar t is identical on the full frame
     and on the frame truncated right after t."""

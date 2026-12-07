@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 
 from swingbot.core.market import structure as st
 from tests.conftest import make_ohlcv
@@ -10,6 +11,7 @@ def _same(a, b):
     return all((pd.isna(x) and pd.isna(y)) or x == y for x, y in zip(a, b))
 
 
+@pytest.mark.invariant
 def test_pivots_are_truncation_stable_on_every_cut():
     df = wavy_frame()
     full = st.confirmed_pivots(df)

@@ -176,6 +176,7 @@ def test_trade_features_flags_capped_only_when_the_cap_binds():
     assert wide["tested_ratio"] in mfd.ENTRY_RATIOS
 
 
+@pytest.mark.invariant
 def test_trade_features_never_reads_past_the_signal_bar_for_geometry():
     mfd = _mfd()
     frame, i = _impulse_frame(), 44

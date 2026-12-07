@@ -312,6 +312,7 @@ def test_stop_adjustment_respects_max_risk_pct(monkeypatch, df):
     assert entry - stop <= max_risk + 1e-9
 
 
+@pytest.mark.invariant
 def test_levels_are_built_without_lookahead_in_the_backtest_branch(monkeypatch, df):
     """The backtest has no level_map and builds one itself -- from bars <= i only.
 

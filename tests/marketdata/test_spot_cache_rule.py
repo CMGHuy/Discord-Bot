@@ -9,6 +9,8 @@ from swingbot.core.marketdata import backtest_cache as bc
 from swingbot.core.marketdata import data_refresh, data_store
 from swingbot.core.marketdata import spot_metals as sm
 
+pytestmark = pytest.mark.invariant
+
 READING = sm.SpotRatio("XAUUSD", 4151.70, "GC=F", 4175.30, 4151.70 / 4175.30)
 
 

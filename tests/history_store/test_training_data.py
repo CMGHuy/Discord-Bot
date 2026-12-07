@@ -69,6 +69,7 @@ def test_unknown_source_is_rejected():
         training_data.select("polygon")
 
 
+@pytest.mark.invariant
 def test_backtest_cache_dir_means_yfinance_unless_named(store_root, monkeypatch):
     _store(store_root, {"AAPL": "ok"}, ("AAPL",))
     monkeypatch.setenv("BACKTEST_CACHE_DIR", "data/backtest_cache_ext")
@@ -78,6 +79,7 @@ def test_backtest_cache_dir_means_yfinance_unless_named(store_root, monkeypatch)
 
 # --- the hard error ---------------------------------------------------------------
 
+@pytest.mark.invariant
 def test_alpaca_without_a_manifest_raises_naming_the_path(store_root):
     with pytest.raises(history_store.MissingStoreError) as info:
         training_data.select("alpaca")
@@ -104,6 +106,7 @@ def test_alpaca_loads_the_store_frame(store_root):
     assert training_data.active() == "alpaca"
 
 
+@pytest.mark.invariant
 def test_non_ok_entries_and_missing_files_are_excluded_with_reasons(store_root):
     _store(store_root, ENTRIES, ("AAPL",))                      # MSFT is ok but has no file
     training_data.select("alpaca")
@@ -137,6 +140,7 @@ def test_exclusion_lines_and_available_tickers(store_root):
 
 # --- yfinance is the pre-v162 loader ----------------------------------------------------
 
+@pytest.mark.invariant
 def test_yfinance_reads_the_backtest_cache_exactly_as_before(tmp_path, monkeypatch):
     monkeypatch.setattr(backtest_cache, "CACHE_DIR", tmp_path)
     _daily(20.0).to_csv(tmp_path / "AAPL.csv")
@@ -152,6 +156,7 @@ def test_yfinance_reads_the_backtest_cache_exactly_as_before(tmp_path, monkeypat
 
 # --- provenance -------------------------------------------------------------------------
 
+@pytest.mark.invariant
 def test_alpaca_provenance(store_root):
     _store(store_root, ENTRIES, ("AAPL", "MSFT"), hash_="abc123")
     training_data.select("alpaca")
@@ -161,6 +166,7 @@ def test_alpaca_provenance(store_root):
         "excluded": {"GLD": "skipped: not Alpaca-eligible", "SNDK": "flagged: short-overlap"}}
 
 
+@pytest.mark.invariant
 def test_yfinance_provenance(tmp_path, monkeypatch):
     monkeypatch.setattr(backtest_cache, "CACHE_DIR", tmp_path)
     training_data.select("yfinance")
@@ -169,6 +175,7 @@ def test_yfinance_provenance(tmp_path, monkeypatch):
         "manifest_hash": None, "store_dir": str(tmp_path), "excluded": {}}
 
 
+@pytest.mark.invariant
 def test_write_provenance_writes_the_sidecar_next_to_the_output(store_root, tmp_path):
     _store(store_root, {"AAPL": "ok"}, ("AAPL",))
     training_data.select("alpaca")
@@ -180,6 +187,7 @@ def test_write_provenance_writes_the_sidecar_next_to_the_output(store_root, tmp_
 
 # --- the load_cached seam and the CLI helpers ----------------------------------------------
 
+@pytest.mark.invariant
 def test_load_cached_delegates_to_the_switch(monkeypatch):
     seen = []
     monkeypatch.setattr(training_data, "load_daily", lambda t: seen.append(t) or "frame")

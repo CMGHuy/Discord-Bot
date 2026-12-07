@@ -443,6 +443,7 @@ def test_confluence_trades_window_and_skips():
             module.confluence_trades("AAA", frame, "2w", window, replay_fn=replay_fn, exit_fn=exit_fn)
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("index", [25, 27])          # 25 is the bucket bar itself; 27 is mid-bucket
 @pytest.mark.parametrize("direction", ["bullish", "bearish"])
 def test_confluence_row_ignores_bars_after_the_entry(direction, index):
@@ -482,6 +483,7 @@ def test_confluence_row_ignores_bars_after_the_entry(direction, index):
     assert full["identified"] is True and full["has_fib"] is True and "d6" in full
 
 
+@pytest.mark.invariant
 def test_scenario_levels_and_fib_prices_ignore_bars_after_the_entry_with_the_real_builders():
     from swingbot.core.backtesting.backtest_scenarios import levels_asof
     from swingbot.core.market.levels import collect_candidate_levels

@@ -94,6 +94,7 @@ def test_an_inactive_gate_builds_no_extra_level_map(frame, monkeypatch):
     assert _map_builds(monkeypatch, frame, STRATEGY_ON) > baseline
 
 
+@pytest.mark.invariant
 def test_strategy_map_at_bar_t_ignores_every_later_bar(frame):
     """NO-LOOKAHEAD: truncating or rewriting the frame after t leaves the map at t unchanged."""
     t = 300
@@ -137,6 +138,7 @@ def test_gated_plan_vetoes_after_the_plan_is_built(frame, monkeypatch, strategy,
     assert len(asked) == int(blocked)                   # an out-of-scope strategy builds no map
 
 
+@pytest.mark.invariant
 def test_the_veto_map_is_built_at_the_signal_bar(frame, monkeypatch):
     """The map is built on the frame truncated at the signal bar, split at that bar's close."""
     _result, _plan, _built, asked, index = _gated(frame, monkeypatch, "Fibonacci",

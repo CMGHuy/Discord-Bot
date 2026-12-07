@@ -120,6 +120,7 @@ def test_the_short_run_runs_the_pass_only_at_its_lane_entry():
     assert len(_calls(fns["_sync_run_short_scan"], "_lane_state")) == 1
 
 
+@pytest.mark.invariant
 def test_replay_contexts_never_carry_a_day():
     for call in _calls(ast.parse(inspect.getsource(scan_replay)), "QualifyContext"):
         assert "regime_day" not in {k.arg for k in call.keywords}

@@ -18,6 +18,8 @@ from swingbot.core.scanning import strategy_pass as sp
 from tests.scanning.test_engine_v2_plans import _structured_df
 from tests.scanning.test_strategy_pass_emit import _Log, _Store
 
+pytestmark = pytest.mark.invariant
+
 FRAME = _structured_df()
 CLOSE = float(FRAME["Close"].iloc[-1])
 BLOCKER_R = 0.6                              # the fixture's nearest confirmed level sits 0.6R away

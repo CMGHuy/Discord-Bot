@@ -152,6 +152,7 @@ def _replay(mode, frames=None):
 
 # --- fixture 1: one PIT member is added, the ex-member disappears -------------------
 
+@pytest.mark.invariant
 def test_one_pit_member_is_added_and_the_ex_member_disappears(sealed):
     measured = _replay("isolated")
     baseline = _replay("off")
@@ -201,6 +202,7 @@ def test_disallowed_mode_is_excluded_with_a_reason(sealed):
     assert any((ex.ticker, ex.reason) == ("AAA", "mode_not_allowed") for ex in measured.excluded)
 
 
+@pytest.mark.invariant
 def test_decisions_do_not_change_when_the_future_is_removed(sealed):
     """Truncation (no-lookahead): bars after the window's last decision date may
     move only the exit outcome, never which alert was issued or its prices."""
@@ -238,6 +240,7 @@ def _engine_run(mode):
         _frames(), WINDOW, ScanParams.from_config(), mode=mode)
 
 
+@pytest.mark.invariant
 def test_engine_off_is_the_base_rows_and_on_adds_the_short(sealed):
     off, on = _engine_run("off"), _engine_run("isolated")
     assert all(isinstance(row, ArmTrade) for row in on)
@@ -306,6 +309,7 @@ def test_bad_research_mode_value_is_refused(capsys, tmp_path):
     assert "refused:bad-knob" in capsys.readouterr().err
 
 
+@pytest.mark.invariant
 def test_now_is_after_the_close_of_the_decision_date():
     now = scan_replay.decision_now("2025-01-10")
     assert now.tzinfo is not None and now.astimezone(dt.timezone.utc).date() == dt.date(2025, 1, 10)
@@ -313,6 +317,7 @@ def test_now_is_after_the_close_of_the_decision_date():
 
 # --- review fix: base frames that are unlisted or stale on the decision date --------
 
+@pytest.mark.invariant
 def test_unlisted_and_stale_base_frames_are_excluded_not_fatal(sealed):
     """LATE lists after the decision date (empty as of it); STALE lacks the decision
     bar. Neither may crash the replay, both are counted, and BASE's rows are the

@@ -11,6 +11,8 @@ import pytest
 
 from scripts.data.fill_regime_allow import decide, MIN_N_CELL, MIN_N_SUBFOLD, MIN_FOLD_AGREEMENT
 
+pytestmark = pytest.mark.invariant
+
 
 @pytest.fixture(autouse=True)
 def _legacy_source(monkeypatch):

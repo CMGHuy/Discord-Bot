@@ -13,6 +13,8 @@ from swingbot.core.analytics import override_fidelity as of
 from swingbot.core.backtesting.instrument import stats
 from swingbot.core.planning.plan_engine import PlanStatus, TradePlanV2
 
+pytestmark = pytest.mark.invariant
+
 U = dt.timezone.utc
 FILL_AT = "2026-10-01T14:00:00+00:00"    # Thu 10:00 ET
 TP1_AT = "2026-10-05T15:00:00+00:00"     # Mon 11:00 ET

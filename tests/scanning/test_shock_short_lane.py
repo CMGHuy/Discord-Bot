@@ -120,6 +120,7 @@ def test_planning_never_reads_the_shock_store():
     assert "shock_scan" not in source and "market_shock" not in source
 
 
+@pytest.mark.invariant
 def test_replay_contexts_never_carry_a_label():
     for call in _calls(ast.parse(inspect.getsource(scan_replay)), "QualifyContext"):
         assert "shock_state" not in {k.arg for k in call.keywords}

@@ -58,6 +58,7 @@ def test_pin_code_defaults_pins_the_runner_giveback_off_unless_asked(monkeypatch
     assert config.RUNNER_GIVEBACK_ENABLED is True
 
 
+@pytest.mark.invariant
 @pytest.mark.slow
 def test_defaults_off_replay_matches_the_pre_gate_witness(monkeypatch):
     pin_code_defaults(monkeypatch)

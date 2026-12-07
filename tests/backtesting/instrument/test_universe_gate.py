@@ -104,6 +104,7 @@ def _mixed_frame():
     return _frame(closes, volumes)
 
 
+@pytest.mark.invariant
 def test_reason_on_every_day_equals_the_reason_on_the_frame_cut_at_that_day():
     """The floor reads no bar after the signal date: cutting the future off
     never changes the answer, on any day of a frame whose regime flips."""
@@ -114,6 +115,7 @@ def test_reason_on_every_day_equals_the_reason_on_the_frame_cut_at_that_day():
             ug.causal_liquidity_reason(df.iloc[: i + 1], day, FLOOR), day
 
 
+@pytest.mark.invariant
 def test_rewriting_the_future_never_changes_the_verdict():
     df = _frame([50.0] * 60, [1_000_000] * 60)
     day = _day(df, 30)

@@ -22,6 +22,8 @@ from tests.scanning.test_engine_v2_plans import _structured_df
 from tests.scanning.v245_golden_cases import (CASE_BY_NAME, GOLDEN_NOW, HERMETIC_IO, TICKER, GoldenCase,
                                               first_diff, frozen_clock, run_case, snapshot)
 
+pytestmark = pytest.mark.invariant
+
 WAVE = CASE_BY_NAME["wave_forming"].frame      # 421 rows, last row dated 2024-03-15
 LONG = CASE_BY_NAME["long_forming"].frame      # 1561 rows: longer than MAX_PIVOT_SCAN_BARS
 

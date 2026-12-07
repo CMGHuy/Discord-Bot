@@ -2,6 +2,7 @@
 statistics exact on headline, cards and splits (baseline: the V250-1 golden); band edges
 within the spec tolerance of the old loop."""
 import numpy as np
+import pytest
 
 from swingbot.core.analytics import cancel_precision as cp
 from swingbot.core.backtesting.instrument import stats
@@ -51,6 +52,7 @@ def _without_ci(figure: dict) -> dict:
     return {k: v for k, v in figure.items() if k not in _CI}
 
 
+@pytest.mark.invariant
 def test_sample_statistics_exact_and_band_edges_within_tolerance(monkeypatch):
     """Spread 0 leaves max(0.01, 2 % of width): stricter than the spec, so passing it passes."""
     rows = frozen_cancel_rows()
@@ -69,6 +71,7 @@ def test_sample_statistics_exact_and_band_edges_within_tolerance(monkeypatch):
             assert edge_misses(new[name][key], ref, [0.0, 0.0], [width, width]) == [], (name, key)
 
 
+@pytest.mark.invariant
 def test_headline_edges_against_five_old_loop_seeds():
     weeks = cp._weeks(cp._scored(_pooled(frozen_cancel_rows())))
     assert len(weeks) >= 20

@@ -235,6 +235,7 @@ def test_run_backtest_daterange_defaults_are_unchanged():
     assert params["tp2_mode"].default == "none"
 
 
+@pytest.mark.invariant
 def test_folds_read_the_same_cache_the_baseline_was_measured_on(tmp_path, monkeypatch):
     """backtest_cache/, not market_data/. The E22 baseline these folds are
     judged against came from that cache, and market_data/ starts 2018-06 --

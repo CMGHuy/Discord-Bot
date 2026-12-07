@@ -156,6 +156,7 @@ def test_warm_up_bars_neither_call_the_detector_nor_mark_a_gap_fired(monkeypatch
     assert [n for n, _, _ in calls] == list(range(14, N_FLAT + 1))
 
 
+@pytest.mark.invariant
 def test_the_live_detector_is_called_per_bar_on_the_truncated_frame(monkeypatch):
     real, seen = fvg.scan_fair_value_gaps, []
 

@@ -141,6 +141,7 @@ def test_v2_refuses_v1_exit_knobs_before_any_backtest(live_flags_off, over, mess
         rbr._instrument_guards(_args(**over), V2)
 
 
+@pytest.mark.invariant
 def test_v2_refuses_a_live_state_flag(monkeypatch, live_flags_off):
     monkeypatch.setattr(config, backtest._LIVE_STATE_FLAGS[0], True, raising=False)
     with pytest.raises(SystemExit, match="refuses lookahead"):

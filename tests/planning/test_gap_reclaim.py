@@ -69,6 +69,7 @@ def test_atr_at_is_wilder_atr14_through_the_creating_bar():
     assert gr.atr_at(df, 30) == pytest.approx(float(atr_indicator(df, 14).iloc[30]), abs=1e-12)
 
 
+@pytest.mark.invariant
 def test_atr_at_ignores_bar_t_plus_1():
     """NO-LOOKAHEAD: mutate bar t+1 and every later bar; a_t and X do not move."""
     df = _wave()
@@ -272,6 +273,7 @@ def test_reclaim_sub_dollar_tick():
     assert gr.reclaim_fill_price(bear) == 0.8499
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("index", [14, 20, 30])
 def test_atr_and_reclaim_level_match_a_frame_truncated_at_t(index):
     full = _wave()

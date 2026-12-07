@@ -94,6 +94,7 @@ def test_confluence_tol_restores_the_flag():
     assert config.FIB_SR_CONFLUENCE_ATR == before
 
 
+@pytest.mark.invariant
 def test_require_ext_cache_refuses_the_shared_cache(monkeypatch, tmp_path):
     m = _m()
     from swingbot.core.marketdata import backtest_cache as bc

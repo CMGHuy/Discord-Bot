@@ -73,6 +73,7 @@ def test_check_coverage_sorts_covered_late_and_missing(tmp_path):
     assert report.gaps == 3
 
 
+@pytest.mark.invariant
 def test_check_coverage_uses_the_backtest_cache_filename_rule(tmp_path):
     """'^VIX' is cached as _VIX.csv (backtest_cache.cache_path), never re-derived here."""
     _csv(tmp_path, "_VIX", "2009-01-02")
@@ -81,6 +82,7 @@ def test_check_coverage_uses_the_backtest_cache_filename_rule(tmp_path):
     assert report.gaps == 0
 
 
+@pytest.mark.invariant
 def test_check_coverage_never_reads_market_data(tmp_path, monkeypatch):
     """Two OHLCV caches (known-traps.md): only the cache_dir passed in is read."""
     seen = []
@@ -168,6 +170,7 @@ def test_cli_refuses_v1_which_defines_no_warmup(universe_dir, tmp_path, capsys):
     assert "nothing to check" in capsys.readouterr().err
 
 
+@pytest.mark.invariant
 def test_cli_defaults_to_the_backtest_cache_dir(universe_dir, tmp_path, monkeypatch):
     from scripts.data import check_cache_coverage as cli
     from swingbot.core.marketdata import backtest_cache

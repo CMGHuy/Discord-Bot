@@ -76,6 +76,7 @@ def test_panel_values_read_no_later_bar(field):
     assert_prefix_stable(lambda d: getattr(_panel(d), field).astype(float), df, [250, 333, 480, 599])
 
 
+@pytest.mark.invariant
 def test_eligibility_changes_under_truncation_only_through_completeness():
     df = random_walk(600, seed=5)
     full = _panel(df).eligible

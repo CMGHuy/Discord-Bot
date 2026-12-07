@@ -137,6 +137,7 @@ def test_a_cancelled_follow_through_releases_the_next_arm(monkeypatch):
     assert [j for j, _, _ in result.issued] == [31]
 
 
+@pytest.mark.invariant
 def test_the_new_cancels_resolve_identically_on_a_truncated_frame():
     """NO-LOOKAHEAD: a cancel at bar j is the same decision whether or not
     the frame continues past j."""
@@ -293,6 +294,7 @@ def _structured_df():
     return make_ohlcv(trend + box)
 
 
+@pytest.mark.invariant
 @pytest.mark.slow
 def test_replay_armed_never_reads_past_the_confirmation_bar():
     """NO-LOOKAHEAD: every plan issued at j <= t is identical on the full

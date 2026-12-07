@@ -16,6 +16,8 @@ from tests.planning.test_plan_manager_market_open import (OPEN, _bear, _bull, _e
 from tests.scanning.test_v192_scan_to_fill import (AFTER_CLOSE, _attach, _frame,  # noqa: F401
                                                    _scenario, knobs, v2_on)
 
+pytestmark = pytest.mark.invariant
+
 SIGNAL = 30
 
 

@@ -16,6 +16,8 @@ from tests.analytics.test_override_fidelity_replay import (FILL_IDX, FLAT, LAST_
                                                            UNSTAMPED, frame, plan, replay)
 from tests.backtesting.test_pullback_dryup_witness import pin_code_defaults
 
+pytestmark = pytest.mark.invariant
+
 FRI = date(2026, 10, 16)        # index 24
 GAP_DAY = date(2026, 10, 12)    # index 20
 HALVED = {i: tuple(v / 2 for v in FLAT) for i in range(20, 26)}   # a 2:1 seam at index 20

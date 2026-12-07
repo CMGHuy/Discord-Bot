@@ -115,6 +115,7 @@ def test_run_backtest_scores_fills_from_the_limit_and_records_every_order():
         assert order["fill_date"] > order["signal_date"]
 
 
+@pytest.mark.invariant
 def test_truncation_invariance_of_the_built_plan():
     """No lookahead in the plan: the plan at t is the same from df.iloc[:t+1]."""
     df = _frame()

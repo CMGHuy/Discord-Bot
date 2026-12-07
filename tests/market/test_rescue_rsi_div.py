@@ -6,6 +6,7 @@ low toward the 20-bar range midpoint (close_frac ~0.758 on this fixture,
 REPL-tuned and frozen). Volume ratio at the reclaim bar is 1.46 with
 vol_mult=1.5 and 1.00 with vol_mult=1.0."""
 import numpy as np
+import pytest
 
 from swingbot.core.market.entry_filters import rsi_divergence_entries
 from tests.conftest import make_ohlcv
@@ -66,6 +67,7 @@ def test_gate_off_is_byte_identical():
     assert (a == b).all()
 
 
+@pytest.mark.invariant
 def test_no_lookahead():
     df = _divergence_frame()
     params = {"min_volume_ratio": 1.2, "min_reclaim_strength": 0.5}

@@ -3,8 +3,11 @@ closed pre-registrations depend on them. v250 never edits it; this fails if anyo
 import datetime as dt
 import hashlib
 from typing import NamedTuple
+import pytest
 
 from swingbot.core.backtesting.instrument import stats
+
+pytestmark = pytest.mark.invariant
 
 
 class _Item(NamedTuple):

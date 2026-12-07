@@ -70,6 +70,7 @@ def test_needs_close_under_a_falling_sma200():
     assert not se.fade_frame(df, HZ)["signal"].any()
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("offset", [-1, 0, 3])
 def test_truncation_invariance(offset):
     df, t = fade_df()

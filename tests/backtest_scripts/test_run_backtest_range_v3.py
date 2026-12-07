@@ -30,6 +30,8 @@ from swingbot.core.marketdata.data_store import safe_symbol  # noqa: E402
 from swingbot.core.marketdata.pit_membership import OPEN_END, membership_map  # noqa: E402
 from swingbot.core.marketdata.universe import sector_map  # noqa: E402
 
+pytestmark = pytest.mark.invariant
+
 V3 = resolve("v3")
 RESEARCH_END = pd.Timestamp("2025-12-31")
 HOLDOUT = pd.Timestamp("2026-01-01")

@@ -49,6 +49,7 @@ def test_no_reports_means_no_reaction_and_nan_distance():
     assert out["evt_reaction"].sum() == 0 and out["evt_bars_to_next"].isna().all()
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("k", [5, 10, 20, 29])
 def test_attach_is_truncation_invariant(k):
     df = _df(30)

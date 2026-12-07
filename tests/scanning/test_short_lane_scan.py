@@ -308,6 +308,7 @@ def _percentile_of_first_item(monkeypatch, stock, spy, now):
     return seen[0]
 
 
+@pytest.mark.invariant
 def test_rs_percentile_ignores_todays_forming_bar(both_directions, monkeypatch):
     """Truncation: during the session the forming 09-18 bar may move freely and the
     ranked percentile must equal the one computed with that bar removed."""

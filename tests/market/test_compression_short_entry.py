@@ -52,6 +52,7 @@ def test_frame_carries_level_and_stop_above_high(release):
     assert row["stop"] > release["High"].iloc[-1]
 
 
+@pytest.mark.invariant
 def test_truncated_frame_row_equals_full_frame_row(release):
     full = se.compression_short_frame(release, "2w")
     for i in range(len(release) - 6, len(release)):

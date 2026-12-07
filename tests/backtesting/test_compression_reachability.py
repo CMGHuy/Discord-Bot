@@ -336,6 +336,7 @@ def test_the_shared_decision_rejects_a_mode_outside_the_allow_list():
                                         "compression_bar_date": SIGNAL_DAY.isoformat()}
 
 
+@pytest.mark.invariant
 def test_tomorrows_spy_bar_cannot_change_the_replay_mode():
     future = RISING_SPY.iloc[[-1]].copy()
     future.index = [RISING_SPY.index[-1] + pd.tseries.offsets.BDay(1)]
@@ -504,6 +505,7 @@ def test_off_mode_scan_returns_zero_compression_funnel_keys(monkeypatch):
                    "compression_rejected": 0, "strategy_pullback_volume": 0, "strategy_headroom": 0}
 
 
+@pytest.mark.invariant
 def test_tp1_parity_with_a_support_derived_from_the_as_of_window(monkeypatch):
     """Not a constant: the support is computed from the window each path hands the builder, so a path
     that fed a longer (look-ahead) window or a different bar would disagree."""

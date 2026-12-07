@@ -1,3 +1,5 @@
+import pytest
+
 from swingbot import config
 
 
@@ -126,6 +128,7 @@ def test_v93_strategy_alert_fields():
     assert isinstance(config.STRATEGY_ALERTS_LIVE_STRATEGIES, str)
 
 
+@pytest.mark.invariant
 def test_v192_knobs_default_off():
     by_key = {f.key: f for f in config.FIELDS}
     assert by_key["MARKET_ENTRY_NEXT_OPEN"].default == "false"

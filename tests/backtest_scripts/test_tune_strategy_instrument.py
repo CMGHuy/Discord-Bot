@@ -111,6 +111,7 @@ def test_v2_refuses_the_v1_exit_model(live_flags_off):
         ts._instrument_guards(_ns("v1"), V2)
 
 
+@pytest.mark.invariant
 def test_v2_refuses_a_live_state_flag(monkeypatch, live_flags_off):
     monkeypatch.setattr(config, backtest._LIVE_STATE_FLAGS[0], True, raising=False)
     with pytest.raises(SystemExit, match="refuses lookahead"):
@@ -195,6 +196,7 @@ def test_v2_trades_run_the_v2_instrument_over_the_research_span(monkeypatch):
                       "tp2_mode": "none", "instrument": V2}]
 
 
+@pytest.mark.invariant
 def test_v2_trades_never_read_a_bar_past_the_research_end(monkeypatch):
     """WC4 caller rule: price data is truncated at research_end, so even a
     trade whose exit walk runs past it never reads a sealed-holdout bar."""

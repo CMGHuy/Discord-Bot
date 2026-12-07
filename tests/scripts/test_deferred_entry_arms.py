@@ -93,6 +93,7 @@ def test_a_touch_in_the_1530_bar_does_not_skip_arm_b():
     assert out["B"].taken and out["B"].outcome == "loss"
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("low", [97.9, 98.05])
 def test_no_lookahead_removing_bars_from_1530_leaves_the_skip_decision_unchanged(low):
     frame = five_min(DAYS, overrides={"2026-11-03 11:00": (99.0, 99.0, low, 98.5),

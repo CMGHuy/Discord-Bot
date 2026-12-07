@@ -252,6 +252,7 @@ def test_scenario_round_trip():
     assert gc.scenario_from_dict({**d, "unknown": 1}).entry == 100.0
 
 
+@pytest.mark.invariant
 def test_strategy_rebuild_from_the_truncated_frame_equals_the_full_frame_result():
     full = _sine_frame()
     cand = _strategy(full)
@@ -262,6 +263,7 @@ def test_strategy_rebuild_from_the_truncated_frame_equals_the_full_frame_result(
     assert _same_plan(res.plan, plan_to_dict(truncated))
 
 
+@pytest.mark.invariant
 def test_confluence_rebuild_from_the_truncated_frame_equals_the_full_frame_result():
     full = _pullback_frame()
     cand = _confluence(full)

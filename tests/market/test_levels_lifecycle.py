@@ -157,6 +157,7 @@ def test_tolerance_is_atr_relative_not_a_fixed_percentage():
 
 # --- no lookahead -----------------------------------------------------------
 
+@pytest.mark.invariant
 def test_classification_is_truncation_invariant():
     closes = _oscillating(220)
     lows = closes - 1.0
@@ -172,6 +173,7 @@ def test_classification_is_truncation_invariant():
     assert full.touches == truncated.touches
 
 
+@pytest.mark.invariant
 def test_a_future_break_does_not_change_a_past_bar():
     closes = _oscillating(220)
     lows = closes - 1.0

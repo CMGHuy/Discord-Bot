@@ -156,6 +156,7 @@ def test_stamp_never_raises():
     assert plan.runner_path is None
 
 
+@pytest.mark.invariant
 def test_cached_daily_bars_reads_the_disk_cache_only(monkeypatch):
     from swingbot.core.marketdata import data_store
     calls = []

@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 
 from swingbot.core.market.entry_filters import support_resistance_entries
 from tests.conftest import make_ohlcv, make_trend_df
@@ -146,6 +147,7 @@ def test_untested_single_spike_high_is_rejected():
     assert on.sum() < off.sum()  # the untested peak must actually get excluded
 
 
+@pytest.mark.invariant
 def test_no_lookahead():
     df = make_trend_df(300, +0.3)
     full, _ = support_resistance_entries(df, "2m", params=GATED)

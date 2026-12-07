@@ -53,6 +53,7 @@ def test_signal_window_filters_but_dedup_state_survives(frame):
     assert partial == [trade for trade in full if trade.entry_date >= "2025-01-01"]
 
 
+@pytest.mark.invariant
 def test_truncation_preserves_plans_at_prior_signal_bars(frame):
     """At bar i, plan construction may see only bars through i."""
     cutoff = frame.index[-60]

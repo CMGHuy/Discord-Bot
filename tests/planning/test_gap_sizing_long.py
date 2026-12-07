@@ -162,6 +162,7 @@ def test_long_stamp_requires_at_least_sixty_down_gaps(n, count, expected_p99):
         assert stamp["down_gap_p99_pct"] == pytest.approx(expected_p99)
 
 
+@pytest.mark.invariant
 def test_long_live_stamp_is_unchanged_when_the_forming_bar_is_truncated(monkeypatch):
     # At Friday noon ET only bars through Thursday are completed. An extreme
     # Friday down-gap must not enter the stamp computed for that completed bar.

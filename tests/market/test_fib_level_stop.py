@@ -1,6 +1,7 @@
 """v103 A: Fibonacci level-stop -- stop just past the tested level; drop, never cap."""
 import numpy as np
 import pandas as pd
+import pytest
 
 from swingbot import config
 from swingbot.core.market import entry_filters as ef
@@ -90,6 +91,7 @@ def test_drop_never_cap():
     assert stops.isna().all(), "a stop past the 2% cap must be dropped, not dragged to the cap"
 
 
+@pytest.mark.invariant
 def test_no_lookahead_truncation():
     df = _bull_signal_frame()
     full = ef.fib_level_stop_series(df, "4w", "bullish", 0.25)

@@ -135,6 +135,7 @@ def test_a_run_writes_the_dated_doc_and_the_exit_code_follows_the_rate(tmp_path,
     assert "**over**" in doc.read_text(encoding="utf-8")
 
 
+@pytest.mark.invariant
 def test_the_script_never_names_a_price_cache():
     source = (ROOT / "scripts" / "backtest" / "screen_trail_calibration.py").read_text(
         encoding="utf-8")

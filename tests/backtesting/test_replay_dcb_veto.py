@@ -2,6 +2,7 @@
 import inspect
 
 import numpy as np
+import pytest
 
 from swingbot.core.backtesting import backtest_scenarios
 from tests.helpers import make_ohlcv
@@ -36,6 +37,7 @@ def test_none_means_no_veto(monkeypatch):
     assert called == []
 
 
+@pytest.mark.invariant
 def test_the_window_passed_to_the_detector_never_extends_past_the_bar(monkeypatch):
     """The harness's own no-lookahead guarantee, asserted at the seam where
     v68 could break it."""

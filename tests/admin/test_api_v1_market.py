@@ -303,6 +303,7 @@ def test_an_indicator_without_enough_history_is_omitted(logged_in, frame, chart_
     assert "macd" not in ind
 
 
+@pytest.mark.invariant
 def test_no_lookahead_the_last_value_does_not_move_with_the_window(logged_in, frame, chart_trade):
     """Indicators are computed over the LOADED frame and then sliced to the
     visible one. Computing them over the visible slice alone changes every

@@ -48,6 +48,7 @@ def test_sma_and_rolling_max():
     assert _values(indicators.rolling_max(s, 2)) == [None, 3.0, 3.0, 5.0]
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("name, fn", [
     ("atr14", lambda d: indicators.atr(d)),
     ("rsi2", lambda d: indicators.rsi(d["Close"], 2)),

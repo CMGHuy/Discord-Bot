@@ -68,6 +68,7 @@ def test_too_little_history_for_atr14_is_not_displacement():
     assert fvg.is_displacement_gap(frame, _only_gap(frame), 1.5) is False
 
 
+@pytest.mark.invariant
 def test_appending_future_bars_never_changes_the_verdict():
     frame = gap_frame(STRONG_BULL, BULL_THIRD)
     gap = _only_gap(frame)

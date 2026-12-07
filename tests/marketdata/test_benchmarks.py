@@ -175,6 +175,7 @@ def test_latest_prices_preserve_provider_trade_timestamps(monkeypatch):
     assert seen == {"tickers": ["SPY", "QQQ"], "fresh_only": True, "asker": Asker.ADMIN_REFRESH}
 
 
+@pytest.mark.invariant
 def test_intraday_row_rejects_future_or_out_of_session_quote_timestamps():
     session_now = datetime(2026, 11, 4, 16, 0, tzinfo=timezone.utc)
     future = datetime(2026, 11, 4, 16, 1, tzinfo=timezone.utc)
