@@ -12,6 +12,9 @@ import {
   signal,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { patchState } from '@ngrx/signals';
+import { unprotected } from '@ngrx/signals/testing';
+import { firstValueFrom } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { convertToParamMap } from '@angular/router';
@@ -262,6 +265,14 @@ describe('AnalyticsStore', () => {
   const HEAT_GRID = {
     rows: [], cols: ['2w', '4w'], cells: [], folded: { n_strategies: 0, cells: [] },
     min_cell_n: 20, scope: SCOPE, n: 34,
+  };
+
+  /** v249: Attribution's one breakdown request. */
+  const breakdownsRequest = () =>
+    backend.expectOne((req) => req.url === '/api/v1/analytics/by-dimension' && req.params.has('dims'));
+  const BLOCKS = {
+    strategy: BY_DIMENSION, horizon: { ...BY_DIMENSION, n: 40 },
+    direction: { ...BY_DIMENSION, n: 41 }, dow: { ...BY_DIMENSION, n: 42 },
   };
 
   /** Overview asks for exactly three payloads: the scoped record, its
@@ -518,28 +529,24 @@ describe('AnalyticsStore', () => {
     expect(store.winRate()).toBe(61.8);
   });
 
-  it('fetches the breakdown, heat grid, registry and record for Attribution', () => {
+  it('fetches the four bar lists in one request, then the heat grid, registry and record for Attribution', () => {
     tick();
     respondOverview();
 
     store.setTab('attribution');
     tick();
-    const byDim = (dim: string) =>
-      backend.expectOne((req) => req.url === '/api/v1/analytics/by-dimension' && req.params.get('dim') === dim);
-    // The dimension the store is grouped by, not a hardcoded one.
-    const breakdown = byDim('strategy');
-    expect(breakdown.request.params.get('dim')).toBe('strategy');
-    breakdown.flush(BY_DIMENSION);
+    const breakdowns = breakdownsRequest();
+    // v249: one request -- the dimension the store is grouped by, then the
+    // fixed horizon/direction/day-of-week lists.
+    expect(breakdowns.request.params.get('dims')).toBe('strategy,horizon,direction,dow');
+    expect(breakdowns.request.params.has('dim')).toBe(false);
+    breakdowns.flush({ blocks: BLOCKS });
     backend.expectOne((req) => req.url === '/api/v1/analytics/heat-grid').flush(HEAT_GRID);
     respondStrategies();
     backend.expectOne((req) => req.url === '/api/v1/analytics/performance').flush(PERFORMANCE);
-    // T2's fixed bar lists -- one request per dimension, independent of
-    // whichever dimension `breakdown` is grouped by.
-    byDim('horizon').flush({ ...BY_DIMENSION, n: 40 });
-    byDim('direction').flush({ ...BY_DIMENSION, n: 41 });
-    byDim('dow').flush({ ...BY_DIMENSION, n: 42 });
 
     expect(store.heatGrid()?.cols).toEqual(['2w', '4w']);
+    expect(store.byDimension()?.n).toBe(34);
     expect(store.byHorizon()?.n).toBe(40);
     expect(store.byDirection()?.n).toBe(41);
     expect(store.byDow()?.n).toBe(42);
@@ -554,21 +561,70 @@ describe('AnalyticsStore', () => {
     respondOverview();
     store.setTab('attribution');
     tick();
-    const byDim = (dim: string) =>
-      backend.expectOne((req) => req.url === '/api/v1/analytics/by-dimension' && req.params.get('dim') === dim);
-    byDim('strategy').flush(BY_DIMENSION);
+    breakdownsRequest().flush({ blocks: BLOCKS });
     backend.expectOne((req) => req.url === '/api/v1/analytics/heat-grid').flush(HEAT_GRID);
     respondStrategies();
     backend.expectOne((req) => req.url === '/api/v1/analytics/performance').flush(PERFORMANCE);
-    // T2's fixed bar lists -- unaffected by which dimension `breakdown` groups by.
-    byDim('horizon').flush(BY_DIMENSION);
-    byDim('direction').flush(BY_DIMENSION);
-    byDim('dow').flush(BY_DIMENSION);
+    const byDim = (dim: string) =>
+      backend.expectOne((req) => req.url === '/api/v1/analytics/by-dimension' && req.params.get('dim') === dim);
 
     store.setBreakdown('ledger');
     const again = byDim('ledger');
     expect(again.request.params.get('dim')).toBe('ledger');
     again.flush(BY_DIMENSION);
+    backend.verify();
+  });
+
+  it("shows a failed dimension as that bar list's own error, never as an empty list (v249)", () => {
+    tick();
+    respondOverview();
+    store.setTab('attribution');
+    tick();
+    breakdownsRequest().flush({ blocks: {
+      ...BLOCKS, direction: { error: { code: 'dimension_failed', message: 'KeyError: direction' } },
+    } });
+    backend.expectOne((req) => req.url === '/api/v1/analytics/heat-grid').flush(HEAT_GRID);
+    respondStrategies();
+    backend.expectOne((req) => req.url === '/api/v1/analytics/performance').flush(PERFORMANCE);
+    expect(store.byDirectionError()).toBe('KeyError: direction');
+    expect(store.byDirection()).toBeNull();
+    expect(store.byHorizon()?.n).toBe(40);
+    expect(store.byHorizonError()).toBeNull();
+    backend.verify();
+  });
+
+  it('fails all four bar lists when the breakdown request fails, and the neighbours still land (v249)', () => {
+    tick();
+    respondOverview();
+    store.setTab('attribution');
+    tick();
+    breakdownsRequest().flush({ error: { code: 'dimension_failed', message: 'every dimension failed' } },
+      { status: 500, statusText: 'Server Error' });
+    backend.expectOne((req) => req.url === '/api/v1/analytics/heat-grid').flush(HEAT_GRID);
+    respondStrategies();
+    backend.expectOne((req) => req.url === '/api/v1/analytics/performance').flush(PERFORMANCE);
+    for (const error of [store.byDimensionError(), store.byHorizonError(), store.byDirectionError(), store.byDowError()]) {
+      expect(error).not.toBeNull();
+    }
+    expect(store.heatGrid()?.cols).toEqual(['2w', '4w']);
+    backend.verify();
+  });
+
+  it('resolves Attribution on the one breakdown request, collapsing a grouped fixed dimension (v249)', async () => {
+    tick();
+    respondOverview();
+    patchState(unprotected(store), { breakdown: 'dow' });
+    const done = firstValueFrom(store.resolveTab('attribution'), { defaultValue: undefined });
+    const breakdowns = breakdownsRequest();
+    expect(breakdowns.request.params.get('dims')).toBe('dow,horizon,direction');
+    breakdowns.flush({ blocks: { dow: { ...BY_DIMENSION, n: 42 }, horizon: BY_DIMENSION, direction: BY_DIMENSION } });
+    backend.expectOne((req) => req.url === '/api/v1/analytics/heat-grid').flush(HEAT_GRID);
+    respondStrategies();
+    backend.expectOne((req) => req.url === '/api/v1/analytics/performance').flush(PERFORMANCE);
+    await done;
+    expect(store.loading()).toBe(false);
+    expect(store.byDimension()?.n).toBe(42);
+    expect(store.byDow()?.n).toBe(42);
     backend.verify();
   });
 
