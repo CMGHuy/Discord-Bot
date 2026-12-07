@@ -698,7 +698,7 @@ describe('Dashboard panel order', () => {
     // into a KPI strip that repeated the panel's own cards. The strip is
     // merged into the panel, which leads again.
     for (const band of ['xs', 'sm', 'md', 'lg', 'xl'] as const) {
-      expect(DASHBOARD_PANEL_ORDER[band]).toEqual(['performance', 'positions', 'activity', 'flips', 'movers']);
+      expect(DASHBOARD_PANEL_ORDER[band]).toEqual(['performance', 'positions', 'activity', 'flips', 'held', 'movers']);
     }
   });
 
@@ -1304,7 +1304,7 @@ describe('Dashboard on sb-page (v195 Phase 4)', () => {
     expect(lead.compareDocumentPosition(el.querySelector('sb-panel.positions-panel')!)
       & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const secondary = [...el.querySelectorAll('sb-page div.secondary.slot > [page-secondary]')];
-    const names = ['activity-async', 'flips-async', 'movers-async'];
+    const names = ['activity-async', 'flips-async', 'held-async', 'movers-async'];
     expect(secondary.map((s) => names.find((name) => s.classList.contains(name))))
       .toEqual(names);
   });
@@ -1650,5 +1650,37 @@ describe('Dashboard intraday flips card (v259)', () => {
     const el = await render(() => { intradayStub.response.set(null); intradayStub.status.set('error'); });
     expect(el.querySelector('.flips-async [role="alert"]')?.textContent).toContain('The intraday market trend did not load.');
     expect(el.querySelector('.flips-async button.retry')).not.toBeNull();
+  });
+});
+
+describe('Dashboard held-back list (v259)', () => {
+  async function render(setup: () => void = () => undefined): Promise<HTMLElement> {
+    const { fixture, backend } = seed();
+    setup();
+    fixture.detectChanges();
+    flushTradeGroups(backend);
+    backend.expectOne('/api/v1/dashboard?mode=today').flush(payload());
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('shows the would-have list in shadow, after Today\'s flips', async () => {
+    const el = await render();
+    const held = el.querySelector('.held-async sb-held-back')!;
+    expect(held.textContent).toContain('Would have held back today');
+    expect(held.querySelectorAll('table.held tbody tr').length).toBe(1);
+  });
+
+  it('says "Held back today" when the gate is on', async () => {
+    const el = await render(() => intradayStub.response.set(intradayResponse({ mode: 'on' })));
+    expect(el.querySelector('.held-async')?.textContent).toContain('Held back today');
+    expect(el.querySelector('.held-async')?.textContent).not.toContain('Would have');
+  });
+
+  it('leaves the list out when the gate is off', async () => {
+    const el = await render(() => intradayStub.response.set(
+      { mode: 'off', session: null, state: null, flips: [], holds: [] }));
+    expect(el.querySelector('.held-async')).toBeNull();
   });
 });

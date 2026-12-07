@@ -90,6 +90,7 @@ import { TradingPerformance } from './panels/trading-performance';
 import { RecentActivity } from './panels/recent-activity';
 import { MarketMovers } from './panels/market-movers';
 import { IntradayFlips } from './panels/intraday-flips';
+import { HeldBack } from './panels/held-back';
 import { IntradayTrendStore } from '../../stores/intraday-trend.store';
 
 /** Lifecycle statuses the server counts all-time in every scope
@@ -123,7 +124,7 @@ const ALL_TIME_STATUSES = new Set(['PENDING', 'ACTIVE', 'PARTIAL']);
  * **On `sb-page` (v195 Phase 4, §5.2).** The route title is the page's one
  * `h1`; Close all is the header's action. Trading performance leads (the
  * headline figures, open risk included, linking to Risk), Open positions is
- * the primary panel, and Recent activity, Today's flips (v259, only while the intraday gate is shadow or on) and Market movers are secondary.
+ * the primary panel, and Recent activity, Today's flips and Held back today (v259, only while the intraday gate is shadow or on) and Market movers are secondary.
  *
  * The data path is NG36's tracer bullet, unchanged: the stores are provided on
  * the component, this component reads signals and never fetches, and there is
@@ -132,7 +133,7 @@ const ALL_TIME_STATUSES = new Set(['PENDING', 'ACTIVE', 'PARTIAL']);
  */
 
 /** The page's order, top to bottom. */
-const PAGE_ORDER = ['performance', 'positions', 'activity', 'flips', 'movers'];
+const PAGE_ORDER = ['performance', 'positions', 'activity', 'flips', 'held', 'movers'];
 
 /**
  * Panel order per band — v95 C3, re-decided in v195 §5.2, then again when the
@@ -190,7 +191,7 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
     Magnitude, Panel, PositionsTable, RowActions, IfAdminDirective, ConfirmDialog,
     StatusCell, PlanCell, ConfidenceCell, Async, Button, Flash,
     Hint, MarketValue, MarketRefresh, MarketChip, AttentionCount, PlanLifecycleDiagram, RowLink, Icon, TradingPerformance,
-    RecentActivity, IntradayFlips, MarketMovers, TradeDrawer, TradeDrawerHeader, SplitHost, SplitDetail, SplitHeader, Page, LegName,
+    RecentActivity, IntradayFlips, HeldBack, MarketMovers, TradeDrawer, TradeDrawerHeader, SplitHost, SplitDetail, SplitHeader, Page, LegName,
   ],
   // TradesStore, not DashboardStore -- that one is provided at the route
   // level (dashboard.routes.ts). This instance is this page's own, for the
@@ -398,6 +399,14 @@ function findTrade(rows: readonly TradeRow[], id: string): TradeRow | null {
                 (retry)="intraday.refresh()">
         <sb-intraday-flips [flips]="intraday.flips()" [session]="intraday.response()?.session ?? null"
                            [state]="intraday.response()?.state ?? null" />
+      </sb-async>
+    }
+    @if (intradayShown()) {
+      <sb-async page-secondary class="held-async" [error]="intradayError()" [empty]="false"
+                emptyReason="measured-zero" emptyTitle="Held back today"
+                shape="table" [size]="{ rows: 3, cols: 4 }"
+                (retry)="intraday.refresh()">
+        <sb-held-back [holds]="intraday.holds()" [shadow]="intraday.shadow()" />
       </sb-async>
     }
     <sb-async page-secondary class="movers-async" [loading]="tapeAsync().loading" [error]="tapeAsync().error" [empty]="false"
