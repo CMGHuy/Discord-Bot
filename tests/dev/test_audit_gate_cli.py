@@ -171,3 +171,26 @@ def test_cli_coverage_diff_exit_codes(tmp_path, capsys):
     assert f"DROP {REL}: 1 line(s), 1 arc(s)" in capsys.readouterr().out
     assert test_audit.main(["coverage-diff", "--before-dir", str(tmp_path / "none"),
                             "--after-dir", str(tmp_path / "a")]) == 2
+
+
+def test_a_survivor_cut_down_fails_the_gate_with_empty_lost_and_blocks_promote(audit, monkeypatch):
+    write_cov(audit / "config.coverage", {f"{KEEP}|run": FULL})
+    (audit / "config.tests.json").write_text(json.dumps({"suite": "config", "tests": [KEEP]}))
+    fake_runs(monkeypatch, SHORT)
+    before = (audit / "config.coverage").read_bytes()
+    result = gate_run.run_gate("config", audit / "config.coverage", promote=True)
+    assert not result.ok
+    assert not result.lost.lines
+    assert any(m.startswith("LOST (survivors)") for m in result.messages), result.messages
+    assert (audit / "config.coverage").read_bytes() == before
+    assert collect.load_test_ids(audit / "config.tests.json") == [KEEP]
+    assert (audit / "config.junit.xml").read_text() == "old junit"
+
+
+def test_a_footprint_outside_the_before_test_list_is_ignored(audit, monkeypatch):
+    write_cov(audit / "config.coverage", {f"{OLD}|run": FULL, f"{KEEP}|run": SHORT})
+    (audit / "config.tests.json").write_text(json.dumps({"suite": "config", "tests": [KEEP]}))
+    fake_runs(monkeypatch, SHORT)
+    result = gate_run.run_gate("config", audit / "config.coverage")
+    assert result.ok, result.messages
+    assert not any("LOST" in m for m in result.messages)
