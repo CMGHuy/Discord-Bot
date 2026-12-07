@@ -20,7 +20,7 @@ def req(key, passed):
 
 def test_stable_stage_names_and_serialisable_keys():
     assert STAGES == ("candidate", "aligned", "scenario", "geometry", "confidence",
-                      "rs", "plan", "trade_decision", "dedup", "send")
+                      "rs", "plan", "intraday_trend", "trade_decision", "dedup", "send")
     funnel = ShortFunnel()
     funnel.record("bearish", "short_universe", "broad", "candidate")
     funnel.record("bullish", "base", None, "send")
@@ -362,3 +362,9 @@ def test_a_stranded_open_symbol_is_counted_once_at_candidate(lane, monkeypatch, 
                 if "/candidate/" in k and not k.endswith("/candidate/ok")}
     assert old_rows == {"bearish/short_universe/unselected/candidate/"
                         + ("not_laggard" if reason_source == "rejected_mode" else "missing_frame"): 1}
+
+
+def test_the_intraday_trend_stage_is_recorded_with_its_reason():
+    funnel = ShortFunnel()
+    funnel.record("bullish", "base", None, "intraday_trend", "would_hold_down")
+    assert funnel.snapshot() == {"bullish/base/base/intraday_trend/would_hold_down": 1}
