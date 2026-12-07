@@ -38,7 +38,7 @@ import { AsOfMark } from './as-of-mark';
   selector: 'sb-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [AsOfMark],
-  host: {'[class.secondary-tablet]': 'secondaryFromTablet()' },
+  host: { '[class.secondary-tablet]': 'secondaryFromTablet()' },
   template: `
     <header class="bar">
       <div class="heading">

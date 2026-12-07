@@ -5,6 +5,7 @@ import { Component, provideZonelessChangeDetection } from '@angular/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { FreshRequestService } from '../api/fresh-request.service';
+import { PageMemoryService } from '../routing/page-memory.service';
 import { asyncInputs, Async, priceClock, BAR_WIDTHS, barWidth, skeletonGrid, skeletonSize, type AsyncEmptyReason, type SkeletonShape, type SkeletonSize } from './async';
 import { componentCss, ruleBody } from './testing/component-css';
 
@@ -266,6 +267,48 @@ describe('asyncInputs', () => {
     expect(asked).toBe(false);
   });
 
+});
+
+describe('Async beside the as-of mark (v249)', () => {
+  beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
+  const busy = (el: HTMLElement) => el.querySelector('sb-async')!.getAttribute('aria-busy');
+
+  it('stays quiet while the mark says updating: no chip, no spinner, no aria-busy', () => {
+    TestBed.inject(PageMemoryService).showServed('/trades', Date.now());
+    const { el } = render({ refreshing: true, asOf: '14:32:05' });
+    expect(el.querySelector('.refresh-chip')).toBeNull();
+    expect(busy(el)).toBeNull();
+    expect(el.querySelector('.content')!.textContent).toContain('loaded');
+  });
+
+  it('hides its own retry bar and chip while the mark says refresh failed, so the mark has the only Retry', () => {
+    const memory = TestBed.inject(PageMemoryService);
+    memory.showServed('/trades', Date.now());
+    memory.settleServed('/trades', false);
+    const { el } = render({ stale: true });
+    expect(el.querySelector('.retry-bar')).toBeNull();
+    expect(el.querySelector('.refresh-chip')).toBeNull();
+    expect(el.querySelector('.content.stale')).toBeNull();
+  });
+
+  it('is unchanged with no mark, and a failed region still shows its bar while the mark merely says updating', () => {
+    const plain = render({ refreshing: true });
+    expect(plain.el.querySelector('.refresh-chip')).not.toBeNull();
+    expect(busy(plain.el)).toBe('true');
+    TestBed.inject(PageMemoryService).showServed('/trades', Date.now());
+    const failedRegion = render({ stale: true }).el;
+    expect(failedRegion.querySelector('.retry-bar')).not.toBeNull();
+  });
+
+  it('comes back when the mark clears', () => {
+    const memory = TestBed.inject(PageMemoryService);
+    memory.showServed('/trades', Date.now());
+    const { f, el } = render({ refreshing: true });
+    expect(el.querySelector('.refresh-chip')).toBeNull();
+    memory.clearServed();
+    f.detectChanges();
+    expect(el.querySelector('.refresh-chip')).not.toBeNull();
+  });
 });
 
 describe('priceClock (v253 §3)', () => {
