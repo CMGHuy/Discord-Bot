@@ -147,7 +147,7 @@ th.num .sort {
 }
 
 .row:hover {
-  background: var(--surface-raised);
+  background-color: var(--surface-raised);
 }
 tr.filler > td {
   background: var(--bg);
@@ -189,7 +189,7 @@ thead th:not(.expander-cell) {
    imminent earnings date, only stale, and the row's own as-of cell
    already names the date it is behind. */
 .lagging {
-  background: color-mix(in srgb, var(--warn) 8%, transparent);
+  background-color: color-mix(in srgb, var(--warn) 8%, transparent);
 }
 
 /* A ticker with a currently open position, e.g. the Watchlist's Signal
@@ -197,7 +197,7 @@ thead th:not(.expander-cell) {
    scannable second cue). Same background-tint convention as .lagging,
    --pos instead of --warn. */
 .has-position {
-  background: color-mix(in srgb, var(--pos) 8%, transparent);
+  background-color: color-mix(in srgb, var(--pos) 8%, transparent);
 }
 
 .expansion > td {

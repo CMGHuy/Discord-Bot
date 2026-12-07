@@ -54,8 +54,8 @@
   to   { opacity: 1; }
 }
 @keyframes sb-row-blink {
-  0%, 100% { background: transparent; }
-  50% { background: color-mix(in srgb, var(--warn) 16%, transparent); }
+  0%, 100% { background-color: transparent; }
+  50% { background-color: color-mix(in srgb, var(--warn) 16%, transparent); }
 }
 @keyframes sb-tape-slide {
   from { transform: translateX(0); }
@@ -205,6 +205,11 @@ li.row-enter.att-halo {
   animation: sb-row-out var(--dur-slow) var(--ease-out) forwards;
   pointer-events: none;
 }
+/* The halo and the table's .blink pulse outrank .row-enter and .row-leave:
+ * name the pairs so a cued row still slides, tints and fades. */
+li.row-leave.att-halo { animation: sb-row-out var(--dur-slow) var(--ease-out) forwards; }
+:root .row-enter.blink { animation: sb-row-in var(--dur-slow) var(--ease-out), sb-row-tint 600ms var(--ease-out), sb-row-blink 1.6s ease-in-out infinite; }
+:root .row-leave.blink { animation: sb-row-out var(--dur-slow) var(--ease-out) forwards; }
 /* !important: the component's emulated tbody tr.row > td[_ngcontent-…]
  * height and padding would otherwise hold the row open. */
 :root sb-data-table tr.row-leave > td,
@@ -372,4 +377,5 @@ sb-confirm-dialog dialog[open]::backdrop {
   :root .sb-indicator.ready { transition: none; }
   :root .row-enter { animation: sb-row-tint 600ms var(--ease-out); }
   :root li.row-enter.att-halo { animation: sb-row-tint 600ms var(--ease-out); }
+  :root .row-enter.blink { animation: sb-row-tint 600ms var(--ease-out), sb-row-blink 1.6s ease-in-out infinite; }
 }

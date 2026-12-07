@@ -983,6 +983,13 @@ const DATA_TABLE_CSS = componentCss('app/ui/data-table/data-table.ts');
 /** Every `<selector>` rule in the table's styles, bodies joined; '' when none. */
 const tableRule = (selector: string) => ruleBody(DATA_TABLE_CSS, selector);
 
+describe('DataTable row tints leave the insert tint visible (v256 §1)', () => {
+  it.each(['.row:hover', '.lagging', '.has-position'])('%s sets the colour only, never the background shorthand', (selector) => {
+    expect(tableRule(selector)).toContain('background-color:');
+    expect(tableRule(selector)).not.toMatch(/background:/);
+  });
+});
+
 describe('DataTable compact rows (v179 §3.1)', () => {
   let fixture: ComponentFixture<CompactHost>;
   let host: CompactHost;

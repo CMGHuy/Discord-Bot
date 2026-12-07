@@ -528,6 +528,22 @@ describe('row motion (v256 §1)', () => {
     expect(bodiesFor(MOTION, 'li.row-enter.att-halo')).toEqual([`animation: ${ROW_IN}, ${ROW_TINT}, ${halo};`]);
   });
 
+  it('fades a leaving compact card even while its attention halo runs', () => {
+    expect(bodiesFor(MOTION, 'li.row-leave.att-halo')).toEqual([`animation: ${ROW_OUT};`]);
+  });
+
+  it('keeps the slide, tint and fade on an earnings-week (.blink) row beside its pulse', () => {
+    const pulse = 'sb-row-blink 1.6s ease-in-out infinite';
+    expect(bodiesFor(MOTION, ':root .row-enter.blink')[0]).toBe(`animation: ${ROW_IN}, ${ROW_TINT}, ${pulse};`);
+    expect(bodiesFor(MOTION, ':root .row-leave.blink')).toEqual([`animation: ${ROW_OUT};`]);
+    expect(bodiesFor(reducedMotionBlock(MOTION), ':root .row-enter.blink')).toEqual([`animation: ${ROW_TINT}, ${pulse};`]);
+  });
+
+  it('pulses a blink row by colour only, so the tint image survives', () => {
+    expect(Object.fromEntries(keyframeList(MOTION))['sb-row-blink']).toBe(
+      '0%, 100% { background-color: transparent; } 50% { background-color: color-mix(in srgb, var(--warn) 16%, transparent); }');
+  });
+
   it('folds a leaving row: no pointer, unpadded cells, content in a collapsing grid', () => {
     expect(bodiesFor(MOTION, '.row-leave')).toEqual([`animation: ${ROW_OUT}; pointer-events: none;`]);
     expect(bodiesFor(MOTION, ':root sb-data-table tr.row-leave > td')).toEqual(['padding: 0 !important; height: auto !important;']);
