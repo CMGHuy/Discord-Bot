@@ -25,6 +25,14 @@ export const PANEL_HELP = {
   exposureByHorizon:
     'How much of your open risk sits in each swing horizon, as a share of the total. Risk is the shares '
     + 'still open times the distance from entry to the original stop.',
+  heldBack:
+    'Setups the intraday trend gate held back today: a new long while SPY trended down, a new short while '
+    + 'it trended up. In shadow nothing is held and the list shows what would have been. "Re-qualified" means '
+    + 'the setup came free on a later scan; it is sent only if every other check still passes. Times are New York.',
+  intradayFlips:
+    'When the SPY 15-minute trend turned today, in New York time. Up means price above the session VWAP '
+    + 'and the 9-bar average above the 21-bar one; Down means both below; a turn counts after two closed '
+    + 'bars in a row. A flip never changes alerts already sent or your resting orders.',
   watchlist:
     'The symbols being scanned, with their latest price and the change over the day.',
 } as const;

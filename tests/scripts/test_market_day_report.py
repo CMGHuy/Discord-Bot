@@ -125,6 +125,16 @@ def test_scan_days_sums_scans_into_et_days():
     assert sums["2026-09-02"] == {"signals": 0, "alerts": 0}
 
 
+def test_shadow_would_holds_read_as_intraday_trend_passes_and_holds_as_rejections():
+    scans = [{"at": "2026-12-01T16:00:00+00:00", "signals": 6, "alerts": 4,
+              "funnel": {"bullish/base/base/intraday_trend/would_hold_down": 3,
+                         "bullish/base/base/intraday_trend/intraday_trend_down": 1}}]
+    _, sums = report.scan_days(scans)
+    cell = report._with_reached(sums)["2026-12-01"]
+    assert (cell["intraday_trend:ok"], cell["intraday_trend:reached"]) == (3, 4)
+    assert ("intraday_trend pass", "intraday_trend:ok", "intraday_trend:reached") in         report._stage_pairs(sums)
+
+
 def test_load_live_dump_takes_the_json_line_and_ignores_noise(tmp_path):
     path = tmp_path / "dump.json"
     path.write_text('some docker warning\n{"trades": [], "scans": []}\n', encoding="utf-8")

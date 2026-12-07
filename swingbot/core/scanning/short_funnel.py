@@ -13,7 +13,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 STAGES = ("candidate", "aligned", "scenario", "geometry", "confidence",
-          "rs", "plan", "trade_decision", "dedup", "send")
+          "rs", "plan", "intraday_trend", "trade_decision", "dedup", "send")
 
 BEARISH = "bearish"
 BASE_SOURCE = "base"

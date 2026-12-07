@@ -1,0 +1,62 @@
+@use 'sb' as *;
+
+:host {
+  display: block;
+}
+.timeline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-6) var(--space-10);
+  margin: var(--space-8) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.flip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-6);
+  font-size: var(--text-table);
+  white-space: nowrap;
+}
+.clock {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+.state {
+  font-weight: 650;
+  color: var(--text-muted);
+}
+.flip[data-tone='pos'] .state {
+  color: var(--pos);
+}
+.flip[data-tone='neg'] .state {
+  color: var(--neg);
+}
+.sep {
+  color: var(--text-muted);
+}
+.note,
+.empty {
+  margin: var(--space-8) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-chip);
+}
+@include phone {
+  .timeline {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .flip {
+    align-items: center;
+    min-height: 44px;
+    border-bottom: 1px solid var(--border);
+  }
+  .flip:last-child {
+    border-bottom: 0;
+  }
+  .sep {
+    display: none;
+  }
+}

@@ -6,6 +6,7 @@ import math
 import hashlib
 import threading
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 
@@ -46,8 +47,9 @@ from swingbot.core.tracking import plan_links
 from swingbot.core.tracking.performance import TradeLog
 from swingbot.scan_params import ScanParams
 
-from . import (analyze, dedup, fetch, lane_overlap, progress_store, regime_scan, rejection_recorder,
-               runstate, shock_scan, short_funnel, strategy_pass, telemetry)
+from . import (analyze, dedup, fetch, intraday_gate, intraday_scan, lane_overlap, progress_store,
+               regime_scan, rejection_recorder, runstate, shock_scan, short_funnel,
+               strategy_pass, telemetry)
 from . import cache_shadow
 from . import structure as analysis_structure
 from .short_candidates import ShortReference, build_reference_rels, extra_candidates
@@ -107,15 +109,60 @@ def _skip_rejected_plan(item, require_confirmation: bool) -> None:
                                   item.previous_confirmed)
 
 
+def _revoke_hold(item, require_confirmation: bool) -> None:
+    """v259: a held setup gives its confirmation back, so it re-confirms -- and can issue
+    on current prices -- once the intraday trend is no longer against it (spec § 2).
+    Never `_skip_rejected_plan`: a hold is not a plan rejection."""
+    log.info("%s (%s, %s): held back -- intraday market trend %s; re-confirms later",
+             item.result.ticker, item.result.horizon_key, item.result.trend,
+             item.intraday_decision.reason)
+    if require_confirmation:
+        state.revoke_confirmation(item.result.state_key, item.result.state_value,
+                                  item.previous_confirmed)
+
+
+def _intraday_decision(item, intraday, sector_of):
+    """Gate the item's attached plan (decide, stamp, row); None when off or when the item
+    has no plan (unmet under `!check`, never attached)."""
+    if intraday is None:
+        return None
+    plan = getattr(item, "plan_v2", None)
+    if plan is None:
+        item.intraday_decision = None
+        return None
+    sector = (sector_of or {}).get(item.result.ticker)
+    item.intraday_decision = intraday_scan.gate_plan(plan, intraday, sector=sector)
+    return item.intraday_decision
+
+
+def _keep_unless_held(scan_items: list, item, intraday, *, funnel, require_confirmation: bool,
+                      sector_of: Mapping) -> None:
+    """v259: the merge loop's last step -- keep the item unless the intraday gate holds it.
+
+    One call in `_sync_run_scan` (complexity F 94: no branch may be added there). Off
+    (`intraday` None) appends exactly as before: nothing decided, stamped, counted or
+    stored. A hold or would-hold records its `intraday_trend` funnel row; a HOLD gives
+    the confirmation back and never reaches dedup or the alert loop."""
+    decision = _intraday_decision(item, intraday, sector_of)
+    reason = None if decision is None else intraday_gate.funnel_reason(decision)
+    if reason is not None:
+        funnel.record_item(item, intraday_scan.STAGE, reason)
+    if decision is not None and decision.action == intraday_gate.HOLD:
+        _revoke_hold(item, require_confirmation)
+        return
+    scan_items.append(item)
+
+
 def _maybe_run_strategy_pass(*,tickers, fresh_data, spy_df, regimes, rs_cache, sector_of_ticker,
                              etf_symbol_of_sector, sector_etf_frames, trade_log, alerts,
                              require_confirmation, shock_state: str | None = None,
-                             regime_day=None) -> dict:
+                             regime_day=None, intraday=None) -> dict:
     """Run v93's opt-in path; manual checks are strictly shadow-only.
 
     The compression short's shadow evidence (compression_shadow.jsonl, scan-level reasons) accrues ONLY
     while STRATEGY_ALERTS_MODE is "shadow" or "live"; with the default "off" this returns before any of
-    it runs. V119-10's evidence gate therefore depends on the global mode being "shadow"."""
+    it runs. V119-10's evidence gate therefore depends on the global mode being "shadow".
+    `intraday` is the pass's v259 snapshot (None under off); the strategy pass gates with it (V259-14)."""
     mode = config.STRATEGY_ALERTS_MODE
     if mode == "off":
         return {"strategy_plans": 0, "strategy_opened": 0,
@@ -153,7 +200,7 @@ def _maybe_run_strategy_pass(*,tickers, fresh_data, spy_df, regimes, rs_cache, s
         regimes=regimes, rs_combined_of=rs_combined_of, mode=mode, live_allow=live_allow,
         trade_log=trade_log, plan_store=PlanStore(), asof_of=asof_of,
         compression_of=compression_of, earnings_of=earnings_of,
-        shadow_seen=_compression_seen())
+        shadow_seen=_compression_seen(), intraday=intraday, sector_of=sector_of_ticker)
     alerts.extend(result.alerts)
     _record_compression_shadow(result)
     return {"strategy_plans": len(result.plans), "strategy_opened": result.opened,
@@ -539,10 +586,27 @@ def _attach_item_plan(item, scenario, df, regimes, regime, shock_state=None,
         )
 
 
+def _gate_rebuilt(item, outcome, intraday, *, require_confirmation: bool, sector_of):
+    """v259: the rebuild replaced the stamped plan -- gate (and re-stamp) the rebuilt one.
+    A HOLD revokes the item and its dedup siblings; off or a drop returns the outcome."""
+    plan = getattr(item, "plan_v2", None)
+    if not outcome.kept or plan is None or intraday is None:
+        return outcome
+    sector = (sector_of or {}).get(item.result.ticker)
+    decision = intraday_scan.gate_plan(plan, intraday, sector=sector)
+    item.intraday_decision = decision
+    if decision.action != intraday_gate.HOLD:
+        return outcome
+    _revoke_hold(item, require_confirmation)
+    _revoke_cluster_siblings(item, require_confirmation)
+    return rebuild.RebuildOutcome(False, decision.reason, outcome.price)
+
+
 def _rebuild_item(item, price, *, fresh_data, regimes, regime, require_confirmation,
-                  shock_state=None, regime_day=None):
+                  shock_state=None, regime_day=None, intraday=None, sector_of=None):
     """v171 D5: rebuild `item` at `price` from the scan's own frame. A drop
-    revokes the confirmation, so it consumes no cooldown and no dedup."""
+    revokes the confirmation, so it consumes no cooldown and no dedup.
+    v259: a kept rebuild passes the intraday gate again (`_gate_rebuilt`)."""
     df = fresh_data.get(item.result.ticker)
     outcome = rebuild.rebuild_before_post(
         item, price,
@@ -553,7 +617,9 @@ def _rebuild_item(item, price, *, fresh_data, regimes, regime, require_confirmat
         item.plan_v2_rejected = outcome.reason
         _skip_rejected_plan(item, require_confirmation)
         _revoke_cluster_siblings(item, require_confirmation)
-    return outcome
+        return outcome
+    return _gate_rebuilt(item, outcome, intraday, require_confirmation=require_confirmation,
+                         sector_of=sector_of)
 
 
 def _revoke_cluster_siblings(item, require_confirmation: bool) -> None:
@@ -776,6 +842,9 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     # notice only from the winning insert). Never raises; None under
     # BEAR_REGIME_MODE=off or on any failure, and then no plan carries the keys.
     regime_day = regime_scan.regime_for_pass()
+    # v259: the intraday trend snapshot for this pass (SPY 15-minute bars; flips written
+    # once). Never raises; None under INTRADAY_TREND_MODE=off (no fetch) or on failure.
+    intraday = intraday_scan.context_for_pass()
 
     # Market context (P0): stamp every crawled frame with the ctx_* block so
     # entry_filters.entries_for() can read the regime straight off `df`. This
@@ -1007,7 +1076,9 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
                                                          item.plan_v2_rejected, source="confluence")
                     continue          # never reaches scan_items -> never alerts
                 funnel.record_item(item, "plan")
-            scan_items.append(item)
+            _keep_unless_held(scan_items, item, intraday, funnel=funnel,
+                              require_confirmation=require_confirmation,
+                              sector_of=sector_of_ticker)
 
     # Kill switch (E47): computed once per scan, right here -- AFTER the
     # merge loop above (data_quality_failed_count only exists once every
@@ -1095,7 +1166,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     for item in requote.iter_fresh(deduped, rebuild=functools.partial(
             _rebuild_item, fresh_data=fresh_data, regimes=regimes, regime=regime,
             require_confirmation=require_confirmation, shock_state=shock_state,
-            regime_day=regime_day)):
+            regime_day=regime_day, intraday=intraday, sector_of=sector_of_ticker)):
         if runstate.is_stop_requested():
             log.info("Alert building: stop requested -- ending early (%d/%d alert(s) built so far)",
                       len(alerts), len(deduped))
@@ -1442,7 +1513,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
         rs_cache=rs_cache, sector_of_ticker=sector_of_ticker,
         etf_symbol_of_sector=etf_symbol_of_sector, sector_etf_frames=sector_etf_frames,
         trade_log=trade_log, alerts=alerts, require_confirmation=require_confirmation,
-        shock_state=shock_state, regime_day=regime_day)
+        shock_state=shock_state, regime_day=regime_day, intraday=intraday)
 
     # Filled in only now that the alert-building loop (which is what actually
     # computes it) has finished -- lets callers explain gaps like "2

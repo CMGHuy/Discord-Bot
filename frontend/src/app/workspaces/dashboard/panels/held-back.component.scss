@@ -1,0 +1,74 @@
+@use 'sb' as *;
+
+:host {
+  display: block;
+}
+.table-wrap {
+  margin-top: var(--space-8);
+  overflow-x: auto;
+}
+.held {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-table);
+}
+.held th {
+  padding: var(--space-4) var(--space-8);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.held td {
+  padding: var(--space-6) var(--space-8);
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ticker {
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+.setup {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--text-chip);
+}
+.cards {
+  display: none;
+  gap: var(--space-6);
+  margin: var(--space-8) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.card {
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--border);
+}
+.card .lead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-6) var(--space-10);
+}
+.card .sub {
+  color: var(--text-secondary);
+  font-size: var(--text-chip);
+}
+.empty {
+  margin: var(--space-8) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-chip);
+}
+@include phone {
+  .table-wrap {
+    display: none;
+  }
+  .cards {
+    display: grid;
+  }
+}

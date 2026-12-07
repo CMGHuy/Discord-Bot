@@ -1,0 +1,58 @@
+@use 'sb' as *;
+
+:host {
+  position: relative;
+  display: inline-flex;
+}
+.intraday-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.intraday-pill[data-tone='pos'] {
+  color: var(--pos);
+}
+.intraday-pill[data-tone='neg'] {
+  color: var(--neg);
+}
+.face {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: 24px;
+  padding: 0 var(--space-6);
+  border: 1px solid currentColor;
+  border-radius: var(--chip-radius);
+  font-size: var(--text-chip);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.intraday-pill-text {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 20;
+  padding: var(--space-6) var(--space-10);
+  border: 1px solid var(--border);
+  border-radius: var(--chip-radius);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: var(--text-chip);
+  white-space: nowrap;
+}
+.intraday-pill-text[hidden] {
+  display: none;
+}
+@include tablet-up {
+  :host {
+    display: none;
+  }
+}

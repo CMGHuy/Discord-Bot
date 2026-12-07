@@ -128,7 +128,7 @@ def _context(**over):
 
 def test_the_context_carries_a_day_after_the_shock_label_defaulting_to_none():
     names = [f.name for f in dataclasses.fields(qualify.QualifyContext)]
-    assert names[-2:] == ["shock_state", "regime_day"]
+    assert names[-3:-1] == ["shock_state", "regime_day"]
     assert _context().regime_day is None
 
 

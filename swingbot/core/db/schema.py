@@ -553,6 +553,53 @@ market_regime_days = register(sa.Table("market_regime_days", METADATA,
     ("last_bar_date", "state", "stress", "pullback_trigger", "pullback_reason",
      *_REGIME_FLOATS, "spy_provider", "vix_provider", "computed_at"))
 
+# v259: the intraday trend gate's records (core/scanning/intraday_scan). Both
+# write-once, inserted only by repositories/intraday_trend (ON CONFLICT DO
+# NOTHING); never updated, never backfilled; mode off writes neither. flips: one
+# row per confirmed change of SPY's 15-minute trend, keyed by the confirming
+# bar's close. holds: one row per hold (mode on), would-hold (shadow) or
+# release, keyed per setup and instant. No SSE trigger on either.
+_INTRADAY_STATES = "('UP', 'DOWN', 'NEUTRAL')"
+intraday_trend_flips = register(sa.Table("intraday_trend_flips", METADATA,
+    sa.Column("session_date", sa.Date, primary_key=True),
+    sa.Column("flipped_at", sa.TIMESTAMP(timezone=True), primary_key=True),
+    sa.Column("from_state", sa.Text, nullable=False),
+    sa.Column("to_state", sa.Text, nullable=False),
+    sa.Column("spy_close", sa.Float(53), nullable=False),
+    sa.Column("vwap", sa.Float(53)),
+    sa.Column("ema_fast", sa.Float(53), nullable=False),
+    sa.Column("ema_slow", sa.Float(53), nullable=False),
+    sa.Column("computed_at", sa.TIMESTAMP(timezone=True), nullable=False),
+    *standard_columns(),
+    sa.CheckConstraint(f"from_state IN {_INTRADAY_STATES}", name="intraday_trend_flips_from_state"),
+    sa.CheckConstraint(f"to_state IN {_INTRADAY_STATES}", name="intraday_trend_flips_to_state")),
+    ("session_date", "flipped_at", "from_state", "to_state", "spy_close", "vwap",
+     "ema_fast", "ema_slow", "computed_at"))
+
+intraday_trend_holds = register(sa.Table("intraday_trend_holds", METADATA,
+    sa.Column("session_date", sa.Date, nullable=False),
+    sa.Column("held_at", sa.TIMESTAMP(timezone=True), nullable=False),
+    sa.Column("ticker", sa.Text, nullable=False),
+    sa.Column("direction", sa.Text, nullable=False),
+    sa.Column("strategy", sa.Text, nullable=False),
+    sa.Column("horizon", sa.Text, nullable=False),
+    sa.Column("reason", sa.Text, nullable=False),
+    sa.Column("mode", sa.Text, nullable=False),
+    sa.Column("sector", sa.Text),
+    sa.Column("entry", sa.Float(53), nullable=False),
+    sa.Column("stop", sa.Float(53), nullable=False),
+    sa.Column("computed_at", sa.TIMESTAMP(timezone=True), nullable=False),
+    *standard_columns(),
+    sa.PrimaryKeyConstraint("session_date", "ticker", "direction", "strategy", "horizon",
+                            "held_at", name="intraday_trend_holds_pkey"),
+    sa.CheckConstraint("reason IN ('intraday_trend_down', 'intraday_trend_up', 'released')",
+                       name="intraday_trend_holds_reason"),
+    sa.CheckConstraint("mode IN ('shadow', 'on')", name="intraday_trend_holds_mode"),
+    sa.CheckConstraint("direction IN ('bullish', 'bearish')",
+                       name="intraday_trend_holds_direction")),
+    ("session_date", "held_at", "ticker", "direction", "strategy", "horizon", "reason",
+     "mode", "sector", "entry", "stop", "computed_at"))
+
 
 #: Why each promoted column is a column and not a `doc` field. A promotion
 #: costs a migration forever after, so each names what needs it: identity,
@@ -826,5 +873,30 @@ PROMOTION_REASONS: dict[str, dict[str, str]] = {
         "spy_provider": "source of the SPY frame (alpaca/yfinance); explains a parity mismatch",
         "vix_provider": "source of the ^VIX frame (yfinance); explains a parity mismatch",
         "computed_at": "NOT NULL time the label was computed; read-back and audit",
+    },
+    "intraday_trend_flips": {
+        "session_date": "primary key (session_date, flipped_at); every read is one session's flips",
+        "flipped_at": "primary key: the confirming bar's close; write-once dedup of a flip and its notice",
+        "from_state": "NOT NULL UP/DOWN/NEUTRAL; the flips card and the notice wording",
+        "to_state": "NOT NULL UP/DOWN/NEUTRAL; the API's current state and the notice wording",
+        "spy_close": "NOT NULL SPY close at the flip; flips card and notice payload",
+        "vwap": "session VWAP at the flip; NULL when volume was zero; flips card and audit",
+        "ema_fast": "NOT NULL EMA 9 of 15-minute closes at the flip; audit and the readback",
+        "ema_slow": "NOT NULL EMA 21 of 15-minute closes at the flip; audit and the readback",
+        "computed_at": "NOT NULL time the scan pass wrote the flip; read-back and audit",
+    },
+    "intraday_trend_holds": {
+        "session_date": "primary key lead; every read is one session's holds",
+        "held_at": "primary key: the scan pass instant of the hold, would-hold or release",
+        "ticker": "primary key; the held-back list and the alert's first-qualified lookup",
+        "direction": "primary key; NOT NULL bullish/bearish; per-direction readback counts",
+        "strategy": "primary key; one setup = ticker + direction + strategy",
+        "horizon": "primary key; separates the same setup on two horizons",
+        "reason": "NOT NULL intraday_trend_down/up or released; hold vs release in one table",
+        "mode": "NOT NULL shadow/on; would-hold vs real hold in the readback and the site",
+        "sector": "sector at the hold; the held-back list column, NULL when unknown",
+        "entry": "NOT NULL entry at the hold (first-qualified) or at release (re-issued)",
+        "stop": "NOT NULL stop at the hold or release; first-qualified vs issued geometry",
+        "computed_at": "NOT NULL time the row was written; read-back and audit",
     },
 }

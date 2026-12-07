@@ -9,10 +9,11 @@ from swingbot import config
 from swingbot.core.analytics.rank import follow_breakdown, follow_score
 from swingbot.core.market import opex
 from swingbot.core import presentation as ui
-from swingbot.core.presentation import kinds, regime_text
+from swingbot.core.presentation import intraday_text, kinds, regime_text
 from swingbot.core.presentation.instructions import market_on_open_lines
 from swingbot.core.presentation.kinds import Kind
 from swingbot.core.presentation.short_notice import FIELD_NAME as SHORT_FIELD, alert_notice
+from swingbot.core.scanning.intraday_gate import STAMP_KEY as INTRADAY_STAMP_KEY
 
 
 def strategy_plan_line(plan) -> str:
@@ -53,6 +54,32 @@ def _add_regime_field(embed, plan) -> None:
         embed.add_field(name=name, value=value, inline=inline)
 
 
+#: v259: the alert's intraday line, read from the plan's own stamp (spec § 3).
+INTRADAY_FIELD = "Intraday"
+
+
+def intraday_fields(plan) -> list:
+    """``[("Intraday", value, False)]`` from the plan's OWN intraday stamp, else [].
+
+    The value is "Intraday market: Up since 10:45 ET", plus a second line
+    "held back 11:20–14:35 while the market trend was down · first qualified at
+    142.10 · expiry counts from now" when the stamp carries a release. Never
+    today's state; a plan without the stamp (INTRADAY_TREND_MODE off, or a
+    record from before v259) gets nothing, so every builder renders as before."""
+    ctx = getattr(plan, "entry_context", None)
+    stamp = ctx.get(INTRADAY_STAMP_KEY) if isinstance(ctx, Mapping) else None
+    line = intraday_text.alert_line(stamp)
+    if line is None:
+        return []
+    held = intraday_text.held_line(stamp, direction=getattr(plan, "direction", None))
+    return [(INTRADAY_FIELD, f"{line}\n{held}" if held else line, False)]
+
+
+def _add_intraday_field(embed, plan) -> None:
+    for name, value, inline in intraday_fields(plan):
+        embed.add_field(name=name, value=value, inline=inline)
+
+
 def _strategy_levels(plan) -> str:
     return ui.levels_block(direction=plan.direction, entry=plan.trigger_price,
                            stop=plan.stop_loss, tp1=plan.tp1, tp2=plan.tp2)
@@ -75,6 +102,7 @@ def build_strategy_alert_embed(plan) -> "discord.Embed":
     embed.add_field(name="Ledger", value=("main" if plan.ledger == "main" else
                     "weak — P&L tracked separately, never summed into main"), inline=False)
     _add_regime_field(embed, plan)   # v239: after the ledger
+    _add_intraday_field(embed, plan)   # v259: after the regime line
     return embed
 
 
@@ -85,7 +113,8 @@ def build_strategy_simple_embed(plan) -> "discord.Embed":
     `_send_alerts` could never send as ``embed=``."""
     description = f"{_strategy_levels(plan)}\n{strategy_plan_line(plan)} · ledger {plan.ledger}"
     description = "\n".join([description, *market_on_open_lines(plan),
-                             *(line for _, line, _ in regime_fields(plan))])
+                             *(line for _, line, _ in regime_fields(plan)),
+                             *(value for _, value, _ in intraday_fields(plan))])   # v259
     embed = ui.push_embed(Kind.STRATEGY_SIGNAL, plan.ticker, plan.direction, plan.strategy,
                           description=description)
     ui.apply_chrome(embed, kind=Kind.STRATEGY_SIGNAL,
@@ -243,7 +272,8 @@ def build_embed(item, explanation, perf_stats, open_positions_warning, chart_fil
     sections["plan"].extend(_quote_fields(item))
     sections["plan"].extend(_gap_risk_fields(item))
     sections["plan"].extend(_market_on_open_fields(plan_v2))
-    sections["plan"].extend(regime_fields(plan_v2))   # v239: the last plan-table field
+    sections["plan"].extend(regime_fields(plan_v2))   # v239
+    sections["plan"].extend(intraday_fields(plan_v2))   # v259: the last plan-table field
 
     unmet = [(requirement.label, requirement.detail)
              for requirement in item.requirements if not requirement.passed]
@@ -418,6 +448,7 @@ def build_simple_alert(item) -> discord.Embed:
         embed.add_field(name=SHORT_FIELD, value=notice, inline=False)
     _add_quote_field(embed, item)
     _add_regime_field(embed, plan_v2)   # v239: both branches
+    _add_intraday_field(embed, plan_v2)   # v259: both branches, after the regime line
     return embed
 
 

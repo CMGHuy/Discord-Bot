@@ -192,17 +192,28 @@ def sum_by_bucket(day_values: dict[str, dict[str, float]], days: dict, form: str
     return out
 
 
+#: v259: the intraday_trend stage writes a row only on a hold or a would-hold. A
+#: would-hold (shadow, or a disabled direction in mode on) is a plan that PASSED the
+#: stage, so it counts as ok; a real hold (intraday_trend_down/up) is a rejection.
+_PASSED_REASONS = {"intraday_trend": ("would_hold_down", "would_hold_up")}
+
+
+def _passed(stage: str, reason: str) -> bool:
+    return reason == "ok" or reason in _PASSED_REASONS.get(stage, ())
+
+
 def funnel_stage_counts(snapshot: dict[str, int], direction: str = "bullish") -> dict[str, int]:
     """{"<stage>:ok"|"<stage>:rejected": n} for one direction.
 
     Keys are ShortFunnel.snapshot()'s "direction/source/mode/stage/reason";
-    every reason other than "ok" is a rejection at that stage.
+    every reason other than "ok" is a rejection at that stage, except an
+    intraday_trend would-hold, which passed it.
     """
     out: dict[str, int] = {}
     for key, count in snapshot.items():
         parts = key.split("/")
         if len(parts) != 5 or parts[0] != direction:
             continue
-        name = f"{parts[3]}:{'ok' if parts[4] == 'ok' else 'rejected'}"
+        name = f"{parts[3]}:{'ok' if _passed(parts[3], parts[4]) else 'rejected'}"
         out[name] = out.get(name, 0) + count
     return out

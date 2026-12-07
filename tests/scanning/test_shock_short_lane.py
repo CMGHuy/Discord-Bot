@@ -42,7 +42,7 @@ def _lane_inputs(monkeypatch):
 def test_the_label_is_the_last_context_field_and_defaults_to_none():
     fields = dataclasses.fields(qualify.QualifyContext)
     shock = next(f for f in fields if f.name == "shock_state")
-    assert fields[-2] is shock and shock.default is None   # v239: regime_day follows it
+    assert fields[-3] is shock and shock.default is None   # v239 regime_day, v259 intraday follow it
     ctx = qualify.QualifyContext(frames={}, spy=None, sector_of={}, etf_symbol_of={},
                                  sector_frames={}, regime=None, regimes=None)
     assert ctx.shock_state is None
@@ -66,7 +66,8 @@ def test_the_lane_state_reads_the_stored_label_once(monkeypatch):
     assert reads == [{}]
     assert lane == {"sector_of": {"AAA": "Tech"}, "etf_symbol_of": {"Tech": "XLK"},
                     "sector_frames": {"XLK": "frame"}, "spy": "spy", "regime": "regime",
-                    "regimes": "series", "shock_state": "SHOCK", "regime_day": None}
+                    "regimes": "series", "shock_state": "SHOCK", "regime_day": None,
+                    "intraday": None}                      # v259: None under off
 
 
 def test_under_off_the_lane_carries_no_label(monkeypatch):

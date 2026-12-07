@@ -58,6 +58,7 @@ import {
   Preferences,
   Proposal,
   ProposalList,
+  IntradayResponse,
   RegimeResponse,
   ReportEnvelope,
   ResearchLedger,
@@ -664,6 +665,11 @@ export class ApiClient {
   /** v239: the daily bear-regime reading for the coming session (shadow). */
   marketRegime(): Observable<RegimeResponse> {
     return this.http.get<RegimeResponse>(`${this.base}/market/regime`);
+  }
+
+  /** v259: SPY's intraday trend, today's flips and today's held setups. */
+  marketIntraday(): Observable<IntradayResponse> {
+    return this.http.get<IntradayResponse>(`${this.base}/market/intraday`);
   }
 
   /** Equity candles for the Dashboard chart (v172). `limit` is left to the

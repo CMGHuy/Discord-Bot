@@ -1,9 +1,11 @@
 @use 'sb' as *;
 
 :host {
-  display: block;
+  display: flex;
+  flex-wrap: wrap;
 }
 .regime-strip {
+  flex: 1 1 24rem;
   border-bottom: 1px solid var(--warn);
   background: var(--warn-soft);
   color: var(--warn);
@@ -64,8 +66,34 @@
 .regime-detail p {
   margin: 0;
 }
+/* v259: the intraday segment -- after the daily strip, or alone on NORMAL. */
+.intraday-seg {
+  display: flex;
+  align-items: center;
+  flex: 1 1 12rem;
+  min-height: 44px;
+  padding: 0 var(--space-14);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--text-chip);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.regime-strip + .intraday-seg {
+  flex: 0 1 auto;
+  border-left: 1px solid var(--border);
+}
+.intraday-seg[data-tone='pos'] {
+  color: var(--pos);
+}
+.intraday-seg[data-tone='neg'] {
+  color: var(--neg);
+}
 @include phone {
   .numbers {
+    display: none;
+  }
+  .intraday-seg {
     display: none;
   }
 }

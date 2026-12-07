@@ -19,10 +19,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EventStream } from '../api/event-stream';
 import { VoiceNotifier } from '../voice/voice-notifier';
-import { ScanEventProgress, TapeShock } from '../api/models';
+import { IntradayResponse, ScanEventProgress, TapeShock } from '../api/models';
 import { RouteLoadingService } from '../routing/route-loading.service';
 import { PreferencesStore } from '../stores/preferences.store';
 import { LiveValuesStore } from '../stores/live-values.store';
+import { intradayStoreStub } from '../stores/intraday-trend.fixture';
+import { IntradayTrendStore } from '../stores/intraday-trend.store';
 import { TapeFeed } from '../stores/tape-feed';
 import { TapeStore } from '../stores/tape.store';
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
@@ -2014,6 +2016,38 @@ describe('shell tab-bar editor (v240 §6)', () => {
     await settle(fixture);
     expect(editorOpen(el)).toBe(false);
     expect(sheet(el)).toBeNull();
+  });
+});
+
+describe('shell intraday pill (v259)', () => {
+  function mount(phone: boolean, res?: IntradayResponse): HTMLElement {
+    TestBed.configureTestingModule({ providers: shellProviders() });
+    TestBed.overrideProvider(IntradayTrendStore, { useValue: intradayStoreStub(res) });
+    TestBed.overrideProvider(ViewportService, {
+      useValue: { isPhone: signal(phone), isNarrow: signal(phone), viewport: signal(phone ? 'xs' : 'md') },
+    });
+    const fixture = createShell();
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('sits in the phone status cluster after the shock pill and before the voice chip', () => {
+    const cluster = mount(true).querySelector('header.topbar .status-cluster')!;
+    expect(cluster.querySelector('sb-intraday-pill button.intraday-pill')?.getAttribute('aria-label'))
+      .toBe('Intraday: Down since 11:15 ET');
+    const html = readSource('src/app/shell/shell.html');
+    const at = (tag: string) => html.indexOf(tag);
+    expect(at('<sb-intraday-pill')).toBeGreaterThan(at('<sb-shock-pill'));
+    expect(at('<sb-intraday-pill')).toBeLessThan(at('<sb-voice-chip />'));
+  });
+
+  it('renders no pill above phone width: the banner carries the segment there', () => {
+    expect(mount(false).querySelector('sb-intraday-pill')).toBeNull();
+  });
+
+  it('shows no button when the gate is off', () => {
+    const el = mount(true, { mode: 'off', session: null, state: null, flips: [], holds: [] });
+    expect(el.querySelector('button.intraday-pill')).toBeNull();
   });
 });
 

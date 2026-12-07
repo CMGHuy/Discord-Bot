@@ -15,7 +15,10 @@ every gate reads them, which is what lets `apply_knobs()` vary them per arm.
 The only mutation is on the supplied objects: the item and the confirmation
 store (confirm, and revoke when the plan is rejected). The v209
 shock label arrives in the context too; this module never reads the shock
-store.
+store. The v259 intraday trend snapshot arrives in the context as well (live
+short lane only); this module decides and stamps with it and revokes a held
+confirmation on the supplied store, but never writes the hold record
+(scanning/intraday_scan does).
 """
 from __future__ import annotations
 
@@ -27,7 +30,7 @@ from swingbot import config
 from swingbot.core.edge.rs_gate import rs_verdict
 from swingbot.core.market.bear_regime import RegimeDay
 
-from . import analyze
+from . import analyze, intraday_gate
 
 log = logging.getLogger(__name__)
 
@@ -42,7 +45,7 @@ class Accepted:
 @dataclass(frozen=True)
 class Rejected:
     item: object
-    stage: str        # direction | confirmation | rs | plan | trade_decision
+    stage: str        # direction | confirmation | rs | plan | intraday_trend | trade_decision
     reason: str
 
 
@@ -63,6 +66,7 @@ class QualifyContext:
     now: object = None
     shock_state: str | None = None         # v209: the run's stored shock label; None = no key
     regime_day: RegimeDay | None = None
+    intraday: intraday_gate.IntradayContext | None = None   # v259: live short lane only
 
 
 def _confirmed(item, context: QualifyContext) -> str | None:
@@ -124,6 +128,34 @@ def revoke_cluster_siblings(item, context: QualifyContext) -> None:
             sib.result.state_key, sib.result.state_value, getattr(sib, "previous_confirmed", None))
 
 
+def _intraday_hold(item, context: QualifyContext):
+    """v259: decide and stamp the attached plan; the HOLD decision, else None.
+
+    No context (mode off, outlook, replay) touches nothing, not even the item.
+    """
+    if context.intraday is None:
+        return None
+    plan = getattr(item, "plan_v2", None)
+    if plan is None or not item.all_requirements_met:
+        item.intraday_decision = None
+        return None
+    decision = intraday_gate.decide_for(plan, context.intraday)
+    intraday_gate.stamp_plan(plan, context.intraday, decision)
+    item.intraday_decision = decision
+    return decision if decision.action == intraday_gate.HOLD else None
+
+
+def _revoke_hold(item, context: QualifyContext) -> None:
+    """A held setup gives its confirmation back so it re-confirms -- and can issue on
+    current prices -- once the trend is no longer against it (spec § 2)."""
+    log.info("%s (%s, %s): held back -- intraday market trend %s; re-confirms later",
+             item.result.ticker, item.result.horizon_key, item.result.trend,
+             item.intraday_decision.reason)
+    if context.confirmations is not None:
+        context.confirmations.revoke_confirmation(
+            item.result.state_key, item.result.state_value, item.previous_confirmed)
+
+
 def qualify_short_item(candidate, scenario, context: QualifyContext) -> Accepted | Rejected:
     """Run one scored ScanItem (`scenario`) through the post-scoring gates.
 
@@ -143,12 +175,27 @@ def qualify_short_item(candidate, scenario, context: QualifyContext) -> Accepted
     if item.all_requirements_met and not _attach_plan(item, context):
         _revoke(item, context)
         return Rejected(item, "plan", item.plan_v2_rejected or "rejected")
+    held = _intraday_hold(item, context)
+    if held is not None:
+        _revoke_hold(item, context)
+        return Rejected(item, "intraday_trend", held.reason)
     if context.open_tickers is not None and item.result.ticker in context.open_tickers:
         return Rejected(item, "trade_decision", "existing_trade")
     return Accepted(item)
 
 
-_FUNNEL_STAGES = ("rs", "plan", "trade_decision")
+_FUNNEL_STAGES = ("rs", "plan", "intraday_trend", "trade_decision")
+
+
+def _record_reached(funnel, item, name: str) -> None:
+    """A stage the item passed. intraday_trend records only a would-hold (spec § 2)."""
+    if name != "intraday_trend":
+        funnel.record_item(item, name)
+        return
+    decision = getattr(item, "intraday_decision", None)
+    reason = None if decision is None else intraday_gate.funnel_reason(decision)
+    if reason is not None:
+        funnel.record_item(item, name, reason)
 
 
 def record_verdict(funnel, verdict) -> None:
@@ -156,8 +203,8 @@ def record_verdict(funnel, verdict) -> None:
 
     A confirmation or direction rejection never reached RS, so it records
     nothing (exactly as the live merge did before this helper existed). An
-    accepted item stops at `plan`: its trade decision is recorded where the
-    alert is built.
+    accepted item stops at `plan` (plus an `intraday_trend` row when it was a
+    would-hold): its trade decision is recorded where the alert is built.
     """
     if funnel is None:
         return
@@ -170,4 +217,4 @@ def record_verdict(funnel, verdict) -> None:
             return
         if name == "trade_decision":
             return
-        funnel.record_item(verdict.item, name)
+        _record_reached(funnel, verdict.item, name)
