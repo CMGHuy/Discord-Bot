@@ -2,6 +2,7 @@ import { fixed } from '../../../ui/format';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { LiveLossRow } from '../../../api/models';
 import { AnalyticsStore, DriftRow } from '../../../stores/analytics.store';
+import { Async } from '../../../ui/async';
 import { DataTable } from '../../../ui/data-table/data-table';
 import { EmptyState } from '../../../ui/data-table/data-table.types';
 import { Histogram } from '../../../ui/histogram';
@@ -26,12 +27,12 @@ import {
 @Component({
   selector: 'sb-edge-tab',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Panel, PanelHeader, LineChart, SmallMultiples, Histogram, DataTable],
+  imports: [Panel, PanelHeader, LineChart, SmallMultiples, Histogram, DataTable, Async],
   template: `<div class="panels">
-    <sb-panel><sb-panel-header title="Rolling win rate" [n]="store.scopeN()"/><sb-line-chart [series]="rollingWr()" [referenceLine]="performance()?.win_rate ?? null" [valueFormat]="pct"/></sb-panel>
-    <sb-panel><sb-panel-header title="Rolling ExpR" [n]="store.scopeN()"/><sb-line-chart [series]="rollingExpR()" [referenceLine]="0" [valueFormat]="r"/></sb-panel>
-    <sb-panel><sb-panel-header title="Strategy cumulative R" [n]="store.scopeN()"/><sb-small-multiples [panes]="strategyPanes()" [valueFormat]="r"/></sb-panel>
-    <sb-panel><sb-panel-header title="Calibration deciles" [allTime]="true"/><sb-histogram [bins]="decileBins()"/></sb-panel>
+    <sb-panel><sb-panel-header title="Rolling win rate" [n]="store.scopeN()"/>@if(store.performance()===null && !store.performanceError()){<sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />}@else{<sb-line-chart [series]="rollingWr()" [referenceLine]="performance()?.win_rate ?? null" [valueFormat]="pct"/>}</sb-panel>
+    <sb-panel><sb-panel-header title="Rolling ExpR" [n]="store.scopeN()"/>@if(store.performance()===null && !store.performanceError()){<sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />}@else{<sb-line-chart [series]="rollingExpR()" [referenceLine]="0" [valueFormat]="r"/>}</sb-panel>
+    <sb-panel><sb-panel-header title="Strategy cumulative R" [n]="store.scopeN()"/>@if(store.strategies()===null && !store.strategiesError()){<sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />}@else{<sb-small-multiples [panes]="strategyPanes()" [valueFormat]="r"/>}</sb-panel>
+    <sb-panel><sb-panel-header title="Calibration deciles" [allTime]="true"/>@if(store.calibration()===null && !store.calibrationError()){<sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />}@else{<sb-histogram [bins]="decileBins()"/>}</sb-panel>
     <sb-panel class="wide">
       <sb-panel-header title="Live loss watch" [hint]="liveLossHint"/>
       <p class="note">An alert means: {{ meaning }}.</p>
