@@ -276,7 +276,7 @@ controller dispatches the groups in report order (see Parallelisation).
 | V268-44 | Frontend batch: RETIRED-DEAD | 9 | sonnet | M/D `frontend/**/*.spec.ts` listed under RETIRED-DEAD, M `keep` | - |
 | V268-45 | Frontend batch: PARAM in `frontend/src/app/ui/` | 9 | sonnet | M `frontend/src/app/ui/**/*.spec.ts`, M `keep` | - |
 | V268-46 | Frontend batch: PARAM in `frontend/src/app/workspaces/` | 9 | sonnet | M `frontend/src/app/workspaces/**/*.spec.ts`, M `keep` | - |
-| V268-47 | Frontend batch: PARAM in `shell/`, `stores/`, `api/`, `auth/`, `pwa/`, `routing/`, `voice/`, root | 9 | sonnet | M those `*.spec.ts`, M `keep` | - |
+| V268-47 | Frontend batch: PARAM in `shell/`, `stores/`, `api/`, `auth/`, `pwa/`, `routing/`, `voice/`, `testing/`, root | 9 | sonnet | M those `*.spec.ts`, M `keep` | - |
 | V268-48 | Frontend batch: CONTRACT into `frontend/src/testing/` | 9 | sonnet | C `frontend/src/testing/<feature>.contract.ts`, M the spec files that adopt it, M `keep` | `describe<X>Contract(...)` per feature (names chosen from the report) |
 | V268-49 | Docs: "Writing tests that don't duplicate" and the Codex mirror | 10 | haiku | M `docs/claude/testing-cost.md`, M `AGENTS.md` | - |
 | V268-50 | Done-when verification and `## Results` before/after | 10 | sonnet | M spec `## Results`, M `docs/superpowers/results/2026-12-07-v268-protected-inventory.json` only for recorded renames | - |
