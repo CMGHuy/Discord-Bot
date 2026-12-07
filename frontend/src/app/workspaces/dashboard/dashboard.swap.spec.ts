@@ -48,6 +48,7 @@ describe('Dashboard background swap keeps the positions table as it was (v249 §
       key: DASHBOARD_PAGE_KEY, staleOn: DASHBOARD_STALE_ON, providers: [DashboardStore], component: Dashboard,
       respond: respondWith({ '/api/v1/dashboard': DASHBOARD, '/api/v1/trades': PAGE(1) }),
       onMemory: (fixture, backend) => {
+        expect(TestBed.inject(PageMemoryService).served()).not.toBeNull();
         table = fixture.debugElement.query(By.directive(PositionsTable)).componentInstance as TableState;
         table.choose('CLOSED');
         fixture.detectChanges();

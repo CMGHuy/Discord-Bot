@@ -42,6 +42,7 @@ describe('Analytics Tuning background swap keeps the proposals page (v249 § 7)'
         '/api/v1/analytics/strategies': STRATEGIES,
       }),
       onMemory: (fixture) => {
+        expect(TestBed.inject(PageMemoryService).served()).not.toBeNull();
         pager(fixture).proposalsPage.setPage(2);
         fixture.detectChanges();
         card = (fixture.nativeElement as HTMLElement).querySelector('sb-tuning-tab .proposal');

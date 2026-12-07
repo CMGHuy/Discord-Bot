@@ -50,6 +50,7 @@ describe('Trades background swap keeps what the partner was doing (v249 § 7)', 
       },
       respond: respondWith({ '/api/v1/trades': { items: [ROW, { ...ROW, id: 't12' }], total: 12, page: 2, per_page: 10 } }),
       onMemory: (fixture) => {
+        expect(TestBed.inject(PageMemoryService).served()).not.toBeNull();
         const el = fixture.nativeElement as HTMLElement;
         row = el.querySelector('tbody tr.row');
         before = fixture.componentRef.injector.get(TradesStore).query();
