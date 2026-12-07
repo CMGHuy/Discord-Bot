@@ -3,7 +3,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
 import { from, of } from 'rxjs';
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GuideStore } from '../../stores/guide.store';
 import { expectSameFromMemory, goldenProviders, respondWith } from '../../testing/page-memory-golden';
@@ -32,7 +32,7 @@ describe('Guide from page memory renders identically (v249 § 1)', () => {
   afterEach(() => vi.useRealTimers());
 
   it('replays its route load into the same render', async () => {
-    await expectSameFromMemory({
+    const result = await expectSameFromMemory({
       key: '/insights/guide', providers: [GuideStore], component: Guide,
       load: (injector) => from(injector.get(GuideStore).ensureLoaded()),
       respond: respondWith({ '/api/v1/guide': INDEX }),
@@ -41,5 +41,7 @@ describe('Guide from page memory renders identically (v249 § 1)', () => {
       afterRender: () => TestBed.inject(HttpTestingController)
         .match('/api/v1/guide/what-it-is').forEach((request) => request.flush(CHAPTER)),
     });
+    // Taken from the body: an unapplied replay would not carry it.
+    expect(result.memory).toContain('Glossary');
   });
 });

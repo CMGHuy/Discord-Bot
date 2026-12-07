@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { VersionsStore } from '../../stores/versions.store';
 import { expectSameFromMemory, goldenProviders, respondWith } from '../../testing/page-memory-golden';
@@ -25,7 +25,7 @@ describe('Versions from page memory renders identically (v249 § 1)', () => {
   afterEach(() => vi.useRealTimers());
 
   it('replays its route load into the same render', async () => {
-    await expectSameFromMemory({
+    const result = await expectSameFromMemory({
       key: '/versions', staleOn: (event) => event === 'bot', providers: [VersionsStore], component: Versions,
       load: (injector) => injector.get(VersionsStore).resolve(),
       // The open background pass raises `loading` over the replayed data: that belongs to
@@ -34,5 +34,7 @@ describe('Versions from page memory renders identically (v249 § 1)', () => {
         patchState(unprotected(fixture.componentRef.injector.get(VersionsStore)), { loading: false }),
       respond: respondWith({ '/api/v1/versions': HISTORY }),
     });
+    // Taken from the body: an unapplied replay would not carry it.
+    expect(result.memory).toContain('1.2.0');
   });
 });

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
-import { afterEach, beforeAll, beforeEach, describe, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CalendarStore } from '../../stores/calendar.store';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
@@ -29,7 +29,7 @@ describe('Calendar from page memory renders identically (v249 § 1)', () => {
   afterEach(() => vi.useRealTimers());
 
   it('replays its route load into the same render', async () => {
-    await expectSameFromMemory({
+    const result = await expectSameFromMemory({
       key: '/calendar?month=2026-08', staleOn: (event) => event === 'trades', providers: [CalendarStore], component: Calendar,
       load: (injector) => {
         const store = injector.get(CalendarStore);
@@ -42,5 +42,7 @@ describe('Calendar from page memory renders identically (v249 § 1)', () => {
         patchState(unprotected(fixture.componentRef.injector.get(CalendarStore)), { loading: false }),
       respond: respondWith({ '/api/v1/calendar/pnl': CALENDAR }),
     });
+    // Taken from the body: an unapplied replay would not carry it.
+    expect(result.memory).toContain('AAPL');
   });
 });

@@ -2,7 +2,7 @@ import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ChartStore } from '../../stores/chart.store';
 import { TradeDetailStore } from '../../stores/trade-detail.store';
@@ -43,7 +43,7 @@ describe('PlanDetail from page memory renders identically (v249 § 1)', () => {
   });
 
   it('replays its route load into the same render', async () => {
-    await expectSameFromMemory({
+    const result = await expectSameFromMemory({
       key: `/plans/${PLAN_ID}`, staleOn: (event) => event === 'trades' || event === 'journal',
       providers: [TradeDetailStore, ChartStore], component: PlanDetail,
       setup: (fixture) => fixture.componentRef.setInput('id', PLAN_ID),
@@ -67,5 +67,7 @@ describe('PlanDetail from page memory renders identically (v249 § 1)', () => {
       },
       respond: respondWith({ [`/api/v1/trades/${PLAN_ID}`]: PLAN }),
     });
+    // Taken from the body: an unapplied replay would not carry it.
+    expect(result.memory).toContain('Price reclaimed the 50-day.');
   });
 });

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ChartStore } from '../../stores/chart.store';
 import { TradeDetailStore } from '../../stores/trade-detail.store';
@@ -43,7 +43,7 @@ describe('TradeDetail from page memory renders identically (v249 § 1)', () => {
   });
 
   it('replays its route load into the same render', async () => {
-    await expectSameFromMemory({
+    const result = await expectSameFromMemory({
       key: `/trades/${ID}`, staleOn: (event) => event === 'trades' || event === 'journal',
       providers: [TradeDetailStore, ChartStore], component: TradeDetail,
       setup: (fixture) => {
@@ -61,5 +61,7 @@ describe('TradeDetail from page memory renders identically (v249 § 1)', () => {
         patchState(unprotected(fixture.componentRef.injector.get(TradeDetailStore)), { loading: false }),
       respond: respondWith({ [`/api/v1/trades/${ID}`]: TRADE }),
     });
+    // Taken from the body: an unapplied replay would not carry it.
+    expect(result.memory).toContain('three-week base');
   });
 });
