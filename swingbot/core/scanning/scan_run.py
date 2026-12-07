@@ -6,6 +6,7 @@ import math
 import hashlib
 import threading
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 
@@ -46,8 +47,9 @@ from swingbot.core.tracking import plan_links
 from swingbot.core.tracking.performance import TradeLog
 from swingbot.scan_params import ScanParams
 
-from . import (analyze, dedup, fetch, lane_overlap, progress_store, regime_scan, rejection_recorder,
-               runstate, shock_scan, short_funnel, strategy_pass, telemetry)
+from . import (analyze, dedup, fetch, intraday_gate, intraday_scan, lane_overlap, progress_store,
+               regime_scan, rejection_recorder, runstate, shock_scan, short_funnel,
+               strategy_pass, telemetry)
 from . import cache_shadow
 from . import structure as analysis_structure
 from .short_candidates import ShortReference, build_reference_rels, extra_candidates
@@ -105,6 +107,50 @@ def _skip_rejected_plan(item, require_confirmation: bool) -> None:
     if require_confirmation:
         state.revoke_confirmation(item.result.state_key, item.result.state_value,
                                   item.previous_confirmed)
+
+
+def _revoke_hold(item, require_confirmation: bool) -> None:
+    """v259: a held setup gives its confirmation back, so it re-confirms -- and can issue
+    on current prices -- once the intraday trend is no longer against it (spec § 2).
+    Never `_skip_rejected_plan`: a hold is not a plan rejection."""
+    log.info("%s (%s, %s): held back -- intraday market trend %s; re-confirms later",
+             item.result.ticker, item.result.horizon_key, item.result.trend,
+             item.intraday_decision.reason)
+    if require_confirmation:
+        state.revoke_confirmation(item.result.state_key, item.result.state_value,
+                                  item.previous_confirmed)
+
+
+def _intraday_decision(item, intraday, sector_of):
+    """Gate the item's attached plan (decide, stamp, row); None when off or when the item
+    has no plan (unmet under `!check`, never attached)."""
+    if intraday is None:
+        return None
+    plan = getattr(item, "plan_v2", None)
+    if plan is None:
+        item.intraday_decision = None
+        return None
+    sector = (sector_of or {}).get(item.result.ticker)
+    item.intraday_decision = intraday_scan.gate_plan(plan, intraday, sector=sector)
+    return item.intraday_decision
+
+
+def _keep_unless_held(scan_items: list, item, intraday, *, funnel, require_confirmation: bool,
+                      sector_of: Mapping) -> None:
+    """v259: the merge loop's last step -- keep the item unless the intraday gate holds it.
+
+    One call in `_sync_run_scan` (complexity F 94: no branch may be added there). Off
+    (`intraday` None) appends exactly as before: nothing decided, stamped, counted or
+    stored. A hold or would-hold records its `intraday_trend` funnel row; a HOLD gives
+    the confirmation back and never reaches dedup or the alert loop."""
+    decision = _intraday_decision(item, intraday, sector_of)
+    reason = None if decision is None else intraday_gate.funnel_reason(decision)
+    if reason is not None:
+        funnel.record_item(item, intraday_scan.STAGE, reason)
+    if decision is not None and decision.action == intraday_gate.HOLD:
+        _revoke_hold(item, require_confirmation)
+        return
+    scan_items.append(item)
 
 
 def _maybe_run_strategy_pass(*,tickers, fresh_data, spy_df, regimes, rs_cache, sector_of_ticker,
@@ -776,6 +822,9 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     # notice only from the winning insert). Never raises; None under
     # BEAR_REGIME_MODE=off or on any failure, and then no plan carries the keys.
     regime_day = regime_scan.regime_for_pass()
+    # v259: the intraday trend snapshot for this pass (SPY 15-minute bars; flips written
+    # once). Never raises; None under INTRADAY_TREND_MODE=off (no fetch) or on failure.
+    intraday = intraday_scan.context_for_pass()
 
     # Market context (P0): stamp every crawled frame with the ctx_* block so
     # entry_filters.entries_for() can read the regime straight off `df`. This
@@ -1007,7 +1056,9 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
                                                          item.plan_v2_rejected, source="confluence")
                     continue          # never reaches scan_items -> never alerts
                 funnel.record_item(item, "plan")
-            scan_items.append(item)
+            _keep_unless_held(scan_items, item, intraday, funnel=funnel,
+                              require_confirmation=require_confirmation,
+                              sector_of=sector_of_ticker)
 
     # Kill switch (E47): computed once per scan, right here -- AFTER the
     # merge loop above (data_quality_failed_count only exists once every
