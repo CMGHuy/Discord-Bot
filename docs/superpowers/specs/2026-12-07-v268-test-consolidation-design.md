@@ -42,37 +42,89 @@ overhead before tests start.
 
 `scripts/dev/test_audit.py`, tests in `tests/dev/`. It never edits a test.
 
-- **`collect <suite>|--all`** — runs the suite under
-  `pytest -n 4 --cov=swingbot --cov=scripts --cov-branch --cov-context=test`,
-  stores `.test-audit/<suite>.coverage` (gitignored). Each finished suite is
-  persisted; a restart skips suites already collected (long-run checkpoint rule).
+- **`collect <suite>`** — runs one suite under
+  `pytest -n 4 --cov=swingbot --cov=scripts --cov-branch --cov-context=test`
+  with `pytest-cov` added to `requirements-dev` (new dependency). Each xdist
+  worker writes its own data file (`COVERAGE_FILE` per worker), combined into
+  `.test-audit/<suite>.coverage` (gitignored). Each finished suite is persisted;
+  a restart skips suites already collected (long-run checkpoint rule). It is
+  dispatched to `test-runner` one suite at a time — never as one local
+  full-suite run — after `/replicate-prod-db` for the DB suites. Load-sensitive
+  timing tests (`testing-cost.md` § test_analytics_perf) are deselected under
+  collection. The pytest, coverage, pytest-cov and xdist versions and the exact
+  command go into `## Results` with the baseline.
 - **`analyse`** — per test builds:
-  - *footprint*: set of covered `(file, line)` and branch arcs;
-  - *shape hash*: normalised AST of the test body with literals, names of
-    local variables and string contents replaced by placeholders;
+  - *footprint*: set of covered `(file, line)` and branch arcs, with the
+    `|setup`/`|run`/`|teardown` context suffixes merged into one test;
+  - *shape hash*: normalised AST of the test body. Literals, local variable
+    names and string contents become placeholders; **called function names,
+    attribute names, fixture names and imported helpers are kept**, so tests
+    of different functions never hash alike;
+  - *asserted outcomes*: per `assert`/`pytest.raises`/`approx`, the asserted
+    expression and the compared value (extracted from the AST);
+  - *inputs*: the fixtures and arguments the test requests;
   - *imports*: symbols the test module imports from the repo.
 - **`report`** — writes `.test-audit/report.md`, ranked by removable tests,
   one table per suite, five buckets:
 
 | Bucket | Rule | Action class |
 |---|---|---|
-| `DUP` | identical footprint and overlapping asserted outcomes | merge/delete |
-| `SUBSUMED` | footprint strictly inside another test's, which asserts the same outcome | review, never auto |
-| `PARAM` | same shape hash across ≥2 tests | one `parametrize` |
+| `DUP` | identical footprint, **identical inputs** and equal asserted-outcome sets (AST) | review per pair, never auto |
+| `SUBSUMED` | footprint strictly inside another test's, same inputs, and the other asserts every outcome this one does | review per pair, never auto |
+| `PARAM` | same shape hash across ≥2 tests | one `parametrize`, the differing literals carried as case data |
 | `CONTRACT` | same test names/shapes repeated across ≥3 classes or modules | one shared contract helper |
-| `RETIRED` | imports a symbol that no longer exists, or its file/test name carries a version stamp or feature matching a plan under `docs/superpowers/plans/no-lift/` or a closed pre-registration | delete |
+| `RETIRED-DEAD` | imports a repo symbol that no longer exists | delete |
+| `RETIRED-WITNESS` | its file/test name carries a version stamp or feature matching a plan under `docs/superpowers/plans/no-lift/` or a closed pre-registration | delete only through the witness protocol (§2) |
 
-- **`gate <suite> --before <coverage file>`** — re-runs the suite and compares
-  line+branch coverage per source module reached; any drop fails.
-- **`mutate <test> --target <module>`** — copies the module to a temp tree,
-  flips one assertion-relevant line (comparison inverted, return value
-  changed), runs the surviving test there, passes only if it fails. Never
-  touches the working tree.
+**Protected tests (never a candidate in any bucket).** Before the first
+`analyse`, `tests/.audit-keep.toml` is seeded, and the tool also applies a
+path and marker allowlist in code (not prose):
+
+- all of `tests/hooks/` and `tests/dev/` (suite, Codex-mirror, header, plan
+  stamp, WIP guards) and the closed-table ledger guard;
+- lookahead / truncation witnesses (tests asserting a value at bar k is
+  unchanged when later bars are removed) — coverage cannot see what they
+  guard;
+- live/replay/backtest parity tests (scan-replay gate, entry-signal single
+  source, `test_override_fidelity_*`);
+- tests pinning which OHLCV cache a path reads (`backtest_cache` vs
+  `data_store`) and training-data-store point-in-time / reproducibility tests;
+- seed tests (`WEEK_BOOTSTRAP_SEED` and kin);
+- tests pinning a measured answer (an empty table that is a result,
+  `known-traps.md` § measured-empty tables).
+
+A new marker `@pytest.mark.invariant` lets Phase 0 tag them in place; the tool
+skips any test carrying it. The inventory (seed list + marker count) goes into
+`## Results`.
+
+- **`gate <suite> --before <coverage file>`** — re-runs the suite with a
+  pinned seed (`-p randomly` off, `PYTHONHASHSEED=0`) and compares line+branch
+  coverage, **per source module, restricted to the lines/arcs the batch's
+  deleted or merged tests covered before**. Any of those lines/arcs no longer
+  covered by the suite fails. Modules reached only by other suites are
+  compared on the union of the stored per-suite baselines. The gate runs in
+  the CI-equivalent environment as well (no `TEST_DATABASE_URL`), so a DB test
+  merged into a path that skips in CI is caught; it also fails when the
+  batch's skipped count rises.
+- **`mutate <deleted> <survivor>`** — chooses mutants only from lines in the
+  deleted test's footprint, from a fixed operator set (comparison inverted,
+  boolean negated, return value replaced by `None`/0, constant ±1), at least
+  3 mutants per deletion. A mutant counts only if the **deleted** test fails
+  on it (otherwise it proves nothing); the check passes when the survivor
+  fails every counting mutant. A pair with no counting mutant is reported
+  "unprovable" and goes to the keep list. Mutants live in a temp copy of the
+  package, placed first on `PYTHONPATH` with the working directory kept at
+  the repo root so repo-relative paths still resolve; the working tree is
+  never touched.
 - Candidates listed in `tests/.audit-keep.toml` (with a one-line reason each)
   are excluded from every later report.
-- Frontend mirror: `frontend/scripts/test-audit.mjs` reads Vitest per-spec v8
-  coverage and the TypeScript AST and emits the same buckets into the same
-  report; `gate`/`mutate` equivalents use `vitest --coverage`.
+- Frontend mirror: `frontend/scripts/test-audit.mjs` reads the TypeScript AST
+  only and emits `PARAM`, `CONTRACT` and `RETIRED-DEAD` for
+  `frontend/**/*.spec.ts`. Vitest v8 coverage is per run, so per-test
+  footprints would need 352 separate `ng test` starts under the 60 s start
+  timeout (`testing-cost.md` § Frontend: ng test times out); `DUP`/`SUBSUMED`
+  are therefore **out of scope for the frontend**. Its gate is a whole-run
+  `vitest --coverage` diff per batch on the touched source files.
 
 ### 2. Merge rules per bucket
 
@@ -80,43 +132,75 @@ overhead before tests start.
   (readable ids, so a failure still names its case); frontend `it.each` /
   `describe.each`.
 - **CONTRACT** → `tests/_contracts/<feature>_contract.py` (a parametrised test
-  class over the implementations); frontend
-  `frontend/src/testing/<feature>.contract.ts` (`describeXContract(...)`).
-  Per-class files keep only what is specific to that class.
+  class over the implementations; the file is a helper, not `test_*.py`, so
+  it belongs to no suite and is imported by the per-feature test files that
+  run it); frontend `frontend/src/testing/<feature>.contract.ts`
+  (`describeXContract(...)`). Test ids always include the implementation
+  name. Where a registry exists (edge modules, strategies, stores), the
+  implementation list is **derived from the registry**, plus a test that fails
+  when a registry entry is missing from it, so a dropped implementation cannot
+  silently lose its guard. Per-class files keep only what is specific to that
+  class.
+- **Every merge keeps provenance**: a docstring or `ids=` text on the
+  survivor carries the bug, plan id or reason the merged tests named.
 - **DUP** → delete the weaker copy (fewer distinct assertions; on a tie, the
   one in the less natural home), after moving any assertion it alone had into
   the survivor.
 - **SUBSUMED** → delete the narrow test only if the broad one asserts the same
   outcome; otherwise keep it (it gives the more precise failure).
-- **RETIRED** → delete, including no-lift and closed-experiment witnesses. If
-  the target production code is also dead, note it in the report; do not
-  delete it here. Never touched: the closed-table ledger guard, the suite /
-  Codex-mirror / header guards under `tests/hooks/` and `tests/dev/`.
+- **RETIRED-DEAD** → delete. If the target production code is also dead,
+  note it in the report; do not delete it here.
+- **RETIRED-WITNESS** → the witness protocol (partner chose to retire no-lift
+  witnesses; the quant-engineer panel requires that no measured answer is
+  lost and no closed pre-registration can be silently re-opened):
+  1. classify the witness: *dead-code* (its target code is gone or off and
+     unreachable) or *measured-answer* (it pins a result, an empty table, a
+     refusal to re-enter a screen, or live code no other test reaches);
+  2. a measured-answer witness is deleted only after its result is recorded
+     in `docs/superpowers/results/preregistration-ledger.jsonl` or the plan's
+     results doc, quoting the witness's asserted values; if it guards live
+     code no other test reaches, it moves to the feature file instead of
+     being deleted;
+  3. each RETIRED-WITNESS batch is listed to the partner (one
+     `AskUserQuestion`, the list in the question) and deleted only on
+     approval. These batches are exempt from gate step 1 only for lines of
+     code that is itself dead.
 - **Fixtures** → setup repeated in ≥3 files moves to a factory or builder in
   the narrowest shared `conftest.py`.
 
 ### 3. Safety gate (every batch = one commit)
 
-1. **Coverage**: `test_audit.py gate` — line+branch coverage of every source
-   module the batch's tests reach is ≥ the pre-batch value.
+1. **Coverage**: `test_audit.py gate` — every line/arc the batch's deleted or
+   merged tests covered is still covered (§1), and the skipped count did not
+   rise. Coverage cannot see what protected (invariant) tests guard, which is
+   why they are never candidates.
 2. **Named behaviour**: the commit message lists every deleted or merged test
    as `old_test -> surviving_test[id]`, or `-> retired: <no-lift plan | dead
    symbol>`.
 3. **Mutation spot-check**: each `DUP`/`SUBSUMED` deletion passes
    `test_audit.py mutate` against its survivor.
 4. **Green**: the suite is `0 failed`, `0 xfailed`, run alone
-   (`testrun.py suite <name>`); the test count falls (a rise is explained in
-   the commit — a `parametrize` split counts one per case).
+   (`testrun.py suite <name>`); the **test-function count** (the unit
+   `tests/dev/test_suites.py` counts for `max_tests`) falls or stays equal; the
+   collected-case count may stay equal for a PARAM merge.
+5. **References**: before a test file is deleted or moved, `git grep` its path
+   and module name across `scripts/dev/` (the `testrun.py changed` selection
+   maps, checked by `tests/dev/test_select_tests.py`), `DATA_READERS`, docs and
+   skills; fix every hit in the same commit. After deletions,
+   `complexity_gate.py --update` drops stale baseline entries (it only shrinks).
 
 A failing step reverts the batch to its last green state and adds the
 candidate to `tests/.audit-keep.toml`.
 
 ### 4. Rollout
 
-- **Phase 0** — audit tool + its tests; first full `collect` + `analyse`;
-  baseline totals (tests, files, per-bucket counts) into `## Results`.
-- **Phase 1** — `RETIRED` sweep across all suites (cheapest; shrinks every
-  later report).
+- **Phase 0** — audit tool + its tests; the protected-test seed list and
+  `@pytest.mark.invariant` tagging; `collect` suite by suite + `analyse`;
+  baseline totals (tests, files, per-bucket counts, protected inventory,
+  tool versions and command) into `## Results`.
+- **Phase 1** — `RETIRED-DEAD` sweep across all suites (cheapest; shrinks
+  every later report), then `RETIRED-WITNESS` batches through the witness
+  protocol.
 - **Phase 2** — backend suites in descending candidate count from the report
   (not guessed). Per suite: PARAM → CONTRACT → DUP/SUBSUMED → fixtures. A
   large suite (backtesting, planning, scanning, admin) gets one task per
@@ -136,8 +220,11 @@ shared `swing-db` container.
 
 ## Done when
 
-- A fresh `report` shows `DUP`, `PARAM` and `RETIRED` empty, every remaining
-  entry being on the keep list with a reason.
+- A fresh `report` shows `DUP`, `PARAM`, `RETIRED-DEAD` and
+  `RETIRED-WITNESS` empty, every remaining entry being on the keep list with a
+  reason.
+- Every protected test from the Phase 0 inventory still exists (by node id or
+  its recorded rename), so an "empty" report cannot mean "deleted".
 - No source module's line+branch coverage dropped versus the Phase 0 baseline.
 - CI green.
 - `## Results` records before/after: backend tests and files, frontend specs,
@@ -161,7 +248,27 @@ cut on the measured critical path:
 
 ## Panel review
 
-_Pending — `/panel senior-engineer,quant-engineer` runs after this commit._
+Run 2026-12-07 on 403262e13 (serial, Sonnet reviewers).
+
+- quant-engineer: BLOCKING — RETIRED deletes witnesses that pin measured answers / closed pre-registrations -- applied: split into RETIRED-DEAD and RETIRED-WITNESS with the witness protocol (record result first, partner approval per batch).
+- quant-engineer: BLOCKING — coverage gate cannot see lookahead witnesses; mutation check covers DUP/SUBSUMED only -- applied: protected-test class, never a candidate in any bucket.
+- quant-engineer: BLOCKING — no protected class for invariant guards (lookahead, parity, cache choice, training-data PIT, seeds) -- applied: seeded keep list + path/marker allowlist in code + `@pytest.mark.invariant`.
+- quant-engineer: DUP ignores input provenance -- applied: DUP/SUBSUMED require identical inputs.
+- quant-engineer: CONTRACT lists can silently drop a module -- applied: lists derived from the registry with a completeness test.
+- quant-engineer: DB test merged into a CI-skipped path -- applied: gate also runs CI-equivalent env and fails on a rising skip count.
+- quant-engineer: record tool versions and command -- applied (§1 collect).
+- quant-engineer: "empty report" could mean deleted guards -- applied: done-when checks the protected inventory.
+- senior-engineer: coverage gate contradicts RETIRED sweep -- applied: witness protocol; gate exemption only for dead code's lines.
+- senior-engineer: "test count falls" impossible for PARAM -- applied: function count, not case count.
+- senior-engineer: collection underspecified (pytest-cov dep, xdist data files, contexts, timing tests, no local full run, DB replica) -- applied (§1 collect).
+- senior-engineer: gate comparison vague / cross-suite / flaky branches -- applied: compare the deleted tests' prior lines/arcs, union of per-suite baselines, pinned seed.
+- senior-engineer: DUP not computable from coverage -- applied: asserted-outcome extraction from the AST; DUP never auto.
+- senior-engineer: shape hash too lossy -- applied: keep call/attribute/fixture/helper names; literals carried as case data.
+- senior-engineer: mutation check undefined -- applied: footprint-chosen fixed operators, ≥3 mutants, deleted test must fail too, unprovable → keep, PYTHONPATH overlay at repo root.
+- senior-engineer: frontend can't get per-test coverage -- applied: frontend limited to PARAM/CONTRACT/RETIRED-DEAD.
+- senior-engineer: contract helper collection/ids/provenance -- applied: helper files outside suites, ids name the implementation, provenance kept.
+- senior-engineer: other references to deleted test files -- applied: gate step 5.
+- senior-engineer: guard never-touch list in prose only -- applied: path allowlist in code.
 
 ## Results
 
