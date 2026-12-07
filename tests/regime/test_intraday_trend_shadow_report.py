@@ -219,3 +219,10 @@ def test_main_without_an_agreement_file_says_not_measured(tmp_path, capsys):
     path.write_text("[]", encoding="utf-8")
     assert itr.main(["--trades", str(path), "--agreement", str(tmp_path / "none.json")]) == 0
     assert "not measured" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("share", [0.5, 0.9499, True, "0.99"])
+def test_a_passes_flag_alone_never_makes_stamps_evidence(share):
+    line = itr.agreement_line({**PASSING, "share": share, "passes": True})
+    assert "count as monitoring evidence" not in line
+    assert "not monitoring evidence" in line

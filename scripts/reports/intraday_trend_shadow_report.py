@@ -106,10 +106,10 @@ def agreement_line(doc: Mapping | None) -> str:
         return ("Vendor agreement: not measured (run scripts/reports/intraday_vendor_agreement.py"
                 f" --json logs/v259-vendor-agreement.json on the VM) -- {_NOT_EVIDENCE}")
     share, floor = doc.get("share"), doc.get("floor") or AGREEMENT_FLOOR
-    if share is None:
+    if isinstance(share, bool) or not isinstance(share, (int, float)):
         return f"Vendor agreement: unmeasured (an input was missing) -- {_NOT_EVIDENCE}"
     sessions = doc.get("sessions", 0)
-    if doc.get("passes") is True:
+    if doc.get("passes") is True and share >= floor:
         return (f"Vendor agreement: {share:.1%} >= {floor:.0%} over {sessions} sessions"
                 " -- shadow stamps count as monitoring evidence.")
     return (f"Vendor agreement: {share:.1%} below the {floor:.0%} floor over {sessions} sessions"
