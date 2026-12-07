@@ -393,7 +393,14 @@ PRIOR = {KEY: ig.HoldRef(T1120, 142.1, 139.5)}
     (lambda: qualify.Accepted(_item(WOULD_DOWN)), None, ("intraday_trend_down", "shadow")),
     (lambda: qualify.Accepted(_item(PLAIN)), PRIOR, ("released", "on")),
     (lambda: qualify.Accepted(_item(PLAIN)), None, None),
-    (lambda: qualify.Rejected(_item(WOULD_DOWN), "trade_decision", "existing_trade"), None, None),
+    (lambda: qualify.Rejected(_item(WOULD_DOWN), "trade_decision", "existing_trade"), None,
+     ("intraday_trend_down", "shadow")),
+    (lambda: qualify.Rejected(_item(PLAIN), "trade_decision", "existing_trade"), PRIOR,
+     ("released", "on")),
+    (lambda: qualify.Rejected(_item(PLAIN), "trade_decision", "existing_trade"), None, None),
+    (lambda: qualify.Rejected(SimpleNamespace(plan_v2=_plan()), "trade_decision",
+                              "existing_trade"), None, None),
+    (lambda: qualify.Rejected(_item(WOULD_DOWN), "rs", "rs_blocked"), None, None),
     (lambda: qualify.Accepted(SimpleNamespace(plan_v2=_plan())), None, None),
     (lambda: qualify.Accepted(SimpleNamespace(plan_v2=None, intraday_decision=WOULD_DOWN)),
      None, None),
@@ -408,6 +415,12 @@ def test_record_verdict_writes_the_row_the_verdict_earned(default_holds, verdict
 def test_record_verdict_without_a_context_does_nothing(monkeypatch):
     monkeypatch.setattr(isc, "intraday_holds_repo", Boom)
     verdict = qualify.Rejected(_item(HOLD_DOWN), "intraday_trend", ig.REASON_DOWN)
+    assert isc.record_verdict(verdict, None, sector_of={}) is False
+
+
+def test_record_verdict_under_off_writes_no_trade_decision_row(monkeypatch):
+    monkeypatch.setattr(isc, "intraday_holds_repo", Boom)
+    verdict = qualify.Rejected(_item(WOULD_DOWN), "trade_decision", "existing_trade")
     assert isc.record_verdict(verdict, None, sector_of={}) is False
 
 

@@ -31,6 +31,7 @@ log = logging.getLogger(__name__)
 
 MODES = ("off", "shadow", "on")
 STAGE = "intraday_trend"
+_RECORDED_STAGES = (STAGE, "trade_decision")
 
 
 def intraday_mode() -> str:
@@ -206,6 +207,8 @@ def record_verdict(verdict, ctx: ig.IntradayContext | None, *, sector_of: Mappin
     plan = getattr(item, "plan_v2", None)
     if ctx is None or decision is None or plan is None:
         return False
-    if getattr(verdict, "stage", STAGE) != STAGE:      # Accepted has no stage
+    # Accepted has no stage. A plan rejected later at trade_decision (already open) was
+    # decided first, exactly as the base lane writes its row before the open-trade check.
+    if getattr(verdict, "stage", STAGE) not in _RECORDED_STAGES:
         return False
     return _record(plan, ctx, decision, (sector_of or {}).get(plan.ticker), None)
