@@ -15,7 +15,7 @@ stays pure (it decides and stamps), so the replay runs it with no store.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime, timezone
 
 from swingbot import config
@@ -30,6 +30,7 @@ from swingbot.core.scanning import intraday_notices
 log = logging.getLogger(__name__)
 
 MODES = ("off", "shadow", "on")
+STAGE = "intraday_trend"
 
 
 def intraday_mode() -> str:
@@ -86,6 +87,25 @@ def _todays_flips(bars, session, now_et: datetime) -> list:
     return it.flips(it.usable_bars(bars, now_et=now_et), session)
 
 
+def _prior_holds(rows: list) -> dict:
+    """First mode-on hold per (ticker, direction, strategy), unless its latest row is a release."""
+    first, released = {}, set()
+    for row in rows:                                   # holds_on: ordered by held_at
+        if row["mode"] != "on":
+            continue
+        key = (row["ticker"], row["direction"], row["strategy"])
+        if row["reason"] == ig.REASON_RELEASED:
+            released.add(key)
+            continue
+        released.discard(key)
+        first.setdefault(key, ig.HoldRef(row["held_at"], float(row["entry"]), float(row["stop"])))
+    return {key: ref for key, ref in first.items() if key not in released}
+
+
+def _load_prior(session, repo) -> dict:
+    return {} if session is None else _prior_holds(repo.holds_on(session.day))
+
+
 def _build(now: datetime, mode: str, fetch: Callable, flips_repo, holds_repo) -> ig.IntradayContext:
     now_et = now.astimezone(US_MARKET_TZ).replace(tzinfo=None)
     session = it.session_hours(now_et.date())
@@ -95,8 +115,10 @@ def _build(now: datetime, mode: str, fetch: Callable, flips_repo, holds_repo) ->
     found = _guarded("scan.intraday.flips_found", _todays_flips, bars, session, now_et) or []
     _guarded("scan.intraday.flips", _write_flips, found, session, now, (mode, long_on, short_on),
              flips_repo)
+    prior = _guarded("scan.intraday.holds", _load_prior, session, holds_repo) or {}
     return ig.IntradayContext(trend=trend, mode=mode, long_on=long_on, short_on=short_on,
-                              now=now, session_date=None if session is None else session.day)
+                              now=now, session_date=None if session is None else session.day,
+                              prior_holds=prior)
 
 
 def context_for_pass(now: datetime | None = None, *, fetch=None, flips_repo=None,
@@ -115,3 +137,50 @@ def context_for_pass(now: datetime | None = None, *, fetch=None, flips_repo=None
         swallowed(log, "scan.intraday.pass", exc,
                   "intraday pass failed; scanning without it: %s", exc, exc_info=True)
         return None
+
+
+def _row_kind(plan, ctx: ig.IntradayContext, decision: ig.Decision) -> tuple[str, str] | None:
+    """(reason, mode) of the row this decision earns; None when it earns none."""
+    if decision.action == ig.HOLD:
+        return decision.reason, "on"
+    if decision.would_hold:
+        return decision.reason, "shadow"      # in mode on, a disabled direction is shadow
+    if ig.hold_key(plan) in ctx.prior_holds:
+        return ig.REASON_RELEASED, "on"
+    return None
+
+
+def _record(plan, ctx: ig.IntradayContext, decision: ig.Decision, sector, repo) -> bool:
+    kind = _row_kind(plan, ctx, decision)
+    if kind is None or ctx.session_date is None:
+        return False
+    row = {"session_date": ctx.session_date, "held_at": ctx.now, "ticker": plan.ticker,
+           "direction": plan.direction, "strategy": plan.strategy, "horizon": plan.horizon_key,
+           "reason": kind[0], "mode": kind[1], "sector": sector,
+           "entry": float(plan.trigger_price), "stop": float(plan.stop_loss),
+           "computed_at": ctx.now}
+    stored = _guarded("scan.intraday.hold_row", lambda: (repo or intraday_holds_repo()).insert(row))
+    return bool(stored)
+
+
+def gate_plan(plan, ctx: ig.IntradayContext | None, *, sector: str | None,
+              repo=None) -> ig.Decision:
+    """Decide, stamp and record one attached plan; ctx None (off) -> PASS, nothing touched."""
+    decision = ig.decide_for(plan, ctx)
+    if ctx is None:
+        return decision
+    ig.stamp_plan(plan, ctx, decision)
+    _record(plan, ctx, decision, sector, repo)
+    return decision
+
+
+def record_verdict(verdict, ctx: ig.IntradayContext | None, *, sector_of: Mapping) -> bool:
+    """The DB half of a qualify verdict qualify.py already decided and stamped."""
+    item = getattr(verdict, "item", None)
+    decision = getattr(item, "intraday_decision", None)
+    plan = getattr(item, "plan_v2", None)
+    if ctx is None or decision is None or plan is None:
+        return False
+    if getattr(verdict, "stage", STAGE) != STAGE:      # Accepted has no stage
+        return False
+    return _record(plan, ctx, decision, (sector_of or {}).get(plan.ticker), None)
