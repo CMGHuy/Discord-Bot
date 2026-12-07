@@ -197,3 +197,7 @@ data/v232/
 
 # v212 touch-variant row dump, 108 MB: over GitHub push limit
 docs/superpowers/results/v212/v212-rows-train-touch-rows.json
+
+# v268 test audit working state (coverage data, analysis, report); the committed
+# outputs are tests/.audit-keep.toml and docs/superpowers/results/2026-12-07-v268-protected-inventory.json
+.test-audit/

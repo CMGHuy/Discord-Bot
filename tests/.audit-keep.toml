@@ -1,0 +1,19 @@
+# v268 test audit keep list (spec docs/superpowers/specs/2026-12-07-v268-test-consolidation-design.md).
+# Read by scripts/dev/testaudit/protect.py and frontend/scripts/test-audit-lib.mjs
+# (which parses only: [table] headers, "key" = "value" lines, # comments -- keep it that way).
+#
+# Keys: a node id "path::[Class::]name", a class id "path::Class", or a path prefix.
+# Values: a one-line reason.
+#
+# [protected] -- never a candidate. Reasons start with a category word:
+#   lookahead: / parity: / cache: / pit: / seed: / measured-empty:
+# [keep]      -- reviewed candidates, excluded from every later report.
+# [renamed]   -- inventoried node id -> its new node id (Done-when inventory check).
+# tests/hooks/, tests/dev/ and the closed-table ledger guard are protected in code
+# (protect.PROTECTED_PREFIXES) and need no entry here.
+
+[protected]
+
+[keep]
+
+[renamed]

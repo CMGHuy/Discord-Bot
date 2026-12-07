@@ -103,6 +103,9 @@ pytest>=8.0
 # Parallel test execution. Opt-in via `pytest -n auto` (12 cores -> ~3min suite
 # drops well under a minute); deliberately NOT in pytest.ini addopts, see that file.
 pytest-xdist>=3.8
+# v268 test audit: per-test coverage (--cov-context=test) for scripts/dev/test_audit.py.
+# Not used by testrun.py or CI's suite jobs; only the audit's collect/gate runs pass --cov.
+pytest-cov>=6.0
 # v240 §2: fontTools (installed with matplotlib) needs Brotli to open the
 # vendored Jost woff2 files in tests/dev/test_vendored_fonts.py.
 Brotli>=1.1.0
