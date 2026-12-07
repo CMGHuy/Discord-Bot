@@ -128,6 +128,10 @@ NOT_REPOSITORY_BACKED = {
                   "doc {} and read as promoted columns; tests/db/test_feed_posts_repository.py",
     "market_regime_days": "write-once (insert_once only, ON CONFLICT DO NOTHING); promoted columns plus "
                           "doc {unknown_reason}; its round trip is tests/db/test_market_regime_repository.py",
+    "intraday_trend_flips": "write-once (insert_flip only, ON CONFLICT DO NOTHING); promoted columns plus "
+                            "doc {}; its round trip is tests/db/test_intraday_trend_repository.py",
+    "intraday_trend_holds": "write-once (insert only, ON CONFLICT DO NOTHING); promoted columns plus "
+                            "doc {}; its round trip is tests/db/test_intraday_trend_repository.py",
 }
 
 #: Tables whose rows need the probe plan first (a foreign key into plans).
