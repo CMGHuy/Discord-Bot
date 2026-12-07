@@ -74,6 +74,16 @@ def test_mutate_source_rejects_unknown_operators_and_unparsable_source():
     assert mutate.mutate_source("def (:\n", 1, "compare") is None
 
 
+def test_mutate_source_skips_a_non_finite_constant_that_would_print_as_a_name():
+    # 1e999 + 1 reprs as `inf`, which parses but raises NameError on import: a false kill.
+    assert mutate.mutate_source("x = 1e999\n", 1, "const_pm1") is None
+
+
+def test_mutate_source_rejects_a_splice_that_is_not_valid_python(monkeypatch):
+    monkeypatch.setitem(mutate._RULES, "compare", lambda nodes, text, tests: (nodes[0], "not ("))
+    assert mutate.mutate_source(SRC, 2, "compare") is None
+
+
 def lines_fp(path: str, lines) -> Footprint:
     return Footprint(frozenset((path, n) for n in lines), frozenset())
 
