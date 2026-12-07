@@ -313,6 +313,19 @@ describe('EventStream', () => {
     expect(trades()).toBe(afterRecovery + 2);
   });
 
+  it('clears the clock on disconnect, so the next connection starts a fresh 15 s window', () => {
+    stream.pollInterest(() => true);
+    const trades = stream.changes('trades');
+    degradeNow();
+    vi.advanceTimersByTime(POLL_FAST_WINDOW_MS + POLL_SLOW_MS);
+    stream.disconnect();
+    stream.connect();
+    degradeNow();
+    const before = trades();
+    vi.advanceTimersByTime(POLL_FAST_MS);
+    expect(trades()).toBe(before + 1);
+  });
+
   it('emits reconnects once per resync frame, before its bumps (v249)', () => {
     const order: string[] = [];
     stream.reconnects.subscribe(() => order.push('reconnect'));
@@ -611,6 +624,8 @@ describe('EventStream', () => {
     hidden.mockReturnValue(false);
     document.dispatchEvent(new Event('visibilitychange'));
     expect(trades()).toBe(before + 1);
+    vi.advanceTimersByTime(POLL_FAST_MS); // the hidden ticks kept the chain going
+    expect(trades()).toBe(before + 2);
     hidden.mockRestore();
   });
 
