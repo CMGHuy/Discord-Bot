@@ -5,6 +5,7 @@ import { Component, Type, provideZonelessChangeDetection, signal } from '@angula
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { PageMemoryService } from '../routing/page-memory.service';
 import { RouteTitleService } from '../routing/route-title.service';
 import { focusWorkspaceHeading } from '../shell/route-focus';
 import { installDialogPolyfill } from '../testing/dialog-polyfill';
@@ -209,5 +210,25 @@ describe('sb-page (v195 Phase 4)', () => {
   it('paints no surface of its own: the panels inside it do', () => {
     expect(pageCss).toContain('.slot:empty');
     expect(pageCss).not.toMatch(/background|box-shadow|border:/);
+  });
+
+  it('reserves the "as of" line directly under the h1, inside the heading (v249)', async () => {
+    TestBed.inject(RouteTitleService).set('Risk', 'Open exposure against the cap');
+    const { el } = await render(RouteTitled);
+    const heading = el.querySelector('header.bar .heading')!;
+    expect([...heading.children].map((child) => child.tagName.toLowerCase())).toEqual(['h1', 'sb-as-of-mark', 'p']);
+    expect(heading.querySelector('sb-as-of-mark .as-of')!.getAttribute('aria-live')).toBe('polite');
+    expect(el.querySelectorAll('sb-as-of-mark')).toHaveLength(1);
+  });
+
+  it('shows the mark of a page served from memory in the heading (v249)', async () => {
+    TestBed.inject(RouteTitleService).set('Risk', null);
+    const { el, fixture } = await render(RouteTitled);
+    TestBed.inject(PageMemoryService).showServed('/risk', Date.parse('2026-11-26T14:07:00Z'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('header.bar .heading .as-of-text')!.textContent).toContain('· updating');
+    expect(el.querySelector('h1')!.textContent!.trim()).toBe('Risk');
   });
 });

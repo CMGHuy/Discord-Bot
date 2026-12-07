@@ -52,6 +52,7 @@ function stub(overrides: Record<string, unknown> = {}) {
     performance: signal({ win_rate: 55, rolling_wr: [], rolling_exp_r: [] }),
     strategies: signal({ cumulative: {} }),
     calibration: signal({ deciles: [] }),
+    performanceError: signal(null), strategiesError: signal(null), calibrationError: signal(null),
     liveLossWatch: signal([]),
     liveLossCounts: signal({}),
     drift: signal([]),

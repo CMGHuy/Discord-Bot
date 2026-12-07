@@ -13,6 +13,7 @@ import { ApiClient } from '../api/api-client';
 import { ApiError } from '../api/api-error';
 import type { Identity, Role } from '../api/models';
 import { UnauthorizedService } from '../api/unauthorized.service';
+import { PageMemoryService } from '../routing/page-memory.service';
 
 /** `unknown` only exists before the boot check resolves. The shell must
  *  never render in that state -- see the note on `boot()`. */
@@ -102,7 +103,7 @@ export const SessionStore = signalStore(
     isAdmin: computed(() => status() === 'authenticated' && role() === 'admin'),
     isViewer: computed(() => status() === 'authenticated' && role() === 'viewer'),
   })),
-  withMethods((store, api = inject(ApiClient)) => ({
+  withMethods((store, api = inject(ApiClient), memory = inject(PageMemoryService)) => ({
     /**
      * Ask the server who we are. Awaited by an app initializer, so the
      * application does not bootstrap until it resolves.
@@ -194,6 +195,7 @@ export const SessionStore = signalStore(
         // asked to leave.
       }
       patchState(store, { status: 'anonymous', username: null, role: null });
+      memory.clear();
       window.location.reload();
     },
 
@@ -207,6 +209,8 @@ export const SessionStore = signalStore(
      * both wrong and alarming on a tool that shows money.
      */
     expire(redirectTo?: string): void {
+      // v249: nothing remembered from this session may be shown to the next.
+      memory.clear();
       const fallback = `${location.pathname}${location.search}`;
       const requested = redirectTo ?? fallback;
       const remembered = requested && requested !== '/' ? requested : null;

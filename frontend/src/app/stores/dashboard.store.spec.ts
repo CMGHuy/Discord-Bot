@@ -5,23 +5,30 @@ import {
 } from '@angular/common/http/testing';
 import {
   ApplicationRef,
+  Component,
+  DestroyRef,
   Signal,
   WritableSignal,
   computed,
+  inject,
   provideZonelessChangeDetection,
   signal,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Router, Routes, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { EventStream } from '../api/event-stream';
+import { EVENT_NAMES, EventStream } from '../api/event-stream';
 import {
   authInterceptor,
   errorInterceptor,
   loadingInterceptor,
 } from '../api/interceptors';
 import { Dashboard, MarketMeta, SnapshotUpdate } from '../api/models';
-import { DashboardStore, RANGE_DEBOUNCE_MS } from './dashboard.store';
+import { pageMemoryInterceptor } from '../routing/page-memory.interceptor';
+import { PAGE_MEMORY_TTL_MS, PageMemoryService } from '../routing/page-memory.service';
+import { DASHBOARD_PAGE_KEY, DASHBOARD_STALE_ON, DashboardStore, RANGE_DEBOUNCE_MS } from './dashboard.store';
 import { LiveValuesStore } from './live-values.store';
 
 /* NG35/NG36 — the reference store, and the tracer bullet's data path.
@@ -54,6 +61,17 @@ class FakeEventStream {
     const view = { name, interval: options.minIntervalMs, last: -Infinity, out: signal(0) };
     this.throttled.push(view);
     return view.out;
+  }
+
+  /** v249: what the degraded poller would bump (DashboardStore registers one). */
+  readonly interests: ((event: string) => boolean)[] = [];
+
+  pollInterest(accepts: (event: string) => boolean): () => void {
+    this.interests.push(accepts);
+    return () => {
+      const at = this.interests.indexOf(accepts);
+      if (at >= 0) this.interests.splice(at, 1);
+    };
   }
 
   /** Raise an event, the way a frame arriving on the real stream would. */
@@ -539,9 +557,9 @@ describe('DashboardStore', () => {
     const TO = '2026-10-21T22:00:00.000Z';
     const W1 = { from: '2026-09-03T04:00:00.000Z', to: '2026-10-19T04:00:00.000Z' };
     const W2 = { from: '2026-09-10T04:00:00.000Z', to: '2026-10-19T04:00:00.000Z' };
-    // The today-only fetch (mode=today, the Realised today card) is, since v217, only a fallback
-    // after a wider answer without a `today` block; its own describe below covers it. These
-    // helpers see the scoped requests only.
+    // Since v249 a wider answer never sends a today-only fetch (mode=today): its `today` block is
+    // today's figures. A 1D request still in flight when a wider preset is picked is the only
+    // mode=today request these helpers must ignore.
     const scoped = (req: { url: string; params: { get(k: string): string | null; has(k: string): boolean } }) =>
       req.url === '/api/v1/dashboard' && !(req.params.get('mode') === 'today' && !req.params.has('from') && lastIsWider());
     const lastIsWider = () => store.selection().kind === 'range' || store.preset() !== '1D';
@@ -735,9 +753,6 @@ describe('DashboardStore', () => {
       reqs.filter((r) => modeOf(r) !== 'today')
         .forEach((r) => r.flush({ ...RESPONSE, scope: { mode: 'range' }, realized: SCOPED, ...extra }));
     };
-    const flushToday = (reqs: ReturnType<typeof requests>, realized = TODAY) => {
-      reqs.filter((r) => modeOf(r) === 'today').forEach((r) => r.flush({ ...RESPONSE, realized }));
-    };
 
     beforeEach(() => {
       vi.useFakeTimers();
@@ -815,25 +830,14 @@ describe('DashboardStore', () => {
       expect(requests()).toHaveLength(0);
     });
 
-    it('falls back to the today request when the wider response has no block (older backend)', () => {
+    it('sends no today request when a wider answer has no block (v249: no fallback)', () => {
       const reqs = widenThenPush();
       expect(reqs.map(modeOf)).toEqual(['range']);
       flushScoped(reqs);
-      expect(store.todayLoading()).toBe(true);
-      const fallback = requests();
-      expect(fallback.map(modeOf)).toEqual(['today']);
-      flushToday(fallback, FRESH);
+      expect(requests()).toHaveLength(0);
       expect(store.todayLoading()).toBe(false);
-      expect(store.todayRealized()).toEqual(FRESH);
-      expect(store.realized()).toEqual(SCOPED);
-    });
-
-    it('keeps the previous today figures and stops loading when the fallback today fetch fails', () => {
-      flushScoped(widenThenPush());
-      requests().filter((r) => modeOf(r) === 'today')
-        .forEach((r) => r.flush('boom', { status: 500, statusText: 'Server Error' }));
-      expect(store.todayLoading()).toBe(false);
-      expect(store.todayRealized()).toEqual(TODAY);
+      expect(store.todayError()).toBeNull();
+      expect(store.todayRealized()).toEqual(TODAY);       // the previous figures stay
     });
 
     it('keeps the previous today figures, sending no fallback, when the wider request fails', () => {
@@ -946,61 +950,38 @@ describe('DashboardStore', () => {
       expect(store.data()).toBeNull();
     });
 
-    it('keeps the newest today answer when an older fallback lands after it', () => {
-      flushScoped(widenThenPush());                      // no block: fallback 1 goes out
-      const older = requests();
-      expect(older.map(modeOf)).toEqual(['today']);
-      events.raise('trades');
+    it('never lets an older 1D answer overwrite a newer block', () => {
       tick();
-      vi.advanceTimersByTime(300);
-      flushScoped(requests());                           // no block again: fallback 2
-      const newer = requests();
-      expect(newer.map(modeOf)).toEqual(['today']);
+      const [first] = requests();                        // the 1D load, left in flight
+      store.setPreset('1M');
       const newerFigures = { amount: 45, pct: 1.5, n: 4, wins: 3, losses: 1 };
-      flushToday(newer, newerFigures);
-      flushToday(older, FRESH);
+      flushScoped(requests(), block(newerFigures));      // the wider answer carries the block
+      expect(store.todayRealized()).toEqual(newerFigures);
+      first.flush({ ...RESPONSE, realized: TODAY });     // the older 1D answer lands last
       expect(store.todayRealized()).toEqual(newerFigures);
       expect(store.todayLoading()).toBe(false);
     });
 
-    it('never lets an older today fetch overwrite a newer block', () => {
-      flushScoped(widenThenPush());                      // no block: a fallback goes out, left in flight
-      const older = requests();
-      expect(older.map(modeOf)).toEqual(['today']);
-      events.raise('trades');
-      tick();
-      vi.advanceTimersByTime(300);
-      const newerFigures = { amount: 45, pct: 1.5, n: 4, wins: 3, losses: 1 };
-      flushScoped(requests(), block(newerFigures));      // the newer wider answer carries the block
-      expect(store.todayRealized()).toEqual(newerFigures);
-      flushToday(older, FRESH);                          // the older fetch answers last
-      expect(store.todayRealized()).toEqual(newerFigures);
-      expect(store.todayLoading()).toBe(false);
-    });
-
-    it('reports a failed today fetch instead of loading forever', () => {
+    it('reports a failed wider request as today failing while today is owed, never loading forever', () => {
       tick();
       const [first] = requests();
       store.setPreset('1M');                             // before any today answer: today owed
       fail(first);
-      flushScoped(requests());                           // no block: the fallback goes out now
-      const fallback = requests();
-      expect(fallback.map(modeOf)).toEqual(['today']);
-      fallback.forEach(fail);
+      requests().forEach(fail);                          // the 1M request fails too
       expect(store.todayLoading()).toBe(false);
       expect(store.todayError()).not.toBeNull();
       expect(store.todayLifecycle()).toEqual([]);
-      expect(store.realized()).toEqual(SCOPED);
+      expect(requests()).toHaveLength(0);                // and no today request follows
     });
 
-    it('clears the today error once a today answer lands', () => {
-      flushScoped(widenThenPush());
-      requests().filter((r) => modeOf(r) === 'today').forEach(fail);
+    it('clears the today error once a today block lands', () => {
+      const [scopedReq] = widenThenPush();
+      fail(scopedReq);                                   // a load owes today: its failure is today's
       expect(store.todayError()).not.toBeNull();
       events.raise('trades');
       tick();
       vi.advanceTimersByTime(300);
-      flushScoped(requests(), block(TODAY));             // a block clears it like a fetch would
+      flushScoped(requests(), block(TODAY));
       expect(store.todayError()).toBeNull();
       expect(store.todayLoading()).toBe(false);
       expect(requests()).toHaveLength(0);
@@ -1101,5 +1082,159 @@ describe('DashboardStore snapshots (v204)', () => {
     vi.advanceTimersByTime(300);
     tick();
     expect(backend.match(DASH_URL)).toHaveLength(1);
+  });
+});
+
+/** A stand-in for the Dashboard component: it reports each of its creations. */
+@Component({ template: '' })
+class DashboardPage {
+  readonly store = inject(DashboardStore);
+  constructor() { this.store.activate(inject(DestroyRef)); }
+}
+@Component({ template: '' })
+class ElsewherePage {}
+
+/** A fresh table per test: the router caches a route's injector on the route
+ *  object. */
+const visitRoutes = (): Routes => [
+  { path: 'dashboard', providers: [DashboardStore], component: DashboardPage },
+  { path: 'elsewhere', component: ElsewherePage },
+];
+
+describe('DashboardStore page memory (v249)', () => {
+  let backend: HttpTestingController;
+  let memory: PageMemoryService;
+  let harness: RouterTestingHarness;
+
+  beforeEach(async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter(visitRoutes()),
+        provideHttpClient(withInterceptors([loadingInterceptor, errorInterceptor, authInterceptor, pageMemoryInterceptor])),
+        provideHttpClientTesting(),
+        { provide: EventStream, useValue: new FakeEventStream() },
+        fakeLive().provider,
+      ],
+    });
+    backend = TestBed.inject(HttpTestingController);
+    memory = TestBed.inject(PageMemoryService);
+    harness = await RouterTestingHarness.create();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const tick = () => TestBed.inject(ApplicationRef).tick();
+  const go = async (url: string): Promise<void> => {
+    await TestBed.inject(Router).navigateByUrl(url);
+    harness.detectChanges();
+    tick();
+  };
+  /** Visit the Dashboard through the router. The route's injector, and so the
+   *  store, is created on the first visit and survives every later one. */
+  const open = async (): Promise<InstanceType<typeof DashboardStore>> => {
+    await go('/dashboard');
+    return (harness.routeDebugElement!.componentInstance as DashboardPage).store;
+  };
+  const leave = () => go('/elsewhere');
+  /** First visit, answered, then away. */
+  const visitAndLeave = async (): Promise<InstanceType<typeof DashboardStore>> => {
+    const store = await open();
+    scoped().flush(RESPONSE);
+    await leave();
+    return store;
+  };
+  const scoped = () => backend.expectOne((req) => req.url === '/api/v1/dashboard');
+
+  it('accepts exactly account, trades and market as invalidating', () => {
+    expect(DASHBOARD_PAGE_KEY).toBe('/dashboard');
+    expect(EVENT_NAMES.filter(DASHBOARD_STALE_ON)).toEqual(['trades', 'account', 'market']);
+  });
+
+  it('the first visit issues one request, not one per opener', async () => {
+    await open();
+    scoped().flush(RESPONSE);
+  });
+
+  it('a revisit inside 60 s shows the remembered dashboard at once, then refreshes it', async () => {
+    const first = await visitAndLeave();
+    const again = await open();
+    expect(again).toBe(first);
+    expect(again.balance()).toBe(10_000);
+    expect(memory.served()).toMatchObject({ key: DASHBOARD_PAGE_KEY, status: 'updating' });
+    scoped().flush({ ...RESPONSE, account_balance: 12_000 });
+    expect(again.balance()).toBe(12_000);
+    expect(memory.served()).toBeNull();
+  });
+
+  it.each(['account', 'trades', 'market'] as const)('a %s event while away makes the revisit a fresh load', async (event) => {
+    await visitAndLeave();
+    memory.markStale(event);
+    const again = await open();
+    expect(memory.served()).toBeNull();
+    scoped().flush({ ...RESPONSE, account_balance: 12_000 });
+    expect(again.balance()).toBe(12_000);
+  });
+
+  it('an unrelated event leaves the remembered dashboard usable', async () => {
+    await visitAndLeave();
+    memory.markStale('analytics');
+    await open();
+    expect(memory.served()).not.toBeNull();
+    scoped().flush(RESPONSE);
+  });
+
+  it('after 60 s the revisit loads fresh', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    await visitAndLeave();
+    vi.advanceTimersByTime(PAGE_MEMORY_TTL_MS);
+    await open();
+    expect(memory.served()).toBeNull();
+    scoped().flush(RESPONSE);
+  });
+
+  it('event refreshes stay outside page memory: the remembered body is the page open', async () => {
+    const store = await open();
+    scoped().flush(RESPONSE);
+    store.load();
+    scoped().flush({ ...RESPONSE, account_balance: 12_000 });
+    const entry = memory.hit(DASHBOARD_PAGE_KEY)!;
+    expect(memory.entryBody(entry, '/api/v1/dashboard?mode=today')).toMatchObject({ account_balance: 10_000 });
+  });
+
+  it('leaving before the first load lands keeps it running: it fills the surviving store', async () => {
+    const store = await open();
+    const pending = scoped();
+    await leave();
+    expect(pending.cancelled).toBe(false);
+    pending.flush(RESPONSE);
+    expect(store.balance()).toBe(10_000);
+    expect(memory.hit(DASHBOARD_PAGE_KEY)).not.toBeNull();
+  });
+
+  it('a revisit on a wider range loads that range fresh: only today is remembered', async () => {
+    const store = await visitAndLeave();
+    await open();
+    scoped().flush(RESPONSE);
+    store.setPreset('All');
+    scoped().flush(RESPONSE);
+    await leave();
+    await open();
+    expect(memory.served()).toBeNull();
+    const request = scoped();
+    expect(request.request.urlWithParams).toContain('mode=all');
+    request.flush(RESPONSE);
+  });
+
+  it('holds a degraded-poll interest only while a Dashboard is on screen (v249 § 5)', async () => {
+    const stream = TestBed.inject(EventStream) as unknown as FakeEventStream;
+    await open();
+    scoped().flush(RESPONSE);
+    expect(stream.interests).toHaveLength(1);
+    expect(EVENT_NAMES.filter(stream.interests[0])).toEqual(['trades', 'account', 'market']);
+    await leave();
+    expect(stream.interests).toHaveLength(0);
+    await open();
+    expect(stream.interests).toHaveLength(1); // the surviving store registers again, once
+    scoped().flush(RESPONSE);
   });
 });

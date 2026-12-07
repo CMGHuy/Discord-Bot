@@ -1,0 +1,27 @@
+:host { display: block; min-width: 0; }
+.as-of {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-6);
+  min-height: calc(var(--text-micro) * 1.5);
+  margin: var(--space-4) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-micro);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.as-of--failed { color: var(--warn); }
+/* A text button: the reserved line never grows; .sb-hit pads the target. */
+.retry {
+  --hit-min: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  line-height: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.retry:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }

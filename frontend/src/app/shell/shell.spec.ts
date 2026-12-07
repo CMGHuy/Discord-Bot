@@ -49,7 +49,7 @@ import { RegimeBanner, RegimeStore } from '../stores/regime.store';
 
 /** Same fake as `chart.store.spec.ts`/`connection.store.spec.ts` -- a counter
  *  per event name, bumped by name rather than replayed as an object, matching
- *  `EventStream.changes()`. `state`/`connect`/`lastSeq`/`raised` are here
+ *  `EventStream.changes()`. `state`/`connect`/`lastSeq`/`raised`/`reconnects`/`pollInterest` are here
  *  because the shell also wires `ConnectionStore` and `RouteRefreshService`,
  *  both real and calling straight through to this fake. */
 class FakeEventStream {
@@ -57,6 +57,12 @@ class FakeEventStream {
   private readonly raisedSubject = new Subject<string>();
   readonly raised = this.raisedSubject.asObservable();
   readonly lastSeq = signal<number | null>(null);
+  /** v249: RouteRefreshService hands these to page memory and the degraded poller. */
+  readonly reconnects = new Subject<void>();
+
+  pollInterest(): () => void {
+    return () => undefined;
+  }
 
   private counterFor(name: string): WritableSignal<number> {
     let counter = this.counters.get(name);

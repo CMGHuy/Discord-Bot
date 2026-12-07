@@ -1,7 +1,10 @@
 import { ChangeDetectionStrategy, Component, Directive, TemplateRef, computed, inject, input, signal, viewChild } from '@angular/core';
 
 import { ChartResponse, MarketStatus } from '../../api/models';
+import { PageLoader } from '../../routing/page-loader.service';
+import { PageMemoryService, ServedMark, ServedStatus } from '../../routing/page-memory.service';
 import { LiveValuesStore } from '../../stores/live-values.store';
+import { AsOfMark } from '../../ui/as-of-mark';
 import { Async, AsyncEmptyReason } from '../../ui/async';
 import { BarList, BarRow } from '../../ui/bar-list';
 import { Button, ButtonVariant } from '../../ui/button';
@@ -114,6 +117,36 @@ export class GallerySnapshotSession {
   }));
 }
 
+/** A page memory and loader local to one demo: the app's own are never touched. */
+@Directive({
+  selector: '[sbGalleryServedMark]',
+  providers: [
+    {
+      provide: PageMemoryService,
+      useFactory: () => {
+        const example = inject(GalleryServedMark);
+        return { served: example.served };
+      },
+    },
+    {
+      provide: PageLoader,
+      useFactory: () => {
+        const example = inject(GalleryServedMark);
+        return { retry: () => example.retried.set(true) };
+      },
+    },
+  ],
+})
+export class GalleryServedMark {
+  readonly sbGalleryServedMark = input.required<ServedStatus>();
+  readonly retried = signal(false);
+  readonly served = computed<ServedMark>(() => ({
+    key: '/ui',
+    fetchedAt: Date.parse(SNAPSHOT_DEMO_AT),
+    status: this.retried() ? 'updating' : this.sbGalleryServedMark(),
+  }));
+}
+
 /** Tickers the motion demo's Add row cycles through (v256 §1). */
 const DEMO_TICKERS = ['AMD', 'TSLA', 'META', 'AMZN', 'GOOG'] as const;
 
@@ -191,6 +224,8 @@ interface ContractRow {
     AgeHint,
     MarketValue,
     GallerySnapshotSession,
+    AsOfMark,
+    GalleryServedMark,
     PnlBasis,
     IncompleteNote,
     MarketRefresh,
@@ -706,6 +741,10 @@ interface ContractRow {
       </div>
       <sb-incomplete-note [missing]="2" />
       <sb-market-refresh [symbols]="['AAPL', 'MSFT']" />
+      <!-- v249: the "as of" line of a page served from page memory, in both states.
+           Retry on the failed one turns it back to updating. -->
+      <div sbGalleryServedMark="updating" data-demo="as-of-updating"><sb-as-of-mark /></div>
+      <div sbGalleryServedMark="failed" data-demo="as-of-failed"><sb-as-of-mark /></div>
       <sb-control-bar [activeCount]="2">
         <button filters sb-button variant="ghost" type="button">Open</button>
         <sb-select scope label="Range" placeholder="YTD" [options]="selectOptions" />

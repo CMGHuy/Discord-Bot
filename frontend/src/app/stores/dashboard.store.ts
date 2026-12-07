@@ -1,4 +1,4 @@
-import { computed, effect, inject, untracked } from '@angular/core';
+import { DestroyRef, computed, effect, inject, untracked } from '@angular/core';
 import {
   patchState,
   signalStore,
@@ -14,6 +14,8 @@ import { EventStream, MARKET_DATA_MIN_INTERVAL_MS } from '../api/event-stream';
 import { Observable, Subject, debounceTime, defer, finalize } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
+import { PageLoader } from '../routing/page-loader.service';
+import { StalePredicate } from '../routing/page-memory.service';
 import { routeRequest } from '../routing/route-request';
 import { LiveValuesStore } from './live-values.store';
 import { followSnapshot, snapshotMeta } from './snapshot-follow';
@@ -26,6 +28,15 @@ import {
   chartWindowFor,
   scopeToRequest,
 } from '../workspaces/dashboard/panels/equity-range.model';
+
+/** v249: the Dashboard's page-memory key. The route has no resolver (v201),
+ *  so the page is opened by the store, under the URL it lives at. */
+export const DASHBOARD_PAGE_KEY = '/dashboard';
+
+/** The events that invalidate a remembered Dashboard: the three counters the
+ *  onInit effect refetches on. */
+export const DASHBOARD_STALE_ON: StalePredicate = (event) =>
+  event === 'account' || event === 'trades' || event === 'market';
 
 interface DashboardSlice {
   data: Dashboard | null;
@@ -45,11 +56,11 @@ interface DashboardSlice {
   /** Today's realised block and lifecycle counts, kept beside the scoped
    *  response: the Realised today card and the Open positions tabs read
    *  today in every mode. Under 1D it is the scoped response itself; under
-   *  a wider scope it is that response's `today` block (v217), or a
-   *  today-only fetch's answer when the block is missing (older backend).
-   *  Null until one lands. */
+   *  a wider scope it is that response's `today` block (v217; v249 removed
+   *  the today-only fallback, the SPA never runs against a server without
+   *  the block). Null until one lands. */
   todayData: DashboardToday | null;
-  /** A today-only fetch is in flight (the scoped fetch is `loading`). */
+  /** A scoped request that owes today's figures is in flight. */
   todayLoading: boolean;
   /** The last today fetch failed and no newer one has answered. Kept beside
    *  `todayData` (which keeps the previous figures) so the panel can say
@@ -74,10 +85,6 @@ function sameWindow(selection: ScopeSelection, window: TimeWindow): boolean {
 function isPreset(selection: ScopeSelection, preset: ScopePreset): boolean {
   return selection.kind === 'preset' && selection.preset === preset;
 }
-
-/** Whether a wider answer without a `today` block (older backend) sends the
- *  today-only fetch: always on a load, only while nothing landed on a pick. */
-type TodayFallback = 'always' | 'when-empty';
 
 /** How one scoped request serves today's figures. */
 interface TodayRoad {
@@ -187,8 +194,8 @@ export const DashboardStore = signalStore(
     // open, however old" (see Trades' `today` filter), so a separate
     // "+ open" mode has nothing left to add. 'active' stays a valid value
     // the server accepts, for any link that still names it.
-    // v181: 'today' is now the 1D preset, 'all' the All preset. Every visit
-    // opens on 1D (Today); a wider preset or a Range lasts for that visit.
+    // v181: 'today' is now the 1D preset, 'all' the All preset. A reload opens
+    // on 1D (Today); the selection lasts with the route's surviving store.
     data: null, loading: false, error: null,
     selection: { kind: 'preset', preset: '1D' },
     stale: false, targetSeq: 0,
@@ -332,13 +339,14 @@ export const DashboardStore = signalStore(
     equityMeta: computed(() =>
       snapshotMeta(store.data()?.equity_30d?.market_meta, live.snapshot('analytics.snapshot')())),
   })),
-  withMethods((store, api = inject(ApiClient)) => {
+  withMethods((store, api = inject(ApiClient), pages = inject(PageLoader), destroyRef = inject(DestroyRef),
+    events = inject(EventStream)) => {
     let latestRequest = 0;
-    // Today's figures arrive by two roads -- a 1D scoped fetch and the
-    // today-only fetch -- stamped on one counter. Any today answer is
-    // today's, whatever the scope became meanwhile, so it lands unless a
-    // newer today answer already has; `todayLoading` clears only once the
-    // newest stamp has settled.
+    // Today's figures arrive by two roads -- a 1D scoped response and a
+    // wider response's `today` block -- stamped on one counter. Any today
+    // answer is today's, whatever the scope became meanwhile, so it lands
+    // unless a newer today answer already has; `todayLoading` clears only
+    // once the newest stamp has settled.
     let todayIssued = 0;
     let todayLanded = 0;
     const landToday = (stamp: number, data: DashboardToday): void => {
@@ -358,17 +366,6 @@ export const DashboardStore = signalStore(
     let rangeGeneration = 0;
     const ranges = new Subject<{ window: TimeWindow; generation: number }>();
 
-    /** Today's response alone: the fallback when a wider answer carries no
-     *  `today` block. A failure keeps the previous figures and says so. */
-    const loadToday = (): void => {
-      const stamp = ++todayIssued;
-      patchState(store, { todayLoading: true });
-      api.dashboard('today').subscribe({
-        next: (data) => landToday(stamp, data),
-        error: (error: ApiError) => failToday(stamp, error),
-      });
-    };
-
     /** Under 1D the scoped response is today's: stamped like a today fetch. */
     const dayRoad = (): TodayRoad => {
       const stamp = ++todayIssued;
@@ -383,11 +380,11 @@ export const DashboardStore = signalStore(
 
     /** v217 (v205 P3-a): a wider answer carries today's figures as its
      *  `today` block, so no second request goes out. The stamp is taken at
-     *  issue: a today fetch issued earlier never lands on top of the block.
-     *  Without a block (older backend) the today-only fetch follows, but
-     *  only where today was owed before v217 (see `TodayFallback`). */
-    const widerRoad = (fallback: TodayFallback): TodayRoad => {
-      const owed = fallback === 'always' || untracked(() => store.todayData()) === null;
+     *  issue: an older 1D answer never lands on top of the block. `always`:
+     *  a full load owes today (loading shown, a failure reported); a pick
+     *  owes it only while nothing has landed. */
+    const widerRoad = (always: boolean): TodayRoad => {
+      const owed = always || untracked(() => store.todayData()) === null;
       const stamp = ++todayIssued;
       if (owed) patchState(store, { todayLoading: true });
       const settle = (): void => {
@@ -396,7 +393,6 @@ export const DashboardStore = signalStore(
       return {
         next: (data) => {
           if (data.today !== undefined) landToday(stamp, data.today);
-          else if (owed) loadToday();
           else settle();
         },
         error: (error) => {
@@ -408,14 +404,14 @@ export const DashboardStore = signalStore(
     };
 
     // `defer`: the request number and the window are taken when a method
-    // subscribes. `untracked`: `load()` runs inside the onInit effect, and a
-    // tracked read would refetch on every selection change on top of the
-    // method's own refetch.
-    const resolveScoped = (fallback: TodayFallback): Observable<void> => defer(() => {
+    // subscribes. `untracked`: a load may subscribe inside the onInit effect,
+    // and a tracked read would refetch on every selection change on
+    // top of the method's own refetch.
+    const requestScoped = (always: boolean): Observable<void> => defer(() => {
       const request = ++latestRequest;
       const current = (): boolean => request === latestRequest;
       const { mode, window } = scopeToRequest(untracked(() => store.selection()), new Date());
-      const today = mode === 'today' ? dayRoad() : widerRoad(fallback);
+      const today = mode === 'today' ? dayRoad() : widerRoad(always);
       let settled = false;
       return routeRequest(api.dashboard(mode, window), {
         start: () => patchState(store, { loading: true }),
@@ -436,22 +432,53 @@ export const DashboardStore = signalStore(
       }));
     });
 
-    /** Public: a full load's rules (today owed). */
-    const resolve = (): Observable<void> => resolveScoped('always');
+    /** The scoped request under a full load's rules (today owed). */
+    const resolveScoped = (): Observable<void> => requestScoped(true);
 
-    const refetch = (fallback: TodayFallback): void => {
-      resolveScoped(fallback).subscribe({ error: () => undefined });
+    /** Public: a full load's rules (today owed). */
+    const resolve = (): Observable<void> => resolveScoped();
+
+    const refetch = (source: Observable<void>): void => {
+      source.subscribe({ error: () => undefined });
     };
 
-    /** First load and every event refresh. One request in every scope. */
-    const load = (): void => refetch('always');
+    /** A full load outside page memory: every event refresh. One request in
+     *  every scope. */
+    const load = (): void => refetch(resolveScoped());
+
+    /** v249: a load through page memory -- inside 60 s the remembered body
+     *  shows at once (with the "as of" mark) and is refreshed in the
+     *  background. Event refreshes stay on `load`. The route injector, and so
+     *  this store, outlives the visit: leaving the page cancels nothing. */
+    let opened = false;
+    const openPage = (): void => {
+      opened = true;
+      pages.open({ key: DASHBOARD_PAGE_KEY, staleOn: DASHBOARD_STALE_ON }, resolveScoped)
+        .pipe(takeUntilDestroyed(destroyRef))
+        .subscribe({ error: () => undefined });
+    };
+
+    /** v249: called by the Dashboard component on each creation. On the first
+     *  one the onInit effect has not run yet and opens the page itself; every
+     *  later one is a revisit of this surviving store. Page memory holds the
+     *  Today body only, so a revisit on a wider selection loads fresh. Each
+     *  creation also holds a degraded-poll interest until `owner` dies. */
+    const activate = (owner: DestroyRef): void => {
+      // v249 § 5: one degraded-poll interest per Dashboard on screen. The
+      // store outlives the component, so the component's DestroyRef releases it.
+      owner.onDestroy(events.pollInterest(DASHBOARD_STALE_ON));
+      if (!opened) return;
+      if (untracked(() => isPreset(store.selection(), '1D'))) openPage();
+      else load();
+    };
 
     const select = (selection: ScopeSelection): void => {
       patchState(store, { selection });
-      refetch('when-empty');
+      refetch(requestScoped(false));
     };
 
-    /** Never persisted: every visit opens on 1D (Today). */
+    /** Never persisted: a reload opens on 1D (Today). The selection does last
+     *  across navigation, with the route's surviving store. */
     const setPreset = (preset: ScopePreset): void => {
       rangeGeneration += 1;
       patchState(store, { targetSeq: store.targetSeq() + 1 });
@@ -469,6 +496,8 @@ export const DashboardStore = signalStore(
     return {
       resolve,
       load,
+      openPage,
+      activate,
       setPreset,
       /** Chart "Latest": back to Today -- the 1D window ending now. Moves the
        *  chart and returns every KPI figure to today's. */
@@ -503,10 +532,12 @@ export const DashboardStore = signalStore(
       // route level.
       //
       // The FIRST effect run is exempted from the debounce -- it IS the
-      // initial load (see the comment on `load()`'s call site below), and
+      // initial load (see `openPage()`'s call site below), and
       // there is nothing racing it yet to coalesce against; debouncing it
       // too would just add 300ms to the dashboard's first paint for no
       // benefit.
+      // v249: that first run is `openPage()`, which may answer from page memory;
+      // later visits come through `activate()`.
       const refresh = new Subject<void>();
       refresh.pipe(debounceTime(300), takeUntilDestroyed()).subscribe(() => store['load']());
       let first = true;
@@ -516,7 +547,9 @@ export const DashboardStore = signalStore(
         market();
         if (first) {
           first = false;
-          store['load']();
+          // v249: through page memory; untracked, because on a hit the replay
+          // lands the body synchronously inside this effect run.
+          untracked(() => store['openPage']());
         } else {
           refresh.next();
         }

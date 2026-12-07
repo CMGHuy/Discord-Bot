@@ -35,7 +35,7 @@ stored row is read once per request too, for the tag and ``serve`` alike.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 
 from flask import g, request
 
@@ -190,6 +190,29 @@ def etagged(route_key: str):
 def request_view_state() -> str:
     """``hit`` | ``miss`` | ``off``, or ``""`` when the request never called ``serve``."""
     return g.get(_G_STATE, "")
+
+
+def take_view_state() -> str:
+    """This request's view state so far, cleared: a route calling ``serve`` once per
+    block (v249 ``dims=``) reads each block's state on its own."""
+    return g.pop(_G_STATE, "")
+
+
+def combine_view_states(states: Iterable[str]) -> str:
+    """Set (and return) one request state from several ``serve`` calls (v249 ``dims=``).
+
+    ``hit`` only when every block was a hit, ``off`` only when every block was off;
+    any other mix -- a miss anywhere, or hits beside off blocks -- is ``miss``,
+    because part of the response was computed on this request while a view could
+    serve the rest. A block that never reached ``serve`` (``""``) says nothing;
+    none reached at all leaves the state ``""``."""
+    seen = {s for s in states if s}
+    combined = seen.pop() if len(seen) == 1 else ("miss" if seen else "")
+    if combined:
+        setattr(g, _G_STATE, combined)
+    else:
+        g.pop(_G_STATE, None)
+    return combined
 
 
 def _stored(spec: ViewSpec) -> dict | None:

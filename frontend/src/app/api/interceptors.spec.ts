@@ -1,4 +1,4 @@
-import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpClient, HttpContext, provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
   HttpTestingController,
   provideHttpClientTesting,
@@ -9,7 +9,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiClient } from './api-client';
 import { ApiError } from './api-error';
-import { authInterceptor, errorInterceptor, freshInterceptor, loadingInterceptor, routeRefreshInterceptor } from './interceptors';
+import { SKIP_ROUTE_REFRESH, authInterceptor, errorInterceptor, freshInterceptor, loadingInterceptor, routeRefreshInterceptor } from './interceptors';
+import { PageMemoryService } from '../routing/page-memory.service';
 import { provideRouter } from '@angular/router';
 import { CloseOpenResult } from './models';
 import { RouteRefreshService } from '../routing/route-refresh.service';
@@ -208,6 +209,26 @@ describe('http interceptors', () => {
     http.post('/api/v1/trades/x/close', {}).subscribe();
     backend.expectOne('/api/v1/trades/x/close').flush({});
     expect(requestMutationRefresh).toHaveBeenCalledOnce();
+  });
+
+  it('every successful write empties page memory, also one that skips the route refresh (v249)', () => {
+    const clear = vi.spyOn(TestBed.inject(PageMemoryService), 'clear');
+    http.post('/api/v1/market/refresh', {}).subscribe();
+    backend.expectOne('/api/v1/market/refresh').flush({}, { status: 202, statusText: 'Accepted' });
+    http.post('/api/v1/settings', {}, { context: new HttpContext().set(SKIP_ROUTE_REFRESH, true) }).subscribe();
+    backend.expectOne('/api/v1/settings').flush({});
+    http.delete('/api/v1/trades/x').subscribe();
+    backend.expectOne('/api/v1/trades/x').flush({});
+    expect(clear).toHaveBeenCalledTimes(3);
+  });
+
+  it('a failed write or any read leaves page memory alone (v249)', () => {
+    const clear = vi.spyOn(TestBed.inject(PageMemoryService), 'clear');
+    http.post('/api/v1/trades', {}).subscribe({ error: () => undefined });
+    backend.expectOne('/api/v1/trades').flush({ error: { code: 'invalid', message: 'no' } }, { status: 400, statusText: 'Bad Request' });
+    http.get('/api/v1/trades').subscribe();
+    backend.expectOne('/api/v1/trades').flush({});
+    expect(clear).not.toHaveBeenCalled();
   });
 
   it('never counts below zero', () => {

@@ -883,12 +883,16 @@ def test_today_block_is_absent_for_active_and_today(seed, logged_in, query):
 
 
 def test_today_block_is_present_and_shaped_for_all_and_range(seed, logged_in):
+    """v249 deleted the SPA's `mode=today` fallback: every `all` and `range`
+    answer must carry today's block, equal to `mode=today`'s own figures."""
     seed(**_parity_book())
+    today = logged_in.get("/api/v1/dashboard?mode=today").get_json()
     for body in (logged_in.get("/api/v1/dashboard?mode=all").get_json(),
                  _range(logged_in).get_json()):
         assert_shape(body["today"], {"realized": dict, "lifecycle": dict}, where="today")
         assert_shape(body["today"]["realized"], _REALIZED_SHAPE, where="today.realized")
         assert set(body["today"]["lifecycle"]) == set(body["lifecycle"])
+        assert body["today"] == {"realized": today["realized"], "lifecycle": today["lifecycle"]}
 
 
 def test_today_block_equals_mode_today_for_all(seed, logged_in):

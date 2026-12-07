@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 
 import { FreshRequestService } from '../api/fresh-request.service';
+import { PageMemoryService } from '../routing/page-memory.service';
 import { EmptyStateComponent } from './empty-state';
 import { Spinner } from './spinner';
 import { LoadBar } from './load-bar';
@@ -106,7 +107,7 @@ export function barWidth(col: number): string {
   selector: 'sb-async',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [EmptyStateComponent, LoadBar, Spinner],
-  host: { '[attr.aria-busy]': 'loading() || refreshing() ? "true" : null' },
+  host: { '[attr.aria-busy]': 'loading() || showRefreshing() ? "true" : null' },
   template: `
     <!-- One region per sb-async, and therefore one per fetch-backed surface.
          Per-CELL live regions on a push-driven UI announce continuously,
@@ -146,21 +147,21 @@ export function barWidth(col: number): string {
       <!-- v195 Phase 2: the one empty style, reason included. -->
       <sb-empty-state [title]="emptyTitle()" [hint]="emptyHint()" [reason]="emptyReason()" />
     } @else {
-      @if (refreshing() || stale()) {
-        <p class="refresh-chip" [class.stale]="stale()">
-          @if (refreshing()) {
+      @if (showRefreshing() || showStale()) {
+        <p class="refresh-chip" [class.stale]="showStale()">
+          @if (showRefreshing()) {
             <sb-spinner aria-hidden="true" label="Updating" />
           }
           <span class="refresh-text">{{ chipText() }}</span>
         </p>
       }
-      @if (stale()) {
+      @if (showStale()) {
         <div class="retry-bar" role="alert">
           <p class="retry-text">Refresh failed. Showing the last data.</p>
           <button class="retry" type="button" (click)="onRetry()">Retry</button>
         </div>
       }
-      <div class="content" [class.stale]="stale()">
+      <div class="content" [class.stale]="showStale()">
         <ng-content />
       </div>
     }
@@ -179,6 +180,15 @@ export class Async {
   readonly refreshing = input(false);
   readonly stale = input(false);
   readonly asOf = input<string | null>(null);
+
+  private readonly memory = inject(PageMemoryService);
+
+  /** v249: a page served from memory carries one cue, sb-as-of-mark (updating,
+   *  or refresh failed + its Retry). While the mark says so, this region's own
+   *  chip, spinner, aria-busy and retry bar stay quiet: one indicator, one
+   *  Retry, and the mark's Retry is the one that settles it. */
+  protected readonly showRefreshing = computed(() => this.refreshing() && this.memory.served()?.status !== 'updating');
+  protected readonly showStale = computed(() => this.stale() && this.memory.served()?.status !== 'failed');
 
   protected readonly chipText = computed(() => {
     const at = this.asOf();

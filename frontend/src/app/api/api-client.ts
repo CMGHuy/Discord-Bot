@@ -9,6 +9,7 @@ import {
   AdminUser,
   AnalyticsBenchmark,
   AnalyticsByDimension,
+  AnalyticsByDimensions,
   AnalyticsCalibration,
   AnalyticsEquityCurve,
   AnalyticsHeatGrid,
@@ -342,6 +343,12 @@ export class ApiClient {
     const params = scopeParams(scope, { dim });
     return this.http.get<AnalyticsByDimension>(
       `${this.base}/analytics/by-dimension`, { params });
+  }
+
+  /** v249 -- several dimensions in one request; one block per dimension. */
+  analyticsByDimensions(dims: readonly string[], scope?: Partial<BookScope> | null): Observable<AnalyticsByDimensions> {
+    const params = scopeParams(scope, { dims: dims.join(',') });
+    return this.http.get<AnalyticsByDimensions>(`${this.base}/analytics/by-dimension`, { params });
   }
 
   /** SR55 — the trailing-week digest and recurring lessons. */

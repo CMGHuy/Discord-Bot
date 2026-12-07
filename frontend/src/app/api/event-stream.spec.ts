@@ -2,7 +2,7 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { EVENT_NAMES, EventStream, POLL_INTERVAL_MS, SILENCE_LIMIT_MS } from './event-stream';
+import { EVENT_NAMES, EventName, EventStream, POLL_FAST_MS, POLL_FAST_WINDOW_MS, POLL_SLOW_MS, SILENCE_LIMIT_MS } from './event-stream';
 
 /* NG31 — the event stream.
  *
@@ -228,33 +228,116 @@ describe('EventStream', () => {
 
   /* -- the polling fallback -------------------------------------------- */
 
-  it('polls every five seconds once degraded', () => {
-    const trades = stream.changes('trades');
-    const source = FakeEventSource.latest();
-    source.fail();
-    source.fail();
-    source.fail();
-
-    vi.advanceTimersByTime(POLL_INTERVAL_MS);
-    expect(trades()).toBe(1);
-
-    vi.advanceTimersByTime(POLL_INTERVAL_MS);
-    expect(trades()).toBe(2);
+  it('names the back-off: 15 s for two minutes, then 60 s (v249)', () => {
+    expect([POLL_FAST_MS, POLL_SLOW_MS, POLL_FAST_WINDOW_MS]).toEqual([15_000, 60_000, 120_000]);
   });
 
-  it('polls every event type, so no workspace is left stale', () => {
-    const counters = EVENT_NAMES.map((name) => stream.changes(name));
+  it('polls every 15 s for the first two minutes of an outage, then every 60 s', () => {
+    stream.pollInterest(() => true);
+    const trades = stream.changes('trades');
+    degradeNow();
+    vi.advanceTimersByTime(POLL_FAST_MS - 1);
+    expect(trades()).toBe(0);
+    vi.advanceTimersByTime(1);
+    expect(trades()).toBe(1);
+    vi.advanceTimersByTime(POLL_FAST_WINDOW_MS - POLL_FAST_MS);
+    expect(trades()).toBe(8); // ticks at 15, 30, … 120 s
+    vi.advanceTimersByTime(POLL_SLOW_MS - 1);
+    expect(trades()).toBe(8);
+    vi.advanceTimersByTime(1);
+    expect(trades()).toBe(9);
+  });
+
+  it('bumps only the events some registered interest accepts', () => {
+    const counters = new Map(EVENT_NAMES.map((name) => [name, stream.changes(name)]));
+    const raised: EventName[] = [];
+    stream.raised.subscribe((name) => raised.push(name));
+    stream.pollInterest((event) => event === 'trades');
+    stream.pollInterest((event) => event === 'account');
+    degradeNow();
+    vi.advanceTimersByTime(POLL_FAST_MS);
+    for (const [name, counter] of counters) expect(counter()).toBe(name === 'trades' || name === 'account' ? 1 : 0);
+    expect(raised.sort()).toEqual(['account', 'trades']);
+  });
+
+  it('polls nothing once the last interest is dropped', () => {
+    const trades = stream.changes('trades');
+    const stop = stream.pollInterest((event) => event === 'trades');
+    degradeNow();
+    vi.advanceTimersByTime(POLL_FAST_MS);
+    expect(trades()).toBe(1);
+    stop();
+    vi.advanceTimersByTime(POLL_FAST_MS * 2);
+    expect(trades()).toBe(1);
+  });
+
+  it('keeps the outage clock across a route change', () => {
+    const risk = stream.changes('risk');
+    const stopTrades = stream.pollInterest((event) => event === 'trades');
+    degradeNow();
+    vi.advanceTimersByTime(100_000);
+    stopTrades();
+    stream.pollInterest((event) => event === 'risk');
+    vi.advanceTimersByTime(20_000);
+    expect(risk()).toBe(2); // the 105 s and 120 s ticks
+    vi.advanceTimersByTime(POLL_FAST_MS);
+    expect(risk()).toBe(2); // the next tick is at 180 s, not 135 s
+  });
+
+  it('keeps the outage clock when a recovery attempt fails again', () => {
+    stream.pollInterest(() => true);
+    const trades = stream.changes('trades');
+    degradeNow();
+    vi.advanceTimersByTime(30_000); // the recovery attempt opens a second source
+    degradeNow();
+    vi.advanceTimersByTime(POLL_FAST_WINDOW_MS - 30_000);
+    expect(trades()).toBe(8);
+    vi.advanceTimersByTime(POLL_FAST_MS);
+    expect(trades()).toBe(8);
+  });
+
+  it('clears the clock on recovery, so a second outage starts a fresh 15 s window', () => {
+    stream.pollInterest(() => true);
+    const trades = stream.changes('trades');
+    degradeNow();
+    vi.advanceTimersByTime(150_000);
+    FakeEventSource.latest().emit('resync');
+    expect(stream.state()).toBe('live');
+    const afterRecovery = trades();
+    vi.advanceTimersByTime(POLL_SLOW_MS);
+    expect(trades()).toBe(afterRecovery);
+    degradeNow();
+    vi.advanceTimersByTime(POLL_FAST_MS);
+    expect(trades()).toBe(afterRecovery + 1);
+    vi.advanceTimersByTime(POLL_FAST_MS);
+    expect(trades()).toBe(afterRecovery + 2);
+  });
+
+  it('clears the clock on disconnect, so the next connection starts a fresh 15 s window', () => {
+    stream.pollInterest(() => true);
+    const trades = stream.changes('trades');
+    degradeNow();
+    vi.advanceTimersByTime(POLL_FAST_WINDOW_MS + POLL_SLOW_MS);
+    stream.disconnect();
+    stream.connect();
+    degradeNow();
+    const before = trades();
+    vi.advanceTimersByTime(POLL_FAST_MS);
+    expect(trades()).toBe(before + 1);
+  });
+
+  it('emits reconnects once per resync frame, before its bumps (v249)', () => {
+    const order: string[] = [];
+    stream.reconnects.subscribe(() => order.push('reconnect'));
+    stream.raised.subscribe((name) => order.push(name));
     const source = FakeEventSource.latest();
-    source.fail();
-    source.fail();
-    source.fail();
-
-    vi.advanceTimersByTime(POLL_INTERVAL_MS);
-
-    // Subscribers never ask which mode they are in: degraded looks exactly
-    // like a resync arriving every five seconds, so there is no second code
-    // path in any store to keep correct.
-    expect(counters.every((c) => c() === 1)).toBe(true);
+    source.emit('resync');
+    expect(order[0]).toBe('reconnect');
+    expect(order).toHaveLength(1 + EVENT_NAMES.length);
+    source.emit('trades');
+    source.emit('ping');
+    source.emit('resync');
+    expect(order.filter((entry) => entry === 'reconnect')).toHaveLength(2);
   });
 
   it('retries the stream while degraded', () => {
@@ -272,6 +355,7 @@ describe('EventStream', () => {
   });
 
   it('stops polling when the stream comes back', () => {
+    stream.pollInterest(() => true);
     const trades = stream.changes('trades');
     const first = FakeEventSource.latest();
     first.fail();
@@ -281,16 +365,18 @@ describe('EventStream', () => {
     vi.advanceTimersByTime(30_000);
     FakeEventSource.latest().emit('resync');
     const afterRecovery = trades();
-
-    vi.advanceTimersByTime(POLL_INTERVAL_MS * 3);
-
+    // Read now: the wait below outlasts the silence limit, which replaces the stream.
     expect(stream.state()).toBe('live');
+
+    vi.advanceTimersByTime(POLL_SLOW_MS * 3);
+
     expect(trades()).toBe(afterRecovery); // no poll ticks on top of live events
   });
 
   /* -- a stream that dies without saying so ----------------------------- */
 
   it('degrades at once when the browser gives up on the connection', () => {
+    stream.pollInterest(() => true);
     // One onerror and nothing after it: counting to three would wait for
     // ever, and no store would hear another event until a reload.
     const trades = stream.changes('trades');
@@ -299,7 +385,7 @@ describe('EventStream', () => {
     source.refuse();
 
     expect(stream.state()).toBe('degraded');
-    vi.advanceTimersByTime(POLL_INTERVAL_MS);
+    vi.advanceTimersByTime(POLL_FAST_MS);
     expect(trades()).toBe(2);
     vi.advanceTimersByTime(30_000);
     expect(FakeEventSource.instances).toHaveLength(2);
@@ -426,12 +512,13 @@ describe('EventStream', () => {
     expect(stream.payload('scan')()).toBeNull();
   });
 
-  it('is cleared on degrade, and a 5 s poll tick never brings it back', () => {
+  it('is cleared on degrade, and a poll tick never brings it back', () => {
+    stream.pollInterest(() => true);
     const scan = stream.changes('scan');
     scanFrame(1);
     degradeNow();
     expect(stream.payload('scan')()).toBeNull();
-    vi.advanceTimersByTime(POLL_INTERVAL_MS * 2);
+    vi.advanceTimersByTime(POLL_FAST_MS * 2);
     expect(scan()).toBe(3); // the frame, then two poll ticks
     expect(stream.payload('scan')()).toBeNull();
   });
@@ -505,12 +592,13 @@ describe('EventStream', () => {
   });
 
   it('defers a pending fallback refresh while hidden until the tab returns', () => {
+    stream.pollInterest(() => true);
     const slow = stream.changes('scan', { minIntervalMs: 30_000 });
     const source = FakeEventSource.latest();
     source.fail();
     source.fail();
     source.fail();
-    vi.advanceTimersByTime(POLL_INTERVAL_MS * 2);
+    vi.advanceTimersByTime(POLL_FAST_MS * 2);
     expect(slow()).toBe(1);
 
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
@@ -523,6 +611,7 @@ describe('EventStream', () => {
   });
 
   it('does not poll while the document is hidden, and catches up once on return', () => {
+    stream.pollInterest(() => true);
     const source = FakeEventSource.latest();
     source.fail();
     source.fail();
@@ -530,15 +619,18 @@ describe('EventStream', () => {
     const trades = stream.changes('trades');
     const before = trades();
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
-    vi.advanceTimersByTime(POLL_INTERVAL_MS * 3);
+    vi.advanceTimersByTime(POLL_FAST_MS * 3);
     expect(trades()).toBe(before);
     hidden.mockReturnValue(false);
     document.dispatchEvent(new Event('visibilitychange'));
     expect(trades()).toBe(before + 1);
+    vi.advanceTimersByTime(POLL_FAST_MS); // the hidden ticks kept the chain going
+    expect(trades()).toBe(before + 2);
     hidden.mockRestore();
   });
 
   it('closes everything on disconnect', () => {
+    stream.pollInterest(() => true);
     const trades = stream.changes('trades');
     const source = FakeEventSource.latest();
     source.fail();
@@ -546,7 +638,7 @@ describe('EventStream', () => {
     source.fail();
 
     stream.disconnect();
-    vi.advanceTimersByTime(POLL_INTERVAL_MS * 3 + 60_000);
+    vi.advanceTimersByTime(POLL_SLOW_MS * 3);
 
     // A timer surviving teardown would keep refetching against a logged-out
     // session for as long as the tab is open.
