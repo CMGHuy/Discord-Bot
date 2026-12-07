@@ -666,3 +666,49 @@ defined; early closes known in `session.py`; short-lane requote and
 their own table, not `gate_rejections`; both funnel stage lists named; the
 chip lives in `sb-regime-banner`; flip notices set the simple channel
 explicitly; lifecycle `KINDS` pin tests named.
+
+### Pre-close-out panel, Plan A (2026-12-07)
+
+Parked at the final whole-branch review (not panel): API groups holds by (ticker, direction, strategy, horizon) while the gate/alert key by (ticker, direction, strategy), so a release on a different horizon shows as not issued in the Held back panel; dashboard intraday cards show an error state after one failed fetch under mode off; no recorded-scan ARMS byte-identical run of the base lane under off.
+
+Seats: quant-researcher (opus), quant-engineer, veteran-trader.
+
+quant-researcher:
+
+1. BLOCKING: readback prints WR/ExpR/sumR with no window or distinct-session count and the stamp carries no mode -- applied (the readback now prints first/last ET session and distinct sessions per row, plus a no-mode caveat).
+2. ADVISORY: the 'Alerts inside the gated window' line counts would_hold stamps, not the share of alerts issued after 10:30 ET whatever the trend (suggest share of stamps whose state is not OFF_HOURS/UNKNOWN) -- carried: to the Plan B/readback follow-up.
+3. ADVISORY: stamp records no mode and the report never splits by first_held_at (survivorship after a direction goes on) -- carried: caveat line added, the split needs a stamp change.
+4. ADVISORY: would_hold flag reflects only the scan where the item was issued, so 'would-hold vs rest' undercounts the affected group (holds table could classify trades) -- carried: needs the holds table join.
+5. ADVISORY: 'rest' mixes off-hours, UNKNOWN, NEUTRAL and trend-agreeing alerts, confounding time of issue with trading against the trend; fair comparison is gated-window alerts agreeing with the trend -- carried: readback redesign follow-up.
+6. ADVISORY: MIN_N=30 counts trades not sessions and no interval is printed (use sessions/weeks or week_cluster_bootstrap) -- carried: distinct sessions are now printed, the interval is a follow-up.
+7. ADVISORY: vendor agreement is bar-level, not chance-corrected; first 3 bars NEUTRAL by construction; add UP/DOWN-only agreement or Cohen's kappa and flip-time difference -- carried: Plan B evidence design.
+8. ADVISORY: period=60d gives ~41 sessions, ~32 after warm-up, not the spec's ~55; _passes has no minimum session count -- carried: follow-up on the agreement script.
+9. ADVISORY: report reads floor from the JSON (doc.get('floor') or AGREEMENT_FLOOR) and does not check computed_at or window coverage; use the code constant -- carried: follow-up on the agreement script.
+10. ADVISORY: INTRADAY_TREND_MODE/LONG/SHORT `on` has no code guard for a passing Plan B ledger row (discipline only) -- carried: partner to decide on a guard.
+11. ADVISORY: shadow outcomes from 2026-12 fall inside the shared 2026 holdout; Plan B's pre-registration must record these readbacks were seen -- carried: to Plan B.
+12. ADVISORY: Plan B Stage 3 uses VALIDATION 2024-2025 on the PIT v3 store, which the methodology treats as tainted -- carried: to Plan B, settle before its pre-registration freezes.
+
+quant-engineer (no BLOCKING):
+
+1. ADVISORY: spy_intraday memo can freeze a provisional just-closed bar and the write-once flip store keeps a flip confirmed on it (suggest short post-close grace or one forced refetch per bar) -- carried: follow-up hardening.
+2. ADVISORY: vendor-agreement JSON does not record its inputs (Yahoo range, store path/last bar, per-session shares, compared days) -- carried: follow-up on the agreement script.
+3. ADVISORY: _load_store reads 15min/SPY.csv directly, bypassing history_store's reader -- carried: follow-up.
+4. ADVISORY: adapter drops rows only where Close is NaN; NaN High/Low biases VWAP (drop rows with NaN in High, Low or Close) -- carried: follow-up.
+5. ADVISORY: fetch_spy_15m raises ValueError on a tz-aware clock though the docstring says never raises (caller catches) -- carried: docstring/behaviour alignment follow-up.
+6. ADVISORY: the base-lane live/replay parity test stubs the reader so end-to-end reader parity is a Plan B item -- carried: stated before close-out, Plan B item.
+7. ADVISORY: live fetch is 15 calendar days vs reader's 10 sessions; EMA seed effect tiny -- carried: negligible effect.
+
+veteran-trader (no red flag; all ADVISORY):
+
+1. shadow NEUTRAL notice appends the 'Held setups may be re-issued' sentence though shadow holds nothing -- carried: notice wording is spec-verbatim, a wording change is a follow-up decision.
+2. in shadow a long alert shows 'Intraday market: Down since 11:15 ET' with no hint it would have been held (suggest '(shadow: would have been held)') -- carried: follow-up.
+3. re-issue line shows first qualified price but not new entry/stop delta; first_stop stored but not shown -- carried: follow-up.
+4. a hold running into the close is released by the clock (OFF_HOURS passes), so the held line implies recovery -- carried: say 'released at the close' or keep hold across the close, follow-up.
+5. choppy line count freezes at 4 and says nothing about current hold state or shadow -- carried: follow-up.
+6. banner segment and phone pill show state but no shadow/on mode or side effect -- carried: follow-up.
+7. first two bars forced NEUTRAL and 2-bar confirmation mean earliest flip is the 10:30 ET close; surfaces should say 'no reading before 10:30 ET' -- carried: follow-up.
+8. OFF_HOURS/UNKNOWN stamps still add an 'Intraday market: Off hours/No data' alert line to most pre-open alerts (suppress) -- carried: follow-up.
+9. a hold revokes the confirmation so a never-reconfirming setup is never announced on Discord; check entry slippage on re-issues in the shadow readout -- carried: follow-up.
+10. 'Alerts already sent and your resting orders are unchanged' is on notices but not on the re-issue line/banner -- carried: follow-up.
+11. notices are ET only; partner works in Berlin (add Berlin time) -- carried: follow-up.
+12. Held back today 'Then' column cannot say whether an alert was actually sent (add an alert-sent flag) -- carried: follow-up.
