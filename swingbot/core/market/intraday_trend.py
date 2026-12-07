@@ -148,3 +148,96 @@ def bar_table(bars: pd.DataFrame) -> pd.DataFrame:
     out["bar_no"] = out.groupby(days).cumcount().astype("int64")
     out["raw"] = _raw_states(out)
     return out
+
+
+def _num(value) -> float | None:
+    return None if value is None or pd.isna(value) else float(value)
+
+
+def _bar_close(table: pd.DataFrame, i: int) -> datetime:
+    return (table.index[i] + INTERVAL).to_pydatetime()
+
+
+def _changes(raws: list[str]) -> list[tuple[int, str, str]]:
+    """Rule 7 over one session's raw states: (bar position, from, to) each time
+    a raw state has held CONFIRM_BARS consecutive bars and differs from the
+    confirmed state. The confirmed state starts the session NEUTRAL."""
+    confirmed, run_state, run, out = NEUTRAL, None, 0, []
+    for i, raw in enumerate(raws):
+        run = run + 1 if raw == run_state else 1
+        run_state = raw
+        if run >= CONFIRM_BARS and raw != confirmed:
+            out.append((i, confirmed, raw))
+            confirmed = raw
+    return out
+
+
+def _quiet(state: str, reason: str, table: pd.DataFrame | None = None) -> IntradayTrend:
+    last = None if table is None or table.empty else _bar_close(table, -1)
+    return IntradayTrend(state, None, last, None, None, None, None, reason)
+
+
+def _is_off_hours(now_et: datetime, session: SessionHours | None) -> bool:
+    return session is None or not session.open <= now_et < session.close
+
+
+def _stale(today: pd.DataFrame, now_et: datetime, session: SessionHours) -> bool:
+    """Rule 9. No bar for today is stale only once the opening window has passed."""
+    if today.empty:
+        return now_et >= session.open + OPENING_BARS * INTERVAL
+    return now_et - _bar_close(today, -1) > timedelta(minutes=STALE_MINUTES)
+
+
+def _confirmed(table: pd.DataFrame, today: pd.DataFrame) -> IntradayTrend:
+    changes = _changes(list(today["raw"]))
+    state, since = NEUTRAL, None
+    if changes:
+        i, _, state = changes[-1]
+        since = _bar_close(today, i)
+    last = table.iloc[-1]
+    current = today.iloc[-1] if len(today) else None
+    return IntradayTrend(
+        state=state, since=since, last_bar_close=_bar_close(table, -1),
+        vwap=None if current is None else _num(current["vwap"]),
+        ema_fast=float(last["ema_fast"]), ema_slow=float(last["ema_slow"]),
+        raw_state=None if current is None else str(current["raw"]), reason=None)
+
+
+def classify(bars_15m: pd.DataFrame | None, *, now_et: datetime,
+             session: SessionHours | None) -> IntradayTrend:
+    """The confirmed intraday trend at ``now_et`` (spec § 1). ``None`` bars --
+    the live adapter's failure value -- read as stale inside the session."""
+    _require_naive(getattr(bars_15m, "index", None), now_et)
+    if _is_off_hours(now_et, session):
+        return _quiet(OFF_HOURS, REASON_OFF_HOURS)
+    table = bar_table(usable_bars(bars_15m, now_et=now_et))
+    today = table[table["session"] == session.day]
+    if _stale(today, now_et, session):
+        return _quiet(UNKNOWN, REASON_STALE, table)
+    if len(table) < MIN_HISTORY_BARS:
+        return _quiet(UNKNOWN, REASON_SHORT_HISTORY, table)
+    return _confirmed(table, today)
+
+
+def _flip(today: pd.DataFrame, i: int, before: str, after: str) -> Flip:
+    row = today.iloc[i]
+    return Flip(at=_bar_close(today, i), from_state=before, to_state=after,
+                close=float(row["Close"]), vwap=_num(row["vwap"]),
+                ema_fast=float(row["ema_fast"]), ema_slow=float(row["ema_slow"]))
+
+
+def flips(bars_15m: pd.DataFrame, session: SessionHours) -> list[Flip]:
+    """Every confirmed change in ``session``, as ``classify`` would have seen
+    it at each bar close. Skips a change confirmed under short history or by
+    the bar closing at the session close (classify reads UNKNOWN / OFF_HOURS
+    there). The clock is the session close: a live caller passes
+    ``usable_bars(frame, now_et=now)`` so a still-forming bar never counts."""
+    table = bar_table(usable_bars(bars_15m, now_et=session.close))
+    today = table[table["session"] == session.day]
+    offset = len(table) - len(today)
+    out = []
+    for i, before, after in _changes(list(today["raw"])):
+        if offset + i + 1 < MIN_HISTORY_BARS or _bar_close(today, i) >= session.close:
+            continue
+        out.append(_flip(today, i, before, after))
+    return out
