@@ -156,12 +156,13 @@ def _keep_unless_held(scan_items: list, item, intraday, *, funnel, require_confi
 def _maybe_run_strategy_pass(*,tickers, fresh_data, spy_df, regimes, rs_cache, sector_of_ticker,
                              etf_symbol_of_sector, sector_etf_frames, trade_log, alerts,
                              require_confirmation, shock_state: str | None = None,
-                             regime_day=None) -> dict:
+                             regime_day=None, intraday=None) -> dict:
     """Run v93's opt-in path; manual checks are strictly shadow-only.
 
     The compression short's shadow evidence (compression_shadow.jsonl, scan-level reasons) accrues ONLY
     while STRATEGY_ALERTS_MODE is "shadow" or "live"; with the default "off" this returns before any of
-    it runs. V119-10's evidence gate therefore depends on the global mode being "shadow"."""
+    it runs. V119-10's evidence gate therefore depends on the global mode being "shadow".
+    `intraday` is the pass's v259 snapshot (None under off); the strategy pass gates with it (V259-14)."""
     mode = config.STRATEGY_ALERTS_MODE
     if mode == "off":
         return {"strategy_plans": 0, "strategy_opened": 0,
@@ -585,10 +586,27 @@ def _attach_item_plan(item, scenario, df, regimes, regime, shock_state=None,
         )
 
 
+def _gate_rebuilt(item, outcome, intraday, *, require_confirmation: bool, sector_of):
+    """v259: the rebuild replaced the stamped plan -- gate (and re-stamp) the rebuilt one.
+    A HOLD revokes the item and its dedup siblings; off or a drop returns the outcome."""
+    plan = getattr(item, "plan_v2", None)
+    if not outcome.kept or plan is None or intraday is None:
+        return outcome
+    sector = (sector_of or {}).get(item.result.ticker)
+    decision = intraday_scan.gate_plan(plan, intraday, sector=sector)
+    item.intraday_decision = decision
+    if decision.action != intraday_gate.HOLD:
+        return outcome
+    _revoke_hold(item, require_confirmation)
+    _revoke_cluster_siblings(item, require_confirmation)
+    return rebuild.RebuildOutcome(False, decision.reason, outcome.price)
+
+
 def _rebuild_item(item, price, *, fresh_data, regimes, regime, require_confirmation,
-                  shock_state=None, regime_day=None):
+                  shock_state=None, regime_day=None, intraday=None, sector_of=None):
     """v171 D5: rebuild `item` at `price` from the scan's own frame. A drop
-    revokes the confirmation, so it consumes no cooldown and no dedup."""
+    revokes the confirmation, so it consumes no cooldown and no dedup.
+    v259: a kept rebuild passes the intraday gate again (`_gate_rebuilt`)."""
     df = fresh_data.get(item.result.ticker)
     outcome = rebuild.rebuild_before_post(
         item, price,
@@ -599,7 +617,9 @@ def _rebuild_item(item, price, *, fresh_data, regimes, regime, require_confirmat
         item.plan_v2_rejected = outcome.reason
         _skip_rejected_plan(item, require_confirmation)
         _revoke_cluster_siblings(item, require_confirmation)
-    return outcome
+        return outcome
+    return _gate_rebuilt(item, outcome, intraday, require_confirmation=require_confirmation,
+                         sector_of=sector_of)
 
 
 def _revoke_cluster_siblings(item, require_confirmation: bool) -> None:
@@ -1146,7 +1166,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     for item in requote.iter_fresh(deduped, rebuild=functools.partial(
             _rebuild_item, fresh_data=fresh_data, regimes=regimes, regime=regime,
             require_confirmation=require_confirmation, shock_state=shock_state,
-            regime_day=regime_day)):
+            regime_day=regime_day, intraday=intraday, sector_of=sector_of_ticker)):
         if runstate.is_stop_requested():
             log.info("Alert building: stop requested -- ending early (%d/%d alert(s) built so far)",
                       len(alerts), len(deduped))
@@ -1493,7 +1513,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
         rs_cache=rs_cache, sector_of_ticker=sector_of_ticker,
         etf_symbol_of_sector=etf_symbol_of_sector, sector_etf_frames=sector_etf_frames,
         trade_log=trade_log, alerts=alerts, require_confirmation=require_confirmation,
-        shock_state=shock_state, regime_day=regime_day)
+        shock_state=shock_state, regime_day=regime_day, intraday=intraday)
 
     # Filled in only now that the alert-building loop (which is what actually
     # computes it) has finished -- lets callers explain gaps like "2

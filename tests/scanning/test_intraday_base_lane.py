@@ -138,3 +138,76 @@ def test_the_scan_reads_the_snapshot_once_and_keeps_through_the_helper():
         "funnel": "funnel", "require_confirmation": "require_confirmation",
         "sector_of": "sector_of_ticker"}
     assert not _calls(fns["_sync_run_scan"], "gate_plan")
+
+
+from swingbot.core.planning.rebuild import RebuildOutcome                         # noqa: E402
+from tests.scanning.test_shock_plans_byte_identical import PRICE, _attach_on_rebuild  # noqa: E402
+from tests.scanning.test_shock_state_stamp import _strategy, strategy_env  # noqa: E402,F401
+
+
+def _rebuild(item, **kwargs):
+    return scan_run._rebuild_item(item, PRICE, fresh_data={"AAPL": FRAME}, regimes=None,
+                                  regime=None, require_confirmation=True, **kwargs)
+
+
+def test_the_requote_under_off_is_byte_identical(long_env, store, holds, monkeypatch):
+    monkeypatch.setattr(intraday_scan, "gate_plan", lambda *a, **k: pytest.fail("gated under off"))
+    _attach_on_rebuild(monkeypatch, scan_run, lambda item: "rebuilt")
+    pre, off = _item(), _item()
+    assert _rebuild(pre).kept and _rebuild(off, intraday=None, sector_of=SECTOR).kept
+    assert _canon(off.plan_v2) == _canon(pre.plan_v2) and holds.rows == []
+    assert ig.STAMP_KEY not in off.plan_v2.entry_context
+
+
+def test_the_requote_restamps_the_rebuilt_plan_and_writes_one_row_per_pass(
+        long_env, store, holds, monkeypatch):
+    _attach_on_rebuild(monkeypatch, scan_run, lambda item: "rebuilt")
+    item, ctx = _attached(), _ictx(it.DOWN, "shadow")
+    _keep(item, ctx, ShortFunnel())
+    merged_plan = item.plan_v2
+    out = _rebuild(item, intraday=ctx, sector_of=SECTOR)
+    assert out.kept and item.plan_v2 is not merged_plan
+    assert item.plan_v2.entry_context[ig.STAMP_KEY]["would_hold"] is True
+    assert len(holds.rows) == 1                     # the requote's insert lost on held_at
+
+
+def test_a_requote_hold_revokes_the_item_and_its_siblings(long_env, store, holds, monkeypatch):
+    _attach_on_rebuild(monkeypatch, scan_run, lambda item: "rebuilt")
+    item, sib = _item(), _item("k2")
+    _confirm(store, item, sib)
+    item.cluster_siblings = [sib]
+    out = _rebuild(item, intraday=_ictx(it.DOWN, "on", long_on=True), sector_of=SECTOR)
+    assert (out.kept, out.reason, out.price) == (False, ig.REASON_DOWN, PRICE)
+    assert item.plan_v2_rejected is None and item.intraday_decision.action == ig.HOLD
+    assert store.confirmed_value("k") is None and store.confirmed_value("k2") is None
+
+
+def test_a_requote_pass_keeps_the_outcome(long_env, store, holds, monkeypatch):
+    _attach_on_rebuild(monkeypatch, scan_run, lambda item: "rebuilt")
+    item = _item()
+    out = _rebuild(item, intraday=_ictx(it.NEUTRAL, "on", long_on=True), sector_of=SECTOR)
+    assert out.kept and out.reason is None and item.intraday_decision.action == ig.PASS
+
+
+def test_a_dropped_rebuild_is_never_gated(long_env, store, holds, monkeypatch):
+    monkeypatch.setattr(intraday_scan, "gate_plan", lambda *a, **k: pytest.fail("gated a drop"))
+    monkeypatch.setattr(scan_run.rebuild, "rebuild_before_post",
+                        lambda item, price, **k: RebuildOutcome(False, "rebuild:no_scenario", price))
+    out = _rebuild(_item(), intraday=_ictx(it.DOWN, "on", long_on=True))
+    assert (out.kept, out.reason) == (False, "rebuild:no_scenario")
+
+
+def test_the_scan_threads_the_snapshot_into_the_requote_and_the_strategy_pass():
+    fn = _functions(scan_run)["_sync_run_scan"]
+    seen = {}
+    for node in _calls(fn, "partial") + _calls(fn, "_maybe_run_strategy_pass"):
+        name = getattr(node.func, "attr", None) or getattr(node.func, "id", None)
+        keywords = {k.arg: ast.unparse(k.value) for k in node.keywords}
+        seen[name] = (keywords.get("intraday"), keywords.get("sector_of"))
+    assert seen == {"partial": ("intraday", "sector_of_ticker"),
+                    "_maybe_run_strategy_pass": ("intraday", None)}
+
+
+def test_the_strategy_pass_runner_accepts_the_snapshot(strategy_env):
+    _strategy(intraday=None)
+    _strategy(intraday=_ictx())
