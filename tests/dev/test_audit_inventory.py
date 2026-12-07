@@ -114,3 +114,50 @@ def test_cli_runs_as_a_script():
                           cwd=REPO, timeout=60)
     assert proc.returncode == 0, proc.stderr
     assert b"inventory" in proc.stdout
+
+
+CATEGORIES = ("lookahead:", "parity:", "cache:", "pit:", "seed:", "measured-empty:")
+
+
+def _committed() -> dict:
+    return json.loads(inventory.INVENTORY_FILE.read_text(encoding="utf-8"))
+
+
+def _key_exists(key: str) -> bool:
+    path = key.split("::")[0]
+    return (REPO / path).is_file() or any(REPO.glob(path + "*.py"))
+
+
+def test_committed_inventory_has_the_payload_shape():
+    data = _committed()
+    assert set(data) == {"generated", "marker_count", "tests"}
+    assert data["marker_count"] > 0
+    assert all(isinstance(v, str) and v for v in data["tests"].values())
+    assert "tests/backtesting/test_week_bootstrap_pin.py::test_the_paired_draws_are_pinned_bit_for_bit" \
+        in data["tests"]
+
+
+def test_every_inventoried_guard_still_exists():
+    """Done when: a protected test is never deleted, only renamed through [renamed].
+    tests/hooks/ and tests/dev/ are skipped here (protected in code; parsing them all is slow)."""
+    saved = {k: v for k, v in _committed()["tests"].items()
+             if not k.startswith(protect.PROTECTED_PREFIXES)}
+    keep = protect.load_keep()
+    paths = sorted({nid.split("::")[0] for nid in [*saved, *keep.renamed.values()]})
+    records = [r for p in paths if (REPO / p).is_file() for r in shapes.records_for_file(REPO / p)]
+    assert inventory.missing(saved, records, keep) == []
+
+
+def test_every_protected_reason_names_a_category():
+    reasons = list(protect.load_keep().protected.values())
+    assert reasons
+    assert [r for r in reasons if not r.startswith(CATEGORIES)] == []
+
+
+def test_the_protected_seed_covers_every_category():
+    reasons = list(protect.load_keep().protected.values())
+    assert [c for c in CATEGORIES if not any(r.startswith(c) for r in reasons)] == []
+
+
+def test_every_protected_key_names_an_existing_file():
+    assert [k for k in protect.load_keep().protected if not _key_exists(k)] == []
