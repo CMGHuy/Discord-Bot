@@ -30,8 +30,9 @@ def event(kind="market_shock", **over):
                       occurred_at=AT, payload=payload(**over))
 
 
+def test_kinds_list_every_queue_kind_in_order():
     assert lifecycle_events.KINDS == ("trade_closed", "plan_transition", "market_shock",
-                                      "bear_regime")   # v239 appends bear_regime
+                                      "bear_regime", "intraday_trend")   # v259 appends intraday_trend
 
 
 def test_a_valid_shock_event_is_deliverable_and_needs_no_ticker():

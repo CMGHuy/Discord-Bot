@@ -1,14 +1,19 @@
 """Immutable lifecycle rendering snapshots; no database or network access."""
+import math
 from copy import deepcopy
 from datetime import date, datetime
 from uuid import NAMESPACE_URL, uuid5
 
 from swingbot.core.market.shock import LABELS, SHOCK
 
-#: v210/v239: the v197 queue's event kinds; market_shock and bear_regime are status
-#: notices, not lifecycle events.
-KINDS = ("trade_closed", "plan_transition", "market_shock", "bear_regime")
+#: v210/v239/v259: the v197 queue's event kinds; market_shock, bear_regime and
+#: intraday_trend are status notices, not lifecycle events.
+KINDS = ("trade_closed", "plan_transition", "market_shock", "bear_regime", "intraday_trend")
 REGIME_NOTICE_KINDS = ("transition", "pullback")
+#: Restated from core/market/intraday_trend (confirmed states only) and
+#: core/scanning/intraday_gate so this module imports neither.
+INTRADAY_STATES = ("UP", "DOWN", "NEUTRAL")
+INTRADAY_MODES = ("shadow", "on")
 
 
 def _identity(transition_id, kind):
@@ -118,9 +123,36 @@ def _validate_regime_payload(payload):
     _validate_regime_lists(payload)
 
 
+def _validate_intraday_flip(payload):
+    states = (payload.get("from_state"), payload.get("to_state"))
+    if any(state not in INTRADAY_STATES for state in states):
+        raise ValueError("invalid_intraday_state")
+    if states[0] == states[1]:
+        raise ValueError("intraday_notice_without_flip")
+    if payload.get("mode") not in INTRADAY_MODES:
+        raise ValueError("invalid_intraday_mode")
+
+
+def _validate_intraday_payload(payload):
+    """v259: an intraday trend flip notice (intraday_notices.payload)."""
+    _validate_intraday_flip(payload)
+    count = payload.get("count")
+    if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+        raise ValueError("invalid_intraday_count")
+    if not isinstance(payload.get("choppy"), bool):
+        raise ValueError("invalid_choppy_flag")
+    spy = payload.get("spy_close")
+    if isinstance(spy, bool) or not isinstance(spy, (int, float)) or not math.isfinite(spy):
+        raise ValueError("invalid_spy_close")
+    _aware(payload.get("occurred_at"))
+    _aware(payload.get("flipped_at"))
+    _iso_day(payload.get("session_date"))
+
+
 #: Status notices carry their own payload shape (no ticker, no lifecycle fields).
 _STATUS_VALIDATORS = {"market_shock": _validate_shock_payload,
-                      "bear_regime": _validate_regime_payload}
+                      "bear_regime": _validate_regime_payload,
+                      "intraday_trend": _validate_intraday_payload}
 
 
 def validate_event(event: dict) -> None:
