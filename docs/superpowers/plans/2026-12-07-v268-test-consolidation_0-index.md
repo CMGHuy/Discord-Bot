@@ -283,7 +283,7 @@ V268-5 | part: 2 | code: +scripts/dev/testaudit/footprint.py, +tests/dev/test_au
 V268-6 | part: 2 | code: scripts/dev/testrun.py::build_args, scripts/dev/testrun.py::run, scripts/dev/testrun.py::suite_paths, scripts/dev/suites.py::paths_for, scripts/dev/test_audit.py, +scripts/dev/testaudit/collect.py, +tests/dev/test_audit_collect.py | spec: 1. Audit tool (read-only); 4. Rollout | needs: V268-3, V268-2
 V268-7 | part: 2 | code: scripts/dev/testaudit/shapes.py, scripts/dev/testaudit/footprint.py, +scripts/dev/testaudit/buckets.py, +tests/dev/test_audit_buckets.py | spec: 1. Audit tool (read-only); 2. Merge rules per bucket | needs: V268-2, V268-5
 V268-8 | part: 2 | code: scripts/dev/testaudit/buckets.py, tests/backtesting/test_preregistration_ledger_file.py::_closed_table_tags, docs/claude/backtest-methodology.md, +scripts/dev/testaudit/retired.py, +tests/dev/test_audit_retired.py | spec: 1. Audit tool (read-only); 2. Merge rules per bucket | needs: V268-7
-V268-9 | part: 2 | code: scripts/dev/testaudit/protect.py, scripts/dev/testaudit/buckets.py, scripts/dev/testaudit/retired.py, scripts/dev/test_audit.py, +scripts/dev/testaudit/report.py, +tests/dev/test_audit_report.py | spec: 1. Audit tool (read-only); 4. Rollout | needs: V268-6, V268-7, V268-8
+V268-9 | part: 2b | code: scripts/dev/testaudit/protect.py, scripts/dev/testaudit/buckets.py, scripts/dev/testaudit/retired.py, scripts/dev/test_audit.py, +scripts/dev/testaudit/report.py, +tests/dev/test_audit_report.py | spec: 1. Audit tool (read-only); 4. Rollout | needs: V268-6, V268-7, V268-8
 V268-10 | part: 3 | code: scripts/dev/testaudit/footprint.py, +scripts/dev/testaudit/gate.py, +tests/dev/test_audit_gate.py | spec: 1. Audit tool (read-only); 3. Safety gate (every batch = one commit) | needs: V268-5
 V268-11 | part: 3 | code: scripts/dev/testaudit/collect.py, scripts/dev/testaudit/gate.py, scripts/dev/test_audit.py, +scripts/dev/testaudit/gate_run.py, +tests/dev/test_audit_gate_cli.py | spec: 1. Audit tool (read-only); 3. Safety gate (every batch = one commit) | needs: V268-6, V268-9, V268-10
 V268-12 | part: 3 | code: scripts/dev/testaudit/footprint.py, scripts/dev/testaudit/collect.py, scripts/dev/test_audit.py, +scripts/dev/testaudit/mutate.py, +tests/dev/test_audit_mutate.py | spec: 1. Audit tool (read-only); 3. Safety gate (every batch = one commit) | needs: V268-5, V268-6, V268-11
@@ -332,7 +332,8 @@ V268-50 | part: 10 | code: scripts/dev/test_audit.py, scripts/dev/testaudit/gate
 | Part | File | Tasks | Scope |
 |---|---|---|---|
 | 1 | `2026-12-07-v268-test-consolidation_1-audit-foundations.md` | V268-1..V268-4 | dependency, marker, `testaudit` package, protect + keep list, AST records, inventory + CLI, protected seed and tagging |
-| 2 | `2026-12-07-v268-test-consolidation_2-audit-analysis.md` | V268-5..V268-9 | coverage footprints, suite collection with checkpoint and skips, the six buckets, analysis and report |
+| 2 | `2026-12-07-v268-test-consolidation_2-audit-analysis.md` | V268-5..V268-8 | coverage footprints, suite collection with checkpoint and skips, the six buckets, analysis |
+| 2b | `2026-12-07-v268-test-consolidation_2b-audit-report.md` | V268-9 | the report (split off: part 2 reached the line cap) |
 | 3 | `2026-12-07-v268-test-consolidation_3-gate-mutate-baseline.md` | V268-10..V268-13 | gate logic and runner, mutation spot-check, Phase 0 run and baseline |
 | 4 | `2026-12-07-v268-test-consolidation_4-retire-and-contracts.md` | V268-14..V268-16 | RETIRED-DEAD sweep, witness protocol, `tests/_contracts/` package |
 | 5 | `2026-12-07-v268-test-consolidation_5-backtesting-planning.md` | V268-17..V268-24 | Phase 2 batches for the backtesting and planning groups, one task per bucket |
