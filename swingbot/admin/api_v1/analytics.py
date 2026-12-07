@@ -240,6 +240,7 @@ def _scoped_once(scope: BookScope) -> Callable[[], list[dict]]:
                 box.append((True, view_bodies.scoped_closed(scope)))
             except Exception as exc:  # noqa: BLE001 -- re-raised now and for every later block
                 box.append((False, exc))
+                raise
         ok, value = box[0]
         if not ok:
             raise value
