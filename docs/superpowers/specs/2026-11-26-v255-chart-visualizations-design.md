@@ -310,3 +310,12 @@ From the plan brief's code check:
 - **Value flash under reduced motion:** keep v253's colour-only flash app-wide; this spec's "no flash" wording is corrected (§4, Tests).
 - **Fee basis (resolves §2.2's open question):** `r_realized` is `metrics.r_multiple`, which carries no fee handling in this tree, so the basis label reads gross of fees, not net (no v243 fee model exists yet).
 - **Plan cut (2026-11-30):** §4's draw-in ships with plan v257 (V257-0); plan v255 holds 20 tasks without it.
+
+## Results
+
+### V255-1 — dependency markers and fee basis (2026-12-07)
+
+- v252 `componentCss` (ui/testing/component-css.ts): present.
+- v253 `REDUCED_MOTION_QUERY` (ui/motion/motion.service.ts) and the reduced-motion block in `_motion.scss`: present.
+- v254 `finePointer` (ui/breakpoints.ts), `viewportStub` (ui/testing/viewport-stub.ts), V254-16 trade drawer as split content: present.
+- Fee basis: `git grep -n -i "fee" swingbot/core/analytics/metrics.py` → no hit. `r_realized` = `metrics.r_multiple`, no fee handling; the overview basis label stays `realised, before tax; gross of fees`.
