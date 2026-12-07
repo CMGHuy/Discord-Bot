@@ -198,9 +198,9 @@ dependency may run together; every sequential edge names its reason.
   `tests/suites.toml` and `scripts/dev/complexity_baseline.json` (file): the
   second to commit rebases on the first.
 - **Phase 3 (frontend) starts after Phase 2 is merged** (partner order:
-  backend first). V268-41 → V268-42 (same lib file). V268-43 (gate, package.json)
-  is independent of V268-41/V268-42: parallel pair {V268-41, V268-43}.
-  V268-44 (RETIRED-DEAD batch) needs V268-42 and V268-43. V268-45, V268-46,
+  backend first). V268-41 → V268-42 → V268-42b (same lib and test files). V268-43 (gate, package.json)
+  is independent of V268-41/V268-42/V268-42b: parallel pair {V268-41, V268-43}.
+  V268-44 (RETIRED-DEAD batch) needs V268-42b and V268-43. V268-45, V268-46,
   V268-47 (PARAM per area) need V268-44 and touch disjoint directories:
   parallel pairs {V268-45, V268-46}, then V268-47. V268-48 (CONTRACT) needs
   V268-45..V268-47 (bucket order).
@@ -270,7 +270,8 @@ controller dispatches the groups in report order (see Parallelisation).
 | V268-40 | Small suites: PARAM + CONTRACT (`config`, `infra`, `rollback`, `refresher`, `analysis-cache`, `live-api`, `dev-setup`); `V268-40b` holds DUP/SUBSUMED + fixtures | 7c | sonnet | M test files under `tests/test_*.py`, `tests/infra/`, `tests/rollback/`, `tests/refresher/`, `tests/admin_market/`, `tests/analysis_cache/`, `tests/live_api/` (`dev-setup` is wholly protected: expect no candidate), M `keep` | - |
 | V268-40b | Small suites: DUP/SUBSUMED + fixtures (split from V268-40) | 7c | sonnet | M test files of the small suites, M `tests/admin_market/`/`tests/analysis_cache/`/`tests/live_api/` `conftest.py` (append), C `tests/{infra,rollback,refresher}/conftest.py`, M `keep` | - |
 | V268-41 | Frontend audit lib: spec records, shape hash, PARAM, CONTRACT | 8 | sonnet | C `frontend/scripts/test-audit-lib.mjs`, C `frontend/scripts/test-audit-lib.test.mjs` | `specRecords(file: string, source: string) -> Array<{file, title, describePath: string[], line, shape}>`; `shapeHash(node: ts.Node) -> string`; `findParam(records) -> Candidate[]`; `findContract(records) -> Candidate[]`; `Candidate = {bucket, file, ids: string[], removable, detail}`; `parseKeepToml(text: string) -> {protected, keep, renamed}` (string-to-string maps) |
-| V268-42 | Frontend RETIRED-DEAD and the `test-audit.mjs` CLI | 8 | sonnet | M `frontend/scripts/test-audit-lib.mjs`, M `frontend/scripts/test-audit-lib.test.mjs`, C `frontend/scripts/test-audit.mjs` | `exportedNames(file: string) -> Set<string>`; `findDead(records, imports, resolveExports) -> Candidate[]`; CLI `node frontend/scripts/test-audit.mjs` writes `.test-audit/frontend-analysis.json` and `.test-audit/frontend-report.md` (repo root), keep list from `tests/.audit-keep.toml` |
+| V268-42 | Frontend RETIRED-DEAD, keep matching and the report renderer; `V268-42b` holds the CLI | 8 | sonnet | M `frontend/scripts/test-audit-lib.mjs`, M `frontend/scripts/test-audit-lib.test.mjs` | `exportedNames(file: string, io?) -> Set<string> \| null`; `findDead(records, imports, resolveExports) -> Candidate[]`; `applyKeep(candidates, keep)`; `renderReport({specFiles, tests, candidates}) -> string` |
+| V268-42b | The frontend `test-audit.mjs` CLI (split from V268-42) | 8 | sonnet | C `frontend/scripts/test-audit.mjs`, M `frontend/scripts/test-audit-lib.test.mjs` | CLI `node frontend/scripts/test-audit.mjs [--repo <dir>]` writes `.test-audit/frontend-analysis.json` and `.test-audit/frontend-report.md` (repo root), keep list from `tests/.audit-keep.toml` |
 | V268-43 | Frontend gate: `@vitest/coverage-v8`, coverage snapshot and compare | 8 | sonnet | M `frontend/package.json`, M `frontend/package-lock.json`, C `frontend/scripts/test-audit-gate-lib.mjs`, C `frontend/scripts/test-audit-gate.mjs`, C `frontend/scripts/test-audit-gate-lib.test.mjs` | `lostLines(before: object, after: object, files: string[]) -> Record<string, number[]>` (istanbul `coverage-final.json` shape, covered statements' lines); CLI `node frontend/scripts/test-audit-gate.mjs snapshot --out <file>` and `compare --before <file> --files <src...>` (exit 1 on a lost line) |
 | V268-44 | Frontend batch: RETIRED-DEAD | 9 | sonnet | M/D `frontend/**/*.spec.ts` listed under RETIRED-DEAD, M `keep` | - |
 | V268-45 | Frontend batch: PARAM in `frontend/src/app/ui/` | 9 | sonnet | M `frontend/src/app/ui/**/*.spec.ts`, M `keep` | - |
@@ -331,9 +332,10 @@ V268-39b | part: 7b | code: scripts/dev/testaudit/mutate.py, scripts/dev/test_au
 V268-40 | part: 7c | code: tests/_contracts/__init__.py, scripts/dev/testaudit/mutate.py, scripts/dev/test_audit.py, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit); 4. Rollout | needs: V268-15, V268-16
 V268-40b | part: 7c | code: scripts/dev/testaudit/mutate.py, scripts/dev/test_audit.py, tests/conftest.py, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit) | needs: V268-40
 V268-41 | part: 8 | code: frontend/scripts/layout-audit-lib.test.mjs, frontend/scripts/layout-audit-lib.mjs, frontend/package.json, +frontend/scripts/test-audit-lib.mjs, +frontend/scripts/test-audit-lib.test.mjs | spec: 1. Audit tool (read-only); 2. Merge rules per bucket | needs: -
-V268-42 | part: 8 | code: frontend/scripts/test-audit-lib.mjs, frontend/scripts/test-audit-lib.test.mjs, tests/.audit-keep.toml, +frontend/scripts/test-audit.mjs | spec: 1. Audit tool (read-only) | needs: V268-41
+V268-42 | part: 8 | code: frontend/scripts/test-audit-lib.mjs, frontend/scripts/test-audit-lib.test.mjs, tests/.audit-keep.toml | spec: 1. Audit tool (read-only) | needs: V268-41
+V268-42b | part: 8 | code: frontend/scripts/test-audit-lib.mjs, frontend/scripts/test-audit-lib.test.mjs, tests/.audit-keep.toml, +frontend/scripts/test-audit.mjs | spec: 1. Audit tool (read-only) | needs: V268-42
 V268-43 | part: 8 | code: frontend/package.json, frontend/vitest.config.ts, frontend/angular.json, frontend/scripts/ng-test.mjs, +frontend/scripts/test-audit-gate-lib.mjs, +frontend/scripts/test-audit-gate.mjs, +frontend/scripts/test-audit-gate-lib.test.mjs | spec: 1. Audit tool (read-only); 3. Safety gate (every batch = one commit) | needs: -
-V268-44 | part: 9 | code: frontend/scripts/test-audit.mjs, frontend/scripts/test-audit-gate.mjs, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit); 4. Rollout | needs: V268-42, V268-43
+V268-44 | part: 9 | code: frontend/scripts/test-audit.mjs, frontend/scripts/test-audit-gate.mjs, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit); 4. Rollout | needs: V268-42b, V268-43
 V268-45 | part: 9 | code: frontend/scripts/test-audit.mjs, frontend/scripts/test-audit-gate.mjs, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit) | needs: V268-44
 V268-46 | part: 9 | code: frontend/scripts/test-audit.mjs, frontend/scripts/test-audit-gate.mjs, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit) | needs: V268-44
 V268-47 | part: 9 | code: frontend/scripts/test-audit.mjs, frontend/scripts/test-audit-gate.mjs, tests/.audit-keep.toml | spec: 2. Merge rules per bucket; 3. Safety gate (every batch = one commit) | needs: V268-44
@@ -359,7 +361,7 @@ V268-50 | part: 10 | code: scripts/dev/test_audit.py, scripts/dev/testaudit/gate
 | 7 | `2026-12-07-v268-test-consolidation_7-analytics-and-rest.md` | V268-33..V268-36b | Phase 2 batches for analytics (two tasks), scripts and discord; each all-bucket row split into `<id>` (PARAM + CONTRACT) and `<id>b` (DUP/SUBSUMED + fixtures); its header's rules bind parts 7b and 7c |
 | 7b | `2026-12-07-v268-test-consolidation_7b-market-storage-strategy.md` | V268-37..V268-39b | Phase 2 batches for the market, storage and strategy groups (split off: part 7 would pass the line cap) |
 | 7c | `2026-12-07-v268-test-consolidation_7c-small-suites.md` | V268-40, V268-40b | Phase 2 batches for the small suites (split off: part 7b would pass the line cap) |
-| 8 | `2026-12-07-v268-test-consolidation_8-frontend-tool.md` | V268-41..V268-43 | Node audit mirror (PARAM, CONTRACT, RETIRED-DEAD), CLI, coverage gate |
+| 8 | `2026-12-07-v268-test-consolidation_8-frontend-tool.md` | V268-41..V268-43 (with V268-42b) | Node audit mirror (PARAM, CONTRACT, RETIRED-DEAD), CLI (V268-42b, split from V268-42 at the 20 KB cap), coverage gate |
 | 9 | `2026-12-07-v268-test-consolidation_9-frontend-batches.md` | V268-44..V268-48 | frontend RETIRED-DEAD, PARAM per area, CONTRACT helpers |
 | 10 | `2026-12-07-v268-test-consolidation_10-docs-done.md` | V268-49, V268-50 | testing-cost.md section + AGENTS.md mirror, done-when checks and before/after results |
 
@@ -374,7 +376,7 @@ V268-50 | part: 10 | code: scripts/dev/test_audit.py, scripts/dev/testaudit/gate
 | §1 `gate` (prior lines/arcs, union of suites, pinned seed, CI env, skip rise) | V268-10, V268-11 |
 | §1 `mutate` (footprint mutants, fixed operators, ≥3, counting rule, overlay) | V268-12, V268-12b |
 | §1 keep list | V268-1, every batch task |
-| §1 frontend mirror (PARAM, CONTRACT, RETIRED-DEAD; whole-run coverage gate) | V268-41, V268-42, V268-43 |
+| §1 frontend mirror (PARAM, CONTRACT, RETIRED-DEAD; whole-run coverage gate) | V268-41, V268-42, V268-42b, V268-43 |
 | §2 PARAM / CONTRACT / DUP / SUBSUMED / fixtures, provenance | V268-16..V268-40, V268-45..V268-48 |
 | §2 RETIRED-DEAD | V268-14, V268-44 |
 | §2 RETIRED-WITNESS witness protocol | V268-15 |
