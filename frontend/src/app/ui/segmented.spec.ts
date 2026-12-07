@@ -183,6 +183,17 @@ describe('Segmented sliding pill (v256 §1)', () => {
     expect(pill().style.visibility).toBe('hidden');
   });
 
+  it('jumps, never slides in from the left, when a selection returns after none', async () => {
+    (el().querySelectorAll('button')[2] as HTMLButtonElement).click();
+    await settle();
+    fixture.componentInstance.value.set('expired');
+    await settle();
+    (el().querySelectorAll('button')[1] as HTMLButtonElement).click();
+    await settle();
+    expect(pill().style.transform).toBe('translateX(90px) scaleX(90)');
+    expect(pill().classList).not.toContain('ready');
+  });
+
   it('stacks the pill under the labels and keeps the selected text colour only', () => {
     const css = componentCss('app/ui/segmented.ts');
     expect(ruleBody(css, '.segment-indicator')).toBe('top: 0; bottom: 0; z-index: 0; background: var(--accent-soft);');

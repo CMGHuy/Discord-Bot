@@ -658,6 +658,16 @@ describe('sb-tab-bar sliding indicator (v256 §1)', () => {
     expect(indicators(f)[0].style.transform).toBe('translateX(124px) scaleX(120)');
   });
 
+  it('jumps, never slides in from the left, when a tab is chosen after none', async () => {
+    const f = await mount('overview');
+    await choose(f, 'edge');
+    await choose(f, 'nowhere');
+    await choose(f, 'execution');
+    const [bar] = indicators(f);
+    expect(bar.style.transform).toBe('translateX(208px) scaleX(100)');
+    expect(bar.classList).not.toContain('ready');
+  });
+
   it('stays hidden while there is nothing to measure', async () => {
     tabWidth = 0;
     const f = await mount('overview');

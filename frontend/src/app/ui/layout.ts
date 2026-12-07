@@ -262,7 +262,7 @@ export class TabBar {
   /** The first box jumps into place; any later measure slides (.ready, styles/_motion.scss). */
   private placeIndicator(active: HTMLElement | null): void {
     const box = measureIndicator(active);
-    if (box && this.indicator()) this.indicatorReady.set(true);
+    this.indicatorReady.set(box !== null && this.indicator() !== null);
     this.indicator.set(box);
   }
 

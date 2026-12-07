@@ -64,7 +64,7 @@ export class Segmented {
 
   private placeIndicator(track: HTMLElement): void {
     const box = measureIndicator(track.querySelector<HTMLElement>('.segment.current'));
-    if (box && this.indicator()) this.indicatorReady.set(true);
+    this.indicatorReady.set(box !== null && this.indicator() !== null);
     this.indicator.set(box);
   }
 
