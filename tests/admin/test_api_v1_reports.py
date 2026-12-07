@@ -6,6 +6,7 @@ passes through untouched, and a loader that raises is a real fault (the
 writers are atomic, so a present-but-unparseable file cannot be a race).
 """
 import ast
+import logging
 import pathlib
 
 import pytest
@@ -82,7 +83,26 @@ def test_a_loader_that_raises_is_a_500_never_a_silent_not_run(
     assert resp.status_code == 500
     error = resp.get_json()["error"]
     assert error["code"] == "report_unreadable"
-    assert "Expecting value" in error["message"]
+    assert error["message"] == "The report could not be read."
+    body = resp.get_data(as_text=True)
+    assert "Expecting value" not in body and "ValueError" not in body
+
+
+@pytest.mark.parametrize("url, loader", _REPORTS)
+def test_a_failing_report_is_logged_with_its_traceback(logged_in, reports, monkeypatch, caplog, url, loader):
+    def boom():
+        raise OSError("permission denied: data/report.json")
+
+    monkeypatch.setattr(reports, loader, boom)
+    caplog.set_level(logging.ERROR, logger="swingbot.admin.api_v1.reports")
+    assert logged_in.get(url).status_code == 500
+    records = [r for r in caplog.records if r.name == "swingbot.admin.api_v1.reports"]
+    assert len(records) == 1
+    record = records[0]
+    assert record.levelno == logging.ERROR
+    assert "ops.admin.reports.unreadable" in record.getMessage()
+    assert record.exc_info is not None and record.exc_info[0] is OSError
+    assert "permission denied: data/report.json" in caplog.text and "Traceback" in caplog.text
 
 
 def test_one_report_failing_does_not_affect_the_other(logged_in, reports, monkeypatch):
