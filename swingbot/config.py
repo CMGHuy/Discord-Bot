@@ -1294,8 +1294,8 @@ FIELDS: list[Field] = [
     Field("STRUCTURE_CACHE_MAX", "STRUCTURE_CACHE_MAX", "Universe & Scanning",
           "Analysis cache entries",
           type="number", default="320", min=0, max=20000, step=10,
-          help="v245. Most entries the analysis cache keeps (LRU; two per ticker). Sized so the "
-               "worst case stays under 150 MB; watch rss_mb in scan telemetry."),
+          help="v245. Most entries the analysis cache keeps (LRU; three per ticker, so 320 holds "
+               "106). Raise it before the watchlist outgrows that; watch rss_mb in scan telemetry."),
     Field("SCAN_CACHE_MAX_AGE_HOURS", "SCAN_CACHE_MAX_AGE_HOURS", "Universe & Scanning",
           "Scan cache max age (hours)",
           type="number", default="6", min=1, max=48, step=1,
