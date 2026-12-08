@@ -135,6 +135,12 @@ sb-panel {
   position: relative;
   height: 70px;
 }
+/* v255 -- sb-chart-card is absolute too; clip it so it never widens a phone page. */
+.chart-card-demo {
+  position: relative;
+  height: 120px;
+  overflow: hidden;
+}
 /* v179 §3.3 -- the stat-tile grid every page uses. */
 .stat-grid {
   display: grid;

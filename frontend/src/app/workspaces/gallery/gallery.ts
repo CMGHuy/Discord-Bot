@@ -10,7 +10,10 @@ import { BarList, BarRow } from '../../ui/bar-list';
 import { Button, ButtonVariant } from '../../ui/button';
 import { ChartContainer } from '../../ui/chart-container';
 import { TimeSeries, TimeSeriesPoint } from '../../ui/chart/time-series';
+import { ChartCard, ChartInfoStrip } from '../../ui/chart/chart-info';
 import { ChartLayer } from '../../ui/chart/chart-prefs';
+import { CrosshairFields } from '../../ui/chart/crosshair-info';
+import { RRuler, RulerGeometry } from '../../ui/chart/r-ruler';
 import { CHART_RANGES, ChartToolbar } from '../../ui/chart/chart-toolbar';
 import { TradeChart } from '../../ui/chart/trade-chart';
 import { ChartTooltip, HoverState } from '../../ui/chart-tooltip';
@@ -198,6 +201,9 @@ interface ContractRow {
     Button,
     ChartContainer,
     ChartToolbar,
+    ChartInfoStrip,
+    ChartCard,
+    RRuler,
     Checkbox,
     Switch,
     ChartTooltip,
@@ -785,6 +791,13 @@ interface ContractRow {
         <sb-trade-chart [data]="chartComparisonTradeData" [chartKey]="'gallery'" />
       </sb-chart-container>
     </sb-panel>
+    <sb-panel heading="Chart info strip, crosshair card and R ruler">
+      <sb-chart-info-strip [fields]="demoCrosshair" planStrip="E 100.00 0R · SL 96.00 −1R · TP1 108.00 +2R · TP2 112.00 +3R" />
+      <div class="chart-card-demo">
+        <sb-chart-card [fields]="demoCrosshair" [x]="0" [y]="60" />
+      </div>
+      <sb-r-ruler [geometry]="demoRuler" />
+    </sb-panel>
 
     <!-- -- v94 analytics workspace primitives ----------------------------------- -->
     <sb-section-head [heading]="'Analytics primitives (v94)'" [level]="2" />
@@ -1117,6 +1130,17 @@ interface ContractRow {
 export class Gallery {
   protected readonly galleryLayers: readonly ChartLayer[] = ['plan', 'rsi'];
   protected readonly galleryRanges = CHART_RANGES;
+  protected readonly demoCrosshair: CrosshairFields = {
+    date: 'Wed 11 Nov 2026', holdDay: 8, holdTotal: 12,
+    open: 103, high: 105.5, low: 102.25, close: 104.8, rFromEntry: 1.2, toTargetPct: 3.1,
+  };
+  protected readonly demoRuler: RulerGeometry = {
+    ticks: [
+      { r: -1, pct: 0, label: '−1R' }, { r: 0, pct: 25, label: '0R' },
+      { r: 2, pct: 75, label: '+2R' }, { r: 3, pct: 100, label: '+3R' },
+    ],
+    dot: { pct: 55, r: 1.2, overflow: null, label: '+1.2R' },
+  };
   protected readonly splitIds = signal<readonly string[]>(['AAPL', 'PLTR']);
   protected readonly splitSelection = new SelectionModel(this.splitIds);
   protected readonly splitShare = signal(SPLIT_DEFAULT);
