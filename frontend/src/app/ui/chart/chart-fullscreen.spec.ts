@@ -111,6 +111,16 @@ describe('ChartFullscreen (v255 §4, Handoff 12)', () => {
     expect(detail.querySelector('.row')).toBe(row);
   });
 
+  it('follows a close the browser made itself and steps back over its entry once', () => {
+    const { fixture, sheet, content, set } = mount();
+    set(true);
+    sheet().close();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.open()).toBe(false);
+    expect(content()).toBeNull();
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+
   it('ignores popstate while closed, and a Forward step onto its own entry', () => {
     const { fixture, sheet, set, pop } = mount();
     pop(null);
