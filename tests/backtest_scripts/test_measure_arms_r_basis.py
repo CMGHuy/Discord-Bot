@@ -57,6 +57,7 @@ def test_produce_books_both_arms_on_the_basis_and_stamps_it(monkeypatch, basis):
     assert blob["provenance"]["r_basis"] == basis
 
 
+@pytest.mark.invariant
 def test_produce_without_a_basis_is_todays_call_and_stamp(monkeypatch):
     seen = _recording(monkeypatch)
     blob = _produce()

@@ -48,6 +48,7 @@ def test_preregistered_constants():
     assert not strategies & (set(SHORT_STRATEGIES) | {"Fibonacci Continuation"})
 
 
+@pytest.mark.invariant
 def test_d_cells_are_todays_live_bullish_masks():
     cells = set(mv.d_cells())
     assert ("VWAP", "4w") in cells and ("VWAP", "2w") not in cells

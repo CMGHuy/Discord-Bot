@@ -30,6 +30,7 @@ def _attach(scenario):
     return item
 
 
+@pytest.mark.invariant
 def test_knobs_off_issue_todays_clamped_plan():
     item = _attach(_scenario(96.5, 108.0))
     assert item.plan_v2.stop_loss == pytest.approx(98.25)
@@ -67,6 +68,7 @@ def test_arm_d_drop_is_recorded_with_its_own_reason(monkeypatch, direction, stop
     assert item.plan_v2_rejected == "stop_beyond_confluence_ceiling"
 
 
+@pytest.mark.invariant
 def test_arm_d_within_its_ceiling_keeps_todays_plan(monkeypatch):
     monkeypatch.setattr(config, "CONFLUENCE_STOP_DROP_PCT", 4.0)
     assert _attach(_scenario(96.5, 108.0)).plan_v2.stop_loss == pytest.approx(98.25)

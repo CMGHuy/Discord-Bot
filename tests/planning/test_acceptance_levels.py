@@ -147,6 +147,7 @@ def test_bearish_confluence_mirror(monkeypatch):
     assert plan.acceptance_close_below == pytest.approx(101.0 + 0.25 * atr)
 
 
+@pytest.mark.invariant
 def test_not_eligible_clamped_plan_keeps_todays_stop_and_no_exit(monkeypatch):
     _flags(monkeypatch)
     plan = _confluence("bullish", 100.0, 96.0, 104.0)        # 4% level -> clamped

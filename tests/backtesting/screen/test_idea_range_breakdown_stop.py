@@ -47,6 +47,7 @@ def test_the_level_is_support_on_every_bar():
     assert idea.levels(df).iloc[T] == 99.0
 
 
+@pytest.mark.invariant
 def test_the_order_is_placed_from_bars_before_t():
     df = breakdown_frame()
     wild = df.copy()

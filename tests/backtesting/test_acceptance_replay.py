@@ -61,6 +61,7 @@ def test_close_through_exits_with_the_acceptance_reason_and_buffer_defers_it():
     assert buffered["r_multiple"] == pytest.approx(-0.65)
 
 
+@pytest.mark.invariant
 def test_not_eligible_plan_keeps_todays_exit_in_every_cell():
     # Level 97 is 3% from entry: beyond the 2% cap, so the clamp moved the stop.
     df = make_ohlcv([100.0, (99.5, 99.8, 98.0, 98.4)])
@@ -126,6 +127,7 @@ def test_replay_refuses_to_run_with_the_flag_on(monkeypatch):
         replay_entries("Z", "AAPL", make_ohlcv([100.0] * 5), ("4w",))
 
 
+@pytest.mark.invariant
 @pytest.mark.slow
 def test_confluence_replay_baseline_is_todays_exit():
     df = _structured_df()

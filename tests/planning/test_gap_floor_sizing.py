@@ -22,6 +22,7 @@ def _cfg(mode="risk_pct", **over):
     return cfg
 
 
+@pytest.mark.invariant
 def test_no_floor_is_todays_dict_exactly():
     out = compute_position_size(100.0, 98.0, _cfg())
     assert out == {"shares": 50.0, "risk_amount": 100.0, "position_value": 5000.0, "capped": False,

@@ -48,6 +48,7 @@ def test_analyze_reads_stats_with_leg_expansion_off():
         assert isinstance(kwargs["expand"], ast.Constant) and kwargs["expand"].value is False
 
 
+@pytest.mark.invariant
 def test_confidence_expectancy_factor_is_unchanged_by_leg_expansion(tmp_path):
     """End of the same wire: the number analyze hands `score_confidence` for
     a scaled-out position is the pre-v79 blended one."""

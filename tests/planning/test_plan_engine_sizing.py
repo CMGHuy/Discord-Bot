@@ -166,6 +166,7 @@ def test_fibonacci_targets_only_fibonacci_levels(df, atr_series):
     assert any(abs(tp - c) < 1e-6 for c in candidates) or tp == pytest.approx(cap)
 
 
+@pytest.mark.invariant
 def test_fib_candidates_1_0_extension_flag(df, atr_series, monkeypatch):
     """The 1.0 extension fills the gap between swing_high and the 1.272
     extension. Flag off = byte-identical to today; flag on = exactly two

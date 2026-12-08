@@ -93,6 +93,7 @@ def test_a_short_without_a_usable_p99_sizes_on_the_stop(tlog):
     assert record["gap_sizing"] == stamp
 
 
+@pytest.mark.invariant
 def test_a_long_record_carries_no_gap_key_and_todays_shares(tlog):
     long_plan = _plan(plan_id="l1", ticker="AAPL", direction="bullish", trigger_price=100.0,
                       stop_loss=95.0)

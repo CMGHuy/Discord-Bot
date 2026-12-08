@@ -128,6 +128,7 @@ def test_short_with_the_gap_rule_is_cut():
     assert (out["shares"], out["risk_amount"], out["gap_risk_amount"], out["gap_sized"]) == (33.33, 66.67, 100.0, True)
 
 
+@pytest.mark.invariant
 def test_short_with_rule_stop_is_todays_sizing_byte_for_byte():
     plain = account.compute_position_size(100.0, 102.0)
     out = gs.size_for(100.0, 102.0, direction="bearish", gap_sizing={**STAMP, "rule": "stop"})

@@ -10,6 +10,7 @@ from swingbot.core.backtesting.instrument.contract import (V2_LIQUIDITY_FLOOR, C
                                                            LiquidityFloor, resolve)
 
 
+@pytest.mark.invariant
 def test_v1_is_todays_behaviour_and_keeps_its_own_plan_path():
     spec = resolve("v1")
     assert spec.version == "v1"
@@ -80,6 +81,7 @@ def test_versions_lists_every_resolvable_instrument():
     assert all(resolve(v).version == v for v in contract.VERSIONS)
 
 
+@pytest.mark.invariant
 def test_v1_window_fields_are_todays_literal_windows():
     """Partner decision 4: v1's TRAIN/VALIDATION live in the contract, unchanged."""
     spec = resolve("v1")
@@ -188,6 +190,7 @@ def test_v3_is_v2_except_store_and_window():
     assert (v3.train_window, v3.validation_window) == (None, None)
 
 
+@pytest.mark.invariant
 def test_v1_and_v2_keep_todays_store_selection():
     assert resolve("v1").store is None
     assert resolve("v2").store is None

@@ -45,6 +45,7 @@ def test_today_band_floor_is_the_v115_clamp_target():
 
 # --- floor off / no ATR: today's plan, nothing new on it ---------------------------
 
+@pytest.mark.invariant
 def test_floor_off_builds_todays_clamped_plan_even_with_an_atr():
     plan = _build(_scenario("bullish", 96.5, 108.0, 4.0), _params(k=0.0))
     assert plan.stop_loss == pytest.approx(98.25)
@@ -52,6 +53,7 @@ def test_floor_off_builds_todays_clamped_plan_even_with_an_atr():
     assert "stop_moved_by" not in plan_to_dict(plan)
 
 
+@pytest.mark.invariant
 def test_floor_on_without_an_atr_builds_todays_plan():
     plan = _build(_scenario("bullish", 96.5, 108.0, None), _params(k=1.0))
     assert plan.stop_loss == pytest.approx(98.25)
@@ -129,6 +131,7 @@ def test_arm_k_today_stop(entry, level, is_bull, expected):
     assert builders.arm_k_today_stop(entry, level, is_bull) == pytest.approx(expected)
 
 
+@pytest.mark.invariant
 def test_arm_k_keeps_todays_tp1_against_the_band_stop():
     # a 2.4, k 0.75 -> lo 1.8: stop 98.2. Today's TP1 against 1.75: 104 (2.29R); 2.22R vs 1.8.
     plan = _build(_scenario("bullish", 99.0, 104.0, 2.4), _params(k=0.75, mode="keep"))
@@ -138,6 +141,7 @@ def test_arm_k_keeps_todays_tp1_against_the_band_stop():
     assert plan.stop_ceiling_pct == pytest.approx(2.05)
 
 
+@pytest.mark.invariant
 def test_arm_k_keeps_todays_tp1_bearish_mirror():
     plan = _build(_scenario("bearish", 101.0, 96.0, 2.4), _params(k=0.75, mode="keep"))
     assert plan.stop_loss == pytest.approx(101.8)

@@ -4,6 +4,7 @@ from swingbot.core.scanning.confidence import (
 )
 
 
+@pytest.mark.invariant
 def test_levels_table_has_five_contiguous_bands():
     """v32 Task 9: Level 6 ("Elite") was conditional on TRAIN clearing
     n>=100, point estimate >=90%, Wilson lower bound >=80% and above Level

@@ -69,6 +69,7 @@ def test_real_instrument_bullish_and_bearish_mirror():
         assert gates.pullback_dryup_rejects(df, direction, 0.90) is False
 
 
+@pytest.mark.invariant
 def test_predicate_uses_only_bars_in_the_callers_cutoff():
     prefix = pullback_frame(0.6 * IMPULSE_VOLUME)
     future = prefix.iloc[[-1]].copy()

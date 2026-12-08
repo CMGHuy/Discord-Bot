@@ -85,6 +85,7 @@ def test_build_alerts_rebuilds_and_posts_only_kept_items(monkeypatch, lane):
     assert [t for t, _ in lane] == ["AAA"] and lane[0][1] is not None
 
 
+@pytest.mark.invariant
 def test_build_alerts_flag_off_is_todays_loop(monkeypatch, lane):
     monkeypatch.setattr(config, "PLAN_REBUILD_ENABLED", False)
     monkeypatch.setattr(requote_mod, "_default_quote_fn",

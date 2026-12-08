@@ -93,6 +93,7 @@ def test_long_without_a_usable_p99_sizes_on_the_stop_and_says_n_a():
     assert gs.size_for(100.0, 98.0, direction="bullish", gap_sizing=stamp) == {**plain, **NO_GAP}
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("stamp", [None, {"rule": "gap_p99", "up_gap_p99_pct": 4.0, "n_up_gaps": 120},
                                    {**LONG_STAMP, "rule": "stop"}])
 def test_a_long_without_a_long_gap_stamp_is_todays_sizing_byte_for_byte(stamp):

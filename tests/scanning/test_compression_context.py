@@ -1,3 +1,4 @@
+import pytest
 import datetime as dt
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
@@ -56,6 +57,7 @@ def test_arms_are_mutually_exclusive():
     assert compression_mode(STRONG, RISING_SPY, SECTOR, now=ASOF, spy_regime=BULL)[0] is None
 
 
+@pytest.mark.invariant
 def test_tomorrows_sector_bar_cannot_change_todays_mode():
     future = SECTOR.iloc[[-1]].copy()
     future.index = future.index + pd.Timedelta(days=1)

@@ -108,6 +108,7 @@ def test_v2_stop_entry_that_never_triggers_is_silently_dropped(monkeypatch):
     assert s.wins == s.losses == s.scratches == s.timeouts == 0
 
 
+@pytest.mark.invariant
 def test_vectorized_entries_delegates_to_entry_filters(market_df):
     """backtest must produce byte-identical entries to entry_filters for
     every strategy -- no drift, that is the whole point of the redesign."""

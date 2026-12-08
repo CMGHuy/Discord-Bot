@@ -56,6 +56,7 @@ def test_the_memo_hands_out_copies(monkeypatch, calls):
     assert pm._daily_frame("AAPL")["Close"].iloc[-1] == calls["frame"]["Close"].iloc[-1]
 
 
+@pytest.mark.invariant
 def test_spot_and_misses_fall_back_to_todays_download(monkeypatch, calls):
     monkeypatch.setattr(config, "DAILY_DELTA_FETCH", True)
     pm._daily_frame("XAUUSD")

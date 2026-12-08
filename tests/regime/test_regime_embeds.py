@@ -118,6 +118,7 @@ def test_the_strategy_simple_embed_ends_its_description_with_the_line(state, act
     assert not embed.fields
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("engine", ["on", "shadow"])
 @pytest.mark.parametrize("ctx", [None, {}, {"atr_pct": 3.1}, {"bear_regime": "NORMAL", "regime_action": "none"}])
 def test_without_a_line_every_builder_is_byte_identical_to_pre_v239(monkeypatch, tmp_path, engine, ctx):

@@ -73,6 +73,7 @@ def test_produce_runs_the_baseline_under_its_own_delta(monkeypatch):
     assert blob["provenance"]["baseline_knob_delta"] == NEXT_OPEN
 
 
+@pytest.mark.invariant
 def test_produce_without_a_baseline_delta_is_todays_empty_baseline(monkeypatch):
     seen = _recording(monkeypatch)
     blob = ma.produce("pilot", NEXT_OPEN, universe=["AAPL"], spec=PILOT,

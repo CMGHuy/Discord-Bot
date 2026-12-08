@@ -87,6 +87,7 @@ def test_arm_s_rollback_past_arm_d_is_dropped(is_bull):
     assert _geo(is_bull, 96.5, 103.0, s=4.0, d=3.0) is None
 
 
+@pytest.mark.invariant
 @BOTH
 def test_both_off_is_exactly_todays_clamp(is_bull):
     for level in (98.5, 98.0, 97.0, 90.0):

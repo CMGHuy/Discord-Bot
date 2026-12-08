@@ -35,6 +35,7 @@ def test_own_target_reward_risk_is_measured_against_the_band_stop():
     assert _bull(99.0, 105.0, band=AtrBand(1.0, 4.0)) == []
 
 
+@pytest.mark.invariant
 def test_a_band_without_atr_is_todays_admission():
     assert _bull(99.0, 108.0, band=AtrBand(1.0, None)) == []
     (sc,) = _bull(98.0, 108.0, band=AtrBand(1.0, None))             # d 2.0 passes today

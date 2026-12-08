@@ -102,6 +102,7 @@ def test_ticker_state_drops_context_only_dates():
     assert out["shock"].tolist()[:5] == [True, True, True, True, False]
 
 
+@pytest.mark.invariant
 def test_prior_low_is_the_twenty_bars_before_t_and_prior_atr_is_dated_t_minus_1():
     df = random_walk(120, seed=5)
     low = df["Low"].to_numpy()

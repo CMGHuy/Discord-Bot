@@ -121,6 +121,7 @@ def test_no_reference_is_flagged_and_the_frame_kept():
     assert kept is fresh
 
 
+@pytest.mark.invariant
 def test_bars_before_the_reference_start_are_dropped():
     """SNDK: Alpaca still serves the old SanDisk years; the reference is the
     new listing. Everything before its first bar goes."""

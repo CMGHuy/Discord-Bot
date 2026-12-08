@@ -15,6 +15,7 @@ def pins(monkeypatch):
     monkeypatch.setattr(config, "DATA_DRIVEN_STOPS_ENABLED", False, raising=False)
 
 
+@pytest.mark.invariant
 def test_unlisted_strategies_keep_todays_shape():
     assert builders.plan_shape_for("MACD") == {
         "entry_type": "market", "expiry_bars": 5, "tp1_fraction": 0.5,

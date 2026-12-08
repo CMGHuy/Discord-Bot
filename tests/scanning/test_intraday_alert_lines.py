@@ -150,6 +150,7 @@ def test_the_strategy_simple_embed_ends_its_description_with_the_lines(stamp, di
     assert not embed.fields
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("engine", ["on", "shadow"])
 @pytest.mark.parametrize("ctx", [None, {}, {"atr_pct": 3.1},
                                  {"bear_regime": "BEAR", "regime_action": "would_veto"}])

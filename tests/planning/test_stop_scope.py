@@ -113,6 +113,7 @@ def test_a_stored_ceiling_wins_for_any_source():
     assert ss.plan_stop_ceiling(confluence) == 4.0
 
 
+@pytest.mark.invariant
 def test_no_stored_ceiling_keeps_todays_answer(monkeypatch):
     monkeypatch.setattr(config, "STRUCTURAL_STOP_SCOPE", "", raising=False)
     confluence = SimpleNamespace(source="confluence", strategy="S/R Confluence",

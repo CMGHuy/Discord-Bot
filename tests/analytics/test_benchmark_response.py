@@ -392,6 +392,7 @@ def test_missing_session_has_no_open_count_but_a_valid_zero_remains_zero():
     assert exposure[SESS[40].isoformat()]['open_n'] is None
 
 
+@pytest.mark.invariant
 def test_premarket_request_excludes_historical_bars_recorded_after_its_cutoff():
     bars = _bars(fri=False)
     for bar in bars:
@@ -409,6 +410,7 @@ def test_deployed_return_after_a_gap_is_withheld_without_a_complete_peak():
     assert body['stats']['bot_deployed']['total_pct']['n'] == 68
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize('session,final', [(THU, True), (FRI, False)])
 def test_request_excludes_bars_persisted_after_its_cutoff(session, final):
     bars = _bars()

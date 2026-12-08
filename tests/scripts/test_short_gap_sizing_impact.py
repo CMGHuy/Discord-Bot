@@ -76,6 +76,7 @@ def test_missing_bars_mean_no_p99():
     assert row["p99_source"] == "none"
 
 
+@pytest.mark.invariant
 def test_only_bars_before_the_open_count():
     early = _bars(0.5, n=300, start="2023-01-02")
     first_late = early.index[-1] + pd.offsets.BDay(1)

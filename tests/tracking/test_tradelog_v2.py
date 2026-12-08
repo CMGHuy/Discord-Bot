@@ -234,6 +234,7 @@ def _scaled_out_win_then_loss_trade() -> dict:
     }
 
 
+@pytest.mark.invariant
 def test_get_stats_expand_false_keeps_the_pre_v79_blended_outcome(tmp_path):
     """`expand=False` is what live confidence scoring reads (analyze.py's
     `track_record`). It must see exactly what it saw before v79: ONE closed

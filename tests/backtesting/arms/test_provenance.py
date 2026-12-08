@@ -59,11 +59,13 @@ TODAYS_KEYS = {"producer", "producer_version", "stage", "signal_window", "univer
                "preregistration", "git_head", "created_at"}
 
 
+@pytest.mark.invariant
 def test_a_stamp_without_a_basis_is_key_for_key_todays_stamp():
     assert set(stamp()["provenance"]) == TODAYS_KEYS
     assert set(stamp(r_basis=None)["provenance"]) == TODAYS_KEYS
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("basis", ["net", "gross"])
 def test_a_basis_is_written_under_its_key_beside_todays_keys(basis):
     prov = stamp(r_basis=basis)["provenance"]

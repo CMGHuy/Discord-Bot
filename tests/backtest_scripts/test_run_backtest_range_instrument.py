@@ -155,6 +155,7 @@ def _signal_trade(signal, entry):
                            outcome="win", r_multiple=1.0)
 
 
+@pytest.mark.invariant
 def test_v1_windowing_is_exactly_todays_expression():
     trades = [_trade("2019-12-31"), _trade("2020-01-02"), _trade("2022-06-01"),
               _trade("2024-01-02")]

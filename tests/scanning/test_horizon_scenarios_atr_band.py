@@ -52,6 +52,7 @@ def test_the_forming_bar_is_dropped_before_the_atr_is_read(seen):
     assert [s.direction for s in build.scenarios] == ["bullish"]   # d 1.0 admitted by the band
 
 
+@pytest.mark.invariant
 def test_missing_atr_logs_band_no_atr_and_keeps_todays_admission(seen, caplog):
     with caplog.at_level(logging.INFO, logger=analyze.log.name):
         build = _run(_frame(n=10), 1.0)
@@ -82,6 +83,7 @@ def test_requirement_rows_show_the_band(monkeypatch):
     assert checks["max_stop_distance"].detail == checks["min_stop_distance"].detail
 
 
+@pytest.mark.invariant
 def test_requirement_rows_without_a_band_are_todays_text(monkeypatch):
     monkeypatch.setattr(requirements.opex, "suppress_new_entries", lambda **k: False)
     sc = levels.build_scenarios(100.0, [levels.Level(98.0, ["S"])], [levels.Level(108.0, ["R"])],

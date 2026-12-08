@@ -327,6 +327,7 @@ def test_modes_and_the_defaults():
     assert (idea.mode, idea.states) == ("edge", None)
 
 
+@pytest.mark.invariant
 def test_every_registered_idea_reads_edge_mode_with_no_states():
     """v214 witness: every idea frozen before v214 reads MODE = "edge" and no
     states(df), so its verdict, results doc and hypothesis stay byte-identical."""

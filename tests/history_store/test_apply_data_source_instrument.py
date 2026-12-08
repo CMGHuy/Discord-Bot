@@ -91,6 +91,7 @@ def test_without_a_store_instrument_the_selection_is_todays(pit, capsys, args):
     assert training_data.available_tickers() == ["AAPL", "SPY"]
 
 
+@pytest.mark.invariant
 def test_v2_with_yfinance_is_todays_yfinance(pit):
     assert fbd.apply_data_source(_args(instrument="v2", data_source="yfinance")) == "yfinance"
     assert training_data.selection_args() == ("yfinance",)

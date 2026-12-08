@@ -108,6 +108,7 @@ def test_the_whole_weekend_is_fully_dark(tmp_path):
     assert store.get("p1").status == PlanStatus.ACTIVE
 
 
+@pytest.mark.invariant
 def test_rth_only_off_still_runs_the_full_machine_round_the_clock(tmp_path, monkeypatch):
     """The pre-v64 escape hatch is untouched: with INTRADAY_RTH_ONLY off an
     overnight tick takes the FULL _step branch -- one tick, no debounce --

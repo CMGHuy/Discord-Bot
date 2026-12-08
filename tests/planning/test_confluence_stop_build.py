@@ -36,6 +36,7 @@ def _build(scenario, params):
         primary_strategy="S/R Confluence", level_map=None, params=params)
 
 
+@pytest.mark.invariant
 def test_knobs_off_build_todays_clamped_plan():
     plan = _build(_scenario("bullish", 100.0, 96.5, 108.0), _params())
     assert plan.stop_loss == pytest.approx(98.25)
@@ -60,6 +61,7 @@ def test_arm_s_bearish_mirror():
     assert plan.tp1 == pytest.approx(92.0)
 
 
+@pytest.mark.invariant
 def test_arm_s_rollback_builds_exactly_todays_plan():
     # 104 is 1.14R at the 3.5 structural risk (rollback) and 2.29R at 1.75.
     scenario = _scenario("bullish", 100.0, 96.5, 104.0)

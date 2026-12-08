@@ -94,6 +94,7 @@ def test_a_waiting_plan_never_takes_the_stop_entry_fill():
     assert store.get("p1").status == PlanStatus.PENDING
 
 
+@pytest.mark.invariant
 def test_a_pending_market_plan_without_the_marker_keeps_todays_rule():
     store, mgr = _env(_bull(waits_next_open=None), [100.5])
     assert _tr(mgr.poll(_et(13, 15, 30))) == ["filled"]

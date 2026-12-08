@@ -54,6 +54,7 @@ def test_the_definition_is_frozen_at_the_spec_values():
                          "downswing breakout")
 
 
+@pytest.mark.invariant
 def test_levels_read_the_thirty_bars_before_t():
     df = breakdown_frame()
     assert rb.support(df).iloc[T] == 99.0

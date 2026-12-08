@@ -154,6 +154,7 @@ def test_main_scan_posts_only_the_rebuilt_plan(monkeypatch, stub_batch_fetch):
     assert {t["entry"] for t in trades} <= set(seen["chart_entries"])
 
 
+@pytest.mark.invariant
 def test_flag_off_scan_is_todays_path(monkeypatch, stub_batch_fetch):
     log, seen = _scan_env(monkeypatch, rebuild_on=False)
     alerts, _, _ = engine._sync_run_scan("4w", require_confirmation=False, progress=None,

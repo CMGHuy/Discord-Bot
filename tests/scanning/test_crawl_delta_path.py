@@ -48,6 +48,7 @@ def _forbid(monkeypatch, *names):
         monkeypatch.setattr(fetch, name, lambda *a, **k: pytest.fail(f"{name} called with the flag on"))
 
 
+@pytest.mark.invariant
 def test_flag_off_keeps_todays_path(monkeypatch, market):
     monkeypatch.setattr(config, "DAILY_DELTA_FETCH", False)
     _forbid(monkeypatch, "_crawl_delta")

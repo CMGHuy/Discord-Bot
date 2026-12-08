@@ -7,6 +7,7 @@ from swingbot.core.backtesting.backtest_wf import gate_win_rate, win_rate_fold_r
 from tests.backtesting.test_acceptance_pooled_wr import _arms, _trade
 
 
+@pytest.mark.invariant
 def test_the_standardised_row_is_todays_row():
     baseline, component = _arms()
     assert win_rate_fold_row("2021", baseline, component) == {

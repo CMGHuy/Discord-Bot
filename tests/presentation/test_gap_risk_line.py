@@ -109,6 +109,7 @@ def test_a_long_or_unstamped_plan_prints_nothing_new(monkeypatch, sizing):
         assert GAP_RISK_FIELD not in [f.name for f in full.fields]
 
 
+@pytest.mark.invariant
 def test_a_long_ticket_and_email_are_byte_identical_without_the_hook(monkeypatch):
     item = _item(monkeypatch, PLAIN, "bullish")
     before = (execution_embeds.build_ticket_embed(item, item.plan_v2).description,

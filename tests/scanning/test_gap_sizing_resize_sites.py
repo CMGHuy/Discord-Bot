@@ -53,15 +53,18 @@ def test_snapshot_cuts_a_stamped_short():
     assert (out["shares"], out["risk_amount"], out["gap_risk_amount"], out["gap_sized"]) == (33.33, 66.67, 100.0, True)
 
 
+@pytest.mark.invariant
 def test_snapshot_of_a_long_is_todays_dict():
     assert plan_table._sizing_snapshot(100.0, _plan("bullish")) == account.compute_position_size(100.0, 98.0)
 
 
+@pytest.mark.invariant
 def test_snapshot_of_a_switch_off_short_is_todays_dict():
     plan = _plan(gap_sizing={**STAMP, "rule": "stop"})
     assert plan_table._sizing_snapshot(100.0, plan) == account.compute_position_size(100.0, 102.0)
 
 
+@pytest.mark.invariant
 def test_snapshot_of_a_pre_v183_short_sizes_on_the_stop_and_flags_n_a():
     out = plan_table._sizing_snapshot(100.0, _plan())
     assert out["shares"] == 50.0 and out["gap_risk_amount"] is None and out["gap_sized"] is False

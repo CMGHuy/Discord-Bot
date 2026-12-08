@@ -74,6 +74,7 @@ def test_a_mid_session_open_through_the_stop_fills_at_the_open_without_the_gap_f
     assert (out.outcome, out.exit_price, out.gap_stop) == ("loss", 97.5, False)
 
 
+@pytest.mark.invariant
 def test_bars_before_start_and_at_end_are_not_raced():
     frame = five_min([DAY], overrides={f"{DAY} 10:00": (99.0, 99.0, 97.0, 98.5),
                                        f"{DAY} 15:00": (99.0, 99.0, 97.0, 98.5)})

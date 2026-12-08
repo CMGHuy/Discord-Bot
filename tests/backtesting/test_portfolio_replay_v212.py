@@ -20,6 +20,7 @@ def _run(signals, **kw):
     return portfolio_replay(signals, throttles=False, sector_cap_pct=100.0, **kw)
 
 
+@pytest.mark.invariant
 def test_no_option_returns_todays_dict_exactly():
     signals = [_sig(), _sig("BBB", r=-1.0)]
     out = _run(signals)
