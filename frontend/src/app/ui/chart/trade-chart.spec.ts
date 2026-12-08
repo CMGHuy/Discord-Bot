@@ -2,12 +2,15 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { JournalEntry, TradeRow } from '../../api/models';
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
+import { Viewport, ViewportService } from '../breakpoints';
+import { viewportStub } from '../testing/viewport-stub';
 import { THEME_STORAGE, ThemeService } from '../theme.service';
-import { ChartPrefs } from './chart-prefs';
+import { CHART_PREFS_STORE, ChartPrefs } from './chart-prefs';
 import { chartPalette } from './chart-theme';
-import { applyPricePanePalette } from './price-pane';
-import { TradeChart } from './trade-chart';
+import { applyPricePanePalette, pricePaneReferences } from './price-pane';
+import { TradeChart, markSpecs } from './trade-chart';
 
 // TradeChart creates a real lightweight-charts chart, and fancy-canvas asks
 // for matchMedia the moment one exists. jsdom has no matchMedia at all — see
@@ -164,5 +167,113 @@ describe('applyPricePanePalette (v225)', () => {
       upColor: '#1', downColor: '#2', borderUpColor: '#1', borderDownColor: '#2', wickUpColor: '#1', wickDownColor: '#2',
     });
     expect(volume.applyOptions).toHaveBeenCalledWith({ color: '#3' });
+  });
+});
+
+describe('TradeChart speaks R (v255 §1)', () => {
+  const day = (i: number) => Date.UTC(2026, 10, 2 + i) / 1000;
+  const BARS = Array.from({ length: 16 }, (_, i) => ({ t: day(i), o: 100, h: 101 + i * 0.5, l: 99, c: 100 + i * 0.4, v: 10 }));
+  const DATA = { ...(PAYLOAD as object), ohlcv: BARS, indicators: { rsi: BARS.map(() => 50) },
+    levels: { entry: 100, stop: 100, target1: 108, target2: 112, working_stop: 100 } } as never;
+  const ROW = { id: 'p1', origin: 'plan', status: 'CLOSED', ticker: 'AAPL', direction: 'bullish', entry: 100,
+    stop_loss: 100, risk_stop: 96, target: 108, target2: 112, exit_price: 106, runner_exit_price: null,
+    current_price: null, opened_at: '2026-11-03T15:00:00Z', closed_at: '2026-11-12T15:00:00Z',
+    banked_exit_price: null, banked_r: null, banked_fraction: null, r_multiple: 1.5, leg_index: 0, leg_total: 1,
+  } as unknown as TradeRow;
+  const JOURNAL = { mfe_r: 2.5, mae_r: 0.5, mfe_price: 110, mae_price: 98, excursion_source: '5min' } as unknown as JournalEntry;
+
+  function mount(viewport: Viewport, finePointer: boolean, inputs: Record<string, unknown> = {}) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        { provide: THEME_STORAGE, useValue: { get: () => 'graphite', set: () => {} } },
+        { provide: ViewportService, useValue: viewportStub(viewport, { finePointer }) },
+        { provide: CHART_PREFS_STORE, useValue: new Map<string, string>() },
+      ],
+    });
+    const fixture = TestBed.createComponent(TradeChart);
+    for (const [k, v] of Object.entries({ data: DATA, trade: ROW, journal: JOURNAL, ...inputs })) {
+      fixture.componentRef.setInput(k, v);
+    }
+    fixture.detectChanges();
+    return { fixture, cmp: fixture.componentInstance as unknown as Record<string, () => any> };
+  }
+
+  it('measures R from the original stop and keeps the break-even stop as its own level', () => {
+    const { cmp } = mount('lg', true);
+    expect(cmp['basis']()).toEqual({ entry: 100, risk: 4, dir: 1 });
+    expect(cmp['planLevels']()).toMatchObject({ stop: 96, working_stop: 100 });
+  });
+
+  it('places the fills and the MFE/MAE boxes of a closed trade', () => {
+    const { cmp } = mount('lg', true);
+    expect(cmp['markers']().map((m: { kind: string }) => m.kind)).toEqual(['entry', 'exit']);
+    expect(cmp['boxes']().map((b: { label: string }) => b.label)).toEqual(['MFE +2.5R', 'MAE −0.5R']);
+  });
+
+  it('puts the exit R on the ruler and ticks −1R, 0R and each target', () => {
+    const g = mount('lg', true).cmp['ruler']();
+    expect(g.dot.r).toBeCloseTo(1.5, 6);
+    expect(g.ticks.map((t: { label: string }) => t.label)).toEqual(['−1R', '0R', '+2R', '+3R']);
+  });
+
+  it('draws no basis, marks or ruler for a watchlist chart with no trade', () => {
+    const { cmp } = mount('lg', true, { trade: null, journal: null });
+    expect([cmp['basis'](), cmp['ruler']()]).toEqual([null, null]);
+    expect([cmp['markers'](), cmp['boxes']()]).toEqual([[], []]);
+  });
+
+  it('compact draws the price pane with the plan and the boxes, no panes and no toolbar layers', () => {
+    const { cmp } = mount('lg', true, { compact: true });
+    expect(cmp['activeLayers']()).toEqual(['plan']);
+    expect(cmp['availableLayers']()).toEqual([]);
+    expect(cmp['boxes']()).toHaveLength(2);
+  });
+
+  it('repaints a live row tick without re-rendering bars, moving the viewport or recreating the chart', () => {
+    const { fixture, cmp } = mount('lg', true);
+    const chart = cmp['chart'];
+    const render = vi.spyOn(fixture.componentInstance as never, 'render' as never);
+    const paintTrade = vi.spyOn(fixture.componentInstance as never, 'paintTrade' as never);
+    fixture.componentRef.setInput('trade', { ...ROW, status: 'ACTIVE', closed_at: null, current_price: 107 });
+    fixture.detectChanges();
+    expect(render).not.toHaveBeenCalled();
+    expect(paintTrade).toHaveBeenCalled();
+    expect(cmp['chart']).toBe(chart);
+    expect(cmp['ruler']().dot.r).toBeCloseTo(1.75, 6);
+  });
+
+  it('lists every layer the payload can draw, hidden ones included', () => {
+    const { cmp } = mount('lg', true);
+    TestBed.inject(ChartPrefs).toggle('rsi');
+    expect(cmp['availableLayers']()).toEqual(['plan', 'rsi']);
+    expect(cmp['activeLayers']()).not.toContain('rsi');
+  });
+});
+
+describe('markSpecs and pricePaneReferences (v255 §1.2, §1.3)', () => {
+  it('stacks labels on one bar apart and rides a box label on a size-0 marker', () => {
+    const specs = markSpecs(
+      [{ kind: 'entry', time: 10 as never, price: 100, text: 'BUY 100.00', tone: 'neutral', above: false }],
+      [{ kind: 'mae', label: 'MAE −0.5R', estimate: false,
+        spec: { time1: 10 as never, time2: 20 as never, price1: 100, price2: 98, fill: 'x', border: '#f00' } }],
+      (p) => 200 - p, false, chartPalette());
+    expect(specs.map((s) => s.labelOffsetPx)).toEqual([14, 26]);
+    expect(specs[1]).toMatchObject({ size: 0, color: '#f00', text: 'MAE −0.5R' });
+    expect(specs[0].size).toBeUndefined();
+    expect(specs.every((s) => s.textVisible === false)).toBe(true);
+  });
+
+  it('leaves labels on different bars where they are', () => {
+    const m = (time: number, price: number) =>
+      ({ kind: 'entry', time: time as never, price, text: 't', tone: 'up', above: true }) as const;
+    const specs = markSpecs([m(10, 100), m(20, 100)], [], (p) => 200 - p, true, chartPalette());
+    expect(specs.map((s) => s.labelOffsetPx)).toEqual([-14, -14]);
+  });
+
+  it('widens the autoscale by the far box prices and ignores non-finite ones', () => {
+    const levels = { entry: 100, stop: 96, target1: 108, target2: null, working_stop: null };
+    expect(pricePaneReferences(levels, [90, Number.NaN])).toEqual([100, 96, 108, 90]);
+    expect(pricePaneReferences(null, [])).toEqual([]);
   });
 });
