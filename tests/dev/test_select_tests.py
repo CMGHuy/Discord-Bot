@@ -259,6 +259,21 @@ def test_escalate_prefix_widens(sel, tmp_path):
     assert "swingbot/core/charts/render.py" in result.reason
 
 
+def test_contract_helper_change_widens(sel, tmp_path):
+    """v268: tests/_contracts/ is subclassed by every implementation's feature file."""
+    for path in ("tests/_contracts/store_contract.py", "tests/_contracts/__init__.py"):
+        result = sel.select([path], _repo(tmp_path / path.replace("/", "_")))
+        assert result.full is True
+        assert path in result.reason
+        assert "shared contract tests" in result.reason
+
+
+def test_contract_prefix_stays_out_of_the_fast_tier(sel):
+    """testrun.py's fast tier escalates on ESCALATE_PREFIXES; contract helpers are not render tier."""
+    assert sel.CONTRACT_PREFIXES == ("tests/_contracts/",)
+    assert not any(prefix.startswith("tests/") for prefix in sel.ESCALATE_PREFIXES)
+
+
 def test_unplaceable_extension_widens(sel, tmp_path):
     result = sel.select(["frontend/src/styles/theme.css"], _repo(tmp_path))
     assert result.full is True

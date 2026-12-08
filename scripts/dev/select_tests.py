@@ -240,6 +240,12 @@ REGISTRY_PREFIXES = (
     "swingbot/config.py",
 )
 
+# v268: shared contract tests (tests/_contracts/<feature>_contract.py) are
+# subclassed by every implementation's feature test file, so a change reaches
+# all of them: widen, like a registry. Deliberately not in ESCALATE_PREFIXES:
+# testrun.py's fast tier escalates on that tuple, and these are not render tier.
+CONTRACT_PREFIXES = ("tests/_contracts/",)
+
 # v258: tests/dev/ pins context-pack and full-suite wording in some agent,
 # skill and reference files. The directory, never one of its files: reverting a
 # tagged wording commit deletes some of them, and a missing target widens.
@@ -483,6 +489,7 @@ def _widen_for_path(changed: list[str]) -> str | None:
     for prefixes, label in (
         (REGISTRY_PREFIXES, "registry dispatch, invisible to an import graph"),
         (ESCALATE_PREFIXES, "render tier"),
+        (CONTRACT_PREFIXES, "shared contract tests, run by every implementation's feature file"),
     ):
         hits = [path for path in changed if path.startswith(prefixes)]
         if hits:
