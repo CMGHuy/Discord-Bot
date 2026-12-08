@@ -2,6 +2,9 @@ import { Inject, Injectable, InjectionToken, signal, Signal } from '@angular/cor
 
 export type ChartLayer = 'macd' | 'rsi' | 'keltner' | 'volumeProfile' | 'plan';
 
+/** v255 -- which chart a layer record belongs to; V255-11 stores one per key. */
+export type ChartKey = 'trade' | 'ticker' | 'gallery' | 'compact' | 'fullscreen';
+
 /**
  * A key-value store interface for chart preferences.
  *

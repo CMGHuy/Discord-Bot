@@ -60,15 +60,23 @@ export function applyPricePanePalette(pane: PricePane, palette: ChartPalette): v
   pane.volume.applyOptions(colors.volume);
 }
 
+/** Every price the price pane must keep in view: the plan levels plus the
+ *  far edges of the MFE/MAE boxes (v255 §1.3: a gap MAE box is never clipped). */
+export function pricePaneReferences(levels: ChartLevels | null, extra: readonly number[]): number[] {
+  return [...planLevelPrices(levels), ...extra.filter((p) => Number.isFinite(p))];
+}
+
 /**
  * @param levels a getter, not a value — the library asks the autoscale
  *   provider on every frame and the plan changes with the trade.
+ * @param extra a getter for the same reason: the MFE/MAE box prices.
  */
 export function createPricePane(
   chart: IChartApi,
   palette: ChartPalette,
   levels: () => ChartLevels | null,
   paneIndex = 0,
+  extra: () => readonly number[] = () => [],
 ): PricePane {
   chart.panes()[paneIndex]?.setStretchFactor(PRICE_STRETCH);
 
@@ -83,7 +91,7 @@ export function createPricePane(
       // renderers disagree about the one thing this phase keeps identical.
       // Same helper the oscillator panes use for their thresholds.
       autoscaleInfoProvider: (base: () => AutoscaleInfo | null) =>
-        paneAutoscale(base(), planLevelPrices(levels())),
+        paneAutoscale(base(), pricePaneReferences(levels(), extra())),
     },
     paneIndex,
   );
