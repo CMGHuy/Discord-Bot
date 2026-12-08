@@ -153,8 +153,9 @@ def test_a_failing_trade_load_leaves_a_stored_hit_block_whole(views_on, monkeypa
     assert response.status_code == 200
     blocks = response.get_json()["blocks"]
     assert blocks["strategy"] == single
-    failed = {"error": {"code": "dimension_failed", "message": "RuntimeError: db down"}}
+    failed = {"error": {"code": "dimension_failed", "message": "This breakdown could not be computed."}}
     assert blocks["horizon"] == failed and blocks["dow"] == failed
+    assert "db down" not in response.get_data(as_text=True)
     assert len(attempts) == 1, attempts
 
 

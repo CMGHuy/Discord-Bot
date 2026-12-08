@@ -8,6 +8,7 @@ one click away, and if they never actually arrive here that trade was a
 straight loss.
 """
 import json
+import logging
 
 import pytest
 
@@ -453,14 +454,19 @@ def _failing_for(monkeypatch, failing):
     monkeypatch.setattr(view_bodies, "_dimension_groups", flaky)
 
 
-def test_dims_answers_a_failing_dimension_with_its_own_error_block(seed, logged_in, monkeypatch):
+def test_dims_answers_a_failing_dimension_with_its_own_error_block(seed, logged_in, monkeypatch, caplog):
     seed(trades=_dims_book())
     _failing_for(monkeypatch, {"dow"})
+    caplog.set_level(logging.ERROR, logger="swingbot.admin.api_v1.analytics")
     response = logged_in.get("/api/v1/analytics/by-dimension?dims=strategy,dow")
     assert response.status_code == 200
     blocks = response.get_json()["blocks"]
-    assert blocks["dow"] == {"error": {"code": "dimension_failed", "message": "ValueError: no dow"}}
+    assert blocks["dow"] == {"error": {"code": "dimension_failed",
+                                       "message": "This breakdown could not be computed."}}
     assert [row["key"] for row in blocks["strategy"]["rows"]]          # the other block is whole
+    text = response.get_data(as_text=True)
+    assert "ValueError" not in text and "no dow" not in text
+    assert "no dow" in caplog.text and "Traceback" in caplog.text      # the server keeps the detail
 
 
 def test_dims_a_failing_trade_load_is_tried_once_and_is_a_500(seed, logged_in, monkeypatch):
@@ -474,15 +480,20 @@ def test_dims_a_failing_trade_load_is_tried_once_and_is_a_500(seed, logged_in, m
         raise RuntimeError("db down")
 
     monkeypatch.setattr(view_bodies, "scoped_closed", broken)
-    assert_error(logged_in.get("/api/v1/analytics/by-dimension?dims=strategy,horizon,dow"),
-                 "dimension_failed", 500)
+    response = logged_in.get("/api/v1/analytics/by-dimension?dims=strategy,horizon,dow")
+    assert_error(response, "dimension_failed", 500)
+    assert response.get_json()["error"]["message"] == "every dimension failed: strategy, horizon, dow"
+    assert "db down" not in response.get_data(as_text=True)
+    assert "RuntimeError" not in response.get_data(as_text=True)
     assert len(attempts) == 1, attempts             # the failure is remembered, never retried per block
 
 
 def test_dims_is_a_500_when_every_dimension_fails(seed, logged_in, monkeypatch):
     seed(trades=_dims_book())
     _failing_for(monkeypatch, {"strategy", "dow"})
-    assert_error(logged_in.get("/api/v1/analytics/by-dimension?dims=strategy,dow"), "dimension_failed", 500)
+    response = logged_in.get("/api/v1/analytics/by-dimension?dims=strategy,dow")
+    assert_error(response, "dimension_failed", 500)
+    assert "ValueError" not in response.get_data(as_text=True)
 
 
 @pytest.mark.parametrize("query", [

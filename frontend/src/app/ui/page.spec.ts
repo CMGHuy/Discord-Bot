@@ -3,8 +3,9 @@ import { join } from 'node:path';
 
 import { Component, Type, provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { PageLoader } from '../routing/page-loader.service';
 import { PageMemoryService } from '../routing/page-memory.service';
 import { RouteTitleService } from '../routing/route-title.service';
 import { focusWorkspaceHeading } from '../shell/route-focus';
@@ -47,6 +48,12 @@ class RouteTitled {}
   template: `<main class="workspace"><sb-page><div page-primary>Table</div></sb-page></main>`,
 })
 class InWorkspace {}
+
+@Component({
+  imports: [Page],
+  template: `<main class="workspace"><sb-page heading="Leaving" /><sb-page heading="Arriving" /></main>`,
+})
+class TwoPages {}
 
 @Component({
   imports: [Page, Button, ConfirmDialog],
@@ -217,7 +224,7 @@ describe('sb-page (v195 Phase 4)', () => {
     const { el } = await render(RouteTitled);
     const heading = el.querySelector('header.bar .heading')!;
     expect([...heading.children].map((child) => child.tagName.toLowerCase())).toEqual(['h1', 'sb-as-of-mark', 'p']);
-    expect(heading.querySelector('sb-as-of-mark .as-of')!.getAttribute('aria-live')).toBe('polite');
+    expect(heading.querySelector('sb-as-of-mark .as-of .as-of-live')!.getAttribute('aria-live')).toBe('polite');
     expect(el.querySelectorAll('sb-as-of-mark')).toHaveLength(1);
   });
 
@@ -230,5 +237,39 @@ describe('sb-page (v195 Phase 4)', () => {
     fixture.detectChanges();
     expect(el.querySelector('header.bar .heading .as-of-text')!.textContent).toContain('· updating');
     expect(el.querySelector('h1')!.textContent!.trim()).toBe('Risk');
+  });
+
+  async function failMark(fixture: ComponentFixture<unknown>): Promise<void> {
+    const memory = TestBed.inject(PageMemoryService);
+    memory.showServed('/trades', Date.parse('2026-11-26T14:07:00Z'));
+    memory.settleServed('/trades', false);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  it("moves focus to its own page's title before the as-of mark's Retry runs (v269)", async () => {
+    let focusedAtRetry: Element | null = null;
+    const retry = vi.fn(() => { focusedAtRetry = document.activeElement; });
+    TestBed.overrideProvider(PageLoader, { useValue: { retry } });
+    TestBed.inject(RouteTitleService).set('Trades', null);
+    const { el, fixture } = await render(InWorkspace);
+    await failMark(fixture);
+    el.querySelector<HTMLButtonElement>('sb-as-of-mark button.retry')!.click();
+    const h1 = el.querySelector<HTMLElement>('sb-page h1')!;
+    expect(h1.tabIndex).toBe(-1);
+    expect(h1.matches(':focus')).toBe(true);
+    expect(focusedAtRetry).toBe(h1);
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it("focuses the mark's own page title, never another page's during a transition (v269)", async () => {
+    TestBed.overrideProvider(PageLoader, { useValue: { retry: vi.fn() } });
+    const { el, fixture } = await render(TwoPages);
+    await failMark(fixture);
+    const pages = el.querySelectorAll('sb-page');
+    pages[1].querySelector<HTMLButtonElement>('sb-as-of-mark button.retry')!.click();
+    expect(document.activeElement).toBe(pages[1].querySelector('h1'));
+    expect(pages[0].querySelector('h1')!.hasAttribute('tabindex')).toBe(false);
   });
 });
