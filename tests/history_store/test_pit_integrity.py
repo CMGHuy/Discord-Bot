@@ -11,6 +11,8 @@ from swingbot import config
 from swingbot.core.marketdata import history_store as hs
 from swingbot.core.marketdata import pit_integrity as pi
 
+pytestmark = pytest.mark.invariant
+
 #: MON's shape: a member until mid-2018, then the symbol reused by another issuer.
 DOC = {
     "schema": 1, "generated_at": "2026-10-25T10:00:00Z",

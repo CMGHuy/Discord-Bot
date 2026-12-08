@@ -14,6 +14,7 @@ def frame():
     return load_v74_fixture()["AAPL"]
 
 
+@pytest.mark.invariant
 @pytest.mark.slow
 @pytest.mark.parametrize("horizon_key", HORIZONS_UNDER_TEST)
 @pytest.mark.parametrize("strategy", ALL_STRATEGIES)

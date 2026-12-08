@@ -116,6 +116,7 @@ def _plan():
         status=PlanStatus.PENDING, acceptance_level=None)
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("overrides", [
     {f"{DAY} 10:30": (99.0, 99.2, 97.5, 98.0)},                                    # loss
     {f"{DAY} 10:30": (101.0, 104.2, 100.9, 104.0)},                                # win

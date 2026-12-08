@@ -115,6 +115,7 @@ def _untested_peak_breakout_df(n_warmup=259, base_price=70.0, drift_pct=0.15,
                           "Close": Close, "Volume": Volume}, index=idx)
 
 
+@pytest.mark.invariant
 def test_gate_off_is_byte_identical():
     df = make_trend_df(300, +0.2)
     a, _ = support_resistance_entries(df, "2m")

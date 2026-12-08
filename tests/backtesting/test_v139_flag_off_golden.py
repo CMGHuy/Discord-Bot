@@ -15,7 +15,7 @@ from swingbot.core.risk_limits import HARD_MAX_PLANNED_LOSS_PCT, planned_loss_pc
 from tests.backtesting.test_backtest_scenarios import GATES, _structured_df
 from tests.fixtures.ohlcv_parity import load_ohlcv
 
-pytestmark = pytest.mark.slow
+pytestmark = [pytest.mark.slow, pytest.mark.invariant]
 
 GOLDEN = Path(__file__).resolve().parent.parent / "fixtures" / "v139" / "flag_off_golden.json"
 #: DELL 4w through 2019 under GATES: 40 plans, 9 clamped (d 2.04 .. 5.55).

@@ -260,6 +260,7 @@ def _assert_live_closes_at_the_official_auction(events, live_after, result):
     assert live_after.status == "CLOSED"
 
 
+@pytest.mark.invariant
 def test_full_path_live_and_replay_agree_on_plan_and_the_tenth_session_exit(monkeypatch):
     assert bool(compression_short_frame(STOCK, HZ)["signal"].iloc[-1])
 
@@ -280,6 +281,7 @@ def test_full_path_live_and_replay_agree_on_plan_and_the_tenth_session_exit(monk
 
 # -- the second: expiry --------------------------------------------------------------------------
 
+@pytest.mark.invariant
 def test_expiry_path_live_and_replay_both_expire_without_a_fill(monkeypatch):
     live, _, _ = _live_pass(open_cell=True)
     (plan,) = live.plans
@@ -317,6 +319,7 @@ def test_a_snapshot_observed_after_the_decision_is_not_known_in_replay():
 
 # -- mode parity, isolated arm ----------------------------------------------------------------------------
 
+@pytest.mark.invariant
 def test_live_and_replay_select_the_same_isolated_mode():
     stock = STOCK.copy()
     live_mode = cc.compression_mode_for(stock, RISING_SPY, SECTOR, now=DECISION)
@@ -380,6 +383,7 @@ def test_shadow_raw_signal_builds_an_audit_plan_and_writes_a_record_with_zero_al
     assert record["plan"]["hold_cap_bars"] == 10
 
 
+@pytest.mark.invariant
 def test_shadow_records_go_to_their_own_file_never_the_parity_log(tmp_path, monkeypatch):
     import json
     from swingbot.core.scanning import scan_run

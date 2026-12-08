@@ -159,6 +159,7 @@ def test_replay_other_strategies_keep_their_bar_count():
     assert res.legs[0]["reason"] == "timeout"
 
 
+@pytest.mark.invariant
 def test_live_bar_count_at_the_tenth_session_equals_the_replay_exit_offset(monkeypatch):
     import swingbot.core.marketdata.data as data
     df = _flat()

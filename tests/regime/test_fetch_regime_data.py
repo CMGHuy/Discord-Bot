@@ -77,6 +77,7 @@ def test_main_writes_both_csvs_and_a_manifest_whose_hashes_match(tmp_path, fake)
     assert manifest["fetched_at"].endswith("+00:00")
 
 
+@pytest.mark.invariant
 def test_end_is_requested_exclusive_and_later_rows_are_cut(tmp_path, monkeypatch):
     stub = _Fake(end="2026-11-24")
     monkeypatch.setattr(frd, "_download", stub)

@@ -145,6 +145,7 @@ def test_scenarios_at_rebuilds_what_the_replay_saw_at_each_plan_bar():
         assert any(scenario.direction == plan.direction for scenario in scenarios)
 
 
+@pytest.mark.invariant
 def test_scenarios_at_ignores_every_later_bar():
     """NO-LOOKAHEAD: rewriting the frame after bar i leaves bar i's scenarios unchanged."""
     from swingbot.scan_params import ScanParams

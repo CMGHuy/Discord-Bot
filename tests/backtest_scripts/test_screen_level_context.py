@@ -291,6 +291,7 @@ LEVEL_SCOPE = (
     "and is never re-run with a looser one.")
 
 
+@pytest.mark.invariant
 def test_every_pre_v211_hypothesis_is_byte_identical():
     golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
     assert len(golden) == 11 and not any(name.startswith("shock_") for name in golden)

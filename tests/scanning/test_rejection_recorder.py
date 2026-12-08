@@ -98,6 +98,7 @@ def test_a_completed_signal_bar_is_stored_as_the_price_basis(repo):
     assert row["margin"] == 15.0 and row["source"] == "confluence"
 
 
+@pytest.mark.invariant
 def test_a_forming_signal_bar_stores_the_last_completed_bar_as_the_basis(repo, monkeypatch):
     monkeypatch.setattr(rr, "_utc_now", lambda: INTRADAY)
     rr.record_rejection(**_kwargs())

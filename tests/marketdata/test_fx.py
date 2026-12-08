@@ -99,6 +99,7 @@ def test_never_reaches_past_the_fallback_window(cache):
     assert fx.fx_rate("USD", "EUR", date(2026, 10, 2 + fx.FALLBACK_DAYS)) is None
 
 
+@pytest.mark.invariant
 def test_never_uses_a_later_close(cache):
     frames, _ = cache
     frames["USDEUR=X"] = _frame({"2026-10-21": 0.93})

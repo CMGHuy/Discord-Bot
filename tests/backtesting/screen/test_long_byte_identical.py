@@ -7,6 +7,8 @@ import pytest
 
 from tests.backtesting.screen import long_golden
 
+pytestmark = pytest.mark.invariant
+
 
 @pytest.fixture(scope="module")
 def payload():

@@ -18,7 +18,7 @@ from swingbot.core.risk_limits import HARD_MAX_PLANNED_LOSS_PCT, planned_loss_pc
 from tests.backtesting.test_backtest_scenarios import GATES, _structured_df
 from tests.fixtures.ohlcv_parity import load_ohlcv
 
-pytestmark = pytest.mark.slow
+pytestmark = [pytest.mark.slow, pytest.mark.invariant]
 
 GOLDEN = Path(__file__).resolve().parent.parent / "fixtures" / "v212" / "replay_golden.json"
 DELL_END = "2019-12-31"

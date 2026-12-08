@@ -153,6 +153,7 @@ def test_the_stop_role():
     assert out["fvg_role"] == "stop" and out["gap_age"] == 5
 
 
+@pytest.mark.invariant
 def test_replay_quality_scores_the_causal_inputs_with_the_live_scorer(monkeypatch):
     monkeypatch.setattr(config, "HTF_CONFLUENCE_ENABLED", True)
     df = gap_frame(flat_bars=220)

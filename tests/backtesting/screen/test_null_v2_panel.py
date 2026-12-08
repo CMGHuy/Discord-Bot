@@ -70,6 +70,7 @@ def test_level_bars_hold_open_high_low_and_the_previous_atr():
         [df["Open"].iloc[300], df["High"].iloc[300], df["Low"].iloc[300], atr[299]])
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("field", ["trend", "atr_pct", "event"])
 def test_panel_values_read_no_later_bar(field):
     df = random_walk(600, seed=5)

@@ -51,6 +51,7 @@ def _same(current, before):
     return current == before
 
 
+@pytest.mark.invariant
 def test_default_mode_matches_the_pre_change_witness():
     expected = [tuple(row) for row in json.loads(WITNESS.read_text(encoding="utf-8"))]
     assert _same(_collect(witness_frame(), _params()), expected)

@@ -15,6 +15,8 @@ from tests.scanning.v245_golden_cases import (CASE_BY_NAME, CASES, GOLDEN_NOW, G
                                               REGEN_ENV, first_diff, frozen_clock, load_golden,
                                               run_case, snapshot, write_golden)
 
+pytestmark = pytest.mark.invariant
+
 REGEN = os.environ.get(REGEN_ENV) == "1"
 LONG_HORIZONS = {"4m", "5m", "6m", "7m", "8m", "9m"}
 

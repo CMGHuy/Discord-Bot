@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from swingbot.core.planning.plan_types import PlanStatus, TradePlanV2
 from swingbot.core.scanning import analyze, strategy_pass as sp
 from tests.helpers import make_ohlcv
+import pytest
 
 
 def _plan():
@@ -42,6 +43,7 @@ def test_strategy_plan_stamps_once(monkeypatch):
     assert calls == [{"rs_pctile": 10.0, "regime2_state": "bear_quiet"}]
 
 
+@pytest.mark.invariant
 def test_live_and_replay_use_the_same_stamper():
     from swingbot.core.backtesting import backtest_scenarios as bs
     from swingbot.core.planning import params

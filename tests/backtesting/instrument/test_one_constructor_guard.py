@@ -9,6 +9,9 @@ build_strategy_plan).
 import ast
 import re
 from pathlib import Path
+import pytest
+
+pytestmark = pytest.mark.invariant
 
 ROOT = Path(__file__).resolve().parents[3]
 BACKTEST = ROOT / "swingbot" / "core" / "backtesting" / "backtest.py"

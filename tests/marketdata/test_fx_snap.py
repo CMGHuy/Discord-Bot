@@ -219,6 +219,7 @@ def test_snap_equals_backfill_once_the_forming_bar_is_final(world):
         == (0.8755, date(2026, 11, 4))
 
 
+@pytest.mark.invariant
 def test_backfill_never_writes_a_day_backed_by_a_forming_bar(world):
     world.written_at = datetime(2026, 11, 4, 23, 30, tzinfo=UTC)   # newest bar 11-04 forming
     fx_snap.backfill(start=date(2026, 11, 3), end=date(2026, 11, 7), now=THU)

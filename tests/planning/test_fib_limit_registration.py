@@ -87,6 +87,7 @@ def test_no_bearish_plan():
                                         horizon_key=HZ, direction="bearish") is None
 
 
+@pytest.mark.invariant
 def test_backtest_and_live_constructors_agree():
     df = _frame()
     atr_series = backtest.atr(df, 14)

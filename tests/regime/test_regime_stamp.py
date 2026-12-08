@@ -145,6 +145,7 @@ def test_the_short_attach_forwards_the_context_day(monkeypatch, day):
     assert calls == [day]
 
 
+@pytest.mark.invariant
 def test_planning_never_reads_the_regime_store_or_runs_the_pass():
     for module in (qualify, params, analyze):
         source = inspect.getsource(module)

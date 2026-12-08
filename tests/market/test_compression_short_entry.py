@@ -60,6 +60,7 @@ def test_truncated_frame_row_equals_full_frame_row(release):
         pd.testing.assert_series_equal(part, full.iloc[i], check_names=False)
 
 
+@pytest.mark.invariant
 def test_forming_rth_bar_excluded_by_completed_frame(release):
     day = release.index[-1].date()
     during = completed_frame(release, dt.datetime(day.year, day.month, day.day, 11, tzinfo=ET))

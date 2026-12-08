@@ -7,6 +7,9 @@ from swingbot.core.backtesting.backtest_scenarios import replay_scenarios
 from swingbot.scan_params import ScanParams
 
 from .test_v74_fixture import load_v74_fixture
+import pytest
+
+pytestmark = pytest.mark.invariant
 
 GOLDEN = Path(__file__).resolve().parent.parent / "fixtures" / "v74" / "golden_plans.json"
 

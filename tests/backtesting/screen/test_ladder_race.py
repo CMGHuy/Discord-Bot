@@ -96,6 +96,7 @@ def test_bad_levels_and_short_frames_are_refused():
     assert len(empty) == 0
 
 
+@pytest.mark.invariant
 def test_levels_never_read_a_later_bar():
     df = random_walk(260, seed=11)
 

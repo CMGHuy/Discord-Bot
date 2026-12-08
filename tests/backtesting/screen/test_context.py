@@ -144,6 +144,7 @@ def test_context_on_matches_dates_exactly_not_by_day():
 
 # --- no lookahead -----------------------------------------------------------
 
+@pytest.mark.invariant
 def test_trailing_z_and_its_gate_are_prefix_stable():
     df = random_walk(700, seed=3)
     checkpoints = [257, 300, 451, 699]

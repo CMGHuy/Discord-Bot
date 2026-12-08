@@ -76,6 +76,7 @@ def test_after_the_close_the_scan_builds_a_waiting_plan_from_bar_t(knobs, direct
     assert plan.reclaim_level == gr.reclaim_level_for(plan.trigger_price, a_t, 0.25, direction)
 
 
+@pytest.mark.invariant
 def test_intraday_the_forming_bar_never_reaches_a_t(knobs):
     knobs(True, 0.25)
     df = _frame()

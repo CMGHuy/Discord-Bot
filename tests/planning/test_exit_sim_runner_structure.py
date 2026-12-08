@@ -28,6 +28,7 @@ def _mode(monkeypatch, mode, b=0.0, c=1.0):
     monkeypatch.setattr(config, "RUNNER_STALL_RANGE_MAX", c)
 
 
+@pytest.mark.invariant
 def test_off_is_byte_identical(monkeypatch):
     _mode(monkeypatch, "off")
     assert witness_hash() == FIXTURE.read_text(encoding="utf-8").strip()

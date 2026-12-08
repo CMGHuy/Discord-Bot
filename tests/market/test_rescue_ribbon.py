@@ -48,6 +48,7 @@ def test_expanding_trend_passes():
     assert all(bull_on.loc[d] for d in late)
 
 
+@pytest.mark.invariant
 def test_gate_off_is_byte_identical():
     df = make_trend_df(300, +0.2)
     a, _ = ma_ribbon_entries(df, "4w")

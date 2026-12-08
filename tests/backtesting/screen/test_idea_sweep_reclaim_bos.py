@@ -61,11 +61,13 @@ def test_a_low_under_the_sweep_low_after_the_reclaim_cancels():
     assert _positions(broken) == []
 
 
+@pytest.mark.invariant
 def test_reads_no_later_bar_on_the_fixture():
     assert _positions(_fixture()) == [45]   # non-vacuous
     assert_prefix_stable(sweep_reclaim_bos.events, _fixture(), [30, 33, 40, 44, 45, 59])
 
 
+@pytest.mark.invariant
 def test_reads_no_later_bar_on_a_random_walk():
     assert sweep_reclaim_bos.events(random_walk(500)).any()
     assert_prefix_stable(sweep_reclaim_bos.events, random_walk(500), [30, 250, 499])

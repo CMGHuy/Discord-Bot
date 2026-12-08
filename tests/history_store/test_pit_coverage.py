@@ -7,6 +7,8 @@ import pytest
 
 from alpaca_history import pit_coverage as pc
 
+pytestmark = pytest.mark.invariant
+
 SESSIONS = pd.bdate_range("2017-01-02", "2017-12-29")     # the fixture calendar
 SPAN = ("2017-01-02", "2018-01-01")
 

@@ -150,6 +150,7 @@ def _rebuild(item, **kwargs):
                                   regime=None, require_confirmation=True, **kwargs)
 
 
+@pytest.mark.invariant
 def test_the_requote_under_off_is_byte_identical(long_env, store, holds, monkeypatch):
     monkeypatch.setattr(intraday_scan, "gate_plan", lambda *a, **k: pytest.fail("gated under off"))
     _attach_on_rebuild(monkeypatch, scan_run, lambda item: "rebuilt")

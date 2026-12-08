@@ -69,6 +69,7 @@ def test_window_parameters_default_to_the_module_constants(fn, name, default):
     assert param.default == getattr(screen_idea, default)
 
 
+@pytest.mark.invariant
 def test_ticker_context_default_is_byte_identical_and_event_start_moves_warm():
     df = random_walk(700, seed=3)
     default = screen_idea.ticker_context(IDEA, df, ALWAYS)

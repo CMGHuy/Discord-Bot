@@ -303,6 +303,7 @@ def test_level_events_consume_the_rng_like_random_events():
     assert a.random() == b.random()
 
 
+@pytest.mark.invariant
 def test_levels_read_no_later_bar():
     df = _synthetic(bars=120)
     assert_prefix_stable(lambda d: cal.level_events(d, np.random.default_rng(0), 0.0)[1],
@@ -397,6 +398,7 @@ def _ohlc_sha(df):
     return hashlib.sha256(np.round(df[["Open", "High", "Low", "Close"]].to_numpy(), 6).tobytes()).hexdigest()
 
 
+@pytest.mark.invariant
 def test_the_default_frame_is_byte_identical_to_the_pre_fix_generator():
     df = cal.synthetic_frame(np.random.default_rng(11), 300)
     assert _ohlc_sha(df) == DEFAULT_FRAME_SHA

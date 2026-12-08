@@ -16,6 +16,8 @@ from swingbot.core.planning.plan_types import plan_to_dict
 from swingbot.scan_params import ScanParams
 from tests.helpers import make_ohlcv
 
+pytestmark = pytest.mark.invariant
+
 GOLDEN = Path(__file__).resolve().parent.parent / "fixtures" / "v191" / "plan_golden.json"
 INERT = {"CONFLUENCE_ATR_STOP_FLOOR": 0.0, "CONFLUENCE_ATR_TARGET_MODE": "rechoose",
          "LONG_GAP_SIZING": False, "CONFLUENCE_STRUCTURAL_STOP_PCT": 0.0,

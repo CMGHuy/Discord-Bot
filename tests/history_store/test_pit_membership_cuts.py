@@ -6,6 +6,8 @@ import pytest
 from swingbot import config
 from swingbot.core.marketdata import pit_membership as pm
 
+pytestmark = pytest.mark.invariant
+
 MEMBERSHIP = ("ticker,start_date,end_date\n"
               "AAA,2015-01-02,\n"
               "BBB,2016-03-01,2018-06-08\n"

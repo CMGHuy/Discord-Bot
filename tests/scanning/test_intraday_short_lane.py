@@ -91,6 +91,7 @@ def test_the_bare_context_carries_the_snapshot():
     assert short_run._bare_context({}, intraday=CTX).intraday is CTX
 
 
+@pytest.mark.invariant
 def test_off_is_byte_identical_and_writes_nothing(offline, holds):
     funnels = (ShortFunnel(), ShortFunnel())
     pre, off = _run({}, funnel=funnels[0]), _run({"intraday": None}, funnel=funnels[1])
@@ -138,6 +139,7 @@ def test_the_requote_restamps_the_rebuilt_plan(sealed, holds, monkeypatch):
     assert [(r["reason"], r["mode"]) for r in holds.rows] == [("intraday_trend_up", "shadow")]
 
 
+@pytest.mark.invariant
 def test_the_requote_under_off_is_byte_identical(sealed, holds, monkeypatch):
     monkeypatch.setattr(intraday_scan, "gate_plan",
                         lambda *a, **k: pytest.fail("gated under off"))

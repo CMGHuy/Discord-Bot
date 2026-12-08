@@ -4,6 +4,7 @@ import pandas as pd
 import swingbot.core.backtesting.backtest as bt
 from swingbot.core.edge.context import FEATURE_KEYS, entry_context
 from tests.conftest import make_ohlcv
+import pytest
 
 
 def _forced(monkeypatch, df, bar, **kwargs):
@@ -25,6 +26,7 @@ def test_v1_and_v2_trades_carry_context(monkeypatch):
         assert context["direction"] == "bullish" and context["regime2_state"] is None
 
 
+@pytest.mark.invariant
 def test_context_uses_only_bars_to_entry_and_joins_asof(monkeypatch):
     closes = np.full(120, 100.0); closes[81:] = 104.0
     df = make_ohlcv(closes, spread_pct=1.0)

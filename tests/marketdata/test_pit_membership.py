@@ -5,6 +5,8 @@ import pytest
 
 from swingbot.core.marketdata import pit_membership as pm
 
+pytestmark = pytest.mark.invariant
+
 CSV = """ticker,start_date,end_date
 AAL,1996-01-02,1997-01-15
 AAL,2015-03-23,2024-09-23

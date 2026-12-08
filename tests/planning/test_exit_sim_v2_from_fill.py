@@ -79,6 +79,7 @@ def _engine_and_wrapper(bars, kw, instrument, *, scale_out, fill_bar_check=True,
     return engine, wrapped
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("instrument", sorted(INSTRUMENTS))
 @pytest.mark.parametrize("scale_out", [False, True])
 @pytest.mark.parametrize("path", sorted(PATHS))
@@ -91,6 +92,7 @@ def test_parity_with_simulate_exit_v2_for_every_entry_type(case, path, scale_out
     assert vars(wrapped) == vars(engine)
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("case", CASES, ids=[c[0] for c in CASES])
 def test_parity_holds_under_a_plan_hold_cap(case):
     _, kw, mirrored = case
@@ -101,6 +103,7 @@ def test_parity_holds_under_a_plan_hold_cap(case):
     assert vars(wrapped) == vars(engine)
 
 
+@pytest.mark.invariant
 def test_parity_with_an_explicit_max_holding_days():
     engine, wrapped = _engine_and_wrapper(PATHS["timeout"], {}, FREE, scale_out=True,
                                           max_holding_days=2)

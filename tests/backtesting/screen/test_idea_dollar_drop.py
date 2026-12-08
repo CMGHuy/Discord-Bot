@@ -4,6 +4,7 @@ import pandas as pd
 
 from swingbot.core.backtesting.screen.ideas import dollar_drop
 from tests.backtesting.screen.helpers import assert_prefix_stable, frame, random_walk
+import pytest
 
 DROP = 500   # the bar where UUP steps down 12 %
 
@@ -74,6 +75,7 @@ def test_a_stock_date_without_a_uup_bar_is_false_never_forward_filled():
     assert not out.loc[uup.index[DROP + 1]]
 
 
+@pytest.mark.invariant
 def test_reads_no_later_uup_bar():
     uup = _uup()
     assert dollar_drop.events(uup, {"UUP": uup}).any()        # non-vacuous

@@ -22,7 +22,7 @@ from tests.backtesting.test_v74_fixture import load_v74_fixture
 from tests.helpers import make_ohlcv
 from tests.planning.test_plan_engine_model import _plan
 
-pytestmark = pytest.mark.slow
+pytestmark = [pytest.mark.slow, pytest.mark.invariant]
 
 GOLDEN = Path(__file__).resolve().parents[2] / "fixtures" / "v192" / "replay_golden.json"
 WINDOW = ("1900-01-01", "2100-12-31")

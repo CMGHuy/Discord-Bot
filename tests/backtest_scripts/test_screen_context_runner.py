@@ -138,6 +138,7 @@ def _quiet(*_args, **_kwargs):
 
 # --- parity: the six v140 ideas, real call path -----------------------------
 
+@pytest.mark.invariant
 def test_old_ideas_screen_byte_identical_on_the_real_call_path():
     digests = {name: _digest(screen) for name, screen in _parity_screens().items()}
     assert set(PARITY_DIGESTS) == set(OLD_IDEAS) | {"high52w_trail"}

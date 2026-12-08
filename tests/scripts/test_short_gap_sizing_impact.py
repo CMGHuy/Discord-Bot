@@ -266,6 +266,7 @@ def _main(monkeypatch, tmp_path, capsys, name, *extra):
     return capsys.readouterr().out, out.read_text(encoding="utf-8")
 
 
+@pytest.mark.invariant
 def test_default_side_is_short_and_byte_identical(monkeypatch, tmp_path, capsys):
     default_out, default_md = _main(monkeypatch, tmp_path, capsys, "a.md")
     short_out, short_md = _main(monkeypatch, tmp_path, capsys, "b.md", "--side", "short")

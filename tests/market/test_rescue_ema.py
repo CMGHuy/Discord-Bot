@@ -82,6 +82,7 @@ def test_runaway_with_no_pullback_never_enters():
     assert not bull_pb.any()
 
 
+@pytest.mark.invariant
 def test_cross_mode_is_byte_identical():
     # Task 108 adopted entry_mode="pullback" (pullback_max_bars=15) into
     # DEFAULT_PARAMS, so the no-params default is no longer cross-mode --

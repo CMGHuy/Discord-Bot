@@ -4,6 +4,7 @@ import pandas as pd
 
 from swingbot.core.backtesting.screen.ideas import bond_spike_rebound
 from tests.backtesting.screen.helpers import assert_prefix_stable, frame, random_walk
+import pytest
 
 SPIKE = 500   # the bar where TLT steps up 12 %
 
@@ -76,6 +77,7 @@ def test_a_tlt_only_date_is_ignored():
     assert tlt.index[SPIKE] not in out.index
 
 
+@pytest.mark.invariant
 def test_reads_no_later_tlt_bar():
     tlt = _tlt()
     assert bond_spike_rebound.events(tlt, {"TLT": tlt}).any()   # non-vacuous

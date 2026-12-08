@@ -41,6 +41,7 @@ def test_floor_off_or_a_pre_v191_snapshot_passes_no_band(seen):
     assert seen == [None, None]
 
 
+@pytest.mark.invariant
 def test_the_forming_bar_is_dropped_before_the_atr_is_read(seen):
     df = _frame(n=61, end="2026-10-21")
     df.iloc[-1, df.columns.get_loc("High")] = 500.0      # today's forming bar

@@ -21,6 +21,8 @@ from tests.scanning.test_shock_short_lane import _lane_inputs
 from tests.scanning.test_short_qualify import (  # noqa: F401  (offline, sealed, autouse are fixtures)
     CANDIDATE, _context, _items, _lane, _no_notice_queue_write, _stock, offline, sealed)
 
+pytestmark = pytest.mark.invariant
+
 DAY = br.RegimeDay(session_date=date(2026, 11, 19), last_bar_date=date(2026, 11, 18),
                    state=br.CORRECTION, stress=True)
 ARMS = {"pre_v239": {}, "off": {"regime_day": None}, "shadow": {"regime_day": DAY}}

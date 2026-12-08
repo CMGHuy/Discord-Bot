@@ -19,6 +19,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+pytestmark = pytest.mark.invariant
+
 TESTS = Path(__file__).resolve().parents[1]
 GOLDEN = TESTS / "fixtures" / "v113" / "horizon_witness.json"
 OHLCV = TESTS / "fixtures" / "ohlcv" / "TSLA.csv"

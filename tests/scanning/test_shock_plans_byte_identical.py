@@ -27,6 +27,8 @@ from tests.scanning.test_short_qualify import (  # noqa: F401  (offline, sealed,
     CANDIDATE, GOLDEN_KEPT, _context, _items, _lane, _no_notice_queue_write, _stock, offline,
     sealed)
 
+pytestmark = pytest.mark.invariant
+
 PRICE = RebuildPrice(101.0, "trade", 1.0, "2026-11-05T15:00:00+00:00", 1000.0, True, "regular")
 FRAME = make_ohlcv([100.0 + i * 0.1 for i in range(300)], start="2025-06-02")
 RS = {"rs_pctile": 64.0, "sector_pctile": 55.0, "rs_combined": 61.0}

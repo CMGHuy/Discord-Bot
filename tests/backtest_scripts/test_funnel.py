@@ -1,6 +1,7 @@
 """v103/v104: grid-agnostic measurement funnel -- two tiers, plateau, folds."""
 import sys
 from pathlib import Path
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "backtest"))
@@ -116,6 +117,7 @@ def test_fixed_folds_score_one_arm_per_year():
     assert verdict["qualifying"] == 2 and verdict["positive"] == 1
 
 
+@pytest.mark.invariant
 def test_assert_rows_before_refuses_a_future_row():
     funnel.assert_rows_before([_row("A", "win", 1.0, year="2025")], "2025-12-31")
     import pytest

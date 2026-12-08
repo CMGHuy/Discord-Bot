@@ -60,6 +60,7 @@ def test_shallow_reclaim_suppressed():
     assert not bull_on.iloc[-1]
 
 
+@pytest.mark.invariant
 def test_gate_off_is_byte_identical():
     df = _divergence_frame()
     a, _ = rsi_divergence_entries(df, "4w")

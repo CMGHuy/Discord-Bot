@@ -79,6 +79,7 @@ def test_appending_future_bars_never_changes_the_verdict():
     assert fvg.is_displacement_gap(extended, gap, 1.5, atr_series=atr(extended, 14)) is True
 
 
+@pytest.mark.invariant
 def test_mode_all_matches_the_pre_change_witness():
     expected = [tuple(row) for row in json.loads(WITNESS.read_text(encoding="utf-8"))]
     assert fvg.find_fair_value_gaps(witness_frame()) == expected

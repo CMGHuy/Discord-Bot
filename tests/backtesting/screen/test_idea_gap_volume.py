@@ -40,10 +40,12 @@ def test_thresholds_sit_where_the_spec_puts_them(open70, vol70, expected):
     assert _positions(_fixture(open70, vol70)) == expected
 
 
+@pytest.mark.invariant
 def test_reads_no_later_bar_on_the_fixture():
     assert _positions(_fixture()) == [70]  # non-vacuous: an event is compared
     assert_prefix_stable(gap_volume.events, _fixture(), [60, 69, 70, 71, 75, 79])
 
 
+@pytest.mark.invariant
 def test_reads_no_later_bar_on_a_random_walk():
     assert_prefix_stable(gap_volume.events, random_walk(400), [60, 200, 399])

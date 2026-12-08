@@ -221,6 +221,7 @@ _PARITY_BARS = {
 _PARITY_TICK = {"bullish": 99.7, "bearish": 100.3}
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("direction", DIRECTIONS)
 def test_live_limit_fill_matches_the_backtest_on_a_non_gap_bar(direction):
     backtest = _limit_entry_exit(make_ohlcv(_PARITY_BARS[direction]), 0,

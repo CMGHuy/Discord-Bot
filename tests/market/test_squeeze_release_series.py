@@ -46,6 +46,7 @@ WITNESSES = {
 }
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("name", list(WITNESSES))
 def test_scalar_witnesses_unchanged(name):
     extra, bull, bear = WITNESSES[name]

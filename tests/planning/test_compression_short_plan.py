@@ -107,6 +107,7 @@ def test_risk_and_rr_are_measured_from_the_trigger_not_the_close(frame):
     assert from_close is None                                      # 2.55R off the close: past 2.5
 
 
+@pytest.mark.invariant
 def test_the_level_map_is_built_as_of_the_signal_bar(frame, monkeypatch):
     seen = []
 

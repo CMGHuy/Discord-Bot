@@ -12,6 +12,8 @@ from swingbot import config
 from swingbot.core.planning.plan_engine import simulate_exit
 from tests.planning.test_exit_sim_single import _plan
 
+pytestmark = pytest.mark.invariant
+
 FIXTURE = Path(__file__).parent / "fixtures" / "scale_out_witness.sha256"
 
 

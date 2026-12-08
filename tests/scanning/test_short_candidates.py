@@ -82,6 +82,7 @@ def test_empty_panel_rejected_not_synthetic_fifty():
                        reference_rels=[], now=AFTER_CLOSE) == (None, "empty_panel")
 
 
+@pytest.mark.invariant
 def test_forming_today_bar_is_dropped():
     # Bar for 2026-09-18 is still forming at noon ET: both frames end 09-17.
     stock, spy = frame(100, 70), frame(100, 99)

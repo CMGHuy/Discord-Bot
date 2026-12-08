@@ -20,7 +20,7 @@ from swingbot.core.planning.plan_types import plan_to_dict
 from tests.backtesting.test_v74_fixture import load_v74_fixture
 from tests.market.test_fib_sr_confluence import _trending_frame
 
-pytestmark = pytest.mark.slow
+pytestmark = [pytest.mark.slow, pytest.mark.invariant]
 
 GOLDEN = Path(__file__).resolve().parent.parent / "fixtures" / "v131" / "witness.json"
 STRATEGIES = ALL_STRATEGIES + V104_SHORTS + (FADE_STRATEGY,)

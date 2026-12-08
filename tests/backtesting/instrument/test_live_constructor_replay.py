@@ -131,6 +131,7 @@ def test_daterange_threads_the_instrument(monkeypatch, frame):
     assert seen["instrument"] is spec
 
 
+@pytest.mark.invariant
 @pytest.mark.slow
 def test_explicit_v1_instrument_reproduces_the_golden(monkeypatch):
     pin_code_defaults(monkeypatch)

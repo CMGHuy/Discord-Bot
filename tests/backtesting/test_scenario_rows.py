@@ -119,6 +119,7 @@ def _late_hit(df, hits):
     return next(h for h in hits if h.i < len(df) - 5)
 
 
+@pytest.mark.invariant
 def test_the_score_is_the_live_scorer_on_the_as_of_window(df, hits, spy):
     hit = _late_hit(df, hits)
     window = df.iloc[:hit.i + 1]

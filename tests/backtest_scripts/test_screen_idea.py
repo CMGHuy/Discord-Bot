@@ -410,6 +410,7 @@ FIXED_HYPOTHESIS = (
     ', close >= open; fixed 1.5/3.0 ATR race vs K=20 matched null, cap 20, PIT S&P 500 2010-2019, after costs (v140 screen)')
 
 
+@pytest.mark.invariant
 def test_a_fixed_idea_renders_its_results_doc_byte_identical_to_v140():
     idea, summary, universe, run = _fixed_doc_inputs()
     assert idea.race_shape == "fixed"

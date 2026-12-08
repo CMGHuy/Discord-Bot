@@ -4,6 +4,7 @@ import numpy as np
 from swingbot.core.market import strategy_types as st
 from tests.helpers import make_ohlcv
 from tests.horizon_iteration import ROOT, offenders
+import pytest
 
 # Deliberate: an ORDER map (1w first is harmless), the MTF ladder (1w sits below
 # 2w and never becomes anyone's "next horizon up"), and an analytics filter's
@@ -37,6 +38,7 @@ def test_evaluate_all_never_reports_1w():
     assert "1w" not in {result.horizon_key for result in evaluate_all("X", df)}
 
 
+@pytest.mark.invariant
 def test_run_full_backtest_walks_the_live_vocabulary(monkeypatch):
     from swingbot.core.backtesting import backtest
     seen = []

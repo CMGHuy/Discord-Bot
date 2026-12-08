@@ -8,6 +8,8 @@ import pytest
 
 from swingbot.core.market import trendlines as tl
 
+pytestmark = pytest.mark.invariant
+
 _PERIOD = 20
 
 

@@ -94,6 +94,7 @@ def _golden(captured, path=GOLDEN):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+@pytest.mark.invariant
 def test_knob_zero_confluence_plans_match_the_pre_v212_golden():
     captured = _capture()
     golden = _golden(captured)
@@ -103,6 +104,7 @@ def test_knob_zero_confluence_plans_match_the_pre_v212_golden():
     assert captured == golden
 
 
+@pytest.mark.invariant
 def test_knob_zero_market_plans_match_the_pre_v212_market_golden():
     captured = _capture(ranged=True)
     golden = _golden(captured, MARKET_GOLDEN)
@@ -113,6 +115,7 @@ def test_knob_zero_market_plans_match_the_pre_v212_market_golden():
     assert captured == golden
 
 
+@pytest.mark.invariant
 def test_golden_agrees_with_the_pre_v191_capture_on_shared_scenarios():
     golden, v191 = (json.loads(p.read_text(encoding="utf-8")) for p in (GOLDEN, V191_GOLDEN))
     shared = set(golden) & set(v191)

@@ -98,6 +98,7 @@ def test_v2_with_yfinance_is_todays_yfinance(pit):
 
 # --- v3 ---------------------------------------------------------------------------------
 
+@pytest.mark.invariant
 def test_v3_selects_the_pit_store_cut_at_research_end(pit, capsys):
     assert fbd.instrument_store_spec(_args(instrument="v3")) is resolve("v3")
     assert fbd.apply_data_source(_args(instrument="v3")) == "alpaca"
@@ -148,6 +149,7 @@ def test_v3_without_a_pit_store_raises_the_store_error(tmp_path):
         fbd.apply_data_source(_args(instrument="v3"))
 
 
+@pytest.mark.invariant
 def test_a_universe_name_never_selects_the_pit_store(pit):
     args = _args(instrument="v2")
     args.universe = "sp500_pit"

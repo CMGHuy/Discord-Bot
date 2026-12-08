@@ -9,6 +9,9 @@ import hashlib
 import json
 import sys
 from pathlib import Path
+import pytest
+
+pytestmark = pytest.mark.invariant
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts" / "backtest")]

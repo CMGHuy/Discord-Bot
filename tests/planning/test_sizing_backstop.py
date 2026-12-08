@@ -52,6 +52,7 @@ CHARACTERIZATION = [
 ]
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("mode,floor,digest", CHARACTERIZATION)
 def test_in_range_outputs_remain_byte_identical(mode, floor, digest, monkeypatch):
     outputs = _characterization_outputs(mode, floor, monkeypatch)

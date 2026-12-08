@@ -15,6 +15,8 @@ import pytest
 from swingbot.core.analytics import expectancy_attribution as ea
 from swingbot.core.market.strategy_types import HORIZONS
 
+pytestmark = pytest.mark.invariant
+
 HK = next(iter(HORIZONS))
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "reports" / "expectancy_attribution.py"

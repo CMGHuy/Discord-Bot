@@ -11,6 +11,8 @@ import pytest
 
 from swingbot.core.backtesting.instrument.contract import resolve
 
+pytestmark = pytest.mark.invariant
+
 ROOT = Path(__file__).resolve().parents[3]
 for _sub in ("scripts/backtest", "scripts/data"):
     if str(ROOT / _sub) not in sys.path:

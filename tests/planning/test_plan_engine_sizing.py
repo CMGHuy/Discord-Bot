@@ -109,6 +109,7 @@ def test_atr_plan_target_is_an_atr_band_at_or_past_the_floor(horizon_key, strate
     assert any(abs(tp - c) < 1e-6 for c in candidates) or tp == pytest.approx(cap)
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("direction", ["bullish", "bearish"])
 def test_fibonacci_parity(df, atr_series, direction):
     # v31 Task 8: tp is no longer parity-matched against
@@ -190,6 +191,7 @@ def test_fib_candidates_1_0_extension_flag(df, atr_series, monkeypatch):
     assert sorted(added) == sorted([swing_high + diff, swing_low - diff])
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("ratio", [0.5, 1.0, 2.5, np.nan])
 def test_sr_parity(df, atr_series, ratio):
     # v31 Task 10: same pattern as Tasks 8-9 -- tp is no longer
@@ -227,6 +229,7 @@ def test_sr_target_is_structure_or_band_never_a_risk_multiple(df, atr_series):
         assert any(abs(tp - c) < 1e-6 for c in candidates) or tp == pytest.approx(cap)
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("direction", ["bullish", "bearish"])
 def test_elliott_parity(df, atr_series, direction):
     # v31 Task 9: same pattern as test_fibonacci_parity -- tp is no longer

@@ -65,6 +65,7 @@ def _boom(*args, **kwargs):
 
 # --- byte-identical for every existing idea ------------------------------------
 
+@pytest.mark.invariant
 def test_a_context_free_idea_counts_byte_identical_to_the_base_golden(tmp_path):
     code, out, err = _count_out(tmp_path, _level_cache(tmp_path), "range_breakdown_close")
     assert code == 0, err

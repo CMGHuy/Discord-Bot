@@ -40,6 +40,7 @@ def test_holding_days_are_calendar_days():
     assert days.tolist() == [0.0, 3.0, 6.0]            # same day; Fri->Mon; Thu->Wed
 
 
+@pytest.mark.invariant
 def test_long_net_r_is_todays_expression_bit_for_bit():
     rng = np.random.default_rng(3)
     entry = rng.uniform(20, 200, 50)

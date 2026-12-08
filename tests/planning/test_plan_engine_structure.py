@@ -3,6 +3,7 @@ import ast
 import pathlib
 
 from swingbot.core.planning import plan_engine
+import pytest
 
 PKG = pathlib.Path(plan_engine.__file__).parent
 
@@ -17,6 +18,7 @@ def test_scanning_still_gets_what_it_imports():
     assert plan_engine.primary_strategy_for is not None
 
 
+@pytest.mark.invariant
 def test_backtest_and_live_share_one_simulator():
     from swingbot.core.backtesting import backtest
     from swingbot.core.planning import exit_sim

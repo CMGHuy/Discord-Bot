@@ -127,6 +127,7 @@ def test_rewriting_the_future_never_changes_the_verdict():
     assert ug.causal_liquidity_reason(poisoned, day, FLOOR) is None
 
 
+@pytest.mark.invariant
 def test_causal_floor_keeps_a_name_that_later_collapsed_unlike_the_legacy_floor():
     """The survivorship trap the legacy last-20-bars floor carries for `_pit` runs."""
     df = _frame([50.0] * 31 + [1.0] * 29, [1_000_000] * 31 + [0] * 29)
@@ -134,6 +135,7 @@ def test_causal_floor_keeps_a_name_that_later_collapsed_unlike_the_legacy_floor(
     assert ug.causal_liquidity_reason(df, _day(df, 30), FLOOR) is None
 
 
+@pytest.mark.invariant
 def test_causal_floor_drops_a_name_illiquid_at_the_signal_that_later_grew():
     df = _frame([50.0] * 60, [1_000] * 31 + [1_000_000] * 29)
     assert liquidity_reason(df, min_avg_dollar_vol=20_000_000.0, min_price=5.0) is None

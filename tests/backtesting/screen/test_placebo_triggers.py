@@ -18,6 +18,7 @@ def test_trigger_registry_and_scopes():
     assert all(t.name == n for n, t in placebo.TRIGGERS.items())
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("name", ["p_high20", "p_rsi2_dip", "p_gap_up", "p_sweep20",
                                   "p_market_down"])
 def test_triggers_read_no_later_bar(name):
@@ -26,6 +27,7 @@ def test_triggers_read_no_later_bar(name):
     assert_prefix_stable(lambda d: trig.events(d, index.loc[d.index]), df, [250, 320, 399])
 
 
+@pytest.mark.invariant
 def test_month_turn_reads_only_the_next_session_date():
     trig = placebo.TRIGGERS["p_month_turn"]
     df = random_walk(120, seed=3)

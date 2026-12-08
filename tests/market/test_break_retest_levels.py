@@ -51,6 +51,7 @@ def _legacy_break_retest_entries(df, horizon_key, params=None):
     return bullish, bearish
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize(("ticker", "horizon_key"), CASES)
 def test_signals_byte_identical_to_pre_v129(ticker, horizon_key):
     df = load_ohlcv(ticker)

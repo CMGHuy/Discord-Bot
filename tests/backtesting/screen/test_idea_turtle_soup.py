@@ -54,11 +54,13 @@ def test_needs_a_full_channel_of_history():
     assert _positions(frame(closes, lows=lows)) == []
 
 
+@pytest.mark.invariant
 def test_reads_no_later_bar_on_the_fixture():
     assert _positions(_fixture()) == [35]   # non-vacuous
     assert_prefix_stable(turtle_soup.events, _fixture(), [20, 25, 34, 35, 36, 39])
 
 
+@pytest.mark.invariant
 def test_reads_no_later_bar_on_a_random_walk():
     assert turtle_soup.events(random_walk(500)).any()
     assert_prefix_stable(turtle_soup.events, random_walk(500), [30, 250, 499])

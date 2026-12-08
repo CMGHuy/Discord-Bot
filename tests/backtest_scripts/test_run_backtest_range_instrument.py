@@ -175,6 +175,7 @@ def test_v2_checks_membership_on_the_signal_day_v1_on_the_entry_day():
     assert rbr._windowed_trades(summary, "2010-01-01", "2025-12-31", spans, df, V1) == []
 
 
+@pytest.mark.invariant
 def test_v2_applies_the_causal_floor_v1_does_not():
     summary = SimpleNamespace(trades=[_trade("2021-02-01")])
     thin = _frame(volume=1_000)                      # $50k a day

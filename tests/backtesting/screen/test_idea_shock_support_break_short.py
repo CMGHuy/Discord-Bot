@@ -7,6 +7,7 @@ from swingbot.core.backtesting.screen.ideas import _shock_breakdown as sb
 from swingbot.core.backtesting.screen.ideas import shock_support_break_short as idea
 from tests.backtesting.screen.helpers import (assert_prefix_stable, episodes_covering,
                                               frame, random_walk, shock_context)
+import pytest
 
 #: Breaks (Close < prior 20-day low, Low = Close - 1): bars 50, 51, 60, 75.
 CLOSES = [100.0] * 50 + [97.0, 95.0] + [95.0] * 8 + [92.0] * 15 + [89.0] * 5
@@ -69,6 +70,7 @@ def test_the_control_is_every_fresh_break_with_the_shock_state_ignored():
     assert out.dtype == bool and out.name == "shock_support_break_short_control"
 
 
+@pytest.mark.invariant
 def test_events_on_t_read_no_later_stock_or_context_bar():
     df = random_walk(700, seed=21)
     ctx = shock_context(df.index, episodes_covering(_hits(idea.low_break(df)), len(df)))

@@ -211,6 +211,7 @@ def test_vwap_slope_persistence_gate_suppresses_flat_vwap():
     assert s_on.sum() == s_off.sum()      # unaffected where VWAP genuinely trends
 
 
+@pytest.mark.invariant
 def test_vwap_slope_gate_off_is_byte_identical():
     from swingbot.core.market.entry_filters import vwap_entries
     from tests.conftest import make_trend_df

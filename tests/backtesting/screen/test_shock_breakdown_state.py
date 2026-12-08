@@ -5,6 +5,7 @@ import pandas as pd
 from swingbot.core.backtesting.screen import ideas, indicators
 from swingbot.core.backtesting.screen.ideas import _shock_breakdown as sb
 from tests.backtesting.screen.helpers import frame, random_walk, shock_context
+import pytest
 
 IDX = pd.bdate_range("2009-06-01", periods=11)
 #:           0     1     2     3     4     5     6     7     8     9     10
@@ -68,6 +69,7 @@ def test_nan_breadth_neither_enters_nor_releases_and_a_missing_vix_is_not_down()
     assert out["shock"].tolist() == [False, True, True, True, True]
 
 
+@pytest.mark.invariant
 def test_the_state_on_t_reads_no_later_bar():
     rng = np.random.default_rng(11)
     breadth = _series(rng.uniform(0.0, 0.6, 400), pd.bdate_range("2009-06-01", periods=400))

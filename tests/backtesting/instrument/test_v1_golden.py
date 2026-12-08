@@ -12,6 +12,8 @@ import pytest
 from tests.backtesting.instrument.golden import CONFIGS, golden_text, render_v1_golden
 from tests.backtesting.test_pullback_dryup_witness import pin_code_defaults
 
+pytestmark = pytest.mark.invariant
+
 
 def _first_difference(expected: str, actual: str) -> str:
     for n, (want, got) in enumerate(zip(expected.splitlines(), actual.splitlines()), 1):

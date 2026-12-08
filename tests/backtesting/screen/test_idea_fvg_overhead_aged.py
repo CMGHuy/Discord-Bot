@@ -190,6 +190,7 @@ def test_a_frame_the_idea_cannot_read_raises_an_idea_error():
         idea.states(frame([100.0] * N_FLAT).drop(columns=["High"]))
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("seed", [7, 21])
 def test_no_bar_reads_a_later_bar(seed):
     """Appending bars after t never changes the event or the condition at t."""

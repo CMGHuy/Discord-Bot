@@ -53,6 +53,7 @@ def _attach(monkeypatch, source, *, issued_at=None):
     return item, df
 
 
+@pytest.mark.invariant
 def test_stamp_equals_sessions_to_reaction_as_of_the_decision_bar(monkeypatch):
     last = make_ohlcv([100.0] * 300, start="2025-06-02").index[-1].date()
     source = _StubSource([earnings_calendar.Report(last + dt.timedelta(days=14), "after_close")])
@@ -76,6 +77,7 @@ def test_an_empty_calendar_stamps_none(monkeypatch):
     assert item.plan_v2.risk_features["days_to_earnings"] is None
 
 
+@pytest.mark.invariant
 def test_a_historical_replay_never_asks_the_live_calendar(monkeypatch):
     source = _StubSource([earnings_calendar.Report(dt.date(2026, 7, 30), "after_close")])
     item, _ = _attach(monkeypatch, source, issued_at="2025-01-02T21:00:00+00:00")

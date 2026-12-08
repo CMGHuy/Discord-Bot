@@ -60,6 +60,7 @@ def test_shape_is_a_contiguous_ohlcv_frame(monkeypatch):
     assert table["Close"].iloc[1] == 1.0
 
 
+@pytest.mark.invariant
 def test_membership_is_point_in_time_and_half_open(monkeypatch):
     frames = _fixed_moves(monkeypatch, {
         "A": (_flat(), [-2.0] * 5),
@@ -102,10 +103,12 @@ def test_member_moves_read_the_atr_dated_t_minus_1():
     assert after.iloc[51] != before.iloc[51]
 
 
+@pytest.mark.invariant
 def test_member_moves_are_prefix_stable():
     assert_prefix_stable(breadth.member_atr_moves, random_walk(120, seed=2), [20, 60, 119])
 
 
+@pytest.mark.invariant
 def test_breadth_at_t_ignores_every_later_bar():
     sessions = pd.bdate_range("2010-01-04", periods=120)
     frames = {name: random_walk(120, seed=seed) for name, seed in (("A", 1), ("B", 2), ("C", 4))}

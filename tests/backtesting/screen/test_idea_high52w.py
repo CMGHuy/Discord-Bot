@@ -4,6 +4,7 @@ import numpy as np
 
 from swingbot.core.backtesting.screen.ideas import high52w
 from tests.backtesting.screen.helpers import assert_prefix_stable, frame, random_walk
+import pytest
 
 
 def _fixture(dip_bars=25):
@@ -37,9 +38,11 @@ def test_series_shape():
     assert out.name == "high52w"
 
 
+@pytest.mark.invariant
 def test_reads_no_later_bar_on_the_fixture():
     assert_prefix_stable(high52w.events, _fixture(), [300, 340, 354, 355, 356, 399])
 
 
+@pytest.mark.invariant
 def test_reads_no_later_bar_on_a_random_walk():
     assert_prefix_stable(high52w.events, random_walk(700), [260, 400, 550, 699])

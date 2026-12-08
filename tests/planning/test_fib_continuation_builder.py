@@ -37,6 +37,7 @@ def test_branch_table_routes_continuation():
     assert builders._STRUCTURAL_BRANCHES[C] is builders._fib_continuation_branch
 
 
+@pytest.mark.invariant
 def test_backtest_and_live_build_the_same_plan(monkeypatch):
     monkeypatch.setattr(config, "LEVEL_LIFECYCLE_STOPS_ENABLED", False, raising=False)
     df, index = _frame()

@@ -96,6 +96,7 @@ def test_signals_outside_the_window_and_short_frames_have_no_row():
     assert rep.signal_rows("TS1", FULL_PATH.iloc[:29], [], PILOT, params=_params()) == []
 
 
+@pytest.mark.invariant
 def test_a_last_bar_signal_reads_no_later_bar():
     event = {"ticker": "TS1", "signal_date": SIGNAL_DAY, "status": "not_triggered"}
     (cut,) = rep.signal_rows("TS1", FULL_PATH.iloc[:SIGNAL_POS + 1], [event], PILOT, params=_params())

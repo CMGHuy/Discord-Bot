@@ -50,6 +50,7 @@ def test_the_context_field_is_last_and_defaults_to_none():
     assert qualify.QualifyContext.__dataclass_fields__["intraday"].default is None
 
 
+@pytest.mark.invariant
 def test_off_is_byte_identical_and_touches_no_item(sealed):
     base_item, base = _run()
     off_item, off = _run(intraday=None)

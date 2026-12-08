@@ -4,6 +4,7 @@ import pandas as pd
 
 from swingbot.core.backtesting.screen.ideas import vix_curve_calm as idea
 from tests.backtesting.screen.helpers import assert_prefix_stable, frame
+import pytest
 
 # ratio path: calm, crosses 1.0 at bar 5 (stress), sits at 0.97 (still stressed),
 # drops to 0.94 at bar 9 (calm again), 0.99 stays calm (below the on bar)
@@ -68,6 +69,7 @@ def test_empty_context_gives_no_events():
     assert not idea.events(stock, ctx).any()
 
 
+@pytest.mark.invariant
 def test_reads_no_later_bar():
     ctx = _context()
     assert idea.events(ctx["^VIX"], ctx).any()           # non-vacuous

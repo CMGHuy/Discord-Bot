@@ -18,6 +18,8 @@ from swingbot.core.scanning import structure
 from swingbot.core.scanning.structure import StructureCache
 from tests.scanning.v245_golden_cases import CASE_BY_NAME
 
+pytestmark = pytest.mark.invariant
+
 
 def _old_zigzag(df, threshold_pct):
     """zigzag_pivots before V245-11, verbatim (indicators.py:73)."""

@@ -4,6 +4,7 @@ import pandas as pd
 from swingbot.core.backtesting import asof_context as ac
 from swingbot.core.edge import factors
 from tests.helpers import make_ohlcv
+import pytest
 
 
 def _universe(seed=1, n=300):
@@ -18,6 +19,7 @@ def _universe(seed=1, n=300):
     return frames, spy, etfs, {"AAA": "Technology", "BBB": "Technology", "CCC": "Financials"}, {"XLK": "Technology", "XLF": "Financials"}
 
 
+@pytest.mark.invariant
 def test_last_bar_matches_point_in_time_rs_percentile():
     frames, spy, etfs, sot, soe = _universe()
     asof = ac.build_asof(frames, spy, sector_of_ticker=sot, sector_etf_frames=etfs, sector_of_etf=soe)

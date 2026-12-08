@@ -15,7 +15,7 @@ from swingbot.core.planning.exit_sim import simulate_exit
 from tests.backtesting.test_backtest_scenarios import GATES, _structured_df
 from tests.fixtures.ohlcv_parity import load_ohlcv
 
-pytestmark = pytest.mark.slow
+pytestmark = [pytest.mark.slow, pytest.mark.invariant]
 
 GOLDEN = Path(__file__).resolve().parent.parent / "fixtures" / "v129" / "flag_off_golden.json"
 # The only Break & Retest cells the frozen fixtures trade (3 trades total).

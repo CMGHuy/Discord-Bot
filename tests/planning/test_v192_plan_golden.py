@@ -16,7 +16,7 @@ from swingbot.core.planning.plan_types import plan_to_dict
 from tests.backtesting.test_v74_fixture import load_v74_fixture
 from tests.helpers import make_ohlcv
 
-pytestmark = pytest.mark.slow
+pytestmark = [pytest.mark.slow, pytest.mark.invariant]
 
 GOLDEN = Path(__file__).resolve().parent.parent / "fixtures" / "v192" / "plan_golden.json"
 SKIP = ("plan_id", "badge", "badge_stats", "cohort_label", "cohort_stats", "ledger")

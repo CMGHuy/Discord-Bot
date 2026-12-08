@@ -49,6 +49,7 @@ def test_no_level_stop_keeps_the_swing_stop():
     assert legacy == same and legacy[0] == pytest.approx(98.0)
 
 
+@pytest.mark.invariant
 def test_backtest_and_live_build_the_same_level_stop_plan(monkeypatch):
     monkeypatch.setattr(config, "FIB_LEVEL_STOP_ATR", 0.1, raising=False)
     monkeypatch.setattr(config, "FIB_LEVEL_STOP_DIRECTIONS", "bullish", raising=False)

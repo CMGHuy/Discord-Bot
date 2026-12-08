@@ -57,10 +57,12 @@ def test_a_gap_beyond_one_atr_either_way_vetoes(atr_mult, expected):
     assert _positions(_fixture(gap249=gap)) == expected
 
 
+@pytest.mark.invariant
 def test_reads_no_later_bar_on_the_fixture():
     assert _positions(_fixture()) == [249]   # non-vacuous
     assert_prefix_stable(quiet_pullback.events, _fixture(), [200, 247, 248, 249, 250, 257])
 
 
+@pytest.mark.invariant
 def test_reads_no_later_bar_on_a_random_walk():
     assert_prefix_stable(quiet_pullback.events, random_walk(500), [210, 300, 499])

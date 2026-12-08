@@ -22,6 +22,7 @@ def _oscillating_uptrend_df(n=400, drift=0.08, burn=80, period=15, amp=5.0):
     return make_ohlcv(closes)
 
 
+@pytest.mark.invariant
 def test_gate_off_is_byte_identical():
     df = make_trend_df(300, +0.2)
     a, _ = ma_ribbon_entries(df, "4w")

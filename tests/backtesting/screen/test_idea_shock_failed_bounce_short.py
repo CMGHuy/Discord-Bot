@@ -7,6 +7,7 @@ from swingbot.core.backtesting.screen.ideas import _shock_breakdown as sb
 from swingbot.core.backtesting.screen.ideas import shock_failed_bounce_short as idea
 from tests.backtesting.screen.helpers import (assert_prefix_stable, episodes_covering,
                                               frame, random_walk, shock_context)
+import pytest
 
 FLAT = [100.0] * 33                       # High 101, Low 99, ATR14 = 2.0
 #: decline 33..35, bounce bar b = 36 (Low 95), 37 holds above 95, 38 fails.
@@ -104,6 +105,7 @@ def test_the_control_equals_the_literal_reading_on_random_walks():
         assert idea.control_events(df).name == "shock_failed_bounce_short_control"
 
 
+@pytest.mark.invariant
 def test_events_on_t_read_no_later_stock_or_context_bar():
     df = random_walk(700, seed=21)
     ctx = shock_context(df.index, episodes_covering(_hits(idea.control_events(df)), len(df)))

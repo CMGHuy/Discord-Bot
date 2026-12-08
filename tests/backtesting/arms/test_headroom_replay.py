@@ -146,6 +146,7 @@ def test_the_veto_map_is_built_at_the_signal_bar(frame, monkeypatch):
     assert asked == [(index + 1, float(frame["Close"].iloc[index]))]
 
 
+@pytest.mark.invariant
 def test_the_veto_never_reads_the_tp2_bucket_map(frame, monkeypatch):
     """Partner decision 2026-10-06. When the bucket lags, its map and the signal-bar map
     differ. The verdict must follow the signal-bar map in both directions, and the builder

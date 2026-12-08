@@ -4,6 +4,9 @@ avoid-mode data: an avoid Verdict, or one carrying a non-default v214 field,
 serialises all twelve."""
 from swingbot.core.backtesting.screen import verdict
 from tests.backtesting.screen import long_golden
+import pytest
+
+pytestmark = pytest.mark.invariant
 
 NINE = ("verdict", "n", "delta_exp_r", "ci_low", "ci_high", "p", "years_positive",
         "per_year", "clauses")

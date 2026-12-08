@@ -115,6 +115,7 @@ def test_the_label_is_read_once_per_short_run_and_only_at_the_lane_entry():
     assert len(_calls(fns["_sync_run_short_scan"], "_lane_state")) == 1
 
 
+@pytest.mark.invariant
 def test_planning_never_reads_the_shock_store():
     source = inspect.getsource(qualify)
     assert "shock_scan" not in source and "market_shock" not in source

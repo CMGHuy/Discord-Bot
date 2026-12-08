@@ -2,6 +2,7 @@
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+import pytest
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
@@ -34,6 +35,7 @@ def test_spans_for():
     assert rbr._spans_for({"AAPL": SPANS}, "ZZZ") == []
 
 
+@pytest.mark.invariant
 def test_pit_run_skips_end_of_history_liquidity_floor(monkeypatch):
     monkeypatch.setattr(rbr, "liquidity_reason", lambda df: "price 1.00 < 5.00 floor")
     monkeypatch.setattr(rbr, "data_quality_issues", lambda df, t: [])
@@ -41,6 +43,7 @@ def test_pit_run_skips_end_of_history_liquidity_floor(monkeypatch):
     assert rbr._exclusion_reason(object(), "X", pit=True) is None
 
 
+@pytest.mark.invariant
 def test_pit_run_still_applies_data_quality(monkeypatch):
     monkeypatch.setattr(rbr, "data_quality_issues", lambda df, t: ["gap", "zero volume"])
     assert rbr._exclusion_reason(object(), "X", pit=True) == ("bad data", "gap; zero volume")

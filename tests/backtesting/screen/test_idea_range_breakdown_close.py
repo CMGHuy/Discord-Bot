@@ -54,6 +54,7 @@ def test_control_events_drop_the_range_clauses_only():
     assert not (idea.events(walk) & ~idea.control_events(walk)).any()
 
 
+@pytest.mark.invariant
 def test_reads_no_later_bar():
     assert _positions(breakdown_frame()) == [T]                    # non-vacuous
     assert_prefix_stable(idea.events, breakdown_frame(), [60, 89, 90, 91, 94])

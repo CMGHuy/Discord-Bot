@@ -240,6 +240,7 @@ def test_strategy_plan_is_stamped_from_its_completed_frame(monkeypatch):
     assert plan.gap_sizing == {"rule": "gap_p99", "up_gap_p99_pct": pytest.approx(2.0), "n_up_gaps": 125}
 
 
+@pytest.mark.invariant
 def test_forming_bar_is_excluded_and_a_rebuild_gets_the_same_stamp():
     df = _signed_gaps(end="2026-10-21")
     df.iloc[-1, df.columns.get_loc("Open")] = 130.0                 # today's forming bar gaps up 30%

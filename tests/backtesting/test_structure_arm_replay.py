@@ -132,6 +132,7 @@ def test_regates_are_counted_and_still_count_as_triggered(flat_atr, monkeypatch)
         (25, 28, "regate_no_target")]
 
 
+@pytest.mark.invariant
 def test_replay_never_reads_past_the_deciding_bar():
     """NO-LOOKAHEAD on the real pipeline (arm_candidates, levels_asof,
     confirmed_pivots, plan_at): every arm resolved and every plan issued at

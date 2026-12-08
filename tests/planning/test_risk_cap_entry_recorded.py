@@ -49,6 +49,7 @@ def test_event_detail_is_unchanged(tmp_path, monkeypatch):
     }
 
 
+@pytest.mark.invariant
 def test_stored_plan_is_byte_identical_but_for_the_new_key(tmp_path, monkeypatch):
     store, _ = _poll(tmp_path, monkeypatch, 106.0, stop_loss=95.0)
     stored = plan_to_dict(store.get("p1"))

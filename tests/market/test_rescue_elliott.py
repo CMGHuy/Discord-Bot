@@ -2,6 +2,7 @@ import numpy as np
 
 from swingbot.core.market.entry_filters import elliott_wave_entries
 from tests.conftest import make_ohlcv
+import pytest
 
 GATED = {"depth_min": 0.30, "depth_max": 0.80,
          "w2_min_retrace": 0.382, "w2_max_retrace": 0.786,
@@ -62,6 +63,7 @@ def test_overlap_suppressed():
     assert not bull_on.any()
 
 
+@pytest.mark.invariant
 def test_gate_off_is_byte_identical():
     df = _five_wave()
     a, _ = elliott_wave_entries(df, "4w")

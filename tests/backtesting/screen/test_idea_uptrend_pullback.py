@@ -3,6 +3,7 @@ import numpy as np
 
 from swingbot.core.backtesting.screen.ideas import uptrend_pullback
 from tests.backtesting.screen.helpers import assert_prefix_stable, frame, random_walk
+import pytest
 
 
 def _fixture():
@@ -24,10 +25,12 @@ def test_never_fires_below_the_200_bar_average():
     assert not uptrend_pullback.events(falling).any()
 
 
+@pytest.mark.invariant
 def test_reads_no_later_bar_on_the_fixture():
     assert uptrend_pullback.events(_fixture()).any()   # non-vacuous
     assert_prefix_stable(uptrend_pullback.events, _fixture(), [200, 247, 248, 249, 250, 259])
 
 
+@pytest.mark.invariant
 def test_reads_no_later_bar_on_a_random_walk():
     assert_prefix_stable(uptrend_pullback.events, random_walk(500), [210, 300, 499])

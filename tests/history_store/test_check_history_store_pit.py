@@ -18,6 +18,8 @@ from alpaca_history import pit_coverage, reuse, store_io
 from swingbot import config
 from swingbot.core.marketdata import history_store, pit_integrity, training_data, universe
 
+pytestmark = pytest.mark.invariant
+
 ROOT = Path(__file__).resolve().parents[2]
 NOW = datetime(2026, 10, 25, 10, 0, tzinfo=timezone.utc)
 SESSIONS = pd.bdate_range("2016-01-04", "2018-12-31")      # SPY's bars: the fixture calendar

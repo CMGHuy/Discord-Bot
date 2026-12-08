@@ -183,6 +183,7 @@ def test_every_clause_is_a_clean_bool_series():
         assert out.dtype == bool and out.index.equals(walk.index), fn.__name__
 
 
+@pytest.mark.invariant
 def test_setup_at_t_never_reads_bar_t():
     df = breakdown_frame()
     wild = df.copy()
@@ -192,6 +193,7 @@ def test_setup_at_t_never_reads_bar_t():
     assert rb.setup(wild).iloc[T] and rb.control_setup(wild).iloc[T]
 
 
+@pytest.mark.invariant
 def test_setup_reads_no_later_bar():
     assert _setup_bars(breakdown_frame()) == [T]                   # non-vacuous
     assert_prefix_stable(rb.setup, breakdown_frame(), [60, 89, 90, 91, 94])

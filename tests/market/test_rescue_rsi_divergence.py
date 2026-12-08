@@ -38,6 +38,7 @@ def _one_bar_turn_frame():
     return make_ohlcv(closes)
 
 
+@pytest.mark.invariant
 def test_gate_off_is_byte_identical():
     df = make_trend_df(300, +0.2)
     a_bull, a_bear = rsi_divergence_entries(df, "4w")
