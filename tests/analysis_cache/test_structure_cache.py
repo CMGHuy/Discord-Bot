@@ -165,14 +165,17 @@ def test_concurrent_get_and_put_from_two_threads():
 
 def test_cache_for_mode(fresh):
     assert structure.cache_for_mode("off") is None
-    assert structure.cache_for_mode("shadow") is fresh
     assert structure.cache_for_mode("on") is fresh
+    assert structure.cache_for_mode("shadow") is None      # removed in V245-17
 
 
 def test_config_fields_parse_and_fall_back():
     fields = {f.attr: f for f in config.FIELDS}
     assert config._cast(fields["ANALYSIS_CACHE"], "ON") == "on"
     assert config._cast(fields["ANALYSIS_CACHE"], "bogus") == "off"
+    assert config._cast(fields["ANALYSIS_CACHE"], "shadow") == "off"   # a stale .env value
+    assert config._MODE_VALUES["ANALYSIS_CACHE"] == ("off", "on")
+    assert [o if isinstance(o, str) else o[0] for o in fields["ANALYSIS_CACHE"].options] == ["off", "on"]
     assert fields["ANALYSIS_CACHE"].default == "off"
     assert isinstance(config._cast(fields["STRUCTURE_CACHE_MAX"], "250"), int)
     assert fields["ANALYSIS_CACHE"].hot_reloadable and fields["STRUCTURE_CACHE_MAX"].hot_reloadable
@@ -210,3 +213,15 @@ def test_sighup_clears_through_the_loops_callback(fresh, monkeypatch):
     fresh.put("a", 1)
     bot_core._handle_reload_signal()
     assert fresh.stats()["cache_entries"] == 0
+
+
+def test_the_shadow_scaffolding_is_gone():
+    import importlib.util
+
+    from swingbot.core.scanning import scan_run
+
+    assert importlib.util.find_spec("swingbot.core.scanning.cache_shadow") is None
+    for name in ("_new_analysis_ctx", "_shadow_sampled", "_shadow_compare", "_count_shadow",
+                 "_shadow_telemetry", "_SHADOW_LOCK", "cache_shadow"):
+        assert not hasattr(scan_run, name), name
+    assert list(scan_run._AnalysisCtx.__dataclass_fields__) == ["mode", "cache", "scan_now"]
