@@ -54,10 +54,12 @@ ADDED_POINTERS: dict[str, dict[str, str]] = {
         f"/trades/{index}/excursion_source": "v228 80443c84; tests/admin/test_api_v1_calendar.py"
         for index in (0, 1)
     },
-    "trades": {f"/items/{i}/close_reason": "v253 V253-2 read-only close reason; tests/admin/test_api_v1_trades.py"
-               for i in range(7)},
-    "trades_open": {f"/items/{i}/close_reason": "v253 V253-2 read-only close reason; tests/admin/test_api_v1_trades.py"
-                    for i in range(2)},
+    "trades": {f"/items/{i}/{key}": why for i in range(7) for key, why in (
+        ("close_reason", "v253 V253-2 read-only close reason; tests/admin/test_api_v1_trades.py"),
+        ("closed_fills", "v255 chart fill markers; tests/admin/test_trades_partial_row.py"))},
+    "trades_open": {f"/items/{i}/{key}": why for i in range(2) for key, why in (
+        ("close_reason", "v253 V253-2 read-only close reason; tests/admin/test_api_v1_trades.py"),
+        ("closed_fills", "v255 chart fill markers; tests/admin/test_trades_partial_row.py"))},
     "live": {"/awaiting/plan_ids": "v253 626085e2 pending plan ids for the dock dot; tests/live_api/test_live_endpoint.py"},
     "calendar_month": {
         "/market_meta": "v204 calendar snapshot meta; tests/admin_snapshots",
