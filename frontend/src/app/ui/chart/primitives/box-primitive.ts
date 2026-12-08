@@ -48,6 +48,8 @@ export interface BoxSpec {
   border: string;
   /** Drawn behind the candles. A zone is context, not a reading. */
   background?: boolean;
+  /** v255: outline dash pattern in CSS px (`[4, 3]`); solid when absent. */
+  dash?: readonly number[];
 }
 
 class BoxRenderer implements IPrimitivePaneRenderer {
@@ -87,7 +89,9 @@ class BoxRenderer implements IPrimitivePaneRenderer {
       context.fillRect(left, top, right - left, bottom - top);
       context.strokeStyle = this.box.border;
       context.lineWidth = 1 * horizontalPixelRatio;
+      if (this.box.dash) context.setLineDash(this.box.dash.map((d) => d * horizontalPixelRatio));
       context.strokeRect(left, top, right - left, bottom - top);
+      if (this.box.dash) context.setLineDash([]);
     });
   }
 }

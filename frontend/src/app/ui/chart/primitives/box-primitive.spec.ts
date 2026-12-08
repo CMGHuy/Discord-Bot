@@ -134,4 +134,15 @@ describe('BoxPrimitive', () => {
 
     expect(context.fillRect).not.toHaveBeenCalled();
   });
+
+  it('dashes the outline when asked, scaled to the pixel ratio, then resets it (v255)', () => {
+    const primitive = new BoxPrimitive({ ...SPEC, dash: [4, 3] });
+    attach(primitive, { x1: 10, x2: 50, y1: 20, y2: 60 });
+    const { context, target } = drawTarget();
+    const setLineDash = vi.fn();
+    Object.assign(context, { setLineDash });
+    (primitive.paneViews()[0].renderer() as { draw(t: unknown): void }).draw(target);
+    expect(setLineDash.mock.calls).toEqual([[[8, 6]], [[]]]);
+    expect(context.strokeRect).toHaveBeenCalled();
+  });
 });
