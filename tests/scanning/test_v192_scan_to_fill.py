@@ -64,6 +64,7 @@ def _attach(df, now, direction="bullish"):
     return item.plan_v2
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("direction", ["bullish", "bearish"])
 def test_after_the_close_the_scan_builds_a_waiting_plan_from_bar_t(knobs, direction):
     knobs(True, 0.25)

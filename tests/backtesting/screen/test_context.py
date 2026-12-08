@@ -43,6 +43,7 @@ def test_r_lookback_defaults_to_five_bars():
 
 # --- trailing_z: hand-computed values ---------------------------------------
 
+@pytest.mark.invariant
 def test_trailing_z_matches_hand_computed_values_and_excludes_t():
     # lookback 1: r = [nan, 1, 1, 0, -0.5, 2]
     z = context.trailing_z(_closes([1.0, 2.0, 4.0, 4.0, 2.0, 6.0]), lookback=1, window=3)
@@ -153,6 +154,7 @@ def test_trailing_z_and_its_gate_are_prefix_stable():
                          df, checkpoints)
 
 
+@pytest.mark.invariant
 def test_changing_a_context_bar_after_t_never_changes_the_event_at_t():
     ctx = random_walk(800, seed=5, start="2009-06-01")
     stock = ctx.index[::2]                    # a stock calendar inside the context calendar

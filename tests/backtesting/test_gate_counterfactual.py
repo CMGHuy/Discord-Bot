@@ -123,6 +123,7 @@ def test_signal_date_needs_an_exact_bar():
     assert gc.simulate_blocked(_candidate(_plan()), None).cf_status == "no-data"
 
 
+@pytest.mark.invariant
 def test_bars_after_the_last_session_are_dropped_first():
     frame = _frame([])
     res = gc.simulate_blocked(_candidate(_plan()), frame, last_session="2024-01-03")
@@ -146,6 +147,7 @@ def test_pending_until_the_walk_has_every_bar_then_resolved():
     assert gc.simulate_blocked(_candidate(plan), _frame([])).cf_status == "filled"
 
 
+@pytest.mark.invariant
 def test_appended_bars_after_expiry_change_nothing():
     plan = _plan()
     base = _frame([(100.5, 103.0, 100.4, 102.5)], n_after=20)
@@ -155,6 +157,7 @@ def test_appended_bars_after_expiry_change_nothing():
         (b.cf_r, b.win, b.exit_index, b.bars_sha256, b.last_bar_date)
 
 
+@pytest.mark.invariant
 def test_bars_sha256_is_reproducible_and_content_sensitive():
     frame = _frame([])
     assert gc.bars_sha256(frame) == gc.bars_sha256(frame.copy())
@@ -288,6 +291,7 @@ def test_short_lane_rebuilds_like_confluence():
     assert _same_plan(plan_to_dict(a), plan_to_dict(b))
 
 
+@pytest.mark.invariant
 def test_builder_sees_only_bars_up_to_the_signal(monkeypatch):
     full = _sine_frame()
     seen = []
@@ -302,6 +306,7 @@ def test_builder_sees_only_bars_up_to_the_signal(monkeypatch):
     assert seen == [(REBUILD_SIGNAL + 1, _signal_date(full))]
 
 
+@pytest.mark.invariant
 def test_appended_bars_change_no_rebuilt_outcome():
     full = _sine_frame()
     shorter = full.iloc[:REBUILD_SIGNAL + 1 + 30]
@@ -316,6 +321,7 @@ def _journal_must_not_be_read(monkeypatch):
         monkeypatch.setattr(plan_params, name, boom)
 
 
+@pytest.mark.invariant
 def test_pinned_overrides_ignore_a_changed_live_journal(monkeypatch):
     full = _sine_frame()
     monkeypatch.setattr(config, "DATA_DRIVEN_STOPS_ENABLED", True)

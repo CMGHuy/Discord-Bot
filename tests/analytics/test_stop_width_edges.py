@@ -24,6 +24,7 @@ def test_edges_are_the_linear_train_quartiles():
     assert ea.frozen_edges(EIGHT, "stop_atr") == pytest.approx([2.75, 4.5, 6.25])
 
 
+@pytest.mark.invariant
 def test_edges_are_outcome_blind():
     shuffled_r = [row["r"] for row in EIGHT]
     random.Random(7).shuffle(shuffled_r)

@@ -138,6 +138,7 @@ def test_no_gap_for_an_open_span_or_without_spans():
 MON_SPANS = [("2010-01-04", "2018-06-08")]
 
 
+@pytest.mark.invariant
 def test_a_break_after_the_last_membership_end_keeps_the_bars_before_it():
     frame = _series(n=len(SESSIONS))
     got = reuse.resolve([reuse.Break("2018-09-04", "price+volume")], MON_SPANS, frame)
@@ -146,6 +147,7 @@ def test_a_break_after_the_last_membership_end_keeps_the_bars_before_it():
                    "breaks": [{"date": "2018-09-04", "kind": "price+volume", "resolution": "trim_after"}]}
 
 
+@pytest.mark.invariant
 def test_a_break_before_the_first_membership_start_keeps_the_bars_after_it():
     frame = _series(n=len(SESSIONS))
     got = reuse.resolve([reuse.Break("2016-06-01", "volume")], [("2017-01-03", "9999-12-31")], frame)

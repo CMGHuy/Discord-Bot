@@ -311,6 +311,7 @@ def test_earnings_inside_the_window_excludes_the_candidate_in_both_channels():
     assert engine.compression_reasons_by_mode == {"broad:earnings_within_window": 1}
 
 
+@pytest.mark.invariant
 def test_a_snapshot_observed_after_the_decision_is_not_known_in_replay():
     later = _snapshot(observed=DECISION + dt.timedelta(hours=1))
     engine, trades = _replay(FULL_PATH, _context(snapshot=later))

@@ -67,6 +67,7 @@ def test_counter_direction_reads_the_same_range_from_the_other_side():
     assert bear["leg_phase"] == "pullback"
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("direction", ["bullish", "bearish"])
 def test_swing_location_matches_the_full_frame_pivots_on_every_cut(direction):
     df = wavy_frame()
@@ -157,6 +158,7 @@ def test_bearish_departure_mirror():
     assert lo.zone_departure_atr(df, len(df) - 1, 100.0, "bearish", 1.0) == 3.0
 
 
+@pytest.mark.invariant
 def test_departure_window_is_capped_at_t_and_reads_nothing_after_it():
     df = _departure_frame([100.5, 101.5, 103.0, 102.0, 101.0])
     poisoned = df.copy()

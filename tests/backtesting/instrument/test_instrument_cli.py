@@ -59,6 +59,7 @@ def test_v2_train_is_the_research_span():
     assert cli.window_for(resolve("v2"), "train") == ("2010-01-01", "2025-12-31")
 
 
+@pytest.mark.invariant
 def test_v2_validation_is_the_sealed_holdout():
     with pytest.raises(SystemExit) as exc:
         cli.window_for(resolve("v2"), "validation")
@@ -85,6 +86,7 @@ def test_v2_window_inside_the_research_span_is_accepted(date_from, date_to):
     cli.check_inside_research(resolve("v2"), date_from, date_to)
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("date_from, date_to", [
     ("2009-12-31", "2012-12-31"),     # starts before the research span
     ("2024-01-01", "2026-01-01"),     # reaches the sealed holdout
@@ -117,6 +119,7 @@ def test_v3_train_is_its_research_span():
     assert cli.window_for(resolve("v3"), "train") == ("2017-01-01", "2025-12-31")
 
 
+@pytest.mark.invariant
 def test_v3_validation_is_the_sealed_holdout():
     with pytest.raises(SystemExit) as exc:
         cli.window_for(resolve("v3"), "validation")
@@ -124,6 +127,7 @@ def test_v3_validation_is_the_sealed_holdout():
     assert "2026-01-01" in str(exc.value)
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("date_from, date_to", [
     ("2016-01-04", "2018-12-31"),     # warm-up is not research
     ("2025-06-01", "2026-01-02"),     # reaches the sealed holdout

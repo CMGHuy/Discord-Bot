@@ -157,6 +157,7 @@ def test_v3_shares_every_field_the_indirect_sites_read_with_v2():
 
 # --- run_backtest_range ---------------------------------------------------------------
 
+@pytest.mark.invariant
 def test_rbr_instrument_frame_cuts_v3_at_research_end_like_v2():
     df = _frame()
     assert rbr._instrument_frame(df, V3).equals(rbr._instrument_frame(df, V2))
@@ -278,6 +279,7 @@ def test_uses_live_constructor_under_v3(live_flags_off):
         backtest._uses_live_constructor(V3, "v2", "levels")
 
 
+@pytest.mark.invariant
 def test_cli_windows_seal_the_v3_holdout():
     assert cli.window_for(V3, "train") == ("2017-01-01", "2025-12-31")
     with pytest.raises(SystemExit, match="holdout starts 2026-01-01"):

@@ -134,6 +134,7 @@ def test_nan_bars_do_not_raise():
     assert st.structure_features(df, "bullish")["structure_state"] == "up"
 
 
+@pytest.mark.invariant
 def test_a_peak_younger_than_k_bars_is_not_used():
     df = frame(UP)                                   # peak 130 at bar 72, prior peak 125 at bar 56
     assert st.confirmed_pivots(df.iloc[:75]).iloc[-1]["last_sh_pos"] == 56   # t=74: 72 > t-k

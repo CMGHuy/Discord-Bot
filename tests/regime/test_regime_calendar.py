@@ -54,6 +54,7 @@ def test_session_pair_reads_a_utc_clock():
     assert rc.session_pair(now) == (date(2026, 11, 23), date(2026, 11, 24))
 
 
+@pytest.mark.invariant
 def test_an_intraday_partial_bar_is_cut():
     df = _frame(date(2026, 11, 23))
     out = rc.cut_completed(df, _et(11, 23, 11))
@@ -61,11 +62,13 @@ def test_an_intraday_partial_bar_is_cut():
     pd.testing.assert_frame_equal(out, df.iloc[:-1])
 
 
+@pytest.mark.invariant
 def test_after_the_close_the_session_bar_is_kept():
     df = _frame(date(2026, 11, 23))
     pd.testing.assert_frame_equal(rc.cut_completed(df, _et(11, 23, 16, 30)), df)
 
 
+@pytest.mark.invariant
 def test_a_half_day_bar_counts_as_completed_after_the_early_close():
     df = _frame(date(2026, 11, 27))
     now = _et(11, 27, 14)

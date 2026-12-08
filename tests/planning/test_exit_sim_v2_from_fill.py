@@ -120,6 +120,7 @@ def test_checked_fill_bar_stop_matches_the_engine():
     assert vars(wrapped) == vars(engine)
 
 
+@pytest.mark.invariant
 def test_unchecked_fill_bar_is_never_read():
     df = make_ohlcv(STOPPED_FILL_BAR)
     res = simulate_exit_v2_from_fill(df, 1, 100.0, _plan(), FREE, scale_out=False)

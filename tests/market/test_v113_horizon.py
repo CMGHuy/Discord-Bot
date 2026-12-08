@@ -54,6 +54,7 @@ def _pre_v113_allowed(strategy, direction, horizon_key):
     return permitted is None or horizon_key in permitted
 
 
+@pytest.mark.invariant
 def test_admits_equals_the_pre_v113_rule_on_every_legacy_pair():
     for strategy in ef.ENTRY_FUNCS:
         for direction in ("bullish", "bearish"):

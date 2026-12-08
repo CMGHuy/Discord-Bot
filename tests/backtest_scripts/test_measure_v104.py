@@ -111,22 +111,26 @@ def _prior(results, name, status):
     (results / name).write_text(json.dumps({"status": status}), encoding="utf-8")
 
 
+@pytest.mark.invariant
 def test_holdout_first_shot_is_allowed(results):
     mv.check_shot_allowed("b-b1", results / "2026-09-30-v104-holdout-b-b1.json")
 
 
+@pytest.mark.invariant
 def test_holdout_refuses_a_spent_shot_under_any_date(results):
     _prior(results, "2026-09-01-v104-holdout-b-b1.json", "scored")
     with pytest.raises(SystemExit):
         mv.check_shot_allowed("b-b1", results / "2026-12-31-v104-holdout-b-b1.json")
 
 
+@pytest.mark.invariant
 def test_holdout_refuses_the_thin_retry_before_twelve_months(results):
     _prior(results, "2026-09-01-v104-holdout-b-b1.json", "sealed-thin")
     with pytest.raises(SystemExit):
         mv.check_shot_allowed("b-b1", results / "2026-10-01-v104-holdout-b-b1.json")
 
 
+@pytest.mark.invariant
 def test_holdout_allows_exactly_one_thin_retry_after_twelve_months(results, monkeypatch):
     _prior(results, "2026-09-01-v104-holdout-b-b1.json", "sealed-thin")
     monkeypatch.setattr(mv, "HOLDOUT_END", "2026-12-31")
@@ -136,6 +140,7 @@ def test_holdout_allows_exactly_one_thin_retry_after_twelve_months(results, monk
         mv.check_shot_allowed("b-b1", results / "2027-02-01-v104-holdout-b-b1.json")
 
 
+@pytest.mark.invariant
 def test_holdout_refuses_an_existing_output(results):
     out = results / "2026-09-30-v104-holdout-b-b1.json"
     out.write_text("{}", encoding="utf-8")
@@ -143,6 +148,7 @@ def test_holdout_refuses_an_existing_output(results):
         mv.check_shot_allowed("b-b1", out)
 
 
+@pytest.mark.invariant
 def test_holdout_window_refuses_until_frozen(monkeypatch):
     monkeypatch.setattr(mv, "HOLDOUT_END", None)
     with pytest.raises(SystemExit):

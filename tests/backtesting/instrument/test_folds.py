@@ -82,6 +82,7 @@ def test_folds_refuse_a_mid_year_research_start_short_of_four_full_training_year
         folds.anchored_folds(spec)
 
 
+@pytest.mark.invariant
 def test_folds_refuse_a_test_year_inside_the_sealed_holdout():
     spec = dataclasses.replace(V2, fold_test_years=tuple(range(2014, 2027)))
     with pytest.raises(ValueError, match="holdout"):
@@ -118,6 +119,7 @@ def test_a_trade_before_the_train_start_is_in_neither_side():
 
 # --- purge ------------------------------------------------------------------------------
 
+@pytest.mark.invariant
 def test_purge_drops_a_train_trade_exiting_on_or_after_the_test_start():
     kept = _t("2013-12-20", "2013-12-31")
     on_start = _t("2013-12-20", "2014-01-01")
@@ -153,6 +155,7 @@ def test_embargo_never_fires_under_anchored_folds():
                 == folds.split_fold(trades, fold, embargo_days=270))
 
 
+@pytest.mark.invariant
 def test_embargo_drops_train_trades_entered_within_the_window_after_the_test_end():
     """A generic fold whose train side continues past the test fold."""
     fold = Fold(test_year=2014, train_start="2010-01-01", train_end="2016-12-31",

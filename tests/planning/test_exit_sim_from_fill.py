@@ -110,6 +110,7 @@ def test_limit_fill_bar_stop_matches_the_engine_when_checked():
     assert vars(wrapped) == vars(engine)
 
 
+@pytest.mark.invariant
 def test_unchecked_fill_bar_is_never_read():
     df = make_ohlcv(STOPPED_FILL_BAR)
     res = simulate_exit_from_fill(df, 1, 99.5, _plan(**LIMIT), scale_out=False)
@@ -210,6 +211,7 @@ def test_v192_hold_cap_parity():
     assert vars(wrapped) == vars(engine)
 
 
+@pytest.mark.invariant
 def test_v192_unchecked_fill_bar_is_never_read():
     df = make_ohlcv(WAIT_PATHS["fill_bar_stop"])
     res = simulate_exit_from_fill(df, 1, 100.0, _plan(**WAIT), scale_out=False)

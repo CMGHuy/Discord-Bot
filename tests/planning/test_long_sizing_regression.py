@@ -10,6 +10,8 @@ from swingbot.core.tracking.performance import TradeLog
 from tests.planning.test_plan_engine_model import _plan
 from tests.store_seed import seed_store
 
+pytestmark = pytest.mark.invariant
+
 BASE = {"balance": 10000.0, "risk_pct": 1.0, "position_pct": 10.0, "max_position_pct": 20.0,
         "max_position_value_absolute": 0.0, "max_risk_amount_absolute": 0.0}
 RISK_ROWS = [((100.0, 95.0), 20.0, 100.0, 2000.0, False), ((50.0, 49.0), 40.0, 40.0, 2000.0, True),

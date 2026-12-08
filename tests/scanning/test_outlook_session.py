@@ -56,6 +56,7 @@ def test_target_session_is_the_next_calendar_day_or_nothing(run_date, target):
     assert osn.target_session(run_date) == target
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("run_date,bar", [
     (dt.date(2026, 10, 11), dt.date(2026, 10, 9)),      # Sunday reads Friday's bar
     (dt.date(2026, 10, 12), dt.date(2026, 10, 12)),     # Monday reads Monday's

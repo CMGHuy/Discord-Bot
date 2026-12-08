@@ -91,6 +91,7 @@ def test_breakeven_stop_gapped_through_is_a_scratch_below_zero():
     assert _leg(res) == (98.0, -0.4, "breakeven_stop")
 
 
+@pytest.mark.invariant
 def test_breakeven_move_protects_only_the_bars_after_the_trigger_bar():
     # bar 1 reaches the trigger AND trades under entry: the original stop governs it.
     res = _walk([(101.0, 106.0, 99.0, 104.0), FLAT])

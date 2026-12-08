@@ -57,6 +57,7 @@ def test_the_stamp_carries_the_state_and_the_action_for_the_plan_direction(
     assert (ctx["bear_regime"], ctx["regime_action"]) == (state, action)
 
 
+@pytest.mark.invariant
 def test_without_a_day_the_stamp_is_the_pre_v239_dict():
     plain = _plan()
     params.stamp_entry_context(plain, FRAME, {"rs_pctile": 64.0})
@@ -114,6 +115,7 @@ def test_attach_plan_v2_adds_the_day_to_the_asof(monkeypatch):
     assert seen == [{**PRE_V239, "shock_state": "NORMAL", "bear_regime_day": day}]
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("kwargs", [{}, {"regime_day": None}])
 def test_attach_plan_v2_without_a_day_hands_over_the_pre_v239_asof(monkeypatch, kwargs):
     seen = _attach_env(monkeypatch)

@@ -31,6 +31,7 @@ def test_frozen_is_the_pre_registered_rule():
     assert verdict.LEDGER_ID == "v229-deferred-entry"
 
 
+@pytest.mark.invariant
 def test_rule_hash_is_sha256_of_the_sorted_rule(monkeypatch):
     expected = hashlib.sha256(json.dumps(verdict.FROZEN, sort_keys=True).encode()).hexdigest()[:16]
     assert verdict.rule_hash() == expected and len(expected) == 16

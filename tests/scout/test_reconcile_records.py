@@ -102,6 +102,7 @@ def test_empty_rejections_and_deploys_are_measured_zeros(tmp_path):
     assert export.rejections == () and export.deploys == () and export.watchlist == ()
 
 
+@pytest.mark.invariant
 def test_until_drops_later_plans_and_rejections(tmp_path):
     late = _plan_doc(plan_id="P2", issued_at="2026-10-20T15:00:00+00:00")
     path = _write(tmp_path, [

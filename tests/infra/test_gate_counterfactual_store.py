@@ -62,6 +62,7 @@ def test_the_write_is_atomic_and_leaves_no_temp_file(path):
     assert sorted(p.name for p in path.parent.iterdir()) == ["gate-counterfactual.json"]
 
 
+@pytest.mark.invariant
 def test_the_first_reading_seeds_the_record_and_later_readings_never_replace_it(path):
     store.write_report(_result(_cell(verdict="COSTS", n=31, record=RECORD)), path)
     later = _cell(verdict="INCONCLUSIVE", n=55, record={"verdict": "INCONCLUSIVE", "date": "2027-01-08", "n": 55})

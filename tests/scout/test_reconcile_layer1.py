@@ -202,6 +202,7 @@ def test_v1_values_match_the_engines():
         df, 1, 100.2, plan, scale_out=False, fill_bar_check=False).r_total
 
 
+@pytest.mark.invariant
 def test_exit_only_starts_the_bar_after_the_fill():
     rows = list(LONG_ROWS["win"])
     rows[1] = (100.0, 100.8, 97.0, 100.5)          # the fill day's wick runs through the stop

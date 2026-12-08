@@ -330,6 +330,7 @@ def test_the_bar_hash_moves_with_a_walked_bar_only():
     assert later["bars_last_date"] == {"AAA": "2026-10-20"}    # the cache's own last bar
 
 
+@pytest.mark.invariant
 def test_the_frame_hash_is_sha256_of_the_canonical_bar_json():
     bars = frame()
     expected = json.dumps({"columns": ["Open", "High", "Low", "Close", "Volume"],

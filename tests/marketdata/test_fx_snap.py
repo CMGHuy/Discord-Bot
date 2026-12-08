@@ -165,6 +165,7 @@ def test_a_newest_bar_written_before_its_london_day_ended_writes_nothing(world, 
     assert len([r for r in caplog.records if "forming" in r.getMessage()]) == 1
 
 
+@pytest.mark.invariant
 def test_a_later_bar_proves_the_bar_before_it_final_whatever_the_mtime(world):
     world.frames["USDEUR=X"] = _with_bar(FRAME, "2026-11-05", 0.8730)
     world.written_at = datetime(2026, 11, 4, 20, 0, tzinfo=UTC)    # the mtime alone proves nothing
@@ -204,6 +205,7 @@ def test_the_london_midnight_follows_british_summer_time(world, written_at, rows
     assert fx_snap.snap(datetime(2026, 10, 24, 9, 0, tzinfo=UTC)) == rows
 
 
+@pytest.mark.invariant
 def test_snap_equals_backfill_once_the_forming_bar_is_final(world):
     world.written_at = datetime(2026, 11, 4, 23, 30, tzinfo=UTC)   # 11-04 forming at 0.8720
     assert fx_snap.snap(THU) == 0

@@ -313,6 +313,7 @@ def test_v1_frame_is_untouched():
     assert rbr._instrument_frame(None, V1) is None
 
 
+@pytest.mark.invariant
 def test_v2_frame_stops_at_research_end_so_no_trade_reads_holdout_prices():
     df = _frame(periods=1600, start="2020-01-01")
     assert df.index.max() > pd.Timestamp("2025-12-31")
@@ -322,6 +323,7 @@ def test_v2_frame_stops_at_research_end_so_no_trade_reads_holdout_prices():
     assert rbr._instrument_frame(None, V2) is None
 
 
+@pytest.mark.invariant
 def test_v2_main_hands_run_backtest_no_bar_after_research_end(harness, monkeypatch):
     long_frame = _frame(periods=1600, start="2020-01-01")
     monkeypatch.setattr(rbr, "load_cached", lambda ticker: long_frame)

@@ -108,6 +108,7 @@ def test_v3_selects_the_pit_store_cut_at_research_end(pit, capsys):
     assert "training data: alpaca, PIT store cut at 2025-12-31 (0 excluded)" in out
 
 
+@pytest.mark.invariant
 def test_v3_context_frames_stop_at_research_end(pit):
     """SPY and the sector ETFs load through training_data, so the same cut
     holds for the as-of build and the regime gate (spec section 4)."""
@@ -174,6 +175,7 @@ def test_v3_propagates_stale_integrity_error(pit):
         fbd.apply_data_source(_args(instrument="v3"))
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("trim, reason", [
     ({"keep_from": "2027-01-01"}, "empty after integrity trim"),
     ({"keep_from": "2026-01-01"}, "no bars on or before the cut"),

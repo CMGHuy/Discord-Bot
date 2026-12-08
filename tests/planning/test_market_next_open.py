@@ -164,6 +164,7 @@ def test_an_open_beyond_tp1_is_a_0r_gap_target_scratch(make, bar_open):
 
 # --- after the fill bar ---------------------------------------------------------------
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("make, bar, later", [
     (_bull, (99.8, 100.3, 99.6, 100.0), (99.5, 99.6, 98.4, 98.6)),
     (_bear, (100.2, 100.4, 99.7, 100.0), (100.5, 101.6, 100.4, 101.4)),

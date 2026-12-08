@@ -176,6 +176,7 @@ def test_only_the_bearish_2w_research_cell_is_opened(monkeypatch):
     assert STRATEGY_GATES[COMPRESSION_SHORT] == {"directions": ()}       # the live mask is untouched
 
 
+@pytest.mark.invariant
 def test_a_snapshot_observed_after_the_decision_is_never_known():
     def later(ticker, decided_at):
         return _clear(ticker, decided_at + dt.timedelta(hours=1))

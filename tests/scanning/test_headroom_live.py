@@ -63,6 +63,7 @@ def test_a_clear_path_is_not_vetoed(monkeypatch):
     assert result.headroom == 0 and len(result.plans) == 1 and maps.call_count == 1
 
 
+@pytest.mark.invariant
 def test_the_live_map_is_built_on_the_frame_the_pass_handed_over(monkeypatch):
     """NO-LOOKAHEAD: the map reads the completed frame itself, split at its last close."""
     _knobs(monkeypatch, "strategy")

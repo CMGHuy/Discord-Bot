@@ -100,6 +100,7 @@ def test_a_long_with_the_gap_flag_on_sizes_on_the_down_gap():
     assert sizing["shares"] * 9.0 <= BUDGET + 1e-9 and sizing["gap_floor_pct"] == 9.0
 
 
+@pytest.mark.invariant
 def test_a_pre_v191_stamp_sizes_exactly_as_today():
     stamp = {"rule": gs.RULE_GAP, "up_gap_p99_pct": 3.0, "n_up_gaps": 125}
     got = gs.size_for(100.0, 102.0, direction="bearish", gap_sizing=stamp)
@@ -135,6 +136,7 @@ def test_unavailable_account_sizing_leaves_a_band_plan_unsized(monkeypatch, resu
     assert band_sizing_verdict(plan) == "risk_sizing"
 
 
+@pytest.mark.invariant
 def test_band_stamp_uses_only_the_supplied_completed_frame(monkeypatch):
     from tests.planning.test_gap_sizing import _signed_gaps
 

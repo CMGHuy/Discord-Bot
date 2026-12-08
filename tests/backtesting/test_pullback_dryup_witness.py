@@ -40,6 +40,7 @@ def witness_rows() -> list:
     return sorted(rows, key=repr)
 
 
+@pytest.mark.invariant
 def test_pin_code_defaults_overrides_an_environment_value(monkeypatch):
     field = next(f for f in config.FIELDS if f.attr == "MIN_STOP_DISTANCE_PCT")
     monkeypatch.setattr(config, "MIN_STOP_DISTANCE_PCT", 99.0)
@@ -47,6 +48,7 @@ def test_pin_code_defaults_overrides_an_environment_value(monkeypatch):
     assert config.MIN_STOP_DISTANCE_PCT == config._cast(field, field.default)
 
 
+@pytest.mark.invariant
 def test_pin_code_defaults_pins_the_runner_giveback_off_unless_asked(monkeypatch):
     # v176: the give-back defaults ON in code, but every golden that calls
     # pin_code_defaults was captured before it existed.

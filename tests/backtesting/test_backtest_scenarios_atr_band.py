@@ -45,6 +45,7 @@ def test_floor_off_passes_no_band(spy):
     assert spy == [None]
 
 
+@pytest.mark.invariant
 def test_floor_on_reads_the_window_through_bar_i_only(spy):
     df = _frame(n=80)
     bs.scenarios_at("XYZ", df, 59, "4w", _params(1.0), {})

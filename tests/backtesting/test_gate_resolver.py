@@ -95,6 +95,7 @@ def test_a_row_whose_window_is_open_is_untouched():
     assert repo.calls == [] and seen == []
 
 
+@pytest.mark.invariant
 def test_an_expired_row_resolves_once_with_a_reproducible_hash():
     frame, repo = _frame(), FakeRepo([_row()])
     assert gr.resolve_due(LATE, repo=repo, load_bars=_bars(frame)) == {"filled": 1}

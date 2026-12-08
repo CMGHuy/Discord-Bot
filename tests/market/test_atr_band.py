@@ -48,6 +48,7 @@ def test_raw_atr14_pct_is_none_when_unusable(df, entry):
     assert ab.raw_atr14_pct(df, entry) is None
 
 
+@pytest.mark.invariant
 def test_raw_atr14_pct_reads_the_last_row_of_the_frame_it_is_given():
     df = _frame(n=61)
     before = ab.raw_atr14_pct(df.iloc[:60], 100.0)

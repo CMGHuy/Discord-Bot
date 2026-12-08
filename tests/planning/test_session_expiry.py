@@ -5,6 +5,7 @@ import pandas as pd
 
 from swingbot.core.planning import session_expiry as se
 from tests.planning.test_plan_engine_model import _plan
+import pytest
 
 D = dt.date(2026, 10, 12)          # Monday, full session, EDT (UTC-4)
 HALF = dt.date(2026, 11, 27)       # Friday after Thanksgiving, 13:00 ET close
@@ -105,6 +106,7 @@ def test_cancel_reason_reads_the_cancelled_transition():
     assert se.cancel_reason(plan) == "never_triggered"
 
 
+@pytest.mark.invariant
 def test_session_bar_ignores_bars_after_d():
     """Truncation: bars dated after D never change D's high/low."""
     daily = _daily()

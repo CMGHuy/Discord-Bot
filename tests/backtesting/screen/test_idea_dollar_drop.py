@@ -83,6 +83,7 @@ def test_reads_no_later_uup_bar():
                          [257, 300, DROP - 1, DROP, DROP + 4, 599])
 
 
+@pytest.mark.invariant
 def test_changing_a_uup_bar_after_t_never_changes_the_event_at_t():
     uup = _uup()
     before = dollar_drop.events(uup, {"UUP": uup})

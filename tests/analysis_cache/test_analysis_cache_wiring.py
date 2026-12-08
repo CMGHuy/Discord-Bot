@@ -20,6 +20,7 @@ HF = {"min_reward_pct": 0.5, "max_stop_loss_pct": 50.0, "min_stop_distance_pct":
 LONG = next(c for c in CASES if c.name == "long_completed")
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("case", CASES, ids=lambda c: c.name)
 def test_cache_on_matches_the_golden_cold_and_warm(case, monkeypatch):
     frozen_clock(monkeypatch)
@@ -85,6 +86,7 @@ def _items(df, cache):
     return stats["items"]
 
 
+@pytest.mark.invariant
 def test_items_carry_prefix_results_and_rescenario_never_looks_up(loose, monkeypatch):
     df = _structured_df()
     cached_items, plain_items = _items(df, StructureCache(10)), _items(df, None)

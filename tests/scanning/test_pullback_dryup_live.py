@@ -35,6 +35,7 @@ def test_strategy_rejects_before_build(monkeypatch, scope, strategy, blocked):
     assert builder.call_count == int(not blocked)
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize('hour,expected', [(15, 69), (21, 70)])
 def test_confluence_uses_completed_bars(monkeypatch, hour, expected):
     monkeypatch.setattr(config, 'PULLBACK_DRYUP_SCOPE', 'confluence')

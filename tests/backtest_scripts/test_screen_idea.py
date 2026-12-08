@@ -33,6 +33,7 @@ def _write_csv(path, df):
     df.rename_axis("Date").to_csv(path)
 
 
+@pytest.mark.invariant
 def test_load_frame_never_returns_a_bar_after_the_window(tmp_path):
     df = random_walk(2700)                      # 2010-01-04 .. mid 2020
     messy = pd.concat([df, df.iloc[[5]]])       # a duplicated date
@@ -129,6 +130,7 @@ def test_screen_ticker_is_deterministic():
     assert a.events == b.events
 
 
+@pytest.mark.invariant
 def test_screen_reads_no_2020_bar_end_to_end(tmp_path):
     _write_csv(tmp_path / "AAA.csv", random_walk(2700))        # runs into 2020
     uni = screen_idea.Universe(intervals={"AAA": ALWAYS}, members=["AAA"],

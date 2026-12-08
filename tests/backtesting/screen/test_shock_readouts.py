@@ -61,6 +61,7 @@ def test_event_tags_bucket_the_gap_and_the_day_of_the_episode():
     assert np.isnan(tags[-1]["gap_pct"])
 
 
+@pytest.mark.invariant
 def test_event_tags_never_read_a_later_breadth():
     df, state, breadth = _tag_inputs()
     before = sr.event_tags(df, state, breadth, np.array([1, 2]))

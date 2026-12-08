@@ -136,6 +136,7 @@ def test_strategy_builder_waits_only_for_market_plans():
             assert d_off == d_on, (strategy, direction, index)
 
 
+@pytest.mark.invariant
 @pytest.mark.slow
 def test_strategy_stamp_ignores_bars_after_the_creating_bar(knobs):
     """NO-LOOKAHEAD: the builder's a_t and X are unchanged when every bar after t moves."""

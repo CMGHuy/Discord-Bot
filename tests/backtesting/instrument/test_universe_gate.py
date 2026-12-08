@@ -88,6 +88,7 @@ def test_dollar_volume_averages_exactly_the_lookback_bars_ending_at_the_signal()
     assert ug.causal_liquidity_reason(df, _day(df, 38), FLOOR) is None
 
 
+@pytest.mark.invariant
 def test_a_non_trading_signal_day_uses_the_last_bar_on_or_before_it():
     df = _frame([50.0] * 5, [1_000_000] * 5)              # Mon 2021-01-04 .. Fri 2021-01-08
     small = LiquidityFloor(min_avg_dollar_vol=1.0, min_price=1.0, lookback_bars=5)

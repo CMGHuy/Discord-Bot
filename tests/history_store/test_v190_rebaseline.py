@@ -118,6 +118,7 @@ def test_a_legs_files_must_share_one_provenance(tmp_path):
         rep.load_provenance("A", [one, two])
 
 
+@pytest.mark.invariant
 def test_leg_a_refuses_any_trade_that_reaches_the_holdout():
     rep.check_window("A", _trades([_row("AAA", "2025-12-20", exit_="2025-12-31")]))
     with pytest.raises(ValueError, match="holdout"):

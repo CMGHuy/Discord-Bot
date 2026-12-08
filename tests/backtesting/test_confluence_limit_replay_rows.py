@@ -77,6 +77,7 @@ def test_gap_through_the_stop_is_a_realised_fill_at_the_open():
     assert rows["ref"]["filled"] is False                # the market plan's own gap cancel
 
 
+@pytest.mark.invariant
 def test_atr_reads_bars_up_to_the_signal_only():
     calm, wild = _rows(frame(DIP, TO_TP1))["ref"], _rows(frame(GAP_UNDER_STOP))["ref"]
     assert calm["atr14_pct"] == pytest.approx(0.2) == wild["atr14_pct"]
@@ -86,6 +87,7 @@ def test_atr_reads_bars_up_to_the_signal_only():
 _VARIED = [(100.0, 100.0 + 0.1 * (k % 5 + 1), 100.0 - 0.3 * (k % 3), 100.0) for k in range(20)]
 
 
+@pytest.mark.invariant
 def test_atr_is_the_wilder_helper_on_bars_up_to_the_signal():
     calm = make_ohlcv(_VARIED + [DIP, TO_TP1], start="2021-01-04")
     wild = make_ohlcv(_VARIED + [GAP_UNDER_STOP, GAP_UNDER_STOP], start="2021-01-04")

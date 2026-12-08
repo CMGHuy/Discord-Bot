@@ -39,6 +39,7 @@ def test_target_reached_is_a_win_at_tp1():
     assert sim.gross_r(out, direction="bullish", fill=100.0, risk=2.0) == pytest.approx(2.0)
 
 
+@pytest.mark.invariant
 def test_breakeven_move_protects_later_bars_only():
     frame = five_min([DAY], overrides={
         f"{DAY} 10:30": (100.5, 102.3, 99.5, 102.0),   # reaches 102, dips below the fill

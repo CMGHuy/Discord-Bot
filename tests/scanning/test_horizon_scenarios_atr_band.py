@@ -35,6 +35,7 @@ def _run(df, k, now=IN_SESSION, filters=FILTERS):
     return analyze._horizon_scenarios(df, HORIZONS["4w"], 100.0, [], hf, ticker="XYZ", now=now)
 
 
+@pytest.mark.invariant
 def test_floor_off_or_a_pre_v191_snapshot_passes_no_band(seen):
     _run(_frame(), 0.0)
     _run(_frame(), None)                       # hard_filters without the key

@@ -83,6 +83,7 @@ def test_flat_frame_is_all_nan():
     assert out.isna().all().all()
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("origin_k", [3, 7])
 @pytest.mark.parametrize("direction", ["bullish", "bearish"])
 def test_row_t_equals_last_row_of_prefix(direction, origin_k):

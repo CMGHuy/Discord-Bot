@@ -85,6 +85,7 @@ def test_first_write_keeps_a_complete_record_the_result_carries(tmp_path):
     assert written["verdict_of_record"] == record
 
 
+@pytest.mark.invariant
 def test_later_write_carries_the_verdict_of_record_forward(tmp_path):
     path = tmp_path / "expectancy-attribution.json"
     store.write_latest(_result(verdict="WEAK"), path)

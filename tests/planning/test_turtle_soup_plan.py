@@ -124,6 +124,7 @@ def test_a_stop_at_or_above_the_entry_is_plan_other():
     assert (out.stop, out.reason) == (None, tsp.PLAN_OTHER)
 
 
+@pytest.mark.invariant
 def test_a_missing_level_map_is_built_from_bars_up_to_the_signal(monkeypatch):
     seen = {}
 
@@ -138,6 +139,7 @@ def test_a_missing_level_map_is_built_from_bars_up_to_the_signal(monkeypatch):
     assert out.tp1 == 103.0
 
 
+@pytest.mark.invariant
 def test_reads_no_bar_after_the_signal():
     df = _frame()
     later = df.copy()

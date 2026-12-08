@@ -40,6 +40,7 @@ def test_the_live_detector_output_is_byte_identical_to_before(key):
     assert _digest(fvg.find_fair_value_gaps_detailed, _frame(*key)) == PRE_V214_DIGESTS[key]
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("key", sorted(PRE_V214_DIGESTS))
 def test_the_helper_returns_exactly_what_the_live_detector_returns(key):
     df = _frame(*key)

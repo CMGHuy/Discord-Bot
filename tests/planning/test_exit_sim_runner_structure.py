@@ -42,6 +42,7 @@ def test_no_outcome_flips(monkeypatch, mode):
     assert [row[4]["outcome"] for row in witness_rows()] == base
 
 
+@pytest.mark.invariant
 def test_hl_stop_moves_only_from_the_bar_after_confirmation(monkeypatch):
     _mode(monkeypatch, "hl_trail", b=0.25)
     df = sawtooth(4)

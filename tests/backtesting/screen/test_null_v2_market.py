@@ -50,6 +50,7 @@ def test_pool_matches_the_event_bar_trend_state_and_eligibility():
     assert not set(range(200, 250)) & set(pool)
 
 
+@pytest.mark.invariant
 def test_later_events_never_change_the_pool():
     alone = _pool(_panel(events=(400,)), 400)
     assert _pool(_panel(events=(400, 405, 420, 500)), 400) == alone

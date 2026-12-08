@@ -187,6 +187,7 @@ def test_gap_risk_amount_for():
 
 # --- the plan field and the long plan-doc pin -------------------------------------
 
+@pytest.mark.invariant
 def test_long_plan_doc_keeps_exactly_its_pre_v183_keys():
     d = plan_to_dict(_plan("bullish"))
     assert list(d) == PRE_V183_PLAN_KEYS

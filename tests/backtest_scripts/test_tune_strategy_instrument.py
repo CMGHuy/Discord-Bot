@@ -130,6 +130,7 @@ def test_v1_loads_the_watchlist_exactly_as_today(monkeypatch):
     assert ts._load_universe(V1) == ({"AAA": "aaa", "BBB": "bbb"}, {})
 
 
+@pytest.mark.invariant
 def test_v2_loads_the_contract_pit_universe_with_spans(monkeypatch):
     seen, pits = {}, []
 
@@ -158,6 +159,7 @@ def test_v2_loads_the_contract_pit_universe_with_spans(monkeypatch):
     assert spans == {"AAA": ALWAYS, "BBB": []}  # no membership row = never a member
 
 
+@pytest.mark.invariant
 def test_v2_universe_checks_data_quality_on_the_research_span_only(monkeypatch):
     """A glitch only in sealed-holdout bars must not decide the PIT universe:
     the frame is cut at research_end BEFORE the exclusion check, as in

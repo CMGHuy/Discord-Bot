@@ -87,6 +87,7 @@ def test_the_live_level_map_lands_inside_the_band():
     assert "risk_cap" not in seen
 
 
+@pytest.mark.invariant
 def test_rung4_levels_never_read_a_bar_after_the_signal():
     df = _quiet_walk()
     for t in (150, 250):

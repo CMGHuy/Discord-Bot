@@ -54,6 +54,7 @@ def fake_layer(monkeypatch):
     return rec
 
 
+@pytest.mark.invariant
 def test_off_mode_price_batch_is_the_pre_v171_function(mode, fake_layer, monkeypatch):
     mode("off")
     seen = []
@@ -200,6 +201,7 @@ def test_price_detail_layer_miss_falls_back_to_the_yfinance_history_path(mode, q
     assert data.get_current_price_detail("SAP.DE") == data.PriceQuote(5.0, True)
 
 
+@pytest.mark.invariant
 def test_price_detail_off_mode_is_the_pre_v171_function(mode, quotes, monkeypatch):
     mode("off")
     monkeypatch.setattr(data, "_price_detail_legacy",

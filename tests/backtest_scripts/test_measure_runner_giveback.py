@@ -80,6 +80,7 @@ def test_high_low_basis_takes_e_from_the_bar_high(monkeypatch):
     assert row["on"]["exit_price"] == pytest.approx(exit_sim.giveback_stop(121.0, 5.0, "bullish"))
 
 
+@pytest.mark.invariant
 def test_no_bar_after_train_end_reaches_the_entries_or_the_exits(monkeypatch):
     seen = []
     _one_entry(monkeypatch, seen)

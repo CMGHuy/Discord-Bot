@@ -60,6 +60,7 @@ def test_windowed_labels_equal_full_frame_classify():
             (full.sma200, full.sma50_lag5, full.vix_max5))
 
 
+@pytest.mark.invariant
 def test_appending_bars_never_changes_earlier_labels():
     spy, vix = _frames(320)
     short = rbr.label_series(spy.iloc[:290], vix.iloc[:290])

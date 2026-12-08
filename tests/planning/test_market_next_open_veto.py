@@ -88,6 +88,7 @@ def test_no_reclaim_cancels_gap_no_reclaim(make, bar):
     assert seen.open_price == bar[0] and seen.reclaim_level == make().reclaim_level
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("make, later", [
     (_bull, (99.8, 101.0, 99.7, 100.8)),
     (_bear, (100.2, 100.3, 99.0, 99.2)),

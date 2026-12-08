@@ -288,6 +288,7 @@ def test_both_sides_print_and_write_short_then_long(monkeypatch, tmp_path, capsy
     assert md.index("closed shorts re-sized") < md.index("closed longs re-sized")
 
 
+@pytest.mark.invariant
 def test_short_report_matches_pre_v191_output_bytes():
     import hashlib
     result = _run([_short()], {"AAA": _bars(3.0)})

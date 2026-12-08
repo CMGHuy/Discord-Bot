@@ -112,6 +112,7 @@ def test_no_lookahead_a_bar_after_s_never_changes_the_label():
     assert _classify(_with_bar_after_s(spy, 1.0)) == _classify(spy)
 
 
+@pytest.mark.invariant
 def test_a_frame_ending_in_a_partial_bar_equals_the_hand_cut_frame():
     partial = _with_bar_after_s(_spy(CORRECTION), 150.0)      # today's forming bar, dated D
     assert _classify(partial) == _classify(partial.iloc[:-1])
@@ -238,6 +239,7 @@ def test_stress_threshold_is_inclusive(vix_at_s, stress):
     assert day.stress is stress and day.vix_close == vix_at_s
 
 
+@pytest.mark.invariant
 def test_stress_is_none_without_a_vix_bar_dated_s():
     spy = _spy(CORRECTION)
     assert _classify(spy, None).stress is None

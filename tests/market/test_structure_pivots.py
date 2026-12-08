@@ -19,6 +19,7 @@ def test_pivots_are_truncation_stable_on_every_cut():
         assert _same(st.confirmed_pivots(df.iloc[:t + 1]).iloc[-1], full.iloc[t]), t
 
 
+@pytest.mark.invariant
 def test_a_pivot_appears_exactly_k_bars_after_it_forms():
     pivots = st.confirmed_pivots(frame(UP))
     assert pivots["last_sh_pos"].iloc[8:11].isna().all()   # peak at bar 8 not yet known

@@ -54,6 +54,7 @@ def test_the_order_is_placed_from_bars_before_t():
     assert idea.levels(wild).iloc[T] == idea.levels(df).iloc[T] == 99.0
 
 
+@pytest.mark.invariant
 def test_the_trigger_reads_only_bar_ts_low():
     """Nothing beyond bar t's Open/Low decides the order: High and Close of
     bar t, and every later bar, can change without moving the event."""

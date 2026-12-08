@@ -81,6 +81,7 @@ def test_ticker_bars_before_spy_history_are_nan_not_backfilled():
     assert pre.isna().all(), "bfill/interpolate would leak the future backwards"
 
 
+@pytest.mark.invariant
 def test_holes_in_the_ticker_index_forward_fill_from_the_last_spy_bar():
     spy = _spy(300)
     df = spy.iloc[::3].copy()          # ticker trades every 3rd day (halts)

@@ -129,6 +129,7 @@ def test_cell_rows_score_fills_and_count_orders_inside_the_window():
     assert out["orders"] == {"placed": 3, "filled": 1, "expired": 1, "cancelled": 1, "same_bar_new_high": 0}
 
 
+@pytest.mark.invariant
 def test_stop_atr_is_the_atr_at_the_signal_bar_not_the_fill_bar():
     import numpy as np
     import pandas as pd
@@ -144,6 +145,7 @@ def test_stop_atr_is_the_atr_at_the_signal_bar_not_the_fill_bar():
     assert row["context"]["stop_atr"] == pytest.approx(round(1.0 / atr_series.iloc[20], 6))
 
 
+@pytest.mark.invariant
 def test_holdout_dated_rows_never_reach_a_train_collect():
     frame = _frame()
     collected = mf.collect_horizon({"T": frame}, {}, "2w", mf.TRAIN, run_fn=_fake_run(frame))
@@ -308,6 +310,7 @@ def test_a_scored_shot_is_spent_forever(results):
         mf.check_shot_allowed(results / "2027-06-01-v131-holdout.json", cache_end="2027-05-30")
 
 
+@pytest.mark.invariant
 def test_a_sealed_thin_shot_retries_once_after_the_reopen_date(results):
     (results / "2026-10-20-v131-holdout.json").write_text(json.dumps({"status": "sealed-thin"}))
     with pytest.raises(SystemExit):
@@ -370,6 +373,7 @@ def test_evaluate_refuses_an_unexplained_reproduction_gap(tmp_path, committed):
         mf._cmd_evaluate(args)
 
 
+@pytest.mark.invariant
 def test_holdout_refuses_a_mechanism_that_did_not_proceed(tmp_path, committed):
     args = _args(preregistration=PREREG, evaluate=_json(tmp_path, "e.json", {"proceed_to_holdout": False}))
     with pytest.raises(SystemExit):

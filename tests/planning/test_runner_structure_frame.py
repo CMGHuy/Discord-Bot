@@ -31,6 +31,7 @@ def test_no_pivot_is_known_before_k_bars():
             assert math.isnan(value) or value <= j - PIVOT_K
 
 
+@pytest.mark.invariant
 def test_trend_ratios_equal_v121_scalars_at_every_bar():
     from swingbot.core.market import structure
     df = stall_frame()

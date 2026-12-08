@@ -55,6 +55,7 @@ def _mixed_frame(seed=7, n=140):
     return frame
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("params", ARMS)
 def test_window_boundedness_prepending_old_bars_never_changes_verdict(params):
     """Data older than the lookback window must never affect the verdict.

@@ -62,6 +62,7 @@ def test_tick_for(price, tick):
 
 # --- ATR at t -------------------------------------------------------------------
 
+@pytest.mark.invariant
 def test_atr_at_is_wilder_atr14_through_the_creating_bar():
     df = _wave()
     expected = float(atr_indicator(df.iloc[:31], 14).iloc[-1])

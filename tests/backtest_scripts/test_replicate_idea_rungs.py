@@ -157,6 +157,7 @@ def test_rung_four_live_adapter_accounts_for_every_event(tmp_path):
     assert run.counters["raced"] + sum(run.attrition.values()) == len(upper)
 
 
+@pytest.mark.invariant
 def test_later_rungs_never_read_past_read_end(tmp_path, monkeypatch):
     _store(tmp_path)
     _upper(tmp_path, 1)

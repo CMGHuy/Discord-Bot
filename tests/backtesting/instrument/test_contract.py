@@ -152,6 +152,7 @@ def test_v2_keeps_its_fill_cost_and_constructor_fields_through_the_replace():
     assert spec.fill_model == contract.V1_FILLS or spec.fill_model.market_entry == "next_open"
 
 
+@pytest.mark.invariant
 def test_research_span_ends_before_the_holdout_for_every_instrument():
     for version in contract.VERSIONS:
         spec = resolve(version)

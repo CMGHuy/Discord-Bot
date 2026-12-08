@@ -287,6 +287,7 @@ def test_collect_repro_runs_the_reference_arm_on_v103s_window_without_features()
     assert "d6" not in rows[0] and seen
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("mirror,direction", SIDES)
 def test_fib_trade_features_ignore_bars_after_the_entry(mirror, direction):
     module = _module()
@@ -298,6 +299,7 @@ def test_fib_trade_features_ignore_bars_after_the_entry(mirror, direction):
             == module.fib_trade_features(short, "2w", direction, date, candidates_fn=pick))
 
 
+@pytest.mark.invariant
 def test_collect_fib_drops_an_entry_in_the_2026_holdout():
     module = _module()
     frame, date = _entry(False)

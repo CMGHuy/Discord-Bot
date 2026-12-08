@@ -59,6 +59,7 @@ def test_closed_frames_drops_and_logs_symbols_not_ending_on_the_bar(monkeypatch,
     assert "OLD" in caplog.text and "GONE" in caplog.text
 
 
+@pytest.mark.invariant
 def test_bars_after_the_signal_session_never_reach_the_scan(monkeypatch):
     """Truncation: a frame carrying bars after bar_date comes out identical to one that stops there."""
     monkeypatch.setattr(orun.fetch, "_fetch_cold_frames", lambda cold, progress: [("AAPL", _final(FRIDAY))])

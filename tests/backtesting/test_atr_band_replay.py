@@ -292,6 +292,7 @@ def test_record_stamps_only_signal_history_without_mutating_the_plan(monkeypatch
     assert plan.gap_sizing is None
 
 
+@pytest.mark.invariant
 def test_blocked_reason_uses_the_replay_bucket_level_map(monkeypatch):
     df = _frame(n=400)
     signal_index = 303

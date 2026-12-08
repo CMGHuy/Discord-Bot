@@ -119,6 +119,7 @@ def test_a_bar_on_until_counts():
     assert (out.outcome, out.exit_day) == ("wrong", UNTIL)
 
 
+@pytest.mark.invariant
 def test_a_bar_after_until_never_counts():
     walked = [FLAT] * 10 + [(104, 121, 104, 120)]  # bar 13 = 2026-08-18
     out = _long(_frame(*walked))
@@ -145,6 +146,7 @@ def test_a_window_not_yet_over_touched_is_marked_to_market():
     assert out.elapsed is False
 
 
+@pytest.mark.invariant
 def test_no_bar_after_the_cancel_day_is_unresolved():
     out = _long(_frame(total=3))
     assert (out.outcome, out.r, out.touch_day, out.elapsed) == ("unresolved", None, None, False)
@@ -204,12 +206,14 @@ def test_split_guard_fails_an_adjusted_close_far_from_the_level():
     assert cr.split_guard_ok(_frame(pre=(halved,) * 3), CANCEL_DAY, 105.0) is False
 
 
+@pytest.mark.invariant
 def test_split_guard_reads_the_last_close_on_or_before_the_day():
     frame = _frame(pre=(FLAT, FLAT, (100, 131, 99, 130)))   # cancel-day close 130
     assert cr.split_guard_ok(frame, CANCEL_DAY, 105.0) is True    # 23.8%
     assert cr.split_guard_ok(frame, date(2026, 7, 31), 140.0) is False  # 7/31 close 100: 28.6%
 
 
+@pytest.mark.invariant
 def test_split_guard_fails_with_no_bar_on_or_before_the_day():
     assert cr.split_guard_ok(_frame(), date(2026, 7, 1), 105.0) is False
 

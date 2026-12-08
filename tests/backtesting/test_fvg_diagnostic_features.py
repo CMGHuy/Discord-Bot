@@ -131,6 +131,7 @@ def test_the_gap_is_looked_up_on_the_map_bar_and_open_is_read_at_the_signal_bar(
     assert fd.features(df, 24, plan(), ctx(map_bar=23))["gap_open"] is True    # before the fill
 
 
+@pytest.mark.invariant
 def test_the_map_bar_is_never_read_past_the_signal_bar():
     df = bar_frame([FLAT] * 20 + [STRONG_BULL, BULL_THIRD, ABOVE, ABOVE])
     late_map = ctx(map_bar=23)

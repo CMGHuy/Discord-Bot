@@ -16,6 +16,7 @@ from swingbot.core.backtesting import registry
 from swingbot.core.planning.plan_engine import badge_stats_line, stamp_badge
 
 from tests.planning.test_plan_engine_model import _plan
+import pytest
 
 
 def _reg(run_date: str) -> list[dict]:
@@ -34,6 +35,7 @@ def _stamped(run_date: str):
 
 # --- the constraint: decay must not change what gets traded ------------------
 
+@pytest.mark.invariant
 def test_stale_and_fresh_badges_produce_identical_plans():
     fresh = dataclasses.asdict(_stamped(dt.date.today().isoformat()))
     stale = dataclasses.asdict(_stamped("2019-01-01"))

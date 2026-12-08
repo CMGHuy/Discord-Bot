@@ -28,6 +28,7 @@ def fresh(monkeypatch):
 
 # --- key -------------------------------------------------------------------
 
+@pytest.mark.invariant
 def test_fingerprint_ignores_rows_after_the_prefix():
     df = _frame()
     moved = df.copy()
@@ -35,6 +36,7 @@ def test_fingerprint_ignores_rows_after_the_prefix():
     assert prefix_fingerprint(df, 39) == prefix_fingerprint(moved, 39)
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("change", ["new_bar", "restated_history", "revised_volume", "trim_start"])
 def test_fingerprint_changes_with_the_prefix(change):
     df = _frame(41)

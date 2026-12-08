@@ -85,6 +85,7 @@ def test_reads_no_later_tlt_bar():
                          [257, 300, SPIKE - 1, SPIKE, SPIKE + 4, 599])
 
 
+@pytest.mark.invariant
 def test_changing_a_tlt_bar_after_t_never_changes_the_event_at_t():
     tlt = _tlt()
     before = bond_spike_rebound.events(tlt, {"TLT": tlt})

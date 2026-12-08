@@ -28,6 +28,7 @@ def test_bot_shape_names_its_stand_ins():
     assert all(isinstance(v, str) and v.strip() for v in lb.BOT_SHAPE.values())
 
 
+@pytest.mark.invariant
 def test_bot_stop_is_the_live_atr_plan_stop_when_inside_the_cap():
     df, t = _calm(), 60
     close = float(df["Close"].iloc[t])

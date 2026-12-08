@@ -42,6 +42,7 @@ def test_attach_plan_v2_adds_the_label_to_the_asof(monkeypatch):
     assert seen == [{**PRE_V209, "shock_state": "SHOCK"}]
 
 
+@pytest.mark.invariant
 @pytest.mark.parametrize("kwargs", [{}, {"shock_state": None}])
 def test_attach_plan_v2_without_a_label_hands_over_the_pre_v209_asof(monkeypatch, kwargs):
     seen = _attach_env(monkeypatch)

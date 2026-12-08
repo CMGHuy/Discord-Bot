@@ -82,12 +82,14 @@ def _pos(*, entry_day=MON, exit_day=None, exit_price=None, direction="bullish"):
             "shares": 1.0, "entry_day": entry_day, "exit_day": exit_day, "exit_price": exit_price}
 
 
+@pytest.mark.invariant
 def test_entry_day_reads_no_bar_data_from_before_the_entry():
     bar = bes.Bar(open=50.0, high=999.0, low=1.0, close=101.0)
     assert bes.position_day(_pos(), bar, MON) == {
         "open_u": 0, "high_u": 1, "low_u": 0, "close_u": 1}
 
 
+@pytest.mark.invariant
 def test_exit_day_reads_no_bar_data_from_after_the_exit():
     bar = bes.Bar(open=102.0, high=999.0, low=1.0, close=50.0)
     assert bes.position_day(_pos(exit_day=WED, exit_price=105.0), bar, WED) == {

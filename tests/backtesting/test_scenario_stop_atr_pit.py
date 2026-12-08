@@ -13,7 +13,7 @@ from swingbot.core.market.indicators import atr
 from tests.helpers import make_ohlcv
 
 # The replay is the slow part (same tier as test_scenario_rows.py).
-pytestmark = pytest.mark.slow
+pytestmark = [pytest.mark.slow, pytest.mark.invariant]
 
 GATES = {"min_reward_pct": 1.0, "min_stop_distance_pct": 0.5,
          "max_stop_distance_pct": 15.0, "min_risk_reward": 0.0,
