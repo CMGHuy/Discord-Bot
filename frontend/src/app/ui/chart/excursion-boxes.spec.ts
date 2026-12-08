@@ -34,6 +34,8 @@ describe('excursionBoxes (v255 §1.3)', () => {
   it('draws nothing for a zero or null value', () => {
     expect(excursionBoxes(row(), journal({ mae_r: 0, mae_price: 100 }), PALETTE, BARS).map((b) => b.kind)).toEqual(['mfe']);
     expect(excursionBoxes(row(), journal({ mae_r: 0.04, mae_price: 99.84 }), PALETTE, BARS).map((b) => b.kind)).toEqual(['mfe']);
+    // 0.05 rounds up as an MFE but the MAE label negates it first and prints 0.0R.
+    expect(excursionBoxes(row(), journal({ mae_r: 0.05, mae_price: 99.8 }), PALETTE, BARS).map((b) => b.kind)).toEqual(['mfe']);
     expect(excursionBoxes(row(), journal({ mfe_price: null }), PALETTE, BARS).map((b) => b.kind)).toEqual(['mae']);
     expect(excursionBoxes(row(), journal({ mfe_price: undefined, mae_price: undefined }), PALETTE, BARS)).toEqual([]);
     expect(excursionBoxes(row(), null, PALETTE, BARS)).toEqual([]);
