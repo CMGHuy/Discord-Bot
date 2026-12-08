@@ -325,7 +325,7 @@ over the window was 349 s at the median and 445 s at p90, still over the
 
 **Closed 2026-12-08 (partner): dropped, not built.** After bot 2.20.6 the
 regular session of 2026-12-07 ran at 0.401 s per ticker, under the 0.7 s
-target ([readback](../results/2026-12-05-v245-analysis-cost-follow-up.md)).
+target ([readback](../../results/2026-12-05-v245-analysis-cost-follow-up.md)).
 The text below stays as the record of what was considered.
 
 The first draft of this spec cached all structure on completed bars once per

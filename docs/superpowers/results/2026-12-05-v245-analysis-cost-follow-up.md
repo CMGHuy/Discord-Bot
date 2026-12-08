@@ -1,6 +1,6 @@
 # v245 follow-up: where the production analysis time goes
 
-**Spec:** [2026-11-23-v245-exact-analysis-cache-design.md](../specs/2026-11-23-v245-exact-analysis-cache-design.md) (§ Results, Phase C: MISSED)
+**Spec:** [2026-11-23-v245-exact-analysis-cache-design.md](../specs/implemented/2026-11-23-v245-exact-analysis-cache-design.md) (§ Results, Phase C: MISSED)
 **Run:** 2026-12-05 (Saturday), production read-only, plus a local profile at commit 9a3983d5. No behaviour change, nothing changed on production.
 
 ## Finding

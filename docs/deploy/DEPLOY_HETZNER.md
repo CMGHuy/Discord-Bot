@@ -789,7 +789,7 @@ The `v171_001` tables stay on every rollback.
 
 | Flag | Production value | Set |
 |---|---|---|
-| `ANALYSIS_CACHE` | `on` | 2026-11-25T16:15:54Z (V245-15; Phase B deployed 2026-11-25T15:15:52Z with `off`); on since 2026-12-04T09:14:24Z (V245-16) |
+| `ANALYSIS_CACHE` | `on` | 2026-11-25T16:15:54Z (V245-15; Phase B deployed 2026-11-25T15:15:52Z with `off`); on since 2026-12-04T09:14:24Z (V245-16); shadow mode removed 2026-12-08 (V245-17, bot 2.21.1); no `logs/analysis_cache_shadow.jsonl*` existed to delete |
 
 The modes are now `off` and `on` only. V245-17 removed `shadow`, so a stale
 `ANALYSIS_CACHE=shadow` (an old `.env` restored) runs as `off` and logs

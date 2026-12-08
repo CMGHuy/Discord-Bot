@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Pull one task at a time (`grep -n "^### Task V245-2" -A 400 <this file>`).
 
-**Spec:** [2026-11-23-v245-exact-analysis-cache-design.md](../specs/2026-11-23-v245-exact-analysis-cache-design.md)
+**Spec:** [2026-11-23-v245-exact-analysis-cache-design.md](../../specs/implemented/2026-11-23-v245-exact-analysis-cache-design.md)
 **Index:** [2026-11-23-v245-exact-analysis-cache_0-index.md](2026-11-23-v245-exact-analysis-cache_0-index.md) — Goal, Global Constraints, Parallelisation, the task ledger and the decisions this part relies on (Decision 1 golden clock, Decision 2 golden floats) live there.
 
 This part covers spec § Task 0 steps 1–3 and § Testing "Characterisation":
@@ -1275,8 +1275,8 @@ this structure, every value filled from `merged.json`, `journal-00.json`,
 ~~~markdown
 # v245 — Analysis profile (Task 0)
 
-**Spec:** [2026-11-23-v245-exact-analysis-cache-design.md](../specs/2026-11-23-v245-exact-analysis-cache-design.md)
-**Plan:** [index](../plans/2026-11-23-v245-exact-analysis-cache_0-index.md), task V245-3
+**Spec:** [2026-11-23-v245-exact-analysis-cache-design.md](../../specs/implemented/2026-11-23-v245-exact-analysis-cache-design.md)
+**Plan:** [index](../../plans/implemented/2026-11-23-v245-exact-analysis-cache_0-index.md), task V245-3
 **Run:** <UTC date>, commit <short sha>, <N> tickers from the local replica's watchlist (<M> without a local frame: <tickers>), frames trimmed to 2515 bars (median <b>), horizons 2w..9m, <CPU model>.
 
 Shares are local and relative. The 0.7 s per ticker target is judged only

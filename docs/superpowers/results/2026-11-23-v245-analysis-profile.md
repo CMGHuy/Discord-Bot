@@ -1,7 +1,7 @@
 # v245 — Analysis profile (Task 0)
 
-**Spec:** [2026-11-23-v245-exact-analysis-cache-design.md](../specs/2026-11-23-v245-exact-analysis-cache-design.md)
-**Plan:** [index](../plans/2026-11-23-v245-exact-analysis-cache_0-index.md), task V245-3
+**Spec:** [2026-11-23-v245-exact-analysis-cache-design.md](../specs/implemented/2026-11-23-v245-exact-analysis-cache-design.md)
+**Plan:** [index](../plans/implemented/2026-11-23-v245-exact-analysis-cache_0-index.md), task V245-3
 **Run:** 2026-11-25 UTC, commit 7ff5b26b, 92 tickers from the local replica's watchlist (`swingbot_prod_replica`, MATCH at alembic v228_001), 66 profiled (26 without a local frame: APLD, APP, ASML, COHR, COIN, CVX, FLY, HD, HPQ, IBM, LLY, LRCX, NOV, ONDS, QCOM, RGTI, RIOT, SMCI, SPCX, TTD, UNH, VRT, VST, WDC, XAGUSD, XAUUSD), frames trimmed to 2515 bars (median 2515), horizons 2w..9m, 12th Gen Intel Core i7-1255U.
 
 Shares are local and relative. The 0.7 s per ticker target is judged only
