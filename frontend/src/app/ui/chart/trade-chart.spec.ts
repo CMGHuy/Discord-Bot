@@ -1,6 +1,6 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ISeriesApi } from 'lightweight-charts';
+import { IChartApi, ISeriesApi } from 'lightweight-charts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { JournalEntry, TradeRow } from '../../api/models';
@@ -377,6 +377,27 @@ describe('TradeChart speaks R (v255 §1)', () => {
     expect(mount('md', false).cmp['touch']).not.toBeNull();
     TestBed.resetTestingModule();
     expect(mount('lg', true).cmp['touch']).toBeNull();
+  });
+
+  it('reads the bar under the finger, and leaves the reading alone off the bars', () => {
+    const { fixture, cmp } = mount('md', false);
+    const chart = cmp['chart'] as unknown as IChartApi;
+    const toTime = vi.spyOn(chart.timeScale(), 'coordinateToTime').mockReturnValue(day(9) as never);
+    const place = vi.spyOn(chart, 'setCrosshairPosition').mockImplementation(() => {});
+    const touchAt = (x: number) =>
+      (cmp['crosshairAtX'] as unknown as (x: number) => void).call(fixture.componentInstance, x);
+
+    touchAt(50);
+    expect(toTime).toHaveBeenCalledWith(50);
+    expect(place).toHaveBeenCalledWith(BARS[9].c, day(9), cmp['candles']);
+    const reading = cmp['crosshair']();
+    expect(reading.close).toBe(BARS[9].c);
+    expect(reading.rFromEntry).toBeCloseTo(0.9, 6);
+
+    toTime.mockReturnValue(null);
+    touchAt(900);
+    expect(cmp['crosshair']()).toBe(reading);
+    expect(place).toHaveBeenCalledTimes(1);
   });
 
   it('clears a pinned touch crosshair', () => {

@@ -33,6 +33,14 @@ describe('sb-chart-info-strip (v255 §1.4, D5)', () => {
     expect(el.querySelector('.reading')?.textContent?.trim()).toBe('');
   });
 
+  // A reading must not grow the strip: the plot below would move under the
+  // finger during a long-press.
+  it('reserves the reading before there is one: one line, three on a phone', () => {
+    const css = componentCss('app/ui/chart/chart-info.ts', 'sb-chart-info-strip');
+    expect(css).toMatch(/\.reading\s*\{[^}]*min-height:\s*1lh/);
+    expect(css).toMatch(/@media \(max-width:\s*639px\)\s*\{\s*\.reading\s*\{[^}]*min-height:\s*3lh/);
+  });
+
   it('wraps instead of scrolling sideways', () => {
     expect(componentCss('app/ui/chart/chart-info.ts', 'sb-chart-info-strip')).toMatch(/overflow-wrap:\s*anywhere/);
   });

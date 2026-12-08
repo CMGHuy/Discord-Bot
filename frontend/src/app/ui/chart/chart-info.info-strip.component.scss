@@ -10,4 +10,13 @@
 
 p { margin: 0; overflow-wrap: anywhere; }
 
-.reading { color: var(--text); }
+/* Reserved while empty, so a long-press never grows the strip and moves the
+   plot under the finger. A full reading wraps to three lines at 360px. */
+.reading {
+  min-height: 1lh;
+  color: var(--text);
+}
+
+@include phone {
+  .reading { min-height: 3lh; }
+}
