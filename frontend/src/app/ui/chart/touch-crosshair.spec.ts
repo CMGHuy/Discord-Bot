@@ -65,6 +65,30 @@ describe('TouchCrosshair (v255 §1.4)', () => {
     expect(target.show).not.toHaveBeenCalled();
   });
 
+  it('clears a shown crosshair once when a second press lands on the element', () => {
+    fire(el, 'pointerdown', 60, 30);
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    expect(target.show).toHaveBeenCalledTimes(1);
+    fire(el, 'pointerdown', 70, 30);
+    expect(target.clear).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears a pinned crosshair once when a press lands on the element', () => {
+    fire(el, 'pointerdown', 60, 30);
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    fire(el, 'pointerup', 60, 30);
+    expect(target.clear).not.toHaveBeenCalled();
+    fire(el, 'pointerdown', 70, 30);
+    expect(target.clear).toHaveBeenCalledTimes(1);
+  });
+
+  it('never shows the crosshair when the browser cancels the press (pointercancel)', () => {
+    fire(el, 'pointerdown', 60, 30);
+    fire(el, 'pointercancel', 60, 30);
+    vi.advanceTimersByTime(LONG_PRESS_MS * 2);
+    expect(target.show).not.toHaveBeenCalled();
+  });
+
   it('leaves the mouse to the chart and stops listening once destroyed', () => {
     fire(el, 'pointerdown', 60, 30, 'mouse');
     vi.advanceTimersByTime(LONG_PRESS_MS);
