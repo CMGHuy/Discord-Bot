@@ -18,9 +18,13 @@ const row = (o: Partial<TradeRow> = {}) => ({ id: 'p1', origin: 'plan', status: 
   direction: 'bullish', entry: 100, stop_loss: 96, risk_stop: 96, leg_index: 0, leg_total: 1,
   opened_at: '2026-01-02T15:00:00Z', closed_at: null, exit_price: null, r_multiple: null,
   banked_exit_price: null, banked_r: null, banked_fraction: null, close_reason: null, ...o }) as TradeRow;
-const scaled = (o: Partial<TradeRow> = {}) => row({ status: 'CLOSED', banked_exit_price: 108, banked_r: 1.9,
-  banked_fraction: 0.5, runner_exit_price: 104.4, exit_price: 104.4, r_multiple: 1.6, close_reason: 'manual',
-  closed_at: '2026-01-08T16:00:00Z', ...o });
+/** The real CLOSED plan row (`api_v1/trades.py`): `banked_*` null, the fills under `closed_fills`. */
+const TP1 = { exit_price: 108, r: 1.9, fraction: 0.5 };
+const scaled = (o: Partial<TradeRow> = {}) => row({ status: 'CLOSED',
+  closed_fills: { tp1: TP1, trade_r: 1.6, stop: 100 }, runner_exit_price: 104.4, exit_price: 104.4,
+  r_multiple: 1.6, close_reason: 'manual', closed_at: '2026-01-08T16:00:00Z', ...o });
+const stoppedOut = (exit: number, r: number, reason: string) => row({ status: 'CLOSED', exit_price: exit, r_multiple: r,
+  closed_fills: { tp1: null, trade_r: r, stop: 96 }, close_reason: reason, closed_at: '2026-01-06T15:00:00Z' });
 const texts = (markers: { text: string }[]) => markers.map((m) => m.text);
 
 describe('fillMarkers (v255 §1.2)', () => {
@@ -44,8 +48,14 @@ describe('fillMarkers (v255 §1.2)', () => {
   });
 
   it('writes a non-half fraction as a percentage', () => {
-    expect(fillMarkers(scaled({ banked_fraction: 1 / 3 }), LONG, BARS, '2026-01-05T14:00:00Z')[1].text)
-      .toBe('TP1 33% +1.9R');
+    const third = scaled({ closed_fills: { tp1: { ...TP1, fraction: 1 / 3 }, trade_r: 1.6, stop: 100 } });
+    expect(fillMarkers(third, LONG, BARS, '2026-01-05T14:00:00Z')[1].text).toBe('TP1 33% +1.9R');
+  });
+
+  it('draws TP1 from banked_* on a PARTIAL row, which has no closed_fills', () => {
+    const partial = row({ status: 'PARTIAL', stop_loss: 100, banked_exit_price: 108, banked_r: 1.9,
+                          banked_fraction: 0.5, closed_fills: null });
+    expect(texts(fillMarkers(partial, LONG, BARS, '2026-01-05T14:00:00Z'))).toEqual(['BUY 100.00', 'TP1 ½ +1.9R']);
   });
 
   it('labels the exit with the runner leg R plus the blended trade R', () => {
@@ -54,19 +64,40 @@ describe('fillMarkers (v255 §1.2)', () => {
     expect(markers[2]).toMatchObject({ kind: 'exit', time: at(7), price: 104.4, tone: 'up', above: true });
   });
 
+  it('prices the exit from runner_exit_price, and reads the trade R from closed_fills on a leg row', () => {
+    // The TP1 leg row of a split trade: exit_price and r_multiple are that leg's own.
+    const leg = scaled({ exit_price: 108, r_multiple: 1.9 });
+    const exit = fillMarkers(leg, LONG, BARS, '2026-01-05T14:00:00Z').at(-1)!;
+    expect(exit).toMatchObject({ kind: 'exit', price: 104.4, text: 'EXIT +1.1R · trade +1.6R' });
+  });
+
   it('reads a stop at its level STOP −1R, with no blended part on an unscaled trade', () => {
-    const stopped = row({ status: 'CLOSED', exit_price: 96, r_multiple: -1, close_reason: 'loss', closed_at: '2026-01-06T15:00:00Z' });
-    const exit = fillMarkers(stopped, LONG, BARS, null).at(-1)!;
+    const exit = fillMarkers(stoppedOut(96, -1, 'loss'), LONG, BARS, null).at(-1)!;
     expect(exit.text).toBe('STOP −1R');
     expect(exit.tone).toBe('down');
     expect(STOPPED_REASONS.has('loss')).toBe(true);
   });
 
   it('reads a fill beyond the stop as GAP with its true R', () => {
-    const gapped = row({ status: 'CLOSED', exit_price: 94.4, r_multiple: -1.4, close_reason: 'loss', closed_at: '2026-01-06T15:00:00Z' });
-    expect(fillMarkers(gapped, LONG, BARS, null).at(-1)!.text).toBe('GAP −1.4R');
-    const opened = row({ status: 'CLOSED', exit_price: 95.6, r_multiple: -1.1, close_reason: 'gap_through_stop', closed_at: '2026-01-06T15:00:00Z' });
-    expect(fillMarkers(opened, LONG, BARS, null).at(-1)!.text).toBe('GAP −1.1R');
+    expect(fillMarkers(stoppedOut(94.4, -1.4, 'loss'), LONG, BARS, null).at(-1)!.text).toBe('GAP −1.4R');
+    expect(fillMarkers(stoppedOut(95.6, -1.1, 'gap_through_stop'), LONG, BARS, null).at(-1)!.text).toBe('GAP −1.1R');
+  });
+
+  it('reads a runner filled beyond its working stop as GAP, above the original stop', () => {
+    const gapped = scaled({ runner_exit_price: 98, exit_price: 98, close_reason: 'tp1_runner_be' });
+    expect(fillMarkers(gapped, LONG, BARS, null).at(-1)!.text).toBe('GAP −0.5R · trade +1.6R');
+    const atStop = scaled({ runner_exit_price: 100, exit_price: 100, close_reason: 'tp1_runner_be' });
+    expect(fillMarkers(atStop, LONG, BARS, null).at(-1)!.text).toBe('STOP 0R · trade +1.6R');
+    // On the TP1 leg row the gap is still judged on the runner's fill.
+    const leg = scaled({ runner_exit_price: 98, exit_price: 108, close_reason: 'tp1_runner_be' });
+    expect(fillMarkers(leg, LONG, BARS, null).at(-1)!.text).toBe('GAP −0.5R · trade +1.6R');
+  });
+
+  it('judges the gap on stop_loss when closed_fills carries no stop', () => {
+    const noStop = { ...stoppedOut(94.4, -1.4, 'loss'), closed_fills: { tp1: null, trade_r: -1.4, stop: null } };
+    expect(fillMarkers(noStop, LONG, BARS, null).at(-1)!.text).toBe('GAP −1.4R');
+    const older = { ...stoppedOut(94.4, -1.4, 'loss'), closed_fills: undefined };
+    expect(fillMarkers(older, LONG, BARS, null).at(-1)!.text).toBe('GAP −1.4R');
   });
 
   it('draws only the entry for an open trade, and nothing before a fill', () => {

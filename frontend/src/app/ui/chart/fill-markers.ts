@@ -76,31 +76,46 @@ function firstReach(bars: readonly ChartBar[], price: number, after: UTCTimestam
   return hit ? (hit.t as UTCTimestamp) : null;
 }
 
+/** A CLOSED row carries TP1 under `closed_fills`; a PARTIAL one under `banked_*`. */
+function tp1Fill(row: TradeRow) {
+  return row.closed_fills?.tp1
+    ?? { exit_price: row.banked_exit_price, r: row.banked_r, fraction: row.banked_fraction };
+}
+
 function tp1Marker(
   row: TradeRow, basis: RBasis | null, bars: readonly ChartBar[], partialAt: string | null,
   long: boolean, entryTime: UTCTimestamp | null,
 ): FillMarker | null {
-  const price = row.banked_exit_price;
-  if (!finite(price) || !finite(row.banked_r)) return null;
+  const { exit_price: price, r, fraction } = tp1Fill(row);
+  if (!finite(price) || !finite(r)) return null;
   const time = partialAt ? barTimeFor(partialAt, bars) : firstReach(bars, price, entryTime);
   if (time === null) return null;
-  const head = `TP1 ${fractionText(row.banked_fraction)}`;
-  const text = basis ? `${head} ${rLabel(row.banked_r, { fixed: true })}` : head;
-  return { kind: 'tp1', time, price, text, tone: toneOf(row.banked_r), above: long };
+  const head = `TP1 ${fractionText(fraction)}`;
+  const text = basis ? `${head} ${rLabel(r, { fixed: true })}` : head;
+  return { kind: 'tp1', time, price, text, tone: toneOf(r), above: long };
 }
 
-function exitWord(row: TradeRow): 'GAP' | 'STOP' | 'EXIT' {
+/** The gap is judged on the exit's own fill against the stop in force at the
+ *  close; a CLOSED row's `stop_loss` is the original stop, not a trailed one. */
+function exitWord(row: TradeRow, price: number): 'GAP' | 'STOP' | 'EXIT' {
   const reason = row.close_reason ?? '';
-  if (GAP_REASONS.has(reason) || isGapStop(row)) return 'GAP';
+  const working = row.closed_fills?.stop;
+  const stop = finite(working) ? working : row.stop_loss;
+  if (GAP_REASONS.has(reason) || isGapStop({ ...row, exit_price: price, stop_loss: stop })) return 'GAP';
   return STOPPED_REASONS.has(reason) ? 'STOP' : 'EXIT';
 }
 
-function exitText(row: TradeRow, legR: number | null): string {
-  const word = exitWord(row);
+/** ` · trade <r>` for a trade that banked TP1: the whole trade's R, never `r_multiple` (a leg's on a leg row). */
+function blendedText(row: TradeRow): string {
+  const fills = row.closed_fills;
+  return fills?.tp1 && finite(fills.trade_r) ? ` · trade ${rLabel(fills.trade_r, { fixed: true })}` : '';
+}
+
+function exitText(row: TradeRow, price: number, legR: number | null): string {
+  const word = exitWord(row, price);
   if (legR === null) return word;
   const leg = word === 'EXIT' ? rLabel(legR, { fixed: true }) : rLabel(legR);
-  const blended = finite(row.banked_r) && finite(row.r_multiple);
-  return blended ? `${word} ${leg} · trade ${rLabel(row.r_multiple as number, { fixed: true })}` : `${word} ${leg}`;
+  return `${word} ${leg}${blendedText(row)}`;
 }
 
 function exitMarker(row: TradeRow, basis: RBasis | null, bars: readonly ChartBar[], long: boolean): FillMarker | null {
@@ -109,7 +124,7 @@ function exitMarker(row: TradeRow, basis: RBasis | null, bars: readonly ChartBar
   const time = barTimeFor(row.closed_at, bars);
   if (time === null) return null;
   const legR = basis ? rAt(price, basis) : null;
-  return { kind: 'exit', time, price, text: exitText(row, legR), tone: toneOf(legR ?? row.r_multiple), above: long };
+  return { kind: 'exit', time, price, text: exitText(row, price, legR), tone: toneOf(legR ?? row.r_multiple), above: long };
 }
 
 export function fillMarkers(

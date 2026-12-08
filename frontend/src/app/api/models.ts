@@ -301,6 +301,19 @@ export interface TradeRow extends RowQuoteFields {
    *  on every other status and on legacy rows. Optional: older payloads omit
    *  it. Read by the attention cues (`ui/attention/attention.ts`). */
   close_reason?: string | null;
+  /** v255: set on a CLOSED plan row only, leg rows included; null elsewhere
+   *  and on legacy rows. Optional: older payloads omit it. */
+  closed_fills?: ClosedFills | null;
+}
+
+/** v255: the chart's fill markers on a closed trade, where `banked_*` is null. */
+export interface ClosedFills {
+  /** The TP1 fill of a trade that scaled out; null when it never did. */
+  tp1: { exit_price: number | null; r: number | null; fraction: number } | null;
+  /** The whole trade's blended R (a leg row's `r_multiple` is the leg's). */
+  trade_r: number | null;
+  /** The stop in force at the close: the working stop, else the original. */
+  stop: number | null;
 }
 
 export type GateKey = 'rs' | 'regime' | 'earnings';
