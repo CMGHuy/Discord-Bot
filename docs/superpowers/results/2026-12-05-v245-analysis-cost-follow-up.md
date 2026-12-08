@@ -64,7 +64,10 @@ and normalises the whole `trades` table.
 ## Readback, 2026-12-08 (production, read-only)
 
 Seconds of analysis per ticker, 92 tickers, from `data/scan_telemetry.jsonl`.
-Regular session means 14:30-21:00 UTC.
+Regular session means 14:30-21:00 UTC. The per-day rows came from a one-off
+read-only script (same formula as the report: `phases_s.analysis / tickers`,
+median, nearest-rank p90, filtered by UTC date and that window); only the last
+row is reproducible with the report command alone.
 
 | Window | Scans | p50 | p90 | Median scan | Cache hit rate |
 |---|---|---|---|---|---|

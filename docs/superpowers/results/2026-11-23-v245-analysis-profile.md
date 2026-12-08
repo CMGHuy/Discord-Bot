@@ -193,6 +193,11 @@ byte-identical); `_fvg_candidates`' fill check reads every later bar;
 
 ## Cache size
 
+**Superseded:** the shipped default is `STRUCTURE_CACHE_MAX=320` (dc8e9e8b2),
+because a third unit (`zigzag:horizons`) shipped, so 92 tickers need 276
+entries. The 150 MB bound below no longer governs; scan telemetry's `rss_mb`
+is what to watch.
+
 - Per-entry p95 retained bytes = per-ticker p95 / 2 = 2,014,310 / 2 = 1,007,155.
 - Entries that fit 150 MB = floor(150,000,000 / 1,007,155) = floor(148.93) = 148.
 - Recommended `STRUCTURE_CACHE_MAX` = min(600, 148) = **148**.
