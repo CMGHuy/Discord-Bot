@@ -1,0 +1,55 @@
+@use 'sb' as *;
+
+:host { display: block; min-width: 0; }
+
+.bar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+  padding: var(--space-4) 0;
+}
+
+.ranges, .toggles { display: flex; gap: var(--space-4); min-width: 0; }
+.toggles { flex-wrap: wrap; }
+
+.pill, .btn, .item {
+  min-height: 32px;
+  min-width: 32px;
+  padding: 0 var(--space-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-micro);
+  cursor: pointer;
+}
+
+.pill.active, .toggle[aria-pressed='true'], .item[aria-checked='true'] {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.fullscreen { margin-left: auto; }
+
+.layers-menu { position: relative; }
+
+.menu {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + var(--space-4));
+  right: 0;
+  display: grid;
+  min-width: 160px;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+}
+
+.item { text-align: left; border-color: transparent; }
+
+@include touch {
+  .pill, .btn, .item { min-height: 44px; min-width: 44px; }
+}

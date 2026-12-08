@@ -306,7 +306,7 @@ describe('TradeChart speaks R (v255 §1)', () => {
   it('lists every layer the payload can draw, hidden ones included', () => {
     const { cmp } = mount('lg', true);
     TestBed.inject(ChartPrefs).toggle('rsi');
-    expect(cmp['availableLayers']()).toEqual(['plan', 'rsi']);
+    expect(cmp['availableLayers']()).toEqual(['plan', 'mfeMae', 'rsi']);
     expect(cmp['activeLayers']()).not.toContain('rsi');
   });
 
@@ -405,6 +405,24 @@ describe('TradeChart speaks R (v255 §1)', () => {
     (cmp['crosshair'] as unknown as { set(v: unknown): void }).set({ date: 'x' });
     (cmp['clearCrosshair'] as unknown as () => void).call(fixture.componentInstance);
     expect(cmp['crosshair']()).toBeNull();
+  });
+
+  it('obeys its own chart key: hiding MFE/MAE on the trade chart drops the boxes there only', () => {
+    const { fixture, cmp } = mount('lg', true);
+    const marks = () => (fixture.componentInstance as unknown as { marks: unknown[] }).marks.length;
+    expect(marks()).toBe(6);
+    TestBed.inject(ChartPrefs).toggleFor('trade', 'mfeMae');
+    fixture.detectChanges();
+    expect(cmp['shownBoxes']()).toEqual([]);
+    expect(marks()).toBe(2);
+    expect(TestBed.inject(ChartPrefs).visibleFor('ticker')()['mfeMae']).toBe(true);
+  });
+
+  it('keeps the boxes in compact whatever the compact key stores', () => {
+    const { fixture, cmp } = mount('lg', true, { compact: true });
+    TestBed.inject(ChartPrefs).toggleFor('compact', 'mfeMae');
+    fixture.detectChanges();
+    expect(cmp['shownBoxes']()).toHaveLength(2);
   });
 });
 

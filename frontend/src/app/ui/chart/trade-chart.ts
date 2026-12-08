@@ -165,13 +165,13 @@ export class TradeChart {
   readonly partialAt = input<string | null>(null);
   /** §1.6: price pane, strip and ruler only. Set once by the host. */
   readonly compact = input(false);
-  /** Which chart this is; V255-11 keys the layer prefs on it. */
+  /** Which chart this is; the layer prefs are keyed on it. */
   readonly chartKey = input<ChartKey>('trade');
 
   /** Task 11 (v25) — which panes and overlays are hidden, remembered across a
-   *  reload. Injected rather than passed in: every chart on the page reads the
-   *  one instance, so hiding RSI in one tab hides it everywhere at once. The
-   *  record is read through `visible`, which compact overrides. */
+   *  reload. One injected instance holds a record per `chartKey` (v255), so
+   *  hiding RSI on one kind of chart updates every chart of that kind at once.
+   *  The record is read through `visible`, which compact overrides. */
   private readonly prefs = inject(ChartPrefs);
 
   private readonly theme = inject(ThemeService);
@@ -198,7 +198,7 @@ export class TradeChart {
   private extraPrices: number[] = [];
 
   /** The layer record this chart obeys. */
-  protected readonly visible = computed(() => (this.compact() ? COMPACT_LAYERS : this.prefs.visible()));
+  protected readonly visible = computed(() => (this.compact() ? COMPACT_LAYERS : this.prefs.visibleFor(this.chartKey())()));
   protected readonly basis = computed(() => rBasis(this.trade()));
   /** D1 / Handoff 8: stop at the original stop, a trailed stop its own line. */
   protected readonly planLevels = computed(() => {
@@ -216,6 +216,8 @@ export class TradeChart {
     const row = this.trade();
     return data && row ? excursionBoxes(row, this.journal(), chartPalette(), data.ohlcv) : [];
   });
+  /** The boxes the MFE/MAE layer lets through; `boxes` is what could be drawn. */
+  protected readonly shownBoxes = computed(() => (this.visible().mfeMae ? this.boxes() : []));
   protected readonly ruler = computed(() => {
     const b = this.basis();
     const levels = this.planLevels();
@@ -232,7 +234,7 @@ export class TradeChart {
   protected readonly planStrip = computed(() => {
     const levels = this.planLevels();
     const plan = levels ? planStripText(levels, this.basis()) : null;
-    const extras = this.rOnPlot() ? [] : [...this.markers().map((m) => m.text), ...this.boxes().map((b) => b.label)];
+    const extras = this.rOnPlot() ? [] : [...this.markers().map((m) => m.text), ...this.shownBoxes().map((b) => b.label)];
     return [plan, ...extras].filter((s): s is string => !!s).join(' · ') || null;
   });
   protected readonly crosshair = signal<CrosshairFields | null>(null);
@@ -248,6 +250,7 @@ export class TradeChart {
     if (!data || this.compact()) return [];
     const layers: ChartLayer[] = [];
     if (data.levels) layers.push('plan');
+    if (this.boxes().length > 0) layers.push('mfeMae');
     if (data.indicators.rsi) layers.push('rsi');
     if (data.indicators.macd) layers.push('macd');
     if (data.indicators.kc) layers.push('keltner');
@@ -310,7 +313,7 @@ export class TradeChart {
       this.planLevels();
       this.basis();
       this.markers();
-      this.boxes();
+      this.shownBoxes();
       this.rOnPlot();
       const visible = this.visible();
       untracked(() => this.paintTrade(visible));
@@ -519,7 +522,7 @@ export class TradeChart {
     const candles = this.candles;
     this.clearMarks();
     if (!candles) return;
-    const boxes = this.boxes();
+    const boxes = this.shownBoxes();
     this.extraPrices = excursionPrices(boxes);
     const specs = markSpecs(this.markers(), boxes, this.rOnPlot(), chartPalette());
     this.marks = [...boxes.map((b) => new BoxPrimitive(b.spec)), ...specs.map((s) => new MarkerPrimitive(s))];
