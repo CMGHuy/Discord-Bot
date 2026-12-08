@@ -15,11 +15,15 @@ from __future__ import annotations
 import ast
 import io
 import math
+import os
 import shutil
-from dataclasses import dataclass
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass, field
 from pathlib import Path
 
-from testaudit import REPO
+from testaudit import REPO, collect
 from testaudit.footprint import Footprint
 
 OPERATORS = ("compare", "negate", "return_none", "const_pm1")
@@ -27,6 +31,7 @@ MUTABLE_ROOTS = ("swingbot/", "bot.py", "admin_ui.py")
 MIN_COUNTING = 3
 CANDIDATES_PER_MINIMUM = 4
 _RECORD = "mutated.txt"
+_TIMEOUT = 900  # seconds per pytest run; a hanging mutant counts as a failing test
 
 
 @dataclass(frozen=True)
@@ -34,6 +39,14 @@ class Mutant:
     path: str
     line: int
     operator: str
+
+
+@dataclass
+class MutateResult:
+    verdict: str  # "pass" | "fail" | "unprovable"
+    counting: int
+    killed: int
+    mutants: list[Mutant] = field(default_factory=list)
 
 
 def _covers(node: ast.AST, line: int) -> bool:
@@ -198,3 +211,49 @@ def build_overlay(mutant: Mutant, tmp: Path, repo: Path = REPO) -> Path:
     (overlay / mutant.path).write_text(mutated, encoding="utf-8")
     (tmp / _RECORD).write_text(mutant.path, encoding="utf-8")
     return overlay
+
+
+def node_passes(nodeid: str, overlay: Path | None, repo: Path = REPO) -> bool:
+    """One test in a fresh interpreter: -P keeps cwd off sys.path, the overlay comes first,
+    --import-mode=append stops pytest from putting the repo root ahead of it."""
+    root = str(Path(repo).resolve())
+    env = collect.collect_env(None)
+    env["PYTHONPATH"] = root if overlay is None else f"{Path(overlay).resolve()}{os.pathsep}{root}"
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    cmd = [sys.executable, "-P", "-m", "pytest", "-o", "addopts=", "-p", "no:cacheprovider", "-q", "-x",
+           "--import-mode=append", nodeid]
+    try:
+        proc = subprocess.run(cmd, cwd=repo, env=env, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return False
+    return proc.returncode == 0
+
+
+def _run_mutants(deleted: str, survivor: str, mutants: list[Mutant], tmp: Path, repo: Path) -> MutateResult:
+    counting = killed = 0
+    tried: list[Mutant] = []
+    for mutant in mutants:
+        tried.append(mutant)
+        overlay = build_overlay(mutant, tmp, repo)
+        if node_passes(deleted, overlay, repo):
+            continue  # the deleted test does not see this mutant: it proves nothing
+        counting += 1
+        if node_passes(survivor, overlay, repo):
+            return MutateResult("fail", counting, killed, tried)
+        killed += 1
+        if counting >= MIN_COUNTING:
+            break
+    return MutateResult("pass" if counting else "unprovable", counting, killed, tried)
+
+
+def mutate_pair(deleted: str, survivor: str, fp: Footprint, repo: Path = REPO) -> MutateResult:
+    mutants = pick_mutants(fp, repo)
+    if not mutants:
+        return MutateResult("unprovable", 0, 0, [])
+    with tempfile.TemporaryDirectory(prefix="v268-mutate-") as td:
+        tmp = Path(td)
+        overlay = _clean_overlay(mutants, tmp, repo)
+        if not (node_passes(deleted, overlay, repo) and node_passes(survivor, overlay, repo)):
+            return MutateResult("unprovable", 0, 0, [])  # red under the overlay before any mutation
+        return _run_mutants(deleted, survivor, mutants, tmp, repo)

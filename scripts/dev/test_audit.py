@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from testaudit import collect, gate_run, inventory, protect, report  # noqa: E402
+from testaudit import collect, footprint, gate_run, inventory, mutate, protect, report  # noqa: E402
 
 import suites  # noqa: E402  (scripts/dev, on sys.path above)
 
@@ -178,6 +178,33 @@ def _add_coverage_diff(sub) -> None:
     p.set_defaults(func=_cmd_coverage_diff)
 
 
+_MUTATE_EXIT = {"pass": 0, "fail": 1}
+
+
+def _cmd_mutate(args: argparse.Namespace) -> int:
+    if _unknown_suites([args.suite]):
+        return 2
+    cov = collect.suite_file(args.suite, ".coverage")
+    if not cov.is_file():
+        print(f"no {cov}: run `python scripts/dev/test_audit.py collect {args.suite}` first")
+        return 2
+    deleted = footprint.context_nodeid(args.deleted) or args.deleted
+    fp = footprint.load_footprints(cov).get(deleted, footprint.EMPTY)
+    result = mutate.mutate_pair(deleted, args.survivor, fp)
+    for m in result.mutants:
+        print(f"mutant {m.path}:{m.line} {m.operator}")
+    print(f"{result.verdict.upper()}: counting={result.counting} killed={result.killed}")
+    return _MUTATE_EXIT.get(result.verdict, 2)
+
+
+def _add_mutate(sub) -> None:
+    p = sub.add_parser("mutate", help="mutation spot-check of a DUP/SUBSUMED deletion against its survivor")
+    p.add_argument("deleted", help="node id of the test to delete")
+    p.add_argument("survivor", help="node id of the test that stays")
+    p.add_argument("--suite", required=True, help="suite whose .test-audit/<suite>.coverage holds the footprint")
+    p.set_defaults(func=_cmd_mutate)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="test_audit.py", description="v268 test audit (read-only)")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -188,6 +215,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_report(sub)
     _add_gate(sub)
     _add_coverage_diff(sub)
+    _add_mutate(sub)
     return parser
 
 
