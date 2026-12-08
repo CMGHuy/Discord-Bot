@@ -4,6 +4,7 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import {
+  DebugElement,
   Signal,
   WritableSignal,
   provideZonelessChangeDetection,
@@ -12,7 +13,7 @@ import {
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EventStream } from '../../../api/event-stream';
 import {
@@ -22,6 +23,7 @@ import {
 } from '../../../api/interceptors';
 import { ChartResponse, JournalEntry, TradeRow } from '../../../api/models';
 import { ChartStore } from '../../../stores/chart.store';
+import { installDialogPolyfill } from '../../../testing/dialog-polyfill';
 import { installMatchMediaPolyfill } from '../../../testing/match-media-polyfill';
 import { ChartToolbar } from '../../../ui/chart/chart-toolbar';
 import { TradeChart } from '../../../ui/chart/trade-chart';
@@ -190,6 +192,64 @@ describe('PlanChart', () => {
     fixture.componentRef.setInput('compact', true);
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector('sb-chart-toolbar')).toBeNull();
+  });
+
+  describe('fullscreen (v255 §4, Handoff 12)', () => {
+    const charts = (fixture: { debugElement: DebugElement }) =>
+      fixture.debugElement.queryAll(By.directive(TradeChart)).map((d) => d.componentInstance as TradeChart);
+    const toolbars = (fixture: { debugElement: DebugElement }) =>
+      fixture.debugElement.queryAll(By.directive(ChartToolbar)).map((d) => d.componentInstance as ChartToolbar);
+
+    it('opens a second chart, keeps the page chart instance, and Back closes only the fullscreen (Review Focus 3)', () => {
+      installDialogPolyfill();
+      const back = vi.spyOn(window.history, 'back').mockImplementation(() => undefined);
+      const fixture = mount('AAPL', ID);
+      chartRequest().flush(RESPONSE);
+      fixture.detectChanges();
+      const page = charts(fixture)[0];
+      const canvas = (page as unknown as { chart: unknown }).chart;
+
+      toolbars(fixture)[0].fullscreen.emit();
+      fixture.detectChanges();
+      const dialog = (fixture.nativeElement as HTMLElement).querySelector('sb-chart-fullscreen dialog') as HTMLDialogElement;
+      expect(dialog.open).toBe(true);
+      expect(charts(fixture)).toHaveLength(2);
+      expect(charts(fixture)[0]).toBe(page);
+      expect((page as unknown as { chart: unknown }).chart).toBe(canvas);
+      expect(charts(fixture)[1].chartKey()).toBe('fullscreen');
+      backend.expectNone((req) => req.url.startsWith('/api/v1/market/chart/'));
+
+      window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+      fixture.detectChanges();
+      expect(dialog.open).toBe(false);
+      expect(charts(fixture)).toEqual([page]);
+      expect(back).not.toHaveBeenCalled();
+      back.mockRestore();
+    });
+
+    it('gives the fullscreen its own toggles and no range pills; its ⤢ closes it', () => {
+      installDialogPolyfill();
+      const back = vi.spyOn(window.history, 'back').mockImplementation(() => undefined);
+      const fixture = mount('AAPL', ID);
+      chartRequest().flush(RESPONSE);
+      fixture.detectChanges();
+      toolbars(fixture)[0].fullscreen.emit();
+      fixture.detectChanges();
+      const inner = toolbars(fixture)[1];
+      expect([inner.chartKey(), inner.layers(), inner.ranges()])
+        .toEqual(['fullscreen', toolbars(fixture)[0].layers(), []]);
+      inner.fullscreen.emit();
+      fixture.detectChanges();
+      expect(charts(fixture)).toHaveLength(1);
+      back.mockRestore();
+    });
+
+    it('has no fullscreen in compact', () => {
+      const fixture = mount('AAPL', ID);
+      fixture.componentRef.setInput('compact', true);
+      fixture.detectChanges();
+      expect((fixture.nativeElement as HTMLElement).querySelector('sb-chart-fullscreen')).toBeNull();
+    });
   });
 });
 

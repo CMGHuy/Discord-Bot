@@ -6,7 +6,7 @@ import { Component, input, provideZonelessChangeDetection } from '@angular/core'
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
@@ -203,6 +203,25 @@ describe('TickerDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
     const chart = debug.query(By.directive(ChartStub)).componentInstance as ChartStub;
     const bar = debug.query(By.directive(ChartToolbar)).componentInstance as ChartToolbar;
     expect([chart.chartKey(), bar.chartKey()]).toEqual(['ticker', 'ticker']);
+  });
+
+  it('opens the chart fullscreen with a second chart keyed fullscreen; Back closes only it (v255 §4)', () => {
+    installDialogPolyfill();
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => undefined);
+    const fixture = mountDetail();
+    el(fixture).querySelector<HTMLButtonElement>('[page-primary] > sb-chart-toolbar .fullscreen')!.click();
+    fixture.detectChanges();
+    const dialog = el(fixture).querySelector('sb-chart-fullscreen dialog') as HTMLDialogElement;
+    expect(dialog.open).toBe(true);
+    const keys = () => fixture.debugElement.queryAll(By.directive(ChartStub))
+      .map((d) => (d.componentInstance as ChartStub).chartKey());
+    expect(keys()).toEqual(['ticker', 'fullscreen']);
+    window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    fixture.detectChanges();
+    expect(dialog.open).toBe(false);
+    expect(keys()).toEqual(['ticker']);
+    expect(back).not.toHaveBeenCalled();
+    back.mockRestore();
   });
 
   it('sets its order figures on the 14px body step, in both densities', () => {

@@ -19,7 +19,8 @@ import { ChartStore } from '../../stores/chart.store';
 import { PreferencesStore } from '../../stores/preferences.store';
 import { TradesStore } from '../../stores/trades.store';
 import { ChartContainer } from '../../ui/chart-container';
-import { CHART_RANGES, ChartToolbar, rangeKeyFor, windowFor } from '../../ui/chart/chart-toolbar';
+import { ChartFullscreen } from '../../ui/chart/chart-fullscreen';
+import { CHART_RANGES, ChartRange, ChartToolbar, rangeKeyFor, windowFor } from '../../ui/chart/chart-toolbar';
 import { TradeChart } from '../../ui/chart/trade-chart';
 import { DataTable } from '../../ui/data-table/data-table';
 import { createClientPage } from '../../ui/data-table/client-page';
@@ -63,7 +64,7 @@ export const TICKER_TRADES_CAP = 25;
 @Component({
   selector: 'sb-ticker-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Page, Panel, DataTable, ChartContainer, ChartToolbar, RowLink, TradeChart],
+  imports: [RouterLink, Page, Panel, DataTable, ChartContainer, ChartFullscreen, ChartToolbar, RowLink, TradeChart],
   template: `
     <!-- v195 Phase 4: the symbol is the page's one h1 (the route title,
          "Ticker detail", names nothing). The breadcrumb's detail segment is
@@ -77,7 +78,8 @@ export const TICKER_TRADES_CAP = 25;
       <!-- One primary element (the sb-page slot rule): toolbar, then chart. -->
       <div page-primary>
         <sb-chart-toolbar [chartKey]="'ticker'" [layers]="layers()" [ranges]="ranges"
-                          [range]="range()" (rangeChange)="setRange($event)" />
+                          [range]="range()" (rangeChange)="setRange($event)"
+                          (fullscreen)="fullscreen.set(true)" />
 
         <sb-chart-container
           [loading]="chart.loading()"
@@ -89,6 +91,14 @@ export const TICKER_TRADES_CAP = 25;
           <sb-trade-chart [data]="chart.data()" [chartKey]="'ticker'" />
         </sb-chart-container>
       </div>
+
+      <sb-chart-fullscreen [(open)]="fullscreen" [label]="symbol() + ' — daily'">
+        <ng-template>
+          <sb-chart-toolbar [chartKey]="'fullscreen'" [layers]="layers()" [ranges]="noRanges" [range]="null"
+                            (fullscreen)="fullscreen.set(false)" />
+          <sb-trade-chart [data]="chart.data()" [chartKey]="'fullscreen'" />
+        </ng-template>
+      </sb-chart-fullscreen>
 
       <sb-panel page-secondary class="trades-panel" [heading]="'Trades on ' + symbol()" [flush]="true">
         <a panel-actions class="all-link sb-hit" routerLink="/trades" [queryParams]="{ ticker: symbol() }">
@@ -167,6 +177,13 @@ export class TickerDetail {
   protected setRange(key: string): void {
     this.chart.setWindow(windowFor(key));
   }
+
+  /** v255 §4: the fullscreen copy of this chart; a second TradeChart, so the
+   *  page chart keeps its pan and zoom (Handoff 12). */
+  protected readonly fullscreen = signal(false);
+  /** No range pills in fullscreen: a range reloads ChartStore and would refit
+   *  the page chart behind the dialog. */
+  protected readonly noRanges: readonly ChartRange[] = [];
 
   /** v79: a scaled-out position arrives from /api/v1/trades as one row per
    *  realized leg, and every leg carries the same plan id -- so the id alone
