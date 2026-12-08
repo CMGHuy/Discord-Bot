@@ -14,6 +14,7 @@ import { ChartCard, ChartInfoStrip } from '../../ui/chart/chart-info';
 import { ChartLayer } from '../../ui/chart/chart-prefs';
 import { CrosshairFields } from '../../ui/chart/crosshair-info';
 import { RRuler, RulerGeometry } from '../../ui/chart/r-ruler';
+import { ChartFullscreen } from '../../ui/chart/chart-fullscreen';
 import { CHART_RANGES, ChartToolbar } from '../../ui/chart/chart-toolbar';
 import { TradeChart } from '../../ui/chart/trade-chart';
 import { ChartTooltip, HoverState } from '../../ui/chart-tooltip';
@@ -201,6 +202,7 @@ interface ContractRow {
     Button,
     ChartContainer,
     ChartToolbar,
+    ChartFullscreen,
     ChartInfoStrip,
     ChartCard,
     RRuler,
@@ -799,6 +801,13 @@ interface ContractRow {
       <sb-r-ruler [geometry]="demoRuler" />
     </sb-panel>
 
+    <sb-panel heading="Chart fullscreen">
+      <button sb-button type="button" (click)="chartFullscreenOpen.set(true)">Open fullscreen</button>
+      <sb-chart-fullscreen [(open)]="chartFullscreenOpen" label="AAPL -- daily">
+        <ng-template><p>Toolbar row</p><p>Chart row</p></ng-template>
+      </sb-chart-fullscreen>
+    </sb-panel>
+
     <!-- -- v94 analytics workspace primitives ----------------------------------- -->
     <sb-section-head [heading]="'Analytics primitives (v94)'" [level]="2" />
     <sb-panel heading="Panel header, panel error and share bar">
@@ -1178,6 +1187,7 @@ export class Gallery {
   protected readonly activeTab = signal('plans');
 
   protected readonly drawerOpen = signal(false);
+  protected readonly chartFullscreenOpen = signal(false);
   protected readonly confirmOpen = signal(false);
 
   /** v195 §5.1: the sb-page demos -- the header action, the scope bar and
