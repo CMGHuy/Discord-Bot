@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideZonelessChangeDetection, signal } from '@angular/core';
+import { Signal, WritableSignal, provideZonelessChangeDetection, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -22,6 +22,25 @@ import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
 import { Role } from '../../api/models';
 import { SessionStore } from '../../stores/session.store';
+import { EventStream } from '../../api/event-stream';
+import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
+import { PlanChart } from '../trades/why/plan-chart';
+
+// The drawer now embeds the compact trade chart (v255 §1.6), and
+// lightweight-charts asks for matchMedia the moment a chart exists.
+installMatchMediaPolyfill();
+
+class FakeEventStream {
+  private readonly counters = new Map<string, WritableSignal<number>>();
+  changes(name: string): Signal<number> {
+    let counter = this.counters.get(name);
+    if (!counter) {
+      counter = signal(0);
+      this.counters.set(name, counter);
+    }
+    return counter.asReadonly();
+  }
+}
 
 let role: Role = 'admin';
 beforeEach(() => { role = 'admin'; });
@@ -142,6 +161,7 @@ describe('sb-trade-drawer (v179 §3.2)', () => {
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: EventStream, useValue: new FakeEventStream() },
         provideMotion(false),
         { provide: CLOCK, useValue: signal(NOW) },
         { provide: ConnectionStore, useValue: { currency: signal('€') } },
@@ -214,9 +234,127 @@ describe('sb-trade-drawer (v179 §3.2)', () => {
     expect(link.classList).toContain('sb-hit');
   });
 
-  it('summarises the loaded row without requesting data', () => {
+  const http = () => TestBed.inject(HttpTestingController);
+  const planChart = () => fixture.debugElement.query(By.directive(PlanChart)).componentInstance as PlanChart;
+
+  it('asks only for the compact chart of an open row, never its journal (v255 Handoff 14)', () => {
     mount();
-    TestBed.inject(HttpTestingController).expectNone(() => true);
+    http().expectOne((req) => req.url === '/api/v1/market/chart/AAPL');
+    http().expectNone((req) => req.url.endsWith('/journal'));
+  });
+
+  it('passes a single-leg row through unchanged, with no detail request', () => {
+    const row = tradeRow();
+    mount(row);
+    http().expectNone('/api/v1/trades/t1');
+    expect(planChart().trade()).toBe(row);
+    expect(planChart().partialAt()).toBeNull();
+  });
+
+  it('fetches a closed row\'s journal and hands it to the compact chart above the fields', () => {
+    const el = mount(tradeRow({ status: 'CLOSED', exit_price: 108, closed_at: '2026-10-20T10:00:00Z' }));
+    const entry = { trade_id: 't1', mfe_r: 1.6, mae_r: 0.4, mfe_price: 108, mae_price: 98 };
+    http().expectOne('/api/v1/trades/t1/journal').flush({ journaled: true, entry });
+    fixture.detectChanges();
+    const chart = planChart();
+    expect([chart.compact(), chart.trade()?.id, chart.journal()]).toEqual([true, 't1', entry]);
+    expect(el.querySelector('sb-plan-chart.detail-chart + dl.fields')).not.toBeNull();
+  });
+
+  it('drops the reply for an earlier selection and fetches the new one', () => {
+    mount(tradeRow({ id: 't1', status: 'CLOSED' }));
+    fixture.componentRef.setInput('row', tradeRow({ id: 't2', status: 'CLOSED' }));
+    fixture.detectChanges();
+    const [stale] = http().match('/api/v1/trades/t1/journal');
+    expect(stale.cancelled).toBe(true);
+    const entry = { trade_id: 't2', mfe_r: 2, mae_r: 0.1 };
+    http().expectOne('/api/v1/trades/t2/journal').flush({ journaled: true, entry });
+    fixture.detectChanges();
+    expect(planChart().journal()).toEqual(entry);
+  });
+
+  it.each([
+    ['an unjournaled trade', { body: { journaled: false, entry: null }, opts: {} }],
+    ['a failed request', { body: { error: { code: 'unavailable', message: 'x' } }, opts: { status: 503, statusText: 'x' } }],
+  ])('gives the chart no journal for %s, never an error state', (_label, reply) => {
+    mount(tradeRow({ status: 'CLOSED' }));
+    http().expectOne('/api/v1/trades/t1/journal').flush(reply.body, reply.opts);
+    fixture.detectChanges();
+    expect(planChart().journal()).toBeNull();
+  });
+
+  // A scaled-out position's list row is one leg of it (`_expand_plan_row`): its
+  // exit and status are that leg's own, so the chart needs the unsplit row.
+  const legRow = (overrides: Partial<TradeRow> = {}) =>
+    tradeRow({ status: 'CLOSED', exit_price: 110, closed_at: '2026-10-19T15:00:00Z',
+      leg_index: 0, leg_total: 2, ...overrides });
+  const wholeTrade = (overrides: Partial<TradeRow> = {}) => ({
+    ...tradeRow({ status: 'PARTIAL', banked_exit_price: 110, ...overrides }),
+    detail: { status_history: [{ status: 'PARTIAL', reason: 'tp1', at: '2026-10-19T15:00:00Z' }] },
+  });
+
+  it('gives the chart no trade, never the leg row, while the whole trade loads', () => {
+    mount(legRow());
+    expect(planChart().trade()).toBeNull();
+    expect(planChart().partialAt()).toBeNull();
+    http().expectOne('/api/v1/trades/t1');
+    http().expectNone('/api/v1/trades/t1/journal');
+  });
+
+  it('draws a leg row from the unsplit trade, whose status decides the journal', () => {
+    mount(legRow());
+    const whole = wholeTrade();
+    http().expectOne('/api/v1/trades/t1').flush(whole);
+    fixture.detectChanges();
+    expect(planChart().trade()).toEqual(whole);
+    expect(planChart().partialAt()).toBe('2026-10-19T15:00:00Z');
+    http().expectNone('/api/v1/trades/t1/journal');
+  });
+
+  it('fetches the journal once the whole split trade is CLOSED', () => {
+    mount(legRow({ leg_index: 1 }));
+    http().expectOne('/api/v1/trades/t1').flush(wholeTrade({ status: 'CLOSED' }));
+    fixture.detectChanges();
+    const entry = { trade_id: 't1', mfe_r: 1.6, mae_r: 0.4 };
+    http().expectOne('/api/v1/trades/t1/journal').flush({ journaled: true, entry });
+    fixture.detectChanges();
+    expect(planChart().journal()).toEqual(entry);
+  });
+
+  it('keeps the plain chart when the whole trade cannot be read', () => {
+    mount(legRow());
+    http().expectOne('/api/v1/trades/t1')
+      .flush({ error: { code: 'unavailable', message: 'x' } }, { status: 503, statusText: 'x' });
+    fixture.detectChanges();
+    expect([planChart().trade(), planChart().partialAt(), planChart().journal()]).toEqual([null, null, null]);
+    http().expectNone('/api/v1/trades/t1/journal');
+  });
+
+  it('drops the whole trade of an earlier selection', () => {
+    mount(legRow());
+    http().expectOne('/api/v1/trades/t1').flush(wholeTrade());
+    fixture.detectChanges();
+    fixture.componentRef.setInput('row', legRow({ id: 't2' }));
+    fixture.detectChanges();
+    expect(planChart().trade()).toBeNull();
+    const pending = http().expectOne('/api/v1/trades/t2');
+    fixture.componentRef.setInput('row', legRow({ id: 't3' }));
+    fixture.detectChanges();
+    expect(pending.cancelled).toBe(true);
+    http().expectOne('/api/v1/trades/t3').flush(wholeTrade({ id: 't3' }));
+    fixture.detectChanges();
+    expect(planChart().trade()?.id).toBe('t3');
+  });
+
+  it('re-reads the whole trade when its runner closes, not on a price tick', () => {
+    mount(legRow());
+    http().expectOne('/api/v1/trades/t1').flush(wholeTrade());
+    fixture.componentRef.setInput('row', legRow({ current_price: 111 }));
+    fixture.detectChanges();
+    http().expectNone('/api/v1/trades/t1');
+    fixture.componentRef.setInput('row', legRow({ runner_exit_price: 115 }));
+    fixture.detectChanges();
+    http().expectOne('/api/v1/trades/t1');
   });
 
   it('forwards completion from the existing row actions', () => {

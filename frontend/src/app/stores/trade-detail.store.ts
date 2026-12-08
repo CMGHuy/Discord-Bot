@@ -158,7 +158,7 @@ function toQualityFactors(raw: unknown[]): QualityFactor[] {
   });
 }
 
-function toStatusEvents(raw: unknown[]): StatusEvent[] {
+export function toStatusEvents(raw: unknown[]): StatusEvent[] {
   return raw.flatMap((row) => {
     if (!isRecord(row)) return [];
     const status = asText(row['status']);
