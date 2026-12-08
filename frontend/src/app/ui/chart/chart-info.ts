@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { CrosshairFields, crosshairLines } from './crosshair-info';
 
 /** The card's width in CSS px; `TradeChart` passes it to `cardSide`. */
-export const CARD_WIDTH_PX = 200;
+export const CARD_WIDTH_PX = 260;
 
 /**
  * v255 §1.4 / D5 -- the touch and compact surface: a fixed strip above the

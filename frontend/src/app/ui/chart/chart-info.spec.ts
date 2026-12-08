@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { componentCss } from '../testing/component-css';
-import { ChartCard, ChartInfoStrip } from './chart-info';
+import { CARD_WIDTH_PX, ChartCard, ChartInfoStrip } from './chart-info';
 import { CrosshairFields } from './crosshair-info';
 
 const F: CrosshairFields = { date: 'Wed 11 Nov 2026', holdDay: 8, holdTotal: 12, open: 103, high: 105.5,
@@ -66,5 +66,12 @@ describe('sb-chart-card (v255 §1.4)', () => {
 
   it('never takes the pointer from the chart', () => {
     expect(componentCss('app/ui/chart/chart-info.ts', 'sb-chart-card')).toMatch(/pointer-events:\s*none/);
+  });
+
+  it('is as wide as CARD_WIDTH_PX, so a four-digit OHLC line fits without spilling', () => {
+    expect(CARD_WIDTH_PX).toBe(260);
+    expect(componentCss('app/ui/chart/chart-info.ts', 'sb-chart-card')).toMatch(
+      new RegExp(`width:\\s*${CARD_WIDTH_PX}px`),
+    );
   });
 });
