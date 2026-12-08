@@ -114,3 +114,54 @@ The two TRAIN row dumps are 109 MB and 108 MB, over GitHub's push limit, so they
 ## What follows
 
 Closed: a row in `backtest-methodology.md` § Closed pre-registrations (V212-17). Another f, buffer, expiry or a limit at the support is not a new mechanism.
+
+## Retired test witnesses (v268)
+
+Recorded 2026-12-08 by v268 (V268-15) before the tests below were retired or moved; asserted values quoted verbatim.
+
+Fixtures the asserts rely on (tests/scanning/test_v212_limit_rejects.py): `engine.attach_plan_v2` on AAPL 4w over a ranged 60-bar frame at the scenario entry (not a breakout); scenario entry 100.0 unless stated; `PLAN_ENGINE_V2=on`, `CLAMP_STOP_TO_HARD_CAP=True`, R:R 1.5..2.5; `CONFLUENCE_LIMIT_ENTRY_F` as set per test (live value `0`).
+
+### `tests/scanning/test_v212_limit_rejects.py::test_stop_beyond_two_percent_of_the_limit_is_rejected_with_its_reason`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: dead-code (`CONFLUENCE_LIMIT_ENTRY_F=0.5`; parametrised bullish stop 96.5 / target 108.0 and bearish stop 103.6 / target 92.0; the knob stays `0` for good, so `builders.confluence_limit_dropped` past its `f <= 0` return and `analyze._no_plan_reason`'s limit return are unreachable live)
+- Asserted:
+  - `assert item.plan_v2 is None`
+  - `assert item.plan_v2_rejected == "limit_stop_beyond_cap"`
+
+### `tests/scanning/test_v212_limit_rejects.py::test_no_target_is_still_no_qualifying_target`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: dead-code (`CONFLUENCE_LIMIT_ENTRY_F=0.5`, stop 98.5 / target 100.5; reaches the same knob-on lines of `confluence_limit_dropped`)
+- Asserted:
+  - `assert _attach(_scenario(98.5, 100.5)).plan_v2_rejected == "no_qualifying_target"`
+
+### `tests/scanning/test_v212_limit_rejects.py::test_kept_limit_is_attached_pending`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: measured-answer (`CONFLUENCE_LIMIT_ENTRY_F=2/3`, stop 96.5 / target 108.0; knob-on only)
+- Asserted:
+  - `assert (plan.entry_type, plan.trigger_price, plan.stop_loss) == ("limit", 97.67, 96.25)`
+  - `assert (plan.status, plan.expiry_bars, plan.limit_entry_f) == ("PENDING", 3, 2 / 3)`
+  - `assert plan.tp1 == ref.tp1 == plan.limit_cancel_level`
+
+### `tests/scanning/test_v212_limit_rejects.py::test_knob_zero_keeps_the_clamped_market_plan`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: measured-answer (knob `0`, stop 96.5 / target 108.0; knob-zero market plans stay pinned by the protected `tests/planning/test_v212_plan_golden.py`)
+- Asserted:
+  - `assert (plan.entry_type, plan.stop_loss, plan.limit_entry_f) == ("market", pytest.approx(98.25), None)`
+
+### `tests/scanning/test_v212_limit_rejects.py::test_unclamped_plan_is_untouched_with_the_knob_on`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: measured-answer (`CONFLUENCE_LIMIT_ENTRY_F=0.5`, stop 98.5 / target 104.0; knob-on only)
+- Asserted:
+  - `assert _attach(_scenario(98.5, 104.0)).plan_v2.entry_type == "market"`
+
+### `tests/scanning/test_v212_limit_rejects.py::test_reason_survives_the_export_grep`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: measured-answer (parametrised over `LIMIT_DROP_REASONS`; those reasons are emitted only with the knob on; the `plan rejected (` line itself stays asserted by `tests/scanning/test_attach_atr_band.py` and `tests/scanning/test_horizon_scenarios_atr_band.py`)
+- Asserted:
+  - `assert re.search(r"plan rejected \(([a-z_]+)[,)]", caplog.text).group(1) == reason`
