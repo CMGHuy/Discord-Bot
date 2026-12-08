@@ -1,6 +1,6 @@
-import { Inject, Injectable, InjectionToken, signal, Signal } from '@angular/core';
+import { computed, Inject, Injectable, InjectionToken, signal, Signal } from '@angular/core';
 
-export type ChartLayer = 'macd' | 'rsi' | 'keltner' | 'volumeProfile' | 'plan';
+export type ChartLayer = 'macd' | 'rsi' | 'keltner' | 'volumeProfile' | 'plan' | 'mfeMae';
 
 /** v255 -- which chart a layer record belongs to; V255-11 stores one per key. */
 export type ChartKey = 'trade' | 'ticker' | 'gallery' | 'compact' | 'fullscreen';
@@ -46,9 +46,14 @@ const DEFAULT_LAYERS: Record<ChartLayer, boolean> = {
   keltner: true,
   volumeProfile: true,
   plan: true,
+  mfeMae: true,
 };
 
 const STORAGE_KEY = 'sb.chart.layers';
+
+/** v255 Handoff 7: one record per chart, `sb.chart.layers.<key>`. */
+const CHART_KEYS: readonly ChartKey[] = ['trade', 'ticker', 'gallery', 'compact', 'fullscreen'];
+const keyStorage = (key: ChartKey) => `${STORAGE_KEY}.${key}`;
 
 /**
  * Persists user-toggled chart indicator visibility across page reloads.
@@ -63,43 +68,37 @@ export class ChartPrefs {
   readonly visible: Signal<Record<ChartLayer, boolean>>;
   private readonly visibilitySignal;
   private readonly store: ChartPrefsStore;
+  private readonly perKey = signal<Partial<Record<ChartKey, Record<ChartLayer, boolean>>>>({});
+  private readonly keyed = new Map<ChartKey, Signal<Record<ChartLayer, boolean>>>();
 
   constructor(@Inject(CHART_PREFS_STORE) store: ChartPrefsStore = localStorageAdapter()) {
     this.store = store;
-    const loaded = this.loadInitial();
+    const loaded = this.parse(this.store.get(STORAGE_KEY)) ?? { ...DEFAULT_LAYERS };
     this.visibilitySignal = signal(loaded);
     this.visible = this.visibilitySignal.asReadonly();
+
+    const seeded: Partial<Record<ChartKey, Record<ChartLayer, boolean>>> = {};
+    for (const key of CHART_KEYS) {
+      const record = this.parse(this.store.get(keyStorage(key)));
+      if (record) seeded[key] = record;
+    }
+    this.perKey.set(seeded);
   }
 
-  private loadInitial(): Record<ChartLayer, boolean> {
-    const stored = this.store.get(STORAGE_KEY);
-    if (!stored) {
-      return { ...DEFAULT_LAYERS };
-    }
-
+  /** A stored record, validated layer by layer; null when absent or corrupt. */
+  private parse(stored: string | undefined): Record<ChartLayer, boolean> | null {
+    if (!stored) return null;
     try {
       const parsed = JSON.parse(stored);
-      if (typeof parsed !== 'object' || parsed === null) {
-        return { ...DEFAULT_LAYERS };
-      }
-
-      // Validate each layer individually: only accept true or false,
-      // default to visible if type is wrong or key is missing.
-      // Drop unknown keys entirely.
+      if (typeof parsed !== 'object' || parsed === null) return null;
       const result: Record<ChartLayer, boolean> = { ...DEFAULT_LAYERS };
       for (const layer of Object.keys(DEFAULT_LAYERS) as ChartLayer[]) {
-        const value = parsed[layer];
-        if (typeof value === 'boolean') {
-          result[layer] = value;
-        }
-        // else: keep the default from DEFAULT_LAYERS
+        if (typeof parsed[layer] === 'boolean') result[layer] = parsed[layer];
       }
       return result;
     } catch {
-      // Corrupt JSON - ignore and use defaults
+      return null; // corrupt JSON: ignore it
     }
-
-    return { ...DEFAULT_LAYERS };
   }
 
   toggle(layer: ChartLayer): void {
@@ -108,5 +107,22 @@ export class ChartPrefs {
       this.store.set(STORAGE_KEY, JSON.stringify(next));
       return next;
     });
+  }
+
+  /** This chart's record; a chart with nothing stored follows the global one. */
+  visibleFor(key: ChartKey): Signal<Record<ChartLayer, boolean>> {
+    let record = this.keyed.get(key);
+    if (!record) {
+      record = computed(() => this.perKey()[key] ?? this.visibilitySignal());
+      this.keyed.set(key, record);
+    }
+    return record;
+  }
+
+  toggleFor(key: ChartKey, layer: ChartLayer): void {
+    const current = this.visibleFor(key)();
+    const next = { ...current, [layer]: !current[layer] };
+    this.store.set(keyStorage(key), JSON.stringify(next));
+    this.perKey.update((all) => ({ ...all, [key]: next }));
   }
 }

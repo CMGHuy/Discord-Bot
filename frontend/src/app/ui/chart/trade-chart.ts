@@ -99,7 +99,7 @@ export const PANE_PRICE = 0;
 
 /** Compact (§1.6): price pane, plan and boxes; no panes, no price overlays. */
 const COMPACT_LAYERS: Record<ChartLayer, boolean> = {
-  macd: false, rsi: false, keltner: false, volumeProfile: false, plan: true,
+  macd: false, rsi: false, keltner: false, volumeProfile: false, plan: true, mfeMae: true,
 };
 
 /** Handoff 15: the exit's R once closed, the live price's R while open. */
