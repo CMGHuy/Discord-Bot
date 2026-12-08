@@ -1,5 +1,6 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { ISeriesApi } from 'lightweight-charts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { JournalEntry, TradeRow } from '../../api/models';
@@ -10,6 +11,8 @@ import { THEME_STORAGE, ThemeService } from '../theme.service';
 import { CHART_PREFS_STORE, ChartPrefs } from './chart-prefs';
 import { chartPalette } from './chart-theme';
 import { applyPricePanePalette, pricePaneReferences } from './price-pane';
+import { BoxPrimitive } from './primitives/box-primitive';
+import { MarkerPrimitive } from './primitives/marker-primitive';
 import { TradeChart, markSpecs } from './trade-chart';
 
 // TradeChart creates a real lightweight-charts chart, and fancy-canvas asks
@@ -241,6 +244,61 @@ describe('TradeChart speaks R (v255 §1)', () => {
     expect(paintTrade).toHaveBeenCalled();
     expect(cmp['chart']).toBe(chart);
     expect(cmp['ruler']().dot.r).toBeCloseTo(1.75, 6);
+  });
+
+  /** Mounts empty, spies on the candle series, then hands it the payload, so
+   *  the first paint of the trade overlay is observed. */
+  function mountSpied(inputs: Record<string, unknown> = {}) {
+    const { fixture, cmp } = mount('lg', true, { ...inputs, data: null });
+    const candles = cmp['candles'] as unknown as ISeriesApi<'Candlestick'>;
+    const attach = vi.spyOn(candles, 'attachPrimitive');
+    const detach = vi.spyOn(candles, 'detachPrimitive');
+    const createLine = vi.spyOn(candles, 'createPriceLine');
+    const removeLine = vi.spyOn(candles, 'removePriceLine');
+    const set = (data: unknown) => {
+      fixture.componentRef.setInput('data', data);
+      fixture.detectChanges();
+    };
+    set(DATA);
+    const attached = () => attach.mock.calls.map(([p]) => p);
+    const priceRange = () =>
+      candles.options().autoscaleInfoProvider!(() => ({ priceRange: { minValue: 100, maxValue: 101 } }))!.priceRange;
+    return { cmp, set, attached, detach, createLine, removeLine, priceRange };
+  }
+
+  it('attaches the box and marker primitives of a closed trade to the candle series', () => {
+    const { cmp, attached } = mountSpied();
+    const boxSpecs = attached().filter((p) => p instanceof BoxPrimitive).map((p) => (p as BoxPrimitive).spec);
+    for (const box of cmp['boxes']()) expect(boxSpecs).toContain(box.spec);
+    const texts = new Set(attached().filter((p) => p instanceof MarkerPrimitive).map((p) => (p as MarkerPrimitive).spec.text));
+    const wanted: string[] = [...cmp['markers']().map((m: { text: string }) => m.text), 'MFE +2.5R', 'MAE −0.5R'];
+    expect(wanted).toHaveLength(4);
+    expect([...texts].sort()).toEqual(wanted.sort());
+  });
+
+  it('titles the price lines in R, measured from the original stop', () => {
+    const { createLine } = mountSpied();
+    expect(createLine.mock.calls.map(([line]) => line.title)).toEqual(
+      expect.arrayContaining(['Stop −1R', 'Target 1 +2R', 'Target 2 +3R']));
+  });
+
+  it('keeps a gap box price beyond every plan level inside the price autoscale', () => {
+    const { priceRange } = mountSpied({ journal: { ...JOURNAL, mfe_price: 120, mae_price: 90 } });
+    expect(priceRange()).toEqual({ minValue: 90, maxValue: 120 });
+  });
+
+  it('detaches every primitive and price line when the data goes null', () => {
+    const { set, attached, detach, createLine, removeLine, priceRange } = mountSpied();
+    expect(attached().length).toBeGreaterThan(0);
+    expect(createLine).toHaveBeenCalled();
+
+    set(null);
+
+    const detached = new Set(detach.mock.calls.map(([p]) => p));
+    expect(attached().filter((p) => !detached.has(p))).toEqual([]);
+    const removed = new Set(removeLine.mock.calls.map(([line]) => line));
+    expect(createLine.mock.results.map((r) => r.value).filter((line) => !removed.has(line))).toEqual([]);
+    expect(priceRange()).toEqual({ minValue: 100, maxValue: 101 });
   });
 
   it('lists every layer the payload can draw, hidden ones included', () => {
