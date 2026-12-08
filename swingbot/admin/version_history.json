@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-07 19:46:31 UTC",
+  "generated_at": "2026-12-08 07:55:47 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
@@ -7,7 +7,7 @@
   ],
   "current": {
     "ui": "1.57.1",
-    "bot": "2.21.0"
+    "bot": "2.21.1"
   },
   "releases": [
     {
@@ -3131,6 +3131,19 @@
       },
       "changed": [
         "ui"
+      ]
+    },
+    {
+      "date": "2026-12-08",
+      "last_seen": "2026-12-08",
+      "commit": "4bffe708",
+      "subject": "release(bot): 2.21.1 -- v245 analysis cache shadow mode removed",
+      "versions": {
+        "ui": "1.57.1",
+        "bot": "2.21.1"
+      },
+      "changed": [
+        "bot"
       ]
     }
   ]
