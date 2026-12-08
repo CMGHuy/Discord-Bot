@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-08 07:55:47 UTC",
+  "generated_at": "2026-12-08 10:29:47 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
     "bot"
   ],
   "current": {
-    "ui": "1.57.1",
-    "bot": "2.21.1"
+    "ui": "1.57.2",
+    "bot": "2.21.2"
   },
   "releases": [
     {
@@ -3143,6 +3143,20 @@
         "bot": "2.21.1"
       },
       "changed": [
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-08",
+      "last_seen": "2026-12-08",
+      "commit": "dfee5e2e",
+      "subject": "release(ui,bot): ui 1.57.2, bot 2.21.2 -- v269 dims= ETag, error hygiene, as-of mark accessibility",
+      "versions": {
+        "ui": "1.57.2",
+        "bot": "2.21.2"
+      },
+      "changed": [
+        "ui",
         "bot"
       ]
     }
