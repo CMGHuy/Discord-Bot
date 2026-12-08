@@ -1,0 +1,58 @@
+@use 'sb' as *;
+
+:host { display: block; padding: var(--space-4) var(--space-8) 0; }
+
+.track {
+  position: relative;
+  height: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+}
+
+.tick {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 1px;
+  background: var(--text-muted);
+}
+
+.dot {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  transform: translate(-50%, -50%);
+
+  &.overflow { background: var(--warn); }
+}
+
+.labels {
+  position: relative;
+  height: calc(var(--text-micro) * 2.6);
+  font-size: var(--text-micro);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.label, .dot-label {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+}
+
+.dot-label {
+  top: calc(var(--text-micro) * 1.3);
+  color: var(--text);
+
+  &.low { transform: none; }
+  &.high { transform: translateX(-100%); }
+}
+
+@include phone {
+  :host { padding-inline: var(--space-4); }
+}
