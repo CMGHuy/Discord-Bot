@@ -26,7 +26,8 @@ moved, re-run the Step 7 files), Step 10 (deploy, delete the jsonl), `/close-out
 2026-12-08: the p50 readback owed after bot 2.20.6 is done (regular session
 12-07: 0.401 s; table in
 `docs/superpowers/results/2026-12-05-v245-analysis-cost-follow-up.md`).
-Nothing else is due before 2026-12-18.
+Nothing else is due before 2026-12-18. The partner dropped the spec's
+§ Deferred alternative the same day; it no longer awaits a decision.
 
 ## Goal
 
