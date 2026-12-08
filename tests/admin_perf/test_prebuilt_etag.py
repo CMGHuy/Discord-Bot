@@ -555,3 +555,49 @@ def test_a_tagged_dims_miss_block_reads_past_the_snapshot_and_a_hit_block_is_ser
     assert set(blocks) == {"strategy", "dow"} and not any("error" in b for b in blocks.values())
     assert direct == [True], "the dow miss block's shared trade load read through the snapshot"
     assert "snap;desc=off" in response.headers["Server-Timing"]
+
+
+# --- v269 V269-3: a partly failed dims= body is never tagged ----------------------------------
+
+FIXED_BLOCK = {"error": {"code": "dimension_failed", "message": "This breakdown could not be computed."}}
+
+
+def _dow_fails(monkeypatch) -> None:
+    real = view_bodies._dimension_groups
+
+    def flaky(scoped, dim):
+        if dim == "dow":
+            raise ValueError("relation trades_v2 does not exist")
+        return real(scoped, dim)
+    monkeypatch.setattr(view_bodies, "_dimension_groups", flaky)
+
+
+def test_a_dims_body_with_an_error_block_is_never_tagged(etag_on, monkeypatch):
+    whole = etag_on.get(DIMS)
+    _tag(whole)
+    assert cond.PARTIAL_HEADER not in whole.headers
+    _dow_fails(monkeypatch)
+    for _ in range(2):                         # the panel's Retry is a 200 again, never a 304
+        response = etag_on.get(DIMS)
+        assert response.status_code == 200 and "ETag" not in response.headers
+        assert response.headers[cond.PARTIAL_HEADER] == "1"
+        assert response.get_json()["blocks"]["dow"] == FIXED_BLOCK
+        assert "trades_v2" not in response.get_data(as_text=True)
+
+
+def test_a_flight_follower_of_a_partial_body_is_never_tagged(etag_on, monkeypatch):
+    """`etagged` sits above `flight`: a follower replays the leader's frozen response with its own `g`."""
+    _dow_fails(monkeypatch)
+    led: list = []
+    real = single_flight.run
+
+    def run(key, compute):
+        if not led:
+            led.append(real(key, compute))
+        return led[0]                          # every later request joins the first one's flight
+    monkeypatch.setattr(single_flight, "run", run)
+    leader, follower = etag_on.get(DIMS), etag_on.get(DIMS)
+    for response in (leader, follower):
+        assert response.status_code == 200 and "ETag" not in response.headers
+        assert response.headers[cond.PARTIAL_HEADER] == "1"
+    assert len(led) == 1

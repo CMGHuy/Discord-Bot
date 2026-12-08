@@ -35,6 +35,7 @@ from swingbot.core.tracking.performance import TradeLog
 from . import ApiError, _positive_int, api_v1
 from .auth import require_auth
 from .dims_param import DimsInvalid, parse_dims
+from . import conditional
 from . import prebuilt_read
 from . import single_flight
 from .read_scope import read_scope
@@ -223,6 +224,7 @@ def analytics_equity_curve():
 
 
 _DIMENSION_FAILED = "dimension_failed"
+_BLOCK_FAILED_MESSAGE = "This breakdown could not be computed."
 
 
 def _dimension_body(scoped: list[dict], scope: BookScope, dim: str) -> dict:
@@ -282,13 +284,18 @@ def _multi_dimension_body(scoped: Callable[[], list[dict]], scope: BookScope, di
             blocks[dim] = _dimension_block(scoped, scope, dim)
         except Exception as exc:  # noqa: BLE001 -- one dimension's failure is its own block
             swallowed(log, "ops.admin.analytics.by_dimension_block", exc, level=logging.ERROR, exc_info=True)
-            blocks[dim] = {"error": {"code": _DIMENSION_FAILED, "message": f"{type(exc).__name__}: {exc}"}}
+            blocks[dim] = {"error": {"code": _DIMENSION_FAILED, "message": _BLOCK_FAILED_MESSAGE}}
             failed += 1
         states.append(prebuilt_read.take_view_state())
     prebuilt_read.combine_view_states(states)  # Server-Timing names the whole request, not the last block
     if failed == len(dims):
         raise ApiError(_DIMENSION_FAILED, f"every dimension failed: {', '.join(dims)}", 500)
     return {"blocks": blocks}
+
+
+def _has_error_block(body: dict) -> bool:
+    """True when any block of a `dims=` body is an `{"error": ...}` block."""
+    return any("error" in block for block in body["blocks"].values())
 
 
 @api_v1.route("/analytics/by-dimension", methods=["GET"])
@@ -336,13 +343,19 @@ def analytics_by_dimension():
     raises becomes `{"error": {"code": "dimension_failed", ...}}` in place of
     its body (HTTP 200 while one block stands, 500 when none does). `dim` and
     `dims` together, an empty list or an unknown name are a 400.
+    v269: a failed block carries fixed words, and a body with one is marked
+    `X-Swingbot-Partial: 1` and never tagged.
     """
     from swingbot.core.analytics.aggregate import DIMENSIONS
 
     scope = _scope(extra=("dim", "dims"))
     dims = _dims_param()
     if dims is not None:
-        return jsonify(_multi_dimension_body(_scoped_once(scope), scope, dims))
+        body = _multi_dimension_body(_scoped_once(scope), scope, dims)
+        response = jsonify(body)
+        if _has_error_block(body):
+            response.headers[conditional.PARTIAL_HEADER] = "1"
+        return response
     dim = (request.args.get("dim") or "").strip()
     if dim not in DIMENSIONS:
         raise ApiError("invalid", f"dim must be one of {list(DIMENSIONS)}, got {dim!r}", 400)
