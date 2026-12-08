@@ -357,6 +357,48 @@ describe('sb-trade-drawer (v179 §3.2)', () => {
     http().expectOne('/api/v1/trades/t1');
   });
 
+  it("keeps the open remainder's quote moving on the unsplit trade, with no new request", () => {
+    const remainder = (overrides: Partial<TradeRow> = {}) =>
+      tradeRow({ status: 'PARTIAL', leg_index: 1, leg_total: 2, ...overrides });
+    mount(remainder({ current_price: 111 }));
+    http().expectOne('/api/v1/trades/t1').flush(wholeTrade({ current_price: 111 }));
+    fixture.detectChanges();
+    const quote = { current_price: 113.5, current_price_stale: true, price_age_s: 4,
+      price_as_of: '2026-10-20T11:59:56Z' };
+    fixture.componentRef.setInput('row', remainder(quote));
+    fixture.detectChanges();
+    expect(planChart().trade()).toMatchObject({ ...quote, banked_exit_price: 110 });
+    expect(planChart().partialAt()).toBe('2026-10-19T15:00:00Z');
+    http().expectNone('/api/v1/trades/t1');
+  });
+
+  it.each([
+    ['a closed leg row', 'CLOSED', 'PARTIAL'],
+    ['a closed whole trade', 'PARTIAL', 'CLOSED'],
+  ])("keeps the unsplit trade's own quote for %s", (_label, rowStatus, wholeStatus) => {
+    mount(legRow({ status: rowStatus as TradeRow['status'], current_price: 99 }));
+    http().expectOne('/api/v1/trades/t1')
+      .flush(wholeTrade({ status: wholeStatus as TradeRow['status'], current_price: 111 }));
+    fixture.detectChanges();
+    expect(planChart().trade()?.current_price).toBe(111);
+  });
+
+  it('reads the whole trade when a single-leg row splits', () => {
+    mount(tradeRow({ status: 'PARTIAL', leg_total: 1 }));
+    http().expectNone('/api/v1/trades/t1');
+    fixture.componentRef.setInput('row', tradeRow({ status: 'PARTIAL', leg_total: 2 }));
+    fixture.detectChanges();
+    http().expectOne('/api/v1/trades/t1');
+  });
+
+  it("re-reads the whole trade when only the row's status changes", () => {
+    mount(legRow({ status: 'PARTIAL' }));
+    http().expectOne('/api/v1/trades/t1').flush(wholeTrade());
+    fixture.componentRef.setInput('row', legRow({ status: 'CLOSED' }));
+    fixture.detectChanges();
+    http().expectOne('/api/v1/trades/t1');
+  });
+
   it('forwards completion from the existing row actions', () => {
     mount();
     let completed = 0;

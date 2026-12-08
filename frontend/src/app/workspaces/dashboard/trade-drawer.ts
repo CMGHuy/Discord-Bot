@@ -126,6 +126,20 @@ function sameLifecycle(a: TradeRow, b: TradeRow): boolean {
     && a.runner_exit_price === b.runner_exit_price;
 }
 
+/** The unsplit trade at the open remainder's latest quote: it was read once,
+ *  while the list row keeps ticking. A closed leg or trade has no live quote. */
+function withLiveQuote(whole: TradeDetail, row: TradeRow): TradeRow {
+  if (whole.status === 'CLOSED' || row.status === 'CLOSED') return whole;
+  const {
+    current_price, current_price_stale, price_as_of, price_age_s, price_refreshing,
+    price_error, price_error_at, price_kind, last_close, last_close_date,
+  } = row;
+  return {
+    ...whole, current_price, current_price_stale, price_as_of, price_age_s, price_refreshing,
+    price_error, price_error_at, price_kind, last_close, last_close_date,
+  };
+}
+
 /**
  * One trade, summarised — v179 §3.2, as `sb-split-host` detail content
  * (v254 §1.3): the page owns the drawer or the split pane, this component the
@@ -192,8 +206,12 @@ export class TradeDrawer {
     return whole?.id === this.row().id ? whole : null;
   });
   /** What the chart draws: never a leg row. */
-  protected readonly chartTrade = computed<TradeRow | null>(() =>
-    this.row().leg_total > 1 ? this.whole() : this.row());
+  protected readonly chartTrade = computed<TradeRow | null>(() => {
+    const row = this.row();
+    if (row.leg_total <= 1) return row;
+    const whole = this.whole();
+    return whole && withLiveQuote(whole, row);
+  });
   protected readonly partialAt = computed(() =>
     partialTime(toStatusEvents(this.whole()?.detail.status_history ?? [])));
   /** Handoff 14: only a CLOSED trade has a stored excursion to box -- the
