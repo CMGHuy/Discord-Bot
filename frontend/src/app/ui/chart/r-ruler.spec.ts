@@ -45,9 +45,9 @@ describe('rulerGeometry', () => {
 describe('RRuler', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
 
-  const render = (dotR: number | null) => {
+  const render = (dotR: number | null, levels: ChartLevels = LEVELS) => {
     const fixture = TestBed.createComponent(RRuler);
-    fixture.componentRef.setInput('geometry', rulerGeometry(B, LEVELS, dotR));
+    fixture.componentRef.setInput('geometry', rulerGeometry(B, levels, dotR));
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   };
@@ -64,6 +64,29 @@ describe('RRuler', () => {
     const el = render(-1.4);
     expect(el.querySelector('.dot')?.classList).toContain('overflow');
     expect(el.querySelector('.dot-label')?.textContent?.trim()).toBe('◄ −1.4R');
+  });
+
+  const anchors = (el: Element) => ['low', 'high'].filter((c) => el.classList.contains(c));
+
+  it('anchors labels at either end of the track inwards, so none overhangs', () => {
+    const el = render(1.2);
+    expect([...el.querySelectorAll('.label')].map(anchors)).toEqual([['low'], [], [], ['high']]);
+    expect(anchors(el.querySelector('.dot-label')!)).toEqual([]);
+    const css = componentCss('app/ui/chart/r-ruler.ts');
+    expect(css).toMatch(/\.label\.low[^{]*\{[^}]*transform:\s*none/);
+    expect(css).toMatch(/\.label\.high[^{]*\{[^}]*transform:\s*translateX\(-100%\)/);
+  });
+
+  it('anchors an in-range dot label sitting exactly on an end', () => {
+    expect(anchors(render(-1).querySelector('.dot-label')!)).toEqual(['low']);
+    expect(anchors(render(3.5).querySelector('.dot-label')!)).toEqual(['high']);
+  });
+
+  it('shifts crowded target labels back inside the track', () => {
+    const el = render(null, { ...LEVELS, target1: 113.6, target2: 114 });
+    const lefts = [...el.querySelectorAll<HTMLElement>('.label')].map((l) => parseFloat(l.style.left));
+    expect(lefts.at(-1)).toBe(100);
+    expect(lefts.at(-2)).toBeCloseTo(91, 1);
   });
 
   it('renders nothing without geometry', () => {

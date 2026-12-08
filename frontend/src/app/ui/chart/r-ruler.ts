@@ -58,10 +58,11 @@ function labelLefts(pcts: readonly number[]): number[] {
       </div>
       <div class="labels" aria-hidden="true">
         @for (t of g.ticks; track t.r; let i = $index) {
-          <span class="label" [style.left.%]="lefts()[i]">{{ t.label }}</span>
+          <span class="label" [class.low]="lefts()[i] <= 0" [class.high]="lefts()[i] >= 100"
+                [style.left.%]="lefts()[i]">{{ t.label }}</span>
         }
         @if (g.dot; as d) {
-          <span class="dot-label" [class.low]="d.overflow === 'low'" [class.high]="d.overflow === 'high'"
+          <span class="dot-label" [class.low]="d.pct <= 0" [class.high]="d.pct >= 100"
                 [style.left.%]="d.pct">{{ d.label }}</span>
         }
       </div>

@@ -43,14 +43,15 @@
   position: absolute;
   top: 0;
   transform: translateX(-50%);
+
+  /* Anchored inwards at the ends, so no label overhangs the track. */
+  &.low { transform: none; }
+  &.high { transform: translateX(-100%); }
 }
 
 .dot-label {
   top: calc(var(--text-micro) * 1.3);
   color: var(--text);
-
-  &.low { transform: none; }
-  &.high { transform: translateX(-100%); }
 }
 
 @include phone {
