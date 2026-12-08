@@ -17,7 +17,7 @@ const GAP_TOLERANCE = 0.01;
 export const NEAR_STOP_R = 0.25;
 const OPEN_STATUSES: ReadonlySet<string> = new Set(['ACTIVE', 'PARTIAL']);
 /** plan_manager `_STOPPED_REASONS`. */
-const STOPPED_REASONS: ReadonlySet<string> = new Set(['loss', 'scratch', 'tp1_runner_be', 'tp1_runner_trail']);
+export const STOPPED_REASONS: ReadonlySet<string> = new Set(['loss', 'scratch', 'tp1_runner_be', 'tp1_runner_trail']);
 const EPS = 1e-9;
 
 export interface AttentionCue {
