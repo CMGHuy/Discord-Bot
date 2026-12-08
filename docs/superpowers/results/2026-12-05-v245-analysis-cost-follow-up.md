@@ -59,8 +59,28 @@ and normalises the whole `trades` table.
 - Production, 2026-12-05 just after the deploy (read-only, Saturday): the
   open-row read takes 0.011 s median over 5 calls (11 rows; the full read was
   0.96 s). Spawned children used 3.6, 2.6 and 2.7 CPU s (about 7 before).
-- Owed: analysis p50 over one regular session, with
-  `analysis_phase_report.py --since <deploy>` (2026-12-05, about 12:32 UTC).
+- Analysis p50 over the first regular session: see the readback below.
+
+## Readback, 2026-12-08 (production, read-only)
+
+Seconds of analysis per ticker, 92 tickers, from `data/scan_telemetry.jsonl`.
+Regular session means 14:30-21:00 UTC.
+
+| Window | Scans | p50 | p90 | Median scan | Cache hit rate |
+|---|---|---|---|---|---|
+| 12-04 regular, before the fixes | 55 | 3.151 | 3.763 | 385 s | 0.960 |
+| 12-07 regular | 79 | 0.401 | 0.635 | 81 s | 0.903 |
+| 12-04 all day, before the fixes | 119 | 2.743 | 3.589 | 349 s | 0.941 |
+| 12-07 all day | 178 | 0.780 | 1.773 | 112 s | 0.917 |
+| `analysis_phase_report.py --since 2026-12-05T12:32:00Z` | 184 | 0.749 | 1.763 | n/a | 0.914 |
+
+- The regular session is under the spec's 0.7 s target. The pinned command,
+  which takes every scan since the deploy, still prints `MISSED` (0.749 s).
+- The median regular-session scan (81 s) fits the 300 s interval.
+- Not isolated: the bot was redeployed several times on 12-07, some during the
+  session, with other changes (v259 intraday work among them), so the whole
+  drop cannot be credited to the two fixes.
+- Not established: why scans outside the regular session are slower.
 
 ## What follows
 
