@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 import { ChartLevels } from '../../api/models';
-import { stackLabels } from './fill-markers';
 import { RBasis, rAt, rLabel } from './r-basis';
 
 /**
@@ -17,8 +16,10 @@ export interface RulerGeometry {
 
 const LO = -1;
 const EPS = 1e-6;
-/** Minimum distance between tick labels, in % of the track. */
+/** Minimum distance between two centred tick labels, in % of the track. */
 const LABEL_GAP_PCT = 9;
+/** Next to a 0% or 100% label, which is anchored inwards and so reaches a full width in. */
+const END_GAP_PCT = LABEL_GAP_PCT * 1.5;
 
 const finite = (x: number | null): x is number => x !== null && Number.isFinite(x);
 const round2 = (r: number) => Math.round(r * 100) / 100;
@@ -39,11 +40,18 @@ export function rulerGeometry(b: RBasis, levels: ChartLevels, dotR: number | nul
   return { ticks, dot: finite(dotR) ? dotFor(dotR, hi, pctOf) : null };
 }
 
-/** Tick labels pushed apart, then shifted back inside the track. */
+/**
+ * Ascending tick positions (0% first, 100% last) pushed apart to the right,
+ * then pulled back from 100% only as far as each gap needs.
+ */
 function labelLefts(pcts: readonly number[]): number[] {
-  const stacked = stackLabels(pcts, LABEL_GAP_PCT);
-  const over = Math.max(0, (stacked.at(-1) ?? 0) - 100);
-  return stacked.map((p) => Math.max(0, p - over));
+  const last = pcts.length - 1;
+  const gapBefore = (i: number) => (i === 1 || i === last ? END_GAP_PCT : LABEL_GAP_PCT);
+  const lefts = [...pcts];
+  for (let i = 1; i <= last; i++) lefts[i] = Math.max(lefts[i], lefts[i - 1] + gapBefore(i));
+  if (last >= 0) lefts[last] = Math.min(lefts[last], 100);
+  for (let i = last - 1; i >= 0; i--) lefts[i] = Math.min(lefts[i], lefts[i + 1] - gapBefore(i + 1));
+  return lefts;
 }
 
 @Component({

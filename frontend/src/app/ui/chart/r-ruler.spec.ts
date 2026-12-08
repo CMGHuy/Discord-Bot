@@ -82,11 +82,22 @@ describe('RRuler', () => {
     expect(anchors(render(3.5).querySelector('.dot-label')!)).toEqual(['high']);
   });
 
-  it('shifts crowded target labels back inside the track', () => {
-    const el = render(null, { ...LEVELS, target1: 113.6, target2: 114 });
-    const lefts = [...el.querySelectorAll<HTMLElement>('.label')].map((l) => parseFloat(l.style.left));
-    expect(lefts.at(-1)).toBe(100);
-    expect(lefts.at(-2)).toBeCloseTo(91, 1);
+  const labelLeftsFor = (target1: number, target2: number | null) =>
+    [...render(null, { ...LEVELS, target1, target2 }).querySelectorAll<HTMLElement>('.label')]
+      .map((l) => Math.round(parseFloat(l.style.left) * 100) / 100);
+
+  // An end label is anchored inwards, so its neighbour needs 13.5%, not 9%.
+  it('keeps the wider gap before the 100% label, without dragging 0R towards the start', () => {
+    expect(labelLeftsFor(113.6, 114)).toEqual([0, 22.22, 86.5, 100]);
+  });
+
+  it('keeps the wider gap after the 0% label and 9% between two centred labels', () => {
+    expect(labelLeftsFor(140, null)).toEqual([0, 13.5, 100]);
+    expect(labelLeftsFor(100.8, 140)).toEqual([0, 13.5, 22.5, 100]);
+  });
+
+  it('keeps both gaps when the labels are shifted back from the far end', () => {
+    expect(labelLeftsFor(100.4, 100.8)).toEqual([0, 77.5, 86.5, 100]);
   });
 
   it('renders nothing without geometry', () => {
