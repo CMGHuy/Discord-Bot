@@ -1,9 +1,13 @@
 """v269 V269-1: the one `?dims=` parser (spec § 1)."""
 from __future__ import annotations
 
+import ast
+import pathlib
+
 import pytest
 from werkzeug.datastructures import MultiDict
 
+from swingbot.admin.api_v1 import dims_param
 from swingbot.admin.api_v1.dims_param import DimsInvalid, parse_dims
 from swingbot.core.analytics.aggregate import DIMENSIONS
 
@@ -34,12 +38,34 @@ def test_the_marker_is_frozen():
         marker.message = "y"  # type: ignore[misc]
 
 
-def test_the_module_imports_neither_analytics_nor_prebuilt_read():
-    import ast
-    import pathlib
+def _node_names(node: ast.AST) -> list[str]:
+    if isinstance(node, ast.Import):
+        return [a.name for a in node.names]
+    if not isinstance(node, ast.ImportFrom):
+        return []
+    prefix = f"{node.module}." if node.module else ""
+    return [node.module or ""] + [prefix + a.name for a in node.names]
 
-    from swingbot.admin.api_v1 import dims_param
-    tree = ast.parse(pathlib.Path(dims_param.__file__).read_text(encoding="utf-8"))
-    names = [n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)]
-    names += [a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names]
-    assert not [n for n in names if n.endswith(("analytics", "prebuilt_read")) and "core" not in n], names
+
+def _imported_names(source: str) -> list[str]:
+    return [name for node in ast.walk(ast.parse(source)) for name in _node_names(node)]
+
+
+def _forbidden(names: list[str]) -> list[str]:
+    return [n for n in names if n.endswith(("analytics", "prebuilt_read")) and "core" not in n]
+
+
+@pytest.mark.parametrize("source", [
+    "from . import prebuilt_read",
+    "from . import analytics as a",
+    "from swingbot.admin.api_v1 import analytics",
+    "from .prebuilt_read import etag_inputs",
+    "import swingbot.admin.api_v1.analytics",
+])
+def test_the_import_check_sees_every_import_style(source):
+    assert _forbidden(_imported_names(source))
+
+
+def test_the_module_imports_neither_analytics_nor_prebuilt_read():
+    names = _imported_names(pathlib.Path(dims_param.__file__).read_text(encoding="utf-8"))
+    assert not _forbidden(names), names

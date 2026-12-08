@@ -517,6 +517,15 @@ def test_an_invalid_dims_request_is_a_400_without_a_tag(etag_on, query):
     _untagged(response)
 
 
+@pytest.mark.parametrize("query", ["dims=strategy&foo=1", "dims=strategy&horizon=x"])
+def test_a_dims_request_with_a_bad_scope_names_no_views(etag_on, query):
+    args = MultiDict(pair.split("=") for pair in query.split("&"))
+    assert prebuilt_read._request_views("analytics.by_dimension", args) is None
+    response = etag_on.get(f"/api/v1/analytics/by-dimension?{query}", headers={"If-None-Match": "*"})
+    assert response.status_code == 400
+    _untagged(response)
+
+
 def test_the_dims_flight_key_carries_the_joined_fingerprint(etag_on, admin_app, monkeypatch):
     keys = _flight_keys(monkeypatch)
     _tag(etag_on.get(DIMS))
