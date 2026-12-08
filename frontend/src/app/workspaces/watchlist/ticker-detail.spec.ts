@@ -180,7 +180,9 @@ describe('TickerDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
   it('puts the counts at the header right, the chart primary and the trades panel secondary', () => {
     const page = el(mountDetail());
     expect(page.querySelector('sb-page [page-actions]')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('1 open · 1 closed');
-    expect([...page.querySelectorAll('sb-page [page-primary]')].map((n) => n.tagName.toLowerCase()))
+    const primary = page.querySelectorAll('sb-page [page-primary]');
+    expect(primary).toHaveLength(1);
+    expect([...primary[0].children].map((n) => n.tagName.toLowerCase()))
       .toEqual(['sb-chart-toolbar', 'sb-chart-container']);
     const secondary = page.querySelectorAll('sb-page [page-secondary]');
     expect(secondary).toHaveLength(1);
@@ -190,7 +192,7 @@ describe('TickerDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
 
   it('puts the chart toolbar above the chart; a range pill sets the window (v255 §4)', () => {
     const fixture = mountDetail();
-    const primary = [...el(fixture).querySelectorAll('[page-primary]')].map((n) => n.tagName.toLowerCase());
+    const primary = [...el(fixture).querySelector('[page-primary]')!.children].map((n) => n.tagName.toLowerCase());
     expect(primary.slice(0, 2)).toEqual(['sb-chart-toolbar', 'sb-chart-container']);
     el(fixture).querySelectorAll<HTMLButtonElement>('sb-chart-toolbar .pill')[0].click();
     expect(TestBed.inject(ChartStore).window()).toBe(63);

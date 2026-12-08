@@ -74,19 +74,21 @@ export const TICKER_TRADES_CAP = 25;
         {{ openCount() }} open · {{ closedCount() }} closed
       </span>
 
-      <sb-chart-toolbar page-primary [chartKey]="'ticker'" [layers]="layers()" [ranges]="ranges"
-                        [range]="range()" (rangeChange)="setRange($event)" />
+      <!-- One primary element (the sb-page slot rule): toolbar, then chart. -->
+      <div page-primary>
+        <sb-chart-toolbar [chartKey]="'ticker'" [layers]="layers()" [ranges]="ranges"
+                          [range]="range()" (rangeChange)="setRange($event)" />
 
-      <sb-chart-container
-        page-primary
-        [loading]="chart.loading()"
-        [error]="chart.error()"
-        [hasData]="!chart.isEmpty()"
-        [height]="380"
-        [caption]="symbol() + ' — daily'"
-      >
-        <sb-trade-chart [data]="chart.data()" [chartKey]="'ticker'" />
-      </sb-chart-container>
+        <sb-chart-container
+          [loading]="chart.loading()"
+          [error]="chart.error()"
+          [hasData]="!chart.isEmpty()"
+          [height]="380"
+          [caption]="symbol() + ' — daily'"
+        >
+          <sb-trade-chart [data]="chart.data()" [chartKey]="'ticker'" />
+        </sb-chart-container>
+      </div>
 
       <sb-panel page-secondary class="trades-panel" [heading]="'Trades on ' + symbol()" [flush]="true">
         <a panel-actions class="all-link sb-hit" routerLink="/trades" [queryParams]="{ ticker: symbol() }">
