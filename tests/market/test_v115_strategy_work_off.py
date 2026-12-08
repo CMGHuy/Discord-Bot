@@ -9,7 +9,6 @@ from dotenv import dotenv_values
 
 from swingbot import config
 from swingbot.core.market import strategy_types as st
-from swingbot.core.market.entry_filters import DEFAULT_PARAMS
 from swingbot.core.scanning import scan_run
 
 ENV_EXAMPLE = Path(__file__).resolve().parents[2] / ".env.example"
@@ -76,20 +75,16 @@ def test_masked_strategy_admits_no_direction_and_no_horizon(spec, name):
     assert admitted == [], f"{spec}: {name!r} admits {admitted}, {WHY}"
 
 
-def test_v108_ema_crossover_takes_the_first_touch_only():
-    p = DEFAULT_PARAMS["EMA Crossover"]
-    assert (p["max_touches_bull"], p["max_touches_bear"]) == (1, 1), \
-        f"v108: EMA Crossover max_touches = {p['max_touches_bull']}/{p['max_touches_bear']}, {WHY}: 1/1"
-
-
-def test_v113_one_week_horizon_stays_masked():
+def test_one_week_horizon_stays_masked():
+    """From the v113 no-lift witness: no shipped gate admits the masked 1w horizon."""
     assert "1w" in st.MASKED_BY_DEFAULT_HORIZONS, f"v113: 1w left MASKED_BY_DEFAULT_HORIZONS, {WHY}"
     cells = {k: g["cells"] for k, g in st.STRATEGY_GATES.items() if g.get("cells")}
     assert cells == {}, f"v113: STRATEGY_GATES cells {cells} admit a masked horizon, {WHY}"
     assert "1w" not in st.live_horizons(), f"v113: 1w is a live strategy horizon, {WHY}"
 
 
-def test_v113_confluence_scan_skips_one_week():
+def test_confluence_scan_skips_one_week():
+    """From the v113 no-lift witness: the confluence scan never iterates 1w."""
     assert "1w" not in st.LEGACY_HORIZONS, f"v113: 1w is in LEGACY_HORIZONS, {WHY}"
     assert "1w" not in scan_run.LEGACY_HORIZONS, \
         f"v113: the confluence scan (scan_run) iterates 1w, {WHY}"

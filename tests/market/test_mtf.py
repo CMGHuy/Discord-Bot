@@ -1,6 +1,7 @@
 import pandas as pd
 import pytest
 
+from swingbot.core.market import mtf
 from swingbot.core.market.mtf import (
     horizon_trend, adjacent_horizon, MACRO_ANCHOR_HORIZON, adjacent_aligned, macro_aligned,
 )
@@ -84,3 +85,10 @@ def test_macro_evaluates_below_the_anchor():
     df = _frame([100 + i for i in range(300)])
     assert macro_aligned(df, "2w", "bullish")["status"] == "aligned"
     assert macro_aligned(df, "2w", "bearish")["status"] == "opposed"
+
+
+def test_mtf_ladder_puts_1w_below_2w_and_leaves_the_rest_alone():
+    """From the v113 no-lift witness: the MTF ladder puts 1w below 2w and leaves the rest alone."""
+    assert mtf.adjacent_horizon("1w") == "2w"
+    assert mtf.adjacent_horizon("2w") == "4w"
+    assert mtf.adjacent_horizon("9m") is None

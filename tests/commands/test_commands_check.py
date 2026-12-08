@@ -156,7 +156,7 @@ def test_scanning_twins_live_in_commands_py_and_slash_py_holds_none():
     assert "@bot.tree.command" not in inspect.getsource(slash)
     for name in ("check", "stop", "recap", "session", "status", "pause", "resume"):
         assert bot.tree.get_command(name) is getattr(module, f"slash_{name}")
-    assert slash.HORIZON_CHOICES  # tests/market/test_v113_horizon_vocab.py reads it
+    assert slash.HORIZON_CHOICES  # tests/market/test_horizons.py reads it
 
 
 def test_no_context_bridge_is_left_in_the_commands_package():
