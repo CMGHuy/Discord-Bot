@@ -274,3 +274,13 @@ Spec review, 2026-12-07, on 3b035c80b. All findings applied above unless noted.
 - ux-designer 6: silence on success -- applied (stated as intended)
 - ux-designer 7: 390 px wrap must not shift content -- applied (v249 reflow assertion)
 - plan brief (2026-12-07): contrast already pinned by `contrast.spec.ts` -- § 5 reduced to no change; `.as-of` keeps the v249 check's selectors; the partial-failure mark rides a response header so a flight follower is not tagged; item-1 tests mirror `tests/admin_perf/test_prebuilt_etag.py`
+
+## Results
+
+Implemented and merged 2026-12-08 (merge 8521b5a4f). Tasks V269-1..7 passed their reviews.
+
+- `v249-as-of-mark-check.mjs` on a local instance: 27/27 at 390/768/1440, script unedited.
+- `layout-audit.mjs`: 0 findings at 390/768/1440, run one width at a time. Earlier runs under CPU load timed out; one 390 run flagged an 11 px `vcenter` on `th.pin "Giveback (any ending)"` at `/insights/analytics?tab=partials` (not touched by this plan, seen once, unexplained).
+- About 79 hint controls timed out on open/tap in the passing 390 audit, so they went unprobed.
+- Neither browser script clicks Retry; the alert and focus behaviour rest on `as-of-mark.spec.ts` and `page.spec.ts`.
+- Close-out panel (ux-designer, staff-engineer, senior-engineer): 0 blocking; advisories applied in c1ba7018b and 3ef11627b.
