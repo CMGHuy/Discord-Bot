@@ -252,23 +252,25 @@ describe('TradeChart speaks R (v255 §1)', () => {
 });
 
 describe('markSpecs and pricePaneReferences (v255 §1.2, §1.3)', () => {
-  it('stacks labels on one bar apart and rides a box label on a size-0 marker', () => {
+  it('puts labels of one bar in one stack and rides a box label on a size-0 marker', () => {
     const specs = markSpecs(
       [{ kind: 'entry', time: 10 as never, price: 100, text: 'BUY 100.00', tone: 'neutral', above: false }],
       [{ kind: 'mae', label: 'MAE −0.5R', estimate: false,
         spec: { time1: 10 as never, time2: 20 as never, price1: 100, price2: 98, fill: 'x', border: '#f00' } }],
-      (p) => 200 - p, false, chartPalette());
-    expect(specs.map((s) => s.labelOffsetPx)).toEqual([14, 26]);
+      false, chartPalette());
+    expect(specs.map((s) => s.stack!.index)).toEqual([0, 1]);
+    expect(specs[1].stack!.peers).toBe(specs[0].stack!.peers);
+    expect(specs[0].stack!.peers).toEqual([{ price: 100, above: false }, { price: 98, above: false }]);
     expect(specs[1]).toMatchObject({ size: 0, color: '#f00', text: 'MAE −0.5R' });
     expect(specs[0].size).toBeUndefined();
     expect(specs.every((s) => s.textVisible === false)).toBe(true);
   });
 
-  it('leaves labels on different bars where they are', () => {
+  it('keeps labels on different bars in separate stacks', () => {
     const m = (time: number, price: number) =>
       ({ kind: 'entry', time: time as never, price, text: 't', tone: 'up', above: true }) as const;
-    const specs = markSpecs([m(10, 100), m(20, 100)], [], (p) => 200 - p, true, chartPalette());
-    expect(specs.map((s) => s.labelOffsetPx)).toEqual([-14, -14]);
+    const specs = markSpecs([m(10, 100), m(20, 100)], [], true, chartPalette());
+    expect(specs.map((s) => [s.stack!.index, s.stack!.peers.length])).toEqual([[0, 1], [0, 1]]);
   });
 
   it('widens the autoscale by the far box prices and ignores non-finite ones', () => {

@@ -6,11 +6,14 @@ import { MarkerPrimitive, MarkerSpec } from './marker-primitive';
 
 const SPEC: MarkerSpec = { time: 1_767_312_000, price: 100, color: 'up-colour', outline: 'surface-colour' };
 
-function setup(spec: MarkerSpec, x: number | null = 40, y: number | null = 80) {
+function setup(
+  spec: MarkerSpec, x: number | null = 40, y: number | null = 80,
+  toY: (price: number) => number | null = () => y,
+) {
   const primitive = new MarkerPrimitive(spec);
   primitive.attached({
     chart: { timeScale: () => ({ timeToCoordinate: () => x }) },
-    series: { priceToCoordinate: () => y },
+    series: { priceToCoordinate: toY },
   } as never);
   const context = {
     fillStyle: '', strokeStyle: '', lineWidth: 0, font: '', textAlign: '', textBaseline: '',
@@ -21,8 +24,9 @@ function setup(spec: MarkerSpec, x: number | null = 40, y: number | null = 80) {
     useBitmapCoordinateSpace: (cb: (s: unknown) => void) => cb({ context, horizontalPixelRatio: 2, verticalPixelRatio: 2 }),
     useMediaCoordinateSpace: vi.fn((cb: (s: unknown) => void) => cb({ context, mediaSize: { width: 400, height: 300 } })),
   };
-  (primitive.paneViews()[0].renderer() as { draw(t: unknown): void }).draw(target);
-  return { context, target };
+  const draw = () => (primitive.paneViews()[0].renderer() as { draw(t: unknown): void }).draw(target);
+  draw();
+  return { context, target, draw };
 }
 
 describe('MarkerPrimitive text (v255)', () => {
@@ -48,6 +52,21 @@ describe('MarkerPrimitive text (v255)', () => {
     const { context } = setup({ ...SPEC, text: 'BUY 100.00', textVisible: false });
     expect(context.fill).toHaveBeenCalledTimes(1);
     expect(context.fillText).not.toHaveBeenCalled();
+  });
+
+  it('stacks same-bar labels from the live scale, so a zoom between two draws moves them', () => {
+    let pxPerUnit = 1;
+    const toY = (price: number) => 5000 - price * pxPerUnit;
+    const peers = [{ price: 100, above: true }, { price: 101, above: true }];
+    const labels = peers.map((peer, index) =>
+      setup({ ...SPEC, price: peer.price, text: `L${index}`, stack: { peers, index } } as MarkerSpec, 40, 0, toY));
+    const lastY = () => labels.map((l) => l.context.fillText.mock.calls.at(-1)![2]);
+    // 1px apart on screen: the lower label is pushed one line down from the upper.
+    expect(lastY()).toEqual([4899, 4885]);
+
+    pxPerUnit = 40; // zoomed in: 40px apart, nothing collides any more
+    for (const label of labels) label.draw();
+    expect(lastY()).toEqual([986, 946]);
   });
 
   it('draws nothing off screen', () => {

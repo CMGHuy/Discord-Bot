@@ -11,6 +11,7 @@ import type {
 } from 'lightweight-charts';
 
 import { token, tokenPx } from '../chart-theme';
+import { stackLabels } from '../fill-markers';
 
 /**
  * A diamond at one point in price/time space.
@@ -29,6 +30,12 @@ import { token, tokenPx } from '../chart-theme';
  * bar's high or low would move it, quietly, to a price the server never sent.
  */
 
+/** One label of a same-bar stack: where it hangs and on which side. */
+export interface LabelPeer {
+  price: number;
+  above: boolean;
+}
+
 export interface MarkerSpec {
   /** Epoch seconds — the one time type in this payload. */
   time: number;
@@ -45,13 +52,16 @@ export interface MarkerSpec {
   text?: string;
   /** False hides the text, keeps the diamond (phone, D5). Default true. */
   textVisible?: boolean;
-  /** CSS px to the label centre, negative above; set from `stackLabels`. */
+  /** CSS px to the label centre, negative above. Ignored when `stack` is set. */
   labelOffsetPx?: number;
+  /** Every label on this bar, this one at `index`. Pushed apart inside
+   *  `draw()`, because only there is the price scale the live one. */
+  stack?: { peers: readonly LabelPeer[]; index: number };
 }
 
 const DEFAULT_SIZE = 5;
-/** Default label position: one line above the diamond. */
-const DEFAULT_LABEL_OFFSET_PX = -14;
+/** One label line, in CSS px: the default offset and the stacking gap. */
+const LABEL_PX = 14;
 
 class MarkerRenderer implements IPrimitivePaneRenderer {
   constructor(
@@ -107,7 +117,7 @@ class MarkerRenderer implements IPrimitivePaneRenderer {
 
     const text = this.spec.text;
     if (!text || this.spec.textVisible === false) return;
-    const labelY = y + (this.spec.labelOffsetPx ?? DEFAULT_LABEL_OFFSET_PX);
+    const labelY = this.labelY(series, y);
     target.useMediaCoordinateSpace(({ context }) => {
       context.save();
       context.font = `${tokenPx('--text-micro', 11)}px ${token('--font-sans') || 'sans-serif'}`;
@@ -122,6 +132,15 @@ class MarkerRenderer implements IPrimitivePaneRenderer {
       context.fillText(text, x, labelY);
       context.restore();
     });
+  }
+
+  private labelY(series: ISeriesApi<SeriesType>, y: number): number {
+    const stack = this.spec.stack;
+    if (!stack) return y + (this.spec.labelOffsetPx ?? -LABEL_PX);
+    const wanted = stack.peers.map(
+      (p) => (series.priceToCoordinate(p.price) ?? y) + (p.above ? -LABEL_PX : LABEL_PX),
+    );
+    return stackLabels(wanted, LABEL_PX)[stack.index];
   }
 }
 

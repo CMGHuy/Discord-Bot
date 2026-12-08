@@ -31,12 +31,12 @@ import {
 import { ChartKey, ChartLayer, ChartPrefs } from './chart-prefs';
 import { ChartPalette, chartOptions, chartPalette } from './chart-theme';
 import { ExcursionBox, excursionBoxes, excursionPrices } from './excursion-boxes';
-import { FillMarker, fillMarkers, stackLabels } from './fill-markers';
+import { FillMarker, fillMarkers } from './fill-markers';
 import { IndicatorPanes } from './indicator-panes';
 import { BasicOverlays } from './overlays-basic';
 import { BoxPrimitive } from './primitives/box-primitive';
 import { LegendPrimitive } from './primitives/legend-primitive';
-import { MarkerPrimitive, MarkerSpec } from './primitives/marker-primitive';
+import { LabelPeer, MarkerPrimitive, MarkerSpec } from './primitives/marker-primitive';
 import { PlanLines } from './plan-lines';
 import { applyPricePanePalette, createPricePane } from './price-pane';
 import { RBasis, levelsWithBasis, rAt, rBasis } from './r-basis';
@@ -96,9 +96,6 @@ const COMPACT_LAYERS: Record<ChartLayer, boolean> = {
   macd: false, rsi: false, keltner: false, volumeProfile: false, plan: true,
 };
 
-/** One label line, in CSS px: the stacking gap and the default offset. */
-const LABEL_PX = 14;
-
 /** Handoff 15: the exit's R once closed, the live price's R while open. */
 function dotR(row: TradeRow, b: RBasis): number | null {
   const price = row.status === 'CLOSED' ? (row.runner_exit_price ?? row.exit_price) : row.current_price;
@@ -107,12 +104,13 @@ function dotR(row: TradeRow, b: RBasis): number | null {
 
 /**
  * v255 §1.2/§1.3 -- fill markers and box labels as marker specs. Labels on
- * the same bar are pushed apart (`stackLabels`); a box label rides a size-0
- * marker at the box's far corner. `textVisible` false on a phone (D5).
+ * the same bar share one stack, which the marker primitive lays out at draw
+ * time so it follows zoom, pan and resize; a box label rides a size-0 marker
+ * at the box's far corner. `textVisible` false on a phone (D5).
  */
 export function markSpecs(
   markers: readonly FillMarker[], boxes: readonly ExcursionBox[],
-  toY: (price: number) => number | null, textVisible: boolean, palette: ChartPalette,
+  textVisible: boolean, palette: ChartPalette,
 ): MarkerSpec[] {
   const tone = { up: palette.up, down: palette.down, neutral: palette.textMuted };
   const items = [
@@ -120,17 +118,13 @@ export function markSpecs(
     ...boxes.map((b) => ({ time: b.spec.time1 as number, price: b.spec.price2, color: b.spec.border, text: b.label,
       above: b.spec.price2 > b.spec.price1, size: 0 })),
   ];
-  const offsets = items.map(() => 0);
-  for (const time of new Set(items.map((it) => it.time))) {
-    const idx = items.flatMap((it, i) => (it.time === time ? [i] : []));
-    const y = (i: number) => toY(items[i].price) ?? 0;
-    const stacked = stackLabels(idx.map((i) => y(i) + (items[i].above ? -LABEL_PX : LABEL_PX)), LABEL_PX);
-    idx.forEach((i, k) => { offsets[i] = stacked[k] - y(i); });
-  }
-  return items.map((it, i) => ({
-    time: it.time, price: it.price, color: it.color, outline: palette.surface, text: it.text,
-    textVisible, labelOffsetPx: offsets[i], ...(it.size === null ? {} : { size: it.size }),
-  }));
+  const bars = new Map<number, LabelPeer[]>();
+  return items.map(({ above, size, ...item }) => {
+    const peers = bars.get(item.time) ?? [];
+    bars.set(item.time, peers);
+    const stack = { peers, index: peers.push({ price: item.price, above }) - 1 };
+    return { ...item, outline: palette.surface, textVisible, stack, ...(size === null ? {} : { size }) };
+  });
 }
 
 @Component({
@@ -474,7 +468,7 @@ export class TradeChart {
     if (!candles) return;
     const boxes = this.boxes();
     this.extraPrices = excursionPrices(boxes);
-    const specs = markSpecs(this.markers(), boxes, (p) => candles.priceToCoordinate(p), true, chartPalette());
+    const specs = markSpecs(this.markers(), boxes, true, chartPalette());
     this.marks = [...boxes.map((b) => new BoxPrimitive(b.spec)), ...specs.map((s) => new MarkerPrimitive(s))];
     for (const mark of this.marks) candles.attachPrimitive(mark);
   }
