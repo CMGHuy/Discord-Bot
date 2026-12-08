@@ -272,4 +272,119 @@ Run 2026-12-07 on 403262e13 (serial, Sonnet reviewers).
 
 ## Results
 
-_Filled by Phase 0 and the close-out._
+### Phase 0 baseline (2026-12-08, worktree HEAD 74a00abaa)
+
+Collected suite by suite with `scripts/dev/test_audit.py collect` (command and versions below), skip counts
+locally and in the CI-equivalent env (`TEST_DATABASE_URL` unreachable), analysed with
+`test_audit.py analyse`. The per-suite coverage baseline lives in the worktree's `.test-audit/baseline/`
+(gitignored, written once, never re-taken); V268-50 compares against it with `coverage-diff`.
+Run against the local `swing-db` as it stood, without a replica top-up (partner, 2026-12-08).
+
+#### Totals
+
+| measure | value |
+|---|---|
+| suites | 30 |
+| backend test functions | 17042 |
+| backend test files | 1485 |
+| frontend spec files | 384 |
+| protected tests (inventory) | 1954 |
+| `invariant` marker uses | 893 |
+
+#### Tools and command
+
+| tool | version |
+|---|---|
+| python | `3.11.9` |
+| pytest | `9.1.1` |
+| pytest-cov | `7.1.0` |
+| coverage | `7.18.0` |
+| pytest-xdist | `3.8.0` |
+| command | `PYTHONHASHSEED=0 COVERAGE_FILE=.test-audit/<suite>.coverage python -m pytest -o addopts= -p no:cacheprovider -q --tb=short -n 4 --dist worksteal --junitxml=.test-audit\<suite>.junit.xml --cov=swingbot --cov=scripts --cov-branch --cov-context=test --cov-report= --deselect tests/analytics/test_analytics_perf.py <suite paths>` |
+
+#### Per suite
+
+| suite | functions | files | passed | skipped local | skipped ci | collect s | removable |
+|---|---|---|---|---|---|---|---|
+| charts | 112 | 14 | 172 | 0 | 3 | 38.8 | 5 |
+| market-data | 722 | 56 | 940 | 0 | 30 | 50.2 | 30 |
+| market-signals | 1039 | 95 | 1966 | 0 | 20 | 96.9 | 62 |
+| scanning | 1161 | 117 | 1616 | 1 | 322 | 125.2 | 50 |
+| scanning-intraday | 125 | 10 | 290 | 0 | 19 | 64.8 | 1 |
+| analysis-cache | 72 | 6 | 113 | 1 | 7 | 58.4 | 0 |
+| planning | 995 | 96 | 1766 | 0 | 87 | 67.8 | 86 |
+| planning-plans | 363 | 44 | 496 | 0 | 291 | 65.3 | 19 |
+| backtesting-arms | 1077 | 89 | 1371 | 0 | 0 | 300.8 | 27 |
+| backtesting-scenarios | 102 | 14 | 149 | 0 | 0 | 274.2 | 2 |
+| backtesting-a-k | 651 | 57 | 783 | 0 | 8 | 204.4 | 38 |
+| backtesting-l-z | 322 | 45 | 397 | 0 | 4 | 167.9 | 46 |
+| edge | 325 | 25 | 404 | 0 | 15 | 81.0 | 13 |
+| analytics | 1191 | 76 | 1643 | 0 | 28 | 134.4 | 19 |
+| excursion | 39 | 3 | 48 | 0 | 8 | 26.1 | 0 |
+| storage | 912 | 117 | 1194 | 0 | 600 | 103.8 | 58 |
+| admin | 922 | 42 | 1112 | 0 | 957 | 262.7 | 138 |
+| admin-core | 802 | 71 | 1446 | 0 | 384 | 170.2 | 55 |
+| admin-perf | 271 | 26 | 580 | 8 | 451 | 151.2 | 11 |
+| live-api | 54 | 5 | 83 | 0 | 39 | 33.8 | 3 |
+| discord | 993 | 96 | 2163 | 0 | 203 | 110.4 | 29 |
+| infra | 284 | 38 | 335 | 1 | 17 | 63.3 | 16 |
+| tooling | 1058 | 96 | 1367 | 2 | 71 | 248.4 | 49 |
+| dev-setup | 1070 | 76 | 2000 | 8 | 8 | 180.2 | 0 |
+| backtest-scripts | 946 | 57 | 1039 | 1 | 1 | 313.2 | 81 |
+| config | 129 | 20 | 318 | 0 | 0 | 25.2 | 53 |
+| history-store | 421 | 24 | 524 | 0 | 0 | 46.1 | 2 |
+| scout | 514 | 31 | 877 | 0 | 0 | 43.9 | 15 |
+| refresher | 104 | 13 | 148 | 0 | 43 | 67.4 | 0 |
+| admin-snapshots | 266 | 26 | 446 | 1 | 193 | 70.3 | 11 |
+
+#### Buckets
+
+| bucket | candidates | removable |
+|---|---|---|
+| RETIRED-DEAD | 0 | 0 |
+| RETIRED-WITNESS | 62 | 238 |
+| PARAM | 236 | 297 |
+| CONTRACT | 18 | 72 |
+| DUP | 100 | 139 |
+| SUBSUMED | 173 | 173 |
+
+#### Phase 2 order
+
+| # | suite | removable |
+|---|---|---|
+| 1 | admin | 138 |
+| 2 | planning | 86 |
+| 3 | backtest-scripts | 81 |
+| 4 | market-signals | 62 |
+| 5 | storage | 58 |
+| 6 | admin-core | 55 |
+| 7 | config | 53 |
+| 8 | scanning | 50 |
+| 9 | tooling | 49 |
+| 10 | backtesting-l-z | 46 |
+| 11 | backtesting-a-k | 38 |
+| 12 | market-data | 30 |
+| 13 | discord | 29 |
+| 14 | backtesting-arms | 27 |
+| 15 | analytics | 19 |
+| 16 | planning-plans | 19 |
+| 17 | infra | 16 |
+| 18 | scout | 15 |
+| 19 | edge | 13 |
+| 20 | admin-perf | 11 |
+| 21 | admin-snapshots | 11 |
+| 22 | charts | 5 |
+| 23 | live-api | 3 |
+| 24 | backtesting-scenarios | 2 |
+| 25 | history-store | 2 |
+| 26 | scanning-intraday | 1 |
+| 27 | analysis-cache | 0 |
+| 28 | dev-setup | 0 |
+| 29 | excursion | 0 |
+| 30 | refresher | 0 |
+
+Suites not baselined: `rollback` (2 failures already on `main`: `scripts/ops/rollback_plan.py` lists its
+`INCOMPATIBLE_BOUNDARIES` by commit hashes from before the 2026-12-05 history rewrite, so they are not
+ancestors of HEAD). No batch touches `tests/rollback/` while it is unbaselined.
+
+The Phase 2 order above is the dispatch order for V268-17..V268-40; V268-15 refreshes it after Phase 1.
