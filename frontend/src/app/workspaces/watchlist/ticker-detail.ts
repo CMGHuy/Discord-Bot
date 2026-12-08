@@ -19,6 +19,7 @@ import { ChartStore } from '../../stores/chart.store';
 import { PreferencesStore } from '../../stores/preferences.store';
 import { TradesStore } from '../../stores/trades.store';
 import { ChartContainer } from '../../ui/chart-container';
+import { CHART_RANGES, ChartToolbar, rangeKeyFor, windowFor } from '../../ui/chart/chart-toolbar';
 import { TradeChart } from '../../ui/chart/trade-chart';
 import { DataTable } from '../../ui/data-table/data-table';
 import { createClientPage } from '../../ui/data-table/client-page';
@@ -62,7 +63,7 @@ export const TICKER_TRADES_CAP = 25;
 @Component({
   selector: 'sb-ticker-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Page, Panel, DataTable, ChartContainer, RowLink, TradeChart],
+  imports: [RouterLink, Page, Panel, DataTable, ChartContainer, ChartToolbar, RowLink, TradeChart],
   template: `
     <!-- v195 Phase 4: the symbol is the page's one h1 (the route title,
          "Ticker detail", names nothing). The breadcrumb's detail segment is
@@ -73,6 +74,9 @@ export const TICKER_TRADES_CAP = 25;
         {{ openCount() }} open · {{ closedCount() }} closed
       </span>
 
+      <sb-chart-toolbar page-primary [chartKey]="'ticker'" [layers]="layers()" [ranges]="ranges"
+                        [range]="range()" (rangeChange)="setRange($event)" />
+
       <sb-chart-container
         page-primary
         [loading]="chart.loading()"
@@ -81,7 +85,7 @@ export const TICKER_TRADES_CAP = 25;
         [height]="380"
         [caption]="symbol() + ' — daily'"
       >
-        <sb-trade-chart [data]="chart.data()" />
+        <sb-trade-chart [data]="chart.data()" [chartKey]="'ticker'" />
       </sb-chart-container>
 
       <sb-panel page-secondary class="trades-panel" [heading]="'Trades on ' + symbol()" [flush]="true">
@@ -151,6 +155,16 @@ export class TickerDetail {
   protected readonly sortedTrades = computed(() => { const sort = this.sort(); const rows = [...this.trades.rows()]; if (!sort) return rows; const dir = sort.direction === 'asc' ? 1 : -1; return rows.sort((a, b) => { const left=(a as unknown as Record<string, unknown>)[sort.key]; const right=(b as unknown as Record<string, unknown>)[sort.key]; if(left == null) return 1; if(right == null) return -1; return left < right ? -dir : left > right ? dir : 0; }); });
   protected readonly tradesPage = createClientPage(() => this.sortedTrades(), () => this.perPage());
   protected readonly chart = inject(ChartStore);
+
+  private readonly tradeChart = viewChild(TradeChart);
+  /** v255 §4: the toggles are the layers this payload can draw. */
+  protected readonly layers = computed(() => this.tradeChart()?.availableLayers() ?? []);
+  protected readonly ranges = CHART_RANGES;
+  protected readonly range = computed(() => rangeKeyFor(this.chart.window()));
+
+  protected setRange(key: string): void {
+    this.chart.setWindow(windowFor(key));
+  }
 
   /** v79: a scaled-out position arrives from /api/v1/trades as one row per
    *  realized leg, and every leg carries the same plan id -- so the id alone

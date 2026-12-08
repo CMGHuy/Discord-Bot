@@ -10,6 +10,8 @@ import { BarList, BarRow } from '../../ui/bar-list';
 import { Button, ButtonVariant } from '../../ui/button';
 import { ChartContainer } from '../../ui/chart-container';
 import { TimeSeries, TimeSeriesPoint } from '../../ui/chart/time-series';
+import { ChartLayer } from '../../ui/chart/chart-prefs';
+import { CHART_RANGES, ChartToolbar } from '../../ui/chart/chart-toolbar';
 import { TradeChart } from '../../ui/chart/trade-chart';
 import { ChartTooltip, HoverState } from '../../ui/chart-tooltip';
 import { Chip, ChipTone, QualityChip, qualityTone } from '../../ui/chip';
@@ -195,6 +197,7 @@ interface ContractRow {
     Field,
     Button,
     ChartContainer,
+    ChartToolbar,
     Checkbox,
     Switch,
     ChartTooltip,
@@ -777,8 +780,9 @@ interface ContractRow {
       <sb-line-chart [series]="chartComparisonLineSeries" />
     </sb-panel>
     <sb-panel heading="Trade chart (axis, grid, tick text and tooltip)">
+      <sb-chart-toolbar [chartKey]="'gallery'" [layers]="galleryLayers" [ranges]="galleryRanges" range="6M" />
       <sb-chart-container [loading]="false" [error]="null" [hasData]="true" [height]="200" caption="Comparison series -- OHLCV, not the raw closes the other three panels show">
-        <sb-trade-chart [data]="chartComparisonTradeData" />
+        <sb-trade-chart [data]="chartComparisonTradeData" [chartKey]="'gallery'" />
       </sb-chart-container>
     </sb-panel>
 
@@ -1111,6 +1115,8 @@ interface ContractRow {
   styleUrl: './gallery.component.scss',
 })
 export class Gallery {
+  protected readonly galleryLayers: readonly ChartLayer[] = ['plan', 'rsi'];
+  protected readonly galleryRanges = CHART_RANGES;
   protected readonly splitIds = signal<readonly string[]>(['AAPL', 'PLTR']);
   protected readonly splitSelection = new SelectionModel(this.splitIds);
   protected readonly splitShare = signal(SPLIT_DEFAULT);

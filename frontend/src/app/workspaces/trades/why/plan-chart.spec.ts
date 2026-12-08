@@ -23,6 +23,7 @@ import {
 import { ChartResponse, JournalEntry, TradeRow } from '../../../api/models';
 import { ChartStore } from '../../../stores/chart.store';
 import { installMatchMediaPolyfill } from '../../../testing/match-media-polyfill';
+import { ChartToolbar } from '../../../ui/chart/chart-toolbar';
 import { TradeChart } from '../../../ui/chart/trade-chart';
 import { PlanChart, partialTime } from './plan-chart';
 
@@ -169,6 +170,26 @@ describe('PlanChart', () => {
     const chart = tradeChart(fixture);
     expect([chart.compact(), chart.chartKey()]).toEqual([true, 'compact']);
     expect((fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('figure')!.style.height).toBe('300px');
+  });
+
+  it('puts the toolbar over the full chart: the payload\'s layers, and a range pill reloads the window', () => {
+    const fixture = mount('AAPL', ID);
+    chartRequest().flush(RESPONSE);
+    fixture.detectChanges();
+    const bar = fixture.debugElement.query(By.directive(ChartToolbar)).componentInstance as ChartToolbar;
+    expect([bar.chartKey(), bar.layers(), bar.range()])
+      .toEqual(['trade', ['plan', 'rsi', 'macd', 'keltner', 'volumeProfile'], '6M']);
+    bar.rangeChange.emit('1Y');
+    fixture.detectChanges();
+    const reload = backend.expectOne((req) => req.url === '/api/v1/market/chart/AAPL');
+    expect(reload.request.params.get('window')).toBe('252');
+  });
+
+  it('has no toolbar in compact', () => {
+    const fixture = mount('AAPL', ID);
+    fixture.componentRef.setInput('compact', true);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('sb-chart-toolbar')).toBeNull();
   });
 });
 

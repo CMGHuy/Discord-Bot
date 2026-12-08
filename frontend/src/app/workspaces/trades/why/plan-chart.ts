@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, viewChild } from '@angular/core';
 
 import { JournalEntry, TradeRow } from '../../../api/models';
 import { ChartStore } from '../../../stores/chart.store';
 import type { StatusEvent } from '../../../stores/trade-detail.store';
 import { ChartContainer } from '../../../ui/chart-container';
+import { CHART_RANGES, ChartToolbar, rangeKeyFor, windowFor } from '../../../ui/chart/chart-toolbar';
 import { TradeChart } from '../../../ui/chart/trade-chart';
 
 /** §1.6: the compact chart's frame in the detail; the full chart keeps 520. */
@@ -29,8 +30,12 @@ export function partialTime(timeline: readonly StatusEvent[]): string | null {
 @Component({
   selector: 'sb-plan-chart',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ChartContainer, TradeChart],
+  imports: [ChartContainer, ChartToolbar, TradeChart],
   template: `
+    @if (!compact()) {
+      <sb-chart-toolbar [chartKey]="'trade'" [layers]="layers()" [ranges]="ranges" [range]="range()"
+                        (rangeChange)="setRange($event)" />
+    }
     <sb-chart-container
       [loading]="chart.loading()"
       [error]="chart.error()"
@@ -62,6 +67,16 @@ export class PlanChart {
   readonly compact = input(false);
 
   protected readonly compactHeight = COMPACT_CHART_HEIGHT;
+
+  private readonly tradeChart = viewChild(TradeChart);
+  /** v255 §4: the toggles are the layers this payload can draw. */
+  protected readonly layers = computed(() => this.tradeChart()?.availableLayers() ?? []);
+  protected readonly ranges = CHART_RANGES;
+  protected readonly range = computed(() => rangeKeyFor(this.chart.window()));
+
+  protected setRange(key: string): void {
+    this.chart.setWindow(windowFor(key));
+  }
 
   /** The confirming methods, when the chart draws any. An empty list is an
    *  ordinary state (an older trade with no recorded sources), so the caption

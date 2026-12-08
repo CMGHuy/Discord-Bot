@@ -23,7 +23,7 @@ import { RouteTitleService } from '../../routing/route-title.service';
 // The canvas chart needs browser APIs absent in jsdom; these cases exercise
 // the real table and drawer, so replace only that unrelated rendering leaf.
 @Component({ selector: 'sb-trade-chart', template: '' })
-class ChartStub { readonly data = input<unknown>(null); }
+class ChartStub { readonly data = input<unknown>(null); readonly chartKey = input<string>('trade'); }
 
 function row(overrides: Partial<TradeRow>): TradeRow {
   return {
@@ -178,11 +178,20 @@ describe('TickerDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
   it('puts the counts at the header right, the chart primary and the trades panel secondary', () => {
     const page = el(mountDetail());
     expect(page.querySelector('sb-page [page-actions]')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('1 open · 1 closed');
-    expect(page.querySelector('sb-page [page-primary]')!.tagName.toLowerCase()).toBe('sb-chart-container');
+    expect([...page.querySelectorAll('sb-page [page-primary]')].map((n) => n.tagName.toLowerCase()))
+      .toEqual(['sb-chart-toolbar', 'sb-chart-container']);
     const secondary = page.querySelectorAll('sb-page [page-secondary]');
     expect(secondary).toHaveLength(1);
     expect(secondary[0].querySelector('sb-data-table')).toBeTruthy();
     expect(secondary[0].querySelector('a.all-link')!.getAttribute('href')).toBe('/trades?ticker=NVDA');
+  });
+
+  it('puts the chart toolbar above the chart; a range pill sets the window (v255 §4)', () => {
+    const fixture = mountDetail();
+    const primary = [...el(fixture).querySelectorAll('[page-primary]')].map((n) => n.tagName.toLowerCase());
+    expect(primary.slice(0, 2)).toEqual(['sb-chart-toolbar', 'sb-chart-container']);
+    el(fixture).querySelectorAll<HTMLButtonElement>('sb-chart-toolbar .pill')[0].click();
+    expect(TestBed.inject(ChartStore).window()).toBe(63);
   });
 
   it('sets its order figures on the 14px body step, in both densities', () => {
