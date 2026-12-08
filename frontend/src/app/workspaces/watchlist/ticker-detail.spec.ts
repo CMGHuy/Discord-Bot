@@ -4,6 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, input, provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 
@@ -16,6 +17,7 @@ import { TradeRow } from '../../api/models';
 import { ChartStore } from '../../stores/chart.store';
 import { TradesStore } from '../../stores/trades.store';
 import { TickerDetail } from './ticker-detail';
+import { ChartToolbar } from '../../ui/chart/chart-toolbar';
 import { TradeChart } from '../../ui/chart/trade-chart';
 import { componentCss } from '../../ui/testing/component-css';
 import { RouteTitleService } from '../../routing/route-title.service';
@@ -192,6 +194,13 @@ describe('TickerDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
     expect(primary.slice(0, 2)).toEqual(['sb-chart-toolbar', 'sb-chart-container']);
     el(fixture).querySelectorAll<HTMLButtonElement>('sb-chart-toolbar .pill')[0].click();
     expect(TestBed.inject(ChartStore).window()).toBe(63);
+  });
+
+  it('keys the chart and its toolbar as the ticker chart, so they share toggles (v255 §4)', () => {
+    const debug = mountDetail().debugElement;
+    const chart = debug.query(By.directive(ChartStub)).componentInstance as ChartStub;
+    const bar = debug.query(By.directive(ChartToolbar)).componentInstance as ChartToolbar;
+    expect([chart.chartKey(), bar.chartKey()]).toEqual(['ticker', 'ticker']);
   });
 
   it('sets its order figures on the 14px body step, in both densities', () => {
