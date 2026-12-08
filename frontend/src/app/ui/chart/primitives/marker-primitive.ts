@@ -10,6 +10,8 @@ import type {
   UTCTimestamp,
 } from 'lightweight-charts';
 
+import { token, tokenPx } from '../chart-theme';
+
 /**
  * A diamond at one point in price/time space.
  *
@@ -39,9 +41,17 @@ export interface MarkerSpec {
   outline?: string;
   /** Half-diagonal, in CSS pixels. */
   size?: number;
+  /** v255 §1.2: the fill's text (`BUY 142.10`, `TP1 ½ +2.0R`). */
+  text?: string;
+  /** False hides the text, keeps the diamond (phone, D5). Default true. */
+  textVisible?: boolean;
+  /** CSS px to the label centre, negative above; set from `stackLabels`. */
+  labelOffsetPx?: number;
 }
 
 const DEFAULT_SIZE = 5;
+/** Default label position: one line above the diamond. */
+const DEFAULT_LABEL_OFFSET_PX = -14;
 
 class MarkerRenderer implements IPrimitivePaneRenderer {
   constructor(
@@ -58,6 +68,7 @@ class MarkerRenderer implements IPrimitivePaneRenderer {
         verticalPixelRatio: number;
       }) => void,
     ) => void;
+    useMediaCoordinateSpace: (cb: (scope: { context: CanvasRenderingContext2D }) => void) => void;
   }): void {
     const chart = this.chart();
     const series = this.series();
@@ -91,6 +102,24 @@ class MarkerRenderer implements IPrimitivePaneRenderer {
         context.lineWidth = 1.5 * horizontalPixelRatio;
         context.stroke();
       }
+      context.restore();
+    });
+
+    const text = this.spec.text;
+    if (!text || this.spec.textVisible === false) return;
+    const labelY = y + (this.spec.labelOffsetPx ?? DEFAULT_LABEL_OFFSET_PX);
+    target.useMediaCoordinateSpace(({ context }) => {
+      context.save();
+      context.font = `${tokenPx('--text-micro', 11)}px ${token('--font-sans') || 'sans-serif'}`;
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      if (this.spec.outline) {
+        context.strokeStyle = this.spec.outline;
+        context.lineWidth = 3;
+        context.strokeText(text, x, labelY);
+      }
+      context.fillStyle = this.spec.color;
+      context.fillText(text, x, labelY);
       context.restore();
     });
   }
