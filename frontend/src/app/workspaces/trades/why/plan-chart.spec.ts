@@ -9,7 +9,8 @@ import {
   provideZonelessChangeDetection,
   signal,
 } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -19,10 +20,11 @@ import {
   errorInterceptor,
   loadingInterceptor,
 } from '../../../api/interceptors';
-import { ChartResponse } from '../../../api/models';
+import { ChartResponse, JournalEntry, TradeRow } from '../../../api/models';
 import { ChartStore } from '../../../stores/chart.store';
 import { installMatchMediaPolyfill } from '../../../testing/match-media-polyfill';
-import { PlanChart } from './plan-chart';
+import { TradeChart } from '../../../ui/chart/trade-chart';
+import { PlanChart, partialTime } from './plan-chart';
 
 // PlanChart renders a real TradeChart once bars arrive, and lightweight-charts
 // asks for matchMedia the moment a chart exists. See the polyfill for why.
@@ -139,5 +141,49 @@ describe('PlanChart', () => {
     chartRequest().flush(RESPONSE);
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector('.retry')).toBeNull();
+  });
+
+  const ROW = { id: ID, ticker: 'AAPL', status: 'CLOSED', entry: 1.4, risk_stop: 1.1 } as unknown as TradeRow;
+  const JOURNAL = { trade_id: ID, mfe_r: 1, mae_r: 0.2 } as unknown as JournalEntry;
+  const tradeChart = (fixture: ComponentFixture<PlanChart>) =>
+    fixture.debugElement.query(By.directive(TradeChart)).componentInstance as TradeChart;
+
+  it('passes the row, the journal and the TP1 time to the trade chart (v255 Handoff 8)', () => {
+    const fixture = mount('AAPL', ID);
+    fixture.componentRef.setInput('trade', ROW);
+    fixture.componentRef.setInput('journal', JOURNAL);
+    fixture.componentRef.setInput('partialAt', '2026-01-02T15:00:00Z');
+    fixture.detectChanges();
+    chartRequest().flush(RESPONSE);
+    fixture.detectChanges();
+    const chart = tradeChart(fixture);
+    expect([chart.trade(), chart.journal(), chart.partialAt()]).toEqual([ROW, JOURNAL, '2026-01-02T15:00:00Z']);
+    expect([chart.compact(), chart.chartKey()]).toEqual([false, 'trade']);
+    expect((fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('figure')!.style.height).toBe('520px');
+  });
+
+  it('draws the compact variant in a shorter frame under its own chart key (§1.6)', () => {
+    const fixture = mount('AAPL', ID);
+    fixture.componentRef.setInput('compact', true);
+    fixture.detectChanges();
+    const chart = tradeChart(fixture);
+    expect([chart.compact(), chart.chartKey()]).toEqual([true, 'compact']);
+    expect((fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('figure')!.style.height).toBe('300px');
+  });
+});
+
+describe('partialTime (v255 Handoff 8)', () => {
+  it('is the first PARTIAL event with a time', () => {
+    expect(partialTime([
+      { status: 'ACTIVE', reason: 'filled', at: '2026-08-01T14:00:00Z' },
+      { status: 'PARTIAL', reason: 'tp1', at: null },
+      { status: 'PARTIAL', reason: 'tp1', at: '2026-08-05T15:00:00Z' },
+      { status: 'PARTIAL', reason: 'again', at: '2026-08-06T15:00:00Z' },
+    ])).toBe('2026-08-05T15:00:00Z');
+  });
+
+  it('is null when TP1 never filled', () => {
+    expect(partialTime([{ status: 'ACTIVE', reason: null, at: '2026-08-01T14:00:00Z' }])).toBeNull();
+    expect(partialTime([])).toBeNull();
   });
 });

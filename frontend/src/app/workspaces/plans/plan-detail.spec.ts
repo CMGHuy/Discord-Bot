@@ -28,6 +28,8 @@ import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { RouteTitleService } from '../../routing/route-title.service';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
 import { PlanDetail, looksLikePlanId, redirectFor, shortOrderNotes, timingLines } from './plan-detail';
+import { By } from '@angular/platform-browser';
+import { PlanChart } from '../trades/why/plan-chart';
 
 // The page renders sb-plan-chart, whose TradeChart asks for matchMedia.
 installMatchMediaPolyfill();
@@ -232,6 +234,19 @@ describe('PlanDetail', () => {
     expect(link?.textContent).toContain('Open the full trade record');
     expect(link?.getAttribute('href')).toBe(`/trades/${PLAN_ID}`);
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('hands the plan chart the row, the journal and the TP1 time (v255 Handoff 8)', () => {
+    const fixture = mount(PLAN_ID);
+    backend.expectOne(`/api/v1/trades/${PLAN_ID}`).flush(planResponse('PARTIAL', {},
+      { status_history: [{ status: 'PARTIAL', reason: 'tp1', at: '2026-08-05T15:00:00Z' }] }));
+    const entry = { trade_id: PLAN_ID, mfe_r: 1.2, mae_r: 0.3 };
+    backend.expectOne(`/api/v1/trades/${PLAN_ID}/journal`).flush({ journaled: true, entry });
+    fixture.detectChanges();
+    const chart = fixture.debugElement.query(By.directive(PlanChart)).componentInstance as PlanChart;
+    expect(chart.trade()?.id).toBe(PLAN_ID);
+    expect(chart.journal()).toEqual(entry);
+    expect(chart.partialAt()).toBe('2026-08-05T15:00:00Z');
   });
 
   it('keeps the gap and sizing panels on the trade record for a filled plan', () => {
