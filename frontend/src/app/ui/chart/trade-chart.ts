@@ -7,6 +7,7 @@ import {
   effect,
   inject,
   input,
+  signal,
   untracked,
   viewChild,
 } from '@angular/core';
@@ -22,14 +23,18 @@ import {
 } from 'lightweight-charts';
 
 import {
+  ChartBar,
   ChartIndicators,
   ChartLevels,
   ChartResponse,
   JournalEntry,
   TradeRow,
 } from '../../api/models';
+import { ViewportService } from '../breakpoints';
+import { CARD_WIDTH_PX, ChartCard, ChartInfoStrip } from './chart-info';
 import { ChartKey, ChartLayer, ChartPrefs } from './chart-prefs';
 import { ChartPalette, chartOptions, chartPalette } from './chart-theme';
+import { CARD_GAP_PX, CrosshairFields, cardSide, crosshairFields } from './crosshair-info';
 import { ExcursionBox, excursionBoxes, excursionPrices } from './excursion-boxes';
 import { FillMarker, fillMarkers } from './fill-markers';
 import { IndicatorPanes } from './indicator-panes';
@@ -39,9 +44,10 @@ import { LegendPrimitive } from './primitives/legend-primitive';
 import { LabelPeer, MarkerPrimitive, MarkerSpec } from './primitives/marker-primitive';
 import { PlanLines } from './plan-lines';
 import { applyPricePanePalette, createPricePane } from './price-pane';
-import { RBasis, levelsWithBasis, rAt, rBasis } from './r-basis';
-import { rulerGeometry } from './r-ruler';
+import { RBasis, levelsWithBasis, planStripText, rAt, rBasis } from './r-basis';
+import { RRuler, rulerGeometry } from './r-ruler';
 import { StrategyOverlay } from './strategy-overlay';
+import { TouchCrosshair } from './touch-crosshair';
 import { ThemeService } from '../theme.service';
 
 /**
@@ -130,7 +136,19 @@ export function markSpecs(
 @Component({
   selector: 'sb-trade-chart',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<div #host class="host"></div>`,
+  imports: [ChartInfoStrip, ChartCard, RRuler],
+  template: `
+    @if (showStrip()) { <sb-chart-info-strip [fields]="crosshair()" [planStrip]="planStrip()" /> }
+    <div class="plot">
+      <div #host class="host"></div>
+      @if (showCard()) {
+        @if (crosshair(); as f) {
+          <sb-chart-card [fields]="f" [x]="card().x" [y]="card().y" [side]="card().side" />
+        }
+      }
+    </div>
+    @if (ruler(); as g) { <sb-r-ruler [geometry]="g" /> }
+  `,
   styleUrl: './trade-chart.component.scss',
 })
 export class TradeChart {
@@ -205,6 +223,25 @@ export class TradeChart {
     return b && levels && row ? rulerGeometry(b, levels, dotR(row, b)) : null;
   });
 
+  private readonly viewport = inject(ViewportService);
+  private touch: TouchCrosshair | null = null;
+
+  /** D5: on a phone the R labels, marker and box text leave the plot. */
+  protected readonly rOnPlot = computed(() => !this.viewport.isPhone());
+  /** The plan with R; on a phone also the text the plot leaves out. */
+  protected readonly planStrip = computed(() => {
+    const levels = this.planLevels();
+    const plan = levels ? planStripText(levels, this.basis()) : null;
+    const extras = this.rOnPlot() ? [] : [...this.markers().map((m) => m.text), ...this.boxes().map((b) => b.label)];
+    return [plan, ...extras].filter((s): s is string => !!s).join(' · ') || null;
+  });
+  protected readonly crosshair = signal<CrosshairFields | null>(null);
+  protected readonly card = signal<{ x: number; y: number; side: 'left' | 'right' }>({ x: 0, y: 0, side: 'right' });
+  protected readonly showStrip = computed(
+    () => this.compact() || !this.viewport.finePointer() || this.viewport.isPhone());
+  protected readonly showCard = computed(
+    () => !this.compact() && this.viewport.finePointer() && !this.viewport.isPhone());
+
   /** What this payload can draw, hidden or not: the toolbar's toggles (V255-11). */
   readonly availableLayers = computed<ChartLayer[]>(() => {
     const data = this.data();
@@ -274,6 +311,7 @@ export class TradeChart {
       this.basis();
       this.markers();
       this.boxes();
+      this.rOnPlot();
       const visible = this.visible();
       untracked(() => this.paintTrade(visible));
     });
@@ -288,6 +326,8 @@ export class TradeChart {
 
     destroyRef.onDestroy(() => {
       this.marks = [];
+      this.touch?.destroy();
+      this.touch = null;
       this.chart?.remove();
       this.chart = null;
       this.candles = null;
@@ -330,7 +370,18 @@ export class TradeChart {
     this.legend = new LegendPrimitive(palette, []);
     this.candles.attachPrimitive(this.legend);
 
-    chart.subscribeCrosshairMove((param) => this.updateCrosshairLegend(param));
+    chart.subscribeCrosshairMove((param) => this.onCrosshair(param));
+
+    // §1.4: on touch, a horizontal drag moves the crosshair and a vertical
+    // one scrolls the page (host `touch-action: pan-y`); pinch still zooms.
+    if (!this.viewport.finePointer()) {
+      chart.applyOptions({ handleScroll: { horzTouchDrag: false, vertTouchDrag: false } });
+      this.touch = new TouchCrosshair(element, {
+        show: (x) => this.crosshairAtX(x),
+        move: (x) => this.crosshairAtX(x),
+        clear: () => this.clearCrosshair(),
+      });
+    }
   }
 
   private render(data: ChartResponse | null, visible: Record<ChartLayer, boolean>): void {
@@ -352,6 +403,7 @@ export class TradeChart {
       this.legend?.setLines([]);
       this.levels = null;
       this.clearMarks();
+      this.crosshair.set(null);
       return;
     }
 
@@ -450,6 +502,7 @@ export class TradeChart {
       first.t as UTCTimestamp,
       last.t as UTCTimestamp,
       this.basis(),
+      this.rOnPlot(),
     );
   }
 
@@ -468,7 +521,7 @@ export class TradeChart {
     if (!candles) return;
     const boxes = this.boxes();
     this.extraPrices = excursionPrices(boxes);
-    const specs = markSpecs(this.markers(), boxes, true, chartPalette());
+    const specs = markSpecs(this.markers(), boxes, this.rOnPlot(), chartPalette());
     this.marks = [...boxes.map((b) => new BoxPrimitive(b.spec)), ...specs.map((s) => new MarkerPrimitive(s))];
     for (const mark of this.marks) candles.attachPrimitive(mark);
   }
@@ -477,6 +530,47 @@ export class TradeChart {
     for (const mark of this.marks) this.candles?.detachPrimitive(mark);
     this.marks = [];
     this.extraPrices = [];
+  }
+
+  private barAt(time: Time | null | undefined): ChartBar | null {
+    if (time === null || time === undefined) return null;
+    return this.data()?.ohlcv.find((bar) => bar.t === time) ?? null;
+  }
+
+  private fieldsAt(bar: ChartBar): CrosshairFields {
+    return crosshairFields(bar, this.trade(), this.basis(), this.planLevels());
+  }
+
+  /** The legend readout plus the card/strip fields for the bar under the crosshair. */
+  private onCrosshair(param: MouseEventParams<Time>): void {
+    this.updateCrosshairLegend(param);
+    const bar = this.barAt(param.time);
+    this.crosshair.set(bar ? this.fieldsAt(bar) : null);
+    if (!bar || !param.point) return;
+    this.placeCard(param.point.x, param.point.y);
+  }
+
+  /** A flipped card hangs left of its anchor, so on a narrow plot the anchor
+   *  is held far enough right that the card does not leave the left edge. */
+  private placeCard(x: number, y: number): void {
+    const side = cardSide(x, this.host().nativeElement.clientWidth, CARD_WIDTH_PX);
+    const anchor = side === 'left' ? Math.max(x, CARD_GAP_PX + CARD_WIDTH_PX) : x;
+    this.card.set({ x: anchor, y, side });
+  }
+
+  /** Touch: the gesture says where; the fields are read here, not from the event. */
+  private crosshairAtX(x: number): void {
+    const chart = this.chart;
+    const candles = this.candles;
+    const bar = this.barAt(chart?.timeScale().coordinateToTime(x));
+    if (!chart || !candles || !bar) return;
+    chart.setCrosshairPosition(bar.c, bar.t as UTCTimestamp, candles);
+    this.crosshair.set(this.fieldsAt(bar));
+  }
+
+  private clearCrosshair(): void {
+    this.chart?.clearCrosshairPosition();
+    this.crosshair.set(null);
   }
 
   /** TradingView's own behaviour: the legend's base lines (notes and drawn

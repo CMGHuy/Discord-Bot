@@ -8,8 +8,10 @@ import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { Viewport, ViewportService } from '../breakpoints';
 import { viewportStub } from '../testing/viewport-stub';
 import { THEME_STORAGE, ThemeService } from '../theme.service';
+import { CARD_WIDTH_PX } from './chart-info';
 import { CHART_PREFS_STORE, ChartPrefs } from './chart-prefs';
 import { chartPalette } from './chart-theme';
+import { CARD_GAP_PX } from './crosshair-info';
 import { applyPricePanePalette, pricePaneReferences } from './price-pane';
 import { BoxPrimitive } from './primitives/box-primitive';
 import { MarkerPrimitive } from './primitives/marker-primitive';
@@ -306,6 +308,82 @@ describe('TradeChart speaks R (v255 §1)', () => {
     TestBed.inject(ChartPrefs).toggle('rsi');
     expect(cmp['availableLayers']()).toEqual(['plan', 'rsi']);
     expect(cmp['activeLayers']()).not.toContain('rsi');
+  });
+
+  it('writes the plan with R into the strip, the break-even stop as its own entry', () => {
+    const { cmp } = mount('lg', true);
+    expect(cmp['rOnPlot']()).toBe(true);
+    expect(cmp['planStrip']()).toContain('SL 96.00 −1R');
+    expect(cmp['planStrip']()).toContain('BE 100.00 0R');
+    expect(cmp['planStrip']()).not.toContain('EXIT');
+  });
+
+  it('moves plan R, marker text and box labels off the plot into the strip on a phone (D5)', () => {
+    const { fixture, cmp } = mount('xs', false);
+    expect(cmp['rOnPlot']()).toBe(false);
+    const strip = cmp['planStrip']() as string;
+    expect(strip).toContain('SL 96.00 −1R');
+    expect(strip).toContain('EXIT');
+    expect(strip).toContain('MFE +2.5R');
+    expect([cmp['showStrip'](), cmp['showCard']()]).toEqual([true, false]);
+    expect((fixture.nativeElement as HTMLElement).querySelector('sb-chart-info-strip .plan')?.textContent).toContain('MFE +2.5R');
+  });
+
+  it('keeps the strip for a mouse on a phone-width window, and drops the card there', () => {
+    const { cmp } = mount('xs', true);
+    expect([cmp['showStrip'](), cmp['showCard']()]).toEqual([true, false]);
+  });
+
+  /** Mounts a desktop chart whose plot is `width` px wide (jsdom lays nothing
+   *  out) and returns a way to move the library's crosshair over it. */
+  function desktopCrosshair(width: number) {
+    const { fixture, cmp } = mount('lg', true);
+    const el = fixture.nativeElement as HTMLElement;
+    Object.defineProperty(el.querySelector('.host'), 'clientWidth', { value: width, configurable: true });
+    const move = (p: unknown) => (cmp['onCrosshair'] as unknown as (p: unknown) => void).call(fixture.componentInstance, p);
+    return { fixture, cmp, el, move };
+  }
+
+  it('reads the bar under the desktop crosshair into the card and clears it off the bars', () => {
+    const { fixture, cmp, el, move } = desktopCrosshair(800);
+    move({ time: day(9), point: { x: 50, y: 20 }, seriesData: new Map() });
+    fixture.detectChanges();
+    const f = cmp['crosshair']();
+    expect(f.rFromEntry).toBeCloseTo(0.9, 6);
+    expect([f.holdDay, f.holdTotal]).toEqual([7, 8]);
+    expect([cmp['card']().x, cmp['card']().y]).toEqual([50, 20]);
+    expect(el.querySelector('.plot sb-chart-card')).not.toBeNull();
+    expect(el.querySelector('sb-chart-info-strip')).toBeNull();
+    move({ time: undefined, point: undefined, seriesData: new Map() });
+    expect(cmp['crosshair']()).toBeNull();
+  });
+
+  it('keeps a flipped card inside a plot too narrow for either side', () => {
+    const { cmp, move } = desktopCrosshair(500);
+    move({ time: day(9), point: { x: 250, y: 20 }, seriesData: new Map() });
+    expect(cmp['card']()).toEqual({ x: CARD_GAP_PX + CARD_WIDTH_PX, y: 20, side: 'left' });
+    move({ time: day(9), point: { x: 400, y: 20 }, seriesData: new Map() });
+    expect(cmp['card']()).toEqual({ x: 400, y: 20, side: 'left' });
+  });
+
+  it('renders the ruler under the plot and the strip above it on touch', () => {
+    const { fixture } = mount('md', false);
+    const el = fixture.nativeElement as HTMLElement;
+    const order = [...el.children].map((c) => c.tagName.toLowerCase() === 'div' ? c.className : c.tagName.toLowerCase());
+    expect(order).toEqual(['sb-chart-info-strip', 'plot', 'sb-r-ruler']);
+  });
+
+  it('hands the crosshair to the long-press gesture on a coarse pointer only', () => {
+    expect(mount('md', false).cmp['touch']).not.toBeNull();
+    TestBed.resetTestingModule();
+    expect(mount('lg', true).cmp['touch']).toBeNull();
+  });
+
+  it('clears a pinned touch crosshair', () => {
+    const { fixture, cmp } = mount('md', false);
+    (cmp['crosshair'] as unknown as { set(v: unknown): void }).set({ date: 'x' });
+    (cmp['clearCrosshair'] as unknown as () => void).call(fixture.componentInstance);
+    expect(cmp['crosshair']()).toBeNull();
   });
 });
 
