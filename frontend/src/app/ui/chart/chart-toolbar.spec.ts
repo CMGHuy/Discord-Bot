@@ -64,6 +64,17 @@ describe('sb-chart-toolbar (v255 §4)', () => {
     expect(el.querySelector('[role="menu"]')).toBeNull();
   });
 
+  it('closes the Layers menu on Escape pressed on the Layers button itself', () => {
+    const { fixture, el } = mount('xs', FULL);
+    const layersButton = el.querySelector<HTMLButtonElement>('.layers-menu > button')!;
+    layersButton.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[role="menu"]')).not.toBeNull();
+    layersButton.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(el.querySelector('[role="menu"]')).toBeNull();
+  });
+
   it('is a fullscreen-only bar with no layers and no ranges, and emits fullscreen', () => {
     const { fixture, el } = mount('lg', {});
     expect(el.querySelectorAll('button')).toHaveLength(1);

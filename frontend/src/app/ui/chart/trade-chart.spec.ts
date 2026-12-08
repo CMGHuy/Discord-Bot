@@ -415,7 +415,17 @@ describe('TradeChart speaks R (v255 §1)', () => {
     fixture.detectChanges();
     expect(cmp['shownBoxes']()).toEqual([]);
     expect(marks()).toBe(2);
+    expect(cmp['availableLayers']()).toContain('mfeMae');
     expect(TestBed.inject(ChartPrefs).visibleFor('ticker')()['mfeMae']).toBe(true);
+  });
+
+  it('drops the MFE box label from the phone strip only while the trade chart hides MFE/MAE', () => {
+    const { fixture, cmp } = mount('xs', false);
+    expect(cmp['planStrip']() as string).toContain('MFE');
+    TestBed.inject(ChartPrefs).toggleFor('trade', 'mfeMae');
+    fixture.detectChanges();
+    expect(cmp['planStrip']() as string).not.toContain('MFE');
+    expect(cmp['availableLayers']()).toContain('mfeMae');
   });
 
   it('keeps the boxes in compact whatever the compact key stores', () => {
