@@ -10,6 +10,7 @@ import {
 import { ChartLevels } from '../../api/models';
 import { ChartPalette } from './chart-theme';
 import { BoxPrimitive, BoxSpec } from './primitives/box-primitive';
+import { RBasis, rAt, rLabel, workingStopTag } from './r-basis';
 
 /**
  * The plan on the price pane (SR36): five levels as price lines, and the risk
@@ -45,16 +46,30 @@ export type PlanLineSpec = CreatePriceLineOptions;
  * `--neg`: it is a stop that MOVES, and painting it the same red as the hard
  * stop would make a floor that trails up look like the line that ends the
  * trade.
+ *
+ * v255 §1.1: with a basis, each tag carries its R from the ORIGINAL stop
+ * (`Entry 0R`, `Stop −1R`, `Target 1 +2R`) and a moved working stop is named
+ * for what it is (`BE 0R`, `TS +0.5R`), never relabelled −1R. `rOnPlot`
+ * false is the phone (D5): the price tags stay, the R moves to the strip.
  */
-export function planLineSpecs(levels: ChartLevels, palette: ChartPalette): PlanLineSpec[] {
+export function planLineSpecs(
+  levels: ChartLevels,
+  palette: ChartPalette,
+  basis: RBasis | null = null,
+  rOnPlot = true,
+): PlanLineSpec[] {
+  const withR = (title: string, price: number | null): string =>
+    basis && rOnPlot && price !== null && Number.isFinite(price) ? `${title} ${rLabel(rAt(price, basis))}` : title;
+  const ws = basis ? workingStopTag(levels.working_stop, basis) : null;
+  const wsTitle = ws === null ? 'Working stop' : rOnPlot ? ws.text : ws.kind;
   const definitions: [number | null, string, string, LineStyle][] = [
-    [levels.entry, 'Entry', palette.accent, LineStyle.Solid],
-    [levels.stop, 'Stop', palette.down, LineStyle.Dashed],
-    [levels.target1, 'Target 1', palette.up, LineStyle.Dashed],
-    [levels.target2, 'Target 2', palette.up, LineStyle.Dashed],
+    [levels.entry, withR('Entry', levels.entry), palette.accent, LineStyle.Solid],
+    [levels.stop, withR('Stop', levels.stop), palette.down, LineStyle.Dashed],
+    [levels.target1, withR('Target 1', levels.target1), palette.up, LineStyle.Dashed],
+    [levels.target2, withR('Target 2', levels.target2), palette.up, LineStyle.Dashed],
     // Dotted, because it is the one level that is provisional: it moves on
     // every breakeven and trail step while the position is open.
-    [levels.working_stop, 'Working stop', palette.warn, LineStyle.Dotted],
+    [levels.working_stop, wsTitle, palette.warn, LineStyle.Dotted],
   ];
 
   return definitions
@@ -148,13 +163,20 @@ export class PlanLines {
 
   constructor(private readonly series: ISeriesApi<SeriesType>) {}
 
-  render(levels: ChartLevels | null, palette: ChartPalette, from: Time, to: Time): void {
+  render(
+    levels: ChartLevels | null,
+    palette: ChartPalette,
+    from: Time,
+    to: Time,
+    basis: RBasis | null = null,
+    rOnPlot = true,
+  ): void {
     this.detach();
     // `null` is a chart with no plan at all -- a watchlist ticker rather than
     // a position. Distinct from a plan whose individual levels are null,
     // which `planLineSpecs` already drops one by one.
     if (!levels) return;
-    for (const spec of planLineSpecs(levels, palette)) {
+    for (const spec of planLineSpecs(levels, palette, basis, rOnPlot)) {
       this.lines.push(this.series.createPriceLine(spec));
     }
     for (const spec of planBands(levels, palette, from, to)) {
