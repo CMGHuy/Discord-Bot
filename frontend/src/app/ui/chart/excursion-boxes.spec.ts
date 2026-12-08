@@ -20,7 +20,7 @@ describe('excursionBoxes (v255 §1.3)', () => {
     const [mfe, mae] = excursionBoxes(row(), journal(), PALETTE, BARS);
     expect(mfe).toEqual({ kind: 'mfe', label: 'MFE +1.4R', estimate: false, spec: {
       time1: T0 + 86_400, time2: T0 + 6 * 86_400, price1: 100, price2: 105.6,
-      fill: 'rgba(0, 0, 0, 0)', border: 'up', dash: [4, 3] } });
+      fill: 'transparent', border: 'up', dash: [4, 3] } });
     expect(mae.label).toBe('MAE −0.3R');
     expect(mae.spec).toMatchObject({ price1: 100, price2: 98.8, border: 'down' });
   });

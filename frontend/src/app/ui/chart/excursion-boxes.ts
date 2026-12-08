@@ -20,7 +20,7 @@ export interface ExcursionBox {
 }
 
 const DASH: readonly number[] = [4, 3];
-const CLEAR = 'rgba(0, 0, 0, 0)';
+const CLEAR = 'transparent';
 
 const finite = (x: number | null | undefined): x is number => typeof x === 'number' && Number.isFinite(x);
 
