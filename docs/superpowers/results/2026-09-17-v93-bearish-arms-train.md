@@ -23,3 +23,35 @@ Clear Stage 1 only with WR >= 50%, ExpR > 0, decided N >= 30, scratch+timeout sh
 All seven decisions are `fail`. No direction mask changes and no registry re-emissions are authorized. MACD and Volume Profile are recorded but not enabled: their existing VALIDATED population must not be diluted by an unvalidated bearish arm.
 
 The machine-readable evidence is retained locally as `data/v93_arms_<strategy>.json`; each file includes both Stage 1 arms, anchored-fold statistics, and every Stage 2 candidate.
+
+## Retired test witnesses (v268)
+
+Recorded 2026-12-08 by v268 (V268-15) before the tests below were retired or moved; asserted values quoted verbatim.
+
+### `tests/market/test_entry_filters_gates_v93.py::test_horizons_by_direction_overrides_only_that_direction`
+
+- Stamp: v93 -> closed pre-registration table
+- Classified: live guard, moved to `tests/market/test_entry_filters.py::test_horizons_by_direction_overrides_only_that_direction`
+- Asserted:
+  - `assert not bull.any() and bear.all()`
+  - `assert bull.all() and bear.all()`
+  - `assert not bull.any() and not bear.any()`
+
+### `tests/market/test_entry_filters_gates_v93.py::test_direction_mask_and_gate_override_restore`
+
+- Stamp: v93 -> closed pre-registration table
+- Classified: live guard, moved to `tests/market/test_entry_filters.py::test_direction_mask_and_gate_override_restore`
+- Asserted:
+  - `assert bull.all() and not bear.any()`
+  - `assert STRATEGY_GATES["Fake"] == {"directions": ("bullish",)}`
+  - `assert STRATEGY_GATES["Fake"] == {"directions": ("bullish",)}`
+  - `assert STRATEGY_GATES["Fake"] == {"directions": ("bullish", "bearish")}`
+  - `assert "Fake" not in STRATEGY_GATES`
+
+### `tests/market/test_entry_filters_gates_v93.py::test_gate_override_restores_after_exception`
+
+- Stamp: v93 -> closed pre-registration table
+- Classified: live guard, moved to `tests/market/test_entry_filters.py::test_gate_override_restores_after_exception`
+- Asserted:
+  - `with pytest.raises(RuntimeError):`
+  - `assert STRATEGY_GATES["Fake"] == {"directions": ("bullish",)}`
