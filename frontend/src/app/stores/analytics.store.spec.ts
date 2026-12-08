@@ -964,6 +964,14 @@ describe('AnalyticsStore', () => {
     backend.expectNone('/api/v1/jobs/tune/defaults');
   });
 
+  it('requests both R views when the route resolver opens the Overview (v255)', () => {
+    tick();
+    respondOverview();
+    store.resolveTab('overview').subscribe();
+    backend.expectOne((req) => req.url === '/api/v1/analytics/r-histogram').flush(R_HISTOGRAM);
+    backend.expectOne((req) => req.url === '/api/v1/analytics/daily-r').flush(DAILY_R);
+  });
+
   it("loads the tune defaults when the route resolver opens the Tuning tab", () => {
     tick();
     respondOverview();
