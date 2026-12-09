@@ -6,26 +6,11 @@
   gap: var(--section-gap);
 }
 
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-}
-
-/* One column; the grid reads the tab body's width, not the viewport. */
+/* Cards flow by the tab body's width, not the viewport: as many as fit at 16rem. */
 .cards {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
   gap: var(--section-gap);
-}
-
-@container events (min-width: 640px) {
-  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-@container events (min-width: 880px) {
-  .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 .wrap {

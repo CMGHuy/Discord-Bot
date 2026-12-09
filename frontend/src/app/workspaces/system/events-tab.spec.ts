@@ -292,11 +292,10 @@ describe('EventsTab top errors (v261)', () => {
 describe('EventsTab grid follows the tab body (v261)', () => {
   const CSS = componentCss('app/workspaces/system/events-tab.ts');
 
-  it('is a size container and steps 1 → 2 → 4 columns on its own width', () => {
+  it('is a size container whose cards flow with auto-fit, one column when narrow', () => {
     expect(CSS).toMatch(/:host \{[^}]*container-type: inline-size/);
-    expect(CSS).toMatch(/@container events \(min-width: 640px\) \{\s*\.cards \{[^}]*repeat\(2, minmax\(0, 1fr\)\)/);
-    expect(CSS).toMatch(/@container events \(min-width: 880px\) \{\s*\.cards \{[^}]*repeat\(4, minmax\(0, 1fr\)\)/);
-    expect(CSS).toMatch(/\.cards \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+    expect(CSS).toMatch(/\.cards \{[^}]*repeat\(auto-fit, minmax\(min\(100%, 16rem\), 1fr\)\)/);
+    expect(CSS).not.toMatch(/repeat\(\d/);
   });
 
   it('never keys the grid on the viewport', () => {

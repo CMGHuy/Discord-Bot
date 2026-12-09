@@ -10,7 +10,7 @@ import { DataTable } from '../../ui/data-table/data-table';
 import { ColumnDef, EmptyState, RowContext } from '../../ui/data-table/data-table.types';
 import { ViewportService } from '../../ui/breakpoints';
 import { dateTime, num, share } from '../../ui/format';
-import { Panel } from '../../ui/layout';
+import { ControlRow, Panel } from '../../ui/layout';
 import { PanelError } from '../../ui/panel-error';
 import { SegmentOption, Segmented } from '../../ui/segmented';
 
@@ -74,18 +74,18 @@ export function figure(value: number | null, unit: string, decimals: number): st
 @Component({
   selector: 'sb-events-tab',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, Panel, PanelError, Segmented, Button, DataTable],
+  imports: [NgTemplateOutlet, ControlRow, Panel, PanelError, Segmented, Button, DataTable],
   host: { '[class.phone]': 'phone()' },
   styleUrl: './events-tab.component.scss',
   template: `
     <ng-template #fig let-v>
       @if (v !== null) { <span class="num">{{ v }}</span> } @else { <span class="na muted">n/a</span> }
     </ng-template>
-    <div class="controls">
+    <sb-control-row>
       <sb-segmented semantics="radiogroup" label="Event range" [options]="rangeOptions"
         [value]="'' + range()" (valueChange)="pick($event)" />
       <button sb-button type="button" data-action="refresh" [disabled]="loading()" (click)="reload()">Refresh</button>
-    </div>
+    </sb-control-row>
     <ng-template #typeCell let-r><span class="cell-label">Type</span><span class="wrap">{{ r.exc_type }}</span></ng-template>
     <ng-template #countCell let-r><span class="cell-label">Count</span><span class="wrap">{{ count(r.count) }}</span></ng-template>
     <ng-template #loggerCell let-r><span class="cell-label">Logger</span><span class="wrap">{{ r.logger }}</span></ng-template>
