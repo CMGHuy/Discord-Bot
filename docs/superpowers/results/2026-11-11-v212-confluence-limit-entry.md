@@ -165,3 +165,27 @@ Fixtures the asserts rely on (tests/scanning/test_v212_limit_rejects.py): `engin
 - Classified: measured-answer (parametrised over `LIMIT_DROP_REASONS`; those reasons are emitted only with the knob on; the `plan rejected (` line itself stays asserted by `tests/scanning/test_attach_atr_band.py` and `tests/scanning/test_horizon_scenarios_atr_band.py`)
 - Asserted:
   - `assert re.search(r"plan rejected \(([a-z_]+)[,)]", caplog.text).group(1) == reason`
+
+Recorded 2026-12-09 (planning batch):
+
+### `tests/planning/test_v212_plan_golden.py::test_knob_on_leaves_out_of_scope_scenarios_identical`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert reference == _golden(reference, MARKET_GOLDEN if ranged else GOLDEN)`
+  - `assert captured[name] == reference[name], name`
+  - `assert captured[name] != reference[name], name`
+
+
+### `tests/planning/test_v212_plan_golden.py::test_knob_on_turns_in_scope_scenarios_into_limits_or_drops`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert ref.entry_type == "market" and arm is not None`
+  - `assert (arm.entry_type, arm.limit_entry_f, arm.expiry_bars) == ("limit", 2 / 3, 3)`
+  - `assert (arm.tp1, arm.tp2, arm.limit_cancel_level) == (ref.tp1, ref.tp2, ref.tp1)`
+  - `assert arm.acceptance_level == ref.acceptance_level == SCENARIOS[name][2]`
+  - `assert arm.status == "PENDING" and arm.entry_price is None`
+

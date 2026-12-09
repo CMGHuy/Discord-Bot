@@ -53,3 +53,15 @@ Stage −1 pilot (never gating): 53 signals, decided win rate 8.3% (n = 12), add
 ## What this licenses and what it closes
 
 Turtle Soup is closed under this shape. It never re-enters the funnel with a retuned `channel`, `min_age`, stop buffer, R:R band or hold cap. Arm A (the screened 1.5/3 ATR shape) stays closed without a run. The screen pass stays in the ledger as measured. A different shape is a new idea and needs its own screen and spec. The masked code stays on `main`, inert (`STRATEGY_GATES` directions `()`, knob default `off`).
+
+## Retired test witnesses (v268)
+
+Recorded 2026-12-09 by v268 (V268-15) before the tests below were retired or moved; asserted values quoted verbatim.
+
+### `tests/planning/test_market_next_open.py::test_turtle_soup_keeps_the_v180_path_even_with_the_marker`
+
+- Stamp: v180 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert simulate_exit(df, SIGNAL, plan, scale_out=True, max_holding_days=10) == expected`
+
