@@ -242,3 +242,12 @@ Recorded 2026-12-09 by v268 (V268-15) before the tests below were retired or mov
   - `assert "stop_moved_by" not in d`
   - `assert plan_from_dict(d).stop_moved_by is None`
 
+Recorded 2026-12-09 (planning batch):
+
+### `tests/db/test_plans_repository.py::test_v191_stop_moved_by_rides_in_the_doc`
+
+- Stamp: v191 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert diff_records(record, repo.get("P1", conn=db_conn)) == []`
+

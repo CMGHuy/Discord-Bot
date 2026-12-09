@@ -288,3 +288,169 @@ Live rows left out by the study (`load_live_rows` warning in the verdict-run log
 
 Closes "raise the confidence floor" as a measured no; any bucket candidate stands on its own and needs its own Stage -2 screen.
 Any bucket that looks bad (a regime, an RS quintile, an earnings bucket, a factor with a negative delta) is a screen candidate, never a filter.
+
+## Retired test witnesses (v268)
+
+Recorded 2026-12-09 by v268 (V268-15) before the tests below were retired or moved; asserted values quoted verbatim.
+
+### `tests/analytics/test_stop_width_rows.py::test_the_train_loader_skips_untriggered_rows_like_the_v146_loader`
+
+- Stamp: v146 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert len(ea.load_stop_width_train_rows(path, source=StubSource([]))) == 1`
+
+
+### `tests/analytics/test_stop_width_rows.py::test_the_v146_row_contracts_are_unchanged`
+
+- Stamp: v146 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert tuple(ea.live_row(_trade())) == ea.ROW_KEYS`
+  - `assert "stop_atr" not in ea.ROW_KEYS and "strategy" not in ea.ROW_KEYS`
+  - `assert ea.STOP_WIDTH_KEYS == ("stop_atr", "atr_pct", "stop_clamped")`
+  - `assert ea.STOP_WIDTH_LIVE_KEYS == ("opened_at", "closed_at", "strategy")`
+
+
+### `tests/analytics/test_gate_counterfactual_stats.py::test_two_sided_p_is_v146s_plus_one_corrected_formula`
+
+- Stamp: v146 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert gcr.two_sided_bootstrap_p(draws) == pytest.approx(expected)`
+
+Recorded 2026-12-09 (planning batch):
+
+### `tests/db/test_v146_confidence_points_migration.py::test_a_bool_or_other_non_int_value_stays_unparsed`
+
+- Stamp: v146 -> closed pre-registration table
+- Classified: move, live guard
+- Asserted:
+  - `assert (points, unevaluated, unparsed) == ({}, [], ["Odd value"])`
+
+
+### `tests/db/test_v146_confidence_points_migration.py::test_an_unparseable_line_is_reported_not_fatal`
+
+- Stamp: v146 -> closed pre-registration table
+- Classified: move, live guard
+- Asserted:
+  - `assert points == {"ADX trend strength": 15}`
+  - `assert unevaluated == []`
+  - `assert unparsed == ["Mystery factor", "Odd value"]`
+
+
+### `tests/db/test_v146_confidence_points_migration.py::test_backfill_counts_parsed_skipped_and_unparsed_per_key`
+
+- Stamp: v146 -> closed pre-registration table
+- Classified: move, live guard
+- Asserted:
+  - `assert counts["ADX trend strength"]["parsed"] == 1`
+  - `assert counts["Quality score"]["skipped"] == 1`
+  - `assert counts["Mystery factor"]["unparsed"] == 1`
+  - `assert _row(trades_conn, "T1")["confidence_points"] == {"ADX trend strength": 15}`
+
+
+### `tests/db/test_v146_confidence_points_migration.py::test_backfill_leaves_rows_without_a_breakdown_or_already_stamped`
+
+- Stamp: v146 -> closed pre-registration table
+- Classified: move, live guard
+- Asserted:
+  - `assert stamped == 0`
+  - `assert "confidence_points" not in _row(trades_conn, "T-null")`
+  - `assert "confidence_points" not in _row(trades_conn, "T-strategy")`
+  - `assert _row(trades_conn, "T-new")["confidence_points"] == {"sentinel": 1}`
+
+
+### `tests/db/test_v146_confidence_points_migration.py::test_backfill_writes_both_fields_from_the_breakdown`
+
+- Stamp: v146 -> closed pre-registration table
+- Classified: move, live guard
+- Asserted:
+  - `assert stamped == 1`
+  - `assert row["confidence_points"] == result.points`
+  - `assert sorted(row["confidence_unevaluated"]) == sorted(result.unevaluated)`
+
+
+### `tests/db/test_v146_confidence_points_migration.py::test_non_factor_keys_are_skipped_not_unparsed`
+
+- Stamp: v146 -> closed pre-registration table
+- Classified: move, live guard
+- Asserted:
+  - `assert MIG.parse_breakdown(breakdown) == ({}, [], [])`
+
+
+### `tests/db/test_v146_confidence_points_migration.py::test_parser_reads_the_unified_tight_stop_line`
+
+- Stamp: v146 -> closed pre-registration table
+- Classified: move, live guard
+- Asserted:
+  - `assert points == {result.name: result.points}`
+  - `assert unparsed == []`
+
+
+### `tests/db/test_v146_confidence_points_migration.py::test_parser_reproduces_the_legacy_scorer`
+
+- Stamp: v146 -> closed pre-registration table
+- Classified: move, live guard
+- Asserted:
+  - `assert points == result.points`
+  - `assert unevaluated == result.unevaluated`
+  - `assert unparsed == []`
+
+
+### `tests/db/test_v146_confidence_points_migration.py::test_parser_reproduces_the_unified_scorer`
+
+- Stamp: v146 -> closed pre-registration table
+- Classified: move, live guard
+- Asserted:
+  - `assert (points, unevaluated, unparsed) == (result.points, result.unevaluated, [])`
+  - `assert "Confirming methods" not in points`
+
+
+### `tests/db/test_v146_confidence_points_migration.py::test_revision_chains_after_v147_and_leaves_one_head`
+
+- Stamp: v146 -> closed pre-registration table
+- Classified: move, live guard
+- Asserted:
+  - `assert MIG.down_revision == "v147_001"`
+  - `assert len(heads) == 1`
+  - `assert "v146_001" in {r.revision for r in script.iterate_revisions(heads[0], "base")}`
+
+
+### `tests/db/test_v146_confidence_points_migration.py::test_revision_sits_on_an_existing_revision_and_runs_up_and_down`
+
+- Stamp: v146 -> closed pre-registration table
+- Classified: move, live guard
+- Asserted:
+  - `assert MIG.revision == "v146_001"`
+  - `assert script.get_revision(MIG.down_revision) is not None`
+
+
+### `tests/db/test_v146_confidence_points_migration.py::test_the_retired_htf_penalty_int_value_is_its_own_points`
+
+- Stamp: v146 -> closed pre-registration table
+- Classified: move, live guard
+- Asserted:
+  - `assert points == {"ADX trend strength": 15, "htf_counter_trend_penalty": -10, "zero_penalty": 0}`
+  - `assert unevaluated == []`
+  - `assert unparsed == []`
+
+
+### `tests/db/test_v146_confidence_points_migration.py::test_upgrade_logs_counts_and_downgrade_drops_both_fields`
+
+- Stamp: v146 -> closed pre-registration table
+- Classified: move, live guard
+- Asserted:
+  - `assert "confidence_points" not in row`
+  - `assert "confidence_unevaluated" not in row`
+  - `assert "v146_001 Tight stop penalty: parsed=1 skipped=0 unparsed=0" in caplog.text`
+  - `assert "v146_001: stamped 1 trade row(s)" in caplog.text`
+  - `assert _row(trades_conn, "T1")["confidence_points"]["Tight stop penalty"] == -11`
+
+
+### `tests/tracking/test_log_trade_confidence_points.py::test_a_pre_v146_plan_record_loads_with_both_fields_none`
+
+- Stamp: v146 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert back.confidence_points is None and back.confidence_unevaluated is None`
