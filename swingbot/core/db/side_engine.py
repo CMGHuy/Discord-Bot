@@ -20,19 +20,28 @@ SQLAlchemy objects: callers only enter ``side_connection()`` and pass the
 """
 from __future__ import annotations
 
+import logging
 import multiprocessing
 import threading
 import time
 from contextlib import contextmanager
-from typing import Iterator
+from typing import Callable, Iterator
 
 import sqlalchemy as sa
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 
 from swingbot import config
+from swingbot.core.db import engine as _main_engine
 from swingbot.core.db.engine import DatabaseUnavailable
+from swingbot.core.infra.swallowed import swallowed
 
+log = logging.getLogger(__name__)
+
+MAIN_POOL_PER_PROCESS = _main_engine._POOL_SIZE + _main_engine._MAX_OVERFLOW
+_BUDGET_SHARE = 0.8
+_CONTAINER_ROLES = ("bot", "admin", "refresher")
+_ASSUMPTION = "assumes bot, admin and refresher read the same .env"
 _CONNECT_TIMEOUT_S = 2
 _DOWN_BACKOFF_S = 30.0
 
@@ -57,6 +66,33 @@ def pool_limits() -> tuple[int, int]:
     if multiprocessing.parent_process() is not None:
         return role_limits("worker")
     return role_limits(getattr(config, "PROCESS_ROLE", "local"))
+
+
+def connection_budget(scan_workers: int) -> int:
+    """Worst-case Postgres connections: three main engines, every container's side pool and
+    ``scan_workers + 1`` spawned workers' side pools."""
+    containers = sum(sum(role_limits(r)) for r in _CONTAINER_ROLES)
+    workers = (scan_workers + 1) * sum(role_limits("worker"))
+    return 3 * MAIN_POOL_PER_PROCESS + containers + workers
+
+
+def check_connection_budget(show_max_connections: Callable[[], int], *, scan_workers: int) -> bool:
+    """Log whether the budget fits in 80 % of ``max_connections``; True when it does not."""
+    budget = connection_budget(scan_workers)
+    try:
+        max_connections = int(show_max_connections())
+    except Exception as exc:
+        swallowed(log, "ops.side_engine_budget", exc,
+                  "Postgres connection budget not checked: %s", exc)
+        return False
+    if budget > _BUDGET_SHARE * max_connections:
+        log.warning("Postgres connection budget %d exceeds 80%% of max_connections %d "
+                    "(main engines + side pools for every role, %d scan workers; %s)",
+                    budget, max_connections, scan_workers, _ASSUMPTION)
+        return True
+    log.info("Postgres connection budget %d within 80%% of max_connections %d (%s)",
+             budget, max_connections, _ASSUMPTION)
+    return False
 
 
 def _url() -> str:
