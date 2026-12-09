@@ -17,7 +17,8 @@ from swingbot.core.infra.retry import with_retry
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.marketdata import spot_metals, yf_backoff, yf_safe
 from swingbot.core.marketdata.providers import router
-from swingbot.core.marketdata.providers.base import SOURCE_YF, is_alpaca_eligible
+from swingbot.core.marketdata.providers.base import (SOURCE_CACHE, SOURCE_STALE, SOURCE_YF,
+                                                         is_alpaca_eligible)
 from swingbot.core.marketdata.shared import counters, layer
 from swingbot.core.marketdata.shared.budget import BudgetDeferred
 from swingbot.core.marketdata.shared.kinds import (PROVIDER_ALPACA, PROVIDER_YF, Asker, DataKind, Entry,
@@ -238,6 +239,35 @@ def _refreshed_spot_quotes(spot: list, yf_cap: _YfCap) -> dict:
     return priced
 
 
+# v260 B2: {ticker: label} of the last get_current_price_batch in this thread
+_batch_labels = threading.local()
+
+
+def _reset_batch_labels() -> dict:
+    _batch_labels.sources = {}
+    return _batch_labels.sources
+
+
+def _note_labels(labels: dict) -> None:
+    current = getattr(_batch_labels, "sources", None)
+    if current is not None:
+        current.update(labels)
+
+
+def price_batch_sources() -> dict:
+    """Per-ticker labels of the last get_current_price_batch in this thread:
+    the router's tag for a quote this call fetched (or a spot metal), `cache`
+    for a layer answer it did not fetch or the count-mode short-circuit,
+    `stale` for the last-good fallback. {} after an off-mode call or in a
+    thread that never priced a batch."""
+    return dict(getattr(_batch_labels, "sources", {}))
+
+
+def _quote_sources(entries: dict) -> dict:
+    return {t: (router.last_source(t) or "none") if e.outcome == "fetched" else SOURCE_CACHE
+            for t, e in entries.items()}
+
+
 def _marked_quotes(tickers, *, asker, max_age_s=None) -> dict:
     """{ticker: (QuoteDetail, fresh)} -- get_quote_batch's read, keeping
     whether each value passes the fresh-only rule (`_usable`), so price
@@ -247,6 +277,7 @@ def _marked_quotes(tickers, *, asker, max_age_s=None) -> dict:
     spot, rest = spot_metals.split_spot(tickers)
     out = {t: (q, True) for t, q in
            (router.latest_quotes(spot, _yf_quote_details) if spot else {}).items()}
+    _note_labels({t: router.last_source(t) or "none" for t in out})
     if not rest:
         return out
     with router.asker_scope(asker):
@@ -254,6 +285,7 @@ def _marked_quotes(tickers, *, asker, max_age_s=None) -> dict:
                             lambda syms: router.latest_quotes(list(syms), _yf_quote_details),
                             asker=asker, provider=PROVIDER_ALPACA, max_age_s=max_age_s,
                             encode=QuoteDetail.to_doc, decode=QuoteDetail.from_doc)
+    _note_labels(_quote_sources(entries))
     window = max_age_s if max_age_s is not None else resolve_asker(asker).window_s(DataKind.QUOTE)
     out.update({t: (e.value, _usable(e, window, True))
                 for t, e in entries.items() if _usable(e, window, False)})
@@ -264,19 +296,23 @@ def get_current_price_batch(tickers: list, *, allow_stale: bool = True,
                             asker: Asker = Asker.SCAN) -> dict:
     """{ticker: price}. See _price_batch_legacy for the contract (unchanged).
     v171: MARKETDATA_LAYER off is that function exactly; count/on read
-    get_quote_batch at `asker`, fresh-only when allow_stale=False."""
+    get_quote_batch at `asker`, fresh-only when allow_stale=False.
+    v260: this call's per-ticker labels are read back with price_batch_sources()."""
     if config.MARKETDATA_LAYER == "off":
+        _reset_batch_labels()
         return _price_batch_legacy(tickers, allow_stale=allow_stale)
     return _price_batch_layer(tickers, allow_stale=allow_stale, asker=asker)
 
 
 def _price_batch_layer(tickers, *, allow_stale: bool, asker) -> dict:
+    labels = _reset_batch_labels()
     tickers = _normalise_tickers(tickers)
     if not tickers:
         return {}
     now = time.monotonic()
     current = _count_mode_display_hit(tickers, now, allow_stale)
     if current is not None:
+        labels.update(dict.fromkeys(current, SOURCE_CACHE))
         return current
     out, served_stale = _split_fresh_prices(_marked_quotes(tickers, asker=asker))
     # Only a fresh value is a new observation; a deferred / over-window one
@@ -287,7 +323,9 @@ def _price_batch_layer(tickers, *, allow_stale: bool, asker) -> dict:
         out.update(served_stale)
     missing = [t for t in tickers if t not in out]
     if missing and allow_stale:
-        out.update(_stale_batch_fallback(missing, now))
+        stale = _stale_batch_fallback(missing, now)
+        labels.update(dict.fromkeys(stale, SOURCE_STALE))
+        out.update(stale)
     return out
 
 

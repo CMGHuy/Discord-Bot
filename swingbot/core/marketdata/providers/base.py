@@ -18,6 +18,12 @@ SOURCE_FALLBACK = "yfinance-fallback"
 SOURCE_OLD_PRINT = "yfinance-old-print"
 SOURCE_SPOT = "spot"                 # v109: gold-api.com live spot quote
 SOURCE_SPOT_SCALED = "spot-scaled"   # v109: futures bars x live spot ratio
+#: v260 B2: a live price the shared layer served without fetching it in this
+#: call (hit, shared-wait, budget-deferred), and one answered by the in-process
+#: last-good fallback. Scan telemetry labels only -- never a router tag, so
+#: neither is in PRICE_SOURCES and neither enters a fallback / old-print rate.
+SOURCE_CACHE = "cache"
+SOURCE_STALE = "stale"
 
 #: v223: every tag the live-price router path writes to last_source for an
 #: Alpaca-eligible or plain-yfinance ticker. fetch's price buckets are built
