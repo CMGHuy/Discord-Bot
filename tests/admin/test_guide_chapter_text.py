@@ -455,15 +455,24 @@ def test_chapter_6_live_scan_numbers_are_placeholders():
 
 
 @pytest.mark.parametrize("slug, heading, phrases", [
+    pytest.param("trade-plan", "The stop never widens",
+                 ("tighter", "loosen", "glossary#gap-through-the-stop"),
+                 id="chapter_7_stop_never_widens_and_gaps_can_pass_it"),
+    pytest.param("sizing-risk", "Drawdown throttle and kill switch",
+                 ("does not apply it", "`!killswitch off`", "`!killswitch on`"),
+                 id="chapter_8_says_which_brake_acts_on_alerts"),
     pytest.param("gates", "Market regime", ("a score, not a gate", "first row of the switch table"),
                  id="chapter_6_regime_is_a_score_and_its_gate_reads_the_switch_table"),
     pytest.param("trade-plan", "Targets that pay for the risk",
                  ("no fallback", "has a TP2 only when"),
                  id="chapter_7_targets_have_no_fallback_and_tp2_is_optional"),
 ])
-def test_a_section_makes_both_claims(slug, heading, phrases):
-    """Merged (v268) from test_chapter_6_regime_is_a_score_and_its_gate_reads_the_switch_table
-    and test_chapter_7_targets_have_no_fallback_and_tp2_is_optional."""
+def test_a_section_names_its_phrases(slug, heading, phrases):
+    """Merged (v268) from test_a_section_names_its_three_phrases (itself merged from
+    test_chapter_7_stop_never_widens_and_gaps_can_pass_it and
+    test_chapter_8_says_which_brake_acts_on_alerts) and test_a_section_makes_both_claims
+    (itself merged from test_chapter_6_regime_is_a_score_and_its_gate_reads_the_switch_table
+    and test_chapter_7_targets_have_no_fallback_and_tp2_is_optional)."""
     section = _section(_chapter(slug).body, heading)
     for phrase in phrases:
         assert phrase in section
@@ -593,22 +602,6 @@ def test_chapter_7_how_a_plan_closes_says_the_marks_wait_until_opened_per_browse
     for phrase in ("until you open the plan", "FILLED", "TP1", "STOP", "GAP", "EXPIRED", "NEAR",
                    "this browser only", "Phones now animate too", "reduce-motion setting"):
         assert phrase in section, phrase
-
-
-@pytest.mark.parametrize("slug, heading, phrases", [
-    pytest.param("trade-plan", "The stop never widens",
-                 ("tighter", "loosen", "glossary#gap-through-the-stop"),
-                 id="chapter_7_stop_never_widens_and_gaps_can_pass_it"),
-    pytest.param("sizing-risk", "Drawdown throttle and kill switch",
-                 ("does not apply it", "`!killswitch off`", "`!killswitch on`"),
-                 id="chapter_8_says_which_brake_acts_on_alerts"),
-])
-def test_a_section_names_its_three_phrases(slug, heading, phrases):
-    """Merged (v268) from test_chapter_7_stop_never_widens_and_gaps_can_pass_it and
-    test_chapter_8_says_which_brake_acts_on_alerts."""
-    section = _section(_chapter(slug).body, heading)
-    for phrase in phrases:
-        assert phrase in section
 
 
 @pytest.mark.parametrize("heading, names", [
