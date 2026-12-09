@@ -8,6 +8,14 @@
       "selector": "sb-runner-endings > th.pin",
       "reason": "Partials tab (v142) runner-endings pinned header cell, code v255 did not touch: content sits 11px high, intermittently (seen at graphite 1024 and navy 390, absent on re-runs). Accepted by the controller on 2026-12-09; the tab is not a chart surface.",
       "date": "2026-12-09"
+    },
+    {
+      "route": "/calendar/:date",
+      "width": 768,
+      "check": "clipped",
+      "selector": "sb-breadcrumb > span.crumb",
+      "reason": "Calendar day page breadcrumb, code v255 did not touch: the long date \"Wednesday, December 9, 2026\" needs 170px and has 159px at navy 768 (graphite 768 passed). Not a chart surface; a calendar-page follow-up, not a v255 defect. Allow-listed with the partner's approval on 2026-12-09.",
+      "date": "2026-12-09"
     }
   ]
 }
