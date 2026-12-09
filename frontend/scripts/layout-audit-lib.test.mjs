@@ -11,6 +11,7 @@ import {
   parseArgs, pickIds, probeHint, probeHintTwice, profileMenuVerdict, railLabelVerdict, resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
   MID_MOTION_CASES, motionCaseShot, motionMidFindings,
   OPEN_KINDS, OPEN_PROBES, OPEN_SELECTORS, TARGET_SELECTORS, openVerdict, WIDE_MIN_WIDTH, XL_MIN_WIDTH, FOLDED_LIVE_PX, TOASTS_OFF_CSS,
+  PILL_CHIPS, chartFixture, compactVerdict, fullscreenVerdict, pillVerdict, quoteFixture,
 } from './layout-audit-lib.mjs';
 
 function hintSteps(overrides = {}) {
@@ -578,10 +579,10 @@ test('OPEN_PROBES open on audited routes, the dialog only on the gallery demo', 
   assert.deepEqual(OPEN_PROBES.dialog.map((p) => p.route), ['/ui']);
 });
 
-test('TARGET_SELECTORS name the hold button, prev/next, close, divider and the sheet grab handle', () => {
-  assert.deepEqual(TARGET_SELECTORS.map((t) => t.name), ['hold', 'cancel', 'step', 'close', 'grab', 'divider']);
+test('TARGET_SELECTORS name the hold button, prev/next, close, divider, the sheet grab handle, chart buttons and fullscreen close', () => {
+  assert.deepEqual(TARGET_SELECTORS.map((t) => t.name), ['hold', 'cancel', 'step', 'close', 'grab', 'divider', 'chart-button', 'fullscreen-close']);
   assert.equal(TARGET_SELECTORS.find((t) => t.name === 'grab').selector, 'sb-drawer .grab');
-  assert.deepEqual(TARGET_SELECTORS.filter((t) => t.always).map((t) => t.name), ['divider']);
+  assert.deepEqual(TARGET_SELECTORS.filter((t) => t.always).map((t) => t.name), ['divider', 'fullscreen-close']);
 });
 
 const openFacts = (over = {}) => ({ kind: 'detail', width: 390, opened: true, overflowPx: 0, sizes: [], ...over });
@@ -704,4 +705,120 @@ describe('v256 mid-motion cases (spec v256 Tests, Layout)', () => {
       assert.ok(MID_TRANSITION_CHECKS.includes(f.check), f.check);
     }
   });
+});
+
+// v255: fullscreen, the Layers menu, the compact chart and the live pill.
+const ltrb = (left, top, right, bottom) => ({ left, top, right, bottom });
+const reasons = (found) => found.map((f) => f.reason);
+
+test('--open takes fullscreen beside detail and dialog', () => {
+  assert.deepEqual(parseArgs(['--open', 'detail,dialog,fullscreen']).open, ['detail', 'dialog', 'fullscreen']);
+});
+
+test('OPEN_PROBES.fullscreen covers the closed trade, the open plan and the ticker; only the plan carries the pill', () => {
+  assert.deepEqual(OPEN_PROBES.fullscreen.map((p) => [p.route, p.required, p.pill]), [
+    ['/trades/:id?tab=chart', true, false], ['/plans/:plan', true, true], ['/watchlist/:symbol', true, false],
+  ]);
+  assert.equal(OPEN_SELECTORS.fullscreen, 'sb-chart-fullscreen dialog[open]');
+});
+
+test('the detail probes of Trades and Dashboard judge the compact chart', () => {
+  assert.deepEqual(OPEN_PROBES.detail.filter((p) => p.compact).map((p) => p.route), ['/trades', '/dashboard']);
+});
+
+const full = (over = {}) => ({
+  kind: 'fullscreen', width: 390, opened: true, overflowPx: 0, sizes: [],
+  viewport: { width: 390, height: 900 }, dialog: ltrb(0, 0, 390, 900), chart: ltrb(4, 120, 386, 890), innerOverflowPx: 0,
+  menus: [ltrb(100, 200, 260, 480), ltrb(4, 110, 164, 300)],
+  back: { closed: true, sameUrl: true, kept: true, scrolled: 0 }, ...over,
+});
+
+test('fullscreenVerdict passes a covering dialog with both menus inside and a clean Back', () => {
+  assert.deepEqual(fullscreenVerdict(full()), []);
+  assert.deepEqual(fullscreenVerdict(full({
+    width: 1440, viewport: { width: 1440, height: 900 }, dialog: ltrb(0, 0, 1440, 900), chart: ltrb(14, 60, 1426, 880), menus: [],
+  })), []);
+});
+
+test('fullscreenVerdict names every break, and stops at a dialog that never opened', () => {
+  assert.deepEqual(reasons(fullscreenVerdict(full({ opened: false, dialog: null, chart: null, menus: [], back: null }))), ['not-opened']);
+  assert.deepEqual(reasons(fullscreenVerdict(full({ dialog: ltrb(0, 0, 390, 700) }))), ['not-full-screen', 'chart-past-edge']);
+  assert.deepEqual(reasons(fullscreenVerdict(full({ chart: null }))), ['no-chart']);
+  assert.deepEqual(reasons(fullscreenVerdict(full({ innerOverflowPx: 8 }))), ['dialog-sideways-scroll']);
+  assert.deepEqual(reasons(fullscreenVerdict(full({ overflowPx: 8 }))), ['sideways-scroll']);
+  assert.deepEqual(reasons(fullscreenVerdict(full({ menus: [null, ltrb(4, 110, 164, 300)] }))), ['layers-not-opened']);
+  assert.deepEqual(reasons(fullscreenVerdict(full({ menus: [ltrb(4, 110, 164, 300), ltrb(-96, 110, 64, 300)] }))), ['layers-off-screen']);
+  assert.deepEqual(reasons(fullscreenVerdict(full({ menus: [] }))), ['layers-not-opened']);
+});
+
+test('fullscreenVerdict: Back closes only the fullscreen', () => {
+  const back = (over) => reasons(fullscreenVerdict(full({ back: { closed: true, sameUrl: true, kept: true, scrolled: 0, ...over } })));
+  assert.deepEqual(back({ closed: false }), ['back-left-it-open']);
+  assert.deepEqual(back({ sameUrl: false }), ['back-left-the-page']);
+  assert.deepEqual(back({ kept: false }), ['back-rebuilt-the-page-chart']);
+  assert.deepEqual(back({ scrolled: 40 }), ['back-moved-the-page']);
+});
+
+test('chart buttons are 44px up to 1023, the fullscreen close at every width', () => {
+  const small = (width, name) => openVerdict(openFacts({ kind: 'fullscreen', width, sizes: [tgt(name, 32, 32)] }));
+  assert.deepEqual(reasons(small(390, 'chart-button')), ['chart-button-under-44']);
+  assert.deepEqual(reasons(small(1023, 'chart-button')), ['chart-button-under-44']);
+  assert.deepEqual(small(1024, 'chart-button'), []);
+  assert.deepEqual(reasons(small(1920, 'fullscreen-close')), ['fullscreen-close-under-44']);
+});
+
+test('compactVerdict: the chart is there, inside its pane, and has no toolbar', () => {
+  const facts = (over = {}) => ({ host: ltrb(20, 100, 370, 500), pane: ltrb(0, 0, 390, 900), toolbars: 0, ...over });
+  assert.deepEqual(compactVerdict(facts()), []);
+  assert.deepEqual(reasons(compactVerdict(facts({ host: null }))), ['compact-missing']);
+  assert.deepEqual(reasons(compactVerdict(facts({ host: ltrb(20, 100, 402, 500) }))), ['compact-past-edge']);
+  assert.deepEqual(reasons(compactVerdict(facts({ toolbars: 1 }))), ['compact-toolbar']);
+});
+
+const pill = (over = {}) => ({
+  width: 390, state: 'stale', chip: 'STALE 3m', pill: ltrb(220, 290, 330, 310), chipBox: ltrb(285, 292, 324, 308),
+  plot: ltrb(4, 200, 386, 700), axis: ltrb(332, 200, 386, 600), strip: 'E 100.00 0R · SL 95.00 −1R', pointerEvents: 'none', ...over,
+});
+
+test('pillVerdict on a phone: left of the axis numbers, chip whole, plan in the strip', () => {
+  assert.deepEqual(pillVerdict(pill()), []);
+  assert.deepEqual(pillVerdict(pill({ state: 'closed', chip: 'CLOSED' })), []);
+  assert.deepEqual(reasons(pillVerdict(pill({ pill: null }))), ['pill-missing']);
+  assert.deepEqual(reasons(pillVerdict(pill({ chip: 'STALE 2m' }))), ['wrong-chip']);
+  assert.deepEqual(reasons(pillVerdict(pill({ chip: null, chipBox: null }))), ['wrong-chip']);
+  assert.deepEqual(reasons(pillVerdict(pill({ pill: ltrb(270, 290, 386, 310), chipBox: ltrb(330, 292, 380, 308) }))), ['covers-price-tags']);
+  assert.deepEqual(reasons(pillVerdict(pill({ axis: null }))), ['no-axis']);
+  assert.deepEqual(reasons(pillVerdict(pill({ pill: ltrb(-2, 290, 330, 310) }))), ['pill-outside-plot']);
+  assert.deepEqual(reasons(pillVerdict(pill({ chipBox: ltrb(285, 292, 344, 308) }))), ['chip-cut']);
+  assert.deepEqual(reasons(pillVerdict(pill({ strip: null }))), ['no-plan-strip']);
+  assert.deepEqual(reasons(pillVerdict(pill({ strip: 'O 1 H 2 L 1 C 2' }))), ['no-plan-strip']);
+  assert.deepEqual(reasons(pillVerdict(pill({ pointerEvents: 'auto' }))), ['takes-taps']);
+});
+
+test('pillVerdict from 640px: on the axis, no strip needed', () => {
+  const wide = (over = {}) => pill({ width: 768, pill: ltrb(276, 290, 386, 310), chipBox: ltrb(340, 292, 380, 308), strip: null, ...over });
+  assert.deepEqual(pillVerdict(wide()), []);
+  assert.deepEqual(reasons(pillVerdict(wide({ pill: ltrb(220, 290, 330, 310), chipBox: ltrb(285, 292, 324, 308) }))), ['off-axis']);
+});
+
+test('chartFixture: 120 bars ending today around the entry, both levels, a layer to toggle', () => {
+  const now = Date.UTC(2026, 10, 30, 15);
+  const data = chartFixture('AAPL', { entry: 100, stop_loss: 95 }, now);
+  assert.deepEqual([data.ticker, data.ohlcv.length, data.ohlcv.at(-1).t], ['AAPL', 120, Date.UTC(2026, 10, 30) / 1000]);
+  assert.ok(data.ohlcv.every((b, i) => b.l <= Math.min(b.o, b.c) && b.h >= Math.max(b.o, b.c) && (i === 0 || b.t > data.ohlcv[i - 1].t)));
+  assert.deepEqual(data.levels, { entry: 100, stop: 95, target1: 110, target2: 115, working_stop: null });
+  assert.equal(data.indicators.rsi.length, 120);
+  assert.equal(chartFixture('SPY', null, now).levels, null);
+  assert.equal(chartFixture('X', { entry: null, stop_loss: 4 }, now).levels, null);
+  assert.equal(chartFixture('X', { entry: 50, stop_loss: null }, now).levels.stop, 47.5);
+  assert.equal(chartFixture('BE', { entry: 50, stop_loss: 50 }, now).levels.stop, 47.5);
+});
+
+test('quoteFixture: a 210s-old quote in session reads STALE 3m, the closed one is out of session', () => {
+  const now = Date.UTC(2026, 10, 30, 15);
+  const stale = quoteFixture('AAPL', 100, 'stale', now);
+  assert.equal(now - Date.parse(stale.quotes[0].as_of), 210_000);
+  assert.deepEqual([stale.quotes[0].symbol, stale.quotes[0].price, stale.status.session], ['AAPL', 100, 'regular']);
+  assert.equal(quoteFixture('AAPL', 100, 'closed', now).status.session, 'closed');
+  assert.deepEqual(PILL_CHIPS, { stale: 'STALE 3m', closed: 'CLOSED' });
 });

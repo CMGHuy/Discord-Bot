@@ -87,8 +87,8 @@ function parseWidths(value) {
   return widths;
 }
 
-/** The open states `--open` probes (spec v254 Tests): a row detail and a confirm dialog. */
-export const OPEN_KINDS = Object.freeze(['detail', 'dialog']);
+/** The open states `--open` probes (spec v254 Tests): a row detail, a confirm dialog and the chart fullscreen (v255). */
+export const OPEN_KINDS = Object.freeze(['detail', 'dialog', 'fullscreen']);
 
 function parseOpen(value) {
   const kinds = value.split(',');
@@ -100,8 +100,8 @@ function parseOpen(value) {
  *  route always has something to open. The dialog is the gallery's killswitch demo (confirms nothing). */
 export const OPEN_PROBES = Object.freeze({
   detail: Object.freeze([
-    Object.freeze({ route: '/trades', required: true, open: ['sb-data-table li.compact-row button.compact-hit', 'sb-data-table tbody tr'] }),
-    Object.freeze({ route: '/dashboard', required: false, open: ['sb-positions-table li.compact-row button.compact-hit', 'sb-positions-table tbody tr'] }),
+    Object.freeze({ route: '/trades', required: true, compact: true, open: ['sb-data-table li.compact-row button.compact-hit', 'sb-data-table tbody tr'] }),
+    Object.freeze({ route: '/dashboard', required: false, compact: true, open: ['sb-positions-table li.compact-row button.compact-hit', 'sb-positions-table tbody tr'] }),
     Object.freeze({ route: '/calendar', required: false, open: ['.grid .cell button.value', 'ul.agenda button.agenda-hit'] }),
     Object.freeze({ route: '/insights/research', required: true,
       open: ['sb-panel:has(sb-toolbar) sb-data-table li.compact-row button.compact-hit', 'sb-panel:has(sb-toolbar) sb-data-table tbody tr'] }),
@@ -109,6 +109,9 @@ export const OPEN_PROBES = Object.freeze({
   dialog: Object.freeze([
     Object.freeze({ route: '/ui', required: true, open: ['button[data-demo="killswitch"]'] }),
   ]),
+  // `pill`: an open plan's chart is the one with the live pill (V255-13b).
+  fullscreen: Object.freeze([['/trades/:id?tab=chart', false], ['/plans/:plan', true], ['/watchlist/:symbol', false]]
+    .map(([route, pill]) => Object.freeze({ route, required: true, pill, open: ['sb-chart-toolbar button.fullscreen'] }))),
 });
 
 /** Injected around the dock check only: v254 phone toasts start just below the top bar, over the
@@ -119,6 +122,7 @@ export const TOASTS_OFF_CSS = 'sb-toast-host { display: none !important; }';
 export const OPEN_SELECTORS = Object.freeze({
   detail: 'sb-drawer dialog[open], sb-split-host.open section.pane',
   dialog: 'sb-confirm-dialog dialog[open]',
+  fullscreen: 'sb-chart-fullscreen dialog[open]',
 });
 
 /** Named 44px targets (spec v254 Tests): judged <= TOUCH_MAX_WIDTH; `always` at every width (the
@@ -130,6 +134,8 @@ export const TARGET_SELECTORS = Object.freeze([
   Object.freeze({ name: 'close', selector: 'sb-drawer button.close, sb-split-host .pane button.close', always: false }),
   Object.freeze({ name: 'grab', selector: 'sb-drawer .grab', always: false }),
   Object.freeze({ name: 'divider', selector: 'sb-split-divider', always: true }),
+  Object.freeze({ name: 'chart-button', selector: 'sb-chart-toolbar button', always: false }),
+  Object.freeze({ name: 'fullscreen-close', selector: 'sb-chart-fullscreen .close', always: true }),
 ]);
 
 const FLAGS = {
@@ -396,6 +402,108 @@ export const PROFILE_MENU_SELECTORS = Object.freeze({
 export function profileMenuVerdict(facts) {
   const broken = PROFILE_MENU_RULES.find(([, fails]) => fails(facts));
   return broken ? { ok: false, reason: broken[0] } : { ok: true, reason: null };
+}
+
+const EDGE = DOCK_EDGE_SLACK_PX;
+const isPhoneWidth = (f) => f.width < RAIL_MIN_WIDTH;
+const within = (a, b) => a.left >= b.left - EDGE && a.right <= b.right + EDGE && a.top >= b.top - EDGE && a.bottom <= b.bottom + EDGE;
+/** Every broken rule of a `[reason, selector, fails]` table. */
+const brokenRules = (rules, facts) => rules.filter(([, , fails]) => fails(facts)).map(([reason, selector]) => ({ reason, selector }));
+
+const FULLSCREEN = OPEN_SELECTORS.fullscreen;
+const LAYERS = 'sb-chart-toolbar [role=menu]';
+const covers = (r, v) => r.left <= EDGE && r.top <= EDGE && r.right >= v.width - EDGE && r.bottom >= v.height - EDGE;
+const FULLSCREEN_RULES = Object.freeze([
+  ['not-full-screen', FULLSCREEN, (f) => !covers(f.dialog, f.viewport)],
+  ['dialog-sideways-scroll', FULLSCREEN, (f) => f.innerOverflowPx > 0],
+  ['no-chart', `${FULLSCREEN} sb-trade-chart`, (f) => !f.chart],
+  ['chart-past-edge', `${FULLSCREEN} sb-trade-chart`, (f) => Boolean(f.chart) && !within(f.chart, f.dialog)],
+  ['layers-not-opened', LAYERS, (f) => isPhoneWidth(f) && (f.menus.length === 0 || f.menus.includes(null))],
+  ['layers-off-screen', LAYERS, (f) => f.menus.some((m) => m && outsideViewport(m, f.viewport))],
+  ['back-left-it-open', FULLSCREEN, (f) => !f.back.closed],
+  ['back-left-the-page', 'document', (f) => !f.back.sameUrl],
+  ['back-rebuilt-the-page-chart', 'sb-trade-chart', (f) => !f.back.kept],
+  ['back-moved-the-page', 'document', (f) => Math.abs(f.back.scrolled) > 1],
+]);
+
+/** Verdict on the opened chart fullscreen (spec v255 §4, Handoff 12): openVerdict's facts plus
+ *  `{ viewport, dialog, chart, innerOverflowPx, menus, back }`. `menus` are the Layers menus opened
+ *  on a phone (page, then fullscreen; null = it did not open); `back` is the page after browser Back. */
+export function fullscreenVerdict(facts) {
+  const common = openVerdict(facts);
+  return facts.opened ? [...common, ...brokenRules(FULLSCREEN_RULES, facts)] : common;
+}
+
+const COMPACT = 'sb-plan-chart.detail-chart';
+const COMPACT_RULES = Object.freeze([
+  ['compact-missing', COMPACT, (f) => !f.host],
+  ['compact-past-edge', COMPACT, (f) => Boolean(f.host) && (f.host.left < f.pane.left - EDGE || f.host.right > f.pane.right + EDGE)],
+  ['compact-toolbar', `${COMPACT} sb-chart-toolbar`, (f) => f.toolbars > 0],
+]);
+
+/** Verdict on the compact chart in an open detail (§1.6): `{ host, pane, toolbars }`. */
+export const compactVerdict = (facts) => brokenRules(COMPACT_RULES, facts);
+
+/** The chip each probed pill state must read. */
+export const PILL_CHIPS = Object.freeze({ stale: 'STALE 3m', closed: 'CLOSED' });
+const PILL = '.plot > sb-live-pill';
+const PILL_RULES = Object.freeze([
+  ['wrong-chip', `${PILL} .chip`, (f) => f.chip !== PILL_CHIPS[f.state]],
+  ['pill-outside-plot', PILL, (f) => !within(f.pill, f.plot)],
+  ['chip-cut', `${PILL} .chip`, (f) => Boolean(f.chipBox) && !within(f.chipBox, f.pill)],
+  ['no-axis', '.plot table td', (f) => !f.axis],
+  ['covers-price-tags', PILL, (f) => isPhoneWidth(f) && Boolean(f.axis) && f.pill.right > f.axis.left + 1],
+  ['off-axis', PILL, (f) => !isPhoneWidth(f) && Math.abs(f.pill.right - f.plot.right) > 1],
+  ['no-plan-strip', 'sb-chart-info-strip .plan', (f) => isPhoneWidth(f) && !/\bE \S.*\bSL \S/.test(f.strip ?? '')],
+  ['takes-taps', PILL, (f) => f.pointerEvents !== 'none'],
+]);
+
+/** Verdict on the live pill with the quote exactly on the entry (D5, Handoff 22): on a phone it
+ *  stays left of the axis numbers and the plan reads in the strip; from 640px it sits on the axis. */
+export function pillVerdict(facts) {
+  return facts.pill ? brokenRules(PILL_RULES, facts) : [{ reason: 'pill-missing', selector: PILL }];
+}
+
+const DAY_S = 86_400;
+const FIXTURE_BARS = 120;
+
+/** A break-even stop equals the entry: the fixture keeps the levels apart. */
+function fixtureLevels(row) {
+  const entry = row?.entry ?? null;
+  if (entry === null) return null;
+  const stop = row.stop_loss === null || row.stop_loss === entry ? entry * 0.95 : row.stop_loss;
+  return { entry, stop, target1: entry + 2 * (entry - stop), target2: entry + 3 * (entry - stop), working_stop: null };
+}
+
+/** A `GET /market/chart/:ticker` body: 120 daily bars within 3% of the entry, RSI so a layer exists. */
+export function chartFixture(ticker, row, nowMs) {
+  const base = row?.entry ?? 100;
+  const last = Math.floor(nowMs / 1000 / DAY_S) * DAY_S;
+  const ohlcv = Array.from({ length: FIXTURE_BARS }, (_, i) => {
+    const o = base * (1 + 0.02 * Math.sin(i / 6));
+    const c = base * (1 + 0.02 * Math.sin((i + 1) / 6));
+    return { t: last - (FIXTURE_BARS - 1 - i) * DAY_S, o, h: Math.max(o, c) * 1.01, l: Math.min(o, c) * 0.99, c, v: 1_000_000 };
+  });
+  return {
+    ticker, ohlcv, indicators: { rsi: ohlcv.map((_, i) => 50 + 20 * Math.sin(i / 6)) }, volume_profile: [],
+    levels: fixtureLevels(row), overlays: [], notes: [], currency: '$',
+  };
+}
+
+/** The age the stale quote carries: CLOCK lags by up to 30 s, so 180..239 s still reads 3m. */
+const STALE_QUOTE_MS = 210_000;
+
+/** A `GET /market/updates` body with one quote, stale in session or after the close. */
+export function quoteFixture(ticker, price, state, nowMs) {
+  return {
+    cursor: new Date(nowMs).toISOString(),
+    quotes: [{ symbol: ticker, price, as_of: new Date(nowMs - STALE_QUOTE_MS).toISOString(), refreshing: false, error: null, error_at: null }],
+    snapshots: [],
+    status: {
+      session: state === 'closed' ? 'closed' : 'regular', last_close_at: null, stale_price_s: 120,
+      heartbeat: { beat_at: new Date(nowMs).toISOString(), cadence_s: 15, stalled: false },
+    },
+  };
 }
 
 const findingKey = (f) =>`${f.route} @${f.width} ${f.check} ${f.selector}`;
