@@ -156,7 +156,7 @@ export function clearLogConsequence(path: string | null | undefined, source: Log
             <sb-providers-tab />
           }
           @case ('events') {
-            <sb-events-tab [range]="range()" (rangeChange)="goToRange($event)" />
+            <sb-events-tab [range]="eventRange()" (rangeChange)="goToRange($event)" />
           }
           @case ('logs') {
             <sb-logs-tab />
@@ -214,7 +214,7 @@ export class System {
    *  testable without standing up a router. */
   readonly tab = input<string>();
   /** The raw `?range=` value, bound like `tab`. */
-  readonly rangeParam = input<string | undefined>(undefined, { alias: 'range' });
+  readonly range = input<string | undefined>(undefined);
 
   protected readonly tabs = TABS;
   /** The strip's keys in order, for the body's slide direction (spec v256 §1). */
@@ -225,7 +225,7 @@ export class System {
   protected readonly activeTab = computed<SystemTab>(() => systemTabFrom(this.tab()));
 
   /** The Events tab's look-back; an unknown or absent value is 1d. */
-  protected readonly range = computed<EventRange>(() => eventRangeFrom(this.rangeParam()));
+  protected readonly eventRange = computed<EventRange>(() => eventRangeFrom(this.range()));
 
   /** The dialog showing, if any. Only ever set from a header button, so no
    *  confirmation shows for a command nobody asked for. */

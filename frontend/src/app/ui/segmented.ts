@@ -21,6 +21,7 @@ const MANY_OPTIONS = 3;
   selector: 'sb-segmented', changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.many]': 'many()' },
   template: `
+    <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -->
     <div #track class="track" [attr.role]="semantics()" [attr.aria-label]="label()" (keydown)="onKeydown($event)">
       @for (option of options(); track option.value; let i = $index) {
         <button #segment type="button" class="segment" [class.current]="option.value === value()"
