@@ -131,4 +131,4 @@ def test_both_senders_call_the_recorder_right_after_log_posted():
                      (life._send_instruction, "log_posted(embed, plan.ticker, feed)")):
         src = inspect.getsource(fn)
         after = src.split(line, 1)[1].splitlines()[1].strip()
-        assert after.startswith("record_feed_post("), fn.__name__
+        assert after.startswith("await asyncio.to_thread(record_feed_post,"), fn.__name__
