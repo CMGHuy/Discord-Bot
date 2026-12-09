@@ -14,6 +14,8 @@ import discord
 from discord.ext import commands
 
 from swingbot import config
+from swingbot.core.infra import events as event_log
+from swingbot.core.infra.event_handlers import install_event_handlers
 from swingbot.core.infra.logsetup import apply_log_level, configure_logging
 from swingbot.core.market.session import BERLIN_TZ
 
@@ -21,9 +23,12 @@ def configure_bot_logging() -> None:
     """Console (`docker compose logs -f bot`) plus logs/bot.log, which the
     admin container's Logs page reads off the shared bind mount. 5MB x 3
     backups; older history rolls off. Format and handlers are shared with
-    the admin process (swingbot/core/infra/logsetup.py)."""
+    the admin process (swingbot/core/infra/logsetup.py). Also installs the v261
+    event handlers (ERROR records and discord 429 warnings become events)."""
     configure_logging(config.LOG_FILE, config.LOG_LEVEL,
                       max_bytes=5 * 1024 * 1024, backups=3)
+    # v261: ERROR records -> `error` events, discord.py 429 warnings -> `ratelimit.hit`.
+    install_event_handlers()
 
 
 log = logging.getLogger(__name__)
@@ -350,6 +355,9 @@ async def setup_hook() -> None:
     from swingbot.commands import views
     views.register_persistent_views(bot)
     await _check_connection_budget()
+    # v261 § Retention: the bot is the only pruner of logs/events/; the scan
+    # tick repeats this whenever the New York date changes.
+    event_log.prune_if_new_day()
 
 
 @bot.event

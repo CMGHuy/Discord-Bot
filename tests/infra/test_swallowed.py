@@ -10,6 +10,7 @@ from unittest.mock import patch
 import pytest
 
 from swingbot.core.infra import swallowed as swallowed_mod
+from swingbot.core.infra.logsetup import NO_SCAN
 from swingbot.core.infra.swallowed import swallowed
 
 LOG = logging.getLogger("tests.infra.swallowed_site")
@@ -217,7 +218,7 @@ def _probe():
 def test_counted_call_in_the_parent_returns_no_counts():
     from swingbot.core.scanning import fetch
 
-    assert fetch._counted_call(_probe().count_then_return, 21) == (42, {})
+    assert fetch._counted_call(NO_SCAN, _probe().count_then_return, 21) == (42, {})
     assert swallowed_mod.snapshot()["probe.count_then_return"]["count"] == 2
 
 
@@ -225,7 +226,7 @@ def test_counted_call_in_a_child_returns_its_snapshot(monkeypatch):
     from swingbot.core.scanning import fetch
     monkeypatch.setattr(fetch.multiprocessing, "parent_process", lambda: object())
 
-    result, counts = fetch._counted_call(_probe().count_then_return, 21)
+    result, counts = fetch._counted_call(NO_SCAN, _probe().count_then_return, 21)
 
     assert result == 42
     assert counts["probe.count_then_return"]["count"] == 2

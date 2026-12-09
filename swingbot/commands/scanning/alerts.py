@@ -8,7 +8,9 @@ from swingbot import config
 from swingbot.bot_core import bot
 from swingbot.core import presentation as ui
 from swingbot.core.scanning import engine as scan_engine
+from swingbot.core.scanning import scan_events
 from swingbot.core.scanning.short_candidates import admitted_short_modes
+from swingbot.core.infra import events
 from swingbot.core.infra.feed_posts import record_feed_post
 from swingbot.core.infra.posted_log import log_posted
 from swingbot.core.infra.swallowed import swallowed
@@ -236,6 +238,18 @@ async def _mirror(simple_channel, simple_embed, plan) -> bool:
     return True
 
 
+def _emit_alert_posted(plan) -> None:
+    """One `alert.posted` per full alert Discord accepted. signal_to_post_s is
+    interim: time since the last scan started (spec 4 makes it precise).
+    Plan-less legacy alerts emit nothing."""
+    if plan is None:
+        return
+    events.emit("alert.posted", ticker=getattr(plan, "ticker", None),
+                horizon=getattr(plan, "horizon_key", None),
+                direction=getattr(plan, "direction", None),
+                signal_to_post_s=scan_events.seconds_since_scan_start())
+
+
 async def _post_alert(send_to, embed, chart_path, plan, mirrored: bool, view_cls,
                       *, record_post: bool = False) -> None:
     """Send one full alert: content line, chart, plan buttons. silent=True
@@ -250,6 +264,7 @@ async def _post_alert(send_to, embed, chart_path, plan, mirrored: bool, view_cls
         kwargs["view"] = view
     msg = await send_to.send(**kwargs)
     log_posted(embed, getattr(plan, "ticker", None), send_to)
+    _emit_alert_posted(plan)   # v261
     if view is not None:
         view.message = msg
     if record_post and plan is not None:

@@ -13,7 +13,7 @@ from datetime import date, timedelta
 from functools import partial
 
 from swingbot import config
-from swingbot.core.infra.logsetup import with_current_context
+from swingbot.core.infra.logsetup import scan_context, scan_id_var, with_current_context
 from swingbot.core.infra import swallowed as swallowed_mod
 from swingbot.core.infra.swallowed import swallowed
 # `get_current_price` is re-exported: scan_run.py calls it as
@@ -174,7 +174,7 @@ def _chunked(items: list, size: int) -> list:
 _SPAWN_CTX = multiprocessing.get_context("spawn")
 
 
-def _counted_call(fn, *args):
+def _counted_call(scan_id: str, fn, *args):
     """Run fn(*args) and return (result, the swallowed counts it produced).
 
     _run_bounded submits this in place of fn (v148 O5). A spawned child starts
@@ -183,10 +183,15 @@ def _counted_call(fn, *args):
     in the parent process -- the in-process fake pools in tests/scanning/ --
     the counts already landed in the parent's own counter, so it returns {}
     rather than count them twice. Module-level so spawn can pickle it.
+
+    v261: the child starts with every contextvar at its default, so the
+    parent's scan id travels as the first argument and fn runs under it; the
+    parent path leaves the var alone because it is already set there.
     """
-    result = fn(*args)
     if multiprocessing.parent_process() is None:
-        return result, {}
+        return fn(*args), {}
+    with scan_context(scan_id):
+        result = fn(*args)
     return result, swallowed_mod.snapshot()
 
 
@@ -222,10 +227,11 @@ def _run_bounded(fn, args: tuple, timeout_seconds: float, label: str):
     a raising or killed child loses its own counts (its log lines remain),
     and both failure paths below are counted under "scan.run_bounded" in
     this, the parent, process. The return shape is unchanged for every
-    caller -- fn's own result, or None.
+    caller -- fn's own result, or None. v261 also passes the parent's
+    scan_id_var, so the child's log lines and events carry the scan id.
     """
     with ProcessPoolExecutor(max_workers=1, mp_context=_SPAWN_CTX) as pool:
-        future = pool.submit(_counted_call, fn, *args)
+        future = pool.submit(_counted_call, scan_id_var.get(), fn, *args)
         done, _ = _futures_wait([future], timeout=timeout_seconds)
         if future in done:
             try:

@@ -16,6 +16,7 @@ from swingbot.core.infra.silent_channel import silence
 from swingbot.core.infra.logsetup import apply_log_level
 from swingbot.core.db import write_failure
 from swingbot.core.db.repositories.market_shock import market_shock_repo
+from swingbot.core.infra import events as event_log
 from swingbot.core.infra import pitr_watch
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core import presentation as ui
@@ -274,6 +275,8 @@ async def _session_scan_tick():
     # Write heartbeat file so the admin dashboard can show a live green/red
     # status dot even when the bot is paused or outside the session window.
     await asyncio.to_thread(runstate._write_heartbeat)
+    # v261 § Retention: one listdir a tick; deletes only when the NY date changed.
+    await asyncio.to_thread(event_log.prune_if_new_day)
 
     # Resolved once, up front, so the session welcome/goodbye check below
     # can run regardless of pause state (the session boundary is about
@@ -643,6 +646,51 @@ async def _record_equity_sample(live_prices: dict) -> None:
                   level=logging.WARNING, exc_info=True)
 
 
+#: v261: close_if_live_price_hit's trade status -> exit.detected kind. The
+#: near-TP timeout/stall close is kind "time"; anything else is not classified.
+_EXIT_KINDS = {"loss": "stop", "win": "target"}
+
+
+def _emit_exits(ticker: str, trades: list, kind: str | None = None) -> None:
+    """One `exit.detected` per closed trade; touch_to_detect_s is null until spec 4."""
+    for trade in trades:
+        exit_kind = kind or _EXIT_KINDS.get(trade.get("status"))
+        if exit_kind is not None:
+            event_log.emit("exit.detected", ticker=ticker, kind=exit_kind, touch_to_detect_s=None)
+
+
+#: v261: plan-engine close reasons that are stops or targets; any other close
+#: (time exits, progress stall, structure exits) is kind "time".
+_PLAN_STOP_REASONS = frozenset({"loss", "scratch", "tp1_runner_be", "tp1_runner_trail"})
+_PLAN_TARGET_REASONS = frozenset({"win", "tp1_runner_tp2", "gap_target"})
+
+
+def _plan_exit_kind(reason: str | None) -> str:
+    if reason in _PLAN_STOP_REASONS:
+        return "stop"
+    if reason in _PLAN_TARGET_REASONS:
+        return "target"
+    return "time"
+
+
+def _emit_plan_exits(plan_events: list) -> None:
+    """One `exit.detected` per v2 plan close. The legacy `_emit_exits` never sees
+    plan-linked trades (close_if_live_price_hit skips them), so with
+    PLAN_ENGINE_V2 on this is the main exit emitter. Never raises."""
+    from swingbot.core.planning.plan_store import PlanStore
+    for event in plan_events:
+        if event.transition != "closed":
+            continue
+        try:
+            plan = PlanStore().get(event.plan_id)
+            if plan is None:
+                continue
+            event_log.emit("exit.detected", ticker=plan.ticker,
+                           kind=_plan_exit_kind(event.detail.get("reason")), touch_to_detect_s=None)
+        except Exception as exc:  # noqa: BLE001 -- an event must never break the monitor
+            log.debug("trade_monitor: exit event for plan %s failed: %s", event.plan_id, exc)
+
+
 async def _check_open_ticker(ticker: str, live: float) -> tuple[list, bool]:
     """Exact SL/TP check, then the near-TP timeout, for one priced ticker.
 
@@ -658,6 +706,7 @@ async def _check_open_ticker(ticker: str, live: float) -> tuple[list, bool]:
     if closed:
         log.info("trade_monitor: %d trade(s) closed for %s (live=%.4f)", len(closed), ticker, live)
         closed_all.extend(closed)
+        _emit_exits(ticker, closed)
 
     # Near-TP timeout exit: for whatever's STILL open on this ticker
     # after the exact SL/TP check above (a trade that just tapped its
@@ -675,6 +724,7 @@ async def _check_open_ticker(ticker: str, live: float) -> tuple[list, bool]:
         log.info("trade_monitor: %d trade(s) closed for %s via near-TP timeout (live=%.4f)",
                  len(near_tp_closed), ticker, live)
         closed_all.extend(near_tp_closed)
+        _emit_exits(ticker, near_tp_closed, kind="time")
     return closed_all, False
 
 
@@ -707,6 +757,7 @@ async def _run_plan_manager_tick() -> tuple[list, bool]:
     except Exception as exc:
         log.warning("trade_monitor: plan manager tick failed: %s", exc, exc_info=True)
         return [], True
+    await asyncio.to_thread(_emit_plan_exits, plan_events)
     return plan_events, False
 
 

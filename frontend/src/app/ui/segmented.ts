@@ -15,15 +15,17 @@ const MANY_OPTIONS = 3;
  * target wide; the track never wraps, so a row too narrow for every option
  * scrolls. Two options keep their natural width. In a filter bar the group
  * sits in `<sb-field size="auto" [fullRow]="true">`, which gives it the row.
+ * v261: the `semantics` input switches the ARIA roles to a radiogroup for a one-of-N choice.
  */
 @Component({
   selector: 'sb-segmented', changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.many]': 'many()' },
   template: `
-    <div #track class="track" role="group" [attr.aria-label]="label()" (keydown)="onKeydown($event)">
+    <div #track class="track" [attr.role]="semantics()" [attr.aria-label]="label()" (keydown)="onKeydown($event)">
       @for (option of options(); track option.value; let i = $index) {
         <button #segment type="button" class="segment" [class.current]="option.value === value()"
-          [attr.aria-pressed]="option.value === value()" [tabindex]="i === focusIndex() ? 0 : -1" (click)="value.set(option.value)">
+          [attr.role]="radio() ? 'radio' : null" [attr.aria-checked]="radio() ? option.value === value() : null"
+          [attr.aria-pressed]="radio() ? null : option.value === value()" [tabindex]="i === focusIndex() ? 0 : -1" (click)="value.set(option.value)">
           {{ option.label }} @if (option.count !== undefined) { <span class="count num">{{ option.count }}</span> }
         </button>
       }
@@ -34,6 +36,12 @@ const MANY_OPTIONS = 3;
 })
 export class Segmented {
   readonly options = input.required<SegmentOption[]>(); readonly label = input.required<string>(); readonly value = model<string>('');
+  /**
+   * v261: `radiogroup` for a one-of-N choice such as a date range -- the track becomes a radiogroup and each
+   * segment a radio with `aria-checked`. The default keeps the toggle-button group (`aria-pressed`) every other call site uses.
+   */
+  readonly semantics = input<'group' | 'radiogroup'>('group');
+  protected readonly radio = computed(() => this.semantics() === 'radiogroup');
   /** Three or more options: the group takes the full row on a phone. */
   readonly many = computed(() => this.options().length >= MANY_OPTIONS);
   private readonly segments = viewChildren<ElementRef<HTMLButtonElement>>('segment');

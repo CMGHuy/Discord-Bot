@@ -326,7 +326,10 @@ def import_settings():
 
 # --- logs (NG16) --------------------------------------------------------
 
-_LOG_SOURCES = ("bot", "admin")
+_LOG_SOURCES = ("bot", "admin", "refresher")
+_LOG_FILES = {"bot": "LOG_FILE", "admin": "ADMIN_LOG_FILE", "refresher": "REFRESHER_LOG_FILE"}
+_LOG_TAIL = {"bot": "_tail_log", "admin": "_tail_admin_log", "refresher": "_tail_refresher_log"}
+_LOG_CLEAR = {"bot": "_clear_log", "admin": "_clear_admin_log", "refresher": "_clear_refresher_log"}
 _DEFAULT_LOG_LINES = 500
 _MAX_LOG_LINES = 5000
 
@@ -356,12 +359,12 @@ def _log_request() -> tuple[str, int] | tuple[None, tuple]:
 
 
 def _log_text(source: str, lines: int) -> str:
-    from swingbot.admin.helpers import _tail_admin_log, _tail_log
-    return _tail_admin_log(lines) if source == "admin" else _tail_log(lines)
+    from swingbot.admin import helpers
+    return getattr(helpers, _LOG_TAIL[source])(lines)
 
 
 def _log_path(source: str) -> str:
-    return config.ADMIN_LOG_FILE if source == "admin" else config.LOG_FILE
+    return getattr(config, _LOG_FILES[source])
 
 
 @api_v1.route("/system/logs", methods=["GET"])
@@ -399,12 +402,12 @@ def clear_logs():
     nothing to delete and nothing went wrong, and the Jinja route already
     treats it as a message rather than a failure.
     """
-    from swingbot.admin.helpers import _clear_admin_log, _clear_log
+    from swingbot.admin import helpers
 
     source, rest = _log_request()
     if source is None:
         return error(rest[0], rest[1], 400)
-    ok, message = _clear_admin_log() if source == "admin" else _clear_log()
+    ok, message = getattr(helpers, _LOG_CLEAR[source])()
     return jsonify({"source": source, "ok": ok, "message": message})
 
 

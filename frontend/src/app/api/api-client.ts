@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, map, of } from 'rxjs';
 
 import { SKIP_ROUTE_REFRESH } from './interceptors';
+import type { EventRange } from '../stores/system.store';
 import type { TimeWindow } from '../workspaces/dashboard/panels/equity-range.model';
 
 import {
@@ -71,6 +72,7 @@ import {
   SettingsImportResult,
   SettingsPreview,
   SettingsSaveResult,
+  EventsSummary,
   SystemHealth,
   TapeResponse,
   TickerAddResult,
@@ -616,6 +618,14 @@ export class ApiClient {
   /** v148 — provider rows and swallowed-error counts for System → Scan. */
   systemHealth(): Observable<SystemHealth> {
     return this.http.get<SystemHealth>(`${this.base}/system/health`);
+  }
+
+  /** v261 — the event-file summary behind System → Events. Read-only and
+   *  never polled: a cold 10-day read is seconds of CPU on the one admin worker. */
+  eventsSummary(days: EventRange): Observable<EventsSummary> {
+    return this.http.get<EventsSummary>(`${this.base}/system/events/summary`, {
+      params: toParams({ days }),
+    });
   }
 
   triggerScan(): Observable<ScanCommandResult> {
