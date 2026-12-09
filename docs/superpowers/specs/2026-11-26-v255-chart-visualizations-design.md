@@ -327,4 +327,4 @@ From the plan brief's code check:
 - Live pill at the entry price, `STALE 3m` and `CLOSED`: only the 390 graphite `*-pill-stale.png` was read. At 390 the pill sits over the plot and covers the entry line's title (the strip repeats it: "E 98.33"). The ruler shows `0R` twice when the dot is at 0 (tick label and dot label): cosmetic, not fixed here.
 - Screenshots: label `v255`, 232 shots, replay and record both exit 0. Canvas draw-in: not audited here (plan v257, V257-0).
 - Guide: no chapter sources touched by v255 (`guide: no reader-visible change`). Skills: none affected.
-- Release: ui 1.57.1 -> 1.58.0, bot 2.21.0 -> 2.21.1. Rollback: `v255_001` → `v259_001`. Main has moved on (bot 2.21.1+ already): the merge needs the version re-resolved.
+- Release: ui 1.59.0, bot 2.22.1 (re-resolved at merge: v261 released ui 1.58.0 and bot 2.22.0 first). Rollback: `v255_001` → `v259_001`.
