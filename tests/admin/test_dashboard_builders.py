@@ -52,25 +52,20 @@ def test_sizing_note_account_pct_mode_is_a_single_fixed_premium():
     assert note["premium"] == 500.0
 
 
-def test_sizing_note_applies_the_absolute_position_cap():
-    """The %-based cap alone let this card advertise an 'up to' figure no real
-    trade could reach, because compute_position_size() also honours the
-    absolute caps."""
-    note = dash.build_sizing_note({
-        "sizing_mode": "risk_pct", "balance": 100000,
-        "risk_pct": 1, "max_position_pct": 50,
-        "max_position_value_absolute": 1000,
-    })
-    assert note["max_position"] == 1000.0        # not 50000 (50% of balance)
-
-
-def test_sizing_note_applies_the_absolute_risk_cap():
-    note = dash.build_sizing_note({
-        "sizing_mode": "risk_pct", "balance": 100000,
-        "risk_pct": 5, "max_position_pct": 50,
-        "max_risk_amount_absolute": 250,
-    })
-    assert note["risk_amount"] == 250.0          # not 5000 (5% of balance)
+@pytest.mark.parametrize("settings, key, expected", [
+    # The %-based cap alone let this card advertise an 'up to' figure no real trade
+    # could reach, because compute_position_size() also honours the absolute caps.
+    pytest.param({"risk_pct": 1, "max_position_pct": 50, "max_position_value_absolute": 1000},
+                 "max_position", 1000.0, id="applies_the_absolute_position_cap"),  # not 50000
+    pytest.param({"risk_pct": 5, "max_position_pct": 50, "max_risk_amount_absolute": 250},
+                 "risk_amount", 250.0, id="applies_the_absolute_risk_cap"),  # not 5000
+])
+def test_sizing_note_applies_the_absolute_caps(settings, key, expected):
+    """Merged (v268) from test_sizing_note_applies_the_absolute_position_cap (the %-based cap
+    alone let this card advertise an 'up to' figure no real trade could reach) and
+    test_sizing_note_applies_the_absolute_risk_cap."""
+    note = dash.build_sizing_note({"sizing_mode": "risk_pct", "balance": 100000, **settings})
+    assert note[key] == expected
 
 
 # ---------------------------------------------------------------------------

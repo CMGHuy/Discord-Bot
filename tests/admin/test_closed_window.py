@@ -63,16 +63,19 @@ def test_a_close_at_from_counts_and_one_at_to_does_not():
     assert not closed_in_window((START - timedelta(seconds=1)).isoformat(), WINDOW)
 
 
-def test_compares_instants_not_wall_clocks():
+@pytest.mark.parametrize("inside, outside", [
     # 00:30 in New York on 1 Oct is 04:30Z: inside, whatever the offset says.
-    assert closed_in_window("2026-10-01T00:30:00-04:00", WINDOW)
-    assert not closed_in_window("2026-10-01T23:59:00-05:00", WINDOW)
-
-
-def test_reads_a_naive_stored_close_as_utc():
+    pytest.param("2026-10-01T00:30:00-04:00", "2026-10-01T23:59:00-05:00",
+                 id="compares_instants_not_wall_clocks"),
     # Older records carry naive timestamps; `is_today_berlin` reads them as UTC too.
-    assert closed_in_window("2026-10-01T04:00:00", WINDOW)
-    assert not closed_in_window("2026-10-01T03:59:59", WINDOW)
+    pytest.param("2026-10-01T04:00:00", "2026-10-01T03:59:59",
+                 id="reads_a_naive_stored_close_as_utc"),
+])
+def test_closed_in_window_reads_the_instant(inside, outside):
+    """Merged (v268) from test_compares_instants_not_wall_clocks and
+    test_reads_a_naive_stored_close_as_utc."""
+    assert closed_in_window(inside, WINDOW)
+    assert not closed_in_window(outside, WINDOW)
 
 
 @pytest.mark.parametrize("raw", [None, "", "not-a-date"])

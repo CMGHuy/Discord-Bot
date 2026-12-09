@@ -563,5 +563,10 @@
 "tests/backtest_scripts/test_measure_v104.py::test_verdict_part_a_needs_the_baseline_clause" = "witness: partner kept 2026-12-09 -- v104 holdout shot still OPEN, the script is live for the retry"
 "tests/backtest_scripts/test_measure_v104.py::test_verdict_seals_a_thin_holdout_with_n_only" = "witness: partner kept 2026-12-09 -- v104 holdout shot still OPEN, the script is live for the retry"
 "tests/backtest_scripts/test_measure_v113.py::test_collect_d_runs_every_live_bullish_cell_and_tags_the_strategy" = "gate: covers the bullish branch of measure_v104 collect (135->137), live for the open v104 retry"
+"tests/admin/test_guide_chapter_text.py::test_chapter_6_switch_values_are_placeholders" = "param: already parametrised with other argnames"
+"tests/admin/test_guide_chapter_text.py::test_chapter_7_exit_numbers_are_placeholders" = "param: already parametrised with other argnames"
+"tests/admin/test_guide_chapter_text.py::test_chapter_7_rule_numbers_are_placeholders" = "param: already parametrised with other argnames"
+"tests/admin/test_guide_chapter_text.py::test_chapter_8_portfolio_numbers_are_placeholders" = "param: already parametrised with other argnames"
+"tests/admin/test_guide_chapter_text.py::test_chapter_8_sizing_numbers_are_placeholders" = "param: already parametrised with other argnames"
 
 [renamed]

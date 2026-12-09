@@ -100,9 +100,6 @@ def test_start_tune_refuses_an_unknown_source(logged_in, monkeypatch):
 
 # --- GET /jobs/tune/defaults -----------------------------------------------------
 
-def test_defaults_require_auth(client):
-    assert_error(client.get("/api/v1/jobs/tune/defaults"), "auth", 401)
-
 
 def test_defaults_name_the_config_value_and_every_choice(logged_in, default_yfinance):
     body = logged_in.get("/api/v1/jobs/tune/defaults").get_json()

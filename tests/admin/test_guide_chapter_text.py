@@ -73,10 +73,19 @@ def _link_problems(loaded: dict[str, chapters.Chapter]) -> list[str]:
 
 # --- chapter 1: what-it-is ---------------------------------------------------
 
-def test_chapter_1_header_and_plain_words_callout():
-    chapter = _chapter("what-it-is")
-    assert (chapter.order, chapter.title) == (1, "What the bot is (and isn't)")
-    assert chapter.path.name == "01-what-it-is.md"
+@pytest.mark.parametrize("slug, order, title, filename", [
+    pytest.param("what-it-is", 1, "What the bot is (and isn't)", "01-what-it-is.md",
+                 id="chapter_1"),
+    pytest.param("levels", 4, "Finding levels and setups", "04-levels.md", id="chapter_4"),
+    pytest.param("strategies", 5, "Strategies", "05-strategies.md", id="chapter_5"),
+    pytest.param("gates", 6, "Filters and gates", "06-gates.md", id="chapter_6"),
+    pytest.param("trade-plan", 7, "Building the trade plan", "07-trade-plan.md", id="chapter_7"),
+])
+def test_chapter_header_and_plain_words_callout(slug, order, title, filename):
+    """Merged (v268) from test_chapter_{1,4,5,6,7}_header_and_plain_words_callout."""
+    chapter = _chapter(slug)
+    assert (chapter.order, chapter.title) == (order, title)
+    assert chapter.path.name == filename
     assert chapter.body.startswith("> **In plain words**")
 
 
@@ -93,13 +102,22 @@ def test_chapter_1_says_paper_only_and_that_the_demo_is_not_live():
     assert "nothing is sent to eToro today" in section
 
 
-def test_chapter_1_carries_the_full_notice():
-    notice = _section(_chapter("what-it-is").body, "The notice")
-    for phrase in ("This guide is education about a paper-trading tool",
-                   "Alerts are not recommendations tailored to you",
-                   "A suggested size is a default, not advice",
-                   "Past results do not predict future ones"):
-        assert phrase in notice, phrase
+@pytest.mark.parametrize("slug, heading, phrases", [
+    pytest.param("what-it-is", "The notice", (
+        "This guide is education about a paper-trading tool",
+        "Alerts are not recommendations tailored to you",
+        "A suggested size is a default, not advice",
+        "Past results do not predict future ones"), id="chapter_1_carries_the_full_notice"),
+    pytest.param("pipeline", "Sizing and caps", (
+        "**rejected**", "**clamped**", "**size-0 alert**", "`plan rejected (`"),
+        id="chapter_3_names_the_three_sizing_outcomes"),
+])
+def test_a_section_holds_each_of_its_phrases(slug, heading, phrases):
+    """Merged (v268) from test_chapter_1_carries_the_full_notice and
+    test_chapter_3_names_the_three_sizing_outcomes."""
+    section = _section(_chapter(slug).body, heading)
+    for phrase in phrases:
+        assert phrase in section, phrase
 
 
 def test_chapter_1_horizons_come_from_the_live_table():
@@ -162,12 +180,6 @@ def test_chapter_3_takes_every_rule_number_from_a_placeholder():
             "PORTFOLIO_HEAT_CAP_PCT", "CORRELATED_HEAT_CAP_PCT"} <= names
     rendered = placeholders.resolve(_section(_chapter("pipeline").body, "Sizing and caps"))
     assert "{{" not in rendered and "%" in rendered
-
-
-def test_chapter_3_names_the_three_sizing_outcomes():
-    section = _section(_chapter("pipeline").body, "Sizing and caps")
-    for outcome in ("**rejected**", "**clamped**", "**size-0 alert**", "`plan rejected (`"):
-        assert outcome in section, outcome
 
 
 def test_chapter_3_sources_cover_every_stage():
@@ -273,13 +285,6 @@ CH4_ANCHORS = ["the-next-level-idea", "level-families", "confluence-counts-famil
                "duplicate-merge"]
 
 
-def test_chapter_4_header_and_plain_words_callout():
-    chapter = _chapter("levels")
-    assert (chapter.order, chapter.title) == (4, "Finding levels and setups")
-    assert chapter.path.name == "04-levels.md"
-    assert chapter.body.startswith("> **In plain words**")
-
-
 def test_chapter_4_sections_in_order():
     assert _anchors(_chapter("levels")) == CH4_ANCHORS
 
@@ -353,13 +358,6 @@ def _unmeasured_badges(monkeypatch):
     from swingbot.admin.guide import live_strategies
     from swingbot.core.backtesting.registry import Badge
     monkeypatch.setattr(live_strategies, "_badge", lambda key: Badge("WEAK", 0, 0.0, 0.0))
-
-
-def test_chapter_5_header_and_plain_words_callout():
-    chapter = _chapter("strategies")
-    assert (chapter.order, chapter.title) == (5, "Strategies")
-    assert chapter.path.name == "05-strategies.md"
-    assert chapter.body.startswith("> **In plain words**")
 
 
 def test_chapter_5_sections_in_order():
@@ -440,13 +438,6 @@ CH6_ANCHORS = ["what-a-gate-does", "gates-in-the-live-scan", "direction-and-hori
 CH6_LINKABLE = CH5_LINKABLE | {"gates"}
 
 
-def test_chapter_6_header_and_plain_words_callout():
-    chapter = _chapter("gates")
-    assert (chapter.order, chapter.title) == (6, "Filters and gates")
-    assert chapter.path.name == "06-gates.md"
-    assert chapter.body.startswith("> **In plain words**")
-
-
 def test_chapter_6_sections_in_order():
     assert _anchors(_chapter("gates")) == CH6_ANCHORS
 
@@ -463,10 +454,19 @@ def test_chapter_6_live_scan_numbers_are_placeholders():
         placeholders.names_in(section))
 
 
-def test_chapter_6_regime_is_a_score_and_its_gate_reads_the_switch_table():
-    section = _section(_chapter("gates").body, "Market regime")
-    assert "a score, not a gate" in section
-    assert "first row of the switch table" in section
+@pytest.mark.parametrize("slug, heading, phrases", [
+    pytest.param("gates", "Market regime", ("a score, not a gate", "first row of the switch table"),
+                 id="chapter_6_regime_is_a_score_and_its_gate_reads_the_switch_table"),
+    pytest.param("trade-plan", "Targets that pay for the risk",
+                 ("no fallback", "has a TP2 only when"),
+                 id="chapter_7_targets_have_no_fallback_and_tp2_is_optional"),
+])
+def test_a_section_makes_both_claims(slug, heading, phrases):
+    """Merged (v268) from test_chapter_6_regime_is_a_score_and_its_gate_reads_the_switch_table
+    and test_chapter_7_targets_have_no_fallback_and_tp2_is_optional."""
+    section = _section(_chapter(slug).body, heading)
+    for phrase in phrases:
+        assert phrase in section
 
 
 def test_chapter_6_never_types_a_switch_state():
@@ -524,13 +524,6 @@ CH7_ANCHORS = ["entry", "the-stop", "the-stop-distance-cap-and-the-clamp",
                "backtest-and-live-use-the-same-plan",
                "the-trend-line-on-the-alert-shadow"]
 CH7_LINKABLE = CH6_LINKABLE | {"trade-plan"}
-
-
-def test_chapter_7_header_and_plain_words_callout():
-    chapter = _chapter("trade-plan")
-    assert (chapter.order, chapter.title) == (7, "Building the trade plan")
-    assert chapter.path.name == "07-trade-plan.md"
-    assert chapter.body.startswith("> **In plain words**")
 
 
 def test_chapter_7_sections_in_order():
@@ -615,12 +608,6 @@ def test_chapter_7_exit_numbers_are_placeholders(heading, names):
     assert names <= set(placeholders.names_in(_section(_chapter("trade-plan").body, heading)))
 
 
-def test_chapter_7_targets_have_no_fallback_and_tp2_is_optional():
-    section = _section(_chapter("trade-plan").body, "Targets that pay for the risk")
-    assert "no fallback" in section
-    assert "has a TP2 only when" in section
-
-
 def test_chapter_7_close_table_lists_every_outcome():
     section = _section(_chapter("trade-plan").body, "How a plan closes")
     for outcome in ("expired", "invalidated", "cancelled at the cap", "gap through the stop",
@@ -674,9 +661,18 @@ def test_chapter_8_limits_come_from_the_stored_account(monkeypatch):
     assert "0.5%" in rendered and "$250" in rendered
 
 
-def test_chapter_8_says_the_edge_modes_get_no_estimate_live():
-    section = _section(_chapter("sizing-risk").body, "Sizing modes")
-    assert "The alert path passes them no strategy record and no volatility reading" in section
+@pytest.mark.parametrize("slug, heading, phrase", [
+    pytest.param("what-it-is", "What an alert is",
+                 "](/insights/guide/trade-plan#the-trend-line-on-the-alert-shadow)",
+                 id="chapter_1_alert_lists_the_trend_line"),
+    pytest.param("sizing-risk", "Sizing modes",
+                 "The alert path passes them no strategy record and no volatility reading",
+                 id="chapter_8_says_the_edge_modes_get_no_estimate_live"),
+])
+def test_a_section_holds_its_phrase(slug, heading, phrase):
+    """Merged (v268) from test_chapter_1_alert_lists_the_trend_line and
+    test_chapter_8_says_the_edge_modes_get_no_estimate_live."""
+    assert phrase in _section(_chapter(slug).body, heading)
 
 
 def test_chapter_8_says_the_risk_floor_can_raise_a_low_risk():
@@ -750,9 +746,17 @@ def test_chapter_8_unapplied_caps_are_still_unwired():
                        skip=("swingbot/config.py", "swingbot/admin/guide/")) == []
 
 
-def test_chapter_8_costs_section_gives_no_tax_advice():
-    section = _section(_chapter("sizing-risk").body, "Costs, turnover and tax")
-    assert "before tax" in section and "ask a tax adviser" in section
+@pytest.mark.parametrize("slug, heading, phrases", [
+    pytest.param("pipeline", "Alert", ("Trend line", "never changes the plan"),
+                 id="chapter_3_alert_stage_names_the_trend_line_as_shadow"),
+    pytest.param("sizing-risk", "Costs, turnover and tax", ("before tax", "ask a tax adviser"),
+                 id="chapter_8_costs_section_gives_no_tax_advice"),
+])
+def test_a_section_holds_both_phrases(slug, heading, phrases):
+    """Merged (v268) from test_chapter_3_alert_stage_names_the_trend_line_as_shadow and
+    test_chapter_8_costs_section_gives_no_tax_advice."""
+    section = _section(_chapter(slug).body, heading)
+    assert all(phrase in section for phrase in phrases)
 
 
 def test_glossary_drawdown_throttle_agrees_with_chapter_8():
@@ -813,11 +817,3 @@ def test_chapter_7_trend_line_is_shadow_only():
             "swingbot/config.py:BEAR_REGIME_MODE"} <= sources
 
 
-def test_chapter_1_alert_lists_the_trend_line():
-    section = _section(_chapter("what-it-is").body, "What an alert is")
-    assert "](/insights/guide/trade-plan#the-trend-line-on-the-alert-shadow)" in section
-
-
-def test_chapter_3_alert_stage_names_the_trend_line_as_shadow():
-    section = _section(_chapter("pipeline").body, "Alert")
-    assert "Trend line" in section and "never changes the plan" in section

@@ -40,17 +40,19 @@ def test_counts_closed_rows_by_exact_close_reason():
     assert metrics.label_counts(closed) == {"scratch": 2, "unscored": 1}
 
 
-def test_a_win_loss_or_open_row_never_counts_whatever_its_close_reason():
-    closed = [{"status": "win", "close_reason": "scratch"},
-              {"status": "loss", "close_reason": "unscored"},
-              {"status": "open", "close_reason": "scratch"}]
-    assert metrics.label_counts(closed) == {"scratch": 0, "unscored": 0}
-
-
-def test_near_misses_of_the_vocabulary_do_not_count():
-    closed = [{"status": "closed", "close_reason": "Scratch"},
-              {"status": "closed", "close_reason": "scratch "},
-              {"status": "closed", "close_reason": "timeout"}]
+@pytest.mark.parametrize("closed", [
+    pytest.param([{"status": "win", "close_reason": "scratch"},
+                  {"status": "loss", "close_reason": "unscored"},
+                  {"status": "open", "close_reason": "scratch"}],
+                 id="a_win_loss_or_open_row_never_counts_whatever_its_close_reason"),
+    pytest.param([{"status": "closed", "close_reason": "Scratch"},
+                  {"status": "closed", "close_reason": "scratch "},
+                  {"status": "closed", "close_reason": "timeout"}],
+                 id="near_misses_of_the_vocabulary_do_not_count"),
+])
+def test_rows_outside_the_vocabulary_never_count(closed):
+    """Merged (v268) from test_a_win_loss_or_open_row_never_counts_whatever_its_close_reason
+    and test_near_misses_of_the_vocabulary_do_not_count."""
     assert metrics.label_counts(closed) == {"scratch": 0, "unscored": 0}
 
 

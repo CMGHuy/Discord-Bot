@@ -188,10 +188,21 @@ def test_a_pending_plan_reads_as_a_waiting_setup(plans):
     assert sig["horizon"] == "6w"
 
 
-def test_an_active_plan_reads_as_in_position(plans):
-    plans([{"ticker": "AAPL", "status": "ACTIVE", "score": 78, "horizon": "6w",
-            "strategy": "RSI"}])
-    assert build_signals(["AAPL"])["AAPL"]["state"] == "active"
+@pytest.mark.parametrize("plan_row, expected", [
+    pytest.param({"ticker": "AAPL", "status": "ACTIVE", "score": 78, "horizon": "6w",
+                  "strategy": "RSI"}, "active", id="an_active_plan_reads_as_in_position"),
+    pytest.param({"ticker": "AAPL", "status": "CLOSED", "score": 78, "horizon": "6w",
+                  "strategy": "RSI"}, "none", id="a_closed_plan_does_not_count_as_a_live_setup"),
+    pytest.param({"ticker": "MSFT", "status": "ACTIVE", "score": 90, "horizon": "2w",
+                  "strategy": "RSI"}, "none",
+                 id="a_plan_for_a_different_ticker_does_not_leak_onto_this_one"),
+])
+def test_a_single_plan_sets_the_signal_state(plans, plan_row, expected):
+    """Merged (v268) from test_an_active_plan_reads_as_in_position,
+    test_a_closed_plan_does_not_count_as_a_live_setup and
+    test_a_plan_for_a_different_ticker_does_not_leak_onto_this_one."""
+    plans([plan_row])
+    assert build_signals(["AAPL"])["AAPL"]["state"] == expected
 
 
 def test_a_symbol_with_no_plan_reads_as_no_setup_not_as_zero(plans):
@@ -199,12 +210,6 @@ def test_a_symbol_with_no_plan_reads_as_no_setup_not_as_zero(plans):
     sig = build_signals(["AAPL"])["AAPL"]
     assert sig["state"] == "none"
     assert sig["score"] is None
-
-
-def test_a_closed_plan_does_not_count_as_a_live_setup(plans):
-    plans([{"ticker": "AAPL", "status": "CLOSED", "score": 78, "horizon": "6w",
-            "strategy": "RSI"}])
-    assert build_signals(["AAPL"])["AAPL"]["state"] == "none"
 
 
 def test_the_best_scoring_plan_wins_when_a_symbol_has_several(plans):
@@ -221,12 +226,6 @@ def test_an_active_plan_outranks_a_better_scoring_pending_one(plans):
         {"ticker": "AAPL", "status": "ACTIVE", "score": 60, "horizon": "3m", "strategy": "Fib"},
     ])
     assert build_signals(["AAPL"])["AAPL"]["state"] == "active"
-
-
-def test_a_plan_for_a_different_ticker_does_not_leak_onto_this_one(plans):
-    plans([{"ticker": "MSFT", "status": "ACTIVE", "score": 90, "horizon": "2w",
-            "strategy": "RSI"}])
-    assert build_signals(["AAPL"])["AAPL"]["state"] == "none"
 
 
 def test_an_empty_ticker_list_makes_no_plan_store_call(monkeypatch):

@@ -107,8 +107,14 @@ def test_the_admin_session_is_not_filtered(client, monkeypatch):
     assert r.status_code == 200, r.get_json()
 
 
-def test_no_principal_still_gets_the_v1_401(client):
-    assert_error(client.get("/api/v1/dashboard"), "auth", 401)
+@pytest.mark.parametrize("path", [
+    pytest.param("/api/v1/dashboard", id="no_principal_still_gets_the_v1_401"),
+    pytest.param("/api/v1/jobs/tune/defaults", id="defaults_require_auth"),
+])
+def test_an_unauthenticated_get_is_a_401(client, path):
+    """Merged (v268) from test_no_principal_still_gets_the_v1_401 and, from
+    test_jobs_data_source.py, test_defaults_require_auth."""
+    assert_error(client.get(path), "auth", 401)
 
 
 def test_basic_admin_reaches_admin_paths(admin_app, auth):
