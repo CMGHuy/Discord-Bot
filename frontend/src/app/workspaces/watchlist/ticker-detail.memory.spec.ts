@@ -11,7 +11,7 @@ import { TradeChart } from '../../ui/chart/trade-chart';
 import { TICKER_TRADES_CAP, TickerDetail } from './ticker-detail';
 
 @Component({ selector: 'sb-trade-chart', template: '' })
-class ChartStub { readonly data = input<unknown>(null); readonly chartKey = input<string>('trade'); }
+class ChartStub { readonly data = input<unknown>(null); readonly chartKey = input<string>('trade'); readonly live = input<unknown>(null); }
 
 const ROW = {
   id: 't1', origin: 'plan', status: 'ACTIVE', ticker: 'AAPL', direction: 'bullish', strategy: 'VWAP',

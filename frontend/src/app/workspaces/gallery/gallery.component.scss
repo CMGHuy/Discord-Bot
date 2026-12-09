@@ -136,6 +136,10 @@ sb-panel {
   height: 70px;
 }
 /* v255 -- sb-chart-card is absolute too; clip it so it never widens a phone page. */
+.live-pill-demo {
+  position: relative;
+  height: 40px;
+}
 .chart-card-demo {
   position: relative;
   height: 120px;
