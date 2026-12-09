@@ -65,7 +65,8 @@ def _fit(head: dict, body: dict) -> bytes:
         text = None if key is None else (body[key] if isinstance(body[key], str) else _compact(body[key]))
         if not text:
             return _encode({**head, "truncated": True})
-        body[key] = text[: max(0, len(text) - over)]
+        # a character costs at most 6 bytes encoded (\u00XX), so this never overshoots
+        body[key] = text[: max(0, len(text) - max(1, over // 6))]
 
 
 def build_line(name: str, fields: dict, *, ts: datetime, container: str,
