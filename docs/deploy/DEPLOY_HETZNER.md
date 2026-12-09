@@ -219,6 +219,20 @@ SWING_BOT_IMAGE=ghcr.io/<owner>/<repo>:sha-<good-sha> ./deploy/deploy.sh
 Find the tag under **your profile → Packages → <repo> → versions**, or in
 the "Publishing as …" line of the run that shipped it.
 
+**Rolling back past v255: downgrade first, from the new image.** The newest
+revision is `v255_001` (it was `v259_001`). An image older than v255 does not
+know it, so the image-only path above aborts before `up`. Before switching, run
+from the image that is still running:
+
+    bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot alembic downgrade v259_001"
+
+The downgrade moves the revision only: `journal_entries.doc` keeps `mfe_price`
+and `mae_price`, which older code ignores and preserves. An entry an older
+image re-journals keeps its old prices beside the new R values until v255 code
+rewrites it. Check `alembic history` first: a revision stacked on `v255_001`
+later is rolled back too. Rolling forward re-runs the backfill, which only fills
+missing keys.
+
 **Rolling back past v209: downgrade first, from the new image.** The image-only
 path above aborts before `up` when the older image does not know `v209_001`.
 Before switching to an image older than v209, run the downgrade from the image
