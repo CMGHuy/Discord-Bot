@@ -36,6 +36,8 @@ from swingbot.core.marketdata.shared.kinds import Asker
 from swingbot.core.marketdata.data_store import (
     DATA_DIR,
     TRAINING_TIMEFRAMES,
+    _align_tz,
+    _coarse_wall_naive,
     _default_ranged_fetch,
     atomic_write_csv,
     cache_path,
@@ -45,6 +47,7 @@ from swingbot.core.marketdata.data_store import (
     timeframe_name,
     yf_interval,
 )
+from swingbot.core.marketdata.tz_index import utc_for_write
 
 log = logging.getLogger(__name__)
 
@@ -149,20 +152,6 @@ def is_stale(symbol: str, timeframe: str, base_dir: str = DATA_DIR,
     return age_hours >= max_age_hours
 
 
-def _align_tz(a, b):
-    """Make two DatetimeIndexes comparable. Intraday frames come back
-    tz-aware, daily-and-coarser naive, and a cached CSV can round-trip
-    either way depending on which timeframe wrote it."""
-    try:
-        if a.index.tz is not None and b.index.tz is None:
-            a = a.copy(); a.index = a.index.tz_localize(None)
-        elif a.index.tz is None and b.index.tz is not None:
-            b = b.copy(); b.index = b.index.tz_localize(None)
-    except (AttributeError, TypeError):
-        pass
-    return a, b
-
-
 _PRICE_COLUMNS = ["Open", "High", "Low", "Close"]
 
 
@@ -231,17 +220,22 @@ def _merge_save(existing, fresh, symbol: str, timeframe: str,
     a volume RATIO, not an absolute value), so a volume-only split factor
     isn't needed to fix the observed symptom and isn't worth the extra risk
     of getting split-vs-dividend volume conventions wrong here.
+
+    v260: intraday rows are written in UTC (tz_index.utc_for_write);
+    daily and coarser exactly as before.
     """
     refuse_spot_write(symbol)
     if existing is None or len(existing) == 0:
         merged, added = fresh, len(fresh)
     else:
+        existing = _coarse_wall_naive(existing, timeframe)
+        fresh = _coarse_wall_naive(fresh, timeframe)
         before = set(existing.index)
         merged = merge_adjusted(existing, fresh, symbol, timeframe, _align_tz)
         added = sum(1 for i in fresh.index if i not in before)
 
     path = cache_path(symbol, timeframe, base_dir=base_dir)
-    atomic_write_csv(merged, path)   # atomic: a crash mid-write can't truncate
+    atomic_write_csv(utc_for_write(merged, timeframe), path)   # atomic: a crash mid-write can't truncate
     return merged, added
 
 
