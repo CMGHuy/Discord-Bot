@@ -460,3 +460,14 @@ Asserted values of retired witnesses whose version has no results doc (v268 witn
 
 Suites with 0 removable (analysis-cache, backtesting-scenarios, dev-setup, excursion, refresher) are skipped.
 This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40.
+
+### Phase 2 — batches
+
+| task | suite | bucket | batches | functions before → after | merged / deleted | kept | first..last commit |
+|---|---|---|---|---|---|---|---|
+| V268-29 | admin | PARAM | 3 | 922 → 893 | 24 groups / 29 functions | 0 | 6e03853a9..4cf08d3b3 |
+| V268-29 | admin-core | PARAM | 4 | 802 → 775 | 23 groups / 27 functions | 5 (param: already parametrised with other argnames) | f3ff5e6f5..08206a03e |
+| V268-29 | admin-perf | PARAM | 1 | 271 → 269 | 2 groups / 2 functions | 0 | b6588bba8 |
+| V268-29 | admin-snapshots | PARAM | 1 | 266 → 260 | 3 groups / 6 functions | 0 | c65ccd0bd |
+
+V268-29 notes: the `admin` gate refused a batch four times on `swingbot/core/marketdata/shared/counters.py:67` (the 60 s `_FLUSH_INTERVAL_S` flush arc, covered only by a `tape_shock` setup context) and `admin-core` once on `backtest_cache.py:104`; an unchanged HEAD failed identically (`vanished tests: 0`), so the promoted baseline had captured a run-order arc, not a candidate's coverage. The baseline was re-collected at the last committed state (`collect <suite> --force`) and the same edit re-gated: both then passed with `lost lines: 0, arcs: 0`. The last `admin` batch is 4 groups and one `admin-core` batch is 1 group because merging earlier batches created one new PARAM candidate each time.
