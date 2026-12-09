@@ -1,0 +1,86 @@
+"""v261 scan events: `quotes.summary`, `scan.finished` and the scan-start clock.
+
+Sources rule: the key "none" counts tickers with no price (`missing`); every other
+key, known or not, is a priced source and goes into `by_source` as it is. That
+holds v260's `cache` and `stale` keys (priced, not missing) with no code change.
+Ages are `null` until spec 3 passes per-quote ages through.
+"""
+import logging
+import math
+import time
+from collections.abc import Mapping, Sequence
+
+from swingbot.core.infra import events
+from swingbot.core.infra.percentiles import percentile
+from swingbot.core.infra.swallowed import swallowed
+
+log = logging.getLogger(__name__)
+
+MISSING_KEY = "none"
+_SCAN_KEYS = ("duration_s", "tickers", "phases_s", "alerts", "errors")
+_started_at: float | None = None
+
+
+def mark_scan_started(now: float | None = None) -> None:
+    global _started_at
+    _started_at = time.time() if now is None else float(now)
+
+
+def seconds_since_scan_start(now: float | None = None) -> float | None:
+    if _started_at is None:
+        return None
+    return round(max(0.0, (time.time() if now is None else now) - _started_at), 3)
+
+
+def _count(value) -> int | None:
+    try:
+        if isinstance(value, bool):
+            return None
+        if isinstance(value, (int, float)):
+            return int(value)
+        if isinstance(value, str):
+            return int(float(value))
+    except ValueError:
+        return None
+    return None
+
+
+def quotes_summary(sources: Mapping[str, int], ages_s: Sequence[float] = ()) -> dict:
+    by_source: dict[str, int] = {}
+    missing = 0
+    for key, value in sources.items():
+        n = _count(value)
+        if n is None:
+            continue
+        if key == MISSING_KEY:
+            missing += n
+        else:
+            by_source[key] = n
+    finite = [float(a) for a in ages_s
+              if isinstance(a, (int, float)) and math.isfinite(a)]
+    return {"by_source": by_source,
+            "age_s_p50": percentile(finite, 50),
+            "age_s_p95": percentile(finite, 95),
+            "age_s_max": round(max(finite), 3) if finite else None,
+            "missing": missing}
+
+
+def emit_quotes_summary(sources, ages_s=()) -> None:
+    """One `quotes.summary` per scan."""
+    try:
+        summary = quotes_summary(sources, ages_s)
+    except Exception as exc:  # noqa: BLE001 - a malformed value never stops the scan
+        swallowed(log, "infra.scan_events.quotes_summary", exc, level=logging.WARNING)
+        return
+    events.emit("quotes.summary", **summary)
+
+
+def emit_scan_finished(scan_stats) -> None:
+    """One `scan.finished` per scan, from the telemetry row's own values."""
+    try:
+        fields = {key: scan_stats[key] for key in _SCAN_KEYS}
+        fields["phases_s"] = dict(fields["phases_s"])
+    except Exception as exc:  # noqa: BLE001 - a malformed row never stops the scan
+        swallowed(log, "infra.scan_events.scan_finished", exc, level=logging.WARNING)
+        return
+    events.emit("scan.finished", **fields)
