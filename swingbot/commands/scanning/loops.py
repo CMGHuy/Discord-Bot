@@ -679,16 +679,16 @@ def _emit_plan_exits(plan_events: list) -> None:
     PLAN_ENGINE_V2 on this is the main exit emitter. Never raises."""
     from swingbot.core.planning.plan_store import PlanStore
     for event in plan_events:
-        if event.transition != "closed":
-            continue
         try:
+            if event.transition != "closed":
+                continue
             plan = PlanStore().get(event.plan_id)
             if plan is None:
                 continue
             event_log.emit("exit.detected", ticker=plan.ticker,
                            kind=_plan_exit_kind(event.detail.get("reason")), touch_to_detect_s=None)
         except Exception as exc:  # noqa: BLE001 -- an event must never break the monitor
-            log.debug("trade_monitor: exit event for plan %s failed: %s", event.plan_id, exc)
+            log.debug("trade_monitor: exit event failed: %s", exc)
 
 
 async def _check_open_ticker(ticker: str, live: float) -> tuple[list, bool]:

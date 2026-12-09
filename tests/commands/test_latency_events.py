@@ -202,3 +202,8 @@ def test_plan_exit_emission_never_raises(emitted, monkeypatch):
     monkeypatch.setattr(plan_store.PlanStore, "get", boom)
     loops._emit_plan_exits([_plan_event("p1", "closed", "loss")])
     assert emitted == []
+
+
+def test_plan_exit_emission_tolerates_non_event_objects(emitted, plans):
+    loops._emit_plan_exits(["opened", None, _plan_event("p1", "closed", "loss")])
+    assert [f["kind"] for _, f in emitted] == ["stop"]
