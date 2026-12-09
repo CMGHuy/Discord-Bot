@@ -823,6 +823,13 @@ test('quoteFixture: a 210s-old quote in session reads STALE 3m, the closed one i
   assert.deepEqual(PILL_CHIPS, { stale: 'STALE 3m', closed: 'CLOSED' });
 });
 
+test('the compact chart probe answers the chart request itself, never the live market feed (V255-15c)', () => {
+  const src = readFileSync(join(HERE, 'layout-audit.mjs'), 'utf8');
+  const probeOpen = /async function probeOpen[\s\S]*?\r?\n}\r?\n/.exec(src)?.[0] ?? '';
+  assert.match(probeOpen, /probe\.compact[\s\S]*stubChart\(page/);
+  assert.match(probeOpen, /unroute\(CHART_API\)/);
+});
+
 test('the audit page code probes fullscreen, the compact chart and the pill', () => {
   const src = readFileSync(join(HERE, 'layout-audit.mjs'), 'utf8');
   for (const name of ['fullscreenVerdict', 'compactVerdict', 'pillVerdict', 'chartFixture', 'quoteFixture', 'goBack']) assert.match(src, new RegExp(name));

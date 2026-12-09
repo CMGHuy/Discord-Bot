@@ -516,8 +516,19 @@ async function openDockFindings(page, width) {
   return [{ check: 'dock', selector: DOCK_SELECTORS[verdict.reason], text: '', detail: `live dock ${verdict.reason} at ${width}px` }];
 }
 
-/** Open, settle, judge (openVerdict, the dock's fold), shoot, Escape. */
+/** The compact chart is judged on a fixture payload like the fullscreen ones: a cold market-data fetch
+ *  takes longer than the probe waits, and the verdict is about layout, not about the feed (V255-15c). */
 async function probeOpen(page, kind, probe, width, opts) {
+  if (probe.compact) await stubChart(page, null);
+  try {
+    return await openAndJudge(page, kind, probe, width, opts);
+  } finally {
+    if (probe.compact) await page.unroute(CHART_API);
+  }
+}
+
+/** Open, settle, judge (openVerdict, the dock's fold), shoot, Escape. */
+async function openAndJudge(page, kind, probe, width, opts) {
   const finding = openFinding(kind, width);
   if (!(await clickFirst(page, probe.open, width <= TOUCH_MAX_WIDTH))) {
     console.error(`  open ${kind} ${probe.route} @${width}: nothing to open`);
@@ -614,11 +625,16 @@ async function rowFor(page, probe, opts) {
   return key ? getJson(page, `${opts.base}/api/v1/trades/${encodeURIComponent(opts.ids[key])}`) : null;
 }
 
-async function gotoWithChart(page, probe, row, opts) {
-  await page.route(CHART_API, (route) => {
+/** Answer every `GET /market/chart/:ticker` with a fixture payload around `row`'s levels (null: none). */
+function stubChart(page, row) {
+  return page.route(CHART_API, (route) => {
     const ticker = decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop());
     return route.fulfill({ json: chartFixture(ticker, row, Date.now()) });
   });
+}
+
+async function gotoWithChart(page, probe, row, opts) {
+  await stubChart(page, row);
   await page.goto(`${opts.base}${resolveRoute(probe.route, opts.ids)}`, { waitUntil: 'load' });
   await page.waitForFunction(ready, null, { timeout: 30_000 }).catch(() => console.error(`  still loading: ${probe.route}`));
   await page.locator('sb-trade-chart .plot canvas').first().waitFor({ timeout: CHART_WAIT_MS }).catch(() => null);
