@@ -124,15 +124,15 @@ export function figure(value: number | null, unit: string, decimals: number): st
           </sb-panel>
           <sb-panel class="card" heading="Freshness" data-card="freshness">
             <dl class="figs">
-              @let seen = s.freshness.scans > 0;
-              <div class="fig" data-fig="age-p50"><dt>Quote age p50</dt><dd><ng-container *ngTemplateOutlet="fig; context: { $implicit: seen ? fmt(s.freshness.age_s_p50, 's', 1) : null }" /></dd></div>
-              <div class="fig" data-fig="age-p95"><dt>Quote age p95</dt><dd><ng-container *ngTemplateOutlet="fig; context: { $implicit: seen ? fmt(s.freshness.age_s_p95, 's', 1) : null }" /></dd></div>
+              @let hasScans = s.freshness.scans > 0;
+              <div class="fig" data-fig="age-p50"><dt>Quote age p50</dt><dd><ng-container *ngTemplateOutlet="fig; context: { $implicit: hasScans ? fmt(s.freshness.age_s_p50, 's', 1) : null }" /></dd></div>
+              <div class="fig" data-fig="age-p95"><dt>Quote age p95</dt><dd><ng-container *ngTemplateOutlet="fig; context: { $implicit: hasScans ? fmt(s.freshness.age_s_p95, 's', 1) : null }" /></dd></div>
               @for (x of sources(s); track x.source) {
                 <div class="fig" [attr.data-fig]="'share-' + x.source"><dt>{{ x.source }}</dt><dd><span class="num">{{ pct(x.pct) }}</span></dd></div>
               } @empty {
                 <div class="fig" data-fig="share"><dt>Share</dt><dd><ng-container *ngTemplateOutlet="fig; context: { $implicit: null }" /></dd></div>
               }
-              <div class="fig" data-fig="missing"><dt>Missing</dt><dd><ng-container *ngTemplateOutlet="fig; context: { $implicit: seen ? count(s.freshness.missing) : null }" /></dd></div>
+              <div class="fig" data-fig="missing"><dt>Missing</dt><dd><ng-container *ngTemplateOutlet="fig; context: { $implicit: hasScans ? count(s.freshness.missing) : null }" /></dd></div>
             </dl>
           </sb-panel>
           <sb-panel class="card" heading="Latency" data-card="latency">

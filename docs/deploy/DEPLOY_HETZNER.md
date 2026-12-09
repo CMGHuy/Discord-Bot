@@ -823,6 +823,32 @@ monitored. Watchlist growth itself is not part of v245: it waits for
 sub-project B (fetch path) and goes in steps, each held a full trading day
 with scan p90 < 300 s.
 
+## Event logging (v261)
+
+Every container writes one JSON line per operational event to
+`/opt/swing-bot/logs/events/events-YYYY-MM-DD.jsonl` (New York date; a bind
+mount, so it survives restarts). It records scans, provider calls, refresher
+jobs, alerts, exits, rate limits and backup results; the admin **System →
+Events** tab and `scripts/ops/events_report.py [days]` read it. Nothing in it
+reaches the database.
+
+- **Kill switch:** `EVENTS_ENABLED` (default `true`). Set it `false` with
+  `scripts/ops/env_set.py` and let the bot reload; emitting stops, readers keep
+  working. Writes never raise, so a full disk cannot stop a scan.
+- **Retention:** only the `bot` container prunes (10 days, once per New York
+  date change). While the bot is down the directory is not pruned.
+- **Volume:** roughly a few MB per weekday, dominated by `refresher.job` lines
+  (every step each cycle) and provider calls. Check `du -sh logs/events` after the
+  first weekday.
+- **Refresher log:** the refresher now also writes `logs/refresher.log`
+  (5 MB x 3), shown as the third source on the Logs tab.
+- **Host cron:** `backup_db.sh` and `pitr_backup.sh` call
+  `scripts/ops/emit_event.py` on the host's `python3`, which must be 3.10 or
+  newer with tzdata. Failures are swallowed (`|| true`), so a missing
+  `backup.job` line while the backup itself ran means the host python is the cause.
+- **Rollback:** an older image ignores the extra compose variable and writes no
+  events; `logs/events/` stays behind and is inert.
+
 ## Not scheduled yet: the option-chain archive
 
 `scripts/data/record_option_snapshots.py` is built and tested but **nothing runs

@@ -435,7 +435,7 @@ def _tail_file(path: str, n: int, label: str, missing: str) -> str:
     try:
         with open(path, "r", errors="replace") as f:
             lines = f.readlines()
-    except OSError as e:
+    except Exception as e:  # noqa: BLE001 -- the pre-refactor tails caught everything
         return f"(could not read {label} file: {e})"
     return "".join(lines[-n:]) if lines else f"({label} file is empty)"
 
