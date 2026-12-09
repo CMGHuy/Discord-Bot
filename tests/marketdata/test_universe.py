@@ -365,9 +365,12 @@ def test_get_intraday_merges_stale_refetch_with_existing_history(tmp_path):
     get_intraday("TEST", base_dir=str(tmp_path), fetch_fn=fake_fetch)
 
     merged = load_from_disk("TEST", "1h", base_dir=str(tmp_path))
-    assert merged.index.min() == old.index.min(), (
+    # v260 B1 (spec 2026-12-02-v260 "B1", plan index load_from_disk contract):
+    # intraday files are stored as +00:00 and read back tz-aware UTC; a naive
+    # input index is UTC by the cache's convention, so compare as UTC instants.
+    assert merged.index.min() == old.index.min().tz_localize("UTC"), (
         "existing pre-2026 history was discarded by the stale refetch")
-    assert merged.index.max() == fresh.index.max()
+    assert merged.index.max() == fresh.index.max().tz_localize("UTC")
 
 
 # --- Scan parallelization (E20) ---------------------------------------------
@@ -569,7 +572,8 @@ def test_forced_refresh_merges_never_overwrites(tmp_path, monkeypatch):
                                     force=True)
     kept = load_from_disk("TEST", "hourly", base_dir=str(tmp_path))
     assert len(kept) == 60, "archived bars were destroyed by a shallower fetch"
-    assert kept.index.min() == deep.index.min()
+    # v260 B1: intraday reads come back tz-aware UTC; naive input is UTC.
+    assert kept.index.min() == deep.index.min().tz_localize("UTC")
     assert r["added"] == 0
 
 
