@@ -128,3 +128,62 @@ describe('LogsTab after System moved onto sb-page (v195 Phase 4)', () => {
     expect(ruleBody(componentCss('app/workspaces/system/logs-tab.ts'), 'sb-toolbar')).toContain('min-width: 12rem');
   });
 });
+
+describe('LogsTab refresher source (v261)', () => {
+  async function ready(): Promise<{
+    fixture: ComponentFixture<LogsTab>;
+    backend: HttpTestingController;
+    el: HTMLElement;
+  }> {
+    const { fixture, backend } = seed();
+    fixture.detectChanges();
+    backend.expectOne((r) => r.url === '/api/v1/system/logs').flush(payload({ content: 'bot up' }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { fixture, backend, el: fixture.nativeElement as HTMLElement };
+  }
+
+  function sourceButton(el: HTMLElement, name: string): HTMLButtonElement | undefined {
+    return [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === name);
+  }
+
+  it('offers bot, admin and refresher, with bot pressed', async () => {
+    const { el } = await ready();
+    for (const name of ['bot', 'admin', 'refresher']) {
+      expect(sourceButton(el, name)).toBeTruthy();
+    }
+    expect(sourceButton(el, 'bot')!.getAttribute('aria-pressed')).toBe('true');
+    expect(sourceButton(el, 'refresher')!.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('loads the refresher log when its source is picked', async () => {
+    const { fixture, backend, el } = await ready();
+    sourceButton(el, 'refresher')!.click();
+    backend
+      .expectOne(
+        (r) => r.url === '/api/v1/system/logs' && r.params.get('source') === 'refresher',
+      )
+      .flush(payload({ source: 'refresher', path: 'logs/refresher.log', content: 'refresher up' }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('refresher up');
+    expect(sourceButton(el, 'refresher')!.getAttribute('aria-pressed')).toBe('true');
+    expect(el.querySelector('a.raw')!.getAttribute('href')).toContain('source=refresher');
+  });
+
+  it('clears the refresher log, not the bot log', async () => {
+    const { fixture, backend, el } = await ready();
+    sourceButton(el, 'refresher')!.click();
+    backend
+      .expectOne((r) => r.url === '/api/v1/system/logs' && r.method === 'GET')
+      .flush(payload({ source: 'refresher', content: 'x' }));
+    await fixture.whenStable();
+
+    TestBed.inject(SystemStore).clearLogs();
+    const clear = backend.expectOne(
+      (r) => r.url === '/api/v1/system/logs' && r.method === 'DELETE',
+    );
+    expect(clear.request.params.get('source')).toBe('refresher');
+  });
+});

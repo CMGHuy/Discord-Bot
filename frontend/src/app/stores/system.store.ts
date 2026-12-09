@@ -23,11 +23,11 @@ import {
   SystemHealth,
 } from '../api/models';
 
-/** The two log sources the API accepts. `bot` is the default; a typo'd
+/** The three log sources the API accepts. `bot` is the default; a typo'd
  *  source is refused server-side rather than falling back, because reading
  *  the admin log while believing it is the bot's is how someone concludes
  *  the bot is idle. */
-export type LogSource = 'bot' | 'admin';
+export type LogSource = 'bot' | 'admin' | 'refresher';
 
 /** v195 §5.1 and correction 4: the bar reads Scan · Providers · Settings ·
  *  Logs; v207 adds Users last (Settings stays the landing tab). The order is the bar's; the landing tab is not the first one, see

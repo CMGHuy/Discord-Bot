@@ -36,7 +36,7 @@ export const LOG_CONTROLS: ToolbarControl[] = [
 ];
 
 /**
- * The log tail — bot or admin, with a raw view. Clearing it is the page header's (v195 Phase 4).
+ * The log tail — bot, admin or refresher, with a raw view. Clearing it is the page header's (v195 Phase 4).
  *
  * **No auto-refresh timer.** The Jinja page reloaded itself; here the
  * refresh is a button, because a log that updates on a timer looks live
@@ -161,7 +161,7 @@ export class LogsTab {
     ),
   );
 
-  protected readonly sources: LogSource[] = ['bot', 'admin'];
+  protected readonly sources: LogSource[] = ['bot', 'admin', 'refresher'];
 
   /** SR57 — driven off the store's constants, so the filter can never offer
    *  a level the parser does not recognise. */
