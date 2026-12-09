@@ -399,6 +399,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--audit", action="store_true",
                     help="`changed`: run the selection, then the full suite, "
                          "and report any failure the selection would have missed")
+    ap.add_argument("--junitxml", metavar="PATH",
+                    help="write pytest's JUnit XML report here (CI's DB skip guard reads it)")
     return ap
 
 
@@ -459,6 +461,13 @@ def main() -> int:
     return run_pytest_profile(args)
 
 
+def _pytest_args(profile: str, args, targets: list[str] | None) -> list[str]:
+    pytest_args = build_args(profile, args.target, targets)
+    if args.junitxml:
+        pytest_args.append(f"--junitxml={args.junitxml}")
+    return pytest_args
+
+
 def run_pytest_profile(args) -> int:
     profile = args.profile
     targets: list[str] | None = None
@@ -488,7 +497,7 @@ def run_pytest_profile(args) -> int:
     if warning:
         print(warning, file=sys.stderr, flush=True)
 
-    counts, failed, elapsed, rc = run(build_args(profile, args.target, targets))
+    counts, failed, elapsed, rc = run(_pytest_args(profile, args, targets))
     code = report(counts, failed, elapsed, rc, targets)
     if args.profile == "changed" and args.audit:
         return audit_leg(targets, code)
