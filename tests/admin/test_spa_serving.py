@@ -178,18 +178,16 @@ def test_index_is_never_cached(client, built):
 # the root, in addition to (not instead of) /app/ngsw-worker.js and
 # /app/ngsw.json, which the existing asset() route already covers for free.
 
-def test_ngsw_worker_served_at_root(client, built):
-    response = client.get("/ngsw-worker.js")
+@pytest.mark.parametrize("name", [
+    pytest.param("ngsw-worker.js", id="ngsw_worker"),
+    pytest.param("ngsw.json", id="ngsw_json"),
+])
+def test_ngsw_file_served_at_root(client, built, name):
+    """Merged (v268) from test_ngsw_worker_served_at_root and test_ngsw_json_served_at_root."""
+    response = client.get(f"/{name}")
 
     assert response.status_code == 200
-    assert response.data == (built / "ngsw-worker.js").read_bytes()
-
-
-def test_ngsw_json_served_at_root(client, built):
-    response = client.get("/ngsw.json")
-
-    assert response.status_code == 200
-    assert response.data == (built / "ngsw.json").read_bytes()
+    assert response.data == (built / name).read_bytes()
 
 
 @pytest.mark.parametrize("path", ["/ngsw-worker.js", "/ngsw.json"])

@@ -176,17 +176,18 @@ def test_load_chapters_missing_directory_is_empty(tmp_path):
     assert ch.load_chapters(tmp_path / "absent") == []
 
 
-def test_load_chapters_rejects_duplicate_slug(tmp_path):
-    _write(tmp_path, "01-what-it-is.md", slug="what-it-is", order=1)
-    _write(tmp_path, "02-what-it-is.md", slug="what-it-is", order=2)
-    with pytest.raises(ch.GuideFormatError, match="slug 'what-it-is'"):
-        ch.load_chapters(tmp_path)
-
-
-def test_load_chapters_rejects_duplicate_order(tmp_path):
-    _write(tmp_path, "01-what-it-is.md", slug="what-it-is", order=1)
-    _write(tmp_path, "01-pipeline.md", slug="pipeline", order=1)
-    with pytest.raises(ch.GuideFormatError, match="order 1 already used"):
+@pytest.mark.parametrize("files, match", [
+    pytest.param([("01-what-it-is.md", "what-it-is", 1), ("02-what-it-is.md", "what-it-is", 2)],
+                 "slug 'what-it-is'", id="duplicate_slug"),
+    pytest.param([("01-what-it-is.md", "what-it-is", 1), ("01-pipeline.md", "pipeline", 1)],
+                 "order 1 already used", id="duplicate_order"),
+])
+def test_load_chapters_rejects_a_duplicate(tmp_path, files, match):
+    """Merged (v268) from test_load_chapters_rejects_duplicate_slug and
+    test_load_chapters_rejects_duplicate_order."""
+    for name, slug, order in files:
+        _write(tmp_path, name, slug=slug, order=order)
+    with pytest.raises(ch.GuideFormatError, match=match):
         ch.load_chapters(tmp_path)
 
 

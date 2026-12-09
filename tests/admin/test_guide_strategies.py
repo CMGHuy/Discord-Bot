@@ -72,15 +72,20 @@ def test_a_validated_row_renders_with_its_full_provenance():
     ]
 
 
-def test_a_train_window_row_says_so_and_a_negative_expr_keeps_its_sign():
-    assert ("**Badge:** WEAK — ExpR +0.232R, win rate 35.4%; Source: TRAIN-window backtest "
-            "2020-01-01..2023-12-31; N = 246") in _block("Fibonacci")
-    assert "ExpR -0.120R, win rate 23.7%" in _block("RSI")
-
-
-def test_side_cells_come_from_admits():
-    assert "**Long:** 4w · **Short:** —" in _block("VWAP")
-    assert "**Long:** every live horizon · **Short:** every live horizon" in _block("EMA Crossover")
+@pytest.mark.parametrize("checks", [
+    pytest.param((("Fibonacci", "**Badge:** WEAK — ExpR +0.232R, win rate 35.4%; Source: TRAIN-window "
+                   "backtest 2020-01-01..2023-12-31; N = 246"),
+                  ("RSI", "ExpR -0.120R, win rate 23.7%")),
+                 id="a_train_window_row_says_so_and_a_negative_expr_keeps_its_sign"),
+    pytest.param((("VWAP", "**Long:** 4w · **Short:** —"),
+                  ("EMA Crossover", "**Long:** every live horizon · **Short:** every live horizon")),
+                 id="side_cells_come_from_admits"),
+])
+def test_strategy_blocks_carry_their_cells(checks):
+    """Merged (v268) from test_a_train_window_row_says_so_and_a_negative_expr_keeps_its_sign
+    and test_side_cells_come_from_admits."""
+    for strategy, text in checks:
+        assert text in _block(strategy)
 
 
 def test_a_masked_key_without_a_row_never_prints_weak():

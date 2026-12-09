@@ -108,15 +108,15 @@ def test_execs_gunicorn_when_the_image_has_it(monkeypatch):
     assert calls == [(argv[0], argv)]
 
 
-def test_falls_through_when_gunicorn_is_absent(monkeypatch):
-    """A pre-v148 image, or a dev machine without it: today's app.run path."""
-    calls = _patch_exec(monkeypatch, platform="linux", installed=False)
-    admin_ui._maybe_exec_gunicorn()
-    assert calls == []
-
-
-def test_falls_through_on_windows_even_when_installed(monkeypatch):
-    calls = _patch_exec(monkeypatch, platform="win32", installed=True)
+@pytest.mark.parametrize("platform, installed", [
+    pytest.param("linux", False, id="gunicorn_is_absent"),  # pre-v148 image or a dev machine
+    pytest.param("win32", True, id="on_windows_even_when_installed"),
+])
+def test_falls_through(monkeypatch, platform, installed):
+    """Merged (v268) from test_falls_through_when_gunicorn_is_absent (a pre-v148 image, or
+    a dev machine without it: today's app.run path) and
+    test_falls_through_on_windows_even_when_installed."""
+    calls = _patch_exec(monkeypatch, platform=platform, installed=installed)
     admin_ui._maybe_exec_gunicorn()
     assert calls == []
 

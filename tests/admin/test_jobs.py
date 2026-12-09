@@ -170,16 +170,16 @@ def test_guardrail_blocks_validation_window():
     assert_train_only(build_tune_args("RSI", None))  # must not raise
 
 
-def test_guardrail_blocks_single_token_flag_equals_value():
+@pytest.mark.parametrize("argv", [
+    pytest.param(["--from=2024-06-01"], id="single_token_flag_equals_value"),
+    pytest.param(["2024-1-1"], id="non_zero_padded_date"),
+])
+def test_guardrail_blocks(argv):
+    """Merged (v268) from test_guardrail_blocks_single_token_flag_equals_value and
+    test_guardrail_blocks_non_zero_padded_date."""
     from swingbot.admin.jobs import assert_train_only
     with pytest.raises(ValueError):
-        assert_train_only(["--from=2024-06-01"])
-
-
-def test_guardrail_blocks_non_zero_padded_date():
-    from swingbot.admin.jobs import assert_train_only
-    with pytest.raises(ValueError):
-        assert_train_only(["2024-1-1"])
+        assert_train_only(argv)
 
 
 def test_guardrail_no_false_positive_on_ordinary_args():

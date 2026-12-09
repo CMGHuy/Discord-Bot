@@ -149,15 +149,25 @@ def test_a_leg_with_no_stamped_closed_at_falls_back_to_status_history():
 
 # --- fix round: r_multiple, outcome-with-missing-r, held_hours -----------
 
-def test_a_leg_rows_r_multiple_is_the_legs_own_r_not_a_recomputation():
-    """dash.closed_r needs a stop_loss the synthetic leg_trade dict never
-    carried, so recomputing through it silently returned None for every
-    scaled-out leg. The leg's own `r` is the source of truth."""
+@pytest.mark.parametrize("key, first, second", [
+    # dash.closed_r needs a stop_loss the synthetic leg_trade dict never carried, so
+    # recomputing through it silently returned None for every scaled-out leg.
+    pytest.param("r_multiple", 2.1, 3.0, id="r_multiple_is_the_legs_own_r_not_a_recomputation"),
+    # leg 0 closed 2026-09-02T14:00 -- 29 hours after open; leg 1 closed
+    # 2026-09-05T15:00 -- 102 hours after open.
+    pytest.param("held_hours", 29.0, 102.0, id="held_hours_is_its_own_span_not_the_whole_positions"),
+])
+def test_a_leg_rows_own_figure(key, first, second):
+    """Merged (v268) from test_a_leg_rows_r_multiple_is_the_legs_own_r_not_a_recomputation
+    (the leg's own `r` is the source of truth) and
+    test_a_leg_rows_held_hours_is_its_own_span_not_the_whole_positions (held_hours is
+    measured against the LEG's own closed_at, not the trade's overall span, and must
+    not keep growing against wall-clock `now` for an already-closed leg)."""
     plan = closed_scaled_out_plan()
     trade = {"id": "t1", "shares": 10, "status": "win", "opened_at": "2026-09-01T09:00:00+00:00"}
     rows = _expand_plan_row(plan, trade, set())
-    assert rows[0]["r_multiple"] == 2.1
-    assert rows[1]["r_multiple"] == 3.0
+    assert rows[0][key] == first
+    assert rows[1][key] == second
 
 
 def test_a_leg_with_no_r_falls_back_to_price_sign_not_a_default_win():
@@ -198,20 +208,6 @@ def test_a_leg_falls_all_the_way_back_to_created_at_only_when_nothing_else_exist
     plan["status_history"] = []
     rows = _expand_plan_row(plan, {"id": "t1", "shares": 10, "status": "win"}, set())
     assert rows[0]["closed_at"] == "2026-09-01"
-
-
-def test_a_leg_rows_held_hours_is_its_own_span_not_the_whole_positions():
-    """held_hours must be measured against the LEG's own closed_at, not
-    inherited from the trade's overall opened_at -> closed_at span -- and
-    must not keep growing against wall-clock `now` for an already-closed
-    leg on a still-open PARTIAL plan."""
-    plan = closed_scaled_out_plan()
-    trade = {"id": "t1", "shares": 10, "status": "win", "opened_at": "2026-09-01T09:00:00+00:00"}
-    rows = _expand_plan_row(plan, trade, set())
-    # leg 0 closed 2026-09-02T14:00 -- 29 hours after open
-    assert rows[0]["held_hours"] == 29.0
-    # leg 1 closed 2026-09-05T15:00 -- 102 hours after open
-    assert rows[1]["held_hours"] == 102.0
 
 
 def test_risk_stop_is_the_plan_stop_while_stop_loss_is_the_working_stop():

@@ -473,8 +473,14 @@ def test_chapter_6_never_types_a_switch_state():
     assert not re.search(r"\b(?:is|are) (?:on|off)\b", _chapter("gates").body)
 
 
-def test_chapter_6_resolves_and_links_only_written_chapters():
-    chapter = _chapter("gates")
+@pytest.mark.parametrize("slug", [
+    pytest.param("gates", id="chapter_6"),
+    pytest.param("trade-plan", id="chapter_7"),
+])
+def test_chapter_resolves_and_links_only_written_chapters(slug):
+    """Merged (v268) from test_chapter_6_resolves_and_links_only_written_chapters and
+    test_chapter_7_resolves_and_links_only_written_chapters."""
+    chapter = _chapter(slug)
     assert "{{" not in placeholders.resolve(chapter.body)
     links = _GUIDE_LINK.findall(chapter.body)
     glossary = {anchor for slug, anchor in links if slug == "glossary"}
@@ -566,10 +572,18 @@ def test_chapter_7_names_edge_stops_only_as_not_adopted():
     assert "SCALE_OUT_ENABLED" not in body
 
 
-def test_chapter_7_pending_plan_is_cancelled_when_price_trades_through_the_stop():
-    section = _section(_chapter("trade-plan").body, "Entry")
-    assert "trades through its stop" in section
-    assert "closes through its stop" not in section
+@pytest.mark.parametrize("slug, heading, present, absent", [
+    pytest.param("trade-plan", "Entry", "trades through its stop", "closes through its stop",
+                 id="chapter_7_pending_plan_is_cancelled_when_price_trades_through_the_stop"),
+    pytest.param("sizing-risk", "Sizing modes", "even when the risk per trade is set lower",
+                 "never raise it", id="chapter_8_says_the_risk_floor_can_raise_a_low_risk"),
+])
+def test_a_section_says_this_and_not_that(slug, heading, present, absent):
+    """Merged (v268) from test_chapter_7_pending_plan_is_cancelled_when_price_trades_through_the_stop
+    and test_chapter_8_says_the_risk_floor_can_raise_a_low_risk."""
+    section = _section(_chapter(slug).body, heading)
+    assert present in section
+    assert absent not in section
 
 
 def test_chapter_7_how_a_plan_closes_says_the_marks_wait_until_opened_per_browser():
@@ -581,20 +595,20 @@ def test_chapter_7_how_a_plan_closes_says_the_marks_wait_until_opened_per_browse
         assert phrase in section, phrase
 
 
-def test_chapter_7_resolves_and_links_only_written_chapters():
-    chapter = _chapter("trade-plan")
-    assert "{{" not in placeholders.resolve(chapter.body)
-    links = _GUIDE_LINK.findall(chapter.body)
-    glossary = {anchor for slug, anchor in links if slug == "glossary"}
-    assert glossary and glossary <= GLOSSARY_LINKED
-    assert {slug for slug, _anchor in links} <= CH8_LINKABLE
-    assert not _NO_PCT.search(re.sub(r"\{\{[^}]*\}\}", "", chapter.body))
-
-
-def test_chapter_7_stop_never_widens_and_gaps_can_pass_it():
-    section = _section(_chapter("trade-plan").body, "The stop never widens")
-    assert "tighter" in section and "loosen" in section
-    assert "glossary#gap-through-the-stop" in section
+@pytest.mark.parametrize("slug, heading, phrases", [
+    pytest.param("trade-plan", "The stop never widens",
+                 ("tighter", "loosen", "glossary#gap-through-the-stop"),
+                 id="chapter_7_stop_never_widens_and_gaps_can_pass_it"),
+    pytest.param("sizing-risk", "Drawdown throttle and kill switch",
+                 ("does not apply it", "`!killswitch off`", "`!killswitch on`"),
+                 id="chapter_8_says_which_brake_acts_on_alerts"),
+])
+def test_a_section_names_its_three_phrases(slug, heading, phrases):
+    """Merged (v268) from test_chapter_7_stop_never_widens_and_gaps_can_pass_it and
+    test_chapter_8_says_which_brake_acts_on_alerts."""
+    section = _section(_chapter(slug).body, heading)
+    for phrase in phrases:
+        assert phrase in section
 
 
 @pytest.mark.parametrize("heading, names", [
@@ -675,12 +689,6 @@ def test_a_section_holds_its_phrase(slug, heading, phrase):
     assert phrase in _section(_chapter(slug).body, heading)
 
 
-def test_chapter_8_says_the_risk_floor_can_raise_a_low_risk():
-    section = _section(_chapter("sizing-risk").body, "Sizing modes")
-    assert "even when the risk per trade is set lower" in section
-    assert "never raise it" not in section
-
-
 def test_chapter_8_resolves_and_links_only_written_chapters():
     chapter = _chapter("sizing-risk")
     rendered = placeholders.resolve(chapter.body)
@@ -728,12 +736,6 @@ def test_chapter_8_size_0_headlines_match_the_alert_embed():
                      "⛔ ENTRIES PAUSED (kill switch"):
         assert headline in section and headline in embeds
     assert "`plan rejected (" in section
-
-
-def test_chapter_8_says_which_brake_acts_on_alerts():
-    section = _section(_chapter("sizing-risk").body, "Drawdown throttle and kill switch")
-    assert "does not apply it" in section and "`!killswitch off`" in section
-    assert "`!killswitch on`" in section
 
 
 def test_chapter_8_unapplied_caps_are_still_unwired():
