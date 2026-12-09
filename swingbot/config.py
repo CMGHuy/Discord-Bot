@@ -67,6 +67,15 @@ TRADE_CHART_DIR = os.path.join(EXPORT_DIR, "trade_charts")
 LOG_DIR = os.path.join(_PROJECT_ROOT, "logs")
 LOG_FILE = os.path.join(LOG_DIR, "bot.log")
 ADMIN_LOG_FILE = os.path.join(LOG_DIR, "admin.log")
+EVENTS_DIR = os.path.join(LOG_DIR, "events")              # v261 daily event files
+REFRESHER_LOG_FILE = os.path.join(LOG_DIR, "refresher.log")
+# v261: which container this process is (compose sets SWINGBOT_CONTAINER on
+# bot/admin/refresher). Not a setting: read once at import, never hot-reloaded.
+# v260's pool sizing treats "local" like "bot" (plan index § Handoff).
+def _process_role(environ) -> str:
+    return environ.get("SWINGBOT_CONTAINER", "").strip().lower() or "local"
+
+PROCESS_ROLE = _process_role(os.environ)
 os.makedirs(DATA_DIR, exist_ok=True)
 os.makedirs(LOG_DIR, exist_ok=True)
 
@@ -168,6 +177,12 @@ FIELDS: list[Field] = [
     Field("LOG_LEVEL", "LOG_LEVEL", "Scanning & Session", "Log level",
           type="select", default="INFO", options=["DEBUG", "INFO", "WARNING", "ERROR"],
           help="DEBUG shows every signal/strategy combo evaluated; INFO shows per-scan progress and trade decisions."),
+    Field("EVENTS_ENABLED", "EVENTS_ENABLED", "Scanning & Session", "Event log (logs/events)",
+          type="checkbox", default="true", hot_reloadable=True,
+          help="v261: every container appends one JSON line per notable event (provider calls, "
+               "rate limits, scan end, alerts, errors) to logs/events/events-YYYY-MM-DD.jsonl, "
+               "New York date, weekdays only; the bot keeps the newest 10 files. Off makes the "
+               "writer a no-op without a redeploy."),
     Field("HEALTH_ALERT_AFTER_FAILURES", "HEALTH_ALERT_AFTER_FAILURES", "Scanning & Session",
           "Health alert after N failed ticks",
           type="number", default="3", min=1, max=100, step=1,
