@@ -30,6 +30,7 @@ from swingbot import config
 from swingbot.core.db import engine, notify
 from swingbot.core.db.repositories.market_refresh import (refresh_queue_repo,
                                                           refresher_heartbeat_repo)
+from swingbot.core.infra import events
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.market import session
 from swingbot.core.marketdata.shared import admin_refresh
@@ -105,14 +106,34 @@ def _context(now: datetime, state: str, report: CycleReport, *, full: bool) -> C
                         queued_snapshots=snaps, scan_running=_scan_running(), report=report)
 
 
+def _items(report: CycleReport) -> int:
+    return len(report.quotes_ok) + len(report.quotes_missed) + len(report.snapshots_written)
+
+
+def _job_name(step) -> str:
+    name = getattr(step, "__name__", None) or type(step).__name__
+    return name[: -len("_step")] if name.endswith("_step") else name
+
+
+def _emit_job(step, started: float, items_before: int, outcome: str,
+              report: CycleReport) -> None:
+    """One event per step per cycle (v261); items = growth across the step."""
+    events.emit("refresher.job", job=_job_name(step),
+                duration_s=round(time.monotonic() - started, 3), outcome=outcome,
+                items=max(0, _items(report) - items_before))
+
+
 def _run_steps(ctx: CycleContext) -> None:
     for step in list(STEPS):
+        started, before, outcome = time.monotonic(), _items(ctx.report), "ok"
         try:
             step(ctx)
         except Exception as exc:  # noqa: BLE001 - one step never stops the others
+            outcome = "error"
             if ctx.report.error is None:
                 ctx.report.error = _describe(exc)
             swallowed(log, "ops.refresher.step", exc, level=logging.WARNING)
+        _emit_job(step, started, before, outcome, ctx.report)
 
 
 def run_cycle(now: datetime | None = None) -> CycleReport:
