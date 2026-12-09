@@ -74,7 +74,7 @@ def _list_files(events_dir: str) -> list[tuple[str, str]]:
     """Every events file in the directory as (day, path), newest first."""
     try:
         names = os.listdir(events_dir)
-    except FileNotFoundError:
+    except OSError:
         return []
     found = []
     for name in names:

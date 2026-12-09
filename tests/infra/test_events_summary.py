@@ -201,6 +201,23 @@ def test_a_deleted_file_leaves_the_memo(tmp_path):
     assert str(old) not in events_summary._memo
 
 
+def test_a_deleted_file_leaves_the_memo_on_a_narrow_view(tmp_path):
+    old = write(tmp_path, "2026-12-02", call())
+    write(tmp_path, "2026-12-03", call())
+    summarize(str(tmp_path), days=5)
+    old.unlink()
+    summarize(str(tmp_path), days=1)
+    assert str(old) not in events_summary._memo
+
+
+@pytest.mark.parametrize("kwargs", [{}, {"date": "2026-12-03"}])
+def test_a_non_directory_events_dir_is_an_empty_summary(tmp_path, kwargs):
+    not_a_dir = tmp_path / "events"
+    not_a_dir.write_text("x", encoding="utf-8")
+    out = summarize(str(not_a_dir), **kwargs)
+    assert out["files"] == [] and out["files_failed"] == []
+
+
 def test_the_summary_is_plain_json(tmp_path):
     write(tmp_path, "2026-12-03", call(),
           line("ratelimit.hit", service="alpaca", endpoint="bars", retry_after_s=None))
