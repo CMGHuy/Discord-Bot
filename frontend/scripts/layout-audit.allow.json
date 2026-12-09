@@ -1,4 +1,13 @@
 {
   "$comment": "v179 layout audit allow-list (frontend/scripts/layout-audit.mjs). One entry per accepted finding: route (a ROUTES template from layout-audit-lib.mjs, e.g. /trades/:id), width ('*' or a number), check (overflow|offscreen|clipped|tap|text|baseline), selector (exactly as the audit prints it), reason (why this is not a defect), date (YYYY-MM-DD it was added). Only canvas or third-party chart internals and browser-native parts belong here (spec v179 §6a.6); an app control, label or row is fixed, not allowed. An entry nothing matches any more is printed as STALE; --prune removes it.",
-  "entries": []
+  "entries": [
+    {
+      "route": "/insights/analytics?tab=partials",
+      "width": 1024,
+      "check": "vcenter",
+      "selector": "sb-runner-endings > th.pin",
+      "reason": "Partials tab (v142) runner-endings pinned header cell, code v255 did not touch: content sits 11px high at 1024 only. Accepted by the controller on 2026-12-09; the tab is not a chart surface.",
+      "date": "2026-12-09"
+    }
+  ]
 }
