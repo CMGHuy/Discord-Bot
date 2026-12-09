@@ -3,10 +3,12 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   computed,
   effect,
   inject,
   input,
+  linkedSignal,
   signal,
   untracked,
   viewChild,
@@ -21,6 +23,11 @@ import {
   UTCTimestamp,
   createChart,
 } from 'lightweight-charts';
+
+import { LiveValuesStore } from '../../stores/live-values.store';
+import { PAGE_PRICE_WINDOW_S } from '../age-hint';
+import { CLOCK } from '../clock';
+import { LivePill, PriceTick, livePill, nextTick, quoteAgeS } from './live-pill';
 
 import {
   ChartBar,
@@ -97,6 +104,9 @@ import { ThemeService } from '../theme.service';
  *  component's docstring, and `indicator-panes.ts`. */
 export const PANE_PRICE = 0;
 
+/** Half the live pill, px: its centre stays this far inside the price pane. */
+const PILL_HALF_PX = 10;
+
 /** Compact (§1.6): price pane, plan and boxes; no panes, no price overlays. */
 const COMPACT_LAYERS: Record<ChartLayer, boolean> = {
   macd: false, rsi: false, keltner: false, volumeProfile: false, plan: true, mfeMae: true,
@@ -136,7 +146,7 @@ export function markSpecs(
 @Component({
   selector: 'sb-trade-chart',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ChartInfoStrip, ChartCard, RRuler],
+  imports: [ChartInfoStrip, ChartCard, LivePill, RRuler],
   template: `
     @if (showStrip()) { <sb-chart-info-strip [fields]="crosshair()" [planStrip]="planStrip()" /> }
     <div class="plot">
@@ -144,6 +154,11 @@ export function markSpecs(
       @if (showCard()) {
         @if (crosshair(); as f) {
           <sb-chart-card [fields]="f" [x]="card().x" [y]="card().y" [side]="card().side" />
+        }
+      }
+      @if (pill(); as p) {
+        @if (pillAt(); as at) {
+          <sb-live-pill [state]="p" [price]="tick().price" [y]="at.y" [style.right.px]="at.right" />
         }
       }
     </div>
@@ -244,6 +259,40 @@ export class TradeChart {
   protected readonly showCard = computed(
     () => !this.compact() && this.viewport.finePointer() && !this.viewport.isPhone());
 
+  /** v255 §4: the last price is a live pill. Each host decides. */
+  readonly live = input(false);
+  private readonly injector = inject(Injector);
+  /** Read only once live: a chart that never is needs neither provider. */
+  private readonly feed = computed(() => {
+    if (!this.live()) return null;
+    return untracked(() => ({ store: this.injector.get(LiveValuesStore), clock: this.injector.get(CLOCK) }));
+  });
+  private readonly liveTicker = computed(() => {
+    const data = this.data();
+    return data && data.ohlcv.length > 0 ? data.ticker : null;
+  });
+  private readonly liveQuote = computed(() => {
+    const feed = this.feed();
+    const ticker = this.liveTicker();
+    return feed && ticker ? feed.store.quote(ticker)() : null;
+  });
+  /** The current tick and the one before it: the arrow and the flash agree. */
+  protected readonly tick = linkedSignal<{ ticker: string | null; price: number | null }, PriceTick>({
+    source: () => ({ ticker: this.live() ? this.liveTicker() : null, price: this.liveQuote()?.price ?? null }),
+    computation: (source, previous) => nextTick(source, previous?.value),
+  });
+  protected readonly pill = computed(() => {
+    const feed = this.feed();
+    if (!feed) return null;
+    const { price, prior } = this.tick();
+    const ageS = quoteAgeS(this.liveQuote()?.as_of ?? null, feed.clock());
+    return livePill({ price, prior, ageS, status: feed.store.status(), windowS: PAGE_PRICE_WINDOW_S });
+  });
+  /** Where the pill sits; null while the price has no coordinate. */
+  protected readonly pillAt = signal<{ y: number; right: number } | null>(null, {
+    equal: (a, b) => a?.y === b?.y && a?.right === b?.right,
+  });
+
   /** What this payload can draw, hidden or not: the toolbar's toggles (V255-11). */
   readonly availableLayers = computed<ChartLayer[]>(() => {
     const data = this.data();
@@ -319,6 +368,18 @@ export class TradeChart {
       untracked(() => this.paintTrade(visible));
     });
 
+    // v255 §4: the pill replaces the series' own last-value label while it
+    // shows. Options only: no setData, no viewport change.
+    effect(() => {
+      const shown = this.pill() !== null;
+      this.tick();
+      this.viewport.isPhone();
+      untracked(() => {
+        this.candles?.applyOptions({ lastValueVisible: !shown });
+        this.placePill();
+      });
+    });
+
     // v225: create() read the palette once. A theme flip re-reads it and
     // re-applies everything that copied a colour, so no pixel keeps the
     // other ground. untracked: data and layer changes stay render()'s job.
@@ -372,6 +433,9 @@ export class TradeChart {
     // here. It starts empty; `render()` fills it the moment data arrives.
     this.legend = new LegendPrimitive(palette, []);
     this.candles.attachPrimitive(this.legend);
+    // The library calls this on every pan, zoom and rescale; the price scale
+    // has no change event of its own.
+    this.candles.attachPrimitive({ updateAllViews: () => this.placePill() });
 
     chart.subscribeCrosshairMove((param) => this.onCrosshair(param));
 
@@ -574,6 +638,31 @@ export class TradeChart {
   private clearCrosshair(): void {
     this.chart?.clearCrosshairPosition();
     this.crosshair.set(null);
+  }
+
+  private placePill(): void {
+    untracked(() => {
+      const price = this.pill() ? this.tick().price : null;
+      this.pillAt.set(price === null ? null : this.pillSpot(price));
+    });
+  }
+
+  /** Clamped into the price pane: a live price outside the loaded bars' scale
+   *  still shows at the edge. On a phone left of the axis, so plan tags win (D5). */
+  private pillSpot(price: number): { y: number; right: number } | null {
+    const y = this.candles?.priceToCoordinate(price) ?? null;
+    const height = this.paneHeight();
+    if (y === null || height <= 0) return null;
+    const right = this.viewport.isPhone() ? this.axisWidth() : 0;
+    return { y: Math.max(PILL_HALF_PX, Math.min(y, height - PILL_HALF_PX)), right };
+  }
+
+  private paneHeight(): number {
+    return this.chart?.panes()[PANE_PRICE]?.getHeight() ?? 0;
+  }
+
+  private axisWidth(): number {
+    return this.chart?.priceScale('right').width() ?? 0;
   }
 
   /** TradingView's own behaviour: the legend's base lines (notes and drawn

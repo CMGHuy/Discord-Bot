@@ -23,8 +23,11 @@ import {
 } from '../../../api/interceptors';
 import { ChartResponse, JournalEntry, TradeRow } from '../../../api/models';
 import { ChartStore } from '../../../stores/chart.store';
+import { LiveValuesStore } from '../../../stores/live-values.store';
+import { FakeLiveValues } from '../../../testing/fake-live-values';
 import { installDialogPolyfill } from '../../../testing/dialog-polyfill';
 import { installMatchMediaPolyfill } from '../../../testing/match-media-polyfill';
+import { CLOCK } from '../../../ui/clock';
 import { ChartToolbar } from '../../../ui/chart/chart-toolbar';
 import { TradeChart } from '../../../ui/chart/trade-chart';
 import { PlanChart, partialTime } from './plan-chart';
@@ -86,6 +89,8 @@ describe('PlanChart', () => {
         provideHttpClientTesting(),
         ChartStore,
         { provide: EventStream, useValue: new FakeEventStream() },
+        { provide: LiveValuesStore, useClass: FakeLiveValues },
+        { provide: CLOCK, useValue: signal(0) },
       ],
     });
     backend = TestBed.inject(HttpTestingController);
@@ -249,6 +254,36 @@ describe('PlanChart', () => {
       fixture.componentRef.setInput('compact', true);
       fixture.detectChanges();
       expect((fixture.nativeElement as HTMLElement).querySelector('sb-chart-fullscreen')).toBeNull();
+    });
+  });
+  describe('live price pill (v255 §4)', () => {
+    const lives = (fixture: { debugElement: DebugElement }) =>
+      fixture.debugElement.queryAll(By.directive(TradeChart)).map((d) => (d.componentInstance as TradeChart).live());
+    const withRow = (status: string | null, compact = false) => {
+      const fixture = mount('AAPL', ID);
+      fixture.componentRef.setInput('trade', status === null ? null : ({ ...ROW, status } as TradeRow));
+      fixture.componentRef.setInput('compact', compact);
+      fixture.detectChanges();
+      return fixture;
+    };
+
+    it.each([['PENDING', true], ['ACTIVE', true], ['PARTIAL', true], ['CLOSED', false], ['CANCELLED', false],
+      ['EXPIRED', false], ['SOMETHING_NEW', false], [null, false]] as const)('a %s row is live: %s', (status, live) => {
+      expect(lives(withRow(status))).toEqual([live]);
+    });
+
+    it.each(['ACTIVE', 'CLOSED'])('is never live in compact (%s)', (status) => {
+      expect(lives(withRow(status, true))).toEqual([false]);
+    });
+
+    it.each([['ACTIVE', true], ['CLOSED', false]] as const)('the fullscreen copy of a %s chart is live: %s', (status, live) => {
+      installDialogPolyfill();
+      const fixture = withRow(status);
+      chartRequest().flush(RESPONSE);
+      fixture.detectChanges();
+      (fixture.debugElement.query(By.directive(ChartToolbar)).componentInstance as ChartToolbar).fullscreen.emit();
+      fixture.detectChanges();
+      expect(lives(fixture)).toEqual([live, live]);
     });
   });
 });

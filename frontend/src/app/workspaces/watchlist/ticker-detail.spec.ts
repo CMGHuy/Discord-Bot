@@ -25,7 +25,7 @@ import { RouteTitleService } from '../../routing/route-title.service';
 // The canvas chart needs browser APIs absent in jsdom; these cases exercise
 // the real table and drawer, so replace only that unrelated rendering leaf.
 @Component({ selector: 'sb-trade-chart', template: '' })
-class ChartStub { readonly data = input<unknown>(null); readonly chartKey = input<string>('trade'); }
+class ChartStub { readonly data = input<unknown>(null); readonly chartKey = input<string>('trade'); readonly live = input(false); }
 
 function row(overrides: Partial<TradeRow>): TradeRow {
   return {
@@ -222,6 +222,15 @@ describe('TickerDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
     expect(keys()).toEqual(['ticker']);
     expect(back).not.toHaveBeenCalled();
     back.mockRestore();
+  });
+
+  it('is a live chart on the page and in fullscreen (v255 §4)', () => {
+    installDialogPolyfill();
+    const fixture = mountDetail();
+    el(fixture).querySelector<HTMLButtonElement>('[page-primary] > sb-chart-toolbar .fullscreen')!.click();
+    fixture.detectChanges();
+    expect(fixture.debugElement.queryAll(By.directive(ChartStub)).map((d) => (d.componentInstance as ChartStub).live()))
+      .toEqual([true, true]);
   });
 
   it('sets its order figures on the 14px body step, in both densities', () => {

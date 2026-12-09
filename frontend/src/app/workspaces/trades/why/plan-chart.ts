@@ -18,6 +18,10 @@ export function partialTime(timeline: readonly StatusEvent[]): string | null {
   return timeline.find((e) => e.status === 'PARTIAL' && e.at !== null)?.at ?? null;
 }
 
+/** A plan that can still trade. Any other status is a finished trade, whose
+ *  chart must not show a live quote as if it were the outcome. */
+const LIVE_STATUSES: ReadonlySet<string> = new Set(['PENDING', 'ACTIVE', 'PARTIAL']);
+
 /**
  * The plan's chart (spec v151): daily bars with this plan's levels and the
  * methods that put them there. Extracted from the trade page's Chart tab so
@@ -47,7 +51,7 @@ export function partialTime(timeline: readonly StatusEvent[]): string | null {
       (retry)="chart.retry()"
     >
       <sb-trade-chart [data]="chart.data()" [trade]="trade()" [journal]="journal()"
-                      [partialAt]="partialAt()" [compact]="compact()"
+                      [partialAt]="partialAt()" [compact]="compact()" [live]="liveChart()"
                       [chartKey]="compact() ? 'compact' : 'trade'" />
     </sb-chart-container>
     @if (!compact()) {
@@ -56,7 +60,7 @@ export function partialTime(timeline: readonly StatusEvent[]): string | null {
           <sb-chart-toolbar [chartKey]="'fullscreen'" [layers]="layers()" [ranges]="noRanges" [range]="null"
                             (fullscreen)="fullscreen.set(false)" />
           <sb-trade-chart [data]="chart.data()" [trade]="trade()" [journal]="journal()"
-                          [partialAt]="partialAt()" [chartKey]="'fullscreen'" />
+                          [partialAt]="partialAt()" [chartKey]="'fullscreen'" [live]="liveChart()" />
         </ng-template>
       </sb-chart-fullscreen>
     }
@@ -76,6 +80,8 @@ export class PlanChart {
   readonly partialAt = input<string | null>(null);
   /** §1.6: price pane, strip and ruler only (the detail drawer). */
   readonly compact = input(false);
+  /** v255 §4: the pill. Never in compact (§1.6: price pane, strip, ruler only). */
+  protected readonly liveChart = computed(() => !this.compact() && LIVE_STATUSES.has(this.trade()?.status ?? ''));
 
   protected readonly compactHeight = COMPACT_CHART_HEIGHT;
 

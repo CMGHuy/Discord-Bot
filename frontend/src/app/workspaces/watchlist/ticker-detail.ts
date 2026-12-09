@@ -88,7 +88,7 @@ export const TICKER_TRADES_CAP = 25;
           [height]="380"
           [caption]="symbol() + ' — daily'"
         >
-          <sb-trade-chart [data]="chart.data()" [chartKey]="'ticker'" />
+          <sb-trade-chart [data]="chart.data()" [chartKey]="'ticker'" [live]="true" />
         </sb-chart-container>
       </div>
 
@@ -96,7 +96,7 @@ export const TICKER_TRADES_CAP = 25;
         <ng-template>
           <sb-chart-toolbar [chartKey]="'fullscreen'" [layers]="layers()" [ranges]="noRanges" [range]="null"
                             (fullscreen)="fullscreen.set(false)" />
-          <sb-trade-chart [data]="chart.data()" [chartKey]="'fullscreen'" />
+          <sb-trade-chart [data]="chart.data()" [chartKey]="'fullscreen'" [live]="true" />
         </ng-template>
       </sb-chart-fullscreen>
 

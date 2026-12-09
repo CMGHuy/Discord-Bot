@@ -1,11 +1,14 @@
-import { provideZonelessChangeDetection } from '@angular/core';
+import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { IChartApi, ISeriesApi } from 'lightweight-charts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { JournalEntry, TradeRow } from '../../api/models';
+import { LiveValuesStore } from '../../stores/live-values.store';
+import { FakeLiveValues } from '../../testing/fake-live-values';
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { Viewport, ViewportService } from '../breakpoints';
+import { CLOCK } from '../clock';
 import { viewportStub } from '../testing/viewport-stub';
 import { THEME_STORAGE, ThemeService } from '../theme.service';
 import { CARD_WIDTH_PX } from './chart-info';
@@ -462,5 +465,131 @@ describe('markSpecs and pricePaneReferences (v255 §1.2, §1.3)', () => {
     const levels = { entry: 100, stop: 96, target1: 108, target2: null, working_stop: null };
     expect(pricePaneReferences(levels, [90, Number.NaN])).toEqual([100, 96, 108, 90]);
     expect(pricePaneReferences(null, [])).toEqual([]);
+  });
+});
+
+describe('TradeChart live price pill (v255 §4)', () => {
+  const NOW = Date.parse('2026-11-30T15:00:00Z');
+  const STATUS = { session: 'regular', last_close_at: null, stale_price_s: 120,
+    heartbeat: { beat_at: null, cadence_s: 15, stalled: false } } as const;
+
+  function mount(live: boolean, viewport: Viewport = 'lg') {
+    const fake = new FakeLiveValues();
+    const made = vi.fn(() => fake);
+    const clock = signal(NOW);
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        { provide: THEME_STORAGE, useValue: { get: () => 'graphite', set: () => {} } },
+        { provide: ViewportService, useValue: viewportStub(viewport, { finePointer: viewport !== 'xs' }) },
+        { provide: CHART_PREFS_STORE, useValue: new Map<string, string>() },
+        { provide: LiveValuesStore, useFactory: made },
+        { provide: CLOCK, useValue: clock },
+      ],
+    });
+    const fixture = TestBed.createComponent(TradeChart);
+    fixture.componentRef.setInput('data', PAYLOAD);
+    fixture.componentRef.setInput('live', live);
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance as unknown as Record<string, any>;
+    const y = vi.spyOn(cmp['candles'], 'priceToCoordinate').mockReturnValue(60);
+    vi.spyOn(cmp, 'paneHeight').mockReturnValue(200);
+    vi.spyOn(cmp, 'axisWidth').mockReturnValue(58);
+    const settle = () => { fixture.detectChanges(); fixture.detectChanges(); };
+    const quote = (price: number | null, asOf = '2026-11-30T14:59:50Z') => {
+      fake.set('AAPL', { price, as_of: asOf });
+      settle();
+    };
+    const el = () => (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.plot > sb-live-pill');
+    const text = () => el()?.querySelector('.value')?.textContent?.trim();
+    const ownLabel = () => cmp['candles'].options().lastValueVisible as boolean;
+    return { fixture, cmp, fake, made, clock, y, settle, quote, el, text, ownLabel };
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it('never asks for the live store unless live', () => {
+    const { made, el, ownLabel } = mount(false);
+    expect(made).not.toHaveBeenCalled();
+    expect([el(), ownLabel()]).toEqual([null, true]);
+  });
+
+  it('draws the pill inside the plot and takes over the series label', () => {
+    const { quote, el, text, ownLabel } = mount(true);
+    expect([el(), ownLabel()]).toEqual([null, true]);
+    quote(151.02);
+    expect([text(), el()?.style.top, el()?.style.right]).toEqual(['151.02', '60px', '0px']);
+    expect(ownLabel()).toBe(false);
+  });
+
+  it('shows no pill for a quote without a price', () => {
+    const { quote, el, ownLabel } = mount(true);
+    quote(null);
+    expect([el(), ownLabel()]).toEqual([null, true]);
+  });
+
+  it('points and flashes the same way on the next tick; an error mark changes nothing', () => {
+    const { quote, el, text, fake, settle } = mount(true);
+    quote(151.02);
+    quote(150.5);
+    expect(text()).toBe('150.50 ▼');
+    expect(el()?.querySelector('.value')?.classList).toContain('flash-down');
+    fake.set('AAPL', { price: 150.5, as_of: '2026-11-30T14:59:50Z', error: 'timeout' });
+    settle();
+    expect(text()).toBe('150.50 ▼');
+  });
+
+  it('turns stale as the clock moves, and CLOSED with the session', () => {
+    const { quote, el, fake, clock, settle } = mount(true);
+    fake.status.set(STATUS);
+    quote(151.02, '2026-11-30T15:00:00Z');
+    expect(el()?.dataset['state']).toBe('live');
+    clock.set(NOW + 180_000);
+    settle();
+    expect(el()?.querySelector('.chip')?.textContent).toBe('STALE 3m');
+    fake.status.set({ ...STATUS, session: 'closed' });
+    settle();
+    expect(el()?.querySelector('.chip')?.textContent).toBe('CLOSED');
+  });
+
+  it('follows a pan or rescale, clamped into the price pane, and hides with no coordinate', () => {
+    const { quote, el, cmp, y, settle } = mount(true);
+    quote(151.02);
+    for (const [coordinate, top] of [[90, '90px'], [-50, '10px'], [900, '190px']] as const) {
+      y.mockReturnValue(coordinate);
+      cmp['placePill']();
+      settle();
+      expect(el()?.style.top).toBe(top);
+    }
+    y.mockReturnValue(null);
+    cmp['placePill']();
+    settle();
+    expect(el()).toBeNull();
+  });
+
+  it('sits left of the axis on a phone, so plan price tags stay readable (D5)', () => {
+    const { quote, el } = mount(true, 'xs');
+    quote(151.02);
+    expect(el()?.style.right).toBe('58px');
+  });
+
+  it('has no pill for a frame with no bars, and starts over for another ticker', () => {
+    const { fixture, quote, el, text, settle, fake } = mount(true);
+    quote(151.02);
+    quote(152);
+    fixture.componentRef.setInput('data', { ...(PAYLOAD as object), ohlcv: [] });
+    settle();
+    expect(el()).toBeNull();
+    fake.set('MSFT', { price: 90, as_of: '2026-11-30T14:59:50Z' });
+    fixture.componentRef.setInput('data', { ...(PAYLOAD as object), ticker: 'MSFT' });
+    settle();
+    expect(text()).toBe('90.00');
+  });
+
+  it('gives the series label back when live ends', () => {
+    const { fixture, quote, el, settle, ownLabel } = mount(true);
+    quote(151.02);
+    fixture.componentRef.setInput('live', false);
+    settle();
+    expect([el(), ownLabel()]).toEqual([null, true]);
   });
 });
