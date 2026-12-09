@@ -1,9 +1,12 @@
 """v104 §2.4: an in-scope plan without risk-based sizing is neither stored nor posted."""
+import datetime as dt
 from types import SimpleNamespace
 
 import pytest
 
+from swingbot.core.planning.plan_engine import PlanStatus
 from swingbot.core.scanning import strategy_pass as sp
+from tests.planning.test_plan_engine_model import _plan as _engine_plan
 
 
 class _Store:
@@ -77,3 +80,12 @@ def test_the_simple_mirror_is_an_embed_never_a_str(deps, monkeypatch):
 
 def test_simple_line_is_gone():
     assert not hasattr(sp, "simple_line")
+
+
+def test_a_waiting_strategy_plan_gets_the_alert_time():
+    """From the v192 no-lift witness: a plan waiting for its next open records
+    when it was issued, so the first open after the alert decides it."""
+    now = dt.datetime(2026, 10, 13, 14, 0, tzinfo=dt.timezone.utc)
+    plan = _engine_plan(status=PlanStatus.PENDING, waits_next_open=True, issued_at=None)
+    sp._stamp_issued_for_open(plan, now)
+    assert plan.issued_at == now.isoformat()
