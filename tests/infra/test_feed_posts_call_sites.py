@@ -130,5 +130,6 @@ def test_both_senders_call_the_recorder_right_after_log_posted():
     for fn, line in ((alerts._mirror, "log_posted(simple_embed"),
                      (life._send_instruction, "log_posted(embed, plan.ticker, feed)")):
         src = inspect.getsource(fn)
-        after = src.split(line, 1)[1].splitlines()[1].strip()
+        following = [s.strip() for s in src.split(line, 1)[1].splitlines()[1:]]
+        after = next(s for s in following if not s.startswith("#"))
         assert after.startswith("await asyncio.to_thread(record_feed_post,"), fn.__name__
