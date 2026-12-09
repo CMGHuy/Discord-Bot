@@ -251,3 +251,179 @@ Recorded 2026-12-09 (planning batch):
 - Asserted:
   - `assert diff_records(record, repo.get("P1", conn=db_conn)) == []`
 
+Recorded 2026-12-09 (planning batch):
+
+### `tests/test_config_v191_atr_band.py::test_env_example_ships_all_three_inert`
+
+- Stamp: v191 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert (env.get(FLOOR), env.get(MODE), env.get(LONG)) == ("0", "rechoose", "false")`
+
+
+### `tests/test_config_v191_atr_band.py::test_floor_help_names_the_coupling_and_the_default`
+
+- Stamp: v191 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert "LONG_GAP_SIZING" in text and "SHORT_GAP_SIZING" in text`
+  - `assert "Keep 0" in text`
+
+
+### `tests/test_config_v191_atr_band.py::test_floor_is_an_inert_searchable_float_capped_below_the_ceiling`
+
+- Stamp: v191 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert (f.key, f.section, f.type, f.default) == (FLOOR, "Trade Filters & Risk", "float", "0")`
+  - `assert (f.min, f.max, f.step) == (0, 1.5, 0.25)`
+  - `assert f.max < 2.0`
+  - `assert f.search_class == "searchable" and FLOOR in config.searchable_attrs()`
+  - `assert config._cast(f, f.default) == 0.0`
+  - `assert config.CONFLUENCE_ATR_STOP_FLOOR == 0.0`
+
+
+### `tests/test_config_v191_atr_band.py::test_long_gap_sizing_is_not_searchable`
+
+- Stamp: v191 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert LONG not in config.searchable_attrs()`
+
+
+### `tests/test_config_v191_atr_band.py::test_measure_arms_parses_the_knobs`
+
+- Stamp: v191 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert parse_knob(f"{FLOOR}=1.0") == (FLOOR, 1.0)`
+  - `assert parse_knob(f"{MODE}=keep") == (MODE, "keep")`
+
+
+### `tests/test_config_v191_atr_band.py::test_reachability_row_is_confluence_only`
+
+- Stamp: v191 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert reach.classify(attr) == reach.REACHABLE`
+  - `assert reach.REGISTRY[attr].observed_by == reach.C`
+  - `assert "measure_arms.py" in reach.REGISTRY[attr].reason`
+
+
+### `tests/test_config_v191_atr_band.py::test_scan_params_carries_the_knob`
+
+- Stamp: v191 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert getattr(ScanParams.from_config(), attr.lower()) == value`
+
+
+### `tests/test_config_v191_atr_band.py::test_scan_params_defaults_are_off`
+
+- Stamp: v191 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert params.confluence_atr_stop_floor == 0.0`
+  - `assert params.confluence_atr_target_mode == "rechoose"`
+
+
+### `tests/test_config_v191_atr_band.py::test_short_gap_sizing_help_no_longer_claims_longs_are_never_affected`
+
+- Stamp: v191 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert "Longs are never affected" not in _field("SHORT_GAP_SIZING").help`
+  - `assert "LONG_GAP_SIZING" in _field("SHORT_GAP_SIZING").help`
+
+
+### `tests/test_config_v191_atr_band.py::test_target_mode_is_a_searchable_select_defaulting_to_rechoose`
+
+- Stamp: v191 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert (f.key, f.section, f.type, f.default) == (MODE, "Trade Filters & Risk", "select", "rechoose")`
+  - `assert [value for value, _label in f.options] == ["rechoose", "keep"]`
+  - `assert f.search_class == "searchable" and MODE in config.searchable_attrs()`
+  - `assert config._cast(f, "KEEP") == "keep"`
+  - `assert config._cast(f, "typo") == "rechoose"`
+  - `assert config.CONFLUENCE_ATR_TARGET_MODE == "rechoose"`
+
+
+### `tests/test_config_v191_coupling.py::test_a_floor_with_both_flags_on_is_honoured`
+
+- Stamp: v191 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert config.CONFLUENCE_ATR_STOP_FLOOR == 1.5`
+  - `assert not caplog.records`
+  - `assert config.enforce_atr_band_coupling() is False`
+
+
+### `tests/test_config_v191_coupling.py::test_a_floor_without_both_gap_flags_is_zeroed_and_logged`
+
+- Stamp: v191 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert config.CONFLUENCE_ATR_STOP_FLOOR == 0.0`
+  - `assert len(errors) == 1`
+  - `assert "CONFLUENCE_ATR_STOP_FLOOR=1.0" in errors[0].getMessage()`
+  - `assert "treated as 0" in errors[0].getMessage()`
+  - `assert config.enforce_atr_band_coupling() is True`
+
+
+### `tests/test_config_v191_coupling.py::test_apply_env_enforces_the_coupling`
+
+- Stamp: v191 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert config.CONFLUENCE_ATR_STOP_FLOOR == 0.0`
+  - `assert FLOOR not in changed`
+
+
+### `tests/test_config_v191_coupling.py::test_apply_env_keeps_a_coupled_floor`
+
+- Stamp: v191 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert config.CONFLUENCE_ATR_STOP_FLOOR == 1.0`
+
+
+### `tests/test_config_v191_coupling.py::test_apply_env_reports_a_live_floor_switched_off`
+
+- Stamp: v191 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert config._apply_env()[FLOOR] == (1.5, 0.0)`
+
+
+### `tests/test_config_v191_coupling.py::test_floor_zero_never_logs`
+
+- Stamp: v191 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert not caplog.records`
+  - `assert config.enforce_atr_band_coupling() is False`
+
+
+### `tests/test_config_v191_coupling.py::test_malformed_persisted_floor_returns_a_validation_error`
+
+- Stamp: v191 -> closed pre-registration table
+- Classified: move, live guard
+- Asserted:
+  - `assert problem == ("invalid", "Confluence ATR stop floor must be a number, got 'broken-floor'")`
+
+
+### `tests/test_config_v191_coupling.py::test_reload_goes_through_apply_env`
+
+- Stamp: v191 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert "_apply_env()" in inspect.getsource(config.reload)`
+
+
+### `tests/test_config_v212_limit_entry.py::test_knob_follows_the_v191_fields`
+
+- Stamp: v191 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert attrs[attrs.index("CONFLUENCE_ATR_TARGET_MODE") + 1] == KNOB`

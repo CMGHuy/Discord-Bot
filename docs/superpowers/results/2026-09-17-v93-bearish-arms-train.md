@@ -55,3 +55,18 @@ Recorded 2026-12-08 by v268 (V268-15) before the tests below were retired or mov
 - Asserted:
   - `with pytest.raises(RuntimeError):`
   - `assert STRATEGY_GATES["Fake"] == {"directions": ("bullish",)}`
+
+Recorded 2026-12-09 (planning batch):
+
+### `tests/infra/test_config_flags.py::test_v93_strategy_alert_fields`
+
+- Stamp: v93 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert mode.default == "off"`
+  - `assert {v for v, _ in mode.options} == {"off", "shadow", "live"}`
+  - `assert config._cast(mode, "banana") == "off"`
+  - `assert config._cast(mode, "LIVE") == "live"`
+  - `assert config.STRATEGY_ALERTS_MODE == "off"`
+  - `assert allow.default == ""`
+  - `assert isinstance(config.STRATEGY_ALERTS_LIVE_STRATEGIES, str)`

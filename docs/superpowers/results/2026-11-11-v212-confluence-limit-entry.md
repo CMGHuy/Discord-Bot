@@ -288,3 +288,68 @@ Recorded 2026-12-09 (planning batch):
   - `assert (out["trades_taken"], out["skip_reasons"]) == (1, {"cluster": 1})`
   - `assert seen == [([], "AAA", 1.0), (["AAA"], "BBB", 1.0)]`
 
+Recorded 2026-12-09 (planning batch):
+
+### `tests/test_config_v212_limit_entry.py::test_env_example_ships_it_at_zero`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert dotenv_values(REPO / ".env.example").get(KNOB) == "0"`
+
+
+### `tests/test_config_v212_limit_entry.py::test_help_states_the_rule_and_the_default`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert phrase in text, phrase`
+
+
+### `tests/test_config_v212_limit_entry.py::test_knob_is_an_inert_searchable_float`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert (f.key, f.section, f.type, f.default) == (KNOB, "Trade Filters & Risk", "float", "0")`
+  - `assert (f.min, f.max, f.step) == (0, 0.9, 0.01)`
+  - `assert f.search_class == "searchable" and KNOB in config.searchable_attrs()`
+  - `assert config._cast(f, f.default) == 0.0`
+  - `assert config.CONFLUENCE_LIMIT_ENTRY_F == 0.0`
+
+
+### `tests/test_config_v212_limit_entry.py::test_measure_arms_parses_the_knob`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert parse_knob(f"{KNOB}=0.5") == (KNOB, 0.5)`
+
+
+### `tests/test_config_v212_limit_entry.py::test_reachability_row_is_confluence_only_and_names_its_own_replay`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert reach.classify(KNOB) == reach.REACHABLE`
+  - `assert row.observed_by == reach.C`
+  - `assert "confluence_limit_replay.py" in row.reason`
+  - `assert "measure_arms.py" in row.reason`
+  - `assert row.fixture_observable is False`
+
+
+### `tests/test_config_v212_limit_entry.py::test_scan_params_carries_the_knob`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert ScanParams.from_config().confluence_limit_entry_f == value`
+
+
+### `tests/test_config_v212_limit_entry.py::test_scan_params_default_is_off`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert ScanParams.from_config().confluence_limit_entry_f == 0.0`
+
