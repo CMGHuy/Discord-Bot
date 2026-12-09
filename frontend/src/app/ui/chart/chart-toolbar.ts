@@ -50,6 +50,7 @@ export function windowFor(key: string): number | null {
             <button type="button" class="btn" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()"
                     (click)="menuOpen.set(!menuOpen())" (keydown.escape)="menuOpen.set(false)">Layers</button>
             @if (menuOpen()) {
+              <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -->
               <div class="menu" role="menu" aria-label="Layers" (keydown.escape)="menuOpen.set(false)">
                 @for (l of layers(); track l) {
                   <button type="button" role="menuitemcheckbox" class="item" [attr.aria-checked]="on()[l]"

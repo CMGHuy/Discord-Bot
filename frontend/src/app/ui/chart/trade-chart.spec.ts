@@ -204,6 +204,7 @@ describe('TradeChart speaks R (v255 §1)', () => {
       fixture.componentRef.setInput(k, v);
     }
     fixture.detectChanges();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return { fixture, cmp: fixture.componentInstance as unknown as Record<string, () => any> };
   }
 
@@ -491,6 +492,7 @@ describe('TradeChart live price pill (v255 §4)', () => {
     fixture.componentRef.setInput('data', PAYLOAD);
     fixture.componentRef.setInput('live', live);
     fixture.detectChanges();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const cmp = fixture.componentInstance as unknown as Record<string, any>;
     const y = vi.spyOn(cmp['candles'], 'priceToCoordinate').mockReturnValue(60);
     vi.spyOn(cmp, 'paneHeight').mockReturnValue(200);
