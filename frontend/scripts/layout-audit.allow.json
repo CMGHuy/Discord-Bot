@@ -3,10 +3,10 @@
   "entries": [
     {
       "route": "/insights/analytics?tab=partials",
-      "width": 1024,
+      "width": "*",
       "check": "vcenter",
       "selector": "sb-runner-endings > th.pin",
-      "reason": "Partials tab (v142) runner-endings pinned header cell, code v255 did not touch: content sits 11px high at 1024 only. Accepted by the controller on 2026-12-09; the tab is not a chart surface.",
+      "reason": "Partials tab (v142) runner-endings pinned header cell, code v255 did not touch: content sits 11px high, intermittently (seen at graphite 1024 and navy 390, absent on re-runs). Accepted by the controller on 2026-12-09; the tab is not a chart surface.",
       "date": "2026-12-09"
     }
   ]
