@@ -74,3 +74,107 @@ one is a fail, and it is recorded as one.
   re-read of this one — the one-shot VALIDATION budget for this exact
   hypothesis (decline_pct/gap_required/volume_ratio grid, this selection
   rule) is spent.
+
+## Retired test witnesses (v268)
+
+Recorded 2026-12-09 by v268 (V268-15) before the tests below were retired or moved; asserted values quoted verbatim.
+
+### `tests/backtesting/test_acceptance_v68_regression.py::test_fixture_reproduces_the_published_arm_level_numbers`
+
+- Stamp: v68 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert win_rate(baseline) == pytest.approx(34.9, abs=1.5)`
+  - `assert win_rate(component) == pytest.approx(34.5, abs=1.5)`
+  - `assert expectancy_r(component) < expectancy_r(baseline)`
+
+
+### `tests/backtesting/test_acceptance_v68_regression.py::test_it_fails_on_the_win_rate_clause_not_an_absolute_floor`
+
+- Stamp: v68 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert res.clause("win_rate").verdict == "FAIL"`
+  - `assert res.clause("win_rate").value < 0.0`
+
+
+### `tests/backtesting/test_acceptance_v68_regression.py::test_stage_0_would_have_refused_the_shot`
+
+- Stamp: v68 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert mde is not None`
+  - `assert mde > 0.45`
+
+
+### `tests/backtesting/test_acceptance_v68_regression.py::test_the_mechanism_clause_shows_the_removed_trades_were_not_worse`
+
+- Stamp: v68 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert res.clause("mechanism").verdict == "FAIL"`
+
+
+### `tests/backtesting/test_acceptance_v68_regression.py::test_the_v2_gate_fails_v68`
+
+- Stamp: v68 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert res.verdict == "FAIL"`
+
+
+### `tests/backtesting/test_acceptance_v68_regression.py::test_the_volume_clause_passes_because_the_cut_was_tiny`
+
+- Stamp: v68 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert res.clause("volume").verdict == "PASS"`
+
+Recorded 2026-12-09 (planning batch):
+
+### `tests/backtesting/test_v68_fixture_shape.py::test_arm_sizes_are_close_to_the_published_run`
+
+- Stamp: v68 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert 800 <= decided(blob["baseline"]) <= 920`
+  - `assert 790 <= decided(blob["component"]) <= 905`
+
+
+### `tests/backtesting/test_v68_fixture_shape.py::test_arms_carry_every_field_the_clauses_read`
+
+- Stamp: v68 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert set(row) >= {"ticker", "strategy", "horizon_key", "entry_date",
+                        "outcome", "r_multiple", "planned_rr"}`
+
+
+### `tests/backtesting/test_v68_fixture_shape.py::test_component_is_a_subset_of_baseline`
+
+- Stamp: v68 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert c < b`
+
+
+### `tests/backtesting/test_v68_fixture_shape.py::test_fixture_exists`
+
+- Stamp: v68 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert FIXTURE.exists(), (
+        "run: python scripts/backtest/make_v68_fixture.py")`
+
+
+### `tests/backtesting/test_v68_fixture_shape.py::test_fixture_has_both_arms_and_provenance`
+
+- Stamp: v68 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert set(blob) == {"baseline", "component", "meta"}`
+  - `assert meta["cell"] == "d15_gN_voff"`
+  - `assert meta["window"] == ["2024-01-01", "2025-12-31"]`
+  - `assert meta["horizons"] == ["4w", "2m", "3m", "4m", "6m"]`
+  - `assert "generated_by" in meta`
+

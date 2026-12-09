@@ -189,3 +189,102 @@ Recorded 2026-12-09 (planning batch):
   - `assert arm.acceptance_level == ref.acceptance_level == SCENARIOS[name][2]`
   - `assert arm.status == "PENDING" and arm.entry_price is None`
 
+Recorded 2026-12-09 (planning batch):
+
+### `tests/backtesting/test_portfolio_replay_v212.py::test_a_cap_equal_to_the_notional_cuts_nothing`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert (out["final_multiple"], out["notional_capped"]) == (pytest.approx(1.01), 0)`
+
+
+### `tests/backtesting/test_portfolio_replay_v212.py::test_a_non_positive_stop_pct_is_never_capped`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert (out["final_multiple"], out["notional_capped"]) == (pytest.approx(1.01), 0)`
+
+
+### `tests/backtesting/test_portfolio_replay_v212.py::test_a_signal_without_stop_pct_is_never_capped`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert (out["final_multiple"], out["notional_capped"]) == (pytest.approx(1.01), 0)`
+
+
+### `tests/backtesting/test_portfolio_replay_v212.py::test_a_throttle_skip_is_named`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: move, live guard
+- Asserted:
+  - `assert (out["trades_skipped"], out["skip_reasons"]) == (1, {"throttle": 1})`
+
+
+### `tests/backtesting/test_portfolio_replay_v212.py::test_capacity_reasons_follow_fill_heat_order`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert both["skip_reasons"] == {"heat": 1}`
+  - `assert out["skip_reasons"] == {"cluster": 1}`
+  - `assert out["skip_reasons"] == {"max_open": 1}`
+
+
+### `tests/backtesting/test_portfolio_replay_v212.py::test_heat_runs_on_the_cut_risk`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert _run(signals, heat_cap_pct=1.5)["trades_taken"] == 1`
+  - `assert out["trades_taken"] == 2`
+
+
+### `tests/backtesting/test_portfolio_replay_v212.py::test_notional_caps_scale_the_carried_risk`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert out["final_multiple"] == pytest.approx(multiple)`
+  - `assert out["r_multiples_taken"] == [1.0]`
+  - `assert out["notional_capped"] == (0 if multiple == 1.01 else 1)`
+
+
+### `tests/backtesting/test_portfolio_replay_v212.py::test_skip_reasons_count_each_skip`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert _run(three, heat_cap_pct=1.5, track_keys=True)["skip_reasons"] == {"heat": 2}`
+
+
+### `tests/backtesting/test_portfolio_replay_v212.py::test_skip_reasons_name_each_cap`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: move, live guard
+- Asserted:
+  - `assert _run(two, heat_cap_pct=1.5, track_keys=True)["skip_reasons"] == {"heat": 1}`
+  - `assert out["skip_reasons"] == {"sector": 1}`
+  - `assert _run(two, max_open=1, track_keys=True)["skip_reasons"] == {"max_open": 1}`
+  - `assert _run(same, track_keys=True)["skip_reasons"] == {"one_per_ticker": 1}`
+
+
+### `tests/backtesting/test_portfolio_replay_v212.py::test_taken_keys_follow_take_order_and_exits_free_capacity`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert out["taken_keys"] == ["AAA|2021-01-04", "CCC|2021-01-11"]`
+  - `assert (out["trades_skipped"], out["notional_capped"]) == (1, 0)`
+
+
+### `tests/backtesting/test_portfolio_replay_v212.py::test_the_cluster_callback_skips_and_sees_the_open_book`
+
+- Stamp: v212 -> closed pre-registration table
+- Classified: move, live guard
+- Asserted:
+  - `assert (out["trades_taken"], out["skip_reasons"]) == (1, {"cluster": 1})`
+  - `assert seen == [([], "AAA", 1.0), (["AAA"], "BBB", 1.0)]`
+

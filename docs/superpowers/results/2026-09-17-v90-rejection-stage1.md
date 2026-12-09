@@ -90,3 +90,26 @@ This mechanism is not a re-label of v88's R1 population: dropping the R2/R3 issu
 | N10-k0.50-b0.10 | 2031 | 5313 | 1655 | 376 | 3658 |
 | N10-k0.50-b0.15 | 2146 | n/a | n/a | n/a | n/a |
 | N10-k0.50-b0.20 | 2215 | n/a | n/a | n/a | n/a |
+
+## Retired test witnesses (v268)
+
+Recorded 2026-12-09 by v268 (V268-15) before the tests below were retired or moved; asserted values quoted verbatim.
+
+### `tests/backtesting/test_structure_measurement.py::test_v90s_grid_is_untouched`
+
+- Stamp: v90 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert len(am.CELLS) == 30 and am.CELLS[0].cell_id == "N3-k0.25-b0.00"`
+
+
+### `tests/backtesting/test_structure_measurement.py::test_windows_and_permutation_constants_are_v90s`
+
+- Stamp: v90 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert sm.SELECTION_WINDOW == ("2018-06-01", "2020-12-31")`
+  - `assert sm.FOLD_TEST_YEARS == ("2021", "2022", "2023")`
+  - `assert sm.VALIDATION_WINDOW == ("2024-01-01", "2025-12-31")`
+  - `assert (sm.PERMUTATION_N, sm.PERMUTATION_SEED) == (200, 42)`
+  - `assert (sm.SELECTION_OBSERVED_DAYS, sm.MDE_TARGET_DAYS) == (945, 730)`
