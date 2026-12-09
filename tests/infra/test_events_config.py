@@ -29,7 +29,9 @@ def test_process_role_is_not_a_setting():
     example = (REPO / ".env.example").read_text(encoding="utf-8")
     assert not re.search(r"^SWINGBOT_CONTAINER=", example, re.MULTILINE)
 
-def test_event_paths_sit_under_the_shared_logs_dir():
+def test_event_paths_sit_under_the_shared_logs_dir(monkeypatch):
+    # the autouse sandbox repoints EVENTS_DIR; recompute the real default here
+    monkeypatch.undo()
     assert config.EVENTS_DIR == os.path.join(config.LOG_DIR, "events")
     assert config.REFRESHER_LOG_FILE == os.path.join(config.LOG_DIR, "refresher.log")
 

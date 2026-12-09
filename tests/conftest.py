@@ -247,6 +247,26 @@ def restore_root_logging():
     root.setLevel(saved_level)
 
 
+@pytest.fixture(scope="session")
+def _events_session_dir(tmp_path_factory):
+    """One scratch events directory per test worker (v261)."""
+    return str(tmp_path_factory.mktemp("events"))
+
+
+@pytest.fixture(autouse=True)
+def _events_strict_sandbox(_events_session_dir, monkeypatch):
+    """v261: an uncatalogued or incomplete event fails the test that emits it, and no
+    test ever writes the repo's logs/events/. Never relax this to pass a test: fix
+    the emit site's fields (plan index § Global Constraints)."""
+    from swingbot import config
+    from swingbot.core.infra import events
+
+    monkeypatch.setattr(config, "EVENTS_DIR", _events_session_dir, raising=False)
+    events.set_strict(True)
+    yield
+    events.set_strict(False)
+
+
 @pytest.fixture(autouse=True)
 def _store_database(request, monkeypatch):
     """v116 Phase 4: every store is Postgres. A test that reaches get_engine()

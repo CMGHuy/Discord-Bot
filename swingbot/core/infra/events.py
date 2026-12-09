@@ -1,20 +1,51 @@
 """v261 event line writer.
 
 One ``O_APPEND`` write per line, no lock. Files are named by the New York
-date. Weekend (NY) dates write nothing. Never raises into the caller (V261-3).
+date. Weekend (NY) dates write nothing. A write failure is swallowed (one
+WARNING an hour), never raised into the caller. The one exception is strict
+mode, which only the pytest autouse fixture turns on: an uncatalogued or
+incomplete event raises EventCatalogueError. Production writes
+"uncatalogued": true instead.
 """
 import json
+import logging
 import math
 import os
 import re
+import threading
+import time
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
-from swingbot.core.infra import logsetup
+from swingbot.core.infra import event_catalogue, logsetup
+from swingbot.core.infra.swallowed import swallowed
+
+log = logging.getLogger(__name__)
 
 MAX_LINE_BYTES = 4000
 NY = ZoneInfo("America/New_York")
 FILE_RE = re.compile(r"^events-(\d{4}-\d{2}-\d{2})\.jsonl$")
+
+
+class EventCatalogueError(ValueError):
+    """Strict mode: the event is not in the catalogue or lacks a required field."""
+
+
+_STRICT = False
+_local = threading.local()
+_warned_names: set[str] = set()
+_mono = time.monotonic
+_last_failure_warn: float | None = None
+_FAILURE_WARN_EVERY_S = 3600.0
+
+
+def set_strict(flag: bool) -> None:
+    global _STRICT
+    _STRICT = bool(flag)
+
+
+def strict() -> bool:
+    return _STRICT
 
 
 def _clock() -> datetime:
@@ -96,8 +127,29 @@ def _append(path: str, line: bytes) -> None:
         os.close(fd)
 
 
-def record(name: str, fields: dict, *, container: str, events_dir: str,
-           now: datetime | None = None, scan_id: str | None = None) -> bool:
+def _checked(name: str, fields: dict) -> dict:
+    problem = event_catalogue.problem(name, fields)
+    if problem is None:
+        return fields
+    if _STRICT:
+        raise EventCatalogueError(problem)
+    if name not in _warned_names:
+        _warned_names.add(name)
+        log.warning("uncatalogued event written: %s", problem)
+    return {**fields, "uncatalogued": True}
+
+
+def _failure_level() -> int:
+    global _last_failure_warn
+    now = _mono()
+    if _last_failure_warn is None or now - _last_failure_warn >= _FAILURE_WARN_EVERY_S:
+        _last_failure_warn = now
+        return logging.WARNING
+    return logging.DEBUG
+
+
+def _write(name: str, fields: dict, container: str, events_dir: str,
+           now: datetime | None, scan_id: str | None) -> bool:
     ts = now or _clock()
     day = ny_date(ts)
     if is_weekend(day):
@@ -107,6 +159,21 @@ def record(name: str, fields: dict, *, container: str, events_dir: str,
     line = build_line(name, fields, ts=ts, container=container, scan_id=scan_id)
     _append(os.path.join(events_dir, file_name(day)), line)
     return True
+
+
+def record(name: str, fields: dict, *, container: str, events_dir: str,
+           now: datetime | None = None, scan_id: str | None = None) -> bool:
+    if getattr(_local, "busy", False):
+        return False                      # re-entered from a logging handler: drop
+    fields = _checked(name, fields)      # the only raise that reaches a caller
+    _local.busy = True
+    try:
+        return _write(name, fields, container, events_dir, now, scan_id)
+    except Exception as exc:
+        swallowed(log, "infra.events.emit", exc, level=_failure_level())
+        return False
+    finally:
+        _local.busy = False
 
 
 def emit(name: str, **fields) -> None:
