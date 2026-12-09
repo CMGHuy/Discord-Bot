@@ -37,11 +37,10 @@ def edir(tmp_path, monkeypatch):
 @pytest.fixture
 def handler(monkeypatch):
     h = DiscordRateLimitHandler()
-    # pytest's capture handlers sit on this logger too and would re-raise the
-    # unformattable record the malformed test sends: isolate ours.
-    monkeypatch.setattr(DISCORD_LOG, "handlers", [h])
+    DISCORD_LOG.addHandler(h)
     monkeypatch.setattr(DISCORD_LOG, "propagate", False)
     yield h
+    DISCORD_LOG.removeHandler(h)
 
 @pytest.fixture
 def clean_handlers(restore_root_logging):
@@ -83,8 +82,14 @@ def test_the_global_follow_up_and_other_warnings_are_not_counted(edir, handler):
     assert _lines(edir) == []
 
 def test_a_malformed_429_record_is_swallowed(edir, handler):
-    DISCORD_LOG.warning(RETRY, "POST", URL, "soon")    # getMessage() raises inside the handler: swallowed
-    DISCORD_LOG.warning("We are being rate limited. responded with 429.")   # no args: parser returns None
+    # pytest adds its capture handlers to this logger at call time and they would
+    # re-raise the unformattable record: isolate ours for the two calls.
+    saved, DISCORD_LOG.handlers = DISCORD_LOG.handlers, [handler]
+    try:
+        DISCORD_LOG.warning(RETRY, "POST", URL, "soon")    # getMessage() raises inside the handler: swallowed
+        DISCORD_LOG.warning("We are being rate limited. responded with 429.")   # no args: parser returns None
+    finally:
+        DISCORD_LOG.handlers = saved
     assert _lines(edir) == []
 
 def test_a_failing_emit_never_reaches_discord_py(edir, handler, monkeypatch):
