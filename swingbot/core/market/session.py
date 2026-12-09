@@ -78,6 +78,25 @@ def is_tape_open(now: dt.datetime | None = None) -> bool:
     return TAPE_OPEN <= et.time() < TAPE_CLOSE
 
 
+# The after-hours session ends 17:00 ET on an early-close day (v260 B5).
+EARLY_CLOSE_TAPE_CLOSE = dt.time(17, 0)
+
+
+def is_extended_session_open(now: dt.datetime | None = None) -> bool:
+    """Whether the US extended session (pre-market through after-hours) is
+    open at ``now`` -- the window the yfinance 1m fallback can answer in.
+
+    Holiday- and early-close-aware, unlike `is_tape_open`: on an early-close
+    day the window ends 17:00 ET. The calendar covers sessions through
+    ``NYSE_LAST_YEAR_COVERED``."""
+    et = now_et(now)
+    d = et.date()
+    if et.weekday() >= 5 or not nyse_calendar().is_session(d):
+        return False
+    close = EARLY_CLOSE_TAPE_CLOSE if is_early_close(d) else TAPE_CLOSE
+    return TAPE_OPEN <= et.time() < close
+
+
 def is_quiet_hours(now: dt.datetime | None = None) -> bool:
     """Return whether ``now`` falls in the overnight window the v70
     extended-hours exit check never runs in: ``config.QUIET_HOURS_START_BERLIN``

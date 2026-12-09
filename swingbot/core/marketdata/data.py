@@ -15,6 +15,7 @@ from swingbot import config
 from swingbot.core.infra.jsonio import atomic_write_json, read_json
 from swingbot.core.infra.retry import with_retry
 from swingbot.core.infra.swallowed import swallowed
+from swingbot.core.market.session import is_extended_session_open
 from swingbot.core.marketdata import spot_metals, yf_backoff, yf_safe
 from swingbot.core.marketdata.providers import router
 from swingbot.core.marketdata.providers.base import (SOURCE_CACHE, SOURCE_STALE, SOURCE_YF,
@@ -451,6 +452,8 @@ def _yf_quote_details(tickers: list) -> dict:
     v248 § 4: a ticker in yfinance backoff is not asked; an answered ticker
     resets its backoff, an unanswered one counts a miss; a failed download
     records nothing."""
+    if _yf_session_closed(tickers):
+        return {}
     batch = yf_backoff.partition(list(tickers))
     if not batch.fetch:
         return {}
@@ -461,8 +464,27 @@ def _yf_quote_details(tickers: list) -> dict:
     return got
 
 
+def _log_yf_miss(tickers: list, period: str, session_open: bool) -> None:
+    """One INFO line for tickers the 1m fallback left without a bar."""
+    if not tickers:
+        return
+    log.info("yfinance fallback: no 1m data for %s (%s, session=%s)",
+             ", ".join(tickers), period, "open" if session_open else "closed")
+
+
+def _yf_session_closed(tickers: list) -> bool:
+    """True (one log line) outside the US extended session: the 1m fallback has
+    nothing new to say, so it is not asked."""
+    if is_extended_session_open():
+        return False
+    _log_yf_miss(tickers, "1d", False)
+    return True
+
+
 def _yf_download_quotes(tickers: list) -> dict | None:
     """The yfinance download itself; None = it raised, {} = an empty frame."""
+    if _yf_session_closed(tickers):
+        return {}
     try:
         raw = yf_safe.download(" ".join(tickers), period="1d", interval="1m",
                                group_by="ticker", prepost=True, progress=False)
@@ -476,15 +498,18 @@ def _yf_download_quotes(tickers: list) -> dict | None:
                   "_yf_quote_details failed for %d ticker(s): %s", len(tickers), exc,
                   level=logging.ERROR, exc_info=True)
         return None
-    if raw is None or raw.empty:
-        return {}
-    return {t: q for t in tickers if (q := _last_minute_quote(raw, t)) is not None}
+    got = {} if raw is None or raw.empty else \
+        {t: q for t in tickers if (q := _last_minute_quote(raw, t)) is not None}
+    _log_yf_miss([t for t in tickers if t not in got], "1d", True)
+    return got
 
 
 def _yf_batch_prices(tickers: list) -> dict:
     """get_current_price_batch's yfinance path (pre-v106, unchanged): one
     1-day/1-minute prepost download, each ticker's last non-NaN Close > 0.
     Returns {} on a failed or empty download."""
+    if _yf_session_closed(tickers):
+        return {}
     try:
         raw = yf_safe.download(" ".join(tickers), period="1d", interval="1m",
                           group_by="ticker", prepost=True, progress=False)
@@ -496,8 +521,13 @@ def _yf_batch_prices(tickers: list) -> dict:
                   "get_current_price_batch failed for %d ticker(s): %s", len(tickers), exc,
                   level=logging.ERROR, exc_info=True)
         return {}
-    if raw is None or raw.empty:
-        return {}
+    out = {} if raw is None or raw.empty else _last_closes(raw, tickers)
+    _log_yf_miss([t for t in tickers if t not in out], "1d", True)
+    return out
+
+
+def _last_closes(raw, tickers: list) -> dict:
+    """Each ticker's last non-NaN Close > 0; a missing column is skipped."""
     out: dict = {}
     for ticker in tickers:
         try:
