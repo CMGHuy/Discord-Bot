@@ -221,3 +221,24 @@ Holm across the two arms on each arm's Stage 3 permutation p, an arm closed befo
 - **Arm R:** UNDERPOWERED at Stage 0 (ledger NO-LIFT). Its VALIDATION shot is not spent. Prediction not scored (closed before Stage 1).
 
 Part B (`LONG_GAP_SIZING`) ships regardless of these verdicts; it is sizing only (V191-24 reports its impact).
+
+## Retired test witnesses (v268)
+
+Recorded 2026-12-09 by v268 (V268-15) before the tests below were retired or moved; asserted values quoted verbatim.
+
+### `tests/planning/test_plan_serialization.py::test_omit_when_none_lists_the_v191_key`
+
+- Stamp: v191 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert "stop_moved_by" in _OMIT_WHEN_NONE`
+
+
+### `tests/planning/test_plan_serialization.py::test_pre_v191_record_without_stop_moved_by_loads_as_none`
+
+- Stamp: v191 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert "stop_moved_by" not in d`
+  - `assert plan_from_dict(d).stop_moved_by is None`
+
