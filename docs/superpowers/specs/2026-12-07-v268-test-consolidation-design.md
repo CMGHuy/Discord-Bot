@@ -412,3 +412,51 @@ Asserted values of retired witnesses whose version has no results doc (v268 witn
 - Asserted:
   - `assert msa.OUT_ROOT.parts[-2:] == ("data", "v127")`
   - `assert len(msa.LEGACY_HORIZONS) == 10`
+
+### Phase 1b — RETIRED-WITNESS (2026-12-09, worktree HEAD 3114e267d)
+
+| suite | retired (dead-code) | retired (measured-answer) | moved (live guard) | kept | answers recorded in |
+|---|---|---|---|---|---|
+| market-signals, scanning, planning, planning-plans | see `.superpowers/sdd/progress.md` V268-15 lines | | | | results docs named by each version's ledger row |
+| backtesting-arms, -scenarios, -a-k, -l-z, analytics, storage | see progress.md | | | | results docs per ledger row |
+| edge | 0 | 0 | 0 | 1 | v35 default-on witness kept |
+| infra | 0 | 1 | 0 | 0 | v93 results doc |
+| tooling | 0 | 1 | 0 | 0 | v113 results doc |
+| config | 0 | 31 | 1 | 0 | v139, v191, v212 results docs |
+| backtest-scripts | 55 | 0 | 0 | 12 | v113 partA, v103 validation, v88, v93 results docs; spec Phase 1 section for v72, v127 |
+
+**Dead production code found (separate cleanup, not deleted here):** the one-shot measurement drivers of closed pre-registrations `scripts/backtest/measure_fib_v103.py`, `measure_v113.py`, and the branches `measure_fib_anchor_diagnostic.py:95,304-306,548`, `measure_fib_limit.py:266-273`, `measure_armed_entries.py:206`, `measure_v104.py:66` (exempted in the gate; no production caller). `measure_v104.py` itself stays live: its v104 holdout shot is still OPEN.
+
+#### Phase 2 order (after Phase 1)
+
+| # | suite | removable |
+|---|---|---|
+| 1 | admin | 138 |
+| 2 | planning | 59 |
+| 3 | admin-core | 55 |
+| 4 | tooling | 48 |
+| 5 | market-signals | 42 |
+| 6 | scanning | 37 |
+| 7 | storage | 34 |
+| 8 | market-data | 30 |
+| 9 | discord | 29 |
+| 10 | backtesting-a-k | 28 |
+| 11 | backtesting-arms | 22 |
+| 12 | config | 19 |
+| 13 | analytics | 15 |
+| 14 | infra | 15 |
+| 15 | scout | 15 |
+| 16 | backtest-scripts | 14 |
+| 17 | backtesting-l-z | 13 |
+| 18 | edge | 12 |
+| 19 | admin-perf | 11 |
+| 20 | admin-snapshots | 11 |
+| 21 | planning-plans | 11 |
+| 22 | rollback | 6 |
+| 23 | charts | 5 |
+| 24 | live-api | 3 |
+| 25 | history-store | 2 |
+| 26 | scanning-intraday | 1 |
+
+Suites with 0 removable (analysis-cache, backtesting-scenarios, dev-setup, excursion, refresher) are skipped.
+This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40.
