@@ -659,6 +659,38 @@ def _emit_exits(ticker: str, trades: list, kind: str | None = None) -> None:
             event_log.emit("exit.detected", ticker=ticker, kind=exit_kind, touch_to_detect_s=None)
 
 
+#: v261: plan-engine close reasons that are stops or targets; any other close
+#: (time exits, progress stall, structure exits) is kind "time".
+_PLAN_STOP_REASONS = frozenset({"loss", "scratch", "tp1_runner_be", "tp1_runner_trail"})
+_PLAN_TARGET_REASONS = frozenset({"win", "tp1_runner_tp2", "gap_target"})
+
+
+def _plan_exit_kind(reason: str | None) -> str:
+    if reason in _PLAN_STOP_REASONS:
+        return "stop"
+    if reason in _PLAN_TARGET_REASONS:
+        return "target"
+    return "time"
+
+
+def _emit_plan_exits(plan_events: list) -> None:
+    """One `exit.detected` per v2 plan close. The legacy `_emit_exits` never sees
+    plan-linked trades (close_if_live_price_hit skips them), so with
+    PLAN_ENGINE_V2 on this is the main exit emitter. Never raises."""
+    from swingbot.core.planning.plan_store import PlanStore
+    for event in plan_events:
+        if event.transition != "closed":
+            continue
+        try:
+            plan = PlanStore().get(event.plan_id)
+            if plan is None:
+                continue
+            event_log.emit("exit.detected", ticker=plan.ticker,
+                           kind=_plan_exit_kind(event.detail.get("reason")), touch_to_detect_s=None)
+        except Exception as exc:  # noqa: BLE001 -- an event must never break the monitor
+            log.debug("trade_monitor: exit event for plan %s failed: %s", event.plan_id, exc)
+
+
 async def _check_open_ticker(ticker: str, live: float) -> tuple[list, bool]:
     """Exact SL/TP check, then the near-TP timeout, for one priced ticker.
 
@@ -725,6 +757,7 @@ async def _run_plan_manager_tick() -> tuple[list, bool]:
     except Exception as exc:
         log.warning("trade_monitor: plan manager tick failed: %s", exc, exc_info=True)
         return [], True
+    await asyncio.to_thread(_emit_plan_exits, plan_events)
     return plan_events, False
 
 

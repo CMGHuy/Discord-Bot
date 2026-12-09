@@ -159,3 +159,46 @@ def test_a_raising_close_emits_nothing(emitted, closes):
 
 def test_every_kind_used_is_in_the_catalogue_enum():
     assert set(loops._EXIT_KINDS.values()) | {"time"} <= set(event_catalogue.EXIT_KINDS)
+
+
+# --- exit.detected from the v2 plan engine -----------------------------------
+
+def _plan_event(plan_id, transition, reason=None):
+    from swingbot.core.planning.plan_manager import PlanEvent
+    return PlanEvent(plan_id, transition, {"reason": reason} if reason else {})
+
+
+@pytest.fixture
+def plans(monkeypatch):
+    from swingbot.core.planning import plan_store
+    table = {"p1": SimpleNamespace(ticker="AAPL"), "p2": SimpleNamespace(ticker="NVDA")}
+    monkeypatch.setattr(plan_store.PlanStore, "get", lambda self, plan_id, **kw: table.get(plan_id))
+    return table
+
+
+def test_plan_closes_emit_stop_target_and_time(emitted, plans):
+    loops._emit_plan_exits([
+        _plan_event("p1", "closed", "loss"),
+        _plan_event("p2", "closed", "tp1_runner_trail"),
+        _plan_event("p1", "closed", "win"),
+        _plan_event("p2", "closed", "tp1_runner_tp2"),
+        _plan_event("p1", "closed", "tp1_runner_progress_stall"),
+    ])
+    assert [f["kind"] for _, f in emitted] == ["stop", "stop", "target", "target", "time"]
+    assert [f["ticker"] for _, f in emitted] == ["AAPL", "NVDA", "AAPL", "NVDA", "AAPL"]
+
+
+def test_plan_non_close_transitions_and_unknown_plans_emit_nothing(emitted, plans):
+    loops._emit_plan_exits([_plan_event("p1", "filled"), _plan_event("p1", "tp1_partial"),
+                            _plan_event("gone", "closed", "loss")])
+    assert emitted == []
+
+
+def test_plan_exit_emission_never_raises(emitted, monkeypatch):
+    from swingbot.core.planning import plan_store
+
+    def boom(self, plan_id, **kw):
+        raise RuntimeError("db gone")
+    monkeypatch.setattr(plan_store.PlanStore, "get", boom)
+    loops._emit_plan_exits([_plan_event("p1", "closed", "loss")])
+    assert emitted == []
