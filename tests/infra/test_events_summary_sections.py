@@ -144,3 +144,13 @@ def test_top_errors_are_capped_at_ten(tmp_path):
     rows = summarize(str(tmp_path))["errors"]
     assert len(rows) == events_summary.TOP_ERRORS
     assert [r["count"] for r in rows] == list(range(12, 2, -1))
+
+
+def test_summarizing_twice_without_clearing_the_memo_gives_equal_results(tmp_path):
+    write(tmp_path, "2026-12-02", scan(10, crawl=1, analysis=2),
+          quotes(2, 5, 1, alpaca=100), err("KeyError", "swingbot.a", "2026-12-02T14:00:00.000+00:00"))
+    write(tmp_path, "2026-12-03", scan(20, live_prices=1, crawl=3),
+          quotes(4, 6, 2, alpaca=120, cache=5), err("KeyError", "swingbot.a", "2026-12-03T09:00:00.000+00:00", "later"))
+    first = summarize(str(tmp_path), days=5)
+    second = summarize(str(tmp_path), days=5)
+    assert first == second
