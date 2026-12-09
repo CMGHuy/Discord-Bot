@@ -65,7 +65,13 @@ each width (Playwright, never claude-in-chrome — `skills-tools.md`).
   icon-only, so the hint replaced the visible `.rail-label`), and (`dock`, v203) at 1024px and wider the docked `aside.live-column`
   never intersects `main.workspace`'s content box, while at smaller widths a
   tap on the live strip opens a sheet that stays inside the viewport. The checks run
-  on every route and tab. A finding is fixed, not allowed;
+  on every route and tab.
+  (`open`, v254/v255) `--open detail,dialog,fullscreen` also opens a row
+  detail (with its compact chart), the gallery confirm, and the chart
+  fullscreen on the trade, plan and ticker pages (Layers menu below 640,
+  browser Back, and the live pill's STALE and CLOSED states at the entry
+  price, all on routed fixtures); run it at 390, 768, 1023, 1024, 1440 and
+  1920 for a change to any of these. A finding is fixed, not allowed;
   only canvas/third-party chart internals and browser-native parts go in
   `frontend/scripts/layout-audit.allow.json`, each entry with a reason and the
   date it was added. Entries nothing matches any more print as `STALE`; a run

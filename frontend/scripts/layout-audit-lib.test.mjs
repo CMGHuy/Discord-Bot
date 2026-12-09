@@ -822,3 +822,8 @@ test('quoteFixture: a 210s-old quote in session reads STALE 3m, the closed one i
   assert.equal(quoteFixture('AAPL', 100, 'closed', now).status.session, 'closed');
   assert.deepEqual(PILL_CHIPS, { stale: 'STALE 3m', closed: 'CLOSED' });
 });
+
+test('the audit page code probes fullscreen, the compact chart and the pill', () => {
+  const src = readFileSync(join(HERE, 'layout-audit.mjs'), 'utf8');
+  for (const name of ['fullscreenVerdict', 'compactVerdict', 'pillVerdict', 'chartFixture', 'quoteFixture', 'goBack']) assert.match(src, new RegExp(name));
+});
