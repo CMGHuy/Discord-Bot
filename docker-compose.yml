@@ -123,6 +123,9 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    environment:
+      # v261: the `container` field of every event line (config.PROCESS_ROLE).
+      SWINGBOT_CONTAINER: bot
     # STATE ONLY. Never mount the source tree over /app.
     #
     # This used to be `.:/app` plus an anonymous volume to punch the SPA
@@ -198,6 +201,7 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
       ADMIN_PORT: ${ADMIN_PORT:-1234}
       BOT_CONTAINER_NAME: swing-bot
+      SWINGBOT_CONTAINER: admin
     # Identical state mounts to the bot service, and that is the point: the
     # two processes share one data/ directory, so the admin UI reads exactly
     # the trades.json the bot is writing. See the bot service above for why
@@ -262,6 +266,9 @@ services:
     mem_limit: 1g
     env_file:
       - .env
+    environment:
+      # v261: the `container` field of every event line (config.PROCESS_ROLE).
+      SWINGBOT_CONTAINER: refresher
     # Exactly the bot's state mounts (see its comment): the daily-bar cache
     # (for v204's snapshot job), the FX pair files it refreshes, and .env for
     # hot reload.
