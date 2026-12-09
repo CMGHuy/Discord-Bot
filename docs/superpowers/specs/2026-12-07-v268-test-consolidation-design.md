@@ -388,3 +388,27 @@ Suites not baselined: `rollback` (2 failures already on `main`: `scripts/ops/rol
 ancestors of HEAD). No batch touches `tests/rollback/` while it is unbaselined.
 
 The Phase 2 order above is the dispatch order for V268-17..V268-40; V268-15 refreshes it after Phase 1.
+
+### Retired witnesses (Phase 1)
+
+Asserted values of retired witnesses whose version has no results doc (v268 witness protocol).
+
+#### v72
+
+### `tests/backtest_scripts/test_gap_reclaim_cli.py::test_permutation_without_the_flag_is_the_unchanged_v72_null`
+
+- Stamp: v72 -> closed pre-registration table
+- Classified: delete, dead-code (one-shot measurement script of a closed pre-registration; no production caller)
+- Asserted:
+  - `assert _permutation(["--arms", str(path), "--n", "20"]) == 0`
+  - `assert "repriced" not in out and out["changed"] == 0`
+
+#### v127
+
+### `tests/backtest_scripts/test_measure_structure_arm.py::test_defaults_point_at_the_v127_root_and_all_ten_horizons`
+
+- Stamp: v127 -> closed pre-registration table
+- Classified: delete, dead-code (one-shot measurement script of a closed pre-registration; no production caller)
+- Asserted:
+  - `assert msa.OUT_ROOT.parts[-2:] == ("data", "v127")`
+  - `assert len(msa.LEGACY_HORIZONS) == 10`

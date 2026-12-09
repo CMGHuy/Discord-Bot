@@ -70,3 +70,10 @@ Recorded 2026-12-09 (planning batch):
   - `assert config.STRATEGY_ALERTS_MODE == "off"`
   - `assert allow.default == ""`
   - `assert isinstance(config.STRATEGY_ALERTS_LIVE_STRATEGIES, str)`
+
+### `tests/backtest_scripts/test_measure_fib_diagnostic.py::test_reproduction_report_is_exact_only_on_the_v93_figures`
+
+- Stamp: v93 -> closed pre-registration table
+- Classified: delete, dead-code (one-shot measurement script of a closed pre-registration; no production caller)
+- Asserted:
+  - `assert ok["v93_exact"] is True and off["v93_exact"] is False`
