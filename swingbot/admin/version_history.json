@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09 18:21:17 UTC",
+  "generated_at": "2026-12-09 19:22:12 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
@@ -7,7 +7,7 @@
   ],
   "current": {
     "ui": "1.58.0",
-    "bot": "2.21.1"
+    "bot": "2.21.3"
   },
   "releases": [
     {
@@ -3134,6 +3134,33 @@
       ]
     },
     {
+      "date": "2026-12-08",
+      "last_seen": "2026-12-08",
+      "commit": "4bffe708",
+      "subject": "release(bot): 2.21.1 -- v245 analysis cache shadow mode removed",
+      "versions": {
+        "ui": "1.57.1",
+        "bot": "2.21.1"
+      },
+      "changed": [
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-08",
+      "last_seen": "2026-12-08",
+      "commit": "dfee5e2e",
+      "subject": "release(ui,bot): ui 1.57.2, bot 2.21.2 -- v269 dims= ETag, error hygiene, as-of mark accessibility",
+      "versions": {
+        "ui": "1.57.2",
+        "bot": "2.21.2"
+      },
+      "changed": [
+        "ui",
+        "bot"
+      ]
+    },
+    {
       "date": "2026-12-09",
       "last_seen": "2026-12-09",
       "commit": "bd714e7e",
@@ -3144,6 +3171,19 @@
       },
       "changed": [
         "ui",
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "last_seen": "2026-12-09",
+      "commit": "a99e244e",
+      "subject": "merge: main into v255 (ui 1.58.0, bot 2.21.3)",
+      "versions": {
+        "ui": "1.58.0",
+        "bot": "2.21.3"
+      },
+      "changed": [
         "bot"
       ]
     }
