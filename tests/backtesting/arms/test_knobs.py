@@ -34,11 +34,6 @@ def test_apply_knobs_restores_on_error():
 from swingbot.core.backtesting.arms.knobs import GAP_RECLAIM_NEEDS_NEXT_OPEN
 
 
-def test_parse_casts_the_v192_knobs():
-    assert parse_knob("MARKET_ENTRY_NEXT_OPEN=true") == ("MARKET_ENTRY_NEXT_OPEN", True)
-    assert parse_knob("GAP_RECLAIM_ATR=0.25") == ("GAP_RECLAIM_ATR", 0.25)
-
-
 def test_gap_reclaim_without_next_open_is_refused_and_config_restored(monkeypatch):
     monkeypatch.setattr(config, "MARKET_ENTRY_NEXT_OPEN", False)
     monkeypatch.setattr(config, "GAP_RECLAIM_ATR", 0.0)

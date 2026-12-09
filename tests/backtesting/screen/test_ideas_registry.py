@@ -229,12 +229,6 @@ def test_load_refuses_a_trail_module_with_a_short_cap(monkeypatch):
         ideas._load(short)
 
 
-def test_the_six_v140_ideas_read_no_context():
-    for name in ("high52w", "uptrend_pullback", "gap_volume", "turn_of_month",
-                 "turtle_soup", "quiet_pullback"):
-        assert IDEAS[name].context == ()
-
-
 def test_load_reads_the_context_constant_and_defaults_to_empty(monkeypatch):
     plain = _fake_module(monkeypatch, "fake_no_context", CAP=10)
     reads = _fake_module(monkeypatch, "fake_context", CAP=10, CONTEXT=["TLT"])

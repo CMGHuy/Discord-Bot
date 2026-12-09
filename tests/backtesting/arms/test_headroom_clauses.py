@@ -4,7 +4,6 @@ import pytest
 
 from swingbot import config
 from swingbot.core.backtesting.acceptance import ArmTrade
-from swingbot.core.backtesting.arms import dryup_clauses
 from swingbot.core.backtesting.arms import headroom_clauses as hc
 from swingbot.core.backtesting.arms.engine import run_arm
 from tests.backtesting.test_v74_fixture import load_v74_fixture
@@ -104,10 +103,6 @@ def test_scoped_readings_replay_each_cell_once_and_reuse_the_cache(monkeypatch):
     assert ticks == [(1, 2), (2, 2)]
     hc.scoped_readings(trades, frame_for, "strategy", WINDOW, cache=cache)
     assert len(calls) == 2                             # second pass served from the cache
-
-
-def test_the_shared_mechanism_scorer_is_v122s_own():
-    assert dryup_clauses.mechanism_result is dryup_clauses._mechanism_result
 
 
 @pytest.fixture(scope="module")

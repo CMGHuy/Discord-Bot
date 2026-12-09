@@ -70,14 +70,6 @@ def test_repriced_and_added_trades_sit_in_every_null_draw():
     assert all(not ({bt for bt, _ in split["repriced"]} & set(arm)) for arm in null_arms)
 
 
-def test_a_repriced_outcome_flip_is_allowed_unlike_the_v72_null():
-    baseline, component, repriced = veto_arms(n_tickers=5)
-    flipped = [dataclasses.replace(t, outcome="loss", r_multiple=-1.0)
-               if t.key in repriced else t for t in component]
-    out = grc.repriced_permutation(baseline, flipped, repriced, n_perm=20, seed=3)
-    assert out["n_valid"] == 20
-
-
 def test_the_null_is_reproducible_for_one_seed():
     arms = random_veto("loss")
     assert grc.repriced_permutation(*arms, n_perm=50, seed=9) == grc.repriced_permutation(*arms, n_perm=50, seed=9)

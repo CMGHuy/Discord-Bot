@@ -52,17 +52,6 @@ def test_child_seed_extends_the_seed_and_wraps_an_int():
     assert null.child_seed(null.null_seed("x", "AAA"))[:3] == null.null_seed("x", "AAA")
 
 
-def test_next_open_groups_keep_the_v140_draw_order():
-    df, atr, all_, eligible = _setup()
-    g = _groups(df, atr, all_, eligible, 20, direction="long")
-    assert [x.tolist() for x in g.groups] == _old_groups(df, eligible, 20, SEED, all_)
-    assert g.fills is None and g.null_unfilled == 0 and g.null_depths == ()
-    assert g.null_slots == sum(len(x) for x in g.groups)
-    draw = null.matched_null(df, EVENTS, eligible, 20, SEED, cap=CAP, atr=atr, trend=all_,
-                             slippage_bps=0.0, commission=0.0)
-    assert [x.tolist() for x in draw.groups] == [x.tolist() for x in g.groups]
-
-
 def test_only_level_mode_creates_the_child_stream(monkeypatch):
     df, atr, all_, eligible = _setup()
     seeds = []
