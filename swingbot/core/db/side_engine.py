@@ -3,12 +3,14 @@
 The layer never borrows the main pool: a cache read, lease or budget take must
 cost at most ``MARKETDATA_PG_TIMEOUT_MS`` and must fail open, so it runs on this
 separate engine with ``statement_timeout``/``lock_timeout`` set per connection,
-autocommit (one statement per call, no transaction held), no pre-ping and a pool
-timeout equal to the statement timeout (a busy pool fails open, never queues).
+autocommit (one statement per call, no transaction held) and no pre-ping.
 
-Connection budget: ``pool_size=1, max_overflow=1`` in the bot and admin processes,
-``pool_size=1, max_overflow=0`` in spawned workers -- bot 2 + 2 live workers +
-admin 2 = at most 7 side connections beside the main pools. Opened lazily.
+Pool sizes come per role from the ``MARKETDATA_PG_POOL_*`` keys (bot 2+3, admin
+1+3, refresher 1+1, spawned workers 1+1 by default; the role is
+``config.PROCESS_ROLE``, unset = bot). A busy pool queues for its own wait
+(``MARKETDATA_PG_POOL_TIMEOUT_MS``, 1000 ms) instead of failing open. Both are
+restart-only; the bot checks the sum at startup (``check_connection_budget``,
+V260-11). Opened lazily.
 
 After a refused connect the engine backs off for ``_DOWN_BACKOFF_S`` and raises
 ``DatabaseUnavailable`` at once, so a down database costs one connect timeout,
@@ -40,11 +42,21 @@ _down_until = 0.0
 _lock = threading.Lock()
 
 
+ROLE_KEYS = {"bot": "BOT", "admin": "ADMIN", "refresher": "REFRESHER", "worker": "WORKER"}
+
+
+def role_limits(role: str) -> tuple[int, int]:
+    """``(pool_size, max_overflow)`` for a role; an unknown role (incl. local) sizes like the bot."""
+    key = ROLE_KEYS.get(str(role), "BOT")
+    return (int(getattr(config, f"MARKETDATA_PG_POOL_{key}_SIZE")),
+            int(getattr(config, f"MARKETDATA_PG_POOL_{key}_OVERFLOW")))
+
+
 def pool_limits() -> tuple[int, int]:
-    """``(pool_size, max_overflow)``: one spare connection only outside spawned workers."""
+    """This process's ``(pool_size, max_overflow)``: worker sizes in a spawned worker, else its role's."""
     if multiprocessing.parent_process() is not None:
-        return (1, 0)
-    return (1, 1)
+        return role_limits("worker")
+    return role_limits(getattr(config, "PROCESS_ROLE", "local"))
 
 
 def _url() -> str:
@@ -56,10 +68,11 @@ def _url() -> str:
     return url
 
 
-def _build(url: str, ms: int, size: int, overflow: int) -> Engine:
+def _build(url: str, ms: int, size: int, overflow: int, pool_timeout_ms: int) -> Engine:
     return create_engine(
         url, pool_size=size, max_overflow=overflow,
-        pool_timeout=max(ms / 1000.0, 0.05),   # a busy pool fails open, never queues
+        # v260: a busy pool queues this long (MARKETDATA_PG_POOL_TIMEOUT_MS), then raises sa.exc.TimeoutError
+        pool_timeout=pool_timeout_ms / 1000.0,
         pool_pre_ping=False,                   # one statement per cache hit, no ping
         pool_recycle=300, isolation_level="AUTOCOMMIT", future=True,
         connect_args={"connect_timeout": _CONNECT_TIMEOUT_S,
@@ -67,17 +80,19 @@ def _build(url: str, ms: int, size: int, overflow: int) -> Engine:
 
 
 def _get() -> Engine:
-    """The engine for the current (url, timeout, pool limits); rebuilt when any changed."""
+    """The engine for the current (url, statement timeout); rebuilt when either changes.
+
+    Pool sizes and the pool wait are restart-only (read at build).
+    """
     global _engine, _engine_sig
     url = _url()
     ms = int(config.MARKETDATA_PG_TIMEOUT_MS)
-    limits = pool_limits()
-    sig = (url, ms, limits)
+    sig = (url, ms)
     with _lock:
         if _engine is None or _engine_sig != sig:
             if _engine is not None:
                 _engine.dispose()
-            _engine = _build(url, ms, *limits)
+            _engine = _build(url, ms, *pool_limits(), int(config.MARKETDATA_PG_POOL_TIMEOUT_MS))
             _engine_sig = sig
         return _engine
 
@@ -87,7 +102,9 @@ def side_connection() -> Iterator[sa.Connection]:
     """An autocommit connection with the layer's statement timeout; fails fast when down.
 
     Only the connect is guarded: a statement error propagates to the caller,
-    which fails open.
+    which fails open. A pool wait past MARKETDATA_PG_POOL_TIMEOUT_MS raises
+    sqlalchemy.exc.TimeoutError and does not start the down back-off -- the
+    database is up, only busy.
     """
     global _down_until
     if time.monotonic() < _down_until:
