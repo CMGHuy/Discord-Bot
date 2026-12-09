@@ -230,9 +230,12 @@ def _merge_save(existing, fresh, symbol: str, timeframe: str,
     else:
         existing = _coarse_wall_naive(existing, timeframe)
         fresh = _coarse_wall_naive(fresh, timeframe)
-        before = set(existing.index)
+        # Count on aligned indexes: a naive fresh bar never equals its
+        # tz-aware UTC twin on disk (both naive -> unchanged, daily).
+        seen, fresh_cmp = _align_tz(existing, fresh)
+        before = set(seen.index)
         merged = merge_adjusted(existing, fresh, symbol, timeframe, _align_tz)
-        added = sum(1 for i in fresh.index if i not in before)
+        added = sum(1 for i in fresh_cmp.index if i not in before)
 
     path = cache_path(symbol, timeframe, base_dir=base_dir)
     atomic_write_csv(utc_for_write(merged, timeframe), path)   # atomic: a crash mid-write can't truncate
