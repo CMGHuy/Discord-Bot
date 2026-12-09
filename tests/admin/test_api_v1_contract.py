@@ -71,21 +71,17 @@ def test_error_accepts_spec_shaped_failure(client):
     assert_error(client.get("/api/v1/nope"), "not_found", 404)
 
 
-def test_error_rejects_wrong_status(client):
-    with pytest.raises(AssertionError, match="expected HTTP 400"):
-        assert_error(client.get("/api/v1/nope"), "not_found", 400)
-
-
-def test_error_rejects_wrong_code(client):
-    with pytest.raises(AssertionError, match="expected error code"):
-        assert_error(client.get("/api/v1/nope"), "invalid", 404)
-
-
-def test_error_rejects_html_error_page(client):
-    """The regression that matters most: a non-JSON body a fetch() caller
-    cannot parse. The Jinja UI's 404s are exactly that, by design."""
-    with pytest.raises(AssertionError, match="must be JSON"):
-        assert_error(client.get("/no-such-page"), "not_found", 404)
+@pytest.mark.parametrize("path, code, status, match", [
+    pytest.param("/api/v1/nope", "not_found", 400, "expected HTTP 400", id="wrong_status"),
+    pytest.param("/api/v1/nope", "invalid", 404, "expected error code", id="wrong_code"),
+    pytest.param("/no-such-page", "not_found", 404, "must be JSON", id="html_error_page"),
+])
+def test_error_rejects(client, path, code, status, match):
+    """Merged (v268) from test_error_rejects_wrong_status, test_error_rejects_wrong_code
+    and test_error_rejects_html_error_page (the regression that matters most: a
+    non-JSON body a fetch() caller cannot parse; the Jinja UI's 404s are exactly that)."""
+    with pytest.raises(AssertionError, match=match):
+        assert_error(client.get(path), code, status)
 
 
 # --- assert_collection ---------------------------------------------------
@@ -93,26 +89,31 @@ def test_error_rejects_html_error_page(client):
 _ITEM = {"id": str}
 
 
-def test_collection_accepts_conforming_envelope():
+@pytest.mark.parametrize("total", [
+    pytest.param(1, id="accepts_conforming_envelope"),
+    pytest.param(137, id="allows_total_greater_than_page_length"),
+])
+def test_collection_accepts_or_allows(total):
+    """Merged (v268) from test_collection_accepts_conforming_envelope and
+    test_collection_allows_total_greater_than_page_length (the normal paged case:
+    25 rows on screen out of 137)."""
     assert_collection(
-        {"items": [{"id": "a"}], "total": 1, "page": 1, "per_page": 25}, _ITEM
+        {"items": [{"id": "a"}], "total": total, "page": 1, "per_page": 25}, _ITEM
     )
 
 
-def test_collection_allows_total_greater_than_page_length():
-    """The normal paged case: 25 rows on screen out of 137."""
-    assert_collection(
-        {"items": [{"id": "a"}], "total": 137, "page": 1, "per_page": 25}, _ITEM
-    )
-
-
-def test_collection_rejects_total_smaller_than_items():
-    """Catches `total=len(items)` being passed for a sliced page -- the
-    mistake that silently turns a 137-row result into a 1-page one."""
-    with pytest.raises(AssertionError, match="count after filtering"):
+@pytest.mark.parametrize("items, total, match", [
+    pytest.param([{"id": "a"}, {"id": "b"}], 1, "count after filtering",
+                 id="rejects_total_smaller_than_items"),
+    pytest.param([{"id": "a"}, {"id": 2}], 2, r"items\[1\]", id="checks_every_item"),
+])
+def test_collection_rejects(items, total, match):
+    """Merged (v268) from test_collection_rejects_total_smaller_than_items (catches
+    `total=len(items)` being passed for a sliced page -- the mistake that silently
+    turns a 137-row result into a 1-page one) and test_collection_checks_every_item."""
+    with pytest.raises(AssertionError, match=match):
         assert_collection(
-            {"items": [{"id": "a"}, {"id": "b"}], "total": 1, "page": 1, "per_page": 25},
-            _ITEM,
+            {"items": items, "total": total, "page": 1, "per_page": 25}, _ITEM,
         )
 
 
@@ -121,9 +122,3 @@ def test_collection_rejects_missing_envelope_key():
         assert_collection({"items": [], "total": 0, "page": 1}, _ITEM)
 
 
-def test_collection_checks_every_item():
-    with pytest.raises(AssertionError, match=r"items\[1\]"):
-        assert_collection(
-            {"items": [{"id": "a"}, {"id": 2}], "total": 2, "page": 1, "per_page": 25},
-            _ITEM,
-        )

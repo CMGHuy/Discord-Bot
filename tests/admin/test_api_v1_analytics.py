@@ -171,9 +171,17 @@ def test_performance_is_scoped_and_echoes_scope(seed, logged_in):
     assert body["totals"]["closed"] == 1
 
 
-def test_performance_rejects_bad_scope(logged_in):
-    assert_error(logged_in.get("/api/v1/analytics/performance?ledger=shadow"), "invalid", 400)
-    assert_error(logged_in.get("/api/v1/analytics/performance?bogus=1"), "invalid", 400)
+@pytest.mark.parametrize("urls", [
+    pytest.param(("/api/v1/analytics/performance?ledger=shadow",
+                  "/api/v1/analytics/performance?bogus=1"), id="performance_rejects_bad_scope"),
+    pytest.param(("/api/v1/analytics/cohort",
+                  "/api/v1/analytics/cohort?origin=regular"), id="cohort_rejects_a_missing_or_unknown_origin"),
+])
+def test_analytics_rejects_a_bad_query(logged_in, urls):
+    """Merged (v268) from test_performance_rejects_bad_scope and, from
+    test_api_v1_analytics_cohort.py, test_rejects_a_missing_or_unknown_origin."""
+    for url in urls:
+        assert_error(logged_in.get(url), "invalid", 400)
 
 
 def test_performance_window_balance_is_the_real_unscoped_account_balance(seed, tmp_path, logged_in):

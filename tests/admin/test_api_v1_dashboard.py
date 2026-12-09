@@ -492,24 +492,20 @@ def test_realized_block_is_shaped_even_with_no_trades(seed, logged_in):
     assert realized["n"] == 0
 
 
-def test_today_scope_counts_only_todays_closes(seed, logged_in):
+@pytest.mark.parametrize("mode, other_amount, n, amount", [
+    pytest.param("today", 999.0, 1, 120.0, id="today_scope_counts_only_todays_closes"),
+    pytest.param("all", 80.0, 2, 200.0, id="all_scope_counts_every_close"),
+])
+def test_scope_counts_closes(seed, logged_in, mode, other_amount, n, amount):
+    """Merged (v268) from test_today_scope_counts_only_todays_closes and
+    test_all_scope_counts_every_close."""
     seed(trades=[
         _closed("a" * 16, closed_at=_today_iso(), amount=120.0),
-        _closed("b" * 16, closed_at="2026-01-05T15:00:00+00:00", amount=999.0),
+        _closed("b" * 16, closed_at="2026-01-05T15:00:00+00:00", amount=other_amount),
     ])
-    realized = logged_in.get("/api/v1/dashboard?mode=today").get_json()["realized"]
-    assert realized["n"] == 1
-    assert realized["amount"] == 120.0
-
-
-def test_all_scope_counts_every_close(seed, logged_in):
-    seed(trades=[
-        _closed("c" * 16, closed_at=_today_iso(), amount=120.0),
-        _closed("d" * 16, closed_at="2026-01-05T15:00:00+00:00", amount=80.0),
-    ])
-    realized = logged_in.get("/api/v1/dashboard?mode=all").get_json()["realized"]
-    assert realized["n"] == 2
-    assert realized["amount"] == 200.0
+    realized = logged_in.get(f"/api/v1/dashboard?mode={mode}").get_json()["realized"]
+    assert realized["n"] == n
+    assert realized["amount"] == amount
 
 
 def test_active_and_today_agree_on_realized(seed, logged_in):

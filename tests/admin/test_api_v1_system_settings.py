@@ -176,16 +176,26 @@ def test_an_echoed_mask_is_never_written(logged_in, env_file):
     assert saved["LOG_LEVEL"] == "DEBUG", "the rest of the save must still apply"
 
 
-def test_a_blank_sensitive_value_is_no_change(logged_in, env_file):
-    env_file({"DISCORD_TOKEN": "a-real-token"})
-    logged_in.put("/api/v1/system/settings", json={"settings": {"DISCORD_TOKEN": ""}})
-    assert env_file.read()["DISCORD_TOKEN"] == "a-real-token"
-
-
-def test_a_sensitive_value_can_still_be_deliberately_set(logged_in, env_file):
-    env_file({"DISCORD_TOKEN": "old-token"})
-    logged_in.put("/api/v1/system/settings", json={"settings": {"DISCORD_TOKEN": "brand-new"}})
-    assert env_file.read()["DISCORD_TOKEN"] == "brand-new"
+@pytest.mark.parametrize("initial, body, key, expected", [
+    pytest.param({"DISCORD_TOKEN": "a-real-token"}, {"DISCORD_TOKEN": ""},
+                 "DISCORD_TOKEN", "a-real-token", id="blank_sensitive_value_is_no_change"),
+    pytest.param({"DISCORD_TOKEN": "old-token"}, {"DISCORD_TOKEN": "brand-new"},
+                 "DISCORD_TOKEN", "brand-new", id="sensitive_value_can_still_be_deliberately_set"),
+    pytest.param({"REVERSAL_ENABLED": "true"}, {"LOG_LEVEL": "DEBUG"},
+                 "REVERSAL_ENABLED", "true", id="an_unchecked_box_is_not_manufactured_from_absence"),
+    pytest.param({"REVERSAL_ENABLED": "true"}, {"REVERSAL_ENABLED": False},
+                 "REVERSAL_ENABLED", "false", id="checkbox_can_still_be_turned_off"),
+])
+def test_a_save_writes_only_what_it_names(logged_in, env_file, initial, body, key, expected):
+    """Merged (v268) from test_a_blank_sensitive_value_is_no_change,
+    test_a_sensitive_value_can_still_be_deliberately_set,
+    test_an_unchecked_box_is_not_manufactured_from_absence (a browser form posts an
+    unchecked box by OMITTING it, so a JSON client omitting a checkbox it never
+    touched must not silently turn the feature off) and
+    test_a_checkbox_can_still_be_turned_off."""
+    env_file(initial)
+    logged_in.put("/api/v1/system/settings", json={"settings": body})
+    assert env_file.read()[key] == expected
 
 
 # --- what a save must not touch ----------------------------------------
@@ -203,21 +213,6 @@ def test_omitted_keys_are_left_alone(logged_in, env_file):
     assert saved["LOG_LEVEL"] == "DEBUG"
     assert saved["SESSION_START_HOUR"] == "9"
     assert saved["DISCORD_CHANNEL_TRADES_ID"] == "12345"
-
-
-def test_an_unchecked_box_is_not_manufactured_from_absence(logged_in, env_file):
-    """A browser form posts an unchecked box by OMITTING it, so every helper
-    downstream reads absence as false. A JSON client omitting a checkbox it
-    never touched must not silently turn the feature off."""
-    env_file({"REVERSAL_ENABLED": "true"})
-    logged_in.put("/api/v1/system/settings", json={"settings": {"LOG_LEVEL": "DEBUG"}})
-    assert env_file.read()["REVERSAL_ENABLED"] == "true"
-
-
-def test_a_checkbox_can_still_be_turned_off(logged_in, env_file):
-    env_file({"REVERSAL_ENABLED": "true"})
-    logged_in.put("/api/v1/system/settings", json={"settings": {"REVERSAL_ENABLED": False}})
-    assert env_file.read()["REVERSAL_ENABLED"] == "false"
 
 
 def test_custom_variables_survive_a_save(logged_in, env_file):
@@ -276,36 +271,33 @@ def test_a_missing_settings_object_is_rejected(logged_in, env_file):
     assert_error(logged_in.put("/api/v1/system/settings", json={}), "invalid", 400)
 
 
-def test_an_unknown_key_is_rejected(logged_in, env_file):
-    """Strict where import is lenient: this body was assembled field by field
-    from the endpoint's own schema, so an unknown key is a client bug."""
+@pytest.mark.parametrize("settings", [
+    pytest.param({"NOT_A_SETTING": "1"}, id="unknown_key"),
+    pytest.param({"LOG_LEVEL": "LOUD"}, id="invalid_select_option"),
+])
+def test_an_invalid_setting_is_rejected(logged_in, env_file, settings):
+    """Merged (v268) from test_an_unknown_key_is_rejected (strict where import is
+    lenient: this body was assembled field by field from the endpoint's own schema,
+    so an unknown key is a client bug) and test_an_invalid_select_option_is_rejected."""
     assert_error(
-        logged_in.put("/api/v1/system/settings", json={"settings": {"NOT_A_SETTING": "1"}}),
+        logged_in.put("/api/v1/system/settings", json={"settings": settings}),
         "invalid", 400)
 
 
-@pytest.mark.parametrize("value", ["not-a-number", "12abc"])
-def test_a_non_numeric_value_is_rejected(logged_in, env_file, value):
+@pytest.mark.parametrize("value", [
+    pytest.param("not-a-number", id="non_numeric_value-not-a-number"),
+    pytest.param("12abc", id="non_numeric_value-12abc"),
+    pytest.param("-1", id="numeric_value_outside_its_range-low"),
+    pytest.param("24", id="numeric_value_outside_its_range-high"),
+])
+def test_a_bad_numeric_value_is_rejected(logged_in, env_file, value):
+    """Merged (v268) from test_a_non_numeric_value_is_rejected and
+    test_a_numeric_value_outside_its_range_is_rejected (min/max are in the schema
+    the SPA renders from; enforcing them only in the browser means a direct API
+    call writes an hour of 25 and the scan window silently never opens)."""
     assert_error(
         logged_in.put("/api/v1/system/settings",
                       json={"settings": {"SESSION_START_HOUR": value}}),
-        "invalid", 400)
-
-
-@pytest.mark.parametrize("value", ["-1", "24"])
-def test_a_numeric_value_outside_its_range_is_rejected(logged_in, env_file, value):
-    """min/max are in the schema the SPA renders from; enforcing them only in
-    the browser means a direct API call writes an hour of 25 and the scan
-    window silently never opens."""
-    assert_error(
-        logged_in.put("/api/v1/system/settings",
-                      json={"settings": {"SESSION_START_HOUR": value}}),
-        "invalid", 400)
-
-
-def test_an_invalid_select_option_is_rejected(logged_in, env_file):
-    assert_error(
-        logged_in.put("/api/v1/system/settings", json={"settings": {"LOG_LEVEL": "LOUD"}}),
         "invalid", 400)
 
 

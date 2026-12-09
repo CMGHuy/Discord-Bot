@@ -35,11 +35,6 @@ def test_requires_auth(client):
     assert_error(client.get("/api/v1/analytics/cohort?origin=next_session"), "auth", 401)
 
 
-def test_rejects_a_missing_or_unknown_origin(logged_in):
-    assert_error(logged_in.get("/api/v1/analytics/cohort"), "invalid", 400)
-    assert_error(logged_in.get("/api/v1/analytics/cohort?origin=regular"), "invalid", 400)
-
-
 def test_reports_the_cohort_alone(logged_in):
     _book()
     body = logged_in.get("/api/v1/analytics/cohort?origin=next_session").get_json()

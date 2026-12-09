@@ -608,14 +608,25 @@ def test_ticker_filter_is_case_insensitive_substring_matching(seed, logged_in):
     assert [row["ticker"] for row in body["items"]] == ["AAPL"]
 
 
-def test_tier_filter_is_returned_and_applied(seed, logged_in):
+@pytest.mark.parametrize("field, query, kept, other", [
+    pytest.param("tier", "tier=a", "A", "B", id="tier_filter_is_returned_and_applied"),
+    pytest.param("confidence_level", "confidence=1", 1, 5,
+                 id="confidence_filter_replaces_the_retired_tier_filter"),
+    pytest.param("confidence_level", "confidence=5", 5, 2, id="confidence_filter"),
+])
+def test_tier_or_confidence_filter(seed, logged_in, field, query, kept, other):
+    """Merged (v268) from test_tier_filter_is_returned_and_applied,
+    test_confidence_filter_replaces_the_retired_tier_filter (confidence_level lives
+    on the trade record, not the plan, so this filters legacy trade rows directly)
+    and test_confidence_filter (`confidence` in the URL, `confidence_level` on the
+    row: the alias makes both true at once)."""
     seed(trades=[
-        {**_trade("11111111-1111-4111-8111-111111111111"), "tier": "A"},
-        {**_trade("22222222-2222-4222-8222-222222222222"), "tier": "B"},
+        {**_trade("11111111-1111-4111-8111-111111111111"), field: kept},
+        {**_trade("22222222-2222-4222-8222-222222222222"), field: other},
     ])
-    body = logged_in.get("/api/v1/trades?tier=a").get_json()
+    body = logged_in.get(f"/api/v1/trades?{query}").get_json()
     assert body["total"] == 1
-    assert body["items"][0]["tier"] == "A"
+    assert body["items"][0][field] == kept
 
 
 def test_total_is_the_prefilter_count_not_the_page_length(seed, logged_in):
@@ -674,23 +685,6 @@ def test_horizon_filter(seed, logged_in):
     assert body["items"][0]["horizon"] == "6m"
 
 
-def test_confidence_filter_replaces_the_retired_tier_filter(seed, logged_in):
-    """confidence_level lives on the trade record (not the plan -- unlike
-    the retired tier field), so this filters legacy trade rows directly.
-
-    Distinct from `test_confidence_filter` below (which pre-dates v32 and
-    covers the same endpoint from a plans-seeded angle) so neither name
-    shadows the other and both cases stay collected.
-    """
-    seed(trades=[
-        {**_trade("11111111-1111-4111-8111-111111111111"), "confidence_level": 5},
-        {**_trade("22222222-2222-4222-8222-222222222222"), "confidence_level": 1},
-    ])
-    body = logged_in.get("/api/v1/trades?confidence=1").get_json()
-    assert body["total"] == 1
-    assert body["items"][0]["confidence_level"] == 1
-
-
 def test_badge_filter(seed, logged_in):
     """New in SR52 -- the plans board had it and this endpoint did not."""
     seed(plans=[
@@ -710,21 +704,6 @@ def test_badge_filter_is_case_insensitive(seed, logged_in, value):
     phase."""
     seed(plans=[{**_plan("22222222-2222-4222-8222-222222222222"), "badge": "WEAK"}])
     assert logged_in.get(f"/api/v1/trades?badge={value}").get_json()["total"] == 1
-
-
-def test_confidence_filter(seed, logged_in):
-    """`confidence` in the URL, `confidence_level` on the row.
-
-    The parameter is named for what the chip row calls it; the row field keeps
-    its own name. The alias is what makes both true at once.
-    """
-    seed(trades=[
-        {**_trade("aaaaaaaaaaaaaaaa"), "confidence_level": 5},
-        {**_trade("bbbbbbbbbbbbbbbb"), "confidence_level": 2},
-    ])
-    body = logged_in.get("/api/v1/trades?confidence=5").get_json()
-    assert body["total"] == 1
-    assert body["items"][0]["confidence_level"] == 5
 
 
 def test_an_unsatisfiable_new_filter_is_empty_not_an_error(seed, logged_in):

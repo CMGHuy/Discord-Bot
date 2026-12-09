@@ -104,16 +104,18 @@ def test_closing_a_plan_queues_a_notify_record_for_that_plan(seed, logged_in, no
     assert any(r["payload"].get("plan_id") == _PLAN_ID for r in notify_queue())
 
 
-def test_close_a_pending_plan_is_rejected(seed, logged_in):
-    """Only ACTIVE/PARTIAL close. A PENDING plan never filled, so there is
-    nothing to close -- it cancels instead."""
-    seed(plans=[_plan(_PLAN_ID, status="PENDING")])
-    assert_error(logged_in.post(f"/api/v1/trades/{_PLAN_ID}/close"), "invalid", 422)
-
-
-def test_close_an_already_closed_plan_is_rejected(seed, logged_in):
-    seed(plans=[_plan(_PLAN_ID, status="CLOSED")])
-    assert_error(logged_in.post(f"/api/v1/trades/{_PLAN_ID}/close"), "invalid", 422)
+@pytest.mark.parametrize("status, action", [
+    pytest.param("PENDING", "close", id="close_a_pending_plan"),
+    pytest.param("CLOSED", "close", id="close_an_already_closed_plan"),
+    pytest.param("ACTIVE", "cancel", id="cancel_an_active_plan"),
+])
+def test_a_plan_in_the_wrong_status_is_rejected(seed, logged_in, status, action):
+    """Merged (v268) from test_close_a_pending_plan_is_rejected (only ACTIVE/PARTIAL
+    close: a PENDING plan never filled, so there is nothing to close -- it cancels
+    instead), test_close_an_already_closed_plan_is_rejected and
+    test_cancel_an_active_plan_is_rejected."""
+    seed(plans=[_plan(_PLAN_ID, status=status)])
+    assert_error(logged_in.post(f"/api/v1/trades/{_PLAN_ID}/{action}"), "invalid", 422)
 
 
 def test_close_records_a_status_transition(seed, logged_in):
@@ -168,11 +170,6 @@ def test_cancel_a_pending_plan(seed, logged_in):
     r = logged_in.post(f"/api/v1/trades/{_PLAN_ID}/cancel")
     assert r.status_code == 200
     assert r.get_json()["status"] == "CANCELLED"
-
-
-def test_cancel_an_active_plan_is_rejected(seed, logged_in):
-    seed(plans=[_plan(_PLAN_ID, status="ACTIVE")])
-    assert_error(logged_in.post(f"/api/v1/trades/{_PLAN_ID}/cancel"), "invalid", 422)
 
 
 def test_cancel_a_legacy_trade_is_rejected(seed, logged_in):
