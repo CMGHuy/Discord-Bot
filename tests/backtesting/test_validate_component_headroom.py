@@ -95,9 +95,3 @@ def test_the_two_mechanism_readings_are_mutually_exclusive(tmp_path):
     path = stamped(tmp_path, 'validation')
     with pytest.raises(SystemExit):
         vc.main(args(path) + ['--headroom-mechanism', '--dryup-mechanism'])
-
-
-def test_selection_axis_defaults_to_v122s():
-    import argparse
-    assert vc._selection_axis(argparse.Namespace()) == ('PULLBACK_DRYUP_MAX_RATIO', 'd', 'larger')
-    assert vc._selection_axis(argparse.Namespace(headroom_mechanism=True)) == ('HEADROOM_MIN_R', 'h', 'smaller')

@@ -516,7 +516,7 @@
 "tests/backtesting/test_acceptance_replay.py::test_not_eligible_plan_keeps_todays_exit_in_every_cell" = "parity: an ineligible plan exits as the baseline in every cell"
 "tests/backtesting/test_acceptance_replay.py::test_confluence_replay_baseline_is_todays_exit" = "parity: the confluence replay baseline equals simulate_exit"
 "tests/backtesting/test_backtest_engine.py::test_vectorized_entries_delegates_to_entry_filters" = "parity: backtest entries equal the entry_filters single source"
-"tests/backtesting/test_portfolio_replay_v212.py::test_no_option_returns_todays_dict_exactly" = "parity: portfolio replay with no option is unchanged"
+"tests/backtesting/test_portfolio_replay_caps.py::test_no_option_returns_todays_dict_exactly" = "parity: portfolio replay with no option is unchanged"
 "tests/backtesting/test_wf_pooled_fold_row.py::test_the_standardised_row_is_todays_row" = "parity: the standardised walk-forward fold row is unchanged"
 "tests/planning/test_plan_engine_sizing.py::test_fib_candidates_1_0_extension_flag" = "parity: the fib extension flag off leaves targets unchanged"
 "tests/planning/test_confluence_atr_band_build.py::test_floor_off_builds_todays_clamped_plan_even_with_an_atr" = "parity: ATR floor off builds the clamped plan"

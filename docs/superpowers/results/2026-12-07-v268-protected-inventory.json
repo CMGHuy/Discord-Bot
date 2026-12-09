@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-08",
+  "generated": "2026-12-09",
   "marker_count": 893,
   "tests": {
     "tests/admin/test_api_v1_market.py::test_no_lookahead_the_last_value_does_not_move_with_the_window": "protected: lookahead: chart indicators at the last bar do not move when the loaded window grows",
@@ -393,7 +393,7 @@
     "tests/backtesting/test_measure_short_universe.py::test_now_is_after_the_close_of_the_decision_date": "protected: lookahead: scan-replay decision time sits on the decision date, after its close",
     "tests/backtesting/test_measure_short_universe.py::test_one_pit_member_is_added_and_the_ex_member_disappears": "protected: pit: short-universe replay adds the PIT member, drops the ex-member, base alerts unchanged",
     "tests/backtesting/test_measure_short_universe.py::test_unlisted_and_stale_base_frames_are_excluded_not_fatal": "protected: parity: unlisted/stale frames leave the replay's base alerts unchanged, flag off and on",
-    "tests/backtesting/test_portfolio_replay_v212.py::test_no_option_returns_todays_dict_exactly": "protected: parity: portfolio replay with no option is unchanged",
+    "tests/backtesting/test_portfolio_replay_caps.py::test_no_option_returns_todays_dict_exactly": "protected: parity: portfolio replay with no option is unchanged",
     "tests/backtesting/test_preregistration_ledger_file.py::test_every_closed_table_version_has_a_ledger_row": "protected path tests/backtesting/test_preregistration_ledger_file.py",
     "tests/backtesting/test_preregistration_ledger_file.py::test_every_exempt_version_is_in_the_table_and_has_no_ledger_row": "protected path tests/backtesting/test_preregistration_ledger_file.py",
     "tests/backtesting/test_preregistration_ledger_file.py::test_every_record_points_at_a_file_in_the_repo": "protected path tests/backtesting/test_preregistration_ledger_file.py",
