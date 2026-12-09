@@ -3,7 +3,7 @@
 The route reads event files only, never the database. ``days`` is restricted
 to ``events_summary.ALLOWED_DAYS`` because a cold 10-day summary is CPU work on
 the single admin worker (``deploy/gunicorn.conf.py``) and the tab never
-auto-polls; the operator CLI (``scripts/reports/events_report.py``) takes any
+auto-polls; the operator CLI (``scripts/ops/events_report.py``) takes any
 positive integer instead. ``/api/v1/system*`` is admin-only by
 ``swingbot/admin/access.py``, so the route needs no access code of its own.
 """

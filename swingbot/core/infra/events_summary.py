@@ -359,7 +359,7 @@ def summarize(events_dir: str, days: int = 1, date: str | None = None) -> dict:
         try:
             digests.append(_digest(path))
         except OSError as exc:
-            log.warning("events summary: cannot read %s: %s", path, exc)
+            log.warning("events summary: cannot read %s: %s", path, exc, exc_info=True)
             failed.append(day)
         else:
             files.append(day)
