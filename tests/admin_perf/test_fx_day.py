@@ -45,12 +45,7 @@ def _row(ticker, amount, closed_at):
     ("2026-11-02T22:00:00+00:00", date(2026, 11, 2)),   # CET 23:00
     ("2026-11-02T23:59:00+00:00", date(2026, 11, 3)),   # CET 00:59
     ("2026-11-02T00:30:00+00:00", date(2026, 11, 2)),   # CET 01:30
-])
-def test_utc_closes_map_to_their_berlin_day(stamp, day):
-    assert fx_convert.fx_day(stamp) == day
-
-
-@pytest.mark.parametrize("stamp,day", [
+    # the DST switch days (merged v268 from test_dst_switch_days)
     ("2026-03-28T22:59:00+00:00", date(2026, 3, 28)),   # CET 23:59, the night before the switch
     ("2026-03-28T23:00:00+00:00", date(2026, 3, 29)),   # CET 00:00
     ("2026-03-29T22:00:00+00:00", date(2026, 3, 30)),   # CEST 00:00, after the switch
@@ -58,7 +53,8 @@ def test_utc_closes_map_to_their_berlin_day(stamp, day):
     ("2026-10-25T22:59:00+00:00", date(2026, 10, 25)),  # CET 23:59, after the switch back
     ("2026-10-25T23:00:00+00:00", date(2026, 10, 26)),  # CET 00:00
 ])
-def test_dst_switch_days(stamp, day):
+def test_utc_closes_map_to_their_berlin_day(stamp, day):
+    """Merged (v268) from test_utc_closes_map_to_their_berlin_day and test_dst_switch_days."""
     assert fx_convert.fx_day(stamp) == day
 
 
@@ -99,10 +95,20 @@ def test_the_utc_day_helper_and_its_slice_are_gone():
 
 # --- conversion --------------------------------------------------------------
 
-def test_a_close_after_berlin_midnight_converts_at_the_next_days_rate(asked):
-    [row] = fx_convert.to_account_currency([_row("AAPL", -30.0, "2026-11-02T23:30:00+00:00")])
-    assert row["realized_pnl_amount"] == -26.04          # -30.00 x 0.868
-    assert asked == [("USD", "EUR", date(2026, 11, 3))]
+@pytest.mark.parametrize("ticker, pnl, stamp, amount, pair, day", [
+    pytest.param("AAPL", -30.0, "2026-11-02T23:30:00+00:00", -26.04,   # -30.00 x 0.868
+                 ("USD", "EUR"), date(2026, 11, 3),
+                 id="a_close_after_berlin_midnight_converts_at_the_next_days_rate"),
+    pytest.param("VOD.L", 1234.0, "2026-08-03T22:30:00+00:00", 617.0,  # 1234 x 0.5 (fx_rate owns the 0.01)
+                 ("GBp", "EUR"), date(2026, 8, 4),
+                 id="pence_into_euros_asks_for_the_minor_pair_on_the_berlin_day"),
+])
+def test_a_close_converts_on_its_berlin_day(asked, ticker, pnl, stamp, amount, pair, day):
+    """Merged (v268) from test_a_close_after_berlin_midnight_converts_at_the_next_days_rate
+    and test_pence_into_euros_asks_for_the_minor_pair_on_the_berlin_day."""
+    [row] = fx_convert.to_account_currency([_row(ticker, pnl, stamp)])
+    assert row["realized_pnl_amount"] == amount
+    assert asked == [(*pair, day)]
 
 
 def test_scale_out_legs_convert_on_their_own_berlin_days(asked):
@@ -123,12 +129,6 @@ def test_pence_into_pounds_is_the_scale_with_no_lookup(asked):
                                            account="GBP")
     assert row["realized_pnl_amount"] == 12.34           # 1234 x 0.01
     assert asked == []
-
-
-def test_pence_into_euros_asks_for_the_minor_pair_on_the_berlin_day(asked):
-    [row] = fx_convert.to_account_currency([_row("VOD.L", 1234.0, "2026-08-03T22:30:00+00:00")])
-    assert row["realized_pnl_amount"] == 617.0           # 1234 x 0.5 (fx_rate owns the 0.01)
-    assert asked == [("GBp", "EUR", date(2026, 8, 4))]
 
 
 @pytest.mark.parametrize("account,value,calls", [
