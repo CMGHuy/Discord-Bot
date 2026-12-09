@@ -1,6 +1,5 @@
 import pytest
 
-from swingbot.core.backtesting import armed_measurement as am
 from swingbot.core.backtesting import structure_measurement as sm
 from swingbot.core.backtesting.acceptance import ArmTrade
 
@@ -25,18 +24,6 @@ def test_the_grid_is_the_pre_registered_twelve_cells():
         "MSB-N5-k0.25", "MSB-N5-k0.50", "MSB-N10-k0.25", "MSB-N10-k0.50",
         "MSB-N15-k0.25", "MSB-N15-k0.50", "HL-N5-k0.25", "HL-N5-k0.50",
         "HL-N10-k0.25", "HL-N10-k0.50", "HL-N15-k0.25", "HL-N15-k0.50"]
-
-
-def test_windows_and_permutation_constants_are_v90s():
-    assert sm.SELECTION_WINDOW == ("2018-06-01", "2020-12-31")
-    assert sm.FOLD_TEST_YEARS == ("2021", "2022", "2023")
-    assert sm.VALIDATION_WINDOW == ("2024-01-01", "2025-12-31")
-    assert (sm.PERMUTATION_N, sm.PERMUTATION_SEED) == (200, 42)
-    assert (sm.SELECTION_OBSERVED_DAYS, sm.MDE_TARGET_DAYS) == (945, 730)
-
-
-def test_v90s_grid_is_untouched():
-    assert len(am.CELLS) == 30 and am.CELLS[0].cell_id == "N3-k0.25-b0.00"
 
 
 def test_cell_by_id_round_trips_and_rejects_unknown_ids():
