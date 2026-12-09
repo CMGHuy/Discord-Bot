@@ -21,6 +21,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from swingbot import config
+from swingbot.core.infra.event_handlers import install_event_handlers
 from swingbot.core.infra.logsetup import _OWNED, configure_logging
 
 ADMIN_LOG_MAX_BYTES = 5 * 1024 * 1024
@@ -54,9 +55,11 @@ def setup_logging() -> None:
 
     Werkzeug request lines stay pinned at INFO whatever LOG_LEVEL says, as
     they were before v111, so the Logs page still shows admin activity; under
-    gunicorn (v148) its access and error loggers get the same treatment."""
+    gunicorn (v148) its access and error loggers get the same treatment. The
+    v261 event handlers are installed here too."""
     configure_logging(config.ADMIN_LOG_FILE, config.LOG_LEVEL,
                       max_bytes=ADMIN_LOG_MAX_BYTES, backups=ADMIN_LOG_BACKUPS)
+    install_event_handlers()
     logging.getLogger("werkzeug").setLevel(logging.INFO)
     _pin_gunicorn_loggers()
 

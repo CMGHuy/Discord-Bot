@@ -245,6 +245,10 @@ def restore_root_logging():
         if handler not in root.handlers:
             root.addHandler(handler)
     root.setLevel(saved_level)
+    # v261: configure_bot_logging / setup_logging also install event handlers,
+    # one of them on the discord.http logger, which the root snapshot above misses.
+    from swingbot.core.infra.event_handlers import uninstall_event_handlers
+    uninstall_event_handlers()
 
 
 @pytest.fixture(scope="session")

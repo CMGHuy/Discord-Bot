@@ -5,6 +5,7 @@ handler is swallowed and never reaches the code that logged; the
 thread-local guard in `events.record` stops recursion.
 """
 import logging
+import re
 import threading
 import time
 from typing import Callable
@@ -74,3 +75,65 @@ class ErrorEventHandler(logging.Handler):
             return True
         self._remember(base, now)
         return False
+
+
+_ENDPOINT_PREFIX = re.compile(r"^https?://[^/]+/api/v\d+")
+_SNOWFLAKE = re.compile(r"\d{15,}")
+_MARK = "_swingbot_events"
+_DISCORD_LOGGER = "discord.http"
+
+
+def _discord_endpoint(method, url) -> str:
+    path = _ENDPOINT_PREFIX.sub("", str(url), count=1).split("?", 1)[0]
+    return f"{str(method).upper()} {_SNOWFLAKE.sub('{id}', path)}"
+
+
+def _discord_ratelimit(record: logging.LogRecord) -> dict | None:
+    args = record.args
+    if "responded with 429" not in str(record.msg) or not isinstance(args, tuple) or len(args) < 3:
+        return None
+    return {"service": "discord", "endpoint": _discord_endpoint(args[0], args[1]),
+            "retry_after_s": float(args[2])}
+
+
+class DiscordRateLimitHandler(logging.Handler):
+    """discord.py's 429 warning on `discord.http` becomes one `ratelimit.hit` event."""
+
+    def __init__(self) -> None:
+        super().__init__(level=logging.WARNING)
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            record.getMessage()                       # a record discord.py could not format is not a 429 we can trust
+            fields = _discord_ratelimit(record)
+            if fields is not None:
+                events.emit("ratelimit.hit", **fields)
+        except Exception as exc:
+            swallowed(log, "infra.event_handlers.discord", exc)
+
+
+def _event_targets() -> tuple:
+    return ((logging.getLogger(), ErrorEventHandler),
+            (logging.getLogger(_DISCORD_LOGGER), DiscordRateLimitHandler))
+
+
+def install_event_handlers() -> None:
+    """Attach the error and rate-limit handlers once; call after `configure_logging`.
+
+    `configure_logging` only removes handlers carrying its own `_swingbot_logsetup`
+    mark, so the two never fight. A handler sees what the logger's effective level
+    (from `LOG_LEVEL`) lets through."""
+    for logger, cls in _event_targets():
+        if not any(isinstance(h, cls) and getattr(h, _MARK, False) for h in logger.handlers):
+            handler = cls()
+            setattr(handler, _MARK, True)
+            logger.addHandler(handler)
+
+
+def uninstall_event_handlers() -> None:
+    """Remove and close every handler `install_event_handlers` attached, and nothing else."""
+    for logger, _cls in _event_targets():
+        for handler in logger.handlers[:]:
+            if getattr(handler, _MARK, False):
+                logger.removeHandler(handler)
+                handler.close()
