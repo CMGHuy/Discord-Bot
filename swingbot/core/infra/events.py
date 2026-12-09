@@ -182,3 +182,48 @@ def emit(name: str, **fields) -> None:
         return
     record(name, fields, container=getattr(config, "PROCESS_ROLE", "local"),
            events_dir=config.EVENTS_DIR)
+
+
+_last_prune_day: date | None = None
+
+
+def prune(events_dir: str, keep_weekdays: int = 10) -> list[str]:
+    """Delete all but the newest ``keep_weekdays`` event files, ranked by the
+    date in the file name (never the mtime). Off-pattern files are untouched."""
+    try:
+        names = os.listdir(events_dir)
+    except FileNotFoundError:
+        return []
+    dated = sorted((n for n in names if FILE_RE.match(n)),
+                   key=lambda n: FILE_RE.match(n).group(1), reverse=True)
+    deleted = []
+    for name in dated[keep_weekdays:]:
+        path = os.path.join(events_dir, name)
+        try:
+            os.remove(path)
+        except OSError as exc:
+            swallowed(log, "infra.events.prune", exc)
+            continue
+        deleted.append(path)
+    return deleted
+
+
+def prune_if_new_day(now: datetime | None = None) -> bool:
+    """Prune config.EVENTS_DIR on the first call in a process and on each New
+    York date change; True when it ran, never raises. Only the bot calls it
+    (spec § Retention: two containers never race; while the bot is down
+    nothing prunes)."""
+    global _last_prune_day
+    try:
+        from swingbot import config
+        day = ny_date(now or _clock())
+        if day == _last_prune_day:
+            return False
+        _last_prune_day = day
+        deleted = prune(config.EVENTS_DIR)
+        if deleted:
+            log.info("events: pruned %d old file(s)", len(deleted))
+        return True
+    except Exception as exc:
+        swallowed(log, "infra.events.prune_if_new_day", exc)
+        return False

@@ -14,6 +14,7 @@ import discord
 from discord.ext import commands
 
 from swingbot import config
+from swingbot.core.infra import events as event_log
 from swingbot.core.infra.logsetup import apply_log_level, configure_logging
 from swingbot.core.market.session import BERLIN_TZ
 
@@ -350,6 +351,9 @@ async def setup_hook() -> None:
     from swingbot.commands import views
     views.register_persistent_views(bot)
     await _check_connection_budget()
+    # v261 § Retention: the bot is the only pruner of logs/events/; the scan
+    # tick repeats this whenever the New York date changes.
+    event_log.prune_if_new_day()
 
 
 @bot.event

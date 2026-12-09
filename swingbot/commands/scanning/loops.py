@@ -16,6 +16,7 @@ from swingbot.core.infra.silent_channel import silence
 from swingbot.core.infra.logsetup import apply_log_level
 from swingbot.core.db import write_failure
 from swingbot.core.db.repositories.market_shock import market_shock_repo
+from swingbot.core.infra import events as event_log
 from swingbot.core.infra import pitr_watch
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core import presentation as ui
@@ -274,6 +275,8 @@ async def _session_scan_tick():
     # Write heartbeat file so the admin dashboard can show a live green/red
     # status dot even when the bot is paused or outside the session window.
     await asyncio.to_thread(runstate._write_heartbeat)
+    # v261 § Retention: one listdir a tick; deletes only when the NY date changed.
+    event_log.prune_if_new_day()
 
     # Resolved once, up front, so the session welcome/goodbye check below
     # can run regardless of pause state (the session boundary is about
