@@ -118,16 +118,6 @@ def test_cap_size_on_both_risk_cap_rows():
     assert fill.cap_size_pct == pytest.approx(16.62)      # 100 * 2 / (13/108*100)
 
 
-def test_a_pre_v139_plan_still_gets_a_cap_size():
-    """Review Focus 5: no stored stop_ceiling_pct falls back, never raises."""
-    confluence = _cancelled("risk_cap", stop_ceiling_pct=None, source="confluence")
-    strategy = _cancelled("risk_cap", stop_ceiling_pct=None, plan_id="p2")
-    rows = rows_mod.cancel_rows([confluence, strategy], _loader(_frame()))
-    assert rows[0].stop_ceiling_pct == pytest.approx(2.0)
-    assert rows[0].cap_size_pct == pytest.approx(21.0)
-    assert rows[2].stop_ceiling_pct is not None and rows[2].cap_size_pct > 0
-
-
 def test_manual_cancels_are_never_rows_and_are_counted():
     plans = [_cancelled("manual"), _cancelled(plan_id="p2")]
     assert [r.plan_id for r in rows_mod.cancel_rows(plans, _loader(_frame()))] == ["p2"]

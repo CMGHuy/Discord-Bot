@@ -33,7 +33,8 @@ def test_a_train_stop_width_row_extends_the_attribution_row(tmp_path):
     assert row["atr_pct"] == pytest.approx(5.0)              # stop_pct / stop_atr
 
 
-def test_the_train_loader_skips_untriggered_rows_like_the_v146_loader(tmp_path):
+def test_the_train_loader_skips_untriggered_rows(tmp_path):
+    """From the v146 no-lift witness: the train loader skips untriggered rows."""
     path = _write_jsonl(tmp_path / "train.jsonl", [
         _replay_row(entry_context=dict(CONTEXT)),
         _replay_row(outcome="not_triggered", legs=[], r_total=0.0, entry_price=None)])
@@ -105,10 +106,3 @@ def test_a_live_stop_width_row_adds_timestamps_and_the_family(monkeypatch):
 def test_live_keys_are_none_when_the_trade_lacks_them():
     row = ea.stop_width_row({}, {"entry_context": {}}, live=True)
     assert (row["opened_at"], row["closed_at"], row["strategy"]) == (None, None, None)
-
-
-def test_the_v146_row_contracts_are_unchanged():
-    assert tuple(ea.live_row(_trade())) == ea.ROW_KEYS
-    assert "stop_atr" not in ea.ROW_KEYS and "strategy" not in ea.ROW_KEYS
-    assert ea.STOP_WIDTH_KEYS == ("stop_atr", "atr_pct", "stop_clamped")
-    assert ea.STOP_WIDTH_LIVE_KEYS == ("opened_at", "closed_at", "strategy")

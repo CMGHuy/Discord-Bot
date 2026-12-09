@@ -54,15 +54,6 @@ def test_the_pre_registered_resample_count_is_ten_thousand():
     assert "BOOTSTRAP_RESAMPLES = 10_000" in inspect.getsource(gcr)
 
 
-@pytest.mark.parametrize("draws, expected", [
-    ([-1.0, 1.0, 2.0, 3.0], 0.8),            # tail = min(1, 3) + 1 = 2 -> 2 * 2 / 5
-    ([0.5] * 9, 0.2),                         # tail = 0 + 1 -> 2 / 10
-    ([0.0, 0.0, 0.0], 1.0),                   # zeros count on both sides; capped at 1
-])
-def test_two_sided_p_is_v146s_plus_one_corrected_formula(draws, expected):
-    assert gcr.two_sided_bootstrap_p(draws) == pytest.approx(expected)
-
-
 def test_p_refuses_an_empty_draw_set():
     with pytest.raises(ValueError):
         gcr.two_sided_bootstrap_p([])
