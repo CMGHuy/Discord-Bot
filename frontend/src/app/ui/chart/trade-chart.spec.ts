@@ -533,11 +533,13 @@ describe('TradeChart live price pill (v255 §4)', () => {
     const { quote, el, text, fake, settle } = mount(true);
     quote(151.02);
     quote(150.5);
-    expect(text()).toBe('150.50 ▼');
+    expect(text()).toBe('150.50');
+    expect(el()?.querySelector('.value sb-icon')).not.toBeNull();
     expect(el()?.querySelector('.value')?.classList).toContain('flash-down');
     fake.set('AAPL', { price: 150.5, as_of: '2026-11-30T14:59:50Z', error: 'timeout' });
     settle();
-    expect(text()).toBe('150.50 ▼');
+    expect(text()).toBe('150.50');
+    expect(el()?.querySelector('.value sb-icon')).not.toBeNull();
   });
 
   it('turns stale as the clock moves, and CLOSED with the session', () => {

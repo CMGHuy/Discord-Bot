@@ -16,8 +16,8 @@ const pill = (o: Partial<LivePillInput> = {}) =>
 
 describe('livePill (v255 §4)', () => {
   it('points up or down against the previous tick, and nowhere on the first or an equal one', () => {
-    expect(pill()).toEqual({ text: '151.02', arrow: '▲', state: 'live', chip: null });
-    expect(pill({ prior: 152 })?.arrow).toBe('▼');
+    expect(pill()).toEqual({ text: '151.02', arrow: 'up', state: 'live', chip: null });
+    expect(pill({ prior: 152 })?.arrow).toBe('down');
     expect(pill({ prior: null })?.arrow).toBeNull();
     expect(pill({ prior: 151.02 })?.arrow).toBeNull();
   });
@@ -86,7 +86,7 @@ describe('staleChip (exported from v253 attention)', () => {
 });
 
 describe('sb-live-pill', () => {
-  const LIVE: LivePillState = { text: '151.02', arrow: '▲', state: 'live', chip: null };
+  const LIVE: LivePillState = { text: '151.02', arrow: 'up', state: 'live', chip: null };
 
   function mount(state: LivePillState = LIVE, animate = true) {
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection(), provideMotion(animate)] });
@@ -105,7 +105,8 @@ describe('sb-live-pill', () => {
 
   it('reads price and arrow, sits at y and names itself', () => {
     const { el, value } = mount();
-    expect(value().textContent?.trim()).toBe('151.02 ▲');
+    expect(value().textContent?.trim()).toBe('151.02');
+    expect(value().querySelector('sb-icon')).not.toBeNull();
     expect(el.style.top).toBe('40px');
     expect(el.querySelector('.chip')).toBeNull();
     expect(el.getAttribute('aria-label')).toBe('Live price 151.02, up');
@@ -120,7 +121,7 @@ describe('sb-live-pill', () => {
   });
 
   it('names a falling price down and a closed market CLOSED', () => {
-    const { el } = mount({ text: '9.50', arrow: '▼', state: 'closed', chip: 'CLOSED' });
+    const { el } = mount({ text: '9.50', arrow: 'down', state: 'closed', chip: 'CLOSED' });
     expect(el.getAttribute('aria-label')).toBe('Live price 9.50, down, CLOSED');
   });
 

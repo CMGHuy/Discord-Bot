@@ -4,6 +4,7 @@ import { MarketStatus } from '../../api/models';
 import { marketClosed, staleChip, staleThresholdS } from '../attention/attention';
 import { Flash } from '../flash';
 import { num } from '../format';
+import { Icon } from '../icon';
 
 export interface LivePillInput {
   price: number | null;
@@ -16,7 +17,7 @@ export interface LivePillInput {
 
 export interface LivePillState {
   text: string;
-  arrow: '▲' | '▼' | null;
+  arrow: 'up' | 'down' | null;
   state: 'live' | 'stale' | 'closed';
   chip: string | null;
 }
@@ -42,9 +43,9 @@ export function quoteAgeS(asOf: string | null, nowMs: number): number | null {
   return Number.isFinite(at) ? Math.max(0, (nowMs - at) / 1000) : null;
 }
 
-function arrowFor(price: number, prior: number | null): '▲' | '▼' | null {
+function arrowFor(price: number, prior: number | null): 'up' | 'down' | null {
   if (prior === null || price === prior) return null;
-  return price > prior ? '▲' : '▼';
+  return price > prior ? 'up' : 'down';
 }
 
 function freshness(i: LivePillInput): Pick<LivePillState, 'state' | 'chip'> {
@@ -59,8 +60,6 @@ export function livePill(i: LivePillInput): LivePillState | null {
   return { text: num(i.price), arrow: arrowFor(i.price, i.prior), ...freshness(i) };
 }
 
-const WAY = { '▲': 'up', '▼': 'down' } as const;
-
 /**
  * v255 §4 -- the live last-price tag. The flash is on the inner span: it
  * fades its background to transparent, which on the opaque pill would show
@@ -69,7 +68,7 @@ const WAY = { '▲': 'up', '▼': 'down' } as const;
 @Component({
   selector: 'sb-live-pill',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Flash],
+  imports: [Flash, Icon],
   host: {
     role: 'img',
     '[attr.aria-label]': 'name()',
@@ -77,7 +76,7 @@ const WAY = { '▲': 'up', '▼': 'down' } as const;
     '[style.top.px]': 'y()',
   },
   template: `
-    <span class="value" [sbFlash]="price()">{{ label() }}</span>
+    <span class="value" [sbFlash]="price()">{{ state().text }}@if (state().arrow; as way) { <sb-icon [name]="way" /> }</span>
     @if (state().chip; as chip) { <span class="chip">{{ chip }}</span> }
   `,
   styleUrl: './live-pill.component.scss',
@@ -89,9 +88,8 @@ export class LivePill {
   /** Centre of the pill, px from the top of the plot. */
   readonly y = input.required<number>();
 
-  protected readonly label = computed(() => [this.state().text, this.state().arrow].filter(Boolean).join(' '));
   protected readonly name = computed(() => {
     const { text, arrow, chip } = this.state();
-    return [`Live price ${text}`, arrow && WAY[arrow], chip].filter(Boolean).join(', ');
+    return [`Live price ${text}`, arrow, chip].filter(Boolean).join(', ');
   });
 }
