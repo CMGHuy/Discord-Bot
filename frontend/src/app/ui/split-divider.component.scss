@@ -1,11 +1,13 @@
 @use 'sb' as *;
 
-/* 44px hit area taking no width (overlaps each pane by 22px); fine pointer only, so not --hit-min. */
+/* 44px hit area taking no width (overlaps each pane by 22px); fine pointer only, so not --hit-min.
+   min-height: beside a pane shorter than 44px (the /ui specimen) the stretch alone left it 28px tall. */
 :host {
   position: relative;
   z-index: 1;
   flex: none;
   align-self: stretch;
+  min-height: 44px;
   width: 44px;
   margin-inline: -22px;
   cursor: col-resize;

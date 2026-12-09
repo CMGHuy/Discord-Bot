@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SplitDivider, clampSplit, readSplit, writeSplit } from './split-divider';
+import { componentCss } from './testing/component-css';
 
 @Component({
   imports: [SplitDivider],
@@ -103,5 +104,16 @@ describe('sb-split-divider (spec v254 §1.2)', () => {
     pointer('pointerup', 2000);
     pointer('pointermove', 600);
     expect(fixture.componentInstance.pct()).toBe(70);
+  });
+});
+
+describe('sb-split-divider hit area (V255-15c)', () => {
+  it('is 44px both ways even beside a pane shorter than that, taking no width', () => {
+    const css = componentCss('app/ui/split-divider.ts', 'sb-split-divider');
+    const host = /:host\s*\{([^}]*)\}/.exec(css)![1];
+    expect(host).toMatch(/width:\s*44px/);
+    expect(host).toMatch(/min-height:\s*44px/);
+    expect(host).toMatch(/margin-inline:\s*-22px/);
+    expect(host).toMatch(/align-self:\s*stretch/);
   });
 });
