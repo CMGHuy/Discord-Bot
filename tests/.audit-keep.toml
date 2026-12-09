@@ -550,5 +550,6 @@
 "tests/scanning/test_confidence_levels.py::test_levels_table_has_five_contiguous_bands" = "measured-empty: no sixth confidence band, TRAIN gave n=0"
 
 [keep]
+"tests/edge/test_edge_factors.py::test_avwap_ships_default_on_since_v35" = "witness: partner kept 2026-12-09 -- pins a PASSED pre-registration (v35) shipped default"
 
 [renamed]
