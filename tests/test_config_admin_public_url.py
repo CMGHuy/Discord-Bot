@@ -44,3 +44,15 @@ def test_a_reload_picks_up_a_new_value(monkeypatch, restore_config):
     changed = config._apply_env()
     assert config.ADMIN_PUBLIC_URL == "https://swingbot.example.com"
     assert "ADMIN_PUBLIC_URL" in changed
+
+
+def test_malformed_persisted_atr_floor_returns_a_validation_error(monkeypatch):
+    """Moved live guard (v268): the admin validator refuses a non-numeric ATR floor."""
+    # Import the app first: its registration owns the API module import order.
+    from swingbot.admin import app  # noqa: F401
+    from swingbot.admin import helpers
+    from swingbot.admin.api_v1 import system
+
+    monkeypatch.setattr(helpers, "_read_env_values", lambda: {"CONFLUENCE_ATR_STOP_FLOOR": "broken-floor"})
+    problem = system._validate({"LOG_LEVEL": "DEBUG"})
+    assert problem == ("invalid", "Confluence ATR stop floor must be a number, got 'broken-floor'")
