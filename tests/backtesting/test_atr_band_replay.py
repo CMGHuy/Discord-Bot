@@ -84,7 +84,8 @@ def test_frozen_constants_and_keys():
     assert budget == 100.0 and abr.REFERENCE_ACCOUNT["sizing_mode"] == "risk_pct"
 
 
-def test_a_v139_knob_refuses_the_measurement(monkeypatch):
+def test_a_stop_knob_refuses_the_measurement(monkeypatch):
+    """From the v139 no-lift witness: a stop knob that is on makes the replay refuse."""
     monkeypatch.setattr(config, "CONFLUENCE_STRUCTURAL_STOP_PCT", 3.0)
     with pytest.raises(RuntimeError, match="must be 0 while measuring v191"):
         abr.replay_entries("XYZ", _frame(n=80), ("4w",), arm="K")

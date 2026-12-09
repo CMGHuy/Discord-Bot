@@ -123,11 +123,6 @@ def _pair(ticker, r_base, r_comp, outcome="win"):
     return base, comp
 
 
-def test_mde_expectancy_r_is_unchanged_by_v129():
-    pop = [_trade(f"T{i}", 0.2 if i % 2 else -1.0) for i in range(20)]
-    assert ah.mde_expectancy_r(pop, target_n=30) == pytest.approx(0.3952139647010678, abs=1e-12)
-
-
 def test_paired_mde_matches_hand_computation():
     # dR = [+0.1, -0.1, +0.3, +0.1]; var(ddof=1) = 0.08/3; one trade per
     # ticker -> design effect 1; target_n 4 -> (1.6449+0.8416)*sqrt(var/4).

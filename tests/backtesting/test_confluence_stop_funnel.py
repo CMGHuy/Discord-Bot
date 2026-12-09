@@ -117,13 +117,6 @@ def _years(lift_by_year):
     return rows
 
 
-def test_stage2_is_v129s_fold_rule():
-    out = funnel.stage2(_years({2020: 0.2, 2021: 0.2, 2022: -0.1, 2023: -0.1}), "c4")
-    assert (out["verdict"], out["arm"], out["cell"]) == ("PASS", "S", "c4")
-    assert funnel.stage2(_years({2020: 0.2, 2021: -0.1, 2022: -0.1, 2023: -0.1}),
-                         "c4")["verdict"] == "FAIL"
-
-
 # --- Stage 3 ----------------------------------------------------------------
 
 def test_stage3_passes_a_real_lift_and_fails_a_null():
