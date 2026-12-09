@@ -436,12 +436,14 @@ export function fullscreenVerdict(facts) {
 
 const COMPACT = 'sb-plan-chart.detail-chart';
 const COMPACT_RULES = Object.freeze([
-  ['compact-missing', COMPACT, (f) => !f.host],
+  // `drawer` false: the detail that opened is the table's own phone drawer, which carries no chart by design.
+  ['compact-missing', COMPACT, (f) => f.drawer !== false && !f.host],
   ['compact-past-edge', COMPACT, (f) => Boolean(f.host) && (f.host.left < f.pane.left - EDGE || f.host.right > f.pane.right + EDGE)],
   ['compact-toolbar', `${COMPACT} sb-chart-toolbar`, (f) => f.toolbars > 0],
 ]);
 
-/** Verdict on the compact chart in an open detail (§1.6): `{ host, pane, toolbars }`. */
+/** Verdict on the compact chart in an open detail (§1.6): `{ host, pane, toolbars, drawer }`; `drawer` is
+ *  whether the trade drawer (the detail that embeds the chart) is what opened. */
 export const compactVerdict = (facts) => brokenRules(COMPACT_RULES, facts);
 
 /** The chip each probed pill state must read. */

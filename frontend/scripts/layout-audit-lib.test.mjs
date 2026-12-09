@@ -775,6 +775,12 @@ test('compactVerdict: the chart is there, inside its pane, and has no toolbar', 
   assert.deepEqual(reasons(compactVerdict(facts({ toolbars: 1 }))), ['compact-toolbar']);
 });
 
+test('compactVerdict: a detail without the trade drawer (the table\'s own phone drawer) owes no chart', () => {
+  const none = { host: null, pane: ltrb(0, 0, 390, 900), toolbars: 0 };
+  assert.deepEqual(compactVerdict({ ...none, drawer: false }), []);
+  assert.deepEqual(reasons(compactVerdict({ ...none, drawer: true })), ['compact-missing']);
+});
+
 const pill = (over = {}) => ({
   width: 390, state: 'stale', chip: 'STALE 3m', pill: ltrb(220, 290, 330, 310), chipBox: ltrb(285, 292, 324, 308),
   plot: ltrb(4, 200, 386, 700), axis: ltrb(332, 200, 386, 600), strip: 'E 100.00 0R · SL 95.00 −1R', pointerEvents: 'none', ...over,

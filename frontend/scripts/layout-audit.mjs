@@ -556,11 +556,13 @@ function measureCompact(paneSelector) {
   };
   const host = [...document.querySelectorAll('sb-plan-chart.detail-chart')].find((el) => rect(el)) ?? null;
   const pane = host?.closest(paneSelector) ?? document.querySelector(paneSelector) ?? document.documentElement;
-  return { host: rect(host), pane: rect(pane), toolbars: host?.querySelectorAll('sb-chart-toolbar').length ?? 0 };
+  return { host: rect(host), pane: rect(pane), toolbars: host?.querySelectorAll('sb-chart-toolbar').length ?? 0, drawer: document.querySelector('sb-trade-drawer') !== null };
 }
 
 async function compactFindings(page, kind, width) {
-  await page.locator('sb-plan-chart.detail-chart').first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => null);
+  if (await page.locator('sb-trade-drawer').count()) {
+    await page.locator('sb-plan-chart.detail-chart').first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => null);
+  }
   const facts = await page.evaluate(measureCompact, OPEN_SELECTORS[kind]);
   return compactVerdict(facts).map(openFinding(kind, width));
 }
