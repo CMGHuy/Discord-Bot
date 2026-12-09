@@ -646,6 +646,19 @@ async def _record_equity_sample(live_prices: dict) -> None:
                   level=logging.WARNING, exc_info=True)
 
 
+#: v261: close_if_live_price_hit's trade status -> exit.detected kind. The
+#: near-TP timeout/stall close is kind "time"; anything else is not classified.
+_EXIT_KINDS = {"loss": "stop", "win": "target"}
+
+
+def _emit_exits(ticker: str, trades: list, kind: str | None = None) -> None:
+    """One `exit.detected` per closed trade; touch_to_detect_s is null until spec 4."""
+    for trade in trades:
+        exit_kind = kind or _EXIT_KINDS.get(trade.get("status"))
+        if exit_kind is not None:
+            event_log.emit("exit.detected", ticker=ticker, kind=exit_kind, touch_to_detect_s=None)
+
+
 async def _check_open_ticker(ticker: str, live: float) -> tuple[list, bool]:
     """Exact SL/TP check, then the near-TP timeout, for one priced ticker.
 
@@ -661,6 +674,7 @@ async def _check_open_ticker(ticker: str, live: float) -> tuple[list, bool]:
     if closed:
         log.info("trade_monitor: %d trade(s) closed for %s (live=%.4f)", len(closed), ticker, live)
         closed_all.extend(closed)
+        _emit_exits(ticker, closed)
 
     # Near-TP timeout exit: for whatever's STILL open on this ticker
     # after the exact SL/TP check above (a trade that just tapped its
@@ -678,6 +692,7 @@ async def _check_open_ticker(ticker: str, live: float) -> tuple[list, bool]:
         log.info("trade_monitor: %d trade(s) closed for %s via near-TP timeout (live=%.4f)",
                  len(near_tp_closed), ticker, live)
         closed_all.extend(near_tp_closed)
+        _emit_exits(ticker, near_tp_closed, kind="time")
     return closed_all, False
 
 
