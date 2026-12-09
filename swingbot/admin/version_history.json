@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-07 19:46:31 UTC",
+  "generated_at": "2026-12-09 18:21:17 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
     "bot"
   ],
   "current": {
-    "ui": "1.57.1",
-    "bot": "2.21.0"
+    "ui": "1.58.0",
+    "bot": "2.21.1"
   },
   "releases": [
     {
@@ -3131,6 +3131,20 @@
       },
       "changed": [
         "ui"
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "last_seen": "2026-12-09",
+      "commit": "bd714e7e",
+      "subject": "release(ui): 1.58.0 -- trade chart in R, chart toolbar, fullscreen, live price pill; bot 2.21.1 journal excursion prices and R analytics endpoints",
+      "versions": {
+        "ui": "1.58.0",
+        "bot": "2.21.1"
+      },
+      "changed": [
+        "ui",
+        "bot"
       ]
     }
   ]
