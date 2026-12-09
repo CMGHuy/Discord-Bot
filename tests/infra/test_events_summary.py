@@ -206,3 +206,27 @@ def test_the_summary_is_plain_json(tmp_path):
           line("ratelimit.hit", service="alpaca", endpoint="bars", retry_after_s=None))
     out = summarize(str(tmp_path))
     assert json.loads(json.dumps(out)) == out
+
+
+def test_a_narrow_view_does_not_evict_the_other_days(tmp_path, monkeypatch):
+    for day in ("2026-12-01", "2026-12-02", "2026-12-03"):
+        write(tmp_path, day, call())
+    parsed = []
+    real = events_summary._parse_lines
+    monkeypatch.setattr(events_summary, "_parse_lines",
+                        lambda raw: parsed.append(1) or real(raw))
+    summarize(str(tmp_path), days=5)
+    assert len(parsed) == 3
+    summarize(str(tmp_path), days=1)
+    summarize(str(tmp_path), date="2026-12-01")
+    summarize(str(tmp_path), days=5)
+    assert len(parsed) == 3, "narrow views must not drop memoised days"
+
+
+def test_eviction_matches_the_directory_despite_a_trailing_separator(tmp_path):
+    old = write(tmp_path, "2026-12-02", call())
+    write(tmp_path, "2026-12-03", call())
+    summarize(str(tmp_path), days=5)
+    old.unlink()
+    summarize(str(tmp_path) + "/", days=5)
+    assert str(old) not in events_summary._memo

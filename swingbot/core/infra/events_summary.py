@@ -70,13 +70,8 @@ def _parse_lines(raw: bytes) -> tuple[list[dict], int]:
     return lines, skipped
 
 
-def _choose_files(events_dir: str, days: int, date: str | None) -> list[tuple[str, str]]:
-    if not isinstance(days, int) or isinstance(days, bool) or days < 1:
-        raise ValueError(f"days must be an int >= 1, got {days!r}")
-    if date is not None:
-        d = datetime.date.fromisoformat(date)
-        path = os.path.join(events_dir, events.file_name(d))
-        return [(d.isoformat(), path)] if os.path.exists(path) else []
+def _list_files(events_dir: str) -> list[tuple[str, str]]:
+    """Every events file in the directory as (day, path), newest first."""
     try:
         names = os.listdir(events_dir)
     except FileNotFoundError:
@@ -87,13 +82,30 @@ def _choose_files(events_dir: str, days: int, date: str | None) -> list[tuple[st
         if m:
             found.append((m.group(1), os.path.join(events_dir, name)))
     found.sort(key=lambda item: item[0], reverse=True)
-    return found[:days]
+    return found
+
+
+def _choose_files(events_dir: str, days: int, date: str | None,
+                  listing: list[tuple[str, str]] | None = None) -> list[tuple[str, str]]:
+    if not isinstance(days, int) or isinstance(days, bool) or days < 1:
+        raise ValueError(f"days must be an int >= 1, got {days!r}")
+    if date is not None:
+        d = datetime.date.fromisoformat(date)
+        path = os.path.join(events_dir, events.file_name(d))
+        return [(d.isoformat(), path)] if os.path.exists(path) else []
+    if listing is None:
+        listing = _list_files(events_dir)
+    return listing[:days]
 
 
 def _evict(events_dir: str, listed: set[str]) -> None:
+    """Drop memo entries of this directory whose file is no longer listed."""
+    here = os.path.normpath(events_dir)
+    keep = {os.path.normpath(p) for p in listed}
     with _memo_lock:
         for path in [p for p in _memo
-                     if os.path.dirname(p) == events_dir and p not in listed]:
+                     if os.path.dirname(os.path.normpath(p)) == here
+                     and os.path.normpath(p) not in keep]:
             del _memo[path]
 
 
@@ -206,8 +218,9 @@ def _digest(path: str) -> dict:
 
 
 def summarize(events_dir: str, days: int = 1, date: str | None = None) -> dict:
-    chosen = _choose_files(events_dir, days, date)
-    _evict(events_dir, {path for _, path in chosen})
+    listing = _list_files(events_dir)
+    chosen = _choose_files(events_dir, days, date, listing)
+    _evict(events_dir, {path for _, path in listing})
     files: list[str] = []
     failed: list[str] = []
     digests: list[dict] = []
