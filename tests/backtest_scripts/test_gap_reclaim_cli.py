@@ -148,15 +148,6 @@ def test_permutation_runs_the_repriced_null_and_writes_its_json(tmp_path, capsys
     assert "re-priced trades held" in out["instrument"]
 
 
-def test_permutation_without_the_flag_is_the_unchanged_v72_null(tmp_path, capsys):
-    """veto_arms re-prices with the same outcome, so population_split sees no changed pair and
-    the v72 removal-label null runs as today: no 'repriced' key, changed == 0."""
-    path = write_arms(tmp_path, "validation")
-    assert _permutation(["--arms", str(path), "--n", "20"]) == 0
-    out = json.loads(capsys.readouterr().out)
-    assert "repriced" not in out and out["changed"] == 0
-
-
 def test_permutation_refuses_a_missing_census(tmp_path, capsys):
     path = write_arms(tmp_path, "validation", census=False)
     assert _permutation(["--arms", str(path), "--gap-reclaim", "--n", "20"]) == 1

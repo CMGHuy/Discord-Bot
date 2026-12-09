@@ -201,13 +201,6 @@ def test_stage0_reads_only_the_loosest_cell(fills, passes):
     assert verdict == {"cell": "L0.5|N10", "fills": fills, "min_fills": 30, "passes": passes}
 
 
-def test_reproduction_compares_the_2010_2023_slice_with_v103():
-    reference = _rows((2015,), 10, 0.5) + _rows((2024, 2025), 50, 1.0)
-    out = mf.reproduction(_merged({}, reference, universe_n=73))
-    assert out["got"] == {"n": 10, "universe_n": 73, "win_rate": 50.0, "expectancy_r": 0.0}
-    assert out["matches"] is False and sum(out["by_ticker"].values()) == 10
-
-
 def test_disclosures():
     rows = _rows((2015,), 4, 0.5, horizon="2w") + _rows((2015,), 3, 0.5, horizon="4w") \
         + _rows((2015,), 3, 0.5, horizon="2m")

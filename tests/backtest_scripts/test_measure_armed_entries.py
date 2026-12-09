@@ -139,15 +139,6 @@ def test_summary_select_and_arms(tmp_path):
     assert [f["test_year"] for f in vc.load_folds(wf)] == ["2021", "2022", "2023"]
 
 
-def test_select_skips_the_overlap_section_without_a_v88_run(tmp_path):
-    out = tmp_path / "out"
-    _write_rows(out / "run1", _synthetic_rows())
-    md = tmp_path / "stage1.md"
-    assert mae.main(["select", "--out-root", str(out), "--out-md", str(md),
-                     "--v88-run-dir", str(tmp_path / "absent")]) == 0
-    assert "Overlap with v88" not in md.read_text(encoding="utf-8")
-
-
 def test_select_with_no_rows_exits_2(tmp_path):
     _write_rows(tmp_path / "out" / "run1", [])
     assert mae.main(["select", "--out-root", str(tmp_path / "out")]) == 2

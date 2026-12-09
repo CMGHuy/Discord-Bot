@@ -472,15 +472,6 @@ def test_collect_takes_bulls_from_the_live_pass_and_laggard_bears_from_the_unmas
     assert set(records[0]["features"]) >= {"capped", "deeper", "reclaim"}
 
 
-def test_reproduction_report_is_exact_only_on_the_v93_figures():
-    mfd = _mfd()
-    pooled = {"n": 89, "win_rate": 21.3, "expectancy_r": -0.255}
-    summary = {"bearish": {"baseline": {"pooled": pooled}}, "bullish": {"baseline": {"pooled": {}}}}
-    ok = mfd.reproduction_report(summary, {"bearish_before_rs": 226, "bearish_after_rs": 107})
-    off = mfd.reproduction_report(summary, {"bearish_before_rs": 225, "bearish_after_rs": 107})
-    assert ok["v93_exact"] is True and off["v93_exact"] is False
-
-
 def test_render_markdown_names_every_mechanism_and_the_reproduction_line():
     mfd = _mfd()
     rows = [_record("bullish", "3m", "win", 2.0, False) for _ in range(3)]

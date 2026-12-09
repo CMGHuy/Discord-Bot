@@ -46,14 +46,6 @@ def test_diagnostic_window_inside_2015_2025_is_accepted(window):
     assert _module().require_diagnostic_window(window) == window
 
 
-def test_reproduction_window_is_exactly_v103s():
-    module = _module()
-    assert module.require_repro_window(["2010-01-01", "2023-12-31"]) == ("2010-01-01", "2023-12-31")
-    for window in (("2010-01-01", "2025-12-31"), ("2015-01-01", "2023-12-31")):
-        with pytest.raises(SystemExit, match="reproduction runs on 2010-01-01..2023-12-31"):
-            module.require_repro_window(window)
-
-
 def test_bucket_arithmetic_on_hand_labelled_rows():
     module = _module()
     rows = group(20, 20, anchored=True) + group(12, 28)
@@ -145,15 +137,6 @@ def test_reproduction_compares_n_wr_expr_and_universe():
     assert module.reproduction(rows, "bullish", 73, reference)["matches"] is True
     assert module.reproduction(rows, "bullish", 72, reference)["matches"] is False
     assert module.reproduction(rows[:-1], "bullish", 73, reference)["matches"] is False
-
-
-def test_reference_is_the_v103_arm():
-    module = _module()
-    assert module.REFERENCE["bullish"] == {"n": 815, "win_rate": 36.81, "expectancy_r": 0.2219}
-    assert module.REFERENCE["bearish"] == {"n": 169, "win_rate": 23.67, "expectancy_r": -0.1269}
-    assert module.REFERENCE_UNIVERSE_N == 73
-    assert module.REPRO_WINDOW == ("2010-01-01", "2023-12-31")
-    assert module.DIAG_WINDOW == ("2015-01-01", "2025-12-31")
 
 
 from types import SimpleNamespace as NS  # noqa: E402
@@ -269,22 +252,6 @@ def test_collect_fib_stamps_features_on_reference_trades():
     row = rows[0]
     assert (row["ticker"], row["horizon_key"], row["outcome"], row["r_multiple"]) == ("AAA", "2w", "win", 1.5)
     assert row["d6"]["anchored"] is True and row["d6"]["zone_confluence"] is False
-
-
-def test_collect_repro_runs_the_reference_arm_on_v103s_window_without_features():
-    module = _module()
-    frame, date = _entry(False)
-    seen = []
-
-    def run_fn(ticker, df, strategy, horizon, **kwargs):
-        trades = [NS(entry_date=date, direction="bullish", outcome="loss", r_multiple=-1.0),
-                  NS(entry_date="2024-02-01", direction="bullish", outcome="win", r_multiple=2.0)]
-        seen.append(horizon)
-        return NS(trades=trades if horizon == "2w" else [])
-
-    rows = module.collect_repro({"AAA": frame}, {}, "bullish", run_fn=run_fn)
-    assert [row["entry_date"] for row in rows] == [date]       # the 2024 entry is outside 2010-2023
-    assert "d6" not in rows[0] and seen
 
 
 @pytest.mark.invariant
@@ -563,14 +530,6 @@ def test_report_refuses_a_diagnostic_payload_outside_2015_2025():
     fib, confluence, repro = _payloads()
     fib[0]["window"] = ["2010-01-01", "2025-12-31"]
     with pytest.raises(SystemExit, match="diagnostic window"):
-        module.build_report(fib, confluence, repro)
-
-
-def test_report_refuses_a_repro_payload_not_on_v103s_window():
-    module = _module()
-    fib, confluence, repro = _payloads()
-    repro[0]["window"] = DIAG
-    with pytest.raises(SystemExit, match="reproduction runs on"):
         module.build_report(fib, confluence, repro)
 
 

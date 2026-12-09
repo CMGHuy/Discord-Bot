@@ -551,5 +551,17 @@
 
 [keep]
 "tests/edge/test_edge_factors.py::test_avwap_ships_default_on_since_v35" = "witness: partner kept 2026-12-09 -- pins a PASSED pre-registration (v35) shipped default"
+"tests/backtest_scripts/test_measure_v104.py::test_admitted_horizons_follow_the_live_gate" = "witness: partner kept 2026-12-09 -- v104 holdout shot still OPEN, the script is live for the retry"
+"tests/backtest_scripts/test_measure_v104.py::test_cell_values_skip_the_earnings_axis_for_b3" = "witness: partner kept 2026-12-09 -- v104 holdout shot still OPEN, the script is live for the retry"
+"tests/backtest_scripts/test_measure_v104.py::test_emit_refuses_a_row_missing_an_admitted_direction" = "witness: partner kept 2026-12-09 -- v104 holdout shot still OPEN, the script is live for the retry"
+"tests/backtest_scripts/test_measure_v104.py::test_evaluate_a_proceeds_only_when_the_in_arm_beats_the_baseline" = "witness: partner kept 2026-12-09 -- v104 holdout shot still OPEN, the script is live for the retry"
+"tests/backtest_scripts/test_measure_v104.py::test_evaluate_b_picks_tier_then_expectancy_across_earnings" = "witness: partner kept 2026-12-09 -- v104 holdout shot still OPEN, the script is live for the retry"
+"tests/backtest_scripts/test_measure_v104.py::test_part_a_has_fifteen_cells_matching_the_live_gates" = "witness: partner kept 2026-12-09 -- v104 holdout shot still OPEN, the script is live for the retry"
+"tests/backtest_scripts/test_measure_v104.py::test_scope_and_params_restore" = "witness: partner kept 2026-12-09 -- v104 holdout shot still OPEN, the script is live for the retry"
+"tests/backtest_scripts/test_measure_v104.py::test_stage0_closes_an_earnings_setting_below_thirty" = "witness: partner kept 2026-12-09 -- v104 holdout shot still OPEN, the script is live for the retry"
+"tests/backtest_scripts/test_measure_v104.py::test_trade_rows_filters_direction_window_and_applies_the_laggard_rule" = "witness: partner kept 2026-12-09 -- v104 holdout shot still OPEN, the script is live for the retry"
+"tests/backtest_scripts/test_measure_v104.py::test_verdict_part_a_needs_the_baseline_clause" = "witness: partner kept 2026-12-09 -- v104 holdout shot still OPEN, the script is live for the retry"
+"tests/backtest_scripts/test_measure_v104.py::test_verdict_seals_a_thin_holdout_with_n_only" = "witness: partner kept 2026-12-09 -- v104 holdout shot still OPEN, the script is live for the retry"
+"tests/backtest_scripts/test_measure_v113.py::test_collect_d_runs_every_live_bullish_cell_and_tags_the_strategy" = "gate: covers the bullish branch of measure_v104 collect (135->137), live for the open v104 retry"
 
 [renamed]

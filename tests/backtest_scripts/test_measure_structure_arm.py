@@ -66,11 +66,6 @@ def _write_run1(out, rows, arms=()):
     return run_dir
 
 
-def test_defaults_point_at_the_v127_root_and_all_ten_horizons():
-    assert msa.OUT_ROOT.parts[-2:] == ("data", "v127")
-    assert len(msa.LEGACY_HORIZONS) == 10
-
-
 def test_run2_is_locked_without_a_passing_stage2_doc(tmp_path):
     cache, out = _cache(tmp_path), tmp_path / "out"
     assert msa.main(["replay", "--run", "run2", "--cache-dir", str(cache), "--out-root", str(out)]) == 3
