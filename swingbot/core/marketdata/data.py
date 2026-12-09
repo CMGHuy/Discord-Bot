@@ -244,8 +244,15 @@ _batch_labels = threading.local()
 
 
 def _reset_batch_labels() -> dict:
+    """Open a fresh record; only a batch call in progress has one open."""
     _batch_labels.sources = {}
     return _batch_labels.sources
+
+
+def _close_batch_labels() -> None:
+    """Close the open record into the `last` slot price_batch_sources() reads."""
+    _batch_labels.last = getattr(_batch_labels, "sources", None) or {}
+    _batch_labels.sources = None
 
 
 def _note_labels(labels: dict) -> None:
@@ -260,7 +267,7 @@ def price_batch_sources() -> dict:
     for a layer answer it did not fetch or the count-mode short-circuit,
     `stale` for the last-good fallback. {} after an off-mode call or in a
     thread that never priced a batch."""
-    return dict(getattr(_batch_labels, "sources", {}))
+    return dict(getattr(_batch_labels, "last", {}))
 
 
 def _quote_sources(entries: dict) -> dict:
@@ -300,8 +307,12 @@ def get_current_price_batch(tickers: list, *, allow_stale: bool = True,
     v260: this call's per-ticker labels are read back with price_batch_sources()."""
     if config.MARKETDATA_LAYER == "off":
         _reset_batch_labels()
+        _close_batch_labels()
         return _price_batch_legacy(tickers, allow_stale=allow_stale)
-    return _price_batch_layer(tickers, allow_stale=allow_stale, asker=asker)
+    try:
+        return _price_batch_layer(tickers, allow_stale=allow_stale, asker=asker)
+    finally:
+        _close_batch_labels()
 
 
 def _price_batch_layer(tickers, *, allow_stale: bool, asker) -> dict:

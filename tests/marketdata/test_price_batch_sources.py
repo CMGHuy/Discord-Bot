@@ -179,3 +179,13 @@ def test_marked_quotes_alone_records_nothing_in_a_thread_that_never_priced(entri
     entries["AAPL"] = _entry("AAPL", "hit")
     data._marked_quotes(["AAPL"], asker=Asker.SCAN)
     assert data.price_batch_sources() == {}
+
+
+def test_a_later_quote_batch_in_the_same_thread_leaves_the_labels_alone(entries, monkeypatch):
+    _router_labels(monkeypatch, {})
+    entries["AAPL"] = _entry("AAPL", "hit")
+    entries["MSFT"] = _entry("MSFT", "fetched", 410.0)
+    data.get_current_price_batch(["AAPL"])
+    data.get_quote_batch(["MSFT"], asker=Asker.SCAN)
+    data._marked_quotes(["MSFT"], asker=Asker.SCAN)
+    assert data.price_batch_sources() == {"AAPL": "cache"}
