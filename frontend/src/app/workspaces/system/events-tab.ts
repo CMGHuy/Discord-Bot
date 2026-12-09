@@ -1,16 +1,20 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
-  ChangeDetectionStrategy, Component, computed, effect, inject, input, output, untracked,
+  ChangeDetectionStrategy, Component, TemplateRef, computed, effect, inject, input, output, untracked, viewChild,
 } from '@angular/core';
 
-import { EventProviderRow, EventRateLimitRow, EventsSummary } from '../../api/models';
+import { EventErrorRow, EventProviderRow, EventRateLimitRow, EventsSummary } from '../../api/models';
 import { EVENT_RANGES, EventRange, SystemStore, eventRangeFrom } from '../../stores/system.store';
 import { Button } from '../../ui/button';
-import { num, share } from '../../ui/format';
+import { DataTable } from '../../ui/data-table/data-table';
+import { ColumnDef, EmptyState, RowContext } from '../../ui/data-table/data-table.types';
+import { ViewportService } from '../../ui/breakpoints';
+import { dateTime, num, share } from '../../ui/format';
 import { Panel } from '../../ui/layout';
 import { PanelError } from '../../ui/panel-error';
 import { SegmentOption, Segmented } from '../../ui/segmented';
 
+export const TOP_ERRORS_TABLE = 'system-events-top-errors';
 export const RATELIMIT_SERVICES = ['alpaca', 'yfinance', 'discord'] as const;
 
 /** First event file's date; V261-24 sets it once the first file exists. */
@@ -70,7 +74,8 @@ export function figure(value: number | null, unit: string, decimals: number): st
 @Component({
   selector: 'sb-events-tab',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, Panel, PanelError, Segmented, Button],
+  imports: [NgTemplateOutlet, Panel, PanelError, Segmented, Button, DataTable],
+  host: { '[class.phone]': 'phone()' },
   styleUrl: './events-tab.component.scss',
   template: `
     <ng-template #fig let-v>
@@ -81,6 +86,10 @@ export function figure(value: number | null, unit: string, decimals: number): st
         [value]="'' + range()" (valueChange)="pick($event)" />
       <button sb-button type="button" data-action="refresh" [disabled]="loading()" (click)="reload()">Refresh</button>
     </div>
+    <ng-template #typeCell let-r><span class="cell-label">Type</span><span class="wrap">{{ r.exc_type }}</span></ng-template>
+    <ng-template #countCell let-r><span class="cell-label">Count</span><span class="wrap">{{ count(r.count) }}</span></ng-template>
+    <ng-template #loggerCell let-r><span class="cell-label">Logger</span><span class="wrap">{{ r.logger }}</span></ng-template>
+    <ng-template #seenCell let-r><span class="cell-label">Last seen</span><span class="wrap">{{ seen(r) }}</span></ng-template>
     @let st = state();
     @if (st.status === 'error') {
       <sb-panel heading="Events"><sb-panel-error [message]="st.error" (retry)="reload()" /></sb-panel>
@@ -137,6 +146,10 @@ export function figure(value: number | null, unit: string, decimals: number): st
             </dl>
           </sb-panel>
         </div>
+        <sb-panel heading="Top errors" data-card="errors">
+          <sb-data-table [rows]="s.errors" [columns]="errorColumns()" [visible]="errorVisible" [rowKey]="errorKey"
+            [clientPaging]="phone() ? tableId : null" [fillPage]="false" phoneTap="emit" [emptyState]="noErrors" />
+        </sb-panel>
         @if (partial(s); as text) { <p class="partial muted">{{ text }}</p> }
       }
     } @else {
@@ -153,6 +166,27 @@ export class EventsTab {
   readonly rangeChange = output<EventRange>();
 
   protected readonly store = inject(SystemStore);
+  protected readonly phone = inject(ViewportService).isPhone;
+  protected readonly tableId = TOP_ERRORS_TABLE;
+  protected readonly errorVisible = ['exc_type', 'logger', 'count', 'last_seen'];
+  protected readonly errorKey = (r: EventErrorRow): string => `${r.exc_type}|${r.logger}`;
+  protected readonly noErrors: EmptyState = { title: 'No errors in this range.' };
+  private readonly typeCell = viewChild.required<TemplateRef<RowContext<EventErrorRow>>>('typeCell');
+  private readonly countCell = viewChild.required<TemplateRef<RowContext<EventErrorRow>>>('countCell');
+  private readonly loggerCell = viewChild.required<TemplateRef<RowContext<EventErrorRow>>>('loggerCell');
+  private readonly seenCell = viewChild.required<TemplateRef<RowContext<EventErrorRow>>>('seenCell');
+  protected readonly errorColumns = computed<ColumnDef<EventErrorRow>[]>(() => [
+    { key: 'exc_type', header: 'Type', value: (r) => r.exc_type, cell: this.typeCell(), compact: { line: 1, order: 1 } },
+    { key: 'logger', header: 'Logger', value: (r) => r.logger, cell: this.loggerCell(), compact: { line: 2, order: 1 } },
+    {
+      key: 'count', header: 'Count', numeric: true, value: (r) => this.count(r.count),
+      cell: this.countCell(), compact: { line: 1, order: 2 },
+    },
+    {
+      key: 'last_seen', header: 'Last seen', value: (r) => dateTime(r.last_seen),
+      cell: this.seenCell(), compact: { line: 2, order: 2 },
+    },
+  ]);
   protected readonly state = computed(() => this.store.eventsState());
   protected readonly loading = computed(() => ['idle', 'loading'].includes(this.state().status));
   protected readonly rangeOptions: SegmentOption[] =
@@ -175,6 +209,8 @@ export class EventsTab {
   protected sources(summary: EventsSummary): { source: string; pct: number }[] {
     return summary.freshness.scans > 0 ? sourceShares(summary.freshness.by_source) : [];
   }
+
+  protected seen(row: EventErrorRow): string { return dateTime(row.last_seen); }
 
   protected count(value: number): string { return num(value, 0); }
 

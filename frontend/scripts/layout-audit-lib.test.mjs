@@ -99,8 +99,8 @@ const entry = (over = {}) => ({
   reason: 'canvas internals of a third-party chart', date: '2026-10-19', ...over,
 });
 
-test('ROUTES visits every destination, section and tab once, on the v202 paths only (35)', () => {
-  assert.equal(ROUTES.length, 35);
+test('ROUTES visits every destination, section and tab once, on the v202 paths only (36)', () => {
+  assert.equal(ROUTES.length, 36);
   assert.equal(new Set(ROUTES).size, ROUTES.length);
   assert.ok(ROUTES.every((route) => route.startsWith('/')));
   for (const tab of ['attribution', 'execution', 'edge', 'pipeline', 'tuning', 'partials', 'cancels', 'benchmark']) {
@@ -109,7 +109,7 @@ test('ROUTES visits every destination, section and tab once, on the v202 paths o
   for (const route of ['/dashboard', '/trades', '/trades/:id', '/trades/:id?tab=journal', '/calendar',
     '/calendar/:date', '/trades/cancels', '/plans/:plan', '/insights/analytics', '/insights/research',
     '/insights/reports', '/insights/reports?tab=gates', '/insights/guide', '/insights/guide/pipeline', '/insights/guide/strategies', '/watchlist/:symbol', '/risk', '/system?tab=logs',
-    '/system?tab=scan', '/system?tab=providers', '/system/versions', '/ui']) {
+    '/system?tab=scan', '/system?tab=providers', '/system?tab=events', '/system/versions', '/ui']) {
     assert.ok(ROUTES.includes(route), route);
   }
   // The five old names and the moved Calendar address redirect (v202 §2, v247): an audit of
@@ -704,4 +704,8 @@ describe('v256 mid-motion cases (spec v256 Tests, Layout)', () => {
       assert.ok(MID_TRANSITION_CHECKS.includes(f.check), f.check);
     }
   });
+});
+
+test('ROUTES: the events tab follows the providers tab (v261)', () => {
+  assert.equal(ROUTES[ROUTES.indexOf('/system?tab=events') - 1], '/system?tab=providers');
 });

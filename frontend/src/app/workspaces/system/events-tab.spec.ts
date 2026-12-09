@@ -2,13 +2,14 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { authInterceptor, errorInterceptor, loadingInterceptor } from '../../api/interceptors';
 import { EventProviderRow, EventsSummary } from '../../api/models';
 import { EventRange, SystemStore } from '../../stores/system.store';
+import { componentCss } from '../../ui/testing/component-css';
 import {
-  EVENTS_SINCE, EventsTab, emptyText, errorShare, isEmptySummary, partialText, serviceHits, sourceShares,
+  EVENTS_SINCE, EventsTab, TOP_ERRORS_TABLE, emptyText, errorShare, isEmptySummary, partialText, serviceHits, sourceShares,
 } from './events-tab';
 
 const EMPTY: EventsSummary = {
@@ -173,7 +174,7 @@ describe('EventsTab (v261)', () => {
 
   it('keeps the cards and names the unreadable files when every file failed', async () => {
     const { el } = await loaded({ ...EMPTY, files_failed: ['2026-12-01'] });
-    expect(el.querySelector('.empty')).toBeNull();
+    expect(el.querySelector('p.empty')).toBeNull();
     expect(el.querySelectorAll('sb-panel.card')).toHaveLength(4);
     expect(el.querySelector('.partial.muted')!.textContent!.trim())
       .toBe('0 files read · 0 lines skipped · 1 file unreadable');
@@ -223,5 +224,82 @@ describe('EventsTab (v261)', () => {
     pending(backend, '10').flush(SUMMARY);
     await settle(fixture);
     backend.expectNone((r) => r.url === '/api/v1/system/events/summary');
+  });
+});
+
+const errorRow = (i: number) => ({
+  exc_type: i === 0 ? 'ConnectionResetError' : `Error${i}`,
+  logger: i === 0 ? `swingbot.core.marketdata.providers.${'very_long_module_name_'.repeat(5)}router` : `swingbot.m${i}`,
+  message: 'boom', count: 20 - i,
+  first_seen: '2026-12-03T14:30:00+00:00', last_seen: '2026-12-03T15:02:11+00:00',
+});
+const TEN = { ...SUMMARY, errors: Array.from({ length: 10 }, (_, i) => errorRow(i)) };
+
+describe('EventsTab top errors (v261)', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const at = (width: number) => vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(width);
+
+  it('keeps its table id', () => {
+    expect(TOP_ERRORS_TABLE).toBe('system-events-top-errors');
+  });
+
+  for (const width of [1440, 768]) {
+    it(`shows all ten rows with no pager at ${width}px`, async () => {
+      at(width);
+      const { el } = await loaded(TEN);
+      const table = el.querySelector('[data-card="errors"] sb-data-table')!;
+      expect([...table.querySelectorAll('th')].map((th) => th.textContent!.trim()))
+        .toEqual(['Type', 'Logger', 'Count', 'Last seen']);
+      expect(table.querySelectorAll('tbody tr')).toHaveLength(10);
+      expect(table.querySelector('sb-pagination')).toBeNull();
+      expect(table.querySelector('tbody tr')!.textContent).toContain('ConnectionResetError');
+    });
+  }
+
+  it('pages five per page on a phone with the pager, as label/value rows that open nothing', async () => {
+    at(390);
+    const { fixture, el } = await loaded(TEN);
+    const table = el.querySelector('[data-card="errors"] sb-data-table')!;
+    const rows = table.querySelectorAll('.compact-row');
+    expect(rows).toHaveLength(5);
+    expect(table.querySelector('sb-pagination')).toBeTruthy();
+    expect([...rows[0].querySelectorAll('.cell-label')].map((l) => l.textContent!.trim()))
+      .toEqual(['Type', 'Count', 'Logger', 'Last seen']);
+    expect(rows[0].textContent).toContain('ConnectionResetError');
+    expect(el.classList).toContain('phone');
+    rows[0].querySelector<HTMLButtonElement>('button')!.click();
+    await settle(fixture);
+    expect(el.querySelector('.row-drawer')).toBeNull();
+  });
+
+  it('wraps a long logger name rather than widening the row', async () => {
+    at(390);
+    const { el } = await loaded(TEN);
+    const wrap = [...el.querySelectorAll('[data-card="errors"] .wrap')]
+      .find((w) => w.textContent!.includes('very_long_module_name_'))!;
+    expect(wrap).toBeTruthy();
+    expect(componentCss('app/workspaces/system/events-tab.ts'))
+      .toMatch(/\.wrap \{[^}]*overflow-wrap: anywhere/);
+  });
+
+  it('says so when the range has events but no errors', async () => {
+    at(1440);
+    const { el } = await loaded(SUMMARY);
+    expect(el.querySelector('[data-card="errors"]')!.textContent).toContain('No errors in this range.');
+  });
+});
+
+describe('EventsTab grid follows the tab body (v261)', () => {
+  const CSS = componentCss('app/workspaces/system/events-tab.ts');
+
+  it('is a size container and steps 1 → 2 → 4 columns on its own width', () => {
+    expect(CSS).toMatch(/:host \{[^}]*container-type: inline-size/);
+    expect(CSS).toMatch(/@container events \(min-width: 640px\) \{\s*\.cards \{[^}]*repeat\(2, minmax\(0, 1fr\)\)/);
+    expect(CSS).toMatch(/@container events \(min-width: 880px\) \{\s*\.cards \{[^}]*repeat\(4, minmax\(0, 1fr\)\)/);
+    expect(CSS).toMatch(/\.cards \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+  });
+
+  it('never keys the grid on the viewport', () => {
+    expect(CSS).not.toMatch(/@media[^{]*px/);
   });
 });
