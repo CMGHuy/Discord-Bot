@@ -675,25 +675,20 @@ def test_strategy_filter(seed, logged_in):
     assert body["items"][0]["strategy"] == "VWAP"
 
 
-def test_horizon_filter(seed, logged_in):
+@pytest.mark.parametrize("plan_key, item_key, query, kept, other", [
+    pytest.param("horizon_key", "horizon", "horizon=6m", "6m", "2w", id="horizon_filter"),
+    pytest.param("badge", "badge", "badge=WEAK", "WEAK", "VALIDATED", id="badge_filter"),
+])
+def test_plan_field_filter(seed, logged_in, plan_key, item_key, query, kept, other):
+    """Merged (v268) from test_horizon_filter and test_badge_filter (new in SR52 --
+    the plans board had it and this endpoint did not)."""
     seed(plans=[
-        {**_plan("11111111-1111-4111-8111-111111111111"), "horizon_key": "2w"},
-        {**_plan("22222222-2222-4222-8222-222222222222"), "horizon_key": "6m"},
+        {**_plan("11111111-1111-4111-8111-111111111111"), plan_key: other},
+        {**_plan("22222222-2222-4222-8222-222222222222"), plan_key: kept},
     ])
-    body = logged_in.get("/api/v1/trades?horizon=6m").get_json()
+    body = logged_in.get(f"/api/v1/trades?{query}").get_json()
     assert body["total"] == 1
-    assert body["items"][0]["horizon"] == "6m"
-
-
-def test_badge_filter(seed, logged_in):
-    """New in SR52 -- the plans board had it and this endpoint did not."""
-    seed(plans=[
-        {**_plan("11111111-1111-4111-8111-111111111111"), "badge": "VALIDATED"},
-        {**_plan("22222222-2222-4222-8222-222222222222"), "badge": "WEAK"},
-    ])
-    body = logged_in.get("/api/v1/trades?badge=WEAK").get_json()
-    assert body["total"] == 1
-    assert body["items"][0]["badge"] == "WEAK"
+    assert body["items"][0][item_key] == kept
 
 
 @pytest.mark.parametrize("value", ["weak", "WEAK", "Weak"])
@@ -795,22 +790,20 @@ def test_unsortable_field_is_rejected(seed, logged_in):
     assert_error(logged_in.get("/api/v1/trades?sort=nonsense"), "invalid", 400)
 
 
-def test_sort_by_opened_at_descending_is_the_default(seed, logged_in):
+@pytest.mark.parametrize("query, expected", [
+    pytest.param("", ["bbbbbbbbbbbbbbbb", "aaaaaaaaaaaaaaaa"],
+                 id="by_opened_at_descending_is_the_default"),
+    pytest.param("?sort=opened_at", ["aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb"], id="ascending"),
+])
+def test_sort_order(seed, logged_in, query, expected):
+    """Merged (v268) from test_sort_by_opened_at_descending_is_the_default and
+    test_sort_ascending."""
     seed(trades=[
         dict(_trade("aaaaaaaaaaaaaaaa", plan_id=None), opened_at="2026-08-01T10:00:00+00:00"),
         dict(_trade("bbbbbbbbbbbbbbbb", plan_id=None), opened_at="2026-08-05T10:00:00+00:00"),
     ])
-    items = logged_in.get("/api/v1/trades").get_json()["items"]
-    assert [r["id"] for r in items] == ["bbbbbbbbbbbbbbbb", "aaaaaaaaaaaaaaaa"]
-
-
-def test_sort_ascending(seed, logged_in):
-    seed(trades=[
-        dict(_trade("aaaaaaaaaaaaaaaa", plan_id=None), opened_at="2026-08-01T10:00:00+00:00"),
-        dict(_trade("bbbbbbbbbbbbbbbb", plan_id=None), opened_at="2026-08-05T10:00:00+00:00"),
-    ])
-    items = logged_in.get("/api/v1/trades?sort=opened_at").get_json()["items"]
-    assert [r["id"] for r in items] == ["aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb"]
+    items = logged_in.get(f"/api/v1/trades{query}").get_json()["items"]
+    assert [r["id"] for r in items] == expected
 
 
 # --- derived values ------------------------------------------------------
@@ -847,20 +840,18 @@ def _with_note(trade_id, tmp_path):
                                   "created_at": "2026-01-01T00:00:00+00:00"}])
 
 
-def test_has_note_filters_to_noted_trades(seed, logged_in, tmp_path):
+@pytest.mark.parametrize("flag, expected", [
+    pytest.param("1", ["aaaaaaaaaaaaaaaa"], id="filters_to_noted_trades"),
+    pytest.param("0", ["bbbbbbbbbbbbbbbb"], id="false_returns_the_others"),
+])
+def test_has_note_filter(seed, logged_in, tmp_path, flag, expected):
+    """Merged (v268) from test_has_note_filters_to_noted_trades and
+    test_has_note_false_returns_the_others."""
     seed(trades=[_trade("aaaaaaaaaaaaaaaa"), _trade("bbbbbbbbbbbbbbbb")])
     _with_note("aaaaaaaaaaaaaaaa", tmp_path)
 
-    items = logged_in.get("/api/v1/trades?has_note=1").get_json()["items"]
-    assert [r["id"] for r in items] == ["aaaaaaaaaaaaaaaa"]
-
-
-def test_has_note_false_returns_the_others(seed, logged_in, tmp_path):
-    seed(trades=[_trade("aaaaaaaaaaaaaaaa"), _trade("bbbbbbbbbbbbbbbb")])
-    _with_note("aaaaaaaaaaaaaaaa", tmp_path)
-
-    items = logged_in.get("/api/v1/trades?has_note=0").get_json()["items"]
-    assert [r["id"] for r in items] == ["bbbbbbbbbbbbbbbb"]
+    items = logged_in.get(f"/api/v1/trades?has_note={flag}").get_json()["items"]
+    assert [r["id"] for r in items] == expected
 
 
 def test_has_note_is_compared_as_a_bool_not_a_string(seed, logged_in, tmp_path):
@@ -1466,23 +1457,20 @@ def test_pending_plan_row_carries_its_planned_stop(seed, logged_in):
 # --- range filters: opened_from / opened_to --------------------------------
 
 
-def test_opened_from_is_inclusive(seed, logged_in):
+@pytest.mark.parametrize("query, aapl_opened, msft_opened", [
+    pytest.param("opened_from=2026-04-01", "2026-04-01T14:00:00Z", "2026-03-31T14:00:00Z",
+                 id="from_is_inclusive"),
+    pytest.param("opened_to=2026-04-28", "2026-04-28T23:30:00Z", "2026-04-29T00:30:00Z",
+                 id="to_is_inclusive"),
+])
+def test_opened_bound_is_inclusive(seed, logged_in, query, aapl_opened, msft_opened):
+    """Merged (v268) from test_opened_from_is_inclusive and test_opened_to_is_inclusive."""
     t1 = _trade("aaaaaaaaaaaaaaaa", plan_id=None, ticker="AAPL", status="open")
     t2 = _trade("bbbbbbbbbbbbbbbb", plan_id=None, ticker="MSFT", status="open")
-    t1["opened_at"] = "2026-04-01T14:00:00Z"
-    t2["opened_at"] = "2026-03-31T14:00:00Z"
+    t1["opened_at"] = aapl_opened
+    t2["opened_at"] = msft_opened
     seed(trades=[t1, t2])
-    body = logged_in.get("/api/v1/trades?opened_from=2026-04-01").get_json()
-    assert [r["ticker"] for r in body["items"]] == ["AAPL"]
-
-
-def test_opened_to_is_inclusive(seed, logged_in):
-    t1 = _trade("aaaaaaaaaaaaaaaa", plan_id=None, ticker="AAPL", status="open")
-    t2 = _trade("bbbbbbbbbbbbbbbb", plan_id=None, ticker="MSFT", status="open")
-    t1["opened_at"] = "2026-04-28T23:30:00Z"
-    t2["opened_at"] = "2026-04-29T00:30:00Z"
-    seed(trades=[t1, t2])
-    body = logged_in.get("/api/v1/trades?opened_to=2026-04-28").get_json()
+    body = logged_in.get(f"/api/v1/trades?{query}").get_json()
     assert [r["ticker"] for r in body["items"]] == ["AAPL"]
 
 
