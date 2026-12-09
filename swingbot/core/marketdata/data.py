@@ -15,9 +15,11 @@ from swingbot import config
 from swingbot.core.infra.jsonio import atomic_write_json, read_json
 from swingbot.core.infra.retry import with_retry
 from swingbot.core.infra.swallowed import swallowed
+from swingbot.core.market.session import is_extended_session_open
 from swingbot.core.marketdata import spot_metals, yf_backoff, yf_safe
 from swingbot.core.marketdata.providers import router
-from swingbot.core.marketdata.providers.base import SOURCE_YF, is_alpaca_eligible
+from swingbot.core.marketdata.providers.base import (SOURCE_CACHE, SOURCE_STALE, SOURCE_YF,
+                                                         is_alpaca_eligible)
 from swingbot.core.marketdata.shared import counters, layer
 from swingbot.core.marketdata.shared.budget import BudgetDeferred
 from swingbot.core.marketdata.shared.kinds import (PROVIDER_ALPACA, PROVIDER_YF, Asker, DataKind, Entry,
@@ -238,6 +240,42 @@ def _refreshed_spot_quotes(spot: list, yf_cap: _YfCap) -> dict:
     return priced
 
 
+# v260 B2: {ticker: label} of the last get_current_price_batch in this thread
+_batch_labels = threading.local()
+
+
+def _reset_batch_labels() -> dict:
+    """Open a fresh record; only a batch call in progress has one open."""
+    _batch_labels.sources = {}
+    return _batch_labels.sources
+
+
+def _close_batch_labels() -> None:
+    """Close the open record into the `last` slot price_batch_sources() reads."""
+    _batch_labels.last = getattr(_batch_labels, "sources", None) or {}
+    _batch_labels.sources = None
+
+
+def _note_labels(labels: dict) -> None:
+    current = getattr(_batch_labels, "sources", None)
+    if current is not None:
+        current.update(labels)
+
+
+def price_batch_sources() -> dict:
+    """Per-ticker labels of the last get_current_price_batch in this thread:
+    the router's tag for a quote this call fetched (or a spot metal), `cache`
+    for a layer answer it did not fetch or the count-mode short-circuit,
+    `stale` for the last-good fallback. {} after an off-mode call or in a
+    thread that never priced a batch."""
+    return dict(getattr(_batch_labels, "last", {}))
+
+
+def _quote_sources(entries: dict) -> dict:
+    return {t: (router.last_source(t) or "none") if e.outcome == "fetched" else SOURCE_CACHE
+            for t, e in entries.items()}
+
+
 def _marked_quotes(tickers, *, asker, max_age_s=None) -> dict:
     """{ticker: (QuoteDetail, fresh)} -- get_quote_batch's read, keeping
     whether each value passes the fresh-only rule (`_usable`), so price
@@ -247,6 +285,7 @@ def _marked_quotes(tickers, *, asker, max_age_s=None) -> dict:
     spot, rest = spot_metals.split_spot(tickers)
     out = {t: (q, True) for t, q in
            (router.latest_quotes(spot, _yf_quote_details) if spot else {}).items()}
+    _note_labels({t: router.last_source(t) or "none" for t in out})
     if not rest:
         return out
     with router.asker_scope(asker):
@@ -254,6 +293,7 @@ def _marked_quotes(tickers, *, asker, max_age_s=None) -> dict:
                             lambda syms: router.latest_quotes(list(syms), _yf_quote_details),
                             asker=asker, provider=PROVIDER_ALPACA, max_age_s=max_age_s,
                             encode=QuoteDetail.to_doc, decode=QuoteDetail.from_doc)
+    _note_labels(_quote_sources(entries))
     window = max_age_s if max_age_s is not None else resolve_asker(asker).window_s(DataKind.QUOTE)
     out.update({t: (e.value, _usable(e, window, True))
                 for t, e in entries.items() if _usable(e, window, False)})
@@ -264,19 +304,27 @@ def get_current_price_batch(tickers: list, *, allow_stale: bool = True,
                             asker: Asker = Asker.SCAN) -> dict:
     """{ticker: price}. See _price_batch_legacy for the contract (unchanged).
     v171: MARKETDATA_LAYER off is that function exactly; count/on read
-    get_quote_batch at `asker`, fresh-only when allow_stale=False."""
+    get_quote_batch at `asker`, fresh-only when allow_stale=False.
+    v260: this call's per-ticker labels are read back with price_batch_sources()."""
     if config.MARKETDATA_LAYER == "off":
+        _reset_batch_labels()
+        _close_batch_labels()
         return _price_batch_legacy(tickers, allow_stale=allow_stale)
-    return _price_batch_layer(tickers, allow_stale=allow_stale, asker=asker)
+    try:
+        return _price_batch_layer(tickers, allow_stale=allow_stale, asker=asker)
+    finally:
+        _close_batch_labels()
 
 
 def _price_batch_layer(tickers, *, allow_stale: bool, asker) -> dict:
+    labels = _reset_batch_labels()
     tickers = _normalise_tickers(tickers)
     if not tickers:
         return {}
     now = time.monotonic()
     current = _count_mode_display_hit(tickers, now, allow_stale)
     if current is not None:
+        labels.update(dict.fromkeys(current, SOURCE_CACHE))
         return current
     out, served_stale = _split_fresh_prices(_marked_quotes(tickers, asker=asker))
     # Only a fresh value is a new observation; a deferred / over-window one
@@ -287,7 +335,9 @@ def _price_batch_layer(tickers, *, allow_stale: bool, asker) -> dict:
         out.update(served_stale)
     missing = [t for t in tickers if t not in out]
     if missing and allow_stale:
-        out.update(_stale_batch_fallback(missing, now))
+        stale = _stale_batch_fallback(missing, now)
+        labels.update(dict.fromkeys(stale, SOURCE_STALE))
+        out.update(stale)
     return out
 
 
@@ -402,6 +452,8 @@ def _yf_quote_details(tickers: list) -> dict:
     v248 § 4: a ticker in yfinance backoff is not asked; an answered ticker
     resets its backoff, an unanswered one counts a miss; a failed download
     records nothing."""
+    if _yf_session_closed(tickers):
+        return {}
     batch = yf_backoff.partition(list(tickers))
     if not batch.fetch:
         return {}
@@ -412,8 +464,27 @@ def _yf_quote_details(tickers: list) -> dict:
     return got
 
 
+def _log_yf_miss(tickers: list, period: str, session_open: bool) -> None:
+    """One INFO line for tickers the 1m fallback left without a bar."""
+    if not tickers:
+        return
+    log.info("yfinance fallback: no 1m data for %s (%s, session=%s)",
+             ", ".join(tickers), period, "open" if session_open else "closed")
+
+
+def _yf_session_closed(tickers: list) -> bool:
+    """True (one log line) outside the US extended session: the 1m fallback has
+    nothing new to say, so it is not asked."""
+    if is_extended_session_open():
+        return False
+    _log_yf_miss(tickers, "1d", False)
+    return True
+
+
 def _yf_download_quotes(tickers: list) -> dict | None:
     """The yfinance download itself; None = it raised, {} = an empty frame."""
+    if _yf_session_closed(tickers):
+        return {}
     try:
         raw = yf_safe.download(" ".join(tickers), period="1d", interval="1m",
                                group_by="ticker", prepost=True, progress=False)
@@ -427,15 +498,18 @@ def _yf_download_quotes(tickers: list) -> dict | None:
                   "_yf_quote_details failed for %d ticker(s): %s", len(tickers), exc,
                   level=logging.ERROR, exc_info=True)
         return None
-    if raw is None or raw.empty:
-        return {}
-    return {t: q for t in tickers if (q := _last_minute_quote(raw, t)) is not None}
+    got = {} if raw is None or raw.empty else \
+        {t: q for t in tickers if (q := _last_minute_quote(raw, t)) is not None}
+    _log_yf_miss([t for t in tickers if t not in got], "1d", True)
+    return got
 
 
 def _yf_batch_prices(tickers: list) -> dict:
     """get_current_price_batch's yfinance path (pre-v106, unchanged): one
     1-day/1-minute prepost download, each ticker's last non-NaN Close > 0.
     Returns {} on a failed or empty download."""
+    if _yf_session_closed(tickers):
+        return {}
     try:
         raw = yf_safe.download(" ".join(tickers), period="1d", interval="1m",
                           group_by="ticker", prepost=True, progress=False)
@@ -447,8 +521,13 @@ def _yf_batch_prices(tickers: list) -> dict:
                   "get_current_price_batch failed for %d ticker(s): %s", len(tickers), exc,
                   level=logging.ERROR, exc_info=True)
         return {}
-    if raw is None or raw.empty:
-        return {}
+    out = {} if raw is None or raw.empty else _last_closes(raw, tickers)
+    _log_yf_miss([t for t in tickers if t not in out], "1d", True)
+    return out
+
+
+def _last_closes(raw, tickers: list) -> dict:
+    """Each ticker's last non-NaN Close > 0; a missing column is skipped."""
     out: dict = {}
     for ticker in tickers:
         try:

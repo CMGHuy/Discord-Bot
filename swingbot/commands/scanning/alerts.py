@@ -224,7 +224,8 @@ async def _mirror(simple_channel, simple_embed, plan) -> bool:
         await simple_channel.send(**ui.push_kwargs(simple_embed,
                                                    view=_ticket_view(simple_embed, plan)))
         log_posted(simple_embed, getattr(plan, "ticker", None), simple_channel)
-        record_feed_post(simple_embed, getattr(plan, "ticker", None))   # v227: the site speaks it
+        # v227: the site speaks it
+        await asyncio.to_thread(record_feed_post, simple_embed, getattr(plan, "ticker", None))
     except Exception as exc:
         log.warning("Could not post simple alert for %s to channel %s: %s "
                     "-- full alert will notify instead.",

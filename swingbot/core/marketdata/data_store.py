@@ -42,6 +42,7 @@ from swingbot.core.marketdata import spot_metals, yf_safe
 from swingbot.core.marketdata.providers import router
 from swingbot.core.marketdata.ticker_utils import candidate_symbols
 from swingbot.core.marketdata.adjustments import merge_adjusted
+from swingbot.core.marketdata.tz_index import is_intraday, to_naive_utc, to_utc_index, utc_for_write
 
 log = logging.getLogger(__name__)
 
@@ -234,7 +235,7 @@ def atomic_write_csv(df: pd.DataFrame, path: str) -> None:
 def save_to_disk(df: pd.DataFrame, ticker: str, interval: str, base_dir: str = DATA_DIR) -> str:
     refuse_spot_write(ticker)
     path = cache_path(ticker, interval, base_dir)
-    atomic_write_csv(df, path)
+    atomic_write_csv(utc_for_write(df, interval), path)
     return path
 
 
@@ -242,7 +243,22 @@ def load_from_disk(ticker: str, interval: str, base_dir: str = DATA_DIR) -> pd.D
     path = cache_path(ticker, interval, base_dir)
     if not os.path.exists(path):
         return None
-    return pd.read_csv(path, index_col=0, parse_dates=True)
+    return _utc_intraday(pd.read_csv(path, index_col=0, parse_dates=True), interval)
+
+
+def _utc_intraday(df: pd.DataFrame, interval: str) -> pd.DataFrame:
+    """v260 B1: an intraday frame whose index read_csv left as offset strings
+    (mixed DST offsets) or tz-aware comes back on a UTC DatetimeIndex. Naive
+    intraday and every daily/weekly/monthly frame pass through untouched."""
+    if not is_intraday(interval) or df.empty:
+        return df
+    if isinstance(df.index, pd.DatetimeIndex) and df.index.tz is None:
+        return df
+    try:
+        df.index = to_utc_index(df.index)
+    except (ValueError, TypeError):
+        return df      # _normalize_cached's swallowed branch reports it
+    return df
 
 
 OHLCV_COLUMNS = ["Open", "High", "Low", "Close", "Volume"]
@@ -314,7 +330,7 @@ def load_normalized(ticker: str, interval: str, base_dir: str = DATA_DIR) -> pd.
     these frames to exactly the same consumers a fresh yf.download() frame
     reaches -- market_context.attach(), refresh_rs_cache(), every indicator in
     _scan_one. A to_csv/read_csv round-trip does NOT preserve dtype or index
-    tz-awareness (see data_refresh._align_tz, which exists for this reason), so
+    tz-awareness (see `_align_tz` below), so
     normalizing here is what makes "read the cache instead of fetching" a
     throughput change rather than a behaviour change.
 
@@ -350,7 +366,7 @@ def load_normalized(ticker: str, interval: str, base_dir: str = DATA_DIR) -> pd.
 
 
 def _normalize_cached(df: pd.DataFrame | None, label: str) -> pd.DataFrame | None:
-    """The shape guarantees of load_normalized: OHLCV float64 over a tz-naive,
+    """The shape guarantees of load_normalized: OHLCV float64 over a tz-naive UTC,
     de-duplicated, sorted DatetimeIndex. None for an empty or unusable frame."""
     if df is None or df.empty:
         return None
@@ -361,16 +377,14 @@ def _normalize_cached(df: pd.DataFrame | None, label: str) -> pd.DataFrame | Non
         return None
     df = df[OHLCV_COLUMNS].astype("float64")
 
-    if not isinstance(df.index, pd.DatetimeIndex):
+    if not isinstance(df.index, pd.DatetimeIndex) or df.index.tz is not None:
         try:
-            df.index = pd.to_datetime(df.index)
+            df.index = to_naive_utc(df.index)      # v260: the UTC instant, never the wall clock
         except Exception as exc:
             swallowed(log, "marketdata.load_normalized.index", exc,
                       "cached frame for %s has an unparseable index: %s",
                       label, exc, exc_info=True)
             return None
-    if df.index.tz is not None:
-        df.index = df.index.tz_localize(None)
     df = df[~df.index.duplicated(keep="last")].sort_index()
     return None if df.empty else df
 
@@ -469,10 +483,11 @@ def update_cache(symbols: list, interval: str = "1d", base_dir: str = DATA_DIR,
         if fresh is None or fresh.empty:
             result[symbol] = 0
             continue
+        existing, fresh = _coarse_wall_naive(existing, interval), _coarse_wall_naive(fresh, interval)
         added = len(fresh.index.difference(existing.index))
         merged = merge_adjusted(existing, fresh, symbol, interval, _align_tz)
         path = cache_path(symbol, interval, base_dir=base_dir)
-        atomic_write_csv(merged, path)
+        atomic_write_csv(utc_for_write(merged, interval), path)
         result[symbol] = added
     return result
 
@@ -481,19 +496,29 @@ INTRADAY_MAX_AGE_SECONDS = 4 * 3600
 
 
 def _align_tz(a, b):
-    """Make two DatetimeIndexes comparable before a union. Intraday frames
-    come back tz-aware from yfinance; a CSV round-trip through load_from_disk
-    does not preserve tz-awareness (see data_refresh.py's twin of this
-    helper), so a freshly-fetched frame and its own cached history disagree
-    on tz unless reconciled here first."""
+    """The one `_align_tz` (v260): two naive frames pass through (daily, and
+    `daily_delta`); otherwise both become UTC, the cache's convention, so a
+    union never keeps two wall clocks. Inputs are never mutated."""
     try:
-        if a.index.tz is not None and b.index.tz is None:
-            a = a.copy(); a.index = a.index.tz_localize(None)
-        elif a.index.tz is None and b.index.tz is not None:
-            b = b.copy(); b.index = b.index.tz_localize(None)
-    except (AttributeError, TypeError):
-        pass
+        if a.index.tz is None and b.index.tz is None:
+            return a, b
+    except AttributeError:
+        return a, b
+    a, b = a.copy(), b.copy()
+    a.index, b.index = to_utc_index(a.index), to_utc_index(b.index)
     return a, b
+
+
+def _coarse_wall_naive(frame, interval: str):
+    """Daily-and-coarser frames merge on naive wall dates (pre-v260 behaviour,
+    byte-identical daily files): a tz-aware coarse index drops its zone and
+    keeps its wall time. Intraday frames, naive frames and None pass through."""
+    if frame is None or is_intraday(interval):
+        return frame
+    if isinstance(frame.index, pd.DatetimeIndex) and frame.index.tz is not None:
+        frame = frame.copy()
+        frame.index = frame.index.tz_localize(None)
+    return frame
 
 
 def get_intraday(symbol: str, interval: str = "1h", base_dir: str = DATA_DIR,

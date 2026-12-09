@@ -19,10 +19,15 @@ def side_db(db_committed, db_engine, monkeypatch):
     side_engine.reset()
 
 
-def test_pool_is_one_plus_one_in_the_parent_and_one_in_a_worker(monkeypatch):
-    assert side_engine.pool_limits() == (1, 1)
+def test_pool_is_bot_sized_in_a_local_parent_and_worker_sized_in_a_child(monkeypatch):
+    for key, (size, overflow) in {"BOT": (2, 3), "WORKER": (1, 1)}.items():
+        monkeypatch.setattr(config, f"MARKETDATA_PG_POOL_{key}_SIZE", size)
+        monkeypatch.setattr(config, f"MARKETDATA_PG_POOL_{key}_OVERFLOW", overflow)
+    monkeypatch.setattr(config, "PROCESS_ROLE", "local", raising=False)
+    monkeypatch.setattr(multiprocessing, "parent_process", lambda: None)
+    assert side_engine.pool_limits() == (2, 3)
     monkeypatch.setattr(multiprocessing, "parent_process", lambda: object())
-    assert side_engine.pool_limits() == (1, 0)
+    assert side_engine.pool_limits() == (1, 1)
 
 
 def test_statement_timeout_follows_the_knob(side_db, monkeypatch):

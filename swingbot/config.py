@@ -934,6 +934,50 @@ FIELDS: list[Field] = [
           "Layer: Postgres timeout (ms)", type="number", default="250", min=50, max=5000, step=50,
           help="v171. Statement timeout for every shared-cache read, lease and budget call. "
                "Past it the asker fetches directly (fail open)."),
+    # v260 B4: side-pool sizes per container role (SWINGBOT_CONTAINER via config.PROCESS_ROLE, v261) -- built once, so restart-only.
+    Field("MARKETDATA_PG_POOL_TIMEOUT_MS", "MARKETDATA_PG_POOL_TIMEOUT_MS", "Data Sources",
+          "Layer: pool wait (ms)", type="number", default="1000", min=100, max=10000, step=50,
+          hot_reloadable=False,
+          help="v260. Restart-only. How long a shared-cache call waits for a free side-pool "
+               "connection before it fails open; separate from the statement timeout above."),
+    Field("MARKETDATA_PG_POOL_BOT_SIZE", "MARKETDATA_PG_POOL_BOT_SIZE", "Data Sources",
+          "Layer pool: bot size", type="number", default="2", min=1, max=10, step=1,
+          hot_reloadable=False,
+          help="v260. Restart-only. Side-pool connections the bot process keeps open (pool_size)."),
+    Field("MARKETDATA_PG_POOL_BOT_OVERFLOW", "MARKETDATA_PG_POOL_BOT_OVERFLOW", "Data Sources",
+          "Layer pool: bot overflow", type="number", default="3", min=0, max=10, step=1,
+          hot_reloadable=False,
+          help="v260. Restart-only. Extra side-pool connections the bot process may open under "
+               "load (max_overflow)."),
+    Field("MARKETDATA_PG_POOL_ADMIN_SIZE", "MARKETDATA_PG_POOL_ADMIN_SIZE", "Data Sources",
+          "Layer pool: admin size", type="number", default="1", min=1, max=10, step=1,
+          hot_reloadable=False,
+          help="v260. Restart-only. Side-pool connections the admin process keeps open (pool_size; "
+               "one gunicorn worker, 16 threads)."),
+    Field("MARKETDATA_PG_POOL_ADMIN_OVERFLOW", "MARKETDATA_PG_POOL_ADMIN_OVERFLOW", "Data Sources",
+          "Layer pool: admin overflow", type="number", default="3", min=0, max=10, step=1,
+          hot_reloadable=False,
+          help="v260. Restart-only. Extra side-pool connections the admin process may open under "
+               "load (max_overflow; one gunicorn worker, 16 threads)."),
+    Field("MARKETDATA_PG_POOL_REFRESHER_SIZE", "MARKETDATA_PG_POOL_REFRESHER_SIZE", "Data Sources",
+          "Layer pool: refresher size", type="number", default="1", min=1, max=10, step=1,
+          hot_reloadable=False,
+          help="v260. Restart-only. Side-pool connections the refresher process keeps open (pool_size)."),
+    Field("MARKETDATA_PG_POOL_REFRESHER_OVERFLOW", "MARKETDATA_PG_POOL_REFRESHER_OVERFLOW", "Data Sources",
+          "Layer pool: refresher overflow", type="number", default="1", min=0, max=10, step=1,
+          hot_reloadable=False,
+          help="v260. Restart-only. Extra side-pool connections the refresher process may open "
+               "under load (max_overflow)."),
+    Field("MARKETDATA_PG_POOL_WORKER_SIZE", "MARKETDATA_PG_POOL_WORKER_SIZE", "Data Sources",
+          "Layer pool: worker size", type="number", default="1", min=1, max=10, step=1,
+          hot_reloadable=False,
+          help="v260. Restart-only. Side-pool connections each spawned scan or quote worker keeps "
+               "open (pool_size)."),
+    Field("MARKETDATA_PG_POOL_WORKER_OVERFLOW", "MARKETDATA_PG_POOL_WORKER_OVERFLOW", "Data Sources",
+          "Layer pool: worker overflow", type="number", default="1", min=0, max=10, step=1,
+          hot_reloadable=False,
+          help="v260. Restart-only. Extra side-pool connections each spawned scan or quote worker "
+               "may open under load (max_overflow)."),
     Field("MARKETDATA_LEASE_SECONDS", "MARKETDATA_LEASE_SECONDS", "Data Sources",
           "Layer: fetch lease (s)", type="number", default="30", min=5, max=300, step=5,
           help="v171. How long one process's claim on a key lasts; a dead holder's claim "

@@ -26,8 +26,10 @@ from swingbot import config
 from swingbot.core.marketdata.shared import budget
 from swingbot.core.marketdata.shared.budget import BudgetDeferred  # noqa: F401
 from swingbot.core.marketdata.shared.kinds import PROVIDER_YF
+from swingbot.core.marketdata.yf_log_filter import install_yf_noise_filter
 
 log = logging.getLogger(__name__)
+install_yf_noise_filter()
 
 _DOWNLOAD_LOCK = threading.Lock()
 

@@ -2,6 +2,7 @@
 The source tag rides on frame.attrs, so it must survive the spawned-process
 pickle round trip every cold fetch goes through."""
 import pandas as pd
+import pytest
 
 
 def _tagged():
@@ -62,6 +63,12 @@ class _InlinePool:
         return fut
 
 
+@pytest.fixture
+def no_labels(monkeypatch):
+    from swingbot.core.scanning import fetch
+    monkeypatch.setattr(fetch, "price_batch_sources", lambda: {})
+
+
 def test_cold_fetch_records_one_timing_per_chunk(monkeypatch):
     from swingbot import config
     from swingbot.core.scanning import fetch
@@ -77,7 +84,7 @@ def test_cold_fetch_records_one_timing_per_chunk(monkeypatch):
     assert all(isinstance(s, float) and s >= 0 for s in stats["cold_fetch_s"])
 
 
-def test_live_prices_count_each_tickers_provider(monkeypatch):
+def test_live_prices_count_each_tickers_provider(no_labels, monkeypatch):
     from swingbot.core.marketdata.providers import router
     from swingbot.core.scanning import fetch
     monkeypatch.setattr(fetch, "ProcessPoolExecutor", _InlinePool)
@@ -90,10 +97,10 @@ def test_live_prices_count_each_tickers_provider(monkeypatch):
     assert prices == {"AAPL": 190.0, "SAP.DE": 50.0}
     assert fetch.fetch_stats()["price_sources"] == {
         "alpaca": 1, "yfinance": 1, "yfinance-fallback": 0,
-        "yfinance-old-print": 0, "none": 1}
+        "yfinance-old-print": 0, "cache": 0, "stale": 0, "none": 1}
 
 
-def test_a_failed_chunk_counts_its_tickers_as_none(monkeypatch):
+def test_a_failed_chunk_counts_its_tickers_as_none(no_labels, monkeypatch):
     from swingbot.core.scanning import fetch
 
     def boom(tickers):
@@ -104,10 +111,10 @@ def test_a_failed_chunk_counts_its_tickers_as_none(monkeypatch):
     assert fetch._fetch_live_prices(["AAPL", "MSFT"]) == {}
     assert fetch.fetch_stats()["price_sources"]["none"] == 2
     assert set(fetch.fetch_stats()["price_sources"]) == {
-        "alpaca", "yfinance", "yfinance-fallback", "yfinance-old-print", "none"}
+        "alpaca", "yfinance", "yfinance-fallback", "yfinance-old-print", "cache", "stale", "none"}
 
 
-def test_live_price_worker_counts_travel_back_to_the_parent(monkeypatch):
+def test_live_price_worker_counts_travel_back_to_the_parent(no_labels, monkeypatch):
     from swingbot.core.marketdata.shared import counters
     from swingbot.core.scanning import fetch
     rows = [("2026-10-16T14:00:00+00:00", "alpaca", "quote", "SCAN", "fetched", 2)]
@@ -124,14 +131,14 @@ def test_live_price_worker_counts_travel_back_to_the_parent(monkeypatch):
 
 # --- v223: one live-price tag list -----------------------------------------------
 
-def test_price_source_keys_are_the_provider_tags_plus_none():
+def test_price_source_keys_are_the_provider_tags_plus_cache_stale_none():
     from swingbot.core.marketdata.providers.base import PRICE_SOURCES
     from swingbot.core.scanning import fetch
     assert PRICE_SOURCES == ("alpaca", "yfinance", "yfinance-fallback", "yfinance-old-print")
-    assert fetch._PRICE_SOURCE_KEYS == PRICE_SOURCES + ("none",)
+    assert fetch._PRICE_SOURCE_KEYS == PRICE_SOURCES + ("cache", "stale", "none")
 
 
-def test_an_old_print_answered_by_yfinance_gets_its_own_bucket(monkeypatch):
+def test_an_old_print_answered_by_yfinance_gets_its_own_bucket(no_labels, monkeypatch):
     from swingbot.core.marketdata.providers import router
     from swingbot.core.scanning import fetch
     monkeypatch.setattr(fetch, "ProcessPoolExecutor", _InlinePool)
@@ -143,10 +150,10 @@ def test_an_old_print_answered_by_yfinance_gets_its_own_bucket(monkeypatch):
     fetch._fetch_live_prices(["AAPL", "MSFT", "NVDA"])
     assert fetch.fetch_stats()["price_sources"] == {
         "alpaca": 1, "yfinance": 0, "yfinance-fallback": 1,
-        "yfinance-old-print": 1, "none": 0}
+        "yfinance-old-print": 1, "cache": 0, "stale": 0, "none": 0}
 
 
-def test_an_old_print_yfinance_also_failed_for_lands_in_none(monkeypatch):
+def test_an_old_print_yfinance_also_failed_for_lands_in_none(no_labels, monkeypatch):
     """Spec item 7: no price at all -> "none" (empty_rate covers it), never
     an old print."""
     from swingbot.core.marketdata.providers import router
