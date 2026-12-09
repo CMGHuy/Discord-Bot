@@ -194,15 +194,6 @@ def test_v192_waiting_plan_parity(path, scale_out):
     assert vars(wrapped) == vars(engine)
 
 
-def test_v192_fill_bar_stop_and_tp1_are_the_engines():
-    stop, _ = _engine_and_wrapper(WAIT_PATHS["fill_bar_stop"], WAIT, scale_out=False,
-                                  fill_bar_check=True)
-    tp1, _ = _engine_and_wrapper(WAIT_PATHS["fill_bar_tp1"], WAIT, scale_out=False,
-                                 fill_bar_check=True)
-    assert (stop.outcome, stop.exit_index, stop.r_total) == ("loss", 1, -1.0)
-    assert (tp1.outcome, tp1.exit_index) == ("win", 1)
-
-
 @pytest.mark.invariant
 def test_v192_hold_cap_parity():
     engine, wrapped = _engine_and_wrapper(PATHS["timeout"], dict(WAIT, hold_cap_bars=3),

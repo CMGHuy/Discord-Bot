@@ -138,7 +138,8 @@ def test_a_signal_on_the_last_bar_never_fills():
     assert result.outcome == "not_triggered" and result.cancel_reason is None
 
 
-def test_the_v129_acceptance_exit_closes_at_the_bar_close():
+def test_the_acceptance_exit_closes_at_the_bar_close():
+    """From the v129 no-lift witness: an acceptance exit books at that bar's close."""
     plan = _ts(acceptance_close_below=99.0)
     result = _run(_bars({SIGNAL + 3: (99.5, 99.8, 98.6, 98.8)}), plan)
     assert result.outcome == "loss" and result.exit_index == SIGNAL + 3

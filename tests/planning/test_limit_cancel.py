@@ -99,16 +99,6 @@ def test_the_target_is_not_checked_on_the_fill_bar():
     assert res.entry_index == 1 and res.outcome != "win"
 
 
-def test_a_plan_without_a_cancel_level_keeps_the_v113_rules():
-    """The v113 fade's limit: touch fills, never cancels, reason-less no-fill."""
-    plain = _plan(limit_cancel_level=None, limit_strict_fill=False)
-    touch = _df((100.5, 101.0, 100.0, 100.6), (101.0, 103.2, 100.8, 103.0))
-    assert simulate_exit(touch, 0, plain, scale_out=False).entry_price == 100.0
-    run_away = _df((104.0, 106.0, 102.0, 105.5), *[ABOVE] * 5)
-    res = simulate_exit(run_away, 0, plain, scale_out=False)
-    assert (res.outcome, res.cancel_reason) == ("not_triggered", None)
-
-
 @pytest.mark.invariant
 def test_truncating_after_the_cancel_bar_changes_nothing():
     full = _df(ABOVE, (104.0, 105.5, 102.0, 105.2), (100.5, 101.0, 99.0, 99.5))

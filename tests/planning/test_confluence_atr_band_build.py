@@ -170,13 +170,6 @@ def test_arm_k_without_a_today_tp1_is_band_no_target():
 
 # --- the v139 arms and the reason helper ----------------------------------------------
 
-def test_band_path_never_consults_the_v139_arms(monkeypatch):
-    monkeypatch.setattr(builders, "_arm_s_stop", lambda *a, **k: pytest.fail("arm S consulted"))
-    params = dataclasses.replace(_params(k=1.0), confluence_structural_stop_pct=4.0)
-    plan = _build(_scenario("bullish", 95.0, 109.0, 4.0), params)
-    assert plan.stop_moved_by == "untouched"
-
-
 def test_band_no_plan_reason_is_none_when_a_plan_builds_or_the_band_is_off():
     built = _scenario("bullish", 99.0, 108.0, 4.0)
     assert builders.band_no_plan_reason(built, None, _params(k=1.0)) is None

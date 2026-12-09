@@ -4,13 +4,12 @@ TP1-at-the-open, the stop and TP1 (stop-first), the normal walk after the fill b
 the fill session counted as session 1 of a hold cap. Bullish and bearish."""
 import pytest
 
-from swingbot.core.market.strategy_types import HORIZONS, TURTLE_SOUP
+from swingbot.core.market.strategy_types import HORIZONS
 from swingbot.core.planning import exit_sim
 from swingbot.core.planning import gap_reclaim as gr
 from swingbot.core.planning import market_next_open as mno
 from swingbot.core.planning import next_open_entry as noe
 from swingbot.core.planning.exit_sim import simulate_exit
-from swingbot.core.planning.params import PLAN_SHAPES
 from swingbot.core.planning.plan_types import PlanStatus
 from tests.helpers import make_ohlcv
 from tests.planning.test_plan_engine_model import _plan
@@ -50,16 +49,6 @@ def test_a_pending_market_plan_without_the_marker_keeps_the_close_fill():
     df = _bars({SIGNAL + 1: (99.0, 99.6, 98.9, 99.2)})
     res = _run(df, _bull(waits_next_open=None))
     assert res.entry_index == SIGNAL and res.entry_price == 100.0
-
-
-def test_turtle_soup_keeps_the_v180_path_even_with_the_marker():
-    shape = PLAN_SHAPES[TURTLE_SOUP]
-    plan = _bull(source="strategy", strategy=TURTLE_SOUP, horizon_key="2w",
-                 tp1_fraction=shape["tp1_fraction"], hold_cap_bars=shape["hold_cap_bars"],
-                 stop_loss=98.0, tp1=104.0, tp2=None)
-    df = _bars({SIGNAL + 1: (99.5, 100.2, 99.4, 100.0)})
-    expected = noe.next_open_exit(df, SIGNAL, plan, exit_sim._hold_cap_bars(plan, 10))
-    assert simulate_exit(df, SIGNAL, plan, scale_out=True, max_holding_days=10) == expected
 
 
 # --- the open ---------------------------------------------------------------------

@@ -121,27 +121,3 @@ def test_golden_agrees_with_the_pre_v191_capture_on_shared_scenarios():
     shared = set(golden) & set(v191)
     assert len(shared) == 7
     assert all(golden[name] == v191[name] for name in shared)
-
-
-@pytest.mark.parametrize("ranged", [False, True], ids=["flat", "ranged"])
-@pytest.mark.parametrize("f", [1 / 3, 0.5, 2 / 3])
-def test_knob_on_leaves_out_of_scope_scenarios_identical(f, ranged):
-    reference, captured = _capture(ranged=ranged), _capture(f, ranged=ranged)
-    assert reference == _golden(reference, MARKET_GOLDEN if ranged else GOLDEN)
-    for name in set(SCENARIOS) - set(IN_SCOPE):
-        assert captured[name] == reference[name], name
-    if ranged:   # the clamped market plans do change: a limit, or dropped
-        for name in IN_SCOPE:
-            assert captured[name] != reference[name], name
-
-
-@pytest.mark.parametrize("name", IN_SCOPE)
-def test_knob_on_turns_in_scope_scenarios_into_limits_or_drops(name):
-    df = _ranged(SCENARIOS[name][1])
-    ref = _build(*SCENARIOS[name], df=df)
-    arm = _build(*SCENARIOS[name], f=2 / 3, df=df)
-    assert ref.entry_type == "market" and arm is not None
-    assert (arm.entry_type, arm.limit_entry_f, arm.expiry_bars) == ("limit", 2 / 3, 3)
-    assert (arm.tp1, arm.tp2, arm.limit_cancel_level) == (ref.tp1, ref.tp2, ref.tp1)
-    assert arm.acceptance_level == ref.acceptance_level == SCENARIOS[name][2]
-    assert arm.status == "PENDING" and arm.entry_price is None

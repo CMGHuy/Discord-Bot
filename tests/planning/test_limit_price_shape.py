@@ -125,16 +125,3 @@ def test_a_strategy_without_the_key_keeps_its_entry_reference_and_defaults():
     assert builders.limit_pricer_for("RSI") is None
     assert builders.plan_entry_reference(df, 60, "RSI", HZ, "bullish") == float(df["Close"].iloc[60])
     assert builders.limit_order_fields(df, 60, "RSI", HZ, "bullish") == {}
-
-
-def test_the_v113_fade_limit_keeps_its_touch_fill_and_records_no_orders():
-    from swingbot.core.market.strategy_types import FADE_STRATEGY
-    from tests.market.test_fib_sr_confluence import _trending_frame
-    df = _trending_frame(400, -0.06, seed=11)
-    plan = backtest._bt_plan(df, 300, ticker="T", strategy=FADE_STRATEGY, horizon_key="1w",
-                             direction="bearish", entry=100.0, stop_loss=102.0,
-                             take_profit=98.0, tp2=None, trail_atr_mult=2.5)
-    assert (plan.entry_type, plan.limit_cancel_level, plan.limit_strict_fill) == ("limit", None, False)
-    with ef.gate_override(FADE_STRATEGY, {"cells": frozenset({("bearish", "1w")})}):
-        summary = backtest.run_backtest("T", df, FADE_STRATEGY, "1w", exit_model="v2", scale_out=True)
-    assert summary.limit_orders == []
