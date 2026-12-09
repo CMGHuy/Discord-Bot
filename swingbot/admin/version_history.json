@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-08 10:29:47 UTC",
+  "generated_at": "2026-12-09 21:01:33 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
@@ -7,7 +7,7 @@
   ],
   "current": {
     "ui": "1.57.2",
-    "bot": "2.21.2"
+    "bot": "2.22.0"
   },
   "releases": [
     {
@@ -3157,6 +3157,19 @@
       },
       "changed": [
         "ui",
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "last_seen": "2026-12-09",
+      "commit": "533494d9",
+      "subject": "release(bot): 2.22.0 -- v261 event logging",
+      "versions": {
+        "ui": "1.57.2",
+        "bot": "2.22.0"
+      },
+      "changed": [
         "bot"
       ]
     }
