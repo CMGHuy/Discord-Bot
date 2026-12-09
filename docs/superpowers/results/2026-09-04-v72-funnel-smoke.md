@@ -48,3 +48,15 @@ one pass and the true cost is closer to Stage 2 ≈ 5.4h + Stage 3 ≈ 3.6h ≈
 9h — still above the top of the spec's range. Either the spec's estimate
 needs revising upward, or Stage 2/3 need a narrower ticker/horizon sample
 than full width to stay inside a practical session.
+
+## Retired test witnesses (v268)
+
+Recorded 2026-12-09 by v268 (V268-15) before the tests below were retired or moved; asserted values quoted verbatim.
+
+### `tests/backtesting/arms/test_gap_reclaim_report.py::test_a_repriced_outcome_flip_is_allowed_unlike_the_v72_null`
+
+- Stamp: v72 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert out["n_valid"] == 20`
+

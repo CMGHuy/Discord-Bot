@@ -23,3 +23,25 @@ The three fails are closed. `gap_volume` and `high52w` sat far below a null that
 ## Disclosure
 
 Every results doc carries the PIT members missing from the cache (survivorship that remains), every drop/skip counter, both arms' exit mix, the per-year table and the forward-drift table. All four ideas count events from 2011-01-01 (2010 bars only prime the indicators), so each year rule is 7 of 9 calendar years.
+
+## Retired test witnesses (v268)
+
+Recorded 2026-12-09 by v268 (V268-15) before the tests below were retired or moved; asserted values quoted verbatim.
+
+### `tests/backtesting/screen/test_ideas_registry.py::test_the_six_v140_ideas_read_no_context`
+
+- Stamp: v140 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert IDEAS[name].context == ()`
+
+
+### `tests/backtesting/screen/test_null_level.py::test_next_open_groups_keep_the_v140_draw_order`
+
+- Stamp: v140 -> closed pre-registration table
+- Classified: delete, measured-answer
+- Asserted:
+  - `assert [x.tolist() for x in g.groups] == _old_groups(df, eligible, 20, SEED, all_)`
+  - `assert g.fills is None and g.null_unfilled == 0 and g.null_depths == ()`
+  - `assert g.null_slots == sum(len(x) for x in g.groups)`
+  - `assert [x.tolist() for x in draw.groups] == [x.tolist() for x in g.groups]`
