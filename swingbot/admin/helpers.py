@@ -429,45 +429,52 @@ def get_component_versions() -> dict:
 # ---------------------------------------------------------------------------
 # Logs
 # ---------------------------------------------------------------------------
-def _tail_log(n: int = 500) -> str:
-    if not os.path.exists(config.LOG_FILE):
-        return "(no log file yet -- nothing has been logged since this file was created)"
+def _tail_file(path: str, n: int, label: str, missing: str) -> str:
+    if not os.path.exists(path):
+        return missing
     try:
-        with open(config.LOG_FILE, "r", errors="replace") as f:
+        with open(path, "r", errors="replace") as f:
             lines = f.readlines()
-        return "".join(lines[-n:]) if lines else "(log file is empty)"
-    except Exception as e:
-        return f"(could not read log file: {e})"
+    except OSError as e:
+        return f"(could not read {label} file: {e})"
+    return "".join(lines[-n:]) if lines else f"({label} file is empty)"
+
+
+def _clear_file(path: str, label: str) -> tuple:
+    name = label[:1].upper() + label[1:]
+    if not os.path.exists(path):
+        return False, f"{name} file doesn't exist yet."
+    try:
+        with open(path, "w") as f:
+            f.write("")
+    except OSError as e:
+        return False, f"Could not clear {label} file: {e}"
+    return True, f"{name} file cleared."
+
+
+def _tail_log(n: int = 500) -> str:
+    return _tail_file(config.LOG_FILE, n, "log",
+                      "(no log file yet -- nothing has been logged since this file was created)")
 
 
 def _tail_admin_log(n: int = 500) -> str:
-    if not os.path.exists(config.ADMIN_LOG_FILE):
-        return "(no admin log yet — admin UI activity will appear here after the next page interaction)"
-    try:
-        with open(config.ADMIN_LOG_FILE, "r", errors="replace") as f:
-            lines = f.readlines()
-        return "".join(lines[-n:]) if lines else "(admin log file is empty)"
-    except Exception as e:
-        return f"(could not read admin log file: {e})"
+    return _tail_file(config.ADMIN_LOG_FILE, n, "admin log",
+                      "(no admin log yet — admin UI activity will appear here after the next "
+                      "page interaction)")
+
+
+def _tail_refresher_log(n: int = 500) -> str:
+    return _tail_file(config.REFRESHER_LOG_FILE, n, "refresher log",
+                      "(no refresher log yet -- the refresher writes here from its next start)")
 
 
 def _clear_log() -> tuple:
-    if not os.path.exists(config.LOG_FILE):
-        return False, "Log file doesn't exist yet."
-    try:
-        with open(config.LOG_FILE, "w") as f:
-            f.write("")
-        return True, "Log file cleared."
-    except Exception as e:
-        return False, f"Could not clear log file: {e}"
+    return _clear_file(config.LOG_FILE, "log")
 
 
 def _clear_admin_log() -> tuple:
-    if not os.path.exists(config.ADMIN_LOG_FILE):
-        return False, "Admin log file doesn't exist yet."
-    try:
-        with open(config.ADMIN_LOG_FILE, "w") as f:
-            f.write("")
-        return True, "Admin log file cleared."
-    except Exception as e:
-        return False, f"Could not clear admin log file: {e}"
+    return _clear_file(config.ADMIN_LOG_FILE, "admin log")
+
+
+def _clear_refresher_log() -> tuple:
+    return _clear_file(config.REFRESHER_LOG_FILE, "refresher log")
