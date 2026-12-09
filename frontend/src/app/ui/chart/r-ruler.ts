@@ -70,7 +70,8 @@ function labelLefts(pcts: readonly number[]): number[] {
                 [style.left.%]="lefts()[i]">{{ t.label }}</span>
         }
         @if (g.dot; as d) {
-          <span class="dot-label" [class.low]="d.pct <= 0" [class.high]="d.pct >= 100"
+          <!-- Within 10% of an end the label is wider than the gap: anchored inwards, it cannot overhang. -->
+          <span class="dot-label" [class.low]="d.pct <= 10" [class.high]="d.pct >= 90"
                 [style.left.%]="d.pct">{{ d.label }}</span>
         }
       </div>

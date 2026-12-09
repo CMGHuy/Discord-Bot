@@ -80,6 +80,9 @@ describe('RRuler', () => {
   it('anchors an in-range dot label sitting exactly on an end', () => {
     expect(anchors(render(-1).querySelector('.dot-label')!)).toEqual(['low']);
     expect(anchors(render(3.5).querySelector('.dot-label')!)).toEqual(['high']);
+    // +3.4R is at ~98%: not exactly an end, yet centred its label overhangs the host by a pixel.
+    expect(anchors(render(3.4).querySelector('.dot-label')!)).toEqual(['high']);
+    expect(anchors(render(-0.9).querySelector('.dot-label')!)).toEqual(['low']);
   });
 
   it('keeps a dot on either end inside the track, so the host never scrolls sideways', () => {
