@@ -24,20 +24,23 @@ def bars(monkeypatch):
     return store
 
 
-def test_price_is_the_last_close_when_the_market_is_shut(bars):
-    bars["AAPL"] = _frame([100.0] * 25 + [171.5])
-    assert build_market_rows(["AAPL"])["AAPL"]["price"] == pytest.approx(171.5)
+@pytest.mark.parametrize("closes, key, expected", [
+    pytest.param([100.0] * 25 + [171.5], "price", 171.5,
+                 id="price_is_the_last_close_when_the_market_is_shut"),
+    pytest.param([100.0] * 25 + [110.0], "change_1d_pct", 10.0,
+                 id="one_day_change_is_last_close_over_previous"),
+])
+def test_a_market_row_is_read_off_the_last_closes(bars, closes, key, expected):
+    """Merged (v268) from test_price_is_the_last_close_when_the_market_is_shut and
+    test_one_day_change_is_last_close_over_previous."""
+    bars["AAPL"] = _frame(closes)
+    assert build_market_rows(["AAPL"])["AAPL"][key] == pytest.approx(expected)
 
 
 def test_as_of_is_the_bar_date_not_today(bars):
     bars["AAPL"] = _frame([100.0] * 26, start="2026-01-01")
     row = build_market_rows(["AAPL"])["AAPL"]
     assert row["as_of"].startswith("2026-02")  # the 26th business day, not today
-
-
-def test_one_day_change_is_last_close_over_previous(bars):
-    bars["AAPL"] = _frame([100.0] * 25 + [110.0])
-    assert build_market_rows(["AAPL"])["AAPL"]["change_1d_pct"] == pytest.approx(10.0)
 
 
 def test_week_and_month_changes_use_five_and_twenty_one_bars(bars):
@@ -212,20 +215,21 @@ def test_a_symbol_with_no_plan_reads_as_no_setup_not_as_zero(plans):
     assert sig["score"] is None
 
 
-def test_the_best_scoring_plan_wins_when_a_symbol_has_several(plans):
-    plans([
+@pytest.mark.parametrize("plan_rows, key, expected", [
+    pytest.param([
         {"ticker": "AAPL", "status": "PENDING", "score": 61, "horizon": "2w", "strategy": "RSI"},
         {"ticker": "AAPL", "status": "PENDING", "score": 84, "horizon": "3m", "strategy": "Fib"},
-    ])
-    assert build_signals(["AAPL"])["AAPL"]["score"] == 84
-
-
-def test_an_active_plan_outranks_a_better_scoring_pending_one(plans):
-    plans([
+    ], "score", 84, id="the_best_scoring_plan_wins_when_a_symbol_has_several"),
+    pytest.param([
         {"ticker": "AAPL", "status": "PENDING", "score": 90, "horizon": "2w", "strategy": "RSI"},
         {"ticker": "AAPL", "status": "ACTIVE", "score": 60, "horizon": "3m", "strategy": "Fib"},
-    ])
-    assert build_signals(["AAPL"])["AAPL"]["state"] == "active"
+    ], "state", "active", id="an_active_plan_outranks_a_better_scoring_pending_one"),
+])
+def test_the_winning_plan_of_several_sets_the_signal(plans, plan_rows, key, expected):
+    """Merged (v268) from test_the_best_scoring_plan_wins_when_a_symbol_has_several and
+    test_an_active_plan_outranks_a_better_scoring_pending_one."""
+    plans(plan_rows)
+    assert build_signals(["AAPL"])["AAPL"][key] == expected
 
 
 def test_an_empty_ticker_list_makes_no_plan_store_call(monkeypatch):
