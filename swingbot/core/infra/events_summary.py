@@ -179,6 +179,133 @@ def _finish_budget(accs: list[Counter]) -> list[dict]:
     return rows
 
 
+def _collect_freshness(lines: list[dict]) -> dict:
+    acc: dict = {"scans": 0, "p50s": [], "p95s": [], "by_source": Counter(), "missing": 0}
+    for obj in lines:
+        acc["scans"] += 1
+        for key, field in (("p50s", "age_s_p50"), ("p95s", "age_s_p95")):
+            value = _num(obj.get(field))
+            if value is not None:
+                acc[key].append(value)
+        by_source = obj.get("by_source")
+        for name, count in (by_source.items() if isinstance(by_source, dict) else ()):
+            value = _num(count)
+            if value is not None:
+                acc["by_source"][str(name)] += int(value)
+        acc["missing"] += int(_num(obj.get("missing")) or 0)
+    return acc
+
+
+def _finish_freshness(accs: list[dict]) -> dict:
+    by_source: Counter = Counter()
+    for acc in accs:
+        by_source.update(acc["by_source"])
+    ordered = sorted(by_source.items(), key=lambda kv: (-kv[1], kv[0]))
+    return {
+        "scans": sum(a["scans"] for a in accs),
+        "age_s_p50": percentile([v for a in accs for v in a["p50s"]], 50),
+        "age_s_p95": percentile([v for a in accs for v in a["p95s"]], 50),
+        "by_source": dict(ordered),
+        "missing": sum(a["missing"] for a in accs),
+    }
+
+
+def _collect_scan(lines: list[dict]) -> dict:
+    acc: dict = {"scans": 0, "durations": [], "phases": {}}
+    for obj in lines:
+        acc["scans"] += 1
+        duration = _num(obj.get("duration_s"))
+        if duration is not None:
+            acc["durations"].append(duration)
+        phases = obj.get("phases_s")
+        for phase, seconds in (phases.items() if isinstance(phases, dict) else ()):
+            value = _num(seconds)
+            if value is not None:
+                acc["phases"].setdefault(str(phase), []).append(value)
+    return acc
+
+
+def _finish_scan(accs: list[dict]) -> dict:
+    durations = [v for a in accs for v in a["durations"]]
+    phases: dict[str, list[float]] = {}
+    for acc in reversed(accs):
+        for phase, values in acc["phases"].items():
+            phases.setdefault(phase, []).extend(values)
+    return {
+        "scans": sum(a["scans"] for a in accs),
+        "duration_s_p50": percentile(durations, 50),
+        "duration_s_p90": percentile(durations, 90),
+        "phases": [{"phase": p, "p50": percentile(v, 50), "p90": percentile(v, 90)}
+                   for p, v in phases.items()],
+    }
+
+
+_LATENCY_FIELDS = {"alert.posted": "signal_to_post_s", "exit.detected": "touch_to_detect_s"}
+
+
+def _collect_latency(lines: list[dict]) -> dict:
+    acc: dict = {field: [] for field in _LATENCY_FIELDS.values()}
+    for obj in lines:
+        field = _LATENCY_FIELDS[obj["event"]]
+        value = _num(obj.get(field))
+        if value is not None:
+            acc[field].append(value)
+    return acc
+
+
+def _finish_latency(accs: list[dict]) -> dict:
+    out = {}
+    for field in _LATENCY_FIELDS.values():
+        values = [v for a in accs for v in a[field]]
+        out[field] = {"n": len(values), "p50": percentile(values, 50),
+                      "p90": percentile(values, 90)}
+    return out
+
+
+def _merge_error(into: dict, row: dict) -> None:
+    """Fold ``row`` into ``into``: counts add, first/last seen widen, the message
+    follows the latest line."""
+    into["count"] += row["count"]
+    first, last = row["first_seen"], row["last_seen"]
+    if first is not None and (into["first_seen"] is None or first < into["first_seen"]):
+        into["first_seen"] = first
+    if last is not None and (into["last_seen"] is None or last >= into["last_seen"]):
+        into["last_seen"] = last
+        into["message"] = row["message"]
+    elif into["last_seen"] is None:
+        into["message"] = row["message"]
+
+
+def _collect_errors(lines: list[dict]) -> dict:
+    acc: dict = {}
+    for obj in lines:
+        key = (str(obj.get("exc_type") or "unknown"), str(obj.get("logger") or "unknown"))
+        ts = obj.get("ts") if isinstance(obj.get("ts"), str) else None
+        row = {"count": 1, "first_seen": ts, "last_seen": ts,
+               "message": str(obj.get("message") or "")}
+        into = acc.setdefault(key, {"count": 0, "first_seen": None, "last_seen": None,
+                                    "message": row["message"]})
+        _merge_error(into, row)
+    return acc
+
+
+def _finish_errors(accs: list[dict]) -> list[dict]:
+    merged: dict = {}
+    for acc in reversed(accs):
+        for key, row in acc.items():
+            into = merged.setdefault(key, {"count": 0, "first_seen": None,
+                                           "last_seen": None, "message": row["message"]})
+            _merge_error(into, row)
+    rows = [{"exc_type": t, "logger": lg, "message": r["message"], "count": r["count"],
+             "first_seen": r["first_seen"], "last_seen": r["last_seen"]}
+            for (t, lg), r in merged.items()]
+    # stable sorts, least significant first: last_seen needs descending text order
+    rows.sort(key=lambda r: (r["logger"], r["exc_type"]))
+    rows.sort(key=lambda r: r["last_seen"] or "", reverse=True)
+    rows.sort(key=lambda r: -r["count"])
+    return rows[:TOP_ERRORS]
+
+
 @dataclass(frozen=True)
 class Section:
     key: str                                   # output key in the summary
@@ -191,6 +318,10 @@ SECTIONS: tuple[Section, ...] = (
     Section("providers", ("provider.call",), _collect_providers, _finish_providers),
     Section("ratelimits", ("ratelimit.hit",), _collect_ratelimits, _finish_ratelimits),
     Section("budget_failed_open", ("budget.failed_open",), _collect_budget, _finish_budget),
+    Section("freshness", ("quotes.summary",), _collect_freshness, _finish_freshness),
+    Section("scan", ("scan.finished",), _collect_scan, _finish_scan),
+    Section("latency", ("alert.posted", "exit.detected"), _collect_latency, _finish_latency),
+    Section("errors", ("error",), _collect_errors, _finish_errors),
 )
 
 
