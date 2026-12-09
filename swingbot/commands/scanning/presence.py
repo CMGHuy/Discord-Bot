@@ -1,3 +1,4 @@
+import asyncio
 import datetime as dt
 import logging
 import random
@@ -148,6 +149,14 @@ def _presence_text() -> str:
     return f"🟢 Active · {open_count} open trade{plural} · {now_str}"
 
 
+def _presence_status() -> discord.Status:
+    if runstate.is_scan_paused():
+        return discord.Status.dnd         # red dot with dash
+    if not in_session():
+        return discord.Status.idle        # yellow crescent (off-hours)
+    return discord.Status.online          # solid green dot
+
+
 async def _refresh_presence():
     """
     Pushes the current _presence_text() onto the bot's Discord presence
@@ -170,15 +179,11 @@ async def _refresh_presence():
     logged and swallowed rather than taking down a scan.
     """
     try:
-        if runstate.is_scan_paused():
-            status = discord.Status.dnd       # 🔴 red dot with dash
-        elif not in_session():
-            status = discord.Status.idle      # 🌙 yellow crescent (off-hours)
-        else:
-            status = discord.Status.online    # 🟢 solid green dot
+        status = await asyncio.to_thread(_presence_status)
+        name = await asyncio.to_thread(_presence_text)
         await bot.change_presence(
             status=status,
-            activity=discord.Activity(type=discord.ActivityType.watching, name=_presence_text()),
+            activity=discord.Activity(type=discord.ActivityType.watching, name=name),
         )
     except Exception as e:
         log.debug("Could not update Discord presence: %s", e)
@@ -217,7 +222,7 @@ async def _check_session_transition(channel) -> None:
     if active == _session_was_active:
         return
 
-    open_count = trade_log.get_stats()["open"]
+    open_count = (await asyncio.to_thread(trade_log.get_stats))["open"]
     plural = "" if open_count == 1 else "s"
     pool = _WELCOME_MESSAGES if active else _GOODBYE_MESSAGES
     message = random.choice(pool).format(

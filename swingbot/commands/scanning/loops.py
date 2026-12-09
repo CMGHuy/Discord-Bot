@@ -228,6 +228,43 @@ def _refresh_snapshot_safely() -> None:
         log.warning("post-scan snapshot refresh failed", exc_info=True)
 
 
+def _log_not_ready(now_str: str, f: dict | None) -> None:
+    not_ready_parts = []
+    if f and (f["scenarios_found"] > 0 or f["tickers"] > 0):
+        if f.get("failed_min_confluence", 0):
+            not_ready_parts.append(f"{f['failed_min_confluence']} below min strategies")
+        if f.get("failed_min_confidence", 0):
+            not_ready_parts.append(f"{f['failed_min_confidence']} below min confidence")
+        if f.get("awaiting_confirmation", 0):
+            not_ready_parts.append(f"{f['awaiting_confirmation']} awaiting confirmation")
+        not_ready_log_str = (", ".join(not_ready_parts) + " — ") if not_ready_parts else ""
+        log.info(
+            "Scan detail (%s): %d tickers -> %d scenario(s) found (%d qualifying), %snothing new to post",
+            now_str, f["tickers"], f["scenarios_found"], f["fully_qualifying"], not_ready_log_str,
+        )
+
+
+async def _post_quiet_tick(channel, now_str: str, f: dict | None) -> None:
+    log.info("Session scan complete at %s — nothing new to post.", now_str)
+    _log_not_ready(now_str, f)
+
+    # Healthcheck post -- one short message every scan tick (every
+    # SCAN_INTERVAL_MINUTES), even when nothing qualified. Earlier this
+    # branch deliberately posted NOTHING to avoid channel noise (see
+    # _presence_text()'s docstring -- the bot's Discord presence dot was
+    # meant to be the liveness signal instead). Brought back on request:
+    # a live presence dot is easy to miss, and watching a message land
+    # in the channel every 5 minutes is a much more obvious "yes, it's
+    # still alive and actually scanning" signal than checking a status
+    # dot next to the bot's name. Kept to one compact line (no embed, no
+    # chart) specifically so it doesn't turn into the same noise problem
+    # that got this removed the first time.
+    open_count = (await asyncio.to_thread(trade_log.get_stats))["open"]
+    healthcheck = notices.healthcheck_text(now_str, f, open_count,
+                                           config.SIGNAL_CONFIRMATION_SCANS)
+    await presence._post_healthcheck(channel, healthcheck)
+
+
 async def _session_scan_tick():
     # Always refresh the live-status presence first, even on the early-return
     # paths below (paused / outside session / missing channel config) -- the
@@ -236,7 +273,7 @@ async def _session_scan_tick():
     await presence._refresh_presence()
     # Write heartbeat file so the admin dashboard can show a live green/red
     # status dot even when the bot is paused or outside the session window.
-    runstate._write_heartbeat()
+    await asyncio.to_thread(runstate._write_heartbeat)
 
     # Resolved once, up front, so the session welcome/goodbye check below
     # can run regardless of pause state (the session boundary is about
@@ -253,7 +290,7 @@ async def _session_scan_tick():
     if channel is not None:
         await presence._check_session_transition(channel)
 
-    if runstate.is_scan_paused():
+    if await asyncio.to_thread(runstate.is_scan_paused):
         log.debug("session_scan tick skipped -- scanning is paused")
         return
     if not in_session():
@@ -297,36 +334,7 @@ async def _session_scan_tick():
                 now_str, f, len(alerts), notices.scan_gap_note(f), notices.has_priority(alerts))
             await channel.send(**ui.push_kwargs(summary))
     else:
-        log.info("Session scan complete at %s — nothing new to post.", now_str)
-        not_ready_parts = []
-        if f and (f["scenarios_found"] > 0 or f["tickers"] > 0):
-            if f.get("failed_min_confluence", 0):
-                not_ready_parts.append(f"{f['failed_min_confluence']} below min strategies")
-            if f.get("failed_min_confidence", 0):
-                not_ready_parts.append(f"{f['failed_min_confidence']} below min confidence")
-            if f.get("awaiting_confirmation", 0):
-                not_ready_parts.append(f"{f['awaiting_confirmation']} awaiting confirmation")
-            not_ready_log_str = (", ".join(not_ready_parts) + " — ") if not_ready_parts else ""
-            log.info(
-                "Scan detail (%s): %d tickers -> %d scenario(s) found (%d qualifying), %snothing new to post",
-                now_str, f["tickers"], f["scenarios_found"], f["fully_qualifying"], not_ready_log_str,
-            )
-
-        # Healthcheck post -- one short message every scan tick (every
-        # SCAN_INTERVAL_MINUTES), even when nothing qualified. Earlier this
-        # branch deliberately posted NOTHING to avoid channel noise (see
-        # _presence_text()'s docstring -- the bot's Discord presence dot was
-        # meant to be the liveness signal instead). Brought back on request:
-        # a live presence dot is easy to miss, and watching a message land
-        # in the channel every 5 minutes is a much more obvious "yes, it's
-        # still alive and actually scanning" signal than checking a status
-        # dot next to the bot's name. Kept to one compact line (no embed, no
-        # chart) specifically so it doesn't turn into the same noise problem
-        # that got this removed the first time.
-        open_count = trade_log.get_stats()["open"]
-        healthcheck = notices.healthcheck_text(now_str, f, open_count,
-                                               config.SIGNAL_CONFIRMATION_SCANS)
-        await presence._post_healthcheck(channel, healthcheck)
+        await _post_quiet_tick(channel, now_str, f)
 
     # Refresh again now that this tick's own scan may have changed the open-
     # trade count (a trade closing mid-scan shouldn't have to wait for next
