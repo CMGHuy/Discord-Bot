@@ -1,0 +1,99 @@
+:host {
+  container-type: inline-size;
+  container-name: events;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--section-gap);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+/* One column; the grid reads the tab body's width, not the viewport. */
+.cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--section-gap);
+}
+
+@container events (min-width: 640px) {
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container events (min-width: 880px) {
+  .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+.wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.cell-label { display: none; }
+
+:host(.phone) .cell-label {
+  display: inline;
+  margin-right: var(--space-6);
+  color: var(--text-muted);
+  font-size: var(--text-micro);
+}
+
+.card-sub {
+  margin: 0 0 var(--space-8);
+}
+
+.prov + .prov {
+  margin-top: var(--space-10);
+}
+
+.prov-name {
+  margin: 0 0 var(--space-6);
+  font-size: var(--text-table);
+  font-weight: 600;
+}
+
+.figs {
+  display: grid;
+  gap: var(--space-6);
+  margin: 0;
+}
+
+.figs .fig {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.figs dd {
+  margin: 0;
+}
+
+.empty,
+.partial {
+  margin: 0;
+  font-size: var(--text-table);
+}
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-10);
+}
+
+.skeleton-bar {
+  display: block;
+  height: 8px;
+  border-radius: var(--radius-sm);
+  background-color: var(--border-strong);
+  background-image: linear-gradient(90deg, transparent 35%, var(--text-muted) 50%, transparent 65%);
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  opacity: 0.7;
+  animation: sb-shimmer 1.4s linear infinite;
+}

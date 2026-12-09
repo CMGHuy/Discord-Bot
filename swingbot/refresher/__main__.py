@@ -1,16 +1,21 @@
-"""v201: `python -m swingbot.refresher` -- the refresher compose service's entry point."""
-import logging
+"""v201: `python -m swingbot.refresher` -- the refresher compose service's entry point.
+Logs go to `logs/refresher.log` and the console."""
 import signal
 import threading
 
 from swingbot import config
 from swingbot.core.analytics import prebuilt_views
+from swingbot.core.infra.event_handlers import install_event_handlers
+from swingbot.core.infra.logsetup import configure_logging
 from swingbot.refresher import loop, snapshot_job
 
 
 def main() -> int:
-    logging.basicConfig(level=getattr(logging, str(config.LOG_LEVEL).upper(), logging.INFO),
-                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    # v261: logs/refresher.log (5 MB x 3) for the admin Logs page, the console
+    # handler docker logs reads, and the error/ratelimit event handlers.
+    configure_logging(config.REFRESHER_LOG_FILE, config.LOG_LEVEL,
+                      max_bytes=5_000_000, backups=3)
+    install_event_handlers()
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())

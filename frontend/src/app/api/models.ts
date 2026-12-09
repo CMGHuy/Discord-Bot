@@ -2028,6 +2028,37 @@ export interface SystemHealth {
   notifications: NotificationHealth | null;
 }
 
+/* -- system: event-file summary (v261) -- */
+
+export interface EventProviderRow {
+  provider: string; kind: string; calls: number;
+  latency_ms_p50: number | null; latency_ms_p95: number | null;
+  /** Outcome → count; only outcomes that occurred are present. */
+  outcomes: Partial<Record<'ok' | 'empty' | 'error' | 'timeout' | 'ratelimited', number>>;
+}
+export interface EventRateLimitRow { service: string; endpoint: string; hits: number; }
+export interface EventBudgetRow { operation: string; count: number; }
+export interface EventLatencyStat { n: number; p50: number | null; p90: number | null; }
+export interface EventErrorRow {
+  exc_type: string; logger: string; message: string; count: number;
+  first_seen: string | null; last_seen: string | null;
+}
+export interface EventsSummary {
+  /** NY trading dates read, newest first. */
+  files: string[];
+  files_failed: string[];
+  lines_skipped: number;
+  providers: EventProviderRow[];
+  ratelimits: EventRateLimitRow[];
+  budget_failed_open: EventBudgetRow[];
+  freshness: { scans: number; age_s_p50: number | null; age_s_p95: number | null;
+               by_source: Record<string, number>; missing: number };
+  scan: { scans: number; duration_s_p50: number | null; duration_s_p90: number | null;
+          phases: { phase: string; p50: number | null; p90: number | null }[] };
+  latency: { signal_to_post_s: EventLatencyStat; touch_to_detect_s: EventLatencyStat };
+  errors: EventErrorRow[];
+}
+
 /* -- market: the interactive chart (SR33, v25) -------------------------- */
 
 /** A bar in `GET /market/chart/:ticker`.

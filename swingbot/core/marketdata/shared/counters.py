@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from swingbot import config
 from swingbot.core.db.repositories.market_shared import market_shared_repo
 from swingbot.core.db.side_engine import side_connection
+from swingbot.core.infra import events
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.marketdata.shared.kinds import OUTCOMES, Asker, DataKind
 
@@ -78,6 +79,9 @@ def flush(*, force: bool = False) -> int:
 
 
 def warn_fail_open(operation: str, exc: BaseException) -> None:
+    # The event counts every fail-open (v261); only the warning is de-duplicated.
+    events.emit("budget.failed_open", operation=operation,
+                reason=f"{type(exc).__name__}: {exc}")
     key = (operation, type(exc).__name__)
     now = _monotonic()
     with _lock:

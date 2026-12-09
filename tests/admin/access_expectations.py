@@ -47,7 +47,7 @@ _VIEWER_GET = [
 
 _ADMIN_GET = [
     "/analytics/tuning/proposals", "/jobs", "/jobs/<job_id>", "/jobs/<job_id>/result",
-    "/jobs/tune/defaults", "/system/health", "/system/logs", "/system/logs/raw",
+    "/jobs/tune/defaults", "/system/events/summary", "/system/health", "/system/logs", "/system/logs/raw",
     "/system/settings", "/system/settings/export", "/versions",
 ]
 

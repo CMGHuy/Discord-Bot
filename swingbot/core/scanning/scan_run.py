@@ -47,7 +47,7 @@ from swingbot.core.tracking.performance import TradeLog
 from swingbot.scan_params import ScanParams
 
 from . import (analyze, dedup, fetch, intraday_gate, intraday_scan, lane_overlap, progress_store,
-               regime_scan, rejection_recorder, runstate, shock_scan, short_funnel,
+               regime_scan, rejection_recorder, runstate, scan_events, shock_scan, short_funnel,
                strategy_pass, telemetry)
 from . import structure as analysis_structure
 from .short_candidates import ShortReference, build_reference_rels, extra_candidates
@@ -657,6 +657,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     """
     _scan_started = time.monotonic()   # Task E82: feeds log_scan_telemetry's duration_s
     fetch.reset_fetch_stats()          # v106: cold_fetch_s / price_sources for this scan
+    scan_events.mark_scan_started()          # v261: alert.posted's interim signal_to_post_s
     _phase_started = _scan_started
     phase_durations: dict[str, float] = {}
 
@@ -700,6 +701,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     live_prices = shock_scan.scan_quotes(shock_prices, tickers)   # v209: SPY/QQQ extras feed the shock pass only
     quotes_at = datetime.now(timezone.utc)   # v209: live_prices carry no per-quote time
     _finish_phase("live_prices")
+    scan_events.emit_quotes_summary(fetch.fetch_stats()["price_sources"])   # v261; ages n/a until spec 3
 
     # Market breadth (Task E28): % of the just-crawled universe trading above
     # its own 50-EMA, computed once per scan from data already in hand -- no
@@ -1500,6 +1502,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
         }
         scan_stats.update(_provider_health_fields(tickers, fresh_data, scan_stats))
         telemetry.log_scan_telemetry(scan_stats)
+        scan_events.emit_scan_finished(scan_stats)   # v261: where the telemetry row is written
         if telemetry.scan_slowdown():
             log.warning("Scan health: latest scan took %.1fs, more than 2x the median of "
                         "the prior 20 -- possible slowdown (network, cache, or universe "
