@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from swingbot import config
 from swingbot.core.infra.logsetup import with_current_context
 from swingbot.core.infra.swallowed import swallowed
-from swingbot.core.marketdata import spot_metals
+from swingbot.core.marketdata import call_events, spot_metals
 from swingbot.core.marketdata.providers.alpaca_provider import (
     ROWS_PER_PAGE, AlpacaAuthError, AlpacaMiss, AlpacaProvider, symbols_per_request)
 from swingbot.core.marketdata.providers.base import (
@@ -233,6 +233,39 @@ def _bars_timeout() -> float:
     return float(config.ALPACA_BARS_TIMEOUT_SECONDS)
 
 
+def _call_kind(method: str) -> str:
+    if method in _QUOTE_METHODS:
+        return "quotes"
+    return "intraday" if method == "intraday_bars" else "bars"
+
+
+def _symbol_count(args: tuple) -> int:
+    first = args[0] if args else None
+    return len(first) if isinstance(first, (list, tuple, set, frozenset)) else 1
+
+
+def _emit_alpaca_call(method: str, args: tuple, started: float, deadline: float,
+                      exc, result) -> None:
+    outcome = call_events.outcome_of(exc, result, late=time.monotonic() > deadline)
+    call_events.emit_call(PROVIDER_ALPACA, _call_kind(method), _symbol_count(args),
+                          started, outcome, call_events.http_status(exc))
+    if outcome == "ratelimited":
+        call_events.emit_ratelimit("alpaca", method, call_events.retry_after(exc))
+
+
+def _timed_call(fn, method: str, deadline: float, *args):
+    """v261: the one provider.call site. Runs in the pool worker around one
+    network call; returns fn's result or re-raises its exception untouched."""
+    started = time.monotonic()
+    try:
+        result = fn(*args)
+    except Exception as exc:
+        _emit_alpaca_call(method, args, started, deadline, exc, None)
+        raise
+    _emit_alpaca_call(method, args, started, deadline, None, result)
+    return result
+
+
 def _attempt(method: str, *args, timeout: float = None):
     """One bounded Alpaca call. Returns its result, or None on any miss.
     `timeout` defaults to the quote deadline (ALPACA_TIMEOUT_SECONDS)."""
@@ -241,13 +274,15 @@ def _attempt(method: str, *args, timeout: float = None):
         return None
     deadline = time.monotonic() + float(config.ALPACA_TIMEOUT_SECONDS if timeout is None else timeout)
     pool = _quote_pool if method in _QUOTE_METHODS else _pool
-    return _collect(pool.submit(with_current_context(getattr(prov, method)), *args), method, deadline)
+    return _collect(pool.submit(with_current_context(_timed_call), getattr(prov, method),
+                                method, deadline, *args), method, deadline)
 
 
 def _round(prov, method: str, batches: list, args: tuple, deadline: float) -> list:
     """(result, exc) per batch, all in flight together. A batch without a
     bucket token is not submitted (exc is a _NotSent)."""
-    futures = [_pool.submit(with_current_context(getattr(prov, method)), b, *args)
+    futures = [_pool.submit(with_current_context(_timed_call), getattr(prov, method),
+                            method, deadline, b, *args)
                if _take_token() else None for b in batches]
     return [(None, _NotSent()) if f is None else _wait(f, deadline) for f in futures]
 
