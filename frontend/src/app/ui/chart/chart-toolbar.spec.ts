@@ -89,6 +89,11 @@ describe('sb-chart-toolbar (v255 §4)', () => {
     expect(css).toMatch(/\.bar\s*\{[^}]*flex-wrap:\s*nowrap/);
     expect(css).toMatch(/min-height:\s*44px/);
   });
+
+  it('opens Layers rightwards when the button is the first control (fullscreen has no pills)', () => {
+    const css = componentCss('app/ui/chart/chart-toolbar.ts');
+    expect(css).toMatch(/\.layers-menu[^{]*:first-child[^{]*\.menu[^{]*\{[^}]*right:\s*auto;[^}]*left:\s*0;/);
+  });
 });
 
 describe('rangeKeyFor / windowFor', () => {

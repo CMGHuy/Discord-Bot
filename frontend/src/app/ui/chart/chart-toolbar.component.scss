@@ -48,6 +48,9 @@
   background: var(--surface-raised);
 }
 
+/* Fullscreen has no range pills: the button is at the left edge. */
+.layers-menu:first-child .menu { right: auto; left: 0; }
+
 .item { text-align: left; border-color: transparent; }
 
 @include touch {
