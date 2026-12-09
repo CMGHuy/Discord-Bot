@@ -121,8 +121,45 @@ LEGS = '[{"fraction": 0.5, "exit_price": 110.0, "r": 2.0}]'
     ("UPDATE quote_currencies SET code = 'GBp' WHERE symbol = 'SAP.DE'", {"fx"}),
     ("UPDATE quote_currencies SET outcome = 'unknown' WHERE symbol = 'SAP.DE'", {"fx"}),
     ("UPDATE quote_currencies SET checked_at = now() - interval '1 day', retry_after = now()", set()),
+    # --- merged (v268) from test_every_input_table_moves_only_its_own_fingerprint ---
+    # a deletion moves its fingerprint even when nothing else changed
+    ("DELETE FROM trades WHERE trade_id = 'C1'", {"trades"}),
+    ("DELETE FROM plans WHERE plan_id = 'canc'", {"plans"}),
+    ("DELETE FROM plans WHERE plan_id = 'part'", {"plans"}),
+    ("DELETE FROM plans WHERE plan_id = 'pend'", set()),
+    # PARTIAL and CLOSED plans: filled fields and terminal row versions; updated_at moves terminal rows only
+    ("UPDATE plans SET doc = doc || '{\"stop_loss\": 91}'::jsonb WHERE plan_id = 'part'", {"plans"}),
+    ("UPDATE plans SET doc = doc || '{\"tp1\": 125}'::jsonb WHERE plan_id = 'part'", {"plans"}),
+    ("UPDATE plans SET doc = doc || '{\"note\": \"x\"}'::jsonb WHERE plan_id = 'clos'", {"plans"}),
+    ("UPDATE plans SET updated_at = now() - interval '1 day' WHERE plan_id IN ('canc', 'clos')", {"plans"}),
+    ("UPDATE plans SET updated_at = now() - interval '1 day' WHERE plan_id IN ('fill', 'part')", set()),
+    # journal: row versions, so an updated_at-only write moves it too (V250-18b)
+    ("UPDATE journal_entries SET updated_at = now() - interval '1 day'", {"journal"}),
+    ("UPDATE journal_entries SET doc = doc || '{\"note\": \"edited\"}'::jsonb", {"journal"}),
+    ("UPDATE journal_entries SET outcome = 'loss'", {"journal"}),
+    ("DELETE FROM journal_entries", {"journal"}),
+    # account: the config row and every balance-history point
+    ("UPDATE account SET doc = doc || '{\"base_balance\": 5}'::jsonb", {"account"}),
+    ("UPDATE account SET updated_at = now() - interval '1 day'", set()),
+    ("UPDATE account_balance_history SET balance = 9000", {"account"}),
+    ("UPDATE account_balance_history SET updated_at = now() - interval '1 day'", set()),
+    ("INSERT INTO account_balance_history (ts, balance) VALUES ('2026-11-02T00:00:00+00:00', 10100)",
+     {"account"}),
+    ("DELETE FROM account_balance_history", {"account"}),
+    # fx: rate, pair and day of a stored rate; a quote row's code, outcome and deletion
+    ("UPDATE fx_daily_rates SET rate = 1.2", {"fx"}),
+    ("UPDATE fx_daily_rates SET day = day - 1", {"fx"}),
+    ("UPDATE fx_daily_rates SET base = 'GBP'", {"fx"}),
+    ("UPDATE fx_daily_rates SET account = 'CHF'", {"fx"}),
+    ("UPDATE fx_daily_rates SET updated_at = now() - interval '1 day'", set()),
+    ("INSERT INTO quote_currencies (symbol, code, outcome, checked_at) VALUES ('7203.T', 'JPY', 'known', now())",
+     {"fx"}),
+    ("UPDATE quote_currencies SET code = NULL, outcome = 'unknown' WHERE symbol = 'SAP.DE'", {"fx"}),
+    ("DELETE FROM quote_currencies", {"fx"}),
 ])
-def test_requotes_move_nothing_and_closed_inputs_move_their_fingerprint(book, statement, moved):
+def test_a_write_moves_only_its_own_fingerprint(book, statement, moved):
+    """Merged (v268) from test_requotes_move_nothing_and_closed_inputs_move_their_fingerprint
+    and test_every_input_table_moves_only_its_own_fingerprint."""
     assert _moved(lambda: _sql(statement)) == moved
 
 
@@ -207,46 +244,6 @@ def test_code_token_follows_a_body_module_edit(tmp_path, monkeypatch):
     fp.code_token.cache_clear()
     assert fp.code_token() != first
     fp.code_token.cache_clear()
-
-
-@pytest.mark.parametrize("statement, moved", [
-    # a deletion moves its fingerprint even when nothing else changed
-    ("DELETE FROM trades WHERE trade_id = 'C1'", {"trades"}),
-    ("DELETE FROM plans WHERE plan_id = 'canc'", {"plans"}),
-    ("DELETE FROM plans WHERE plan_id = 'part'", {"plans"}),
-    ("DELETE FROM plans WHERE plan_id = 'pend'", set()),
-    # PARTIAL and CLOSED plans: filled fields and terminal row versions; updated_at moves terminal rows only
-    ("UPDATE plans SET doc = doc || '{\"stop_loss\": 91}'::jsonb WHERE plan_id = 'part'", {"plans"}),
-    ("UPDATE plans SET doc = doc || '{\"tp1\": 125}'::jsonb WHERE plan_id = 'part'", {"plans"}),
-    ("UPDATE plans SET doc = doc || '{\"note\": \"x\"}'::jsonb WHERE plan_id = 'clos'", {"plans"}),
-    ("UPDATE plans SET updated_at = now() - interval '1 day' WHERE plan_id IN ('canc', 'clos')", {"plans"}),
-    ("UPDATE plans SET updated_at = now() - interval '1 day' WHERE plan_id IN ('fill', 'part')", set()),
-    # journal: row versions, so an updated_at-only write moves it too (V250-18b)
-    ("UPDATE journal_entries SET updated_at = now() - interval '1 day'", {"journal"}),
-    ("UPDATE journal_entries SET doc = doc || '{\"note\": \"edited\"}'::jsonb", {"journal"}),
-    ("UPDATE journal_entries SET outcome = 'loss'", {"journal"}),
-    ("DELETE FROM journal_entries", {"journal"}),
-    # account: the config row and every balance-history point
-    ("UPDATE account SET doc = doc || '{\"base_balance\": 5}'::jsonb", {"account"}),
-    ("UPDATE account SET updated_at = now() - interval '1 day'", set()),
-    ("UPDATE account_balance_history SET balance = 9000", {"account"}),
-    ("UPDATE account_balance_history SET updated_at = now() - interval '1 day'", set()),
-    ("INSERT INTO account_balance_history (ts, balance) VALUES ('2026-11-02T00:00:00+00:00', 10100)",
-     {"account"}),
-    ("DELETE FROM account_balance_history", {"account"}),
-    # fx: rate, pair and day of a stored rate; a quote row's code, outcome and deletion
-    ("UPDATE fx_daily_rates SET rate = 1.2", {"fx"}),
-    ("UPDATE fx_daily_rates SET day = day - 1", {"fx"}),
-    ("UPDATE fx_daily_rates SET base = 'GBP'", {"fx"}),
-    ("UPDATE fx_daily_rates SET account = 'CHF'", {"fx"}),
-    ("UPDATE fx_daily_rates SET updated_at = now() - interval '1 day'", set()),
-    ("INSERT INTO quote_currencies (symbol, code, outcome, checked_at) VALUES ('7203.T', 'JPY', 'known', now())",
-     {"fx"}),
-    ("UPDATE quote_currencies SET code = NULL, outcome = 'unknown' WHERE symbol = 'SAP.DE'", {"fx"}),
-    ("DELETE FROM quote_currencies", {"fx"}),
-])
-def test_every_input_table_moves_only_its_own_fingerprint(book, statement, moved):
-    assert _moved(lambda: _sql(statement)) == moved
 
 
 def test_read_all_on_a_callers_connection_equals_a_fresh_read(book):

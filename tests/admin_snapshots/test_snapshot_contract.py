@@ -61,17 +61,19 @@ def test_calendar_key_takes_a_real_month_only():
             ar.calendar_key(bad)
 
 
-@pytest.mark.parametrize("key", ["risk", "analytics.snapshot", "analytics.performance:main",
-                                 "analytics.equity_curve:both", "calendar.pnl:2026-09"])
-def test_is_snapshot_key_accepts_the_five_shapes(key):
-    assert ar.is_snapshot_key(key) is True
-
-
-@pytest.mark.parametrize("key", ["", "RISK", "risk:main", "quote:AAPL", "snapshot:risk",
-                                 "analytics.performance", "analytics.performance:all",
-                                 "calendar.pnl:2026-13", "calendar.pnl:2026-9", None, 7])
-def test_is_snapshot_key_rejects_everything_else(key):
-    assert ar.is_snapshot_key(key) is False
+@pytest.mark.parametrize("key, expected", [
+    # the five accepted shapes
+    *[(key, True) for key in ("risk", "analytics.snapshot", "analytics.performance:main",
+                              "analytics.equity_curve:both", "calendar.pnl:2026-09")],
+    # everything else is rejected
+    *[(key, False) for key in ("", "RISK", "risk:main", "quote:AAPL", "snapshot:risk",
+                               "analytics.performance", "analytics.performance:all",
+                               "calendar.pnl:2026-13", "calendar.pnl:2026-9", None, 7)],
+])
+def test_is_snapshot_key(key, expected):
+    """Merged (v268) from test_is_snapshot_key_accepts_the_five_shapes and
+    test_is_snapshot_key_rejects_everything_else."""
+    assert ar.is_snapshot_key(key) is expected
 
 
 def test_mark_keys_round_trip():

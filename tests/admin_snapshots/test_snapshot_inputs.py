@@ -69,24 +69,22 @@ def utc(y, m, d, hh, mm):
     return datetime(y, m, d, hh, mm, tzinfo=timezone.utc)
 
 
-def test_expected_bar_date_monday_morning_after_a_holiday_friday():
-    assert snaps.expected_bar_date(utc(2026, 4, 6, 13, 40)) == date(2026, 4, 2)    # Mon 09:40 ET
-
-
-def test_expected_bar_date_saturday():
-    assert snaps.expected_bar_date(utc(2026, 10, 31, 15, 0)) == date(2026, 10, 30)
-
-
-def test_expected_bar_date_before_the_scan_updates_the_file():
-    assert snaps.expected_bar_date(utc(2026, 10, 28, 21, 30)) == date(2026, 10, 27)  # Wed 17:30 ET
-
-
-def test_expected_bar_date_after_20_et_is_today():
-    assert snaps.expected_bar_date(utc(2026, 10, 29, 1, 0)) == date(2026, 10, 28)    # Wed 21:00 ET
-
-
-def test_expected_bar_date_half_day_waits_like_a_full_day():
-    assert snaps.expected_bar_date(utc(2026, 11, 27, 19, 0)) == date(2026, 11, 25)   # Fri 14:00 ET
+@pytest.mark.parametrize("now, expected", [
+    pytest.param(utc(2026, 4, 6, 13, 40), date(2026, 4, 2),    # Mon 09:40 ET
+                 id="monday_morning_after_a_holiday_friday"),
+    pytest.param(utc(2026, 10, 31, 15, 0), date(2026, 10, 30), id="saturday"),
+    pytest.param(utc(2026, 10, 28, 21, 30), date(2026, 10, 27),  # Wed 17:30 ET
+                 id="before_the_scan_updates_the_file"),
+    pytest.param(utc(2026, 10, 29, 1, 0), date(2026, 10, 28),  # Wed 21:00 ET
+                 id="after_20_et_is_today"),
+    pytest.param(utc(2026, 11, 27, 19, 0), date(2026, 11, 25),  # Fri 14:00 ET
+                 id="half_day_waits_like_a_full_day"),
+])
+def test_expected_bar_date(now, expected):
+    """Merged (v268) from test_expected_bar_date_monday_morning_after_a_holiday_friday,
+    _saturday, _before_the_scan_updates_the_file, _after_20_et_is_today and
+    _half_day_waits_like_a_full_day."""
+    assert snaps.expected_bar_date(now) == expected
 
 
 def test_expected_bar_date_reads_a_naive_now_as_et():
