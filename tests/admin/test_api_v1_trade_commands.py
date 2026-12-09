@@ -153,14 +153,28 @@ def test_closing_a_legacy_trade_reaches_the_db_queue_under_its_trade_id(
     assert queued[0]["payload"]["trade"]["id"] == _TRADE_ID
 
 
-def test_close_an_already_closed_legacy_trade_is_rejected(seed, logged_in):
-    seed(trades=[_trade(_TRADE_ID, plan_id=None, status="win")])
-    assert_error(logged_in.post(f"/api/v1/trades/{_TRADE_ID}/close"), "invalid", 422)
+@pytest.mark.parametrize("status, action", [
+    pytest.param("win", "close", id="close_an_already_closed_legacy_trade"),
+    pytest.param("open", "cancel", id="cancel_a_legacy_trade"),
+])
+def test_a_legacy_trade_in_the_wrong_state_is_rejected(seed, logged_in, status, action):
+    """Merged (v268) from test_close_an_already_closed_legacy_trade_is_rejected and
+    test_cancel_a_legacy_trade_is_rejected (legacy trades have no PENDING state, so
+    cancelling one is meaningless rather than merely disallowed)."""
+    seed(trades=[_trade(_TRADE_ID, plan_id=None, status=status)])
+    assert_error(logged_in.post(f"/api/v1/trades/{_TRADE_ID}/{action}"), "invalid", 422)
 
 
-def test_close_unknown_id_is_404(seed, logged_in):
+@pytest.mark.parametrize("path, code, status", [
+    pytest.param(f"/api/v1/trades/{_TRADE_ID}/close", "not_found", 404, id="close_unknown_id_is_404"),
+    pytest.param("/api/v1/trades/close-open?scope=everything", "invalid", 400,
+                 id="close_open_unknown_scope_is_a_400_not_a_silent_fallback"),
+])
+def test_close_rejects_an_unknown_target(seed, logged_in, path, code, status):
+    """Merged (v268) from test_close_unknown_id_is_404 and
+    test_close_open_unknown_scope_is_a_400_not_a_silent_fallback."""
     seed()
-    assert_error(logged_in.post(f"/api/v1/trades/{_TRADE_ID}/close"), "not_found", 404)
+    assert_error(logged_in.post(path), code, status)
 
 
 # --- cancel --------------------------------------------------------------
@@ -170,13 +184,6 @@ def test_cancel_a_pending_plan(seed, logged_in):
     r = logged_in.post(f"/api/v1/trades/{_PLAN_ID}/cancel")
     assert r.status_code == 200
     assert r.get_json()["status"] == "CANCELLED"
-
-
-def test_cancel_a_legacy_trade_is_rejected(seed, logged_in):
-    """Legacy trades have no PENDING state, so cancelling one is meaningless
-    rather than merely disallowed."""
-    seed(trades=[_trade(_TRADE_ID, plan_id=None, status="open")])
-    assert_error(logged_in.post(f"/api/v1/trades/{_TRADE_ID}/cancel"), "invalid", 422)
 
 
 # --- delete --------------------------------------------------------------
@@ -289,7 +296,16 @@ def test_close_open_queues_one_notify_record_per_position(seed, logged_in, notif
     assert len([r for r in queued if r.get("kind") == "plan_transition"]) == 2
 
 
-def test_close_open_scope_open_closes_only_active(seed, logged_in):
+@pytest.mark.parametrize("scope, closed_ticker, left_id, left_status", [
+    pytest.param("open", "AAPL", "22222222-2222-4222-8222-222222222222", "PARTIAL",
+                 id="open_closes_only_active"),
+    pytest.param("partial", "MSFT", "11111111-1111-4111-8111-111111111111", "ACTIVE",
+                 id="partial_closes_only_partial"),
+])
+def test_close_open_scope_closes_only_its_status(seed, logged_in, scope, closed_ticker,
+                                                 left_id, left_status):
+    """Merged (v268) from test_close_open_scope_open_closes_only_active and
+    test_close_open_scope_partial_closes_only_partial."""
     active_id = "11111111-1111-4111-8111-111111111111"
     partial_id = "22222222-2222-4222-8222-222222222222"
     seed(plans=[
@@ -297,28 +313,12 @@ def test_close_open_scope_open_closes_only_active(seed, logged_in):
         _plan(partial_id, ticker="MSFT", status="PARTIAL"),
     ])
 
-    body = logged_in.post("/api/v1/trades/close-open?scope=open").get_json()
+    body = logged_in.post(f"/api/v1/trades/close-open?scope={scope}").get_json()
 
     assert body["closed"] == 1
-    assert body["tickers"] == ["AAPL"]
-    row = logged_in.get(f"/api/v1/trades/{partial_id}").get_json()
-    assert row["status"] == "PARTIAL"
-
-
-def test_close_open_scope_partial_closes_only_partial(seed, logged_in):
-    active_id = "11111111-1111-4111-8111-111111111111"
-    partial_id = "22222222-2222-4222-8222-222222222222"
-    seed(plans=[
-        _plan(active_id, ticker="AAPL", status="ACTIVE"),
-        _plan(partial_id, ticker="MSFT", status="PARTIAL"),
-    ])
-
-    body = logged_in.post("/api/v1/trades/close-open?scope=partial").get_json()
-
-    assert body["closed"] == 1
-    assert body["tickers"] == ["MSFT"]
-    row = logged_in.get(f"/api/v1/trades/{active_id}").get_json()
-    assert row["status"] == "ACTIVE"
+    assert body["tickers"] == [closed_ticker]
+    row = logged_in.get(f"/api/v1/trades/{left_id}").get_json()
+    assert row["status"] == left_status
 
 
 def test_close_open_scope_open_partial_matches_the_default(seed, logged_in):
@@ -331,13 +331,6 @@ def test_close_open_scope_open_partial_matches_the_default(seed, logged_in):
 
     assert body["closed"] == 2
     assert sorted(body["tickers"]) == ["AAPL", "MSFT"]
-
-
-def test_close_open_unknown_scope_is_a_400_not_a_silent_fallback(seed, logged_in):
-    seed()
-    assert_error(
-        logged_in.post("/api/v1/trades/close-open?scope=everything"), "invalid", 400,
-    )
 
 
 def test_close_open_reports_failures_without_aborting_the_rest(seed, logged_in, monkeypatch):

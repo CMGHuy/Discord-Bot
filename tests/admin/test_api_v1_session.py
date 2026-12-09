@@ -62,8 +62,14 @@ def test_login_failure_does_not_authenticate(client):
     assert client.get("/api/v1/session").get_json()["authenticated"] is False
 
 
-def test_login_accepts_a_missing_body_without_crashing(client):
-    assert_error(client.post("/api/v1/session"), "auth", 401)
+@pytest.mark.parametrize("path", [
+    pytest.param("/api/v1/session", id="login_accepts_a_missing_body_without_crashing"),
+    pytest.param("/api/v1/system/bot/restart", id="restart_requires_auth"),
+])
+def test_an_unauthenticated_post_is_a_401(client, path):
+    """Merged (v268) from test_login_accepts_a_missing_body_without_crashing and,
+    from test_api_v1_system_scan.py, test_restart_requires_auth."""
+    assert_error(client.post(path), "auth", 401)
 
 
 # --- DELETE /api/v1/session ----------------------------------------------

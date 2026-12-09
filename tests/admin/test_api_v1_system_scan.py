@@ -148,15 +148,16 @@ def test_admin_source_reads_the_admin_log(logged_in, log_files):
     assert "ADMIN LINE" in body["content"] and "BOT LINE" not in body["content"]
 
 
-def test_an_unknown_source_is_rejected_not_defaulted(logged_in, log_files):
-    """The Jinja route falls back to the bot log on anything unrecognised.
-    Silently serving a different log than the one asked for is how someone
-    concludes the bot is idle while reading the admin log."""
-    assert_error(logged_in.get("/api/v1/system/logs?source=nonsense"), "invalid", 400)
-
-
-def test_a_non_integer_line_count_is_rejected(logged_in, log_files):
-    assert_error(logged_in.get("/api/v1/system/logs?lines=lots"), "invalid", 400)
+@pytest.mark.parametrize("query", [
+    pytest.param("lines=lots", id="non_integer_line_count"),
+    pytest.param("source=nonsense", id="unknown_source_is_rejected_not_defaulted"),
+])
+def test_a_bad_log_query_is_rejected(logged_in, log_files, query):
+    """Merged (v268) from test_a_non_integer_line_count_is_rejected and
+    test_an_unknown_source_is_rejected_not_defaulted (the Jinja route falls back to
+    the bot log on anything unrecognised; silently serving a different log than the
+    one asked for is how someone concludes the bot is idle while reading the admin log)."""
+    assert_error(logged_in.get(f"/api/v1/system/logs?{query}"), "invalid", 400)
 
 
 def test_lines_limits_the_tail(logged_in, log_files):
@@ -227,10 +228,6 @@ def test_a_failed_restart_is_503_with_the_reason(logged_in, monkeypatch):
     monkeypatch.setattr("swingbot.admin.helpers._restart_bot_container",
                         lambda: (False, "container not found"))
     assert_error(logged_in.post("/api/v1/system/bot/restart"), "unavailable", 503)
-
-
-def test_restart_requires_auth(client):
-    assert_error(client.post("/api/v1/system/bot/restart"), "auth", 401)
 
 
 # --- tick health -------------------------------------------------------

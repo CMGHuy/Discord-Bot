@@ -30,24 +30,33 @@ def test_jobs_require_auth(client):
     assert_error(client.get("/api/v1/jobs"), "auth", 401)
 
 
-def test_list_jobs_is_empty_initially(logged_in):
-    assert_shape(logged_in.get("/api/v1/jobs").get_json(), {"jobs": list})
+@pytest.mark.parametrize("url, key", [
+    pytest.param("/api/v1/jobs", "jobs", id="list_jobs_is_empty_initially"),
+    pytest.param("/api/v1/analytics/tuning/proposals", "proposals", id="list_proposals_empty"),
+])
+def test_a_list_is_empty_initially(logged_in, url, key):
+    """Merged (v268) from test_list_jobs_is_empty_initially and
+    test_list_proposals_empty."""
+    assert_shape(logged_in.get(url).get_json(), {key: list})
 
 
 def test_unknown_job_is_404(logged_in):
     assert_error(logged_in.get("/api/v1/jobs/nosuchjob"), "not_found", 404)
 
 
-@pytest.mark.parametrize("bad", ["..\secrets", "a.b", "a;b"])
-def test_job_id_traversal_is_rejected_by_the_handler(logged_in, bad):
-    """These REACH the handler and must be turned away by _JOB_ID_RE.
-
-    A 400 rather than a 404: the id is malformed, and 404 would imply the
-    shape was fine and the job merely absent. The backslash case is the one
-    that matters -- Flask's converter does not treat it as a separator, but
-    os.path.join on Windows does.
-    """
-    assert_error(logged_in.get(f"/api/v1/jobs/{bad}"), "invalid", 400)
+@pytest.mark.parametrize("bad", ["..\\secrets", "a.b", "a;b"])
+@pytest.mark.parametrize("suffix", [
+    pytest.param("", id="job_id_traversal_is_rejected_by_the_handler"),
+    pytest.param("/result", id="job_result_rejects_a_traversal_id"),
+])
+def test_a_traversal_job_id_is_rejected(logged_in, bad, suffix):
+    """Merged (v268) from test_job_id_traversal_is_rejected_by_the_handler (these
+    REACH the handler and must be turned away by _JOB_ID_RE: a 400 rather than a
+    404, because the id is malformed; the backslash case is the one that matters --
+    Flask's converter does not treat it as a separator, but os.path.join on Windows
+    does) and test_job_result_rejects_a_traversal_id (the same guard on
+    GET /jobs/<id>/result: this id also reaches a filesystem path)."""
+    assert_error(logged_in.get(f"/api/v1/jobs/{bad}{suffix}"), "invalid", 400)
 
 
 @pytest.mark.parametrize("bad", ["../secrets", "a/b"])
@@ -145,12 +154,6 @@ def test_job_result_requires_auth(client):
     assert_error(client.get("/api/v1/jobs/job1/result"), "auth", 401)
 
 
-@pytest.mark.parametrize("bad", ["..\secrets", "a.b", "a;b"])
-def test_job_result_rejects_a_traversal_id(logged_in, bad):
-    """Same guard as GET /jobs/<id>: this id also reaches a filesystem path."""
-    assert_error(logged_in.get(f"/api/v1/jobs/{bad}/result"), "invalid", 400)
-
-
 def test_job_result_is_empty_not_404_while_a_job_is_still_running(logged_in):
     """A running job has written no result yet, and that is the ordinary case.
 
@@ -239,11 +242,6 @@ def test_a_row_from_the_result_can_be_proposed(logged_in):
     assert r.get_json()["proposal"]["proposed_params"] == {"rsi_reclaim": 30}
 
 
-def test_list_proposals_empty(logged_in):
-    assert_shape(logged_in.get("/api/v1/analytics/tuning/proposals").get_json(),
-                 {"proposals": list})
-
-
 def test_delete_a_proposal(logged_in):
     seed_store("tuning_proposals", {"20260808120000-rsi.json": {
         "strategy": "RSI", "created_at": "2026-08-08T12:00:00+00:00"}})
@@ -267,18 +265,17 @@ def test_proposal_filename_traversal_is_rejected(logged_in, bad, tmp_path):
     assert victim.exists(), "a traversal filename deleted a file outside the directory"
 
 
-def test_create_proposal_needs_a_real_job_and_row(logged_in):
+@pytest.mark.parametrize("body, code, status", [
+    pytest.param({"job_id": "nosuch", "row_index": 0}, "not_found", 404,
+                 id="needs_a_real_job_and_row"),
+    pytest.param({"job_id": "x", "row_index": "abc"}, "invalid", 400,
+                 id="rejects_a_non_integer_row"),
+])
+def test_create_proposal_rejects(logged_in, body, code, status):
+    """Merged (v268) from test_create_proposal_needs_a_real_job_and_row and
+    test_create_proposal_rejects_a_non_integer_row."""
     assert_error(
-        logged_in.post("/api/v1/analytics/tuning/proposals",
-                       json={"job_id": "nosuch", "row_index": 0}),
-        "not_found", 404)
-
-
-def test_create_proposal_rejects_a_non_integer_row(logged_in):
-    assert_error(
-        logged_in.post("/api/v1/analytics/tuning/proposals",
-                       json={"job_id": "x", "row_index": "abc"}),
-        "invalid", 400)
+        logged_in.post("/api/v1/analytics/tuning/proposals", json=body), code, status)
 
 
 def test_create_proposal_from_a_finished_job(logged_in, admin_app):

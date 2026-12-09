@@ -111,9 +111,16 @@ def test_index_resolves_each_placeholder_once_across_chapters(logged_in, guide_r
     assert len(calls) == 1
 
 
-def test_unknown_slug_is_404(logged_in, guide_root):
-    _chapter(guide_root, 1, "what-it-is", "Text\n")
-    assert_error(logged_in.get("/api/v1/guide/nope"), "not_found", 404)
+@pytest.mark.parametrize("text, url, code, status", [
+    pytest.param("Text\n", "/api/v1/guide/nope", "not_found", 404, id="unknown_slug_is_404"),
+    pytest.param("## Heading\n\n{{nope}}\n", "/api/v1/guide", "guide_placeholder", 500,
+                 id="unknown_placeholder_also_fails_the_index"),
+])
+def test_an_unknown_slug_or_placeholder_is_an_error(logged_in, guide_root, text, url, code, status):
+    """Merged (v268) from test_unknown_slug_is_404 and
+    test_unknown_placeholder_also_fails_the_index."""
+    _chapter(guide_root, 1, "what-it-is", text)
+    assert_error(logged_in.get(url), code, status)
 
 
 # --- failures ----------------------------------------------------------------
@@ -125,11 +132,6 @@ def test_unknown_placeholder_is_500_and_logged_never_raw(logged_in, guide_root, 
     assert_error(resp, "guide_placeholder", 500)
     assert "{{" not in resp.get_data(as_text=True)
     assert "DISCORD_TOKEN" in caplog.text and "what-it-is" in caplog.text
-
-
-def test_unknown_placeholder_also_fails_the_index(logged_in, guide_root):
-    _chapter(guide_root, 1, "what-it-is", "## Heading\n\n{{nope}}\n")
-    assert_error(logged_in.get("/api/v1/guide"), "guide_placeholder", 500)
 
 
 def test_malformed_chapter_is_500_guide_invalid(logged_in, guide_root):

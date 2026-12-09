@@ -54,16 +54,16 @@ def test_requires_auth(client):
     assert_error(client.get(f"/api/v1/trades/{_TRADE_ID}"), "auth", 401)
 
 
-def test_unknown_plan_shaped_id_is_404(seed, logged_in):
+@pytest.mark.parametrize("trade_id", [
+    pytest.param(_PLAN_ID, id="unknown_plan_shaped_id_is_404"),
+    pytest.param("zzzzzzzzzzzzzzzz", id="unknown_trade_shaped_id_is_404"),
+])
+def test_an_unknown_id_is_404(seed, logged_in, trade_id):
+    """Merged (v268) from test_unknown_plan_shaped_id_is_404 and
+    test_unknown_trade_shaped_id_is_404."""
     from tests.admin.api_v1_contract import assert_error
     seed()
-    assert_error(logged_in.get(f"/api/v1/trades/{_PLAN_ID}"), "not_found", 404)
-
-
-def test_unknown_trade_shaped_id_is_404(seed, logged_in):
-    from tests.admin.api_v1_contract import assert_error
-    seed()
-    assert_error(logged_in.get("/api/v1/trades/zzzzzzzzzzzzzzzz"), "not_found", 404)
+    assert_error(logged_in.get(f"/api/v1/trades/{trade_id}"), "not_found", 404)
 
 
 # --- shape ---------------------------------------------------------------
@@ -223,7 +223,6 @@ def test_plan_entry_context_wins_and_is_filtered_to_the_wire_keys(seed, logged_i
     assert ctx["rs_combined"] == 18.0
     assert "atr_pct" not in ctx
     assert set(ctx) <= set(trade_why.WIRE_CONTEXT_KEYS)
-
 
 
 def test_the_bear_regime_stamp_reaches_the_wire(seed, logged_in, fixed_today):
