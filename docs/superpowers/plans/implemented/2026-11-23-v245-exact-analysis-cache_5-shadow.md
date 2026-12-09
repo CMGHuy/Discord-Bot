@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Pull one task at a time (`grep -n "^### Task V245-14" -A 400 <this file>`); never read the file whole.
 
-**Spec:** [2026-11-23-v245-exact-analysis-cache-design.md](../specs/2026-11-23-v245-exact-analysis-cache-design.md) (§ Knob and shadow check, § Error handling, § Testing "Shadow comparator")
+**Spec:** [2026-11-23-v245-exact-analysis-cache-design.md](../../specs/implemented/2026-11-23-v245-exact-analysis-cache-design.md) (§ Knob and shadow check, § Error handling, § Testing "Shadow comparator")
 **Index:** [2026-11-23-v245-exact-analysis-cache_0-index.md](2026-11-23-v245-exact-analysis-cache_0-index.md): Global Constraints, Parallelisation and the task ledger apply to every task here.
 
 Scope: V245-13 builds `swingbot/core/scanning/cache_shadow.py` (sampling, a

@@ -10,7 +10,8 @@ nothing has been produced yet, and the page renders that as a state. A loader
 that raises is different. The report writers replace their file atomically
 (temp file + `os.replace`), so a file that is present but unreadable is never
 a half-written one; it is a real fault and surfaces as a 500 rather than
-hiding behind `not_run`.
+hiding behind `not_run`. The 500 carries fixed words, never the exception text;
+the log keeps the type, message and traceback (v269).
 
 No request runs a backtest or builds a report. The results are produced by
 scripts run on the VM (`docs/deploy/DEPLOY_HETZNER.md`); `data/` is mounted
@@ -18,12 +19,15 @@ into both containers, so a new run is visible here without a restart.
 """
 from __future__ import annotations
 
+import logging
 from typing import Callable
 
 from flask import jsonify
 
 from . import ApiError, api_v1
 from .auth import require_auth
+
+log = logging.getLogger(__name__)
 
 
 def _load_attribution() -> dict | None:
@@ -44,7 +48,8 @@ def _envelope(load: Callable[[], dict | None]):
     try:
         result = load()
     except Exception as exc:  # noqa: BLE001 - any loader failure is the same 500
-        raise ApiError("report_unreadable", f"{type(exc).__name__}: {exc}", 500) from exc
+        log.exception("ops.admin.reports.unreadable: report loader failed")
+        raise ApiError("report_unreadable", "The report could not be read.", 500) from exc
     if result is None:
         return jsonify({"status": "not_run", "generated_at": None, "result": None})
     return jsonify({"status": "ok", "generated_at": result.get("generated_at"),

@@ -172,6 +172,14 @@ def healthcheck_text(now_str: str, funnel: dict | None, open_count: int,
             + "\n".join(f"• {bullet}" for bullet in bullets))
 
 
+_HEALTHCHECK_PREFIX = f"{HEALTHCHECK_BADGE} **Healthcheck**"
+
+
+def is_healthcheck_text(content) -> bool:
+    """True for a message body that healthcheck_text produced (either form)."""
+    return isinstance(content, str) and content.startswith(_HEALTHCHECK_PREFIX)
+
+
 def deep_scan_embed(report: str, count: int):
     return system_embed(Kind.DEEP_SCAN, f"{count} candidate(s)", report)
 

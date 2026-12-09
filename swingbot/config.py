@@ -67,6 +67,15 @@ TRADE_CHART_DIR = os.path.join(EXPORT_DIR, "trade_charts")
 LOG_DIR = os.path.join(_PROJECT_ROOT, "logs")
 LOG_FILE = os.path.join(LOG_DIR, "bot.log")
 ADMIN_LOG_FILE = os.path.join(LOG_DIR, "admin.log")
+EVENTS_DIR = os.path.join(LOG_DIR, "events")              # v261 daily event files
+REFRESHER_LOG_FILE = os.path.join(LOG_DIR, "refresher.log")
+# v261: which container this process is (compose sets SWINGBOT_CONTAINER on
+# bot/admin/refresher). Not a setting: read once at import, never hot-reloaded.
+# v260's pool sizing treats "local" like "bot" (plan index § Handoff).
+def _process_role(environ) -> str:
+    return environ.get("SWINGBOT_CONTAINER", "").strip().lower() or "local"
+
+PROCESS_ROLE = _process_role(os.environ)
 os.makedirs(DATA_DIR, exist_ok=True)
 os.makedirs(LOG_DIR, exist_ok=True)
 
@@ -168,6 +177,12 @@ FIELDS: list[Field] = [
     Field("LOG_LEVEL", "LOG_LEVEL", "Scanning & Session", "Log level",
           type="select", default="INFO", options=["DEBUG", "INFO", "WARNING", "ERROR"],
           help="DEBUG shows every signal/strategy combo evaluated; INFO shows per-scan progress and trade decisions."),
+    Field("EVENTS_ENABLED", "EVENTS_ENABLED", "Scanning & Session", "Event log (logs/events)",
+          type="checkbox", default="true", hot_reloadable=True,
+          help="v261: every container appends one JSON line per notable event (provider calls, "
+               "rate limits, scan end, alerts, errors) to logs/events/events-YYYY-MM-DD.jsonl, "
+               "New York date, weekdays only; the bot keeps the newest 10 files. Off makes the "
+               "writer a no-op without a redeploy."),
     Field("HEALTH_ALERT_AFTER_FAILURES", "HEALTH_ALERT_AFTER_FAILURES", "Scanning & Session",
           "Health alert after N failed ticks",
           type="number", default="3", min=1, max=100, step=1,
@@ -919,6 +934,50 @@ FIELDS: list[Field] = [
           "Layer: Postgres timeout (ms)", type="number", default="250", min=50, max=5000, step=50,
           help="v171. Statement timeout for every shared-cache read, lease and budget call. "
                "Past it the asker fetches directly (fail open)."),
+    # v260 B4: side-pool sizes per container role (SWINGBOT_CONTAINER via config.PROCESS_ROLE, v261) -- built once, so restart-only.
+    Field("MARKETDATA_PG_POOL_TIMEOUT_MS", "MARKETDATA_PG_POOL_TIMEOUT_MS", "Data Sources",
+          "Layer: pool wait (ms)", type="number", default="1000", min=100, max=10000, step=50,
+          hot_reloadable=False,
+          help="v260. Restart-only. How long a shared-cache call waits for a free side-pool "
+               "connection before it fails open; separate from the statement timeout above."),
+    Field("MARKETDATA_PG_POOL_BOT_SIZE", "MARKETDATA_PG_POOL_BOT_SIZE", "Data Sources",
+          "Layer pool: bot size", type="number", default="2", min=1, max=10, step=1,
+          hot_reloadable=False,
+          help="v260. Restart-only. Side-pool connections the bot process keeps open (pool_size)."),
+    Field("MARKETDATA_PG_POOL_BOT_OVERFLOW", "MARKETDATA_PG_POOL_BOT_OVERFLOW", "Data Sources",
+          "Layer pool: bot overflow", type="number", default="3", min=0, max=10, step=1,
+          hot_reloadable=False,
+          help="v260. Restart-only. Extra side-pool connections the bot process may open under "
+               "load (max_overflow)."),
+    Field("MARKETDATA_PG_POOL_ADMIN_SIZE", "MARKETDATA_PG_POOL_ADMIN_SIZE", "Data Sources",
+          "Layer pool: admin size", type="number", default="1", min=1, max=10, step=1,
+          hot_reloadable=False,
+          help="v260. Restart-only. Side-pool connections the admin process keeps open (pool_size; "
+               "one gunicorn worker, 16 threads)."),
+    Field("MARKETDATA_PG_POOL_ADMIN_OVERFLOW", "MARKETDATA_PG_POOL_ADMIN_OVERFLOW", "Data Sources",
+          "Layer pool: admin overflow", type="number", default="3", min=0, max=10, step=1,
+          hot_reloadable=False,
+          help="v260. Restart-only. Extra side-pool connections the admin process may open under "
+               "load (max_overflow; one gunicorn worker, 16 threads)."),
+    Field("MARKETDATA_PG_POOL_REFRESHER_SIZE", "MARKETDATA_PG_POOL_REFRESHER_SIZE", "Data Sources",
+          "Layer pool: refresher size", type="number", default="1", min=1, max=10, step=1,
+          hot_reloadable=False,
+          help="v260. Restart-only. Side-pool connections the refresher process keeps open (pool_size)."),
+    Field("MARKETDATA_PG_POOL_REFRESHER_OVERFLOW", "MARKETDATA_PG_POOL_REFRESHER_OVERFLOW", "Data Sources",
+          "Layer pool: refresher overflow", type="number", default="1", min=0, max=10, step=1,
+          hot_reloadable=False,
+          help="v260. Restart-only. Extra side-pool connections the refresher process may open "
+               "under load (max_overflow)."),
+    Field("MARKETDATA_PG_POOL_WORKER_SIZE", "MARKETDATA_PG_POOL_WORKER_SIZE", "Data Sources",
+          "Layer pool: worker size", type="number", default="1", min=1, max=10, step=1,
+          hot_reloadable=False,
+          help="v260. Restart-only. Side-pool connections each spawned scan or quote worker keeps "
+               "open (pool_size)."),
+    Field("MARKETDATA_PG_POOL_WORKER_OVERFLOW", "MARKETDATA_PG_POOL_WORKER_OVERFLOW", "Data Sources",
+          "Layer pool: worker overflow", type="number", default="1", min=0, max=10, step=1,
+          hot_reloadable=False,
+          help="v260. Restart-only. Extra side-pool connections each spawned scan or quote worker "
+               "may open under load (max_overflow)."),
     Field("MARKETDATA_LEASE_SECONDS", "MARKETDATA_LEASE_SECONDS", "Data Sources",
           "Layer: fetch lease (s)", type="number", default="30", min=5, max=300, step=5,
           help="v171. How long one process's claim on a key lasts; a dead holder's claim "
@@ -1287,16 +1346,15 @@ FIELDS: list[Field] = [
                "speedup confirmed (e.g. after moving analyze to a process pool) or a much larger "
                "SCAN_UNIVERSE, watched with the E82 telemetry."),
     Field("ANALYSIS_CACHE", "ANALYSIS_CACHE", "Universe & Scanning", "Analysis prefix cache",
-          type="select", default="off", options=["off", "shadow", "on"],
+          type="select", default="off", options=["off", "on"],
           help="v245. on = work that is a pure function of the frame minus its last bar is "
                "cached per ticker; the last bar and the live price are recomputed every scan, so "
-               "alerts are byte-identical to off. shadow = on, plus a rotating third of the "
-               "watchlist re-run uncached and compared (logs/analysis_cache_shadow.jsonl)."),
+               "alerts are byte-identical to off. off is the rollback switch (same alerts, slower)."),
     Field("STRUCTURE_CACHE_MAX", "STRUCTURE_CACHE_MAX", "Universe & Scanning",
           "Analysis cache entries",
           type="number", default="320", min=0, max=20000, step=10,
-          help="v245. Most entries the analysis cache keeps (LRU; two per ticker). Sized so the "
-               "worst case stays under 150 MB; watch rss_mb in scan telemetry."),
+          help="v245. Most entries the analysis cache keeps (LRU; three per ticker, so 320 holds "
+               "106). Raise it before the watchlist outgrows that; watch rss_mb in scan telemetry."),
     Field("SCAN_CACHE_MAX_AGE_HOURS", "SCAN_CACHE_MAX_AGE_HOURS", "Universe & Scanning",
           "Scan cache max age (hours)",
           type="number", default="6", min=1, max=48, step=1,
@@ -1849,7 +1907,7 @@ _CASTERS = {
 _MODE_VALUES = {
     "CONFLUENCE_ATR_TARGET_MODE": ("rechoose", "keep"),
     "PLAN_ENGINE_V2": ("off", "shadow", "on"),
-    "ANALYSIS_CACHE": ("off", "shadow", "on"),
+    "ANALYSIS_CACHE": ("off", "on"),
     "MARKETDATA_LAYER": ("off", "count", "on"),
     "RUNNER_STRUCTURE_EXIT": ("off", "hl_trail", "progress_stall"),
     "STRATEGY_ALERTS_MODE": ("off", "shadow", "live"),

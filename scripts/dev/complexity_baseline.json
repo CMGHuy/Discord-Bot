@@ -33,7 +33,6 @@
     "swingbot.admin.queries:_plan_lifecycle": 20,
     "swingbot.commands.backtest:_run_backtest_combo": 15,
     "swingbot.commands.plans:render_board": 22,
-    "swingbot.commands.scanning.loops:_session_scan_tick": 15,
     "swingbot.commands.trades:format_trade_row": 16,
     "swingbot.core.analytics.insights:weekly_digest": 36,
     "swingbot.core.analytics.journal:_auto_lesson": 16,

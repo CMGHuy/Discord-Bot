@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Pull one task at a time (`grep -n "^### Task V245-11" -A 400 <this file>`).
 
-**Spec:** [2026-11-23-v245-exact-analysis-cache-design.md](../specs/2026-11-23-v245-exact-analysis-cache-design.md)
+**Spec:** [2026-11-23-v245-exact-analysis-cache-design.md](../../specs/implemented/2026-11-23-v245-exact-analysis-cache-design.md)
 **Index:** [2026-11-23-v245-exact-analysis-cache_0-index.md](2026-11-23-v245-exact-analysis-cache_0-index.md) — Global Constraints, Parallelisation and the task ledger live there; every task below includes them.
 
 Phase B only: these tasks run only if V245-6 recorded `MISSED`. All three

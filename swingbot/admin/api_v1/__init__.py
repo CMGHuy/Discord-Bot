@@ -13,6 +13,9 @@ collection envelope, timestamp rendering, and query-parameter parsing.
 Endpoints live in sibling modules (`trades.py`, `dashboard.py`, ...) and are
 registered onto `api_v1` below.
 
+A route marks a partly failed body with `conditional.PARTIAL_HEADER` so it is
+never tagged; reuse that header rather than adding a second marker.
+
 Auth lives in `auth.py`, which reaches `swingbot.admin.app` as a MODULE and
 reuses `_session_authenticated` rather than reimplementing the predicate, so
 there is exactly one Basic/session auth path in the admin.

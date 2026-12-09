@@ -1,7 +1,7 @@
 # v245 — Analysis profile (Task 0)
 
-**Spec:** [2026-11-23-v245-exact-analysis-cache-design.md](../specs/2026-11-23-v245-exact-analysis-cache-design.md)
-**Plan:** [index](../plans/2026-11-23-v245-exact-analysis-cache_0-index.md), task V245-3
+**Spec:** [2026-11-23-v245-exact-analysis-cache-design.md](../specs/implemented/2026-11-23-v245-exact-analysis-cache-design.md)
+**Plan:** [index](../plans/implemented/2026-11-23-v245-exact-analysis-cache_0-index.md), task V245-3
 **Run:** 2026-11-25 UTC, commit 7ff5b26b, 92 tickers from the local replica's watchlist (`swingbot_prod_replica`, MATCH at alembic v228_001), 66 profiled (26 without a local frame: APLD, APP, ASML, COHR, COIN, CVX, FLY, HD, HPQ, IBM, LLY, LRCX, NOV, ONDS, QCOM, RGTI, RIOT, SMCI, SPCX, TTD, UNH, VRT, VST, WDC, XAGUSD, XAUUSD), frames trimmed to 2515 bars (median 2515), horizons 2w..9m, 12th Gen Intel Core i7-1255U.
 
 Shares are local and relative. The 0.7 s per ticker target is judged only
@@ -192,6 +192,11 @@ byte-identical); `_fvg_candidates`' fill check reads every later bar;
 `data_quality_issues` reads a tail window.
 
 ## Cache size
+
+**Superseded:** the shipped default is `STRUCTURE_CACHE_MAX=320` (dc8e9e8b2),
+because a third unit (`zigzag:horizons`) shipped, so 92 tickers need 276
+entries. The 150 MB bound below no longer governs; scan telemetry's `rss_mb`
+is what to watch.
 
 - Per-entry p95 retained bytes = per-ticker p95 / 2 = 2,014,310 / 2 = 1,007,155.
 - Entries that fit 150 MB = floor(150,000,000 / 1,007,155) = floor(148.93) = 148.

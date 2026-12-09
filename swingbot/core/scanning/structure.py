@@ -133,14 +133,14 @@ STRUCTURE_CACHE = StructureCache(getattr(config, "STRUCTURE_CACHE_MAX", DEFAULT_
 
 
 def analysis_cache_mode() -> str:
-    """``ANALYSIS_CACHE`` as config parsed it: off | shadow | on."""
+    """``ANALYSIS_CACHE`` as config parsed it: off | on."""
     return getattr(config, "ANALYSIS_CACHE", "off")
 
 
 def cache_for_mode(mode: str) -> StructureCache | None:
-    """The live cache for ``shadow``/``on``, synced to the current config;
-    ``None`` for ``off``. Called once per scan, never per ticker."""
-    if mode not in ("shadow", "on"):
+    """The live cache for ``on``, synced to the current config; ``None``
+    otherwise. Called once per scan, never per ticker."""
+    if mode != "on":
         return None
     STRUCTURE_CACHE.sync_config(store_generation.generation("settings"),
                                 getattr(config, "STRUCTURE_CACHE_MAX", DEFAULT_MAX_ENTRIES))

@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, inject } from '@angular/core';
 
 import { PageLoader } from '../routing/page-loader.service';
 import { PageMemoryService, ServedMark } from '../routing/page-memory.service';
+import { focusHeading } from './focus-heading';
 import { timeInZone } from './format';
 
 /** The viewer's own zone, the one every other admin time is shown in. */
@@ -22,31 +23,40 @@ export function asOfText(mark: ServedMark, timeZone: string = viewerZone()): str
  * It shows only while `PageMemoryService.served` names the page on screen:
  * from the moment a remembered page renders until its background load
  * settles (cleared) or fails ("refresh failed" + Retry). The paragraph is
- * always rendered, empty when there is nothing to say, so its polite live
- * region exists before the words change and its line is reserved: nothing
- * below it moves when the mark appears or clears.
+ * always rendered, empty when there is nothing to say, so its line is
+ * reserved: nothing below it moves when the mark appears or clears.
+ *
+ * The line itself is not a live region (v269 § 3–4). Its polite child exists
+ * before its words change and carries only "updating". The failure is a
+ * sibling `role="alert"` created by `@if`, so each failure is announced once
+ * and anew. A clean refresh clears silently by design (anti-goal 3). Retry
+ * hands focus to the page's own `<h1>`.
  */
 @Component({
   selector: 'sb-as-of-mark',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <p class="as-of" [class.as-of--failed]="failed()" aria-live="polite">
-      @if (mark()) {
-        @if (failed()) {
+    <p class="as-of" [class.as-of--failed]="failed()">
+      <span class="as-of-live" aria-live="polite">
+        @if (mark() && !failed()) {
+          <span class="as-of-text">{{ text() }}</span>
+        }
+      </span>
+      @if (mark() && failed()) {
+        <span class="as-of-alert" role="alert">
           <span class="glyph" aria-hidden="true">{{ glyph }}</span>
-        }
-        <span class="as-of-text">{{ text() }}</span>
-        @if (failed()) {
-          <button type="button" class="retry sb-hit" (click)="loader.retry()">Retry</button>
-        }
+          <span class="as-of-text">{{ text() }}</span>
+          <button type="button" class="retry sb-hit" (click)="retryFromTitle()">Retry</button>
+        </span>
       }
     </p>
   `,
   styleUrl: './as-of-mark.component.scss',
 })
 export class AsOfMark {
-  protected readonly loader = inject(PageLoader);
+  private readonly loader = inject(PageLoader);
   private readonly memory = inject(PageMemoryService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly glyph = FAILED_GLYPH;
   protected readonly mark = this.memory.served;
@@ -55,4 +65,10 @@ export class AsOfMark {
     const current = this.mark();
     return current ? asOfText(current) : '';
   });
+
+  /** Focus moves first: the button is destroyed when the state leaves `failed`. */
+  protected retryFromTitle(): void {
+    focusHeading(this.host.nativeElement.closest('sb-page')?.querySelector<HTMLElement>('h1'));
+    this.loader.retry();
+  }
 }

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 from swingbot import config
@@ -120,7 +121,7 @@ async def weekend_deep_scan() -> str:
         if plan is None:
             continue
         try:
-            current = get_current_price(plan.ticker)
+            current = await asyncio.to_thread(get_current_price, plan.ticker)
             dist = abs(plan.trigger_price - current) / current * 100 if current else 0.0
         except Exception:
             dist = 0.0

@@ -303,6 +303,14 @@ The goal is missed by 2.04 s. `on` stays (identical alerts); § Deferred
 alternative returns to the partner as its own decision. The shadow
 scaffolding is still removed after 10 trading days of `on` (V245-17).
 
+**V245-17 (2026-12-08):** the partner waived that 10-day wait; two trading
+days of `on` had closed (12-04, 12-07). Production `.env` read `on`, with no
+cache build or keying warning and no cache traceback in any `bot.log` file.
+`ANALYSIS_CACHE` stays as the `off`/`on` rollback switch, default `off`.
+With the shadow gone, parity rests on the golden and property tests in the
+`analysis-cache` suite. The close-out panel (quant-engineer, veteran-trader,
+staff-engineer) raised no blocking finding.
+
 Reading the number (not part of the verdict): the window's first scan started
 before the switch took effect and is a `shadow` row; without it the p50 is
 2.76 s. Over the 55 scans of the regular session (14:30-21:00 UTC) alone the
@@ -314,6 +322,11 @@ over the window was 349 s at the median and 445 s at p90, still over the
 300 s interval.
 
 ## Deferred alternative: frozen completed-bar structure
+
+**Closed 2026-12-08 (partner): dropped, not built.** After bot 2.20.6 the
+regular session of 2026-12-07 ran at 0.401 s per ticker, under the 0.7 s
+target ([readback](../../results/2026-12-05-v245-analysis-cost-follow-up.md)).
+The text below stays as the record of what was considered.
 
 The first draft of this spec cached all structure on completed bars once per
 session day. The panel showed that this is a real behaviour change, and a

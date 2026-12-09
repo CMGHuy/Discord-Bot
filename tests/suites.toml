@@ -38,7 +38,7 @@ description = "the v259 intraday-trend gate: SPY 15m context, holds, would-holds
 paths = ["tests/scanning/test_intraday*.py"]
 
 [suites.analysis-cache]
-description = "the v245 exact analysis cache: structure cache, wiring, shadow comparator, telemetry"
+description = "the v245 exact analysis cache: structure cache, wiring, telemetry"
 paths = ["tests/analysis_cache/"]
 
 [suites.planning]

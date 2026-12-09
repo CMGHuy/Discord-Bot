@@ -5,11 +5,16 @@
 **Bump:** bot patch
 **Edge:** none (integrity)
 **Screen:** exempt (integrity)
-**Spec:** [2026-11-23-v245-exact-analysis-cache-design.md](../specs/2026-11-23-v245-exact-analysis-cache-design.md)
+**Spec:** [2026-11-23-v245-exact-analysis-cache-design.md](../../specs/implemented/2026-11-23-v245-exact-analysis-cache-design.md)
 **Brief:** `.superpowers/briefs/2026-11-23-v245-exact-analysis-cache.md` (code context, line numbers as of eec00b44; gitignored)
 **Gates:** V245-6 is a **stop gate** (exit criterion). V245-15 waits **5 trading days** of shadow with zero diffs. V245-17 waits **10 trading days** of `on` with no incident.
 
 ## Handoff
+
+**CLOSED 2026-12-08:** V245-17 done and deployed (bot 2.21.1); the partner
+waived the 10-trading-day wait. First two production scans: `on`, 0 errors,
+no shadow keys, 258 hits / 6 misses on the warm one. The notes below are
+history; nothing is owed.
 
 2026-12-05: V245-1..16 done. Phase C verdict MISSED (p50 2.74 s per ticker,
 regular session alone 3.15 s; target 0.7 s); `ANALYSIS_CACHE=on` stays and the
@@ -22,6 +27,12 @@ d5df917e8 and 2e7ea3167 on branch `2026-11-23-v245-exact-analysis-cache`, held
 unmerged on the partner's call. The tests moved to `tests/analysis_cache/`.
 Owed from 2026-12-18: Step 1 (production gate), then merge (rebase if `main`
 moved, re-run the Step 7 files), Step 10 (deploy, delete the jsonl), `/close-out`.
+
+2026-12-08: the p50 readback owed after bot 2.20.6 is done (regular session
+12-07: 0.401 s; table in
+`docs/superpowers/results/2026-12-05-v245-analysis-cost-follow-up.md`).
+Nothing else is due before 2026-12-18. The partner dropped the spec's
+§ Deferred alternative the same day; it no longer awaits a decision.
 
 ## Goal
 
