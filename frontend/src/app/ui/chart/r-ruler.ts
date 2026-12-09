@@ -62,7 +62,7 @@ function labelLefts(pcts: readonly number[]): number[] {
     @if (geometry(); as g) {
       <div class="track" role="img" [attr.aria-label]="ariaLabel()">
         @for (t of g.ticks; track t.r) { <span class="tick" [style.left.%]="t.pct"></span> }
-        @if (g.dot; as d) { <span class="dot" [class.overflow]="d.overflow !== null" [style.left.%]="d.pct"></span> }
+        @if (g.dot; as d) { <span class="dot" [class.overflow]="d.overflow !== null" [class.at-start]="d.pct <= 0" [class.at-end]="d.pct >= 100" [style.left.%]="d.pct"></span> }
       </div>
       <div class="labels" aria-hidden="true">
         @for (t of g.ticks; track t.r; let i = $index) {

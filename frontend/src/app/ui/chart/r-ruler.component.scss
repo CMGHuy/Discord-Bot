@@ -28,6 +28,10 @@
   transform: translate(-50%, -50%);
 
   &.overflow { background: var(--warn); }
+
+  /* A dot on an end sits inside the track, so it never pokes past the host. */
+  &.at-start { transform: translate(0, -50%); }
+  &.at-end { transform: translate(-100%, -50%); }
 }
 
 .labels {

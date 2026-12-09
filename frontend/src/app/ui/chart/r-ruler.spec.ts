@@ -82,6 +82,15 @@ describe('RRuler', () => {
     expect(anchors(render(3.5).querySelector('.dot-label')!)).toEqual(['high']);
   });
 
+  it('keeps a dot on either end inside the track, so the host never scrolls sideways', () => {
+    const dotAnchors = (el: Element) => ['at-start', 'at-end'].filter((c) => el.querySelector('.dot')!.classList.contains(c));
+    expect(dotAnchors(render(-1))).toEqual(['at-start']);
+    expect(dotAnchors(render(3.5))).toEqual(['at-end']);
+    expect(dotAnchors(render(1.2))).toEqual([]);
+    const css = componentCss('app/ui/chart/r-ruler.ts');
+    expect(css).toMatch(/\.at-end[^{]*\{[^}]*translate\(-100%/);
+  });
+
   const labelLeftsFor = (target1: number, target2: number | null) =>
     [...render(null, { ...LEVELS, target1, target2 }).querySelectorAll<HTMLElement>('.label')]
       .map((l) => Math.round(parseFloat(l.style.left) * 100) / 100);
