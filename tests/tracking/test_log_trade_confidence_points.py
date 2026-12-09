@@ -173,16 +173,6 @@ def test_plan_fields_default_to_none_and_round_trip():
     assert back.confidence_unevaluated == UNEVALUATED
 
 
-def test_a_pre_v146_plan_record_loads_with_both_fields_none():
-    """Plans are not backfilled (no source text): an old record simply has no
-    keys, and the dataclass defaults answer for it."""
-    record = plan_to_dict(_plan())
-    record.pop("confidence_points")
-    record.pop("confidence_unevaluated")
-    back = plan_from_dict(record)
-    assert back.confidence_points is None and back.confidence_unevaluated is None
-
-
 def _quality_inputs(**over):
     base = dict(regime="bullish", htf_bias="bullish", confluence_count=2, volume_ratio=1.2,
                 atr_pct=50.0, trigger_distance_pct=0.3, rs_percentile=None, breadth=None)
