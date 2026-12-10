@@ -7,7 +7,6 @@ from swingbot.core.analytics import override_fidelity as of
 from swingbot.core.analytics import override_io as oio
 from swingbot.core.analytics import override_verdict as ov
 from swingbot.core.analytics import runner_path as rp
-from tests.admin.api_v1_contract import assert_error
 from tests.analytics.test_override_fidelity_replay import LAST_DAY, STOP_BAR, frame, plan
 from tests.backtesting.test_pullback_dryup_witness import pin_code_defaults
 
@@ -64,10 +63,6 @@ def api(admin_app, monkeypatch):
                          (oio, "run_daily_check")):
         monkeypatch.setattr(module, name, _boom)
     return analytics_api
-
-
-def test_requires_auth(client):
-    assert_error(client.get(_URL), "auth", 401)
 
 
 def _assert_header_and_rows(body):

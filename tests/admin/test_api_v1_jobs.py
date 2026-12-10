@@ -26,10 +26,6 @@ def logged_in(client):
     return client
 
 
-def test_jobs_require_auth(client):
-    assert_error(client.get("/api/v1/jobs"), "auth", 401)
-
-
 @pytest.mark.parametrize("url, key", [
     pytest.param("/api/v1/jobs", "jobs", id="list_jobs_is_empty_initially"),
     pytest.param("/api/v1/analytics/tuning/proposals", "proposals", id="list_proposals_empty"),
@@ -148,10 +144,6 @@ def test_job_detail_carries_a_log_tail(logged_in, monkeypatch):
 
 def _write_grid(rows, strategy="RSI Divergence"):
     seed_store("tuning", {"job1.json": {"strategy": strategy, "grid": rows}})
-
-
-def test_job_result_requires_auth(client):
-    assert_error(client.get("/api/v1/jobs/job1/result"), "auth", 401)
 
 
 def test_job_result_is_empty_not_404_while_a_job_is_still_running(logged_in):

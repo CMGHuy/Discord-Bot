@@ -62,10 +62,6 @@ def _seed_week():
         for s in SYMBOLS for i, day in enumerate(SESSIONS)])
 
 
-def test_the_route_requires_auth(client):
-    assert_error(client.get(URL), "auth", 401)
-
-
 @pytest.mark.parametrize("query, message", [
     ("ledger=main", "unknown parameter 'ledger'; allowed: ['from', 'to', 'capture', 'limit', 'before']"),
     ("strategy=RSI", "unknown parameter 'strategy'"),

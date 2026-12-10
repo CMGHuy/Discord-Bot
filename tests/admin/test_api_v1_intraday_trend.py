@@ -6,7 +6,7 @@ import pytest
 from swingbot import config
 from swingbot.admin.api_v1 import iso
 from swingbot.core.db.repositories import intraday_trend as intraday_repo
-from tests.admin.api_v1_contract import NULLABLE_NUMBER, NULLABLE_STR, assert_error, assert_shape
+from tests.admin.api_v1_contract import NULLABLE_NUMBER, NULLABLE_STR, assert_shape
 
 D = date(2026, 12, 1)                                          # a Tuesday, EST (UTC-5)
 NOW = datetime(2026, 12, 1, 19, 40, tzinfo=timezone.utc)       # 14:40 ET, in session
@@ -199,10 +199,6 @@ HOLD_WIRE = {"ticker": str, "direction": str, "strategy": str, "horizon": str,
              "sector": NULLABLE_STR, "mode": str, "reason": str, "first_held_at": str,
              "last_held_at": str, "first_entry": (int, float), "first_stop": (int, float),
              "released_at": NULLABLE_STR, "released_entry": NULLABLE_NUMBER}
-
-
-def test_the_endpoint_requires_auth(client):
-    assert_error(client.get(URL), "auth", 401)
 
 
 def test_the_endpoint_shape(client, auth, shadow, monkeypatch):

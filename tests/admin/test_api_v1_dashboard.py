@@ -104,10 +104,6 @@ def logged_in(client):
     return client
 
 
-def test_requires_auth(client):
-    assert_error(client.get("/api/v1/dashboard"), "auth", 401)
-
-
 def test_returns_exactly_the_nine_metrics(seed, logged_in):
     seed()
     assert_shape(logged_in.get("/api/v1/dashboard").get_json(), DASHBOARD)

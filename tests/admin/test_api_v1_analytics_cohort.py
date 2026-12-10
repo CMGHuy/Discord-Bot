@@ -2,7 +2,6 @@
 import pytest
 
 from swingbot.core.planning.plan_engine import PlanStatus, plan_to_dict, record_transition
-from tests.admin.api_v1_contract import assert_error
 from tests.admin.test_api_v1_trades import _trade
 from tests.planning.test_plan_engine_model import _plan
 from tests.store_seed import seed_store
@@ -29,10 +28,6 @@ def _book():
     regular_win["horizon_key"] = "4w"
     seed_store("plans", [plan_to_dict(p) for p in (filled, missed, regular)])
     seed_store("trades", [win, regular_win])
-
-
-def test_requires_auth(client):
-    assert_error(client.get("/api/v1/analytics/cohort?origin=next_session"), "auth", 401)
 
 
 def test_reports_the_cohort_alone(logged_in):

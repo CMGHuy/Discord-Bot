@@ -12,7 +12,6 @@ import json
 
 import pytest
 
-from tests.admin.api_v1_contract import assert_error
 from tests.admin.test_api_v1_trades import _trade
 from tests.store_seed import seed_store
 
@@ -30,10 +29,6 @@ def seed(admin_app, tmp_path):
 def logged_in(client):
     client.post("/api/v1/session", json=_LOGIN)
     return client
-
-
-def test_requires_auth(client):
-    assert_error(client.get("/api/v1/trades/export.csv"), "auth", 401)
 
 
 def test_is_a_csv_attachment(seed, logged_in):

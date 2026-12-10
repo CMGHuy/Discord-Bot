@@ -72,10 +72,6 @@ def book(monkeypatch):
     return _serve
 
 
-def test_requires_auth(client):
-    assert_error(client.get(_URL), "auth", 401)
-
-
 def test_any_query_parameter_is_rejected(logged_in, book):
     book(_book())
     assert_error(logged_in.get(_URL + "?strategy=RSI"), "invalid", 400)

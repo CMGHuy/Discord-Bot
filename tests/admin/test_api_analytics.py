@@ -225,10 +225,6 @@ def test_benchmark_block_is_present_even_when_yfinance_is_unavailable(seed, logg
     assert_shape(_perf(logged_in)["benchmark"], {"spy_cum": dict}, where="benchmark")
 
 
-def test_range_requires_auth_like_every_other_analytics_route(client):
-    assert client.get("/api/v1/analytics/performance?from=2024-01-01").status_code == 401
-
-
 # --- R9-01: GET /analytics/equity-curve --------------------------------
 
 def _closed_r(trade_id, *, closed_at, r, strategy="RSI", horizon="1m"):
@@ -336,10 +332,6 @@ def test_the_strategy_filter_narrows_the_curve(seed, logged_in):
     ])
     body = _curve(logged_in, "?strategy=RSI")
     assert body["points_n"] == 1
-
-
-def test_equity_curve_requires_auth_like_every_other_analytics_route(client):
-    assert client.get("/api/v1/analytics/equity-curve").status_code == 401
 
 
 def test_equity_curve_range_narrows_like_performance_does(seed, logged_in):
@@ -477,10 +469,6 @@ def test_an_unknown_dimension_is_a_bad_request(seed, logged_in):
 def test_a_dimension_with_no_trades_returns_no_rows_not_a_row_of_zeroes(seed, logged_in):
     seed(trades=[])
     assert _by_dim(logged_in, "strategy")["rows"] == []
-
-
-def test_by_dimension_requires_auth_like_every_other_analytics_route(client):
-    assert client.get("/api/v1/analytics/by-dimension?dim=strategy").status_code == 401
 
 
 def test_by_dimension_unknown_parameter_is_rejected(logged_in):

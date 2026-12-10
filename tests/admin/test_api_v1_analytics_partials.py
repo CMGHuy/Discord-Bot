@@ -33,10 +33,6 @@ def _manual_trade():
     return trade
 
 
-def test_requires_auth(client):
-    assert_error(client.get(_URL), "auth", 401)
-
-
 def test_shape_and_echo(seed, logged_in):
     seed(plans=_book(), trades=[_manual_trade()])
     body = logged_in.get(_URL).get_json()

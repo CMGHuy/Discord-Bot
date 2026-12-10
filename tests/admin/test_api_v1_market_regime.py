@@ -9,7 +9,7 @@ from swingbot.core.db.repositories import market_regime as regime_repo
 from swingbot.core.market import bear_regime as br
 from swingbot.core.presentation import regime_text
 from swingbot.core.scanning import regime_calendar
-from tests.admin.api_v1_contract import NULLABLE_NUMBER, NULLABLE_STR, assert_error, assert_shape
+from tests.admin.api_v1_contract import NULLABLE_NUMBER, NULLABLE_STR, assert_shape
 
 URL = "/api/v1/market/regime"
 NOW = datetime(2026, 11, 18, 21, 5, tzinfo=timezone.utc)     # after the 11-18 close: D = 11-19
@@ -147,10 +147,6 @@ def test_an_unreadable_store_or_calendar_sends_nothing_stale(shadow, monkeypatch
             raise ValueError("no NYSE session after 2030-12-31 in the frozen calendar")
         monkeypatch.setattr(regime_calendar, "session_pair", past_the_calendar)
     assert _payload(repo) == {"mode": "shadow", "today": None, "history": [], "episode": None}
-
-
-def test_the_endpoint_requires_auth(client):
-    assert_error(client.get(URL), "auth", 401)
 
 
 def test_the_endpoint_shape(client, auth, shadow, monkeypatch):

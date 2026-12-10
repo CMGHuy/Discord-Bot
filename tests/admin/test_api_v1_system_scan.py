@@ -57,10 +57,6 @@ def _bot_runstate():
 
 # --- scan status --------------------------------------------------------
 
-def test_scan_requires_auth(client):
-    assert_error(client.get("/api/v1/system/scan"), "auth", 401)
-
-
 def test_scan_status_shape(logged_in, scan_files):
     assert_shape(logged_in.get("/api/v1/system/scan").get_json(), {
         "pending": bool, "triggered_at": NULLABLE_STR,
@@ -128,10 +124,6 @@ def test_scan_commands_require_auth(client, scan_files):
 
 
 # --- logs ---------------------------------------------------------------
-
-def test_logs_require_auth(client):
-    assert_error(client.get("/api/v1/system/logs"), "auth", 401)
-
 
 def test_get_logs_shape(logged_in, log_files):
     log_files["bot"].write_text("line one\nline two\n", encoding="utf-8")

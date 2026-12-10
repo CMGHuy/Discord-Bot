@@ -46,10 +46,6 @@ CALL = ("provider.call", {"provider": "alpaca", "kind": "bars", "symbols": 3,
 DAYS = ("2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-30", "2026-12-01")
 
 
-def test_requires_auth(client):
-    assert_error(client.get(URL), "auth", 401)
-
-
 def test_a_viewer_is_refused(viewer_client):
     client, _row = viewer_client
     assert client.get(URL).status_code == 403

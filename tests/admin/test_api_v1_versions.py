@@ -23,10 +23,6 @@ def logged_in(client):
     return client
 
 
-def test_requires_auth(client):
-    assert client.get("/api/v1/versions").status_code == 401
-
-
 def test_live_versions_come_from_version_json(logged_in):
     """`live` is read per-request, so the page can never disagree with the
     sidebar — which reads the same helper."""

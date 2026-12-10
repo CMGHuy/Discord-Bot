@@ -99,10 +99,6 @@ def _page_all(client, **query):
         before = body["candles"][0]["t"]
 
 
-def test_requires_auth(client):
-    assert_error(client.get(URL), "auth", 401)
-
-
 def test_an_empty_table_returns_the_defaults_and_no_candles(logged_in, account):
     body = logged_in.get(URL).get_json()
     assert_shape(body, BODY)

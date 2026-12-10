@@ -12,6 +12,7 @@ app flashes a dashboard and then bounces to login (spec v13 Decision 7).
 """
 import pytest
 
+from tests._contracts.v1_auth_door_contract import V1AuthDoorContract
 from tests.admin.api_v1_contract import assert_error, assert_shape
 
 from swingbot.admin import api_v1 as v1  # noqa: F401  (reload-safe import idiom)
@@ -19,6 +20,45 @@ from swingbot.admin import api_v1 as v1  # noqa: F401  (reload-safe import idiom
 _LOGIN = {"username": "admin", "password": "admin"}
 _SESSION_SHAPE = {"authenticated": bool, "username": (str, type(None)),
                   "role": (str, type(None))}
+
+# --- every anonymous v1 call is refused (v268 CONTRACT) ------------------
+# Exactly the routes the merged members called; not a registry of the API.
+ROUTES = (
+    ("GET", "/api/v1/analytics/by-dimension?dims=strategy"),
+    ("GET", "/api/v1/analytics/by-dimension?dim=strategy"),
+    ("GET", "/api/v1/analytics/cohort?origin=next_session"),
+    ("GET", "/api/v1/analytics/equity-curve"),
+    ("GET", "/api/v1/analytics/performance?from=2024-01-01"),
+    ("GET", "/api/v1/analytics/benchmark"),
+    ("GET", "/api/v1/analytics/override-fidelity"),
+    ("GET", "/api/v1/analytics/partials"),
+    ("GET", "/api/v1/analytics/variance-band"),
+    ("GET", "/api/v1/calendar/pnl?month=2026-08"),
+    ("GET", "/api/v1/calendar/pnl/day?date=2026-08-03"),
+    ("GET", "/api/v1/calendar/pnl/day/sparklines?date=2026-08-03"),
+    ("GET", "/api/v1/dashboard"),
+    ("GET", "/api/v1/equity/candles"),
+    ("GET", "/api/v1/health"),
+    ("GET", "/api/v1/jobs"),
+    ("GET", "/api/v1/jobs/job1/result"),
+    ("GET", "/api/v1/market/intraday"),
+    ("GET", "/api/v1/market/regime"),
+    ("GET", "/api/v1/system/events/summary"),
+    ("GET", "/api/v1/system/health"),
+    ("GET", "/api/v1/system/logs"),
+    ("GET", "/api/v1/system/scan"),
+    ("GET", "/api/v1/system/settings"),
+    ("GET", "/api/v1/trades"),
+    ("GET", "/api/v1/trades/export.csv"),
+    ("GET", "/api/v1/versions"),
+    ("GET", "/api/v1/watchlist/tickers"),
+)
+
+
+class TestV1AuthDoorContract(V1AuthDoorContract):
+    @pytest.fixture(params=ROUTES, ids=[f"{m} {p}" for m, p in ROUTES])
+    def route(self, request):
+        return request.param
 
 
 # --- GET /api/v1/session -------------------------------------------------
@@ -106,10 +146,6 @@ def test_an_admin_login_stores_the_role(client):
 
 
 # --- GET /api/v1/health --------------------------------------------------
-
-def test_health_requires_auth_and_returns_json_401(client):
-    assert_error(client.get("/api/v1/health"), "auth", 401)
-
 
 def test_health_ok_with_basic_auth(client, auth):
     r = client.get("/api/v1/health", headers=auth)

@@ -51,10 +51,6 @@ def logged_in(client):
     return client
 
 
-def test_requires_auth(client):
-    assert_error(client.get("/api/v1/calendar/pnl?month=2026-08"), "auth", 401)
-
-
 def test_works_on_an_empty_store(seed, logged_in):
     """A fresh install has no trades and no journal. The page must render."""
     seed()
@@ -162,11 +158,6 @@ def _entry(trade_id, *, r=2.0, tags=("clean-exit",)):
         "opened_at": "2026-08-01T14:00:00+00:00",
         "closed_at": "2026-08-03T20:00:00+00:00",
     }
-
-
-def test_day_requires_auth(client):
-    assert_error(client.get("/api/v1/calendar/pnl/day?date=2026-08-03"),
-                 "auth", 401)
 
 
 def test_day_lists_every_trade_closed_that_day(seed, logged_in):
@@ -446,10 +437,6 @@ def bars(monkeypatch):
     monkeypatch.setattr(data_store, "load_from_disk", _never)
     monkeypatch.setattr(data_store, "fetch_interval_data", _never)
     return calls
-
-
-def test_sparklines_require_auth(client):
-    assert_error(client.get(f"{_SPARK}?date=2026-08-03"), "auth", 401)
 
 
 def test_sparklines_response_shape(seed, logged_in, bars):

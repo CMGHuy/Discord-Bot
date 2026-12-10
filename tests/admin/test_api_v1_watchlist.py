@@ -65,10 +65,6 @@ def clean_earnings_cache():
     events._earnings_datetime_cache.clear()
 
 
-def test_requires_auth(client):
-    assert_error(client.get("/api/v1/watchlist/tickers"), "auth", 401)
-
-
 def test_list_is_empty_initially(watchlist, logged_in):
     assert logged_in.get("/api/v1/watchlist/tickers").get_json() == {"tickers": []}
 

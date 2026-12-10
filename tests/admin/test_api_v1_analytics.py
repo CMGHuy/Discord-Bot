@@ -514,10 +514,6 @@ def test_dims_rejects_unknown_empty_or_mixed(logged_in, query):
     assert_error(logged_in.get(f"/api/v1/analytics/by-dimension?{query}"), "invalid", 400)
 
 
-def test_dims_requires_auth(client):
-    assert_error(client.get("/api/v1/analytics/by-dimension?dims=strategy"), "auth", 401)
-
-
 def test_dims_still_rejects_an_unknown_parameter(logged_in):
     assert_error(logged_in.get("/api/v1/analytics/by-dimension?dims=strategy&bogus=1"), "invalid", 400)
 

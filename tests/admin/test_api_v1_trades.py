@@ -219,10 +219,6 @@ def logged_in(client):
 
 # --- auth ----------------------------------------------------------------
 
-def test_requires_auth(client):
-    assert_error(client.get("/api/v1/trades"), "auth", 401)
-
-
 # --- the join ------------------------------------------------------------
 
 def test_empty_stores_give_an_empty_collection(seed, logged_in):

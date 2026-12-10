@@ -10,7 +10,7 @@ import logging
 import pytest
 
 from tests.admin.api_v1_contract import (NULLABLE_NUMBER, NULLABLE_STR, NUMBER,
-                                         assert_error, assert_shape)
+                                         assert_shape)
 
 _LOGIN = {"username": "admin", "password": "admin"}
 _PROVIDER_ROW = {
@@ -75,10 +75,6 @@ def _health(client):
 def _beat(**fields):
     from swingbot.core.db.repositories.heartbeat import heartbeat_repo
     heartbeat_repo().beat(fields)
-
-
-def test_requires_auth(client):
-    assert_error(client.get("/api/v1/system/health"), "auth", 401)
 
 
 def test_nothing_recorded_yet_is_empty_not_an_error(logged_in, telemetry_rows):

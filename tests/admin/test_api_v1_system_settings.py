@@ -66,10 +66,6 @@ def _fields(body):
 
 # --- schema -------------------------------------------------------------
 
-def test_requires_auth(client):
-    assert_error(client.get("/api/v1/system/settings"), "auth", 401)
-
-
 def test_document_shape(logged_in, env_file):
     body = logged_in.get("/api/v1/system/settings").get_json()
     assert_shape(body, {"sections": list, "audit": list, "restart_available": bool})
