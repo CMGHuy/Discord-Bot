@@ -18,9 +18,12 @@ import asyncio
 import logging
 
 from swingbot import config
-from swingbot.core.marketdata import md_loop
+from swingbot.core.marketdata import md_loop, spot_metals
 from swingbot.core.marketdata.async_mode import effective_mode
-from swingbot.core.marketdata.providers import alpaca_async
+from swingbot.core.marketdata.data import (
+    get_current_price_batch, get_daily_data_batch, price_batch_quote_times, price_batch_sources)
+from swingbot.core.marketdata.providers import alpaca_async, router
+from swingbot.core.marketdata.shared import counters
 from swingbot.core.marketdata.shared.kinds import PROVIDER_ALPACA, Asker
 
 log = logging.getLogger(__name__)
@@ -111,3 +114,61 @@ def ask_bars(batches: list[list[str]], period: str, *, asker: Asker = Asker.SCAN
     if got is None:
         return [None] * len(jobs)
     return _batch_results(list(got))
+
+
+def _yf_quote_worker(tickers: list) -> tuple:
+    """Spawned-process body: yfinance quotes plus this child's D9 counter rows."""
+    from swingbot.core.marketdata import data
+    return data._yf_quote_details(list(tickers)), counters.snapshot_and_clear()
+
+
+def _yf_daily_worker(tickers: list, period: str) -> tuple:
+    """Spawned-process body: yfinance daily frames plus this child's counter rows."""
+    from swingbot.core.marketdata import data
+    return data._yf_daily_batch(list(tickers), period), counters.snapshot_and_clear()
+
+
+def _bounded(worker, args: tuple, timeout_key: str, default: int, label: str):
+    """worker(*args) in a spawned process (fetch._run_bounded); its counter
+    rows merged here. None on failure or timeout."""
+    from swingbot.core.scanning import fetch
+    got = fetch._run_bounded(worker, args, int(getattr(config, timeout_key, default)), label=label)
+    if got is None:
+        return None
+    result, rows = got
+    counters.merge(rows)
+    return result
+
+
+def bounded_yf_quotes(tickers: list[str]) -> dict:
+    """The router's quote `yf_fetch` on the async path: a spawned process."""
+    tickers = list(tickers)
+    return _bounded(_yf_quote_worker, (tickers,), "LIVE_PRICE_TIMEOUT_SECONDS", 60,
+                    f"yfinance quotes for {len(tickers)} ticker(s)") or {}
+
+
+def bounded_yf_daily(tickers: list[str], period: str) -> dict:
+    """The router's daily `yf_fetch` on the async path: a spawned process."""
+    tickers = list(tickers)
+    return _bounded(_yf_daily_worker, (tickers, period), "COLD_FETCH_TIMEOUT_SECONDS", 180,
+                    f"yfinance daily bars for {len(tickers)} ticker(s)") or {}
+
+
+def live_prices(tickers: list[str]) -> tuple[dict, dict, dict]:
+    """(prices, source labels, quote times) for the non-spot `tickers`, on the
+    async path. Labels as the sync worker builds them (V260-8): the layer's
+    label, else the router's record, else "none". Times are each served
+    quote's own time (None: unknown age)."""
+    _, plain = spot_metals.split_spot(list(tickers))
+    if not plain:
+        return {}, {}, {}
+    prices = get_current_price_batch(plain, ask=ask_quotes, yf_fetch=bounded_yf_quotes)
+    labels, stamped = price_batch_sources(), price_batch_quote_times()
+    sources = {t: labels.get(t) or router.last_source(t) or "none" for t in prices}
+    return prices, sources, {t: stamped.get(t) for t in prices}
+
+
+def daily_frames(tickers: list[str], period: str) -> dict:
+    """get_daily_data_batch on the async path: Alpaca on md_loop, yfinance for
+    the rest in a spawned process."""
+    return get_daily_data_batch(list(tickers), period, ask_bars=ask_bars, yf_fetch=bounded_yf_daily)

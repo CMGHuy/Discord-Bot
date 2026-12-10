@@ -75,7 +75,8 @@ class _InlineMdLoop:
 def inline_md_loop(monkeypatch):
     """v262: md_loop.run/submit run the coroutine in the test's own thread
     (asyncio.run), never on a loop thread; the budget gate always allows and
-    the slot is a no-op. `run` keeps md_loop's contract: fn raising gives None."""
+    the slot is a no-op; fetch_async's bounded yfinance calls run their worker body
+    directly, never in a spawned process. `run` keeps md_loop's contract: fn raising gives None."""
     from swingbot.core.marketdata import md_loop
     from swingbot.core.scanning import fetch_async
     state = _InlineMdLoop()
@@ -107,6 +108,10 @@ def inline_md_loop(monkeypatch):
     monkeypatch.setattr(md_loop, "gate_for", gate_for)
     monkeypatch.setattr(md_loop, "slot", contextlib.nullcontext)
     monkeypatch.setattr(md_loop, "generation", lambda: state.generation)
+    monkeypatch.setattr(fetch_async, "bounded_yf_quotes",
+                        lambda tickers: fetch_async._yf_quote_worker(tickers)[0])
+    monkeypatch.setattr(fetch_async, "bounded_yf_daily",
+                        lambda tickers, period: fetch_async._yf_daily_worker(tickers, period)[0])
     fetch_async.reset_clients()
     yield state
     fetch_async.reset_clients()
