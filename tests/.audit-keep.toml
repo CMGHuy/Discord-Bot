@@ -846,5 +846,6 @@
 "tests/infra/test_event_discord_handler.py::test_the_global_follow_up_and_other_warnings_are_not_counted" = "subsumed: different input than the survivor"
 "tests/infra/test_posted_log.py::test_a_broken_embed_or_destination_never_raises" = "subsumed: survivor never drives log_posted with an exploding destination"
 "tests/infra/test_state_db.py::test_second_consecutive_sighting_fires" = "subsumed: survivor does not assert the first sighting returns False on a fresh store"
+"tests/rollback/test_rollback_code_shape.py::test_the_release_steps_run_in_the_spec_order" = "dup: different guard than the survivor (run_release vs run_rollback order)"
 
 [renamed]
