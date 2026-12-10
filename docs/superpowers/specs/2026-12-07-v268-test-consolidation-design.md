@@ -519,6 +519,10 @@ This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40
 | V268-38b | history-store | DUP/SUBSUMED | 0 | 420 → 420 | 0 | 1 id (no-exception pass path against a different outcome) | 3f8411947 |
 | V268-38b | storage | fixtures | 1 | unchanged | 2 groups moved | 0 | cf4fc84ce |
 | V268-38b | history-store | fixtures | 0 | unchanged | 0 | 0 (no candidates) | - |
+| V268-36 | discord | PARAM | 1 | 1033 → 1021 | 10 groups / 21 functions | 8 ids (param: class setup differs, 4; identical bodies a V268-36b DUP, 2; 7 argnames, 2) | 7b2a19df0 |
+| V268-36 | discord | CONTRACT | 0 | 1021 → 1021 | 0 | 0 (no candidates) | - |
+
+V268-36 invariant-like keeps: none
 
 V268-38b mutate verdicts: 4 PASS, 0 FAIL, 0 UNPROVABLE (the 10 kept pairs were refused on the pair-reading rules, no mutate run)
 
