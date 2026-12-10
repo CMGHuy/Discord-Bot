@@ -29,22 +29,17 @@ def test_at_trigger_is_zero_r_and_full_approach_bar():
     assert view.bar.pos == pytest.approx(100.0)
 
 
-def test_one_r_below_trigger_empties_bar():
-    view = plan_view(FakePlan(), price=90.0)
-    assert view.distance_to_trigger_r == pytest.approx(1.0)
-    assert view.bar.pos == pytest.approx(0.0)
-
-
-def test_half_r_away_fills_bar_halfway():
-    view = plan_view(FakePlan(), price=95.0)
-    assert view.distance_to_trigger_r == pytest.approx(0.5)
-    assert view.bar.pos == pytest.approx(50.0)
-
-
-def test_past_trigger_clamps_bar_not_distance():
-    view = plan_view(FakePlan(), price=105.0)
-    assert view.distance_to_trigger_r == pytest.approx(-0.5)
-    assert view.bar.pos == pytest.approx(100.0)
+@pytest.mark.parametrize(("price", "distance_r", "bar_pos"), [
+    pytest.param(90.0, 1.0, 0.0, id="one_r_below_trigger_empties_bar"),
+    pytest.param(95.0, 0.5, 50.0, id="half_r_away_fills_bar_halfway"),
+    pytest.param(105.0, -0.5, 100.0, id="past_trigger_clamps_bar_not_distance"),
+])
+def test_the_bar_follows_the_distance_to_trigger(price, distance_r, bar_pos):
+    """Merged (v268) from test_one_r_below_trigger_empties_bar,
+    test_half_r_away_fills_bar_halfway and test_past_trigger_clamps_bar_not_distance."""
+    view = plan_view(FakePlan(), price=price)
+    assert view.distance_to_trigger_r == pytest.approx(distance_r)
+    assert view.bar.pos == pytest.approx(bar_pos)
 
 
 def test_bearish_distance_is_signed_the_same_way():

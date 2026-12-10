@@ -1,4 +1,5 @@
 import discord
+import pytest
 
 from swingbot.core.presentation import tokens as t
 
@@ -33,14 +34,16 @@ def test_blocked_accent_is_the_neutral_grey():
     assert t.ACCENT_BLOCKED == 0x9EA2AD
 
 
-def test_direction_glyph_is_shape_never_colour():
-    assert t.direction_glyph("bullish") == "▲"
-    assert t.direction_glyph("bearish") == "▼"
-
-
-def test_direction_glyph_of_something_unknown_is_an_em_dash():
-    assert t.direction_glyph("") == "—"
-    assert t.direction_glyph("sideways") == "—"
+@pytest.mark.parametrize(("direction", "glyph"), [
+    pytest.param("bullish", "▲", id="shape_never_colour-bullish"),
+    pytest.param("bearish", "▼", id="shape_never_colour-bearish"),
+    pytest.param("", "—", id="of_something_unknown-empty"),
+    pytest.param("sideways", "—", id="of_something_unknown-sideways"),
+])
+def test_direction_glyph(direction, glyph):
+    """Merged (v268) from test_direction_glyph_is_shape_never_colour and
+    test_direction_glyph_of_something_unknown_is_an_em_dash."""
+    assert t.direction_glyph(direction) == glyph
 
 
 def test_confidence_label_is_level_and_score():
@@ -48,12 +51,14 @@ def test_confidence_label_is_level_and_score():
     assert t.confidence_label(1, 0) == "Lv1 · 0"
 
 
-def test_confidence_label_without_a_score_shows_the_level_alone():
-    assert t.confidence_label(5, None) == "Lv5"
-
-
-def test_confidence_label_without_a_level_is_an_em_dash():
-    assert t.confidence_label(None, 91) == "—"
+@pytest.mark.parametrize(("level", "score", "label"), [
+    pytest.param(5, None, "Lv5", id="without_a_score_shows_the_level_alone"),
+    pytest.param(None, 91, "—", id="without_a_level_is_an_em_dash"),
+])
+def test_confidence_label_with_a_missing_part(level, score, label):
+    """Merged (v268) from test_confidence_label_without_a_score_shows_the_level_alone and
+    test_confidence_label_without_a_level_is_an_em_dash."""
+    assert t.confidence_label(level, score) == label
 
 
 def test_follow_meter_is_a_five_block_bar_plus_the_number():

@@ -115,15 +115,15 @@ def test_earnings_recorded_applies_with_no_note():
 
 # --- calendar_rows -------------------------------------------------------
 
-def test_a_window_spanning_one_monthly_opex():
-    assert calendar_rows(D("2026-10-01"), D("2026-10-31")) == [
-        {"date": "2026-10-16", "kind": "opex_monthly", "label": "Monthly OPEX"}]
-
-
-def test_a_holiday_shifted_thursday():
+@pytest.mark.parametrize(("start", "end", "opex_date"), [
+    pytest.param("2026-10-01", "2026-10-31", "2026-10-16", id="window_spanning_one_monthly_opex"),
     # 19 Apr 2030 is Good Friday and the third Friday: the expiration moves to Thursday.
-    assert calendar_rows(D("2030-04-01"), D("2030-04-30")) == [
-        {"date": "2030-04-18", "kind": "opex_monthly", "label": "Monthly OPEX"}]
+    pytest.param("2030-04-01", "2030-04-30", "2030-04-18", id="holiday_shifted_thursday"),
+])
+def test_calendar_rows_one_monthly_opex(start, end, opex_date):
+    """Merged (v268) from test_a_window_spanning_one_monthly_opex and test_a_holiday_shifted_thursday."""
+    assert calendar_rows(D(start), D(end)) == [
+        {"date": opex_date, "kind": "opex_monthly", "label": "Monthly OPEX"}]
 
 
 def test_window_edges_are_inclusive_and_span_months():

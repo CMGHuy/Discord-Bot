@@ -761,5 +761,13 @@
 "tests/tracking/test_tradelog_conn.py::test_apply_realized_pnl_on_a_connection_rolls_back_with_it" = "subsumed: different function than survivor (account.apply_realized_pnl against close_plan_trade)"
 "tests/tracking/test_tradelog_conn.py::test_run_after_commit_of_nothing_is_a_no_op" = "subsumed: survivor asserts no outcome on run_after_commit; narrow test gives the precise failure"
 "tests/history_store/test_guards.py::test_disk_guard_passes_with_room" = "subsumed: no-exception check on the pass path; survivor asserts the directory asked, a different outcome"
+"tests/commands/test_gate_resolver_loop.py::test_a_restart_on_the_same_day_does_not_fire_again" = "param: class setup differs"
+"tests/commands/test_gate_resolver_loop.py::test_never_fires_on_a_weekend" = "param: class setup differs"
+"tests/commands/test_override_verdict_loop.py::test_a_restart_on_the_same_day_does_not_fire_again" = "param: class setup differs"
+"tests/commands/test_override_verdict_loop.py::test_never_fires_on_a_weekend" = "param: class setup differs"
+"tests/presentation/test_feed_guards.py::test_instructions_py_writes_no_glyph_literal" = "param: identical bodies, no differing literal; a V268-36b DUP, not a parametrise"
+"tests/presentation/test_gap_reclaim_instructions.py::test_instructions_py_still_writes_no_glyph_literal" = "param: identical bodies, no differing literal; a V268-36b DUP, not a parametrise"
+"tests/presentation/test_instructions.py::test_a_resent_break_even_is_effective_now" = "param: 7 argnames; merged test unreadable"
+"tests/presentation/test_instructions.py::test_a_trail_move" = "param: 7 argnames; merged test unreadable"
 
 [renamed]

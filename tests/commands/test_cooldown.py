@@ -42,9 +42,17 @@ def _warnings(caplog):
             if r.levelno == logging.WARNING and r.name == cooldown.log.name]
 
 
-def test_same_key_posted_inside_the_window_is_suppressed():
-    cooldown.record(_plan(), "posted", now=T0 - dt.timedelta(hours=1))
-    assert cooldown.suppressed(_plan(), now=T0) is True
+@pytest.mark.parametrize(("kind", "hours_ago", "expected"), [
+    pytest.param("posted", 1, True, id="same_key_posted_inside_the_window_is_suppressed"),
+    pytest.param("posted", 25, False, id="a_post_outside_the_window_does_not_suppress"),
+    pytest.param("suppressed", 1, False, id="a_held_alert_does_not_open_or_extend_a_window"),
+])
+def test_the_window_suppresses_only_a_recent_post(kind, hours_ago, expected):
+    """Merged (v268) from test_same_key_posted_inside_the_window_is_suppressed,
+    test_a_post_outside_the_window_does_not_suppress and
+    test_a_held_alert_does_not_open_or_extend_a_window."""
+    cooldown.record(_plan(), kind, now=T0 - dt.timedelta(hours=hours_ago))
+    assert cooldown.suppressed(_plan(), now=T0) is expected
 
 
 @pytest.mark.parametrize("other", [
@@ -55,16 +63,6 @@ def test_same_key_posted_inside_the_window_is_suppressed():
 def test_a_different_key_is_never_suppressed(other):
     cooldown.record(_plan(), "posted", now=T0 - dt.timedelta(hours=1))
     assert cooldown.suppressed(other, now=T0) is False
-
-
-def test_a_post_outside_the_window_does_not_suppress():
-    cooldown.record(_plan(), "posted", now=T0 - dt.timedelta(hours=25))
-    assert cooldown.suppressed(_plan(), now=T0) is False
-
-
-def test_a_held_alert_does_not_open_or_extend_a_window():
-    cooldown.record(_plan(), "suppressed", now=T0 - dt.timedelta(hours=1))
-    assert cooldown.suppressed(_plan(), now=T0) is False
 
 
 def test_zero_hours_turns_the_check_off_without_a_read(monkeypatch):

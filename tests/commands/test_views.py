@@ -54,12 +54,6 @@ def _fake_interaction(user_id: int) -> MagicMock:
     return interaction
 
 
-def test_info_has_no_direct_colour():
-    tree = ast.parse(pathlib.Path("swingbot/commands/info.py").read_text(encoding="utf-8"))
-    assert not [node.lineno for node in ast.walk(tree)
-                if isinstance(node, ast.Attribute) and node.attr in ("Color", "Colour")]
-
-
 def _fake_plan(**overrides) -> types.SimpleNamespace:
     defaults = dict(
         ticker="AAPL",

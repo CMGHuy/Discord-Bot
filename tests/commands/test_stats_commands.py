@@ -254,12 +254,13 @@ def test_since_ytd_is_jan_1():
     assert _since("ytd", TODAY) == dt.date(2026, 1, 1)
 
 
-def test_since_all_is_none():
-    assert _since("all", TODAY) is None
-
-
-def test_since_unknown_period_defaults_to_none():
-    assert _since("bogus", TODAY) is None
+@pytest.mark.parametrize("period", [
+    pytest.param("all", id="all_is_none"),
+    pytest.param("bogus", id="unknown_period_defaults_to_none"),
+])
+def test_since_has_no_start_date(period):
+    """Merged (v268) from test_since_all_is_none and test_since_unknown_period_defaults_to_none."""
+    assert _since(period, TODAY) is None
 
 
 from swingbot.commands.stats import lessons_lines

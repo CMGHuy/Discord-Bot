@@ -26,19 +26,19 @@ def test_a_job_has_not_fired_initially(any_stage):
     assert loops._scheduled_job_already_fired("recap", TODAY) is False
 
 
-def test_marking_then_checking(any_stage):
+@pytest.mark.parametrize(("checked_job", "expected"), [
+    pytest.param("recap", True, id="marking_then_checking"),
+    pytest.param("weekend_scan", False, id="jobs_are_independent"),
+])
+def test_marking_then_checking(any_stage, checked_job, expected):
+    """Merged (v268) from test_marking_then_checking and test_jobs_are_independent."""
     loops._mark_scheduled_job_fired("recap", TODAY)
-    assert loops._scheduled_job_already_fired("recap", TODAY) is True
+    assert loops._scheduled_job_already_fired(checked_job, TODAY) is expected
 
 
 def test_a_new_day_resets_it(any_stage):
     loops._mark_scheduled_job_fired("recap", TODAY)
     assert loops._scheduled_job_already_fired("recap", TOMORROW) is False
-
-
-def test_jobs_are_independent(any_stage):
-    loops._mark_scheduled_job_fired("recap", TODAY)
-    assert loops._scheduled_job_already_fired("weekend_scan", TODAY) is False
 
 
 def test_marking_twice_is_idempotent(any_stage):

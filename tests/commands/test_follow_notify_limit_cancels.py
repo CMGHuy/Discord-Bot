@@ -72,16 +72,17 @@ def test_the_new_codes():
     assert se.code_for("cancelled_gap_through_stop") == se.GAP_THROUGH_STOP
 
 
-def test_the_limit_cancel_message():
-    assert se.in_session_message(_limit(), "cancelled_limit", _DETAIL["cancelled_limit"]) == (
-        "Ran to 101.20, past the 101.00 cancel level, before the 100.00 limit filled")
-
-
-def test_the_gap_through_stop_message():
-    assert se.in_session_message(
-        _limit(), "cancelled_gap_through_stop", _DETAIL["cancelled_gap_through_stop"]) == (
-        "Touched the 100.00 limit at 98.40, already at or through the 98.50 stop; "
-        "nothing opened")
+@pytest.mark.parametrize(("event", "message"), [
+    pytest.param("cancelled_limit",
+                 "Ran to 101.20, past the 101.00 cancel level, before the 100.00 limit filled",
+                 id="limit_cancel"),
+    pytest.param("cancelled_gap_through_stop",
+                 "Touched the 100.00 limit at 98.40, already at or through the 98.50 stop; "
+                 "nothing opened", id="gap_through_stop"),
+])
+def test_the_cancel_message(event, message):
+    """Merged (v268) from test_the_limit_cancel_message and test_the_gap_through_stop_message."""
+    assert se.in_session_message(_limit(), event, _DETAIL[event]) == message
 
 
 def test_other_transitions_still_have_no_message():
