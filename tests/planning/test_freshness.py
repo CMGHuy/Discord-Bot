@@ -137,6 +137,12 @@ def test_label_follows_each_zone_across_the_dst_gap():
         == "as of 10:00 ET (16:00 Berlin) · 3 min old"
 
 
+def test_label_inside_the_us_eu_dst_offset_gap():
+    # 28 Oct 2026: Berlin is already on CET (UTC+1), New York still on EDT (UTC-4): 5 h apart.
+    assert _label(quote_at="2026-10-28T15:00:00+00:00", issued_at="2026-10-28T15:07:00+00:00") \
+        == "as of 11:00 ET (16:00 Berlin) · 7 min old"
+
+
 @pytest.mark.parametrize("kwargs", [
     {"kind": None},
     {"issued_at": None},
