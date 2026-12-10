@@ -65,6 +65,14 @@ def test_a_legacy_trade_without_an_issue_time_has_no_label():
     assert trades_api._quote_stamp(None, trade)["label"] is None
 
 
+def test_a_trade_with_no_plan_uses_its_own_ticker_and_issue():
+    quote = {"at": _STALE_AT, "kind": "scan", "age_s": None, "session": "regular", "confirmed": False}
+    trade = {"ticker": "GC=F", "issued_at": _ISSUED, "quote": quote}             # 7 min
+    assert trades_api._quote_stamp(None, trade)["label"] == "as of 11:35 ET (17:35 Berlin) · 7 min old"
+    trade = {**trade, "quote": {**quote, "at": "2026-10-15T15:38:30+00:00"}}     # 3.5 min: fresh for futures
+    assert trades_api._quote_stamp(None, trade)["label"] is None
+
+
 def test_pre_v171_rows_still_answer_none():
     assert trades_api._quote_stamp({"ticker": "AAPL"}, None) is None
     assert trades_api._quote_stamp(None, {"ticker": "AAPL"}) is None
