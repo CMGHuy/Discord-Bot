@@ -486,6 +486,9 @@ This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40
 | V268-23 | planning-plans | DUP | 1 | 353 → 352 | 1 | 1 (different case) | 9bc39013f |
 | V268-23 | planning-plans | SUBSUMED | 0 | 352 → 352 | 0 | 7 (different route, input or flag state) | 061c2babc |
 | V268-24 | planning (2 suites) | fixtures | 1 | unchanged | 1 groups moved | 4 not moved | cce2f9a12 |
+| V268-35 | tooling | PARAM | 2 | 1091 → 1075 | 14 groups / 16 functions | 12 ids (param: members in different files with different src fixtures or SCRIPT, 10; already parametrised with other argnames, 2) | c9b0c0c1c..39ad591e5 |
+| V268-35 | backtest-scripts | PARAM | 1 | 891 → 884 | 5 groups / 7 functions | 2 ids (param: members in two files with different _run helpers) | d5bec9fd1 |
+| V268-35 | tooling | CONTRACT | 1 | 1075 → 1068 | 2 contracts / 7 functions | 3 (contract: members assert different strictness) | 52fa8a15e |
 
 V268-32 not moved: _render (test_guide_live_market, test_guide_placeholders, test_guide_rules, test_guide_switches) — called from module helpers such as _row, which cannot take a fixture
 V268-32 not moved: _stored_account (test_guide_chapter_text, test_guide_content, test_guide_placeholders) — autouse in 3 files, a directory conftest would make it autouse everywhere
@@ -502,6 +505,14 @@ V268-24 not moved: _full_step_every_tick / _every_hour_is_a_poll_hour (test_plan
 V268-23 mutate verdicts: 2 PASS, 0 FAIL, 0 UNPROVABLE (the other 14 candidates were kept on reading, no mutate needed)
 
 V268-31 mutate verdicts: 12 PASS, 0 FAIL, 2 UNPROVABLE
+
+`tests/_contracts/shell_script_lf_contract.py` — 4 implementations, registry none (each host file names its script)
+
+`tests/_contracts/shell_script_fail_fast_contract.py` — 3 implementations, registry none (each host file names its script)
+
+V268-35 invariant-like keeps: none
+
+V268-35 notes: backtest-scripts had no CONTRACT candidate. The tooling collection was STALE at the start and was re-collected on unedited tests before any edit; no gate failed. A cross-file group joins the home file's parametrisation only where the members need no per-file fixture (test_backups_ignored.py absorbed the .gitignore case; test_volume_context_report.py absorbed the v125 2020-01-01..2026-10-02 case, its other case repeated an existing one).
 
 `tests/_contracts/v1_auth_door_contract.py` — 30 implementations, registry none, `ROUTES` in `tests/admin/test_api_v1_session.py`
 
