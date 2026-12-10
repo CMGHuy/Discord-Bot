@@ -54,7 +54,7 @@ def test_capacity_per_provider(fake):
 @pytest.mark.parametrize("asker,reserve", [
     (Asker.STOP_MONITOR, 0.0), (Asker.REQUOTE, 0.0), (Asker.SCAN, 0.0),
     (Asker.BACKGROUND, 37.5), (Asker.ADMIN_DASHBOARD, 75.0), (Asker.ADMIN_PAGE, 75.0),
-    (Asker.ADMIN_REFRESH, 75.0)])
+    (Asker.ADMIN_REFRESH, 75.0), (Asker.SCAN_SHADOW, 75.0)])
 def test_take_passes_the_tier_reserve(fake, asker, reserve):
     assert budget.take(PROVIDER_ALPACA, asker) is True
     assert fake.takes == [(PROVIDER_ALPACA, 150.0, 150.0, reserve)]
