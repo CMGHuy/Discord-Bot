@@ -329,6 +329,17 @@ from the live `market_data/` cache into a committed fixture directory
 
 _Filled after the soak and each watchlist step._
 
+### V262-1 phase profile (2026-12-10 09:52 UTC, production, 92 tickers)
+
+| Phase | Wall s | `_run_bounded` calls (worker: count, s) | Top cumulative function |
+|---|---|---|---|
+| crawl | 11.973 | _delta_provider_worker: 1, 3.3352; _spot_daily_worker: 2, 6.3176 | `v262_profile.py:155(<lambda>)` |
+| live_prices | 11.525 | _price_batch_with_sources: 1, 11.5153 | `v262_profile.py:156(<lambda>)` |
+| enrichment | 14.489 | _timed_daily_batch: 1, 7.1862 | `v262_profile.py:157(<lambda>)` |
+
+Enrichment sub-steps (s): spy_frame: 0.805, rs_relative_returns: 0.091, sector_lookup: 0.005, sector_frames: 7.193, market_context_attach: 6.375, regime_series: 0.015.
+Spawn claim: 81% of the crawl's wall time was spent in `_run_bounded`, and a fully cached crawl still spawns (delta and spot-daily workers). One run in the US pre-market, so a regular-session scan may split differently.
+
 ## Panel review
 
 Panel 2026-12-02 (staff-engineer, quant-engineer, veteran-trader).
