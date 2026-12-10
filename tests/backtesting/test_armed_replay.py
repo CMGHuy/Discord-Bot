@@ -61,14 +61,15 @@ def test_walk_confirms_a_rejection_and_records_the_first_test():
     assert out == ar.ArmOutcome("confirmed", 27, rx.R1, 27)
 
 
-def test_walk_expires_when_nothing_tests_the_level():
+@pytest.mark.parametrize(("n_bars", "kind", "bar"), [
     # arm at 25 with N=5 expires at bar 30, which must exist: 31 bars
-    assert _walk(_frame({}, n=31)) == ar.ArmOutcome("expired", 30)
-
-
-def test_walk_cancels_when_the_target_trades_first():
-    out = _walk(_frame({26: (100.0, 106.5, 99.5, 105.0), 27: (99.0, 99.6, 97.6, 99.4)}))
-    assert out == ar.ArmOutcome("cancelled_target", 26)
+    pytest.param(31, "expired", 30, id="expires_when_nothing_tests_the_level"),
+    pytest.param(28, "unresolved", None, id="unresolved_when_the_window_runs_off_the_frame"),
+])
+def test_walk_without_a_level_test_ends(n_bars, kind, bar):
+    """Merged (v268) from test_walk_expires_when_nothing_tests_the_level and
+    test_walk_is_unresolved_when_the_window_runs_off_the_frame (no docstrings)."""
+    assert _walk(_frame({}, n=n_bars)) == ar.ArmOutcome(kind, bar)
 
 
 def test_target_reached_on_the_arm_bar_itself_is_ignored():
@@ -83,28 +84,27 @@ def test_walk_cancels_a_close_through_that_is_not_reclaimed():
     assert out == ar.ArmOutcome("cancelled_closed_through", 28)
 
 
-def test_walk_is_unresolved_when_the_window_runs_off_the_frame():
-    assert _walk(_frame({}, n=28)) == ar.ArmOutcome("unresolved", None)
-
-
 def test_walk_bearish_mirror_confirms():
     cand = _cand(direction="bearish", level=101.5, target=94.0)
     out = _walk(_frame({27: (101.0, 102.4, 100.4, 100.6)}), cand=cand)
     assert out == ar.ArmOutcome("confirmed", 27, rx.R1, 27)
 
 
-def test_walk_cancels_on_a_follow_through_instead_of_confirming():
-    """Bar 26 tests the level; bar 27 closes above bar 26's high -> R2."""
-    out = _walk(_frame({26: (99.5, 99.8, 98.6, 99.0),
-                        27: (99.2, 100.5, 99.1, 100.4)}))
-    assert out == ar.ArmOutcome("cancelled_follow_through", 27)
-
-
-def test_walk_cancels_on_a_reclaim_instead_of_confirming():
-    """Bar 26 closes below the level; bar 27 closes back above it -> R3."""
-    out = _walk(_frame({26: (99.0, 99.2, 98.0, 98.2),
-                        27: (98.3, 99.4, 98.1, 99.0)}))
-    assert out == ar.ArmOutcome("cancelled_reclaim", 27)
+@pytest.mark.parametrize(("bars", "kind", "bar"), [
+    pytest.param({26: (99.5, 99.8, 98.6, 99.0), 27: (99.2, 100.5, 99.1, 100.4)},
+                 "cancelled_follow_through", 27, id="on_a_follow_through_instead_of_confirming"),
+    pytest.param({26: (99.0, 99.2, 98.0, 98.2), 27: (98.3, 99.4, 98.1, 99.0)},
+                 "cancelled_reclaim", 27, id="on_a_reclaim_instead_of_confirming"),
+    pytest.param({26: (100.0, 106.5, 99.5, 105.0), 27: (99.0, 99.6, 97.6, 99.4)},
+                 "cancelled_target", 26, id="when_the_target_trades_first"),
+])
+def test_walk_cancels(bars, kind, bar):
+    """Merged (v268) from test_walk_cancels_on_a_follow_through_instead_of_confirming
+    (bar 26 tests the level; bar 27 closes above bar 26's high -> R2),
+    test_walk_cancels_on_a_reclaim_instead_of_confirming (bar 26 closes below
+    the level; bar 27 closes back above it -> R3) and
+    test_walk_cancels_when_the_target_trades_first."""
+    assert _walk(_frame(bars)) == ar.ArmOutcome(kind, bar)
 
 
 def test_a_follow_through_ends_the_arm_before_a_later_rejection():

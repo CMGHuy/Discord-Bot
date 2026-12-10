@@ -5,6 +5,8 @@ It exists so acceptance.py depends on neither BacktestTrade nor any
 measurement script's private row dialect -- measure_dcb_veto's rows, for
 one, carry no `strategy` and no geometry at all.
 """
+import pytest
+
 from swingbot.core.backtesting.acceptance import (
     ArmTrade, arm_trade_from_backtest, arm_trade_from_plan, planned_rr,
 )
@@ -27,14 +29,16 @@ def test_stratum_is_strategy_by_horizon():
     assert _trade().stratum == ("MACD", "3m")
 
 
-def test_planned_rr_is_reward_over_risk():
-    # entry 100, stop 95 -> risk 5; target 110 -> reward 10; RR 2.0
-    assert planned_rr(100.0, 95.0, 110.0) == 2.0
-
-
-def test_planned_rr_is_direction_agnostic():
+@pytest.mark.parametrize(("entry", "stop", "target"), [
     # A bearish plan: entry 100, stop 105, target 90. Same 2.0.
-    assert planned_rr(100.0, 105.0, 90.0) == 2.0
+    pytest.param(100.0, 105.0, 90.0, id="direction_agnostic"),
+    # entry 100, stop 95 -> risk 5; target 110 -> reward 10; RR 2.0
+    pytest.param(100.0, 95.0, 110.0, id="reward_over_risk"),
+])
+def test_planned_rr_is_two(entry, stop, target):
+    """Merged (v268) from test_planned_rr_is_direction_agnostic and
+    test_planned_rr_is_reward_over_risk (no docstrings)."""
+    assert planned_rr(entry, stop, target) == 2.0
 
 
 def test_planned_rr_is_none_on_zero_risk():

@@ -132,12 +132,14 @@ def test_stability_fails_with_one_positive_fold():
     assert res.value == 1.0
 
 
-def test_a_fold_of_exactly_zero_is_not_positive():
-    assert aa.clause_stability(_folds(0.5, 0.0, 0.0)).verdict == "FAIL"
-
-
-def test_a_fold_exactly_at_the_floor_is_allowed():
-    assert aa.clause_stability(_folds(0.5, 0.2, -0.10)).verdict == "PASS"
+@pytest.mark.parametrize(("fold_values", "verdict"), [
+    pytest.param((0.5, 0.2, -0.10), "PASS", id="exactly_at_the_floor_is_allowed"),
+    pytest.param((0.5, 0.0, 0.0), "FAIL", id="exactly_zero_is_not_positive"),
+])
+def test_a_fold_on_the_boundary(fold_values, verdict):
+    """Merged (v268) from test_a_fold_exactly_at_the_floor_is_allowed and
+    test_a_fold_of_exactly_zero_is_not_positive (no docstrings)."""
+    assert aa.clause_stability(_folds(*fold_values)).verdict == verdict
 
 
 def test_a_fold_below_the_floor_fails_even_with_two_positive():

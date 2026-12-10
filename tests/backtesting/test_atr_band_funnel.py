@@ -177,12 +177,6 @@ def test_stage1_picks_the_highest_plateau_cell():
     assert out["verdict"] == "SELECTED" and out["selected"] == {"cell": "k1", "k": 1.0}
 
 
-def test_stage1_an_edge_cell_is_adoptable_with_its_one_neighbour():
-    out = _stage1({"k0.75": 0.30, "k1": 0.32, "k1.5": 0.20})
-    # k1 is not a plateau (k1.5 is 0.12 away); k0.75's only neighbour is 0.02 away
-    assert out["selected"] == {"cell": "k0.75", "k": 0.75}
-
-
 def test_stage1_a_spike_does_not_proceed():
     out = _stage1({"k0.75": 0.10, "k1": 0.50, "k1.5": 0.10})
     assert out["verdict"] == "NO_ELIGIBLE_CELL" and out["selected"] is None
@@ -200,8 +194,15 @@ def test_stage1_only_powered_cells_are_candidates_but_all_cells_are_neighbours()
     assert [c["candidate"] for c in out["cells"]] == [True, False, True]
 
 
-def test_stage1_a_tie_goes_to_the_smaller_floor():
-    out = _stage1({"k0.75": 0.30, "k1": 0.30, "k1.5": 0.30})
+@pytest.mark.parametrize("cells", [
+    pytest.param({"k0.75": 0.30, "k1": 0.30, "k1.5": 0.30}, id="a_tie_goes_to_the_smaller_floor"),
+    # k1 is not a plateau (k1.5 is 0.12 away); k0.75's only neighbour is 0.02 away
+    pytest.param({"k0.75": 0.30, "k1": 0.32, "k1.5": 0.20}, id="an_edge_cell_is_adoptable_with_its_one_neighbour"),
+])
+def test_stage1_selects_the_smallest_floor_cell(cells):
+    """Merged (v268) from test_stage1_a_tie_goes_to_the_smaller_floor and
+    test_stage1_an_edge_cell_is_adoptable_with_its_one_neighbour (no docstrings)."""
+    out = _stage1(cells)
     assert out["selected"] == {"cell": "k0.75", "k": 0.75}
 
 

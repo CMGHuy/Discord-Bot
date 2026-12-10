@@ -5,10 +5,6 @@ import pytest
 from swingbot.core.backtesting import cohort_registry as cr
 
 
-def test_blend_with_no_live_data_is_the_backtest_prior():
-    assert cr.blend(None, 0, 0.40) == pytest.approx(0.40)
-
-
 def test_blend_at_k_live_trades_is_the_midpoint():
     assert cr.blend(0.60, cr.K, 0.40) == pytest.approx(0.50)
 
@@ -17,17 +13,22 @@ def test_blend_far_past_k_is_dominated_by_live():
     assert cr.blend(0.60, cr.K * 99, 0.40) == pytest.approx(0.598, abs=1e-3)
 
 
-def test_blend_with_no_backtest_data_is_the_live_estimate_unshrunk():
-    """A cell the backtest never occupied has no prior to shrink toward --
-    it must not silently dilute a real live estimate toward a fabricated
-    zero (regression: emit_cohort_registry used to default a missing
-    backtest cell's stats to 0.0, dragging a genuinely strong live-only
-    cohort toward COHORT_TYPICAL/POOR)."""
-    assert cr.blend(0.35, 150, None) == pytest.approx(0.35)
-
-
-def test_blend_with_neither_side_is_zero():
-    assert cr.blend(None, 0, None) == pytest.approx(0.0)
+@pytest.mark.parametrize(("live", "n_live", "backtest", "expected"), [
+    pytest.param(None, 0, None, 0.0, id="with_neither_side_is_zero"),
+    # A cell the backtest never occupied has no prior to shrink toward -- it
+    # must not silently dilute a real live estimate toward a fabricated zero
+    # (regression: emit_cohort_registry used to default a missing backtest
+    # cell's stats to 0.0, dragging a genuinely strong live-only cohort
+    # toward COHORT_TYPICAL/POOR).
+    pytest.param(0.35, 150, None, 0.35, id="with_no_backtest_data_is_the_live_estimate_unshrunk"),
+    pytest.param(None, 0, 0.40, 0.40, id="with_no_live_data_is_the_backtest_prior"),
+])
+def test_blend_with_a_missing_side(live, n_live, backtest, expected):
+    """Merged (v268) from test_blend_with_neither_side_is_zero,
+    test_blend_with_no_backtest_data_is_the_live_estimate_unshrunk (a cell the
+    backtest never occupied has no prior to shrink toward) and
+    test_blend_with_no_live_data_is_the_backtest_prior."""
+    assert cr.blend(live, n_live, backtest) == pytest.approx(expected)
 
 
 def test_band_poor_typical_strong_at_the_boundaries():
@@ -98,14 +99,15 @@ def test_fat_poor_cell_is_labelled_poor(tmp_path):
     assert cohort.run_date == "2026-09-14"
 
 
-def test_missing_cell_resolves_to_unknown(tmp_path):
+@pytest.mark.parametrize("regime", [
+    pytest.param("bull_quiet", id="missing_cell"),
+    pytest.param(None, id="none_regime"),
+])
+def test_unregistered_cohort_resolves_to_unknown(tmp_path, regime):
+    """Merged (v268) from test_missing_cell_resolves_to_unknown and
+    test_none_regime_resolves_to_unknown (no docstrings)."""
     cr.load_registry(_write_registry(tmp_path, {}))
-    assert cr.get_cohort("bullish", "bull_quiet").label == "COHORT_UNKNOWN"
-
-
-def test_none_regime_resolves_to_unknown(tmp_path):
-    cr.load_registry(_write_registry(tmp_path, {}))
-    assert cr.get_cohort("bullish", None).label == "COHORT_UNKNOWN"
+    assert cr.get_cohort("bullish", regime).label == "COHORT_UNKNOWN"
 
 
 def test_cell_with_no_backtest_occurrences_reads_as_the_live_number(tmp_path):
