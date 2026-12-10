@@ -11,6 +11,7 @@ request) and `slot()` (the concurrency limit around each request).
 """
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import time
 from datetime import datetime, timezone
@@ -87,21 +88,29 @@ class AsyncAlpaca:
 
     async def _get(self, url: str, params: dict, kind: str, symbols: int) -> dict:
         """One HTTP request: budget token, then the slot, then the call.
-        Emits one provider.call per request actually sent."""
+        Emits one provider.call per request actually sent, a cancelled one
+        included; latency_ms excludes the wait for the slot."""
         if self._gate is not None and not await self._gate(kind):
             raise BudgetDenied(f"alpaca {kind}: shared budget denied")
-        started = time.monotonic()
+        started, sending = time.monotonic(), False
         try:
             async with self._slot():
+                started, sending = time.monotonic(), True
                 resp = await self._client.get(url, params=params, headers=self._headers)
             body = _checked(resp, url)
+        except asyncio.CancelledError:
+            if sending:   # cancelled while queueing for the slot: nothing was sent
+                call_events.emit_call(PROVIDER_ALPACA, _CALL_KIND[kind], symbols,
+                                      started, "timeout", None)
+            raise
         except (httpx.HTTPError, ValueError, AlpacaMiss) as exc:
             miss = _as_miss(exc, url)
             self._emit(kind, symbols, started, miss, None)
             if miss is exc:
                 raise
             raise miss from exc
-        self._emit(kind, symbols, started, None, body)
+        payload = body.get("bars") if kind == "bars" else body
+        self._emit(kind, symbols, started, None, payload)
         return body
 
     @staticmethod

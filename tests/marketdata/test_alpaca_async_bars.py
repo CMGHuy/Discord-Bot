@@ -155,6 +155,82 @@ def test_slot_wraps_the_request():
     assert entered == ["in", "out"]
 
 
+def _cancel_when(alp, reached):
+    """Run one _get, cancel it once `reached` is set, and await the cancellation."""
+    async def go():
+        task = asyncio.create_task(_get(alp))
+        await reached.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    _run(go())
+
+
+def test_cancel_in_flight_emits_a_timeout(calls):
+    reached = asyncio.Event()
+
+    async def hang(request):
+        reached.set()
+        await asyncio.Event().wait()
+
+    _cancel_when(_async(hang), reached)
+    assert calls == [("alpaca", "bars", 1, "timeout", None)]
+
+
+def test_cancel_while_waiting_for_the_slot_emits_nothing(calls):
+    reached = asyncio.Event()
+    rec = Recorder()
+
+    @contextlib.asynccontextmanager
+    async def full_slot():
+        reached.set()
+        await asyncio.Event().wait()
+        yield
+
+    _cancel_when(_async(rec, slot=full_slot), reached)
+    assert rec.requests == [] and calls == []
+
+
+def test_latency_clock_starts_after_the_slot_wait(monkeypatch):
+    starts, acquired = [], []
+    monkeypatch.setattr(aa.call_events, "emit_call",
+                        lambda provider, kind, symbols, started, outcome, status:
+                        starts.append(started))
+
+    @contextlib.asynccontextmanager
+    async def slow_slot():
+        await asyncio.sleep(0.1)
+        acquired.append(aa.time.monotonic())
+        yield
+
+    _run(_get(_async(Recorder(), slot=slow_slot)))
+    assert starts[0] >= acquired[0]
+
+
+def test_a_slot_that_fails_to_open_still_reports_the_miss(calls):
+    @contextlib.asynccontextmanager
+    async def broken_slot():
+        raise ap.AlpacaMiss("no slot")
+        yield
+
+    with pytest.raises(ap.AlpacaMiss, match="no slot"):
+        _run(_get(_async(Recorder(), slot=broken_slot)))
+    assert calls == [("alpaca", "bars", 1, "error", None)]
+
+
+@pytest.mark.parametrize("kind, body, outcome", [
+    ("bars", {"bars": {}, "next_page_token": None}, "empty"),
+    ("bars", {"bars": None, "next_page_token": None}, "empty"),
+    ("snapshots", {}, "empty"),
+    ("snapshots", {"AAPL": {}}, "ok"),
+], ids=["no-bars", "null-bars", "no-snapshots", "snapshot"])
+def test_emptiness_is_judged_on_the_payload(calls, kind, body, outcome):
+    alp = _async(Recorder(respond=lambda r: httpx.Response(200, json=body)))
+    assert _run(alp._get(aa.BARS_URL, {"symbols": "AAPL"}, kind, 1)) == body
+    assert [c[3] for c in calls] == [outcome]
+
+
 def test_injected_client_is_not_closed_by_aclose():
     client = _client(Recorder())
     alp = aa.AsyncAlpaca("k", "s", client=client, now=lambda: NOW)
