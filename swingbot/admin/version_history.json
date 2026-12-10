@@ -1,12 +1,12 @@
 {
-  "generated_at": "2026-12-09 21:02:27 UTC",
+  "generated_at": "2026-12-10 12:15:52 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
     "bot"
   ],
   "current": {
-    "ui": "1.59.0",
+    "ui": "1.60.0",
     "bot": "2.22.1"
   },
   "releases": [
@@ -3240,6 +3240,19 @@
       "changed": [
         "ui",
         "bot"
+      ]
+    },
+    {
+      "date": "2026-12-10",
+      "last_seen": "2026-12-10",
+      "commit": "b7a37b33",
+      "subject": "release(ui): 1.60.0 -- Analytics overview: drawdown scale, half-R distribution, daily-R heatmap with a day panel",
+      "versions": {
+        "ui": "1.60.0",
+        "bot": "2.22.1"
+      },
+      "changed": [
+        "ui"
       ]
     }
   ]

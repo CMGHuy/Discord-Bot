@@ -328,3 +328,13 @@ From the plan brief's code check:
 - Screenshots: label `v255`, 232 shots, replay and record both exit 0. Canvas draw-in: not audited here (plan v257, V257-0).
 - Guide: no chapter sources touched by v255 (`guide: no reader-visible change`). Skills: none affected.
 - Release: ui 1.59.0, bot 2.22.1 (re-resolved at merge: v261 released ui 1.58.0 and bot 2.22.0 first). Rollback: `v255_001` → `v259_001`.
+
+### V257-5 — Analytics overview layout audit and release (2026-12-10)
+
+- Audit with `--open detail,dialog,fullscreen` at 390/768/1023/1024/1440/1920: graphite 0 unallowed, navy 0 unallowed (existing allow-list matched 2 at graphite 768 and 1 at navy 768); allow-list entries added: none. One transient `/plans/:plan` `fullscreen back-moved-the-page` finding at navy 1023 did not reproduce on the re-run (graphite 1023 was clean); no v257 code involved.
+- Equity fullscreen: both charts, no Layers menu, Back closes only it. Landscape phone 844x390: 0 px sideways (fullscreen and day sheet), pair scrolls in the sheet: yes.
+- Daily-R heatmap: cells 44px up to 1023 and 28px above, weeks as rows at 390, own scroller from the latest week elsewhere. Day panel: Escape and Close return the focus; its link asks the list for one UTC day; Back returns to the overview.
+- By eye: mean/median on one bar both readable (labels sit side by side over the 0 to +0.5R bar), bin labels at 390 do not squeeze the bars, halo: spec only. Day sheet at 390: long strategy name wraps, link and sentence readable. Heatmap at 1440: latest week at the right edge, legend under the grid. Defects fixed: none.
+- `OPEN_SETTLE_MS` 800 against the 600 ms canvas reveal. Screenshots: label `v257`, 2160 shots, record and replay both exit 0.
+- Guide: `guide: no chapter sources touched` (`guide: no reader-visible change`). Skills: none affected (`skill_citations.py` clean).
+- Release: ui 1.60.0 (bot 2.22.1 unchanged). No migration: an image-only rollback is enough.

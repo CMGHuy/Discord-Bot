@@ -298,6 +298,7 @@ const NOT_CONTROL_ROWS = new Set([
   // D39) -- same category again: a figure and the numbers explaining it.
   'winloss',
   'command-error', // <p role="alert">: message text with a dismiss affordance
+  'close-window', // v257: the trades list's "Closed 20 Nov" note with its Remove button -- text beside one dismiss, like command-error
   'triage', // groups the two <label> rows below; owns neither control
   // <label> elements. Converting one to a component host would break the
   // implicit association that makes clicking the text focus the control.

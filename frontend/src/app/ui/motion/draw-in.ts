@@ -4,12 +4,21 @@ import { MotionStarts } from './motion-starts';
 import { MotionService } from './motion.service';
 import { RouteEntryService } from './route-entry.service';
 
-export type DrawShape = 'inset' | 'circle';
+export type DrawShape = 'inset' | 'circle' | 'canvas';
 
 /** `--dur-draw` (1200ms) plus margin: the class never outlives a lost animationend by much. */
 export const DRAW_FALLBACK_MS = 1400;
 
-const CLASS_FOR: Record<DrawShape, string> = { inset: 'sb-draw-in', circle: 'sb-draw-in-radial' };
+/** v255 §4: the canvas reveal's length; `_motion.scss` writes the same number (motion-css.spec.ts). */
+export const DRAW_IN_CANVAS_MS = 600;
+
+const CLASS_FOR: Record<DrawShape, string> = {
+  inset: 'sb-draw-in', circle: 'sb-draw-in-radial', canvas: 'sb-draw-in-canvas',
+};
+
+const FALLBACK_FOR: Record<DrawShape, number> = {
+  inset: DRAW_FALLBACK_MS, circle: DRAW_FALLBACK_MS, canvas: DRAW_IN_CANVAS_MS + 200,
+};
 
 /**
  * Chart draw-in (spec v168 §3 #9): a `clip-path` reveal on the chart's host,
@@ -56,15 +65,15 @@ export class DrawIn {
     this.spent = true;
     const key = this.sbDrawIn();
     if (!this.entry.claim(key) || !this.motion.animate()) return;
-    this.start(CLASS_FOR[this.drawShape()], key);
+    this.start(this.drawShape(), key);
   }
 
-  private start(cls: string, key: string): void {
-    this.playing = cls;
-    this.host.classList.add(cls);
+  private start(shape: DrawShape, key: string): void {
+    this.playing = CLASS_FOR[shape];
+    this.host.classList.add(this.playing);
     this.host.addEventListener('animationend', this.onEnd);
     this.starts.record('draw-in', key);
-    this.timer = setTimeout(() => this.finish(), DRAW_FALLBACK_MS);
+    this.timer = setTimeout(() => this.finish(), FALLBACK_FOR[shape]);
   }
 
   private finish(): void {

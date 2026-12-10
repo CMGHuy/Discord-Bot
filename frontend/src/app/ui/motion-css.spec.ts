@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { ATTENTION_KINDS } from './attention/attention';
 import { allSources, allStyleSources, stripComments } from './testing/all-sources';
 import { compileScssFile } from './testing/compile-scss';
+import { DRAW_IN_CANVAS_MS } from './motion/draw-in';
 import { reducedMotionBlock, styleRules } from './testing/style-rules';
 
 /**
@@ -96,6 +97,8 @@ const KEYFRAMES = [
   'sb-row-in', 'sb-row-tint', 'sb-row-out',
   // v256 §1: a later count change glows
   'sb-count-glow-up', 'sb-count-glow-down',
+  // new (v255 §4)
+  'sb-canvas-reveal',
 ];
 /** Spec v253 §1: the two named exceptions, confined to _motion.scss. */
 const GLOW_KEYFRAMES = ['sb-att-halo', 'sb-att-halo-cell'];
@@ -104,7 +107,7 @@ const COLLAPSE_KEYFRAMES = ['sb-row-out'];
 const NEW_KEYFRAMES = KEYFRAMES.slice(KEYFRAMES.indexOf('sb-fade-in')).filter((name) => ![...GLOW_KEYFRAMES, ...COLLAPSE_KEYFRAMES].includes(name));
 const COMPOSITOR = new Set(['transform', 'opacity', 'filter', 'clip-path', 'background-position']);
 /** The dialog, sheet and chart reveals: the only entrances v195 keeps. */
-const ENTRANCES = ['.sb-pop-in', '.sb-drawer-in', '.sb-sheet-in', '.sb-draw-in', '.sb-draw-in-radial'];
+const ENTRANCES = ['.sb-pop-in', '.sb-drawer-in', '.sb-sheet-in', '.sb-draw-in', '.sb-draw-in-radial', '.sb-draw-in-canvas'];
 
 describe('styles/_motion.scss: the one motion home (v168 §2)', () => {
   it('is used by styles.scss right after _tokens.scss, every partial in tier order', () => {
@@ -157,6 +160,13 @@ describe('styles/_motion.scss: the one motion home (v168 §2)', () => {
 });
 
 describe('the motion classes (v168 §3)', () => {
+  it('reveals a canvas left to right in the time the directive waits for (v255 §4)', () => {
+    const body = Object.fromEntries(keyframeList(MOTION));
+    expect(body['sb-canvas-reveal']).toBe('from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); }');
+    expect(bodiesFor(MOTION, '.sb-draw-in-canvas')[0])
+      .toContain(`animation: sb-canvas-reveal ${DRAW_IN_CANVAS_MS}ms var(--ease-out) backwards;`);
+  });
+
   it('holds every entrance at its first frame with fill-mode backwards', () => {
     for (const cls of ENTRANCES) {
       const animations = bodiesFor(MOTION, cls).filter((body) => body.includes('animation:'));
@@ -205,7 +215,7 @@ describe('the motion classes (v168 §3)', () => {
   });
 
   it('sets will-change only on classes that come off when their animation ends (§6)', () => {
-    const TRANSIENT = new Set(['.sb-drawer-in', '.sb-sheet-in', '.sb-drawer-out', '.sb-draw-in', '.sb-draw-in-radial']);
+    const TRANSIENT = new Set(['.sb-drawer-in', '.sb-sheet-in', '.sb-drawer-out', '.sb-draw-in', '.sb-draw-in-radial', '.sb-draw-in-canvas']);
     const holders = rules(MOTION)
       .filter(({ body }) => body.includes('will-change'))
       .flatMap(({ selector }) => splitList(selector));
@@ -238,7 +248,7 @@ describe('the one reduced-motion block (v253 §1)', () => {
   });
 
   it('draws no chart in and stills the skeleton bars', () => {
-    for (const selector of [':root .sb-draw-in', ':root .sb-draw-in-radial', ':root sb-async .skeleton-cell::before', ':root sb-async .skeleton-bar']) {
+    for (const selector of [':root .sb-draw-in', ':root .sb-draw-in-radial', ':root .sb-draw-in-canvas', ':root sb-async .skeleton-cell::before', ':root sb-async .skeleton-bar']) {
       expect(inBlock(selector).join(' '), selector).toContain('animation: none;');
     }
   });

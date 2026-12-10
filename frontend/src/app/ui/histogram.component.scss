@@ -14,6 +14,7 @@
 }
 .wrap > ul {
   grid-column: 1 / -1;
+  grid-row: 1;
 }
 .track-col {
   grid-column: 2;
@@ -77,3 +78,35 @@ li {
 .fill.negative {
   background: var(--neg);
 }
+
+/* v255 §2.2: long signed range labels and "n=" counts. */
+:host(.counted) .wrap,
+:host(.counted) li { grid-template-columns: 6.5rem 1fr 3.5rem; }
+
+/* The marker layer lies on the list itself (row 1, above), over the bar column. */
+.markers {
+  grid-column: 2;
+  grid-row: 1;
+  position: relative;
+  pointer-events: none;
+}
+.marker {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: calc(var(--chart-stroke-thin) * 1px) dashed var(--text);
+  color: var(--text);
+}
+.marker.muted { border-color: var(--text-muted); color: var(--text-muted); }
+.marker-label {
+  position: absolute;
+  right: 0;
+  padding: 0 var(--space-4);
+  background: var(--surface);
+  font-size: var(--text-micro);
+  line-height: 1.2;
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+/* Mean and median often fall on one bar: the second label takes the other side. */
+.marker:nth-child(even) .marker-label { right: auto; left: 0; }

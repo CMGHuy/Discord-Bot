@@ -1,14 +1,20 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MarketMeta } from '../../../api/models';
+import { installDialogPolyfill } from '../../../testing/dialog-polyfill';
 import { installMatchMediaPolyfill } from '../../../testing/match-media-polyfill';
+import { provideMotion } from '../../../ui/motion/motion.service';
+import { ChartToolbar } from '../../../ui/chart/chart-toolbar';
 import { TimeScaleSync } from '../../../ui/chart/time-scale-sync';
 import { TimeSeries } from '../../../ui/chart/time-series';
-import { money } from '../../../ui/format';
+import { amount, money } from '../../../ui/format';
 
 import { AnalyticsStore, RELOCATED_METRICS } from '../../../stores/analytics.store';
 import { ConnectionStore } from '../../../stores/connection.store';
@@ -18,11 +24,12 @@ import { PreferencesStore } from '../../../stores/preferences.store';
 import { ANALYTICS_DRAWDOWN_LABEL, ANALYTICS_EXPR_ABOUT, ANALYTICS_SHARPE_LABEL, DRAWDOWN_CHART_LABEL, OverviewTab } from './overview';
 import { BAND_OK } from './variance-band.fixture';
 import { Hint } from '../../../ui/hint';
-import { componentCss } from '../../../ui/testing/component-css';
+import { componentCss, ruleBody } from '../../../ui/testing/component-css';
 import { PERFORMANCE_CAVEAT, StatTile } from '../../../ui/stat-tile';
 
 // sb-time-series creates a real lightweight-charts chart; fancy-canvas needs matchMedia.
 installMatchMediaPolyfill();
+installDialogPolyfill();
 
 const SNAP_META: MarketMeta = {
   as_of: '2026-10-29', refreshing: false, stale_count: 0, missing_count: 0, incomplete: false,
@@ -73,6 +80,8 @@ function storeStub(over: Record<string, unknown> = {}) {
       points_n: 2, as_of: '2026-08-02', scope: {}, n: 2,
     }),
     equityCurveError: signal(null),
+    rHistogram: signal<unknown>(null), rHistogramError: signal<string | null>(null),
+    dailyR: signal<unknown>(null), dailyRError: signal<string | null>(null),
     varianceBand: signal(null), varianceBandError: signal(null),
     performanceMeta: signal<MarketMeta | null>(null), equityCurveMeta: signal<MarketMeta | null>(null),
     setTableOpen: () => {}, reload: () => {},
@@ -416,46 +425,101 @@ describe('OverviewTab as-of labels (v204)', () => {
   });
 });
 
-describe('R distribution on whole-R edges (v246 §A3)', () => {
+describe('R distribution from /analytics/r-histogram (v255 §2.2)', () => {
   beforeEach(() => TestBed.resetTestingModule());
 
-  const BUCKETS = [
-    { lo: -5, hi: -4, count: 1 },
-    { lo: -1, hi: 0, count: 4 },
-    { lo: 0, hi: 1, count: 3 },
-    { lo: 1, hi: 2, count: 2 },
+  const BINS = [
+    { lo: null, hi: -2, n: 3 },
+    ...Array.from({ length: 12 }, (_, i) => ({ lo: -2 + i * 0.5, hi: -1.5 + i * 0.5, n: i })),
+    { lo: 4, hi: null, n: 5 },
   ];
-
-  function withBuckets() {
-    return render({
-      performance: signal({
-        totals: { total: 40, open: 6, closed: 34 }, win_rate: 53.5, win_rate_n: 34,
-        expectancy_r: -0.136, expectancy_n: 34, derived: { total_return_pct: 4.2 },
-        distributions: { returns: [], r_multiples: BUCKETS },
-        calendar: [], rolling_wr: [], rolling_exp_r: [], relocated: {}, by_confidence: {},
-        scope: {}, n: 312,
-      }),
-    });
+  const payload = (over: Record<string, unknown> = {}) => ({
+    bins: BINS, mean_r: 0.21, median_r: -0.1, mean_r_ex_top: 0.17, skipped_n: 0, as_of: '2026-08-02',
+    scope: { ledger: 'main' }, n: 782, ...over,
+  });
+  const EMPTY = payload({ bins: [], n: 0, mean_r: null, median_r: null, mean_r_ex_top: null, as_of: null });
+  function panel(over: Record<string, unknown> = {}) {
+    const { fixture, el } = render({ rHistogram: signal(payload()), ...over });
+    return { fixture, el: el.querySelector<HTMLElement>('.r-panel')! };
   }
+  const labels = (el: HTMLElement) => [...el.querySelectorAll('sb-histogram .label')].map((l) => l.textContent);
 
-  it('labels each bucket by its lower edge: true minus, plus for a gain, bare zero', () => {
-    const { fixture } = withBuckets();
-    expect(fixture.componentInstance.rBins().map((b) => b.label)).toEqual(['−5R', '−1R', '0R', '+1R']);
-    expect(fixture.componentInstance.rBins().map((b) => b.count)).toEqual([1, 4, 3, 2]);
+  it('draws the fourteen bins with signed labels, counts and losses in coral', () => {
+    const { el } = panel();
+    expect(labels(el)).toHaveLength(14);
+    expect([labels(el)[0], labels(el)[5], labels(el)[13]]).toEqual(['< −2R', '0 to +0.5R', '≥ +4R']);
+    const counts = [...el.querySelectorAll('sb-histogram .count')].map((c) => c.textContent!.trim());
+    expect([counts[0], counts[13]]).toEqual(['n=3', 'n=5']);
+    const losses = [...el.querySelectorAll('.fill')].map((f) => f.classList.contains('negative'));
+    expect(losses).toEqual([...Array(5).fill(true), ...Array(9).fill(false)]);
   });
 
-  it('marks only the buckets below zero as negative', () => {
-    const { fixture } = withBuckets();
-    const tab = fixture.componentInstance;
-    expect(tab.rBins().map((b) => tab.negativeBin(b))).toEqual([true, true, false, false]);
+  it('marks mean and median, and states N, ledger, basis and the mean without the top trade', () => {
+    const { el } = panel();
+    expect([...el.querySelectorAll('.marker-label')].map((m) => m.textContent)).toEqual(['mean +0.21R', 'median −0.10R']);
+    const caption = el.querySelector('.chart-caption')!.textContent!;
+    expect(caption).toContain('mean +0.21R · median −0.10R · N=782 · main ledger · realised, before tax; gross of fees');
+    expect(caption).toContain('+0.17R without the top trade');
   });
 
-  it('prints the table range with the true minus, never a hyphen', () => {
-    const { fixture } = withBuckets();
-    const range = fixture.componentInstance['rColumns'].find((c) => c.key === 'range')!;
-    expect(range.value!(BUCKETS[0])).toBe('−5R to −4R');
-    expect(range.value!(BUCKETS[2])).toBe('0R to +1R');
-    expect(String(range.value!(BUCKETS[0]))).not.toContain('-');
+  it('greys markers and caption below 30 and still draws the bars', () => {
+    const { el } = panel({ rHistogram: signal(payload({ n: 12 })) });
+    expect(el.querySelector('.chart-caption')!.classList).toContain('thin');
+    expect(el.querySelector('.chart-caption')!.textContent).toContain('N=12, too few trades to judge');
+    expect(el.querySelectorAll('.marker.muted')).toHaveLength(2);
+    expect(labels(el)).toHaveLength(14);
+  });
+
+  it('no longer reads the whole-R buckets of the performance payload', () => {
+    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/analytics/tabs/overview.ts'), 'utf8');
+    expect(src).not.toContain('r_multiples');
+    expect(labels(panel({ performance: signal(null) }).el)).toHaveLength(14);
+    TestBed.resetTestingModule();
+    expect(panel({ rHistogram: signal(EMPTY) }).el.querySelector('sb-histogram')).toBeNull();
+  });
+
+  it('renders an empty scope as an answer: no bars, no table button, no error', () => {
+    const { el } = panel({ rHistogram: signal(EMPTY) });
+    expect(el.querySelector('sb-empty-state')!.textContent).toContain('No closed trades in this scope. Widen the dates or ledger.');
+    expect(el.querySelector('sb-histogram, sb-panel-error, button.table')).toBeNull();
+  });
+
+  it('shows the figure skeleton while loading', () => {
+    const { el } = panel({ rHistogram: signal(null) });
+    expect(el.querySelector('sb-async[aria-busy="true"] .shape-figure')).not.toBeNull();
+    expect(el.querySelector('sb-empty-state, sb-histogram')).toBeNull();
+  });
+
+  it('retries only its own panel, with or without an older answer', () => {
+    for (const rHistogram of [signal<unknown>(null), signal<unknown>(payload())]) {
+      TestBed.resetTestingModule();
+      const reload = vi.fn();
+      const { el } = panel({ rHistogram, rHistogramError: signal('boom'), reload });
+      expect(el.querySelector('sb-histogram')).toBeNull();
+      el.querySelector<HTMLButtonElement>('sb-panel-error .retry')!.click();
+      expect(reload.mock.calls).toEqual([['rHistogram']]);
+    }
+  });
+
+  it('names the chart and carries its numbers in a hidden table', () => {
+    const { el } = panel();
+    expect(el.querySelector('.r-chart')!.getAttribute('aria-label')).toBe('R distribution, N=782, mean +0.21R, median −0.10R');
+    const rows = [...el.querySelectorAll('table.sr-only tbody tr')]
+      .map((r) => [...r.children].map((c) => c.textContent!.trim()));
+    expect(rows).toHaveLength(14);
+    expect([rows[0], rows[13]]).toEqual([['< −2R', '3'], ['≥ +4R', '5']]);
+  });
+
+  it('opens the same rows in the visible table', () => {
+    const { fixture, el } = panel();
+    el.querySelector<HTMLButtonElement>('button.table')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('sb-data-table')!.textContent).toContain('−0.5 to 0R');
+  });
+
+  it('names the payload ledger', () => {
+    const { el } = panel({ rHistogram: signal(payload({ scope: { ledger: 'both' } })) });
+    expect(el.querySelector('.chart-caption')!.textContent).toContain('includes weak-ledger trades (unvalidated)');
   });
 });
 
@@ -464,9 +528,9 @@ function timeSeries(fixture: ComponentFixture<unknown>): TimeSeries[] {
   return fixture.debugElement.queryAll(By.directive(TimeSeries)).map((debug) => debug.componentInstance as TimeSeries);
 }
 
-/** The drawdown pane's header facts, whitespace collapsed. */
-function paneFacts(el: HTMLElement): string {
-  return el.querySelector('.pane-facts')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+/** The equity header line, whitespace collapsed. */
+function equityHead(el: HTMLElement): string {
+  return el.querySelector('.equity-head .figures')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 }
 
 describe('OverviewTab equity and drawdown on sb-time-series (v246 §A3)', () => {
@@ -515,18 +579,21 @@ describe('OverviewTab equity and drawdown on sb-time-series (v246 §A3)', () => 
 
   it('names each canvas for assistive technology, in the selected unit', () => {
     const [equity, drawdown] = timeSeries(render({ unit: signal('money') }).fixture);
-    expect(equity.label()).toBe('Equity curve, cumulative $ per closed trade');
+    expect(equity.label()).toBe('Equity curve, N=2, max drawdown −0.5R, cumulative $ per closed trade');
     expect(drawdown.label()).toBe(DRAWDOWN_CHART_LABEL);
   });
 
-  it('heads the drawdown pane with max drawdown in money and the longest losing streak', () => {
+  it('heads the panes with drawdown in R, money and percent, the streak, N and ledger (v255 §2.1)', () => {
     const performance = storeStub().performance();
     const { el } = render({ performance: signal({
       ...performance,
       streaks: { current: 1, current_kind: 'loss', best_win_streak: 3, worst_loss_streak: 4 },
     }) });
-    // cum_pnl 70 -> 40: the largest fall is 30, shown as a loss.
-    expect(paneFacts(el)).toBe(`Max drawdown ${money(-30, '$')} · Longest losing streak 4`);
+    // cum_pnl 70 -> 40 and cum_pct 0.7 -> 0.4: one fall, three bases.
+    expect(equityHead(el)).toBe(
+      `max DD −0.5R (${amount(30, '$', 0)} · 0.3%) · longest losing streak 4 · N=2, too few trades to judge · main ledger`);
+    expect(el.querySelector('.pane-facts')).toBeNull();
+    expect(el.querySelector('.pane-label')!.textContent).toBe('Drawdown');
   });
 
   it.each([
@@ -539,7 +606,7 @@ describe('OverviewTab equity and drawdown on sb-time-series (v246 §A3)', () => 
     const { el, fixture } = render({ equityCurve: signal({
       points, points_n: points.length, as_of: points.at(-1)!.date, scope: {}, n: points.length,
     }) });
-    expect(paneFacts(el)).toContain(`Max drawdown ${money(-30, '$')}`);
+    expect(equityHead(el)).toContain(`max DD −1.0R (${amount(30, '$', 0)} · 0.3%)`);
     const tile = fixture.componentInstance.kpiTiles().find((item) => item.label === ANALYTICS_DRAWDOWN_LABEL);
     expect(tile?.money).toBe(money(-30, '$'));
   });
@@ -550,14 +617,338 @@ describe('OverviewTab equity and drawdown on sb-time-series (v246 §A3)', () => 
                { date: '2026-08-02', cum_r: 2, drawdown_r: 0, cum_pnl: 90, cum_pct: 0.9 }],
       points_n: 2, as_of: '2026-08-02', scope: {}, n: 2,
     }) });
-    expect(paneFacts(el)).toBe(`Max drawdown ${money(0, '$')} · Longest losing streak —`);
-    expect(paneFacts(el)).not.toContain('−');
+    expect(equityHead(el)).toBe(
+      'max DD 0.0R (0 $ · 0.0%) · longest losing streak — · N=2, too few trades to judge · main ledger');
+    expect(equityHead(el)).not.toContain('−');
   });
 
   it('keeps the empty state and draws no chart when the scope has no closed trades', () => {
     const { fixture, el } = render({ equityCurve: signal({ points: [], points_n: 0, as_of: null, scope: {}, n: 0 }) });
     expect(timeSeries(fixture)).toHaveLength(0);
-    expect(el.textContent).toContain('No closed trades in this scope');
-    expect(el.querySelector('.pane-facts')).toBeNull();
+    expect(el.textContent).toContain('No closed trades in this scope. Widen the dates or ledger.');
+    expect(el.querySelector('.equity-head')).toBeNull();
+  });
+
+  const curve = (points_n: number, ledger: string) => signal({
+    ...storeStub().equityCurve(), points_n, scope: { ledger },
+  });
+
+  it('greys the judgement below 30 trades and still draws both panes', () => {
+    const thin = render({ equityCurve: curve(29, 'main') });
+    expect(thin.el.querySelector('.equity-head')!.classList).toContain('thin');
+    expect(timeSeries(thin.fixture)).toHaveLength(2);
+    TestBed.resetTestingModule();
+    expect(render({ equityCurve: curve(30, 'main') }).el.querySelector('.equity-head')!.classList).not.toContain('thin');
+  });
+
+  it('names the payload ledger and flags weak trades only when they are in it', () => {
+    const both = render({ equityCurve: curve(40, 'both') }).el;
+    expect(both.querySelector('.equity-head .weak-note')!.textContent).toContain('includes weak-ledger trades (unvalidated)');
+    expect(equityHead(both)).toContain('main + weak ledgers');
+    TestBed.resetTestingModule();
+    expect(render({ equityCurve: curve(40, 'main') }).el.querySelector('.equity-head .weak-note')).toBeNull();
+  });
+
+  it('haloes the equity curve only, never the drawdown pane', () => {
+    expect(timeSeries(render().fixture).map((chart) => chart.haloLast())).toEqual([true, false]);
+  });
+
+  it('shows the figure skeleton, not the empty text, before the first answer', () => {
+    const { fixture, el } = render({ equityCurve: signal(null) });
+    expect(el.querySelector('.equity-panel sb-async[aria-busy="true"] .shape-figure')).not.toBeNull();
+    expect(timeSeries(fixture)).toHaveLength(0);
+    expect(el.querySelector('.equity-panel sb-empty-state')).toBeNull();
+  });
+
+  it('retries the equity curve from its error, with or without an older answer', () => {
+    for (const equityCurve of [signal(null), curve(40, 'main')]) {
+      TestBed.resetTestingModule();
+      const reload = vi.fn();
+      const { fixture, el } = render({ equityCurve, equityCurveError: signal('boom'), reload });
+      expect(timeSeries(fixture)).toHaveLength(0);
+      el.querySelector<HTMLButtonElement>('.equity-panel sb-panel-error .retry')!.click();
+      expect(reload).toHaveBeenCalledWith('equityCurve');
+    }
+  });
+
+  it('explains in the hint why R, money and percent differ (Handoff 8)', () => {
+    const text = hintText(render().fixture, 'Equity definition');
+    expect(text).toContain('about 2% of the balance');
+    expect(text).toContain('balance at the start of the range');
+    expect(text.split(PERFORMANCE_CAVEAT)).toHaveLength(2);
+  });
+});
+
+describe('OverviewTab equity fullscreen (v255 §4, Handoff 5)', () => {
+  let back: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    TestBed.resetTestingModule();
+    back = vi.spyOn(window.history, 'back').mockImplementation(() => undefined);
+  });
+  afterEach(() => back.mockRestore());
+
+  const toolbars = (fixture: ComponentFixture<unknown>) =>
+    fixture.debugElement.queryAll(By.directive(ChartToolbar)).map((d) => d.componentInstance as ChartToolbar);
+  const dialog = (el: HTMLElement) => el.querySelector('.equity-panel sb-chart-fullscreen dialog') as HTMLDialogElement;
+  function opened(over: Record<string, unknown> = {}) {
+    const { fixture, el } = render(over);
+    toolbars(fixture)[0].fullscreen.emit();
+    fixture.detectChanges();
+    return { fixture, el };
+  }
+
+  it('has a toolbar with fullscreen only: no ranges, no layers', () => {
+    const { el, fixture } = render();
+    const buttons = el.querySelectorAll('.equity-bar sb-chart-toolbar button');
+    expect([...buttons].map((b) => b.getAttribute('aria-label'))).toEqual(['Fullscreen']);
+    expect(toolbars(fixture)[0].chartKey()).toBeNull();
+    expect(timeSeries(fixture)).toHaveLength(2);
+  });
+
+  it('opens a second pair with its own sync; the page pair is not rebuilt and nothing refetches', () => {
+    const reload = vi.fn();
+    const { fixture, el } = render({ reload });
+    const page = timeSeries(fixture);
+    const canvases = page.map((c) => (c as unknown as { chart: unknown }).chart);
+    toolbars(fixture)[0].fullscreen.emit();
+    fixture.detectChanges();
+    expect(dialog(el).open).toBe(true);
+    const all = timeSeries(fixture);
+    expect(all).toHaveLength(4);
+    expect(all.slice(0, 2)).toEqual(page);
+    expect(page.map((c) => (c as unknown as { chart: unknown }).chart)).toEqual(canvases);
+    const [, , equity, drawdown] = all;
+    expect([equity.kind(), drawdown.kind()]).toEqual(['area', 'baseline']);
+    expect(equity.sync()).toBe(drawdown.sync());
+    expect(equity.sync()).not.toBe(page[0].sync());
+    expect([equity.points(), drawdown.points()]).toEqual([page[0].points(), page[1].points()]);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('keeps the page labels, so the copies reuse the spent draw key (Handoff 10)', () => {
+    const labels = timeSeries(opened().fixture).map((c) => c.label());
+    expect(labels.slice(2)).toEqual(labels.slice(0, 2));
+    expect(labels.map((l) => l.split(',')[0])[0]).toBe('Equity curve');
+  });
+
+  it('repeats the header in the sheet and follows the window height', () => {
+    const { fixture, el } = opened();
+    expect(dialog(el).querySelector('.fs-pair .figures')!.textContent).toBe(el.querySelector('.equity-head .figures')!.textContent);
+    const height = window.innerHeight;
+    try {
+      Object.defineProperty(window, 'innerHeight', { value: 1020, configurable: true, writable: true });
+      window.dispatchEvent(new Event('resize'));
+      fixture.detectChanges();
+      expect(timeSeries(fixture).slice(2).map((c) => c.height())).toEqual([520, 280]);
+      expect(timeSeries(fixture).slice(0, 2).map((c) => c.height())).toEqual([200, 120]);
+    } finally {
+      Object.defineProperty(window, 'innerHeight', { value: height, configurable: true, writable: true });
+    }
+  });
+
+  it('closes from its own ⤢ and from Back, leaving the page pair', () => {
+    const { fixture, el } = opened();
+    const page = timeSeries(fixture).slice(0, 2);
+    toolbars(fixture)[1].fullscreen.emit();
+    fixture.detectChanges();
+    expect([dialog(el).open, timeSeries(fixture).length]).toEqual([false, 2]);
+    back.mockClear();
+    toolbars(fixture)[0].fullscreen.emit();
+    fixture.detectChanges();
+    window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    fixture.detectChanges();
+    expect(dialog(el).open).toBe(false);
+    expect(back).not.toHaveBeenCalled();
+    expect(timeSeries(fixture)).toEqual(page);
+  });
+
+  it('survives a refetch error while open, and says so when the points vanish', () => {
+    const equityCurve = signal<unknown>(storeStub().equityCurve());
+    const equityCurveError = signal<string | null>(null);
+    const { fixture, el } = opened({ equityCurve, equityCurveError });
+    equityCurveError.set('boom');
+    fixture.detectChanges();
+    expect(dialog(el).open).toBe(true);
+    expect(timeSeries(fixture)).toHaveLength(2);
+    equityCurve.set({ points: [], points_n: 0, as_of: null, scope: {}, n: 0 });
+    fixture.detectChanges();
+    expect(dialog(el).textContent).toContain('No closed trades in this scope');
+  });
+
+  it('offers no toolbar while loading, failed or empty', () => {
+    const states: Record<string, unknown>[] = [
+      { equityCurve: signal(null) },
+      { equityCurve: signal(null), equityCurveError: signal('boom') },
+      { equityCurve: signal({ points: [], points_n: 0, as_of: null, scope: {}, n: 0 }) },
+    ];
+    for (const state of states) {
+      TestBed.resetTestingModule();
+      expect(toolbars(render(state).fixture)).toHaveLength(0);
+    }
+  });
+
+  it('scrolls the pair inside the sheet, never the page', () => {
+    const css = componentCss('app/workspaces/analytics/tabs/overview.ts');
+    expect(ruleBody(css, '.fs-pair')).toMatch(/min-height: 0;[\s\S]*overflow: hidden auto;/);
+  });
+});
+
+describe('OverviewTab daily R (v255 §2.3)', () => {
+  beforeEach(() => TestBed.resetTestingModule());
+
+  const DAYS = [
+    { date: '2026-11-18', r: -1, n: 1, trades: [{ trade_id: 'a', ticker: 'AAPL', strategy: 'RSI', r: -1 }] },
+    { date: '2026-11-20', r: 2.4, n: 3, trades: [] },
+  ];
+  const payload = (over: Record<string, unknown> = {}) =>
+    ({ days: DAYS, closing_days: 2, skipped_n: 0, as_of: '2026-11-20', scope: { ledger: 'main' }, n: 40, ...over });
+  const EMPTY = payload({ days: [], closing_days: 0, as_of: null, n: 0 });
+  function panel(over: Record<string, unknown> = {}) {
+    const { fixture, el } = render({ dailyR: signal(payload()), ...over });
+    return { fixture, el: el.querySelector<HTMLElement>('.daily-panel')! };
+  }
+
+  it('draws the heatmap across both columns with its review caption', () => {
+    const { el } = panel();
+    expect(el.classList).toContain('wide');
+    expect([...el.querySelectorAll('button.day')].map((b) => b.getAttribute('aria-label')))
+      .toEqual(['Wed 18 Nov, −1.0R, 1 trade', 'Fri 20 Nov, +2.4R, 3 trades']);
+    expect(el.textContent).toContain(
+      'Realised R by close day. Open trades are not included; a close day is not the day the trade was taken.');
+    expect(el.textContent!.toLowerCase()).not.toContain('streak');
+  });
+
+  it('states N, ledger, basis and the last close above the grid', () => {
+    expect(panel().el.querySelector('.chart-caption')!.textContent).toContain(
+      'N=40 · main ledger · realised, before tax; gross of fees · as of 20 Nov');
+  });
+
+  it('passes closing_days through, so the fixed scale holds below 20 of them', () => {
+    expect(panel().el.querySelector('.legend')!.textContent).toContain('colour capped at ±3R (fixed scale)');
+  });
+
+  it('greys the caption below 30 trades, keeps the cells, and flags the weak ledger', () => {
+    const { el } = panel({ dailyR: signal(payload({ n: 12, scope: { ledger: 'weak' } })) });
+    expect(el.querySelector('.chart-caption')!.classList).toContain('thin');
+    expect(el.querySelector('.chart-caption')!.textContent).toContain('N=12, too few trades to judge · weak ledger');
+    expect(el.querySelector('.chart-caption')!.textContent).toContain('includes weak-ledger trades (unvalidated)');
+    expect(el.querySelectorAll('button.day')).toHaveLength(2);
+  });
+
+  it('names the grid with its one-line summary', () => {
+    expect(panel().el.querySelector('.weeks')!.getAttribute('aria-label')).toBe('Daily R, N=40, 2 close days, main ledger');
+  });
+
+  it('renders an empty scope as an answer', () => {
+    const { el } = panel({ dailyR: signal(EMPTY) });
+    expect(el.querySelector('sb-empty-state')!.textContent).toContain('No closed trades in this scope. Widen the dates or ledger.');
+    expect(el.querySelector('sb-daily-r-heatmap, sb-panel-error, .chart-caption')).toBeNull();
+  });
+
+  it('keeps weekend-only closes out of the empty state', () => {
+    const { el } = panel({ dailyR: signal(payload({ days: [{ ...DAYS[0], date: '2026-11-21' }], closing_days: 1, n: 1 })) });
+    expect(el.querySelector('sb-empty-state')).toBeNull();
+    expect(el.querySelector('.legend')!.textContent).toContain('1 weekend close day not drawn');
+  });
+
+  it('shows the figure skeleton while loading', () => {
+    const { el } = panel({ dailyR: signal(null) });
+    expect(el.querySelector('sb-async[aria-busy="true"] .shape-figure')).not.toBeNull();
+    expect(el.querySelector('sb-empty-state, sb-daily-r-heatmap')).toBeNull();
+  });
+
+  it('retries only its own panel, with or without an older answer', () => {
+    for (const dailyR of [signal<unknown>(null), signal<unknown>(payload())]) {
+      TestBed.resetTestingModule();
+      const reload = vi.fn();
+      const { el } = panel({ dailyR, dailyRError: signal('boom'), reload });
+      expect(el.querySelector('sb-daily-r-heatmap')).toBeNull();
+      el.querySelector<HTMLButtonElement>('sb-panel-error .retry')!.click();
+      expect(reload.mock.calls).toEqual([['dailyR']]);
+    }
+  });
+
+  const dayDialog = (el: HTMLElement) => el.querySelector('sb-daily-r-day-panel dialog') as HTMLDialogElement;
+  function openDay(over: Record<string, unknown> = {}) {
+    TestBed.configureTestingModule({ providers: [provideMotion(false)] }); // the drawer closes at once
+    const { fixture, el } = panel(over);
+    const button = el.querySelector<HTMLButtonElement>('button.day')!;
+    button.focus();
+    button.click();
+    fixture.detectChanges();
+    return { fixture, el, button };
+  }
+
+  it('opens the panel of the activated day, and only then', () => {
+    expect(dayDialog(panel().el).open).toBe(false);
+    TestBed.resetTestingModule();
+    const { el } = openDay();
+    expect(dayDialog(el).open).toBe(true);
+    expect(dayDialog(el).querySelector('h2')!.textContent!.trim()).toBe('Wed 18 Nov');
+    expect(dayDialog(el).querySelectorAll('ul.trades > li')).toHaveLength(1);
+  });
+
+  it('closes from the button and from Escape, and gives the focus back to that day', () => {
+    const ways = [
+      (d: HTMLDialogElement) => d.querySelector<HTMLButtonElement>('button.close')!.click(),
+      (d: HTMLDialogElement) => d.dispatchEvent(new Event('cancel', { cancelable: true })),
+    ];
+    for (const close of ways) {
+      TestBed.resetTestingModule();
+      const { fixture, el, button } = openDay();
+      close(dayDialog(el));
+      fixture.detectChanges();
+      expect(dayDialog(el).open).toBe(false);
+      expect(document.activeElement).toBe(button);
+    }
+  });
+
+  it('updates an open panel when the scope keeps its day', () => {
+    const dailyR = signal<unknown>(payload());
+    const { fixture, el } = openDay({ dailyR });
+    const first = DAYS[0].trades[0];
+    dailyR.set(payload({ days: [{ ...DAYS[0], r: -3, n: 2, trades: [first, first] }, DAYS[1]] }));
+    fixture.detectChanges();
+    expect(dayDialog(el).open).toBe(true);
+    expect(dayDialog(el).textContent).toContain('−3.0R');
+    expect(dayDialog(el).querySelectorAll('ul.trades > li')).toHaveLength(2);
+  });
+
+  it('closes when the scope drops its day, focuses the tab stop, and stays closed when the day returns', () => {
+    const dailyR = signal<unknown>(payload());
+    const { fixture, el } = openDay({ dailyR });
+    dailyR.set(payload({ days: [DAYS[1]] }));
+    fixture.detectChanges();
+    expect(dayDialog(el).open).toBe(false);
+    expect(document.activeElement).toBe(el.querySelector('button.day[tabindex="0"]'));
+    dailyR.set(payload());
+    fixture.detectChanges();
+    expect(dayDialog(el).open).toBe(false);
+  });
+
+  it('closes for good on an error, an empty scope and a lost payload', () => {
+    for (const lose of ['error', 'empty', 'null'] as const) {
+      TestBed.resetTestingModule();
+      const dailyR = signal<unknown>(payload());
+      const dailyRError = signal<string | null>(null);
+      const { fixture, el } = openDay({ dailyR, dailyRError });
+      if (lose === 'error') dailyRError.set('boom');
+      else dailyR.set(lose === 'empty' ? EMPTY : null);
+      fixture.detectChanges();
+      expect(dayDialog(el).open, lose).toBe(false);
+      dailyRError.set(null);
+      dailyR.set(payload());
+      fixture.detectChanges();
+      expect(dayDialog(el).open, lose).toBe(false);
+    }
+  });
+
+  it('opens again on the same day after a close', () => {
+    const { fixture, el, button } = openDay();
+    dayDialog(el).close();
+    fixture.detectChanges();
+    button.click();
+    fixture.detectChanges();
+    expect(dayDialog(el).open).toBe(true);
   });
 });

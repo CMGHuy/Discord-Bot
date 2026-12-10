@@ -70,7 +70,8 @@ each width (Playwright, never claude-in-chrome — `skills-tools.md`).
   detail (with its compact chart), the gallery confirm, and the chart
   fullscreen on the trade, plan and ticker pages (Layers menu below 640,
   browser Back, and the live pill's STALE and CLOSED states at the entry
-  price, all on routed fixtures); run it at 390, 768, 1023, 1024, 1440 and
+  price) and, on the Analytics overview, the equity fullscreen, the daily-R
+  heatmap and its day panel, all on routed fixtures; run it at 390, 768, 1023, 1024, 1440 and
   1920 for a change to any of these. A finding is fixed, not allowed;
   only canvas/third-party chart internals and browser-native parts go in
   `frontend/scripts/layout-audit.allow.json`, each entry with a reason and the

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, Directive, TemplateRef, computed, inject, input, signal, viewChild } from '@angular/core';
 
-import { ChartResponse, MarketStatus } from '../../api/models';
+import { ChartResponse, DailyRDay, MarketStatus } from '../../api/models';
 import { PageLoader } from '../../routing/page-loader.service';
 import { PageMemoryService, ServedMark, ServedStatus } from '../../routing/page-memory.service';
 import { LiveValuesStore } from '../../stores/live-values.store';
@@ -19,6 +19,8 @@ import { CHART_RANGES, ChartToolbar } from '../../ui/chart/chart-toolbar';
 import { LivePill, LivePillState } from '../../ui/chart/live-pill';
 import { TradeChart } from '../../ui/chart/trade-chart';
 import { ChartTooltip, HoverState } from '../../ui/chart-tooltip';
+import { DailyRDayPanel } from '../../ui/daily-r-day-panel';
+import { DailyRHeatmap } from '../../ui/daily-r-heatmap';
 import { Chip, ChipTone, QualityChip, qualityTone } from '../../ui/chip';
 import { ChipRow } from '../../ui/chip-row';
 import { ColumnPickerComponent } from '../../ui/column-picker';
@@ -204,6 +206,8 @@ interface ContractRow {
     ChartContainer,
     ChartToolbar,
     LivePill,
+    DailyRHeatmap,
+    DailyRDayPanel,
     ChartFullscreen,
     ChartInfoStrip,
     ChartCard,
@@ -806,6 +810,12 @@ interface ContractRow {
       <div class="live-pill-demo"><sb-live-pill [state]="demoLivePill" [price]="151.02" [y]="16" /></div>
     </sb-panel>
 
+    <sb-panel heading="Daily R heatmap">
+      <sb-daily-r-heatmap [days]="demoDailyR" [closingDays]="demoDailyR.length" label="Daily R, sample days"
+        (daySelected)="demoDay.set($event)" />
+      <sb-daily-r-day-panel [day]="demoDay()" (closed)="demoDay.set(null)" />
+    </sb-panel>
+
     <sb-panel heading="Chart fullscreen">
       <button sb-button type="button" (click)="chartFullscreenOpen.set(true)">Open fullscreen</button>
       <sb-chart-fullscreen [(open)]="chartFullscreenOpen" label="AAPL -- daily">
@@ -1148,6 +1158,14 @@ export class Gallery {
     date: 'Wed 11 Nov 2026', holdDay: 8, holdTotal: 12,
     open: 103, high: 105.5, low: 102.25, close: 104.8, rFromEntry: 1.2, toTargetPct: 3.1,
   };
+  protected readonly demoDailyR: DailyRDay[] = [
+    { date: '2026-11-02', r: 1.4, n: 2, trades: [
+      { trade_id: 'demo-1', ticker: 'AAPL', strategy: 'RSI', r: 2.1 },
+      { trade_id: 'demo-2', ticker: 'MSFT', strategy: 'Fibonacci', r: -0.7 }] },
+    { date: '2026-11-03', r: -1, n: 1, trades: [{ trade_id: 'demo-3', ticker: 'NVDA', strategy: 'RSI', r: -1 }] },
+    { date: '2026-11-05', r: 0.6, n: 1, trades: [{ trade_id: 'demo-4', ticker: 'AMD', strategy: 'Support/Resistance', r: 0.6 }] },
+  ];
+  protected readonly demoDay = signal<DailyRDay | null>(null);
   protected readonly demoLivePill: LivePillState = { text: '151.02', arrow: 'up', state: 'live', chip: null };
   protected readonly demoRuler: RulerGeometry = {
     ticks: [

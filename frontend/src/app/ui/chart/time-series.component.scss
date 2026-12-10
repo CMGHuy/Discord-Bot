@@ -7,3 +7,15 @@
   position: absolute;
   inset: 0;
 }
+
+/* v255 §2.1: the latest point; styles/_motion.scss owns the halo and its colour. */
+.halo-point {
+  position: absolute;
+  z-index: 3;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--pill-radius);
+  background: var(--att-color);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}

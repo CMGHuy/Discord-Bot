@@ -440,6 +440,13 @@ describe('TradesStore', () => {
     expect(store.activeFilterCount()).toBe(1);
   });
 
+  it('counts the close window as one active filter, not two (v257)', () => {
+    store.setQuery({ page: 1, per_page: 25, status: 'closed', closedFrom: 'a', closedTo: 'b' });
+    expect(store.activeFilterCount()).toBe(2);
+    store.setQuery({ page: 1, per_page: 25, closedFrom: null, closedTo: null });
+    expect(store.activeFilterCount()).toBe(0);
+  });
+
   it('keeps the rows on screen when a refetch fails', () => {
     store.setQuery({ page: 1, per_page: 25 });
     tick();

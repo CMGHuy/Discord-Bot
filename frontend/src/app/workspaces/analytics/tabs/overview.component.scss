@@ -27,8 +27,7 @@
   margin: var(--space-4) 0 0;
   min-width: 0;
 }
-/* v246 §A3: the drawdown pane's own header -- its title, then the money
-   units a retail trader feels. The facts wrap under the title on a narrow card. */
+/* v246 §A3: the drawdown pane's own title. */
 .pane-head {
   display: flex;
   flex-wrap: wrap;
@@ -41,17 +40,6 @@
   font-size: var(--text-chip);
   color: var(--text-secondary);
   margin: 0;
-}
-.pane-facts {
-  margin: 0;
-  font-size: var(--text-chip);
-  color: var(--text-muted);
-  min-width: 0;
-}
-.pane-facts .num {
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 .benchmark-link-row {
   font-size: var(--text-chip);
@@ -78,6 +66,19 @@
   color: var(--warn);
   font-style: italic;
 }
+/* v255 §2.1: the figures wrap; the judgement greys below 30 trades (§2.4). */
+.equity-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-8); min-width: 0; }
+.equity-head { flex: 1 1 auto; min-width: 0; color: var(--text); font-size: var(--text-chip); }
+.equity-head p { margin: 0; overflow-wrap: anywhere; }
+.thin { color: var(--text-muted); }
+.weak-note { margin: 0; color: var(--warn); font-size: var(--text-chip); }
+/* v255 §4: the fullscreen pair; short sheets scroll it, never the page. */
+.fs-pair { min-width: 0; min-height: 0; overflow: hidden auto; }
+/* v255 §2.2, §2.3: the caption wraps; the bars never widen the panel. */
+.chart-caption { margin: 0 0 var(--space-8); font-size: var(--text-chip); overflow-wrap: anywhere; }
+.ex-top { display: block; }
+.r-chart { position: relative; min-width: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @include phone {
   .panels {
     grid-template-columns: 1fr;
