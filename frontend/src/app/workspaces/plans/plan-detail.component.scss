@@ -55,6 +55,13 @@
   color: var(--text-secondary);
   font-size: var(--text-table);
 }
+/* v262: the quote's freshness line gets its own row under "Alert price" at
+   every width and wraps inside the panel, so nothing overflows at 390 px. */
+.quote-label {
+  flex-basis: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

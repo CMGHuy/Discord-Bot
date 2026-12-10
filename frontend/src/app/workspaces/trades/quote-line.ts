@@ -16,3 +16,9 @@ export function quoteLine(q: QuoteStamp | null | undefined): string {
   const age = q.age_s === null ? '' : `, ${q.age_s.toFixed(1)} s to post`;
   return `${KIND_WORDS[q.kind] ?? q.kind}${age}${session}`;
 }
+
+/** v262: the freshness line under the quote line, rendered server-side
+ *  (`quote.label`); null before v262 or when there is nothing to say. */
+export function quoteLabel(q: QuoteStamp | null | undefined): string | null {
+  return q?.label ?? null;
+}
