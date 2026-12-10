@@ -544,6 +544,17 @@ This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40
 | V268-39 | edge | CONTRACT | 0 | 320 → 320 | 0 | 0 (no candidates) | - |
 | V268-39 | excursion | PARAM | 0 | 44 → 44 | 0 | 0 (no candidates) | - |
 | V268-39 | excursion | CONTRACT | 0 | 44 → 44 | 0 | 0 (no candidates) | - |
+| V268-40 | config | PARAM | 1 | 104 → 101 | 3 groups / 4 functions | 0 | e4aef730c |
+| V268-40 | config | CONTRACT | 1 | 101 → 83 | 3 contracts / 18 functions | 0 | d20504604 |
+| V268-40 | infra | PARAM | 1 | 412 → 407 | 5 groups / 5 functions | 4 (param: already parametrised with other argnames; per-file helpers differ; distinct promises sharing one shape) | 7a079570e |
+| V268-40 | infra | CONTRACT | 0 | 407 → 407 | 0 | 0 (no candidates) | - |
+| V268-40 | refresher | PARAM | 0 | 118 → 118 | 0 | 0 (no candidates) | - |
+| V268-40 | refresher | CONTRACT | 0 | 118 → 118 | 0 | 0 (no candidates) | - |
+| V268-40 | analysis-cache | PARAM | 0 | 51 → 51 | 0 | 0 (no candidates) | - |
+| V268-40 | analysis-cache | CONTRACT | 0 | 51 → 51 | 0 | 0 (no candidates) | - |
+| V268-40 | live-api | PARAM | 0 | 54 → 54 | 0 | 0 (no candidates) | - |
+| V268-40 | live-api | CONTRACT | 0 | 54 → 54 | 0 | 0 (no candidates) | - |
+| V268-40 | rollback | PARAM | 0 | 159 → 159 | 0 | 0 (4 candidates left unmerged: suite not gateable, see notes) | - |
 | V268-39b | scout | DUP | 0 | 508 → 508 | 0 | 5 (dup: different scenario or input than the survivor) | 802e65678 |
 | V268-39b | scout | SUBSUMED | 0 | 508 → 508 | 0 | 1 (subsumed: different input or scenario) | 802e65678 |
 | V268-39b | edge | DUP | 0 | 320 → 320 | 0 | 1 (dup: different guard than the survivor) | 802e65678 |
@@ -637,3 +648,13 @@ V268-39 contract modules: none (no CONTRACT candidate in scout, edge or excursio
 V268-39 notes: the scout and edge gates each failed first on LOST lines in survivors (`swingbot/core/market/session.py:190`, `swingbot/core/scanning/scan_run.py` arcs) from a stale coverage baseline; the baseline was re-collected on unedited tests and the gate then passed. The excursion collection was STALE (44 functions now, 39 in the plan) and was re-collected; it had no candidate. rs_gate (4) and risk_of_loss (2) long/short pairs kept: the modules branch on side.
 
 V268-39b mutate verdicts: 0 PASS, 0 FAIL, 0 UNPROVABLE (none run: all 9 candidates read as different input, scenario or guard than their survivor, so each is kept). V268-39b invariant-like keeps: none. No gate run (no test file edited, only [keep] lines); fixture_scan found no group in scout, edge or excursion.
+
+`tests/_contracts/config_key_env_example_contract.py` — 11 implementations, registry none
+
+`tests/_contracts/config_key_default_cast_contract.py` — 4 implementations, registry none
+
+`tests/_contracts/config_key_position_contract.py` — 3 implementations, registry none
+
+V268-40 invariant-like keeps: none. dev-setup (`tests/hooks/`, `tests/dev/`): 0 PARAM candidates.
+
+V268-40 notes: rollback was NOT consolidated. `tests/rollback/test_rollback_plan_floor.py::test_every_boundary_is_an_ancestor_of_head_in_this_repo` and `::test_cli_floor_on_head_is_above_floor` fail on unedited tests in this worktree (the boundary sha 66e67c00 is an ancestor of neither this branch nor main), so the suite never produced a `.tests.json`/`.skips.json` baseline and cannot be gated; its 4 PARAM candidates are left for a run where those two tests pass. The infra gate first failed on one arc in `swingbot/core/db/repositories/feed_posts.py` from a flaky baseline; re-collected on unedited tests, then GATE PASS. refresher, analysis-cache and live-api had no PARAM or CONTRACT candidate (live-api's 3 SUBSUMED belong to V268-40b).
