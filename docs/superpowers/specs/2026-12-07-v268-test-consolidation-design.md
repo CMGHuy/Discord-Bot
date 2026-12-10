@@ -506,6 +506,7 @@ This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40
 | V268-37b | charts | DUP/SUBSUMED | 0 | unchanged | 0 | 0 (no candidates) | - |
 | V268-37b | market-data | fixtures | 1 | unchanged | 2 groups moved | 1 not moved | 19ddac5a2 |
 | V268-37b | charts | fixtures | 1 | unchanged | 1 group moved | 0 | 19ddac5a2 |
+| V268-25 | scanning | PARAM | 3 | 1189 → 1165 | 22 groups / 24 functions | 2 ids (param: members in different files with different monkeypatched config key and local _Log helper, 1 group each) | 6917c682f..60d39e269 |
 
 V268-32 not moved: _render (test_guide_live_market, test_guide_placeholders, test_guide_rules, test_guide_switches) — called from module helpers such as _row, which cannot take a fixture
 V268-32 not moved: _stored_account (test_guide_chapter_text, test_guide_content, test_guide_placeholders) — autouse in 3 files, a directory conftest would make it autouse everywhere
