@@ -147,16 +147,16 @@ def _verdict(blocked_rs, taken_rs, *, n=None):
     return gcr.classify(reading, reading["p"], len(blocked) if n is None else n)
 
 
-def test_gate_earns_when_blocked_setups_lose_against_taken():
-    assert _verdict([-1.0, -0.5] * 20, [1.0, 0.5] * 20) == "GATE EARNS"
-
-
-def test_gate_costs_when_blocked_setups_beat_taken():
-    assert _verdict([1.0, 0.5] * 20, [-1.0, -0.5] * 20) == "GATE COSTS"
-
-
-def test_inconclusive_when_the_interval_spans_zero():
-    assert _verdict([1.0, -1.0] * 20, [-1.0, 1.0] * 20) == "INCONCLUSIVE"
+@pytest.mark.parametrize(("blocked_rs", "taken_rs", "expected"), [
+    pytest.param([-1.0, -0.5] * 20, [1.0, 0.5] * 20, "GATE EARNS", id="gate_earns_when_blocked_setups_lose_against_taken"),
+    pytest.param([1.0, 0.5] * 20, [-1.0, -0.5] * 20, "GATE COSTS", id="gate_costs_when_blocked_setups_beat_taken"),
+    pytest.param([1.0, -1.0] * 20, [-1.0, 1.0] * 20, "INCONCLUSIVE", id="inconclusive_when_the_interval_spans_zero"),
+])
+def test_verdict(blocked_rs, taken_rs, expected):
+    """Merged (v268) from test_gate_earns_when_blocked_setups_lose_against_taken,
+    test_gate_costs_when_blocked_setups_beat_taken and
+    test_inconclusive_when_the_interval_spans_zero (each without a docstring)."""
+    assert _verdict(blocked_rs, taken_rs) == expected
 
 
 def test_waiting_below_thirty_distinct_filled_setups():
