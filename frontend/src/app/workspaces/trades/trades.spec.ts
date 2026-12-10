@@ -27,6 +27,7 @@ import { LiveValuesStore } from '../../stores/live-values.store';
 import { isInline } from '../../ui/priority';
 import { ToolbarControl } from '../../ui/toolbar';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
+import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { compactKeys, drawerKeys, openRowDrawer, phoneViewport } from '../../ui/data-table/testing/reachability';
 import { CLOSED_WINDOW_INVALID } from './closed-window';
@@ -42,7 +43,7 @@ let role: Role = 'admin';
 /** V253-15: the seen-store. null = a first run (the default, so older tests see their first answer seeded, no cues). */
 let seenRaw: string | null = null;
 const seenStore = { getItem: () => seenRaw, setItem: (_k: string, v: string) => { seenRaw = v; } };
-beforeEach(() => { role = 'admin'; seenRaw = null; });
+beforeEach(() => { installMatchMediaPolyfill(); role = 'admin'; seenRaw = null; });
 function signInAs(as: Role): void {
   patchState(unprotected(TestBed.inject(SessionStore)), {
     status: 'authenticated', username: as === 'admin' ? 'admin' : 'viewer1', role: as,
