@@ -114,16 +114,16 @@ def _result(deltas, n=100):
     return {"folds": folds, "pooled_delta_expectancy_r": pooled}
 
 
-def test_gate_two_of_three_improving_passes():
-    assert gate(_result([0.03, 0.02, -0.01])) == "PASS"
-
-
-def test_gate_fails_on_big_single_fold_degradation():
-    assert gate(_result([0.05, 0.05, -0.06])) == "FAIL"   # one fold worse by >0.05R
-
-
-def test_gate_fails_on_one_of_three():
-    assert gate(_result([0.05, -0.01, -0.02])) == "FAIL"
+@pytest.mark.parametrize(("deltas", "verdict"), [
+    pytest.param([0.05, 0.05, -0.06], "FAIL", id="fails_on_big_single_fold_degradation"),  # one fold worse by >0.05R
+    pytest.param([0.05, -0.01, -0.02], "FAIL", id="fails_on_one_of_three"),
+    pytest.param([0.03, 0.02, -0.01], "PASS", id="two_of_three_improving_passes"),
+])
+def test_gate_by_fold_deltas(deltas, verdict):
+    """Merged (v268) from test_gate_fails_on_big_single_fold_degradation,
+    test_gate_fails_on_one_of_three and test_gate_two_of_three_improving_passes
+    (no docstrings)."""
+    assert gate(_result(deltas)) == verdict
 
 
 def test_gate_fails_on_thin_folds():

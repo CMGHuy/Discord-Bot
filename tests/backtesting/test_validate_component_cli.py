@@ -65,24 +65,20 @@ def test_exit_code_is_one_on_a_failing_component(tmp_path):
     assert "FAIL" in r.stdout
 
 
-def test_mde_stage_prints_a_refusal_when_the_effect_is_too_small(tmp_path):
+@pytest.mark.parametrize(("effect_pp", "returncode", "word"), [
+    pytest.param("40.0", 0, "RESOLVABLE", id="allows_a_resolvable_effect"),
+    pytest.param("0.01", 1, "REFUSED", id="prints_a_refusal_when_the_effect_is_too_small"),
+])
+def test_mde_stage_verdict(tmp_path, effect_pp, returncode, word):
+    """Merged (v268) from test_mde_stage_allows_a_resolvable_effect and
+    test_mde_stage_prints_a_refusal_when_the_effect_is_too_small (no docstrings)."""
     arms = write_arms(tmp_path)
     r = run("--stage", "mde", "--arms", str(arms), "--title", "t",
-            "--window", "w", "--train-effect-pp", "0.01",
+            "--window", "w", "--train-effect-pp", effect_pp,
             "--target-days", "730", "--observed-days", "365",
             "--mde-method", "unpaired")
-    assert r.returncode == 1
-    assert "REFUSED" in r.stdout
-
-
-def test_mde_stage_allows_a_resolvable_effect(tmp_path):
-    arms = write_arms(tmp_path)
-    r = run("--stage", "mde", "--arms", str(arms), "--title", "t",
-            "--window", "w", "--train-effect-pp", "40.0",
-            "--target-days", "730", "--observed-days", "365",
-            "--mde-method", "unpaired")
-    assert r.returncode == 0
-    assert "RESOLVABLE" in r.stdout
+    assert r.returncode == returncode
+    assert word in r.stdout
 
 
 def test_unknown_stage_is_rejected(tmp_path):
@@ -117,20 +113,18 @@ def write_folds(tmp_path, deltas_pattern="improving"):
     return p
 
 
-def test_walkforward_stage_passes_when_folds_improve(tmp_path):
-    arms = write_folds(tmp_path, "improving")
+@pytest.mark.parametrize(("folds", "returncode", "word"), [
+    pytest.param("degrading", 1, "FAIL", id="fails_when_folds_degrade"),
+    pytest.param("improving", 0, "PASS", id="passes_when_folds_improve"),
+])
+def test_walkforward_stage_verdict(tmp_path, folds, returncode, word):
+    """Merged (v268) from test_walkforward_stage_fails_when_folds_degrade and
+    test_walkforward_stage_passes_when_folds_improve (no docstrings)."""
+    arms = write_folds(tmp_path, folds)
     r = run("--stage", "walkforward", "--arms", str(arms), "--title", "t",
             "--window", "fold-test 2021-2023")
-    assert r.returncode == 0
-    assert "PASS" in r.stdout
-
-
-def test_walkforward_stage_fails_when_folds_degrade(tmp_path):
-    arms = write_folds(tmp_path, "degrading")
-    r = run("--stage", "walkforward", "--arms", str(arms), "--title", "t",
-            "--window", "fold-test 2021-2023")
-    assert r.returncode == 1
-    assert "FAIL" in r.stdout
+    assert r.returncode == returncode
+    assert word in r.stdout
 
 
 def test_validation_stage_writes_a_pending_skeleton_before_the_verdict_is_known(tmp_path, monkeypatch):

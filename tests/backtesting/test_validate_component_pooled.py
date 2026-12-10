@@ -76,20 +76,19 @@ def test_pooled_validation_scores_clause_one_on_the_pooled_statistic(tmp_path):
     assert clause["verdict"] == "PASS" and clause["detail"].startswith("pooled dWR")
 
 
-def test_train_effect_from_arms_resolves_a_real_effect(tmp_path, capsys):
+@pytest.mark.parametrize(("lift", "effect_line", "returncode", "word"), [
+    pytest.param(0, "+0.0000pp", 1, "REFUSED", id="refuses_no_effect"),
+    pytest.param(4, "train effect (pooled, from --arms): +20.0000pp", 0, "RESOLVABLE",
+                 id="resolves_a_real_effect"),
+])
+def test_train_effect_from_arms(tmp_path, capsys, lift, effect_line, returncode, word):
+    """Merged (v268) from test_train_effect_from_arms_refuses_no_effect and
+    test_train_effect_from_arms_resolves_a_real_effect (no docstrings)."""
     rc = _run("--stage", "mde", "--wr-statistic", "pooled", "--train-effect-from-arms",
-              "--arms", str(_write_arms(tmp_path, *_arms(lift=4))), *MDE_ARGS)
+              "--arms", str(_write_arms(tmp_path, *_arms(lift=lift))), *MDE_ARGS)
     out = capsys.readouterr().out
-    assert "train effect (pooled, from --arms): +20.0000pp" in out
-    assert rc == 0 and "RESOLVABLE" in out
-
-
-def test_train_effect_from_arms_refuses_no_effect(tmp_path, capsys):
-    rc = _run("--stage", "mde", "--wr-statistic", "pooled", "--train-effect-from-arms",
-              "--arms", str(_write_arms(tmp_path, *_arms(lift=0))), *MDE_ARGS)
-    out = capsys.readouterr().out
-    assert "+0.0000pp" in out
-    assert rc == 1 and "REFUSED" in out
+    assert effect_line in out
+    assert rc == returncode and word in out
 
 
 def test_pooled_is_refused_with_the_harvest_gate(tmp_path):

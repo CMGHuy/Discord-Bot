@@ -1,3 +1,5 @@
+import pytest
+
 from swingbot.core.backtesting.registry import get_badge, load_registry
 
 from tests.helpers import registry_strategy_row
@@ -39,18 +41,17 @@ def test_unknown_defaults_weak():
     assert b.status == "WEAK" and b.n == 0
 
 
-def test_confluence_all_registered():
-    b = get_badge("confluence", "ALL", "4w")
+@pytest.mark.parametrize(("horizon", "n", "win_rate"), [
+    pytest.param("4w", 336, 53.3, id="all_registered"),
+    pytest.param("some-unregistered-horizon", 4641, 53.5, id="pooled_registered"),
+])
+def test_confluence_registered(horizon, n, win_rate):
+    """Merged (v268) from test_confluence_all_registered and
+    test_confluence_pooled_registered (no docstrings)."""
+    b = get_badge("confluence", "ALL", horizon)
     assert b.status == "WEAK"
-    assert b.n == 336
-    assert b.win_rate == 53.3
-
-
-def test_confluence_pooled_registered():
-    b = get_badge("confluence", "ALL", "some-unregistered-horizon")
-    assert b.status == "WEAK"
-    assert b.n == 4641
-    assert b.win_rate == 53.5
+    assert b.n == n
+    assert b.win_rate == win_rate
 
 
 def test_all_eleven_strategies_present():

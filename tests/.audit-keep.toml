@@ -779,5 +779,7 @@
 "tests/backtesting/screen/test_idea_range_breakdown_stop.py::test_fires_when_the_low_trades_through_support" = "param: members test two different idea modules (close vs stop trigger)"
 "tests/backtesting/screen/test_race_level.py::test_level_fills_long_mirror_take_the_higher_of_open_and_level" = "param: 5 argnames (rows, levels, direction, fill, depth); merged test unreadable"
 "tests/backtesting/screen/test_race_level.py::test_level_fills_short_take_the_lower_of_open_and_level" = "param: 5 argnames (rows, levels, direction, fill, depth); merged test unreadable"
+"tests/backtesting/test_wf_engine.py::test_shadow_report_holds_when_component_underperforms" = "param: shadow-report cases differ in setup and the tie test records the pre-registered >= bar"
+"tests/backtesting/test_wf_engine.py::test_shadow_report_promotes_on_an_exact_tie" = "param: shadow-report cases differ in setup and the tie test records the pre-registered >= bar"
 
 [renamed]
