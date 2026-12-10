@@ -509,8 +509,11 @@ This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40
 | V268-25 | scanning | PARAM | 3 | 1189 → 1165 | 22 groups / 24 functions | 2 ids (param: members in different files with different monkeypatched config key and local _Log helper, 1 group each) | 6917c682f..60d39e269 |
 | V268-27 | scanning | DUP | 1 | 1165 → 1164 | 1 | 5 ids (different case or route each) | 797eae844 |
 | V268-27 | scanning | SUBSUMED | 1 | unchanged | 0 | 5 ids (survivor covers a different case or a weaker form) | 797eae844 |
+| V268-28 | scanning | fixtures | 0 | unchanged | 0 groups moved | 1 not moved | - |
 
 V268-27 mutate verdicts: 1 PASS, 0 FAIL, 0 UNPROVABLE
+
+V268-28 not moved: isolate_data_dir (test_engine_quality_inputs, test_mtf_gate, test_rs_gate_wiring) — autouse fixture, a directory conftest would make it apply to every scanning test, and test_engine_v2_plans/test_gate_rejection_hooks keep their own differing copies of the name
 
 V268-32 not moved: _render (test_guide_live_market, test_guide_placeholders, test_guide_rules, test_guide_switches) — called from module helpers such as _row, which cannot take a fixture
 V268-32 not moved: _stored_account (test_guide_chapter_text, test_guide_content, test_guide_placeholders) — autouse in 3 files, a directory conftest would make it autouse everywhere
