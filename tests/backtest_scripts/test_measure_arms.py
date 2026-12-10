@@ -41,14 +41,15 @@ def test_static_refusal_happens_before_any_compute(monkeypatch, capsys, tmp_path
     assert not (tmp_path / "x.json").exists()
 
 
-def test_unclassified_knob_is_refused(capsys, tmp_path):
-    assert ma.main(["--knob", "LOG_LEVEL=DEBUG", "--stage", "pilot", "--out", str(tmp_path / "x.json")]) == 1
-    assert "refused:unreachable:unclassified" in capsys.readouterr().err
-
-
-def test_validation_requires_a_preregistration(capsys, tmp_path):
-    assert ma.main(["--knob", "MIN_REWARD_PCT=4", "--stage", "validation", "--out", str(tmp_path / "x.json")]) == 1
-    assert "--preregistration" in capsys.readouterr().err
+@pytest.mark.parametrize(("knob", "stage", "message"), [
+    pytest.param("LOG_LEVEL=DEBUG", "pilot", "refused:unreachable:unclassified", id="unclassified_knob_is_refused"),
+    pytest.param("MIN_REWARD_PCT=4", "validation", "--preregistration", id="validation_requires_a_preregistration"),
+])
+def test_refused_run(capsys, tmp_path, knob, stage, message):
+    """Merged (v268) from test_unclassified_knob_is_refused and
+    test_validation_requires_a_preregistration."""
+    assert ma.main(["--knob", knob, "--stage", stage, "--out", str(tmp_path / "x.json")]) == 1
+    assert message in capsys.readouterr().err
 
 
 def test_pilot_blob_is_stamped_keyed_and_paired():

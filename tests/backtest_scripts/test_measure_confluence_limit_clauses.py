@@ -165,16 +165,17 @@ def test_cluster_fn_reads_frames_before_the_fill_bar(monkeypatch):
 
 # --- boundary pins (mutation-checked: each fails if its clause comparison flips)
 
-def test_equal_expectancy_does_not_beat_the_reference():
-    ref = [row("ref", n, 1.0 if n < 5 else -1.0) for n in range(10)]       # ExpR 0
-    arm = [row("f0.5", n, 1.0 if n < 3 else -1.0) for n in range(6)]       # ExpR 0
-    assert mcl.clauses(arm, ref)["expr_beats_reference"] is False
-
-
-def test_exactly_half_the_reference_trades_is_enough():
-    ref = [row("ref", n, 1.0 if n < 5 else -1.0) for n in range(10)]
-    arm = [row("f0.5", n, 1.5 if n < 2 else -1.0) for n in range(5)]       # 5 of 10
-    assert mcl.clauses(arm, ref)["fills_half_of_reference"] is True
+@pytest.mark.parametrize(("win_r", "wins", "n", "clause", "expected"), [
+    pytest.param(1.0, 3, 6, "expr_beats_reference", False, id="equal_expectancy_does_not_beat_the_reference"),
+    pytest.param(1.5, 2, 5, "fills_half_of_reference", True, id="exactly_half_the_reference_trades_is_enough"),
+])
+def test_clause_boundary(win_r, wins, n, clause, expected):
+    """Merged (v268) from test_equal_expectancy_does_not_beat_the_reference and
+    test_exactly_half_the_reference_trades_is_enough (boundary pins: each fails if its clause
+    comparison flips)."""
+    ref = [row("ref", i, 1.0 if i < 5 else -1.0) for i in range(10)]       # ExpR 0
+    arm = [row("f0.5", i, win_r if i < wins else -1.0) for i in range(n)]
+    assert mcl.clauses(arm, ref)[clause] is expected
 
 
 def test_one_failing_clause_fails_the_cell():
@@ -185,16 +186,22 @@ def test_one_failing_clause_fails_the_cell():
     assert out["passes"] is False
 
 
-def test_plateau_needs_every_neighbour_of_the_winner_to_pass():
-    # f0.5 is the best passing cell but f0.333 fails: no plateau, even though
-    # f0.667 passes with a passing neighbour (the runner-up never steps in).
-    assert mcl.plateau({"f0.333": _res(False, .3), "f0.5": _res(True, .5),
-                        "f0.667": _res(True, .4)}) is None
-
-
-def test_plateau_returns_the_winner_when_its_neighbours_pass():
-    assert mcl.plateau({"f0.333": _res(True, .1), "f0.5": _res(True, .6),
-                        "f0.667": _res(True, .2)}) == "f0.5"
+@pytest.mark.parametrize(("cells", "expected"), [
+    pytest.param({"f0.333": _res(False, .3), "f0.5": _res(True, .5), "f0.667": _res(True, .4)},
+                 None, id="needs_every_neighbour_of_the_winner_to_pass"),
+    pytest.param({"f0.333": _res(True, .1), "f0.5": _res(True, .6), "f0.667": _res(True, .2)},
+                 "f0.5", id="returns_the_winner_when_its_neighbours_pass"),
+    pytest.param({"f0.333": _res(False, .5), "f0.5": _res(False, .6), "f0.667": _res(False, .7)},
+                 None, id="no_passing_cell_is_no_plateau"),
+    pytest.param({"f0.333": _res(True, .3), "f0.5": _res(True, .2), "f0.667": _res(True, .3)},
+                 "f0.333", id="tie_between_edge_cells_keeps_the_smaller_f"),
+])
+def test_plateau(cells, expected):
+    """Merged (v268) from test_plateau_needs_every_neighbour_of_the_winner_to_pass (f0.5 is the
+    best passing cell but f0.333 fails: no plateau, the runner-up never steps in),
+    test_plateau_returns_the_winner_when_its_neighbours_pass, test_no_passing_cell_is_no_plateau
+    and test_plateau_tie_between_edge_cells_keeps_the_smaller_f."""
+    assert mcl.plateau(cells) == expected
 
 
 def test_an_edge_winner_needs_only_its_one_neighbour():
@@ -202,16 +209,6 @@ def test_an_edge_winner_needs_only_its_one_neighbour():
                         "f0.667": _res(False, .9)}) == "f0.333"
     assert mcl.plateau({"f0.333": _res(False, .9), "f0.5": _res(True, .2),
                         "f0.667": _res(True, .5)}) == "f0.667"
-
-
-def test_no_passing_cell_is_no_plateau():
-    assert mcl.plateau({"f0.333": _res(False, .5), "f0.5": _res(False, .6),
-                        "f0.667": _res(False, .7)}) is None
-
-
-def test_plateau_tie_between_edge_cells_keeps_the_smaller_f():
-    assert mcl.plateau({"f0.333": _res(True, .3), "f0.5": _res(True, .2),
-                        "f0.667": _res(True, .3)}) == "f0.333"
 
 
 def test_closed_skips_open_and_unfilled_rows():

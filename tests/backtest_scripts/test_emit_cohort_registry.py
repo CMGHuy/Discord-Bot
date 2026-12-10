@@ -1,4 +1,5 @@
 import pandas as pd
+import pytest
 
 from scripts.backtest.emit_cohort_registry import aggregate_cells, _normalize_live_trades
 
@@ -23,13 +24,14 @@ def test_aggregate_buckets_by_direction_and_regime():
     assert cells["bearish|bear_volatile"]["expectancy_r"] == -1.0
 
 
-def test_trade_with_no_regime_for_its_date_is_dropped_not_guessed():
-    trades = [{"created_at": "2019-01-01", "direction": "bullish", "r_realized": 1.0}]
-    assert aggregate_cells(trades, _regimes()) == {}
-
-
-def test_trade_missing_r_realized_is_dropped():
-    trades = [{"created_at": "2026-01-02", "direction": "bullish", "r_realized": None}]
+@pytest.mark.parametrize(("created_at", "r_realized"), [
+    pytest.param("2019-01-01", 1.0, id="with_no_regime_for_its_date_is_dropped_not_guessed"),
+    pytest.param("2026-01-02", None, id="missing_r_realized_is_dropped"),
+])
+def test_trade(created_at, r_realized):
+    """Merged (v268) from test_trade_with_no_regime_for_its_date_is_dropped_not_guessed
+    and test_trade_missing_r_realized_is_dropped."""
+    trades = [{"created_at": created_at, "direction": "bullish", "r_realized": r_realized}]
     assert aggregate_cells(trades, _regimes()) == {}
 
 

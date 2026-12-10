@@ -71,16 +71,18 @@ def test_first_touch_checks_the_stop_before_the_target_on_the_same_bar():
     assert mfd.simulate_first_touch(high, low, close, 0, 100.0, 95.0, 110.0, "bullish", 5) == ("loss", -1.0)
 
 
-def test_first_touch_win_pays_the_planned_r():
+@pytest.mark.parametrize(("high", "low", "close", "stop", "target", "direction"), [
+    pytest.param([100, 101, 111.0], [100, 99, 100.0], [100, 100, 110.0], 95.0, 110.0, "bullish",
+                 id="win_pays_the_planned_r"),
+    pytest.param([100, 101, 100.0], [100, 99, 89.0], [100, 100, 90.0], 105.0, 90.0, "bearish",
+                 id="bearish_win"),
+])
+def test_first_touch(high, low, close, stop, target, direction):
+    """Merged (v268) from test_first_touch_win_pays_the_planned_r and test_first_touch_bearish_win."""
     mfd = _mfd()
-    high, low, close = np.array([100, 101, 111.0]), np.array([100, 99, 100.0]), np.array([100, 100, 110.0])
-    assert mfd.simulate_first_touch(high, low, close, 0, 100.0, 95.0, 110.0, "bullish", 5) == ("win", pytest.approx(2.0))
-
-
-def test_first_touch_bearish_win():
-    mfd = _mfd()
-    high, low, close = np.array([100, 101, 100.0]), np.array([100, 99, 89.0]), np.array([100, 100, 90.0])
-    assert mfd.simulate_first_touch(high, low, close, 0, 100.0, 105.0, 90.0, "bearish", 5) == ("win", pytest.approx(2.0))
+    got = mfd.simulate_first_touch(np.array(high), np.array(low), np.array(close), 0, 100.0, stop, target,
+                                   direction, 5)
+    assert got == ("win", pytest.approx(2.0))
 
 
 def test_first_touch_timeout_marks_to_the_last_close_in_the_hold():

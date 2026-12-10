@@ -635,5 +635,7 @@
 "tests/planning/test_plan_manager_structure_exit.py::test_restart_rederives_the_stall_without_state" = "subsumed: restart route with a fresh manager"
 "tests/planning/test_plan_quote_fields.py::test_fields_round_trip_through_the_dict" = "subsumed: dict route; survivor goes through the store"
 "tests/planning/test_plan_serialization.py::test_json_safe" = "subsumed: survivor never asserts JSON serialisability"
+"tests/backtest_scripts/test_measure_confluence_limit_stages.py::test_stage0_refuses_without_the_census" = "param: members in two files with different _run helpers"
+"tests/backtest_scripts/test_measure_confluence_stop.py::test_stage0_refuses_without_the_census" = "param: members in two files with different _run helpers"
 
 [renamed]
