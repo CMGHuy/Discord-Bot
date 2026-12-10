@@ -44,8 +44,14 @@ def test_flag_is_clear_after_reset_and_sticky_until_the_next_reset():
 
 # -- plan_manager.monitor_quotes (layer on/count) ----------------------------
 
-def test_monitor_quotes_marks_failed_when_the_bounded_batch_returns_none(monkeypatch):
-    monkeypatch.setattr(config, "MARKETDATA_LAYER", "on")
+@pytest.mark.parametrize("layer", [
+    pytest.param("on", id="bounded_batch_returns_none"),
+    pytest.param("off", id="off_mode_through_the_legacy_batch"),
+])
+def test_monitor_quotes_marks_failed_on_a_failed_batch(monkeypatch, layer):
+    """Merged (v268) from test_monitor_quotes_marks_failed_when_the_bounded_batch_returns_none
+    and test_off_mode_monitor_quotes_marks_through_the_legacy_batch."""
+    monkeypatch.setattr(config, "MARKETDATA_LAYER", layer)
     monkeypatch.setattr(fetch, "_run_bounded", lambda *a, **k: None)
     assert pm.monitor_quotes(["AAPL"]) == {}
     assert pm.monitor_batch_failed() is True
@@ -86,13 +92,6 @@ def test_legacy_price_batch_empty_success_is_not_a_failure(monkeypatch):
     monkeypatch.setattr(fetch, "_run_bounded", lambda *a, **k: {})
     assert pm._legacy_price_batch(["AAPL"]) == {}
     assert pm.monitor_batch_failed() is False
-
-
-def test_off_mode_monitor_quotes_marks_through_the_legacy_batch(monkeypatch):
-    monkeypatch.setattr(config, "MARKETDATA_LAYER", "off")
-    monkeypatch.setattr(fetch, "_run_bounded", lambda *a, **k: None)
-    assert pm.monitor_quotes(["AAPL"]) == {}
-    assert pm.monitor_batch_failed() is True
 
 
 # -- loops._live_price_batch / _legacy_live_price_batch ----------------------

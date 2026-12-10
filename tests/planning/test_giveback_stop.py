@@ -8,14 +8,14 @@ from swingbot.core.planning.exit_sim import (GIVEBACK_PCT_BOUNDS, giveback_level
                                              runner_stop_source, tighter_stop)
 
 
-def test_long_giveback_is_pct_below_the_extreme():
-    # The spec's worked example: long, best price 100, 5% -> 95.
-    assert giveback_stop(100.0, 5.0, "bullish") == pytest.approx(95.0)
-
-
-def test_short_giveback_is_pct_above_the_extreme():
-    # RKLB short: best (lowest) price 49.94 -> 52.437.
-    assert giveback_stop(49.94, 5.0, "bearish") == pytest.approx(52.437)
+@pytest.mark.parametrize(("extreme", "direction", "expected"), [
+    pytest.param(100.0, "bullish", 95.0, id="long_is_pct_below_the_extreme"),     # the spec's worked example: long, best price 100, 5% -> 95
+    pytest.param(49.94, "bearish", 52.437, id="short_is_pct_above_the_extreme"),  # RKLB short: best (lowest) price 49.94 -> 52.437
+])
+def test_giveback_is_pct_beyond_the_extreme(extreme, direction, expected):
+    """Merged (v268) from test_long_giveback_is_pct_below_the_extreme (the spec's
+    worked example) and test_short_giveback_is_pct_above_the_extreme (RKLB short)."""
+    assert giveback_stop(extreme, 5.0, direction) == pytest.approx(expected)
 
 
 @pytest.mark.parametrize("pct", [0.0, -1.0, 100.0, 150.0])
@@ -44,14 +44,15 @@ def test_giveback_level_reads_the_flag_and_pct_at_call_time(monkeypatch):
     assert giveback_level(200.0, "bearish") == pytest.approx(210.0)
 
 
-def test_giveback_level_is_none_without_an_extreme(monkeypatch):
-    monkeypatch.setattr(config, "RUNNER_GIVEBACK_ENABLED", True)
-    assert giveback_level(None, "bullish") is None
-
-
-def test_giveback_level_is_none_with_the_flag_off(monkeypatch):
-    monkeypatch.setattr(config, "RUNNER_GIVEBACK_ENABLED", False)
-    assert giveback_level(200.0, "bullish") is None
+@pytest.mark.parametrize(("flag", "extreme"), [
+    pytest.param(False, 200.0, id="with_the_flag_off"),
+    pytest.param(True, None, id="without_an_extreme"),
+])
+def test_giveback_level_is_none(monkeypatch, flag, extreme):
+    """Merged (v268) from test_giveback_level_is_none_with_the_flag_off and
+    test_giveback_level_is_none_without_an_extreme."""
+    monkeypatch.setattr(config, "RUNNER_GIVEBACK_ENABLED", flag)
+    assert giveback_level(extreme, "bullish") is None
 
 
 @pytest.mark.parametrize("stop, other, is_bull, expected", [

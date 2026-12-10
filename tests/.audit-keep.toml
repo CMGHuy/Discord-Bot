@@ -619,5 +619,7 @@
 "tests/planning/test_giveback_levels.py::test_rklb_short_worked_example" = "param: 8 argnames; merged test unreadable"
 "tests/planning/test_gap_sizing.py::test_stamp_for_a_short_reads_the_up_gap_p99" = "param: class setup differs"
 "tests/planning/test_gap_sizing_long.py::test_stamp_for_a_long_reads_the_down_gap_p99" = "param: class setup differs"
+"tests/planning/test_quality.py::test_all_zero_inputs_score_0" = "param: 8 argnames; merged test unreadable"
+"tests/planning/test_quality.py::test_perfect_inputs_score_100" = "param: 8 argnames; merged test unreadable"
 
 [renamed]

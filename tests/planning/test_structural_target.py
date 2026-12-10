@@ -10,13 +10,22 @@ import pytest
 from swingbot.core.planning.plan_engine import select_structural_target
 
 
-def test_picks_nearest_qualifying_not_farthest():
+@pytest.mark.parametrize(("entry", "stop_loss", "levels", "expected"), [
     # entry 100, stop 96 -> risk 4; min 1.5/max 2.5 -> band [106, 110]
+    pytest.param(100, 96, [102, 107, 109], 107, id="picks_nearest_qualifying_not_farthest"),
+    # The regression that names the bug: old entry +/- risk*rr arithmetic
+    # posted TP 621.85 / SL 604.59 on entry 617.38 -- reward 4.47 against
+    # risk 12.79. 621.85 is only 0.35R and must be rejected; 640 is 1.77R.
+    pytest.param(617.38, 604.59, [621.85, 640.0, 700.0], 640.0, id="the_axon_case"),
+])
+def test_select_structural_target_picks_the_qualifying_level(entry, stop_loss, levels, expected):
+    """Merged (v268) from test_picks_nearest_qualifying_not_farthest and
+    test_the_axon_case."""
     result = select_structural_target(
-        entry=100, stop_loss=96, is_bull=True,
-        candidate_levels=[102, 107, 109], min_rr=1.5, max_rr=2.5,
+        entry=entry, stop_loss=stop_loss, is_bull=True,
+        candidate_levels=levels, min_rr=1.5, max_rr=2.5,
     )
-    assert result == 107
+    assert result == expected
 
 
 def test_skips_candidates_under_the_floor():
@@ -125,12 +134,3 @@ def test_no_candidates_at_all_returns_none():
     assert result2 is None
 
 
-def test_the_axon_case():
-    # The regression that names the bug: old entry +/- risk*rr arithmetic
-    # posted TP 621.85 / SL 604.59 on entry 617.38 -- reward 4.47 against
-    # risk 12.79. 621.85 is only 0.35R and must be rejected; 640 is 1.77R.
-    result = select_structural_target(
-        entry=617.38, stop_loss=604.59, is_bull=True,
-        candidate_levels=[621.85, 640.0, 700.0], min_rr=1.5, max_rr=2.5,
-    )
-    assert result == 640.0

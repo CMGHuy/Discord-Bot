@@ -26,14 +26,15 @@ def test_account_pct_wide_stop_is_cut_to_two_percent_risk():
     assert (out["shares"], out["risk_amount"], out["position_value"], out["capped"]) == (10.0, 200.0, 1000.0, True)
 
 
-def test_account_pct_inside_the_ceiling_is_unchanged():
-    out = _size(stop=95.0, sizing_mode="account_pct")      # 20 x $5 = $100 = 1%
-    assert (out["shares"], out["risk_amount"], out["capped"]) == (20.0, 100.0, False)
-
-
-def test_account_pct_with_no_stop_distance_is_sized_as_today():
-    out = _size(stop=100.0, sizing_mode="account_pct")
-    assert (out["shares"], out["risk_amount"], out["capped"]) == (20.0, 0.0, False)
+@pytest.mark.parametrize(("stop", "risk_amount"), [
+    pytest.param(95.0, 100.0, id="inside_the_ceiling_is_unchanged"),   # 20 x $5 = $100 = 1%
+    pytest.param(100.0, 0.0, id="with_no_stop_distance"),
+])
+def test_account_pct_is_sized_as_today(stop, risk_amount):
+    """Merged (v268) from test_account_pct_inside_the_ceiling_is_unchanged and
+    test_account_pct_with_no_stop_distance_is_sized_as_today."""
+    out = _size(stop=stop, sizing_mode="account_pct")
+    assert (out["shares"], out["risk_amount"], out["capped"]) == (20.0, risk_amount, False)
 
 
 def test_exactly_two_percent_is_not_reported_as_capped():

@@ -41,13 +41,14 @@ def _poll(price, when, plan=None, daily=None):
     return store.get((plan or _outlook()).plan_id), events
 
 
-def test_a_pre_open_print_through_the_trigger_never_fills():
-    plan, events = _poll(103.0, dt.datetime(2026, 10, 12, 9, 0, tzinfo=ET))
-    assert plan.status == PlanStatus.PENDING and events == []
-
-
-def test_the_day_before_d_never_fills():
-    plan, events = _poll(103.0, dt.datetime(2026, 10, 9, 15, 0, tzinfo=ET))
+@pytest.mark.parametrize("when", [
+    pytest.param(dt.datetime(2026, 10, 12, 9, 0, tzinfo=ET), id="a_pre_open_print_through_the_trigger"),
+    pytest.param(dt.datetime(2026, 10, 9, 15, 0, tzinfo=ET), id="the_day_before_d"),
+])
+def test_a_print_outside_the_window_never_fills(when):
+    """Merged (v268) from test_a_pre_open_print_through_the_trigger_never_fills
+    and test_the_day_before_d_never_fills."""
+    plan, events = _poll(103.0, when)
     assert plan.status == PlanStatus.PENDING and events == []
 
 

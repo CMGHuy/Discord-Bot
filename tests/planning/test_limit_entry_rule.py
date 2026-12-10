@@ -56,17 +56,18 @@ def test_a_bare_touch_fills_only_in_the_touch_sensitivity(side, levels):
 
 
 @SIDES
-@pytest.mark.parametrize("case", ["gap_through_limit", "open_at_limit"])
-def test_an_open_at_or_through_the_limit_fills_at_the_open(side, levels, case):
+@pytest.mark.parametrize(("case", "gap_stopped"), [
+    pytest.param("gap_through_limit", False, id="limit-gap_through_limit"),
+    pytest.param("open_at_limit", False, id="limit-open_at_limit"),
+    pytest.param("gap_through_stop", True, id="stop-gap_through_stop"),
+    pytest.param("open_at_stop", True, id="stop-open_at_stop"),
+])
+def test_an_open_at_or_through_a_level_fills_at_the_open(side, levels, case, gap_stopped):
+    """Merged (v268) from test_an_open_at_or_through_the_limit_fills_at_the_open
+    and test_an_open_at_or_through_the_stop_fills_and_is_gap_stopped (a stop
+    fill is flagged gap-stopped)."""
     bar = CASES[case][side]
-    assert _out(levels, *bar) == BarOutcome("fill", bar[0], False)
-
-
-@SIDES
-@pytest.mark.parametrize("case", ["gap_through_stop", "open_at_stop"])
-def test_an_open_at_or_through_the_stop_fills_and_is_gap_stopped(side, levels, case):
-    bar = CASES[case][side]
-    assert _out(levels, *bar) == BarOutcome("fill", bar[0], True)
+    assert _out(levels, *bar) == BarOutcome("fill", bar[0], gap_stopped)
 
 
 @SIDES
@@ -75,13 +76,14 @@ def test_tp1_cancel_is_inclusive(side, levels):
 
 
 @SIDES
-def test_a_bar_reaching_both_the_limit_and_tp1_is_cancelled(side, levels):
-    assert _out(levels, *CASES["both_l_and_tp1"][side]).kind == "cancel"
-
-
-@SIDES
-def test_a_quiet_bar_is_nothing(side, levels):
-    assert _out(levels, *CASES["nothing"][side]).kind == "none"
+@pytest.mark.parametrize(("case", "kind"), [
+    pytest.param("both_l_and_tp1", "cancel", id="a_bar_reaching_both_the_limit_and_tp1_is_cancelled"),
+    pytest.param("nothing", "none", id="a_quiet_bar_is_nothing"),
+])
+def test_a_bar_without_a_fill_is_cancelled_or_nothing(side, levels, case, kind):
+    """Merged (v268) from test_a_bar_reaching_both_the_limit_and_tp1_is_cancelled
+    and test_a_quiet_bar_is_nothing."""
+    assert _out(levels, *CASES[case][side]).kind == kind
 
 
 @SIDES
