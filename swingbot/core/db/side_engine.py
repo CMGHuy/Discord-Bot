@@ -17,6 +17,11 @@ After a refused connect the engine backs off for ``_DOWN_BACKOFF_S`` and raises
 not one per call. Nothing outside ``swingbot/core/db`` imports this module's
 SQLAlchemy objects: callers only enter ``side_connection()`` and pass the
 ``conn`` back to the repository.
+
+v262: md_loop's budget executor (``md_loop.MD_BUDGET_THREADS`` = 2 threads)
+draws on this same role-sized pool -- it opens no pool of its own, so
+``connection_budget`` counts it already. ``checkout_timeout_s()`` is how long
+md_loop lets one budget take run before it counts as a denial.
 """
 from __future__ import annotations
 
@@ -66,6 +71,17 @@ def pool_limits() -> tuple[int, int]:
     if multiprocessing.parent_process() is not None:
         return role_limits("worker")
     return role_limits(getattr(config, "PROCESS_ROLE", "local"))
+
+
+def checkout_timeout_s() -> float:
+    """The longest one healthy side-pool call takes: pool wait + connect + one statement.
+
+    v262: md_loop runs ``budget.take`` on its two-thread executor and counts a
+    take slower than this as a denial for that one request.
+    """
+    pool_ms = float(config.MARKETDATA_PG_POOL_TIMEOUT_MS)
+    statement_ms = float(config.MARKETDATA_PG_TIMEOUT_MS)
+    return (pool_ms + statement_ms) / 1000.0 + _CONNECT_TIMEOUT_S
 
 
 def connection_budget(scan_workers: int) -> int:

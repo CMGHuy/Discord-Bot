@@ -24,11 +24,15 @@ import contextvars
 import logging
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Awaitable, Callable, TypeVar
 
 from swingbot import config
+from swingbot.core.db import side_engine
 from swingbot.core.infra.swallowed import swallowed
+from swingbot.core.marketdata.shared import budget
+from swingbot.core.marketdata.shared.kinds import Asker
 
 log = logging.getLogger(__name__)
 T = TypeVar("T")
@@ -36,6 +40,10 @@ T = TypeVar("T")
 HEARTBEAT_S = 1.0
 STUCK_AFTER_S = 10.0
 MAX_RESTARTS_PER_SCAN = 2
+MD_BUDGET_THREADS = 2
+#: Seconds one budget take may run before it counts as a denial. 0.0 means the
+#: side pool's own checkout timeout (side_engine.checkout_timeout_s()).
+BUDGET_TAKE_TIMEOUT_S: float = 0.0
 
 _START_WAIT_S = 5.0
 _STOP_JOIN_S = 2.0
@@ -57,6 +65,13 @@ _stats_lock = threading.Lock()
 _state: _LoopState | None = None
 _scan_restarts = 0
 _stats: dict[str, int] = dict.fromkeys(_STAT_KEYS, 0)
+# Its own lock: a loop thread asking for the executor must never wait on _lock,
+# which _ensure() can hold while it starts a fresh loop.
+_budget_lock = threading.Lock()
+_budget: ThreadPoolExecutor | None = None
+_slot_key: tuple[int, int] | None = None
+_sem: asyncio.Semaphore | None = None
+_in_flight = 0
 
 
 def _bump(key: str, n: int = 1) -> None:
@@ -174,6 +189,8 @@ def submit(fn: Callable[[], Awaitable[T]], label: str) -> concurrent.futures.Fut
     # queues a callback, so nothing under the lock blocks on the loop.
     with _lock:
         state = _ensure()
+        # Before the hand-off, so the coroutine never sees a stale semaphore.
+        _refresh_slot_locked(state.generation)
         future = asyncio.run_coroutine_threadsafe(_invoke(fn, ctx), state.loop)
     log.debug("md_loop submit %s (generation %d)", label, state.generation)
     return future
@@ -199,6 +216,96 @@ def run(fn: Callable[[], Awaitable[T]], deadline_s: float, label: str) -> T | No
         return None
 
 
+def _concurrency() -> int:
+    return max(1, min(8, int(float(config.MARKETDATA_ASYNC_CONCURRENCY))))
+
+
+def _refresh_slot_locked(gen: int) -> asyncio.Semaphore:
+    """The semaphore for (loop generation, configured size). The caller holds ``_lock``."""
+    global _slot_key, _sem
+    key = (gen, _concurrency())
+    if _sem is None or _slot_key != key:
+        _sem, _slot_key = asyncio.Semaphore(key[1]), key
+    return _sem
+
+
+def _flight(delta: int) -> None:
+    global _in_flight
+    with _stats_lock:
+        _in_flight += delta
+        _stats["in_flight_max"] = max(_stats["in_flight_max"], _in_flight)
+
+
+class _Slot:
+    """One request's place under the semaphore it was handed out with."""
+
+    def __init__(self, sem: asyncio.Semaphore):
+        self._sem = sem
+
+    async def __aenter__(self) -> "_Slot":
+        await self._sem.acquire()
+        _flight(1)
+        return self
+
+    async def __aexit__(self, *exc_info) -> bool:
+        _flight(-1)
+        self._sem.release()
+        return False
+
+
+def slot() -> _Slot:
+    """The ``MARKETDATA_ASYNC_CONCURRENCY`` limit around one HTTP request."""
+    sem = _sem
+    if sem is None:
+        with _lock:
+            sem = _refresh_slot_locked(generation())
+    return _Slot(sem)
+
+
+def _budget_pool() -> ThreadPoolExecutor:
+    global _budget
+    with _budget_lock:
+        if _budget is None:
+            _budget = ThreadPoolExecutor(max_workers=MD_BUDGET_THREADS,
+                                         thread_name_prefix="md-budget")
+        return _budget
+
+
+def _take_timeout_s() -> float:
+    return float(BUDGET_TAKE_TIMEOUT_S) or side_engine.checkout_timeout_s()
+
+
+async def take(provider: str, asker: Asker) -> bool:
+    """One shared budget token, taken on the budget executor -- never on this loop's thread."""
+    limit = _take_timeout_s()
+    # run_in_executor drops ContextVars; budget.take reads the asker's freshness
+    # and its fail-open event reads the scan_id.
+    ctx = contextvars.copy_context()
+    pending = asyncio.get_running_loop().run_in_executor(
+        _budget_pool(), ctx.run, budget.take, provider, asker)
+    try:
+        ok = await asyncio.wait_for(pending, timeout=limit)
+    except TimeoutError:
+        _bump("budget_timeouts")
+        _bump("denied")
+        log.warning("md_loop: budget take for %s/%s took over %.2fs -- counted as a denial",
+                    provider, getattr(asker, "value", asker), limit)
+        return False
+    except Exception as exc:  # noqa: BLE001 - fail open, as budget.take itself does
+        swallowed(log, "marketdata.md_loop.take", exc, "md_loop: budget take raised: %s", exc)
+        return True
+    if not ok:
+        _bump("denied")
+    return bool(ok)
+
+
+def gate_for(provider: str, asker: Asker) -> Callable[[str], Awaitable[bool]]:
+    """``AsyncAlpaca``'s ``gate(kind)``: one token per HTTP request at ``asker``."""
+    async def gate(kind: str) -> bool:
+        return await take(provider, asker)
+    return gate
+
+
 def begin_scan() -> None:
     """A new scan: restarts counted from here decide ``sync_fallback()``."""
     global _scan_restarts
@@ -217,14 +324,20 @@ def generation() -> int:
 
 
 def shutdown() -> None:
-    """Stop and forget the loop, zero the counters (tests, process exit)."""
-    global _state, _scan_restarts
+    """Stop and forget the loop, its executor and semaphore; zero the counters (tests, exit)."""
+    global _state, _scan_restarts, _budget, _sem, _slot_key, _in_flight
     with _lock:
         state, _state, _scan_restarts = _state, None, 0
+        _sem, _slot_key = None, None
     if state is not None:
         _stop(state)
         if state.thread is not None and state.thread is not threading.current_thread():
             state.thread.join(_STOP_JOIN_S)
+    with _budget_lock:
+        pool, _budget = _budget, None
+    if pool is not None:
+        pool.shutdown(wait=False, cancel_futures=True)
     with _stats_lock:
+        _in_flight = 0
         for key in _STAT_KEYS:
             _stats[key] = 0
