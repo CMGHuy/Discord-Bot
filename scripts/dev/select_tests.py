@@ -267,6 +267,8 @@ DATA_READERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # v239 V239-16: market_regime_days export replayed by the parity check.
     ("tests/fixtures/regime/market_regime_days_export.json",
      ("tests/regime/test_regime_parity.py",)),
+    # v262 V262-20: recorded daily frames behind the enrichment golden.
+    ("tests/fixtures/v262_recorded_scan/", ("tests/scanning/test_enrichment_golden.py",)),
     # v258: wording pinned by tests/dev/, ahead of the broad .claude/ rows.
     (".claude/skills/close-out/SKILL.md", _PINNED_SKILL),
     (".claude/skills/new-doc/SKILL.md", _PINNED_SKILL),

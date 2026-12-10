@@ -4,3 +4,5 @@
 Dockerfile.db text eol=lf
 deploy/db/*.conf text eol=lf
 deploy/db/*.yml text eol=lf
+# v262: the scan fixture's manifest pins these bytes by sha256, so no line-ending conversion.
+tests/fixtures/v262_recorded_scan/*.csv -text

@@ -1,0 +1,37 @@
+{
+  "note": "never data/backtest_cache/; see sources for each frame's origin",
+  "pandas": "2.3.3",
+  "recorded_at": "2026-12-10T15:46:53+00:00",
+  "rows": 600,
+  "sha256": {
+    "AAPL": "d742b641de16e982f287458fc01ad59ad841e6164962696354de0b467e8daae2",
+    "JPM": "5a1abc0758979da5834bb4e9aee7542b948c2577c28253aed7efd850052e56b2",
+    "MSFT": "adbb035c208c9b7c19eaea10ea5281302710af23236e66b7de5a1fc447cb809f",
+    "NVDA": "5a856996f9527b0b8cae9949157119a9c8ae9fbe69a4b73991c667abc00e442a",
+    "SPY": "11dedd7ddf267cbef606372ee192dcc43e56a517324590dce9921ecc8f619d2b",
+    "XLF": "f7a86337eb60468c9247c684f7084008bdbcd3a4f8dd359becda3abdb9dc7bf9",
+    "XLK": "0e16a3ed725f56ac2ba56e4f8286d04c7584d58aab626d2a50e3c7e12c0fcb64",
+    "XOM": "06e19ccd66209bc5ff82425829e33d363610235bd7b107d38baaeb60abafd0cb"
+  },
+  "source": "market_data_live",
+  "sources": {
+    "AAPL": "copied from production market_data/daily_alpaca/",
+    "JPM": "copied from production market_data/daily_alpaca/",
+    "MSFT": "copied from production market_data/daily_alpaca/",
+    "NVDA": "copied from production market_data/daily_alpaca/",
+    "SPY": "yfinance daily, auto_adjust=True",
+    "XLF": "yfinance daily, auto_adjust=True",
+    "XLK": "yfinance daily, auto_adjust=True",
+    "XOM": "yfinance daily, auto_adjust=True"
+  },
+  "tickers": [
+    "SPY",
+    "AAPL",
+    "MSFT",
+    "NVDA",
+    "JPM",
+    "XOM",
+    "XLK",
+    "XLF"
+  ]
+}
