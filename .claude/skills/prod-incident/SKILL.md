@@ -24,14 +24,10 @@ raw `ssh`/`scp`; remote `$(...)`/`$VAR` expand locally, so pipe a script
 on stdin. Hand log volume to the `prod-inspector` agent, one question
 per dispatch, so raw logs stay out of this context.
 
-- **Status:** `cd /opt/swing-bot && docker compose ps`, `df -h`, `uptime`.
+- **Status:** `cd /opt/swing-bot && docker compose ps`, `df -h`, `uptime`; events: `scripts/ops/events_report.py --days 1` in `bot`.
 - **Logs:** `/opt/swing-bot/logs/{bot,admin}.log[.N]`, not `docker logs`
   (a deploy empties it). Tally error classes; split **still firing in the
   current file** from **only in rotated files** (usually already fixed).
-- **Events:** `/opt/swing-bot/logs/events/events-YYYY-MM-DD.jsonl` (NY date,
-  weekdays only); `docker compose exec -T bot python
-  scripts/ops/events_report.py --days 1` summarises provider latency,
-  rate limits, scan timing and top errors.
 - **Data:** read-only `docker compose exec -T db psql -U swingbot -d swingbot`.
 - **What is running:** the image tag pinned in the VM's `.env`; compare with
   `git log origin/main` to tell "not deployed yet" from "deployed and broken".
