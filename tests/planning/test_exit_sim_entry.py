@@ -9,6 +9,8 @@ entry_price the scale-out walk (Task 24+) was established with, via the
 returned ExitResult (the scale-out path no longer raises -- Task 21's
 NotImplementedError placeholder was removed in Task 24).
 """
+import pytest
+
 from swingbot.core.planning.plan_engine import TradePlanV2, PlanStatus, simulate_exit
 from tests.helpers import make_ohlcv
 
@@ -66,18 +68,29 @@ def test_stop_entry_fills_on_bar_whose_high_crosses_trigger_at_max_open_trigger(
 # stop_entry expiry
 # ---------------------------------------------------------------------------
 
-def test_stop_entry_expiry_produces_not_triggered_with_empty_legs():
+@pytest.mark.parametrize(("bars", "expiry_bars"), [
     # expiry_bars=2: only bars 1-2 are scanned. Bar 3 would have triggered,
     # proving the scan actually stopped at the expiry boundary rather than
     # just running out of data.
-    df = make_ohlcv([
+    pytest.param([
         100.0,                         # 0: signal bar
         (100.0, 103.0, 99.0, 101.0),   # 1: High 103 < trigger 105
         (101.0, 104.0, 100.0, 102.0),  # 2: High 104 < trigger 105 (last scanned bar)
         (106.0, 107.0, 105.5, 106.5),  # 3: would trigger, but past expiry
-    ])
+    ], 2, id="expiry"),
+    pytest.param([
+        100.0,                         # 0: signal bar
+        (99.0, 103.0, 98.0, 96.0),     # 1: close 96 above stop 95 -- still pending
+        (95.0, 96.0, 90.0, 94.0),      # 2: close 94 <= stop 95 -- invalidated
+        (106.0, 107.0, 105.5, 106.5),  # 3: would trigger, but never reached
+    ], 5, id="pre_fill_invalidation"),
+])
+def test_stop_entry_produces_not_triggered_with_empty_legs(bars, expiry_bars):
+    """Merged (v268) from test_stop_entry_expiry_produces_not_triggered_with_empty_legs
+    and test_stop_entry_pre_fill_invalidation_produces_not_triggered_with_empty_legs."""
+    df = make_ohlcv(bars)
     plan = _plan(entry_type="stop_entry", direction="bullish",
-                 trigger_price=105.0, stop_loss=95.0, expiry_bars=2)
+                 trigger_price=105.0, stop_loss=95.0, expiry_bars=expiry_bars)
 
     result = simulate_exit(df, signal_index=0, plan=plan)
 
@@ -93,21 +106,3 @@ def test_stop_entry_expiry_produces_not_triggered_with_empty_legs():
 # stop_entry pre-fill invalidation
 # ---------------------------------------------------------------------------
 
-def test_stop_entry_pre_fill_invalidation_produces_not_triggered_with_empty_legs():
-    df = make_ohlcv([
-        100.0,                         # 0: signal bar
-        (99.0, 103.0, 98.0, 96.0),     # 1: close 96 above stop 95 -- still pending
-        (95.0, 96.0, 90.0, 94.0),      # 2: close 94 <= stop 95 -- invalidated
-        (106.0, 107.0, 105.5, 106.5),  # 3: would trigger, but never reached
-    ])
-    plan = _plan(entry_type="stop_entry", direction="bullish",
-                 trigger_price=105.0, stop_loss=95.0, expiry_bars=5)
-
-    result = simulate_exit(df, signal_index=0, plan=plan)
-
-    assert result.outcome == "not_triggered"
-    assert result.entry_index is None
-    assert result.entry_price is None
-    assert result.exit_index is None
-    assert result.r_total == 0.0
-    assert result.legs == []

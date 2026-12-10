@@ -374,42 +374,36 @@ def test_runner_floor_is_two_thirds_of_the_tp1_move():
     assert runner_floor(100.0, 100.0) == pytest.approx(100.0)
 
 
-def test_bullish_runner_stops_at_the_floor_not_at_plain_breakeven():
+@pytest.mark.parametrize(("direction", "stop_loss", "tp1", "bars", "floor_price"), [
     # Bar 2 dips to 103.0 -- ABOVE the old breakeven floor (entry 100) and
     # BELOW the v39 floor (106.666...7). Pre-v39 this bar survived and the
     # trade timed out at that bar's close (104.0, r_total 1.4); now it must
     # close at the floor. This is the regression guard: if the boundary
     # silently reverted to entry, this test fails.
-    df = make_ohlcv([
+    pytest.param("bullish", 95.0, 110.0, [
         100.0,
         (100.0, 111.0, 99.5, 110.5),     # 1: TP1 banked
         (110.0, 110.5, 103.0, 104.0),    # 2: low between old BE and the new floor
-    ])
-    plan = _plan(direction="bullish", stop_loss=95.0, tp1=110.0, tp2=None)
-    result = simulate_exit(df, signal_index=0, plan=plan, scale_out=True)
-    assert result.outcome == "win"
-    assert result.runner_outcome == "runner_be"
-    assert result.exit_index == 2
-    assert result.legs[1]["exit_price"] == pytest.approx(106.66666666666667)
-    assert result.legs[1]["r"] == pytest.approx(1.333)
-    assert result.r_total == pytest.approx(1.667)
-
-
-def test_bearish_runner_stops_at_the_floor_not_at_plain_breakeven():
+    ], 106.66666666666667, id="bullish"),
     # Mirror image: bar 2 rallies to 97.0 -- BELOW the old breakeven floor
     # (entry 100) and ABOVE the v39 floor (93.333...3). Pre-v39 this
     # survived to a 96.0 timeout (r_total 1.4).
-    df = make_ohlcv([
+    pytest.param("bearish", 105.0, 90.0, [
         100.0,
         (100.0, 100.5, 89.0, 90.5),      # 1: TP1 banked
         (91.0, 97.0, 90.5, 96.0),        # 2: high between the new floor and old BE
-    ])
-    plan = _plan(direction="bearish", stop_loss=105.0, tp1=90.0, tp2=None)
+    ], 93.33333333333333, id="bearish"),
+])
+def test_runner_stops_at_the_floor_not_at_plain_breakeven(direction, stop_loss, tp1, bars, floor_price):
+    """Merged (v268) from test_bullish_runner_stops_at_the_floor_not_at_plain_breakeven
+    and test_bearish_runner_stops_at_the_floor_not_at_plain_breakeven."""
+    df = make_ohlcv(bars)
+    plan = _plan(direction=direction, stop_loss=stop_loss, tp1=tp1, tp2=None)
     result = simulate_exit(df, signal_index=0, plan=plan, scale_out=True)
     assert result.outcome == "win"
     assert result.runner_outcome == "runner_be"
     assert result.exit_index == 2
-    assert result.legs[1]["exit_price"] == pytest.approx(93.33333333333333)
+    assert result.legs[1]["exit_price"] == pytest.approx(floor_price)
     assert result.legs[1]["r"] == pytest.approx(1.333)
     assert result.r_total == pytest.approx(1.667)
 
@@ -427,11 +421,17 @@ def test_effective_trail_mult_unchanged_when_flag_off(monkeypatch):
     assert _effective_trail_mult(2.5, runner_r=5.0) == 2.5
 
 
-def test_effective_trail_mult_unchanged_below_trigger(monkeypatch):
+@pytest.mark.parametrize(("tighten_mult", "runner_r"), [
+    pytest.param(1.75, 1.9, id="unchanged_below_trigger"),
+    pytest.param(3.5, 3.0, id="never_loosens_base"),   # misconfigured: "tighter" > base
+])
+def test_effective_trail_mult_stays_at_base(monkeypatch, tighten_mult, runner_r):
+    """Merged (v268) from test_effective_trail_mult_unchanged_below_trigger and
+    test_effective_trail_mult_never_loosens_base."""
     monkeypatch.setattr(config, "ADAPTIVE_RUNNER_TRAIL_ENABLED", True)
     monkeypatch.setattr(config, "TIGHTEN_TRIGGER_R", 2.0)
-    monkeypatch.setattr(config, "TIGHTEN_ATR_MULT", 1.75)
-    assert _effective_trail_mult(2.5, runner_r=1.9) == 2.5
+    monkeypatch.setattr(config, "TIGHTEN_ATR_MULT", tighten_mult)
+    assert _effective_trail_mult(2.5, runner_r=runner_r) == 2.5
 
 
 def test_effective_trail_mult_tightens_at_or_past_trigger(monkeypatch):
@@ -440,13 +440,6 @@ def test_effective_trail_mult_tightens_at_or_past_trigger(monkeypatch):
     monkeypatch.setattr(config, "TIGHTEN_ATR_MULT", 1.75)
     assert _effective_trail_mult(2.5, runner_r=2.0) == 1.75
     assert _effective_trail_mult(2.5, runner_r=4.0) == 1.75
-
-
-def test_effective_trail_mult_never_loosens_base(monkeypatch):
-    monkeypatch.setattr(config, "ADAPTIVE_RUNNER_TRAIL_ENABLED", True)
-    monkeypatch.setattr(config, "TIGHTEN_TRIGGER_R", 2.0)
-    monkeypatch.setattr(config, "TIGHTEN_ATR_MULT", 3.5)  # misconfigured: "tighter" > base
-    assert _effective_trail_mult(2.5, runner_r=3.0) == 2.5
 
 
 # ---------------------------------------------------------------------------
@@ -469,10 +462,16 @@ def test_stall_exit_fires_past_day_threshold_below_half_r(monkeypatch):
     assert result.exit_index == 4
 
 
-def test_stall_exit_does_not_fire_once_half_r_reached(monkeypatch):
-    monkeypatch.setattr(config, "STALL_EXIT_ENABLED", True)
+@pytest.mark.parametrize(("enabled", "closes"), [
+    pytest.param(True, [100.0, 108.0, 115.0, 115.0, 115.0, 115.0], id="does_not_fire_once_half_r_reached"),
+    pytest.param(False, [100.0, 100.0, 102.0, 102.0, 102.0, 102.0], id="inert_when_flag_off"),
+])
+def test_stall_exit_does_not_fire(monkeypatch, enabled, closes):
+    """Merged (v268) from test_stall_exit_does_not_fire_once_half_r_reached and
+    test_stall_exit_inert_when_flag_off."""
+    monkeypatch.setattr(config, "STALL_EXIT_ENABLED", enabled)
     plan = _plan(direction="bullish", stop_loss=90.0, tp1=120.0, stall_exit_day=3)
-    df = make_ohlcv([100.0, 108.0, 115.0, 115.0, 115.0, 115.0])
+    df = make_ohlcv(closes)
     result = _scale_out_exit_walk(df, entry_index=0, entry_price=100.0, plan=plan,
                                   max_holding_days=10)
     assert result.legs[0]["reason"] != "stall_exit"
@@ -492,10 +491,3 @@ def test_stop_loss_still_wins_over_stall_exit_on_same_bar(monkeypatch):
     assert result.legs[0]["reason"] == "stop"
 
 
-def test_stall_exit_inert_when_flag_off(monkeypatch):
-    monkeypatch.setattr(config, "STALL_EXIT_ENABLED", False)
-    plan = _plan(direction="bullish", stop_loss=90.0, tp1=120.0, stall_exit_day=3)
-    df = make_ohlcv([100.0, 100.0, 102.0, 102.0, 102.0, 102.0])
-    result = _scale_out_exit_walk(df, entry_index=0, entry_price=100.0, plan=plan,
-                                  max_holding_days=10)
-    assert result.legs[0]["reason"] != "stall_exit"

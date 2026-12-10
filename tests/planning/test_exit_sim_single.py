@@ -61,15 +61,27 @@ def test_bullish_market_straight_run_to_tp1_is_a_win():
     assert result.legs[0]["r"] == pytest.approx(rr)
 
 
-def test_bullish_market_straight_drop_to_stop_is_a_loss():
+@pytest.mark.parametrize(("direction", "stop_loss", "tp1", "bars"), [
     # entry fills at bar 0's close (100.0). stop=95.0 -- straight drop, no BE trigger.
-    df = make_ohlcv([
+    pytest.param("bullish", 95.0, 110.0, [
         100.0,                          # 0: signal/entry bar, entry_price=100.0
         (100.0, 101.0, 98.0, 99.0),     # 1: no touch (favorable excursion small)
         (99.0, 100.0, 96.0, 97.0),      # 2: no touch
         (97.0, 98.0, 94.0, 95.5),       # 3: Low 94 <= stop 95 -- loss
-    ])
-    plan = _plan(direction="bullish", stop_loss=95.0, tp1=110.0)
+    ], id="bullish_market_straight_drop"),
+    # entry fills at bar 0's close (100.0). stop=105.0 -- straight rally, no BE trigger.
+    pytest.param("bearish", 105.0, 90.0, [
+        100.0,                          # 0: signal/entry bar, entry_price=100.0
+        (100.0, 102.0, 99.0, 101.0),    # 1: no touch (favorable excursion small)
+        (101.0, 103.0, 100.0, 102.5),   # 2: no touch
+        (102.5, 106.0, 102.0, 104.5),   # 3: High 106 >= stop 105 -- loss
+    ], id="bearish_market_straight_rally"),
+])
+def test_market_straight_run_to_stop_is_a_loss(direction, stop_loss, tp1, bars):
+    """Merged (v268) from test_bullish_market_straight_drop_to_stop_is_a_loss and
+    test_bearish_market_straight_rally_to_stop_is_a_loss."""
+    df = make_ohlcv(bars)
+    plan = _plan(direction=direction, stop_loss=stop_loss, tp1=tp1)
 
     result = simulate_exit(df, signal_index=0, plan=plan)
 
@@ -79,7 +91,7 @@ def test_bullish_market_straight_drop_to_stop_is_a_loss():
     assert result.exit_index == 3
     assert result.r_total == pytest.approx(-1.0)
     assert len(result.legs) == 1
-    assert result.legs[0]["exit_price"] == 95.0
+    assert result.legs[0]["exit_price"] == stop_loss
     assert result.legs[0]["fraction"] == pytest.approx(1.0)
     assert result.legs[0]["r"] == pytest.approx(-1.0)
 
@@ -163,29 +175,6 @@ def test_bearish_market_straight_run_to_tp1_is_a_win():
     assert result.legs[0]["exit_price"] == 90.0
     assert result.legs[0]["fraction"] == pytest.approx(1.0)
     assert result.legs[0]["r"] == pytest.approx(rr)
-
-
-def test_bearish_market_straight_rally_to_stop_is_a_loss():
-    # entry fills at bar 0's close (100.0). stop=105.0 -- straight rally, no BE trigger.
-    df = make_ohlcv([
-        100.0,                          # 0: signal/entry bar, entry_price=100.0
-        (100.0, 102.0, 99.0, 101.0),    # 1: no touch (favorable excursion small)
-        (101.0, 103.0, 100.0, 102.5),   # 2: no touch
-        (102.5, 106.0, 102.0, 104.5),   # 3: High 106 >= stop 105 -- loss
-    ])
-    plan = _plan(direction="bearish", stop_loss=105.0, tp1=90.0)
-
-    result = simulate_exit(df, signal_index=0, plan=plan)
-
-    assert result.outcome == "loss"
-    assert result.entry_index == 0
-    assert result.entry_price == 100.0
-    assert result.exit_index == 3
-    assert result.r_total == pytest.approx(-1.0)
-    assert len(result.legs) == 1
-    assert result.legs[0]["exit_price"] == 105.0
-    assert result.legs[0]["fraction"] == pytest.approx(1.0)
-    assert result.legs[0]["r"] == pytest.approx(-1.0)
 
 
 # ---------------------------------------------------------------------------

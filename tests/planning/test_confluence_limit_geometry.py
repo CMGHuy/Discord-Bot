@@ -79,14 +79,14 @@ def test_non_positive_f_is_out_of_scope(f):
     assert _geo(100.0, 97.0, True, 104.0, f) is None
 
 
-def test_degenerate_rounding_is_a_scope_drop():
-    # 1.00 - (1/3) * 0.025 = 0.99167 ceils to 1.00 == the price
-    assert _geo(1.0, 0.975, True, 1.05, THIRD) == "limit_scope"
-
-
-def test_short_degenerate_rounding_is_a_scope_drop():
-    # 1.00 + (1/3) * 0.025 = 1.00833 floors to 1.00 == the price
-    assert _geo(1.0, 1.025, False, 0.95, THIRD) == "limit_scope"
+@pytest.mark.parametrize(("level", "is_bull", "tp1"), [
+    pytest.param(0.975, True, 1.05, id="degenerate_rounding_is_a_scope_drop"),        # 1.00 - (1/3) * 0.025 = 0.99167 ceils to 1.00 == the price
+    pytest.param(1.025, False, 0.95, id="short_degenerate_rounding_is_a_scope_drop"),  # 1.00 + (1/3) * 0.025 = 1.00833 floors to 1.00 == the price
+])
+def test_degenerate_rounding_is_a_scope_drop(level, is_bull, tp1):
+    """Merged (v268) from test_degenerate_rounding_is_a_scope_drop and
+    test_short_degenerate_rounding_is_a_scope_drop."""
+    assert _geo(1.0, level, is_bull, tp1, THIRD) == "limit_scope"
 
 
 def _market(direction="bullish", **kw):

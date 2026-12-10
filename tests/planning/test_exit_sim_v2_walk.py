@@ -67,10 +67,18 @@ def test_bullish_stop_gapped_through_fills_at_the_open_worse_than_minus_one_r():
     assert _leg(res) == (93.0, -1.4, "stop")
 
 
-def test_bullish_stop_touched_intrabar_fills_at_the_stop():
-    res = _walk([(98.0, 99.0, 94.0, 96.0)])
-    assert (res.outcome, res.r_total) == ("loss", -1.0)
-    assert _leg(res) == (95.0, -1.0, "stop")
+@pytest.mark.parametrize(("bar", "outcome", "r_total", "leg"), [
+    pytest.param((98.0, 99.0, 94.0, 96.0), "loss", -1.0, (95.0, -1.0, "stop"),
+                 id="stop_touched_intrabar_fills_at_the_stop"),
+    pytest.param((112.0, 113.0, 111.0, 112.0), "win", 2.4, (112.0, 2.4, "tp1"),
+                 id="target_gapped_through_fills_at_the_better_open"),
+])
+def test_bullish_walk_fills(bar, outcome, r_total, leg):
+    """Merged (v268) from test_bullish_stop_touched_intrabar_fills_at_the_stop
+    and test_bullish_target_gapped_through_fills_at_the_better_open."""
+    res = _walk([bar])
+    assert (res.outcome, res.r_total) == (outcome, r_total)
+    assert _leg(res) == leg
 
 
 def test_bearish_stop_gapped_through_fills_at_the_open():
@@ -99,11 +107,6 @@ def test_breakeven_move_protects_only_the_bars_after_the_trigger_bar():
 
 
 # --- targets --------------------------------------------------------------
-
-def test_bullish_target_gapped_through_fills_at_the_better_open():
-    res = _walk([(112.0, 113.0, 111.0, 112.0)])
-    assert (res.outcome, res.r_total) == ("win", 2.4)
-    assert _leg(res) == (112.0, 2.4, "tp1")
 
 
 def test_bearish_target_gapped_through_fills_at_the_better_open():

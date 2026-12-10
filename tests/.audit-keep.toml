@@ -615,5 +615,9 @@
 "tests/admin_snapshots/test_golden_today.py::test_golden_parity_accepts_one_ulp_of_roundoff" = "subsumed: different request or scenario from the survivor, not the same outcome on the same value"
 "tests/admin_snapshots/test_golden_today.py::test_today_matches_golden" = "subsumed: different request or scenario from the survivor, not the same outcome on the same value"
 "tests/admin_snapshots/test_snapshot_worker.py::test_stop_then_start_runs_again" = "subsumed: different request or scenario from the survivor, not the same outcome on the same value"
+"tests/planning/test_giveback_levels.py::test_calm_long_worked_example" = "param: 8 argnames; merged test unreadable"
+"tests/planning/test_giveback_levels.py::test_rklb_short_worked_example" = "param: 8 argnames; merged test unreadable"
+"tests/planning/test_gap_sizing.py::test_stamp_for_a_short_reads_the_up_gap_p99" = "param: class setup differs"
+"tests/planning/test_gap_sizing_long.py::test_stamp_for_a_long_reads_the_down_gap_p99" = "param: class setup differs"
 
 [renamed]

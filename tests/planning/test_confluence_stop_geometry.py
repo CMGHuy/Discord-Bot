@@ -46,16 +46,14 @@ def test_arm_s_applies_at_exactly_c_minus_headroom(is_bull):
 
 
 @BOTH
-def test_arm_s_just_past_the_headroom_keeps_the_clamp(is_bull):
-    stop, ceiling = _geo(is_bull, 97.24, 105.0, s=3.0)
-    assert stop == pytest.approx(_m(is_bull, 98.25))
-    assert ceiling is None
-
-
-@BOTH
-def test_arm_s_without_an_rr_band_target_rolls_back_to_the_clamp(is_bull):
-    # 103 is 1.09R at the 2.75 structural risk, under the 1.5R floor.
-    stop, ceiling = _geo(is_bull, 97.25, 103.0, s=3.0)
+@pytest.mark.parametrize(("level", "candidate"), [
+    pytest.param(97.24, 105.0, id="just_past_the_headroom"),
+    pytest.param(97.25, 103.0, id="without_an_rr_band_target"),   # 103 is 1.09R at the 2.75 structural risk, under the 1.5R floor
+])
+def test_arm_s_keeps_the_clamp(is_bull, level, candidate):
+    """Merged (v268) from test_arm_s_just_past_the_headroom_keeps_the_clamp and
+    test_arm_s_without_an_rr_band_target_rolls_back_to_the_clamp."""
+    stop, ceiling = _geo(is_bull, level, candidate, s=3.0)
     assert stop == pytest.approx(_m(is_bull, 98.25))
     assert ceiling is None
 
