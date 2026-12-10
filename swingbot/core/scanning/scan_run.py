@@ -33,7 +33,7 @@ from swingbot.core.market.session import market_today
 from swingbot.core.market.strategy import HORIZONS, LEGACY_HORIZONS, live_horizons
 from swingbot.core.marketdata.providers.base import SOURCE_ALPACA, SOURCE_FALLBACK, SOURCE_YF
 from swingbot.core.marketdata.data import get_currency_symbol
-from swingbot.core.marketdata import data_store, universe
+from swingbot.core.marketdata import data_store, md_loop, universe
 from swingbot.core.marketdata.watchlist import load_watchlist
 from swingbot.core.planning import account as account_module
 from swingbot.core.planning.account import UnrealizedPnL, compute_unrealized_pnl, load_account_config
@@ -657,6 +657,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     """
     _scan_started = time.monotonic()   # Task E82: feeds log_scan_telemetry's duration_s
     fetch.reset_fetch_stats()          # v106: cold_fetch_s / price_sources for this scan
+    md_loop.begin_scan()               # v262: a fresh restart count for this scan's sync fallback
     scan_events.mark_scan_started()          # v261: alert.posted's interim signal_to_post_s
     _phase_started = _scan_started
     phase_durations: dict[str, float] = {}
@@ -701,7 +702,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     live_prices = shock_scan.scan_quotes(shock_prices, tickers)   # v209: SPY/QQQ extras feed the shock pass only
     quotes_at = datetime.now(timezone.utc)   # v209: live_prices carry no per-quote time
     _finish_phase("live_prices")
-    scan_events.emit_quotes_summary(fetch.fetch_stats()["price_sources"])   # v261; ages n/a until spec 3
+    scan_events.emit_quotes_summary(fetch.fetch_stats()["price_sources"], fetch.live_quote_ages())   # v262: quote ages
 
     # Market breadth (Task E28): % of the just-crawled universe trading above
     # its own 50-EMA, computed once per scan from data already in hand -- no
