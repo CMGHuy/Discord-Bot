@@ -59,9 +59,6 @@ def test_a_eur_quoted_close_is_unchanged_and_asks_no_rate(rates):
     [row] = money.to_account_currency([_closed(ticker="ASML.AS")])
     assert row["realized_pnl_amount"] == 50.0
     assert rates == []
-
-
-def test_a_usd_account_converts_nothing(rates):
     [row] = money.to_account_currency([_closed()], account="USD")
     assert row["realized_pnl_amount"] == 50.0
     assert rates == []

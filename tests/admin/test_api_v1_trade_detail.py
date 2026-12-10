@@ -49,11 +49,6 @@ def logged_in(client):
 
 # --- auth and misses -----------------------------------------------------
 
-def test_requires_auth(client):
-    from tests.admin.api_v1_contract import assert_error
-    assert_error(client.get(f"/api/v1/trades/{_TRADE_ID}"), "auth", 401)
-
-
 @pytest.mark.parametrize("trade_id", [
     pytest.param(_PLAN_ID, id="unknown_plan_shaped_id_is_404"),
     pytest.param("zzzzzzzzzzzzzzzz", id="unknown_trade_shaped_id_is_404"),

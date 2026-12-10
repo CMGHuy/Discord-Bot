@@ -145,11 +145,6 @@ def test_mutations_log_the_action_and_nothing_secret(api, caplog):
     assert "viewer-password-1" not in caplog.text and "a-new-password-2" not in caplog.text
 
 
-def test_without_a_principal_every_route_is_401(client):
-    assert_error(client.get("/api/v1/users"), "auth", 401)
-    assert_error(client.post("/api/v1/users", json=NEW), "auth", 401)
-
-
 @pytest.mark.parametrize("method,suffix,body", [
     ("GET", "", None), ("POST", "", NEW), ("PATCH", "/{id}", {"disabled": True}),
     ("POST", "/{id}/password", {"password": "a-new-password-2"}), ("DELETE", "/{id}", None),

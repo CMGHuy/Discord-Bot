@@ -23,15 +23,6 @@ from tests.admin.api_v1_contract import (
 
 # --- assert_shape --------------------------------------------------------
 
-def test_shape_accepts_conforming_body():
-    assert_shape({"id": "abc", "pnl": 1.5}, {"id": str, "pnl": NUMBER})
-
-
-def test_shape_rejects_missing_key():
-    with pytest.raises(AssertionError, match="missing key"):
-        assert_shape({"id": "abc"}, {"id": str, "pnl": NUMBER})
-
-
 def test_shape_rejects_undeclared_key():
     """An endpoint growing a field nobody declared is a contract change."""
     with pytest.raises(AssertionError, match="undeclared key"):
@@ -43,21 +34,19 @@ def test_shape_rejects_wrong_type():
         assert_shape({"pnl": "1.5"}, {"pnl": NUMBER})
 
 
-def test_shape_rejects_bool_where_number_expected():
-    """isinstance(True, int) is True -- the check has to exclude bool itself,
-    or a boolean silently satisfies a numeric field."""
-    with pytest.raises(AssertionError):
-        assert_shape({"pnl": True}, {"pnl": NUMBER})
-
-
 def test_shape_accepts_bool_where_bool_expected():
     assert_shape({"ok": True}, {"ok": bool})
+    assert_shape({"id": "abc", "pnl": 1.5}, {"id": str, "pnl": NUMBER})
 
 
 def test_shape_accepts_none_only_where_declared_nullable():
     assert_shape({"pnl": None}, {"pnl": NULLABLE_NUMBER})
     with pytest.raises(AssertionError):
         assert_shape({"pnl": None}, {"pnl": NUMBER})
+    # isinstance(True, int) is True -- the check has to exclude bool itself,
+    # or a boolean silently satisfies a numeric field.
+    with pytest.raises(AssertionError):
+        assert_shape({"pnl": True}, {"pnl": NUMBER})
 
 
 def test_shape_rejects_non_object():
@@ -120,5 +109,7 @@ def test_collection_rejects(items, total, match):
 def test_collection_rejects_missing_envelope_key():
     with pytest.raises(AssertionError, match="missing key"):
         assert_collection({"items": [], "total": 0, "page": 1}, _ITEM)
+    with pytest.raises(AssertionError, match="missing key"):
+        assert_shape({"id": "abc"}, {"id": str, "pnl": NUMBER})
 
 

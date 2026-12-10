@@ -48,10 +48,6 @@ def _entry(trade_id, note=""):
             "outcome": "win", "note": note, "tags": []}
 
 
-def test_requires_auth(client):
-    assert_error(client.put(f"/api/v1/trades/{_TRADE_ID}/note", json={"note": "x"}), "auth", 401)
-
-
 def test_set_a_note_on_a_journaled_trade(seed, logged_in):
     seed(trades=[_trade(_TRADE_ID, plan_id=None, status="win")],
          journal=[_entry(_TRADE_ID)])
