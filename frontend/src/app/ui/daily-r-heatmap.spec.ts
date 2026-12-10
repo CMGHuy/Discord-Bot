@@ -28,7 +28,13 @@ function mount(viewport: Viewport, days: readonly DailyRDay[] = DAYS, closingDay
   const el = fixture.nativeElement as HTMLElement;
   const buttons = () => [...el.querySelectorAll<HTMLButtonElement>('button.day')];
   const labels = () => buttons().map((b) => b.getAttribute('aria-label'));
-  return { fixture, el, buttons, labels };
+  const press = (button: HTMLElement, key: string) => {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    button.dispatchEvent(event);
+    fixture.detectChanges();
+    return event;
+  };
+  return { fixture, el, buttons, labels, press };
 }
 
 const ASCENDING = [
@@ -108,6 +114,56 @@ describe('sb-daily-r-heatmap (v255 §2.3)', () => {
     expect(mount('lg', []).el.querySelector('.weeks')).toBeNull();
   });
 
+  it('is one tab stop on the latest day; the arrows move it and the focus', () => {
+    const { buttons, press } = mount('lg');
+    const stops = () => buttons().map((b) => b.tabIndex);
+    expect(stops()).toEqual([-1, -1, -1, 0]);
+    const focus = vi.spyOn(buttons()[2], 'focus');
+    expect(press(buttons()[3], 'ArrowLeft').defaultPrevented).toBe(true);
+    expect(stops()).toEqual([-1, -1, 0, -1]);
+    expect(focus).toHaveBeenCalled();
+    press(buttons()[2], 'Home');
+    expect(stops()).toEqual([0, -1, -1, -1]);
+    expect(press(buttons()[0], 'Enter').defaultPrevented).toBe(false);
+  });
+
+  it('keeps the latest day as the phone tab stop, though it is not last on the page', () => {
+    expect(mount('xs').buttons().map((b) => b.tabIndex)).toEqual([-1, 0, -1, -1]);
+  });
+
+  it('shows the value and count on focus and hides them on blur', () => {
+    const { fixture, el, buttons } = mount('lg');
+    buttons()[3].dispatchEvent(new FocusEvent('focus'));
+    fixture.detectChanges();
+    const tip = el.querySelector('.tooltip')!.textContent!.replace(/\s+/g, ' ');
+    expect(tip).toContain('Fri 20 Nov');
+    expect(tip).toContain('+2.4R');
+    expect(tip).toContain('3');
+    buttons()[3].dispatchEvent(new FocusEvent('blur'));
+    fixture.detectChanges();
+    expect(el.querySelector('.tooltip')).toBeNull();
+  });
+
+  it('explains its keys to a screen reader', () => {
+    const { el } = mount('lg');
+    const help = el.querySelector('[role="group"]')!.getAttribute('aria-describedby');
+    expect(el.querySelector(`#${help}`)!.textContent).toContain('Arrow keys move between days');
+  });
+
+  it('moves the tab stop to a clicked day', () => {
+    const { fixture, buttons } = mount('lg');
+    buttons()[0].click();
+    fixture.detectChanges();
+    expect(buttons().map((b) => b.tabIndex)).toEqual([0, -1, -1, -1]);
+  });
+
+  it('moves the tab stop back to the latest day when the days change', () => {
+    const { fixture, buttons, press } = mount('lg');
+    press(buttons()[3], 'Home');
+    fixture.componentRef.setInput('days', DAYS.slice(0, 2));
+    fixture.detectChanges();
+    expect(buttons().map((b) => b.tabIndex)).toEqual([-1, 0]);
+  });
 });
 
 describe('sb-daily-r-heatmap sizes (Review Focus 3)', () => {
