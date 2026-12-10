@@ -282,7 +282,7 @@ bot's own trades**, descriptive, with a fixed pass rule:
 
 - **General:** the TRAIN backtest trade set from one pinned command,
   `python scripts/backtest/run_backtest_range.py --train --exit-model v2
-  --scale-out --json <path>` (TRAIN 2020-01-01..2023-12-31, default
+  --scale-out --json <path> --trades-jsonl <path>` (TRAIN 2020-01-01..2023-12-31, default
   instrument). The results doc records the command, its git SHA and the
   JSON's sha256. Each long and each short trade is tagged with every surviving
   detector's confirmed label for its signal session (reading bars `<= s`).
@@ -369,6 +369,25 @@ row per part for stage 3.
 - Exact package location and module split, within the complexity limit.
 - How UNKNOWN / stale days are excluded, as long as the count is reported.
 - Bootstrap implementation, provided it is seeded and reproducible.
+
+## Corrections from the code brief (2026-12-10, author's calls)
+
+- **Expected sessions come from SPY's daily bars, not the NYSE calendar.**
+  `swingbot/core/market/session.py` `NYSE_HOLIDAYS`/`session_hours` cover 2018
+  onward only. For Stage 0 coverage and for every intraday session boundary,
+  the session list is the dates of SPY's daily bars (v244's convention). A
+  half-day is a session whose RTH 15-minute count matches
+  `check_history_store.RTH_15MIN_HALF` (14). `session_hours` is never called for
+  a date before 2018.
+- **Stage 3 reads trade rows from `--trades-jsonl`.** `--json` holds
+  per-strategy summaries only. The label keys on each trade's signal date.
+  The week clusters keep `week_cluster_bootstrap`'s own grouping (entry date).
+- **q-values are computed in memory.** `DESCRIPTION` ledger rows carry `p:
+  null`, so the audit passes its own `{"id","p"}` list to the q-value routine
+  and never writes a p into the ledger.
+- **Intraday Stage 3 is blocked today.** v259 Plan B's replay
+  (`scan_replay_intraday.py`) is planned but not implemented. Part 2 stops at
+  Stage 2 until it ships, per the spec's own stop rule.
 
 ## Panel review
 
