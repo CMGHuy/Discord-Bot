@@ -817,5 +817,14 @@
 "tests/edge/test_rs_gate.py::test_bullish_leader_passes" = "param: long/short branch; keep sides visible"
 "tests/edge/test_risk_of_loss.py::test_a_long_stop_below_entry_loses_shares_times_distance" = "param: long/short branch; keep sides visible"
 "tests/edge/test_risk_of_loss.py::test_a_short_stop_above_entry_loses_shares_times_distance" = "param: long/short branch; keep sides visible"
+"tests/scout/test_autopsy_bars.py::test_a_wider_stop_hit_before_the_target_still_lost" = "dup: different bar sequence (stop and target on separate bars) than the survivor (one bar hits both)"
+"tests/scout/test_autopsy_rows.py::test_the_waiver_still_reads_a_current_export" = "dup: different input (allow_no_excursion=True) than the survivor"
+"tests/scout/test_generator_roles.py::test_red_flags_name_the_closed_rows" = "dup: different document section and phrases than the survivor"
+"tests/scout/test_reconcile_table.py::test_the_self_check_passes_on_a_consistent_book" = "dup: exact-total book; survivor perturbs total_r inside the tolerance"
+"tests/scout/test_trade_scout_skill.py::test_merge_step_describes_the_two_sided_rule_and_the_legacy_schema" = "dup: different skill step and phrases than the survivor"
+"tests/edge/test_edge_stops.py::test_small_sample_returns_none" = "dup: different guard (sample below MIN_SAMPLE) than the survivor (other strategy)"
+"tests/scout/test_scout_routing.py::test_every_scout_target_exists" = "subsumed: different input or scenario than the survivor; narrow test gives the precise failure"
+"tests/edge/test_headroom_gate.py::test_a_scope_with_zero_min_r_is_inactive" = "subsumed: different input or scenario than the survivor; narrow test gives the precise failure"
+"tests/edge/test_killswitch_db.py::test_release" = "subsumed: different input or scenario than the survivor; narrow test gives the precise failure"
 
 [renamed]
