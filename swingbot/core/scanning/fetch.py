@@ -533,11 +533,29 @@ def _bounded_delta_call(op: str, tickers, start: date | None, end: date | None,
     return frames or {}
 
 
+def _async_alpaca_basis(basis: str) -> bool:
+    """v262: the alpaca-all basis takes the async path; the yfinance basis
+    keeps the spawned worker (yfinance never runs in this process)."""
+    return basis == daily_delta.BASIS_ALPACA and fetch_async.async_on()
+
+
 def _delta_window_fetch(tickers, start: date, end: date, basis: str) -> dict:
+    if _async_alpaca_basis(basis):
+        return fetch_async.delta_window(list(tickers), start, end)
     return _bounded_delta_call("window", tickers, start, end, basis)
 
 
+def _async_delta_full(tickers) -> dict:
+    """The full fetch on the async path, timed like _bounded_delta_call's."""
+    started = time.monotonic()
+    frames = fetch_async.delta_full(list(tickers))
+    _fetch_stats["cold_fetch_s"].append(round(time.monotonic() - started, 3))
+    return frames
+
+
 def _delta_full_fetch(tickers, basis: str) -> dict:
+    if _async_alpaca_basis(basis):
+        return _async_delta_full(tickers)
     return _bounded_delta_call("full", tickers, None, None, basis)
 
 

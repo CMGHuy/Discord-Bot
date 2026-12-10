@@ -14,7 +14,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import AsyncContextManager, Awaitable, Callable
 
 import httpx
@@ -156,8 +156,9 @@ class AsyncAlpaca:
                 return raw
         raise AlpacaMiss(f"bars: more than {MAX_PAGES} pages")
 
-    async def _bars(self, tickers, timeframe: str, start: datetime) -> dict:
-        end = self._now() - SIP_DELAY            # one clamp for the whole batch
+    async def _bars(self, tickers, timeframe: str, start: datetime, end: datetime | None = None) -> dict:
+        latest = self._now() - SIP_DELAY          # one clamp for the whole batch
+        end = latest if end is None else min(end, latest)
         by_symbol = {to_alpaca_symbol(t): t for t in tickers}
         params = {"symbols": ",".join(by_symbol), "timeframe": timeframe,
                   "start": _iso(start), "end": _iso(end), "adjustment": "all",
@@ -169,6 +170,15 @@ class AsyncAlpaca:
         """Same keys, columns and values as AlpacaProvider.daily_bars. One
         batch: callers split with symbols_per_request, as the router does."""
         raw = await self._bars(tickers, "1Day", _start_for(period, self._now()))
+        return {t: to_yf_daily(df) for t, df in raw.items() if not df.empty}
+
+    async def daily_bars_between(self, tickers: list[str], start: date, end: date) -> dict[str, pd.DataFrame]:
+        """Same keys, columns and values as AlpacaProvider.daily_bars_between
+        (Adjustment.ALL): bars dated start..end inclusive, end clamped to
+        now - SIP_DELAY."""
+        lo = datetime(start.year, start.month, start.day, tzinfo=timezone.utc)
+        hi = datetime(end.year, end.month, end.day, tzinfo=timezone.utc) + timedelta(days=1)
+        raw = await self._bars(tickers, "1Day", lo, hi)
         return {t: to_yf_daily(df) for t, df in raw.items() if not df.empty}
 
     async def _snapshots(self, tickers) -> tuple[list, datetime]:

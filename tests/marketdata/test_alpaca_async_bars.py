@@ -5,7 +5,7 @@ import asyncio
 import contextlib
 import json
 import pathlib
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import httpx
 import pandas as pd
@@ -352,3 +352,25 @@ def test_endless_pagination_is_a_miss(monkeypatch):
     with pytest.raises(ap.AlpacaMiss, match="pages"):
         _run(_async(rec).daily_bars(["AAPL"], "1y"))
     assert len(rec.requests) == 3
+
+
+# --- V262-11b: ranged daily bars ----------------------------------------------
+
+def test_ranged_bars_match_the_sync_provider_and_clamp_the_end():
+    start, end = date(2026, 9, 1), date(2026, 9, 25)
+    rec = Recorder(respond=_paged)
+    got = _run(_async(rec).daily_bars_between(TICKERS, start, end))
+    sync = ap.AlpacaProvider("k", "s", "iex", client=SyncFake(_merged_raw()), now=lambda: NOW)
+    want = sync.daily_bars_between(TICKERS, start, end)
+    assert set(got) == set(want) == {"AAPL", "MSFT", "BRK-B"}
+    for ticker in want:
+        pd.testing.assert_frame_equal(got[ticker], want[ticker])
+    first = rec.requests[0].url.params
+    assert first["start"] == datetime(2026, 9, 1, tzinfo=timezone.utc).isoformat()
+    assert first["end"] == (NOW - ap.SIP_DELAY).isoformat()      # end + 1 day is past now - 16 min
+
+
+def test_a_past_range_keeps_its_own_end():
+    rec = Recorder()
+    _run(_async(rec).daily_bars_between(["AAPL"], date(2026, 8, 3), date(2026, 8, 7)))
+    assert rec.requests[0].url.params["end"] == datetime(2026, 8, 8, tzinfo=timezone.utc).isoformat()
