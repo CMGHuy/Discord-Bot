@@ -18,22 +18,30 @@ from datetime import datetime, timezone
 from typing import AsyncContextManager, Awaitable, Callable
 
 import httpx
+import pandas as pd
 from alpaca.data.enums import DataFeed
 
 from swingbot import config
 from swingbot.core.marketdata import call_events
-from swingbot.core.marketdata.providers.alpaca_provider import AlpacaAuthError, AlpacaMiss
+from swingbot.core.marketdata.providers.alpaca_provider import (
+    ROWS_PER_PAGE, SIP_DELAY, AlpacaAuthError, AlpacaMiss, _frames_from_raw, _start_for)
+from swingbot.core.marketdata.providers.base import to_alpaca_symbol, to_yf_daily
 from swingbot.core.marketdata.shared.kinds import PROVIDER_ALPACA
 
 DATA_URL = "https://data.alpaca.markets"
 BARS_URL = f"{DATA_URL}/v2/stocks/bars"
 CONNECT_TIMEOUT_S = 3.0
 READ_TIMEOUT_S = 10.0
+MAX_PAGES = 100            # a token that never ends is a miss, not a hang
 _CALL_KIND = {"bars": "bars", "snapshots": "quotes"}   # provider.call kinds, as the router emits them
 
 
 class BudgetDenied(AlpacaMiss):
     """The shared budget refused this request's token; nothing was sent."""
+
+
+def _iso(moment: datetime) -> str:
+    return moment.astimezone(timezone.utc).isoformat()
 
 
 def _default_client() -> httpx.AsyncClient:
@@ -118,6 +126,36 @@ class AsyncAlpaca:
         call_events.emit_call(PROVIDER_ALPACA, _CALL_KIND[kind], symbols, started,
                               call_events.outcome_of(exc, result, late=False),
                               call_events.http_status(exc))
+
+    async def _paged_bars(self, params: dict, symbols: int) -> dict:
+        """Every page of one bars request, concatenated per symbol: the
+        endpoint pages by total bars, so a symbol can span pages."""
+        raw: dict = {}
+        token = None
+        for _ in range(MAX_PAGES):
+            page = dict(params, page_token=token) if token else params
+            body = await self._get(BARS_URL, page, "bars", symbols)
+            for symbol, bars in (body.get("bars") or {}).items():
+                raw.setdefault(symbol, []).extend(bars or [])
+            token = body.get("next_page_token")
+            if not token:
+                return raw
+        raise AlpacaMiss(f"bars: more than {MAX_PAGES} pages")
+
+    async def _bars(self, tickers, timeframe: str, start: datetime) -> dict:
+        end = self._now() - SIP_DELAY            # one clamp for the whole batch
+        by_symbol = {to_alpaca_symbol(t): t for t in tickers}
+        params = {"symbols": ",".join(by_symbol), "timeframe": timeframe,
+                  "start": _iso(start), "end": _iso(end), "adjustment": "all",
+                  "feed": "sip", "limit": ROWS_PER_PAGE}
+        raw = await self._paged_bars(params, len(by_symbol))
+        return {by_symbol[s]: df for s, df in _frames_from_raw(raw).items() if s in by_symbol}
+
+    async def daily_bars(self, tickers: list[str], period: str) -> dict[str, pd.DataFrame]:
+        """Same keys, columns and values as AlpacaProvider.daily_bars. One
+        batch: callers split with symbols_per_request, as the router does."""
+        raw = await self._bars(tickers, "1Day", _start_for(period, self._now()))
+        return {t: to_yf_daily(df) for t, df in raw.items() if not df.empty}
 
 
 def from_config(*, gate=None, slot=None, client=None) -> AsyncAlpaca | None:

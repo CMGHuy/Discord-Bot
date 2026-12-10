@@ -259,3 +259,96 @@ def test_from_config_follows_the_routers_active_provider(monkeypatch):
     assert isinstance(alp, aa.AsyncAlpaca)
     assert alp._live_feed == "iex"
     assert alp._headers == {"APCA-API-KEY-ID": "kid", "APCA-API-SECRET-KEY": "sec"}
+
+
+# --- V262-4b: paginated daily bars ---------------------------------------
+
+def _page(n):
+    return json.loads((FIX / f"alpaca_bars_page{n}.json").read_text(encoding="utf-8"))
+
+
+def _paged(request):
+    """Page 1 without a token, page 2 with it."""
+    return httpx.Response(200, json=_page(2 if request.url.params.get("page_token") else 1))
+
+
+def _merged_raw():
+    raw = {}
+    for n in (1, 2):
+        for sym, bars in _page(n)["bars"].items():
+            raw.setdefault(sym, []).extend(bars)
+    return raw
+
+
+class SyncFake:
+    """The sync bars client (raw_data=True) answering with every page merged."""
+
+    def __init__(self, raw):
+        self.raw = raw
+
+    def get_stock_bars(self, req):
+        return self.raw
+
+
+def test_split_symbol_frames_identically_to_the_sync_provider():
+    got = _run(_async(Recorder(respond=_paged)).daily_bars(TICKERS, "2y"))
+    sync = ap.AlpacaProvider("k", "s", "iex", client=SyncFake(_merged_raw()), now=lambda: NOW)
+    want = sync.daily_bars(TICKERS, "2y")
+    assert set(got) == set(want) == {"AAPL", "MSFT", "BRK-B"}
+    for ticker in want:
+        pd.testing.assert_frame_equal(got[ticker], want[ticker])
+    assert len(got["MSFT"]) == 3          # two bars on page 1, one on page 2
+
+
+def test_pages_share_one_end_clamp_and_the_sip_all_parameters():
+    rec = Recorder(respond=_paged)
+    _run(_async(rec).daily_bars(TICKERS, "2y"))
+    assert len(rec.requests) == 2
+    first, second = (r.url.params for r in rec.requests)
+    assert first["symbols"] == second["symbols"] == "AAPL,MSFT,BRK.B"
+    assert (first["timeframe"], first["adjustment"], first["feed"], first["limit"]) == (
+        "1Day", "all", "sip", "10000")
+    assert first["end"] == second["end"] == (NOW - ap.SIP_DELAY).isoformat()
+    assert first["start"] == second["start"] == ap._start_for("2y", NOW).isoformat()
+    assert "page_token" not in first
+    assert second["page_token"] == _page(1)["next_page_token"]
+
+
+def test_each_page_takes_a_token_enters_the_slot_and_emits(calls):
+    kinds, entered = [], []
+
+    async def gate(kind):
+        kinds.append(kind)
+        return True
+
+    @contextlib.asynccontextmanager
+    async def slot():
+        entered.append(1)
+        yield
+
+    _run(_async(Recorder(respond=_paged), gate=gate, slot=slot).daily_bars(TICKERS, "2y"))
+    assert kinds == ["bars", "bars"] and len(entered) == 2
+    assert calls == [("alpaca", "bars", 3, "ok", None), ("alpaca", "bars", 3, "ok", None)]
+
+
+def test_a_denied_second_page_fails_the_batch():
+    answers = iter([True, False])
+
+    async def gate(kind):
+        return next(answers)
+
+    with pytest.raises(aa.BudgetDenied):
+        _run(_async(Recorder(respond=_paged), gate=gate).daily_bars(TICKERS, "2y"))
+
+
+def test_symbol_absent_from_every_page_is_absent():
+    got = _run(_async(Recorder(respond=_paged)).daily_bars(["AAPL", "ZZZZ"], "1y"))
+    assert set(got) == {"AAPL"}
+
+
+def test_endless_pagination_is_a_miss(monkeypatch):
+    monkeypatch.setattr(aa, "MAX_PAGES", 3)
+    rec = Recorder(respond=lambda r: httpx.Response(200, json={"bars": {}, "next_page_token": "again"}))
+    with pytest.raises(ap.AlpacaMiss, match="pages"):
+        _run(_async(rec).daily_bars(["AAPL"], "1y"))
+    assert len(rec.requests) == 3
