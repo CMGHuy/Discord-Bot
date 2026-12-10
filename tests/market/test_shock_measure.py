@@ -89,9 +89,15 @@ def test_from_row_accepts_already_decoded_values():
     assert ShockReading.from_row(dataclasses.asdict(reading)) == reading
 
 
-def test_from_row_refuses_a_row_missing_a_field():
+@pytest.mark.parametrize("missing", [
+    pytest.param("n_names", id="from_row_refuses_a_row_missing_a_field"),
+    pytest.param("depth_frac", id="a_row_without_depth_frac_is_refused"),
+])
+def test_from_row_refuses_a_row_missing_a_field(missing):
+    """Merged (v268) from test_from_row_refuses_a_row_missing_a_field and
+    test_a_row_without_depth_frac_is_refused."""
     row = _full_reading().as_row()
-    del row["n_names"]
+    del row[missing]
     with pytest.raises(TypeError):
         ShockReading.from_row(row)
 
@@ -188,13 +194,6 @@ def test_depth_frac_weights_sectors_by_their_names():
 def test_depth_frac_is_none_without_a_two_member_sector():
     names = [_row("A", -2.0, "Semis"), _row("B", -2.0, "Energy"), _row("C", -2.0, None)]
     assert measure(_snap(names), None, TH).depth_frac is None
-
-
-def test_a_row_without_depth_frac_is_refused():
-    row = _full_reading().as_row()
-    del row["depth_frac"]
-    with pytest.raises(TypeError):
-        ShockReading.from_row(row)
 
 
 def test_empty_watchlist_is_insufficient_with_no_breadth():

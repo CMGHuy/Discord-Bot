@@ -47,9 +47,15 @@ def test_a_still_falling_frame_is_not_a_dead_cat():
     assert dead_cat_bounce(make_ohlcv(closes))["detected"] is False
 
 
-def test_a_frame_shorter_than_the_window_blocks_nothing():
-    # An uncomputable gate never vetoes -- entry_filters.py's own convention.
-    assert dead_cat_bounce(make_ohlcv([100.0] * 5))["detected"] is False
+@pytest.mark.parametrize("bars", [
+    pytest.param(5, id="a_frame_shorter_than_the_window_blocks_nothing"),
+    pytest.param(60, id="a_flat_frame_does_not_divide_by_zero"),
+])
+def test_dead_cat_bounce_degenerate_frame_detects_nothing(bars):
+    """Merged (v268) from test_a_frame_shorter_than_the_window_blocks_nothing
+    (An uncomputable gate never vetoes -- entry_filters.py's own convention) and
+    test_a_flat_frame_does_not_divide_by_zero."""
+    assert dead_cat_bounce(make_ohlcv([100.0] * bars))["detected"] is False
 
 
 def test_a_trough_at_the_window_start_blocks_nothing():
@@ -58,10 +64,6 @@ def test_a_trough_at_the_window_start_blocks_nothing():
     lookback = DEFAULT_DCB_PARAMS["lookback"]
     closes = [60.0] + list(np.linspace(60.0, 70.0, lookback))
     assert dead_cat_bounce(make_ohlcv(closes))["detected"] is False
-
-
-def test_a_flat_frame_does_not_divide_by_zero():
-    assert dead_cat_bounce(make_ohlcv([100.0] * 60))["detected"] is False
 
 
 def test_the_evidence_survives_a_detection():

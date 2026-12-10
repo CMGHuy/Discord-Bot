@@ -667,5 +667,14 @@
 "tests/backtest_scripts/test_measure_fib_anchor_diagnostic.py::test_confluence_row_with_a_mismatched_stop_is_unidentified" = "subsumed: different input (stop offset); survivor varies tp1"
 "tests/backtest_scripts/test_measure_fib_limit.py::test_a_scored_shot_is_spent_forever" = "subsumed: different input (scored status); survivor covers the sealed-thin retry"
 "tests/backtest_scripts/test_quarterly_revalidation.py::test_diff_and_verdict_ignores_missing_keys" = "subsumed: different input (latest without wf_result keys); survivor has full results"
+"tests/regime/test_regime_calendar.py::test_a_half_day_bar_is_cut_before_the_early_close" = "invariant-like: completed-bar cut, no-lookahead; protect or clear in a V268-4 follow-up"
+"tests/regime/test_regime_calendar.py::test_a_premarket_bar_dated_today_is_cut" = "invariant-like: completed-bar cut, no-lookahead; protect or clear in a V268-4 follow-up"
+"tests/regime/test_regime_calendar.py::test_a_weekend_bar_is_cut" = "invariant-like: completed-bar cut, no-lookahead; protect or clear in a V268-4 follow-up"
+"tests/market/test_frame_memo.py::test_bollinger_is_shared_across_horizons_and_unchanged" = "invariant-like: memoed equals plain parity; protect or clear in a V268-4 follow-up"
+"tests/market/test_frame_memo.py::test_donchian_is_shared_across_horizons_and_unchanged" = "invariant-like: memoed equals plain parity; protect or clear in a V268-4 follow-up"
+"tests/market/test_frame_memo.py::test_scan_one_computes_donchian_once" = "param: already parametrised with other argnames"
+"tests/market/test_frame_memo.py::test_scan_one_computes_fvg_once" = "param: already parametrised with other argnames"
+"tests/market/test_location_features.py::test_a_touch_on_the_entry_bar_itself_is_not_the_last_touch" = "invariant-like: entry-bar self-exclusion, no-lookahead; protect or clear in a V268-4 follow-up"
+"tests/market/test_location_features.py::test_departure_is_signed_when_price_fell_through" = "param: shape partner kept as invariant-like (entry-bar self-exclusion)"
 
 [renamed]

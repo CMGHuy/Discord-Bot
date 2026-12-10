@@ -12,14 +12,20 @@ def _et(y, m, d, hh, mm, ss=0):
 
 
 @pytest.mark.parametrize("when, expected", [
-    (_et(2026, 10, 21, 10, 0), True),
-    (_et(2026, 10, 21, 9, 29, 59), False),
-    (_et(2026, 10, 21, 9, 30), True),
-    (_et(2026, 10, 21, 15, 59, 59), True),
-    (_et(2026, 10, 21, 16, 0), False),
-    (_et(2026, 10, 21, 20, 0), False),
+    pytest.param(_et(2026, 10, 21, 10, 0), True, id="ordinary_weekday_follows_rth-1"),
+    pytest.param(_et(2026, 10, 21, 9, 29, 59), False, id="ordinary_weekday_follows_rth-2"),
+    pytest.param(_et(2026, 10, 21, 9, 30), True, id="ordinary_weekday_follows_rth-3"),
+    pytest.param(_et(2026, 10, 21, 15, 59, 59), True, id="ordinary_weekday_follows_rth-4"),
+    pytest.param(_et(2026, 10, 21, 16, 0), False, id="ordinary_weekday_follows_rth-5"),
+    pytest.param(_et(2026, 10, 21, 20, 0), False, id="ordinary_weekday_follows_rth-6"),
+    pytest.param(_et(2026, 11, 27, 12, 59, 59), True, id="half_day_closes_at_one_pm-1"),
+    pytest.param(_et(2026, 11, 27, 13, 0), False, id="half_day_closes_at_one_pm-2"),
+    pytest.param(_et(2026, 11, 27, 14, 30), False, id="half_day_closes_at_one_pm-3"),
+    pytest.param(_et(2026, 12, 24, 13, 30), False, id="half_day_closes_at_one_pm-4"),
 ])
-def test_ordinary_weekday_follows_rth(when, expected):
+def test_nyse_regular_session_hours(when, expected):
+    """Merged (v268) from test_ordinary_weekday_follows_rth and
+    test_half_day_closes_at_one_pm."""
     assert is_nyse_regular_session(when) is expected
 
 
@@ -34,16 +40,6 @@ def test_full_day_holiday_is_closed():
     assert dt.date(2026, 11, 26) in session.NYSE_HOLIDAYS
     assert is_nyse_regular_session(thanksgiving) is False
     assert session.is_regular_session(thanksgiving) is True
-
-
-@pytest.mark.parametrize("when, expected", [
-    (_et(2026, 11, 27, 12, 59, 59), True),
-    (_et(2026, 11, 27, 13, 0), False),
-    (_et(2026, 11, 27, 14, 30), False),
-    (_et(2026, 12, 24, 13, 30), False),
-])
-def test_half_day_closes_at_one_pm(when, expected):
-    assert is_nyse_regular_session(when) is expected
 
 
 def test_utc_input_is_converted_to_new_york_time():

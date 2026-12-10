@@ -148,14 +148,15 @@ def test_real_level_map_is_built_on_the_frame_given():
 
 # --- zone_departure_atr ------------------------------------------------------
 
-def test_touch_then_a_three_atr_close_away():
-    df = _departure_frame([100.5, 101.5, 103.0, 102.0, 101.0])
-    assert lo.zone_departure_atr(df, len(df) - 1, 100.0, "bullish", 1.0) == 3.0
-
-
-def test_bearish_departure_mirror():
-    df = _departure_frame([99.5, 98.5, 97.0, 98.0, 99.0])
-    assert lo.zone_departure_atr(df, len(df) - 1, 100.0, "bearish", 1.0) == 3.0
+@pytest.mark.parametrize(("closes", "direction"), [
+    pytest.param([100.5, 101.5, 103.0, 102.0, 101.0], "bullish", id="touch_then_a_three_atr_close_away"),
+    pytest.param([99.5, 98.5, 97.0, 98.0, 99.0], "bearish", id="bearish_departure_mirror"),
+])
+def test_zone_departure_three_atr_close_away(closes, direction):
+    """Merged (v268) from test_touch_then_a_three_atr_close_away and
+    test_bearish_departure_mirror."""
+    df = _departure_frame(closes)
+    assert lo.zone_departure_atr(df, len(df) - 1, 100.0, direction, 1.0) == 3.0
 
 
 @pytest.mark.invariant

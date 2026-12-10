@@ -30,9 +30,15 @@ def test_the_horizon_max_stop_is_bypassed_by_the_band():
     assert len(_bull(95.0, 110.0, band=AtrBand(1.0, 4.0))) == 1      # untouched in [4, 8]
 
 
-def test_own_target_reward_risk_is_measured_against_the_band_stop():
+@pytest.mark.parametrize(("support", "target", "band"), [
     # 5R against the raw 99 level, 1.25R against the 96 band stop -> refused
-    assert _bull(99.0, 105.0, band=AtrBand(1.0, 4.0)) == []
+    pytest.param(99.0, 105.0, AtrBand(1.0, 4.0), id="own_target_reward_risk_is_measured_against_the_band_stop"),
+    pytest.param(99.0, 108.0, AtrBand(0.0, 4.0), id="an_inactive_floor_keeps_the_legacy_stop_gates"),
+])
+def test_band_scenario_is_refused(support, target, band):
+    """Merged (v268) from test_own_target_reward_risk_is_measured_against_the_band_stop
+    and test_an_inactive_floor_keeps_the_legacy_stop_gates."""
+    assert _bull(support, target, band=band) == []
 
 
 @pytest.mark.invariant
@@ -57,7 +63,3 @@ def test_no_band_keeps_the_constraint_keys_and_order():
     assert list(sc.constraints) == ["min_reward", "min_stop_distance", "max_stop_distance",
                                     "min_risk_reward", "not_dead_cat_bounce"]
     assert sc.atr14_pct is None
-
-
-def test_an_inactive_floor_keeps_the_legacy_stop_gates():
-    assert _bull(99.0, 108.0, band=AtrBand(0.0, 4.0)) == []

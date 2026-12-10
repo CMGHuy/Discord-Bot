@@ -42,18 +42,22 @@ def test_bar_index_constructor_and_empty_calendar():
 
 # --- v151: session_after -------------------------------------------------
 
-def test_session_after_zero_is_the_session_itself_or_the_one_before():
+@pytest.mark.parametrize("cases", [
+    pytest.param(
+        [("2026-09-14", 0, "2026-09-14"),     # a Monday session
+         ("2026-09-12", 0, "2026-09-11")],    # Saturday rolls back to Friday
+        id="zero_is_the_session_itself_or_the_one_before"),
+    pytest.param(
+        [("2026-09-14", 5, "2026-09-21"),     # Mon 14 Sep + 5 sessions: 15, 16, 17, 18, 21
+         ("2026-11-25", 1, "2026-11-27")],    # Thanksgiving (Thu 26 Nov 2026) is skipped
+        id="counts_sessions_not_calendar_days"),
+])
+def test_session_after_counts_sessions(cases):
+    """Merged (v268) from test_session_after_zero_is_the_session_itself_or_the_one_before
+    and test_session_after_counts_sessions_not_calendar_days."""
     cal = nyse_calendar()
-    assert cal.session_after(D("2026-09-14"), 0) == D("2026-09-14")   # a Monday session
-    assert cal.session_after(D("2026-09-12"), 0) == D("2026-09-11")   # Saturday rolls back to Friday
-
-
-def test_session_after_counts_sessions_not_calendar_days():
-    cal = nyse_calendar()
-    # Mon 14 Sep + 5 sessions: 15, 16, 17, 18, 21.
-    assert cal.session_after(D("2026-09-14"), 5) == D("2026-09-21")
-    # Thanksgiving (Thu 26 Nov 2026) is skipped.
-    assert cal.session_after(D("2026-11-25"), 1) == D("2026-11-27")
+    for start, n, expected in cases:
+        assert cal.session_after(D(start), n) == D(expected)
 
 
 def test_session_after_matches_the_time_exit_tenth_session():

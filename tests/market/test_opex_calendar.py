@@ -49,17 +49,18 @@ def test_holiday_third_friday_shifts_to_thursday():
     assert opex.monthly_expiration(2026, 6) == d("2026-06-18")
 
 
-def test_good_friday_third_friday_shifts_to_thursday():
+@pytest.mark.parametrize(("holiday", "monthly_day"), [
     # Good Friday 2030 is 19 April, the third Friday of that month.
-    assert opex.opex_tier(d("2030-04-19")) is None
-    assert opex.opex_tier(d("2030-04-18")) == opex.MONTHLY
-
-
-def test_holiday_friday_that_is_not_third_friday_is_not_weekly():
+    pytest.param("2030-04-19", "2030-04-18", id="good_friday_third_friday_shifts_to_thursday"),
     # Good Friday 2026 (3 April) is the FIRST Friday. The market is shut, so
     # it is not a weekly expiration either.
-    assert opex.opex_tier(d("2026-04-03")) is None
-    assert opex.opex_tier(d("2026-04-17")) == opex.MONTHLY   # unaffected
+    pytest.param("2026-04-03", "2026-04-17", id="holiday_friday_that_is_not_third_friday_is_not_weekly"),
+])
+def test_good_friday_is_not_an_expiration(holiday, monthly_day):
+    """Merged (v268) from test_good_friday_third_friday_shifts_to_thursday and
+    test_holiday_friday_that_is_not_third_friday_is_not_weekly."""
+    assert opex.opex_tier(d(holiday)) is None
+    assert opex.opex_tier(d(monthly_day)) == opex.MONTHLY
 
 
 def test_thursday_before_an_ordinary_holiday_friday_is_not_monthly():

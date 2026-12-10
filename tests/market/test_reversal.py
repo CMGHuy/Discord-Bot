@@ -60,15 +60,16 @@ def test_minimum_hold_blocks_a_young_trade():
     assert not d.allowed and "minimum" in d.reason
 
 
-def test_cooldown_blocks_a_recent_flip():
-    d = _ev(flips=[_flip(hours_ago=5)], cooldown_hours=48, max_per_day=99)
-    assert not d.allowed and "cooldown" in d.reason
-
-
-def test_daily_cap_blocks_even_after_cooldown():
+@pytest.mark.parametrize(("hours_ago", "cooldown_hours", "max_per_day", "reason_word"), [
+    pytest.param(5, 48, 99, "cooldown", id="cooldown_blocks_a_recent_flip"),
     # cooldown satisfied (0h) but one flip already booked today
-    d = _ev(flips=[_flip(hours_ago=1)], cooldown_hours=0, max_per_day=1)
-    assert not d.allowed and "today" in d.reason
+    pytest.param(1, 0, 1, "today", id="daily_cap_blocks_even_after_cooldown"),
+])
+def test_flip_guard_blocks_a_recent_flip(hours_ago, cooldown_hours, max_per_day, reason_word):
+    """Merged (v268) from test_cooldown_blocks_a_recent_flip and
+    test_daily_cap_blocks_even_after_cooldown."""
+    d = _ev(flips=[_flip(hours_ago=hours_ago)], cooldown_hours=cooldown_hours, max_per_day=max_per_day)
+    assert not d.allowed and reason_word in d.reason
 
 
 def test_confidence_margin_blocks_a_marginal_setup():
