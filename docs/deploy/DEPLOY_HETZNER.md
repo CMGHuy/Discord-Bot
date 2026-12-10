@@ -863,6 +863,42 @@ reaches the database.
 - **Rollback:** an older image ignores the extra compose variable and writes no
   events; `logs/events/` stays behind and is inert.
 
+### v262 async market-data rollout
+
+| Flag | Production value | Set |
+|---|---|---|
+| `MARKETDATA_ASYNC` | `off` | deploy default; `shadow` and then `on` are set by V262-25 |
+
+The release adds the image dependency `httpx[http2]` (one image for bot, admin
+and refresher). `shadow` and `on` work only with `MARKETDATA_LAYER=on`
+(production has it since 2026-10-29); otherwise the bot logs an ERROR and runs `off`.
+
+1. **Shadow.** After the release is live: `python3 scripts/ops/env_set.py MARKETDATA_ASYNC shadow`
+   plus `docker compose kill -s HUP bot` (hot-reloadable; never `sed -i`, see
+   `known-traps.md`). The scan still serves from the sync path; the async path
+   refetches the same symbols at tier 5 and logs differences to
+   `logs/async_shadow.jsonl`, with per-scan counts in `async_diffs`
+   (`data/scan_telemetry.jsonl`). A forced cold sample runs once per session at 15:00 ET.
+2. **Soak verdict** after 5 full weekday sessions (read-only):
+   `bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot python scripts/reports/async_shadow_report.py --since <first full session>"`.
+   Exit 0 `SWITCH`, 1 `EXTEND` (clean but under 200 fetched frame pairs or 200
+   same-`quote_at` price pairs, or under 5 full sessions: keep soaking), 2 `FAIL`
+   (any diff: fix, redeploy, restart the count with `--since`).
+3. **On.** On `SWITCH`, through `mirror-prod`: `python3 scripts/ops/env_set.py MARKETDATA_ASYNC on`
+   plus `docker compose kill -s HUP bot`, then record the timestamp in the table above.
+4. **Measure** goals 1-2 at 92 tickers: `phases_s` p50 of crawl + live_prices +
+   enrichment from `data/scan_telemetry.jsonl`, and
+   `docker compose exec -T bot python scripts/reports/alpaca_headroom.py --days 5`
+   (Goal 2: Alpaca peak at most 50 % of 200/min, `budget.failed_open` = 0 in the
+   event files). Then the partner grows the watchlist toward 150 in steps
+   (spec § Rollout 3 lists what each step records and when it aborts).
+
+Rollback during the soak and the first `on` weeks:
+`python3 scripts/ops/env_set.py MARKETDATA_ASYNC off` plus `docker compose kill -s HUP bot`
+(same scan on the sync path). After the release that deletes the sync branches
+(V262-26 and V262-26b, at least 10 clean weekday sessions on `on`), only the previous image
+rolls back ([Rolling back](#rolling-back)).
+
 ## Not scheduled yet: the option-chain archive
 
 `scripts/data/record_option_snapshots.py` is built and tested but **nothing runs

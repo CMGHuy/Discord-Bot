@@ -11,7 +11,7 @@ the caller's `rescenario`.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Callable
 
@@ -88,6 +88,16 @@ def choose_rebuild_price(quote: QuoteDetail | None, scan_price: float, now: date
             return RebuildPrice(float(price), kind, round(_age(ts, now), 1),
                                 ts.isoformat(), None, True, session)
     return RebuildPrice(float(scan_price), KIND_SCAN, None, None, None, False, session)
+
+
+def with_quote_time(price: RebuildPrice, at: datetime | None) -> RebuildPrice:
+    """v262: an unconfirmed price carries the stale quote's own time in
+    `quote_at`, so the plan's age label is reproducible from its stamped
+    fields (no new stored field). A confirmed price, or no quote time, is
+    returned unchanged; kind, confirmed and age_s never change."""
+    if price.confirmed or at is None:
+        return price
+    return replace(price, quote_at=at.isoformat())
 
 
 def stamp_quote(plan: Any, price: RebuildPrice, age_at_persist_s: float | None = None) -> None:

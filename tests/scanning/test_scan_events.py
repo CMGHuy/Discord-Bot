@@ -157,7 +157,8 @@ def test_the_scan_marks_its_start_emits_quotes_and_scan_finished():
     reset = source.index("fetch.reset_fetch_stats()")
     mark = source.index("scan_events.mark_scan_started()")
     live = source.index('_finish_phase("live_prices")')
-    quotes = source.index('scan_events.emit_quotes_summary(fetch.fetch_stats()["price_sources"])')
+    quotes = source.index(
+        'scan_events.emit_quotes_summary(fetch.fetch_stats()["price_sources"], fetch.live_quote_ages())')
     row = source.index("telemetry.log_scan_telemetry(scan_stats)")
     finished = source.index("scan_events.emit_scan_finished(scan_stats)")
     assert reset < mark < live < quotes < row < finished

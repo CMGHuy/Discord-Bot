@@ -120,14 +120,19 @@ class TradePlanV2:
     # v81, which is therefore never resent.
     notified_stop: float | None = None
     pending_notice: dict | None = None
-    # v87: the UTC wall-clock moment the live scan attached this plan
-    # (analyze.attach_plan_v2). created_at is a DATE; an entry-timing study
+    # v87: a posted live plan's post-time decision clock (UTC wall clock):
+    # the pre-post rebuild's time; analysis time (analyze.attach_plan_v2)
+    # only when no requote ran or it kept an unconfirmed price with no
+    # in-session quote_at (a closed session). created_at is a DATE; an entry-timing study
     # over the 15m/5m archive needs the minute. None for every replayed plan
     # -- a backtest has no wall clock -- and for records persisted before
     # v87. From v200 a pre-v87 record may carry a Discord-recovered value
     # (revision v200_001); issued_at_source says which.
     # The E29 intraday reading is deliberately NOT stored beside it: it
     # is a pure function of the archived 1h tape and this timestamp.
+    # v171/v262: how it gets there: a confirmed rebuild re-attaches; an
+    # unconfirmed one carrying an in-session quote_at is re-stamped by
+    # requote._issue_at_post; so the quote label's age is measured at post.
     issued_at: str | None = None
     # v129: the price this trade leans on, frozen at the creating bar --
     # confluence: the PRE-clamp stop level (supports[0] / resistances[0]);
@@ -186,6 +191,8 @@ class TradePlanV2:
     cancel_reason_message: str | None = None
     # v171 D2: the quote this plan was built from (planning/rebuild.py stamps it
     # before the first post). quote_at: ISO time of the print or bid/ask quote;
+    # v262: on an unconfirmed in-session plan, the stale quote's own time
+    # (None when it had none, or in a closed session);
     # quote_kind: "trade" | "mid" | "yf-1m" | "scan"; quote_age_s: seconds from
     # that quote's fetch completing to this plan being persisted;
     # quote_session: "regular" | "pre-market" | "after-hours" | "closed";

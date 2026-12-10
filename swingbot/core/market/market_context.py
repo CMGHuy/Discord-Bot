@@ -36,6 +36,9 @@ trust in alerts that were never actually filtered.
 """
 from __future__ import annotations
 
+import threading
+from dataclasses import dataclass
+
 import numpy as np
 import pandas as pd
 
@@ -85,25 +88,69 @@ def _spy_ret63(spy_df: pd.DataFrame) -> pd.Series:
     return close / close.shift(63) - 1.0
 
 
+@dataclass(frozen=True)
+class ContextBlock:
+    """v262: the four SPY-derived series of the ctx_* block, computed once per
+    SPY frame and reindexed onto each ticker by attach(ctx=...). Order is the
+    column order attach writes."""
+    series: tuple[tuple[str, pd.Series], ...]
+
+
+def _check_spy(spy_df: pd.DataFrame) -> None:
+    if "Close" not in spy_df.columns:
+        raise ValueError("spy_df must carry a 'Close' column to derive context from")
+
+
+def context_block(spy_df: pd.DataFrame) -> ContextBlock:
+    """The SPY series attach() needs, computed once (v262; was once per frame)."""
+    _check_spy(spy_df)
+    return ContextBlock(series=(("ctx_regime", regime_series(spy_df)),
+                                ("ctx_rv_pct", _rv_percentile(spy_df)),
+                                ("ctx_spy_down", _spy_down(spy_df)),
+                                ("ctx_spy_ret63", _spy_ret63(spy_df))))
+
+
+_memo_lock = threading.Lock()
+_memo: dict = {"key": None, "spy": None, "block": None}
+
+
+def block_for(spy_df: pd.DataFrame) -> ContextBlock:
+    """context_block(spy_df), memoised for the last SPY frame object seen.
+
+    Keyed by (id, length, last bar) and an identity check on the held frame;
+    the strong reference keeps that id from being reused while memoised. A
+    caller that edited SPY's values in place without changing its length or
+    last bar would get a stale block -- frames are copied, never edited, on
+    every scan path."""
+    key = (id(spy_df), len(spy_df), spy_df.index[-1] if len(spy_df) else None)
+    with _memo_lock:
+        if _memo["key"] == key and _memo["spy"] is spy_df:
+            return _memo["block"]
+        block = context_block(spy_df)
+        _memo.update(key=key, spy=spy_df, block=block)
+        return block
+
+
 def attach(df: pd.DataFrame, *, spy_df: pd.DataFrame,
-           cot_df: pd.DataFrame | None = None) -> pd.DataFrame:
+           cot_df: pd.DataFrame | None = None, ctx: ContextBlock | None = None) -> pd.DataFrame:
     """Return a copy of `df` carrying the context block.
 
     Alignment is **ffill only** -- never bfill, never interpolate. SPY is the
     calendar; a ticker's index has holes (halts, late listings) and may start
     before SPY's history. Bars with no prior SPY observation stay NaN, and NaN
     blocks downstream, matching entry_filters' `.fillna(False)` convention.
+
+    v262: `ctx` is context_block(spy_df) (or block_for(spy_df)) computed once
+    per scan; without it the block is computed here, as before. Both paths
+    run the same loop, so the output is identical bit for bit.
     """
-    if "Close" not in spy_df.columns:
-        raise ValueError("spy_df must carry a 'Close' column to derive context from")
+    _check_spy(spy_df)
     if cot_df is not None:      # P2b; the parameter exists so the seam is stable
         raise NotImplementedError("ctx_cot_z is reserved for P2b (see spec section 6)")
 
+    block = ctx if ctx is not None else context_block(spy_df)
     out = df.copy()
-    for col, series in (("ctx_regime", regime_series(spy_df)),
-                        ("ctx_rv_pct", _rv_percentile(spy_df)),
-                        ("ctx_spy_down", _spy_down(spy_df)),
-                        ("ctx_spy_ret63", _spy_ret63(spy_df))):
+    for col, series in block.series:
         out[col] = series.reindex(out.index, method="ffill")
 
     for col in _RESERVED:

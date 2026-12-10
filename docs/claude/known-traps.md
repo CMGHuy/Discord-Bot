@@ -608,6 +608,18 @@ Two things that look broken in the live book but aren't. Don't "fix" either one.
 - **`count` mode is the D9 baseline**: it must make exactly today's provider calls. Anything that shares or caches belongs behind `on`.
 - **The admin's fresh mark** (`X-Swingbot-Fresh: 1`) lasts one request (`freshness.install`); a background thread keeps it only through `contextvars.copy_context()`.
 
+## Async market-data path (v262)
+
+- **The md_loop is never the Discord loop, and nothing blocking runs on it.** `budget.take` (a Postgres round trip) goes through `md_loop.take` on its executor; a timeout there counts as a denial. yfinance is not thread-safe and never runs on the loop or in the scan thread with async on: it goes through `fetch._run_bounded`.
+- **`shadow` and `on` need `MARKETDATA_LAYER=on`.** Otherwise `async_mode.effective_mode()` logs an ERROR and answers `off`, because the shared budget is only enforced with the layer on.
+- **Context variables cross onto the loop thread only through `md_loop.submit`/`run`.** They copy the caller's context (`contextvars.copy_context()`) into the task, so `router.current_asker()` and the v261 `scan_id` hold inside the coroutine. Anything scheduled on the loop another way (a bare `loop.create_task`, an executor thread) sees defaults: still name the asker explicitly (`gate_for(provider, asker)`, `fetch_async.ask_quotes(..., asker=)`).
+- **Shadow requests bypass the cache and spend tier 5.** A denied shadow request is skipped and counted (`denied`), never retried. The comparator hashes completed bars only; the in-progress bar is checked for containment, never equality. Goal 2 is measured with shadow requests excluded.
+- **Quote age is the print's time, never the cache-write time.** A quote with no timestamp has unknown age and counts as stale. Refetch and label are live-only; replay and backtest carry no `quote_at`.
+- **The label is rendered once, server-side** (`freshness.label_line`); the site shows the API's `quote.label`. Never format ET/Berlin times in TypeScript.
+- **`attach(ctx=...)` must stay bit for bit.** `tests/scanning/test_enrichment_golden.py` hashes the enrichment of frames recorded from production's `market_data/daily_alpaca/` (never `data/backtest_cache/`); re-record only with `scripts/dev/record_scan_fixture.py`, and never to make a changed output pass.
+- **Tests that reach the async path use `inline_md_loop`** (`tests/scanning/conftest.py`): a real md_loop thread would leak across tests.
+- **Rollback.** During the soak and the first `on` release: `MARKETDATA_ASYNC=off` and a SIGHUP. Once V262-26b deletes the sync branches, only the previous image rolls back (`docs/deploy/DEPLOY_HETZNER.md` § Rolling back).
+
 ## Market-on-open and the gap-reclaim veto (v192): two knobs, both off
 
 Two knobs, inert by default: `MARKET_ENTRY_NEXT_OPEN` (`"false"`) and

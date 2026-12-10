@@ -1,3 +1,7 @@
+import asyncio
+import concurrent.futures
+import contextlib
+
 import pytest
 
 from swingbot.core.market.levels import Scenario
@@ -50,6 +54,67 @@ def stub_batch_fetch(monkeypatch):
     monkeypatch.setattr(fetch, "get_daily_data_batch", lambda tickers, period=None: {})
     monkeypatch.setattr(fetch, "get_current_price_batch", lambda tickers: {})
     monkeypatch.setattr(fetch, "ProcessPoolExecutor", _InlineProcessPool)
+
+
+class _InlineMdLoop:
+    """What inline_md_loop records: run/submit labels, the askers whose budget
+    gate was built, what fn raised, and the generation -- bumped once per run,
+    so a cached client never outlives the asyncio.run loop it was built on."""
+
+    def __init__(self):
+        self.labels, self.askers, self.errors = [], [], []
+        self.generation = 0
+
+    def call(self, fn, label):
+        self.labels.append(label)
+        self.generation += 1
+        return asyncio.run(fn())
+
+
+@pytest.fixture
+def inline_md_loop(monkeypatch):
+    """v262: md_loop.run/submit run the coroutine in the test's own thread
+    (asyncio.run), never on a loop thread; the budget gate always allows and
+    the slot is a no-op; fetch_async's bounded yfinance calls run their worker body
+    directly, never in a spawned process. `run` keeps md_loop's contract: fn raising gives None."""
+    from swingbot.core.marketdata import md_loop
+    from swingbot.core.scanning import fetch_async
+    state = _InlineMdLoop()
+
+    def run(fn, deadline_s, label):
+        try:
+            return state.call(fn, label)
+        except Exception as exc:
+            state.errors.append(exc)
+            return None
+
+    def submit(fn, label):
+        fut = concurrent.futures.Future()
+        try:
+            fut.set_result(state.call(fn, label))
+        except Exception as exc:
+            fut.set_exception(exc)
+        return fut
+
+    def gate_for(provider, asker):
+        state.askers.append(asker)
+
+        async def gate(kind):
+            return True
+        return gate
+
+    monkeypatch.setattr(md_loop, "run", run)
+    monkeypatch.setattr(md_loop, "submit", submit)
+    monkeypatch.setattr(md_loop, "gate_for", gate_for)
+    monkeypatch.setattr(md_loop, "slot", contextlib.nullcontext)
+    monkeypatch.setattr(md_loop, "generation", lambda: state.generation)
+    monkeypatch.setattr(fetch_async, "bounded_yf_quotes",
+                        lambda tickers: fetch_async._yf_quote_worker(tickers)[0])
+    monkeypatch.setattr(fetch_async, "bounded_yf_daily",
+                        lambda tickers, period: fetch_async._yf_daily_worker(tickers, period)[0])
+    fetch_async.reset_clients()
+    yield state
+    fetch_async.reset_clients()
 
 
 @pytest.fixture

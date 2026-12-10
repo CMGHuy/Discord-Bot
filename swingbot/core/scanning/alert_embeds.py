@@ -9,6 +9,7 @@ from swingbot import config
 from swingbot.core.analytics.rank import follow_breakdown, follow_score
 from swingbot.core.market import opex
 from swingbot.core import presentation as ui
+from swingbot.core.planning import freshness
 from swingbot.core.presentation import intraday_text, kinds, regime_text
 from swingbot.core.presentation.instructions import market_on_open_lines
 from swingbot.core.presentation.kinds import Kind
@@ -182,12 +183,8 @@ def _print_age_s(plan) -> "float | None":
     return max(0.0, seconds)
 
 
-def quote_line(plan) -> "str | None":
-    """v171 D5: which price this plan was built from, its age and session; None
-    for an unstamped plan, so pre-v171 rendering is unchanged."""
-    kind = getattr(plan, "quote_kind", None)
-    if kind is None:
-        return None
+def _quote_head(plan, kind: str) -> str:
+    """The v171 line: which price, its age to issue and the session."""
     if not getattr(plan, "price_confirmed", None) or kind == "scan":
         text = "Price not confirmed live (scan price)"
     else:
@@ -199,6 +196,28 @@ def quote_line(plan) -> "str | None":
     if session and session != "regular":
         text += f", {session}"
     return text
+
+
+def _quote_label(plan, kind: str, ticker: "str | None") -> "str | None":
+    """v262: the freshness line from the plan's stamped fields."""
+    return freshness.label_line(
+        ticker=ticker or getattr(plan, "ticker", None) or "", kind=kind,
+        confirmed=getattr(plan, "price_confirmed", None),
+        session=getattr(plan, "quote_session", None),
+        quote_at=getattr(plan, "quote_at", None), issued_at=getattr(plan, "issued_at", None))
+
+
+def quote_line(plan, ticker: "str | None" = None) -> "str | None":
+    """v171 D5: which price this plan was built from, its age and session; None
+    for an unstamped plan, so pre-v171 rendering is unchanged. v262: plus one
+    freshness line below (still-stale age, last close, delayed feed) when the
+    stamped fields call for one."""
+    kind = getattr(plan, "quote_kind", None)
+    if kind is None:
+        return None
+    text = _quote_head(plan, kind)
+    label = _quote_label(plan, kind, ticker)
+    return text if label is None else f"{text}\n{label}"
 
 
 def _quote_target(item):
@@ -216,7 +235,8 @@ def _gap_risk_fields(item) -> list:
 
 
 def _quote_fields(item) -> list:
-    line = quote_line(_quote_target(item))
+    ticker = getattr(getattr(item, "result", None), "ticker", None)
+    line = quote_line(_quote_target(item), ticker)
     return [(QUOTE_FIELD, line, False)] if line else []
 
 

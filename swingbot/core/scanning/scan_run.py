@@ -33,7 +33,7 @@ from swingbot.core.market.session import market_today
 from swingbot.core.market.strategy import HORIZONS, LEGACY_HORIZONS, live_horizons
 from swingbot.core.marketdata.providers.base import SOURCE_ALPACA, SOURCE_FALLBACK, SOURCE_YF
 from swingbot.core.marketdata.data import get_currency_symbol
-from swingbot.core.marketdata import data_store, universe
+from swingbot.core.marketdata import data_store, md_loop, universe
 from swingbot.core.marketdata.watchlist import load_watchlist
 from swingbot.core.planning import account as account_module
 from swingbot.core.planning.account import UnrealizedPnL, compute_unrealized_pnl, load_account_config
@@ -46,9 +46,9 @@ from swingbot.core.tracking import plan_links
 from swingbot.core.tracking.performance import TradeLog
 from swingbot.scan_params import ScanParams
 
-from . import (analyze, dedup, fetch, intraday_gate, intraday_scan, lane_overlap, progress_store,
-               regime_scan, rejection_recorder, runstate, scan_events, shock_scan, short_funnel,
-               strategy_pass, telemetry)
+from . import (analyze, dedup, fetch, fetch_async, intraday_gate, intraday_scan, lane_overlap,
+               progress_store, regime_scan, rejection_recorder, runstate, scan_events, shock_scan,
+               short_funnel, strategy_pass, telemetry)
 from . import structure as analysis_structure
 from .short_candidates import ShortReference, build_reference_rels, extra_candidates
 from .short_reference import completed_frame as _completed, etf_for_sector
@@ -637,6 +637,30 @@ def _shock_state_for_pass(**kwargs) -> str | None:
         return None
 
 
+def _attach_market_context(fresh_data: dict, spy_df) -> int:
+    """P0: stamp every non-empty crawled frame with the ctx_* block, in place.
+
+    v262: the SPY series come from market_context.block_for, computed on the
+    first frame and reused for the rest (was once per frame); the output is
+    identical bit for bit. A frame whose attach fails keeps its raw frame and
+    is logged loudly -- with REGIME_GATES_ENABLED on, entries_for() then
+    raises MissingContextError for it, the intended fail-closed path.
+    Returns the number of frames stamped."""
+    stamped = 0
+    for ticker, df in list(fresh_data.items()):
+        if df is None or getattr(df, "empty", True):
+            continue
+        try:
+            fresh_data[ticker] = market_context.attach(
+                df, spy_df=spy_df, ctx=market_context.block_for(spy_df))
+            stamped += 1
+        except Exception as exc:
+            swallowed(log, "scan.run_scan.market_context", exc,
+                      "market_context.attach failed for %s", ticker,
+                      level=logging.ERROR, exc_info=True)
+    return stamped
+
+
 def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "ScanProgress" = None,
                     min_confluence: int = None, params: ScanParams | None = None,
                     step_shock: bool = False) -> tuple:
@@ -657,6 +681,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     """
     _scan_started = time.monotonic()   # Task E82: feeds log_scan_telemetry's duration_s
     fetch.reset_fetch_stats()          # v106: cold_fetch_s / price_sources for this scan
+    md_loop.begin_scan()               # v262: a fresh restart count for this scan's sync fallback
     scan_events.mark_scan_started()          # v261: alert.posted's interim signal_to_post_s
     _phase_started = _scan_started
     phase_durations: dict[str, float] = {}
@@ -691,7 +716,9 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     # sequentially, before any analysis runs. See _crawl_latest_data()
     # and the module docstring for why this is a separate phase (and why
     # it's sequential, not concurrent).
+    crawl_at = datetime.now(timezone.utc)   # v262: the shadow's earlier fetch time
     fresh_data = fetch._crawl_latest_data(tickers, progress)
+    fetch_async.shadow_crawl(tickers, fresh_data, crawl_at)   # v262: no-op unless MARKETDATA_ASYNC=shadow
     _finish_phase("crawl")
 
     # Phase 1b: one batched live-price fetch for the whole watchlist (v55),
@@ -701,7 +728,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     live_prices = shock_scan.scan_quotes(shock_prices, tickers)   # v209: SPY/QQQ extras feed the shock pass only
     quotes_at = datetime.now(timezone.utc)   # v209: live_prices carry no per-quote time
     _finish_phase("live_prices")
-    scan_events.emit_quotes_summary(fetch.fetch_stats()["price_sources"])   # v261; ages n/a until spec 3
+    scan_events.emit_quotes_summary(fetch.fetch_stats()["price_sources"], fetch.live_quote_ages())   # v262: quote ages
 
     # Market breadth (Task E28): % of the just-crawled universe trading above
     # its own 50-EMA, computed once per scan from data already in hand -- no
@@ -803,17 +830,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     # entries_for() call raise MissingContextError, which is the intended
     # fail-closed behaviour and is logged loudly rather than swallowed.
     if spy_df is not None:
-        stamped = 0
-        for _t, _df in list(fresh_data.items()):
-            if _df is None or getattr(_df, "empty", True):
-                continue
-            try:
-                fresh_data[_t] = market_context.attach(_df, spy_df=spy_df)
-                stamped += 1
-            except Exception as exc:
-                swallowed(log, "scan.run_scan.market_context", exc,
-                          "market_context.attach failed for %s", _t,
-                          level=logging.ERROR, exc_info=True)
+        stamped = _attach_market_context(fresh_data, spy_df)
         log.info("Market context attached to %d/%d frames", stamped, len(fresh_data))
     elif getattr(config, "REGIME_GATES_ENABLED", False):
         log.error(
@@ -1499,6 +1516,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
             **fetch.fetch_stats(),
             **_rebuild_stats(requote),
             **_cache_telemetry(cache_mode, analysis_cache),
+            **fetch_async.shadow_telemetry(),   # v262: async_diffs, shadow mode only
         }
         scan_stats.update(_provider_health_fields(tickers, fresh_data, scan_stats))
         telemetry.log_scan_telemetry(scan_stats)

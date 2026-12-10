@@ -329,6 +329,36 @@ from the live `market_data/` cache into a committed fixture directory
 
 _Filled after the soak and each watchlist step._
 
+### Rate-limit headroom (V262-23, 2026-12-10, measured on the sync path at 92 tickers, scaled to 150)
+
+Headroom at 150 tickers, 1.0 scan(s)/min (from 110 scans)
+
+| Provider | Kind | Calls/min | Limit | Use |
+|---|---|---|---|---|
+| alpaca | bars | 5.1 | | |
+| alpaca | intraday | 0.0 | | |
+| alpaca | quotes | 4.2 | | |
+| alpaca | total | 9.3 | 200 | 4.7 % |
+| yfinance | bars | 3.7 | | |
+| yfinance | intraday | 3.0 | | |
+| yfinance | total | 6.7 | 60 | 11.2 % |
+
+Measured peak in any 60 s: alpaca 12, yfinance 10. Goal 2 (<= 50 %): met.
+Defaults: ALPACA_BUDGET_PER_MINUTE=150, YF_BUDGET_PER_MINUTE=60
+
+Basis: the event files cover 2 days (2026-12-09 to 2026-12-10), not the 5 the plan expected. Calls/min is one scan's per-ticker rate, measured on the 92-ticker watchlist and scaled linearly to 150 tickers at an assumed 1.0 scan/min (an upper bound); the 60 s peaks are measured account-wide (every container), unscaled.
+
+### V262-1 phase profile (2026-12-10 09:52 UTC, production, 92 tickers)
+
+| Phase | Wall s | `_run_bounded` calls (worker: count, s) | Top cumulative function |
+|---|---|---|---|
+| crawl | 11.973 | _delta_provider_worker: 1, 3.3352; _spot_daily_worker: 2, 6.3176 | `v262_profile.py:155(<lambda>)` |
+| live_prices | 11.525 | _price_batch_with_sources: 1, 11.5153 | `v262_profile.py:156(<lambda>)` |
+| enrichment | 14.489 | _timed_daily_batch: 1, 7.1862 | `v262_profile.py:157(<lambda>)` |
+
+Enrichment sub-steps (s): spy_frame: 0.805, rs_relative_returns: 0.091, sector_lookup: 0.005, sector_frames: 7.193, market_context_attach: 6.375, regime_series: 0.015.
+Spawn claim: 81% of the crawl's wall time was spent in `_run_bounded`, and a fully cached crawl still spawns (delta and spot-daily workers). One run in the US pre-market, so a regular-session scan may split differently.
+
 ## Panel review
 
 Panel 2026-12-02 (staff-engineer, quant-engineer, veteran-trader).
