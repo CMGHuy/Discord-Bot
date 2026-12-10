@@ -52,9 +52,9 @@ class Boundary(NamedTuple):
 # that makes old code unsafe against new data adds an entry
 # (docs/claude/schema-evolution.md, the schema-change skill).
 INCOMPATIBLE_BOUNDARIES: tuple[Boundary, ...] = (
-    Boundary("66e67c00", "v116", "unknown-field round-trip; older code can strip JSONB fields on re-save (merged in 14551c3c)"),
-    Boundary("2d672bab", "v184", "monitor heartbeat key (merged in b37c6e44)"),
-    Boundary("8562c35a", "v197", "durable lifecycle queue replaces the DELETE-drain consumer (migration a47f9ebc)"),
+    Boundary("9a3ee1dc", "v116", "unknown-field round-trip; older code can strip JSONB fields on re-save (merged in f0b2ed60)"),
+    Boundary("7c5e96c3", "v184", "monitor heartbeat key (merged in 8c72db07)"),
+    Boundary("ee1e0102", "v197", "durable lifecycle queue replaces the DELETE-drain consumer (migration 190211bb)"),
 )
 
 

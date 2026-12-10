@@ -31,9 +31,9 @@ needs_history = pytest.mark.skipif(not _full_history(), reason="shallow or no gi
 
 def test_boundaries_are_the_spec_entries_verbatim():
     assert rp.INCOMPATIBLE_BOUNDARIES == (
-        ("66e67c00", "v116", "unknown-field round-trip; older code can strip JSONB fields on re-save (merged in 14551c3c)"),
-        ("2d672bab", "v184", "monitor heartbeat key (merged in b37c6e44)"),
-        ("8562c35a", "v197", "durable lifecycle queue replaces the DELETE-drain consumer (migration a47f9ebc)"),
+        ("9a3ee1dc", "v116", "unknown-field round-trip; older code can strip JSONB fields on re-save (merged in f0b2ed60)"),
+        ("7c5e96c3", "v184", "monitor heartbeat key (merged in 8c72db07)"),
+        ("ee1e0102", "v197", "durable lifecycle queue replaces the DELETE-drain consumer (migration 190211bb)"),
     )
     assert all(isinstance(b, rp.Boundary) for b in rp.INCOMPATIBLE_BOUNDARIES)
 
@@ -74,7 +74,7 @@ def test_cli_floor_in_a_foreign_repo_names_all_three_boundaries(chain, capsys):
     repo, shas = chain
     assert rp.main(["floor", shas[4], "--repo", str(repo)]) == 2
     lines = capsys.readouterr().out.splitlines()
-    assert [line.split()[2] for line in lines] == ["66e67c00", "2d672bab", "8562c35a"]
+    assert [line.split()[2] for line in lines] == ["9a3ee1dc", "7c5e96c3", "ee1e0102"]
     assert all(line.startswith("below floor: ") for line in lines)
 
 

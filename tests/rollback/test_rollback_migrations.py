@@ -131,8 +131,8 @@ def test_module_value_reads_plain_annotated_and_unpacked_assignments():
 
 
 VERSIONS = REPO / "swingbot" / "core" / "db" / "migrations" / "versions"
-FLOOR_TREE = "10c75111"   # first main commit at the v197 floor (release bot 2.16.5)
-V197_BRANCH_TIP = "8562c35a"
+FLOOR_TREE = "c72ce24e"   # first main commit at the v197 floor (release bot 2.16.5)
+V197_BRANCH_TIP = "ee1e0102"
 has_git = pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
 
 GRAPH = {  # deliberately non-numeric, with a merge revision
