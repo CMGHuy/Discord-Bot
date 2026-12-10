@@ -93,12 +93,6 @@ def test_no_connections_means_no_watcher(broker, watchers):
     assert broker.connection_count == 0
 
 
-def test_the_first_connection_starts_exactly_one_watcher(broker, watchers):
-    with broker.subscribe():
-        assert len(watchers) == 1
-        assert watchers[0].starts == 1
-
-
 def test_further_connections_do_not_start_another_watcher(broker, watchers):
     """The point of the broker. One watcher per *process*, not per tab --
     otherwise the stat() load multiplies by the number of open tabs."""

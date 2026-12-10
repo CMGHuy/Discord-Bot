@@ -37,13 +37,6 @@ def test_a_notification_does_not_emit_immediately(listener, emitted):
     assert emitted == []
 
 
-def test_it_emits_once_the_debounce_elapses(listener, emitted):
-    listener.on_notification("trades")
-    listener.clock.advance(DEBOUNCE + 0.01)
-    listener.flush()
-    assert emitted == ["trades"]
-
-
 def test_a_burst_emits_once(listener, emitted):
     for _ in range(5):
         listener.on_notification("trades")

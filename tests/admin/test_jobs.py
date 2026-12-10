@@ -168,6 +168,7 @@ def test_guardrail_blocks_validation_window():
     with pytest.raises(ValueError):
         assert_train_only(["--validation"])
     assert_train_only(build_tune_args("RSI", None))  # must not raise
+    assert_train_only(["--strategy", "RSI"])  # ordinary args are no false positive
 
 
 @pytest.mark.parametrize("argv", [
@@ -180,12 +181,6 @@ def test_guardrail_blocks(argv):
     from swingbot.admin.jobs import assert_train_only
     with pytest.raises(ValueError):
         assert_train_only(argv)
-
-
-def test_guardrail_no_false_positive_on_ordinary_args():
-    from swingbot.admin.jobs import assert_train_only, build_tune_args
-    assert_train_only(["--strategy", "RSI"])  # must not raise
-    assert_train_only(build_tune_args("RSI", None))  # must not raise
 
 
 def test_build_tune_args_rejects_unknown_strategy():
