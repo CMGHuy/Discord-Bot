@@ -891,7 +891,7 @@ and refresher). `shadow` and `on` work only with `MARKETDATA_LAYER=on`
    `docker compose exec -T bot python scripts/reports/alpaca_headroom.py --days 5`
    (Goal 2: Alpaca peak at most 50 % of 200/min, `budget.failed_open` = 0 in the
    event files). Then the partner grows the watchlist toward 150 in steps
-   (spec Â§ Rollout 3 lists what each step records and when it aborts).
+   (spec § Rollout 3 lists what each step records and when it aborts).
 
 Rollback during the soak and the first `on` weeks:
 `python3 scripts/ops/env_set.py MARKETDATA_ASYNC off` plus `docker compose kill -s HUP bot`
