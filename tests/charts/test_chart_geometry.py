@@ -204,8 +204,14 @@ def test_fvg_zone_shape():
     assert shape["t_to"] == _epoch(df.index[-1])
 
 
-def test_fvg_zone_returns_none_when_no_gap_of_that_direction_exists():
-    assert _geom(_trending(), ["FVG bearish"]) is None
+@pytest.mark.parametrize("names", [
+    pytest.param(["FVG bearish"], id="fvg_zone_no_gap_of_that_direction"),
+    pytest.param(["Floor R9"], id="unknown_floor_pivot_name"),
+])
+def test_unresolvable_level_returns_none(names):
+    """Merged (v268) from test_fvg_zone_returns_none_when_no_gap_of_that_direction_exists
+    and test_unknown_floor_pivot_name_returns_none."""
+    assert _geom(_trending(), names) is None
 
 
 # --------------------------------------------------------------------
@@ -242,10 +248,6 @@ def test_volume_profile_label_carries_the_volume_share():
     assert shape["kind"] == "horizontal"
     assert shape["label"].startswith("Volume Profile HVN (")
     assert shape["label"].endswith("%)")
-
-
-def test_unknown_floor_pivot_name_returns_none():
-    assert _geom(_trending(), ["Floor R9"]) is None
 
 
 # --------------------------------------------------------------------

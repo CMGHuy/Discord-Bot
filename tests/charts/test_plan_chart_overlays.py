@@ -43,31 +43,33 @@ def test_generate_trade_chart_with_plan_renders(tmp_path):
     assert_rendered(path)
 
 
-def test_generate_trade_chart_without_plan_is_unaffected(tmp_path):
+@pytest.mark.parametrize("filename", [
+    pytest.param("no_plan.png", id="generate_trade_chart_without_plan_is_unaffected"),
+    pytest.param("no_markers.png", id="no_markers_still_renders"),
+])
+def test_chart_without_plan_renders(tmp_path, filename):
+    """Merged (v268) from test_generate_trade_chart_without_plan_is_unaffected
+    and test_no_markers_still_renders."""
     df = _fixture_df()
     path = generate_trade_chart(
         "NVDA", df, 100.0, 95.0, 110.0, "bullish", "EMA Crossover", "4 Weeks", str(tmp_path),
-        filename="no_plan.png", target2=118.0,
+        filename=filename, target2=118.0,
     )
     assert os.path.exists(path)
 
 
-def test_pending_stop_entry_plan_renders_with_arrow(tmp_path):
+@pytest.mark.parametrize(("entry_type", "status", "filename"), [
+    pytest.param("stop_entry", "PENDING", "pending_stop_entry.png", id="pending_stop_entry_with_arrow"),
+    pytest.param("market", "ACTIVE", "market_active.png", id="market_entry_without_error"),
+])
+def test_plan_renders(tmp_path, entry_type, status, filename):
+    """Merged (v268) from test_pending_stop_entry_plan_renders_with_arrow and
+    test_market_entry_plan_renders_without_error."""
     df = _fixture_df()
-    plan = _fixture_plan(entry_type="stop_entry", status="PENDING")
+    plan = _fixture_plan(entry_type=entry_type, status=status)
     path = generate_trade_chart(
         "NVDA", df, 100.0, 95.0, 110.0, "bullish", "EMA Crossover", "4 Weeks", str(tmp_path),
-        filename="pending_stop_entry.png", target2=118.0, plan_v2=plan,
-    )
-    assert os.path.exists(path)
-
-
-def test_market_entry_plan_renders_without_error(tmp_path):
-    df = _fixture_df()
-    plan = _fixture_plan(entry_type="market", status="ACTIVE")
-    path = generate_trade_chart(
-        "NVDA", df, 100.0, 95.0, 110.0, "bullish", "EMA Crossover", "4 Weeks", str(tmp_path),
-        filename="market_active.png", target2=118.0, plan_v2=plan,
+        filename=filename, target2=118.0, plan_v2=plan,
     )
     assert os.path.exists(path)
 
@@ -77,7 +79,7 @@ def test_active_stop_entry_plan_suppresses_trigger_arrow(tmp_path):
     already fired its trigger, so the "BUY STOP"/"SELL STOP" arrow (which
     means "still waiting for trigger") must NOT be drawn -- only a PENDING
     stop-entry plan should show it (see
-    test_pending_stop_entry_plan_renders_with_arrow above). Before Task
+    test_plan_renders[pending_stop_entry_with_arrow] above). Before Task
     B31's fix, the annotate call fired for ANY stop_entry plan regardless
     of status, so this exact combination (stop_entry + ACTIVE) would have
     still shown a stale "waiting for trigger" arrow.
@@ -286,12 +288,3 @@ def test_estimate_markers_render_the_daily_est_suffix(tmp_path):
         assert "▼ MAE +0.5R (daily est.)" in all_texts, all_texts
     finally:
         real_close(fig)
-
-
-def test_no_markers_still_renders(tmp_path):
-    df = _fixture_df()
-    path = generate_trade_chart(
-        "NVDA", df, 100.0, 95.0, 110.0, "bullish", "EMA Crossover", "4 Weeks", str(tmp_path),
-        filename="no_markers.png", target2=118.0,
-    )
-    assert os.path.exists(path)
