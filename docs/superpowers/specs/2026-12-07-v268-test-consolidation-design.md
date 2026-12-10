@@ -538,6 +538,12 @@ This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40
 | V268-34 | analytics | DUP | 0 | 476 → 476 | 0 | 1 (dup: different scenario, holiday-spanning window vs unknown expiry) | 4f5069877 |
 | V268-34 | analytics | SUBSUMED | 0 | 476 → 476 | 0 | 1 (subsumed: different input, open status vs cohort origin) | 4f5069877 |
 | V268-34 | analytics | fixtures | 0 | unchanged | 0 groups moved | 0 (no candidates) | - |
+| V268-39 | scout | PARAM | 1 | 514 → 508 | 4 groups / 6 functions | 4 (param: already parametrised with other argnames) | 9c47b15ff |
+| V268-39 | scout | CONTRACT | 0 | 508 → 508 | 0 | 0 (no candidates) | - |
+| V268-39 | edge | PARAM | 1 | 325 → 320 | 5 groups / 5 functions | 6 (param: long/short branch; keep sides visible) | bd691c20b |
+| V268-39 | edge | CONTRACT | 0 | 320 → 320 | 0 | 0 (no candidates) | - |
+| V268-39 | excursion | PARAM | 0 | 44 → 44 | 0 | 0 (no candidates) | - |
+| V268-39 | excursion | CONTRACT | 0 | 44 → 44 | 0 | 0 (no candidates) | - |
 
 V268-33 invariant-like keeps: none
 
@@ -618,3 +624,7 @@ V268-30 notes: admin-core, admin-perf and admin-snapshots had no CONTRACT candid
 V268-29 notes: the `admin` gate refused a batch four times on `swingbot/core/marketdata/shared/counters.py:67` (the 60 s `_FLUSH_INTERVAL_S` flush arc, covered only by a `tape_shock` setup context) and `admin-core` once on `backtest_cache.py:104`; an unchanged HEAD failed identically (`vanished tests: 0`), so the promoted baseline had captured a run-order arc, not a candidate's coverage. The baseline was re-collected at the last committed state (`collect <suite> --force`) and the same edit re-gated: both then passed with `lost lines: 0, arcs: 0`. The last `admin` batch is 4 groups and one `admin-core` batch is 1 group because merging earlier batches created one new PARAM candidate each time.
 
 V268-38 contract modules: none. V268-38 invariant-like keeps: none. History-store coverage baseline was re-collected on unedited tests before its gate (stale LOST lines in `session.py`/`providers/base.py`); the storage group's coverage re-collected once at the start after the replica was rebuilt with `--full`.
+
+V268-39 contract modules: none (no CONTRACT candidate in scout, edge or excursion). V268-39 invariant-like keeps: none.
+
+V268-39 notes: the scout and edge gates each failed first on LOST lines in survivors (`swingbot/core/market/session.py:190`, `swingbot/core/scanning/scan_run.py` arcs) from a stale coverage baseline; the baseline was re-collected on unedited tests and the gate then passed. The excursion collection was STALE (44 functions now, 39 in the plan) and was re-collected; it had no candidate. rs_gate (4) and risk_of_loss (2) long/short pairs kept: the modules branch on side.
