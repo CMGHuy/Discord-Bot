@@ -197,7 +197,10 @@ no contract dependency. Each sequential edge below names its reason.
   V270-20 → V270-21 (general; each stage refuses until the previous stage's
   JSON is ok). V270-22 needs V270-18 and V270-19 (the results doc exists) and
   may run beside V270-20/V270-21 (different work dir and data; both edit the
-  results doc, so the second to commit rebases). V270-23 needs V270-22.
+  results doc, so the second to commit rebases), **except that no commit may
+  land while V270-21's TRAIN backtest is running**: its `--trades-jsonl`
+  resume check keys on `git_head`, so V270-22 holds its commit until that
+  backtest finishes (part 5 writer, 2026-12-10). V270-23 needs V270-22.
   V270-24 needs V270-21 and V270-23 (the q-value family spans both parts).
 - **Cross-plan:** V270-23 depends on v259 Plan B
   (`docs/superpowers/plans/2026-11-30-v259-intraday-replay-shot_0-index.md`).
