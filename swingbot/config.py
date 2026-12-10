@@ -1018,6 +1018,32 @@ FIELDS: list[Field] = [
     Field("YF_BUDGET_PER_MINUTE", "YF_BUDGET_PER_MINUTE", "Data Sources",
           "Shared yfinance budget (calls/min)", type="number", default="60", min=5, max=2000, step=5,
           help="v171 D6. One bucket for the VM's egress IP (bot and admin)."),
+    Field("MARKETDATA_ASYNC", "MARKETDATA_ASYNC", "Data Sources",
+          "Async fetch path (scan)", type="select", default="off",
+          options=["off", "shadow", "on"],
+          help="v262. 'off' = the scan fetches frames and live prices in spawned worker "
+               "processes, as before. 'shadow' = that path still serves the scan; the async "
+               "path refetches the same symbols on the market-data loop afterwards and logs "
+               "differences to logs/async_shadow.jsonl. 'on' = the async path serves the scan "
+               "(yfinance stays in a spawned process). 'shadow' and 'on' need "
+               "MARKETDATA_LAYER=on (the shared budget); otherwise they log an ERROR and run "
+               "'off'. Rollback: set 'off' and SIGHUP."),
+    Field("MARKETDATA_ASYNC_CONCURRENCY", "MARKETDATA_ASYNC_CONCURRENCY", "Data Sources",
+          "Async fetch: requests in flight", type="number", default="4", min=1, max=8, step=1,
+          help="v262. Most Alpaca requests the market-data loop has open at once, per process. "
+               "Every request also takes a shared budget token first. A change applies on the "
+               "next fetch after a SIGHUP; requests already in flight finish under the old limit."),
+    Field("QUOTE_STALE_SESSION_S", "QUOTE_STALE_SESSION_S", "Data Sources",
+          "Stale quote at alert time: regular session (s)", type="float", default="60",
+          min=10, max=600, step=5,
+          help="v262. In the regular session, an alert whose quote (print or bid/ask time) is "
+               "older than this gets one targeted refetch before it posts; still stale after "
+               "it, the alert says how old its price is."),
+    Field("QUOTE_STALE_EXTENDED_S", "QUOTE_STALE_EXTENDED_S", "Data Sources",
+          "Stale quote at alert time: pre-market/after-hours (s)", type="float", default="300",
+          min=30, max=3600, step=30,
+          help="v262. Same rule as QUOTE_STALE_SESSION_S for pre-market and after-hours. "
+               "A closed session never refetches and shows 'last close, <day>'."),
     Field("DELTA_WINDOW_MAX_DAYS", "DELTA_WINDOW_MAX_DAYS", "Data Sources",
           "Delta fetch: max window (days)", type="number", default="30", min=7, max=120, step=1,
           help="v171 D4. A longer gap since the last verified bar means a full refetch."),
@@ -1909,6 +1935,7 @@ _MODE_VALUES = {
     "PLAN_ENGINE_V2": ("off", "shadow", "on"),
     "ANALYSIS_CACHE": ("off", "on"),
     "MARKETDATA_LAYER": ("off", "count", "on"),
+    "MARKETDATA_ASYNC": ("off", "shadow", "on"),
     "RUNNER_STRUCTURE_EXIT": ("off", "hl_trail", "progress_stall"),
     "STRATEGY_ALERTS_MODE": ("off", "shadow", "live"),
     "PULLBACK_DRYUP_SCOPE": ("off", "strategy", "confluence"),
