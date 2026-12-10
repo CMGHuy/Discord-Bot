@@ -51,19 +51,15 @@ def test_v173_002_sits_on_v173_001_and_the_chain_stays_one_head():
     assert "v173_002" in {r.revision for r in scripts.walk_revisions("v173_002", heads[0])}
 
 
-def _tables(connection) -> set[str]:
-    return set(sa.inspect(connection).get_table_names())
-
-
-def test_v173_002_downgrade_drops_only_the_table_and_upgrade_restores_it(db_engine_empty):
+def test_v173_002_downgrade_drops_only_the_table_and_upgrade_restores_it(db_engine_empty, table_names):
     cfg = Config(str(REPO / "alembic.ini"))
     with db_engine_empty.begin() as connection:
         cfg.attributes["connection"] = connection
         upgrade(cfg, "head")
-        assert TABLE in _tables(connection)
+        assert TABLE in table_names(connection)
         downgrade(cfg, "v173_001")
-        remaining = _tables(connection)
+        remaining = table_names(connection)
         assert TABLE not in remaining
         assert {"plans", "trades", "equity_samples", "scheduled_jobs"} <= remaining
         upgrade(cfg, "head")    # leave the shared empty-schema engine at head
-        assert TABLE in _tables(connection)
+        assert TABLE in table_names(connection)

@@ -5,19 +5,7 @@ closed trade could not be found by plan id before this accessor. The feed's
 lifecycle money and the P&L-now reply both read it."""
 import pytest
 
-from swingbot import config
 from swingbot.core.tracking.performance import TradeLog
-from tests.store_seed import seed_store
-
-
-@pytest.fixture
-def tlog(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
-    seed_store("account", {
-        "balance": 10000.0, "risk_pct": 1.0, "max_position_pct": 20.0,
-        "sizing_mode": "risk_pct", "balance_history": [],
-    })
-    return TradeLog()
 
 
 def _log(tlog, plan_id="p1", ticker="INTU"):

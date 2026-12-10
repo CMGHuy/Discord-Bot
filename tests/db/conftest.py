@@ -170,3 +170,13 @@ def store_db(db_committed, db_engine, monkeypatch):
     reset_engine()
     yield db_committed
     reset_engine()
+
+
+@pytest.fixture
+def table_names():
+    """Factory (v268: moved from test_v152_tables.py, test_v172_tables.py, test_v173_002_preregistration_verdicts.py, test_v201_tables.py)."""
+    return _table_names
+
+
+def _table_names(connection) -> set[str]:
+    return set(sa.inspect(connection).get_table_names())

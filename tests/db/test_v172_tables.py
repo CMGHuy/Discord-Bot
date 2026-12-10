@@ -50,19 +50,15 @@ def test_v172_001_sits_on_the_single_prior_head():
     assert len(scripts.get_heads()) == 1
 
 
-def _tables(connection) -> set[str]:
-    return set(sa.inspect(connection).get_table_names())
-
-
-def test_v172_001_downgrade_drops_the_table_and_upgrade_restores_it(db_engine_empty):
+def test_v172_001_downgrade_drops_the_table_and_upgrade_restores_it(db_engine_empty, table_names):
     cfg = Config(str(REPO / "alembic.ini"))
     with db_engine_empty.begin() as connection:
         cfg.attributes["connection"] = connection
         upgrade(cfg, "head")
-        assert "equity_samples" in _tables(connection)
+        assert "equity_samples" in table_names(connection)
         downgrade(cfg, ScriptDirectory.from_config(cfg).get_revision("v172_001").down_revision)
-        remaining = _tables(connection)
+        remaining = table_names(connection)
         assert "equity_samples" not in remaining
         assert "trades" in remaining and "gate_rejections" in remaining
         upgrade(cfg, "head")    # leave the shared empty-schema engine at head
-        assert "equity_samples" in _tables(connection)
+        assert "equity_samples" in table_names(connection)

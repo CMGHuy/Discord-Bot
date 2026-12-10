@@ -12,21 +12,7 @@ matter how far price ran past its stop.
 """
 import json
 
-import pytest
 
-from swingbot import config
-from swingbot.core.tracking.performance import TradeLog
-from tests.store_seed import seed_store
-
-
-@pytest.fixture
-def tlog(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
-    seed_store("account", {
-        "balance": 10000.0, "risk_pct": 1.0, "max_position_pct": 20.0,
-        "sizing_mode": "risk_pct", "balance_history": [],
-    })
-    return TradeLog()
 
 
 def test_record_plan_fill_updates_the_placeholder_in_place(tlog):

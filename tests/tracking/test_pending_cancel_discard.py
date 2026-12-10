@@ -9,24 +9,11 @@ import logging
 
 import pytest
 
-from swingbot import config
 from swingbot.core.planning.plan_manager import (NOTICE_EVENTS, PENDING_CANCEL_EVENTS,
                                                  PlanEvent, PlanManager, _TRANSITION_LOG,
                                                  log_plan_event)
 from swingbot.core.planning.plan_store import PlanStore
-from swingbot.core.tracking.performance import TradeLog
 from tests.planning.test_plan_engine_model import _plan
-from tests.store_seed import seed_store
-
-
-@pytest.fixture
-def tlog(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
-    seed_store("account", {
-        "balance": 10000.0, "risk_pct": 1.0, "max_position_pct": 20.0,
-        "sizing_mode": "risk_pct", "balance_history": [],
-    })
-    return TradeLog()
 
 
 def _placeholder(tlog):

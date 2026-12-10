@@ -66,21 +66,17 @@ def test_v201_001_sits_on_the_single_prior_head():
     assert "v201_001" in {r.revision for r in scripts.iterate_revisions(heads[0], "base")}
 
 
-def _tables(connection) -> set[str]:
-    return set(sa.inspect(connection).get_table_names())
-
-
-def test_downgrade_drops_the_four_and_upgrade_restores_them(db_engine_empty):
+def test_downgrade_drops_the_four_and_upgrade_restores_them(db_engine_empty, table_names):
     cfg = Config(str(REPO / "alembic.ini"))
     with db_engine_empty.begin() as connection:
         cfg.attributes["connection"] = connection
         upgrade(cfg, "head")
-        assert set(TABLES) <= _tables(connection)
+        assert set(TABLES) <= table_names(connection)
         downgrade(cfg, ScriptDirectory.from_config(cfg).get_revision("v201_001").down_revision)
-        remaining = _tables(connection)
+        remaining = table_names(connection)
         assert not set(TABLES) & remaining
         assert "market_cache" in remaining
         idx = {i["name"] for i in sa.inspect(connection).get_indexes("market_cache")}
         assert "market_cache_kind_updated_idx" not in idx
         upgrade(cfg, "head")    # leave the shared empty-schema engine at head
-        assert set(TABLES) <= _tables(connection)
+        assert set(TABLES) <= table_names(connection)

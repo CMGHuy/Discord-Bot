@@ -6,26 +6,14 @@ import logging
 
 import pytest
 
-from swingbot import config
 from swingbot.core.db.engine import transaction
 from swingbot.core.db.repositories.account import account_repo
 from swingbot.core.planning import account as account_module
 from swingbot.core.tracking import performance
-from swingbot.core.tracking.performance import TradeLog, run_after_commit
-from tests.store_seed import seed_store
+from swingbot.core.tracking.performance import run_after_commit
 
 WIN_LEG = {"fraction": 1.0, "exit_price": 110.0, "r": 2.0, "reason": "win"}
 TP1_LEG = {"fraction": 0.5, "exit_price": 110.0, "r": 2.0, "reason": "tp1"}
-
-
-@pytest.fixture
-def tlog(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
-    seed_store("account", {
-        "balance": 10000.0, "risk_pct": 1.0, "max_position_pct": 20.0,
-        "sizing_mode": "risk_pct", "balance_history": [],
-    })
-    return TradeLog()
 
 
 def _open(tlog, plan_id="p1") -> str:

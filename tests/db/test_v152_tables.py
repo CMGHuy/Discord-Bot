@@ -121,19 +121,15 @@ def test_v152_001_sits_on_the_single_prior_head():
     assert "v152_001" in {r.revision for r in s.walk_revisions()}
 
 
-def _tables(connection) -> set[str]:
-    return set(sa.inspect(connection).get_table_names())
-
-
-def test_v152_001_downgrade_drops_the_four_tables_and_upgrade_restores_them(db_engine_empty):
+def test_v152_001_downgrade_drops_the_four_tables_and_upgrade_restores_them(db_engine_empty, table_names):
     cfg = Config(str(REPO / "alembic.ini"))
     with db_engine_empty.begin() as connection:
         cfg.attributes["connection"] = connection
         upgrade(cfg, "head")
-        assert set(V152_TABLES) <= _tables(connection)
+        assert set(V152_TABLES) <= table_names(connection)
         downgrade(cfg, ScriptDirectory.from_config(cfg).get_revision("v152_001").down_revision)
-        remaining = _tables(connection)
+        remaining = table_names(connection)
         assert not set(V152_TABLES) & remaining
         assert "plans" in remaining and "starred_plans" in remaining
         upgrade(cfg, "head")    # leave the shared empty-schema engine at head
-        assert set(V152_TABLES) <= _tables(connection)
+        assert set(V152_TABLES) <= table_names(connection)
