@@ -7,6 +7,7 @@ import { TradesStore } from '../../stores/trades.store';
 import { TradeQuery } from '../../api/models';
 import { ViewportService } from '../../ui/breakpoints';
 import { perPageForApi, readPerPageParam, readTablePerPage } from '../../ui/table-prefs';
+import { closedWindowQuery, readClosedWindow } from './closed-window';
 import { TRADES_TABLE_ID } from './trades.columns';
 
 /**
@@ -25,6 +26,10 @@ export const queryFor = (route: ActivatedRouteSnapshot, savedPerPage: number): T
   sort: route.queryParamMap.get('sort') ?? undefined,
   status: route.queryParamMap.get('status') ?? undefined,
   ticker: route.queryParamMap.get('ticker') ?? undefined,
+  // v257: a day link from the daily-R heatmap. A window that cannot be read
+  // is sent refused, never dropped (closed-window.ts).
+  ...closedWindowQuery(readClosedWindow(
+    route.queryParamMap.getAll('closed_from'), route.queryParamMap.getAll('closed_to'))),
 });
 
 /** The saved per-page choice, read the way `tablePerPage` reads it for the
