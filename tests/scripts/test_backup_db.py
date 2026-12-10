@@ -26,14 +26,15 @@ def test_it_dumps_with_a_timestamped_name(source):
     assert "%Y" in source or "date " in source
 
 
-def test_it_writes_into_the_backups_directory(source):
-    assert "data/backups/db" in source
-
-
-def test_it_prunes_by_age_not_by_count(source):
-    """90 DAYS (v116: day-level restores beyond the 30-day PITR window), not
-    90 files: a day with three manual dumps must not evict older nightly ones."""
-    assert "-mtime +90" in source
+@pytest.mark.parametrize("needle", [
+    pytest.param("data/backups/db", id="writes_into_the_backups_directory"),
+    pytest.param("-mtime +90", id="prunes_by_age_not_by_count"),
+])
+def test_it(source, needle):
+    """Merged (v268) from test_it_writes_into_the_backups_directory and
+    test_it_prunes_by_age_not_by_count (90 DAYS (v116: day-level restores beyond the 30-day PITR
+    window), not 90 files: a day with three manual dumps must not evict older nightly ones)."""
+    assert needle in source
 
 
 def test_it_verifies_the_dump_is_non_empty_before_pruning(source):

@@ -637,5 +637,13 @@
 "tests/planning/test_plan_serialization.py::test_json_safe" = "subsumed: survivor never asserts JSON serialisability"
 "tests/backtest_scripts/test_measure_confluence_limit_stages.py::test_stage0_refuses_without_the_census" = "param: members in two files with different _run helpers"
 "tests/backtest_scripts/test_measure_confluence_stop.py::test_stage0_refuses_without_the_census" = "param: members in two files with different _run helpers"
+"tests/scripts/test_deploy_records.py::test_it_fails_with_recovery_steps_when_the_database_is_ahead_of_the_image" = "param: members in two files with different src fixtures"
+"tests/scripts/test_deploy_records.py::test_it_resolves_exports_and_pulls_the_db_image" = "param: members in two files with different src fixtures"
+"tests/scripts/test_pull_backups_shape.py::test_row_counts_come_from_the_dump" = "param: members in two files with different src fixtures"
+"tests/scripts/test_admin_browser_probe.py::test_every_other_endpoint_is_heavy" = "param: already parametrised with other argnames"
+"tests/scripts/test_admin_browser_probe.py::test_shell_and_polling_endpoints_are_light" = "param: already parametrised with other argnames"
+"tests/scripts/test_admin_browser_probe.py::test_importing_the_probe_does_not_import_playwright" = "param: members in two files; each guards its own module import"
+"tests/scripts/test_guide_layout_check.py::test_importing_the_check_does_not_import_playwright" = "param: members in two files; each guards its own module import"
+"tests/scripts/test_deploy_refresher_guard_shape.py::test_the_probe_runs_before_the_services_start" = "param: members in different files with different src fixtures"
 
 [renamed]

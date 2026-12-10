@@ -93,11 +93,18 @@ def test_a_complete_json_tail_without_newline_is_still_torn(tmp_path):
     assert list(pairlog.read_pairs(path)) == ["t-1"]
 
 
-def test_a_malformed_line_inside_the_file_is_refused(tmp_path):
+@pytest.mark.parametrize(("lines", "match"), [
+    pytest.param([json.dumps(_pair("t-1")), "not json", json.dumps(_pair("t-3"))], "line 2",
+                 id="a_malformed_line_inside_the_file_is_refused"),
+    pytest.param([json.dumps(_pair("t-1")), json.dumps(_pair("t-1"))], "duplicate",
+                 id="a_duplicate_id_already_in_the_file_is_refused"),
+])
+def test_a_bad_file_is_refused(tmp_path, lines, match):
+    """Merged (v268) from test_a_malformed_line_inside_the_file_is_refused and
+    test_a_duplicate_id_already_in_the_file_is_refused."""
     path = tmp_path / "pairs.jsonl"
-    path.write_text(json.dumps(_pair("t-1")) + "\nnot json\n" + json.dumps(_pair("t-3")) + "\n",
-                    encoding="utf-8")
-    with pytest.raises(pairlog.PairLogError, match="line 2"):
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    with pytest.raises(pairlog.PairLogError, match=match):
         pairlog.read_pairs(path)
 
 
@@ -106,13 +113,6 @@ def test_a_line_that_is_not_a_pair_is_refused(tmp_path, line):
     path = tmp_path / "pairs.jsonl"
     path.write_text(line + "\n", encoding="utf-8")
     with pytest.raises(pairlog.PairLogError, match="line 1"):
-        pairlog.read_pairs(path)
-
-
-def test_a_duplicate_id_already_in_the_file_is_refused(tmp_path):
-    path = tmp_path / "pairs.jsonl"
-    path.write_text(json.dumps(_pair("t-1")) + "\n" + json.dumps(_pair("t-1")) + "\n", encoding="utf-8")
-    with pytest.raises(pairlog.PairLogError, match="duplicate"):
         pairlog.read_pairs(path)
 
 

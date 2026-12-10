@@ -27,12 +27,14 @@ def test_overlapping_calls_merge_and_the_page_settles_when_the_last_one_ends():
     assert probe.settle_time(intervals, 2.0, 90.0) == 4.0
 
 
-def test_a_gap_just_under_the_quiet_window_does_not_settle_the_page():
-    assert probe.settle_time([(0.0, 1.0), (2.99, 3.5)], 2.0, 90.0) == 3.5
-
-
-def test_a_gap_just_over_the_quiet_window_settles_the_page_where_the_gap_began():
-    assert probe.settle_time([(0.0, 1.0), (3.01, 3.5)], 2.0, 90.0) == 1.0
+@pytest.mark.parametrize(("second_start", "expected"), [
+    pytest.param(3.01, 1.0, id="over_the_quiet_window_settles_the_page_where_the_gap_began"),
+    pytest.param(2.99, 3.5, id="under_the_quiet_window_does_not_settle_the_page"),
+])
+def test_a_gap_against_the_quiet_window(second_start, expected):
+    """Merged (v268) from test_a_gap_just_over_the_quiet_window_settles_the_page_where_the_gap_began
+    and test_a_gap_just_under_the_quiet_window_does_not_settle_the_page."""
+    assert probe.settle_time([(0.0, 1.0), (second_start, 3.5)], 2.0, 90.0) == expected
 
 
 def test_a_call_still_in_flight_at_the_cap_means_the_page_never_settled():

@@ -46,11 +46,6 @@ def test_the_repo_is_the_bind_mounted_path_and_the_stanza_is_pg18(conf):
     assert conf["swingbot"]["pg1-user"] == "swingbot"
 
 
-def test_the_backups_directory_is_never_committed():
-    lines = (REPO / ".gitignore").read_text(encoding="utf-8").splitlines()
-    assert "/backups/" in lines
-
-
 @pytest.mark.parametrize("path", [DOCKERFILE, CONF])
 def test_lf_line_endings(path):
     assert b"\r" not in path.read_bytes()

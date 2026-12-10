@@ -3,26 +3,28 @@ import os
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "ops"))
 import env_set  # noqa: E402
 
 
-def test_replaces_an_existing_key():
-    assert env_set.set_value("A=1\nB=2\n", "B", "3") == "A=1\nB=3\n"
+@pytest.mark.parametrize(("text", "key", "value", "expected"), [
+    pytest.param("A=1\nB=2\n", "B", "3", "A=1\nB=3\n", id="replaces_an_existing_key"),
+    pytest.param("B=1\nB=2\n", "B", "9", "B=9\nB=9\n", id="replaces_every_duplicate_so_last_wins_still_holds"),
+    pytest.param("A=1\n", "A", r"x\1y", "A=x\\1y\n", id="a_value_is_literal_not_a_regex_template"),
+])
+def test_set_value(text, key, value, expected):
+    """Merged (v268) from test_replaces_an_existing_key,
+    test_replaces_every_duplicate_so_last_wins_still_holds and
+    test_a_value_is_literal_not_a_regex_template."""
+    assert env_set.set_value(text, key, value) == expected
 
 
 def test_appends_a_missing_key_with_a_newline():
     assert env_set.set_value("A=1\n", "C", "x") == "A=1\nC=x\n"
     assert env_set.set_value("A=1", "C", "x") == "A=1\nC=x\n"
-
-
-def test_replaces_every_duplicate_so_last_wins_still_holds():
-    assert env_set.set_value("B=1\nB=2\n", "B", "9") == "B=9\nB=9\n"
-
-
-def test_a_value_is_literal_not_a_regex_template():
-    assert env_set.set_value("A=1\n", "A", r"x\1y") == "A=x\\1y\n"
 
 
 def test_get_reads_the_last_value_without_quotes():

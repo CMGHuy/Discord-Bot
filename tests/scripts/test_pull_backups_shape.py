@@ -77,10 +77,6 @@ def test_exit_trap_marks_an_unfinished_pull_failed(src):
     assert 'exit "$rc"' in body
 
 
-def test_pull_ok_is_set_only_after_the_good_pull_write(src):
-    assert src.index('> "$B/LAST_GOOD_PULL"') < src.index("PULL_OK=1")
-
-
 def test_tar_exit_one_is_tolerated_and_others_are_not(src):
     assert "|| tar_rc=$?" in src
     assert re.search(r'\[ "\$tar_rc" -le 1 \]', src)
@@ -105,8 +101,15 @@ def test_partial_hint_names_the_manual_cleanup(src):
     assert src.count("delete the .partial by hand") >= 2
 
 
-def test_prune_comes_after_the_good_pull_write(src):
-    assert src.index('> "$B/LAST_GOOD_PULL"') < src.index('backup_manifest.py prune "$B" --keep 10')
+@pytest.mark.parametrize(("first", "then"), [
+    pytest.param('> "$B/LAST_GOOD_PULL"', 'backup_manifest.py prune "$B" --keep 10',
+                 id="prune_comes_after_the_good_pull_write"),
+    pytest.param('> "$B/LAST_GOOD_PULL"', "PULL_OK=1", id="pull_ok_is_set_only_after_the_good_pull_write"),
+])
+def test_order(src, first, then):
+    """Merged (v268) from test_prune_comes_after_the_good_pull_write and
+    test_pull_ok_is_set_only_after_the_good_pull_write."""
+    assert src.index(first) < src.index(then)
 
 
 def test_no_rm_touches_the_mirror_or_stable_folders(src):

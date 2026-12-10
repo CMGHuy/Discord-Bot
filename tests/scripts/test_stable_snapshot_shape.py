@@ -34,8 +34,15 @@ def test_builds_in_a_partial_folder_that_a_trap_removes(src):
     assert 'rm -rf "$DIR.partial"' in body
 
 
-def test_env_copy_is_private(src):
-    assert 'install -m 600 .env "$DIR.partial/env"' in src
+@pytest.mark.parametrize("needle", [
+    pytest.param('install -m 600 .env "$DIR.partial/env"', id="env_copy_is_private"),
+    pytest.param("logs/stable_snapshot.log", id="log_line"),
+    pytest.param("flock logs/restic.lock restic backup", id="restic_backup_takes_the_cron_lock"),
+])
+def test_script_text(src, needle):
+    """Merged (v268) from test_env_copy_is_private, test_log_line and
+    test_restic_backup_takes_the_cron_lock."""
+    assert needle in src
 
 
 def test_restic_call_carries_all_three_tags(src):
@@ -55,10 +62,6 @@ def test_row_counts_come_from_the_dump_after_it_is_copied(src):
     assert src.index("backup_manifest.py count-dump") > src.index('db.sql.gz"')
     assert "information_schema" not in src and "count(*)" not in src
     assert '> "$WORK/rows.json"' in src
-
-
-def test_log_line(src):
-    assert "logs/stable_snapshot.log" in src
 
 
 def test_failed_run_forgets_its_restic_snapshot_without_masking_status(src):
@@ -103,10 +106,6 @@ def test_git_runs_as_the_deploy_user_and_an_empty_sha_fails_first(src):
     assert guard < src.index("backup_manifest.py build")
     assert guard < src.index("./scripts/ops/backup_db.sh")
     assert '--git-sha "$GIT_SHA"' in src
-
-
-def test_restic_backup_takes_the_cron_lock(src):
-    assert "flock logs/restic.lock restic backup" in src
 
 
 def test_snapshot_id_is_parsed_before_the_exit_status_is_acted_on(src):
