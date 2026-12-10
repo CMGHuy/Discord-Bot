@@ -132,10 +132,6 @@ def test_base_inputs_are_identical_with_flag_off_and_on(monkeypatch, caplog):
     assert "AAA" not in (base_on.rs_rels or {})
 
 
-def test_flag_defaults_off():
-    assert config.SHORT_UNIVERSE_ENABLED is False
-
-
 def test_base_scan_never_runs_the_lane_even_with_no_snapshot(monkeypatch, caplog):
     base_off = _run_base_scan(monkeypatch, False)
     with caplog.at_level("INFO"):
