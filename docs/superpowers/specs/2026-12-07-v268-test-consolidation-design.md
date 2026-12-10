@@ -469,5 +469,12 @@ This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40
 | V268-29 | admin-core | PARAM | 4 | 802 → 775 | 23 groups / 27 functions | 5 (param: already parametrised with other argnames) | f3ff5e6f5..08206a03e |
 | V268-29 | admin-perf | PARAM | 1 | 271 → 269 | 2 groups / 2 functions | 0 | b6588bba8 |
 | V268-29 | admin-snapshots | PARAM | 1 | 266 → 260 | 3 groups / 6 functions | 0 | c65ccd0bd |
+| V268-30 | admin | CONTRACT | 2 | 920 → 890 | 1 contract / 30 functions | 15 (contract: name coincidence or per-implementation setup) | c9b354587..571c2972c |
+
+`tests/_contracts/v1_auth_door_contract.py` — 30 implementations, registry none, `ROUTES` in `tests/admin/test_api_v1_session.py`
+
+V268-30 follow-up (not done): drive v1_auth_door from access_expectations.EXPECTATIONS for every non-public rule
+
+V268-30 notes: admin-core, admin-perf and admin-snapshots had no CONTRACT candidate. The first admin gate failed on risk_payload.py:78 only because the baseline had been collected while the shared swing-db was still in crash recovery (the DB tests skipped, so the baseline covered the swallowed-store-error arc); admin, admin-core and admin-perf baselines were re-collected with the database up and the gate then passed.
 
 V268-29 notes: the `admin` gate refused a batch four times on `swingbot/core/marketdata/shared/counters.py:67` (the 60 s `_FLUSH_INTERVAL_S` flush arc, covered only by a `tape_shock` setup context) and `admin-core` once on `backtest_cache.py:104`; an unchanged HEAD failed identically (`vanished tests: 0`), so the promoted baseline had captured a run-order arc, not a candidate's coverage. The baseline was re-collected at the last committed state (`collect <suite> --force`) and the same edit re-gated: both then passed with `lost lines: 0, arcs: 0`. The last `admin` batch is 4 groups and one `admin-core` batch is 1 group because merging earlier batches created one new PARAM candidate each time.
