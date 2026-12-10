@@ -1,4 +1,4 @@
-import { provideZonelessChangeDetection, signal } from '@angular/core';
+import { Component, provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { IChartApi, ISeriesApi } from 'lightweight-charts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +8,9 @@ import { LiveValuesStore } from '../../stores/live-values.store';
 import { FakeLiveValues } from '../../testing/fake-live-values';
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { Viewport, ViewportService } from '../breakpoints';
+import { ChartContainer } from '../chart-container';
 import { CLOCK } from '../clock';
+import { provideMotion } from '../motion/motion.service';
 import { viewportStub } from '../testing/viewport-stub';
 import { THEME_STORAGE, ThemeService } from '../theme.service';
 import { CARD_WIDTH_PX } from './chart-info';
@@ -595,5 +597,66 @@ describe('TradeChart live price pill (v255 §4)', () => {
     fixture.componentRef.setInput('live', false);
     settle();
     expect([el(), ownLabel()]).toEqual([null, true]);
+  });
+});
+
+@Component({
+  imports: [ChartContainer, TradeChart],
+  template: `<sb-chart-container caption="AAPL"><sb-trade-chart [data]="data" /></sb-chart-container>`,
+})
+class FramedHost { readonly data = PAYLOAD; }
+
+describe('TradeChart canvas draw-in (v255 §4)', () => {
+  function configure(animate: boolean) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(), provideMotion(animate),
+        { provide: THEME_STORAGE, useValue: { get: () => 'graphite', set: () => {} } },
+      ],
+    });
+  }
+  function unframed(data: unknown = PAYLOAD) {
+    const fixture = TestBed.createComponent(TradeChart);
+    fixture.componentRef.setInput('chartKey', 'fullscreen');
+    fixture.componentRef.setInput('data', data);
+    fixture.detectChanges();
+    const plot = () => (fixture.nativeElement as HTMLElement).querySelector('.plot')!;
+    return { fixture, plot };
+  }
+
+  it('reveals an unframed chart (the fullscreen copy) once', () => {
+    configure(true);
+    expect(unframed().plot().classList).toContain('sb-draw-in-canvas');
+    expect(unframed().plot().classList).not.toContain('sb-draw-in-canvas');
+  });
+
+  it('waits for bars, and a refetch never replays it', () => {
+    configure(true);
+    const { fixture, plot } = unframed(null);
+    expect(plot().classList).not.toContain('sb-draw-in-canvas');
+    fixture.componentRef.setInput('data', { ...(PAYLOAD as object), ohlcv: [] });
+    fixture.detectChanges();
+    expect(plot().classList).not.toContain('sb-draw-in-canvas');
+    fixture.componentRef.setInput('data', PAYLOAD);
+    fixture.detectChanges();
+    expect(plot().classList).toContain('sb-draw-in-canvas');
+    plot().dispatchEvent(new Event('animationend'));
+    fixture.componentRef.setInput('data', { ...(PAYLOAD as object) });
+    fixture.detectChanges();
+    expect(plot().classList).not.toContain('sb-draw-in-canvas');
+  });
+
+  it('leaves a framed chart to its container: one reveal, not two', () => {
+    configure(true);
+    const fixture = TestBed.createComponent(FramedHost);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.surface')!.classList).toContain('sb-draw-in');
+    expect(el.querySelector('.plot')!.classList).not.toContain('sb-draw-in-canvas');
+  });
+
+  it('shows at once under reduced motion', () => {
+    configure(false);
+    expect(unframed().plot().classList).not.toContain('sb-draw-in-canvas');
   });
 });

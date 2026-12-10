@@ -24,6 +24,8 @@ import {
   createChart,
 } from 'lightweight-charts';
 
+import { ChartContainer } from '../chart-container';
+import { DrawIn } from '../motion/draw-in';
 import { LiveValuesStore } from '../../stores/live-values.store';
 import { PAGE_PRICE_WINDOW_S } from '../age-hint';
 import { CLOCK } from '../clock';
@@ -146,10 +148,10 @@ export function markSpecs(
 @Component({
   selector: 'sb-trade-chart',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ChartInfoStrip, ChartCard, LivePill, RRuler],
+  imports: [ChartInfoStrip, ChartCard, DrawIn, LivePill, RRuler],
   template: `
     @if (showStrip()) { <sb-chart-info-strip [fields]="crosshair()" [planStrip]="planStrip()" /> }
-    <div class="plot">
+    <div class="plot" [sbDrawIn]="drawKey()" drawShape="canvas" [drawReady]="drawReady()">
       <div #host class="host"></div>
       @if (showCard()) {
         @if (crosshair(); as f) {
@@ -182,6 +184,11 @@ export class TradeChart {
   readonly compact = input(false);
   /** Which chart this is; the layer prefs are keyed on it. */
   readonly chartKey = input<ChartKey>('trade');
+  /** v255 §4: a framed chart is revealed by its container; only an unframed
+   *  one (the fullscreen copy) draws in here. */
+  private readonly framed = inject(ChartContainer, { optional: true }) !== null;
+  protected readonly drawKey = computed(() => `trade-chart:${this.chartKey()}:${this.data()?.ticker ?? ''}`);
+  protected readonly drawReady = computed(() => !this.framed && (this.data()?.ohlcv.length ?? 0) > 0);
 
   /** Task 11 (v25) — which panes and overlays are hidden, remembered across a
    *  reload. One injected instance holds a record per `chartKey` (v255), so

@@ -7,6 +7,8 @@ import type {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
+import { MotionStarts } from '../motion/motion-starts';
+import { provideMotion } from '../motion/motion.service';
 import { resolveToken } from '../testing/resolve-token';
 import { resolveTokenIn } from '../testing/theme-tokens';
 import { THEME_STORAGE, ThemeService } from '../theme.service';
@@ -339,5 +341,56 @@ describe('sb-time-series linked scrolling (v246 §A3)', () => {
     vi.spyOn(chart, 'remove').mockImplementation(() => { order.push('chart'); remove(); });
     fixture.destroy();
     expect(order).toEqual(['sync', 'chart']);
+  });
+});
+
+describe('sb-time-series draw-in (v255 §4)', () => {
+  function create(animate: boolean, points: readonly TimeSeriesDatum[], label = 'Equity curve') {
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection(), provideMotion(animate),
+        { provide: THEME_STORAGE, useValue: { get: () => 'graphite', set: () => {} } }],
+    });
+    return add(points, label);
+  }
+  function add(points: readonly TimeSeriesDatum[], label: string) {
+    const fixture = TestBed.createComponent(TimeSeries);
+    fixture.componentRef.setInput('kind', 'area');
+    fixture.componentRef.setInput('points', points);
+    fixture.componentRef.setInput('label', label);
+    fixture.detectChanges();
+    return fixture;
+  }
+  const drawing = (fixture: ComponentFixture<TimeSeries>) =>
+    (fixture.nativeElement as HTMLElement).querySelector('.plot')!.classList.contains('sb-draw-in-canvas');
+
+  it('reveals the plot on first load under a stable key', () => {
+    expect(drawing(create(true, EQUITY, 'Equity curve, N=782'))).toBe(true);
+    expect(TestBed.inject(MotionStarts).entries()).toContainEqual({ kind: 'draw-in', key: 'time-series:Equity curve' });
+  });
+
+  it('never replays: new points, a new unit in the label, a re-created chart', () => {
+    const fixture = create(true, EQUITY, 'Equity curve, cumulative R per closed trade');
+    (fixture.nativeElement as HTMLElement).querySelector('.plot')!.dispatchEvent(new Event('animationend'));
+    set(fixture, 'points', EQUITY.slice(0, 2));
+    set(fixture, 'label', 'Equity curve, cumulative $ per closed trade');
+    expect(drawing(fixture)).toBe(false);
+    fixture.destroy();
+    expect(drawing(add(EQUITY, 'Equity curve, cumulative $ per closed trade'))).toBe(false);
+  });
+
+  it('gives two different charts their own reveal', () => {
+    expect(drawing(create(true, EQUITY))).toBe(true);
+    expect(drawing(add(EQUITY, 'Drawdown'))).toBe(true);
+  });
+
+  it('waits for points', () => {
+    const fixture = create(true, []);
+    expect(drawing(fixture)).toBe(false);
+    set(fixture, 'points', EQUITY);
+    expect(drawing(fixture)).toBe(true);
+  });
+
+  it('shows at once under reduced motion', () => {
+    expect(drawing(create(false, EQUITY))).toBe(false);
   });
 });

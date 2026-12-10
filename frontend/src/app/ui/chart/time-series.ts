@@ -1,5 +1,5 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, effect, inject, input, untracked, viewChild,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, untracked, viewChild,
 } from '@angular/core';
 import { AreaSeries, BaselineSeries, CandlestickSeries, LineStyle, createChart } from 'lightweight-charts';
 import type {
@@ -7,6 +7,7 @@ import type {
   IChartApi, IPriceLine, ISeriesApi, SeriesType, SingleValueData, Time,
 } from 'lightweight-charts';
 
+import { DrawIn } from '../motion/draw-in';
 import { ThemeService } from '../theme.service';
 import { ChartPalette, applyChartTheme, chartPalette, pctFormat, priceFormat, rFormat, themedToken } from './chart-theme';
 import { TimeScaleSync } from './time-scale-sync';
@@ -88,7 +89,8 @@ function addSeries(chart: IChartApi, kind: TimeSeriesKind): ISeriesApi<SeriesTyp
   selector: 'sb-time-series',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { role: 'img', '[attr.aria-label]': 'label()', '[style.height.px]': 'height()' },
-  template: `<div class="plot" #plot></div>`,
+  imports: [DrawIn],
+  template: `<div class="plot" #plot [sbDrawIn]="drawKey()" drawShape="canvas" [drawReady]="points().length > 0"></div>`,
   styleUrl: './time-series.component.scss',
 })
 export class TimeSeries {
@@ -97,6 +99,9 @@ export class TimeSeries {
   readonly valueFormat = input<TimeSeriesFormat>('price');
   readonly height = input<number>(220);
   readonly label = input.required<string>();
+  /** v255 §4: once per chart. The label's tail changes with the data (unit,
+   *  N, drawdown), so only its head keys the reveal: a refetch never replays it. */
+  protected readonly drawKey = computed(() => `time-series:${this.label().split(',')[0]}`);
 
   /** v246 §A3: charts bound to one TimeScaleSync scroll together (Overview's equity and drawdown). */
   readonly sync = input<TimeScaleSync | null>(null);
