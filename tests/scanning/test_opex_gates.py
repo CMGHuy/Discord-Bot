@@ -43,15 +43,16 @@ def _passed(checks, key):
     return next(c.passed for c in checks if c.key == key)
 
 
-def test_confidence_check_uses_the_effective_level():
+@pytest.mark.parametrize(("key", "passing_args", "failing_args"), [
     # Lv4 passes a Lv4 bar and fails the Lv5 bar an opex day imposes.
-    assert _passed(_checks(4, 2, 4), "min_confidence") is True
-    assert _passed(_checks(4, 2, 5), "min_confidence") is False
-
-
-def test_confluence_check_uses_the_effective_count():
-    assert _passed(_checks(4, 3, 4), "min_confluence") is True
-    assert _passed(_checks(4, 4, 4), "min_confluence") is False
+    pytest.param("min_confidence", (4, 2, 4), (4, 2, 5), id="confidence_check_uses_the_effective_level"),
+    pytest.param("min_confluence", (4, 3, 4), (4, 4, 4), id="confluence_check_uses_the_effective_count"),
+])
+def test_check_uses_the_effective_threshold(key, passing_args, failing_args):
+    """Merged (v268) from test_confidence_check_uses_the_effective_level and
+    test_confluence_check_uses_the_effective_count."""
+    assert _passed(_checks(*passing_args), key) is True
+    assert _passed(_checks(*failing_args), key) is False
 
 
 def test_confidence_detail_quotes_the_effective_level(monkeypatch):

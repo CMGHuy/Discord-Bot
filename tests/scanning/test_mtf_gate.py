@@ -148,9 +148,15 @@ def _scan_with(direction, next_horizon_trend=_UNSET, horizon="4w"):
     return items
 
 
-def test_gate_off_by_default_lets_counter_trend_through(monkeypatch):
-    monkeypatch.setattr(config, "MTF_ADJACENT_GATE", False)
-    items = _scan_with(direction="bullish", next_horizon_trend="bearish")
+@pytest.mark.parametrize(("gate_on", "next_horizon_trend"), [
+    pytest.param(False, "bearish", id="off_by_default_lets_counter_trend_through"),
+    pytest.param(True, "bullish", id="on_keeps_an_aligned_scenario"),
+])
+def test_gate_lets_the_scenario_through(monkeypatch, gate_on, next_horizon_trend):
+    """Merged (v268) from test_gate_off_by_default_lets_counter_trend_through and
+    test_gate_on_keeps_an_aligned_scenario."""
+    monkeypatch.setattr(config, "MTF_ADJACENT_GATE", gate_on)
+    items = _scan_with(direction="bullish", next_horizon_trend=next_horizon_trend)
     assert len(items) == 1
 
 
@@ -158,12 +164,6 @@ def test_gate_on_drops_a_counter_trend_scenario(monkeypatch):
     monkeypatch.setattr(config, "MTF_ADJACENT_GATE", True)
     items = _scan_with(direction="bullish", next_horizon_trend="bearish")
     assert items == []
-
-
-def test_gate_on_keeps_an_aligned_scenario(monkeypatch):
-    monkeypatch.setattr(config, "MTF_ADJACENT_GATE", True)
-    items = _scan_with(direction="bullish", next_horizon_trend="bullish")
-    assert len(items) == 1
 
 
 def test_exempt_horizon_is_never_dropped(monkeypatch):

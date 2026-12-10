@@ -716,5 +716,7 @@
 "tests/marketdata/test_yf_safe_lock_timeout.py::test_process_default_applies_when_no_argument_is_passed" = "subsumed: different input than survivor (process-default limit instead of an explicit one); narrow test pins its own case"
 "tests/scanning/test_attach_confluence_stop_geometry.py::test_arm_d_drop_is_recorded_with_its_own_reason" = "param: members in different files differ in monkeypatched config key and expected reason"
 "tests/scanning/test_limit_drop_reasons.py::test_limit_drop_for_wide_stop_is_rejected_with_its_reason" = "param: members in different files differ in monkeypatched config key and expected reason"
+"tests/scanning/test_headroom_live.py::test_strategy_funnel_off_includes_a_zero_headroom_count" = "param: members in different files, each with its own local _Log helper"
+"tests/scanning/test_pullback_dryup_live.py::test_strategy_funnel_off_includes_zero_pullback_count" = "param: members in different files, each with its own local _Log helper"
 
 [renamed]

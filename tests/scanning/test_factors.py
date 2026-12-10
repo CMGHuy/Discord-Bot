@@ -97,18 +97,17 @@ def _scenario(direction="bullish", target_sources=None):
                            target_sources=target_sources if target_sources is not None else [])
 
 
-def test_regime_aligned_scores_fifteen():
-    ctx = _ctx(scenario=_scenario("bullish"), regime_trend="bullish")
+@pytest.mark.parametrize(("regime_trend", "points", "line_part"), [
+    pytest.param("bullish", 15, "aligned", id="aligned_scores_fifteen"),
+    pytest.param("bearish", 0, "counter", id="counter_scores_zero"),
+])
+def test_regime_scores(regime_trend, points, line_part):
+    """Merged (v268) from test_regime_aligned_scores_fifteen and
+    test_regime_counter_scores_zero."""
+    ctx = _ctx(scenario=_scenario("bullish"), regime_trend=regime_trend)
     r = factor_regime(ctx)
-    assert r.points == 15
-    assert "aligned" in r.line
-
-
-def test_regime_counter_scores_zero():
-    ctx = _ctx(scenario=_scenario("bullish"), regime_trend="bearish")
-    r = factor_regime(ctx)
-    assert r.points == 0
-    assert "counter" in r.line
+    assert r.points == points
+    assert line_part in r.line
 
 
 def test_regime_absent_returns_none():
@@ -153,24 +152,23 @@ def test_adx_insufficient_history_returns_none(monkeypatch):
     assert factor_adx(_ctx(df=object())) is None
 
 
-def test_macd_strong_scores_fifteen(monkeypatch):
+@pytest.mark.parametrize(("macd_reading", "points", "line_part"), [
+    pytest.param({"aligned": False, "strength": "none",
+                  "macd_val": -0.1, "signal_val": 0.2, "histogram": -0.05},
+                 0, "opposes", id="opposing_scores_zero"),
+    pytest.param({"aligned": True, "strength": "strong",
+                  "macd_val": 1.234, "signal_val": 0.5, "histogram": 0.6},
+                 15, "1.2340", id="strong_scores_fifteen"),
+])
+def test_macd_scores(monkeypatch, macd_reading, points, line_part):
+    """Merged (v268) from test_macd_opposing_scores_zero and
+    test_macd_strong_scores_fifteen."""
     monkeypatch.setattr(
         "swingbot.core.scanning.factors.macd_momentum_aligned",
-        lambda df, direction: {"aligned": True, "strength": "strong",
-                               "macd_val": 1.234, "signal_val": 0.5, "histogram": 0.6})
+        lambda df, direction: macd_reading)
     r = factor_macd(_ctx(df=object(), scenario=_scenario("bullish")))
-    assert r.points == 15
-    assert "1.2340" in r.line
-
-
-def test_macd_opposing_scores_zero(monkeypatch):
-    monkeypatch.setattr(
-        "swingbot.core.scanning.factors.macd_momentum_aligned",
-        lambda df, direction: {"aligned": False, "strength": "none",
-                               "macd_val": -0.1, "signal_val": 0.2, "histogram": -0.05})
-    r = factor_macd(_ctx(df=object(), scenario=_scenario("bullish")))
-    assert r.points == 0
-    assert "opposes" in r.line
+    assert r.points == points
+    assert line_part in r.line
 
 
 def test_macd_no_df_or_scenario_returns_none():
@@ -186,22 +184,21 @@ def test_macd_insufficient_history_returns_none(monkeypatch):
     assert factor_macd(_ctx(df=object(), scenario=_scenario("bullish"))) is None
 
 
-def test_rsi_strong_scores_ten(monkeypatch):
+@pytest.mark.parametrize(("rsi_reading", "points", "line_part"), [
+    pytest.param({"aligned": False, "strength": "none", "rsi_val": 58.0},
+                 0, "opposes", id="opposing_scores_zero"),
+    pytest.param({"aligned": True, "strength": "strong", "rsi_val": 62.0},
+                 10, "62.0", id="strong_scores_ten"),
+])
+def test_rsi_scores(monkeypatch, rsi_reading, points, line_part):
+    """Merged (v268) from test_rsi_opposing_scores_zero and
+    test_rsi_strong_scores_ten."""
     monkeypatch.setattr(
         "swingbot.core.scanning.factors.rsi_trend_aligned",
-        lambda df, direction: {"aligned": True, "strength": "strong", "rsi_val": 62.0})
+        lambda df, direction: rsi_reading)
     r = factor_rsi(_ctx(df=object(), scenario=_scenario("bullish")))
-    assert r.points == 10
-    assert "62.0" in r.line
-
-
-def test_rsi_opposing_scores_zero(monkeypatch):
-    monkeypatch.setattr(
-        "swingbot.core.scanning.factors.rsi_trend_aligned",
-        lambda df, direction: {"aligned": False, "strength": "none", "rsi_val": 58.0})
-    r = factor_rsi(_ctx(df=object(), scenario=_scenario("bullish")))
-    assert r.points == 0
-    assert "opposes" in r.line
+    assert r.points == points
+    assert line_part in r.line
 
 
 def test_rsi_insufficient_history_returns_none(monkeypatch):
@@ -228,22 +225,19 @@ def test_squeeze_confirmed_scores_ten_and_appends_source(monkeypatch):
     assert "Bollinger Squeeze Breakout" in scenario.target_sources
 
 
-def test_squeeze_on_but_not_confirmed_scores_five(monkeypatch):
+@pytest.mark.parametrize(("is_squeeze", "width_pct", "points"), [
+    pytest.param(False, 8.0, 0, id="none_scores_zero"),
+    pytest.param(True, 1.1, 5, id="on_but_not_confirmed_scores_five"),
+])
+def test_squeeze_scores(monkeypatch, is_squeeze, width_pct, points):
+    """Merged (v268) from test_squeeze_none_scores_zero and
+    test_squeeze_on_but_not_confirmed_scores_five."""
     monkeypatch.setattr(
         "swingbot.core.scanning.factors.squeeze_breakout_confirmation",
-        lambda df, direction: {"confirmed": False, "is_squeeze": True,
-                               "squeeze_off": False, "width_pct": 1.1,
+        lambda df, direction: {"confirmed": False, "is_squeeze": is_squeeze,
+                               "squeeze_off": False, "width_pct": width_pct,
                                "volume_confirmed": False, "breakout_confirmed": False})
-    assert factor_squeeze(_ctx(df=object(), scenario=_scenario())).points == 5
-
-
-def test_squeeze_none_scores_zero(monkeypatch):
-    monkeypatch.setattr(
-        "swingbot.core.scanning.factors.squeeze_breakout_confirmation",
-        lambda df, direction: {"confirmed": False, "is_squeeze": False,
-                               "squeeze_off": False, "width_pct": 8.0,
-                               "volume_confirmed": False, "breakout_confirmed": False})
-    assert factor_squeeze(_ctx(df=object(), scenario=_scenario())).points == 0
+    assert factor_squeeze(_ctx(df=object(), scenario=_scenario())).points == points
 
 
 def test_squeeze_no_df_or_scenario_returns_none():
@@ -284,14 +278,16 @@ def _tight_scenario(tight_stop=True, atr_floor_pct=2.0, stop_distance_pct=1.0):
                            stop_distance_pct=stop_distance_pct)
 
 
-def test_tight_stop_penalizes_proportionally_to_shortfall():
-    r = factor_tight_stop(_ctx(scenario=_tight_scenario(atr_floor_pct=2.0, stop_distance_pct=1.0)))
-    assert r.points == -8   # shortfall 50% of 15 = 7.5 -> round to 8
-
-
-def test_tight_stop_caps_penalty_at_fifteen():
-    r = factor_tight_stop(_ctx(scenario=_tight_scenario(atr_floor_pct=10.0, stop_distance_pct=0.0)))
-    assert r.points == -15
+@pytest.mark.parametrize(("atr_floor_pct", "stop_distance_pct", "points"), [
+    pytest.param(10.0, 0.0, -15, id="caps_penalty_at_fifteen"),
+    pytest.param(2.0, 1.0, -8, id="penalizes_proportionally_to_shortfall"),   # 50% of 15 = 7.5 -> 8
+])
+def test_tight_stop_penalty(atr_floor_pct, stop_distance_pct, points):
+    """Merged (v268) from test_tight_stop_caps_penalty_at_fifteen and
+    test_tight_stop_penalizes_proportionally_to_shortfall."""
+    r = factor_tight_stop(_ctx(scenario=_tight_scenario(
+        atr_floor_pct=atr_floor_pct, stop_distance_pct=stop_distance_pct)))
+    assert r.points == points
 
 
 def test_tight_stop_absent_when_not_tight():
@@ -315,14 +311,16 @@ from swingbot.core.scanning.factors import (  # noqa: E402
 )
 
 
-def test_rs_scores_zero_at_or_below_median():
-    assert factor_rs(_ctx(rs_percentile=50.0)).points == 0
-    assert factor_rs(_ctx(rs_percentile=10.0)).points == 0
-
-
-def test_rs_scales_above_median_and_caps():
-    assert factor_rs(_ctx(rs_percentile=75.0)).points == 5
-    assert factor_rs(_ctx(rs_percentile=100.0)).points == 10
+@pytest.mark.parametrize(("rs_percentile", "points"), [
+    pytest.param(50.0, 0, id="scores_zero_at_median"),
+    pytest.param(10.0, 0, id="scores_zero_below_median"),
+    pytest.param(75.0, 5, id="scales_above_median"),
+    pytest.param(100.0, 10, id="caps_at_ten"),
+])
+def test_rs_scores(rs_percentile, points):
+    """Merged (v268) from test_rs_scores_zero_at_or_below_median and
+    test_rs_scales_above_median_and_caps."""
+    assert factor_rs(_ctx(rs_percentile=rs_percentile)).points == points
 
 
 def test_rs_absent_returns_none_not_zero():

@@ -66,16 +66,21 @@ def test_signal_session_is_the_last_session_on_or_before_the_run_date(run_date, 
     assert osn.signal_session(run_date) == bar
 
 
-def test_a_late_fire_is_allowed_only_before_the_target_sessions_rth_open():
-    sunday = dt.date(2026, 10, 11)
-    assert osn.fire_allowed(dt.datetime(2026, 10, 12, 15, 29, tzinfo=BERLIN), sunday)
-    assert not osn.fire_allowed(dt.datetime(2026, 10, 12, 15, 30, tzinfo=BERLIN), sunday)
-
-
-def test_the_late_fire_cutoff_follows_et_in_the_dst_mismatch_week():
-    sunday = dt.date(2027, 3, 14)                       # Monday 03-15: US on DST, Europe not
-    assert osn.fire_allowed(dt.datetime(2027, 3, 15, 14, 29, tzinfo=BERLIN), sunday)
-    assert not osn.fire_allowed(dt.datetime(2027, 3, 15, 14, 30, tzinfo=BERLIN), sunday)
+@pytest.mark.parametrize(("sunday", "last_allowed", "first_refused"), [
+    pytest.param(dt.date(2026, 10, 11),
+                 dt.datetime(2026, 10, 12, 15, 29, tzinfo=BERLIN),
+                 dt.datetime(2026, 10, 12, 15, 30, tzinfo=BERLIN),
+                 id="allowed_only_before_the_target_sessions_rth_open"),
+    pytest.param(dt.date(2027, 3, 14),       # Monday 03-15: US on DST, Europe not
+                 dt.datetime(2027, 3, 15, 14, 29, tzinfo=BERLIN),
+                 dt.datetime(2027, 3, 15, 14, 30, tzinfo=BERLIN),
+                 id="cutoff_follows_et_in_the_dst_mismatch_week"),
+])
+def test_late_fire_cutoff(sunday, last_allowed, first_refused):
+    """Merged (v268) from test_a_late_fire_is_allowed_only_before_the_target_sessions_rth_open
+    and test_the_late_fire_cutoff_follows_et_in_the_dst_mismatch_week."""
+    assert osn.fire_allowed(last_allowed, sunday)
+    assert not osn.fire_allowed(first_refused, sunday)
 
 
 def test_the_wrapup_is_due_fifteen_minutes_after_the_official_close():
