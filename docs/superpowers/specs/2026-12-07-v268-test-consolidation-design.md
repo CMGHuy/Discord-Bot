@@ -554,7 +554,8 @@ This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40
 | V268-40 | analysis-cache | CONTRACT | 0 | 51 → 51 | 0 | 0 (no candidates) | - |
 | V268-40 | live-api | PARAM | 0 | 54 → 54 | 0 | 0 (no candidates) | - |
 | V268-40 | live-api | CONTRACT | 0 | 54 → 54 | 0 | 0 (no candidates) | - |
-| V268-40 | rollback | PARAM | 0 | 159 → 159 | 0 | 0 (4 candidates left unmerged: suite not gateable, see notes) | - |
+| V268-40 | rollback | PARAM | 1 | 159 → 156 | 2 groups / 3 functions | 2 (param: distinct promises sharing one shape) | 8058d2c94 |
+| V268-40 | rollback | CONTRACT | 0 | 156 → 156 | 0 | 0 (no candidates) | - |
 | V268-39b | scout | DUP | 0 | 508 → 508 | 0 | 5 (dup: different scenario or input than the survivor) | 802e65678 |
 | V268-39b | scout | SUBSUMED | 0 | 508 → 508 | 0 | 1 (subsumed: different input or scenario) | 802e65678 |
 | V268-39b | edge | DUP | 0 | 320 → 320 | 0 | 1 (dup: different guard than the survivor) | 802e65678 |
@@ -657,4 +658,4 @@ V268-39b mutate verdicts: 0 PASS, 0 FAIL, 0 UNPROVABLE (none run: all 9 candidat
 
 V268-40 invariant-like keeps: none. dev-setup (`tests/hooks/`, `tests/dev/`): 0 PARAM candidates.
 
-V268-40 notes: rollback was NOT consolidated. `tests/rollback/test_rollback_plan_floor.py::test_every_boundary_is_an_ancestor_of_head_in_this_repo` and `::test_cli_floor_on_head_is_above_floor` fail on unedited tests in this worktree (the boundary sha 66e67c00 is an ancestor of neither this branch nor main), so the suite never produced a `.tests.json`/`.skips.json` baseline and cannot be gated; its 4 PARAM candidates are left for a run where those two tests pass. The infra gate first failed on one arc in `swingbot/core/db/repositories/feed_posts.py` from a flaky baseline; re-collected on unedited tests, then GATE PASS. refresher, analysis-cache and live-api had no PARAM or CONTRACT candidate (live-api's 3 SUBSUMED belong to V268-40b).
+V268-40 notes: the rollback batch ran after the others: the suite could not be baselined while `INCOMPATIBLE_BOUNDARIES` listed pre-history-rewrite hashes; 3d3ed2963 re-pointed them, and the batch was collected, merged and gated (GATE PASS) on that commit. The infra gate first failed on one arc in `swingbot/core/db/repositories/feed_posts.py` from a flaky baseline; re-collected on unedited tests, then GATE PASS. refresher, analysis-cache and live-api had no PARAM or CONTRACT candidate (live-api's 3 SUBSUMED belong to V268-40b).
