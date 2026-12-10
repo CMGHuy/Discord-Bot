@@ -175,7 +175,7 @@ const NO_DAYS: readonly DailyRDay[] = [];
         @if (store.equityCurveError(); as error) {
           <sb-panel-error [message]="error" (retry)="store.reload('equityCurve')" />
         } @else if (store.equityCurve() === null) {
-          <sb-async shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" emptyReason="measured-zero" />
+          <sb-async class="pending" shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" emptyReason="measured-zero" />
         } @else if (!points().length) {
           <sb-empty-state [title]="emptyScopeText" reason="measured-zero" />
         } @else {
@@ -248,7 +248,7 @@ const NO_DAYS: readonly DailyRDay[] = [];
         @if (store.rHistogramError(); as error) {
           <sb-panel-error [message]="error" (retry)="store.reload('rHistogram')" />
         } @else if (store.rHistogram() === null) {
-          <sb-async shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" emptyReason="measured-zero" />
+          <sb-async class="pending" shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" emptyReason="measured-zero" />
         } @else if (rDist(); as dist) {
           <p class="chart-caption" [class.thin]="dist.smallN">
             <span class="num">{{ dist.caption }}</span>
@@ -303,7 +303,7 @@ const NO_DAYS: readonly DailyRDay[] = [];
             <sb-empty-state [title]="emptyScopeText" reason="measured-zero" />
           }
         } @else {
-          <sb-async shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" emptyReason="measured-zero" />
+          <sb-async class="pending" shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" emptyReason="measured-zero" />
         }
         <sb-daily-r-day-panel [day]="openDay()" (closed)="closeDayPanel()" />
       </sb-panel>
