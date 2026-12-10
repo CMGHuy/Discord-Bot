@@ -73,7 +73,8 @@ def _script():
 def test_fixture_files_match_the_manifest():
     manifest = _manifest()
     assert config.MARKET_REGIME_TICKER in manifest["tickers"]
-    assert "backtest_cache" not in manifest["source"]
+    assert set(manifest["sources"]) == set(manifest["tickers"])
+    assert all("backtest_cache" not in label for label in manifest["sources"].values())
     assert sorted(manifest["sources"]) == sorted(manifest["tickers"])
     for ticker in manifest["tickers"]:
         data = (FIXTURE_DIR / f"{ticker}.csv").read_bytes()
@@ -147,3 +148,35 @@ def test_staged_span_covers_the_copied_frames(tmp_path):
     (tmp_path / "AAA.csv").write_bytes(b"Date,Close\n2026-01-02,1\n2026-01-05,2\n")
     (tmp_path / "BBB.csv").write_bytes(b"Date,Close\n2026-01-01,1\n2026-01-03,2\n")
     assert _script().staged_span(tmp_path, ["AAA", "BBB"]) == ("2026-01-01", "2026-01-05")
+
+
+def test_copy_frames_accepts_the_vm_daily_suffix(tmp_path):
+    src, out = tmp_path / "src", tmp_path / "out"
+    src.mkdir()
+    (src / "AAA_daily.csv").write_bytes(b"Date,Close\n2026-01-01,1\n2026-01-02,2\n")
+    digests = _script().copy_frames(src, out, ["AAA"], rows=1)
+    assert (out / "AAA.csv").read_bytes() == b"Date,Close\n2026-01-02,2\n"
+    assert list(digests) == ["AAA"]
+
+
+def test_copy_frames_prefers_the_plain_name_over_the_suffix(tmp_path):
+    src, out = tmp_path / "src", tmp_path / "out"
+    src.mkdir()
+    (src / "AAA.csv").write_bytes(b"Date,Close\n2026-01-01,1\n")
+    (src / "AAA_daily.csv").write_bytes(b"Date,Close\n2026-01-01,9\n")
+    _script().copy_frames(src, out, ["AAA"], rows=5)
+    assert (out / "AAA.csv").read_bytes() == b"Date,Close\n2026-01-01,1\n"
+
+
+def test_yfinance_download_passes_auto_adjust_true(monkeypatch):
+    import sys
+    import types
+    seen = {}
+
+    def fake_download(ticker, **kwargs):
+        seen.update(kwargs)
+        return pd.DataFrame()
+
+    monkeypatch.setitem(sys.modules, "yfinance", types.SimpleNamespace(download=fake_download))
+    _script()._yf_download("SPY", start="2026-01-01", end="2026-01-02")
+    assert seen["auto_adjust"] is True

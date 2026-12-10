@@ -5,13 +5,15 @@
         [--out tests/fixtures/v262_recorded_scan]
 
 `--source` is a copy of production's market_data/daily_alpaca/ (the live
-crawl's cache with DAILY_DELTA_FETCH=true), one <TICKER>.csv per name.
+crawl's cache with DAILY_DELTA_FETCH=true), one file per name, named
+<TICKER>.csv or the VM's <TICKER>_daily.csv.
 data/backtest_cache/ is refused: the backtest cache is a different adjustment
 basis and never the scan's input (docs/claude/known-traps.md, Two OHLCV
 caches). Each copied file keeps its header and its last --rows data lines.
 Tickers the VM's daily_alpaca/ does not carry (the regime ticker and the sector
 ETFs) are named in --yfinance and fetched over the span the copied frames
-cover, written in the same column shape. golden_hashes.json is computed with
+cover, written in the same column shape (auto_adjust=True, matching the live
+scan's yfinance frames; accepted for SPY, XOM, XLK and XLF). golden_hashes.json is computed with
 the market_context.attach of the checkout this runs in -- record before V262-21.
 """
 from __future__ import annotations
@@ -36,14 +38,20 @@ def refuse_backtest_cache(source: Path) -> None:
                          "market_data/ cache (known-traps.md, Two OHLCV caches)")
 
 
+def _source_file(source: Path, ticker: str) -> Path:
+    """<TICKER>.csv, else the VM's <TICKER>_daily.csv."""
+    for name in (f"{ticker}.csv", f"{ticker}_daily.csv"):
+        if (source / name).is_file():
+            return source / name
+    raise SystemExit(f"missing {source / (ticker + '.csv')} (or {ticker}_daily.csv)")
+
+
 def copy_frames(source: Path, out: Path, tickers: list[str], rows: int) -> dict[str, str]:
     """Header plus the last `rows` lines of each <TICKER>.csv; sha256 per written file."""
     out.mkdir(parents=True, exist_ok=True)
     digests: dict[str, str] = {}
     for ticker in tickers:
-        src = Path(source) / f"{ticker}.csv"
-        if not src.is_file():
-            raise SystemExit(f"missing {src}")
+        src = _source_file(Path(source), ticker)
         lines = src.read_bytes().splitlines(keepends=True)
         data = b"".join(lines[:1] + lines[1:][-rows:])
         (out / f"{ticker}.csv").write_bytes(data)
@@ -64,7 +72,7 @@ def staged_span(directory: Path, tickers: list[str]) -> tuple[str, str]:
 
 def _yf_download(ticker: str, **kwargs):
     import yfinance
-    return yfinance.download(ticker, progress=False, **kwargs)
+    return yfinance.download(ticker, progress=False, auto_adjust=True, **kwargs)
 
 
 def fetch_yfinance(out: Path, tickers: list[str], start: str, end: str,
