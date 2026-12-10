@@ -556,6 +556,20 @@ This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40
 | V268-40 | live-api | CONTRACT | 0 | 54 → 54 | 0 | 0 (no candidates) | - |
 | V268-40 | rollback | PARAM | 1 | 159 → 156 | 2 groups / 3 functions | 2 (param: distinct promises sharing one shape) | 8058d2c94 |
 | V268-40 | rollback | CONTRACT | 0 | 156 → 156 | 0 | 0 (no candidates) | - |
+| V268-40b | config | DUP | 0 | 83 → 83 | 0 | 0 (no candidates) | - |
+| V268-40b | config | SUBSUMED | 0 | 83 → 83 | 0 | 0 (no candidates) | - |
+| V268-40b | infra | DUP | 1 | 407 → 407 | 0 | 4 (dup: different guard or input than the survivor) | 5b70ff323 |
+| V268-40b | infra | SUBSUMED | 1 | 407 → 407 | 0 | 4 (subsumed: different entry point or input; survivor asserts less) | 5b70ff323 |
+| V268-40b | infra | fixtures | 1 | unchanged | 1 group moved | 0 not moved | e6f924502 |
+| V268-40b | rollback | DUP | 1 | 156 → 156 | 0 | 1 (dup: different guard than the survivor) | 18909f880 |
+| V268-40b | rollback | SUBSUMED | 0 | 156 → 156 | 0 | 0 (no candidates) | - |
+| V268-40b | refresher | DUP | 0 | 118 → 118 | 0 | 0 (no candidates) | - |
+| V268-40b | refresher | SUBSUMED | 0 | 118 → 118 | 0 | 0 (no candidates) | - |
+| V268-40b | analysis-cache | DUP | 0 | 51 → 51 | 0 | 0 (no candidates) | - |
+| V268-40b | analysis-cache | SUBSUMED | 0 | 51 → 51 | 0 | 0 (no candidates) | - |
+| V268-40b | live-api | DUP | 0 | 54 → 54 | 0 | 0 (no candidates) | - |
+| V268-40b | live-api | SUBSUMED | 1 | 54 → 54 | 0 | 3 (subsumed: survivor asserts a weaker form or different input) | b83de8fef |
+| V268-40b | rollback, refresher, analysis-cache, live-api | fixtures | 0 | unchanged | 0 groups moved | 0 (no candidates) | - |
 | V268-39b | scout | DUP | 0 | 508 → 508 | 0 | 5 (dup: different scenario or input than the survivor) | 802e65678 |
 | V268-39b | scout | SUBSUMED | 0 | 508 → 508 | 0 | 1 (subsumed: different input or scenario) | 802e65678 |
 | V268-39b | edge | DUP | 0 | 320 → 320 | 0 | 1 (dup: different guard than the survivor) | 802e65678 |
@@ -659,3 +673,6 @@ V268-39b mutate verdicts: 0 PASS, 0 FAIL, 0 UNPROVABLE (none run: all 9 candidat
 V268-40 invariant-like keeps: none. dev-setup (`tests/hooks/`, `tests/dev/`): 0 PARAM candidates.
 
 V268-40 notes: the rollback batch ran after the others: the suite could not be baselined while `INCOMPATIBLE_BOUNDARIES` listed pre-history-rewrite hashes; 3d3ed2963 re-pointed them, and the batch was collected, merged and gated (GATE PASS) on that commit. The infra gate first failed on one arc in `swingbot/core/db/repositories/feed_posts.py` from a flaky baseline; re-collected on unedited tests, then GATE PASS. refresher, analysis-cache and live-api had no PARAM or CONTRACT candidate (live-api's 3 SUBSUMED belong to V268-40b).
+
+
+V268-40b mutate verdicts: 0 PASS, 0 FAIL, 0 UNPROVABLE (none run: all 12 candidates were refused on the pair-reading rules). V268-40b invariant-like keeps: none. fixture_scan found one group (`_lines`, 3 files in tests/infra), moved to tests/infra/conftest.py as the `event_lines` factory; none not moved. Only the infra fixture batch edited tests and was gated (GATE PASS); the keep-only batches edited no test. The replica top-up before the infra gate ended MISMATCH (incremental, 195 rows added); the gate and suite run on their own test databases and passed.
