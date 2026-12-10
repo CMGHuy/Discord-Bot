@@ -521,8 +521,17 @@ This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40
 | V268-38b | history-store | fixtures | 0 | unchanged | 0 | 0 (no candidates) | - |
 | V268-36 | discord | PARAM | 1 | 1033 → 1021 | 10 groups / 21 functions | 8 ids (param: class setup differs, 4; identical bodies a V268-36b DUP, 2; 7 argnames, 2) | 7b2a19df0 |
 | V268-36 | discord | CONTRACT | 0 | 1021 → 1021 | 0 | 0 (no candidates) | - |
+| V268-36b | discord | DUP | 1 | 1021 → 1020 | 1 | 2 ids (source tripwires scanning different targets) | f7e70a6aa |
+| V268-36b | discord | SUBSUMED | 1 | 1020 → 1020 | 0 | 4 ids (different input or different outcome than survivor) | f7e70a6aa |
+| V268-36b | discord | fixtures | 1 | unchanged | 2 groups moved | 1 not moved | a6718d926 |
 
 V268-36 invariant-like keeps: none
+
+V268-36b mutate verdicts: 1 PASS, 0 FAIL, 0 UNPROVABLE (the feed_guards/gap_reclaim identical-body pair: same module, same dict, same assertion; the gap_reclaim copy was deleted; 6 other candidates refused on the pair-reading rules, no mutate run)
+
+V268-36b moved: _run (5 files in tests/commands) -> run_coro factory fixture; _interaction/_fake_interaction (test_views, test_views_following, test_views_persistent) -> make_interaction factory fixture, both in tests/commands/conftest.py
+
+V268-36b not moved: _ev/_event (test_feed_guards, test_instructions, test_instructions_limit_cancels) — test_feed_guards calls _ev at import time (FEED = rendered_feed()), leaving 2 movable copies
 
 V268-38b mutate verdicts: 4 PASS, 0 FAIL, 0 UNPROVABLE (the 10 kept pairs were refused on the pair-reading rules, no mutate run)
 
