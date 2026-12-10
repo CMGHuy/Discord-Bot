@@ -105,13 +105,22 @@ export const OPEN_PROBES = Object.freeze({
     Object.freeze({ route: '/calendar', required: false, open: ['.grid .cell button.value', 'ul.agenda button.agenda-hit'] }),
     Object.freeze({ route: '/insights/research', required: true,
       open: ['sb-panel:has(sb-toolbar) sb-data-table li.compact-row button.compact-hit', 'sb-panel:has(sb-toolbar) sb-data-table tbody tr'] }),
+    // v257: the heatmap's latest day, on fixtures; judged by heatVerdict and dayVerdict as well.
+    Object.freeze({ route: '/insights/analytics', required: true, analytics: true, day: true, open: ['.daily-panel button.day[tabindex="0"]'] }),
   ]),
   dialog: Object.freeze([
     Object.freeze({ route: '/ui', required: true, open: ['button[data-demo="killswitch"]'] }),
   ]),
   // `pill`: an open plan's chart is the one with the live pill (V255-13b).
-  fullscreen: Object.freeze([['/trades/:id?tab=chart', false], ['/plans/:plan', true], ['/watchlist/:symbol', false]]
-    .map(([route, pill]) => Object.freeze({ route, required: true, pill, open: ['sb-chart-toolbar button.fullscreen'] }))),
+  fullscreen: Object.freeze([
+    ...[['/trades/:id?tab=chart', false], ['/plans/:plan', true], ['/watchlist/:symbol', false]]
+      .map(([route, pill]) => Object.freeze({ route, required: true, pill, open: ['sb-chart-toolbar button.fullscreen'] })),
+    // v257: two sb-time-series, no Layers menu; the selector matches on the page and inside the dialog.
+    Object.freeze({
+      route: '/insights/analytics', required: true, pill: false, open: ['.equity-bar sb-chart-toolbar button.fullscreen'],
+      chart: '.equity-panel sb-time-series', charts: 2, layers: false, analytics: true,
+    }),
+  ]),
 });
 
 /** Injected around the dock check only: v254 phone toasts start just below the top bar, over the
@@ -136,6 +145,8 @@ export const TARGET_SELECTORS = Object.freeze([
   Object.freeze({ name: 'divider', selector: 'sb-split-divider', always: true }),
   Object.freeze({ name: 'chart-button', selector: 'sb-chart-toolbar button', always: false }),
   Object.freeze({ name: 'fullscreen-close', selector: 'sb-chart-fullscreen .close', always: true }),
+  Object.freeze({ name: 'day', selector: '.daily-panel button.day', always: false }),
+  Object.freeze({ name: 'show-trades', selector: 'sb-daily-r-day-panel a.show', always: false }),
 ]);
 
 const FLAGS = {
@@ -408,27 +419,36 @@ const EDGE = DOCK_EDGE_SLACK_PX;
 const isPhoneWidth = (f) => f.width < RAIL_MIN_WIDTH;
 const within = (a, b) => a.left >= b.left - EDGE && a.right <= b.right + EDGE && a.top >= b.top - EDGE && a.bottom <= b.bottom + EDGE;
 /** Every broken rule of a `[reason, selector, fails]` table. */
-const brokenRules = (rules, facts) => rules.filter(([, , fails]) => fails(facts)).map(([reason, selector]) => ({ reason, selector }));
+const brokenRules = (rules, facts) => rules.filter(([, , fails]) => fails(facts))
+  .map(([reason, selector]) => ({ reason, selector: typeof selector === 'function' ? selector(facts) : selector }));
 
 const FULLSCREEN = OPEN_SELECTORS.fullscreen;
 const LAYERS = 'sb-chart-toolbar [role=menu]';
 const covers = (r, v) => r.left <= EDGE && r.top <= EDGE && r.right >= v.width - EDGE && r.bottom >= v.height - EDGE;
+const chartOf = (f) => f.chartSelector ?? 'sb-trade-chart';
+const chartInDialog = (f) => `${FULLSCREEN} ${chartOf(f)}`;
+const insideSides = (a, b) => a.left >= b.left - EDGE && a.right <= b.right + EDGE;
+/** A pair scrolls in a short sheet by design: only its sides are judged. */
+const chartFits = (f) => (f.charts > 1 ? insideSides : within)(f.chart, f.dialog);
+const needsLayers = (f) => isPhoneWidth(f) && f.layers !== false;
 const FULLSCREEN_RULES = Object.freeze([
   ['not-full-screen', FULLSCREEN, (f) => !covers(f.dialog, f.viewport)],
   ['dialog-sideways-scroll', FULLSCREEN, (f) => f.innerOverflowPx > 0],
-  ['no-chart', `${FULLSCREEN} sb-trade-chart`, (f) => !f.chart],
-  ['chart-past-edge', `${FULLSCREEN} sb-trade-chart`, (f) => Boolean(f.chart) && !within(f.chart, f.dialog)],
-  ['layers-not-opened', LAYERS, (f) => isPhoneWidth(f) && (f.menus.length === 0 || f.menus.includes(null))],
+  ['no-chart', chartInDialog, (f) => !f.chart],
+  ['chart-missing', chartInDialog, (f) => Boolean(f.chart) && f.charts > 1 && f.chartCount < f.charts],
+  ['chart-past-edge', chartInDialog, (f) => Boolean(f.chart) && !chartFits(f)],
+  ['layers-not-opened', LAYERS, (f) => needsLayers(f) && (f.menus.length === 0 || f.menus.includes(null))],
   ['layers-off-screen', LAYERS, (f) => f.menus.some((m) => m && outsideViewport(m, f.viewport))],
   ['back-left-it-open', FULLSCREEN, (f) => !f.back.closed],
   ['back-left-the-page', 'document', (f) => !f.back.sameUrl],
-  ['back-rebuilt-the-page-chart', 'sb-trade-chart', (f) => !f.back.kept],
+  ['back-rebuilt-the-page-chart', chartOf, (f) => !f.back.kept],
   ['back-moved-the-page', 'document', (f) => Math.abs(f.back.scrolled) > 1],
 ]);
 
 /** Verdict on the opened chart fullscreen (spec v255 §4, Handoff 12): openVerdict's facts plus
  *  `{ viewport, dialog, chart, innerOverflowPx, menus, back }`. `menus` are the Layers menus opened
- *  on a phone (page, then fullscreen; null = it did not open); `back` is the page after browser Back. */
+ *  on a phone (page, then fullscreen; null = it did not open); `back` is the page after browser Back.
+ *  `chartSelector`, `charts` and `layers` are the probe's (v257); `chartCount` is how many charts the dialog shows. */
 export function fullscreenVerdict(facts) {
   const common = openVerdict(facts);
   return facts.opened ? [...common, ...brokenRules(FULLSCREEN_RULES, facts)] : common;
@@ -464,6 +484,65 @@ const PILL_RULES = Object.freeze([
  *  stays left of the axis numbers and the plan reads in the strip; from 640px it sits on the axis. */
 export function pillVerdict(facts) {
   return facts.pill ? brokenRules(PILL_RULES, facts) : [{ reason: 'pill-missing', selector: PILL }];
+}
+
+const DAY_BUTTON = '.daily-panel button.day';
+const HEAT_SCROLL = '.daily-panel .scroll';
+/** 44px on every touch or narrow screen, 28px with a mouse (spec v255 §2.3). */
+const minCell = (f) => (f.width <= TOUCH_MAX_WIDTH ? MIN_TAP_PX : 28) - TARGET_SLACK_PX;
+const gridPast = (f) => (isPhoneWidth(f) ? f.grid.right : f.scroll?.right ?? 0) > f.panel.right + EDGE;
+const scrollsOwn = (f) => Boolean(f.scroll) && /^(auto|scroll)$/.test(f.scroll.overflowX);
+const atLatest = (f) => f.scroll.left + f.scroll.client >= f.scroll.width - 1;
+const HEAT_RULES = Object.freeze([
+  ['day-cell-small', DAY_BUTTON, (f) => f.cells.some((c) => Math.min(c.width, c.height) < minCell(f))],
+  ['wrong-orientation', '.daily-panel .weeks', (f) => f.phone !== isPhoneWidth(f)],
+  ['wrong-week-order', '.daily-panel .weeks', (f) => f.newestFirst !== isPhoneWidth(f)],
+  ['not-five-across', '.daily-panel .weeks', (f) => isPhoneWidth(f) && f.perRow !== 5],
+  ['not-one-tab-stop', DAY_BUTTON, (f) => f.stops !== 1],
+  ['sideways-scroll', 'document', (f) => f.overflowPx > 0],
+  ['grid-past-panel', '.daily-panel', gridPast],
+  ['phone-scrolls-sideways', HEAT_SCROLL, (f) => isPhoneWidth(f) && Boolean(f.scroll) && f.scroll.width > f.scroll.client + 1],
+  ['no-own-scroller', HEAT_SCROLL, (f) => !isPhoneWidth(f) && !scrollsOwn(f)],
+  ['not-at-latest-week', HEAT_SCROLL, (f) => !isPhoneWidth(f) && scrollsOwn(f) && !atLatest(f)],
+]);
+
+/** Verdict on the closed heatmap (spec v255 §2.3): `{ width, days, phone, cells, stops, newestFirst,
+ *  perRow, grid, panel, scroll, overflowPx }`. `scroll` is null when the grid has no scroller. */
+export const heatVerdict = (facts) =>
+  (facts.days > 0 ? brokenRules(HEAT_RULES, facts) : [{ reason: 'heat-missing', selector: DAY_BUTTON }]);
+
+const DAY_PANEL = 'sb-daily-r-day-panel';
+const nextDate = (date) => new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+const isDayWindow = (w, date) => w?.status === 'closed' && w.closed_from === `${date}T00:00:00+00:00`
+  && w.closed_to === `${nextDate(date)}T00:00:00+00:00`;
+const DAY_RULES = Object.freeze([
+  ['wrong-trades', `${DAY_PANEL} ul.trades`, (f) => f.rows !== f.expected],
+  ['no-scope-sentence', `${DAY_PANEL} .note`, (f) => !f.sentence],
+  ['day-sideways-scroll', DAY_PANEL, (f) => f.innerOverflowPx > 0],
+  ['day-text-past-edge', DAY_PANEL, (f) => f.past > 0],
+  ['day-off-screen', DAY_PANEL, (f) => outsideViewport(f.dialog, f.viewport)],
+  ['link-out-of-view', `${DAY_PANEL} a.show`, (f) => !f.linkInView],
+  ['wrong-window', `${DAY_PANEL} a.show`, (f) => !isDayWindow(f.link, f.date)],
+  ['wrong-landing', 'document', (f) => f.landed.path !== '/trades'],
+  ['list-not-narrowed', 'document', (f) => !isDayWindow(f.landed.requested, f.date)],
+  ['window-not-named', '.close-window', (f) => !f.landed.note],
+  ['back-not-to-overview', 'document', (f) => !f.back.sameUrl || f.back.days === 0],
+  ['back-reopened-the-day', DAY_PANEL, (f) => f.back.open],
+]);
+
+function closeFindings(facts) {
+  return Object.entries(facts.closes).flatMap(([by, after]) => {
+    const name = by.replace(/ /g, '-');
+    if (!after.closed) return [{ reason: `${name}-left-it-open`, selector: DAY_PANEL }];
+    return after.focused === facts.date ? [] : [{ reason: `${name}-lost-the-focus`, selector: DAY_BUTTON }];
+  });
+}
+
+/** Verdict on the day panel (spec v255 §2.3): its content and geometry while open, both ways out
+ *  (`closes`, by name), where its link lands (`landed`) and what Back returns to (`back`). */
+export function dayVerdict(facts) {
+  if (!facts.dialog) return [{ reason: 'day-not-opened', selector: DAY_PANEL }];
+  return [...brokenRules(DAY_RULES, facts), ...closeFindings(facts)];
 }
 
 const DAY_S = 86_400;
