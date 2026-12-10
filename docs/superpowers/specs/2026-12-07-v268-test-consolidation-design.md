@@ -535,8 +535,13 @@ This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40
 | V268-20 | backtesting (4 suites) | fixtures | 2 | unchanged | 2 groups moved | 4 not moved | 8834d5e24..aefc832fc |
 | V268-33 | analytics | PARAM | 1 | 478 → 476 | 1 group / 3 functions | 0 | e28c40a3e |
 | V268-33 | analytics | CONTRACT | 0 | unchanged | 0 | 0 (no candidates) | - |
+| V268-34 | analytics | DUP | 0 | 476 → 476 | 0 | 1 (dup: different scenario, holiday-spanning window vs unknown expiry) | 4f5069877 |
+| V268-34 | analytics | SUBSUMED | 0 | 476 → 476 | 0 | 1 (subsumed: different input, open status vs cohort origin) | 4f5069877 |
+| V268-34 | analytics | fixtures | 0 | unchanged | 0 groups moved | 0 (no candidates) | - |
 
 V268-33 invariant-like keeps: none
+
+V268-34 mutate verdicts: 2 PASS, 0 FAIL, 0 UNPROVABLE (both pairs kept regardless: the tool matched footprint, but the inputs and cases differ, so the survivor does not cover the same route). V268-34 notes: replicate_prod_db ended MISMATCH (replica holds extra test-leftover rows); analytics tests proceeded as the gate and mutate runs passed.
 
 V268-19 mutate verdicts: 4 PASS, 0 FAIL, 0 UNPROVABLE (arms DUP pairs only; all 4 PASS counted only config.py mutants, so every pair was kept on reading: different case or input).
 
