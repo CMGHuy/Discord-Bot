@@ -51,12 +51,14 @@ def _in_session(ticker: str, session: str, now: datetime) -> bool:
 
 
 def _issue_at_post(item, price: RebuildPrice, now: datetime) -> None:
-    """v262: an unconfirmed plan carrying a stale in-session quote time takes
-    the post-time decision's clock as its `issued_at` (a confirmed rebuild
-    re-attaches, which already stamps post time). The refetched quote can be
-    newer than the analysis-time stamp, so the label's age (`quote_at` to
-    `issued_at`) is measured at post and stays reproducible from stamped
-    fields. Only an existing stamp is moved."""
+    """v262: a kept unconfirmed price that carries a `quote_at` (an in-session
+    quote older than REBUILD_PRICE_MAX_AGE_S at the decision; `with_quote_time`
+    stamps none in a closed session) moves the plan's `issued_at` to the
+    post-time decision's clock (a confirmed rebuild re-attaches, which already
+    stamps post time). The refetched quote can be newer than the analysis-time
+    stamp, so the label's age (`quote_at` to `issued_at`) is measured at post
+    and stays reproducible from stamped fields; the label itself still applies
+    the session limit. Only an existing stamp is moved."""
     if price.confirmed or price.quote_at is None:
         return
     plan = item.plan_v2 if getattr(item, "plan_v2", None) is not None else getattr(item, "plan", None)
