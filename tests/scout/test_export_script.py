@@ -148,14 +148,19 @@ def test_rejections_reduce_to_date_reason_count(source, tmp_path):
     assert "bot.log.1 starts 2026-03-04 15:01:02" in done.stderr
 
 
-def test_an_unknown_mode_exits_two(source, tmp_path):
+@pytest.mark.parametrize("usage_part", [
+    pytest.param("rows|rejections", id="exits_two"),
+    pytest.param("rows|rejections|reconcile <since YYYY-MM-DD>", id="usage_line_names_the_reconcile_mode"),
+])
+def test_an_unknown_mode_exits_two_with_usage(source, tmp_path, usage_part):
+    """Merged (v268) from test_an_unknown_mode_exits_two and test_the_usage_line_names_the_reconcile_mode."""
     env = dict(os.environ, SWING_BOT_DIR=tmp_path.as_posix())
     if not _seen_by_bash(env, "SWING_BOT_DIR"):
         pytest.skip("this bash cannot see the Windows temp dir (WSL bash)")
     done = subprocess.run([_bash(), "-s", "--", "nope"], input=source, env=env,
                           text=True, capture_output=True, timeout=30)
     assert done.returncode == 2
-    assert "rows|rejections" in done.stderr
+    assert usage_part in done.stderr
 
 
 def test_rejections_fail_when_no_log_files_exist(source, tmp_path):
@@ -446,13 +451,3 @@ def test_reconcile_fails_when_psql_fails_and_prints_no_deploys(source, tmp_path)
     done = _run_reconcile(source, tmp_path, "2026-09-15", stub=stub)
     assert done.returncode != 0
     assert b'"kind":"deploy"' not in done.stdout
-
-
-def test_the_usage_line_names_the_reconcile_mode(source, tmp_path):
-    env = dict(os.environ, SWING_BOT_DIR=tmp_path.as_posix())
-    if not _seen_by_bash(env, "SWING_BOT_DIR"):
-        pytest.skip("this bash cannot see the Windows temp dir (WSL bash)")
-    done = subprocess.run([_bash(), "-s", "--", "nope"], input=source, env=env,
-                          text=True, capture_output=True, timeout=30)
-    assert done.returncode == 2
-    assert "rows|rejections|reconcile <since YYYY-MM-DD>" in done.stderr

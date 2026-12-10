@@ -86,24 +86,22 @@ def test_an_unknown_edge_is_dropped():
     assert "edge" in drops[0].reason
 
 
-def test_a_thin_cell_is_dropped():
-    _, drops = _screen([_row(evidence="cell weekday=Fri; N 12; weeks 5; Δ net ExpR 0.2 [0.05, 0.35]; q 0.04")])
-    assert "thin" in drops[0].reason
-
-
-def test_a_cell_missing_from_the_autopsy_is_an_invented_figure():
-    _, drops = _screen([_row(evidence="cell weekday=Mon; N 50; weeks 15; Δ net ExpR 0.3 [0.1, 0.5]; q 0.01")])
-    assert "not in the autopsy" in drops[0].reason
-
-
-def test_a_row_citing_no_cell_and_no_playbook_screen_is_dropped():
-    _, drops = _screen([_row(evidence="the book looks weak on Mondays")])
-    assert "no autopsy cell" in drops[0].reason
-
-
-def test_a_quoted_n_that_differs_from_the_cell_is_an_invented_figure():
-    _, drops = _screen([_row(evidence="cell regime=risk_on; N 400; weeks 12; Δ net ExpR 0.2 [0.05, 0.35]; q 0.04")])
-    assert "quoted N 400" in drops[0].reason
+@pytest.mark.parametrize(("evidence", "reason_part"), [
+    pytest.param("cell weekday=Fri; N 12; weeks 5; Δ net ExpR 0.2 [0.05, 0.35]; q 0.04", "thin",
+                 id="thin_cell"),
+    pytest.param("cell weekday=Mon; N 50; weeks 15; Δ net ExpR 0.3 [0.1, 0.5]; q 0.01", "not in the autopsy",
+                 id="cell_missing_from_the_autopsy"),
+    pytest.param("the book looks weak on Mondays", "no autopsy cell",
+                 id="row_citing_no_cell_and_no_playbook_screen"),
+    pytest.param("cell regime=risk_on; N 400; weeks 12; Δ net ExpR 0.2 [0.05, 0.35]; q 0.04", "quoted N 400",
+                 id="quoted_n_that_differs_from_the_cell"),
+])
+def test_unsupported_evidence_row_is_dropped(evidence, reason_part):
+    """Merged (v268) from test_a_thin_cell_is_dropped, test_a_cell_missing_from_the_autopsy_is_an_invented_figure,
+    test_a_row_citing_no_cell_and_no_playbook_screen_is_dropped and
+    test_a_quoted_n_that_differs_from_the_cell_is_an_invented_figure."""
+    _, drops = _screen([_row(evidence=evidence)])
+    assert reason_part in drops[0].reason
 
 
 def test_autopsy_evidence_not_marked_exploratory_is_dropped():

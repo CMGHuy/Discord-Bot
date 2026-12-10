@@ -99,16 +99,16 @@ def test_a_closed_trade_row_parses_prices_and_journal_metrics(tmp_path):
     assert row.bars == {}
 
 
-def test_the_last_leg_reason_wins_and_is_lower_cased(tmp_path):
-    record = dict(TRADE, close_reason="closed", last_leg_reason="TP1_runner_TP2")
+@pytest.mark.parametrize(("close_reason", "last_leg_reason", "expected"), [
+    pytest.param("closed", "TP1_runner_TP2", "tp1_runner_tp2", id="last_leg_reason_wins_and_is_lower_cased"),
+    pytest.param("", "", "", id="missing_close_reason_is_an_empty_string"),
+])
+def test_close_reason(tmp_path, close_reason, last_leg_reason, expected):
+    """Merged (v268) from test_the_last_leg_reason_wins_and_is_lower_cased and
+    test_a_missing_close_reason_is_an_empty_string."""
+    record = dict(TRADE, close_reason=close_reason, last_leg_reason=last_leg_reason)
     [row] = rows.load_rows(_write_csv(tmp_path, [record]))
-    assert row.close_reason == "tp1_runner_tp2"
-
-
-def test_a_missing_close_reason_is_an_empty_string(tmp_path):
-    record = dict(TRADE, close_reason="", last_leg_reason="")
-    [row] = rows.load_rows(_write_csv(tmp_path, [record]))
-    assert row.close_reason == ""
+    assert row.close_reason == expected
 
 
 def test_export_columns_end_with_the_issued_then_the_excursion_column():
@@ -179,16 +179,17 @@ def test_postgres_and_date_only_timestamps_parse():
     assert rows._eastern_date("") is None
 
 
-def test_modelled_net_r_subtracts_slippage_and_commission():
-    row = BookRow(direction="bullish", entry=100.0, stop=95.0, exit_price=110.0, gross_r=2.0)
+@pytest.mark.parametrize(("direction", "entry", "stop", "exit_price", "expected"), [
     # slippage 0.05 + 0.055 = 0.105 over risk 5 = 0.021 R; commission 2 x 1 / 100 = 0.02 R
-    assert rows.modelled_net_r(row) == pytest.approx(2.0 - 0.021 - 0.02)
-
-
-def test_modelled_net_r_of_a_short():
-    row = BookRow(direction="bearish", entry=50.0, stop=52.0, exit_price=46.0, gross_r=2.0)
+    pytest.param("bullish", 100.0, 95.0, 110.0, 2.0 - 0.021 - 0.02, id="subtracts_slippage_and_commission"),
     # slippage 0.025 + 0.023 = 0.048 over risk 2 = 0.024 R
-    assert rows.modelled_net_r(row) == pytest.approx(2.0 - 0.024 - 0.02)
+    pytest.param("bearish", 50.0, 52.0, 46.0, 2.0 - 0.024 - 0.02, id="of_a_short"),
+])
+def test_modelled_net_r(direction, entry, stop, exit_price, expected):
+    """Merged (v268) from test_modelled_net_r_subtracts_slippage_and_commission and
+    test_modelled_net_r_of_a_short."""
+    row = BookRow(direction=direction, entry=entry, stop=stop, exit_price=exit_price, gross_r=2.0)
+    assert rows.modelled_net_r(row) == pytest.approx(expected)
 
 
 def test_modelled_net_r_without_an_exit_price_charges_the_entry_twice():
