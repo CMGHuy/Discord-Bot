@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import contextvars
 import threading
 import time
@@ -222,3 +223,38 @@ def test_shutdown_forgets_the_loop_and_zeroes_stats():
     assert not thread.is_alive()
     assert md_loop.generation() == 0
     assert md_loop.stats()["errors"] == 0
+
+
+def _shutdown_before_handoff(monkeypatch):
+    """Run a shutdown() from another thread right before the hand-off --
+    the gap a split ensure/hand-off would leave open."""
+    real = asyncio.run_coroutine_threadsafe
+    fired = []
+
+    def racing(coro, loop):
+        if not fired:
+            fired.append(threading.Thread(target=md_loop.shutdown))
+            fired[0].start()
+            fired[0].join(0.3)   # the fixed code holds _lock, so this waits out
+        return real(coro, loop)
+
+    monkeypatch.setattr(asyncio, "run_coroutine_threadsafe", racing)
+    return fired
+
+
+def test_a_shutdown_racing_run_never_raises(monkeypatch):
+    md_loop.run(_value(0), 1.0, "warm")
+    fired = _shutdown_before_handoff(monkeypatch)
+    assert md_loop.run(_value(7), 2.0, "raced") in (7, None)
+    fired[0].join(3.0)
+    assert not fired[0].is_alive()
+
+
+def test_a_shutdown_racing_submit_still_resolves_the_future(monkeypatch):
+    md_loop.run(_value(0), 1.0, "warm")
+    fired = _shutdown_before_handoff(monkeypatch)
+    fut = md_loop.submit(_value(7), "raced")
+    fired[0].join(3.0)
+    assert not fired[0].is_alive()
+    concurrent.futures.wait([fut], timeout=3.0)
+    assert fut.done()

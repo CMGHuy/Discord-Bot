@@ -111,7 +111,7 @@ def _start(generation: int) -> _LoopState:
 
 
 def _dead_reason(state: _LoopState) -> str | None:
-    if state.thread is None or not state.thread.is_alive():
+    if state.thread is None or not state.thread.is_alive() or state.loop.is_closed():
         return "thread died"
     age = _clock() - state.beat
     if age > STUCK_AFTER_S:
@@ -136,14 +136,17 @@ def _restart_locked(old: _LoopState, reason: str) -> _LoopState:
 
 
 def _ensure() -> _LoopState:
-    """The live loop: started on first use, restarted when dead or stuck."""
+    """The live loop: started on first use, restarted when dead or stuck.
+
+    The caller holds ``_lock`` and keeps holding it through the hand-off, so
+    no shutdown() or restart can close the loop in between.
+    """
     global _state
-    with _lock:
-        if _state is None:
-            _state = _start(1)
-            return _state
-        reason = _dead_reason(_state)
-        return _state if reason is None else _restart_locked(_state, reason)
+    if _state is None:
+        _state = _start(1)
+        return _state
+    reason = _dead_reason(_state)
+    return _state if reason is None else _restart_locked(_state, reason)
 
 
 def _check_caller() -> None:
@@ -166,9 +169,14 @@ async def _invoke(fn: Callable[[], Awaitable[T]], ctx: contextvars.Context) -> T
 def submit(fn: Callable[[], Awaitable[T]], label: str) -> concurrent.futures.Future:
     """Schedule ``fn()`` on the loop and return its future at once."""
     _check_caller()
-    state = _ensure()
+    ctx = contextvars.copy_context()
+    # One critical section: ensure + hand-off. run_coroutine_threadsafe only
+    # queues a callback, so nothing under the lock blocks on the loop.
+    with _lock:
+        state = _ensure()
+        future = asyncio.run_coroutine_threadsafe(_invoke(fn, ctx), state.loop)
     log.debug("md_loop submit %s (generation %d)", label, state.generation)
-    return asyncio.run_coroutine_threadsafe(_invoke(fn, contextvars.copy_context()), state.loop)
+    return future
 
 
 def run(fn: Callable[[], Awaitable[T]], deadline_s: float, label: str) -> T | None:
