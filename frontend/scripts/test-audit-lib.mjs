@@ -152,9 +152,25 @@ function isLiteral(node) {
 
 function isMemberName(node) {
   const parent = node.parent;
+  if (parent && ts.isBindingElement(parent) && parent.propertyName === node) return true;
   if (!parent || parent.name !== node) return false;
   return ts.isPropertyAccessExpression(parent) || ts.isPropertyAssignment(parent)
     || ts.isMethodDeclaration(parent) || ts.isPropertyDeclaration(parent);
+}
+
+/** `{width}`: one identifier that is both a property name and a binding or value. */
+function isShorthandName(node) {
+  const parent = node.parent;
+  if (!parent || parent.name !== node) return false;
+  if (ts.isShorthandPropertyAssignment(parent)) return true;
+  return ts.isBindingElement(parent) && ts.isObjectBindingPattern(parent.parent)
+    && !parent.propertyName && !parent.dotDotDotToken;
+}
+
+/** A unary operator is a field of the node, not a child, so the walk would miss it. */
+function nodeTag(node) {
+  const unary = ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node);
+  return unary ? `k${node.kind}:${node.operator}(` : `k${node.kind}(`;
 }
 
 function emit(node, locals, out) {
@@ -163,10 +179,11 @@ function emit(node, locals, out) {
     return;
   }
   if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) {
+    if (isShorthandName(node)) out.push(node.text);
     out.push(isMemberName(node) ? node.text : (locals.get(node.text) ?? node.text));
     return;
   }
-  out.push(`k${node.kind}(`);
+  out.push(nodeTag(node));
   ts.forEachChild(node, (child) => emit(child, locals, out));
   out.push(')');
 }

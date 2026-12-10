@@ -106,6 +106,19 @@ describe('shapeHash', () => {
       shapeOf('const width = 1;\nexpect(o.height).toBe(width);'),
     );
   });
+  test('destructuring and shorthand keep the property name', () => {
+    for (const code of [
+      (p) => `const {${p}} = o;\nexpect(${p}).toBe(1);`,
+      (p) => `const ${p} = 1;\nf({${p}});`,
+      (p) => `const width = 1;\nconst height = 1;\nconst {${p}: a} = o;\nexpect(a).toBe(1);`,
+    ]) {
+      assert.notEqual(shapeOf(code('width')), shapeOf(code('height')), code('width'));
+    }
+  });
+  test('a different unary operator changes the shape', () => {
+    assert.notEqual(shapeOf('expect(!x).toBe(1);'), shapeOf('expect(-x).toBe(1);'));
+    assert.notEqual(shapeOf('i++;'), shapeOf('i--;'));
+  });
   test('the hash is 12 hex characters', () => {
     assert.match(shapeOf('expect(1).toBe(1);'), /^[0-9a-f]{12}$/);
     assert.equal(typeof shapeHash, 'function');
