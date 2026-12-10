@@ -342,6 +342,19 @@ describe('sb-time-series linked scrolling (v246 §A3)', () => {
     fixture.destroy();
     expect(order).toEqual(['sync', 'chart']);
   });
+
+  it('links its crosshair with the same sync and releases both together (v255 §2.1)', () => {
+    const { sync } = spiedSync();
+    const leave = vi.fn();
+    const register = vi.spyOn(sync, 'registerCrosshair').mockReturnValue(leave);
+    const fixture = mountSynced(sync);
+    expect(register).toHaveBeenCalledTimes(1);
+    expect(register.mock.calls[0][0]).toBe(inside(fixture).chart);
+    set(fixture, 'kind', 'baseline');
+    expect(register.mock.calls[0][1]()).toBe(inside(fixture).series);
+    set(fixture, 'sync', null);
+    expect(leave).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('sb-time-series draw-in (v255 §4)', () => {

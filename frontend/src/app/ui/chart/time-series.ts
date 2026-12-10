@@ -210,7 +210,13 @@ export class TimeSeries {
     if (!this.chart || sync === this.linked) return;
     this.releaseSync?.();
     this.linked = sync;
-    this.releaseSync = sync ? sync.register(this.chart) : null;
+    this.releaseSync = sync ? this.join(sync, this.chart) : null;
+  }
+
+  private join(sync: TimeScaleSync, chart: IChartApi): () => void {
+    const leaveRange = sync.register(chart);
+    const leaveCrosshair = sync.registerCrosshair(chart, () => this.series);
+    return () => { leaveRange(); leaveCrosshair(); };
   }
 
   private render(data: Row[]): void {
