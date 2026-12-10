@@ -14,6 +14,8 @@ import { TimeScaleSync } from '../../../ui/chart/time-scale-sync';
 import { TimeSeries, TimeSeriesFormat, TimeSeriesPoint } from '../../../ui/chart/time-series';
 import { ColumnDef } from '../../../ui/data-table/data-table.types';
 import { DataTable } from '../../../ui/data-table/data-table';
+import { HEATMAP_CAPTION, dailyRHeader } from '../../../ui/daily-r-grid';
+import { DailyRHeatmap } from '../../../ui/daily-r-heatmap';
 import { EmptyStateComponent } from '../../../ui/empty-state';
 import { ABSENT, fixed, money, num, pct as pctText, rMultiple, share, signed } from '../../../ui/format';
 import { Histogram } from '../../../ui/histogram';
@@ -132,7 +134,7 @@ export const DRAWDOWN_CHART_LABEL = 'Drawdown below the running high, in R';
     Panel, PanelHeader, PanelError, EmptyStateComponent, StatTile, StatStrip, TimeSeries,
     ShareBar, Histogram, BarList, DataTable, RouterLink, VarianceBandPanel,
     IncompleteNote, MarketValue, NgTemplateOutlet, PnlBasis, Spinner, Async,
-    ChartFullscreen, ChartToolbar,
+    ChartFullscreen, ChartToolbar, DailyRHeatmap,
   ],
   host: { '(window:resize)': 'measure()' },
   template: `
@@ -279,6 +281,24 @@ export const DRAWDOWN_CHART_LABEL = 'Drawdown below the running high, in R';
           <sb-data-table [rows]="monthRows()" [columns]="monthColumns" [visible]="monthVisible" [rowKey]="monthRowKey" clientPaging="analytics-months" />
         }
         <a class="sb-hit" routerLink="/calendar">Open the calendar</a>
+      </sb-panel>
+      <sb-panel class="wide daily-panel">
+        <sb-panel-header title="Daily R" [hint]="dailyHint" />
+        @if (store.dailyRError(); as error) {
+          <sb-panel-error [message]="error" (retry)="store.reload('dailyR')" />
+        } @else if (store.dailyR(); as daily) {
+          @if (dailyHeader(); as head) {
+            <p class="chart-caption" [class.thin]="head.smallN">
+              <span class="num">{{ head.caption }}</span>
+              <span class="ex-top">{{ heatmapCaption }}</span>
+            </p>
+            <sb-daily-r-heatmap [days]="daily.days" [closingDays]="daily.closing_days" [label]="head.summary" />
+          } @else {
+            <sb-empty-state [title]="emptyScopeText" reason="measured-zero" />
+          }
+        } @else {
+          <sb-async shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" emptyReason="measured-zero" />
+        }
       </sb-panel>
       <sb-variance-band-panel class="wide" />
     </div>
@@ -504,6 +524,12 @@ export class OverviewTab {
     return rDistribution(histogram, histogram?.scope.ledger ?? 'main');
   });
   protected readonly isLossBin = isLossBin;
+  /** v255 §2.3: null while loading and for an empty scope. */
+  protected readonly dailyHeader = computed(() => dailyRHeader(this.store.dailyR()));
+  protected readonly heatmapCaption = HEATMAP_CAPTION;
+  protected readonly dailyHint =
+    'The summed R of the trades closed on each day (UTC date), over the scoped book. For review: one day says '
+    + `little about the next. ${PERFORMANCE_CAVEAT}`;
   readonly monthBars = computed(() => (this.store.performance()?.calendar ?? [])
     .map((m) => ({ label: m.month, value: m.return_pct, n: m.n })));
 

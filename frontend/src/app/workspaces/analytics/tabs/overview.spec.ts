@@ -80,6 +80,7 @@ function storeStub(over: Record<string, unknown> = {}) {
     }),
     equityCurveError: signal(null),
     rHistogram: signal<unknown>(null), rHistogramError: signal<string | null>(null),
+    dailyR: signal<unknown>(null), dailyRError: signal<string | null>(null),
     varianceBand: signal(null), varianceBandError: signal(null),
     performanceMeta: signal<MarketMeta | null>(null), equityCurveMeta: signal<MarketMeta | null>(null),
     setTableOpen: () => {}, reload: () => {},
@@ -788,5 +789,81 @@ describe('OverviewTab equity fullscreen (v255 §4, Handoff 5)', () => {
   it('scrolls the pair inside the sheet, never the page', () => {
     const css = componentCss('app/workspaces/analytics/tabs/overview.ts');
     expect(ruleBody(css, '.fs-pair')).toMatch(/min-height: 0;[\s\S]*overflow: hidden auto;/);
+  });
+});
+
+describe('OverviewTab daily R (v255 §2.3)', () => {
+  beforeEach(() => TestBed.resetTestingModule());
+
+  const DAYS = [
+    { date: '2026-11-18', r: -1, n: 1, trades: [{ trade_id: 'a', ticker: 'AAPL', strategy: 'RSI', r: -1 }] },
+    { date: '2026-11-20', r: 2.4, n: 3, trades: [] },
+  ];
+  const payload = (over: Record<string, unknown> = {}) =>
+    ({ days: DAYS, closing_days: 2, skipped_n: 0, as_of: '2026-11-20', scope: { ledger: 'main' }, n: 40, ...over });
+  const EMPTY = payload({ days: [], closing_days: 0, as_of: null, n: 0 });
+  function panel(over: Record<string, unknown> = {}) {
+    const { fixture, el } = render({ dailyR: signal(payload()), ...over });
+    return { fixture, el: el.querySelector<HTMLElement>('.daily-panel')! };
+  }
+
+  it('draws the heatmap across both columns with its review caption', () => {
+    const { el } = panel();
+    expect(el.classList).toContain('wide');
+    expect([...el.querySelectorAll('button.day')].map((b) => b.getAttribute('aria-label')))
+      .toEqual(['Wed 18 Nov, −1.0R, 1 trade', 'Fri 20 Nov, +2.4R, 3 trades']);
+    expect(el.textContent).toContain(
+      'Realised R by close day. Open trades are not included; a close day is not the day the trade was taken.');
+    expect(el.textContent!.toLowerCase()).not.toContain('streak');
+  });
+
+  it('states N, ledger, basis and the last close above the grid', () => {
+    expect(panel().el.querySelector('.chart-caption')!.textContent).toContain(
+      'N=40 · main ledger · realised, before tax; gross of fees · as of 20 Nov');
+  });
+
+  it('passes closing_days through, so the fixed scale holds below 20 of them', () => {
+    expect(panel().el.querySelector('.legend')!.textContent).toContain('colour capped at ±3R (fixed scale)');
+  });
+
+  it('greys the caption below 30 trades, keeps the cells, and flags the weak ledger', () => {
+    const { el } = panel({ dailyR: signal(payload({ n: 12, scope: { ledger: 'weak' } })) });
+    expect(el.querySelector('.chart-caption')!.classList).toContain('thin');
+    expect(el.querySelector('.chart-caption')!.textContent).toContain('N=12, too few trades to judge · weak ledger');
+    expect(el.querySelector('.chart-caption')!.textContent).toContain('includes weak-ledger trades (unvalidated)');
+    expect(el.querySelectorAll('button.day')).toHaveLength(2);
+  });
+
+  it('names the grid with its one-line summary', () => {
+    expect(panel().el.querySelector('.weeks')!.getAttribute('aria-label')).toBe('Daily R, N=40, 2 close days, main ledger');
+  });
+
+  it('renders an empty scope as an answer', () => {
+    const { el } = panel({ dailyR: signal(EMPTY) });
+    expect(el.querySelector('sb-empty-state')!.textContent).toContain('No closed trades in this scope. Widen the dates or ledger.');
+    expect(el.querySelector('sb-daily-r-heatmap, sb-panel-error, .chart-caption')).toBeNull();
+  });
+
+  it('keeps weekend-only closes out of the empty state', () => {
+    const { el } = panel({ dailyR: signal(payload({ days: [{ ...DAYS[0], date: '2026-11-21' }], closing_days: 1, n: 1 })) });
+    expect(el.querySelector('sb-empty-state')).toBeNull();
+    expect(el.querySelector('.legend')!.textContent).toContain('1 weekend close day not drawn');
+  });
+
+  it('shows the figure skeleton while loading', () => {
+    const { el } = panel({ dailyR: signal(null) });
+    expect(el.querySelector('sb-async[aria-busy="true"] .shape-figure')).not.toBeNull();
+    expect(el.querySelector('sb-empty-state, sb-daily-r-heatmap')).toBeNull();
+  });
+
+  it('retries only its own panel, with or without an older answer', () => {
+    for (const dailyR of [signal<unknown>(null), signal<unknown>(payload())]) {
+      TestBed.resetTestingModule();
+      const reload = vi.fn();
+      const { el } = panel({ dailyR, dailyRError: signal('boom'), reload });
+      expect(el.querySelector('sb-daily-r-heatmap')).toBeNull();
+      el.querySelector<HTMLButtonElement>('sb-panel-error .retry')!.click();
+      expect(reload.mock.calls).toEqual([['dailyR']]);
+    }
   });
 });
