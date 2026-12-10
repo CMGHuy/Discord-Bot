@@ -101,3 +101,22 @@ def test_frame_hash_ignores_rounding_noise_and_index_timezone():
 def test_the_log_path_is_under_the_log_dir():
     assert sh.SHADOW_LOG_PATH.endswith("async_shadow.jsonl")
     assert sh.SHADOW_LOG_PATH.startswith(sh.config.LOG_DIR)
+
+
+def _hourly(start, n):
+    idx = pd.date_range(start, periods=n, freq="h")          # naive New York wall time
+    return pd.DataFrame({c: np.arange(1.0, n + 1) for c in sh.COLUMNS}, index=idx)
+
+
+def test_the_ambiguous_fall_back_hour_is_never_complete():
+    df = _hourly("2026-11-01 00:00", 4)                       # 01:00 ET occurs twice on 2026-11-01
+    done = sh.completed_bars(df, datetime(2026, 11, 1, 12, 0, tzinfo=UTC), "1h")
+    assert list(done.index.hour) == [0, 2, 3]
+
+
+def test_the_nonexistent_spring_forward_hour_shifts_forward():
+    df = _hourly("2026-03-08 00:00", 4)                       # 02:00 ET does not exist on 2026-03-08
+    cutoff = datetime(2026, 3, 8, 7, 30, tzinfo=UTC)          # 03:30 EDT
+    assert list(sh.completed_bars(df, cutoff, "1h").index.hour) == [0, 1]
+    late = datetime(2026, 3, 8, 12, 0, tzinfo=UTC)
+    assert list(sh.completed_bars(df, late, "1h").index.hour) == [0, 1, 2, 3]
