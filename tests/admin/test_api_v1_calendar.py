@@ -15,8 +15,6 @@ from tests.admin.api_v1_contract import (NULLABLE_NUMBER, NULLABLE_STR,
                                          assert_error, assert_shape)
 from tests.store_seed import seed_store
 
-_LOGIN = {"username": "admin", "password": "admin"}
-
 
 def _trade(trade_id, *, closed_at="2026-08-03T20:00:00+00:00", status="win",
            pnl=50.0, exit_price=110.0, horizon="4w", sources=("EMA20",)):
@@ -43,12 +41,6 @@ def seed(admin_app, tmp_path):
         seed_store("trades", list(trades))
         seed_store("journal", [{"created_at": "2026-01-01T00:00:00+00:00", **entry} for entry in entries])
     return _seed
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
 
 
 def test_works_on_an_empty_store(seed, logged_in):

@@ -12,8 +12,6 @@ import pytest
 from tests.admin.api_v1_contract import assert_error, assert_shape
 from tests.store_seed import seed_store
 
-_LOGIN = {"username": "admin", "password": "admin"}
-
 
 @pytest.fixture
 def watchlist(admin_app):
@@ -25,12 +23,6 @@ def watchlist(admin_app):
 
     _set.read = load_watchlist
     return _set
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
 
 
 @pytest.fixture(autouse=True)

@@ -21,9 +21,7 @@ import pytest
 
 from tests.admin.api_v1_contract import assert_shape
 from tests.admin.test_api_v1_trades import TRADE_ROW, _plan, _trade
-from tests.store_seed import seed_store
 
-_LOGIN = {"username": "admin", "password": "admin"}
 
 _PLAN_ID = "44444444-4444-4444-8444-444444444444"
 _TRADE_ID = "aaaaaaaaaaaaaaaa"
@@ -31,20 +29,6 @@ _TRADE_ID = "aaaaaaaaaaaaaaaa"
 # The detail response is the list row plus `detail` and the v201 page-level
 # `market_meta` (the list carries the same block once, beside `items`).
 DETAIL_ROW = {**TRADE_ROW, "detail": dict, "market_meta": dict}
-
-
-@pytest.fixture
-def seed(admin_app, tmp_path):
-    def _seed(plans=(), trades=()):
-        seed_store("plans", list(plans))
-        seed_store("trades", list(trades))
-    return _seed
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
 
 
 # --- auth and misses -----------------------------------------------------

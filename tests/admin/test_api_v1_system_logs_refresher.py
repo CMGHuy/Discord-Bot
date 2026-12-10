@@ -4,14 +4,6 @@ import pytest
 
 from tests.admin.api_v1_contract import assert_error
 
-_LOGIN = {"username": "admin", "password": "admin"}
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
-
 
 @pytest.fixture
 def log_files(admin_app, tmp_path, monkeypatch):

@@ -10,7 +10,6 @@ from swingbot.core.analytics import runner_path as rp
 from tests.analytics.test_override_fidelity_replay import LAST_DAY, STOP_BAR, frame, plan
 from tests.backtesting.test_pullback_dryup_witness import pin_code_defaults
 
-_LOGIN = {"username": "admin", "password": "admin"}
 _URL = "/api/v1/analytics/override-fidelity"
 PAYLOAD_KEYS = {"rows", "summary", "verdict", "engine_flags", "asof", "currency_symbol"}
 ROW_KEYS = {"plan_id", "ticker", "horizon", "direction", "state_at_close", "close_date",
@@ -31,12 +30,6 @@ SHARES = 10          # dollar risk = 10 x |100 - 95| = 50
 
 def _boom(*_args, **_kwargs):
     raise AssertionError("the API never evaluates and never writes the verdict")
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
 
 
 @pytest.fixture

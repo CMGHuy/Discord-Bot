@@ -7,7 +7,6 @@ from swingbot import config
 from swingbot.core.db.repositories import market_shock
 from swingbot.core.market import shock
 
-_LOGIN = {"username": "admin", "password": "admin"}
 SINCE = datetime(2026, 11, 5, 14, 45, tzinfo=timezone.utc)
 STATE = {"label": "SHOCK", "since": SINCE, "session_date": date(2026, 11, 5),
          "vix_session_high": 21.4, "last_reading_id": 7, "last_notice_at": None,
@@ -37,12 +36,6 @@ class _Repo:
 
     def latest_reading(self, *, conn=None):
         return self.latest
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
 
 
 @pytest.fixture(autouse=True)

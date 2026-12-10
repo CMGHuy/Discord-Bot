@@ -17,14 +17,7 @@ import pytest
 
 from tests.admin.api_v1_contract import assert_error, assert_shape
 
-_LOGIN = {"username": "admin", "password": "admin"}
 MASK = "•••"
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
 
 
 @pytest.fixture

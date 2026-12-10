@@ -10,7 +10,6 @@ from swingbot.admin.market_values import MarketQuote
 from tests.admin.test_api_v1_trades import _plan, _trade
 from tests.store_seed import seed_store
 
-_LOGIN = {"username": "admin", "password": "admin"}
 _PLAN_ID = "55555555-5555-4555-8555-555555555555"
 _TRADE_ID = "bbbbbbbbbbbbbbbb"
 _AT = "2026-10-15T13:00:01+00:00"
@@ -25,12 +24,6 @@ def seed(admin_app):
         seed_store("plans", list(plans))
         seed_store("trades", list(trades))
     return _seed
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
 
 
 def _quote(client, row_id):

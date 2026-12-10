@@ -25,7 +25,6 @@ from tests.admin.api_v1_contract import assert_error, assert_shape
 from tests.admin.test_api_v1_trades import _trade
 from tests.store_seed import seed_store
 
-_LOGIN = {"username": "admin", "password": "admin"}
 _TRADE_ID = "dddddddddddddddd"
 
 
@@ -35,12 +34,6 @@ def seed(admin_app, tmp_path):
         seed_store("trades", list(trades))
         seed_store("journal", [{"created_at": "2026-01-01T00:00:00+00:00", **entry} for entry in journal])
     return _seed
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
 
 
 def _entry(trade_id, note=""):

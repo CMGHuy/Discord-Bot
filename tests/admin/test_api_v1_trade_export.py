@@ -10,29 +10,12 @@ meaning if the two are the same today.
 """
 import json
 
-import pytest
 
 from tests.admin.test_api_v1_trades import _trade
-from tests.store_seed import seed_store
-
-_LOGIN = {"username": "admin", "password": "admin"}
 
 
-@pytest.fixture
-def seed(admin_app, tmp_path):
-    def _seed(trades=()):
-        seed_store("trades", list(trades))
-    return _seed
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
-
-
-def test_is_a_csv_attachment(seed, logged_in):
-    seed(trades=[_trade("aaaaaaaaaaaaaaaa", plan_id=None, status="win")])
+def test_is_a_csv_attachment(seed_trades, logged_in):
+    seed_trades(trades=[_trade("aaaaaaaaaaaaaaaa", plan_id=None, status="win")])
     r = logged_in.get("/api/v1/trades/export.csv")
     assert r.status_code == 200
     assert r.mimetype == "text/csv"
@@ -40,9 +23,9 @@ def test_is_a_csv_attachment(seed, logged_in):
     assert "trades.csv" in r.headers["Content-Disposition"]
 
 
-def test_header_row_is_present_when_there_are_no_trades(seed, logged_in):
+def test_header_row_is_present_when_there_are_no_trades(seed_trades, logged_in):
     """An empty export must still be a valid CSV with its columns, not a
     zero-byte file -- a spreadsheet opening it should show the schema."""
-    seed()
+    seed_trades()
     body = logged_in.get("/api/v1/trades/export.csv").data.decode()
     assert body.startswith("id,ticker,strategy,horizon_key,direction")

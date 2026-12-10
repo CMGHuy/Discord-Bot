@@ -196,16 +196,6 @@ def _trade(trade_id, *, plan_id=None, ticker="AAPL", status="open"):
 
 
 @pytest.fixture
-def seed(admin_app, tmp_path):
-    """Write plans.json / trades.json directly. The stores read them fresh on
-    construction, so no reload is needed after this."""
-    def _seed(plans=(), trades=()):
-        seed_store("plans", list(plans))
-        seed_store("trades", list(trades))
-    return _seed
-
-
-@pytest.fixture
 def logged_in(client):
     from swingbot.admin import app as admin_app
 

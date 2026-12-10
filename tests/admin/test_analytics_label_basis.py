@@ -9,9 +9,6 @@ from swingbot.core.analytics import metrics
 from tests.admin.api_v1_contract import NULLABLE_STR, assert_shape
 from tests.admin.test_api_v1_trades import _trade
 from tests.analytics.test_golden_partial_trade_metrics import golden_closed_trade
-from tests.store_seed import seed_store
-
-_LOGIN = {"username": "admin", "password": "admin"}
 
 
 def _row(trade_id: str, status: str, close_reason=None, **over) -> dict:
@@ -67,25 +64,12 @@ def test_the_golden_trade_closed_at_net_zero_is_one_scratch():
 
 # -- /api/v1/analytics/performance -------------------------------------------
 
-@pytest.fixture
-def seed(admin_app, tmp_path):
-    def _seed(trades=()):
-        seed_store("trades", list(trades))
-    return _seed
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
-
-
 def _perf(client, query=""):
     return client.get("/api/v1/analytics/performance" + query).get_json()
 
 
-def test_the_payload_declares_the_label_basis_keys(seed, logged_in):
-    seed()
+def test_the_payload_declares_the_label_basis_keys(seed_trades, logged_in):
+    seed_trades()
     body = _perf(logged_in)
     assert_shape({k: body[k] for k in ("scratch_n", "unscored_n", "label_basis_since")},
                  {"scratch_n": int, "unscored_n": int, "label_basis_since": NULLABLE_STR},
@@ -93,10 +77,10 @@ def test_the_payload_declares_the_label_basis_keys(seed, logged_in):
     assert body["scratch_n"] == 0 and body["unscored_n"] == 0
 
 
-def test_counts_sit_beside_a_win_rate_that_leaves_them_out(seed, logged_in):
+def test_counts_sit_beside_a_win_rate_that_leaves_them_out(seed_trades, logged_in):
     """2 wins, 1 loss, 2 scratches, 1 unscored, 1 manual close: the rate is
     2 / 3 over win_rate_n 3; the four `closed` rows are reported, not rated."""
-    seed(trades=[
+    seed_trades(trades=[
         _row("a" * 16, "win"), _row("b" * 16, "win"), _row("c" * 16, "loss"),
         _row("d" * 16, "closed", "scratch"), _row("e" * 16, "closed", "scratch"),
         _row("f" * 16, "closed", "unscored"), _row("g" * 16, "closed", "manual"),
@@ -107,10 +91,10 @@ def test_counts_sit_beside_a_win_rate_that_leaves_them_out(seed, logged_in):
     assert body["scratch_n"] == 2 and body["unscored_n"] == 1
 
 
-def test_counts_follow_the_scope(seed, logged_in):
+def test_counts_follow_the_scope(seed_trades, logged_in):
     """`_trade` closes on 2026-08-04; `?from=2026-08-01&horizon=4w` keeps
     only the first row (the second is 2w, the third closed in July)."""
-    seed(trades=[
+    seed_trades(trades=[
         _row("a" * 16, "closed", "scratch"),
         _row("b" * 16, "closed", "scratch", horizon_key="2w"),
         _row("c" * 16, "closed", "unscored", closed_at="2026-07-10T15:00:00+00:00"),
@@ -121,20 +105,20 @@ def test_counts_follow_the_scope(seed, logged_in):
     assert scoped["scratch_n"] == 1 and scoped["unscored_n"] == 0
 
 
-def test_open_trades_are_not_counted(seed, logged_in):
-    seed(trades=[_row("a" * 16, "open", "scratch")])
+def test_open_trades_are_not_counted(seed_trades, logged_in):
+    seed_trades(trades=[_row("a" * 16, "open", "scratch")])
     body = _perf(logged_in)
     assert body["scratch_n"] == 0 and body["unscored_n"] == 0
 
 
-def test_label_basis_since_is_the_metrics_constant(seed, logged_in):
+def test_label_basis_since_is_the_metrics_constant(seed_trades, logged_in):
     """None before the release task, the merge date after it -- either way
     the payload carries the constant itself, never a copy."""
-    seed()
+    seed_trades()
     assert _perf(logged_in)["label_basis_since"] == metrics.LABEL_BASIS_SINCE
 
 
-def test_label_basis_since_echoes_the_constant_at_request_time(seed, logged_in, monkeypatch):
-    seed()
+def test_label_basis_since_echoes_the_constant_at_request_time(seed_trades, logged_in, monkeypatch):
+    seed_trades()
     monkeypatch.setattr(metrics, "LABEL_BASIS_SINCE", "2026-10-24")
     assert _perf(logged_in)["label_basis_since"] == "2026-10-24"

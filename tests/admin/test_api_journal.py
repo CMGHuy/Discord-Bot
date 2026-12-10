@@ -17,8 +17,6 @@ import pytest
 from tests.admin.api_v1_contract import NULLABLE_NUMBER, assert_shape
 from tests.store_seed import seed_store
 
-_LOGIN = {"username": "admin", "password": "admin"}
-
 
 def _entry(trade_id, *, outcome="loss", tags=(), note="", lesson=None,
            mfe_r=1.4, mae_r=0.2, exit_efficiency=0.31, closed_at="2026-08-12T15:00:00+00:00",
@@ -62,12 +60,6 @@ def seed(admin_app, tmp_path):
         seed_store("trades", list(trades))
         seed_store("journal", list(entries))
     return _seed
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
 
 
 _ENTRY_SHAPE = {

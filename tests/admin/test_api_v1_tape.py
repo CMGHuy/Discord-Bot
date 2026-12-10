@@ -9,12 +9,6 @@ import pytest
 _LOGIN = {"username": "admin", "password": "admin"}
 
 
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
-
-
 @pytest.fixture(autouse=True)
 def no_daily_batch_network(monkeypatch):
     """`change_pct` is priced off `get_daily_data_batch`'s ONE batched fetch

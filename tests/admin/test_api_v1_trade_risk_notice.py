@@ -14,7 +14,6 @@ from tests.scanning.test_embeds_v3 import _isolated_scan_snapshots  # noqa: F401
 from tests.scanning.test_short_alert_parity import _noticed_item, _renderings, _setup  # noqa: F401
 from tests.store_seed import seed_store
 
-_LOGIN = {"username": "admin", "password": "admin"}
 _PLAN_ID = "66666666-6666-4666-8666-666666666666"
 _TRADE_ID = "cccccccccccccccc"
 STAMP = {"rule": "gap_p99", "up_gap_p99_pct": 4.0, "n_up_gaps": 120}
@@ -40,12 +39,6 @@ def seed(admin_app):
         seed_store("plans", list(plans))
         seed_store("trades", list(trades))
     return _seed
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
 
 
 def _detail(client, row_id):

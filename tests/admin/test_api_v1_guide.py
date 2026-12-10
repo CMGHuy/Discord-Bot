@@ -7,14 +7,6 @@ from swingbot import config
 from swingbot.admin.guide import chapters as chapters_mod
 from tests.admin.api_v1_contract import assert_error, assert_shape
 
-_LOGIN = {"username": "admin", "password": "admin"}
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
-
 
 @pytest.fixture
 def guide_root(tmp_path, monkeypatch):

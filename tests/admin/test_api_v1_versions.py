@@ -12,16 +12,6 @@ committed file. That file changes on every release, and a test that hardcodes
 """
 import json
 
-import pytest
-
-_LOGIN = {"username": "admin", "password": "admin"}
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
-
 
 def test_live_versions_come_from_version_json(logged_in):
     """`live` is read per-request, so the page can never disagree with the

@@ -234,3 +234,29 @@ def layer_quotes(monkeypatch):
         return {t: q for t, q in state["quotes"].items() if t in wanted}
     monkeypatch.setattr(data, "get_quote_batch", fake)
     return state
+
+
+@pytest.fixture
+def logged_in(client):
+    """The test client after a /api/v1/session login as admin/admin
+    (v268: moved from 34 test files)."""
+    client.post("/api/v1/session", json={"username": "admin", "password": "admin"})
+    return client
+
+
+@pytest.fixture
+def seed(admin_app, tmp_path):
+    """Write plans/trades straight into the stores; they read them fresh on
+    construction (v268: moved from 3 test files)."""
+    def _seed(plans=(), trades=()):
+        seed_store("plans", list(plans))
+        seed_store("trades", list(trades))
+    return _seed
+
+
+@pytest.fixture
+def seed_trades(admin_app, tmp_path):
+    """Write trades straight into the store (v268: moved from 3 test files)."""
+    def _seed(trades=()):
+        seed_store("trades", list(trades))
+    return _seed

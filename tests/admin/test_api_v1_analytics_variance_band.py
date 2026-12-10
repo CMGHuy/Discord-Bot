@@ -12,7 +12,6 @@ import pytest
 
 from tests.admin.api_v1_contract import NULLABLE_NUMBER, NULLABLE_STR, NUMBER, assert_error, assert_shape
 
-_LOGIN = {"username": "admin", "password": "admin"}
 _URL = "/api/v1/analytics/variance-band"
 _R_CYCLE = (1.5, -1.0, -1.0, 2.0, -1.0, 0.5)     # R per close day, repeated
 _NULLABLE_INT = (int, type(None))
@@ -50,12 +49,6 @@ def _book(days: int = 130, *, shares=10.0) -> list[dict]:
             out.append(_trade(len(out), day, _R_CYCLE[len(out) % len(_R_CYCLE)], shares=shares))
         day += dt.timedelta(days=1)
     return out
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
 
 
 @pytest.fixture

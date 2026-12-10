@@ -24,7 +24,6 @@ from tests.admin.test_api_v1_trades import _plan, _trade
 from tests.analytics.test_golden_partial_trade_metrics import closed_case, load_golden
 from tests.store_seed import seed_store
 
-_LOGIN = {"username": "admin", "password": "admin"}
 PLAN_ID = "55555555-5555-4555-8555-555555555555"
 TRADE_ID = "bbbbbbbbbbbbbbbb"
 G = load_golden()["trade"]
@@ -70,12 +69,6 @@ def golden(admin_app, monkeypatch):
     monkeypatch.setattr(rp, "cached_daily_bars", lambda ticker: None)
     monkeypatch.setattr(perf, "_after_close", lambda trade: state["journal"].append(trade["id"]))
     return state
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
 
 
 def _legs(record):

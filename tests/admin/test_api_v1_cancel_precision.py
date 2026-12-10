@@ -9,7 +9,6 @@ from tests.planning.test_plan_engine_model import _plan
 from tests.planning.test_plan_store_records import FakePlansRepo
 
 URL = "/api/v1/cancel-precision"
-_LOGIN = {"username": "admin", "password": "admin"}
 _PAYLOAD = {"generated_at": str, "data_as_of": NULLABLE_STR, "caption": str,
             "risk_cap_label": str, "tp1_note": str, "small_n_threshold": int,
             "window": dict, "rule_changes": list, "out_of_scope": dict, "headline": dict,
@@ -40,12 +39,6 @@ def repo(monkeypatch):
     fake = FakePlansRepo()
     monkeypatch.setattr("swingbot.core.db.repositories.plans.plans_repo", lambda: fake)
     return fake
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
 
 
 def test_requires_auth(client):

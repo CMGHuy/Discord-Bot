@@ -8,7 +8,6 @@ from tests.analytics.test_partials import _book
 from tests.analytics.test_partials import _trade as _partial_plan
 from tests.store_seed import seed_store
 
-_LOGIN = {"username": "admin", "password": "admin"}
 _URL = "/api/v1/analytics/partials"
 
 
@@ -18,12 +17,6 @@ def seed(admin_app):
         seed_store("plans", [plan_to_dict(plan) for plan in plans])
         seed_store("trades", list(trades))
     return _seed
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
 
 
 def _manual_trade():

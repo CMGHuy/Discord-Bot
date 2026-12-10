@@ -8,14 +8,7 @@ from swingbot.core.infra import events_summary
 from swingbot.core.infra import swallowed as swallowed_mod
 from tests.admin.api_v1_contract import NULLABLE_NUMBER, assert_error, assert_shape
 
-_LOGIN = {"username": "admin", "password": "admin"}
 URL = "/api/v1/system/events/summary"
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
 
 
 @pytest.fixture(autouse=True)

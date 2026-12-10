@@ -12,7 +12,6 @@ import pytest
 from tests.admin.api_v1_contract import (NULLABLE_NUMBER, NULLABLE_STR, NUMBER,
                                          assert_shape)
 
-_LOGIN = {"username": "admin", "password": "admin"}
 _PROVIDER_ROW = {
     "at": str,
     "tickers": NUMBER,
@@ -30,12 +29,6 @@ _SWALLOWED_ROW = {
     "last_at": NULLABLE_STR,
     "last_error": NULLABLE_STR,
 }
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
 
 
 @pytest.fixture(autouse=True)

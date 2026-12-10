@@ -18,7 +18,6 @@ import pytest
 from tests.admin.api_v1_contract import NULLABLE_NUMBER, NULLABLE_STR, assert_error, assert_shape
 from tests.store_seed import seed_store
 
-_LOGIN = {"username": "admin", "password": "admin"}
 
 _DERIVED_KEYS = {
     "avg_win_pct": NULLABLE_NUMBER,
@@ -88,12 +87,6 @@ def seed(admin_app, tmp_path):
         seed_store("trades", list(trades))
         seed_store("account", {"base_balance": 1000.0, "balance": 1150.0, "risk_pct": 1.0, "max_position_pct": 20.0, "sizing_mode": "risk_pct", "balance_history": []})
     return _seed
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
 
 
 def _perf(client, query=""):

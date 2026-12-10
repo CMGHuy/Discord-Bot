@@ -21,27 +21,10 @@ still gets a typed `str`/`dict` back).
 """
 import json
 
-import pytest
 
 from tests.admin.test_api_v1_trades import _plan
-from tests.store_seed import seed_store
 
-_LOGIN = {"username": "admin", "password": "admin"}
 _PLAN_ID = "55555555-5555-4555-8555-555555555555"
-
-
-@pytest.fixture
-def seed(admin_app, tmp_path):
-    def _seed(plans=(), trades=()):
-        seed_store("plans", list(plans))
-        seed_store("trades", list(trades))
-    return _seed
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
 
 
 def test_trade_detail_exposes_the_cohort_verdict(seed, logged_in):

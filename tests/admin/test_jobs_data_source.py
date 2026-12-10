@@ -10,14 +10,6 @@ from swingbot.admin.jobs import assert_train_only, build_tune_args
 from tests.admin.api_v1_contract import assert_error, assert_shape
 from tests.store_seed import seed_store
 
-_LOGIN = {"username": "admin", "password": "admin"}
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
-
 
 @pytest.fixture
 def default_yfinance(monkeypatch):

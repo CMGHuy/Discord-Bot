@@ -7,7 +7,6 @@ from swingbot.admin.api_v1 import money
 from swingbot.core.marketdata import fx
 from tests.store_seed import seed_store
 
-_LOGIN = {"username": "admin", "password": "admin"}
 
 #: USD -> EUR closes by day. 2026-09-01 has no rate on purpose.
 _RATES = {date(2026, 8, 3): 0.9, date(2026, 8, 4): 0.8}
@@ -114,12 +113,6 @@ def test_convert_amount_prices_a_live_amount_on_the_given_day(rates):
 @pytest.fixture
 def seed(admin_app):
     return lambda trades: seed_store("trades", list(trades))
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
 
 
 def _book():

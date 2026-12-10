@@ -6,7 +6,6 @@ from tests.admin.api_v1_contract import assert_error
 from tests.admin.test_api_v1_trades import _plan, _trade
 from tests.store_seed import seed_store
 
-_LOGIN = {"username": "admin", "password": "admin"}
 _PLAN_ID = "55555555-5555-4555-8555-555555555555"
 _TRADE_ID = "bbbbbbbbbbbbbbbb"
 _TP1 = {"fraction": 0.5, "exit_price": 110.0, "r": 2.0, "reason": "tp1"}
@@ -18,12 +17,6 @@ def seed(admin_app):
         seed_store("plans", list(plans))
         seed_store("trades", list(trades))
     return _seed
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
 
 
 @pytest.fixture(autouse=True)

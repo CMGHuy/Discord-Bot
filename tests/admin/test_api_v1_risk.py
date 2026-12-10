@@ -19,12 +19,6 @@ from tests.store_seed import seed_store
 _LOGIN = {"username": "admin", "password": "admin"}
 
 
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
-
-
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
     """Cluster detection fetches daily history per open ticker, and (v85

@@ -13,7 +13,6 @@ import pytest
 
 from tests.admin.api_v1_contract import NULLABLE_STR, assert_shape
 
-_LOGIN = {"username": "admin", "password": "admin"}
 _ENVELOPE = {"status": str, "generated_at": NULLABLE_STR, "result": (dict, type(None))}
 
 # (url, the module attribute that loads it)
@@ -21,12 +20,6 @@ _REPORTS = [
     ("/api/v1/reports/expectancy-attribution", "_load_attribution"),
     ("/api/v1/reports/gate-counterfactual", "_load_gates"),
 ]
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
 
 
 @pytest.fixture

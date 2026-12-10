@@ -5,7 +5,6 @@ from tests.admin.api_v1_contract import assert_error
 from tests.admin.test_api_analytics import _closed_r
 from tests.store_seed import seed_store
 
-_LOGIN = {"username": "admin", "password": "admin"}
 _HIST = "/api/v1/analytics/r-histogram"
 _DAILY = "/api/v1/analytics/daily-r"
 _HIST_KEYS = {"bins", "mean_r", "median_r", "mean_r_ex_top", "skipped_n", "as_of", "scope", "n"}
@@ -20,12 +19,6 @@ def seed(admin_app, tmp_path):
                                "max_position_pct": 20.0, "sizing_mode": "risk_pct",
                                "balance_history": []})
     return _seed
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
 
 
 def _book():

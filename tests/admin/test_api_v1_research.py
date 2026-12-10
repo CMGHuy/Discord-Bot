@@ -12,7 +12,6 @@ import pytest
 from swingbot.core.backtesting.instrument import stats
 from tests.admin.api_v1_contract import NULLABLE_NUMBER, assert_shape
 
-_LOGIN = {"username": "admin", "password": "admin"}
 _URL = "/api/v1/research/ledger"
 
 _ROW_SHAPE = {
@@ -29,12 +28,6 @@ def _row(**over):
            "verdict": "FAIL", "record": "docs/superpowers/results/demo.md"}
     row.update(over)
     return row
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
 
 
 @pytest.fixture

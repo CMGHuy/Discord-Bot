@@ -16,7 +16,6 @@ from tests.admin.api_v1_contract import NULLABLE_NUMBER, NULLABLE_STR, assert_er
 from tests.admin.test_api_v1_trades import _trade
 from tests.store_seed import seed_store
 
-_LOGIN = {"username": "admin", "password": "admin"}
 
 _PATHS = [
     "/api/v1/analytics/snapshot",
@@ -29,34 +28,21 @@ _PATHS = [
 ]
 
 
-@pytest.fixture
-def seed(admin_app, tmp_path):
-    def _seed(trades=()):
-        seed_store("trades", list(trades))
-    return _seed
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
-
-
 @pytest.mark.parametrize("path", _PATHS)
 def test_every_analytics_route_requires_auth(client, path):
     assert_error(client.get(path), "auth", 401)
 
 
 @pytest.mark.parametrize("path", _PATHS)
-def test_every_analytics_route_works_on_an_empty_store(seed, logged_in, path):
+def test_every_analytics_route_works_on_an_empty_store(seed_trades, logged_in, path):
     """A fresh install has no trades and no snapshot. Every tab must render
     rather than 500 -- the snapshot self-heals on the request."""
-    seed()
+    seed_trades()
     assert logged_in.get(path).status_code == 200
 
 
-def test_performance_carries_the_six_relocated_metrics(seed, logged_in):
-    seed(trades=[
+def test_performance_carries_the_six_relocated_metrics(seed_trades, logged_in):
+    seed_trades(trades=[
         _trade("aaaaaaaaaaaaaaaa", plan_id=None, status="win"),
         _trade("bbbbbbbbbbbbbbbb", plan_id=None, status="loss"),
     ])
@@ -73,14 +59,14 @@ def test_performance_carries_the_six_relocated_metrics(seed, logged_in):
     assert relocated["losses"] == 1
 
 
-def test_performance_top_level_shape(seed, logged_in):
+def test_performance_top_level_shape(seed_trades, logged_in):
     """The NG11 contract, extended by SR54's range-scoped blocks and by v94 D5.
 
     `win_rate` and `expectancy_r` now follow the `BookScope` population like
     every other block (spec v94 D5) rather than staying all-time -- see
     `tests/admin/test_api_analytics.py` for the range-narrowing assertions.
     """
-    seed()
+    seed_trades()
     assert_shape(logged_in.get("/api/v1/analytics/performance").get_json(), {
         "totals": dict, "relocated": dict, "win_rate": NULLABLE_NUMBER, "win_rate_n": int,
         "expectancy_r": NULLABLE_NUMBER, "expectancy_n": int, "by_confidence": dict,
@@ -102,11 +88,11 @@ def test_performance_top_level_shape(seed, logged_in):
     })
 
 
-def test_performance_streaks_are_scoped(seed, logged_in):
+def test_performance_streaks_are_scoped(seed_trades, logged_in):
     """A scope that excludes some trades must not count a streak that runs
     across the excluded ones -- streaks should read the same scoped `closed`
     list as every other block on this route, not the unscoped book."""
-    seed(trades=[
+    seed_trades(trades=[
         # Three wins outside the scope (2w horizon), then two wins and a
         # loss inside it (4w horizon). Unscoped, the win streak spanning
         # both horizons would be 5; scoped to horizon=4w it must be 2.
@@ -132,14 +118,14 @@ def _closed(trade_id, *, status="win", closed_at="2026-08-04T15:00:00+00:00", **
     return t
 
 
-def test_heat_grid_folds_thin_strategies_and_nulls_thin_cells(seed, logged_in):
+def test_heat_grid_folds_thin_strategies_and_nulls_thin_cells(seed_trades, logged_in):
     fat = [
         _closed(f"{i:016d}", strategy="MACD", horizon_key="4w",
                 closed_at=f"2026-08-{(i % 28) + 1:02d}T15:00:00+00:00")
         for i in range(21)
     ]
     thin = [_closed("z" * 16, strategy="Volume Profile", horizon_key="4w")]
-    seed(trades=fat + thin)
+    seed_trades(trades=fat + thin)
 
     body = logged_in.get("/api/v1/analytics/heat-grid").get_json()
     assert body["rows"] == ["MACD"] and body["cols"][0] == "2w"
@@ -153,12 +139,12 @@ def test_heat_grid_folds_thin_strategies_and_nulls_thin_cells(seed, logged_in):
     assert body["n"] == 22 and body["min_cell_n"] == 20
 
 
-def test_performance_is_scoped_and_echoes_scope(seed, logged_in):
+def test_performance_is_scoped_and_echoes_scope(seed_trades, logged_in):
     # `_trade`'s default horizon_key ("1m") isn't in the real HORIZONS
     # vocabulary (2w/4w/2m.../9m -- strategy_types.py), so the in-scope
     # trades are pinned to "4w" here rather than the brief's "1m", which
     # `_scope()`'s validation would reject as an unknown horizon.
-    seed(trades=[
+    seed_trades(trades=[
         _closed("a" * 16, closed_at="2026-07-10T15:00:00+00:00", horizon_key="4w"),
         _closed("b" * 16, status="loss", horizon_key="4w"),
         _closed("c" * 16, horizon_key="2w"),
@@ -185,7 +171,7 @@ def test_analytics_rejects_a_bad_query(logged_in, urls):
         assert_error(logged_in.get(url), "invalid", 400)
 
 
-def test_performance_window_balance_is_the_real_unscoped_account_balance(seed, tmp_path, logged_in):
+def test_performance_window_balance_is_the_real_unscoped_account_balance(seed_trades, tmp_path, logged_in):
     """A scoped request must not compute `window_balance` from just the
     scoped subset's own P&L -- there is exactly one real pooled account
     balance, with no per-strategy meaning (metrics.balance_at's docstring).
@@ -204,7 +190,7 @@ def test_performance_window_balance_is_the_real_unscoped_account_balance(seed, t
         "base_balance": 1000.0, "balance": 1000.0, "risk_pct": 1.0,
         "max_position_pct": 20.0, "sizing_mode": "risk_pct", "balance_history": [],
     })
-    seed(trades=[
+    seed_trades(trades=[
         _closed("a" * 16, strategy="MACD", opened_at="2024-01-01T10:00:00+00:00",
                 closed_at="2024-01-05T15:00:00+00:00", realized_pnl_amount=500.0),
         _closed("b" * 16, strategy="RSI", opened_at="2024-01-02T10:00:00+00:00",
@@ -217,16 +203,16 @@ def test_performance_window_balance_is_the_real_unscoped_account_balance(seed, t
     assert body["derived"]["total_return_pct"] == pytest.approx(17.6471)
 
 
-def test_calibration_shape(seed, logged_in):
-    seed()
+def test_calibration_shape(seed_trades, logged_in):
+    seed_trades()
     body = logged_in.get("/api/v1/analytics/calibration").get_json()
     assert_shape(body, {"deciles": list, "levels": list, "drift": list,
                         "live_loss_watch": dict, "scope": str})
     assert_shape(body["live_loss_watch"], {"rows": list, "counts": dict}, where="live_loss_watch")
 
 
-def test_exit_quality_is_scoped_and_echoes(seed, logged_in):
-    seed(trades=[
+def test_exit_quality_is_scoped_and_echoes(seed_trades, logged_in):
+    seed_trades(trades=[
         _closed("a" * 16),
         _closed("b" * 16, closed_at="2026-07-01T15:00:00+00:00"),
     ])
@@ -241,30 +227,30 @@ def test_exit_quality_rejects_non_scope_parameters(logged_in):
     assert_error(logged_in.get("/api/v1/analytics/exit-quality?bins=3"), "invalid", 400)
 
 
-def test_journal_is_scoped_and_keeps_lessons_param(seed, logged_in):
-    seed(trades=[_closed("a" * 16)])
+def test_journal_is_scoped_and_keeps_lessons_param(seed_trades, logged_in):
+    seed_trades(trades=[_closed("a" * 16)])
     body = logged_in.get("/api/v1/analytics/journal?lessons=2&direction=bearish").get_json()
     assert body["n"] == 0 and body["entries_n"] == 0
     assert body["scope"]["direction"] == "bearish"
     assert_error(logged_in.get("/api/v1/analytics/journal?lessons=0"), "invalid", 400)
 
 
-def test_plans_shape(seed, logged_in):
-    seed()
+def test_plans_shape(seed_trades, logged_in):
+    seed_trades()
     assert_shape(logged_in.get("/api/v1/analytics/plans").get_json(), {
         "funnel": dict, "in_flight": int, "fill_rate": dict,
         "badges": dict, "confidence_levels": dict, "scope": str,
     })
 
 
-def test_all_time_routes_say_so(seed, logged_in):
-    seed()
+def test_all_time_routes_say_so(seed_trades, logged_in):
+    seed_trades()
     assert logged_in.get("/api/v1/analytics/calibration").get_json()["scope"] == "all-time"
     assert logged_in.get("/api/v1/analytics/plans").get_json()["scope"] == "all-time"
 
 
-def test_one_query_string_one_population(seed, logged_in):
-    seed(trades=[
+def test_one_query_string_one_population(seed_trades, logged_in):
+    seed_trades(trades=[
         _closed("a" * 16, horizon_key="4w"),
         _closed("b" * 16, direction="bearish", horizon_key="4w"),
         _closed("c" * 16, closed_at="2026-07-01T15:00:00+00:00", horizon_key="4w"),
@@ -312,10 +298,10 @@ def test_plans_serves_the_lifecycle_aggregation_over_real_plans(logged_in, monke
     assert body["confidence_levels"] == {"5": 1, "1": 1}
 
 
-def test_strategies_ships_series_not_svg(seed, logged_in):
+def test_strategies_ships_series_not_svg(seed_trades, logged_in):
     """The Jinja page renders this same data as an inline SVG. Sub-project 3
     owns how a sparkline looks, so the SPA gets numbers."""
-    seed()
+    seed_trades()
     body = logged_in.get("/api/v1/analytics/strategies").get_json()
     assert_shape(body, {"strategies": list, "registry_scope": str,
                         "contribution": list, "cumulative": dict, "scope": dict, "n": int})
@@ -325,8 +311,8 @@ def test_strategies_ships_series_not_svg(seed, logged_in):
         assert isinstance(row["win_rate_series"], list)
 
 
-def test_strategies_carries_scoped_contribution_and_cumulative_and_no_heatmap(seed, logged_in):
-    seed(trades=[
+def test_strategies_carries_scoped_contribution_and_cumulative_and_no_heatmap(seed_trades, logged_in):
+    seed_trades(trades=[
         _closed("a" * 16, strategy="MACD"),
         _closed("b" * 16, strategy="MACD", status="loss", exit_price=98.0,
                 closed_at="2026-08-05T15:00:00+00:00"),
@@ -339,13 +325,13 @@ def test_strategies_carries_scoped_contribution_and_cumulative_and_no_heatmap(se
     assert body["n"] == 2
 
 
-def test_snapshot_fresh_param_is_accepted(seed, logged_in):
-    seed()
+def test_snapshot_fresh_param_is_accepted(seed_trades, logged_in):
+    seed_trades()
     assert logged_in.get("/api/v1/analytics/snapshot?fresh=1").status_code == 200
 
 
-def test_equity_curve_carries_currency_and_percent_and_scope(seed, logged_in):
-    seed(trades=[
+def test_equity_curve_carries_currency_and_percent_and_scope(seed_trades, logged_in):
+    seed_trades(trades=[
         _closed("a" * 16, closed_at="2026-08-02T15:00:00+00:00", realized_pnl_amount=70.0),
         _closed("b" * 16, status="loss", closed_at="2026-08-03T15:00:00+00:00",
                 exit_price=98.0, realized_pnl_amount=-30.0),
@@ -364,8 +350,8 @@ def test_the_dead_spy_overlay_is_gone():
     assert not hasattr(analytics, "_index_benchmark")
 
 
-def test_by_dimension_accepts_every_dimension_and_nulls_thin_rates(seed, logged_in):
-    seed(trades=[_closed("a" * 16), _closed("b" * 16, status="loss", direction="bearish")])
+def test_by_dimension_accepts_every_dimension_and_nulls_thin_rates(seed_trades, logged_in):
+    seed_trades(trades=[_closed("a" * 16), _closed("b" * 16, status="loss", direction="bearish")])
     for dim in ("strategy", "horizon", "badge", "confidence", "direction", "dow", "month", "ticker", "source",
                 "confluence", "rs_quintile"):
         body = logged_in.get(f"/api/v1/analytics/by-dimension?dim={dim}").get_json()
@@ -376,8 +362,8 @@ def test_by_dimension_accepts_every_dimension_and_nulls_thin_rates(seed, logged_
             assert isinstance(row["total_pnl"], (int, float))
 
 
-def test_by_dimension_is_scoped(seed, logged_in):
-    seed(trades=[_closed("a" * 16), _closed("b" * 16, direction="bearish")])
+def test_by_dimension_is_scoped(seed_trades, logged_in):
+    seed_trades(trades=[_closed("a" * 16), _closed("b" * 16, direction="bearish")])
     body = logged_in.get("/api/v1/analytics/by-dimension?dim=direction&direction=bearish").get_json()
     assert [r["key"] for r in body["rows"]] == ["bearish"] and body["n"] == 1
 
@@ -386,12 +372,12 @@ def test_by_dimension_rejects_unknown_dim(logged_in):
     assert_error(logged_in.get("/api/v1/analytics/by-dimension?dim=tier"), "invalid", 400)
 
 
-def test_by_dimension_strategy_rows_carry_soak_key(seed, logged_in):
+def test_by_dimension_strategy_rows_carry_soak_key(seed_trades, logged_in):
     """v93 Task 13 attaches `soak` to every dim=strategy row; this rewrite
     must not drop it. No plans are seeded, so the value itself is None
     (verdict['n_closed'] == 0) -- what matters here is that the key
     survived the rewrite, not its computed meaning."""
-    seed(trades=[_closed("a" * 16)])
+    seed_trades(trades=[_closed("a" * 16)])
     row = logged_in.get("/api/v1/analytics/by-dimension?dim=strategy").get_json()["rows"][0]
     assert "soak" in row
 
@@ -414,8 +400,8 @@ def _dims_book():
 
 
 @pytest.mark.parametrize("scope", ["", "&direction=bullish"])
-def test_dims_equals_the_four_single_calls_block_for_block(seed, logged_in, scope):
-    seed(trades=_dims_book())
+def test_dims_equals_the_four_single_calls_block_for_block(seed_trades, logged_in, scope):
+    seed_trades(trades=_dims_book())
     response = logged_in.get(f"/api/v1/analytics/by-dimension?dims={','.join(_FOUR)}{scope}")
     assert response.status_code == 200
     blocks = response.get_json()["blocks"]
@@ -424,8 +410,8 @@ def test_dims_equals_the_four_single_calls_block_for_block(seed, logged_in, scop
         assert blocks[dim] == logged_in.get(f"/api/v1/analytics/by-dimension?dim={dim}{scope}").get_json(), dim
 
 
-def test_dims_keeps_as_of_per_block_and_collapses_duplicates(seed, logged_in):
-    seed(trades=_dims_book())
+def test_dims_keeps_as_of_per_block_and_collapses_duplicates(seed_trades, logged_in):
+    seed_trades(trades=_dims_book())
     body = logged_in.get("/api/v1/analytics/by-dimension?dims=horizon,horizon,%20dow").get_json()
     assert set(body["blocks"]) == {"horizon", "dow"}
     assert body["blocks"]["horizon"]["as_of"] == "2026-08-05"   # the legacy-horizon close is dropped here only
@@ -433,10 +419,10 @@ def test_dims_keeps_as_of_per_block_and_collapses_duplicates(seed, logged_in):
     assert body["blocks"]["dow"]["n"] == 3
 
 
-def test_dims_loads_and_scopes_the_closed_trades_once(seed, logged_in, monkeypatch):
+def test_dims_loads_and_scopes_the_closed_trades_once(seed_trades, logged_in, monkeypatch):
     from swingbot.core.tracking.performance import TradeLog
 
-    seed(trades=_dims_book())
+    seed_trades(trades=_dims_book())
     calls = []
     original = TradeLog.get_trades
 
@@ -462,8 +448,8 @@ def _failing_for(monkeypatch, failing):
     monkeypatch.setattr(view_bodies, "_dimension_groups", flaky)
 
 
-def test_dims_answers_a_failing_dimension_with_its_own_error_block(seed, logged_in, monkeypatch, caplog):
-    seed(trades=_dims_book())
+def test_dims_answers_a_failing_dimension_with_its_own_error_block(seed_trades, logged_in, monkeypatch, caplog):
+    seed_trades(trades=_dims_book())
     _failing_for(monkeypatch, {"dow"})
     caplog.set_level(logging.ERROR, logger="swingbot.admin.api_v1.analytics")
     response = logged_in.get("/api/v1/analytics/by-dimension?dims=strategy,dow")
@@ -477,10 +463,10 @@ def test_dims_answers_a_failing_dimension_with_its_own_error_block(seed, logged_
     assert "no dow" in caplog.text and "Traceback" in caplog.text      # the server keeps the detail
 
 
-def test_dims_a_failing_trade_load_is_tried_once_and_is_a_500(seed, logged_in, monkeypatch):
+def test_dims_a_failing_trade_load_is_tried_once_and_is_a_500(seed_trades, logged_in, monkeypatch):
     from swingbot.core.analytics import view_bodies
 
-    seed(trades=_dims_book())
+    seed_trades(trades=_dims_book())
     attempts = []
 
     def broken(scope, **_kw):
@@ -496,8 +482,8 @@ def test_dims_a_failing_trade_load_is_tried_once_and_is_a_500(seed, logged_in, m
     assert len(attempts) == 1, attempts             # the failure is remembered, never retried per block
 
 
-def test_dims_is_a_500_when_every_dimension_fails(seed, logged_in, monkeypatch):
-    seed(trades=_dims_book())
+def test_dims_is_a_500_when_every_dimension_fails(seed_trades, logged_in, monkeypatch):
+    seed_trades(trades=_dims_book())
     _failing_for(monkeypatch, {"strategy", "dow"})
     response = logged_in.get("/api/v1/analytics/by-dimension?dims=strategy,dow")
     assert_error(response, "dimension_failed", 500)
@@ -545,11 +531,11 @@ def _served_watch():
     return calibration.live_loss_watch([trade], [row("4w"), row(None)], n_resamples=200)
 
 
-def test_calibration_serves_the_live_loss_watch(seed, logged_in, monkeypatch):
+def test_calibration_serves_the_live_loss_watch(seed_trades, logged_in, monkeypatch):
     import swingbot.admin.api_v1.analytics as analytics_api
     from swingbot.core.analytics import calibration
 
-    seed()
+    seed_trades()
     watch = _served_watch()
     snapshot = {"calibration": {"deciles": [], "levels": [], "drift": [], "live_loss_watch": watch}}
     monkeypatch.setattr(analytics_api, "_snapshot", lambda fresh=False: snapshot)
@@ -564,10 +550,10 @@ def test_calibration_serves_the_live_loss_watch(seed, logged_in, monkeypatch):
     assert set(body["live_loss_watch"]["counts"]) == set(calibration.WATCH_COUNT_KEYS)
 
 
-def test_calibration_serves_an_empty_watch_from_a_pre_deploy_snapshot(seed, logged_in, monkeypatch):
+def test_calibration_serves_an_empty_watch_from_a_pre_deploy_snapshot(seed_trades, logged_in, monkeypatch):
     import swingbot.admin.api_v1.analytics as analytics_api
 
-    seed()
+    seed_trades()
     snapshot = {"calibration": {"deciles": [], "levels": [], "drift": []}}   # cached before v164
     monkeypatch.setattr(analytics_api, "_snapshot", lambda fresh=False: snapshot)
 
@@ -588,8 +574,8 @@ def _journal_entry(trade_id, *, source, hold, efficiency, mfe=2.0, mae=0.4):
             "created_at": "2026-08-04T15:00:01+00:00"}
 
 
-def test_exit_quality_aggregates_trusted_entries_and_reports_the_exclusion(seed, logged_in):
-    seed(trades=[_closed("a" * 16), _closed("b" * 16), _closed("c" * 16)])
+def test_exit_quality_aggregates_trusted_entries_and_reports_the_exclusion(seed_trades, logged_in):
+    seed_trades(trades=[_closed("a" * 16), _closed("b" * 16), _closed("c" * 16)])
     seed_store("journal", [
         _journal_entry("a" * 16, source="5min", hold=0.2, efficiency=0.9),
         _journal_entry("b" * 16, source="daily", hold=0.3, efficiency=0.1),   # excluded
@@ -607,8 +593,8 @@ def test_exit_quality_aggregates_trusted_entries_and_reports_the_exclusion(seed,
     assert body["coverage"]["mfe_r"]["total"] == 3
 
 
-def test_exit_quality_on_an_empty_book_reports_an_empty_excursion_block(seed, logged_in):
-    seed()
+def test_exit_quality_on_an_empty_book_reports_an_empty_excursion_block(seed_trades, logged_in):
+    seed_trades()
     body = logged_in.get("/api/v1/analytics/exit-quality").get_json()
     assert body["excursion"] == {"sources": {}, "included": 0, "excluded": 0, "total": 0}
     assert body["efficiency"] == {"bins": [], "n": 0, "median": None}

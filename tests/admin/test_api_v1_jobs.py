@@ -17,14 +17,6 @@ from swingbot.core.db.repositories.tuning import proposals_repo
 from tests.admin.api_v1_contract import assert_error, assert_shape
 from tests.store_seed import seed_store
 
-_LOGIN = {"username": "admin", "password": "admin"}
-
-
-@pytest.fixture
-def logged_in(client):
-    client.post("/api/v1/session", json=_LOGIN)
-    return client
-
 
 @pytest.mark.parametrize("url, key", [
     pytest.param("/api/v1/jobs", "jobs", id="list_jobs_is_empty_initially"),
