@@ -6,7 +6,6 @@ from datetime import datetime, timezone
 import pytest
 
 from swingbot import config
-from swingbot.core.infra import event_catalogue, events
 from swingbot.core.marketdata.shared import counters
 from swingbot.core.marketdata.shared.kinds import Asker, DataKind
 
@@ -93,19 +92,6 @@ def test_warn_fail_open_is_per_operation_and_error_class(caplog):
         counters.warn_fail_open("read", OSError("z"))
         counters.warn_fail_open("lease", TimeoutError("x"))
     assert len(caplog.records) == 3
-
-
-@pytest.fixture
-def emitted(monkeypatch):
-    """(name, fields) per emit, in order; a catalogue problem fails the test."""
-    seen = []
-
-    def fake(name, **fields):
-        assert event_catalogue.problem(name, fields) is None, event_catalogue.problem(name, fields)
-        seen.append((name, fields))
-
-    monkeypatch.setattr(events, "emit", fake)
-    return seen
 
 
 def test_every_fail_open_is_an_event_even_when_the_warning_is_deduplicated(emitted, caplog):

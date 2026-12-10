@@ -42,18 +42,14 @@ def _enabled(monkeypatch):
     router.reset()
 
 
-def _use(monkeypatch, prov):
-    monkeypatch.setattr(router, "_provider_factory", lambda *a: prov)
-
-
 def _no_yf_download(monkeypatch):
     def boom(*a, **k):
         raise AssertionError("yf.download must not be called")
     monkeypatch.setattr(data_mod.yf, "download", boom)
 
 
-def test_batch_splits_alpaca_and_yfinance(monkeypatch):
-    _use(monkeypatch, FakeProvider(daily={"AAPL"}))
+def test_batch_splits_alpaca_and_yfinance(monkeypatch, use):
+    use(monkeypatch, FakeProvider(daily={"AAPL"}))
     asked = []
 
     def fake(arg, **k):
@@ -68,15 +64,15 @@ def test_batch_splits_alpaca_and_yfinance(monkeypatch):
     assert out["AAPL"]["Close"].iloc[-1] == 7.0
 
 
-def test_single_daily_alpaca_hit_skips_yfinance(monkeypatch):
-    _use(monkeypatch, FakeProvider(daily={"AAPL"}))
+def test_single_daily_alpaca_hit_skips_yfinance(monkeypatch, use):
+    use(monkeypatch, FakeProvider(daily={"AAPL"}))
     _no_yf_download(monkeypatch)
     out = data_mod.get_daily_data("AAPL")
     assert out.attrs["source"] == "alpaca"
 
 
-def test_single_daily_index_goes_to_candidate_loop(monkeypatch):
-    _use(monkeypatch, FakeProvider(daily={"^GSPC"}))
+def test_single_daily_index_goes_to_candidate_loop(monkeypatch, use):
+    use(monkeypatch, FakeProvider(daily={"^GSPC"}))
     asked = []
 
     def fake(sym, **k):
@@ -87,8 +83,8 @@ def test_single_daily_index_goes_to_candidate_loop(monkeypatch):
     assert asked == ["^GSPC"]
 
 
-def test_single_daily_alpaca_miss_runs_candidate_loop(monkeypatch):
-    _use(monkeypatch, FakeProvider())
+def test_single_daily_alpaca_miss_runs_candidate_loop(monkeypatch, use):
+    use(monkeypatch, FakeProvider())
     asked = []
 
     def fake(sym, **k):
@@ -99,15 +95,15 @@ def test_single_daily_alpaca_miss_runs_candidate_loop(monkeypatch):
     assert asked == ["AAPL"]
 
 
-def test_price_batch_alpaca_hit_updates_last_good(monkeypatch):
-    _use(monkeypatch, FakeProvider(prices={"AAPL": 190.0}))
+def test_price_batch_alpaca_hit_updates_last_good(monkeypatch, use):
+    use(monkeypatch, FakeProvider(prices={"AAPL": 190.0}))
     _no_yf_download(monkeypatch)
     assert data_mod.get_current_price_batch(["AAPL"], allow_stale=False) == {"AAPL": 190.0}
     assert data_mod._last_good_batch_price["AAPL"][0] == 190.0
 
 
-def test_price_detail_alpaca_hit(monkeypatch):
-    _use(monkeypatch, FakeProvider(prices={"AAPL": 190.0}))
+def test_price_detail_alpaca_hit(monkeypatch, use):
+    use(monkeypatch, FakeProvider(prices={"AAPL": 190.0}))
 
     class NoTicker:
         def __init__(self, sym):
@@ -118,8 +114,8 @@ def test_price_detail_alpaca_hit(monkeypatch):
     assert data_mod._price_cache["AAPL"][0] == 190.0
 
 
-def test_price_detail_alpaca_miss_uses_history(monkeypatch):
-    _use(monkeypatch, FakeProvider())
+def test_price_detail_alpaca_miss_uses_history(monkeypatch, use):
+    use(monkeypatch, FakeProvider())
 
     class FakeTicker:
         def __init__(self, sym):

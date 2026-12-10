@@ -81,10 +81,6 @@ def emitted(monkeypatch):
     return seen
 
 
-def _use(monkeypatch, prov):
-    monkeypatch.setattr(router, "_provider_factory", lambda *a: prov)
-
-
 def _calls(seen):
     return [f for name, f, _ in seen if name == "provider.call"]
 
@@ -95,8 +91,8 @@ def _wait_for(seen, n, limit_s=3.0):
         time.sleep(0.02)
 
 
-def test_a_quote_call_emits_one_ok_event(enabled, emitted, monkeypatch):
-    _use(monkeypatch, FakeProvider(prices={"AAPL": 190.0, "MSFT": 410.0}))
+def test_a_quote_call_emits_one_ok_event(enabled, emitted, monkeypatch, use):
+    use(monkeypatch, FakeProvider(prices={"AAPL": 190.0, "MSFT": 410.0}))
 
     router.latest_prices(["AAPL", "MSFT"], lambda ts: {})
 
@@ -106,17 +102,17 @@ def test_a_quote_call_emits_one_ok_event(enabled, emitted, monkeypatch):
     assert call["latency_ms"] >= 0
 
 
-def test_an_empty_answer_is_outcome_empty(enabled, emitted, monkeypatch):
-    _use(monkeypatch, FakeProvider(prices={}))
+def test_an_empty_answer_is_outcome_empty(enabled, emitted, monkeypatch, use):
+    use(monkeypatch, FakeProvider(prices={}))
 
     router.latest_prices(["AAPL"], lambda ts: {})
 
     assert [c["outcome"] for c in _calls(emitted)] == ["empty"]
 
 
-def test_a_429_emits_ratelimited_and_one_ratelimit_hit(enabled, emitted, monkeypatch):
+def test_a_429_emits_ratelimited_and_one_ratelimit_hit(enabled, emitted, monkeypatch, use):
     exc = _wrapped(AlpacaMiss, _HTTPError(429, {"Retry-After": "2"}))
-    _use(monkeypatch, FakeProvider(exc=exc))
+    use(monkeypatch, FakeProvider(exc=exc))
 
     assert router.latest_prices(["AAPL"], lambda ts: {"AAPL": 1.0}) == {"AAPL": 1.0}
 
@@ -127,17 +123,17 @@ def test_a_429_emits_ratelimited_and_one_ratelimit_hit(enabled, emitted, monkeyp
         "service": "alpaca", "endpoint": "latest_prices", "retry_after_s": 2.0})
 
 
-def test_an_auth_error_is_outcome_error_with_its_status(enabled, emitted, monkeypatch):
-    _use(monkeypatch, FakeProvider(exc=_wrapped(AlpacaAuthError, _HTTPError(401))))
+def test_an_auth_error_is_outcome_error_with_its_status(enabled, emitted, monkeypatch, use):
+    use(monkeypatch, FakeProvider(exc=_wrapped(AlpacaAuthError, _HTTPError(401))))
 
     router.latest_prices(["AAPL"], lambda ts: {})
 
     assert [(c["outcome"], c["http_status"]) for c in _calls(emitted)] == [("error", 401)]
 
 
-def test_a_call_past_its_deadline_is_recorded_late_as_timeout(enabled, emitted, monkeypatch):
+def test_a_call_past_its_deadline_is_recorded_late_as_timeout(enabled, emitted, monkeypatch, use):
     monkeypatch.setattr(config, "ALPACA_TIMEOUT_SECONDS", 0.1)
-    _use(monkeypatch, FakeProvider(prices={"AAPL": 190.0}, sleep=0.4))
+    use(monkeypatch, FakeProvider(prices={"AAPL": 190.0}, sleep=0.4))
 
     router.latest_prices(["AAPL"], lambda ts: {"AAPL": 1.0})
     _wait_for(emitted, 1)
@@ -147,9 +143,9 @@ def test_a_call_past_its_deadline_is_recorded_late_as_timeout(enabled, emitted, 
     assert call["latency_ms"] >= 300  # slept 0.4 s; Windows timer slack
 
 
-def test_each_bars_batch_is_one_event(enabled, emitted, monkeypatch):
+def test_each_bars_batch_is_one_event(enabled, emitted, monkeypatch, use):
     monkeypatch.setattr(router, "symbols_per_request", lambda period: 2)
-    _use(monkeypatch, FakeProvider())
+    use(monkeypatch, FakeProvider())
 
     router.daily_bars(["AAPL", "MSFT", "NVDA"], "1y", lambda ts, period: {})
 
@@ -158,16 +154,16 @@ def test_each_bars_batch_is_one_event(enabled, emitted, monkeypatch):
     assert {(c["kind"], c["outcome"]) for c in calls} == {("bars", "ok")}
 
 
-def test_a_retried_batch_emits_once_per_attempt(enabled, emitted, monkeypatch):
-    _use(monkeypatch, FakeProvider(exc=AlpacaMiss("flaky"), fail_first=1))
+def test_a_retried_batch_emits_once_per_attempt(enabled, emitted, monkeypatch, use):
+    use(monkeypatch, FakeProvider(exc=AlpacaMiss("flaky"), fail_first=1))
 
     router.daily_bars(["AAPL"], "1y", lambda ts, period: {})
 
     assert sorted(c["outcome"] for c in _calls(emitted)) == ["error", "ok"]
 
 
-def test_intraday_is_its_own_kind(enabled, emitted, monkeypatch):
-    _use(monkeypatch, FakeProvider())
+def test_intraday_is_its_own_kind(enabled, emitted, monkeypatch, use):
+    use(monkeypatch, FakeProvider())
 
     router.intraday_bars("AAPL", "1h", lambda t, iv: None)
 
@@ -175,17 +171,17 @@ def test_intraday_is_its_own_kind(enabled, emitted, monkeypatch):
         ("intraday", 1, "ok")]
 
 
-def test_a_batch_without_a_token_emits_nothing(enabled, emitted, monkeypatch):
+def test_a_batch_without_a_token_emits_nothing(enabled, emitted, monkeypatch, use):
     monkeypatch.setattr(router, "_take_token", lambda: False)
-    _use(monkeypatch, FakeProvider(prices={"AAPL": 190.0}))
+    use(monkeypatch, FakeProvider(prices={"AAPL": 190.0}))
 
     router.latest_prices(["AAPL"], lambda ts: {"AAPL": 1.0})
 
     assert emitted == []
 
 
-def test_the_worker_event_carries_the_callers_scan_id(enabled, emitted, monkeypatch):
-    _use(monkeypatch, FakeProvider(prices={"AAPL": 190.0}))
+def test_the_worker_event_carries_the_callers_scan_id(enabled, emitted, monkeypatch, use):
+    use(monkeypatch, FakeProvider(prices={"AAPL": 190.0}))
 
     with scan_context("scan-router"):
         router.latest_prices(["AAPL"], lambda ts: {})
@@ -193,8 +189,8 @@ def test_the_worker_event_carries_the_callers_scan_id(enabled, emitted, monkeypa
     assert [sid for name, _, sid in emitted if name == "provider.call"] == ["scan-router"]
 
 
-def test_results_and_fallback_are_unchanged(enabled, emitted, monkeypatch):
-    _use(monkeypatch, FakeProvider(exc=AlpacaMiss("boom")))
+def test_results_and_fallback_are_unchanged(enabled, emitted, monkeypatch, use):
+    use(monkeypatch, FakeProvider(exc=AlpacaMiss("boom")))
 
     out = router.latest_prices(["AAPL"], lambda ts: {"AAPL": 5.0})
 

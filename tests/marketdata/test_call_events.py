@@ -4,22 +4,9 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
-from swingbot.core.infra import event_catalogue, events
+from swingbot.core.infra import event_catalogue
 from swingbot.core.marketdata import call_events
 from swingbot.core.marketdata.providers.alpaca_provider import AlpacaMiss
-
-
-@pytest.fixture
-def emitted(monkeypatch):
-    """(name, fields) per emit, in order; a catalogue problem fails the test."""
-    seen = []
-
-    def fake(name, **fields):
-        assert event_catalogue.problem(name, fields) is None, event_catalogue.problem(name, fields)
-        seen.append((name, fields))
-
-    monkeypatch.setattr(events, "emit", fake)
-    return seen
 
 
 class _HTTPError(Exception):

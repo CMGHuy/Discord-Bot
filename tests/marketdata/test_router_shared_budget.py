@@ -67,10 +67,6 @@ def shared(monkeypatch):
     return rec
 
 
-def _use(monkeypatch, prov):
-    monkeypatch.setattr(router, "_provider_factory", lambda *a: prov)
-
-
 def _mode(monkeypatch, mode):
     monkeypatch.setattr(config, "MARKETDATA_LAYER", mode)
     router.reset()
@@ -87,9 +83,9 @@ def test_default_asker_is_scan_and_scopes_nest_and_reset():
 
 
 @pytest.mark.parametrize("mode", ["off", "count"])
-def test_off_and_count_use_the_local_bucket_and_never_the_budget(enabled, shared, monkeypatch, mode):
+def test_off_and_count_use_the_local_bucket_and_never_the_budget(enabled, shared, monkeypatch, mode, use):
     _mode(monkeypatch, mode)
-    prov = FakeProvider(prices={"AAPL": 190.0}); _use(monkeypatch, prov)
+    prov = FakeProvider(prices={"AAPL": 190.0}); use(monkeypatch, prov)
     router._bucket = router._Bucket(per_minute=1)
     assert router.latest_prices(["AAPL"], lambda ts: {}) == {"AAPL": 190.0}
     assert router.latest_prices(["AAPL"], lambda ts: {"AAPL": 189.0}) == {"AAPL": 189.0}
@@ -99,9 +95,9 @@ def test_off_and_count_use_the_local_bucket_and_never_the_budget(enabled, shared
     assert shared["take"] == shared["allows"] == shared["record"] == []
 
 
-def test_on_takes_one_shared_token_at_the_current_asker(enabled, shared, monkeypatch):
+def test_on_takes_one_shared_token_at_the_current_asker(enabled, shared, monkeypatch, use):
     _mode(monkeypatch, "on")
-    prov = FakeProvider(prices={"AAPL": 190.0}); _use(monkeypatch, prov)
+    prov = FakeProvider(prices={"AAPL": 190.0}); use(monkeypatch, prov)
     router._bucket.tokens = 0.0                  # the local bucket is not consulted
     with router.asker_scope(Asker.STOP_MONITOR):
         assert router.latest_prices(["AAPL"], lambda ts: {}) == {"AAPL": 190.0}
@@ -109,54 +105,54 @@ def test_on_takes_one_shared_token_at_the_current_asker(enabled, shared, monkeyp
     assert shared["record"] == [(PROVIDER_ALPACA, True)]
 
 
-def test_on_asker_reaches_the_router_pool_thread(enabled, shared, monkeypatch):
+def test_on_asker_reaches_the_router_pool_thread(enabled, shared, monkeypatch, use):
     _mode(monkeypatch, "on")
-    prov = FakeProvider(prices={"AAPL": 190.0}); _use(monkeypatch, prov)
+    prov = FakeProvider(prices={"AAPL": 190.0}); use(monkeypatch, prov)
     with router.asker_scope(Asker.REQUOTE):
         router.latest_prices(["AAPL"], lambda ts: {})
     asker, thread = prov.askers[0]
     assert asker is Asker.REQUOTE and thread.startswith("alpaca-quote")
 
 
-def test_on_denied_token_falls_back_to_yfinance(enabled, shared, monkeypatch):
+def test_on_denied_token_falls_back_to_yfinance(enabled, shared, monkeypatch, use):
     _mode(monkeypatch, "on")
     shared["grant"] = False
-    prov = FakeProvider(prices={"AAPL": 190.0}); _use(monkeypatch, prov)
+    prov = FakeProvider(prices={"AAPL": 190.0}); use(monkeypatch, prov)
     out = router.latest_prices(["AAPL"], lambda ts: {"AAPL": 189.5})
     assert prov.calls == 0 and out == {"AAPL": 189.5}
     assert router.last_source("AAPL") == "yfinance-fallback"
 
 
-def test_on_round_takes_one_token_per_batch(enabled, shared, monkeypatch):
+def test_on_round_takes_one_token_per_batch(enabled, shared, monkeypatch, use):
     _mode(monkeypatch, "on")
     monkeypatch.setattr(router, "symbols_per_request", lambda period: 1)
-    _use(monkeypatch, FakeProvider())
+    use(monkeypatch, FakeProvider())
     with router.asker_scope(Asker.BACKGROUND):
         out = router.daily_bars(["AAPL", "MSFT", "NVDA"], "10y", lambda ts, p: {})
     assert set(out) == {"AAPL", "MSFT", "NVDA"}
     assert shared["take"] == [(PROVIDER_ALPACA, Asker.BACKGROUND)] * 3
 
 
-def test_on_open_shared_breaker_sends_everything_to_plain_yfinance(enabled, shared, monkeypatch):
+def test_on_open_shared_breaker_sends_everything_to_plain_yfinance(enabled, shared, monkeypatch, use):
     _mode(monkeypatch, "on")
     shared["closed"] = False
-    prov = FakeProvider(prices={"AAPL": 190.0}); _use(monkeypatch, prov)
+    prov = FakeProvider(prices={"AAPL": 190.0}); use(monkeypatch, prov)
     out = router.latest_prices(["AAPL"], lambda ts: {"AAPL": 189.0})
     assert prov.calls == 0 and out == {"AAPL": 189.0}
     assert router.last_source("AAPL") == "yfinance"
     assert shared["take"] == []
 
 
-def test_on_failed_call_mirrors_a_failure_verdict(enabled, shared, monkeypatch):
+def test_on_failed_call_mirrors_a_failure_verdict(enabled, shared, monkeypatch, use):
     _mode(monkeypatch, "on")
-    _use(monkeypatch, FakeProvider(exc=AlpacaMiss("boom")))
+    use(monkeypatch, FakeProvider(exc=AlpacaMiss("boom")))
     router.latest_prices(["AAPL"], lambda ts: {})
     assert shared["record"] == [(PROVIDER_ALPACA, False)]
 
 
-def test_on_shared_breaker_read_is_memoised_and_reread_after_a_verdict(enabled, shared, monkeypatch):
+def test_on_shared_breaker_read_is_memoised_and_reread_after_a_verdict(enabled, shared, monkeypatch, use):
     _mode(monkeypatch, "on")
-    _use(monkeypatch, FakeProvider(prices={"AAPL": 190.0}))
+    use(monkeypatch, FakeProvider(prices={"AAPL": 190.0}))
     router._active_provider(); router._active_provider()
     assert len(shared["allows"]) == 1
     router.latest_prices(["AAPL"], lambda ts: {})     # records a verdict
