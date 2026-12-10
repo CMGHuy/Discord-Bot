@@ -17,8 +17,8 @@ import { SegmentOption, Segmented } from '../../ui/segmented';
 export const TOP_ERRORS_TABLE = 'system-events-top-errors';
 export const RATELIMIT_SERVICES = ['alpaca', 'yfinance', 'discord'] as const;
 
-/** First event file's date; V261-24 sets it once the first file exists. */
-export const EVENTS_SINCE: string | null = null;
+/** Date of the first production event file (V261-24). */
+export const EVENTS_SINCE: string | null = '2026-12-09';
 
 const ERROR_OUTCOMES = ['error', 'timeout', 'ratelimited'] as const;
 
