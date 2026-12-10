@@ -77,9 +77,15 @@ def test_an_out_of_range_p_is_refused(tmp_path):
     assert not ledger.exists()
 
 
-def test_verdict_choices_come_from_stats(tmp_path):
+@pytest.mark.parametrize(("flag", "value"), [
+    pytest.param("--verdict", "MAYBE", id="verdict_choices_come_from_stats"),
+    pytest.param("--data-source", "iex", id="an_unknown_data_source_is_refused_by_argparse"),
+])
+def test_an_invalid_choice_is_refused_by_argparse(tmp_path, flag, value):
+    """Merged (v268) from test_verdict_choices_come_from_stats and
+    test_an_unknown_data_source_is_refused_by_argparse."""
     with pytest.raises(SystemExit):
-        cli.main(_args(tmp_path / "ledger.jsonl", **{"--verdict": "MAYBE"}))
+        cli.main(_args(tmp_path / "ledger.jsonl", **{flag: value}))
 
 
 def test_default_ledger_is_the_committed_file():
@@ -101,11 +107,6 @@ def test_data_source_defaults_to_the_training_source(tmp_path, monkeypatch):
     ledger = tmp_path / "ledger.jsonl"
     assert cli.main(_args(ledger)) == 0
     assert stats.load_ledger(ledger)[0]["data_source"] == "alpaca"
-
-
-def test_an_unknown_data_source_is_refused_by_argparse(tmp_path):
-    with pytest.raises(SystemExit):
-        cli.main(_args(tmp_path / "ledger.jsonl", **{"--data-source": "iex"}))
 
 
 # --- v238: the ladder's instrument and verdicts reach the CLI --------------------------

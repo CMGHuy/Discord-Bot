@@ -645,5 +645,9 @@
 "tests/scripts/test_admin_browser_probe.py::test_importing_the_probe_does_not_import_playwright" = "param: members in two files; each guards its own module import"
 "tests/scripts/test_guide_layout_check.py::test_importing_the_check_does_not_import_playwright" = "param: members in two files; each guards its own module import"
 "tests/scripts/test_deploy_refresher_guard_shape.py::test_the_probe_runs_before_the_services_start" = "param: members in different files with different src fixtures"
+"tests/scripts/test_deploy_records.py::test_it_migrates_with_bot_and_admin_stopped_before_compose_up" = "param: members in two files with different src fixtures"
+"tests/scripts/test_stable_snapshot_shape.py::test_build_then_verify_then_the_final_move" = "param: members in two files with different src fixtures"
+"tests/scripts/test_pull_backups_shape.py::test_house_rules" = "param: members in two files; each guards its own SCRIPT"
+"tests/scripts/test_stable_snapshot_shape.py::test_house_rules" = "param: members in two files; each guards its own SCRIPT"
 
 [renamed]

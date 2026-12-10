@@ -68,10 +68,3 @@ def test_replay_writes_train_edges_for_the_v125_continuous_keys(tmp_path, monkey
     assert edges["range_pos"] == [0.36, 0.52, 0.68, 0.84]
     assert edges["zone_touches"] == [1.8, 2.6, 3.4, 4.2]
     assert edges["zone_dist_atr"] is None                          # no values -> no edges
-
-
-@pytest.mark.parametrize("start,end", [("2020-01-01", "2024-01-01"), ("2020-01-01", "2026-10-02")])
-def test_replay_refusal_is_inherited(start, end, monkeypatch, capsys):
-    monkeypatch.setattr(vcr, "replay_all", lambda *a, **k: pytest.fail("computed"))
-    assert vcr.main(["--source", "replay", "--start", start, "--end", end]) == 1
-    assert "refused" in capsys.readouterr().out

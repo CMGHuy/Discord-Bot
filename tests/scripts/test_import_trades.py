@@ -1,6 +1,8 @@
 """The trades importer must hand the repository repo-shaped records."""
 import json
 
+import pytest
+
 from scripts.db.import_trades import load_source
 from swingbot.core.db.codec import RESERVED_KEYS, split_doc
 
@@ -11,20 +13,18 @@ def _write(tmp_path, records):
     return str(path)
 
 
-def test_load_source_renames_id_to_trade_id(tmp_path):
+@pytest.mark.parametrize(("new_key", "expected", "old_key"), [
+    pytest.param("trade_id", "abc123", "id", id="id_to_trade_id"),
+    pytest.param("horizon", "3m", "horizon_key", id="horizon_key_to_horizon"),
+])
+def test_load_source_renames(tmp_path, new_key, expected, old_key):
+    """Merged (v268) from test_load_source_renames_id_to_trade_id and
+    test_load_source_renames_horizon_key_to_horizon."""
     path = _write(tmp_path, [{"id": "abc123", "ticker": "AMD",
                               "horizon_key": "3m", "status": "open"}])
     record = load_source(path)[0]
-    assert record["trade_id"] == "abc123"
-    assert "id" not in record
-
-
-def test_load_source_renames_horizon_key_to_horizon(tmp_path):
-    path = _write(tmp_path, [{"id": "abc123", "ticker": "AMD",
-                              "horizon_key": "3m", "status": "open"}])
-    record = load_source(path)[0]
-    assert record["horizon"] == "3m"
-    assert "horizon_key" not in record
+    assert record[new_key] == expected
+    assert old_key not in record
 
 
 def test_loaded_records_use_no_reserved_key(tmp_path):

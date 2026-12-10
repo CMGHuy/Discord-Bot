@@ -18,13 +18,21 @@ def test_undefined_names_flags_a_broken_module(tmp_path):
     assert "not_a_real_name" in found[0]
 
 
-def test_undefined_names_is_clean_on_a_good_module(tmp_path):
+@pytest.mark.parametrize(("name", "source"), [
+    pytest.param("good_module.py", "import os\n\n\ndef go():\n    return os.getcwd()\n",
+                 id="is_clean_on_a_good_module"),
+    pytest.param("unused_import.py", "import os\n", id="ignores_unused_import_only"),
+])
+def test_undefined_names_finds_nothing(tmp_path, name, source):
+    """Merged (v268) from test_undefined_names_is_clean_on_a_good_module and
+    test_undefined_names_ignores_unused_import_only (an unused-import-only finding exits 1 with an
+    empty stderr -- the common case a naive returncode-only fix would have broken)."""
     import testrun
 
-    good = tmp_path / "good_module.py"
-    good.write_text("import os\n\n\ndef go():\n    return os.getcwd()\n")
+    module = tmp_path / name
+    module.write_text(source)
 
-    assert testrun.undefined_names([str(good)]) == []
+    assert testrun.undefined_names([str(module)]) == []
 
 
 def test_the_repo_itself_has_no_undefined_names():
@@ -44,17 +52,6 @@ def test_undefined_names_raises_on_syntax_error(tmp_path):
 
     with pytest.raises(RuntimeError):
         testrun.undefined_names([str(broken)])
-
-
-def test_undefined_names_ignores_unused_import_only(tmp_path):
-    """An unused-import-only finding exits 1 with an empty stderr -- the
-    common case a naive returncode-only fix would have broken."""
-    import testrun
-
-    unused = tmp_path / "unused_import.py"
-    unused.write_text("import os\n")
-
-    assert testrun.undefined_names([str(unused)]) == []
 
 
 def test_undefined_names_empty_paths_returns_immediately():

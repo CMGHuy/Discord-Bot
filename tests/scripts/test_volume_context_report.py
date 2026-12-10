@@ -14,8 +14,11 @@ from tests.conftest import make_ohlcv  # noqa: E402
 
 
 @pytest.mark.parametrize("start,end", [("2020-01-01", "2024-01-01"), ("2020-01-01", "2025-06-30"),
-                                       ("2019-06-01", "2023-12-31"), ("2023-06-01", "2023-01-01")])
+                                       ("2019-06-01", "2023-12-31"), ("2023-06-01", "2023-01-01"),
+                                       pytest.param("2020-01-01", "2026-10-02", id="inherited-v125")])
 def test_replay_refuses_any_window_outside_train(start, end, monkeypatch, capsys):
+    """Also (v268) test_replay_refusal_is_inherited from test_volume_context_report_v125.py:
+    its 2020-01-01..2024-01-01 case repeated the first case above; 2020-01-01..2026-10-02 joins."""
     monkeypatch.setattr(vcr, "replay_all", lambda *a, **k: pytest.fail("computed"))
     assert vcr.main(["--source", "replay", "--start", start, "--end", end]) == 1
     assert "refused" in capsys.readouterr().out
@@ -113,9 +116,15 @@ def test_replay_writes_train_edges(tmp_path, monkeypatch, capsys):
     assert blob["edges"]["pullback_vol_ratio"] == [0.36, 0.52, 0.68, 0.84]
 
 
-def test_replay_subset_refuses_the_default_edges_path(monkeypatch, capsys):
+@pytest.mark.parametrize("argv", [
+    pytest.param(["--tickers", "AAA"], id="subset"),
+    pytest.param(["--start", "2022-01-01"], id="train_subwindow"),
+])
+def test_replay_refuses_the_default_edges_path(argv, monkeypatch, capsys):
+    """Merged (v268) from test_replay_subset_refuses_the_default_edges_path and
+    test_replay_train_subwindow_refuses_the_default_edges_path."""
     monkeypatch.setattr(vcr, "replay_all", lambda *a, **k: pytest.fail("computed"))
-    assert vcr.main(["--source", "replay", "--tickers", "AAA"]) == 1
+    assert vcr.main(["--source", "replay", *argv]) == 1
     assert "refused" in capsys.readouterr().out
 
 
@@ -125,12 +134,6 @@ def test_live_header_names_the_local_book(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(vcr, "load_live_trades", lambda: [])
     vcr.main(["--source", "live", "--edges", str(edges)])
     assert "local TradeLog book" in capsys.readouterr().out
-
-
-def test_replay_train_subwindow_refuses_the_default_edges_path(monkeypatch, capsys):
-    monkeypatch.setattr(vcr, "replay_all", lambda *a, **k: pytest.fail("computed"))
-    assert vcr.main(["--source", "replay", "--start", "2022-01-01"]) == 1
-    assert "refused" in capsys.readouterr().out
 
 
 def test_live_refuses_edges_not_built_from_the_full_train_window(tmp_path, monkeypatch, capsys):
