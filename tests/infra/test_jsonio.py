@@ -19,11 +19,18 @@ def test_read_missing_returns_default(tmp_path):
     assert read_json(str(tmp_path / "nope.json"), []) == []
 
 
-def test_read_corrupt_returns_default(tmp_path):
+@pytest.mark.parametrize(("raw", "default"), [
+    pytest.param(b"{truncated", {"d": True}, id="corrupt"),
+    # 0xFF is not valid UTF-8: must return the default instead of raising UnicodeDecodeError
+    pytest.param(b'{"key": "\xff"}', {"fallback": True}, id="invalid_utf8"),
+])
+def test_read_returns_default(tmp_path, raw, default):
+    """Merged (v268) from test_read_corrupt_returns_default and
+    test_read_invalid_utf8_returns_default."""
     p = str(tmp_path / "bad.json")
-    with open(p, "w") as f:
-        f.write("{truncated")
-    assert read_json(p, {"d": True}) == {"d": True}
+    with open(p, "wb") as f:
+        f.write(raw)
+    assert read_json(p, default) == default
 
 
 def test_write_creates_missing_parent_dir(tmp_path):
@@ -53,15 +60,6 @@ def test_overwrite_existing_file(tmp_path):
     assert read_json(p, None) == {"version": 2, "data": "second"}
     # No .tmp file left behind
     assert not os.path.exists(p + ".tmp")
-
-
-def test_read_invalid_utf8_returns_default(tmp_path):
-    p = str(tmp_path / "invalid_utf8.json")
-    # Write invalid UTF-8 bytes directly (0xFF is not valid UTF-8)
-    with open(p, "wb") as f:
-        f.write(b'{"key": "\xff"}')
-    # Should return default instead of raising UnicodeDecodeError
-    assert read_json(p, {"fallback": True}) == {"fallback": True}
 
 
 # --- Windows transient lock on os.replace ---------------------------------

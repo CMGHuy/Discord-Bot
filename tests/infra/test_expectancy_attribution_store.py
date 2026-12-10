@@ -43,15 +43,15 @@ def test_load_latest_returns_none_when_missing(tmp_path):
     assert store.load_latest(tmp_path / "absent.json") is None
 
 
-def test_load_latest_returns_none_for_a_corrupt_file(tmp_path):
+@pytest.mark.parametrize("text", [
+    pytest.param("{not json", id="corrupt_file"),
+    pytest.param("[1, 2]", id="non_object"),
+])
+def test_load_latest_returns_none(tmp_path, text):
+    """Merged (v268) from test_load_latest_returns_none_for_a_corrupt_file and
+    test_load_latest_returns_none_for_a_non_object."""
     path = tmp_path / "expectancy-attribution.json"
-    path.write_text("{not json", encoding="utf-8")
-    assert store.load_latest(path) is None
-
-
-def test_load_latest_returns_none_for_a_non_object(tmp_path):
-    path = tmp_path / "expectancy-attribution.json"
-    path.write_text("[1, 2]", encoding="utf-8")
+    path.write_text(text, encoding="utf-8")
     assert store.load_latest(path) is None
 
 

@@ -86,11 +86,12 @@ def test_a_lifecycle_payload_under_the_shock_kind_is_refused():
                    occurred_at=AT, payload=lifecycle)
 
 
-def test_a_shock_payload_under_a_lifecycle_kind_is_still_refused():
-    with pytest.raises(ValueError, match="incomplete_payload"):
-        event(kind="plan_transition")
-
-
-def test_an_unknown_kind_is_still_refused():
-    with pytest.raises(ValueError, match="invalid_event_kind_or_identity"):
-        event(kind="market_note")
+@pytest.mark.parametrize(("kind", "reason"), [
+    pytest.param("plan_transition", "incomplete_payload", id="shock_payload_under_a_lifecycle_kind"),
+    pytest.param("market_note", "invalid_event_kind_or_identity", id="unknown_kind"),
+])
+def test_an_unknown_kind_is_still_refused(kind, reason):
+    """Merged (v268) from test_a_shock_payload_under_a_lifecycle_kind_is_still_refused and
+    test_an_unknown_kind_is_still_refused."""
+    with pytest.raises(ValueError, match=reason):
+        event(kind=kind)

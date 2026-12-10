@@ -192,21 +192,19 @@ def test_unchanged_files_are_parsed_once(tmp_path, monkeypatch):
     assert out["providers"][0]["calls"] == 3
 
 
-def test_a_deleted_file_leaves_the_memo(tmp_path):
+@pytest.mark.parametrize("days", [
+    pytest.param(5, id="wide_view"),
+    pytest.param(1, id="narrow_view"),
+])
+def test_a_deleted_file_leaves_the_memo(tmp_path, days):
+    """Merged (v268) from test_a_deleted_file_leaves_the_memo and
+    test_a_deleted_file_leaves_the_memo_on_a_narrow_view (the re-summary after the delete
+    reads a 5-day or a 1-day view)."""
     old = write(tmp_path, "2026-12-02", call())
     write(tmp_path, "2026-12-03", call())
     summarize(str(tmp_path), days=5)
     old.unlink()
-    summarize(str(tmp_path), days=5)
-    assert str(old) not in events_summary._memo
-
-
-def test_a_deleted_file_leaves_the_memo_on_a_narrow_view(tmp_path):
-    old = write(tmp_path, "2026-12-02", call())
-    write(tmp_path, "2026-12-03", call())
-    summarize(str(tmp_path), days=5)
-    old.unlink()
-    summarize(str(tmp_path), days=1)
+    summarize(str(tmp_path), days=days)
     assert str(old) not in events_summary._memo
 
 

@@ -1,6 +1,7 @@
 """v115: the two issuance flags and the stop floor (2.0 at v115, 1.75 since 2026-10-01), in the schema and in .env.example."""
 from pathlib import Path
 
+import pytest
 from dotenv import dotenv_values
 
 from swingbot import config
@@ -12,20 +13,17 @@ def _field(key):
     return next(f for f in config.FIELDS if f.key == key)
 
 
-def test_clamp_flag_is_a_default_on_checkbox_outside_the_search():
-    f = _field("CLAMP_STOP_TO_HARD_CAP")
-    assert (f.attr, f.type, f.default, f.section) == (
-        "CLAMP_STOP_TO_HARD_CAP", "checkbox", "true", "Trade Filters & Risk")
+@pytest.mark.parametrize(("key", "default", "section", "cast"), [
+    pytest.param("CLAMP_STOP_TO_HARD_CAP", "true", "Trade Filters & Risk", True, id="clamp-default_on"),
+    pytest.param("LIQUIDITY_EXEMPT_NON_EQUITY", "false", "Universe & Scanning", False, id="liquidity-default_off"),
+])
+def test_flag_is_a_checkbox_outside_the_search(key, default, section, cast):
+    """Merged (v268) from test_clamp_flag_is_a_default_on_checkbox_outside_the_search and
+    test_liquidity_flag_is_a_default_off_checkbox_outside_the_search."""
+    f = _field(key)
+    assert (f.attr, f.type, f.default, f.section) == (key, "checkbox", default, section)
     assert f.search_class == "excluded"
-    assert config._cast(f, f.default) is True
-
-
-def test_liquidity_flag_is_a_default_off_checkbox_outside_the_search():
-    f = _field("LIQUIDITY_EXEMPT_NON_EQUITY")
-    assert (f.attr, f.type, f.default, f.section) == (
-        "LIQUIDITY_EXEMPT_NON_EQUITY", "checkbox", "false", "Universe & Scanning")
-    assert f.search_class == "excluded"
-    assert config._cast(f, f.default) is False
+    assert config._cast(f, f.default) is cast
 
 
 def test_stop_floor_code_default_is_1_75():

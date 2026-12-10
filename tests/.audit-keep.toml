@@ -826,5 +826,13 @@
 "tests/scout/test_scout_routing.py::test_every_scout_target_exists" = "subsumed: different input or scenario than the survivor; narrow test gives the precise failure"
 "tests/edge/test_headroom_gate.py::test_a_scope_with_zero_min_r_is_inactive" = "subsumed: different input or scenario than the survivor; narrow test gives the precise failure"
 "tests/edge/test_killswitch_db.py::test_release" = "subsumed: different input or scenario than the survivor; narrow test gives the precise failure"
+"tests/infra/test_expectancy_attribution_store.py::test_loader_imports_without_heavy_modules" = "param: already parametrised with other argnames"
+"tests/infra/test_gate_counterfactual_store.py::test_loader_imports_without_heavy_modules" = "param: already parametrised with other argnames"
+"tests/infra/test_lifecycle_events_bear_regime.py::test_a_malformed_payload_is_refused" = "param: members use per-file helpers or setup that differ; a merge across files is unreadable"
+"tests/infra/test_lifecycle_events_intraday_trend.py::test_a_malformed_payload_is_refused" = "param: members use per-file helpers or setup that differ; a merge across files is unreadable"
+"tests/infra/test_lifecycle_events_bear_regime.py::test_the_shock_kind_still_validates_its_own_payload" = "param: members use per-file helpers or setup that differ; a merge across files is unreadable"
+"tests/infra/test_lifecycle_events_intraday_trend.py::test_the_regime_kind_still_validates_its_own_payload" = "param: members use per-file helpers or setup that differ; a merge across files is unreadable"
+"tests/infra/test_state_db.py::test_it_fires_exactly_once" = "param: distinct promises sharing one shape; kept as separate narrow tests"
+"tests/infra/test_state_db.py::test_keys_are_independent" = "param: distinct promises sharing one shape; kept as separate narrow tests"
 
 [renamed]
