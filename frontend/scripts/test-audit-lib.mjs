@@ -1,11 +1,12 @@
 /**
  * v268 frontend test audit, the pure half: spec records, shape hash, PARAM and CONTRACT
  * (spec docs/superpowers/specs/2026-12-07-v268-test-consolidation-design.md §1 "Frontend mirror").
- * Mirrors scripts/dev/testaudit/{shapes,buckets}.py over the TypeScript AST. No I/O here:
- * test-audit.mjs reads the files. DUP and SUBSUMED are out of scope for the frontend
- * (Vitest coverage is per run, not per test).
+ * Mirrors scripts/dev/testaudit/{shapes,buckets}.py over the TypeScript AST. The only I/O is
+ * exportedNames' default disk reader; test-audit.mjs reads everything else. DUP and SUBSUMED
+ * are out of scope for the frontend (Vitest coverage is per run, not per test).
  */
 import { createHash } from 'node:crypto';
+import { readFileSync, statSync } from 'node:fs';
 import { posix } from 'node:path';
 import ts from 'typescript';
 
@@ -260,4 +261,150 @@ export function findContract(records) {
     out.push(candidate('CONTRACT', members, `${label} across ${owners} files/describes`));
   }
   return sortCandidates(out);
+}
+
+// ---- keep list matching (mirror of scripts/dev/testaudit/protect.py::key_matches) ----
+
+export function keyMatches(id, key) {
+  if (id === key) return true;
+  if (key.includes('::')) return id.startsWith(`${key} > `) || id.startsWith(`${key}::`);
+  return id.startsWith(key);
+}
+
+export function exclusionReason(id, keep) {
+  for (const table of ['protected', 'keep']) {
+    for (const [key, reason] of Object.entries(keep[table])) if (keyMatches(id, key)) return `${table}: ${reason}`;
+  }
+  return null;
+}
+
+/** Drop protected and [keep] ids; a candidate below its floor (2 merge, 1 otherwise) is dropped. */
+export function applyKeep(candidates, keep) {
+  const out = [];
+  for (const cand of candidates) {
+    const ids = cand.ids.filter((id) => exclusionReason(id, keep) === null);
+    const floor = MERGE_BUCKETS.includes(cand.bucket) ? 2 : 1;
+    if (ids.length >= floor) out.push({ ...cand, ids, removable: removableCount(cand.bucket, ids.length) });
+  }
+  return sortCandidates(out);
+}
+
+// ---- imports and exports (RETIRED-DEAD) ----
+
+const isFile = (p) => statSync(p, { throwIfNoEntry: false })?.isFile() ?? false;
+const DISK = Object.freeze({ read: (p) => readFileSync(p, 'utf8'), exists: isFile });
+
+function importEntry(sf, decl) {
+  const clause = decl.importClause;
+  const bindings = clause?.namedBindings;
+  const names = clause?.name ? ['default'] : [];
+  let checkNames = Boolean(clause);
+  if (bindings && ts.isNamespaceImport(bindings)) checkNames = false;
+  else if (bindings) for (const el of bindings.elements) names.push((el.propertyName ?? el.name).text);
+  return { specifier: decl.moduleSpecifier.text, names, checkNames, line: lineOf(sf, decl) };
+}
+
+export function fileImports(file, source) {
+  const sf = parseSource(file, source);
+  return sf.statements.filter(ts.isImportDeclaration).map((decl) => importEntry(sf, decl));
+}
+
+/** Repo path of a relative import (`.ts`, `/index.ts`, exact file); null if gone; undefined for a package. */
+export function resolveImport(fromFile, specifier, exists) {
+  if (!specifier.startsWith('.')) return undefined;
+  const base = posix.normalize(posix.join(posix.dirname(fromFile), specifier));
+  return [`${base}.ts`, `${base}/index.ts`, base].find((p) => exists(p)) ?? null;
+}
+
+function declarationNames(stmt) {
+  const mods = ts.canHaveModifiers(stmt) ? (ts.getModifiers(stmt) ?? []) : [];
+  if (!mods.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) return [];
+  if (mods.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword)) return ['default'];
+  if (ts.isVariableStatement(stmt)) {
+    const out = [];
+    for (const decl of stmt.declarationList.declarations) bindingNames(decl.name, out);
+    return out;
+  }
+  return stmt.name && ts.isIdentifier(stmt.name) ? [stmt.name.text] : [];
+}
+
+function reExportNames(stmt, file, io, seen) {
+  const clause = stmt.exportClause;
+  if (clause && ts.isNamedExports(clause)) return clause.elements.map((el) => el.name.text);
+  if (clause) return [clause.name.text];
+  const target = resolveImport(file, stmt.moduleSpecifier.text, io.exists);
+  if (!target?.endsWith('.ts')) return null;
+  const inner = exportedNames(target, io, seen);
+  return inner === null ? null : [...inner].filter((n) => n !== 'default');
+}
+
+function statementExports(stmt, file, io, seen) {
+  if (ts.isExportAssignment(stmt)) return ['default'];
+  if (ts.isExportDeclaration(stmt)) return reExportNames(stmt, file, io, seen);
+  return declarationNames(stmt);
+}
+
+export function exportedNames(file, io = DISK, seen = new Set()) {
+  if (seen.has(file)) return new Set();
+  seen.add(file);
+  const names = new Set();
+  for (const stmt of parseSource(file, io.read(file)).statements) {
+    const got = statementExports(stmt, file, io, seen);
+    if (got === null) return null;
+    got.forEach((n) => names.add(n));
+  }
+  return names;
+}
+
+function missingFor(entry, resolveExports) {
+  if (entry.resolved === null) return [`${entry.specifier} (module gone)`];
+  if (!entry.checkNames) return [];
+  const exports = resolveExports(entry.resolved);
+  if (exports === null) return [];
+  return entry.names.filter((n) => !exports.has(n)).map((n) => `${entry.specifier}#${n}`);
+}
+
+/** RETIRED-DEAD: a spec whose relative import names a module or export that no longer exists. */
+export function findDead(records, imports, resolveExports) {
+  const byFile = new Map();
+  for (const r of records) byFile.set(r.file, [...(byFile.get(r.file) ?? []), recordId(r)]);
+  const out = [];
+  for (const [file, entries] of Object.entries(imports)) {
+    const missing = entries.flatMap((e) => missingFor(e, resolveExports));
+    const ids = (byFile.get(file) ?? []).sort();
+    if (missing.length && ids.length) {
+      out.push({ bucket: 'RETIRED-DEAD', file, ids, removable: ids.length, detail: `missing ${missing.join(', ')}` });
+    }
+  }
+  return sortCandidates(out);
+}
+
+// ---- report ----
+
+export function areaOf(file) {
+  const m = /^frontend\/src\/app\/([^/]+)\/.+/.exec(file);
+  return m ? m[1] : 'root';
+}
+
+function areaTotals(candidates) {
+  const totals = new Map();
+  for (const c of candidates) totals.set(areaOf(c.file), (totals.get(areaOf(c.file)) ?? 0) + c.removable);
+  return [...totals].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+}
+
+function areaSection(area, removable, cands) {
+  const lines = [`## ${area} (${removable} removable)`, '', '| # | Bucket | Removable | Tests | Detail |', '|---|---|---|---|---|'];
+  cands.forEach((c, i) => lines.push(`| ${i + 1} | ${c.bucket} | ${c.removable} | ${c.ids.length} | ${c.detail.replaceAll('|', '\\|')} |`));
+  cands.forEach((c, i) => lines.push('', `**#${i + 1}** \`${c.file}\``, ...c.ids.map((id) => `- \`${id}\``)));
+  return [...lines, ''];
+}
+
+export function renderReport(analysis) {
+  const head = ['# v268 frontend test audit', '',
+    `${analysis.specFiles} spec files, ${analysis.tests} tests. Buckets: PARAM, CONTRACT, RETIRED-DEAD`
+    + ' (DUP/SUBSUMED are backend-only). Protected and [keep] ids in tests/.audit-keep.toml are excluded.', ''];
+  if (!analysis.candidates.length) return [...head, 'No candidates.', ''].join('\n');
+  const body = areaTotals(analysis.candidates).flatMap(([area, removable]) =>
+    areaSection(area, removable, analysis.candidates.filter((c) => areaOf(c.file) === area)));
+  return [...head, ...body].join('\n');
 }

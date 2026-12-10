@@ -1,11 +1,12 @@
 // node --test frontend/scripts/test-audit-lib.test.mjs
 // v268 frontend test audit, the pure half (spec docs/superpowers/specs/2026-12-07-v268-test-consolidation-design.md
-// §1 "Frontend mirror", §2 merge rules). V268-42 appends RETIRED-DEAD and the CLI's tests to this file.
+// §1 "Frontend mirror", §2 merge rules). Also covers RETIRED-DEAD and the CLI.
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import {
-  CONTRACT_MIN_OWNERS, findContract, findParam, parseKeepToml, recordId, shapeHash, specRecords,
+  CONTRACT_MIN_OWNERS, applyKeep, areaOf, exportedNames, fileImports, findContract, findDead, findParam, keyMatches,
+  parseKeepToml, recordId, renderReport, resolveImport, shapeHash, specRecords,
 } from './test-audit-lib.mjs';
 
 const UI = 'frontend/src/app/ui';
@@ -172,5 +173,105 @@ describe('findContract', () => {
   test('a title group a shape group already holds is not repeated', () => {
     const recs = ['a', 'b', 'c'].map((k) => rec(`${k}.spec.ts`, 'same', 'h1', { imports: [`${UI}/m`] }));
     assert.equal(findContract(recs).length, 1);
+  });
+});
+
+const memIo = (files) => ({ read: (p) => files[p], exists: (p) => p in files });
+
+describe('keep list matching', () => {
+  const id = `${UI}/p.spec.ts::Top > case`;
+  test('an id, a describe prefix and a path prefix match; a longer describe name does not', () => {
+    assert.ok(keyMatches(id, id));
+    assert.ok(keyMatches(id, `${UI}/p.spec.ts::Top`));
+    assert.ok(keyMatches(id, `${UI}/`));
+    assert.ok(!keyMatches(`${UI}/p.spec.ts::Topper > x`, `${UI}/p.spec.ts::Top`));
+  });
+  test('applyKeep drops kept ids, re-counts, and drops a candidate below its floor', () => {
+    const keep = { protected: {}, keep: { [`${UI}/a.spec.ts::D > x`]: 'reviewed' }, renamed: {} };
+    const cands = [
+      { bucket: 'PARAM', file: `${UI}/a.spec.ts`, ids: [`${UI}/a.spec.ts::D > x`, `${UI}/a.spec.ts::D > y`], removable: 1, detail: '' },
+      { bucket: 'CONTRACT', file: `${UI}/a.spec.ts`, ids: ['a::x', 'b::x', 'c::x', `${UI}/a.spec.ts::D > x`], removable: 3, detail: '' },
+    ];
+    const out = applyKeep(cands, keep);
+    assert.deepEqual(out.map((c) => [c.bucket, c.ids.length, c.removable]), [['CONTRACT', 3, 2]]);
+  });
+});
+
+describe('imports and exports', () => {
+  test('fileImports lists named, default, namespace and side-effect imports', () => {
+    const src = "import D, { a, b as c } from './m';\nimport * as ns from './n';\nimport './side';\nimport { x } from '@angular/core';";
+    assert.deepEqual(fileImports(`${UI}/t.spec.ts`, src).map((e) => [e.specifier, e.names, e.checkNames, e.line]), [
+      ['./m', ['default', 'a', 'b'], true, 1], ['./n', [], false, 2], ['./side', [], false, 3], ['@angular/core', ['x'], true, 4],
+    ]);
+  });
+  test('resolveImport tries .ts, then index.ts, then the exact file; packages are not repo imports', () => {
+    const io = memIo({ [`${UI}/m.ts`]: '', [`${UI}/dir/index.ts`]: '', [`${UI}/data.json`]: '' });
+    assert.equal(resolveImport(`${UI}/t.spec.ts`, './m', io.exists), `${UI}/m.ts`);
+    assert.equal(resolveImport(`${UI}/t.spec.ts`, './dir', io.exists), `${UI}/dir/index.ts`);
+    assert.equal(resolveImport(`${UI}/t.spec.ts`, './data.json', io.exists), `${UI}/data.json`);
+    assert.equal(resolveImport(`${UI}/t.spec.ts`, '../gone', io.exists), null);
+    assert.equal(resolveImport(`${UI}/t.spec.ts`, '@angular/core', io.exists), undefined);
+  });
+  test('exportedNames follows declarations, export lists, default and re-exports', () => {
+    const io = memIo({
+      'src/a.ts': [
+        'export const { x, y: [z] } = obj;', 'export function f() {}', 'export class C {}',
+        'export interface I {}', 'export type T = number;', 'export enum E { A }',
+        'export default 1;', 'const hidden = 2;',
+      ].join('\n'),
+      'src/b.ts': "export { f as g } from './a';\nexport * from './a';\nexport * as ns from './a';",
+    });
+    assert.deepEqual([...exportedNames('src/a.ts', io)].sort(), ['C', 'E', 'I', 'T', 'default', 'f', 'x', 'z']);
+    assert.deepEqual([...exportedNames('src/b.ts', io)].sort(), ['C', 'E', 'I', 'T', 'f', 'g', 'ns', 'x', 'z']);
+  });
+  test('a re-export cycle ends, and a re-export that cannot be followed gives null', () => {
+    const io = memIo({
+      'src/c.ts': "export * from './d';", 'src/d.ts': "export * from './c';\nexport const q = 1;",
+      'src/e.ts': "export * from './gone';",
+    });
+    assert.deepEqual([...exportedNames('src/c.ts', io)], ['q']);
+    assert.equal(exportedNames('src/e.ts', io), null);
+  });
+});
+
+describe('findDead', () => {
+  const recs = [rec('one.spec.ts', 'a', 'h1'), rec('one.spec.ts', 'b', 'h2'), rec('two.spec.ts', 'c', 'h3'),
+    rec('ok.spec.ts', 'd', 'h4')];
+  const imports = {
+    [`${UI}/one.spec.ts`]: [{ specifier: './gone', resolved: null, names: ['G'], checkNames: true, line: 1 }],
+    [`${UI}/two.spec.ts`]: [
+      { specifier: './a', resolved: `${UI}/a.ts`, names: ['x', 'missing'], checkNames: true, line: 1 },
+      { specifier: './a', resolved: `${UI}/a.ts`, names: [], checkNames: false, line: 2 },
+      { specifier: './data.json', resolved: `${UI}/data.json`, names: ['default'], checkNames: true, line: 3 },
+    ],
+    [`${UI}/ok.spec.ts`]: [{ specifier: './a', resolved: `${UI}/a.ts`, names: ['x'], checkNames: true, line: 1 }],
+  };
+  const resolveExports = (p) => (p.endsWith('.ts') ? new Set(['x']) : null);
+
+  test('a missing module or a missing export makes every test of the file one candidate', () => {
+    const found = findDead(recs, imports, resolveExports);
+    assert.deepEqual(found.map((c) => [c.file, c.ids.length, c.removable, c.detail]), [
+      [`${UI}/one.spec.ts`, 2, 2, 'missing ./gone (module gone)'],
+      [`${UI}/two.spec.ts`, 1, 1, 'missing ./a#missing'],
+    ]);
+    assert.ok(found.every((c) => c.bucket === 'RETIRED-DEAD'));
+  });
+});
+
+describe('report', () => {
+  test('areaOf is the folder under src/app, else root', () => {
+    assert.equal(areaOf(`${UI}/x/y.spec.ts`), 'ui');
+    assert.equal(areaOf('frontend/src/app/workspaces/t.spec.ts'), 'workspaces');
+    assert.equal(areaOf('frontend/src/app/app.routes.spec.ts'), 'root');
+  });
+  test('renderReport ranks areas by removable and lists every id', () => {
+    const md = renderReport({ specFiles: 2, tests: 5, candidates: [
+      { bucket: 'PARAM', file: `${UI}/a.spec.ts`, ids: ['i1', 'i2'], removable: 1, detail: 'shape h | x' },
+      { bucket: 'RETIRED-DEAD', file: 'frontend/src/app/shell/s.spec.ts', ids: ['j1', 'j2', 'j3'], removable: 3, detail: 'missing ./m' },
+    ] });
+    assert.ok(md.indexOf('## shell (3 removable)') < md.indexOf('## ui (1 removable)'));
+    assert.match(md, /\| 1 \| PARAM \| 1 \| 2 \| shape h \\\| x \|/);
+    assert.match(md, /- `i2`/);
+    assert.match(renderReport({ specFiles: 0, tests: 0, candidates: [] }), /No candidates\./);
   });
 });
