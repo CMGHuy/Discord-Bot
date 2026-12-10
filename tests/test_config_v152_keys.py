@@ -19,11 +19,6 @@ def test_notify_channel_is_an_empty_hot_reloadable_connection_key():
     assert "not silent" in field.help.lower()
 
 
-def test_notify_channel_sits_right_after_the_ops_channel():
-    attrs = [f.attr for f in config.FIELDS]
-    assert attrs.index("DISCORD_CHANNEL_NOTIFY_ID") == attrs.index("DISCORD_CHANNEL_OPS_ID") + 1
-
-
 def test_cooldown_is_a_live_only_float_defaulting_to_24_hours():
     field = _field("ALERT_SYMBOL_COOLDOWN_HOURS")
     assert (field.section, field.type, field.default, field.min) == (

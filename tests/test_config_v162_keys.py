@@ -1,6 +1,8 @@
 """v162: TRAINING_DATA_SOURCE, the training-data switch (spec §3)."""
 import pathlib
 
+import pytest
+
 from swingbot import config
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
@@ -21,9 +23,15 @@ def test_training_data_source_is_a_data_sources_select_defaulting_to_alpaca():
     assert "yfinance" in field.help and "data/market_data/" in field.help
 
 
-def test_it_sits_after_the_alpaca_breaker_fields():
+@pytest.mark.parametrize(("attr", "after"), [
+    pytest.param("DISCORD_CHANNEL_NOTIFY_ID", "DISCORD_CHANNEL_OPS_ID", id="notify_channel-v152"),
+    pytest.param("TRAINING_DATA_SOURCE", "ALPACA_BREAKER_COOLDOWN_SECONDS", id="training_data_source-v162"),
+])
+def test_sits_after(attr, after):
+    """Merged (v268) from tests/test_config_v152_keys.py::test_notify_channel_sits_right_after_the_ops_channel
+    and tests/test_config_v162_keys.py::test_it_sits_after_the_alpaca_breaker_fields."""
     attrs = [f.attr for f in config.FIELDS]
-    assert attrs.index("TRAINING_DATA_SOURCE") == attrs.index("ALPACA_BREAKER_COOLDOWN_SECONDS") + 1
+    assert attrs.index(attr) == attrs.index(after) + 1
 
 
 def test_values_are_lower_cased_and_a_typo_falls_back_to_alpaca():
