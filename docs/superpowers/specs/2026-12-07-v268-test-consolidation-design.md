@@ -479,11 +479,15 @@ This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40
 | V268-31 | admin-snapshots | DUP | 0 | 260 → 260 | 0 | 1 (mutate: unprovable) | 78af8f6b9 |
 | V268-31 | admin-snapshots | SUBSUMED | 0 | 260 → 260 | 0 | 3 (different request or scenario) | 78af8f6b9 |
 | V268-32 | admin (4 suites) | fixtures | 1 | unchanged | 3 groups moved | 3 not moved | f2a8f1e8c |
+| V268-21 | planning | PARAM | 4 | 972 → 926 | 30 groups / 46 functions | 3 (param: 8 argnames; merged test unreadable x2, class setup differs x1) | 93ab1a62e..13bffdcda |
+| V268-21 | planning-plans | PARAM | 1 | 355 → 353 | 2 groups / 2 functions | 0 | 8f16b702e |
 
 V268-32 not moved: _render (test_guide_live_market, test_guide_placeholders, test_guide_rules, test_guide_switches) — called from module helpers such as _row, which cannot take a fixture
 V268-32 not moved: _stored_account (test_guide_chapter_text, test_guide_content, test_guide_placeholders) — autouse in 3 files, a directory conftest would make it autouse everywhere
 V268-32 not moved: logged_in variants (test_api_v1_dashboard, test_api_v1_trades, test_risk_of_loss_api; test_api_v1_analytics_cohort, test_trade_commands_runner_path, test_v144_pooled_readers) — name taken by the 34-file group, bodies differ, local copies override
 V268-32 note: admin skips baseline refreshed 994 -> 998 before the gate (local .test-audit/admin.skips.json); bd4940340 added 4 route cases to the auth-door contract after the baseline, all skip in the dead-DB ci env like the whole suite
+
+V268-21 notes: the first planning gate failed on LOST (survivors) lines in swingbot/config.py and swingbot/commands/scanning/loops.py only because `.test-audit/planning.coverage` predated source changes merged from main on 2026-12-09 (line numbers shifted); the planning and planning-plans baselines were re-collected on the unedited tests (skips unchanged: local 0, ci 87 and ci 291) and the batch re-applied before gating. skips.json was not edited.
 
 V268-31 mutate verdicts: 12 PASS, 0 FAIL, 2 UNPROVABLE
 
