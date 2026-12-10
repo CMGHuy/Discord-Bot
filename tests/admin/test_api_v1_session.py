@@ -43,6 +43,8 @@ ROUTES = (
     ("GET", "/api/v1/jobs/job1/result"),
     ("GET", "/api/v1/market/intraday"),
     ("GET", "/api/v1/market/regime"),
+    ("GET", "/api/v1/risk"),
+    ("GET", "/api/v1/risk/killswitch"),
     ("GET", "/api/v1/system/events/summary"),
     ("GET", "/api/v1/system/health"),
     ("GET", "/api/v1/system/logs"),

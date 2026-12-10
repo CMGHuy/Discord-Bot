@@ -119,10 +119,6 @@ def open_book(client, tmp_path, monkeypatch):
     return _make
 
 
-def test_requires_auth(client):
-    assert_error(client.get("/api/v1/risk"), "auth", 401)
-
-
 def test_risk_shape(logged_in):
     body = logged_in.get("/api/v1/risk").get_json()
     assert_shape(body, {
@@ -542,10 +538,6 @@ def test_killswitch_can_be_read_without_the_whole_risk_resource(logged_in):
     resp = logged_in.get("/api/v1/risk/killswitch")
     assert resp.status_code == 200
     assert resp.get_json()["killswitch"]["on"] is True
-
-
-def test_killswitch_read_requires_auth(client):
-    assert client.get("/api/v1/risk/killswitch").status_code == 401
 
 
 def test_concurrent_risk_reads_share_one_portfolio_build(logged_in, monkeypatch):

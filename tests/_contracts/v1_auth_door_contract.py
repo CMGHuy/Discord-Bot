@@ -19,6 +19,7 @@ class V1AuthDoorContract:
     tests/admin/test_api_v1_jobs.py::test_job_result_requires_auth,
     tests/admin/test_api_v1_jobs.py::test_jobs_require_auth,
     tests/admin/test_api_v1_ops_health.py::test_requires_auth,
+    tests/admin/test_api_v1_risk.py::test_requires_auth,
     tests/admin/test_api_v1_session.py::test_health_requires_auth_and_returns_json_401,
     tests/admin/test_api_v1_system_scan.py::test_logs_require_auth,
     tests/admin/test_api_v1_system_scan.py::test_scan_requires_auth,
@@ -30,6 +31,7 @@ class V1AuthDoorContract:
     tests/admin/test_api_analytics.py::test_equity_curve_requires_auth_like_every_other_analytics_route,
     tests/admin/test_api_analytics.py::test_range_requires_auth_like_every_other_analytics_route
     ("like every other analytics route"),
+    tests/admin/test_api_v1_risk.py::test_killswitch_read_requires_auth,
     tests/admin/test_api_v1_versions.py::test_requires_auth,
     tests/admin/test_api_v1_benchmark.py::test_the_route_requires_auth,
     tests/admin/test_api_v1_equity.py::test_requires_auth,
