@@ -208,6 +208,26 @@ describe('imports and exports', () => {
       ['./m', ['default', 'a', 'b'], true, 1], ['./n', [], false, 2], ['./side', [], false, 3], ['@angular/core', ['x'], true, 4],
     ]);
   });
+  test('fileImports also lists relative import(), vi.mock and vi.doMock specifiers, existence only', () => {
+    const src = [
+      "vi.mock('./a', () => ({}));",
+      "describe('D', () => {",
+      "  it('x', async () => {",
+      "    vi.doMock(`./b`);",
+      "    await import('../c');",
+      '  });',
+      '});',
+      "vi.mock('@angular/core');",
+      "await import('@angular/router');",
+      'await import(name);',
+      "other.mock('./no');",
+      "vi.fn('./no');",
+      "type T = typeof import('./type-only');",
+    ].join('\n');
+    assert.deepEqual(fileImports(`${UI}/t.spec.ts`, src).map((e) => [e.specifier, e.names, e.checkNames, e.line]), [
+      ['./a', [], false, 1], ['./b', [], false, 4], ['../c', [], false, 5],
+    ]);
+  });
   test('resolveImport tries .ts, then index.ts, then the exact file; packages are not repo imports', () => {
     const io = memIo({ [`${UI}/m.ts`]: '', [`${UI}/dir/index.ts`]: '', [`${UI}/data.json`]: '' });
     assert.equal(resolveImport(`${UI}/t.spec.ts`, './m', io.exists), `${UI}/m.ts`);
@@ -259,6 +279,17 @@ describe('findDead', () => {
       [`${UI}/two.spec.ts`, 1, 1, 'missing ./a#missing'],
     ]);
     assert.ok(found.every((c) => c.bucket === 'RETIRED-DEAD'));
+  });
+  test('a dead import in a spec with no literal test is one candidate under the file path', () => {
+    const file = `${UI}/helper.spec.ts`;
+    const dead = { [file]: [{ specifier: './gone', resolved: null, names: [], checkNames: false, line: 1 }] };
+    const [cand] = findDead([], dead, resolveExports);
+    assert.deepEqual([cand.file, cand.ids, cand.removable], [file, [file], 1]);
+    const keep = { protected: {}, keep: { [file]: 'reviewed' }, renamed: {} };
+    assert.deepEqual(applyKeep([cand], keep), []);
+  });
+  test('a spec with no test and no dead import is not a candidate', () => {
+    assert.deepEqual(findDead([], { [`${UI}/helper.spec.ts`]: [] }, resolveExports), []);
   });
 });
 
@@ -330,6 +361,18 @@ describe('test-audit.mjs CLI', () => {
       assert.equal(res.status, 2);
       assert.match(res.stderr, /line 3/);
       assert.ok(!existsSync(join(repo, '.test-audit')));
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+  test('a helper-only spec whose mocked module is gone is reported under its path', () => {
+    const repo = tree([]);
+    try {
+      writeFileSync(join(repo, 'frontend', 'src', 'app', 'ui', 'h.spec.ts'), "vi.mock('./gone');\ndescribeThingContract();\n");
+      assert.equal(run(repo).status, 0);
+      const analysis = JSON.parse(readFileSync(join(repo, '.test-audit', 'frontend-analysis.json'), 'utf8'));
+      const dead = analysis.candidates.filter((c) => c.bucket === 'RETIRED-DEAD').map((c) => c.ids);
+      assert.ok(dead.some((ids) => ids.join() === 'frontend/src/app/ui/h.spec.ts'));
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }

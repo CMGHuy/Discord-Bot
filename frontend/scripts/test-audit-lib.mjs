@@ -15,6 +15,7 @@ export const CONTRACT_MIN_OWNERS = 3;
 const TEST_ROOTS = new Set(['it', 'test', 'fit', 'xit']);
 const SUITE_ROOTS = new Set(['describe', 'fdescribe', 'xdescribe']);
 const KEEP_TABLES = ['protected', 'keep', 'renamed'];
+const MOCK_CALLS = new Set(['mock', 'doMock']);
 const LITERAL = '<lit>';
 const LITERAL_KINDS = new Set([
   ts.SyntaxKind.StringLiteral, ts.SyntaxKind.NumericLiteral, ts.SyntaxKind.BigIntLiteral,
@@ -304,9 +305,35 @@ function importEntry(sf, decl) {
   return { specifier: decl.moduleSpecifier.text, names, checkNames, line: lineOf(sf, decl) };
 }
 
+function isModuleCall(expr) {
+  if (expr.kind === ts.SyntaxKind.ImportKeyword) return true;
+  return ts.isPropertyAccessExpression(expr) && ts.isIdentifier(expr.expression) && expr.expression.text === 'vi'
+    && MOCK_CALLS.has(expr.name.text);
+}
+
+/** The relative module named by `import()`, `vi.mock` or `vi.doMock`: only its existence is checked. */
+function callEntry(sf, node) {
+  if (!ts.isCallExpression(node) || !isModuleCall(node.expression)) return null;
+  const arg = node.arguments[0];
+  if (!arg || !ts.isStringLiteralLike(arg) || !arg.text.startsWith('.')) return null;
+  return { specifier: arg.text, names: [], checkNames: false, line: lineOf(sf, node) };
+}
+
+function callImports(sf) {
+  const found = [];
+  const walk = (node) => {
+    const entry = callEntry(sf, node);
+    if (entry) found.push(entry);
+    ts.forEachChild(node, walk);
+  };
+  walk(sf);
+  return found;
+}
+
 export function fileImports(file, source) {
   const sf = parseSource(file, source);
-  return sf.statements.filter(ts.isImportDeclaration).map((decl) => importEntry(sf, decl));
+  const declared = sf.statements.filter(ts.isImportDeclaration).map((decl) => importEntry(sf, decl));
+  return [...declared, ...callImports(sf)];
 }
 
 /** Repo path of a relative import (`.ts`, `/index.ts`, exact file); null if gone; undefined for a package. */
@@ -364,15 +391,16 @@ function missingFor(entry, resolveExports) {
   return entry.names.filter((n) => !exports.has(n)).map((n) => `${entry.specifier}#${n}`);
 }
 
-/** RETIRED-DEAD: a spec whose relative import names a module or export that no longer exists. */
+/** RETIRED-DEAD: a spec whose relative import names a module or export that no longer exists.
+ *  A spec with no literal it/test (it only calls a contract helper) is listed under its own path. */
 export function findDead(records, imports, resolveExports) {
   const byFile = new Map();
   for (const r of records) byFile.set(r.file, [...(byFile.get(r.file) ?? []), recordId(r)]);
   const out = [];
   for (const [file, entries] of Object.entries(imports)) {
     const missing = entries.flatMap((e) => missingFor(e, resolveExports));
-    const ids = (byFile.get(file) ?? []).sort();
-    if (missing.length && ids.length) {
+    if (missing.length) {
+      const ids = (byFile.get(file) ?? [file]).sort();
       out.push({ bucket: 'RETIRED-DEAD', file, ids, removable: ids.length, detail: `missing ${missing.join(', ')}` });
     }
   }
