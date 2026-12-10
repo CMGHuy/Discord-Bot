@@ -5,6 +5,9 @@ import pathlib
 
 import pytest
 
+from tests._contracts import registry_params
+from tests._contracts.shell_script_lf_contract import ShellScriptLfContract
+
 REPO = pathlib.Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "deploy" / "deploy.sh"
 
@@ -76,10 +79,6 @@ def test_chown_failure_is_fatal_when_archiving_is_on_else_a_loud_warning(src):
     assert on_check < fatal and "exit 1" not in block[warn:]
 
 
-def test_lf_line_endings():
-    assert b"\r" not in SCRIPT.read_bytes()
-
-
 def test_it_migrates_with_bot_and_admin_stopped_before_compose_up(src):
     """v197: the lifecycle queue migration runs with no consumer or writer up."""
     stop = src.index("docker compose stop bot admin refresher")
@@ -100,3 +99,9 @@ def test_it_fails_with_recovery_steps_when_the_database_is_ahead_of_the_image(sr
     assert "Can't locate revision" in src
     assert "docker compose up -d --no-build --wait bot admin refresher" in src
     assert "rollback_to.sh" in src
+
+
+class TestShellScriptLfContract(ShellScriptLfContract):
+    @pytest.fixture(params=registry_params(["deploy"]))
+    def script_path(self, request):
+        return SCRIPT

@@ -1,9 +1,12 @@
 """The backup script's shape. It cannot be executed in CI, so what is
 asserted is the properties a broken edit would remove."""
 import pathlib
-import re
 
 import pytest
+
+from tests._contracts import registry_params
+from tests._contracts.shell_script_fail_fast_contract import ShellScriptFailFastContract
+from tests._contracts.shell_script_lf_contract import ShellScriptLfContract
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "ops" / "backup_db.sh"
@@ -13,12 +16,6 @@ SCRIPT = REPO / "scripts" / "ops" / "backup_db.sh"
 def source():
     assert SCRIPT.exists(), "scripts/ops/backup_db.sh is missing"
     return SCRIPT.read_text(encoding="utf-8")
-
-
-def test_it_fails_fast(source):
-    """A dump script that continues after a failed pg_dump writes a truncated
-    file over a good one and reports success."""
-    assert re.search(r"^set -euo pipefail", source, re.M)
 
 
 def test_it_dumps_with_a_timestamped_name(source):
@@ -47,10 +44,6 @@ def test_it_verifies_the_dump_is_non_empty_before_pruning(source):
     assert source.index("-s ") < prune_at
 
 
-def test_it_uses_lf_line_endings():
-    assert b"\r" not in SCRIPT.read_bytes()
-
-
 def test_the_makefile_exposes_it():
     makefile = (REPO / "Makefile").read_text(encoding="utf-8")
     assert "backup-db:" in makefile
@@ -64,3 +57,15 @@ def test_the_deploy_doc_carries_the_cron_line():
     # v116 moved the cron lines into the Backups table of the PITR section.
     assert "| `0 3 * * *` | `backup_db.sh` |" in doc
     assert "Nightly backups do not exist yet" not in doc
+
+
+class TestShellScriptFailFastContract(ShellScriptFailFastContract):
+    @pytest.fixture(params=registry_params(["backup_db"]))
+    def script_source(self, request, source):
+        return source
+
+
+class TestShellScriptLfContract(ShellScriptLfContract):
+    @pytest.fixture(params=registry_params(["backup_db"]))
+    def script_path(self, request):
+        return SCRIPT

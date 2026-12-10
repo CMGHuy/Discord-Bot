@@ -4,6 +4,10 @@ import re
 
 import pytest
 
+from tests._contracts import registry_params
+from tests._contracts.shell_script_fail_fast_contract import ShellScriptFailFastContract
+from tests._contracts.shell_script_lf_contract import ShellScriptLfContract
+
 REPO = pathlib.Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "ops" / "restore_db.sh"
 
@@ -12,10 +16,6 @@ SCRIPT = REPO / "scripts" / "ops" / "restore_db.sh"
 def source():
     assert SCRIPT.exists(), "scripts/ops/restore_db.sh is missing"
     return SCRIPT.read_text(encoding="utf-8")
-
-
-def test_it_fails_fast(source):
-    assert re.search(r"^set -euo pipefail", source, re.M)
 
 
 def test_the_target_database_has_no_default(source):
@@ -36,5 +36,13 @@ def test_it_verifies_the_dump_exists_before_touching_anything(source):
     assert dump_check < psql_at
 
 
-def test_it_uses_lf_line_endings():
-    assert b"\r" not in SCRIPT.read_bytes()
+class TestShellScriptFailFastContract(ShellScriptFailFastContract):
+    @pytest.fixture(params=registry_params(["restore_db"]))
+    def script_source(self, request, source):
+        return source
+
+
+class TestShellScriptLfContract(ShellScriptLfContract):
+    @pytest.fixture(params=registry_params(["restore_db"]))
+    def script_path(self, request):
+        return SCRIPT

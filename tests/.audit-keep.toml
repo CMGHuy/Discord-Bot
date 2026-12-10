@@ -649,5 +649,8 @@
 "tests/scripts/test_stable_snapshot_shape.py::test_build_then_verify_then_the_final_move" = "param: members in two files with different src fixtures"
 "tests/scripts/test_pull_backups_shape.py::test_house_rules" = "param: members in two files; each guards its own SCRIPT"
 "tests/scripts/test_stable_snapshot_shape.py::test_house_rules" = "param: members in two files; each guards its own SCRIPT"
+"tests/scripts/test_heartbeat_watch.py::test_strict_mode_and_lf" = "contract: members assert different strictness (set -euo pipefail vs set -); one contract would weaken the stricter"
+"tests/scripts/test_pitr_crons.py::test_strict_mode_and_lf" = "contract: members assert different strictness (set -euo pipefail vs set -); one contract would weaken the stricter"
+"tests/scripts/test_v229_cron_scripts.py::test_strict_mode_lf_and_no_in_place_sed" = "contract: members assert different strictness (set -euo pipefail vs set -); one contract would weaken the stricter"
 
 [renamed]
