@@ -46,6 +46,7 @@ from swingbot.core.analytics.override_fidelity import MANUAL_REASONS
 from swingbot.core.tracking.performance import TradeLog
 from swingbot.core.tracking.equity import open_shares as _open_shares  # v172: moved to core
 from swingbot.core.planning.plan_store import PlanStore
+from swingbot.core.planning.freshness import label_line
 from swingbot.core.planning.gap_sizing import gap_risk_amount_for, size_for
 from swingbot.core.presentation.band_stop import band_stop_line
 from swingbot.core.presentation.gap_risk import gap_risk_line
@@ -953,20 +954,32 @@ _QUOTE_PLAN_FIELDS = (("at", "quote_at"), ("kind", "quote_kind"), ("age_s", "quo
                       ("session", "quote_session"), ("confirmed", "price_confirmed"))
 
 
+def _quote_label(stamp: dict, plan: dict | None, trade: dict | None) -> str | None:
+    """v262: the freshness line (`freshness.label_line`) from the stamp shown,
+    the plan's ticker and its issue time. The SPA renders it as given."""
+    p, t = plan or {}, trade or {}
+    return label_line(ticker=p.get("ticker") or t.get("ticker") or "", kind=stamp.get("kind"),
+                      confirmed=stamp.get("confirmed"), session=stamp.get("session"),
+                      quote_at=stamp.get("at"), issued_at=p.get("issued_at") or t.get("issued_at"))
+
+
 def _quote_stamp(plan: dict | None, trade: dict | None) -> dict | None:
     """The quote a posted plan was built from (v171 D2), or None before v171.
 
     The trade record's `quote` is written with the trade (V171-20) and wins;
     a plan with no trade row carries the same values as flat fields. No
     read-time upcasting: a row without them answers None and the SPA shows
-    n/a (docs/claude/schema-evolution.md).
+    n/a (docs/claude/schema-evolution.md). v262 adds `label`, computed from
+    those stamped fields (not stored).
     """
     quote = (trade or {}).get("quote")
     if isinstance(quote, dict):
-        return {key: quote.get(key) for key, _ in _QUOTE_PLAN_FIELDS}
-    if not plan or plan.get("quote_kind") is None:
+        stamp = {key: quote.get(key) for key, _ in _QUOTE_PLAN_FIELDS}
+    elif not plan or plan.get("quote_kind") is None:
         return None
-    return {key: plan.get(field) for key, field in _QUOTE_PLAN_FIELDS}
+    else:
+        stamp = {key: plan.get(field) for key, field in _QUOTE_PLAN_FIELDS}
+    return {**stamp, "label": _quote_label(stamp, plan, trade)}
 
 
 def _risk_notice_detail_lines(plan: dict | None, trade: dict | None) -> list[str] | None:
