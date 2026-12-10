@@ -13,16 +13,11 @@ unmonitored for most of the day.
 
 No pytest-asyncio in this repo -- coroutines are driven with asyncio.run().
 """
-import asyncio
 
 from swingbot.commands import scanning as scanning_mod
 from swingbot.commands.scanning import loops
 from swingbot.core.scanning import engine as scan_engine
 from swingbot.core.planning.plan_manager import PlanEvent
-
-
-def _run(coro):
-    return asyncio.run(coro)
 
 
 def _one_open_trade(status=None, limit=None):
@@ -38,7 +33,7 @@ def _fake_price_batch_aapl_100(tickers, **kw):
     return {"AAPL": 100.0}
 
 
-def test_trade_monitor_still_checks_sl_tp_while_a_scan_is_running(monkeypatch):
+def test_trade_monitor_still_checks_sl_tp_while_a_scan_is_running(run_coro, monkeypatch):
     monkeypatch.setattr(scan_engine, "is_scan_running", lambda: True)
 
     calls = {"close": 0, "near_tp": 0, "manager_tick": 0}
@@ -62,7 +57,7 @@ def test_trade_monitor_still_checks_sl_tp_while_a_scan_is_running(monkeypatch):
     monkeypatch.setattr(loops.trade_log, "check_near_tp_timeout", fake_near_tp)
     monkeypatch.setattr("swingbot.core.planning.plan_manager.run_manager_tick", fake_tick)
 
-    _run(scanning_mod.trade_monitor.coro())
+    run_coro(scanning_mod.trade_monitor.coro())
 
     assert calls["close"] == 1, "close_if_live_price_hit must run even mid-scan"
     assert calls["near_tp"] == 1, "check_near_tp_timeout must run even mid-scan"
@@ -72,7 +67,7 @@ def test_trade_monitor_still_checks_sl_tp_while_a_scan_is_running(monkeypatch):
     )
 
 
-def test_no_open_trades_skips_price_checks_but_still_ticks_the_plan_manager(monkeypatch):
+def test_no_open_trades_skips_price_checks_but_still_ticks_the_plan_manager(run_coro, monkeypatch):
     """With no open trade rows there is no per-ticker work -- no price fetch,
     no SL/TP or near-TP check. The plan manager still ticks: its positions live
     in plans.json, and a plan can be open with no open trade row at all
@@ -90,13 +85,13 @@ def test_no_open_trades_skips_price_checks_but_still_ticks_the_plan_manager(monk
     monkeypatch.setattr("swingbot.core.planning.plan_manager.run_manager_tick",
                         lambda: calls.__setitem__("tick", calls["tick"] + 1) or [])
 
-    _run(scanning_mod.trade_monitor.coro())
+    run_coro(scanning_mod.trade_monitor.coro())
 
     assert calls["price"] == 0
     assert calls["tick"] == 1
 
 
-def test_trade_monitor_acknowledges_feed_deliveries(monkeypatch):
+def test_trade_monitor_acknowledges_feed_deliveries(run_coro, monkeypatch):
     from swingbot.core.planning.plan_manager import Delivery
 
     monkeypatch.setattr(scan_engine, "is_scan_running", lambda: False)
@@ -117,10 +112,10 @@ def test_trade_monitor_acknowledges_feed_deliveries(monkeypatch):
     acked = []
     monkeypatch.setattr("swingbot.core.scanning.embeds.notify_plan_events", fake_notify)
     monkeypatch.setattr("swingbot.core.planning.plan_manager.ack_notified", acked.append)
-    _run(scanning_mod.trade_monitor.coro())
+    run_coro(scanning_mod.trade_monitor.coro())
     assert acked == [delivered]
 
-def test_unknown_plan_event_transition_does_not_escape_monitor(monkeypatch):
+def test_unknown_plan_event_transition_does_not_escape_monitor(run_coro, monkeypatch):
     class Plan:
         plan_id = "p1"
         ticker = "AAPL"
@@ -132,4 +127,4 @@ def test_unknown_plan_event_transition_does_not_escape_monitor(monkeypatch):
     monkeypatch.setattr("swingbot.core.planning.plan_store.PlanStore", lambda: type("Store", (), {"get": lambda _, __: Plan()})())
     from swingbot.core.scanning.embeds import notify_plan_events
     bot = type("Bot", (), {"get_channel": lambda self, _channel_id: None})()
-    _run(notify_plan_events(bot, [PlanEvent("p1", "pyramid_add", {})]))
+    run_coro(notify_plan_events(bot, [PlanEvent("p1", "pyramid_add", {})]))

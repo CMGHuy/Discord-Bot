@@ -14,7 +14,7 @@ import os
 import pathlib
 import tempfile
 import types
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import discord
 
@@ -46,14 +46,6 @@ def _button(view, action: str):
     return next(item for item in view.children if item.custom_id.split(":")[1] == action)
 
 
-def _fake_interaction(user_id: int) -> MagicMock:
-    interaction = MagicMock()
-    interaction.user.id = user_id
-    interaction.response = AsyncMock()
-    interaction.followup = AsyncMock()
-    return interaction
-
-
 def _fake_plan(**overrides) -> types.SimpleNamespace:
     defaults = dict(
         ticker="AAPL",
@@ -78,9 +70,9 @@ def test_plan_action_view_has_one_button_per_action_chart_first():
     assert view.children[0].custom_id == f"plan:chart:{PID}:{AUTHOR}"
 
 
-def test_interaction_check_rejects_wrong_user():
+def test_interaction_check_rejects_wrong_user(make_interaction):
     view = PlanActionView(PID, author_id=AUTHOR)
-    interaction = _fake_interaction(user_id=OTHER)
+    interaction = make_interaction(user_id=OTHER)
 
     allowed = asyncio.run(_button(view, "chart").interaction_check(interaction))
 
@@ -90,9 +82,9 @@ def test_interaction_check_rejects_wrong_user():
     )
 
 
-def test_interaction_check_accepts_matching_user():
+def test_interaction_check_accepts_matching_user(make_interaction):
     view = PlanActionView(PID, author_id=AUTHOR)
-    interaction = _fake_interaction(user_id=AUTHOR)
+    interaction = make_interaction(user_id=AUTHOR)
 
     allowed = asyncio.run(_button(view, "chart").interaction_check(interaction))
 
@@ -100,9 +92,9 @@ def test_interaction_check_accepts_matching_user():
     interaction.response.send_message.assert_not_awaited()
 
 
-def test_chart_button_plan_not_found_sends_ephemeral_message():
+def test_chart_button_plan_not_found_sends_ephemeral_message(make_interaction):
     view = PlanActionView(PID_404, author_id=AUTHOR)
-    interaction = _fake_interaction(user_id=AUTHOR)
+    interaction = make_interaction(user_id=AUTHOR)
 
     with patch.object(views_module.PlanStore, "get", return_value=None) as mock_get, \
          patch.object(views_module, "get_daily_data") as mock_get_daily_data, \
@@ -118,9 +110,9 @@ def test_chart_button_plan_not_found_sends_ephemeral_message():
     mock_generate_chart.assert_not_called()
 
 
-def test_chart_button_happy_path_sends_chart_file():
+def test_chart_button_happy_path_sends_chart_file(make_interaction):
     view = PlanActionView(PID, author_id=AUTHOR)
-    interaction = _fake_interaction(user_id=AUTHOR)
+    interaction = make_interaction(user_id=AUTHOR)
     plan = _fake_plan()
 
     tmp_fd, tmp_path = tempfile.mkstemp(suffix=".png")
@@ -150,9 +142,9 @@ def test_chart_button_happy_path_sends_chart_file():
         os.remove(tmp_path)
 
 
-def test_chart_button_data_fetch_failure_sends_ephemeral_error():
+def test_chart_button_data_fetch_failure_sends_ephemeral_error(make_interaction):
     view = PlanActionView(PID, author_id=AUTHOR)
-    interaction = _fake_interaction(user_id=AUTHOR)
+    interaction = make_interaction(user_id=AUTHOR)
     plan = _fake_plan()
 
     with patch.object(views_module.PlanStore, "get", return_value=plan), \
@@ -168,9 +160,9 @@ def test_chart_button_data_fetch_failure_sends_ephemeral_error():
     assert kwargs["ephemeral"] is True
 
 
-def test_chart_button_render_failure_sends_ephemeral_error():
+def test_chart_button_render_failure_sends_ephemeral_error(make_interaction):
     view = PlanActionView(PID, author_id=AUTHOR)
-    interaction = _fake_interaction(user_id=AUTHOR)
+    interaction = make_interaction(user_id=AUTHOR)
     plan = _fake_plan()
 
     with patch.object(views_module.PlanStore, "get", return_value=plan), \
@@ -221,9 +213,9 @@ def test_views_has_no_direct_colour_and_breakdown_matches_plan_confidence():
     assert tk.DISCLAIMER in embed.footer.text
 
 
-def test_breakdown_button_sends_ephemeral():
+def test_breakdown_button_sends_ephemeral(make_interaction):
     view = PlanActionView(PID, author_id=AUTHOR)
-    interaction = _fake_interaction(user_id=AUTHOR)
+    interaction = make_interaction(user_id=AUTHOR)
     with patch.object(views_module.PlanStore, "get", return_value=_fixture_plan()):
         asyncio.run(_button(view, "breakdown").callback(interaction))
     interaction.response.send_message.assert_awaited_once()
@@ -250,27 +242,27 @@ def test_star_unstar_roundtrip():
     assert starred_ids() == {"p2"}
 
 
-def test_watch_button_toggles_star():
+def test_watch_button_toggles_star(make_interaction):
     _seed_plans(PID_X)
     view = PlanActionView(PID_X, author_id=AUTHOR)
-    interaction = _fake_interaction(user_id=AUTHOR)
+    interaction = make_interaction(user_id=AUTHOR)
     asyncio.run(_button(view, "watch").callback(interaction))
     assert PID_X in starred_ids()
     asyncio.run(_button(view, "watch").callback(interaction))
     assert PID_X not in starred_ids()
 
 
-def test_dismiss_button_removes_view_keeps_embed():
+def test_dismiss_button_removes_view_keeps_embed(make_interaction):
     view = PlanActionView(PID_X, author_id=AUTHOR)
-    interaction = _fake_interaction(user_id=AUTHOR)
+    interaction = make_interaction(user_id=AUTHOR)
     asyncio.run(_button(view, "dismiss").callback(interaction))
     interaction.response.edit_message.assert_awaited_once_with(view=None)
 
 
-def test_any_author_id_none_interaction_check_true_for_any_user():
+def test_any_author_id_none_interaction_check_true_for_any_user(make_interaction):
     view = PlanActionView(PID_X, author_id=None)
     for uid in (1, AUTHOR, OTHER):
-        assert asyncio.run(_button(view, "chart").interaction_check(_fake_interaction(user_id=uid))) is True
+        assert asyncio.run(_button(view, "chart").interaction_check(make_interaction(user_id=uid))) is True
 
 
 def _stub_render_fn(calls):
@@ -309,12 +301,12 @@ def test_plan_board_view_has_6_children_after_pagination():
     view = PlanBoardView(_stub_render_fn(calls), author_id=1, items=list(range(20)))
     assert len(view.children) == 6  # 3 selects + refresh + prev + next
 
-def test_breakdown_button_reads_plan_created_after_views_import(tmp_path, monkeypatch):
+def test_breakdown_button_reads_plan_created_after_views_import(make_interaction, tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
     plan = _pending(plan_id=PID, ticker="MSFT")
     PlanStore().add(plan)
     view = PlanActionView(plan.plan_id, author_id=AUTHOR)
-    interaction = _fake_interaction(user_id=AUTHOR)
+    interaction = make_interaction(user_id=AUTHOR)
 
     asyncio.run(_button(view, "breakdown").callback(interaction))
 

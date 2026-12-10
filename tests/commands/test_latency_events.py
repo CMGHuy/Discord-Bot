@@ -26,10 +26,6 @@ def emitted(monkeypatch):
     return seen
 
 
-def _run(coro):
-    return asyncio.run(coro)
-
-
 # --- alert.posted ------------------------------------------------------------
 
 class _Channel:
@@ -58,7 +54,7 @@ def quiet_post(monkeypatch):
 
 
 def _post(channel, plan):
-    return _run(alerts._post_alert(channel, "EMBED", None, plan, False, _View))
+    return asyncio.run(alerts._post_alert(channel, "EMBED", None, plan, False, _View))
 
 
 def test_a_posted_plan_alert_is_one_event_with_the_scan_start_latency(emitted, quiet_post, monkeypatch):
@@ -121,39 +117,39 @@ def _exit(ticker, kind):
     return ("exit.detected", {"ticker": ticker, "kind": kind, "touch_to_detect_s": None})
 
 
-def test_stop_and_target_hits_map_from_the_close_status(emitted, closes):
+def test_stop_and_target_hits_map_from_the_close_status(run_coro, emitted, closes):
     closes["close"] = [{"id": "t1", "status": "loss"}, {"id": "t2", "status": "win"}]
-    _run(loops._check_open_ticker("AAPL", 100.0))
+    run_coro(loops._check_open_ticker("AAPL", 100.0))
     assert emitted == [_exit("AAPL", "stop"), _exit("AAPL", "target")]
 
 
-def test_a_near_tp_timeout_close_is_a_time_exit(emitted, closes):
+def test_a_near_tp_timeout_close_is_a_time_exit(run_coro, emitted, closes):
     closes["near_tp"] = [{"id": "t3", "status": "win"}]
-    _run(loops._check_open_ticker("NVDA", 50.0))
+    run_coro(loops._check_open_ticker("NVDA", 50.0))
     assert emitted == [_exit("NVDA", "time")]
 
 
-def test_both_paths_in_one_tick_emit_in_order(emitted, closes):
+def test_both_paths_in_one_tick_emit_in_order(run_coro, emitted, closes):
     closes["close"] = [{"id": "t1", "status": "loss"}]
     closes["near_tp"] = [{"id": "t2", "status": "win"}]
-    _run(loops._check_open_ticker("AAPL", 100.0))
+    run_coro(loops._check_open_ticker("AAPL", 100.0))
     assert [f["kind"] for _, f in emitted] == ["stop", "time"]
 
 
-def test_an_unclassifiable_close_status_is_skipped(emitted, closes):
+def test_an_unclassifiable_close_status_is_skipped(run_coro, emitted, closes):
     closes["close"] = [{"id": "t1", "status": "cancelled"}, {"id": "t2"}]
-    _run(loops._check_open_ticker("AAPL", 100.0))
+    run_coro(loops._check_open_ticker("AAPL", 100.0))
     assert emitted == []
 
 
-def test_no_close_no_event(emitted, closes):
-    _run(loops._check_open_ticker("AAPL", 100.0))
+def test_no_close_no_event(run_coro, emitted, closes):
+    run_coro(loops._check_open_ticker("AAPL", 100.0))
     assert emitted == []
 
 
-def test_a_raising_close_emits_nothing(emitted, closes):
+def test_a_raising_close_emits_nothing(run_coro, emitted, closes):
     closes["close"] = RuntimeError("db gone")
-    assert _run(loops._check_open_ticker("AAPL", 100.0)) == ([], True)
+    assert run_coro(loops._check_open_ticker("AAPL", 100.0)) == ([], True)
     assert emitted == []
 
 

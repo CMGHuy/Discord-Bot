@@ -8,7 +8,7 @@ coroutines run through asyncio.run.
 import asyncio
 import datetime as dt
 import inspect
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 import pytest
 import sqlalchemy as sa
@@ -35,14 +35,6 @@ PID = "0f8fad5b-d9cb-469f-a165-70867728950e"
 AUTHOR = 123456789012345678
 OTHER = 876543210987654321
 WED = dt.datetime(2026, 10, 7, 16, 0, tzinfo=dt.timezone.utc)   # 12:00 ET, Wednesday
-
-
-def _interaction(user_id: int) -> MagicMock:
-    interaction = MagicMock()
-    interaction.user.id = user_id
-    interaction.response = AsyncMock()
-    interaction.followup = AsyncMock()
-    return interaction
 
 
 def _button(view, action):
@@ -76,8 +68,8 @@ def plan_env(tmp_path, monkeypatch):
     return make
 
 
-def _press(action: str, user_id: int) -> MagicMock:
-    interaction = _interaction(user_id)
+def _press(make_interaction, action: str, user_id: int) -> MagicMock:
+    interaction = make_interaction(user_id)
     asyncio.run(_button(PlanActionView(PID, author_id=None), action).callback(interaction))
     return interaction
 
@@ -166,9 +158,9 @@ def test_reply_wording_never_claims_an_execution():
 
 # -- Following button ----------------------------------------------------------
 
-def test_following_records_the_row_with_status_at_press_and_copies_it_to_the_trade(plan_env):
+def test_following_records_the_row_with_status_at_press_and_copies_it_to_the_trade(make_interaction, plan_env):
     trade_id = plan_env(status=PlanStatus.PENDING)
-    text = _reply_text(_press("follow", AUTHOR))
+    text = _reply_text(_press(make_interaction, "follow", AUTHOR))
     assert "Recorded as followed" in text
     rows = _follower_rows()
     assert [(r.user_id, r.kind) for r in rows] == [(AUTHOR, "taken")]
@@ -176,70 +168,70 @@ def test_following_records_the_row_with_status_at_press_and_copies_it_to_the_tra
     assert TradeLog().get_trade_by_id(trade_id)["taken_by"] == [AUTHOR]
 
 
-def test_following_button_dates_the_cached_close_in_its_reply(plan_env):
+def test_following_button_dates_the_cached_close_in_its_reply(make_interaction, plan_env):
     plan_env(status=PlanStatus.ACTIVE, entry_price=100.0, stop_loss=95.0)
-    text = _reply_text(_press("follow", AUTHOR))
+    text = _reply_text(_press(make_interaction, "follow", AUTHOR))
     assert "Daily close 2026-10-09: 102.50 vs entry 100.00." in text
     assert "At that close, price was beyond entry by 0.50R." in text
 
 
-def test_a_second_press_unfollows_and_rewrites_the_trade_copy(plan_env):
+def test_a_second_press_unfollows_and_rewrites_the_trade_copy(make_interaction, plan_env):
     trade_id = plan_env(status=PlanStatus.ACTIVE, entry_price=100.0)
-    _press("follow", AUTHOR)
-    _press("follow", OTHER)
-    text = _reply_text(_press("follow", AUTHOR))
+    _press(make_interaction, "follow", AUTHOR)
+    _press(make_interaction, "follow", OTHER)
+    text = _reply_text(_press(make_interaction, "follow", AUTHOR))
     assert text == "No longer recorded as followed."
     assert [(r.user_id, r.kind) for r in _follower_rows()] == [(OTHER, "taken")]
     assert TradeLog().get_trade_by_id(trade_id)["taken_by"] == [OTHER]
 
 
 @pytest.mark.parametrize("status", [PlanStatus.CLOSED, PlanStatus.CANCELLED])
-def test_following_is_refused_once_the_outcome_is_known(plan_env, status):
+def test_following_is_refused_once_the_outcome_is_known(make_interaction, plan_env, status):
     trade_id = plan_env(status=status)
-    text = _reply_text(_press("follow", AUTHOR))
+    text = _reply_text(_press(make_interaction, "follow", AUTHOR))
     assert status in text and "not counted" in text
     assert _follower_rows() == []
     assert "taken_by" not in TradeLog().get_trade_by_id(trade_id)
 
 
-def test_following_a_pruned_plan_says_so(plan_env):
-    text = _reply_text(_press("follow", AUTHOR))
+def test_following_a_pruned_plan_says_so(make_interaction, plan_env):
+    text = _reply_text(_press(make_interaction, "follow", AUTHOR))
     assert text == "This plan no longer exists."
 
 
-def test_a_failed_trade_copy_still_records_the_follow(plan_env, monkeypatch):
+def test_a_failed_trade_copy_still_records_the_follow(make_interaction, plan_env, monkeypatch):
     plan_env(status=PlanStatus.PENDING)
 
     def boom(self, plan_id, user_ids):
         raise RuntimeError("trades table down")
 
     monkeypatch.setattr(TradeLog, "mark_taken", boom)
-    text = _reply_text(_press("follow", AUTHOR))
+    text = _reply_text(_press(make_interaction, "follow", AUTHOR))
     assert "Recorded as followed" in text
     assert [(r.user_id, r.kind) for r in _follower_rows()] == [(AUTHOR, "taken")]
 
 
 # -- per-user Watch -------------------------------------------------------------
 
-def test_watch_is_per_user_and_the_star_follows_first_and_last_watcher(plan_env):
+def test_watch_is_per_user_and_the_star_follows_first_and_last_watcher(make_interaction, plan_env):
     plan_env()
-    _press("watch", AUTHOR)
+    _press(make_interaction, "watch", AUTHOR)
     assert PID in starred_ids()
-    _press("watch", OTHER)
-    _press("watch", AUTHOR)                  # AUTHOR leaves; OTHER still watches
+    _press(make_interaction, "watch", OTHER)
+    _press(make_interaction, "watch", AUTHOR)                  # AUTHOR leaves; OTHER still watches
     assert PID in starred_ids()
     assert [(r.user_id, r.kind) for r in _follower_rows()] == [(OTHER, "watch")]
-    _press("watch", OTHER)                   # the last watcher leaves
+    _press(make_interaction, "watch", OTHER)                   # the last watcher leaves
     assert PID not in starred_ids()
 
 
 @pytest.mark.parametrize("leaving", [False, True])
-def test_watch_and_star_roll_back_together_on_star_write_failure(plan_env, monkeypatch, leaving):
+def test_watch_and_star_roll_back_together_on_star_write_failure(make_interaction, plan_env, monkeypatch, leaving):
     from swingbot.core.db.repositories.starred import StarredRepository
 
     plan_env()
     if leaving:
-        _press("watch", AUTHOR)
+        _press(make_interaction, "watch", AUTHOR)
     method = "unstar" if leaving else "star"
 
     def broken(self, plan_id, *, conn=None):
@@ -254,21 +246,21 @@ def test_watch_and_star_roll_back_together_on_star_write_failure(plan_env, monke
     assert (PID in starred_ids()) is leaving
 
 
-def test_watch_replies_ephemerally_on_and_off(plan_env):
+def test_watch_replies_ephemerally_on_and_off(make_interaction, plan_env):
     plan_env()
-    on = _interaction(AUTHOR)
+    on = make_interaction(AUTHOR)
     asyncio.run(_button(PlanActionView(PID, author_id=None), "watch").callback(on))
     args, kwargs = on.response.send_message.call_args
     assert args[0].startswith("⭐ Watching") and kwargs["ephemeral"] is True
-    off = _interaction(AUTHOR)
+    off = make_interaction(AUTHOR)
     asyncio.run(_button(PlanActionView(PID, author_id=None), "watch").callback(off))
     assert off.response.send_message.call_args[0][0] == "No longer watching."
 
 
-def test_watch_and_following_are_independent_rows(plan_env):
+def test_watch_and_following_are_independent_rows(make_interaction, plan_env):
     plan_env()
-    _press("watch", AUTHOR)
-    _press("follow", AUTHOR)
+    _press(make_interaction, "watch", AUTHOR)
+    _press(make_interaction, "follow", AUTHOR)
     assert sorted((r.user_id, r.kind) for r in _follower_rows()) == [(AUTHOR, "taken"), (AUTHOR, "watch")]
 
 

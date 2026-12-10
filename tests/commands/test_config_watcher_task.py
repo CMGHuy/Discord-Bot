@@ -14,19 +14,14 @@ losing config hot-reload and the admin UI's "Run !check now" trigger.
 
 No pytest-asyncio in this repo -- coroutines are driven with asyncio.run().
 """
-import asyncio
 
 from swingbot.commands.scanning import loops
 
 
-def _run(coro):
-    return asyncio.run(coro)
-
-
-def test_config_watcher_tick_completes_without_a_nameerror(monkeypatch, tmp_path):
+def test_config_watcher_tick_completes_without_a_nameerror(run_coro, monkeypatch, tmp_path):
     monkeypatch.setattr(loops, "auto_reload_if_changed", lambda: {}, raising=False)
     # Point both queue/trigger files at a directory guaranteed not to contain
     # them, so the tick takes the "nothing queued" path either way -- the bug
     # is a NameError on the bare name, which fires regardless of file state.
 
-    _run(loops.config_watcher.coro())
+    run_coro(loops.config_watcher.coro())

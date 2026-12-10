@@ -9,7 +9,7 @@ them. No pytest-asyncio here: coroutines run through asyncio.run.
 import asyncio
 import inspect
 import logging
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 import discord
 from discord.ext import commands
@@ -34,20 +34,12 @@ OTHER = 876543210987654321
 ALL_BUTTONS = (*PLAN_BUTTONS, *FEED_BUTTONS)
 
 
-def _interaction(user_id: int) -> MagicMock:
-    interaction = MagicMock()
-    interaction.user.id = user_id
-    interaction.response = AsyncMock()
-    interaction.followup = AsyncMock()
-    return interaction
-
-
-def _rebuild(button_cls, custom_id: str):
+def _rebuild(make_interaction, button_cls, custom_id: str):
     """What discord.py does on a button press after a restart: fullmatch the
     custom_id against the registered template, then from_custom_id."""
     match = button_cls.__discord_ui_compiled_template__.fullmatch(custom_id)
     assert match is not None, custom_id
-    return asyncio.run(button_cls.from_custom_id(_interaction(OTHER), MagicMock(), match))
+    return asyncio.run(button_cls.from_custom_id(make_interaction(OTHER), MagicMock(), match))
 
 
 def test_custom_id_carries_the_plan_and_optionally_the_author():
@@ -60,32 +52,32 @@ def test_every_custom_id_fits_discords_100_char_limit():
     assert longest <= 100
 
 
-def test_each_button_rebuilds_from_its_custom_id_alone_without_author():
+def test_each_button_rebuilds_from_its_custom_id_alone_without_author(make_interaction):
     for cls in ALL_BUTTONS:
-        item = _rebuild(cls, custom_id_for(cls.ACTION, PID, None))
+        item = _rebuild(make_interaction, cls, custom_id_for(cls.ACTION, PID, None))
         assert isinstance(item, cls)
         assert (item.plan_id, item.author_id) == (PID, None)
         assert item.custom_id == custom_id_for(cls.ACTION, PID, None)
 
 
-def test_each_button_rebuilds_with_its_author_segment():
+def test_each_button_rebuilds_with_its_author_segment(make_interaction):
     for cls in ALL_BUTTONS:
-        item = _rebuild(cls, custom_id_for(cls.ACTION, PID, AUTHOR))
+        item = _rebuild(make_interaction, cls, custom_id_for(cls.ACTION, PID, AUTHOR))
         assert (item.plan_id, item.author_id) == (PID, AUTHOR)
 
 
-def test_the_top_panel_lock_holds_after_a_rebuild():
-    item = _rebuild(ChartButton, custom_id_for("chart", PID, AUTHOR))
-    stranger = _interaction(OTHER)
+def test_the_top_panel_lock_holds_after_a_rebuild(make_interaction):
+    item = _rebuild(make_interaction, ChartButton, custom_id_for("chart", PID, AUTHOR))
+    stranger = make_interaction(OTHER)
     assert asyncio.run(item.interaction_check(stranger)) is False
     stranger.response.send_message.assert_awaited_once_with("Not your panel.", ephemeral=True)
-    assert asyncio.run(item.interaction_check(_interaction(AUTHOR))) is True
+    assert asyncio.run(item.interaction_check(make_interaction(AUTHOR))) is True
 
 
-def test_an_alert_panel_with_no_author_accepts_anyone_after_a_rebuild():
-    item = _rebuild(ChartButton, custom_id_for("chart", PID, None))
+def test_an_alert_panel_with_no_author_accepts_anyone_after_a_rebuild(make_interaction):
+    item = _rebuild(make_interaction, ChartButton, custom_id_for("chart", PID, None))
     for uid in (AUTHOR, OTHER):
-        assert asyncio.run(item.interaction_check(_interaction(uid))) is True
+        assert asyncio.run(item.interaction_check(make_interaction(uid))) is True
 
 
 def test_the_legacy_static_ids_match_no_dynamic_template():
@@ -123,19 +115,19 @@ def test_legacy_panel_claims_the_four_static_ids_and_is_persistent():
         "plan:breakdown", "plan:chart", "plan:dismiss", "plan:watch"]
 
 
-def test_legacy_chart_breakdown_watch_reply_with_the_predates_line():
+def test_legacy_chart_breakdown_watch_reply_with_the_predates_line(make_interaction):
     panel = LegacyPlanPanel()
     for custom_id in ("plan:chart", "plan:breakdown", "plan:watch"):
         item = next(i for i in panel.children if i.custom_id == custom_id)
-        interaction = _interaction(OTHER)
+        interaction = make_interaction(OTHER)
         asyncio.run(item.callback(interaction))
         interaction.response.send_message.assert_awaited_once_with(LEGACY_REPLY, ephemeral=True)
 
 
-def test_legacy_dismiss_still_removes_the_panel():
+def test_legacy_dismiss_still_removes_the_panel(make_interaction):
     panel = LegacyPlanPanel()
     item = next(i for i in panel.children if i.custom_id == "plan:dismiss")
-    interaction = _interaction(OTHER)
+    interaction = make_interaction(OTHER)
     asyncio.run(item.callback(interaction))
     interaction.response.edit_message.assert_awaited_once_with(view=None)
 
