@@ -834,5 +834,9 @@
 "tests/infra/test_lifecycle_events_intraday_trend.py::test_the_regime_kind_still_validates_its_own_payload" = "param: members use per-file helpers or setup that differ; a merge across files is unreadable"
 "tests/infra/test_state_db.py::test_it_fires_exactly_once" = "param: distinct promises sharing one shape; kept as separate narrow tests"
 "tests/infra/test_state_db.py::test_keys_are_independent" = "param: distinct promises sharing one shape; kept as separate narrow tests"
+"tests/rollback/test_rollback_code_shape.py::test_a_failed_deploy_line_is_reported_not_called_a_restore" = "param: distinct promises sharing one shape (planner writes the line vs failed write is reported); no honest shared name"
+"tests/rollback/test_rollback_code_shape.py::test_the_deploy_line_is_written_by_the_planner" = "param: distinct promises sharing one shape (planner writes the line vs failed write is reported); no honest shared name"
+"tests/rollback/test_rollback_plan_resolve.py::test_bad_date_is_refused" = "param: distinct promises sharing one shape (bad date vs exact plan-id match); no honest shared name"
+"tests/rollback/test_rollback_plan_resolve.py::test_plan_id_matches_exactly_not_by_prefix" = "param: distinct promises sharing one shape (bad date vs exact plan-id match); no honest shared name"
 
 [renamed]

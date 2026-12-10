@@ -96,23 +96,30 @@ def test_stable_tag_resolves_to_the_tagged_commit(world):
     assert (target.sha, target.form, target.label) == (world["shas"][2], "stable", "stable-2026-01-01")
 
 
-def test_stable_manifest_git_sha_wins_over_the_tag(world):
-    folder = world["repo"] / "backups" / "stable" / "stable-2026-01-01"
+@pytest.mark.parametrize(("point", "index"), [
+    pytest.param("stable-2026-01-01", 1, id="manifest_git_sha_wins_over_the_tag"),
+    pytest.param("stable-2026-01-05-2", 4, id="point_known_only_by_its_manifest_resolves"),
+])
+def test_stable(world, point, index):
+    """Merged (v268) from test_stable_manifest_git_sha_wins_over_the_tag and
+    test_stable_point_known_only_by_its_manifest_resolves."""
+    folder = world["repo"] / "backups" / "stable" / point
     folder.mkdir(parents=True)
-    (folder / "manifest.json").write_bytes(json.dumps({"git_sha": world["shas"][1]}).encode())
-    assert _resolve(world, "stable-2026-01-01").sha == world["shas"][1]
+    (folder / "manifest.json").write_bytes(json.dumps({"git_sha": world["shas"][index]}).encode())
+    assert _resolve(world, point).sha == world["shas"][index]
 
 
-def test_stable_point_known_only_by_its_manifest_resolves(world):
-    folder = world["repo"] / "backups" / "stable" / "stable-2026-01-05-2"
-    folder.mkdir(parents=True)
-    (folder / "manifest.json").write_bytes(json.dumps({"git_sha": world["shas"][4]}).encode())
-    assert _resolve(world, "stable-2026-01-05-2").sha == world["shas"][4]
-
-
-def test_unknown_stable_point_is_refused_with_candidates(world):
-    with pytest.raises(rp.Refused, match="unknown stable point") as exc:
-        _resolve(world, "stable-2030-01-01")
+@pytest.mark.parametrize(("text", "match"), [
+    pytest.param("stable-2030-01-01", "unknown stable point", id="stable_point_is_refused_with_candidates"),
+    pytest.param("bot-9.9.9", "sets bot 9.9.9", id="bot_version_is_refused_with_candidates"),
+    pytest.param("v999-after", r"\(v999\)", id="plan_is_refused_with_candidates"),
+])
+def test_unknown(world, text, match):
+    """Merged (v268) from test_unknown_stable_point_is_refused_with_candidates,
+    test_unknown_bot_version_is_refused_with_candidates and
+    test_unknown_plan_is_refused_with_candidates."""
+    with pytest.raises(rp.Refused, match=match) as exc:
+        _resolve(world, text)
     assert exc.value.candidates[0].startswith("stable-2026-01-01 ")
 
 
@@ -164,12 +171,6 @@ def test_bot_version_resolves_to_the_commit_that_set_it(world):
     target = _resolve(world, "bot-2.0.1")
     assert (target.sha, target.form, target.label) == (world["shas"][2], "bot", "bot-2.0.1")
     assert _resolve(world, "bot-2.0.0").sha == world["shas"][0]
-
-
-def test_unknown_bot_version_is_refused_with_candidates(world):
-    with pytest.raises(rp.Refused, match="sets bot 9.9.9") as exc:
-        _resolve(world, "bot-9.9.9")
-    assert exc.value.candidates[0].startswith("stable-2026-01-01 ")
 
 
 @pytest.mark.parametrize("text,index", [
@@ -243,12 +244,6 @@ def test_plan_forms_resolve_around_the_plans_commits(world, text, index, label):
 def test_plan_id_matches_exactly_not_by_prefix(world):
     with pytest.raises(rp.Refused, match=r"carries \(v21\)"):
         _resolve(world, "v21")
-
-
-def test_unknown_plan_is_refused_with_candidates(world):
-    with pytest.raises(rp.Refused, match=r"\(v999\)") as exc:
-        _resolve(world, "v999-after")
-    assert exc.value.candidates[0].startswith("stable-2026-01-01 ")
 
 
 def test_plan_whose_first_commit_is_the_root_has_no_before(tmp_path):
