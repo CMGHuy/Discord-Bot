@@ -25,13 +25,6 @@ def test_honesty_cap_by_method_count(methods, expected_cap):
     assert honesty_cap(methods) == expected_cap
 
 
-def test_high_score_cannot_beat_the_cap():
-    """A perfect 100 on one confirming method still caps at Level 3. This is
-    the whole point of the honesty property."""
-    level, _label = level_for_score(100, target_count=1)
-    assert level == 3
-
-
 def test_three_and_four_methods_reach_the_same_ceiling_now():
     """Lv6 used to distinguish 3 vs 4+ methods; with it removed both cap at
     Lv5."""
@@ -39,29 +32,23 @@ def test_three_and_four_methods_reach_the_same_ceiling_now():
     assert level_for_score(100, target_count=4)[0] == 5
 
 
-def test_many_methods_set_a_high_base_level_even_with_weak_quality():
-    """v32 Task 9 fix: method count sets the BASE level (honesty_cap), and
-    weak quality can only demote it by one level from there -- it can never
-    override method count down to Level 1 the way a pure score-band lookup
-    would. This corrects a Task 5 gap: deriving level purely from the 0-100
-    score (using honesty_cap only as an upper ceiling) meant method count
-    had NO influence on level unless the quality-points pool also scored
-    high -- which would have pinned every alert at Level 1 the moment
-    Task 9's TRAIN evidence emptied that pool (15 of 15 measured quality
-    factors were Wilson-overlapping or wrong-signed), making Task 10's
-    VALIDATION run fail by construction rather than test anything real."""
-    level, _label = level_for_score(5, target_count=9)
-    assert level == 4   # honesty_cap(9)=5, quality<=30 -> -1 nudge -> 4
-
-
-def test_weak_quality_demotes_but_only_by_one_level():
-    level, _label = level_for_score(5, target_count=2)
-    assert level == 3   # honesty_cap(2)=4, quality<=30 -> -1 nudge -> 3
-
-
-def test_unremarkable_quality_leaves_the_base_level_untouched():
-    level, _label = level_for_score(50, target_count=2)
-    assert level == 4   # honesty_cap(2)=4, 30 < quality < 70 -> no nudge
+@pytest.mark.parametrize(("score", "target_count", "expected_level"), [
+    pytest.param(100, 1, 3, id="high_score_cannot_beat_the_cap"),
+    pytest.param(5, 9, 4, id="many_methods_set_a_high_base_level_even_with_weak_quality"),
+    pytest.param(5, 2, 3, id="weak_quality_demotes_but_only_by_one_level"),
+    pytest.param(50, 2, 4, id="unremarkable_quality_leaves_the_base_level_untouched"),
+])
+def test_level_for_score(score, target_count, expected_level):
+    """Merged (v268) from test_high_score_cannot_beat_the_cap (a perfect 100 on one
+    confirming method still caps at Level 3, the honesty property),
+    test_many_methods_set_a_high_base_level_even_with_weak_quality (v32 Task 9 fix:
+    method count sets the BASE level, weak quality demotes it by one at most),
+    test_weak_quality_demotes_but_only_by_one_level and
+    test_unremarkable_quality_leaves_the_base_level_untouched.
+    Cases: honesty_cap(1)=3; honesty_cap(9)=5, quality<=30 -> -1 nudge -> 4;
+    honesty_cap(2)=4, quality<=30 -> 3; honesty_cap(2)=4, 30 < quality < 70 -> no nudge."""
+    level, _label = level_for_score(score, target_count=target_count)
+    assert level == expected_level
 
 
 # --- Task 6: score_confidence() runs the registry behind the flag -----

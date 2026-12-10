@@ -127,18 +127,19 @@ def test_adx_strong_scores_fifteen(monkeypatch):
     assert "30.0" in r.line
 
 
-def test_adx_trending_not_strong_scores_eight(monkeypatch):
+@pytest.mark.parametrize(("adx_reading", "points"), [
+    pytest.param({"adx": 12.0, "trending": False, "strong": False, "label": "ranging / no clear trend"},
+                 0, id="ranging_scores_zero"),
+    pytest.param({"adx": 22.0, "trending": True, "strong": False, "label": "weak trend emerging"},
+                 8, id="trending_not_strong_scores_eight"),
+])
+def test_adx_scores(monkeypatch, adx_reading, points):
+    """Merged (v268) from test_adx_ranging_scores_zero and
+    test_adx_trending_not_strong_scores_eight."""
     monkeypatch.setattr(
         "swingbot.core.scanning.factors.adx_trend_strength",
-        lambda df: {"adx": 22.0, "trending": True, "strong": False, "label": "weak trend emerging"})
-    assert factor_adx(_ctx(df=object())).points == 8
-
-
-def test_adx_ranging_scores_zero(monkeypatch):
-    monkeypatch.setattr(
-        "swingbot.core.scanning.factors.adx_trend_strength",
-        lambda df: {"adx": 12.0, "trending": False, "strong": False, "label": "ranging / no clear trend"})
-    assert factor_adx(_ctx(df=object())).points == 0
+        lambda df: adx_reading)
+    assert factor_adx(_ctx(df=object())).points == points
 
 
 def test_adx_no_df_returns_none():
@@ -260,18 +261,17 @@ def test_candlestick_today_scores_ten_and_appends_source(monkeypatch):
     assert "Candlestick: Engulfing" in scenario.target_sources
 
 
-def test_candlestick_yesterday_scores_six(monkeypatch):
+@pytest.mark.parametrize(("pattern_reading", "points"), [
+    pytest.param({"confirmed": False, "pattern": None, "bars_ago": None}, 0, id="no_pattern_scores_zero"),
+    pytest.param({"confirmed": True, "pattern": "Morning Star", "bars_ago": 1}, 6, id="yesterday_scores_six"),
+])
+def test_candlestick_scores(monkeypatch, pattern_reading, points):
+    """Merged (v268) from test_candlestick_no_pattern_scores_zero and
+    test_candlestick_yesterday_scores_six."""
     monkeypatch.setattr(
         "swingbot.core.scanning.factors.detect_confirming_pattern",
-        lambda df, direction: {"confirmed": True, "pattern": "Morning Star", "bars_ago": 1})
-    assert factor_candlestick(_ctx(df=object(), scenario=_scenario())).points == 6
-
-
-def test_candlestick_no_pattern_scores_zero(monkeypatch):
-    monkeypatch.setattr(
-        "swingbot.core.scanning.factors.detect_confirming_pattern",
-        lambda df, direction: {"confirmed": False, "pattern": None, "bars_ago": None})
-    assert factor_candlestick(_ctx(df=object(), scenario=_scenario())).points == 0
+        lambda df, direction: pattern_reading)
+    assert factor_candlestick(_ctx(df=object(), scenario=_scenario())).points == points
 
 
 def test_candlestick_no_df_or_scenario_returns_none():
@@ -393,12 +393,14 @@ def test_trigger_distance_absent_returns_none():
     assert factor_trigger_distance(_ctx()) is None
 
 
-def test_badge_validated_scores_twenty():
-    assert factor_badge(_ctx(badge_status="VALIDATED")).points == 20
-
-
-def test_badge_other_status_scores_zero():
-    assert factor_badge(_ctx(badge_status="WEAK")).points == 0
+@pytest.mark.parametrize(("badge_status", "points"), [
+    pytest.param("WEAK", 0, id="other_status_scores_zero"),
+    pytest.param("VALIDATED", 20, id="validated_scores_twenty"),
+])
+def test_badge_scores(badge_status, points):
+    """Merged (v268) from test_badge_other_status_scores_zero and
+    test_badge_validated_scores_twenty."""
+    assert factor_badge(_ctx(badge_status=badge_status)).points == points
 
 
 def test_badge_absent_returns_none():

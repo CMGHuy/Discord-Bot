@@ -136,21 +136,18 @@ def test_blocked_by_sits_above_the_quality_fields():
     assert names.index("⚠ Blocked by") < names.index("Confidence")
 
 
-def test_weak_plan_v2_uses_its_confidence_level_colour(monkeypatch):
+@pytest.mark.parametrize(("badge", "confidence_level"), [
+    pytest.param("WEAK", 1, id="weak_plan_v2"),
+    pytest.param("VALIDATED", 3, id="validated_plan_without_badge"),
+])
+def test_plan_uses_the_confidence_level_colour(monkeypatch, badge, confidence_level):
+    """Merged (v268) from test_weak_plan_v2_uses_its_confidence_level_colour and
+    test_validated_plan_uses_the_confidence_level_colour_without_badge."""
     monkeypatch.setattr(config, "PLAN_ENGINE_V2", "on")
-    item = make_item(plan_v2=make_plan_v2(badge="WEAK", confidence_level=1))
+    item = make_item(plan_v2=make_plan_v2(badge=badge, confidence_level=confidence_level))
     embed = _build(item)
     assert embed.color.value == kinds.SETUP_RAMP[4]
-    assert "WEAK" not in embed.title
-    assert "NVDA" in embed.title
-
-
-def test_validated_plan_uses_the_confidence_level_colour_without_badge(monkeypatch):
-    monkeypatch.setattr(config, "PLAN_ENGINE_V2", "on")
-    item = make_item(plan_v2=make_plan_v2(badge="VALIDATED", confidence_level=3))
-    embed = _build(item)
-    assert embed.color.value == kinds.SETUP_RAMP[4]
-    assert "VALIDATED" not in embed.title
+    assert badge not in embed.title
     assert "NVDA" in embed.title
 
 
@@ -219,10 +216,16 @@ def test_compact_layout_drops_confirmed_by_and_what_changed_and_branches(monkeyp
     assert "⚠️ Position limit" not in field_names
 
 
-def test_compact_layout_includes_confidence_and_follow_fields(monkeypatch):
+@pytest.mark.parametrize(("badge", "confidence_level", "layout"), [
+    pytest.param("VALIDATED", 3, "compact", id="compact_layout"),
+    pytest.param("WEAK", 1, "detailed", id="weak_plan_without_a_badge"),
+])
+def test_layout_includes_confidence_and_follow_fields(monkeypatch, badge, confidence_level, layout):
+    """Merged (v268) from test_compact_layout_includes_confidence_and_follow_fields and
+    test_weak_plan_keeps_confidence_and_follow_without_a_badge."""
     monkeypatch.setattr(config, "PLAN_ENGINE_V2", "on")
-    item = make_item(plan_v2=make_plan_v2(badge="VALIDATED", confidence_level=3))
-    embed = _build(item, layout="compact")
+    item = make_item(plan_v2=make_plan_v2(badge=badge, confidence_level=confidence_level))
+    embed = _build(item, layout=layout)
     field_names = [f.name for f in embed.fields]
     assert "Confidence" in field_names and "Follow" in field_names
 
@@ -320,14 +323,6 @@ def test_validated_plan_has_no_badge_field_anywhere(monkeypatch):
     embed = _build(item, layout="detailed")
     blob = embed.title + embed.description + "".join(f.name + f.value for f in embed.fields)
     assert "VALIDATED" not in blob and "WEAK" not in blob
-
-
-def test_weak_plan_keeps_confidence_and_follow_without_a_badge(monkeypatch):
-    monkeypatch.setattr(config, "PLAN_ENGINE_V2", "on")
-    item = make_item(plan_v2=make_plan_v2(badge="WEAK", confidence_level=1))
-    embed = _build(item, layout="detailed")
-    field_names = [f.name for f in embed.fields]
-    assert "Confidence" in field_names and "Follow" in field_names
 
 
 def test_ordered_alerts_keeps_legacy_alerts_after_plan_alerts_in_original_order():
@@ -494,10 +489,16 @@ def test_heat_blocked_item_renders_headline_field_with_size_zero():
     assert "0 shares" in heat_fields[0].value
 
 
-def test_no_heat_blocked_attr_adds_no_field():
+@pytest.mark.parametrize("field_name_part", [
+    pytest.param("heat cap", id="heat"),
+    pytest.param("correlated cluster", id="cluster"),
+])
+def test_no_blocked_attr_adds_no_field(field_name_part):
+    """Merged (v268) from test_no_heat_blocked_attr_adds_no_field and
+    test_no_cluster_blocked_attr_adds_no_field."""
     item = make_item()
     embed = _build(item)
-    assert not [f for f in embed.fields if "heat cap" in f.name.lower()]
+    assert not [f for f in embed.fields if field_name_part in f.name.lower()]
 
 
 def test_monthly_opex_renders_a_headline_field(monkeypatch):
@@ -549,12 +550,6 @@ def test_cluster_blocked_item_renders_headline_field_with_size_zero():
     assert "AAPL, MSFT" in cluster_fields[0].value
     assert "4.0%" in cluster_fields[0].value and "3.0%" in cluster_fields[0].value
     assert "0 shares" in cluster_fields[0].value
-
-
-def test_no_cluster_blocked_attr_adds_no_field():
-    item = make_item()
-    embed = _build(item)
-    assert not [f for f in embed.fields if "correlated cluster" in f.name.lower()]
 
 
 def test_kill_switch_blocked_item_stays_visible_with_zero_suggested_size():

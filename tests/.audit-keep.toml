@@ -714,5 +714,7 @@
 "tests/marketdata/test_universe.py::test_lru_frames_evicts_least_recent" = "subsumed: different input than survivor (eviction order); narrow test pins its own case"
 "tests/marketdata/test_yf_fallback_session.py::test_off_session_the_price_download_is_not_called" = "subsumed: different input than survivor (off-session download not called); narrow test pins its own case"
 "tests/marketdata/test_yf_safe_lock_timeout.py::test_process_default_applies_when_no_argument_is_passed" = "subsumed: different input than survivor (process-default limit instead of an explicit one); narrow test pins its own case"
+"tests/scanning/test_attach_confluence_stop_geometry.py::test_arm_d_drop_is_recorded_with_its_own_reason" = "param: members in different files differ in monkeypatched config key and expected reason"
+"tests/scanning/test_limit_drop_reasons.py::test_limit_drop_for_wide_stop_is_rejected_with_its_reason" = "param: members in different files differ in monkeypatched config key and expected reason"
 
 [renamed]

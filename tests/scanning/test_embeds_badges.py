@@ -1,3 +1,4 @@
+import pytest
 from swingbot.core.planning.plan_engine import WEAK_CAUTION_TEXT, stamp_badge
 from swingbot.core.scanning.embeds import (badge_field_for, entry_line,
                                            leg_rows, quality_lines)
@@ -46,16 +47,16 @@ def test_quality_lines_empty_breakdown():
     assert quality_lines(_plan()) is None    # unscored plan -> no field
 
 
-def test_entry_line_stop_entry_bullish():
-    p = _plan(entry_type="stop_entry", direction="bullish",
-              trigger_price=102.5, expiry_bars=5)
-    assert entry_line(p) == "Entry: BUY STOP above 102.50 (expires in 5 bars)"
-
-
-def test_entry_line_stop_entry_bearish():
-    p = _plan(entry_type="stop_entry", direction="bearish",
-              trigger_price=98.5, expiry_bars=3)
-    assert entry_line(p) == "Entry: SELL STOP below 98.50 (expires in 3 bars)"
+@pytest.mark.parametrize(("direction", "trigger_price", "expiry_bars", "expected"), [
+    pytest.param("bearish", 98.5, 3, "Entry: SELL STOP below 98.50 (expires in 3 bars)", id="bearish"),
+    pytest.param("bullish", 102.5, 5, "Entry: BUY STOP above 102.50 (expires in 5 bars)", id="bullish"),
+])
+def test_entry_line_stop_entry(direction, trigger_price, expiry_bars, expected):
+    """Merged (v268) from test_entry_line_stop_entry_bearish and
+    test_entry_line_stop_entry_bullish."""
+    p = _plan(entry_type="stop_entry", direction=direction,
+              trigger_price=trigger_price, expiry_bars=expiry_bars)
+    assert entry_line(p) == expected
 
 
 def test_entry_line_market():
@@ -93,27 +94,22 @@ def test_leg_rows_unsized(monkeypatch):
     assert "@ 100.35" in tp1_row and "$" not in tp1_row   # price shown, no P&L
 
 
-def test_banked_leg_pct_and_amount(monkeypatch):
+@pytest.mark.parametrize(("direction", "stop_loss", "exit_price"), [
+    pytest.param("bullish", 95.0, 110.0, id="bullish"),
+    pytest.param("bearish", 105.0, 90.0, id="bearish_signs_correctly"),
+])
+def test_banked_leg_pct_and_amount(monkeypatch, direction, stop_loss, exit_price):
+    """Merged (v268) from test_banked_leg_pct_and_amount and
+    test_banked_leg_pct_and_amount_bearish_signs_correctly (price fell 10% --
+    a gain for a short)."""
     import swingbot.core.scanning.embeds as embeds
     monkeypatch.setattr(plan_table.account, "compute_position_size",
                         lambda entry, stop, *, ticker=None: {"shares": 100.0,
                                              "position_value": 10_000.0,
                                              "mode": "risk_pct"})
-    p = _plan(entry_price=100.0, stop_loss=95.0, direction="bullish")
-    pct, amount = embeds.banked_leg_pct_and_amount(p, 110.0, 0.5)
+    p = _plan(entry_price=100.0, stop_loss=stop_loss, direction=direction)
+    pct, amount = embeds.banked_leg_pct_and_amount(p, exit_price, 0.5)
     assert pct == 10.0
-    assert amount == 500.0
-
-
-def test_banked_leg_pct_and_amount_bearish_signs_correctly(monkeypatch):
-    import swingbot.core.scanning.embeds as embeds
-    monkeypatch.setattr(plan_table.account, "compute_position_size",
-                        lambda entry, stop, *, ticker=None: {"shares": 100.0,
-                                             "position_value": 10_000.0,
-                                             "mode": "risk_pct"})
-    p = _plan(entry_price=100.0, stop_loss=105.0, direction="bearish")
-    pct, amount = embeds.banked_leg_pct_and_amount(p, 90.0, 0.5)
-    assert pct == 10.0     # price fell 10% -- a gain for a short
     assert amount == 500.0
 
 
