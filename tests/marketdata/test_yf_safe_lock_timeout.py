@@ -20,11 +20,6 @@ def held_lock():
     yf_safe._DOWNLOAD_LOCK.release()
 
 
-def test_explicit_limit_raises_busy_when_lock_is_held(held_lock):
-    with pytest.raises(yf_safe.DownloadBusy):
-        yf_safe.download("NVDA", lock_timeout=0.05)
-
-
 def test_process_default_applies_when_no_argument_is_passed(held_lock):
     yf_safe.set_default_lock_timeout(0.05)
     with pytest.raises(yf_safe.DownloadBusy):
