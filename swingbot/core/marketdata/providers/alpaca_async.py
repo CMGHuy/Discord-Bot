@@ -20,16 +20,20 @@ from typing import AsyncContextManager, Awaitable, Callable
 import httpx
 import pandas as pd
 from alpaca.data.enums import DataFeed
+from alpaca.data.models.snapshots import Snapshot
 
 from swingbot import config
 from swingbot.core.marketdata import call_events
 from swingbot.core.marketdata.providers.alpaca_provider import (
-    ROWS_PER_PAGE, SIP_DELAY, AlpacaAuthError, AlpacaMiss, _frames_from_raw, _start_for)
+    ROWS_PER_PAGE, SIP_DELAY, AlpacaAuthError, AlpacaMiss, AlpacaProvider, _frames_from_raw,
+    _start_for)
 from swingbot.core.marketdata.providers.base import to_alpaca_symbol, to_yf_daily
-from swingbot.core.marketdata.shared.kinds import PROVIDER_ALPACA
+from swingbot.core.marketdata.shared.kinds import PROVIDER_ALPACA, QuoteDetail
 
 DATA_URL = "https://data.alpaca.markets"
 BARS_URL = f"{DATA_URL}/v2/stocks/bars"
+SNAPSHOTS_URL = f"{DATA_URL}/v2/stocks/snapshots"
+_NO_HTTP = object()        # the verdict provider is never asked to fetch
 CONNECT_TIMEOUT_S = 3.0
 READ_TIMEOUT_S = 10.0
 MAX_PAGES = 100            # a token that never ends is a miss, not a hang
@@ -76,6 +80,12 @@ def _as_miss(exc: Exception, url: str) -> AlpacaMiss:
     return miss
 
 
+def snapshot_from_json(symbol: str, raw: dict) -> Snapshot:
+    """alpaca-py's own model, built exactly as its client builds it
+    (parse_obj_as_symbol_dict -> Snapshot(symbol, raw_data))."""
+    return Snapshot(symbol, raw)
+
+
 class AsyncAlpaca:
     def __init__(self, key_id: str, secret: str, live_feed: str = "iex", *,
                  client: httpx.AsyncClient | None = None,
@@ -87,6 +97,10 @@ class AsyncAlpaca:
         self._headers = {"APCA-API-KEY-ID": key_id, "APCA-API-SECRET-KEY": secret}
         self._live_feed = DataFeed(live_feed.lower()).value
         self._now = now or (lambda: datetime.now(timezone.utc))
+        # One verdict path (spec): the sync provider's _detail/_price_verdict
+        # judge every snapshot. A placeholder client means no alpaca-py HTTP
+        # client is built; this provider never fetches.
+        self._verdicts = AlpacaProvider(key_id, secret, live_feed, client=_NO_HTTP, now=self._now)
         self._gate = gate
         self._slot = slot or contextlib.nullcontext
 
@@ -156,6 +170,44 @@ class AsyncAlpaca:
         batch: callers split with symbols_per_request, as the router does."""
         raw = await self._bars(tickers, "1Day", _start_for(period, self._now()))
         return {t: to_yf_daily(df) for t, df in raw.items() if not df.empty}
+
+    async def _snapshots(self, tickers) -> tuple[list, datetime]:
+        """One snapshots request: ([(our ticker, Snapshot), ...], now)."""
+        by_symbol = {to_alpaca_symbol(t): t for t in tickers}
+        params = {"symbols": ",".join(by_symbol), "feed": self._live_feed}
+        body = await self._get(SNAPSHOTS_URL, params, "snapshots", len(by_symbol))
+        try:
+            pairs = [(by_symbol[s], snapshot_from_json(s, raw))
+                     for s, raw in body.items() if s in by_symbol and raw is not None]
+        except ValueError as exc:            # pydantic ValidationError is a ValueError
+            raise AlpacaMiss(f"snapshot parse failed: {exc}") from exc
+        return pairs, self._now()
+
+    async def latest_quote_answers(self, tickers: list[str], max_trade_age_s: float
+                                   ) -> tuple[dict[str, QuoteDetail], frozenset[str]]:
+        """Same shape and values as AlpacaProvider.latest_quote_answers."""
+        pairs, now = await self._snapshots(tickers)
+        out, old = {}, set()
+        for ticker, snap in pairs:
+            detail, old_print = self._verdicts._detail(ticker, snap, now, max_trade_age_s)
+            if detail is not None:
+                out[ticker] = detail
+            if old_print:
+                old.add(ticker)
+        return out, frozenset(old)
+
+    async def latest_price_answers(self, tickers: list[str], max_trade_age_s: float
+                                   ) -> tuple[dict[str, float], frozenset[str]]:
+        """Same shape and values as AlpacaProvider.latest_price_answers."""
+        pairs, now = await self._snapshots(tickers)
+        out, old = {}, set()
+        for ticker, snap in pairs:
+            price, old_print = self._verdicts._price_verdict(snap, now, max_trade_age_s)
+            if price is not None:
+                out[ticker] = price
+            elif old_print:
+                old.add(ticker)
+        return out, frozenset(old)
 
 
 def from_config(*, gate=None, slot=None, client=None) -> AsyncAlpaca | None:

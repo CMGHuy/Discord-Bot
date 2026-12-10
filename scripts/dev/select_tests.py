@@ -402,8 +402,11 @@ DATA_READERS: tuple[tuple[str, tuple[str, ...]], ...] = (
       "tests/admin_perf/test_memo_isolation.py")),
     # v252 V252-2: the shot plan is data the screenshot tool's test loads.
     ("scripts/dev/ui_screenshot_plan.json", ("tests/dev/test_ui_screenshot_diff.py",)),
-    # v262 V262-4b: recorded Alpaca bars pages the async client test replays.
-    ("tests/marketdata/fixtures/", ("tests/marketdata/test_alpaca_async_bars.py",)),
+    # v262 V262-4b/V262-5: recorded Alpaca bars pages and snapshots the async
+    # client tests replay.
+    ("tests/marketdata/fixtures/",
+     ("tests/marketdata/test_alpaca_async_bars.py",
+      "tests/marketdata/test_alpaca_async_snapshots.py")),
 )
 
 # Known to affect no test. Distinct from "unplaceable", which widens: silence
