@@ -9,6 +9,14 @@ export interface HistogramBin {
   count: number;
 }
 
+/** v255 §2.2: a labelled line across the bars. `position` is in bin units, 0
+ *  at the top edge of the first bar; `muted` greys it (too few to judge). */
+export interface HistogramMarker {
+  position: number;
+  label: string;
+  muted: boolean;
+}
+
 /**
  * A distribution, as horizontal bars.
  *
@@ -30,7 +38,11 @@ export interface HistogramBin {
 @Component({
   selector: 'sb-histogram',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '[style.--chart-stroke-thin]': 'chartStrokeThin', '[style.--chart-bar-gap]': 'chartBarGap' },
+  host: {
+    '[style.--chart-stroke-thin]': 'chartStrokeThin',
+    '[style.--chart-bar-gap]': 'chartBarGap',
+    '[class.counted]': 'showCounts()',
+  },
   imports: [ChartTooltip],
   template: `
     <div class="wrap" #host>
@@ -50,10 +62,17 @@ export interface HistogramBin {
                 [style.width.%]="width(bin.count)"
               ></span>
             </span>
-            <span class="count num">{{ bin.count }}</span>
+            <span class="count num">{{ showCounts() ? 'n=' + bin.count : bin.count }}</span>
           </li>
         }
       </ul>
+      @if (placed().length) {
+        <div class="markers" aria-hidden="true">
+          @for (m of placed(); track m.label) {
+            <div class="marker" [class.muted]="m.muted" [style.top.%]="m.top"><span class="marker-label num">{{ m.label }}</span></div>
+          }
+        </div>
+      }
       <sb-chart-tooltip [state]="hover()" [hostWidth]="host.clientWidth" />
     </div>
   `,
@@ -81,6 +100,17 @@ export class Histogram {
   /** A dashed line drawn across every bar's track, at this value against
    *  the active scale (`max` when given, else the tallest bin). */
   readonly referenceLine = input<number | null>(null);
+
+  /** v255 §2.2: the mean and median lines. */
+  readonly markers = input<readonly HistogramMarker[]>([]);
+  /** v255 §2.2: prints `n=12` at every bar and widens the label column. */
+  readonly showCounts = input(false);
+
+  protected readonly placed = computed(() => {
+    const bins = this.bins().length;
+    if (!bins) return [];
+    return this.markers().map((m) => ({ ...m, top: Math.min(100, Math.max(0, (m.position / bins) * 100)) }));
+  });
   protected readonly hover = signal<HoverState | null>(null);
 
   private readonly tallest = computed(

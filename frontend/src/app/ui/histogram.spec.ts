@@ -5,9 +5,61 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { Histogram, HistogramBin } from './histogram';
+import { Histogram, HistogramBin, HistogramMarker } from './histogram';
 import { SVG_CHART_TOKENS } from './chart/chart-theme';
 import { componentCss, ruleBody } from './testing/component-css';
+
+describe('Histogram markers and counts (v255 §2.2)', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+  });
+  const BINS: HistogramBin[] = ['a', 'b', 'c', 'd'].map((label, i) => ({ label, count: i }));
+  const MARKERS: HistogramMarker[] = [
+    { position: 1, label: 'mean +0.21R', muted: false }, { position: 3, label: 'median −0.10R', muted: true },
+  ];
+  function mount(inputs: Record<string, unknown>) {
+    const fixture = TestBed.createComponent(Histogram);
+    fixture.componentRef.setInput('bins', BINS);
+    for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+  const tops = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('.marker')].map((m) => m.style.top);
+
+  it('draws each marker as a labelled line at its place in bin units', () => {
+    const el = mount({ markers: MARKERS });
+    expect(tops(el)).toEqual(['25%', '75%']);
+    expect([...el.querySelectorAll('.marker-label')].map((l) => l.textContent)).toEqual(['mean +0.21R', 'median −0.10R']);
+    expect([...el.querySelectorAll('.marker')].map((m) => m.classList.contains('muted'))).toEqual([false, true]);
+    expect(el.querySelector('.markers')!.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('keeps a marker inside the bars, and draws none without bins', () => {
+    expect(tops(mount({ markers: [{ position: -1, label: 'x', muted: false }, { position: 9, label: 'y', muted: false }] })))
+      .toEqual(['0%', '100%']);
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    expect(mount({ bins: [], markers: MARKERS }).querySelector('.marker')).toBeNull();
+  });
+
+  it('prints n= beside every bar when counts are on', () => {
+    const el = mount({ showCounts: true });
+    expect([...el.querySelectorAll('.count')].map((c) => c.textContent!.trim())).toEqual(['n=0', 'n=1', 'n=2', 'n=3']);
+    expect(el.classList).toContain('counted');
+  });
+
+  it('leaves every other histogram as it was', () => {
+    const el = mount({});
+    expect([...el.querySelectorAll('.count')].map((c) => c.textContent!.trim())).toEqual(['0', '1', '2', '3']);
+    expect([el.classList.contains('counted'), el.querySelector('.markers')]).toEqual([false, null]);
+  });
+
+  it('never takes a pointer, and gives the long labels a wider column', () => {
+    const css = componentCss('app/ui/histogram.ts');
+    expect(ruleBody(css, '.markers')).toContain('pointer-events: none;');
+    expect(css).toMatch(/:host\(\.counted\) \.wrap,\s*:host\(\.counted\) li\s*\{\s*grid-template-columns: 6\.5rem 1fr 3\.5rem;/);
+  });
+});
 
 /* SR51 — extracted from the Analytics workspace while adding the grid results,
  * because SR54 needs the same shape twice more (the P&L distribution and the
