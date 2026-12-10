@@ -1,10 +1,10 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type {
-  AreaSeriesOptions, BaselineSeriesOptions, CandlestickSeriesOptions, IChartApi, IPriceLine, ISeriesApi,
+  AreaSeriesOptions, BaselineSeriesOptions, CandlestickSeriesOptions, Coordinate, IChartApi, IPriceLine, ISeriesApi,
   SeriesType, SingleValueData,
 } from 'lightweight-charts';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { installMatchMediaPolyfill } from '../../testing/match-media-polyfill';
 import { MotionStarts } from '../motion/motion-starts';
@@ -13,7 +13,7 @@ import { resolveToken } from '../testing/resolve-token';
 import { resolveTokenIn } from '../testing/theme-tokens';
 import { THEME_STORAGE, ThemeService } from '../theme.service';
 import {
-  TimeSeries, TimeSeriesCandle, TimeSeriesDatum, TimeSeriesFormat, TimeSeriesKind, TimeSeriesPoint, collapseByDay,
+  TimeSeries, TimeSeriesCandle, TimeSeriesDatum, TimeSeriesFormat, TimeSeriesKind, TimeSeriesPoint, collapseByDay, lastPointMoved,
 } from './time-series';
 import { TimeScaleSync } from './time-scale-sync';
 
@@ -392,5 +392,100 @@ describe('sb-time-series draw-in (v255 §4)', () => {
 
   it('shows at once under reduced motion', () => {
     expect(drawing(create(false, EQUITY))).toBe(false);
+  });
+});
+
+describe('lastPointMoved (v255 §2.1)', () => {
+  const row = (time: string, value: number) => ({ time, value });
+  const base = [row('2026-10-01', 1), row('2026-10-02', 2)];
+
+  it('is true for a new day and for a new close on the last day', () => {
+    expect(lastPointMoved(base, [...base, row('2026-10-05', 3)])).toBe(true);
+    expect(lastPointMoved(base, [base[0], row('2026-10-02', 2.5)])).toBe(true);
+  });
+
+  it('is false for a first load, an equal refetch, a rewritten history and a shorter curve', () => {
+    expect(lastPointMoved([], base)).toBe(false);
+    expect(lastPointMoved(base, [...base])).toBe(false);
+    expect(lastPointMoved(base, [row('2026-10-01', 9), row('2026-10-02', 2.5)])).toBe(false);
+    expect(lastPointMoved(base, [row('2026-10-02', 2), row('2026-10-05', 3)])).toBe(false);
+    expect(lastPointMoved(base, [base[0]])).toBe(false);
+    expect(lastPointMoved(base, [])).toBe(false);
+  });
+});
+
+describe('sb-time-series halo on the latest point (v255 §2.1)', () => {
+  const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  // jsdom has no canvas: the chart's own paint frame throws once a frame is awaited. The paint is not under
+  // test, so a frame runs its callback and drops that throw.
+  beforeEach(() => {
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
+      setTimeout(() => { try { callback(0); } catch { /* canvas paint */ } }, 0));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const NEXT: TimeSeriesPoint[] = [...EQUITY, { time: '2026-10-06', value: 10 }];
+
+  function create(animate: boolean, haloLast: boolean) {
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection(), provideMotion(animate),
+        { provide: THEME_STORAGE, useValue: { get: () => 'graphite', set: () => {} } }],
+    });
+    const fixture = TestBed.createComponent(TimeSeries);
+    fixture.componentRef.setInput('kind', 'area');
+    fixture.componentRef.setInput('points', EQUITY);
+    fixture.componentRef.setInput('label', 'Equity curve');
+    fixture.componentRef.setInput('haloLast', haloLast);
+    fixture.detectChanges();
+    vi.spyOn(inside(fixture).chart!.timeScale(), 'timeToCoordinate').mockReturnValue(120 as Coordinate);
+    vi.spyOn(inside(fixture).series!, 'priceToCoordinate').mockReturnValue(40 as Coordinate);
+    return fixture;
+  }
+  const halo = (fixture: ComponentFixture<TimeSeries>) =>
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.halo-point');
+  async function update(fixture: ComponentFixture<TimeSeries>, points: TimeSeriesPoint[]) {
+    set(fixture, 'points', points);
+    await frame();
+    fixture.detectChanges();
+  }
+
+  it('haloes the point that arrived, at its coordinates, and rests when the animation ends', async () => {
+    const fixture = create(true, true);
+    expect(halo(fixture)).toBeNull();
+    await update(fixture, NEXT);
+    expect([halo(fixture)!.style.left, halo(fixture)!.style.top]).toEqual(['120px', '40px']);
+    expect([...halo(fixture)!.classList]).toEqual(expect.arrayContaining(['att-new', 'att-halo']));
+    expect(halo(fixture)!.getAttribute('aria-hidden')).toBe('true');
+    halo(fixture)!.dispatchEvent(new Event('animationend'));
+    fixture.detectChanges();
+    expect(halo(fixture)).toBeNull();
+  });
+
+  it('stays still under reduced motion, when off, and on an equal refetch', async () => {
+    const still = create(false, true);
+    await update(still, NEXT);
+    expect(halo(still)).toBeNull();
+    TestBed.resetTestingModule();
+    const off = create(true, false);
+    await update(off, NEXT);
+    expect(halo(off)).toBeNull();
+    TestBed.resetTestingModule();
+    const same = create(true, true);
+    await update(same, [...EQUITY]);
+    expect(halo(same)).toBeNull();
+  });
+
+  it('never haloes a unit toggle, even on a one-day curve', async () => {
+    const fixture = create(true, true);
+    set(fixture, 'points', [{ time: '2026-10-01', value: 1 }]);
+    fixture.componentRef.setInput('valueFormat', 'pct');
+    await update(fixture, [{ time: '2026-10-01', value: 0.7 }]);
+    expect(halo(fixture)).toBeNull();
+  });
+
+  it('draws nothing while the point has no coordinate', async () => {
+    const fixture = create(true, true);
+    vi.spyOn(inside(fixture).series!, 'priceToCoordinate').mockReturnValue(null);
+    await update(fixture, NEXT);
+    expect(halo(fixture)).toBeNull();
   });
 });
