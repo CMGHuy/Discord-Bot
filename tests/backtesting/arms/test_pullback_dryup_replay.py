@@ -7,16 +7,10 @@ from swingbot.core.backtesting.arms import strategy_engine
 from swingbot.core.edge import gates
 from swingbot.core.market import entry_filters
 from swingbot.scan_params import ScanParams
-from tests.backtesting.test_v74_fixture import load_v74_fixture
 
 WINDOW = ('1900-01-01', '2100-12-31')
 PULLBACKS = {'Fibonacci', 'EMA Crossover', 'Break & Retest', 'RSI',
              'RSI Divergence', 'MA Ribbon', 'VWAP'}
-
-
-@pytest.fixture(scope='module')
-def frame():
-    return load_v74_fixture()['AAPL']
 
 
 def boom(*args):

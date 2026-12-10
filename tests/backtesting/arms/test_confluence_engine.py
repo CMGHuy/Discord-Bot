@@ -1,14 +1,8 @@
 import pytest
 
 from swingbot.core.backtesting.arms.engine import get_engine, run_arm
-from tests.backtesting.test_v74_fixture import load_v74_fixture
 
 WINDOW = ("1900-01-01", "2100-12-31")
-
-
-@pytest.fixture(scope="module")
-def frame():
-    return load_v74_fixture()["AAPL"]
 
 
 def test_confluence_trades_are_keyed_and_in_window(frame):
