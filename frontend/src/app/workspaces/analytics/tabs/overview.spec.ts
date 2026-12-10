@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -76,6 +79,7 @@ function storeStub(over: Record<string, unknown> = {}) {
       points_n: 2, as_of: '2026-08-02', scope: {}, n: 2,
     }),
     equityCurveError: signal(null),
+    rHistogram: signal<unknown>(null), rHistogramError: signal<string | null>(null),
     varianceBand: signal(null), varianceBandError: signal(null),
     performanceMeta: signal<MarketMeta | null>(null), equityCurveMeta: signal<MarketMeta | null>(null),
     setTableOpen: () => {}, reload: () => {},
@@ -419,46 +423,101 @@ describe('OverviewTab as-of labels (v204)', () => {
   });
 });
 
-describe('R distribution on whole-R edges (v246 §A3)', () => {
+describe('R distribution from /analytics/r-histogram (v255 §2.2)', () => {
   beforeEach(() => TestBed.resetTestingModule());
 
-  const BUCKETS = [
-    { lo: -5, hi: -4, count: 1 },
-    { lo: -1, hi: 0, count: 4 },
-    { lo: 0, hi: 1, count: 3 },
-    { lo: 1, hi: 2, count: 2 },
+  const BINS = [
+    { lo: null, hi: -2, n: 3 },
+    ...Array.from({ length: 12 }, (_, i) => ({ lo: -2 + i * 0.5, hi: -1.5 + i * 0.5, n: i })),
+    { lo: 4, hi: null, n: 5 },
   ];
-
-  function withBuckets() {
-    return render({
-      performance: signal({
-        totals: { total: 40, open: 6, closed: 34 }, win_rate: 53.5, win_rate_n: 34,
-        expectancy_r: -0.136, expectancy_n: 34, derived: { total_return_pct: 4.2 },
-        distributions: { returns: [], r_multiples: BUCKETS },
-        calendar: [], rolling_wr: [], rolling_exp_r: [], relocated: {}, by_confidence: {},
-        scope: {}, n: 312,
-      }),
-    });
+  const payload = (over: Record<string, unknown> = {}) => ({
+    bins: BINS, mean_r: 0.21, median_r: -0.1, mean_r_ex_top: 0.17, skipped_n: 0, as_of: '2026-08-02',
+    scope: { ledger: 'main' }, n: 782, ...over,
+  });
+  const EMPTY = payload({ bins: [], n: 0, mean_r: null, median_r: null, mean_r_ex_top: null, as_of: null });
+  function panel(over: Record<string, unknown> = {}) {
+    const { fixture, el } = render({ rHistogram: signal(payload()), ...over });
+    return { fixture, el: el.querySelector<HTMLElement>('.r-panel')! };
   }
+  const labels = (el: HTMLElement) => [...el.querySelectorAll('sb-histogram .label')].map((l) => l.textContent);
 
-  it('labels each bucket by its lower edge: true minus, plus for a gain, bare zero', () => {
-    const { fixture } = withBuckets();
-    expect(fixture.componentInstance.rBins().map((b) => b.label)).toEqual(['−5R', '−1R', '0R', '+1R']);
-    expect(fixture.componentInstance.rBins().map((b) => b.count)).toEqual([1, 4, 3, 2]);
+  it('draws the fourteen bins with signed labels, counts and losses in coral', () => {
+    const { el } = panel();
+    expect(labels(el)).toHaveLength(14);
+    expect([labels(el)[0], labels(el)[5], labels(el)[13]]).toEqual(['< −2R', '0 to +0.5R', '≥ +4R']);
+    const counts = [...el.querySelectorAll('sb-histogram .count')].map((c) => c.textContent!.trim());
+    expect([counts[0], counts[13]]).toEqual(['n=3', 'n=5']);
+    const losses = [...el.querySelectorAll('.fill')].map((f) => f.classList.contains('negative'));
+    expect(losses).toEqual([...Array(5).fill(true), ...Array(9).fill(false)]);
   });
 
-  it('marks only the buckets below zero as negative', () => {
-    const { fixture } = withBuckets();
-    const tab = fixture.componentInstance;
-    expect(tab.rBins().map((b) => tab.negativeBin(b))).toEqual([true, true, false, false]);
+  it('marks mean and median, and states N, ledger, basis and the mean without the top trade', () => {
+    const { el } = panel();
+    expect([...el.querySelectorAll('.marker-label')].map((m) => m.textContent)).toEqual(['mean +0.21R', 'median −0.10R']);
+    const caption = el.querySelector('.chart-caption')!.textContent!;
+    expect(caption).toContain('mean +0.21R · median −0.10R · N=782 · main ledger · realised, before tax; gross of fees');
+    expect(caption).toContain('+0.17R without the top trade');
   });
 
-  it('prints the table range with the true minus, never a hyphen', () => {
-    const { fixture } = withBuckets();
-    const range = fixture.componentInstance['rColumns'].find((c) => c.key === 'range')!;
-    expect(range.value!(BUCKETS[0])).toBe('−5R to −4R');
-    expect(range.value!(BUCKETS[2])).toBe('0R to +1R');
-    expect(String(range.value!(BUCKETS[0]))).not.toContain('-');
+  it('greys markers and caption below 30 and still draws the bars', () => {
+    const { el } = panel({ rHistogram: signal(payload({ n: 12 })) });
+    expect(el.querySelector('.chart-caption')!.classList).toContain('thin');
+    expect(el.querySelector('.chart-caption')!.textContent).toContain('N=12, too few trades to judge');
+    expect(el.querySelectorAll('.marker.muted')).toHaveLength(2);
+    expect(labels(el)).toHaveLength(14);
+  });
+
+  it('no longer reads the whole-R buckets of the performance payload', () => {
+    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/analytics/tabs/overview.ts'), 'utf8');
+    expect(src).not.toContain('r_multiples');
+    expect(labels(panel({ performance: signal(null) }).el)).toHaveLength(14);
+    TestBed.resetTestingModule();
+    expect(panel({ rHistogram: signal(EMPTY) }).el.querySelector('sb-histogram')).toBeNull();
+  });
+
+  it('renders an empty scope as an answer: no bars, no table button, no error', () => {
+    const { el } = panel({ rHistogram: signal(EMPTY) });
+    expect(el.querySelector('sb-empty-state')!.textContent).toContain('No closed trades in this scope. Widen the dates or ledger.');
+    expect(el.querySelector('sb-histogram, sb-panel-error, button.table')).toBeNull();
+  });
+
+  it('shows the figure skeleton while loading', () => {
+    const { el } = panel({ rHistogram: signal(null) });
+    expect(el.querySelector('sb-async[aria-busy="true"] .shape-figure')).not.toBeNull();
+    expect(el.querySelector('sb-empty-state, sb-histogram')).toBeNull();
+  });
+
+  it('retries only its own panel, with or without an older answer', () => {
+    for (const rHistogram of [signal<unknown>(null), signal<unknown>(payload())]) {
+      TestBed.resetTestingModule();
+      const reload = vi.fn();
+      const { el } = panel({ rHistogram, rHistogramError: signal('boom'), reload });
+      expect(el.querySelector('sb-histogram')).toBeNull();
+      el.querySelector<HTMLButtonElement>('sb-panel-error .retry')!.click();
+      expect(reload.mock.calls).toEqual([['rHistogram']]);
+    }
+  });
+
+  it('names the chart and carries its numbers in a hidden table', () => {
+    const { el } = panel();
+    expect(el.querySelector('.r-chart')!.getAttribute('aria-label')).toBe('R distribution, N=782, mean +0.21R, median −0.10R');
+    const rows = [...el.querySelectorAll('table.sr-only tbody tr')]
+      .map((r) => [...r.children].map((c) => c.textContent!.trim()));
+    expect(rows).toHaveLength(14);
+    expect([rows[0], rows[13]]).toEqual([['< −2R', '3'], ['≥ +4R', '5']]);
+  });
+
+  it('opens the same rows in the visible table', () => {
+    const { fixture, el } = panel();
+    el.querySelector<HTMLButtonElement>('button.table')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('sb-data-table')!.textContent).toContain('−0.5 to 0R');
+  });
+
+  it('names the payload ledger', () => {
+    const { el } = panel({ rHistogram: signal(payload({ scope: { ledger: 'both' } })) });
+    expect(el.querySelector('.chart-caption')!.textContent).toContain('includes weak-ledger trades (unvalidated)');
   });
 });
 

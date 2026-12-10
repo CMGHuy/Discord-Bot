@@ -57,6 +57,7 @@ describe('OverviewTab win-rate tile', () => {
             ...performanceOver,
           }),
           performanceError: signal(null), equityCurve: signal(null), equityCurveError: signal(null),
+          rHistogram: signal<unknown>(null), rHistogramError: signal<string | null>(null),
           varianceBand: signal(null), varianceBandError: signal(null),
           performanceMeta: signal(null), equityCurveMeta: signal(null),
           setTableOpen: () => {}, reload: () => {},

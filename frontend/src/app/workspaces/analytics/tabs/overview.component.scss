@@ -74,6 +74,11 @@
 .weak-note { margin: 0; color: var(--warn); font-size: var(--text-chip); }
 /* v255 §4: the fullscreen pair; short sheets scroll it, never the page. */
 .fs-pair { min-width: 0; min-height: 0; overflow: hidden auto; }
+/* v255 §2.2, §2.3: the caption wraps; the bars never widen the panel. */
+.chart-caption { margin: 0 0 var(--space-8); font-size: var(--text-chip); overflow-wrap: anywhere; }
+.ex-top { display: block; }
+.r-chart { position: relative; min-width: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @include phone {
   .panels {
     grid-template-columns: 1fr;

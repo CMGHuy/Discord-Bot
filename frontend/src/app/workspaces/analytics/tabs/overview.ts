@@ -2,7 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { AnalyticsPerformance, AnalyticsUnit, HistogramBucket } from '../../../api/models';
+import { AnalyticsPerformance, AnalyticsUnit, RHistogramBin } from '../../../api/models';
 import { ConnectionStore } from '../../../stores/connection.store';
 import { AnalyticsStore, RELOCATED_METRICS, requestAsOfText } from '../../../stores/analytics.store';
 import { Async } from '../../../ui/async';
@@ -28,6 +28,7 @@ import { ShareBar, ShareSegment } from '../../../ui/share-bar';
 import { StatStrip } from '../../../ui/stat-strip';
 import { PERFORMANCE_CAVEAT, StatTile } from '../../../ui/stat-tile';
 import { alwaysMoney, inUnit, unitLabel } from '../../../ui/unit-format';
+import { binLabel, isLossBin, rDistribution } from './r-distribution';
 import { equityHeader, fullscreenPairHeights, maxDrawdownFigures } from './equity-header';
 import { VarianceBandPanel } from './variance-band-panel';
 
@@ -85,7 +86,6 @@ interface RelocatedRow {
   missing: boolean;
 }
 
-type RBucketRow = HistogramBucket;
 interface MonthRow {
   month: string;
   return_pct: number | null;
@@ -235,16 +235,35 @@ export const DRAWDOWN_CHART_LABEL = 'Drawdown below the running high, in R';
         }
       </sb-panel>
 
-      <sb-panel>
-        <sb-panel-header title="R distribution" [n]="store.scopeN()" [tableable]="true" [(tableOpen)]="rTableOpen"
+      <sb-panel class="r-panel">
+        <sb-panel-header title="R distribution" [n]="store.scopeN()" [tableable]="rDist() !== null" [(tableOpen)]="rTableOpen"
           [hint]="rDistributionHint" />
-        @if (store.performance() === null && !store.performanceError()) {
-          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />
+        @if (store.rHistogramError(); as error) {
+          <sb-panel-error [message]="error" (retry)="store.reload('rHistogram')" />
+        } @else if (store.rHistogram() === null) {
+          <sb-async shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" emptyReason="measured-zero" />
+        } @else if (rDist(); as dist) {
+          <p class="chart-caption" [class.thin]="dist.smallN">
+            <span class="num">{{ dist.caption }}</span>
+            @if (dist.exTop; as exTop) { <span class="ex-top num">{{ exTop }}</span> }
+          </p>
+          <div class="r-chart" role="group" [attr.aria-label]="dist.summary">
+            <sb-histogram [bins]="dist.bins" [isNegative]="isLossBin" [markers]="dist.markers" [showCounts]="true" />
+            <table class="sr-only">
+              <caption>{{ dist.summary }}</caption>
+              <thead><tr><th scope="col">R range</th><th scope="col">Trades</th></tr></thead>
+              <tbody>
+                @for (bin of dist.bins; track bin.label) {
+                  <tr><th scope="row">{{ bin.label }}</th><td>{{ bin.count }}</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          @if (rTableOpen()) {
+            <sb-data-table [rows]="rRows()" [columns]="rColumns" [visible]="rVisible" [rowKey]="rRowKey" clientPaging="analytics-r-buckets" />
+          }
         } @else {
-          <sb-histogram [bins]="rBins()" [isNegative]="negativeBin" />
-        }
-        @if (rTableOpen()) {
-          <sb-data-table [rows]="rRows()" [columns]="rColumns" [visible]="rVisible" [rowKey]="rRowKey" clientPaging="analytics-r-buckets" />
+          <sb-empty-state [title]="emptyScopeText" reason="measured-zero" />
         }
       </sb-panel>
 
@@ -288,8 +307,9 @@ export class OverviewTab {
     + 'and ignores the scope and filters; the N beside the title and the Win rate tile count scoped '
     + `plans. ${PERFORMANCE_CAVEAT}`;
   protected readonly rDistributionHint =
-    "Every closed trade's realised R. The shape is the finding: a cluster of small losses with a tail of "
-    + `larger wins is a different book from a symmetric one. ${PERFORMANCE_CAVEAT}`;
+    "Every closed trade's realised R in half-R bins; the two outer bins are open. The shape is the finding: a "
+    + 'cluster of small losses with a tail of larger wins is a different book from a symmetric one. The mean '
+    + `without the top trade shows how much one winner carries. ${PERFORMANCE_CAVEAT}`;
   /** The month rows are a compounded % return (`calendar_returns`), so they
    *  read in percent whatever the R/%/money toggle says. */
   protected readonly monthHint =
@@ -478,15 +498,14 @@ export class OverviewTab {
     });
   });
 
-  readonly rBins = computed(() => (this.store.performance()?.distributions.r_multiples ?? [])
-    // v246 §A3: the server buckets R on whole edges ([−5, −4) …), so each
-    // bucket is labelled by its lower edge: "−5R", "0R", "+1R". `signed`
-    // prints the true minus and leaves zero unsigned, so a bucket starting
-    // at zero is never marked negative by `negativeBin`.
-    .map((b) => ({ label: `${signed(b.lo, 0)}R`, count: b.count })));
+  /** v255 §2.2: null while loading and for an empty scope. */
+  protected readonly rDist = computed(() => {
+    const histogram = this.store.rHistogram();
+    return rDistribution(histogram, histogram?.scope.ledger ?? 'main');
+  });
+  protected readonly isLossBin = isLossBin;
   readonly monthBars = computed(() => (this.store.performance()?.calendar ?? [])
     .map((m) => ({ label: m.month, value: m.return_pct, n: m.n })));
-  readonly negativeBin = (bin: { label: string }) => /^[-−]/.test(bin.label);
 
   /* -- Table views -- one signal per panel, local like the Gallery's
    * segmented-control pattern (`gallery.ts`'s `segmentValue`/`rangeValue`);
@@ -498,13 +517,13 @@ export class OverviewTab {
   protected readonly monthTableOpen = signal(false);
   protected readonly outcomeTableOpen = signal(false);
 
-  protected readonly rRows = computed<RBucketRow[]>(() => this.store.performance()?.distributions.r_multiples ?? []);
-  protected readonly rColumns: ColumnDef<RBucketRow>[] = [
-    { key: 'range', header: 'R range', value: (row) => `${signed(row.lo, 0)}R to ${signed(row.hi, 0)}R` },
-    { key: 'count', header: 'Count', numeric: true, value: (row) => row.count },
+  protected readonly rRows = computed<RHistogramBin[]>(() => this.store.rHistogram()?.bins ?? []);
+  protected readonly rColumns: ColumnDef<RHistogramBin>[] = [
+    { key: 'range', header: 'R range', value: (row) => binLabel(row) },
+    { key: 'count', header: 'Count', numeric: true, value: (row) => row.n },
   ];
   protected readonly rVisible = ['range', 'count'];
-  protected readonly rRowKey = (row: RBucketRow) => `${row.lo}-${row.hi}`;
+  protected readonly rRowKey = (row: RHistogramBin) => binLabel(row);
 
   protected readonly monthRows = computed<MonthRow[]>(() => this.store.performance()?.calendar ?? []);
   protected readonly monthColumns: ColumnDef<MonthRow>[] = [
