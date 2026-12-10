@@ -17,6 +17,10 @@ Time basis: archive indexes from data_store.load_normalized are naive UTC
 bar starts (pinned by tests/marketdata/test_archive_time_basis.py); journal
 times are aware UTC ISO strings, converted to naive UTC before comparing.
 
+v255 (D2): every result also carries `mfe_price`/`mae_price`, the prices the
+rounded R values stand for, on the same entry and risk (`_Inputs`). The chart
+draws its MFE/MAE boxes from them, so a box is never re-scaled in the browser.
+
 Pure functions, no I/O -- excursion_frames.load_frames loads the frames."""
 from __future__ import annotations
 
@@ -172,14 +176,29 @@ def _anchored_r(sliced: pd.DataFrame, inputs: _Inputs, trade: dict) -> tuple[flo
     return max(mfe, 0.0, exit_r), max(mae, 0.0, -exit_r)
 
 
-def _result(mfe_r: float, mae_r: float, trade: dict, source: str) -> dict:
+def excursion_prices(entry: float, risk: float, is_bull: bool,
+                     mfe_r: float | None, mae_r: float | None) -> tuple[float | None, float | None]:
+    """(mfe_price, mae_price) for excursion R values measured on `entry`/`risk`.
+
+    MFE is in the trade's favour (above a long's entry, below a short's), MAE
+    against it; `mae_r` is a non-negative magnitude. Rounded to 4dp; a None R
+    gives a None price. Revision v255_001 mirrors this arithmetic in SQL."""
+    sign = 1.0 if is_bull else -1.0
+    mfe_price = None if mfe_r is None else round(entry + sign * mfe_r * risk, 4)
+    mae_price = None if mae_r is None else round(entry - sign * mae_r * risk, 4)
+    return mfe_price, mae_price
+
+
+def _result(mfe_r: float, mae_r: float, trade: dict, source: str, inputs: _Inputs) -> dict:
     r_real = r_multiple(trade)
     exit_efficiency = None
     if r_real is not None and mfe_r > 0:
         exit_efficiency = max(-5.0, min(1.0, r_real / mfe_r))
-    return {"mfe_r": round(mfe_r, 4), "mae_r": round(mae_r, 4),
+    mfe_r, mae_r = round(mfe_r, 4), round(mae_r, 4)
+    mfe_price, mae_price = excursion_prices(inputs.entry, inputs.risk, inputs.is_bull, mfe_r, mae_r)
+    return {"mfe_r": mfe_r, "mae_r": mae_r,
             "exit_efficiency": round(exit_efficiency, 4) if exit_efficiency is not None else None,
-            "excursion_source": source}
+            "excursion_source": source, "mfe_price": mfe_price, "mae_price": mae_price}
 
 
 def frame_verdicts(trade: dict, frames: Mapping[str, pd.DataFrame | None]) -> dict[str, str]:
@@ -203,7 +222,7 @@ def compute_excursion(trade: dict, frames: Mapping[str, pd.DataFrame | None]) ->
             mfe_r, mae_r = _excursion_r(sliced, inputs)
         else:
             mfe_r, mae_r = _anchored_r(sliced, inputs, trade)
-        return _result(mfe_r, mae_r, trade, name)
+        return _result(mfe_r, mae_r, trade, name, inputs)
     return None
 
 

@@ -40,9 +40,9 @@ EXCLUDED: dict[str, str] = {}
 ROOT_FILES: tuple[str, ...] = ("bot.py", "admin_ui.py", "admin_wsgi.py")
 
 #: Repo-wide untagged handlers, measured after the v148 conversion (OH15).
-BASELINE: int = 227
+BASELINE: int = 224
 
-TAG_RE = re.compile(r"^(scan|marketdata|earnings|runstate|ops)\.[a-z0-9_]+(\.[a-z0-9_]+)*$")
+TAG_RE = re.compile(r"^(scan|marketdata|earnings|runstate|ops|infra)\.[a-z0-9_]+(\.[a-z0-9_]+)*$")
 
 
 def _catches_exception(handler: ast.ExceptHandler) -> bool:
@@ -220,6 +220,16 @@ def test_bad_tags_are_found(tmp_path):
             swallowed(log, "scan.ok", ValueError())
         '''), encoding="utf-8")
     assert bad_tags(sample) == [(2, None), (3, "Scan.Bad"), (4, "nope.area")]
+
+
+def test_the_infra_area_is_a_valid_tag_area(tmp_path):
+    sample = tmp_path / "infra.py"
+    sample.write_text(textwrap.dedent('''\
+        def h(log):
+            swallowed(log, "infra.events.emit", ValueError())
+            swallowed(log, "infra", ValueError())
+        '''), encoding="utf-8")
+    assert bad_tags(sample) == [(3, "infra")]
 
 
 # --- the ratchet on the repo --------------------------------------------------

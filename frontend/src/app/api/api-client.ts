@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, map, of } from 'rxjs';
 
 import { SKIP_ROUTE_REFRESH } from './interceptors';
+import type { EventRange } from '../stores/system.store';
 import type { TimeWindow } from '../workspaces/dashboard/panels/equity-range.model';
 
 import {
@@ -11,6 +12,7 @@ import {
   AnalyticsByDimension,
   AnalyticsByDimensions,
   AnalyticsCalibration,
+  AnalyticsDailyR,
   AnalyticsEquityCurve,
   AnalyticsHeatGrid,
   AnalyticsExitQuality,
@@ -18,6 +20,7 @@ import {
   AnalyticsPartials,
   AnalyticsPerformance,
   AnalyticsPlans,
+  AnalyticsRHistogram,
   AnalyticsRegistry,
   AnalyticsSnapshot,
   AnalyticsStrategies,
@@ -69,6 +72,7 @@ import {
   SettingsImportResult,
   SettingsPreview,
   SettingsSaveResult,
+  EventsSummary,
   SystemHealth,
   TapeResponse,
   TickerAddResult,
@@ -337,6 +341,20 @@ export class ApiClient {
       `${this.base}/analytics/equity-curve`, { params: scopeParams(scope) });
   }
 
+  /** v255 -- realised R in 0.5R bins with mean, median and the mean without
+   *  the best trade, over the same scope as the equity curve. R only: the
+   *  server does no currency conversion here. */
+  analyticsRHistogram(scope?: Partial<BookScope> | null): Observable<AnalyticsRHistogram> {
+    return this.http.get<AnalyticsRHistogram>(
+      `${this.base}/analytics/r-histogram`, { params: scopeParams(scope) });
+  }
+
+  /** v255 -- realised R summed by close day, each day with its trades. */
+  analyticsDailyR(scope?: Partial<BookScope> | null): Observable<AnalyticsDailyR> {
+    return this.http.get<AnalyticsDailyR>(
+      `${this.base}/analytics/daily-r`, { params: scopeParams(scope) });
+  }
+
   /** v85 D40 (R9-02) — one row per strategy or per horizon, carrying BOTH
    *  ExpR and total R; the Performance tab's strategy table and horizon
    *  bars share this one endpoint and toggle client-side (R9-05). */
@@ -600,6 +618,14 @@ export class ApiClient {
   /** v148 — provider rows and swallowed-error counts for System → Scan. */
   systemHealth(): Observable<SystemHealth> {
     return this.http.get<SystemHealth>(`${this.base}/system/health`);
+  }
+
+  /** v261 — the event-file summary behind System → Events. Read-only and
+   *  never polled: a cold 10-day read is seconds of CPU on the one admin worker. */
+  eventsSummary(days: EventRange): Observable<EventsSummary> {
+    return this.http.get<EventsSummary>(`${this.base}/system/events/summary`, {
+      params: toParams({ days }),
+    });
   }
 
   triggerScan(): Observable<ScanCommandResult> {

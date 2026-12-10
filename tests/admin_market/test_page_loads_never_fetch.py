@@ -23,6 +23,8 @@ PAGE_LOAD_ENDPOINTS: list[str] = [
     "/api/v1/analytics/snapshot",
     "/api/v1/analytics/performance",
     "/api/v1/analytics/equity-curve",
+    "/api/v1/analytics/r-histogram",
+    "/api/v1/analytics/daily-r",
     "/api/v1/calendar/pnl",
     "/api/v1/analytics/performance?strategy=Fibonacci",
     "/api/v1/calendar/pnl?month=2025-01",

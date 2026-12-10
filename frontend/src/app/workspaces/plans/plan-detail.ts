@@ -24,7 +24,7 @@ import { quoteLine } from '../trades/quote-line';
 import { IfItGetsThere } from '../trades/why/if-it-gets-there';
 import { LevelsBlock } from '../trades/why/levels-block';
 import { OutcomePath } from '../trades/why/outcome-path';
-import { PlanChart } from '../trades/why/plan-chart';
+import { PlanChart, partialTime } from '../trades/why/plan-chart';
 import { RegimeChip, regimeChip } from '../trades/why/regime-chip';
 import { SizingPanel } from '../trades/why/sizing-panel';
 import { WHY_SECTIONS, WhyPanel } from '../trades/why/why-panel';
@@ -272,7 +272,8 @@ export function shortOrderNotes(
               [explanation]="store.explanation()"
             />
 
-            <sb-plan-chart [ticker]="trade.ticker" [tradeId]="trade.id" />
+            <sb-plan-chart [ticker]="trade.ticker" [tradeId]="trade.id" [trade]="trade"
+                           [journal]="store.journal()" [partialAt]="partialAt()" />
 
             <sb-outcome-path [legs]="store.legs()" [timeline]="store.timeline()" />
 
@@ -287,6 +288,8 @@ export function shortOrderNotes(
 export class PlanDetail {
   private readonly router = inject(Router);
   protected readonly store = inject(TradeDetailStore);
+  /** Handoff 8: when TP1 filled, for the chart's TP1 marker. */
+  protected readonly partialAt = computed(() => partialTime(this.store.timeline()));
   private readonly titles = inject(RouteTitleService);
   private readonly attention = inject(AttentionService);
 

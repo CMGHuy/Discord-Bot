@@ -310,3 +310,21 @@ From the plan brief's code check:
 - **Value flash under reduced motion:** keep v253's colour-only flash app-wide; this spec's "no flash" wording is corrected (§4, Tests).
 - **Fee basis (resolves §2.2's open question):** `r_realized` is `metrics.r_multiple`, which carries no fee handling in this tree, so the basis label reads gross of fees, not net (no v243 fee model exists yet).
 - **Plan cut (2026-11-30):** §4's draw-in ships with plan v257 (V257-0); plan v255 holds 20 tasks without it.
+
+## Results
+
+### V255-1 — dependency markers and fee basis (2026-12-07)
+
+- v252 `componentCss` (ui/testing/component-css.ts): present.
+- v253 `REDUCED_MOTION_QUERY` (ui/motion/motion.service.ts) and the reduced-motion block in `_motion.scss`: present.
+- v254 `finePointer` (ui/breakpoints.ts), `viewportStub` (ui/testing/viewport-stub.ts), V254-16 trade drawer as split content: present.
+- Fee basis: `git grep -n -i "fee" swingbot/core/analytics/metrics.py` → no hit. `r_realized` = `metrics.r_multiple`, no fee handling; the overview basis label stays `realised, before tax; gross of fees`.
+
+### V255-15 — trade-chart layout audit and release (2026-12-09)
+
+- Audit with `--open detail,dialog,fullscreen` at 390/768/1023/1024/1440/1920: graphite 0 unallowed, navy 0 unallowed; allow-list entries added: `/insights/analytics?tab=partials` partials runner-endings header cell (code v255 did not touch, intermittent), `/calendar/:date` breadcrumb clip at navy 768 (long date, code v255 did not touch; allowed with the partner's approval).
+- Fullscreen (trade, plan, ticker): covers the viewport, Layers menu inside it at 390. Defects fixed: the R ruler's end dot label overhung the fullscreen sheet by 1px at 390 navy (`dialog-sideways-scroll`); dot labels within 10% of an end now anchor inwards, and an end dot sits inside the track (two `fix(ui)` commits, V255-15c). A navy 1440 watchlist "fullscreen not-opened" seen once did not recur.
+- Live pill at the entry price, `STALE 3m` and `CLOSED`: only the 390 graphite `*-pill-stale.png` was read. At 390 the pill sits over the plot and covers the entry line's title (the strip repeats it: "E 98.33"). The ruler shows `0R` twice when the dot is at 0 (tick label and dot label): cosmetic, not fixed here.
+- Screenshots: label `v255`, 232 shots, replay and record both exit 0. Canvas draw-in: not audited here (plan v257, V257-0).
+- Guide: no chapter sources touched by v255 (`guide: no reader-visible change`). Skills: none affected.
+- Release: ui 1.59.0, bot 2.22.1 (re-resolved at merge: v261 released ui 1.58.0 and bot 2.22.0 first). Rollback: `v255_001` → `v259_001`.

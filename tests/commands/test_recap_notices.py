@@ -62,6 +62,30 @@ def test_weekend_deep_scan_posts_one_system_embed(monkeypatch):
     assert sent["embed"].description == report and "▲ AAA" in report
 
 
+def test_weekend_deep_scan_fetches_the_price_off_the_loop(monkeypatch):
+    import threading
+    from swingbot.core.marketdata import data
+
+    plan = types.SimpleNamespace(ticker="AAA", trigger_price=10.0, quality_score=70,
+                                 strategy="MACD", direction="bullish")
+    ran_on_loop = []
+
+    async def run_scan(**kwargs):
+        return [(None, None, plan)]
+
+    def price(ticker):
+        ran_on_loop.append(threading.current_thread() is threading.main_thread())
+        return 10.5
+
+    monkeypatch.setattr(config, "SIGNAL_CONFIRMATION_SCANS", 2)
+    monkeypatch.setattr(config, "MIN_ALERT_CONFIDENCE_LEVEL", 3)
+    monkeypatch.setattr(recap.scan_engine, "run_scan", run_scan)
+    monkeypatch.setattr(data, "get_current_price", price)
+    _channel(monkeypatch, _Chan())
+    asyncio.run(recap.weekend_deep_scan())
+    assert ran_on_loop == [False]
+
+
 def test_deep_scan_report_fits_one_embed_at_the_15_candidate_cap():
     from swingbot.commands.scanning.alerts import deep_scan_report
 

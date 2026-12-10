@@ -10,6 +10,13 @@ import { BarList, BarRow } from '../../ui/bar-list';
 import { Button, ButtonVariant } from '../../ui/button';
 import { ChartContainer } from '../../ui/chart-container';
 import { TimeSeries, TimeSeriesPoint } from '../../ui/chart/time-series';
+import { ChartCard, ChartInfoStrip } from '../../ui/chart/chart-info';
+import { ChartLayer } from '../../ui/chart/chart-prefs';
+import { CrosshairFields } from '../../ui/chart/crosshair-info';
+import { RRuler, RulerGeometry } from '../../ui/chart/r-ruler';
+import { ChartFullscreen } from '../../ui/chart/chart-fullscreen';
+import { CHART_RANGES, ChartToolbar } from '../../ui/chart/chart-toolbar';
+import { LivePill, LivePillState } from '../../ui/chart/live-pill';
 import { TradeChart } from '../../ui/chart/trade-chart';
 import { ChartTooltip, HoverState } from '../../ui/chart-tooltip';
 import { Chip, ChipTone, QualityChip, qualityTone } from '../../ui/chip';
@@ -195,6 +202,12 @@ interface ContractRow {
     Field,
     Button,
     ChartContainer,
+    ChartToolbar,
+    LivePill,
+    ChartFullscreen,
+    ChartInfoStrip,
+    ChartCard,
+    RRuler,
     Checkbox,
     Switch,
     ChartTooltip,
@@ -777,9 +790,27 @@ interface ContractRow {
       <sb-line-chart [series]="chartComparisonLineSeries" />
     </sb-panel>
     <sb-panel heading="Trade chart (axis, grid, tick text and tooltip)">
+      <sb-chart-toolbar [chartKey]="'gallery'" [layers]="galleryLayers" [ranges]="galleryRanges" range="6M" />
       <sb-chart-container [loading]="false" [error]="null" [hasData]="true" [height]="200" caption="Comparison series -- OHLCV, not the raw closes the other three panels show">
-        <sb-trade-chart [data]="chartComparisonTradeData" />
+        <sb-trade-chart [data]="chartComparisonTradeData" [chartKey]="'gallery'" />
       </sb-chart-container>
+    </sb-panel>
+    <sb-panel heading="Chart info strip, crosshair card and R ruler">
+      <sb-chart-info-strip [fields]="demoCrosshair" planStrip="E 100.00 0R · SL 96.00 −1R · TP1 108.00 +2R · TP2 112.00 +3R" />
+      <div class="chart-card-demo">
+        <sb-chart-card [fields]="demoCrosshair" [x]="0" [y]="60" />
+      </div>
+      <sb-r-ruler [geometry]="demoRuler" />
+    </sb-panel>
+    <sb-panel heading="Live price pill">
+      <div class="live-pill-demo"><sb-live-pill [state]="demoLivePill" [price]="151.02" [y]="16" /></div>
+    </sb-panel>
+
+    <sb-panel heading="Chart fullscreen">
+      <button sb-button type="button" (click)="chartFullscreenOpen.set(true)">Open fullscreen</button>
+      <sb-chart-fullscreen [(open)]="chartFullscreenOpen" label="AAPL -- daily">
+        <ng-template><p>Toolbar row</p><p>Chart row</p></ng-template>
+      </sb-chart-fullscreen>
     </sb-panel>
 
     <!-- -- v94 analytics workspace primitives ----------------------------------- -->
@@ -1111,6 +1142,20 @@ interface ContractRow {
   styleUrl: './gallery.component.scss',
 })
 export class Gallery {
+  protected readonly galleryLayers: readonly ChartLayer[] = ['plan', 'rsi'];
+  protected readonly galleryRanges = CHART_RANGES;
+  protected readonly demoCrosshair: CrosshairFields = {
+    date: 'Wed 11 Nov 2026', holdDay: 8, holdTotal: 12,
+    open: 103, high: 105.5, low: 102.25, close: 104.8, rFromEntry: 1.2, toTargetPct: 3.1,
+  };
+  protected readonly demoLivePill: LivePillState = { text: '151.02', arrow: 'up', state: 'live', chip: null };
+  protected readonly demoRuler: RulerGeometry = {
+    ticks: [
+      { r: -1, pct: 0, label: '−1R' }, { r: 0, pct: 25, label: '0R' },
+      { r: 2, pct: 75, label: '+2R' }, { r: 3, pct: 100, label: '+3R' },
+    ],
+    dot: { pct: 55, r: 1.2, overflow: null, label: '+1.2R' },
+  };
   protected readonly splitIds = signal<readonly string[]>(['AAPL', 'PLTR']);
   protected readonly splitSelection = new SelectionModel(this.splitIds);
   protected readonly splitShare = signal(SPLIT_DEFAULT);
@@ -1148,6 +1193,7 @@ export class Gallery {
   protected readonly activeTab = signal('plans');
 
   protected readonly drawerOpen = signal(false);
+  protected readonly chartFullscreenOpen = signal(false);
   protected readonly confirmOpen = signal(false);
 
   /** v195 §5.1: the sb-page demos -- the header action, the scope bar and

@@ -165,6 +165,7 @@ def build_entry(trade: dict, frames: Mapping[str, pd.DataFrame | None] | None) -
     mfe_r = m["mfe_r"] if m else None
     mae_r = m["mae_r"] if m else None
     exit_efficiency = m["exit_efficiency"] if m else None
+    mfe_price, mae_price = (m["mfe_price"], m["mae_price"]) if m else (None, None)
     r_realized = metrics.r_multiple(trade)
     outcome = _resolve_outcome(trade)
 
@@ -183,6 +184,8 @@ def build_entry(trade: dict, frames: Mapping[str, pd.DataFrame | None] | None) -
         "mae_r": mae_r,
         "exit_efficiency": exit_efficiency,
         "excursion_source": m["excursion_source"] if m else None,
+        "mfe_price": mfe_price,   # v255 D2: the box edges the trade chart draws
+        "mae_price": mae_price,
         # v86: copied, not re-derived. The registry may be regenerated after
         # this trade was stamped; §6's verification must read what the plan
         # was TOLD at issuance, so the journal freezes it alongside the outcome.

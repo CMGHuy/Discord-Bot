@@ -18,7 +18,7 @@ import { EMPTY, Observable, catchError, defer, filter, throwError } from 'rxjs';
 import {
   AnalyticsBenchmark, BenchmarkRange,
   AnalyticsByDimension,
-  AnalyticsCalibration,
+  AnalyticsCalibration, AnalyticsDailyR, AnalyticsRHistogram,
   AnalyticsEquityCurve,
   AnalyticsExitQuality,
   AnalyticsHeatGrid,
@@ -229,7 +229,8 @@ export const LEGACY_TABS: Record<string, AnalyticsTab> = {
 export type PanelKey =
   | 'performance' | 'equityCurve' | 'byDimension' | 'heatGrid' | 'exitQuality'
   | 'journal' | 'strategies' | 'calibration' | 'plans'
-  | 'byHorizon' | 'byDirection' | 'byDow' | 'partials' | 'overrideFidelity' | 'varianceBand' | 'benchmark';
+  | 'byHorizon' | 'byDirection' | 'byDow' | 'partials' | 'overrideFidelity' | 'varianceBand' | 'benchmark'
+  | 'rHistogram' | 'dailyR';
 
 export const DEFAULT_SCOPE: BookScope = {
   from: null, to: null, ledger: 'main', strategy: null, horizon: null, direction: null,
@@ -413,6 +414,10 @@ interface AnalyticsSlice {
    * fetch may never blank, or warn about, a neighbour that arrived fine. */
   performance: AnalyticsPerformance | null;   performanceError: string | null;
   equityCurve: AnalyticsEquityCurve | null;   equityCurveError: string | null;
+  /** v255 -- the Overview's R distribution and daily-R heatmap, each its own
+   *  payload and error (spec v94 H4). */
+  rHistogram: AnalyticsRHistogram | null;   rHistogramError: string | null;
+  dailyR: AnalyticsDailyR | null;           dailyRError: string | null;
   byDimension: AnalyticsByDimension | null;   byDimensionError: string | null;
   heatGrid: AnalyticsHeatGrid | null;         heatGridError: string | null;
   /** v94 T2 -- the Attribution tab's fixed horizon/direction/day-of-week bar
@@ -513,6 +518,8 @@ export const AnalyticsStore = signalStore(
       tableOpen: {},
       performance: null, performanceError: null,
       equityCurve: null, equityCurveError: null,
+      rHistogram: null, rHistogramError: null,
+      dailyR: null, dailyRError: null,
       byDimension: null, byDimensionError: null,
       heatGrid: null, heatGridError: null,
       byHorizon: null, byHorizonError: null,
@@ -780,6 +787,11 @@ export const AnalyticsStore = signalStore(
     /** v173 — global: no scope argument, so a scope change cannot cut the override set. */
     const loadOverrideFidelity = (): void =>
       fetchPanel(api.analyticsOverrideFidelity(), 'overrideFidelity', 'overrideFidelityError');
+    /** v255 -- the two Overview panels added by the R views, same scope. */
+    const loadRViews = (): void => {
+      fetchPanel(api.analyticsRHistogram(s()), 'rHistogram', 'rHistogramError');
+      fetchPanel(api.analyticsDailyR(s()), 'dailyR', 'dailyRError');
+    };
 
     /* -- per-tab loaders -------------------------------------------------
      *
@@ -793,6 +805,7 @@ export const AnalyticsStore = signalStore(
       fetchPanel(api.analyticsPerformance(s()), 'performance', 'performanceError');
       fetchPanel(api.analyticsEquityCurve(s()), 'equityCurve', 'equityCurveError');
       fetchPanel(api.analyticsVarianceBand(), 'varianceBand', 'varianceBandError');
+      loadRViews();
     };
     /** v249: the four Attribution bar lists in one `dims=` request; each
      *  block lands in its own panel, a failed block as that panel's error. */
@@ -961,6 +974,7 @@ export const AnalyticsStore = signalStore(
       resolveOne(api.analyticsPerformance(s()), 'performance', 'performanceError', () => {
         fetchPanel(api.analyticsEquityCurve(s()), 'equityCurve', 'equityCurveError');
         fetchPanel(api.analyticsVarianceBand(), 'varianceBand', 'varianceBandError');
+        loadRViews();
       });
 
     /** The breakdown request is the tab's headline (v249: one `dims=` call
@@ -1061,6 +1075,8 @@ export const AnalyticsStore = signalStore(
         const one: Record<PanelKey, () => void> = {
           performance: () => fetchPanel(api.analyticsPerformance(s()), 'performance', 'performanceError'),
           equityCurve: () => fetchPanel(api.analyticsEquityCurve(s()), 'equityCurve', 'equityCurveError'),
+          rHistogram: () => fetchPanel(api.analyticsRHistogram(s()), 'rHistogram', 'rHistogramError'),
+          dailyR: () => fetchPanel(api.analyticsDailyR(s()), 'dailyR', 'dailyRError'),
           byDimension: () => fetchPanel(api.analyticsByDimension(store.breakdown(), s()), 'byDimension', 'byDimensionError'),
           heatGrid: () => fetchPanel(api.analyticsHeatGrid(s()), 'heatGrid', 'heatGridError'),
           byHorizon: () => fetchPanel(api.analyticsByDimension('horizon', s()), 'byHorizon', 'byHorizonError'),

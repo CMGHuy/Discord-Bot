@@ -102,6 +102,9 @@ TRADE_ROW = {
     # transition's stored reason (loss, tp1_runner_tp2, expired, ...). None on
     # every other status and on legacy rows. Read by the SPA's attention cues.
     "close_reason": NULLABLE_STR,
+    # v255 -- {tp1, trade_r, stop} on a CLOSED plan row, for the chart's fill
+    # markers; None on every other row.
+    "closed_fills": (dict, type(None)),
     "risk_reward": NULLABLE_NUMBER,
     "shares": NULLABLE_NUMBER,
     # The share count still exposed to price movement -- `shares` is the

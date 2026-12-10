@@ -52,6 +52,11 @@ jobs:
     name: backend-test (${{ matrix.suite }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # v260 B6: point the tests at the db-test service below. Without it
+    # swing_db.local_url() fell back to port 56789 and every DB test skipped.
+    # Throwaway service credentials, not .env.
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://swingbot:swingbot@127.0.0.1:55432/swingbot_test
     strategy:
       # One red suite must not hide the others' verdicts.
       fail-fast: false
@@ -89,7 +94,13 @@ jobs:
         run: python -m compileall -q swingbot bot.py admin_ui.py scripts tests
 
       - name: Test suite (${{ matrix.suite }})
-        run: python scripts/dev/testrun.py suite ${{ matrix.suite }}
+        run: python scripts/dev/testrun.py suite ${{ matrix.suite }} --junitxml "junit-${{ matrix.suite }}.xml"
+
+      # v260 B6: more than 5 % of the suite skipped for "test database
+      # unreachable" means the DB tests did not run -- fail instead of green.
+      - name: DB skip guard (${{ matrix.suite }})
+        if: success() || failure()
+        run: python scripts/dev/ci_skip_guard.py junit-${{ matrix.suite }}.xml --suite ${{ matrix.suite }}
 
       - name: Upload pytest log on failure
         if: failure()

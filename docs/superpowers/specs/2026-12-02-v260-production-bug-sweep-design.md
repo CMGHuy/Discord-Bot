@@ -375,7 +375,26 @@ container after `/replicate-prod-db`, until B6 lands and CI runs them too.
 
 ## Results
 
-_Filled after the production check._
+Checked 2026-12-10 07:27 UTC, read-only, on the Hetzner VM.
+
+- **Release:** `bot` version pending close-out. `DEPLOY_AT` = `2026-12-09T11:21:26+00:00` (CI run 48289747503, merge `dbc03177a`). The VM has since moved to `3f196e897` (run 48412927654), which contains it.
+- **V261-1 gate:** passed. `PROCESS_ROLE` and the three `SWINGBOT_CONTAINER` lines were on `main`.
+- **Connection budget:** INFO, `Postgres connection budget 45 within 80% of max_connections 100` at both bot starts since the release.
+- **Hourly repair:** `repair_hourly_tz.py --dry-run` reported `non-UTC intraday files: 0`, so `--apply` and `--purge-bak` were **not run** (no `.csv.bak` exists). A direct scan agrees: hourly 99, 15min 92, 5min 92 files, all `+00:00`, none `-04:00`/`-05:00`. The release's writers store UTC on every merge.
+- **Window:** log lines from `2026-12-09 11:21:21` to the check. This is not one whole session: Dec 9 pre-market before 06:21 ET ran on the old release. Regular and after hours are fully covered.
+
+| Check | Measured | Verdict |
+|---|---|---|
+| `unparseable index` | 0 (log count) | pass |
+| `price_sources`, 133 scans | `cache` 5506, `alpaca` 2490, `yfinance-old-print` 3628, `yfinance-fallback` 13, `stale` 0, `none` 865 | pass: `cache` + `alpaca` are 64% |
+| `none` against live-price misses | 133 of 133 scans within ±2, each paired to a log line within 150 s | pass |
+| `discord DELETE 429` | 0 | pass |
+| `gateway cannot keep up` | 0 so far | verdict due at the six-day re-check |
+| `QueuePool limit` | 0 | pass |
+| `possibly delisted` / `YFPricesMissingError` | 0 / 0; off-session skip line seen 6 times | pass |
+| CI | run 48289747503 green, DB skip guard steps print `db_skips=0` | pass |
+
+**Open:** re-check `gateway cannot keep up` on or after 2026-12-15 11:21 UTC with the same start time.
 
 ## Panel review
 

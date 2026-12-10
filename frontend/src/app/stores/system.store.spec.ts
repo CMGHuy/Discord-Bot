@@ -20,10 +20,10 @@ import {
   errorInterceptor,
   loadingInterceptor,
 } from '../api/interceptors';
-import { Risk, SettingField, Settings } from '../api/models';
+import { EventsSummary, Risk, SettingField, Settings } from '../api/models';
 import { TAB_PAGES } from '../shell/palette/palette-items';
 import { refreshOnSystem } from '../workspaces/system/system.routes';
-import { SYSTEM_TABS, SystemStore, systemTabFrom } from './system.store';
+import { EVENT_RANGES, SYSTEM_TABS, SystemStore, eventRangeFrom, systemTabFrom } from './system.store';
 
 /* NG50 — settings, logs and scan.
  *
@@ -871,8 +871,8 @@ const routeFor = (tab: string | null) =>
   ({ queryParamMap: convertToParamMap(tab === null ? {} : { tab }) }) as ActivatedRouteSnapshot;
 
 describe('System tabs (v195 §5.1, correction 4)', () => {
-  it('orders the bar Scan, Providers, Settings, Logs, Users', () => {
-    expect([...SYSTEM_TABS]).toEqual(['scan', 'providers', 'settings', 'logs', 'users']);
+  it('orders the bar Scan, Providers, Events, Settings, Logs, Users', () => {
+    expect([...SYSTEM_TABS]).toEqual(['scan', 'providers', 'events', 'settings', 'logs', 'users']);
   });
 
   it('opens every known tab by its query value', () => {
@@ -1000,5 +1000,104 @@ describe('SystemStore scan health and data source (v195 §5.1, correction 3)', (
     backend.expectOne('/api/v1/system/scan').flush(SCAN);
     backend.expectNone('/api/v1/system/health');
     backend.expectNone('/api/v1/risk');
+  });
+});
+
+const EVENTS_EMPTY: EventsSummary = {
+  files: [], files_failed: [], lines_skipped: 0, providers: [], ratelimits: [],
+  budget_failed_open: [],
+  freshness: { scans: 0, age_s_p50: null, age_s_p95: null, by_source: {}, missing: 0 },
+  scan: { scans: 0, duration_s_p50: null, duration_s_p90: null, phases: [] },
+  latency: { signal_to_post_s: { n: 0, p50: null, p90: null },
+             touch_to_detect_s: { n: 0, p50: null, p90: null } },
+  errors: [],
+};
+
+describe('System › Events range (v261)', () => {
+  it('offers 1, 5 and 10 days', () => {
+    expect([...EVENT_RANGES]).toEqual([1, 5, 10]);
+  });
+
+  it('reads 5 and 10 from ?range= and falls back to 1 for anything else', () => {
+    expect(eventRangeFrom('5')).toBe(5);
+    expect(eventRangeFrom('10')).toBe(10);
+    expect(eventRangeFrom('1')).toBe(1);
+    for (const raw of [null, undefined, '', '7', 'abc', '05', '5.0', '-5']) {
+      expect(eventRangeFrom(raw), String(raw)).toBe(1);
+    }
+  });
+
+  it('places Events after Providers and never refreshes it on an event', () => {
+    expect([...SYSTEM_TABS]).toEqual(['scan', 'providers', 'events', 'settings', 'logs', 'users']);
+    for (const event of ['scan', 'bot', 'settings'] as const) {
+      expect(refreshOnSystem(event, routeFor('events'))).toBe(false);
+    }
+  });
+});
+
+describe('SystemStore events summary (v261)', () => {
+  let store: InstanceType<typeof SystemStore>;
+  let backend: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideHttpClient(withInterceptors([loadingInterceptor, errorInterceptor, authInterceptor])),
+        provideHttpClientTesting(),
+        { provide: EventStream, useValue: new FakeEventStream() },
+        SystemStore,
+      ],
+    });
+    store = TestBed.inject(SystemStore);
+    backend = TestBed.inject(HttpTestingController);
+  });
+
+  const summaryReq = (days: string) => backend.expectOne(
+    (r) => r.url === '/api/v1/system/events/summary' && r.params.get('days') === days);
+
+  it('starts idle and resolves the Events tab without a request', () => {
+    expect(store.eventsState()).toEqual({ status: 'idle', data: null, error: null });
+    store.resolveTab('events').subscribe();
+    backend.expectNone((r) => r.url === '/api/v1/system/events/summary');
+  });
+
+  it('loads the chosen range and holds the summary', () => {
+    store.loadEvents(5);
+    expect(store.eventsState().status).toBe('loading');
+    summaryReq('5').flush({ ...EVENTS_EMPTY, files: ['2026-12-03'] });
+    expect(store.eventsState()).toEqual({
+      status: 'ok', data: { ...EVENTS_EMPTY, files: ['2026-12-03'] }, error: null,
+    });
+  });
+
+  it('keeps the short server message on a failed read', () => {
+    store.loadEvents(1);
+    summaryReq('1').flush(
+      { error: { code: 'unavailable', message: 'Could not read the event files' } },
+      { status: 500, statusText: 'Internal Server Error' },
+    );
+    expect(store.eventsState()).toEqual({
+      status: 'error', data: null, error: 'Could not read the event files',
+    });
+  });
+
+  it('ignores an older range that answers after a newer one', () => {
+    store.loadEvents(10);
+    store.loadEvents(1);
+    const slow = summaryReq('10');
+    summaryReq('1').flush({ ...EVENTS_EMPTY, files: ['2026-12-03'] });
+    slow.flush({ ...EVENTS_EMPTY, files: ['2026-12-03', '2026-12-02'] });
+    expect(store.eventsState().data!.files).toEqual(['2026-12-03']);
+    expect(store.eventsState().status).toBe('ok');
+  });
+
+  it('ignores an older range that fails after a newer one answered', () => {
+    store.loadEvents(10);
+    store.loadEvents(5);
+    const slow = summaryReq('10');
+    summaryReq('5').flush(EVENTS_EMPTY);
+    slow.flush({ error: { code: 'unavailable', message: 'x' } }, { status: 500, statusText: 'x' });
+    expect(store.eventsState().status).toBe('ok');
   });
 });

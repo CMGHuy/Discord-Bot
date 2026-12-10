@@ -25,7 +25,9 @@ import {
   errorInterceptor,
   loadingInterceptor,
 } from '../api/interceptors';
-import { AnalyticsPerformance, MarketMeta, Preferences, SnapshotUpdate } from '../api/models';
+import {
+  AnalyticsDailyR, AnalyticsPerformance, AnalyticsRHistogram, MarketMeta, Preferences, SnapshotUpdate,
+} from '../api/models';
 import { scopeFromParams, scopePatchFromParams } from '../workspaces/analytics/scope-url';
 import {
   AnalyticsStore,
@@ -261,6 +263,14 @@ describe('AnalyticsStore', () => {
     points_n: 1, as_of: '2026-04-01', scope: SCOPE, n: 1,
   };
   const VARIANCE_BAND = { status: 'insufficient', scope: 'whole_book', days: 0, weeks: 0 };
+  const R_HISTOGRAM: AnalyticsRHistogram = {
+    bins: [{ lo: null, hi: -2, n: 0 }, { lo: 0.5, hi: 1, n: 1 }, { lo: -1, hi: -0.5, n: 1 }],
+    mean_r: 0, median_r: 0, mean_r_ex_top: -0.75, skipped_n: 0, as_of: '2026-04-02', scope: SCOPE, n: 2,
+  };
+  const DAILY_R: AnalyticsDailyR = {
+    days: [{ date: '2026-04-02', r: 1.5, n: 1, trades: [{ trade_id: 't1', ticker: 'AAPL', strategy: 'RSI', r: 1.5 }] }],
+    closing_days: 1, skipped_n: 0, as_of: '2026-04-02', scope: SCOPE, n: 1,
+  };
   const BY_DIMENSION = { rows: [], as_of: null, min_cell_n: 20, scope: SCOPE, n: 34 };
   const HEAT_GRID = {
     rows: [], cols: ['2w', '4w'], cells: [], folded: { n_strategies: 0, cells: [] },
@@ -275,7 +285,7 @@ describe('AnalyticsStore', () => {
     direction: { ...BY_DIMENSION, n: 41 }, dow: { ...BY_DIMENSION, n: 42 },
   };
 
-  /** Overview asks for exactly three payloads: the scoped record, its
+  /** Overview asks for exactly five payloads: the scoped record, its
    *  curve and the unscoped variance band. All are settled here so
    *  `backend.verify()` still means
    *  "nothing ELSE went out". */
@@ -289,6 +299,8 @@ describe('AnalyticsStore', () => {
     backend
       .expectOne((req) => req.url === '/api/v1/analytics/variance-band')
       .flush(VARIANCE_BAND);
+    backend.expectOne((req) => req.url === '/api/v1/analytics/r-histogram').flush(R_HISTOGRAM);
+    backend.expectOne((req) => req.url === '/api/v1/analytics/daily-r').flush(DAILY_R);
   };
 
   describe('the Benchmark tab (v208)', () => {
@@ -952,6 +964,14 @@ describe('AnalyticsStore', () => {
     backend.expectNone('/api/v1/jobs/tune/defaults');
   });
 
+  it('requests both R views when the route resolver opens the Overview (v255)', () => {
+    tick();
+    respondOverview();
+    store.resolveTab('overview').subscribe();
+    backend.expectOne((req) => req.url === '/api/v1/analytics/r-histogram').flush(R_HISTOGRAM);
+    backend.expectOne((req) => req.url === '/api/v1/analytics/daily-r').flush(DAILY_R);
+  });
+
   it("loads the tune defaults when the route resolver opens the Tuning tab", () => {
     tick();
     respondOverview();
@@ -1054,6 +1074,8 @@ describe('AnalyticsStore', () => {
       .expectOne((req) => req.url === '/api/v1/analytics/equity-curve')
       .error(new ProgressEvent('error'), { status: 0 });
     backend.expectOne((req) => req.url === '/api/v1/analytics/variance-band').flush(VARIANCE_BAND);
+    backend.expectOne((req) => req.url === '/api/v1/analytics/r-histogram').flush(R_HISTOGRAM);
+    backend.expectOne((req) => req.url === '/api/v1/analytics/daily-r').flush(DAILY_R);
     expect(store.performanceError()).not.toBeNull();
     expect(store.equityCurveError()).not.toBeNull();
 
@@ -1073,6 +1095,63 @@ describe('AnalyticsStore', () => {
     backend.expectOne((req) => req.url === '/api/v1/analytics/equity-curve').flush(EQUITY_CURVE);
     // Nothing else moved: a retry is about the panel that failed.
     backend.verify();
+  });
+
+  it('loads the R histogram and daily R with the Overview (v255)', () => {
+    tick();
+    respondOverview();
+    expect(store.rHistogram()?.n).toBe(2);
+    expect(store.dailyR()?.closing_days).toBe(1);
+    expect(store.rHistogramError()).toBeNull();
+    expect(store.dailyRError()).toBeNull();
+  });
+
+  it('sends the one book scope to both new panels (v255)', () => {
+    tick();
+    respondOverview();
+    store.setScope({ ledger: 'both', strategy: 'MACD' });
+    tick();
+    for (const url of ['/api/v1/analytics/r-histogram', '/api/v1/analytics/daily-r']) {
+      const req = backend.expectOne((r) => r.url === url);
+      expect(req.request.params.get('ledger')).toBe('both');
+      expect(req.request.params.get('strategy')).toBe('MACD');
+    }
+    backend.match(() => true).forEach((r) => r.flush({}));
+  });
+
+  it('a failed R histogram keeps daily R and the curve (v255, v94 H4)', () => {
+    tick();
+    backend.expectOne((req) => req.url === '/api/v1/analytics/performance').flush(PERFORMANCE);
+    backend.expectOne((req) => req.url === '/api/v1/analytics/equity-curve').flush(EQUITY_CURVE);
+    backend.expectOne((req) => req.url === '/api/v1/analytics/variance-band').flush(VARIANCE_BAND);
+    backend.expectOne((req) => req.url === '/api/v1/analytics/r-histogram')
+      .flush({ message: 'boom' }, { status: 500, statusText: 'Server Error' });
+    backend.expectOne((req) => req.url === '/api/v1/analytics/daily-r').flush(DAILY_R);
+    expect(store.rHistogramError()).not.toBeNull();
+    expect(store.rHistogram()).toBeNull();
+    expect(store.dailyR()?.days).toHaveLength(1);
+    expect(store.equityCurveError()).toBeNull();
+  });
+
+  it('retries exactly the R histogram, then exactly daily R (v255)', () => {
+    tick();
+    respondOverview();
+    store.reload('rHistogram');
+    backend.expectOne((req) => req.url === '/api/v1/analytics/r-histogram').flush(R_HISTOGRAM);
+    backend.verify();
+    store.reload('dailyR');
+    backend.expectOne((req) => req.url === '/api/v1/analytics/daily-r').flush(DAILY_R);
+    backend.verify();
+  });
+
+  it('an empty scope is an answer, not an error (v255)', () => {
+    tick();
+    respondOverview();
+    store.reload('rHistogram');
+    backend.expectOne((req) => req.url === '/api/v1/analytics/r-histogram')
+      .flush({ ...R_HISTOGRAM, bins: [], n: 0, mean_r: null, median_r: null, mean_r_ex_top: null, as_of: null });
+    expect(store.rHistogram()?.bins).toEqual([]);
+    expect(store.rHistogramError()).toBeNull();
   });
 
   /* -- the one scope ---------------------------------------------------- */
@@ -1105,6 +1184,10 @@ describe('AnalyticsStore', () => {
         .forEach((request) => request.flush(EQUITY_CURVE));
       backend.match((req) => req.url === '/api/v1/analytics/variance-band')
         .forEach((request) => request.flush(VARIANCE_BAND));
+      backend.match((req) => req.url === '/api/v1/analytics/r-histogram')
+        .forEach((request) => request.flush(R_HISTOGRAM));
+      backend.match((req) => req.url === '/api/v1/analytics/daily-r')
+        .forEach((request) => request.flush(DAILY_R));
       backend.verify();
     });
 
@@ -1190,6 +1273,8 @@ describe('AnalyticsStore', () => {
       backend.expectOne((req) => req.url === '/api/v1/analytics/performance').flush(PERFORMANCE);
       backend.expectOne((req) => req.url === '/api/v1/analytics/equity-curve').flush(EQUITY_CURVE);
       backend.expectOne((req) => req.url === '/api/v1/analytics/variance-band').flush(VARIANCE_BAND);
+      backend.expectOne((req) => req.url === '/api/v1/analytics/r-histogram').flush(R_HISTOGRAM);
+      backend.expectOne((req) => req.url === '/api/v1/analytics/daily-r').flush(DAILY_R);
       backend.verify();
     });
 

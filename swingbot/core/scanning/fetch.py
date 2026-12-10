@@ -13,19 +13,21 @@ from datetime import date, timedelta
 from functools import partial
 
 from swingbot import config
-from swingbot.core.infra.logsetup import with_current_context
+from swingbot.core.infra.logsetup import scan_context, scan_id_var, with_current_context
 from swingbot.core.infra import swallowed as swallowed_mod
 from swingbot.core.infra.swallowed import swallowed
 # `get_current_price` is re-exported: scan_run.py calls it as
 # `fetch.get_current_price`, so it is used even though nothing here calls it.
 from swingbot.core.marketdata.data import get_current_price  # noqa: F401
 from swingbot.core.marketdata.data import (
-    get_current_price_batch, get_daily_data, get_daily_data_batch,
+    get_current_price_batch, get_daily_data, get_daily_data_batch, price_batch_sources,
 )
 from swingbot.core.marketdata import data_refresh, data_store, spot_metals, universe
 from swingbot.core.marketdata import daily_delta, yf_safe
 from swingbot.core.marketdata.history_splice import splice_cached_history
-from swingbot.core.marketdata.providers.base import PRICE_SOURCES
+from swingbot.core.marketdata.providers.base import (
+    PRICE_SOURCES, SOURCE_CACHE, SOURCE_STALE,
+)
 from swingbot.core.marketdata.shared import counters
 from swingbot.core.marketdata.shared.kinds import Asker
 from swingbot.core.marketdata.ticker_utils import candidate_symbols
@@ -41,8 +43,10 @@ log = logging.getLogger(__name__)
 #: cold_fetch_s: wall time of each get_daily_data_batch call, timed INSIDE
 #: the worker (the call itself, not process spawn). price_sources: which
 #: provider answered each ticker of the live-price batch ("none" = no price).
+#: v260: `cache` = served by the shared layer without a fetch in this call,
+#: `stale` = the last-good fallback; `none` = no price at all.
 _fetch_stats: dict = {"cold_fetch_s": [], "price_sources": {}}
-_PRICE_SOURCE_KEYS = PRICE_SOURCES + ("none",)
+_PRICE_SOURCE_KEYS = PRICE_SOURCES + (SOURCE_CACHE, SOURCE_STALE, "none")
 
 
 def reset_fetch_stats() -> None:
@@ -78,11 +82,15 @@ def _price_batch_with_sources(tickers: list) -> tuple:
     has to travel back with the result.
 
     v171: the worker's D9 counter rows ride back under sources["__counts__"]
-    -- this process exits after the call."""
+    -- this process exits after the call.
+    v260: the label is the layer Entry's (price_batch_sources, same thread as
+    the pricing call); the router's record only when no label was recorded
+    (MARKETDATA_LAYER=off)."""
     from swingbot.core.marketdata.providers import router
     from swingbot.core.marketdata.shared import counters
     prices = get_current_price_batch(tickers)
-    sources = {t: router.last_source(t) or "none" for t in prices}
+    labels = price_batch_sources()
+    sources = {t: labels.get(t) or router.last_source(t) or "none" for t in prices}
     sources["__counts__"] = counters.snapshot_and_clear()
     return prices, sources
 
@@ -166,7 +174,7 @@ def _chunked(items: list, size: int) -> list:
 _SPAWN_CTX = multiprocessing.get_context("spawn")
 
 
-def _counted_call(fn, *args):
+def _counted_call(scan_id: str, fn, *args):
     """Run fn(*args) and return (result, the swallowed counts it produced).
 
     _run_bounded submits this in place of fn (v148 O5). A spawned child starts
@@ -175,10 +183,15 @@ def _counted_call(fn, *args):
     in the parent process -- the in-process fake pools in tests/scanning/ --
     the counts already landed in the parent's own counter, so it returns {}
     rather than count them twice. Module-level so spawn can pickle it.
+
+    v261: the child starts with every contextvar at its default, so the
+    parent's scan id travels as the first argument and fn runs under it; the
+    parent path leaves the var alone because it is already set there.
     """
-    result = fn(*args)
     if multiprocessing.parent_process() is None:
-        return result, {}
+        return fn(*args), {}
+    with scan_context(scan_id):
+        result = fn(*args)
     return result, swallowed_mod.snapshot()
 
 
@@ -214,10 +227,11 @@ def _run_bounded(fn, args: tuple, timeout_seconds: float, label: str):
     a raising or killed child loses its own counts (its log lines remain),
     and both failure paths below are counted under "scan.run_bounded" in
     this, the parent, process. The return shape is unchanged for every
-    caller -- fn's own result, or None.
+    caller -- fn's own result, or None. v261 also passes the parent's
+    scan_id_var, so the child's log lines and events carry the scan id.
     """
     with ProcessPoolExecutor(max_workers=1, mp_context=_SPAWN_CTX) as pool:
-        future = pool.submit(_counted_call, fn, *args)
+        future = pool.submit(_counted_call, scan_id_var.get(), fn, *args)
         done, _ = _futures_wait([future], timeout=timeout_seconds)
         if future in done:
             try:

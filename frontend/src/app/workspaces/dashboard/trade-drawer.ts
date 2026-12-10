@@ -1,8 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
+import { catchError, map, of, startWith, switchMap } from 'rxjs';
 
-import { TradeRow } from '../../api/models';
+import { ApiClient } from '../../api/api-client';
+import { JournalEntry, TradeDetail, TradeRow } from '../../api/models';
+import { ChartStore } from '../../stores/chart.store';
 import { ConnectionStore } from '../../stores/connection.store';
+import { toStatusEvents } from '../../stores/trade-detail.store';
 import { AttentionService } from '../../ui/attention/attention.service';
 import { markOpened } from '../../ui/attention/row-cue';
 import { CLOCK } from '../../ui/clock';
@@ -11,6 +16,7 @@ import { Hint } from '../../ui/hint';
 import { legExplanation, legLabel } from '../trades/leg-label';
 import { LegName } from '../trades/leg-name';
 import { sideLabel } from '../trades/trade-figures';
+import { PlanChart, partialTime } from '../trades/why/plan-chart';
 import { livePnlPct, liveUnrealizedAmount } from './dashboard.helpers';
 import { RowActions } from './row-actions';
 import { IfAdminDirective } from '../../auth/if-admin.directive';
@@ -113,6 +119,27 @@ export function tradeDrawerFields(row: TradeRow, currency: string, nowMs: number
   ];
 }
 
+/** When the compact chart's whole trade is read again: another selection, or
+ *  the position moving on (a runner closing). A price tick is neither. */
+function sameLifecycle(a: TradeRow, b: TradeRow): boolean {
+  return a.id === b.id && a.status === b.status && a.leg_total === b.leg_total
+    && a.runner_exit_price === b.runner_exit_price;
+}
+
+/** The unsplit trade at the open remainder's latest quote: it was read once,
+ *  while the list row keeps ticking. A closed leg or trade has no live quote. */
+function withLiveQuote(whole: TradeDetail, row: TradeRow): TradeRow {
+  if (whole.status === 'CLOSED' || row.status === 'CLOSED') return whole;
+  const {
+    current_price, current_price_stale, price_as_of, price_age_s, price_refreshing,
+    price_error, price_error_at, price_kind, last_close, last_close_date,
+  } = row;
+  return {
+    ...whole, current_price, current_price_stale, price_as_of, price_age_s, price_refreshing,
+    price_error, price_error_at, price_kind, last_close, last_close_date,
+  };
+}
+
 /**
  * One trade, summarised — v179 §3.2, as `sb-split-host` detail content
  * (v254 §1.3): the page owns the drawer or the split pane, this component the
@@ -122,8 +149,13 @@ export function tradeDrawerFields(row: TradeRow, currency: string, nowMs: number
 @Component({
   selector: 'sb-trade-drawer',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [LegName, RowActions, RouterLink, IfAdminDirective],
+  imports: [LegName, PlanChart, RowActions, RouterLink, IfAdminDirective],
+  // Its own store: the compact chart never retargets a page's chart.
+  providers: [ChartStore],
   template: `
+    <sb-plan-chart class="detail-chart" [ticker]="row().ticker" [tradeId]="row().id"
+                   [trade]="chartTrade()" [journal]="journal()" [partialAt]="partialAt()"
+                   [compact]="true" />
     <dl class="fields">
       @for (item of fields(); track item.key) {
         <div class="field" [attr.data-field]="item.key">
@@ -152,6 +184,59 @@ export class TradeDrawer {
   private readonly connection = inject(ConnectionStore);
   private readonly now = inject(CLOCK);
   private readonly attention = inject(AttentionService);
+  private readonly api = inject(ApiClient);
+
+  private readonly selection = computed(() => this.row(), { equal: sameLifecycle });
+  /** The unsplit trade behind a leg row (`leg_total > 1`): that row's exit,
+   *  status and close time are one leg's, which would draw the runner exit on
+   *  TP1's bar. Null while loading, on an error, and for a row that is whole. */
+  private readonly fetched = toSignal(
+    toObservable(this.selection).pipe(
+      switchMap((row) =>
+        row.leg_total > 1
+          ? this.api.trade(row.id).pipe(catchError(() => of(null)), startWith(null))
+          : of(null),
+      ),
+    ),
+    { initialValue: null as TradeDetail | null },
+  );
+  /** `fetched`, once it answers for the row now shown. */
+  private readonly whole = computed(() => {
+    const whole = this.fetched();
+    return whole?.id === this.row().id ? whole : null;
+  });
+  /** What the chart draws: never a leg row. */
+  protected readonly chartTrade = computed<TradeRow | null>(() => {
+    const row = this.row();
+    if (row.leg_total <= 1) return row;
+    const whole = this.whole();
+    return whole && withLiveQuote(whole, row);
+  });
+  protected readonly partialAt = computed(() =>
+    partialTime(toStatusEvents(this.whole()?.detail.status_history ?? [])));
+  /** Handoff 14: only a CLOSED trade has a stored excursion to box -- the
+   *  whole trade's status, not a leg row's. */
+  private readonly journalId = computed(() => {
+    const trade = this.chartTrade();
+    return trade?.status === 'CLOSED' ? trade.id : null;
+  });
+  /** The closed trade's journal for the MFE/MAE boxes. A new selection cancels
+   *  the old request and clears the old entry at once; an error or an
+   *  unjournaled trade is simply no boxes, never an error on the chart. */
+  protected readonly journal = toSignal(
+    toObservable(this.journalId).pipe(
+      switchMap((id) =>
+        id === null
+          ? of(null)
+          : this.api.tradeJournal(id).pipe(
+              map((reply) => (reply.journaled ? reply.entry : null)),
+              catchError(() => of(null)),
+              startWith(null),
+            ),
+      ),
+    ),
+    { initialValue: null as JournalEntry | null },
+  );
 
   constructor() {
     // v253 §2.2: the drawer is an open (positions table, activity feed, a ?trade= link).

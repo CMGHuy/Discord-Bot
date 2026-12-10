@@ -120,6 +120,16 @@ def _no_provider_settings_from_dotenv():
 
 
 @pytest.fixture(autouse=True)
+def _yf_fallback_session_open(monkeypatch):
+    """v260 B5: the 1m yfinance fallback is skipped outside the US extended
+    session. Tests fake the download and must not depend on the wall clock,
+    so the gate reads open unless a test patches it itself."""
+    data = sys.modules.get("swingbot.core.marketdata.data")
+    if data is not None and hasattr(data, "is_extended_session_open"):
+        monkeypatch.setattr(data, "is_extended_session_open", lambda now=None: True)
+
+
+@pytest.fixture(autouse=True)
 def _repin_dotenv_settings(monkeypatch):
     """A test that calls ``config.reload()`` re-reads ``.env`` into the module
     globals and undoes the session pin for everything after it; re-pin per
@@ -235,6 +245,30 @@ def restore_root_logging():
         if handler not in root.handlers:
             root.addHandler(handler)
     root.setLevel(saved_level)
+    # v261: configure_bot_logging / setup_logging also install event handlers,
+    # one of them on the discord.http logger, which the root snapshot above misses.
+    from swingbot.core.infra.event_handlers import uninstall_event_handlers
+    uninstall_event_handlers()
+
+
+@pytest.fixture(scope="session")
+def _events_session_dir(tmp_path_factory):
+    """One scratch events directory per test worker (v261)."""
+    return str(tmp_path_factory.mktemp("events"))
+
+
+@pytest.fixture(autouse=True)
+def _events_strict_sandbox(_events_session_dir, monkeypatch):
+    """v261: an uncatalogued or incomplete event fails the test that emits it, and no
+    test ever writes the repo's logs/events/. Never relax this to pass a test: fix
+    the emit site's fields (plan index § Global Constraints)."""
+    from swingbot import config
+    from swingbot.core.infra import events
+
+    monkeypatch.setattr(config, "EVENTS_DIR", _events_session_dir, raising=False)
+    events.set_strict(True)
+    yield
+    events.set_strict(False)
 
 
 @pytest.fixture(autouse=True)

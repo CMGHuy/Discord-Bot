@@ -31,6 +31,10 @@ carries (the oldest FX pair-file date, which no fingerprint covers). It is compu
 once per request (``meta_as_of``) from the tickers the body uses -- the live row's
 on a hit, the closed book's otherwise -- and the body carries that same value; the
 stored row is read once per request too, for the tag and ``serve`` alike.
+
+v269: a ``?dims=`` request is tagged over every named dim's view fingerprint joined
+with ``+`` in request order; any unreadable view leaves it untagged; its flight key
+and miss reads follow from ``tag_fingerprint()`` as for a single view.
 """
 from __future__ import annotations
 
@@ -41,6 +45,7 @@ from flask import g, request
 
 from swingbot.admin import build_identity
 from swingbot.admin.api_v1 import conditional
+from swingbot.admin.api_v1.dims_param import parse_dims
 from swingbot.admin.api_v1.read_scope import read_scope
 from swingbot.admin.freshness import FRESH_HEADER
 from swingbot.core.analytics import fingerprints, prebuilt_views
@@ -134,9 +139,46 @@ def _request_view(route_key: str, args) -> ViewSpec | None:
     return prebuilt_views.view_for(route_key, scope=scope, variant=dim)
 
 
+def _request_views(route_key: str, args) -> tuple[ViewSpec, ...] | None:
+    """The registry views a ``?dims=`` request names, in request order; None when the query is
+    invalid, carries an unknown or unscoped argument, or any named dim has no view."""
+    names = parse_dims(args)
+    if not isinstance(names, list):
+        return None
+    try:
+        reject_unknown(args, ("dims",))
+        scope = parse_scope(args)
+    except ScopeError:
+        return None
+    specs = tuple(prebuilt_views.view_for(route_key, scope=scope, variant=name) for name in names)
+    return None if any(spec is None for spec in specs) else specs
+
+
+def _joined_fingerprint(specs: tuple[ViewSpec, ...] | None) -> str | None:
+    """Every view's live fingerprint joined with ``+`` in order; None when there are no views or
+    any fingerprint is unreadable. Not ``fingerprints.combine``: it sorts and validates fingerprint
+    *names*, while order is part of this tag. ``+`` is safe: a hex fingerprint never contains it."""
+    if specs is None:
+        return None
+    parts = [fingerprint_or_none(spec) for spec in specs]
+    return None if any(part is None for part in parts) else "+".join(parts)
+
+
+def _dims_inputs(route_key: str, args) -> tuple:
+    """The composite tag's inputs for a ``?dims=`` request, or ``()`` (``g`` untouched)."""
+    joined = _joined_fingerprint(_request_views(route_key, args))
+    if joined is None:
+        return ()
+    setattr(g, _G_TAG_FP, joined)
+    return (route_key, build_identity.build_version(), joined,
+            conditional.normalised_query(args), conditional._principal())
+
+
 def etag_inputs(route_key: str, args) -> tuple:
     """The prebuilt tag's inputs, or ``()`` when no registry view serves the request; a
     ``META_ROUTES`` tag also hashes the ``market_meta.as_of`` its body will carry."""
+    if route_key == "analytics.by_dimension" and "dims" in args:
+        return _dims_inputs(route_key, args)
     spec = _request_view(route_key, args)
     if spec is None:
         return ()

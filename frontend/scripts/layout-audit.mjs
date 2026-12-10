@@ -34,6 +34,9 @@
  *   open       (--open detail,dialog) each OPEN_PROBES route opens a row detail or the gallery
  *              confirm and is judged for sideways scroll, 44px targets and, from 1024px, the live
  *              column's fold (spec v254 Tests). Never allowed.
+ *   fullscreen: each OPEN_PROBES.fullscreen chart opens fullscreen on a fixture payload; its size,
+ *              the Layers menu below 640 and browser Back are judged, and on the open plan the live
+ *              pill's STALE and CLOSED states.
  * The dock check alone runs with sb-toast-host hidden (phone toasts cover the live strip it taps);
  * every other check, the frozen measure and its screenshot include any toasts.
  * The default run freezes animations at their end state (finite ones finished, infinite ones
@@ -55,7 +58,7 @@
  *
  *   node frontend/scripts/layout-audit.mjs [--base http://localhost:1234] [--widths 390,768,1440]
  *        [--out DIR] [--allow FILE] [--settle MS] [--prune] [--theme graphite|navy] [--mid-transition]
- *        [--open detail,dialog]
+ *        [--open detail,dialog,fullscreen]
  *
  * Sign in once with `node frontend/scripts/browse.mjs login --base <base>`
  * (headed; close that window first, the profile allows one browser). When
@@ -79,6 +82,7 @@ import { chromium } from 'playwright';
 import {
   DOCK_MIN_WIDTH, DOCK_SELECTORS, FULL_WIDTHS, MID_TRANSITION_FRACTION, MAX_BASELINE_OFFSET_PX, MAX_CENTER_OFFSET_PX, MIN_TAP_PX, MIN_TEXT_PX, PROFILE_MENU_MAX_WIDTH, PROFILE_MENU_SELECTORS, RAIL_MIN_WIDTH, ROUTES, THEME_KEY, TOUCH_MAX_WIDTH,
   OPEN_PROBES, OPEN_SELECTORS, TARGET_SELECTORS, TOASTS_OFF_CSS, openVerdict,
+  PILL_CHIPS, chartFixture, compactVerdict, fullscreenVerdict, pillVerdict, quoteFixture,
   appPrefix, classify, countByCheck, dedupe, defaultOutName, freezeAction, midTransitionFindings, runChecks, transitionFrom, dockVerdict, formatFinding, hintVerdict, inScope, isVisuallyHidden, parseArgs, pickIds, probeHintTwice, profileMenuVerdict, railLabelVerdict,
   resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
   MID_MOTION_CASES, motionCaseShot, motionMidFindings, routePathOf,
@@ -512,8 +516,19 @@ async function openDockFindings(page, width) {
   return [{ check: 'dock', selector: DOCK_SELECTORS[verdict.reason], text: '', detail: `live dock ${verdict.reason} at ${width}px` }];
 }
 
-/** Open, settle, judge (openVerdict, the dock's fold), shoot, Escape. */
+/** The compact chart is judged on a fixture payload like the fullscreen ones: a cold market-data fetch
+ *  takes longer than the probe waits, and the verdict is about layout, not about the feed (V255-15c). */
 async function probeOpen(page, kind, probe, width, opts) {
+  if (probe.compact) await stubChart(page, null);
+  try {
+    return await openAndJudge(page, kind, probe, width, opts);
+  } finally {
+    if (probe.compact) await page.unroute(CHART_API);
+  }
+}
+
+/** Open, settle, judge (openVerdict, the dock's fold), shoot, Escape. */
+async function openAndJudge(page, kind, probe, width, opts) {
   const finding = openFinding(kind, width);
   if (!(await clickFirst(page, probe.open, width <= TOUCH_MAX_WIDTH))) {
     console.error(`  open ${kind} ${probe.route} @${width}: nothing to open`);
@@ -522,17 +537,190 @@ async function probeOpen(page, kind, probe, width, opts) {
   await page.waitForTimeout(OPEN_SETTLE_MS);
   const facts = await page.evaluate(measureOpen, { shown: OPEN_SELECTORS[kind], targets: TARGET_SELECTORS });
   const docks = await openDockFindings(page, width);
+  const compact = probe.compact ? await compactFindings(page, kind, width) : [];
   await page.screenshot({ path: join(opts.out, `${slug(probe.route)}@${width}-open-${kind}${themeSuffix(opts.theme)}.png`) });
   await page.keyboard.press('Escape');
   await page.waitForTimeout(OPEN_SETTLE_MS);
-  return [...openVerdict({ ...facts, kind, width }).map(finding), ...docks];
+  return [...openVerdict({ ...facts, kind, width }).map(finding), ...compact, ...docks];
+}
+
+const CHART_WAIT_MS = 10_000;
+const CHART_API = /\/api\/v1\/market\/chart\//;
+const UPDATES_API = /\/api\/v1\/market\/updates/;
+
+/** Runs inside the page: the compact chart in the open detail. Self-contained. */
+function measureCompact(paneSelector) {
+  const rect = (el) => {
+    const r = el?.getBoundingClientRect();
+    return r && r.width > 0 && r.height > 0 ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
+  };
+  const host = [...document.querySelectorAll('sb-plan-chart.detail-chart')].find((el) => rect(el)) ?? null;
+  const pane = host?.closest(paneSelector) ?? document.querySelector(paneSelector) ?? document.documentElement;
+  return { host: rect(host), pane: rect(pane), toolbars: host?.querySelectorAll('sb-chart-toolbar').length ?? 0, drawer: document.querySelector('sb-trade-drawer') !== null };
+}
+
+async function compactFindings(page, kind, width) {
+  if (await page.locator('sb-trade-drawer').count()) {
+    await page.locator('sb-plan-chart.detail-chart').first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => null);
+  }
+  const facts = await page.evaluate(measureCompact, OPEN_SELECTORS[kind]);
+  return compactVerdict(facts).map(openFinding(kind, width));
+}
+
+/** Runs inside the page: the open fullscreen's geometry. Self-contained. */
+function measureFullscreen(shown) {
+  const rect = (el) => {
+    const r = el?.getBoundingClientRect();
+    return r && r.width > 0 && r.height > 0 ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
+  };
+  const dialog = document.querySelector(shown);
+  const boxes = dialog ? [dialog, ...dialog.querySelectorAll('.body, sb-chart-toolbar')] : [];
+  return {
+    dialog: rect(dialog),
+    chart: rect(dialog?.querySelector('sb-trade-chart')),
+    innerOverflowPx: Math.max(0, ...boxes.map((el) => el.scrollWidth - el.clientWidth)),
+    viewport: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
+  };
+}
+
+/** Runs inside the page: marks the page chart and its canvas so a rebuild shows, and reads the scroll. */
+function markPage() {
+  const chart = document.querySelector('sb-trade-chart');
+  chart?.setAttribute('data-audit', 'page');
+  chart?.querySelector('canvas')?.setAttribute('data-audit', 'page');
+  const scroll = [...document.querySelectorAll('*')].reduce((sum, el) => sum + (el.closest('dialog') ? 0 : el.scrollTop), 0);
+  return { url: location.href, scroll };
+}
+
+/** Runs inside the page after Back. Self-contained. */
+function measureBack({ before, shown }) {
+  const scroll = [...document.querySelectorAll('*')].reduce((sum, el) => sum + (el.closest('dialog') ? 0 : el.scrollTop), 0);
+  return {
+    closed: document.querySelector(shown) === null,
+    sameUrl: location.href === before.url,
+    kept: document.querySelector('sb-trade-chart[data-audit] canvas[data-audit]') !== null,
+    scrolled: scroll - before.scroll,
+  };
+}
+
+const openFactsOf = (page, kind) => page.evaluate(measureOpen, { shown: OPEN_SELECTORS[kind], targets: TARGET_SELECTORS });
+
+const shot = (page, probe, width, name, opts) =>
+  page.screenshot({ path: join(opts.out, `${slug(probe.route)}@${width}-${name}${themeSuffix(opts.theme)}.png`), animations: 'disabled' });
+
+/** Phone only: open one toolbar's Layers menu, measure it and the targets it shows, close it by its button. */
+async function probeLayers(page, toolbar, keep) {
+  const button = toolbar.locator('button[aria-haspopup=menu]');
+  await button.tap({ timeout: 2000 }).catch(() => null);
+  const menu = toolbar.locator('[role=menu]');
+  await menu.waitFor({ state: 'visible', timeout: 2000 }).catch(() => null);
+  const b = await menu.boundingBox({ timeout: 500 }).catch(() => null);
+  const facts = await openFactsOf(page, 'fullscreen');
+  await keep();
+  if (b) await button.tap({ timeout: 2000 }).catch(() => null);
+  return { rect: b && { left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height }, facts };
+}
+
+/** The trade or plan a probe's route shows; null for a ticker. */
+async function rowFor(page, probe, opts) {
+  const key = /:(id|plan)\b/.exec(probe.route)?.[1];
+  return key ? getJson(page, `${opts.base}/api/v1/trades/${encodeURIComponent(opts.ids[key])}`) : null;
+}
+
+/** Answer every `GET /market/chart/:ticker` with a fixture payload around `row`'s levels (null: none). */
+function stubChart(page, row) {
+  return page.route(CHART_API, (route) => {
+    const ticker = decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop());
+    return route.fulfill({ json: chartFixture(ticker, row, Date.now()) });
+  });
+}
+
+async function gotoWithChart(page, probe, row, opts) {
+  await stubChart(page, row);
+  await page.goto(`${opts.base}${resolveRoute(probe.route, opts.ids)}`, { waitUntil: 'load' });
+  await page.waitForFunction(ready, null, { timeout: 30_000 }).catch(() => console.error(`  still loading: ${probe.route}`));
+  await page.locator('sb-trade-chart .plot canvas').first().waitFor({ timeout: CHART_WAIT_MS }).catch(() => null);
+}
+
+/** Fullscreen on a page already at its chart: Layers, open, measure, Layers again, browser Back. */
+async function fullscreenFindings(page, probe, width, opts) {
+  const finding = openFinding('fullscreen', width);
+  const phone = width < RAIL_MIN_WIDTH;
+  const pageBar = page.locator('sb-chart-toolbar').first();
+  const keep = (name) => () => shot(page, probe, width, name, opts);
+  await pageBar.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => null);
+  const layers = phone ? [await probeLayers(page, pageBar, keep('layers-page'))] : [];
+  const before = await page.evaluate(markPage);
+  await clickFirst(page, probe.open, width <= TOUCH_MAX_WIDTH);
+  await page.waitForTimeout(OPEN_SETTLE_MS);
+  const facts = await openFactsOf(page, 'fullscreen');
+  const geometry = await page.evaluate(measureFullscreen, OPEN_SELECTORS.fullscreen);
+  await keep('open-fullscreen')();
+  if (!facts.opened) return fullscreenVerdict({ ...facts, kind: 'fullscreen', width }).map(finding);
+  if (phone) layers.push(await probeLayers(page, page.locator(`${OPEN_SELECTORS.fullscreen} sb-chart-toolbar`), keep('layers-fullscreen')));
+  await page.goBack({ waitUntil: 'commit', timeout: 5000 }).catch(() => null);
+  await page.waitForTimeout(OPEN_SETTLE_MS);
+  const back = await page.evaluate(measureBack, { before, shown: OPEN_SELECTORS.fullscreen });
+  return fullscreenVerdict({
+    ...facts, ...geometry, back, kind: 'fullscreen', width, menus: layers.map((l) => l.rect),
+    sizes: [...facts.sizes, ...layers.flatMap((l) => l.facts.sizes)],
+    overflowPx: Math.max(facts.overflowPx, ...layers.map((l) => l.facts.overflowPx)),
+  }).map(finding);
+}
+
+/** Runs inside the page: the pill, the axis column (last cell of the chart's first row), the strip. */
+function measurePill() {
+  const rect = (el) => {
+    const r = el?.getBoundingClientRect();
+    return r && r.width > 0 && r.height > 0 ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
+  };
+  const plot = document.querySelector('sb-trade-chart .plot');
+  const pill = plot?.querySelector(':scope > sb-live-pill') ?? null;
+  return {
+    pill: rect(pill), chip: pill?.querySelector('.chip')?.textContent.trim() ?? null, chipBox: rect(pill?.querySelector('.chip')),
+    plot: rect(plot), axis: rect(plot?.querySelector('table tr:first-child > td:last-child')),
+    strip: document.querySelector('sb-trade-chart sb-chart-info-strip .plan')?.textContent ?? null,
+    pointerEvents: pill ? getComputedStyle(pill).pointerEvents : null,
+  };
+}
+
+/** One pill state: a quote on the entry answered by the route, never a live tick. */
+async function pillFindings(page, probe, row, state, width, opts) {
+  await page.route(UPDATES_API, (route) => route.fulfill({ json: quoteFixture(row.ticker, row.entry, state, Date.now()) }));
+  try {
+    await gotoWithChart(page, probe, row, opts);
+    await page.locator('.plot > sb-live-pill').first().waitFor({ timeout: CHART_WAIT_MS }).catch(() => null);
+    await page.locator('sb-trade-chart .plot').first().scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => null);
+    await page.waitForTimeout(OPEN_SETTLE_MS);
+    const facts = await page.evaluate(measurePill);
+    await shot(page, probe, width, `pill-${state}`, opts);
+    return pillVerdict({ ...facts, state, width }).map(openFinding(`pill ${state}`, width));
+  } finally {
+    await page.unroute(UPDATES_API);
+    await page.unroute(CHART_API);
+  }
+}
+
+async function probeFullscreen(page, probe, width, opts) {
+  const row = await rowFor(page, probe, opts);
+  const findings = [];
+  try {
+    await gotoWithChart(page, probe, row, opts);
+    findings.push(...(await fullscreenFindings(page, probe, width, opts)));
+  } finally {
+    await page.unroute(CHART_API);
+  }
+  for (const state of probe.pill ? Object.keys(PILL_CHIPS) : []) {
+    findings.push(...(await pillFindings(page, probe, row, state, width, opts)));
+  }
+  return findings;
 }
 
 async function auditOpen(page, route, width, opts) {
   const findings = [];
   for (const kind of opts.open) {
     for (const probe of OPEN_PROBES[kind].filter((p) => p.route === route)) {
-      findings.push(...(await probeOpen(page, kind, probe, width, opts)));
+      findings.push(...(kind === 'fullscreen' ? await probeFullscreen(page, probe, width, opts) : await probeOpen(page, kind, probe, width, opts)));
     }
   }
   return findings;

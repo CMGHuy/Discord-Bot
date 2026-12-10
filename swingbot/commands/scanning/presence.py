@@ -1,3 +1,4 @@
+import asyncio
 import datetime as dt
 import logging
 import random
@@ -8,6 +9,7 @@ from swingbot import config
 from swingbot.bot_core import SESSION_TZ, bot, in_session
 from swingbot.core.scanning import engine as scan_engine
 from . import alerts, runstate
+from .notices import is_healthcheck_text
 
 log = logging.getLogger(__name__)
 
@@ -115,8 +117,10 @@ _GOODBYE_MESSAGES = (
 )
 
 _session_was_active: bool | None = None
-_healthcheck_msgs: list = []
+_healthcheck_current = None
 _healthcheck_hour_bucket: tuple | None = None
+_healthcheck_pending: list = []
+_healthcheck_adopted = False
 trade_log = scan_engine.trade_log
 _post_daily_digest = alerts._post_daily_digest
 
@@ -145,6 +149,14 @@ def _presence_text() -> str:
     return f"🟢 Active · {open_count} open trade{plural} · {now_str}"
 
 
+def _presence_status() -> discord.Status:
+    if runstate.is_scan_paused():
+        return discord.Status.dnd         # red dot with dash
+    if not in_session():
+        return discord.Status.idle        # yellow crescent (off-hours)
+    return discord.Status.online          # solid green dot
+
+
 async def _refresh_presence():
     """
     Pushes the current _presence_text() onto the bot's Discord presence
@@ -167,15 +179,11 @@ async def _refresh_presence():
     logged and swallowed rather than taking down a scan.
     """
     try:
-        if runstate.is_scan_paused():
-            status = discord.Status.dnd       # 🔴 red dot with dash
-        elif not in_session():
-            status = discord.Status.idle      # 🌙 yellow crescent (off-hours)
-        else:
-            status = discord.Status.online    # 🟢 solid green dot
+        status = await asyncio.to_thread(_presence_status)
+        name = await asyncio.to_thread(_presence_text)
         await bot.change_presence(
             status=status,
-            activity=discord.Activity(type=discord.ActivityType.watching, name=_presence_text()),
+            activity=discord.Activity(type=discord.ActivityType.watching, name=name),
         )
     except Exception as e:
         log.debug("Could not update Discord presence: %s", e)
@@ -214,7 +222,7 @@ async def _check_session_transition(channel) -> None:
     if active == _session_was_active:
         return
 
-    open_count = trade_log.get_stats()["open"]
+    open_count = (await asyncio.to_thread(trade_log.get_stats))["open"]
     plural = "" if open_count == 1 else "s"
     pool = _WELCOME_MESSAGES if active else _GOODBYE_MESSAGES
     message = random.choice(pool).format(
@@ -250,38 +258,82 @@ async def _delete_healthcheck(msg) -> None:
 
 async def _post_healthcheck(channel, text: str) -> None:
     """
-    Posts the per-tick healthcheck message and keeps the channel from
-    accumulating them indefinitely: at most one CLOCK HOUR's worth of
-    healthchecks stay visible at a time. The moment the wall-clock hour
-    rolls over (Europe/Berlin, matching the rest of the session-window
-    logic), every healthcheck message sent during the PREVIOUS hour is
-    deleted before this tick's new one goes up -- so on a busy watchlist
-    scanning every few minutes, the channel doesn't slowly fill up with
-    dozens of near-identical "nothing new" lines over the course of a
-    day; at most the current hour's ticks are ever visible.
-
-    In-memory bucket tracking only (_healthcheck_msgs/_healthcheck_hour_
-    bucket) -- a bot restart just starts a fresh bucket, so the very last
-    hour's messages before a restart may briefly outlive their hour, a
-    harmless one-time exception.
+    One healthcheck message per clock hour (Europe/Berlin), edited in place on
+    every tick. When the hour changes the old message joins a pending queue and
+    a new one is posted; each tick deletes at most one pending message (the
+    v260 fix for the DELETE 429 burst). After a restart the first tick adopts
+    this hour's message from channel.history(limit=25) and queues the rest; no
+    store is involved.
     """
-    global _healthcheck_msgs, _healthcheck_hour_bucket
-    now = dt.datetime.now(SESSION_TZ)
-    hour_bucket = (now.date(), now.hour)
+    global _healthcheck_current, _healthcheck_hour_bucket
+    if not _healthcheck_adopted:
+        await _adopt_healthchecks(channel)
+    bucket = _hour_bucket(_healthcheck_now())
+    if bucket != _healthcheck_hour_bucket:
+        if _healthcheck_current is not None:
+            _healthcheck_pending.append(_healthcheck_current)
+        _healthcheck_current, _healthcheck_hour_bucket = None, bucket
+    await _edit_or_post(channel, text)
+    await _delete_one_pending()
 
-    if _healthcheck_hour_bucket is not None and hour_bucket != _healthcheck_hour_bucket:
-        for old_msg in _healthcheck_msgs:
-            await _delete_healthcheck(old_msg)
-        _healthcheck_msgs = []
-    _healthcheck_hour_bucket = hour_bucket
 
+def _healthcheck_now() -> dt.datetime:
+    """The one clock the healthcheck helpers read (tests patch it)."""
+    return dt.datetime.now(SESSION_TZ)
+
+
+def _hour_bucket(moment: dt.datetime) -> tuple:
+    local = moment.astimezone(SESSION_TZ)
+    return (local.date(), local.hour)
+
+
+async def _adopt_healthchecks(channel) -> None:
+    """Once per process: adopt this hour's own healthcheck from history, queue
+    every other one for the one-per-tick delete."""
+    global _healthcheck_current, _healthcheck_hour_bucket, _healthcheck_adopted
+    _healthcheck_adopted = True
+    bot_id = getattr(getattr(bot, "user", None), "id", None)
+    if bot_id is None:
+        return
+    try:
+        recent = [m async for m in channel.history(limit=25)]
+    except discord.HTTPException:
+        log.warning("Could not read healthcheck history; starting a fresh hour", exc_info=True)
+        return
+    this_hour = _hour_bucket(_healthcheck_now())
+    for msg in recent:   # newest first
+        if msg.author.id != bot_id or not is_healthcheck_text(msg.content):
+            continue
+        if _healthcheck_current is None and _hour_bucket(msg.created_at) == this_hour:
+            _healthcheck_current, _healthcheck_hour_bucket = msg, this_hour
+        else:
+            _healthcheck_pending.append(msg)
+
+
+async def _edit_or_post(channel, text: str) -> None:
+    global _healthcheck_current
+    if _healthcheck_current is not None:
+        try:
+            await _healthcheck_current.edit(content=text)
+            return
+        except discord.NotFound:
+            _healthcheck_current = None
+        except discord.HTTPException:
+            log.warning("Could not edit healthcheck message %s",
+                        getattr(_healthcheck_current, "id", "?"), exc_info=True)
+            return
     try:
         # silent=True -- a routine per-tick heartbeat, not something worth
         # a push notification/sound every SCAN_INTERVAL_MINUTES. Sets
         # Discord's own "suppress notifications" message flag, so it still
         # posts and appears in the channel normally, it just doesn't
         # ping/buzz the user's devices the way a real alert still should.
-        msg = await channel.send(text, silent=True)
-        _healthcheck_msgs.append(msg)
+        _healthcheck_current = await channel.send(text, silent=True)
     except Exception as e:
         log.warning("Could not post healthcheck message: %s", e, exc_info=True)
+
+
+async def _delete_one_pending() -> None:
+    if _healthcheck_pending:
+        msg = _healthcheck_pending.pop()
+        await _delete_healthcheck(msg)

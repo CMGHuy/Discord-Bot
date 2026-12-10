@@ -386,3 +386,72 @@ def test_a_legacy_trade_emits_every_runner_cell_key_as_none():
              "closed_at": "2026-09-03T15:00:00+00:00"}
     row = _row_from_trade(trade, set())
     assert _cell(row) == dict.fromkeys(RUNNER_CELL_KEYS)
+
+
+# --- v255: what the chart's fill markers need from a CLOSED plan row -------
+
+def _closed_trade(legs, exit_price):
+    """The trade a closed `partial_plan` leaves behind (1R = 10.0)."""
+    return {"id": "t1", "shares": 10, "status": "win", "entry": 100.0, "stop_loss": 90.0,
+            "direction": "bullish", "exit_price": exit_price,
+            "legs": [{k: leg[k] for k in ("fraction", "exit_price", "r")} for leg in legs]}
+
+
+TP1_FILL = {"exit_price": 121.0, "r": 2.1, "fraction": 0.5}
+
+
+def test_a_closed_two_leg_plan_ships_its_fills_on_the_whole_and_leg_rows():
+    plan = closed_scaled_out_plan()
+    trade = _closed_trade(plan["legs_realized"], 130.0)
+    expected = {"tp1": TP1_FILL, "trade_r": 2.55, "stop": 113.3333333}
+    whole = _row_from_plan(plan, trade, set())
+    assert whole["closed_fills"] == expected
+    assert whole["r_multiple"] == expected["trade_r"]
+    assert (whole["banked_r"], whole["banked_exit_price"], whole["banked_fraction"]) == (None, None, None)
+    legs = _expand_plan_row(plan, trade, set())
+    assert [r["closed_fills"] for r in legs] == [expected, expected]
+    assert [r["r_multiple"] for r in legs] == [2.1, 3.0]
+
+
+def test_a_manual_close_after_tp1_ships_the_banked_fill():
+    plan = manually_closed_partial(working_stop=None)
+    # `_close_manually_onto` realises the remainder as a leg on the TRADE only.
+    runner = {"fraction": 0.5, "exit_price": 110.0, "r": 1.0}
+    trade = _closed_trade(plan["legs_realized"] + [runner], 110.0)
+    assert _row_from_plan(plan, trade, set())["closed_fills"] == {
+        "tp1": TP1_FILL, "trade_r": 1.55, "stop": 90.0}
+
+
+def test_a_tp1_leg_stored_without_a_reason_still_counts():
+    plan = closed_scaled_out_plan()
+    del plan["legs_realized"][0]["reason"]
+    row = _row_from_plan(plan, _closed_trade(plan["legs_realized"], 130.0), set())
+    assert row["closed_fills"]["tp1"] == TP1_FILL
+
+
+@pytest.mark.parametrize("leg", [
+    {"fraction": 1.0, "exit_price": 90.0, "r": -1.0, "reason": "loss"},
+    {"fraction": 1.0, "exit_price": 120.0, "r": 2.0, "reason": "tp1"},     # all out at TP1
+    {"fraction": 0.5, "exit_price": 90.0, "r": -1.0, "reason": "loss"},
+])
+def test_a_single_exit_plan_has_no_tp1_fill(leg):
+    plan = partial_plan(status="CLOSED", working_stop=None, legs_realized=[leg])
+    fills = _row_from_plan(plan, _closed_trade([leg], leg["exit_price"]), set())["closed_fills"]
+    assert (fills["tp1"], fills["stop"]) == (None, 90.0)
+
+
+def test_a_closed_plan_with_no_legs_and_no_trade_has_only_its_stop():
+    plan = partial_plan(status="CLOSED", working_stop=None, legs_realized=[])
+    assert _row_from_plan(plan, None, set())["closed_fills"] == {
+        "tp1": None, "trade_r": None, "stop": 90.0}
+
+
+@pytest.mark.parametrize("status", ["PENDING", "ACTIVE", "PARTIAL", "CANCELLED"])
+def test_a_plan_that_is_not_closed_has_no_closed_fills(status):
+    assert _row_from_plan(partial_plan(status=status), None, set())["closed_fills"] is None
+
+
+def test_a_legacy_row_has_no_closed_fills():
+    trade = {"id": "L1", "ticker": "AAPL", "status": "win", "direction": "bullish",
+             "entry": 100.0, "stop_loss": 95.0, "take_profit": 110.0, "exit_price": 110.0}
+    assert _row_from_trade(trade, set())["closed_fills"] is None

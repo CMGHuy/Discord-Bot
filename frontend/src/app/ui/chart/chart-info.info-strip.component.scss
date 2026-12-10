@@ -1,0 +1,22 @@
+@use 'sb' as *;
+
+:host {
+  display: block;
+  padding: var(--space-4) var(--space-8);
+  font-size: var(--text-micro);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+p { margin: 0; overflow-wrap: anywhere; }
+
+/* Reserved while empty, so a long-press never grows the strip and moves the
+   plot under the finger. A full reading wraps to three lines at 360px. */
+.reading {
+  min-height: 1lh;
+  color: var(--text);
+}
+
+@include phone {
+  .reading { min-height: 3lh; }
+}

@@ -1,4 +1,5 @@
 """Discord presentation for trade and plan lifecycle events."""
+import asyncio
 import logging
 import os
 import time
@@ -576,7 +577,7 @@ async def _send_instruction(feed, history, embed, plan, event) -> bool:
         try:
             await feed.send(**ui.push_kwargs(embed, view=_feed_view(plan.plan_id)))
             log_posted(embed, plan.ticker, feed)
-            record_feed_post(embed, plan.ticker)   # v227: the simple channel only, never history
+            await asyncio.to_thread(record_feed_post, embed, plan.ticker)   # v227: the simple channel only, never history
             pinged = True
         except Exception as exc:
             swallowed(log, "scan.notify_plan_events.feed", exc, level=logging.DEBUG)

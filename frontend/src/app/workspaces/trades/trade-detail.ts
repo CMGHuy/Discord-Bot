@@ -44,7 +44,7 @@ import {
   availableActions,
   runTradeAction,
 } from './trade-actions';
-import { PlanChart } from './why/plan-chart';
+import { PlanChart, partialTime } from './why/plan-chart';
 import { RegimeChip, regimeChip } from './why/regime-chip';
 import { WHY_SECTIONS, WhyPanel, WhySection } from './why/why-panel';
 import { ScoresCard } from './scores-card';
@@ -317,7 +317,8 @@ export function tradeCrumb(ticker: string | null, id: string | null): string {
           }
           @case ('chart') {
             <div class="chart">
-              <sb-plan-chart [ticker]="store.trade()?.ticker ?? null" [tradeId]="store.trade()?.id ?? null" />
+              <sb-plan-chart [ticker]="store.trade()?.ticker ?? null" [tradeId]="store.trade()?.id ?? null"
+                             [trade]="store.trade()" [journal]="store.journal()" [partialAt]="partialAt()" />
             </div>
           }
           @case ('journal') {
@@ -487,6 +488,8 @@ export class TradeDetail {
     return trade ? liveTickers([trade]) : [];
   });
   protected readonly chart = inject(ChartStore);
+  /** Handoff 8: when TP1 filled, for the chart's TP1 marker. */
+  protected readonly partialAt = computed(() => partialTime(this.store.timeline()));
   private readonly titles = inject(RouteTitleService);
   private readonly attention = inject(AttentionService);
   /** v253 §2: this page is the open, so its event is already seen; only near stop and stale show. */

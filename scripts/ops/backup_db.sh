@@ -11,6 +11,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
+JOB_STARTED="$(date +%s)"   # v261: backup.job duration
 
 BACKUP_DIR="data/backups/db"
 STAMP="$(date -u +%Y-%m-%d_%H-%M-%S)"
@@ -18,7 +19,17 @@ OUT="${BACKUP_DIR}/swingbot_${STAMP}.sql.gz"
 TMP="${OUT}.partial"
 
 mkdir -p "$BACKUP_DIR"
-trap 'rm -f "$TMP"' EXIT
+# One exit trap (a second would replace it): drop the partial dump, then emit
+# one backup.job event (v261). Never fails the backup; bash keeps its status.
+on_exit() {
+  local rc=$?
+  local outcome=ok
+  rm -f "$TMP"
+  [ "$rc" -eq 0 ] || outcome=error
+  python3 scripts/ops/emit_event.py backup.job --container host job=backup_db \
+    "duration_s=$(( $(date +%s) - JOB_STARTED ))" "outcome=$outcome" >/dev/null 2>&1 || true
+}
+trap on_exit EXIT
 
 # --clean --if-exists so the dump can be replayed into a database that still
 # has objects; -Fp (plain) so it is greppable and restorable with psql alone.

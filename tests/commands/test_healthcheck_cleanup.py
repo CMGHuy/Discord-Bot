@@ -53,3 +53,25 @@ def test_a_successful_delete_logs_nothing(caplog):
 def test_a_non_http_error_is_not_swallowed():
     with pytest.raises(RuntimeError):
         asyncio.run(presence._delete_healthcheck(_Msg(RuntimeError("bug"))))
+
+
+def test_delete_one_pending_deletes_exactly_one(monkeypatch):
+    deleted = []
+
+    class _Rec(_Msg):
+        def __init__(self, n):
+            super().__init__()
+            self.id = n
+
+        async def delete(self):
+            deleted.append(self.id)
+
+    monkeypatch.setattr(presence, "_healthcheck_pending", [_Rec(1), _Rec(2), _Rec(3)])
+    asyncio.run(presence._delete_one_pending())
+    assert len(deleted) == 1 and len(presence._healthcheck_pending) == 2
+
+
+def test_delete_one_pending_with_nothing_queued_is_a_no_op(monkeypatch):
+    monkeypatch.setattr(presence, "_healthcheck_pending", [])
+    asyncio.run(presence._delete_one_pending())
+    assert presence._healthcheck_pending == []

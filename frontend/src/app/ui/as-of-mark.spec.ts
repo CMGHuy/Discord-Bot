@@ -41,6 +41,8 @@ describe('sb-as-of-mark (v249)', () => {
     fixture.detectChanges();
   };
   const line = (): HTMLElement => el.querySelector<HTMLElement>('.as-of')!;
+  const polite = (): HTMLElement => el.querySelector<HTMLElement>('.as-of-live')!;
+  const alerts = (): HTMLElement[] => [...el.querySelectorAll<HTMLElement>('[role="alert"]')];
 
   beforeEach(async () => {
     retry = vi.fn();
@@ -53,10 +55,13 @@ describe('sb-as-of-mark (v249)', () => {
     await settle();
   });
 
-  it('keeps an empty polite live region when no page is served from memory', () => {
+  it('keeps an empty polite live region inside the reserved line when no page is served from memory', () => {
     expect(line()).not.toBeNull();
-    expect(line().getAttribute('aria-live')).toBe('polite');
+    expect(line().hasAttribute('aria-live')).toBe(false);
+    expect(polite().parentElement).toBe(line());
+    expect(polite().getAttribute('aria-live')).toBe('polite');
     expect(line().textContent!.trim()).toBe('');
+    expect(alerts()).toHaveLength(0);
     expect(el.querySelector('button')).toBeNull();
   });
 
@@ -67,6 +72,8 @@ describe('sb-as-of-mark (v249)', () => {
     expect(line().classList.contains('as-of--failed')).toBe(false);
     expect(el.querySelector('.glyph')).toBeNull();
     expect(el.querySelector('button')).toBeNull();
+    expect(alerts()).toHaveLength(0);
+    expect(polite().textContent!.trim()).toBe(asOfText(mark('updating')));
   });
 
   it('clears when the background load settles cleanly', async () => {
@@ -99,5 +106,51 @@ describe('sb-as-of-mark (v249)', () => {
     const css = componentCss('app/ui/as-of-mark.ts');
     expect(ruleBody(css, '.retry')).toContain('--hit-min: 44px;');
     expect(ruleBody(css, '.as-of')).toContain('min-height: calc(var(--text-micro) * 1.5);');
+    expect(ruleBody(css, '.as-of')).not.toContain('gap:');
+    expect(ruleBody(css, '.as-of > span')).toContain('gap: 0 var(--space-6);');
+    expect(ruleBody(css, '.as-of > span')).toContain('display: inline-flex;');
+  });
+
+  it('announces "refresh failed" as one alert, outside any live region, with the polite region empty (v269)', async () => {
+    memory.showServed('/trades', T);
+    memory.settleServed('/trades', false);
+    await settle();
+    expect(alerts()).toHaveLength(1);
+    const alert = alerts()[0];
+    expect(alert.parentElement).toBe(line());
+    expect(alert.closest('[aria-live]')).toBeNull();
+    expect(alert.querySelector('.as-of-text')!.textContent!.trim()).toBe(asOfText(mark('failed')));
+    expect(alert.querySelector('.glyph')!.getAttribute('aria-hidden')).toBe('true');
+    expect(alert.querySelector('button.retry')).not.toBeNull();
+    expect(polite().textContent!.trim()).toBe('');
+    expect(el.querySelectorAll('.as-of-text')).toHaveLength(1);
+  });
+
+  it('creates a new alert for a second failure after Retry (v269)', async () => {
+    memory.showServed('/trades', T);
+    memory.settleServed('/trades', false);
+    await settle();
+    const first = alerts()[0];
+    el.querySelector<HTMLButtonElement>('button.retry')!.click();
+    memory.showServed('/trades', T);
+    await settle();
+    expect(alerts()).toHaveLength(0);
+    memory.settleServed('/trades', false);
+    await settle();
+    expect(alerts()).toHaveLength(1);
+    expect(alerts()[0]).not.toBe(first);
+  });
+
+  it('handles Retry outside any sb-page without throwing and leaves focus where it was (v269)', async () => {
+    const elsewhere = document.createElement('button');
+    document.body.appendChild(elsewhere);
+    elsewhere.focus();
+    memory.showServed('/trades', T);
+    memory.settleServed('/trades', false);
+    await settle();
+    expect(() => el.querySelector<HTMLButtonElement>('button.retry')!.click()).not.toThrow();
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
   });
 });

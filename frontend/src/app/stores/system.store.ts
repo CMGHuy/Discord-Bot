@@ -13,6 +13,7 @@ import { routeRequest } from '../routing/route-request';
 import { Observable, forkJoin, map, of } from 'rxjs';
 import {
   DataSourcesHealth,
+  EventsSummary,
   Logs,
   Risk,
   ScanStatus,
@@ -23,16 +24,17 @@ import {
   SystemHealth,
 } from '../api/models';
 
-/** The two log sources the API accepts. `bot` is the default; a typo'd
+/** The three log sources the API accepts. `bot` is the default; a typo'd
  *  source is refused server-side rather than falling back, because reading
  *  the admin log while believing it is the bot's is how someone concludes
  *  the bot is idle. */
-export type LogSource = 'bot' | 'admin';
+export type LogSource = 'bot' | 'admin' | 'refresher';
 
 /** v195 §5.1 and correction 4: the bar reads Scan · Providers · Settings ·
- *  Logs; v207 adds Users last (Settings stays the landing tab). The order is the bar's; the landing tab is not the first one, see
- *  `systemTabFrom`. */
-export const SYSTEM_TABS = ['scan', 'providers', 'settings', 'logs', 'users'] as const;
+ *  Logs; v207 adds Users last (Settings stays the landing tab). v261 puts
+ *  Events after Providers so the two readouts sit together. The order is the
+ *  bar's; the landing tab is not the first one, see `systemTabFrom`. */
+export const SYSTEM_TABS = ['scan', 'providers', 'events', 'settings', 'logs', 'users'] as const;
 export type SystemTab = (typeof SYSTEM_TABS)[number];
 
 /**
@@ -49,12 +51,33 @@ export function systemTabFrom(raw: string | null | undefined): SystemTab {
   return (SYSTEM_TABS as readonly string[]).includes(raw ?? '') ? (raw as SystemTab) : 'settings';
 }
 
+/** The look-back windows System → Events offers, in days. */
+export const EVENT_RANGES = [1, 5, 10] as const;
+export type EventRange = (typeof EVENT_RANGES)[number];
+
+/**
+ * The range a `?range=` value selects. The choice rides in `?range=` and
+ * nowhere else (spec § Reader); 1d is the default on every device class. A
+ * raw value counts only on an exact match, so `'05'` and `'5.0'` fall back.
+ */
+export function eventRangeFrom(raw: string | null | undefined): EventRange {
+  const hit = EVENT_RANGES.find((days) => String(days) === raw);
+  return hit ?? 1;
+}
+
 /** One entry of the settings audit log. Narrowed here rather than typed in
  *  `models.ts`: the file is JSONL appended to over time, so an older build's
  *  entry is a shape this version never wrote. */
 export interface AuditEntry {
   ts: string | null;
   changes: { key: string; old: string; new: string }[];
+}
+
+/** v261 — the Events tab's summary. `idle` until the tab first asks. */
+export interface EventsState {
+  status: 'idle' | 'loading' | 'ok' | 'error';
+  data: EventsSummary | null;
+  error: string | null;
 }
 
 type ScanCommand = 'trigger' | 'stop' | 'pause' | 'resume';
@@ -128,6 +151,8 @@ interface SystemSlice {
    *  in `riskError`, as `health` does. */
   risk: Risk | null;
   riskError: string | null;
+  /** v261 — the event-file summary for System → Events. */
+  eventsState: EventsState;
 
   /* bot restart */
   restarting: boolean;
@@ -342,6 +367,7 @@ export const SystemStore = signalStore(
     healthError: null,
     risk: null,
     riskError: null,
+    eventsState: { status: 'idle', data: null, error: null },
 
     restarting: false,
     restartMessage: null,
@@ -482,6 +508,7 @@ export const SystemStore = signalStore(
   }),
 
   withMethods((store, api = inject(ApiClient)) => {
+    let eventsSeq = 0;
     /** The value the form shows for a field: the draft if it has been
      *  touched, the server's otherwise. Defined here so both the component
      *  and `submit` read one definition. */
@@ -568,6 +595,7 @@ export const SystemStore = signalStore(
         providers: resolveProviders,
         settings: resolveSettings,
         logs: resolveLogs,
+        events: () => of(undefined), // the tab loads its own range on open (V261-22), never on an event
         // the Users tab owns its store and loads on mount (V207-17)
         users: () => of(undefined),
       })[tab]();
@@ -576,6 +604,27 @@ export const SystemStore = signalStore(
     const loadLogs = (): void => { resolveLogs().subscribe(); };
     const loadScan = (): void => { resolveScan().subscribe(); };
     const loadProviders = (): void => { resolveProviders().subscribe(); };
+    /**
+     * Read the event summary for one range. A late answer for a range the
+     * user has already left is dropped: without the guard a slow 10-day read
+     * lands over the 1-day one just chosen.
+     */
+    const loadEvents = (range: EventRange): void => {
+      const seq = ++eventsSeq;
+      patchState(store, { eventsState: { status: 'loading', data: null, error: null } });
+      api.eventsSummary(range).subscribe({
+        next: (data) => {
+          if (seq === eventsSeq) {
+            patchState(store, { eventsState: { status: 'ok', data, error: null } });
+          }
+        },
+        error: (error: ApiError) => {
+          if (seq === eventsSeq) {
+            patchState(store, { eventsState: { status: 'error', data: null, error: error.message } });
+          }
+        },
+      });
+    };
     return {
       resolveSettings,
       resolveLogs,
@@ -588,6 +637,7 @@ export const SystemStore = signalStore(
       loadLogs,
       loadScan,
       loadProviders,
+      loadEvents,
       currentValue,
 
       /**

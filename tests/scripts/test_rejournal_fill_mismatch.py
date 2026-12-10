@@ -75,4 +75,4 @@ def test_changed_fields_lists_only_real_changes():
 
 
 def test_excursion_source_is_an_exit_field():
-    assert "excursion_source" in rj.EXIT_FIELDS
+    assert {"excursion_source", "mfe_price", "mae_price"} <= set(rj.EXIT_FIELDS)

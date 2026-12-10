@@ -3,9 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { resolveToken } from '../testing/resolve-token';
 
-import { ChartLevels } from '../../api/models';
+import { ChartLevels, TradeRow } from '../../api/models';
 import { ChartPalette, chartPalette } from './chart-theme';
 import { PlanLines, planBands, planLevelPrices, planLineSpecs } from './plan-lines';
+import { RBasis, levelsWithBasis, rBasis } from './r-basis';
 
 /* SR36 — the plan levels and the risk/reward bands.
  *
@@ -257,5 +258,45 @@ describe('plan lines (v195 Phase 6)', () => {
     expect(colour('Target 1')).toBe(resolveToken('--pos'));
     expect(colour('Target 2')).toBe(resolveToken('--pos'));
     expect(colour('Working stop')).toBe(resolveToken('--warn'));
+  });
+});
+
+describe('plan tags in R (v255 §1.1, D1)', () => {
+  const BASIS: RBasis = { entry: 100, risk: 10, dir: 1 };
+  const titlesWith = (levels: ChartLevels, basis: RBasis | null, rOnPlot = true) =>
+    planLineSpecs(levels, PALETTE, basis, rOnPlot).map((s) => s.title);
+
+  it('labels every tag with its R from the original stop', () => {
+    expect(titlesWith(FULL, BASIS)).toEqual(['Entry 0R', 'Stop −1R', 'Target 1 +2R', 'Target 2 +4R', 'TS +0.4R']);
+  });
+
+  it('draws a break-even working stop as its own BE 0R line', () => {
+    const partial = { id: 'p1', status: 'PARTIAL', direction: 'bullish', entry: 100, risk_stop: 90,
+                      stop_loss: 100 } as TradeRow;
+    const fromChart: ChartLevels = { entry: 100, stop: 100, target1: 120, target2: null, working_stop: 100 };
+    const specs = planLineSpecs(levelsWithBasis(fromChart, partial), PALETTE, rBasis(partial));
+    expect(specs.find((s) => s.title === 'Stop −1R')?.price).toBe(90);
+    expect(specs.find((s) => s.title === 'BE 0R')?.price).toBe(100);
+    expect(specs.filter((s) => s.price === 100).map((s) => s.title)).toEqual(['Entry 0R', 'BE 0R']);
+  });
+
+  it('reads a short trade on the same scale', () => {
+    const short: ChartLevels = { entry: 100, stop: 110, target1: 80, target2: null, working_stop: null };
+    expect(titlesWith(short, { entry: 100, risk: 10, dir: -1 })).toEqual(['Entry 0R', 'Stop −1R', 'Target 1 +2R']);
+  });
+
+  it('keeps today’s titles exactly without a basis (no stop, no R anywhere)', () => {
+    expect(titlesWith(FULL, null)).toEqual(['Entry', 'Stop', 'Target 1', 'Target 2', 'Working stop']);
+  });
+
+  it('keeps the price tags but no R on a phone (D5)', () => {
+    expect(titlesWith(FULL, BASIS, false)).toEqual(['Entry', 'Stop', 'Target 1', 'Target 2', 'TS']);
+    expect(planLineSpecs(FULL, PALETTE, BASIS, false).every((s) => s.axisLabelVisible)).toBe(true);
+  });
+
+  it('PlanLines.render passes the basis through to the axis tags', () => {
+    const series = fakeSeries();
+    new PlanLines(series as never).render(FULL, PALETTE, SPAN.from, SPAN.to, BASIS);
+    expect((series.lines[0] as { options: { title: string } }).options.title).toBe('Entry 0R');
   });
 });

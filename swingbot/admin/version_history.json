@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-07 19:46:31 UTC",
+  "generated_at": "2026-12-09 21:02:27 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
     "bot"
   ],
   "current": {
-    "ui": "1.57.1",
-    "bot": "2.21.0"
+    "ui": "1.59.0",
+    "bot": "2.22.1"
   },
   "releases": [
     {
@@ -3131,6 +3131,115 @@
       },
       "changed": [
         "ui"
+      ]
+    },
+    {
+      "date": "2026-12-08",
+      "last_seen": "2026-12-08",
+      "commit": "4bffe708",
+      "subject": "release(bot): 2.21.1 -- v245 analysis cache shadow mode removed",
+      "versions": {
+        "ui": "1.57.1",
+        "bot": "2.21.1"
+      },
+      "changed": [
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-08",
+      "last_seen": "2026-12-08",
+      "commit": "dfee5e2e",
+      "subject": "release(ui,bot): ui 1.57.2, bot 2.21.2 -- v269 dims= ETag, error hygiene, as-of mark accessibility",
+      "versions": {
+        "ui": "1.57.2",
+        "bot": "2.21.2"
+      },
+      "changed": [
+        "ui",
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "last_seen": "2026-12-09",
+      "commit": "bd714e7e",
+      "subject": "release(ui): 1.58.0 -- trade chart in R, chart toolbar, fullscreen, live price pill; bot 2.21.1 journal excursion prices and R analytics endpoints",
+      "versions": {
+        "ui": "1.58.0",
+        "bot": "2.21.1"
+      },
+      "changed": [
+        "ui",
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "last_seen": "2026-12-09",
+      "commit": "a99e244e",
+      "subject": "merge: main into v255 (ui 1.58.0, bot 2.21.3)",
+      "versions": {
+        "ui": "1.58.0",
+        "bot": "2.21.3"
+      },
+      "changed": [
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "last_seen": "2026-12-09",
+      "commit": "533494d9",
+      "subject": "release(bot): 2.22.0 -- v261 event logging",
+      "versions": {
+        "ui": "1.57.2",
+        "bot": "2.22.0"
+      },
+      "changed": [
+        "ui",
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "last_seen": "2026-12-09",
+      "commit": "4a02261b",
+      "subject": "merge: main into v255 (ui 1.58.0, bot 2.22.1)",
+      "versions": {
+        "ui": "1.58.0",
+        "bot": "2.22.1"
+      },
+      "changed": [
+        "ui",
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "last_seen": "2026-12-09",
+      "commit": "f338e595",
+      "subject": "release(ui): 1.58.0 -- v261 System Events tab",
+      "versions": {
+        "ui": "1.58.0",
+        "bot": "2.22.0"
+      },
+      "changed": [
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "last_seen": "2026-12-09",
+      "commit": "1989d90e",
+      "subject": "merge: main into v255 (ui 1.59.0, bot 2.22.1)",
+      "versions": {
+        "ui": "1.59.0",
+        "bot": "2.22.1"
+      },
+      "changed": [
+        "ui",
+        "bot"
       ]
     }
   ]

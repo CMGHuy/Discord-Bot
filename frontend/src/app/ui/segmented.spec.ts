@@ -203,3 +203,62 @@ describe('Segmented sliding pill (v256 §1)', () => {
     expect(ruleBody(css, '.segment')).toContain('z-index: 1;');
   });
 });
+
+/* v261: the Events tab's range is one-of-three, so it opts into radio-group
+ * semantics. The default stays the toggle-button group every other call site
+ * and test relies on. */
+const RANGES: SegmentOption[] = [{ value: '1', label: '1d' }, { value: '5', label: '5d' }, { value: '10', label: '10d' }];
+@Component({ imports: [Segmented], template: `<sb-segmented semantics="radiogroup" label="Event range" [options]="options" [(value)]="value" />` })
+class RadioHost { readonly options = RANGES; readonly value = signal('1'); }
+
+describe('Segmented radiogroup semantics (v261)', () => {
+  let fixture: ComponentFixture<RadioHost>;
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    fixture = TestBed.createComponent(RadioHost);
+    fixture.detectChanges();
+  });
+  const el = () => fixture.nativeElement as HTMLElement;
+  const radios = () => [...el().querySelectorAll('button')] as HTMLButtonElement[];
+  const track = () => el().querySelector('.track') as HTMLElement;
+  const key = (value: string) => { track().dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true })); fixture.detectChanges(); };
+
+  it('names a radiogroup of radios', () => {
+    expect(track().getAttribute('role')).toBe('radiogroup');
+    expect(track().getAttribute('aria-label')).toBe('Event range');
+    expect(radios().map((b) => b.getAttribute('role'))).toEqual(['radio', 'radio', 'radio']);
+  });
+
+  it('marks the chosen radio checked and drops aria-pressed', () => {
+    expect(radios().map((b) => b.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
+    expect(radios().every((b) => !b.hasAttribute('aria-pressed'))).toBe(true);
+  });
+
+  it('moves the check, the value and the focus with the arrow keys', () => {
+    radios()[0].focus();
+    key('ArrowRight');
+    expect(fixture.componentInstance.value()).toBe('5');
+    expect(radios().map((b) => b.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false']);
+    expect(document.activeElement).toBe(radios()[1]);
+    key('ArrowLeft');
+    key('ArrowLeft');
+    expect(fixture.componentInstance.value()).toBe('10');
+  });
+
+  it('keeps a single tab stop on the checked radio', () => {
+    expect(radios().map((b) => b.tabIndex)).toEqual([0, -1, -1]);
+  });
+});
+
+describe('Segmented default semantics stay a toggle group (v261)', () => {
+  it('keeps role=group and aria-pressed, with no radio roles, when semantics is not set', () => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+    const f = TestBed.createComponent(Host);
+    f.detectChanges();
+    const root = f.nativeElement as HTMLElement;
+    expect(root.querySelector('.track')!.getAttribute('role')).toBe('group');
+    const buttons = [...root.querySelectorAll('button')];
+    expect(buttons.every((b) => b.hasAttribute('aria-pressed'))).toBe(true);
+    expect(buttons.some((b) => b.hasAttribute('role') || b.hasAttribute('aria-checked'))).toBe(false);
+  });
+});

@@ -38,6 +38,7 @@ import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
 import { Role } from '../../api/models';
 import { SessionStore } from '../../stores/session.store';
+import { PlanChart } from './why/plan-chart';
 
 let role: Role = 'admin';
 beforeEach(() => { role = 'admin'; });
@@ -1004,6 +1005,22 @@ describe('TradeDetail — the shared Why components (v151)', () => {
   it('hosts the plan chart on the Chart tab', () => {
     const el = mount('chart');
     expect(el.querySelector('sb-plan-chart')).toBeTruthy();
+  });
+
+  it('hands the chart tab the row, the journal and the TP1 time (v255 Handoff 8)', () => {
+    const fixture = TestBed.createComponent(TradeDetail);
+    fixture.componentRef.setInput('id', ID);
+    fixture.componentRef.setInput('tab', 'chart');
+    fixture.detectChanges();
+    backend.expectOne(`/api/v1/trades/${ID}`).flush(tradeResponse(
+      { ...DETAIL, status_history: [{ status: 'PARTIAL', reason: 'tp1', at: '2026-08-05T15:00:00Z' }] }, 'PARTIAL'));
+    backend.expectOne(`/api/v1/trades/${ID}/journal`).flush({ journaled: false, entry: null });
+    fixture.detectChanges();
+    const chart = fixture.debugElement.query(By.directive(PlanChart)).componentInstance as PlanChart;
+    expect(chart.trade()?.id).toBe(ID);
+    expect(chart.partialAt()).toBe('2026-08-05T15:00:00Z');
+    expect(chart.journal()).toBeNull();
+    expect(chart.compact()).toBe(false);
   });
 });
 

@@ -21,9 +21,10 @@ import { SystemStore } from '../../stores/system.store';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { componentCss } from '../../ui/testing/component-css';
 import { confirmTwoStep } from '../../ui/testing/confirm';
+import { EventsTab } from './events-tab';
 import { System } from './system';
 
-async function mount(tab?: string): Promise<{ fixture: ComponentFixture<System>; el: HTMLElement }> {
+async function mount(tab?: string, range?: string): Promise<{ fixture: ComponentFixture<System>; el: HTMLElement }> {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -37,6 +38,7 @@ async function mount(tab?: string): Promise<{ fixture: ComponentFixture<System>;
   TestBed.inject(RouteTitleService).set('System', 'Settings, logs, scan control and provider health');
   const fixture = TestBed.createComponent(System);
   if (tab !== undefined) fixture.componentRef.setInput('tab', tab);
+  if (range !== undefined) fixture.componentRef.setInput('range', range);
   fixture.detectChanges();
   await fixture.whenStable();
   fixture.detectChanges();
@@ -50,9 +52,9 @@ const selected = (el: HTMLElement) =>
   el.querySelector('[role="tab"][aria-selected="true"]')!.textContent!.trim();
 
 describe('System tabs (v195 §5.1, correction 4)', () => {
-  it('orders the bar Scan, Providers, Settings, Logs, Users', async () => {
+  it('orders the bar Scan, Providers, Events, Settings, Logs, Users', async () => {
     const { el } = await mount();
-    expect(tabLabels(el)).toEqual(['Scan', 'Providers', 'Settings', 'Logs', 'Users']);
+    expect(tabLabels(el)).toEqual(['Scan', 'Providers', 'Events', 'Settings', 'Logs', 'Users']);
   });
 
   it('opens the Users tab from ?tab=users, with no header command', async () => {
@@ -96,6 +98,34 @@ describe('System tabs (v195 §5.1, correction 4)', () => {
     fixture.detectChanges();
     expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({
       queryParams: { tab: null },
+    }));
+  });
+
+  const eventsTab = (fixture: ComponentFixture<System>) =>
+    fixture.debugElement.query(By.directive(EventsTab)).componentInstance as EventsTab;
+
+  it('opens the Events tab from ?tab=events at 1d, with no header command', async () => {
+    const { fixture, el } = await mount('events');
+    expect(selected(el)).toBe('Events');
+    expect(eventsTab(fixture).range()).toBe(1);
+    expect(el.querySelectorAll('sb-page header.bar .actions button')).toHaveLength(0);
+  });
+
+  it('hands ?range=10 to the Events tab and ignores an unknown range', async () => {
+    expect(eventsTab((await mount('events', '10')).fixture).range()).toBe(10);
+    expect(eventsTab((await mount('events', '7')).fixture).range()).toBe(1);
+  });
+
+  it('writes the range to the URL beside the tab, and drops it for 1d', async () => {
+    const { fixture } = await mount('events');
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    eventsTab(fixture).rangeChange.emit(5);
+    expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({
+      queryParams: { range: 5 }, queryParamsHandling: 'merge', replaceUrl: true,
+    }));
+    eventsTab(fixture).rangeChange.emit(1);
+    expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({
+      queryParams: { range: null },
     }));
   });
 });
@@ -271,7 +301,7 @@ describe('System on sb-page (v195 Phase 4, §5.2)', () => {
   });
 
   it('keeps every destructive control and its dialog out of the tab bodies', () => {
-    for (const file of ['scan-tab.ts', 'logs-tab.ts', 'settings-tab.ts', 'providers-tab.ts']) {
+    for (const file of ['scan-tab.ts', 'logs-tab.ts', 'settings-tab.ts', 'providers-tab.ts', 'events-tab.ts']) {
       const src = readFileSync(join(process.cwd(), 'src/app/workspaces/system', file), 'utf8');
       expect(src, file).not.toMatch(/variant="danger/);
       expect(src, file).not.toContain('<sb-confirm-dialog');

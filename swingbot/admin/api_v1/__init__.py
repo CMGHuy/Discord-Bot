@@ -13,6 +13,9 @@ collection envelope, timestamp rendering, and query-parameter parsing.
 Endpoints live in sibling modules (`trades.py`, `dashboard.py`, ...) and are
 registered onto `api_v1` below.
 
+A route marks a partly failed body with `conditional.PARTIAL_HEADER` so it is
+never tagged; reuse that header rather than adding a second marker.
+
 Auth lives in `auth.py`, which reaches `swingbot.admin.app` as a MODULE and
 reuses `_session_authenticated` rather than reimplementing the predicate, so
 there is exactly one Basic/session auth path in the admin.
@@ -212,7 +215,7 @@ def register(app) -> None:
     from . import (access_hook, analytics, benchmark, calendar, cancel_precision, dashboard,  # noqa: F401
                    equity, feed_posts, guide, intraday_trend, jobs, live, market, market_regime,
                    market_updates, ops_health, reports, research, risk, session, system,
-                   trade_commands, trades, users, versions, watchlist)  # (routes + the v207 access hook)
+                   system_events, trade_commands, trades, users, versions, watchlist)  # (routes + the v207 access hook)
     # /api/v1/events lives outside this package -- it is one route on top of
     # the watcher and broker, and splitting those across two packages to put
     # the route here would be filing by framework rather than by concern.

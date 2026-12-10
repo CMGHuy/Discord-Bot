@@ -107,13 +107,25 @@ def test_items_carry_prefix_results_and_rescenario_never_looks_up(loose, monkeyp
                 assert cached.level_map == plain.level_map
 
 
-@pytest.mark.parametrize("mode,expect", [("off", False), ("shadow", True), ("on", True)])
+@pytest.mark.parametrize("mode,expect", [("off", False), ("shadow", False), ("on", True)])
 def test_analysis_cache_follows_the_mode(mode, expect, monkeypatch):
     fresh = StructureCache(5)
     monkeypatch.setattr(structure, "STRUCTURE_CACHE", fresh)
     monkeypatch.setattr(config, "ANALYSIS_CACHE", mode)
     got_mode, cache = scan_run._analysis_cache()
     assert got_mode == mode and (cache is fresh) == expect
+
+
+@pytest.mark.parametrize("mode", ["off", "on"])
+def test_scan_ticker_passes_the_cache_and_the_scan_clock(mode, monkeypatch):
+    seen = []
+    monkeypatch.setattr(analyze, "_scan_one", lambda t, df, **kw: seen.append(kw) or {"items": []})
+    cache = StructureCache(4) if mode == "on" else None
+    ctx = scan_run._AnalysisCtx(mode, cache, GOLDEN_NOW)
+    assert scan_run._scan_ticker("T", object(), {"progress": "P"}, ctx) == {"items": []}
+    (kwargs,) = seen
+    assert kwargs["structure"] is cache and kwargs["now"] is GOLDEN_NOW and kwargs["progress"] == "P"
+    assert "io" not in kwargs
 
 
 @pytest.fixture

@@ -4,7 +4,6 @@ import functools
 import logging
 import math
 import hashlib
-import threading
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -48,9 +47,8 @@ from swingbot.core.tracking.performance import TradeLog
 from swingbot.scan_params import ScanParams
 
 from . import (analyze, dedup, fetch, intraday_gate, intraday_scan, lane_overlap, progress_store,
-               regime_scan, rejection_recorder, runstate, shock_scan, short_funnel,
+               regime_scan, rejection_recorder, runstate, scan_events, shock_scan, short_funnel,
                strategy_pass, telemetry)
-from . import cache_shadow
 from . import structure as analysis_structure
 from .short_candidates import ShortReference, build_reference_rels, extra_candidates
 from .short_reference import completed_frame as _completed, etf_for_sector
@@ -412,71 +410,16 @@ def _cache_telemetry(mode: str, cache) -> dict:
 
 @dataclass
 class _AnalysisCtx:
-    """The base lane's analysis settings for one scan (v245): cache mode and
-    cache read once, one clock, the shadow scan number and its counts."""
+    """The base lane's analysis settings for one scan (v245): the cache mode
+    and cache read once, and one clock for every ticker."""
     mode: str
     cache: object
     scan_now: datetime
-    scan_seq: int
-    compared: int = 0
-    diffs: int = 0
-
-
-_SHADOW_LOCK = threading.Lock()
-
-
-def _new_analysis_ctx(mode: str, cache) -> _AnalysisCtx:
-    seq = cache_shadow.next_scan_seq() if mode == "shadow" else 0
-    return _AnalysisCtx(mode, cache, datetime.now(timezone.utc), seq)
-
-
-def _shadow_sampled(ticker: str, df, ctx: _AnalysisCtx) -> bool:
-    return (ctx.mode == "shadow" and ctx.cache is not None and df is not None
-            and cache_shadow.in_sample(ticker, ctx.scan_seq))
 
 
 def _scan_ticker(ticker: str, df, scan_kwargs: dict, ctx: _AnalysisCtx) -> dict:
-    """One base-lane `_scan_one` (v245), cached per `ctx`; in shadow, a sampled
-    ticker is also rerun uncached and compared. The cached stats are returned."""
-    if not _shadow_sampled(ticker, df, ctx):
-        return analyze._scan_one(ticker, df, **scan_kwargs, structure=ctx.cache, now=ctx.scan_now)
-    io, answers = cache_shadow.recording_io(analyze.LIVE_IO)
-    stats = analyze._scan_one(ticker, df, **scan_kwargs, structure=ctx.cache, now=ctx.scan_now, io=io)
-    _shadow_compare(ticker, df, stats, scan_kwargs, ctx, answers)
-    return stats
-
-
-def _shadow_compare(ticker: str, df, cached: dict, scan_kwargs: dict, ctx: _AnalysisCtx,
-                    answers: dict) -> None:
-    """The uncached, side-effect-free rerun and the comparison; a failure is
-    logged and swallowed and never touches the cached result (spec § Error handling)."""
-    try:
-        with cache_shadow.demoted_logs():
-            uncached = analyze._scan_one(ticker, df, **{**scan_kwargs, "progress": None}, structure=None,
-                                         now=ctx.scan_now, io=cache_shadow.comparison_io(answers))
-        diffs = cache_shadow.compare_stats(ticker, cached, uncached)
-        cache_shadow.write_diffs(diffs, cache_shadow.SHADOW_LOG_PATH)
-    except Exception as exc:
-        swallowed(log, "scan.analysis_cache_shadow", exc,
-                  "analysis cache shadow: comparison failed for %s", ticker, exc_info=True)
-        return
-    _count_shadow(ctx, ticker, len(diffs))
-
-
-def _count_shadow(ctx: _AnalysisCtx, ticker: str, n_diffs: int) -> None:
-    with _SHADOW_LOCK:
-        ctx.compared += 1
-        ctx.diffs += n_diffs
-    if n_diffs:
-        log.warning("analysis cache shadow: %s: %d diff(s) between the cached and the uncached "
-                    "analysis (%s)", ticker, n_diffs, cache_shadow.SHADOW_LOG_PATH)
-
-
-def _shadow_telemetry(ctx: _AnalysisCtx) -> dict:
-    """cache_compared / cache_diffs: counts in shadow, None in off and on."""
-    if ctx.mode != "shadow":
-        return {"cache_compared": None, "cache_diffs": None}
-    return {"cache_compared": ctx.compared, "cache_diffs": ctx.diffs}
+    """One base-lane `_scan_one` (v245) with the scan's cache and clock."""
+    return analyze._scan_one(ticker, df, **scan_kwargs, structure=ctx.cache, now=ctx.scan_now)
 
 
 def _hard_filters_snapshot(params: ScanParams | None = None) -> dict:
@@ -714,6 +657,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     """
     _scan_started = time.monotonic()   # Task E82: feeds log_scan_telemetry's duration_s
     fetch.reset_fetch_stats()          # v106: cold_fetch_s / price_sources for this scan
+    scan_events.mark_scan_started()          # v261: alert.posted's interim signal_to_post_s
     _phase_started = _scan_started
     phase_durations: dict[str, float] = {}
 
@@ -757,6 +701,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     live_prices = shock_scan.scan_quotes(shock_prices, tickers)   # v209: SPY/QQQ extras feed the shock pass only
     quotes_at = datetime.now(timezone.utc)   # v209: live_prices carry no per-quote time
     _finish_phase("live_prices")
+    scan_events.emit_quotes_summary(fetch.fetch_stats()["price_sources"])   # v261; ages n/a until spec 3
 
     # Market breadth (Task E28): % of the just-crawled universe trading above
     # its own 50-EMA, computed once per scan from data already in hand -- no
@@ -940,7 +885,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     # qualifying or not -- the require_confirmation gate below is applied
     # uniformly to the aggregated candidates, not decided per-ticker.
     cache_mode, analysis_cache = _start_analysis_cache()
-    analysis_ctx = _new_analysis_ctx(cache_mode, analysis_cache)   # one clock and shadow seq per scan (v245)
+    analysis_ctx = _AnalysisCtx(cache_mode, analysis_cache, datetime.now(timezone.utc))  # one clock per scan (v245)
     log.debug("analysis cache: %s", cache_mode)
     scan_kwargs = dict(horizons_to_scan=horizons_to_scan, progress=progress, regime=regime,
                        effective_min_confluence=effective_min_confluence,
@@ -1554,10 +1499,10 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
             **fetch.fetch_stats(),
             **_rebuild_stats(requote),
             **_cache_telemetry(cache_mode, analysis_cache),
-            **_shadow_telemetry(analysis_ctx),
         }
         scan_stats.update(_provider_health_fields(tickers, fresh_data, scan_stats))
         telemetry.log_scan_telemetry(scan_stats)
+        scan_events.emit_scan_finished(scan_stats)   # v261: where the telemetry row is written
         if telemetry.scan_slowdown():
             log.warning("Scan health: latest scan took %.1fs, more than 2x the median of "
                         "the prior 20 -- possible slowdown (network, cache, or universe "

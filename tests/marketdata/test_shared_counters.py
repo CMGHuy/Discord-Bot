@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import pytest
 
 from swingbot import config
+from swingbot.core.infra import event_catalogue, events
 from swingbot.core.marketdata.shared import counters
 from swingbot.core.marketdata.shared.kinds import Asker, DataKind
 
@@ -92,3 +93,39 @@ def test_warn_fail_open_is_per_operation_and_error_class(caplog):
         counters.warn_fail_open("read", OSError("z"))
         counters.warn_fail_open("lease", TimeoutError("x"))
     assert len(caplog.records) == 3
+
+
+@pytest.fixture
+def emitted(monkeypatch):
+    """(name, fields) per emit, in order; a catalogue problem fails the test."""
+    seen = []
+
+    def fake(name, **fields):
+        assert event_catalogue.problem(name, fields) is None, event_catalogue.problem(name, fields)
+        seen.append((name, fields))
+
+    monkeypatch.setattr(events, "emit", fake)
+    return seen
+
+
+def test_every_fail_open_is_an_event_even_when_the_warning_is_deduplicated(emitted, caplog):
+    counters.reset()
+    with caplog.at_level(logging.WARNING):
+        counters.warn_fail_open("read", TimeoutError("x"))
+        counters.warn_fail_open("read", TimeoutError("y"))
+        counters.warn_fail_open("lease", OSError("z"))
+
+    assert emitted == [
+        ("budget.failed_open", {"operation": "read", "reason": "TimeoutError: x"}),
+        ("budget.failed_open", {"operation": "read", "reason": "TimeoutError: y"}),
+        ("budget.failed_open", {"operation": "lease", "reason": "OSError: z"}),
+    ]
+    assert len(caplog.records) == 2
+
+
+def test_an_exception_without_a_message_keeps_its_type(emitted):
+    counters.reset()
+
+    counters.warn_fail_open("take", RuntimeError())
+
+    assert emitted == [("budget.failed_open", {"operation": "take", "reason": "RuntimeError: "})]

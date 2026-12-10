@@ -219,6 +219,20 @@ SWING_BOT_IMAGE=ghcr.io/<owner>/<repo>:sha-<good-sha> ./deploy/deploy.sh
 Find the tag under **your profile → Packages → <repo> → versions**, or in
 the "Publishing as …" line of the run that shipped it.
 
+**Rolling back past v255: downgrade first, from the new image.** The newest
+revision is `v255_001` (it was `v259_001`). An image older than v255 does not
+know it, so the image-only path above aborts before `up`. Before switching, run
+from the image that is still running:
+
+    bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot alembic downgrade v259_001"
+
+The downgrade moves the revision only: `journal_entries.doc` keeps `mfe_price`
+and `mae_price`, which older code ignores and preserves. An entry an older
+image re-journals keeps its old prices beside the new R values until v255 code
+rewrites it. Check `alembic history` first: a revision stacked on `v255_001`
+later is rolled back too. Rolling forward re-runs the backfill, which only fills
+missing keys.
+
 **Rolling back past v209: downgrade first, from the new image.** The image-only
 path above aborts before `up` when the older image does not know `v209_001`.
 Before switching to an image older than v209, run the downgrade from the image
@@ -789,9 +803,15 @@ The `v171_001` tables stay on every rollback.
 
 | Flag | Production value | Set |
 |---|---|---|
-| `ANALYSIS_CACHE` | `on` | 2026-11-25T16:15:54Z (V245-15; Phase B deployed 2026-11-25T15:15:52Z with `off`); on since 2026-12-04T09:14:24Z (V245-16) |
+| `ANALYSIS_CACHE` | `on` | 2026-11-25T16:15:54Z (V245-15; Phase B deployed 2026-11-25T15:15:52Z with `off`); on since 2026-12-04T09:14:24Z (V245-16); shadow mode removed 2026-12-08 (V245-17, bot 2.21.1); no `logs/analysis_cache_shadow.jsonl*` existed to delete |
 
-Soak: 5 trading days of `shadow` with zero diffs (`cache_diffs` in
+The modes are now `off` and `on` only. V245-17 removed `shadow`, so a stale
+`ANALYSIS_CACHE=shadow` (an old `.env` restored) runs as `off` and logs
+`invalid ANALYSIS_CACHE`. The code default is `off`: an `.env` that loses the
+key scans uncached. The soak below is history; its report reads rows that
+nothing writes any more.
+
+Soak (history): 5 trading days of `shadow` with zero diffs (`cache_diffs` in
 `data/scan_telemetry.jsonl`, one JSON line per diff in
 `logs/analysis_cache_shadow.jsonl`). The switch landed mid-session, so
 2026-11-25 is a partial day; 2026-11-26 is Thanksgiving (closed) and 2026-11-27
@@ -809,13 +829,39 @@ Soak result: PASS on 2026-12-04 (counted 2026-11-27 and 2026-11-30 to
 Rollback (spec § Rollout step 6): before any watchlist growth,
 `python3 scripts/ops/env_set.py ANALYSIS_CACHE off` plus
 `docker compose kill -s HUP bot` is a full rollback (same alerts, slower
-scans). After growth, `off` alone brings back ~3.2 s of analysis per ticker
-on the bigger list: switch `off` **and** have the partner shrink the
+scans). After growth, switch `off` **and** have the partner shrink the
 watchlist to the last size whose scan p90 was under 300 s without the cache
-(92 tickers in 2026-11). The bot keeps the removed tickers' open trades
+(`off` has not been timed since bot 2.20.6, so measure it; the older figure
+was ~3.2 s per ticker). The bot keeps the removed tickers' open trades
 monitored. Watchlist growth itself is not part of v245: it waits for
 sub-project B (fetch path) and goes in steps, each held a full trading day
 with scan p90 < 300 s.
+
+## Event logging (v261)
+
+Every container writes one JSON line per operational event to
+`/opt/swing-bot/logs/events/events-YYYY-MM-DD.jsonl` (New York date; a bind
+mount, so it survives restarts). It records scans, provider calls, refresher
+jobs, alerts, exits, rate limits and backup results; the admin **System →
+Events** tab and `scripts/ops/events_report.py [days]` read it. Nothing in it
+reaches the database.
+
+- **Kill switch:** `EVENTS_ENABLED` (default `true`). Set it `false` with
+  `scripts/ops/env_set.py` and let the bot reload; emitting stops, readers keep
+  working. Writes never raise, so a full disk cannot stop a scan.
+- **Retention:** only the `bot` container prunes (10 days, once per New York
+  date change). While the bot is down the directory is not pruned.
+- **Volume:** roughly a few MB per weekday, dominated by `refresher.job` lines
+  (every step each cycle) and provider calls. Check `du -sh logs/events` after the
+  first weekday.
+- **Refresher log:** the refresher now also writes `logs/refresher.log`
+  (5 MB x 3), shown as the third source on the Logs tab.
+- **Host cron:** `backup_db.sh` and `pitr_backup.sh` call
+  `scripts/ops/emit_event.py` on the host's `python3`, which must be 3.10 or
+  newer with tzdata. Failures are swallowed (`|| true`), so a missing
+  `backup.job` line while the backup itself ran means the host python is the cause.
+- **Rollback:** an older image ignores the extra compose variable and writes no
+  events; `logs/events/` stays behind and is inert.
 
 ## Not scheduled yet: the option-chain archive
 

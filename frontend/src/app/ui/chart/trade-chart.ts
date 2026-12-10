@@ -3,10 +3,13 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   computed,
   effect,
   inject,
   input,
+  linkedSignal,
+  signal,
   untracked,
   viewChild,
 } from '@angular/core';
@@ -14,21 +17,44 @@ import {
   BarData,
   IChartApi,
   ISeriesApi,
+  ISeriesPrimitive,
   MouseEventParams,
   Time,
   UTCTimestamp,
   createChart,
 } from 'lightweight-charts';
 
-import { ChartIndicators, ChartLevels, ChartResponse } from '../../api/models';
-import { ChartLayer, ChartPrefs } from './chart-prefs';
-import { chartOptions, chartPalette } from './chart-theme';
+import { LiveValuesStore } from '../../stores/live-values.store';
+import { PAGE_PRICE_WINDOW_S } from '../age-hint';
+import { CLOCK } from '../clock';
+import { LivePill, PriceTick, livePill, nextTick, quoteAgeS } from './live-pill';
+
+import {
+  ChartBar,
+  ChartIndicators,
+  ChartLevels,
+  ChartResponse,
+  JournalEntry,
+  TradeRow,
+} from '../../api/models';
+import { ViewportService } from '../breakpoints';
+import { CARD_WIDTH_PX, ChartCard, ChartInfoStrip } from './chart-info';
+import { ChartKey, ChartLayer, ChartPrefs } from './chart-prefs';
+import { ChartPalette, chartOptions, chartPalette } from './chart-theme';
+import { CARD_GAP_PX, CrosshairFields, cardSide, crosshairFields } from './crosshair-info';
+import { ExcursionBox, excursionBoxes, excursionPrices } from './excursion-boxes';
+import { FillMarker, fillMarkers } from './fill-markers';
 import { IndicatorPanes } from './indicator-panes';
 import { BasicOverlays } from './overlays-basic';
+import { BoxPrimitive } from './primitives/box-primitive';
 import { LegendPrimitive } from './primitives/legend-primitive';
+import { LabelPeer, MarkerPrimitive, MarkerSpec } from './primitives/marker-primitive';
 import { PlanLines } from './plan-lines';
 import { applyPricePanePalette, createPricePane } from './price-pane';
+import { RBasis, levelsWithBasis, planStripText, rAt, rBasis } from './r-basis';
+import { RRuler, rulerGeometry } from './r-ruler';
 import { StrategyOverlay } from './strategy-overlay';
+import { TouchCrosshair } from './touch-crosshair';
 import { ThemeService } from '../theme.service';
 
 /**
@@ -78,10 +104,66 @@ import { ThemeService } from '../theme.service';
  *  component's docstring, and `indicator-panes.ts`. */
 export const PANE_PRICE = 0;
 
+/** Half the live pill, px: its centre stays this far inside the price pane. */
+const PILL_HALF_PX = 10;
+
+/** Compact (§1.6): price pane, plan and boxes; no panes, no price overlays. */
+const COMPACT_LAYERS: Record<ChartLayer, boolean> = {
+  macd: false, rsi: false, keltner: false, volumeProfile: false, plan: true, mfeMae: true,
+};
+
+/** Handoff 15: the exit's R once closed, the live price's R while open. */
+function dotR(row: TradeRow, b: RBasis): number | null {
+  const price = row.status === 'CLOSED' ? (row.runner_exit_price ?? row.exit_price) : row.current_price;
+  return typeof price === 'number' && Number.isFinite(price) ? rAt(price, b) : null;
+}
+
+/**
+ * v255 §1.2/§1.3 -- fill markers and box labels as marker specs. Labels on
+ * the same bar share one stack, which the marker primitive lays out at draw
+ * time so it follows zoom, pan and resize; a box label rides a size-0 marker
+ * at the box's far corner. `textVisible` false on a phone (D5).
+ */
+export function markSpecs(
+  markers: readonly FillMarker[], boxes: readonly ExcursionBox[],
+  textVisible: boolean, palette: ChartPalette,
+): MarkerSpec[] {
+  const tone = { up: palette.up, down: palette.down, neutral: palette.textMuted };
+  const items = [
+    ...markers.map((m) => ({ time: m.time as number, price: m.price, color: tone[m.tone], text: m.text, above: m.above, size: null })),
+    ...boxes.map((b) => ({ time: b.spec.time1 as number, price: b.spec.price2, color: b.spec.border, text: b.label,
+      above: b.spec.price2 > b.spec.price1, size: 0 })),
+  ];
+  const bars = new Map<number, LabelPeer[]>();
+  return items.map(({ above, size, ...item }) => {
+    const peers = bars.get(item.time) ?? [];
+    bars.set(item.time, peers);
+    const stack = { peers, index: peers.push({ price: item.price, above }) - 1 };
+    return { ...item, outline: palette.surface, textVisible, stack, ...(size === null ? {} : { size }) };
+  });
+}
+
 @Component({
   selector: 'sb-trade-chart',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<div #host class="host"></div>`,
+  imports: [ChartInfoStrip, ChartCard, LivePill, RRuler],
+  template: `
+    @if (showStrip()) { <sb-chart-info-strip [fields]="crosshair()" [planStrip]="planStrip()" /> }
+    <div class="plot">
+      <div #host class="host"></div>
+      @if (showCard()) {
+        @if (crosshair(); as f) {
+          <sb-chart-card [fields]="f" [x]="card().x" [y]="card().y" [side]="card().side" />
+        }
+      }
+      @if (pill(); as p) {
+        @if (pillAt(); as at) {
+          <sb-live-pill [state]="p" [price]="tick().price" [y]="at.y" [style.right.px]="at.right" />
+        }
+      }
+    </div>
+    @if (ruler(); as g) { <sb-r-ruler [geometry]="g" /> }
+  `,
   styleUrl: './trade-chart.component.scss',
 })
 export class TradeChart {
@@ -90,9 +172,21 @@ export class TradeChart {
    *  caller hand this component an RSI from a different request. */
   readonly data = input<ChartResponse | null>(null);
 
+  /** v255: the row behind the chart -- R basis, fills, ruler (Handoff 8). */
+  readonly trade = input<TradeRow | null>(null);
+  /** Closed trades: the stored excursion prices for the MFE/MAE boxes (D2). */
+  readonly journal = input<JournalEntry | null>(null);
+  /** The TP1 fill instant, first PARTIAL event's `at` (Handoff 8). */
+  readonly partialAt = input<string | null>(null);
+  /** §1.6: price pane, strip and ruler only. Set once by the host. */
+  readonly compact = input(false);
+  /** Which chart this is; the layer prefs are keyed on it. */
+  readonly chartKey = input<ChartKey>('trade');
+
   /** Task 11 (v25) — which panes and overlays are hidden, remembered across a
-   *  reload. Injected rather than passed in: every chart on the page reads the
-   *  one instance, so hiding RSI in one tab hides it everywhere at once. */
+   *  reload. One injected instance holds a record per `chartKey` (v255), so
+   *  hiding RSI on one kind of chart updates every chart of that kind at once.
+   *  The record is read through `visible`, which compact overrides. */
   private readonly prefs = inject(ChartPrefs);
 
   private readonly theme = inject(ThemeService);
@@ -114,6 +208,105 @@ export class TradeChart {
    *  autoscale would be a level the reader cannot see reserving room anyway. */
   private levels: ChartLevels | null = null;
 
+  private marks: ISeriesPrimitive<Time>[] = [];
+  /** Far box prices the autoscale provider reads every frame. */
+  private extraPrices: number[] = [];
+
+  /** The layer record this chart obeys. */
+  protected readonly visible = computed(() => (this.compact() ? COMPACT_LAYERS : this.prefs.visibleFor(this.chartKey())()));
+  protected readonly basis = computed(() => rBasis(this.trade()));
+  /** D1 / Handoff 8: stop at the original stop, a trailed stop its own line. */
+  protected readonly planLevels = computed(() => {
+    const levels = this.data()?.levels;
+    return levels ? levelsWithBasis(levels, this.trade()) : null;
+  });
+  protected readonly markers = computed<FillMarker[]>(() => {
+    const data = this.data();
+    const row = this.trade();
+    return data && row ? fillMarkers(row, this.basis(), data.ohlcv, this.partialAt()) : [];
+  });
+  protected readonly boxes = computed<ExcursionBox[]>(() => {
+    this.theme.theme(); // box colours come from the palette
+    const data = this.data();
+    const row = this.trade();
+    return data && row ? excursionBoxes(row, this.journal(), chartPalette(), data.ohlcv) : [];
+  });
+  /** The boxes the MFE/MAE layer lets through; `boxes` is what could be drawn. */
+  protected readonly shownBoxes = computed(() => (this.visible().mfeMae ? this.boxes() : []));
+  protected readonly ruler = computed(() => {
+    const b = this.basis();
+    const levels = this.planLevels();
+    const row = this.trade();
+    return b && levels && row ? rulerGeometry(b, levels, dotR(row, b)) : null;
+  });
+
+  private readonly viewport = inject(ViewportService);
+  private touch: TouchCrosshair | null = null;
+
+  /** D5: on a phone the R labels, marker and box text leave the plot. */
+  protected readonly rOnPlot = computed(() => !this.viewport.isPhone());
+  /** The plan with R; on a phone also the text the plot leaves out. */
+  protected readonly planStrip = computed(() => {
+    const levels = this.planLevels();
+    const plan = levels ? planStripText(levels, this.basis()) : null;
+    const extras = this.rOnPlot() ? [] : [...this.markers().map((m) => m.text), ...this.shownBoxes().map((b) => b.label)];
+    return [plan, ...extras].filter((s): s is string => !!s).join(' · ') || null;
+  });
+  protected readonly crosshair = signal<CrosshairFields | null>(null);
+  protected readonly card = signal<{ x: number; y: number; side: 'left' | 'right' }>({ x: 0, y: 0, side: 'right' });
+  protected readonly showStrip = computed(
+    () => this.compact() || !this.viewport.finePointer() || this.viewport.isPhone());
+  protected readonly showCard = computed(
+    () => !this.compact() && this.viewport.finePointer() && !this.viewport.isPhone());
+
+  /** v255 §4: the last price is a live pill. Each host decides. */
+  readonly live = input(false);
+  private readonly injector = inject(Injector);
+  /** Read only once live: a chart that never is needs neither provider. */
+  private readonly feed = computed(() => {
+    if (!this.live()) return null;
+    return untracked(() => ({ store: this.injector.get(LiveValuesStore), clock: this.injector.get(CLOCK) }));
+  });
+  private readonly liveTicker = computed(() => {
+    const data = this.data();
+    return data && data.ohlcv.length > 0 ? data.ticker : null;
+  });
+  private readonly liveQuote = computed(() => {
+    const feed = this.feed();
+    const ticker = this.liveTicker();
+    return feed && ticker ? feed.store.quote(ticker)() : null;
+  });
+  /** The current tick and the one before it: the arrow and the flash agree. */
+  protected readonly tick = linkedSignal<{ ticker: string | null; price: number | null }, PriceTick>({
+    source: () => ({ ticker: this.live() ? this.liveTicker() : null, price: this.liveQuote()?.price ?? null }),
+    computation: (source, previous) => nextTick(source, previous?.value),
+  });
+  protected readonly pill = computed(() => {
+    const feed = this.feed();
+    if (!feed) return null;
+    const { price, prior } = this.tick();
+    const ageS = quoteAgeS(this.liveQuote()?.as_of ?? null, feed.clock());
+    return livePill({ price, prior, ageS, status: feed.store.status(), windowS: PAGE_PRICE_WINDOW_S });
+  });
+  /** Where the pill sits; null while the price has no coordinate. */
+  protected readonly pillAt = signal<{ y: number; right: number } | null>(null, {
+    equal: (a, b) => a?.y === b?.y && a?.right === b?.right,
+  });
+
+  /** What this payload can draw, hidden or not: the toolbar's toggles (V255-11). */
+  readonly availableLayers = computed<ChartLayer[]>(() => {
+    const data = this.data();
+    if (!data || this.compact()) return [];
+    const layers: ChartLayer[] = [];
+    if (data.levels) layers.push('plan');
+    if (this.boxes().length > 0) layers.push('mfeMae');
+    if (data.indicators.rsi) layers.push('rsi');
+    if (data.indicators.macd) layers.push('macd');
+    if (data.indicators.kc) layers.push('keltner');
+    if (data.volume_profile.length > 0) layers.push('volumeProfile');
+    return layers;
+  });
+
   /** Which panes this payload and the current prefs actually produce — the
    *  template's toggle control reads this, and it is what the tests assert
    *  against instead of the canvas, which jsdom never paints. Ordered to match
@@ -122,7 +315,7 @@ export class TradeChart {
   protected readonly activeLayers = computed<ChartLayer[]>(() => {
     const data = this.data();
     if (!data) return [];
-    const visible = this.prefs.visible();
+    const visible = this.visible();
     const layers: ChartLayer[] = [];
     if (data.indicators.macd && visible.macd) layers.push('macd');
     if (data.indicators.rsi && visible.rsi) layers.push('rsi');
@@ -158,8 +351,33 @@ export class TradeChart {
       // Tracked, not read inside `render()`: toggling a layer must re-run this
       // effect the same way a refetched `data` does, or a hidden pane would
       // only disappear on the next trade change rather than immediately.
-      const visible = this.prefs.visible();
+      const visible = this.visible();
       untracked(() => this.render(data, visible));
+    });
+
+    // v255: the R overlay follows the trade row, which every live quote
+    // rewrites. It repaints alone -- no setData, no fitContent, no rebuild --
+    // so the viewport stays where the reader left it (Review Focus 3).
+    effect(() => {
+      this.planLevels();
+      this.basis();
+      this.markers();
+      this.shownBoxes();
+      this.rOnPlot();
+      const visible = this.visible();
+      untracked(() => this.paintTrade(visible));
+    });
+
+    // v255 §4: the pill replaces the series' own last-value label while it
+    // shows. Options only: no setData, no viewport change.
+    effect(() => {
+      const shown = this.pill() !== null;
+      this.tick();
+      this.viewport.isPhone();
+      untracked(() => {
+        this.candles?.applyOptions({ lastValueVisible: !shown });
+        this.placePill();
+      });
     });
 
     // v225: create() read the palette once. A theme flip re-reads it and
@@ -171,6 +389,9 @@ export class TradeChart {
     });
 
     destroyRef.onDestroy(() => {
+      this.marks = [];
+      this.touch?.destroy();
+      this.touch = null;
       this.chart?.remove();
       this.chart = null;
       this.candles = null;
@@ -193,7 +414,13 @@ export class TradeChart {
     // The pane's two series come from a shared factory rather than from here,
     // so that anything else drawing this chart — SR40's comparison harness —
     // gets the same options rather than a copy that drifts.
-    const pane = createPricePane(chart, palette, () => this.levels, PANE_PRICE);
+    const pane = createPricePane(
+      chart,
+      palette,
+      () => this.levels,
+      PANE_PRICE,
+      () => this.extraPrices,
+    );
     this.candles = pane.candles;
     this.volume = pane.volume;
 
@@ -206,8 +433,22 @@ export class TradeChart {
     // here. It starts empty; `render()` fills it the moment data arrives.
     this.legend = new LegendPrimitive(palette, []);
     this.candles.attachPrimitive(this.legend);
+    // The library calls this on every pan, zoom and rescale; the price scale
+    // has no change event of its own.
+    this.candles.attachPrimitive({ updateAllViews: () => this.placePill() });
 
-    chart.subscribeCrosshairMove((param) => this.updateCrosshairLegend(param));
+    chart.subscribeCrosshairMove((param) => this.onCrosshair(param));
+
+    // §1.4: on touch, a horizontal drag moves the crosshair and a vertical
+    // one scrolls the page (host `touch-action: pan-y`); pinch still zooms.
+    if (!this.viewport.finePointer()) {
+      chart.applyOptions({ handleScroll: { horzTouchDrag: false, vertTouchDrag: false } });
+      this.touch = new TouchCrosshair(element, {
+        show: (x) => this.crosshairAtX(x),
+        move: (x) => this.crosshairAtX(x),
+        clear: () => this.clearCrosshair(),
+      });
+    }
   }
 
   private render(data: ChartResponse | null, visible: Record<ChartLayer, boolean>): void {
@@ -228,6 +469,8 @@ export class TradeChart {
       this.strategy?.detach();
       this.legend?.setLines([]);
       this.levels = null;
+      this.clearMarks();
+      this.crosshair.set(null);
       return;
     }
 
@@ -282,6 +525,7 @@ export class TradeChart {
     this.strategy?.render(data.overlays, chartPalette());
     this.renderPlan(data, visible.plan);
     this.legend?.setLines(this.legendLines());
+    this.renderMarks();
   }
 
   private restyle(): void {
@@ -292,7 +536,7 @@ export class TradeChart {
     this.legend?.setPalette(palette);
     // No `fitContent`: a flip must not move the viewport.
     const data = this.data();
-    if (data) this.paintLayers(data, this.prefs.visible());
+    if (data) this.paintLayers(data, this.visible());
   }
 
   /** The bands span the whole loaded frame, first bar to last, because risk and
@@ -307,7 +551,7 @@ export class TradeChart {
   private renderPlan(data: ChartResponse, planVisible: boolean): void {
     // Before the early return: an empty frame still has levels, and the field
     // is what the autoscale provider reads.
-    this.levels = planVisible ? data.levels : null;
+    this.levels = planVisible ? this.planLevels() : null;
 
     const first = data.ohlcv[0];
     const last = data.ohlcv[data.ohlcv.length - 1];
@@ -324,7 +568,101 @@ export class TradeChart {
       chartPalette(),
       first.t as UTCTimestamp,
       last.t as UTCTimestamp,
+      this.basis(),
+      this.rOnPlot(),
     );
+  }
+
+  /** The R overlay alone: plan lines with R, fills and boxes. */
+  private paintTrade(visible: Record<ChartLayer, boolean>): void {
+    const data = this.data();
+    if (!data || !this.candles) return;
+    this.renderPlan(data, visible.plan);
+    this.renderMarks();
+  }
+
+  /** Removed and redrawn every time, like `PlanLines` -- at most a dozen objects. */
+  private renderMarks(): void {
+    const candles = this.candles;
+    this.clearMarks();
+    if (!candles) return;
+    const boxes = this.shownBoxes();
+    this.extraPrices = excursionPrices(boxes);
+    const specs = markSpecs(this.markers(), boxes, this.rOnPlot(), chartPalette());
+    this.marks = [...boxes.map((b) => new BoxPrimitive(b.spec)), ...specs.map((s) => new MarkerPrimitive(s))];
+    for (const mark of this.marks) candles.attachPrimitive(mark);
+  }
+
+  private clearMarks(): void {
+    for (const mark of this.marks) this.candles?.detachPrimitive(mark);
+    this.marks = [];
+    this.extraPrices = [];
+  }
+
+  private barAt(time: Time | null | undefined): ChartBar | null {
+    if (time === null || time === undefined) return null;
+    return this.data()?.ohlcv.find((bar) => bar.t === time) ?? null;
+  }
+
+  private fieldsAt(bar: ChartBar): CrosshairFields {
+    return crosshairFields(bar, this.trade(), this.basis(), this.planLevels());
+  }
+
+  /** The legend readout plus the card/strip fields for the bar under the crosshair. */
+  private onCrosshair(param: MouseEventParams<Time>): void {
+    this.updateCrosshairLegend(param);
+    const bar = this.barAt(param.time);
+    this.crosshair.set(bar ? this.fieldsAt(bar) : null);
+    if (!bar || !param.point) return;
+    this.placeCard(param.point.x, param.point.y);
+  }
+
+  /** A flipped card hangs left of its anchor, so on a narrow plot the anchor
+   *  is held far enough right that the card does not leave the left edge. */
+  private placeCard(x: number, y: number): void {
+    const side = cardSide(x, this.host().nativeElement.clientWidth, CARD_WIDTH_PX);
+    const anchor = side === 'left' ? Math.max(x, CARD_GAP_PX + CARD_WIDTH_PX) : x;
+    this.card.set({ x: anchor, y, side });
+  }
+
+  /** Touch: the gesture says where; the fields are read here, not from the event. */
+  private crosshairAtX(x: number): void {
+    const chart = this.chart;
+    const candles = this.candles;
+    const bar = this.barAt(chart?.timeScale().coordinateToTime(x));
+    if (!chart || !candles || !bar) return;
+    chart.setCrosshairPosition(bar.c, bar.t as UTCTimestamp, candles);
+    this.crosshair.set(this.fieldsAt(bar));
+  }
+
+  private clearCrosshair(): void {
+    this.chart?.clearCrosshairPosition();
+    this.crosshair.set(null);
+  }
+
+  private placePill(): void {
+    untracked(() => {
+      const price = this.pill() ? this.tick().price : null;
+      this.pillAt.set(price === null ? null : this.pillSpot(price));
+    });
+  }
+
+  /** Clamped into the price pane: a live price outside the loaded bars' scale
+   *  still shows at the edge. On a phone left of the axis, so plan tags win (D5). */
+  private pillSpot(price: number): { y: number; right: number } | null {
+    const y = this.candles?.priceToCoordinate(price) ?? null;
+    const height = this.paneHeight();
+    if (y === null || height <= 0) return null;
+    const right = this.viewport.isPhone() ? this.axisWidth() : 0;
+    return { y: Math.max(PILL_HALF_PX, Math.min(y, height - PILL_HALF_PX)), right };
+  }
+
+  private paneHeight(): number {
+    return this.chart?.panes()[PANE_PRICE]?.getHeight() ?? 0;
+  }
+
+  private axisWidth(): number {
+    return this.chart?.priceScale('right').width() ?? 0;
   }
 
   /** TradingView's own behaviour: the legend's base lines (notes and drawn

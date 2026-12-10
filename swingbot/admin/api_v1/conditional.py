@@ -48,6 +48,10 @@ InputsFn = Callable[[str, Mapping], tuple]
 CONDITIONAL_ATTR = "__conditional__"
 CACHE_CONTROL = "private, no-cache"
 _TAG_HEX = 32
+# A 200 whose body is partly failed (v269: a `dims=` error block); never tagged, so a Retry is
+# never answered with a 304. A response header, not `g`, because a single-flight follower
+# replays the leader's frozen headers but has its own `g`.
+PARTIAL_HEADER = "X-Swingbot-Partial"
 
 
 def normalised_query(args: MultiDict) -> str:
@@ -141,7 +145,9 @@ def _with_tag(response, tag: str):
 
 def conditional(route_key: str, admit: Callable[[MultiDict], bool], *,
                 inputs_fn: InputsFn | None = None) -> Callable[[F], F]:
-    """Weak ETag / 304 for one GET view; place it under @require_auth, above @read_scope."""
+    """Weak ETag / 304 for one GET view; place it under @require_auth, above @read_scope.
+
+    A 200 marked ``PARTIAL_HEADER: 1`` by the view is returned untagged."""
 
     def decorate(view: F) -> F:
         @functools.wraps(view)
@@ -150,7 +156,7 @@ def conditional(route_key: str, admit: Callable[[MultiDict], bool], *,
             if tag is not None and if_none_match_hits(request.headers.get("If-None-Match"), tag):
                 return _with_tag(make_response("", 304), tag)
             response = make_response(view(*args, **kwargs))
-            if tag is not None and response.status_code == 200:
+            if tag is not None and response.status_code == 200 and response.headers.get(PARTIAL_HEADER) != "1":
                 _with_tag(response, tag)
             return response
 

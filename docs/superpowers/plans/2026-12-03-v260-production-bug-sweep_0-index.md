@@ -374,3 +374,5 @@ Decisions taken at plan time (binding for part writers and implementers):
   the 1m fallback never runs. Not addressed in v260.
 - **Swallowed tag:** V260-11 uses `ops.side_engine_budget` (the ratchet TAG_RE
   allows only scan|marketdata|earnings|runstate|ops prefixes).
+
+- **V260-2 result (2026-12-09).** Branch CI run 48268570914 (workflow_dispatch on the plan branch, V260-1 at 62de03f4a): all jobs green, `ci_skip_guard` printed `db_skips=0` for all 32 suites. Exposed DB-test failures: none. B1-B5 proceed.

@@ -80,8 +80,8 @@ def test_analysis_prefix_seconds():
 
 
 def test_cache_summary_text():
-    assert scan_run._cache_summary("shadow", _warm(StructureCache(5))) == \
-        "analysis cache shadow: 1 hit(s), 1 miss(es)"
+    assert scan_run._cache_summary("on", _warm(StructureCache(5))) == \
+        "analysis cache on: 1 hit(s), 1 miss(es)"
     assert scan_run._cache_summary("off", None) == "analysis cache off"
 
 

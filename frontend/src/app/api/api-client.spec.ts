@@ -160,6 +160,30 @@ describe('ApiClient — scope and analytics', () => {
     req.flush(body);
     expect(got).toEqual(body);
   });
+
+  it('r-histogram and daily-r are GETs carrying the book scope (v255)', () => {
+    api.analyticsRHistogram({ ledger: 'both', strategy: 'RSI', to: null }).subscribe();
+    const hist = http.expectOne((r) => r.url.endsWith('/analytics/r-histogram'));
+    expect(hist.request.method).toBe('GET');
+    expect(hist.request.params.get('ledger')).toBe('both');
+    expect(hist.request.params.get('strategy')).toBe('RSI');
+    expect(hist.request.params.has('to')).toBe(false);
+    hist.flush({ bins: [], mean_r: null, median_r: null, mean_r_ex_top: null, skipped_n: 0, as_of: null,
+                 scope: { from: null, to: null, ledger: 'both', strategy: 'RSI', horizon: null, direction: null }, n: 0 });
+
+    api.analyticsDailyR({ from: '2026-08-01', direction: 'bearish' }).subscribe();
+    const daily = http.expectOne((r) => r.url.endsWith('/analytics/daily-r'));
+    expect(daily.request.method).toBe('GET');
+    expect(daily.request.params.get('from')).toBe('2026-08-01');
+    expect(daily.request.params.get('direction')).toBe('bearish');
+    daily.flush({ days: [], closing_days: 0, skipped_n: 0, as_of: null,
+                  scope: { from: '2026-08-01', to: null, ledger: 'main', strategy: null, horizon: null, direction: 'bearish' }, n: 0 });
+  });
+
+  it('r-histogram without a scope sends no parameters (the server defaults to the main ledger)', () => {
+    api.analyticsRHistogram().subscribe();
+    expect(http.expectOne((r) => r.url.endsWith('/analytics/r-histogram')).request.params.keys()).toEqual([]);
+  });
 });
 
 describe('ApiClient — equity candles', () => {

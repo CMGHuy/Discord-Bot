@@ -54,8 +54,9 @@ def find_mismatches(trades: list[dict], journal: dict[str, dict]) -> list[tuple[
 #: Fields that depend on the exit. Everything else -- above all what the
 #: plan was told at issuance (confidence, risk_features, entry_context),
 #: which the journal freezes (v86, journal.py) -- stays as first written.
-EXIT_FIELDS = ("outcome", "r_realized", "mfe_r", "mae_r", "exit_efficiency",
-               "excursion_source", "holding_days", "tags", "auto_lesson", "closed_at")
+EXIT_FIELDS = ("outcome", "r_realized", "mfe_r", "mae_r", "mfe_price", "mae_price",
+               "exit_efficiency", "excursion_source", "holding_days", "tags",
+               "auto_lesson", "closed_at")
 
 
 def merge_entry(rebuilt: dict, old: dict) -> dict:

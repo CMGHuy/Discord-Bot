@@ -912,7 +912,7 @@ describe('Dashboard trade drawer (v179 §3.2)', () => {
     expect(location.urlChanges.slice(before)).toEqual(['/dashboard?trade=t1']);
   });
 
-  it('fetches nothing and re-runs no resolver when only the trade changes', async () => {
+  it('fetches only the detail chart and re-runs no resolver when only the trade changes', async () => {
     const { harness, backend } = await routed('/dashboard');
     await answer(harness, backend, [ACTIVITY_ROW]);
     backend.match(() => true);              // drain anything unrelated to the drawer
@@ -920,7 +920,7 @@ describe('Dashboard trade drawer (v179 §3.2)', () => {
     harness.routeNativeElement!.querySelector<HTMLButtonElement>('sb-recent-activity button.event-hit')!.click();
     await settled(harness);
     expect(drawer(harness)).not.toBeNull();
-    expect(backend.match(() => true)).toEqual([]);
+    expect(backend.match((r) => r.url !== '/api/v1/market/chart/AAPL')).toEqual([]);
     expect(resolverRuns).toBe(runs);
   });
 

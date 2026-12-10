@@ -140,7 +140,8 @@ def test_heartbeat_key_matches_the_contract():
     assert market_refresh.HEARTBEAT_KEY == admin_refresh.HEARTBEAT_KEY == "refresher"
 
 
-def test_main_runs_the_loop_with_a_stop_event(monkeypatch):
+def test_main_runs_the_loop_with_a_stop_event(monkeypatch, tmp_path, restore_root_logging):
+    monkeypatch.setattr(entry.config, "REFRESHER_LOG_FILE", str(tmp_path / "refresher.log"))
     monkeypatch.setattr(entry.prebuilt_views, "share_trades_across_builds", lambda on=True: None)
     got = []
     monkeypatch.setattr(entry.loop, "run_forever", got.append)

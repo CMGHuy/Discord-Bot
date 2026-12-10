@@ -17,7 +17,7 @@ const GAP_TOLERANCE = 0.01;
 export const NEAR_STOP_R = 0.25;
 const OPEN_STATUSES: ReadonlySet<string> = new Set(['ACTIVE', 'PARTIAL']);
 /** plan_manager `_STOPPED_REASONS`. */
-const STOPPED_REASONS: ReadonlySet<string> = new Set(['loss', 'scratch', 'tp1_runner_be', 'tp1_runner_trail']);
+export const STOPPED_REASONS: ReadonlySet<string> = new Set(['loss', 'scratch', 'tp1_runner_be', 'tp1_runner_trail']);
 const EPS = 1e-9;
 
 export interface AttentionCue {
@@ -130,7 +130,7 @@ export function nearStopCue(row: TradeRow, status: MarketStatus | null, nowMs: n
   return distance <= NEAR_STOP_R + EPS ? make('near', row, `${row.ticker} near stop`) : null;
 }
 
-function staleChip(age: number | null): string {
+export function staleChip(age: number | null): string {
   if (age === null) return 'STALE';
   if (age < 60) return `STALE ${Math.floor(age)}s`;
   return age < 3600 ? `STALE ${Math.floor(age / 60)}m` : `STALE ${Math.floor(age / 3600)}h`;

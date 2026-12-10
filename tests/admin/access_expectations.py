@@ -29,9 +29,9 @@ _PUBLIC = [
 #: fills any reader triggers, never a change to the book (V207-7 audit).
 _VIEWER_GET = [
     "/analytics/benchmark", "/analytics/by-dimension", "/analytics/calibration", "/analytics/cohort",
-    "/analytics/equity-curve", "/analytics/exit-quality", "/analytics/heat-grid",
+    "/analytics/daily-r", "/analytics/equity-curve", "/analytics/exit-quality", "/analytics/heat-grid",
     "/analytics/journal", "/analytics/override-fidelity", "/analytics/partials",
-    "/analytics/performance", "/analytics/plans", "/analytics/registry",
+    "/analytics/performance", "/analytics/plans", "/analytics/r-histogram", "/analytics/registry",
     "/analytics/snapshot", "/analytics/soak", "/analytics/strategies",
     "/analytics/variance-band",
     "/calendar/pnl", "/calendar/pnl/day", "/calendar/pnl/day/sparklines",
@@ -47,7 +47,7 @@ _VIEWER_GET = [
 
 _ADMIN_GET = [
     "/analytics/tuning/proposals", "/jobs", "/jobs/<job_id>", "/jobs/<job_id>/result",
-    "/jobs/tune/defaults", "/system/health", "/system/logs", "/system/logs/raw",
+    "/jobs/tune/defaults", "/system/events/summary", "/system/health", "/system/logs", "/system/logs/raw",
     "/system/settings", "/system/settings/export", "/versions",
 ]
 

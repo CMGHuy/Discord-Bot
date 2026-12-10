@@ -8,23 +8,32 @@ import {
 } from '@angular/core';
 import { Router } from '@angular/router';
 
-import { LogSource, SystemStore, SystemTab, systemTabFrom } from '../../stores/system.store';
+import {
+  EventRange,
+  LogSource,
+  SystemStore,
+  SystemTab,
+  eventRangeFrom,
+  systemTabFrom,
+} from '../../stores/system.store';
 import { Button } from '../../ui/button';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { Tab, TabBar } from '../../ui/layout';
 import { TabSlide } from '../../ui/motion/tab-slide';
 import { Page } from '../../ui/page';
+import { EventsTab } from './events-tab';
 import { LogsTab } from './logs-tab';
 import { ProvidersTab } from './providers-tab';
 import { ScanTab } from './scan-tab';
 import { SettingsTab } from './settings-tab';
 import { UsersTab } from './users-tab';
 
-/** Scan · Providers · Settings · Logs — v195 §5.1, the order of
+/** Scan · Providers · Events · Settings · Logs · Users — v195 §5.1, the order of
  *  `SYSTEM_TABS`. Settings stays the landing tab (correction 4). */
 const TABS: Tab[] = [
   { id: 'scan', label: 'Scan' },
   { id: 'providers', label: 'Providers' },
+  { id: 'events', label: 'Events' },
   { id: 'settings', label: 'Settings' },
   { id: 'logs', label: 'Logs' },
   { id: 'users', label: 'Users' },
@@ -38,6 +47,7 @@ export type SystemAction = 'restart' | 'clear-log' | 'discard';
 export const TAB_ACTION: Readonly<Record<SystemTab, SystemAction | null>> = {
   scan: 'restart',
   providers: null,
+  events: null, // a readout (v261), like Providers
   settings: 'discard',
   logs: 'clear-log',
   users: null, // its commands are per row
@@ -80,7 +90,7 @@ export function clearLogConsequence(path: string | null | undefined, source: Log
 @Component({
   selector: 'sb-system',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Page, TabBar, TabSlide, Button, ConfirmDialog, SettingsTab, LogsTab, ScanTab, ProvidersTab, UsersTab],
+  imports: [Page, TabBar, TabSlide, Button, ConfirmDialog, SettingsTab, LogsTab, ScanTab, ProvidersTab, EventsTab, UsersTab],
   // v54 D1: the tabs behind this shell are dense operational surfaces --
   // tight rows, more per screen -- so it defaults to the instrument
   // register. On the host (a static class, not a template wrapper) because
@@ -145,6 +155,9 @@ export function clearLogConsequence(path: string | null | undefined, source: Log
           @case ('providers') {
             <sb-providers-tab />
           }
+          @case ('events') {
+            <sb-events-tab [range]="eventRange()" (rangeChange)="goToRange($event)" />
+          }
           @case ('logs') {
             <sb-logs-tab />
           }
@@ -200,6 +213,8 @@ export class System {
   /** Arrives through `withComponentInputBinding`, so this component is
    *  testable without standing up a router. */
   readonly tab = input<string>();
+  /** The raw `?range=` value, bound like `tab`. */
+  readonly range = input<string | undefined>(undefined);
 
   protected readonly tabs = TABS;
   /** The strip's keys in order, for the body's slide direction (spec v256 §1). */
@@ -208,6 +223,9 @@ export class System {
   /** An unknown or absent `?tab=` falls back to Settings rather than
    *  rendering nothing, so a hand-edited URL still shows something. */
   protected readonly activeTab = computed<SystemTab>(() => systemTabFrom(this.tab()));
+
+  /** The Events tab's look-back; an unknown or absent value is 1d. */
+  protected readonly eventRange = computed<EventRange>(() => eventRangeFrom(this.range()));
 
   /** The dialog showing, if any. Only ever set from a header button, so no
    *  confirmation shows for a command nobody asked for. */
@@ -244,6 +262,15 @@ export class System {
     // default tab drops the parameter rather than pinning `?tab=settings`.
     void this.router.navigate([], {
       queryParams: { tab: tab === 'settings' ? null : tab },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
+  /** Same three options as `goToTab`; 1d is the default, so it drops the parameter. */
+  protected goToRange(range: EventRange): void {
+    void this.router.navigate([], {
+      queryParams: { range: range === 1 ? null : range },
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });

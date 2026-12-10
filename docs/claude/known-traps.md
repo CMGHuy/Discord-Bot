@@ -706,11 +706,17 @@ a behaviour change, never a fixture to refresh.
   `phases_s.analysis_prefix`; `scripts/perf/analysis_phase_report.py`
   turns them into seconds per ticker.
 - **Rollback.** Before any watchlist growth, `ANALYSIS_CACHE=off` alone is
-  a full rollback (same alerts, ~3.2 s per ticker). After growth, `off`
-  must come with shrinking the watchlist to the last size whose scan p90
-  was under 300 s without the cache (92 tickers in 2026-11), or scans run
-  back to back past the interval. The removed tickers' open trades stay
-  monitored.
-- **Shadow mode** (`shadow`, comparing a third of the watchlist uncached
-  into `logs/analysis_cache_shadow.jsonl`) exists until V245-17 removes it;
-  a stale `shadow` in `.env` then reads as `off` with a warning.
+  a full rollback (same alerts, slower). After growth, `off` must come with
+  shrinking the watchlist to the last size whose scan p90 was under 300 s
+  without the cache, or scans run back to back past the interval. The
+  removed tickers' open trades stay monitored. `off` has not been timed
+  since the open-row read fix (bot 2.20.6): measure before sizing from the
+  older ~3.2 s per ticker.
+- **Cache size.** Three entries per ticker, so `STRUCTURE_CACHE_MAX=320`
+  holds 106 tickers (SHORT-lane symbols share it). A sequential scan over an
+  overflowing LRU can miss almost every time, with identical alerts and no
+  warning. `cache_hits` counts key matches, not entries actually reused.
+- **No shadow mode.** `shadow` (the soak's uncached comparison) was removed
+  in V245-17; a stale `ANALYSIS_CACHE=shadow` in `.env` reads as `off` with
+  an `invalid ANALYSIS_CACHE` warning, so a "slow again" bot after an
+  `.env` restore is this first.

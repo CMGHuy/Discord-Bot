@@ -395,6 +395,8 @@ def _row_from_plan(plan: dict, trade: dict | None, noted: set) -> dict:
         # v253 -- why the plan ended (CLOSED/CANCELLED only), for the SPA's
         # attention cues. A call, not a branch: this function is pinned at 15.
         "close_reason": _close_reason(plan),
+        # v255 -- the chart's fill markers (CLOSED only). A call, as above.
+        "closed_fills": _closed_fills(plan, trade),
     }
     # v177 -- the Plan cell's runner fields. One call and no branch here:
     # this function is pinned at complexity 15, every condition lives in the
@@ -494,6 +496,31 @@ def _plan_row_r(plan: dict, trade: dict | None) -> float | None:
     if trade is None or plan.get("status") not in _TERMINAL:
         return None
     return dash.closed_r(trade)
+
+
+def _banked_tp1_fill(plan: dict) -> dict | None:
+    """The TP1 fill of a plan that scaled out: its first leg, when that leg
+    is TP1 (`reason` defaults as in `_closed_manually_after_tp1`) and left a
+    runner (`fraction` < 1)."""
+    legs = plan.get("legs_realized") or [{}]
+    leg = legs[0]
+    if leg.get("reason", "tp1") != "tp1" or not 0 < leg.get("fraction", 0) < 1:
+        return None
+    return {key: leg.get(key) for key in ("exit_price", "r", "fraction")}
+
+
+def _closed_fills(plan: dict, trade: dict | None) -> dict | None:
+    """v255: what the chart's fill markers need from a CLOSED plan. Its own
+    key because the `banked_*` row fields are PARTIAL-only and drive table
+    cells. `stop` is the stop in force at the close (`stop_loss` on a CLOSED
+    row is the original one); `trade_r` is the whole trade's R, also on a leg
+    row, whose `r_multiple` is the leg's."""
+    if plan.get("status") != "CLOSED":
+        return None
+    working = plan.get("working_stop")
+    return {"tp1": _banked_tp1_fill(plan),
+            "trade_r": _plan_row_r(plan, trade),
+            "stop": plan.get("stop_loss") if working is None else working}
 
 
 def _live_r(row: dict, price: float) -> float | None:
@@ -741,6 +768,8 @@ def _row_from_trade(t: dict, noted: set) -> dict:
         "leg_exit_reason": None,
         # v253 -- a legacy trade never gets an attention cue (Handoff 10).
         "close_reason": None,
+        # v255 -- no plan, no legs and no working stop to report.
+        "closed_fills": None,
     }
 
 

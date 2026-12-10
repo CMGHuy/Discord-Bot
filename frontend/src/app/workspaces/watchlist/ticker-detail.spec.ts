@@ -4,8 +4,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, input, provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
@@ -16,6 +17,7 @@ import { TradeRow } from '../../api/models';
 import { ChartStore } from '../../stores/chart.store';
 import { TradesStore } from '../../stores/trades.store';
 import { TickerDetail } from './ticker-detail';
+import { ChartToolbar } from '../../ui/chart/chart-toolbar';
 import { TradeChart } from '../../ui/chart/trade-chart';
 import { componentCss } from '../../ui/testing/component-css';
 import { RouteTitleService } from '../../routing/route-title.service';
@@ -23,7 +25,7 @@ import { RouteTitleService } from '../../routing/route-title.service';
 // The canvas chart needs browser APIs absent in jsdom; these cases exercise
 // the real table and drawer, so replace only that unrelated rendering leaf.
 @Component({ selector: 'sb-trade-chart', template: '' })
-class ChartStub { readonly data = input<unknown>(null); }
+class ChartStub { readonly data = input<unknown>(null); readonly chartKey = input<string>('trade'); readonly live = input(false); }
 
 function row(overrides: Partial<TradeRow>): TradeRow {
   return {
@@ -178,11 +180,57 @@ describe('TickerDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
   it('puts the counts at the header right, the chart primary and the trades panel secondary', () => {
     const page = el(mountDetail());
     expect(page.querySelector('sb-page [page-actions]')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('1 open · 1 closed');
-    expect(page.querySelector('sb-page [page-primary]')!.tagName.toLowerCase()).toBe('sb-chart-container');
+    const primary = page.querySelectorAll('sb-page [page-primary]');
+    expect(primary).toHaveLength(1);
+    expect([...primary[0].children].map((n) => n.tagName.toLowerCase()))
+      .toEqual(['sb-chart-toolbar', 'sb-chart-container']);
     const secondary = page.querySelectorAll('sb-page [page-secondary]');
     expect(secondary).toHaveLength(1);
     expect(secondary[0].querySelector('sb-data-table')).toBeTruthy();
     expect(secondary[0].querySelector('a.all-link')!.getAttribute('href')).toBe('/trades?ticker=NVDA');
+  });
+
+  it('puts the chart toolbar above the chart; a range pill sets the window (v255 §4)', () => {
+    const fixture = mountDetail();
+    const primary = [...el(fixture).querySelector('[page-primary]')!.children].map((n) => n.tagName.toLowerCase());
+    expect(primary.slice(0, 2)).toEqual(['sb-chart-toolbar', 'sb-chart-container']);
+    el(fixture).querySelectorAll<HTMLButtonElement>('sb-chart-toolbar .pill')[0].click();
+    expect(TestBed.inject(ChartStore).window()).toBe(63);
+  });
+
+  it('keys the chart and its toolbar as the ticker chart, so they share toggles (v255 §4)', () => {
+    const debug = mountDetail().debugElement;
+    const chart = debug.query(By.directive(ChartStub)).componentInstance as ChartStub;
+    const bar = debug.query(By.directive(ChartToolbar)).componentInstance as ChartToolbar;
+    expect([chart.chartKey(), bar.chartKey()]).toEqual(['ticker', 'ticker']);
+  });
+
+  it('opens the chart fullscreen with a second chart keyed fullscreen; Back closes only it (v255 §4)', () => {
+    installDialogPolyfill();
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => undefined);
+    const fixture = mountDetail();
+    el(fixture).querySelector<HTMLButtonElement>('[page-primary] > sb-chart-toolbar .fullscreen')!.click();
+    fixture.detectChanges();
+    const dialog = el(fixture).querySelector('sb-chart-fullscreen dialog') as HTMLDialogElement;
+    expect(dialog.open).toBe(true);
+    const keys = () => fixture.debugElement.queryAll(By.directive(ChartStub))
+      .map((d) => (d.componentInstance as ChartStub).chartKey());
+    expect(keys()).toEqual(['ticker', 'fullscreen']);
+    window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    fixture.detectChanges();
+    expect(dialog.open).toBe(false);
+    expect(keys()).toEqual(['ticker']);
+    expect(back).not.toHaveBeenCalled();
+    back.mockRestore();
+  });
+
+  it('is a live chart on the page and in fullscreen (v255 §4)', () => {
+    installDialogPolyfill();
+    const fixture = mountDetail();
+    el(fixture).querySelector<HTMLButtonElement>('[page-primary] > sb-chart-toolbar .fullscreen')!.click();
+    fixture.detectChanges();
+    expect(fixture.debugElement.queryAll(By.directive(ChartStub)).map((d) => (d.componentInstance as ChartStub).live()))
+      .toEqual([true, true]);
   });
 
   it('sets its order figures on the 14px body step, in both densities', () => {

@@ -1,5 +1,5 @@
 from tests.conftest import make_ohlcv
-from swingbot.core.analytics.mfe_mae import compute_mfe_mae
+from swingbot.core.analytics.mfe_mae import compute_mfe_mae, excursion_prices
 
 
 def test_bullish_mfe_mae_and_exit_efficiency():
@@ -97,3 +97,36 @@ def test_entry_day_bar_contains_price_extreme():
     assert m["mfe_r"] == 0.25  # (101-100)/4
     # Min low across bars is 99, entry is 100, risk is 4
     assert m["mae_r"] == 0.25  # (100-99)/4
+
+
+def test_excursion_prices_long():
+    # entry 100, risk 2: +2R high is 104, a 0.25R adverse move is 99.5
+    assert excursion_prices(100.0, 2.0, True, 2.0, 0.25) == (104.0, 99.5)
+
+
+def test_excursion_prices_short_mirror():
+    assert excursion_prices(100.0, 2.0, False, 2.0, 0.25) == (96.0, 100.5)
+
+
+def test_excursion_prices_none_in_none_out():
+    assert excursion_prices(100.0, 2.0, True, None, 0.5) == (None, 99.0)
+    assert excursion_prices(100.0, 2.0, True, 1.0, None) == (102.0, None)
+    assert excursion_prices(100.0, 2.0, True, None, None) == (None, None)
+
+
+def test_excursion_prices_zero_r_is_the_entry_price():
+    assert excursion_prices(142.1, 4.3, True, 0.0, 0.0) == (142.1, 142.1)
+
+
+def test_excursion_prices_round_to_four_places():
+    mfe, mae = excursion_prices(101.37, 1.234567, True, 1.3333, 0.1111)
+    assert mfe == round(101.37 + 1.3333 * 1.234567, 4)
+    assert mae == round(101.37 - 0.1111 * 1.234567, 4)
+
+
+def test_compute_mfe_mae_keeps_its_three_key_contract():
+    df = make_ohlcv([100, 108, 98, 104], spread_pct=0.0, start="2026-03-02")
+    t = {"direction": "bullish", "entry": 100.0, "stop_loss": 96.0, "exit_price": 104.0,
+         "opened_at": "2026-03-02T15:00:00+00:00", "closed_at": "2026-03-05T15:00:00+00:00",
+         "status": "win"}
+    assert set(compute_mfe_mae(t, df)) == {"mfe_r", "mae_r", "exit_efficiency"}
