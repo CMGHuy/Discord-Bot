@@ -72,6 +72,8 @@
 .equity-head p { margin: 0; overflow-wrap: anywhere; }
 .thin { color: var(--text-muted); }
 .weak-note { margin: 0; color: var(--warn); font-size: var(--text-chip); }
+/* v255 §4: the fullscreen pair; short sheets scroll it, never the page. */
+.fs-pair { min-width: 0; min-height: 0; overflow: hidden auto; }
 @include phone {
   .panels {
     grid-template-columns: 1fr;

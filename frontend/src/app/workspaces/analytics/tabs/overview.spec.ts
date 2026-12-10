@@ -2,10 +2,12 @@ import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MarketMeta } from '../../../api/models';
+import { installDialogPolyfill } from '../../../testing/dialog-polyfill';
 import { installMatchMediaPolyfill } from '../../../testing/match-media-polyfill';
+import { ChartToolbar } from '../../../ui/chart/chart-toolbar';
 import { TimeScaleSync } from '../../../ui/chart/time-scale-sync';
 import { TimeSeries } from '../../../ui/chart/time-series';
 import { amount, money } from '../../../ui/format';
@@ -18,11 +20,12 @@ import { PreferencesStore } from '../../../stores/preferences.store';
 import { ANALYTICS_DRAWDOWN_LABEL, ANALYTICS_EXPR_ABOUT, ANALYTICS_SHARPE_LABEL, DRAWDOWN_CHART_LABEL, OverviewTab } from './overview';
 import { BAND_OK } from './variance-band.fixture';
 import { Hint } from '../../../ui/hint';
-import { componentCss } from '../../../ui/testing/component-css';
+import { componentCss, ruleBody } from '../../../ui/testing/component-css';
 import { PERFORMANCE_CAVEAT, StatTile } from '../../../ui/stat-tile';
 
 // sb-time-series creates a real lightweight-charts chart; fancy-canvas needs matchMedia.
 installMatchMediaPolyfill();
+installDialogPolyfill();
 
 const SNAP_META: MarketMeta = {
   as_of: '2026-10-29', refreshing: false, stale_count: 0, missing_count: 0, incomplete: false,
@@ -612,5 +615,119 @@ describe('OverviewTab equity and drawdown on sb-time-series (v246 §A3)', () => 
     expect(text).toContain('about 2% of the balance');
     expect(text).toContain('balance at the start of the range');
     expect(text.split(PERFORMANCE_CAVEAT)).toHaveLength(2);
+  });
+});
+
+describe('OverviewTab equity fullscreen (v255 §4, Handoff 5)', () => {
+  let back: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    TestBed.resetTestingModule();
+    back = vi.spyOn(window.history, 'back').mockImplementation(() => undefined);
+  });
+  afterEach(() => back.mockRestore());
+
+  const toolbars = (fixture: ComponentFixture<unknown>) =>
+    fixture.debugElement.queryAll(By.directive(ChartToolbar)).map((d) => d.componentInstance as ChartToolbar);
+  const dialog = (el: HTMLElement) => el.querySelector('.equity-panel sb-chart-fullscreen dialog') as HTMLDialogElement;
+  function opened(over: Record<string, unknown> = {}) {
+    const { fixture, el } = render(over);
+    toolbars(fixture)[0].fullscreen.emit();
+    fixture.detectChanges();
+    return { fixture, el };
+  }
+
+  it('has a toolbar with fullscreen only: no ranges, no layers', () => {
+    const { el, fixture } = render();
+    const buttons = el.querySelectorAll('.equity-bar sb-chart-toolbar button');
+    expect([...buttons].map((b) => b.getAttribute('aria-label'))).toEqual(['Fullscreen']);
+    expect(toolbars(fixture)[0].chartKey()).toBeNull();
+    expect(timeSeries(fixture)).toHaveLength(2);
+  });
+
+  it('opens a second pair with its own sync; the page pair is not rebuilt and nothing refetches', () => {
+    const reload = vi.fn();
+    const { fixture, el } = render({ reload });
+    const page = timeSeries(fixture);
+    const canvases = page.map((c) => (c as unknown as { chart: unknown }).chart);
+    toolbars(fixture)[0].fullscreen.emit();
+    fixture.detectChanges();
+    expect(dialog(el).open).toBe(true);
+    const all = timeSeries(fixture);
+    expect(all).toHaveLength(4);
+    expect(all.slice(0, 2)).toEqual(page);
+    expect(page.map((c) => (c as unknown as { chart: unknown }).chart)).toEqual(canvases);
+    const [, , equity, drawdown] = all;
+    expect([equity.kind(), drawdown.kind()]).toEqual(['area', 'baseline']);
+    expect(equity.sync()).toBe(drawdown.sync());
+    expect(equity.sync()).not.toBe(page[0].sync());
+    expect([equity.points(), drawdown.points()]).toEqual([page[0].points(), page[1].points()]);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('keeps the page labels, so the copies reuse the spent draw key (Handoff 10)', () => {
+    const labels = timeSeries(opened().fixture).map((c) => c.label());
+    expect(labels.slice(2)).toEqual(labels.slice(0, 2));
+    expect(labels.map((l) => l.split(',')[0])[0]).toBe('Equity curve');
+  });
+
+  it('repeats the header in the sheet and follows the window height', () => {
+    const { fixture, el } = opened();
+    expect(dialog(el).querySelector('.fs-pair .figures')!.textContent).toBe(el.querySelector('.equity-head .figures')!.textContent);
+    const height = window.innerHeight;
+    try {
+      Object.defineProperty(window, 'innerHeight', { value: 1020, configurable: true, writable: true });
+      window.dispatchEvent(new Event('resize'));
+      fixture.detectChanges();
+      expect(timeSeries(fixture).slice(2).map((c) => c.height())).toEqual([520, 280]);
+      expect(timeSeries(fixture).slice(0, 2).map((c) => c.height())).toEqual([200, 120]);
+    } finally {
+      Object.defineProperty(window, 'innerHeight', { value: height, configurable: true, writable: true });
+    }
+  });
+
+  it('closes from its own ⤢ and from Back, leaving the page pair', () => {
+    const { fixture, el } = opened();
+    const page = timeSeries(fixture).slice(0, 2);
+    toolbars(fixture)[1].fullscreen.emit();
+    fixture.detectChanges();
+    expect([dialog(el).open, timeSeries(fixture).length]).toEqual([false, 2]);
+    back.mockClear();
+    toolbars(fixture)[0].fullscreen.emit();
+    fixture.detectChanges();
+    window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    fixture.detectChanges();
+    expect(dialog(el).open).toBe(false);
+    expect(back).not.toHaveBeenCalled();
+    expect(timeSeries(fixture)).toEqual(page);
+  });
+
+  it('survives a refetch error while open, and says so when the points vanish', () => {
+    const equityCurve = signal<unknown>(storeStub().equityCurve());
+    const equityCurveError = signal<string | null>(null);
+    const { fixture, el } = opened({ equityCurve, equityCurveError });
+    equityCurveError.set('boom');
+    fixture.detectChanges();
+    expect(dialog(el).open).toBe(true);
+    expect(timeSeries(fixture)).toHaveLength(2);
+    equityCurve.set({ points: [], points_n: 0, as_of: null, scope: {}, n: 0 });
+    fixture.detectChanges();
+    expect(dialog(el).textContent).toContain('No closed trades in this scope');
+  });
+
+  it('offers no toolbar while loading, failed or empty', () => {
+    const states: Record<string, unknown>[] = [
+      { equityCurve: signal(null) },
+      { equityCurve: signal(null), equityCurveError: signal('boom') },
+      { equityCurve: signal({ points: [], points_n: 0, as_of: null, scope: {}, n: 0 }) },
+    ];
+    for (const state of states) {
+      TestBed.resetTestingModule();
+      expect(toolbars(render(state).fixture)).toHaveLength(0);
+    }
+  });
+
+  it('scrolls the pair inside the sheet, never the page', () => {
+    const css = componentCss('app/workspaces/analytics/tabs/overview.ts');
+    expect(ruleBody(css, '.fs-pair')).toMatch(/min-height: 0;[\s\S]*overflow: hidden auto;/);
   });
 });

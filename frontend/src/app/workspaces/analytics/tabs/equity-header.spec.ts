@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { EquityCurvePoint } from '../../../api/models';
-import { equityHeader, maxDrawdownFigures, peakToTrough } from './equity-header';
+import { equityHeader, fullscreenPairHeights, maxDrawdownFigures, peakToTrough } from './equity-header';
 
 const point = (over: Partial<EquityCurvePoint>): EquityCurvePoint =>
   ({ date: '2026-08-01', cum_r: 0, drawdown_r: 0, cum_pnl: 0, cum_pct: 0, ...over });
@@ -65,5 +65,16 @@ describe('equityHeader (v255 §2.1, §2.4)', () => {
 
   it('has no drawdown to state for no points', () => {
     expect(equityHeader([], null, 'main', 0, '$').summary).toBe('Equity curve, N=0');
+  });
+});
+
+describe('fullscreenPairHeights (v255 §4)', () => {
+  it('splits what the sheet leaves, equity above drawdown', () => {
+    expect(fullscreenPairHeights(1020)).toEqual({ equity: 520, drawdown: 280 });
+  });
+
+  it('keeps both readable on a short landscape phone, where the pair scrolls', () => {
+    expect(fullscreenPairHeights(360)).toEqual({ equity: 160, drawdown: 100 });
+    expect(fullscreenPairHeights(0)).toEqual({ equity: 160, drawdown: 100 });
   });
 });

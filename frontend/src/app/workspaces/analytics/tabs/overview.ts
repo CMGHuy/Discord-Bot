@@ -8,6 +8,8 @@ import { AnalyticsStore, RELOCATED_METRICS, requestAsOfText } from '../../../sto
 import { Async } from '../../../ui/async';
 import { BarList } from '../../../ui/bar-list';
 import { EMPTY_SCOPE_TEXT } from '../../../ui/chart/aggregate-caption';
+import { ChartFullscreen } from '../../../ui/chart/chart-fullscreen';
+import { ChartToolbar } from '../../../ui/chart/chart-toolbar';
 import { TimeScaleSync } from '../../../ui/chart/time-scale-sync';
 import { TimeSeries, TimeSeriesFormat, TimeSeriesPoint } from '../../../ui/chart/time-series';
 import { ColumnDef } from '../../../ui/data-table/data-table.types';
@@ -26,7 +28,7 @@ import { ShareBar, ShareSegment } from '../../../ui/share-bar';
 import { StatStrip } from '../../../ui/stat-strip';
 import { PERFORMANCE_CAVEAT, StatTile } from '../../../ui/stat-tile';
 import { alwaysMoney, inUnit, unitLabel } from '../../../ui/unit-format';
-import { equityHeader, maxDrawdownFigures } from './equity-header';
+import { equityHeader, fullscreenPairHeights, maxDrawdownFigures } from './equity-header';
 import { VarianceBandPanel } from './variance-band-panel';
 
 /* v194 B8 -- the Risk page shows a Sharpe and a max drawdown over every
@@ -130,7 +132,9 @@ export const DRAWDOWN_CHART_LABEL = 'Drawdown below the running high, in R';
     Panel, PanelHeader, PanelError, EmptyStateComponent, StatTile, StatStrip, TimeSeries,
     ShareBar, Histogram, BarList, DataTable, RouterLink, VarianceBandPanel,
     IncompleteNote, MarketValue, NgTemplateOutlet, PnlBasis, Spinner, Async,
+    ChartFullscreen, ChartToolbar,
   ],
+  host: { '(window:resize)': 'measure()' },
   template: `
     <ng-template #asOf let-meta>
       @if (meta) {
@@ -173,6 +177,7 @@ export const DRAWDOWN_CHART_LABEL = 'Drawdown below the running high, in R';
               <p class="figures num">{{ header().text }}</p>
               @if (header().weakNote; as note) { <p class="weak-note">{{ note }}</p> }
             </div>
+            <sb-chart-toolbar (fullscreen)="fullscreen.set(true)" />
           </div>
           <sb-time-series kind="area" [points]="equityPoints()" [valueFormat]="equityFormat()" [height]="200"
             [label]="equityLabel()" [sync]="timeSync" [haloLast]="true" />
@@ -180,6 +185,26 @@ export const DRAWDOWN_CHART_LABEL = 'Drawdown below the running high, in R';
           <sb-time-series kind="baseline" [points]="drawdownPoints()" valueFormat="r" [height]="120"
             [label]="drawdownLabel" [sync]="timeSync" />
         }
+        <sb-chart-fullscreen [(open)]="fullscreen" label="Equity and drawdown">
+          <ng-template>
+            <sb-chart-toolbar (fullscreen)="fullscreen.set(false)" />
+            <div class="fs-pair">
+              @if (points().length) {
+                <div class="equity-head" [class.thin]="header().smallN">
+                  <p class="figures num">{{ header().text }}</p>
+                  @if (header().weakNote; as note) { <p class="weak-note">{{ note }}</p> }
+                </div>
+                <sb-time-series kind="area" [points]="equityPoints()" [valueFormat]="equityFormat()"
+                  [height]="fsHeights().equity" [label]="equityLabel()" [sync]="fsSync" />
+                <div class="pane-head"><h4 class="pane-label">Drawdown</h4></div>
+                <sb-time-series kind="baseline" [points]="drawdownPoints()" valueFormat="r"
+                  [height]="fsHeights().drawdown" [label]="drawdownLabel" [sync]="fsSync" />
+              } @else {
+                <sb-empty-state [title]="emptyScopeText" reason="measured-zero" />
+              }
+            </div>
+          </ng-template>
+        </sb-chart-fullscreen>
         <p class="benchmark-link-row">
           <a class="sb-hit benchmark-link" routerLink="/insights/analytics" [queryParams]="{ tab: 'benchmark' }">Compare with indexes → Benchmark tab</a>
         </p>
@@ -282,6 +307,16 @@ export class OverviewTab {
   /** One linked pair per tab: scrolling either chart moves the other (V246-14). */
   protected readonly timeSync = new TimeScaleSync();
   protected readonly drawdownLabel = DRAWDOWN_CHART_LABEL;
+  /** v255 §4: a second pair, so the page pair keeps its pan and zoom. Its
+   *  labels are the page's: the draw key is spent and the copies appear at
+   *  once (Handoff 10). */
+  protected readonly fullscreen = signal(false);
+  protected readonly fsSync = new TimeScaleSync();
+  private readonly windowHeight = signal(window.innerHeight);
+  protected readonly fsHeights = computed(() => fullscreenPairHeights(this.windowHeight()));
+  protected measure(): void {
+    this.windowHeight.set(window.innerHeight);
+  }
 
   readonly equityPoints = computed<TimeSeriesPoint[]>(() => {
     const unit = this.store.unit();

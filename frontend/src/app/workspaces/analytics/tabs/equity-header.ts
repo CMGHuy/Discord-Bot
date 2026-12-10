@@ -66,3 +66,16 @@ export function equityHeader(
     summary: figures ? `${head}, max drawdown ${signedR(-figures.r, 1)}` : head,
   };
 }
+
+/** What the fullscreen sheet spends on its title, toolbar, header line and the Drawdown title. */
+const FULLSCREEN_CHROME = 220;
+const EQUITY_SHARE = 0.65;
+
+/** v255 §4: the pair fills the sheet; below the floors it scrolls inside it. */
+export function fullscreenPairHeights(viewportHeight: number): { equity: number; drawdown: number } {
+  const room = Math.max(0, viewportHeight - FULLSCREEN_CHROME);
+  return {
+    equity: Math.max(160, Math.round(room * EQUITY_SHARE)),
+    drawdown: Math.max(100, room - Math.round(room * EQUITY_SHARE)),
+  };
+}
