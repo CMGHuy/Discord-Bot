@@ -156,3 +156,22 @@ def test_outside_shadow_nothing_is_fetched_counted_or_reported(client, monkeypat
     fetch_async.shadow_quotes({"AAPL": QuotePoint(100.0, "alpaca", T, None)})
     fetch_async.shadow_frames({"A": _bars()}, {}, "2y", SYNC_AT)
     assert client.calls == [] and fetch_async.shadow_telemetry() == {}
+
+
+def test_shadow_quotes_compares_a_copy_of_the_callers_points(client, monkeypatch):
+    """The coroutine runs later on md_loop; the scan may clear or reuse its dict."""
+    import asyncio
+    import concurrent.futures
+    from swingbot.core.marketdata import md_loop
+    pending = []
+
+    def deferred(fn, label):
+        pending.append(fn)
+        return concurrent.futures.Future()
+    monkeypatch.setattr(md_loop, "submit", deferred)
+    client.quotes = {"AAPL": _detail("AAPL", 100.0, T)}
+    points = {"AAPL": QuotePoint(100.0, "alpaca", T, None)}
+    fetch_async.shadow_quotes(points)
+    points.clear()
+    asyncio.run(pending[0]())
+    assert _drain()["price_pairs_same"] == 1

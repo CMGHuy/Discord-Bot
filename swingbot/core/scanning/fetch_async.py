@@ -290,6 +290,7 @@ def shadow_quotes(sync_points: dict) -> None:
     if not wanted:
         return
     age = int(config.ALPACA_MAX_TRADE_AGE_SECONDS)
+    points = {t: sync_points[t] for t in wanted}   # the scan may reuse its dict
 
     async def call():
         client = _client(Asker.SCAN_SHADOW)
@@ -297,7 +298,7 @@ def shadow_quotes(sync_points: dict) -> None:
             return
         got = await _guarded(lambda: client.latest_quote_answers(wanted, age), "quotes")
         if got is not None:
-            _record(_quote_rows(wanted, sync_points, got[0] or {}))
+            _record(_quote_rows(wanted, points, got[0] or {}))
 
     _submit(call, f"async shadow quotes x{len(wanted)}")
 
