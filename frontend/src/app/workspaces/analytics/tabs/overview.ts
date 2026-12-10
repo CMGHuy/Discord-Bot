@@ -1,8 +1,10 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, linkedSignal, signal, untracked,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { AnalyticsPerformance, AnalyticsUnit, RHistogramBin } from '../../../api/models';
+import { AnalyticsPerformance, AnalyticsUnit, DailyRDay, RHistogramBin } from '../../../api/models';
 import { ConnectionStore } from '../../../stores/connection.store';
 import { AnalyticsStore, RELOCATED_METRICS, requestAsOfText } from '../../../stores/analytics.store';
 import { Async } from '../../../ui/async';
@@ -15,6 +17,7 @@ import { TimeSeries, TimeSeriesFormat, TimeSeriesPoint } from '../../../ui/chart
 import { ColumnDef } from '../../../ui/data-table/data-table.types';
 import { DataTable } from '../../../ui/data-table/data-table';
 import { HEATMAP_CAPTION, dailyRHeader } from '../../../ui/daily-r-grid';
+import { DailyRDayPanel } from '../../../ui/daily-r-day-panel';
 import { DailyRHeatmap } from '../../../ui/daily-r-heatmap';
 import { EmptyStateComponent } from '../../../ui/empty-state';
 import { ABSENT, fixed, money, num, pct as pctText, rMultiple, share, signed } from '../../../ui/format';
@@ -126,6 +129,8 @@ const EQUITY_FORMAT: Record<AnalyticsUnit, TimeSeriesFormat> = { r: 'r', pct: 'p
 /** The drawdown canvas's name: its values are R whatever the unit toggle says. */
 export const DRAWDOWN_CHART_LABEL = 'Drawdown below the running high, in R';
 
+const NO_DAYS: readonly DailyRDay[] = [];
+
 /** v94 Overview: one scoped read of the book, not another source of truth. */
 @Component({
   selector: 'sb-overview-tab',
@@ -134,7 +139,7 @@ export const DRAWDOWN_CHART_LABEL = 'Drawdown below the running high, in R';
     Panel, PanelHeader, PanelError, EmptyStateComponent, StatTile, StatStrip, TimeSeries,
     ShareBar, Histogram, BarList, DataTable, RouterLink, VarianceBandPanel,
     IncompleteNote, MarketValue, NgTemplateOutlet, PnlBasis, Spinner, Async,
-    ChartFullscreen, ChartToolbar, DailyRHeatmap,
+    ChartFullscreen, ChartToolbar, DailyRHeatmap, DailyRDayPanel,
   ],
   host: { '(window:resize)': 'measure()' },
   template: `
@@ -292,13 +297,15 @@ export const DRAWDOWN_CHART_LABEL = 'Drawdown below the running high, in R';
               <span class="num">{{ head.caption }}</span>
               <span class="ex-top">{{ heatmapCaption }}</span>
             </p>
-            <sb-daily-r-heatmap [days]="daily.days" [closingDays]="daily.closing_days" [label]="head.summary" />
+            <sb-daily-r-heatmap [days]="daily.days" [closingDays]="daily.closing_days" [label]="head.summary"
+              (daySelected)="openDayPanel($event)" />
           } @else {
             <sb-empty-state [title]="emptyScopeText" reason="measured-zero" />
           }
         } @else {
           <sb-async shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" emptyReason="measured-zero" />
         }
+        <sb-daily-r-day-panel [day]="openDay()" (closed)="closeDayPanel()" />
       </sb-panel>
       <sb-variance-band-panel class="wide" />
     </div>
@@ -530,6 +537,40 @@ export class OverviewTab {
   protected readonly dailyHint =
     'The summed R of the trades closed on each day (UTC date), over the scoped book. For review: one day says '
     + `little about the next. ${PERFORMANCE_CAVEAT}`;
+  private readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  /** v255 §2.3: the day whose panel is open. Forgotten as soon as the days on
+   *  screen no longer hold it, so a later answer cannot reopen it. */
+  private readonly openDate = linkedSignal<readonly DailyRDay[], string | null>({
+    source: () => (this.store.dailyRError() ? NO_DAYS : this.store.dailyR()?.days ?? NO_DAYS),
+    computation: (days, previous) => (days.some((d) => d.date === previous?.value) ? previous!.value : null),
+  });
+  protected readonly openDay = computed(() => {
+    const date = this.openDate();
+    return this.store.dailyR()?.days.find((d) => d.date === date) ?? null;
+  });
+  /** Where the focus goes back to; outlives `openDate`. */
+  private openedFrom = '';
+
+  protected openDayPanel(day: DailyRDay): void {
+    this.openedFrom = day.date;
+    this.openDate.set(day.date);
+  }
+
+  /** After the render that closes the drawer: its focus trap restores whatever
+   *  had the focus when it was built, which may be the dialog itself. */
+  protected closeDayPanel(): void {
+    untracked(() => {
+      this.openDate.set(null);
+      afterNextRender(() => this.focusDay(this.openedFrom), { injector: this.injector });
+    });
+  }
+
+  private focusDay(date: string): void {
+    const days = [...this.hostElement.nativeElement.querySelectorAll<HTMLButtonElement>('.daily-panel button.day')];
+    (days.find((b) => b.dataset['date'] === date) ?? days.find((b) => b.tabIndex === 0))?.focus();
+  }
+
   readonly monthBars = computed(() => (this.store.performance()?.calendar ?? [])
     .map((m) => ({ label: m.month, value: m.return_pct, n: m.n })));
 

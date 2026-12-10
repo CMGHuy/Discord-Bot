@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MarketMeta } from '../../../api/models';
 import { installDialogPolyfill } from '../../../testing/dialog-polyfill';
 import { installMatchMediaPolyfill } from '../../../testing/match-media-polyfill';
+import { provideMotion } from '../../../ui/motion/motion.service';
 import { ChartToolbar } from '../../../ui/chart/chart-toolbar';
 import { TimeScaleSync } from '../../../ui/chart/time-scale-sync';
 import { TimeSeries } from '../../../ui/chart/time-series';
@@ -865,5 +866,89 @@ describe('OverviewTab daily R (v255 §2.3)', () => {
       el.querySelector<HTMLButtonElement>('sb-panel-error .retry')!.click();
       expect(reload.mock.calls).toEqual([['dailyR']]);
     }
+  });
+
+  const dayDialog = (el: HTMLElement) => el.querySelector('sb-daily-r-day-panel dialog') as HTMLDialogElement;
+  function openDay(over: Record<string, unknown> = {}) {
+    TestBed.configureTestingModule({ providers: [provideMotion(false)] }); // the drawer closes at once
+    const { fixture, el } = panel(over);
+    const button = el.querySelector<HTMLButtonElement>('button.day')!;
+    button.focus();
+    button.click();
+    fixture.detectChanges();
+    return { fixture, el, button };
+  }
+
+  it('opens the panel of the activated day, and only then', () => {
+    expect(dayDialog(panel().el).open).toBe(false);
+    TestBed.resetTestingModule();
+    const { el } = openDay();
+    expect(dayDialog(el).open).toBe(true);
+    expect(dayDialog(el).querySelector('h2')!.textContent!.trim()).toBe('Wed 18 Nov');
+    expect(dayDialog(el).querySelectorAll('ul.trades > li')).toHaveLength(1);
+  });
+
+  it('closes from the button and from Escape, and gives the focus back to that day', () => {
+    const ways = [
+      (d: HTMLDialogElement) => d.querySelector<HTMLButtonElement>('button.close')!.click(),
+      (d: HTMLDialogElement) => d.dispatchEvent(new Event('cancel', { cancelable: true })),
+    ];
+    for (const close of ways) {
+      TestBed.resetTestingModule();
+      const { fixture, el, button } = openDay();
+      close(dayDialog(el));
+      fixture.detectChanges();
+      expect(dayDialog(el).open).toBe(false);
+      expect(document.activeElement).toBe(button);
+    }
+  });
+
+  it('updates an open panel when the scope keeps its day', () => {
+    const dailyR = signal<unknown>(payload());
+    const { fixture, el } = openDay({ dailyR });
+    const first = DAYS[0].trades[0];
+    dailyR.set(payload({ days: [{ ...DAYS[0], r: -3, n: 2, trades: [first, first] }, DAYS[1]] }));
+    fixture.detectChanges();
+    expect(dayDialog(el).open).toBe(true);
+    expect(dayDialog(el).textContent).toContain('−3.0R');
+    expect(dayDialog(el).querySelectorAll('ul.trades > li')).toHaveLength(2);
+  });
+
+  it('closes when the scope drops its day, focuses the tab stop, and stays closed when the day returns', () => {
+    const dailyR = signal<unknown>(payload());
+    const { fixture, el } = openDay({ dailyR });
+    dailyR.set(payload({ days: [DAYS[1]] }));
+    fixture.detectChanges();
+    expect(dayDialog(el).open).toBe(false);
+    expect(document.activeElement).toBe(el.querySelector('button.day[tabindex="0"]'));
+    dailyR.set(payload());
+    fixture.detectChanges();
+    expect(dayDialog(el).open).toBe(false);
+  });
+
+  it('closes for good on an error, an empty scope and a lost payload', () => {
+    for (const lose of ['error', 'empty', 'null'] as const) {
+      TestBed.resetTestingModule();
+      const dailyR = signal<unknown>(payload());
+      const dailyRError = signal<string | null>(null);
+      const { fixture, el } = openDay({ dailyR, dailyRError });
+      if (lose === 'error') dailyRError.set('boom');
+      else dailyR.set(lose === 'empty' ? EMPTY : null);
+      fixture.detectChanges();
+      expect(dayDialog(el).open, lose).toBe(false);
+      dailyRError.set(null);
+      dailyR.set(payload());
+      fixture.detectChanges();
+      expect(dayDialog(el).open, lose).toBe(false);
+    }
+  });
+
+  it('opens again on the same day after a close', () => {
+    const { fixture, el, button } = openDay();
+    dayDialog(el).close();
+    fixture.detectChanges();
+    button.click();
+    fixture.detectChanges();
+    expect(dayDialog(el).open).toBe(true);
   });
 });
