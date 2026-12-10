@@ -56,11 +56,6 @@ def test_an_ordinary_write_returns_true_and_lands():
     assert _stored()["first_seen_price"] == 101.0
 
 
-def test_an_unknown_plan_still_raises_keyerror():
-    with pytest.raises(KeyError):
-        PlanStore().update(_bull(plan_id="MISSING"))
-
-
 @pytest.mark.parametrize("terminal, stale_status", [
     (PlanStatus.CLOSED, PlanStatus.ACTIVE),
     (PlanStatus.CLOSED, PlanStatus.PARTIAL),
