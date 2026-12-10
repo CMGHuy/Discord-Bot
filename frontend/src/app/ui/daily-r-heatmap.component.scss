@@ -1,0 +1,71 @@
+@use 'sb' as *;
+
+/* v255 §2.3: 28px cells with a mouse on a desktop; --hit-min is 44px on every
+   touch or narrow screen. */
+:host { --cell: max(28px, var(--hit-min)); display: block; min-width: 0; }
+
+.host { position: relative; min-width: 0; }
+
+.frame { display: flex; min-width: 0; gap: var(--space-4); }
+.phone-grid { min-width: 0; }
+
+/* The grid scrolls in its own box, never the page. */
+.scroll { min-width: 0; overflow-x: auto; }
+
+.weeks, .weekdays {
+  display: grid;
+  grid-template-rows: auto repeat(5, var(--cell));
+  gap: var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--text-micro);
+}
+
+.weeks { grid-auto-flow: column; grid-auto-columns: minmax(var(--cell), max-content); width: max-content; }
+.weekdays { align-items: center; }
+.week-label { white-space: nowrap; }
+
+.weeks.phone {
+  grid-auto-flow: row;
+  grid-template-rows: none;
+  grid-template-columns: auto repeat(5, minmax(44px, 1fr));
+  width: 100%;
+  align-items: center;
+}
+
+.weekday { text-align: center; }
+
+.day, .empty-day { min-height: var(--cell); border-radius: var(--radius-sm); }
+.empty-day { background: var(--surface); }
+
+.day {
+  min-width: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.day:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.weeks.phone .day { min-height: 44px; }
+
+.day, .swatch { background: var(--surface-raised); }
+
+@each $step, $mix in (1: 18%, 2: 36%, 3: 54%, 4: 72%) {
+  [data-step='#{$step}'] { background: color-mix(in oklab, var(--pos) $mix, var(--surface)); }
+  [data-step='-#{$step}'] { background: color-mix(in oklab, var(--neg) $mix, var(--surface)); }
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-10);
+  margin: var(--space-8) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-micro);
+}
+
+.ramp { display: inline-flex; align-items: center; gap: var(--space-4); }
+.swatch { width: 12px; height: 12px; border-radius: var(--radius-sm); }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
