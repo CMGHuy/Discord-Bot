@@ -11,7 +11,7 @@ import {
   parseArgs, pickIds, probeHint, probeHintTwice, profileMenuVerdict, railLabelVerdict, resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
   MID_MOTION_CASES, motionCaseShot, motionMidFindings,
   OPEN_KINDS, OPEN_PROBES, OPEN_SELECTORS, TARGET_SELECTORS, openVerdict, WIDE_MIN_WIDTH, XL_MIN_WIDTH, FOLDED_LIVE_PX, TOASTS_OFF_CSS,
-  PILL_CHIPS, chartFixture, compactVerdict, dayVerdict, fullscreenVerdict, heatVerdict, pillVerdict, quoteFixture,
+  ANALYTICS_API, analyticsFixture, PILL_CHIPS, chartFixture, compactVerdict, dayVerdict, fullscreenVerdict, heatVerdict, pillVerdict, quoteFixture,
 } from './layout-audit-lib.mjs';
 
 function hintSteps(overrides = {}) {
@@ -967,4 +967,36 @@ test('dayVerdict: the link carries the UTC day, the list asks for it and says so
   assert.deepEqual(landed({ note: null }), ['window-not-named']);
   assert.deepEqual(reasons(dayVerdict(dayFacts({ back: { sameUrl: false, days: 0, open: false } }))), ['back-not-to-overview']);
   assert.deepEqual(reasons(dayVerdict(dayFacts({ back: { sameUrl: true, days: 180, open: true } }))), ['back-reopened-the-day']);
+});
+
+test('ANALYTICS_API matches the three routed endpoints and nothing else', () => {
+  const name = (path) => ANALYTICS_API.exec(path)?.[1] ?? null;
+  assert.deepEqual(['equity-curve', 'r-histogram', 'daily-r'].map((n) => name(`/api/v1/analytics/${n}`)), ['equity-curve', 'r-histogram', 'daily-r']);
+  assert.deepEqual(['performance', 'daily-r/x', 'heat-grid'].map((n) => name(`/api/v1/analytics/${n}`)), [null, null, null]);
+});
+
+test('the daily-R fixture: 60 weeks, 180 weekday closes, the last one busy; the same on every call', () => {
+  const daily = analyticsFixture('daily-r');
+  assert.deepEqual([daily.days.length, daily.closing_days, daily.as_of], [180, 180, '2026-11-20']);
+  assert.ok(daily.days.every((d, i) => [1, 3, 5].includes(new Date(`${d.date}T00:00:00Z`).getUTCDay())
+    && (i === 0 || d.date > daily.days[i - 1].date) && d.trades.length === d.n));
+  const last = daily.days.at(-1);
+  assert.deepEqual([last.date, last.n], ['2026-11-20', 3]);
+  assert.ok(last.trades.some((t) => t.strategy.length > 30));
+  assert.equal(daily.n, daily.days.reduce((sum, d) => sum + d.n, 0));
+  for (const d of daily.days) assert.ok(Math.abs(d.r - d.trades.reduce((sum, t) => sum + t.r, 0)) < 1e-6);
+  assert.deepEqual(analyticsFixture('daily-r'), daily);
+});
+
+test('the equity and histogram fixtures agree with the days', () => {
+  const daily = analyticsFixture('daily-r');
+  const equity = analyticsFixture('equity-curve');
+  assert.equal(equity.points.length, daily.days.length);
+  assert.ok(equity.points.every((p) => p.drawdown_r >= 0) && Math.max(...equity.points.map((p) => p.drawdown_r)) > 0);
+  const hist = analyticsFixture('r-histogram');
+  assert.deepEqual([hist.bins.length, hist.bins[0].lo, hist.bins[13].hi], [14, null, null]);
+  assert.equal(hist.bins.reduce((sum, b) => sum + b.n, 0), hist.n);
+  assert.equal(hist.n, daily.n);
+  assert.deepEqual([hist.mean_r, hist.median_r].map((r) => Math.floor(r / 0.5)), [0, 0]);
+  assert.ok([daily, equity, hist].every((b) => b.scope.ledger === 'main' && b.n >= 30));
 });

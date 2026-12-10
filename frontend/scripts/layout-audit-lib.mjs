@@ -587,6 +587,71 @@ export function quoteFixture(ticker, price, state, nowMs) {
   };
 }
 
+/** The overview's three routed endpoints; group 1 names the fixture. */
+export const ANALYTICS_API = /\/api\/v1\/analytics\/(equity-curve|r-histogram|daily-r)(?:\?|$)/;
+
+const FIXTURE_WEEKS = 60;
+const FIXTURE_LAST_MONDAY = Date.UTC(2026, 10, 16);
+const FIXTURE_TICKERS = ['AAPL', 'MSFT', 'SPY'];
+const FIXTURE_STRATEGIES = ['RSI', 'Support/Resistance with volume profile confirmation', 'Fibonacci'];
+/** Repeats every eleven trades: mean 0.255R, median 0.2R, both in [0, 0.5). */
+const FIXTURE_R = [-1, 0.2, 1.6, -0.4, 0.1, -1, 2.2, 0.4, -1, 0.3, 1.4];
+const round4 = (x) => Math.round(x * 10_000) / 10_000;
+const sumR = (trades) => round4(trades.reduce((sum, t) => sum + t.r, 0));
+
+/** Mon, Wed and Fri of sixty weeks; the last Friday has three closes, every other day one. */
+function fixtureDays() {
+  let k = 0;
+  const count = (week, dow) => (week === FIXTURE_WEEKS - 1 && dow === 4 ? 3 : 1);
+  const makeTrade = (_, i) => {
+    const r = FIXTURE_R[k % FIXTURE_R.length];
+    k += 1;
+    return { trade_id: `fixture-${k}`, ticker: FIXTURE_TICKERS[i], strategy: FIXTURE_STRATEGIES[i], r };
+  };
+  return Array.from({ length: FIXTURE_WEEKS }, (_, week) => [0, 2, 4].map((dow) => {
+    const at = FIXTURE_LAST_MONDAY - ((FIXTURE_WEEKS - 1 - week) * 7 - dow) * DAY_S * 1000;
+    const trades = Array.from({ length: count(week, dow) }, makeTrade);
+    return { date: new Date(at).toISOString().slice(0, 10), r: sumR(trades), n: trades.length, trades };
+  })).flat();
+}
+
+function equityPoints(days) {
+  let cum = 0;
+  let peak = 0;
+  return days.map((d) => {
+    cum = round4(cum + d.r);
+    peak = Math.max(peak, cum);
+    return { date: d.date, cum_r: cum, drawdown_r: round4(peak - cum), cum_pnl: round4(cum * 100), cum_pct: cum };
+  });
+}
+
+function fixtureBins(rs) {
+  const edges = Array.from({ length: 13 }, (_, i) => -2 + i * 0.5);
+  const bounds = [[null, -2], ...edges.slice(0, -1).map((lo, i) => [lo, edges[i + 1]]), [4, null]];
+  return bounds.map(([lo, hi]) => ({ lo, hi, n: rs.filter((r) => (lo === null || r >= lo) && (hi === null || r < hi)).length }));
+}
+
+const FIXTURE_BODIES = {
+  'daily-r': (days) => ({ days, closing_days: days.length, skipped_n: 0 }),
+  'equity-curve': (days) => ({ points: equityPoints(days), points_n: days.length, fx_missing_count: 0 }),
+  'r-histogram': (days) => {
+    const rs = days.flatMap((d) => d.trades.map((t) => t.r)).sort((a, b) => a - b);
+    const mean = (xs) => round4(xs.reduce((a, b) => a + b, 0) / xs.length);
+    const mid = rs.length / 2;
+    const median = rs.length % 2 ? rs[Math.floor(mid)] : round4((rs[mid - 1] + rs[mid]) / 2);
+    return { bins: fixtureBins(rs), mean_r: mean(rs), median_r: median, mean_r_ex_top: mean(rs.slice(0, -1)), skipped_n: 0 };
+  },
+};
+
+/** One overview payload; fixed dates, so a shot is the same whichever day it is taken. */
+export function analyticsFixture(name) {
+  const days = fixtureDays();
+  return {
+    ...FIXTURE_BODIES[name](days), as_of: days.at(-1).date, n: days.reduce((sum, d) => sum + d.n, 0),
+    scope: { from: null, to: null, ledger: 'main', strategy: null, horizon: null, direction: null },
+  };
+}
+
 const findingKey = (f) =>`${f.route} @${f.width} ${f.check} ${f.selector}`;
 
 export function dedupe(findings) {
