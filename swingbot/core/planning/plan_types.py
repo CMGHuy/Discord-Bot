@@ -128,6 +128,10 @@ class TradePlanV2:
     # (revision v200_001); issued_at_source says which.
     # The E29 intraday reading is deliberately NOT stored beside it: it
     # is a pure function of the archived 1h tape and this timestamp.
+    # v171/v262: a posted live plan carries its pre-post rebuild's time (a
+    # confirmed rebuild re-attaches; an unconfirmed one with a stale in-session
+    # quote is re-stamped by requote._issue_at_post), so the quote label's age
+    # is measured at post.
     issued_at: str | None = None
     # v129: the price this trade leans on, frozen at the creating bar --
     # confluence: the PRE-clamp stop level (supports[0] / resistances[0]);

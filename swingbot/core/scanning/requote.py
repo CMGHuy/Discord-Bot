@@ -50,6 +50,20 @@ def _in_session(ticker: str, session: str, now: datetime) -> bool:
     return session != "closed"
 
 
+def _issue_at_post(item, price: RebuildPrice, now: datetime) -> None:
+    """v262: an unconfirmed plan carrying a stale in-session quote time takes
+    the post-time decision's clock as its `issued_at` (a confirmed rebuild
+    re-attaches, which already stamps post time). The refetched quote can be
+    newer than the analysis-time stamp, so the label's age (`quote_at` to
+    `issued_at`) is measured at post and stays reproducible from stamped
+    fields. Only an existing stamp is moved."""
+    if price.confirmed or price.quote_at is None:
+        return
+    plan = item.plan_v2 if getattr(item, "plan_v2", None) is not None else getattr(item, "plan", None)
+    if getattr(plan, "issued_at", None):
+        plan.issued_at = now.isoformat()
+
+
 class Requote:
     """Re-quote and rebuild the alerting items of one scan, flag-gated."""
 
@@ -116,8 +130,7 @@ class Requote:
         if freshness.is_stale(ticker, self._quotes.get(ticker), self._now_fn()):
             self._stale_after += 1
 
-    def _price(self, item, ticker: str) -> RebuildPrice:
-        now = self._now_fn()
+    def _price(self, item, ticker: str, now: datetime) -> RebuildPrice:
         quote = self._quotes.get(ticker)
         price = choose_rebuild_price(quote, _scan_price(item), now)
         if _in_session(ticker, price.session, now):
@@ -128,9 +141,11 @@ class Requote:
         ticker = _ticker(item)
         self._ensure_fresh(ticker)
         self._refetch_if_stale(ticker)
-        outcome = rebuild(item, self._price(item, ticker))
+        now = self._now_fn()
+        outcome = rebuild(item, self._price(item, ticker, now))
         if outcome.kept:
             self._prices[ticker] = outcome.price
+            _issue_at_post(item, outcome.price, now)
         return outcome
 
     def iter_fresh(self, items, *,
