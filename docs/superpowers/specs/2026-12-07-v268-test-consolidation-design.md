@@ -532,10 +532,17 @@ This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40
 | V268-19 | backtesting-a-k | DUP | 0 | 634 → 634 | 0 | 8 (judged: different case or input than the survivor) | 138351178 |
 | V268-19 | backtesting-a-k | SUBSUMED | 0 | 634 → 634 | 0 | 10 (judged: different case or input than the survivor) | 138351178 |
 | V268-19 | backtesting-l-z | SUBSUMED | 0 | 291 → 291 | 0 | 1 (judged: different case or input than the survivor) | 138351178 |
+| V268-20 | backtesting (4 suites) | fixtures | 2 | unchanged | 2 groups moved | 4 not moved | 8834d5e24..aefc832fc |
 
 V268-19 mutate verdicts: 4 PASS, 0 FAIL, 0 UNPROVABLE (arms DUP pairs only; all 4 PASS counted only config.py mutants, so every pair was kept on reading: different case or input).
 
 V268-17 notes: backtesting-scenarios had no PARAM candidate. The a-k gate first failed on stale LOST lines (`session.py` 101-107, `scan_run.py` 220-252); a-k and l-z coverage was re-collected on unedited tests, the same edits reapplied, and the gate then passed.
+
+V268-20 not moved: _legacy_source (test_permutation_shift_replay.py, test_validate_component_clauses.py, test_validate_component_pooled.py, test_validate_component_stamps.py) — autouse fixture, never moved to a shared conftest
+V268-20 not moved: universe (test_validate_component_dryup.py, test_validate_component_headroom.py, test_validate_component_selection.py, test_validate_component_stamps.py) — autouse fixture, never moved to a shared conftest
+V268-20 not moved: _frame (test_race_level.py, test_race_short.py, test_trail_short.py) — called from non-test helpers (_level, _short) that cannot request a fixture
+V268-20 not moved: _atr (test_race_level.py, test_race_short.py, test_trail_short.py) — called from non-test helpers (_level, _book, _short) that cannot request a fixture
+V268-20 moved: frame -> tests/backtesting/arms/conftest.py (3 files); _structured_df -> make_trend_box_df in tests/backtesting/conftest.py (3 files; renamed, `structured_df` is used by structure_arm_fixtures.py).
 
 V268-36 invariant-like keeps: none
 
