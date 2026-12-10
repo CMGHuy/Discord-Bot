@@ -22,17 +22,6 @@ def test_plan_counts_equal_the_plans_board_counts(golden_seed, frozen_clock):
     assert list(counts) == list(queries._ALL_PLAN_STATUSES)
 
 
-@pytest.mark.parametrize("path", PATHS)
-def test_the_lifecycle_counts_never_rank_or_serialise_plans(golden_seed, frozen_clock, logged_in,
-                                                            monkeypatch, path):
-    before = logged_in.get(path).get_json()
-    monkeypatch.setattr("swingbot.admin.queries._ranked_plan_rows", _boom)
-    monkeypatch.setattr("swingbot.admin.queries.plan_to_dict", _boom)
-    after = logged_in.get(path).get_json()
-    assert after["lifecycle"] != {}
-    assert after == before
-
-
 def test_mode_all_reads_the_lifecycle_inputs_once(golden_seed, frozen_clock, logged_in, monkeypatch):
     queries = importlib.import_module("swingbot.admin.queries")
     trades_api = importlib.import_module("swingbot.admin.api_v1.trades")
@@ -60,8 +49,12 @@ def test_a_failing_lifecycle_read_blanks_both_strips_and_nothing_else(golden_see
 @pytest.mark.parametrize("path", PATHS)
 def test_the_dashboard_never_builds_the_closed_table_rows(golden_seed, frozen_clock, logged_in,
                                                           monkeypatch, path):
+    """Also covers (v268, merged from test_the_lifecycle_counts_never_rank_or_serialise_plans):
+    the lifecycle counts never rank or serialise plans either."""
     before = logged_in.get(path).get_json()
     monkeypatch.setattr("swingbot.admin.api_v1.trades.build_rows", _boom)
+    monkeypatch.setattr("swingbot.admin.queries._ranked_plan_rows", _boom)
+    monkeypatch.setattr("swingbot.admin.queries.plan_to_dict", _boom)
     after = logged_in.get(path).get_json()
     assert after["lifecycle"] != {}
     assert after == before

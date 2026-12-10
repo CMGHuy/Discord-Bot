@@ -605,5 +605,15 @@
 "tests/admin/test_guide_switches.py::test_half_a_coupled_switch_is_not_applied" = "subsumed: asserts the opposite outcome (not applied) from the survivor"
 "tests/admin/test_trades_partial_row.py::test_a_negative_r_leg_is_a_loss_not_a_win" = "subsumed: different request or scenario from the survivor, not the same outcome on the same value"
 "tests/admin/test_jobs_data_source.py::test_the_source_flag_never_trips_the_train_only_guard" = "subsumed: different input (an alpaca source) and outcome from the survivor"
+"tests/admin_perf/test_equity_candle_memo.py::test_the_realized_key_moves_on_a_close" = "dup: a different input (a new closed trade) drives the key than the survivor's base-balance edit"
+"tests/admin_snapshots/test_golden_today.py::test_golden_parity_rejects_non_float_type_changes" = "mutate: unprovable against tests/admin_snapshots/test_golden_today.py::test_golden_parity_rejects_a_material_float_change"
+"tests/admin_perf/test_conditional_routes.py::test_a_new_build_gives_a_200" = "subsumed: different request or scenario from the survivor, not the same outcome on the same value"
+"tests/admin_perf/test_equity_candle_memo.py::test_the_realized_key_moves_on_a_base_balance_edit" = "subsumed: different request or scenario from the survivor, not the same outcome on the same value"
+"tests/admin_perf/test_store_snapshot.py::test_a_request_that_touches_nothing_is_off" = "subsumed: different request or scenario from the survivor, not the same outcome on the same value"
+"tests/admin_perf/test_store_snapshot.py::test_outside_a_request_versions_are_read_per_call" = "subsumed: different request or scenario from the survivor, not the same outcome on the same value"
+"tests/admin_perf/test_store_snapshot.py::test_reset_drops_every_stored_value" = "subsumed: different request or scenario from the survivor, not the same outcome on the same value"
+"tests/admin_snapshots/test_golden_today.py::test_golden_parity_accepts_one_ulp_of_roundoff" = "subsumed: different request or scenario from the survivor, not the same outcome on the same value"
+"tests/admin_snapshots/test_golden_today.py::test_today_matches_golden" = "subsumed: different request or scenario from the survivor, not the same outcome on the same value"
+"tests/admin_snapshots/test_snapshot_worker.py::test_stop_then_start_runs_again" = "subsumed: different request or scenario from the survivor, not the same outcome on the same value"
 
 [renamed]
