@@ -5,7 +5,6 @@ this parses (discord/http.py, `_log.warning(... 'responded with 429' ...)`):
 test_the_parsed_text_is_still_in_discord_py fails first when it changes."""
 import datetime as dt
 import inspect
-import json
 import logging
 
 import discord
@@ -47,10 +46,6 @@ def clean_handlers(restore_root_logging):
     yield restore_root_logging
     uninstall_event_handlers()
 
-def _lines(edir):
-    path = edir / "events-2026-12-02.jsonl"
-    return [json.loads(r) for r in path.read_bytes().splitlines()] if path.exists() else []
-
 def _marked(logger, cls):
     return [h for h in logger.handlers if isinstance(h, cls) and getattr(h, "_swingbot_events", False)]
 
@@ -62,26 +57,26 @@ def test_the_parsed_text_is_still_in_discord_py():
     assert RETRY in source and "Timeout of %.2f was too long, erroring instead." in source
     assert discord.http._log.name == "discord.http"
 
-def test_a_429_warning_becomes_one_ratelimit_event(edir, handler):
+def test_a_429_warning_becomes_one_ratelimit_event(edir, handler, event_lines):
     DISCORD_LOG.warning(RETRY, "POST", URL, 1.25)
-    [line] = _lines(edir)
+    [line] = event_lines(edir)
     assert (line["event"], line["service"], line["endpoint"], line["retry_after_s"]) == (
         "ratelimit.hit", "discord", "POST /channels/{id}/messages", 1.25)
 
-def test_the_erroring_variant_counts_too(edir, handler):
+def test_the_erroring_variant_counts_too(edir, handler, event_lines):
     DISCORD_LOG.warning(TOO_LONG, "PATCH", URL + "/1234567890123456780", 75.0)
-    assert _lines(edir)[0]["endpoint"] == "PATCH /channels/{id}/messages/{id}"
+    assert event_lines(edir)[0]["endpoint"] == "PATCH /channels/{id}/messages/{id}"
 
-def test_the_query_string_is_dropped_and_short_numbers_kept(edir, handler):
+def test_the_query_string_is_dropped_and_short_numbers_kept(edir, handler, event_lines):
     DISCORD_LOG.warning(RETRY, "GET", "https://discord.com/api/v10/guilds/42/members?limit=50", 0.5)
-    assert _lines(edir)[0]["endpoint"] == "GET /guilds/42/members"
+    assert event_lines(edir)[0]["endpoint"] == "GET /guilds/42/members"
 
-def test_the_global_follow_up_and_other_warnings_are_not_counted(edir, handler):
+def test_the_global_follow_up_and_other_warnings_are_not_counted(edir, handler, event_lines):
     DISCORD_LOG.warning("Global rate limit has been hit. Retrying in %.2f seconds.", 3.0)
     DISCORD_LOG.warning("Shard ID %s has stopped responding to the gateway.", 0)
-    assert _lines(edir) == []
+    assert event_lines(edir) == []
 
-def test_a_malformed_429_record_is_swallowed(edir, handler):
+def test_a_malformed_429_record_is_swallowed(edir, handler, event_lines):
     # pytest adds its capture handlers to this logger at call time and they would
     # re-raise the unformattable record: isolate ours for the two calls.
     saved, DISCORD_LOG.handlers = DISCORD_LOG.handlers, [handler]
@@ -90,7 +85,7 @@ def test_a_malformed_429_record_is_swallowed(edir, handler):
         DISCORD_LOG.warning("We are being rate limited. responded with 429.")   # no args: parser returns None
     finally:
         DISCORD_LOG.handlers = saved
-    assert _lines(edir) == []
+    assert event_lines(edir) == []
 
 def test_a_failing_emit_never_reaches_discord_py(edir, handler, monkeypatch):
     def broken(name, **fields):
