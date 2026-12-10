@@ -116,14 +116,20 @@ def test_stall_exit_fires_past_day_threshold_below_half_r(tmp_path, monkeypatch)
     assert store.get("p1").status == PlanStatus.CLOSED
 
 
-def test_stall_exit_does_not_fire_once_half_r_reached(tmp_path, monkeypatch):
-    from swingbot import config
-    monkeypatch.setattr(config, "STALL_EXIT_ENABLED", True)
+@pytest.mark.parametrize(("enabled", "price"), [
     # 103 is +0.6R (>= 0.5R) and still below the BE-arm trigger (105) --
     # no event should fire at all.
+    pytest.param(True, 103.0, id="does_not_fire_once_half_r_reached"),
+    pytest.param(False, 101.0, id="inert_when_flag_off"),
+])
+def test_stall_exit_does_not_fire(tmp_path, monkeypatch, enabled, price):
+    """Merged (v268) from test_stall_exit_does_not_fire_once_half_r_reached and
+    test_stall_exit_inert_when_flag_off."""
+    from swingbot import config
+    monkeypatch.setattr(config, "STALL_EXIT_ENABLED", enabled)
     plan = _active(stall_exit_day=3)
     feed = FakePriceFeed()
-    feed.set_series("AAPL", [103.0])
+    feed.set_series("AAPL", [price])
     store = PlanStore()
     store.add(plan)
     mgr = PlanManager(store, feed.get_price, bar_count_fn=lambda t, entered: 4)
@@ -147,19 +153,6 @@ def test_stop_loss_still_wins_over_stall_exit_on_same_bar(tmp_path, monkeypatch)
     events = mgr.poll()
     assert [e.transition for e in events] == ["closed"]
     assert events[0].detail["reason"] == "loss"
-
-
-def test_stall_exit_inert_when_flag_off(tmp_path, monkeypatch):
-    from swingbot import config
-    monkeypatch.setattr(config, "STALL_EXIT_ENABLED", False)
-    plan = _active(stall_exit_day=3)
-    feed = FakePriceFeed()
-    feed.set_series("AAPL", [101.0])
-    store = PlanStore()
-    store.add(plan)
-    mgr = PlanManager(store, feed.get_price, bar_count_fn=lambda t, entered: 4)
-    events = mgr.poll()
-    assert events == []
 
 
 def test_stall_exit_inert_without_bar_count_fn(tmp_path, monkeypatch):
