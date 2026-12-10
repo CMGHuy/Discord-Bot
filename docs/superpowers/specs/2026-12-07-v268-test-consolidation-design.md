@@ -499,6 +499,13 @@ This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40
 | V268-37 | market-data | PARAM | 1 | 817 → 803 | 8 groups / 14 functions | 0 | d77a6912e |
 | V268-37 | charts | PARAM | 1 | 112 → 109 | 3 groups / 3 functions | 0 | 5825d1b46 |
 | V268-37 | market-signals, market-data, charts | CONTRACT | 0 | unchanged | 0 | 0 (no candidates) | - |
+| V268-37b | market-signals | DUP | 0 | unchanged | 0 | 8 ids (own frame or bar position each) | 8b82755a9 |
+| V268-37b | market-signals | SUBSUMED | 0 | unchanged | 0 | 18 ids (own input each) | 8b82755a9 |
+| V268-37b | market-data | DUP | 0 | unchanged | 0 | 2 ids (empty env value; label mutation) | 8b82755a9 |
+| V268-37b | market-data | SUBSUMED | 1 | 803 → 802 | 1 | 12 ids (own input each) | 8b82755a9 |
+| V268-37b | charts | DUP/SUBSUMED | 0 | unchanged | 0 | 0 (no candidates) | - |
+| V268-37b | market-data | fixtures | 1 | unchanged | 2 groups moved | 1 not moved | 19ddac5a2 |
+| V268-37b | charts | fixtures | 1 | unchanged | 1 group moved | 0 | 19ddac5a2 |
 
 V268-32 not moved: _render (test_guide_live_market, test_guide_placeholders, test_guide_rules, test_guide_switches) — called from module helpers such as _row, which cannot take a fixture
 V268-32 not moved: _stored_account (test_guide_chapter_text, test_guide_content, test_guide_placeholders) — autouse in 3 files, a directory conftest would make it autouse everywhere
@@ -526,6 +533,10 @@ V268-35b not moved: _working_bash (test_heartbeat_watch) — imported by test_he
 V268-37 invariant-like keeps: tests/regime/test_regime_calendar.py::{test_a_half_day_bar_is_cut_before_the_early_close, test_a_premarket_bar_dated_today_is_cut, test_a_weekend_bar_is_cut}, tests/market/test_frame_memo.py::{test_bollinger_is_shared_across_horizons_and_unchanged, test_donchian_is_shared_across_horizons_and_unchanged}, tests/market/test_location_features.py::{test_a_touch_on_the_entry_bar_itself_is_not_the_last_touch (+ partner test_departure_is_signed_when_price_fell_through)}
 
 V268-37 notes: no new contract module (the CONTRACT bucket had no candidate in any of the three suites). The market-signals tail (candidates 11 and 12) rode in the same batch as the first 10 (12 candidates, 8 merged, 4 kept). The market-data baseline needed two re-collects because test_shared_budget::test_admin_storm_never_takes_budget_from_tiers_1_to_3 (token-bucket refill) failed twice under the coverage run and passed on the third; the unedited tests were re-collected before any edit.
+
+V268-37b mutate verdicts: 2 PASS, 0 FAIL, 0 UNPROVABLE (the market-signals and the other market-data pairs were kept on reading, no mutate needed: each pins its own frame, bar position, env value or reading).
+V268-37b not moved: _boom (tests/market/test_swallowed_tags_oh14.py, tests/marketdata/test_swallowed_tags_oh12.py, tests/marketdata/test_swallowed_tags_oh13.py) — narrowest is tests/ root.
+V268-37b notes: the market-data `_use` copy in test_provider_router.py stays (imported by test_fetch_debug_logs.py); the other three moved to the `use` factory. `emitted` (3 files) moved to tests/marketdata/conftest.py; `_frame` and its four constants (3 chart files) became the `oscillating_frame` factory in tests/charts/conftest.py. The market-data `collect --force` shows `test_shared_budget::test_admin_storm...` failing under coverage (known timing flake); the gate itself passed.
 V268-35b not moved: src (test_deploy_records, test_pull_backups_shape, test_restore_stable_shape, test_stable_snapshot_shape) — reads each file's own module-level SCRIPT
 V268-35b not moved: _text (test_heartbeat_watch, test_pitr_crons, test_v229_cron_scripts) — reads each file's own module-level OPS; called from module-level helpers
 V268-35b not moved: bare_git_lines (test_pull_backups_shape, test_restore_stable_shape, test_stable_snapshot_shape) — uses each file's module-level GIT_CMD
