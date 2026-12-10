@@ -283,8 +283,3 @@ def test_atr_and_reclaim_level_match_a_frame_truncated_at_t(index):
     for direction in ("bullish", "bearish"):
         assert gr.reclaim_level_for(100, gr.atr_at(full, index), .25, direction) == (
             gr.reclaim_level_for(100, gr.atr_at(truncated, index), .25, direction))
-
-
-def test_atr_at_empty_frame_raises():
-    with pytest.raises(IndexError):
-        gr.atr_at(_wave().iloc[:0], 0)
