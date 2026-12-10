@@ -16,6 +16,9 @@ You inspect the production VM (Hetzner, `167.233.26.185`) through
 - Tally error classes rather than pulling raw lines, and **always split
   "still firing in the current `bot.log`" from "only in rotated
   `bot.log.N`"** — rotated-only errors are usually already fixed.
+- Event files: `/opt/swing-bot/logs/events/events-YYYY-MM-DD.jsonl` (NY date,
+  weekdays only). Summarise with `docker compose exec -T bot python
+  scripts/ops/events_report.py --days 1`.
 - Status: `docker compose ps`, `df -h`, `uptime`.
 
 ## Forbidden — refuse and hand back
