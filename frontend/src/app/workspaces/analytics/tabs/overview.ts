@@ -7,6 +7,7 @@ import { ConnectionStore } from '../../../stores/connection.store';
 import { AnalyticsStore, RELOCATED_METRICS, requestAsOfText } from '../../../stores/analytics.store';
 import { Async } from '../../../ui/async';
 import { BarList } from '../../../ui/bar-list';
+import { EMPTY_SCOPE_TEXT } from '../../../ui/chart/aggregate-caption';
 import { TimeScaleSync } from '../../../ui/chart/time-scale-sync';
 import { TimeSeries, TimeSeriesFormat, TimeSeriesPoint } from '../../../ui/chart/time-series';
 import { ColumnDef } from '../../../ui/data-table/data-table.types';
@@ -25,6 +26,7 @@ import { ShareBar, ShareSegment } from '../../../ui/share-bar';
 import { StatStrip } from '../../../ui/stat-strip';
 import { PERFORMANCE_CAVEAT, StatTile } from '../../../ui/stat-tile';
 import { alwaysMoney, inUnit, unitLabel } from '../../../ui/unit-format';
+import { equityHeader, maxDrawdownFigures } from './equity-header';
 import { VarianceBandPanel } from './variance-band-panel';
 
 /* v194 B8 -- the Risk page shows a Sharpe and a max drawdown over every
@@ -108,21 +110,11 @@ export function winRateHint(
   return parts.length ? parts.join(' ') : undefined;
 }
 
-/** Peak-to-current drawdown, the max over the series -- the same
- *  non-negative "distance below the running high" `drawdown_r` already
- *  carries per-point from the server, just computed here for `cum_pnl`
- *  (Max drawdown's money line), which has no server-side equivalent. */
-function maxDrawdown(values: readonly number[]): number | null {
-  if (!values.length) return null;
-  // Cumulative P&L starts at zero before the first close in the range.
-  let peak = 0;
-  let worst = 0;
-  for (const value of values) {
-    if (value > peak) peak = value;
-    worst = Math.max(worst, peak - value);
-  }
-  return worst;
-}
+/** Handoff 8: why the header's three figures are not one figure converted. */
+export const EQUITY_DRAWDOWN_ABOUT =
+  'Max DD is the largest fall below the running high: in R, in account money, and as a percent of the balance '
+  + 'at the start of the range. A trade risks about 2% of the balance when it is sized, so the three differ by '
+  + 'fills, smaller capped sizes and balance drift. N is the closed trades on the curve.';
 
 /** v246 §A3: the equity axis reads in the unit the scope bar selects. */
 const EQUITY_FORMAT: Record<AnalyticsUnit, TimeSeriesFormat> = { r: 'r', pct: 'pct', money: 'price' };
@@ -165,30 +157,28 @@ export const DRAWDOWN_CHART_LABEL = 'Drawdown below the running high, in R';
     }
 
     <div class="panels">
-      <sb-panel>
+      <sb-panel class="equity-panel">
         <sb-panel-header title="Equity" [n]="store.scopeN()" [total]="equityMoney()" [hint]="equityHint()" />
         <ng-container *ngTemplateOutlet="asOf; context: { $implicit: store.equityCurveMeta() }" />
         <p class="basis-line"><sb-pnl-basis /></p>
         @if (store.equityCurveError(); as error) {
           <sb-panel-error [message]="error" (retry)="store.reload('equityCurve')" />
         } @else if (store.equityCurve() === null) {
-          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />
+          <sb-async shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" emptyReason="measured-zero" />
         } @else if (!points().length) {
-          <sb-empty-state title="No closed trades in this scope" reason="measured-zero" />
+          <sb-empty-state [title]="emptyScopeText" reason="measured-zero" />
         } @else {
-          <sb-time-series kind="area" [points]="equityPoints()" [valueFormat]="equityFormat()" [height]="200"
-            [label]="equityLabel()" [sync]="timeSync" />
-          <div class="pane-head">
-            <h4 class="pane-label">Drawdown</h4>
-            <p class="pane-facts">
-              <span>Max drawdown <span class="num">{{ maxDrawdownText() }}</span></span>
-              <span class="sep" aria-hidden="true"> · </span>
-              <span>Longest losing streak <span class="num">{{ lossStreakText() }}</span></span>
-            </p>
+          <div class="equity-bar">
+            <div class="equity-head" [class.thin]="header().smallN">
+              <p class="figures num">{{ header().text }}</p>
+              @if (header().weakNote; as note) { <p class="weak-note">{{ note }}</p> }
+            </div>
           </div>
+          <sb-time-series kind="area" [points]="equityPoints()" [valueFormat]="equityFormat()" [height]="200"
+            [label]="equityLabel()" [sync]="timeSync" [haloLast]="true" />
+          <div class="pane-head"><h4 class="pane-label">Drawdown</h4></div>
           <sb-time-series kind="baseline" [points]="drawdownPoints()" valueFormat="r" [height]="120"
             [label]="drawdownLabel" [sync]="timeSync" />
-
         }
         <p class="benchmark-link-row">
           <a class="sb-hit benchmark-link" routerLink="/insights/analytics" [queryParams]="{ tab: 'benchmark' }">Compare with indexes → Benchmark tab</a>
@@ -263,7 +253,7 @@ export class OverviewTab {
   protected readonly equityHint = computed(() =>
     `Cumulative ${this.unitLabelText()} per closed trade, ordered by close date: one point per closing day, `
     + `at the day's last close. A day with no closes is not a flat day: the axis steps from one closing day `
-    + `to the next. ${PERFORMANCE_CAVEAT}`);
+    + `to the next. ${EQUITY_DRAWDOWN_ABOUT} ${PERFORMANCE_CAVEAT}`);
   /** The bar reads `relocated.wins/losses` = `get_stats(all_raw)`: the whole
    *  main-ledger book, legs expanded, scope ignored (A4 audit, partner call:
    *  say so rather than change the figure). */
@@ -301,26 +291,26 @@ export class OverviewTab {
     }));
   });
   readonly equityFormat = computed<TimeSeriesFormat>(() => EQUITY_FORMAT[this.store.unit()]);
-  protected readonly equityLabel = computed(() => `Equity curve, cumulative ${this.unitLabelText()} per closed trade`);
+  protected readonly emptyScopeText = EMPTY_SCOPE_TEXT;
+  /** v255 §2.1: the line over the pair. The ledger is the payload's own, so
+   *  it never names a scope whose figures have not arrived. */
+  protected readonly header = computed(() => {
+    const curve = this.store.equityCurve();
+    const streak = this.store.performance()?.streaks?.worst_loss_streak;
+    return equityHeader(this.points(), typeof streak === 'number' ? streak : null,
+      curve?.scope.ledger ?? 'main', curve?.points_n ?? 0, this.connection.currency());
+  });
+  /** The head before the first comma keys the draw-in (V257-0): keep it fixed. */
+  protected readonly equityLabel = computed(() =>
+    `${this.header().summary}, cumulative ${this.unitLabelText()} per closed trade`);
 
   /** Below the running high, so never positive; a zero stays `0`, not `-0`. */
   readonly drawdownPoints = computed<TimeSeriesPoint[]>(() =>
     this.points().map((p) => ({ time: p.date, value: p.drawdown_r === 0 ? 0 : -p.drawdown_r })));
 
   /** Largest fall of cumulative realised P&L in the scope: the Max drawdown
-   *  tile's money line and the drawdown pane's header read this one figure. */
-  private readonly maxDrawdownMoney = computed(() => {
-    const points = this.points();
-    return points.length ? maxDrawdown(points.map((p) => p.cum_pnl)) : null;
-  });
-  protected readonly maxDrawdownText = computed(() => {
-    const worst = this.maxDrawdownMoney();
-    return money(worst === null ? null : worst === 0 ? 0 : -worst, this.connection.currency());
-  });
-  protected readonly lossStreakText = computed(() => {
-    const streak = this.store.performance()?.streaks?.worst_loss_streak;
-    return typeof streak === 'number' ? String(streak) : ABSENT;
-  });
+   *  tile's money line. */
+  private readonly maxDrawdownMoney = computed(() => maxDrawdownFigures(this.points())?.money ?? null);
 
   /** Last 30 `cum_r` deltas, not cumulative values -- a sparkline of the
    *  running total would just look like the equity chart it sits beside. */

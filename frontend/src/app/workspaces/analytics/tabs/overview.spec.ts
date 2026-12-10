@@ -2,13 +2,13 @@ import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MarketMeta } from '../../../api/models';
 import { installMatchMediaPolyfill } from '../../../testing/match-media-polyfill';
 import { TimeScaleSync } from '../../../ui/chart/time-scale-sync';
 import { TimeSeries } from '../../../ui/chart/time-series';
-import { money } from '../../../ui/format';
+import { amount, money } from '../../../ui/format';
 
 import { AnalyticsStore, RELOCATED_METRICS } from '../../../stores/analytics.store';
 import { ConnectionStore } from '../../../stores/connection.store';
@@ -464,9 +464,9 @@ function timeSeries(fixture: ComponentFixture<unknown>): TimeSeries[] {
   return fixture.debugElement.queryAll(By.directive(TimeSeries)).map((debug) => debug.componentInstance as TimeSeries);
 }
 
-/** The drawdown pane's header facts, whitespace collapsed. */
-function paneFacts(el: HTMLElement): string {
-  return el.querySelector('.pane-facts')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+/** The equity header line, whitespace collapsed. */
+function equityHead(el: HTMLElement): string {
+  return el.querySelector('.equity-head .figures')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 }
 
 describe('OverviewTab equity and drawdown on sb-time-series (v246 §A3)', () => {
@@ -515,18 +515,21 @@ describe('OverviewTab equity and drawdown on sb-time-series (v246 §A3)', () => 
 
   it('names each canvas for assistive technology, in the selected unit', () => {
     const [equity, drawdown] = timeSeries(render({ unit: signal('money') }).fixture);
-    expect(equity.label()).toBe('Equity curve, cumulative $ per closed trade');
+    expect(equity.label()).toBe('Equity curve, N=2, max drawdown −0.5R, cumulative $ per closed trade');
     expect(drawdown.label()).toBe(DRAWDOWN_CHART_LABEL);
   });
 
-  it('heads the drawdown pane with max drawdown in money and the longest losing streak', () => {
+  it('heads the panes with drawdown in R, money and percent, the streak, N and ledger (v255 §2.1)', () => {
     const performance = storeStub().performance();
     const { el } = render({ performance: signal({
       ...performance,
       streaks: { current: 1, current_kind: 'loss', best_win_streak: 3, worst_loss_streak: 4 },
     }) });
-    // cum_pnl 70 -> 40: the largest fall is 30, shown as a loss.
-    expect(paneFacts(el)).toBe(`Max drawdown ${money(-30, '$')} · Longest losing streak 4`);
+    // cum_pnl 70 -> 40 and cum_pct 0.7 -> 0.4: one fall, three bases.
+    expect(equityHead(el)).toBe(
+      `max DD −0.5R (${amount(30, '$', 0)} · 0.3%) · longest losing streak 4 · N=2, too few trades to judge · main ledger`);
+    expect(el.querySelector('.pane-facts')).toBeNull();
+    expect(el.querySelector('.pane-label')!.textContent).toBe('Drawdown');
   });
 
   it.each([
@@ -539,7 +542,7 @@ describe('OverviewTab equity and drawdown on sb-time-series (v246 §A3)', () => 
     const { el, fixture } = render({ equityCurve: signal({
       points, points_n: points.length, as_of: points.at(-1)!.date, scope: {}, n: points.length,
     }) });
-    expect(paneFacts(el)).toContain(`Max drawdown ${money(-30, '$')}`);
+    expect(equityHead(el)).toContain(`max DD −1.0R (${amount(30, '$', 0)} · 0.3%)`);
     const tile = fixture.componentInstance.kpiTiles().find((item) => item.label === ANALYTICS_DRAWDOWN_LABEL);
     expect(tile?.money).toBe(money(-30, '$'));
   });
@@ -550,14 +553,64 @@ describe('OverviewTab equity and drawdown on sb-time-series (v246 §A3)', () => 
                { date: '2026-08-02', cum_r: 2, drawdown_r: 0, cum_pnl: 90, cum_pct: 0.9 }],
       points_n: 2, as_of: '2026-08-02', scope: {}, n: 2,
     }) });
-    expect(paneFacts(el)).toBe(`Max drawdown ${money(0, '$')} · Longest losing streak —`);
-    expect(paneFacts(el)).not.toContain('−');
+    expect(equityHead(el)).toBe(
+      'max DD 0.0R (0 $ · 0.0%) · longest losing streak — · N=2, too few trades to judge · main ledger');
+    expect(equityHead(el)).not.toContain('−');
   });
 
   it('keeps the empty state and draws no chart when the scope has no closed trades', () => {
     const { fixture, el } = render({ equityCurve: signal({ points: [], points_n: 0, as_of: null, scope: {}, n: 0 }) });
     expect(timeSeries(fixture)).toHaveLength(0);
-    expect(el.textContent).toContain('No closed trades in this scope');
-    expect(el.querySelector('.pane-facts')).toBeNull();
+    expect(el.textContent).toContain('No closed trades in this scope. Widen the dates or ledger.');
+    expect(el.querySelector('.equity-head')).toBeNull();
+  });
+
+  const curve = (points_n: number, ledger: string) => signal({
+    ...storeStub().equityCurve(), points_n, scope: { ledger },
+  });
+
+  it('greys the judgement below 30 trades and still draws both panes', () => {
+    const thin = render({ equityCurve: curve(29, 'main') });
+    expect(thin.el.querySelector('.equity-head')!.classList).toContain('thin');
+    expect(timeSeries(thin.fixture)).toHaveLength(2);
+    TestBed.resetTestingModule();
+    expect(render({ equityCurve: curve(30, 'main') }).el.querySelector('.equity-head')!.classList).not.toContain('thin');
+  });
+
+  it('names the payload ledger and flags weak trades only when they are in it', () => {
+    const both = render({ equityCurve: curve(40, 'both') }).el;
+    expect(both.querySelector('.equity-head .weak-note')!.textContent).toContain('includes weak-ledger trades (unvalidated)');
+    expect(equityHead(both)).toContain('main + weak ledgers');
+    TestBed.resetTestingModule();
+    expect(render({ equityCurve: curve(40, 'main') }).el.querySelector('.equity-head .weak-note')).toBeNull();
+  });
+
+  it('haloes the equity curve only, never the drawdown pane', () => {
+    expect(timeSeries(render().fixture).map((chart) => chart.haloLast())).toEqual([true, false]);
+  });
+
+  it('shows the figure skeleton, not the empty text, before the first answer', () => {
+    const { fixture, el } = render({ equityCurve: signal(null) });
+    expect(el.querySelector('.equity-panel sb-async[aria-busy="true"] .shape-figure')).not.toBeNull();
+    expect(timeSeries(fixture)).toHaveLength(0);
+    expect(el.querySelector('.equity-panel sb-empty-state')).toBeNull();
+  });
+
+  it('retries the equity curve from its error, with or without an older answer', () => {
+    for (const equityCurve of [signal(null), curve(40, 'main')]) {
+      TestBed.resetTestingModule();
+      const reload = vi.fn();
+      const { fixture, el } = render({ equityCurve, equityCurveError: signal('boom'), reload });
+      expect(timeSeries(fixture)).toHaveLength(0);
+      el.querySelector<HTMLButtonElement>('.equity-panel sb-panel-error .retry')!.click();
+      expect(reload).toHaveBeenCalledWith('equityCurve');
+    }
+  });
+
+  it('explains in the hint why R, money and percent differ (Handoff 8)', () => {
+    const text = hintText(render().fixture, 'Equity definition');
+    expect(text).toContain('about 2% of the balance');
+    expect(text).toContain('balance at the start of the range');
+    expect(text.split(PERFORMANCE_CAVEAT)).toHaveLength(2);
   });
 });
