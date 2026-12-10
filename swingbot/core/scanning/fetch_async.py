@@ -1,0 +1,113 @@
+"""v262: the scan's async market-data glue (index Contracts, V262-9).
+
+The scan thread calls these. Alpaca requests run on md_loop (one asyncio loop
+per process, never the Discord loop) through the router's and data's hooks,
+so cache reads, leases, write-back, old-print handling, fallback labels and
+counters stay one code path; only the network call is swapped. yfinance never
+runs in this process on the async path: the router's yfinance fallback is
+handed bounded callables that run top-level workers through
+fetch._run_bounded (a spawned process). The bounded call lives here, in
+scanning, so marketdata never imports scanning.
+
+Spot metals are never priced here (a spot quote can reach yfinance in
+process); fetch keeps sending them to the spawned worker.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+
+from swingbot import config
+from swingbot.core.marketdata import md_loop
+from swingbot.core.marketdata.async_mode import effective_mode
+from swingbot.core.marketdata.providers import alpaca_async
+from swingbot.core.marketdata.shared.kinds import PROVIDER_ALPACA, Asker
+
+log = logging.getLogger(__name__)
+
+#: {(loop generation, asker, key id, live feed): AsyncAlpaca}. Read and written
+#: only inside the coroutines, on the md_loop thread, so it needs no lock. A
+#: client never outlives its loop: its HTTP/2 pool belongs to that loop.
+_clients: dict = {}
+
+
+def async_on() -> bool:
+    """The scan takes the async path: mode `on`, and no sync fallback yet in
+    this scan (two md_loop restarts turn it on until the next begin_scan)."""
+    return effective_mode() == "on" and not md_loop.sync_fallback()
+
+
+def shadow_on() -> bool:
+    return effective_mode() == "shadow"
+
+
+def reset_clients() -> None:
+    """Tests: forget every cached client."""
+    _clients.clear()
+
+
+def _deadline(key: str, default: int) -> float:
+    return float(getattr(config, key, default))
+
+
+def _client(asker: Asker):
+    """This loop's AsyncAlpaca for `asker`, built on first use. None, never
+    cached, when the sync router has no active Alpaca provider."""
+    key = (md_loop.generation(), asker, config.ALPACA_API_KEY_ID, config.ALPACA_DATA_FEED_LIVE)
+    client = _clients.get(key)
+    if client is None:
+        client = alpaca_async.from_config(gate=md_loop.gate_for(PROVIDER_ALPACA, asker),
+                                          slot=md_loop.slot)
+        if client is not None:
+            _clients[key] = client
+    return client
+
+
+def ask_quotes(kind: str, wanted: list[str], *, asker: Asker = Asker.SCAN) -> tuple[dict, frozenset]:
+    """router.latest_quotes' `ask` hook: AsyncAlpaca.latest_<kind>_answers on
+    md_loop. A deadline, a failure or no active provider answers
+    ({}, frozenset()) -- every symbol unpriced, none an old print -- so the
+    router's yfinance fallback takes them, as after a sync AlpacaMiss."""
+    symbols = list(wanted)
+    age = int(config.ALPACA_MAX_TRADE_AGE_SECONDS)
+
+    async def call():
+        client = _client(asker)
+        if client is None:
+            return None
+        return await getattr(client, f"latest_{kind}_answers")(symbols, age)
+
+    got = md_loop.run(call, _deadline("LIVE_PRICE_TIMEOUT_SECONDS", 60),
+                      f"async {kind} answers x{len(symbols)}")
+    if got is None:
+        return {}, frozenset()
+    answers, old = got
+    return dict(answers or {}), frozenset(old or ())
+
+
+def _batch_results(got: list) -> list:
+    """gather(return_exceptions=True) results: a raised batch is None."""
+    failed = [r for r in got if isinstance(r, BaseException)]
+    if failed:
+        log.info("async daily bars: %d of %d batch(es) failed (%s)", len(failed), len(got), failed[0])
+    return [None if isinstance(r, BaseException) else (r or {}) for r in got]
+
+
+def ask_bars(batches: list[list[str]], period: str, *, asker: Asker = Asker.SCAN) -> list:
+    """router.daily_bars' `ask_bars` hook: every batch's AsyncAlpaca.daily_bars
+    gathered on md_loop (the md_loop slot caps requests in flight). A failed
+    batch is None, as _attempt_many answers it; a deadline makes them all None."""
+    jobs = [list(b) for b in batches]
+
+    async def call():
+        client = _client(asker)
+        if client is None:
+            return None
+        return await asyncio.gather(*(client.daily_bars(b, period) for b in jobs),
+                                    return_exceptions=True)
+
+    got = md_loop.run(call, _deadline("COLD_FETCH_TIMEOUT_SECONDS", 180),
+                      f"async daily bars x{len(jobs)} batch(es)")
+    if got is None:
+        return [None] * len(jobs)
+    return _batch_results(list(got))
