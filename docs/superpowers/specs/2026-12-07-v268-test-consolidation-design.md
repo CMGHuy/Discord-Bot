@@ -510,6 +510,10 @@ This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40
 | V268-27 | scanning | DUP | 1 | 1165 → 1164 | 1 | 5 ids (different case or route each) | 797eae844 |
 | V268-27 | scanning | SUBSUMED | 1 | unchanged | 0 | 5 ids (survivor covers a different case or a weaker form) | 797eae844 |
 | V268-28 | scanning | fixtures | 0 | unchanged | 0 groups moved | 1 not moved | - |
+| V268-38 | storage | PARAM | 1 | 945 → 939 | 6 groups / 6 functions | 23 ids (param: per-revision migration test) | a9fce787f |
+| V268-38 | storage | CONTRACT | 0 | 939 → 939 | 0 contracts | 10 ids over 3 candidates (contract: per-table schema pins differ beyond the shared promise; per-revision migration test) | a9fce787f |
+| V268-38 | history-store | PARAM | 1 | 421 → 420 | 1 group / 1 function | 0 | eaf2fc663 |
+| V268-38 | history-store | CONTRACT | 0 | 420 → 420 | - | no candidates | - |
 
 V268-27 mutate verdicts: 1 PASS, 0 FAIL, 0 UNPROVABLE
 
@@ -562,3 +566,5 @@ V268-30 follow-up (not done): drive v1_auth_door from access_expectations.EXPECT
 V268-30 notes: admin-core, admin-perf and admin-snapshots had no CONTRACT candidate. The first admin gate failed on risk_payload.py:78 only because the baseline had been collected while the shared swing-db was still in crash recovery (the DB tests skipped, so the baseline covered the swallowed-store-error arc); admin, admin-core and admin-perf baselines were re-collected with the database up and the gate then passed.
 
 V268-29 notes: the `admin` gate refused a batch four times on `swingbot/core/marketdata/shared/counters.py:67` (the 60 s `_FLUSH_INTERVAL_S` flush arc, covered only by a `tape_shock` setup context) and `admin-core` once on `backtest_cache.py:104`; an unchanged HEAD failed identically (`vanished tests: 0`), so the promoted baseline had captured a run-order arc, not a candidate's coverage. The baseline was re-collected at the last committed state (`collect <suite> --force`) and the same edit re-gated: both then passed with `lost lines: 0, arcs: 0`. The last `admin` batch is 4 groups and one `admin-core` batch is 1 group because merging earlier batches created one new PARAM candidate each time.
+
+V268-38 contract modules: none. V268-38 invariant-like keeps: none. History-store coverage baseline was re-collected on unedited tests before its gate (stale LOST lines in `session.py`/`providers/base.py`); the storage group's coverage re-collected once at the start after the replica was rebuilt with `--full`.
