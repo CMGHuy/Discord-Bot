@@ -101,13 +101,14 @@ def _confluence(monkeypatch, r_basis):
     return df, trade, simulate_exit(df, 0, _plan(), scale_out=True)
 
 
-def test_confluence_default_books_the_gross_r_total(monkeypatch):
-    _, trade, walk = _confluence(monkeypatch, None)
-    assert trade.r_multiple == walk.r_total
-
-
-def test_confluence_gross_basis_books_the_r_total(monkeypatch):
-    _, trade, walk = _confluence(monkeypatch, "gross")
+@pytest.mark.parametrize("r_basis", [
+    pytest.param(None, id="default_books_the_gross_r_total"),
+    pytest.param("gross", id="gross_basis_books_the_r_total"),
+])
+def test_confluence_books_the_gross_r_total(monkeypatch, r_basis):
+    """Merged (v268) from test_confluence_default_books_the_gross_r_total and
+    test_confluence_gross_basis_books_the_r_total (no docstrings)."""
+    _, trade, walk = _confluence(monkeypatch, r_basis)
     assert trade.r_multiple == walk.r_total
 
 

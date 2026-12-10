@@ -773,5 +773,11 @@
 "tests/commands/test_outlook_loops.py::test_a_late_fire_before_the_rth_open_still_runs" = "subsumed: different input (missed Sunday slot caught Monday morning)"
 "tests/commands/test_stats_commands.py::test_no_direct_chart_render_calls_outside_to_thread" = "subsumed: source tripwire on to_thread; survivor asserts embed content"
 "tests/commands/test_views.py::test_plan_board_view_has_6_children_after_pagination" = "subsumed: different input (20 items paginated); survivor builds no items"
+"tests/backtesting/instrument/test_fills.py::test_limit_fills_at_the_limit_or_the_better_open" = "param: already parametrised; merge adds an entry-kind argname and loses the limit/stop-entry names"
+"tests/backtesting/instrument/test_fills.py::test_stop_entry_fills_at_the_trigger_or_the_worse_open" = "param: already parametrised; merge adds an entry-kind argname and loses the limit/stop-entry names"
+"tests/backtesting/screen/test_idea_range_breakdown_close.py::test_fires_on_the_close_below_support_only" = "param: members test two different idea modules (close vs stop trigger)"
+"tests/backtesting/screen/test_idea_range_breakdown_stop.py::test_fires_when_the_low_trades_through_support" = "param: members test two different idea modules (close vs stop trigger)"
+"tests/backtesting/screen/test_race_level.py::test_level_fills_long_mirror_take_the_higher_of_open_and_level" = "param: 5 argnames (rows, levels, direction, fill, depth); merged test unreadable"
+"tests/backtesting/screen/test_race_level.py::test_level_fills_short_take_the_lower_of_open_and_level" = "param: 5 argnames (rows, levels, direction, fill, depth); merged test unreadable"
 
 [renamed]

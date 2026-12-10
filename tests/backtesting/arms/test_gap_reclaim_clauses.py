@@ -137,16 +137,16 @@ def test_the_stock_gate_would_have_skipped_clause_six_on_the_same_arms():
     assert stock.clause("mechanism").verdict == "SKIPPED"
 
 
-def test_validation_without_a_permutation_p_fails():
+@pytest.mark.parametrize(("stage", "permutation_verdict", "verdict"), [
+    pytest.param("walkforward", "SKIPPED", "PASS", id="below_validation_the_by_design_permutation_skip_does_not_fail"),
+    pytest.param("validation", "FAIL", "FAIL", id="validation_without_a_permutation_p_fails"),
+])
+def test_permutation_clause_by_stage(stage, permutation_verdict, verdict):
+    """Merged (v268) from test_below_validation_the_by_design_permutation_skip_does_not_fail
+    and test_validation_without_a_permutation_p_fails (no docstrings)."""
     baseline, component, repriced = veto_arms()
-    result = grc.evaluate_gap_reclaim(baseline, component, repriced, stage="validation", **FAST)
-    assert result.clause("permutation").verdict == "FAIL" and result.verdict == "FAIL"
-
-
-def test_below_validation_the_by_design_permutation_skip_does_not_fail():
-    baseline, component, repriced = veto_arms()
-    result = grc.evaluate_gap_reclaim(baseline, component, repriced, stage="walkforward", **FAST)
-    assert result.clause("permutation").verdict == "SKIPPED" and result.verdict == "PASS"
+    result = grc.evaluate_gap_reclaim(baseline, component, repriced, stage=stage, **FAST)
+    assert result.clause("permutation").verdict == permutation_verdict and result.verdict == verdict
 
 
 def test_any_other_skipped_clause_fails_the_gate(monkeypatch):

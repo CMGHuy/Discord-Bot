@@ -101,20 +101,20 @@ def test_an_upper_bound_of_exactly_zero_on_the_control_arm_fails():
     assert out.verdict == "SCREEN-FAIL"
 
 
-def test_299_events_is_underpowered_even_when_everything_else_passes():
-    out = _avoid(_events(299), _events(300))
-    assert out.verdict == "SCREEN-UNDERPOWERED"
-    assert out.clauses == dict(zip(AVOID_KEYS, (True, True, True, False, True, True, True)))
-
-
 def test_300_events_and_300_control_events_is_powered():
     assert _avoid(_events(300), _events(300)).verdict == "SCREEN-AVOID-PASS"
 
 
-def test_299_control_events_is_underpowered_even_when_everything_else_passes():
-    out = _avoid(_events(300), _events(299))
+@pytest.mark.parametrize(("n_events", "n_control", "failing"), [
+    pytest.param(300, 299, 6, id="control_events"),
+    pytest.param(299, 300, 3, id="events"),
+])
+def test_299_events_is_underpowered_even_when_everything_else_passes(n_events, n_control, failing):
+    """Merged (v268) from test_299_control_events_is_underpowered_even_when_everything_else_passes
+    and test_299_events_is_underpowered_even_when_everything_else_passes (no docstrings)."""
+    out = _avoid(_events(n_events), _events(n_control))
     assert out.verdict == "SCREEN-UNDERPOWERED"
-    assert out.clauses == dict(zip(AVOID_KEYS, (True, True, True, True, True, True, False)))
+    assert out.clauses == dict(zip(AVOID_KEYS, tuple(i != failing for i in range(7))))
 
 
 def test_no_control_events_is_underpowered_not_fail():

@@ -55,8 +55,14 @@ def test_v1_windows_are_the_contract_objects():
     assert cli.window_for(v1, "validation") == ("2024-01-01", "2025-12-31")
 
 
-def test_v2_train_is_the_research_span():
-    assert cli.window_for(resolve("v2"), "train") == ("2010-01-01", "2025-12-31")
+@pytest.mark.parametrize(("version", "window"), [
+    pytest.param("v2", ("2010-01-01", "2025-12-31"), id="v2_is_the_research_span"),
+    pytest.param("v3", ("2017-01-01", "2025-12-31"), id="v3_is_its_research_span"),
+])
+def test_train_window_is_the_research_span(version, window):
+    """Merged (v268) from test_v2_train_is_the_research_span and
+    test_v3_train_is_its_research_span (no docstrings)."""
+    assert cli.window_for(resolve(version), "train") == window
 
 
 @pytest.mark.invariant
@@ -114,10 +120,6 @@ def test_require_v1_names_the_script_and_the_owning_phase_under_v2():
 
 
 # --- v190: v3 inherits v2's windows and refusals ------------------------------------
-
-def test_v3_train_is_its_research_span():
-    assert cli.window_for(resolve("v3"), "train") == ("2017-01-01", "2025-12-31")
-
 
 @pytest.mark.invariant
 def test_v3_validation_is_the_sealed_holdout():

@@ -31,28 +31,22 @@ def _plan(direction, *, trigger=100.0, stop=95.0, strict=False):
 
 # --- exits: gap-through in both directions ---------------------------------
 
-def test_bullish_stop_gapped_through_fills_at_the_open():
-    assert fills.exit_fill(V2_FILLS, "stop", 95.0, 93.0, "bullish") == 93.0
-
-
-def test_bullish_stop_touched_intrabar_fills_at_the_stop():
-    assert fills.exit_fill(V2_FILLS, "stop", 95.0, 98.0, "bullish") == 95.0
-
-
-def test_bearish_stop_gapped_through_fills_at_the_open():
-    assert fills.exit_fill(V2_FILLS, "stop", 105.0, 107.0, "bearish") == 107.0
-
-
-def test_bullish_target_gapped_through_fills_at_the_better_open():
-    assert fills.exit_fill(V2_FILLS, "target", 110.0, 112.0, "bullish") == 112.0
-
-
-def test_bearish_target_gapped_through_fills_at_the_better_open():
-    assert fills.exit_fill(V2_FILLS, "target", 90.0, 88.0, "bearish") == 88.0
-
-
-def test_target_touched_intrabar_fills_at_the_target():
-    assert fills.exit_fill(V2_FILLS, "target", 110.0, 105.0, "bullish") == 110.0
+@pytest.mark.parametrize(("kind", "level", "bar_open", "direction", "expected"), [
+    pytest.param("stop", 95.0, 93.0, "bullish", 93.0, id="bullish_stop_gapped_through_fills_at_the_open"),
+    pytest.param("stop", 95.0, 98.0, "bullish", 95.0, id="bullish_stop_touched_intrabar_fills_at_the_stop"),
+    pytest.param("stop", 105.0, 107.0, "bearish", 107.0, id="bearish_stop_gapped_through_fills_at_the_open"),
+    pytest.param("target", 110.0, 112.0, "bullish", 112.0, id="bullish_target_gapped_through_fills_at_the_better_open"),
+    pytest.param("target", 90.0, 88.0, "bearish", 88.0, id="bearish_target_gapped_through_fills_at_the_better_open"),
+    pytest.param("target", 110.0, 105.0, "bullish", 110.0, id="target_touched_intrabar_fills_at_the_target"),
+])
+def test_exit_fills_gap_through_in_both_directions(kind, level, bar_open, direction, expected):
+    """Merged (v268) from test_bullish_stop_gapped_through_fills_at_the_open,
+    test_bullish_stop_touched_intrabar_fills_at_the_stop,
+    test_bearish_stop_gapped_through_fills_at_the_open,
+    test_bullish_target_gapped_through_fills_at_the_better_open,
+    test_bearish_target_gapped_through_fills_at_the_better_open and
+    test_target_touched_intrabar_fills_at_the_target (no docstrings)."""
+    assert fills.exit_fill(V2_FILLS, kind, level, bar_open, direction) == expected
 
 
 def test_without_gap_through_both_kinds_fill_at_the_level():
