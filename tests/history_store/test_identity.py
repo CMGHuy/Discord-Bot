@@ -45,11 +45,20 @@ def _csv(folder, name, text):
     (folder / name).write_text(text)
 
 
-def test_reference_prefers_backtest_cache(tmp_path):
-    _csv(tmp_path / "bc", "AAPL.csv", "Date,Open,High,Low,Close,Volume\n2016-01-04,1,1,1,10,5\n")
-    _csv(tmp_path / "md", "AAPL.csv", "Date,Open,High,Low,Close,Volume\n2016-01-04,1,1,1,99,5\n")
+@pytest.mark.parametrize("backtest_csv, market_csv, expected", [
+    pytest.param("Date,Open,High,Low,Close,Volume\n2016-01-04,1,1,1,10,5\n",
+                 "Date,Open,High,Low,Close,Volume\n2016-01-04,1,1,1,99,5\n", [10.0],
+                 id="prefers_backtest_cache"),
+    pytest.param("Date,Open\n2016-01-04,1\n", "Date,Close\n2016-01-04,12\n", [12.0],
+                 id="skips_a_file_without_close"),
+])
+def test_reference(tmp_path, backtest_csv, market_csv, expected):
+    """Merged (v268) from test_reference_prefers_backtest_cache and
+    test_reference_skips_a_file_without_close."""
+    _csv(tmp_path / "bc", "AAPL.csv", backtest_csv)
+    _csv(tmp_path / "md", "AAPL.csv", market_csv)
     ref = identity.reference_frame("AAPL", backtest_dir=tmp_path / "bc", market_dir=tmp_path / "md")
-    assert ref["Close"].tolist() == [10.0]
+    assert ref["Close"].tolist() == expected
 
 
 def test_reference_falls_back_to_market_data_and_normalises_tz(tmp_path):
@@ -60,13 +69,6 @@ def test_reference_falls_back_to_market_data_and_normalises_tz(tmp_path):
     assert ref.index.tz is None
     assert list(ref.index) == [pd.Timestamp("2016-01-04"), pd.Timestamp("2016-01-05")]
     assert ref["Close"].tolist() == [10.0, 11.0]
-
-
-def test_reference_skips_a_file_without_close(tmp_path):
-    _csv(tmp_path / "bc", "AAPL.csv", "Date,Open\n2016-01-04,1\n")
-    _csv(tmp_path / "md", "AAPL.csv", "Date,Close\n2016-01-04,12\n")
-    ref = identity.reference_frame("AAPL", backtest_dir=tmp_path / "bc", market_dir=tmp_path / "md")
-    assert ref["Close"].tolist() == [12.0]
 
 
 def test_no_reference_is_none(tmp_path):
