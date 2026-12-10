@@ -533,6 +533,10 @@ This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40
 | V268-19 | backtesting-a-k | SUBSUMED | 0 | 634 → 634 | 0 | 10 (judged: different case or input than the survivor) | 138351178 |
 | V268-19 | backtesting-l-z | SUBSUMED | 0 | 291 → 291 | 0 | 1 (judged: different case or input than the survivor) | 138351178 |
 | V268-20 | backtesting (4 suites) | fixtures | 2 | unchanged | 2 groups moved | 4 not moved | 8834d5e24..aefc832fc |
+| V268-33 | analytics | PARAM | 1 | 478 → 476 | 1 group / 3 functions | 0 | e28c40a3e |
+| V268-33 | analytics | CONTRACT | 0 | unchanged | 0 | 0 (no candidates) | - |
+
+V268-33 invariant-like keeps: none
 
 V268-19 mutate verdicts: 4 PASS, 0 FAIL, 0 UNPROVABLE (arms DUP pairs only; all 4 PASS counted only config.py mutants, so every pair was kept on reading: different case or input).
 
