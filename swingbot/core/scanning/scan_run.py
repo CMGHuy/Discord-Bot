@@ -637,6 +637,30 @@ def _shock_state_for_pass(**kwargs) -> str | None:
         return None
 
 
+def _attach_market_context(fresh_data: dict, spy_df) -> int:
+    """P0: stamp every non-empty crawled frame with the ctx_* block, in place.
+
+    v262: the SPY series come from market_context.block_for, computed on the
+    first frame and reused for the rest (was once per frame); the output is
+    identical bit for bit. A frame whose attach fails keeps its raw frame and
+    is logged loudly -- with REGIME_GATES_ENABLED on, entries_for() then
+    raises MissingContextError for it, the intended fail-closed path.
+    Returns the number of frames stamped."""
+    stamped = 0
+    for ticker, df in list(fresh_data.items()):
+        if df is None or getattr(df, "empty", True):
+            continue
+        try:
+            fresh_data[ticker] = market_context.attach(
+                df, spy_df=spy_df, ctx=market_context.block_for(spy_df))
+            stamped += 1
+        except Exception as exc:
+            swallowed(log, "scan.run_scan.market_context", exc,
+                      "market_context.attach failed for %s", ticker,
+                      level=logging.ERROR, exc_info=True)
+    return stamped
+
+
 def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "ScanProgress" = None,
                     min_confluence: int = None, params: ScanParams | None = None,
                     step_shock: bool = False) -> tuple:
@@ -806,17 +830,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     # entries_for() call raise MissingContextError, which is the intended
     # fail-closed behaviour and is logged loudly rather than swallowed.
     if spy_df is not None:
-        stamped = 0
-        for _t, _df in list(fresh_data.items()):
-            if _df is None or getattr(_df, "empty", True):
-                continue
-            try:
-                fresh_data[_t] = market_context.attach(_df, spy_df=spy_df)
-                stamped += 1
-            except Exception as exc:
-                swallowed(log, "scan.run_scan.market_context", exc,
-                          "market_context.attach failed for %s", _t,
-                          level=logging.ERROR, exc_info=True)
+        stamped = _attach_market_context(fresh_data, spy_df)
         log.info("Market context attached to %d/%d frames", stamped, len(fresh_data))
     elif getattr(config, "REGIME_GATES_ENABLED", False):
         log.error(

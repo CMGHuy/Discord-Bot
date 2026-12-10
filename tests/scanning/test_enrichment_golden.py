@@ -180,3 +180,13 @@ def test_yfinance_download_passes_auto_adjust_true(monkeypatch):
     monkeypatch.setitem(sys.modules, "yfinance", types.SimpleNamespace(download=fake_download))
     _script()._yf_download("SPY", start="2026-01-01", end="2026-01-02")
     assert seen["auto_adjust"] is True
+
+
+def test_the_scan_helper_reproduces_the_golden_hashes():
+    """V262-22: the scan's own enrichment helper (block once per scan) on the
+    recorded frames gives the hashes recorded from the per-frame attach."""
+    from swingbot.core.scanning import scan_run
+    frames = load_frames()
+    spy = frames[config.MARKET_REGIME_TICKER]
+    assert scan_run._attach_market_context(frames, spy) == len(frames)
+    assert hash_frames(frames) == golden()
