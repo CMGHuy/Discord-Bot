@@ -40,9 +40,15 @@ def test_module_attribute_defaults(attr):
     assert type(getattr(config, attr)) is type(EXPECTED[attr][3])
 
 
-def test_gap_switch_sits_with_the_heat_caps():
+@pytest.mark.parametrize(("attr", "after"), [
+    pytest.param("SHORT_GAP_SIZING", "SECTOR_HEAT_CAP_PCT", id="gap_switch_sits_with_the_heat_caps"),
+    pytest.param("LONG_GAP_SIZING", "SHORT_GAP_SIZING", id="long_gap_switch_follows_the_short_one"),
+])
+def test_gap_switch_sits_right_after(attr, after):
+    """Merged (v268) from test_gap_switch_sits_with_the_heat_caps and
+    test_long_gap_switch_follows_the_short_one."""
     attrs = [f.attr for f in config.FIELDS]
-    assert attrs.index("SHORT_GAP_SIZING") == attrs.index("SECTOR_HEAT_CAP_PCT") + 1
+    assert attrs.index(attr) == attrs.index(after) + 1
 
 
 def test_notice_fields_follow_the_short_lane_safeguards():
@@ -63,6 +69,3 @@ def test_env_example_lists_all_four():
         assert f"\n{line}\n" in text, line
 
 
-def test_long_gap_switch_follows_the_short_one():
-    attrs = [f.attr for f in config.FIELDS]
-    assert attrs.index("LONG_GAP_SIZING") == attrs.index("SHORT_GAP_SIZING") + 1

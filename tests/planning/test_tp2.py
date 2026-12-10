@@ -1,15 +1,23 @@
 """Tests for select_tp2 -- the next structural level beyond TP1 (Task 16)."""
+import pytest
+
 from swingbot.core.market.levels import Level
 from swingbot.core.planning.plan_engine import build_strategy_plan, select_tp2
 
 from tests.helpers import make_ohlcv
 
 
-def test_bullish_selects_first_level_beyond_tp1():
+@pytest.mark.parametrize(("levels", "expected"), [
     # entry=100, tp1=102 -> leg1=2, cap=6. 104 is the first level past tp1
     # and within the cap; 108 is further out and should be ignored.
-    tp2 = select_tp2([104.0, 108.0], [], "bullish", entry=100.0, tp1=102.0)
-    assert tp2 == 104.0
+    pytest.param([104.0, 108.0], 104.0, id="bullish_selects_first_level_beyond_tp1"),
+    # A level sitting exactly on tp1 isn't "strictly beyond" it.
+    pytest.param([102.0, 105.0], 105.0, id="level_equal_to_tp1_does_not_count_as_beyond"),
+])
+def test_select_tp2_first_level_beyond_tp1(levels, expected):
+    """Merged (v268) from test_bullish_selects_first_level_beyond_tp1 and
+    test_level_equal_to_tp1_does_not_count_as_beyond."""
+    assert select_tp2(levels, [], "bullish", entry=100.0, tp1=102.0) == expected
 
 
 def test_bearish_selects_first_level_beyond_tp1():
@@ -19,22 +27,22 @@ def test_bearish_selects_first_level_beyond_tp1():
     assert tp2 == 96.0
 
 
-def test_returns_none_when_no_level_beyond_tp1():
+@pytest.mark.parametrize("levels", [
     # Only a level below tp1 exists on the bullish (above) side -> no
     # candidate strictly beyond tp1 in the trade direction.
-    tp2 = select_tp2([101.0], [], "bullish", entry=100.0, tp1=102.0)
-    assert tp2 is None
+    pytest.param([101.0], id="when_no_level_beyond_tp1"),
+    # leg1 = tp1 - entry = 2, cap = 3 * 2 = 6. A level at 120 is a leg2 of
+    # 18 past tp1 -- way beyond the cap -- so it's dropped, not clamped.
+    pytest.param([120.0], id="when_beyond_cap"),
+])
+def test_returns_none(levels):
+    """Merged (v268) from test_returns_none_when_no_level_beyond_tp1 and
+    test_returns_none_when_beyond_cap."""
+    assert select_tp2(levels, [], "bullish", entry=100.0, tp1=102.0) is None
 
 
 def test_returns_none_when_empty_candidate_list():
     tp2 = select_tp2([], [], "bullish", entry=100.0, tp1=102.0)
-    assert tp2 is None
-
-
-def test_returns_none_when_beyond_cap():
-    # leg1 = tp1 - entry = 2, cap = 3 * 2 = 6. A level at 120 is a leg2 of
-    # 18 past tp1 -- way beyond the cap -- so it's dropped, not clamped.
-    tp2 = select_tp2([120.0], [], "bullish", entry=100.0, tp1=102.0)
     assert tp2 is None
 
 
@@ -43,12 +51,6 @@ def test_level_exactly_at_cap_boundary_is_included():
     # is inclusive.
     tp2 = select_tp2([108.0], [], "bullish", entry=100.0, tp1=102.0)
     assert tp2 == 108.0
-
-
-def test_level_equal_to_tp1_does_not_count_as_beyond():
-    # A level sitting exactly on tp1 isn't "strictly beyond" it.
-    tp2 = select_tp2([102.0, 105.0], [], "bullish", entry=100.0, tp1=102.0)
-    assert tp2 == 105.0
 
 
 def test_build_strategy_plan_fills_tp2_from_level_map():
