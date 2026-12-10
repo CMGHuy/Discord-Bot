@@ -489,6 +489,12 @@ This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40
 | V268-35 | tooling | PARAM | 2 | 1091 → 1075 | 14 groups / 16 functions | 12 ids (param: members in different files with different src fixtures or SCRIPT, 10; already parametrised with other argnames, 2) | c9b0c0c1c..39ad591e5 |
 | V268-35 | backtest-scripts | PARAM | 1 | 891 → 884 | 5 groups / 7 functions | 2 ids (param: members in two files with different _run helpers) | d5bec9fd1 |
 | V268-35 | tooling | CONTRACT | 1 | 1075 → 1068 | 2 contracts / 7 functions | 3 (contract: members assert different strictness) | 52fa8a15e |
+| V268-35b | tooling | DUP | 0 | 1068 → 1068 | 0 | 4 (dup: distinct input or case) | 6824f013f |
+| V268-35b | tooling | SUBSUMED | 0 | 1068 → 1068 | 0 | 4 (subsumed: different input or route) | 6824f013f |
+| V268-35b | backtest-scripts | DUP | 0 | 884 → 884 | 0 | 3 (dup: distinct input) | 6824f013f |
+| V268-35b | backtest-scripts | SUBSUMED | 0 | 884 → 884 | 0 | 4 (subsumed: different input) | 6824f013f |
+| V268-35b | tooling | fixtures | 1 | unchanged | 1 groups moved | 5 not moved | 51f86820c |
+| V268-35b | backtest-scripts | fixtures | 0 | unchanged | 0 groups moved | 2 not moved | - |
 
 V268-32 not moved: _render (test_guide_live_market, test_guide_placeholders, test_guide_rules, test_guide_switches) — called from module helpers such as _row, which cannot take a fixture
 V268-32 not moved: _stored_account (test_guide_chapter_text, test_guide_content, test_guide_placeholders) — autouse in 3 files, a directory conftest would make it autouse everywhere
@@ -509,6 +515,14 @@ V268-31 mutate verdicts: 12 PASS, 0 FAIL, 2 UNPROVABLE
 `tests/_contracts/shell_script_lf_contract.py` — 4 implementations, registry none (each host file names its script)
 
 `tests/_contracts/shell_script_fail_fast_contract.py` — 3 implementations, registry none (each host file names its script)
+
+V268-35b mutate verdicts: 0 PASS, 0 FAIL, 0 UNPROVABLE (all 14 candidates kept on reading: every pair differs in input, case or route, so no mutate was needed)
+V268-35b not moved: _working_bash (test_heartbeat_watch) — imported by test_heartbeat_watch_monitor; the other 3 copies moved to tests/scripts/conftest.py as `working_bash`
+V268-35b not moved: src (test_deploy_records, test_pull_backups_shape, test_restore_stable_shape, test_stable_snapshot_shape) — reads each file's own module-level SCRIPT
+V268-35b not moved: _text (test_heartbeat_watch, test_pitr_crons, test_v229_cron_scripts) — reads each file's own module-level OPS; called from module-level helpers
+V268-35b not moved: bare_git_lines (test_pull_backups_shape, test_restore_stable_shape, test_stable_snapshot_shape) — uses each file's module-level GIT_CMD
+V268-35b not moved: fast_bootstrap (test_screen_avoid_mode, test_screen_checkpoint, test_screen_shock_blocks, test_screen_v2_wiring) — autouse fixture, a directory conftest would make it autouse everywhere
+V268-35b not moved: _legacy_source (test_measure_acceptance_exits, test_measure_fvg_bullish_diagnostic, test_measure_structure_arm) — autouse fixture, a directory conftest would make it autouse everywhere
 
 V268-35 invariant-like keeps: none
 
