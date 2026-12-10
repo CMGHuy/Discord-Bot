@@ -1014,10 +1014,12 @@ FIELDS: list[Field] = [
     Field("ALPACA_BUDGET_PER_MINUTE", "ALPACA_BUDGET_PER_MINUTE", "Data Sources",
           "Shared Alpaca budget (calls/min)", type="number", default="150", min=10, max=10000, step=10,
           help="v171 D6. One bucket for every process on the Alpaca account. Stop monitoring, "
-               "the re-quote and the scan never wait behind background or admin calls."),
+               "the re-quote and the scan never wait behind background or admin calls."
+               " v262 headroom table (spec Results): twice the worst minute at 150 tickers, never above 180."),
     Field("YF_BUDGET_PER_MINUTE", "YF_BUDGET_PER_MINUTE", "Data Sources",
           "Shared yfinance budget (calls/min)", type="number", default="60", min=5, max=2000, step=5,
-          help="v171 D6. One bucket for the VM's egress IP (bot and admin)."),
+          help="v171 D6. One bucket for the VM's egress IP (bot and admin)."
+               " v262 headroom table: yfinance publishes no limit, so 60 stays the cap."),
     Field("MARKETDATA_ASYNC", "MARKETDATA_ASYNC", "Data Sources",
           "Async fetch path (scan)", type="select", default="off",
           options=["off", "shadow", "on"],

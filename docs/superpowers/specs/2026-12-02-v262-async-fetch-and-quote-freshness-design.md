@@ -329,6 +329,23 @@ from the live `market_data/` cache into a committed fixture directory
 
 _Filled after the soak and each watchlist step._
 
+### Rate-limit headroom (V262-23, 2026-12-10, sync path at 92 tickers)
+
+Headroom at 150 tickers, 1.0 scan(s)/min (from 110 scans)
+
+| Provider | Kind | Calls/min | Limit | Use |
+|---|---|---|---|---|
+| alpaca | bars | 5.1 | | |
+| alpaca | intraday | 0.0 | | |
+| alpaca | quotes | 4.2 | | |
+| alpaca | total | 9.3 | 200 | 4.7 % |
+| yfinance | bars | 3.7 | | |
+| yfinance | intraday | 3.0 | | |
+| yfinance | total | 6.7 | 60 | 11.2 % |
+
+Measured peak in any 60 s: alpaca 12, yfinance 10. Goal 2 (<= 50 %): met.
+Defaults: ALPACA_BUDGET_PER_MINUTE=150, YF_BUDGET_PER_MINUTE=60
+
 ### V262-1 phase profile (2026-12-10 09:52 UTC, production, 92 tickers)
 
 | Phase | Wall s | `_run_bounded` calls (worker: count, s) | Top cumulative function |
