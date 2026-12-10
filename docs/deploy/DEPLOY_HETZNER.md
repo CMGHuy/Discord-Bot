@@ -867,7 +867,7 @@ reaches the database.
 
 | Flag | Production value | Set |
 |---|---|---|
-| `MARKETDATA_ASYNC` | `off` | deploy default; `shadow` and then `on` are set by V262-25 |
+| `MARKETDATA_ASYNC` | `shadow` | 2026-12-10T20:32:25Z (V262-25); deploy default `off`. First full soak session 2026-12-11; `on` follows a `SWITCH` verdict |
 
 The release adds the image dependency `httpx[http2]` (one image for bot, admin
 and refresher). `shadow` and `on` work only with `MARKETDATA_LAYER=on`
