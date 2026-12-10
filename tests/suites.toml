@@ -124,7 +124,7 @@ paths = ["tests/infra/"]
 
 [suites.tooling]
 description = "operational and analysis scripts under scripts/"
-paths = ["tests/scripts/"]
+paths = ["tests/scripts/", "tests/reports/"]
 
 [suites.rollback]
 description = "v220/v221 code-only rollback: checks, plan resolution, migrations, runbook"
