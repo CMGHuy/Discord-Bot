@@ -527,6 +527,13 @@ This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40
 | V268-17 | backtesting-arms | PARAM | 1 | 1072 → 1063 | 5 groups / 9 functions | 6 ids (3 candidates: entry-fill kind argname, two idea modules, 5 argnames) | 385075a52..385075a52 |
 | V268-17 | backtesting-a-k | PARAM | 1 | 643 → 634 | 7 groups / 9 functions | 0 | 0d21a6463..0d21a6463 |
 | V268-17 | backtesting-l-z | PARAM | 1 | 300 → 291 | 6 groups / 9 functions | 2 ids (shadow-report tie bar pre-registration) | 375ace694..375ace694 |
+| V268-19 | backtesting-arms | DUP | 0 | 1063 → 1063 | 0 | 4 (judged: different case or input than the survivor) | 138351178 |
+| V268-19 | backtesting-arms | SUBSUMED | 0 | 1063 → 1063 | 0 | 6 (judged: different case or input than the survivor) | 138351178 |
+| V268-19 | backtesting-a-k | DUP | 0 | 634 → 634 | 0 | 8 (judged: different case or input than the survivor) | 138351178 |
+| V268-19 | backtesting-a-k | SUBSUMED | 0 | 634 → 634 | 0 | 10 (judged: different case or input than the survivor) | 138351178 |
+| V268-19 | backtesting-l-z | SUBSUMED | 0 | 291 → 291 | 0 | 1 (judged: different case or input than the survivor) | 138351178 |
+
+V268-19 mutate verdicts: 4 PASS, 0 FAIL, 0 UNPROVABLE (arms DUP pairs only; all 4 PASS counted only config.py mutants, so every pair was kept on reading: different case or input).
 
 V268-17 notes: backtesting-scenarios had no PARAM candidate. The a-k gate first failed on stale LOST lines (`session.py` 101-107, `scan_run.py` 220-252); a-k and l-z coverage was re-collected on unedited tests, the same edits reapplied, and the gate then passed.
 
