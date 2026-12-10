@@ -93,11 +93,6 @@ def test_no_message_carries_the_other_directions_verbs(direction):
         assert [v for v in _FORBIDDEN[direction] if v in text] == [], instruction
 
 
-def test_instructions_py_still_writes_no_glyph_literal():
-    source = Path(ins.__file__).read_text(encoding="utf-8")
-    assert [key for key, glyph in S.items() if glyph in source] == []
-
-
 # --- the stop-order instruction --------------------------------------------------------
 
 @pytest.mark.parametrize("direction, stop_verb, refrain, side", [

@@ -765,9 +765,13 @@
 "tests/commands/test_gate_resolver_loop.py::test_never_fires_on_a_weekend" = "param: class setup differs"
 "tests/commands/test_override_verdict_loop.py::test_a_restart_on_the_same_day_does_not_fire_again" = "param: class setup differs"
 "tests/commands/test_override_verdict_loop.py::test_never_fires_on_a_weekend" = "param: class setup differs"
-"tests/presentation/test_feed_guards.py::test_instructions_py_writes_no_glyph_literal" = "param: identical bodies, no differing literal; a V268-36b DUP, not a parametrise"
-"tests/presentation/test_gap_reclaim_instructions.py::test_instructions_py_still_writes_no_glyph_literal" = "param: identical bodies, no differing literal; a V268-36b DUP, not a parametrise"
 "tests/presentation/test_instructions.py::test_a_resent_break_even_is_effective_now" = "param: 7 argnames; merged test unreadable"
 "tests/presentation/test_instructions.py::test_a_trail_move" = "param: 7 argnames; merged test unreadable"
+"tests/commands/test_commands_check.py::test_no_context_bridge_is_left_in_the_commands_package" = "dup: scans for a different token than its survivor; a source tripwire, not a copy"
+"tests/commands/test_trades_display.py::test_no_direct_colour_remains" = "dup: imported by tests/scanning; scans trades display, survivor scans plans and history"
+"tests/commands/test_monitor_liveness.py::test_a_clean_tick_advances_priced_at_and_a_known_empty_book_counts" = "subsumed: different input (known empty book); survivor does not exercise it"
+"tests/commands/test_outlook_loops.py::test_a_late_fire_before_the_rth_open_still_runs" = "subsumed: different input (missed Sunday slot caught Monday morning)"
+"tests/commands/test_stats_commands.py::test_no_direct_chart_render_calls_outside_to_thread" = "subsumed: source tripwire on to_thread; survivor asserts embed content"
+"tests/commands/test_views.py::test_plan_board_view_has_6_children_after_pagination" = "subsumed: different input (20 items paginated); survivor builds no items"
 
 [renamed]
