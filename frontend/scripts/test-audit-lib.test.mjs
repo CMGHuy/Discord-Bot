@@ -2,8 +2,12 @@
 // v268 frontend test audit, the pure half (spec docs/superpowers/specs/2026-12-07-v268-test-consolidation-design.md
 // §1 "Frontend mirror", §2 merge rules). Also covers RETIRED-DEAD and the CLI.
 import { strict as assert } from 'node:assert';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   CONTRACT_MIN_OWNERS, applyKeep, areaOf, exportedNames, fileImports, findContract, findDead, findParam, keyMatches,
   parseKeepToml, recordId, renderReport, resolveImport, shapeHash, specRecords,
@@ -273,5 +277,64 @@ describe('report', () => {
     assert.match(md, /\| 1 \| PARAM \| 1 \| 2 \| shape h \\\| x \|/);
     assert.match(md, /- `i2`/);
     assert.match(renderReport({ specFiles: 0, tests: 0, candidates: [] }), /No candidates\./);
+  });
+});
+
+describe('test-audit.mjs CLI', () => {
+  const CLI = join(dirname(fileURLToPath(import.meta.url)), 'test-audit.mjs');
+  function tree(keepLines) {
+    const repo = mkdtempSync(join(tmpdir(), 'v268-audit-'));
+    const ui = join(repo, 'frontend', 'src', 'app', 'ui');
+    mkdirSync(ui, { recursive: true });
+    mkdirSync(join(repo, 'tests'));
+    writeFileSync(join(repo, 'tests', '.audit-keep.toml'), ['[protected]', '[keep]', ...keepLines, '[renamed]'].join('\n'));
+    writeFileSync(join(ui, 'a.ts'), 'export const x = 1;\n');
+    writeFileSync(join(ui, 'a.spec.ts'), [
+      "import { x, y } from './a';",
+      "describe('A', () => {",
+      "  it('one', () => { expect(x + 1).toBe(2); });",
+      "  it('two', () => { expect(x + 2).toBe(3); });",
+      '});',
+    ].join('\n'));
+    return repo;
+  }
+  const run = (repo) => spawnSync(process.execPath, [CLI, '--repo', repo], { encoding: 'utf8' });
+
+  test('writes the analysis and the report under <repo>/.test-audit', () => {
+    const repo = tree([]);
+    try {
+      const res = run(repo);
+      assert.equal(res.status, 0, res.stderr);
+      assert.match(res.stdout, /1 spec files, 2 tests, 2 candidates/);
+      const analysis = JSON.parse(readFileSync(join(repo, '.test-audit', 'frontend-analysis.json'), 'utf8'));
+      assert.deepEqual(analysis.candidates.map((c) => c.bucket).sort(), ['PARAM', 'RETIRED-DEAD']);
+      assert.ok(existsSync(join(repo, '.test-audit', 'frontend-report.md')));
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+  test('a [keep] entry removes the PARAM candidate it leaves below the floor', () => {
+    const repo = tree(['"frontend/src/app/ui/a.spec.ts::A > two" = "reviewed: distinct case"']);
+    try {
+      assert.equal(run(repo).status, 0);
+      const analysis = JSON.parse(readFileSync(join(repo, '.test-audit', 'frontend-analysis.json'), 'utf8'));
+      assert.deepEqual(analysis.candidates.map((c) => c.bucket), ['RETIRED-DEAD']);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+  test('a keep file that does not parse is exit 2 and writes nothing', () => {
+    const repo = tree(['not a pair']);
+    try {
+      const res = run(repo);
+      assert.equal(res.status, 2);
+      assert.match(res.stderr, /line 3/);
+      assert.ok(!existsSync(join(repo, '.test-audit')));
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+  test('an unknown flag is a usage error', () => {
+    assert.equal(spawnSync(process.execPath, [CLI, '--nope'], { encoding: 'utf8' }).status, 2);
   });
 });
