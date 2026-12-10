@@ -97,13 +97,30 @@ def _timed_daily_batch(tickers: list, period: str) -> tuple:
 
 
 def _cold_chunk(chunk: list, period: str, timeout: int) -> dict:
-    """One bounded cold batch; records its in-worker wall time when it ran."""
+    """One bounded cold batch; records its in-worker wall time when it ran.
+
+    v262: with MARKETDATA_ASYNC=on the batch takes the async path instead
+    (Alpaca on md_loop, yfinance for the rest in a spawned process). Every
+    cold batch of the scan passes here -- the crawl, the delta chunk's
+    failure fallback and both _fetch_frames sites -- so this is the one
+    routing point for them."""
+    if fetch_async.async_on():
+        return _async_cold_chunk(chunk, period)
     result, elapsed = _run_bounded(
         _timed_daily_batch, (chunk, period), timeout,
         label=f"Crawl: cold-fetch batch of {len(chunk)} ticker(s)") or ({}, None)
     if elapsed is not None:
         _fetch_stats["cold_fetch_s"].append(elapsed)
     return result or {}
+
+
+def _async_cold_chunk(chunk: list, period: str) -> dict:
+    """v262: one cold batch through fetch_async.daily_frames, timed in this
+    thread (there is no spawn to leave out of the figure)."""
+    started = time.monotonic()
+    frames = fetch_async.daily_frames(chunk, period)
+    _fetch_stats["cold_fetch_s"].append(round(time.monotonic() - started, 3))
+    return frames or {}
 
 
 def _price_batch_with_sources(tickers: list) -> tuple:
