@@ -29,6 +29,7 @@ import { ToolbarControl } from '../../ui/toolbar';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
 import { installDialogPolyfill } from '../../testing/dialog-polyfill';
 import { compactKeys, drawerKeys, openRowDrawer, phoneViewport } from '../../ui/data-table/testing/reachability';
+import { CLOSED_WINDOW_INVALID } from './closed-window';
 import { LEG_HINT_TEXT } from './leg-label';
 import { numText } from './trades.columns';
 import { partialOpenTitle } from '../../ui/status-cell';
@@ -1213,5 +1214,69 @@ describe('Trades row motion (v256 §1)', () => {
     const tables = src.match(/<sb-data-table\b[\s\S]*?\/>/g) ?? [];
     expect(tables).toHaveLength(1);
     expect(tables[0]).toContain('[rowMotion]="true"');
+  });
+});
+
+describe('Trades — the close window of a day link (v257)', () => {
+  const from = '2026-11-20T00:00:00+00:00';
+  const to = '2026-11-21T00:00:00+00:00';
+  function withWindow(inputs: Record<string, unknown>, total = 1) {
+    const fixture = render({ total, page: 1, perPage: 10 });
+    for (const [key, value] of Object.entries(inputs)) fixture.componentRef.setInput(key, value);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    return { fixture, el, note: () => el.querySelector('[page-scope] .close-window'), store: TestBed.inject(TradesStore) };
+  }
+
+  it('keeps the window in the query its own effect rebuilds, so a reload stays narrowed', () => {
+    const { store } = withWindow({ status: 'closed', closed_from: from, closed_to: to });
+    expect(store.query()).toMatchObject({ status: 'closed', closedFrom: from, closedTo: to });
+  });
+
+  it('says which day is listed', () => {
+    const { note } = withWindow({ closed_from: from, closed_to: to });
+    expect(note()!.textContent).toContain('Closed on 20 Nov 2026 (UTC)');
+    expect(note()!.getAttribute('role')).toBe('note');
+  });
+
+  it('shows nothing about a window when there is none', () => {
+    const { note, store } = withWindow({ status: 'closed' });
+    expect(note()).toBeNull();
+    expect(store.query().closedFrom).toBeUndefined();
+  });
+
+  it('refuses half a window: the sentence instead of the rows, and a query the server refuses', () => {
+    const { el, note, store } = withWindow({ closed_from: from });
+    expect(store.query()).toMatchObject({ closedFrom: 'invalid', closedTo: 'invalid' });
+    expect(el.querySelector('[page-primary] sb-data-table')).toBeNull();
+    expect(el.querySelector('[page-primary] .failed')!.textContent).toContain(CLOSED_WINDOW_INVALID);
+    expect(note()!.querySelector('button')!.textContent!.trim()).toBe('Remove');
+  });
+
+  it('refuses a repeated bound, which the router hands over as a list', () => {
+    expect(withWindow({ closed_from: [from, from], closed_to: to }).store.query()).toMatchObject({ closedFrom: 'invalid' });
+  });
+
+  it('removes only the window, and Clear all takes it with the rest', () => {
+    const { fixture, el, note } = withWindow({ closed_from: from, closed_to: to });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    note()!.querySelector<HTMLButtonElement>('button')!.click();
+    expect(navigate.mock.lastCall).toEqual([[], {
+      queryParams: { closed_from: null, closed_to: null, page: null }, queryParamsHandling: 'merge',
+    }]);
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('sb-filter-bar .summary button')!.click();
+    expect(navigate.mock.lastCall![1]!.queryParams).toMatchObject({ status: null, closed_from: null, closed_to: null });
+  });
+
+  it('marks the Closed chip for the link\'s lower-case status', () => {
+    const { fixture } = withWindow({ status: 'closed', closed_from: from, closed_to: to });
+    expect(chip(fixture, 'Closed').getAttribute('aria-pressed')).toBe('true');
+    expect(chip(fixture, 'All').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('still shows an unknown status as no chip', () => {
+    const { fixture } = withWindow({ status: 'expired' });
+    expect(chip(fixture, 'All').getAttribute('aria-pressed')).toBe('false');
   });
 });

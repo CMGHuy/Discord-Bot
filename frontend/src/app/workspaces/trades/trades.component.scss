@@ -13,6 +13,8 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--register-pad);
 }
+/* v257: the close window of a day link, with its own way out. */
+.close-window { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin: 0; color: var(--text-secondary); font-size: var(--text-table); }
 /* Wraps under the title on a phone; the result and error lines take
    their own row above the buttons. */
 /* contents: sb-page's actions slot is already the right-aligned wrapping row. */
