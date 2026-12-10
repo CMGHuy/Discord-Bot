@@ -1,0 +1,30 @@
+@use 'sb' as *;
+
+/* No box of its own: closed, it must not take a gap in the overview's panel. */
+:host { display: contents; }
+sb-drawer { display: contents; }
+
+p { margin: 0; }
+
+.figures { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-8); font-size: var(--text-subhead); }
+.basis, .note, .none { color: var(--text-muted); font-size: var(--text-table); overflow-wrap: anywhere; }
+.pos { color: var(--pos); }
+.neg { color: var(--neg); }
+
+.trades { margin: var(--space-14) 0; padding: 0; list-style: none; }
+
+li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-10);
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-table);
+}
+
+.ticker { font-weight: 600; }
+.strategy { color: var(--text-secondary); overflow-wrap: anywhere; }
+
+.show { display: inline-flex; align-items: center; min-height: var(--hit-min); color: var(--accent); }
+.show:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
