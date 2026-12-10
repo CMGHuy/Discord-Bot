@@ -1,12 +1,12 @@
 """v260 B4: the market-data side pool's queue wait and per-role sizes --
 restart-only schema keys (index "Contracts: config")."""
-import pathlib
 
 import pytest
 
 from swingbot import config
+from tests._contracts import registry_params
+from tests._contracts.config_key_env_example_contract import ConfigKeyEnvExampleContract
 
-REPO = pathlib.Path(__file__).resolve().parents[1]
 
 #: attr -> (default, min, max, step). Dict order is the FIELDS order.
 V260_FIELDS = {
@@ -59,7 +59,7 @@ def test_pool_wait_is_its_own_key_not_the_statement_timeout():
     assert _field("MARKETDATA_PG_POOL_TIMEOUT_MS").default != _field("MARKETDATA_PG_TIMEOUT_MS").default
 
 
-@pytest.mark.parametrize("attr", sorted(V260_FIELDS))
-def test_env_example_lists_the_key_with_its_default(attr):
-    text = (REPO / ".env.example").read_text(encoding="utf-8")
-    assert f"\n{attr}={V260_FIELDS[attr][0]}\n" in text
+class TestConfigKeyEnvExampleContract(ConfigKeyEnvExampleContract):
+    @pytest.fixture(params=registry_params(sorted(V260_FIELDS)))
+    def env_line(self, request):
+        return f"{request.param}={V260_FIELDS[request.param][0]}"

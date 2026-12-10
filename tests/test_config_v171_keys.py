@@ -1,11 +1,12 @@
 """v171: the shared market-data layer's flags and knobs (spec D2, D6, Rollout)."""
-import pathlib
 
 import pytest
 
 from swingbot import config
+from tests._contracts import registry_params
+from tests._contracts.config_key_default_cast_contract import ConfigKeyDefaultCastContract
+from tests._contracts.config_key_env_example_contract import ConfigKeyEnvExampleContract
 
-REPO = pathlib.Path(__file__).resolve().parents[1]
 
 #: attr -> (type, default). Key == attr for every v171 field. Dict order is the FIELDS order.
 V171_FIELDS = {
@@ -66,18 +67,20 @@ def test_layer_mode_is_off_count_on_and_a_typo_falls_back_to_off():
     assert config._cast(field, "shadow") == "off"
 
 
-@pytest.mark.parametrize("attr", sorted(V171_FIELDS))
-def test_default_casts_to_the_documented_value(attr):
-    field = _field(attr)
-    kind, default = V171_FIELDS[attr]
-    expected = {"number": int, "checkbox": lambda v: v == "true"}.get(kind, str)(default)
-    assert config._cast(field, field.default) == expected
+def _expected(kind, default):
+    return {"number": int, "checkbox": lambda v: v == "true"}.get(kind, str)(default)
 
 
-@pytest.mark.parametrize("attr", sorted(V171_FIELDS))
-def test_env_example_lists_the_key_with_its_default(attr):
-    text = (REPO / ".env.example").read_text(encoding="utf-8")
-    assert f"\n{attr}={V171_FIELDS[attr][1]}\n" in text
+class TestConfigKeyDefaultCastContract(ConfigKeyDefaultCastContract):
+    @pytest.fixture(params=registry_params(sorted(V171_FIELDS)))
+    def default_cast(self, request):
+        return (request.param, _expected(*V171_FIELDS[request.param]))
+
+
+class TestConfigKeyEnvExampleContract(ConfigKeyEnvExampleContract):
+    @pytest.fixture(params=registry_params(sorted(V171_FIELDS)))
+    def env_line(self, request):
+        return f"{request.param}={V171_FIELDS[request.param][1]}"
 
 
 def test_module_attributes_exist():

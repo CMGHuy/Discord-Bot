@@ -1,11 +1,12 @@
 """v201: the admin market refresher's flags and knobs (index "Config fields")."""
-import pathlib
 
 import pytest
 
 from swingbot import config
+from tests._contracts import registry_params
+from tests._contracts.config_key_default_cast_contract import ConfigKeyDefaultCastContract
+from tests._contracts.config_key_env_example_contract import ConfigKeyEnvExampleContract
 
-REPO = pathlib.Path(__file__).resolve().parents[1]
 
 #: attr -> (type, default, min, max). Dict order is the FIELDS order.
 V201_FIELDS = {
@@ -51,15 +52,17 @@ def test_kill_switch_is_on_off_and_a_typo_falls_back_to_off():
     assert config._cast(field, "maybe") == "off"
 
 
-@pytest.mark.parametrize("attr", sorted(V201_FIELDS))
-def test_default_casts_to_the_documented_value(attr):
-    field = _field(attr)
-    kind, default, _low, _high = V201_FIELDS[attr]
-    expected = int(default) if kind == "number" else default
-    assert config._cast(field, field.default) == expected
+def _expected(kind, default):
+    return int(default) if kind == "number" else default
 
 
-@pytest.mark.parametrize("attr", sorted(V201_FIELDS))
-def test_env_example_lists_the_key_with_its_default(attr):
-    text = (REPO / ".env.example").read_text(encoding="utf-8")
-    assert f"\n{attr}={V201_FIELDS[attr][1]}\n" in text
+class TestConfigKeyDefaultCastContract(ConfigKeyDefaultCastContract):
+    @pytest.fixture(params=registry_params(sorted(V201_FIELDS)))
+    def default_cast(self, request):
+        return (request.param, _expected(*V201_FIELDS[request.param][:2]))
+
+
+class TestConfigKeyEnvExampleContract(ConfigKeyEnvExampleContract):
+    @pytest.fixture(params=registry_params(sorted(V201_FIELDS)))
+    def env_line(self, request):
+        return f"{request.param}={V201_FIELDS[request.param][1]}"

@@ -1,11 +1,10 @@
 """v162: TRAINING_DATA_SOURCE, the training-data switch (spec §3)."""
-import pathlib
 
 import pytest
 
 from swingbot import config
-
-REPO = pathlib.Path(__file__).resolve().parents[1]
+from tests._contracts import registry_params
+from tests._contracts.config_key_env_example_contract import ConfigKeyEnvExampleContract
 
 
 def _field(attr):
@@ -49,6 +48,7 @@ def test_alpaca_enabled_help_no_longer_says_backtests_never_use_alpaca():
     assert "Backtests never use Alpaca" not in _field("ALPACA_ENABLED").help
 
 
-def test_env_example_lists_the_key_with_its_default():
-    text = (REPO / ".env.example").read_text(encoding="utf-8")
-    assert "\nTRAINING_DATA_SOURCE=alpaca\n" in text
+class TestConfigKeyEnvExampleContract(ConfigKeyEnvExampleContract):
+    @pytest.fixture(params=registry_params(["TRAINING_DATA_SOURCE"]))
+    def env_line(self, request):
+        return f"{request.param}=alpaca"

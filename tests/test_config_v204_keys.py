@@ -1,11 +1,12 @@
 """v204: the snapshot worker's cadence, budget and staleness knobs (index "Config fields")."""
-import pathlib
 
 import pytest
 
 from swingbot import config
+from tests._contracts import registry_params
+from tests._contracts.config_key_default_cast_contract import ConfigKeyDefaultCastContract
+from tests._contracts.config_key_env_example_contract import ConfigKeyEnvExampleContract
 
-REPO = pathlib.Path(__file__).resolve().parents[1]
 
 #: attr -> (default, min, max). Dict order is the FIELDS order.
 V204_FIELDS = {
@@ -40,12 +41,13 @@ def test_fields_sit_together_after_the_v201_price_knobs():
     assert attrs[start:start + len(V204_FIELDS)] == list(V204_FIELDS)
 
 
-@pytest.mark.parametrize("attr", sorted(V204_FIELDS))
-def test_default_casts_to_the_documented_value(attr):
-    assert config._cast(_field(attr), _field(attr).default) == int(V204_FIELDS[attr][0])
+class TestConfigKeyDefaultCastContract(ConfigKeyDefaultCastContract):
+    @pytest.fixture(params=registry_params(sorted(V204_FIELDS)))
+    def default_cast(self, request):
+        return (request.param, int(V204_FIELDS[request.param][0]))
 
 
-@pytest.mark.parametrize("attr", sorted(V204_FIELDS))
-def test_env_example_lists_the_key_with_its_default(attr):
-    text = (REPO / ".env.example").read_text(encoding="utf-8")
-    assert f"\n{attr}={V204_FIELDS[attr][0]}\n" in text
+class TestConfigKeyEnvExampleContract(ConfigKeyEnvExampleContract):
+    @pytest.fixture(params=registry_params(sorted(V204_FIELDS)))
+    def env_line(self, request):
+        return f"{request.param}={V204_FIELDS[request.param][0]}"

@@ -4,6 +4,9 @@ import pathlib
 import pytest
 
 from swingbot import config
+from tests._contracts import registry_params
+from tests._contracts.config_key_default_cast_contract import ConfigKeyDefaultCastContract
+from tests._contracts.config_key_env_example_contract import ConfigKeyEnvExampleContract
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 
@@ -91,12 +94,10 @@ def test_fields_sit_together_between_chart_patterns_and_database():
     assert attrs[start + len(V209_FIELDS)] == "BEAR_REGIME_MODE"   # v239's section follows
 
 
-@pytest.mark.parametrize("attr", sorted(V209_FIELDS))
-def test_default_casts_to_the_documented_value(attr):
-    field = _field(attr)
-    value = config._cast(field, field.default)
-    assert value == CAST_DEFAULTS[attr]
-    assert type(value) is type(CAST_DEFAULTS[attr])
+class TestConfigKeyDefaultCastContract(ConfigKeyDefaultCastContract):
+    @pytest.fixture(params=registry_params(sorted(V209_FIELDS)))
+    def default_cast(self, request):
+        return (request.param, CAST_DEFAULTS[request.param])
 
 
 def test_mode_is_off_shadow_live_and_a_typo_falls_back_to_off():
@@ -133,7 +134,7 @@ def test_module_attrs_hold_the_cast_defaults_on_a_clean_env(monkeypatch):
         config._apply_env()
 
 
-@pytest.mark.parametrize("attr", sorted(V209_FIELDS))
-def test_env_example_lists_the_key_with_its_default(attr):
-    text = (REPO / ".env.example").read_text(encoding="utf-8")
-    assert f"\n{attr}={V209_FIELDS[attr][1]}\n" in text
+class TestConfigKeyEnvExampleContract(ConfigKeyEnvExampleContract):
+    @pytest.fixture(params=registry_params(sorted(V209_FIELDS)))
+    def env_line(self, request):
+        return f"{request.param}={V209_FIELDS[request.param][1]}"

@@ -4,6 +4,8 @@ import pathlib
 import pytest
 
 from swingbot import config
+from tests._contracts import registry_params
+from tests._contracts.config_key_env_example_contract import ConfigKeyEnvExampleContract
 from swingbot.core.scanning import regime_scan
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
@@ -56,9 +58,10 @@ def test_module_attr_is_shadow_on_a_clean_env(monkeypatch):
         config._apply_env()
 
 
-def test_env_example_lists_the_key_with_its_default():
-    text = (REPO / ".env.example").read_text(encoding="utf-8")
-    assert f"\n{ATTR}=shadow\n" in text
+class TestConfigKeyEnvExampleContract(ConfigKeyEnvExampleContract):
+    @pytest.fixture(params=registry_params([ATTR]))
+    def env_line(self, request):
+        return f"{request.param}=shadow"
 
 
 def test_deploy_doc_names_the_flag_the_table_and_the_rollback():

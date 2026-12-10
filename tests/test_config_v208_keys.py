@@ -1,9 +1,12 @@
 """v208 V208-5: the Benchmark tab's proxy key (index "Global Constraints")."""
-import pathlib
+
+import pytest
 
 from swingbot import config
+from tests._contracts import registry_params
+from tests._contracts.config_key_env_example_contract import ConfigKeyEnvExampleContract
+from tests._contracts.config_key_position_contract import ConfigKeyPositionContract
 
-REPO = pathlib.Path(__file__).resolve().parents[1]
 ATTR = "BENCHMARK_PROXY_SYMBOLS"
 DEFAULT = "^IXIC=ONEQ,^DJI=DIA"
 
@@ -20,18 +23,20 @@ def test_is_a_hot_reloadable_data_sources_text_key():
     assert "v208" in field.help
 
 
-def test_sits_after_the_v204_snapshot_knobs():
-    attrs = [f.attr for f in config.FIELDS]
-    assert attrs.index(ATTR) == attrs.index("ADMIN_STALE_SNAPSHOT_EXTENDED_S") + 1
+class TestConfigKeyPositionContract(ConfigKeyPositionContract):
+    @pytest.fixture(params=registry_params([ATTR]))
+    def position(self, request):
+        return (request.param, "ADMIN_STALE_SNAPSHOT_EXTENDED_S")
 
 
 def test_default_casts_to_itself():
     assert config._cast(_field(), _field().default) == DEFAULT
 
 
-def test_env_example_lists_it_with_its_default():
-    text = (REPO / ".env.example").read_text(encoding="utf-8")
-    assert f"\n{ATTR}={DEFAULT}\n" in text
+class TestConfigKeyEnvExampleContract(ConfigKeyEnvExampleContract):
+    @pytest.fixture(params=registry_params([ATTR]))
+    def env_line(self, request):
+        return f"{request.param}={DEFAULT}"
 
 
 def test_the_tape_key_is_untouched():

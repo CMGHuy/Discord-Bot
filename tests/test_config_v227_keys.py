@@ -1,9 +1,10 @@
 """v227: FEED_POSTS_ENABLED -- the voice-notification recorder's kill switch."""
-import pathlib
+
+import pytest
 
 from swingbot import config
-
-REPO = pathlib.Path(__file__).resolve().parents[1]
+from tests._contracts import registry_params
+from tests._contracts.config_key_env_example_contract import ConfigKeyEnvExampleContract
 
 
 def _field(attr):
@@ -25,9 +26,10 @@ def test_it_sits_right_after_the_alert_cooldown():
     assert attrs[attrs.index("ALERT_SYMBOL_COOLDOWN_HOURS") + 1] == "FEED_POSTS_ENABLED"
 
 
-def test_env_example_lists_it_on():
-    text = (REPO / ".env.example").read_text(encoding="utf-8")
-    assert "\nFEED_POSTS_ENABLED=true\n" in text
+class TestConfigKeyEnvExampleContract(ConfigKeyEnvExampleContract):
+    @pytest.fixture(params=registry_params(["FEED_POSTS_ENABLED"]))
+    def env_line(self, request):
+        return f"{request.param}=true"
 
 
 def test_the_test_suite_runs_with_recording_off():
