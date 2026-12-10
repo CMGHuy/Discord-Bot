@@ -186,6 +186,8 @@ class TradePlanV2:
     cancel_reason_message: str | None = None
     # v171 D2: the quote this plan was built from (planning/rebuild.py stamps it
     # before the first post). quote_at: ISO time of the print or bid/ask quote;
+    # v262: on an unconfirmed in-session plan, the stale quote's own time
+    # (None when it had none, or in a closed session);
     # quote_kind: "trade" | "mid" | "yf-1m" | "scan"; quote_age_s: seconds from
     # that quote's fetch completing to this plan being persisted;
     # quote_session: "regular" | "pre-market" | "after-hours" | "closed";

@@ -1,5 +1,6 @@
 """v171 D5: the SHORT lane rebuilds through the same Requote and entry point."""
 import inspect
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -72,8 +73,17 @@ def lane(monkeypatch):
     return posted
 
 
-def test_build_alerts_rebuilds_and_posts_only_kept_items(monkeypatch, lane):
+_SAT = datetime(2026, 10, 17, 16, 0, tzinfo=timezone.utc)   # closed: no v262 stale refetch
+_REG = datetime(2026, 10, 15, 15, 0, tzinfo=timezone.utc)   # regular: unknown age is stale
+
+
+@pytest.mark.parametrize("now, fetches", [
+    (_SAT, [["AAA", "BBB"]]),
+    (_REG, [["AAA", "BBB"], ["AAA"], ["BBB"]]),   # v262: one refetch each, no quote came back
+])
+def test_build_alerts_rebuilds_and_posts_only_kept_items(monkeypatch, lane, now, fetches):
     monkeypatch.setattr(config, "PLAN_REBUILD_ENABLED", True)
+    monkeypatch.setattr(requote_mod, "_utc_now", lambda: now)
     quotes = []
     monkeypatch.setattr(requote_mod, "_default_quote_fn", lambda t: quotes.append(list(t)) or {})
     monkeypatch.setattr(short_run.rebuild, "rebuild_before_post",
@@ -81,7 +91,7 @@ def test_build_alerts_rebuilds_and_posts_only_kept_items(monkeypatch, lane):
                                                                  None, price))
     monkeypatch.setattr(qualify, "_revoke", lambda item, ctx: None)
     short_run._build_alerts([_item("AAA"), _item("BBB")], False, {}, None)
-    assert quotes == [["AAA", "BBB"]]
+    assert quotes == fetches
     assert [t for t, _ in lane] == ["AAA"] and lane[0][1] is not None
 
 

@@ -1,6 +1,7 @@
 """v171 D5: the pre-post re-quote. One batched fresh quote for the symbols
 about to alert, a re-quote once per symbol whose quote aged past
-QUOTE_MAX_AGE_REQUOTE_S, and the 5 s clock from fetch completion to persist."""
+QUOTE_MAX_AGE_REQUOTE_S, the 5 s clock from fetch completion to persist, and
+(v262) one refetch of a quote past its session's stale limit."""
 from __future__ import annotations
 
 import dataclasses
@@ -12,7 +13,9 @@ from typing import Any, Callable, Iterator
 from swingbot import config
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.marketdata.shared.kinds import Asker, QuoteDetail
-from swingbot.core.planning.rebuild import RebuildOutcome, RebuildPrice, choose_rebuild_price
+from swingbot.core.planning import freshness
+from swingbot.core.planning.rebuild import (RebuildOutcome, RebuildPrice, choose_rebuild_price,
+                                            with_quote_time)
 
 log = logging.getLogger(__name__)
 
@@ -40,6 +43,13 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _in_session(ticker: str, session: str, now: datetime) -> bool:
+    """Equities: any session but closed. Futures and spot metals: Globex open."""
+    if freshness.is_spot_or_future(ticker):
+        return freshness.futures_market_open(now)
+    return session != "closed"
+
+
 class Requote:
     """Re-quote and rebuild the alerting items of one scan, flag-gated."""
 
@@ -60,6 +70,8 @@ class Requote:
         self.kept = 0
         self.dropped = 0
         self._misses = 0
+        self._stale_refetches = 0
+        self._stale_after = 0
 
     def _fetch(self, tickers: list[str]) -> None:
         try:
@@ -89,12 +101,34 @@ class Requote:
             self._requoted.add(ticker)
             self._fetch([ticker])
 
+    def _refetch_if_stale(self, ticker: str) -> None:
+        """v262: one refetch for a quote past its session's stale limit.
+        Shares `_requoted` with the 5 s re-quote (one per ticker per scan);
+        futures and spot metals are never refetched. A failed or denied
+        refetch keeps the old quote: the plan is labelled, never blocked."""
+        if ticker in self._requoted or freshness.is_spot_or_future(ticker):
+            return
+        if not freshness.is_stale(ticker, self._quotes.get(ticker), self._now_fn()):
+            return
+        self._requoted.add(ticker)
+        self._stale_refetches += 1
+        self._fetch([ticker])
+        if freshness.is_stale(ticker, self._quotes.get(ticker), self._now_fn()):
+            self._stale_after += 1
+
+    def _price(self, item, ticker: str) -> RebuildPrice:
+        now = self._now_fn()
+        quote = self._quotes.get(ticker)
+        price = choose_rebuild_price(quote, _scan_price(item), now)
+        if _in_session(ticker, price.session, now):
+            price = with_quote_time(price, freshness.quote_time(quote))
+        return dataclasses.replace(price, fetched_at=self._fetched_at.get(ticker))
+
     def _rebuild(self, item, rebuild: Callable[[Any, RebuildPrice], RebuildOutcome]) -> RebuildOutcome:
         ticker = _ticker(item)
         self._ensure_fresh(ticker)
-        price = choose_rebuild_price(self._quotes.get(ticker), _scan_price(item), self._now_fn())
-        price = dataclasses.replace(price, fetched_at=self._fetched_at.get(ticker))
-        outcome = rebuild(item, price)
+        self._refetch_if_stale(ticker)
+        outcome = rebuild(item, self._price(item, ticker))
         if outcome.kept:
             self._prices[ticker] = outcome.price
         return outcome
@@ -144,4 +178,5 @@ class Requote:
         return self._misses
 
     def stats(self) -> dict:
-        return {"kept": self.kept, "dropped": self.dropped, "misses": self._misses}
+        return {"kept": self.kept, "dropped": self.dropped, "misses": self._misses,
+                "stale_refetches": self._stale_refetches, "stale_after": self._stale_after}

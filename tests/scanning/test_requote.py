@@ -103,7 +103,8 @@ def test_age_at_persist_freezes_and_counts_a_miss(on):
     next(it)                                          # NVDA aged 11.25 s: re-quoted at 1011.25
     clock.t += 6.0                                    # ...and persisted 6 s after that re-quote
     assert rq.age_at_persist("NVDA") == 6.0 and rq.misses == 1
-    assert rq.stats() == {"kept": 2, "dropped": 0, "misses": 1}
+    assert rq.stats() == {"kept": 2, "dropped": 0, "misses": 1,
+                          "stale_refetches": 0, "stale_after": 0}
 
 
 def test_a_dropped_item_is_skipped_and_logged(on, caplog):
@@ -117,7 +118,8 @@ def test_a_dropped_item_is_skipped_and_logged(on, caplog):
     with caplog.at_level(logging.INFO, logger=requote_mod.log.name):
         out = list(rq.iter_fresh(items, rebuild=rebuild))
     assert [i.result.ticker for i in out] == ["NVDA"]
-    assert rq.stats() == {"kept": 1, "dropped": 1, "misses": 0}
+    assert rq.stats() == {"kept": 1, "dropped": 1, "misses": 0,
+                          "stale_refetches": 0, "stale_after": 0}
     assert "AAPL (4w, bullish): not posted -- rebuild:risk_cap" in caplog.text
     assert rq.price_for("AAPL") is None and rq.price_for("NVDA").kind == "trade"
 
