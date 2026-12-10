@@ -39,7 +39,9 @@ describe('quoteLabel (v262)', () => {
     expect(quoteLabel(null)).toBeNull();
     expect(quoteLabel(undefined)).toBeNull();
     expect(quoteLabel(stamp())).toBeNull();
-    expect(quoteLabel({ ...stamp(), label: undefined } as unknown as QuoteStamp)).toBeNull();
+    const pre262: QuoteStamp = { at: null, kind: 'trade', age_s: 2.4, session: 'regular', confirmed: true };
+    expect(quoteLabel(pre262)).toBeNull();
+    expect(quoteLabel({ ...stamp(), label: undefined })).toBeNull();
   });
   it('passes the server label through untouched', () => {
     const label = 'as of 11:35 ET (17:35 Berlin) · 7 min old';
