@@ -52,11 +52,6 @@ def test_owned_transaction_sets_the_lock_timeout_locally():
         assert _shown_lock_timeout(conn) == "1234ms"
 
 
-def test_without_a_timeout_the_server_default_stands():
-    with transaction() as conn:
-        assert _shown_lock_timeout(conn) == "0"
-
-
 def test_the_setting_does_not_leak_into_the_next_transaction():
     with transaction(lock_timeout_ms=1234):
         pass

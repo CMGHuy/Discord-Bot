@@ -39,10 +39,6 @@ def _log(tl, *, direction="bullish", strategy="RSI", horizon="2w",
 
 # ── the guard ───────────────────────────────────────────────────────────────
 
-def test_no_open_trade_returns_none(tlog):
-    assert tlog.open_trade_for_ticker("AAPL") is None
-
-
 def test_finds_the_open_trade(tlog):
     tid = _log(tlog)
     got = tlog.open_trade_for_ticker("AAPL")

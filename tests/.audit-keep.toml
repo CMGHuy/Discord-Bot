@@ -751,5 +751,15 @@
 "tests/db/test_v201_tables.py::test_column_types" = "contract: per-table schema pins differ beyond the shared promise, kept per table"
 "tests/db/test_v205_fx_daily_rates.py::test_column_types" = "contract: per-table schema pins differ beyond the shared promise, kept per table"
 "tests/db/test_v259_intraday_trend_schema.py::test_column_types" = "contract: per-table schema pins differ beyond the shared promise, kept per table"
+"tests/db/test_v207_admin_users.py::test_usernames_are_unique_case_insensitively" = "dup: different constraint than survivor (case-insensitive unique name against the role check)"
+"tests/db/test_v259_intraday_trend_schema.py::test_the_database_enforces_the_checks" = "dup: different store or transaction scope than survivor (intraday trend tables against admin_users)"
+"tests/db/test_part3_coverage.py::test_every_registered_part3_store_is_present" = "dup: different store set than survivor (REGISTERED part3 stores against PART2_STORES)"
+"tests/tracking/test_tradelog_v2.py::test_expand_trade_legs_price_sign_fallback_is_direction_adjusted" = "dup: different case than survivor (bearish direction adjustment against a bullish leg)"
+"tests/db/test_v152_tables.py::test_a_follower_of_a_missing_plan_is_rejected" = "subsumed: different store than survivor (plan_followers foreign key against plan_notifications unique claim)"
+"tests/db/test_v207_admin_users.py::test_only_the_viewer_role_is_allowed" = "subsumed: different store than survivor (admin_users role check against plan_notifications unique claim)"
+"tests/db/test_v228_excursion_source_migration.py::test_an_empty_journal_stamps_nothing" = "subsumed: different input than survivor (empty journal against a row without an mfe key)"
+"tests/tracking/test_tradelog_conn.py::test_apply_realized_pnl_on_a_connection_rolls_back_with_it" = "subsumed: different function than survivor (account.apply_realized_pnl against close_plan_trade)"
+"tests/tracking/test_tradelog_conn.py::test_run_after_commit_of_nothing_is_a_no_op" = "subsumed: survivor asserts no outcome on run_after_commit; narrow test gives the precise failure"
+"tests/history_store/test_guards.py::test_disk_guard_passes_with_room" = "subsumed: no-exception check on the pass path; survivor asserts the directory asked, a different outcome"
 
 [renamed]

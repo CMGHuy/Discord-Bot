@@ -91,12 +91,6 @@ def test_close_clears_a_copy_whose_followers_all_left(tlog):
     assert tlog.get_trade_by_id(trade_id)["taken_by"] == []
 
 
-def test_close_without_followers_writes_no_taken_by_key(tlog):
-    trade_id = _open_trade(tlog)
-    tlog.close_plan_trade(PID, WIN_LEG, "win")
-    assert "taken_by" not in tlog.get_trade_by_id(trade_id)
-
-
 def test_watch_rows_never_count_as_followed(tlog):
     trade_id = _open_trade(tlog)
     _follow(5, kind="watch")

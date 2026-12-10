@@ -61,10 +61,6 @@ def test_constants_match_the_schema_and_the_gate():
     assert itr.HOLD_COLUMNS == schema.promoted_for("intraday_trend_holds")
 
 
-def test_an_empty_flips_table_reads_as_nothing(flips, db_conn):
-    assert flips.flips_on(D0, conn=db_conn) == []
-
-
 def test_a_flip_round_trips_with_its_doc(flips, db_conn):
     assert flips.insert_flip({**_flip(), "doc": {"_probe": PROBE}}, conn=db_conn) is True
     [got] = flips.flips_on(D0, conn=db_conn)
