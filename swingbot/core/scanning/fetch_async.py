@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 from datetime import datetime, timezone
 
 from swingbot import config
@@ -232,11 +233,15 @@ def delta_full(tickers: list, *, asker: Asker = Asker.SCAN) -> dict:
 _tally = async_shadow.ShadowTally()
 #: Sync frame sources the Alpaca-only shadow is compared against: cache/delta, alpaca.
 _COMPARABLE = (None, "cache", SOURCE_ALPACA)
+_cold_lock = threading.Lock()
+_cold_state: dict = {"session": None}
 
 
 def reset_shadow() -> None:
-    """Tests: drop the counts."""
+    """Tests: drop the counts and forget the session's cold sample."""
     _tally.snapshot_and_clear()
+    with _cold_lock:
+        _cold_state["session"] = None
 
 
 def _record(rows: list) -> None:
@@ -374,3 +379,41 @@ def shadow_telemetry() -> dict:
     counts = _tally.snapshot_and_clear()
     async_shadow.append_log([{"kind": "tally", **counts}])
     return {"async_diffs": counts}
+
+
+def _spawn_cold(fn, *args) -> None:
+    threading.Thread(target=fn, args=args, name="async-shadow-cold", daemon=True).start()
+
+
+def _cold_sample(tickers: list, period: str) -> None:
+    """The session's forced cold sample: the sync path's uncached batch (a
+    spawned process, as a cold crawl runs it) against the async refetch.
+    Every pair lands in the fetched bucket."""
+    from swingbot.core.scanning import fetch
+    sync_at = datetime.now(timezone.utc)
+    got = fetch._run_bounded(fetch._timed_daily_batch, (list(tickers), period),
+                             int(getattr(config, "COLD_FETCH_TIMEOUT_SECONDS", 180)),
+                             label=f"async shadow: cold sample of {len(tickers)} ticker(s)")
+    frames = (got or ({}, None))[0] or {}
+    shadow_frames(frames, _frame_sources(frames), period, sync_at, cold=True)
+
+
+def _claim_cold_sample(now: datetime) -> bool:
+    with _cold_lock:
+        if not async_shadow.cold_sample_due(now, _cold_state["session"]):
+            return False
+        _cold_state["session"] = async_shadow.session_key(now)
+        return True
+
+
+def shadow_crawl(tickers: list, frames: dict, sync_at: datetime, *, now: datetime | None = None) -> None:
+    """After the base crawl: its frames to shadow_frames and, once per session
+    from 15:00 ET, the forced cold sample on a daemon thread (the scan never
+    waits). No-op unless shadow."""
+    if not shadow_on():
+        return
+    period = config.DEFAULT_HISTORY_PERIOD
+    shadow_frames(frames, _frame_sources(frames), period, sync_at)
+    wanted, _ = router.split_alpaca(list(tickers))
+    if wanted and _claim_cold_sample(now or datetime.now(timezone.utc)):
+        _spawn_cold(_cold_sample, wanted, period)

@@ -2,6 +2,7 @@
 denied requests, async_diffs with its tally row, the daily cold sample."""
 from __future__ import annotations
 
+import inspect
 import json
 from datetime import datetime, timedelta, timezone
 
@@ -13,12 +14,13 @@ from swingbot import config
 from swingbot.core.marketdata import async_mode
 from swingbot.core.marketdata.providers import alpaca_async, router
 from swingbot.core.marketdata.shared.kinds import Asker, QuoteDetail
-from swingbot.core.scanning import async_shadow, fetch_async
+from swingbot.core.scanning import async_shadow, fetch, fetch_async, scan_run
 from swingbot.core.scanning.async_shadow import QuotePoint
 
 UTC = timezone.utc
 SYNC_AT = datetime(2026, 12, 3, 18, 0, tzinfo=UTC)          # Thu 13:00 ET
 T = datetime(2026, 12, 3, 18, 0, 1, tzinfo=UTC)
+TICKERS = ["A", "B", "SAP.DE"]
 
 
 def _bars(n=25, source=None):
@@ -175,3 +177,56 @@ def test_shadow_quotes_compares_a_copy_of_the_callers_points(client, monkeypatch
     points.clear()
     asyncio.run(pending[0]())
     assert _drain()["price_pairs_same"] == 1
+
+
+@pytest.mark.parametrize("value", ["off", "on"])
+def test_shadow_crawl_outside_shadow_neither_compares_nor_samples(client, monkeypatch, value):
+    _set_mode(monkeypatch, value)
+    monkeypatch.setattr(fetch_async, "_spawn_cold", lambda fn, *args: pytest.fail("cold sample started"))
+    fetch_async.shadow_crawl(TICKERS, {"A": _bars()}, SYNC_AT, now=datetime(2026, 12, 3, 20, 5, tzinfo=UTC))
+    assert client.calls == []
+
+
+@pytest.fixture
+def cold(client, monkeypatch):
+    spawned = []
+
+    def fake_run_bounded(fn, args, timeout_seconds, label):
+        spawned.append((fn, args))
+        return {t: _bars(source="alpaca") for t in args[0]}, 0.4
+    monkeypatch.setattr(fetch, "_run_bounded", fake_run_bounded)
+    monkeypatch.setattr(fetch_async, "_spawn_cold", lambda fn, *args: fn(*args))
+    client.frames = {"A": _bars(), "B": _bars()}
+    return spawned
+
+
+def test_the_cold_sample_runs_once_per_session_from_15_00_et(cold, client, log_rows):
+    fetch_async.shadow_crawl(TICKERS, {}, SYNC_AT, now=datetime(2026, 12, 3, 19, 30, tzinfo=UTC))   # 14:30 ET
+    assert cold == []
+    late = datetime(2026, 12, 3, 20, 5, tzinfo=UTC)                                                 # 15:05 ET
+    fetch_async.shadow_crawl(TICKERS, {}, SYNC_AT, now=late)
+    fetch_async.shadow_crawl(TICKERS, {}, SYNC_AT, now=late + timedelta(minutes=5))
+    assert cold == [(fetch._timed_daily_batch, (["A", "B"], config.DEFAULT_HISTORY_PERIOD))]
+    assert _drain()["frame_pairs_fetched"] == 2
+    row = next(r for r in log_rows() if r["kind"] == "cold_sample")
+    assert (row["tickers"], row["pairs"], row["diffs"]) == (2, 2, 0)
+
+
+@pytest.mark.parametrize("value,handed", [("shadow", True), ("off", False)])
+def test_live_prices_hand_the_served_quotes_to_the_shadow(monkeypatch, value, handed):
+    _set_mode(monkeypatch, value)
+    seen = []
+    monkeypatch.setattr(fetch, "_run_bounded", lambda fn, args, timeout_seconds, label: (
+        {"AAPL": 100.0}, {"AAPL": "alpaca", "__counts__": [], "__quote_at__": {"AAPL": T.isoformat()}}))
+    monkeypatch.setattr(fetch_async, "shadow_quotes", seen.append)
+    assert fetch._fetch_live_prices(["AAPL"]) == {"AAPL": 100.0}
+    assert seen == [{"AAPL": QuotePoint(100.0, "alpaca", T, None)} if handed else {}]
+    async_mode.reset_warned()
+
+
+def test_the_scan_wires_the_crawl_shadow_and_the_telemetry():
+    source = inspect.getsource(scan_run._sync_run_scan)
+    crawl = source.index("fresh_data = fetch._crawl_latest_data(tickers, progress)")
+    assert source.index("crawl_at = datetime.now(timezone.utc)") < crawl
+    assert source.index("fetch_async.shadow_crawl(tickers, fresh_data, crawl_at)") > crawl
+    assert "**fetch_async.shadow_telemetry()," in source

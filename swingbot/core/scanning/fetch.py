@@ -34,7 +34,7 @@ from swingbot.core.marketdata.shared.kinds import Asker
 from swingbot.core.marketdata.ticker_utils import candidate_symbols
 from swingbot.core.market import session
 
-from . import fetch_async, runstate
+from . import async_shadow, fetch_async, runstate
 
 
 log = logging.getLogger(__name__)
@@ -187,6 +187,15 @@ def _live_chunk(chunk: list, timeout: int) -> tuple:
     if fetch_async.async_on():
         return _async_live_chunk(chunk, timeout)
     return _sync_live_chunk(chunk, timeout)
+
+
+def _shadow_points(result: dict, labels: dict, times: dict) -> dict:
+    """v262 shadow: one chunk's served quotes as comparator points (price, label,
+    served time); {} unless MARKETDATA_ASYNC=shadow. Deleted by V262-26."""
+    if not fetch_async.shadow_on():
+        return {}
+    return {t: async_shadow.QuotePoint(float(p), labels.get(t), times.get(t), None)
+            for t, p in result.items()}
 
 
 class LRUFrames(OrderedDict):
@@ -822,6 +831,9 @@ def _fetch_live_prices(tickers: list, progress: "ScanProgress" = None) -> dict:
     v262: with MARKETDATA_ASYNC=on each chunk's non-spot tickers are priced on
     the async path (fetch_async.live_prices); the quote ages of the
     timestamped answers are kept for live_quote_ages().
+
+    v262: in MARKETDATA_ASYNC=shadow the served quotes are handed to
+    fetch_async.shadow_quotes after the last chunk (non-blocking).
     """
     _last_quote_ages.clear()
     if not tickers:
@@ -830,16 +842,19 @@ def _fetch_live_prices(tickers: list, progress: "ScanProgress" = None) -> dict:
     timeout = int(getattr(config, "LIVE_PRICE_TIMEOUT_SECONDS", 60))
     started = time.monotonic()
     prices: dict = {}
+    points: dict = {}
     for chunk in _chunked(tickers, chunk_size):
         if runstate.is_stop_requested():
             if progress is not None:
                 progress.stopped = True
             break
         result, sources, times = _live_chunk(chunk, timeout)
+        points.update(_shadow_points(result, sources, times))
         _record_price_sources(chunk, sources)
         _last_quote_ages.extend(_ages(times, _utcnow()))
         if result:
             prices.update(result)
+    fetch_async.shadow_quotes(points)   # v262: no-op unless shadow
     log.info("Live-price fetch complete in %.1fs: %d/%d ticker(s) resolved",
               time.monotonic() - started, len(prices), len(tickers))
     return prices

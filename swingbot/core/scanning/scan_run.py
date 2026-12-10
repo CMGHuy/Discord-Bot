@@ -46,9 +46,9 @@ from swingbot.core.tracking import plan_links
 from swingbot.core.tracking.performance import TradeLog
 from swingbot.scan_params import ScanParams
 
-from . import (analyze, dedup, fetch, intraday_gate, intraday_scan, lane_overlap, progress_store,
-               regime_scan, rejection_recorder, runstate, scan_events, shock_scan, short_funnel,
-               strategy_pass, telemetry)
+from . import (analyze, dedup, fetch, fetch_async, intraday_gate, intraday_scan, lane_overlap,
+               progress_store, regime_scan, rejection_recorder, runstate, scan_events, shock_scan,
+               short_funnel, strategy_pass, telemetry)
 from . import structure as analysis_structure
 from .short_candidates import ShortReference, build_reference_rels, extra_candidates
 from .short_reference import completed_frame as _completed, etf_for_sector
@@ -692,7 +692,9 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     # sequentially, before any analysis runs. See _crawl_latest_data()
     # and the module docstring for why this is a separate phase (and why
     # it's sequential, not concurrent).
+    crawl_at = datetime.now(timezone.utc)   # v262: the shadow's earlier fetch time
     fresh_data = fetch._crawl_latest_data(tickers, progress)
+    fetch_async.shadow_crawl(tickers, fresh_data, crawl_at)   # v262: no-op unless MARKETDATA_ASYNC=shadow
     _finish_phase("crawl")
 
     # Phase 1b: one batched live-price fetch for the whole watchlist (v55),
@@ -1500,6 +1502,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
             **fetch.fetch_stats(),
             **_rebuild_stats(requote),
             **_cache_telemetry(cache_mode, analysis_cache),
+            **fetch_async.shadow_telemetry(),   # v262: async_diffs, shadow mode only
         }
         scan_stats.update(_provider_health_fields(tickers, fresh_data, scan_stats))
         telemetry.log_scan_telemetry(scan_stats)
