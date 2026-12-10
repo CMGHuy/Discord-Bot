@@ -52,11 +52,14 @@ log = logging.getLogger(__name__)
 # --- inputs ---------------------------------------------------------------------
 
 def _stamp_context(frames: dict, spy_df) -> dict:
-    """Frames with the ctx_* block the base lane stamps; a failure keeps the raw frame."""
+    """Frames with the ctx_* block the base lane stamps; a failure keeps the raw frame.
+
+    v262: the SPY series are computed once (market_context.block_for)."""
     stamped = {}
     for ticker, df in frames.items():
         try:
-            stamped[ticker] = market_context.attach(df, spy_df=spy_df)
+            stamped[ticker] = market_context.attach(df, spy_df=spy_df,
+                                                    ctx=market_context.block_for(spy_df))
         except Exception as exc:
             swallowed(log, "scan.short_run.stamp_context", exc,
                       "market_context.attach failed for %s", ticker,

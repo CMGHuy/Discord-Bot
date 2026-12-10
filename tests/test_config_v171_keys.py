@@ -53,7 +53,11 @@ def test_field_is_a_hot_reloadable_excluded_data_sources_knob(attr):
 
 def test_fields_sit_together_after_the_spot_quote_age():
     # v260 inserts the MARKETDATA_PG_POOL_* block after MARKETDATA_PG_TIMEOUT_MS
-    attrs = [f.attr for f in config.FIELDS if not f.attr.startswith("MARKETDATA_PG_POOL_")]
+    # v262 inserts its four fields after YF_BUDGET_PER_MINUTE
+    v262 = {"MARKETDATA_ASYNC", "MARKETDATA_ASYNC_CONCURRENCY",
+            "QUOTE_STALE_SESSION_S", "QUOTE_STALE_EXTENDED_S"}
+    attrs = [f.attr for f in config.FIELDS
+             if not f.attr.startswith("MARKETDATA_PG_POOL_") and f.attr not in v262]
     start = attrs.index("SPOT_QUOTE_MAX_AGE_SECONDS") + 1
     assert attrs[start:start + len(V171_FIELDS)] == list(V171_FIELDS)
 

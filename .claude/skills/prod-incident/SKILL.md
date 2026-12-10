@@ -24,7 +24,7 @@ raw `ssh`/`scp`; remote `$(...)`/`$VAR` expand locally, so pipe a script
 on stdin. Hand log volume to the `prod-inspector` agent, one question
 per dispatch, so raw logs stay out of this context.
 
-- **Status:** `cd /opt/swing-bot && docker compose ps`, `df -h`, `uptime`.
+- **Status:** `cd /opt/swing-bot && docker compose ps`, `df -h`, `uptime`; events: `scripts/ops/events_report.py --days 1` in `bot`.
 - **Logs:** `/opt/swing-bot/logs/{bot,admin}.log[.N]`, not `docker logs`
   (a deploy empties it). Tally error classes; split **still firing in the
   current file** from **only in rotated files** (usually already fixed).

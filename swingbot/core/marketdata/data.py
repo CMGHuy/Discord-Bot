@@ -95,7 +95,8 @@ def _spot_daily_or_raise(ticker: str, period: str) -> pd.DataFrame:
     return df
 
 
-def get_daily_data_batch(tickers: list, period: str = "2y") -> dict:
+def get_daily_data_batch(tickers: list, period: str = "2y", *, ask_bars=None,
+                         yf_fetch=None) -> dict:
     """v55: batched sibling of get_daily_data() -- one yf.download() call
     for many tickers instead of one call each, replacing what used to be
     N sequential/pooled network round trips with O(1) per chunk (see
@@ -112,6 +113,9 @@ def get_daily_data_batch(tickers: list, period: str = "2y") -> dict:
     this does NOT try candidate_symbols() aliasing -- it only ever asks for
     the tickers' literal symbols; a ticker that needs alias resolution comes
     back absent here and the caller falls back to get_daily_data() for it.
+
+    v262: ask_bars / yf_fetch (the scan's async path) replace the Alpaca batches
+    and the yfinance batch; omitted, the call is unchanged.
     """
     tickers = list(dict.fromkeys(
         str(ticker).upper().strip()
@@ -119,7 +123,8 @@ def get_daily_data_batch(tickers: list, period: str = "2y") -> dict:
     ))
     if not tickers:
         return {}
-    return router.daily_bars(tickers, period, _yf_daily_batch)
+    hooks = {"ask_bars": ask_bars} if ask_bars is not None else {}   # v262
+    return router.daily_bars(tickers, period, yf_fetch or _yf_daily_batch, **hooks)
 
 
 def _yf_daily_batch(tickers: list, period: str) -> dict:
@@ -271,12 +276,46 @@ def price_batch_sources() -> dict:
     return dict(getattr(_batch_labels, "last", {}))
 
 
+def _hook_kwargs(ask, yf_fetch) -> dict:
+    """v262: only the hooks a caller gave, so a default call is today's call exactly."""
+    return {k: v for k, v in (("ask", ask), ("yf_fetch", yf_fetch)) if v is not None}
+
+
+def _reset_batch_times() -> dict:
+    _batch_labels.times = {}
+    return _batch_labels.times
+
+
+def _quote_times(marked: dict, served: dict) -> dict:
+    """v262: {ticker: trade_at or quote_at} for the marked quotes this call served."""
+    return {t: (q.trade_at or q.quote_at) for t, (q, _ok) in marked.items() if t in served}
+
+
+def price_batch_quote_times() -> dict:
+    """v262: per ticker of the last get_current_price_batch in this thread, the
+    served quote's print or quote time (trade_at, else quote_at). None for a
+    last-good (stale) answer or a count-mode display hit -- unknown age, which
+    callers treat as stale. {} after an off-mode call or in a thread that never
+    priced."""
+    return dict(getattr(_batch_labels, "times", {}))
+
+
 def _quote_sources(entries: dict) -> dict:
     return {t: (router.last_source(t) or "none") if e.outcome == "fetched" else SOURCE_CACHE
             for t, e in entries.items()}
 
 
-def _marked_quotes(tickers, *, asker, max_age_s=None) -> dict:
+def _layer_quote_entries(tickers: list, *, asker, max_age_s, ask, yf_fetch) -> dict:
+    hooks = {"ask": ask} if ask is not None else {}   # v262
+    fetch_yf = yf_fetch or _yf_quote_details
+    with router.asker_scope(asker):
+        return layer.get(DataKind.QUOTE, tickers,
+                         lambda syms: router.latest_quotes(list(syms), fetch_yf, **hooks),
+                         asker=asker, provider=PROVIDER_ALPACA, max_age_s=max_age_s,
+                         encode=QuoteDetail.to_doc, decode=QuoteDetail.from_doc)
+
+
+def _marked_quotes(tickers, *, asker, max_age_s=None, ask=None, yf_fetch=None) -> dict:
     """{ticker: (QuoteDetail, fresh)} -- get_quote_batch's read, keeping
     whether each value passes the fresh-only rule (`_usable`), so price
     callers can flag a deferred / over-window value stale and never re-stamp
@@ -288,11 +327,8 @@ def _marked_quotes(tickers, *, asker, max_age_s=None) -> dict:
     _note_labels({t: router.last_source(t) or "none" for t in out})
     if not rest:
         return out
-    with router.asker_scope(asker):
-        entries = layer.get(DataKind.QUOTE, rest,
-                            lambda syms: router.latest_quotes(list(syms), _yf_quote_details),
-                            asker=asker, provider=PROVIDER_ALPACA, max_age_s=max_age_s,
-                            encode=QuoteDetail.to_doc, decode=QuoteDetail.from_doc)
+    entries = _layer_quote_entries(rest, asker=asker, max_age_s=max_age_s,
+                                   ask=ask, yf_fetch=yf_fetch)
     _note_labels(_quote_sources(entries))
     window = max_age_s if max_age_s is not None else resolve_asker(asker).window_s(DataKind.QUOTE)
     out.update({t: (e.value, _usable(e, window, True))
@@ -301,23 +337,28 @@ def _marked_quotes(tickers, *, asker, max_age_s=None) -> dict:
 
 
 def get_current_price_batch(tickers: list, *, allow_stale: bool = True,
-                            asker: Asker = Asker.SCAN) -> dict:
+                            asker: Asker = Asker.SCAN, ask=None, yf_fetch=None) -> dict:
     """{ticker: price}. See _price_batch_legacy for the contract (unchanged).
     v171: MARKETDATA_LAYER off is that function exactly; count/on read
     get_quote_batch at `asker`, fresh-only when allow_stale=False.
-    v260: this call's per-ticker labels are read back with price_batch_sources()."""
+    v260: this call's per-ticker labels are read back with price_batch_sources().
+    v262: ask / yf_fetch (layer path only) swap the Alpaca and yfinance calls;
+    price_batch_quote_times() reads back each served quote's time."""
     if config.MARKETDATA_LAYER == "off":
         _reset_batch_labels()
         _close_batch_labels()
+        _reset_batch_times()   # v262
         return _price_batch_legacy(tickers, allow_stale=allow_stale)
     try:
-        return _price_batch_layer(tickers, allow_stale=allow_stale, asker=asker)
+        return _price_batch_layer(tickers, allow_stale=allow_stale, asker=asker,
+                                  **_hook_kwargs(ask, yf_fetch))
     finally:
         _close_batch_labels()
 
 
-def _price_batch_layer(tickers, *, allow_stale: bool, asker) -> dict:
+def _price_batch_layer(tickers, *, allow_stale: bool, asker, ask=None, yf_fetch=None) -> dict:
     labels = _reset_batch_labels()
+    times = _reset_batch_times()   # v262
     tickers = _normalise_tickers(tickers)
     if not tickers:
         return {}
@@ -325,18 +366,22 @@ def _price_batch_layer(tickers, *, allow_stale: bool, asker) -> dict:
     current = _count_mode_display_hit(tickers, now, allow_stale)
     if current is not None:
         labels.update(dict.fromkeys(current, SOURCE_CACHE))
+        times.update(dict.fromkeys(current))   # v262: unknown age
         return current
-    out, served_stale = _split_fresh_prices(_marked_quotes(tickers, asker=asker))
+    marked = _marked_quotes(tickers, asker=asker, **_hook_kwargs(ask, yf_fetch))
+    out, served_stale = _split_fresh_prices(marked)
     # Only a fresh value is a new observation; a deferred / over-window one
     # is never re-stamped `now`, so the last-good TTL keeps counting.
     for ticker, price in out.items():
         _last_good_batch_price[ticker] = (price, now)
     if allow_stale:
         out.update(served_stale)
+    times.update(_quote_times(marked, out))   # v262
     missing = [t for t in tickers if t not in out]
     if missing and allow_stale:
         stale = _stale_batch_fallback(missing, now)
         labels.update(dict.fromkeys(stale, SOURCE_STALE))
+        times.update(dict.fromkeys(stale))   # v262: unknown age
         out.update(stale)
     return out
 

@@ -354,6 +354,10 @@ export interface QuoteStamp {
   age_s: number | null;
   session: string | null;
   confirmed: boolean | null;
+  /** v262: the server's freshness line (`freshness.label_line`): still-stale
+   *  age, last close or delayed feed; null when there is nothing to say,
+   *  absent before v262. */
+  label?: string | null;
 }
 
 /** v183: a stamped short's order-block sizing (`_gap_sizing_detail`,

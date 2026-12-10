@@ -20,7 +20,7 @@ import { dateTime, quantity, text } from '../../ui/format';
 import { Page } from '../../ui/page';
 import { StatusIndicator } from '../../ui/status-indicator';
 import { tradeCrumb } from '../trades/trade-detail';
-import { quoteLine } from '../trades/quote-line';
+import { quoteLabel, quoteLine } from '../trades/quote-line';
 import { IfItGetsThere } from '../trades/why/if-it-gets-there';
 import { LevelsBlock } from '../trades/why/levels-block';
 import { OutcomePath } from '../trades/why/outcome-path';
@@ -168,6 +168,9 @@ export function shortOrderNotes(
                 <span class="created">created {{ fmtDate(at) }}</span>
               }
               <span class="created">Alert price: {{ quoteLine(store.detail()?.quote ?? null) }}</span>
+              @if (quoteLabel(store.detail()?.quote ?? null); as label) {
+                <span class="created quote-label">{{ label }}</span>
+              }
             </div>
             @for (line of timing(); track line) {
               <p class="timing">{{ line }}</p>
@@ -300,6 +303,7 @@ export class PlanDetail {
 
   protected readonly fmtText = text;
   protected readonly quoteLine = quoteLine;
+  protected readonly quoteLabel = quoteLabel;
   protected readonly fmtDate = dateTime;
 
   /** Same rule as the trade page: a PARTIAL plan's stop is the runner's. */

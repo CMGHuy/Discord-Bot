@@ -15,11 +15,11 @@ import { Analytics } from './analytics';
 
 /** Panels of each performance tab that wait on a payload (v249 § 7). */
 const PANELS: Record<'overview' | 'attribution' | 'execution' | 'edge', number> = {
-  overview: 5, attribution: 8, execution: 5, edge: 4,
+  overview: 6, attribution: 8, execution: 5, edge: 4,
 };
 const ERRORS = [
   'performanceError', 'equityCurveError', 'strategiesError', 'byDimensionError', 'heatGridError',
-  'byHorizonError', 'byDirectionError', 'byDowError', 'exitQualityError', 'journalError', 'calibrationError',
+  'rHistogramError', 'dailyRError', 'byHorizonError', 'byDirectionError', 'byDowError', 'exitQualityError', 'journalError', 'calibrationError',
 ] as const;
 
 describe('Analytics tabs show per-panel skeletons while loading (v249)', () => {

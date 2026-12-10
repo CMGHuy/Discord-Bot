@@ -275,3 +275,80 @@ def test_new_spy_columns_are_truncation_invariant():
     truncated = mc.attach(df.iloc[:i + 1], spy_df=spy.iloc[:i + 1]).iloc[i]
     for col in ("ctx_spy_down", "ctx_spy_ret63"):
         assert full[col] == pytest.approx(truncated[col], nan_ok=True)
+
+
+# --- v262: context_block / attach(ctx=) / block_for --------------------------
+
+def _pre_spy_frame():
+    return make_ohlcv(np.full(260, 50.0), start="2018-01-01")
+
+
+def _holes_frame():
+    return _spy(300).iloc[::3].copy()
+
+
+@pytest.mark.parametrize("make_df", [lambda: make_trend_df(300, 0.10), _holes_frame, _pre_spy_frame],
+                         ids=["plain", "index-holes", "starts-before-spy"])
+def test_attach_ctx_equals_per_frame(make_df):
+    spy, df = _spy(300), make_df()
+    per_frame = mc.attach(df, spy_df=spy)
+    with_block = mc.attach(df, spy_df=spy, ctx=mc.context_block(spy))
+    pd.testing.assert_frame_equal(with_block, per_frame, check_exact=True)
+    assert list(with_block.dtypes) == list(per_frame.dtypes)
+    assert with_block.isna().equals(per_frame.isna())
+
+
+def test_the_block_carries_the_four_spy_series_in_attach_order():
+    block = mc.context_block(_spy())
+    assert [name for name, _ in block.series] == ["ctx_regime", "ctx_rv_pct", "ctx_spy_down", "ctx_spy_ret63"]
+    assert block.series[0][1].equals(regime_series(_spy()))
+
+
+def test_attach_with_a_block_computes_no_spy_series(monkeypatch):
+    spy, df = _spy(), make_trend_df(300, 0.10)
+    block = mc.context_block(spy)
+    monkeypatch.setattr(mc, "regime_series", lambda s: pytest.fail("recomputed regime_series"))
+    monkeypatch.setattr(mc, "_rv_percentile", lambda s: pytest.fail("recomputed rv percentile"))
+    out = mc.attach(df, spy_df=spy, ctx=block)
+    assert mc.has_context(out)
+
+
+def test_block_for_memoises_the_same_frame_object(monkeypatch):
+    spy, calls = _spy(), []
+    real = mc.context_block
+    monkeypatch.setattr(mc, "context_block", lambda s: calls.append(1) or real(s))
+    first, second = mc.block_for(spy), mc.block_for(spy)
+    assert first is second and len(calls) == 1
+
+
+def test_block_for_recomputes_for_a_copy_or_a_grown_frame(monkeypatch):
+    spy, calls = _spy(), []
+    real = mc.context_block
+    monkeypatch.setattr(mc, "context_block", lambda s: calls.append(len(s)) or real(s))
+    mc.block_for(spy)
+    mc.block_for(spy.copy())
+    mc.block_for(spy.iloc[:-1])
+    assert calls == [400, 400, 399]
+
+
+def test_attach_ctx_is_truncation_invariant():
+    spy, df, i = _spy(400), make_trend_df(400, 0.10), 350
+    full = mc.attach(df, spy_df=spy, ctx=mc.block_for(spy)).iloc[i]
+    cut_spy = spy.iloc[:i + 1]
+    truncated = mc.attach(df.iloc[:i + 1], spy_df=cut_spy, ctx=mc.block_for(cut_spy)).iloc[i]
+    for col in ("ctx_regime", "ctx_spy_down"):
+        assert full[col] == truncated[col] or (full[col] != full[col] and truncated[col] != truncated[col])
+    assert full["ctx_rv_pct"] == pytest.approx(truncated["ctx_rv_pct"], nan_ok=True)
+    assert full["ctx_spy_ret63"] == pytest.approx(truncated["ctx_spy_ret63"], nan_ok=True)
+
+
+def test_attach_with_a_block_still_rejects_a_spy_frame_without_close():
+    spy = _spy()
+    block = mc.context_block(spy)
+    with pytest.raises(ValueError):
+        mc.attach(make_trend_df(300, 0.10), spy_df=spy.drop(columns=["Close"]), ctx=block)
+
+
+def test_context_block_rejects_a_spy_frame_without_close():
+    with pytest.raises(ValueError):
+        mc.context_block(_spy().drop(columns=["Close"]))

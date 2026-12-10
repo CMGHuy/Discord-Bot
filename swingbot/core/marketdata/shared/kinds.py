@@ -42,6 +42,9 @@ class Asker(str, Enum):
     ADMIN_PAGE = "admin_page"
     ADMIN_FRESH = "admin_fresh"
     ADMIN_REFRESH = "admin_refresh"
+    #: v262: the async path's shadow refetches. Tier 5 (reserve 0.50), so a
+    #: shadow request never spends the reserve money-first callers need.
+    SCAN_SHADOW = "scan_shadow"
 
     @property
     def priority(self) -> int:
@@ -63,7 +66,7 @@ class Asker(str, Enum):
 _PRIORITY = {
     Asker.STOP_MONITOR: 1, Asker.REQUOTE: 2, Asker.SCAN: 3, Asker.BACKGROUND: 4,
     Asker.ADMIN_DASHBOARD: 5, Asker.ADMIN_PAGE: 5, Asker.ADMIN_FRESH: 5,
-    Asker.ADMIN_REFRESH: 5,
+    Asker.ADMIN_REFRESH: 5, Asker.SCAN_SHADOW: 5,
 }
 
 _QUOTE_ATTR = {
@@ -74,6 +77,7 @@ _QUOTE_ATTR = {
     Asker.ADMIN_DASHBOARD: "QUOTE_MAX_AGE_DASHBOARD_S",
     Asker.ADMIN_PAGE: "QUOTE_MAX_AGE_ADMIN_S",
     Asker.ADMIN_REFRESH: "ADMIN_REFRESH_REGULAR_S",
+    Asker.SCAN_SHADOW: "QUOTE_MAX_AGE_SCAN_S",
 }
 
 _KIND_ATTR = {

@@ -8,7 +8,7 @@ import { DonutComponent } from '../donut';
 import { DotPlot } from '../dot-plot';
 import { Gauge } from '../gauge';
 import { Sparkline } from '../sparkline';
-import { DRAW_FALLBACK_MS, DrawIn, DrawShape } from './draw-in';
+import { DRAW_FALLBACK_MS, DRAW_IN_CANVAS_MS, DrawIn, DrawShape } from './draw-in';
 import { MotionStarts } from './motion-starts';
 import { provideMotion } from './motion.service';
 import { RouteEntryService } from './route-entry.service';
@@ -116,6 +116,40 @@ describe('DrawIn (spec v168 §3 #9)', () => {
     const element = chart();
     fixture.destroy();
     expect(element.classList).not.toContain('sb-draw-in');
+  });
+
+  it('uses the canvas reveal for drawShape canvas (v255 §4)', () => {
+    configure(true);
+    const { chart, starts } = mount((host) => host.shape.set('canvas'));
+    expect(chart().classList).toContain('sb-draw-in-canvas');
+    expect(chart().classList).not.toContain('sb-draw-in');
+    expect(starts.count('draw-in')).toBe(1);
+  });
+
+  it('spends the canvas claim but never clips with motion off', () => {
+    configure(false);
+    const { chart, entry } = mount((host) => host.shape.set('canvas'));
+    expect(chart().classList).not.toContain('sb-draw-in-canvas');
+    expect(entry.claim('sparkline:Equity')).toBe(false);
+  });
+
+  it('does not replay the canvas reveal when the chart is re-created', () => {
+    configure(true);
+    const { fixture, chart, starts } = mount((host) => host.shape.set('canvas'));
+    fixture.componentInstance.shown.set(false);
+    fixture.detectChanges();
+    fixture.componentInstance.shown.set(true);
+    fixture.detectChanges();
+    expect(chart().classList).not.toContain('sb-draw-in-canvas');
+    expect(starts.count('draw-in')).toBe(1);
+  });
+
+  it('takes the canvas class off on its own, shorter fallback', async () => {
+    configure(true);
+    const { chart } = mount((host) => host.shape.set('canvas'));
+    expect(DRAW_IN_CANVAS_MS).toBeLessThan(DRAW_FALLBACK_MS);
+    await new Promise((resolve) => setTimeout(resolve, DRAW_IN_CANVAS_MS + 250));
+    expect(chart().classList).not.toContain('sb-draw-in-canvas');
   });
 });
 

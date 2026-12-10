@@ -54,7 +54,8 @@ def strategy_signals(df_completed: pd.DataFrame, horizon_key: str, *, spy_df) ->
         import logging
         logging.getLogger(__name__).warning("strategy pass: no SPY frame this scan -- strategy signals skipped (fail-closed)")
         return []
-    frame = df_completed if market_context.has_context(df_completed) else market_context.attach(df_completed, spy_df=spy_df)
+    frame = (df_completed if market_context.has_context(df_completed)
+             else market_context.attach(df_completed, spy_df=spy_df, ctx=market_context.block_for(spy_df)))
     fired = []
     for strategy in ENTRY_FUNCS:
         try:

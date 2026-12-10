@@ -1,16 +1,24 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, linkedSignal, signal, untracked,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { AnalyticsPerformance, AnalyticsUnit, HistogramBucket } from '../../../api/models';
+import { AnalyticsPerformance, AnalyticsUnit, DailyRDay, RHistogramBin } from '../../../api/models';
 import { ConnectionStore } from '../../../stores/connection.store';
 import { AnalyticsStore, RELOCATED_METRICS, requestAsOfText } from '../../../stores/analytics.store';
 import { Async } from '../../../ui/async';
 import { BarList } from '../../../ui/bar-list';
+import { EMPTY_SCOPE_TEXT } from '../../../ui/chart/aggregate-caption';
+import { ChartFullscreen } from '../../../ui/chart/chart-fullscreen';
+import { ChartToolbar } from '../../../ui/chart/chart-toolbar';
 import { TimeScaleSync } from '../../../ui/chart/time-scale-sync';
 import { TimeSeries, TimeSeriesFormat, TimeSeriesPoint } from '../../../ui/chart/time-series';
 import { ColumnDef } from '../../../ui/data-table/data-table.types';
 import { DataTable } from '../../../ui/data-table/data-table';
+import { HEATMAP_CAPTION, dailyRHeader } from '../../../ui/daily-r-grid';
+import { DailyRDayPanel } from '../../../ui/daily-r-day-panel';
+import { DailyRHeatmap } from '../../../ui/daily-r-heatmap';
 import { EmptyStateComponent } from '../../../ui/empty-state';
 import { ABSENT, fixed, money, num, pct as pctText, rMultiple, share, signed } from '../../../ui/format';
 import { Histogram } from '../../../ui/histogram';
@@ -25,6 +33,8 @@ import { ShareBar, ShareSegment } from '../../../ui/share-bar';
 import { StatStrip } from '../../../ui/stat-strip';
 import { PERFORMANCE_CAVEAT, StatTile } from '../../../ui/stat-tile';
 import { alwaysMoney, inUnit, unitLabel } from '../../../ui/unit-format';
+import { binLabel, isLossBin, rDistribution } from './r-distribution';
+import { equityHeader, fullscreenPairHeights, maxDrawdownFigures } from './equity-header';
 import { VarianceBandPanel } from './variance-band-panel';
 
 /* v194 B8 -- the Risk page shows a Sharpe and a max drawdown over every
@@ -81,7 +91,6 @@ interface RelocatedRow {
   missing: boolean;
 }
 
-type RBucketRow = HistogramBucket;
 interface MonthRow {
   month: string;
   return_pct: number | null;
@@ -108,27 +117,19 @@ export function winRateHint(
   return parts.length ? parts.join(' ') : undefined;
 }
 
-/** Peak-to-current drawdown, the max over the series -- the same
- *  non-negative "distance below the running high" `drawdown_r` already
- *  carries per-point from the server, just computed here for `cum_pnl`
- *  (Max drawdown's money line), which has no server-side equivalent. */
-function maxDrawdown(values: readonly number[]): number | null {
-  if (!values.length) return null;
-  // Cumulative P&L starts at zero before the first close in the range.
-  let peak = 0;
-  let worst = 0;
-  for (const value of values) {
-    if (value > peak) peak = value;
-    worst = Math.max(worst, peak - value);
-  }
-  return worst;
-}
+/** Handoff 8: why the header's three figures are not one figure converted. */
+export const EQUITY_DRAWDOWN_ABOUT =
+  'Max DD is the largest fall below the running high: in R, in account money, and as a percent of the balance '
+  + 'at the start of the range. A trade risks about 2% of the balance when it is sized, so the three differ by '
+  + 'fills, smaller capped sizes and balance drift. N is the closed trades on the curve.';
 
 /** v246 §A3: the equity axis reads in the unit the scope bar selects. */
 const EQUITY_FORMAT: Record<AnalyticsUnit, TimeSeriesFormat> = { r: 'r', pct: 'pct', money: 'price' };
 
 /** The drawdown canvas's name: its values are R whatever the unit toggle says. */
 export const DRAWDOWN_CHART_LABEL = 'Drawdown below the running high, in R';
+
+const NO_DAYS: readonly DailyRDay[] = [];
 
 /** v94 Overview: one scoped read of the book, not another source of truth. */
 @Component({
@@ -138,7 +139,9 @@ export const DRAWDOWN_CHART_LABEL = 'Drawdown below the running high, in R';
     Panel, PanelHeader, PanelError, EmptyStateComponent, StatTile, StatStrip, TimeSeries,
     ShareBar, Histogram, BarList, DataTable, RouterLink, VarianceBandPanel,
     IncompleteNote, MarketValue, NgTemplateOutlet, PnlBasis, Spinner, Async,
+    ChartFullscreen, ChartToolbar, DailyRHeatmap, DailyRDayPanel,
   ],
+  host: { '(window:resize)': 'measure()' },
   template: `
     <ng-template #asOf let-meta>
       @if (meta) {
@@ -165,31 +168,50 @@ export const DRAWDOWN_CHART_LABEL = 'Drawdown below the running high, in R';
     }
 
     <div class="panels">
-      <sb-panel>
+      <sb-panel class="equity-panel">
         <sb-panel-header title="Equity" [n]="store.scopeN()" [total]="equityMoney()" [hint]="equityHint()" />
         <ng-container *ngTemplateOutlet="asOf; context: { $implicit: store.equityCurveMeta() }" />
         <p class="basis-line"><sb-pnl-basis /></p>
         @if (store.equityCurveError(); as error) {
           <sb-panel-error [message]="error" (retry)="store.reload('equityCurve')" />
         } @else if (store.equityCurve() === null) {
-          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />
+          <sb-async class="pending" shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" emptyReason="measured-zero" />
         } @else if (!points().length) {
-          <sb-empty-state title="No closed trades in this scope" reason="measured-zero" />
+          <sb-empty-state [title]="emptyScopeText" reason="measured-zero" />
         } @else {
-          <sb-time-series kind="area" [points]="equityPoints()" [valueFormat]="equityFormat()" [height]="200"
-            [label]="equityLabel()" [sync]="timeSync" />
-          <div class="pane-head">
-            <h4 class="pane-label">Drawdown</h4>
-            <p class="pane-facts">
-              <span>Max drawdown <span class="num">{{ maxDrawdownText() }}</span></span>
-              <span class="sep" aria-hidden="true"> · </span>
-              <span>Longest losing streak <span class="num">{{ lossStreakText() }}</span></span>
-            </p>
+          <div class="equity-bar">
+            <div class="equity-head" [class.thin]="header().smallN">
+              <p class="figures num">{{ header().text }}</p>
+              @if (header().weakNote; as note) { <p class="weak-note">{{ note }}</p> }
+            </div>
+            <sb-chart-toolbar (fullscreen)="fullscreen.set(true)" />
           </div>
+          <sb-time-series kind="area" [points]="equityPoints()" [valueFormat]="equityFormat()" [height]="200"
+            [label]="equityLabel()" [sync]="timeSync" [haloLast]="true" />
+          <div class="pane-head"><h4 class="pane-label">Drawdown</h4></div>
           <sb-time-series kind="baseline" [points]="drawdownPoints()" valueFormat="r" [height]="120"
             [label]="drawdownLabel" [sync]="timeSync" />
-
         }
+        <sb-chart-fullscreen [(open)]="fullscreen" label="Equity and drawdown">
+          <ng-template>
+            <sb-chart-toolbar (fullscreen)="fullscreen.set(false)" />
+            <div class="fs-pair">
+              @if (points().length) {
+                <div class="equity-head" [class.thin]="header().smallN">
+                  <p class="figures num">{{ header().text }}</p>
+                  @if (header().weakNote; as note) { <p class="weak-note">{{ note }}</p> }
+                </div>
+                <sb-time-series kind="area" [points]="equityPoints()" [valueFormat]="equityFormat()"
+                  [height]="fsHeights().equity" [label]="equityLabel()" [sync]="fsSync" />
+                <div class="pane-head"><h4 class="pane-label">Drawdown</h4></div>
+                <sb-time-series kind="baseline" [points]="drawdownPoints()" valueFormat="r"
+                  [height]="fsHeights().drawdown" [label]="drawdownLabel" [sync]="fsSync" />
+              } @else {
+                <sb-empty-state [title]="emptyScopeText" reason="measured-zero" />
+              }
+            </div>
+          </ng-template>
+        </sb-chart-fullscreen>
         <p class="benchmark-link-row">
           <a class="sb-hit benchmark-link" routerLink="/insights/analytics" [queryParams]="{ tab: 'benchmark' }">Compare with indexes → Benchmark tab</a>
         </p>
@@ -220,16 +242,35 @@ export const DRAWDOWN_CHART_LABEL = 'Drawdown below the running high, in R';
         }
       </sb-panel>
 
-      <sb-panel>
-        <sb-panel-header title="R distribution" [n]="store.scopeN()" [tableable]="true" [(tableOpen)]="rTableOpen"
+      <sb-panel class="r-panel">
+        <sb-panel-header title="R distribution" [n]="store.scopeN()" [tableable]="rDist() !== null" [(tableOpen)]="rTableOpen"
           [hint]="rDistributionHint" />
-        @if (store.performance() === null && !store.performanceError()) {
-          <sb-async class="pending" [loading]="true" shape="panel" emptyReason="no-data-yet" emptyTitle="Loading" />
+        @if (store.rHistogramError(); as error) {
+          <sb-panel-error [message]="error" (retry)="store.reload('rHistogram')" />
+        } @else if (store.rHistogram() === null) {
+          <sb-async class="pending" shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" emptyReason="measured-zero" />
+        } @else if (rDist(); as dist) {
+          <p class="chart-caption" [class.thin]="dist.smallN">
+            <span class="num">{{ dist.caption }}</span>
+            @if (dist.exTop; as exTop) { <span class="ex-top num">{{ exTop }}</span> }
+          </p>
+          <div class="r-chart" role="group" [attr.aria-label]="dist.summary">
+            <sb-histogram [bins]="dist.bins" [isNegative]="isLossBin" [markers]="dist.markers" [showCounts]="true" />
+            <table class="sr-only">
+              <caption>{{ dist.summary }}</caption>
+              <thead><tr><th scope="col">R range</th><th scope="col">Trades</th></tr></thead>
+              <tbody>
+                @for (bin of dist.bins; track bin.label) {
+                  <tr><th scope="row">{{ bin.label }}</th><td>{{ bin.count }}</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          @if (rTableOpen()) {
+            <sb-data-table [rows]="rRows()" [columns]="rColumns" [visible]="rVisible" [rowKey]="rRowKey" clientPaging="analytics-r-buckets" />
+          }
         } @else {
-          <sb-histogram [bins]="rBins()" [isNegative]="negativeBin" />
-        }
-        @if (rTableOpen()) {
-          <sb-data-table [rows]="rRows()" [columns]="rColumns" [visible]="rVisible" [rowKey]="rRowKey" clientPaging="analytics-r-buckets" />
+          <sb-empty-state [title]="emptyScopeText" reason="measured-zero" />
         }
       </sb-panel>
 
@@ -245,6 +286,26 @@ export const DRAWDOWN_CHART_LABEL = 'Drawdown below the running high, in R';
           <sb-data-table [rows]="monthRows()" [columns]="monthColumns" [visible]="monthVisible" [rowKey]="monthRowKey" clientPaging="analytics-months" />
         }
         <a class="sb-hit" routerLink="/calendar">Open the calendar</a>
+      </sb-panel>
+      <sb-panel class="wide daily-panel">
+        <sb-panel-header title="Daily R" [hint]="dailyHint" />
+        @if (store.dailyRError(); as error) {
+          <sb-panel-error [message]="error" (retry)="store.reload('dailyR')" />
+        } @else if (store.dailyR(); as daily) {
+          @if (dailyHeader(); as head) {
+            <p class="chart-caption" [class.thin]="head.smallN">
+              <span class="num">{{ head.caption }}</span>
+              <span class="ex-top">{{ heatmapCaption }}</span>
+            </p>
+            <sb-daily-r-heatmap [days]="daily.days" [closingDays]="daily.closing_days" [label]="head.summary"
+              (daySelected)="openDayPanel($event)" />
+          } @else {
+            <sb-empty-state [title]="emptyScopeText" reason="measured-zero" />
+          }
+        } @else {
+          <sb-async class="pending" shape="figure" [loading]="true" [emptyTitle]="emptyScopeText" emptyReason="measured-zero" />
+        }
+        <sb-daily-r-day-panel [day]="openDay()" (closed)="closeDayPanel()" />
       </sb-panel>
       <sb-variance-band-panel class="wide" />
     </div>
@@ -263,7 +324,7 @@ export class OverviewTab {
   protected readonly equityHint = computed(() =>
     `Cumulative ${this.unitLabelText()} per closed trade, ordered by close date: one point per closing day, `
     + `at the day's last close. A day with no closes is not a flat day: the axis steps from one closing day `
-    + `to the next. ${PERFORMANCE_CAVEAT}`);
+    + `to the next. ${EQUITY_DRAWDOWN_ABOUT} ${PERFORMANCE_CAVEAT}`);
   /** The bar reads `relocated.wins/losses` = `get_stats(all_raw)`: the whole
    *  main-ledger book, legs expanded, scope ignored (A4 audit, partner call:
    *  say so rather than change the figure). */
@@ -273,8 +334,9 @@ export class OverviewTab {
     + 'and ignores the scope and filters; the N beside the title and the Win rate tile count scoped '
     + `plans. ${PERFORMANCE_CAVEAT}`;
   protected readonly rDistributionHint =
-    "Every closed trade's realised R. The shape is the finding: a cluster of small losses with a tail of "
-    + `larger wins is a different book from a symmetric one. ${PERFORMANCE_CAVEAT}`;
+    "Every closed trade's realised R in half-R bins; the two outer bins are open. The shape is the finding: a "
+    + 'cluster of small losses with a tail of larger wins is a different book from a symmetric one. The mean '
+    + `without the top trade shows how much one winner carries. ${PERFORMANCE_CAVEAT}`;
   /** The month rows are a compounded % return (`calendar_returns`), so they
    *  read in percent whatever the R/%/money toggle says. */
   protected readonly monthHint =
@@ -292,6 +354,16 @@ export class OverviewTab {
   /** One linked pair per tab: scrolling either chart moves the other (V246-14). */
   protected readonly timeSync = new TimeScaleSync();
   protected readonly drawdownLabel = DRAWDOWN_CHART_LABEL;
+  /** v255 §4: a second pair, so the page pair keeps its pan and zoom. Its
+   *  labels are the page's: the draw key is spent and the copies appear at
+   *  once (Handoff 10). */
+  protected readonly fullscreen = signal(false);
+  protected readonly fsSync = new TimeScaleSync();
+  private readonly windowHeight = signal(window.innerHeight);
+  protected readonly fsHeights = computed(() => fullscreenPairHeights(this.windowHeight()));
+  protected measure(): void {
+    this.windowHeight.set(window.innerHeight);
+  }
 
   readonly equityPoints = computed<TimeSeriesPoint[]>(() => {
     const unit = this.store.unit();
@@ -301,26 +373,26 @@ export class OverviewTab {
     }));
   });
   readonly equityFormat = computed<TimeSeriesFormat>(() => EQUITY_FORMAT[this.store.unit()]);
-  protected readonly equityLabel = computed(() => `Equity curve, cumulative ${this.unitLabelText()} per closed trade`);
+  protected readonly emptyScopeText = EMPTY_SCOPE_TEXT;
+  /** v255 §2.1: the line over the pair. The ledger is the payload's own, so
+   *  it never names a scope whose figures have not arrived. */
+  protected readonly header = computed(() => {
+    const curve = this.store.equityCurve();
+    const streak = this.store.performance()?.streaks?.worst_loss_streak;
+    return equityHeader(this.points(), typeof streak === 'number' ? streak : null,
+      curve?.scope.ledger ?? 'main', curve?.points_n ?? 0, this.connection.currency());
+  });
+  /** The head before the first comma keys the draw-in (V257-0): keep it fixed. */
+  protected readonly equityLabel = computed(() =>
+    `${this.header().summary}, cumulative ${this.unitLabelText()} per closed trade`);
 
   /** Below the running high, so never positive; a zero stays `0`, not `-0`. */
   readonly drawdownPoints = computed<TimeSeriesPoint[]>(() =>
     this.points().map((p) => ({ time: p.date, value: p.drawdown_r === 0 ? 0 : -p.drawdown_r })));
 
   /** Largest fall of cumulative realised P&L in the scope: the Max drawdown
-   *  tile's money line and the drawdown pane's header read this one figure. */
-  private readonly maxDrawdownMoney = computed(() => {
-    const points = this.points();
-    return points.length ? maxDrawdown(points.map((p) => p.cum_pnl)) : null;
-  });
-  protected readonly maxDrawdownText = computed(() => {
-    const worst = this.maxDrawdownMoney();
-    return money(worst === null ? null : worst === 0 ? 0 : -worst, this.connection.currency());
-  });
-  protected readonly lossStreakText = computed(() => {
-    const streak = this.store.performance()?.streaks?.worst_loss_streak;
-    return typeof streak === 'number' ? String(streak) : ABSENT;
-  });
+   *  tile's money line. */
+  private readonly maxDrawdownMoney = computed(() => maxDrawdownFigures(this.points())?.money ?? null);
 
   /** Last 30 `cum_r` deltas, not cumulative values -- a sparkline of the
    *  running total would just look like the equity chart it sits beside. */
@@ -453,15 +525,54 @@ export class OverviewTab {
     });
   });
 
-  readonly rBins = computed(() => (this.store.performance()?.distributions.r_multiples ?? [])
-    // v246 §A3: the server buckets R on whole edges ([−5, −4) …), so each
-    // bucket is labelled by its lower edge: "−5R", "0R", "+1R". `signed`
-    // prints the true minus and leaves zero unsigned, so a bucket starting
-    // at zero is never marked negative by `negativeBin`.
-    .map((b) => ({ label: `${signed(b.lo, 0)}R`, count: b.count })));
+  /** v255 §2.2: null while loading and for an empty scope. */
+  protected readonly rDist = computed(() => {
+    const histogram = this.store.rHistogram();
+    return rDistribution(histogram, histogram?.scope.ledger ?? 'main');
+  });
+  protected readonly isLossBin = isLossBin;
+  /** v255 §2.3: null while loading and for an empty scope. */
+  protected readonly dailyHeader = computed(() => dailyRHeader(this.store.dailyR()));
+  protected readonly heatmapCaption = HEATMAP_CAPTION;
+  protected readonly dailyHint =
+    'The summed R of the trades closed on each day (UTC date), over the scoped book. For review: one day says '
+    + `little about the next. ${PERFORMANCE_CAVEAT}`;
+  private readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  /** v255 §2.3: the day whose panel is open. Forgotten as soon as the days on
+   *  screen no longer hold it, so a later answer cannot reopen it. */
+  private readonly openDate = linkedSignal<readonly DailyRDay[], string | null>({
+    source: () => (this.store.dailyRError() ? NO_DAYS : this.store.dailyR()?.days ?? NO_DAYS),
+    computation: (days, previous) => (days.some((d) => d.date === previous?.value) ? previous!.value : null),
+  });
+  protected readonly openDay = computed(() => {
+    const date = this.openDate();
+    return this.store.dailyR()?.days.find((d) => d.date === date) ?? null;
+  });
+  /** Where the focus goes back to; outlives `openDate`. */
+  private openedFrom = '';
+
+  protected openDayPanel(day: DailyRDay): void {
+    this.openedFrom = day.date;
+    this.openDate.set(day.date);
+  }
+
+  /** After the render that closes the drawer: its focus trap restores whatever
+   *  had the focus when it was built, which may be the dialog itself. */
+  protected closeDayPanel(): void {
+    untracked(() => {
+      this.openDate.set(null);
+      afterNextRender(() => this.focusDay(this.openedFrom), { injector: this.injector });
+    });
+  }
+
+  private focusDay(date: string): void {
+    const days = [...this.hostElement.nativeElement.querySelectorAll<HTMLButtonElement>('.daily-panel button.day')];
+    (days.find((b) => b.dataset['date'] === date) ?? days.find((b) => b.tabIndex === 0))?.focus();
+  }
+
   readonly monthBars = computed(() => (this.store.performance()?.calendar ?? [])
     .map((m) => ({ label: m.month, value: m.return_pct, n: m.n })));
-  readonly negativeBin = (bin: { label: string }) => /^[-−]/.test(bin.label);
 
   /* -- Table views -- one signal per panel, local like the Gallery's
    * segmented-control pattern (`gallery.ts`'s `segmentValue`/`rangeValue`);
@@ -473,13 +584,13 @@ export class OverviewTab {
   protected readonly monthTableOpen = signal(false);
   protected readonly outcomeTableOpen = signal(false);
 
-  protected readonly rRows = computed<RBucketRow[]>(() => this.store.performance()?.distributions.r_multiples ?? []);
-  protected readonly rColumns: ColumnDef<RBucketRow>[] = [
-    { key: 'range', header: 'R range', value: (row) => `${signed(row.lo, 0)}R to ${signed(row.hi, 0)}R` },
-    { key: 'count', header: 'Count', numeric: true, value: (row) => row.count },
+  protected readonly rRows = computed<RHistogramBin[]>(() => this.store.rHistogram()?.bins ?? []);
+  protected readonly rColumns: ColumnDef<RHistogramBin>[] = [
+    { key: 'range', header: 'R range', value: (row) => binLabel(row) },
+    { key: 'count', header: 'Count', numeric: true, value: (row) => row.n },
   ];
   protected readonly rVisible = ['range', 'count'];
-  protected readonly rRowKey = (row: RBucketRow) => `${row.lo}-${row.hi}`;
+  protected readonly rRowKey = (row: RHistogramBin) => binLabel(row);
 
   protected readonly monthRows = computed<MonthRow[]>(() => this.store.performance()?.calendar ?? []);
   protected readonly monthColumns: ColumnDef<MonthRow>[] = [

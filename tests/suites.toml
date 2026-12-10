@@ -26,12 +26,16 @@ paths = ["tests/marketdata/"]
 description = "the market layer: indicators, entry signals, ATR band, the v239 bear-regime engine"
 paths = ["tests/market/", "tests/regime/"]
 
-# tests/scanning/ is split by feature: the v259 intraday-trend gate (test_intraday*)
-# vs the rest of the scan engine.
+# tests/scanning/ is split by feature: the v259 intraday-trend gate (test_intraday*), the SHORT lane
+# and market shock (test_sh*; v262's test_shadow_wiring until V262-26), and the rest of the scan engine.
 [suites.scanning]
-description = "the scan engine and everything it posts (tests/scanning/ except test_intraday*)"
-paths = ["tests/scanning/test_[!i]*.py"]
+description = "the scan engine and everything it posts (tests/scanning/ except test_intraday* and test_sh*)"
+paths = ["tests/scanning/test_[!is]*.py", "tests/scanning/test_s[!h]*.py"]
 # NOTE: a future tests/scanning/test_i<not ntraday>*.py file would be unowned and fail test_suites.
+
+[suites.scanning-short-shock]
+description = "the SHORT lane and the market-shock pass (tests/scanning/test_sh*)"
+paths = ["tests/scanning/test_sh*.py"]
 
 [suites.scanning-intraday]
 description = "the v259 intraday-trend gate: SPY 15m context, holds, would-holds, lanes, notices"
@@ -124,7 +128,7 @@ paths = ["tests/infra/"]
 
 [suites.tooling]
 description = "operational and analysis scripts under scripts/"
-paths = ["tests/scripts/"]
+paths = ["tests/scripts/", "tests/reports/"]
 
 [suites.rollback]
 description = "v220/v221 code-only rollback: checks, plan resolution, migrations, runbook"

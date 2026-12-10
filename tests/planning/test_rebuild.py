@@ -224,3 +224,23 @@ def test_stamp_quote_and_quote_record():
 def test_rebuild_imports_nothing_from_scanning():
     import inspect
     assert "swingbot.core.scanning" not in inspect.getsource(rebuild)
+
+
+def test_with_quote_time_stamps_only_an_unconfirmed_price():
+    at = _ago(REG, 420)
+    unconfirmed = choose_rebuild_price(None, 99.0, REG)
+    stamped = rebuild.with_quote_time(unconfirmed, at)
+    assert stamped.quote_at == at.isoformat()
+    assert (stamped.kind, stamped.confirmed, stamped.price, stamped.age_s) == ("scan", False, 99.0, None)
+    assert rebuild.with_quote_time(unconfirmed, None) is unconfirmed
+    confirmed = choose_rebuild_price(_q(trade_age=2.0), 99.0, REG)
+    assert rebuild.with_quote_time(confirmed, at) is confirmed
+
+
+def test_an_unconfirmed_plan_keeps_the_stale_quote_time_on_record():
+    at = _ago(REG, 420)
+    price = rebuild.with_quote_time(choose_rebuild_price(None, 99.0, REG), at)
+    plan = SimpleNamespace()
+    stamp_quote(plan, price)
+    assert (plan.quote_at, plan.quote_kind, plan.price_confirmed) == (at.isoformat(), "scan", False)
+    assert quote_record(price, 1.5)["at"] == at.isoformat()

@@ -17,7 +17,7 @@ def test_kind_values_are_short_stable_strings():
 
 
 def test_priorities_put_money_first():
-    assert [a.priority for a in Asker] == [1, 2, 3, 4, 5, 5, 5, 5]
+    assert [a.priority for a in Asker] == [1, 2, 3, 4, 5, 5, 5, 5, 5]
     assert Asker.STOP_MONITOR.priority < Asker.REQUOTE.priority < Asker.SCAN.priority
 
 

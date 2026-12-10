@@ -13,6 +13,9 @@ export interface PositionFigures {
   holdCapBars: number | null;
   /** v171 D2: the quote line (`quoteLine`); undefined hides the row, the page always passes one. */
   alertPrice?: string | null;
+  /** v262: the quote's freshness line (`quoteLabel`), shown as the Alert price
+   *  row's sub line; null or undefined shows none. */
+  alertPriceLabel?: string | null;
 }
 export interface PositionRow { label: string; value: string; sub: string | null; fragile: boolean; }
 export const SNAPSHOT_SENTENCE = 'Position size is snapshotted when the trade opens. A trade with no sizing snapshot was logged before that feature existed.';
@@ -38,7 +41,7 @@ export function positionRows(f: PositionFigures): PositionRow[] {
   add('Expires on', f.expiresOn, date(f.expiresOn));
   add('Time exit on', f.timeExitOn, date(f.timeExitOn));
   add('Hold cap', f.holdCapBars, `${num(f.holdCapBars, 0)} bars`);
-  add('Alert price', f.alertPrice ?? null, f.alertPrice ?? '');
+  add('Alert price', f.alertPrice ?? null, f.alertPrice ?? '', f.alertPriceLabel ?? null);
   return rows;
 }
 

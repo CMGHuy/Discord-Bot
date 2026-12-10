@@ -289,7 +289,28 @@ provider, `ratelimit.hit` counts, `lines_skipped`.
 
 ## Results
 
-_Filled after the production check._
+Production check 2026-12-10 (bot 2.22.1, ui 1.60.0), session NY 2026-12-10, read at 21:03 UTC
+(the file was still open, so late rows such as the nightly backup are not in these counts):
+
+| Measure | Value |
+|---|---|
+| Events written per container | bot 3500 · admin 0 · refresher 10316 |
+| Events by name | scan.finished 168 · provider.call 5574 · quotes.summary 168 · ratelimit.hit 0 · budget.failed_open 0 · alert.posted 15 · exit.detected 14 · refresher.job 7870 · backup.job 0 · error 7 |
+| File size (newest weekday) | 2614038 bytes (2.6 MB) |
+| `provider.call` p50 / p95 (ms) | alpaca quotes 240.6/439.2 (2597 calls, 499 empty) · alpaca bars 788.6/1607.3 · alpaca intraday 7002.6/9157.4 (4 calls) · yfinance bars 430.1/1008.6 · yfinance intraday 392.5/6158.7 (3 empty) |
+| `ratelimit.hit` | none |
+| `lines_skipped` | 0 (also 0 unparseable lines on 2026-12-09) |
+| Cold summary read | 2 files, 2.8 MB, 0.21 s (10-day target ≤ 3 s: estimate about 2.3 s for 30 MB, linear scaling; the measured 10-day figure is owed) |
+| Events tab | checked at 390 / 768 / 1440 on bomeo-capital.com: ok |
+
+Findings:
+
+- The admin container wrote no lines on 2026-12-09 or 2026-12-10. Its writer is enabled, the directory and file are writable, and `logs/admin.log` holds no ERROR line, so there was probably nothing to emit. No admin-written line has been observed on production yet.
+- 6 of the 7 `error` events are yfinance HTTP 404 `quoteSummary` for `XAUUSD`.
+- 1 `error` is `md_loop` abandoning a loop after a 10.3 s old heartbeat (20:34 UTC).
+- Quote freshness over 168 scans: age p50 7.6 s, p95 33.7 s, 1814 missing.
+- `signal_to_post` p50 92.0 s, p90 115.2 s (n=15); `touch_to_detect` has no data (owed by spec 4).
+- 2026-12-09 holds 1158 lines and only 2 scans, so it is a partial day.
 
 ## Panel review
 

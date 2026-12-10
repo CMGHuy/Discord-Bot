@@ -33,7 +33,7 @@ import { queryFor, tradesRoutes } from './trades.routes';
 /* v194 B2 -- "All" rows asks the API for its 200-row cap, whether the
  * choice arrives in the URL or is restored from the saved preference. */
 
-const snapshot = (params: Record<string, string>) =>
+const snapshot = (params: Record<string, string | string[]>) =>
   ({ queryParamMap: convertToParamMap(params) }) as ActivatedRouteSnapshot;
 
 describe('queryFor', () => {
@@ -61,6 +61,26 @@ describe('queryFor', () => {
     const query = queryFor(snapshot({ page: '3', sort: '-pnl_pct', status: 'open', ticker: 'AAPL' }), 10);
     expect(query).toEqual({ page: 3, per_page: 10, sort: '-pnl_pct', status: 'open', ticker: 'AAPL' });
     expect(queryFor(snapshot({ page: 'x' }), 10).page).toBe(1);
+  });
+
+  const from = '2026-11-20T00:00:00+00:00';
+  const to = '2026-11-21T00:00:00+00:00';
+
+  it('reads the close window, both bounds or neither (v257)', () => {
+    expect(queryFor(snapshot({ status: 'closed', closed_from: from, closed_to: to }), 10))
+      .toMatchObject({ status: 'closed', closedFrom: from, closedTo: to });
+    expect(queryFor(snapshot({}), 10)).not.toHaveProperty('closedFrom');
+    expect(queryFor(snapshot({ closed_from: '', closed_to: '' }), 10)).not.toHaveProperty('closedTo');
+  });
+
+  it('never widens the list for a window it cannot read', () => {
+    const bad: Record<string, string | string[]>[] = [
+      { closed_from: from }, { closed_to: to }, { closed_from: to, closed_to: from },
+      { closed_from: '2026-11-20', closed_to: '2026-11-21' }, { closed_from: [from, from], closed_to: to },
+    ];
+    for (const params of bad) {
+      expect(queryFor(snapshot(params), 10), JSON.stringify(params)).toMatchObject({ closedFrom: 'invalid', closedTo: 'invalid' });
+    }
   });
 });
 
@@ -108,5 +128,18 @@ describe('the Trades route resolver', () => {
 
   it('asks for the compact default on a phone or tablet when nothing is saved', () => {
     expect(resolveWith({} as Preferences, {}, true).request.params.get('per_page')).toBe('5');
+  });
+
+  it('sends the window of a day link, offset intact', () => {
+    const from = '2026-11-20T00:00:00+00:00';
+    const params = resolveWith({} as Preferences, { status: 'closed', closed_from: from, closed_to: '2026-11-21T00:00:00+00:00' })
+      .request.params;
+    expect(params.get('closed_from')).toBe(from);
+    expect(params.toString()).toContain('closed_from=2026-11-20T00:00:00%2B00:00');
+  });
+
+  it('sends a refused pair for half a window, so the server refuses it too', () => {
+    const params = resolveWith({} as Preferences, { closed_from: '2026-11-20T00:00:00+00:00' }).request.params;
+    expect([params.get('closed_from'), params.get('closed_to')]).toEqual(['invalid', 'invalid']);
   });
 });

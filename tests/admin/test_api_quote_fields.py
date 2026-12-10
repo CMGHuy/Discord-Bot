@@ -33,18 +33,27 @@ def _quote(client, row_id):
 def test_plan_without_a_trade_row_reads_the_plan_fields(seed, logged_in):
     seed(plans=[{**_plan(_PLAN_ID), **_PLAN_QUOTE}])
     assert _quote(logged_in, _PLAN_ID) == {"at": _AT, "kind": "mid", "age_s": 1.7,
-                                           "session": "pre-market", "confirmed": True}
+                                           "session": "pre-market", "confirmed": True,
+                                           "label": None}
 
 
 def test_the_trade_record_quote_wins_over_the_plan_fields(seed, logged_in):
     seed(plans=[{**_plan(_PLAN_ID, status="ACTIVE"), **_PLAN_QUOTE}],
          trades=[{**_trade(_TRADE_ID, plan_id=_PLAN_ID), "quote": _TRADE_QUOTE}])
-    assert _quote(logged_in, _PLAN_ID) == _TRADE_QUOTE
+    assert _quote(logged_in, _PLAN_ID) == {**_TRADE_QUOTE, "label": None}
 
 
 def test_legacy_trade_carries_its_quote(seed, logged_in):
     seed(trades=[{**_trade(_TRADE_ID), "quote": _TRADE_QUOTE}])
-    assert _quote(logged_in, _TRADE_ID) == _TRADE_QUOTE
+    assert _quote(logged_in, _TRADE_ID) == {**_TRADE_QUOTE, "label": None}
+
+
+def test_the_detail_route_returns_the_label(seed, logged_in, monkeypatch):
+    monkeypatch.setattr(trades_api.config, "QUOTE_STALE_SESSION_S", 60.0)
+    seed(plans=[{**_plan(_PLAN_ID), "issued_at": "2026-10-15T15:42:00+00:00",
+                 "quote_at": "2026-10-15T15:35:00+00:00", "quote_kind": "scan",
+                 "quote_age_s": None, "quote_session": "regular", "price_confirmed": False}])
+    assert _quote(logged_in, _PLAN_ID)["label"] == "as of 11:35 ET (17:35 Berlin) · 7 min old"
 
 
 def test_unconfirmed_price_is_passed_through(seed, logged_in):

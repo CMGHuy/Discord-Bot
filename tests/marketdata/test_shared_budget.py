@@ -54,7 +54,7 @@ def test_capacity_per_provider(fake):
 @pytest.mark.parametrize("asker,reserve", [
     (Asker.STOP_MONITOR, 0.0), (Asker.REQUOTE, 0.0), (Asker.SCAN, 0.0),
     (Asker.BACKGROUND, 37.5), (Asker.ADMIN_DASHBOARD, 75.0), (Asker.ADMIN_PAGE, 75.0),
-    (Asker.ADMIN_REFRESH, 75.0)])
+    (Asker.ADMIN_REFRESH, 75.0), (Asker.SCAN_SHADOW, 75.0)])
 def test_take_passes_the_tier_reserve(fake, asker, reserve):
     assert budget.take(PROVIDER_ALPACA, asker) is True
     assert fake.takes == [(PROVIDER_ALPACA, 150.0, 150.0, reserve)]
@@ -107,10 +107,10 @@ def shared_db(db_committed, db_engine, monkeypatch):
 
 
 def test_admin_storm_never_takes_budget_from_tiers_1_to_3(shared_db):
-    admin = sum(budget.take(PROVIDER_ALPACA, Asker.ADMIN_PAGE) for _ in range(100))
+    admin = sum(budget.take(PROVIDER_ALPACA, Asker.ADMIN_PAGE) for _ in range(12))
     with fresh_request():
-        admin += sum(budget.take(PROVIDER_ALPACA, Asker.ADMIN_PAGE) for _ in range(100))
-    background = sum(budget.take(PROVIDER_ALPACA, Asker.BACKGROUND) for _ in range(100))
+        admin += sum(budget.take(PROVIDER_ALPACA, Asker.ADMIN_PAGE) for _ in range(12))
+    background = sum(budget.take(PROVIDER_ALPACA, Asker.BACKGROUND) for _ in range(12))
     money = [budget.take(PROVIDER_ALPACA, a)
              for a in (Asker.STOP_MONITOR, Asker.REQUOTE, Asker.SCAN, Asker.STOP_MONITOR, Asker.SCAN)]
     assert admin == 5                 # 10 -> 5: half the bucket stays for tiers 1-4

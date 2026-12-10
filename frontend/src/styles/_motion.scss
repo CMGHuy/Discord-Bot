@@ -87,6 +87,7 @@
 @keyframes sb-load-bar { from { transform: translateX(-100%); } to { transform: translateX(300%); } }  /* sb-load-bar segment (v253 §3) */
 @keyframes sb-draw-inset { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes sb-draw-circle { from { clip-path: circle(0); } to { clip-path: circle(75%); } }
+@keyframes sb-canvas-reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }  /* v255 §4: ui/motion/draw-in.ts */
 
 /* ===== Attention cues (spec v253 §2), drawn by [sbAttention] only =========
  * Rings 2px and inset; the halo is §1's box-shadow exception. A trade row or card never rests in a
@@ -315,6 +316,11 @@ sb-confirm-dialog dialog[open]::backdrop {
   animation: sb-draw-circle var(--dur-draw) var(--ease-out) backwards;
   will-change: clip-path;
 }
+/* v255 §4: a lightweight-charts plot; as long as DRAW_IN_CANVAS_MS. */
+.sb-draw-in-canvas {
+  animation: sb-canvas-reveal 600ms var(--ease-out) backwards;
+  will-change: clip-path;
+}
 
 /* ===== OS reduced motion (spec v253 §1, D1) ================================
  * The one block. It replaces v168's Reduced, Off and pending rules and the
@@ -352,7 +358,8 @@ sb-confirm-dialog dialog[open]::backdrop {
   }
   :root .sb-drawer-out { animation-name: sb-fade-out; }
   :root .sb-draw-in,
-  :root .sb-draw-in-radial { animation: none; }
+  :root .sb-draw-in-radial,
+  :root .sb-draw-in-canvas { animation: none; }
   :root sb-async .skeleton-cell::before,
   :root sb-async .skeleton-bar { animation: none; background-image: none; }
   :root sb-load-bar .seg { animation: none; transform: none; width: 100%; opacity: .4; }

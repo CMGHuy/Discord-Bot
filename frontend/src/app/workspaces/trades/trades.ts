@@ -67,6 +67,7 @@ import { PlanCell, bankedLegAmount, bankedLegPct } from '../../ui/plan-cell';
 import { runnerCellInputs } from '../../ui/runner-cell';
 import { StatusCell, partialOpenTitle } from '../../ui/status-cell';
 import { Hint } from '../../ui/hint';
+import { CLOSED_WINDOW_INVALID, RawParam, closedWindowLabel, closedWindowQuery, readClosedWindow } from './closed-window';
 import { fxMissingText } from '../analytics/scope-bar';
 import { legExplanation, legLabel } from './leg-label';
 import { LegName } from './leg-name';
@@ -405,6 +406,12 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
            toolbar's own per-control Guard-1 badge, which counts only DEMOTED
            actives. -->
       <sb-filter-bar [activeCount]="store.activeFilterCount()" (cleared)="clearFilters()" />
+      @if (closedNote(); as note) {
+        <p class="close-window" role="note">
+          <span>{{ note }}</span>
+          <button sb-button variant="ghost" type="button" (click)="navigate({ closed_from: null, closed_to: null })">Remove</button>
+        </p>
+      }
       </div>
 
       <!-- v195 §5.2: the trade table is the primary panel; v254 §1.3: its
@@ -418,7 +425,7 @@ export const ROW_COUNT_NOTE = 'Counts rows, not plans: a plan closed in parts li
            no-data-yet for the pre-first-response case. -->
       <sb-async
         [loading]="async().loading"
-        [error]="async().error"
+        [error]="tableError()"
         [empty]="async().empty"
         [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
         emptyReason="measured-zero"
@@ -741,6 +748,16 @@ export class Trades {
   // bridged in the effect below.
   readonly opened_from = input<string>();
   readonly opened_to = input<string>();
+  // v257: the daily-R heatmap's day link. A repeated parameter arrives as a list.
+  readonly closed_from = input<RawParam>();
+  readonly closed_to = input<RawParam>();
+  private readonly closedWindow = computed(() => readClosedWindow(this.closed_from(), this.closed_to()));
+  /** The notice above the table; null without a window. */
+  protected readonly closedNote = computed(() =>
+    this.closedWindow().kind === 'invalid' ? 'This link holds no readable close window.' : closedWindowLabel(this.closedWindow()));
+  /** A refused window replaces whatever rows an earlier query left on screen. */
+  protected readonly tableError = computed(() =>
+    this.closedWindow().kind === 'invalid' ? CLOSED_WINDOW_INVALID : this.async().error);
 
   /** v85 D32 — the control bar's promoted lane: All, then the eight the
    *  filter bar's own status/outcome/direction controls used to be reached
@@ -1047,6 +1064,7 @@ export class Trades {
           this.today() === undefined ? undefined : this.today() === '1',
         openedFrom: this.opened_from() ?? null,
         openedTo: this.opened_to() ?? null,
+        ...closedWindowQuery(this.closedWindow()),
       };
       this.store.setQuery(query, false);
     });
@@ -1122,9 +1140,11 @@ export class Trades {
 
   /** Whichever of the lane's three parameters is set — only one ever is,
    *  because `onLaneChip` always writes all three together. */
-  protected readonly laneSelected = computed(
-    () => this.outcome() ?? this.status() ?? this.direction() ?? null,
-  );
+  protected readonly laneSelected = computed(() => {
+    const value = this.outcome() ?? this.status() ?? this.direction() ?? null;
+    // The server compares these without case; so does the chip that is lit.
+    return this.laneChips.find((c) => c.value.toLowerCase() === value?.toLowerCase())?.value ?? value;
+  });
 
   /** Guard 1 (v95 §5): the sheet must say when something inside it is
    *  narrowing the table. Recomputed from the filters themselves, never from
@@ -1204,6 +1224,8 @@ export class Trades {
       today: null,
       opened_from: null,
       opened_to: null,
+      closed_from: null,
+      closed_to: null,
     });
   }
 

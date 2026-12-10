@@ -368,6 +368,12 @@ def _split(tickers):
     return wanted, [t for t in tickers if t not in chosen]
 
 
+def split_alpaca(tickers):
+    """v262: (Alpaca-bound, yfinance-bound) exactly as this router splits them,
+    for the scan's async path, which must route the way the router would."""
+    return _split(tickers)
+
+
 def _tag(frames: dict, source: str) -> dict:
     for df in frames.values():
         df.attrs["source"] = source
@@ -403,6 +409,23 @@ def _ask_alpaca(kind: str, wanted: list) -> tuple[dict, frozenset]:
         result = _attempt(answers, wanted, age)
         return (result[0] or {}, frozenset(result[1])) if result is not None else ({}, frozenset())
     return _attempt(f"latest_{kind}s", wanted, age) or {}, frozenset()
+
+
+def _answers(kind: str, wanted: list, ask) -> tuple[dict, frozenset]:
+    """v262: the Alpaca live answer -- from ``ask`` (the scan's md_loop path)
+    when given, else today's ``_ask_alpaca``. ``ask`` never sees an empty list."""
+    if ask is None or not wanted:
+        return _ask_alpaca(kind, wanted)
+    got, old = ask(kind, list(wanted))
+    return dict(got or {}), frozenset(old or ())
+
+
+def _bar_parts(batches: list, period, ask_bars) -> list:
+    """v262: one result per batch -- from ``ask_bars`` when given (never with no
+    batches), else today's bounded sync batches."""
+    if ask_bars is None:
+        return _attempt_many("daily_bars", batches, period)
+    return ask_bars(batches, period) if batches else []
 
 
 def _unpriced(wanted: list, priced, old: frozenset) -> tuple[list, frozenset]:
@@ -490,7 +513,8 @@ def _spot_alongside(spot, tickers, wanted, fetch):
     return _side_pool.submit(with_current_context(_spot_daily), spot, {}, fetch)
 
 
-def daily_bars(tickers, period, yf_fetch):
+def daily_bars(tickers, period, yf_fetch, *, ask_bars=None):
+    """v262: ``ask_bars(batches, period)`` replaces the sync Alpaca batches when given."""
     spot, tickers = spot_metals.split_spot(tickers)
     wanted, rest = _split(tickers)
 
@@ -501,7 +525,7 @@ def daily_bars(tickers, period, yf_fetch):
     n = symbols_per_request(period)
     batches = [wanted[i:i + n] for i in range(0, len(wanted), n)]
     got = {}
-    for part in _attempt_many("daily_bars", batches, period):
+    for part in _bar_parts(batches, period, ask_bars):
         got.update(part or {})
     misses = [t for t in wanted if t not in got]
     _log_fallback("daily_bars", misses)
@@ -563,14 +587,15 @@ def _spot_quotes(spot) -> dict:
     return out
 
 
-def latest_quotes(tickers, yf_fetch):
+def latest_quotes(tickers, yf_fetch, *, ask=None):
     """v171: latest_prices' routing with timestamps. A symbol whose Alpaca
     answer has no fresh trade price is re-asked from yfinance, keeping the
     Alpaca bid/ask on the merged detail; v223 tags an old print
-    yfinance-old-print and a real miss yfinance-fallback."""
+    yfinance-old-print and a real miss yfinance-fallback. v262: ``ask(kind,
+    wanted)`` replaces the sync Alpaca call when given."""
     spot, tickers = spot_metals.split_spot(tickers)
     wanted, rest = _split(tickers)
-    got, old_set = _ask_alpaca("quote", wanted)
+    got, old_set = _answers("quote", wanted, ask)
     priced = {t: q for t, q in got.items() if q.price is not None}
     unpriced, old = _unpriced(wanted, priced, old_set)
     _log_unpriced("latest_quotes", unpriced, old)

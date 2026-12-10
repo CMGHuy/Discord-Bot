@@ -11,7 +11,7 @@ import {
   parseArgs, pickIds, probeHint, probeHintTwice, profileMenuVerdict, railLabelVerdict, resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
   MID_MOTION_CASES, motionCaseShot, motionMidFindings,
   OPEN_KINDS, OPEN_PROBES, OPEN_SELECTORS, TARGET_SELECTORS, openVerdict, WIDE_MIN_WIDTH, XL_MIN_WIDTH, FOLDED_LIVE_PX, TOASTS_OFF_CSS,
-  PILL_CHIPS, chartFixture, compactVerdict, fullscreenVerdict, pillVerdict, quoteFixture,
+  ANALYTICS_API, analyticsFixture, PILL_CHIPS, chartFixture, compactVerdict, dayVerdict, fullscreenVerdict, heatVerdict, pillVerdict, quoteFixture,
 } from './layout-audit-lib.mjs';
 
 function hintSteps(overrides = {}) {
@@ -580,7 +580,7 @@ test('OPEN_PROBES open on audited routes, the dialog only on the gallery demo', 
 });
 
 test('TARGET_SELECTORS name the hold button, prev/next, close, divider, the sheet grab handle, chart buttons and fullscreen close', () => {
-  assert.deepEqual(TARGET_SELECTORS.map((t) => t.name), ['hold', 'cancel', 'step', 'close', 'grab', 'divider', 'chart-button', 'fullscreen-close']);
+  assert.deepEqual(TARGET_SELECTORS.map((t) => t.name), ['hold', 'cancel', 'step', 'close', 'grab', 'divider', 'chart-button', 'fullscreen-close', 'day', 'show-trades']);
   assert.equal(TARGET_SELECTORS.find((t) => t.name === 'grab').selector, 'sb-drawer .grab');
   assert.deepEqual(TARGET_SELECTORS.filter((t) => t.always).map((t) => t.name), ['divider', 'fullscreen-close']);
 });
@@ -715,11 +715,16 @@ test('--open takes fullscreen beside detail and dialog', () => {
   assert.deepEqual(parseArgs(['--open', 'detail,dialog,fullscreen']).open, ['detail', 'dialog', 'fullscreen']);
 });
 
-test('OPEN_PROBES.fullscreen covers the closed trade, the open plan and the ticker; only the plan carries the pill', () => {
+test('OPEN_PROBES.fullscreen covers the closed trade, the open plan, the ticker and the overview pair; only the plan carries the pill', () => {
   assert.deepEqual(OPEN_PROBES.fullscreen.map((p) => [p.route, p.required, p.pill]), [
     ['/trades/:id?tab=chart', true, false], ['/plans/:plan', true, true], ['/watchlist/:symbol', true, false],
+    ['/insights/analytics', true, false],
   ]);
   assert.equal(OPEN_SELECTORS.fullscreen, 'sb-chart-fullscreen dialog[open]');
+  const [trade, , , overview] = OPEN_PROBES.fullscreen;
+  assert.deepEqual([trade.chart, trade.charts, trade.layers, trade.analytics], [undefined, undefined, undefined, undefined]);
+  assert.deepEqual([overview.chart, overview.charts, overview.layers, overview.analytics],
+    ['.equity-panel sb-time-series', 2, false, true]);
 });
 
 test('the detail probes of Trades and Dashboard judge the compact chart', () => {
@@ -843,4 +848,170 @@ test('the audit page code probes fullscreen, the compact chart and the pill', ()
 
 test('ROUTES: the events tab follows the providers tab (v261)', () => {
   assert.equal(ROUTES[ROUTES.indexOf('/system?tab=events') - 1], '/system?tab=providers');
+});
+
+// v257: the overview's fullscreen pair, the daily-R heatmap and its day panel.
+test('the day panel is a detail probe on the overview, on fixtures', () => {
+  assert.deepEqual(OPEN_PROBES.detail.filter((p) => p.day).map((p) => [p.route, p.required, p.analytics, p.open]),
+    [['/insights/analytics', true, true, ['.daily-panel button.day[tabindex="0"]']]]);
+});
+
+const pair = (over = {}) => full({ menus: [], layers: false, charts: 2, chartCount: 2, chartSelector: '.equity-panel sb-time-series', ...over });
+
+test('fullscreenVerdict: a probe without layers needs no menu on a phone; every other still does', () => {
+  assert.deepEqual(fullscreenVerdict(pair()), []);
+  assert.deepEqual(reasons(fullscreenVerdict(full({ menus: [] }))), ['layers-not-opened']);
+});
+
+test('fullscreenVerdict: a pair is complete, inside the sides, and may scroll down', () => {
+  assert.deepEqual(reasons(fullscreenVerdict(pair({ chartCount: 1 }))), ['chart-missing']);
+  assert.deepEqual(fullscreenVerdict(pair({ chart: ltrb(4, 120, 386, 1010) })), []);
+  assert.deepEqual(reasons(fullscreenVerdict(pair({ chart: ltrb(4, 120, 402, 890) }))), ['chart-past-edge']);
+  assert.deepEqual(reasons(fullscreenVerdict(full({ chart: ltrb(4, 120, 386, 1010) }))), ['chart-past-edge']);
+});
+
+test('fullscreenVerdict names the chart the probe looked for', () => {
+  assert.deepEqual(fullscreenVerdict(pair({ chart: null, chartCount: 0 })),
+    [{ reason: 'no-chart', selector: 'sb-chart-fullscreen dialog[open] .equity-panel sb-time-series' }]);
+  assert.equal(fullscreenVerdict(full({ chart: null }))[0].selector, 'sb-chart-fullscreen dialog[open] sb-trade-chart');
+  assert.equal(fullscreenVerdict(pair({ back: { closed: true, sameUrl: true, kept: false, scrolled: 0 } }))[0].selector,
+    '.equity-panel sb-time-series');
+});
+
+const heat = (over = {}) => ({
+  width: 390, days: 180, phone: true, cells: [{ width: 56, height: 44 }], stops: 1, newestFirst: true,
+  grid: ltrb(20, 0, 370, 2400), panel: ltrb(10, 0, 380, 2500), scroll: null, overflowPx: 0, perRow: 5, ...over,
+});
+const wide = (over = {}) => heat({
+  width: 1440, phone: false, cells: [{ width: 34, height: 28 }], newestFirst: false, perRow: null,
+  grid: ltrb(60, 0, 2200, 200), panel: ltrb(50, 0, 1000, 300), scroll: { left: 1200, width: 2140, client: 940, right: 1000, overflowX: 'auto' }, ...over,
+});
+
+test('heatVerdict passes a phone, a tablet and a desktop grid', () => {
+  assert.deepEqual(heatVerdict(heat()), []);
+  assert.deepEqual(heatVerdict(wide({ width: 768, cells: [{ width: 44, height: 43.6 }] })), []);
+  assert.deepEqual(heatVerdict(wide()), []);
+  assert.deepEqual(heatVerdict(wide({ scroll: { left: 0, width: 900, client: 940, right: 1000, overflowX: 'auto' } })), []);
+});
+
+test('heatVerdict: no days is one finding, not six', () => {
+  assert.deepEqual(reasons(heatVerdict(heat({ days: 0, cells: [], stops: 0, grid: null }))), ['heat-missing']);
+});
+
+test('heatVerdict: cell sizes by device', () => {
+  assert.deepEqual(reasons(heatVerdict(heat({ cells: [{ width: 56, height: 44 }, { width: 43, height: 44 }] }))), ['day-cell-small']);
+  assert.deepEqual(reasons(heatVerdict(wide({ width: 1023, cells: [{ width: 44, height: 40 }] }))), ['day-cell-small']);
+  assert.deepEqual(reasons(heatVerdict(wide({ cells: [{ width: 34, height: 27 }] }))), ['day-cell-small']);
+});
+
+test('heatVerdict: orientation, order, five across, one tab stop', () => {
+  assert.deepEqual(reasons(heatVerdict(heat({ phone: false }))), ['wrong-orientation']);
+  assert.deepEqual(reasons(heatVerdict(wide({ phone: true }))), ['wrong-orientation']);
+  assert.deepEqual(reasons(heatVerdict(heat({ newestFirst: false }))), ['wrong-week-order']);
+  assert.deepEqual(reasons(heatVerdict(wide({ newestFirst: true }))), ['wrong-week-order']);
+  assert.deepEqual(reasons(heatVerdict(heat({ perRow: 4 }))), ['not-five-across']);
+  assert.deepEqual(reasons(heatVerdict(wide({ stops: 2 }))), ['not-one-tab-stop']);
+});
+
+test('heatVerdict: the page never scrolls sideways and the grid scrolls only in its own box, from the latest week', () => {
+  assert.deepEqual(reasons(heatVerdict(heat({ overflowPx: 4 }))), ['sideways-scroll']);
+  assert.deepEqual(reasons(heatVerdict(heat({ grid: ltrb(20, 0, 384, 2400) }))), ['grid-past-panel']);
+  assert.deepEqual(reasons(heatVerdict(heat({ scroll: { left: 0, width: 400, client: 350, right: 370, overflowX: 'auto' } }))), ['phone-scrolls-sideways']);
+  const scroll = { left: 1200, width: 2140, client: 940, right: 1000, overflowX: 'auto' };
+  assert.deepEqual(reasons(heatVerdict(wide({ scroll: { ...scroll, left: 0 } }))), ['not-at-latest-week']);
+  assert.deepEqual(reasons(heatVerdict(wide({ scroll: { ...scroll, right: 1012 } }))), ['grid-past-panel']);
+  assert.deepEqual(reasons(heatVerdict(wide({ scroll: { ...scroll, overflowX: 'visible' } }))), ['no-own-scroller']);
+  assert.deepEqual(reasons(heatVerdict(wide({ scroll: null }))), ['no-own-scroller']);
+});
+
+const window_ = { status: 'closed', closed_from: '2026-11-20T00:00:00+00:00', closed_to: '2026-11-21T00:00:00+00:00' };
+const dayFacts = (over = {}) => ({
+  date: '2026-11-20', expected: 3, rows: 3, sentence: true, innerOverflowPx: 0, past: 0, dialog: ltrb(0, 300, 390, 900),
+  viewport: { width: 390, height: 900 }, link: window_, linkInView: true,
+  closes: { Escape: { closed: true, focused: '2026-11-20' }, 'its button': { closed: true, focused: '2026-11-20' } },
+  landed: { path: '/trades', requested: window_, note: 'Closed on 20 Nov 2026 (UTC)' },
+  back: { sameUrl: true, days: 180, open: false }, ...over,
+});
+
+test('dayVerdict passes a day opened, closed twice, followed and left with Back', () => {
+  assert.deepEqual(dayVerdict(dayFacts()), []);
+});
+
+test('dayVerdict stops at a panel that never opened', () => {
+  assert.deepEqual(reasons(dayVerdict(dayFacts({ dialog: null }))), ['day-not-opened']);
+});
+
+test('dayVerdict: the content matches the day and fits', () => {
+  assert.deepEqual(reasons(dayVerdict(dayFacts({ rows: 2 }))), ['wrong-trades']);
+  assert.deepEqual(reasons(dayVerdict(dayFacts({ sentence: false }))), ['no-scope-sentence']);
+  assert.deepEqual(reasons(dayVerdict(dayFacts({ innerOverflowPx: 3 }))), ['day-sideways-scroll']);
+  assert.deepEqual(reasons(dayVerdict(dayFacts({ past: 1 }))), ['day-text-past-edge']);
+  assert.deepEqual(reasons(dayVerdict(dayFacts({ linkInView: false }))), ['link-out-of-view']);
+  assert.deepEqual(reasons(dayVerdict(dayFacts({ dialog: ltrb(0, 300, 402, 900) }))), ['day-off-screen']);
+});
+
+test('dayVerdict: both ways out close it and return the focus', () => {
+  const closes = (over) => reasons(dayVerdict(dayFacts({ closes: { ...dayFacts().closes, ...over } })));
+  assert.deepEqual(closes({ Escape: { closed: false, focused: null } }), ['Escape-left-it-open']);
+  assert.deepEqual(closes({ 'its button': { closed: true, focused: null } }), ['its-button-lost-the-focus']);
+  assert.deepEqual(closes({ Escape: { closed: true, focused: '2026-11-18' } }), ['Escape-lost-the-focus']);
+});
+
+test('dayVerdict: the link carries the UTC day, the list asks for it and says so, Back returns', () => {
+  assert.deepEqual(reasons(dayVerdict(dayFacts({ link: { ...window_, closed_to: '2026-11-22T00:00:00+00:00' } }))), ['wrong-window']);
+  assert.deepEqual(reasons(dayVerdict(dayFacts({ link: null }))), ['wrong-window']);
+  const landed = (over) => reasons(dayVerdict(dayFacts({ landed: { ...dayFacts().landed, ...over } })));
+  assert.deepEqual(landed({ path: '/trades/x' }), ['wrong-landing']);
+  assert.deepEqual(landed({ requested: null }), ['list-not-narrowed']);
+  assert.deepEqual(landed({ requested: { ...window_, closed_from: null } }), ['list-not-narrowed']);
+  assert.deepEqual(landed({ note: null }), ['window-not-named']);
+  assert.deepEqual(reasons(dayVerdict(dayFacts({ back: { sameUrl: false, days: 0, open: false } }))), ['back-not-to-overview']);
+  assert.deepEqual(reasons(dayVerdict(dayFacts({ back: { sameUrl: true, days: 180, open: true } }))), ['back-reopened-the-day']);
+});
+
+test('ANALYTICS_API matches the three routed endpoints and nothing else', () => {
+  const name = (path) => ANALYTICS_API.exec(path)?.[1] ?? null;
+  assert.deepEqual(['equity-curve', 'r-histogram', 'daily-r'].map((n) => name(`/api/v1/analytics/${n}`)), ['equity-curve', 'r-histogram', 'daily-r']);
+  assert.deepEqual(['performance', 'daily-r/x', 'heat-grid'].map((n) => name(`/api/v1/analytics/${n}`)), [null, null, null]);
+});
+
+test('the daily-R fixture: 60 weeks, 180 weekday closes, the last one busy; the same on every call', () => {
+  const daily = analyticsFixture('daily-r');
+  assert.deepEqual([daily.days.length, daily.closing_days, daily.as_of], [180, 180, '2026-11-20']);
+  assert.ok(daily.days.every((d, i) => [1, 3, 5].includes(new Date(`${d.date}T00:00:00Z`).getUTCDay())
+    && (i === 0 || d.date > daily.days[i - 1].date) && d.trades.length === d.n));
+  const last = daily.days.at(-1);
+  assert.deepEqual([last.date, last.n], ['2026-11-20', 3]);
+  assert.ok(last.trades.some((t) => t.strategy.length > 30));
+  assert.equal(daily.n, daily.days.reduce((sum, d) => sum + d.n, 0));
+  for (const d of daily.days) assert.ok(Math.abs(d.r - d.trades.reduce((sum, t) => sum + t.r, 0)) < 1e-6);
+  assert.deepEqual(analyticsFixture('daily-r'), daily);
+});
+
+test('the equity and histogram fixtures agree with the days', () => {
+  const daily = analyticsFixture('daily-r');
+  const equity = analyticsFixture('equity-curve');
+  assert.equal(equity.points.length, daily.days.length);
+  assert.ok(equity.points.every((p) => p.drawdown_r >= 0) && Math.max(...equity.points.map((p) => p.drawdown_r)) > 0);
+  const hist = analyticsFixture('r-histogram');
+  assert.deepEqual([hist.bins.length, hist.bins[0].lo, hist.bins[13].hi], [14, null, null]);
+  assert.equal(hist.bins.reduce((sum, b) => sum + b.n, 0), hist.n);
+  assert.equal(hist.n, daily.n);
+  assert.deepEqual([hist.mean_r, hist.median_r].map((r) => Math.floor(r / 0.5)), [0, 0]);
+  assert.ok([daily, equity, hist].every((b) => b.scope.ledger === 'main' && b.n >= 30));
+});
+
+test('every open-state wait outlasts the canvas reveal (V257-0)', () => {
+  const settle = Number(/const OPEN_SETTLE_MS = (\d+);/.exec(readFileSync(join(HERE, 'layout-audit.mjs'), 'utf8'))[1]);
+  const drawIn = readFileSync(join(HERE, '..', 'src', 'app', 'ui', 'motion', 'draw-in.ts'), 'utf8');
+  const reveal = Number(/DRAW_IN_CANVAS_MS = (\d+)/.exec(drawIn)[1]);
+  assert.ok(settle >= reveal + 100, `${settle} against a ${reveal} ms reveal`);
+});
+
+test('the audit page code reads the chart, the fixtures and the day from the probe', () => {
+  const src = readFileSync(join(HERE, 'layout-audit.mjs'), 'utf8');
+  for (const name of ['heatVerdict', 'dayVerdict', 'analyticsFixture', 'ANALYTICS_API', 'probe.layers', 'probe.charts', 'probe.day']) {
+    assert.ok(src.includes(name), name);
+  }
+  assert.doesNotMatch(src, /querySelector\('sb-trade-chart'\)/);
 });

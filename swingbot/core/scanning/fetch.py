@@ -9,7 +9,7 @@ if TYPE_CHECKING:
 
 from collections import OrderedDict
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, wait as _futures_wait
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from functools import partial
 
 from swingbot import config
@@ -20,7 +20,8 @@ from swingbot.core.infra.swallowed import swallowed
 # `fetch.get_current_price`, so it is used even though nothing here calls it.
 from swingbot.core.marketdata.data import get_current_price  # noqa: F401
 from swingbot.core.marketdata.data import (
-    get_current_price_batch, get_daily_data, get_daily_data_batch, price_batch_sources,
+    get_current_price_batch, get_daily_data, get_daily_data_batch, price_batch_quote_times,
+    price_batch_sources,
 )
 from swingbot.core.marketdata import data_refresh, data_store, spot_metals, universe
 from swingbot.core.marketdata import daily_delta, yf_safe
@@ -33,7 +34,7 @@ from swingbot.core.marketdata.shared.kinds import Asker
 from swingbot.core.marketdata.ticker_utils import candidate_symbols
 from swingbot.core.market import session
 
-from . import runstate
+from . import async_shadow, fetch_async, runstate
 
 
 log = logging.getLogger(__name__)
@@ -59,6 +60,35 @@ def fetch_stats() -> dict:
             "price_sources": dict(_fetch_stats["price_sources"])}
 
 
+#: v262: ages (s) of the last _fetch_live_prices call's timestamped quotes, for
+#: quotes.summary. A quote with no time has unknown age and is left out here
+#: (the freshness rules count it stale, V262-15).
+_last_quote_ages: list = []
+
+
+def live_quote_ages() -> list:
+    return list(_last_quote_ages)
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _iso(moment) -> str | None:
+    return moment.isoformat() if moment is not None else None
+
+
+def _take_quote_times(sources: dict) -> dict:
+    """Pops the worker's {ticker: iso | None} quote times (v262) and parses them."""
+    raw = sources.pop("__quote_at__", None) or {}
+    return {t: datetime.fromisoformat(v) if v else None for t, v in raw.items()}
+
+
+def _ages(times: dict, now: datetime) -> list:
+    """Seconds since each timestamped quote, clamped at 0; unknown times skipped."""
+    return [max(0.0, (now - ts).total_seconds()) for ts in times.values() if ts is not None]
+
+
 def _timed_daily_batch(tickers: list, period: str) -> tuple:
     """Worker body for a cold chunk: the batch plus its own wall time."""
     started = time.monotonic()
@@ -67,13 +97,30 @@ def _timed_daily_batch(tickers: list, period: str) -> tuple:
 
 
 def _cold_chunk(chunk: list, period: str, timeout: int) -> dict:
-    """One bounded cold batch; records its in-worker wall time when it ran."""
+    """One bounded cold batch; records its in-worker wall time when it ran.
+
+    v262: with MARKETDATA_ASYNC=on the batch takes the async path instead
+    (Alpaca on md_loop, yfinance for the rest in a spawned process). Every
+    cold batch of the scan passes here -- the crawl, the delta chunk's
+    failure fallback and both _fetch_frames sites -- so this is the one
+    routing point for them."""
+    if fetch_async.async_on():
+        return _async_cold_chunk(chunk, period)
     result, elapsed = _run_bounded(
         _timed_daily_batch, (chunk, period), timeout,
         label=f"Crawl: cold-fetch batch of {len(chunk)} ticker(s)") or ({}, None)
     if elapsed is not None:
         _fetch_stats["cold_fetch_s"].append(elapsed)
     return result or {}
+
+
+def _async_cold_chunk(chunk: list, period: str) -> dict:
+    """v262: one cold batch through fetch_async.daily_frames, timed in this
+    thread (there is no spawn to leave out of the figure)."""
+    started = time.monotonic()
+    frames = fetch_async.daily_frames(chunk, period)
+    _fetch_stats["cold_fetch_s"].append(round(time.monotonic() - started, 3))
+    return frames or {}
 
 
 def _price_batch_with_sources(tickers: list) -> tuple:
@@ -85,12 +132,16 @@ def _price_batch_with_sources(tickers: list) -> tuple:
     -- this process exits after the call.
     v260: the label is the layer Entry's (price_batch_sources, same thread as
     the pricing call); the router's record only when no label was recorded
-    (MARKETDATA_LAYER=off)."""
+    (MARKETDATA_LAYER=off).
+    v262: each priced ticker's quote time (ISO, None = unknown age) rides back
+    under sources["__quote_at__"]."""
     from swingbot.core.marketdata.providers import router
     from swingbot.core.marketdata.shared import counters
     prices = get_current_price_batch(tickers)
     labels = price_batch_sources()
     sources = {t: labels.get(t) or router.last_source(t) or "none" for t in prices}
+    times = price_batch_quote_times()
+    sources["__quote_at__"] = {t: _iso(times.get(t)) for t in prices}
     sources["__counts__"] = counters.snapshot_and_clear()
     return prices, sources
 
@@ -106,6 +157,45 @@ def _record_price_sources(chunk: list, sources: dict) -> None:
         key = sources.get(ticker, "none")
         bucket = key if key in _PRICE_SOURCE_KEYS else "none"
         counts[bucket] = counts.get(bucket, 0) + 1
+
+
+def _sync_live_chunk(chunk: list, timeout: int) -> tuple:
+    """One live-price chunk in the spawned worker (today's path)."""
+    result, sources = _run_bounded(
+        _price_batch_with_sources, (chunk,), timeout,
+        label=f"Crawl: live-price batch of {len(chunk)} ticker(s)") or ({}, {})
+    _merge_worker_counts(sources)
+    return result or {}, sources, _take_quote_times(sources)
+
+
+def _async_live_chunk(chunk: list, timeout: int) -> tuple:
+    """v262: the non-spot tickers on the async path (this thread, md_loop for
+    Alpaca); spot keeps the spawned worker, since a spot quote can reach
+    yfinance in-process."""
+    spot, plain = spot_metals.split_spot(chunk)
+    prices, sources, times = (dict(part) for part in fetch_async.live_prices(plain))
+    if spot:
+        more = _sync_live_chunk(spot, timeout)
+        for into, part in zip((prices, sources, times), more):
+            into.update(part)
+    return prices, sources, times
+
+
+def _live_chunk(chunk: list, timeout: int) -> tuple:
+    """(prices, {ticker: label}, {ticker: quote time}) for one chunk; the path
+    is chosen per chunk, so a mid-scan sync fallback applies at once."""
+    if fetch_async.async_on():
+        return _async_live_chunk(chunk, timeout)
+    return _sync_live_chunk(chunk, timeout)
+
+
+def _shadow_points(result: dict, labels: dict, times: dict) -> dict:
+    """v262 shadow: one chunk's served quotes as comparator points (price, label,
+    served time); {} unless MARKETDATA_ASYNC=shadow. Deleted by V262-26."""
+    if not fetch_async.shadow_on():
+        return {}
+    return {t: async_shadow.QuotePoint(float(p), labels.get(t), times.get(t), None)
+            for t, p in result.items()}
 
 
 class LRUFrames(OrderedDict):
@@ -452,11 +542,29 @@ def _bounded_delta_call(op: str, tickers, start: date | None, end: date | None,
     return frames or {}
 
 
+def _async_alpaca_basis(basis: str) -> bool:
+    """v262: the alpaca-all basis takes the async path; the yfinance basis
+    keeps the spawned worker (yfinance never runs in this process)."""
+    return basis == daily_delta.BASIS_ALPACA and fetch_async.async_on()
+
+
 def _delta_window_fetch(tickers, start: date, end: date, basis: str) -> dict:
+    if _async_alpaca_basis(basis):
+        return fetch_async.delta_window(list(tickers), start, end)
     return _bounded_delta_call("window", tickers, start, end, basis)
 
 
+def _async_delta_full(tickers) -> dict:
+    """The full fetch on the async path, timed like _bounded_delta_call's."""
+    started = time.monotonic()
+    frames = fetch_async.delta_full(list(tickers))
+    _fetch_stats["cold_fetch_s"].append(round(time.monotonic() - started, 3))
+    return frames
+
+
 def _delta_full_fetch(tickers, basis: str) -> dict:
+    if _async_alpaca_basis(basis):
+        return _async_delta_full(tickers)
     return _bounded_delta_call("full", tickers, None, None, basis)
 
 
@@ -719,25 +827,34 @@ def _fetch_live_prices(tickers: list, progress: "ScanProgress" = None) -> dict:
     Returns {ticker: price} for tickers whose chunk resolved. A ticker
     absent from the result falls back to today's daily close in _scan_one,
     exactly as a live-price fetch failure has always degraded.
+
+    v262: with MARKETDATA_ASYNC=on each chunk's non-spot tickers are priced on
+    the async path (fetch_async.live_prices); the quote ages of the
+    timestamped answers are kept for live_quote_ages().
+
+    v262: in MARKETDATA_ASYNC=shadow the served quotes are handed to
+    fetch_async.shadow_quotes after the last chunk (non-blocking).
     """
+    _last_quote_ages.clear()
     if not tickers:
         return {}
     chunk_size = int(getattr(config, "BATCH_FETCH_CHUNK_SIZE", 100))
     timeout = int(getattr(config, "LIVE_PRICE_TIMEOUT_SECONDS", 60))
     started = time.monotonic()
     prices: dict = {}
+    points: dict = {}
     for chunk in _chunked(tickers, chunk_size):
         if runstate.is_stop_requested():
             if progress is not None:
                 progress.stopped = True
             break
-        result, sources = _run_bounded(
-            _price_batch_with_sources, (chunk,), timeout,
-            label=f"Crawl: live-price batch of {len(chunk)} ticker(s)") or ({}, {})
-        _merge_worker_counts(sources)
+        result, sources, times = _live_chunk(chunk, timeout)
+        points.update(_shadow_points(result, sources, times))
         _record_price_sources(chunk, sources)
+        _last_quote_ages.extend(_ages(times, _utcnow()))
         if result:
             prices.update(result)
+    fetch_async.shadow_quotes(points)   # v262: no-op unless shadow
     log.info("Live-price fetch complete in %.1fs: %d/%d ticker(s) resolved",
               time.monotonic() - started, len(prices), len(tickers))
     return prices

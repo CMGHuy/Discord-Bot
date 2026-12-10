@@ -187,17 +187,18 @@ export const TradesStore = signalStore(
      *  sorting are not filters — they do not hide anything, so counting them
      *  would report a filtered list that is not filtered.
      *
-     *  `openedFrom`/`openedTo` are pulled out and counted as at most ONE
+     *  `openedFrom`/`openedTo` and `closedFrom`/`closedTo` are pulled out and each pair counted as at most ONE
      *  filter, not up to two: they are one control on screen (a single
      *  date-range picker, v85 D32), and reporting "2" for it would make
      *  Clear's count disagree with what is actually on screen. */
     activeFilterCount: computed(() => {
-      const { page, per_page, sort, openedFrom, openedTo, ...filters } = query();
-      const rangeActive = openedFrom != null || openedTo != null ? 1 : 0;
+      const { page, per_page, sort, openedFrom, openedTo, closedFrom, closedTo, ...filters } = query();
+      const ranges = [[openedFrom, openedTo], [closedFrom, closedTo]]
+        .filter((bounds) => bounds.some((bound) => bound != null)).length;
       return (
         Object.values(filters).filter(
           (value) => value !== undefined && value !== null && value !== '',
-        ).length + rangeActive
+        ).length + ranges
       );
     }),
     };
