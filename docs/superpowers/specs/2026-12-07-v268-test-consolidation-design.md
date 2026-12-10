@@ -544,6 +544,13 @@ This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40
 | V268-39 | edge | CONTRACT | 0 | 320 → 320 | 0 | 0 (no candidates) | - |
 | V268-39 | excursion | PARAM | 0 | 44 → 44 | 0 | 0 (no candidates) | - |
 | V268-39 | excursion | CONTRACT | 0 | 44 → 44 | 0 | 0 (no candidates) | - |
+| V268-39b | scout | DUP | 0 | 508 → 508 | 0 | 5 (dup: different scenario or input than the survivor) | 802e65678 |
+| V268-39b | scout | SUBSUMED | 0 | 508 → 508 | 0 | 1 (subsumed: different input or scenario) | 802e65678 |
+| V268-39b | edge | DUP | 0 | 320 → 320 | 0 | 1 (dup: different guard than the survivor) | 802e65678 |
+| V268-39b | edge | SUBSUMED | 0 | 320 → 320 | 0 | 2 (subsumed: different input or scenario) | 802e65678 |
+| V268-39b | excursion | DUP | 0 | 44 → 44 | 0 | 0 (no candidates) | - |
+| V268-39b | excursion | SUBSUMED | 0 | 44 → 44 | 0 | 0 (no candidates) | - |
+| V268-39b | scout, edge, excursion | fixtures | 0 | unchanged | 0 groups moved | 0 (no candidates) | - |
 
 V268-33 invariant-like keeps: none
 
@@ -628,3 +635,5 @@ V268-38 contract modules: none. V268-38 invariant-like keeps: none. History-stor
 V268-39 contract modules: none (no CONTRACT candidate in scout, edge or excursion). V268-39 invariant-like keeps: none.
 
 V268-39 notes: the scout and edge gates each failed first on LOST lines in survivors (`swingbot/core/market/session.py:190`, `swingbot/core/scanning/scan_run.py` arcs) from a stale coverage baseline; the baseline was re-collected on unedited tests and the gate then passed. The excursion collection was STALE (44 functions now, 39 in the plan) and was re-collected; it had no candidate. rs_gate (4) and risk_of_loss (2) long/short pairs kept: the modules branch on side.
+
+V268-39b mutate verdicts: 0 PASS, 0 FAIL, 0 UNPROVABLE (none run: all 9 candidates read as different input, scenario or guard than their survivor, so each is kept). V268-39b invariant-like keeps: none. No gate run (no test file edited, only [keep] lines); fixture_scan found no group in scout, edge or excursion.
