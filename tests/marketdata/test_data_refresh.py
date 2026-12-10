@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from swingbot.core.marketdata import data_refresh as refresh_mod, data_store
 from swingbot.core.marketdata.data_refresh import _adjustment_ratio, _merge_save, _record
@@ -85,16 +86,16 @@ def _price_frame(start: str, end: str, close: float, volume: float = 1000.0):
     )
 
 
-def test_adjustment_ratio_none_when_prices_agree_on_overlap():
-    existing = _price_frame("2024-01-01", "2024-01-10", close=100.0)
-    fresh = _price_frame("2024-01-08", "2024-01-15", close=100.0)
-    assert _adjustment_ratio(existing, fresh, "AAA", "daily") is None
-
-
-def test_adjustment_ratio_none_within_normal_eod_noise():
+@pytest.mark.parametrize("fresh_close", [
+    pytest.param(100.0, id="when_prices_agree_on_overlap"),
     # 0.3% apart -- well inside real-world EOD rounding, nowhere near a split.
+    pytest.param(100.3, id="within_normal_eod_noise"),
+])
+def test_adjustment_ratio_none_when_prices_agree(fresh_close):
+    """Merged (v268) from test_adjustment_ratio_none_when_prices_agree_on_overlap
+    and test_adjustment_ratio_none_within_normal_eod_noise."""
     existing = _price_frame("2024-01-01", "2024-01-10", close=100.0)
-    fresh = _price_frame("2024-01-08", "2024-01-15", close=100.3)
+    fresh = _price_frame("2024-01-08", "2024-01-15", close=fresh_close)
     assert _adjustment_ratio(existing, fresh, "AAA", "daily") is None
 
 

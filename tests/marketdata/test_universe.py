@@ -10,20 +10,17 @@ from tests.conftest import make_ohlcv
 from swingbot.core.marketdata.universe import liquidity_ok
 
 
-def test_spy_like_passes():
-    df = make_ohlcv(np.full(60, 450.0), volumes=np.full(60, 80_000_000.0))
-    assert liquidity_ok(df) is True
-
-
-def test_penny_stock_fails_price():
-    df = make_ohlcv(np.full(60, 2.0), volumes=np.full(60, 50_000_000.0))
-    assert liquidity_ok(df) is False
-
-
-def test_thin_name_fails_dollar_volume():
+@pytest.mark.parametrize(("price", "volume", "expected"), [
+    pytest.param(450.0, 80_000_000.0, True, id="spy_like_passes"),
+    pytest.param(2.0, 50_000_000.0, False, id="penny_stock_fails_price"),
     # $30 x 100k shares = $3M/day << $20M floor
-    df = make_ohlcv(np.full(60, 30.0), volumes=np.full(60, 100_000.0))
-    assert liquidity_ok(df) is False
+    pytest.param(30.0, 100_000.0, False, id="thin_name_fails_dollar_volume"),
+])
+def test_liquidity_ok_by_price_and_volume(price, volume, expected):
+    """Merged (v268) from test_spy_like_passes, test_penny_stock_fails_price and
+    test_thin_name_fails_dollar_volume."""
+    df = make_ohlcv(np.full(60, price), volumes=np.full(60, volume))
+    assert liquidity_ok(df) is expected
 
 
 def test_explicit_thresholds_override_config():
@@ -31,13 +28,23 @@ def test_explicit_thresholds_override_config():
     assert liquidity_ok(df, min_avg_dollar_vol=1_000_000, min_price=1.0) is True
 
 
-@pytest.mark.parametrize("symbol", ["SI=F", "XAGUSD", "XAUUSD", "GC=F", "EURUSD=X", "^GSPC"])
-def test_non_share_symbols_skip_the_dollar_volume_floor(symbol, monkeypatch):
+@pytest.mark.parametrize(("symbol", "exempt_flag"), [
     # Production 2026-09-28: SI=F read as $0.1M/day and was skipped every
     # scan. Yahoo reports futures volume in contracts (5,000 oz each) and FX
     # volume as 0, so Close x Volume says nothing about these markets.
     # v115: futures/FX/indices are exempt only while LIQUIDITY_EXEMPT_NON_EQUITY is on.
-    monkeypatch.setattr(config, "LIQUIDITY_EXEMPT_NON_EQUITY", True)
+    *[pytest.param(s, True, id=f"non_share_symbols_skip_the_dollar_volume_floor-{s}")
+      for s in ["SI=F", "XAGUSD", "XAUUSD", "GC=F", "EURUSD=X", "^GSPC"]],
+    # Partner decision 2026-09-30: spot metals carry their future's contract
+    # volume, so the floor would silently drop the v109 feature. Derived from
+    # spot_metals.SPOT_PAIRS, v109's single source of truth.
+    *[pytest.param(s, False, id=f"flag_off_keeps_every_v109_spot_metal_exempt-{s}")
+      for s in sorted(SPOT_PAIRS)],
+])
+def test_symbols_exempt_from_the_dollar_volume_floor(symbol, exempt_flag, monkeypatch):
+    """Merged (v268) from test_non_share_symbols_skip_the_dollar_volume_floor and
+    test_flag_off_keeps_every_v109_spot_metal_exempt."""
+    monkeypatch.setattr(config, "LIQUIDITY_EXEMPT_NON_EQUITY", exempt_flag)
     from swingbot.core.marketdata.universe import liquidity_reason
     df = make_ohlcv(np.full(60, 61.5), volumes=np.full(60, 1_400.0))
     assert liquidity_reason(df, symbol=symbol) is None
@@ -54,17 +61,6 @@ def test_flag_off_puts_futures_fx_and_indices_back_under_the_floor(symbol, monke
 
 def test_the_spot_metal_set_is_v109s_and_holds_gold_and_silver():
     assert {"XAUUSD", "XAGUSD"} <= set(SPOT_PAIRS)
-
-
-@pytest.mark.parametrize("symbol", sorted(SPOT_PAIRS))
-def test_flag_off_keeps_every_v109_spot_metal_exempt(symbol, monkeypatch):
-    # Partner decision 2026-09-30: spot metals carry their future's contract
-    # volume, so the floor would silently drop the v109 feature. Derived from
-    # spot_metals.SPOT_PAIRS, v109's single source of truth.
-    monkeypatch.setattr(config, "LIQUIDITY_EXEMPT_NON_EQUITY", False)
-    from swingbot.core.marketdata.universe import liquidity_reason
-    df = make_ohlcv(np.full(60, 61.5), volumes=np.full(60, 1_400.0))
-    assert liquidity_reason(df, symbol=symbol) is None
 
 
 def test_flag_off_spot_metals_pass_where_their_futures_do_not(monkeypatch):
@@ -90,20 +86,21 @@ def test_spot_metal_class_is_volume_exempt():
     assert "spot_metal" in _VOLUME_NOT_SHARES
 
 
-def test_spot_metals_still_need_history_and_price():
+@pytest.mark.parametrize(("price", "symbol"), [
+    pytest.param(4150.0, "XAUUSD", id="spot_metals_still_need_history_and_price"),
+    pytest.param(61.5, "SI=F", id="non_share_symbols_still_need_history_and_price"),
+])
+def test_exempt_symbols_still_need_history_and_price(price, symbol):
+    """Merged (v268) from test_spot_metals_still_need_history_and_price and
+    test_non_share_symbols_still_need_history_and_price."""
     from swingbot.core.marketdata.universe import liquidity_reason
-    assert liquidity_reason(make_ohlcv(np.full(10, 4150.0)), symbol="XAUUSD") is not None
+    assert liquidity_reason(make_ohlcv(np.full(10, price)), symbol=symbol) is not None
 
 
 def test_symbol_aware_floor_still_applies_to_shares():
     from swingbot.core.marketdata.universe import liquidity_reason
     df = make_ohlcv(np.full(60, 30.0), volumes=np.full(60, 100_000.0))
     assert "avg dollar vol" in liquidity_reason(df, symbol="THIN")
-
-
-def test_non_share_symbols_still_need_history_and_price():
-    from swingbot.core.marketdata.universe import liquidity_reason
-    assert liquidity_reason(make_ohlcv(np.full(10, 61.5)), symbol="SI=F") is not None
 
 
 def test_load_etfs_universe():

@@ -256,14 +256,15 @@ def test_latest_quotes_after_hours_old_print_is_a_miss():
     assert _at(mon_after, 3).price is None
 
 
-def test_latest_quotes_premarket_fresh_print_is_kept():
-    mon_premarket = datetime(2026, 11, 9, 13, 46, tzinfo=timezone.utc)
-    assert _at(mon_premarket, 0.01).price == 190.0
-
-
-def test_latest_quotes_overnight_old_print_is_kept():
-    mon_night = datetime(2026, 11, 9, 7, 0, tzinfo=timezone.utc)         # 02:00 ET, no tape
-    assert _at(mon_night, 10).price == 190.0
+@pytest.mark.parametrize(("now", "trade_age_h"), [
+    pytest.param(datetime(2026, 11, 9, 13, 46, tzinfo=timezone.utc), 0.01, id="premarket_fresh_print_is_kept"),
+    # 02:00 ET, no tape
+    pytest.param(datetime(2026, 11, 9, 7, 0, tzinfo=timezone.utc), 10, id="overnight_old_print_is_kept"),
+])
+def test_latest_quotes_print_is_kept(now, trade_age_h):
+    """Merged (v268) from test_latest_quotes_premarket_fresh_print_is_kept and
+    test_latest_quotes_overnight_old_print_is_kept."""
+    assert _at(now, trade_age_h).price == 190.0
 
 
 def test_daily_bars_between_sends_the_range_on_sip_all():
@@ -354,14 +355,15 @@ def test_latest_quote_answers_old_print_keeps_its_quote():
     assert old == frozenset({"AAPL"})
 
 
-def test_latest_quote_answers_old_print_without_a_two_sided_quote_is_still_named():
-    snaps = {"AAPL": _qsnap(190.0, _PRE - pd.Timedelta(hours=12))}
-    assert _pre_prov(snaps).latest_quote_answers(["AAPL"], 300) == ({}, frozenset({"AAPL"}))
-
-
-def test_latest_quote_answers_rekeys_class_shares_in_both_elements():
-    snaps = {"BRK.B": _qsnap(410.0, _PRE - pd.Timedelta(hours=12))}
-    assert _pre_prov(snaps).latest_quote_answers(["BRK-B"], 300) == ({}, frozenset({"BRK-B"}))
+@pytest.mark.parametrize(("snap_symbol", "price", "asked"), [
+    pytest.param("AAPL", 190.0, "AAPL", id="old_print_without_a_two_sided_quote_is_still_named"),
+    pytest.param("BRK.B", 410.0, "BRK-B", id="rekeys_class_shares_in_both_elements"),
+])
+def test_latest_quote_answers_names_an_old_print_without_a_quote(snap_symbol, price, asked):
+    """Merged (v268) from test_latest_quote_answers_old_print_without_a_two_sided_quote_is_still_named
+    and test_latest_quote_answers_rekeys_class_shares_in_both_elements."""
+    snaps = {snap_symbol: _qsnap(price, _PRE - pd.Timedelta(hours=12))}
+    assert _pre_prov(snaps).latest_quote_answers([asked], 300) == ({}, frozenset({asked}))
 
 
 def test_old_trade_in_the_regular_session_is_never_an_old_print():
