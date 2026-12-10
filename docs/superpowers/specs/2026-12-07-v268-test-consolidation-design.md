@@ -470,6 +470,16 @@ This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40
 | V268-29 | admin-perf | PARAM | 1 | 271 → 269 | 2 groups / 2 functions | 0 | b6588bba8 |
 | V268-29 | admin-snapshots | PARAM | 1 | 266 → 260 | 3 groups / 6 functions | 0 | c65ccd0bd |
 | V268-30 | admin | CONTRACT | 2 | 920 → 890 | 1 contract / 30 functions | 15 (contract: name coincidence or per-implementation setup) | c9b354587..571c2972c |
+| V268-31 | admin | DUP | 1 | 890 → 882 | 8 | 0 | 81260b176 |
+| V268-31 | admin | SUBSUMED | 0 | 882 → 882 | 0 | 11 (subsumed: different request or weaker survivor) | 530dc4670 |
+| V268-31 | admin-core | DUP | 1 | 788 → 787 | 1 | 4 (different property or input; mutate unprovable) | 530dc4670 |
+| V268-31 | admin-core | SUBSUMED | 1 | 787 → 785 | 2 | 8 (different request or scenario) | 530dc4670 |
+| V268-31 | admin-perf | DUP | 1 | 280 → 279 | 1 | 1 (different input) | 78af8f6b9 |
+| V268-31 | admin-perf | SUBSUMED | 0 | 279 → 279 | 0 | 5 (different request or scenario) | 78af8f6b9 |
+| V268-31 | admin-snapshots | DUP | 0 | 260 → 260 | 0 | 1 (mutate: unprovable) | 78af8f6b9 |
+| V268-31 | admin-snapshots | SUBSUMED | 0 | 260 → 260 | 0 | 3 (different request or scenario) | 78af8f6b9 |
+
+V268-31 mutate verdicts: 12 PASS, 0 FAIL, 2 UNPROVABLE
 
 `tests/_contracts/v1_auth_door_contract.py` — 30 implementations, registry none, `ROUTES` in `tests/admin/test_api_v1_session.py`
 
