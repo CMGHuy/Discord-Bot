@@ -126,24 +126,22 @@ def test_tp1_partial_embed_omits_pct_when_entry_is_unusable(monkeypatch):
     assert banked == "50% @ 110.00 (+2.00R)"
 
 
-def test_partial_position_line_marks_no_tp2_runner_as_trailing():
-    from swingbot.core.scanning.embeds import partial_position_line
-    p = _plan(status="PARTIAL", entry_price=100.0, stop_loss=95.0, tp1=102.0, tp2=None,
-              legs_realized=[{"fraction": 0.5, "exit_price": 102.0,
-                              "r": 1.4, "reason": "tp1"}],
-              working_stop=101.33)
+@pytest.mark.parametrize(("tp2", "working_stop", "expected"), [
     # v73: TP1 was banked, so a runner with no TP2 has only its trail.
-    assert partial_position_line(p) == "entry 102.00 → trailing stop 101.33"
-
-
-def test_partial_position_line_falls_back_to_runner_floor_when_no_working_stop():
+    pytest.param(None, 101.33, "entry 102.00 → trailing stop 101.33", id="marks_no_tp2_runner_as_trailing"),
+    # runner_floor(100, 102) = 100 + 2/3 * (102 - 100) = 101.33
+    pytest.param(105.0, None, "entry 102.00 → target 105.00 / stop 101.33",
+                 id="falls_back_to_runner_floor_when_no_working_stop"),
+])
+def test_partial_position_line(tp2, working_stop, expected):
+    """Merged (v268) from test_partial_position_line_marks_no_tp2_runner_as_trailing and
+    test_partial_position_line_falls_back_to_runner_floor_when_no_working_stop."""
     from swingbot.core.scanning.embeds import partial_position_line
-    p = _plan(status="PARTIAL", entry_price=100.0, stop_loss=95.0, tp1=102.0, tp2=105.0,
+    p = _plan(status="PARTIAL", entry_price=100.0, stop_loss=95.0, tp1=102.0, tp2=tp2,
               legs_realized=[{"fraction": 0.5, "exit_price": 102.0,
                               "r": 1.4, "reason": "tp1"}],
-              working_stop=None)
-    # runner_floor(100, 102) = 100 + 2/3 * (102 - 100) = 101.33
-    assert partial_position_line(p) == "entry 102.00 → target 105.00 / stop 101.33"
+              working_stop=working_stop)
+    assert partial_position_line(p) == expected
 
 
 def test_close_reasons_have_distinct_copy():

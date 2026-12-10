@@ -134,16 +134,17 @@ def _scan_with(ticker, direction, rs, sector_rs=None, horizon="4w"):
     return items
 
 
-def test_gate_switched_off_blocks_nothing(monkeypatch):
-    """RS_GATE=false is a full bypass, not a softer gate.
-
-    This used to be named test_gate_off_by_default. RS_GATE now ships
-    `default="true"` (v34 Task 8's VALIDATION PASS), so the name would have
-    asserted a default that is no longer the shipped one -- while the test
-    itself pins the flag explicitly and never read the default at all.
-    """
-    monkeypatch.setattr(config, "RS_GATE", False)
-    assert len(_scan_with(ticker="AAPL", direction="bullish", rs=10.0)) == 1
+@pytest.mark.parametrize(("rs_gate", "ticker"), [
+    pytest.param(False, "AAPL", id="switched_off_blocks_nothing"),
+    pytest.param(True, "GC=F", id="on_never_blocks_an_exempt_symbol"),
+])
+def test_gate_blocks_nothing(monkeypatch, rs_gate, ticker):
+    """Merged (v268) from test_gate_switched_off_blocks_nothing (RS_GATE=false is a
+    full bypass, not a softer gate; formerly named test_gate_off_by_default, renamed
+    when RS_GATE shipped default="true" after v34 Task 8's VALIDATION PASS) and
+    test_gate_on_never_blocks_an_exempt_symbol."""
+    monkeypatch.setattr(config, "RS_GATE", rs_gate)
+    assert len(_scan_with(ticker=ticker, direction="bullish", rs=10.0)) == 1
 
 
 def test_gate_on_blocks_a_bullish_laggard(monkeypatch):
@@ -158,11 +159,6 @@ def test_gate_on_blocks_a_bullish_laggard(monkeypatch):
     monkeypatch.setattr(config, "RS_GATE", True)
     monkeypatch.setattr(config, "RS_LEADER_PERCENTILE", 60.0)
     assert _scan_with(ticker="AAPL", direction="bullish", rs=10.0) == []
-
-
-def test_gate_on_never_blocks_an_exempt_symbol(monkeypatch):
-    monkeypatch.setattr(config, "RS_GATE", True)
-    assert len(_scan_with(ticker="GC=F", direction="bullish", rs=10.0)) == 1
 
 
 def test_gate_uses_combined_rs_not_bare_ticker_rs(monkeypatch):

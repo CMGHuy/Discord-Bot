@@ -27,28 +27,28 @@ def frame(first, last, n=80, end=END):
     return pd.DataFrame({"Close": close}, index=idx)
 
 
-def test_broad_spy_bearish_laggard_selected():
-    stock, spy = frame(100, 70), frame(100, 99)        # rel = -0.29 -> bottom of panel
+@pytest.mark.parametrize(("stock_end", "expected"), [
+    pytest.param(70, ("broad", None), id="spy_bearish_laggard_selected"),   # rel = -0.29 -> bottom of panel
+    pytest.param(120, (None, "not_laggard"), id="non_laggard_rejected"),
+])
+def test_broad(stock_end, expected):
+    """Merged (v268) from test_broad_spy_bearish_laggard_selected and
+    test_broad_non_laggard_rejected."""
+    stock, spy = frame(100, stock_end), frame(100, 99)
     assert select_mode(stock, spy, None, spy_regime=BEAR,
-                       reference_rels=PANEL, now=AFTER_CLOSE) == ("broad", None)
+                       reference_rels=PANEL, now=AFTER_CLOSE) == expected
 
 
-def test_broad_non_laggard_rejected():
-    stock, spy = frame(100, 120), frame(100, 99)
-    assert select_mode(stock, spy, None, spy_regime=BEAR,
-                       reference_rels=PANEL, now=AFTER_CLOSE) == (None, "not_laggard")
-
-
-def test_isolated_stock_below_sector_selected():
-    stock, spy, sector = frame(100, 90), frame(100, 101), frame(100, 105)
+@pytest.mark.parametrize(("stock_end", "expected"), [
+    pytest.param(90, ("isolated", None), id="below_sector_selected"),
+    pytest.param(110, (None, "not_laggard"), id="above_sector_rejected"),
+])
+def test_isolated_stock(stock_end, expected):
+    """Merged (v268) from test_isolated_stock_below_sector_selected and
+    test_isolated_stock_above_sector_rejected."""
+    stock, spy, sector = frame(100, stock_end), frame(100, 101), frame(100, 105)
     assert select_mode(stock, spy, sector, spy_regime=NEUTRAL,
-                       reference_rels=PANEL, now=AFTER_CLOSE) == ("isolated", None)
-
-
-def test_isolated_stock_above_sector_rejected():
-    stock, spy, sector = frame(100, 110), frame(100, 101), frame(100, 105)
-    assert select_mode(stock, spy, sector, spy_regime=NEUTRAL,
-                       reference_rels=PANEL, now=AFTER_CLOSE) == (None, "not_laggard")
+                       reference_rels=PANEL, now=AFTER_CLOSE) == expected
 
 
 def test_missing_sector_rejected_when_isolated_needed():
