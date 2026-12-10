@@ -30,20 +30,11 @@ GATES = {"min_reward_pct": 1.0, "min_stop_distance_pct": 0.5,
          "min_confluence": 1, "cooldown_bars": 5}
 
 
-def _structured_df():
-    """Trend up, then a 60-bar box (the test_backtest_scenarios.py fixture
-    family): 16 hits on 4w, all of them closed (measured 2026-10-10)."""
-    rng = np.random.RandomState(7)
-    trend = list(100 * np.cumprod(1 + rng.normal(0.002, 0.01, 120)))
-    box = [trend[-1] * (1 + 0.05 * np.sin(i / 4)) for i in range(60)]
-    return make_ohlcv(trend + box)
-
-
 # --- the worker ---------------------------------------------------------------
 
 @pytest.mark.slow
-def test_replay_ticker_rows_one_row_per_closed_exit():
-    df = _structured_df()
+def test_replay_ticker_rows_one_row_per_closed_exit(make_trend_box_df):
+    df = make_trend_box_df()
     spy = make_ohlcv([300.0 + 0.1 * k for k in range(500)], start="2023-01-02")
     task = ("AAPL", df, ["4w"], None, None, GATES, True, None, None, None)
 

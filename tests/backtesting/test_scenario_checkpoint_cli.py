@@ -7,7 +7,6 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-import numpy as np
 import pytest
 
 from swingbot import config
@@ -173,21 +172,13 @@ GATES = {"min_reward_pct": 1.0, "min_stop_distance_pct": 0.5,
          "min_confluence": 1, "cooldown_bars": 5}
 
 
-def _structured_df():
-    """Trend up, then a 60-bar box (test_scenario_trade_rows_cli.py's fixture)."""
-    rng = np.random.RandomState(7)
-    trend = list(100 * np.cumprod(1 + rng.normal(0.002, 0.01, 120)))
-    box = [trend[-1] * (1 + 0.05 * np.sin(i / 4)) for i in range(60)]
-    return make_ohlcv(trend + box)
-
-
 @pytest.mark.slow
-def test_the_rebuilt_table_equals_the_real_replays_own_stats(tmp_path, monkeypatch):
+def test_the_rebuilt_table_equals_the_real_replays_own_stats(tmp_path, monkeypatch, make_trend_box_df):
     monkeypatch.setattr(config, "UNIFIED_CONFIDENCE", False)
     spy = make_ohlcv([300.0 + 0.1 * k for k in range(500)], start="2023-01-02")
     target = tmp_path / "rows.jsonl"
 
-    stats = bs.run_scenario_backtest({"AAPL": _structured_df()}, None, None, gates=GATES,
+    stats = bs.run_scenario_backtest({"AAPL": make_trend_box_df()}, None, None, gates=GATES,
                                      horizons=["4w"], workers=1, spy_df=spy, collect_rows=True,
                                      on_ticker_result=rr._checkpoint_writer(target))
 

@@ -8,7 +8,6 @@ The replay's own results never change.
 """
 from __future__ import annotations
 
-import numpy as np
 import pytest
 
 from swingbot.core.backtesting import backtest_scenarios as bs
@@ -20,15 +19,6 @@ from tests.helpers import make_ohlcv
 GATES = {"min_reward_pct": 1.0, "min_stop_distance_pct": 0.5,
          "max_stop_distance_pct": 15.0, "min_risk_reward": 0.0,
          "min_confluence": 1, "cooldown_bars": 5}
-
-
-def _structured_df():
-    """Trend up, then a 60-bar box: the fixture tests/backtesting/test_backtest_scenarios.py
-    uses (local copy, same reason as there: fixtures stay uncoupled)."""
-    rng = np.random.RandomState(7)
-    trend = list(100 * np.cumprod(1 + rng.normal(0.002, 0.01, 120)))
-    box = [trend[-1] * (1 + 0.05 * np.sin(i / 4)) for i in range(60)]
-    return make_ohlcv(trend + box)
 
 
 def _plan(stop_loss: float, *, direction: str = "bullish") -> TradePlanV2:
@@ -96,8 +86,8 @@ def test_a_never_triggered_plan_is_no_fill_with_no_r_in_either_arm():
 # -- T2: no_qualifying_target through the real replay ------------------------------------------------
 
 @pytest.mark.slow
-def test_replay_records_no_target_scenarios_and_still_returns_nothing(monkeypatch):
-    df = _structured_df()
+def test_replay_records_no_target_scenarios_and_still_returns_nothing(monkeypatch, make_trend_box_df):
+    df = make_trend_box_df()
     monkeypatch.setattr(bs, "build_confluence_plan", lambda *a, **k: None)
     blocked: list = []
     assert bs.replay_scenarios("AAPL", df, "4w", gates=GATES, blocked=blocked) == []
@@ -107,8 +97,8 @@ def test_replay_records_no_target_scenarios_and_still_returns_nothing(monkeypatc
 
 
 @pytest.mark.slow
-def test_no_target_rows_are_blocked_no_plan_rows(monkeypatch):
-    df = _structured_df()
+def test_no_target_rows_are_blocked_no_plan_rows(monkeypatch, make_trend_box_df):
+    df = make_trend_box_df()
     monkeypatch.setattr(bs, "build_confluence_plan", lambda *a, **k: None)
     out, rows = bs._replay_ticker_gate_rows(("AAPL", df, ["4w"], None, None, GATES, True, None, None, None, None, True))
     assert out == {"4w": []}
@@ -121,8 +111,8 @@ def test_no_target_rows_are_blocked_no_plan_rows(monkeypatch):
 
 
 @pytest.mark.slow
-def test_recording_leaves_the_replay_stats_identical_and_writes_no_rs_row():
-    df = _structured_df()
+def test_recording_leaves_the_replay_stats_identical_and_writes_no_rs_row(make_trend_box_df):
+    df = make_trend_box_df()
     kwargs = dict(gates=GATES, scale_out=True, horizons=["4w"], workers=1)
     plain = bs.run_scenario_backtest({"AAPL": df}, None, None, **kwargs)
     recorded = bs.run_scenario_backtest({"AAPL": df}, None, None, record_blocked=True, **kwargs)
@@ -137,9 +127,9 @@ def test_recording_leaves_the_replay_stats_identical_and_writes_no_rs_row():
 
 
 @pytest.mark.slow
-def test_a_failing_recorder_leaves_the_replay_stats_identical(monkeypatch):
+def test_a_failing_recorder_leaves_the_replay_stats_identical(monkeypatch, make_trend_box_df):
     """Measurement only: a row builder that raises costs the rows, never the replay's results."""
-    df = _structured_df()
+    df = make_trend_box_df()
     kwargs = dict(gates=GATES, scale_out=True, horizons=["4w"], workers=1)
     plain = bs.run_scenario_backtest({"AAPL": df}, None, None, **kwargs)
 
@@ -153,8 +143,8 @@ def test_a_failing_recorder_leaves_the_replay_stats_identical(monkeypatch):
 
 
 @pytest.mark.slow
-def test_rows_respect_the_signal_window():
-    df = _structured_df()
+def test_rows_respect_the_signal_window(make_trend_box_df):
+    df = make_trend_box_df()
     start, end = str(df.index[100].date()), str(df.index[150].date())
     _, rows = bs._replay_ticker_gate_rows(("AAPL", df, ["4w"], start, end, GATES, True, None, None, None, None, True))
     assert rows and all(start <= row["signal_date"] <= end for row in rows)
