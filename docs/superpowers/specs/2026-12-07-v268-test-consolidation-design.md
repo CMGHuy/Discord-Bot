@@ -514,6 +514,15 @@ This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40
 | V268-38 | storage | CONTRACT | 0 | 939 → 939 | 0 contracts | 10 ids over 3 candidates (contract: per-table schema pins differ beyond the shared promise; per-revision migration test) | a9fce787f |
 | V268-38 | history-store | PARAM | 1 | 421 → 420 | 1 group / 1 function | 0 | eaf2fc663 |
 | V268-38 | history-store | CONTRACT | 0 | 420 → 420 | - | no candidates | - |
+| V268-38b | storage | DUP | 0 | 939 → 939 | 0 | 4 ids over 3 candidates (different constraint, store set or case) | 3f8411947 |
+| V268-38b | storage | SUBSUMED | 1 | 939 → 935 | 4 | 7 ids (different store, input or function; no-outcome survivor) | 3f8411947 |
+| V268-38b | history-store | DUP/SUBSUMED | 0 | 420 → 420 | 0 | 1 id (no-exception pass path against a different outcome) | 3f8411947 |
+| V268-38b | storage | fixtures | 1 | unchanged | 2 groups moved | 0 | cf4fc84ce |
+| V268-38b | history-store | fixtures | 0 | unchanged | 0 | 0 (no candidates) | - |
+
+V268-38b mutate verdicts: 4 PASS, 0 FAIL, 0 UNPROVABLE (the 10 kept pairs were refused on the pair-reading rules, no mutate run)
+
+V268-38b moved: tlog (5 files in tests/tracking) -> tests/tracking/conftest.py; _tables helper (4 files in tests/db) -> table_names factory fixture in tests/db/conftest.py
 
 V268-27 mutate verdicts: 1 PASS, 0 FAIL, 0 UNPROVABLE
 
