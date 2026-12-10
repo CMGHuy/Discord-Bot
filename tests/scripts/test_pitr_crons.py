@@ -2,7 +2,6 @@
 pinned is what an edit would silently break."""
 import os
 import pathlib
-import shutil
 import subprocess
 
 import pytest
@@ -87,23 +86,6 @@ def _lock_of(line):
     return next(t for t in line.split() if t.endswith(".lock"))
 
 
-def _working_bash(*paths):
-    """A bash that resolves these host paths, or None. On Windows `bash` can be
-    WSL's, which cannot see `C:/...`; Git for Windows' bash is tried next."""
-    git = shutil.which("git")
-    candidates = [shutil.which("bash")]
-    if git:
-        candidates.append(str(pathlib.Path(git).resolve().parents[1] / "usr" / "bin" / "bash.exe"))
-    test = " && ".join(f'test -e "{p.as_posix()}"' for p in paths)
-    for bash in filter(None, candidates):
-        try:
-            if subprocess.run([bash, "-c", test], capture_output=True, timeout=20).returncode == 0:
-                return bash
-        except OSError:
-            continue
-    return None
-
-
 def test_wrapped_scripts_never_exit_with_the_flock_skip_code():
     """The cron wrapper treats exit 199 as 'lock held, skipped'; a script that
     could exit 199 would have a real failure logged as a skip."""
@@ -120,8 +102,8 @@ def _assert_flock_lines(cron):
     assert _lock_of(next(l for l in cron if "pitr_backup" in l)) != _lock_of(restic[0])
 
 
-def test_installer_really_is_idempotent_and_replaces_old_lines(tmp_path):
-    bash = _working_bash(OPS / "install_pitr_crons.sh", tmp_path)
+def test_installer_really_is_idempotent_and_replaces_old_lines(tmp_path, working_bash):
+    bash = working_bash(OPS / "install_pitr_crons.sh", tmp_path)
     if bash is None:
         pytest.skip("no bash that can see host paths")
     store = tmp_path / "cron.txt"

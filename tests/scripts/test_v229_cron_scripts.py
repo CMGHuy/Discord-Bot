@@ -4,7 +4,6 @@ crontab and docker are exported bash functions: a stub file is not
 executable on Windows (the precedent is tests/scripts/test_pitr_crons.py)."""
 import os
 import pathlib
-import shutil
 import subprocess
 
 import pytest
@@ -22,26 +21,9 @@ def _text(name):
     return (OPS / name).read_text(encoding="utf-8")
 
 
-def _working_bash(*paths):
-    """A bash that resolves these host paths, or None. On Windows `bash` can be
-    WSL's, which cannot see `C:/...`; Git for Windows' bash is tried next."""
-    git = shutil.which("git")
-    candidates = [shutil.which("bash")]
-    if git:
-        candidates.append(str(pathlib.Path(git).resolve().parents[1] / "usr" / "bin" / "bash.exe"))
-    test = " && ".join(f'test -e "{p.as_posix()}"' for p in paths)
-    for bash in filter(None, candidates):
-        try:
-            if subprocess.run([bash, "-c", test], capture_output=True, timeout=20).returncode == 0:
-                return bash
-        except OSError:
-            continue
-    return None
-
-
 @pytest.fixture
-def bash(tmp_path):
-    found = _working_bash(OPS / RUNNER, tmp_path)
+def bash(tmp_path, working_bash):
+    found = working_bash(OPS / RUNNER, tmp_path)
     if found is None:
         pytest.skip("no bash that can see host paths")
     return found

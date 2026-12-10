@@ -25,24 +25,9 @@ def test_the_guard_runs_before_the_phase_one_fetch_and_reset():
         assert pinned not in block
 
 
-def _working_bash(*paths):
-    git = shutil.which("git")
-    candidates = [shutil.which("bash")]
-    if git:
-        candidates.append(str(pathlib.Path(git).resolve().parents[1] / "usr" / "bin" / "bash.exe"))
-    test = " && ".join(f'test -e "{p.as_posix()}"' for p in paths)
-    for bash in filter(None, candidates):
-        try:
-            if subprocess.run([bash, "-c", test], capture_output=True, timeout=20).returncode == 0:
-                return bash
-        except OSError:
-            continue
-    return None
-
-
 @pytest.fixture
-def app(tmp_path):
-    bash = _working_bash(DEPLOY, tmp_path)
+def app(tmp_path, working_bash):
+    bash = working_bash(DEPLOY, tmp_path)
     if bash is None:
         pytest.skip("no bash that can see both the repo and the tmp dir")
     (tmp_path / "deploy").mkdir()
