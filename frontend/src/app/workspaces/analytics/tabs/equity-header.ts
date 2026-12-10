@@ -1,6 +1,6 @@
 import { EquityCurvePoint, LedgerScope } from '../../../api/models';
 import { WEAK_LEDGER_NOTE, isSmallN, ledgerLabel, nCaption, signedR } from '../../../ui/chart/aggregate-caption';
-import { ABSENT, amount, fixed } from '../../../ui/format';
+import { ABSENT, amount, fixed, num } from '../../../ui/format';
 
 /**
  * v255 §2.1 -- the line above the equity and drawdown panes. R comes from the
@@ -56,7 +56,7 @@ export function equityHeader(
   points: readonly EquityCurvePoint[], streak: number | null, ledger: LedgerScope, n: number, currency: string,
 ): EquityHeader {
   const figures = maxDrawdownFigures(points);
-  const head = `Equity curve, N=${n.toLocaleString('en-US')}`;
+  const head = `Equity curve, N=${num(n, 0)}`;
   return {
     text: [
       drawdownText(figures, currency), `longest losing streak ${streak ?? ABSENT}`, nCaption(n), ledgerLabel(ledger),

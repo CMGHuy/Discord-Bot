@@ -3,6 +3,7 @@ import {
   R_BASIS_LABEL, WEAK_LEDGER_NOTE, isSmallN, ledgerLabel, nCaption, signedR,
 } from '../../../ui/chart/aggregate-caption';
 import { HistogramBin, HistogramMarker } from '../../../ui/histogram';
+import { num } from '../../../ui/format';
 
 /** v255 §2.2 -- the server's R histogram, worded and placed for `sb-histogram`. */
 export interface RDistribution {
@@ -62,6 +63,6 @@ export function rDistribution(h: AnalyticsRHistogram | null, ledger: LedgerScope
     ].join(' · '),
     exTop: h.mean_r_ex_top === null ? null : `${signedR(h.mean_r_ex_top)} without the top trade`,
     smallN,
-    summary: `R distribution, N=${h.n.toLocaleString('en-US')}, ${mean}, ${median}`,
+    summary: `R distribution, N=${num(h.n, 0)}, ${mean}, ${median}`,
   };
 }
