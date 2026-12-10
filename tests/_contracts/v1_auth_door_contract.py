@@ -40,7 +40,10 @@ class V1AuthDoorContract:
     tests/admin/test_api_v1_system_events.py::test_requires_auth,
     tests/admin/test_api_v1_analytics_override_fidelity.py::test_requires_auth,
     tests/admin/test_api_v1_analytics_partials.py::test_requires_auth,
-    tests/admin/test_api_v1_analytics_variance_band.py::test_requires_auth.
+    tests/admin/test_api_v1_analytics_variance_band.py::test_requires_auth,
+    tests/admin/test_api_v1_trade_detail.py::test_requires_auth,
+    tests/admin/test_api_v1_trade_note.py::test_requires_auth,
+    tests/admin/test_api_v1_users.py::test_without_a_principal_every_route_is_401.
     """
 
     def test_requires_login(self, client, route):

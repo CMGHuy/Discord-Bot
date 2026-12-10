@@ -52,6 +52,10 @@ ROUTES = (
     ("GET", "/api/v1/system/settings"),
     ("GET", "/api/v1/trades"),
     ("GET", "/api/v1/trades/export.csv"),
+    ("GET", "/api/v1/trades/dddddddddddddddd"),
+    ("PUT", "/api/v1/trades/dddddddddddddddd/note"),
+    ("GET", "/api/v1/users"),
+    ("POST", "/api/v1/users"),
     ("GET", "/api/v1/versions"),
     ("GET", "/api/v1/watchlist/tickers"),
 )
