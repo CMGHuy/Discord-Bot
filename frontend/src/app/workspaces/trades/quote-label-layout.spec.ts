@@ -28,7 +28,8 @@ describe('position card: quote freshness label (v262)', () => {
   });
 
   it('never shows a label without the alert price row', () => {
-    const { alertPrice: _unused, ...noPrice } = base;
+    const noPrice: Partial<PositionFigures> = { ...base };
+    delete noPrice.alertPrice;
     expect(alertRow({ ...noPrice, alertPriceLabel: LABEL } as PositionFigures)).toBeUndefined();
   });
 

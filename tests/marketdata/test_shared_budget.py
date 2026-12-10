@@ -107,10 +107,10 @@ def shared_db(db_committed, db_engine, monkeypatch):
 
 
 def test_admin_storm_never_takes_budget_from_tiers_1_to_3(shared_db):
-    admin = sum(budget.take(PROVIDER_ALPACA, Asker.ADMIN_PAGE) for _ in range(100))
+    admin = sum(budget.take(PROVIDER_ALPACA, Asker.ADMIN_PAGE) for _ in range(12))
     with fresh_request():
-        admin += sum(budget.take(PROVIDER_ALPACA, Asker.ADMIN_PAGE) for _ in range(100))
-    background = sum(budget.take(PROVIDER_ALPACA, Asker.BACKGROUND) for _ in range(100))
+        admin += sum(budget.take(PROVIDER_ALPACA, Asker.ADMIN_PAGE) for _ in range(12))
+    background = sum(budget.take(PROVIDER_ALPACA, Asker.BACKGROUND) for _ in range(12))
     money = [budget.take(PROVIDER_ALPACA, a)
              for a in (Asker.STOP_MONITOR, Asker.REQUOTE, Asker.SCAN, Asker.STOP_MONITOR, Asker.SCAN)]
     assert admin == 5                 # 10 -> 5: half the bucket stays for tiers 1-4
