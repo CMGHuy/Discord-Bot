@@ -206,10 +206,18 @@ def test_the_cold_sample_runs_once_per_session_from_15_00_et(cold, client, log_r
     late = datetime(2026, 12, 3, 20, 5, tzinfo=UTC)                                                 # 15:05 ET
     fetch_async.shadow_crawl(TICKERS, {}, SYNC_AT, now=late)
     fetch_async.shadow_crawl(TICKERS, {}, SYNC_AT, now=late + timedelta(minutes=5))
-    assert cold == [(fetch._timed_daily_batch, (["A", "B"], config.DEFAULT_HISTORY_PERIOD))]
+    assert cold == [(fetch_async._shadow_cold_batch, (["A", "B"], config.DEFAULT_HISTORY_PERIOD, "SCAN_SHADOW"))]
     assert _drain()["frame_pairs_fetched"] == 2
     row = next(r for r in log_rows() if r["kind"] == "cold_sample")
     assert (row["tickers"], row["pairs"], row["diffs"]) == (2, 2, 0)
+
+
+def test_the_cold_samples_sync_side_spends_the_shadow_tier(monkeypatch):
+    seen = []
+    monkeypatch.setattr(fetch, "_timed_daily_batch",
+                        lambda tickers, period: seen.append(router.current_asker()) or ({}, 0.1))
+    assert fetch_async._shadow_cold_batch(["A"], "1y", "SCAN_SHADOW") == ({}, 0.1)
+    assert seen == [Asker.SCAN_SHADOW] and router.current_asker() is not Asker.SCAN_SHADOW
 
 
 @pytest.mark.parametrize("value,handed", [("shadow", True), ("off", False)])

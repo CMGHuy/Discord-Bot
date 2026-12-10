@@ -385,13 +385,22 @@ def _spawn_cold(fn, *args) -> None:
     threading.Thread(target=fn, args=args, name="async-shadow-cold", daemon=True).start()
 
 
+def _shadow_cold_batch(tickers: list, period: str, asker_name: str) -> tuple:
+    """Worker body for the cold sample's sync side: the cold crawl's batch at
+    `asker_name`'s budget tier (the spawned process starts at Asker.SCAN, so
+    the tier rides in by name, as the delta crawl's worker does)."""
+    from swingbot.core.scanning import fetch
+    with router.asker_scope(Asker[asker_name]):
+        return fetch._timed_daily_batch(tickers, period)
+
+
 def _cold_sample(tickers: list, period: str) -> None:
     """The session's forced cold sample: the sync path's uncached batch (a
-    spawned process, as a cold crawl runs it) against the async refetch.
-    Every pair lands in the fetched bucket."""
+    spawned process, as a cold crawl runs it, at tier 5 Asker.SCAN_SHADOW)
+    against the async refetch. Every pair lands in the fetched bucket."""
     from swingbot.core.scanning import fetch
     sync_at = datetime.now(timezone.utc)
-    got = fetch._run_bounded(fetch._timed_daily_batch, (list(tickers), period),
+    got = fetch._run_bounded(_shadow_cold_batch, (list(tickers), period, Asker.SCAN_SHADOW.name),
                              int(getattr(config, "COLD_FETCH_TIMEOUT_SECONDS", 180)),
                              label=f"async shadow: cold sample of {len(tickers)} ticker(s)")
     frames = (got or ({}, None))[0] or {}
