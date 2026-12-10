@@ -23,21 +23,20 @@ def daily(monkeypatch):
     return install
 
 
-def test_a_tz_aware_utc_timestamp_counts_sessions_after_its_new_york_day(daily):
+@pytest.mark.parametrize(("timestamp", "expected"), [
+    pytest.param("2026-10-07T14:03:11+00:00", 3, id="tz_aware_utc_timestamp_counts_sessions_after_its_new_york_day"),
+    pytest.param("2026-10-08T01:30:00+00:00", 3, id="evening_new_york_fill_is_still_that_new_york_day"),
+    pytest.param("2026-10-07T10:00:00", 3, id="naive_timestamp_is_unchanged"),
+    pytest.param("2026-10-12T15:00:00+00:00", 0, id="timestamp_after_the_last_bar_counts_zero"),
+])
+def test_bars_since_timestamp(daily, timestamp, expected):
+    """Merged (v268) from test_a_tz_aware_utc_timestamp_counts_sessions_after_its_new_york_day
+    (14:03 UTC on Wed 7th is 10:03 ET: Thu, Fri, Mon follow),
+    test_an_evening_new_york_fill_is_still_that_new_york_day (01:30 UTC on Thu 8th
+    is 21:30 ET on Wed 7th), test_a_naive_timestamp_is_unchanged and
+    test_a_timestamp_after_the_last_bar_counts_zero."""
     daily()
-    # 14:03 UTC on Wed 7th is 10:03 ET on Wed 7th: Thu 8th, Fri 9th, Mon 12th follow.
-    assert pm._bars_since("AAPL", "2026-10-07T14:03:11+00:00") == 3
-
-
-def test_an_evening_new_york_fill_is_still_that_new_york_day(daily):
-    daily()
-    # 01:30 UTC on Thu 8th is 21:30 ET on Wed 7th, so Thu is the first bar after it.
-    assert pm._bars_since("AAPL", "2026-10-08T01:30:00+00:00") == 3
-
-
-def test_a_naive_timestamp_is_unchanged(daily):
-    daily()
-    assert pm._bars_since("AAPL", "2026-10-07T10:00:00") == 3
+    assert pm._bars_since("AAPL", timestamp) == expected
 
 
 def test_a_tz_aware_index_gives_the_same_count(daily):
@@ -45,6 +44,3 @@ def test_a_tz_aware_index_gives_the_same_count(daily):
     assert pm._bars_since("AAPL", "2026-10-07T14:03:11+00:00") == 3
 
 
-def test_a_timestamp_after_the_last_bar_counts_zero(daily):
-    daily()
-    assert pm._bars_since("AAPL", "2026-10-12T15:00:00+00:00") == 0

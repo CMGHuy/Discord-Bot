@@ -69,21 +69,19 @@ def test_no_target_paying_min_rr_at_the_clamped_risk_returns_none(clamp_on):
     assert _build(_scenario("bullish", 100.0, 96.0, 102.5)) is None
 
 
-def test_a_stop_within_the_cap_is_untouched(clamp_on):
-    plan = _build(_scenario("bullish", 100.0, 98.5, 103.0))
-    assert plan.stop_loss == 98.5
-
-
-def test_a_stop_between_the_clamp_target_and_the_cap_is_untouched(clamp_on):
-    """1.9% is past the 1.75% the clamp lands on but inside the 2% cap, so
-    the clamp never fires -- it only pulls in stops that break the cap."""
-    plan = _build(_scenario("bullish", 100.0, 98.1, 104.0))
-    assert plan.stop_loss == 98.1
-
-
-def test_a_stop_exactly_at_the_cap_is_untouched(clamp_on):
-    plan = _build(_scenario("bullish", 100.0, 98.0, 104.0))
-    assert plan.stop_loss == 98.0
+@pytest.mark.parametrize(("stop", "target"), [
+    pytest.param(98.5, 103.0, id="within_the_cap"),
+    pytest.param(98.1, 104.0, id="between_the_clamp_target_and_the_cap"),
+    pytest.param(98.0, 104.0, id="exactly_at_the_cap"),
+])
+def test_a_stop_is_untouched(clamp_on, stop, target):
+    """Merged (v268) from test_a_stop_within_the_cap_is_untouched,
+    test_a_stop_between_the_clamp_target_and_the_cap_is_untouched (1.9% is past
+    the 1.75% the clamp lands on but inside the 2% cap, so the clamp never
+    fires -- it only pulls in stops that break the cap) and
+    test_a_stop_exactly_at_the_cap_is_untouched."""
+    plan = _build(_scenario("bullish", 100.0, stop, target))
+    assert plan.stop_loss == stop
 
 
 def test_flag_off_restores_the_unclamped_stop(monkeypatch):

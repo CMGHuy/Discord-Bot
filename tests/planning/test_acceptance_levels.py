@@ -59,12 +59,14 @@ def test_enabled_arms_parses_case_and_drops_unknown(monkeypatch):
 
 # --- pure geometry -----------------------------------------------------------
 
-def test_disaster_stop_bullish_is_level_minus_m_atr():
-    assert al.disaster_stop(100.0, 99.0, 1.0, 0.5, "bullish") == pytest.approx(98.5)
-
-
-def test_disaster_stop_pulled_in_to_the_2pct_cap():
-    assert al.disaster_stop(100.0, 98.5, 1.0, 1.5, "bullish") == pytest.approx(98.0)
+@pytest.mark.parametrize(("level", "m", "expected"), [
+    pytest.param(99.0, 0.5, 98.5, id="bullish_is_level_minus_m_atr"),
+    pytest.param(98.5, 1.5, 98.0, id="pulled_in_to_the_2pct_cap"),
+])
+def test_disaster_stop(level, m, expected):
+    """Merged (v268) from test_disaster_stop_bullish_is_level_minus_m_atr and
+    test_disaster_stop_pulled_in_to_the_2pct_cap."""
+    assert al.disaster_stop(100.0, level, 1.0, m, "bullish") == pytest.approx(expected)
 
 
 def test_disaster_stop_bearish_mirror_and_cap():

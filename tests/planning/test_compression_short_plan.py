@@ -89,12 +89,14 @@ def test_no_lower_support_yields_no_plan(frame):
     assert _plan(frame, _levels(97.5)) is None   # a level above the trigger is not a target
 
 
-def test_a_support_beyond_max_rr_is_not_capped_into_a_synthetic_target(frame):
-    assert _plan(frame, _levels(93.0)) is None
-
-
-def test_a_support_inside_min_rr_yields_no_plan(frame):
-    assert _plan(frame, _levels(95.80)) is None
+@pytest.mark.parametrize("support", [
+    pytest.param(93.0, id="beyond_max_rr_is_not_capped_into_a_synthetic_target"),
+    pytest.param(95.80, id="inside_min_rr_yields_no_plan"),
+])
+def test_a_support_outside_the_rr_band_yields_no_plan(frame, support):
+    """Merged (v268) from test_a_support_beyond_max_rr_is_not_capped_into_a_synthetic_target
+    and test_a_support_inside_min_rr_yields_no_plan."""
+    assert _plan(frame, _levels(support)) is None
 
 
 def test_risk_and_rr_are_measured_from_the_trigger_not_the_close(frame):

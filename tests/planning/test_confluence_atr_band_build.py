@@ -79,12 +79,18 @@ def test_arm_r_floor_moved_plan():
     assert plan_to_dict(plan)["stop_moved_by"] == "floor"
 
 
-def test_arm_r_floor_moved_plan_bearish_mirror():
-    plan = _build(_scenario("bearish", 101.0, 92.0, 4.0), _params(k=1.0))
-    assert plan.stop_loss == pytest.approx(104.0)
-    assert plan.stop_ceiling_pct == pytest.approx(4.25)
-    assert plan.stop_moved_by == "floor"
-    assert plan.tp1 == pytest.approx(92.0)
+@pytest.mark.parametrize(("scenario_args", "stop", "ceiling_pct", "moved_by", "tp1"), [
+    pytest.param(("bullish", 90.0, 115.0, 4.0), 92.0, 8.25, "ceiling", 115.0, id="ceiling_moved_plan"),   # 1.875R
+    pytest.param(("bearish", 101.0, 92.0, 4.0), 104.0, 4.25, "floor", 92.0, id="floor_moved_plan_bearish_mirror"),
+])
+def test_arm_r_moved_plan(scenario_args, stop, ceiling_pct, moved_by, tp1):
+    """Merged (v268) from test_arm_r_ceiling_moved_plan and
+    test_arm_r_floor_moved_plan_bearish_mirror."""
+    plan = _build(_scenario(*scenario_args), _params(k=1.0))
+    assert plan.stop_loss == pytest.approx(stop)
+    assert plan.stop_ceiling_pct == pytest.approx(ceiling_pct)
+    assert plan.stop_moved_by == moved_by
+    assert plan.tp1 == pytest.approx(tp1)
 
 
 def test_arm_r_untouched_stop_between_two_percent_and_hi_is_not_clamped():
@@ -93,14 +99,6 @@ def test_arm_r_untouched_stop_between_two_percent_and_hi_is_not_clamped():
     assert plan.stop_ceiling_pct == pytest.approx(5.25)
     assert plan.stop_moved_by == "untouched"
     assert plan.tp1 == pytest.approx(109.0)              # 1.8R
-
-
-def test_arm_r_ceiling_moved_plan():
-    plan = _build(_scenario("bullish", 90.0, 115.0, 4.0), _params(k=1.0))
-    assert plan.stop_loss == pytest.approx(92.0)
-    assert plan.stop_ceiling_pct == pytest.approx(8.25)
-    assert plan.stop_moved_by == "ceiling"
-    assert plan.tp1 == pytest.approx(115.0)              # 1.875R
 
 
 def test_arm_r_no_candidate_clears_the_band_is_no_plan():
@@ -154,18 +152,17 @@ def test_arm_k_reward_risk_exactly_at_the_minimum_is_kept():
     assert plan is not None and plan.tp1 == pytest.approx(103.75)
 
 
-def test_arm_k_reward_risk_just_below_the_minimum_is_dropped():
-    scenario = _scenario("bullish", 99.0, 103.74, 2.5)   # 1.496R vs 2.5
+@pytest.mark.parametrize(("today_tp1", "reason"), [
+    pytest.param(103.74, "band_rr_drop", id="reward_risk_just_below_the_minimum_is_dropped"),   # 1.496R vs 2.5
+    pytest.param(100.5, "band_no_target", id="without_a_today_tp1_is_band_no_target"),   # 0.29R even against today's 1.75
+])
+def test_arm_k_drops_the_plan(today_tp1, reason):
+    """Merged (v268) from test_arm_k_reward_risk_just_below_the_minimum_is_dropped
+    and test_arm_k_without_a_today_tp1_is_band_no_target."""
+    scenario = _scenario("bullish", 99.0, today_tp1, 2.5)
     params = _params(k=1.0, mode="keep")
     assert _build(scenario, params) is None
-    assert builders.band_no_plan_reason(scenario, None, params) == "band_rr_drop"
-
-
-def test_arm_k_without_a_today_tp1_is_band_no_target():
-    scenario = _scenario("bullish", 99.0, 100.5, 2.5)    # 0.29R even against today's 1.75
-    params = _params(k=1.0, mode="keep")
-    assert _build(scenario, params) is None
-    assert builders.band_no_plan_reason(scenario, None, params) == "band_no_target"
+    assert builders.band_no_plan_reason(scenario, None, params) == reason
 
 
 # --- the v139 arms and the reason helper ----------------------------------------------
