@@ -485,6 +485,7 @@ This table replaces the Phase 0 order as the dispatch order for V268-17..V268-40
 | V268-23 | planning | SUBSUMED | 0 | 925 → 925 | 0 | 3 (different direction, failure mode or case) | 061c2babc |
 | V268-23 | planning-plans | DUP | 1 | 353 → 352 | 1 | 1 (different case) | 9bc39013f |
 | V268-23 | planning-plans | SUBSUMED | 0 | 352 → 352 | 0 | 7 (different route, input or flag state) | 061c2babc |
+| V268-24 | planning (2 suites) | fixtures | 1 | unchanged | 1 groups moved | 4 not moved | cce2f9a12 |
 
 V268-32 not moved: _render (test_guide_live_market, test_guide_placeholders, test_guide_rules, test_guide_switches) — called from module helpers such as _row, which cannot take a fixture
 V268-32 not moved: _stored_account (test_guide_chapter_text, test_guide_content, test_guide_placeholders) — autouse in 3 files, a directory conftest would make it autouse everywhere
@@ -492,6 +493,11 @@ V268-32 not moved: logged_in variants (test_api_v1_dashboard, test_api_v1_trades
 V268-32 note: admin skips baseline refreshed 994 -> 998 before the gate (local .test-audit/admin.skips.json); bd4940340 added 4 route cases to the auth-door contract after the baseline, all skip in the dead-DB ci env like the whole suite
 
 V268-21 notes: the first planning gate failed on LOST (survivors) lines in swingbot/config.py and swingbot/commands/scanning/loops.py only because `.test-audit/planning.coverage` predated source changes merged from main on 2026-12-09 (line numbers shifted); the planning and planning-plans baselines were re-collected on the unedited tests (skips unchanged: local 0, ci 87 and ci 291) and the batch re-applied before gating. skips.json was not edited.
+
+V268-24 not moved: _rth_gate_off (test_manager_singleton_staleness_repro, test_plan_manager_active, test_plan_manager_partial, test_plan_manager_pending, test_trade_monitor_wiring) — autouse fixture, a directory conftest would make it autouse everywhere
+V268-24 not moved: _pinned (test_exit_sim_v2_arm_limit, test_exit_sim_v2_entry, test_exit_sim_v2_indicator_frame, test_exit_sim_v2_replay_hooks) — autouse fixture, a directory conftest would make it autouse everywhere
+V268-24 not moved: _rth_on (test_plan_manager_be_session, test_plan_manager_fills, test_plan_manager_runner_session) — autouse fixture, a directory conftest would make it autouse everywhere
+V268-24 not moved: _full_step_every_tick / _every_hour_is_a_poll_hour (test_plan_manager_concurrent_close, test_plan_manager_quote_guard, test_poll_demand) — autouse fixture, a directory conftest would make it autouse everywhere
 
 V268-23 mutate verdicts: 2 PASS, 0 FAIL, 0 UNPROVABLE (the other 14 candidates were kept on reading, no mutate needed)
 
