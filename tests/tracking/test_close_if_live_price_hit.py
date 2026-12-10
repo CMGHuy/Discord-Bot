@@ -50,25 +50,20 @@ def test_plan_linked_trades_are_left_to_the_plan_manager(log):
     assert log.get_trades(limit=None)[0]["status"] == "open"
 
 
-def test_exit_price_is_the_price_actually_observed_not_the_nominal_stop(log):
-    """Recording the nominal stop re-introduces the fake -1.00 R the gap-fill
-    handling elsewhere removed. Because this runs every 60s while a scan takes
-    minutes, it wins the race on essentially every non-plan trade, so losses
-    are systematically truncated at the stop and expectancy is inflated."""
+@pytest.mark.parametrize("price, status", [
+    pytest.param(88.0, "loss", id="gapped_through_the_stop"),    # gapped through 95.0
+    pytest.param(112.5, "win", id="a_normal_target_hit"),
+])
+def test_exit_price_is_the_price_actually_observed(log, price, status):
+    """Merged (v268) from test_exit_price_is_the_price_actually_observed_not_the_nominal_stop
+    (recording the nominal stop re-introduces the fake -1.00 R the gap-fill handling elsewhere
+    removed; this runs every 60s while a scan takes minutes, so it wins the race on essentially
+    every non-plan trade and losses would be truncated at the stop) and
+    test_a_normal_target_hit_still_closes_at_the_observed_price."""
     _log(log)
 
-    closed = log.close_if_live_price_hit("AAPL", 88.0)   # gapped through 95.0
+    closed = log.close_if_live_price_hit("AAPL", price)
 
     assert len(closed) == 1
-    assert closed[0]["status"] == "loss"
-    assert closed[0]["exit_price"] == pytest.approx(88.0)
-
-
-def test_a_normal_target_hit_still_closes_at_the_observed_price(log):
-    _log(log)
-
-    closed = log.close_if_live_price_hit("AAPL", 112.5)
-
-    assert len(closed) == 1
-    assert closed[0]["status"] == "win"
-    assert closed[0]["exit_price"] == pytest.approx(112.5)
+    assert closed[0]["status"] == status
+    assert closed[0]["exit_price"] == pytest.approx(price)

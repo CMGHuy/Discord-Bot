@@ -57,15 +57,15 @@ def test_round_trip_is_lossless(record):
     assert merge_doc(row, PROMOTED) == record
 
 
-def test_nan_in_a_document_field_becomes_none():
-    """Bare NaN is not valid JSON and JSONB rejects it outright."""
-    _, doc = split_doc({"trade_id": "t1", "mfe_r": float("nan")}, ["trade_id"])
-    assert doc["mfe_r"] is None
-
-
-def test_infinity_in_a_document_field_becomes_none():
-    _, doc = split_doc({"trade_id": "t1", "r": float("inf")}, ["trade_id"])
-    assert doc["r"] is None
+@pytest.mark.parametrize("field, value", [
+    pytest.param("mfe_r", float("nan"), id="nan"),
+    pytest.param("r", float("inf"), id="infinity"),
+])
+def test_nan_in_a_document_field_becomes_none(field, value):
+    """Merged (v268) from test_nan_in_a_document_field_becomes_none (bare NaN is not valid
+    JSON and JSONB rejects it outright) and test_infinity_in_a_document_field_becomes_none."""
+    _, doc = split_doc({"trade_id": "t1", field: value}, ["trade_id"])
+    assert doc[field] is None
 
 
 def test_nan_nested_in_a_list_of_dicts_becomes_none():

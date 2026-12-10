@@ -14,9 +14,16 @@ def _clean_engine():
     dbengine.reset_engine()
 
 
-def test_missing_url_fails_clearly(monkeypatch):
-    monkeypatch.setattr(config, "DATABASE_URL", "")
-    with pytest.raises(dbengine.DatabaseUnavailable, match="DATABASE_URL"):
+@pytest.mark.parametrize("url, message", [
+    pytest.param("", "DATABASE_URL", id="missing_url_fails_clearly"),
+    pytest.param("postgresql://u:p@localhost/db", "postgresql\\+psycopg://",
+                 id="url_must_select_the_installed_psycopg_driver"),
+])
+def test_bad_database_url_fails_clearly(monkeypatch, url, message):
+    """Merged (v268) from test_missing_url_fails_clearly and
+    test_url_must_select_the_installed_psycopg_driver."""
+    monkeypatch.setattr(config, "DATABASE_URL", url)
+    with pytest.raises(dbengine.DatabaseUnavailable, match=message):
         dbengine.get_engine()
 
 
@@ -26,12 +33,6 @@ def test_engine_is_a_singleton_and_reset_rebuilds_it(monkeypatch):
     assert dbengine.get_engine() is first
     dbengine.reset_engine()
     assert dbengine.get_engine() is not first
-
-
-def test_url_must_select_the_installed_psycopg_driver(monkeypatch):
-    monkeypatch.setattr(config, "DATABASE_URL", "postgresql://u:p@localhost/db")
-    with pytest.raises(dbengine.DatabaseUnavailable, match="postgresql\\+psycopg://"):
-        dbengine.get_engine()
 
 
 def test_database_fields_have_the_correct_safety_flags():

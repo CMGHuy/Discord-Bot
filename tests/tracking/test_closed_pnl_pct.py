@@ -3,22 +3,19 @@ import pytest
 from swingbot.core.tracking.performance import closed_pnl_pct, closed_r_multiple
 
 
-def test_no_legs_matches_plain_exit_vs_entry():
-    # Every loss (a stop-out closes the whole position at once, before any
-    # scale-out could happen) and every legacy/v1 trade takes this path.
+@pytest.mark.parametrize("direction, expected", [
+    pytest.param("bullish", -5.0, id="matches_plain_exit_vs_entry"),
+    pytest.param("bearish", 5.0, id="bearish_sign_flip"),
+])
+def test_no_legs(direction, expected):
+    """Merged (v268) from test_no_legs_matches_plain_exit_vs_entry (every loss -- a stop-out
+    closes the whole position at once, before any scale-out could happen -- and every
+    legacy/v1 trade takes this path) and test_no_legs_bearish_sign_flip."""
     t = {
-        "direction": "bullish", "entry": 100.0, "exit_price": 95.0,
+        "direction": direction, "entry": 100.0, "exit_price": 95.0,
         "legs": [],
     }
-    assert closed_pnl_pct(t) == pytest.approx(-5.0)
-
-
-def test_no_legs_bearish_sign_flip():
-    t = {
-        "direction": "bearish", "entry": 100.0, "exit_price": 95.0,
-        "legs": [],
-    }
-    assert closed_pnl_pct(t) == pytest.approx(5.0)
+    assert closed_pnl_pct(t) == pytest.approx(expected)
 
 
 def test_scaled_out_win_stays_positive_when_runner_gives_back_gain():
@@ -72,22 +69,18 @@ def test_missing_price_data_returns_none():
 
 # -- closed_r_multiple ------------------------------------------------------
 
-def test_r_no_legs_matches_plain_exit_vs_entry_over_risk():
+@pytest.mark.parametrize("direction, stop_loss, expected", [
+    pytest.param("bullish", 90.0, -0.5, id="matches_plain_exit_vs_entry_over_risk"),  # risk 10, realized -5
+    pytest.param("bearish", 105.0, 1.0, id="bearish_sign_flip"),                      # risk 5, realized +5
+])
+def test_r_no_legs(direction, stop_loss, expected):
+    """Merged (v268) from test_r_no_legs_matches_plain_exit_vs_entry_over_risk and
+    test_r_no_legs_bearish_sign_flip."""
     t = {
-        "direction": "bullish", "entry": 100.0, "exit_price": 95.0,
-        "stop_loss": 90.0, "legs": [],
+        "direction": direction, "entry": 100.0, "exit_price": 95.0,
+        "stop_loss": stop_loss, "legs": [],
     }
-    # risk = 10, realized = -5 -> -0.5R
-    assert closed_r_multiple(t) == pytest.approx(-0.5)
-
-
-def test_r_no_legs_bearish_sign_flip():
-    t = {
-        "direction": "bearish", "entry": 100.0, "exit_price": 95.0,
-        "stop_loss": 105.0, "legs": [],
-    }
-    # risk = 5, realized = +5 -> +1.0R
-    assert closed_r_multiple(t) == pytest.approx(1.0)
+    assert closed_r_multiple(t) == pytest.approx(expected)
 
 
 def test_r_scaled_out_win_uses_fraction_weighted_leg_r_not_last_leg_only():

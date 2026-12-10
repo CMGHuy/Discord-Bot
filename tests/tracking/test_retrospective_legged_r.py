@@ -2,6 +2,8 @@
 trade counts its TP1 leg instead of pricing only the runner's exit."""
 import datetime as dt
 
+import pytest
+
 from swingbot.core.presentation import tokens
 from swingbot.core.tracking import retrospective as retro
 from tests.analytics.test_golden_partial_trade_metrics import closed_case, golden_closed_trade
@@ -24,20 +26,17 @@ def test_the_private_copy_is_gone():
     assert not hasattr(retro, "_r_multiple")
 
 
-def test_scaled_out_trade_is_blended_not_runner_only(monkeypatch, tmp_path):
+@pytest.mark.parametrize("case, expected_r", [
+    pytest.param("manual", 2.5, id="scaled_out_trade_is_blended_not_runner_only"),  # TP1 +2R/2 + runner +3R/2; runner-only read 3.0R
+    pytest.param("gap", -0.2, id="gap_loss_is_the_small_net_not_the_runner_gap"),   # runner's 88 exit alone read -2.4R
+])
+def test_recap_avg_r_is_the_blended_net(monkeypatch, tmp_path, case, expected_r):
+    """Merged (v268) from test_scaled_out_trade_is_blended_not_runner_only and
+    test_gap_loss_is_the_small_net_not_the_runner_gap."""
     _isolate(monkeypatch, tmp_path)
-    trade = golden_closed_trade(closed_case("manual"), closed_at=CLOSED_AT)
-    # TP1 +2R on half + runner +3R on half = 2.5R. The runner-only figure was 3.0R.
+    trade = golden_closed_trade(closed_case(case), closed_at=CLOSED_AT)
     messages = retro.build_daily_retrospective([trade], today=MONDAY)
-    assert _avg_r_line(messages) == f"**Avg R-multiple:** {tokens.fmt_r(2.5)}"
-
-
-def test_gap_loss_is_the_small_net_not_the_runner_gap(monkeypatch, tmp_path):
-    _isolate(monkeypatch, tmp_path)
-    trade = golden_closed_trade(closed_case("gap"), closed_at=CLOSED_AT)
-    # Net -0.2R; pricing the runner's 88 exit alone read -2.4R.
-    messages = retro.build_daily_retrospective([trade], today=MONDAY)
-    assert _avg_r_line(messages) == f"**Avg R-multiple:** {tokens.fmt_r(-0.2)}"
+    assert _avg_r_line(messages) == f"**Avg R-multiple:** {tokens.fmt_r(expected_r)}"
 
 
 def test_single_exit_trade_is_unchanged(monkeypatch, tmp_path):
