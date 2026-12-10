@@ -847,5 +847,8 @@
 "tests/infra/test_posted_log.py::test_a_broken_embed_or_destination_never_raises" = "subsumed: survivor never drives log_posted with an exploding destination"
 "tests/infra/test_state_db.py::test_second_consecutive_sighting_fires" = "subsumed: survivor does not assert the first sighting returns False on a fresh store"
 "tests/rollback/test_rollback_code_shape.py::test_the_release_steps_run_in_the_spec_order" = "dup: different guard than the survivor (run_release vs run_rollback order)"
+"tests/live_api/test_live_endpoint.py::test_awaiting_and_killswitch_shape" = "subsumed: survivor asserts no section shape and nothing on killswitch"
+"tests/live_api/test_live_endpoint.py::test_live_top_level_and_heat_shape" = "subsumed: survivor asserts no top-level or heat shape"
+"tests/live_api/test_live_events_plans.py::test_opened_at_never_yields_a_fill" = "subsumed: different input and guard (opened_at on a PENDING plan)"
 
 [renamed]
