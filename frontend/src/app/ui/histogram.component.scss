@@ -14,6 +14,7 @@
 }
 .wrap > ul {
   grid-column: 1 / -1;
+  grid-row: 1;
 }
 .track-col {
   grid-column: 2;
@@ -82,8 +83,7 @@ li {
 :host(.counted) .wrap,
 :host(.counted) li { grid-template-columns: 6.5rem 1fr 3.5rem; }
 
-/* The marker layer lies on the list itself, over the bar column. */
-:host(.counted) .wrap > ul { grid-row: 1; }
+/* The marker layer lies on the list itself (row 1, above), over the bar column. */
 .markers {
   grid-column: 2;
   grid-row: 1;

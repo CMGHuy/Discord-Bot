@@ -227,3 +227,14 @@ describe('Histogram reads SVG_CHART_TOKENS (v246 §A3; v252: as the names they h
     expect(ruleBody(css, '.label')).toContain(`color: var(${SVG_CHART_TOKENS.axisText}); font-size: var(${SVG_CHART_TOKENS.labelSize});`);
   });
 });
+
+describe('histogram marker layer row (V257)', () => {
+  const css = componentCss('app/ui/histogram.ts');
+
+  it('puts the bar list on row 1 whether or not counts are shown', () => {
+    // The marker layer and .track-col share row 1; a list left to
+    // auto-place drops to row 2 and the markers collapse.
+    expect(ruleBody(css, '.wrap > ul')).toMatch(/grid-row:\s*1/);
+    expect(css).not.toMatch(/\.counted\s+\.wrap\s*>\s*ul/);
+  });
+});
