@@ -1000,3 +1000,18 @@ test('the equity and histogram fixtures agree with the days', () => {
   assert.deepEqual([hist.mean_r, hist.median_r].map((r) => Math.floor(r / 0.5)), [0, 0]);
   assert.ok([daily, equity, hist].every((b) => b.scope.ledger === 'main' && b.n >= 30));
 });
+
+test('every open-state wait outlasts the canvas reveal (V257-0)', () => {
+  const settle = Number(/const OPEN_SETTLE_MS = (\d+);/.exec(readFileSync(join(HERE, 'layout-audit.mjs'), 'utf8'))[1]);
+  const drawIn = readFileSync(join(HERE, '..', 'src', 'app', 'ui', 'motion', 'draw-in.ts'), 'utf8');
+  const reveal = Number(/DRAW_IN_CANVAS_MS = (\d+)/.exec(drawIn)[1]);
+  assert.ok(settle >= reveal + 100, `${settle} against a ${reveal} ms reveal`);
+});
+
+test('the audit page code reads the chart, the fixtures and the day from the probe', () => {
+  const src = readFileSync(join(HERE, 'layout-audit.mjs'), 'utf8');
+  for (const name of ['heatVerdict', 'dayVerdict', 'analyticsFixture', 'ANALYTICS_API', 'probe.layers', 'probe.charts', 'probe.day']) {
+    assert.ok(src.includes(name), name);
+  }
+  assert.doesNotMatch(src, /querySelector\('sb-trade-chart'\)/);
+});

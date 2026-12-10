@@ -36,7 +36,8 @@
  *              column's fold (spec v254 Tests). Never allowed.
  *   fullscreen: each OPEN_PROBES.fullscreen chart opens fullscreen on a fixture payload; its size,
  *              the Layers menu below 640 and browser Back are judged, and on the open plan the live
- *              pill's STALE and CLOSED states.
+ *              pill's STALE and CLOSED states; on the overview the daily-R heatmap, its day panel (both
+ *              ways out, its link and Back) and the equity fullscreen, on fixed analytics fixtures.
  * The dock check alone runs with sb-toast-host hidden (phone toasts cover the live strip it taps);
  * every other check, the frozen measure and its screenshot include any toasts.
  * The default run freezes animations at their end state (finite ones finished, infinite ones
@@ -86,6 +87,7 @@ import {
   appPrefix, classify, countByCheck, dedupe, defaultOutName, freezeAction, midTransitionFindings, runChecks, transitionFrom, dockVerdict, formatFinding, hintVerdict, inScope, isVisuallyHidden, parseArgs, pickIds, probeHintTwice, profileMenuVerdict, railLabelVerdict,
   resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
   MID_MOTION_CASES, motionCaseShot, motionMidFindings, routePathOf,
+  ANALYTICS_API, analyticsFixture, dayVerdict, heatVerdict,
 } from './layout-audit-lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -480,7 +482,7 @@ async function auditDock(page, width) {
 }
 
 /** How long an opened detail or dialog gets for its entrance, and for its exit. */
-const OPEN_SETTLE_MS = 600;
+const OPEN_SETTLE_MS = 800;
 
 /** Runs inside the page (self-contained): opened, sideways scroll, visible named targets. */
 function measureOpen({ shown, targets }) {
@@ -567,25 +569,33 @@ async function compactFindings(page, kind, width) {
   return compactVerdict(facts).map(openFinding(kind, width));
 }
 
-/** Runs inside the page: the open fullscreen's geometry. Self-contained. */
-function measureFullscreen(shown) {
+/** The chart a fullscreen probe looks for, on the page and inside the dialog. */
+const chartSelector = (probe) => probe.chart ?? 'sb-trade-chart';
+
+/** Runs inside the page: the open fullscreen's geometry; `chart` is the box around every chart in it. Self-contained. */
+function measureFullscreen({ shown, chart }) {
   const rect = (el) => {
     const r = el?.getBoundingClientRect();
     return r && r.width > 0 && r.height > 0 ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
   };
+  const around = (a, b) => ({
+    left: Math.min(a.left, b.left), right: Math.max(a.right, b.right), top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom),
+  });
   const dialog = document.querySelector(shown);
-  const boxes = dialog ? [dialog, ...dialog.querySelectorAll('.body, sb-chart-toolbar')] : [];
+  const boxes = dialog ? [dialog, ...dialog.querySelectorAll('.body, sb-chart-toolbar, .fs-pair')] : [];
+  const charts = dialog ? [...dialog.querySelectorAll(chart)].map(rect).filter(Boolean) : [];
   return {
     dialog: rect(dialog),
-    chart: rect(dialog?.querySelector('sb-trade-chart')),
+    chart: charts.length ? charts.reduce(around) : null,
+    chartCount: charts.length,
     innerOverflowPx: Math.max(0, ...boxes.map((el) => el.scrollWidth - el.clientWidth)),
     viewport: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
   };
 }
 
-/** Runs inside the page: marks the page chart and its canvas so a rebuild shows, and reads the scroll. */
-function markPage() {
-  const chart = document.querySelector('sb-trade-chart');
+/** Runs inside the page: marks the page's first chart and its canvas so a rebuild shows, and reads the scroll. */
+function markPage(chartSel) {
+  const chart = document.querySelector(chartSel);
   chart?.setAttribute('data-audit', 'page');
   chart?.querySelector('canvas')?.setAttribute('data-audit', 'page');
   const scroll = [...document.querySelectorAll('*')].reduce((sum, el) => sum + (el.closest('dialog') ? 0 : el.scrollTop), 0);
@@ -593,12 +603,12 @@ function markPage() {
 }
 
 /** Runs inside the page after Back. Self-contained. */
-function measureBack({ before, shown }) {
+function measureBack({ before, shown, chart }) {
   const scroll = [...document.querySelectorAll('*')].reduce((sum, el) => sum + (el.closest('dialog') ? 0 : el.scrollTop), 0);
   return {
     closed: document.querySelector(shown) === null,
     sameUrl: location.href === before.url,
-    kept: document.querySelector('sb-trade-chart[data-audit] canvas[data-audit]') !== null,
+    kept: [...document.querySelectorAll(chart)].some((el) => el.matches('[data-audit]') && el.querySelector('canvas[data-audit]')),
     scrolled: scroll - before.scroll,
   };
 }
@@ -635,34 +645,53 @@ function stubChart(page, row) {
   });
 }
 
-async function gotoWithChart(page, probe, row, opts) {
+/** A probe's answers, so nothing it measures waits for a tick, local bars or the replica's book. */
+async function routeFixtures(page, probe, row) {
+  if (probe.analytics) {
+    await page.route(ANALYTICS_API, (route) =>
+      route.fulfill({ json: analyticsFixture(ANALYTICS_API.exec(route.request().url())[1]) }));
+    return;
+  }
   await stubChart(page, row);
+}
+
+async function unrouteFixtures(page) {
+  await page.unroute(CHART_API);
+  await page.unroute(ANALYTICS_API);
+}
+
+async function gotoWithChart(page, probe, row, opts) {
+  await routeFixtures(page, probe, row);
   await page.goto(`${opts.base}${resolveRoute(probe.route, opts.ids)}`, { waitUntil: 'load' });
   await page.waitForFunction(ready, null, { timeout: 30_000 }).catch(() => console.error(`  still loading: ${probe.route}`));
-  await page.locator('sb-trade-chart .plot canvas').first().waitFor({ timeout: CHART_WAIT_MS }).catch(() => null);
+  const canvas = probe.chart || probe.day ? 'sb-time-series canvas' : 'sb-trade-chart .plot canvas';
+  await page.locator(canvas).first().waitFor({ timeout: CHART_WAIT_MS }).catch(() => null);
+  await page.waitForTimeout(OPEN_SETTLE_MS);
 }
 
 /** Fullscreen on a page already at its chart: Layers, open, measure, Layers again, browser Back. */
 async function fullscreenFindings(page, probe, width, opts) {
   const finding = openFinding('fullscreen', width);
   const phone = width < RAIL_MIN_WIDTH;
+  const chart = chartSelector(probe);
+  const layered = phone && probe.layers !== false;
   const pageBar = page.locator('sb-chart-toolbar').first();
   const keep = (name) => () => shot(page, probe, width, name, opts);
   await pageBar.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => null);
-  const layers = phone ? [await probeLayers(page, pageBar, keep('layers-page'))] : [];
-  const before = await page.evaluate(markPage);
+  const layers = layered ? [await probeLayers(page, pageBar, keep('layers-page'))] : [];
+  const before = await page.evaluate(markPage, chart);
   await clickFirst(page, probe.open, width <= TOUCH_MAX_WIDTH);
   await page.waitForTimeout(OPEN_SETTLE_MS);
   const facts = await openFactsOf(page, 'fullscreen');
-  const geometry = await page.evaluate(measureFullscreen, OPEN_SELECTORS.fullscreen);
+  const geometry = await page.evaluate(measureFullscreen, { shown: OPEN_SELECTORS.fullscreen, chart });
   await keep('open-fullscreen')();
   if (!facts.opened) return fullscreenVerdict({ ...facts, kind: 'fullscreen', width }).map(finding);
-  if (phone) layers.push(await probeLayers(page, page.locator(`${OPEN_SELECTORS.fullscreen} sb-chart-toolbar`), keep('layers-fullscreen')));
+  if (layered) layers.push(await probeLayers(page, page.locator(`${OPEN_SELECTORS.fullscreen} sb-chart-toolbar`), keep('layers-fullscreen')));
   await page.goBack({ waitUntil: 'commit', timeout: 5000 }).catch(() => null);
   await page.waitForTimeout(OPEN_SETTLE_MS);
-  const back = await page.evaluate(measureBack, { before, shown: OPEN_SELECTORS.fullscreen });
+  const back = await page.evaluate(measureBack, { before, shown: OPEN_SELECTORS.fullscreen, chart });
   return fullscreenVerdict({
-    ...facts, ...geometry, back, kind: 'fullscreen', width, menus: layers.map((l) => l.rect),
+    ...facts, ...geometry, back, chartSelector: chart, charts: probe.charts ?? 1, layers: probe.layers, kind: 'fullscreen', width, menus: layers.map((l) => l.rect),
     sizes: [...facts.sizes, ...layers.flatMap((l) => l.facts.sizes)],
     overflowPx: Math.max(facts.overflowPx, ...layers.map((l) => l.facts.overflowPx)),
   }).map(finding);
@@ -708,7 +737,7 @@ async function probeFullscreen(page, probe, width, opts) {
     await gotoWithChart(page, probe, row, opts);
     findings.push(...(await fullscreenFindings(page, probe, width, opts)));
   } finally {
-    await page.unroute(CHART_API);
+    await unrouteFixtures(page);
   }
   for (const state of probe.pill ? Object.keys(PILL_CHIPS) : []) {
     findings.push(...(await pillFindings(page, probe, row, state, width, opts)));
@@ -716,11 +745,145 @@ async function probeFullscreen(page, probe, width, opts) {
   return findings;
 }
 
+const DAY_STOP = '.daily-panel button.day[tabindex="0"]';
+
+/** Runs inside the page: the closed heatmap, for heatVerdict. Self-contained. */
+function measureHeat() {
+  const rect = (el) => {
+    const r = el?.getBoundingClientRect();
+    return r && r.width > 0 && r.height > 0 ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
+  };
+  const days = [...document.querySelectorAll('.daily-panel button.day')];
+  const weeks = document.querySelector('.daily-panel .weeks');
+  const scroll = document.querySelector('.daily-panel .scroll');
+  const cells = [...document.querySelectorAll('.daily-panel .weeks :is(.day, .empty-day)')];
+  const top = cells[0]?.getBoundingClientRect().top;
+  const root = document.documentElement;
+  const main = document.querySelector('main');
+  return {
+    days: days.length,
+    phone: Boolean(weeks?.classList.contains('phone')),
+    cells: days.map((d) => ({ width: d.getBoundingClientRect().width, height: d.getBoundingClientRect().height })),
+    stops: days.filter((d) => d.tabIndex === 0).length,
+    newestFirst: days.length > 0 && days[0].dataset.date > days[days.length - 1].dataset.date,
+    perRow: cells.filter((c) => Math.abs(c.getBoundingClientRect().top - top) < 1).length,
+    grid: rect(weeks),
+    panel: rect(document.querySelector('.daily-panel')),
+    scroll: scroll && {
+      left: scroll.scrollLeft, width: scroll.scrollWidth, client: scroll.clientWidth,
+      right: scroll.getBoundingClientRect().right, overflowX: getComputedStyle(scroll).overflowX,
+    },
+    overflowPx: Math.max(0, root.scrollWidth - root.clientWidth, document.body.scrollWidth - document.body.clientWidth,
+      main ? main.scrollWidth - main.clientWidth : 0),
+  };
+}
+
+/** Runs inside the page: the open day panel, for dayVerdict. Self-contained. */
+function measureDay() {
+  const dialog = document.querySelector('sb-daily-r-day-panel dialog[open]');
+  const r = dialog?.getBoundingClientRect();
+  const link = dialog?.querySelector('a.show');
+  const l = link?.getBoundingClientRect();
+  const query = link ? Object.fromEntries(new URL(link.href).searchParams) : null;
+  const viewport = { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight };
+  const boxes = dialog ? [dialog, ...dialog.querySelectorAll('.body, ul.trades, li')] : [];
+  return {
+    dialog: r ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null,
+    rows: dialog?.querySelectorAll('ul.trades > li').length ?? 0,
+    sentence: Boolean(dialog?.querySelector('.note')?.textContent.includes('Trades list shows every close that day')),
+    innerOverflowPx: Math.max(0, ...boxes.map((el) => el.scrollWidth - el.clientWidth)),
+    past: dialog ? [...dialog.querySelectorAll('span, p, a, h2')].filter((el) => el.getBoundingClientRect().right > r.right + 1).length : 0,
+    link: query,
+    linkInView: Boolean(l && l.height > 0 && l.top >= r.top - 1 && l.bottom <= viewport.height + 1),
+    viewport,
+  };
+}
+
+/** Runs inside the page after a close: whether it closed and which day has the focus. */
+function measureDayClosed() {
+  return {
+    closed: document.querySelector('sb-daily-r-day-panel dialog[open]') === null,
+    focused: document.activeElement?.closest('button.day')?.dataset.date ?? null,
+  };
+}
+
+/** Press `selector` the way the device does, then let the drawer settle. */
+async function press(page, selector, touch) {
+  await clickFirst(page, [selector], touch).catch((error) =>
+    console.error(`  day panel: cannot press ${selector} (${String(error).split('\n')[0]})`));
+  await page.waitForTimeout(OPEN_SETTLE_MS);
+}
+
+/** Follow "Show these trades": the list's own request, the page it lands on, the way back. */
+async function followDayLink(page, probe, width, opts) {
+  const before = page.url();
+  const isList = (request) => {
+    const url = new URL(request.url());
+    return url.pathname === '/api/v1/trades' && url.searchParams.has('closed_from');
+  };
+  const asked = page.waitForRequest(isList, { timeout: CHART_WAIT_MS }).catch(() => null);
+  await press(page, 'sb-daily-r-day-panel a.show', width <= TOUCH_MAX_WIDTH);
+  const request = await asked;
+  await page.locator('.close-window').first().waitFor({ timeout: 5000 }).catch(() => null);
+  const landed = {
+    path: new URL(page.url()).pathname,
+    requested: request && Object.fromEntries(new URL(request.url()).searchParams),
+    note: await page.locator('.close-window span').first().textContent({ timeout: 500 }).catch(() => null),
+  };
+  await shot(page, probe, width, 'day-list', opts);
+  await page.goBack({ waitUntil: 'commit', timeout: 5000 }).catch(() => null);
+  await page.locator(DAY_STOP).first().waitFor({ timeout: CHART_WAIT_MS }).catch(() => null);
+  const back = await page.evaluate(() => ({
+    days: document.querySelectorAll('.daily-panel button.day').length,
+    open: document.querySelector('sb-daily-r-day-panel dialog[open]') !== null,
+  }));
+  return { landed, back: { ...back, sameUrl: page.url() === before } };
+}
+
+/** The heatmap at rest, then probeOpen on its latest day (it ends with Escape), then the day's own checks. */
+async function dayFindings(page, kind, probe, width, opts) {
+  const finding = openFinding('day', width);
+  const touch = width <= TOUCH_MAX_WIDTH;
+  await page.locator('.daily-panel').first().scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => null);
+  const heat = heatVerdict({ ...(await page.evaluate(measureHeat)), width }).map(openFinding('heatmap', width));
+  await shot(page, probe, width, 'heatmap', opts);
+  const open = await probeOpen(page, kind, probe, width, opts);
+  const escape = await page.evaluate(measureDayClosed);
+  await press(page, DAY_STOP, touch);
+  const facts = await page.evaluate(measureDay);
+  if (!facts.dialog) return [...heat, ...open, ...dayVerdict(facts).map(finding)];
+  await press(page, 'sb-daily-r-day-panel button.close', touch);
+  const button = await page.evaluate(measureDayClosed);
+  const last = analyticsFixture('daily-r').days.at(-1);
+  await press(page, DAY_STOP, touch);
+  const followed = await followDayLink(page, probe, width, opts);
+  const verdict = dayVerdict({
+    ...facts, ...followed, date: last.date, expected: last.n, closes: { Escape: escape, 'its button': button },
+  });
+  return [...heat, ...open, ...verdict.map(finding)];
+}
+
+async function probeDay(page, kind, probe, width, opts) {
+  try {
+    await gotoWithChart(page, probe, null, opts);
+    return await dayFindings(page, kind, probe, width, opts);
+  } finally {
+    await unrouteFixtures(page);
+  }
+}
+
+/** Which probe function a probe takes: the day panel, a fullscreen, or V254-18's plain open state. */
+function runProbe(page, kind, probe, width, opts) {
+  if (probe.day) return probeDay(page, kind, probe, width, opts);
+  if (kind === 'fullscreen') return probeFullscreen(page, probe, width, opts);
+  return probeOpen(page, kind, probe, width, opts);
+}
+
 async function auditOpen(page, route, width, opts) {
   const findings = [];
   for (const kind of opts.open) {
     for (const probe of OPEN_PROBES[kind].filter((p) => p.route === route)) {
-      findings.push(...(kind === 'fullscreen' ? await probeFullscreen(page, probe, width, opts) : await probeOpen(page, kind, probe, width, opts)));
+      findings.push(...(await runProbe(page, kind, probe, width, opts)));
     }
   }
   return findings;
