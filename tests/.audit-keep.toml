@@ -838,5 +838,13 @@
 "tests/rollback/test_rollback_code_shape.py::test_the_deploy_line_is_written_by_the_planner" = "param: distinct promises sharing one shape (planner writes the line vs failed write is reported); no honest shared name"
 "tests/rollback/test_rollback_plan_resolve.py::test_bad_date_is_refused" = "param: distinct promises sharing one shape (bad date vs exact plan-id match); no honest shared name"
 "tests/rollback/test_rollback_plan_resolve.py::test_plan_id_matches_exactly_not_by_prefix" = "param: distinct promises sharing one shape (bad date vs exact plan-id match); no honest shared name"
+"tests/infra/test_logger_names.py::test_no_module_borrows_the_bot_core_logger" = "dup: different guard than the survivor (bot_core.log import vs traceback rule)"
+"tests/infra/test_logger_names.py::test_no_module_names_its_logger_with_a_swing_bot_literal" = "dup: different guard than the survivor (logger name literal vs traceback rule)"
+"tests/infra/test_lifecycle_events_market_shock.py::test_a_lifecycle_payload_under_the_shock_kind_is_refused" = "dup: different input than the survivor (lifecycle payload vs bear-regime payload)"
+"tests/infra/test_swallowed_ratchet.py::test_no_untagged_handler_in_the_converted_scopes" = "dup: different guard than the survivor (untagged handlers vs tag literal validity)"
+"tests/infra/test_event_discord_handler.py::test_admin_logging_installs_the_event_handlers" = "subsumed: different entry point than the survivor (admin_ui.setup_logging)"
+"tests/infra/test_event_discord_handler.py::test_the_global_follow_up_and_other_warnings_are_not_counted" = "subsumed: different input than the survivor"
+"tests/infra/test_posted_log.py::test_a_broken_embed_or_destination_never_raises" = "subsumed: survivor never drives log_posted with an exploding destination"
+"tests/infra/test_state_db.py::test_second_consecutive_sighting_fires" = "subsumed: survivor does not assert the first sighting returns False on a fresh store"
 
 [renamed]
