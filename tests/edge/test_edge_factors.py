@@ -240,15 +240,20 @@ def test_avwap_is_its_own_strategy_family():
     assert "AVWAP" in levels.ALL_STRATEGY_FAMILIES
 
 
-def test_avwap_per_anchor_labels_fold_to_one_family():
-    """v35: collect_candidate_levels now emits one source label PER ANCHOR
-    ("Anchored VWAP (52w high)", "Anchored VWAP (swing low)", ...) --
-    strategy_family() must fold every one of those back to the same
-    "AVWAP" family, or the confirming-strategy count inflates with however
-    many anchors a ticker happens to have."""
+@pytest.mark.parametrize(("labels", "family"), [
+    pytest.param(("Anchored VWAP (52w high)", "Anchored VWAP (swing low)"), "AVWAP",
+                 id="avwap_per_anchor_labels_fold_to_one_family"),
+    pytest.param(("Volume Profile HVN", "Volume Profile LVN"), "Volume Profile",
+                 id="hvn_lvn_collapse_into_the_existing_volume_profile_family"),
+])
+def test_strategy_family_folds_source_labels(labels, family):
+    """Merged (v268) from test_avwap_per_anchor_labels_fold_to_one_family (v35: collect_candidate_levels now emits
+    one source label PER ANCHOR; strategy_family() must fold every one back to the same "AVWAP" family) and
+    test_hvn_lvn_collapse_into_the_existing_volume_profile_family (they are the same strategy as the existing
+    "Volume Profile HVN" candidate; counting them as extra families would double-count one piece of evidence)."""
     from swingbot.core.market import levels
-    assert levels.strategy_family("Anchored VWAP (52w high)") == "AVWAP"
-    assert levels.strategy_family("Anchored VWAP (swing low)") == "AVWAP"
+    for label in labels:
+        assert levels.strategy_family(label) == family
 
 
 def _bar(df_idx, o, h, l, c, v, base_vol=1_000_000):
@@ -353,16 +358,6 @@ def test_flat_profile_yields_no_nodes():
                     volumes=np.full(120, 1e6))
     nodes = volume_profile_nodes(df)
     assert nodes["lvn"] == []
-
-
-def test_hvn_lvn_collapse_into_the_existing_volume_profile_family():
-    """They are the same strategy as levels.py's existing "Volume Profile
-    HVN" candidate, computed at more resolution -- counting them as extra
-    distinct families would double-count one piece of evidence, which is
-    the exact thing strategy_family() exists to prevent."""
-    from swingbot.core.market import levels
-    assert levels.strategy_family("Volume Profile HVN") == "Volume Profile"
-    assert levels.strategy_family("Volume Profile LVN") == "Volume Profile"
 
 
 def test_hvn_lvn_levels_are_flag_gated(monkeypatch):

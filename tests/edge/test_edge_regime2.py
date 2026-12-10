@@ -1,3 +1,4 @@
+import pytest
 import numpy as np
 
 from tests.conftest import make_ohlcv, make_trend_df
@@ -10,12 +11,13 @@ def _vol_walk(daily_pct, vol, n=400, seed=3):
     return make_ohlcv(100 * np.cumprod(1 + rets))
 
 
-def test_quiet_uptrend_is_bull_quiet():
-    assert classify(make_trend_df(400, +0.15)) == "bull_quiet"
-
-
-def test_quiet_downtrend_is_bear_quiet():
-    assert classify(make_trend_df(400, -0.15)) == "bear_quiet"
+@pytest.mark.parametrize(("daily_pct", "expected"), [
+    pytest.param(+0.15, "bull_quiet", id="uptrend_is_bull_quiet"),
+    pytest.param(-0.15, "bear_quiet", id="downtrend_is_bear_quiet"),
+])
+def test_quiet_trend_regime(daily_pct, expected):
+    """Merged (v268) from test_quiet_uptrend_is_bull_quiet and test_quiet_downtrend_is_bear_quiet."""
+    assert classify(make_trend_df(400, daily_pct)) == expected
 
 
 def test_late_vol_spike_flips_to_volatile():

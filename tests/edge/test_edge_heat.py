@@ -25,18 +25,16 @@ def test_open_heat_sums():
     assert open_heat(trades, BALANCE) == pytest.approx(6.0)
 
 
-def test_heat_check_blocks_at_cap():
-    trades = [_trade(100.0, 98.0, 100)] * 3   # 6% open = at the 6% cap
+@pytest.mark.parametrize(("open_trades", "allowed", "remaining"), [
+    pytest.param(3, False, 0.0, id="blocks_at_cap"),   # 3 x 2% = 6% open, at the 6% cap
+    pytest.param(2, True, 2.0, id="closing_one_frees_heat"),   # 4% open
+])
+def test_heat_check(open_trades, allowed, remaining):
+    """Merged (v268) from test_heat_check_blocks_at_cap and test_closing_one_frees_heat."""
+    trades = [_trade(100.0, 98.0, 100)] * open_trades
     chk = heat_check(trades, BALANCE, candidate_risk_pct=1.0, cap_pct=6.0)
-    assert chk["allowed"] is False
-    assert chk["remaining"] == pytest.approx(0.0)
-
-
-def test_closing_one_frees_heat():
-    trades = [_trade(100.0, 98.0, 100)] * 2   # 4% open
-    chk = heat_check(trades, BALANCE, candidate_risk_pct=1.0, cap_pct=6.0)
-    assert chk["allowed"] is True
-    assert chk["remaining"] == pytest.approx(2.0)
+    assert chk["allowed"] is allowed
+    assert chk["remaining"] == pytest.approx(remaining)
 
 
 def test_horizon_capacity():

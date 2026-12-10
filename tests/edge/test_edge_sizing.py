@@ -24,14 +24,13 @@ def test_quarter_kelly_capped_to_ceiling():
     assert kelly_risk_pct(stats) == RISK_CEILING_PCT
 
 
-def test_zero_edge_floors():
-    stats = {"win_rate": 0.60, "avg_win_r": 0.3, "avg_loss_r": 1.0, "n": 200}
+@pytest.mark.parametrize("stats", [
     # f* = 0.6 - 0.4/0.3 = negative -> floor
-    assert kelly_risk_pct(stats) == RISK_FLOOR_PCT
-
-
-def test_small_sample_floors():
-    stats = {"win_rate": 0.90, "avg_win_r": 0.5, "avg_loss_r": 1.0, "n": 12}
+    pytest.param({"win_rate": 0.60, "avg_win_r": 0.3, "avg_loss_r": 1.0, "n": 200}, id="zero_edge"),
+    pytest.param({"win_rate": 0.90, "avg_win_r": 0.5, "avg_loss_r": 1.0, "n": 12}, id="small_sample"),
+])
+def test_kelly_floors(stats):
+    """Merged (v268) from test_zero_edge_floors and test_small_sample_floors."""
     assert kelly_risk_pct(stats) == RISK_FLOOR_PCT
 
 
@@ -79,10 +78,16 @@ def _cfg(mode):
             "max_position_value_absolute": 0, "max_risk_amount_absolute": 0}
 
 
-def test_default_mode_unchanged():
+@pytest.mark.parametrize("mode", [
+    pytest.param("risk_pct", id="default_mode_unchanged"),
+    pytest.param("min_of_all", id="new_modes_without_inputs_fall_back_to_config_risk"),
+])
+def test_config_risk_sizing(mode):
+    """Merged (v268) from test_default_mode_unchanged and
+    test_new_modes_without_inputs_fall_back_to_config_risk."""
     from swingbot.core.planning.account import compute_position_size
     # entry 100, stop 98 -> $2 risk/share; 1% of 10k = $100 -> 50 shares.
-    out = compute_position_size(100.0, 98.0, _cfg("risk_pct"))
+    out = compute_position_size(100.0, 98.0, _cfg(mode))
     assert out["shares"] == 50
 
 
@@ -114,12 +119,6 @@ def test_min_of_all_takes_the_smallest():
     out = compute_position_size(100.0, 98.0, _cfg("min_of_all"),
                                 strategy_stats=stats, ticker_atr_pct=3.0)
     assert out["shares"] == 35  # min(1.0 config, 2.0 kelly, 0.7 vol) = 0.7
-
-
-def test_new_modes_without_inputs_fall_back_to_config_risk():
-    from swingbot.core.planning.account import compute_position_size
-    out = compute_position_size(100.0, 98.0, _cfg("min_of_all"))
-    assert out["shares"] == 50
 
 
 def test_set_sizing_mode_accepts_the_three_edge_modes():

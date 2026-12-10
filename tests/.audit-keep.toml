@@ -811,5 +811,11 @@
 "tests/scout/test_autopsy_cuts.py::test_weekend_hold_excludes_entry_and_exit" = "param: already parametrised with other argnames"
 "tests/scout/test_autopsy_exclusions.py::test_closed_just_before_the_window_is_kept" = "param: already parametrised with other argnames"
 "tests/scout/test_autopsy_exclusions.py::test_open_at_any_moment_is_excluded_whatever_the_close" = "param: already parametrised with other argnames"
+"tests/edge/test_rs_gate.py::test_bearish_laggard_passes" = "param: long/short branch; keep sides visible"
+"tests/edge/test_rs_gate.py::test_bearish_leader_blocked" = "param: long/short branch; keep sides visible"
+"tests/edge/test_rs_gate.py::test_bullish_laggard_blocked" = "param: long/short branch; keep sides visible"
+"tests/edge/test_rs_gate.py::test_bullish_leader_passes" = "param: long/short branch; keep sides visible"
+"tests/edge/test_risk_of_loss.py::test_a_long_stop_below_entry_loses_shares_times_distance" = "param: long/short branch; keep sides visible"
+"tests/edge/test_risk_of_loss.py::test_a_short_stop_above_entry_loses_shares_times_distance" = "param: long/short branch; keep sides visible"
 
 [renamed]
