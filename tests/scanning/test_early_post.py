@@ -200,3 +200,86 @@ def test_a_failing_wake_is_swallowed(outbox):
 ])
 def test_ticker_of_reads_the_items_when_the_dict_has_no_ticker(per_ticker, expected):
     assert early_post._ticker_of(per_ticker) == expected
+
+
+def _within(seconds, fn):
+    """Run fn on a helper thread; fail instead of hanging the suite."""
+    box = {}
+
+    def run():
+        try:
+            fn()
+        except BaseException as exc:                           # noqa: BLE001 -- surfaced below
+            box["exc"] = exc
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(seconds)
+    assert not t.is_alive(), "blocked"
+    return box.get("exc")
+
+
+class _Fatal(BaseException):
+    pass
+
+
+def test_a_base_exception_halts_and_never_hangs_the_scan():
+    def process(pt, at):
+        raise _Fatal("consumer killed")
+
+    poster = EarlyPoster(process, maxsize=1)
+    poster.start()
+
+    def scan():
+        for i in range(10):                                    # far past maxsize 1
+            poster.submit({"ticker": f"T{i}"}, 0.0)
+        poster.finish()
+    exc = _within(5, scan)
+    assert isinstance(exc, StoreWriteHalt) and isinstance(exc.__cause__, _Fatal)
+    assert poster.processed == 0 and poster.fallback == []
+
+
+def test_a_raise_inside_the_error_handler_halts(monkeypatch):
+    monkeypatch.setattr(early_post, "_ticker_of", lambda pt: 1 / 0)
+    poster = EarlyPoster(lambda pt, at: (_ for _ in ()).throw(KeyError("x")), maxsize=1)
+    poster.start()
+
+    def scan():
+        for i in range(5):
+            poster.submit({"ticker": f"T{i}"}, 0.0)
+        poster.finish()
+    exc = _within(5, scan)
+    assert isinstance(exc, StoreWriteHalt) and isinstance(exc.__cause__, ZeroDivisionError)
+
+
+def test_submit_and_finish_do_not_block_on_a_dead_consumer(monkeypatch):
+    poster = EarlyPoster(lambda pt, at: None, maxsize=1)
+    monkeypatch.setattr(poster, "_drain", lambda: None)        # the thread exits at once
+    poster.start()
+    poster._thread.join()
+
+    def scan():
+        for i in range(5):
+            poster.submit({"ticker": f"T{i}"}, 0.0)
+        poster.finish()
+    exc = _within(5, scan)
+    assert isinstance(exc, StoreWriteHalt)
+
+
+def test_a_second_start_is_a_no_op():
+    poster = EarlyPoster(lambda pt, at: None)
+    poster.start()
+    first = poster._thread
+    poster.start()
+    assert poster._thread is first
+    poster.submit({"ticker": "AAPL"}, 0.0)
+    poster.finish()
+    assert poster.processed == 1
+
+
+def test_a_non_halting_fill_error_counts_and_propagates_unchanged(outbox):
+    outbox["fill_exc"] = ValueError("bad embed")
+    wakes = []
+    sink = EarlySink("42", wake=lambda: wakes.append(1))
+    with pytest.raises(ValueError, match="bad embed"):
+        sink.fill("ev-p-AAPL", ALERT)
+    assert sink.posted == [ALERT] and wakes == []

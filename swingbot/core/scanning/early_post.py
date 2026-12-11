@@ -35,6 +35,7 @@ from swingbot.core.scanning import alert_outbox
 log = logging.getLogger(__name__)
 
 _STOP = object()
+_PUT_POLL_S = 0.2  # how often a blocked put re-checks for a halt or a dead consumer
 
 
 def _ticker_of(per_ticker) -> str:
@@ -79,15 +80,42 @@ class EarlyPoster:
         """Enqueue one ticker; drops once halted. Never raises a halt into the pool."""
         if self.halted is not None:
             return
-        self._queue.put((per_ticker, analysed_at))
+        self._put((per_ticker, analysed_at))
+
+    def _consumer_dead(self) -> bool:
+        return self._thread is not None and not self._thread.is_alive()
+
+    def _put(self, item) -> None:
+        """Blocking put that gives up once halted or once the consumer is gone,
+        so a dead consumer can never hang the scan."""
+        while True:
+            try:
+                self._queue.put(item, timeout=_PUT_POLL_S)
+                return
+            except queue.Full:
+                if self.halted is not None:
+                    return
+                if self._consumer_dead():
+                    self._halt(RuntimeError("early-post consumer thread is not alive"),
+                               "early post consumer died")
+                    return
+
+    def _halt(self, exc: BaseException, msg: str) -> None:
+        if self.halted is None:
+            self.halted = _as_halt(exc, f"{msg}: {type(exc).__name__}: {exc}")
+            log.error("Early post halted: %s -- draining without processing", self.halted)
 
     def _drain(self) -> None:
         while True:
             item = self._queue.get()
             if item is _STOP:
                 return
-            if self.halted is None:
+            if self.halted is not None:
+                continue
+            try:
                 self._run_one(*item)
+            except BaseException as exc:  # noqa: BLE001 -- the consumer must outlive any raise
+                self._halt(exc, "early post consumer failed")
 
     def _run_one(self, per_ticker, analysed_at) -> None:
         try:
@@ -109,10 +137,32 @@ class EarlyPoster:
         """Stop the consumer, wait for it, and raise its halt if one occurred."""
         if self._thread is not None and not self._finished:
             self._finished = True
-            self._queue.put(_STOP)
-            self._thread.join()
+            self._stop_consumer()
         if self.halted is not None:
             raise self.halted
+
+    def _stop_consumer(self) -> None:
+        """Send the sentinel and join; a consumer already gone is a halt, never a hang."""
+        while self._thread.is_alive():
+            try:
+                self._queue.put(_STOP, timeout=_PUT_POLL_S)
+                break
+            except queue.Full:
+                continue
+        self._thread.join()
+        if self._consumer_died_early():
+            self._halt(RuntimeError("early-post consumer thread exited before the stop"),
+                       "early post consumer died")
+
+    def _consumer_died_early(self) -> bool:
+        """True when items were left unread: the thread exited without reaching _STOP."""
+        while True:
+            try:
+                item = self._queue.get_nowait()
+            except queue.Empty:
+                return False
+            if item is not _STOP:
+                return True
 
 
 class EarlySink:
