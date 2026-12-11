@@ -119,6 +119,14 @@ def test_deliver_alert_records_the_post_only_with_the_cooldown_flag(quiet, monke
     assert recorded == ["posted"]
 
 
+def test_deliver_alert_forwards_the_analysed_stamp(quiet, monkeypatch):
+    seen = []
+    monkeypatch.setattr(alerts, "_emit_alert_posted",
+                        lambda plan, analysed_at=None: seen.append(analysed_at))
+    _deliver(Chan(), ("FULL", None, None), analysed_at=1000.5)
+    assert seen == [1000.5]
+
+
 # --- cap credit -----------------------------------------------------------------
 
 @pytest.fixture
