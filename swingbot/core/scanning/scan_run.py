@@ -369,6 +369,14 @@ def _scan_tickers() -> list:
     return tickers
 
 
+def _size_frame_cache(tickers: list) -> None:
+    """v264: size the parsed-frame cache to this scan's symbols (3 per ticker, floor 256)."""
+    capacity = data_store.frame_cache_capacity(len(tickers))
+    evicted = data_store.set_normalized_frame_cache_capacity(capacity)
+    if evicted:
+        log.info("Frame cache capacity %d: evicted %d least-recently-used frame(s)", capacity, evicted)
+
+
 def _analysis_cache() -> tuple[str, "analysis_structure.StructureCache | None"]:
     """ANALYSIS_CACHE and the cache it selects, read once per scan (v245)."""
     mode = analysis_structure.analysis_cache_mode()
@@ -697,6 +705,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
         params = ScanParams.from_config()
 
     tickers = _scan_tickers()
+    _size_frame_cache(tickers)
     # One calendar lookup per scan, passed down rather than re-derived per
     # ticker per horizon. `None` off an opex day (and whenever the feature is
     # off) leaves both thresholds exactly as configured.

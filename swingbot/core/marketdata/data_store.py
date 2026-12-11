@@ -269,7 +269,12 @@ OHLCV_COLUMNS = ["Open", "High", "Low", "Close", "Volume"]
 # identity.  Returning a defensive copy is deliberate: scan enrichment adds
 # columns to frames, and exposing this shared object would let one scan alter
 # the next scan's input.
-_NORMALIZED_FRAME_CACHE_MAX = 256
+# v264: the cap follows the scanned watchlist -- three frames per ticker,
+# never below the old fixed 256. run_scan sets it at scan start through
+# set_normalized_frame_cache_capacity(frame_cache_capacity(n)).
+FRAME_CACHE_FLOOR = 256
+FRAME_CACHE_PER_TICKER = 3
+_NORMALIZED_FRAME_CACHE_MAX = FRAME_CACHE_FLOOR
 _normalized_frame_cache: OrderedDict[tuple[str, tuple[int, int, int]], pd.DataFrame] = OrderedDict()
 _normalized_frame_cache_lock = threading.Lock()
 _normalized_frame_cache_hits = 0
@@ -298,7 +303,34 @@ def normalized_frame_cache_stats() -> dict[str, int]:
     with _normalized_frame_cache_lock:
         return {"entries": len(_normalized_frame_cache),
                 "hits": _normalized_frame_cache_hits,
-                "misses": _normalized_frame_cache_misses}
+                "misses": _normalized_frame_cache_misses,
+                "capacity": _NORMALIZED_FRAME_CACHE_MAX}
+
+
+def frame_cache_capacity(n_tickers: int) -> int:
+    """v264: how many parsed frames to keep for a scan of `n_tickers` symbols."""
+    return max(FRAME_CACHE_FLOOR, FRAME_CACHE_PER_TICKER * max(0, int(n_tickers)))
+
+
+def set_normalized_frame_cache_capacity(capacity: int) -> int:
+    """v264: set the cap; evict least-recently-used frames above it.
+
+    Growing only raises the cap (nothing is evicted). Returns the number of
+    frames evicted. A capacity below 1 is clamped to 1.
+    """
+    global _NORMALIZED_FRAME_CACHE_MAX
+    with _normalized_frame_cache_lock:
+        _NORMALIZED_FRAME_CACHE_MAX = max(1, int(capacity))
+        return _evict_over_capacity()
+
+
+def _evict_over_capacity() -> int:
+    """Drop the oldest frames until the cache fits its cap. Caller holds the lock."""
+    evicted = 0
+    while len(_normalized_frame_cache) > _NORMALIZED_FRAME_CACHE_MAX:
+        _normalized_frame_cache.popitem(last=False)
+        evicted += 1
+    return evicted
 
 
 def _cached_normalized_frame(path: str, signature: tuple[int, int, int]) -> pd.DataFrame | None:
@@ -319,8 +351,7 @@ def _remember_normalized_frame(path: str, signature: tuple[int, int, int], frame
     with _normalized_frame_cache_lock:
         _normalized_frame_cache[key] = frame.copy(deep=True)
         _normalized_frame_cache.move_to_end(key)
-        while len(_normalized_frame_cache) > _NORMALIZED_FRAME_CACHE_MAX:
-            _normalized_frame_cache.popitem(last=False)
+        _evict_over_capacity()
 
 
 def load_normalized(ticker: str, interval: str, base_dir: str = DATA_DIR) -> pd.DataFrame | None:
