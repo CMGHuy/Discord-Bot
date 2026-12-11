@@ -52,7 +52,7 @@ def test_strict_mode_and_lf(name):
 def test_env_is_grepped_never_sourced():
     text = _text("heartbeat_watch.sh")
     assert "cut -d= -f2-" in text
-    assert "source " not in text
+    assert not re.search(r"\bsource ", text)   # "resource " is not a source command
     assert '. "$ROOT/.env"' not in text
 
 

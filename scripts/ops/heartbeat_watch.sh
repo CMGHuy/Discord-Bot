@@ -23,7 +23,17 @@
 # its own state file, logs/monitor_watch.state. Nothing in it can change the
 # heartbeat line, the heartbeat state or the exit code.
 #
-# Owner: the partner (ops), for both checks and both state files. Permanent:
+# v264: a third step, on live runs only (never --dry-run or --test), every run,
+# weekends included: memory per container against its limit (docker stats),
+# the disk holding $ROOT (df), and the age of logs/housekeeping_status.json,
+# decided by scripts/ops/resource_watch.py (stdlib, host python3). Above 80 %
+# (or a status older than 36 h) it posts once per rise; the notice resets below
+# 70 %, silently (one "<iso> resource change ..." line). Per-target state lives
+# in logs/resource_watch.state and advances only after a delivered post. Silent
+# when the helper is absent. Nothing in it can change the other two checks'
+# lines, state or the exit code.
+#
+# Owner: the partner (ops), for all three checks and their state files. Permanent:
 # removed only when a monitor outside the VM replaces it, by its own spec,
 # together with logs/monitor_watch.state. It dies with the VM.
 #
@@ -54,6 +64,10 @@ STOPS_UNCHECKED_S=600
 # or the literal `absent` (no monitor key). priced_age counts from the later of
 # priced_at (or started_at after a restart) and today's 09:30 ET.
 MONITOR_SQL="SELECT CASE WHEN NOT (doc ? 'monitor') THEN 'absent' ELSE concat_ws('|', coalesce(floor(extract(epoch FROM now() - (doc->'monitor'->>'tick_at')::timestamptz))::bigint::text, ''), coalesce(floor(extract(epoch FROM now() - greatest(coalesce((doc->'monitor'->>'priced_at')::timestamptz, (doc->'monitor'->>'started_at')::timestamptz), ((now() AT TIME ZONE 'America/New_York')::date + time '09:30') AT TIME ZONE 'America/New_York')))::bigint::text, ''), coalesce(doc->'monitor'->>'market_open', ''), CASE WHEN jsonb_typeof(doc->'monitor'->'positions') = 'array' THEN jsonb_array_length(doc->'monitor'->'positions')::text ELSE 'null' END, coalesce(doc->'monitor'->>'unquoted_count', '0'), coalesce((SELECT string_agg(value, ',') FROM jsonb_array_elements_text(coalesce(doc->'monitor'->'unquoted', '[]'::jsonb))), ''), coalesce(doc->'monitor'->>'fetch_failed', 'false'), coalesce((SELECT string_agg(value, ',') FROM jsonb_array_elements_text(coalesce(doc->'monitor'->'check_errors', '[]'::jsonb))), '')) END FROM bot_heartbeat WHERE key = 'bot'"
+
+RESOURCE_STATE_FILE="$ROOT/logs/resource_watch.state"
+RESOURCE_HELPER="$ROOT/scripts/ops/resource_watch.py"
+HOUSEKEEPING_STATUS="$ROOT/logs/housekeeping_status.json"
 
 DRY_RUN=0
 TEST_POST=0
@@ -256,6 +270,64 @@ monitor_check() {   # the v184 stop-monitor verdict: its own line after the hear
   monitor_deliver "$verdict" "$action" "$line" "$message"
 }
 
+disk_pct() {        # used % of the filesystem holding $ROOT, digits only, or nothing
+  local pct
+  pct="$({ df -P "$ROOT" 2>/dev/null || true; } | awk 'NR == 2 { sub(/%/, "", $5); print $5 }')"
+  case "$pct" in ''|*[!0-9]*) pct="" ;; esac
+  echo "$pct"
+}
+
+read_mem() {        # name|MemPerc per running container, or nothing
+  { docker stats --no-stream --format '{{.Name}}|{{.MemPerc}}' </dev/null 2>/dev/null || true; }
+}
+
+resource_emit() {   # notice -> one v261 `error` event when the host CLI exists (the writer drops weekend days)
+  [ -f "$ROOT/scripts/ops/emit_event.py" ] || return 0
+  (cd "$ROOT" && python3 scripts/ops/emit_event.py error --container host logger=host.resource \
+    exc_type=ResourceThreshold "message=$1" </dev/null >/dev/null 2>&1) || true
+}
+
+resource_deliver() { # notices (one per line) -> one post; the state advances only when delivered
+  local count joined line notice
+  count="$(printf '%s\n' "$1" | grep -c .)"
+  joined="${1//$'\n'/; }"
+  line="$(now_iso) resource notices=$count action=alert"
+  if [ -z "$(env_value OPS_ALERT_WEBHOOK_URL)" ]; then
+    record "$line delivered=no-webhook"   # state untouched: posts once a URL is set
+    return 0
+  fi
+  if ! post "[swingbot ops] Resource WARNING on ${HOSTNAME:-the VM}: $joined"; then
+    record "$line delivered=failed"       # state untouched: retried on the next run
+    return 0
+  fi
+  python3 "$RESOURCE_HELPER" commit --state "$RESOURCE_STATE_FILE"
+  record "$line delivered=yes"
+  while IFS= read -r notice; do resource_emit "$notice"; done <<< "$1"
+}
+
+resource_check() {  # v264: memory per container, disk, housekeeping status age; own lines, own state
+  local disk errfile notices change
+  [ -f "$RESOURCE_HELPER" ] || return 0
+  disk="$(disk_pct)"
+  errfile="$RESOURCE_STATE_FILE.err"
+  set --
+  [ -z "$disk" ] || set -- --disk-pct "$disk"
+  if ! notices="$(read_mem | python3 "$RESOURCE_HELPER" check --state "$RESOURCE_STATE_FILE" \
+      --status "$HOUSEKEEPING_STATUS" "$@" 2> "$errfile" | tr -d '\r')"; then
+    record "$(now_iso) resource verdict=error action=none"
+    return 0
+  fi
+  while IFS= read -r change; do
+    change="${change%$'\r'}"
+    [ -z "$change" ] || record "$(now_iso) resource $change"
+  done < "$errfile"
+  if [ -z "$notices" ]; then
+    python3 "$RESOURCE_HELPER" commit --state "$RESOURCE_STATE_FILE"
+    return 0
+  fi
+  resource_deliver "$notices"
+}
+
 mkdir -p "$ROOT/logs"
 touch "$LOG"
 
@@ -272,5 +344,8 @@ HB_VERDICT=""
 if [ "$DRY_RUN" = 0 ] || [ "$AGE_GIVEN" = 1 ]; then heartbeat_check; fi
 if [ "$DRY_RUN" = 0 ] || [ "$MON_GIVEN" = 1 ]; then
   monitor_check || record "$(now_iso) monitor verdict=error action=none"
+fi
+if [ "$DRY_RUN" = 0 ]; then
+  resource_check || record "$(now_iso) resource verdict=error action=none"
 fi
 exit 0
