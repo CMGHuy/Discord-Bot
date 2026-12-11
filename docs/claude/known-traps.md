@@ -741,8 +741,11 @@ a behaviour change, never a fixture to refresh.
   still miss today's bar). A US listing is stale one session behind; any
   other ticker gets 3 sessions. Telemetry (`stale_symbols`,
   `stale_frame_tickers`), the delta-crawl warning, the scan guard and the
-  refresher all call it. Never add a fourth copy, and never `.date()` a
-  tz-aware index.
+  refresher all call it. One older copy remains in
+  `benchmarks._previous_session` (benchmarks only); never add another, and
+  never `.date()` a tz-aware index. The stale-frame ops notice reads
+  telemetry, so it fires whatever `STALE_FRAME_GUARD` is set to; only
+  `STALE_FRAME_ALERT_PCT=100` silences it.
 - **Live lane only.** `_scan_one` checks staleness only when it is given
   `now`, which only `scan_run._scan_ticker` passes. Replay, outlook, the
   extra-candidate lane and the perf script pass none and never skip. Do not

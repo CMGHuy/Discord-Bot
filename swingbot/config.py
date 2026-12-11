@@ -1155,7 +1155,8 @@ FIELDS: list[Field] = [
           options=["on", "log", "off"],
           help="v271. on: the live scan skips new signals for a ticker whose daily frame "
                "misses a session it should contain (open trades are still monitored). "
-               "log: log it, scan anyway. off: no check."),
+               "log: log it, scan anyway. off: no skip (the stale-frame ops notice still fires; "
+               "silence it with STALE_FRAME_ALERT_PCT=100)."),
     Field("STALE_FRAME_ALERT_PCT", "STALE_FRAME_ALERT_PCT", "Data Sources",
           "Ops alert: stale daily frames above (%)", type="number", default="10",
           min=1, max=100, step=1,
