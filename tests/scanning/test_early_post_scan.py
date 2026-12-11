@@ -3,12 +3,14 @@ TradeLog through _scan_env): run /replicate-prod-db first. The outbox calls
 are monkeypatched; the consumer thread is real."""
 import logging
 import threading
+from types import SimpleNamespace
 
 import pytest
 
 import swingbot.config as config
 from swingbot.core.db.write_failure import StoreWriteHalt
-from swingbot.core.scanning import alert_outbox, engine, scan_run
+from swingbot.core.edge import throttle
+from swingbot.core.scanning import alert_outbox, engine, runstate, scan_run
 from tests.scanning.test_scan_rebuild_wiring import _Store, _scan_env
 
 pytestmark = pytest.mark.usefixtures("no_short_interest_queue")
@@ -159,8 +161,10 @@ def test_an_early_raise_before_the_plan_write_falls_to_the_end_pass(early, outbo
 
 
 def test_a_stubbed_plan_is_never_rebuilt_by_the_end_pass(early, outbox, monkeypatch, caplog):
-    """A non-halting stub failure (a stub already exists for the plan) leaves
-    the stored plan to the outbox: no re-merge, no end-pass build, a loud log."""
+    """A non-halting stub failure (a stub already exists for the plan): the
+    plan stays stored, no alert is posted (the outbox holds no row for it),
+    the end pass never retries it (no re-merge, no second build), and the
+    failure is logged at ERROR naming the plan."""
     def stub(plan, *, analysed_at, channel_id, repo=None, now=None):
         raise ValueError("conflicting_event")
 
@@ -173,3 +177,165 @@ def test_a_stubbed_plan_is_never_rebuilt_by_the_end_pass(early, outbox, monkeypa
     assert len(_Store.plans) == 1 and progress.qualifying_found == 1
     assert any(_Store.plans[0].plan_id in r.getMessage() for r in caplog.records
                if r.levelno >= logging.ERROR)
+
+
+@pytest.mark.parametrize("stop, sector, posted, cap, expected", [
+    (False, None, 0, 10, False),
+    (True, None, 0, 10, True),                    # a stop request: the end pass stops at once
+    (False, "Technology", 0, 10, True),           # sector-stamped: the end pass decides
+    (False, None, 2, 2, True),                    # the per-scan cap is reached
+    (False, None, 1, 2, False),
+])
+def test_early_skip_rules(monkeypatch, stop, sector, posted, cap, expected):
+    monkeypatch.setattr(runstate, "is_stop_requested", lambda: stop)
+    monkeypatch.setattr(config, "MAX_ALERTS_PER_SCAN", cap)
+    ap = SimpleNamespace(sink=SimpleNamespace(posted=[("embed", None, None, None)] * posted))
+    assert scan_run._early_skip(SimpleNamespace(sector=sector), ap) is expected
+
+
+def test_a_sector_stamped_item_is_built_only_by_the_end_pass(early, outbox, monkeypatch):
+    stamped = scan_run._merge_ticker
+
+    def merge(pt, ctx, tally):
+        items = stamped(pt, ctx, tally)
+        for item in items:
+            item.sector = "Technology"
+        return items
+
+    monkeypatch.setattr(scan_run, "_merge_ticker", merge)
+    calls = _spy(monkeypatch)
+    alerts, _, _ = _run(lambda: None)
+    assert [c[1] for c in calls] == [False] and len(alerts) == 1 and outbox["stub"] == []
+
+
+def test_early_posts_stop_at_the_per_scan_cap(early, outbox, monkeypatch):
+    monkeypatch.setattr(config, "MAX_ALERTS_PER_SCAN", 0)
+    calls = _spy(monkeypatch)
+    alerts, _, _ = _run(lambda: None)
+    assert [c[1] for c in calls] == [False] and len(alerts) == 1 and outbox["stub"] == []
+
+
+def _count_merges(monkeypatch, *, fail_first=False):
+    threads, inner = [], scan_run._merge_ticker
+
+    def merge(pt, ctx, tally):
+        threads.append(threading.current_thread().name)
+        if fail_first and len(threads) == 1:
+            raise RuntimeError("merge blew up")
+        return inner(pt, ctx, tally)
+
+    monkeypatch.setattr(scan_run, "_merge_ticker", merge)
+    return threads
+
+
+def test_an_error_after_the_merge_sends_the_ticker_to_the_end_pass_once(
+        early, outbox, monkeypatch, caplog):
+    threads = _count_merges(monkeypatch)
+    calls = _spy(monkeypatch, early_raise=RuntimeError("chart blew up"))
+    alerts, _, _ = _run(lambda: None)
+    assert threads == ["early-post"]                    # merged once, on the consumer
+    assert [c[1] for c in calls] == [True, False]       # tried early, built by the end pass
+    assert len(alerts) == 1 and outbox["stub"] == []
+    assert "Early post failed for T0 (" in caplog.text
+
+
+def test_a_kill_check_error_after_the_merge_sends_the_ticker_to_the_end_pass_once(
+        early, outbox, monkeypatch, caplog):
+    """V263-11 review: a non-halting raise from the consumer's kill check (a
+    failed set_kill write) never reaches EarlyPoster's fallback, so the ticker
+    is merged once and built once, by the end pass."""
+    real = scan_run._watch_kill
+
+    def watch(kill, tally, ap):
+        if threading.current_thread().name == "early-post":
+            raise RuntimeError("set_kill write failed")
+        return real(kill, tally, ap)
+
+    monkeypatch.setattr(scan_run, "_watch_kill", watch)
+    threads = _count_merges(monkeypatch)
+    calls = _spy(monkeypatch)
+    progress = scan_run.ScanProgress()
+    with caplog.at_level(logging.ERROR, logger=scan_run.log.name):
+        alerts, _, _ = _run(lambda: None, progress)
+    assert threads == ["early-post"]                    # merged once, never re-merged
+    assert [c[1] for c in calls] == [False]             # built once, by the end pass
+    assert len(alerts) == 1 and outbox["stub"] == [] and progress.qualifying_found == 1
+    assert "Early post failed after the merge for T0; 1 item(s) go to the end pass" in caplog.text
+
+
+def test_a_kill_check_halt_on_the_consumer_halts_the_scan(early, outbox, monkeypatch):
+    def watch(kill, tally, ap):
+        if threading.current_thread().name == "early-post":
+            raise StoreWriteHalt("kill switch could not be stored")
+
+    monkeypatch.setattr(scan_run, "_watch_kill", watch)
+    calls = _spy(monkeypatch)
+    with pytest.raises(StoreWriteHalt):
+        _run(lambda: None)
+    assert calls == []
+
+
+def test_a_merge_error_falls_back_and_is_merged_in_the_scan_thread(early, outbox, monkeypatch):
+    stats = []
+    monkeypatch.setattr(scan_run.telemetry, "log_scan_telemetry", stats.append)
+    monkeypatch.setattr(scan_run.telemetry, "scan_slowdown", lambda: False)
+    threads = _count_merges(monkeypatch, fail_first=True)
+    alerts, _, _ = _run(lambda: None)
+    assert threads[0] == "early-post" and len(threads) == 2 and threads[1] != "early-post"
+    assert len(alerts) == 1 and outbox["stub"] == []
+    assert stats[0]["early_post"] == {"posted": 0, "held": 0, "end_pass": 0, "fallback": 1}
+
+
+def test_scan_telemetry_counts_the_early_path_only_when_early(early, outbox, monkeypatch):
+    stats = []
+    monkeypatch.setattr(scan_run.telemetry, "log_scan_telemetry", stats.append)
+    monkeypatch.setattr(scan_run.telemetry, "scan_slowdown", lambda: False)
+    _run(lambda: None)
+    _run(None)                         # T0 is open now; the off run still logs one row
+    assert stats[0]["early_post"] == {"posted": 1, "held": 0, "end_pass": 0, "fallback": 0}
+    assert "rebuild" in stats[0] and "early_post" not in stats[1]
+
+
+def test_a_drawdown_kill_engages_before_the_first_early_alert(early, outbox, monkeypatch):
+    order = []
+    monkeypatch.setattr(scan_run, "_kill_inputs", lambda spy_df: (25.0, 0.0))
+    monkeypatch.setattr(throttle, "set_kill",
+                        lambda on, reason="manual": order.append("kill") or {})
+    real = scan_run._build_alert
+    monkeypatch.setattr(scan_run, "_build_alert",
+                        lambda item, ap, rq: order.append("build") or real(item, ap, rq))
+    progress = scan_run.ScanProgress()
+    _run(lambda: None, progress)
+    assert order == ["kill", "build"] and progress.posted_before_kill == []
+
+
+class _Watch:
+    def __init__(self, engage_at, engaged=False):
+        self.engage_at, self.engaged = engage_at, engaged
+
+    def check(self, failed):
+        if failed >= self.engage_at:
+            self.engaged = True
+            return "21% of universe failed data quality"
+        return None
+
+
+def _pass(posted, progress):
+    return SimpleNamespace(posted=posted, progress=progress)
+
+
+@pytest.mark.parametrize("watch, posted, expected", [
+    (_Watch(3), {"AAPL": 72, "MSFT": 65}, ["AAPL", "MSFT"]),   # engages now, after two posts
+    (_Watch(3, engaged=True), {"AAPL": 72}, []),             # engaged before them
+    (_Watch(3), {}, []),                                     # nothing posted yet
+    (_Watch(9), {"AAPL": 72}, []),                           # never engages
+])
+def test_watch_kill_lists_only_posts_made_before_this_engagement(watch, posted, expected):
+    progress = scan_run.ScanProgress()
+    scan_run._watch_kill(watch, SimpleNamespace(data_quality_failed=3), _pass(posted, progress))
+    assert progress.posted_before_kill == expected
+
+
+def test_watch_kill_without_progress_never_raises():
+    scan_run._watch_kill(_Watch(0), SimpleNamespace(data_quality_failed=1),
+                         _pass({"AAPL": 72}, None))

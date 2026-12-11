@@ -1495,8 +1495,13 @@ def _rebuild_fn(ap: _AlertPass, fresh_data) -> Callable:
 
 
 def _watch_kill(kill: _KillWatch, tally: _MergeTally, ap: _AlertPass) -> None:
-    """One kill-switch check against the running data-quality count."""
+    """One kill-switch check against the running data-quality count. When this
+    check first engages the switch after early posts, it lists those tickers
+    (in post order) on the progress for the kill notice."""
+    was = kill.engaged
     kill.check(tally.data_quality_failed)
+    if kill.engaged and not was and ap.posted and ap.progress is not None:
+        ap.progress.posted_before_kill = list(ap.posted)
 
 
 def _early_ctx(scan_items: list, mctx: _MergeCtx, tally: _MergeTally, ap: _AlertPass,
@@ -1550,20 +1555,63 @@ def _early_process(per_ticker, analysed_at, ectx: _EarlyCtx) -> None:
     early order per representative, best first. `analysed_at` is unused (each
     item carries it from `_merge_ticker`); it keeps EarlyPoster's shape. A raise
     in the merge reaches EarlyPoster (the ticker falls back); later raises are
-    routed per item by `_early_item_safe`."""
+    routed per item by `_early_item_safe`, or by `_early_kill_check` for the
+    kill check (the whole ticker goes to the end pass); halts pass through.
+    After the merge nothing but a halt leaves here, so a ticker is never
+    merged twice."""
     items = _merge_ticker(per_ticker, ectx.mctx, ectx.tally)
     reps = dedup.dedup_scan_items(items)
     ectx.merged.extend(items)
     ectx.deduped.extend(reps)
     reps.sort(key=lambda item: (item.all_requirements_met, item.conf.score), reverse=True)
-    _watch_kill(ectx.kill, ectx.tally, ectx.ap)
+    if not _early_kill_check(per_ticker, reps, ectx):
+        return
     for item in reps:
         _early_item_safe(item, ectx)
 
 
+def _early_kill_check(per_ticker, reps: list, ectx: _EarlyCtx) -> bool:
+    """The consumer's kill check (`throttle.set_kill` writes to the database).
+    False when a non-halting raise sent this ticker's representatives to the
+    end pass; a halting raise propagates."""
+    try:
+        _watch_kill(ectx.kill, ectx.tally, ectx.ap)
+    except Exception as exc:
+        if write_failure.halts_issuance(exc):
+            raise
+        ticker = reps[0].result.ticker if reps else early_post._ticker_of(per_ticker)
+        swallowed(log, "scan.early_post.kill", exc,
+                  "Early post failed after the merge for %s; %d item(s) go to the end pass",
+                  ticker, len(reps), level=logging.ERROR, exc_info=True)
+        ectx.end_items.extend(reps)
+        return False
+    return True
+
+
+def _early_skip(item, ap: _AlertPass) -> bool:
+    """True when this item is left to the end pass untouched: a stop request
+    (the end pass then stops at once), a sector-stamped item (the end pass's
+    cross-ticker rules decide it), or the per-scan alert cap already reached."""
+    if runstate.is_stop_requested() or getattr(item, "sector", None):
+        return True
+    return len(ap.sink.posted) >= getattr(config, "MAX_ALERTS_PER_SCAN", 10)
+
+
+def _early_telemetry(ectx: "_EarlyCtx | None") -> dict:
+    """The scan telemetry's `early_post` counts; empty on an end-of-scan run."""
+    if ectx is None:
+        return {}
+    return {"early_post": {"posted": len(ectx.sink.posted), "held": len(ectx.held),
+                           "end_pass": len(ectx.end_items), "fallback": ectx.fallback}}
+
+
 def _early_item(item, ectx: _EarlyCtx) -> None:
     """Re-quote and build one representative on the early order; a held plan
-    waits for the end pass with its per-ticker quote."""
+    waits for the end pass with its per-ticker quote. A skipped item goes to
+    the end pass untouched (no quote, no build)."""
+    if _early_skip(item, ectx.ap):
+        ectx.end_items.append(item)
+        return
     rq = Requote([item])
     ectx.requotes.append(rq)
     for fresh in rq.iter_fresh([item], rebuild=ectx.rebuild):
@@ -2051,6 +2099,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
             "short_funnel": funnel.snapshot(),
             **fetch.fetch_stats(),
             **_rebuild_stats(requotes),
+            **_early_telemetry(ectx),
             **_cache_telemetry(cache_mode, analysis_cache),
             **fetch_async.shadow_telemetry(),   # v262: async_diffs, shadow mode only
         }
