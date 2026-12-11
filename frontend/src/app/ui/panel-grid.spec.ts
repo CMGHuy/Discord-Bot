@@ -46,19 +46,16 @@ describe('sb-panel-grid ordering', () => {
     expect(orders()).toEqual(['', '', '']);
   });
 
-  it('orders by the band it is in', () => {
+  // Merged (v268) from "orders by the band it is in" (performance first, positions second,
+  // activity third) and "falls back to declaration order in a band with no entry".
+  it.each([
+    { case: 'orders by the band it is in', viewport: 'xs', expected: ['1', '0', '2'] },
+    { case: 'falls back to declaration order in a band with no entry', viewport: 'lg', expected: ['', '', ''] },
+  ] as { case: string; viewport: 'xs' | 'lg'; expected: string[] }[])('$case', ({ viewport, expected }) => {
     host.order.set({ xs: ['performance', 'positions', 'activity'] });
-    host.viewportAt.set('xs');
+    host.viewportAt.set(viewport);
     fixture.detectChanges();
-    // performance first, positions second, activity third
-    expect(orders()).toEqual(['1', '0', '2']);
-  });
-
-  it('falls back to declaration order in a band with no entry', () => {
-    host.order.set({ xs: ['performance', 'positions', 'activity'] });
-    host.viewportAt.set('lg');
-    fixture.detectChanges();
-    expect(orders()).toEqual(['', '', '']);
+    expect(orders()).toEqual(expected);
   });
 
   it('leaves an unnamed panel after the named ones rather than dropping it', () => {

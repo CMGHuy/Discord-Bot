@@ -82,16 +82,13 @@ for (const theme of TOKEN_THEMES) {
       });
     }
 
-    it('--on-accent on --accent-fill clears 4.5:1', () => {
-      expect(ratio(tok('--on-accent'), tok('--accent-fill'))).toBeGreaterThanOrEqual(4.5);
-    });
-
-    /* v167 §2 / v195 §1.1: --accent-fill-hi is the hover fill of the primary
-     * button, so white ink sits on it too. Under Graphite it measures 5.00:1
-     * against --accent-fill's 5.74:1; the thinner margin is why it is checked
-     * by name rather than assumed from --accent-fill. */
-    it('--on-accent on --accent-fill-hi clears 4.5:1', () => {
-      expect(ratio(tok('--on-accent'), tok('--accent-fill-hi'))).toBeGreaterThanOrEqual(4.5);
+    /* Merged (v268) from "--on-accent on --accent-fill clears 4.5:1" and "--on-accent on
+     * --accent-fill-hi clears 4.5:1". v167 §2 / v195 §1.1: --accent-fill-hi is the hover fill of
+     * the primary button, so white ink sits on it too. Under Graphite it measures 5.00:1
+     * against --accent-fill's 5.74:1; the thinner margin is why it is checked by name rather
+     * than assumed from --accent-fill. */
+    it.each(['--accent-fill', '--accent-fill-hi'])('--on-accent on %s clears 4.5:1', (fill) => {
+      expect(ratio(tok('--on-accent'), tok(fill))).toBeGreaterThanOrEqual(4.5);
     });
   });
 

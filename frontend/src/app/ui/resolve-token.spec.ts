@@ -92,12 +92,12 @@ describe('parseRoot and resolveAll follow the dump_tokens.py rules', () => {
     expect(() => resolveAll({ bg: 'var(--missing)' })).toThrow('--missing is not defined');
   });
 
-  it('rejects a cycle', () => {
-    expect(() => resolveAll({ a: 'var(--b)', b: 'var(--a)' })).toThrow('cycle at --a');
-  });
-
-  it('rejects fallback syntax', () => {
-    expect(() => resolveAll({ a: '#fff', b: 'var(--a, #000)' })).toThrow('only plain var');
+  // Merged (v268) from "rejects a cycle" and "rejects fallback syntax".
+  it.each([
+    { case: 'a cycle', tokens: { a: 'var(--b)', b: 'var(--a)' }, error: 'cycle at --a' },
+    { case: 'fallback syntax', tokens: { a: '#fff', b: 'var(--a, #000)' }, error: 'only plain var' },
+  ])('rejects $case', ({ tokens, error }) => {
+    expect(() => resolveAll(tokens)).toThrow(error);
   });
 });
 

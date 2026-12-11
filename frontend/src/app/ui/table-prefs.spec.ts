@@ -65,13 +65,11 @@ describe('readTableColumns', () => {
       .toEqual(['ticker', 'num', 'status']);
   });
 
-  it('keeps the two densities independent', () => {
-    const prefs = { 'tables.trades.full.columns': ['ticker'] };
-    expect(readTableColumns(prefs, 'trades', 'compact', baseline)).toEqual(baseline);
-  });
-
-  it('keeps two tables independent', () => {
-    const prefs = { 'tables.dashboard.compact.columns': ['ticker'] };
+  // Merged (v268) from "keeps the two densities independent" and "keeps two tables independent".
+  it.each([
+    { case: 'the two densities', prefs: { 'tables.trades.full.columns': ['ticker'] } },
+    { case: 'two tables', prefs: { 'tables.dashboard.compact.columns': ['ticker'] } },
+  ])('keeps $case independent', ({ prefs }) => {
     expect(readTableColumns(prefs, 'trades', 'compact', baseline)).toEqual(baseline);
   });
 
@@ -88,12 +86,12 @@ describe('readTableDensity', () => {
     expect(readTableDensity({}, 'trades')).toBe('compact');
   });
 
-  it('reads a stored density', () => {
-    expect(readTableDensity({ 'tables.trades.density': 'full' }, 'trades')).toBe('full');
-  });
-
-  it('rejects a value that is not a density', () => {
-    expect(readTableDensity({ 'tables.trades.density': 'enormous' }, 'trades')).toBe('compact');
+  // Merged (v268) from "reads a stored density" and "rejects a value that is not a density".
+  it.each([
+    { case: 'reads a stored density', stored: 'full', expected: 'full' },
+    { case: 'rejects a value that is not a density', stored: 'enormous', expected: 'compact' },
+  ])('$case', ({ stored, expected }) => {
+    expect(readTableDensity({ 'tables.trades.density': stored }, 'trades')).toBe(expected);
   });
 });
 
