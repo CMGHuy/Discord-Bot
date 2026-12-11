@@ -2050,13 +2050,33 @@ def _monitor_quote_worker(tickers: list) -> tuple:
 
 def monitor_quotes(tickers: list) -> dict:
     """v171 D8: the one quote fetch trade_monitor and the plan manager share.
-    Process-bounded like every live-price path (_run_bounded's docstring)."""
+    v263: on v262's md_loop when fetch_async.async_on(); process-bounded
+    otherwise, exactly as before (_monitor_quotes_bounded)."""
     if not tickers:
         return {}
     if config.MARKETDATA_LAYER == "off":
         return {t: QuoteDetail(symbol=t, price=p, trade_at=None, bid=None, ask=None,
                                quote_at=None, source="legacy")
                 for t, p in _legacy_price_batch(tickers).items()}
+    from swingbot.core.scanning import fetch_async
+    if fetch_async.async_on():
+        return _monitor_quotes_async(list(tickers))
+    return _monitor_quotes_bounded(list(tickers))
+
+
+def _flush_monitor_counters() -> None:
+    """D9: persist the STOP_MONITOR rows now; no scan flushes them off-session."""
+    from swingbot.core.marketdata.shared import counters
+    try:
+        counters.flush()
+    except Exception as exc:  # counting never breaks the monitor tick
+        swallowed(log, "scan.plan_manager.counter_flush", exc, "D9 counter flush failed",
+                  level=logging.DEBUG, exc_info=True)
+
+
+def _monitor_quotes_bounded(tickers: list) -> dict:
+    """Process-bounded like every live-price path (_run_bounded's docstring);
+    also the spot-metal leg of the async path."""
     from swingbot.core.marketdata.shared import counters
     from swingbot.core.scanning import fetch
     out = fetch._run_bounded(_monitor_quote_worker, (list(tickers),),
@@ -2069,12 +2089,35 @@ def monitor_quotes(tickers: list) -> dict:
         return {}
     docs, rows = out
     counters.merge(rows)
-    try:  # D9: persist the STOP_MONITOR rows now; no scan flushes them off-session
-        counters.flush()
-    except Exception as exc:  # counting never breaks the monitor tick
-        swallowed(log, "scan.plan_manager.counter_flush", exc, "D9 counter flush failed",
-                  level=logging.DEBUG, exc_info=True)
+    _flush_monitor_counters()
     return {t: QuoteDetail.from_doc(d) for t, d in docs.items()}
+
+
+def _monitor_quotes_async(tickers: list) -> dict:
+    """v263: MARKETDATA_ASYNC=on. Alpaca on v262's md_loop at STOP_MONITOR,
+    yfinance and spot metals in a spawned process, so a stream-woken pass
+    pays no interpreter start (spec Part B)."""
+    import functools
+    from swingbot.core.marketdata import data, spot_metals
+    from swingbot.core.scanning import fetch_async
+    spot, plain = spot_metals.split_spot(tickers)
+    out = _monitor_quotes_bounded(list(spot)) if spot else {}
+    if not plain:
+        return out
+    try:
+        quotes = data.get_quote_batch(
+            list(plain), asker=Asker.STOP_MONITOR, fresh_only=True,
+            ask=functools.partial(fetch_async.ask_quotes, asker=Asker.STOP_MONITOR),
+            yf_fetch=fetch_async.bounded_yf_quotes)
+    except Exception as exc:  # v184: the liveness stamp must see the failure
+        swallowed(log, "scan.plan_manager.monitor_quotes_async", exc,
+                  "stop monitor: async quote batch failed: %s", exc,
+                  level=logging.WARNING, exc_info=True)
+        mark_monitor_batch_failed()
+        return out
+    out.update({t: q for t, q in quotes.items() if _usable_price(q.price)})
+    _flush_monitor_counters()
+    return out
 
 
 def _price_batch_fn(tickers):
