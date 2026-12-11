@@ -150,15 +150,21 @@ mkdir -p data logs exports market_data
 # therefore means the assumption is wrong, not that a file moved -- so say
 # so rather than carrying on.
 #
-# Non-fatal: a genuinely new install has no trades.json yet, and refusing to
+# The check is "data/ is empty", not "a named file is missing": the book is
+# Postgres-only since v116 and scripts/ops/archive_legacy_data.py (v264)
+# deletes the old data/trades.json, so a per-file check would warn on every
+# deploy after the archive. A deployed data/ always holds something
+# (admin_session_secret, scan_telemetry.jsonl, deploy markers, ...).
+#
+# Non-fatal: a genuinely new install has an empty data/ yet, and refusing to
 # deploy one would be worse than the warning.
-if [ ! -f data/trades.json ]; then
+if [ -z "$(ls -A data 2>/dev/null)" ]; then
   echo "" >&2
-  echo "WARNING: $(pwd)/data/trades.json does not exist." >&2
+  echo "WARNING: $(pwd)/data/ is empty." >&2
   echo "If this is NOT a first deploy, stop and check where the state lives" >&2
   echo "before trusting what the dashboard shows -- the containers will come" >&2
-  echo "up healthy and empty either way. Expected layout:" >&2
-  echo "  $(pwd)/data/{trades,plans,account,state,watchlist}.json" >&2
+  echo "up healthy and empty either way. Expected: $(pwd)/data holding" >&2
+  echo "admin_session_secret, scan_telemetry.jsonl and the deploy markers." >&2
   echo "" >&2
 fi
 

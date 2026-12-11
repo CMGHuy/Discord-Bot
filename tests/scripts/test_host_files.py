@@ -2,6 +2,8 @@
 documented in DEPLOY_HETZNER.md (spec "Host files, installed and documented")."""
 import configparser
 import pathlib
+import shutil
+import subprocess
 
 import pytest
 
@@ -96,3 +98,52 @@ def test_the_undo_steps_sit_in_the_rolling_back_section():
     assert "rm /etc/logrotate.d/swing-bot" in section
     assert "rm /etc/systemd/journald.conf.d/swing-bot.conf" in section
     assert "rollback_to.sh" in section
+
+
+# --- the state-directory check survives archive_legacy_data.py ------------------
+
+def _state_check_block():
+    lines = DEPLOY.read_text(encoding="utf-8").splitlines()
+    start = next(i for i, l in enumerate(lines) if l.startswith("if ") and "ls -A data" in l)
+    end = lines.index("fi", start)
+    return "\n".join(lines[start:end + 1])
+
+
+def _bash_seeing(path):
+    git = shutil.which("git")
+    candidates = [shutil.which("bash")]
+    if git:
+        candidates.append(str(pathlib.Path(git).resolve().parents[1] / "usr" / "bin" / "bash.exe"))
+    for bash in filter(None, candidates):
+        try:
+            probe = subprocess.run([bash, "-c", f'test -d "{path.as_posix()}"'],
+                                   capture_output=True, timeout=20)
+        except OSError:
+            continue
+        if probe.returncode == 0:
+            return bash
+    return None
+
+
+def test_the_state_check_no_longer_names_the_archived_trades_json():
+    block = _state_check_block()
+    assert "trades.json" not in block
+    assert "data/ is empty" in block
+
+
+@pytest.mark.parametrize("files, warns", [
+    ((), True),
+    (("admin_session_secret",), False),
+    (("scan_telemetry.jsonl",), False),
+])
+def test_the_state_check_warns_only_on_an_empty_data_dir(tmp_path, files, warns):
+    bash = _bash_seeing(tmp_path)
+    if bash is None:
+        pytest.skip("no bash that can see the tmp dir")
+    (tmp_path / "data").mkdir()
+    for name in files:
+        (tmp_path / "data" / name).write_text("x", encoding="utf-8")
+    script = f'cd "{tmp_path.as_posix()}" && {_state_check_block()}'
+    run = subprocess.run([bash, "-c", script], capture_output=True, text=True, timeout=20)
+    assert run.returncode == 0
+    assert ("WARNING" in run.stderr) is warns
