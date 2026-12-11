@@ -278,14 +278,23 @@ def test_a_dedup_error_after_the_merge_sends_the_ticker_to_the_end_pass_once(
 
     monkeypatch.setattr(scan_run.dedup, "dedup_scan_items", dedup)
     threads = _count_merges(monkeypatch)
-    calls = _spy(monkeypatch)
+    calls, spy, combined = _spy(monkeypatch), scan_run._build_alert, []
+
+    def record(item, ap, requote):          # an empty combined_from is a "" embed field
+        combined.append(list(item.combined_from))
+        return spy(item, ap, requote)
+
+    monkeypatch.setattr(scan_run, "_build_alert", record)
     progress = scan_run.ScanProgress()
     with caplog.at_level(logging.ERROR, logger=scan_run.log.name):
         alerts, _, _ = _run(lambda: None, progress)
     assert threads == ["early-post"]                    # merged once, never re-merged
     assert [c[1] for c in calls] == [False]             # built once, by the end pass
     assert len(alerts) == 1 and outbox["stub"] == [] and progress.qualifying_found == 1
+    assert len(combined) == 1 and len(combined[0]) == 1
+    assert set(combined[0][0]) == {"strategy", "horizon_key", "level"}
     assert "Early post failed after the merge for T0; 1 item(s) go to the end pass" in caplog.text
+
 
 def test_a_kill_check_halt_on_the_consumer_halts_the_scan(early, outbox, monkeypatch):
     def watch(kill, tally, ap):

@@ -1580,7 +1580,7 @@ def _early_reps(per_ticker, items: list, ectx: _EarlyCtx) -> list | None:
         if write_failure.halts_issuance(exc):
             raise
         if reps is None:              # the dedup failed: its raw items stand in
-            reps = list(items)
+            reps = [_as_own_rep(item) for item in items]
             ectx.deduped.extend(reps)
         ticker = reps[0].result.ticker if reps else early_post._ticker_of(per_ticker)
         swallowed(log, "scan.early_post.reps", exc,
@@ -1589,6 +1589,17 @@ def _early_reps(per_ticker, items: list, ectx: _EarlyCtx) -> list | None:
         ectx.end_items.extend(reps)
         return None
     return reps
+
+
+def _as_own_rep(item):
+    """A raw item standing in for its own dedup representative: an empty
+    `combined_from` gets the one entry dedup would give a single-item cluster
+    (an empty one renders a "" embed field, which Discord rejects)."""
+    if not item.combined_from:
+        item.combined_from = [{"strategy": item.result.strategy,
+                               "horizon_key": item.result.horizon_key,
+                               "level": item.conf.level}]
+    return item
 
 
 def _early_skip(item, ap: _AlertPass) -> bool:
