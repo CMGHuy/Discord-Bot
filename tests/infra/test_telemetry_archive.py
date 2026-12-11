@@ -76,6 +76,22 @@ def test_identical_content_gives_identical_archive_bytes(tmp_path):
     first = open(ta.archive_path(str(tmp_path), "2026-11"), "rb").read()
     _seed_archive(tmp_path, "2026-11", rows)
     assert open(ta.archive_path(str(tmp_path), "2026-11"), "rb").read() == first
+    # gzip header bytes 4:8 are the mtime; its 1 s resolution hides a missing mtime=0 above
+    assert first[4:8] == bytes(4)
+
+
+def test_a_failed_replace_keeps_the_old_archive_and_no_temp_file(tmp_path, monkeypatch):
+    rows = [_row("2026-11-02T15:00:00+00:00")]
+    _seed_archive(tmp_path, "2026-11", rows)
+
+    def refuse(_src, _dst):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(ta.os, "replace", refuse)
+    with pytest.raises(OSError, match="disk full"):
+        _seed_archive(tmp_path, "2026-11", [_row("2026-11-03T15:00:00+00:00")])
+    assert _archive(tmp_path, "2026-11") == rows
+    assert [p.name for p in (tmp_path / "telemetry").iterdir()] == ["scan_telemetry-2026-11.jsonl.gz"]
 
 
 def test_read_jsonl_counts_malformed_lines_and_treats_missing_as_empty(tmp_path):
