@@ -749,7 +749,7 @@ a behaviour change, never a fixture to refresh.
   `off` double count changes `off` and needs its own spec.
 - **Early posting is scheduled-scan only.** The kwarg is
   `_run_scan_posting_partial(early_post=True)`, set only by
-  `_session_scan_tick`. The admin-UI scan shares `_run_scan_posting_partial`,
+  `_scan_and_send` (reached from `_session_scan_tick`). The admin-UI scan shares `_run_scan_posting_partial`,
   so never default it to True.
 - **One thread writes.** Heat checks and store writes of an early scan run
   only on the `early-post` consumer thread. A pool-thread callback that does

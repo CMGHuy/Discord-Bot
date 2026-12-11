@@ -216,7 +216,7 @@ Every Alpaca and yfinance request in `swingbot/` (bot, spawned `_run_bounded` wo
   monitoring and description: neither is a screen or licenses B7–B9.
 - **Early alerts and the stream monitor (v263).** Two switches, both `off`
   by default and both hot-reloadable. With `ALERT_EARLY_POST=on`, only the
-  scheduled scan (`_session_scan_tick` → `_run_scan_posting_partial(early_post=True)`
+  scheduled scan (`_session_scan_tick` → `_scan_and_send` → `_run_scan_posting_partial(early_post=True)`
   → `run_scan(early_post_wake=...)`) posts each alert as soon as its ticker
   is analysed. Manual `/scan`, recap, the admin-UI scan, the strategy pass and
   `short_run` keep the end-of-scan path. The switch is read once per scan,
