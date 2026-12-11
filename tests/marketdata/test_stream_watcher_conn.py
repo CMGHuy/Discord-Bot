@@ -79,10 +79,10 @@ NVDA_ENTRY = WatchLevel("NVDA", 150.0, "at_or_above", 1, 3.0)
 
 
 def _watcher(connect, *, enabled=lambda: True, in_window=lambda: True, clock=None,
-             now=None, levels=(MSFT_STOP,)):
+             now=None, levels=(MSFT_STOP,), credentials=lambda: ("KEY", "SECRET")):
     w = StreamWatcher(connect=connect, sleep=Sleeps(), clock=clock or Clock(),
                       now_fn=now or Clock(1000.0), enabled=enabled, in_window=in_window,
-                      credentials=lambda: ("KEY", "SECRET"))
+                      credentials=credentials)
     w.set_levels(list(levels))
     return w
 
@@ -201,3 +201,37 @@ def test_outside_the_session_no_socket_opens(emitted):
     w = _watcher(connect, in_window=lambda: False)
     _run(w, 3)
     assert connect.urls == [] and w._sleep.calls == [sw.RESYNC_S] * 3 and emitted == []
+
+
+@pytest.mark.parametrize("creds", [("", ""), ("KEY", ""), ("", "SECRET")])
+def test_missing_credentials_close_the_gate(emitted, creds):
+    connect = Connector()
+    w = _watcher(connect, credentials=lambda: creds)
+    _run(w, 2)
+    assert connect.urls == [] and w._sleep.calls == [sw.RESYNC_S] * 2 and emitted == []
+
+
+def test_an_error_frame_mid_session_is_a_failure_and_backs_off(emitted):
+    conn = FakeConn(CONNECTED, AUTHED, frame({"T": "subscription", "trades": ["MSFT"]}),
+                    frame({"T": "error", "code": 500, "msg": "internal error"}),
+                    frame(_trade("MSFT", 299.0)))
+    w = _watcher(Connector(conn))
+    _run(w, 1)
+    assert conn.closed and conn.frames, "stopped reading at the error frame"
+    downs = [f for n, f in emitted if n == "stream.down"]
+    assert downs == [{"reason": "StreamError: 500 internal error", "symbols": 1}]
+    assert w._sleep.calls == [sw.BACKOFF_S[0]]
+    assert w.touches.drain() == []
+
+
+def test_a_closed_gate_after_a_failure_ends_the_outage(emitted):
+    windows = [True, False, True]
+    w = _watcher(Connector(OSError("refused"), OSError("refused again")),
+                 in_window=lambda: windows.pop(0))
+    _run(w, 2)
+    assert w.status()["down_since"] is None             # idle by choice, not an outage
+    _run(w, 1)
+    downs = [f["reason"] for n, f in emitted if n == "stream.down"]
+    assert downs == ["OSError: refused", "OSError: refused again"]   # a new outage, a new event
+    assert w._sleep.calls == [sw.BACKOFF_S[0], sw.RESYNC_S, sw.BACKOFF_S[0]]  # backoff reset too
+    assert w.status()["down_since"] == 1000.0

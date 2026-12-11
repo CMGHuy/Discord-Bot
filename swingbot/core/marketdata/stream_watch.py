@@ -236,6 +236,7 @@ class StreamWatcher:
         while not self._stopping.is_set() and (max_cycles is None or cycles < max_cycles):
             cycles += 1
             if self._gate() is not None:
+                self._down_since, self._failures = None, 0   # idle by choice ends any outage
                 await self._sleep(RESYNC_S)
                 continue
             try:
