@@ -107,6 +107,66 @@ History: until suites existed, six loose `tests/test_config_*.py` files ran in
 no CI shard at all (the shards listed directories, and nobody owned the
 strays); the guard now makes "every test file is in a suite" a gate.
 
+## Writing tests that don't duplicate
+
+v268 merged and retired the copies the suite had grown (spec
+`docs/superpowers/specs/2026-12-07-v268-test-consolidation-design.md`, before/after
+numbers in its `## Results`). These rules keep it from growing them back. They
+apply to every new test, backend and frontend.
+
+- **Parametrize first.** Two tests that differ only in literals are one test:
+  `@pytest.mark.parametrize("arg, expected", [...], ids=[...])` with readable
+  ids, so a failure still names its case; frontend `it.each` / `describe.each`.
+  The id or the docstring keeps the provenance (bug, plan id or reason) each
+  case came from.
+- **A behaviour shared by several implementations goes in a contract helper,**
+  not one copy per implementation. Backend: a non-`Test` base class in
+  `tests/_contracts/<feature>_contract.py` (a helper, not `test_*.py`, so it
+  belongs to no suite), run by each feature file as
+  `class Test<Feature>Contract(<Feature>Contract): pass`; the per-class file
+  keeps only what is specific to that class. Test ids name the implementation.
+  Where a registry exists (edge modules, strategies, stores), build the case
+  list with `tests._contracts.registry_params(<registry names>)` and pin it
+  with `tests._contracts.assert_registry_complete(registry, covered, what=...)`,
+  so a new registry entry without a contract case fails instead of going
+  unguarded. A change under `tests/_contracts/` makes `testrun.py changed`
+  widen to the full selection (`select_tests.CONTRACT_PREFIXES`): a contract
+  reaches every implementation. Frontend:
+  `frontend/src/testing/<feature>.contract.ts` exports
+  `describe<X>Contract(name, make)` and imports `describe`/`it`/`expect` from
+  `'vitest'` explicitly (`tsconfig.app.json` compiles the folder, so no Node
+  API there either). `ls tests/_contracts frontend/src/testing` lists the
+  existing contracts: extend one before writing a new one.
+- **Setup repeated in three or more files becomes a factory or builder** in
+  the narrowest `conftest.py` the files share (never the root
+  `tests/conftest.py`, which every suite loads). A fixture another directory
+  imports by name keeps its name.
+- **Guards are marked, never merged.** A test that pins lookahead, parity,
+  cache choice, training-data point-in-time or a seed carries
+  `@pytest.mark.invariant` (function, class or module `pytestmark`).
+  `tests/hooks/`, `tests/dev/` and
+  `tests/backtesting/test_preregistration_ledger_file.py` are protected by
+  path in code (`scripts/dev/testaudit/protect.py::PROTECTED_PREFIXES`); other
+  guards are `[protected]` entries in `tests/.audit-keep.toml`. Coverage cannot
+  see what these guard, so the audit never lists them in any bucket. Renaming a
+  protected test adds an `"old node id" = "new node id"` line under
+  `[renamed]`, or `test_audit.py inventory --check` reports it missing.
+- **The keep list is the memory of decisions.** A candidate the audit lists
+  but that must stay (it gives the more precise failure, it guards an optional
+  import, ...) gets one `"node id or path" = "reason"` line under `[keep]` in
+  `tests/.audit-keep.toml`; later reports exclude it. Never a bare key without
+  a reason.
+- **Check before adding a near-copy.**
+  `python scripts/dev/test_audit.py analyse <suite> && python scripts/dev/test_audit.py report`
+  (backend; `DUP`/`SUBSUMED` need the suite's `.test-audit/<suite>.coverage`
+  from `test_audit.py collect <suite>`) and `node frontend/scripts/test-audit.mjs`
+  (frontend) list `PARAM`, `CONTRACT`, `DUP`, `SUBSUMED` and `RETIRED-*`
+  candidates. A deletion or merge of an existing test goes through the five-step
+  gate of the v268 spec § 3 (`test_audit.py gate`, the named `old -> new`
+  commit message, `test_audit.py mutate` for `DUP`/`SUBSUMED`, the suite green
+  with a function count that does not rise, `git grep` of the file's path and
+  module clean).
+
 ## Change-aware selection (`changed`)
 
 `python scripts/dev/testrun.py changed` runs only the test files that reach
@@ -269,7 +329,7 @@ diagnose while something else is running.**
 
 ## A second load-sensitive test: `test_analytics_perf`
 
-`tests/test_analytics_perf.py::test_build_snapshot_5000_trades_under_2_seconds`
+`tests/analytics/test_analytics_perf.py::test_build_snapshot_5000_trades_under_2_seconds`
 asserts a **wall-clock budget**, so it measures the machine as much as the
 code. Observed on 2026-08-12 on a loaded box, same commit, consecutive runs:
 

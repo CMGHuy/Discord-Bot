@@ -365,6 +365,11 @@ feature, never the limit raised. CI builds one job per suite from that file;
 never hand-list one in `deploy.yml` (`tests/dev/test_suites.py` enforces).
 Detail: `docs/claude/testing-cost.md` § Test suites.
 
+**Write tests that don't duplicate** (v268): parametrize first; a behaviour
+shared by several implementations goes in a contract helper
+(`tests/_contracts/`, `frontend/src/testing/`); never merge `invariant` or
+`[protected]` tests. Detail: `testing-cost.md` § Writing tests that don't duplicate.
+
 **A failed test is fixed and re-run alone** (`testrun.py file ...` or
 `pytest path::test`), never by re-running the whole suite; a fix touching other
 files widens to `testrun.py changed`. **No full suite before or after merging
