@@ -184,6 +184,10 @@ def _append_overflow_digest(to_send: list, overflow: list, follow_score) -> None
         return
     digest = "+%d more: %s" % (len(digest_items),
                                ", ".join(f"{t} ({s})" for t, s in digest_items))
+    if not to_send:  # v263: early posts spent the cap, so no embed carries the digest
+        log.info("alert cap used by early posts; %d plan(s) not posted: %s",
+                 len(digest_items), digest)
+        return
     last_embed = to_send[-1][0]
     existing_footer = last_embed.footer.text if last_embed.footer else None
     last_embed.set_footer(text=f"{existing_footer} | {digest}" if existing_footer else digest)
@@ -264,11 +268,13 @@ def _emit_alert_posted(plan, *, analysed_at: float | None = None) -> None:
 
 
 async def _post_alert(send_to, embed, chart_path, plan, mirrored: bool, view_cls,
-                      *, record_post: bool = False) -> None:
+                      *, record_post: bool = False,
+                      analysed_at: float | None = None) -> "discord.Message":
     """Send one full alert: content line, chart, plan buttons. silent=True
     only once the mirror landed (the alerts channel forces it regardless).
     record_post (v152 D3, scheduled path only): write the 'posted' cooldown
-    row once Discord accepted the send -- a failed send records nothing."""
+    row once Discord accepted the send -- a failed send records nothing.
+    Returns the sent message; analysed_at (v263) stamps `alert.posted`."""
     view = view_cls(plan.plan_id, author_id=None) if plan is not None else None
     kwargs = {**ui.push_kwargs(embed), "silent": mirrored}
     if chart_path:
@@ -277,11 +283,51 @@ async def _post_alert(send_to, embed, chart_path, plan, mirrored: bool, view_cls
         kwargs["view"] = view
     msg = await send_to.send(**kwargs)
     log_posted(embed, getattr(plan, "ticker", None), send_to)
-    _emit_alert_posted(plan)   # v261
+    _emit_alert_posted(plan, analysed_at=analysed_at)   # v261
     if view is not None:
         view.message = msg
     if record_post and plan is not None:
         await asyncio.to_thread(cooldown.record, plan, "posted")
+    return msg
+
+
+async def _deliver_alert(destination, alert: tuple, *, simple_channel, firehose_channel,
+                         firehose_id: str, route_by_confidence: bool, apply_cooldown: bool,
+                         analysed_at: float | None = None) -> "discord.Message | None":
+    """Deliver one alert: pick the channel, mirror, post. Called by _send_alerts
+    (the scan batch) and by the alert outbox sender (alert_delivery, v263).
+    Returns the full alert's message, or None when the post raised (logged).
+
+    PlanActionView is imported lazily here rather than at module top to avoid
+    a circular import: views.py imports from
+    swingbot.core.planning.plan_store, and scanning.py is imported very early
+    during bot startup (bot_core.py registers commands from every
+    swingbot/commands/* module) -- a top-level import is safe today (no
+    cycle exists), but the lazy import documents the intent and costs
+    nothing at this call frequency (once per alert message, not per scan
+    tick)."""
+    from swingbot.commands.views import PlanActionView
+
+    # Tolerant unpack: engine.py emits 4-tuples (..., simple_embed), but the
+    # legacy 3-tuple shape is still built by hand in tests. A missing 4th
+    # element just means "no simple mirror for this one".
+    embed, chart_path, plan = alert[0], alert[1], alert[2]
+    simple_embed = alert[3] if len(alert) > 3 else None
+    send_to = _destination(destination, firehose_channel, firehose_id, plan,
+                           route_by_confidence)
+    # ONE ping per signal, from the simple channel: the mirror goes FIRST
+    # and its success decides whether the full alert is silenced.
+    mirrored = await _mirror(simple_channel, simple_embed, plan)
+    # v110 s6.2: each send is isolated -- one failure is logged with its
+    # traceback and the rest of the batch still posts.
+    try:
+        return await _post_alert(send_to, embed, chart_path, plan, mirrored, PlanActionView,
+                                 record_post=apply_cooldown, analysed_at=analysed_at)
+    except Exception:
+        log.warning("Could not post alert for %s -- the rest of the batch still posts.",
+                    getattr(plan, "ticker", None) or getattr(embed, "title", "?"),
+                    exc_info=True)
+        return None
 
 
 async def _hold_by_cooldown(alerts: list) -> tuple[list, list]:
@@ -303,7 +349,7 @@ async def _hold_by_cooldown(alerts: list) -> tuple[list, list]:
 
 
 async def _send_alerts(destination, alerts, route_by_confidence: bool = False, *,
-                       apply_cooldown: bool = False) -> list:
+                       apply_cooldown: bool = False, cap_used: int = 0) -> list:
     """alerts: list of (embed, chart_path, plan_or_none, simple_text_or_none)
     tuples; the 4th element is optional (see the unpack below).
 
@@ -321,14 +367,7 @@ async def _send_alerts(destination, alerts, route_by_confidence: bool = False, *
 
     Every plan-carrying alert gets a PlanActionView(plan.plan_id,
     author_id=None) attached (any user may click); legacy (no-plan) alerts
-    get no view. PlanActionView is imported lazily here rather than at
-    module top to avoid a circular import: views.py imports from
-    swingbot.core.planning.plan_store, and scanning.py is imported very early during
-    bot startup (bot_core.py registers commands from every
-    swingbot/commands/* module) -- a top-level import is safe today (no
-    cycle exists), but the lazy import documents the intent and costs
-    nothing at this call frequency (once per alert message, not per scan
-    tick).
+    get no view. Each alert is delivered by _deliver_alert.
 
     `route_by_confidence` (Task E86) is opt-in and OFF by default: it re-routes
     below-top-confidence alerts to DISCORD_CHANNEL_FIREHOSE_ID (when configured) via
@@ -342,8 +381,10 @@ async def _send_alerts(destination, alerts, route_by_confidence: bool = False, *
     ALERT_SYMBOL_COOLDOWN_HOURS is held -- before the cap -- and every post
     that lands is recorded. Returns the held plans ([] when the flag is off).
     The plan and its trade are already in the book; only the post is held.
+
+    `cap_used` (v263) is the number of MAX_ALERTS_PER_SCAN slots this scan's
+    early posts already took; this pass sends at most what is left.
     """
-    from swingbot.commands.views import PlanActionView
     from swingbot.core.analytics.rank import follow_score
 
     # Alert-flood control (Task E77): _ordered_alerts already ranks by
@@ -353,7 +394,7 @@ async def _send_alerts(destination, alerts, route_by_confidence: bool = False, *
     if apply_cooldown:
         alerts, held = await _hold_by_cooldown(alerts)
     ordered = _ordered_alerts(alerts)
-    cap = getattr(config, "MAX_ALERTS_PER_SCAN", 10)
+    cap = max(0, getattr(config, "MAX_ALERTS_PER_SCAN", 10) - cap_used)
     to_send, overflow = ordered[:cap], ordered[cap:]
     if overflow:
         _append_overflow_digest(to_send, overflow, follow_score)
@@ -363,25 +404,10 @@ async def _send_alerts(destination, alerts, route_by_confidence: bool = False, *
     simple_channel = _simple_alert_channel()
 
     for alert in to_send:
-        # Tolerant unpack: engine.py emits 4-tuples (..., simple_embed), but the
-        # legacy 3-tuple shape is still built by hand in tests. A missing 4th
-        # element just means "no simple mirror for this one".
-        embed, chart_path, plan = alert[0], alert[1], alert[2]
-        simple_embed = alert[3] if len(alert) > 3 else None
-        send_to = _destination(destination, firehose_channel, firehose_id, plan,
-                               route_by_confidence)
-        # ONE ping per signal, from the simple channel: the mirror goes FIRST
-        # and its success decides whether the full alert is silenced.
-        mirrored = await _mirror(simple_channel, simple_embed, plan)
-        # v110 s6.2: each send is isolated -- one failure is logged with its
-        # traceback and the rest of the batch still posts.
-        try:
-            await _post_alert(send_to, embed, chart_path, plan, mirrored, PlanActionView,
-                              record_post=apply_cooldown)
-        except Exception:
-            log.warning("Could not post alert for %s -- the rest of the batch still posts.",
-                        getattr(plan, "ticker", None) or getattr(embed, "title", "?"),
-                        exc_info=True)
+        await _deliver_alert(destination, alert, simple_channel=simple_channel,
+                             firehose_channel=firehose_channel, firehose_id=firehose_id,
+                             route_by_confidence=route_by_confidence,
+                             apply_cooldown=apply_cooldown)
     return held
 
 
@@ -410,12 +436,15 @@ async def post_short_universe(destination, *, bot=None, require_confirmation: bo
 
 
 async def send_then_short(destination, base_alerts, *, bot=None, require_confirmation: bool = True,
-                          route_by_confidence: bool = False, apply_cooldown: bool = False) -> list:
+                          route_by_confidence: bool = False, apply_cooldown: bool = False,
+                          cap_used: int = 0) -> list:
     """Send the base alerts, THEN run the extra lane (the scheduled-path invariant).
-    Returns every plan the v152 cooldown held across both ([] without it)."""
+    Returns every plan the v152 cooldown held across both ([] without it).
+    cap_used (v263) credits the base alerts only: the short lane never posts early."""
+    credit = {"cap_used": cap_used} if cap_used else {}
     held = list(await _send_alerts(destination, base_alerts,
                                    route_by_confidence=route_by_confidence,
-                                   apply_cooldown=apply_cooldown))
+                                   apply_cooldown=apply_cooldown, **credit))
     await post_short_universe(destination, bot=bot, require_confirmation=require_confirmation,
                               route_by_confidence=route_by_confidence,
                               apply_cooldown=apply_cooldown, held=held)
