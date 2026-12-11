@@ -590,6 +590,42 @@ def _rebuild_stats(requotes) -> dict:
     return {"rebuild": sum_stats(r.stats() for r in live)}
 
 
+def _kill_inputs(spy_df) -> tuple[float, float]:
+    """`(dd_pct, spy_move_pct)` for the kill switch (E47). Reads no ticker
+    result, so it may run before analysis."""
+    spy_move_pct = 0.0
+    if spy_df is not None and len(spy_df) >= 2:
+        spy_move_pct = (float(spy_df["Close"].iloc[-1]) / float(spy_df["Close"].iloc[-2]) - 1.0) * 100.0
+    equity_points = [bal for _, bal in account_module.get_balance_history_points()]
+    dd_pct = throttle.drawdown_pct(equity_points) if equity_points else 0.0
+    return dd_pct, spy_move_pct
+
+
+class _KillWatch:
+    """The kill-switch triggers, checked against a running data-quality count.
+    Engages at most once per scan; release stays manual. No lock: only one
+    thread (the scan thread, or the early path's consumer) ever calls it."""
+
+    def __init__(self, dd_pct: float, spy_move_pct: float, total_tickers: int):
+        self.dd_pct = dd_pct
+        self.spy_move_pct = spy_move_pct
+        self.total = total_tickers
+        self.engaged = False
+
+    def check(self, failed_so_far: int) -> str | None:
+        """The trigger reason, or None. The fraction is over the whole
+        universe, never the tickers seen so far, so a running check crosses
+        the limit at the same ticker the end-of-scan value would."""
+        data_fail_frac = failed_so_far / self.total if self.total else 0.0
+        reason = throttle.check_kill_triggers(self.dd_pct, self.spy_move_pct, data_fail_frac)
+        if reason and not self.engaged:
+            throttle.set_kill(True, reason)
+            log.warning("Kill switch engaged: %s (dd=%.1f%% spy_move=%.1f%% data_fail=%.0f%%)",
+                        reason, self.dd_pct, self.spy_move_pct, data_fail_frac * 100.0)
+            self.engaged = True
+        return reason
+
+
 def _usable_reversal_price(price) -> bool:
     """A live quote a reversal may settle at: finite and positive."""
     return price is not None and math.isfinite(price) and price > 0
@@ -1653,24 +1689,16 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
         scan_items.extend(_merge_ticker(per_ticker, mctx, tally))
     failed_counts = tally.failed_counts   # the funnel dict below reads it by this name
 
-    # Kill switch (E47): computed once per scan, right here -- AFTER the
-    # merge loop above (tally.data_quality_failed only exists once every
-    # per_ticker result has been folded in) and BEFORE the alert-building
-    # loop below (never inside it; this is a scan-wide reading, not a
-    # per-alert one). A firing trigger only *engages* the switch --
-    # release is manual-only (`!killswitch off`), see throttle.py's
-    # module docstring for why.
-    data_fail_frac = tally.data_quality_failed / len(tickers) if tickers else 0.0
-    spy_move_pct = 0.0
-    if spy_df is not None and len(spy_df) >= 2:
-        spy_move_pct = (float(spy_df["Close"].iloc[-1]) / float(spy_df["Close"].iloc[-2]) - 1.0) * 100.0
-    equity_points = [bal for _, bal in account_module.get_balance_history_points()]
-    dd_pct = throttle.drawdown_pct(equity_points) if equity_points else 0.0
-    kill_reason = throttle.check_kill_triggers(dd_pct, spy_move_pct, data_fail_frac)
-    if kill_reason:
-        throttle.set_kill(True, kill_reason)
-        log.warning("Kill switch engaged: %s (dd=%.1f%% spy_move=%.1f%% data_fail=%.0f%%)",
-                     kill_reason, dd_pct, spy_move_pct, data_fail_frac * 100.0)
+    # Kill switch (E47): `_kill_inputs` reads the scan-wide drawdown and SPY
+    # move, `_KillWatch` adds the data-quality fraction. Checked once here --
+    # AFTER the merge loop above (tally.data_quality_failed only exists once
+    # every per_ticker result has been folded in) and BEFORE the alert-building
+    # loop below (never inside it). A firing trigger only *engages* the switch
+    # -- release is manual-only (`!killswitch off`), see throttle.py's module
+    # docstring for why.
+    dd_pct, spy_move_pct = _kill_inputs(spy_df)
+    kill_watch = _KillWatch(dd_pct, spy_move_pct, len(tickers))
+    kill_watch.check(tally.data_quality_failed)
 
     if progress is not None:
         # Replaces the old live "progress.qualifying_found = len(scan_items)"
