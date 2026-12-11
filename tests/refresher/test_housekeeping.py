@@ -220,3 +220,40 @@ def test_read_status_missing_corrupt_and_valid(tree):
     path.write_text(json.dumps({"outcome": "ok"}), encoding="utf-8")
     assert housekeeping.read_status() == {"outcome": "ok"}
     assert housekeeping.read_status(str(path)) == {"outcome": "ok"}
+
+
+def test_a_raising_event_writer_still_records_the_run(tree, monkeypatch):
+    from swingbot.core import infra
+    calls = []
+
+    def emit(name, **fields):
+        calls.append(name)
+        raise RuntimeError("writer down")
+
+    fake = types.SimpleNamespace(emit=emit)
+    monkeypatch.setitem(sys.modules, "swingbot.core.infra.events", fake)
+    monkeypatch.setattr(infra, "events", fake, raising=False)
+    record = housekeeping.run_housekeeping(NOW, rules=[_rule("ok_rule", ["a"])])
+    assert calls == ["refresher.job"] and record["outcome"] == "ok"
+    assert housekeeping.read_status() == record
+
+
+def test_a_run_without_rules_uses_the_default_table(tree, monkeypatch):
+    asked = []
+
+    def table(now):
+        asked.append(now)
+        return [_rule("default_rule", ["a"])]
+
+    monkeypatch.setattr(housekeeping, "default_rules", table)
+    record = housekeeping.run_housekeeping(NOW)
+    assert asked == [NOW]
+    assert record["rules"]["default_rule"]["removed"] == 1
+
+
+def test_read_status_rejects_a_record_that_is_not_an_object(tree):
+    path = Path(housekeeping.status_path())
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("[1]", encoding="utf-8")
+    assert housekeeping.read_status() is None
+
