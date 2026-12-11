@@ -222,13 +222,12 @@ describe('sb-metric-card true minus (v240)', () => {
     return (f.nativeElement as HTMLElement).querySelector('.value')!.textContent!.trim();
   }
 
-  it('prints a loss with U+2212 and its unit', () => {
-    expect(valueText({ value: -2.5, decimals: 2, unit: 'R' })).toBe('−2.50R');
-    expect(valueText({ value: -12, decimals: 0, unit: '%' })).toBe('−12%');
-  });
-
-  it('prints a gain and a rounded-away loss unsigned', () => {
-    expect(valueText({ value: 2.5, decimals: 2, unit: 'R' })).toBe('2.50R');
-    expect(valueText({ value: -0.004, decimals: 2, unit: '' })).toBe('0.00');
+  // Merged (v268) from "prints a loss with U+2212 and its unit" and "prints a gain and a
+  // rounded-away loss unsigned". Each row's checks are [inputs, expected].
+  it.each([
+    { case: 'a loss with U+2212 and its unit', checks: [[{ value: -2.5, decimals: 2, unit: 'R' }, '−2.50R'], [{ value: -12, decimals: 0, unit: '%' }, '−12%']] },
+    { case: 'a gain and a rounded-away loss unsigned', checks: [[{ value: 2.5, decimals: 2, unit: 'R' }, '2.50R'], [{ value: -0.004, decimals: 2, unit: '' }, '0.00']] },
+  ] as { case: string; checks: [Record<string, unknown>, string][] }[])('prints $case', ({ checks }) => {
+    for (const [inputs, expected] of checks) expect(valueText(inputs)).toBe(expected);
   });
 });
