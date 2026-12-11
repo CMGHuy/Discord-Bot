@@ -12,7 +12,7 @@ import subprocess
 from datetime import datetime, timezone
 
 from swingbot import config
-from swingbot.core.infra.telemetry_archive import archive_signature, telemetry_rows
+from swingbot.core.infra.telemetry_archive import archive_signature, cached_telemetry_rows
 
 log = logging.getLogger(__name__)
 
@@ -60,7 +60,9 @@ def record_boot(component: str) -> None:
 
 
 #: read_markers() result per (data_dir, archive_signature): /versions asks on
-#: every request and the history spans up to six gzip archives.
+#: every request. A changed live file (every scan appends) rebuilds it from
+#: cached_telemetry_rows, which keeps the parsed archives and re-reads only
+#: the live file and a rotation leftover.
 _MARKER_CACHE: dict = {"key": None, "markers": []}
 
 
@@ -72,7 +74,7 @@ def read_markers() -> list[dict]:
         data_dir = os.path.dirname(_path())
         key = (data_dir, archive_signature(data_dir))
         if _MARKER_CACHE["key"] != key:
-            rows = telemetry_rows(data_dir=data_dir)
+            rows = cached_telemetry_rows(data_dir)
             _MARKER_CACHE.update(key=key, markers=[row for row in rows if row.get("type") == "deploy"])
         return list(_MARKER_CACHE["markers"])
     except Exception:

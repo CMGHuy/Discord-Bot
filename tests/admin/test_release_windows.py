@@ -71,8 +71,9 @@ def test_scan_history_is_read_once_until_a_file_changes(tmp_path, monkeypatch):
     path = tmp_path / "scan_telemetry.jsonl"
     _write_rows(path, [{"at": "2026-09-06T00:00:00Z", "duration_s": 40}])
     calls = []
-    real = windows.telemetry_rows
-    monkeypatch.setattr(windows, "telemetry_rows", lambda **kw: calls.append(1) or real(**kw))
+    real = windows.cached_telemetry_rows
+    monkeypatch.setattr(windows, "cached_telemetry_rows",
+                        lambda *a, **kw: calls.append(1) or real(*a, **kw))
     window = {"from": "2026-09-05T00:00:00Z", "to": None}
     for _ in range(50):
         assert windows.telemetry_for(window)["median_scan_sec"] == 40.0
@@ -116,3 +117,22 @@ def test_a_rotation_invalidates_the_cached_history(tmp_path, monkeypatch):
     ta._write_gzip_atomic(ta.archive_path(str(tmp_path), "2026-09"),
                           [{"at": "2026-09-06T15:00:00+00:00", "duration_s": 45}])
     assert windows.telemetry_for(window)["median_scan_sec"] == 45.0
+
+
+def test_a_new_scan_row_never_re_reads_the_archives(tmp_path, monkeypatch):
+    """Every scan appends to the live file; /versions must not decompress the
+    monthly archives again because of it."""
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    ta._write_gzip_atomic(ta.archive_path(str(tmp_path), "2026-09"),
+                          [{"at": "2026-09-06T15:00:00+00:00", "duration_s": 30}])
+    path = tmp_path / "scan_telemetry.jsonl"
+    _write_rows(path, [{"at": "2026-12-02T15:00:00+00:00", "duration_s": 50}])
+    reads = []
+    real = ta.read_archive
+    monkeypatch.setattr(ta, "read_archive", lambda p: reads.append(p) or real(p))
+    window = {"from": "2026-09-01T00:00:00Z", "to": None}
+    assert windows.telemetry_for(window)["median_scan_sec"] == 40.0
+    _write_rows(path, [{"at": "2026-12-02T15:00:00+00:00", "duration_s": 50},
+                       {"at": "2026-12-03T15:00:00+00:00", "duration_s": 70}])
+    assert windows.telemetry_for(window)["median_scan_sec"] == 50.0
+    assert len(reads) == 1

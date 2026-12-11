@@ -8,7 +8,7 @@ from datetime import datetime
 
 from swingbot import config
 from swingbot.core.infra.deploy_marker import read_markers
-from swingbot.core.infra.telemetry_archive import archive_signature, telemetry_rows
+from swingbot.core.infra.telemetry_archive import archive_signature, cached_telemetry_rows
 
 
 def _version(marker: dict) -> str | None:
@@ -58,7 +58,9 @@ def windows() -> list[dict]:
 # /versions asks for one window per release (~180) and the history spans the
 # live file plus up to six monthly archives, so it is read once per
 # (DATA_DIR, archive_signature) and kept sorted by `at`; each window is then a
-# bisect, not a re-read (it took 30-90 s per request in prod).
+# bisect, not a re-read (it took 30-90 s per request in prod). A changed live
+# file (every scan appends) rebuilds it from cached_telemetry_rows, which keeps
+# the parsed archives and re-reads only the live file and a rotation leftover.
 _SCAN_CACHE: dict = {"key": None, "ats": [], "rows": []}
 
 
@@ -75,7 +77,7 @@ def _sorted_scan_rows() -> tuple[list[str], list[dict]]:
     try:
         key = (data_dir, archive_signature(data_dir))
         if _SCAN_CACHE["key"] != key:
-            rows = _scan_rows(telemetry_rows(data_dir=data_dir))
+            rows = _scan_rows(cached_telemetry_rows(data_dir))
             _SCAN_CACHE.update(key=key, ats=[row["at"] for row in rows], rows=rows)
     except OSError:
         return [], []
