@@ -26,7 +26,7 @@ from swingbot.core.scanning import outlook_session
 from swingbot.core.scanning import structure as analysis_structure
 from swingbot.core.tracking import live_loss_watch as loss_watch
 from . import loop_guard
-from . import book_status, cooldown, equity_recorder, monitor_liveness, notices, ops_watch, outlook, presence, recap, runstate
+from . import alert_delivery, book_status, cooldown, equity_recorder, monitor_liveness, notices, ops_watch, outlook, presence, recap, runstate
 from .alerts import _send_alerts, send_then_short
 
 log = logging.getLogger(__name__)
@@ -106,14 +106,23 @@ async def _halt_on_store_failure(exc: Exception) -> None:
                                    what="store-write halt notice")
 
 
-async def _run_scan_posting_partial(channel, **scan_kwargs) -> list:
+async def _run_scan_posting_partial(channel, *, early_post: bool = False, **scan_kwargs) -> list:
     """run_scan + post its alerts; a store-write halt still posts what it built.
 
     Trades logged before the halting plan write are in the book, and the next
     scan would skip them as already open -- so their alerts go out now, then
     the halt propagates to pause scanning. On success the alerts are
     returned for the caller to post, as before.
+
+    v263: only `_scan_and_send` turns `early_post` on, handing the scan a
+    waker bound to this tick's loop; whether the scan then posts early is
+    ALERT_EARLY_POST's call, read once by the scan. The admin-UI scan,
+    !check / /scan and the recap leave it off and stay on the end-of-scan
+    path. Early alerts never ride a halt, so the re-post below cannot post
+    one twice.
     """
+    if early_post:
+        scan_kwargs["early_post_wake"] = alert_delivery.waker(bot, asyncio.get_running_loop())
     try:
         return await scan_engine.run_scan(**scan_kwargs)
     except write_failure.StoreWriteHalt as halt:
@@ -136,6 +145,46 @@ async def _post_cooldown_note(held: list) -> None:
             await channel.send(content=note, silent=True)
     except Exception:
         log.warning("cooldown: could not post the held-alerts note", exc_info=True)
+
+
+async def _scan_and_send(channel, progress) -> tuple[list, list]:
+    """The scheduled tick's scan and post: returns (early + end-pass alerts, held plans).
+
+    v263: early alerts already posted count against MAX_ALERTS_PER_SCAN, so
+    the end pass is capped at the remainder. The returned list feeds the
+    summary and the "nothing new" branch, so an early-only scan still posts
+    its summary."""
+    # v209: the only caller that steps the market-shock state (spec § Gating).
+    alerts = await _run_scan_posting_partial(
+        channel, early_post=True, require_confirmation=True, bot=bot, progress=progress,
+        step_shock=True)
+    early = list(progress.early_alerts)
+    # v152 D3: the only caller that applies the per-symbol cooldown -- the
+    # admin-UI scan, !check and the store-write-halt re-post never do.
+    held = await send_then_short(channel, alerts, bot=bot, require_confirmation=True,
+                                 route_by_confidence=True, apply_cooldown=True,
+                                 cap_used=len(early))
+    await _post_kill_listing(progress.posted_before_kill)
+    return early + alerts, held
+
+
+def _kill_listing_text(tickers: list[str]) -> str:
+    return ("⚠️ Kill switch engaged mid-scan. Posted before it engaged, not withdrawn: "
+            f"{', '.join(tickers)}. Every alert after it carries the kill label.")
+
+
+async def _post_kill_listing(tickers: list[str]) -> None:
+    """v263: one notifying line on the ops channel (else the alerts channel)
+    naming the tickers posted early before the kill switch engaged. Any
+    failure is one WARNING and never raises into the scan."""
+    if not tickers:
+        return
+    try:
+        channel = _ops_channel()
+        if channel is not None:
+            await channel.send(content=_kill_listing_text(tickers))
+    except Exception:
+        log.warning("kill switch: could not post the posted-before-kill listing", exc_info=True)
 
 
 def _exit_failure_text(failure: dict) -> str:
@@ -308,13 +357,7 @@ async def _session_scan_tick():
     log.info("Running session scan at %s…", now_str)
     runstate.record_tick_start("scan")
     progress = scan_engine.ScanProgress()
-    # v209: the only caller that steps the market-shock state (spec § Gating).
-    alerts = await _run_scan_posting_partial(
-        channel, require_confirmation=True, bot=bot, progress=progress, step_shock=True)
-    # v152 D3: the only caller that applies the per-symbol cooldown -- the
-    # admin-UI scan, !check and the store-write-halt re-post never do.
-    held = await send_then_short(channel, alerts, bot=bot, require_confirmation=True,
-                                 route_by_confidence=True, apply_cooldown=True)
+    alerts, held = await _scan_and_send(channel, progress)
     await _post_cooldown_note(held)
 
     from swingbot.core.charts.cache import purge

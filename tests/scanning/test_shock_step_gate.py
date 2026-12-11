@@ -53,7 +53,7 @@ def _scan_calls():
 
 def test_only_the_scheduled_session_scan_passes_step_shock():
     stepping = [call for call in _scan_calls() if call[2] is not None]
-    assert stepping == [("loops.py", "_session_scan_tick", "True")]
+    assert stepping == [("loops.py", "_scan_and_send", "True")]
 
 
 def test_check_recap_and_the_admin_scan_still_call_run_scan_without_the_flag():
@@ -98,7 +98,7 @@ def test_run_scan_hands_the_flag_to_the_worker_thread(isolated, monkeypatch, kwa
     seen = []
 
     def fake_sync_run(horizon_filter, require_confirmation, progress, min_confluence,
-                      step_shock=False):
+                      step_shock=False, early_post_wake=None):
         seen.append(step_shock)
         return [], [], []
 

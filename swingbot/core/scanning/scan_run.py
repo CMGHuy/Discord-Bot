@@ -2133,7 +2133,8 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
 
 
 async def run_scan(horizon_filter: str = "all", require_confirmation: bool = True, bot=None, progress: "ScanProgress" = None,
-                    min_confluence: int = None, *, step_shock: bool = False) -> list:
+                    min_confluence: int = None, *, step_shock: bool = False,
+                    early_post_wake=None) -> list:
     """
     Thin async wrapper: runs the entire synchronous scan pipeline in a
     background thread (so it never blocks the gateway heartbeat), then
@@ -2159,14 +2160,19 @@ async def run_scan(horizon_filter: str = "all", require_confirmation: bool = Tru
     reading and step the state. Only the scheduled session scan sets it;
     `!check`, the recap and the admin-UI scan leave it False and only read
     the stored label for their plans.
+
+    v263: `early_post_wake` (keyword only) is the waker the scan thread calls
+    after each early alert lands in the outbox. Only the scheduled session
+    tick passes one; every other caller leaves it None and posts at the end.
     """
     with scan_context(new_scan_id()):
         return await _run_scan_in_context(horizon_filter, require_confirmation, bot,
-                                          progress, min_confluence, step_shock=step_shock)
+                                          progress, min_confluence, step_shock=step_shock,
+                                          early_post_wake=early_post_wake)
 
 
 async def _run_scan_in_context(horizon_filter, require_confirmation, bot, progress,
-                               min_confluence, step_shock=False) -> list:
+                               min_confluence, step_shock=False, early_post_wake=None) -> list:
     """run_scan's body, run inside the scan id set by run_scan."""
     started = time.monotonic()
     async with _scan_lock:
@@ -2180,14 +2186,16 @@ async def _run_scan_in_context(horizon_filter, require_confirmation, bot, progre
             with progress_store.publishing(progress):
                 alerts, newly_closed, near_close_warnings = await asyncio.to_thread(
                     _sync_run_scan, horizon_filter, require_confirmation, progress, min_confluence,
-                    step_shock=step_shock
+                    step_shock=step_shock, early_post_wake=early_post_wake
                 )
         finally:
             runstate._mark_running(False)
     elapsed = time.monotonic() - started
     stopped_bit = " (stopped early by request)" if (progress is not None and progress.stopped) else ""
-    log.info("Scan finished in %.1fs%s: %d alert(s), %d newly-closed trade(s), %d near-close warning(s)",
-              elapsed, stopped_bit, len(alerts), len(newly_closed), len(near_close_warnings))
+    early_bit = (f" (+{len(progress.early_alerts)} posted early)"
+                 if progress is not None and progress.early_alerts else "")
+    log.info("Scan finished in %.1fs%s%s: %d alert(s), %d newly-closed trade(s), %d near-close warning(s)",
+              elapsed, stopped_bit, early_bit, len(alerts), len(newly_closed), len(near_close_warnings))
 
     if bot is not None:
         if newly_closed:
