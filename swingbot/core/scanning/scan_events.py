@@ -7,7 +7,9 @@ Ages are `null` until spec 3 passes per-quote ages through.
 """
 import logging
 import math
+import threading
 import time
+from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 
 from swingbot.core.infra import events
@@ -20,6 +22,12 @@ MISSING_KEY = "none"
 _SCAN_KEYS = ("duration_s", "tickers", "phases_s", "alerts", "errors")
 _started_at: float | None = None
 
+#: v263: plan_id -> wall-clock time its frame was analysed; newest last. In memory
+#: only, so a restart empties it (the outbox payload carries the stamp).
+_ANALYSED_MAX = 500
+_analysed: OrderedDict = OrderedDict()
+_analysed_lock = threading.Lock()
+
 
 def mark_scan_started(now: float | None = None) -> None:
     global _started_at
@@ -30,6 +38,27 @@ def seconds_since_scan_start(now: float | None = None) -> float | None:
     if _started_at is None:
         return None
     return round(max(0.0, (time.time() if now is None else now) - _started_at), 3)
+
+
+def note_analysed(plan_id: str, at: float) -> None:
+    """Remember when `plan_id`'s frame was analysed (`time.time()`). Thread-safe,
+    bounded to the newest `_ANALYSED_MAX` ids."""
+    if not plan_id or at is None:
+        return
+    with _analysed_lock:
+        _analysed[plan_id] = float(at)
+        _analysed.move_to_end(plan_id)
+        while len(_analysed) > _ANALYSED_MAX:
+            _analysed.popitem(last=False)
+
+
+def analysed_at(plan_id: str) -> float | None:
+    """The stamp noted for `plan_id`, or None. The read does not consume it: a
+    retried send must find it again."""
+    if not plan_id:
+        return None
+    with _analysed_lock:
+        return _analysed.get(plan_id)
 
 
 def _count(value) -> int | None:

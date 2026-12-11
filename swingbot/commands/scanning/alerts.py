@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import time
 
 import discord
 
@@ -238,16 +239,28 @@ async def _mirror(simple_channel, simple_embed, plan) -> bool:
     return True
 
 
-def _emit_alert_posted(plan) -> None:
+def _signal_to_post_s(plan, analysed_at: float | None) -> float | None:
+    """Seconds from "frame analysed" to now: the passed stamp, else the registry's,
+    else None. Never negative (a wall clock can step backwards)."""
+    at = analysed_at
+    if at is None:
+        at = scan_events.analysed_at(getattr(plan, "plan_id", None))
+    if at is None:
+        return None
+    return round(max(0.0, time.time() - at), 3)
+
+
+def _emit_alert_posted(plan, *, analysed_at: float | None = None) -> None:
     """One `alert.posted` per full alert Discord accepted. signal_to_post_s is
-    interim: time since the last scan started (spec 4 makes it precise).
-    Plan-less legacy alerts emit nothing."""
+    frame analysed -> Discord ack (None with no stamp); scan_start_to_post_s is
+    time since the last scan started. Plan-less legacy alerts emit nothing."""
     if plan is None:
         return
     events.emit("alert.posted", ticker=getattr(plan, "ticker", None),
                 horizon=getattr(plan, "horizon_key", None),
                 direction=getattr(plan, "direction", None),
-                signal_to_post_s=scan_events.seconds_since_scan_start())
+                signal_to_post_s=_signal_to_post_s(plan, analysed_at),
+                scan_start_to_post_s=scan_events.seconds_since_scan_start())
 
 
 async def _post_alert(send_to, embed, chart_path, plan, mirrored: bool, view_cls,

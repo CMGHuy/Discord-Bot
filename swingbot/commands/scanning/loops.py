@@ -16,6 +16,7 @@ from swingbot.core.infra.silent_channel import silence
 from swingbot.core.infra.logsetup import apply_log_level
 from swingbot.core.db import write_failure
 from swingbot.core.db.repositories.market_shock import market_shock_repo
+from swingbot.core.infra import event_catalogue
 from swingbot.core.infra import events as event_log
 from swingbot.core.infra import pitr_watch
 from swingbot.core.infra.swallowed import swallowed
@@ -651,12 +652,18 @@ async def _record_equity_sample(live_prices: dict) -> None:
 _EXIT_KINDS = {"loss": "stop", "win": "target"}
 
 
-def _emit_exits(ticker: str, trades: list, kind: str | None = None) -> None:
-    """One `exit.detected` per closed trade; touch_to_detect_s is null until spec 4."""
+def _emit_exits(ticker: str, trades: list, kind: str | None = None, *,
+                source: str = "poll", touch_to_detect_s: float | None = None) -> None:
+    """One `exit.detected` per closed trade. touch_to_detect_s is the
+    print-to-decision time for stream exits and None for poll exits. A `source`
+    outside EXIT_SOURCES raises before anything is emitted."""
+    if source not in event_catalogue.EXIT_SOURCES:
+        raise ValueError(f"unknown exit source {source!r}")
     for trade in trades:
         exit_kind = kind or _EXIT_KINDS.get(trade.get("status"))
         if exit_kind is not None:
-            event_log.emit("exit.detected", ticker=ticker, kind=exit_kind, touch_to_detect_s=None)
+            event_log.emit("exit.detected", ticker=ticker, kind=exit_kind,
+                           touch_to_detect_s=touch_to_detect_s, source=source)
 
 
 #: v261: plan-engine close reasons that are stops or targets; any other close
@@ -686,7 +693,8 @@ def _emit_plan_exits(plan_events: list) -> None:
             if plan is None:
                 continue
             event_log.emit("exit.detected", ticker=plan.ticker,
-                           kind=_plan_exit_kind(event.detail.get("reason")), touch_to_detect_s=None)
+                           kind=_plan_exit_kind(event.detail.get("reason")), touch_to_detect_s=None,
+                           source="poll")
         except Exception as exc:  # noqa: BLE001 -- an event must never break the monitor
             swallowed(log, "scan.loops.plan_exit_event", exc,
                       "trade_monitor: exit event failed", level=logging.DEBUG)
