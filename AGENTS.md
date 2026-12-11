@@ -371,7 +371,7 @@ files widens to `testrun.py changed`. **No full suite before or after merging
 to `main`**: CI runs it.
 Every feature, fix or change updates the unit tests it affects and adds new ones
 for what is new, in the same work (backend and frontend, edge and empty cases),
-run green before you call it done; the partner never has to ask.
+run green before you call it done. A test made obsolete, or a feature no longer used, is handled in the same work: delete or rewrite its tests, never leave them skipped, xfailed or silently dead. The partner never has to ask.
 
 **Green means `0 failed` and `0 xfailed`.** A changed pass count is not itself a
 failure. Timings swing 2-4x with machine load; do not re-measure to justify
