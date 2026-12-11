@@ -532,3 +532,32 @@ def test_a_wake_after_a_cancelled_drain_runs_a_new_tick(monkeypatch):
 
     asyncio.run(main())
     assert calls == ["BOT", "BOT"]
+
+
+# --- branch review 2: a plan that ended before its row was sent ------------------
+
+@pytest.mark.parametrize("status", ["CANCELLED", "CLOSED"])
+def test_a_plan_ended_before_delivery_is_acknowledged_without_posting(sender, status, caplog):
+    sender["plan"].status = status
+    with caplog.at_level(logging.INFO, logger=alert_delivery.log.name):
+        assert _run(alert_delivery.send_alert_event(Bot(Chan()), _event())) == alert_delivery.STALE
+    assert sender["calls"] == [] and sender["recorded"] == []
+    assert any("p-AAPL" in r.getMessage() and status.lower() in r.getMessage()
+               for r in caplog.records)
+
+
+def test_an_outlook_plan_past_its_session_is_not_posted(sender, monkeypatch):
+    import datetime as dt
+    monkeypatch.setattr(alert_delivery, "market_today", lambda: dt.date(2026, 12, 4))
+    sender["plan"].valid_session = "2026-12-03"
+    assert _run(alert_delivery.send_alert_event(Bot(Chan()), _event())) == alert_delivery.STALE
+    assert sender["calls"] == []
+
+
+@pytest.mark.parametrize("status,session", [("PENDING", "2026-12-04"), ("ACTIVE", None),
+                                            ("PARTIAL", None), (None, None)])
+def test_a_live_plan_still_posts(sender, monkeypatch, status, session):
+    import datetime as dt
+    monkeypatch.setattr(alert_delivery, "market_today", lambda: dt.date(2026, 12, 4))
+    sender["plan"].status, sender["plan"].valid_session = status, session
+    assert _run(alert_delivery.send_alert_event(Bot(Chan()), _event())) == "777"

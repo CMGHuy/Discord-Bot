@@ -8,6 +8,8 @@ lifecycle drain (`lifecycle_delivery`, which picks the sender by row kind).
   phases) is posted from the stored plan alone.
 - A symbol cooldown hold is acknowledged with the message id `HELD` and
   nothing is posted.
+- A plan already CANCELLED or CLOSED, or an outlook plan past its one
+  session, is acknowledged as `STALE` (logged) and nothing is posted.
 - A plan that already has a 'posted' alert_posts row is acknowledged as `HELD`
   too, whatever the cooldown window, so a re-claim after a lost
   acknowledgement does not post twice.
@@ -35,7 +37,9 @@ from swingbot import config
 from swingbot.core.db.repositories.notify_queue import notify_queue_repo
 from swingbot.core.infra.silent_channel import silence
 from swingbot.core.infra.swallowed import swallowed
+from swingbot.core.market.session import market_today
 from swingbot.core.planning.plan_store import PlanStore
+from swingbot.core.planning.plan_types import PlanStatus
 from swingbot.core.scanning.alert_embeds import build_strategy_alert_embed
 from swingbot.core.scanning.alert_outbox import embed_from_doc
 from swingbot.core.scanning.lifecycle_notifications import (
@@ -46,6 +50,8 @@ from . import alerts, cooldown
 
 log = logging.getLogger(__name__)
 HELD = "held"
+STALE = "stale"   # acknowledged unposted: the plan ended or expired before the send
+_ENDED = frozenset((PlanStatus.CANCELLED, PlanStatus.CLOSED))
 MIRROR_POSTED = "mirror_posted"   # payload key: this row's simple-channel mirror landed
 _IN_FLIGHT: set[str] = set()      # plan ids whose shielded send is still running
 
@@ -81,6 +87,20 @@ def _alert_tuple(payload: dict, plan) -> tuple:
     if chart and not os.path.exists(chart):
         chart = None  # a purged chart posts without its image
     return embed, chart, plan, embed_from_doc(payload.get("simple_embed"))
+
+
+def _stale_reason(plan) -> str | None:
+    """Why a row must not post: its plan ended ("cancelled", "closed") or an
+    outlook plan's one session is past ("expired"); None while it is live.
+    A row delayed by an outage or backoff never posts a fresh trade alert
+    for a plan the partner can no longer act on."""
+    status = getattr(plan, "status", None)
+    if status in _ENDED:
+        return status.lower()
+    session = getattr(plan, "valid_session", None)
+    if session and session < market_today().isoformat():
+        return "expired"
+    return None
 
 
 def _mark_mirror(event_id: str) -> None:
@@ -158,6 +178,10 @@ async def send_alert_event(bot, event: dict) -> str:
         raise RuntimeError("alert_in_flight")   # the drain backs off and retries
     if await asyncio.to_thread(cooldown.already_posted, plan):
         return HELD
+    stale = _stale_reason(plan)
+    if stale is not None:
+        log.info("alert for %s plan %s not posted: the plan is %s", plan.ticker, plan.plan_id, stale)
+        return STALE
     if await asyncio.to_thread(cooldown.suppressed, plan):
         await asyncio.to_thread(cooldown.record, plan, "suppressed")
         return HELD
