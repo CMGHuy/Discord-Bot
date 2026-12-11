@@ -113,10 +113,10 @@ def _parse(argv) -> argparse.Namespace:
 
 def main(argv=None) -> int:
     args = _parse(argv)
-    if not os.path.exists(args.path):
+    rows, bad = _read(args.path)
+    if not rows and not os.path.exists(args.path):
         print(f"no telemetry file at {args.path}", file=sys.stderr)
         return 1
-    rows, bad = _read(args.path)
     since = last_deploy_at(rows) if args.since_deploy else args.since
     days = soak_days(_after(rows, since))
     now = _when(args.now) if args.now else datetime.now(timezone.utc)
