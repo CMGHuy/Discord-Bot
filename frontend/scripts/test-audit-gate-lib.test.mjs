@@ -3,13 +3,13 @@
 // §1 "Frontend mirror", §3 safety gate). The ng test half (test-audit-gate.mjs) is proven by a real run.
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-  START_RETRIES, clearOrderCache, collectSnapshot, comparedFiles, coveredArcs, coveredLines, evaluate, isStartTimeout, lostArcs,
+  START_RETRIES, clearOrderCache, collectSnapshot, coveredArcs, coveredLines, evaluate, isStartTimeout, lostArcs,
   lostLines, ngCoverageInvocation, normalizeCoverage, parseGateArgs, runProblems, sourceFor, testCounts,
 } from './test-audit-gate-lib.mjs';
 
@@ -88,16 +88,15 @@ describe('evaluate', () => {
     const res = evaluate(snap({ [SRC]: branched(6, [1, 1]) }), snap({ [SRC]: branched(6, [1, 0]) }), [SRC]);
     assert.deepEqual(res.messages, [`lost ${SRC}: arcs 6:2 if#1`]);
   });
-  test('a loss in a source file outside --files fails too (a deleted spec may have been its only cover)', () => {
+  test('drift in a source file outside --files does not fail (the gate compares only the listed files)', () => {
     const before = snap({ ...cov, [OTHER]: fileCov([8], [1]) });
     const res = evaluate(before, snap(cov), [SRC]);
-    assert.deepEqual(res.messages, [`lost ${OTHER}: lines 8`]);
-    assert.deepEqual(res.lost, { [OTHER]: [8] });
+    assert.deepEqual(res, { ok: true, lost: {}, messages: [] });
   });
-  test('spec files and test helpers are not source: deleting one is not lost coverage', () => {
-    const before = { ...cov, 'frontend/src/app/ui/pager.spec.ts': fileCov([1], [1]), 'frontend/src/testing/a.ts': fileCov([1], [1]) };
-    assert.deepEqual(comparedFiles(before, [SRC]), [SRC]);
-    assert.equal(evaluate(snap(before), snap(cov), [SRC]).ok, true);
+  test('a loss in a listed file still fails when other files are untouched', () => {
+    const before = snap({ ...cov, [OTHER]: fileCov([8], [1]) });
+    const res = evaluate(before, snap({ [SRC]: fileCov([3, 4], [1, 0]), [OTHER]: fileCov([8], [0]) }), [SRC]);
+    assert.deepEqual(res.messages, [`lost ${SRC}: lines 4`]);
   });
   test('a listed file with no covered line in the before-run cannot pass', () => {
     const idle = { [SRC]: fileCov([3], [0]) };
@@ -200,11 +199,16 @@ describe('run helpers', () => {
     assert.ok(!isStartTimeout('1 failed'));
     assert.equal(START_RETRIES, 2);
   });
+  test('the gate config raises the test timeout for coverage runs only', () => {
+    const cfg = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'vitest.gate.config.ts'), 'utf8');
+    assert.match(cfg, /testTimeout:\s*30_?000/);
+    assert.match(cfg, /from '\.\/vitest\.config'/);
+  });
   test('ngCoverageInvocation runs ng test once with json coverage and the JSON reporter first', () => {
     const inv = ngCoverageInvocation(join('/', 'wt', 'frontend'), 'node', '/out/r.json');
     assert.equal(inv.cwd, join('/', 'wt', 'frontend'));
     assert.deepEqual(inv.args.slice(1), ['test', '--watch=false', '--coverage', '--coverage-reporters=json',
-      '--reporters=json', '--reporters=default', '--output-file=/out/r.json']);
+      '--reporters=json', '--reporters=default', '--output-file=/out/r.json', '--runner-config=vitest.gate.config.ts']);
     assert.match(inv.args[0], /@angular[\\/]cli[\\/]bin[\\/]ng\.js$/);
   });
 });

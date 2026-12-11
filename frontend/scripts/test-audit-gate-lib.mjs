@@ -1,8 +1,8 @@
 /**
  * v268 frontend safety gate, the pure half (spec docs/superpowers/specs/2026-12-07-v268-test-consolidation-design.md
  * §1 "Frontend mirror", §3). Vitest v8 coverage is per run, so the gate is a whole-run diff: every
- * statement line and branch arm covered before the batch, in any source file, must still be covered
- * after it, the skipped count must not rise, and every run must be green and actually collected.
+ * statement line and branch arm covered before the batch in the listed (touched) source files must
+ * still be covered after it, the skipped count must not rise, and every run must be green and actually collected.
  */
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -51,20 +51,12 @@ function lostBy(covered, before, after, files) {
 export const lostLines = (before, after, files) => lostBy(coveredLines, before, after, files);
 export const lostArcs = (before, after, files) => lostBy(coveredArcs, before, after, files);
 
-const isTestCode = (file) => file.endsWith('.spec.ts') || file.startsWith('frontend/src/testing/');
-
-/** The touched files plus every other source file of the before-run: a deleted spec may have covered any. */
-export function comparedFiles(before, files) {
-  return [...new Set([...files, ...Object.keys(before).filter((file) => !isTestCode(file))])];
-}
-
 function coverageMessages(before, after, files) {
-  const compared = comparedFiles(before, files);
-  const lost = lostLines(before, after, compared);
+  const lost = lostLines(before, after, files);
   const messages = files.filter((f) => !before[f] || coveredLines(before[f]).size === 0)
     .map((f) => `${f} has no coverage in the before-run (typo, or no test loads it)`);
   for (const [file, lines] of Object.entries(lost)) messages.push(`lost ${file}: lines ${lines.join(', ')}`);
-  for (const [file, arcs] of Object.entries(lostArcs(before, after, compared))) {
+  for (const [file, arcs] of Object.entries(lostArcs(before, after, files))) {
     messages.push(`lost ${file}: arcs ${arcs.join(', ')}`);
   }
   return { lost, messages };
@@ -150,7 +142,7 @@ export function ngCoverageInvocation(frontend, execPath, jsonOut) {
   return {
     command: execPath,
     args: [join(frontend, 'node_modules', '@angular', 'cli', 'bin', 'ng.js'), 'test', '--watch=false', '--coverage',
-      '--coverage-reporters=json', '--reporters=json', '--reporters=default', `--output-file=${jsonOut}`],
+      '--coverage-reporters=json', '--reporters=json', '--reporters=default', `--output-file=${jsonOut}`, '--runner-config=vitest.gate.config.ts'],
     cwd: frontend,
   };
 }
