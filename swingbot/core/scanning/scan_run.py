@@ -21,6 +21,7 @@ from swingbot.core.edge import heat as heat_mod
 from swingbot.core.edge import regime2
 from swingbot.core.edge import throttle
 from swingbot.core.edge.rs_gate import rs_verdict
+from swingbot.core.infra import events
 from swingbot.core.infra.logsetup import apply_log_level, new_scan_id, scan_context
 from swingbot.core.infra.notifier import notify_secondary
 from swingbot.core.infra.swallowed import swallowed
@@ -894,6 +895,71 @@ class _AlertPass:
     alerts: list
     skipped_already_open: int = 0
     reversed_count: int = 0
+    # v263 early order: the reduced heat cap (% of balance; None = full cap,
+    # no hold), ticker -> conf.score of plans posted early this scan, one
+    # row per suppression, and the outbox sink (None = today's order).
+    reserve_cap_pct: float | None = None
+    posted: dict = field(default_factory=dict)
+    suppressed: list = field(default_factory=list)
+    sink: "early_post.EarlySink | None" = None
+
+
+def _early_order(item, ap: _AlertPass) -> bool:
+    """v263: labels before persist, outbox before log_trade -- only with a sink
+    (scheduled early-post scan) and a plan the outbox row can name."""
+    return ap.sink is not None and _live_plan(item) is not None
+
+
+def _posted_conflict(cluster_chk: dict, ap: _AlertPass) -> tuple[str, float] | None:
+    """The highest-scored cluster member posted earlier this scan, if any."""
+    posted = [t for t in cluster_chk.get("cluster", ()) if t in ap.posted]
+    if not posted:
+        return None
+    by = max(posted, key=ap.posted.__getitem__)
+    return by, ap.posted[by]
+
+
+def _note_analysed(item, plan_v2) -> None:
+    """Register the persisted plan's analysis time (v263 latency telemetry)."""
+    at = getattr(item, "analysed_at", None)
+    if plan_v2 is not None and at is not None:
+        scan_events.note_analysed(plan_v2.plan_id, at)
+
+
+def _log_reserve_hold(ticker: str, enforced_pct: float, add_pct: float,
+                      reserve_cap_pct: float, score) -> None:
+    """v263: name the ENFORCED heat and the reduced cap whenever an early
+    post is held back for the end-of-scan pass."""
+    log.info("heat reserve hold (enforced %.2f%% + %.2f%% > reserve cap %.2f%%) %s score=%s",
+             enforced_pct, add_pct, reserve_cap_pct, ticker, score)
+
+
+def _suppress(item, ap: _AlertPass, by_ticker: str, by_score: float) -> str:
+    """Drop a cluster sibling of a plan posted earlier this scan: revoke it and
+    its dedup siblings (as a rebuild drop does), record and emit the row."""
+    result, score = item.result, item.conf.score
+    log.info("%s (%s, %s): suppressed -- cluster conflict with %s posted this scan (score %s vs %s)",
+             result.ticker, result.horizon_key, result.trend, by_ticker, score, by_score)
+    item.plan_v2_rejected = "cluster_suppressed"
+    _skip_rejected_plan(item, ap.require_confirmation)
+    _revoke_cluster_siblings(item, ap.require_confirmation)
+    row = {"ticker": result.ticker, "by_ticker": by_ticker, "score": score, "by_score": by_score}
+    ap.suppressed.append(row)
+    events.emit("alert.suppressed", **row)
+    return "suppressed"
+
+
+def _hand_over(item, ap: _AlertPass, alert: tuple, event_id: str | None) -> None:
+    """Queue the alert for the end-of-scan send, or (early order) fill its
+    outbox row and mark the ticker posted."""
+    if event_id is None:
+        ap.alerts.append(alert)
+        return
+    result = item.result
+    ap.sink.fill(event_id, alert)
+    ap.posted[result.ticker] = item.conf.score
+    log.info("early post: %s (%s, %s) score=%s",
+             result.ticker, result.horizon_key, result.trend, item.conf.score)
 
 
 def _already_open(item, ap: _AlertPass) -> bool:
@@ -1042,8 +1108,11 @@ def _fit_stored_trendline(item, df, h) -> dict | None:
 
 
 def _record_paper_trade(item, ap: _AlertPass, requote, df, h, explanation, nums,
-                        already_open) -> tuple[str | None, dict | None]:
-    """Decide, persist and log the paper trade; return (trade_id, trendline_fit)."""
+                        already_open, *, early: bool = False
+                        ) -> tuple[str | None, dict | None, str | None]:
+    """Decide, persist and log the paper trade; return (trade_id,
+    trendline_fit, event_id). On the early order the outbox stub is written
+    after the plan and before log_trade, so a halting stub logs no trade."""
     result = item.result
     # v81: ticket PLACE / DO NOT PLACE mirrors this exact decision.
     item.paper_logged, item.not_logged_reason = paper_trade_decision(item, already_open)
@@ -1052,7 +1121,7 @@ def _record_paper_trade(item, ap: _AlertPass, requote, df, h, explanation, nums,
         # Both stay None: the chart is rendered further down for EVERY
         # alert -- including the snapshot ones that log no trade.
         log.info("%s (%s) already has an open trade -- not logging a duplicate", result.ticker, result.horizon_key)
-        return None, None
+        return None, None, None
     plan_v2 = _live_plan(item)
     # Read before the fit and the plan write, as the loop always did: a raise
     # here must leave no stored plan without a trade and an alert.
@@ -1070,11 +1139,13 @@ def _record_paper_trade(item, ap: _AlertPass, requote, df, h, explanation, nums,
         # v116: BEFORE log_trade, so a halting plan write leaves no
         # trade without an alert (earlier results ride on the halt).
         _persist_plan_v2(plan_v2, ap.alerts, requote)
+        _note_analysed(item, plan_v2)
+    event_id = ap.sink.stub(plan_v2, getattr(item, "analysed_at", None)) if early else None
 
     trade_id = _log_paper_trade(item, ap, requote, plan_v2, explanation, nums, trendline_fit,
                                 logged_fields)
     log.info("Logged new paper trade %s for %s", trade_id, result.ticker)
-    return trade_id, trendline_fit
+    return trade_id, trendline_fit, event_id
 
 
 def _log_paper_trade(item, ap: _AlertPass, requote, plan_v2, explanation, nums,
@@ -1166,8 +1237,12 @@ def _render_alert_chart(item, ap: _AlertPass, df, h, nums, trade_id,
     return chart_path, chart_filename
 
 
-def _apply_alert_labels(item, ap: _AlertPass) -> None:
-    """Flag (never hide) the heat, cluster and kill-switch blocks on the item."""
+def _apply_alert_labels(item, ap: _AlertPass, *, early: bool = False) -> str | None:
+    """Flag (never hide) the heat, cluster and kill-switch blocks on the item.
+    On the early order (v263) this runs before persist, so the candidate's
+    risk is counted once, and it may return "held" (heat over the reserve
+    cap) or "suppressed" (cluster sibling of a plan posted this scan); the
+    `off` order calls it after log_trade and it always returns None."""
     result = item.result
     account_cfg = ap.account_cfg
     # Portfolio heat cap (Edge plan E7): flagged, never hidden -- the
@@ -1177,8 +1252,16 @@ def _apply_alert_labels(item, ap: _AlertPass) -> None:
     # trades logged earlier in THIS same scan pass is accounted for.
     open_trades = ap.trade_log.get_trades(status="open", limit=None)
     heat_chk = heat_mod.heat_check(open_trades, account_cfg.get("balance", 0.0),
-                                   candidate_risk_pct=account_cfg.get("risk_pct", 1.0))
+                                   candidate_risk_pct=account_cfg.get("risk_pct", 1.0),
+                                   cap_pct=ap.reserve_cap_pct if early else None)
     if not heat_chk["allowed"]:
+        if early and ap.reserve_cap_pct is not None:
+            # v263: an early post may not dip into the reserve -- hold it,
+            # unlabelled and still confirmed, for the end-of-scan pass.
+            _log_reserve_hold(result.ticker, heat_chk["open_heat"],
+                              account_cfg.get("risk_pct", 1.0), ap.reserve_cap_pct,
+                              item.conf.score)
+            return "held"
         item.heat_blocked = heat_chk
         _log_heat_block(result.ticker, heat_chk["open_heat"],
                         account_cfg.get("risk_pct", 1.0), heat_chk["cap"])
@@ -1194,6 +1277,9 @@ def _apply_alert_labels(item, ap: _AlertPass) -> None:
                                             account_cfg.get("balance", 0.0))
     cluster_chk = corr_mod.cluster_check(cluster_exp, account_cfg.get("risk_pct", 1.0))
     if not cluster_chk["allowed"]:
+        conflict = _posted_conflict(cluster_chk, ap) if early else None
+        if conflict is not None:
+            return _suppress(item, ap, *conflict)
         item.cluster_blocked = cluster_chk
 
     # Kill switch (E47): same flagged-not-hidden pattern as E7/E8 above,
@@ -1203,6 +1289,7 @@ def _apply_alert_labels(item, ap: _AlertPass) -> None:
     kill_st = throttle.kill_state()
     if kill_st.get("on"):
         item.kill_switch_blocked = kill_st
+    return None
 
 
 def _intraday_annotation(item) -> None:
@@ -1263,6 +1350,12 @@ def _build_alert(item, ap: _AlertPass, requote) -> str:
                    result.ticker, result.horizon_key, result.trend)
         return "skipped"
 
+    early = _early_order(item, ap)
+    if early:
+        verdict = _apply_alert_labels(item, ap, early=True)
+        if verdict is not None:
+            return verdict
+
     df = _alert_frame(result.ticker, ap.fresh_data)
     h, explanation = _alert_explanation(item)
 
@@ -1278,13 +1371,14 @@ def _build_alert(item, ap: _AlertPass, requote) -> str:
         "entry": plan.entry, "stop_loss": plan.stop_loss,
         "take_profit": plan.take_profit, "target2": plan.target2_price})
 
-    trade_id, trendline_fit = _record_paper_trade(item, ap, requote, df, h, explanation, nums,
-                                                  already_open)
+    trade_id, trendline_fit, event_id = _record_paper_trade(item, ap, requote, df, h, explanation,
+                                                            nums, already_open, early=early)
 
     perf_stats = ap.trade_log.get_stats(conf.level)
     warning = _open_count_warning(ap)
     chart_path, chart_filename = _render_alert_chart(item, ap, df, h, nums, trade_id, trendline_fit)
-    _apply_alert_labels(item, ap)
+    if not early:
+        _apply_alert_labels(item, ap)
     _intraday_annotation(item)
 
     embed = build_embed(item, explanation, perf_stats, warning, chart_filename,
@@ -1297,7 +1391,8 @@ def _build_alert(item, ap: _AlertPass, requote) -> str:
     # carries plan_v2. Rendered unconditionally and cheaply (string
     # formatting, no chart); _send_alerts decides whether a simple channel
     # is configured to receive it.
-    ap.alerts.append((embed, chart_path, item.plan_v2, build_simple_alert(item)))
+    alert = (embed, chart_path, item.plan_v2, build_simple_alert(item))
+    _hand_over(item, ap, alert, event_id)
     ap.funnel.record_item(item, "send")
 
     # Secondary alerting (email / push) -- fires only for high-confidence,

@@ -97,3 +97,20 @@ def test_the_scan_heat_gate_logs_every_block():
                 if isinstance(n, ast.If) and "heat_chk" in ast.unparse(n.test))
     called = {ast.unparse(c.func) for c in ast.walk(gate) if isinstance(c, ast.Call)}
     assert "_log_heat_block" in called
+
+
+def test_a_reserve_hold_names_the_reserve_cap_and_score(caplog):
+    with caplog.at_level(logging.INFO, logger=scan_run.log.name):
+        scan_run._log_reserve_hold("AAPL", 4.0, 1.0, 4.5, 72)
+    assert "heat reserve hold (enforced 4.00% + 1.00% > reserve cap 4.50%) AAPL score=72" in caplog.text
+
+
+def test_the_heat_gate_logs_a_hold_or_a_block():
+    """Both outcomes of the one heat gate leave a line naming the enforced heat."""
+    tree = ast.parse(Path(scan_run.__file__).read_text(encoding="utf-8"))
+    fn = next(n for n in ast.walk(tree)
+              if isinstance(n, ast.FunctionDef) and n.name == "_apply_alert_labels")
+    gate = next(n for n in ast.walk(fn)
+                if isinstance(n, ast.If) and "heat_chk" in ast.unparse(n.test))
+    called = {ast.unparse(c.func) for c in ast.walk(gate) if isinstance(c, ast.Call)}
+    assert {"_log_heat_block", "_log_reserve_hold"} <= called

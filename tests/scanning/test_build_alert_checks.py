@@ -1,0 +1,157 @@
+"""V263-7: the early order (labels before persist, reserve hold, suppression,
+outbox sink). The `off` order is V263-6's and must not move."""
+import logging
+
+import pytest
+
+import swingbot.config as config
+from swingbot.core.db import write_failure
+from swingbot.core.scanning import scan_run
+from tests.scanning.test_build_alert import alert_env, make_item, make_pass  # noqa: F401 (fixture)
+
+EARLY = ["heat", "cluster", "kill", "persist", "stub", "log_trade", "chart", "embed", "fill",
+         "secondary"]
+
+
+class SinkFake:
+    def __init__(self, trace, fail=False):
+        self.trace, self.fail, self.stubs, self.filled = trace, fail, [], []
+
+    def stub(self, plan, analysed_at):
+        self.trace.append("stub")
+        if self.fail:
+            raise write_failure.StoreWriteHalt("outbox down")
+        self.stubs.append((plan.plan_id, analysed_at))
+        return f"ev-{plan.plan_id}"
+
+    def fill(self, event_id, alert):
+        self.trace.append("fill")
+        self.filled.append((event_id, alert))
+
+
+def _open(n):
+    return [{"ticker": f"X{i}", "risk_pct": 1.0} for i in range(n)]
+
+
+@pytest.fixture
+def seen(alert_env, monkeypatch):
+    out = {"emitted": [], "noted": [], "revoked": []}
+    monkeypatch.setattr(scan_run.events, "emit",
+                        lambda name, **f: out["emitted"].append((name, f)))
+    monkeypatch.setattr(scan_run.scan_events, "note_analysed",
+                        lambda plan_id, at: out["noted"].append((plan_id, at)))
+    monkeypatch.setattr(scan_run.state, "revoke_confirmation",
+                        lambda key, value, prev: out["revoked"].append(key))
+    return out
+
+
+def test_the_early_order_labels_before_persist_and_counts_the_candidate_once(alert_env, seen):
+    item = make_item(analysed_at=1000.0)
+    sink = SinkFake(alert_env.trace)
+    ap = make_pass(alert_env.tlog(open_trades=_open(5)), sink=sink)
+    assert scan_run._build_alert(item, ap, None) == "alerted"
+    assert alert_env.trace == EARLY
+    assert getattr(item, "heat_blocked", None) is None          # 5 % open + 1 % candidate = cap
+    assert sink.stubs == [("p-AAPL", 1000.0)]
+    assert sink.filled == [("ev-p-AAPL", ("embed", "chart.png", item.plan_v2, "simple"))]
+    assert ap.alerts == [] and ap.posted == {"AAPL": 72}
+    assert seen["noted"] == [("p-AAPL", 1000.0)]
+
+
+def test_the_off_order_ignores_reserve_and_posted(alert_env, seen):
+    alert_env.cluster.update(cluster=["MSFT"], correlated_heat=3.0)
+    item = make_item(analysed_at=1000.0)
+    ap = make_pass(alert_env.tlog(open_trades=_open(5)), reserve_cap_pct=1.0,
+                   posted={"MSFT": 80.0})
+    assert scan_run._build_alert(item, ap, None) == "alerted"
+    assert alert_env.trace == ["persist", "log_trade", "chart", "heat", "cluster", "kill",
+                               "embed", "secondary"]
+    assert item.heat_blocked["open_heat"] == 6.0                # today's double count
+    assert item.cluster_blocked["cluster"] == ["MSFT"]
+    assert ap.suppressed == [] and seen["emitted"] == [] and len(ap.alerts) == 1
+    assert seen["noted"] == [("p-AAPL", 1000.0)]
+
+
+def test_a_plan_that_dips_into_the_reserve_is_held(alert_env, seen, caplog):
+    item = make_item()
+    sink = SinkFake(alert_env.trace)
+    ap = make_pass(alert_env.tlog(open_trades=_open(4)), sink=sink, reserve_cap_pct=4.5)
+    with caplog.at_level(logging.INFO, logger=scan_run.log.name):
+        assert scan_run._build_alert(item, ap, None) == "held"
+    assert alert_env.trace == ["heat"] and alert_env.stored == []
+    assert sink.stubs == [] and ap.alerts == [] and ap.posted == {}
+    assert seen["revoked"] == [] and getattr(item, "heat_blocked", None) is None
+    assert ap.funnel.records == []
+    assert "reserve cap 4.50%) AAPL score=72" in caplog.text
+
+
+def test_a_plan_inside_the_reserve_posts_early(alert_env, seen):
+    ap = make_pass(alert_env.tlog(open_trades=_open(3)), sink=SinkFake(alert_env.trace),
+                   reserve_cap_pct=4.5)
+    assert scan_run._build_alert(make_item(), ap, None) == "alerted"
+    assert ap.posted == {"AAPL": 72}
+
+
+def test_without_a_reserve_the_early_order_flags_over_the_cap(alert_env, seen):
+    item = make_item()
+    ap = make_pass(alert_env.tlog(open_trades=_open(6)), sink=SinkFake(alert_env.trace))
+    assert scan_run._build_alert(item, ap, None) == "alerted"
+    assert item.heat_blocked["open_heat"] == 6.0
+
+
+def test_a_sibling_of_a_posted_plan_is_suppressed(alert_env, seen):
+    alert_env.cluster.update(cluster=["MSFT", "NVDA", "XOM"], correlated_heat=3.0)
+    item, sib = make_item(), make_item(score=60)
+    sib.result.state_key = "AAPL:2w"
+    item.cluster_siblings = [sib]
+    sink = SinkFake(alert_env.trace)
+    ap = make_pass(alert_env.tlog(), sink=sink, posted={"MSFT": 80.0, "NVDA": 90.0})
+    assert scan_run._build_alert(item, ap, None) == "suppressed"
+    row = {"ticker": "AAPL", "by_ticker": "NVDA", "score": 72, "by_score": 90.0}
+    assert ap.suppressed == [row]
+    assert seen["emitted"] == [("alert.suppressed", row)]
+    assert seen["revoked"] == ["AAPL:4w", "AAPL:2w"]
+    assert item.plan_v2_rejected == "cluster_suppressed"
+    assert alert_env.trace == ["heat", "cluster"] and alert_env.stored == []
+    assert sink.stubs == [] and ap.posted == {"MSFT": 80.0, "NVDA": 90.0}
+
+
+def test_a_cluster_full_of_old_trades_is_flagged_not_suppressed(alert_env, seen):
+    alert_env.cluster.update(cluster=["XOM"], correlated_heat=3.0)
+    item = make_item()
+    ap = make_pass(alert_env.tlog(), sink=SinkFake(alert_env.trace), posted={"MSFT": 80.0})
+    assert scan_run._build_alert(item, ap, None) == "alerted"
+    assert item.cluster_blocked["cluster"] == ["XOM"] and ap.suppressed == []
+
+
+def test_the_kill_label_is_set_before_persist(alert_env, seen):
+    alert_env.kill.update(on=True, reason="dd")
+    item = make_item()
+    ap = make_pass(alert_env.tlog(), sink=SinkFake(alert_env.trace))
+    assert scan_run._build_alert(item, ap, None) == "alerted"
+    assert item.kill_switch_blocked["on"] is True
+    assert alert_env.trace.index("kill") < alert_env.trace.index("persist")
+
+
+def test_without_a_live_plan_the_sink_is_not_used(alert_env, seen, monkeypatch):
+    monkeypatch.setattr(config, "PLAN_ENGINE_V2", "off")
+    sink = SinkFake(alert_env.trace)
+    ap = make_pass(alert_env.tlog(), sink=sink)
+    assert scan_run._build_alert(make_item(analysed_at=1000.0), ap, None) == "alerted"
+    assert alert_env.trace == ["log_trade", "chart", "heat", "cluster", "kill", "embed",
+                               "secondary"]
+    assert sink.stubs == [] and len(ap.alerts) == 1 and ap.posted == {}
+    assert seen["noted"] == []
+
+
+def test_an_unstamped_item_registers_no_analysed_time(alert_env, seen):
+    ap = make_pass(alert_env.tlog(), sink=SinkFake(alert_env.trace))
+    scan_run._build_alert(make_item(analysed_at=None), ap, None)
+    assert seen["noted"] == []
+
+
+def test_an_outbox_halt_stops_before_log_trade(alert_env, seen):
+    ap = make_pass(alert_env.tlog(), sink=SinkFake(alert_env.trace, fail=True))
+    with pytest.raises(write_failure.StoreWriteHalt):
+        scan_run._build_alert(make_item(), ap, None)
+    assert alert_env.trace[-2:] == ["persist", "stub"] and "log_trade" not in alert_env.trace
