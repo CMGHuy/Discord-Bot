@@ -300,15 +300,78 @@ def test_stop_before_start_and_twice_is_harmless():
 
 
 def test_start_after_stop_runs_a_fresh_thread():
-    w = StreamWatcher(enabled=lambda: False, credentials=lambda: ("K", "S"))
+    ran = threading.Event()
+
+    async def idle(seconds):
+        ran.set()
+        await asyncio.sleep(seconds)
+
+    w = StreamWatcher(sleep=idle, enabled=lambda: False, credentials=lambda: ("K", "S"))
     w.start()
-    _wait_for_loop(w)
+    assert ran.wait(5)
     w.stop(timeout=5)
     first = w._thread
+    ran.clear()
     w.start()
-    assert w._thread is not first and w._thread.is_alive()
-    _wait_for_loop(w)
+    assert w._thread is not first
+    assert ran.wait(5), "the restarted watcher must run serve, not exit at once"
     w.stop(timeout=5)
+    assert not w._thread.is_alive()
+
+
+class SlowClose(FakeConn):
+    """close() blocks, so a stop() lands while _session's finally awaits it."""
+
+    def __init__(self, *frames):
+        super().__init__(*frames)
+        self.closing = threading.Event()
+
+    async def close(self):
+        self.closing.set()
+        await asyncio.sleep(30)
+
+
+class Held(FakeConn):
+    """Hands out its frames, then waits on recv until cancelled; flags a subscribe."""
+
+    def __init__(self, *frames):
+        super().__init__(*frames)
+        self.subscribed = threading.Event()
+
+    async def send(self, text):
+        await super().send(text)
+        if self.sent[-1].get("action") == "subscribe":
+            self.subscribed.set()
+
+    async def recv(self):
+        if self.frames:
+            return await super().recv()
+        await asyncio.sleep(30)
+
+
+def test_a_stop_during_a_slow_close_resubscribes_on_restart(emitted):
+    flag, clock = {"open": True}, Clock(0.0)
+
+    def tick():
+        flag["open"], clock.t = False, sw.RESYNC_S + 1      # the gate closes at the resync
+        return frame({"T": "subscription", "trades": ["MSFT"]})
+
+    first, second = SlowClose(CONNECTED, AUTHED, tick), Held(CONNECTED, AUTHED)
+    w = _watcher(Connector(first, second), clock=clock, in_window=lambda: flag["open"])
+    w._sleep = asyncio.sleep
+    w.start()
+    assert first.closing.wait(5)
+    w.stop(timeout=5)                                       # cancel lands inside close()
+    assert not w._thread.is_alive()
+    assert w.status()["connected"] is False and w.status()["symbols"] == []
+    assert ("stream.down", {"reason": "stopped", "symbols": 1}) in emitted
+    flag["open"] = True
+    w.start()
+    try:
+        assert second.subscribed.wait(5), "a restart must subscribe again"
+    finally:
+        w.stop(timeout=5)
+    assert {"action": "subscribe", "trades": ["MSFT"]} in second.sent
 
 
 def test_a_crashing_serve_ends_the_thread_without_raising(monkeypatch, caplog):

@@ -270,6 +270,14 @@ class StreamWatcher:
             self._task = None
             loop.close()
             self._loop = None
+            self._reset_connection()
+
+    def _reset_connection(self) -> None:
+        """A cancel inside `_session`'s `await conn.close()` skips its cleanup: settle it here."""
+        if self._connected:
+            self._closed_cleanly("stopped")
+        else:
+            self._drop_subscriptions()
 
     # -- the watcher loop ---------------------------------------------------------
     async def serve(self, *, max_cycles: int | None = None) -> None:
