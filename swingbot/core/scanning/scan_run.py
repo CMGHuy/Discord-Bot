@@ -476,8 +476,10 @@ def _earnings_in_window(ticker: str, max_holding_days: int):
     return earnings_info
 
 
-def _persist_plan_v2(plan_v2, alerts=(), requote=None) -> None:
+def _persist_plan_v2(plan_v2, alerts=(), requote=None) -> bool:
     """Add the plan to PlanStore; log it as armed only once that succeeded.
+    True when stored; False after a logged, non-halting failure (v263: the
+    early order then hands the item to the end pass).
 
     v116: a failed database write is not swallowed. The
     alert for this plan would otherwise post with no plan behind it, so the
@@ -498,9 +500,16 @@ def _persist_plan_v2(plan_v2, alerts=(), requote=None) -> None:
                 f"plan {plan_v2.plan_id} could not be stored", alerts=alerts) from exc
         log.warning("Failed to persist plan_v2 %s to PlanStore",
                     plan_v2.plan_id, exc_info=True)
-        return
+        return False
     stream_levels.mark_dirty()
     log_plan_armed(plan_v2)
+    return True
+
+
+class _PlanNotStored(RuntimeError):
+    """v263: an early plan write failed without halting. Raised before the
+    stub and log_trade, so `_early_failed` hands the item to the end pass,
+    which builds it today's way (no trade is ever logged without its alert)."""
 
 
 def _stamp_persist_age(plan_v2, requote) -> None:
@@ -1184,7 +1193,8 @@ def _record_paper_trade(item, ap: _AlertPass, requote, df, h, explanation, nums,
         # and the intraday manager's poll() had nothing to ever act on.
         # v116: BEFORE log_trade, so a halting plan write leaves no
         # trade without an alert (earlier results ride on the halt).
-        _persist_plan_v2(plan_v2, ap.alerts, requote)
+        if not _persist_plan_v2(plan_v2, ap.alerts, requote) and early:
+            raise _PlanNotStored(f"plan {plan_v2.plan_id} was not stored")
         item.stored_plan_id = plan_v2.plan_id   # v263: an early failure past here is never retried
         _note_analysed(item, plan_v2)
     event_id = ap.sink.stub(plan_v2, getattr(item, "analysed_at", None)) if early else None

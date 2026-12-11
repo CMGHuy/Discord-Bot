@@ -243,3 +243,45 @@ def test_a_manual_scan_never_routes_a_flip(alert_env, seen, flips):
     ap = make_pass(alert_env.tlog(existing=BEARISH_OPEN), sink=SinkFake(alert_env.trace),
                    require_confirmation=False)
     assert scan_run._reversal_candidate(make_item(), ap) is False
+
+
+# --- branch review 7: a plan write that failed without halting -----------------------
+
+@pytest.fixture
+def unstored(alert_env, monkeypatch):
+    class Refusing:
+        def add(self, plan):
+            alert_env.trace.append("persist")
+            raise ValueError("plan rejected by the store")
+
+    monkeypatch.setattr(scan_run, "PlanStore", Refusing)
+
+
+def test_an_early_plan_that_was_not_stored_goes_to_the_end_pass(alert_env, seen, unstored):
+    item = make_item()
+    sink = SinkFake(alert_env.trace)
+    ap = make_pass(alert_env.tlog(), sink=sink)
+    ectx = _ectx(ap)
+    scan_run._early_item_safe(item, ectx)
+    assert ectx.end_items == [item] and getattr(item, "stored_plan_id", None) is None
+    assert sink.stubs == [] and "stub" not in alert_env.trace
+    assert "log_trade" not in alert_env.trace and ap.posted == {}
+
+
+def test_the_off_order_still_logs_and_posts_an_unstored_plan(alert_env, seen, unstored):
+    ap = make_pass(alert_env.tlog())
+    assert scan_run._build_alert(make_item(), ap, None) == "alerted"
+    assert "log_trade" in alert_env.trace and len(ap.alerts) == 1
+
+
+def test_persist_reports_whether_the_plan_was_stored(alert_env, monkeypatch):
+    from types import SimpleNamespace
+    plan = SimpleNamespace(plan_id="p1", ticker="AAPL", quote_age_s=None)
+    assert scan_run._persist_plan_v2(plan) is True
+
+    class Refusing:
+        def add(self, plan):
+            raise ValueError("no")
+
+    monkeypatch.setattr(scan_run, "PlanStore", Refusing)
+    assert scan_run._persist_plan_v2(plan) is False
