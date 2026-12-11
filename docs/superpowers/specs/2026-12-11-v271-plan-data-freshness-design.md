@@ -1,4 +1,4 @@
-# v271 — Plan data freshness: no plan on old daily bars, measure the stale-price score
+# v271 — Plan data freshness: no plan on old daily bars, score at the plan's own price
 
 **Version:** ui 1.60.0 · bot 2.22.1
 **Bump:** patch
@@ -25,13 +25,17 @@ nothing said:
    `data_refresh._apply_incremental` (`data_refresh.py:296-311`) touches the
    file's mtime when the reply is empty; `is_stale` (`:132`) and the scan's
    legacy cache gate (`fetch.py:669-691`) judge freshness by mtime alone.
-3. **Quality scoring measures trigger distance from the frame's last close**
-   (`analyze.py:317,336`) -- the 16-min-delayed forming SIP bar in session,
-   yesterday's close before the open -- while the plan's entry/stop/target use
-   the scan's live price (`analyze.py:1073`). The quality score feeds the
-   confidence level (`confidence.py:605-611`), which is the alert gate
-   (`MIN_ALERT_CONFIDENCE_LEVEL`), and replay/backtest score at the close.
-   `_check_near_close` (`analyze.py:662`) also uses the frame close.
+3. **The plan's quality score measures trigger distance from the frame's
+   last close** (`analyze.py:317,336`) -- the 16-min-delayed forming SIP bar
+   in session, yesterday's close before the open -- while the plan's own
+   entry/stop/target use the scan's live price (`analyze.py:1074`). That score
+   (`quality.score_plan`) is shown on the alert (`q72 -- 1.2% from trigger`,
+   `alerts.py:171`) and ranks alerts when no follow score exists
+   (`alerts.py:103-106`); it does **not** feed the confidence level or the
+   posting gate (`score_confidence` at `analyze.py:1239` is not given
+   `trigger_distance_pct`; `confidence.py:606` is the legacy scorer's own,
+   separate quality score; `recap.py:75-78`). `_check_near_close`
+   (`analyze.py:662`) also uses the frame close.
 
 Overnight prints in daily bars and the pre-04:00 after-hours quote are **not**
 here: v266 and v267 own them (planned, unimplemented).
@@ -43,16 +47,16 @@ here: v266 and v267 own them (planned, unimplemented).
   scan and an ops notice fires when many are.
 - The hourly refresh no longer treats an empty reply as proof of freshness for
   daily files.
-- Measure, without changing what posts, how often scoring at the live price
-  would move a plan's confidence level; the partner decides the switch from
-  that data (partner, 2026-12-11).
+- The plan's quality score, its "from trigger" line and the near-close
+  warning are measured at the same price the plan is built on; the bar-close
+  distance is stored beside it so the change stays measurable.
 
 ## Non-goals
 
 - No refetch inside the scan for a stale ticker (partner rejected it,
   2026-12-11: extra fetches land exactly when a provider is struggling).
-- **No change to which plans post** from § 3: gating stays on the bar-close
-  score until the partner decides otherwise.
+- No change to which plans post from § 3: the score it changes does not gate
+  posting (Why 3).
 - No change to open-trade monitoring of a stale ticker (the monitor runs
   before the data-quality screen, `analyze.py:1077` vs `:1103`; keep that
   order).
@@ -79,9 +83,10 @@ here: v266 and v267 own them (planned, unimplemented).
 3. Alert only, keep issuing plans (rejected: a plan on old levels is the error
    this spec exists to stop).
 
-Trigger distance: partner first chose "score at the live price, log both";
-after the panel showed the score gates posting, partner chose **measure first
-(shadow the live-price score), decide after a week** (2026-12-11).
+Trigger distance (partner, 2026-12-11): **score at the live price, store the
+bar-close distance beside it.** (The panel's first reading that this score
+gates posting was wrong -- the code brief showed it does not -- and the
+partner re-confirmed the switch on the corrected facts.)
 
 ## What changes
 
@@ -120,18 +125,18 @@ copy may move too (builder's call). Never `.date()` a tz-aware index directly.
 - Stale skips do **not** set `data_quality_failed`, so they do not feed the
   E47 `data_fail_frac` kill switch (`scan_run.py:934,1052-1058`); the § 1 ops
   notice is the one alarm for them (author's call: one alarm per cause).
-- Telemetry: keep `stale_symbols` (now from the shared helper) and add
-  `stale_skipped` (tickers the guard actually skipped; equals the stale
-  analysed set when the guard is `on`, empty in `log`).
+- Telemetry: `stale_symbols` stays an int count (now from the shared helper);
+  add `stale_frame_tickers` (sorted list) and `stale_skipped` (tickers the
+  guard actually skipped; empty in `log`/`off`).
 - Ops notice (`ops_watch.py`): a `stale_frame_verdict(rows, pct, alert_active)`
   beside `provider_verdict` (`:88`), reading the newest **two** telemetry rows
   (`telemetry.recent_scan_telemetry(2)`) and the alert flag stored the way the
   provider alert stores its own. Alert once when both rows have
-  `len(stale_symbols)/tickers > STALE_FRAME_ALERT_PCT/100`; recover once when
+  `stale_symbols / tickers > STALE_FRAME_ALERT_PCT/100`; recover once when
   the newest row is back under; rows without the field neither alert nor
-  recover. The notice names up to 10 tickers.
+  recover. The notice names up to 10 tickers from `stale_frame_tickers`.
 - Config (all in the `swingbot/config.py` schema, hot-reloaded on SIGHUP):
-  `STALE_FRAME_GUARD` = `on` | `log` (default `on`), `STALE_FRAME_ALERT_PCT`
+  `STALE_FRAME_GUARD` = `on` | `log` | `off` (default `on`; `off` = no check), `STALE_FRAME_ALERT_PCT`
   (default 10).
 
 ### 2. Freshness by data date in the hourly refresh (daily files only)
@@ -156,38 +161,39 @@ copy may move too (builder's call). Never `.date()` a tz-aware index directly.
   caller behave as `date_check=False`) and `EMPTY_REPLY_RETRY_MINUTES`, both
   in the schema, hot-reloaded.
 
-### 3. Trigger distance at the live price, measured not gated
+### 3. Trigger distance and near-close at the plan's own price
 
-- `attach_plan_v2(..., live_price=None)` (`analyze.py:548`) forwards it to
-  `_build_quality_inputs(..., live_price=None)`. Gating inputs are unchanged:
-  `trigger_distance_pct` stays on the frame close.
-- When `live_price` is a usable live quote (finite, > 0, and not an
-  `old print`/fallback-to-close source), the builder also computes
-  `trigger_distance_live_pct`, the quality score it would give
-  (`quality_score_live`), and the confidence level that score would produce
-  (`confidence_level_live`), by re-running the same scoring functions on a
-  copy of the inputs. Otherwise all three are None.
-- Callers: the live scan (`scan_run.py:520`) passes the scan's live quote; the
-  replay lane (`qualify.py:100`) passes none. Existing 3-argument calls
-  (`tests/scanning/test_engine_v2_plans.py:102,123,132`,
-  `tests/tracking/test_log_trade_confidence_points.py:213`) stay
-  byte-identical.
-- Storage: the three values are keys inside the serialized plan document
-  (`plan_types.py:273-274`), not a table column: an additive optional field
-  per `docs/claude/schema-evolution.md`, absent on old plans. They ride along
-  and are popped where `confidence_level` is popped (`planning/params.py:176`)
-  before `score_plan()`.
-- Lanes that are intentionally different and must stay so: the FVG diagnostic
+- "The plan's own price" is the scan's `current_price` (`analyze.py:1074`):
+  the live quote, else the frame close. Scoring at exactly that price, with no
+  separate quote-quality rule, keeps score and plan consistent and needs no
+  source-label plumbing (labels never reach `_scan_one`; the brief, § 0).
+  Guard: a non-finite or <= 0 price falls back to the frame close.
+- `attach_plan_v2(..., price=None)` (`analyze.py:548`) forwards it to
+  `_build_quality_inputs(..., price=None)`: `trigger_distance_pct` uses
+  `price` when given, else the frame close (today's behaviour). The bar-close
+  distance rides along as `trigger_distance_bar_pct`, popped where
+  `confidence_level` is popped (`planning/params.py:176`) before
+  `score_plan()`, and stored as an additive optional key in the serialized
+  plan document (`plan_types.py:273-274`; `docs/claude/schema-evolution.md`;
+  no column, absent on old plans).
+- Callers: the live scan (`scan_run.py:520`) passes the item's
+  `current_price`; the replay lane (`qualify.py:100`) passes none, so replay
+  and backtest are unchanged. Existing calls without the argument stay
+  byte-identical (`tests/scanning/test_engine_v2_plans.py:102,107,123,132`,
+  `tests/tracking/test_log_trade_confidence_points.py:213`).
+- The unified-confidence factor (`factors.factor_trigger_distance`) is not
+  wired on the live path today (not passed at `analyze.py:1239`) and stays
+  untouched.
+- Lanes that are intentionally different: the FVG diagnostic
   (`backtesting/fvg_diagnostic.py:146,159`) keeps the bar close (backtest
   basis); the recap (`commands/scanning/recap.py:78-86,125`) recomputes a
-  display distance at the live price and may read the stored live value when
-  present.
+  display distance at the live price.
 - Near-close: `_check_near_close(ticker, df, current_price=None)`; None keeps
   the frame close. `_live_monitor_scan` (`analyze.py:795`) passes the scan's
-  price only when it is a usable live quote (same rule as above);
-  `monitor_open_only` (`analyze.py:1426`) passes its `live_price`. The facade
-  re-export (`engine.py:25,44`) keeps working because the new argument is
-  optional. Near-close is a monitor of open legacy trades, not selection.
+  `current_price`; `monitor_open_only` (`analyze.py:1426`) passes its
+  `live_price`. The facade re-export (`engine.py:25,44`) keeps working (the
+  argument is optional); the test spy `_spy_check_near_close`
+  (`test_engine_v2_plans.py:455`) gains the optional argument.
 
 ## Tests
 
@@ -208,28 +214,35 @@ copy may move too (builder's call). Never `.date()` a tz-aware index directly.
   after 3 empty replies and resets on rows; `date_check=False` and
   `FRESHNESS_BY_DATE=off` give today's behaviour; legacy gate treats a
   touched-but-old file as cold.
-- § 3 parity pins: (a) `_scan_one`/`attach_plan_v2` with no live price is
-  byte-identical to a golden from before the change; (b) a live price equal to
-  the close gives live values equal to the gated ones; (c) a live price that
-  moves the distance across a band records a different `quality_score_live`
-  and leaves the gated score and the posting decision unchanged; (d) an old
-  print, NaN or <= 0 price gives None live values; near-close with
-  `current_price=None` equals today's output.
+- § 3 pins: (a) `attach_plan_v2` with no price is byte-identical to today
+  (key set at `test_engine_v2_plans.py:107` gains only
+  `trigger_distance_bar_pct`); (b) a price equal to the close gives equal
+  distances; (c) a live price gives `trigger_distance_pct` from it and
+  `trigger_distance_bar_pct` from the close, stored on the plan; (d) NaN or
+  <= 0 falls back to the close; (e) near-close with `current_price=None`
+  equals today's output and fires on the live price when given; (f) the
+  replay lane (`qualify.py`) output is unchanged.
+- Fixtures: about 39 test files drive `_sync_run_scan` with old-dated
+  `make_ohlcv` frames; the live lane passes `now`, so the guard would skip
+  them all. A suite-level autouse fixture sets `STALE_FRAME_GUARD=off` for
+  those tests (a third value, test-only use, also a production escape hatch),
+  and the guard's own tests turn it on explicitly. The `_scan_one` golden
+  (`tests/fixtures/scanning/v245_scan_one_golden.json`) stays unchanged:
+  `stale_frame` is only set when the guard fires.
 
 ## Rollout
 
 Deploy with `STALE_FRAME_GUARD=on`, `FRESHNESS_BY_DATE=on`. Rollback without a
 redeploy: `STALE_FRAME_GUARD=log` and/or `FRESHNESS_BY_DATE=off` via
-`env_set.py` (mirror-prod). § 3 changes nothing that posts, so it needs no
-switch.
+`env_set.py` (mirror-prod). § 3 changes nothing that posts (only the shown score
+and the rank fallback), so it needs no switch.
 
 ## Results (to fill after a week live)
 
 - Stale skips per day and which tickers; any false skip; ops notices fired.
 - Refresher calls spent on date-stale files (backoff working).
-- § 3: share of plans with `confidence_level_live != confidence_level`, split
-  by direction (would have posted / would have been dropped), and the score
-  shift distribution. The partner decides the switch from this.
+- § 3: distribution of `trigger_distance_pct - trigger_distance_bar_pct`
+  and the share of plans whose quality band (A/B/C) moved.
 
 ## Left to the builder
 
@@ -244,9 +257,10 @@ staff-engineer and quant-engineer, 2026-12-11, on df2e23ca9.
 - quant-engineer 1 / staff-engineer 2 (BLOCKING): guard's `as_of` undefined on
   replay/outlook, wall-clock fallback would skip everything -- applied (§ 1:
   guard only when `now` is given).
-- quant-engineer 2 (BLOCKING): live-price scoring changes the alert gate vs
-  the validated population -- applied: partner chose measure-first (§ 3
-  shadow values, gate unchanged).
+- quant-engineer 2 (BLOCKING): live-price scoring changes the alert gate --
+  rejected: the code brief showed this score never reaches the confidence
+  level (`analyze.py:1239`, `confidence.py:606` is a separate score); partner
+  re-confirmed the switch on the corrected facts.
 - quant-engineer 3 (BLOCKING): `_build_quality_inputs` is reached via
   `attach_plan_v2`, which has no live price; callers unnamed -- applied
   (§ 3 callers, default None, byte-identical pins).
@@ -274,3 +288,17 @@ staff-engineer and quant-engineer, 2026-12-11, on df2e23ca9.
 - quant-engineer 7: stale or bad live quote, divide-by-zero -- applied (usable
   live quote rule, None otherwise).
 - quant-engineer 9: specific parity and truncation tests -- applied (Tests).
+
+### Code brief corrections (2026-12-11)
+
+- `stale_symbols` is an int, not a list -- applied (`stale_frame_tickers`).
+- Quote source labels never reach `_scan_one` -- applied (score at the plan's
+  own `current_price`, no label rule).
+- Line drift: `current_price` is `analyze.py:1074`; "no age limit" is in
+  `fetch._warn_if_stale`'s docstring (`fetch.py:603`); `data_refresh.py:260`
+  is `refresh_symbol`, `:395` is `_due_pairs` -- noted; cite by symbol.
+- `_scan_one` E(35) and `_sync_run_scan` F(90) are over the complexity limit:
+  every addition goes into new helpers, neither function gets worse.
+- Test blast radius of the guard on old-dated fixtures -- applied (Tests).
+- The legacy cache gate calls `is_stale` without `state`, so the § 2 backoff
+  (state-based) does not apply there; the gate only needs the date test.
