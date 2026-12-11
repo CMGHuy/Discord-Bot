@@ -336,6 +336,26 @@ fact. This only touches the server's local image cache, not GHCR — a
 rollback still works exactly as above, since `docker pull` fetches whatever
 tag you ask for regardless of what's cached locally.
 
+### Undoing the v264 host guardrails
+
+`scripts/ops/rollback_to.sh` puts back the image and the database only. The
+v264 steps that live outside the image are undone by hand, each on its own:
+
+| Change | Blast radius | Rollback |
+|---|---|---|
+| housekeeping deletes | `exports/`, rotated telemetry, `market_fetch_counts` rows | regenerable outputs; telemetry archives are kept 6 months; the dry run is recorded first |
+| telemetry rotation | admin release windows, soak reports | readers use `telemetry_rows`; the previous image reads only the live file (older months then missing from its views, no data lost) |
+| memory limits | an OOM kill restarts one container | remove the `mem_limit`/`mem_reservation` lines from `docker-compose.yml`, `docker compose up -d` |
+| logrotate / journald | host logs | the commands below |
+| `/deploy` prune step | build cache only | revert the step in `deploy/deploy.sh` |
+| legacy archive | loose legacy files | `tar -xzf backups/legacy/legacy-data-2026-12.tar.gz` from `/opt/swing-bot` |
+| resource watch | ops posts only | delete `scripts/ops/resource_watch.py` from the checkout (the step goes silent) or revert it; `rm logs/resource_watch.state` re-arms it |
+
+```bash
+bash scripts/ops/ssh-hetzner.sh "rm /etc/logrotate.d/swing-bot"
+bash scripts/ops/ssh-hetzner.sh "rm /etc/systemd/journald.conf.d/swing-bot.conf && systemctl restart systemd-journald"
+```
+
 ### After every deploy or rollback: check the slash-command sync
 
 `on_ready` syncs Discord's global slash-command set once per process start
@@ -728,9 +748,18 @@ nothing, so it is safe to run whenever in doubt.
 
 | Cron (VM time) | Script | What |
 |---|---|---|
-| `*/5 * * * *` | `heartbeat_watch.sh` | reads the bot's last heartbeat (`bot_heartbeat.doc->>'timestamp'`, written only by the bot). When it is stale past max(15 min, 3 × `SCAN_INTERVAL_MINUTES`), or cannot be read, the script posts once to `OPS_ALERT_WEBHOOK_URL`, and once more on recovery. One verdict line per run goes to `logs/heartbeat_watch.log` (last 2000 lines kept), and the state goes to `logs/heartbeat_watch.state` |
+| `*/5 * * * *` | `heartbeat_watch.sh` | reads the bot's last heartbeat (`bot_heartbeat.doc->>'timestamp'`, written only by the bot). When it is stale past max(15 min, 3 × `SCAN_INTERVAL_MINUTES`), or cannot be read, the script posts once to `OPS_ALERT_WEBHOOK_URL`, and once more on recovery. One verdict line per run goes to `logs/heartbeat_watch.log` (last 2000 lines kept), and the state goes to `logs/heartbeat_watch.state`. From v264 the same run ends with the resource step (below) |
 
 `bash scripts/ops/heartbeat_watch.sh --test` forces one post, to check the webhook. `--dry-run --age <s>` prints the verdict for a given age without touching Postgres, the webhook or the state. With no webhook set, it logs and exits 0 and posts the incident once a URL is set. It dies with the VM: a monitor outside the VM would need its own spec.
+
+**Resource watch (v264).** Each live `heartbeat_watch.sh` run ends with `resource_check`, every day, weekends included: `docker stats` for every container's memory against its limit (the `mem_limit` lines in `docker-compose.yml`), `df` for the disk holding `/opt/swing-bot`, and the age of `logs/housekeeping_status.json`. The decision is made by `scripts/ops/resource_watch.py`, stdlib only and run with host `python3`. Above 80 %, or with a status file older than 36 h, it posts one "Resource WARNING" per rise to `OPS_ALERT_WEBHOOK_URL`. When v261's `scripts/ops/emit_event.py` is present, it also writes one `error` event (`logger=host.resource`; the event writer drops weekend days, the webhook post does not). The notice resets below 70 % without posting: one `resource change target=... from=high to=ok` line goes to `logs/heartbeat_watch.log`. Before the first housekeeping run the status is `missing`, which is logged once and never posted. Per-target state is kept in `logs/resource_watch.state` (JSON) and advances only after a delivered post. Delete that file to re-arm every target. Dry runs and `--test` skip the step. The cadence is the existing `*/5`, not every minute: the hysteresis and the 36 h staleness need nothing finer.
+
+**Host files (v264).** `deploy/host/logrotate-swing-bot` rotates `logs/restic.log`, `pitr_backup.log`, `pitr_verify.log`, `backup.log`, `*_cron.log` and `heartbeat_watch.log` weekly, keeping 8 compressed copies (`copytruncate`). `deploy/host/journald-swing-bot.conf` caps the journal at `SystemMaxUse=200M`. `deploy/hetzner-setup.sh` installs both on a new VM. On the running VM, install them after the deploy that ships them, through `mirror-prod`:
+
+    bash scripts/ops/ssh-hetzner.sh "install -m 0644 /opt/swing-bot/deploy/host/logrotate-swing-bot /etc/logrotate.d/swing-bot && install -d -m 0755 /etc/systemd/journald.conf.d && install -m 0644 /opt/swing-bot/deploy/host/journald-swing-bot.conf /etc/systemd/journald.conf.d/swing-bot.conf && systemctl restart systemd-journald"
+    bash scripts/ops/ssh-hetzner.sh "logrotate -d /etc/logrotate.d/swing-bot 2>&1 | tail -n 20; journalctl --disk-usage"
+
+`logrotate -d` is a dry run: it must list the six patterns and print no `error:` line. Each deploy also runs `docker builder prune --keep-storage 1GB -f` after `docker image prune -f` (`deploy/deploy.sh`); a failure there only warns.
 
 `backups/` layout: `pitr/` (pgBackRest repository, outside `pgdata`), `restic/`
 (market-data repository), `env/` (one `.env` version per save) and

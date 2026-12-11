@@ -266,6 +266,9 @@ printf '{"ts":"%s","git_sha":"%s","bot_image":"%s","db_image":"%s"}\n' \
 
 echo "==> Pruning old, now-unused images (keeps disk usage in check on small instances)"
 docker image prune -f
+# v264: the build cache too, down to 1 GB. The containers have already
+# switched, so a failure here (a Docker too old for --keep-storage) only warns.
+docker builder prune --keep-storage 1GB -f || echo "WARNING: docker builder prune failed" >&2
 
 echo "==> Health status after deploy"
 docker compose ps

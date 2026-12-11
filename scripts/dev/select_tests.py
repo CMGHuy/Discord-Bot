@@ -339,7 +339,10 @@ DATA_READERS: tuple[tuple[str, tuple[str, ...]], ...] = (
                      "tests/admin/test_guide_chapter_text.py",
                      "tests/admin/test_guide_content.py")),
     # The backup runbook is parsed for the commands it documents.
-    ("docs/deploy/DEPLOY_HETZNER.md", ("tests/scripts/test_backup_db.py",)),
+    ("docs/deploy/DEPLOY_HETZNER.md", ("tests/scripts/test_backup_db.py",
+                                       "tests/scripts/test_host_files.py")),
+    # v264: host files installed on the VM, pinned by a shape test.
+    ("deploy/host/", ("tests/scripts/test_host_files.py",)),
     # v221: the restore runbook's three-way comparison is pinned by a doc test.
     ("docs/deploy/DB_RESTORE.md", ("tests/rollback/test_rollback_docs.py",)),
     # The broken-frontmatter fixture is read by three tests (v154).

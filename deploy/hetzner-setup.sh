@@ -23,6 +23,8 @@
 #   5. Configures ufw: allows SSH, denies everything else inbound by
 #      default -- the bot itself needs ZERO inbound ports (see
 #      docs/deploy/DEPLOY_HETZNER.md for why, and how to reach the admin UI safely)
+#   6. Installs deploy/host/: logrotate for logs/ (weekly, keep 8) and a
+#      200 MB journald cap (v264)
 set -euo pipefail
 
 REPO_URL="${1:?Usage: ./hetzner-setup.sh <git-repo-url> [deploy-user]}"
@@ -77,6 +79,12 @@ else
 fi
 chown -R "$DEPLOY_USER:$DEPLOY_USER" "$APP_DIR"
 chmod +x "$APP_DIR"/deploy/*.sh 2>/dev/null || true
+
+echo "==> Installing host log rotation and the journald cap (v264)"
+install -m 0644 "$APP_DIR/deploy/host/logrotate-swing-bot" /etc/logrotate.d/swing-bot
+install -d -m 0755 /etc/systemd/journald.conf.d
+install -m 0644 "$APP_DIR/deploy/host/journald-swing-bot.conf" /etc/systemd/journald.conf.d/swing-bot.conf
+systemctl restart systemd-journald
 
 if [ ! -f "$APP_DIR/.env" ]; then
   cp "$APP_DIR/.env.example" "$APP_DIR/.env"
