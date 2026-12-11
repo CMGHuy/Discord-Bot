@@ -214,6 +214,10 @@ class StreamWatcher:
         self._down_since: float | None = None
         self._failures = 0
         self._reconnects = 0
+        self._thread: threading.Thread | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._task: asyncio.Task | None = None
+        self._thread_lock = threading.Lock()
 
     # -- called from other threads ------------------------------------------------
     def set_levels(self, levels: list[WatchLevel]) -> None:
@@ -229,6 +233,43 @@ class StreamWatcher:
         return {"connected": self._connected, "down_since": self._down_since,
                 "symbols": sorted(self._subscribed), "dropped": self.touches.dropped,
                 "reconnects": self._reconnects}
+
+    def start(self) -> None:
+        """Run `serve` on a daemon thread with its own event loop; a no-op while one is alive."""
+        with self._thread_lock:
+            if self._thread is not None and self._thread.is_alive():
+                return
+            self._stopping.clear()
+            self._thread = threading.Thread(target=self._run, name="stream-watch", daemon=True)
+            self._thread.start()
+
+    def stop(self, timeout: float = 5.0) -> None:
+        """Stop the watcher thread; safe before `start()` and when called twice."""
+        self._stopping.set()
+        loop, task = self._loop, self._task      # `_run` clears `_loop` on its own thread
+        if loop is not None and task is not None:
+            with contextlib.suppress(RuntimeError):          # the loop may have just closed
+                loop.call_soon_threadsafe(task.cancel)
+        thread = self._thread
+        if thread is not None:
+            thread.join(timeout)
+
+    def _run(self) -> None:
+        loop = asyncio.new_event_loop()
+        self._loop = loop
+        try:
+            self._task = loop.create_task(self.serve())
+            loop.run_until_complete(self._task)
+        except asyncio.CancelledError:
+            pass
+        except Exception as exc:                 # a crashed watcher never takes the bot down
+            swallowed(log, "marketdata.stream_watch.run", exc,
+                      "stream watcher stopped; the 60 s poll covers every symbol",
+                      level=logging.ERROR, exc_info=True)
+        finally:
+            self._task = None
+            loop.close()
+            self._loop = None
 
     # -- the watcher loop ---------------------------------------------------------
     async def serve(self, *, max_cycles: int | None = None) -> None:
@@ -379,3 +420,16 @@ class StreamWatcher:
     def _closed_cleanly(self, reason: str) -> None:
         count = self._drop_subscriptions()
         events.emit("stream.down", reason=reason, symbols=count)
+
+
+_WATCHER: StreamWatcher | None = None
+_WATCHER_LOCK = threading.Lock()
+
+
+def get_watcher() -> StreamWatcher:
+    """The process's one watcher, built with every default; the call never starts it."""
+    global _WATCHER
+    with _WATCHER_LOCK:
+        if _WATCHER is None:
+            _WATCHER = StreamWatcher()
+        return _WATCHER

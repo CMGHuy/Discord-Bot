@@ -2,11 +2,16 @@
 
 The `emitted` fixture lives in tests/marketdata/conftest.py.
 """
+import ast
 import asyncio
+import inspect
 import json
+import threading
+import time
 
 import pytest
 
+from swingbot import config
 from swingbot.core.marketdata import stream_watch as sw
 from swingbot.core.marketdata.stream_watch import StreamWatcher, Touch, WatchLevel
 
@@ -235,3 +240,113 @@ def test_a_closed_gate_after_a_failure_ends_the_outage(emitted):
     assert downs == ["OSError: refused", "OSError: refused again"]   # a new outage, a new event
     assert w._sleep.calls == [sw.BACKOFF_S[0], sw.RESYNC_S, sw.BACKOFF_S[0]]  # backoff reset too
     assert w.status()["down_since"] == 1000.0
+
+
+def test_no_connection_without_bot_role(monkeypatch, emitted):
+    async def no_socket(url):
+        raise AssertionError("a test must never open a socket")
+
+    monkeypatch.setattr(sw, "_ws_connect", no_socket)
+    monkeypatch.setattr(config, "STREAM_MONITOR", "on")
+    monkeypatch.setattr(config, "PROCESS_ROLE", "local")      # dev box with production's .env
+    w = StreamWatcher(sleep=Sleeps(), in_window=lambda: True, credentials=lambda: ("K", "S"))
+    _run(w, 1)
+    assert w._sleep.calls == [sw.RESYNC_S] and emitted == []
+    assert sw._enabled_from_config() is False
+    monkeypatch.setattr(config, "PROCESS_ROLE", "bot")
+    assert sw._enabled_from_config() is True
+    monkeypatch.setattr(config, "STREAM_MONITOR", "off")
+    assert sw._enabled_from_config() is False
+
+
+def test_missing_credentials_never_connect(monkeypatch, emitted):
+    connect = Connector()
+    w = StreamWatcher(connect=connect, sleep=Sleeps(), enabled=lambda: True,
+                      in_window=lambda: True, credentials=lambda: ("KEY", ""))
+    _run(w, 2)
+    assert connect.urls == [] and w._sleep.calls == [sw.RESYNC_S] * 2
+    monkeypatch.setattr(config, "ALPACA_API_KEY_ID", "")
+    monkeypatch.setattr(config, "ALPACA_API_SECRET_KEY", "s")
+    assert sw._config_credentials() == ("", "s")
+
+
+def _wait_for_loop(w):
+    deadline = time.monotonic() + 5
+    while w._loop is None and time.monotonic() < deadline:
+        time.sleep(0.01)
+    return w._loop
+
+
+def test_start_runs_on_its_own_daemon_thread_and_stop_joins():
+    w = StreamWatcher(enabled=lambda: False, credentials=lambda: ("K", "S"))
+    w.start()
+    thread = w._thread
+    w.start()                                               # idempotent while alive
+    assert w._thread is thread and thread.name == "stream-watch" and thread.daemon
+    assert thread is not threading.current_thread()
+    assert _wait_for_loop(w) is not None
+    w.stop(timeout=5)                                       # cancels the 60 s idle sleep
+    assert not thread.is_alive() and w._loop is None
+
+
+def test_stop_before_start_and_twice_is_harmless():
+    w = StreamWatcher(enabled=lambda: False, credentials=lambda: ("K", "S"))
+    w.stop(timeout=0.1)
+    w.start()
+    _wait_for_loop(w)
+    w.stop(timeout=5)
+    w.stop(timeout=5)
+    assert not w._thread.is_alive()
+
+
+def test_start_after_stop_runs_a_fresh_thread():
+    w = StreamWatcher(enabled=lambda: False, credentials=lambda: ("K", "S"))
+    w.start()
+    _wait_for_loop(w)
+    w.stop(timeout=5)
+    first = w._thread
+    w.start()
+    assert w._thread is not first and w._thread.is_alive()
+    _wait_for_loop(w)
+    w.stop(timeout=5)
+
+
+def test_a_crashing_serve_ends_the_thread_without_raising(monkeypatch, caplog):
+    w = StreamWatcher(enabled=lambda: False, credentials=lambda: ("K", "S"))
+
+    async def boom(**_):
+        raise RuntimeError("bug in the watcher")
+
+    monkeypatch.setattr(w, "serve", boom)
+    w.start()
+    w._thread.join(5)
+    assert not w._thread.is_alive()
+    assert "stream watcher stopped" in caplog.text
+
+
+def test_the_watcher_loop_is_not_the_callers_loop():
+    seen = {}
+
+    async def caller():
+        seen["caller"] = asyncio.get_running_loop()
+        w = StreamWatcher(enabled=lambda: False, credentials=lambda: ("K", "S"))
+        w.start()
+        seen["watcher"] = await asyncio.to_thread(_wait_for_loop, w)
+        w.stop(timeout=5)
+
+    asyncio.run(caller())
+    assert seen["watcher"] is not None and seen["watcher"] is not seen["caller"]
+
+
+def test_get_watcher_is_one_unstarted_instance(monkeypatch):
+    monkeypatch.setattr(sw, "_WATCHER", None)
+    first = sw.get_watcher()
+    assert sw.get_watcher() is first and first._thread is None
+
+
+def test_the_watcher_never_imports_trade_state_or_md_loop():
+    tree = ast.parse(inspect.getsource(sw))
+    mods = [f"{n.module or ''}.{a.name}" for n in ast.walk(tree)
+            if isinstance(n, ast.ImportFrom) for a in n.names]
+    mods += [a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names]
+    assert not [m for m in mods if any(k in m for k in ("planning", "tracking", "md_loop"))]
