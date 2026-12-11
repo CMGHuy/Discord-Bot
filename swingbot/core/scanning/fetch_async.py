@@ -78,13 +78,15 @@ _NO_PROVIDER = object()
 
 
 def ask_quotes(kind: str, wanted: list[str], *, asker: Asker = Asker.SCAN,
-               on_fail=None) -> tuple[dict, frozenset]:
+               on_fail=None, deadline_s=None) -> tuple[dict, frozenset]:
     """router.latest_quotes' `ask` hook: AsyncAlpaca.latest_<kind>_answers on
     md_loop. A deadline, a failure or no active provider answers
     ({}, frozenset()) -- every symbol unpriced, none an old print -- so the
     router's yfinance fallback takes them, as after a sync AlpacaMiss.
     v263: `on_fail()` runs on a deadline or failure only (the stop monitor's
-    v184 flag); None, the scan's default, changes nothing."""
+    v184 flag); `deadline_s` overrides the md_loop deadline (the monitor
+    leaves its yfinance fallback time). None, the scan's default for both,
+    changes nothing."""
     symbols = list(wanted)
     age = int(config.ALPACA_MAX_TRADE_AGE_SECONDS)
 
@@ -94,8 +96,8 @@ def ask_quotes(kind: str, wanted: list[str], *, asker: Asker = Asker.SCAN,
             return _NO_PROVIDER
         return await getattr(client, f"latest_{kind}_answers")(symbols, age)
 
-    got = md_loop.run(call, _deadline("LIVE_PRICE_TIMEOUT_SECONDS", 60),
-                      f"async {kind} answers x{len(symbols)}")
+    limit = _deadline("LIVE_PRICE_TIMEOUT_SECONDS", 60) if deadline_s is None else float(deadline_s)
+    got = md_loop.run(call, limit, f"async {kind} answers x{len(symbols)}")
     if got is None and on_fail is not None:
         on_fail()
     if got is None or got is _NO_PROVIDER:

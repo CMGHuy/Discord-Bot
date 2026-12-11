@@ -166,9 +166,18 @@ def _yf_answers(monkeypatch, answer):
 
 
 def test_a_wedged_md_loop_marks_the_batch_failed(modes, router_like, monkeypatch):
-    monkeypatch.setattr(md_loop, "run", lambda fn, deadline_s, label: None)  # timed out
+    monkeypatch.setattr(config, "LIVE_PRICE_TIMEOUT_SECONDS", 1.0)   # overall deadline
+    spent = []
+
+    def wedged(fn, deadline_s, label):                       # spends its whole deadline
+        spent.append(deadline_s)
+        time.sleep(deadline_s)
+        return None
+
+    monkeypatch.setattr(md_loop, "run", wedged)
     _yf_answers(monkeypatch, ({"AAPL": _quote("AAPL", 190.0)}, []))
     got = plan_manager.monitor_quotes(["AAPL"])
+    assert spent and spent[0] < 1.0                          # the fallback keeps time
     assert got["AAPL"].price == 190.0                        # yfinance still prices it
     assert plan_manager.monitor_batch_failed() is True
 
@@ -225,3 +234,61 @@ def test_bounded_yf_quotes_reports_only_a_failed_worker(monkeypatch):
     monkeypatch.setattr(fetch, "_run_bounded", lambda fn, args, timeout, label: ({}, []))
     assert fetch_async.bounded_yf_quotes(["AAPL"], on_fail=lambda: fails.append(2)) == {}
     assert fails == [1]
+
+
+def _one_worker_pool(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    pool = ThreadPoolExecutor(max_workers=1)
+    monkeypatch.setattr(plan_manager, "_monitor_pool", lambda: pool)
+    return pool
+
+
+def test_a_leg_still_queued_at_the_deadline_never_runs(modes, batch, monkeypatch):
+    monkeypatch.setattr(config, "LIVE_PRICE_TIMEOUT_SECONDS", 0.3)
+    pool = _one_worker_pool(monkeypatch)
+    release = threading.Event()
+
+    def slow_spot(fn, args, timeout, label):
+        release.wait(10)
+        return ({t: _quote(t, 2400.0).to_doc() for t in args[0]}, [])
+
+    monkeypatch.setattr(fetch, "_run_bounded", slow_spot)
+    got = plan_manager.monitor_quotes(["XAUUSD", "AAPL"])   # AAPL's leg waits behind XAUUSD's
+    release.set()
+    pool.shutdown(wait=True)
+    assert got == {}
+    assert batch == []                                       # cancelled, never started
+    assert plan_manager.monitor_batch_failed() is True
+
+
+def test_a_late_spot_failure_never_marks_a_later_tick(modes, monkeypatch):
+    monkeypatch.setattr(config, "LIVE_PRICE_TIMEOUT_SECONDS", 0.3)
+    pool = _one_worker_pool(monkeypatch)
+    release = threading.Event()
+
+    def late_failure(fn, args, timeout, label):
+        release.wait(10)
+        return None                                          # the spawned worker failed
+
+    monkeypatch.setattr(fetch, "_run_bounded", late_failure)
+    plan_manager.monitor_quotes(["XAUUSD"])
+    assert plan_manager.monitor_batch_failed() is True       # this tick missed its deadline
+    plan_manager.reset_monitor_batch_status()                # the next tick starts
+    release.set()
+    pool.shutdown(wait=True)                                 # the straggler finishes, failed
+    assert plan_manager.monitor_batch_failed() is False
+
+
+def test_the_sync_spot_worker_still_marks_the_global_flag(modes, monkeypatch):
+    monkeypatch.setattr(fetch, "_run_bounded", lambda fn, args, timeout, label: None)
+    assert plan_manager._monitor_quotes_bounded(["XAUUSD"]) == {}
+    assert plan_manager.monitor_batch_failed() is True
+
+
+def test_ask_quotes_takes_an_optional_deadline(monkeypatch):
+    seen = []
+    monkeypatch.setattr(md_loop, "run", lambda fn, deadline_s, label: seen.append(deadline_s))
+    monkeypatch.setattr(config, "LIVE_PRICE_TIMEOUT_SECONDS", 60)
+    fetch_async.ask_quotes("quote", ["AAPL"])
+    fetch_async.ask_quotes("quote", ["AAPL"], deadline_s=12.5)
+    assert seen == [60.0, 12.5]                              # the scan's default is unchanged

@@ -2074,16 +2074,17 @@ def _flush_monitor_counters() -> None:
                   level=logging.DEBUG, exc_info=True)
 
 
-def _monitor_quotes_bounded(tickers: list) -> dict:
+def _monitor_quotes_bounded(tickers: list, on_fail=None) -> dict:
     """Process-bounded like every live-price path (_run_bounded's docstring);
-    also the spot-metal leg of the async path."""
+    also the spot-metal leg of the async path. A failure calls `on_fail()`,
+    by default mark_monitor_batch_failed (the sync path's global flag)."""
     from swingbot.core.marketdata.shared import counters
     from swingbot.core.scanning import fetch
     out = fetch._run_bounded(_monitor_quote_worker, (list(tickers),),
                              float(getattr(config, "LIVE_PRICE_TIMEOUT_SECONDS", 60)),
                              label=f"stop monitor: shared quote batch of {len(tickers)} ticker(s)")
     if out is None:  # v184: failed or timed out, not merely empty
-        mark_monitor_batch_failed()
+        (on_fail or mark_monitor_batch_failed)()
         return {}
     if not out:
         return {}
@@ -2094,9 +2095,9 @@ def _monitor_quotes_bounded(tickers: list) -> dict:
 
 
 #: The async path's legs (spot worker, md_loop batch) run here so one overall
-#: deadline bounds the tick. A leg past it finishes on its own limits in the
-#: background; with the pool full a new leg queues and misses the deadline,
-#: which marks the batch failed -- stragglers never pile up unbounded.
+#: deadline bounds the tick. At the deadline a still-queued leg is cancelled
+#: and never runs; a running leg cannot be cancelled and finishes on its own
+#: limits (at most 4 at once), reporting only to its own tick's flag.
 _MONITOR_POOL = None
 _MONITOR_POOL_LOCK = threading.Lock()
 
@@ -2111,6 +2112,16 @@ def _monitor_pool():
         return _MONITOR_POOL
 
 
+def _monitor_deadline() -> float:
+    return float(getattr(config, "LIVE_PRICE_TIMEOUT_SECONDS", 60))
+
+
+def _md_loop_deadline() -> float:
+    """Half the overall deadline: a wedged md_loop still leaves the yfinance
+    fallback time inside it, so its tickers stay priced that tick."""
+    return _monitor_deadline() / 2
+
+
 def _monitor_quotes_md_loop(plain: list, on_fail) -> dict:
     """The non-spot leg: one in-process batch, Alpaca on md_loop at
     STOP_MONITOR, yfinance in a spawned process. `on_fail()` on an md_loop
@@ -2122,7 +2133,7 @@ def _monitor_quotes_md_loop(plain: list, on_fail) -> dict:
         quotes = data.get_quote_batch(
             plain, asker=Asker.STOP_MONITOR, fresh_only=True,
             ask=functools.partial(fetch_async.ask_quotes, asker=Asker.STOP_MONITOR,
-                                  on_fail=on_fail),
+                                  on_fail=on_fail, deadline_s=_md_loop_deadline()),
             yf_fetch=functools.partial(fetch_async.bounded_yf_quotes, on_fail=on_fail))
     except Exception as exc:  # v184: the liveness stamp must see the failure
         swallowed(log, "scan.plan_manager.monitor_quotes_async", exc,
@@ -2144,12 +2155,14 @@ def _monitor_quotes_async(tickers: list) -> dict:
     spot, plain = spot_metals.split_spot(tickers)
     failed = threading.Event()
     pool = _monitor_pool()
-    legs = ([pool.submit(_monitor_quotes_bounded, list(spot))] if spot else []) + \
+    legs = ([pool.submit(_monitor_quotes_bounded, list(spot), failed.set)] if spot else []) + \
            ([pool.submit(_monitor_quotes_md_loop, list(plain), failed.set)] if plain else [])
-    done, late = wait(legs, timeout=float(getattr(config, "LIVE_PRICE_TIMEOUT_SECONDS", 60)))
+    done, late = wait(legs, timeout=_monitor_deadline())
+    for leg in late:
+        leg.cancel()  # a queued leg never starts; a running one finishes alone
     if late:
         log.warning("stop monitor: %d quote leg(s) missed the %ss deadline", len(late),
-                    getattr(config, "LIVE_PRICE_TIMEOUT_SECONDS", 60))
+                    _monitor_deadline())
     if late or failed.is_set():
         mark_monitor_batch_failed()
     out: dict = {}
