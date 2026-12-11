@@ -124,3 +124,30 @@ def test_stub_then_fill_through_the_outbox_module(db_conn):
     assert ob.embed_from_doc(row["payload"]["embed"]).to_dict() == full.to_dict()
     assert row["payload"]["simple_embed"] is None
     assert _at(row["next_attempt_at"]) == filled_at
+
+
+# --- mark_payload: a note on the row that changes neither its schedule nor its lease ---
+
+def test_a_mark_merges_into_a_leased_row_and_keeps_its_lease_and_schedule(db_conn):
+    lease_until = NOW + timedelta(seconds=60)
+    repo, event_id = _stub(db_conn, lease_token="t1", lease_owner="w",
+                           lease_until=lease_until.isoformat())
+    assert repo.mark_payload(event_id, {"mirror_posted": True}, conn=db_conn) is True
+    row = _row(repo, db_conn, event_id)
+    assert row["payload"]["mirror_posted"] is True and row["payload"]["ticker"] == "AAPL"
+    assert row["lease_token"] == "t1" and _at(row["lease_until"]) == lease_until
+    assert _at(row["next_attempt_at"]) == NOW + HOLD
+
+
+def test_a_delivered_or_unknown_row_is_not_marked(db_conn):
+    repo, event_id = _stub(db_conn, delivered_at=NOW.isoformat(), delivered_message_id="9")
+    assert repo.mark_payload(event_id, {"mirror_posted": True}, conn=db_conn) is False
+    assert "mirror_posted" not in _row(repo, db_conn, event_id)["payload"]
+    assert repo.mark_payload(str(uuid4()), {"mirror_posted": True}, conn=db_conn) is False
+
+
+def test_a_mark_that_breaks_the_payload_writes_nothing(db_conn):
+    repo, event_id = _stub(db_conn)
+    with pytest.raises(ValueError, match="invalid_alert_payload"):
+        repo.mark_payload(event_id, {"embed": "not a dict"}, conn=db_conn)
+    assert _row(repo, db_conn, event_id)["payload"]["embed"] is None

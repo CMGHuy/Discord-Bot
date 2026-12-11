@@ -280,8 +280,11 @@ def test_a_filled_row_posts_its_stored_embeds_with_the_scheduled_flags(sender, t
     assert alert[0].to_dict() == FULL.to_dict() and alert[0].push_text == FULL.push_text
     assert alert[1] == str(chart) and alert[2] is sender["plan"]
     assert alert[3].to_dict() == MIRROR.to_dict()
+    on_mirrored = kwargs.pop("on_mirrored")
+    assert on_mirrored.func is alert_delivery._note_mirror and on_mirrored.args == ("E1",)
     assert kwargs == dict(simple_channel="SIMPLE", firehose_channel=None, firehose_id="",
-                          route_by_confidence=True, apply_cooldown=True, analysed_at=1000.5)
+                          route_by_confidence=True, apply_cooldown=True, analysed_at=1000.5,
+                          mirror_landed=False, reraise=True)
 
 
 def test_a_purged_chart_posts_without_the_image(sender):

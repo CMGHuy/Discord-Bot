@@ -23,6 +23,10 @@ log = logging.getLogger(__name__)
 _DELAYS = (5, 15, 60, 300, 900)
 # v263: the alert outbox; every other kind is a lifecycle notification.
 _SENDERS = {"alert": send_alert_event}
+#: An `alert` row's last attempt (5+15+60+300+900 s of backoff, about 21 min,
+#: or six 900 s waits when blocked); it is then acknowledged as ABANDONED.
+ALERT_MAX_ATTEMPTS = 6
+ABANDONED = "abandoned"
 
 
 def _failure(error):
@@ -95,6 +99,19 @@ def _reschedule(repo, event, error, clock):
     return "blocked" if blocked else "retried"
 
 
+def _out_of_attempts(event) -> bool:
+    """v263: an `alert` row is a trade alert, stale once it has failed this
+    often; a lifecycle notice keeps retrying."""
+    return (event.get("kind") == "alert"
+            and int(event.get("attempt_count", 1)) >= ALERT_MAX_ATTEMPTS)
+
+
+def _abandon(repo, event, error, clock):
+    log.error("lifecycle delivery event=%s kind=alert abandoned after %d attempts cause=%s",
+              event["event_id"], int(event.get("attempt_count", 1)), _failure(error)[0])
+    return _acknowledge(repo, event, ABANDONED, clock)
+
+
 async def _deliver_one(bot, repo, event, clock):
     try:
         send = _SENDERS.get(event.get("kind"), send_lifecycle_notification)
@@ -104,6 +121,8 @@ async def _deliver_one(bot, repo, event, clock):
     except Exception as error:
         swallowed(log, "ops.lifecycle_send", error, "lifecycle delivery event=%s send failed",
                   event["event_id"])
+        if _out_of_attempts(event):
+            return _abandon(repo, event, error, clock)
         return _reschedule(repo, event, error, clock)
     return _acknowledge(repo, event, message_id, clock)
 

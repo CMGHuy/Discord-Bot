@@ -10,13 +10,21 @@ lifecycle drain (`lifecycle_delivery`, which picks the sender by row kind).
   nothing is posted.
 - A plan that already has a 'posted' alert_posts row is acknowledged as `HELD`
   too, whatever the cooldown window, so a re-claim after a lost
-  acknowledgement does not post twice. Delivery stays at-least-once between
+  acknowledgement does not post twice.
+- The send is shielded from the drain's 30 s timeout: a post Discord already
+  accepted runs on and records 'posted', and the row's retry backs off while
+  it is in flight. Delivery stays at-least-once only across a restart between
   Discord accepting the post and that row being written.
+- The simple-channel mirror is posted once per row: once it lands the row is
+  marked (`MIRROR_POSTED`) and a retry posts only the full alert, silent.
+- A Discord 4xx other than 429 blocks the row (no retry can fix it);
+  `lifecycle_delivery` gives an `alert` row up after ALERT_MAX_ATTEMPTS.
 - `waker` lets a scan thread ask the event loop to drain now: at most one
   drain runs and at most one more is queued. The 30 s tick stays the retry
   path.
 """
 import asyncio
+import functools
 import logging
 import os
 import threading
@@ -24,6 +32,7 @@ import threading
 import discord
 
 from swingbot import config
+from swingbot.core.db.repositories.notify_queue import notify_queue_repo
 from swingbot.core.infra.silent_channel import silence
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.planning.plan_store import PlanStore
@@ -37,6 +46,8 @@ from . import alerts, cooldown
 
 log = logging.getLogger(__name__)
 HELD = "held"
+MIRROR_POSTED = "mirror_posted"   # payload key: this row's simple-channel mirror landed
+_IN_FLIGHT: set[str] = set()      # plan ids whose shielded send is still running
 
 
 def _load_plan(plan_id: str):
@@ -72,25 +83,86 @@ def _alert_tuple(payload: dict, plan) -> tuple:
     return embed, chart, plan, embed_from_doc(payload.get("simple_embed"))
 
 
+def _mark_mirror(event_id: str) -> None:
+    notify_queue_repo().mark_payload(event_id, {MIRROR_POSTED: True})
+
+
+async def _note_mirror(event_id: str) -> None:
+    """Record on the row that its mirror landed, so a retry posts none. A lost
+    mark never costs the alert: the retry may then post the mirror again."""
+    try:
+        await asyncio.to_thread(_mark_mirror, event_id)
+    except Exception as exc:
+        swallowed(log, "ops.alert_mirror_mark", exc,
+                  "alert %s: mirror landed but was not recorded; a retry may post it again",
+                  event_id, level=logging.WARNING)
+
+
+def _rejected(error: discord.HTTPException) -> Exception:
+    """A Discord refusal no retry can fix (a 4xx other than 429) as a
+    BlockedDelivery; any other HTTP error is returned unchanged (retried)."""
+    if isinstance(error, discord.Forbidden):
+        return _blocked_from_discord(error, "permission_denied")
+    if isinstance(error, discord.NotFound):
+        return _blocked_from_discord(error, "channel_unavailable")
+    status = getattr(error, "status", None)
+    if isinstance(status, int) and 400 <= status < 500 and status != 429:
+        return _blocked_from_discord(error, "malformed_payload")   # oversized embed, "" field
+    return error
+
+
+async def _deliver(bot, destination, event: dict, plan):
+    payload = event["payload"]
+    firehose_id = getattr(config, "DISCORD_CHANNEL_FIREHOSE_ID", "") or ""
+    try:
+        return await alerts._deliver_alert(
+            destination, _alert_tuple(payload, plan),
+            simple_channel=alerts._simple_alert_channel(),
+            firehose_channel=bot.get_channel(int(firehose_id)) if firehose_id else None,
+            firehose_id=firehose_id, route_by_confidence=True, apply_cooldown=True,
+            analysed_at=payload.get("analysed_at"),
+            mirror_landed=bool(payload.get(MIRROR_POSTED)),
+            on_mirrored=functools.partial(_note_mirror, event["event_id"]), reraise=True)
+    except discord.HTTPException as error:
+        rejected = _rejected(error)
+        if rejected is error:
+            raise
+        raise rejected from error
+
+
+def _forget(plan_id: str, task: asyncio.Task) -> None:
+    _IN_FLIGHT.discard(plan_id)
+    if not task.cancelled():
+        task.exception()   # retrieved: a send that failed after its caller timed out is not re-logged
+
+
+async def _send_once(bot, destination, event: dict, plan):
+    """The send, shielded from the drain's timeout: a send Discord already
+    accepted runs on to record 'posted', and until it ends the row's retry
+    backs off (`alert_in_flight`) rather than posting it a second time."""
+    if plan.plan_id in _IN_FLIGHT:
+        raise RuntimeError("alert_in_flight")
+    _IN_FLIGHT.add(plan.plan_id)
+    task = asyncio.ensure_future(_deliver(bot, destination, event, plan))
+    task.add_done_callback(functools.partial(_forget, plan.plan_id))
+    return await asyncio.shield(task)
+
+
 async def send_alert_event(bot, event: dict) -> str:
     """Post one `alert` row; the Discord message id, or `HELD`."""
     payload = event["payload"]
     plan = await asyncio.to_thread(_load_plan, payload["plan_id"])
     if plan is None:
         raise BlockedDelivery("malformed_payload")
+    if plan.plan_id in _IN_FLIGHT:
+        raise RuntimeError("alert_in_flight")   # the drain backs off and retries
     if await asyncio.to_thread(cooldown.already_posted, plan):
         return HELD
     if await asyncio.to_thread(cooldown.suppressed, plan):
         await asyncio.to_thread(cooldown.record, plan, "suppressed")
         return HELD
     destination = await _resolve_channel(bot, event)
-    firehose_id = getattr(config, "DISCORD_CHANNEL_FIREHOSE_ID", "") or ""
-    message = await alerts._deliver_alert(
-        destination, _alert_tuple(payload, plan),
-        simple_channel=alerts._simple_alert_channel(),
-        firehose_channel=bot.get_channel(int(firehose_id)) if firehose_id else None,
-        firehose_id=firehose_id, route_by_confidence=True, apply_cooldown=True,
-        analysed_at=payload.get("analysed_at"))
+    message = await _send_once(bot, destination, event, plan)
     if message is None:
         raise RuntimeError("alert_send_failed")  # the drain backs off and retries
     return str(message.id)

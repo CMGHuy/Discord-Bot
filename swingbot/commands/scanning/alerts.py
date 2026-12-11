@@ -293,10 +293,16 @@ async def _post_alert(send_to, embed, chart_path, plan, mirrored: bool, view_cls
 
 async def _deliver_alert(destination, alert: tuple, *, simple_channel, firehose_channel,
                          firehose_id: str, route_by_confidence: bool, apply_cooldown: bool,
-                         analysed_at: float | None = None) -> "discord.Message | None":
+                         analysed_at: float | None = None, mirror_landed: bool = False,
+                         on_mirrored=None, reraise: bool = False) -> "discord.Message | None":
     """Deliver one alert: pick the channel, mirror, post. Called by _send_alerts
     (the scan batch) and by the alert outbox sender (alert_delivery, v263).
     Returns the full alert's message, or None when the post raised (logged).
+
+    The outbox sender alone passes the last three (v263): `mirror_landed`
+    (an earlier attempt's mirror landed: post none, keep the full alert
+    silent), `on_mirrored` (awaited once this attempt's mirror landed) and
+    `reraise` (the post's error is raised, not returned as None).
 
     PlanActionView is imported lazily here rather than at module top to avoid
     a circular import: views.py imports from
@@ -317,7 +323,9 @@ async def _deliver_alert(destination, alert: tuple, *, simple_channel, firehose_
                            route_by_confidence)
     # ONE ping per signal, from the simple channel: the mirror goes FIRST
     # and its success decides whether the full alert is silenced.
-    mirrored = await _mirror(simple_channel, simple_embed, plan)
+    mirrored = mirror_landed or await _mirror(simple_channel, simple_embed, plan)
+    if mirrored and not mirror_landed and on_mirrored is not None:
+        await on_mirrored()
     # v110 s6.2: each send is isolated -- one failure is logged with its
     # traceback and the rest of the batch still posts.
     try:
@@ -327,6 +335,8 @@ async def _deliver_alert(destination, alert: tuple, *, simple_channel, firehose_
         log.warning("Could not post alert for %s -- the rest of the batch still posts.",
                     getattr(plan, "ticker", None) or getattr(embed, "title", "?"),
                     exc_info=True)
+        if reraise:
+            raise
         return None
 
 

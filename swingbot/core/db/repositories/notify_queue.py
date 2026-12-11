@@ -152,6 +152,23 @@ class NotifyQueueRepository(Repository):
             self._write(connection, event)
         return True
 
+    def mark_payload(self, event_id: str, updates: dict, *, conn=None) -> bool:
+        """Merge ``updates`` into an undelivered row's payload, leased or not,
+        leaving its schedule and lease alone (v263: the alert's mirror landed).
+        A later reschedule or acknowledge re-reads the row, so the mark stays."""
+        statement = sa.select(queue).where(queue.c.event_id == event_id,
+                                           queue.c.delivered_at.is_(None)).with_for_update()
+        with self._tx(conn) as connection:
+            row = connection.execute(statement).one_or_none()
+            if row is None:
+                return False
+            event = self._record(row)
+            merged = {**event["payload"], **updates}
+            validate_payload(event["kind"], merged)
+            event["payload"] = merged
+            self._write(connection, event)
+        return True
+
     def health(self, *, now, conn=None) -> dict:
         _check_now(now)
         statement = sa.select(sa.func.count(), sa.func.min(queue.c.queued_at),
