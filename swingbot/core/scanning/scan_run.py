@@ -43,6 +43,7 @@ from swingbot.core.planning.params import regime_asof, shock_asof
 from swingbot.core.planning.plan_manager import log_plan_armed
 from swingbot.core.planning.plan_store import PlanStore
 from swingbot.core.planning import rebuild
+from swingbot.core.planning import stream_levels
 from swingbot.core.db.engine import LockTimeout
 from swingbot.core.tracking import plan_links
 from swingbot.core.tracking.performance import TradeLog
@@ -498,6 +499,7 @@ def _persist_plan_v2(plan_v2, alerts=(), requote=None) -> None:
         log.warning("Failed to persist plan_v2 %s to PlanStore",
                     plan_v2.plan_id, exc_info=True)
         return
+    stream_levels.mark_dirty()
     log_plan_armed(plan_v2)
 
 
