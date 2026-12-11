@@ -64,7 +64,7 @@ deleting.
 
 | Target | Rule |
 |---|---|
-| `data/scan_telemetry.jsonl` | Monthly rotation (scheme below); keep 6 monthly archives `data/telemetry/scan_telemetry-YYYY-MM.jsonl.gz`. |
+| `data/scan_telemetry.jsonl` | Monthly rotation (scheme below); keep 6 monthly archives `data/telemetry/scan_telemetry-YYYY-MM.jsonl.gz`. Deploy markers are kept permanently: before a month archive is pruned, its `"type": "deploy"` rows are merged by row key into `data/telemetry/deploys.jsonl.gz`, which is never pruned and which every reader includes (partner decision 2026-12-11). |
 | `exports/chart_cache/` | Delete entries whose mtime is older than 14 days. |
 | `exports/full_history/`, growth simulation output | Delete after 7 days; regenerated on demand. |
 | `exports/trade_charts/` | Keep for trades closed in the last 12 months; an older chart is deleted only if `is_referenced` is false (the plan's brief lists every stored record that holds a chart path). |
@@ -199,7 +199,10 @@ touches `backups/` except to write the legacy archive.
   rename and the split lands in the live file; a crash after the archive
   write resumes without duplicating rows; running twice changes nothing;
   `telemetry_rows(since)` spans archives and the live file; release
-  windows for an archived month still render.
+  windows for an archived month still render; pruning a month carries its
+  deploy markers (only those) into `deploys.jsonl.gz` before the delete, a
+  rerun after a crash between the two adds no duplicate, and the markers
+  are still read after the month is gone.
 - `market_fetch_counts` prune: the cutoff via an injected `now`, plus one
   local DB-backed test (`/replicate-prod-db` first; CI runs it once v260's
   B6 sets `TEST_DATABASE_URL`).
@@ -230,7 +233,7 @@ nightly run happen. Record before/after sizes in `## Results`.
 
 | Change | Blast radius | Rollback |
 |---|---|---|
-| housekeeping deletes | `exports/`, rotated telemetry, `market_fetch_counts` rows | regenerable outputs; telemetry archives are kept 6 months; the dry run is recorded first |
+| housekeeping deletes | `exports/`, rotated telemetry, `market_fetch_counts` rows | regenerable outputs; telemetry archives are kept 6 months, deploy markers permanently (`data/telemetry/deploys.jsonl.gz`); the dry run is recorded first |
 | telemetry rotation | admin release windows, soak reports | readers use `telemetry_rows`; the previous image reads only the live file (older months then missing from its views, no data lost) |
 | memory limits | an OOM kill restarts one container | remove the lines from `docker-compose.yml`, `docker compose up -d` |
 | logrotate / journald | host logs | delete `/etc/logrotate.d/swing-bot` and the journald drop-in, `systemctl restart systemd-journald` |

@@ -343,7 +343,7 @@ v264 steps that live outside the image are undone by hand, each on its own:
 
 | Change | Blast radius | Rollback |
 |---|---|---|
-| housekeeping deletes | `exports/`, rotated telemetry, `market_fetch_counts` rows | regenerable outputs; telemetry archives are kept 6 months; the dry run is recorded first |
+| housekeeping deletes | `exports/`, rotated telemetry, `market_fetch_counts` rows | regenerable outputs; telemetry archives are kept 6 months, deploy markers permanently (`data/telemetry/deploys.jsonl.gz`); the dry run is recorded first |
 | telemetry rotation | admin release windows, soak reports | readers use `telemetry_rows`; the previous image reads only the live file (older months then missing from its views, no data lost) |
 | memory limits | an OOM kill restarts one container | remove the `mem_limit`/`mem_reservation` lines from `docker-compose.yml`, `docker compose up -d` |
 | logrotate / journald | host logs | the commands below |
