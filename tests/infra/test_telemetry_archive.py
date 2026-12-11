@@ -307,3 +307,46 @@ def test_rotation_plan_names_a_leftover_and_the_archives_to_prune(tmp_path):
     assert lines[0].startswith("resume scan_telemetry.rotating.jsonl: 1 row(s) of 2026-10")
     assert lines[1:] == ["prune telemetry/scan_telemetry-2026-04.jsonl.gz"]
     assert (tmp_path / ta.ROTATING_NAME).exists()
+
+
+def _write_leftover(data_dir, rows):
+    (data_dir / ta.ROTATING_NAME).write_text(
+        "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+
+
+def test_a_torn_last_live_line_never_swallows_a_resumed_row(tmp_path):
+    kept = _row("2026-12-01T15:00:00+00:00")
+    _write_leftover(tmp_path, [_row("2026-11-30T15:00:00+00:00"), kept])
+    (tmp_path / ta.LIVE_NAME).write_text(json.dumps(kept)[:20], encoding="utf-8")
+
+    ta.rotate(str(tmp_path), NOW, sleep=_no_sleep)
+
+    assert _live(tmp_path) == [kept]
+    assert not (tmp_path / ta.ROTATING_NAME).exists()
+
+
+def test_a_leftover_is_resumed_without_a_settle_and_the_live_file_waits(tmp_path):
+    old = _row("2026-10-30T15:00:00+00:00")
+    kept = _row("2026-12-01T15:00:00+00:00")
+    _write_leftover(tmp_path, [old, kept])
+    _write_live(tmp_path, [_row("2026-11-30T15:00:00+00:00")])
+    before = (tmp_path / ta.LIVE_NAME).read_bytes()
+    waits = []
+
+    report = ta.rotate(str(tmp_path), NOW, sleep=waits.append)
+
+    assert waits == []
+    assert report.archived_months == ["2026-10"]
+    assert _archive(tmp_path, "2026-10") == [old]
+    assert _archive(tmp_path, "2026-11") == []
+    after = (tmp_path / ta.LIVE_NAME).read_bytes()
+    assert after.startswith(before)
+    assert [json.loads(line) for line in after[len(before):].splitlines()] == [kept]
+    assert not (tmp_path / ta.ROTATING_NAME).exists()
+
+
+def test_a_naive_now_is_read_as_utc_on_both_sides_of_a_month_boundary(tmp_path):
+    _write_live(tmp_path, [_row("2026-11-30T15:00:00+00:00")])
+    assert ta.rotation_plan(str(tmp_path), datetime(2026, 11, 30, 23, 30)) == []
+    assert ta.rotation_plan(str(tmp_path), datetime(2026, 12, 1, 0, 30)) == [
+        "rotate scan_telemetry.jsonl: 1 row(s) of 2026-11 -> telemetry/, 0 row(s) stay live"]

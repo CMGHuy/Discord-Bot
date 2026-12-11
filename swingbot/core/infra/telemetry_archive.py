@@ -254,11 +254,26 @@ def _merge_month(data_dir: str, month: str, rows: list[dict]) -> int:
     return len(fresh)
 
 
+def _ends_mid_line(path: str) -> bool:
+    """Whether the file is non-empty and its last line has no newline (a torn append)."""
+    try:
+        with open(path, "rb") as handle:
+            if handle.seek(0, os.SEEK_END) == 0:
+                return False
+            handle.seek(-1, os.SEEK_END)
+            return handle.read(1) != b"\n"
+    except FileNotFoundError:
+        return False
+
+
 def _append_live(live: str, rows: list[dict]) -> int:
     """Append rows the live file does not already hold (a resumed run may have)."""
     fresh = _new_rows(rows, {row_key(row) for row in _read_jsonl(live)[0]})
     if fresh:
+        torn = _ends_mid_line(live)
         with open(live, "a", encoding="utf-8") as handle:
+            if torn:
+                handle.write("\n")
             handle.writelines(json.dumps(row) + "\n" for row in fresh)
     return len(fresh)
 
