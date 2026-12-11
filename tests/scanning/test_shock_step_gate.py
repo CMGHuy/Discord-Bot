@@ -174,8 +174,9 @@ def test_a_raising_shock_pass_yields_no_label_and_the_scan_goes_on(monkeypatch, 
 def test_the_label_is_bound_once_before_any_plan_is_built():
     src = inspect.getsource(scan_run._sync_run_scan)
     assert src.count("_shock_state_for_pass(") == 1 and "run_shock_pass(" not in src
-    assert src.index("shock_state = _shock_state_for_pass(") < src.index("_attach_item_plan(")
+    assert src.index("shock_state = _shock_state_for_pass(") < src.index("mctx = _MergeCtx(")
     assert src.index("quotes_at = datetime.now(timezone.utc)") < src.index("_shock_state_for_pass(")
+    assert "shock_state=ctx.shock_state" in inspect.getsource(scan_run._attach_merged_plan)
 
 
 @pytest.mark.parametrize("mode,flag,extra", [

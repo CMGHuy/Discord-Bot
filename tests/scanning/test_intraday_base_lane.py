@@ -132,11 +132,13 @@ def test_the_scan_reads_the_snapshot_once_and_keeps_through_the_helper():
     assert [n for n, fn in fns.items() if _calls(fn, "context_for_pass")] == ["_sync_run_scan"]
     (read,) = _calls(fns["_sync_run_scan"], "context_for_pass")
     assert ast.unparse(read) == "intraday_scan.context_for_pass()"
-    (keep,) = _calls(fns["_sync_run_scan"], "_keep_unless_held")
-    assert [ast.unparse(a) for a in keep.args] == ["scan_items", "item", "intraday"]
+    (keep,) = _calls(fns["_merge_ticker"], "_keep_unless_held")
+    assert [ast.unparse(a) for a in keep.args] == ["kept", "item", "ctx.intraday"]
     assert {k.arg: ast.unparse(k.value) for k in keep.keywords} == {
-        "funnel": "funnel", "require_confirmation": "require_confirmation",
-        "sector_of": "sector_of_ticker"}
+        "funnel": "ctx.funnel", "require_confirmation": "ctx.require_confirmation",
+        "sector_of": "ctx.sector_of_ticker"}
+    (mctx,) = _calls(fns["_sync_run_scan"], "_MergeCtx")
+    assert {k.arg: ast.unparse(k.value) for k in mctx.keywords}["intraday"] == "intraday"
     assert not _calls(fns["_sync_run_scan"], "gate_plan")
 
 

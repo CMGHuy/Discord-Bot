@@ -147,7 +147,7 @@ def test_the_scan_threads_its_label_into_every_builder():
     tree = ast.parse(inspect.getsource(scan_run))
     fn = next(n for n in ast.walk(tree)
               if isinstance(n, ast.FunctionDef) and n.name == "_sync_run_scan")
-    wanted = {"_attach_item_plan", "_maybe_run_strategy_pass", "partial"}
+    wanted = {"_MergeCtx", "_maybe_run_strategy_pass", "partial"}
     seen = []
     for call in (n for n in ast.walk(fn) if isinstance(n, ast.Call)):
         func = call.func
@@ -157,3 +157,14 @@ def test_the_scan_threads_its_label_into_every_builder():
             seen.append((name, keywords.get("shock_state")))
     assert {name for name, _ in seen} == wanted
     assert all(value == "shock_state" for _, value in seen), seen
+    assert _attach_hop_keywords(tree)["shock_state"] == "ctx.shock_state"
+
+
+def _attach_hop_keywords(node) -> dict:
+    """v263: the keywords `_attach_merged_plan` hands `_attach_item_plan` (the
+    merge loop's second hop from `_MergeCtx` to the plan builder)."""
+    hop = next(n for n in ast.walk(node) if isinstance(n, ast.FunctionDef)
+               and n.name == "_attach_merged_plan")
+    (call,) = [c for c in ast.walk(hop) if isinstance(c, ast.Call)
+               and getattr(c.func, "id", None) == "_attach_item_plan"]
+    return {k.arg: ast.unparse(k.value) for k in call.keywords}

@@ -6,7 +6,7 @@ import math
 import hashlib
 import time
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 
 from swingbot import config
@@ -137,7 +137,7 @@ def _keep_unless_held(scan_items: list, item, intraday, *, funnel, require_confi
                       sector_of: Mapping) -> None:
     """v259: the merge loop's last step -- keep the item unless the intraday gate holds it.
 
-    One call in `_sync_run_scan` (complexity F 94: no branch may be added there). Off
+    One call, in `_merge_ticker` (v263; it was inline in `_sync_run_scan`). Off
     (`intraday` None) appends exactly as before: nothing decided, stamped, counted or
     stored. A hold or would-hold records its `intraday_trend` funnel row; a HOLD gives
     the confirmation back and never reaches dedup or the alert loop."""
@@ -418,8 +418,11 @@ class _AnalysisCtx:
 
 
 def _scan_ticker(ticker: str, df, scan_kwargs: dict, ctx: _AnalysisCtx) -> dict:
-    """One base-lane `_scan_one` (v245) with the scan's cache and clock."""
-    return analyze._scan_one(ticker, df, **scan_kwargs, structure=ctx.cache, now=ctx.scan_now)
+    """One base-lane `_scan_one` (v245) with the scan's cache and clock. The result
+    carries the wall-clock time its frame was analysed (v263: where
+    `signal_to_post_s` starts), on a new dict."""
+    stats = analyze._scan_one(ticker, df, **scan_kwargs, structure=ctx.cache, now=ctx.scan_now)
+    return dict(stats, analysed_at=time.time())
 
 
 def _hard_filters_snapshot(params: ScanParams | None = None) -> dict:
@@ -664,6 +667,208 @@ def _attach_market_context(fresh_data: dict, spy_df) -> int:
     return stamped
 
 
+@dataclass
+class _MergeTally:
+    """The merge loop's funnel counters (v263), summed serially after the join."""
+    checked: int = 0
+    no_entry_point: int = 0
+    scenarios_found: int = 0
+    fully_qualifying: int = 0
+    mtf_misaligned: int = 0   # v33 Task 4: dropped by the adjacent-horizon hard gate
+    data_quality_failed: int = 0   # E47: feeds check_kill_triggers' data_fail_frac
+    failed_counts: dict = field(default_factory=lambda: {
+        "min_reward": 0, "min_stop_distance": 0, "max_stop_distance": 0,
+        "min_risk_reward": 0, "min_confluence": 0, "min_confidence": 0, "opex_close_window": 0, "pullback_volume": 0, "headroom": 0,
+    })
+    conf_level_counts: dict = field(default_factory=dict)   # {1..5: number of scenarios scored at that level}
+    filtered_by_confirmation: int = 0
+    filtered_by_rr: int = 0  # v31 Task 6: no level cleared MIN_RISK_REWARD_RATIO (plan_v2_rejected)
+    rs_blocked: int = 0   # v34 Task 6: dropped by the relative-strength gate
+    newly_closed: list = field(default_factory=list)
+    near_close_warnings: list = field(default_factory=list)
+
+    def add_ticker(self, per_ticker: dict) -> None:
+        """Fold one ticker's `_scan_one` stats into the totals."""
+        self.newly_closed.extend(per_ticker["newly_closed"])
+        self.near_close_warnings.extend(per_ticker["near_close_warnings"])
+        self.checked += per_ticker["checked"]
+        self.no_entry_point += per_ticker["no_entry_point"]
+        self.scenarios_found += per_ticker["scenarios_found"]
+        self.fully_qualifying += per_ticker["fully_qualifying"]
+        self.mtf_misaligned += per_ticker["mtf_misaligned"]
+        if per_ticker.get("data_quality_failed"):
+            self.data_quality_failed += 1
+        for key, count in per_ticker["failed_counts"].items():
+            self.failed_counts[key] += count
+        for level, count in per_ticker["conf_level_counts"].items():
+            self.conf_level_counts[level] = self.conf_level_counts.get(level, 0) + count
+
+
+@dataclass(frozen=True)
+class _MergeCtx:
+    """The scan-wide inputs the merge loop reads for every item (v263)."""
+    require_confirmation: bool
+    fresh_data: dict
+    spy_df: object
+    breadth: float | None
+    regimes: object
+    regime: object
+    shock_state: str | None
+    regime_day: object
+    sector_of_ticker: dict
+    etf_symbol_of_sector: dict
+    sector_etf_frames: dict
+    funnel: object
+    intraday: object = None   # v259: the pass's intraday snapshot, None when off
+
+
+def _confirmed(item, tally: _MergeTally) -> bool:
+    """The confirmation gate of an automatic scan: True once the item may go on."""
+    # Automatic background scan: only debounce-track (and
+    # eventually post) a scenario once EVERY requirement is
+    # met -- `!check` (require_confirmation=False) also only
+    # POSTS fully-qualifying scenarios (see the alert-
+    # building loop below), it just skips the confirmation
+    # debounce below since it's a one-off on-demand look,
+    # not a repeating alert. A scenario that isn't all_ok
+    # never reaches state.confirm_or_update at all -- same as
+    # the old inline loop, which never even built it.
+    if not item.all_requirements_met:
+        return False
+    item.previous_confirmed = state.confirmed_value(item.result.state_key)
+    confirmed = state.confirm_or_update(
+        item.result.state_key, item.result.state_value,
+        required_confirmations=config.SIGNAL_CONFIRMATION_SCANS,
+    )
+    if not confirmed:
+        tally.filtered_by_confirmation += 1
+        log.debug("%s (%s, %s): awaiting confirmation (needs %d consecutive scans)",
+                   item.result.ticker, item.result.horizon_key, item.result.trend,
+                   config.SIGNAL_CONFIRMATION_SCANS)
+        return False
+    return True
+
+
+def _rs_blocked(item, ctx: _MergeCtx, tally: _MergeTally) -> bool:
+    """The relative-strength gate: True after recording a block."""
+    # Relative-strength gate (v34 Task 6): drop this scenario before
+    # confidence scoring (attach_plan_v2 below) if the ticker isn't a
+    # relative laggard for a bearish setup, using item.rs_combined
+    # (the 70% ticker / 30% sector blend from _apply_sector_rs just
+    # above) -- NOT the bare ticker-only rs_percentile. In practice
+    # only bearish setups are gated: RS_LEADER_PERCENTILE ships at 0
+    # and a percentile is never negative, so rs_verdict()'s bullish
+    # branch always passes (v34 Task 7 measured a bullish gate
+    # NEGATIVE at every threshold). rs_verdict() already returns
+    # "exempt" (never "block") for RS-ineligible symbols (FX, futures,
+    # indices, crypto) and when the RS benchmark itself failed to
+    # compute this scan (rs_combined is None, a scan-wide SPY/RS-cache
+    # failure); only a genuine "block" verdict drops the scenario here.
+    # Known gap (final-review Finding 2): this rs_available signal is
+    # structurally blind to the PER-TICKER case -- a ticker with too
+    # little history gets rs_percentile()'s synthetic 50.0 sentinel
+    # (edge/factors.py), which reaches here as an *available* reading
+    # indistinguishable from a genuine median, so it's judged as one.
+    # See docs/strategy/strategy-gates.md's RS gate section for the full writeup; not
+    # fixed here because it's a decision-making behavior change the
+    # v34 VALIDATION run never measured. Default ON (config.RS_GATE)
+    # since v34 Task 8's one-shot VALIDATION PASS -- 48.50% -> 49.66%
+    # win rate for a 4.07% alert-volume cut, on OVERLAPPING intervals,
+    # so this is a measured small improvement and not a demonstrated
+    # edge (docs/superpowers/plans/implemented/v34-train-preregistration.md).
+    if config.RS_GATE:
+        rs_result = rs_verdict(
+            item.result.ticker, item.result.trend,
+            item.rs_combined if item.rs_combined is not None else 50.0,
+            rs_available=item.rs_combined is not None,
+        )
+        if rs_result["status"] == "block":
+            log.debug("%s %s dropped by RS gate: %s", item.result.ticker,
+                      item.result.trend, rs_result["reason"])
+            tally.rs_blocked += 1
+            ctx.funnel.record_item(item, "rs", "rs_blocked")
+            rejection_recorder.record_item_block(item, ctx.fresh_data, "rs", "rs_blocked",
+                                                 source="confluence")
+            return True
+    return False
+
+
+def _attach_merged_plan(item, ctx: _MergeCtx, tally: _MergeTally) -> bool:
+    """Attach the v2 plan to a surviving item: False when the plan was rejected."""
+    # Deferred from _scan_one (fix for a task-review finding): only
+    # build the v2 plan for a scenario that actually survives the
+    # confirmation gate above, matching the pre-parallelization
+    # timing exactly -- a still-debouncing scenario no longer pays
+    # for plan construction on every scan pass.
+    _attach_item_plan(item, item.plan, ctx.fresh_data.get(item.result.ticker),
+                      ctx.regimes, ctx.regime, shock_state=ctx.shock_state,
+                      regime_day=ctx.regime_day)
+    if (config.PLAN_ENGINE_V2 == "on"
+            and getattr(item, "plan_v2_rejected", None)):
+        tally.filtered_by_rr += 1
+        ctx.funnel.record_item(item, "plan", item.plan_v2_rejected)
+        _skip_rejected_plan(item, ctx.require_confirmation)
+        rejection_recorder.record_item_block(item, ctx.fresh_data, "plan_rejected",
+                                             item.plan_v2_rejected, source="confluence")
+        return False          # never reaches scan_items -> never alerts
+    ctx.funnel.record_item(item, "plan")
+    return True
+
+
+def _merge_item(item, ctx: _MergeCtx, tally: _MergeTally) -> bool:
+    """One item of the merge loop: True when it goes on to the intraday keep step."""
+    if ctx.require_confirmation and not _confirmed(item, tally):
+        return False
+    # item.rs_percentile is already set (Task E37 wiring fix requires
+    # it be available before attach_plan_v2 below, for quality
+    # scoring) -- _scan_one computed it once per ticker (rs_pctile,
+    # the same rs_cache/spy_df, identical for every item from that
+    # ticker regardless of horizon/scenario) and stamped it onto
+    # every ScanItem it built, so recomputing rs_percentile() here --
+    # an O(universe size) pass over rs_cache["rels"] -- for every
+    # surviving item was pure redundant work (v56).
+    # Sector RS (v34 Task 5): combine into item.rs_combined right
+    # after rs_percentile above, same "before attach_plan_v2" timing
+    # for the same reason -- so quality scoring/plan building could
+    # see it if a later task wires it in. Never blocks: an unknown
+    # sector or missing ETF frame falls back to rs_percentile alone.
+    analyze._apply_sector_rs(item, item.result.ticker, ctx.sector_of_ticker,
+                             ctx.etf_symbol_of_sector, ctx.sector_etf_frames, ctx.spy_df)
+    item.breadth = ctx.breadth  # Task E28: one scan-wide reading, same for every item
+    if _rs_blocked(item, ctx, tally):
+        return False
+    ctx.funnel.record_item(item, "rs")
+    if item.all_requirements_met:
+        return _attach_merged_plan(item, ctx, tally)
+    return True
+
+
+def _merge_ticker(per_ticker: dict | None, ctx: _MergeCtx, tally: _MergeTally) -> list:
+    """One ticker's slot of the merge loop (v263: shared by the end-of-scan
+    loop and the early-post consumer). Folds its counters into `tally` and
+    returns the items that reach scan_items, each stamped with the result's
+    `analysed_at`. A None slot (map_tickers already logged the exception)
+    contributes nothing."""
+    if per_ticker is None:
+        # map_tickers()'s own error-isolation contract: an exception
+        # inside _scan_one for this ticker was already logged there
+        # (log.exception, inside map_tickers' safe() wrapper) --
+        # treat it exactly like "this ticker contributed nothing",
+        # never let one bad ticker's None slot crash the merge.
+        return []
+    ctx.funnel.merge(per_ticker.get("funnel_events", ()))
+    tally.add_ticker(per_ticker)
+    kept: list = []
+    for item in per_ticker["items"]:
+        if _merge_item(item, ctx, tally):
+            _keep_unless_held(kept, item, ctx.intraday, funnel=ctx.funnel,
+                              require_confirmation=ctx.require_confirmation,
+                              sector_of=ctx.sector_of_ticker)
+    for item in kept:
+        item.analysed_at = per_ticker.get("analysed_at")
+    return kept
+
+
 def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "ScanProgress" = None,
                     min_confluence: int = None, params: ScanParams | None = None,
                     step_shock: bool = False) -> tuple:
@@ -685,7 +890,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     _scan_started = time.monotonic()   # Task E82: feeds log_scan_telemetry's duration_s
     fetch.reset_fetch_stats()          # v106: cold_fetch_s / price_sources for this scan
     md_loop.begin_scan()               # v262: a fresh restart count for this scan's sync fallback
-    scan_events.mark_scan_started()          # v261: alert.posted's interim signal_to_post_s
+    scan_events.mark_scan_started()          # v261: alert.posted's scan_start_to_post_s
     _phase_started = _scan_started
     phase_durations: dict[str, float] = {}
 
@@ -859,22 +1064,6 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
 
     scan_items = []
     funnel = short_funnel.ShortFunnel()   # V118-5: merged serially below, never touched by workers
-    all_newly_closed = []
-    all_near_close_warnings = []
-    checked_count = 0
-    no_entry_point = 0
-    scenarios_found_count = 0
-    fully_qualifying_count = 0
-    mtf_misaligned = 0   # v33 Task 4: dropped by the adjacent-horizon hard gate
-    rs_blocked = 0   # v34 Task 6: dropped by the relative-strength gate
-    data_quality_failed_count = 0   # E47: feeds check_kill_triggers' data_fail_frac
-    failed_counts = {
-        "min_reward": 0, "min_stop_distance": 0, "max_stop_distance": 0,
-        "min_risk_reward": 0, "min_confluence": 0, "min_confidence": 0, "opex_close_window": 0, "pullback_volume": 0, "headroom": 0,
-    }
-    conf_level_counts: dict = {}   # {1..5: number of scenarios scored at that level}
-    filtered_by_confirmation = 0
-    filtered_by_rr = 0  # v31 Task 6: no level cleared MIN_RISK_REWARD_RATIO (plan_v2_rejected)
 
     # ANALYZE phase (Task E20): the per-ticker candidate-building work
     # (_scan_one) runs in a bounded thread pool via map_tickers() -- it's
@@ -886,20 +1075,21 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     #      order (see _scan_one's own docstring for the full rationale;
     #      StateStore's lock makes this safe from corruption but not
     #      deterministic).
-    #   2. the funnel counters (checked_count, no_entry_point, ...,
+    #   2. the funnel counters (checked, no_entry_point, ...,
     #      conf_level_counts, failed_counts) -- bare ints/dicts with no
     #      lock, so concurrent in-place mutation from worker threads would
     #      be a real race; _scan_one returns its own per-ticker stats
-    #      instead, summed here.
+    #      instead, summed into _MergeTally after the join (v263).
     #   3. attach_plan_v2() itself -- deferred here too (Task E20 fix), for
     #      the same reason it must happen only once confirmation is known:
     #      calling it inside _scan_one built a full v2 plan (sizing, badge
     #      stamping, quality scoring) for every all_ok scenario on every
     #      scan pass, even ones still debouncing under require_confirmation.
     #      _scan_one only stages the level map (item.level_map); the actual
-    #      attach_plan_v2 call lives in the merge loop below, gated on the
-    #      same all_requirements_met check that decides whether an item
-    #      reaches scan_items.append(item) -- do not move it back into
+    #      attach_plan_v2 call lives in the merge loop below (v263:
+    #      _merge_ticker -> _attach_merged_plan), gated on the same
+    #      all_requirements_met check that decides whether an item
+    #      reaches scan_items -- do not move it back into
     #      _scan_one.
     # _scan_one always builds and returns every scenario it finds,
     # qualifying or not -- the require_confirmation gate below is applied
@@ -917,142 +1107,24 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     _finish_phase("analysis")
     phase_durations["analysis_prefix"] = _analysis_prefix_s(analysis_cache)   # v245: a sub-total of "analysis"
 
+    tally = _MergeTally()
+    mctx = _MergeCtx(require_confirmation=require_confirmation, fresh_data=fresh_data,
+                     spy_df=spy_df, breadth=breadth, regimes=regimes, regime=regime,
+                     shock_state=shock_state, regime_day=regime_day,
+                     sector_of_ticker=sector_of_ticker, etf_symbol_of_sector=etf_symbol_of_sector,
+                     sector_etf_frames=sector_etf_frames, funnel=funnel, intraday=intraday)
     for per_ticker in per_ticker_results:
-        if per_ticker is None:
-            # map_tickers()'s own error-isolation contract: an exception
-            # inside _scan_one for this ticker was already logged there
-            # (log.exception, inside map_tickers' safe() wrapper) --
-            # treat it exactly like "this ticker contributed nothing",
-            # never let one bad ticker's None slot crash the merge.
-            continue
-
-        funnel.merge(per_ticker.get("funnel_events", ()))
-        all_newly_closed.extend(per_ticker["newly_closed"])
-        all_near_close_warnings.extend(per_ticker["near_close_warnings"])
-        checked_count += per_ticker["checked"]
-        no_entry_point += per_ticker["no_entry_point"]
-        scenarios_found_count += per_ticker["scenarios_found"]
-        fully_qualifying_count += per_ticker["fully_qualifying"]
-        mtf_misaligned += per_ticker["mtf_misaligned"]
-        if per_ticker.get("data_quality_failed"):
-            data_quality_failed_count += 1
-        for key, count in per_ticker["failed_counts"].items():
-            failed_counts[key] += count
-        for level, count in per_ticker["conf_level_counts"].items():
-            conf_level_counts[level] = conf_level_counts.get(level, 0) + count
-
-        for item in per_ticker["items"]:
-            if require_confirmation:
-                # Automatic background scan: only debounce-track (and
-                # eventually post) a scenario once EVERY requirement is
-                # met -- `!check` (require_confirmation=False) also only
-                # POSTS fully-qualifying scenarios (see the alert-
-                # building loop below), it just skips the confirmation
-                # debounce below since it's a one-off on-demand look,
-                # not a repeating alert. A scenario that isn't all_ok
-                # never reaches state.confirm_or_update at all -- same as
-                # the old inline loop, which never even built it.
-                if not item.all_requirements_met:
-                    continue
-                item.previous_confirmed = state.confirmed_value(item.result.state_key)
-                confirmed = state.confirm_or_update(
-                    item.result.state_key, item.result.state_value,
-                    required_confirmations=config.SIGNAL_CONFIRMATION_SCANS,
-                )
-                if not confirmed:
-                    filtered_by_confirmation += 1
-                    log.debug("%s (%s, %s): awaiting confirmation (needs %d consecutive scans)",
-                               item.result.ticker, item.result.horizon_key, item.result.trend,
-                               config.SIGNAL_CONFIRMATION_SCANS)
-                    continue
-            # item.rs_percentile is already set (Task E37 wiring fix requires
-            # it be available before attach_plan_v2 below, for quality
-            # scoring) -- _scan_one computed it once per ticker (rs_pctile,
-            # the same rs_cache/spy_df, identical for every item from that
-            # ticker regardless of horizon/scenario) and stamped it onto
-            # every ScanItem it built, so recomputing rs_percentile() here --
-            # an O(universe size) pass over rs_cache["rels"] -- for every
-            # surviving item was pure redundant work (v56).
-            # Sector RS (v34 Task 5): combine into item.rs_combined right
-            # after rs_percentile above, same "before attach_plan_v2" timing
-            # for the same reason -- so quality scoring/plan building could
-            # see it if a later task wires it in. Never blocks: an unknown
-            # sector or missing ETF frame falls back to rs_percentile alone.
-            analyze._apply_sector_rs(item, item.result.ticker, sector_of_ticker,
-                             etf_symbol_of_sector, sector_etf_frames, spy_df)
-            item.breadth = breadth  # Task E28: one scan-wide reading, same for every item
-
-            # Relative-strength gate (v34 Task 6): drop this scenario before
-            # confidence scoring (attach_plan_v2 below) if the ticker isn't a
-            # relative laggard for a bearish setup, using item.rs_combined
-            # (the 70% ticker / 30% sector blend from _apply_sector_rs just
-            # above) -- NOT the bare ticker-only rs_percentile. In practice
-            # only bearish setups are gated: RS_LEADER_PERCENTILE ships at 0
-            # and a percentile is never negative, so rs_verdict()'s bullish
-            # branch always passes (v34 Task 7 measured a bullish gate
-            # NEGATIVE at every threshold). rs_verdict() already returns
-            # "exempt" (never "block") for RS-ineligible symbols (FX, futures,
-            # indices, crypto) and when the RS benchmark itself failed to
-            # compute this scan (rs_combined is None, a scan-wide SPY/RS-cache
-            # failure); only a genuine "block" verdict drops the scenario here.
-            # Known gap (final-review Finding 2): this rs_available signal is
-            # structurally blind to the PER-TICKER case -- a ticker with too
-            # little history gets rs_percentile()'s synthetic 50.0 sentinel
-            # (edge/factors.py), which reaches here as an *available* reading
-            # indistinguishable from a genuine median, so it's judged as one.
-            # See docs/strategy/strategy-gates.md's RS gate section for the full writeup; not
-            # fixed here because it's a decision-making behavior change the
-            # v34 VALIDATION run never measured. Default ON (config.RS_GATE)
-            # since v34 Task 8's one-shot VALIDATION PASS -- 48.50% -> 49.66%
-            # win rate for a 4.07% alert-volume cut, on OVERLAPPING intervals,
-            # so this is a measured small improvement and not a demonstrated
-            # edge (docs/superpowers/plans/implemented/v34-train-preregistration.md).
-            if config.RS_GATE:
-                rs_result = rs_verdict(
-                    item.result.ticker, item.result.trend,
-                    item.rs_combined if item.rs_combined is not None else 50.0,
-                    rs_available=item.rs_combined is not None,
-                )
-                if rs_result["status"] == "block":
-                    log.debug("%s %s dropped by RS gate: %s", item.result.ticker,
-                              item.result.trend, rs_result["reason"])
-                    rs_blocked += 1
-                    funnel.record_item(item, "rs", "rs_blocked")
-                    rejection_recorder.record_item_block(item, fresh_data, "rs", "rs_blocked",
-                                                         source="confluence")
-                    continue
-            funnel.record_item(item, "rs")
-
-            if item.all_requirements_met:
-                # Deferred from _scan_one (fix for a task-review finding): only
-                # build the v2 plan for a scenario that actually survives the
-                # confirmation gate above, matching the pre-parallelization
-                # timing exactly -- a still-debouncing scenario no longer pays
-                # for plan construction on every scan pass.
-                _attach_item_plan(item, item.plan, fresh_data.get(item.result.ticker),
-                                  regimes, regime, shock_state=shock_state,
-                                  regime_day=regime_day)
-                if (config.PLAN_ENGINE_V2 == "on"
-                        and getattr(item, "plan_v2_rejected", None)):
-                    filtered_by_rr += 1
-                    funnel.record_item(item, "plan", item.plan_v2_rejected)
-                    _skip_rejected_plan(item, require_confirmation)
-                    rejection_recorder.record_item_block(item, fresh_data, "plan_rejected",
-                                                         item.plan_v2_rejected, source="confluence")
-                    continue          # never reaches scan_items -> never alerts
-                funnel.record_item(item, "plan")
-            _keep_unless_held(scan_items, item, intraday, funnel=funnel,
-                              require_confirmation=require_confirmation,
-                              sector_of=sector_of_ticker)
+        scan_items.extend(_merge_ticker(per_ticker, mctx, tally))
+    failed_counts = tally.failed_counts   # the funnel dict below reads it by this name
 
     # Kill switch (E47): computed once per scan, right here -- AFTER the
-    # merge loop above (data_quality_failed_count only exists once every
+    # merge loop above (tally.data_quality_failed only exists once every
     # per_ticker result has been folded in) and BEFORE the alert-building
     # loop below (never inside it; this is a scan-wide reading, not a
     # per-alert one). A firing trigger only *engages* the switch --
     # release is manual-only (`!killswitch off`), see throttle.py's
     # module docstring for why.
-    data_fail_frac = data_quality_failed_count / len(tickers) if tickers else 0.0
+    data_fail_frac = tally.data_quality_failed / len(tickers) if tickers else 0.0
     spy_move_pct = 0.0
     if spy_df is not None and len(spy_df) >= 2:
         spy_move_pct = (float(spy_df["Close"].iloc[-1]) / float(spy_df["Close"].iloc[-2]) - 1.0) * 100.0
@@ -1076,7 +1148,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
         progress.qualifying_found = len(scan_items)
         if progress.stopped:
             log.info("Analyze: stop requested -- scan ended early (%d ticker/horizon combo(s) "
-                      "checked, %d scenario(s) found before the stop)", checked_count, len(scan_items))
+                      "checked, %d scenario(s) found before the stop)", tally.checked, len(scan_items))
 
     log.info(
         "Signal funnel: %d ticker/horizon combo(s) checked -> %d had no qualifying entry point (no real "
@@ -1084,9 +1156,9 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
         "%d fully qualifying (min strategies confirmed failed %d, min confidence failed %d) -> "
         "%d still awaiting confirmation (automatic scan only) -> %d rejected at plan build (no reward:risk target, or stop beyond the 2%% cap) -> "
         "%d shown/posted",
-        checked_count, no_entry_point, scenarios_found_count, fully_qualifying_count,
+        tally.checked, tally.no_entry_point, tally.scenarios_found, tally.fully_qualifying,
         failed_counts["min_confluence"], failed_counts["min_confidence"],
-        filtered_by_confirmation, filtered_by_rr, len(scan_items),
+        tally.filtered_by_confirmation, tally.filtered_by_rr, len(scan_items),
     )
 
     deduped = dedup.dedup_scan_items(scan_items)
@@ -1100,10 +1172,10 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
         progress.alerts_done = 0
         progress.funnel = {
             "tickers": len(tickers),
-            "checked": checked_count,
-            "no_entry_point": no_entry_point,
-            "scenarios_found": scenarios_found_count,
-            "fully_qualifying": fully_qualifying_count,
+            "checked": tally.checked,
+            "no_entry_point": tally.no_entry_point,
+            "scenarios_found": tally.scenarios_found,
+            "fully_qualifying": tally.fully_qualifying,
             "failed_min_reward": failed_counts["min_reward"],
             "failed_min_stop_distance": failed_counts["min_stop_distance"],
             "failed_max_stop_distance": failed_counts["max_stop_distance"],
@@ -1113,12 +1185,12 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
             "failed_opex_close_window": failed_counts["opex_close_window"],
             "failed_pullback_volume": failed_counts["pullback_volume"],
             "failed_headroom": failed_counts["headroom"],
-            "awaiting_confirmation": filtered_by_confirmation,
-            "mtf_misaligned": mtf_misaligned,
-            "rs_blocked": rs_blocked,
+            "awaiting_confirmation": tally.filtered_by_confirmation,
+            "mtf_misaligned": tally.mtf_misaligned,
+            "rs_blocked": tally.rs_blocked,
             "shown": len(deduped),
             "min_confidence_level": config.MIN_ALERT_CONFIDENCE_LEVEL,
-            "conf_level_counts": conf_level_counts,  # {1..5: count} across ALL found scenarios
+            "conf_level_counts": tally.conf_level_counts,  # {1..5: count} across ALL found scenarios
             "breadth": breadth,  # % of universe above its own 50-EMA at scan time (Task E28)
         }
 
@@ -1507,8 +1579,8 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
             "duration_s": round(time.monotonic() - _scan_started, 1),
             "tickers": len(tickers),
             "errors": len(tickers) - len(fresh_data),
-            "data_skips": data_quality_failed_count,
-            "signals": scenarios_found_count,
+            "data_skips": tally.data_quality_failed,
+            "signals": tally.scenarios_found,
             "alerts": len(alerts),
             "open_heat": heat_mod.open_heat(TradeLog().get_trades(status="open", limit=None),
                                             account_cfg.get("balance", 0.0)),
@@ -1533,7 +1605,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
                   "Scan health telemetry failed -- not blocking the scan result",
                   level=logging.ERROR, exc_info=True)
 
-    return alerts, all_newly_closed, all_near_close_warnings
+    return alerts, tally.newly_closed, tally.near_close_warnings
 
 
 async def run_scan(horizon_filter: str = "all", require_confirmation: bool = True, bot=None, progress: "ScanProgress" = None,
