@@ -970,5 +970,17 @@
 "frontend/src/app/workspaces/watchlist/earnings-calendar.spec.ts::EarningsCalendar > ignores a ticker with no known earnings date" = "param: same shape, different behaviour"
 "frontend/src/app/workspaces/workspace-consistency.spec.ts::compact rows are declared, never hand-built (v179 §3.1, §4) > no workspace builds or restyles the compact row or row drawer itself" = "param: same shape, different behaviour"
 "frontend/src/app/workspaces/workspace-consistency.spec.ts::workspace consistency (v85) > writes no h1 of its own — sb-page renders the one heading (D4, v195)" = "param: same shape, different behaviour"
+"frontend/src/app/app.routes.spec.ts::v202 section routes and redirects > keeps Health on the bare System path with its query tabs" = "param: same shape, different behaviour"
+"frontend/src/app/app.routes.spec.ts::v202 section routes and redirects > serves Versions as a System section" = "param: same shape, different behaviour"
+"frontend/src/app/app.routes.spec.ts::v202 section routes and redirects > still reads any other second segment as a trade id" = "param: same shape, different behaviour"
+"frontend/src/app/shell/shell.spec.ts::shell phone bar worst case (v210) > collapses the wordmark only when the read-only badge shares the bar with the pill" = "param: same shape, different behaviour"
+"frontend/src/app/ui/elevation.spec.ts::v252 §2.1: phone panels stay flat > casts no shadow and paints no new surface on phone" = "param: same shape, different behaviour"
+"frontend/src/app/ui/elevation.spec.ts::v252 §2.1: phone panels stay flat > keeps the top and bottom borders, so stacked phone panels still read as surfaces" = "param: same shape, different behaviour"
+"frontend/src/app/routing/old-paths.spec.ts::no in-app link points at /trades/calendar (v247) > the scan catches %s" = "param: already it.each with other rows"
+"frontend/src/app/routing/old-paths.spec.ts::no in-app link points at /trades/calendar (v247) > the scan lets %s through" = "param: already it.each with other rows"
+"frontend/src/app/routing/old-paths.spec.ts::no in-app link points at a pre-v202 path > the scan catches %s" = "param: already it.each with other rows"
+"frontend/src/app/routing/old-paths.spec.ts::no in-app link points at a pre-v202 path > the scan lets %s through" = "param: already it.each with other rows"
+"frontend/src/app/shell/live/live-edge-tab.spec.ts::LiveEdgeTab > takes the warning tone and names it for %s" = "param: already it.each with other rows"
+"frontend/src/app/shell/live/live-strip.spec.ts::LiveStrip (v203) > takes the edge tab warning tone and names %s" = "param: already it.each with other rows"
 
 [renamed]
