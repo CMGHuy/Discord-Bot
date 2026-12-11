@@ -124,6 +124,7 @@ def test_the_reversal_and_its_plan_close_commit_together(tlog, monkeypatch):
 
 
 def test_the_scan_loop_settles_reversals_through_the_helper():
-    source = inspect.getsource(scan_run._sync_run_scan)
-    assert "_settle_reversal(trade_log, existing_trade, live_price)" in source
+    source = inspect.getsource(scan_run._try_reversal)
+    assert "_settle_reversal(ap.trade_log, existing_trade, live_price)" in source
     assert "close_trade_reversed(" not in source
+    assert "close_trade_reversed(" not in inspect.getsource(scan_run._build_alert)

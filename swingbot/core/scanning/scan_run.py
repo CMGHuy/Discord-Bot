@@ -869,6 +869,442 @@ def _merge_ticker(per_ticker: dict | None, ctx: _MergeCtx, tally: _MergeTally) -
     return kept
 
 
+# ---------------------------------------------------------------------------
+# Alert loop body (v263): one item at a time, shared by the end-of-scan pass
+# and the early-post consumer.
+# ---------------------------------------------------------------------------
+
+ALERT_OUTCOMES = ("alerted", "skipped", "held", "suppressed")
+
+
+@dataclass
+class _AlertPass:
+    """The scan-wide state the alert loop body reads and the counters it bumps."""
+    trade_log: object
+    fresh_data: dict
+    spy_df: object
+    regimes: object
+    regime: object
+    require_confirmation: bool
+    shock_state: object
+    regime_day: object
+    account_cfg: dict
+    progress: object
+    funnel: object
+    alerts: list
+    skipped_already_open: int = 0
+    reversed_count: int = 0
+
+
+def _already_open(item, ap: _AlertPass) -> bool:
+    """True when the ticker already carries an open trade that was not reversed."""
+    result = item.result
+    # ONE open trade per ticker, full stop -- no matter the strategy,
+    # horizon, entry price or direction. The old guard was scoped to a
+    # matching direction plus near-identical levels, so a different
+    # strategy/horizon or a far enough entry still logged a second
+    # position, and an opposite-direction trade was never blocked at all
+    # (one ticker could carry a long AND a short).
+    existing_trade = ap.trade_log.open_trade_for_ticker(result.ticker)
+    already_open = existing_trade is not None
+
+    # ...unless the opposite setup has taken over. Then close the old
+    # trade early at the live price rather than let it ride to its stop,
+    # and let the inverse through the normal opening path below. Guarded
+    # by cooldown / minimum hold / confidence margin / daily cap --
+    # see core/reversal.py. Automatic scans only: `!check` is an
+    # on-demand snapshot and must never mutate positions.
+    if already_open and ap.require_confirmation and result.trend != existing_trade["direction"]:
+        already_open = not _try_reversal(item, ap, existing_trade)
+    return already_open
+
+
+def _try_reversal(item, ap: _AlertPass, existing_trade: dict) -> bool:
+    """Settle `existing_trade` for an approved opposite setup; True when settled."""
+    result, conf = item.result, item.conf
+    decision = evaluate_reversal(
+        existing_trade, result.trend, conf.score,
+        now=datetime.now(timezone.utc),
+        recent_flips=reversals_for_ticker(
+            ap.trade_log.get_trades(status=None, limit=None), result.ticker),
+        enabled=config.REVERSAL_ENABLED,
+        min_hold_hours=config.REVERSAL_MIN_HOLD_HOURS,
+        cooldown_hours=config.REVERSAL_COOLDOWN_HOURS,
+        min_conf_margin=config.REVERSAL_MIN_CONF_MARGIN,
+        max_per_day=config.REVERSAL_MAX_PER_DAY,
+    )
+    if decision.allowed and item.all_requirements_met:
+        # No df in scope this deep in the alert loop; this is the same
+        # live-quote call the scan already uses for SL/TP checks. Only
+        # runs when a flip is otherwise approved, so it costs one quote
+        # on a genuinely rare path, not one per scanned ticker.
+        live_price = fetch.get_current_price(result.ticker, allow_stale=False)
+        closed = _settle_reversal(ap.trade_log, existing_trade, live_price)
+        if closed is not None:
+            ap.reversed_count += 1
+            log.info("%s: reversed %s -> %s at %s (%s)",
+                     result.ticker, existing_trade["direction"],
+                     result.trend, live_price, decision.reason)
+            return True
+    else:
+        log.debug("%s: opposite %s setup not reversing -- %s",
+                  result.ticker, result.trend, decision.reason)
+    return False
+
+
+def _alert_frame(ticker: str, fresh_data: dict):
+    """The frame the alert charts from: the scan's own, else one fetch."""
+    # Reuse the frame this scan already crawled. A cache miss here is
+    # advisory (it only costs the alert its chart), so a transient fetch
+    # failure must not discard alerts that are otherwise ready to post.
+    df = fresh_data.get(ticker)
+    if df is None:
+        try:
+            df = fetch.get_daily_data(ticker, period=config.DEFAULT_HISTORY_PERIOD)
+        except Exception as exc:
+            swallowed(log, "scan.run_scan.chart_data", exc,
+                      "Could not fetch chart data for %s; posting without chart: %s",
+                      ticker, exc, exc_info=True)
+    return df
+
+
+def _alert_explanation(item) -> tuple[dict, str]:
+    """Log the entry line; return the horizon and the alert's explanation."""
+    result, plan, conf = item.result, item.plan, item.conf
+    log.info(
+        "%s %s (%s): entry=%.2f stop=%.2f target1=%.2f (+%.1f%%)%s conf=Lv%d(%d/100) all_requirements_met=%s",
+        result.ticker, result.strategy, result.horizon_key,
+        plan.entry, plan.stop_loss, plan.take_profit, plan.target_distance_pct,
+        f" target2={plan.target2_price:.2f}(+{plan.target2_distance_pct:.1f}%%)" if plan.target2_price else "",
+        conf.level, conf.score, item.all_requirements_met,
+    )
+
+    h = HORIZONS[result.horizon_key]
+
+    earnings_info = _earnings_in_window(result.ticker, h["max_holding_days"])
+
+    macro_events = get_market_events(h["max_holding_days"])
+    if macro_events:
+        preview = ", ".join(f"{e.name} {e.date}" for e in macro_events[:4])
+        more = f" (+{len(macro_events)-4} more)" if len(macro_events) > 4 else ""
+        log.info("%d macro event(s) inside %s's holding window: %s%s",
+                  len(macro_events), result.ticker, preview, more)
+
+    explanation = build_explanation(
+        result, earnings_info=earnings_info,
+        target_confluence=item.target_confluence, stop_confluence=item.stop_confluence,
+        confirmed_by=item.combined_from,
+        # Same cutover gate as plan_numbers_for_display/v2_priced elsewhere:
+        # in "shadow" mode item.plan_v2 exists but isn't the priced plan,
+        # so the wording must not describe it either.
+        plan=item.plan_v2 if config.PLAN_ENGINE_V2 == "on" else None,
+    )
+    return h, explanation
+
+
+def _live_plan(item):
+    """The v2 plan when it is the live, priced one; None in shadow/off."""
+    # v2 plan pedigree (tier/badge/quality/source) rides along with
+    # plan_id -- same cutover guard: only a live "on" plan is real
+    # pedigree, "shadow"/"off" trades log as legacy (None) rows.
+    return (item.plan_v2
+            if config.PLAN_ENGINE_V2 == "on" and item.plan_v2 is not None
+            else None)
+
+
+def _fit_stored_trendline(item, df, h) -> dict | None:
+    """The trendline fit stored on the trade, or None (no frame, or failed)."""
+    result, plan = item.result, item.plan
+    # Fit the trendline ONCE, here, against the frame the decision was
+    # made on, and store it on the trade. The PNG and the chart
+    # endpoint both read this; neither fits again.
+    #
+    # The two arguments match generate_trade_chart()'s own call
+    # (trade_chart.py:268) exactly -- the horizon's fib_lookback, and
+    # the ENTRY price rather than the last close. A fit taken with
+    # different arguments would be a different line from the one the
+    # PNG draws, which is the whole failure this consolidation exists
+    # to end.
+    if df is None:
+        return None
+    try:
+        return fit_trendline(
+            df,
+            lookback=h.get("fib_lookback", DEFAULT_TRENDLINE_LOOKBACK_DAYS),
+            current_price=plan.entry,
+            is_bull=result.trend == "bullish",
+        )
+    except Exception as exc:
+        swallowed(log, "scan.run_scan.trendline_fit", exc,
+                  "Trendline fit failed for %s (%s) -- trade stores no fit",
+                  result.ticker, result.horizon_key, exc_info=True)
+        return None
+
+
+def _record_paper_trade(item, ap: _AlertPass, requote, df, h, explanation, nums,
+                        already_open) -> tuple[str | None, dict | None]:
+    """Decide, persist and log the paper trade; return (trade_id, trendline_fit)."""
+    result = item.result
+    # v81: ticket PLACE / DO NOT PLACE mirrors this exact decision.
+    item.paper_logged, item.not_logged_reason = paper_trade_decision(item, already_open)
+    ap.funnel.record_decision(item)
+    if not item.paper_logged:
+        # Both stay None: the chart is rendered further down for EVERY
+        # alert -- including the snapshot ones that log no trade.
+        log.info("%s (%s) already has an open trade -- not logging a duplicate", result.ticker, result.horizon_key)
+        return None, None
+    plan_v2 = _live_plan(item)
+    trendline_fit = _fit_stored_trendline(item, df, h)
+
+    if plan_v2 is not None:
+        # Task-review fix: attach_plan_v2() builds the plan and the
+        # scanning loop uses it for the alert/chart/trade-log row below,
+        # but nothing previously persisted it into PlanStore -- the one
+        # store the admin Plans page and the intraday PlanManager
+        # (INTRADAY_MANAGER_V2) both read from. Without this, plans.json
+        # never gained an entry: the Plans page stayed at 0/0/0 forever
+        # and the intraday manager's poll() had nothing to ever act on.
+        # v116: BEFORE log_trade, so a halting plan write leaves no
+        # trade without an alert (earlier results ride on the halt).
+        _persist_plan_v2(plan_v2, ap.alerts, requote)
+
+    trade_id = _log_paper_trade(item, ap, requote, plan_v2, explanation, nums, trendline_fit)
+    log.info("Logged new paper trade %s for %s", trade_id, result.ticker)
+    return trade_id, trendline_fit
+
+
+def _log_paper_trade(item, ap: _AlertPass, requote, plan_v2, explanation, nums,
+                     trendline_fit) -> str:
+    """The `log_trade` call for one alert; returns the trade id."""
+    result, plan, conf = item.result, item.plan, item.conf
+    logged_target_sources, logged_rr = _logged_plan_fields(
+        plan_v2, plan, item.level_map, result.trend)
+    return ap.trade_log.log_trade(
+        ticker=result.ticker, strategy=result.strategy, horizon_key=result.horizon_key,
+        direction=result.trend, confidence_level=conf.level, confidence_label=conf.label,
+        entry=nums["entry"], stop_loss=nums["stop_loss"], take_profit=nums["take_profit"],
+        target2=nums["target2"],
+        confidence_score=conf.score, confidence_breakdown=conf.breakdown,
+        target_sources=logged_target_sources,
+        stop_sources=list(dict.fromkeys(plan.stop_sources)),
+        target2_sources=list(dict.fromkeys(plan.target2_sources)) if plan.target2_sources else [],
+        risk_reward_ratio=logged_rr,
+        explanation=explanation,
+        confirmed_by=item.combined_from,
+        plan_id=plan_v2.plan_id if plan_v2 is not None else None,
+        badge=plan_v2.badge if plan_v2 is not None else None,
+        quality_score=plan_v2.quality_score if plan_v2 is not None else None,
+        source=plan_v2.source if plan_v2 is not None else None,
+        trendline_fit=trendline_fit,
+        cohort_label=plan_v2.cohort_label if plan_v2 is not None else None,
+        cohort_stats=plan_v2.cohort_stats if plan_v2 is not None else None,
+        risk_features=plan_v2.risk_features if plan_v2 is not None else None,
+        entry_context=plan_v2.entry_context if plan_v2 is not None else None,
+        gap_sizing=getattr(plan_v2, "gap_sizing", None),
+        risk_notice=getattr(plan_v2, "risk_notice", None),
+        **_confidence_point_kwargs(conf),
+        quote=_trade_quote(requote, result.ticker),
+    )
+
+
+def _open_count_warning(ap: _AlertPass) -> str | None:
+    """The embed's open-position warning, or None under the limit."""
+    open_count = ap.trade_log.get_stats()["open"]
+    max_open = ap.account_cfg.get("max_open_positions", 5)
+    warning = None
+    if open_count >= max_open:
+        warning = f"{open_count} paper trades already open (limit {max_open}) — consider skipping new size here."
+    return warning
+
+
+def _render_alert_chart(item, ap: _AlertPass, df, h, nums, trade_id,
+                        trendline_fit) -> tuple[str | None, str | None]:
+    """Render the alert's PNG; return (chart_path, chart_filename), Nones on failure."""
+    result, plan = item.result, item.plan
+    chart_filename = f"{result.ticker}_{trade_id or 'snapshot'}.png"
+    log.debug("%s: generating trade chart (%s)", result.ticker, chart_filename)
+    try:
+        if df is None:
+            chart_path, chart_filename = None, None
+        elif config.DECISION_CHART_ENABLED and item.plan_v2 is not None:
+            # One-pager decision chart (Task E67): only when a v2 plan
+            # exists -- render_decision_chart reads TradePlanV2's own
+            # field names (trigger_price/tp1/tp2/...), which the legacy
+            # `plan` object here does not share. Flag off, or no v2
+            # plan yet, leaves the legacy path below byte-for-byte
+            # unchanged.
+            ctx = analyze.build_decision_context(item, ap.fresh_data, ap.spy_df)
+            chart_path = render_decision_chart(result.ticker, df, item.plan_v2, ctx,
+                                               config.TRADE_CHART_DIR)
+        else:
+            chart_path = generate_trade_chart(
+                result.ticker, df, nums["entry"], nums["stop_loss"], nums["take_profit"], result.trend,
+                result.strategy, result.horizon_label, config.TRADE_CHART_DIR, filename=chart_filename,
+                currency_symbol=get_currency_symbol(result.ticker, config.CURRENCY_SYMBOL), target2=nums["target2"],
+                trendline_lookback=h.get("fib_lookback", DEFAULT_TRENDLINE_LOOKBACK_DAYS),
+                target_sources=list(dict.fromkeys(plan.target_sources)),
+                stop_sources=list(dict.fromkeys(plan.stop_sources)),
+                horizon=h,
+                market_price=plan.market_price,
+                # The fit taken above, drawn rather than recomputed. This
+                # is the point of storing it: the PNG and the chart
+                # endpoint now read the same numbers. None here (fit
+                # failed, or no line exists) simply restores the old
+                # behaviour of fitting inline.
+                trendline_fit=trendline_fit,
+            )
+        log.info("Chart generated for %s -> %s", result.ticker, chart_filename)
+    except Exception as e:
+        swallowed(log, "scan.run_scan.trade_chart", e,
+                  "Could not generate trade chart for %s: %s", result.ticker, e, exc_info=True)
+        chart_path, chart_filename = None, None
+    return chart_path, chart_filename
+
+
+def _apply_alert_labels(item, ap: _AlertPass) -> None:
+    """Flag (never hide) the heat, cluster and kill-switch blocks on the item."""
+    result = item.result
+    account_cfg = ap.account_cfg
+    # Portfolio heat cap (Edge plan E7): flagged, never hidden -- the
+    # alert still posts, labeled, with build_embed showing suggested
+    # size 0, so the operator always sees what the cap cost them.
+    # open_trades re-read per item (not once per scan) so heat from
+    # trades logged earlier in THIS same scan pass is accounted for.
+    open_trades = ap.trade_log.get_trades(status="open", limit=None)
+    heat_chk = heat_mod.heat_check(open_trades, account_cfg.get("balance", 0.0),
+                                   candidate_risk_pct=account_cfg.get("risk_pct", 1.0))
+    if not heat_chk["allowed"]:
+        item.heat_blocked = heat_chk
+        _log_heat_block(result.ticker, heat_chk["open_heat"],
+                        account_cfg.get("risk_pct", 1.0), heat_chk["cap"])
+
+    # Correlation-aware cluster cap (Edge plan E8): same flagged-not-
+    # hidden pattern as E7. `dfs` reuses `fresh_data` -- every ticker's
+    # OHLCV was already crawled once at the top of this scan pass (see
+    # _crawl_latest_data's docstring: analysis code never re-fetches
+    # its own data) -- so this costs zero extra network calls.
+    # `sectors` stays None until the universe file (E13) lands with
+    # sector tags; until then this only ever uses price correlation.
+    cluster_exp = corr_mod.cluster_exposure(open_trades, result.ticker, ap.fresh_data,
+                                            account_cfg.get("balance", 0.0))
+    cluster_chk = corr_mod.cluster_check(cluster_exp, account_cfg.get("risk_pct", 1.0))
+    if not cluster_chk["allowed"]:
+        item.cluster_blocked = cluster_chk
+
+    # Kill switch (E47): same flagged-not-hidden pattern as E7/E8 above,
+    # but ENTRIES-WIDE rather than per-ticker -- re-read per item (cheap
+    # file read) so a switch engaged mid-scan (right after the merge
+    # loop) still labels every alert built afterward this pass.
+    kill_st = throttle.kill_state()
+    if kill_st.get("on"):
+        item.kill_switch_blocked = kill_st
+
+
+def _intraday_annotation(item) -> None:
+    """Stamp `item.intraday` (advisory; None on any failure)."""
+    result = item.result
+    # Intraday entry-timing annotation (Edge plan E29). Live-only and
+    # advisory: it never gates, resizes, or reprices anything -- the
+    # plan's daily stop-entry trigger is untouched. Computed here, in
+    # the alert loop, so it costs one lookup per POSTED alert (a
+    # handful per scan) rather than one per scanned ticker; the E19
+    # cache makes repeats free for 4h. Any failure leaves it None,
+    # which renders as no field at all -- an annotation must never be
+    # able to take down an alert.
+    try:
+        item.intraday = rs_factors.intraday_confirms(result.ticker, result.trend)
+    except Exception as e:
+        swallowed(log, "scan.run_scan.intraday", e,
+                  "Intraday confirmation unavailable for %s: %s", result.ticker, e,
+                  level=logging.DEBUG)
+        item.intraday = None
+
+
+def _build_alert(item, ap: _AlertPass, requote) -> str:
+    """One alert-loop item (v263: shared by the end-of-scan pass and the
+    early-post consumer). Returns an ALERT_OUTCOMES value."""
+    result, plan, conf = item.result, item.plan, item.conf
+    already_open = _already_open(item, ap)
+    if already_open and ap.require_confirmation:
+        # Automatic/scheduled scan: this exact setup is already being
+        # tracked as an open paper trade -- don't re-fire an alert for
+        # it every 5 minutes just because it's still qualifying. Only
+        # genuinely new trades get posted here; `!check` (require_
+        # confirmation=False) still shows it, since that's an
+        # on-demand snapshot request, not a repeating alert.
+        ap.skipped_already_open += 1
+        ap.funnel.record_item(item, "trade_decision", "existing_trade")
+        log.debug("%s (%s, %s): already has an open trade -- skipping re-alert (use !check to see current state)",
+                   result.ticker, result.horizon_key, result.trend)
+        return "skipped"
+
+    if not item.all_requirements_met:
+        # `!check`/"Run !check now" (require_confirmation=False) never
+        # filtered scan_items by all_ok the way the automatic scan does
+        # (see the require_confirmation branch above, in the loop that
+        # builds scan_items) -- so without this check, EVERY scenario
+        # with a real entry point, including ones below
+        # MIN_ALERT_CONFIDENCE_LEVEL or failing any other requirement,
+        # got a full embed built and POSTED to the real alerts channel
+        # here, indistinguishable at a glance from a genuine qualifying
+        # alert. That's the bug: a manual check could post a trade
+        # "below the min confidence to alert" setting straight into the
+        # shared channel. The funnel summary line built at the end of
+        # this scan already reports how many scenarios were found vs.
+        # fully qualifying, so "why didn't X show up" is still
+        # answerable without spamming the channel with a full alert
+        # for every non-qualifying scenario too.
+        log.debug("%s (%s, %s): found but doesn't meet every requirement -- not posted (see funnel summary for counts)",
+                   result.ticker, result.horizon_key, result.trend)
+        return "skipped"
+
+    df = _alert_frame(result.ticker, ap.fresh_data)
+    h, explanation = _alert_explanation(item)
+
+    # By this point item.all_requirements_met is always True -- the
+    # return above already filtered out anything that doesn't meet
+    # every requirement, for BOTH scan modes -- so the paper-trade
+    # decision is really just "not already_open", kept explicit as a
+    # safety net in case that invariant ever changes upstream.
+    # The cutover funnel (Task 89): every consumer below -- trade log,
+    # chart, embed table -- shows the same numbers, legacy or v2,
+    # decided in exactly one place.
+    nums = plan_numbers_for_display(getattr(item, "plan_v2", None), {
+        "entry": plan.entry, "stop_loss": plan.stop_loss,
+        "take_profit": plan.take_profit, "target2": plan.target2_price})
+
+    trade_id, trendline_fit = _record_paper_trade(item, ap, requote, df, h, explanation, nums,
+                                                  already_open)
+
+    perf_stats = ap.trade_log.get_stats(conf.level)
+    warning = _open_count_warning(ap)
+    chart_path, chart_filename = _render_alert_chart(item, ap, df, h, nums, trade_id, trendline_fit)
+    _apply_alert_labels(item, ap)
+    _intraday_annotation(item)
+
+    embed = build_embed(item, explanation, perf_stats, warning, chart_filename,
+                        htf_info=item.htf_info, layout=config.ALERT_EMBED_LAYOUT)
+    lane_overlap.append_overlap_field(embed, result.ticker)   # v144: display only
+    # 4th element: the stripped-down text mirror for
+    # DISCORD_CHANNEL_TRADES_SIMPLE_ID. Built here, alongside the embed,
+    # because this is the only frame where the full `item` (result, conf,
+    # legacy plan AND plan_v2) is in scope -- the alert tuple itself only
+    # carries plan_v2. Rendered unconditionally and cheaply (string
+    # formatting, no chart); _send_alerts decides whether a simple channel
+    # is configured to receive it.
+    ap.alerts.append((embed, chart_path, item.plan_v2, build_simple_alert(item)))
+    ap.funnel.record_item(item, "send")
+
+    # Secondary alerting (email / push) -- fires only for high-confidence,
+    # fully-qualifying alerts when enabled. Blocking I/O but we're already
+    # in the background thread (_sync_run_scan), so it won't block Discord.
+    notify_secondary(item, plan, conf)
+
+    if ap.progress is not None:
+        ap.progress.alerts_done += 1
+    return "alerted"
+
+
 def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "ScanProgress" = None,
                     min_confluence: int = None, params: ScanParams | None = None,
                     step_shock: bool = False) -> tuple:
@@ -1194,9 +1630,10 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
             "breadth": breadth,  # % of universe above its own 50-EMA at scan time (Task E28)
         }
 
-    alerts = []
-    skipped_already_open = 0
-    reversed_count = 0
+    ap = _AlertPass(trade_log=trade_log, fresh_data=fresh_data, spy_df=spy_df, regimes=regimes,
+                    regime=regime, require_confirmation=require_confirmation,
+                    shock_state=shock_state, regime_day=regime_day, account_cfg=account_cfg,
+                    progress=progress, funnel=funnel, alerts=[])
     log.info("Scan pass: %d ticker(s) evaluated, %d scenario(s) shown, %d after dedup; %s",
               len(tickers), len(scan_items), len(deduped), _cache_summary(cache_mode, analysis_cache))
     requote = Requote(deduped)
@@ -1206,344 +1643,15 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
             regime_day=regime_day, intraday=intraday, sector_of=sector_of_ticker)):
         if runstate.is_stop_requested():
             log.info("Alert building: stop requested -- ending early (%d/%d alert(s) built so far)",
-                      len(alerts), len(deduped))
+                      len(ap.alerts), len(deduped))
             if progress is not None:
                 progress.stopped = True
             break
-        result, plan, conf = item.result, item.plan, item.conf
-
-        # ONE open trade per ticker, full stop -- no matter the strategy,
-        # horizon, entry price or direction. The old guard was scoped to a
-        # matching direction plus near-identical levels, so a different
-        # strategy/horizon or a far enough entry still logged a second
-        # position, and an opposite-direction trade was never blocked at all
-        # (one ticker could carry a long AND a short).
-        existing_trade = trade_log.open_trade_for_ticker(result.ticker)
-        already_open = existing_trade is not None
-
-        # ...unless the opposite setup has taken over. Then close the old
-        # trade early at the live price rather than let it ride to its stop,
-        # and let the inverse through the normal opening path below. Guarded
-        # by cooldown / minimum hold / confidence margin / daily cap --
-        # see core/reversal.py. Automatic scans only: `!check` is an
-        # on-demand snapshot and must never mutate positions.
-        if already_open and require_confirmation and result.trend != existing_trade["direction"]:
-            decision = evaluate_reversal(
-                existing_trade, result.trend, conf.score,
-                now=datetime.now(timezone.utc),
-                recent_flips=reversals_for_ticker(
-                    trade_log.get_trades(status=None, limit=None), result.ticker),
-                enabled=config.REVERSAL_ENABLED,
-                min_hold_hours=config.REVERSAL_MIN_HOLD_HOURS,
-                cooldown_hours=config.REVERSAL_COOLDOWN_HOURS,
-                min_conf_margin=config.REVERSAL_MIN_CONF_MARGIN,
-                max_per_day=config.REVERSAL_MAX_PER_DAY,
-            )
-            if decision.allowed and item.all_requirements_met:
-                # No df in scope this deep in the alert loop; this is the same
-                # live-quote call the scan already uses for SL/TP checks. Only
-                # runs when a flip is otherwise approved, so it costs one quote
-                # on a genuinely rare path, not one per scanned ticker.
-                live_price = fetch.get_current_price(result.ticker, allow_stale=False)
-                closed = _settle_reversal(trade_log, existing_trade, live_price)
-                if closed is not None:
-                    reversed_count += 1
-                    already_open = False
-                    log.info("%s: reversed %s -> %s at %s (%s)",
-                             result.ticker, existing_trade["direction"],
-                             result.trend, live_price, decision.reason)
-            else:
-                log.debug("%s: opposite %s setup not reversing -- %s",
-                          result.ticker, result.trend, decision.reason)
-        if already_open and require_confirmation:
-            # Automatic/scheduled scan: this exact setup is already being
-            # tracked as an open paper trade -- don't re-fire an alert for
-            # it every 5 minutes just because it's still qualifying. Only
-            # genuinely new trades get posted here; `!check` (require_
-            # confirmation=False) still shows it, since that's an
-            # on-demand snapshot request, not a repeating alert.
-            skipped_already_open += 1
-            funnel.record_item(item, "trade_decision", "existing_trade")
-            log.debug("%s (%s, %s): already has an open trade -- skipping re-alert (use !check to see current state)",
-                       result.ticker, result.horizon_key, result.trend)
-            continue
-
-        if not item.all_requirements_met:
-            # `!check`/"Run !check now" (require_confirmation=False) never
-            # filtered scan_items by all_ok the way the automatic scan does
-            # (see the require_confirmation branch above, in the loop that
-            # builds scan_items) -- so without this check, EVERY scenario
-            # with a real entry point, including ones below
-            # MIN_ALERT_CONFIDENCE_LEVEL or failing any other requirement,
-            # got a full embed built and POSTED to the real alerts channel
-            # here, indistinguishable at a glance from a genuine qualifying
-            # alert. That's the bug: a manual check could post a trade
-            # "below the min confidence to alert" setting straight into the
-            # shared channel. The funnel summary line built at the end of
-            # this scan already reports how many scenarios were found vs.
-            # fully qualifying, so "why didn't X show up" is still
-            # answerable without spamming the channel with a full alert
-            # for every non-qualifying scenario too.
-            log.debug("%s (%s, %s): found but doesn't meet every requirement -- not posted (see funnel summary for counts)",
-                       result.ticker, result.horizon_key, result.trend)
-            continue
-
-        # Reuse the frame this scan already crawled. A cache miss here is
-        # advisory (it only costs the alert its chart), so a transient fetch
-        # failure must not discard alerts that are otherwise ready to post.
-        df = fresh_data.get(result.ticker)
-        if df is None:
-            try:
-                df = fetch.get_daily_data(result.ticker, period=config.DEFAULT_HISTORY_PERIOD)
-            except Exception as exc:
-                swallowed(log, "scan.run_scan.chart_data", exc,
-                          "Could not fetch chart data for %s; posting without chart: %s",
-                          result.ticker, exc, exc_info=True)
-
-        log.info(
-            "%s %s (%s): entry=%.2f stop=%.2f target1=%.2f (+%.1f%%)%s conf=Lv%d(%d/100) all_requirements_met=%s",
-            result.ticker, result.strategy, result.horizon_key,
-            plan.entry, plan.stop_loss, plan.take_profit, plan.target_distance_pct,
-            f" target2={plan.target2_price:.2f}(+{plan.target2_distance_pct:.1f}%%)" if plan.target2_price else "",
-            conf.level, conf.score, item.all_requirements_met,
-        )
-
-        h = HORIZONS[result.horizon_key]
-
-        earnings_info = _earnings_in_window(result.ticker, h["max_holding_days"])
-
-        macro_events = get_market_events(h["max_holding_days"])
-        if macro_events:
-            preview = ", ".join(f"{e.name} {e.date}" for e in macro_events[:4])
-            more = f" (+{len(macro_events)-4} more)" if len(macro_events) > 4 else ""
-            log.info("%d macro event(s) inside %s's holding window: %s%s",
-                      len(macro_events), result.ticker, preview, more)
-
-        explanation = build_explanation(
-            result, earnings_info=earnings_info,
-            target_confluence=item.target_confluence, stop_confluence=item.stop_confluence,
-            confirmed_by=item.combined_from,
-            # Same cutover gate as plan_numbers_for_display/v2_priced elsewhere:
-            # in "shadow" mode item.plan_v2 exists but isn't the priced plan,
-            # so the wording must not describe it either.
-            plan=item.plan_v2 if config.PLAN_ENGINE_V2 == "on" else None,
-        )
-
-        # By this point item.all_requirements_met is always True -- the
-        # continue above already filtered out anything that doesn't meet
-        # every requirement, for BOTH scan modes -- so this is really just
-        # "not already_open", kept explicit as a safety net in case that
-        # invariant ever changes upstream.
-        # The cutover funnel (Task 89): every consumer below -- trade log,
-        # chart, embed table -- shows the same numbers, legacy or v2,
-        # decided in exactly one place.
-        nums = plan_numbers_for_display(getattr(item, "plan_v2", None), {
-            "entry": plan.entry, "stop_loss": plan.stop_loss,
-            "take_profit": plan.take_profit, "target2": plan.target2_price})
-
-        trade_id = None
-        # Bound out here, not inside the branch below, because the chart is
-        # rendered further down for EVERY alert -- including the snapshot
-        # ones that log no trade. Left inside, those alerts would raise
-        # NameError into the chart try/except and silently lose their PNG.
-        trendline_fit = None
-        # v81: ticket PLACE / DO NOT PLACE mirrors this exact decision.
-        item.paper_logged, item.not_logged_reason = paper_trade_decision(item, already_open)
-        funnel.record_decision(item)
-        if item.paper_logged:
-            # v2 plan pedigree (tier/badge/quality/source) rides along with
-            # plan_id -- same cutover guard: only a live "on" plan is real
-            # pedigree, "shadow"/"off" trades log as legacy (None) rows.
-            plan_v2 = (item.plan_v2
-                       if config.PLAN_ENGINE_V2 == "on" and item.plan_v2 is not None
-                       else None)
-            logged_target_sources, logged_rr = _logged_plan_fields(
-                plan_v2, plan, item.level_map, result.trend)
-
-            # Fit the trendline ONCE, here, against the frame the decision was
-            # made on, and store it on the trade. The PNG and the chart
-            # endpoint both read this; neither fits again.
-            #
-            # The two arguments match generate_trade_chart()'s own call
-            # (trade_chart.py:268) exactly -- the horizon's fib_lookback, and
-            # the ENTRY price rather than the last close. A fit taken with
-            # different arguments would be a different line from the one the
-            # PNG draws, which is the whole failure this consolidation exists
-            # to end.
-            if df is not None:
-                try:
-                    trendline_fit = fit_trendline(
-                        df,
-                        lookback=h.get("fib_lookback", DEFAULT_TRENDLINE_LOOKBACK_DAYS),
-                        current_price=plan.entry,
-                        is_bull=result.trend == "bullish",
-                    )
-                except Exception as exc:
-                    swallowed(log, "scan.run_scan.trendline_fit", exc,
-                              "Trendline fit failed for %s (%s) -- trade stores no fit",
-                              result.ticker, result.horizon_key, exc_info=True)
-
-            if plan_v2 is not None:
-                # Task-review fix: attach_plan_v2() builds the plan and the
-                # scanning loop uses it for the alert/chart/trade-log row below,
-                # but nothing previously persisted it into PlanStore -- the one
-                # store the admin Plans page and the intraday PlanManager
-                # (INTRADAY_MANAGER_V2) both read from. Without this, plans.json
-                # never gained an entry: the Plans page stayed at 0/0/0 forever
-                # and the intraday manager's poll() had nothing to ever act on.
-                # v116: BEFORE log_trade, so a halting plan write leaves no
-                # trade without an alert (earlier results ride on the halt).
-                _persist_plan_v2(plan_v2, alerts, requote)
-
-            trade_id = trade_log.log_trade(
-                ticker=result.ticker, strategy=result.strategy, horizon_key=result.horizon_key,
-                direction=result.trend, confidence_level=conf.level, confidence_label=conf.label,
-                entry=nums["entry"], stop_loss=nums["stop_loss"], take_profit=nums["take_profit"],
-                target2=nums["target2"],
-                confidence_score=conf.score, confidence_breakdown=conf.breakdown,
-                target_sources=logged_target_sources,
-                stop_sources=list(dict.fromkeys(plan.stop_sources)),
-                target2_sources=list(dict.fromkeys(plan.target2_sources)) if plan.target2_sources else [],
-                risk_reward_ratio=logged_rr,
-                explanation=explanation,
-                confirmed_by=item.combined_from,
-                plan_id=plan_v2.plan_id if plan_v2 is not None else None,
-                badge=plan_v2.badge if plan_v2 is not None else None,
-                quality_score=plan_v2.quality_score if plan_v2 is not None else None,
-                source=plan_v2.source if plan_v2 is not None else None,
-                trendline_fit=trendline_fit,
-                cohort_label=plan_v2.cohort_label if plan_v2 is not None else None,
-                cohort_stats=plan_v2.cohort_stats if plan_v2 is not None else None,
-                risk_features=plan_v2.risk_features if plan_v2 is not None else None,
-                entry_context=plan_v2.entry_context if plan_v2 is not None else None,
-                gap_sizing=getattr(plan_v2, "gap_sizing", None),
-                risk_notice=getattr(plan_v2, "risk_notice", None),
-                **_confidence_point_kwargs(conf),
-                quote=_trade_quote(requote, result.ticker),
-            )
-            log.info("Logged new paper trade %s for %s", trade_id, result.ticker)
-        else:
-            log.info("%s (%s) already has an open trade -- not logging a duplicate", result.ticker, result.horizon_key)
-
-        perf_stats = trade_log.get_stats(conf.level)
-
-        open_count = trade_log.get_stats()["open"]
-        max_open = account_cfg.get("max_open_positions", 5)
-        warning = None
-        if open_count >= max_open:
-            warning = f"{open_count} paper trades already open (limit {max_open}) — consider skipping new size here."
-
-        chart_filename = f"{result.ticker}_{trade_id or 'snapshot'}.png"
-        log.debug("%s: generating trade chart (%s)", result.ticker, chart_filename)
-        try:
-            if df is None:
-                chart_path, chart_filename = None, None
-            elif config.DECISION_CHART_ENABLED and item.plan_v2 is not None:
-                # One-pager decision chart (Task E67): only when a v2 plan
-                # exists -- render_decision_chart reads TradePlanV2's own
-                # field names (trigger_price/tp1/tp2/...), which the legacy
-                # `plan` object here does not share. Flag off, or no v2
-                # plan yet, leaves the legacy path below byte-for-byte
-                # unchanged.
-                ctx = analyze.build_decision_context(item, fresh_data, spy_df)
-                chart_path = render_decision_chart(result.ticker, df, item.plan_v2, ctx,
-                                                   config.TRADE_CHART_DIR)
-            else:
-                chart_path = generate_trade_chart(
-                    result.ticker, df, nums["entry"], nums["stop_loss"], nums["take_profit"], result.trend,
-                    result.strategy, result.horizon_label, config.TRADE_CHART_DIR, filename=chart_filename,
-                    currency_symbol=get_currency_symbol(result.ticker, config.CURRENCY_SYMBOL), target2=nums["target2"],
-                    trendline_lookback=h.get("fib_lookback", DEFAULT_TRENDLINE_LOOKBACK_DAYS),
-                    target_sources=list(dict.fromkeys(plan.target_sources)),
-                    stop_sources=list(dict.fromkeys(plan.stop_sources)),
-                    horizon=h,
-                    market_price=plan.market_price,
-                    # The fit taken above, drawn rather than recomputed. This
-                    # is the point of storing it: the PNG and the chart
-                    # endpoint now read the same numbers. None here (fit
-                    # failed, or no line exists) simply restores the old
-                    # behaviour of fitting inline.
-                    trendline_fit=trendline_fit,
-                )
-            log.info("Chart generated for %s -> %s", result.ticker, chart_filename)
-        except Exception as e:
-            swallowed(log, "scan.run_scan.trade_chart", e,
-                      "Could not generate trade chart for %s: %s", result.ticker, e, exc_info=True)
-            chart_path, chart_filename = None, None
-
-        # Portfolio heat cap (Edge plan E7): flagged, never hidden -- the
-        # alert still posts, labeled, with build_embed showing suggested
-        # size 0, so the operator always sees what the cap cost them.
-        # open_trades re-read per item (not once per scan) so heat from
-        # trades logged earlier in THIS same scan pass is accounted for.
-        open_trades = trade_log.get_trades(status="open", limit=None)
-        heat_chk = heat_mod.heat_check(open_trades, account_cfg.get("balance", 0.0),
-                                       candidate_risk_pct=account_cfg.get("risk_pct", 1.0))
-        if not heat_chk["allowed"]:
-            item.heat_blocked = heat_chk
-            _log_heat_block(result.ticker, heat_chk["open_heat"],
-                            account_cfg.get("risk_pct", 1.0), heat_chk["cap"])
-
-        # Correlation-aware cluster cap (Edge plan E8): same flagged-not-
-        # hidden pattern as E7. `dfs` reuses `fresh_data` -- every ticker's
-        # OHLCV was already crawled once at the top of this scan pass (see
-        # _crawl_latest_data's docstring: analysis code never re-fetches
-        # its own data) -- so this costs zero extra network calls.
-        # `sectors` stays None until the universe file (E13) lands with
-        # sector tags; until then this only ever uses price correlation.
-        cluster_exp = corr_mod.cluster_exposure(open_trades, result.ticker, fresh_data,
-                                                account_cfg.get("balance", 0.0))
-        cluster_chk = corr_mod.cluster_check(cluster_exp, account_cfg.get("risk_pct", 1.0))
-        if not cluster_chk["allowed"]:
-            item.cluster_blocked = cluster_chk
-
-        # Kill switch (E47): same flagged-not-hidden pattern as E7/E8 above,
-        # but ENTRIES-WIDE rather than per-ticker -- re-read per item (cheap
-        # file read) so a switch engaged mid-scan (right after the merge
-        # loop, above) still labels every alert built afterward this pass.
-        kill_st = throttle.kill_state()
-        if kill_st.get("on"):
-            item.kill_switch_blocked = kill_st
-
-        # Intraday entry-timing annotation (Edge plan E29). Live-only and
-        # advisory: it never gates, resizes, or reprices anything -- the
-        # plan's daily stop-entry trigger is untouched. Computed here, in
-        # the alert loop, so it costs one lookup per POSTED alert (a
-        # handful per scan) rather than one per scanned ticker; the E19
-        # cache makes repeats free for 4h. Any failure leaves it None,
-        # which renders as no field at all -- an annotation must never be
-        # able to take down an alert.
-        try:
-            item.intraday = rs_factors.intraday_confirms(result.ticker, result.trend)
-        except Exception as e:
-            swallowed(log, "scan.run_scan.intraday", e,
-                      "Intraday confirmation unavailable for %s: %s", result.ticker, e,
-                      level=logging.DEBUG)
-            item.intraday = None
-
-        embed = build_embed(item, explanation, perf_stats, warning, chart_filename,
-                            htf_info=item.htf_info, layout=config.ALERT_EMBED_LAYOUT)
-        lane_overlap.append_overlap_field(embed, result.ticker)   # v144: display only
-        # 4th element: the stripped-down text mirror for
-        # DISCORD_CHANNEL_TRADES_SIMPLE_ID. Built here, alongside the embed,
-        # because this is the only frame where the full `item` (result, conf,
-        # legacy plan AND plan_v2) is in scope -- the alert tuple itself only
-        # carries plan_v2. Rendered unconditionally and cheaply (string
-        # formatting, no chart); _send_alerts decides whether a simple channel
-        # is configured to receive it.
-        alerts.append((embed, chart_path, item.plan_v2, build_simple_alert(item)))
-        funnel.record_item(item, "send")
-
-        # Secondary alerting (email / push) -- fires only for high-confidence,
-        # fully-qualifying alerts when enabled. Blocking I/O but we're already
-        # in the background thread (_sync_run_scan), so it won't block Discord.
-        notify_secondary(item, plan, conf)
-
-        if progress is not None:
-            progress.alerts_done += 1
+        _build_alert(item, ap, requote)
+    alerts = ap.alerts
 
     log.info("Scan pass complete: %d alert(s) built, %d skipped (already open), %d reversed",
-              len(alerts), skipped_already_open, reversed_count)
+              len(alerts), ap.skipped_already_open, ap.reversed_count)
 
     strategy_counts = _maybe_run_strategy_pass(
         tickers=tickers, fresh_data=fresh_data, spy_df=spy_df, regimes=regimes,
@@ -1564,15 +1672,15 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     if progress is not None and progress.funnel is not None:
         progress.funnel.update(strategy_counts)
         progress.funnel["deduped"] = len(deduped)
-        progress.funnel["skipped_already_open"] = skipped_already_open
-        progress.funnel["reversed"] = reversed_count
+        progress.funnel["skipped_already_open"] = ap.skipped_already_open
+        progress.funnel["reversed"] = ap.reversed_count
 
     # Scan health telemetry (Task E82): logged unconditionally, wrapped so a
     # telemetry failure (disk full, bad path, whatever) never takes down the
     # scan return it's observing. open_trades/balance re-fetched fresh here
-    # rather than reusing the alert-loop's per-item `open_trades` (that
-    # variable is only assigned when `deduped` is non-empty -- a quiet scan
-    # with zero alerts must not NameError here).
+    # rather than reusing `_apply_alert_labels`' per-item `open_trades` (only
+    # read when `deduped` is non-empty -- a quiet scan with zero alerts
+    # still needs the number).
     try:
         _finish_phase("finalize")
         scan_stats = {

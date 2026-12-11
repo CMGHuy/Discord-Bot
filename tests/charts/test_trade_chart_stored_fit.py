@@ -78,16 +78,16 @@ def test_the_stored_pair_is_what_gets_drawn(tmp_path, monkeypatch, oscillating_f
 
 def test_the_scan_hands_its_stored_fit_to_the_png():
     """The fit is written at plan creation and the PNG is rendered a few lines
-    later, in the same function. Wiring the two is what makes the stored fit
+    later, in the alert body. Wiring the two is what makes the stored fit
     reach the live alert path at all -- unwired, every guarantee above is
     inert in production while every test still passes.
     """
     from swingbot.core.scanning import scan_run
 
-    source = inspect.getsource(scan_run)
+    source = inspect.getsource(scan_run._render_alert_chart)
     # Anchored on the assignment, not the bare name: the function is also
     # named in a comment a few lines above, and splitting on that reads the
     # wrong block.
     _, _, after = source.partition("chart_path = generate_trade_chart(")
     assert after, "the scan no longer renders a chart under this name"
-    assert "trendline_fit=trendline_fit" in after.split("\n                )", 1)[0]
+    assert "trendline_fit=trendline_fit" in after.split("\n            )", 1)[0]

@@ -87,12 +87,12 @@ def test_the_heat_block_line_names_the_enforced_heat(caplog):
 
 
 def test_the_scan_heat_gate_logs_every_block():
-    """The confluence lane's heat gate is inline in `_sync_run_scan`; pin
+    """The confluence lane's heat gate lives in `_apply_alert_labels`; pin
     that the branch which flags `item.heat_blocked` also logs the line."""
     tree = ast.parse(Path(scan_run.__file__).read_text(encoding="utf-8"))
     fn = next(n for n in ast.walk(tree)
               if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
-              and n.name == "_sync_run_scan")
+              and n.name == "_apply_alert_labels")
     gate = next(n for n in ast.walk(fn)
                 if isinstance(n, ast.If) and "heat_chk" in ast.unparse(n.test))
     called = {ast.unparse(c.func) for c in ast.walk(gate) if isinstance(c, ast.Call)}
