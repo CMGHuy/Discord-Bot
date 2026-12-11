@@ -267,15 +267,29 @@ def _ends_mid_line(path: str) -> bool:
         return False
 
 
+def _append_block(path: str, data: bytes) -> None:
+    """Append `data` through one O_APPEND fd, in one os.write where the OS allows,
+    so a writer appending at the same moment cannot land inside the block."""
+    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0)
+    fd = os.open(path, flags, 0o644)
+    try:
+        view = memoryview(data)
+        while view:
+            view = view[os.write(fd, view):]
+    finally:
+        os.close(fd)
+
+
 def _append_live(live: str, rows: list[dict]) -> int:
-    """Append rows the live file does not already hold (a resumed run may have)."""
+    """Append rows the live file does not already hold (a resumed run may have).
+
+    A torn last line (a writer killed mid-append) is closed with a newline even
+    when no row is fresh, so the next writer's row never glues onto it."""
     fresh = _new_rows(rows, {row_key(row) for row in _read_jsonl(live)[0]})
-    if fresh:
-        torn = _ends_mid_line(live)
-        with open(live, "a", encoding="utf-8") as handle:
-            if torn:
-                handle.write("\n")
-            handle.writelines(json.dumps(row) + "\n" for row in fresh)
+    lead = "\n" if _ends_mid_line(live) else ""
+    block = lead + "".join(json.dumps(row) + "\n" for row in fresh)
+    if block:
+        _append_block(live, block.encode("utf-8"))
     return len(fresh)
 
 

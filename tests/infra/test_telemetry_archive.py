@@ -432,3 +432,53 @@ def test_archive_signature_follows_every_file(tmp_path):
     assert second != first
     assert [name for name, _m, _s in second] == [
         ta.LIVE_NAME, "telemetry/scan_telemetry-2026-11.jsonl.gz"]
+
+
+# -- v264 final review: the live append is one write, a torn tail always heals --
+
+def test_append_live_writes_the_whole_block_in_one_append_write(tmp_path, monkeypatch):
+    live = str(tmp_path / ta.LIVE_NAME)
+    _write_live(tmp_path, [_row("2026-12-01T10:00:00+00:00")])
+    rows = [_row(f"2026-12-0{day}T15:00:00+00:00") for day in (2, 3, 4)]
+    opened, writes = [], []
+    real_open, real_write = os.open, os.write
+
+    def spy_open(path, flags, *args):
+        opened.append((path, flags))
+        return real_open(path, flags, *args)
+
+    def spy_write(fd, data):
+        writes.append(bytes(data))
+        return real_write(fd, data)
+
+    monkeypatch.setattr(ta.os, "open", spy_open)
+    monkeypatch.setattr(ta.os, "write", spy_write)
+    assert ta._append_live(live, rows) == 3
+    monkeypatch.undo()
+
+    assert [path for path, _flags in opened] == [live]
+    assert opened[0][1] & os.O_APPEND
+    assert writes == ["".join(json.dumps(row) + "\n" for row in rows).encode("utf-8")]
+    assert _live(tmp_path)[1:] == rows
+
+
+def test_a_torn_live_tail_is_closed_even_when_no_row_is_fresh(tmp_path):
+    kept = _row("2026-12-01T15:00:00+00:00")
+    _write_leftover(tmp_path, [_row("2026-11-30T15:00:00+00:00"), kept])
+    (tmp_path / ta.LIVE_NAME).write_text(
+        json.dumps(kept) + "\n" + json.dumps(kept)[:20], encoding="utf-8")
+
+    ta.rotate(str(tmp_path), NOW, sleep=_no_sleep)
+
+    assert (tmp_path / ta.LIVE_NAME).read_bytes().endswith(b"\n")
+    with open(tmp_path / ta.LIVE_NAME, "a", encoding="utf-8") as handle:
+        handle.write(json.dumps(_row("2026-12-05T15:00:00+00:00")) + "\n")
+    assert _live(tmp_path) == [kept, _row("2026-12-05T15:00:00+00:00")]
+
+
+def test_append_live_leaves_an_intact_file_untouched_when_nothing_is_fresh(tmp_path):
+    kept = _row("2026-12-01T15:00:00+00:00")
+    _write_live(tmp_path, [kept])
+    before = (tmp_path / ta.LIVE_NAME).read_bytes()
+    assert ta._append_live(str(tmp_path / ta.LIVE_NAME), [kept]) == 0
+    assert (tmp_path / ta.LIVE_NAME).read_bytes() == before
