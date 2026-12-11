@@ -16,7 +16,8 @@ from swingbot.core.db import engine as db_engine
 from swingbot.core.db.schema import METADATA
 from swingbot.core.db.write_failure import StoreWriteHalt
 from swingbot.core.edge import throttle
-from swingbot.core.scanning import alert_outbox, fetch, scan_run
+from swingbot.core.market.reversal import ReversalDecision
+from swingbot.core.scanning import alert_outbox, engine, fetch, requote as requote_mod, scan_run
 from tests.scanning.test_early_post_scan import _run, early, outbox  # noqa: F401 (fixtures)
 from tests.scanning.test_engine_v2_plans import _structured_df
 from tests.scanning.test_scan_rebuild_wiring import _Store
@@ -123,19 +124,21 @@ def test_off_and_on_post_the_same_alerts_with_the_same_fields(early, outbox, mon
 
 
 @pytest.mark.parametrize("cap, reserve, flagged", [
-    (4.0, 25.0, {"T3": True, "T4": True}),   # 3 = 4 x 0.75; the off order counts twice (Handoff 2)
-    (5.0, 40.0, {"T3": False, "T4": True}),  # the best held plan takes the last slot
+    (4.0, 25.0, {"T4": True, "T3": True}),   # 3 = 4 x 0.75; the off order counts twice (Handoff 2)
+    (5.0, 40.0, {"T4": False, "T3": True}),  # the best held plan takes the last slot
 ])
 def test_a_binding_cap_holds_early_posts_at_the_reserve_and_allocates_best_first(
         early, outbox, monkeypatch, cap, reserve, flagged):
-    seen = _book(monkeypatch, {"T0": 60, "T1": 70, "T2": 50, "T3": 90, "T4": 80})
+    # The held pair arrives worst first (T3=80, then T4=90): only the end pass's
+    # best-first sort puts T4 ahead.
+    seen = _book(monkeypatch, {"T0": 60, "T1": 70, "T2": 50, "T3": 80, "T4": 90})
     monkeypatch.setattr(config, "PORTFOLIO_HEAT_CAP_PCT", cap)
     monkeypatch.setattr(config, "HEAT_EARLY_RESERVE_PCT", reserve)
     progress = scan_run.ScanProgress()
     alerts, _, _ = _run(lambda: None, progress)
     assert _tickers(progress.early_alerts) == ["T0", "T1", "T2"] and progress.held == 2
     assert all(h[2] == pytest.approx(3.0) for h in seen["heat"] if h[0] == "early-post")
-    assert _tickers(alerts) == ["T3", "T4"]                                  # best first
+    assert _tickers(alerts) == ["T4", "T3"]                                  # best first
     assert {e["ticker"]: e["heat"] for e in _built(seen, early_thread=False)} == flagged
     assert not any(e["heat"] for e in _built(seen, early_thread=True))
 
@@ -238,11 +241,38 @@ def test_an_outbox_halt_on_the_consumer_halts_the_scan(early, outbox, monkeypatc
 
 
 def test_requote_and_reversal_settlement_run_on_the_consumer(early, outbox, monkeypatch):
-    threads, real = [], scan_run._already_open
-    monkeypatch.setattr(scan_run, "_already_open", lambda item, ap: (
-        threads.append(threading.current_thread().name) or real(item, ap)))
-    _run(lambda: None)
-    assert threads == ["early-post"] and early["quotes"] == [["T0"]]
+    """An automatic scan (require_confirmation=True) whose bullish T0 item meets an
+    open bearish T0 trade: the reversal settles it, and the re-quote and the
+    settlement both run on the early-post consumer thread."""
+    monkeypatch.setattr(config, "SIGNAL_CONFIRMATION_SCANS", 1)   # the item confirms now
+    monkeypatch.setattr(scan_run, "evaluate_reversal",
+                        lambda *a, **k: ReversalDecision(True, "test"))
+    close = float(_structured_df()["Close"].iloc[-1])
+    monkeypatch.setattr(scan_run.fetch, "get_current_price", lambda t, allow_stale=False: close)
+    # Levels far from the close, so the scan's own exit check leaves the trade open.
+    old_id = scan_run.trade_log.log_trade("T0", "seed", "4w", "bearish", 3, "Medium", entry=close,
+                                          stop_loss=close * 1.5, take_profit=close * 0.5)
+    threads = {"settle": [], "quote": []}
+    settle, quote = scan_run._settle_reversal, requote_mod._default_quote_fn
+
+    def settle_spy(*args):
+        threads["settle"].append(threading.current_thread().name)
+        return settle(*args)
+
+    def quote_spy(tickers):
+        threads["quote"].append(threading.current_thread().name)
+        return quote(tickers)
+
+    monkeypatch.setattr(scan_run, "_settle_reversal", settle_spy)
+    monkeypatch.setattr(requote_mod, "_default_quote_fn", quote_spy)
+    progress = scan_run.ScanProgress()
+    engine._sync_run_scan("4w", require_confirmation=True, progress=progress,
+                          min_confluence=0, early_post_wake=lambda: None)
+    assert threads == {"settle": ["early-post"], "quote": ["early-post"]}
+    assert early["quotes"] == [["T0"]] and _tickers(progress.early_alerts) == ["T0"]
+    trades = {t["id"]: t for t in scan_run.trade_log.get_trades(status=None, limit=None)}
+    assert trades[old_id]["status"] != "open" and trades[old_id].get("close_reason") == "reversed"
+    assert [t["direction"] for t in trades.values() if t["status"] == "open"] == ["bullish"]
 
 
 def test_manual_recap_short_and_strategy_paths_never_name_the_early_path():
