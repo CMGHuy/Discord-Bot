@@ -131,16 +131,18 @@ def test_still_stale_label_names_et_berlin_and_age():
     assert _label() == "as of 11:35 ET (17:35 Berlin) · 7 min old"
 
 
-def test_label_follows_each_zone_across_the_dst_gap():
+@pytest.mark.parametrize(("quote_at", "issued_at", "label"), [
     # 5 Nov 2026: New York is back on EST (UTC-5), Berlin on CET (UTC+1).
-    assert _label(quote_at="2026-11-05T15:00:00+00:00", issued_at="2026-11-05T15:03:30+00:00") \
-        == "as of 10:00 ET (16:00 Berlin) · 3 min old"
-
-
-def test_label_inside_the_us_eu_dst_offset_gap():
+    pytest.param("2026-11-05T15:00:00+00:00", "2026-11-05T15:03:30+00:00",
+                 "as of 10:00 ET (16:00 Berlin) · 3 min old", id="follows_each_zone_across_the_dst_gap"),
     # 28 Oct 2026: Berlin is already on CET (UTC+1), New York still on EDT (UTC-4): 5 h apart.
-    assert _label(quote_at="2026-10-28T15:00:00+00:00", issued_at="2026-10-28T15:07:00+00:00") \
-        == "as of 11:00 ET (16:00 Berlin) · 7 min old"
+    pytest.param("2026-10-28T15:00:00+00:00", "2026-10-28T15:07:00+00:00",
+                 "as of 11:00 ET (16:00 Berlin) · 7 min old", id="inside_the_us_eu_dst_offset_gap"),
+])
+def test_label_in_the_dst_weeks(quote_at, issued_at, label):
+    """Merged (v268) from test_label_follows_each_zone_across_the_dst_gap and
+    test_label_inside_the_us_eu_dst_offset_gap."""
+    assert _label(quote_at=quote_at, issued_at=issued_at) == label
 
 
 @pytest.mark.parametrize("kwargs", [
