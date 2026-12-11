@@ -191,3 +191,134 @@ def _prune(data_dir: str, keep: int) -> tuple[list[str], int]:
 
 def prune_archives(data_dir: str, keep: int = KEEP_MONTHS) -> list[str]:
     return _prune(data_dir, keep)[0]
+
+
+# -- rotation --------------------------------------------------------------
+
+@dataclass
+class RotationReport:
+    """What one rotation did; the all-default value means nothing happened."""
+    archived_months: list[str] = field(default_factory=list)
+    rows_archived: int = 0
+    rows_kept: int = 0
+    pruned: list[str] = field(default_factory=list)
+    bytes: int = 0
+
+
+def _current_month(now: datetime) -> str:
+    aware = now if now.tzinfo else now.replace(tzinfo=timezone.utc)
+    return aware.astimezone(timezone.utc).strftime("%Y-%m")
+
+
+def _split(rows: list[dict], current: str) -> tuple[dict[str, list[dict]], list[dict]]:
+    """Rows of closed months by month, and the rows that stay live (the current
+    month, a future month from a skewed clock, or no datable `at`)."""
+    closed: dict[str, list[dict]] = {}
+    kept: list[dict] = []
+    for row in rows:
+        month = month_of(row)
+        if month is not None and month < current:
+            closed.setdefault(month, []).append(row)
+        else:
+            kept.append(row)
+    return closed, kept
+
+
+def _needs_rotation(live: str, current: str) -> bool:
+    closed, _kept = _split(_read_jsonl(live)[0], current)
+    return bool(closed)
+
+
+def _claim(data_dir: str, current: str, settle_s: float,
+           sleep: Callable[[float], None]) -> str | None:
+    """The file to split: a leftover from an interrupted run, else the live file
+    renamed once it holds a closed month's row; None when there is nothing."""
+    rotating = os.path.join(data_dir, ROTATING_NAME)
+    if os.path.exists(rotating):
+        return rotating
+    live = os.path.join(data_dir, LIVE_NAME)
+    if not _needs_rotation(live, current):
+        return None
+    os.replace(live, rotating)
+    sleep(settle_s)
+    return rotating
+
+
+def _merge_month(data_dir: str, month: str, rows: list[dict]) -> int:
+    """Merge rows into the month's archive; returns rows newly written (0 = untouched)."""
+    path = archive_path(data_dir, month)
+    existing = read_archive(path)
+    fresh = _new_rows(rows, {row_key(row) for row in existing})
+    if fresh:
+        _write_gzip_atomic(path, sorted(existing + fresh, key=_sort_key))
+    return len(fresh)
+
+
+def _append_live(live: str, rows: list[dict]) -> int:
+    """Append rows the live file does not already hold (a resumed run may have)."""
+    fresh = _new_rows(rows, {row_key(row) for row in _read_jsonl(live)[0]})
+    if fresh:
+        with open(live, "a", encoding="utf-8") as handle:
+            handle.writelines(json.dumps(row) + "\n" for row in fresh)
+    return len(fresh)
+
+
+def _finish(path: str) -> None:
+    """Delete the leftover: the last step, after every archive is in place."""
+    os.remove(path)
+
+
+def _split_into_place(data_dir: str, rotating: str, current: str,
+                      report: RotationReport) -> None:
+    rows, bad = _read_jsonl(rotating)
+    if bad:
+        log.info("telemetry rotation dropped %d malformed line(s)", bad)
+    closed, kept = _split(rows, current)
+    for month in sorted(closed):
+        written = _merge_month(data_dir, month, closed[month])
+        if written:
+            report.archived_months.append(month)
+        report.rows_archived += written
+    _append_live(os.path.join(data_dir, LIVE_NAME), kept)
+    report.rows_kept = len(kept)
+    report.bytes += os.path.getsize(rotating)
+    _finish(rotating)
+
+
+def rotate(data_dir: str, now: datetime, *, keep: int = KEEP_MONTHS, settle_s: float = 5.0,
+           sleep: Callable[[float], None] = time.sleep) -> RotationReport:
+    """Archive closed months out of the live file, then prune to `keep` archives."""
+    _check_keep(keep)
+    report = RotationReport()
+    current = _current_month(now)
+    rotating = _claim(data_dir, current, settle_s, sleep)
+    if rotating is not None:
+        _split_into_place(data_dir, rotating, current, report)
+    report.pruned, freed = _prune(data_dir, keep)
+    report.bytes += freed
+    return report
+
+
+def _plan_split(data_dir: str, current: str) -> tuple[list[str], list[str]]:
+    rotating = os.path.join(data_dir, ROTATING_NAME)
+    resuming = os.path.exists(rotating)
+    source = rotating if resuming else os.path.join(data_dir, LIVE_NAME)
+    closed, kept = _split(_read_jsonl(source)[0], current)
+    if not closed and not resuming:
+        return [], []
+    months = sorted(closed)
+    count = sum(len(rows) for rows in closed.values())
+    verb = "resume" if resuming else "rotate"
+    line = (f"{verb} {os.path.basename(source)}: {count} row(s) of "
+            f"{', '.join(months) or 'no closed month'} -> {ARCHIVE_DIRNAME}/, "
+            f"{len(kept)} row(s) stay live")
+    return [line], months
+
+
+def rotation_plan(data_dir: str, now: datetime, *, keep: int = KEEP_MONTHS) -> list[str]:
+    """Human lines describing what `rotate` would do; empty when nothing. Reads only."""
+    _check_keep(keep)
+    lines, months = _plan_split(data_dir, _current_month(now))
+    every = sorted({month for month, _path in _archives(data_dir)} | set(months))
+    lines += [f"prune {ARCHIVE_DIRNAME}/scan_telemetry-{month}.jsonl.gz" for month in every[:-keep]]
+    return lines

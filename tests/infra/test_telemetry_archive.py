@@ -130,3 +130,180 @@ def test_prune_reports_the_bytes_it_freed(tmp_path):
         _seed_archive(tmp_path, month)
     size = os.path.getsize(ta.archive_path(str(tmp_path), "2026-01"))
     assert ta._prune(str(tmp_path), 1) == ([ta.archive_path(str(tmp_path), "2026-01")], size)
+
+
+# -- V264-4b: the rotation ---------------------------------------------------
+
+NOW = datetime(2026, 12, 4, 21, 30, tzinfo=timezone.utc)
+
+
+def _write_live(data_dir, rows):
+    (data_dir / ta.LIVE_NAME).write_text(
+        "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+
+
+def _live(data_dir):
+    return ta._read_jsonl(str(data_dir / ta.LIVE_NAME))[0]
+
+
+def _no_sleep(_seconds):
+    pass
+
+
+def _crash(*_args):
+    raise RuntimeError("killed")
+
+
+def test_rotate_gzips_closed_months_and_keeps_the_current_month_live(tmp_path):
+    rows = [_row("2026-10-31T20:00:00+00:00"), _row("2026-11-02T15:00:00+00:00"),
+            {"type": "deploy", "component": "bot", "at": "2026-11-20T09:00:00Z"},
+            _row("2026-12-01T15:00:00+00:00"), {"duration_s": 7}]
+    _write_live(tmp_path, rows)
+    with open(tmp_path / ta.LIVE_NAME, "a", encoding="utf-8") as handle:
+        handle.write("{broken\n")
+
+    report = ta.rotate(str(tmp_path), NOW, sleep=_no_sleep)
+
+    assert report.archived_months == ["2026-10", "2026-11"]
+    assert report.rows_archived == 3 and report.rows_kept == 2
+    assert report.bytes > 0 and report.pruned == []
+    assert _archive(tmp_path, "2026-10") == [rows[0]]
+    assert _archive(tmp_path, "2026-11") == [rows[1], rows[2]]   # "Z" kept as written
+    assert _live(tmp_path) == [rows[3], rows[4]]
+    assert not (tmp_path / ta.ROTATING_NAME).exists()
+
+
+def test_rotate_settles_only_when_it_renames(tmp_path):
+    waits = []
+    _write_live(tmp_path, [_row("2026-12-01T15:00:00+00:00")])
+    assert ta.rotate(str(tmp_path), NOW, sleep=waits.append) == ta.RotationReport()
+    assert waits == []
+    _write_live(tmp_path, [_row("2026-11-30T15:00:00+00:00")])
+    ta.rotate(str(tmp_path), NOW, sleep=waits.append)
+    assert waits == [5.0]
+
+
+def test_an_append_between_rename_and_split_lands_in_the_live_file(tmp_path):
+    old = _row("2026-11-30T15:00:00+00:00")
+    late = _row("2026-12-04T21:30:01+00:00", late=True)
+    _write_live(tmp_path, [old])
+
+    def writer_appends(_seconds):
+        assert (tmp_path / ta.ROTATING_NAME).exists()
+        assert not (tmp_path / ta.LIVE_NAME).exists()
+        with open(tmp_path / ta.LIVE_NAME, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(late) + "\n")
+
+    ta.rotate(str(tmp_path), NOW, sleep=writer_appends)
+    assert _live(tmp_path) == [late]
+    assert _archive(tmp_path, "2026-11") == [old]
+
+
+def test_a_crash_after_the_archive_write_resumes_without_duplicates(tmp_path, monkeypatch):
+    rows = [_row("2026-11-30T15:00:00+00:00"), _row("2026-12-01T15:00:00+00:00")]
+    _write_live(tmp_path, rows)
+    monkeypatch.setattr(ta, "_append_live", _crash)
+    with pytest.raises(RuntimeError):
+        ta.rotate(str(tmp_path), NOW, sleep=_no_sleep)
+    assert (tmp_path / ta.ROTATING_NAME).exists()
+    assert _archive(tmp_path, "2026-11") == [rows[0]]
+
+    monkeypatch.undo()
+    report = ta.rotate(str(tmp_path), NOW, sleep=_no_sleep)
+    assert report.archived_months == [] and report.rows_archived == 0
+    assert _archive(tmp_path, "2026-11") == [rows[0]]
+    assert _live(tmp_path) == [rows[1]]
+    assert not (tmp_path / ta.ROTATING_NAME).exists()
+
+
+def test_a_crash_before_the_leftover_is_deleted_never_duplicates_live_rows(tmp_path, monkeypatch):
+    rows = [_row("2026-11-30T15:00:00+00:00"), _row("2026-12-01T15:00:00+00:00")]
+    _write_live(tmp_path, rows)
+    monkeypatch.setattr(ta, "_finish", _crash)
+    with pytest.raises(RuntimeError):
+        ta.rotate(str(tmp_path), NOW, sleep=_no_sleep)
+    assert _live(tmp_path) == [rows[1]]
+
+    monkeypatch.undo()
+    ta.rotate(str(tmp_path), NOW, sleep=_no_sleep)
+    assert _live(tmp_path) == [rows[1]]
+    assert _archive(tmp_path, "2026-11") == [rows[0]]
+    assert not (tmp_path / ta.ROTATING_NAME).exists()
+
+
+def test_rotation_merges_into_an_existing_archive_by_key(tmp_path):
+    marker = {"type": "deploy", "component": "bot", "at": "2026-11-20T09:00:00Z"}
+    _seed_archive(tmp_path, "2026-11", [marker])
+    same = {**marker, "at": "2026-11-20T09:00:00+00:00"}
+    new = _row("2026-11-21T15:00:00+00:00")
+    _write_live(tmp_path, [same, new])
+
+    report = ta.rotate(str(tmp_path), NOW, sleep=_no_sleep)
+    assert report.rows_archived == 1
+    assert _archive(tmp_path, "2026-11") == [marker, new]
+
+
+def test_running_twice_changes_nothing(tmp_path):
+    _write_live(tmp_path, [_row("2026-11-30T15:00:00+00:00"), _row("2026-12-01T15:00:00+00:00")])
+    ta.rotate(str(tmp_path), NOW, sleep=_no_sleep)
+    archive = ta.archive_path(str(tmp_path), "2026-11")
+
+    def state():
+        with open(archive, "rb") as handle:
+            packed = handle.read()
+        return os.stat(archive).st_mtime_ns, packed, (tmp_path / ta.LIVE_NAME).read_bytes()
+
+    before = state()
+    assert ta.rotate(str(tmp_path), NOW, sleep=_no_sleep) == ta.RotationReport()
+    assert state() == before
+
+
+def test_six_archives_are_kept(tmp_path):
+    for month in ["2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09"]:
+        _seed_archive(tmp_path, month)
+    _write_live(tmp_path, [_row("2026-11-30T15:00:00+00:00")])
+
+    report = ta.rotate(str(tmp_path), NOW, sleep=_no_sleep)
+
+    kept = sorted(path.name for path in (tmp_path / "telemetry").glob("*.jsonl.gz"))
+    assert kept == [f"scan_telemetry-{m}.jsonl.gz"
+                    for m in ["2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-11"]]
+    assert [os.path.basename(p) for p in report.pruned] == [
+        "scan_telemetry-2026-03.jsonl.gz", "scan_telemetry-2026-04.jsonl.gz"]
+
+
+def test_a_corrupt_archive_blocks_the_merge_and_keeps_the_leftover(tmp_path):
+    _seed_archive(tmp_path, "2026-11")
+    path = ta.archive_path(str(tmp_path), "2026-11")
+    with open(path, "rb") as handle:
+        data = handle.read()
+    with open(path, "wb") as handle:
+        handle.write(data[: len(data) // 2])
+    _write_live(tmp_path, [_row("2026-11-30T15:00:00+00:00")])
+    with pytest.raises((EOFError, OSError)):
+        ta.rotate(str(tmp_path), NOW, sleep=_no_sleep)
+    assert (tmp_path / ta.ROTATING_NAME).exists()
+
+
+def test_rotation_plan_describes_without_touching(tmp_path):
+    assert ta.rotation_plan(str(tmp_path), NOW) == []
+    _write_live(tmp_path, [_row("2026-12-01T15:00:00+00:00")])
+    assert ta.rotation_plan(str(tmp_path), NOW) == []
+
+    _write_live(tmp_path, [_row("2026-11-30T15:00:00+00:00"), _row("2026-12-01T15:00:00+00:00")])
+    before = (tmp_path / ta.LIVE_NAME).read_bytes()
+    assert ta.rotation_plan(str(tmp_path), NOW) == [
+        "rotate scan_telemetry.jsonl: 1 row(s) of 2026-11 -> telemetry/, 1 row(s) stay live"]
+    assert (tmp_path / ta.LIVE_NAME).read_bytes() == before
+    assert not (tmp_path / "telemetry").exists()
+
+
+def test_rotation_plan_names_a_leftover_and_the_archives_to_prune(tmp_path):
+    (tmp_path / ta.ROTATING_NAME).write_text(
+        json.dumps(_row("2026-10-01T15:00:00+00:00")) + "\n", encoding="utf-8")
+    for month in ["2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09"]:
+        _seed_archive(tmp_path, month)
+    lines = ta.rotation_plan(str(tmp_path), NOW)
+    assert lines[0].startswith("resume scan_telemetry.rotating.jsonl: 1 row(s) of 2026-10")
+    assert lines[1:] == ["prune telemetry/scan_telemetry-2026-04.jsonl.gz"]
+    assert (tmp_path / ta.ROTATING_NAME).exists()
