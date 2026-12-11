@@ -350,3 +350,85 @@ def test_a_naive_now_is_read_as_utc_on_both_sides_of_a_month_boundary(tmp_path):
     assert ta.rotation_plan(str(tmp_path), datetime(2026, 11, 30, 23, 30)) == []
     assert ta.rotation_plan(str(tmp_path), datetime(2026, 12, 1, 0, 30)) == [
         "rotate scan_telemetry.jsonl: 1 row(s) of 2026-11 -> telemetry/, 0 row(s) stay live"]
+
+
+# -- V264-5: reading across months --------------------------------------------
+
+def test_telemetry_rows_spans_archives_the_leftover_and_the_live_file(tmp_path):
+    _seed_archive(tmp_path, "2026-10", [_row("2026-10-15T15:00:00+00:00")])
+    _seed_archive(tmp_path, "2026-11", [{"type": "deploy", "at": "2026-11-20T09:00:00Z"}])
+    (tmp_path / ta.ROTATING_NAME).write_text(
+        json.dumps(_row("2026-11-30T15:00:00+00:00")) + "\n", encoding="utf-8")
+    _write_live(tmp_path, [_row("2026-12-02T15:00:00+00:00"), _row("2026-12-01T15:00:00+00:00")])
+
+    rows = ta.telemetry_rows(data_dir=str(tmp_path))
+
+    assert [row["at"] for row in rows] == [
+        "2026-10-15T15:00:00+00:00", "2026-11-20T09:00:00Z", "2026-11-30T15:00:00+00:00",
+        "2026-12-01T15:00:00+00:00", "2026-12-02T15:00:00+00:00"]
+
+
+def test_since_picks_archives_by_month_without_filtering_rows(tmp_path):
+    _seed_archive(tmp_path, "2026-10", [_row("2026-10-15T15:00:00+00:00")])
+    _seed_archive(tmp_path, "2026-11", [_row("2026-11-02T15:00:00+00:00")])
+    _write_live(tmp_path, [_row("2026-12-01T15:00:00+00:00")])
+
+    since = datetime(2026, 11, 25, tzinfo=timezone.utc)
+    ats = [row["at"] for row in ta.telemetry_rows(since, data_dir=str(tmp_path))]
+
+    assert ats == ["2026-11-02T15:00:00+00:00", "2026-12-01T15:00:00+00:00"]
+
+
+def test_a_row_in_two_places_is_returned_once(tmp_path):
+    _seed_archive(tmp_path, "2026-11", [{"type": "deploy", "at": "2026-11-20T09:00:00Z"}])
+    _write_live(tmp_path, [{"type": "deploy", "at": "2026-11-20T09:00:00+00:00"},
+                           {"duration_s": 7}])
+    rows = ta.telemetry_rows(data_dir=str(tmp_path))
+    assert rows == [{"duration_s": 7}, {"type": "deploy", "at": "2026-11-20T09:00:00Z"}]
+
+
+def test_an_unreadable_archive_is_skipped_with_a_warning(tmp_path, caplog):
+    _seed_archive(tmp_path, "2026-11")
+    path = ta.archive_path(str(tmp_path), "2026-11")
+    with open(path, "wb") as handle:
+        handle.write(b"not gzip at all")
+    _write_live(tmp_path, [_row("2026-12-01T15:00:00+00:00")])
+    with caplog.at_level("WARNING", logger=ta.__name__):
+        rows = ta.telemetry_rows(data_dir=str(tmp_path))
+    assert rows == [_row("2026-12-01T15:00:00+00:00")]
+    assert "scan_telemetry-2026-11" in caplog.text
+
+
+def test_an_archive_with_a_corrupt_body_is_skipped_with_a_warning(tmp_path, caplog):
+    import gzip
+    _seed_archive(tmp_path, "2026-11")
+    path = ta.archive_path(str(tmp_path), "2026-11")
+    text = (json.dumps(_row("2026-11-15T15:00:00+00:00")) + "\n") * 50
+    body = bytearray(gzip.compress(text.encode("utf-8")))
+    body[10] = 0xFF
+    with open(path, "wb") as handle:
+        handle.write(bytes(body))
+    _write_live(tmp_path, [_row("2026-12-01T15:00:00+00:00")])
+    with caplog.at_level("WARNING", logger=ta.__name__):
+        rows = ta.telemetry_rows(data_dir=str(tmp_path))
+    assert rows == [_row("2026-12-01T15:00:00+00:00")]
+    assert "scan_telemetry-2026-11" in caplog.text
+
+
+def test_telemetry_rows_defaults_to_the_configured_data_dir(tmp_path, monkeypatch):
+    from swingbot import config
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    _write_live(tmp_path, [_row("2026-12-01T15:00:00+00:00")])
+    assert ta.telemetry_rows() == [_row("2026-12-01T15:00:00+00:00")]
+    assert [name for name, _m, _s in ta.archive_signature()] == [ta.LIVE_NAME]
+
+
+def test_archive_signature_follows_every_file(tmp_path):
+    assert ta.archive_signature(str(tmp_path / "nowhere")) == ()
+    _write_live(tmp_path, [_row("2026-12-01T15:00:00+00:00")])
+    first = ta.archive_signature(str(tmp_path))
+    _seed_archive(tmp_path, "2026-11")
+    second = ta.archive_signature(str(tmp_path))
+    assert second != first
+    assert [name for name, _m, _s in second] == [
+        ta.LIVE_NAME, "telemetry/scan_telemetry-2026-11.jsonl.gz"]

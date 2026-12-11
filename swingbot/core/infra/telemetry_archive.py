@@ -27,6 +27,7 @@ import os
 import re
 import tempfile
 import time
+import zlib
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Callable, Iterable
@@ -337,3 +338,51 @@ def rotation_plan(data_dir: str, now: datetime, *, keep: int = KEEP_MONTHS) -> l
     every = sorted({month for month, _path in _archives(data_dir)} | set(months))
     lines += [f"prune {ARCHIVE_DIRNAME}/scan_telemetry-{month}.jsonl.gz" for month in every[:-keep]]
     return lines
+
+
+# -- reading across months -------------------------------------------------
+
+def _default_data_dir() -> str:
+    from swingbot import config  # lazy: the module stays stdlib-only at import
+    return config.DATA_DIR
+
+
+def _archive_rows(path: str) -> list[dict]:
+    try:
+        return read_archive(path)
+    except (OSError, EOFError, UnicodeDecodeError, zlib.error):
+        log.warning("skipping unreadable telemetry archive %s", path, exc_info=True)
+        return []
+
+
+def telemetry_rows(since: datetime | None = None, *, data_dir: str | None = None) -> list[dict]:
+    """Rows across the monthly archives, a rotation leftover and the live file.
+
+    `since` picks which archives to open (months >= its UTC month; None = all);
+    it does not filter rows, callers filter by `at`. Rows are de-duplicated by
+    `row_key` and sorted stably by the normalised `at` (rows without one first).
+    """
+    root = data_dir or _default_data_dir()
+    floor = "" if since is None else _current_month(since)
+    rows: list[dict] = []
+    for month, path in _archives(root):
+        if month >= floor:
+            rows.extend(_archive_rows(path))
+    for name in (ROTATING_NAME, LIVE_NAME):
+        rows.extend(_read_jsonl(os.path.join(root, name))[0])
+    return sorted(_new_rows(rows, set()), key=_sort_key)
+
+
+def archive_signature(data_dir: str | None = None) -> tuple:
+    """(name, mtime_ns, size) of the live file, a leftover and every archive that exist."""
+    root = data_dir or _default_data_dir()
+    named = [(name, os.path.join(root, name)) for name in (LIVE_NAME, ROTATING_NAME)]
+    named += [(f"{ARCHIVE_DIRNAME}/{os.path.basename(path)}", path) for _m, path in _archives(root)]
+    entries = []
+    for name, path in named:
+        try:
+            stat = os.stat(path)
+        except FileNotFoundError:
+            continue
+        entries.append((name, stat.st_mtime_ns, stat.st_size))
+    return tuple(entries)

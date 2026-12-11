@@ -24,3 +24,40 @@ def test_marker_has_versions_and_unrelated_rows_are_ignored(tmp_path, monkeypatc
 def test_write_failure_never_blocks_startup(monkeypatch):
     monkeypatch.setattr(marker, "_append", lambda _row: (_ for _ in ()).throw(OSError("read-only")))
     marker.record_boot("bot")
+
+
+def _seed_archive(data_dir, month, rows):
+    from swingbot.core.infra import telemetry_archive as ta
+    ta._write_gzip_atomic(ta.archive_path(str(data_dir), month), rows)
+
+
+def test_markers_of_an_archived_month_are_still_read(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    old = {"type": "deploy", "component": "bot", "bot": "2.10.0", "at": "2026-09-01T10:00:00Z"}
+    _seed_archive(tmp_path, "2026-09", [old, {"duration_s": 4, "at": "2026-09-01T11:00:00+00:00"}])
+    marker.record_boot("admin")
+    rows = marker.read_markers()
+    assert rows[0] == old
+    assert [row["component"] for row in rows] == ["bot", "admin"]
+
+
+def test_markers_are_parsed_once_until_a_file_changes(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    marker.record_boot("bot")
+    calls = []
+    real = marker.telemetry_rows
+    monkeypatch.setattr(marker, "telemetry_rows",
+                        lambda **kw: calls.append(1) or real(**kw))
+    for _ in range(20):
+        assert len(marker.read_markers()) == 1
+    assert len(calls) == 1
+    marker.record_boot("admin")
+    assert len(marker.read_markers()) == 2
+    assert len(calls) == 2
+
+
+def test_a_caller_cannot_mutate_the_cached_list(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    marker.record_boot("bot")
+    marker.read_markers().clear()
+    assert len(marker.read_markers()) == 1

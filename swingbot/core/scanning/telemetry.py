@@ -6,6 +6,7 @@ import os
 import pandas as pd
 
 from swingbot import config
+from swingbot.core.infra.telemetry_archive import LIVE_NAME, archive_signature, telemetry_rows
 from swingbot.core.marketdata.providers.base import (
     SOURCE_ALPACA, SOURCE_FALLBACK, SOURCE_OLD_PRINT)
 from swingbot.core.market.session import nyse_calendar
@@ -30,13 +31,44 @@ def log_scan_telemetry(stats: dict, path: str | None = None) -> None:
     notify.publish("scan")
 
 
+def _tail(path: str, n: int) -> list:
+    with open(path, encoding="utf-8") as f:
+        lines = f.readlines()[-n:]
+    return [_json.loads(l) for l in lines if l.strip()]
+
+
+def _has_older_months(path: str) -> bool:
+    """True when `path` is the live stream and a rotation left files beside it."""
+    if os.path.basename(path) != LIVE_NAME:
+        return False
+    return any(name != LIVE_NAME for name, _mtime, _size in archive_signature(os.path.dirname(path)))
+
+
+def _previous_month_start(now: dt.datetime) -> dt.datetime:
+    first = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    return (first - dt.timedelta(days=1)).replace(day=1)
+
+
 def recent_telemetry(n: int = 50, path: str | None = None) -> list:
+    """The last `n` telemetry rows, in file order.
+
+    An explicit `path` reads that file only. The default live file, when it
+    holds fewer than `n` rows and a monthly rotation has left archives beside
+    it (the first days of a month), is topped up through `telemetry_rows` from
+    the previous month's archive on, so slowdown detection keeps its history.
+    """
+    target = path or TELEMETRY_PATH
     try:
-        with open(path or TELEMETRY_PATH, encoding="utf-8") as f:
-            lines = f.readlines()[-n:]
-        return [_json.loads(l) for l in lines if l.strip()]
+        rows = _tail(target, n)
     except OSError:
-        return []
+        rows = []
+    if path is not None or len(rows) >= n or not _has_older_months(target):
+        return rows
+    try:
+        since = _previous_month_start(dt.datetime.now(dt.timezone.utc))
+        return telemetry_rows(since, data_dir=os.path.dirname(target))[-n:]
+    except OSError:
+        return rows
 
 
 def recent_scan_telemetry(n: int = 50, path: str | None = None) -> list:
