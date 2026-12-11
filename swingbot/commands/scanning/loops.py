@@ -124,7 +124,7 @@ async def _run_scan_posting_partial(channel, *, early_post: bool = False, **scan
     ALERT_EARLY_POST's call, read once by the scan. The admin-UI scan,
     !check / /scan and the recap leave it off and stay on the end-of-scan
     path. Early alerts never ride a halt, so the re-post below cannot post
-    one twice.
+    one twice; it sends at most the MAX_ALERTS_PER_SCAN slots they left.
     """
     if early_post:
         scan_kwargs["early_post_wake"] = alert_delivery.waker(bot, asyncio.get_running_loop())
@@ -132,8 +132,14 @@ async def _run_scan_posting_partial(channel, *, early_post: bool = False, **scan
         return await scan_engine.run_scan(**scan_kwargs)
     except write_failure.StoreWriteHalt as halt:
         if halt.alerts:
-            await _send_alerts(channel, halt.alerts, route_by_confidence=True)
+            credit = {"cap_used": _early_posted(scan_kwargs)} if early_post else {}
+            await _send_alerts(channel, halt.alerts, route_by_confidence=True, **credit)
         raise
+
+
+def _early_posted(scan_kwargs: dict) -> int:
+    """How many alerts this scan already posted early (v263)."""
+    return len(getattr(scan_kwargs.get("progress"), "early_alerts", None) or ())
 
 
 async def _post_cooldown_note(held: list) -> None:

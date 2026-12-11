@@ -129,3 +129,41 @@ def test_run_scan_forwards_the_wake_to_the_scan_thread(monkeypatch):
     asyncio.run(scan_run.run_scan(early_post_wake=wake))
     asyncio.run(scan_run.run_scan())
     assert got == [wake, None]
+
+
+# --- branch review 8: the store-halt re-post respects the early posts' cap slots ---
+
+def _halting(monkeypatch, early):
+    from swingbot.core.db import write_failure
+    sent = []
+
+    async def fake_run_scan(**kwargs):
+        kwargs["progress"].early_alerts.extend(early)
+        raise write_failure.StoreWriteHalt("plan P2", alerts=["alert-1"])
+
+    async def fake_send(channel, alerts, **kwargs):
+        sent.append((list(alerts), kwargs))
+
+    monkeypatch.setattr(scan_engine, "run_scan", fake_run_scan, raising=False)
+    monkeypatch.setattr(loops_mod, "_send_alerts", fake_send)
+    monkeypatch.setattr(loops_mod.alert_delivery, "waker", lambda bot, loop: "WAKE")
+    return sent, write_failure.StoreWriteHalt
+
+
+def test_an_early_scan_halt_reposts_within_the_remaining_cap(monkeypatch):
+    import pytest
+    sent, halt = _halting(monkeypatch, (EARLY, EARLY, EARLY))
+    with pytest.raises(halt):
+        asyncio.run(loops_mod._run_scan_posting_partial(
+            "chan", early_post=True, require_confirmation=True,
+            progress=scan_engine.ScanProgress()))
+    assert sent == [(["alert-1"], {"route_by_confidence": True, "cap_used": 3})]
+
+
+def test_an_end_of_scan_halt_reposts_as_today(monkeypatch):
+    import pytest
+    sent, halt = _halting(monkeypatch, ())
+    with pytest.raises(halt):
+        asyncio.run(loops_mod._run_scan_posting_partial(
+            "chan", require_confirmation=True, progress=scan_engine.ScanProgress()))
+    assert sent == [(["alert-1"], {"route_by_confidence": True})]
