@@ -1,5 +1,6 @@
 """scripts/ops/archive_legacy_data.py: dry run lists; apply archives, verifies, deletes."""
 import ast
+import gzip
 import importlib.util
 import tarfile
 from pathlib import Path
@@ -98,22 +99,93 @@ def test_a_truncated_archive_deletes_nothing_and_exits_non_zero(root, monkeypatc
     assert not archive.exists() and not archive.with_name(archive.name + ".tmp").exists()
 
 
+def _corrupt_after_write(monkeypatch, damage):
+    """Let the real writer run, then rewrite the temp archive through damage(bytes) -> bytes."""
+    real_write = arch._write_archive
+
+    def corrupting(root_dir, paths, target):
+        real_write(root_dir, paths, target)
+        target.write_bytes(damage(target.read_bytes()))
+    monkeypatch.setattr(arch, "_write_archive", corrupting)
+
+
+def _flip_content_byte(raw):
+    """Same names and sizes, valid gzip, one byte of data/trades.json changed."""
+    tar_bytes = bytearray(gzip.decompress(raw))
+    tar_bytes[tar_bytes.index(b"j" * 300)] ^= 0x01
+    return gzip.compress(bytes(tar_bytes))
+
+
+def _flip_crc_byte(raw):
+    """Damage the gzip CRC trailer, which only a read to the end of the stream checks."""
+    return raw[:-8] + bytes([raw[-8] ^ 0x01]) + raw[-7:]
+
+
+@pytest.mark.parametrize("damage", [_flip_content_byte, _flip_crc_byte])
+def test_a_same_size_corruption_deletes_nothing_and_exits_non_zero(root, monkeypatch, damage):
+    _corrupt_after_write(monkeypatch, damage)
+    before = _survivors(root)
+    assert arch.main(["--apply", "--root", str(root)]) == 1
+    assert _survivors(root) == before
+    assert list((root / arch.ARCHIVE_REL).parent.iterdir()) == []
+
+
+def test_a_failing_write_leaves_no_temp_file_and_deletes_nothing(root, monkeypatch, capsys):
+    def failing(root_dir, paths, target):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"half")
+        raise OSError("disk full")
+    monkeypatch.setattr(arch, "_write_archive", failing)
+    before = _survivors(root)
+    assert arch.main(["--apply", "--root", str(root)]) == 1
+    assert "disk full" in capsys.readouterr().err
+    assert _survivors(root) == before
+    assert list((root / arch.ARCHIVE_REL).parent.iterdir()) == []
+
+
+def test_the_archive_and_its_directories_are_synced_before_anything_is_deleted(root, monkeypatch):
+    events = []
+    real_replace, real_delete = arch.os.replace, arch._delete
+    monkeypatch.setattr(arch.os, "fsync", lambda fd: events.append("fsync file"))
+    monkeypatch.setattr(arch.os, "replace", lambda a, b: (events.append("replace"), real_replace(a, b)))
+    monkeypatch.setattr(arch, "_fsync_dir", lambda d: events.append(f"fsync dir {d.name}"))
+    monkeypatch.setattr(arch, "_delete", lambda paths: (events.append("delete"), real_delete(paths)))
+    assert arch.main(["--apply", "--root", str(root)]) == 0
+    assert events == ["fsync file", "replace", "fsync dir legacy", "fsync dir backups",
+                      f"fsync dir {root.name}", "delete"]
+
+
+@pytest.mark.parametrize("failing", ["_fsync_file", "_fsync_dir"])
+def test_a_failing_sync_deletes_nothing_and_exits_non_zero(root, monkeypatch, failing):
+    def fail(path):
+        raise OSError("sync failed")
+    monkeypatch.setattr(arch, failing, fail)
+    before = _survivors(root)
+    assert arch.main(["--apply", "--root", str(root)]) == 1
+    assert _survivors(root) == before
+    archive = root / arch.ARCHIVE_REL
+    assert not archive.with_name(archive.name + ".tmp").exists()
+
+
 def test_verify_reports_missing_and_mismatched_files(tmp_path):
-    src = tmp_path / "a.json"
+    (tmp_path / "data").mkdir()
+    src = tmp_path / "data" / "a.json"
     src.write_bytes(b"x" * 5)
     archive = tmp_path / "t.tar.gz"
     with tarfile.open(archive, "w:gz") as tar:
         tar.add(src, arcname="data/a.json")
-    assert arch.verify(archive, {"data/a.json": 5}) == []
-    problems = arch.verify(archive, {"data/a.json": 6, "data/b.json": 1})
+    assert arch.verify(archive, {"data/a.json": 5}, tmp_path) == []
+    problems = arch.verify(archive, {"data/a.json": 6, "data/b.json": 1}, tmp_path)
     assert any("size mismatch: data/a.json" in p for p in problems)
     assert any("missing from archive: data/b.json" in p for p in problems)
+    src.write_bytes(b"y" * 5)
+    assert arch.verify(archive, {"data/a.json": 5}, tmp_path) == ["content mismatch: data/a.json"]
 
 
 def test_verify_reports_an_archive_that_does_not_open(tmp_path):
     bad = tmp_path / "bad.tar.gz"
     bad.write_bytes(b"not a gzip stream")
-    assert arch.verify(bad, {"data/a.json": 1})[0].startswith("archive does not open")
+    assert arch.verify(bad, {"data/a.json": 1}, tmp_path)[0].startswith("archive does not open")
 
 
 def test_an_existing_archive_is_never_overwritten(root):
@@ -139,5 +211,5 @@ def test_the_script_is_stdlib_only():
     modules |= {node.module.split(".")[0] for node in ast.walk(tree)
                 if isinstance(node, ast.ImportFrom) and node.module}
     assert "swingbot" not in modules
-    assert modules <= {"__future__", "argparse", "os", "shutil", "sys", "tarfile", "zlib",
-                       "pathlib", "typing"}
+    assert modules <= {"__future__", "argparse", "hashlib", "os", "shutil", "sys", "tarfile",
+                       "zlib", "pathlib", "typing"}
