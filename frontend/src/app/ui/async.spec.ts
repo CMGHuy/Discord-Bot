@@ -458,8 +458,12 @@ describe('skeletonSize (v253 §3)', () => {
     expect(skeletonSize('tiles', {})).toEqual({ rows: 1, cols: 4, n: 4 });
   });
 
-  it('keeps a table at the size it is given', () => {
-    expect(skeletonSize('table', { rows: 3, cols: 7 })).toEqual({ rows: 3, cols: 7, n: 4 });
+  // Merged (v268) from "keeps a table at the size it is given" and "floors a fractional size".
+  it.each([
+    { case: 'keeps a table at the size it is given', input: { rows: 3, cols: 7 }, expected: { rows: 3, cols: 7, n: 4 } },
+    { case: 'floors a fractional size', input: { rows: 2.9, cols: 3.2 }, expected: { rows: 2, cols: 3, n: 4 } },
+  ])('sizes a table skeleton: $case', ({ input, expected }) => {
+    expect(skeletonSize('table', input)).toEqual(expected);
   });
 
   it('normalises each shape to what it draws', () => {
@@ -471,10 +475,6 @@ describe('skeletonSize (v253 §3)', () => {
   it('falls back on zero, negative, fractional-below-one and non-finite values', () => {
     expect(skeletonSize('table', { rows: 0, cols: -2, n: Number.NaN })).toEqual({ rows: 6, cols: 4, n: 4 });
     expect(skeletonSize('table', { rows: 0.5, cols: Number.POSITIVE_INFINITY })).toEqual({ rows: 6, cols: 4, n: 4 });
-  });
-
-  it('floors a fractional size', () => {
-    expect(skeletonSize('table', { rows: 2.9, cols: 3.2 })).toEqual({ rows: 2, cols: 3, n: 4 });
   });
 });
 

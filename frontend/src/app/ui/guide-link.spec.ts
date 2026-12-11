@@ -51,16 +51,14 @@ describe('GuideLinkComponent', () => {
     expect(link.textContent!.trim()).toBe('?');
   });
 
-  it('names the link for screen readers and on hover', () => {
-    const link = render().querySelector<HTMLAnchorElement>('.row a.guide-link')!;
-    expect(link.getAttribute('aria-label')).toBe('How the stop cap works');
-    expect(link.getAttribute('title')).toBe('How the stop cap works');
-  });
-
-  it('defaults the label and drops the fragment for a chapter-only target', () => {
-    const link = render().querySelector<HTMLAnchorElement>('.plain a.guide-link')!;
-    expect(link.getAttribute('href')).toBe('/insights/guide/glossary');
-    expect(link.getAttribute('aria-label')).toBe('Open the guide');
+  // Merged (v268) from "names the link for screen readers and on hover" and "defaults the label
+  // and drops the fragment for a chapter-only target". Each row's checks are [attribute, expected].
+  it.each([
+    { case: 'names the link for screen readers and on hover', selector: '.row a.guide-link', checks: [['aria-label', 'How the stop cap works'], ['title', 'How the stop cap works']] },
+    { case: 'defaults the label and drops the fragment for a chapter-only target', selector: '.plain a.guide-link', checks: [['href', '/insights/guide/glossary'], ['aria-label', 'Open the guide']] },
+  ] as { case: string; selector: string; checks: [string, string][] }[])('the link $case', ({ selector, checks }) => {
+    const link = render().querySelector<HTMLAnchorElement>(selector)!;
+    for (const [attribute, expected] of checks) expect(link.getAttribute(attribute)).toBe(expected);
   });
 
   it('takes its touch target from .sb-hit', () => {
@@ -77,11 +75,12 @@ describe('GuideLinkComponent styles (source)', () => {
     expect(styles).not.toMatch(/padding|min-height|min-width/);
   });
 
-  it('sizes the glyph from the text, not from fixed px (the 1px hairline is exempt)', () => {
-    expect(styles).not.toMatch(/\b(?!1px\b)\d+px\b/);
-  });
-
-  it('uses theme tokens only for colour', () => {
-    expect(styles).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/);
+  // Merged (v268) from "sizes the glyph from the text, not from fixed px (the 1px hairline is
+  // exempt)" and "uses theme tokens only for colour".
+  it.each([
+    { case: 'sizes the glyph from the text, not from fixed px (the 1px hairline is exempt)', forbidden: /\b(?!1px\b)\d+px\b/ },
+    { case: 'uses theme tokens only for colour', forbidden: /#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/ },
+  ])('the styles: $case', ({ forbidden }) => {
+    expect(styles).not.toMatch(forbidden);
   });
 });

@@ -68,20 +68,17 @@ describe("sorted(): the walkers' minimum file count (v252 §1.5)", () => {
 });
 
 describe('stripComments()', () => {
-  it('drops a block comment and keeps the code around it', () => {
-    expect(stripComments('a { color: red; /* #fff */ }')).toBe('a { color: red;  }');
-  });
-
-  it('drops a block comment that spans lines', () => {
-    expect(stripComments('a {\n/* one\n   #fff two */\n}')).toBe('a {\n\n}');
-  });
-
-  it('drops an HTML comment', () => {
-    expect(stripComments('<p><!-- #fff --></p>')).toBe('<p></p>');
-  });
-
-  it('drops a // line comment and keeps the line break', () => {
-    expect(stripComments('const a = 1; // #fff\nconst b = 2;')).toBe('const a = 1; \nconst b = 2;');
+  // Merged (v268) from "drops a block comment and keeps the code around it",
+  // "drops a block comment that spans lines", "drops an HTML comment",
+  // and "drops a // line comment and keeps the line break". The
+  // resolve-token.spec.ts case imports another stripComments, so it stays there.
+  it.each([
+    { case: 'a block comment and keeps the code around it', source: 'a { color: red; /* #fff */ }', expected: 'a { color: red;  }' },
+    { case: 'a block comment that spans lines', source: 'a {\n/* one\n   #fff two */\n}', expected: 'a {\n\n}' },
+    { case: 'an HTML comment', source: '<p><!-- #fff --></p>', expected: '<p></p>' },
+    { case: 'a // line comment and keeps the line break', source: 'const a = 1; // #fff\nconst b = 2;', expected: 'const a = 1; \nconst b = 2;' },
+  ])('drops $case', ({ source, expected }) => {
+    expect(stripComments(source)).toBe(expected);
   });
 
   it('keeps a URL, whose // follows a colon', () => {

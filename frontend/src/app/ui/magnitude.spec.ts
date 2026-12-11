@@ -17,16 +17,17 @@ describe('Magnitude', () => {
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
   });
 
-  it('scales the bar against max', () => {
-    expect(render(2, 4).querySelector('.bar')!.getAttribute('style')).toContain('50%');
+  // Merged (v268) from "scales the bar against max" and "clamps beyond max rather than
+  // overflowing the cell".
+  it.each([
+    { case: 'scales the bar against max', value: 2, width: '50%' },
+    { case: 'clamps beyond max rather than overflowing the cell', value: 99, width: '100%' },
+  ])('$case', ({ value, width }) => {
+    expect(render(value, 4).querySelector('.bar')!.getAttribute('style')).toContain(width);
   });
 
   it('grows leftward for a negative so the zero line reads as a centre', () => {
     expect(render(-2, 4).querySelector('.bar')!.classList.contains('neg')).toBe(true);
-  });
-
-  it('clamps beyond max rather than overflowing the cell', () => {
-    expect(render(99, 4).querySelector('.bar')!.getAttribute('style')).toContain('100%');
   });
 
   it('renders nothing for an absent value', () => {

@@ -70,16 +70,12 @@ describe('readTheme (v225, v240: Navy is the default)', () => {
     expect(readTheme(new MapStorage())).toBe('navy');
   });
 
-  it('restores a stored graphite (Black) choice', () => {
+  // Merged (v268) from "restores a stored graphite (Black) choice" and "restores a stored navy
+  // choice".
+  it.each(['graphite', 'navy'] as const)('restores a stored %s choice', (stored) => {
     const storage = new MapStorage();
-    storage.set(THEME_PREF_KEY, 'graphite');
-    expect(readTheme(storage)).toBe('graphite');
-  });
-
-  it('restores a stored navy choice', () => {
-    const storage = new MapStorage();
-    storage.set(THEME_PREF_KEY, 'navy');
-    expect(readTheme(storage)).toBe('navy');
+    storage.set(THEME_PREF_KEY, stored);
+    expect(readTheme(storage)).toBe(stored);
   });
 
   it.each(['GRAPHITE', 'graphite ', ' graphite', '', 'black', 'dark', '{"theme":"graphite"}'])('reads %j as navy', (value) => {

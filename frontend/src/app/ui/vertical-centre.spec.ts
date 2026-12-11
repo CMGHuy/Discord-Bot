@@ -27,8 +27,13 @@ describe('vertical centring', () => {
     expect(rule(source, ':host')).toMatch(/height:\s*3px/); // the margin cancels exactly this height
   });
 
-  it('a sparkline is a block box, so no baseline strut lifts it off the middle', () => {
-    expect(rule(componentCss('app/ui/sparkline.ts'), ':host')).toMatch(/display:\s*block/);
+  // Merged (v268) from "a sparkline is a block box, so no baseline strut lifts it off the
+  // middle" and "data-table cells centre their content".
+  it.each([
+    { case: 'a sparkline is a block box, so no baseline strut lifts it off the middle', file: 'app/ui/sparkline.ts', selector: ':host', declaration: /display:\s*block/ },
+    { case: 'data-table cells centre their content', file: 'app/ui/data-table/data-table.ts', selector: 'th, td', declaration: /vertical-align:\s*middle/ },
+  ])('$case', ({ file, selector, declaration }) => {
+    expect(rule(componentCss(file), selector)).toMatch(declaration);
   });
 
   it('an icon set inline in text centres on that text', () => {
@@ -45,7 +50,4 @@ describe('vertical centring', () => {
     expect(bar).toMatch(/margin:\s*0 0 0 /); // resets the in-cell -3px, which would skew an inline bar
   });
 
-  it('data-table cells centre their content', () => {
-    expect(rule(componentCss('app/ui/data-table/data-table.ts'), 'th, td')).toMatch(/vertical-align:\s*middle/);
-  });
 });

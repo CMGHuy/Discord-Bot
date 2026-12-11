@@ -55,18 +55,20 @@ describe('findTitleSites', () => {
     ]);
   });
 
-  it('skips title inputs of heading components, one line or several', () => {
-    const src = `<sb-panel-header title="Equity" [n]="3" />
+  // Merged (v268) from "skips title inputs of heading components, one line or several" and
+  // "ignores names that only end in "title"".
+  it.each([
+    {
+      case: 'skips title inputs of heading components, one line or several',
+      src: `<sb-panel-header title="Equity" [n]="3" />
       <sb-confirm-dialog
         [open]="x"
         title="Delete this?"
       />
-      <sb-empty-state [title]="error()!" />`;
-    expect(findTitleSites('f.ts', src)).toEqual([]);
-  });
-
-  it('ignores names that only end in "title"', () => {
-    const src = `<x subtitle="a" data-title="b" [pageTitle]="c"></x>`;
+      <sb-empty-state [title]="error()!" />`,
+    },
+    { case: 'ignores names that only end in "title"', src: `<x subtitle="a" data-title="b" [pageTitle]="c"></x>` },
+  ])('finds no site: $case', ({ src }) => {
     expect(findTitleSites('f.ts', src)).toEqual([]);
   });
 
