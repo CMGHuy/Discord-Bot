@@ -26,18 +26,15 @@ describe('ConfidenceCell', () => {
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
   });
 
-  it('reads level and score together', () => {
-    expect(text(render(4, 78))).toBe('Lv4 · 78');
-  });
-
-  it('drops the separator entirely when there is no score', () => {
-    // Not 'Lv4 · —': a dangling separator reads as a rendering fault rather
-    // than as an absent value.
-    expect(text(render(4, null))).toBe('Lv4');
-  });
-
-  it('is an em dash when there is no level', () => {
-    expect(text(render(null, 78))).toBe('—');
+  // Merged (v268) from "reads level and score together", "drops the separator entirely when
+  // there is no score" and "is an em dash when there is no level". Not 'Lv4 · —' without a
+  // score: a dangling separator reads as a rendering fault rather than as an absent value.
+  it.each([
+    { case: 'level and score together', level: 4, score: 78, expected: 'Lv4 · 78' },
+    { case: 'the level alone, dropping the separator entirely, when there is no score', level: 4, score: null, expected: 'Lv4' },
+    { case: 'an em dash when there is no level', level: null, score: 78, expected: '—' },
+  ])('reads $case', ({ level, score, expected }) => {
+    expect(text(render(level, score))).toBe(expected);
   });
 
   it('bands the badge by level', () => {

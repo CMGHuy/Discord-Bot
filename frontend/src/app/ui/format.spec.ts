@@ -106,16 +106,15 @@ describe('amount (v85: the hero balance figure needs grouped thousands)', () => 
 });
 
 describe('money', () => {
-  it('groups thousands and signs a gain', () => {
-    expect(money(12345.6, '€')).toBe('+12,345.60 €');
-  });
-
-  it('signs a loss with one true minus, not a hyphen and not a doubled sign (v195 correction 5)', () => {
-    expect(money(-1234.5, '€')).toBe('−1,234.50 €');
-  });
-
-  it('renders absence as the em dash, not as zero', () => {
-    expect(money(null, '€')).toBe('—');
+  // Merged (v268) from "groups thousands and signs a gain", "signs a loss with one true minus,
+  // not a hyphen and not a doubled sign (v195 correction 5)" and "renders absence as the em
+  // dash, not as zero".
+  it.each([
+    { case: 'a gain with grouped thousands and a plus sign', value: 12345.6, expected: '+12,345.60 €' },
+    { case: 'a loss with one true minus, not a hyphen and not a doubled sign (v195 correction 5)', value: -1234.5, expected: '−1,234.50 €' },
+    { case: 'absence as the em dash, not as zero', value: null, expected: '—' },
+  ])('renders $case', ({ value, expected }) => {
+    expect(money(value, '€')).toBe(expected);
   });
 });
 

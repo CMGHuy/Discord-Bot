@@ -388,16 +388,15 @@ describe('clampPopover (v194 A1)', () => {
   /** A 14px trigger whose top-left corner is at (left, top). */
   const trig = (left: number, top: number) => ({ top, bottom: top + 14, left, right: left + 14, width: 14 });
 
-  it('sits 4px under the trigger, centred, when there is room', () => {
-    expect(clampPopover(trig(200, 100), POP, DESKTOP, 'center')).toEqual({ top: 118, left: 107, above: false });
-  });
-
-  it("align 'left' ends the popover at the trigger's right edge", () => {
-    expect(clampPopover(trig(400, 100), POP, DESKTOP, 'left')).toEqual({ top: 118, left: 214, above: false });
-  });
-
-  it('flips above the trigger when there is no room below', () => {
-    expect(clampPopover(trig(200, 860), POP, DESKTOP, 'center')).toEqual({ top: 806, left: 107, above: true });
+  // Merged (v268) from "sits 4px under the trigger, centred, when there is room", "align 'left'
+  // ends the popover at the trigger's right edge" and "flips above the trigger when there is
+  // no room below".
+  it.each([
+    { case: 'sits 4px under the trigger, centred, when there is room', left: 200, top: 100, align: 'center' as const, expected: { top: 118, left: 107, above: false } },
+    { case: "align 'left' ends the popover at the trigger's right edge", left: 400, top: 100, align: 'left' as const, expected: { top: 118, left: 214, above: false } },
+    { case: 'flips above the trigger when there is no room below', left: 200, top: 860, align: 'center' as const, expected: { top: 806, left: 107, above: true } },
+  ])('places the popover: $case', ({ left, top, align, expected }) => {
+    expect(clampPopover(trig(left, top), POP, DESKTOP, align)).toEqual(expected);
   });
 
   it('shifts left instead of running off the right edge, keeping 8px', () => {

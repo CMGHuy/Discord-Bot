@@ -854,5 +854,11 @@
 "frontend/src/app/ui/async-coverage.spec.ts::the two empty reasons are both actually used > uses no-data-yet somewhere" = "param: same shape, different behaviour (two unrelated registers across two files)"
 "frontend/src/app/ui/register.spec.ts::both registers are actually used > uses instrument somewhere" = "param: same shape, different behaviour (two unrelated registers across two files)"
 "frontend/src/app/ui/register.spec.ts::both registers are actually used > uses presentation somewhere" = "param: same shape, different behaviour (two unrelated registers across two files)"
+"frontend/src/app/ui/chart-tooltip.spec.ts::ChartTooltip > renders nothing when there is no hover state" = "param: same shape, different behaviour (two components' renders, one test each in two files)"
+"frontend/src/app/ui/empty-state.spec.ts::EmptyStateComponent (v80 D4) > omits hint when absent" = "param: same shape, different behaviour (two components' renders, one test each in two files)"
+"frontend/src/app/ui/empty-state.spec.ts::EmptyStateComponent (v80 D4) > shows no reason until specified" = "param: same shape, different behaviour (two components' renders, one test each in two files)"
+"frontend/src/app/ui/motion-css.spec.ts::row motion (v256 §1) > fades a leaving compact card even while its attention halo runs" = "param: same shape, different behaviour (a leaving halo card vs the tab indicator rules)"
+"frontend/src/app/ui/motion-css.spec.ts::tab indicator and tab slide (v256 §1) > positions one 1px indicator that scales from its left edge" = "param: same shape, different behaviour (a leaving halo card vs the tab indicator rules)"
+"frontend/src/app/ui/motion-css.spec.ts::tab indicator and tab slide (v256 §1) > slides the indicator only once it is ready, on transform alone" = "param: same shape, different behaviour (a leaving halo card vs the tab indicator rules)"
 
 [renamed]

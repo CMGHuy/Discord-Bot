@@ -164,18 +164,23 @@ describe('PlanCell', () => {
 
   /* -- the trailing-stop tooltip ---------------------------------------- */
 
-  it('says "Trailing stop" once TP1 has banked, not plain "Stop"', () => {
-    // A PARTIAL short's stop legitimately sits BELOW entry (it protects the
-    // profit TP1 already locked in, not the original risk) -- which reads
-    // as backwards unless the tooltip says why.
+  // Merged (v268) from 'says "Trailing stop" once TP1 has banked, not plain "Stop"' (a PARTIAL
+  // short's stop legitimately sits BELOW entry -- it protects the profit TP1 already locked
+  // in, not the original risk -- which reads as backwards unless the tooltip says why),
+  // "omits the whole banked clause when nothing has banked yet" and 'says "Locked-in floor"
+  // for a derived floor stop'.
+  it.each([
+    { case: 'says "Trailing stop" once TP1 has banked, not plain "Stop"', entry: 71.64, target: null, stop: 69.85, stopKind: 'trailing', title: 'Entry 71.64 · Target — · Trailing stop 69.85' },
+    { case: 'omits the whole banked clause when nothing has banked yet', entry: 178, target: 195, stop: 170, stopKind: 'trailing', title: 'Entry 178.00 · Target 195.00 · Trailing stop 170.00' },
+    { case: 'says "Locked-in floor" for a derived floor stop', entry: 121.0, target: 140.0, stop: 113.33, stopKind: 'derived_floor', title: 'Entry 121.00 · Target 140.00 · Locked-in floor 113.33' },
+  ])('titles the stop by its kind: $case', ({ entry, target, stop, stopKind, title }) => {
     const f = TestBed.createComponent(PlanCell);
-    f.componentRef.setInput('entry', 71.64);
-    f.componentRef.setInput('target', null);
-    f.componentRef.setInput('stop', 69.85);
-    f.componentRef.setInput('stopKind', 'trailing');
+    f.componentRef.setInput('entry', entry);
+    f.componentRef.setInput('target', target);
+    f.componentRef.setInput('stop', stop);
+    f.componentRef.setInput('stopKind', stopKind);
     f.detectChanges();
-    expect(f.nativeElement.querySelector('[title]').getAttribute('title'))
-      .toBe('Entry 71.64 · Target — · Trailing stop 69.85');
+    expect(f.nativeElement.querySelector('[title]').getAttribute('title')).toBe(title);
   });
 
   it('shows the banked TP1 fill in the target slot of a trailing runner', () => {
@@ -240,27 +245,6 @@ describe('PlanCell', () => {
     expect(renderPartial({ bankedAmount: null }).querySelector('[title]')!.getAttribute('title'))
       .toBe('Entry 51.00 · Target 150.00 · Trailing stop 118.67 · '
         + 'TP1 +0.85R on 50%, +4.10% @ 102.00');
-  });
-
-  it('omits the whole banked clause when nothing has banked yet', () => {
-    const f = TestBed.createComponent(PlanCell);
-    f.componentRef.setInput('entry', 178);
-    f.componentRef.setInput('target', 195);
-    f.componentRef.setInput('stop', 170);
-    f.componentRef.setInput('stopKind', 'trailing');
-    f.detectChanges();
-    expect(f.nativeElement.querySelector('[title]').getAttribute('title'))
-      .toBe('Entry 178.00 · Target 195.00 · Trailing stop 170.00');
-  });
-  it('says "Locked-in floor" for a derived floor stop', () => {
-    const f = TestBed.createComponent(PlanCell);
-    f.componentRef.setInput('entry', 121.0);
-    f.componentRef.setInput('target', 140.0);
-    f.componentRef.setInput('stop', 113.33);
-    f.componentRef.setInput('stopKind', 'derived_floor');
-    f.detectChanges();
-    expect(f.nativeElement.querySelector('[title]').getAttribute('title'))
-      .toBe('Entry 121.00 · Target 140.00 · Locked-in floor 113.33');
   });
 
   it('reports the trail rather than an absent target when TP1 is banked', () => {
@@ -372,18 +356,15 @@ describe('PlanCell runner (two lines)', () => {
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
   });
 
-  it('reads the original plan on line 1 for the RKLB short', () => {
-    expect(text(renderWith(RKLB_RUNNER).querySelector('.line.l1')))
-      .toBe('60.67 → 58.33 / 61.85 (3.9% - 1.9%)');
-  });
-
-  it('reads best price -> trailing stop with signed per-share gains on line 2', () => {
-    expect(text(renderWith(RKLB_RUNNER).querySelector('.line.l2')))
-      .toBe('Trail 49.94 → 52.44 (+17.7% / +13.6%)');
-  });
-
-  it('leads line 2 with the muted Trail label', () => {
-    expect(text(renderWith(RKLB_RUNNER).querySelector('.l2 .trail'))).toBe('Trail');
+  // Merged (v268) from "reads the original plan on line 1 for the RKLB short", "reads best
+  // price -> trailing stop with signed per-share gains on line 2" and "leads line 2 with the
+  // muted Trail label".
+  it.each([
+    { case: 'the original plan on line 1 for the RKLB short', selector: '.line.l1', expected: '60.67 → 58.33 / 61.85 (3.9% - 1.9%)' },
+    { case: 'best price -> trailing stop with signed per-share gains on line 2', selector: '.line.l2', expected: 'Trail 49.94 → 52.44 (+17.7% / +13.6%)' },
+    { case: 'line 2 led by the muted Trail label', selector: '.l2 .trail', expected: 'Trail' },
+  ])('runner reads $case', ({ selector, expected }) => {
+    expect(text(renderWith(RKLB_RUNNER).querySelector(selector))).toBe(expected);
   });
 
   it('explains both runner lines in one hint, with no native titles', () => {
