@@ -214,6 +214,38 @@ Every Alpaca and yfinance request in `swingbot/` (bot, spawned `_run_bounded` wo
   `scripts/reports/regime_shadow_report.py` prints N/WR/ExpR per stamped
   `regime_action` on closed main-ledger trades, `too few` under 30. Both are
   monitoring and description: neither is a screen or licenses B7–B9.
+- **Early alerts and the stream monitor (v263).** Two switches, both `off`
+  by default and both hot-reloadable. With `ALERT_EARLY_POST=on`, only the
+  scheduled scan (`_session_scan_tick` → `_run_scan_posting_partial(early_post=True)`
+  → `run_scan(early_post_wake=...)`) posts each alert as soon as its ticker
+  is analysed. Manual `/scan`, recap, the admin-UI scan, the strategy pass and
+  `short_run` keep the end-of-scan path. The switch is read once per scan,
+  right after `_reload_config_before_scan()`. Pool threads only analyse and
+  enqueue. One consumer thread (`early_post.EarlyPoster`, thread
+  `early-post`) runs `_early_process` per ticker: `_merge_ticker`, then the
+  shared per-item body `_build_alert` in the order requote → reversal
+  settlement → heat against `cap × (1 − HEAT_EARLY_RESERVE_PCT/100)` →
+  cluster → kill label → persist plan → outbox stub → `log_trade` → chart
+  and embed → outbox fill → wake. After `map_tickers` returns, `_end_pass`
+  runs today's best-first pass over held and undecided items at the full
+  cap. Alerts reach Discord through the durable `notify_queue` (kind
+  `alert`, `alert_outbox.stub_alert`/`fill_alert`), drained by
+  `deliver_lifecycle_tick` through `alert_delivery.send_alert_event` →
+  `alerts._deliver_alert`, the same per-alert body `_send_alerts` uses. The
+  consumer's `EarlySink.fill` calls `alert_delivery.waker`, which drains at
+  once; the 30 s `config_watcher` call is the restart and retry path. With
+  `STREAM_MONITOR=on` in the bot container only (`config.PROCESS_ROLE ==
+  "bot"`), `stream_watch.StreamWatcher` holds one Alpaca IEX trades socket on
+  its own thread and loop, 04:00–20:00 ET, over at most 30 symbols from
+  `stream_levels.current_levels()`. A qualifying print that touches a level
+  is a wake-up for `stream_monitor.stream_wake`. It runs `woken_pass` under
+  `loops._MONITOR_LOCK`, the lock the 60 s `trade_monitor` tick also takes:
+  the whole `run_manager_tick()` for plans, `_check_open_ticker` with a
+  `monitor_quotes` price for non-plan trades. The 60 s poll stays as the
+  backstop. Under `MARKETDATA_ASYNC=on`, `monitor_quotes` asks the v262
+  `md_loop` (`plan_manager._monitor_quotes_async`) instead of a spawned
+  process; spot metals keep the spawned worker. Traps:
+  `known-traps.md` § Early alert path and the stream monitor (v263).
 - Tests build OHLCV frames with `tests/conftest.py:make_ohlcv` /
   `make_trend_df` (columns `Open,High,Low,Close,Volume`, business-day
   DatetimeIndex) and `tests/helpers.py`. Read conftest before writing new

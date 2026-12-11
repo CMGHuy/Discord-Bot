@@ -900,6 +900,36 @@ Rollback during the soak and the first `on` weeks:
 (V262-26 and V262-26b, at least 10 clean weekday sessions on `on`), only the previous image
 rolls back ([Rolling back](#rolling-back)).
 
+### v263 early alerts and stream monitor rollout
+
+| Flag | Production value | Set |
+|---|---|---|
+| `ALERT_EARLY_POST` | `off` | with the v263 release (V263-21) |
+| `HEAT_EARLY_RESERVE_PCT` | `25` | default, never set in `.env` |
+| `STREAM_MONITOR` | `off` | with the v263 release (V263-21) |
+
+One switch per weekday session, in order: `ALERT_EARLY_POST` (V263-22),
+then `STREAM_MONITOR` (V263-23). Set and unset each through `mirror-prod`:
+`bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && python3 scripts/ops/env_set.py ALERT_EARLY_POST on && docker compose kill -s HUP bot"`.
+Then update the row above and commit. Both switches are hot-reloadable. A scan
+already running keeps the value it read at its start.
+
+Session read-back (read-only):
+- Latency: `bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot python scripts/ops/events_report.py --date <YYYY-MM-DD> --json"`
+  gives `latency.signal_to_post_s` and `latency.touch_to_detect_s`.
+- Early posting against the shadow end-of-scan set (`logs/early_post_shadow.jsonl`):
+  `bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot python scripts/reports/early_post_report.py --since <YYYY-MM-DD>"`.
+  The shadow file and this report are removed one release after the
+  `ALERT_EARLY_POST` verdict (V263-24).
+
+Rollback: `python3 scripts/ops/env_set.py <FLAG> off` plus
+`docker compose kill -s HUP bot`. An `off` early-post scan is byte-identical
+to the pre-v263 scan. An image rollback goes no further back than the v263
+release: older images block the queue's `alert` rows as `malformed_payload`
+(LIFECYCLE_NOTIFICATIONS.md § Rollback). Never set `STREAM_MONITOR=on` on a
+dev instance in the hope that it connects. `PROCESS_ROLE` keeps it off there,
+and Alpaca allows one stream socket per account.
+
 ## Not scheduled yet: the option-chain archive
 
 `scripts/data/record_option_snapshots.py` is built and tested but **nothing runs
