@@ -14,25 +14,20 @@ import {
 } from './dashboard.helpers';
 
 describe('deriveClosedVisible', () => {
-  // Merged (v268) from "drops the live price but keeps the shared Held column"
-  // and "drops "status" -- every row here is closed, so it would repeat the
-  // heading". 'num' stays in the second: since 2026-09-14 it is a real
-  // shortId+link column (dashboard.ts's numCell), not the em-dash it used to be,
-  // so a closed row's plan id is exactly as useful as an open one's.
+  // Merged (v268) from "drops the live price but keeps the shared Held column",
+  // "drops "status" -- every row here is closed, so it would repeat the
+  // heading", "does not add a synthetic column when "opened_at" is hidden" and
+  // "drops "direction" -- it folds into the Confidence cell instead". 'num' stays
+  // in the status case: since 2026-09-14 it is a real shortId+link column
+  // (dashboard.ts's numCell), not the em-dash it used to be, so a closed row's
+  // plan id is exactly as useful as an open one's.
   it.each([
-    { case: 'the live price but keeps the shared Held column',
+    { case: 'drops the live price but keeps the shared Held column',
       base: ['ticker', 'now', 'plan', 'opened_at', 'closed_at'],
       expected: ['ticker', 'plan', 'opened_at', 'closed_at'] },
-    { case: '"status" -- every row here is closed, so it would repeat the heading',
+    { case: 'drops "status" -- every row here is closed, so it would repeat the heading',
       base: ['num', 'status', 'ticker', 'pnl_pct', 'opened_at'],
       expected: ['num', 'ticker', 'pnl_pct', 'opened_at'] },
-  ])('drops $case', ({ base, expected }) => {
-    expect(deriveClosedVisible(base)).toEqual(expected);
-  });
-
-  // Merged (v268) from "does not add a synthetic column when "opened_at" is
-  // hidden" and "drops "direction" -- it folds into the Confidence cell instead".
-  it.each([
     { case: 'does not add a synthetic column when "opened_at" is hidden',
       base: ['ticker', 'plan', 'now'], expected: ['ticker', 'plan'] },
     { case: 'drops "direction" -- it folds into the Confidence cell instead',

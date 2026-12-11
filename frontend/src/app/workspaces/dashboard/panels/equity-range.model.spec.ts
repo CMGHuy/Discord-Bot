@@ -105,16 +105,16 @@ describe('bucket instants', () => {
 });
 
 describe('windowBounds', () => {
-  it('runs from the first bucket start to the last bucket end', () => {
-    const days = [candle({ t: '2026-10-14' }), candle({ t: '2026-10-15' })];
-    expect(windowBounds(days, '1D'))
-      .toEqual({ from: '2026-10-13T22:00:00.000Z', to: '2026-10-15T22:00:00.000Z' });
-  });
-
-  it('sits on bucket edges for intraday candles', () => {
-    const hours = [candle({ t: '2026-10-16T10:00:00+02:00' }), candle({ t: '2026-10-16T15:00:00+02:00' })];
-    expect(windowBounds(hours, '1H'))
-      .toEqual({ from: '2026-10-16T08:00:00.000Z', to: '2026-10-16T14:00:00.000Z' });
+  // Merged (v268) from "runs from the first bucket start to the last bucket end"
+  // and "sits on bucket edges for intraday candles".
+  it.each([
+    { case: 'runs from the first bucket start to the last bucket end', times: ['2026-10-14', '2026-10-15'],
+      timeframe: '1D', expected: { from: '2026-10-13T22:00:00.000Z', to: '2026-10-15T22:00:00.000Z' } },
+    { case: 'sits on bucket edges for intraday candles',
+      times: ['2026-10-16T10:00:00+02:00', '2026-10-16T15:00:00+02:00'], timeframe: '1H',
+      expected: { from: '2026-10-16T08:00:00.000Z', to: '2026-10-16T14:00:00.000Z' } },
+  ] as const)('windowBounds $case', ({ times, timeframe, expected }) => {
+    expect(windowBounds(times.map((t) => candle({ t })), timeframe)).toEqual(expected);
   });
 
   it('agrees with inWindowCandles: a partly visible edge candle widens the bounds by its whole bucket', () => {
@@ -190,28 +190,30 @@ describe('nextTimeframe', () => {
     }
   });
 
-  it('steps up one timeframe above 250 bars and holds at 250', () => {
-    expect(nextTimeframe(251, '1H', false)).toBe('4H');
-    expect(nextTimeframe(251, '4H', false)).toBe('1D');
-    expect(nextTimeframe(251, '1D', false)).toBe('1W');
-    expect(nextTimeframe(250, '1H', false)).toBe('1H');
+  // Merged (v268) from "steps up one timeframe above 250 bars and holds at 250"
+  // and "steps down one timeframe below 15 bars and holds at 15".
+  it.each([
+    { case: 'up one timeframe above 250 bars and holds at 250',
+      steps: [[251, '1H', '4H'], [251, '4H', '1D'], [251, '1D', '1W'], [250, '1H', '1H']] as const },
+    { case: 'down one timeframe below 15 bars and holds at 15',
+      steps: [[14, '1W', '1D'], [14, '1D', '4H'], [14, '4H', '1H'], [15, '1D', '1D']] as const },
+  ])('steps $case', ({ steps }) => {
+    for (const [bars, timeframe, expected] of steps) {
+      expect(nextTimeframe(bars, timeframe, false)).toBe(expected);
+    }
   });
 
-  it('steps down one timeframe below 15 bars and holds at 15', () => {
-    expect(nextTimeframe(14, '1W', false)).toBe('1D');
-    expect(nextTimeframe(14, '1D', false)).toBe('4H');
-    expect(nextTimeframe(14, '4H', false)).toBe('1H');
-    expect(nextTimeframe(15, '1D', false)).toBe('1D');
-  });
-
-  it('stays put at the ends of the timeframe ladder', () => {
-    expect(nextTimeframe(400, '1W', false)).toBe('1W');
-    expect(nextTimeframe(3, '1H', false)).toBe('1H');
-  });
-
-  it('never steps down at the edge of history or with no bars in view', () => {
-    expect(nextTimeframe(5, '1D', true)).toBe('1D');
-    expect(nextTimeframe(0, '1D', false)).toBe('1D');
+  // Merged (v268) from "stays put at the ends of the timeframe ladder" and
+  // "never steps down at the edge of history or with no bars in view".
+  it.each([
+    { case: 'at the ends of the timeframe ladder',
+      steps: [[400, '1W', false, '1W'], [3, '1H', false, '1H']] as const },
+    { case: 'at the edge of history or with no bars in view',
+      steps: [[5, '1D', true, '1D'], [0, '1D', false, '1D']] as const },
+  ])('stays put $case', ({ steps }) => {
+    for (const [bars, timeframe, atEdge, expected] of steps) {
+      expect(nextTimeframe(bars, timeframe, atEdge)).toBe(expected);
+    }
   });
 
   it('still steps up at the edge of history', () => {
@@ -342,13 +344,15 @@ describe('scope presets (§ 1, § 6)', () => {
       .toEqual({ from: '2026-03-23T23:00:00.000Z', to: '2026-03-30T22:00:00.000Z' });
   });
 
-  it('skips the weekend for 5D', () => {
-    // Sun 25 Oct: the five weekdays are Fri 23 back to Mon 19.
-    expect(presetBounds('5D', at('2026-10-25T15:00:00Z')).from).toBe('2026-10-18T22:00:00.000Z');
-  });
-
-  it('clamps a month back to the shorter month', () => {
-    expect(presetBounds('1M', at('2026-03-31T15:00:00Z')).from).toBe('2026-02-27T23:00:00.000Z');
+  // Merged (v268) from "skips the weekend for 5D" (Sun 25 Oct: the five weekdays
+  // are Fri 23 back to Mon 19) and "clamps a month back to the shorter month".
+  it.each([
+    { case: 'skips the weekend for 5D', preset: '5D', now: '2026-10-25T15:00:00Z',
+      from: '2026-10-18T22:00:00.000Z' },
+    { case: 'clamps a month back to the shorter month', preset: '1M', now: '2026-03-31T15:00:00Z',
+      from: '2026-02-27T23:00:00.000Z' },
+  ] as const)('starts the window right: $case', ({ preset, now, from }) => {
+    expect(presetBounds(preset, at(now)).from).toBe(from);
   });
 
   it('reads YTD on the Berlin calendar, 1 Jan included', () => {
