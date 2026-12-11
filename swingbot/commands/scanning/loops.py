@@ -715,12 +715,14 @@ def _emit_exits(ticker: str, trades: list, kind: str | None = None, *,
                            touch_to_detect_s=touch_to_detect_s, source=source)
 
 
-async def _check_open_ticker(ticker: str, live: float) -> tuple[list, bool]:
+async def _check_open_ticker(ticker: str, live: float, *, source: str = "poll",
+                             touch_to_detect_s: float | None = None) -> tuple[list, bool]:
     """Exact SL/TP check, then the near-TP timeout, for one priced ticker.
 
     Returns (trades closed, errored). `errored` is True when either call
     raised: that ticker's stops were not (fully) checked this tick (v184).
-    A raising close skips the near-TP check, as the loop always did."""
+    A raising close skips the near-TP check, as the loop always did.
+    v263: a stream-woken pass passes `source="stream"` and the print-to-decision time; the 60 s tick keeps the defaults."""
     closed_all: list = []
     try:
         closed = await asyncio.to_thread(trade_log.close_if_live_price_hit, ticker, live)
@@ -730,7 +732,7 @@ async def _check_open_ticker(ticker: str, live: float) -> tuple[list, bool]:
     if closed:
         log.info("trade_monitor: %d trade(s) closed for %s (live=%.4f)", len(closed), ticker, live)
         closed_all.extend(closed)
-        _emit_exits(ticker, closed)
+        _emit_exits(ticker, closed, source=source, touch_to_detect_s=touch_to_detect_s)
 
     # Near-TP timeout exit: for whatever's STILL open on this ticker
     # after the exact SL/TP check above (a trade that just tapped its
@@ -748,7 +750,8 @@ async def _check_open_ticker(ticker: str, live: float) -> tuple[list, bool]:
         log.info("trade_monitor: %d trade(s) closed for %s via near-TP timeout (live=%.4f)",
                  len(near_tp_closed), ticker, live)
         closed_all.extend(near_tp_closed)
-        _emit_exits(ticker, near_tp_closed, kind="time")
+        _emit_exits(ticker, near_tp_closed, kind="time", source=source,
+                    touch_to_detect_s=touch_to_detect_s)
     return closed_all, False
 
 
