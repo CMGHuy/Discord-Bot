@@ -50,12 +50,16 @@ describe('sidebar state', () => {
   const railed = (width: number, userCollapsed: boolean | null) =>
     ['xs', 'sm'].includes(viewportFor(width)) || (userCollapsed ?? false);
 
-  it('is expanded by default on a wide screen', () => {
-    expect(railed(1440, null)).toBe(false);
-  });
-
-  it('honours an explicit collapse on a wide screen', () => {
-    expect(railed(1440, true)).toBe(true);
+  // Merged (v268) from "is expanded by default on a wide screen", "honours an explicit
+  // collapse on a wide screen", "restores the user choice when the window widens again"
+  // and "treats the phone range as narrow too".
+  it.each([
+    { case: 'is expanded by default on a wide screen', width: 1440, userCollapsed: null, expected: false },
+    { case: 'honours an explicit collapse on a wide screen', width: 1440, userCollapsed: true, expected: true },
+    { case: 'restores the user choice when the window widens again', width: 1024, userCollapsed: false, expected: false },
+    { case: 'treats the phone range as narrow too', width: 500, userCollapsed: false, expected: true },
+  ])('railed: $case', ({ width, userCollapsed, expected }) => {
+    expect(railed(width, userCollapsed)).toBe(expected);
   });
 
   it('forces the rail below md whatever the user chose', () => {
@@ -64,14 +68,6 @@ describe('sidebar state', () => {
     // the workspace off the screen.
     expect(railed(1023, false)).toBe(true);
     expect(railed(900, false)).toBe(true);
-  });
-
-  it('restores the user choice when the window widens again', () => {
-    expect(railed(1024, false)).toBe(false);
-  });
-
-  it('treats the phone range as narrow too', () => {
-    expect(railed(500, false)).toBe(true);
   });
 });
 

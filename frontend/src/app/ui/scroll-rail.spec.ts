@@ -25,20 +25,16 @@ describe('edgeFades (v179 §3.3)', () => {
     expect(edgeFades(rail(300, 300))).toEqual({ start: false, end: false });
   });
 
-  it('fades only the far edge at the start of an overflowing rail', () => {
-    expect(edgeFades(rail(600, 300, 0))).toEqual({ start: false, end: true });
-  });
-
-  it('fades both edges part-way along', () => {
-    expect(edgeFades(rail(600, 300, 150))).toEqual({ start: true, end: true });
-  });
-
-  it('fades only the near edge once scrolled to the end', () => {
-    expect(edgeFades(rail(600, 300, 300))).toEqual({ start: true, end: false });
-  });
-
-  it('ignores a sub-pixel overflow (rounding, not hidden content)', () => {
-    expect(edgeFades(rail(301, 300, 0))).toEqual({ start: false, end: false });
+  // Merged (v268) from "fades only the far edge at the start of an overflowing rail", "fades
+  // both edges part-way along", "fades only the near edge once scrolled to the end" and
+  // "ignores a sub-pixel overflow (rounding, not hidden content)".
+  it.each([
+    { case: 'only the far edge at the start of an overflowing rail', scrollWidth: 600, clientWidth: 300, scrollLeft: 0, expected: { start: false, end: true } },
+    { case: 'both edges part-way along', scrollWidth: 600, clientWidth: 300, scrollLeft: 150, expected: { start: true, end: true } },
+    { case: 'only the near edge once scrolled to the end', scrollWidth: 600, clientWidth: 300, scrollLeft: 300, expected: { start: true, end: false } },
+    { case: 'nothing for a sub-pixel overflow (rounding, not hidden content)', scrollWidth: 301, clientWidth: 300, scrollLeft: 0, expected: { start: false, end: false } },
+  ])('fades $case', ({ scrollWidth, clientWidth, scrollLeft, expected }) => {
+    expect(edgeFades(rail(scrollWidth, clientWidth, scrollLeft))).toEqual(expected);
   });
 });
 

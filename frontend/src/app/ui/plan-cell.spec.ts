@@ -96,22 +96,17 @@ describe('PlanCell', () => {
 
   /* -- the planned rise%/drop% pair -------------------------------------- */
 
-  it('shows the planned rise and drop as unsigned magnitudes', () => {
-    const el = render(178, 195, 170);
-    expect(el.querySelector('.rise')!.textContent!.trim()).toBe('9.6%');
-    expect(el.querySelector('.drop')!.textContent!.trim()).toBe('4.5%');
-  });
-
-  it('reads the same magnitudes for a short, where target/stop already carry the role', () => {
-    const el = render(178, 162, 186);
-    expect(el.querySelector('.rise')!.textContent!.trim()).toBe('9.0%');
-    expect(el.querySelector('.drop')!.textContent!.trim()).toBe('4.5%');
-  });
-
-  it('shows an em dash for either side when a level is missing', () => {
-    const el = render(178, null, 170);
-    expect(el.querySelector('.rise')!.textContent!.trim()).toBe('—');
-    expect(el.querySelector('.drop')!.textContent!.trim()).toBe('4.5%');
+  // Merged (v268) from "shows the planned rise and drop as unsigned magnitudes", "reads the
+  // same magnitudes for a short, where target/stop already carry the role" and "shows an em
+  // dash for either side when a level is missing".
+  it.each([
+    { case: 'as unsigned magnitudes', entry: 178, target: 195, stop: 170, rise: '9.6%', drop: '4.5%' },
+    { case: 'the same magnitudes for a short, where target/stop already carry the role', entry: 178, target: 162, stop: 186, rise: '9.0%', drop: '4.5%' },
+    { case: 'an em dash for either side when a level is missing', entry: 178, target: null, stop: 170, rise: '—', drop: '4.5%' },
+  ])('shows the planned rise and drop $case', ({ entry, target, stop, rise, drop }) => {
+    const el = render(entry, target, stop);
+    expect(el.querySelector('.rise')!.textContent!.trim()).toBe(rise);
+    expect(el.querySelector('.drop')!.textContent!.trim()).toBe(drop);
   });
 
   it('carries the spelled-out tooltip', () => {

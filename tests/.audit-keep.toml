@@ -850,5 +850,9 @@
 "tests/live_api/test_live_endpoint.py::test_awaiting_and_killswitch_shape" = "subsumed: survivor asserts no section shape and nothing on killswitch"
 "tests/live_api/test_live_endpoint.py::test_live_top_level_and_heat_shape" = "subsumed: survivor asserts no top-level or heat shape"
 "tests/live_api/test_live_events_plans.py::test_opened_at_never_yields_a_fill" = "subsumed: different input and guard (opened_at on a PENDING plan)"
+"frontend/src/app/ui/async-coverage.spec.ts::the two empty reasons are both actually used > uses measured-zero somewhere" = "param: same shape, different behaviour (two unrelated registers across two files)"
+"frontend/src/app/ui/async-coverage.spec.ts::the two empty reasons are both actually used > uses no-data-yet somewhere" = "param: same shape, different behaviour (two unrelated registers across two files)"
+"frontend/src/app/ui/register.spec.ts::both registers are actually used > uses instrument somewhere" = "param: same shape, different behaviour (two unrelated registers across two files)"
+"frontend/src/app/ui/register.spec.ts::both registers are actually used > uses presentation somewhere" = "param: same shape, different behaviour (two unrelated registers across two files)"
 
 [renamed]
