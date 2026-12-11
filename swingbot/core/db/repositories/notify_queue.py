@@ -9,7 +9,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from swingbot.core.db.codec import normalise
 from swingbot.core.db.repositories.base import Repository
 from swingbot.core.db.schema import manual_close_notify as queue
-from swingbot.core.infra.lifecycle_events import validate_event
+from swingbot.core.infra.lifecycle_events import validate_event, validate_payload
 
 log = logging.getLogger(__name__)
 
@@ -132,6 +132,24 @@ class NotifyQueueRepository(Repository):
         if changed:
             log.error("lifecycle blocked event=%s kind=%s age_s=%.0f cause=%s",
                       event_id, event["kind"], _age(event, now), error_code)
+        return True
+
+    def fill_payload(self, event_id: str, updates: dict, *, now: datetime, conn=None) -> bool:
+        """Merge ``updates`` into an undelivered, unleased row's payload and make it due."""
+        _check_now(now)
+        statement = sa.select(queue).where(queue.c.event_id == event_id,
+            queue.c.delivered_at.is_(None),
+            sa.or_(queue.c.lease_until.is_(None), queue.c.lease_until <= now)
+        ).with_for_update()
+        with self._tx(conn) as connection:
+            row = connection.execute(statement).one_or_none()
+            if row is None:
+                return False
+            event = self._record(row)
+            merged = {**event["payload"], **updates}
+            validate_payload(event["kind"], merged)
+            event.update(payload=merged, next_attempt_at=now.isoformat())
+            self._write(connection, event)
         return True
 
     def health(self, *, now, conn=None) -> dict:

@@ -19,8 +19,8 @@ def event(target="7", **over):
                       target_channel_id=target, occurred_at=AT, payload=payload(**over))
 
 
-def test_kinds_gain_intraday_trend_last():
-    assert lifecycle_events.KINDS[-1] == "intraday_trend"
+def test_kinds_gain_intraday_trend_after_bear_regime():
+    assert lifecycle_events.KINDS[4] == "intraday_trend"
     assert lifecycle_events.INTRADAY_STATES == ("UP", "DOWN", "NEUTRAL")
     assert lifecycle_events.INTRADAY_MODES == ("shadow", "on")
 
