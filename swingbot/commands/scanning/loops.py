@@ -1530,12 +1530,14 @@ async def tape_feed():
 
 def _always_on_loops() -> tuple:
     """Loops on_ready starts unconditionally, in start order."""
+    from . import stream_monitor   # v263; imports loops at its top, so imported here
     return (session_scan, heartbeat, config_watcher, trade_monitor, daily_recap,
             weekend_deep_scan_task, weekly_earnings_refresh, daily_short_interest_refresh,
             gate_counterfactual_resolve,
             pitr_watch_loop, ops_watch.scan_watchdog, ops_watch.held_price_watch,
             next_session_scan,
-            next_session_wrapup, override_verdict_check, daily_reanchor, tape_feed)
+            next_session_wrapup, override_verdict_check, daily_reanchor, tape_feed,
+            stream_monitor.stream_wake)
 
 
 def _start_background_loops() -> None:

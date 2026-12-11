@@ -3,7 +3,10 @@
 No pytest-asyncio in this repo: coroutines are driven with asyncio.run().
 No test opens a socket: the watcher is always a fake."""
 import asyncio
+import logging
+import math
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import pytest
 
@@ -11,7 +14,7 @@ from swingbot import config
 from swingbot.commands.scanning import loops, stream_monitor
 from swingbot.core.infra import event_catalogue, events
 from swingbot.core.marketdata.shared.kinds import QuoteDetail
-from swingbot.core.marketdata.stream_watch import Touch
+from swingbot.core.marketdata.stream_watch import Touch, TouchQueue, WatchLevel
 from swingbot.core.planning import plan_manager, stream_levels
 from swingbot.core.planning.plan_manager import PlanManager
 
@@ -201,3 +204,182 @@ def test_check_open_ticker_forwards_the_source_to_both_exit_events(emitted, monk
         ("exit.detected", {"ticker": "AAPL", "kind": "stop", "touch_to_detect_s": 1.5, "source": "stream"}),
         ("exit.detected", {"ticker": "AAPL", "kind": "time", "touch_to_detect_s": 1.5, "source": "stream"}),
     ]
+
+
+# --- V263-19b: the stream_wake loop -------------------------------------------------------
+
+LEVEL = WatchLevel("AAPL", 95.0, "at_or_below", 0, 1.0)
+
+
+class FakeWatcher:
+    def __init__(self, status=None):
+        self.started, self.levels, self.touches = 0, [], TouchQueue()
+        self._status = status or {"connected": True, "down_since": None, "symbols": [],
+                                  "dropped": 0, "reconnects": 0}
+
+    def start(self):
+        self.started += 1
+
+    def set_levels(self, levels):
+        self.levels.append(list(levels))
+
+    def status(self):
+        return dict(self._status)
+
+
+@pytest.fixture
+def loop_env(monkeypatch):
+    env = SimpleNamespace(watcher=FakeWatcher(), now=100.0, passes=[], dirty=[True])
+
+    async def woken(touches):
+        env.passes.append(list(touches))
+
+    monkeypatch.setattr(config, "STREAM_MONITOR", "on")
+    monkeypatch.setattr(config, "PROCESS_ROLE", "bot")
+    monkeypatch.setattr(stream_monitor.stream_watch, "get_watcher", lambda: env.watcher)
+    monkeypatch.setattr(stream_monitor, "_clock", lambda: env.now)
+    monkeypatch.setattr(stream_monitor, "_last_pass", {})
+    monkeypatch.setattr(stream_monitor, "_levels_read_at", -math.inf)
+    monkeypatch.setattr(stream_monitor, "_noticed_outage", None)
+    monkeypatch.setattr(stream_monitor, "_read_levels", lambda: [LEVEL])
+    monkeypatch.setattr(stream_monitor, "woken_pass", woken)
+    monkeypatch.setattr(stream_levels, "take_dirty", lambda: env.dirty.pop(0) if env.dirty else False)
+    return env
+
+
+def _tick():
+    asyncio.run(stream_monitor.stream_wake.coro())
+
+
+def test_one_wake_starts_the_watcher_loads_levels_and_runs_one_debounced_pass(loop_env):
+    first = Touch("AAPL", 94.9, 1000.0)
+    loop_env.watcher.touches.put(first)
+    loop_env.watcher.touches.put(Touch("AAPL", 94.8, 1000.1))
+    _tick()
+    assert loop_env.watcher.started == 1
+    assert loop_env.watcher.levels == [[LEVEL]]
+    assert loop_env.passes == [[first]]
+
+
+def test_levels_are_reread_when_dirty_or_every_60_s(loop_env):
+    loop_env.dirty = [True, False, False, True]
+    counts = []
+    for now in (100.0, 130.0, 160.0, 161.0):
+        loop_env.now = now
+        _tick()
+        counts.append(len(loop_env.watcher.levels))
+    assert counts == [1, 1, 2, 3]
+
+
+def test_a_levels_read_error_keeps_the_previous_set_and_still_runs_the_pass(loop_env, monkeypatch, caplog):
+    def boom():
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(stream_monitor, "_read_levels", boom)
+    loop_env.watcher.touches.put(Touch("AAPL", 94.9, 1000.0))
+    with caplog.at_level(logging.WARNING):
+        _tick()
+    assert loop_env.watcher.levels == []
+    assert len(loop_env.passes) == 1
+    assert any("could not read levels" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.parametrize("switch, role", [("off", "bot"), ("on", "local"), ("on", "admin")])
+def test_nothing_runs_unless_on_in_the_bot_container(loop_env, monkeypatch, switch, role):
+    monkeypatch.setattr(config, "STREAM_MONITOR", switch)
+    monkeypatch.setattr(config, "PROCESS_ROLE", role)
+    monkeypatch.setattr(stream_monitor.stream_watch, "get_watcher",
+                        lambda: pytest.fail("the watcher was touched while inactive"))
+    _tick()
+    assert loop_env.passes == []
+
+
+def test_a_raising_pass_never_stops_the_loop(loop_env, monkeypatch, caplog):
+    async def boom(touches):
+        raise RuntimeError("store down")
+
+    monkeypatch.setattr(stream_monitor, "woken_pass", boom)
+    with caplog.at_level(logging.WARNING):
+        _tick()                                             # returns: the loop survives
+    assert any("woken pass failed" in r.getMessage() for r in caplog.records)
+
+
+# --- the down notice -----------------------------------------------------------------------
+
+class Chan:
+    def __init__(self):
+        self.sent = []
+
+    async def send(self, text):
+        self.sent.append(text)
+
+
+def test_the_down_notice_fires_once_per_outage_after_five_minutes(monkeypatch):
+    chan = Chan()
+    monkeypatch.setattr(loops, "_ops_channel", lambda: chan)
+    monkeypatch.setattr(stream_monitor, "_noticed_outage", None)
+    down = {"connected": False, "down_since": 1000.0, "symbols": [], "dropped": 0, "reconnects": 4}
+    asyncio.run(stream_monitor._notice_if_down(down, 1299.0))
+    assert chan.sent == []
+    asyncio.run(stream_monitor._notice_if_down(down, 1300.0))
+    assert chan.sent == ["Stream monitor down for 5 min (4 failed connects); "
+                         "the 60 s poll covers every symbol."]
+    asyncio.run(stream_monitor._notice_if_down(down, 1900.0))
+    assert len(chan.sent) == 1                               # same outage: no second notice
+    asyncio.run(stream_monitor._notice_if_down({**down, "down_since": 2000.0}, 2301.0))
+    assert len(chan.sent) == 2                               # a new outage notices again
+    asyncio.run(stream_monitor._notice_if_down({**down, "down_since": None}, 9999.0))
+    assert len(chan.sent) == 2                               # up, or closed by plan (20:00 ET, off)
+
+
+def test_without_an_ops_channel_the_outage_is_logged(monkeypatch, caplog):
+    monkeypatch.setattr(loops, "_ops_channel", lambda: None)
+    monkeypatch.setattr(stream_monitor, "_noticed_outage", None)
+    with caplog.at_level(logging.ERROR):
+        asyncio.run(stream_monitor._notice_if_down(
+            {"connected": False, "down_since": 1000.0, "symbols": [], "dropped": 0, "reconnects": 1},
+            1400.0))
+    assert any("no ops channel" in r.getMessage() for r in caplog.records)
+
+
+# --- levels for the watcher -----------------------------------------------------------------
+
+def _levels(n_open, pending):
+    return ([WatchLevel(f"O{i}", 10.0, "at_or_below", 0, math.inf) for i in range(n_open)]
+            + [WatchLevel(s, 10.0, "at_or_above", 1, math.inf) for s in pending])
+
+
+def test_read_levels_prices_pending_entries_only_over_the_cap(monkeypatch):
+    calls, asked = [], []
+
+    def current(prices=None):
+        calls.append(prices)
+        return _levels(29, ["P2", "P1"])
+
+    def quotes(tickers):
+        asked.append(list(tickers))
+        return {"P1": _quote("P1", 9.0), "P2": _quote("P2", None)}
+
+    monkeypatch.setattr(stream_levels, "current_levels", current)
+    monkeypatch.setattr(plan_manager, "monitor_quotes", quotes)
+    stream_monitor._read_levels()
+    assert asked == [["P1", "P2"]]
+    assert calls == [None, {"P1": 9.0}]
+
+
+def test_read_levels_at_the_cap_fetches_no_quote(monkeypatch):
+    calls = []
+
+    def current(prices=None):
+        calls.append(prices)
+        return _levels(29, ["P1"])
+
+    monkeypatch.setattr(stream_levels, "current_levels", current)
+    monkeypatch.setattr(plan_manager, "monitor_quotes", lambda t: pytest.fail("priced under the cap"))
+    assert stream_monitor._read_levels() == _levels(29, ["P1"])
+    assert calls == [None]
+
+
+def test_the_wake_loop_is_always_on_and_ticks_every_second():
+    assert loops._always_on_loops()[-1] is stream_monitor.stream_wake
+    assert stream_monitor.stream_wake.seconds == 1
