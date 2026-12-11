@@ -257,3 +257,74 @@ def test_read_status_rejects_a_record_that_is_not_an_object(tree):
     path.write_text("[1]", encoding="utf-8")
     assert housekeeping.read_status() is None
 
+
+@pytest.fixture
+def refresher_role(tree, monkeypatch):
+    monkeypatch.setattr(config, "PROCESS_ROLE", "refresher", raising=False)
+    monkeypatch.setattr(housekeeping, "_last_attempt", None)
+    runs = []
+    monkeypatch.setattr(housekeeping, "run_housekeeping", lambda now=None, **kw: runs.append(now))
+    return runs
+
+
+@pytest.mark.parametrize("now, last, due", [
+    (datetime(2026, 12, 4, 21, 29, tzinfo=UTC), None, False),                       # before the slot
+    (datetime(2026, 12, 4, 21, 30, tzinfo=UTC), None, True),                        # at the slot
+    (datetime(2026, 12, 4, 23, 0, tzinfo=UTC), datetime(2026, 12, 4, 21, 30, tzinfo=UTC), False),
+    (datetime(2026, 12, 4, 21, 31, tzinfo=UTC), datetime(2026, 12, 3, 21, 30, tzinfo=UTC), True),
+    (datetime(2026, 12, 5, 3, 0, tzinfo=UTC), datetime(2026, 12, 4, 21, 30, tzinfo=UTC), False),
+    (datetime(2026, 12, 5, 21, 30, tzinfo=UTC), datetime(2026, 12, 4, 21, 30, tzinfo=UTC), True),  # Saturday
+    (datetime(2026, 12, 6, 21, 45, tzinfo=UTC), datetime(2026, 12, 5, 21, 30, tzinfo=UTC), True),  # Sunday
+    (datetime(2026, 12, 4, 22, 29, tzinfo=timezone(timedelta(hours=1))), None, False),  # 21:29 UTC
+    (datetime(2026, 12, 4, 22, 30, tzinfo=timezone(timedelta(hours=1))), None, True),   # 21:30 UTC
+])
+def test_is_due_once_per_utc_day_after_the_slot(now, last, due):
+    assert housekeeping.is_due(now, last) is due
+
+
+def test_the_slot_is_2130_utc():
+    assert (housekeeping.HOUSEKEEPING_AT.hour, housekeeping.HOUSEKEEPING_AT.minute) == (21, 30)
+
+
+def test_maybe_run_skips_outside_refresher_role(tree, monkeypatch):
+    monkeypatch.setattr(config, "PROCESS_ROLE", "bot", raising=False)
+    monkeypatch.setattr(housekeeping, "_last_attempt", None)
+    monkeypatch.setattr(housekeeping, "read_status", lambda path=None: pytest.fail("read in bot role"))
+    monkeypatch.setattr(housekeeping, "run_housekeeping", lambda *a, **k: pytest.fail("ran in bot role"))
+    assert housekeeping.maybe_run(NOW) is False
+
+
+def test_maybe_run_skips_without_a_role_setting(tree, monkeypatch):
+    monkeypatch.delattr(config, "PROCESS_ROLE", raising=False)
+    monkeypatch.setattr(housekeeping, "run_housekeeping", lambda *a, **k: pytest.fail("ran locally"))
+    assert housekeeping.maybe_run(NOW) is False
+
+
+def test_maybe_run_runs_once_per_day_in_the_refresher(refresher_role):
+    assert housekeeping.maybe_run(NOW) is True
+    assert housekeeping.maybe_run(NOW + timedelta(minutes=5)) is False
+    assert refresher_role == [NOW]
+    assert housekeeping.maybe_run(NOW + timedelta(days=1)) is True
+
+
+def test_a_restart_after_tonights_run_does_not_run_again(refresher_role):
+    path = Path(housekeeping.status_path())
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"started": NOW.isoformat()}), encoding="utf-8")
+    assert housekeeping.maybe_run(NOW + timedelta(hours=1)) is False
+    assert refresher_role == []
+
+
+def test_a_failing_run_is_swallowed_and_not_retried_the_same_day(tree, monkeypatch, caplog):
+    monkeypatch.setattr(config, "PROCESS_ROLE", "refresher", raising=False)
+    monkeypatch.setattr(housekeeping, "_last_attempt", None)
+    calls = []
+
+    def boom(now=None, **kw):
+        calls.append(now)
+        raise RuntimeError("db down")
+    monkeypatch.setattr(housekeeping, "run_housekeeping", boom)
+    assert housekeeping.maybe_run(NOW) is True
+    assert housekeeping.maybe_run(NOW + timedelta(minutes=1)) is False
+    assert calls == [NOW]
+    assert any("housekeeping run failed" in r.getMessage() for r in caplog.records)

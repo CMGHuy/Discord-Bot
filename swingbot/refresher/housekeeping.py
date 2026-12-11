@@ -17,7 +17,7 @@ import logging
 import os
 import time
 from contextlib import AbstractContextManager
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time as dt_time, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Sequence
 
@@ -194,3 +194,54 @@ def read_status(path: str | None = None) -> dict | None:
     except (OSError, ValueError):
         return None
     return record if isinstance(record, dict) else None
+
+
+# --- schedule (V264-9) -------------------------------------------------------
+
+HOUSEKEEPING_AT = dt_time(21, 30)   # UTC, after the US close, every day including weekends
+_last_attempt: datetime | None = None
+
+
+def _slot(now: datetime) -> datetime:
+    return datetime.combine(now.date(), HOUSEKEEPING_AT, tzinfo=timezone.utc)
+
+
+def is_due(now: datetime, last_started: datetime | None) -> bool:
+    """True once per UTC day: at or after 21:30 and nothing started since today's 21:30."""
+    now = _utc(now)
+    slot = _slot(now)
+    if now < slot:
+        return False
+    return last_started is None or _utc(last_started) < slot
+
+
+def _status_started() -> datetime | None:
+    record = read_status()
+    try:
+        return _utc(datetime.fromisoformat(record["started"]))
+    except (TypeError, KeyError, ValueError):
+        return None
+
+
+def _last_started() -> datetime | None:
+    known = [moment for moment in (_status_started(), _last_attempt) if moment is not None]
+    return max(known) if known else None
+
+
+def maybe_run(now: datetime | None = None) -> bool:
+    """Run housekeeping when due -- only in the refresher container, whose loop
+    calls this inside ``lock.single_instance()``. True when a run was attempted.
+    Never raises: a failed run is logged and retried the next day."""
+    global _last_attempt
+    if getattr(config, "PROCESS_ROLE", "local") != "refresher":
+        return False
+    now = _utc(now or datetime.now(timezone.utc))
+    try:
+        if not is_due(now, _last_started()):
+            return False
+        _last_attempt = now
+        run_housekeeping(now)
+    except Exception as exc:
+        swallowed(log, "ops.refresher.housekeeping", exc, "housekeeping run failed",
+                  level=logging.ERROR, exc_info=True)
+    return _last_attempt == now

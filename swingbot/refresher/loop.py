@@ -34,7 +34,7 @@ from swingbot.core.infra import events
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.market import session
 from swingbot.core.marketdata.shared import admin_refresh
-from swingbot.refresher import benchmarks, lock, quotes, snapshot_job
+from swingbot.refresher import benchmarks, housekeeping, lock, quotes, snapshot_job
 from swingbot.refresher.symbols import SymbolSet, symbol_set
 
 log = logging.getLogger(__name__)
@@ -201,11 +201,13 @@ def _cadence_now() -> float:
 
 
 def _inner_tick() -> None:
-    """v250: the prebuilt-view fingerprint poll, every QUEUE_POLL_S tick (spec B6, B7.5)."""
+    """v250: the prebuilt-view fingerprint poll, every QUEUE_POLL_S tick (spec B6, B7.5);
+    v264: then the daily housekeeping, when due. Both run only under the lock (``_serve``)."""
     try:
         snapshot_job.poll_prebuilt()
     except Exception as exc:  # noqa: BLE001 - a failed poll retries on the next tick
         swallowed(log, "ops.refresher.prebuilt_poll", exc, level=logging.WARNING)
+    housekeeping.maybe_run()
 
 
 def _sleep_until_due(stop: threading.Event, started: float) -> None:
