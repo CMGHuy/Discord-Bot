@@ -183,18 +183,17 @@ def test_plan_closes_emit_stop_target_and_time(emitted, plans):
     loops._emit_plan_exits([
         _plan_event("p1", "closed", "loss"),
         _plan_event("p2", "closed", "tp1_runner_trail"),
-        _plan_event("p1", "closed", "win"),
         _plan_event("p2", "closed", "tp1_runner_tp2"),
         _plan_event("p1", "closed", "tp1_runner_progress_stall"),
-    ])
-    assert [f["kind"] for _, f in emitted] == ["stop", "stop", "target", "target", "time"]
-    assert [f["ticker"] for _, f in emitted] == ["AAPL", "NVDA", "AAPL", "NVDA", "AAPL"]
+    ], source="poll")
+    assert [f["kind"] for _, f in emitted] == ["stop", "stop", "target", "time"]
+    assert [f["ticker"] for _, f in emitted] == ["AAPL", "NVDA", "NVDA", "AAPL"]
     assert {(f["source"], f["touch_to_detect_s"]) for _, f in emitted} == {("poll", None)}
 
 
 def test_plan_non_close_transitions_and_unknown_plans_emit_nothing(emitted, plans):
     loops._emit_plan_exits([_plan_event("p1", "filled"), _plan_event("p1", "tp1_partial"),
-                            _plan_event("gone", "closed", "loss")])
+                            _plan_event("gone", "closed", "loss")], source="poll")
     assert emitted == []
 
 
@@ -204,10 +203,10 @@ def test_plan_exit_emission_never_raises(emitted, monkeypatch):
     def boom(self, plan_id, **kw):
         raise RuntimeError("db gone")
     monkeypatch.setattr(plan_store.PlanStore, "get", boom)
-    loops._emit_plan_exits([_plan_event("p1", "closed", "loss")])
+    loops._emit_plan_exits([_plan_event("p1", "closed", "loss")], source="poll")
     assert emitted == []
 
 
 def test_plan_exit_emission_tolerates_non_event_objects(emitted, plans):
-    loops._emit_plan_exits(["opened", None, _plan_event("p1", "closed", "loss")])
+    loops._emit_plan_exits(["opened", None, _plan_event("p1", "closed", "loss")], source="poll")
     assert [f["kind"] for _, f in emitted] == ["stop"]

@@ -34,6 +34,11 @@ log = logging.getLogger(__name__)
 trade_log = scan_engine.trade_log
 _ready_announcement_sent = False
 
+#: v263: the 60 s trade_monitor tick and every stream-woken pass run under this
+#: one lock, so they never overlap and a level is acted on once (spec Part B).
+#: Read as loops._MONITOR_LOCK at call time (tests swap it per event loop).
+_MONITOR_LOCK = asyncio.Lock()
+
 
 def _refresh_priority_tickers() -> list[str]:
     """Tickers whose market data is operationally urgent during a backlog."""
@@ -710,40 +715,6 @@ def _emit_exits(ticker: str, trades: list, kind: str | None = None, *,
                            touch_to_detect_s=touch_to_detect_s, source=source)
 
 
-#: v261: plan-engine close reasons that are stops or targets; any other close
-#: (time exits, progress stall, structure exits) is kind "time".
-_PLAN_STOP_REASONS = frozenset({"loss", "scratch", "tp1_runner_be", "tp1_runner_trail"})
-_PLAN_TARGET_REASONS = frozenset({"win", "tp1_runner_tp2", "gap_target"})
-
-
-def _plan_exit_kind(reason: str | None) -> str:
-    if reason in _PLAN_STOP_REASONS:
-        return "stop"
-    if reason in _PLAN_TARGET_REASONS:
-        return "target"
-    return "time"
-
-
-def _emit_plan_exits(plan_events: list) -> None:
-    """One `exit.detected` per v2 plan close. The legacy `_emit_exits` never sees
-    plan-linked trades (close_if_live_price_hit skips them), so with
-    PLAN_ENGINE_V2 on this is the main exit emitter. Never raises."""
-    from swingbot.core.planning.plan_store import PlanStore
-    for event in plan_events:
-        try:
-            if event.transition != "closed":
-                continue
-            plan = PlanStore().get(event.plan_id)
-            if plan is None:
-                continue
-            event_log.emit("exit.detected", ticker=plan.ticker,
-                           kind=_plan_exit_kind(event.detail.get("reason")), touch_to_detect_s=None,
-                           source="poll")
-        except Exception as exc:  # noqa: BLE001 -- an event must never break the monitor
-            swallowed(log, "scan.loops.plan_exit_event", exc,
-                      "trade_monitor: exit event failed", level=logging.DEBUG)
-
-
 async def _check_open_ticker(ticker: str, live: float) -> tuple[list, bool]:
     """Exact SL/TP check, then the near-TP timeout, for one priced ticker.
 
@@ -810,8 +781,85 @@ async def _run_plan_manager_tick() -> tuple[list, bool]:
     except Exception as exc:
         log.warning("trade_monitor: plan manager tick failed: %s", exc, exc_info=True)
         return [], True
-    await asyncio.to_thread(_emit_plan_exits, plan_events)
     return plan_events, False
+
+
+#: v263: a plan exit event's close reason -> exit.detected kind (EXIT_KINDS).
+#: The stop rows are plan_manager._STOPPED_REASONS (pinned by a test).
+_PLAN_EXIT_KINDS: dict[str, str] = {
+    "loss": "stop", "scratch": "stop", "tp1_runner_be": "stop", "tp1_runner_trail": "stop",
+    "tp1": "target", "tp1_runner_tp2": "target", "gap_target": "target",
+    "time_exit": "time", "stall_exit": "time", "tp1_runner_progress_stall": "time",
+}
+
+
+def plan_exit_kind(reason: str | None) -> str | None:
+    """The exit.detected kind for a plan close reason; None when unclassified."""
+    return _PLAN_EXIT_KINDS.get(reason) if reason else None
+
+
+def _plan_ticker(plan_id: str) -> str | None:
+    from swingbot.core.planning.plan_store import PlanStore
+    plan = PlanStore().get(plan_id)
+    return plan.ticker if plan is not None else None
+
+
+def _exit_source(ticker: str, source: str, touches: dict | None,
+                 decided_at: float | None) -> tuple[str, float | None]:
+    """("stream", latency) only for a symbol this pass was woken for."""
+    if source == "stream" and decided_at is not None and ticker in (touches or {}):
+        return "stream", round(decided_at - touches[ticker], 3)
+    return "poll", None
+
+
+def _emit_plan_exits(plan_events: list, *, source: str, touches: dict | None = None,
+                     decided_at: float | None = None) -> None:
+    """One `exit.detected` per plan stop/target/time exit (the legacy emitter
+    never sees plan-linked trades). source="stream" only for a symbol this pass
+    was woken for (index Handoff 18). Never raises."""
+    from swingbot.core.planning import plan_manager
+    for event in plan_events:
+        if getattr(event, "transition", None) not in plan_manager.EXIT_TRANSITIONS:
+            continue
+        kind = plan_exit_kind(event.detail.get("reason"))
+        if kind is None:
+            continue
+        try:
+            ticker = _plan_ticker(event.plan_id)
+        except Exception as exc:  # noqa: BLE001 -- an event must never break the monitor
+            swallowed(log, "scan.loops.plan_exit_event", exc,
+                      "trade_monitor: no exit event for plan %s: %s", event.plan_id, exc,
+                      level=logging.DEBUG, exc_info=True)
+            continue
+        if ticker is None:
+            continue
+        src, latency = _exit_source(ticker, source, touches, decided_at)
+        _emit_exits(ticker, [event.detail], kind=kind, source=src, touch_to_detect_s=latency)
+
+
+async def _publish_monitor_results(closed: list, plan_events: list, *, source: str,
+                                   touches: dict | None = None,
+                                   decided_at: float | None = None) -> None:
+    """Everything a monitor pass does after its checks, shared by the 60 s tick
+    (source="poll") and stream-woken passes (source="stream"). `touches` is
+    {symbol: print epoch seconds}; `decided_at` is wall epoch time.time()."""
+    from swingbot.core.planning import plan_manager
+    if plan_events:
+        await _post_plan_events(plan_events)
+    await _post_exit_failures(plan_manager.drain_exit_failures())
+    if plan_events:
+        await asyncio.to_thread(_emit_plan_exits, plan_events, source=source,
+                                touches=touches, decided_at=decided_at)
+    if closed:
+        from swingbot.core.scanning.embeds import notify_closed_trades
+        try:
+            await notify_closed_trades(bot, closed)
+        except Exception as exc:
+            log.warning("trade_monitor: failed to post close notifications: %s", exc, exc_info=True)
+        await presence._refresh_presence()
+    if closed or plan_events:
+        from swingbot.core.planning import stream_levels
+        stream_levels.mark_dirty()
 
 
 @tasks.loop(seconds=60)
@@ -858,10 +906,15 @@ async def trade_monitor():
     scripts/ops/heartbeat_watch.sh alerts when the stamp ages past 300 s or
     the stops go unchecked during the regular session. The stamp makes no
     quote call and never raises.
+
+    v263: the tick holds `_MONITOR_LOCK`, which stream-woken passes
+    (stream_monitor.woken_pass) share, so the two never overlap. The liveness
+    stamp stays outside the lock.
     """
     rec = monitor_liveness.TickRecord()
     try:
-        await _monitor_tick(rec)
+        async with _MONITOR_LOCK:
+            await _monitor_tick(rec)
         rec.outcome = "ok"
     finally:
         await monitor_liveness.stamp_tick(rec)
@@ -884,19 +937,9 @@ async def _monitor_tick(rec: "monitor_liveness.TickRecord") -> None:
     rec.plan_demand = plan_manager.last_poll_demand()
     rec.check_errors.extend(plan_manager.last_poll_check_errors())
     rec.fetch_failed = plan_manager.monitor_batch_failed()
-    if plan_events:
-        await _post_plan_events(plan_events)
-    await _post_exit_failures(plan_manager.drain_exit_failures())
+    await _publish_monitor_results(all_newly_closed, plan_events, source="poll")
     await _record_equity_sample(live_prices)
     await _retry_notifications()
-
-    if all_newly_closed:
-        from swingbot.core.scanning.embeds import notify_closed_trades
-        try:
-            await notify_closed_trades(bot, all_newly_closed)
-        except Exception as exc:
-            log.warning("trade_monitor: failed to post close notifications: %s", exc, exc_info=True)
-        await presence._refresh_presence()
 
 
 
