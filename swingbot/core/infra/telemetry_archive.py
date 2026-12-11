@@ -309,6 +309,7 @@ def _split_into_place(data_dir: str, rotating: str, current: str,
         if written:
             report.archived_months.append(month)
         report.rows_archived += written
+    kept = _new_rows(kept, set())   # what stays live: identical rows land once
     _append_live(os.path.join(data_dir, LIVE_NAME), kept)
     report.rows_kept = len(kept)
     report.bytes += os.path.getsize(rotating)
@@ -341,7 +342,7 @@ def _plan_split(data_dir: str, current: str) -> tuple[list[str], list[str]]:
     verb = "resume" if resuming else "rotate"
     line = (f"{verb} {os.path.basename(source)}: {count} row(s) of "
             f"{', '.join(months) or 'no closed month'} -> {ARCHIVE_DIRNAME}/, "
-            f"{len(kept)} row(s) stay live")
+            f"{len(_new_rows(kept, set()))} row(s) stay live")
     return [line], months
 
 

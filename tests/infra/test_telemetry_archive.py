@@ -482,3 +482,17 @@ def test_append_live_leaves_an_intact_file_untouched_when_nothing_is_fresh(tmp_p
     before = (tmp_path / ta.LIVE_NAME).read_bytes()
     assert ta._append_live(str(tmp_path / ta.LIVE_NAME), [kept]) == 0
     assert (tmp_path / ta.LIVE_NAME).read_bytes() == before
+
+
+def test_rows_kept_counts_identical_kept_rows_once(tmp_path):
+    kept = _row("2026-12-01T15:00:00+00:00")
+    same = {**kept, "at": "2026-12-01T15:00:00Z"}
+    _write_live(tmp_path, [_row("2026-11-30T15:00:00+00:00"), kept, same, kept,
+                           _row("2026-12-02T15:00:00+00:00")])
+    assert ta.rotation_plan(str(tmp_path), NOW) == [
+        "rotate scan_telemetry.jsonl: 1 row(s) of 2026-11 -> telemetry/, 2 row(s) stay live"]
+
+    report = ta.rotate(str(tmp_path), NOW, sleep=_no_sleep)
+
+    assert report.rows_kept == 2
+    assert _live(tmp_path) == [kept, _row("2026-12-02T15:00:00+00:00")]
