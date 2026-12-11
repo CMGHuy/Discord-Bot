@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
@@ -24,6 +24,11 @@ log = logging.getLogger(__name__)
 
 STATUS_FILE_NAME = "housekeeping_status.json"
 _ERROR_MAX = 200
+CHART_CACHE_MAX_AGE = timedelta(days=14)
+EXPORT_MAX_AGE = timedelta(days=7)
+TRADE_CHART_MAX_AGE = timedelta(days=365)
+GROWTH_PATTERN = "mc_fan.png"   # portfolio_charts.render_mc_fan's fixed name in exports/
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
 @dataclass(frozen=True)
@@ -113,3 +118,81 @@ def _rule_text(name: str, result: RuleResult) -> str:
 def summary_line(results: Mapping[str, RuleResult]) -> str:
     parts = [_rule_text(name, r) for name, r in results.items()] or ["no rules"]
     return f"housekeeping {outcome(results)}: " + "; ".join(parts)
+
+
+# -- file rules ----------------------------------------------------------------
+
+
+def _epoch_ns(moment: datetime) -> int:
+    """Exact integer nanoseconds since the epoch; a naive moment is read as UTC."""
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return (moment - _EPOCH) // timedelta(microseconds=1) * 1000
+
+
+def _file_mtime_ns(path: Path) -> int | None:
+    try:
+        return path.stat().st_mtime_ns if path.is_file() else None
+    except OSError:
+        return None
+
+
+def expired_files(directory: Path, now: datetime, max_age: timedelta, *,
+                  pattern: str = "*", recursive: bool = False) -> list[Path]:
+    """Regular files whose mtime is strictly older than ``now - max_age``."""
+    directory = Path(directory)
+    if not directory.is_dir():
+        return []
+    cutoff = _epoch_ns(now - max_age)
+    candidates = directory.rglob(pattern) if recursive else directory.glob(pattern)
+    expired = []
+    for path in candidates:
+        mtime = _file_mtime_ns(path)
+        if mtime is not None and mtime < cutoff:
+            expired.append(path)
+    return sorted(expired)
+
+
+def _file_action(rule_name: str, path: Path) -> Action:
+    try:
+        size = path.stat().st_size
+    except OSError:
+        size = 0
+    return Action(rule_name, str(path), size)
+
+
+def _remove_file(action: Action) -> None:
+    Path(action.target).unlink(missing_ok=True)
+
+
+def age_rule(name: str, rel_dir: str, max_age: timedelta, *,
+             pattern: str = "*", recursive: bool = False) -> Rule:
+    """Delete files under ``root/rel_dir`` older than ``max_age``."""
+
+    def plan(now: datetime, root: Path) -> list[Action]:
+        found = expired_files(Path(root) / rel_dir, now, max_age,
+                              pattern=pattern, recursive=recursive)
+        return [_file_action(name, path) for path in found]
+
+    return Rule(name, plan, _remove_file)
+
+
+def trade_chart_rule(rel_dir: str, is_referenced: Callable[[Path], bool],
+                     max_age: timedelta = TRADE_CHART_MAX_AGE) -> Rule:
+    """Delete a trade chart older than ``max_age`` only when nothing references it."""
+
+    def plan(now: datetime, root: Path) -> list[Action]:
+        found = expired_files(Path(root) / rel_dir, now, max_age)
+        return [_file_action("trade_charts", path) for path in found
+                if not is_referenced(path)]
+
+    return Rule("trade_charts", plan, _remove_file)
+
+
+def file_rules() -> list[Rule]:
+    """The spec's file rows that need no injected dependency, in table order."""
+    return [
+        age_rule("chart_cache", "exports/chart_cache", CHART_CACHE_MAX_AGE),
+        age_rule("full_history", "exports/full_history", EXPORT_MAX_AGE),
+        age_rule("growth_sims", "exports", EXPORT_MAX_AGE, pattern=GROWTH_PATTERN),
+    ]
