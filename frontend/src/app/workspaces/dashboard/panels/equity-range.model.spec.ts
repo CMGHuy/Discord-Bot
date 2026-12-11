@@ -38,14 +38,15 @@ const TEN = Array.from({ length: 10 }, (_, i) =>
 const iso = (d: Date): string => d.toISOString();
 
 describe('inWindowCandles', () => {
-  it('counts a partly visible edge candle whole', () => {
-    expect(inWindowCandles({ from: 2.3, to: 5.4 }, TEN).map((c) => c.t))
-      .toEqual(['2026-10-03', '2026-10-04', '2026-10-05', '2026-10-06']);
-  });
-
-  it('leaves out a candle whose span ends before the range starts', () => {
-    expect(inWindowCandles({ from: 2.6, to: 5.6 }, TEN).map((c) => c.t))
-      .toEqual(['2026-10-04', '2026-10-05', '2026-10-06', '2026-10-07']);
+  // Merged (v268) from "counts a partly visible edge candle whole" and "leaves
+  // out a candle whose span ends before the range starts".
+  it.each([
+    { case: 'counts a partly visible edge candle whole', range: { from: 2.3, to: 5.4 },
+      expected: ['2026-10-03', '2026-10-04', '2026-10-05', '2026-10-06'] },
+    { case: 'leaves out a candle whose span ends before the range starts', range: { from: 2.6, to: 5.6 },
+      expected: ['2026-10-04', '2026-10-05', '2026-10-06', '2026-10-07'] },
+  ])('picks the candles in the range: $case', ({ range, expected }) => {
+    expect(inWindowCandles(range, TEN).map((c) => c.t)).toEqual(expected);
   });
 
   it('clamps a range that runs past either end to the loaded candles', () => {

@@ -876,5 +876,17 @@
 "frontend/src/app/workspaces/risk/risk.spec.ts::Risk on sb-page, source (v195 Phase 4) > never puts a slot attribute on an element inside a conditional" = "param: describe setup differs"
 "frontend/src/app/workspaces/analytics/tabs/overview.spec.ts::OverviewTab daily R (v255 Â§2.3) > passes closing_days through, so the fixed scale holds below 20 of them" = "param: same shape, different behaviour"
 "frontend/src/app/workspaces/analytics/tabs/overview.spec.ts::OverviewTab daily R (v255 Â§2.3) > states N, ledger, basis and the last close above the grid" = "param: same shape, different behaviour"
+"frontend/src/app/workspaces/analytics/scope-bar.spec.ts::ScopeBar fields (v246 Â§A2) > wraps every select, date range and segmented of the bar in a field, none captioning itself" = "param: describe setup differs"
+"frontend/src/app/workspaces/watchlist/watchlist.spec.ts::Watchlist toolbar field (v246 Â§A2) > wraps the toolbar's one text input in a field; the field, not the input, carries the slot" = "param: describe setup differs"
+"frontend/src/app/workspaces/analytics/tabs/attribution.spec.ts::attribution.ts never widens the page (v179 Â§2.1) > keeps the phone panel track shrinkable" = "param: describe setup differs"
+"frontend/src/app/workspaces/analytics/tabs/partials.spec.ts::partials.ts never widens the page (v179 Â§2.1, Â§6b.7) > keeps the phone panel track shrinkable" = "param: describe setup differs"
+"frontend/src/app/workspaces/analytics/tabs/attribution.spec.ts::attribution.ts never widens the page (v179 Â§2.1) > sizes its one column to the tab, not to its widest child" = "param: describe setup differs"
+"frontend/src/app/workspaces/analytics/tabs/partials.spec.ts::partials.ts never widens the page (v179 Â§2.1, Â§6b.7) > sizes its one column to the tab, not to its widest child" = "param: describe setup differs"
+"frontend/src/app/workspaces/analytics/tabs/overview.spec.ts::OverviewTab daily R (v255 Â§2.3) > passes closing_days through, so the fixed scale holds below 20 of them" = "param: same shape, different behaviour"
+"frontend/src/app/workspaces/analytics/tabs/overview.spec.ts::OverviewTab daily R (v255 Â§2.3) > states N, ledger, basis and the last close above the grid" = "param: same shape, different behaviour"
+"frontend/src/app/workspaces/analytics/tabs/runner-endings.spec.ts::runner-endings.ts layout source > uses only declared breakpoint values in width queries" = "param: describe setup differs"
+"frontend/src/app/workspaces/dashboard/panels/trading-performance.spec.ts::trading-performance tablet band > uses only declared breakpoint values" = "param: describe setup differs"
+"frontend/src/app/workspaces/dashboard/dashboard.helpers.spec.ts::expectedR > is null once neither entry nor trigger_price, or no target, is known" = "param: two inputs per case; merged test unreadable"
+"frontend/src/app/workspaces/dashboard/dashboard.helpers.spec.ts::expectedR > is null when the stop is missing or equals entry (zero risk)" = "param: two inputs per case; merged test unreadable"
 
 [renamed]

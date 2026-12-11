@@ -14,34 +14,36 @@ import {
 } from './dashboard.helpers';
 
 describe('deriveClosedVisible', () => {
-  it('drops the live price but keeps the shared Held column', () => {
-    const base = ['ticker', 'now', 'plan', 'opened_at', 'closed_at'];
-    expect(deriveClosedVisible(base)).toEqual([
-      'ticker', 'plan', 'opened_at', 'closed_at',
-    ]);
+  // Merged (v268) from "drops the live price but keeps the shared Held column"
+  // and "drops "status" -- every row here is closed, so it would repeat the
+  // heading". 'num' stays in the second: since 2026-09-14 it is a real
+  // shortId+link column (dashboard.ts's numCell), not the em-dash it used to be,
+  // so a closed row's plan id is exactly as useful as an open one's.
+  it.each([
+    { case: 'the live price but keeps the shared Held column',
+      base: ['ticker', 'now', 'plan', 'opened_at', 'closed_at'],
+      expected: ['ticker', 'plan', 'opened_at', 'closed_at'] },
+    { case: '"status" -- every row here is closed, so it would repeat the heading',
+      base: ['num', 'status', 'ticker', 'pnl_pct', 'opened_at'],
+      expected: ['num', 'ticker', 'pnl_pct', 'opened_at'] },
+  ])('drops $case', ({ base, expected }) => {
+    expect(deriveClosedVisible(base)).toEqual(expected);
   });
 
-  it('does not add a synthetic column when "opened_at" is hidden', () => {
-    const base = ['ticker', 'plan', 'now'];
-    expect(deriveClosedVisible(base)).toEqual(['ticker', 'plan']);
+  // Merged (v268) from "does not add a synthetic column when "opened_at" is
+  // hidden" and "drops "direction" -- it folds into the Confidence cell instead".
+  it.each([
+    { case: 'does not add a synthetic column when "opened_at" is hidden',
+      base: ['ticker', 'plan', 'now'], expected: ['ticker', 'plan'] },
+    { case: 'drops "direction" -- it folds into the Confidence cell instead',
+      base: ['direction', 'confidence_level', 'opened_at'], expected: ['confidence_level', 'opened_at'] },
+  ])('narrows the closed columns: $case', ({ base, expected }) => {
+    expect(deriveClosedVisible(base)).toEqual(expected);
   });
 
   it('keeps Held in its normal position', () => {
     const base = ['ticker', 'held', 'opened_at'];
     expect(deriveClosedVisible(base)).toEqual(base);
-  });
-
-  it('drops "direction" -- it folds into the Confidence cell instead', () => {
-    const base = ['direction', 'confidence_level', 'opened_at'];
-    expect(deriveClosedVisible(base)).toEqual(['confidence_level', 'opened_at']);
-  });
-
-  it('drops "status" -- every row here is closed, so it would repeat the heading', () => {
-    // 'num' stays: since 2026-09-14 it is a real shortId+link column
-    // (dashboard.ts's numCell), not the em-dash it used to be, so a closed
-    // row's plan id is exactly as useful as an open one's.
-    const base = ['num', 'status', 'ticker', 'pnl_pct', 'opened_at'];
-    expect(deriveClosedVisible(base)).toEqual(['num', 'ticker', 'pnl_pct', 'opened_at']);
   });
 });
 
@@ -248,18 +250,16 @@ describe('liveUnrealizedAmount', () => {
       .toBeCloseTo(expected);
   });
 
-  it('is null for a PENDING row -- no fill means no shares bought yet', () => {
-    // Unlike livePnlPct, this does NOT fall back to trigger_price: a
-    // percentage can be projected before a fill, a dollar figure cannot.
-    expect(
-      liveUnrealizedAmount({ entry: null, current_price: 105, open_shares: null, direction: 'bullish' }),
-    ).toBeNull();
-  });
-
-  it('is null once current_price is unknown', () => {
-    expect(
-      liveUnrealizedAmount({ entry: 100, current_price: null, open_shares: 10, direction: 'bullish' }),
-    ).toBeNull();
+  // Merged (v268) from "is null for a PENDING row -- no fill means no shares
+  // bought yet" (unlike livePnlPct this does NOT fall back to trigger_price: a
+  // percentage can be projected before a fill, a dollar figure cannot) and "is
+  // null once current_price is unknown".
+  it.each([
+    { case: 'for a PENDING row -- no fill means no shares bought yet',
+      entry: null, current_price: 105, open_shares: null },
+    { case: 'once current_price is unknown', entry: 100, current_price: null, open_shares: 10 },
+  ])('is null $case', ({ entry, current_price, open_shares }) => {
+    expect(liveUnrealizedAmount({ entry, current_price, open_shares, direction: 'bullish' })).toBeNull();
   });
 });
 
