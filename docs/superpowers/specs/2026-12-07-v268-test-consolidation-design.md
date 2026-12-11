@@ -677,6 +677,21 @@ V268-40 notes: the rollback batch ran after the others: the suite could not be b
 
 V268-40b mutate verdicts: 0 PASS, 0 FAIL, 0 UNPROVABLE (none run: all 12 candidates were refused on the pair-reading rules). V268-40b invariant-like keeps: none. fixture_scan found one group (`_lines`, 3 files in tests/infra), moved to tests/infra/conftest.py as the `event_lines` factory; none not moved. Only the infra fixture batch edited tests and was gated (GATE PASS); the keep-only batches edited no test. The replica top-up before the infra gate ended MISMATCH (incremental, 195 rows added); the gate and suite run on their own test databases and passed.
 
+V268-50 residual (Done-when #1 sweep: 17 backend candidates the batches had not merged or kept):
+
+| suite | bucket | functions delta | merged / deleted | kept |
+|---|---|---|---|---|
+| admin | PARAM | -1 | 1 group / 2 functions (`test_raw_stays_text_plain`) | 0 |
+| analytics-metrics | PARAM | -8 | 6 groups / 14 functions (exit reasons, MFE/MAE x2 groups plus excursion prices, payoff ratio x2, pnl-calendar legs) | 0 |
+| analytics-metrics | DUP | -2 | 2 deleted (mutate PASS counting=3 killed=3, both) | 0 |
+| analytics-metrics | CONTRACT | -2 | 1 group / 3 functions (`test_a_flat_series_is_none_rather_than_zero`, parametrised in place: three same-signature metrics of one file, no per-file implementation to subclass) | 0 |
+| planning | PARAM | -1 | 1 group / 2 functions | 0 |
+| scanning | PARAM | 0 | 0 | 2 (param: unrelated promises, only a getsource pin in common) |
+| scanning-intraday | DUP | -1 | merged into one parametrised test (same shape, literals differ) rather than deleted | 0 |
+| admin-core, market-data, market-signals | SUBSUMED | 0 | 0 | 3 (subsumed: different flag key / unknown value never set by survivor / no-block path against a ctx block) |
+
+V268-50 residual mutate verdicts: 3 PASS (analytics-metrics x2, scanning-intraday x1, run before the scanning-intraday pair was merged instead), 0 FAIL, 0 UNPROVABLE; the 3 SUBSUMED were refused on the pair-reading rule (different input), so none run.
+
 ### Phase 3 — frontend batches
 
 | task | areas | bucket | batches | tests before → after | spec files before → after | merged / deleted | kept | first..last commit |
