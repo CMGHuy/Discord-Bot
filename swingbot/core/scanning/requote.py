@@ -1,6 +1,6 @@
 """v171 D5: the pre-post re-quote. One batched fresh quote for the symbols
-about to alert, a re-quote once per symbol whose quote aged past
-QUOTE_MAX_AGE_REQUOTE_S, the 5 s clock from fetch completion to persist, and
+about to alert, a re-quote once per symbol per `iter_fresh` call whose quote
+aged past QUOTE_MAX_AGE_REQUOTE_S, the 5 s clock from fetch completion to persist, and
 (v262) one refetch of a quote past its session's stale limit."""
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import dataclasses
 import logging
 import time
 from datetime import datetime, timezone
-from typing import Any, Callable, Iterator
+from typing import Any, Callable, Iterable, Iterator
 
 from swingbot import config
 from swingbot.core.infra.swallowed import swallowed
@@ -66,8 +66,21 @@ def _issue_at_post(item, price: RebuildPrice, now: datetime) -> None:
         plan.issued_at = now.isoformat()
 
 
+def sum_stats(stats: Iterable[dict]) -> dict:
+    """Key-wise sum of `Requote.stats()` dicts over the union of their keys, in
+    first-seen order; non-numeric values (bools included) are skipped. `kept`
+    and `dropped` count rebuilds, so a held item that passes both the early and
+    the end pass counts `kept` twice."""
+    total: dict = {}
+    for block in stats:
+        for key, value in block.items():
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                total[key] = total.get(key, 0) + value
+    return total
+
+
 class Requote:
-    """Re-quote and rebuild the alerting items of one scan, flag-gated."""
+    """Re-quote and rebuild alerting items, flag-gated. May be iterated again."""
 
     def __init__(self, items, *,
                  quote_fn: Callable[[list[str]], dict[str, QuoteDetail]] | None = None,
@@ -119,7 +132,8 @@ class Requote:
 
     def _refetch_if_stale(self, ticker: str) -> None:
         """v262: one refetch for a quote past its session's stale limit.
-        Shares `_requoted` with the 5 s re-quote (one per ticker per scan);
+        Shares `_requoted` with the 5 s re-quote (one per ticker per `iter_fresh`
+        call);
         futures and spot metals are never refetched. A failed or denied
         refetch keeps the old quote: the plan is labelled, never blocked."""
         if ticker in self._requoted or freshness.is_spot_or_future(ticker):
@@ -157,6 +171,7 @@ class Requote:
         if not self.enabled:
             yield from items
             return
+        self._requoted.clear()          # v263: the re-quote guard is per pass
         for item in items:
             if not _wants_quote(item):
                 yield item

@@ -59,7 +59,7 @@ from .embeds import (
 )
 from .singletons import state, trade_log
 from .regime import get_market_regime
-from .requote import Requote
+from .requote import Requote, sum_stats
 
 
 log = logging.getLogger(__name__)
@@ -576,11 +576,14 @@ def _revoke_cluster_siblings(item, require_confirmation: bool) -> None:
                                   getattr(sib, "previous_confirmed", None))
 
 
-def _rebuild_stats(requote) -> dict:
-    """The scan telemetry's `rebuild` block, present only with the flag on."""
-    if not requote.enabled:
+def _rebuild_stats(requotes) -> dict:
+    """The scan telemetry's `rebuild` block, present only with the flag on;
+    v263: summed over the per-ticker Requotes of an early scan."""
+    group = requotes if isinstance(requotes, list) else [requotes]
+    live = [r for r in group if r.enabled]
+    if not live:
         return {}
-    return {"rebuild": requote.stats()}
+    return {"rebuild": sum_stats(r.stats() for r in live)}
 
 
 def _usable_reversal_price(price) -> bool:
