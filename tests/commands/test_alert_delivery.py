@@ -240,10 +240,21 @@ class Bot:
         return Chan()
 
 
+class FakePosts:
+    """alert_posts as the already-posted check reads it."""
+    def __init__(self, *posted):
+        self.posted = set(posted)
+
+    def posted_for_plan(self, ticker, plan_id):
+        return (ticker, plan_id) in self.posted
+
+
 @pytest.fixture
 def sender(monkeypatch):
     """Records what send_alert_event hands to _deliver_alert."""
-    state = {"plan": _plan("AAPL"), "held": False, "recorded": [], "calls": [], "msg_id": 777}
+    state = {"plan": _plan("AAPL"), "held": False, "recorded": [], "calls": [], "msg_id": 777,
+             "posts": FakePosts()}
+    monkeypatch.setattr(alert_delivery.cooldown, "alert_posts_repo", lambda: state["posts"])
     monkeypatch.setattr(alert_delivery, "_load_plan", lambda plan_id: state["plan"])
     monkeypatch.setattr(alert_delivery.cooldown, "suppressed", lambda plan: state["held"])
     monkeypatch.setattr(alert_delivery.cooldown, "record",
@@ -408,7 +419,9 @@ def test_waking_a_closed_loop_never_raises():
     loop.close()
     wake = alert_delivery.waker("BOT", loop)
     wake()
-    wake()                                       # running was reset: no stuck flag, no raise
+    assert wake._running is False                # a stuck flag would swallow every later wake
+    wake()
+    assert wake._running is False and wake._pending is False
 
 
 def test_waker_is_safe_from_many_threads(monkeypatch):
@@ -431,3 +444,88 @@ def test_waker_is_safe_from_many_threads(monkeypatch):
 
     asyncio.run(main())
     assert 1 <= len(calls) <= 3
+
+
+def test_a_plan_already_posted_is_held_even_with_the_cooldown_off(sender, monkeypatch):
+    monkeypatch.setattr(config, "ALERT_SYMBOL_COOLDOWN_HOURS", 0, raising=False)
+    sender["posts"].posted.add(("AAPL", "p-AAPL"))
+    assert _run(alert_delivery.send_alert_event(Bot(Chan()), _event())) == alert_delivery.HELD
+    assert sender["calls"] == [] and sender["recorded"] == []
+
+
+class FetchingBot:
+    """The alerts channel is either cached or has to be fetched."""
+    def __init__(self, channel, cached):
+        self.channel, self.cached = channel, cached
+
+    def get_channel(self, channel_id):
+        return self.channel if self.cached else None
+
+    async def fetch_channel(self, channel_id):
+        return self.channel
+
+
+@pytest.mark.parametrize("cached", [True, False])
+@pytest.mark.parametrize("mirror_fails", [True, False])
+@pytest.mark.parametrize("trades_id,silent", [("42", True), ("43", False)])
+def test_the_alerts_channel_never_pings_without_a_mirror(
+        quiet, monkeypatch, cached, mirror_fails, trades_id, silent):
+    """mirror_fails False = the mirror is unset: either way the post decides its own silence."""
+    from swingbot.commands import views
+    monkeypatch.setattr(views, "PlanActionView", View)
+    monkeypatch.setattr(config, "DISCORD_CHANNEL_TRADES_ID", trades_id, raising=False)
+    monkeypatch.setattr(alert_delivery, "_load_plan", lambda plan_id: _plan("AAPL"))
+    monkeypatch.setattr(alert_delivery.cooldown, "already_posted", lambda plan: False)
+    monkeypatch.setattr(alert_delivery.cooldown, "suppressed", lambda plan: False)
+    monkeypatch.setattr(alert_delivery.cooldown, "record", lambda plan, outcome: None)
+    mirror = Chan(fail=True) if mirror_fails else None
+    monkeypatch.setattr(alerts, "_simple_alert_channel", lambda: mirror)
+    dest = Chan()
+    _run(alert_delivery.send_alert_event(FetchingBot(dest, cached), _event()))
+    [kwargs] = dest.sent
+    assert kwargs["silent"] is silent
+
+
+def test_a_configured_firehose_is_handed_to_the_delivery(sender, monkeypatch):
+    monkeypatch.setattr(config, "DISCORD_CHANNEL_FIREHOSE_ID", "99", raising=False)
+    dest, firehose = Chan(), Chan()
+
+    class ByIdBot:
+        def get_channel(self, channel_id):
+            return {42: dest, 99: firehose}[channel_id]
+
+    _run(alert_delivery.send_alert_event(ByIdBot(), _event()))
+    [(_, _, kwargs)] = sender["calls"]
+    assert kwargs["firehose_channel"] is firehose and kwargs["firehose_id"] == "99"
+
+
+def test_a_channel_that_cannot_send_is_blocked(sender):
+    with pytest.raises(BlockedDelivery) as err:
+        _run(alert_delivery.send_alert_event(Bot(object()), _event()))
+    assert err.value.code == "channel_unavailable" and sender["calls"] == []
+
+
+def test_a_wake_after_a_cancelled_drain_runs_a_new_tick(monkeypatch):
+    calls = []
+
+    async def main():
+        async def fake_tick(bot, **kwargs):
+            calls.append(bot)
+            if len(calls) == 1:
+                await asyncio.Event().wait()
+            return {}
+
+        monkeypatch.setattr(lifecycle_delivery, "deliver_lifecycle_tick", fake_tick)
+        wake = alert_delivery.waker("BOT", asyncio.get_running_loop())
+        wake()
+        await asyncio.sleep(0.05)
+        [drain] = asyncio.all_tasks() - {asyncio.current_task()}
+        wake()                                   # queued behind the drain about to die
+        drain.cancel()
+        await asyncio.sleep(0.05)
+        assert drain.cancelled()
+        wake()
+        await asyncio.sleep(0.05)
+
+    asyncio.run(main())
+    assert calls == ["BOT", "BOT"]

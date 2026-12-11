@@ -7,8 +7,11 @@ lifecycle drain (`lifecycle_delivery`, which picks the sender by row kind).
 - A row still unfilled once its 120 s hold is over (a crash between the two
   phases) is posted from the stored plan alone.
 - A symbol cooldown hold is acknowledged with the message id `HELD` and
-  nothing is posted. A re-claim after a lost acknowledgement lands there too,
-  so it does not post twice.
+  nothing is posted.
+- A plan that already has a 'posted' alert_posts row is acknowledged as `HELD`
+  too, whatever the cooldown window, so a re-claim after a lost
+  acknowledgement does not post twice. Delivery stays at-least-once between
+  Discord accepting the post and that row being written.
 - `waker` lets a scan thread ask the event loop to drain now: at most one
   drain runs and at most one more is queued. The 30 s tick stays the retry
   path.
@@ -21,6 +24,7 @@ import threading
 import discord
 
 from swingbot import config
+from swingbot.core.infra.silent_channel import silence
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.planning.plan_store import PlanStore
 from swingbot.core.scanning.alert_embeds import build_strategy_alert_embed
@@ -51,6 +55,9 @@ async def _resolve_channel(bot, event: dict):
         raise _blocked_from_discord(error, "channel_unavailable") from None
     if not callable(getattr(channel, "send", None)):
         raise BlockedDelivery("channel_unavailable")
+    # The alerts channel never notifies, whether or not the mirror landed.
+    if str(channel_id) == str(config.DISCORD_CHANNEL_TRADES_ID or ""):
+        return silence(channel)
     return channel
 
 
@@ -71,6 +78,8 @@ async def send_alert_event(bot, event: dict) -> str:
     plan = await asyncio.to_thread(_load_plan, payload["plan_id"])
     if plan is None:
         raise BlockedDelivery("malformed_payload")
+    if await asyncio.to_thread(cooldown.already_posted, plan):
+        return HELD
     if await asyncio.to_thread(cooldown.suppressed, plan):
         await asyncio.to_thread(cooldown.record, plan, "suppressed")
         return HELD
