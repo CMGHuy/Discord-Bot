@@ -75,10 +75,8 @@ def test_an_unknown_event_is_not_filled(db_conn):
 
 def test_a_bad_update_writes_nothing(db_conn):
     repo, event_id = _stub(db_conn)
-    nested = db_conn.begin_nested()
     with pytest.raises(ValueError, match="invalid_alert_payload"):
         repo.fill_payload(event_id, {"embed": "not a dict"}, now=NOW, conn=db_conn)
-    nested.rollback()
     row = _row(repo, db_conn, event_id)
     assert row["payload"]["embed"] is None
     assert _at(row["next_attempt_at"]) == NOW + HOLD
@@ -95,3 +93,34 @@ def test_an_alert_row_counts_as_pending(db_conn):
     before = repo.pending(conn=db_conn)
     _stub(db_conn)
     assert repo.pending(conn=db_conn) == before + 1
+
+
+class Bound:
+    """The repository bound to the test's transaction, in the shape alert_outbox calls."""
+    def __init__(self, repo, conn):
+        self.repo, self.conn = repo, conn
+
+    def enqueue(self, event):
+        self.repo.enqueue(event, conn=self.conn)
+
+    def fill_payload(self, event_id, updates, *, now):
+        return self.repo.fill_payload(event_id, updates, now=now, conn=self.conn)
+
+
+def test_stub_then_fill_through_the_outbox_module(db_conn):
+    from types import SimpleNamespace
+    from swingbot.core import presentation as ui
+    from swingbot.core.presentation.kinds import Kind
+    from swingbot.core.scanning import alert_outbox as ob
+    repo = NotifyQueueRepository()
+    plan = SimpleNamespace(plan_id=f"v263-{uuid4()}", ticker="AAPL")
+    bound = Bound(repo, db_conn)
+    event_id = ob.stub_alert(plan, analysed_at=1000.5, channel_id="42", repo=bound, now=NOW)
+    assert _at(_row(repo, db_conn, event_id)["next_attempt_at"]) == NOW + HOLD
+    full = ui.push_embed(Kind.SETUP_ALERT, "AAPL", "bullish", "Lv4")
+    filled_at = NOW + timedelta(seconds=3)
+    assert ob.fill_alert(event_id, (full, None, plan, None), repo=bound, now=filled_at) is True
+    row = _row(repo, db_conn, event_id)
+    assert ob.embed_from_doc(row["payload"]["embed"]).to_dict() == full.to_dict()
+    assert row["payload"]["simple_embed"] is None
+    assert _at(row["next_attempt_at"]) == filled_at
