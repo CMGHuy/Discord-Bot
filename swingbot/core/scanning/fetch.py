@@ -676,7 +676,8 @@ def _load_cached_daily(ticker: str):
     """
     try:
         if data_refresh.is_stale(ticker, "daily",
-                                 max_age_hours=config.SCAN_CACHE_MAX_AGE_HOURS):
+                                 max_age_hours=config.SCAN_CACHE_MAX_AGE_HOURS,
+                                 date_check=True):
             return None
         return data_store.load_normalized(ticker, "daily")
     except Exception as exc:

@@ -19,6 +19,9 @@ Design notes:
 import logging
 import os
 import time
+from datetime import date, datetime, timezone
+
+import pandas as pd
 
 from swingbot.core.infra.retry import with_retry
 from swingbot.core.infra.swallowed import swallowed
@@ -31,7 +34,9 @@ from swingbot.core.marketdata.adjustments import (
     merge_adjusted)
 from swingbot import config
 from swingbot.core.marketdata import spot_metals, yf_safe
+from swingbot.core.marketdata import freshness_dates
 from swingbot.core.marketdata.providers import router
+from swingbot.core.marketdata.providers.base import is_alpaca_eligible
 from swingbot.core.marketdata.shared.kinds import Asker
 from swingbot.core.marketdata.data_store import (
     DATA_DIR,
@@ -76,6 +81,14 @@ RETRY_BASE_DELAY = 2.0
 # than waiting out its normal staleness window, so the bot keeps chipping at
 # genuine gaps for as long as it runs.
 FAILED_RETRY_HOURS = 0.5
+
+# v271 § 2: after this many empty provider replies in a row, a date-stale
+# daily file is retried on the normal daily cadence instead of every
+# EMPTY_REPLY_RETRY_MINUTES -- a few calls a day, not one per 30 min.
+EMPTY_REPLY_BACKOFF_AFTER = 3
+
+# Bytes read from the end of a CSV to find its last bar.
+_TAIL_BYTES = 4096
 
 
 def load_state() -> dict:
@@ -130,13 +143,22 @@ def _key(symbol: str, timeframe: str) -> str:
 
 
 def is_stale(symbol: str, timeframe: str, base_dir: str = DATA_DIR,
-             max_age_hours: float = None, state: dict = None) -> bool:
+             max_age_hours: float = None, state: dict = None, *,
+             as_of=None, date_check: bool = False) -> bool:
     """True when this symbol/timeframe is missing or old enough to re-fetch.
 
     A record that failed its last attempt becomes eligible again after
     FAILED_RETRY_HOURS instead of its normal (much longer) staleness window,
     so transient outages get chipped away at while the bot runs rather than
     waiting a full day.
+
+    v271 § 2: an empty provider reply still touches the file, so its mtime
+    alone can call a daily file fresh while its last bar is days old. With
+    `date_check=True`, a daily file and FRESHNESS_BY_DATE "on", the file is
+    also stale when its last bar's date is behind the expected session and
+    its mtime is at least `_date_retry_hours` old. `as_of=None` means now
+    (live callers only). The admin watchlist keeps `date_check=False`: a page
+    view must neither read a file's tail nor trigger a fetch.
     """
     tf = timeframe_name(timeframe)
     path = cache_path(symbol, tf, base_dir=base_dir)
@@ -148,8 +170,61 @@ def is_stale(symbol: str, timeframe: str, base_dir: str = DATA_DIR,
             rec = state.get(_key(symbol, tf))
             if rec and rec.get("last_status") == "failed":
                 max_age_hours = min(max_age_hours, FAILED_RETRY_HOURS)
-    age_hours = (time.time() - os.path.getmtime(path)) / 3600.0
-    return age_hours >= max_age_hours
+    if (time.time() - os.path.getmtime(path)) / 3600.0 >= max_age_hours:
+        return True
+    if not (date_check and tf == "daily" and config.FRESHNESS_BY_DATE == "on"):
+        return False
+    return _date_stale(symbol, path, state, as_of)
+
+
+def _tail_bar_date(path: str) -> date | None:
+    """The market date of a CSV's last bar, read from its last 4 KiB.
+
+    None for a header-only file, an unparsable first field or an OSError.
+    """
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - _TAIL_BYTES))
+            tail = f.read().decode("utf-8", errors="replace")
+    except OSError:
+        return None
+    lines = [ln for ln in tail.splitlines() if ln.strip()]
+    if not lines:
+        return None
+    field = lines[-1].split(",", 1)[0].strip()
+    try:
+        ts = pd.Timestamp(field)
+    except (ValueError, TypeError):
+        return None
+    return None if pd.isna(ts) else freshness_dates.bar_date(ts)
+
+
+def _date_retry_hours(state: dict | None, symbol: str) -> float:
+    """How long a date-stale daily file waits between fetch attempts."""
+    rec = (state or {}).get(_key(symbol, "daily")) or {}
+    if rec.get("empty_replies", 0) >= EMPTY_REPLY_BACKOFF_AFTER:
+        return REFRESH_HOURS["daily"]
+    return config.EMPTY_REPLY_RETRY_MINUTES / 60.0
+
+
+def _date_stale(symbol: str, path: str, state: dict | None, as_of) -> bool:
+    """True when the file's last bar is date-stale and its retry window has
+    passed. Any error reads as not stale: the refresher never dies on one
+    bad file."""
+    try:
+        last = _tail_bar_date(path)
+        if last is None:
+            return False
+        now = as_of or datetime.now(timezone.utc)
+        if not freshness_dates.date_is_stale(last, now, us_listed=is_alpaca_eligible(symbol)):
+            return False
+        age_hours = (time.time() - os.path.getmtime(path)) / 3600.0
+        return age_hours >= _date_retry_hours(state, symbol)
+    except Exception as exc:
+        swallowed(log, "marketdata.date_stale", exc, level=logging.DEBUG)
+        return False
 
 
 _PRICE_COLUMNS = ["Open", "High", "Low", "Close"]
@@ -257,7 +332,8 @@ def refresh_symbol(symbol: str, timeframe: str, base_dir: str = DATA_DIR,
     # fresh pair is the common case (hundreds per tick) and must cost no CSV
     # read. "unchanged" tells _record to keep the stored coverage record rather
     # than re-reading the file to rebuild it.
-    if not force and not is_stale(symbol, tf, base_dir=base_dir, state=state):
+    if not force and not is_stale(symbol, tf, base_dir=base_dir, state=state,
+                                  date_check=True):
         return {**out, "status": "fresh", "unchanged": True}
 
     existing = load_from_disk(symbol, tf, base_dir=base_dir)
@@ -389,10 +465,11 @@ def _since(frame, last_date: str):
 
 
 def _due_pairs(symbols, tf: str, base_dir: str, state) -> list[str]:
-    """Warm and stale: a CSV exists and its window has passed (mtime only)."""
+    """Warm and stale: a CSV exists and its window has passed (mtime, plus the
+    v271 data-date rule for daily files)."""
     return [s for s in symbols
             if os.path.exists(cache_path(s, tf, base_dir=base_dir))
-            and is_stale(s, tf, base_dir=base_dir, state=state)]
+            and is_stale(s, tf, base_dir=base_dir, state=state, date_check=True)]
 
 
 def _load_chunk(symbols: list[str], tf: str, base_dir: str) -> dict:
