@@ -20,6 +20,7 @@ container import this module without the rest of the package.
 """
 from __future__ import annotations
 
+import bisect
 import gzip
 import json
 import logging
@@ -388,11 +389,7 @@ def telemetry_rows(since: datetime | None = None, *, data_dir: str | None = None
     return sorted(_new_rows(rows, set()), key=_sort_key)
 
 
-def archive_signature(data_dir: str | None = None) -> tuple:
-    """(name, mtime_ns, size) of the live file, a leftover and every archive that exist."""
-    root = data_dir or _default_data_dir()
-    named = [(name, os.path.join(root, name)) for name in (LIVE_NAME, ROTATING_NAME)]
-    named += [(f"{ARCHIVE_DIRNAME}/{os.path.basename(path)}", path) for _m, path in _archives(root)]
+def _stat_entries(named: list[tuple[str, str]]) -> tuple:
     entries = []
     for name, path in named:
         try:
@@ -401,3 +398,95 @@ def archive_signature(data_dir: str | None = None) -> tuple:
             continue
         entries.append((name, stat.st_mtime_ns, stat.st_size))
     return tuple(entries)
+
+
+def _archive_names(root: str) -> list[tuple[str, str]]:
+    return [(f"{ARCHIVE_DIRNAME}/{os.path.basename(path)}", path) for _m, path in _archives(root)]
+
+
+def archive_signature(data_dir: str | None = None) -> tuple:
+    """(name, mtime_ns, size) of the live file, a leftover and every archive that exist."""
+    root = data_dir or _default_data_dir()
+    named = [(name, os.path.join(root, name)) for name in (LIVE_NAME, ROTATING_NAME)]
+    return _stat_entries(named + _archive_names(root))
+
+
+def archive_only_signature(data_dir: str | None = None) -> tuple:
+    """(name, mtime_ns, size) of every archive: unlike `archive_signature` it
+    ignores the live file and a leftover, so a scan's append leaves it unchanged."""
+    return _stat_entries(_archive_names(data_dir or _default_data_dir()))
+
+
+# -- cached reading for the long-lived admin process -------------------------
+
+@dataclass(frozen=True)
+class _ArchiveCache:
+    """Every archive's rows, de-duplicated and sorted, with their sort keys and
+    the rows by month (to find the overlap with the live side)."""
+    key: tuple
+    rows: list[dict]
+    sort_keys: list[str]
+    by_month: dict[str | None, list[dict]]
+
+
+#: One entry, replaced whole (a single assignment, so a concurrent reader sees
+#: either the old cache or the new one, never a mix).
+_ARCHIVE_CACHE: dict = {"entry": None}
+
+
+def _build_archive_cache(root: str, key: tuple) -> _ArchiveCache:
+    rows: list[dict] = []
+    for _month, path in _archives(root):
+        rows.extend(_archive_rows(path))
+    rows = sorted(_new_rows(rows, set()), key=_sort_key)
+    sort_keys = [_sort_key(row) for row in rows]
+    by_month: dict[str | None, list[dict]] = {}
+    for row, sort_key in zip(rows, sort_keys):
+        by_month.setdefault(sort_key[:7] or None, []).append(row)
+    return _ArchiveCache(key, rows, sort_keys, by_month)
+
+
+def _archive_cache(root: str) -> _ArchiveCache:
+    key = (root, archive_only_signature(root))
+    entry = _ARCHIVE_CACHE["entry"]
+    if entry is None or entry.key != key:
+        entry = _build_archive_cache(root, key)
+        _ARCHIVE_CACHE["entry"] = entry
+    return entry
+
+
+def _live_side(root: str, cache: _ArchiveCache) -> list[dict]:
+    """Leftover then live rows not already archived, sorted; only the months
+    these rows fall in are checked against the archives."""
+    rows: list[dict] = []
+    for name in (ROTATING_NAME, LIVE_NAME):
+        rows.extend(_read_jsonl(os.path.join(root, name))[0])
+    months = {month_of(row) for row in rows} - {None}
+    seen = {row_key(row) for month in months for row in cache.by_month.get(month, ())}
+    return sorted(_new_rows(rows, seen), key=_sort_key)
+
+
+def _merge_sorted(cache: _ArchiveCache, fresh: list[dict]) -> list[dict]:
+    """Insert sorted `fresh` rows into the sorted archive rows; on a tie the
+    archive row comes first, as in telemetry_rows' stable sort."""
+    merged: list[dict] = []
+    start = 0
+    for row in fresh:
+        end = bisect.bisect_right(cache.sort_keys, _sort_key(row), lo=start)
+        merged.extend(cache.rows[start:end])
+        merged.append(row)
+        start = end
+    merged.extend(cache.rows[start:])
+    return merged
+
+
+def cached_telemetry_rows(data_dir: str | None = None) -> list[dict]:
+    """`telemetry_rows(data_dir=...)` over every month, for a long-lived process.
+
+    The parsed archives are cached per `archive_only_signature`, so a call reads
+    only the leftover and the live file (a scan's append never re-decompresses
+    the archives) and de-duplicates only their overlap with the archives.
+    Returns a new list; the row dicts are shared with the cache, read-only."""
+    root = data_dir or _default_data_dir()
+    cache = _archive_cache(root)
+    return _merge_sorted(cache, _live_side(root, cache))

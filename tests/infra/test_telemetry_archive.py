@@ -496,3 +496,76 @@ def test_rows_kept_counts_identical_kept_rows_once(tmp_path):
 
     assert report.rows_kept == 2
     assert _live(tmp_path) == [kept, _row("2026-12-02T15:00:00+00:00")]
+
+
+# -- v264 final review: parsed archives cached on an archive-only signature ----
+
+def _count_archive_reads(monkeypatch):
+    reads = []
+    real = ta.read_archive
+    monkeypatch.setattr(ta, "read_archive", lambda path: reads.append(path) or real(path))
+    return reads
+
+
+def test_archive_only_signature_ignores_the_live_file_and_the_leftover(tmp_path):
+    assert ta.archive_only_signature(str(tmp_path / "nowhere")) == ()
+    _write_live(tmp_path, [_row("2026-12-01T15:00:00+00:00")])
+    _write_leftover(tmp_path, [_row("2026-11-30T15:00:00+00:00")])
+    assert ta.archive_only_signature(str(tmp_path)) == ()
+    _seed_archive(tmp_path, "2026-10")
+    first = ta.archive_only_signature(str(tmp_path))
+    assert [name for name, _m, _s in first] == ["telemetry/scan_telemetry-2026-10.jsonl.gz"]
+    _write_live(tmp_path, [_row("2026-12-01T15:00:00+00:00"), _row("2026-12-02T15:00:00+00:00")])
+    assert ta.archive_only_signature(str(tmp_path)) == first
+
+
+def test_cached_telemetry_rows_returns_what_telemetry_rows_returns(tmp_path):
+    _seed_archive(tmp_path, "2026-10", [_row("2026-10-15T15:00:00+00:00"),
+                                        _row("2026-10-16T15:00:00+00:00")])
+    _seed_archive(tmp_path, "2026-11", [{"type": "deploy", "at": "2026-11-20T09:00:00Z"},
+                                        _row("2026-11-30T15:00:00+00:00")])
+    _write_leftover(tmp_path, [_row("2026-11-30T15:00:00+00:00"),        # already archived
+                               _row("2026-11-30T15:00:00Z", late=True),
+                               _row("2026-12-01T15:00:00+00:00")])
+    _write_live(tmp_path, [{"type": "deploy", "at": "2026-11-20T09:00:00+00:00"},   # same row, other offset
+                           _row("2026-12-01T15:00:00+00:00"), {"duration_s": 7},
+                           _row("2026-10-16T15:00:00+00:00", tie=True)])
+    expected = ta.telemetry_rows(data_dir=str(tmp_path))
+    assert ta.cached_telemetry_rows(str(tmp_path)) == expected
+    assert ta.cached_telemetry_rows(str(tmp_path)) == expected
+    assert len(expected) == 8
+
+
+def test_archives_are_not_re_read_when_only_the_live_file_changes(tmp_path, monkeypatch):
+    _seed_archive(tmp_path, "2026-10")
+    _seed_archive(tmp_path, "2026-11")
+    _write_live(tmp_path, [_row("2026-12-01T15:00:00+00:00")])
+    reads = _count_archive_reads(monkeypatch)
+
+    assert len(ta.cached_telemetry_rows(str(tmp_path))) == 3
+    assert len(reads) == 2
+    with open(tmp_path / ta.LIVE_NAME, "a", encoding="utf-8") as handle:
+        handle.write(json.dumps(_row("2026-12-02T15:00:00+00:00")) + "\n")
+    _write_leftover(tmp_path, [_row("2026-11-30T09:00:00+00:00")])
+
+    rows = ta.cached_telemetry_rows(str(tmp_path))
+
+    assert [row["at"][:10] for row in rows] == [
+        "2026-10-15", "2026-11-15", "2026-11-30", "2026-12-01", "2026-12-02"]
+    assert len(reads) == 2
+    _seed_archive(tmp_path, "2026-09")
+    assert len(ta.cached_telemetry_rows(str(tmp_path))) == 6
+    assert len(reads) == 5
+
+
+def test_a_caller_cannot_mutate_the_cached_archive_rows(tmp_path):
+    _seed_archive(tmp_path, "2026-10")
+    ta.cached_telemetry_rows(str(tmp_path)).clear()
+    assert len(ta.cached_telemetry_rows(str(tmp_path))) == 1
+
+
+def test_cached_telemetry_rows_defaults_to_the_configured_data_dir(tmp_path, monkeypatch):
+    from swingbot import config
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    _write_live(tmp_path, [_row("2026-12-01T15:00:00+00:00")])
+    assert ta.cached_telemetry_rows() == [_row("2026-12-01T15:00:00+00:00")]
