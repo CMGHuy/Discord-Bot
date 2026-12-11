@@ -492,22 +492,18 @@ describe('TradeDetail — the cohort risk chip (v86 C8)', () => {
     expect(hint).toContain('−0.38R');
   });
 
-  it('prints a zero cohort expectancy unsigned (v240 Decision 10)', () => {
+  // Merged (v268) from "prints a zero cohort expectancy unsigned (v240 Decision
+  // 10)" and "prints a rounded-away cohort loss unsigned (v240 Decision 10)".
+  it.each([
+    { case: 'a zero cohort expectancy', expectancy_r: 0, signed: '+0.00R' },
+    { case: 'a rounded-away cohort loss', expectancy_r: -0.004, signed: '−0.00R' },
+  ])('prints $case unsigned (v240 Decision 10)', ({ expectancy_r, signed }) => {
     const el = renderHeader('COHORT_POOR', {
-      win_rate: 50, expectancy_r: 0, n_live: 10, n_backtest: 40, run_date: '2026-09-14',
+      win_rate: 50, expectancy_r, n_live: 10, n_backtest: 40, run_date: '2026-09-14',
     });
     const hint = el.querySelector('.tags > sb-chip + sb-hint [role="tooltip"]')!.textContent!;
     expect(hint).toContain('50.0% WR / 0.00R');
-    expect(hint).not.toContain('+0.00R');
-  });
-
-  it('prints a rounded-away cohort loss unsigned (v240 Decision 10)', () => {
-    const el = renderHeader('COHORT_POOR', {
-      win_rate: 50, expectancy_r: -0.004, n_live: 10, n_backtest: 40, run_date: '2026-09-14',
-    });
-    const hint = el.querySelector('.tags > sb-chip + sb-hint [role="tooltip"]')!.textContent!;
-    expect(hint).toContain('50.0% WR / 0.00R');
-    expect(hint).not.toContain('−0.00R');
+    expect(hint).not.toContain(signed);
   });
 
   it('renders a positive-toned chip for COHORT_STRONG', () => {
@@ -1059,14 +1055,15 @@ describe('TradeDetail — arrival banner from the plan page (v151)', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  it('says the plan is closed when redirected from a closed plan', () => {
-    const el = mountWithState({ from: 'plan' }, 'CLOSED');
-    expect(el.querySelector('.arrival')?.textContent).toContain('This plan is closed');
-  });
-
-  it('says the plan was cancelled when redirected from a cancelled plan', () => {
-    const el = mountWithState({ from: 'plan' }, 'CANCELLED');
-    expect(el.querySelector('.arrival')?.textContent).toContain('This plan was cancelled');
+  // Merged (v268) from "says the plan is closed when redirected from a closed
+  // plan" and "says the plan was cancelled when redirected from a cancelled plan".
+  it.each([
+    { case: 'is closed when redirected from a closed plan', status: 'CLOSED', text: 'This plan is closed' },
+    { case: 'was cancelled when redirected from a cancelled plan', status: 'CANCELLED',
+      text: 'This plan was cancelled' },
+  ])('says the plan $case', ({ status, text }) => {
+    const el = mountWithState({ from: 'plan' }, status);
+    expect(el.querySelector('.arrival')?.textContent).toContain(text);
   });
 
   it('says the plan has expired when redirected from an expired pending plan', () => {
