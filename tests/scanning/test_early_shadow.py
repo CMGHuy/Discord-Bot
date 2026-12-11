@@ -140,3 +140,22 @@ def test_a_failing_open_trades_read_skips_the_shadow(early, caplog):
 def test_a_halting_open_trades_read_still_raises(early):
     with pytest.raises(StoreWriteHalt):
         scan_run._shadow_open_at_start(object(), _open_read(StoreWriteHalt("db down")))
+
+
+def test_the_row_lists_the_held_end_pass_and_suppressed_entries(early):
+    held, merged = _item("HLD", 65), _item("END", 75)
+    plan = SimpleNamespace(ticker="END", horizon_key="4w", direction="bullish")
+    ectx = SimpleNamespace(merged=[held, merged], held=[(held, object())],
+                           sink=SimpleNamespace(posted=[]))
+    ap = SimpleNamespace(
+        account_cfg={"balance": 10_000.0, "risk_pct": 1.0}, posted={},
+        alerts=[("embed", None, plan, None)],
+        suppressed=[{"ticker": "SUP", "by_ticker": "END", "score": 60, "by_score": 75}],
+        trade_log=SimpleNamespace(get_trades=lambda **_kwargs: []))
+
+    scan_run._write_shadow(ectx, ap, [])
+
+    [row] = _rows()
+    assert row["held"] == [{"ticker": "HLD", "horizon": "4w", "direction": "bullish", "score": 65}]
+    assert row["end_pass"] == [{"ticker": "END", "horizon": "4w", "direction": "bullish", "score": 75}]
+    assert row["suppressed"] == [{"ticker": "SUP", "horizon": None, "direction": None, "score": 60}]
