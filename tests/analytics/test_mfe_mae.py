@@ -1,32 +1,27 @@
+import pytest
+
 from tests.conftest import make_ohlcv
 from swingbot.core.analytics.mfe_mae import compute_mfe_mae, excursion_prices
 
 
-def test_bullish_mfe_mae_and_exit_efficiency():
-    # Flat bars (spread_pct=0.0) so High == Low == Close on every bar --
-    # lets us place the swing high (108) and swing low (98) on separate
-    # bars using only make_ohlcv's real (closes, spread_pct) signature.
-    # Bars: 2026-03-02..03-05 (bdate_range skips the weekend that would
-    # otherwise fall in this run).
-    df = make_ohlcv([100, 108, 98, 104], spread_pct=0.0, start="2026-03-02")
-    t = {"direction": "bullish", "entry": 100.0, "stop_loss": 96.0, "exit_price": 104.0,
+@pytest.mark.parametrize(("direction", "closes", "stop_loss", "exit_price"), [
+    pytest.param("bullish", [100, 108, 98, 104], 96.0, 104.0, id="bullish_mfe_mae_and_exit_efficiency"),
+    pytest.param("bearish", [100, 92, 102, 96], 104.0, 96.0, id="bearish_mirror"),
+])
+def test_mfe_mae_and_exit_efficiency(direction, closes, stop_loss, exit_price):
+    """Merged (v268) from test_bullish_mfe_mae_and_exit_efficiency (flat bars put the swing
+    high 108 and swing low 98 on separate bars) and test_bearish_mirror (the same figures
+    mirrored for a short)."""
+    # Flat bars (spread_pct=0.0) so High == Low == Close on every bar.
+    # Bars: 2026-03-02..03-05 (bdate_range skips the weekend).
+    df = make_ohlcv(closes, spread_pct=0.0, start="2026-03-02")
+    t = {"direction": direction, "entry": 100.0, "stop_loss": stop_loss, "exit_price": exit_price,
          "opened_at": "2026-03-02T15:00:00+00:00", "closed_at": "2026-03-05T15:00:00+00:00",
          "status": "win"}
     m = compute_mfe_mae(t, df)
-    assert m["mfe_r"] == 2.0            # (108-100)/4
-    assert m["mae_r"] == 0.5            # (100-98)/4
+    assert m["mfe_r"] == 2.0            # 8 of price move over risk 4
+    assert m["mae_r"] == 0.5            # 2 of adverse move over risk 4
     assert m["exit_efficiency"] == 0.5  # realized r=1.0 of a 2.0R max move
-
-
-def test_bearish_mirror():
-    df = make_ohlcv([100, 92, 102, 96], spread_pct=0.0, start="2026-03-02")
-    t = {"direction": "bearish", "entry": 100.0, "stop_loss": 104.0, "exit_price": 96.0,
-         "opened_at": "2026-03-02T15:00:00+00:00", "closed_at": "2026-03-05T15:00:00+00:00",
-         "status": "win"}
-    m = compute_mfe_mae(t, df)
-    assert m["mfe_r"] == 2.0            # (100-92)/4
-    assert m["mae_r"] == 0.5            # (102-100)/4
-    assert m["exit_efficiency"] == 0.5
 
 
 def test_zero_risk_returns_none():
@@ -99,23 +94,22 @@ def test_entry_day_bar_contains_price_extreme():
     assert m["mae_r"] == 0.25  # (100-99)/4
 
 
-def test_excursion_prices_long():
-    # entry 100, risk 2: +2R high is 104, a 0.25R adverse move is 99.5
-    assert excursion_prices(100.0, 2.0, True, 2.0, 0.25) == (104.0, 99.5)
-
-
-def test_excursion_prices_short_mirror():
-    assert excursion_prices(100.0, 2.0, False, 2.0, 0.25) == (96.0, 100.5)
+@pytest.mark.parametrize(("entry", "risk", "is_long", "mfe_r", "mae_r", "expected"), [
+    pytest.param(100.0, 2.0, True, 2.0, 0.25, (104.0, 99.5), id="long"),
+    pytest.param(100.0, 2.0, False, 2.0, 0.25, (96.0, 100.5), id="short_mirror"),
+    pytest.param(142.1, 4.3, True, 0.0, 0.0, (142.1, 142.1), id="zero_r_is_the_entry_price"),
+])
+def test_excursion_prices(entry, risk, is_long, mfe_r, mae_r, expected):
+    """Merged (v268) from test_excursion_prices_long (entry 100, risk 2: +2R high is 104,
+    a 0.25R adverse move is 99.5), test_excursion_prices_short_mirror and
+    test_excursion_prices_zero_r_is_the_entry_price."""
+    assert excursion_prices(entry, risk, is_long, mfe_r, mae_r) == expected
 
 
 def test_excursion_prices_none_in_none_out():
     assert excursion_prices(100.0, 2.0, True, None, 0.5) == (None, 99.0)
     assert excursion_prices(100.0, 2.0, True, 1.0, None) == (102.0, None)
     assert excursion_prices(100.0, 2.0, True, None, None) == (None, None)
-
-
-def test_excursion_prices_zero_r_is_the_entry_price():
-    assert excursion_prices(142.1, 4.3, True, 0.0, 0.0) == (142.1, 142.1)
 
 
 def test_excursion_prices_round_to_four_places():

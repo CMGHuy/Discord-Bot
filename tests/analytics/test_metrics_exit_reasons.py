@@ -103,14 +103,6 @@ def test_production_close_reasons_map_by_exact_text(text, status, bucket):
     assert metrics.exit_reason_bucket(trade) == bucket
 
 
-def test_an_unlisted_text_that_merely_contains_a_mapped_word_is_still_other():
-    # Exact match only (metrics.exit_reason_bucket docstring): a substring
-    # rule is how a table like this starts lying.
-    trade = {"status": "win", "close_reason": "not a stop at all", "entry": 100.0,
-             "stop_loss": 99.0, "direction": "bullish", "exit_price": 101.0}
-    assert metrics.exit_reason_bucket(trade) == "other"
-
-
 @pytest.mark.parametrize(("text", "status"), [
     pytest.param("auto (price monitor)", "win", id="price-monitor-win"),
     pytest.param("auto (price monitor)", "loss", id="price-monitor-loss"),
@@ -178,16 +170,20 @@ def test_text_with_no_exact_name_or_alias_is_none_not_a_guess(text):
     assert metrics.exit_reason_bucket_text(text) is None
 
 
-def test_the_trade_level_bucket_does_not_gain_the_texts_stripping():
-    # Pins "output unchanged": close_reason_text only lowercases, so a
-    # padded reason on a whole trade stayed "other" before v165 and must
-    # stay "other" after it. Only the leg path normalises whitespace.
-    trade = {"status": "loss", "close_reason": " loss ", "entry": 100.0,
-             "stop_loss": 99.0, "direction": "bullish", "exit_price": 99.0}
-    assert metrics.exit_reason_bucket(trade) == "other"
-
-
-def test_the_trade_level_bucket_still_falls_back_to_resolve_outcome():
-    trade = {"status": "closed", "close_reason": "scratch exit", "entry": 100.0,
-             "stop_loss": 99.0, "direction": "bullish", "exit_price": 100.0}
-    assert metrics.exit_reason_bucket(trade) == "scratch"
+@pytest.mark.parametrize(("status", "close_reason", "exit_price", "bucket"), [
+    # Exact match only (metrics.exit_reason_bucket docstring): a substring rule is how a
+    # table like this starts lying.
+    pytest.param("win", "not a stop at all", 101.0, "other", id="unlisted_text_containing_a_mapped_word_is_other"),
+    # Pins "output unchanged": close_reason_text only lowercases, so a padded reason on a
+    # whole trade stayed "other" before v165 and must stay "other" after it. Only the leg
+    # path normalises whitespace.
+    pytest.param("loss", " loss ", 99.0, "other", id="does_not_gain_the_texts_stripping"),
+    pytest.param("closed", "scratch exit", 100.0, "scratch", id="still_falls_back_to_resolve_outcome"),
+])
+def test_the_trade_level_bucket(status, close_reason, exit_price, bucket):
+    """Merged (v268) from test_an_unlisted_text_that_merely_contains_a_mapped_word_is_still_other,
+    test_the_trade_level_bucket_does_not_gain_the_texts_stripping and
+    test_the_trade_level_bucket_still_falls_back_to_resolve_outcome."""
+    trade = {"status": status, "close_reason": close_reason, "entry": 100.0,
+             "stop_loss": 99.0, "direction": "bullish", "exit_price": exit_price}
+    assert metrics.exit_reason_bucket(trade) == bucket
