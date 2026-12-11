@@ -887,6 +887,11 @@ and refresher). `shadow` and `on` work only with `MARKETDATA_LAYER=on`
    Cache-bucket frame diffs (`fr.cdif`) are the cache's age against the vendor, not a failure.
 3. **On.** On `SWITCH`, through `mirror-prod`: `python3 scripts/ops/env_set.py MARKETDATA_ASYNC on`
    plus `docker compose kill -s HUP bot`, then record the timestamp in the table above.
+   With the v263 release this also hands the 60 s stop monitor's quotes to `md_loop`
+   (V263-20; spot metals keep the spawned worker), whatever `ALERT_EARLY_POST` and
+   `STREAM_MONITOR` say. The shadow soak never measured that path: for the first
+   sessions on `on`, watch the trade monitor's quote failures and tick time, and use
+   the rollback below if they rise.
 4. **Measure** goals 1-2 at 92 tickers: `phases_s` p50 of crawl + live_prices +
    enrichment from `data/scan_telemetry.jsonl`, and
    `docker compose exec -T bot python scripts/reports/alpaca_headroom.py --days 5`

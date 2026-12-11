@@ -793,3 +793,9 @@ a behaviour change, never a fixture to refresh.
   that contends it, so a test driving contention under `asyncio.run`
   monkeypatches a fresh Lock. `PlanManager.poll` is baselined at complexity 19,
   so the lock goes around the call, never inside it.
+- **`MARKETDATA_ASYNC=on` moves the 60 s stop monitor's quotes onto `md_loop`
+  (V263-20), whatever `ALERT_EARLY_POST` and `STREAM_MONITOR` say.** Spot
+  metals keep the spawned worker. The v262 shadow soak never measured this
+  path, so the v262 `on` step turns it on unmeasured: watch the monitor's
+  quote failures and tick time after that flip, and roll back with
+  `MARKETDATA_ASYNC=off` (`docs/deploy/DEPLOY_HETZNER.md`, v262 rollout).
