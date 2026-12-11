@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 import swingbot.config as config
-from swingbot.core.scanning import scan_run
+from swingbot.core.scanning import fetch, scan_run
 
 ACCOUNT = {"balance": 10_000.0, "risk_pct": 1.0, "max_open_positions": 5}
 TODAY = ["persist", "log_trade", "chart", "heat", "cluster", "kill", "embed", "secondary"]
@@ -162,3 +162,50 @@ def test_the_cap_edge_counts_the_candidate_twice_today(alert_env):
     ap = make_pass(alert_env.tlog(open_trades=[{"ticker": f"X{i}", "risk_pct": 1.0} for i in range(5)]))
     assert scan_run._build_alert(item, ap, None) == "alerted"
     assert item.heat_blocked["open_heat"] == 6.0
+
+
+def test_a_manual_check_shows_an_open_ticker_without_logging_it(alert_env):
+    tlog = alert_env.tlog(existing={"id": 1, "ticker": "AAPL", "direction": "bullish"})
+    ap = make_pass(tlog, require_confirmation=False)
+    assert scan_run._build_alert(make_item(), ap, None) == "alerted"
+    assert "persist" not in alert_env.trace and "log_trade" not in alert_env.trace
+    assert len(ap.alerts) == 1 and ap.skipped_already_open == 0
+
+
+def test_an_unmet_item_is_never_posted(alert_env):
+    ap = make_pass(alert_env.tlog(), require_confirmation=False)
+    assert scan_run._build_alert(make_item(ok=False), ap, None) == "skipped"
+    assert alert_env.trace == [] and ap.alerts == []
+
+
+def test_an_approved_reversal_settles_then_opens_the_new_side(alert_env, monkeypatch):
+    existing = {"id": 7, "ticker": "AAPL", "direction": "bearish"}
+    settled = []
+    monkeypatch.setattr(scan_run, "evaluate_reversal",
+                        lambda *a, **k: SimpleNamespace(allowed=True, reason="flip"))
+    monkeypatch.setattr(scan_run, "reversals_for_ticker", lambda trades, ticker: [])
+    monkeypatch.setattr(fetch, "get_current_price", lambda ticker, allow_stale: 101.0)
+    monkeypatch.setattr(scan_run, "_settle_reversal",
+                        lambda log, trade, price: settled.append((trade["id"], price)) or {"status": "closed"})
+    ap = make_pass(alert_env.tlog(existing=existing))
+    assert scan_run._build_alert(make_item(), ap, None) == "alerted"
+    assert settled == [(7, 101.0)] and ap.reversed_count == 1
+    assert "log_trade" in alert_env.trace
+
+
+def test_an_unsettled_reversal_skips_as_already_open(alert_env, monkeypatch):
+    existing = {"id": 7, "ticker": "AAPL", "direction": "bearish"}
+    monkeypatch.setattr(scan_run, "evaluate_reversal",
+                        lambda *a, **k: SimpleNamespace(allowed=True, reason="flip"))
+    monkeypatch.setattr(scan_run, "reversals_for_ticker", lambda trades, ticker: [])
+    monkeypatch.setattr(fetch, "get_current_price", lambda ticker, allow_stale: None)
+    monkeypatch.setattr(scan_run, "_settle_reversal", lambda log, trade, price: None)
+    ap = make_pass(alert_env.tlog(existing=existing))
+    assert scan_run._build_alert(make_item(), ap, None) == "skipped"
+    assert ap.reversed_count == 0 and ap.skipped_already_open == 1
+
+
+def test_each_built_alert_moves_the_progress(alert_env):
+    progress = SimpleNamespace(alerts_done=0)
+    scan_run._build_alert(make_item(), make_pass(alert_env.tlog(), progress=progress), None)
+    assert progress.alerts_done == 1
