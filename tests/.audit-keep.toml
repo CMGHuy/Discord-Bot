@@ -1110,5 +1110,10 @@
 "frontend/src/app/workspaces/trades/trades.spec.ts::Trades rowKey > is unique for two leg-rows sharing one id" = "contract: fewer than 3 implementations"
 "frontend/src/app/workspaces/watchlist/ticker-detail.spec.ts::TickerDetail rowKey > is unique for two leg-rows sharing one id" = "gate: lost frontend/src/app/workspaces/watchlist/ticker-detail.ts: lines 112"
 "frontend/src/app/workspaces/watchlist/ticker-detail.spec.ts::TickerDetail row motion (v256 §1) > opts the ticker's trades table into row motion" = "gate: lost frontend/src/app/workspaces/watchlist/ticker-detail.ts: lines 112"
+"tests/scanning/test_context_block_callers.py::test_the_scan_calls_the_helper_and_attaches_nowhere_else" = "param: unrelated promises (market-context attach vs reversal settle) pinned in their own feature files; the shared shape is only an inspect.getsource pin"
+"tests/scanning/test_reversal_placeholder.py::test_the_scan_loop_settles_reversals_through_the_helper" = "param: unrelated promises (market-context attach vs reversal settle) pinned in their own feature files; the shared shape is only an inspect.getsource pin"
+"tests/admin/test_live_updates_e2e.py::test_a_flag_write_raises_the_scan_event" = "subsumed: writes a different flag key (scan_running) than the survivor (stop_scan); not the same input"
+"tests/marketdata/test_async_mode.py::test_unknown_value_is_off" = "subsumed: survivor never sets an unknown value; this one alone pins that an unrecognised MARKETDATA_ASYNC falls back to off"
+"tests/market/test_market_context.py::test_attach_rejects_a_spy_frame_without_close" = "subsumed: survivor passes a precomputed ctx block, this one is the no-block path; different input"
 
 [renamed]
