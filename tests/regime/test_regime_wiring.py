@@ -79,7 +79,7 @@ def test_the_scan_runs_the_pass_once_and_threads_its_day_into_every_builder():
     assert runners == ["_sync_run_scan"]
     (call,) = _calls(fns["_sync_run_scan"], "regime_for_pass")
     assert ast.unparse(call) == "regime_scan.regime_for_pass()"
-    wanted = {"_MergeCtx", "_maybe_run_strategy_pass", "partial"}
+    wanted = {"_MergeCtx", "_maybe_run_strategy_pass", "_AlertPass"}
     seen = {}
     for node in (n for n in ast.walk(fns["_sync_run_scan"]) if isinstance(n, ast.Call)):
         name = getattr(node.func, "attr", None) or getattr(node.func, "id", None)
@@ -87,6 +87,12 @@ def test_the_scan_runs_the_pass_once_and_threads_its_day_into_every_builder():
             seen[name] = {k.arg: ast.unparse(k.value) for k in node.keywords}.get("regime_day")
     assert seen == {name: "regime_day" for name in wanted}
     assert _attach_hop_keywords(fns["_attach_merged_plan"])["regime_day"] == "ctx.regime_day"
+
+
+def test_the_rebuild_partial_reads_the_day_off_the_pass():
+    """v263: the rebuild partial left _sync_run_scan for `_rebuild_fn`."""
+    (partial,) = _calls(_functions(scan_run)["_rebuild_fn"], "partial")
+    assert {k.arg: ast.unparse(k.value) for k in partial.keywords}["regime_day"] == "ap.regime_day"
 
 
 def test_the_bare_context_carries_the_day():

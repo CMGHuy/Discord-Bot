@@ -147,7 +147,7 @@ def test_the_scan_threads_its_label_into_every_builder():
     tree = ast.parse(inspect.getsource(scan_run))
     fn = next(n for n in ast.walk(tree)
               if isinstance(n, ast.FunctionDef) and n.name == "_sync_run_scan")
-    wanted = {"_MergeCtx", "_maybe_run_strategy_pass", "partial"}
+    wanted = {"_MergeCtx", "_maybe_run_strategy_pass", "_AlertPass"}
     seen = []
     for call in (n for n in ast.walk(fn) if isinstance(n, ast.Call)):
         func = call.func
@@ -158,6 +158,16 @@ def test_the_scan_threads_its_label_into_every_builder():
     assert {name for name, _ in seen} == wanted
     assert all(value == "shock_state" for _, value in seen), seen
     assert _attach_hop_keywords(tree)["shock_state"] == "ctx.shock_state"
+
+
+def test_the_rebuild_partial_reads_the_label_off_the_pass():
+    """v263: the rebuild partial left _sync_run_scan for `_rebuild_fn`."""
+    tree = ast.parse(inspect.getsource(scan_run))
+    rebuild_fn = next(n for n in ast.walk(tree)
+                      if isinstance(n, ast.FunctionDef) and n.name == "_rebuild_fn")
+    (partial,) = [c for c in ast.walk(rebuild_fn) if isinstance(c, ast.Call)
+                  and getattr(c.func, "attr", None) == "partial"]
+    assert {k.arg: ast.unparse(k.value) for k in partial.keywords}["shock_state"] == "ap.shock_state"
 
 
 def _attach_hop_keywords(node) -> dict:

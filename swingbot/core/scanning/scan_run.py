@@ -8,6 +8,7 @@ import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
+from typing import Callable
 
 from swingbot import config
 from swingbot.config import auto_reload_if_changed
@@ -47,7 +48,7 @@ from swingbot.core.tracking import plan_links
 from swingbot.core.tracking.performance import TradeLog
 from swingbot.scan_params import ScanParams
 
-from . import (analyze, dedup, fetch, fetch_async, intraday_gate, intraday_scan, lane_overlap,
+from . import (analyze, dedup, early_post, fetch, fetch_async, intraday_gate, intraday_scan, lane_overlap,
                progress_store, regime_scan, rejection_recorder, runstate, scan_events, shock_scan,
                short_funnel, strategy_pass, telemetry)
 from . import structure as analysis_structure
@@ -311,6 +312,9 @@ class ScanProgress:
         self.alerts_done = 0
         self.funnel = None             # filled in at the very end with the full funnel summary dict
         self.stopped = False           # True if a stop request cut this scan short (see request_stop())
+        self.early_alerts = []         # v263: alerts posted early through the outbox (EarlySink.posted itself)
+        self.posted_before_kill = []   # v263: tickers posted early before a mid-scan kill engagement
+        self.held = 0                  # v263: early plans held back for the end-of-scan pass
 
     @property
     def pct(self) -> int:
@@ -938,6 +942,10 @@ class _AlertPass:
     posted: dict = field(default_factory=dict)
     suppressed: list = field(default_factory=list)
     sink: "early_post.EarlySink | None" = None
+    # v259 inputs of the pre-post rebuild (_rebuild_fn): the pass's intraday
+    # snapshot and the ticker -> sector map.
+    intraday: object = None
+    sector_of: dict = field(default_factory=dict)
 
 
 def _early_order(item, ap: _AlertPass) -> bool:
@@ -1175,6 +1183,7 @@ def _record_paper_trade(item, ap: _AlertPass, requote, df, h, explanation, nums,
         # v116: BEFORE log_trade, so a halting plan write leaves no
         # trade without an alert (earlier results ride on the halt).
         _persist_plan_v2(plan_v2, ap.alerts, requote)
+        item.stored_plan_id = plan_v2.plan_id   # v263: an early failure past here is never retried
         _note_analysed(item, plan_v2)
     event_id = ap.sink.stub(plan_v2, getattr(item, "analysed_at", None)) if early else None
 
@@ -1441,9 +1450,224 @@ def _build_alert(item, ap: _AlertPass, requote) -> str:
     return "alerted"
 
 
+# ---------------------------------------------------------------------------
+# Early-post wiring (v263): the consumer side of _sync_run_scan's ANALYZE
+# phase, and the end-of-scan pass both paths share.
+# ---------------------------------------------------------------------------
+
+def _early_reserve_cap(early_post_wake) -> float | None:
+    """The reduced heat cap (% of balance) of an early-post scan, or None for
+    the end-of-scan path. Read once per scan, right after the config reload."""
+    if early_post_wake is None or config.ALERT_EARLY_POST != "on":
+        return None
+    return config.PORTFOLIO_HEAT_CAP_PCT * (1.0 - config.HEAT_EARLY_RESERVE_PCT / 100.0)
+
+
+@dataclass
+class _EarlyCtx:
+    """One early-post scan's state. Only the consumer thread touches it until
+    `EarlyPoster.finish()` returns, then only the scan thread.
+
+    `merged` is the scan's own `scan_items` list, so every raw item the
+    consumer's merge kept is counted where the funnel log, `qualifying_found`
+    and `record_dedup` read it."""
+    mctx: _MergeCtx
+    tally: _MergeTally
+    ap: _AlertPass
+    sink: object
+    kill: _KillWatch
+    rebuild: Callable
+    merged: list
+    deduped: list = field(default_factory=list)     # per-ticker dedup representatives
+    end_items: list = field(default_factory=list)   # representatives left for the end pass
+    held: list = field(default_factory=list)        # (item, its per-ticker Requote) pairs
+    requotes: list = field(default_factory=list)    # every per-ticker Requote
+    consumed: int = 0                               # len(merged) when the consumer finished
+    fallback: int = 0                               # tickers the consumer handed back
+
+
+def _rebuild_fn(ap: _AlertPass, fresh_data) -> Callable:
+    """The pre-post rebuild (v171 D5) with the pass's scan-wide inputs."""
+    return functools.partial(
+        _rebuild_item, fresh_data=fresh_data, regimes=ap.regimes, regime=ap.regime,
+        require_confirmation=ap.require_confirmation, shock_state=ap.shock_state,
+        regime_day=ap.regime_day, intraday=ap.intraday, sector_of=ap.sector_of)
+
+
+def _watch_kill(kill: _KillWatch, tally: _MergeTally, ap: _AlertPass) -> None:
+    """One kill-switch check against the running data-quality count."""
+    kill.check(tally.data_quality_failed)
+
+
+def _early_ctx(scan_items: list, mctx: _MergeCtx, tally: _MergeTally, ap: _AlertPass,
+               spy_df, total: int, wake, reserve_cap: float | None) -> "_EarlyCtx | None":
+    """The early-post context, or None (end-of-scan path) without a reserve cap.
+    Arms `ap` with the outbox sink and the reduced cap, and checks the kill
+    switch once so drawdown and the SPY move engage it before any ticker."""
+    if reserve_cap is None:
+        return None
+    sink = early_post.EarlySink(config.DISCORD_CHANNEL_TRADES_ID, wake)
+    ap.sink, ap.reserve_cap_pct = sink, reserve_cap
+    kill = _KillWatch(*_kill_inputs(spy_df), total)
+    ectx = _EarlyCtx(mctx=mctx, tally=tally, ap=ap, sink=sink, kill=kill,
+                     rebuild=_rebuild_fn(ap, ap.fresh_data), merged=scan_items)
+    _watch_kill(kill, tally, ap)
+    if ap.progress is not None:
+        ap.progress.early_alerts = sink.posted   # the same list: live even if the scan halts
+    return ectx
+
+
+def _submit_early(poster, per_ticker: dict | None) -> None:
+    """A pool worker's hand-off to the consumer; returns None, so map_tickers'
+    result list is never merged on the early path."""
+    poster.submit(per_ticker, (per_ticker or {}).get("analysed_at") or time.time())
+
+
+def _analyse(tickers: list, fresh_data: dict, scan_kwargs: dict, analysis_ctx,
+             ectx: "_EarlyCtx | None") -> list:
+    """The ANALYZE phase. Returns the per-ticker results the scan thread
+    merges: every ticker's (end-of-scan path), or only the tickers the
+    early-post consumer handed back."""
+    def scan(t):
+        return _scan_ticker(t, fresh_data.get(t), scan_kwargs, analysis_ctx)
+
+    if ectx is None:
+        return fetch.map_tickers(scan, tickers)
+    poster = early_post.EarlyPoster(functools.partial(_early_process, ectx=ectx))
+    poster.start()
+    try:
+        fetch.map_tickers(lambda t: _submit_early(poster, scan(t)), tickers)
+    finally:
+        poster.finish()   # after the pool joined; re-raises the consumer's halt
+    ectx.consumed, ectx.fallback = len(ectx.merged), len(poster.fallback)
+    log.info("Early post: %d posted, %d held, %d left for the end pass, %d ticker(s) fell back",
+             len(ectx.sink.posted), len(ectx.held), len(ectx.end_items), ectx.fallback)
+    return list(poster.fallback)
+
+
+def _early_process(per_ticker, analysed_at, ectx: _EarlyCtx) -> None:
+    """The consumer's work for one ticker: merge, within-ticker dedup, then the
+    early order per representative, best first. `analysed_at` is unused (each
+    item carries it from `_merge_ticker`); it keeps EarlyPoster's shape. A raise
+    in the merge reaches EarlyPoster (the ticker falls back); later raises are
+    routed per item by `_early_item_safe`."""
+    items = _merge_ticker(per_ticker, ectx.mctx, ectx.tally)
+    reps = dedup.dedup_scan_items(items)
+    ectx.merged.extend(items)
+    ectx.deduped.extend(reps)
+    reps.sort(key=lambda item: (item.all_requirements_met, item.conf.score), reverse=True)
+    _watch_kill(ectx.kill, ectx.tally, ectx.ap)
+    for item in reps:
+        _early_item_safe(item, ectx)
+
+
+def _early_item(item, ectx: _EarlyCtx) -> None:
+    """Re-quote and build one representative on the early order; a held plan
+    waits for the end pass with its per-ticker quote."""
+    rq = Requote([item])
+    ectx.requotes.append(rq)
+    for fresh in rq.iter_fresh([item], rebuild=ectx.rebuild):
+        if _build_alert(fresh, ectx.ap, rq) == "held":
+            ectx.held.append((fresh, rq))
+            _count_held(ectx.ap.progress)
+
+
+def _count_held(progress) -> None:
+    if progress is not None:
+        progress.held += 1
+
+
+def _early_item_safe(item, ectx: _EarlyCtx) -> None:
+    """`_early_item`, with a non-halting raise routed here rather than to
+    EarlyPoster's fallback (a fallback re-merges the whole ticker: its
+    counters and confirmations twice). A halting raise propagates."""
+    try:
+        _early_item(item, ectx)
+    except Exception as exc:
+        if write_failure.halts_issuance(exc):
+            raise
+        _early_failed(item, ectx, exc)
+
+
+def _early_failed(item, ectx: _EarlyCtx, exc: Exception) -> None:
+    """A failed early build: retried by the end pass unless its plan was
+    already stored. A stored plan may already have an outbox stub, a trade or
+    a filled alert, so a retry would store or post it twice -- it is logged
+    loudly instead, never dropped in silence."""
+    result = item.result
+    plan_id = getattr(item, "stored_plan_id", None)
+    if plan_id is None:
+        swallowed(log, "scan.early_post.item", exc,
+                  "Early post failed for %s (%s, %s); it falls back to the end pass",
+                  result.ticker, result.horizon_key, result.trend,
+                  level=logging.ERROR, exc_info=True)
+        ectx.end_items.append(item)
+        return
+    swallowed(log, "scan.early_post.stored", exc,
+              "Early post failed for %s (%s, %s) after plan %s was stored; not retried "
+              "(a retry would post it twice) -- check its outbox row and trade",
+              result.ticker, result.horizon_key, result.trend, plan_id,
+              level=logging.ERROR, exc_info=True)
+
+
+def _kill_watch_for(ectx: "_EarlyCtx | None", spy_df, total: int) -> _KillWatch:
+    """The scan's kill watch: the early scan's own (one engagement per scan),
+    else a fresh one."""
+    if ectx is not None:
+        return ectx.kill
+    return _KillWatch(*_kill_inputs(spy_df), total)
+
+
+def _end_candidates(scan_items: list, ectx: "_EarlyCtx | None") -> tuple[list, list]:
+    """`(deduped, end_items)`. End-of-scan path: one dedup, the same list
+    twice. Early: the consumer's representatives are never deduped again
+    (that would reset combined_from and cluster_siblings); only the fallback
+    tickers' raw items are."""
+    if ectx is None:
+        deduped = dedup.dedup_scan_items(scan_items)
+        return deduped, deduped
+    late = dedup.dedup_scan_items(scan_items[ectx.consumed:])
+    held = [item for item, _ in ectx.held]
+    return ectx.deduped + late, ectx.end_items + held + late
+
+
+def _fresh_in_order(items: list, batch, held: dict, rebuild):
+    """`(item, requote)` pairs to build, in order. No held items: one batch
+    iteration (today's). Otherwise a held item keeps its per-ticker quote and
+    the first undecided item makes the one batch fetch."""
+    if not held:
+        for item in batch.iter_fresh(items, rebuild=rebuild):
+            yield item, batch
+        return
+    for item in items:
+        rq = held.get(id(item), batch)
+        for fresh in rq.iter_fresh([item], rebuild=rebuild):
+            yield fresh, rq
+
+
+def _end_pass(items: list, ap: _AlertPass, fresh_data, *, ectx: "_EarlyCtx | None",
+              requotes: list) -> None:
+    """The end-of-scan alert loop at the full cap, today's order. Appends the
+    pass's Requotes (and an early scan's per-ticker ones) to `requotes`."""
+    held = {id(item): rq for item, rq in ectx.held} if ectx is not None else {}
+    batch = Requote([item for item in items if id(item) not in held])
+    requotes.append(batch)
+    if ectx is not None:
+        requotes.extend(ectx.requotes)
+    for item, requote in _fresh_in_order(items, batch, held, _rebuild_fn(ap, fresh_data)):
+        if runstate.is_stop_requested():
+            log.info("Alert building: stop requested -- ending early (%d/%d alert(s) built so far)",
+                      len(ap.alerts), len(items))
+            if ap.progress is not None:
+                ap.progress.stopped = True
+            break
+        _build_alert(item, ap, requote)
+
+
 def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "ScanProgress" = None,
                     min_confluence: int = None, params: ScanParams | None = None,
-                    step_shock: bool = False) -> tuple:
+                    step_shock: bool = False,
+                    early_post_wake: Callable[[], None] | None = None) -> tuple:
     """
     All the heavy synchronous work -- network fetches, pandas computation,
     matplotlib chart rendering -- lives here with NO async/await, so it can
@@ -1458,6 +1682,11 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
 
     `step_shock` (v209) is run_scan's flag: True only for the scheduled
     session scan, which may then write a market-shock reading.
+
+    `early_post_wake` (v263) is the scheduled tick's waker for the outbox
+    delivery side. With it and ALERT_EARLY_POST=on, alerts post through the
+    outbox while the analysis runs; None keeps the end-of-scan path whatever
+    the switch says.
     """
     _scan_started = time.monotonic()   # Task E82: feeds log_scan_telemetry's duration_s
     fetch.reset_fetch_stats()          # v106: cold_fetch_s / price_sources for this scan
@@ -1473,6 +1702,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
         _phase_started = now
 
     _reload_config_before_scan()
+    reserve_cap = _early_reserve_cap(early_post_wake)   # v263: the switch, read once per scan
     if params is None:
         params = ScanParams.from_config()
 
@@ -1637,6 +1867,19 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     scan_items = []
     funnel = short_funnel.ShortFunnel()   # V118-5: merged serially below, never touched by workers
 
+    tally = _MergeTally()
+    mctx = _MergeCtx(require_confirmation=require_confirmation, fresh_data=fresh_data,
+                     spy_df=spy_df, breadth=breadth, regimes=regimes, regime=regime,
+                     shock_state=shock_state, regime_day=regime_day,
+                     sector_of_ticker=sector_of_ticker, etf_symbol_of_sector=etf_symbol_of_sector,
+                     sector_etf_frames=sector_etf_frames, funnel=funnel, intraday=intraday)
+    ap = _AlertPass(trade_log=trade_log, fresh_data=fresh_data, spy_df=spy_df, regimes=regimes,
+                    regime=regime, require_confirmation=require_confirmation,
+                    shock_state=shock_state, regime_day=regime_day, account_cfg=account_cfg,
+                    progress=progress, funnel=funnel, alerts=[], intraday=intraday,
+                    sector_of=sector_of_ticker)
+    ectx = _early_ctx(scan_items, mctx, tally, ap, spy_df, len(tickers), early_post_wake, reserve_cap)
+
     # ANALYZE phase (Task E20): the per-ticker candidate-building work
     # (_scan_one) runs in a bounded thread pool via map_tickers() -- it's
     # pandas/numpy-heavy and releases the GIL in C, so real tickers see
@@ -1666,6 +1909,9 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     # _scan_one always builds and returns every scenario it finds,
     # qualifying or not -- the require_confirmation gate below is applied
     # uniformly to the aggregated candidates, not decided per-ticker.
+    # v263: on an early-post scan the merge runs on the `early-post` consumer
+    # thread instead, in arrival order -- still one thread, and safe because
+    # each debounce key's transitions are independent of every other key's.
     cache_mode, analysis_cache = _start_analysis_cache()
     analysis_ctx = _AnalysisCtx(cache_mode, analysis_cache, datetime.now(timezone.utc))  # one clock per scan (v245)
     log.debug("analysis cache: %s", cache_mode)
@@ -1674,17 +1920,10 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
                        effective_min_confidence=effective_min_confidence, rs_cache=rs_cache,
                        spy_df=spy_df, breadth=breadth, live_prices=live_prices,
                        hard_filters=hard_filters, opex_tier_today=opex_tier_today)
-    per_ticker_results = fetch.map_tickers(
-        lambda t: _scan_ticker(t, fresh_data.get(t), scan_kwargs, analysis_ctx), tickers)
+    per_ticker_results = _analyse(tickers, fresh_data, scan_kwargs, analysis_ctx, ectx)
     _finish_phase("analysis")
     phase_durations["analysis_prefix"] = _analysis_prefix_s(analysis_cache)   # v245: a sub-total of "analysis"
 
-    tally = _MergeTally()
-    mctx = _MergeCtx(require_confirmation=require_confirmation, fresh_data=fresh_data,
-                     spy_df=spy_df, breadth=breadth, regimes=regimes, regime=regime,
-                     shock_state=shock_state, regime_day=regime_day,
-                     sector_of_ticker=sector_of_ticker, etf_symbol_of_sector=etf_symbol_of_sector,
-                     sector_etf_frames=sector_etf_frames, funnel=funnel, intraday=intraday)
     for per_ticker in per_ticker_results:
         scan_items.extend(_merge_ticker(per_ticker, mctx, tally))
     failed_counts = tally.failed_counts   # the funnel dict below reads it by this name
@@ -1695,10 +1934,9 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     # every per_ticker result has been folded in) and BEFORE the alert-building
     # loop below (never inside it). A firing trigger only *engages* the switch
     # -- release is manual-only (`!killswitch off`), see throttle.py's module
-    # docstring for why.
-    dd_pct, spy_move_pct = _kill_inputs(spy_df)
-    kill_watch = _KillWatch(dd_pct, spy_move_pct, len(tickers))
-    kill_watch.check(tally.data_quality_failed)
+    # docstring for why. v263: an early scan reuses its own watch (one
+    # engagement per scan); this check also covers its fallback tickers.
+    _watch_kill(_kill_watch_for(ectx, spy_df, len(tickers)), tally, ap)
 
     if progress is not None:
         # Replaces the old live "progress.qualifying_found = len(scan_items)"
@@ -1725,15 +1963,15 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
         tally.filtered_by_confirmation, tally.filtered_by_rr, len(scan_items),
     )
 
-    deduped = dedup.dedup_scan_items(scan_items)
+    deduped, end_items = _end_candidates(scan_items, ectx)
     funnel.record_dedup(scan_items, deduped)
-    deduped.sort(key=lambda item: (item.all_requirements_met, item.conf.score), reverse=True)
+    end_items.sort(key=lambda item: (item.all_requirements_met, item.conf.score), reverse=True)
 
     if progress is not None:
         progress.stage = "building alerts"
         progress.current_ticker = None
         progress.alerts_total = len(deduped)
-        progress.alerts_done = 0
+        progress.alerts_done = len(progress.early_alerts)
         progress.funnel = {
             "tickers": len(tickers),
             "checked": tally.checked,
@@ -1758,24 +1996,11 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
             "breadth": breadth,  # % of universe above its own 50-EMA at scan time (Task E28)
         }
 
-    ap = _AlertPass(trade_log=trade_log, fresh_data=fresh_data, spy_df=spy_df, regimes=regimes,
-                    regime=regime, require_confirmation=require_confirmation,
-                    shock_state=shock_state, regime_day=regime_day, account_cfg=account_cfg,
-                    progress=progress, funnel=funnel, alerts=[])
+    ap.sink, ap.reserve_cap_pct = None, None   # v263: the end pass is today's order, full cap
     log.info("Scan pass: %d ticker(s) evaluated, %d scenario(s) shown, %d after dedup; %s",
               len(tickers), len(scan_items), len(deduped), _cache_summary(cache_mode, analysis_cache))
-    requote = Requote(deduped)
-    for item in requote.iter_fresh(deduped, rebuild=functools.partial(
-            _rebuild_item, fresh_data=fresh_data, regimes=regimes, regime=regime,
-            require_confirmation=require_confirmation, shock_state=shock_state,
-            regime_day=regime_day, intraday=intraday, sector_of=sector_of_ticker)):
-        if runstate.is_stop_requested():
-            log.info("Alert building: stop requested -- ending early (%d/%d alert(s) built so far)",
-                      len(ap.alerts), len(deduped))
-            if progress is not None:
-                progress.stopped = True
-            break
-        _build_alert(item, ap, requote)
+    requotes: list = []
+    _end_pass(end_items, ap, fresh_data, ectx=ectx, requotes=requotes)
     alerts = ap.alerts
 
     log.info("Scan pass complete: %d alert(s) built, %d skipped (already open), %d reversed",
@@ -1825,7 +2050,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
             "data_sources": _count_sources(fresh_data),
             "short_funnel": funnel.snapshot(),
             **fetch.fetch_stats(),
-            **_rebuild_stats(requote),
+            **_rebuild_stats(requotes),
             **_cache_telemetry(cache_mode, analysis_cache),
             **fetch_async.shadow_telemetry(),   # v262: async_diffs, shadow mode only
         }
