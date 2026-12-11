@@ -16,6 +16,7 @@ EARLY = ["heat", "cluster", "kill", "persist", "stub", "log_trade", "chart", "em
 class SinkFake:
     def __init__(self, trace, fail=False):
         self.trace, self.fail, self.stubs, self.filled = trace, fail, [], []
+        self.posted = []          # EarlySink.posted, read by _early_skip
 
     def stub(self, plan, analysed_at):
         self.trace.append("stub")
@@ -165,3 +166,80 @@ def test_an_unlogged_early_item_writes_no_stub_and_queues_its_alert(alert_env, s
     assert sink.stubs == [] and sink.filled == []
     assert len(ap.alerts) == 1 and ap.posted == {}
     assert "persist" not in alert_env.trace and "log_trade" not in alert_env.trace
+
+
+# --- branch review 3: an opposite open trade (a possible reversal) waits for the end pass ---
+
+class _Requote:
+    def __init__(self, items):
+        self.items = items
+
+    def iter_fresh(self, items, rebuild=None):
+        yield from items
+
+
+@pytest.fixture
+def flips(alert_env, monkeypatch):
+    """A reversal the guards approve; `settled` records every trade closed for it."""
+    from types import SimpleNamespace
+    from swingbot.core.scanning import fetch
+    settled = []
+    monkeypatch.setattr(scan_run, "Requote", _Requote)
+    monkeypatch.setattr(scan_run, "evaluate_reversal",
+                        lambda *a, **k: SimpleNamespace(allowed=True, reason="flip"))
+    monkeypatch.setattr(scan_run, "reversals_for_ticker", lambda trades, ticker: [])
+    monkeypatch.setattr(fetch, "get_current_price", lambda ticker, allow_stale: 101.0)
+    monkeypatch.setattr(scan_run, "_settle_reversal",
+                        lambda log, trade, price: settled.append(trade["id"]) or {"status": "closed"})
+    return settled
+
+
+def _ectx(ap):
+    from types import SimpleNamespace
+    return SimpleNamespace(ap=ap, requotes=[], rebuild=None, end_items=[], held=[])
+
+
+BEARISH_OPEN = {"id": 7, "ticker": "AAPL", "direction": "bearish", "risk_pct": 1.0}
+
+
+def test_an_early_flip_a_cluster_conflict_would_suppress_closes_nothing(alert_env, seen, flips):
+    alert_env.cluster.update(cluster=["MSFT"], correlated_heat=3.0)
+    item = make_item()
+    ap = make_pass(alert_env.tlog(existing=BEARISH_OPEN), sink=SinkFake(alert_env.trace),
+                   posted={"MSFT": 80.0})
+    ectx = _ectx(ap)
+    scan_run._early_item(item, ectx)
+    assert flips == [] and ap.reversed_count == 0          # the old trade is still open
+    assert ectx.end_items == [item] and ap.suppressed == [] and alert_env.trace == []
+
+
+def test_an_early_flip_the_reserve_would_hold_closes_nothing(alert_env, seen, flips):
+    item = make_item()
+    ap = make_pass(alert_env.tlog(open_trades=_open(4), existing=BEARISH_OPEN),
+                   sink=SinkFake(alert_env.trace), reserve_cap_pct=4.5)
+    ectx = _ectx(ap)
+    scan_run._early_item(item, ectx)
+    assert flips == [] and ectx.end_items == [item] and ectx.held == []
+
+
+def test_the_end_pass_then_settles_the_flip_and_opens_it(alert_env, seen, flips):
+    alert_env.cluster.update(cluster=["MSFT"], correlated_heat=3.0)
+    item = make_item()
+    ap = make_pass(alert_env.tlog(existing=BEARISH_OPEN), posted={"MSFT": 80.0})   # sink cleared
+    assert scan_run._build_alert(item, ap, None) == "alerted"
+    assert flips == [7] and item.cluster_blocked["cluster"] == ["MSFT"]
+
+
+def test_a_same_direction_open_trade_is_still_skipped_early(alert_env, seen, flips):
+    item = make_item()
+    ap = make_pass(alert_env.tlog(existing=dict(BEARISH_OPEN, direction="bullish")),
+                   sink=SinkFake(alert_env.trace))
+    ectx = _ectx(ap)
+    scan_run._early_item(item, ectx)
+    assert ectx.end_items == [] and ap.skipped_already_open == 1
+
+
+def test_a_manual_scan_never_routes_a_flip(alert_env, seen, flips):
+    ap = make_pass(alert_env.tlog(existing=BEARISH_OPEN), sink=SinkFake(alert_env.trace),
+                   require_confirmation=False)
+    assert scan_run._reversal_candidate(make_item(), ap) is False

@@ -1613,6 +1613,17 @@ def _early_skip(item, ap: _AlertPass) -> bool:
     return len(ap.sink.posted) >= getattr(config, "MAX_ALERTS_PER_SCAN", 10)
 
 
+def _reversal_candidate(item, ap: _AlertPass) -> bool:
+    """True when the ticker carries an open trade of the other direction on a
+    scheduled scan: a possible reversal. `_try_reversal` closes that trade
+    BEFORE the early heat hold and cluster suppression could block the flip,
+    so the item goes to the end pass, today's order, where labels never block."""
+    if not ap.require_confirmation:
+        return False
+    existing = ap.trade_log.open_trade_for_ticker(item.result.ticker)
+    return existing is not None and existing.get("direction") != item.result.trend
+
+
 def _early_telemetry(ectx: "_EarlyCtx | None") -> dict:
     """The scan telemetry's `early_post` counts; empty on an end-of-scan run."""
     if ectx is None:
@@ -1625,7 +1636,7 @@ def _early_item(item, ectx: _EarlyCtx) -> None:
     """Re-quote and build one representative on the early order; a held plan
     waits for the end pass with its per-ticker quote. A skipped item goes to
     the end pass untouched (no quote, no build)."""
-    if _early_skip(item, ectx.ap):
+    if _early_skip(item, ectx.ap) or _reversal_candidate(item, ectx.ap):
         ectx.end_items.append(item)
         return
     rq = Requote([item])
