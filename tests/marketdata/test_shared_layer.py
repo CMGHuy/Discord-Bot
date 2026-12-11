@@ -166,6 +166,27 @@ def test_a_waiter_gets_the_holders_result(env):
     assert calls == [] and got["AAPL"].value == 9.0 and got["AAPL"].outcome == "shared-wait"
 
 
+def test_a_lease_lost_between_the_read_and_the_claim_waits_for_the_winner(env):
+    repo, clock = env
+    repo.seed("AAPL", 1.0, age_s=600, lease_holder="other", lease_for=30)
+    real_read, reads = repo.read_entries, []
+
+    def stale_first_read(keys, *, conn):
+        reads.append(1)
+        return {} if len(reads) == 1 else real_read(keys, conn=conn)   # the lease was taken after this read
+    repo.read_entries = stale_first_read
+    original = clock.sleep
+
+    def sleep_then_land(s):
+        original(s)
+        repo.rows[cache_key(Q, "AAPL")].update(value=9.0, fetched_at=clock.now(),
+                                               lease_holder=None, lease_until=None)
+    clock.sleep = sleep_then_land
+    calls = []
+    got = layer.get(Q, ["AAPL"], fetcher({"AAPL": 2.0}, calls), asker=Asker.SCAN, provider="alpaca")
+    assert calls == [] and got["AAPL"].value == 9.0 and got["AAPL"].outcome == "shared-wait"
+
+
 def test_deadline_tier_1_fetches_itself_tier_5_gets_the_stale_value(env):
     repo, clock = env
     repo.seed("AAPL", 1.0, age_s=600, lease_holder="hung", lease_for=300)
