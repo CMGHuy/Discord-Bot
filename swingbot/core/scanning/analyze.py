@@ -29,7 +29,7 @@ from swingbot.core.market import frame_memo
 from swingbot.core.market.mtf import adjacent_aligned, macro_aligned
 from swingbot.core.market.chart_patterns import dead_cat_bounce, params_from_config
 from swingbot.core.market.strategy import HORIZONS, MIN_BARS
-from swingbot.core.marketdata import universe
+from swingbot.core.marketdata import freshness_dates, universe
 from swingbot.core.planning.account import load_account_config
 from swingbot.core.planning.plan_engine import build_confluence_plan, primary_strategy_for
 from swingbot.core.planning.quality import atr_percentile as _atr_percentile
@@ -950,6 +950,54 @@ def _horizon_scenarios(df, h: dict, current_price: float, trendline_candidates,
     return HorizonBuild(candidates, supports, resistances, scenarios)
 
 
+def _stale_frame(ticker: str, df, now):
+    """v271 § 1: `(last, expected)` when the live scan's daily frame is stale
+    and STALE_FRAME_GUARD is "on". None without `now` (replay, outlook and
+    the short lane pass none), in "off" mode, on a fresh frame, and in "log"
+    mode, which only logs a WARNING."""
+    mode = config.STALE_FRAME_GUARD
+    if now is None or mode == "off":
+        return None
+    dates = freshness_dates.stale_dates(ticker, df, now)
+    if dates is None:
+        return None
+    if mode != "on":
+        log.warning("%s: stale daily frame (last bar %s, expected %s) -- STALE_FRAME_GUARD=log, "
+                    "scanning anyway", ticker, dates[0], dates[1])
+        return None
+    return dates
+
+
+def _new_signal_skip_reason(ticker: str, df, stats: dict, now) -> str | None:
+    """The reason new-signal scanning skips `ticker`, checked in order: E12
+    liquidity, E16 data quality (feeds the E47 kill switch through
+    `data_quality_failed`), v271 stale frame (`stale_frame`, never fed to
+    E47). None when nothing gates it."""
+    illiquid_reason = universe.liquidity_reason(df, symbol=ticker)
+    if illiquid_reason is not None:
+        return illiquid_reason
+    quality_issues = universe.data_quality_issues(df, ticker)
+    if quality_issues:
+        stats["data_quality_failed"] = True
+        return "data quality: " + "; ".join(quality_issues)
+    stale = _stale_frame(ticker, df, now)
+    if stale is not None:
+        stats["stale_frame"] = True
+        return f"stale daily frame (last bar {stale[0]}, expected {stale[1]})"
+    return None
+
+
+def _skip_new_signals(ticker: str, df, horizons_to_scan: list, progress, stats: dict, now) -> bool:
+    """Log and account for a new-signal skip; True when `ticker` is skipped."""
+    reason = _new_signal_skip_reason(ticker, df, stats, now)
+    if reason is None:
+        return False
+    log.info("%s: skipping new-signal scan -- %s", ticker, reason)
+    if progress is not None:
+        progress.done += max(1, len(horizons_to_scan))
+    return True
+
+
 @frame_memo.with_ticker_memo
 def _scan_one(ticker: str, df, horizons_to_scan: list, progress: "ScanProgress",
               regime, effective_min_confluence: int, effective_min_confidence: int,
@@ -1089,24 +1137,14 @@ def _scan_one(ticker: str, df, horizons_to_scan: list, progress: "ScanProgress",
     # dollar volume dipped today. `return` here only skips the
     # horizon loop below (levels/scenarios/confidence/plan-v2), which
     # is the only thing left in this per-ticker analysis.
-    illiquid_reason = universe.liquidity_reason(df, symbol=ticker)
-    if illiquid_reason is not None:
-        log.info("%s: skipping new-signal scan -- %s", ticker, illiquid_reason)
-        if progress is not None:
-            progress.done += max(1, len(horizons_to_scan))
-        return stats
-
+    #
     # E16 data-quality screen: same placement/rationale as the E12
-    # liquidity check just above -- gates new-signal scanning only, on
+    # liquidity check -- gates new-signal scanning only, on
     # the same already-fetched df, so an open paper trade still gets
     # monitored every scan regardless of today's data quality reading.
-    quality_issues = universe.data_quality_issues(df, ticker)
-    if quality_issues:
-        log.info("%s: skipping new-signal scan -- data quality: %s",
-                  ticker, "; ".join(quality_issues))
-        if progress is not None:
-            progress.done += max(1, len(horizons_to_scan))
-        stats["data_quality_failed"] = True
+    # v271: the stale daily frame guard follows E16, same placement, so a
+    # stale ticker's open trades are still monitored above.
+    if _skip_new_signals(ticker, df, horizons_to_scan, progress, stats, now):
         return stats
 
     # RS percentile (v32 Task 7) depends only on this ticker's df/spy_df/the

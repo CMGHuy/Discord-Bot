@@ -93,6 +93,12 @@ def _provider_health_fields(tickers: list, frames: dict, stats: dict) -> dict:
         return {}
 
 
+def _stale_skipped(tickers: list, per_ticker_results: list) -> list[str]:
+    """v271 § 1: the tickers whose new-signal scan the stale frame guard
+    skipped this scan, sorted. None entries (failed tickers) are ignored."""
+    return sorted(t for t, r in zip(tickers, per_ticker_results) if r and r.get("stale_frame"))
+
+
 def _skip_rejected_plan(item, require_confirmation: bool) -> None:
     """Log a confirmed setup whose plan was rejected at build, and revoke its
     confirmation: nothing was posted, so the setup must stay able to confirm
@@ -1505,6 +1511,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
             "tickers": len(tickers),
             "errors": len(tickers) - len(fresh_data),
             "data_skips": data_quality_failed_count,
+            "stale_skipped": _stale_skipped(tickers, per_ticker_results),
             "signals": scenarios_found_count,
             "alerts": len(alerts),
             "open_heat": heat_mod.open_heat(TradeLog().get_trades(status="open", limit=None),
