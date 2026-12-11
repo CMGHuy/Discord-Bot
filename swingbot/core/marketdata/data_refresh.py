@@ -388,7 +388,10 @@ def _apply_incremental(symbol: str, tf: str, base_dir: str, existing, fresh,
 
 
 def _record(state: dict, symbol: str, tf: str, r: dict, base_dir: str) -> None:
-    """Update the persistent coverage/failure record for one pair."""
+    """Update the persistent coverage/failure record for one pair.
+
+    v271: `empty_replies` counts consecutive empty replies on a date-stale daily file (`_note_empty_reply`); `is_stale` backs off on it.
+    """
     k = _key(symbol, tf)
     rec = dict(state.get(k) or {})
     rec["last_status"] = r["status"]
@@ -440,7 +443,21 @@ def _record(state: dict, symbol: str, tf: str, r: dict, base_dir: str) -> None:
                 rec["latest"] = str(df.index.max())[:10]
         except Exception as exc:
             swallowed(log, "marketdata.record_coverage", exc, level=logging.DEBUG)
+    _note_empty_reply(rec, symbol, tf, r, base_dir)
     state[k] = rec
+
+
+def _note_empty_reply(rec: dict, symbol: str, tf: str, r: dict, base_dir: str) -> None:
+    """Maintain rec["empty_replies"]: consecutive empty replies on a date-stale daily file."""
+    if tf != "daily" or r.get("unchanged") or r["status"] == "failed":
+        return
+    if r.get("added", 0) > 0:
+        rec["empty_replies"] = 0
+        return
+    last = _tail_bar_date(cache_path(symbol, tf, base_dir=base_dir))
+    stale = last is not None and freshness_dates.date_is_stale(
+        last, datetime.now(timezone.utc), us_listed=is_alpaca_eligible(symbol))
+    rec["empty_replies"] = int(rec.get("empty_replies", 0)) + 1 if stale else 0
 
 
 def _chunk_frames(raw, symbols: list[str]) -> dict:
