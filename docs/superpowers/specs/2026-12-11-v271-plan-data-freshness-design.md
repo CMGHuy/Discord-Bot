@@ -147,7 +147,8 @@ copy may move too (builder's call). Never `.date()` a tz-aware index directly.
   older than `EMPTY_REPLY_RETRY_MINUTES` (default 30).
 - Backoff: consecutive empty replies on a date-stale file are counted in the
   existing per-pair state record; after 3, the retry interval escalates to
-  `FAILED_RETRY_HOURS` (`data_refresh.py:136-140`), reset by the first reply
+  the daily refresh window `REFRESH_HOURS["daily"]` (12 h; `FAILED_RETRY_HOURS`
+  is 0.5 h and would not back off -- plan writer's call), reset by the first reply
   that adds rows. A permanently old ticker costs a few calls a day, not one
   per 30 min.
 - Callers: the refresher loop (`data_refresh.py:260,395`) and the scan's
@@ -241,6 +242,11 @@ and the rank fallback), so it needs no switch.
 
 - Stale skips per day and which tickers; any false skip; ops notices fired.
 - Refresher calls spent on date-stale files (backoff working).
+- Known accepted cost (final review, 2026-12-11): the scan's legacy cache gate
+  (`fetch._load_cached_daily`) has no state, so a date-stale aliased ticker,
+  sector ETF or the regime benchmark is cold-fetched about every scan after
+  30 min (was about half the time). Watch the cold-fetch count; pass the
+  refresher state to that gate if it shows.
 - § 3: distribution of `trigger_distance_pct - trigger_distance_bar_pct`
   and the share of plans whose quality band (A/B/C) moved.
 

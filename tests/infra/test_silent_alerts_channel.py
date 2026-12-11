@@ -190,6 +190,7 @@ def test_the_scan_tick_actually_delivers_a_built_alert(monkeypatch):
     monkeypatch.setattr(presence, "_post_healthcheck", _noop, raising=False)
     monkeypatch.setattr(loops_mod, "_refresh_snapshot_safely", lambda: None, raising=False)
     monkeypatch.setattr(ops_watch, "check_provider_health", _noop)   # v148: tested in test_ops_watch.py
+    monkeypatch.setattr(ops_watch, "check_stale_frames", _noop)
 
     built_alert = (types.SimpleNamespace(title="AAPL setup", footer=None), None, None, "SIMPLE-TEXT")
 

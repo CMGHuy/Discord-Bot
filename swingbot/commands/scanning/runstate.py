@@ -134,6 +134,15 @@ def set_provider_alert_active(active: bool) -> None:
     _update_heartbeat({"provider_alert_active": bool(active)})
 
 
+def get_stale_frame_alert_active() -> bool:
+    """v271 § 1: a stale-daily-frames alert is open (ops_watch.check_stale_frames)."""
+    return bool(_read_heartbeat().get("stale_frame_alert_active"))
+
+
+def set_stale_frame_alert_active(active: bool) -> None:
+    _update_heartbeat({"stale_frame_alert_active": bool(active)})
+
+
 def last_success_iso() -> str | None:
     return _read_heartbeat().get("last_success")
 

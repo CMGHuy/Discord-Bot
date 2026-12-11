@@ -9,7 +9,7 @@ if TYPE_CHECKING:
 
 from collections import OrderedDict
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, wait as _futures_wait
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from functools import partial
 
 from swingbot import config
@@ -24,7 +24,7 @@ from swingbot.core.marketdata.data import (
     price_batch_sources,
 )
 from swingbot.core.marketdata import data_refresh, data_store, spot_metals, universe
-from swingbot.core.marketdata import daily_delta, yf_safe
+from swingbot.core.marketdata import daily_delta, freshness_dates, yf_safe
 from swingbot.core.marketdata.history_splice import splice_cached_history
 from swingbot.core.marketdata.providers.base import (
     PRICE_SOURCES, SOURCE_CACHE, SOURCE_STALE,
@@ -32,7 +32,6 @@ from swingbot.core.marketdata.providers.base import (
 from swingbot.core.marketdata.shared import counters
 from swingbot.core.marketdata.shared.kinds import Asker
 from swingbot.core.marketdata.ticker_utils import candidate_symbols
-from swingbot.core.market import session
 
 from . import async_shadow, fetch_async, runstate
 
@@ -584,30 +583,26 @@ def _delta_chunk(chunk: list, progress: "ScanProgress" = None) -> dict:
         progress.done += len(chunk)
         progress.current_ticker = chunk[-1]
     out = {}
-    stale_before = _previous_session(daily_delta._today_ny())
+    as_of = daily_delta._today_ny()
     for ticker in chunk:
         df = got.get(str(ticker).upper().strip())
         if df is not None:
-            _warn_if_stale(ticker, df, stale_before)
+            _warn_if_stale(ticker, df, as_of)
             out[ticker] = df
     return out
 
 
-def _previous_session(today: date) -> date | None:
-    """The NYSE session before `today`, or None outside the frozen calendar."""
-    sessions = session.nyse_calendar().sessions(today - timedelta(days=14), today - timedelta(days=1))
-    return sessions[-1] if sessions else None
-
-
-def _warn_if_stale(ticker: str, df, previous: date | None) -> None:
+def _warn_if_stale(ticker: str, df, as_of: date) -> None:
     """A window miss serves the cached frame with no age limit (D3); say so
-    when its last bar is older than the previous trading session."""
-    if previous is None or df.empty or df.attrs.get("source"):
+    when its last bar misses a session it should hold. The scan guard (v271)
+    acts on the same verdict."""
+    if df.empty or df.attrs.get("source"):
         return
-    last = df.index[-1].date()
-    if last < previous:
-        log.warning("Crawl (delta): %s served from cache with last bar %s, older than the previous "
-                    "session %s -- the window fetch missed", ticker, last, previous)
+    hit = freshness_dates.stale_dates(ticker, df, as_of)
+    if hit:
+        last, expected = hit
+        log.warning("Crawl (delta): %s served from cache with last bar %s, older than the expected "
+                    "session %s -- the window fetch missed", ticker, last, expected)
 
 
 def _needs_alias(ticker: str) -> bool:
@@ -681,7 +676,8 @@ def _load_cached_daily(ticker: str):
     """
     try:
         if data_refresh.is_stale(ticker, "daily",
-                                 max_age_hours=config.SCAN_CACHE_MAX_AGE_HOURS):
+                                 max_age_hours=config.SCAN_CACHE_MAX_AGE_HOURS,
+                                 date_check=True):
             return None
         return data_store.load_normalized(ticker, "daily")
     except Exception as exc:
