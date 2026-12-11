@@ -1149,6 +1149,29 @@ FIELDS: list[Field] = [
           min=1, max=100, step=1,
           help="v148. A scheduled scan in which more than this share of tickers came back "
                "with no price frame, or an empty one, posts the same provider-degraded notice."),
+    # v271: plan data freshness (spec § 1, § 2).
+    Field("STALE_FRAME_GUARD", "STALE_FRAME_GUARD", "Data Sources",
+          "Stale daily frame guard (live scan)", type="select", default="on",
+          options=["on", "log", "off"],
+          help="v271. on: the live scan skips new signals for a ticker whose daily frame "
+               "misses a session it should contain (open trades are still monitored). "
+               "log: log it, scan anyway. off: no check."),
+    Field("STALE_FRAME_ALERT_PCT", "STALE_FRAME_ALERT_PCT", "Data Sources",
+          "Ops alert: stale daily frames above (%)", type="number", default="10",
+          min=1, max=100, step=1,
+          help="v271. Two scans in a row with more than this share of tickers on a stale "
+               "daily frame post one ops-channel notice, and one when a scan is back under."),
+    Field("FRESHNESS_BY_DATE", "FRESHNESS_BY_DATE", "Data Sources",
+          "Refresher: judge daily files by data date", type="select", default="on",
+          options=["on", "off"],
+          help="v271. on: the hourly refresher and the scan's legacy cache gate also treat "
+               "a daily file whose last bar misses a session as stale, so an empty provider "
+               "reply no longer makes it look fresh. off: mtime only."),
+    Field("EMPTY_REPLY_RETRY_MINUTES", "EMPTY_REPLY_RETRY_MINUTES", "Data Sources",
+          "Refresher: retry a date-stale daily file after (min)", type="number",
+          default="30", min=5, max=720, step=5,
+          help="v271. A daily file missing a session is asked again after this many "
+               "minutes; after 3 empty replies in a row it waits the normal daily cadence."),
     # v248: held-position price watch (spec § 4, § 5).
     Field("HELD_PRICE_STALE_ALERT_MIN", "HELD_PRICE_STALE_ALERT_MIN", "Data Sources",
           "Ops alert: held price stale after (min)", type="number", default="10",
@@ -1953,12 +1976,15 @@ _MODE_VALUES = {
     "MARKET_SHOCK_MODE": ("off", "shadow", "live"),
     "BEAR_REGIME_MODE": ("off", "shadow", "live"),
     "INTRADAY_TREND_MODE": ("off", "shadow", "on"),
+    "STALE_FRAME_GUARD": ("on", "log", "off"),
+    "FRESHNESS_BY_DATE": ("on", "off"),
 }
 
 # v128: "off" is a signal change for FVG_LEVELS_MODE (it removes a level
 # source), so a typo must land on the pre-v128 behaviour instead.
 _MODE_FALLBACK = {"CONFLUENCE_ATR_TARGET_MODE": "rechoose", "FVG_LEVELS_MODE": "all", "TRAINING_DATA_SOURCE": "alpaca",
-                  "ADMIN_STORE_SNAPSHOT": "on", "ADMIN_PREBUILT_VIEWS": "on"}
+                  "ADMIN_STORE_SNAPSHOT": "on", "ADMIN_PREBUILT_VIEWS": "on",
+                  "STALE_FRAME_GUARD": "on", "FRESHNESS_BY_DATE": "on"}
 
 # Floats that must be finite and > 0. Anything else is a parse failure, so
 # _apply_env falls back to the field default and knobs.parse_knob refuses the arm.
