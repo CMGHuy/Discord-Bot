@@ -1,6 +1,8 @@
 """v264: the housekeeping table wired to this deployment (paths, DB rules, status)."""
 import json
+import logging
 import os
+import sys
 import types
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -138,3 +140,83 @@ def test_no_expired_chart_never_queries_the_trades(tree, repos):
     _old(tree / "exports" / "trade_charts" / "AAPL_T1.png", 10)
     retention.run_rules(_chart_rule(NOW), NOW, tree)
     assert repos.trades.since == []
+
+
+def test_fetch_counts_reads_a_naive_now_as_utc(repos):
+    repos.counts.older = 1
+    [action] = housekeeping.fetch_counts_rule(fake_connect).plan(NOW.replace(tzinfo=None), Path("."))
+    assert action.target == (NOW - timedelta(days=90)).isoformat()
+    assert repos.counts.calls == [("count", NOW - timedelta(days=90), "conn")]
+
+
+def _rule(name, actions=(), boom=None):
+    def plan(now, root):
+        if boom:
+            raise boom
+        return [retention.Action(name, t, 3) for t in actions]
+    return retention.Rule(name, plan, lambda action: None)
+
+
+def test_the_table_never_touches_data_backups_or_market_data(tree, repos):
+    keep = [_old(tree / "data" / "watchlist.json", 400), _old(tree / "backups" / "x.tar.gz", 400),
+            _old(tree / "market_data" / "AAPL.csv", 400), _old(tree / "logs" / "bot.log", 400)]
+    housekeeping.run_housekeeping(NOW, rules=housekeeping.default_rules(NOW, connect=fake_connect))
+    assert all(p.exists() for p in keep)
+
+
+def test_run_writes_the_status_file_and_one_summary_line(tree, caplog):
+    caplog.set_level(logging.INFO, logger="swingbot.refresher.housekeeping")
+    record = housekeeping.run_housekeeping(
+        NOW, rules=[_rule("ok_rule", ["a", "b"]), _rule("bad_rule", boom=OSError("disk"))])
+    on_disk = json.loads(Path(housekeeping.status_path()).read_text(encoding="utf-8"))
+    assert on_disk == record and record["outcome"] == "error"
+    assert record["rules"]["ok_rule"] == {"removed": 2, "bytes": 6, "error": None}
+    assert "OSError" in record["rules"]["bad_rule"]["error"]
+    assert record["started"] == NOW.isoformat() and record["finished"] >= record["started"]
+    summaries = [r.getMessage() for r in caplog.records
+                 if r.name == "swingbot.refresher.housekeeping" and r.getMessage().startswith("housekeeping ")]
+    assert len(summaries) == 1 and "ok_rule removed=2" in summaries[0]
+
+
+def test_dry_run_writes_nothing_and_returns_the_plan(tree):
+    result = housekeeping.run_housekeeping(
+        NOW, dry_run=True, rules=[_rule("ok_rule", ["a"]), _rule("bad_rule", boom=ValueError("x"))])
+    assert not os.path.exists(housekeeping.status_path())
+    assert [a.target for a in result["plan"]["ok_rule"]] == ["a"]
+    assert result["plan"]["bad_rule"] == [] and "ValueError" in result["errors"]["bad_rule"]
+
+
+def _fake_events(monkeypatch):
+    from swingbot.core import infra
+    seen = []
+    fake = types.SimpleNamespace(emit=lambda name, **fields: seen.append((name, fields)))
+    monkeypatch.setitem(sys.modules, "swingbot.core.infra.events", fake)
+    monkeypatch.setattr(infra, "events", fake, raising=False)
+    return seen
+
+
+def test_a_run_emits_one_refresher_job_event(tree, monkeypatch):
+    seen = _fake_events(monkeypatch)
+    housekeeping.run_housekeeping(NOW, rules=[_rule("ok_rule", ["a", "b"])])
+    [(name, fields)] = seen
+    assert name == "refresher.job" and fields["job"] == "housekeeping"
+    assert fields["outcome"] == "ok" and fields["items"] == 2 and fields["duration_s"] >= 0
+
+
+def test_no_event_writer_is_silent(tree, monkeypatch):
+    from swingbot.core import infra
+    monkeypatch.delattr(infra, "events", raising=False)
+    monkeypatch.setitem(sys.modules, "swingbot.core.infra.events", None)
+    record = housekeeping.run_housekeeping(NOW, rules=[_rule("ok_rule")])
+    assert record["outcome"] == "ok"
+
+
+def test_read_status_missing_corrupt_and_valid(tree):
+    assert housekeeping.read_status() is None
+    path = Path(housekeeping.status_path())
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("{not json", encoding="utf-8")
+    assert housekeeping.read_status() is None
+    path.write_text(json.dumps({"outcome": "ok"}), encoding="utf-8")
+    assert housekeeping.read_status() == {"outcome": "ok"}
+    assert housekeeping.read_status(str(path)) == {"outcome": "ok"}

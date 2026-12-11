@@ -12,12 +12,14 @@ Postgres table, ``backups/``, ``market_data/`` or a ``data/`` cache.
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
+import time
 from contextlib import AbstractContextManager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Sequence
 
 from swingbot import config
 from swingbot.core.db import engine
@@ -25,6 +27,7 @@ from swingbot.core.db.repositories.market_shared import market_shared_repo
 from swingbot.core.db.repositories.trades import trades_repo
 from swingbot.core.infra import retention, telemetry_archive
 from swingbot.core.infra.retention import Action, Rule
+from swingbot.core.infra.swallowed import swallowed
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +36,7 @@ TRADE_CHART_REL = "exports/trade_charts"
 #: Trade-named chart files: scan_run/short_run ``{ticker}_{trade_id}.png``,
 #: lifecycle_embeds ``{ticker}_{trade_id}_view.png``.
 _CHART_SUFFIXES = (".png", "_view.png")
+_ERROR_MAX = 200
 
 Connect = Callable[[], AbstractContextManager]
 
@@ -126,3 +130,67 @@ def default_rules(now: datetime, *, connect: Connect | None = None) -> list[Rule
     return [telemetry_rule(), *retention.file_rules(),
             retention.trade_chart_rule(TRADE_CHART_REL, _reference_check(now, connect)),
             fetch_counts_rule(connect)]
+
+
+def _plan_one(rule: Rule, now: datetime, root: Path) -> tuple[list[Action], str | None]:
+    try:
+        return list(rule.plan(now, root)), None
+    except Exception as exc:
+        swallowed(log, "ops.refresher.housekeeping_plan", exc, "housekeeping dry run: rule %s failed",
+                  rule.name, level=logging.ERROR, exc_info=True)
+        return [], f"{type(exc).__name__}: {exc}"[:_ERROR_MAX]
+
+
+def plan_rules(rules: Sequence[Rule], now: datetime, root: Path) -> dict:
+    """What a run would do, rule by rule, without applying anything."""
+    plan: dict[str, list[Action]] = {}
+    errors: dict[str, str] = {}
+    for rule in rules:
+        plan[rule.name], error = _plan_one(rule, now, root)
+        if error:
+            errors[rule.name] = error
+    return {"plan": plan, "errors": errors}
+
+
+def _emit_job_event(record: dict, duration_s: float) -> None:
+    """v261's ``refresher.job`` (its writer drops weekend days); silent when the
+    writer cannot be imported."""
+    try:
+        from swingbot.core.infra import events
+    except ImportError:
+        return
+    items = sum(rule["removed"] for rule in record["rules"].values())
+    try:
+        events.emit("refresher.job", job="housekeeping", duration_s=round(duration_s, 3),
+                    outcome=record["outcome"], items=items)
+    except Exception as exc:
+        swallowed(log, "ops.refresher.housekeeping_event", exc, level=logging.WARNING)
+
+
+def run_housekeeping(now: datetime | None = None, *, dry_run: bool = False,
+                     rules: Sequence[Rule] | None = None) -> dict:
+    """Run the table once. Returns the status record; a dry run returns the plan
+    (``{"plan": ..., "errors": ...}``) and writes nothing."""
+    now = _utc(now or datetime.now(timezone.utc))
+    table = list(rules) if rules is not None else default_rules(now)
+    if dry_run:
+        return plan_rules(table, now, project_root())
+    started = time.monotonic()
+    results = retention.run_rules(table, now, project_root())
+    duration_s = time.monotonic() - started
+    record = retention.status_record(now, now + timedelta(seconds=duration_s), results)
+    retention.write_status(status_path(), record)
+    level = logging.INFO if record["outcome"] == "ok" else logging.WARNING
+    log.log(level, "%s", retention.summary_line(results))
+    _emit_job_event(record, duration_s)
+    return record
+
+
+def read_status(path: str | None = None) -> dict | None:
+    """The last run's status record, or None when there is none or it does not parse."""
+    try:
+        with open(path or status_path(), encoding="utf-8") as fh:
+            record = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return record if isinstance(record, dict) else None
