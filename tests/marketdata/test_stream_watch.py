@@ -41,6 +41,7 @@ def test_constants_match_the_contract():
     (_trade(price=0.0), False),
     (_trade(price=float("nan")), False),
     (_trade(price="100"), False),
+    (_trade(price=10**400), False),                # int too large for a float: never raises
     (_trade(sym=""), False),
     ({"T": "q", "S": "AAPL", "bp": 1.0, "bs": 100}, False),   # a quote, not a trade
     ({"T": "t"}, False),                           # malformed: never raises
