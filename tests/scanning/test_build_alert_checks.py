@@ -155,3 +155,13 @@ def test_an_outbox_halt_stops_before_log_trade(alert_env, seen):
     with pytest.raises(write_failure.StoreWriteHalt):
         scan_run._build_alert(make_item(), ap, None)
     assert alert_env.trace[-2:] == ["persist", "stub"] and "log_trade" not in alert_env.trace
+
+
+def test_an_unlogged_early_item_writes_no_stub_and_queues_its_alert(alert_env, seen, monkeypatch):
+    monkeypatch.setattr(scan_run, "paper_trade_decision", lambda item, open_: (False, "declined"))
+    sink = SinkFake(alert_env.trace)
+    ap = make_pass(alert_env.tlog(), sink=sink)
+    assert scan_run._build_alert(make_item(), ap, None) == "alerted"
+    assert sink.stubs == [] and sink.filled == []
+    assert len(ap.alerts) == 1 and ap.posted == {}
+    assert "persist" not in alert_env.trace and "log_trade" not in alert_env.trace
