@@ -850,5 +850,14 @@
 "tests/live_api/test_live_endpoint.py::test_awaiting_and_killswitch_shape" = "subsumed: survivor asserts no section shape and nothing on killswitch"
 "tests/live_api/test_live_endpoint.py::test_live_top_level_and_heat_shape" = "subsumed: survivor asserts no top-level or heat shape"
 "tests/live_api/test_live_events_plans.py::test_opened_at_never_yields_a_fill" = "subsumed: different input and guard (opened_at on a PENDING plan)"
+"frontend/src/app/workspaces/analytics/tabs/tuning.spec.ts::flush panel headers and the v252 panel chrome > adds no 14px of its own to the phone gutter under the job line and the help text" = "param: describe setup differs"
+"frontend/src/app/workspaces/analytics/tabs/tuning.spec.ts::flush panel headers and the v252 panel chrome > runs the header rule and the log across the phone gutter, their text at 12px" = "param: describe setup differs"
+"frontend/src/app/workspaces/plans/plan-detail.spec.ts::plan-detail panels on a phone > stacks the order block, the targets and the sizing panel in one column" = "param: describe setup differs"
+"frontend/src/app/workspaces/dashboard/dashboard.spec.ts::Dashboard v85 close-all > puts no destructive bulk operations on this panel -- D14" = "param: describe setup differs"
+"frontend/src/app/workspaces/dashboard/dashboard.spec.ts::Dashboard v85 layout > has no Risk & Exposure or Account Info panel" = "param: describe setup differs"
+"frontend/src/app/workspaces/dashboard/dashboard.spec.ts::Dashboard v85 layout > has no Risk used card and no Paper account caption" = "param: describe setup differs"
+"frontend/src/app/workspaces/trades/trades.spec.ts::Trades â€” the promoted status/outcome/direction lane > keeps a persistent Clear-all summary now that its filters live in the toolbar" = "param: describe setup differs"
+"frontend/src/app/workspaces/watchlist/watchlist.spec.ts::Watchlist tag chips, search and freshness > keeps the symbol search" = "param: describe setup differs"
+"frontend/src/app/workspaces/watchlist/watchlist.spec.ts::Watchlist tag chips, search and freshness > offers a way to add a tag to a symbol" = "param: describe setup differs"
 
 [renamed]

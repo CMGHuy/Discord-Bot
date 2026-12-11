@@ -76,16 +76,18 @@ describe('the Badge column on the Dashboard', () => {
 });
 
 describe('reconcileReorder', () => {
-  it('restores "now" when the Closed group omits it', () => {
-    const order = ['num', 'opened_at'];
-    const base = ['num', 'now', 'opened_at'];
-    expect(reconcileReorder(order, base)).toEqual(['num', 'opened_at', 'now']);
-  });
-
-  it('restores "closed_at" when an Active/Pending/Partial group reorders', () => {
-    const order = ['num', 'ticker'];
-    const base = ['num', 'ticker', 'closed_at'];
-    expect(reconcileReorder(order, base)).toEqual(['num', 'ticker', 'closed_at']);
+  // Merged (v268) from "restores "now" when the Closed group omits it",
+  // "restores "closed_at" when an Active/Pending/Partial group reorders" and
+  // "restores "direction" when a drag drops it, since every group omits it".
+  it.each([
+    { case: '"now" when the Closed group omits it', order: ['num', 'opened_at'],
+      base: ['num', 'now', 'opened_at'], expected: ['num', 'opened_at', 'now'] },
+    { case: '"closed_at" when an Active/Pending/Partial group reorders', order: ['num', 'ticker'],
+      base: ['num', 'ticker', 'closed_at'], expected: ['num', 'ticker', 'closed_at'] },
+    { case: '"direction" when a drag drops it, since every group omits it', order: ['num', 'ticker'],
+      base: ['num', 'ticker', 'direction'], expected: ['num', 'ticker', 'direction'] },
+  ])('restores $case', ({ order, base, expected }) => {
+    expect(reconcileReorder(order, base)).toEqual(expected);
   });
 
   it('does not reintroduce "now"/"closed_at" the base list never had', () => {
@@ -102,12 +104,6 @@ describe('reconcileReorder', () => {
     expect(reconcileReorder(order, base)).toEqual(['num', 'now', 'closed_at']);
   });
 
-  it('restores "direction" when a drag drops it, since every group omits it', () => {
-    const order = ['num', 'ticker'];
-    const base = ['num', 'ticker', 'direction'];
-    expect(reconcileReorder(order, base)).toEqual(['num', 'ticker', 'direction']);
-  });
-
   it('restores "status" after a drag inside the Closed table', () => {
     // Closed drops both (see CLOSED_DROPS). Without this a drag there would
     // delete them from the OTHER three groups' tables too. 'num' is not
@@ -122,25 +118,22 @@ describe('reconcileReorder', () => {
 });
 
 describe('expectedPnlPct', () => {
-  it('is positive for a bullish row whose target sits above entry', () => {
-    expect(expectedPnlPct({ entry: 100, trigger_price: null, target: 110, direction: 'bullish' }))
-      .toBeCloseTo(10);
-  });
-
-  it('is positive for a bearish row whose target sits below entry', () => {
-    expect(expectedPnlPct({ entry: 100, trigger_price: null, target: 90, direction: 'bearish' }))
-      .toBeCloseTo(10);
-  });
-
-  it('is negative for a bearish row whose target sits above entry', () => {
-    expect(expectedPnlPct({ entry: 100, trigger_price: null, target: 110, direction: 'bearish' }))
-      .toBeCloseTo(-10);
-  });
-
-  it('falls back to trigger_price for a PENDING stop-entry row with no fill yet', () => {
-    // Same fallback PlanCell uses for its own first-number display.
-    expect(expectedPnlPct({ entry: null, trigger_price: 100, target: 110, direction: 'bullish' }))
-      .toBeCloseTo(10);
+  // Merged (v268) from "is positive for a bullish row whose target sits above
+  // entry", "is positive for a bearish row whose target sits below entry", "is
+  // negative for a bearish row whose target sits above entry" and "falls back to
+  // trigger_price for a PENDING stop-entry row with no fill yet" (the fallback is
+  // the one PlanCell uses for its own first-number display).
+  it.each([
+    { case: 'is positive for a bullish row whose target sits above entry',
+      entry: 100, trigger_price: null, target: 110, direction: 'bullish', expected: 10 },
+    { case: 'is positive for a bearish row whose target sits below entry',
+      entry: 100, trigger_price: null, target: 90, direction: 'bearish', expected: 10 },
+    { case: 'is negative for a bearish row whose target sits above entry',
+      entry: 100, trigger_price: null, target: 110, direction: 'bearish', expected: -10 },
+    { case: 'falls back to trigger_price for a PENDING stop-entry row with no fill yet',
+      entry: null, trigger_price: 100, target: 110, direction: 'bullish', expected: 10 },
+  ])('expectedPnlPct $case', ({ entry, trigger_price, target, direction, expected }) => {
+    expect(expectedPnlPct({ entry, trigger_price, target, direction })).toBeCloseTo(expected);
   });
 
   it('is null once neither entry nor trigger_price, or no target, is known', () => {
@@ -154,24 +147,19 @@ describe('expectedPnlPct', () => {
 });
 
 describe('expectedR', () => {
-  it('is the reward:risk ratio for a bullish row', () => {
-    // Risk = 100-90 = 10, reward = 120-100 = 20 -> 2R.
-    expect(
-      expectedR({ entry: 100, trigger_price: null, target: 120, stop_loss: 90, direction: 'bullish' }),
-    ).toBeCloseTo(2);
-  });
-
-  it('is the reward:risk ratio for a bearish row', () => {
-    // Risk = 110-100 = 10, reward = 100-80 = 20 -> 2R.
-    expect(
-      expectedR({ entry: 100, trigger_price: null, target: 80, stop_loss: 110, direction: 'bearish' }),
-    ).toBeCloseTo(2);
-  });
-
-  it('falls back to trigger_price for a PENDING stop-entry row with no fill yet', () => {
-    expect(
-      expectedR({ entry: null, trigger_price: 100, target: 120, stop_loss: 90, direction: 'bullish' }),
-    ).toBeCloseTo(2);
+  // Merged (v268) from "is the reward:risk ratio for a bullish row", "... for a
+  // bearish row" and "falls back to trigger_price for a PENDING stop-entry row
+  // with no fill yet". The bullish case risks 100-90 for 120-100 (2R), the
+  // bearish one 110-100 for 100-80 (2R).
+  it.each([
+    { case: 'is the reward:risk ratio for a bullish row',
+      entry: 100, trigger_price: null, target: 120, stop_loss: 90, direction: 'bullish' },
+    { case: 'is the reward:risk ratio for a bearish row',
+      entry: 100, trigger_price: null, target: 80, stop_loss: 110, direction: 'bearish' },
+    { case: 'falls back to trigger_price for a PENDING stop-entry row with no fill yet',
+      entry: null, trigger_price: 100, target: 120, stop_loss: 90, direction: 'bullish' },
+  ])('expectedR $case (2R)', ({ entry, trigger_price, target, stop_loss, direction }) => {
+    expect(expectedR({ entry, trigger_price, target, stop_loss, direction })).toBeCloseTo(2);
   });
 
   it('is null when the stop is missing or equals entry (zero risk)', () => {
@@ -194,19 +182,18 @@ describe('expectedR', () => {
 });
 
 describe('expectedSlPct', () => {
-  it('is negative for a bullish row whose stop sits below entry', () => {
-    expect(expectedSlPct({ entry: 100, trigger_price: null, stop_loss: 90, direction: 'bullish' }))
-      .toBeCloseTo(-10);
-  });
-
-  it('is negative for a bearish row whose stop sits above entry', () => {
-    expect(expectedSlPct({ entry: 100, trigger_price: null, stop_loss: 110, direction: 'bearish' }))
-      .toBeCloseTo(-10);
-  });
-
-  it('falls back to trigger_price for a PENDING stop-entry row with no fill yet', () => {
-    expect(expectedSlPct({ entry: null, trigger_price: 100, stop_loss: 90, direction: 'bullish' }))
-      .toBeCloseTo(-10);
+  // Merged (v268) from "is negative for a bullish row whose stop sits below
+  // entry", "is negative for a bearish row whose stop sits above entry" and
+  // "falls back to trigger_price for a PENDING stop-entry row with no fill yet".
+  it.each([
+    { case: 'is negative for a bullish row whose stop sits below entry',
+      entry: 100, trigger_price: null, stop_loss: 90, direction: 'bullish' },
+    { case: 'is negative for a bearish row whose stop sits above entry',
+      entry: 100, trigger_price: null, stop_loss: 110, direction: 'bearish' },
+    { case: 'falls back to trigger_price for a PENDING stop-entry row with no fill yet',
+      entry: null, trigger_price: 100, stop_loss: 90, direction: 'bullish' },
+  ])('expectedSlPct $case (-10%)', ({ entry, trigger_price, stop_loss, direction }) => {
+    expect(expectedSlPct({ entry, trigger_price, stop_loss, direction })).toBeCloseTo(-10);
   });
 
   it('is null once neither entry nor trigger_price, or no stop, is known', () => {
@@ -218,24 +205,21 @@ describe('expectedSlPct', () => {
 });
 
 describe('livePnlPct', () => {
-  it('is positive for a bullish row trading above entry', () => {
-    expect(livePnlPct({ entry: 100, trigger_price: null, current_price: 105, direction: 'bullish' }))
-      .toBeCloseTo(5);
-  });
-
-  it('is negative for a bullish row trading below entry', () => {
-    expect(livePnlPct({ entry: 100, trigger_price: null, current_price: 95, direction: 'bullish' }))
-      .toBeCloseTo(-5);
-  });
-
-  it('is positive for a bearish row trading below entry', () => {
-    expect(livePnlPct({ entry: 100, trigger_price: null, current_price: 95, direction: 'bearish' }))
-      .toBeCloseTo(5);
-  });
-
-  it('falls back to trigger_price for a PENDING stop-entry row with no fill yet', () => {
-    expect(livePnlPct({ entry: null, trigger_price: 100, current_price: 110, direction: 'bullish' }))
-      .toBeCloseTo(10);
+  // Merged (v268) from "is positive for a bullish row trading above entry", "is
+  // negative for a bullish row trading below entry", "is positive for a bearish
+  // row trading below entry" and "falls back to trigger_price for a PENDING
+  // stop-entry row with no fill yet".
+  it.each([
+    { case: 'is positive for a bullish row trading above entry',
+      entry: 100, trigger_price: null, current_price: 105, direction: 'bullish', expected: 5 },
+    { case: 'is negative for a bullish row trading below entry',
+      entry: 100, trigger_price: null, current_price: 95, direction: 'bullish', expected: -5 },
+    { case: 'is positive for a bearish row trading below entry',
+      entry: 100, trigger_price: null, current_price: 95, direction: 'bearish', expected: 5 },
+    { case: 'falls back to trigger_price for a PENDING stop-entry row with no fill yet',
+      entry: null, trigger_price: 100, current_price: 110, direction: 'bullish', expected: 10 },
+  ])('livePnlPct $case', ({ entry, trigger_price, current_price, direction, expected }) => {
+    expect(livePnlPct({ entry, trigger_price, current_price, direction })).toBeCloseTo(expected);
   });
 
   it('is null once neither entry nor trigger_price, or no current_price, is known', () => {
@@ -247,26 +231,21 @@ describe('livePnlPct', () => {
 });
 
 describe('liveUnrealizedAmount', () => {
-  it('is the full price move times shares before any leg has realized', () => {
-    // (105-100) * 10 = 50.
-    expect(
-      liveUnrealizedAmount({ entry: 100, current_price: 105, open_shares: 10, direction: 'bullish' }),
-    ).toBeCloseTo(50);
-  });
-
-  it('is HALVED for a PARTIAL row whose open_shares reflects a realized TP1 leg', () => {
-    // Same price move, same percentage -- but only half the shares are
-    // still exposed, so the dollar figure is half of the full-size case
-    // above: (105-100) * 5 = 25, not 50.
-    expect(
-      liveUnrealizedAmount({ entry: 100, current_price: 105, open_shares: 5, direction: 'bullish' }),
-    ).toBeCloseTo(25);
-  });
-
-  it('is negative for a bearish row trading against direction', () => {
-    expect(
-      liveUnrealizedAmount({ entry: 100, current_price: 105, open_shares: 10, direction: 'bearish' }),
-    ).toBeCloseTo(-50);
+  // Merged (v268) from "is the full price move times shares before any leg has
+  // realized" ((105-100) * 10 = 50), "is HALVED for a PARTIAL row whose
+  // open_shares reflects a realized TP1 leg" (same move, half the shares still
+  // exposed: (105-100) * 5 = 25, not 50) and "is negative for a bearish row
+  // trading against direction".
+  it.each([
+    { case: 'is the full price move times shares before any leg has realized',
+      open_shares: 10, direction: 'bullish', expected: 50 },
+    { case: 'is HALVED for a PARTIAL row whose open_shares reflects a realized TP1 leg',
+      open_shares: 5, direction: 'bullish', expected: 25 },
+    { case: 'is negative for a bearish row trading against direction',
+      open_shares: 10, direction: 'bearish', expected: -50 },
+  ])('liveUnrealizedAmount $case', ({ open_shares, direction, expected }) => {
+    expect(liveUnrealizedAmount({ entry: 100, current_price: 105, open_shares, direction }))
+      .toBeCloseTo(expected);
   });
 
   it('is null for a PENDING row -- no fill means no shares bought yet', () => {
