@@ -250,6 +250,37 @@ def _old_print_line(row: dict) -> str:
     return f"• Old IEX prints: {_rate(row.get('old_print_rate'))} of live-price asks"
 
 
+def _stale_tickers_line(row: dict) -> str:
+    tickers = row.get("stale_frame_tickers")
+    if not isinstance(tickers, list):
+        return "• Tickers: —"
+    more = f" (+{len(tickers) - 10} more)" if len(tickers) > 10 else ""
+    return f"• Tickers: {', '.join(tickers[:10])}{more}"
+
+
+def _stale_count_line(row: dict, pct: float | None = None) -> str:
+    line = f"• Stale daily frames: {_value(row.get('stale_symbols'))} of {_value(row.get('tickers'))} tickers"
+    return line if pct is None else f"{line}, alert above {pct:g}%"
+
+
+def stale_frames_embed(row: dict, pct: float):
+    """v271 § 1: two scans running with many stale daily frames."""
+    skipped = row.get("stale_skipped")
+    skipped_n = len(skipped) if isinstance(skipped, list) else "—"
+    return system_embed(Kind.HEALTH_ALERT, "stale daily frames", (
+        f"{_stale_count_line(row, pct)}\n"
+        f"{_stale_tickers_line(row)}\n"
+        f"• Skipped for new signals: {skipped_n}\n"
+        f"• Scan at: {_value(row.get('at'))}\n"
+        "Open trades are still monitored. Check the refresher and the delta crawl."))
+
+
+def stale_frames_recovered_embed(row: dict):
+    return system_embed(Kind.HEALTH_RECOVERED, "daily frames fresh again", (
+        f"{_stale_count_line(row)}\n"
+        f"• Scan at: {_value(row.get('at'))}"))
+
+
 def provider_degraded_embed(row: dict, fallback_pct: float, empty_pct: float):
     """v148 O4: the newest scan breached a provider threshold."""
     fallback, empty = _provider_lines(row)

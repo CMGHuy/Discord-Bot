@@ -710,3 +710,77 @@ def test_the_held_price_watch_runs_every_two_minutes_after_the_scan_watchdog():
     order = loops._always_on_loops()
     assert order.index(ops_watch.held_price_watch) == order.index(ops_watch.scan_watchdog) + 1
     assert ops_watch.held_price_watch.minutes == 2
+
+
+# --- v271 § 1: stale daily frames -------------------------------------------------
+
+STALE_OK = {"at": "2026-12-11T15:00:00+00:00", "tickers": 100, "stale_symbols": 3,
+            "stale_frame_tickers": ["A", "B", "C"], "stale_skipped": ["A", "B", "C"]}
+STALE_BAD = {**STALE_OK, "stale_symbols": 12,
+             "stale_frame_tickers": [f"T{i:02d}" for i in range(12)], "stale_skipped": []}
+STALE_NO_FIELD = {"at": "2026-12-11T15:00:00+00:00", "tickers": 100}
+STALE_UNKNOWN = {**STALE_OK, "stale_symbols": None}
+
+
+@pytest.mark.parametrize("rows, active, expected", [
+    ([STALE_BAD], False, None),                       # one breaching row: no alert
+    ([STALE_OK, STALE_BAD], False, None),
+    ([STALE_BAD, STALE_BAD], False, "alert"),         # two in a row
+    ([STALE_BAD, STALE_BAD], True, None),             # once per incident
+    ([STALE_BAD, STALE_OK], True, "recover"),
+    ([STALE_OK], True, "recover"),                    # recovery needs the newest row only
+    ([STALE_OK, STALE_OK], False, None),
+    ([STALE_BAD, STALE_NO_FIELD], True, None),        # rows without the field: neither
+    ([STALE_NO_FIELD, STALE_BAD], False, None),
+    ([STALE_BAD, STALE_UNKNOWN], True, None),
+    ([], False, None),
+    ([{**STALE_BAD, "tickers": 0}, {**STALE_BAD, "tickers": 0}], False, None),
+])
+def test_stale_frame_verdict(rows, active, expected):
+    assert ops_watch.stale_frame_verdict(rows, pct=10, alert_active=active) == expected
+
+
+def test_exactly_the_threshold_does_not_breach():
+    at_ten = {**STALE_OK, "stale_symbols": 10}
+    assert ops_watch.stale_frame_verdict([at_ten, at_ten], pct=10, alert_active=False) is None
+
+
+def test_stale_frames_alert_once_then_recover_once(heartbeat, channel, monkeypatch):
+    monkeypatch.setattr(config, "STALE_FRAME_ALERT_PCT", 10)
+    assert asyncio.run(ops_watch.check_stale_frames([STALE_BAD, STALE_BAD])) == "alert"
+    assert asyncio.run(ops_watch.check_stale_frames([STALE_BAD, STALE_BAD])) is None
+    embed = channel.sent[0]["embed"]
+    assert "stale daily frames" in embed.title
+    assert "12 of 100" in embed.description
+    assert "T00, T01" in embed.description and "T09" in embed.description
+    assert "T10" not in embed.description and "+2 more" in embed.description
+    assert heartbeat["stale_frame_alert_active"] is True
+    assert "provider_alert_active" not in heartbeat
+
+    assert asyncio.run(ops_watch.check_stale_frames([STALE_BAD, STALE_OK])) == "recover"
+    assert "daily frames fresh again" in channel.sent[1]["embed"].title
+    assert heartbeat["stale_frame_alert_active"] is False
+
+
+def test_the_newest_two_scan_rows_are_read_when_none_are_given(heartbeat, channel, monkeypatch):
+    monkeypatch.setattr(config, "STALE_FRAME_ALERT_PCT", 10)
+    asked = []
+    monkeypatch.setattr(telemetry, "recent_scan_telemetry",
+                        lambda n=50, path=None: asked.append(n) or [STALE_BAD, STALE_BAD])
+    assert asyncio.run(ops_watch.check_stale_frames()) == "alert"
+    assert asked == [2]
+
+
+def test_a_failing_stale_check_never_raises(heartbeat, channel, monkeypatch):
+    def broken(n=50, path=None):
+        raise OSError("disk gone")
+
+    monkeypatch.setattr(telemetry, "recent_scan_telemetry", broken)
+    assert asyncio.run(ops_watch.check_stale_frames()) is None
+    assert swallowed_mod.snapshot()["ops.stale_frames"]["count"] == 1
+
+
+def test_the_scan_tick_runs_the_stale_check_right_before_the_provider_check():
+    lines = [line.strip() for line in inspect.getsource(loops._session_scan_tick).splitlines()]
+    i = lines.index("await ops_watch.check_provider_health()")
+    assert lines[i - 1] == "await ops_watch.check_stale_frames()"

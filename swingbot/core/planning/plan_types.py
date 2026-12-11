@@ -106,6 +106,10 @@ class TradePlanV2:
     # source text to parse.
     confidence_points: dict | None = None
     confidence_unevaluated: list | None = None
+    # v271 § 3: trigger distance from the frame's last close, beside the
+    # quality score's distance at the plan's own price; None when no quality
+    # inputs were scored and on plans before v271.
+    trigger_distance_bar_pct: float | None = None
     # The ET session dates on which break-even and runner-floor protections
     # armed. None marks legacy plans whose persisted record predates v64.
     be_armed_session: str | None = None
@@ -265,7 +269,7 @@ _PLAN_FIELDS = None   # cached field list
 # fields are unused. plan_from_dict defaults omitted fields back.
 _OMIT_WHEN_NONE = ("gap_sizing", "risk_notice", "stop_moved_by", "issued_at_source",
                    "reclaim_atr", "reclaim_level", "reclaim_session", "waits_next_open",
-                   "limit_entry_f")
+                   "limit_entry_f", "trigger_distance_bar_pct")
 
 
 def plan_to_dict(plan: TradePlanV2) -> dict:

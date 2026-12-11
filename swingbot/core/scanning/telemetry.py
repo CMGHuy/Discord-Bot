@@ -3,13 +3,11 @@ import datetime as dt
 import json as _json
 import os
 
-import pandas as pd
-
 from swingbot import config
 from swingbot.core.infra.telemetry_archive import LIVE_NAME, archive_signature, telemetry_rows
 from swingbot.core.marketdata.providers.base import (
     SOURCE_ALPACA, SOURCE_FALLBACK, SOURCE_OLD_PRINT)
-from swingbot.core.market.session import nyse_calendar
+from swingbot.core.marketdata import freshness_dates
 
 
 TELEMETRY_PATH = os.path.join(config.DATA_DIR, "scan_telemetry.jsonl")
@@ -102,9 +100,6 @@ def scan_slowdown(path: str | None = None) -> bool:
 
 # --- v148 O4: provider degradation metrics ------------------------------------
 
-_MARKET_TZ = "America/New_York"
-
-
 def fallback_rate(source_counts: list[dict]) -> float | None:
     """yfinance-fallback over everything Alpaca was asked for (hits + misses),
     pooled across `source_counts` -- daily-frame and live-price count dicts
@@ -135,42 +130,17 @@ def _is_empty(df) -> bool:
     return df is None or df.empty
 
 
-def _previous_session(today: dt.date) -> dt.date | None:
-    """The last NYSE session before `today` -- not BDay, which would flag the
-    whole universe the day after a holiday. None outside the frozen calendar."""
-    sessions = nyse_calendar().sessions(today - dt.timedelta(days=14),
-                                        today - dt.timedelta(days=1))
-    return sessions[-1] if sessions else None
-
-
-def _last_bar_date(df) -> dt.date | None:
-    """The last bar's market date: tz-aware -> New York; naive is taken as a
-    market date already. None for a frame without a DatetimeIndex."""
-    if not isinstance(df.index, pd.DatetimeIndex):
+def _stale_tickers(tickers: list, frames: dict, today: dt.date) -> list[str] | None:
+    """Tickers whose frame misses a session it should hold (v271 shared rule);
+    None when the calendar cannot say."""
+    if freshness_dates.expected_session(today) is None:
         return None
-    last = df.index[-1]
-    if last.tzinfo is not None:
-        last = last.tz_convert(_MARKET_TZ)
-    return last.date()
-
-
-def _is_stale(df, previous: dt.date) -> bool:
-    if _is_empty(df):
-        return False
-    last = _last_bar_date(df)
-    return last is not None and last < previous
-
-
-def _stale_count(tickers: list, frames: dict, today: dt.date) -> int | None:
-    previous = _previous_session(today)
-    if previous is None:
-        return None
-    return sum(1 for ticker in tickers if _is_stale(frames.get(ticker), previous))
+    return sorted(t for t in tickers if freshness_dates.stale_dates(t, frames.get(t), today))
 
 
 def provider_health(tickers: list, frames: dict, data_sources: dict | None,
                     price_sources: dict | None, today: dt.date) -> dict:
-    """v148 O4: one scan's provider degradation, five telemetry-row fields.
+    """v148 O4: one scan's provider degradation, six telemetry-row fields.
 
     `today` is the ET market date (``market_today()``), never
     ``date.today()``. `frames` is the scan's ticker -> frame dict, whose
@@ -183,17 +153,20 @@ def provider_health(tickers: list, frames: dict, data_sources: dict | None,
     - ``old_print_rate``: :func:`old_print_rate` over `price_sources` only
       (v223), labelled "of live-price asks" wherever it is shown.
     - ``empty_symbols`` / ``empty_rate``: tickers with no frame or an empty one.
-    - ``stale_symbols``: frames whose last bar predates the previous NYSE
-      session; None when the calendar cannot say. Display only -- no
-      threshold is measured yet.
+    - ``stale_symbols``: frames whose last bar misses a session they should
+      contain (`freshness_dates`, § 0 of v271); `stale_frame_tickers` names
+      them; the stale-frame ops notice (v271) reads both. None / [] when the
+      calendar cannot say.
     """
     rate = fallback_rate([d for d in (data_sources, price_sources) if isinstance(d, dict)])
     old = old_print_rate(price_sources)
+    stale = _stale_tickers(tickers, frames, today)
     empty = sum(1 for ticker in tickers if _is_empty(frames.get(ticker)))
     return {
         "provider_fallback_rate": None if rate is None else round(rate, 4),
         "old_print_rate": None if old is None else round(old, 4),
         "empty_symbols": empty,
         "empty_rate": round(empty / len(tickers), 4) if tickers else None,
-        "stale_symbols": _stale_count(tickers, frames, today),
+        "stale_symbols": None if stale is None else len(stale),
+        "stale_frame_tickers": stale or [],
     }
