@@ -10,7 +10,7 @@ import pytest
 import swingbot.config as config
 from swingbot.core.db.write_failure import StoreWriteHalt
 from swingbot.core.edge import throttle
-from swingbot.core.scanning import alert_outbox, engine, runstate, scan_run
+from swingbot.core.scanning import alert_outbox, early_shadow, engine, runstate, scan_run
 from tests.scanning.test_scan_rebuild_wiring import _Store, _scan_env
 
 pytestmark = pytest.mark.usefixtures("no_short_interest_queue")
@@ -35,8 +35,9 @@ def outbox(monkeypatch):
 
 
 @pytest.fixture
-def early(monkeypatch, stub_batch_fetch, outbox):
+def early(monkeypatch, stub_batch_fetch, outbox, tmp_path):
     """One alerting T0 item per scan, the switch on, a wide heat cap."""
+    monkeypatch.setattr(early_shadow, "SHADOW_PATH", str(tmp_path / "logs" / "early_post_shadow.jsonl"))
     _log, seen = _scan_env(monkeypatch, rebuild_on=True)
     real_merge = scan_run._merge_ticker
     monkeypatch.setattr(scan_run, "_merge_ticker", lambda pt, ctx, tally: [

@@ -48,7 +48,7 @@ from swingbot.core.tracking import plan_links
 from swingbot.core.tracking.performance import TradeLog
 from swingbot.scan_params import ScanParams
 
-from . import (analyze, dedup, early_post, fetch, fetch_async, intraday_gate, intraday_scan, lane_overlap,
+from . import (analyze, dedup, early_post, early_shadow, fetch, fetch_async, intraday_gate, intraday_scan, lane_overlap,
                progress_store, regime_scan, rejection_recorder, runstate, scan_events, shock_scan,
                short_funnel, strategy_pass, telemetry)
 from . import structure as analysis_structure
@@ -1726,6 +1726,57 @@ def _end_pass(items: list, ap: _AlertPass, fresh_data, *, ectx: "_EarlyCtx | Non
         _build_alert(item, ap, requote)
 
 
+def _shadow_open_at_start(ectx: "_EarlyCtx | None", ap: _AlertPass) -> list | None:
+    """The book the end-of-scan path would have started from; None skips this
+    scan's shadow row (not an early scan, or the read failed). A halting
+    store error still raises."""
+    if ectx is None:
+        return None
+    try:
+        return ap.trade_log.get_trades(status="open", limit=None)
+    except Exception as exc:
+        if write_failure.halts_issuance(exc):
+            raise
+        swallowed(log, "scan.early_post.shadow_open", exc,
+                  "Early-post shadow skipped: open trades not read: %s", exc,
+                  level=logging.WARNING, exc_info=True)
+        return None
+
+
+def _shadow_row(ectx: "_EarlyCtx", ap: _AlertPass, open_at_start: list) -> dict:
+    """What this early scan posted beside what the end-of-scan path would have."""
+    balance = ap.account_cfg.get("balance", 0.0)
+    risk = ap.account_cfg.get("risk_pct", 1.0)
+    cap = config.PORTFOLIO_HEAT_CAP_PCT
+    scores = early_shadow.best_scores(ectx.merged)
+    posted = (early_shadow.alert_row(a, ap.posted) for a in ectx.sink.posted)
+    end_pass = (early_shadow.alert_row(a, scores) for a in ap.alerts)
+    shadow = early_shadow.dry_run_selection(
+        list(ectx.merged), open_tickers_at_start={t.get("ticker") for t in open_at_start},
+        open_trades_at_start=open_at_start, balance=balance, risk_pct=risk, cap_pct=cap,
+        max_alerts=getattr(config, "MAX_ALERTS_PER_SCAN", 10))
+    open_now = ap.trade_log.get_trades(status="open", limit=None)
+    return {"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "posted_early": [r for r in posted if r is not None],
+            "held": [early_shadow.item_row(item) for item, _ in ectx.held],
+            "end_pass": [r for r in end_pass if r is not None],
+            "suppressed": [early_shadow.suppressed_row(r) for r in ap.suppressed],
+            "shadow": shadow,
+            "heat_end_pct": round(heat_mod.open_heat(open_now, balance), 3),
+            "cap_pct": cap}
+
+
+def _write_shadow(ectx: "_EarlyCtx | None", ap: _AlertPass, open_at_start: list | None) -> None:
+    """Append the scan's shadow row. Measurement only: it never stops a scan."""
+    if ectx is None or open_at_start is None:
+        return
+    try:
+        early_shadow.append_shadow(_shadow_row(ectx, ap, open_at_start))
+    except Exception as exc:
+        swallowed(log, "scan.early_post.shadow", exc, "Early-post shadow row not written: %s", exc,
+                  level=logging.WARNING, exc_info=True)
+
+
 def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "ScanProgress" = None,
                     min_confluence: int = None, params: ScanParams | None = None,
                     step_shock: bool = False,
@@ -1941,6 +1992,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
                     progress=progress, funnel=funnel, alerts=[], intraday=intraday,
                     sector_of=sector_of_ticker)
     ectx = _early_ctx(scan_items, mctx, tally, ap, spy_df, len(tickers), early_post_wake, reserve_cap)
+    open_at_start = _shadow_open_at_start(ectx, ap)
 
     # ANALYZE phase (Task E20): the per-ticker candidate-building work
     # (_scan_one) runs in a bounded thread pool via map_tickers() -- it's
@@ -2063,6 +2115,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
               len(tickers), len(scan_items), len(deduped), _cache_summary(cache_mode, analysis_cache))
     requotes: list = []
     _end_pass(end_items, ap, fresh_data, ectx=ectx, requotes=requotes)
+    _write_shadow(ectx, ap, open_at_start)
     alerts = ap.alerts
 
     log.info("Scan pass complete: %d alert(s) built, %d skipped (already open), %d reversed",
