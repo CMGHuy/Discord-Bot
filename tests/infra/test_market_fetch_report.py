@@ -128,3 +128,36 @@ def test_sampler_counts_a_symbol_with_neither_price_nor_change_as_blank():
     entry = lambda price, chg: SimpleNamespace(price=price, change_pct=chg)
     entries = {"^GSPC": entry(None, 0.4), "^NDX": entry(20000.0, None), "^DJI": entry(None, None)}
     assert smp.blank_symbols(entries, ("^GSPC", "^NDX", "^DJI", "^VIX")) == ["^DJI", "^VIX"]
+
+
+# -- v264 final review: the telemetry loader reads across the monthly archives --
+
+def _seed_telemetry(tmp_path, monkeypatch):
+    import json
+    from swingbot.core.infra import telemetry_archive as ta
+    from swingbot.core.scanning import telemetry
+    monkeypatch.setattr(telemetry, "TELEMETRY_PATH", str(tmp_path / ta.LIVE_NAME))
+    for month in ("2026-09", "2026-10"):
+        ta._write_gzip_atomic(ta.archive_path(str(tmp_path), month),
+                              [{"at": f"{month}-15T14:00:00+00:00", "tickers": 10}])
+    (tmp_path / ta.LIVE_NAME).write_text(
+        json.dumps({"at": "2026-11-02T14:00:00+00:00", "tickers": 12}) + "\n{torn\n",
+        encoding="utf-8")
+
+
+def test_load_telemetry_reads_archives_from_the_since_month_and_the_live_file(tmp_path, monkeypatch):
+    _seed_telemetry(tmp_path, monkeypatch)
+    rows = rpt._load_telemetry(date(2026, 10, 20))
+    assert [row["at"][:7] for row in rows] == ["2026-10", "2026-11"]
+
+
+def test_main_loads_telemetry_from_the_earlier_of_week_and_baseline(monkeypatch):
+    seen = []
+    monkeypatch.setattr(rpt, "_load_telemetry", lambda since: seen.append(since) or [])
+    monkeypatch.setattr(rpt, "_load_counts", lambda start, end: [])
+    monkeypatch.setattr(rpt, "_load_plans", lambda: [])
+    monkeypatch.setattr(rpt, "_print_report", lambda report: None)
+    assert rpt.main(["--since", "2026-11-02", "--until", "2026-11-06"]) == 0
+    assert rpt.main(["--since", "2026-11-02", "--until", "2026-11-06",
+                     "--baseline-since", "2026-09-07", "--baseline-until", "2026-09-11"]) == 0
+    assert seen == [date(2026, 11, 2), date(2026, 9, 7)]
