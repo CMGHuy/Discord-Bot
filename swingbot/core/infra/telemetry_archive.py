@@ -15,6 +15,13 @@ append mode each time), so it is never rewritten in place. A rotation:
 A crash at any step leaves the renamed file and the next run resumes from it;
 merging by key keeps the resume and any rerun free of duplicates.
 
+Then the newest ``KEEP_MONTHS`` (6) month archives are kept and older ones
+pruned, except their deploy markers (rows with ``"type": "deploy"``, the
+release history): before a month archive is deleted, its markers are merged
+by row key into ``data/telemetry/deploys.jsonl.gz``, which is kept
+permanently and never pruned. A crash between the merge and the delete
+re-runs the merge harmlessly. Every reader includes that file.
+
 Standard library only at import time: the perf scripts piped into the bot
 container import this module without the rest of the package.
 """
@@ -39,6 +46,7 @@ LIVE_NAME = "scan_telemetry.jsonl"
 ROTATING_NAME = "scan_telemetry.rotating.jsonl"
 ARCHIVE_DIRNAME = "telemetry"
 KEEP_MONTHS = 6
+DEPLOYS_NAME = "deploys.jsonl.gz"   # permanent; _ARCHIVE_RE never matches it
 
 _ARCHIVE_RE = re.compile(r"^scan_telemetry-(\d{4}-\d{2})\.jsonl\.gz$")
 
@@ -97,6 +105,11 @@ def _new_rows(rows: Iterable[dict], seen: set[str]) -> list[dict]:
 
 def archive_path(data_dir: str, month: str) -> str:
     return os.path.join(data_dir, ARCHIVE_DIRNAME, f"scan_telemetry-{month}.jsonl.gz")
+
+
+def deploys_path(data_dir: str) -> str:
+    """The permanent file of deploy markers carried out of pruned month archives."""
+    return os.path.join(data_dir, ARCHIVE_DIRNAME, DEPLOYS_NAME)
 
 
 def _parse_lines(lines: Iterable[str]) -> tuple[list[dict], int]:
@@ -179,12 +192,33 @@ def _check_keep(keep: int) -> None:
         raise ValueError(f"keep must be at least 1, got {keep}")
 
 
+def _is_deploy(row: dict) -> bool:
+    return row.get("type") == "deploy"
+
+
+def _carry_deploys(data_dir: str, paths: list[str]) -> int:
+    """Merge the deploy markers of `paths` into the permanent deploys file by
+    row key; returns rows newly written (0 = file untouched). An unreadable
+    archive raises, so a month whose markers cannot be carried is never pruned."""
+    markers = [row for path in paths for row in read_archive(path) if _is_deploy(row)]
+    target = deploys_path(data_dir)
+    existing = read_archive(target)
+    fresh = _new_rows(markers, {row_key(row) for row in existing})
+    if fresh:
+        _write_gzip_atomic(target, sorted(existing + fresh, key=_sort_key))
+    return len(fresh)
+
+
 def _prune(data_dir: str, keep: int) -> tuple[list[str], int]:
-    """Remove all but the newest `keep` archives; (removed paths, bytes freed)."""
+    """Remove all but the newest `keep` archives, after carrying their deploy
+    markers into the deploys file; (removed paths, bytes freed)."""
     _check_keep(keep)
+    doomed = [path for _month, path in _archives(data_dir)[:-keep]]
+    if doomed:
+        _carry_deploys(data_dir, doomed)
     removed: list[str] = []
     freed = 0
-    for _month, path in _archives(data_dir)[:-keep]:
+    for path in doomed:
         freed += os.path.getsize(path)
         os.remove(path)
         removed.append(path)
@@ -371,19 +405,29 @@ def _archive_rows(path: str) -> list[dict]:
         return []
 
 
-def telemetry_rows(since: datetime | None = None, *, data_dir: str | None = None) -> list[dict]:
-    """Rows across the monthly archives, a rotation leftover and the live file.
+def _stored_paths(root: str, floor: str = "") -> list[str]:
+    """Month archives from `floor` on, oldest first, then the deploys file when
+    it exists (whatever `floor`: it is small and holds markers older than any
+    kept month)."""
+    months = [path for month, path in _archives(root) if month >= floor]
+    deploys = deploys_path(root)
+    return months + [deploys] if os.path.exists(deploys) else months
 
-    `since` picks which archives to open (months >= its UTC month; None = all);
-    it does not filter rows, callers filter by `at`. Rows are de-duplicated by
-    `row_key` and sorted stably by the normalised `at` (rows without one first).
+
+def telemetry_rows(since: datetime | None = None, *, data_dir: str | None = None) -> list[dict]:
+    """Rows across the monthly archives, the deploys file, a rotation leftover
+    and the live file.
+
+    `since` picks which archives to open (months >= its UTC month; None = all;
+    the deploys file is always read); it does not filter rows, callers filter
+    by `at`. Rows are de-duplicated by `row_key` and sorted stably by the
+    normalised `at` (rows without one first).
     """
     root = data_dir or _default_data_dir()
     floor = "" if since is None else _current_month(since)
     rows: list[dict] = []
-    for month, path in _archives(root):
-        if month >= floor:
-            rows.extend(_archive_rows(path))
+    for path in _stored_paths(root, floor):
+        rows.extend(_archive_rows(path))
     for name in (ROTATING_NAME, LIVE_NAME):
         rows.extend(_read_jsonl(os.path.join(root, name))[0])
     return sorted(_new_rows(rows, set()), key=_sort_key)
@@ -401,19 +445,21 @@ def _stat_entries(named: list[tuple[str, str]]) -> tuple:
 
 
 def _archive_names(root: str) -> list[tuple[str, str]]:
-    return [(f"{ARCHIVE_DIRNAME}/{os.path.basename(path)}", path) for _m, path in _archives(root)]
+    return [(f"{ARCHIVE_DIRNAME}/{os.path.basename(path)}", path) for path in _stored_paths(root)]
 
 
 def archive_signature(data_dir: str | None = None) -> tuple:
-    """(name, mtime_ns, size) of the live file, a leftover and every archive that exist."""
+    """(name, mtime_ns, size) of the live file, a leftover, every archive and
+    the deploys file that exist."""
     root = data_dir or _default_data_dir()
     named = [(name, os.path.join(root, name)) for name in (LIVE_NAME, ROTATING_NAME)]
     return _stat_entries(named + _archive_names(root))
 
 
 def archive_only_signature(data_dir: str | None = None) -> tuple:
-    """(name, mtime_ns, size) of every archive: unlike `archive_signature` it
-    ignores the live file and a leftover, so a scan's append leaves it unchanged."""
+    """(name, mtime_ns, size) of every archive and the deploys file: unlike
+    `archive_signature` it ignores the live file and a leftover, so a scan's
+    append leaves it unchanged."""
     return _stat_entries(_archive_names(data_dir or _default_data_dir()))
 
 
@@ -436,7 +482,7 @@ _ARCHIVE_CACHE: dict = {"entry": None}
 
 def _build_archive_cache(root: str, key: tuple) -> _ArchiveCache:
     rows: list[dict] = []
-    for _month, path in _archives(root):
+    for path in _stored_paths(root):
         rows.extend(_archive_rows(path))
     rows = sorted(_new_rows(rows, set()), key=_sort_key)
     sort_keys = [_sort_key(row) for row in rows]

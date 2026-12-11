@@ -564,6 +564,133 @@ def test_a_caller_cannot_mutate_the_cached_archive_rows(tmp_path):
     assert len(ta.cached_telemetry_rows(str(tmp_path))) == 1
 
 
+def _deploy(at, component="bot"):
+    return {"type": "deploy", "component": component, "at": at}
+
+
+def _deploys(data_dir):
+    return ta.read_archive(ta.deploys_path(str(data_dir)))
+
+
+def test_deploys_path_layout():
+    assert ta.deploys_path("data") == os.path.join("data", "telemetry", "deploys.jsonl.gz")
+
+
+def test_prune_carries_deploy_markers_into_the_permanent_file(tmp_path):
+    old_scan = _row("2026-01-10T15:00:00+00:00")
+    late, early = _deploy("2026-01-20T09:00:00Z"), _deploy("2026-01-05T09:00:00+00:00", "admin")
+    _seed_archive(tmp_path, "2026-01", [old_scan, late, early])
+    _seed_archive(tmp_path, "2026-02", [_deploy("2026-02-03T09:00:00Z")])
+
+    removed = ta.prune_archives(str(tmp_path), keep=1)
+
+    assert removed == [ta.archive_path(str(tmp_path), "2026-01")]
+    assert not os.path.exists(ta.archive_path(str(tmp_path), "2026-01"))
+    assert _deploys(tmp_path) == [early, late]                  # scan rows are not carried
+    assert _archive(tmp_path, "2026-02") == [_deploy("2026-02-03T09:00:00Z")]
+    with open(ta.deploys_path(str(tmp_path)), "rb") as handle:
+        assert handle.read()[4:8] == bytes(4)                   # gzip mtime=0
+
+
+def test_a_month_without_deploy_markers_leaves_no_deploys_file(tmp_path):
+    _seed_archive(tmp_path, "2026-01")
+    _seed_archive(tmp_path, "2026-02")
+    ta.prune_archives(str(tmp_path), keep=1)
+    assert not os.path.exists(ta.deploys_path(str(tmp_path)))
+
+
+def test_a_crash_after_the_carry_reruns_without_duplicates(tmp_path, monkeypatch):
+    marker = _deploy("2026-01-20T09:00:00Z")
+    _seed_archive(tmp_path, "2026-01", [marker, _row("2026-01-21T15:00:00+00:00")])
+    _seed_archive(tmp_path, "2026-02")
+    monkeypatch.setattr(ta.os, "remove", _crash)
+    with pytest.raises(RuntimeError):
+        ta.prune_archives(str(tmp_path), keep=1)
+    monkeypatch.undo()
+    assert _deploys(tmp_path) == [marker]
+    assert os.path.exists(ta.archive_path(str(tmp_path), "2026-01"))
+    before = os.stat(ta.deploys_path(str(tmp_path))).st_mtime_ns
+
+    ta.prune_archives(str(tmp_path), keep=1)
+
+    assert _deploys(tmp_path) == [marker]
+    assert os.stat(ta.deploys_path(str(tmp_path))).st_mtime_ns == before   # nothing new: untouched
+    assert not os.path.exists(ta.archive_path(str(tmp_path), "2026-01"))
+
+
+def test_carried_markers_merge_with_earlier_ones_by_key(tmp_path):
+    first = _deploy("2025-12-02T09:00:00Z")
+    ta._write_gzip_atomic(ta.deploys_path(str(tmp_path)), [first])
+    _seed_archive(tmp_path, "2026-01", [{**first, "at": "2025-12-02T09:00:00+00:00"},
+                                        _deploy("2026-01-20T09:00:00Z")])
+    _seed_archive(tmp_path, "2026-02")
+    ta.prune_archives(str(tmp_path), keep=1)
+    assert _deploys(tmp_path) == [first, _deploy("2026-01-20T09:00:00Z")]
+
+
+def test_an_unreadable_month_is_not_pruned(tmp_path):
+    _seed_archive(tmp_path, "2026-01")
+    _seed_archive(tmp_path, "2026-02")
+    path = ta.archive_path(str(tmp_path), "2026-01")
+    with open(path, "wb") as handle:
+        handle.write(b"not gzip at all")
+    with pytest.raises((OSError, EOFError)):
+        ta.prune_archives(str(tmp_path), keep=1)
+    assert os.path.exists(path)
+
+
+def test_the_deploys_file_is_never_a_month_and_never_pruned(tmp_path):
+    ta._write_gzip_atomic(ta.deploys_path(str(tmp_path)), [_deploy("2025-01-02T09:00:00Z")])
+    for month in ["2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09"]:
+        _seed_archive(tmp_path, month)
+    assert [m for m, _p in ta._archives(str(tmp_path))][0] == "2026-04"
+    assert ta.rotation_plan(str(tmp_path), NOW) == []
+    _write_live(tmp_path, [_row("2026-11-30T15:00:00+00:00")])
+    assert ta.rotation_plan(str(tmp_path), NOW)[1:] == [
+        "prune telemetry/scan_telemetry-2026-04.jsonl.gz"]
+
+    report = ta.rotate(str(tmp_path), NOW, sleep=_no_sleep)
+
+    assert [os.path.basename(p) for p in report.pruned] == ["scan_telemetry-2026-04.jsonl.gz"]
+    assert _deploys(tmp_path) == [_deploy("2025-01-02T09:00:00Z")]
+    assert ta.prune_archives(str(tmp_path), keep=1) and os.path.exists(ta.deploys_path(str(tmp_path)))
+
+
+def test_telemetry_rows_keeps_deploy_markers_after_their_month_is_pruned(tmp_path):
+    marker = _deploy("2026-01-20T09:00:00Z")
+    _seed_archive(tmp_path, "2026-01", [marker, _row("2026-01-21T15:00:00+00:00")])
+    _seed_archive(tmp_path, "2026-02", [_row("2026-02-21T15:00:00+00:00")])
+    _write_live(tmp_path, [_row("2026-12-01T15:00:00+00:00")])
+    ta.prune_archives(str(tmp_path), keep=1)
+
+    rows = ta.telemetry_rows(data_dir=str(tmp_path))
+    assert rows == [marker, _row("2026-02-21T15:00:00+00:00"), _row("2026-12-01T15:00:00+00:00")]
+    since = datetime(2026, 11, 1, tzinfo=timezone.utc)
+    assert marker in ta.telemetry_rows(since, data_dir=str(tmp_path))
+    assert ta.cached_telemetry_rows(str(tmp_path)) == rows
+
+
+def test_cached_telemetry_rows_matches_with_a_deploys_file_present(tmp_path):
+    marker = _deploy("2026-11-20T09:00:00Z")
+    ta._write_gzip_atomic(ta.deploys_path(str(tmp_path)), [_deploy("2026-01-05T09:00:00Z"), marker])
+    _seed_archive(tmp_path, "2026-11", [marker, _row("2026-11-30T15:00:00+00:00")])
+    _write_leftover(tmp_path, [{**marker, "at": "2026-11-20T09:00:00+00:00"}])
+    _write_live(tmp_path, [_deploy("2026-01-05T09:00:00+00:00"), _row("2026-12-01T15:00:00+00:00")])
+    expected = ta.telemetry_rows(data_dir=str(tmp_path))
+    assert len(expected) == 4
+    assert ta.cached_telemetry_rows(str(tmp_path)) == expected
+
+
+def test_signatures_follow_the_deploys_file(tmp_path):
+    _seed_archive(tmp_path, "2026-11")
+    before_all, before_archives = ta.archive_signature(str(tmp_path)), ta.archive_only_signature(str(tmp_path))
+    ta._write_gzip_atomic(ta.deploys_path(str(tmp_path)), [_deploy("2026-01-05T09:00:00Z")])
+    after = ta.archive_only_signature(str(tmp_path))
+    assert ta.archive_signature(str(tmp_path)) != before_all and after != before_archives
+    assert [name for name, _m, _s in after] == [
+        "telemetry/scan_telemetry-2026-11.jsonl.gz", "telemetry/deploys.jsonl.gz"]
+
+
 def test_cached_telemetry_rows_defaults_to_the_configured_data_dir(tmp_path, monkeypatch):
     from swingbot import config
     monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
