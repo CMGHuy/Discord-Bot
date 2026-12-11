@@ -33,6 +33,12 @@ def test_three_times_150_around_the_threshold(mb, expected):
                     floor=256) is expected
 
 
+def test_frames_under_the_floor_earn_no_memory_credit():
+    # 150 - 256 < 0 clamps to 0, so a peak already over budget stays over it.
+    assert not fcf.fits(1, 2.0, n_tickers=150, peak_mb=1200.0, ceiling_mb=1400.0, headroom=1.25,
+                        floor=256)
+
+
 def test_nothing_fits_falls_back_to_the_floor_equivalent():
     assert fcf.max_multiplier(0.5, peak_mb=1200.0) == 1            # 256 // 150
     assert fcf.max_multiplier(0.5, n_tickers=300, peak_mb=1200.0) == 0
