@@ -74,3 +74,13 @@ def test_an_explicit_path_reads_that_file_only(tmp_path):
     path = tmp_path / ta.LIVE_NAME
     _write(path, [_row(current, 1)])
     assert telemetry.recent_telemetry(50, path=str(path)) == [_row(current, 1)]
+
+
+def test_a_malformed_line_is_skipped_not_raised(tmp_path):
+    _previous, current = _months()
+    path = tmp_path / ta.LIVE_NAME
+    path.write_text(json.dumps(_row(current, 1)) + "\n{torn\n\n"
+                    + json.dumps(_row(current, 2)) + "\n" + '{"at": "half', encoding="utf-8")
+    assert telemetry.recent_telemetry(50, path=str(path)) == [_row(current, 1), _row(current, 2)]
+    assert telemetry.recent_scan_telemetry(50, path=str(path)) == [
+        _row(current, 1), _row(current, 2)]

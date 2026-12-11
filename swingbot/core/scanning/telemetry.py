@@ -31,10 +31,19 @@ def log_scan_telemetry(stats: dict, path: str | None = None) -> None:
     notify.publish("scan")
 
 
+def _loads_or_none(line: str):
+    try:
+        return _json.loads(line)
+    except ValueError:
+        return None
+
+
 def _tail(path: str, n: int) -> list:
+    """Rows of the last `n` lines; blank and malformed lines (a torn append) are skipped."""
     with open(path, encoding="utf-8") as f:
         lines = f.readlines()[-n:]
-    return [_json.loads(l) for l in lines if l.strip()]
+    rows = (_loads_or_none(l) for l in lines if l.strip())
+    return [row for row in rows if row is not None]
 
 
 def _has_older_months(path: str) -> bool:
