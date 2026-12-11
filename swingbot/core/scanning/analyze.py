@@ -7,6 +7,7 @@ imported from `.singletons` rather than from `.engine`, which re-exports
 this very module and would otherwise close a circular import.
 """
 import logging
+import math
 import os
 from datetime import date, datetime, timezone
 from typing import TYPE_CHECKING, Any, NamedTuple
@@ -293,8 +294,16 @@ def build_decision_context(item: "ScanItem", dfs: dict, spy_df) -> dict:
 
     return ctx
 
+def _price_or_close(price: float | None, df) -> float:
+    """v271 § 3: `price` when it is a usable quote (not None, finite, > 0),
+    else the frame's last close."""
+    if price is not None and math.isfinite(price) and price > 0:
+        return float(price)
+    return float(df["Close"].iloc[-1])
+
+
 def _build_quality_inputs(item, scenario, df, horizon_key, *, regime=None,
-                          rs_percentile=None, breadth=None) -> dict:
+                          rs_percentile=None, breadth=None, price=None) -> dict:
     """Real inputs for quality.score_plan (Task E37 wiring fix). Before this,
     attach_plan_v2 called build_confluence_plan with no quality_inputs at
     all, so _apply_quality's `if quality_inputs is None: return` made every
@@ -313,8 +322,16 @@ def _build_quality_inputs(item, scenario, df, horizon_key, *, regime=None,
     loop doesn't track per plan, and gap_fragile has no wired gate anywhere
     in this codebase yet (config.py's own comment confirms
     edge.gates.in_earnings_blackout is defined but never called). Revisit
-    both as their own task rather than inventing a value here."""
-    current_price = float(df["Close"].iloc[-1])
+    both as their own task rather than inventing a value here.
+
+    v271 § 3: trigger_distance_pct is measured at the price the plan is built
+    at (`price`, via _price_or_close; None or unusable keeps the frame close,
+    as on the replay lane). trigger_distance_bar_pct is always the distance
+    from the frame's last close; it rides along to _apply_quality, which
+    stores it on the plan so the switch stays measurable (v271 Results). The
+    two are equal when `price` is None."""
+    close = float(df["Close"].iloc[-1])
+    at = _price_or_close(price, df)
     volume_ratio = None
     if len(df) >= 20:
         avg_vol = df["Volume"].rolling(20).mean().iloc[-1]
@@ -333,7 +350,8 @@ def _build_quality_inputs(item, scenario, df, horizon_key, *, regime=None,
         "confluence_count": confluence_count,
         "volume_ratio": volume_ratio,
         "atr_pct": _atr_percentile(df),
-        "trigger_distance_pct": abs(scenario.entry - current_price) / current_price * 100,
+        "trigger_distance_pct": abs(scenario.entry - at) / at * 100,
+        "trigger_distance_bar_pct": abs(scenario.entry - close) / close * 100,
         "rs_percentile": rs_percentile,
         "breadth": breadth,
         # v32 Task 11: rides along to _apply_quality, which pops it before
@@ -527,7 +545,7 @@ def _stamp_next_open_live(plan, df, now) -> None:
 
 def attach_plan_v2(item, scenario, df, ticker, horizon_key, level_map=None,
                     regime=None, rs_percentile=None, breadth=None, regime2_state=None,
-                    issued_at=None, now=None, shock_state=None, regime_day=None):
+                    issued_at=None, now=None, shock_state=None, regime_day=None, price=None):
     """Construct the v2 plan for a qualifying scan item, flag-gated.
     A v2 construction failure must NEVER break the legacy scan -- log and
     move on (shadow mode exists precisely to surface such failures safely).
@@ -541,13 +559,16 @@ def attach_plan_v2(item, scenario, df, ticker, horizon_key, level_map=None,
     `shock_state` (v209) is the scan's market-shock label; None (MARKET_SHOCK_MODE
     off) leaves entry_context without the key.
     A missing `regime_day` leaves entry_context without the bear-regime keys.
+
+    `price` (v271) is the price the plan is built at; it changes only the
+    quality score's trigger distance; None keeps the frame close (replay).
     """
     if config.PLAN_ENGINE_V2 == "off":
         return
     try:
         quality_inputs = _build_quality_inputs(
             item, scenario, df, horizon_key, regime=regime,
-            rs_percentile=rs_percentile, breadth=breadth)
+            rs_percentile=rs_percentile, breadth=breadth, price=price)
         plan = build_confluence_plan(
             scenario, df, ticker=ticker, horizon_key=horizon_key,
             primary_strategy=primary_strategy_for(scenario),

@@ -106,8 +106,8 @@ def test_build_quality_inputs_never_duplicates_direction_or_badge_status():
     # as confidence_level does -- _apply_quality pops all three before the
     # rest is spread into score_plan().
     assert set(out) == {"regime", "htf_bias", "confluence_count", "volume_ratio",
-                        "atr_pct", "trigger_distance_pct", "rs_percentile",
-                        "breadth", "confidence_level", "confidence_points",
+                        "atr_pct", "trigger_distance_pct", "trigger_distance_bar_pct",
+                        "rs_percentile", "breadth", "confidence_level", "confidence_points",
                         "confidence_unevaluated"}
 
 

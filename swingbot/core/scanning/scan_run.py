@@ -517,18 +517,20 @@ def _trade_quote(requote, ticker: str) -> dict | None:
 
 
 def _attach_item_plan(item, scenario, df, regimes, regime, shock_state=None,
-                      regime_day=None) -> None:
+                      regime_day=None, price=None) -> None:
     """Attach the v2 plan for `scenario` at the frame's last bar's regime;
     shared by the merge loop and the v171 pre-post rebuild. `shock_state` is
     the scan's market-shock label (v209), None under MARKET_SHOCK_MODE=off.
-    `regime_day` is the pass's RegimeDay (v239), None under BEAR_REGIME_MODE=off."""
+    `regime_day` is the pass's RegimeDay (v239), None under BEAR_REGIME_MODE=off.
+    `price` (v271) is the price the plan is built at; it moves only the quality
+    score's trigger distance, None keeps the frame close."""
     regime2_state = analyze._regime_at(regimes, df.index[-1] if df is not None and len(df) > 0 else None)
     analyze.attach_plan_v2(item, scenario, df,
                            item.result.ticker, item.result.horizon_key,
                            level_map=item.level_map, regime=regime,
                            rs_percentile=item.rs_percentile, breadth=item.breadth,
                            regime2_state=regime2_state, shock_state=shock_state,
-                           regime_day=regime_day)
+                           regime_day=regime_day, price=price)
     if item.plan_v2 is not None:
         item.plan_v2.regime_aligned = not (
             item.htf_info and item.htf_info.get("counter_trend", False)
@@ -561,7 +563,7 @@ def _rebuild_item(item, price, *, fresh_data, regimes, regime, require_confirmat
         item, price,
         rescenario=lambda p: analyze.rescenario(item, df, p),
         attach=lambda s: _attach_item_plan(item, s, df, regimes, regime, shock_state,
-                                           regime_day))
+                                           regime_day, price=price.price))
     if not outcome.kept:
         item.plan_v2_rejected = outcome.reason
         _skip_rejected_plan(item, require_confirmation)
@@ -1034,7 +1036,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
                 # for plan construction on every scan pass.
                 _attach_item_plan(item, item.plan, fresh_data.get(item.result.ticker),
                                   regimes, regime, shock_state=shock_state,
-                                  regime_day=regime_day)
+                                  regime_day=regime_day, price=item.scan_price)
                 if (config.PLAN_ENGINE_V2 == "on"
                         and getattr(item, "plan_v2_rejected", None)):
                     filtered_by_rr += 1
