@@ -39,6 +39,8 @@ import { unprotected } from '@ngrx/signals/testing';
 import { Role } from '../../api/models';
 import { SessionStore } from '../../stores/session.store';
 import { PlanChart } from './why/plan-chart';
+import { describeFirstLoadStatesContract } from '../../../testing/first-load-states.contract';
+import { describeRouteCrumbContract } from '../../../testing/route-crumb.contract';
 
 let role: Role = 'admin';
 beforeEach(() => { role = 'admin'; });
@@ -646,26 +648,17 @@ describe('TradeDetail states', () => {
     signInAs(role);
   });
 
-  it('shows a skeleton in the tab body while loading, before the first response', () => {
+  describeFirstLoadStatesContract('TradeDetail', () => {
     const fixture = TestBed.createComponent(TradeDetail);
     fixture.componentRef.setInput('id', ID);
-    fixture.detectChanges();
-
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.skeleton')).toBeTruthy();
-  });
-
-  it('shows the error state on a first-load failure', () => {
-    const fixture = TestBed.createComponent(TradeDetail);
-    fixture.componentRef.setInput('id', ID);
-    fixture.detectChanges();
-    TestBed.inject(HttpTestingController)
-      .expectOne(`/api/v1/trades/${ID}`)
-      .flush({ error: { code: 'unavailable', message: 'nope' } }, { status: 503, statusText: 'x' });
-    fixture.detectChanges();
-
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.failed')).toBeTruthy();
+    return {
+      fixture,
+      failFirstLoad: async () => {
+        TestBed.inject(HttpTestingController)
+          .expectOne(`/api/v1/trades/${ID}`)
+          .flush({ error: { code: 'unavailable', message: 'nope' } }, { status: 503, statusText: 'x' });
+      },
+    };
   });
 });
 
@@ -1275,14 +1268,12 @@ describe('TradeDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
     expect(titles.detail()).toBe('AAPL #ffffff');
   });
 
-  it('puts the crumb back after a title update clears it while the page is open', () => {
-    const { fixture } = mount();
-    const titles = TestBed.inject(RouteTitleService);
-    titles.set('Trade detail', null, '/somewhere-else');
-    expect(titles.detail()).toBeNull();
-    fixture.detectChanges();
-    expect(titles.detail()).toBe('AAPL #ffffff');
-  });
+  describeRouteCrumbContract('TradeDetail', async () => ({
+    fixture: mount().fixture,
+    titles: TestBed.inject(RouteTitleService),
+    title: 'Trade detail',
+    crumb: 'AAPL #ffffff',
+  }));
 
   it('renders no command before the trade has loaded', () => {
     const { fixture, el } = mount('ACTIVE', false);

@@ -20,6 +20,7 @@ import { componentCss } from '../../ui/testing/component-css';
 import { Versions } from './versions';
 import { VersionsStore } from '../../stores/versions.store';
 import { RouteTitleService } from '../../routing/route-title.service';
+import { describeFirstLoadStatesContract } from '../../../testing/first-load-states.contract';
 
 /* The Versions page's one structural guarantee: an open-ended component
  * count costs vertical space, never horizontal. Chips wrap and lanes stack
@@ -234,28 +235,20 @@ describe('Versions', () => {
   });
 });
 
+describeFirstLoadStatesContract('Versions', () => {
+  const { fixture, backend } = seedUnflushed();
+  return {
+    fixture,
+    failFirstLoad: async () => {
+      backend
+        .expectOne('/api/v1/versions')
+        .flush({ error: { code: 'unavailable', message: 'nope' } }, { status: 503, statusText: 'x' });
+      await fixture.whenStable();
+    },
+  };
+});
+
 describe('Versions states', () => {
-  it('shows a skeleton while loading, before the first response', () => {
-    const { fixture } = seedUnflushed();
-    fixture.detectChanges();
-
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.skeleton')).toBeTruthy();
-  });
-
-  it('shows the error state on a first-load failure', async () => {
-    const { fixture, backend } = seedUnflushed();
-    fixture.detectChanges();
-    backend
-      .expectOne('/api/v1/versions')
-      .flush({ error: { code: 'unavailable', message: 'nope' } }, { status: 503, statusText: 'x' });
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.failed')).toBeTruthy();
-  });
-
   it('shows the no-data-yet empty state, not a spinner, when no history is recorded', async () => {
     const { fixture, backend } = seedUnflushed();
     fixture.detectChanges();
