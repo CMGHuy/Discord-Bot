@@ -105,14 +105,14 @@ describe('ViewportService.finePointer (v254 §1.2, §3)', () => {
     expect(service().finePointer()).toBe(false);
   });
 
-  it('reads the query at start: true on a mouse', () => {
-    fakeMatchMedia(true);
-    expect(service().finePointer()).toBe(true);
-  });
-
-  it('reads the query at start: false on touch', () => {
-    fakeMatchMedia(false);
-    expect(service().finePointer()).toBe(false);
+  // Merged (v268) from "reads the query at start: true on a mouse" and "reads the query at
+  // start: false on touch".
+  it.each([
+    { case: 'true on a mouse', fine: true },
+    { case: 'false on touch', fine: false },
+  ])('reads the query at start: $case', ({ fine }) => {
+    fakeMatchMedia(fine);
+    expect(service().finePointer()).toBe(fine);
   });
 
   it('follows the query when the pointer changes (a tablet docks a mouse, then undocks)', () => {

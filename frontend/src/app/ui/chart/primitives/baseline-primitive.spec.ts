@@ -48,21 +48,17 @@ describe('BaselinePrimitive', () => {
     expect(context.strokeStyle).toBe('LINE');
   });
 
-  it('puts the whole pane under water when the baseline sits above the top', () => {
-    const { primitive } = attach(-20);
+  // Merged (v268) from "puts the whole pane under water when the baseline sits above the top"
+  // and "puts the whole pane above water when the baseline sits below the bottom".
+  it.each([
+    { case: 'under water when the baseline sits above the top', coordinate: -20, first: [0, 0, 400, 0], second: [0, 0, 400, 300] },
+    { case: 'above water when the baseline sits below the bottom', coordinate: 200, first: [0, 0, 400, 300], second: [0, 300, 400, 0] },
+  ])('puts the whole pane $case', ({ coordinate, first, second }) => {
+    const { primitive } = attach(coordinate);
     primitive.setBaseline(SPEC);
     const context = draw(primitive);
-    expect(context.fillRect).toHaveBeenNthCalledWith(1, 0, 0, 400, 0);
-    expect(context.fillRect).toHaveBeenNthCalledWith(2, 0, 0, 400, 300);
-    expect(context.stroke).not.toHaveBeenCalled();
-  });
-
-  it('puts the whole pane above water when the baseline sits below the bottom', () => {
-    const { primitive } = attach(200);
-    primitive.setBaseline(SPEC);
-    const context = draw(primitive);
-    expect(context.fillRect).toHaveBeenNthCalledWith(1, 0, 0, 400, 300);
-    expect(context.fillRect).toHaveBeenNthCalledWith(2, 0, 300, 400, 0);
+    expect(context.fillRect).toHaveBeenNthCalledWith(1, first[0], first[1], first[2], first[3]);
+    expect(context.fillRect).toHaveBeenNthCalledWith(2, second[0], second[1], second[2], second[3]);
     expect(context.stroke).not.toHaveBeenCalled();
   });
 
