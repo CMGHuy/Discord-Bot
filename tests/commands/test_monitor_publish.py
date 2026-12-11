@@ -91,6 +91,12 @@ def test_an_unknown_plan_or_reason_emits_nothing(emitted, tickers):
     assert emitted == []
 
 
+def test_a_resent_close_notice_emits_nothing(emitted, tickers):
+    loops._emit_plan_exits([PlanEvent("p1", "closed", {"reason": "loss", "resend": True})],
+                           source="stream", touches={"AAPL": 1000.0}, decided_at=1001.0)
+    assert emitted == []
+
+
 def test_a_failing_plan_lookup_never_breaks_the_monitor(emitted, monkeypatch):
     def boom(plan_id):
         raise RuntimeError("db down")
@@ -140,6 +146,13 @@ def test_the_publisher_runs_every_step_in_order(spies):
 def test_a_quiet_publish_only_drains_the_failures(spies):
     asyncio.run(loops._publish_monitor_results([], [], source="poll"))
     assert spies == [("failures", ["f1"])]
+
+
+def test_plan_events_with_nothing_closed_still_mark_the_levels_dirty(spies):
+    asyncio.run(loops._publish_monitor_results([], [PlanEvent("p1", "be_moved", {})], source="poll"))
+    assert spies == [("events", ["p1"]), ("failures", ["f1"]),
+                     ("emit", {"source": "poll", "touches": None, "decided_at": None}),
+                     ("dirty",)]
 
 
 def test_a_failing_close_notice_still_marks_the_levels_dirty(spies, monkeypatch):

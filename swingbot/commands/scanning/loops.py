@@ -821,7 +821,8 @@ def _emit_plan_exits(plan_events: list, *, source: str, touches: dict | None = N
     for event in plan_events:
         if getattr(event, "transition", None) not in plan_manager.EXIT_TRANSITIONS:
             continue
-        kind = plan_exit_kind(event.detail.get("reason"))
+        # A resend was already emitted; one first surfaced by a resend after a restart is lost (accepted).
+        kind = None if event.detail.get("resend") else plan_exit_kind(event.detail.get("reason"))
         if kind is None:
             continue
         try:

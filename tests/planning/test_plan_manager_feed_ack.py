@@ -51,6 +51,14 @@ def test_sweep_resends_without_price_fetch(store, monkeypatch):
     assert [event.transition for event in pm.run_notice_sweep()] == ["closed"]
 
 
+def test_a_resent_notice_is_marked_and_the_stored_one_is_not(store):
+    store.add(_plan(status="CLOSED", pending_notice=_notice("closed")))
+    before = dict(store.get("p1").pending_notice["detail"])
+    (event,) = pm.run_notice_sweep()
+    assert event.detail == dict(before, resend=True)
+    assert store.get("p1").pending_notice["detail"] == before
+
+
 def test_sweep_is_noop_when_manager_is_disabled(store, monkeypatch):
     monkeypatch.setattr(config, "INTRADAY_MANAGER_V2", False)
     store.add(_plan(status="CLOSED", pending_notice=_notice("closed")))

@@ -32,7 +32,7 @@ def test_the_reclaim_order_is_queued_resent_and_acknowledged():
     notice = store.get("p1").pending_notice
     assert notice["transition"] == "gap_reclaim_order" and notice["detail"] == first[0].detail
     again = mgr.poll(_et(14, 9, 32))                   # not acked yet: re-sent
-    assert [e.detail for e in again if e.transition == "gap_reclaim_order"] == [first[0].detail]
+    assert [e.detail for e in again if e.transition == "gap_reclaim_order"] == [dict(first[0].detail, resend=True)]
     pm.ack_notified([pm.Delivery("p1", "notice", "gap_reclaim_order")])
     assert store.get("p1").pending_notice is None
 

@@ -665,7 +665,8 @@ class PlanManager:
             plan.pending_notice = None
             self.store.update(plan)
             return None
-        return PlanEvent(plan.plan_id, notice["transition"], dict(notice["detail"]))
+        # Marked on the copy only: a replayed close is not a new exit (loops._emit_plan_exits).
+        return PlanEvent(plan.plan_id, notice["transition"], dict(notice["detail"], resend=True))
 
     def _feed_bookkeeping(self, plan: TradePlanV2, new_events: list[PlanEvent],
                           regular: bool, now=None) -> list[PlanEvent]:

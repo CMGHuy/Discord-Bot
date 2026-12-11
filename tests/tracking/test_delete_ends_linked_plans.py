@@ -74,13 +74,13 @@ def test_delete_trade_ends_its_plan_by_status(tlog, status):
 def test_a_pending_delete_queues_the_cancel_notice_and_resend_emits_it(tlog):
     tlog.delete_trade(_open(tlog, "PENDING"))
     assert _resent() == [
-        ("p1", "cancelled_trade_deleted", {"reason": "trade_deleted", "live_price": None})]
+        ("p1", "cancelled_trade_deleted", {"reason": "trade_deleted", "live_price": None, "resend": True})]
 
 
 @pytest.mark.parametrize("status", ["ACTIVE", "PARTIAL"])
 def test_a_position_delete_queues_a_closed_notice_and_resend_emits_it(tlog, status):
     tlog.delete_trade(_open(tlog, status))
-    assert _resent() == [("p1", "closed", {"reason": "trade_deleted"})]
+    assert _resent() == [("p1", "closed", {"reason": "trade_deleted", "resend": True})]
 
 
 def test_deleting_a_partial_leaves_the_balance_where_it_was(tlog):
