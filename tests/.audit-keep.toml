@@ -982,5 +982,15 @@
 "frontend/src/app/routing/old-paths.spec.ts::no in-app link points at a pre-v202 path > the scan lets %s through" = "param: already it.each with other rows"
 "frontend/src/app/shell/live/live-edge-tab.spec.ts::LiveEdgeTab > takes the warning tone and names it for %s" = "param: already it.each with other rows"
 "frontend/src/app/shell/live/live-strip.spec.ts::LiveStrip (v203) > takes the edge tab warning tone and names %s" = "param: already it.each with other rows"
+"frontend/src/app/shell/nav.spec.ts::isSectionUrl > is false for %j" = "param: already it.each with other rows"
+"frontend/src/app/shell/nav.spec.ts::isSectionUrl > is true for %s" = "param: already it.each with other rows"
+"frontend/src/app/shell/scan-progress.spec.ts::ScanProgressStrip > renders nothing at all when no scan is running" = "param: same shape, different behaviour"
+"frontend/src/app/ui/confidence-cell.spec.ts::ConfidenceCell > renders no direction arrow when direction is not given" = "param: same shape, different behaviour"
+"frontend/src/app/shell/shock-pill.spec.ts::ShockPill (v210, phone header) > hides its host from 640px and never grows the 48px phone bar" = "param: same shape, different behaviour"
+"frontend/src/app/workspaces/dashboard/panels/held-back.spec.ts::sb-held-back > swaps the table for cards below 640px and lets the table scroll inside its wrapper" = "param: same shape, different behaviour"
+"frontend/src/app/shell/tape/tape.spec.ts::Tape > shows no badge without a shock object (detector off)" = "param: same shape, different behaviour"
+"frontend/src/app/shell/tape/tape.spec.ts::Tape > shows no proxy hint when no tile is a proxy" = "param: same shape, different behaviour"
+"frontend/src/app/stores/intraday-trend.store.spec.ts::IntradayTrendStore > refetches when a scan event lands (the pass writes flips and holds)" = "param: same shape, different behaviour"
+"frontend/src/app/stores/regime.store.spec.ts::RegimeStore > refetches when a scan event lands (the pass writes the row)" = "param: same shape, different behaviour"
 
 [renamed]

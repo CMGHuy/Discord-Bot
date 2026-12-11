@@ -155,7 +155,12 @@ describe('DashboardStore', () => {
     expect(dashboardRoutes[0].runGuardsAndResolvers).toBeUndefined();
   });
 
-  it('issues exactly one GET /dashboard when created', () => {
+  // Merged (v268) from "issues exactly one GET /dashboard when created" and
+  // "still loads once at creation without a market event".
+  it.each([
+    { case: 'with exactly one GET /dashboard' },
+    { case: 'without a market event' },
+  ])('loads once at creation $case', () => {
     tick();
     expect(backend.match((req) => req.url === '/api/v1/dashboard')).toHaveLength(1);
   });
@@ -223,11 +228,6 @@ describe('DashboardStore', () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it('still loads once at creation without a market event', () => {
-    tick();
-    expect(backend.match((req) => req.url === '/api/v1/dashboard')).toHaveLength(1);
   });
 
   it('openMeta is null from an older server', () => {
@@ -372,18 +372,15 @@ describe('DashboardStore', () => {
     expect(store.payoffRatio()).toBeNull();
   });
 
-  it('reports unknown utilisation as null, not zero', () => {
-    // An empty meter and a meter at zero look identical and mean opposite
-    // things.
+  // Merged (v268) from "reports unknown utilisation as null, not zero" (an empty meter and a
+  // meter at zero look identical and mean opposite things) and "survives a zero cap without
+  // dividing by it".
+  it.each([
+    { case: 'unknown utilisation, not zero', heat: null, cap: 10 },
+    { case: 'a zero cap, without dividing by it', heat: 4, cap: 0 },
+  ])('reads the risk utilisation as null for $case', ({ heat, cap }) => {
     tick();
-    respond({ heat_enforced_pct: null, risk_cap_pct: 10 });
-
-    expect(store.riskUtilisation()).toBeNull();
-  });
-
-  it('survives a zero cap without dividing by it', () => {
-    tick();
-    respond({ heat_enforced_pct: 4, risk_cap_pct: 0 });
+    respond({ heat_enforced_pct: heat, risk_cap_pct: cap });
 
     expect(store.riskUtilisation()).toBeNull();
   });

@@ -391,25 +391,22 @@ describe('SystemStore', () => {
       expect(store.differsFromDefault(store.fields()[0])).toBe(true);
     });
 
-    it('compares numerically, so 0.50 and 0.5 are the same default', () => {
-      // String comparison would mark an untouched float as modified for ever.
+    // Merged (v268) from "compares numerically, so 0.50 and 0.5 are the same default" (string
+    // comparison would mark an untouched float as modified for ever) and "compares a checkbox
+    // against its string default".
+    it.each([
+      { case: 'numerically, so 0.50 and 0.5 are the same default',
+        over: { key: 'RISK_PCT', type: 'float' as const, value: 0.5, default: '0.50' }, differs: false },
+      { case: 'a checkbox against its string default',
+        over: { key: 'SCALE_OUT', type: 'checkbox' as const, value: true, default: 'false' }, differs: true },
+    ])('compares $case', ({ over, differs }) => {
       boot({
         sections: [{
           name: 'Risk', icon: '', description: '',
-          fields: [field({ key: 'RISK_PCT', type: 'float', value: 0.5, default: '0.50' })],
+          fields: [field(over)],
         }],
       });
-      expect(store.differsFromDefault(store.fields()[0])).toBe(false);
-    });
-
-    it('compares a checkbox against its string default', () => {
-      boot({
-        sections: [{
-          name: 'Risk', icon: '', description: '',
-          fields: [field({ key: 'SCALE_OUT', type: 'checkbox', value: true, default: 'false' })],
-        }],
-      });
-      expect(store.differsFromDefault(store.fields()[0])).toBe(true);
+      expect(store.differsFromDefault(store.fields()[0])).toBe(differs);
     });
 
     it('only-changed hides fields sitting at their default', () => {
