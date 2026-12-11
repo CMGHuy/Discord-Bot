@@ -189,6 +189,13 @@ FIELDS: list[Field] = [
           help="Consecutive failed scan ticks before a health alert is posted to Discord. "
                "At the default 5-minute interval, 3 is about 15 minutes. One alert per "
                "outage, plus one when it recovers."),
+    Field("ALERT_EARLY_POST", "ALERT_EARLY_POST", "Scanning & Session",
+          "Post alerts as each ticker finishes", type="select", default="off",
+          options=["off", "on"],
+          help="v263. 'off' = alerts post once the whole scan finishes (today). 'on' = the scheduled "
+               "session scan posts each alert as soon as its ticker is analysed, through the durable "
+               "alert outbox; manual /scan, recap, the admin-UI scan, strategy-pass and short-universe "
+               "alerts keep the end-of-scan path. Read once per scan; a SIGHUP never changes it mid-scan."),
     Field("INTRADAY_TREND_MODE", "INTRADAY_TREND_MODE", "Scanning & Session",
           "Intraday market trend gate (v259)",
           type="select", default="off",
@@ -656,6 +663,13 @@ FIELDS: list[Field] = [
           help="Sum of risk-to-stop across every open position never alerts a new entry past this % "
                "of equity. Blocking is flagged, not hidden -- a blocked plan still alerts, labeled "
                "'⛔ heat cap', with suggested size 0, so you can free heat deliberately."),
+    Field("HEAT_EARLY_RESERVE_PCT", "HEAT_EARLY_RESERVE_PCT", "Account Defaults",
+          "Heat reserve for the end-of-scan pass (%)", type="float", default="25",
+          min=0, max=90, step=5,
+          help="v263. With ALERT_EARLY_POST=on, early posts may fill portfolio heat only up to the cap "
+               "minus this share of it (25 = early posts stop at 75 % of PORTFOLIO_HEAT_CAP_PCT). A plan "
+               "that would dip into the reserve is held and decided best-first at scan end. Clamped to "
+               "0-90. Ignored when ALERT_EARLY_POST=off."),
     Field("CORRELATED_HEAT_CAP_PCT", "CORRELATED_HEAT_CAP_PCT", "Account Defaults",
           "Correlated cluster heat cap (%)", type="float", default="3.0",
           min=0.5, max=10, step=0.5,
@@ -864,6 +878,15 @@ FIELDS: list[Field] = [
     Field("ALPACA_DATA_FEED_LIVE", "ALPACA_DATA_FEED_LIVE", "Data Sources",
           "Alpaca live-price feed", default="iex",
           help="'iex' on the free plan, 'sip' on a paid plan. Bars always use SIP."),
+    Field("STREAM_MONITOR", "STREAM_MONITOR", "Data Sources",
+          "Stream open and pending symbols (Alpaca IEX)", type="select", default="off",
+          options=["off", "on"],
+          help="v263. 'on' = open positions and pending entries (max 30 symbols) are watched on Alpaca's "
+               "IEX trade stream; a print at a stop, target or entry wakes the existing monitors at once "
+               "instead of waiting for the 60 s poll. A touch is a wake-up, never a fill. Connects only in "
+               "the bot container (SWINGBOT_CONTAINER=bot), 04:00-20:00 ET on trading days; Alpaca allows "
+               "one stream per account, so a dev instance never connects. 'off' closes the socket at the "
+               "next 60 s resync."),
     Field("ALPACA_TIMEOUT_SECONDS", "ALPACA_TIMEOUT_SECONDS", "Data Sources",
           "Alpaca call timeout (s)", type="number", default="5", min=1, max=30, step=1,
           help="Past this an Alpaca call is abandoned and the symbols fall back to yfinance."),
@@ -1953,6 +1976,8 @@ _MODE_VALUES = {
     "MARKET_SHOCK_MODE": ("off", "shadow", "live"),
     "BEAR_REGIME_MODE": ("off", "shadow", "live"),
     "INTRADAY_TREND_MODE": ("off", "shadow", "on"),
+    "ALERT_EARLY_POST": ("off", "on"),
+    "STREAM_MONITOR": ("off", "on"),
 }
 
 # v128: "off" is a signal change for FVG_LEVELS_MODE (it removes a level
@@ -1963,6 +1988,10 @@ _MODE_FALLBACK = {"CONFLUENCE_ATR_TARGET_MODE": "rechoose", "FVG_LEVELS_MODE": "
 # Floats that must be finite and > 0. Anything else is a parse failure, so
 # _apply_env falls back to the field default and knobs.parse_knob refuses the arm.
 _POSITIVE_FLOATS = {"FVG_DISPLACEMENT_ATR_K"}
+
+# v263: floats clamped into [lo, hi]; a non-finite value is a parse failure, so
+# _apply_env falls back to the field default exactly as for _POSITIVE_FLOATS.
+_CLAMPED_FLOATS = {"HEAT_EARLY_RESERVE_PCT": (0.0, 90.0)}
 
 
 def _cast_mode(f: Field, raw: str) -> str:
@@ -1981,6 +2010,14 @@ def _cast_positive_float(raw: str) -> float:
     return value
 
 
+def _cast_clamped_float(attr: str, raw: str) -> float:
+    value = float(raw)
+    if not math.isfinite(value):
+        raise ValueError(f"must be a finite number, got {raw!r}")
+    lo, hi = _CLAMPED_FLOATS[attr]
+    return min(max(value, lo), hi)
+
+
 def _cast(f: Field, raw: str):
     # A couple of "select" fields need a specific underlying type rather
     # than the raw string the <select> posts back -- handled by attr name
@@ -1993,6 +2030,8 @@ def _cast(f: Field, raw: str):
         return _cast_mode(f, raw)
     if f.attr in _POSITIVE_FLOATS:
         return _cast_positive_float(raw)
+    if f.attr in _CLAMPED_FLOATS:
+        return _cast_clamped_float(f.attr, raw)
     caster = _CASTERS.get(f.type)
     return caster(raw) if caster else raw
 
