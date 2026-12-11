@@ -92,7 +92,7 @@ def test_an_unknown_plan_or_reason_emits_nothing(emitted, tickers):
 
 
 def test_a_resent_close_notice_emits_nothing(emitted, tickers):
-    loops._emit_plan_exits([PlanEvent("p1", "closed", {"reason": "loss", "resend": True})],
+    loops._emit_plan_exits([PlanEvent("p1", "closed", {"reason": "loss", "_resend": True})],
                            source="stream", touches={"AAPL": 1000.0}, decided_at=1001.0)
     assert emitted == []
 
