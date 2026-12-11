@@ -1054,6 +1054,9 @@ def _record_paper_trade(item, ap: _AlertPass, requote, df, h, explanation, nums,
         log.info("%s (%s) already has an open trade -- not logging a duplicate", result.ticker, result.horizon_key)
         return None, None
     plan_v2 = _live_plan(item)
+    # Read before the fit and the plan write, as the loop always did: a raise
+    # here must leave no stored plan without a trade and an alert.
+    logged_fields = _logged_plan_fields(plan_v2, item.plan, item.level_map, result.trend)
     trendline_fit = _fit_stored_trendline(item, df, h)
 
     if plan_v2 is not None:
@@ -1068,17 +1071,19 @@ def _record_paper_trade(item, ap: _AlertPass, requote, df, h, explanation, nums,
         # trade without an alert (earlier results ride on the halt).
         _persist_plan_v2(plan_v2, ap.alerts, requote)
 
-    trade_id = _log_paper_trade(item, ap, requote, plan_v2, explanation, nums, trendline_fit)
+    trade_id = _log_paper_trade(item, ap, requote, plan_v2, explanation, nums, trendline_fit,
+                                logged_fields)
     log.info("Logged new paper trade %s for %s", trade_id, result.ticker)
     return trade_id, trendline_fit
 
 
 def _log_paper_trade(item, ap: _AlertPass, requote, plan_v2, explanation, nums,
-                     trendline_fit) -> str:
-    """The `log_trade` call for one alert; returns the trade id."""
+                     trendline_fit, logged_fields: tuple) -> str:
+    """The `log_trade` call for one alert; returns the trade id.
+    `logged_fields` is `_logged_plan_fields`' (target_sources, rr), read by
+    the caller before the plan write."""
     result, plan, conf = item.result, item.plan, item.conf
-    logged_target_sources, logged_rr = _logged_plan_fields(
-        plan_v2, plan, item.level_map, result.trend)
+    logged_target_sources, logged_rr = logged_fields
     return ap.trade_log.log_trade(
         ticker=result.ticker, strategy=result.strategy, horizon_key=result.horizon_key,
         direction=result.trend, confidence_level=conf.level, confidence_label=conf.label,

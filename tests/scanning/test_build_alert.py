@@ -142,6 +142,19 @@ def test_an_open_ticker_is_skipped_on_a_scheduled_scan(alert_env):
     assert ap.funnel.records == [("trade_decision", "existing_trade")]
 
 
+def test_a_raising_plan_field_read_persists_no_plan(alert_env, monkeypatch):
+    """Today's loop reads the logged plan fields before the plan write, so a
+    raise there leaves no plan behind (no plan without a trade and an alert)."""
+    def boom(*a):
+        raise TypeError("float() argument must be a real number, not 'NoneType'")
+    monkeypatch.setattr(scan_run, "_logged_plan_fields", boom)
+    tlog = alert_env.tlog()
+    with pytest.raises(TypeError):
+        scan_run._build_alert(make_item(), make_pass(tlog), None)
+    assert alert_env.stored == [] and tlog.logged == []
+    assert "persist" not in alert_env.trace
+
+
 def test_the_cap_edge_counts_the_candidate_twice_today(alert_env):
     """Five open 1% trades under a 6% cap: the label is read after log_trade,
     so the candidate is in `open_trades` and in `candidate_risk_pct`."""
