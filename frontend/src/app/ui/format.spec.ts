@@ -34,14 +34,13 @@ describe('timeInZone', () => {
 });
 
 describe('held (v80 cell contract: minutes always present)', () => {
-  it('renders minutes alone under an hour', () => {
-    expect(held(0.75)).toBe('45m');
-    expect(held(0.5)).toBe('30m');
-  });
-
-  it('keeps zero minutes under a day', () => {
-    expect(held(3)).toBe('3h 0m');
-    expect(held(5.2)).toBe('5h 12m');
+  // Merged (v268) from "renders minutes alone under an hour" and "keeps zero minutes under a
+  // day". Each row's checks are [hours, expected].
+  it.each([
+    { case: 'renders minutes alone under an hour', checks: [[0.75, '45m'], [0.5, '30m']] },
+    { case: 'keeps zero minutes under a day', checks: [[3, '3h 0m'], [5.2, '5h 12m']] },
+  ] as { case: string; checks: [number, string][] }[])('held $case', ({ checks }) => {
+    for (const [hours, expected] of checks) expect(held(hours)).toBe(expected);
   });
 
   it('keeps zero parts past a day', () => {
@@ -66,18 +65,19 @@ describe('held (v80 cell contract: minutes always present)', () => {
 });
 
 describe('signed', () => {
-  it('prefixes a plus so gain is legible without colour', () => {
-    expect(signed(1.5)).toBe('+1.50');
+  // Merged (v268) from "prefixes a plus so gain is legible without colour" and "renders zero
+  // without a sign, because zero has none".
+  it.each([
+    { case: 'a plus prefix so gain is legible without colour', value: 1.5, expected: '+1.50' },
+    { case: 'zero without a sign, because zero has none', value: 0, expected: '0.00' },
+  ])('signed renders $case', ({ value, expected }) => {
+    expect(signed(value)).toBe(expected);
   });
 
   it('uses a real minus sign, not a hyphen', () => {
     // U+2212. A hyphen is narrower than a digit and breaks tabular alignment
     // down a column, which is the entire reason numerics are mono here.
     expect(signed(-1.5)).toBe('−2.00'.replace('2.00', '1.50'));
-  });
-
-  it('renders zero without a sign, because zero has none', () => {
-    expect(signed(0)).toBe('0.00');
   });
 
   it('renders absence as the em dash, not as zero', () => {
@@ -91,17 +91,18 @@ describe('signed', () => {
 });
 
 describe('amount (v85: the hero balance figure needs grouped thousands)', () => {
-  it('groups thousands so a six-figure balance is legible', () => {
-    expect(amount(997480.01, '€')).toBe('997,480.01 €');
+  // Merged (v268) from "groups thousands so a six-figure balance is legible" and "renders
+  // absence as the em dash, not as zero".
+  it.each([
+    { case: 'groups thousands so a six-figure balance is legible', value: 997480.01, expected: '997,480.01 €' },
+    { case: 'renders absence as the em dash, not as zero', value: null, expected: '—' },
+  ])('amount $case', ({ value, expected }) => {
+    expect(amount(value, '€')).toBe(expected);
   });
 
   it('prints a true minus for a negative balance and leaves rounded zero unsigned', () => {
     expect(amount(-5, '€')).toBe('−5.00 €');
     expect(amount(-0.004, '€')).toBe('0.00 €');
-  });
-
-  it('renders absence as the em dash, not as zero', () => {
-    expect(amount(null, '€')).toBe('—');
   });
 });
 
@@ -160,16 +161,14 @@ describe('riskPct (v194 B5: a tiny risk never reads as zero)', () => {
     expect(riskPct(-0)).toBe('0.00%');
   });
 
-  it('renders a non-zero value below 0.01 as <0.01%, and 0.01 itself at two decimals', () => {
-    expect(riskPct(0.002)).toBe('<0.01%');
-    expect(riskPct(0.0099)).toBe('<0.01%');
-    expect(riskPct(0.01)).toBe('0.01%');
-  });
-
-  it('renders two grouped decimals with the unit, unsigned when positive', () => {
-    expect(riskPct(1.234)).toBe('1.23%');
-    expect(riskPct(3)).toBe('3.00%');
-    expect(riskPct(1234.5)).toBe('1,234.50%');
+  // Merged (v268) from "renders a non-zero value below 0.01 as <0.01%, and 0.01 itself at two
+  // decimals" and "renders two grouped decimals with the unit, unsigned when positive". Each
+  // row's checks are [value, expected].
+  it.each([
+    { case: 'a non-zero value below 0.01 as <0.01%, and 0.01 itself at two decimals', checks: [[0.002, '<0.01%'], [0.0099, '<0.01%'], [0.01, '0.01%']] },
+    { case: 'two grouped decimals with the unit, unsigned when positive', checks: [[1.234, '1.23%'], [3, '3.00%'], [1234.5, '1,234.50%']] },
+  ] as { case: string; checks: [number, string][] }[])('riskPct renders $case', ({ checks }) => {
+    for (const [value, expected] of checks) expect(riskPct(value)).toBe(expected);
   });
 
   it('keeps the sign of a negative value, tiny or not, as a true minus (v240 §1)', () => {

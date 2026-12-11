@@ -32,18 +32,15 @@ describe('Flash', () => {
     expect(setup().span.classList.contains('flash-up')).toBe(false);
   });
 
-  it('flashes up when the value rises', () => {
+  // Merged (v268) from "flashes up when the value rises" and "flashes down when the value falls".
+  it.each([
+    { case: 'up when the value rises', next: 2, flash: 'flash-up' },
+    { case: 'down when the value falls', next: 0, flash: 'flash-down' },
+  ])('flashes $case', ({ next, flash }) => {
     const { f, span } = setup();
-    f.componentInstance.value.set(2);
+    f.componentInstance.value.set(next);
     f.detectChanges();
-    expect(span.classList.contains('flash-up')).toBe(true);
-  });
-
-  it('flashes down when the value falls', () => {
-    const { f, span } = setup();
-    f.componentInstance.value.set(0);
-    f.detectChanges();
-    expect(span.classList.contains('flash-down')).toBe(true);
+    expect(span.classList.contains(flash)).toBe(true);
   });
 
   it('does not flash when a re-render reports the same value', () => {

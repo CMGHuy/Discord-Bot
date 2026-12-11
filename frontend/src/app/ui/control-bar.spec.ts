@@ -34,14 +34,14 @@ describe('ControlBar (v85 D22)', () => {
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
   });
 
-  it('projects filters into the leading slot', () => {
+  // Merged (v268) from "projects filters into the leading slot" and "projects scope controls
+  // into the trailing slot".
+  it.each([
+    { case: 'filters into the leading slot', selector: '.filters #chip' },
+    { case: 'scope controls into the trailing slot', selector: '.scope #range' },
+  ])('projects $case', ({ selector }) => {
     const el = host(0).nativeElement as HTMLElement;
-    expect(el.querySelector('.filters #chip')).not.toBeNull();
-  });
-
-  it('projects scope controls into the trailing slot', () => {
-    const el = host(0).nativeElement as HTMLElement;
-    expect(el.querySelector('.scope #range')).not.toBeNull();
+    expect(el.querySelector(selector)).not.toBeNull();
   });
 
   it('hides Clear when nothing is filtered', () => {

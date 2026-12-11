@@ -18,12 +18,13 @@ const ui = (file: string) => readFileSync(join(process.cwd(), 'src/app/ui', file
  * primitives.spec.ts G3 is the gate that nothing else casts a shadow.
  */
 describe('the elevation ladder', () => {
-  it('defines one in-flow panel rule carrying the panel shadow', () => {
-    expect(GLOBAL).toMatch(/\.sb-panel\s*\{[^}]*box-shadow:\s*var\(--panel-shadow\)/s);
-  });
-
-  it('defines one overlay rule carrying the overlay shadow', () => {
-    expect(GLOBAL).toMatch(/\.elev-overlay\s*\{[^}]*box-shadow:\s*var\(--shadow-overlay\)/s);
+  // Merged (v268) from "defines one in-flow panel rule carrying the panel shadow" and "defines
+  // one overlay rule carrying the overlay shadow".
+  it.each([
+    { case: 'in-flow panel rule carrying the panel shadow', rule: /\.sb-panel\s*\{[^}]*box-shadow:\s*var\(--panel-shadow\)/s },
+    { case: 'overlay rule carrying the overlay shadow', rule: /\.elev-overlay\s*\{[^}]*box-shadow:\s*var\(--shadow-overlay\)/s },
+  ])('defines one $case', ({ rule }) => {
+    expect(GLOBAL).toMatch(rule);
   });
 
   it('declares .sb-panel before .elev-overlay, so an overlay wins a tie', () => {
