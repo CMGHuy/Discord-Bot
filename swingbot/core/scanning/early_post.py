@@ -1,0 +1,163 @@
+"""Early alert posting during the scan (v263 spec, Part A "one consumer thread").
+
+The scan's analyse pool calls only `EarlyPoster.submit`, so pool threads
+analyse and enqueue, and every heat check and store write happens on the one
+`early-post` consumer thread: there is exactly one issuance writer, as in the
+end-of-scan loop it replaces.
+
+Halt rule: a `process` exception that `write_failure.halts_issuance` accepts
+becomes `halted` (a `StoreWriteHalt`); the consumer then discards every later
+item but keeps draining, so a producer blocked in `put` is always released,
+and `finish` raises the halt on the scan thread as the end-of-scan loop does.
+
+Fallback contract with scan_run's `_early_process`: any other exception from
+`process` puts that `per_ticker` in `fallback`, for the end pass to re-merge.
+`EarlyPoster` cannot tell where inside `process` the raise happened, so
+`_early_process` catches its own exceptions after the merge step and routes
+those items to the end pass itself; only a raise before or during the merge
+may reach here.
+
+`EarlySink` is the `_build_alert` sink: it stubs the alert in the outbox
+before the trade is logged and fills it once the embed exists.
+"""
+from __future__ import annotations
+
+import contextvars
+import logging
+import queue
+import threading
+from typing import Callable
+
+from swingbot.core.db import write_failure
+from swingbot.core.infra.swallowed import swallowed
+from swingbot.core.scanning import alert_outbox
+
+log = logging.getLogger(__name__)
+
+_STOP = object()
+
+
+def _ticker_of(per_ticker) -> str:
+    """The ticker for a log line; the scan's per_ticker dict usually has no
+    "ticker" key, so fall back to the first item's result."""
+    if not isinstance(per_ticker, dict):
+        return "?"
+    if per_ticker.get("ticker"):
+        return per_ticker["ticker"]
+    items = per_ticker.get("items") or []
+    result = getattr(items[0], "result", None) if items else None
+    return getattr(result, "ticker", None) or "?"
+
+
+def _as_halt(exc: BaseException, msg: str, *, alerts=None) -> write_failure.StoreWriteHalt:
+    halt = write_failure.StoreWriteHalt(msg[:300], alerts=alerts)
+    halt.__cause__ = exc
+    return halt
+
+
+class EarlyPoster:
+    """One consumer thread draining a bounded queue of analysed tickers."""
+
+    def __init__(self, process: Callable[[dict | None, float], None], *, maxsize: int = 256):
+        self._process = process
+        self._queue: queue.Queue = queue.Queue(maxsize=maxsize)
+        self._thread: threading.Thread | None = None
+        self._finished = False
+        self.halted: write_failure.StoreWriteHalt | None = None
+        self.fallback: list[dict | None] = []
+        self.processed = 0
+
+    def start(self) -> None:
+        if self._thread is not None:
+            return
+        ctx = contextvars.copy_context()  # the scan thread's context (scan id, v111)
+        self._thread = threading.Thread(target=ctx.run, args=(self._drain,),
+                                        name="early-post", daemon=True)
+        self._thread.start()
+
+    def submit(self, per_ticker: dict | None, analysed_at: float) -> None:
+        """Enqueue one ticker; drops once halted. Never raises a halt into the pool."""
+        if self.halted is not None:
+            return
+        self._queue.put((per_ticker, analysed_at))
+
+    def _drain(self) -> None:
+        while True:
+            item = self._queue.get()
+            if item is _STOP:
+                return
+            if self.halted is None:
+                self._run_one(*item)
+
+    def _run_one(self, per_ticker, analysed_at) -> None:
+        try:
+            self._process(per_ticker, analysed_at)
+        except Exception as exc:
+            if write_failure.halts_issuance(exc):
+                self.halted = exc if isinstance(exc, write_failure.StoreWriteHalt) else _as_halt(
+                    exc, f"early post store write failed: {type(exc).__name__}: {exc}")
+                log.error("Early post halted: %s -- draining without processing", self.halted)
+                return
+            swallowed(log, "scan.early_post.process", exc,
+                      "Early post failed for %s; it falls back to the end pass",
+                      _ticker_of(per_ticker), level=logging.ERROR, exc_info=True)
+            self.fallback.append(per_ticker)
+            return
+        self.processed += 1
+
+    def finish(self) -> None:
+        """Stop the consumer, wait for it, and raise its halt if one occurred."""
+        if self._thread is not None and not self._finished:
+            self._finished = True
+            self._queue.put(_STOP)
+            self._thread.join()
+        if self.halted is not None:
+            raise self.halted
+
+
+class EarlySink:
+    """`_build_alert`'s sink: the two-phase outbox write plus the delivery wake."""
+
+    def __init__(self, channel_id, wake: Callable[[], None] | None):
+        self.channel_id = channel_id
+        self.wake = wake
+        self.posted: list[tuple] = []
+
+    def stub(self, plan, analysed_at: float | None) -> str:
+        """Queue the held alert; called before the trade is logged."""
+        try:
+            return alert_outbox.stub_alert(plan, analysed_at=analysed_at,
+                                           channel_id=self.channel_id)
+        except Exception as exc:
+            if write_failure.halts_issuance(exc):
+                raise _as_halt(exc, f"alert outbox stub for plan {plan.plan_id} failed") from exc
+            raise
+
+    def fill(self, event_id: str, alert: tuple) -> None:
+        """Store the rendered alert on its stub and wake the delivery side.
+
+        A storage error halts with no alerts: the trade is logged and the stub
+        posts the plan's fallback embed once the database returns, so carrying
+        the alert on the halt would post it twice."""
+        try:
+            filled = alert_outbox.fill_alert(event_id, alert)
+        except Exception as exc:
+            self.posted.append(alert)
+            if write_failure.halts_issuance(exc):
+                raise _as_halt(exc, f"alert outbox fill for event {event_id} failed",
+                               alerts=[]) from exc
+            raise
+        self.posted.append(alert)
+        if not filled:
+            log.warning("Alert outbox row %s was already claimed; the plan's fallback embed "
+                        "posts instead", event_id)
+        self._wake()
+
+    def _wake(self) -> None:
+        if self.wake is None:
+            return
+        try:
+            self.wake()
+        except Exception as exc:
+            swallowed(log, "scan.early_post.wake", exc,
+                      "Alert outbox wake failed; the 30 s drain delivers it")
