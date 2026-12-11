@@ -312,6 +312,55 @@ async def _provider_check(row: dict | None) -> str | None:
     return verdict
 
 
+def _stale_share(row: dict | None) -> float | None:
+    """stale_symbols / tickers; None for a row without the field, an unknown
+    count (outside the calendar) or no tickers."""
+    count, total = (row or {}).get("stale_symbols"), (row or {}).get("tickers")
+    if not isinstance(count, int) or not total:
+        return None
+    return count / total
+
+
+def stale_frame_verdict(rows, *, pct, alert_active):
+    """v271 § 1: alert when the newest two scan rows both breach, recover once
+    when the newest is back under; a row without the field does neither."""
+    share = _stale_share(rows[-1]) if rows else None
+    if share is None:
+        return None
+    breach = share > pct / 100
+    if alert_active:
+        return None if breach else "recover"
+    previous = _stale_share(rows[-2]) if len(rows) >= 2 else None
+    return "alert" if breach and previous is not None and previous > pct / 100 else None
+
+
+async def _stale_frame_check(rows: list[dict] | None) -> str | None:
+    if rows is None:
+        rows = await asyncio.to_thread(telemetry.recent_scan_telemetry, 2)
+    pct = float(config.STALE_FRAME_ALERT_PCT)
+    verdict = stale_frame_verdict(rows, pct=pct,
+                                  alert_active=runstate.get_stale_frame_alert_active())
+    if verdict is None:
+        return None
+    embed = (notices.stale_frames_embed(rows[-1], pct)
+             if verdict == "alert" else notices.stale_frames_recovered_embed(rows[-1]))
+    if not await _post(embed):
+        return None
+    runstate.set_stale_frame_alert_active(verdict == "alert")
+    return verdict
+
+
+async def check_stale_frames(rows: list[dict] | None = None) -> str | None:
+    """v271 § 1: one notice per stale-frame incident, one on recovery. Never
+    raises into the scan tick."""
+    try:
+        return await _stale_frame_check(rows)
+    except Exception as exc:
+        swallowed(log, "ops.stale_frames", exc, "stale frame check failed",
+                  level=logging.ERROR, exc_info=True)
+        return None
+
+
 async def check_provider_health(row: dict | None = None) -> str | None:
     """v148 O4: one notice per provider incident, one on recovery, from the
     newest scan row (or `row`). Never raises into the scan tick."""

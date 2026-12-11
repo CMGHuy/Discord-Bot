@@ -323,6 +323,7 @@ async def _session_scan_tick():
     # (seconds of pure Python). The trade-close paths already run it in worker
     # threads (close_if_live_price_hit / check_near_tp_timeout via to_thread).
     await asyncio.to_thread(_refresh_snapshot_safely)
+    await ops_watch.check_stale_frames()
     await ops_watch.check_provider_health()
     await book_status.post_book_status(channel)
 
