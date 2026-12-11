@@ -18,12 +18,14 @@ REPO = Path(__file__).resolve().parents[2]
 LEGACY_NAMES = ("trades.json", "journal.json", "account.json")
 SCAN_DIRS = ("swingbot", "scripts")
 SCAN_FILES = ("admin_ui.py",)
-#: Importers that read the legacy files by design (spec "Legacy files, once").
+#: Importers that read the legacy files by design, and the one-shot archiver that
+#: names them to archive and delete them (spec "Legacy files, once").
 ALLOWLIST = (
     "scripts/db/import_trades.py",
     "scripts/db/import_journal.py",
     "scripts/db/import_account.py",
     "scripts/db/parity_report.py",
+    "scripts/ops/archive_legacy_data.py",
 )
 
 
