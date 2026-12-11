@@ -4,12 +4,20 @@ outbox sender, `_post_alert` returning the message, and the per-scan cap credit.
 No pytest-asyncio in this repo -- coroutines are driven with asyncio.run()."""
 import asyncio
 import logging
+import threading
 import types
+from collections import deque
+from datetime import datetime, timezone
 
+import discord
 import pytest
 
 from swingbot import config
-from swingbot.commands.scanning import alerts
+from swingbot.commands.scanning import alert_delivery, alerts, lifecycle_delivery
+from swingbot.core import presentation as ui
+from swingbot.core.presentation.kinds import Kind
+from swingbot.core.scanning import alert_outbox as ob
+from swingbot.core.scanning.lifecycle_notifications import BlockedDelivery
 
 
 def _run(coro):
@@ -201,3 +209,225 @@ def test_send_then_short_defaults_to_no_credit(monkeypatch):
     monkeypatch.setattr(alerts, "post_short_universe", fake_short)
     _run(alerts.send_then_short(Chan(), []))
     assert seen == [0]
+
+
+# --- alert_delivery: the outbox sender and the waker ----------------------------
+
+AT = datetime(2026, 12, 3, 15, tzinfo=timezone.utc)
+FULL = ui.push_embed(Kind.SETUP_ALERT, "AAPL", "bullish", "Lv4")
+MIRROR = ui.push_embed(Kind.SETUP_SIMPLE, "AAPL", "bullish", "Lv4")
+
+
+def _event(*, embed=FULL, simple=MIRROR, chart=None, channel="42", analysed_at=1000.5):
+    payload = dict(plan_id="p-AAPL", ticker="AAPL", occurred_at=AT.isoformat(),
+                   analysed_at=analysed_at, embed=ob.embed_to_doc(embed),
+                   simple_embed=ob.embed_to_doc(simple), chart_path=chart)
+    return dict(event_id="E1", kind="alert", lease_token="tok", queued_at=AT.isoformat(),
+                attempt_count=1, target_channel_id=channel, payload=payload)
+
+
+class Bot:
+    def __init__(self, channel=None, fetch_error=None):
+        self.channel, self.fetch_error, self.fetched = channel, fetch_error, []
+
+    def get_channel(self, channel_id):
+        return self.channel
+
+    async def fetch_channel(self, channel_id):
+        self.fetched.append(channel_id)
+        if self.fetch_error is not None:
+            raise self.fetch_error
+        return Chan()
+
+
+@pytest.fixture
+def sender(monkeypatch):
+    """Records what send_alert_event hands to _deliver_alert."""
+    state = {"plan": _plan("AAPL"), "held": False, "recorded": [], "calls": [], "msg_id": 777}
+    monkeypatch.setattr(alert_delivery, "_load_plan", lambda plan_id: state["plan"])
+    monkeypatch.setattr(alert_delivery.cooldown, "suppressed", lambda plan: state["held"])
+    monkeypatch.setattr(alert_delivery.cooldown, "record",
+                        lambda plan, outcome: state["recorded"].append(outcome))
+    monkeypatch.setattr(alerts, "_simple_alert_channel", lambda: "SIMPLE")
+    monkeypatch.setattr(config, "DISCORD_CHANNEL_FIREHOSE_ID", "", raising=False)
+
+    async def fake_deliver(destination, alert, **kwargs):
+        state["calls"].append((destination, alert, kwargs))
+        return None if state["msg_id"] is None else types.SimpleNamespace(id=state["msg_id"])
+
+    monkeypatch.setattr(alerts, "_deliver_alert", fake_deliver)
+    return state
+
+
+def test_a_filled_row_posts_its_stored_embeds_with_the_scheduled_flags(sender, tmp_path):
+    chart = tmp_path / "a.png"
+    chart.write_bytes(b"png")
+    dest = Chan()
+    assert _run(alert_delivery.send_alert_event(Bot(dest), _event(chart=str(chart)))) == "777"
+    [(destination, alert, kwargs)] = sender["calls"]
+    assert destination is dest
+    assert alert[0].to_dict() == FULL.to_dict() and alert[0].push_text == FULL.push_text
+    assert alert[1] == str(chart) and alert[2] is sender["plan"]
+    assert alert[3].to_dict() == MIRROR.to_dict()
+    assert kwargs == dict(simple_channel="SIMPLE", firehose_channel=None, firehose_id="",
+                          route_by_confidence=True, apply_cooldown=True, analysed_at=1000.5)
+
+
+def test_a_purged_chart_posts_without_the_image(sender):
+    _run(alert_delivery.send_alert_event(Bot(Chan()), _event(chart="/no/such/chart.png")))
+    assert sender["calls"][0][1][1] is None
+
+
+def test_an_unfilled_stub_posts_the_plan_fallback_after_the_hold(sender, monkeypatch):
+    built = []
+    monkeypatch.setattr(alert_delivery, "build_strategy_alert_embed",
+                        lambda plan: built.append(plan) or "FALLBACK")
+    out = _run(alert_delivery.send_alert_event(Bot(Chan()), _event(embed=None, simple=None)))
+    assert out == "777" and built == [sender["plan"]]
+    [(_, alert, _)] = sender["calls"]
+    assert alert == ("FALLBACK", None, sender["plan"], None)
+
+
+def test_a_cooldown_hold_acknowledges_without_posting(sender):
+    sender["held"] = True
+    assert _run(alert_delivery.send_alert_event(Bot(Chan()), _event())) == alert_delivery.HELD
+    assert sender["recorded"] == ["suppressed"] and sender["calls"] == []
+
+
+def test_a_missing_plan_is_blocked_not_dropped(sender):
+    sender["plan"] = None
+    with pytest.raises(BlockedDelivery) as err:
+        _run(alert_delivery.send_alert_event(Bot(Chan()), _event()))
+    assert err.value.code == "malformed_payload"
+
+
+@pytest.mark.parametrize("channel", [None, "", "abc", "0", "-5"])
+def test_an_unresolvable_channel_id_is_blocked(sender, channel):
+    with pytest.raises(BlockedDelivery) as err:
+        _run(alert_delivery.send_alert_event(Bot(Chan()), _event(channel=channel)))
+    assert err.value.code == "destination_unresolved"
+
+
+@pytest.mark.parametrize("error,code", [
+    (discord.NotFound(types.SimpleNamespace(status=404, reason="nf"), "gone"), "channel_unavailable"),
+    (discord.Forbidden(types.SimpleNamespace(status=403, reason="no"), "denied"), "permission_denied"),
+])
+def test_an_uncached_channel_is_fetched_and_its_errors_block(sender, error, code):
+    bot = Bot(channel=None, fetch_error=error)
+    with pytest.raises(BlockedDelivery) as err:
+        _run(alert_delivery.send_alert_event(bot, _event()))
+    assert err.value.code == code and bot.fetched == [42]
+
+
+def test_a_failed_post_raises_so_the_drain_retries(sender):
+    sender["msg_id"] = None
+    with pytest.raises(RuntimeError, match="alert_send_failed"):
+        _run(alert_delivery.send_alert_event(Bot(Chan()), _event()))
+
+
+class Repo:
+    def __init__(self, events):
+        self.events, self.acks, self.retries = deque(events), [], []
+
+    def claim_one(self, owner, *, now):
+        return self.events.popleft() if self.events else None
+
+    def acknowledge(self, event_id, token, message_id, *, now):
+        self.acks.append((event_id, message_id))
+        return True
+
+    def reschedule(self, event_id, token, *, now, delay_s, error_code, blocked):
+        self.retries.append((event_id, error_code))
+        return True
+
+    def prune_delivered(self, *, now):
+        return 0
+
+
+def test_a_claimed_unacked_row_is_resent_once(sender):
+    """Discord down on the first claim: rescheduled, then delivered once on the next."""
+    sender["msg_id"] = None
+    repo = Repo([_event()])
+    _run(lifecycle_delivery.deliver_lifecycle_tick(Bot(Chan()), repo=repo, now=lambda: AT))
+    assert repo.retries == [("E1", "send_failed")] and repo.acks == []
+    sender["msg_id"] = 778
+    repo.events.append(_event())
+    _run(lifecycle_delivery.deliver_lifecycle_tick(Bot(Chan()), repo=repo, now=lambda: AT))
+    assert repo.acks == [("E1", "778")]
+    assert len(sender["calls"]) == 2
+
+
+def test_waker_coalesces_to_one_running_and_one_queued(monkeypatch):
+    calls = []
+
+    async def main():
+        gate = asyncio.Event()
+
+        async def fake_tick(bot, **kwargs):
+            calls.append(bot)
+            if len(calls) == 1:
+                await gate.wait()
+            return {}
+
+        monkeypatch.setattr(lifecycle_delivery, "deliver_lifecycle_tick", fake_tick)
+        wake = alert_delivery.waker("BOT", asyncio.get_running_loop())
+        await asyncio.to_thread(wake)
+        await asyncio.sleep(0.05)
+        for _ in range(3):
+            await asyncio.to_thread(wake)
+        gate.set()
+        await asyncio.sleep(0.1)
+        await asyncio.to_thread(wake)            # idle again: a fresh wake runs a fresh tick
+        await asyncio.sleep(0.1)
+
+    asyncio.run(main())
+    assert calls == ["BOT", "BOT", "BOT"]
+
+
+def test_a_failing_tick_is_swallowed_and_the_waker_recovers(monkeypatch):
+    calls = []
+
+    async def main():
+        async def boom(bot, **kwargs):
+            calls.append(bot)
+            raise RuntimeError("db down")
+
+        monkeypatch.setattr(lifecycle_delivery, "deliver_lifecycle_tick", boom)
+        wake = alert_delivery.waker("BOT", asyncio.get_running_loop())
+        wake()
+        await asyncio.sleep(0.05)
+        wake()
+        await asyncio.sleep(0.05)
+
+    asyncio.run(main())
+    assert calls == ["BOT", "BOT"]
+
+
+def test_waking_a_closed_loop_never_raises():
+    loop = asyncio.new_event_loop()
+    loop.close()
+    wake = alert_delivery.waker("BOT", loop)
+    wake()
+    wake()                                       # running was reset: no stuck flag, no raise
+
+
+def test_waker_is_safe_from_many_threads(monkeypatch):
+    calls = []
+
+    async def main():
+        async def fake_tick(bot, **kwargs):
+            calls.append(bot)
+            await asyncio.sleep(0.2)
+            return {}
+
+        monkeypatch.setattr(lifecycle_delivery, "deliver_lifecycle_tick", fake_tick)
+        wake = alert_delivery.waker("BOT", asyncio.get_running_loop())
+        threads = [threading.Thread(target=wake) for _ in range(20)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            await asyncio.to_thread(t.join)
+        await asyncio.sleep(0.6)
+
+    asyncio.run(main())
+    assert 1 <= len(calls) <= 3

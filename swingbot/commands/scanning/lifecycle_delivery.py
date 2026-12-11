@@ -1,4 +1,8 @@
-"""One-at-a-time delivery of durable lifecycle notifications."""
+"""One-at-a-time delivery of durable lifecycle notifications.
+
+The same queue also carries `alert` rows (the v263 alert outbox), sent by
+`alert_delivery.send_alert_event`.
+"""
 import asyncio
 import logging
 import math
@@ -13,8 +17,12 @@ from swingbot.core.scanning.lifecycle_notifications import (
     BlockedDelivery, send_lifecycle_notification,
 )
 
+from .alert_delivery import send_alert_event
+
 log = logging.getLogger(__name__)
 _DELAYS = (5, 15, 60, 300, 900)
+# v263: the alert outbox; every other kind is a lifecycle notification.
+_SENDERS = {"alert": send_alert_event}
 
 
 def _failure(error):
@@ -89,7 +97,8 @@ def _reschedule(repo, event, error, clock):
 
 async def _deliver_one(bot, repo, event, clock):
     try:
-        message_id = await asyncio.wait_for(send_lifecycle_notification(bot, event), timeout=30)
+        send = _SENDERS.get(event.get("kind"), send_lifecycle_notification)
+        message_id = await asyncio.wait_for(send(bot, event), timeout=30)
     except asyncio.CancelledError:
         raise
     except Exception as error:

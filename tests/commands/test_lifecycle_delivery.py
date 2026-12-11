@@ -210,3 +210,28 @@ def test_prune_storage_outage_does_not_block_delivery(monkeypatch, caplog):
     counts = run(repo, monkeypatch, AsyncMock(return_value="42"))
     assert counts["acknowledged"] == 1
     assert "prune_storage_failed" in caplog.text and "private DSN" not in caplog.text
+
+
+def test_alert_rows_go_to_the_alert_sender():
+    from swingbot.commands.scanning import alert_delivery
+    assert delivery._SENDERS == {"alert": alert_delivery.send_alert_event}
+
+
+def test_each_kind_reaches_its_own_sender(monkeypatch):
+    seen = []
+
+    async def lifecycle(bot, event):
+        seen.append(("lifecycle", event["event_id"]))
+        return "1"
+
+    async def alert(bot, event):
+        seen.append(("alert", event["event_id"]))
+        return "2"
+
+    monkeypatch.setitem(delivery._SENDERS, "alert", alert)
+    alert_event = {**claimed(2), "kind": "alert"}
+    repo = Repo([claimed(1), alert_event])
+    counts = run(repo, monkeypatch, lifecycle)
+    assert counts["acknowledged"] == 2
+    assert seen == [("lifecycle", "E1"), ("alert", "E2")]
+    assert [a[2] for a in repo.acks] == ["1", "2"]
