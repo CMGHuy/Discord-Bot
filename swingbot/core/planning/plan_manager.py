@@ -600,6 +600,9 @@ class PlanManager:
         # of a market plan waiting for its next open. In memory on purpose: after
         # a restart two fresh confirming polls are needed before it cancels.
         self._premarket_hits: dict[str, int] = {}
+        # v263: True while a stream-woken poll runs. Such a poll never counts a
+        # premarket stop hit, so confirming polls stay the 60 s tick's, >= 60 s apart.
+        self._woken_poll = False
         # v189 D3.3: exits that failed twice, drained by take_exit_failures()
         # and posted to the ops channel by commands/scanning/loops.py.
         self._exit_failures: list[dict] = []
@@ -725,7 +728,9 @@ class PlanManager:
         self.last_poll_demand = PollDemand(
             tickers, frozenset(t for t in tickers if (got.get(t) or 0) > 0))
 
-    def poll(self, now=None) -> list[PlanEvent]:
+    def poll(self, now=None, *, woken: bool = False) -> list[PlanEvent]:
+        """`woken` (v263): a stream-woken pass, not the 60 s tick."""
+        self._woken_poll = woken
         self.last_poll_demand = None  # v184: unknown until this poll demands quotes
         self.last_poll_check_errors = []
         # One gate, and only one (2026-09-14, on direct request): the
@@ -1304,7 +1309,11 @@ class PlanManager:
 
     def _market_extended(self, plan: TradePlanV2, price: float, now=None) -> list[PlanEvent]:
         """A live extended-hours print before the deciding open: PREMARKET_STOP_CONFIRM_POLLS
-        consecutive prints at or through the stop cancel; a print back inside resets."""
+        consecutive prints at or through the stop cancel; a print back inside resets.
+        A stream-woken poll (v263) neither counts nor resets: only the 60 s tick
+        confirms, so two confirming polls stay >= 60 s apart."""
+        if self._woken_poll:
+            return []
         if not at_or_beyond_stop(plan, price):
             self._premarket_hits.pop(plan.plan_id, None)
             return []
@@ -2224,7 +2233,7 @@ def _manager() -> PlanManager:
     return _MANAGER
 
 
-def run_manager_tick() -> list[PlanEvent]:
+def run_manager_tick(woken: bool = False) -> list[PlanEvent]:
     """One synchronous manager tick -- the trade_monitor loop calls this via
     asyncio.to_thread. Flag off = pure no-op (no store instantiation, no
     file creation)."""
@@ -2232,7 +2241,8 @@ def run_manager_tick() -> list[PlanEvent]:
     if not config.INTRADAY_MANAGER_V2:
         return []
     # Production reads the wall clock; poll's optional clock is test injection.
-    return _manager().poll()
+    # v263: a stream-woken pass says so; the 60 s tick's call is unchanged.
+    return _manager().poll(woken=True) if woken else _manager().poll()
 
 
 def drain_exit_failures() -> list[dict]:

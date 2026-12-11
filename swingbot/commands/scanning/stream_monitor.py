@@ -83,7 +83,7 @@ async def woken_pass(touches: list) -> None:
     touched = _touch_map(touches)
     async with loops._MONITOR_LOCK:
         closed = await _check_non_plan(touched)
-        plan_events, _ = await loops._run_plan_manager_tick()
+        plan_events, _ = await loops._run_plan_manager_tick(woken=True)
         await loops._publish_monitor_results(closed, plan_events, source="stream",
                                              touches=touched, decided_at=_wall())
 

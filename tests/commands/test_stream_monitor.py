@@ -63,7 +63,7 @@ def wired(monkeypatch):
         seen["checks"].append((ticker, live, kw))
         return [], False
 
-    async def manager_tick():
+    async def manager_tick(woken=False):
         seen["ticks"] += 1
         return [], False
 
@@ -127,7 +127,7 @@ def test_an_empty_touch_list_does_nothing(wired):
 def test_a_woken_pass_waits_for_a_running_tick(wired, monkeypatch):
     order = []
 
-    async def manager_tick():
+    async def manager_tick(woken=False):
         order.append("pass")
         return [], False
 
@@ -166,7 +166,7 @@ def real_publish(monkeypatch):
 
 def test_a_stale_level_wakes_the_manager_and_closes_nothing(real_publish, emitted, monkeypatch):
     # The watcher still holds the old stop; the manager re-reads its plan and quote, finds no hit.
-    monkeypatch.setattr(plan_manager, "run_manager_tick", lambda: [])
+    monkeypatch.setattr(plan_manager, "run_manager_tick", lambda woken=False: [])
     asyncio.run(stream_monitor.woken_pass([Touch("MSFT", 49.0, 1000.0)]))
     assert emitted == []
     assert real_publish == [("failures", [])]                 # nothing changed: levels stay clean
@@ -383,3 +383,35 @@ def test_read_levels_at_the_cap_fetches_no_quote(monkeypatch):
 def test_the_wake_loop_is_always_on_and_ticks_every_second():
     assert loops._always_on_loops()[-1] is stream_monitor.stream_wake
     assert stream_monitor.stream_wake.seconds == 1
+
+
+# --- branch review 4: a woken pass tells the manager it was woken ------------------
+
+def test_the_woken_pass_runs_the_manager_tick_as_woken(wired, monkeypatch):
+    seen = []
+
+    async def manager_tick(**kwargs):
+        seen.append(kwargs)
+        return [], False
+
+    monkeypatch.setattr(loops, "_run_plan_manager_tick", manager_tick)
+    asyncio.run(stream_monitor.woken_pass([Touch("MSFT", 50.0, 1000.0)]))
+    assert seen == [{"woken": True}]
+
+
+def test_the_manager_tick_forwards_woken_and_the_poll_keeps_todays_call(monkeypatch):
+    calls = []
+    monkeypatch.setattr(plan_manager, "run_manager_tick", lambda **kw: calls.append(kw) or [])
+    assert asyncio.run(loops._run_plan_manager_tick(woken=True)) == ([], False)
+    assert asyncio.run(loops._run_plan_manager_tick()) == ([], False)
+    assert calls == [{"woken": True}, {}]
+
+
+def test_run_manager_tick_hands_woken_to_the_poll(monkeypatch):
+    calls = []
+    monkeypatch.setattr(config, "INTRADAY_MANAGER_V2", True)
+    monkeypatch.setattr(plan_manager, "_manager",
+                        lambda: SimpleNamespace(poll=lambda **kw: calls.append(kw) or []))
+    plan_manager.run_manager_tick(woken=True)
+    plan_manager.run_manager_tick()
+    assert calls == [{"woken": True}, {}]                # the 60 s tick: today's call

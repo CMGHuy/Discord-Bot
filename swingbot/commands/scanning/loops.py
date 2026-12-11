@@ -774,13 +774,15 @@ async def _check_open_tickers(tickers: list, live_prices: dict) -> tuple[list, l
     return all_newly_closed, check_errors
 
 
-async def _run_plan_manager_tick() -> tuple[list, bool]:
+async def _run_plan_manager_tick(*, woken: bool = False) -> tuple[list, bool]:
     """v2 plan lifecycle tick (flag-gated; no-op while INTRADAY_MANAGER_V2=false).
 
-    Returns (plan events, raised); a raise is logged and yields no events."""
+    Returns (plan events, raised); a raise is logged and yields no events.
+    `woken` (v263): the stream-woken pass; the 60 s tick's call is unchanged."""
     from swingbot.core.planning import plan_manager
+    kwargs = {"woken": True} if woken else {}
     try:
-        plan_events = await asyncio.to_thread(plan_manager.run_manager_tick)
+        plan_events = await asyncio.to_thread(plan_manager.run_manager_tick, **kwargs)
     except Exception as exc:
         log.warning("trade_monitor: plan manager tick failed: %s", exc, exc_info=True)
         return [], True

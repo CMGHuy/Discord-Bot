@@ -224,6 +224,25 @@ def test_a_pre_tape_print_never_counts():
     assert store.get("p1").status == PlanStatus.PENDING and mgr._premarket_hits == {}
 
 
+def test_a_stream_woken_poll_never_counts_a_premarket_stop_hit():
+    """v263 branch review 4: a woken pass may come a second after the 60 s tick;
+    only the tick's polls count, so the debounce stays >= 60 s apart."""
+    store, mgr = _env(_bull(), [98.4, 98.4, 98.4, 98.4])
+    assert mgr.poll(PREMARKET) == []
+    assert mgr.poll(PREMARKET + dt.timedelta(seconds=1), woken=True) == []
+    assert mgr.poll(PREMARKET + dt.timedelta(seconds=2), woken=True) == []
+    assert store.get("p1").status == PlanStatus.PENDING and mgr._premarket_hits == {"p1": 1}
+    assert _tr(mgr.poll(PREMARKET + dt.timedelta(minutes=1))) == ["cancelled_open_through_stop"]
+
+
+def test_a_woken_poll_back_inside_the_stop_does_not_reset_the_count():
+    _store, mgr = _env(_bull(), [98.4, 98.9, 98.4])
+    assert mgr.poll(PREMARKET) == []
+    assert mgr.poll(PREMARKET + dt.timedelta(seconds=1), woken=True) == []
+    assert mgr._premarket_hits == {"p1": 1}
+    assert _tr(mgr.poll(PREMARKET + dt.timedelta(minutes=1))) == ["cancelled_open_through_stop"]
+
+
 def test_one_premarket_hit_then_an_open_inside_the_stop_fills():
     _store, mgr = _env(_bull(), [98.4, 99.8])
     assert mgr.poll(PREMARKET) == []
