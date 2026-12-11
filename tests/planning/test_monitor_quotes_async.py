@@ -1,6 +1,8 @@
 """v263 Part B: the stop monitor's quote batch on v262's md_loop when
 MARKETDATA_ASYNC=on; spawned worker otherwise and for spot metals (V263-20)."""
 import functools
+import threading
+import time
 from datetime import datetime, timezone
 
 import pytest
@@ -65,8 +67,11 @@ def test_async_on_fetches_in_process_through_the_md_loop_hooks(modes, bounded, b
     assert kw["asker"] is Asker.STOP_MONITOR and kw["fresh_only"] is True
     assert isinstance(kw["ask"], functools.partial)
     assert kw["ask"].func is fetch_async.ask_quotes
-    assert kw["ask"].keywords == {"asker": Asker.STOP_MONITOR}
-    assert kw["yf_fetch"] is fetch_async.bounded_yf_quotes
+    assert kw["ask"].keywords["asker"] is Asker.STOP_MONITOR
+    assert callable(kw["ask"].keywords["on_fail"])
+    assert isinstance(kw["yf_fetch"], functools.partial)
+    assert kw["yf_fetch"].func is fetch_async.bounded_yf_quotes
+    assert callable(kw["yf_fetch"].keywords["on_fail"])
     assert set(got) == {"AAPL"}                             # a NaN price is never usable
     assert modes == [1]                                     # D9 rows flushed once
 
@@ -133,3 +138,90 @@ def test_get_quote_batch_forwards_given_hooks_only(monkeypatch):
     assert set(got) == {"AAPL"}
     assert set(data.get_quote_batch(["AAPL", "OLD"], asker=Asker.SCAN)) == {"AAPL", "OLD"}
     assert seen == [{"ask": ask, "yf_fetch": yf_fetch}, {}]
+
+
+@pytest.fixture
+def router_like(monkeypatch):
+    """get_quote_batch stand-in that calls the real hooks the way the router does:
+    `ask` for Alpaca, `yf_fetch` for whatever Alpaca left unpriced."""
+    def fake(tickers, **kw):
+        got, _old = kw["ask"]("quote", list(tickers))
+        rest = [t for t in tickers if t not in got]
+        got = dict(got)
+        if rest:
+            got.update(kw["yf_fetch"](rest))
+        return got
+
+    monkeypatch.setattr(data, "get_quote_batch", fake)
+
+
+def _yf_answers(monkeypatch, answer):
+    """fetch._run_bounded: spot worker answers 2400; the yfinance leg answers `answer`."""
+    def run_bounded(fn, args, timeout, label):
+        if fn is fetch_async._yf_quote_worker:
+            return answer
+        return ({t: _quote(t, 2400.0).to_doc() for t in args[0]}, [])
+
+    monkeypatch.setattr(fetch, "_run_bounded", run_bounded)
+
+
+def test_a_wedged_md_loop_marks_the_batch_failed(modes, router_like, monkeypatch):
+    monkeypatch.setattr(md_loop, "run", lambda fn, deadline_s, label: None)  # timed out
+    _yf_answers(monkeypatch, ({"AAPL": _quote("AAPL", 190.0)}, []))
+    got = plan_manager.monitor_quotes(["AAPL"])
+    assert got["AAPL"].price == 190.0                        # yfinance still prices it
+    assert plan_manager.monitor_batch_failed() is True
+
+
+def test_a_failed_yfinance_leg_marks_the_batch_failed(modes, router_like, monkeypatch):
+    monkeypatch.setattr(md_loop, "run", lambda fn, deadline_s, label: ({}, ()))
+    _yf_answers(monkeypatch, None)                           # spawned worker failed
+    got = plan_manager.monitor_quotes(["XAUUSD", "AAPL"])
+    assert set(got) == {"XAUUSD"}
+    assert plan_manager.monitor_batch_failed() is True
+
+
+def test_a_healthy_empty_answer_is_not_a_failure(modes, router_like, monkeypatch):
+    monkeypatch.setattr(md_loop, "run", lambda fn, deadline_s, label: ({}, ()))
+    _yf_answers(monkeypatch, ({}, []))                       # nobody has a price
+    assert plan_manager.monitor_quotes(["AAPL"]) == {}
+    assert plan_manager.monitor_batch_failed() is False
+
+
+def test_a_slow_leg_is_cut_at_one_overall_deadline(modes, bounded, monkeypatch):
+    monkeypatch.setattr(config, "LIVE_PRICE_TIMEOUT_SECONDS", 0.3)
+    release = threading.Event()
+
+    def stuck(tickers, **kw):
+        release.wait(10)
+        return {"AAPL": _quote("AAPL", 190.0)}
+
+    monkeypatch.setattr(data, "get_quote_batch", stuck)
+    started = time.monotonic()
+    try:
+        got = plan_manager.monitor_quotes(["XAUUSD", "AAPL"])
+    finally:
+        release.set()
+    assert time.monotonic() - started < 3
+    assert set(got) == {"XAUUSD"}                            # the finished leg is kept
+    assert plan_manager.monitor_batch_failed() is True
+
+
+def test_ask_quotes_reports_a_failed_loop_but_not_a_missing_provider(monkeypatch):
+    fails = []
+    monkeypatch.setattr(md_loop, "run", lambda fn, deadline_s, label: None)
+    assert fetch_async.ask_quotes("quote", ["AAPL"], on_fail=lambda: fails.append(1)) == ({}, frozenset())
+    assert fails == [1]
+    monkeypatch.setattr(fetch_async, "_client", lambda asker: None)
+    monkeypatch.setattr(md_loop, "run", lambda fn, deadline_s, label: __import__("asyncio").run(fn()))
+    assert fetch_async.ask_quotes("quote", ["AAPL"], on_fail=lambda: fails.append(2)) == ({}, frozenset())
+    assert fails == [1]                                      # no provider is not a failure
+
+
+def test_bounded_yf_quotes_reports_only_a_failed_worker(monkeypatch):
+    fails = []
+    monkeypatch.setattr(fetch, "_run_bounded", lambda fn, args, timeout, label: None)
+    assert fetch_async.bounded_yf_quotes(["AAPL"], on_fail=lambda: fails.append(1)) == {}
+    monkeypatch.setattr(fetch, "_run_bounded", lambda fn, args, timeout, label: ({}, []))
+    assert fetch_async.bounded_yf_quotes(["AAPL"], on_fail=lambda: fails.append(2)) == {}
+    assert fails == [1]

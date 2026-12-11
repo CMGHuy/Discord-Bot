@@ -2093,30 +2093,69 @@ def _monitor_quotes_bounded(tickers: list) -> dict:
     return {t: QuoteDetail.from_doc(d) for t, d in docs.items()}
 
 
-def _monitor_quotes_async(tickers: list) -> dict:
-    """v263: MARKETDATA_ASYNC=on. Alpaca on v262's md_loop at STOP_MONITOR,
-    yfinance and spot metals in a spawned process, so a stream-woken pass
-    pays no interpreter start (spec Part B)."""
+#: The async path's legs (spot worker, md_loop batch) run here so one overall
+#: deadline bounds the tick. A leg past it finishes on its own limits in the
+#: background; with the pool full a new leg queues and misses the deadline,
+#: which marks the batch failed -- stragglers never pile up unbounded.
+_MONITOR_POOL = None
+_MONITOR_POOL_LOCK = threading.Lock()
+
+
+def _monitor_pool():
+    global _MONITOR_POOL
+    with _MONITOR_POOL_LOCK:
+        if _MONITOR_POOL is None:
+            from concurrent.futures import ThreadPoolExecutor
+            _MONITOR_POOL = ThreadPoolExecutor(max_workers=4,
+                                               thread_name_prefix="monitor-quotes")
+        return _MONITOR_POOL
+
+
+def _monitor_quotes_md_loop(plain: list, on_fail) -> dict:
+    """The non-spot leg: one in-process batch, Alpaca on md_loop at
+    STOP_MONITOR, yfinance in a spawned process. `on_fail()` on an md_loop
+    deadline or failure, a failed yfinance worker, or a raise."""
     import functools
-    from swingbot.core.marketdata import data, spot_metals
+    from swingbot.core.marketdata import data
     from swingbot.core.scanning import fetch_async
-    spot, plain = spot_metals.split_spot(tickers)
-    out = _monitor_quotes_bounded(list(spot)) if spot else {}
-    if not plain:
-        return out
     try:
         quotes = data.get_quote_batch(
-            list(plain), asker=Asker.STOP_MONITOR, fresh_only=True,
-            ask=functools.partial(fetch_async.ask_quotes, asker=Asker.STOP_MONITOR),
-            yf_fetch=fetch_async.bounded_yf_quotes)
+            plain, asker=Asker.STOP_MONITOR, fresh_only=True,
+            ask=functools.partial(fetch_async.ask_quotes, asker=Asker.STOP_MONITOR,
+                                  on_fail=on_fail),
+            yf_fetch=functools.partial(fetch_async.bounded_yf_quotes, on_fail=on_fail))
     except Exception as exc:  # v184: the liveness stamp must see the failure
         swallowed(log, "scan.plan_manager.monitor_quotes_async", exc,
                   "stop monitor: async quote batch failed: %s", exc,
                   level=logging.WARNING, exc_info=True)
-        mark_monitor_batch_failed()
-        return out
-    out.update({t: q for t, q in quotes.items() if _usable_price(q.price)})
+        on_fail()
+        return {}
     _flush_monitor_counters()
+    return {t: q for t, q in quotes.items() if _usable_price(q.price)}
+
+
+def _monitor_quotes_async(tickers: list) -> dict:
+    """v263: MARKETDATA_ASYNC=on. Alpaca on v262's md_loop at STOP_MONITOR,
+    yfinance and spot metals in a spawned process, so a stream-woken pass
+    pays no interpreter start (spec Part B). Both legs run at once under one
+    LIVE_PRICE_TIMEOUT_SECONDS deadline, the bounded path's cap."""
+    from concurrent.futures import wait
+    from swingbot.core.marketdata import spot_metals
+    spot, plain = spot_metals.split_spot(tickers)
+    failed = threading.Event()
+    pool = _monitor_pool()
+    legs = ([pool.submit(_monitor_quotes_bounded, list(spot))] if spot else []) + \
+           ([pool.submit(_monitor_quotes_md_loop, list(plain), failed.set)] if plain else [])
+    done, late = wait(legs, timeout=float(getattr(config, "LIVE_PRICE_TIMEOUT_SECONDS", 60)))
+    if late:
+        log.warning("stop monitor: %d quote leg(s) missed the %ss deadline", len(late),
+                    getattr(config, "LIVE_PRICE_TIMEOUT_SECONDS", 60))
+    if late or failed.is_set():
+        mark_monitor_batch_failed()
+    out: dict = {}
+    for leg in legs:
+        if leg in done:
+            out.update(leg.result())
     return out
 
 
