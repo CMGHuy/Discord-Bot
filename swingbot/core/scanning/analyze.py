@@ -661,7 +661,7 @@ def attach_plan_v2(item, scenario, df, ticker, horizon_key, level_map=None,
                   ticker, horizon_key, exc_info=True)
 
 
-def _check_near_close(ticker: str, df) -> list:
+def _check_near_close(ticker: str, df, current_price: float | None = None) -> list:
     """
     For every open trade on this ticker, checks how close today's price is
     to the stop-loss or take-profit. Returns a list of warning dicts for
@@ -675,12 +675,14 @@ def _check_near_close(ticker: str, df) -> list:
     warning; SL/TP hits themselves (and the trade actually closing) go
     through update_open_trades/close_if_live_price_hit and are completely
     unaffected either way.
+
+    `current_price` (v271) is the price the scan used; None keeps the frame's last close.
     """
     if not config.NEAR_CLOSE_ALERTS_ENABLED:
         return []
 
     warnings = []
-    current_price = float(df["Close"].iloc[-1])
+    current_price = _price_or_close(current_price, df)
     open_trades = [t for t in trade_log.get_trades(status="open", limit=200) if t["ticker"] == ticker]
 
     for t in open_trades:
@@ -813,7 +815,7 @@ def _live_monitor_scan(ticker, df, current_price):
                   ", ".join(f"{t['id']}={t['status']}" for t in newly_closed))
     # Check remaining open trades (that didn't just close) for near-close proximity,
     # reusing this same already-fetched df -- no extra API calls.
-    near_close = _check_near_close(ticker, df)
+    near_close = _check_near_close(ticker, df, current_price)
     if near_close:
         log.info("%s: %d trade(s) newly near their stop-loss/take-profit", ticker, len(near_close))
     return newly_closed, near_close
@@ -1482,4 +1484,4 @@ def monitor_open_only(ticker: str, df, live_price: float | None = None) -> tuple
         return [], []
     price = live_price if live_price and live_price > 0 else float(df["Close"].iloc[-1])
     closed = trade_log.update_open_trades(ticker, df, live_price=price)
-    return closed, _check_near_close(ticker, df)
+    return closed, _check_near_close(ticker, df, price)

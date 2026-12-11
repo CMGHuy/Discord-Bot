@@ -452,9 +452,9 @@ def test_illiquid_ticker_skips_new_signals_but_still_monitors_open_trades(monkey
         calls["update_open_trades"].append(ticker)
         return real_update_open_trades(ticker, df, live_price=live_price)
 
-    def _spy_check_near_close(ticker, df):
+    def _spy_check_near_close(ticker, df, current_price=None):
         calls["check_near_close"].append(ticker)
-        return real_check_near_close(ticker, df)
+        return real_check_near_close(ticker, df, current_price)
 
     monkeypatch.setattr(test_log, "update_open_trades", _spy_update_open_trades)
     monkeypatch.setattr(analyze, "_check_near_close", _spy_check_near_close)
