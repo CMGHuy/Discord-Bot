@@ -178,6 +178,15 @@ yfinance fallback for the non-scan callers above). v260 already skips its
   path also removes `logs/async_shadow.jsonl`, `async_diffs` and the
   comparator (owner: this spec's final task).
 
+**Amendment 2026-12-11 (partner).** The frame-diff criterion judges the
+**fetched** bucket only. On the first soak day every diff was in the cache
+bucket: a cached daily bar differed from the vendor's bar today (volume, one
+price in the 5th decimal), while uncached sync and async fetches of the same
+5 tickers over 2y were identical. Cache-bucket diffs are still logged and
+counted (`frame_diffs_cache`), never blocking. The other criteria and the
+power floor are unchanged. The cold sample does not cover the ranged
+(`daily_bars_between`) request, which no shadow bucket ever compared.
+
 ### Quote freshness
 
 **Builds on v171 D5, not beside it.** The pre-post rebuild

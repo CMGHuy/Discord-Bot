@@ -238,3 +238,30 @@ def test_the_scan_wires_the_crawl_shadow_and_the_telemetry():
     assert source.index("crawl_at = datetime.now(timezone.utc)") < crawl
     assert source.index("fetch_async.shadow_crawl(tickers, fresh_data, crawl_at)") > crawl
     assert "**fetch_async.shadow_telemetry()," in source
+
+
+def test_shadow_frame_comparison_runs_off_the_md_loop_thread(client, monkeypatch):
+    """Comparing ~92 full histories costs seconds of CPU: on the loop's own
+    thread it starved md_loop's heartbeat into a restart every scan (prod,
+    2026-12-10/11). The loop only awaits it; a worker thread does the work."""
+    import threading
+    loop_threads, compare_threads = [], []
+    real_bars = fetch_async._shadow_bars
+
+    async def bars(*args):
+        loop_threads.append(threading.get_ident())
+        return await real_bars(*args)
+
+    real_compare = async_shadow.compare_frames
+
+    def compare(*args, **kwargs):
+        compare_threads.append(threading.get_ident())
+        return real_compare(*args, **kwargs)
+    monkeypatch.setattr(fetch_async, "_shadow_bars", bars)
+    monkeypatch.setattr(async_shadow, "compare_frames", compare)
+    client.frames = {"A": _bars(), "B": _bars()}
+    fetch_async.shadow_frames({"A": _bars(), "B": _bars(source="alpaca")}, {"B": "alpaca"}, "2y", SYNC_AT)
+    assert len(loop_threads) == 1 and len(compare_threads) == 2
+    assert loop_threads[0] not in compare_threads
+    counts = _drain()
+    assert (counts["frame_pairs_cache"], counts["frame_pairs_fetched"]) == (1, 1)

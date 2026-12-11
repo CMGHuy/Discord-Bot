@@ -9,6 +9,10 @@ frame diffs, 0 containment violations, 0 same-quote_at price diffs and
 price pairs; at least 5 full weekday sessions (scan tallies from 10:00 to
 15:30 ET plus a cold sample that compared something).
 
+Frame diffs block only in the fetched bucket (two uncached fetches). A cache
+bucket diff is the cached bar against the vendor's bar today, which the vendor
+may have revised since it was cached: counted in fr.cdif, never blocking.
+
 Verdict SWITCH (exit 0), EXTEND (exit 1: clean but short of power or
 sessions), FAIL (exit 2: any diff). The thresholds are the spec's and have no
 override; --since restarts the count after a fix. Deleted by V262-26.
@@ -83,8 +87,12 @@ def _new_day(key: str) -> dict:
 
 
 def _add_tally(day: dict, row: dict, at: dtime) -> None:
+    # A tally written before the cache split counted both buckets in frame_diffs;
+    # its fetched diffs are still caught from their logged rows (_offending).
+    mixed = "frame_diffs_cache" not in row
     for key in async_shadow.TALLY_KEYS:
-        day[key] += int(row.get(key) or 0)
+        if not (mixed and key == "frame_diffs"):
+            day[key] += int(row.get(key) or 0)
     day["first"] = min(day["first"] or at, at)
     day["last"] = max(day["last"] or at, at)
 
@@ -142,8 +150,12 @@ def _full_sessions(days: dict) -> list[str]:
     return [key for key, day in sorted(days.items()) if _full(day)]
 
 
+def _cache_diff(row: dict) -> bool:
+    return row.get("verdict") == "diff" and row.get("bucket") == "cache"
+
+
 def _offending(rows: list[dict]) -> list[dict]:
-    return [r for r in rows if r.get("verdict") in async_shadow.LOGGED_VERDICTS]
+    return [r for r in rows if r.get("verdict") in async_shadow.LOGGED_VERDICTS and not _cache_diff(r)]
 
 
 def evaluate(rows: list[dict], *, min_sessions: int = 5, min_pairs: int = 200) -> dict:
@@ -159,7 +171,8 @@ def evaluate(rows: list[dict], *, min_sessions: int = 5, min_pairs: int = 200) -
 
 
 _COLS = (("frame_pairs_cache", "fr.cache"), ("frame_pairs_fetched", "fr.fetch"),
-         ("frame_diffs", "fr.diff"), ("containment", "contain"), ("price_pairs_same", "px.same"),
+         ("frame_diffs", "fr.diff"), ("frame_diffs_cache", "fr.cdif"),
+         ("containment", "contain"), ("price_pairs_same", "px.same"),
          ("price_diffs", "px.diff"), ("divergent", "diverg"), ("uncomparable", "uncomp"),
          ("denied", "denied"), ("cold_pairs", "cold"))
 
