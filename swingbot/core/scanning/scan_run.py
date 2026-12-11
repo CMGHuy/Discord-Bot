@@ -42,6 +42,7 @@ from swingbot.core.planning.account import UnrealizedPnL, compute_unrealized_pnl
 from swingbot.core.planning.params import regime_asof, shock_asof
 from swingbot.core.planning.plan_manager import log_plan_armed
 from swingbot.core.planning.plan_store import PlanStore
+from swingbot.core.planning.plan_types import PlanStatus, record_transition
 from swingbot.core.planning import rebuild
 from swingbot.core.planning import stream_levels
 from swingbot.core.db.engine import LockTimeout
@@ -1201,6 +1202,8 @@ def _record_paper_trade(item, ap: _AlertPass, requote, df, h, explanation, nums,
 
     trade_id = _log_paper_trade(item, ap, requote, plan_v2, explanation, nums, trendline_fit,
                                 logged_fields)
+    if early:
+        item.early_trade_id = trade_id   # v263: _early_failed keeps a plan with a trade
     log.info("Logged new paper trade %s for %s", trade_id, result.ticker)
     return trade_id, trendline_fit, event_id
 
@@ -1693,6 +1696,31 @@ def _early_failed(item, ectx: _EarlyCtx, exc: Exception) -> None:
               "(a retry would post it twice) -- check its outbox row and trade",
               result.ticker, result.horizon_key, result.trend, plan_id,
               level=logging.ERROR, exc_info=True)
+    if getattr(item, "early_trade_id", None) is None:
+        _cancel_unalerted(plan_id)
+
+
+def _cancel_unalerted(plan_id: str) -> None:
+    """Cancel a plan an early post stored but never logged a trade for, so the
+    manager never fills a plan nobody was alerted about (its outbox stub, if
+    any, is then acknowledged unposted). Only a PENDING plan; anything else
+    is left as it is and logged. Never raises."""
+    try:
+        store = PlanStore()
+        plan = store.get(plan_id)
+        if plan is None or plan.status != PlanStatus.PENDING:
+            log.error("Early post: plan %s has no trade and no alert but is %s; left as is",
+                      plan_id, getattr(plan, "status", "missing"))
+            return
+        record_transition(plan, PlanStatus.CANCELLED, reason="early_post_failed",
+                          at=datetime.now(timezone.utc).isoformat())
+        store.update(plan)
+        stream_levels.mark_dirty()
+        log.error("Early post: plan %s cancelled -- stored with no trade and no alert", plan_id)
+    except Exception as exc:
+        swallowed(log, "scan.early_post.cancel", exc,
+                  "Early post: plan %s has no trade and no alert and could not be cancelled",
+                  plan_id, level=logging.ERROR, exc_info=True)
 
 
 def _kill_watch_for(ectx: "_EarlyCtx | None", spy_df, total: int) -> _KillWatch:

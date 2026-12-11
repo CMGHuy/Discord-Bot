@@ -285,3 +285,70 @@ def test_persist_reports_whether_the_plan_was_stored(alert_env, monkeypatch):
 
     monkeypatch.setattr(scan_run, "PlanStore", Refusing)
     assert scan_run._persist_plan_v2(plan) is False
+
+
+# --- branch review 10: a stored plan with no trade and no alert is cancelled ---------
+
+class FailingSink(SinkFake):
+    def stub(self, plan, analysed_at):
+        self.trace.append("stub")
+        raise ValueError("conflicting_event")      # not a halt
+
+
+@pytest.fixture
+def book(alert_env, monkeypatch):
+    """A PlanStore whose stored plans can be read back and updated."""
+    from types import SimpleNamespace
+    plans = {}
+
+    class Store:
+        def add(self, plan):
+            alert_env.trace.append("persist")
+            plans[plan.plan_id] = SimpleNamespace(plan_id=plan.plan_id, status="PENDING",
+                                                  status_history=[])
+
+        def get(self, plan_id):
+            return plans.get(plan_id)
+
+        def update(self, plan):
+            plans[plan.plan_id] = plan
+            return True
+
+    monkeypatch.setattr(scan_run, "PlanStore", Store)
+    monkeypatch.setattr(scan_run.stream_levels, "mark_dirty", lambda: None)
+    return plans
+
+
+def test_a_stub_failure_after_the_plan_write_cancels_the_plan(alert_env, seen, book, caplog):
+    item = make_item()
+    ap = make_pass(alert_env.tlog(), sink=FailingSink(alert_env.trace))
+    ectx = _ectx(ap)
+    with caplog.at_level(logging.ERROR, logger=scan_run.log.name):
+        scan_run._early_item_safe(item, ectx)
+    plan = book["p-AAPL"]
+    assert plan.status == "CANCELLED" and plan.status_history[-1]["reason"] == "early_post_failed"
+    assert ectx.end_items == [] and "log_trade" not in alert_env.trace
+    assert any("p-AAPL" in r.getMessage() and "cancelled" in r.getMessage() for r in caplog.records)
+
+
+def test_a_failure_after_the_trade_was_logged_keeps_the_plan(alert_env, seen, book, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("embed blew up")
+
+    monkeypatch.setattr(scan_run, "build_embed", boom)
+    ap = make_pass(alert_env.tlog(), sink=SinkFake(alert_env.trace))
+    scan_run._early_item_safe(make_item(), _ectx(ap))
+    assert "log_trade" in alert_env.trace and book["p-AAPL"].status == "PENDING"
+
+
+def test_a_plan_no_longer_pending_is_left_alone(alert_env, seen, book, monkeypatch):
+    real_stub = FailingSink.stub
+
+    def stub(self, plan, analysed_at):
+        book[plan.plan_id].status = "ACTIVE"         # the manager filled it meanwhile
+        real_stub(self, plan, analysed_at)
+
+    monkeypatch.setattr(FailingSink, "stub", stub)
+    ap = make_pass(alert_env.tlog(), sink=FailingSink(alert_env.trace))
+    scan_run._early_item_safe(make_item(), _ectx(ap))
+    assert book["p-AAPL"].status == "ACTIVE" and book["p-AAPL"].status_history == []
