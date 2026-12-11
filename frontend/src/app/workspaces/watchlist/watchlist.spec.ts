@@ -181,22 +181,20 @@ describe('isWithinCurrentWeek', () => {
     return `${y}-${m}-${day}`;
   }
 
-  it('is true for today', () => {
-    expect(isWithinCurrentWeek(daysFromNow(0))).toBe(true);
-  });
-
   it('is false for null', () => {
     expect(isWithinCurrentWeek(null)).toBe(false);
   });
 
-  it('is false for a date eight days out (never in the current Mon-Sun week)', () => {
-    // The current week is at most 6 days from today in either direction;
-    // 8 days out cannot land inside it no matter what day it is today.
-    expect(isWithinCurrentWeek(daysFromNow(8))).toBe(false);
-  });
-
-  it('is false for a date eight days in the past', () => {
-    expect(isWithinCurrentWeek(daysFromNow(-8))).toBe(false);
+  // Merged (v268) from "is true for today", "is false for a date eight days out
+  // (never in the current Mon-Sun week)" and "is false for a date eight days in
+  // the past". The current week is at most 6 days from today in either
+  // direction; 8 days out cannot land inside it no matter what day it is today.
+  it.each([
+    { case: 'for today', offset: 0, expected: true },
+    { case: 'for a date eight days out (never in the current Mon-Sun week)', offset: 8, expected: false },
+    { case: 'for a date eight days in the past', offset: -8, expected: false },
+  ])('is $expected $case', ({ offset, expected }) => {
+    expect(isWithinCurrentWeek(daysFromNow(offset))).toBe(expected);
   });
 });
 
