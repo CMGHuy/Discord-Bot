@@ -183,8 +183,9 @@ async def _post_kill_listing(tickers: list[str]) -> None:
         channel = _ops_channel()
         if channel is not None:
             await channel.send(content=_kill_listing_text(tickers))
-    except Exception:
-        log.warning("kill switch: could not post the posted-before-kill listing", exc_info=True)
+    except Exception as exc:
+        swallowed(log, "scan.loops.kill_listing", exc,
+                  "kill switch: could not post the posted-before-kill listing", exc_info=True)
 
 
 def _exit_failure_text(failure: dict) -> str:
