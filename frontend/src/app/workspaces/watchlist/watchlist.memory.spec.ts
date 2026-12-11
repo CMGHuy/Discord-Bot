@@ -1,11 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WatchlistStore } from '../../stores/watchlist.store';
-import { expectSameFromMemory, goldenProviders, respondWith } from '../../testing/page-memory-golden';
+import { goldenProviders, respondWith } from '../../testing/page-memory-golden';
 import { Watchlist } from './watchlist';
+import { describePageMemoryContract } from '../../../testing/page-memory.contract';
 
 // `next_earnings_date` is set so the store's earnings follow-up never fires an unremembered read.
 const TICKER = {
@@ -15,25 +15,18 @@ const TICKER = {
   signal: { state: 'none', score: null, horizon: null, strategy: null },
 };
 
-describe('Watchlist from page memory renders identically (v249 § 1)', () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(Date.parse('2026-11-26T15:00:00Z'));
+describePageMemoryContract('Watchlist', () => ({
+  configure: () => {
     TestBed.configureTestingModule({ providers: goldenProviders() });
-  });
-  afterEach(() => vi.useRealTimers());
-
-  it('replays its route load into the same render', async () => {
-    const result = await expectSameFromMemory({
-      key: '/watchlist', staleOn: (event) => event === 'watchlist', providers: [WatchlistStore], component: Watchlist,
-      load: (injector) => injector.get(WatchlistStore).resolve(),
-      // The open background pass raises `loading` over the replayed data: that belongs to
-      // the refresh, like the as-of mark.
-      afterRender: (fixture) =>
-        patchState(unprotected(fixture.componentRef.injector.get(WatchlistStore)), { loading: false }),
-      respond: respondWith({ '/api/v1/watchlist/tickers': { tickers: [TICKER] } }),
-    });
-    // Taken from the body: an unapplied replay would not carry it.
-    expect(result.memory).toContain('Apple Inc.');
-  });
-});
+  },
+  golden: {
+    key: '/watchlist', staleOn: (event) => event === 'watchlist', providers: [WatchlistStore], component: Watchlist,
+    load: (injector) => injector.get(WatchlistStore).resolve(),
+    // The open background pass raises `loading` over the replayed data: that belongs to
+    // the refresh, like the as-of mark.
+    afterRender: (fixture) =>
+      patchState(unprotected(fixture.componentRef.injector.get(WatchlistStore)), { loading: false }),
+    respond: respondWith({ '/api/v1/watchlist/tickers': { tickers: [TICKER] } }),
+  },
+  memoryContains: ['Apple Inc.'],
+}));

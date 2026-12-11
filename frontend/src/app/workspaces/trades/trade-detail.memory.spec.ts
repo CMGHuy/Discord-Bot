@@ -1,13 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { vi } from 'vitest';
 
 import { ChartStore } from '../../stores/chart.store';
 import { TradeDetailStore } from '../../stores/trade-detail.store';
-import { expectSameFromMemory, goldenProviders, respondWith } from '../../testing/page-memory-golden';
+import { goldenProviders, respondWith } from '../../testing/page-memory-golden';
 import { AttentionService } from '../../ui/attention/attention.service';
 import { TradeDetail } from './trade-detail';
+import { describePageMemoryContract } from '../../../testing/page-memory.contract';
 
 const ID = 'ffffffffffffffff';
 const TRADE = {
@@ -28,40 +29,30 @@ const TRADE = {
   },
 };
 
-describe('TradeDetail from page memory renders identically (v249 § 1)', () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(Date.parse('2026-11-26T15:00:00Z'));
+describePageMemoryContract('TradeDetail', () => ({
+  configure: () => {
     // The halo plays once per page load, so only the fresh visit could carry it: an
     // animation, not the page.
     vi.spyOn(AttentionService.prototype, 'requestHalo').mockImplementation(() => undefined);
     TestBed.configureTestingModule({ providers: goldenProviders() });
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-  });
-
-  it('replays its route load into the same render', async () => {
-    const result = await expectSameFromMemory({
-      key: `/trades/${ID}`, staleOn: (event) => event === 'trades' || event === 'journal',
-      providers: [TradeDetailStore, ChartStore], component: TradeDetail,
-      setup: (fixture) => {
-        fixture.componentRef.setInput('id', ID);
-        fixture.componentRef.setInput('tab', 'why');
-      },
-      load: (injector) => {
-        const store = injector.get(TradeDetailStore);
-        store.setId(ID, false);
-        return store.resolve();
-      },
-      // The open background pass raises `loading` over the replayed data: that belongs to
-      // the refresh, like the as-of mark.
-      afterRender: (fixture) =>
-        patchState(unprotected(fixture.componentRef.injector.get(TradeDetailStore)), { loading: false }),
-      respond: respondWith({ [`/api/v1/trades/${ID}`]: TRADE }),
-    });
-    // Taken from the body: an unapplied replay would not carry it.
-    expect(result.memory).toContain('three-week base');
-  });
-});
+  },
+  golden: {
+    key: `/trades/${ID}`, staleOn: (event) => event === 'trades' || event === 'journal',
+    providers: [TradeDetailStore, ChartStore], component: TradeDetail,
+    setup: (fixture) => {
+      fixture.componentRef.setInput('id', ID);
+      fixture.componentRef.setInput('tab', 'why');
+    },
+    load: (injector) => {
+      const store = injector.get(TradeDetailStore);
+      store.setId(ID, false);
+      return store.resolve();
+    },
+    // The open background pass raises `loading` over the replayed data: that belongs to
+    // the refresh, like the as-of mark.
+    afterRender: (fixture) =>
+      patchState(unprotected(fixture.componentRef.injector.get(TradeDetailStore)), { loading: false }),
+    respond: respondWith({ [`/api/v1/trades/${ID}`]: TRADE }),
+  },
+  memoryContains: ['three-week base'],
+}));

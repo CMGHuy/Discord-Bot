@@ -1,11 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { VersionsStore } from '../../stores/versions.store';
-import { expectSameFromMemory, goldenProviders, respondWith } from '../../testing/page-memory-golden';
+import { goldenProviders, respondWith } from '../../testing/page-memory-golden';
 import { Versions } from './versions';
+import { describePageMemoryContract } from '../../../testing/page-memory.contract';
 
 const HISTORY = {
   generated_at: '2026-11-26 07:00:00 UTC', basis: 'Versions observed together in VERSION.json.',
@@ -16,25 +16,18 @@ const HISTORY = {
   ],
 };
 
-describe('Versions from page memory renders identically (v249 § 1)', () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(Date.parse('2026-11-26T15:00:00Z'));
+describePageMemoryContract('Versions', () => ({
+  configure: () => {
     TestBed.configureTestingModule({ providers: goldenProviders() });
-  });
-  afterEach(() => vi.useRealTimers());
-
-  it('replays its route load into the same render', async () => {
-    const result = await expectSameFromMemory({
-      key: '/versions', staleOn: (event) => event === 'bot', providers: [VersionsStore], component: Versions,
-      load: (injector) => injector.get(VersionsStore).resolve(),
-      // The open background pass raises `loading` over the replayed data: that belongs to
-      // the refresh, like the as-of mark.
-      afterRender: (fixture) =>
-        patchState(unprotected(fixture.componentRef.injector.get(VersionsStore)), { loading: false }),
-      respond: respondWith({ '/api/v1/versions': HISTORY }),
-    });
-    // Taken from the body: an unapplied replay would not carry it.
-    expect(result.memory).toContain('1.2.0');
-  });
-});
+  },
+  golden: {
+    key: '/versions', staleOn: (event) => event === 'bot', providers: [VersionsStore], component: Versions,
+    load: (injector) => injector.get(VersionsStore).resolve(),
+    // The open background pass raises `loading` over the replayed data: that belongs to
+    // the refresh, like the as-of mark.
+    afterRender: (fixture) =>
+      patchState(unprotected(fixture.componentRef.injector.get(VersionsStore)), { loading: false }),
+    respond: respondWith({ '/api/v1/versions': HISTORY }),
+  },
+  memoryContains: ['1.2.0'],
+}));
