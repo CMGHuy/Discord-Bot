@@ -162,9 +162,10 @@ def test_an_early_raise_before_the_plan_write_falls_to_the_end_pass(early, outbo
 
 def test_a_stubbed_plan_is_never_rebuilt_by_the_end_pass(early, outbox, monkeypatch, caplog):
     """A non-halting stub failure (a stub already exists for the plan): the
-    plan stays stored, no alert is posted (the outbox holds no row for it),
-    the end pass never retries it (no re-merge, no second build), and the
-    failure is logged at ERROR naming the plan."""
+    plan stays stored, but this scan writes no stub and logs no trade for it
+    (the stub fails before log_trade); any alert is left to the stub that
+    already exists. The end pass never retries it (no re-merge, no second
+    build), and the failure is logged at ERROR naming the plan."""
     def stub(plan, *, analysed_at, channel_id, repo=None, now=None):
         raise ValueError("conflicting_event")
 
@@ -262,6 +263,29 @@ def test_a_kill_check_error_after_the_merge_sends_the_ticker_to_the_end_pass_onc
     assert len(alerts) == 1 and outbox["stub"] == [] and progress.qualifying_found == 1
     assert "Early post failed after the merge for T0; 1 item(s) go to the end pass" in caplog.text
 
+
+def test_a_dedup_error_after_the_merge_sends_the_ticker_to_the_end_pass_once(
+        early, outbox, monkeypatch, caplog):
+    """V263-11b review: the per-ticker dedup runs after the merge stepped the
+    tally, so its non-halting raise routes the ticker's items to the end pass
+    rather than to EarlyPoster's fallback (a second merge)."""
+    real = scan_run.dedup.dedup_scan_items
+
+    def dedup(items):
+        if threading.current_thread().name == "early-post":
+            raise RuntimeError("dedup blew up")
+        return real(items)
+
+    monkeypatch.setattr(scan_run.dedup, "dedup_scan_items", dedup)
+    threads = _count_merges(monkeypatch)
+    calls = _spy(monkeypatch)
+    progress = scan_run.ScanProgress()
+    with caplog.at_level(logging.ERROR, logger=scan_run.log.name):
+        alerts, _, _ = _run(lambda: None, progress)
+    assert threads == ["early-post"]                    # merged once, never re-merged
+    assert [c[1] for c in calls] == [False]             # built once, by the end pass
+    assert len(alerts) == 1 and outbox["stub"] == [] and progress.qualifying_found == 1
+    assert "Early post failed after the merge for T0; 1 item(s) go to the end pass" in caplog.text
 
 def test_a_kill_check_halt_on_the_consumer_halts_the_scan(early, outbox, monkeypatch):
     def watch(kill, tally, ap):

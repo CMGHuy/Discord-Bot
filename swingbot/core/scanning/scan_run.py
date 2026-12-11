@@ -1555,37 +1555,40 @@ def _early_process(per_ticker, analysed_at, ectx: _EarlyCtx) -> None:
     early order per representative, best first. `analysed_at` is unused (each
     item carries it from `_merge_ticker`); it keeps EarlyPoster's shape. A raise
     in the merge reaches EarlyPoster (the ticker falls back); later raises are
-    routed per item by `_early_item_safe`, or by `_early_kill_check` for the
-    kill check (the whole ticker goes to the end pass); halts pass through.
-    After the merge nothing but a halt leaves here, so a ticker is never
-    merged twice."""
+    routed by `_early_reps` (dedup, sort, kill check: the whole ticker goes to
+    the end pass) or per item by `_early_item_safe`; halts pass through. After
+    the merge nothing but a halt leaves here, so a ticker is never merged twice."""
     items = _merge_ticker(per_ticker, ectx.mctx, ectx.tally)
-    reps = dedup.dedup_scan_items(items)
     ectx.merged.extend(items)
-    ectx.deduped.extend(reps)
-    reps.sort(key=lambda item: (item.all_requirements_met, item.conf.score), reverse=True)
-    if not _early_kill_check(per_ticker, reps, ectx):
-        return
-    for item in reps:
+    reps = _early_reps(per_ticker, items, ectx)
+    for item in reps or ():
         _early_item_safe(item, ectx)
 
 
-def _early_kill_check(per_ticker, reps: list, ectx: _EarlyCtx) -> bool:
-    """The consumer's kill check (`throttle.set_kill` writes to the database).
-    False when a non-halting raise sent this ticker's representatives to the
-    end pass; a halting raise propagates."""
+def _early_reps(per_ticker, items: list, ectx: _EarlyCtx) -> list | None:
+    """The merged ticker's representatives, best first, after the kill check
+    (`throttle.set_kill` writes to the database). None when a non-halting
+    raise sent the ticker to the end pass: its representatives, or its raw
+    items when the dedup itself failed. A halting raise propagates."""
+    reps = None
     try:
+        reps = dedup.dedup_scan_items(items)
+        ectx.deduped.extend(reps)
+        reps.sort(key=lambda item: (item.all_requirements_met, item.conf.score), reverse=True)
         _watch_kill(ectx.kill, ectx.tally, ectx.ap)
     except Exception as exc:
         if write_failure.halts_issuance(exc):
             raise
+        if reps is None:              # the dedup failed: its raw items stand in
+            reps = list(items)
+            ectx.deduped.extend(reps)
         ticker = reps[0].result.ticker if reps else early_post._ticker_of(per_ticker)
-        swallowed(log, "scan.early_post.kill", exc,
+        swallowed(log, "scan.early_post.reps", exc,
                   "Early post failed after the merge for %s; %d item(s) go to the end pass",
                   ticker, len(reps), level=logging.ERROR, exc_info=True)
         ectx.end_items.extend(reps)
-        return False
-    return True
+        return None
+    return reps
 
 
 def _early_skip(item, ap: _AlertPass) -> bool:
