@@ -62,16 +62,16 @@ describe('exitReasonLabel', () => {
     expect(exitReasonLabel(legs, [], 1.83)).toBe('TP1 + Runner at breakeven');
   });
 
-  it('has no "+" for a single leg', () => {
-    expect(exitReasonLabel([leg('runner_trail', 0.8)], [], 0.8)).toBe('Runner trailed');
-  });
-
   it('skips a leg with no reason (the open runner)', () => {
     expect(exitReasonLabel([leg('TP1', 1.2), leg(null)], [], 0.6)).toBe('TP1');
   });
 
-  it('labels a stall exit', () => {
-    expect(exitReasonLabel([leg('stall_exit', 0.4)], [], 0.4)).toBe('Stall exit');
+  // Merged (v268) from "has no "+" for a single leg" and "labels a stall exit".
+  it.each([
+    { case: 'has no "+" for a single leg', reason: 'runner_trail', r: 0.8, expected: 'Runner trailed' },
+    { case: 'labels a stall exit', reason: 'stall_exit', r: 0.4, expected: 'Stall exit' },
+  ])('exitReasonLabel $case', ({ reason, r, expected }) => {
+    expect(exitReasonLabel([leg(reason, r)], [], r)).toBe(expected);
   });
 
   it('falls back to the last status_history reason when no leg has one', () => {
