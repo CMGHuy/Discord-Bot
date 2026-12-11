@@ -49,10 +49,16 @@ describe('Icon', () => {
     expect(render(name).getAttribute('title')!.length, name).toBeGreaterThan(0);
   });
 
-  it('draws 16px by default, the size of a table cell or a line of text', () => {
+  // Merged (v268) from "draws 16px by default, the size of a table cell or a line of text" and
+  // "inherits its colour from the control it sits in" (currentColor is what lets one sprite
+  // serve an active nav entry, a hovered one and a disabled one without three copies of the
+  // path data). Each row's checks are [attribute, expected].
+  it.each([
+    { case: 'draws 16px by default, the size of a table cell or a line of text', checks: [['width', '16'], ['height', '16']] },
+    { case: 'inherits its colour from the control it sits in', checks: [['stroke', 'currentColor'], ['fill', 'none']] },
+  ] as { case: string; checks: [string, string][] }[])('the svg $case', ({ checks }) => {
     const svg = render('trades').querySelector('svg')!;
-    expect(svg.getAttribute('width')).toBe('16');
-    expect(svg.getAttribute('height')).toBe('16');
+    for (const [attribute, expected] of checks) expect(svg.getAttribute(attribute)).toBe(expected);
   });
 
   it.each([16, 20, 24] as const)('sets width and height to %ipx and keeps the 24 viewBox', (size) => {
@@ -98,22 +104,15 @@ describe('Icon', () => {
     expect(paths[1].getAttribute('d')).toBe('M12 3a9 9 0 0 1 0 18z');
   });
 
-  it('has a path for the calendar icon', () => {
-    expect(ICON_NAMES).toContain('calendar');
+  // Merged (v268) from "has a path for the calendar icon" and "renders the trash icon".
+  it.each(['calendar', 'trash'] as const)('has a path for the %s icon', (name) => {
+    expect(ICON_NAMES).toContain(name);
   });
 
   it('renders nothing for an unknown name, and does not throw', () => {
     // A missing icon should leave a gap, not take the screen down with it.
     expect(() => render('not-an-icon')).not.toThrow();
     expect(render('not-an-icon').querySelector('svg')).toBeNull();
-  });
-
-  it('inherits its colour from the control it sits in', () => {
-    // currentColor is what lets one sprite serve an active nav entry, a
-    // hovered one and a disabled one without three copies of the path data.
-    const svg = render('trades').querySelector('svg')!;
-    expect(svg.getAttribute('stroke')).toBe('currentColor');
-    expect(svg.getAttribute('fill')).toBe('none');
   });
 
   it('is hidden from assistive tech', () => {
@@ -179,27 +178,22 @@ describe('Icon', () => {
     expect(d('closed')).toBe('M5 21V4 M5 4h13l-2.5 4L18 12H5');
   });
 
-  it('renders the trash icon', () => {
-    expect(ICON_NAMES).toContain('trash');
-  });
-
   it('carries the icons the v85 chrome and feed need', () => {
     for (const name of ['clock', 'more', 'opened', 'closed'] as const) {
       expect(ICON_NAMES).toContain(name);
     }
   });
 
-  it('renders the brand icon, named Bomeo Capital by default (R1-14, v247)', () => {
-    expect(ICON_NAMES).toContain('brand');
-    expect(render('brand').querySelector('svg path')).not.toBeNull();
-    expect(render('brand').getAttribute('title')).toBe('Bomeo Capital');
-  });
-
-  it('carries the search glyph the top bar and the phone bar use (v195 correction 1)', () => {
-    expect(ICON_NAMES).toContain('search');
-    expect(render('search').querySelector('svg path')).not.toBeNull();
-    // Named by its default label when the caller gives none.
-    expect(render('search').getAttribute('title')).toBe('Search');
+  // Merged (v268) from "renders the brand icon, named Bomeo Capital by default (R1-14, v247)" and
+  // "carries the search glyph the top bar and the phone bar use (v195 correction 1)". Each is
+  // named by its default label when the caller gives none.
+  it.each([
+    { case: 'renders the brand icon, named Bomeo Capital by default (R1-14, v247)', name: 'brand' as const, title: 'Bomeo Capital' },
+    { case: 'carries the search glyph the top bar and the phone bar use (v195 correction 1)', name: 'search' as const, title: 'Search' },
+  ])('the icon $case', ({ name, title }) => {
+    expect(ICON_NAMES).toContain(name);
+    expect(render(name).querySelector('svg path')).not.toBeNull();
+    expect(render(name).getAttribute('title')).toBe(title);
   });
 
   it('draws the theme toggle as a crescent moon (v240: both themes are dark)', () => {

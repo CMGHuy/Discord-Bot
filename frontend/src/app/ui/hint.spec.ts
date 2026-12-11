@@ -635,14 +635,13 @@ describe('placeBeside (v195 correction 10)', () => {
     expect(placeBeside(rail, label, { width: 1440, height: 900 })).toEqual({ top: 108, left: 56 });
   });
 
-  it('stays 8px above the bottom edge for an anchor at the foot of the screen', () => {
-    const foot = { ...rail, top: 880, bottom: 900 };
-    expect(placeBeside(foot, label, { width: 1440, height: 900 }).top).toBe(868);
-  });
-
-  it('stays 8px inside the top edge', () => {
-    const head = { ...rail, top: 0, bottom: 10 };
-    expect(placeBeside(head, label, { width: 1440, height: 900 }).top).toBe(8);
+  // Merged (v268) from "stays 8px above the bottom edge for an anchor at the foot of the
+  // screen" and "stays 8px inside the top edge".
+  it.each([
+    { case: 'above the bottom edge for an anchor at the foot of the screen', top: 880, bottom: 900, expected: 868 },
+    { case: 'inside the top edge', top: 0, bottom: 10, expected: 8 },
+  ])('stays 8px $case', ({ top, bottom, expected }) => {
+    expect(placeBeside({ ...rail, top, bottom }, label, { width: 1440, height: 900 }).top).toBe(expected);
   });
 
   it('shifts left rather than run off a narrow viewport', () => {
@@ -928,12 +927,13 @@ describe('placeAbove (v247)', () => {
     expect(placeAbove(tab, label, phone)).toEqual({ top: 756, left: 82 });
   });
 
-  it('stays 8px inside the left edge for the first tab', () => {
-    expect(placeAbove({ ...tab, left: 0, right: 78 }, { width: 100, height: 24 }, phone).left).toBe(8);
-  });
-
-  it('stays 8px inside the right edge for the last tab', () => {
-    expect(placeAbove({ ...tab, left: 312, right: 390 }, { width: 100, height: 24 }, phone).left).toBe(282);
+  // Merged (v268) from "stays 8px inside the left edge for the first tab" and "stays 8px inside
+  // the right edge for the last tab".
+  it.each([
+    { case: 'the left edge for the first tab', left: 0, right: 78, expected: 8 },
+    { case: 'the right edge for the last tab', left: 312, right: 390, expected: 282 },
+  ])('stays 8px inside $case', ({ left, right, expected }) => {
+    expect(placeAbove({ ...tab, left, right }, { width: 100, height: 24 }, phone).left).toBe(expected);
   });
 
   it('stays 8px inside the top edge for an anchor at the top of the screen', () => {

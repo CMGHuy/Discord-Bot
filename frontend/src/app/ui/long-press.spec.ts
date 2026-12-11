@@ -124,18 +124,15 @@ describe('LongPress (v247)', () => {
     expect(presses()).toBe(0);
   });
 
-  it('survives a move of exactly 10px', () => {
+  // Merged (v268) from "survives a move of exactly 10px" and "is cancelled by a move over 10px".
+  it.each([
+    { case: 'survives a move of exactly 10px', x: 106, y: 108, expected: 1 },
+    { case: 'is cancelled by a move over 10px', x: 100, y: 111, expected: 0 },
+  ])('a press $case', ({ x, y, expected }) => {
     down({ x: 100, y: 100 });
-    target().dispatchEvent(pointer('pointermove', { x: 106, y: 108 }));
+    target().dispatchEvent(pointer('pointermove', { x, y }));
     vi.advanceTimersByTime(LONG_PRESS_MS);
-    expect(presses()).toBe(1);
-  });
-
-  it('is cancelled by a move over 10px', () => {
-    down({ x: 100, y: 100 });
-    target().dispatchEvent(pointer('pointermove', { x: 100, y: 111 }));
-    vi.advanceTimersByTime(LONG_PRESS_MS);
-    expect(presses()).toBe(0);
+    expect(presses()).toBe(expected);
   });
 
   it('ignores the move of another pointer', () => {
