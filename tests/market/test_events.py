@@ -224,3 +224,22 @@ def test_warm_earnings_cache_background_survives_a_failing_ticker(monkeypatch):
     assert not thread.is_alive()
     assert events.peek_cached_earnings_datetime("AAPL") is None
     assert events.peek_cached_earnings_datetime("MSFT") is None
+
+
+@pytest.mark.parametrize("frame, expected", [
+    (None, ([], True)),
+    (pd.DataFrame(), ([], True)),
+])
+def test_walk_dates_reports_an_answered_empty_lookup(monkeypatch, frame, expected):
+    monkeypatch.setattr(events.yf, "Ticker", lambda symbol: _FakeTicker(frame))
+
+    assert events._walk_dates(["AAPL"]) == expected
+
+
+def test_walk_dates_reports_no_answer_when_every_candidate_raises(monkeypatch):
+    def boom(symbol):
+        raise RuntimeError("network hiccup")
+
+    monkeypatch.setattr(events.yf, "Ticker", boom)
+
+    assert events._walk_dates(["AAPL", "AAPL.US"]) == ([], False)
