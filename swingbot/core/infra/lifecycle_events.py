@@ -6,9 +6,11 @@ from uuid import NAMESPACE_URL, uuid5
 
 from swingbot.core.market.shock import LABELS, SHOCK
 
-#: v210/v239/v259: the v197 queue's event kinds; market_shock, bear_regime and
-#: intraday_trend are status notices, not lifecycle events.
-KINDS = ("trade_closed", "plan_transition", "market_shock", "bear_regime", "intraday_trend")
+#: v210/v239/v259/v263: the v197 queue's event kinds; market_shock, bear_regime and
+#: intraday_trend are status notices, not lifecycle events, and alert is the
+#: durable alert outbox with its own payload shape.
+KINDS = ("trade_closed", "plan_transition", "market_shock", "bear_regime", "intraday_trend",
+         "alert")
 REGIME_NOTICE_KINDS = ("transition", "pullback")
 #: Restated from core/market/intraday_trend (confirmed states only) and
 #: core/scanning/intraday_gate so this module imports neither.
@@ -149,10 +151,48 @@ def _validate_intraday_payload(payload):
     _iso_day(payload.get("session_date"))
 
 
-#: Status notices carry their own payload shape (no ticker, no lifecycle fields).
+def _non_empty_str(value) -> bool:
+    return isinstance(value, str) and bool(value)
+
+
+def _finite_or_none(value) -> bool:
+    if value is None:
+        return True
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(value))
+
+
+def _dict_or_none(value) -> bool:
+    return value is None or isinstance(value, dict)
+
+
+def _str_or_none(value) -> bool:
+    return value is None or isinstance(value, str)
+
+
+_ALERT_FIELDS = (("plan_id", _non_empty_str), ("ticker", _non_empty_str),
+                 ("analysed_at", _finite_or_none), ("embed", _dict_or_none),
+                 ("simple_embed", _dict_or_none), ("chart_path", _str_or_none))
+
+
+def _validate_alert_payload(payload):
+    """v263: an outbox alert (a stub carries the three render fields as None)."""
+    _aware(payload.get("occurred_at"))
+    if any(key not in payload or not valid(payload[key]) for key, valid in _ALERT_FIELDS):
+        raise ValueError("invalid_alert_payload")
+
+
+#: Kinds with their own payload shape (none of the lifecycle fields): the status
+#: notices carry no ticker, the v263 alert does.
 _STATUS_VALIDATORS = {"market_shock": _validate_shock_payload,
                       "bear_regime": _validate_regime_payload,
-                      "intraday_trend": _validate_intraday_payload}
+                      "intraday_trend": _validate_intraday_payload,
+                      "alert": _validate_alert_payload}
+
+
+def validate_payload(kind: str, payload: dict) -> None:
+    """Public check of one payload against its kind (v263: NotifyQueueRepository.fill_payload)."""
+    _validate_payload(kind, payload)
 
 
 def validate_event(event: dict) -> None:

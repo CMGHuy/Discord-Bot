@@ -42,17 +42,34 @@ def build_dump(trades: list[dict], telemetry_rows: list[dict]) -> dict:
     return {"trades": [trade_record(t) for t in closed_only(trades)], "scans": scans}
 
 
-def _telemetry_rows() -> list[dict]:
-    from swingbot.core.scanning.telemetry import TELEMETRY_PATH
+def _live_rows(path: str) -> list[dict]:
+    """The live file only, malformed lines skipped: a box without v264."""
     rows = []
     try:
-        with open(TELEMETRY_PATH, encoding="utf-8") as handle:
+        with open(path, encoding="utf-8") as handle:
             for line in handle:
-                if line.strip():
-                    rows.append(json.loads(line))
+                try:
+                    row = json.loads(line) if line.strip() else None
+                except ValueError:
+                    continue
+                if isinstance(row, dict):
+                    rows.append(row)
     except OSError:
         pass
     return rows
+
+
+def _telemetry_rows() -> list[dict]:
+    """Every telemetry row: the monthly archives (v264), a rotation leftover and
+    the live file. A box that predates v264 has no archive module and gets the
+    live file alone."""
+    import os
+    from swingbot.core.scanning.telemetry import TELEMETRY_PATH
+    try:
+        from swingbot.core.infra.telemetry_archive import telemetry_rows
+    except ImportError:
+        return _live_rows(TELEMETRY_PATH)
+    return telemetry_rows(data_dir=os.path.dirname(TELEMETRY_PATH))
 
 
 def main() -> None:

@@ -165,6 +165,17 @@ class MarketSharedRepository:
                 .order_by(*cols[:5]))
         return [dict(row._mapping) for row in conn.execute(stmt).all()]
 
+    def count_older(self, before: datetime, *, conn: sa.Connection) -> int:
+        """How many counter rows have ``hour < before`` (housekeeping's dry-run figure)."""
+        c = market_fetch_counts.c
+        stmt = sa.select(sa.func.count()).select_from(market_fetch_counts).where(c.hour < before)
+        return int(conn.execute(stmt).scalar_one())
+
+    def prune_counts(self, before: datetime, *, conn: sa.Connection) -> int:
+        """Delete counter rows with ``hour < before``; returns how many went (v264 retention)."""
+        stmt = sa.delete(market_fetch_counts).where(market_fetch_counts.c.hour < before)
+        return int(conn.execute(stmt).rowcount)
+
 
 _repo: MarketSharedRepository | None = None
 

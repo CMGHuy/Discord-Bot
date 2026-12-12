@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import sys
 
 import numpy as np
@@ -46,6 +47,28 @@ def scan_rows(lines, start: str, end: str) -> list:
         if start <= str(row.get("at", ""))[:10] <= end:
             rows.append(row)
     return rows
+
+
+def _archive_reader():
+    """telemetry_rows when the swingbot package is importable, else None. Lazy:
+    __main__ only puts /app on sys.path right before main() runs."""
+    try:
+        from swingbot.core.infra.telemetry_archive import telemetry_rows
+    except ImportError:
+        return None
+    return telemetry_rows
+
+
+def read_rows(path: str, start: str, end: str) -> list:
+    """Scan rows in [start, end]. The live telemetry file is widened to its
+    monthly archives (v264) when the swingbot package is importable."""
+    reader = _archive_reader()
+    if reader is not None and os.path.basename(path) == "scan_telemetry.jsonl":
+        since = dt.datetime.fromisoformat(start).replace(tzinfo=dt.timezone.utc)
+        rows = reader(since, data_dir=os.path.dirname(path) or ".")
+        return scan_rows((json.dumps(row) for row in rows), start, end)
+    with open(path, encoding="utf-8") as f:
+        return scan_rows(f, start, end)
 
 
 def clause_a(rows: list) -> dict:
@@ -127,8 +150,7 @@ def main(argv=None) -> int:
     if path is None:
         from swingbot.core.scanning.telemetry import TELEMETRY_PATH
         path = TELEMETRY_PATH
-    with open(path, encoding="utf-8") as f:
-        rows = scan_rows(f, args.start, args.end)
+    rows = read_rows(path, args.start, args.end)
     print(f"v106 soak {args.start}..{args.end}  (thresholds: a p95<{A_P95_MAX}s n>={A_MIN_TIMINGS}, "
           f"b<{B_MAX:.0%}, c<={C_BASELINE})")
     print("\n".join(report(rows, args.end, dt.datetime.now(dt.timezone.utc))))

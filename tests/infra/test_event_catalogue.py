@@ -9,8 +9,11 @@ SPEC = {
     "quotes.summary": {"by_source", "age_s_p50", "age_s_p95", "age_s_max", "missing"},
     "ratelimit.hit": {"service", "endpoint", "retry_after_s"},
     "budget.failed_open": {"operation", "reason"},
-    "alert.posted": {"ticker", "horizon", "direction", "signal_to_post_s"},
-    "exit.detected": {"ticker", "kind", "touch_to_detect_s"},
+    "alert.posted": {"ticker", "horizon", "direction", "signal_to_post_s", "scan_start_to_post_s"},
+    "exit.detected": {"ticker", "kind", "touch_to_detect_s", "source"},
+    "alert.suppressed": {"ticker", "by_ticker", "score", "by_score"},     # v263
+    "stream.down": {"reason", "symbols"},                                 # v263
+    "stream.up": {"down_s", "symbols"},                                   # v263
     "refresher.job": {"job", "duration_s", "outcome", "items"},
     "backup.job": {"job", "duration_s", "outcome"},
     "error": {"logger", "exc_type", "message"},
@@ -29,6 +32,7 @@ def test_enum_values_match_the_spec():
     assert cat.CALL_OUTCOMES == ("ok", "empty", "error", "timeout", "ratelimited")
     assert cat.RATELIMIT_SERVICES == ("alpaca", "yfinance", "discord")
     assert cat.EXIT_KINDS == ("stop", "target", "time")
+    assert cat.EXIT_SOURCES == ("poll", "stream")
 
 def test_a_complete_event_has_no_problem_even_with_extras_and_nulls():
     fields = {"provider": "alpaca", "kind": "bars", "symbols": 3, "latency_ms": 12.5,

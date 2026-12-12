@@ -165,3 +165,13 @@ def test_add_rejects_an_unknown_outcome_and_a_naive_time():
     with pytest.raises(ValueError, match="timezone"):
         repo.add("AAPL", T0.replace(tzinfo=None), "posted", direction="bullish",
                  horizon_key="2w", plan_id=None)
+
+
+def test_posted_for_plan_ignores_the_window_and_other_rows(db_conn):
+    repo = AlertPostsRepository()
+    for plan_id, outcome in (("p-1", "posted"), ("p-2", "suppressed")):
+        repo.add("AAPL", T0 - dt.timedelta(days=6), outcome, direction="bullish",
+                 horizon_key="2w", plan_id=plan_id, conn=db_conn)
+    assert repo.posted_for_plan("AAPL", "p-1", conn=db_conn) is True
+    assert repo.posted_for_plan("AAPL", "p-2", conn=db_conn) is False
+    assert repo.posted_for_plan("MSFT", "p-1", conn=db_conn) is False

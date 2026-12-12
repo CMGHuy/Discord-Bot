@@ -1,0 +1,24 @@
+# v264: host log rotation for the swing-bot checkout (spec "Host files,
+# installed and documented"). Installed as /etc/logrotate.d/swing-bot by
+# deploy/hetzner-setup.sh, or by hand (docs/deploy/DEPLOY_HETZNER.md,
+# "Host files (v264)"). Undo: rm /etc/logrotate.d/swing-bot.
+#
+# copytruncate: the cron redirections and heartbeat_watch.sh keep appending to
+# these paths and there is no daemon to signal. su root root: logrotate skips a
+# log whose directory is group-writable by a non-root group unless su is set,
+# and logs/ is written by the containers and by the deploy user.
+/opt/swing-bot/logs/restic.log
+/opt/swing-bot/logs/pitr_backup.log
+/opt/swing-bot/logs/pitr_verify.log
+/opt/swing-bot/logs/backup.log
+/opt/swing-bot/logs/*_cron.log
+/opt/swing-bot/logs/heartbeat_watch.log
+{
+    su root root
+    weekly
+    rotate 8
+    compress
+    copytruncate
+    missingok
+    notifempty
+}

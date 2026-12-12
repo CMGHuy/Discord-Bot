@@ -600,6 +600,9 @@ class PlanManager:
         # of a market plan waiting for its next open. In memory on purpose: after
         # a restart two fresh confirming polls are needed before it cancels.
         self._premarket_hits: dict[str, int] = {}
+        # v263: True while a stream-woken poll runs. Such a poll never counts a
+        # premarket stop hit, so confirming polls stay the 60 s tick's, >= 60 s apart.
+        self._woken_poll = False
         # v189 D3.3: exits that failed twice, drained by take_exit_failures()
         # and posted to the ops channel by commands/scanning/loops.py.
         self._exit_failures: list[dict] = []
@@ -665,7 +668,8 @@ class PlanManager:
             plan.pending_notice = None
             self.store.update(plan)
             return None
-        return PlanEvent(plan.plan_id, notice["transition"], dict(notice["detail"]))
+        # Marked on the copy only: a replayed close is not a new exit (loops._emit_plan_exits).
+        return PlanEvent(plan.plan_id, notice["transition"], dict(notice["detail"], _resend=True))
 
     def _feed_bookkeeping(self, plan: TradePlanV2, new_events: list[PlanEvent],
                           regular: bool, now=None) -> list[PlanEvent]:
@@ -724,7 +728,9 @@ class PlanManager:
         self.last_poll_demand = PollDemand(
             tickers, frozenset(t for t in tickers if (got.get(t) or 0) > 0))
 
-    def poll(self, now=None) -> list[PlanEvent]:
+    def poll(self, now=None, *, woken: bool = False) -> list[PlanEvent]:
+        """`woken` (v263): a stream-woken pass, not the 60 s tick."""
+        self._woken_poll = woken
         self.last_poll_demand = None  # v184: unknown until this poll demands quotes
         self.last_poll_check_errors = []
         # One gate, and only one (2026-09-14, on direct request): the
@@ -1303,7 +1309,11 @@ class PlanManager:
 
     def _market_extended(self, plan: TradePlanV2, price: float, now=None) -> list[PlanEvent]:
         """A live extended-hours print before the deciding open: PREMARKET_STOP_CONFIRM_POLLS
-        consecutive prints at or through the stop cancel; a print back inside resets."""
+        consecutive prints at or through the stop cancel; a print back inside resets.
+        A stream-woken poll (v263) neither counts nor resets: only the 60 s tick
+        confirms, so two confirming polls stay >= 60 s apart."""
+        if self._woken_poll:
+            return []
         if not at_or_beyond_stop(plan, price):
             self._premarket_hits.pop(plan.plan_id, None)
             return []
@@ -2049,31 +2059,126 @@ def _monitor_quote_worker(tickers: list) -> tuple:
 
 def monitor_quotes(tickers: list) -> dict:
     """v171 D8: the one quote fetch trade_monitor and the plan manager share.
-    Process-bounded like every live-price path (_run_bounded's docstring)."""
+    v263: on v262's md_loop when fetch_async.async_on(); process-bounded
+    otherwise, exactly as before (_monitor_quotes_bounded)."""
     if not tickers:
         return {}
     if config.MARKETDATA_LAYER == "off":
         return {t: QuoteDetail(symbol=t, price=p, trade_at=None, bid=None, ask=None,
                                quote_at=None, source="legacy")
                 for t, p in _legacy_price_batch(tickers).items()}
+    from swingbot.core.scanning import fetch_async
+    if fetch_async.async_on():
+        return _monitor_quotes_async(list(tickers))
+    return _monitor_quotes_bounded(list(tickers))
+
+
+def _flush_monitor_counters() -> None:
+    """D9: persist the STOP_MONITOR rows now; no scan flushes them off-session."""
+    from swingbot.core.marketdata.shared import counters
+    try:
+        counters.flush()
+    except Exception as exc:  # counting never breaks the monitor tick
+        swallowed(log, "scan.plan_manager.counter_flush", exc, "D9 counter flush failed",
+                  level=logging.DEBUG, exc_info=True)
+
+
+def _monitor_quotes_bounded(tickers: list, on_fail=None) -> dict:
+    """Process-bounded like every live-price path (_run_bounded's docstring);
+    also the spot-metal leg of the async path. A failure calls `on_fail()`,
+    by default mark_monitor_batch_failed (the sync path's global flag)."""
     from swingbot.core.marketdata.shared import counters
     from swingbot.core.scanning import fetch
     out = fetch._run_bounded(_monitor_quote_worker, (list(tickers),),
                              float(getattr(config, "LIVE_PRICE_TIMEOUT_SECONDS", 60)),
                              label=f"stop monitor: shared quote batch of {len(tickers)} ticker(s)")
     if out is None:  # v184: failed or timed out, not merely empty
-        mark_monitor_batch_failed()
+        (on_fail or mark_monitor_batch_failed)()
         return {}
     if not out:
         return {}
     docs, rows = out
     counters.merge(rows)
-    try:  # D9: persist the STOP_MONITOR rows now; no scan flushes them off-session
-        counters.flush()
-    except Exception as exc:  # counting never breaks the monitor tick
-        swallowed(log, "scan.plan_manager.counter_flush", exc, "D9 counter flush failed",
-                  level=logging.DEBUG, exc_info=True)
+    _flush_monitor_counters()
     return {t: QuoteDetail.from_doc(d) for t, d in docs.items()}
+
+
+#: The async path's legs (spot worker, md_loop batch) run here so one overall
+#: deadline bounds the tick. At the deadline a still-queued leg is cancelled
+#: and never runs; a running leg cannot be cancelled and finishes on its own
+#: limits (at most 4 at once), reporting only to its own tick's flag.
+_MONITOR_POOL = None
+_MONITOR_POOL_LOCK = threading.Lock()
+
+
+def _monitor_pool():
+    global _MONITOR_POOL
+    with _MONITOR_POOL_LOCK:
+        if _MONITOR_POOL is None:
+            from concurrent.futures import ThreadPoolExecutor
+            _MONITOR_POOL = ThreadPoolExecutor(max_workers=4,
+                                               thread_name_prefix="monitor-quotes")
+        return _MONITOR_POOL
+
+
+def _monitor_deadline() -> float:
+    return float(getattr(config, "LIVE_PRICE_TIMEOUT_SECONDS", 60))
+
+
+def _md_loop_deadline() -> float:
+    """Half the overall deadline: a wedged md_loop still leaves the yfinance
+    fallback time inside it, so its tickers stay priced that tick."""
+    return _monitor_deadline() / 2
+
+
+def _monitor_quotes_md_loop(plain: list, on_fail) -> dict:
+    """The non-spot leg: one in-process batch, Alpaca on md_loop at
+    STOP_MONITOR, yfinance in a spawned process. `on_fail()` on an md_loop
+    deadline or failure, a failed yfinance worker, or a raise."""
+    import functools
+    from swingbot.core.marketdata import data
+    from swingbot.core.scanning import fetch_async
+    try:
+        quotes = data.get_quote_batch(
+            plain, asker=Asker.STOP_MONITOR, fresh_only=True,
+            ask=functools.partial(fetch_async.ask_quotes, asker=Asker.STOP_MONITOR,
+                                  on_fail=on_fail, deadline_s=_md_loop_deadline()),
+            yf_fetch=functools.partial(fetch_async.bounded_yf_quotes, on_fail=on_fail))
+    except Exception as exc:  # v184: the liveness stamp must see the failure
+        swallowed(log, "scan.plan_manager.monitor_quotes_async", exc,
+                  "stop monitor: async quote batch failed: %s", exc,
+                  level=logging.WARNING, exc_info=True)
+        on_fail()
+        return {}
+    _flush_monitor_counters()
+    return {t: q for t, q in quotes.items() if _usable_price(q.price)}
+
+
+def _monitor_quotes_async(tickers: list) -> dict:
+    """v263: MARKETDATA_ASYNC=on. Alpaca on v262's md_loop at STOP_MONITOR,
+    yfinance and spot metals in a spawned process, so a stream-woken pass
+    pays no interpreter start (spec Part B). Both legs run at once under one
+    LIVE_PRICE_TIMEOUT_SECONDS deadline, the bounded path's cap."""
+    from concurrent.futures import wait
+    from swingbot.core.marketdata import spot_metals
+    spot, plain = spot_metals.split_spot(tickers)
+    failed = threading.Event()
+    pool = _monitor_pool()
+    legs = ([pool.submit(_monitor_quotes_bounded, list(spot), failed.set)] if spot else []) + \
+           ([pool.submit(_monitor_quotes_md_loop, list(plain), failed.set)] if plain else [])
+    done, late = wait(legs, timeout=_monitor_deadline())
+    for leg in late:
+        leg.cancel()  # a queued leg never starts; a running one finishes alone
+    if late:
+        log.warning("stop monitor: %d quote leg(s) missed the %ss deadline", len(late),
+                    _monitor_deadline())
+    if late or failed.is_set():
+        mark_monitor_batch_failed()
+    out: dict = {}
+    for leg in legs:
+        if leg in done:
+            out.update(leg.result())
+    return out
 
 
 def _price_batch_fn(tickers):
@@ -2128,7 +2233,7 @@ def _manager() -> PlanManager:
     return _MANAGER
 
 
-def run_manager_tick() -> list[PlanEvent]:
+def run_manager_tick(woken: bool = False) -> list[PlanEvent]:
     """One synchronous manager tick -- the trade_monitor loop calls this via
     asyncio.to_thread. Flag off = pure no-op (no store instantiation, no
     file creation)."""
@@ -2136,7 +2241,8 @@ def run_manager_tick() -> list[PlanEvent]:
     if not config.INTRADAY_MANAGER_V2:
         return []
     # Production reads the wall clock; poll's optional clock is test injection.
-    return _manager().poll()
+    # v263: a stream-woken pass says so; the 60 s tick's call is unchanged.
+    return _manager().poll(woken=True) if woken else _manager().poll()
 
 
 def drain_exit_failures() -> list[dict]:

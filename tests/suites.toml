@@ -27,11 +27,22 @@ description = "the market layer: indicators, entry signals, ATR band, the v239 b
 paths = ["tests/market/", "tests/regime/"]
 
 # tests/scanning/ is split by feature: the v259 intraday-trend gate (test_intraday*), the SHORT lane
-# and market shock (test_sh*; v262's test_shadow_wiring until V262-26), and the rest of the scan engine.
+# and market shock (test_sh*; v262's test_shadow_wiring until V262-26), the v263 early alert path
+# (test_early*, test_alert_outbox, test_build_alert*), and the rest of the scan engine.
 [suites.scanning]
-description = "the scan engine and everything it posts (tests/scanning/ except test_intraday* and test_sh*)"
-paths = ["tests/scanning/test_[!is]*.py", "tests/scanning/test_s[!h]*.py"]
+description = "the scan engine and what it posts (tests/scanning/ except the three splits below)"
+paths = [
+    "tests/scanning/test_[!abeis]*.py", "tests/scanning/test_s[!h]*.py", "tests/scanning/test_a[!l]*.py",
+    "tests/scanning/test_alert_[!o]*.py", "tests/scanning/test_e[!a]*.py",
+]
 # NOTE: a future tests/scanning/test_i<not ntraday>*.py file would be unowned and fail test_suites.
+
+[suites.scanning-early-post]
+description = "the v263 early alert path: per-alert build body, alert outbox, early poster and its scan wiring"
+paths = [
+    "tests/scanning/test_early*.py", "tests/scanning/test_alert_outbox.py",
+    "tests/scanning/test_build_alert*.py",
+]
 
 [suites.scanning-short-shock]
 description = "the SHORT lane and the market-shock pass (tests/scanning/test_sh*)"

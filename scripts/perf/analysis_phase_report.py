@@ -2,7 +2,7 @@
 
 Usage:
     python scripts/perf/analysis_phase_report.py [--since ISO | --since-deploy] [--path FILE]
-On production, read-only, piped to the bot container (no swingbot import):
+On production, read-only, piped to the bot container (the swingbot import is optional: in the container it adds the monthly archives under data/telemetry/, elsewhere only --path is read):
     bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot python - --since-deploy" < scripts/perf/analysis_phase_report.py
 
 Prints one JSON object: scans, p50 and p90 of phases_s.analysis / tickers
@@ -18,6 +18,11 @@ import os
 import statistics
 import sys
 from datetime import datetime, timezone
+
+try:  # the monthly-archive reader (v264); importable from the repo root and in the bot container
+    from swingbot.core.infra.telemetry_archive import LIVE_NAME, telemetry_rows
+except ImportError:  # anywhere else: the --path file only
+    LIVE_NAME, telemetry_rows = "scan_telemetry.jsonl", None
 
 DEFAULT_PATH = os.path.join("data", "scan_telemetry.jsonl")
 TARGET_S = 0.7
@@ -83,17 +88,29 @@ def last_deploy_at(rows: list[dict], component: str = "bot") -> str | None:
     return max(stamps, key=_when) if stamps else None
 
 
-def _read(path: str) -> tuple[list[dict], int]:
+def _read_file(path: str) -> tuple[list[dict], int]:
     rows, bad = [], 0
-    with open(path, encoding="utf-8") as handle:
-        for line in handle:
-            if not line.strip():
-                continue
-            try:
-                rows.append(json.loads(line))
-            except json.JSONDecodeError:
-                bad += 1
+    try:
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                if not line.strip():
+                    continue
+                try:
+                    rows.append(json.loads(line))
+                except json.JSONDecodeError:
+                    bad += 1
+    except FileNotFoundError:
+        pass
     return rows, bad
+
+
+def _read(path: str) -> tuple[list[dict], int]:
+    """Rows of `path` and its malformed-line count. The live telemetry file is
+    widened to its monthly archives and any rotation leftover (v264)."""
+    rows, bad = _read_file(path)
+    if telemetry_rows is None or os.path.basename(path) != LIVE_NAME:
+        return rows, bad
+    return telemetry_rows(data_dir=os.path.dirname(path) or "."), bad
 
 
 def main(argv=None) -> int:
@@ -102,10 +119,10 @@ def main(argv=None) -> int:
     parser.add_argument("--since", default=None, help="ISO timestamp or date (UTC)")
     parser.add_argument("--since-deploy", action="store_true", help="from the last bot deploy marker")
     args = parser.parse_args(argv)
-    if not os.path.exists(args.path):
+    rows, bad = _read(args.path)
+    if not rows and not os.path.exists(args.path):
         print(f"no telemetry file at {args.path}", file=sys.stderr)
         return 1
-    rows, bad = _read(args.path)
     since = last_deploy_at(rows) if args.since_deploy else args.since
     summary = summarise(rows, since)
     print(json.dumps({**summary, "since": since, "bad_lines": bad,

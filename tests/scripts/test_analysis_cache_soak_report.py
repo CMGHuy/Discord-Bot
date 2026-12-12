@@ -122,3 +122,14 @@ def test_main_partial_start_day_checks_diffs_without_counting_day(tmp_path, caps
     assert out["counted"] == ["2026-11-27"]
     assert out["days"][0]["diffs"] == diffs
     assert out["verdict"] == expected
+
+
+def test_main_counts_days_from_an_archived_month(tmp_path, capsys):
+    from swingbot.core.infra import telemetry_archive as ta
+    ta._write_gzip_atomic(ta.archive_path(str(tmp_path), "2026-11"),
+                          [_row(f"{d}T15:00:00+00:00") for d in WEEK[:4]])
+    path = tmp_path / "scan_telemetry.jsonl"
+    _write(path, [_row(f"{WEEK[4]}T15:00:00+00:00")])
+    assert soak.main(["--path", str(path), "--now", "2026-11-30T22:00:00+00:00"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["counted"] == WEEK and out["verdict"] == "PASS"

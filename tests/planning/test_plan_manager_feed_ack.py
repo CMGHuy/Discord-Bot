@@ -51,6 +51,23 @@ def test_sweep_resends_without_price_fetch(store, monkeypatch):
     assert [event.transition for event in pm.run_notice_sweep()] == ["closed"]
 
 
+def test_a_resent_notice_is_marked_and_the_stored_one_is_not(store):
+    store.add(_plan(status="CLOSED", pending_notice=_notice("closed")))
+    before = dict(store.get("p1").pending_notice["detail"])
+    (event,) = pm.run_notice_sweep()
+    assert event.detail == dict(before, _resend=True)
+    assert store.get("p1").pending_notice["detail"] == before
+
+
+def test_a_follow_claim_stores_a_resent_detail_without_the_flag(store):
+    """v263 branch review 11: the flag is manager bookkeeping (a "_" key)."""
+    from swingbot.commands.scanning import follow_notify
+    store.add(_plan(status="CLOSED", pending_notice=_notice("closed")))
+    before = dict(store.get("p1").pending_notice["detail"])
+    (event,) = pm.run_notice_sweep()
+    assert follow_notify._stored_detail(event.detail) == before
+
+
 def test_sweep_is_noop_when_manager_is_disabled(store, monkeypatch):
     monkeypatch.setattr(config, "INTRADAY_MANAGER_V2", False)
     store.add(_plan(status="CLOSED", pending_notice=_notice("closed")))

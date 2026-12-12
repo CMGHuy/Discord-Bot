@@ -22,7 +22,7 @@ def _record_ids(monkeypatch):
     seen = []
 
     def fake_sync_run(horizon_filter, require_confirmation, progress, min_confluence,
-                      step_shock=False):
+                      step_shock=False, early_post_wake=None):
         seen.append(scan_id_var.get())
         return [], [], []
 

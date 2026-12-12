@@ -72,23 +72,35 @@ def _client(asker: Asker):
     return client
 
 
-def ask_quotes(kind: str, wanted: list[str], *, asker: Asker = Asker.SCAN) -> tuple[dict, frozenset]:
+#: ask_quotes' coroutine answer when no Alpaca provider is active -- a
+#: configuration, not a failure, so `on_fail` never fires for it.
+_NO_PROVIDER = object()
+
+
+def ask_quotes(kind: str, wanted: list[str], *, asker: Asker = Asker.SCAN,
+               on_fail=None, deadline_s=None) -> tuple[dict, frozenset]:
     """router.latest_quotes' `ask` hook: AsyncAlpaca.latest_<kind>_answers on
     md_loop. A deadline, a failure or no active provider answers
     ({}, frozenset()) -- every symbol unpriced, none an old print -- so the
-    router's yfinance fallback takes them, as after a sync AlpacaMiss."""
+    router's yfinance fallback takes them, as after a sync AlpacaMiss.
+    v263: `on_fail()` runs on a deadline or failure only (the stop monitor's
+    v184 flag); `deadline_s` overrides the md_loop deadline (the monitor
+    leaves its yfinance fallback time). None, the scan's default for both,
+    changes nothing."""
     symbols = list(wanted)
     age = int(config.ALPACA_MAX_TRADE_AGE_SECONDS)
 
     async def call():
         client = _client(asker)
         if client is None:
-            return None
+            return _NO_PROVIDER
         return await getattr(client, f"latest_{kind}_answers")(symbols, age)
 
-    got = md_loop.run(call, _deadline("LIVE_PRICE_TIMEOUT_SECONDS", 60),
-                      f"async {kind} answers x{len(symbols)}")
-    if got is None:
+    limit = _deadline("LIVE_PRICE_TIMEOUT_SECONDS", 60) if deadline_s is None else float(deadline_s)
+    got = md_loop.run(call, limit, f"async {kind} answers x{len(symbols)}")
+    if got is None and on_fail is not None:
+        on_fail()
+    if got is None or got is _NO_PROVIDER:
         return {}, frozenset()
     answers, old = got
     return dict(answers or {}), frozenset(old or ())
@@ -146,11 +158,16 @@ def _bounded(worker, args: tuple, timeout_key: str, default: int, label: str):
     return result
 
 
-def bounded_yf_quotes(tickers: list[str]) -> dict:
-    """The router's quote `yf_fetch` on the async path: a spawned process."""
+def bounded_yf_quotes(tickers: list[str], *, on_fail=None) -> dict:
+    """The router's quote `yf_fetch` on the async path: a spawned process.
+    v263: `on_fail()` runs when the worker fails or times out (not on an
+    empty answer); None, the scan's default, changes nothing."""
     tickers = list(tickers)
-    return _bounded(_yf_quote_worker, (tickers,), "LIVE_PRICE_TIMEOUT_SECONDS", 60,
-                    f"yfinance quotes for {len(tickers)} ticker(s)") or {}
+    got = _bounded(_yf_quote_worker, (tickers,), "LIVE_PRICE_TIMEOUT_SECONDS", 60,
+                   f"yfinance quotes for {len(tickers)} ticker(s)")
+    if got is None and on_fail is not None:
+        on_fail()
+    return got or {}
 
 
 def bounded_yf_daily(tickers: list[str], period: str) -> dict:

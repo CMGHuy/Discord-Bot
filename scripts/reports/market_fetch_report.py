@@ -250,18 +250,13 @@ def _load_counts(start: datetime, end: datetime) -> list[dict]:
         return market_shared_repo().count_rows(start, end, conn=conn)
 
 
-def _load_telemetry() -> list[dict]:
+def _load_telemetry(since: date) -> list[dict]:
+    """Telemetry rows from `since`'s month on: the monthly archives (v264), a
+    rotation leftover and the live file; malformed lines are skipped."""
+    from swingbot.core.infra.telemetry_archive import telemetry_rows
     from swingbot.core.scanning import telemetry
-    rows: list[dict] = []
-    if not os.path.exists(telemetry.TELEMETRY_PATH):
-        return rows
-    with open(telemetry.TELEMETRY_PATH, encoding="utf-8") as fh:
-        for line in fh:
-            try:
-                rows.append(json.loads(line))
-            except ValueError:
-                continue
-    return rows
+    start = datetime(since.year, since.month, since.day, tzinfo=_UTC)
+    return telemetry_rows(start, data_dir=os.path.dirname(telemetry.TELEMETRY_PATH))
 
 
 def _load_plans() -> list[dict]:
@@ -326,8 +321,9 @@ def main(argv=None) -> int:
     baseline = None
     if args.baseline_since and args.baseline_until:
         baseline = (args.baseline_since, args.baseline_until)
+    earliest = min(args.since, baseline[0]) if baseline else args.since
     report = build_report(since=args.since, until=args.until, baseline=baseline,
-                          count_rows=_load_counts, telemetry_rows=_load_telemetry(),
+                          count_rows=_load_counts, telemetry_rows=_load_telemetry(earliest),
                           plans=_load_plans(), samples=_load_samples(args.tape_samples))
     _print_report(report)
     if args.json:

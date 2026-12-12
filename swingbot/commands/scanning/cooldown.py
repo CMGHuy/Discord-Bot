@@ -17,6 +17,7 @@ import logging
 
 from swingbot import config
 from swingbot.core.db.repositories.alert_posts import alert_posts_repo
+from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.market.session import BERLIN_TZ, now_berlin
 
 log = logging.getLogger(__name__)
@@ -45,6 +46,18 @@ def suppressed(plan, now: dt.datetime | None = None) -> bool:
     except Exception:
         log.warning("cooldown: window read failed for %s -- posting the alert anyway.",
                     getattr(plan, "ticker", "?"), exc_info=True)
+        return False
+
+
+def already_posted(plan) -> bool:
+    """True when this very plan has a 'posted' row. Independent of the cooldown
+    window, so it holds at ALERT_SYMBOL_COOLDOWN_HOURS=0. Fails open."""
+    try:
+        return alert_posts_repo().posted_for_plan(plan.ticker, plan.plan_id)
+    except Exception as exc:
+        swallowed(log, "ops.cooldown_posted_read", exc,
+                  "cooldown: posted-plan read failed for %s -- posting the alert anyway.",
+                  getattr(plan, "ticker", "?"), exc_info=True)
         return False
 
 

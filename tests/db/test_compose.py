@@ -93,3 +93,57 @@ def test_deploy_verifies_the_refresher_runs_the_pulled_image():
     assert 'SERVICES="bot admin refresher"' in src
     assert "for svc in $SERVICES; do" in src
     assert "for svc in bot admin; do" not in src
+
+
+_UNITS = {"b": 1, "k": 1024, "m": 1024 ** 2, "g": 1024 ** 3}
+
+# v264 (spec "Soft memory limits"): ceilings, not reservations. db is 768m, not
+# 512m: pgbackrest archive-push and the backups run inside its cgroup, and an
+# OOM kill there halts every store write. V264-18 may raise it after measuring.
+MEMORY = {
+    "bot": ("1400m", "700m"),
+    "admin": ("1100m", "750m"),
+    "db": ("768m", "200m"),
+    "refresher": ("1g", "400m"),
+}
+
+
+def _size_bytes(text: str) -> int:
+    """Compose's byte notation ('1g', '1400m', '512k', '1024') as bytes."""
+    value = str(text).strip().lower()
+    if value[-1:] in _UNITS:
+        return int(float(value[:-1]) * _UNITS[value[-1]])
+    return int(value)
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("1g", 1024 ** 3), ("1400m", 1400 * 1024 ** 2), ("512k", 512 * 1024),
+    ("1024", 1024), ("700M", 700 * 1024 ** 2),
+])
+def test_size_bytes_reads_compose_notation(text, expected):
+    assert _size_bytes(text) == expected
+
+
+@pytest.mark.parametrize("service", sorted(MEMORY))
+def test_every_long_running_service_has_its_memory_pair(compose, service):
+    limit, reservation = MEMORY[service]
+    spec = compose["services"][service]
+    assert (str(spec["mem_limit"]), str(spec["mem_reservation"])) == (limit, reservation)
+
+
+def test_every_memory_limit_covers_its_reservation(compose):
+    # Per service only: the limits sum past physical RAM by design.
+    pairs = {
+        name: (service["mem_limit"], service["mem_reservation"])
+        for name, service in compose["services"].items()
+        if "mem_limit" in service or "mem_reservation" in service
+    }
+    assert set(pairs) == set(MEMORY), pairs
+    for name, (limit, reservation) in pairs.items():
+        assert _size_bytes(limit) >= _size_bytes(reservation), name
+
+
+@pytest.mark.parametrize("service", ["db-test", "cloudflared"])
+def test_helper_services_carry_no_memory_keys(compose, service):
+    spec = compose["services"][service]
+    assert "mem_limit" not in spec and "mem_reservation" not in spec

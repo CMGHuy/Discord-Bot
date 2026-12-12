@@ -193,10 +193,14 @@ def _usable(entry, window, fresh_only: bool) -> bool:
     return entry.outcome == "fetched" or window is None or entry.age_s() <= window
 
 
-def get_quote_batch(tickers, *, asker, max_age_s=None, fresh_only=False) -> dict:
+def get_quote_batch(tickers, *, asker, max_age_s=None, fresh_only=False,
+                    ask=None, yf_fetch=None) -> dict:
     """v171: timestamped quotes through the shared layer at `asker`'s window
-    and tier. Spot metals keep spot_metals' own path and are never cached."""
-    marked = _marked_quotes(tickers, asker=asker, max_age_s=max_age_s)
+    and tier. Spot metals keep spot_metals' own path and are never cached.
+    v263: ask / yf_fetch (V262-8 hooks, layer path only) swap the Alpaca and
+    yfinance calls; a call without them is unchanged."""
+    marked = _marked_quotes(tickers, asker=asker, max_age_s=max_age_s,
+                            **_hook_kwargs(ask, yf_fetch))
     return {t: q for t, (q, fresh) in marked.items() if fresh or not fresh_only}
 
 

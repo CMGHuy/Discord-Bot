@@ -48,6 +48,36 @@ def test_build_dump_drops_open_trades_and_is_json_serialisable():
     json.dumps(out)
 
 
+def test_telemetry_rows_span_the_archives_and_skip_a_torn_line(tmp_path, monkeypatch):
+    from swingbot.core.infra import telemetry_archive as ta
+    from swingbot.core.scanning import telemetry
+    monkeypatch.setattr(telemetry, "TELEMETRY_PATH", str(tmp_path / ta.LIVE_NAME))
+    ta._write_gzip_atomic(ta.archive_path(str(tmp_path), "2026-10"),
+                          [{"at": "2026-10-15T14:00:00+00:00", "duration_s": 60.0}])
+    (tmp_path / ta.LIVE_NAME).write_text(
+        json.dumps({"at": "2026-11-02T14:00:00+00:00", "duration_s": 61.0}) + "\n{torn\n",
+        encoding="utf-8")
+    rows = dump._telemetry_rows()
+    assert [row["duration_s"] for row in rows] == [60.0, 61.0]
+
+
+def test_telemetry_rows_fall_back_to_the_live_file_without_the_archive_module(tmp_path, monkeypatch):
+    import builtins
+    from swingbot.core.scanning import telemetry
+    live = tmp_path / "scan_telemetry.jsonl"
+    live.write_text(json.dumps({"at": "2026-11-02T14:00:00+00:00"}) + "\n{torn\n\n", encoding="utf-8")
+    monkeypatch.setattr(telemetry, "TELEMETRY_PATH", str(live))
+    real_import = builtins.__import__
+
+    def no_archive(name, *args, **kwargs):
+        if name == "swingbot.core.infra.telemetry_archive":
+            raise ImportError(name)
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", no_archive)
+    assert dump._telemetry_rows() == [{"at": "2026-11-02T14:00:00+00:00"}]
+
+
 import market_day_report as report  # noqa: E402
 
 

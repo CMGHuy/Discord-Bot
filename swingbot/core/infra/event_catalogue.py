@@ -11,8 +11,12 @@ CATALOGUE = MappingProxyType({
     "quotes.summary": frozenset({"by_source", "age_s_p50", "age_s_p95", "age_s_max", "missing"}),
     "ratelimit.hit": frozenset({"service", "endpoint", "retry_after_s"}),
     "budget.failed_open": frozenset({"operation", "reason"}),
-    "alert.posted": frozenset({"ticker", "horizon", "direction", "signal_to_post_s"}),
-    "exit.detected": frozenset({"ticker", "kind", "touch_to_detect_s"}),
+    "alert.posted": frozenset({"ticker", "horizon", "direction", "signal_to_post_s",
+                               "scan_start_to_post_s"}),
+    "exit.detected": frozenset({"ticker", "kind", "touch_to_detect_s", "source"}),
+    "alert.suppressed": frozenset({"ticker", "by_ticker", "score", "by_score"}),
+    "stream.down": frozenset({"reason", "symbols"}),
+    "stream.up": frozenset({"down_s", "symbols"}),
     "refresher.job": frozenset({"job", "duration_s", "outcome", "items"}),
     "backup.job": frozenset({"job", "duration_s", "outcome"}),
     "error": frozenset({"logger", "exc_type", "message"}),
@@ -23,6 +27,7 @@ PROVIDER_KINDS = ("bars", "quotes", "intraday", "fundamentals")
 CALL_OUTCOMES = ("ok", "empty", "error", "timeout", "ratelimited")
 RATELIMIT_SERVICES = ("alpaca", "yfinance", "discord")
 EXIT_KINDS = ("stop", "target", "time")
+EXIT_SOURCES = ("poll", "stream")
 
 
 def problem(name: str, fields) -> str | None:

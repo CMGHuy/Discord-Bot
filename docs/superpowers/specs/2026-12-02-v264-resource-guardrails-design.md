@@ -64,7 +64,7 @@ deleting.
 
 | Target | Rule |
 |---|---|
-| `data/scan_telemetry.jsonl` | Monthly rotation (scheme below); keep 6 monthly archives `data/telemetry/scan_telemetry-YYYY-MM.jsonl.gz`. |
+| `data/scan_telemetry.jsonl` | Monthly rotation (scheme below); keep 6 monthly archives `data/telemetry/scan_telemetry-YYYY-MM.jsonl.gz`. Deploy markers are kept permanently: before a month archive is pruned, its `"type": "deploy"` rows are merged by row key into `data/telemetry/deploys.jsonl.gz`, which is never pruned and which every reader includes (partner decision 2026-12-11). |
 | `exports/chart_cache/` | Delete entries whose mtime is older than 14 days. |
 | `exports/full_history/`, growth simulation output | Delete after 7 days; regenerated on demand. |
 | `exports/trade_charts/` | Keep for trades closed in the last 12 months; an older chart is deleted only if `is_referenced` is false (the plan's brief lists every stored record that holds a chart path). |
@@ -199,7 +199,10 @@ touches `backups/` except to write the legacy archive.
   rename and the split lands in the live file; a crash after the archive
   write resumes without duplicating rows; running twice changes nothing;
   `telemetry_rows(since)` spans archives and the live file; release
-  windows for an archived month still render.
+  windows for an archived month still render; pruning a month carries its
+  deploy markers (only those) into `deploys.jsonl.gz` before the delete, a
+  rerun after a crash between the two adds no duplicate, and the markers
+  are still read after the month is gone.
 - `market_fetch_counts` prune: the cutoff via an injected `now`, plus one
   local DB-backed test (`/replicate-prod-db` first; CI runs it once v260's
   B6 sets `TEST_DATABASE_URL`).
@@ -230,7 +233,7 @@ nightly run happen. Record before/after sizes in `## Results`.
 
 | Change | Blast radius | Rollback |
 |---|---|---|
-| housekeeping deletes | `exports/`, rotated telemetry, `market_fetch_counts` rows | regenerable outputs; telemetry archives are kept 6 months; the dry run is recorded first |
+| housekeeping deletes | `exports/`, rotated telemetry, `market_fetch_counts` rows | regenerable outputs; telemetry archives are kept 6 months, deploy markers permanently (`data/telemetry/deploys.jsonl.gz`); the dry run is recorded first |
 | telemetry rotation | admin release windows, soak reports | readers use `telemetry_rows`; the previous image reads only the live file (older months then missing from its views, no data lost) |
 | memory limits | an OOM kill restarts one container | remove the lines from `docker-compose.yml`, `docker compose up -d` |
 | logrotate / journald | host logs | delete `/etc/logrotate.d/swing-bot` and the journald drop-in, `systemctl restart systemd-journald` |
@@ -248,6 +251,22 @@ so these host steps are written in `DEPLOY_HETZNER.md` beside it.
 ## Results
 
 _Filled after the first housekeeping run._
+
+### Pre-ship measurements (V264-18)
+
+- **db memory during backups** (`docker stats` every ~2 s, swing-db, VM clock
+  UTC): manual `pgbackrest --type=full backup` on 2026-12-11 22:05 UTC took
+  13 s and peaked at 165.3 MiB (5 samples). The nightly `pitr_backup.sh`
+  sample (a `diff` on Saturday 2026-12-12 02:30 UTC) was cancelled: a diff is
+  lighter than the full already measured. 1.5 x 165.3 = 248 MiB, below 768 ->
+  `db.mem_limit` stays 768m.
+- **Frame cache:** 90 frames held (watchlist 92), rss 136.6 -> 184.2 MB,
+  0.529 MB per frame (pandas deep size 0.468 MB). Fit at 150 tickers with 25 %
+  headroom over a 964 MB peak under 1400 MB: max multiplier 3 ->
+  `FRAME_CACHE_PER_TICKER` stays 3 (projected 1,330 MB at 450 frames).
+- **Bot rss before the change, at 92 tickers:** `rss_mb_max` 963.9 MB over
+  scans since 2026-11-01 (4,796 scans, scan p50 2.24 s). The after-deploy
+  reading is in V264-19's entry; the next watchlist step adds a third.
 
 ## Panel review
 

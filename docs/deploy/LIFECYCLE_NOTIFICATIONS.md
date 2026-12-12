@@ -26,6 +26,21 @@ repo.retarget(event_id, channel_id, actor=operator, reason=incident_reason, now=
 
 Import notify_queue_repo from swingbot.core.db.repositories.notify_queue and datetime/timezone from datetime; repo is notify_queue_repo(). Provide those values as local Python variables without exposing secrets. True means the audited row transaction committed. False means the row does not exist, is already delivered or has an active lease; inspect the record and wait for a live lease to expire instead of forcing ownership. Empty actor/reason or invalid channel raises ValueError. The history records timestamp, actor, reason and old/new channel; rendering payload and event ID do not change. Snapshot errors remain blocked after retarget, requiring a separately reviewed data repair. Never clear delivered_at or delete pending rows to force another attempt.
 
+## Alert rows (v263)
+
+With `ALERT_EARLY_POST=on`, the scheduled scan writes each early alert to
+this queue as kind `alert`, in two phases. The stub (plan id, ticker,
+analysed time) is written before the trade is logged and is due only after
+120 seconds. The fill (the built embed, the simple embed and the chart path)
+makes the row due at once and wakes delivery. Delivery sends through the
+same per-alert body as an end-of-scan alert (cooldown, simple-channel
+mirror, firehose routing). An alert the symbol cooldown holds is
+acknowledged with message ID `held`. A stub never filled (a crash between
+the phases) is sent after its hold with the plan's fallback embed. Alert
+rows count in the health panel's pending, blocked and oldest-age figures
+like any other row. The 30-second watcher tick re-sends them after a restart
+or a Discord outage, at least once and with the same Event ID.
+
 ## Rollback
 
 Prefer a forward repair. If rollback is required, stop the new consumer and pause admin close/cancel writes first; take and verify a database backup and record the pending queue. Application and schema rollback must be planned together. The downgrade copies promoted delivery fields into doc and preserves every queue row and immutable snapshot; a later re-upgrade preserves canonical identity.
@@ -33,3 +48,9 @@ Prefer a forward repair. If rollback is required, stop the new consumer and paus
 **Image-only rollback is forbidden.** `deploy.sh` with an older image aborts at the pre-start migration ("Can't locate revision") with bot, admin and refresher stopped (restore with `unset SWING_BOT_IMAGE; docker compose up -d --no-build --wait bot admin refresher`); were it forced past that, the old image would start the old DELETE-drain consumer against the preserved v197 queue: it would re-post every acknowledged notice kept for seven days and fail on the nested payload, and old admin closes would fail their queue insert against the NOT NULL v197 columns and silently drop the notice. The only supported rollback is the point-in-time restore through `scripts/ops/rollback_to.sh` / DB_RESTORE.md, which returns schema and queue together with the image.
 
 An old application still contains destructive draining and cannot safely consume this preserved queue. Do not start it against new pending records without an explicitly reviewed compatibility conversion and inspection. Keep delivery stopped while deciding the recovery path; queue preservation takes precedence over a nominal application restart. Use DB_RESTORE.md for a separately authorized point-in-time restore, including its scanning-paused recovery state. No rollback action is authorized merely by this document.
+
+**v263 `alert` rows.** An image older than the v263 release does not know the
+`alert` kind and blocks those rows as `malformed_payload`. Roll the image back
+to the v263 release or newer only. To stop new rows, set
+`ALERT_EARLY_POST=off` (DEPLOY_HETZNER.md § v263 early alerts and stream
+monitor rollout); rows already queued are still delivered by this release.

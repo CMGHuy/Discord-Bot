@@ -1,6 +1,8 @@
 """Trade-specific queries used by the future database-backed TradeLog."""
 from __future__ import annotations
 
+from datetime import datetime
+
 import sqlalchemy as sa
 
 from swingbot.core.db.repositories.base import Repository
@@ -62,6 +64,18 @@ class TradeRepository(Repository):
                              where=trades.c.doc["plan_id"].astext == plan_id,
                              limit=1)
         return rows[0] if rows else None
+
+    def chart_trades(self, since: datetime, *, conn=None) -> list[dict]:
+        """``{ticker, trade_id}`` of every trade still open or closed at/after ``since``.
+
+        v264 retention: a trade chart is named after its trade, so these pairs are
+        the charts housekeeping must keep however old the file is."""
+        c = trades.c
+        statement = (sa.select(c.ticker, c.trade_id)
+                     .where(sa.or_(c.status == OPEN_STATUS, c.closed_at >= since))
+                     .order_by(c.trade_id))
+        with self._tx(conn) as connection:
+            return [dict(row._mapping) for row in connection.execute(statement).all()]
 
     def clear(self, *, status: str | None = None, conn=None) -> int:
         statement = sa.delete(trades)

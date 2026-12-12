@@ -77,7 +77,7 @@ def test_the_scheduled_tick_applies_the_cooldown_and_posts_its_note(monkeypatch)
     monkeypatch.setattr(loops_mod, "_post_cooldown_note", fake_note)
     asyncio.run(loops_mod._session_scan_tick())
     assert calls == [{"bot": loops_mod.bot, "require_confirmation": True,
-                      "route_by_confidence": True, "apply_cooldown": True}]
+                      "route_by_confidence": True, "apply_cooldown": True, "cap_used": 0}]
     assert notes == [[held_plan]]
 
 
@@ -120,7 +120,7 @@ def test_the_halt_repost_never_applies_the_cooldown_and_still_raises(monkeypatch
 
 def test_only_the_scheduled_tick_passes_apply_cooldown():
     assert inspect.getsource(loops_mod).count("apply_cooldown=True") == 1
-    assert "apply_cooldown=True" in inspect.getsource(loops_mod._session_scan_tick)
+    assert "apply_cooldown=True" in inspect.getsource(loops_mod._scan_and_send)
     assert "apply_cooldown" not in inspect.getsource(loops_mod._run_scan_posting_partial)
     assert "apply_cooldown" not in inspect.getsource(loops_mod.config_watcher.coro)
     assert "apply_cooldown" not in inspect.getsource(commands)

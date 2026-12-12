@@ -24,6 +24,7 @@ yfinance==0.2.66
 # v106: live-path US bars/quotes from Alpaca, yfinance fallback; see
 # docs/superpowers/specs/implemented/2026-09-26-v106-alpaca-data-provider-design.md
 alpaca-py==0.44.0
+websockets==16.0  # v263: Alpaca IEX trade stream (stream_watch.py); already installed transitively, pinned here
 # v262: the async Alpaca client on the market-data loop (HTTP/2 keep-alive).
 httpx[http2]==0.28.1
 h2==4.4.1
