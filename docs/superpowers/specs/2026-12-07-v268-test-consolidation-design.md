@@ -705,3 +705,25 @@ V268-50 residual mutate verdicts: 3 PASS (analytics-metrics x2, scanning-intrada
 - frontend/src/testing/first-load-states.contract.ts: describeFirstLoadStatesContract, 8 adopting specs
 - frontend/src/testing/row-motion.contract.ts: describeRowMotionContract, 4 adopting specs
 - frontend/src/testing/route-crumb.contract.ts: describeRouteCrumbContract, 3 adopting specs
+
+### Done when (2026-12-12, worktree HEAD 51469daec)
+
+Fresh collection of every suite (`test_audit.py collect`, all 33 green, re-run after the baseline fix below), compared with the
+Phase 0 baseline in `.test-audit/baseline/` (never re-taken).
+
+| check | result |
+|---|---|
+| Fresh report: `DUP`, `PARAM`, `RETIRED-DEAD`, `RETIRED-WITNESS` empty; every other candidate on `[keep]` with a reason (backend and frontend) | PASS (`done_when.py`) |
+| Every Phase 0 protected test exists (node id or `[renamed]`) | PASS: 1954 of 1954 present (1973 protected now), 0 followed through `[renamed]` |
+| No module's line+branch coverage below the Phase 0 baseline | 16 `REAL` of 55 modules with a drop, none a lost v268 assertion (below); 39 `SHIFTED` (edited by other plans since 74a00abaa) |
+| Frontend coverage | held per batch by the V268-43 gate (`compare --promote`, part 9); the frontend has no Phase 0 per-test baseline (spec §1) |
+| CI green | pending: V268-50b |
+
+Before/after counts and CI seconds: V268-50b (on `main`, after the merge).
+
+Baseline note: the pre-fix `collect` seeded `baseline/` for `analytics-metrics` and `scanning-short-shock` (suites split on 12-09 and 12-10, after Phase 0). Those two seeded pairs were moved to the local `.test-audit/retired-suites/seeded-baseline/`; the Phase 0 parent suites `analytics` and `scanning` remain the truth. Fixed by 4c19b59f2.
+
+The 16 `REAL` modules, traced to commits:
+- Retired on purpose in V268-15 (3114e267d, partner-approved 2026-12-09), scripts exempted as dead code: `measure_armed_entries.py`, `measure_fib_anchor_diagnostic.py`, `measure_fib_limit.py`, `measure_fib_v103.py`, `measure_v104.py`, `measure_v113.py`. A `slug()` pin for `measure_v104.py` was tried and reverted: the audit flags tests in a closed pre-registration as RETIRED-WITNESS.
+- Edited by other plans (v245, v255, v259-v262, v269), so baseline line numbers no longer land on the same code and the text match is generic (`try:`, `return`); every named baseline test still exists and no v268 batch removed one: `swingbot/admin/api_v1/analytics.py`, `swingbot/admin/helpers.py`, `swingbot/commands/scanning/loops.py`, `swingbot/config.py`, `swingbot/core/marketdata/data.py`, `data_refresh.py`, `swingbot/core/scanning/scan_run.py`. `cache_shadow.py` was deleted by v245 (9939d8fcf).
+- Incidental, pinned directly: `swingbot/core/market/events.py` `_walk_dates` empty and raising contracts (82a40309b); `swingbot/admin/watchlist_rows.py` `_stamp_door` provider arc (05e4a2b9b).
