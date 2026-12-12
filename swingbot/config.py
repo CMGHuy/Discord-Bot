@@ -1136,6 +1136,27 @@ FIELDS: list[Field] = [
           "Benchmark ETF proxies (index=ETF,...)", default="^IXIC=ONEQ,^DJI=DIA",
           help="v208. Analytics Benchmark tab uses the ETF's daily change when Yahoo has no "
                "daily bars for the index. The row is flagged as a proxy. The last '=' separates the ETF."),
+    # v266: one 23/5 session clock and RTH-only daily bars (spec § 1, § 3).
+    Field("SESSION_MODEL", "SESSION_MODEL", "Data Sources",
+          "Session clock model", type="select", default="23x5",
+          options=["23x5", "rth"],
+          help="v266. Selects the phase table behind session.session_phase / trade_date / "
+               "is_market_live. '23x5' = the exchanges' overnight session: 21:00-04:00 New "
+               "York is 'overnight' (dated the next trading day) and 20:00-21:00 is the "
+               "maintenance 'pause'. 'rth' = the pre-v266 clock: 20:00-04:00 is 'closed', so "
+               "every phase maps 1:1 onto session_state. Read per call; set 'rth' if the "
+               "exchanges slip the overnight launch. Never touches daily bars "
+               "(that is RTH_BAR_SOURCE). A bad value falls back to 23x5."),
+    Field("RTH_BAR_SOURCE", "RTH_BAR_SOURCE", "Data Sources",
+          "Daily bars: RTH source", type="select", default="provider",
+          options=["provider", "rebuild"],
+          help="v266. Bar-side kill switch. 'provider' = Alpaca's own daily bars, screened "
+               "by the RTH guard before they are cached. 'rebuild' = the Alpaca provider "
+               "builds each daily bar from 30-minute RTH bins (09:30 open through the "
+               "closing cross) under the cache basis 'alpaca-rth' "
+               "(market_data/daily_alpaca_rth/, one full refetch per symbol on the switch). "
+               "Set 'rebuild' if overnight prints leak into the SIP daily bars. Read per "
+               "call. A bad value falls back to provider."),
     # v148: ops alerts (spec O3/O4).
     Field("PROVIDER_FALLBACK_ALERT_PCT", "PROVIDER_FALLBACK_ALERT_PCT", "Data Sources",
           "Ops alert: provider fallback above (%)", type="number", default="20",
@@ -1979,13 +2000,17 @@ _MODE_VALUES = {
     "INTRADAY_TREND_MODE": ("off", "shadow", "on"),
     "STALE_FRAME_GUARD": ("on", "log", "off"),
     "FRESHNESS_BY_DATE": ("on", "off"),
+    "SESSION_MODEL": ("23x5", "rth"),
+    "RTH_BAR_SOURCE": ("provider", "rebuild"),
 }
 
 # v128: "off" is a signal change for FVG_LEVELS_MODE (it removes a level
 # source), so a typo must land on the pre-v128 behaviour instead.
 _MODE_FALLBACK = {"CONFLUENCE_ATR_TARGET_MODE": "rechoose", "FVG_LEVELS_MODE": "all", "TRAINING_DATA_SOURCE": "alpaca",
                   "ADMIN_STORE_SNAPSHOT": "on", "ADMIN_PREBUILT_VIEWS": "on",
-                  "STALE_FRAME_GUARD": "on", "FRESHNESS_BY_DATE": "on"}
+                  "STALE_FRAME_GUARD": "on", "FRESHNESS_BY_DATE": "on",
+                  # v266: "off" is not a value of either switch; a typo keeps the default.
+                  "SESSION_MODEL": "23x5", "RTH_BAR_SOURCE": "provider"}
 
 # Floats that must be finite and > 0. Anything else is a parse failure, so
 # _apply_env falls back to the field default and knobs.parse_knob refuses the arm.
