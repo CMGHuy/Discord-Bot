@@ -54,6 +54,7 @@ def test_the_backup_step_runs_last_on_the_cron_run_and_never_exits():
     call = 'backup_check || record "$(now_iso) backup verdict=error action=none"'
     assert call in _TEXT
     assert _TEXT.index("monitor_check ||") < _TEXT.index(call)
+    assert _TEXT.index("resource_check ||") < _TEXT.index(call)
     assert _TEXT.rstrip().endswith("exit 0")
     for name in ("backup_check", "backup_post", "backup_event", "backup_weekday"):
         assert "exit" not in _body(name), name

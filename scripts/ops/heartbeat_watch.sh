@@ -44,11 +44,11 @@
 # exit code. Owner: the partner (ops), with logs/backup_watch.state; it lives
 # as long as the backups it watches.
 #
-# Owner: the partner (ops), for all three checks and their state files. Permanent:
+# Owner: the partner (ops), for all four checks and their state files. Permanent:
 # removed only when a monitor outside the VM replaces it, by its own spec,
-# together with logs/monitor_watch.state. It dies with the VM.
+# together with logs/monitor_watch.state and logs/backup_watch.state. It dies with the VM.
 #
-#   heartbeat_watch.sh                       # the cron run: both checks
+#   heartbeat_watch.sh                       # the cron run: all four checks
 #   heartbeat_watch.sh --dry-run --age 42    # heartbeat verdict for a given age (s): no psql,
 #                                            # no curl, no state write
 #   heartbeat_watch.sh --dry-run --age ''    # verdict for an unreadable heartbeat
