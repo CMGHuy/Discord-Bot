@@ -196,6 +196,51 @@ def close_in_range(close: float, reference: Mapping[str, float]) -> bool:
     return _in_range(float(close), float(reference["Low"]), float(reference["High"]))
 
 
+def _offset(t: dt.time) -> pd.Timedelta:
+    return pd.Timedelta(hours=t.hour, minutes=t.minute)
+
+
+def _keyed(frame: pd.DataFrame, keys: pd.DatetimeIndex, mask, keep: str) -> pd.DataFrame:
+    """One row per key among the masked rows of the sorted ``frame``: the
+    first (keep="first") or the last (keep="last"), indexed by its key."""
+    sub, k = frame.loc[mask], keys[mask]
+    pick = ~k.duplicated(keep=keep)
+    out = sub.loc[pick]
+    out.index = k[pick]
+    return out
+
+
+def guard_frame(bins: pd.DataFrame | None) -> pd.DataFrame:
+    """guard_bar for every trading day the bins reach, in one vectorised pass:
+    naive ``Date`` index, FIELDS columns, a row only for a day with a
+    regular-session bin. Equal to guard_bar(bins, day) day by day (finite
+    bins); the rebuild kill switch runs it over years of bins, where one
+    guard_bar call per day is too slow."""
+    if bins is None or bins.empty:
+        return _frame({})
+    frame = bins.sort_index()
+    wall = _wall(frame)
+    days = wall.normalize()
+    tod = wall - days
+    closes = {d: _offset(session_close(d.date())) for d in days.unique()}
+    close_at = pd.TimedeltaIndex(days.map(closes))
+    body = (tod >= _offset(RTH_OPEN)) & (tod < close_at)
+    extended = (tod >= _offset(TAPE_OPEN)) & (tod < _offset(TAPE_CLOSE))
+    grouped = frame.loc[body].groupby(days[body])
+    out = pd.DataFrame({"Open": _keyed(frame, days, body, "first")["Open"],
+                        "High": grouped["High"].max(), "Low": grouped["Low"].min()})
+    last = _keyed(frame, days, body, "last")["Close"]
+    cross = _keyed(frame, days, tod == close_at, "first")["Open"].reindex(out.index)
+    close = cross.where(cross.notna(), last)
+    out["High"] = out["High"].where(out["High"] >= close, close)
+    out["Low"] = out["Low"].where(out["Low"] <= close, close)
+    out["Close"] = close
+    out["Volume"] = frame.loc[extended].groupby(days[extended])["Volume"].sum().reindex(out.index)
+    out = out.loc[[_is_trading_day(d.date()) for d in out.index], list(FIELDS)].astype("float64")
+    out.index = pd.DatetimeIndex(out.index, name="Date")
+    return out
+
+
 def _span(frame: pd.DataFrame, day: dt.date, span: tuple) -> pd.DataFrame:
     d0, t0, d1, t1 = span
     wall = _wall(frame)

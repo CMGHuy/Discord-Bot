@@ -25,8 +25,8 @@ def test_snapshot_cadence_per_session(monkeypatch):
     assert [ar.snapshot_cadence_s(s) for s in ("regular", "extended", "closed")] == [300.0, 900.0, 3600.0]
     monkeypatch.setattr(config, "ADMIN_SNAPSHOT_EXTENDED_S", 120)
     assert ar.snapshot_cadence_s("extended") == 120.0
-    with pytest.raises(ValueError):
-        ar.snapshot_cadence_s("lunch")
+    # v266 § 2: an unknown phase reads the closed cadence instead of raising.
+    assert ar.snapshot_cadence_s("lunch") == 3600.0
 
 
 def test_mark_timeout_is_budget_plus_thirty(monkeypatch):
