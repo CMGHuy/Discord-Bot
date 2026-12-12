@@ -14,7 +14,8 @@ Each CSV has a sidecar ``<csv stem>.meta.json`` (``DailyMeta``).
 
 Rules (per file, on its own basis):
 
-  cold     no CSV -> "cold"; no or unreadable sidecar -> "no-meta"; sidecar
+  cold     no CSV -> "cold" ("basis-switch" when the other Alpaca basis has a
+           file); no or unreadable sidecar -> "no-meta"; sidecar
            basis != file basis -> "basis"; window longer than
            DELTA_WINDOW_MAX_DAYS -> "window-cap". Each goes straight to a full
            refetch on the same basis.
@@ -41,7 +42,7 @@ Rules (per file, on its own basis):
            later bar, keeps the whole cached frame for a held rewrite, and
            record_result logs and counts on the refresher heartbeat.
   misses   a warm window miss serves the cached frame unchanged; a cold
-           alpaca-all full miss goes to the yfinance basis for this call
+           Alpaca (alpaca-all or alpaca-rth) full miss goes to the yfinance basis for this call
            (tagged yfinance-fallback); a refused symbol's full miss serves its
            cached frame; BudgetDeferred counts as a miss.
   spot     XAUUSD / XAGUSD are dropped before any fetch; write_daily refuses them.
@@ -84,6 +85,8 @@ BASIS_YF = "yfinance-auto_adjust"
 _SOURCES = {BASIS_ALPACA: {SOURCE_ALPACA}, BASIS_ALPACA_RTH: {SOURCE_ALPACA},
             BASIS_YF: {SOURCE_YF, SOURCE_FALLBACK}}
 _ALPACA_BASES = (BASIS_ALPACA, BASIS_ALPACA_RTH)
+#: the other Alpaca basis: its file existing makes a cold file a basis switch.
+_SIBLING = {BASIS_ALPACA: BASIS_ALPACA_RTH, BASIS_ALPACA_RTH: BASIS_ALPACA}
 _WINDOW_BDAYS = MIN_OVERLAP_BARS + 2
 _ANCHOR_SPAN_DAYS = 7
 _LEASE_DEADLINE_S = 10.0
@@ -509,9 +512,16 @@ def _with_forming(persisted: pd.DataFrame | None, provider_frame: pd.DataFrame,
     return out
 
 
-def _cold_reason(df, meta: DailyMeta | None, basis: str, today: date) -> str | None:
+def _switched(ticker: str, basis: str) -> bool:
+    """v266: a cold Alpaca file whose sibling basis has one -- RTH_BAR_SOURCE
+    just moved this symbol, so its one full refetch is logged at INFO."""
+    sibling = _SIBLING.get(basis)
+    return sibling is not None and os.path.exists(cache_file(ticker, sibling))
+
+
+def _cold_reason(ticker: str, df, meta: DailyMeta | None, basis: str, today: date) -> str | None:
     if df is None:
-        return "cold"
+        return "basis-switch" if _switched(ticker, basis) else "cold"
     if meta is None or not meta.last_verified:
         return "no-meta"
     if meta.basis != basis:
@@ -618,7 +628,7 @@ def _full_basis(basis: str, targets: list[str], cached: dict, today: date, fw, f
             out[t] = cached[t]
         else:
             cold_miss.append(t)
-    if basis == BASIS_ALPACA and cold_miss:
+    if basis in _ALPACA_BASES and cold_miss:
         for t, frame in _delta_basis(BASIS_YF, cold_miss, today, fw, ff, now).items():
             frame.attrs["source"] = SOURCE_FALLBACK
             out[t] = frame
@@ -638,7 +648,7 @@ def _delta_basis(basis: str, group: list[str], today: date, fw, ff,
                  now: datetime | None = None) -> dict:
     cached = {t: read_daily(t, basis) for t in group}
     metas = {t: read_meta(t, basis) for t in group}
-    reasons = {t: _cold_reason(cached[t], metas[t], basis, today) for t in group}
+    reasons = {t: _cold_reason(t, cached[t], metas[t], basis, today) for t in group}
     warm = [t for t in group if reasons[t] is None]
     out, refused = _splice_warm(basis, warm, cached, metas, today, fw, now) if warm else ({}, {})
     reasons.update(refused)

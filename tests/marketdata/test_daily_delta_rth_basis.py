@@ -2,6 +2,7 @@
 daily_delta: its own folder, routing by the switch per call, frames never
 crossing the two Alpaca caches, no guard screen for rebuilt bars, and one
 full refetch on a switch (no overlap-mismatch storm)."""
+import logging
 import os
 from datetime import date, datetime, timezone
 
@@ -11,6 +12,7 @@ import pytest
 from swingbot import config
 from swingbot.core.marketdata import daily_delta as dd, data_store
 from swingbot.core.marketdata.providers import router
+from swingbot.core.marketdata.shared.kinds import Asker
 from tests.marketdata.daily_fakes import PRICE, Market
 
 T0, T1 = date(2026, 9, 30), date(2026, 10, 16)
@@ -91,3 +93,68 @@ def test_rebuilt_bars_are_never_guard_screened(monkeypatch):
     assert calls == [] and dd.read_daily("AAPL", RTH).index.max() == pd.Timestamp(T1)
     dd.write_daily("AAPL", plain, basis=ALL, full=True, now=now)   # control: alpaca-all is screened
     assert calls == [["AAPL"]]
+
+
+#: --- the switch on the cold path (V266-14b) ---------------------------------------
+
+LOG = "swingbot.core.marketdata.daily_delta"
+
+
+def _fakes(m, as_of):
+    """Market's window/full fakes; an alpaca-rth request answers rebuilt frames."""
+    window, full = m.providers(as_of)
+
+    def tag(frames, basis):
+        return {t: _rebuilt(df) for t, df in frames.items()} if basis == RTH else frames
+    return (lambda t, s, e, b: tag(window(t, s, e, b), b)), (lambda t, b: tag(full(t, b), b))
+
+
+def _fulls(m):
+    return [c for c in m.calls if c[0] == "full"]
+
+
+def _close(df, day="2026-10-15"):
+    return float(df.loc[pd.Timestamp(day), "Close"])
+
+
+def test_switching_to_rebuild_refetches_once_and_never_compares_caches(monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG, logger=LOG)
+    m = Market()
+    dd.write_daily("AAPL", m.frame(ALL, T0), basis=ALL, full=True, today=T0)
+    seeded = dd.read_daily("AAPL", ALL)
+    before = os.stat(dd.cache_file("AAPL", ALL)).st_mtime_ns
+    _switch(monkeypatch, "rebuild")
+    fw, ff = _fakes(m, T1)
+    first = dd.delta_update(["AAPL"], asker=Asker.SCAN, today=T1, fetch_window=fw, fetch_full=ff)
+    second = dd.delta_update(["AAPL"], asker=Asker.SCAN, today=T1, fetch_window=fw, fetch_full=ff)
+    assert _fulls(m) == [("full", RTH, ("AAPL",))]
+    assert (LOG, logging.INFO,
+            "daily delta AAPL (alpaca-rth): full refetch (basis-switch)") in caplog.record_tuples
+    assert not any("overlap" in r.getMessage() for r in caplog.records)
+    assert _close(dd.read_daily("AAPL", RTH)) == pytest.approx(_close(m.frame(ALL, T1)) * 1.01)
+    pd.testing.assert_frame_equal(first["AAPL"], second["AAPL"], check_freq=False)
+    assert os.stat(dd.cache_file("AAPL", ALL)).st_mtime_ns == before
+    pd.testing.assert_frame_equal(dd.read_daily("AAPL", ALL), seeded, check_freq=False)
+
+
+def test_switching_back_finds_the_alpaca_all_cache_warm(monkeypatch):
+    m = Market()
+    dd.write_daily("AAPL", m.frame(ALL, T0), basis=ALL, full=True, today=T0)
+    _switch(monkeypatch, "rebuild")
+    fw, ff = _fakes(m, T1)
+    dd.delta_update(["AAPL"], asker=Asker.SCAN, today=T1, fetch_window=fw, fetch_full=ff)
+    _switch(monkeypatch, "provider")
+    out = dd.delta_update(["AAPL"], asker=Asker.SCAN, today=T1, fetch_window=fw, fetch_full=ff)
+    assert _fulls(m) == [("full", RTH, ("AAPL",))]                  # no second refetch
+    assert dd.read_daily("AAPL", ALL).index.max() == pd.Timestamp("2026-10-15")
+    assert _close(out["AAPL"]) == pytest.approx(_close(m.frame(ALL, T1)))
+
+
+def test_a_cold_alpaca_rth_miss_falls_back_to_yfinance_for_this_call(monkeypatch):
+    _switch(monkeypatch, "rebuild")
+    m = Market()
+    m.missing.add(("full", RTH))
+    fw, ff = _fakes(m, T1)
+    out = dd.delta_update(["AAPL"], asker=Asker.SCAN, today=T1, fetch_window=fw, fetch_full=ff)
+    assert out["AAPL"].attrs["source"] == "yfinance-fallback"
+    assert not os.path.exists(dd.cache_file("AAPL", RTH))
