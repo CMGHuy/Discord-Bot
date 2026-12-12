@@ -216,11 +216,15 @@ def _cli(tmp_path, *extra):
                           timeout=60)
 
 
-def test_the_cli_prints_the_line_protocol_and_proposes_the_state(tmp_path):
+def _cli_stale_restic(tmp_path):
     for job in THRESHOLDS:
         _write(tmp_path / "status", job, NOW - timedelta(minutes=10))
     _write(tmp_path / "status", "restic_hourly", NOW - 4 * HOUR)
-    r = _cli(tmp_path, "--now", _iso(NOW))
+    return _cli(tmp_path, "--now", _iso(NOW))
+
+
+def test_the_cli_prints_the_line_protocol(tmp_path):
+    r = _cli_stale_restic(tmp_path)
     assert r.returncode == 0, r.stderr
     lines = r.stdout.splitlines()
     assert [l.split()[1] for l in lines if l.startswith("ITEM ")] == [i.job for i in bw.ITEMS]
@@ -229,8 +233,11 @@ def test_the_cli_prints_the_line_protocol_and_proposes_the_state(tmp_path):
     assert lines[at + 1].startswith("POST [swingbot ops] Backup STALE: restic ")
     assert lines[at + 2] == "EVENT restic_hourly stale"
     assert sum(l.startswith("POST ") for l in lines) == 1
-    nxt = tmp_path / "backup_watch.state.next"
-    raw = nxt.read_bytes()
+
+
+def test_the_cli_proposes_the_state_as_a_next_file(tmp_path):
+    _cli_stale_restic(tmp_path)
+    raw = (tmp_path / "backup_watch.state.next").read_bytes()
     assert raw.endswith(b"\n") and b"\r" not in raw and raw.count(b"\n") == 1
     assert json.loads(raw)["last_eval"] == _iso(NOW)
     assert not (tmp_path / "backup_watch.state").exists()
