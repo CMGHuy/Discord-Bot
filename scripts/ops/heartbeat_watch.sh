@@ -33,6 +33,17 @@
 # when the helper is absent. Nothing in it can change the other two checks'
 # lines, state or the exit code.
 #
+# v265: a fourth check runs last, on the cron run only: the backup freshness
+# step. Once an hour (its own JSON state, logs/backup_watch.state) the stdlib
+# helper scripts/ops/backup_watch.py reads backups/status/<job>.json and
+# backups/LAST_PC_PULL_FAILED and decides; this script posts its notices (one
+# per stale or failed backup per UTC day, one recovery line), logs one
+# "<iso> backup <job> verdict=..." line per item, emits best-effort weekday
+# backup.job events, and keeps the helper's proposed state only when every post
+# was delivered. It cannot change the other lines, their state files or the
+# exit code. Owner: the partner (ops), with logs/backup_watch.state; it lives
+# as long as the backups it watches.
+#
 # Owner: the partner (ops), for all three checks and their state files. Permanent:
 # removed only when a monitor outside the VM replaces it, by its own spec,
 # together with logs/monitor_watch.state. It dies with the VM.
@@ -68,6 +79,11 @@ MONITOR_SQL="SELECT CASE WHEN NOT (doc ? 'monitor') THEN 'absent' ELSE concat_ws
 RESOURCE_STATE_FILE="$ROOT/logs/resource_watch.state"
 RESOURCE_HELPER="$ROOT/scripts/ops/resource_watch.py"
 HOUSEKEEPING_STATUS="$ROOT/logs/housekeeping_status.json"
+
+BACKUP_STATE_FILE="$ROOT/logs/backup_watch.state"
+BACKUP_WATCH_PY="${BACKUP_WATCH_PY:-python3}"
+BACKUP_WATCH_HELPER="$(dirname "$0")/backup_watch.py"
+BACKUP_WATCH_NOW="${BACKUP_WATCH_NOW:-}"   # tests only: pins the helper's clock and the weekday
 
 DRY_RUN=0
 TEST_POST=0
@@ -328,6 +344,57 @@ resource_check() {  # v264: memory per container, disk, housekeeping status age;
   resource_deliver "$notices"
 }
 
+backup_weekday() {  # 1..7 (Monday 1) of BACKUP_WATCH_NOW, else of the clock
+  if [ -n "$BACKUP_WATCH_NOW" ]; then date -u -d "$BACKUP_WATCH_NOW" +%u; else date -u +%u; fi
+}
+
+backup_event() {    # "<job> <outcome>" weekday -> one best-effort v261 backup.job event, weekdays only
+  local job outcome emit="$ROOT/scripts/ops/emit_event.py"
+  read -r job outcome <<< "$1"
+  [ -f "$emit" ] || return 0
+  [ "$2" -le 5 ] 2>/dev/null || return 0
+  "$BACKUP_WATCH_PY" "$emit" backup.job --container host "job=$job" duration_s=0 \
+    "outcome=$outcome" >/dev/null 2>&1 || true
+}
+
+backup_post() {     # message -> prints yes | failed | no-webhook; 0 only when delivered
+  if [ -z "$(env_value OPS_ALERT_WEBHOOK_URL)" ]; then echo no-webhook; return 1; fi
+  if post "$1" >/dev/null; then echo yes; return 0; fi
+  echo failed
+  return 1
+}
+
+backup_check() {    # the v265 backup freshness step: hourly verdicts from backup_watch.py
+  local out line pending="" delivered="" weekday all=1
+  rm -f "$BACKUP_STATE_FILE.next"
+  command -v "$BACKUP_WATCH_PY" >/dev/null 2>&1 || return 1
+  set -- --status-dir "$ROOT/backups/status" --backups-dir "$ROOT/backups" --state "$BACKUP_STATE_FILE"
+  [ -z "$BACKUP_WATCH_NOW" ] || set -- "$@" --now "$BACKUP_WATCH_NOW"
+  out="$("$BACKUP_WATCH_PY" "$BACKUP_WATCH_HELPER" "$@")" || return 1
+  weekday="$(backup_weekday)"
+  while IFS= read -r line; do
+    case "$line" in
+      "ITEM "*)
+        [ -z "$pending" ] || record "$pending action=none"
+        set -- $line
+        pending="$(now_iso) backup $2 verdict=$3 $4"
+        ;;
+      "POST "*)
+        delivered="$(backup_post "${line#POST }")" || all=0
+        record "$pending action=post delivered=$delivered"
+        pending=""
+        ;;
+      "EVENT "*) backup_event "${line#EVENT }" "$weekday" ;;
+    esac
+  done <<< "$out"
+  [ -z "$pending" ] || record "$pending action=none"
+  if [ "$all" = 1 ] && [ -f "$BACKUP_STATE_FILE.next" ]; then
+    mv -f "$BACKUP_STATE_FILE.next" "$BACKUP_STATE_FILE"
+  else
+    rm -f "$BACKUP_STATE_FILE.next"   # a notice did not land: re-evaluated and retried next run
+  fi
+}
+
 mkdir -p "$ROOT/logs"
 touch "$LOG"
 
@@ -347,5 +414,8 @@ if [ "$DRY_RUN" = 0 ] || [ "$MON_GIVEN" = 1 ]; then
 fi
 if [ "$DRY_RUN" = 0 ]; then
   resource_check || record "$(now_iso) resource verdict=error action=none"
+fi
+if [ "$DRY_RUN" = 0 ]; then
+  backup_check || record "$(now_iso) backup verdict=error action=none"
 fi
 exit 0

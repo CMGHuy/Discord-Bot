@@ -196,7 +196,7 @@ def test_the_heartbeat_line_is_identical_with_and_without_the_monitor_check(bash
 def test_a_live_run_logs_the_heartbeat_line_first_then_the_monitor_line(bash, root):
     r = _run(bash, root, age=30, monitor=_row(tick_age=42, priced_age=10, positions=3))
     assert r.returncode == 0, r.stderr
-    lines = r.stdout.splitlines()
+    lines = [l for l in r.stdout.splitlines() if " backup " not in l]
     assert len(lines) == 2
     assert re.fullmatch(f"{_ISO} verdict=ok age_s=30 threshold_s=900 previous=none action=none",
                         lines[0]), lines[0]
@@ -204,7 +204,8 @@ def test_a_live_run_logs_the_heartbeat_line_first_then_the_monitor_line(bash, ro
             "previous=none action=none")
     assert re.fullmatch(f"{_ISO} {re.escape(tail)}", lines[1]), lines[1]
     assert _state(root, "heartbeat_watch") == "ok" and _state(root) == "ok"
-    log = (root / "logs" / "heartbeat_watch.log").read_text(encoding="utf-8").splitlines()
+    log = [l for l in (root / "logs" / "heartbeat_watch.log").read_text(encoding="utf-8").splitlines()
+           if " backup " not in l]
     assert log == lines
 
 
