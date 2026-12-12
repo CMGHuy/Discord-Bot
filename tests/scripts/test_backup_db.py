@@ -179,3 +179,30 @@ def test_status_is_written_from_the_exit_trap_with_a_guard(source):
     assert "write_status.sh backup_db" in source
     assert WARNING in source
     assert 'exit "$rc"' in source
+
+
+def _section(text, heading):
+    """From `heading` up to the next level-2 heading (or the end)."""
+    body = text[text.index(heading):]
+    end = body.find("\n## ", 1)
+    return body if end < 0 else body[:end]
+
+
+def test_the_docs_describe_the_v265_backup_resilience():
+    doc = (REPO / "docs" / "deploy" / "DEPLOY_HETZNER.md").read_text(encoding="utf-8")
+    assert "| `30 4 2 * *` | `pitr_drill.sh` |" in doc
+    for text in ("backups/status/<job>.json", "logs/backup_watch.state",
+                 "SwingBot backup pull", "backups/pull_task.log", "LAST_PC_PULL_FAILED",
+                 "--source pull", "target=none SKIP memory avail_mb=", "FAIL step=checks",
+                 "restic-spot", "mem_limit: 512m", "7 whole days", "168 h",
+                 "install_pull_task.ps1 -Uninstall"):
+        assert text in doc, text
+    assert "it is manual" not in doc
+    conv = (REPO / "docs" / "claude" / "working-conventions.md").read_text(encoding="utf-8")
+    assert "SwingBot backup pull" in _section(conv, "## Scheduling far-off work")
+    agents = (REPO / "AGENTS.md").read_text(encoding="utf-8")
+    assert "SwingBot backup pull" in _section(agents, "## Far-off scheduled work")
+    skill = (REPO / ".claude" / "skills" / "backup-pull" / "SKILL.md").read_text(
+        encoding="utf-8")
+    assert "SwingBot backup pull" in skill and "backups/pull_task.log" in skill
+    assert "LAST_PC_PULL" in skill
