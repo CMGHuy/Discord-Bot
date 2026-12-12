@@ -1,8 +1,13 @@
 """v171 D4: the proven delta splice over two single-basis daily caches.
 
-Two caches, one basis per file, frames never cross:
+Three caches, one basis per file, frames never cross:
   * ``alpaca-all``: ``market_data/daily_alpaca/<SYM>_daily.csv``, Alpaca SIP
     daily bars, ``Adjustment.ALL``, for every symbol the scan routes to Alpaca.
+  * ``alpaca-rth`` (v266, ``RTH_BAR_SOURCE=rebuild``):
+    ``market_data/daily_alpaca_rth/<SYM>_daily.csv``, the Alpaca provider's
+    daily bars rebuilt from 30-minute bins (frames tagged
+    ``attrs["bar_basis"] = "alpaca-rth"``), for every Alpaca symbol while the
+    switch is on. Switching back finds the alpaca-all file untouched.
   * ``yfinance-auto_adjust``: the existing ``market_data/daily/<SYM>.csv``
     (yfinance ``auto_adjust=True``), for every other symbol.
 Each CSV has a sidecar ``<csv stem>.meta.json`` (``DailyMeta``).
@@ -65,7 +70,8 @@ from swingbot.core.marketdata.adjustments import (
 from swingbot.core.marketdata.data_store import OHLCV_COLUMNS
 from swingbot.core.marketdata.providers import router
 from swingbot.core.marketdata.providers.base import (
-    NY, SIP_DELAY, SOURCE_ALPACA, SOURCE_FALLBACK, SOURCE_YF, is_alpaca_eligible)
+    BAR_BASIS_ATTR, BASIS_ALPACA_RTH, NY, SIP_DELAY, SOURCE_ALPACA, SOURCE_FALLBACK, SOURCE_YF,
+    is_alpaca_eligible, rth_bar_source)
 from swingbot.core.marketdata.shared import counters, layer
 from swingbot.core.marketdata.shared.kinds import PROVIDER_ALPACA, PROVIDER_YF, Asker, DataKind
 
@@ -73,7 +79,11 @@ log = logging.getLogger(__name__)
 
 BASIS_ALPACA = "alpaca-all"
 BASIS_YF = "yfinance-auto_adjust"
-_SOURCES = {BASIS_ALPACA: {SOURCE_ALPACA}, BASIS_YF: {SOURCE_YF, SOURCE_FALLBACK}}
+#: v266: alpaca-rth (RTH_BAR_SOURCE=rebuild) is a third single-basis cache, fed
+#: only by frames the provider tagged attrs[BAR_BASIS_ATTR] = BASIS_ALPACA_RTH.
+_SOURCES = {BASIS_ALPACA: {SOURCE_ALPACA}, BASIS_ALPACA_RTH: {SOURCE_ALPACA},
+            BASIS_YF: {SOURCE_YF, SOURCE_FALLBACK}}
+_ALPACA_BASES = (BASIS_ALPACA, BASIS_ALPACA_RTH)
 _WINDOW_BDAYS = MIN_OVERLAP_BARS + 2
 _ANCHOR_SPAN_DAYS = 7
 _LEASE_DEADLINE_S = 10.0
@@ -135,15 +145,23 @@ def last_persistable(*, now: datetime | None = None, today: date | None = None) 
 
 
 def basis_for(ticker: str) -> str:
-    """The cache this symbol lives in: the one the scan routes it to."""
+    """The cache this symbol lives in: the one the scan routes it to. v266:
+    an Alpaca symbol under RTH_BAR_SOURCE=rebuild lives in alpaca-rth (read
+    per call, so a SIGHUP flips the next fetch)."""
     if config.ALPACA_ENABLED and is_alpaca_eligible(ticker):
-        return BASIS_ALPACA
+        return BASIS_ALPACA_RTH if rth_bar_source() == "rebuild" else BASIS_ALPACA
     return BASIS_YF
 
 
+def _alpaca_dir(basis: str) -> str | None:
+    return {BASIS_ALPACA: data_store.ALPACA_DAILY_DIR,
+            BASIS_ALPACA_RTH: data_store.ALPACA_RTH_DAILY_DIR}.get(basis)
+
+
 def cache_file(ticker: str, basis: str) -> str:
-    if basis == BASIS_ALPACA:
-        return os.path.join(data_store.ALPACA_DAILY_DIR, f"{data_store.safe_symbol(ticker)}_daily.csv")
+    folder = _alpaca_dir(basis)
+    if folder is not None:
+        return os.path.join(folder, f"{data_store.safe_symbol(ticker)}_daily.csv")
     return data_store.cache_path(ticker, "daily")
 
 
@@ -300,17 +318,27 @@ def _next_meta(prev: DailyMeta | None, merged: pd.DataFrame, basis: str, full: b
                                anchor_checked=anchor_checked or prev.anchor_checked)
 
 
+def _bar_basis_ok(frame: pd.DataFrame, basis: str) -> bool:
+    """v266: a rebuilt frame (attrs bar_basis alpaca-rth) belongs in the
+    alpaca-rth cache only, and that cache takes nothing else (known-traps:
+    never write a frame across caches)."""
+    return (frame.attrs.get(BAR_BASIS_ATTR) == BASIS_ALPACA_RTH) == (basis == BASIS_ALPACA_RTH)
+
+
 def _check_source(ticker: str, fresh: pd.DataFrame, basis: str) -> None:
     src = fresh.attrs.get("source")
-    if src not in _SOURCES[basis]:
-        raise ValueError(f"{ticker}: a {src!r} frame cannot be written to the {basis} cache")
+    if src not in _SOURCES[basis] or not _bar_basis_ok(fresh, basis):
+        raise ValueError(f"{ticker}: a {src!r} frame (bar_basis {fresh.attrs.get(BAR_BASIS_ATTR)!r}) "
+                         f"cannot be written to the {basis} cache")
 
 
 def _guarded(ticker: str, closed: pd.DataFrame, basis: str, now: datetime | None) -> pd.DataFrame:
     """v266: the RTH guard, before the lease (its 30-minute fetch never runs
     under it). alpaca-all only: new bars from the first held field on are
     dropped; a held rewrite empties the frame, so the whole cached frame
-    stays. Logs and counts."""
+    stays. Logs and counts. alpaca-rth bars are never screened: they are
+    rebuilt from the guard's own 30-minute bins, so attribution would be
+    circular (controller decision, 2026-12-04)."""
     if basis != BASIS_ALPACA or closed.empty:
         return closed
     cached = read_daily(ticker, basis)
@@ -383,8 +411,12 @@ def _count(provider: str, asked: int, got: int) -> None:
         counters.count(provider, DataKind.DAILY_BARS, asker, "failed", n=asked - got)
 
 
-def _alpaca_only(frames: dict) -> dict:
-    return {t: df for t, df in frames.items() if df.attrs.get("source") == SOURCE_ALPACA}
+def _alpaca_only(frames: dict, basis: str = BASIS_ALPACA) -> dict:
+    """The Alpaca frames that belong in ``basis``' cache. A frame of the other
+    Alpaca basis (RTH_BAR_SOURCE flipped between basis_for and the fetch) is
+    a miss here, never a write."""
+    return {t: df for t, df in frames.items()
+            if df.attrs.get("source") == SOURCE_ALPACA and _bar_basis_ok(df, basis)}
 
 
 def _yf_frames(tickers: list[str], **kwargs) -> dict:
@@ -414,8 +446,9 @@ def _yf_frames(tickers: list[str], **kwargs) -> dict:
 
 
 def provider_window(tickers: list[str], start: date, end: date, basis: str) -> dict[str, pd.DataFrame]:
-    if basis == BASIS_ALPACA:
-        got, provider = _alpaca_only(router.daily_bars_between(tickers, start, end)), PROVIDER_ALPACA
+    if basis in _ALPACA_BASES:
+        got = _alpaca_only(router.daily_bars_between(tickers, start, end), basis)
+        provider = PROVIDER_ALPACA
     else:
         got = _yf_frames(tickers, start=start.isoformat(), end=(end + timedelta(days=1)).isoformat())
         provider = PROVIDER_YF
@@ -424,9 +457,9 @@ def provider_window(tickers: list[str], start: date, end: date, basis: str) -> d
 
 
 def provider_full(tickers: list[str], basis: str) -> dict[str, pd.DataFrame]:
-    if basis == BASIS_ALPACA:
+    if basis in _ALPACA_BASES:
         frames = router.daily_bars(tickers, config.DEFAULT_HISTORY_PERIOD, lambda ts, p: {})
-        got, provider = _alpaca_only(frames), PROVIDER_ALPACA
+        got, provider = _alpaca_only(frames, basis), PROVIDER_ALPACA
     else:
         got, provider = _yf_frames(tickers, period="max"), PROVIDER_YF
     _count(provider, len(tickers), len(got))

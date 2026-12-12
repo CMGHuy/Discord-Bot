@@ -50,6 +50,10 @@ DATA_DIR = "market_data"
 #: v171 D4: the alpaca-all daily cache (one basis per file); only
 #: daily_delta.write_daily writes it.
 ALPACA_DAILY_DIR = os.path.join(DATA_DIR, "daily_alpaca")
+#: v266: the alpaca-rth daily cache (RTH_BAR_SOURCE=rebuild), in its own folder
+#: so switching back to "provider" finds the alpaca-all files untouched; only
+#: daily_delta.write_daily writes it.
+ALPACA_RTH_DAILY_DIR = os.path.join(DATA_DIR, "daily_alpaca_rth")
 
 # Semantic timeframe -> the yfinance interval code and Yahoo's real depth.
 # folder    = subdirectory under market_data/ (what training runs point at)
