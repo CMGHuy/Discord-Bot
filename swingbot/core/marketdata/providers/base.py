@@ -2,10 +2,12 @@
 shapes every provider must hand back -- identical to what the yfinance path
 returns today, so no consumer can tell the sources apart."""
 import re
+from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 
+from swingbot import config
 from swingbot.core.marketdata.asset_class import classify
 
 NY = ZoneInfo("America/New_York")
@@ -18,6 +20,10 @@ SOURCE_FALLBACK = "yfinance-fallback"
 SOURCE_OLD_PRINT = "yfinance-old-print"
 SOURCE_SPOT = "spot"                 # v109: gold-api.com live spot quote
 SOURCE_SPOT_SCALED = "spot-scaled"   # v109: futures bars x live spot ratio
+#: v106/v266: the free SIP tape is delayed; a bar is requested, and a daily bar
+#: persisted, only once it is this old. Shared by the Alpaca provider (request
+#: end clamp) and daily_delta's persist rule (bar D after D's close + SIP_DELAY).
+SIP_DELAY = timedelta(minutes=16)
 #: v260 B2: a live price the shared layer served without fetching it in this
 #: call (hit, shared-wait, budget-deferred), and one answered by the in-process
 #: last-good fallback. Scan telemetry labels only -- never a router tag, so
@@ -29,6 +35,25 @@ SOURCE_STALE = "stale"
 #: Alpaca-eligible or plain-yfinance ticker. fetch's price buckets are built
 #: from it, so a new tag can never fall silently into "none".
 PRICE_SOURCES = (SOURCE_ALPACA, SOURCE_YF, SOURCE_FALLBACK, SOURCE_OLD_PRINT)
+
+#: v266 bar-side kill switch (config.RTH_BAR_SOURCE, read per call). Under
+#: "rebuild" the Alpaca provider builds daily bars from 30-minute bins and tags
+#: each frame attrs[BAR_BASIS_ATTR] = BASIS_ALPACA_RTH; daily_delta keeps those
+#: frames in their own cache and refuses them anywhere else.
+BASIS_ALPACA_RTH = "alpaca-rth"
+BAR_BASIS_ATTR = "bar_basis"
+#: attrs key on a rebuilt frame: the ISO dates whose Close is the 16:00 cross
+#: bin's Open because the provider's daily close fell outside the RTH range.
+#: In memory only (the caches hold OHLCV); the provider logs it at INFO.
+CLOSE_APPROX_ATTR = "close_approx"
+RTH_BAR_SOURCES = ("provider", "rebuild")
+
+
+def rth_bar_source() -> str:
+    """config.RTH_BAR_SOURCE read per call (SIGHUP-safe); unknown or unset is
+    "provider", today's bars."""
+    value = getattr(config, "RTH_BAR_SOURCE", "provider")
+    return value if value in RTH_BAR_SOURCES else "provider"
 
 _US_SHAPE = re.compile(r"^[A-Z]{1,5}(-[A-Z])?$")
 _COLS = {"open": "Open", "high": "High", "low": "Low", "close": "Close", "volume": "Volume"}

@@ -250,7 +250,41 @@ so these host steps are written in `DEPLOY_HETZNER.md` beside it.
 
 ## Results
 
-_Filled after the first housekeeping run._
+### Rollout (V264-19, 2026-12-12)
+
+Deployed 18e9cbac6 (bot 2.23.0) by re-running CI run 48989927844 about 22:10 UTC;
+V261-1 was live (`PROCESS_ROLE=refresher`).
+
+| Measure | Before | After first run |
+|---|---|---|
+| disk used (`/` volume, 38 GB) | 18 GB (51 %) | 19 GB (52 %), one extra image, 490 MB reclaimable |
+| `exports/` | 613 MB | 613 MB |
+| `logs/` | 175 MB | 175 MB |
+| `backups/` | 6.7 GB | 6.8 GB (holds the legacy tarball) |
+| `data/` | 780 MB | 694 MB |
+| `data/scan_telemetry.jsonl` | 11.8 MB, 21,014 lines | 1.9 MB, 1,542 lines (+ 5 monthly archives, 19,473 rows) |
+| `data/` legacy files | 41 paths | archived to `backups/legacy/legacy-data-2026-12.tar.gz` (138 files, 80.9 MB -> 13.0 MB) |
+| journald | 195 MB | 195 MB (cap 200 MB) |
+| build cache (`docker system df`) | not read | 681 MB |
+| `market_fetch_counts` rows | 9,634, oldest 2026-10-20 | 9,636, oldest 2026-10-20 |
+
+- First housekeeping run: 22:11:06 -> 22:11:52 UTC, `outcome=ok`, no rule errors.
+  telemetry rotated 2026-07..11 (pruned 0), growth_sims 1 file / 64,424 bytes,
+  chart_cache, full_history, trade_charts and market_fetch_counts 0.
+- Host files installed; `logrotate -d` considered 11 logs from the six patterns
+  and printed 0 `error:` lines.
+- Memory limits live (`docker inspect`): bot 1400m/700m, admin 1100m/750m,
+  db 768m/200m, refresher 1g/400m. Resource watch armed, all targets `ok`
+  (`housekeeping` was `missing` until the first run, no post).
+- Frame cache after the change: **not yet read** (no scan between the Saturday
+  deploy and this entry). Read `capacity` and `rss_mb_max` after the first
+  session, 2026-12-14.
+- **Deviation:** no housekeeping dry run before the first real run. The partner
+  chose to deploy after 21:30 UTC, so the job was due at refresher start.
+- **Deviation:** the host resource step runs on the existing `*/5` heartbeat
+  cron, not each minute (the hysteresis and the 36 h staleness need nothing
+  finer). Its per-target state lives in `logs/resource_watch.state`, not in the
+  heartbeat's state file.
 
 ### Pre-ship measurements (V264-18)
 

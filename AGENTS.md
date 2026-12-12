@@ -194,12 +194,12 @@ admin UI.
 Read the `docs/claude/` file:
 
 - `architecture.md`: changing `swingbot/core`, plan engine, scan pipeline or bear-regime shadow (v239, `BEAR_REGIME_MODE`; never a gate).
-- `known-traps.md`: data caching (provider calls via `core/marketdata/shared/`), v262 async
-  market data (`md_loop` is never the Discord loop, `MARKETDATA_ASYNC`, quote age = print time), scan output,
+- `known-traps.md`: data caching (provider calls via `core/marketdata/shared/`), v262 `MARKETDATA_ASYNC`
+  (`md_loop` off the Discord loop; quote age = print), scan output,
   embeds, 2% stop cap, liquidity floor, production `.env` (never `sed -i`), v245 `ANALYSIS_CACHE`,
   v263 `ALERT_EARLY_POST`/`STREAM_MONITOR` (no alert withdrawal; `off` = byte-identical;
-  a stream touch wakes, never fills), v271 stale daily frame guard (`freshness_dates`,
-  live only; tests pin `STALE_FRAME_GUARD`/`FRESHNESS_BY_DATE` off).
+  a stream touch wakes, never fills), v271 stale-frame guard (`freshness_dates`,
+  live only, tests pin off), 23/5 forming bar and SIP daily basis (v266, `SESSION_MODEL`, `RTH_BAR_SOURCE`).
 - `backtest-methodology.md`: running or interpreting a backtest, grid or
   validation. `edge-priorities.md`: choosing strategy work.
 - `document-conventions.md`: authoring a spec or plan.

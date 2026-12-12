@@ -1,15 +1,21 @@
 """v171 D4: the proven delta splice over two single-basis daily caches.
 
-Two caches, one basis per file, frames never cross:
+Three caches, one basis per file, frames never cross:
   * ``alpaca-all``: ``market_data/daily_alpaca/<SYM>_daily.csv``, Alpaca SIP
     daily bars, ``Adjustment.ALL``, for every symbol the scan routes to Alpaca.
+  * ``alpaca-rth`` (v266, ``RTH_BAR_SOURCE=rebuild``):
+    ``market_data/daily_alpaca_rth/<SYM>_daily.csv``, the Alpaca provider's
+    daily bars rebuilt from 30-minute bins (frames tagged
+    ``attrs["bar_basis"] = "alpaca-rth"``), for every Alpaca symbol while the
+    switch is on. Switching back finds the alpaca-all file untouched.
   * ``yfinance-auto_adjust``: the existing ``market_data/daily/<SYM>.csv``
     (yfinance ``auto_adjust=True``), for every other symbol.
 Each CSV has a sidecar ``<csv stem>.meta.json`` (``DailyMeta``).
 
 Rules (per file, on its own basis):
 
-  cold     no CSV -> "cold"; no or unreadable sidecar -> "no-meta"; sidecar
+  cold     no CSV -> "cold" ("basis-switch" when the other Alpaca basis has a
+           file); no or unreadable sidecar -> "no-meta"; sidecar
            basis != file basis -> "basis"; window longer than
            DELTA_WINDOW_MAX_DAYS -> "window-cap". Each goes straight to a full
            refetch on the same basis.
@@ -27,10 +33,16 @@ Rules (per file, on its own basis):
            DELTA_OVERLAP_TOLERANCE -> "overlap-mismatch". A refusal is logged
            and refetched in full from the file's own provider, never through
            history_splice's live-only path.
-  write    only bars dated before today; a union (merge_adjusted for a delta,
-           _union_full for a full fetch), never shallower than the file.
+  write    only bars dated on or before last_persistable: bar D once D's
+           regular close (early close included) is SIP_DELAY old (v266); with
+           only `today` given, bars dated before today. A union (merge_adjusted
+           for a delta, _union_full for a full fetch), never shallower than the file.
+  guard    alpaca-all only, after the write cut and before the lease (v266):
+           rth_guard.screen_write holds a new bar with a held field and every
+           later bar, keeps the whole cached frame for a held rewrite, and
+           record_result logs and counts on the refresher heartbeat.
   misses   a warm window miss serves the cached frame unchanged; a cold
-           alpaca-all full miss goes to the yfinance basis for this call
+           Alpaca (alpaca-all or alpaca-rth) full miss goes to the yfinance basis for this call
            (tagged yfinance-fallback); a refused symbol's full miss serves its
            cached frame; BudgetDeferred counts as a miss.
   spot     XAUUSD / XAGUSD are dropped before any fetch; write_daily refuses them.
@@ -45,20 +57,22 @@ from __future__ import annotations
 import dataclasses
 import logging
 import os
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
 
 from swingbot import config
+from swingbot.core.market import session
 from swingbot.core.infra.jsonio import atomic_write_json, read_json
 from swingbot.core.infra.swallowed import swallowed
-from swingbot.core.marketdata import data_store, spot_metals, yf_safe
+from swingbot.core.marketdata import data_store, rth_guard, spot_metals, yf_safe
 from swingbot.core.marketdata.adjustments import (
     _ADJUSTMENT_RATIO_DISPERSION, DELTA_OVERLAP_TOLERANCE, MIN_OVERLAP_BARS, merge_adjusted)
 from swingbot.core.marketdata.data_store import OHLCV_COLUMNS
 from swingbot.core.marketdata.providers import router
 from swingbot.core.marketdata.providers.base import (
-    NY, SOURCE_ALPACA, SOURCE_FALLBACK, SOURCE_YF, is_alpaca_eligible)
+    BAR_BASIS_ATTR, BASIS_ALPACA_RTH, NY, SIP_DELAY, SOURCE_ALPACA, SOURCE_FALLBACK, SOURCE_YF,
+    is_alpaca_eligible, rth_bar_source)
 from swingbot.core.marketdata.shared import counters, layer
 from swingbot.core.marketdata.shared.kinds import PROVIDER_ALPACA, PROVIDER_YF, Asker, DataKind
 
@@ -66,7 +80,13 @@ log = logging.getLogger(__name__)
 
 BASIS_ALPACA = "alpaca-all"
 BASIS_YF = "yfinance-auto_adjust"
-_SOURCES = {BASIS_ALPACA: {SOURCE_ALPACA}, BASIS_YF: {SOURCE_YF, SOURCE_FALLBACK}}
+#: v266: alpaca-rth (RTH_BAR_SOURCE=rebuild) is a third single-basis cache, fed
+#: only by frames the provider tagged attrs[BAR_BASIS_ATTR] = BASIS_ALPACA_RTH.
+_SOURCES = {BASIS_ALPACA: {SOURCE_ALPACA}, BASIS_ALPACA_RTH: {SOURCE_ALPACA},
+            BASIS_YF: {SOURCE_YF, SOURCE_FALLBACK}}
+_ALPACA_BASES = (BASIS_ALPACA, BASIS_ALPACA_RTH)
+#: the other Alpaca basis: its file existing makes a cold file a basis switch.
+_SIBLING = {BASIS_ALPACA: BASIS_ALPACA_RTH, BASIS_ALPACA_RTH: BASIS_ALPACA}
 _WINDOW_BDAYS = MIN_OVERLAP_BARS + 2
 _ANCHOR_SPAN_DAYS = 7
 _LEASE_DEADLINE_S = 10.0
@@ -88,23 +108,63 @@ class DailyMeta:
 _REQUIRED = ("basis", "last_full_fetch", "last_verified", "anchor_date", "anchor_close")
 
 
+def _utc_now() -> datetime:
+    """The module clock; tests pin this one name."""
+    return datetime.now(timezone.utc)
+
+
 def _today_ny() -> date:
-    return datetime.now(NY).date()
+    return _utc_now().astimezone(NY).date()
+
+
+def _clock(today: date | None, now: datetime | None) -> tuple[date, datetime | None]:
+    """(today, now) for one call. `now` given: today defaults to its New York
+    date (a naive `now` is New York time, as in session.py). `today` alone:
+    (today, None), the pre-v266 "dated before today" rule. Neither: the module
+    clock, so production runs the close-based rule."""
+    if now is not None:
+        now = now if now.tzinfo is not None else now.replace(tzinfo=NY)
+        return (today or now.astimezone(NY).date()), now
+    if today is not None:
+        return today, None
+    now = _utc_now()
+    return now.astimezone(NY).date(), now
+
+
+def last_persistable(*, now: datetime | None = None, today: date | None = None) -> date:
+    """v266: the newest bar date the daily cache may persist. With `now`: the New
+    York date of the last regular close (early close included, holidays
+    skipped) at least SIP_DELAY old, so bar D persists only once D's closing
+    prints are on the delayed tape, and never while overnight prints dated D
+    are still arriving. With `today` alone: the day before `today` (the
+    pre-v266 rule). Neither: the module clock."""
+    if now is None and today is not None:
+        return today - timedelta(days=1)
+    now = now if now is not None else _utc_now()
+    return session.last_regular_close(now - SIP_DELAY).astimezone(NY).date()
 
 
 # -- paths and sidecar ------------------------------------------------------------
 
 
 def basis_for(ticker: str) -> str:
-    """The cache this symbol lives in: the one the scan routes it to."""
+    """The cache this symbol lives in: the one the scan routes it to. v266:
+    an Alpaca symbol under RTH_BAR_SOURCE=rebuild lives in alpaca-rth (read
+    per call, so a SIGHUP flips the next fetch)."""
     if config.ALPACA_ENABLED and is_alpaca_eligible(ticker):
-        return BASIS_ALPACA
+        return BASIS_ALPACA_RTH if rth_bar_source() == "rebuild" else BASIS_ALPACA
     return BASIS_YF
 
 
+def _alpaca_dir(basis: str) -> str | None:
+    return {BASIS_ALPACA: data_store.ALPACA_DAILY_DIR,
+            BASIS_ALPACA_RTH: data_store.ALPACA_RTH_DAILY_DIR}.get(basis)
+
+
 def cache_file(ticker: str, basis: str) -> str:
-    if basis == BASIS_ALPACA:
-        return os.path.join(data_store.ALPACA_DAILY_DIR, f"{data_store.safe_symbol(ticker)}_daily.csv")
+    folder = _alpaca_dir(basis)
+    if folder is not None:
+        return os.path.join(folder, f"{data_store.safe_symbol(ticker)}_daily.csv")
     return data_store.cache_path(ticker, "daily")
 
 
@@ -243,8 +303,9 @@ def _anchor_of(frame: pd.DataFrame) -> tuple[str | None, float | None]:
 
 def _next_meta(prev: DailyMeta | None, merged: pd.DataFrame, basis: str, full: bool,
                today: date, anchor_checked: str | None,
-               vendor: pd.DataFrame | None = None) -> DailyMeta | None:
-    closed = merged[merged.index < pd.Timestamp(today)]
+               vendor: pd.DataFrame | None = None, through: date | None = None) -> DailyMeta | None:
+    cut = through if through is not None else today - timedelta(days=1)
+    closed = merged[merged.index <= pd.Timestamp(cut)]
     last_verified = closed.index.max().date().isoformat() if not closed.empty else None
     if full:
         # The fingerprint is the vendor's own bar: older cached bars kept by
@@ -260,24 +321,58 @@ def _next_meta(prev: DailyMeta | None, merged: pd.DataFrame, basis: str, full: b
                                anchor_checked=anchor_checked or prev.anchor_checked)
 
 
+def _bar_basis_ok(frame: pd.DataFrame, basis: str) -> bool:
+    """v266: a rebuilt frame (attrs bar_basis alpaca-rth) belongs in the
+    alpaca-rth cache only, and that cache takes nothing else (known-traps:
+    never write a frame across caches)."""
+    return (frame.attrs.get(BAR_BASIS_ATTR) == BASIS_ALPACA_RTH) == (basis == BASIS_ALPACA_RTH)
+
+
 def _check_source(ticker: str, fresh: pd.DataFrame, basis: str) -> None:
     src = fresh.attrs.get("source")
-    if src not in _SOURCES[basis]:
-        raise ValueError(f"{ticker}: a {src!r} frame cannot be written to the {basis} cache")
+    if src not in _SOURCES[basis] or not _bar_basis_ok(fresh, basis):
+        raise ValueError(f"{ticker}: a {src!r} frame (bar_basis {fresh.attrs.get(BAR_BASIS_ATTR)!r}) "
+                         f"cannot be written to the {basis} cache")
+
+
+def _guarded(ticker: str, closed: pd.DataFrame, basis: str, now: datetime | None) -> pd.DataFrame:
+    """v266: the RTH guard, before the lease (its 30-minute fetch never runs
+    under it). alpaca-all only: new bars from the first held field on are
+    dropped; a held rewrite empties the frame, so the whole cached frame
+    stays. Logs and counts. alpaca-rth bars are never screened: they are
+    rebuilt from the guard's own 30-minute bins, so attribution would be
+    circular (controller decision, 2026-12-04)."""
+    if basis != BASIS_ALPACA or closed.empty:
+        return closed
+    cached = read_daily(ticker, basis)
+    cached = _ohlcv(cached) if cached is not None and not cached.empty else None
+    new, rewritten = rth_guard.screen_write(ticker, closed, cached, now=now or _utc_now())
+    rth_guard.record_result(new, ticker)
+    rth_guard.record_result(rewritten, ticker, rewrite=True)
+    return rewritten.kept
 
 
 def write_daily(ticker: str, fresh: pd.DataFrame, *, basis: str, full: bool,
-                today: date | None = None, anchor_checked: str | None = None) -> pd.DataFrame | None:
-    """The one writer of both daily caches. Persists `fresh`'s bars dated before
-    `today` as a union with the file, under the key's lease, then the sidecar.
+                today: date | None = None, now: datetime | None = None,
+                anchor_checked: str | None = None) -> pd.DataFrame | None:
+    """The one writer of both daily caches. Persists `fresh`'s bars dated on or
+    before last_persistable (v266: after their regular close + SIP_DELAY when
+    `now` is given or read from the clock; before `today` when only `today` is
+    given) as a union with the file, under the key's lease, then the sidecar.
+    alpaca-all bars pass rth_guard first (v266), outside the lease.
     Returns the persisted frame."""
     data_store.refuse_spot_write(ticker)
     _check_source(ticker, fresh, basis)
-    today = today or _today_ny()
+    today, now = _clock(today, now)
+    through = last_persistable(now=now, today=today)
     closed = _ohlcv(fresh)
-    closed = closed[closed.index < pd.Timestamp(today)]
+    closed = closed[closed.index <= pd.Timestamp(through)]
     if closed.empty and not full:
         return read_daily(ticker, basis)
+    screened = _guarded(ticker, closed, basis, now)
+    if screened.empty and not closed.empty:
+        return read_daily(ticker, basis)      # the guard held every bar: write nothing, retry next cycle
+    closed = screened
     with layer.lease(DataKind.DAILY_BARS, ticker, asker=Asker.BACKGROUND,
                      deadline_s=_LEASE_DEADLINE_S) as held:
         if not held:
@@ -291,7 +386,7 @@ def write_daily(ticker: str, fresh: pd.DataFrame, *, basis: str, full: bool,
             return existing
         data_store.atomic_write_csv(merged, cache_file(ticker, basis))
         meta = _next_meta(read_meta(ticker, basis), merged, basis, full, today, anchor_checked,
-                          vendor=closed)
+                          vendor=closed, through=through)
         if meta is not None:
             _write_meta(ticker, basis, meta)
     return merged
@@ -319,8 +414,12 @@ def _count(provider: str, asked: int, got: int) -> None:
         counters.count(provider, DataKind.DAILY_BARS, asker, "failed", n=asked - got)
 
 
-def _alpaca_only(frames: dict) -> dict:
-    return {t: df for t, df in frames.items() if df.attrs.get("source") == SOURCE_ALPACA}
+def _alpaca_only(frames: dict, basis: str = BASIS_ALPACA) -> dict:
+    """The Alpaca frames that belong in ``basis``' cache. A frame of the other
+    Alpaca basis (RTH_BAR_SOURCE flipped between basis_for and the fetch) is
+    a miss here, never a write."""
+    return {t: df for t, df in frames.items()
+            if df.attrs.get("source") == SOURCE_ALPACA and _bar_basis_ok(df, basis)}
 
 
 def _yf_frames(tickers: list[str], **kwargs) -> dict:
@@ -350,8 +449,9 @@ def _yf_frames(tickers: list[str], **kwargs) -> dict:
 
 
 def provider_window(tickers: list[str], start: date, end: date, basis: str) -> dict[str, pd.DataFrame]:
-    if basis == BASIS_ALPACA:
-        got, provider = _alpaca_only(router.daily_bars_between(tickers, start, end)), PROVIDER_ALPACA
+    if basis in _ALPACA_BASES:
+        got = _alpaca_only(router.daily_bars_between(tickers, start, end), basis)
+        provider = PROVIDER_ALPACA
     else:
         got = _yf_frames(tickers, start=start.isoformat(), end=(end + timedelta(days=1)).isoformat())
         provider = PROVIDER_YF
@@ -360,9 +460,9 @@ def provider_window(tickers: list[str], start: date, end: date, basis: str) -> d
 
 
 def provider_full(tickers: list[str], basis: str) -> dict[str, pd.DataFrame]:
-    if basis == BASIS_ALPACA:
+    if basis in _ALPACA_BASES:
         frames = router.daily_bars(tickers, config.DEFAULT_HISTORY_PERIOD, lambda ts, p: {})
-        got, provider = _alpaca_only(frames), PROVIDER_ALPACA
+        got, provider = _alpaca_only(frames, basis), PROVIDER_ALPACA
     else:
         got, provider = _yf_frames(tickers, period="max"), PROVIDER_YF
     _count(provider, len(tickers), len(got))
@@ -412,9 +512,16 @@ def _with_forming(persisted: pd.DataFrame | None, provider_frame: pd.DataFrame,
     return out
 
 
-def _cold_reason(df, meta: DailyMeta | None, basis: str, today: date) -> str | None:
+def _switched(ticker: str, basis: str) -> bool:
+    """v266: a cold Alpaca file whose sibling basis has one -- RTH_BAR_SOURCE
+    just moved this symbol, so its one full refetch is logged at INFO."""
+    sibling = _SIBLING.get(basis)
+    return sibling is not None and os.path.exists(cache_file(ticker, sibling))
+
+
+def _cold_reason(ticker: str, df, meta: DailyMeta | None, basis: str, today: date) -> str | None:
     if df is None:
-        return "cold"
+        return "basis-switch" if _switched(ticker, basis) else "cold"
     if meta is None or not meta.last_verified:
         return "no-meta"
     if meta.basis != basis:
@@ -447,14 +554,17 @@ def _anchor_closes(basis: str, warm: list[str], metas: dict, today: date, fw) ->
 
 
 def _apply_delta(ticker: str, basis: str, cached: pd.DataFrame, fresh: pd.DataFrame,
-                 meta: DailyMeta, today: date, anchor_checked: bool) -> pd.DataFrame:
-    """Write only when the window holds a closed bar newer than last_verified;
-    otherwise only the sidecar, and only when the anchor was checked."""
+                 meta: DailyMeta, today: date, anchor_checked: bool,
+                 now: datetime | None = None) -> pd.DataFrame:
+    """Write only when the window holds a persistable bar newer than
+    last_verified; otherwise only the sidecar, and only when the anchor was checked."""
     idx = fresh.index
-    newer = (idx > pd.Timestamp(meta.last_verified)) & (idx < pd.Timestamp(today))
+    through = last_persistable(now=now, today=today)
+    newer = (idx > pd.Timestamp(meta.last_verified)) & (idx <= pd.Timestamp(through))
     stamp = today.isoformat() if anchor_checked else None
     if newer.any():
-        persisted = write_daily(ticker, fresh, basis=basis, full=False, today=today, anchor_checked=stamp)
+        persisted = write_daily(ticker, fresh, basis=basis, full=False, today=today, now=now,
+                                anchor_checked=stamp)
     else:
         if anchor_checked:
             _mark_anchor_checked(ticker, basis, today)
@@ -463,7 +573,7 @@ def _apply_delta(ticker: str, basis: str, cached: pd.DataFrame, fresh: pd.DataFr
 
 
 def _splice_warm(basis: str, warm: list[str], cached: dict, metas: dict, today: date,
-                 fw) -> tuple[dict, dict]:
+                 fw, now: datetime | None = None) -> tuple[dict, dict]:
     """(served frames, {refused symbol: reason}) for the warm symbols."""
     start = min(delta_window(metas[t], today)[0] for t in warm)
     frames = _fetch(fw, warm, start, today, basis)
@@ -479,7 +589,7 @@ def _splice_warm(basis: str, warm: list[str], cached: dict, metas: dict, today: 
         if reason is not None:
             refused[t] = reason
             continue
-        out[t] = _apply_delta(t, basis, cached[t], fresh, metas[t], today, t in anchors)
+        out[t] = _apply_delta(t, basis, cached[t], fresh, metas[t], today, t in anchors, now)
     return out, refused
 
 
@@ -493,16 +603,18 @@ def _log_drift(ticker: str, basis: str, before: DailyMeta | None, after: DailyMe
              ticker, basis, before.anchor_close, after.anchor_close, drift)
 
 
-def _write_full(ticker: str, basis: str, fresh: pd.DataFrame, today: date) -> pd.DataFrame:
+def _write_full(ticker: str, basis: str, fresh: pd.DataFrame, today: date,
+                now: datetime | None = None) -> pd.DataFrame:
     before = read_meta(ticker, basis)
-    persisted = write_daily(ticker, fresh, basis=basis, full=True, today=today)
+    persisted = write_daily(ticker, fresh, basis=basis, full=True, today=today, now=now)
     _log_drift(ticker, basis, before, read_meta(ticker, basis))
     frame = _with_forming(persisted, fresh, today)
     frame.attrs["source"] = fresh.attrs.get("source")
     return frame
 
 
-def _full_basis(basis: str, targets: list[str], cached: dict, today: date, fw, ff) -> dict:
+def _full_basis(basis: str, targets: list[str], cached: dict, today: date, fw, ff,
+                now: datetime | None = None) -> dict:
     """Full refetch of `targets` from this basis' own provider. A cold
     alpaca-all miss goes to the yfinance basis (tagged yfinance-fallback); a
     miss with a cached file serves that file."""
@@ -511,13 +623,13 @@ def _full_basis(basis: str, targets: list[str], cached: dict, today: date, fw, f
     for t in targets:
         fresh = got.get(t)
         if fresh is not None and not fresh.empty:
-            out[t] = _write_full(t, basis, fresh, today)
+            out[t] = _write_full(t, basis, fresh, today, now)
         elif cached.get(t) is not None:
             out[t] = cached[t]
         else:
             cold_miss.append(t)
-    if basis == BASIS_ALPACA and cold_miss:
-        for t, frame in _delta_basis(BASIS_YF, cold_miss, today, fw, ff).items():
+    if basis in _ALPACA_BASES and cold_miss:
+        for t, frame in _delta_basis(BASIS_YF, cold_miss, today, fw, ff, now).items():
             frame.attrs["source"] = SOURCE_FALLBACK
             out[t] = frame
     return out
@@ -532,49 +644,52 @@ def _log_refusals(basis: str, reasons: dict) -> list[str]:
     return targets
 
 
-def _delta_basis(basis: str, group: list[str], today: date, fw, ff) -> dict:
+def _delta_basis(basis: str, group: list[str], today: date, fw, ff,
+                 now: datetime | None = None) -> dict:
     cached = {t: read_daily(t, basis) for t in group}
     metas = {t: read_meta(t, basis) for t in group}
-    reasons = {t: _cold_reason(cached[t], metas[t], basis, today) for t in group}
+    reasons = {t: _cold_reason(t, cached[t], metas[t], basis, today) for t in group}
     warm = [t for t in group if reasons[t] is None]
-    out, refused = _splice_warm(basis, warm, cached, metas, today, fw) if warm else ({}, {})
+    out, refused = _splice_warm(basis, warm, cached, metas, today, fw, now) if warm else ({}, {})
     reasons.update(refused)
     targets = _log_refusals(basis, reasons)
     if targets:
-        out.update(_full_basis(basis, targets, cached, today, fw, ff))
+        out.update(_full_basis(basis, targets, cached, today, fw, ff, now))
     return out
 
 
-def delta_update(tickers, *, asker: Asker, today: date | None = None,
+def delta_update(tickers, *, asker: Asker, today: date | None = None, now: datetime | None = None,
                  fetch_window=None, fetch_full=None) -> dict[str, pd.DataFrame]:
     """Daily frames for `tickers` (upper-cased keys): each cache brought up to
-    date by a proven delta, or a full refetch where the delta is refused."""
+    date by a proven delta, or a full refetch where the delta is refused.
+    `now` (or the module clock when neither `now` nor `today` is given) sets
+    the persist cut; `today` keys the window and the in-memory forming bar."""
     fw = fetch_window or provider_window
     ff = fetch_full or provider_full
-    today = today or _today_ny()
+    today, now = _clock(today, now)
     with router.asker_scope(asker):
         try:
             out = {}
             for basis, group in _by_basis(_plain(tickers)).items():
-                out.update(_delta_basis(basis, group, today, fw, ff))
+                out.update(_delta_basis(basis, group, today, fw, ff, now))
             return out
         finally:
             counters.flush()
 
 
-def full_refetch(tickers, *, asker: Asker, today: date | None = None,
+def full_refetch(tickers, *, asker: Asker, today: date | None = None, now: datetime | None = None,
                  fetch_full=None, fetch_window=None) -> dict[str, pd.DataFrame]:
     """A full refetch of every symbol on its own basis (the weekly re-anchor);
-    logs each symbol whose anchor_close moved."""
+    logs each symbol whose anchor_close moved. `now`/`today` as delta_update."""
     fw = fetch_window or provider_window
     ff = fetch_full or provider_full
-    today = today or _today_ny()
+    today, now = _clock(today, now)
     with router.asker_scope(asker):
         try:
             out = {}
             for basis, group in _by_basis(_plain(tickers)).items():
                 cached = {t: read_daily(t, basis) for t in group}
-                out.update(_full_basis(basis, group, cached, today, fw, ff))
+                out.update(_full_basis(basis, group, cached, today, fw, ff, now))
             return out
         finally:
             counters.flush()

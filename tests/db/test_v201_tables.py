@@ -15,7 +15,8 @@ TABLES = {
     "quote_currencies": ("symbol", "code", "outcome", "checked_at", "retry_after"),
     "market_refresh_queue": ("kind", "key", "priority", "requested_at", "taken_at"),
     "market_refresh_marks": ("key", "started_at", "expires_at", "error", "error_at"),
-    "refresher_heartbeat": ("key", "beat_at", "cadence_s", "session", "cycle_ms", "last_error"),
+    "refresher_heartbeat": ("key", "beat_at", "cadence_s", "session", "cycle_ms", "last_error",
+                            "rth_guard_mismatches", "rth_guard_unexplained"),
 }
 NULLABLE = {"code", "retry_after", "taken_at", "error", "error_at", "cycle_ms", "last_error"}
 

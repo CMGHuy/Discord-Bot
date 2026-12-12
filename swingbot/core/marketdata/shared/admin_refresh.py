@@ -3,7 +3,10 @@
 Cadences and staleness thresholds are read from ``swingbot.config`` at call
 time, so a hot reload takes effect on the next cycle. Imports nothing but
 config, datetime and the session clock. v204 adds the snapshot staleness
-kind, cadence and key shapes.
+kind, cadence and key shapes. v266 keys every lookup on the six session
+phases (``session.session_phase``) plus the legacy three-state ``extended``;
+an unknown phase reads the ``closed`` values, and ``closed``/``pause`` are
+never stale.
 """
 from __future__ import annotations
 
@@ -25,14 +28,26 @@ HEARTBEAT_KEY = "refresher"
 QUEUE_RETENTION_S = 3600
 
 _CADENCE_ATTR = {
-    session.SESSION_REGULAR: "ADMIN_REFRESH_REGULAR_S",
-    session.SESSION_EXTENDED: "ADMIN_REFRESH_EXTENDED_S",
-    session.SESSION_CLOSED: "ADMIN_REFRESH_CLOSED_S",
+    session.PHASE_OVERNIGHT: "ADMIN_REFRESH_OVERNIGHT_S",
+    session.PHASE_PREMARKET: "ADMIN_REFRESH_PREMARKET_S",
+    session.PHASE_REGULAR: "ADMIN_REFRESH_REGULAR_S",
+    session.PHASE_AFTERHOURS: "ADMIN_REFRESH_AFTERHOURS_S",
+    session.PHASE_PAUSE: "ADMIN_REFRESH_PAUSE_S",
+    session.PHASE_CLOSED: "ADMIN_REFRESH_CLOSED_S",
+    session.SESSION_EXTENDED: "ADMIN_REFRESH_EXTENDED_S",   # legacy three-state key
 }
+_STALE_KINDS = ("price", "snapshot")
+#: closed and pause have no entry: never stale (labelled closed).
 _STALE_ATTR = {
-    ("price", session.SESSION_REGULAR): "ADMIN_STALE_PRICE_REGULAR_S",
+    ("price", session.PHASE_OVERNIGHT): "ADMIN_STALE_PRICE_OVERNIGHT_S",
+    ("price", session.PHASE_PREMARKET): "ADMIN_STALE_PRICE_PREMARKET_S",
+    ("price", session.PHASE_REGULAR): "ADMIN_STALE_PRICE_REGULAR_S",
+    ("price", session.PHASE_AFTERHOURS): "ADMIN_STALE_PRICE_AFTERHOURS_S",
     ("price", session.SESSION_EXTENDED): "ADMIN_STALE_PRICE_EXTENDED_S",
-    ("snapshot", session.SESSION_REGULAR): "ADMIN_STALE_SNAPSHOT_REGULAR_S",
+    ("snapshot", session.PHASE_OVERNIGHT): "ADMIN_STALE_SNAPSHOT_OVERNIGHT_S",
+    ("snapshot", session.PHASE_PREMARKET): "ADMIN_STALE_SNAPSHOT_PREMARKET_S",
+    ("snapshot", session.PHASE_REGULAR): "ADMIN_STALE_SNAPSHOT_REGULAR_S",
+    ("snapshot", session.PHASE_AFTERHOURS): "ADMIN_STALE_SNAPSHOT_AFTERHOURS_S",
     ("snapshot", session.SESSION_EXTENDED): "ADMIN_STALE_SNAPSHOT_EXTENDED_S",
 }
 
@@ -41,21 +56,23 @@ def refresher_on() -> bool:
     return config.ADMIN_REFRESHER == "on" and config.MARKETDATA_LAYER == "on"
 
 
-def cadence_s(state: str) -> float:
-    attr = _CADENCE_ATTR.get(state)
-    if attr is None:
-        raise ValueError(f"unknown session state {state!r}")
+def _phase_value(table: dict, phase) -> float:
+    """``table[phase]``'s config value; an unknown phase reads the closed key (v266 § 2)."""
+    attr = table.get(phase) or table[session.PHASE_CLOSED]
     return float(getattr(config, attr))
 
 
-def stale_after_s(kind: str, state: str) -> float | None:
-    """Absolute threshold; None when closed (labelled closed, never stale)."""
-    if state == session.SESSION_CLOSED:
-        return None
-    attr = _STALE_ATTR.get((kind, state))
-    if attr is None:
-        raise ValueError(f"unknown staleness kind/state {kind!r}/{state!r}")
-    return float(getattr(config, attr))
+def cadence_s(phase: str) -> float:
+    """Seconds between refresher cycles in ``phase`` (a session phase or legacy state)."""
+    return _phase_value(_CADENCE_ATTR, phase)
+
+
+def stale_after_s(kind: str, phase: str) -> float | None:
+    """Absolute threshold; None when closed, paused or unknown (never stale)."""
+    if kind not in _STALE_KINDS:
+        raise ValueError(f"unknown staleness kind {kind!r}")
+    attr = _STALE_ATTR.get((kind, phase))
+    return None if attr is None else float(getattr(config, attr))
 
 
 def heartbeat_stalled(beat_at: datetime | None, cadence: float,
@@ -75,9 +92,13 @@ SNAPSHOT_ANALYTICS = "analytics.snapshot"
 #: scope.LEDGERS, restated so marketdata imports nothing from analytics (pinned by test).
 _LEDGERS = ("main", "weak", "both")
 _SNAPSHOT_CADENCE_ATTR = {
-    session.SESSION_REGULAR: "ADMIN_SNAPSHOT_REGULAR_S",
-    session.SESSION_EXTENDED: "ADMIN_SNAPSHOT_EXTENDED_S",
-    session.SESSION_CLOSED: "ADMIN_SNAPSHOT_CLOSED_S",
+    session.PHASE_OVERNIGHT: "ADMIN_SNAPSHOT_OVERNIGHT_S",
+    session.PHASE_PREMARKET: "ADMIN_SNAPSHOT_PREMARKET_S",
+    session.PHASE_REGULAR: "ADMIN_SNAPSHOT_REGULAR_S",
+    session.PHASE_AFTERHOURS: "ADMIN_SNAPSHOT_AFTERHOURS_S",
+    session.PHASE_PAUSE: "ADMIN_SNAPSHOT_PAUSE_S",
+    session.PHASE_CLOSED: "ADMIN_SNAPSHOT_CLOSED_S",
+    session.SESSION_EXTENDED: "ADMIN_SNAPSHOT_EXTENDED_S",   # legacy three-state key
 }
 _MONTH = r"\d{4}-(?:0[1-9]|1[0-2])"
 _LEDGER = "|".join(_LEDGERS)
@@ -95,11 +116,9 @@ _SNAPSHOT_KEY = re.compile(
 _MARK_PREFIX = "snapshot:"
 
 
-def snapshot_cadence_s(state: str) -> float:
-    attr = _SNAPSHOT_CADENCE_ATTR.get(state)
-    if attr is None:
-        raise ValueError(f"unknown session state {state!r}")
-    return float(getattr(config, attr))
+def snapshot_cadence_s(phase: str) -> float:
+    """Seconds between snapshot rebuilds in ``phase``; unknown -> the closed cadence."""
+    return _phase_value(_SNAPSHOT_CADENCE_ATTR, phase)
 
 
 def snapshot_mark_timeout_s() -> float:

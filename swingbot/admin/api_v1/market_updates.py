@@ -148,23 +148,42 @@ def _heartbeat_row() -> dict | None:
         return None
 
 
+#: v266: cumulative RTH-guard counters on the refresher heartbeat row (V266-11):
+#: held bars, and bars with an unexplained discrepancy (logged, never held).
+_GUARD_COUNTERS = ("rth_guard_mismatches", "rth_guard_unexplained")
+
+
+def _count(value: Any) -> int:
+    try:
+        return max(0, int(value or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _guard_counts(row: dict) -> dict[str, int]:
+    """Both counters as non-negative ints; 0 when the row or column is missing."""
+    return {key: _count(row.get(key)) for key in _GUARD_COUNTERS}
+
+
 def status_block(now: datetime | None = None) -> dict:
     from swingbot.core.market import session
     from swingbot.core.marketdata.shared import admin_refresh
     now = now or datetime.now(timezone.utc)
     state = session.session_state(now)
+    phase = session.session_phase(now)
     row = _heartbeat_row() or {}
     beat_at = row.get("beat_at")
-    cadence = row.get("cadence_s") or admin_refresh.cadence_s(state)
+    cadence = row.get("cadence_s") or admin_refresh.cadence_s(phase)
     stalled = admin_refresh.refresher_on() and admin_refresh.heartbeat_stalled(
         beat_at, cadence, now)
     return {
         "session": state,
+        "phase": phase,
         "last_close_at": iso(session.last_regular_close(now)),
-        "stale_price_s": admin_refresh.stale_after_s("price", state),
-        "stale_snapshot_s": admin_refresh.stale_after_s("snapshot", state),
+        "stale_price_s": admin_refresh.stale_after_s("price", phase),
+        "stale_snapshot_s": admin_refresh.stale_after_s("snapshot", phase),
         "heartbeat": {"beat_at": iso(beat_at), "cadence_s": cadence,
-                      "stalled": bool(stalled)},
+                      "stalled": bool(stalled), **_guard_counts(row)},
     }
 
 
@@ -175,10 +194,11 @@ def refresher_health() -> dict:
         return {"status": "off", "beat_at": None, "cadence_s": None, "last_error": None}
     row = _heartbeat_row() or {}
     beat_at = row.get("beat_at")
-    cadence = row.get("cadence_s") or admin_refresh.cadence_s(session.session_state())
+    cadence = row.get("cadence_s") or admin_refresh.cadence_s(session.session_phase())
     stalled = admin_refresh.heartbeat_stalled(beat_at, cadence)
     return {"status": "stalled" if stalled else "ok", "beat_at": iso(beat_at),
-            "cadence_s": cadence, "last_error": row.get("last_error")}
+            "cadence_s": cadence, "last_error": row.get("last_error"),
+            **_guard_counts(row)}
 
 
 def _string_list(payload: Any, field: str) -> list[str]:

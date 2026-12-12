@@ -300,6 +300,26 @@ range); Volume on 10 days (AAPL, MSFT, IWM, GLD; 2.1-4.4 % above the
 leakage. Controller decision: the guard switched from reconstruction to
 attribution (§ 3).
 
+### Control run, post-launch (V266-10 run late, 2026-12-12 UTC)
+
+V266-10 was meant to run before the first overnight session (2026-12-07 02:00
+UTC); it ran on 2026-12-12 instead, so it is a post-launch read, not a
+pre-launch control. `scripts/ops/rth_guard_check.py --days 20` over the 92
+production watchlist tickers, window 2026-11-21..2026-12-11 (overnight era
+from 2026-12-07), 1260 days checked per source, 2 tickers not Alpaca-eligible.
+
+| Source | Pairs | Days checked | Held days | Unexplained days (Volume / High / Low / Close) |
+|---|---|---|---|---|
+| alpaca | 92 | 1260 | 0 | 370 (363 / 3 / 9 / 1) |
+| yfinance | 92 | 1260 | 1 (MSTR 2026-12-07, Volume, `trade_date` window) | 370 (363 / 3 / 9 / 1) |
+
+Reading: Alpaca daily bars, the only source the write-path guard screens, show
+no held day across the overnight era, so no overnight print reached an Alpaca
+daily field and `RTH_BAR_SOURCE` stays `provider`. The one yfinance held day
+(MSTR Volume on the first trade date of the night session) is a router
+question for V266-22 and the partner. Unexplained counts are the expected
+volume and official-price differences and change nothing.
+
 ## Sources
 
 - DTCC, "The shift to 24x5 trading":

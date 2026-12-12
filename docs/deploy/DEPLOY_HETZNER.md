@@ -233,6 +233,22 @@ rewrites it. Check `alembic history` first: a revision stacked on `v255_001`
 later is rolled back too. Rolling forward re-runs the backfill, which only fills
 missing keys.
 
+**Rolling back past v266: downgrade `v266_001` first, from the new image.**
+The image-only path aborts before `up` when the older image does not know
+`v266_001` (the two RTH-guard counter columns on `refresher_heartbeat`). Read
+its parent with
+`grep -n "^down_revision" swingbot/core/db/migrations/versions/v266_001_rth_guard_mismatches.py`,
+then run, from the image that is still running:
+
+    bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot alembic downgrade <that down_revision>"
+
+This drops both counters (the totals are lost; nothing else reads them).
+Check `alembic history` first for revisions stacked on `v266_001`. Before
+any code rollback, try the two switches above: `SESSION_MODEL=rth` restores
+the clock and `RTH_BAR_SOURCE` governs the bars, both without a deploy.
+`scripts/ops/rollback_to.sh` needs no extra step (PITR restores the database
+at the target's own revision).
+
 **Rolling back past v209: downgrade first, from the new image.** The image-only
 path above aborts before `up` when the older image does not know `v209_001`.
 Before switching to an image older than v209, run the downgrade from the image
@@ -1021,6 +1037,98 @@ release: older images block the queue's `alert` rows as `malformed_payload`
 (LIFECYCLE_NOTIFICATIONS.md § Rollback). Never set `STREAM_MONITOR=on` on a
 dev instance in the hope that it connects. `PROCESS_ROLE` keeps it off there,
 and Alpaca allows one stream socket per account.
+
+### v266 session clock and RTH-only daily bars
+
+From Sunday 2026-12-06 21:00 New York, US equities trade 23/5: day session
+04:00-20:00, a pause 20:00-21:00, and an overnight session 21:00-04:00 whose
+prints carry the next trading day's date. Two hot-reloaded switches
+(section "Data Sources", both read per call):
+
+| Flag | Values | Default | Production value | Set |
+|---|---|---|---|---|
+| `SESSION_MODEL` | `23x5` \| `rth` | `23x5` | `23x5` | at the v266 deploy (V266-21 writes the date) |
+| `RTH_BAR_SOURCE` | `provider` \| `rebuild` | `provider` | `provider` | at the v266 deploy (V266-21 writes the date) |
+
+A bad value falls back to the default, never to `off`.
+
+**Phase knobs** (seconds, hot-reloaded). The refresher, the admin market
+status and the admin price/snapshot staleness are keyed on the session phase
+(`overnight`, `premarket`, `regular`, `afterhours`, `pause`, `closed`). The
+regular and closed keys stay as they were; the 14 new keys:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `ADMIN_REFRESH_PREMARKET_S`, `ADMIN_REFRESH_AFTERHOURS_S`, `ADMIN_REFRESH_OVERNIGHT_S` | 300 | refresher quote cycle |
+| `ADMIN_REFRESH_PAUSE_S` | 1800 | refresher quote cycle in the 20:00-21:00 pause |
+| `ADMIN_STALE_PRICE_PREMARKET_S`, `ADMIN_STALE_PRICE_AFTERHOURS_S`, `ADMIN_STALE_PRICE_OVERNIGHT_S` | 900 | a price older than this is labelled stale and re-queued |
+| `ADMIN_SNAPSHOT_PREMARKET_S`, `ADMIN_SNAPSHOT_AFTERHOURS_S`, `ADMIN_SNAPSHOT_OVERNIGHT_S` | 900 | snapshot rebuild interval |
+| `ADMIN_SNAPSHOT_PAUSE_S` | 3600 | snapshot rebuild interval in the pause |
+| `ADMIN_STALE_SNAPSHOT_PREMARKET_S`, `ADMIN_STALE_SNAPSHOT_AFTERHOURS_S`, `ADMIN_STALE_SNAPSHOT_OVERNIGHT_S` | 1800 | a snapshot older than this is labelled stale |
+
+The defaults equal the old `*_EXTENDED_S` values (the pause takes the
+`*_CLOSED_S` cadence and, like `closed`, has no staleness), so nothing
+changes outside the new night window. The four `*_EXTENDED_S` keys now serve
+only a caller passing the three-state `extended`. Under `SESSION_MODEL=rth`
+the phase is never `overnight` or `pause`, so those keys go unused.
+
+**Kill switch 1, the clock: `SESSION_MODEL=rth`.** Use it if the exchanges
+slip the launch or the night cadence misbehaves. 20:00-04:00 reads `closed`
+again: the refresher cadence, the admin `phase` and staleness, and the
+Alpaca price verdict go back to today's three-state behaviour. It never
+touches bars.
+
+**Kill switch 2, the bars: `RTH_BAR_SOURCE=rebuild`.** Use it if the RTH
+guard holds bars after launch (V266-22 decides). The Alpaca provider then
+builds daily bars from 30-minute bins: Open, High, Low from the regular
+session, Volume over 04:00-20:00, Close = the provider's daily close when it
+lies inside that range, else the 16:00 bin's Open (logged at INFO as
+`rth rebuild <ticker>: close_approx on <N> day(s), last <date>`). They are
+written under basis `alpaca-rth` to `market_data/daily_alpaca_rth/`, a cache
+of their own. What `rebuild` costs:
+
+- **30-minute bins on every daily request.** Each daily fetch, the short
+  delta window included, reads 48 rows per symbol per day instead of one, so
+  far fewer symbols fit one request (`alpaca_provider.rows_per_symbol`).
+- **A cold cache.** The switch logs `full refetch (basis-switch)` once per
+  symbol and refetches `DEFAULT_HISTORY_PERIOD` (10 years: about
+  80,000-115,000 rows, 8-12 pages per symbol). A symbol whose batch misses
+  is served from yfinance for that call and retried, so the `alpaca-rth`
+  cache may take a few scan cycles to fill.
+- **The Alpaca rate-limit tier is unchecked.** v266 never measured the
+  requests per minute a full `rebuild` refetch makes against the account's
+  tier. After the switch, watch the bot log for Alpaca errors and the
+  Fallback column on System → Providers.
+
+Switching back to `provider` finds the `alpaca-all` files in
+`market_data/daily_alpaca/` untouched (no second refetch). The
+`daily_alpaca_rth/` folder can stay; never copy files between the two.
+
+**Flipping either switch** (from the laptop, through the wrapper; mirror the
+VM `.env` change into the repo per `mirror-prod`):
+
+    bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && python3 scripts/ops/env_set.py SESSION_MODEL rth && docker compose kill -s HUP bot"
+    bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && python3 scripts/ops/env_set.py RTH_BAR_SOURCE rebuild && docker compose kill -s HUP bot"
+
+Per container: the **bot** (scan, stop monitor, daily-bar writes) applies a
+change only on that SIGHUP; check `SIGHUP reload complete -- 1 setting(s) changed`
+in its log. The **admin** re-reads `.env` when its mtime changes, on its next
+request. The **refresher** compares the `.env` signature on every inner tick.
+Neither needs a restart. `env_set.py` edits the bind-mounted `.env` in place;
+never `sed -i` it (known-traps).
+
+**The RTH guard** screens each new `alpaca-all` daily bar against 30-minute
+bins before it is written. Its log lines (bot log):
+`rth_guard mismatch <ticker> <date> <Fields>` (WARNING: a field moved by
+prints outside 04:00-20:00; that bar and every later bar of the write are
+held and retried next cycle), `rth_guard unexplained <ticker> <date> <Fields>`
+(INFO: logged and counted, never held; the SIP basis makes a few of these
+normal, see known-traps), and
+`rth_guard rewrite held <ticker>: <N> rewritten bar(s) kept from the cache, nothing written`.
+Both totals are cumulative columns on the `refresher_heartbeat` row
+(`rth_guard_mismatches`, `rth_guard_unexplained`) and show on System →
+Providers as "Daily-bar guard". Read-only check:
+`bash scripts/ops/ssh-hetzner.sh "grep -h 'rth_guard' /opt/swing-bot/logs/*.log | tail -20"`.
 
 ## Not scheduled yet: the option-chain archive
 

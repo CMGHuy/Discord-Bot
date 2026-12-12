@@ -103,6 +103,7 @@ def door(monkeypatch):
     state = {"quotes": {}, "closes": {}, "close_reads": []}
     monkeypatch.setattr(admin_refresh, "refresher_on", lambda: True)
     monkeypatch.setattr(session, "session_state", lambda now=None: "extended")
+    monkeypatch.setattr(session, "session_phase", lambda now=None: "premarket")
 
     def read_quotes(symbols, **_kw):
         return {s.upper(): state["quotes"][s.upper()] for s in symbols

@@ -2,7 +2,7 @@
 caches, fetches one window per basis in bounded workers, and writes cold
 frames back so the next scan is warm."""
 import os
-from datetime import date
+from datetime import date, datetime, timezone
 
 import pandas as pd
 import pytest
@@ -27,7 +27,7 @@ def market(monkeypatch, tmp_path):
                        "BATCH_FETCH_CHUNK_SIZE": 100}.items():
         monkeypatch.setattr(config, key, value)
     monkeypatch.setattr(fetch, "ProcessPoolExecutor", _InlineProcessPool)
-    monkeypatch.setattr(dd, "_today_ny", lambda: TODAY)
+    monkeypatch.setattr(dd, "_utc_now", lambda: datetime(2026, 10, 16, 14, 0, tzinfo=timezone.utc))  # 10:00 ET on TODAY
     data_store.clear_normalized_frame_cache()
     m = Market()
     window, full = m.providers(TODAY)

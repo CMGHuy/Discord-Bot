@@ -838,3 +838,56 @@ a behaviour change, never a fixture to refresh.
   at the price the plan is built at. `trigger_distance_bar_pct` on the plan
   document is the frame-close distance, kept so the change stays measurable.
   Neither one gates posting.
+
+## 23/5 session: the overnight forming bar and the SIP daily basis (v266)
+
+From 2026-12-06 US equities trade 23/5: day session 04:00-20:00 New York,
+pause 20:00-21:00, overnight 21:00-04:00, whose prints carry the **next**
+trading day's date. `session.session_phase`, `trade_date` and
+`is_market_live` (switch `SESSION_MODEL`) describe it; `session_state`,
+`is_tape_open`, `session_date` and the other old helpers are unchanged and
+still call the night `closed`.
+
+- **A next-day-dated forming bar exists from 00:00 New York.**
+  `daily_delta._with_forming` attaches every provider bar dated on or after
+  the calendar today, and overnight prints start bar D+1 after midnight.
+  `strategy_pass.completed_frame(df, now)` therefore keeps rows up to the New
+  York date of `session.last_regular_close(now)` and drops every later row,
+  at any hour and under either `SESSION_MODEL`. Never key a closed-bar cut
+  on the calendar today, on `is_regular_session`, or on "drop the last row":
+  between 00:00 and 09:30 that lets the D+1 bar of partial overnight prints
+  reach the strategies, which is lookahead into the next session (`no-lookahead`).
+  The persist side has the same rule: `write_daily(now=)` keeps bar D only
+  when `D <= last_persistable(now)`, the date of the last regular close
+  before `now - SIP_DELAY` (16 minutes).
+- **Non-trading-dated rows are dropped in the Alpaca provider, never in
+  `to_yf_daily`.** A Sunday-dated bar from the 21:00 open goes in
+  `AlpacaProvider.daily_bars` / `daily_bars_between`; `to_yf_daily` stays
+  byte-identical because the v162 training store uses it.
+- **SIP daily bars cannot be rebuilt from 30-minute bins, field by field.**
+  Measured 2026-12-04 (8 tickers, 112 days, `scripts/ops/rth_guard_check.py`):
+  Open is the official opening print (inside the 09:30 bin, not that bin's
+  Open); Close is the official closing print (off the 16:00 bin's Open beyond
+  tolerance on about 8 days in 42); High and Low are the regular-session
+  range; Volume is the **04:00-20:00** sum, not the regular session's, and on
+  some tickers (AAPL, MSFT, IWM, GLD) 2.1-4.4 % above even that, with no
+  print that explains it. So the guard (`rth_guard.attribute_bar`)
+  attributes, it does not reconstruct: a field is held only when prints
+  outside 04:00-20:00 explain its difference (premarket too, for the Open).
+  Anything else is `rth_guard unexplained <ticker> <date> <Fields>` (INFO),
+  counted in `refresher_heartbeat.rth_guard_unexplained`, never held. Do not
+  "fix" unexplained volume by tightening the check: it is the SIP basis. A
+  held field (`rth_guard mismatch ...`, WARNING, `rth_guard_mismatches`) is
+  the real signal.
+- **A held bar holds every later bar of its write**, so the cache never gains
+  a hole; a held rewrite keeps the whole cached frame. The day's own
+  20:00-24:00 bins do not exist at a 16:16 write, so an evening leak into a
+  written bar is caught only when a later refetch changes that bar.
+- **Three daily caches now, one basis each.** `market_data/daily_alpaca_rth/`
+  (basis `alpaca-rth`, written only under `RTH_BAR_SOURCE=rebuild`) joins
+  `daily_alpaca/` (`alpaca-all`) and `daily/` (yfinance). Each refuses the
+  others' frames; never copy a file across. Rebuilt bars are not
+  guard-screened (they come from the same bins). `close_approx` lives only
+  in the frame's `attrs` and an INFO line: the caches hold OHLCV only.
+- **The guard screens `alpaca-all` only.** yfinance daily bars are measured
+  by `scripts/ops/rth_guard_check.py`, never screened on write.

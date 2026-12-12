@@ -21,6 +21,9 @@ class FakeProvider:
     def daily_bars_between(self, tickers, start, end):
         self._maybe(); self.between = (list(tickers), start, end)
         return {t: _df() for t in tickers if t in self.daily}
+    def halfhour_bins(self, tickers, start, end):
+        self._maybe(); self.halfhour = (list(tickers), start, end)
+        return {t: _df() for t in tickers if t in self.daily}
     def latest_prices(self, tickers, max_age):
         self._maybe(); return {t: p for t, p in self.prices.items() if t in tickers}
     def latest_quotes(self, tickers, max_age):
@@ -376,3 +379,42 @@ def test_reset_zeroes_the_old_print_count(enabled, monkeypatch):
     router.latest_prices(["MSFT"], yf_prices([], {"MSFT": 2.0}))
     router.reset()
     assert router.stats()["old_print"] == 0
+
+
+
+#: --- v266: all-session 30-minute bins for the RTH guard ------------------------------
+
+def test_halfhour_bins_is_alpaca_only_and_tagged(enabled, monkeypatch):
+    from datetime import date
+    prov = FakeProvider(daily={"AAPL"}); _use(monkeypatch, prov)
+    out = router.halfhour_bins(["AAPL", "SAP.DE", "XAUUSD"], date(2026, 10, 14), date(2026, 10, 15))
+    assert set(out) == {"AAPL"} and out["AAPL"].attrs["source"] == "alpaca"
+    assert prov.halfhour == (["AAPL"], date(2026, 10, 14), date(2026, 10, 15))
+
+
+def test_halfhour_bins_without_a_provider_is_none(monkeypatch):
+    from datetime import date
+    monkeypatch.setattr(config, "ALPACA_ENABLED", False); router.reset()
+    prov = FakeProvider(daily={"AAPL"}); _use(monkeypatch, prov)
+    assert router.halfhour_bins(["AAPL"], date(2026, 10, 14), date(2026, 10, 15)) is None
+    assert prov.calls == 0
+
+
+def test_halfhour_bins_failed_fetch_is_empty_not_none(enabled, monkeypatch):
+    from datetime import date
+    _use(monkeypatch, FakeProvider(daily={"AAPL"}, exc=AlpacaMiss("boom")))
+    assert router.halfhour_bins(["AAPL"], date(2026, 10, 14), date(2026, 10, 15)) == {}
+
+
+def test_halfhour_bins_batches_fit_one_page(enabled, monkeypatch):
+    from datetime import date
+    prov = FakeProvider(daily={"AAPL"}); _use(monkeypatch, prov)
+    seen = []
+    monkeypatch.setattr(router, "_attempt_many",
+                        lambda method, batches, *args: seen.append((method, batches, args)) or [])
+    tickers = [f"T{chr(65 + i // 26)}{chr(65 + i % 26)}" for i in range(120)]
+    router.halfhour_bins(tickers, date(2026, 10, 1), date(2026, 10, 1))
+    method, batches, args = seen[0]
+    per = router.ROWS_PER_PAGE // (2 * router.HALFHOUR_ROWS_PER_DAY)   # one day + the evening before
+    assert method == "halfhour_bins" and args == (date(2026, 10, 1), date(2026, 10, 1))
+    assert max(len(b) for b in batches) == per and sum(len(b) for b in batches) == 120
