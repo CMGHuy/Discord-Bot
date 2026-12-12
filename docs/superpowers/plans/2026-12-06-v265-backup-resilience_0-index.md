@@ -10,6 +10,16 @@
 **Depends on:** nothing hard. v261 (V261-14 `scripts/ops/emit_event.py`): soft, every `backup.job` call is guarded by the file's existence. v264 (V264-11 legacy archive `backups/legacy/legacy-data-2026-12.tar.gz`): soft, the legacy pull is a no-op until the archive exists on the VM. Both were unmerged on 2026-12-06. See `## Handoff`.
 
 ## Goal
+- **Retry rule changed in the final review (supersedes "Undelivered notices retry" above and
+  the commit-only-when-all-delivered wording in V265-7b/V265-8).** The whole-branch review
+  found the rule re-ran the step every 5 minutes after any undelivered post, re-posting every
+  bad item and flooding the shared 2000-line log. Now `backup_watch.py` takes `--hold
+  job[,job]`; the shell commits the proposed state every run, holding back only the items whose
+  post failed (they retry at the next hourly evaluation), and `no-webhook` commits and logs
+  `delivered=no-webhook`. Accepted residual: if the `--hold` call itself fails, `.next` is
+  removed, nothing is committed and the next 5-minute run re-evaluates (logged `backup
+  verdict=error`); helper failure only. Part files `_3-freshness-watch.md` keep the old text as
+  a historical record.
 
 Every backup this project keeps lives on the Hetzner VM's own disk except
 one: the copy the partner pulls to this PC with `/backup-pull`, by hand. On
