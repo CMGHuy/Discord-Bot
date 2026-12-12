@@ -1077,7 +1077,9 @@ FIELDS: list[Field] = [
     Field("ADMIN_REFRESH_EXTENDED_S", "ADMIN_REFRESH_EXTENDED_S", "Data Sources",
           "Refresher cadence: pre/after hours (s)", type="number", default="300",
           min=60, max=3600, step=1,
-          help="v201. Seconds between refresher quote cycles in pre-market and after-hours."),
+          help="v201. Seconds between refresher quote cycles in pre-market and after-hours."
+               " v266: the refresher and the admin read the per-phase PREMARKET / AFTERHOURS / "
+               "OVERNIGHT keys; this key serves only a caller passing the three-state 'extended'."),
     Field("ADMIN_REFRESH_CLOSED_S", "ADMIN_REFRESH_CLOSED_S", "Data Sources",
           "Refresher cadence: market closed (s)", type="number", default="1800",
           min=300, max=7200, step=1,
@@ -1101,7 +1103,9 @@ FIELDS: list[Field] = [
     Field("ADMIN_STALE_PRICE_EXTENDED_S", "ADMIN_STALE_PRICE_EXTENDED_S", "Data Sources",
           "Price stale after: pre/after hours (s)", type="number", default="900",
           min=60, max=7200, step=1,
-          help="v201. A stored price older than this is labelled stale in pre-market and after-hours."),
+          help="v201. A stored price older than this is labelled stale in pre-market and after-hours."
+               " v266: the refresher and the admin read the per-phase PREMARKET / AFTERHOURS / "
+               "OVERNIGHT keys; this key serves only a caller passing the three-state 'extended'."),
     Field("ADMIN_SNAPSHOT_REGULAR_S", "ADMIN_SNAPSHOT_REGULAR_S", "Data Sources",
           "Snapshot cadence: regular hours (s)", type="number", default="300",
           min=60, max=3600, step=1,
@@ -1110,7 +1114,9 @@ FIELDS: list[Field] = [
     Field("ADMIN_SNAPSHOT_EXTENDED_S", "ADMIN_SNAPSHOT_EXTENDED_S", "Data Sources",
           "Snapshot cadence: pre/after hours (s)", type="number", default="900",
           min=60, max=7200, step=1,
-          help="v204. Seconds between admin snapshot rebuilds in pre-market and after-hours."),
+          help="v204. Seconds between admin snapshot rebuilds in pre-market and after-hours."
+               " v266: the refresher and the admin read the per-phase PREMARKET / AFTERHOURS / "
+               "OVERNIGHT keys; this key serves only a caller passing the three-state 'extended'."),
     Field("ADMIN_SNAPSHOT_CLOSED_S", "ADMIN_SNAPSHOT_CLOSED_S", "Data Sources",
           "Snapshot cadence: market closed (s)", type="number", default="3600",
           min=300, max=21600, step=1,
@@ -1131,7 +1137,9 @@ FIELDS: list[Field] = [
           min=300, max=7200, step=1,
           help="v204. A snapshot older than this is labelled stale in pre-market and "
                "after-hours. While the market is closed, a snapshot is stale when it was "
-               "built before the last regular close, or when its inputs are stale."),
+               "built before the last regular close, or when its inputs are stale."
+               " v266: the refresher and the admin read the per-phase PREMARKET / AFTERHOURS / "
+               "OVERNIGHT keys; this key serves only a caller passing the three-state 'extended'."),
     Field("BENCHMARK_PROXY_SYMBOLS", "BENCHMARK_PROXY_SYMBOLS", "Data Sources",
           "Benchmark ETF proxies (index=ETF,...)", default="^IXIC=ONEQ,^DJI=DIA",
           help="v208. Analytics Benchmark tab uses the ETF's daily change when Yahoo has no "
@@ -1157,6 +1165,68 @@ FIELDS: list[Field] = [
                "(market_data/daily_alpaca_rth/, one full refetch per symbol on the switch). "
                "Set 'rebuild' if overnight prints leak into the SIP daily bars. Read per "
                "call. A bad value falls back to provider."),
+    # v266 § 2: admin refresher, price-staleness and snapshot knobs per session phase
+    # (New York: premarket 04:00-09:30, afterhours close-20:00, overnight 21:00-04:00,
+    # pause 20:00-21:00). Defaults copy the EXTENDED keys (live phases) / CLOSED keys (pause).
+    Field("ADMIN_REFRESH_PREMARKET_S", "ADMIN_REFRESH_PREMARKET_S", "Data Sources",
+          "Refresher cadence: pre-market (s)", type="number", default="300",
+          min=60, max=3600, step=1,
+          help="v266. Seconds between refresher quote cycles in pre-market (04:00-09:30 New York)."),
+    Field("ADMIN_REFRESH_AFTERHOURS_S", "ADMIN_REFRESH_AFTERHOURS_S", "Data Sources",
+          "Refresher cadence: after-hours (s)", type="number", default="300",
+          min=60, max=3600, step=1,
+          help="v266. Seconds between refresher quote cycles after the regular close until 20:00 New York."),
+    Field("ADMIN_REFRESH_OVERNIGHT_S", "ADMIN_REFRESH_OVERNIGHT_S", "Data Sources",
+          "Refresher cadence: overnight session (s)", type="number", default="300",
+          min=60, max=3600, step=1,
+          help="v266. Seconds between refresher quote cycles in the overnight session "
+               "(21:00-04:00 New York, SESSION_MODEL=23x5)."),
+    Field("ADMIN_REFRESH_PAUSE_S", "ADMIN_REFRESH_PAUSE_S", "Data Sources",
+          "Refresher cadence: maintenance pause (s)", type="number", default="1800",
+          min=300, max=7200, step=1,
+          help="v266. Seconds between refresher quote cycles in the 20:00-21:00 New York "
+               "maintenance pause (SESSION_MODEL=23x5). Prices are never labelled stale then."),
+    Field("ADMIN_STALE_PRICE_PREMARKET_S", "ADMIN_STALE_PRICE_PREMARKET_S", "Data Sources",
+          "Price stale after: pre-market (s)", type="number", default="900",
+          min=60, max=7200, step=1,
+          help="v266. A stored price older than this is labelled stale in pre-market."),
+    Field("ADMIN_STALE_PRICE_AFTERHOURS_S", "ADMIN_STALE_PRICE_AFTERHOURS_S", "Data Sources",
+          "Price stale after: after-hours (s)", type="number", default="900",
+          min=60, max=7200, step=1,
+          help="v266. A stored price older than this is labelled stale in after-hours."),
+    Field("ADMIN_STALE_PRICE_OVERNIGHT_S", "ADMIN_STALE_PRICE_OVERNIGHT_S", "Data Sources",
+          "Price stale after: overnight session (s)", type="number", default="900",
+          min=60, max=7200, step=1,
+          help="v266. A stored price older than this is labelled stale in the overnight session."),
+    Field("ADMIN_SNAPSHOT_PREMARKET_S", "ADMIN_SNAPSHOT_PREMARKET_S", "Data Sources",
+          "Snapshot cadence: pre-market (s)", type="number", default="900",
+          min=60, max=7200, step=1,
+          help="v266. Seconds between admin snapshot rebuilds in pre-market."),
+    Field("ADMIN_SNAPSHOT_AFTERHOURS_S", "ADMIN_SNAPSHOT_AFTERHOURS_S", "Data Sources",
+          "Snapshot cadence: after-hours (s)", type="number", default="900",
+          min=60, max=7200, step=1,
+          help="v266. Seconds between admin snapshot rebuilds in after-hours."),
+    Field("ADMIN_SNAPSHOT_OVERNIGHT_S", "ADMIN_SNAPSHOT_OVERNIGHT_S", "Data Sources",
+          "Snapshot cadence: overnight session (s)", type="number", default="900",
+          min=60, max=7200, step=1,
+          help="v266. Seconds between admin snapshot rebuilds in the overnight session."),
+    Field("ADMIN_SNAPSHOT_PAUSE_S", "ADMIN_SNAPSHOT_PAUSE_S", "Data Sources",
+          "Snapshot cadence: maintenance pause (s)", type="number", default="3600",
+          min=300, max=21600, step=1,
+          help="v266. Seconds between admin snapshot rebuilds in the 20:00-21:00 New York "
+               "maintenance pause. A snapshot is judged then like while the market is closed."),
+    Field("ADMIN_STALE_SNAPSHOT_PREMARKET_S", "ADMIN_STALE_SNAPSHOT_PREMARKET_S", "Data Sources",
+          "Snapshot stale after: pre-market (s)", type="number", default="1800",
+          min=300, max=7200, step=1,
+          help="v266. A snapshot older than this is labelled stale in pre-market."),
+    Field("ADMIN_STALE_SNAPSHOT_AFTERHOURS_S", "ADMIN_STALE_SNAPSHOT_AFTERHOURS_S", "Data Sources",
+          "Snapshot stale after: after-hours (s)", type="number", default="1800",
+          min=300, max=7200, step=1,
+          help="v266. A snapshot older than this is labelled stale in after-hours."),
+    Field("ADMIN_STALE_SNAPSHOT_OVERNIGHT_S", "ADMIN_STALE_SNAPSHOT_OVERNIGHT_S", "Data Sources",
+          "Snapshot stale after: overnight session (s)", type="number", default="1800",
+          min=300, max=7200, step=1,
+          help="v266. A snapshot older than this is labelled stale in the overnight session."),
     # v148: ops alerts (spec O3/O4).
     Field("PROVIDER_FALLBACK_ALERT_PCT", "PROVIDER_FALLBACK_ALERT_PCT", "Data Sources",
           "Ops alert: provider fallback above (%)", type="number", default="20",
