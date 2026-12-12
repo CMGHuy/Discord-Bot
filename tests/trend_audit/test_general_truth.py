@@ -41,6 +41,11 @@ def test_an_exact_20pct_rally_rearms_despite_float_error():
     assert list(got) == [100, 100, 84]
 
 
+def test_a_new_high_resets_the_trough():
+    got = peaks.running_peak(_closes([100, 70, 101, 90, 95]))
+    assert list(got) == [100, 100, 101, 101, 101]
+
+
 @pytest.mark.parametrize("trough,rally,peak_after", [(81, 98.01, 98.01), (81.5, 99, 100)])
 def test_rearm_needs_the_trigger_drop_and_it_is_inclusive(trough, rally, peak_after):
     # 1 - 81/100 == 0.18999999999999995: only the EPS slack opens the episode.
