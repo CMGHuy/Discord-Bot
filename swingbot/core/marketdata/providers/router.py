@@ -20,7 +20,8 @@ from swingbot.core.infra.logsetup import with_current_context
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.marketdata import call_events, spot_metals
 from swingbot.core.marketdata.providers.alpaca_provider import (
-    ROWS_PER_PAGE, AlpacaAuthError, AlpacaMiss, AlpacaProvider, symbols_per_request)
+    ROWS_PER_PAGE, AlpacaAuthError, AlpacaMiss, AlpacaProvider, rows_per_symbol,
+    symbols_per_request)
 from swingbot.core.marketdata.providers.base import (
     SOURCE_ALPACA, SOURCE_FALLBACK, SOURCE_OLD_PRINT, SOURCE_SPOT, SOURCE_YF,
     is_alpaca_eligible)
@@ -542,8 +543,7 @@ def daily_bars_between(tickers, start, end) -> dict:
     if _active_provider() is None:
         return {}
     wanted = [t for t in tickers if is_alpaca_eligible(t)]
-    rows = (end - start).days * 252 // 365 + 10
-    n = max(1, ROWS_PER_PAGE // rows)
+    n = max(1, ROWS_PER_PAGE // rows_per_symbol((end - start).days))   # v266: bins count under rebuild
     batches = [wanted[i:i + n] for i in range(0, len(wanted), n)]
     got = {}
     for part in _attempt_many("daily_bars_between", batches, start, end):

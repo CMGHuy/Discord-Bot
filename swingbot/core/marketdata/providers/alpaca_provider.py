@@ -11,8 +11,10 @@ from alpaca.data.requests import StockBarsRequest, StockSnapshotRequest
 from alpaca.data.timeframe import TimeFrame, TimeFrameUnit
 
 from swingbot.core.market import session
+from swingbot.core.marketdata import rth_guard
 from swingbot.core.marketdata.providers.base import (
-    NY, SIP_DELAY, to_alpaca_symbol, to_yf_daily, to_yf_hourly)
+    BAR_BASIS_ATTR, BASIS_ALPACA_RTH, CLOSE_APPROX_ATTR, NY, SIP_DELAY, rth_bar_source,
+    to_alpaca_symbol, to_yf_daily, to_yf_hourly)
 from swingbot.core.marketdata.shared.kinds import QuoteDetail
 
 log = logging.getLogger(__name__)
@@ -79,11 +81,25 @@ def _start_for(period: str, now: datetime) -> datetime:
     return HISTORY_FLOOR if days is None else max(HISTORY_FLOOR, now - timedelta(days=days))
 
 
+#: v266 RTH_BAR_SOURCE=rebuild: 30-minute rows per symbol-day a rebuilt daily
+#: request also reads (46 live bins under 23/5, rounded up, as the router's
+#: HALFHOUR_ROWS_PER_DAY).
+REBUILD_ROWS_PER_DAY = 48
+
+
+def rows_per_symbol(days: int) -> int:
+    """Rows one symbol's daily request over ``days`` calendar days reads: its
+    daily bars, times the 30-minute bins per day under RTH_BAR_SOURCE=rebuild
+    (the rebuild fetches those bins in the same call)."""
+    rows = days * 252 // 365 + 10
+    return rows * REBUILD_ROWS_PER_DAY if rth_bar_source() == "rebuild" else rows
+
+
 def symbols_per_request(period: str, now: datetime = None) -> int:
-    """Symbols whose daily bars for `period` fit one 10k-row page (v106 T13a)."""
+    """Symbols whose daily bars for `period` fit one 10k-row page (v106 T13a);
+    v266: under RTH_BAR_SOURCE=rebuild the 30-minute bins count too."""
     now = now or datetime.now(timezone.utc)
-    rows = (now - _start_for(period, now)).days * 252 // 365 + 10
-    return max(1, ROWS_PER_PAGE // rows)
+    return max(1, ROWS_PER_PAGE // rows_per_symbol((now - _start_for(period, now)).days))
 
 
 def _tape_is_live(now: datetime) -> bool:
@@ -112,6 +128,31 @@ def _daily_frames(raw: dict) -> dict:
     with no row is absent, like a ticker Alpaca returned nothing for."""
     frames = {t: _trading_days_only(to_yf_daily(df)) for t, df in raw.items() if not df.empty}
     return {t: df for t, df in frames.items() if not df.empty}
+
+
+def rebuild_daily(daily: pd.DataFrame, bins: pd.DataFrame | None, ticker: str = "") -> pd.DataFrame:
+    """v266 RTH_BAR_SOURCE=rebuild: the provider's daily frame rebuilt in the
+    measured basis from the same pass's 30-minute ``bins``. Open, High, Low
+    from the regular-session bins with the closing cross, Volume over
+    04:00-20:00 (rth_guard.guard_frame); Close = the provider's close when it
+    lies inside that RTH range (rth_guard.close_in_range), else the 16:00
+    cross bin's Open, that date listed in attrs[CLOSE_APPROX_ATTR]. High and
+    Low widen to the Close, as in the rebuild rule. A day without a
+    regular-session bin is dropped. Tagged attrs[BAR_BASIS_ATTR] = BASIS_ALPACA_RTH."""
+    guard = rth_guard.guard_frame(bins)
+    days = daily.index.intersection(guard.index)
+    out = guard.loc[days].copy()
+    vendor = daily.loc[days, "Close"].astype("float64")
+    ok = pd.Series([rth_guard.close_in_range(c, {"Low": lo, "High": hi})
+                    for c, lo, hi in zip(vendor, out["Low"], out["High"])], index=days, dtype=bool)
+    out["Close"] = vendor.where(ok, out["Close"])
+    out["High"] = out[["High", "Close"]].max(axis=1)
+    out["Low"] = out[["Low", "Close"]].min(axis=1)
+    approx = tuple(ts.date().isoformat() for ts in days[~ok.to_numpy()])
+    out.attrs = {BAR_BASIS_ATTR: BASIS_ALPACA_RTH, CLOSE_APPROX_ATTR: approx}
+    if approx:
+        log.info("rth rebuild %s: close_approx on %d day(s), last %s", ticker, len(approx), approx[-1])
+    return out
 
 
 class AlpacaProvider:
@@ -145,17 +186,34 @@ class AlpacaProvider:
 
     def daily_bars(self, tickers, period):
         now = self._now()
-        raw = self._bars(tickers, TimeFrame.Day, _start_for(period, now))
-        return _daily_frames(raw)
+        start = _start_for(period, now)
+        frames = _daily_frames(self._bars(tickers, TimeFrame.Day, start))
+        if rth_bar_source() != "rebuild":
+            return frames
+        return self._rebuilt(frames, start.astimezone(NY).date(), now.astimezone(NY).date(),
+                             Adjustment.ALL)
 
     def daily_bars_between(self, tickers, start, end, *, adjustment=Adjustment.ALL):
         """v171 D4: daily bars dated start..end (inclusive), SIP, Adjustment.ALL.
         v232: ``adjustment`` (default ALL, unchanged) lets the live-replay
-        reconciliation ask for RAW and SPLIT bars; nothing else passes it."""
+        reconciliation ask for RAW and SPLIT bars; nothing else passes it.
+        v266: under RTH_BAR_SOURCE=rebuild the bars are rebuilt (_rebuilt)."""
         lo = datetime(start.year, start.month, start.day, tzinfo=timezone.utc)
         hi = datetime(end.year, end.month, end.day, tzinfo=timezone.utc) + timedelta(days=1)
-        raw = self._bars(tickers, TimeFrame.Day, lo, hi, adjustment=adjustment)
-        return _daily_frames(raw)
+        frames = _daily_frames(self._bars(tickers, TimeFrame.Day, lo, hi, adjustment=adjustment))
+        if rth_bar_source() != "rebuild":
+            return frames
+        return self._rebuilt(frames, start, end, adjustment)
+
+    def _rebuilt(self, frames, start, end, adjustment):
+        """v266 RTH_BAR_SOURCE=rebuild: each daily frame rebuilt from 30-minute
+        bins of the same dates and adjustment (rebuild_daily). A ticker whose
+        bins did not come back, or that keeps no day, is absent: a miss."""
+        if not frames:
+            return {}
+        bins = self.halfhour_bins(list(frames), start, end, adjustment=adjustment)
+        out = {t: rebuild_daily(daily, bins.get(t), t) for t, daily in frames.items()}
+        return {t: df for t, df in out.items() if not df.empty}
 
     def intraday_bars(self, ticker, interval):
         if interval != "1h":
