@@ -37,7 +37,8 @@ SHADOW_MAX_BYTES = 20 * 1024 * 1024
 SHADOW_BACKUPS = 3
 PRICE_TOLERANCE = 0.005
 COLD_SAMPLE_AT = dtime(15, 0)
-TALLY_KEYS = ("frame_pairs_cache", "frame_pairs_fetched", "frame_diffs", "containment",
+TALLY_KEYS = ("frame_pairs_cache", "frame_pairs_fetched", "frame_diffs", "frame_diffs_cache",
+              "containment",
               "price_pairs_same", "price_diffs", "divergent", "uncomparable", "denied")
 LOGGED_VERDICTS = frozenset({"diff", "containment", "divergent"})
 
@@ -213,7 +214,11 @@ def _keys(row: dict) -> tuple[str, ...]:
         return _PRICE_KEYS.get(verdict, ())
     if kind == "frame" and verdict == "pair":
         return (f"frame_pairs_{row.get('bucket')}",)
-    return _FRAME_KEYS.get(verdict, ()) if kind == "frame" else ()
+    if kind != "frame":
+        return ()
+    if verdict == "diff" and row.get("bucket") == "cache":
+        return ("frame_diffs_cache",)
+    return _FRAME_KEYS.get(verdict, ())
 
 
 class ShadowTally:

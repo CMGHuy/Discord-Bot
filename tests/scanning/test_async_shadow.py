@@ -169,13 +169,15 @@ def test_tally_maps_rows_to_the_power_and_diff_counts():
                 {"kind": "frame", "verdict": "pair", "bucket": "fetched"},
                 {"kind": "frame", "verdict": "diff", "bucket": "fetched"},
                 {"kind": "frame", "verdict": "containment", "bucket": "cache"},
+                {"kind": "frame", "verdict": "diff", "bucket": "cache"},
                 {"kind": "price", "verdict": "same"}, {"kind": "price", "verdict": "diff"},
                 {"kind": "price", "verdict": "match"}, {"kind": "price", "verdict": "divergent"},
                 {"kind": "price", "verdict": "uncomparable"}, {"kind": "denied", "what": "bars"},
                 {"kind": "frame", "verdict": "pair", "bucket": "elsewhere"}]:
         tally.record(row)
     assert tally.snapshot_and_clear() == {
-        "frame_pairs_cache": 1, "frame_pairs_fetched": 1, "frame_diffs": 1, "containment": 1,
+        "frame_pairs_cache": 1, "frame_pairs_fetched": 1, "frame_diffs": 1, "frame_diffs_cache": 1,
+        "containment": 1,
         "price_pairs_same": 2, "price_diffs": 1, "divergent": 1, "uncomparable": 1, "denied": 1}
     cleared = tally.snapshot_and_clear()
     assert set(cleared.values()) == {0} and list(cleared) == list(sh.TALLY_KEYS)

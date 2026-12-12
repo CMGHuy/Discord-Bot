@@ -41,7 +41,10 @@ GOLDEN_HARD_FILTERS = {
     "min_risk_reward_ratio": 0.01, "confluence_deviation_pct": 1.0,
 }
 # Config fields run_case leaves alone: secrets and connection strings.
-_UNPINNED = frozenset({"DATABASE_URL"})
+# v271: the freshness switches keep the session pin (tests/conftest.py, off):
+# the golden frames end at GOLDEN_NOW, so the default "on" would skip any case
+# run with a later `now` as a stale frame.
+_UNPINNED = frozenset({"DATABASE_URL", "STALE_FRAME_GUARD", "FRESHNESS_BY_DATE"})
 
 HERMETIC_IO = analyze.ScanIO(
     stop_requested=lambda: False,

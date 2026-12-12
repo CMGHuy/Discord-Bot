@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 from swingbot import config
@@ -235,6 +236,8 @@ _tally = async_shadow.ShadowTally()
 _COMPARABLE = (None, "cache", SOURCE_ALPACA)
 _cold_lock = threading.Lock()
 _cold_state: dict = {"session": None}
+_compare_lock = threading.Lock()
+_compare_executor: ThreadPoolExecutor | None = None
 
 
 def reset_shadow() -> None:
@@ -363,12 +366,30 @@ def shadow_frames(sync_frames: dict, sync_sources: dict, period: str, sync_at: d
         client = _client(Asker.SCAN_SHADOW)
         if client is None:
             return
-        rows = _frame_rows(frames, sources, await _shadow_bars(client, jobs, period), sync_at, cold)
-        _record(rows)
-        if cold:
-            async_shadow.append_log([_cold_row(rows, len(jobs))])
+        fresh = await _shadow_bars(client, jobs, period)
+        # Seconds of CPU for a full watchlist: off the loop thread, or its
+        # heartbeat goes stale and md_loop restarts the loop (prod, 2026-12-11).
+        await asyncio.get_running_loop().run_in_executor(
+            _compare_pool(), _compare_and_record, frames, sources, fresh, sync_at, cold, len(jobs))
 
     _submit(call, f"async shadow frames x{len(jobs)}{' (cold sample)' if cold else ''}")
+
+
+def _compare_and_record(frames: dict, sources: dict, fresh: dict, sync_at: datetime,
+                        cold: bool, tickers: int) -> None:
+    rows = _frame_rows(frames, sources, fresh, sync_at, cold)
+    _record(rows)
+    if cold:
+        async_shadow.append_log([_cold_row(rows, tickers)])
+
+
+def _compare_pool() -> ThreadPoolExecutor:
+    """One worker: shadow frame comparisons run one at a time, never on md_loop."""
+    global _compare_executor
+    with _compare_lock:
+        if _compare_executor is None:
+            _compare_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="md-shadow-compare")
+        return _compare_executor
 
 
 def shadow_telemetry() -> dict:

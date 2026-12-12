@@ -131,3 +131,35 @@ def test_render_names_the_verdict_reasons_and_each_session():
     assert text.splitlines()[0] == "Async shadow soak: EXTEND"
     assert "same-quote_at price pairs 100 < 200" in text
     assert all(f"2026-12-{d:02d}" in text for d in WEEK)
+
+
+def test_cache_frame_diffs_are_counted_but_never_fail():
+    """A cached daily bar the vendor has since revised differs from a fresh
+    fetch: that is the cache's age, not the async client."""
+    rows = _soak(frame_diffs_cache=40) + [
+        {"at": _at(11, "20:55"), "kind": "frame", "verdict": "diff", "bucket": "cache", "ticker": "AAPL"}]
+    result = rpt.evaluate(rows)
+    assert result["verdict"] == "switch" and result["examples"] == []
+    assert result["totals"]["frame_diffs_cache"] == 200
+    assert "fr.cdif" in rpt.render(result)
+
+
+def test_a_tally_written_before_the_split_does_not_fail_on_its_mixed_frame_count():
+    rows = _soak()
+    del rows[0]["frame_diffs_cache"]
+    rows[0]["frame_diffs"] = 90
+    assert rpt.evaluate(rows)["verdict"] == "switch"
+
+
+def test_a_fetched_diff_logged_before_the_split_still_fails():
+    rows = _soak() + [
+        {"at": _at(11, "20:55"), "kind": "frame", "verdict": "diff", "bucket": "fetched", "ticker": "AAPL"}]
+    del rows[0]["frame_diffs_cache"]
+    result = rpt.evaluate(rows)
+    assert result["verdict"] == "fail" and result["examples"][0]["ticker"] == "AAPL"
+
+
+def test_a_cache_containment_violation_still_fails():
+    rows = _soak() + [
+        {"at": _at(11, "20:55"), "kind": "frame", "verdict": "containment", "bucket": "cache", "ticker": "AAPL"}]
+    assert rpt.evaluate(rows)["verdict"] == "fail"
