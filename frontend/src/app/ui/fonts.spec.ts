@@ -86,14 +86,14 @@ describe('v240 §2: the metric-matched fallback faces', () => {
 describe('v240 §2: the font tokens', () => {
   const SANS = '"Jost", "Jost Fallback", "Jost Fallback Android", system-ui, sans-serif';
 
-  it('sets --font-sans to Jost, then its fallbacks', () => {
-    expect(TOKENS).toMatch(/^\s*--font-sans: "Jost", "Jost Fallback", "Jost Fallback Android", system-ui, sans-serif;/m);
-    expect(resolveToken('--font-sans')).toBe(SANS);
-  });
-
-  it('makes --font-mono an alias of --font-sans: there is no mono face', () => {
-    expect(TOKENS).toMatch(/^\s*--font-mono: var\(--font-sans\);/m);
-    expect(resolveToken('--font-mono')).toBe(SANS);
+  // Merged (v268) from "sets --font-sans to Jost, then its fallbacks" and "makes --font-mono an
+  // alias of --font-sans: there is no mono face".
+  it.each([
+    { case: 'sets --font-sans to Jost, then its fallbacks', token: '--font-sans', declaration: /^\s*--font-sans: "Jost", "Jost Fallback", "Jost Fallback Android", system-ui, sans-serif;/m },
+    { case: 'makes --font-mono an alias of --font-sans: there is no mono face', token: '--font-mono', declaration: /^\s*--font-mono: var\(--font-sans\);/m },
+  ])('the font tokens: $case', ({ token, declaration }) => {
+    expect(TOKENS).toMatch(declaration);
+    expect(resolveToken(token)).toBe(SANS);
   });
 
   it('leaves --font-num and --font-figure reading those tokens, so no component changes', () => {

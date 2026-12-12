@@ -279,14 +279,14 @@ describe('the cold-load copies equal the resolved Navy --bg (v167 §7, v240)', (
   const bg = resolveTokenIn('navy', '--bg').toLowerCase();
   const read = (file: string) => readFileSync(join(process.cwd(), file), 'utf8');
 
-  it('index.html paints the theme-color meta in the Navy --bg', () => {
-    const meta = read('src/index.html').match(/<meta name="theme-color" content="([^"]+)">/);
-    expect(meta?.[1].toLowerCase()).toBe(bg);
-  });
-
-  it('index.html paints the inline cold-load ground in the Navy --bg', () => {
-    const inline = read('src/index.html').match(/<style>html, body \{ background: ([^;]+); \}<\/style>/);
-    expect(inline?.[1].toLowerCase()).toBe(bg);
+  // Merged (v268) from "index.html paints the theme-color meta in the Navy --bg" and "index.html
+  // paints the inline cold-load ground in the Navy --bg".
+  it.each([
+    { case: 'the theme-color meta', pattern: /<meta name="theme-color" content="([^"]+)">/ },
+    { case: 'the inline cold-load ground', pattern: /<style>html, body \{ background: ([^;]+); \}<\/style>/ },
+  ])('index.html paints $case in the Navy --bg', ({ pattern }) => {
+    const found = read('src/index.html').match(pattern);
+    expect(found?.[1].toLowerCase()).toBe(bg);
   });
 
   it("the manifest's theme_color and background_color are the Navy --bg", () => {

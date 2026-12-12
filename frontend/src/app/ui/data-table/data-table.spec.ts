@@ -529,29 +529,25 @@ describe('DataTable reordering', () => {
     expect(headerText()).toEqual(['Held', 'Ticker']);
   });
 
-  it('reorders on drop and emits the new order', () => {
-    drag(2, 0);                                   // Held onto Ticker
-    expect(host.reordered.at(-1)).toEqual(['held', 'ticker', 'pnl']);
+  // Merged (v268) from "reorders on drop and emits the new order" and "moves rather than swaps
+  // across a gap" (a swap is only equivalent for adjacent columns; dropped across two, a column
+  // should land where it was dropped).
+  it.each([
+    { case: 'reorders on drop and emits the new order (Held onto Ticker)', from: 2, to: 0, expected: ['held', 'ticker', 'pnl'] },
+    { case: 'moves rather than swaps across a gap (Ticker onto Held)', from: 0, to: 2, expected: ['pnl', 'held', 'ticker'] },
+  ])('drag: $case', ({ from, to, expected }) => {
+    drag(from, to);
+    expect(host.reordered.at(-1)).toEqual(expected);
   });
 
-  it('moves rather than swaps across a gap', () => {
-    // A swap is only equivalent for adjacent columns; dropped across two, a
-    // column should land where it was dropped.
-    drag(0, 2);                                   // Ticker onto Held
-    expect(host.reordered.at(-1)).toEqual(['pnl', 'held', 'ticker']);
-  });
-
-  it('will not drag a pinned column', () => {
+  // Merged (v268) from "will not drag a pinned column" and "will not drop onto a pinned column".
+  it.each([
+    { case: 'will not drag a pinned column', from: 0, to: 2 },
+    { case: 'will not drop onto a pinned column', from: 2, to: 0 },
+  ])('pinned: $case', ({ from, to }) => {
     host.pinned.set(['ticker']);
     fixture.detectChanges();
-    drag(0, 2);
-    expect(host.reordered).toEqual([]);
-  });
-
-  it('will not drop onto a pinned column', () => {
-    host.pinned.set(['ticker']);
-    fixture.detectChanges();
-    drag(2, 0);
+    drag(from, to);
     expect(host.reordered).toEqual([]);
   });
 

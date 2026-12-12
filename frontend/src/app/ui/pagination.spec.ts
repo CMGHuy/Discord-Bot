@@ -61,11 +61,16 @@ describe('PaginationComponent', () => {
     expect(range()).toBe('51–75 of 90');
   });
 
-  it('clamps the last page to the total rather than overshooting it', () => {
-    host.spec.set({ total: 90, page: 4, perPage: 25 });
+  // Merged (v268) from "clamps the last page to the total rather than overshooting it" and
+  // "survives a perPage of zero without dividing by it".
+  it.each([
+    { case: 'clamps the last page to the total rather than overshooting it', spec: { total: 90, page: 4, perPage: 25 }, expected: '76–90 of 90' },
+    { case: 'survives a perPage of zero without dividing by it', spec: { total: 90, page: 1, perPage: 0 }, expected: '90 rows' },
+  ])('range: $case', ({ spec, expected }) => {
+    host.spec.set(spec);
     fixture.detectChanges();
 
-    expect(range()).toBe('76–90 of 90');
+    expect(range()).toBe(expected);
   });
 
   it('emits the target page', () => {
@@ -91,13 +96,6 @@ describe('PaginationComponent', () => {
   it('emits nothing when a disabled end is clicked anyway', () => {
     buttons()[0].click();
     expect(host.pages).toEqual([]);
-  });
-
-  it('survives a perPage of zero without dividing by it', () => {
-    host.spec.set({ total: 90, page: 1, perPage: 0 });
-    fixture.detectChanges();
-
-    expect(range()).toBe('90 rows');
   });
 });
 
@@ -214,13 +212,13 @@ describe('PaginationComponent per-page reflects the active page size', () => {
     return (f.nativeElement as HTMLElement).querySelector('select') as HTMLSelectElement;
   }
 
-  it('shows the size actually in use, not the first option', () => {
-    // Binding [value] on the select applies before @for creates the options,
-    // so it matched nothing and fell back to "10" while the table paged by 50.
-    expect(build(50).value).toBe('50');
-  });
-
-  it('shows All when paging is off', () => {
-    expect(build(0).value).toBe('0');
+  // Merged (v268) from "shows the size actually in use, not the first option" (binding [value]
+  // on the select applies before @for creates the options, so it matched nothing and fell back
+  // to "10" while the table paged by 50) and "shows All when paging is off".
+  it.each([
+    { case: 'shows the size actually in use, not the first option', size: 50, expected: '50' },
+    { case: 'shows All when paging is off', size: 0, expected: '0' },
+  ])('per-page: $case', ({ size, expected }) => {
+    expect(build(size).value).toBe(expected);
   });
 });

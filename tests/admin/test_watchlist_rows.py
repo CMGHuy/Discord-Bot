@@ -321,3 +321,18 @@ def test_a_close_price_has_no_provider_source(bars, monkeypatch):
     assert build_market_rows(["AAPL"])["AAPL"]["price_source"] is None
     assert build_market_rows(["ZZZZ"])["ZZZZ"]["price_source"] is None
 
+
+
+@pytest.mark.parametrize("price, quote_price, expected_source", [
+    (None, 173.25, None),
+    (173.25, None, None),
+    (173.25, 173.25, "alpaca"),
+])
+def test_a_door_quote_names_its_provider_only_beside_a_live_price(price, quote_price, expected_source):
+    from swingbot.admin import market_values
+    from swingbot.admin.watchlist_rows import _stamp_door
+
+    quote = market_values.MarketQuote("AAPL", quote_price, None, None, False, None, source="alpaca")
+    row = {"price": price, "price_source": None}
+
+    assert _stamp_door(row, quote)["price_source"] == expected_source

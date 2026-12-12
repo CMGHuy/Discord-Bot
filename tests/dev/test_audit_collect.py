@@ -84,6 +84,16 @@ def test_collect_suite_checkpoints_and_never_overwrites_the_baseline(audit_dir, 
     assert (audit_dir / "baseline" / "config.coverage").read_bytes() == b"run1"
 
 
+def test_a_frozen_baseline_is_not_seeded_with_a_suite_split_out_later(audit_dir, fake_runs):
+    collect.collect_suite("config")
+    (audit_dir / "baseline" / collect.FROZEN_MARKER).write_text("phase 0 complete\n", encoding="utf-8")
+    collect.collect_suite("scout")
+    assert not (audit_dir / "baseline" / "scout.coverage").exists()
+    assert not (audit_dir / "baseline" / "scout.tests.json").exists()
+    assert (audit_dir / "scout.coverage").is_file()  # the working collection is still written
+    assert (audit_dir / "baseline" / "config.coverage").read_bytes() == b"run1"
+
+
 def test_a_failing_suite_leaves_no_checkpoint(audit_dir, monkeypatch):
     monkeypatch.setattr(collect, "run_suite", lambda *a, **k: collect.RunResult(1, 3, 0, 1, 2.0))
     assert collect.collect_suite("config").rc == 1

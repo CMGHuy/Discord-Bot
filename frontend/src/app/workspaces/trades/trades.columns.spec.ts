@@ -39,13 +39,6 @@ import {
  */
 
 describe('status chips', () => {
-  it('offers Pending, without which the old /plans page has no equivalent', () => {
-    const pending = STATUS_CHIPS.find((c) => c.label === 'Pending');
-    expect(pending).toBeDefined();
-    expect(pending!.value).toBe('PENDING');
-    expect(pending!.param).toBe('status');
-  });
-
   it('routes win and loss through outcome, not status', () => {
     for (const label of ['Win', 'Loss']) {
       const chip = STATUS_CHIPS.find((c) => c.label === label)!;
@@ -53,13 +46,18 @@ describe('status chips', () => {
     }
   });
 
-  it('offers Closed -- Win and Loss between them miss a break-even scratch', () => {
-    // And there was no one-click "everything that is done", which is where
-    // the Dashboard's Closed group links to.
-    const closed = STATUS_CHIPS.find((c) => c.label === 'Closed');
-    expect(closed).toBeDefined();
-    expect(closed!.value).toBe('CLOSED');
-    expect(closed!.param).toBe('status');
+  // Merged (v268) from "offers Pending, without which the old /plans page has no
+  // equivalent" and "offers Closed -- Win and Loss between them miss a break-even
+  // scratch" (and there was no one-click "everything that is done", which is
+  // where the Dashboard's Closed group links to).
+  it.each([
+    { case: 'Pending, without which the old /plans page has no equivalent', label: 'Pending', value: 'PENDING' },
+    { case: 'Closed -- Win and Loss between them miss a break-even scratch', label: 'Closed', value: 'CLOSED' },
+  ])('offers $case', ({ label, value }) => {
+    const chip = STATUS_CHIPS.find((c) => c.label === label);
+    expect(chip).toBeDefined();
+    expect(chip!.value).toBe(value);
+    expect(chip!.param).toBe('status');
   });
 
   it('routes every lifecycle chip through status', () => {
@@ -85,13 +83,14 @@ describe('chipQuery', () => {
     expect(chipQuery('CANCELLED')).toEqual({ status: 'CANCELLED', outcome: null });
   });
 
-  it('clears both for "All"', () => {
-    expect(chipQuery(null)).toEqual({ status: null, outcome: null });
-  });
-
-  it('clears both for a value no chip owns', () => {
-    // A hand-edited URL should not leave a filter set that no chip can undo.
-    expect(chipQuery('nonsense')).toEqual({ status: null, outcome: null });
+  // Merged (v268) from "clears both for "All"" and "clears both for a value no
+  // chip owns" (a hand-edited URL should not leave a filter set that no chip can
+  // undo).
+  it.each([
+    { case: '"All"', chip: null },
+    { case: 'a value no chip owns', chip: 'nonsense' },
+  ])('clears both for $case', ({ chip }) => {
+    expect(chipQuery(chip)).toEqual({ status: null, outcome: null });
   });
 
   it('never leaves the previous chip behind when switching', () => {

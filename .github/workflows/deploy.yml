@@ -179,6 +179,11 @@ jobs:
       - name: Unit tests
         run: npx ng test --watch=false
 
+      # Needs node_modules (typescript), so the tooling suite's node wrapper
+      # leaves it out; this job has them installed.
+      - name: Node script tests that need node_modules
+        run: node --test scripts/test-audit-lib.test.mjs
+
       - name: Production build
         run: npm run build
 

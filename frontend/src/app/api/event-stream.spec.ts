@@ -648,8 +648,13 @@ describe('EventStream', () => {
 });
 
 describe('market event (v201)', () => {
-  it('sits just before feed, the last name EVENT_NAMES subscribes to', () => {
-    expect(EVENT_NAMES[EVENT_NAMES.length - 2]).toBe('market');
+  // Merged (v268) from "sits just before feed, the last name EVENT_NAMES subscribes to" (v201)
+  // and the feed event's "is the last name EVENT_NAMES subscribes to" (v227).
+  it.each([
+    { case: 'market sits just before feed (v201)', fromEnd: 2, name: 'market' },
+    { case: 'feed is the last name it subscribes to (v227)', fromEnd: 1, name: 'feed' },
+  ])('orders EVENT_NAMES so $case', ({ fromEnd, name }) => {
+    expect(EVENT_NAMES[EVENT_NAMES.length - fromEnd]).toBe(name);
   });
 
   it('a market SSE message bumps changes(market)', () => {
@@ -667,10 +672,6 @@ describe('market event (v201)', () => {
 });
 
 describe('feed event (v227)', () => {
-  it('is the last name EVENT_NAMES subscribes to', () => {
-    expect(EVENT_NAMES[EVENT_NAMES.length - 1]).toBe('feed');
-  });
-
   it('a feed SSE message bumps changes(feed) and nothing else', () => {
     FakeEventSource.reset();
     vi.stubGlobal('EventSource', FakeEventSource);

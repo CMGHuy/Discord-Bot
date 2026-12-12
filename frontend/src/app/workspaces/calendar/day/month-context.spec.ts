@@ -63,19 +63,19 @@ describe('monthOf', () => {
 });
 
 describe('adjacentTradingDay', () => {
-  it('steps to the neighbouring trading day', () => {
-    expect(adjacentTradingDay(AUGUST, '2026-08-05', -1)).toBe('2026-08-03');
-    expect(adjacentTradingDay(AUGUST, '2026-08-05', 1)).toBe('2026-08-06');
-  });
-
-  it('skips a day with no closes', () => {
-    expect(adjacentTradingDay(AUGUST, '2026-08-06', 1)).toBe('2026-08-10');
-    expect(adjacentTradingDay(AUGUST, '2026-08-10', -1)).toBe('2026-08-06');
-  });
-
-  it('works from a date that is not in the month (a 404 day)', () => {
-    expect(adjacentTradingDay(AUGUST, '2026-08-04', -1)).toBe('2026-08-03');
-    expect(adjacentTradingDay(AUGUST, '2026-08-04', 1)).toBe('2026-08-05');
+  // Merged (v268) from "steps to the neighbouring trading day", "skips a day
+  // with no closes" and "works from a date that is not in the month (a 404 day)".
+  it.each([
+    { case: 'steps to the neighbouring trading day',
+      steps: [['2026-08-05', -1, '2026-08-03'], ['2026-08-05', 1, '2026-08-06']] as const },
+    { case: 'skips a day with no closes',
+      steps: [['2026-08-06', 1, '2026-08-10'], ['2026-08-10', -1, '2026-08-06']] as const },
+    { case: 'works from a date that is not in the month (a 404 day)',
+      steps: [['2026-08-04', -1, '2026-08-03'], ['2026-08-04', 1, '2026-08-05']] as const },
+  ])('$case', ({ steps }) => {
+    for (const [from, step, expected] of steps) {
+      expect(adjacentTradingDay(AUGUST, from, step)).toBe(expected);
+    }
   });
 
   it('is null at the month edge, so the store looks one month over', () => {

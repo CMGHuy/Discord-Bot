@@ -14,6 +14,21 @@ def _frame(closes: list[float]) -> pd.DataFrame:
     return pd.DataFrame({"Close": closes}, index=pd.bdate_range("2026-01-01", periods=len(closes)))
 
 
+@pytest.mark.parametrize("metric", [
+    pytest.param(rm.value_at_risk, id="value_at_risk"),
+    pytest.param(rm.expected_shortfall, id="expected_shortfall"),
+    pytest.param(rm.annualised_vol, id="annualised_vol"),
+])
+def test_a_flat_series_is_none_rather_than_zero(metric):
+    """C2: a 20+ bar series with no spread must read as "insufficient data" -- not as a
+    risk of 0, which reads as "no risk". One promise of three same-signature metrics.
+
+    Merged (v268) from TestValueAtRisk, TestExpectedShortfall and TestAnnualisedVol
+    ::test_is_none_for_a_flat_series_rather_than_zero.
+    """
+    assert metric(_series([0.0] * 60)) is None
+
+
 class TestValueAtRisk:
     def test_is_the_fifth_percentile_reported_as_a_positive_loss(self):
         returns = _series([-0.10, -0.05, 0.0, 0.01, 0.02] * 20)
@@ -26,12 +41,6 @@ class TestValueAtRisk:
 
     def test_is_none_for_an_empty_series(self):
         assert rm.value_at_risk(_series([])) is None
-
-    def test_is_none_for_a_flat_series_rather_than_zero(self):
-        """C2: a 20+ bar series with no spread must read as "insufficient
-        data", exactly like `annualised_vol` on the same input -- not as a
-        VaR of 0, which reads as "no risk"."""
-        assert rm.value_at_risk(_series([0.0] * 60)) is None
 
     def test_floors_a_non_negative_quantile_at_zero(self):
         """C2: a book where even the worst 5% of days were flat or up has a
@@ -50,11 +59,6 @@ class TestExpectedShortfall:
     def test_is_none_when_var_is_none(self):
         assert rm.expected_shortfall(_series([0.01])) is None
 
-    def test_is_none_for_a_flat_series_rather_than_zero(self):
-        """C2: same guard as value_at_risk -- a flat series is "insufficient
-        data", not a shortfall of 0."""
-        assert rm.expected_shortfall(_series([0.0] * 60)) is None
-
     def test_floors_a_non_negative_tail_mean_at_zero(self):
         returns = _series([0.01, 0.02, 0.03, 0.04, 0.05] * 20)
         assert rm.expected_shortfall(returns) == 0.0
@@ -65,9 +69,6 @@ class TestAnnualisedVol:
         returns = _series([0.01, -0.01] * 60)
         daily = returns.std(ddof=1)
         assert rm.annualised_vol(returns) == pytest.approx(daily * math.sqrt(252))
-
-    def test_is_none_for_a_flat_series_rather_than_zero(self):
-        assert rm.annualised_vol(_series([0.0] * 60)) is None
 
 
 class TestBeta:

@@ -131,22 +131,17 @@ describe('tokenPx', () => {
     vi.restoreAllMocks();
   });
 
-  it('reads back a real resolved font-size as a number', () => {
-    vi.spyOn(window, 'getComputedStyle').mockReturnValue({
-      fontSize: '23px',
-    } as CSSStyleDeclaration);
+  // Merged (v268) from "reads back a real resolved font-size as a number" and "falls back when
+  // the probe never resolves to a number". 'var(--whatever)' is what jsdom itself actually
+  // returns for `font-size: var(--x)` on a detached element -- the literal unresolved
+  // string, not a px value.
+  it.each([
+    { case: 'reads back a real resolved font-size as a number', fontSize: '23px', expected: 23 },
+    { case: 'falls back when the probe never resolves to a number', fontSize: 'var(--whatever)', expected: 11 },
+  ])('tokenPx $case', ({ fontSize, expected }) => {
+    vi.spyOn(window, 'getComputedStyle').mockReturnValue({ fontSize } as CSSStyleDeclaration);
 
-    expect(tokenPx('--whatever', 11)).toBe(23);
-  });
-
-  it('falls back when the probe never resolves to a number', () => {
-    // What jsdom itself actually returns for `font-size: var(--x)` on a
-    // detached element -- the literal unresolved string, not a px value.
-    vi.spyOn(window, 'getComputedStyle').mockReturnValue({
-      fontSize: 'var(--whatever)',
-    } as CSSStyleDeclaration);
-
-    expect(tokenPx('--whatever', 11)).toBe(11);
+    expect(tokenPx('--whatever', 11)).toBe(expected);
   });
 });
 

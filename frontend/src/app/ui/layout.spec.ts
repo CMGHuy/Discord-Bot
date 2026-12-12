@@ -61,13 +61,14 @@ describe('sb-tab-bar overflow (v80 D4)', () => {
     expect(rule('.tab')).toContain('flex: 0 0 auto');
     expect(rule('.tab')).toContain('white-space: nowrap');
   });
-  it('fades the far edge while more tabs sit off-screen', () => {
-    const { f, tabs, strip } = mount(); geometry(tabs, 600, 300, 0); tabs.dispatchEvent(new Event('scroll')); f.detectChanges();
-    expect(strip.classList).toContain('fade-end'); expect(strip.classList).not.toContain('fade-start');
-  });
-  it('fades the near edge once scrolled to the end', () => {
-    const { f, tabs, strip } = mount(); geometry(tabs, 600, 300, 300); tabs.dispatchEvent(new Event('scroll')); f.detectChanges();
-    expect(strip.classList).toContain('fade-start'); expect(strip.classList).not.toContain('fade-end');
+  // Merged (v268) from "fades the far edge while more tabs sit off-screen" and "fades the near
+  // edge once scrolled to the end".
+  it.each([
+    { case: 'the far edge while more tabs sit off-screen', scrollLeft: 0, faded: 'fade-end', clear: 'fade-start' },
+    { case: 'the near edge once scrolled to the end', scrollLeft: 300, faded: 'fade-start', clear: 'fade-end' },
+  ])('fades $case', ({ scrollLeft, faded, clear }) => {
+    const { f, tabs, strip } = mount(); geometry(tabs, 600, 300, scrollLeft); tabs.dispatchEvent(new Event('scroll')); f.detectChanges();
+    expect(strip.classList).toContain(faded); expect(strip.classList).not.toContain(clear);
   });
   it('shows no fade when every tab fits', () => {
     const { f, tabs, strip } = mount(); geometry(tabs, 300, 300, 0); tabs.dispatchEvent(new Event('scroll')); f.detectChanges();
@@ -350,23 +351,19 @@ describe('sb-panel header: one height, one baseline (v179 §3.3, §3.4)', () => 
     expect(ruleIn(PANEL, '.actions')).toContain('align-items: baseline');
   });
 
-  it('gives every header one minimum height and centres its line in it', () => {
-    const header = ruleIn(PANEL, 'header');
-    expect(header).toContain('min-height: calc(var(--control-h) + 2 * var(--space-10) + 1px)');
-    expect(header).toContain('flex-wrap: wrap');
-    expect(header).toContain('align-content: center');
+  // Merged (v268) from "gives every header one minimum height and centres its line in it" and
+  // "allocates header width to actions even when a toolbar has size containment".
+  it.each([
+    { case: 'gives every header one minimum height and centres its line in it', selector: 'header', declarations: ['min-height: calc(var(--control-h) + 2 * var(--space-10) + 1px)', 'flex-wrap: wrap', 'align-content: center'] },
+    { case: 'allocates header width to actions even when a toolbar has size containment', selector: '.actions', declarations: ['flex: 1 1 auto', 'min-width: 0', 'justify-content: flex-end'] },
+  ])('the panel header $case', ({ selector, declarations }) => {
+    const rule = ruleIn(PANEL, selector);
+    for (const declaration of declarations) expect(rule).toContain(declaration);
   });
 
   it('keeps one gap between the header and the first row of the body', () => {
     expect(PANEL).toMatch(/:host ::ng-deep \.panel > \.body > :first-child \{\s*margin-top: 0;\s*\}/);
     expect(ruleIn(PANEL, '.body')).toContain('padding: var(--panel-pad)');
-  });
-
-  it('allocates header width to actions even when a toolbar has size containment', () => {
-    const actions = ruleIn(PANEL, '.actions');
-    expect(actions).toContain('flex: 1 1 auto');
-    expect(actions).toContain('min-width: 0');
-    expect(actions).toContain('justify-content: flex-end');
   });
 
   it('wraps long headings within the padded header', () => {
@@ -811,9 +808,14 @@ describe('sb-drawer swipe down to close (phone sheet)', () => {
     expect(dialog.open).toBe(false);
   });
 
-  it('eases back and stays open on a short pull', () => {
-    const { dialog, body } = setup(true);
-    touch('touchstart', 100, body); touch('touchmove', 130, body); touch('touchend', 130, body);
+  // Merged (v268) from "eases back and stays open on a short pull" and "does nothing off the
+  // phone (tablet and desktop drawers slide from the right)".
+  it.each([
+    { case: 'eases back and stays open on a short pull', phone: true, pull: 130 },
+    { case: 'does nothing off the phone (tablet and desktop drawers slide from the right)', phone: false, pull: 300 },
+  ])('the drawer $case', ({ phone, pull }) => {
+    const { dialog, body } = setup(phone);
+    touch('touchstart', 100, body); touch('touchmove', pull, body); touch('touchend', pull, body);
     expect(dialog.open).toBe(true);
     expect(dialog.style.transform).toBe('');
   });
@@ -823,13 +825,6 @@ describe('sb-drawer swipe down to close (phone sheet)', () => {
     body.scrollTop = 50;
     touch('touchstart', 100, body); touch('touchmove', 300, body); touch('touchend', 300, body);
     expect(dialog.open).toBe(true);
-  });
-
-  it('does nothing off the phone (tablet and desktop drawers slide from the right)', () => {
-    const { dialog, body } = setup(false);
-    touch('touchstart', 100, body); touch('touchmove', 300, body); touch('touchend', 300, body);
-    expect(dialog.open).toBe(true);
-    expect(dialog.style.transform).toBe('');
   });
 
   it('flags the sheet drag for the toast host while the finger pulls', () => {

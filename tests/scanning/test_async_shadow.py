@@ -140,7 +140,14 @@ LATER = T + timedelta(seconds=3)
     (_q(100.0, "cache"), _q(100.0), "same", None),                     # the cache holds that print
     (_q(100.0), _q(100.4, quote_at=LATER), "match", None),             # same class, 0.4 %
     (_q(100.0), _q(100.6, quote_at=LATER), "divergent", "price"),
-    (_q(100.0, "yfinance-fallback"), _q(100.0, quote_at=LATER), "divergent", "source_class"),
+    (_q(100.0, "yfinance"), _q(100.0, quote_at=LATER), "divergent", "source_class"),
+    # 2026-12-12 amendment: a fallback answer, or quotes over 5 s apart, cannot be judged
+    (_q(100.0, "yfinance-fallback"), _q(100.0, quote_at=LATER), "uncomparable", "sync_fell_back"),
+    (_q(100.0, "yfinance-old-print"), _q(101.0, quote_at=LATER), "uncomparable", "sync_fell_back"),
+    (_q(100.0, "yfinance-old-print"), _q(100.0), "diff", "source"),     # same time: still exact
+    (_q(100.0), _q(101.0, quote_at=T + timedelta(seconds=5)), "divergent", "price"),
+    (_q(100.0), _q(101.0, quote_at=T + timedelta(seconds=6)), "uncomparable", "times_apart"),
+    (_q(100.0), _q(100.0, quote_at=T - timedelta(seconds=6)), "uncomparable", "times_apart"),
     (_q(100.0, "stale"), _q(100.0, quote_at=LATER), "uncomparable", "sync_unclassed"),
     (_q(100.0, quote_at=None, trade_at=T), _q(100.0), "same", None),   # quote_at None: trade_at
     (_q(100.0, quote_at=None), _q(100.0), "uncomparable", "no_time"),  # never a match

@@ -7,14 +7,17 @@ import { riskUnits } from './risk-units';
  * side, against the dollar-risk cap. Never one unit alone, never an
  * invented figure. */
 describe('riskUnits', () => {
-  it('renders money and % of account together, money first', () => {
-    expect(riskUnits(1.42, 100_000, '$')).toBe('1,420 $ · 1.42%');
-    expect(riskUnits(2, 123_456.78, '€')).toBe('2,469 € · 2.00%');
-  });
-
-  it('rounds the money to whole units and keeps two decimals on the percentage', () => {
-    expect(riskUnits(1.25, 10_000, '$')).toBe('125 $ · 1.25%');
-    expect(riskUnits(0.333, 10_000, '$')).toBe('33 $ · 0.33%');
+  // Merged (v268) from "renders money and % of account together, money first", "rounds the
+  // money to whole units and keeps two decimals on the percentage", "renders zero risk as zero
+  // in both units, unsigned" and "prints a money part that rounds to zero unsigned (v240
+  // Decision 10)". Each row's checks are [riskPct, balance, symbol, expected].
+  it.each([
+    { case: 'money and % of account together, money first', checks: [[1.42, 100_000, '$', '1,420 $ · 1.42%'], [2, 123_456.78, '€', '2,469 € · 2.00%']] },
+    { case: 'money to whole units and two decimals on the percentage', checks: [[1.25, 10_000, '$', '125 $ · 1.25%'], [0.333, 10_000, '$', '33 $ · 0.33%']] },
+    { case: 'zero risk as zero in both units, unsigned', checks: [[0, 50_000, '$', '0 $ · 0.00%'], [-0, 50_000, '$', '0 $ · 0.00%']] },
+    { case: 'a money part that rounds to zero unsigned (v240 Decision 10)', checks: [[-0.001, 10_000, '$', `0 $ · ${MINUS}<0.01%`], [-1.42, 100_000, '$', `${MINUS}1,420 $ · ${MINUS}1.42%`]] },
+  ] as { case: string; checks: [number, number, string, string][] }[])('renders $case', ({ checks }) => {
+    for (const [pct, balance, symbol, expected] of checks) expect(riskUnits(pct, balance, symbol)).toBe(expected);
   });
 
   it('keeps the percentage and marks the money absent when the balance is unknown', () => {
@@ -29,11 +32,6 @@ describe('riskUnits', () => {
     expect(riskUnits(Number.POSITIVE_INFINITY, 100_000, '$')).toBe(ABSENT);
   });
 
-  it('renders zero risk as zero in both units, unsigned', () => {
-    expect(riskUnits(0, 50_000, '$')).toBe('0 $ · 0.00%');
-    expect(riskUnits(-0, 50_000, '$')).toBe('0 $ · 0.00%');
-  });
-
   it("keeps riskPct's floor for a sliver of risk", () => {
     expect(riskUnits(0.004, 100_000, '$')).toBe('4 $ · <0.01%');
   });
@@ -44,8 +42,4 @@ describe('riskUnits', () => {
     expect(riskUnits(-0.5, null, '$')).toBe(`${ABSENT} · ${MINUS}0.50%`);
   });
 
-  it('prints a money part that rounds to zero unsigned (v240 Decision 10)', () => {
-    expect(riskUnits(-0.001, 10_000, '$')).toBe(`0 $ · ${MINUS}<0.01%`);
-    expect(riskUnits(-1.42, 100_000, '$')).toBe(`${MINUS}1,420 $ · ${MINUS}1.42%`);
-  });
 });

@@ -437,9 +437,8 @@ def _reasoned_scaled_trade():
     return trade
 
 
-def test_a_tp1_leg_reads_its_own_prices_shares_hold_and_reason():
-    leg = joined_rows([_reasoned_scaled_trade()], [])[0]
-    assert {k: leg[k] for k in _D1_KEYS} == {
+@pytest.mark.parametrize(("leg_index", "expected"), [
+    pytest.param(0, {
         "entry_price": 100.0, "exit_price": 110.0, "stop_price": 95.0,
         "tp1": 110.0, "tp2": 120.0,
         # 10 shares x fraction 0.5, already scaled by expand_trade_legs.
@@ -448,19 +447,21 @@ def test_a_tp1_leg_reads_its_own_prices_shares_hold_and_reason():
         "held_hours": 49.0,
         "return_pct": 10.0,
         "exit_reason": "tp1",
-    }
-
-
-def test_the_closing_leg_of_a_finished_scale_out_reads_its_own_figures():
-    closing = joined_rows([_reasoned_scaled_trade()], [])[1]
-    assert {k: closing[k] for k in _D1_KEYS} == {
+    }, id="a_tp1_leg"),
+    pytest.param(1, {
         "entry_price": 100.0, "exit_price": 105.0, "stop_price": 95.0,
         "tp1": 110.0, "tp2": 120.0, "shares": 5.0,
         # 2026-08-01T14:00Z -> 2026-08-05T19:00Z = 4 days 5 hours.
         "held_hours": 101.0,
         "return_pct": 5.0,
         "exit_reason": "runner_trail",
-    }
+    }, id="the_closing_leg_of_a_finished_scale_out"),
+])
+def test_a_leg_reads_its_own_prices_shares_hold_and_reason(leg_index, expected):
+    """Merged (v268) from test_a_tp1_leg_reads_its_own_prices_shares_hold_and_reason and
+    test_the_closing_leg_of_a_finished_scale_out_reads_its_own_figures."""
+    leg = joined_rows([_reasoned_scaled_trade()], [])[leg_index]
+    assert {k: leg[k] for k in _D1_KEYS} == expected
 
 
 def test_leg_dollars_still_sum_to_the_trades_realized_total():
@@ -594,16 +595,6 @@ def test_the_percentile_floor_is_twenty_other_days():
     assert PERCENTILE_MIN_DAYS == 20
 
 
-def test_percentile_counts_ties_half_against_the_other_days_only():
-    # 20 other days: 10 at -10, 5 at +5, 5 at +20. This day: +5.
-    # Below: 10, ties: 5 -> (10 + 2.5) / 20 * 100 = 62.5.
-    # Were the day in its own set it would be (10 + 3) / 21 * 100 = 61.9.
-    others = _other_days([-10.0] * 10 + [5.0] * 5 + [20.0] * 5)
-    context = day_context(others + [_net_row("2026-08-10", 5.0)], "2026-08-10")
-    assert context["percentile"] == 62.5
-    assert context["history_days"] == 20
-
-
 def test_percentile_is_null_below_twenty_other_days():
     nineteen = _other_days([1.0] * 19)
     context = day_context(nineteen + [_net_row("2026-08-10", 5.0)], "2026-08-10")
@@ -616,6 +607,8 @@ def test_percentile_is_null_below_twenty_other_days():
 
 
 def test_null_net_days_are_left_out_of_the_reference_set():
+    """Also covers (v268, merged from test_percentile_counts_ties_half_against_the_other_days_only):
+    ties count half against the other days only (10 below, 5 tied of 20 -> 62.5, not 61.9)."""
     others = _other_days([-10.0] * 10 + [5.0] * 5 + [20.0] * 5)
     unknown = [_net_row("2026-07-01", None, 3.0), _net_row("2026-07-02", None),
                _net_row("2026-07-03", None)]
@@ -908,12 +901,6 @@ def _on(*days):
     return [{"day": day} for day in days]
 
 
-def test_adjacent_trading_days_finds_both_neighbours():
-    rows = _on("2026-08-05", "2026-08-03", "2026-08-04", "2026-08-03")
-    assert adjacent_trading_days(rows, "2026-08-04") == {
-        "prev_day": "2026-08-03", "next_day": "2026-08-05"}
-
-
 def test_the_first_and_last_trading_day_have_a_null_neighbour():
     rows = _on("2026-08-03", "2026-08-04", "2026-08-05")
     assert adjacent_trading_days(rows, "2026-08-03") == {
@@ -935,6 +922,8 @@ def test_a_gap_longer_than_a_month_still_resolves():
 
 
 def test_a_date_with_no_rows_of_its_own_still_finds_its_neighbours():
+    """Also covers (v268, merged from test_adjacent_trading_days_finds_both_neighbours):
+    a day with rows (duplicates collapsed) finds both neighbours."""
     rows = _on("2026-08-03", "2026-08-05")
     assert adjacent_trading_days(rows, "2026-08-04") == {
         "prev_day": "2026-08-03", "next_day": "2026-08-05"}

@@ -17,14 +17,18 @@ function render(ageS: number | null, windowS = PAGE_PRICE_WINDOW_S): HTMLElement
 }
 
 describe('ageText (v171 D2)', () => {
-  it('reads seconds under a minute', () => expect(ageText(12)).toBe('12 s ago'));
-  it('rounds seconds', () => expect(ageText(12.6)).toBe('13 s ago'));
+  // Merged (v268) from "reads seconds under a minute", "rounds seconds" and
+  // "reads hours past an hour".
+  it.each([
+    { case: 'seconds under a minute', ageS: 12, expected: '12 s ago' },
+    { case: 'rounded seconds', ageS: 12.6, expected: '13 s ago' },
+    { case: 'hours past an hour', ageS: 7300, expected: '2 h ago' },
+  ])('reads $case', ({ ageS, expected }) => expect(ageText(ageS)).toBe(expected));
   it('reads whole minutes', () => {
     expect(ageText(60)).toBe('1 min ago');
     expect(ageText(119)).toBe('1 min ago');
     expect(ageText(180)).toBe('3 min ago');
   });
-  it('reads hours past an hour', () => expect(ageText(7300)).toBe('2 h ago'));
   it('reads whole days from 24 h on (v248)', () => {
     expect(ageText(86_399)).toBe('23 h ago');
     expect(ageText(86_400)).toBe('1 d ago');
@@ -85,29 +89,25 @@ describe('marketAgeLabel (v201)', () => {
     expect(marketAgeLabel(new Date(NOW - 12_000).toISOString(), NOW, st('regular'))).toEqual({ text: '12 s ago', tone: 'fresh' }));
   it('price older than the regular limit is stale', () =>
     expect(marketAgeLabel(new Date(NOW - 180_000).toISOString(), NOW, st('regular')).tone).toBe('stale'));
-  it('closed market reads "market closed · last trade <age>", grey (v248)', () =>
-    expect(marketAgeLabel('2026-10-30T19:59:58Z', NOW, st('closed')))
-      .toEqual({ text: 'market closed · last trade 19 h ago', tone: 'closed' }));
-  it('closed market counts days for an older price (v248)', () =>
-    expect(marketAgeLabel('2026-10-28T19:40:00Z', NOW, st('closed')))
-      .toEqual({ text: 'market closed · last trade 2 d ago', tone: 'closed' }));
-  it('pre-market reads its last trade in grey, never stale (v248)', () =>
-    expect(marketAgeLabel('2026-10-29T20:00:00Z', Date.parse('2026-10-30T12:00:00Z'), st('extended')))
-      .toEqual({ text: 'pre-market · last trade 16 h ago', tone: 'closed' }));
-  it('after hours reads its last trade in grey (v248)', () =>
-    expect(marketAgeLabel('2026-10-30T20:00:00Z', Date.parse('2026-10-30T21:30:00Z'), st('extended')))
-      .toEqual({ text: 'after hours · last trade 1 h ago', tone: 'closed' }));
-  it('a holiday is whatever the server calls it: closed on a weekday morning (v248)', () =>
-    expect(marketAgeLabel('2026-11-25T21:00:00Z', Date.parse('2026-11-26T16:00:00Z'), st('closed')))
-      .toEqual({ text: 'market closed · last trade 19 h ago', tone: 'closed' }));
-  it('a half-day afternoon follows the server: extended reads after hours, not stale (v248)', () =>
-    expect(marketAgeLabel('2026-11-27T18:00:00Z', Date.parse('2026-11-27T19:00:00Z'), st('extended')))
-      .toEqual({ text: 'after hours · last trade 1 h ago', tone: 'closed' }));
+  // Merged (v268) from "closed market reads "market closed · last trade <age>", grey (v248)",
+  // "closed market counts days for an older price (v248)", "no as-of outside the session
+  // gives no text (v248)", "pre-market reads its last trade in grey, never stale (v248)",
+  // "after hours reads its last trade in grey (v248)", "a holiday is whatever the server
+  // calls it: closed on a weekday morning (v248)" and "a half-day afternoon follows the
+  // server: extended reads after hours, not stale (v248)".
+  it.each<{ case: string; asOf: string | null; now: number; session: MarketStatus['session']; text: string | null }>([
+    { case: 'market closed with the last trade age, grey (v248)', asOf: '2026-10-30T19:59:58Z', now: NOW, session: 'closed', text: 'market closed · last trade 19 h ago' },
+    { case: 'market closed counting days for an older price (v248)', asOf: '2026-10-28T19:40:00Z', now: NOW, session: 'closed', text: 'market closed · last trade 2 d ago' },
+    { case: 'no text with no as-of outside the session (v248)', asOf: null, now: NOW, session: 'extended', text: null },
+    { case: 'pre-market with its last trade in grey, never stale (v248)', asOf: '2026-10-29T20:00:00Z', now: Date.parse('2026-10-30T12:00:00Z'), session: 'extended', text: 'pre-market · last trade 16 h ago' },
+    { case: 'after hours with its last trade in grey (v248)', asOf: '2026-10-30T20:00:00Z', now: Date.parse('2026-10-30T21:30:00Z'), session: 'extended', text: 'after hours · last trade 1 h ago' },
+    { case: 'a holiday as the server calls it: closed on a weekday morning (v248)', asOf: '2026-11-25T21:00:00Z', now: Date.parse('2026-11-26T16:00:00Z'), session: 'closed', text: 'market closed · last trade 19 h ago' },
+    { case: 'a half-day afternoon: extended reads after hours, not stale (v248)', asOf: '2026-11-27T18:00:00Z', now: Date.parse('2026-11-27T19:00:00Z'), session: 'extended', text: 'after hours · last trade 1 h ago' },
+  ])('labels an off-session price: $case', ({ asOf, now, session, text }) =>
+    expect(marketAgeLabel(asOf, now, st(session))).toEqual({ text, tone: 'closed' }));
   it('stalled feed wins over extended (v248)', () =>
     expect(marketAgeLabel('2026-10-29T20:00:00Z', Date.parse('2026-10-30T12:00:00Z'), st('extended', true)).tone)
       .toBe('stalled'));
-  it('no as-of outside the session gives no text (v248)', () =>
-    expect(marketAgeLabel(null, NOW, st('extended'))).toEqual({ text: null, tone: 'closed' }));
   it('stalled feed wins over closed', () =>
     expect(marketAgeLabel('2026-10-30T19:59:58Z', NOW, st('closed', true)).tone).toBe('stalled'));
   it('no as-of gives no text', () => expect(marketAgeLabel(null, NOW, st('regular')).text).toBeNull());
@@ -131,17 +131,16 @@ describe('marketAgeLabel snapshot', () => {
     expect(marketAgeLabel(null, NOW, status('regular'), snap(ago(700))).tone).toBe('stale'));
   it('flags stale inputs even for a recent snapshot', () =>
     expect(marketAgeLabel(null, NOW, status('extended'), snap(ago(5), true)).tone).toBe('stale'));
-  it('shows the last close when built after the close', () =>
-    expect(marketAgeLabel(null, NOW, status('closed'), snap('2026-10-30T21:10:00Z')))
-      .toEqual({ text: 'as of last close · Fri 16:00 ET', tone: 'closed' }));
-  it('shows its own time as stale when built before the close', () =>
-    expect(marketAgeLabel(null, NOW, status('closed'), snap('2026-10-30T19:00:00Z')))
-      .toEqual({ text: 'as of Fri 15:00 ET', tone: 'stale' }));
   it('flags stale inputs even when built after the close', () =>
     expect(marketAgeLabel(null, NOW, status('closed'), snap('2026-10-30T21:10:00Z', true)).tone).toBe('stale'));
+  // Merged (v268) from "shows the last close when built after the close", "shows its own
+  // time as stale when built before the close" and "shows no age when computed_at is null".
+  it.each<{ case: string; asOf: string | null; session: MarketStatus['session']; computedAt: string | null; expected: { text: string | null; tone: string } }>([
+    { case: 'the last close when built after the close', asOf: null, session: 'closed', computedAt: '2026-10-30T21:10:00Z', expected: { text: 'as of last close · Fri 16:00 ET', tone: 'closed' } },
+    { case: 'its own time as stale when built before the close', asOf: null, session: 'closed', computedAt: '2026-10-30T19:00:00Z', expected: { text: 'as of Fri 15:00 ET', tone: 'stale' } },
+    { case: 'no age when computed_at is null', asOf: '2026-10-28', session: 'regular', computedAt: null, expected: { text: null, tone: 'fresh' } },
+  ])('shows $case', ({ asOf, session, computedAt, expected }) =>
+    expect(marketAgeLabel(asOf, NOW, status(session), snap(computedAt))).toEqual(expected));
   it('gives a stalled heartbeat priority over stale inputs', () =>
     expect(marketAgeLabel(null, NOW, status('regular', true), snap(ago(5), true)).tone).toBe('stalled'));
-  it('shows no age when computed_at is null', () =>
-    expect(marketAgeLabel('2026-10-28', NOW, status('regular'), snap(null)))
-      .toEqual({ text: null, tone: 'fresh' }));
 });

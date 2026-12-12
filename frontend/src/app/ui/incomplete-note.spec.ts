@@ -14,7 +14,10 @@ function text(missing: number): string {
 describe('sb-incomplete-note (v201)', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
 
-  it('renders nothing at 0', () => expect(text(0)).toBe(''));
-  it('is singular at 1', () => expect(text(1)).toBe('incomplete: 1 position unpriced'));
-  it('is plural past 1', () => expect(text(3)).toBe('incomplete: 3 positions unpriced'));
+  // Merged (v268) from "renders nothing at 0", "is singular at 1" and "is plural past 1".
+  it.each([
+    { case: 'nothing at 0', missing: 0, expected: '' },
+    { case: 'singular at 1', missing: 1, expected: 'incomplete: 1 position unpriced' },
+    { case: 'plural past 1', missing: 3, expected: 'incomplete: 3 positions unpriced' },
+  ])('reads $case', ({ missing, expected }) => expect(text(missing)).toBe(expected));
 });

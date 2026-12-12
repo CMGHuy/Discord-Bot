@@ -274,19 +274,15 @@ describe('referenceLineSpecs', () => {
 });
 
 describe('paneAutoscale', () => {
-  it('widens the range so the references stay on screen', () => {
-    // Price lines do not participate in the library's autoscale. Without this
-    // an RSI that spends the frame between 40 and 60 renders with its 70 and
-    // 30 lines off the top and bottom of the pane.
-    expect(paneAutoscale({ priceRange: { minValue: 41, maxValue: 59 } }, RSI_REFERENCES)).toEqual({
-      priceRange: { minValue: 30, maxValue: 70 },
-    });
-  });
-
-  it('leaves a range that already contains the references alone', () => {
-    expect(paneAutoscale({ priceRange: { minValue: 12, maxValue: 88 } }, RSI_REFERENCES)).toEqual({
-      priceRange: { minValue: 12, maxValue: 88 },
-    });
+  // Merged (v268) from "widens the range so the references stay on screen" and "leaves a range
+  // that already contains the references alone". Price lines do not participate in the
+  // library's autoscale. Without widening, an RSI that spends the frame between 40 and 60
+  // renders with its 70 and 30 lines off the top and bottom of the pane.
+  it.each([
+    { case: 'widens the range so the references stay on screen', range: { minValue: 41, maxValue: 59 }, expected: { minValue: 30, maxValue: 70 } },
+    { case: 'leaves a range that already contains the references alone', range: { minValue: 12, maxValue: 88 }, expected: { minValue: 12, maxValue: 88 } },
+  ])('paneAutoscale $case', ({ range, expected }) => {
+    expect(paneAutoscale({ priceRange: range }, RSI_REFERENCES)).toEqual({ priceRange: expected });
   });
 
   it('leaves a pane with no range of its own alone', () => {

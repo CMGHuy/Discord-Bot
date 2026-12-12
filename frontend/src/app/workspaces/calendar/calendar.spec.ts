@@ -39,6 +39,7 @@ import { By } from '@angular/platform-browser';
 import { Async } from '../../ui/async';
 import { RouteTitleService } from '../../routing/route-title.service';
 import { PERFORMANCE_CAVEAT, StatTile } from '../../ui/stat-tile';
+import { describeFirstLoadStatesContract } from '../../../testing/first-load-states.contract';
 
 const SNAP_META: MarketMeta = {
   as_of: '2026-10-29', refreshing: false, stale_count: 0, missing_count: 0, incomplete: false,
@@ -635,26 +636,20 @@ function seedUnflushed(): { fixture: ComponentFixture<Calendar>; backend: HttpTe
   return { fixture, backend };
 }
 
+describeFirstLoadStatesContract('Calendar', () => {
+  const { fixture, backend } = seedUnflushed();
+  return {
+    fixture,
+    failFirstLoad: async () => {
+      backend
+        .expectOne((r) => r.url === '/api/v1/calendar/pnl')
+        .flush({ error: { code: 'unavailable', message: 'nope' } }, { status: 503, statusText: 'x' });
+      await fixture.whenStable();
+    },
+  };
+});
+
 describe('Calendar states', () => {
-  it('shows a skeleton while loading, before the first response', () => {
-    const { fixture } = seedUnflushed();
-    fixture.detectChanges();
-
-    expect(el(fixture).querySelector('.skeleton')).toBeTruthy();
-  });
-
-  it('shows the error state on a first-load failure', async () => {
-    const { fixture, backend } = seedUnflushed();
-    fixture.detectChanges();
-    backend
-      .expectOne((r) => r.url === '/api/v1/calendar/pnl')
-      .flush({ error: { code: 'unavailable', message: 'nope' } }, { status: 503, statusText: 'x' });
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    expect(el(fixture).querySelector('.failed')).toBeTruthy();
-  });
-
   it('shows the measured-zero empty state, not a spinner, for a month with no closed trades — and does not hide the all-history weekday table', async () => {
     const { fixture, backend } = seedUnflushed();
     fixture.detectChanges();

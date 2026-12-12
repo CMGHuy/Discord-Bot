@@ -23,6 +23,7 @@ import { componentCss } from '../../ui/testing/component-css';
 import { TRADE_EVENT_DEBOUNCE_MS } from '../../stores/trade-events';
 import { PositionsTable, POSITION_TABS } from './positions-table';
 import { tradeColumns } from '../trades/trades.columns';
+import { describeRowMotionContract } from '../../../testing/row-motion.contract';
 
 const NOW = Date.parse('2026-11-27T15:00:00Z');
 /** The seen-store; `raw = null` makes the next mount a first run. */
@@ -480,11 +481,6 @@ describe('positions table after the Dashboard moved onto sb-page', () => {
 });
 
 /* Spec v256 §1 "List insert" / "List remove": a live table opts in. */
-describe('positions table row motion (v256 §1)', () => {
-  it('opts its table into row motion', () => {
-    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/dashboard/positions-table.ts'), 'utf8');
-    const tables = src.match(/<sb-data-table\b[\s\S]*?\/>/g) ?? [];
-    expect(tables).toHaveLength(1);
-    expect(tables[0]).toContain('[rowMotion]="true"');
-  });
-});
+describeRowMotionContract('positions table', () => ({
+  source: readFileSync(join(process.cwd(), 'src/app/workspaces/dashboard/positions-table.ts'), 'utf8'),
+}));

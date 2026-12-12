@@ -885,6 +885,7 @@ and refresher). `shadow` and `on` work only with `MARKETDATA_LAYER=on`
    same-`quote_at` price pairs, or under 5 full sessions: keep soaking), 2 `FAIL`
    (any diff: fix, redeploy, restart the count with `--since`).
    Cache-bucket frame diffs (`fr.cdif`) are the cache's age against the vendor, not a failure.
+   The price rule was narrowed on 2026-12-12 (spec amendment): count from `--since 2026-12-14`.
 3. **On.** On `SWITCH`, through `mirror-prod`: `python3 scripts/ops/env_set.py MARKETDATA_ASYNC on`
    plus `docker compose kill -s HUP bot`, then record the timestamp in the table above.
    With the v263 release this also hands the 60 s stop monitor's quotes to `md_loop`

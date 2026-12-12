@@ -88,26 +88,20 @@ describe('BoxPrimitive', () => {
     expect(series.priceToCoordinate.mock.calls.length).toBeGreaterThan(callsAfterFirst);
   });
 
-  it('scales to the device pixel ratio', () => {
-    // Without this everything renders at half size on a HiDPI screen, which
-    // is the classic symptom of drawing in CSS pixels on a bitmap canvas.
+  // Merged (v268) from "scales to the device pixel ratio" and "normalises the corners, so the
+  // order of the inputs does not matter". Without the scaling everything renders at half size
+  // on a HiDPI screen, the classic symptom of drawing in CSS pixels on a bitmap canvas.
+  it.each([
+    { case: 'scales to the device pixel ratio', coords: { x1: 10, x2: 50, y1: 20, y2: 60 } },
+    { case: 'normalises the corners, so the order of the inputs does not matter', coords: { x1: 50, x2: 10, y1: 60, y2: 20 } },
+  ])('fills left 20, top 40, width 80, height 80: $case', ({ coords }) => {
     const primitive = new BoxPrimitive(SPEC);
-    attach(primitive, { x1: 10, x2: 50, y1: 20, y2: 60 });
+    attach(primitive, coords);
     const { context, target } = drawTarget();
 
     (primitive.paneViews()[0].renderer() as { draw(t: unknown): void }).draw(target);
 
     // ratio 2 => left 20, top 40, width 80, height 80
-    expect(context.fillRect).toHaveBeenCalledWith(20, 40, 80, 80);
-  });
-
-  it('normalises the corners, so the order of the inputs does not matter', () => {
-    const primitive = new BoxPrimitive(SPEC);
-    attach(primitive, { x1: 50, x2: 10, y1: 60, y2: 20 });
-    const { context, target } = drawTarget();
-
-    (primitive.paneViews()[0].renderer() as { draw(t: unknown): void }).draw(target);
-
     expect(context.fillRect).toHaveBeenCalledWith(20, 40, 80, 80);
   });
 

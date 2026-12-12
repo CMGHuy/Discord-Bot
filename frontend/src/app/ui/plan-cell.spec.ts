@@ -27,14 +27,13 @@ describe('PlanCell', () => {
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
   });
 
-  it('reads entry -> target / stop for a long', () => {
-    expect(render(178, 195, 170).textContent!.replace(/\s+/g, ' ').trim())
-      .toBe('178.00 → 195.00 / 170.00 (9.6% - 4.5%)');
-  });
-
-  it('reads the same way for a short, where the target is the lower number', () => {
-    expect(render(178, 162, 186).textContent!.replace(/\s+/g, ' ').trim())
-      .toBe('178.00 → 162.00 / 186.00 (9.0% - 4.5%)');
+  // Merged (v268) from "reads entry -> target / stop for a long" and "reads the same way for a
+  // short, where the target is the lower number".
+  it.each([
+    { case: 'entry -> target / stop for a long', target: 195, stop: 170, expected: '178.00 → 195.00 / 170.00 (9.6% - 4.5%)' },
+    { case: 'the same way for a short, where the target is the lower number', target: 162, stop: 186, expected: '178.00 → 162.00 / 186.00 (9.0% - 4.5%)' },
+  ])('reads $case', ({ target, stop, expected }) => {
+    expect(render(178, target, stop).textContent!.replace(/\s+/g, ' ').trim()).toBe(expected);
   });
 
   it('colours target and stop by role, not by which is larger', () => {
@@ -79,14 +78,16 @@ describe('PlanCell', () => {
     expect(el.querySelector('.closed-icon')).toBeNull();
   });
 
-  it('tints a winning long green and a losing long red', () => {
-    expect(renderClosed(178, 195, 170, 190).querySelector('.closed')!.classList.contains('win')).toBe(true);
-    expect(renderClosed(178, 195, 170, 170).querySelector('.closed')!.classList.contains('loss')).toBe(true);
-  });
-
-  it('reads direction from the stop: a short that fell is a win, one that rose a loss', () => {
-    expect(renderClosed(178, 162, 186, 165).querySelector('.closed')!.classList.contains('win')).toBe(true);
-    expect(renderClosed(178, 162, 186, 186).querySelector('.closed')!.classList.contains('loss')).toBe(true);
+  // Merged (v268) from "tints a winning long green and a losing long red" and "reads direction
+  // from the stop: a short that fell is a win, one that rose a loss". Each row's checks are
+  // [closedAt, tint class].
+  it.each([
+    { case: 'tints a winning long green and a losing long red', target: 195, stop: 170, checks: [[190, 'win'], [170, 'loss']] },
+    { case: 'reads direction from the stop: a short that fell is a win, one that rose a loss', target: 162, stop: 186, checks: [[165, 'win'], [186, 'loss']] },
+  ] as { case: string; target: number; stop: number; checks: [number, string][] }[])('$case', ({ target, stop, checks }) => {
+    for (const [closedAt, tint] of checks) {
+      expect(renderClosed(178, target, stop, closedAt).querySelector('.closed')!.classList.contains(tint)).toBe(true);
+    }
   });
 
   it('leaves a flat exit untinted', () => {
@@ -96,28 +97,19 @@ describe('PlanCell', () => {
 
   /* -- the planned rise%/drop% pair -------------------------------------- */
 
-  it('shows the planned rise and drop as unsigned magnitudes', () => {
-    const el = render(178, 195, 170);
-    expect(el.querySelector('.rise')!.textContent!.trim()).toBe('9.6%');
-    expect(el.querySelector('.drop')!.textContent!.trim()).toBe('4.5%');
+  // Merged (v268) from "shows the planned rise and drop as unsigned magnitudes", "reads the
+  // same magnitudes for a short, where target/stop already carry the role" and "shows an em
+  // dash for either side when a level is missing".
+  it.each([
+    { case: 'as unsigned magnitudes', entry: 178, target: 195, stop: 170, rise: '9.6%', drop: '4.5%' },
+    { case: 'the same magnitudes for a short, where target/stop already carry the role', entry: 178, target: 162, stop: 186, rise: '9.0%', drop: '4.5%' },
+    { case: 'an em dash for either side when a level is missing', entry: 178, target: null, stop: 170, rise: '—', drop: '4.5%' },
+  ])('shows the planned rise and drop $case', ({ entry, target, stop, rise, drop }) => {
+    const el = render(entry, target, stop);
+    expect(el.querySelector('.rise')!.textContent!.trim()).toBe(rise);
+    expect(el.querySelector('.drop')!.textContent!.trim()).toBe(drop);
   });
 
-  it('reads the same magnitudes for a short, where target/stop already carry the role', () => {
-    const el = render(178, 162, 186);
-    expect(el.querySelector('.rise')!.textContent!.trim()).toBe('9.0%');
-    expect(el.querySelector('.drop')!.textContent!.trim()).toBe('4.5%');
-  });
-
-  it('shows an em dash for either side when a level is missing', () => {
-    const el = render(178, null, 170);
-    expect(el.querySelector('.rise')!.textContent!.trim()).toBe('—');
-    expect(el.querySelector('.drop')!.textContent!.trim()).toBe('4.5%');
-  });
-
-  it('carries the spelled-out tooltip', () => {
-    expect(render(178, 195, 170).querySelector('[title]')!.getAttribute('title'))
-      .toBe('Entry 178.00 · Target 195.00 · Stop 170.00');
-  });
 
   /* -- SR53: the trigger fallback -------------------------------------- */
 
@@ -153,34 +145,37 @@ describe('PlanCell', () => {
       .contains('pending')).toBe(true);
   });
 
-  it('prefers the fill once there is one', () => {
-    // Both are present on a filled plan: the trigger is history at that point,
-    // and the entry is what the position actually cost.
-    const el = renderWithTrigger(178, 176.5);
-    expect(el.querySelector('.entry')!.textContent!.trim()).toBe('178.00');
-    expect(el.querySelector('.entry')!.classList.contains('pending')).toBe(false);
-  });
-
-  it('still reads an em dash when there is neither', () => {
-    const el = renderWithTrigger(null, null);
-    expect(el.querySelector('.entry')!.textContent!.trim()).toBe('—');
+  // Merged (v268) from "prefers the fill once there is one" (both are present on a filled plan:
+  // the trigger is history at that point, and the entry is what the position actually cost) and
+  // "still reads an em dash when there is neither".
+  it.each([
+    { case: 'prefers the fill once there is one', entry: 178, trigger: 176.5, expected: '178.00' },
+    { case: 'still reads an em dash when there is neither', entry: null, trigger: null, expected: '—' },
+  ])('the entry $case', ({ entry, trigger, expected }) => {
+    const el = renderWithTrigger(entry, trigger);
+    expect(el.querySelector('.entry')!.textContent!.trim()).toBe(expected);
     expect(el.querySelector('.entry')!.classList.contains('pending')).toBe(false);
   });
 
   /* -- the trailing-stop tooltip ---------------------------------------- */
 
-  it('says "Trailing stop" once TP1 has banked, not plain "Stop"', () => {
-    // A PARTIAL short's stop legitimately sits BELOW entry (it protects the
-    // profit TP1 already locked in, not the original risk) -- which reads
-    // as backwards unless the tooltip says why.
+  // Merged (v268) from 'says "Trailing stop" once TP1 has banked, not plain "Stop"' (a PARTIAL
+  // short's stop legitimately sits BELOW entry -- it protects the profit TP1 already locked
+  // in, not the original risk -- which reads as backwards unless the tooltip says why),
+  // "omits the whole banked clause when nothing has banked yet" and 'says "Locked-in floor"
+  // for a derived floor stop'.
+  it.each([
+    { case: 'says "Trailing stop" once TP1 has banked, not plain "Stop"', entry: 71.64, target: null, stop: 69.85, stopKind: 'trailing', title: 'Entry 71.64 · Target — · Trailing stop 69.85' },
+    { case: 'omits the whole banked clause when nothing has banked yet', entry: 178, target: 195, stop: 170, stopKind: 'trailing', title: 'Entry 178.00 · Target 195.00 · Trailing stop 170.00' },
+    { case: 'says "Locked-in floor" for a derived floor stop', entry: 121.0, target: 140.0, stop: 113.33, stopKind: 'derived_floor', title: 'Entry 121.00 · Target 140.00 · Locked-in floor 113.33' },
+  ])('titles the stop by its kind: $case', ({ entry, target, stop, stopKind, title }) => {
     const f = TestBed.createComponent(PlanCell);
-    f.componentRef.setInput('entry', 71.64);
-    f.componentRef.setInput('target', null);
-    f.componentRef.setInput('stop', 69.85);
-    f.componentRef.setInput('stopKind', 'trailing');
+    f.componentRef.setInput('entry', entry);
+    f.componentRef.setInput('target', target);
+    f.componentRef.setInput('stop', stop);
+    f.componentRef.setInput('stopKind', stopKind);
     f.detectChanges();
-    expect(f.nativeElement.querySelector('[title]').getAttribute('title'))
-      .toBe('Entry 71.64 · Target — · Trailing stop 69.85');
+    expect(f.nativeElement.querySelector('[title]').getAttribute('title')).toBe(title);
   });
 
   it('shows the banked TP1 fill in the target slot of a trailing runner', () => {
@@ -199,7 +194,9 @@ describe('PlanCell', () => {
     expect(f.nativeElement.querySelector('.rise').textContent.trim()).toBe('11.1%');
   });
 
-  it('says plain "Stop" when not trailing (the default)', () => {
+  // Merged (v268) from "carries the spelled-out tooltip" and 'says plain "Stop" when not
+  // trailing (the default)': both asserted the same tooltip for the same plan.
+  it('carries the spelled-out tooltip, saying plain "Stop" when not trailing (the default)', () => {
     expect(render(178, 195, 170).querySelector('[title]')!.getAttribute('title'))
       .toBe('Entry 178.00 · Target 195.00 · Stop 170.00');
   });
@@ -245,27 +242,6 @@ describe('PlanCell', () => {
     expect(renderPartial({ bankedAmount: null }).querySelector('[title]')!.getAttribute('title'))
       .toBe('Entry 51.00 · Target 150.00 · Trailing stop 118.67 · '
         + 'TP1 +0.85R on 50%, +4.10% @ 102.00');
-  });
-
-  it('omits the whole banked clause when nothing has banked yet', () => {
-    const f = TestBed.createComponent(PlanCell);
-    f.componentRef.setInput('entry', 178);
-    f.componentRef.setInput('target', 195);
-    f.componentRef.setInput('stop', 170);
-    f.componentRef.setInput('stopKind', 'trailing');
-    f.detectChanges();
-    expect(f.nativeElement.querySelector('[title]').getAttribute('title'))
-      .toBe('Entry 178.00 · Target 195.00 · Trailing stop 170.00');
-  });
-  it('says "Locked-in floor" for a derived floor stop', () => {
-    const f = TestBed.createComponent(PlanCell);
-    f.componentRef.setInput('entry', 121.0);
-    f.componentRef.setInput('target', 140.0);
-    f.componentRef.setInput('stop', 113.33);
-    f.componentRef.setInput('stopKind', 'derived_floor');
-    f.detectChanges();
-    expect(f.nativeElement.querySelector('[title]').getAttribute('title'))
-      .toBe('Entry 121.00 · Target 140.00 · Locked-in floor 113.33');
   });
 
   it('reports the trail rather than an absent target when TP1 is banked', () => {
@@ -314,12 +290,13 @@ describe('PlanCell', () => {
 });
 
 describe('bankedLegPct / bankedLegAmount', () => {
-  it('signs pct positive for a long that gained', () => {
-    expect(bankedLegPct(100, 110, 'bullish')).toBe(10);
-  });
-
-  it('signs pct positive for a short that gained (price fell)', () => {
-    expect(bankedLegPct(100, 90, 'bearish')).toBe(10);
+  // Merged (v268) from "signs pct positive for a long that gained" and "signs pct positive for
+  // a short that gained (price fell)".
+  it.each([
+    { case: 'a long that gained', price: 110, direction: 'bullish' },
+    { case: 'a short that gained (price fell)', price: 90, direction: 'bearish' },
+  ])('signs pct positive for $case', ({ price, direction }) => {
+    expect(bankedLegPct(100, price, direction)).toBe(10);
   });
 
   it('is null when either price is unknown', () => {
@@ -327,12 +304,13 @@ describe('bankedLegPct / bankedLegAmount', () => {
     expect(bankedLegPct(100, null, 'bullish')).toBeNull();
   });
 
-  it('computes the dollar amount from the ORIGINAL shares and the fraction', () => {
-    expect(bankedLegAmount(100, 110, 0.5, 100, 'bullish')).toBe(500);
-  });
-
-  it('signs the dollar amount for a short', () => {
-    expect(bankedLegAmount(100, 90, 0.5, 100, 'bearish')).toBe(500);
+  // Merged (v268) from "computes the dollar amount from the ORIGINAL shares and the fraction"
+  // and "signs the dollar amount for a short".
+  it.each([
+    { case: 'computes the dollar amount from the ORIGINAL shares and the fraction', price: 110, direction: 'bullish' },
+    { case: 'signs the dollar amount for a short', price: 90, direction: 'bearish' },
+  ])('$case', ({ price, direction }) => {
+    expect(bankedLegAmount(100, price, 0.5, 100, direction)).toBe(500);
   });
 
   it('is null when shares are unknown', () => {
@@ -377,18 +355,15 @@ describe('PlanCell runner (two lines)', () => {
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
   });
 
-  it('reads the original plan on line 1 for the RKLB short', () => {
-    expect(text(renderWith(RKLB_RUNNER).querySelector('.line.l1')))
-      .toBe('60.67 → 58.33 / 61.85 (3.9% - 1.9%)');
-  });
-
-  it('reads best price -> trailing stop with signed per-share gains on line 2', () => {
-    expect(text(renderWith(RKLB_RUNNER).querySelector('.line.l2')))
-      .toBe('Trail 49.94 → 52.44 (+17.7% / +13.6%)');
-  });
-
-  it('leads line 2 with the muted Trail label', () => {
-    expect(text(renderWith(RKLB_RUNNER).querySelector('.l2 .trail'))).toBe('Trail');
+  // Merged (v268) from "reads the original plan on line 1 for the RKLB short", "reads best
+  // price -> trailing stop with signed per-share gains on line 2" and "leads line 2 with the
+  // muted Trail label".
+  it.each([
+    { case: 'the original plan on line 1 for the RKLB short', selector: '.line.l1', expected: '60.67 → 58.33 / 61.85 (3.9% - 1.9%)' },
+    { case: 'best price -> trailing stop with signed per-share gains on line 2', selector: '.line.l2', expected: 'Trail 49.94 → 52.44 (+17.7% / +13.6%)' },
+    { case: 'line 2 led by the muted Trail label', selector: '.l2 .trail', expected: 'Trail' },
+  ])('runner reads $case', ({ selector, expected }) => {
+    expect(text(renderWith(RKLB_RUNNER).querySelector(selector))).toBe(expected);
   });
 
   it('explains both runner lines in one hint, with no native titles', () => {

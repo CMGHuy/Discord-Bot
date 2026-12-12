@@ -240,3 +240,16 @@ def test_a_flat_book_records_zero_open_notional(monkeypatch, repo, account):
     (row,) = repo.list_rows()
     assert (row["open_notional"], row["open_notional_approx"]) == (0.0, False)
     assert row["equity"] == BASE
+
+
+def test_load_trades_reads_the_whole_book_newest_first_and_never_returns_none(monkeypatch):
+    seen = []
+
+    class FakeLog:
+        def get_trades(self, **kwargs):
+            seen.append(kwargs)
+            return None if len(seen) == 1 else [{"id": 1}]
+    monkeypatch.setattr("swingbot.core.tracking.performance.TradeLog", FakeLog)
+    assert equity_recorder.load_trades() == []          # an empty read is a list, not None
+    assert equity_recorder.load_trades() == [{"id": 1}]
+    assert seen[0] == {"status": None, "limit": None, "sort_by": "opened_at"}

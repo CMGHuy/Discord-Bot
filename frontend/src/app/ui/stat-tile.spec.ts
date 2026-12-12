@@ -49,9 +49,15 @@ describe('StatTile (v85 D23)', () => {
     expect(el.querySelector('.value')!.textContent).not.toContain('0');
   });
 
-  it('renders the sample size adjacent to the value', () => {
-    const el = render({ sample: 412 });
-    expect(el.querySelector('.sample')!.textContent).toContain('N=412');
+  // Merged (v268) from "renders the sample size adjacent to the value", "says how many more
+  // trades a thin figure needs" and "marks a thin figure for assistive tech, not by colour alone".
+  it.each([
+    { case: 'the sample size adjacent to the value', sample: 412, expected: 'N=412' },
+    { case: 'how many more trades a thin figure needs', sample: 7, expected: `${MIN_SAMPLE_N - 7} more` },
+    { case: 'a thin figure for assistive tech, not by colour alone', sample: 7, expected: 'thin sample' },
+  ])('shows $case', ({ sample, expected }) => {
+    const el = render({ sample });
+    expect(el.querySelector('.sample')!.textContent).toContain(expected);
   });
 
   it('omits the sample line when no sample was supplied', () => {
@@ -63,19 +69,8 @@ describe('StatTile (v85 D23)', () => {
     expect(el.classList).toContain('thin');
   });
 
-  it('says how many more trades a thin figure needs', () => {
-    const el = render({ sample: 7 });
-    expect(el.querySelector('.sample')!.textContent)
-      .toContain(`${MIN_SAMPLE_N - 7} more`);
-  });
-
   it('does not de-emphasise a figure at the minimum', () => {
     expect(render({ sample: MIN_SAMPLE_N }).classList).not.toContain('thin');
-  });
-
-  it('marks a thin figure for assistive tech, not by colour alone', () => {
-    const el = render({ sample: 7 });
-    expect(el.querySelector('.sample')!.textContent).toContain('thin sample');
   });
 
   it('carries the tone as a class', () => {

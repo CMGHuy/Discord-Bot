@@ -283,10 +283,15 @@ describe('SessionStore', () => {
       return done;
     };
 
-    it('remembers where the visitor was actually trying to go', async () => {
-      await bootFrom('/analytics?tab=tuning');
+    // Merged (v268) from "remembers where the visitor was actually trying to go" and
+    // "keeps the fragment of a deep link to a heading (v236)".
+    it.each([
+      { case: 'where the visitor was actually trying to go', url: '/analytics?tab=tuning' },
+      { case: 'the fragment of a deep link to a heading (v236)', url: '/insights/guide/glossary#r-multiple' },
+    ])('remembers $case', async ({ url }) => {
+      await bootFrom(url);
 
-      expect(store.takeRedirect()).toBe('/analytics?tab=tuning');
+      expect(store.takeRedirect()).toBe(url);
     });
 
     it('does not remember the root, which is where sign-in lands anyway', async () => {
@@ -302,12 +307,6 @@ describe('SessionStore', () => {
 
       expect(store.takeRedirect()).toBe('/trades/abc');
       expect(store.takeRedirect()).toBeNull();
-    });
-
-    it('keeps the fragment of a deep link to a heading (v236)', async () => {
-      await bootFrom('/insights/guide/glossary#r-multiple');
-
-      expect(store.takeRedirect()).toBe('/insights/guide/glossary#r-multiple');
     });
 
     it('reads the arrival URL whole: path, query and fragment', () => {

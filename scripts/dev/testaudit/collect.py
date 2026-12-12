@@ -4,7 +4,7 @@ Runs one suite under pytest-cov with per-test contexts. pytest-cov gives each
 xdist worker its own data file and combines them into COVERAGE_FILE. A finished
 suite writes <suite>.done.json and a restart skips it (long-run checkpoint
 rule); the first coverage and test list of each suite are copied once into
-baseline/ and never overwritten. Dispatched one suite at a time through the
+baseline/ and never overwritten (until a `.frozen` marker there stops seeding). Dispatched one suite at a time through the
 test-runner agent; DB suites after /replicate-prod-db.
 """
 from __future__ import annotations
@@ -33,6 +33,7 @@ COV_SOURCES = ("swingbot", "scripts")
 # reads .env here, so CI mode points it at a closed port and the DB tests skip.
 CI_DB_URL = "postgresql+psycopg://ci:ci@127.0.0.1:9/swingbot_test"
 TOOLS = ("pytest", "pytest-cov", "coverage", "pytest-xdist")
+FROZEN_MARKER = ".frozen"
 _DROP_PREFIXES = ("COV_CORE_", "PYTEST_XDIST_")
 _DROP_KEYS = ("PYTEST_ADDOPTS", "COVERAGE_FILE", "COVERAGE_PROCESS_START")
 
@@ -116,7 +117,15 @@ def _write_test_ids(suite: str, path: Path) -> None:
 
 
 def _seed_baseline(suite: str) -> None:
+    """Copy a suite's first collection into baseline/, until baseline/ carries FROZEN_MARKER.
+
+    The marker is written by hand once Phase 0 is complete: a suite split out of another later has no
+    Phase 0 coverage of its own, and seeding it from a post-merge run would mix line numbering into
+    the comparison (the unsplit parent baseline already holds its lines).
+    """
     BASELINE_DIR.mkdir(parents=True, exist_ok=True)
+    if (BASELINE_DIR / FROZEN_MARKER).exists():
+        return
     for suffix in (".coverage", ".tests.json"):
         target = BASELINE_DIR / f"{suite}{suffix}"
         if not target.exists():

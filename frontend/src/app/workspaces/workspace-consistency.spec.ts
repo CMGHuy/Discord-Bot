@@ -398,25 +398,27 @@ describe('the field gate reads templates the way Angular does (v246 §A2)', () =
       .toEqual([]);
   });
 
-  it('does not let a self-closing field wrap the control after it', () => {
-    expect(offendersIn('<sb-control-bar><sb-field label="A" /><sb-segmented label="B" /></sb-control-bar>'))
-      .toEqual(['sb-segmented']);
-  });
-
-  it('catches the second control after a field closes', () => {
-    expect(offendersIn('<sb-toolbar><sb-field><sb-select /></sb-field><sb-text-input slot="b" /></sb-toolbar>'))
-      .toEqual(['sb-text-input']);
+  // Merged (v268) from "does not let a self-closing field wrap the control after
+  // it", "catches the second control after a field closes" and "treats a control
+  // row that opts into align="end" as a bar".
+  it.each([
+    { case: 'a self-closing field does not wrap the control after it',
+      html: '<sb-control-bar><sb-field label="A" /><sb-segmented label="B" /></sb-control-bar>',
+      expected: ['sb-segmented'] },
+    { case: 'the second control after a field closes',
+      html: '<sb-toolbar><sb-field><sb-select /></sb-field><sb-text-input slot="b" /></sb-toolbar>',
+      expected: ['sb-text-input'] },
+    { case: 'a control row that opts into align="end" as a bar',
+      html: '<sb-control-row page-scope align="end"><sb-select label="A" /></sb-control-row>',
+      expected: ['sb-select'] },
+  ])('flags the control in $case', ({ html, expected }) => {
+    expect(offendersIn(html)).toEqual(expected);
   });
 
   it('ignores commented-out controls and controls outside any bar', () => {
     expect(offendersIn('<sb-toolbar><!-- <sb-select slot="old" /> --></sb-toolbar>')).toEqual([]);
     expect(offendersIn('/** <sb-toolbar> <sb-select> </sb-toolbar> */ <sb-select label="A" />')).toEqual([]);
     expect(offendersIn('<sb-control-row class="tag-form"><sb-select label="Symbol" /></sb-control-row>')).toEqual([]);
-  });
-
-  it('treats a control row that opts into align="end" as a bar', () => {
-    expect(offendersIn('<sb-control-row page-scope align="end"><sb-select label="A" /></sb-control-row>'))
-      .toEqual(['sb-select']);
   });
 
   it('reads no block out of a self-closing sb-filter-bar', () => {

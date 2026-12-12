@@ -38,16 +38,17 @@ describe('compactLines', () => {
 });
 
 describe('hasCompact', () => {
-  it('is true when one rendered column declares a slot', () => {
-    expect(hasCompact(COLUMNS, ['held', 'pnl'])).toBe(true);
+  // Merged (v268) from "is true when one rendered column declares a slot" and "is false when
+  // only hidden columns declare one -- the scroller comes back".
+  it.each([
+    { case: 'true when one rendered column declares a slot', rendered: ['held', 'pnl'], expected: true },
+    { case: 'false when only hidden columns declare one -- the scroller comes back', rendered: ['held', 'actions'], expected: false },
+  ])('is $case', ({ rendered, expected }) => {
+    expect(hasCompact(COLUMNS, rendered)).toBe(expected);
   });
 
   it('is false when no column declares one', () => {
     expect(hasCompact([{ key: 'held', header: 'Held' }], ['held'])).toBe(false);
-  });
-
-  it('is false when only hidden columns declare one -- the scroller comes back', () => {
-    expect(hasCompact(COLUMNS, ['held', 'actions'])).toBe(false);
   });
 });
 

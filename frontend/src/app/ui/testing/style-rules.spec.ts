@@ -91,8 +91,14 @@ describe('reducedMotionBlock (v253 §1)', () => {
     expect(reducedMotionBlock('@media (prefers-reduced-motion:reduce){:root .x{a:b}}')).toBe(':root .x{a:b}');
   });
 
-  it('throws on none', () => {
-    expect(() => reducedMotionBlock('.a { b: c; }')).toThrow(/exactly one.*found 0/);
+  // Merged (v268) from "throws on none", "ignores a block that only a comment names" and
+  // "throws on an unclosed block".
+  it.each([
+    { case: 'throws on none', css: '.a { b: c; }', error: /exactly one.*found 0/ },
+    { case: 'ignores a block that only a comment names', css: '/* @media (prefers-reduced-motion: reduce) { } */', error: /found 0/ },
+    { case: 'throws on an unclosed block', css: '@media (prefers-reduced-motion: reduce) { :root .x { a: b; }', error: /unclosed/ },
+  ])('rejects a stylesheet without one closed block: $case', ({ css, error }) => {
+    expect(() => reducedMotionBlock(css)).toThrow(error);
   });
 
   it('throws on two', () => {
@@ -101,11 +107,4 @@ describe('reducedMotionBlock (v253 §1)', () => {
 ${one}`)).toThrow(/found 2/);
   });
 
-  it('ignores a block that only a comment names', () => {
-    expect(() => reducedMotionBlock('/* @media (prefers-reduced-motion: reduce) { } */')).toThrow(/found 0/);
-  });
-
-  it('throws on an unclosed block', () => {
-    expect(() => reducedMotionBlock('@media (prefers-reduced-motion: reduce) { :root .x { a: b; }')).toThrow(/unclosed/);
-  });
 });

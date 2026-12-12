@@ -43,6 +43,8 @@ import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
 import { Role } from '../../api/models';
 import { SessionStore } from '../../stores/session.store';
+import { describeFirstLoadStatesContract } from '../../../testing/first-load-states.contract';
+import { describeRowMotionContract } from '../../../testing/row-motion.contract';
 
 let role: Role = 'admin';
 beforeEach(() => { role = 'admin'; });
@@ -127,28 +129,20 @@ function seed(extra: Provider[] = []): { fixture: ComponentFixture<Risk>; backen
   return { fixture, backend };
 }
 
+describeFirstLoadStatesContract('Risk', () => {
+  const { fixture, backend } = seed();
+  return {
+    fixture,
+    failFirstLoad: async () => {
+      backend
+        .expectOne('/api/v1/risk')
+        .flush({ error: { code: 'unavailable', message: 'nope' } }, { status: 503, statusText: 'x' });
+      await fixture.whenStable();
+    },
+  };
+});
+
 describe('Risk states', () => {
-  it('shows a skeleton while loading, before the first response', () => {
-    const { fixture } = seed();
-    fixture.detectChanges();
-
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.skeleton')).toBeTruthy();
-  });
-
-  it('shows the error state on a first-load failure', async () => {
-    const { fixture, backend } = seed();
-    fixture.detectChanges();
-    backend
-      .expectOne('/api/v1/risk')
-      .flush({ error: { code: 'unavailable', message: 'nope' } }, { status: 503, statusText: 'x' });
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.failed')).toBeTruthy();
-  });
-
   it('shows the measured-zero empty state, not a spinner, when there are no open positions', async () => {
     const { fixture, backend } = seed();
     fixture.detectChanges();
@@ -1365,11 +1359,6 @@ describe('Risk for a viewer (v207)', () => {
 });
 
 /* Spec v256 §1 "List insert" / "List remove": a live table opts in. */
-describe('Risk row motion (v256 §1)', () => {
-  it('opts its exposure table into row motion', () => {
-    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/risk/risk.ts'), 'utf8');
-    const tables = src.match(/<sb-data-table\b[\s\S]*?\/>/g) ?? [];
-    expect(tables).toHaveLength(1);
-    expect(tables[0]).toContain('[rowMotion]="true"');
-  });
-});
+describeRowMotionContract('Risk', () => ({
+  source: readFileSync(join(process.cwd(), 'src/app/workspaces/risk/risk.ts'), 'utf8'),
+}));

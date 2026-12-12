@@ -1147,18 +1147,16 @@ describe('shell top-bar cluster (v195 Phase 3)', () => {
     expect(stored.get('ui.theme')).toBe('navy');
   });
 
-  it('starts pressed when this browser stored Dark blue', async () => {
-    stored.set('ui.theme', 'navy');
+  // Merged (v268) from "starts pressed when this browser stored Dark blue" and
+  // "starts unpressed when this browser stored Black".
+  it.each([
+    { case: 'pressed when this browser stored Dark blue', theme: 'navy', pressed: 'true' },
+    { case: 'unpressed when this browser stored Black', theme: 'graphite', pressed: 'false' },
+  ])('starts $case', async ({ theme, pressed }) => {
+    stored.set('ui.theme', theme);
     const { el } = await mount();
-    expect(themeButton(el).getAttribute('aria-pressed')).toBe('true');
-    expect(html.dataset['theme']).toBe('navy');
-  });
-
-  it('starts unpressed when this browser stored Black', async () => {
-    stored.set('ui.theme', 'graphite');
-    const { el } = await mount();
-    expect(themeButton(el).getAttribute('aria-pressed')).toBe('false');
-    expect(html.dataset['theme']).toBe('graphite');
+    expect(themeButton(el).getAttribute('aria-pressed')).toBe(pressed);
+    expect(html.dataset['theme']).toBe(theme);
   });
 
   it('is a 44px-hit icon button with the theme glyph and an anchored "Dark blue theme" hint', async () => {

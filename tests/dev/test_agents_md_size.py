@@ -30,6 +30,7 @@ KEPT = (
     "never a screen",
     "`**Model:** <haiku|sonnet|opus> — <reason>`",
     "Dispatch `task-implementer` at the plan task's `**Model:**` tier",
+    "a behaviour shared by several implementations goes in a contract helper",
 )
 
 

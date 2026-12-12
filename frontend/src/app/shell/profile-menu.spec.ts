@@ -252,8 +252,12 @@ describe('ProfileMenu bot-status halo', () => {
     return (fixture.nativeElement as HTMLElement).querySelector('.halo')!;
   };
 
-  it('is green when live and the bot is alive', () => expect(halo('live', true).classList.contains('up')).toBe(true));
-  it('is red when the bot is offline, even on a dead stream', () => expect(halo('dead', false).classList.contains('down')).toBe(true));
+  // Merged (v268) from "is green when live and the bot is alive" and
+  // "is red when the bot is offline, even on a dead stream".
+  it.each([
+    { case: 'green when live and the bot is alive', state: 'live' as const, botAlive: true, colour: 'up' },
+    { case: 'red when the bot is offline, even on a dead stream', state: 'dead' as const, botAlive: false, colour: 'down' },
+  ])('is $case', ({ state, botAlive, colour }) => expect(halo(state, botAlive).classList.contains(colour)).toBe(true));
   it('draws nothing while the bot status is unknown', () => {
     const classes = halo('live', null).classList;
     expect(classes.contains('up') || classes.contains('down')).toBe(false);

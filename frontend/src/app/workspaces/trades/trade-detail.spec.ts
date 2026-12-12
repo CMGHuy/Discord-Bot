@@ -39,6 +39,8 @@ import { unprotected } from '@ngrx/signals/testing';
 import { Role } from '../../api/models';
 import { SessionStore } from '../../stores/session.store';
 import { PlanChart } from './why/plan-chart';
+import { describeFirstLoadStatesContract } from '../../../testing/first-load-states.contract';
+import { describeRouteCrumbContract } from '../../../testing/route-crumb.contract';
 
 let role: Role = 'admin';
 beforeEach(() => { role = 'admin'; });
@@ -492,22 +494,18 @@ describe('TradeDetail — the cohort risk chip (v86 C8)', () => {
     expect(hint).toContain('−0.38R');
   });
 
-  it('prints a zero cohort expectancy unsigned (v240 Decision 10)', () => {
+  // Merged (v268) from "prints a zero cohort expectancy unsigned (v240 Decision
+  // 10)" and "prints a rounded-away cohort loss unsigned (v240 Decision 10)".
+  it.each([
+    { case: 'a zero cohort expectancy', expectancy_r: 0, signed: '+0.00R' },
+    { case: 'a rounded-away cohort loss', expectancy_r: -0.004, signed: '−0.00R' },
+  ])('prints $case unsigned (v240 Decision 10)', ({ expectancy_r, signed }) => {
     const el = renderHeader('COHORT_POOR', {
-      win_rate: 50, expectancy_r: 0, n_live: 10, n_backtest: 40, run_date: '2026-09-14',
+      win_rate: 50, expectancy_r, n_live: 10, n_backtest: 40, run_date: '2026-09-14',
     });
     const hint = el.querySelector('.tags > sb-chip + sb-hint [role="tooltip"]')!.textContent!;
     expect(hint).toContain('50.0% WR / 0.00R');
-    expect(hint).not.toContain('+0.00R');
-  });
-
-  it('prints a rounded-away cohort loss unsigned (v240 Decision 10)', () => {
-    const el = renderHeader('COHORT_POOR', {
-      win_rate: 50, expectancy_r: -0.004, n_live: 10, n_backtest: 40, run_date: '2026-09-14',
-    });
-    const hint = el.querySelector('.tags > sb-chip + sb-hint [role="tooltip"]')!.textContent!;
-    expect(hint).toContain('50.0% WR / 0.00R');
-    expect(hint).not.toContain('−0.00R');
+    expect(hint).not.toContain(signed);
   });
 
   it('renders a positive-toned chip for COHORT_STRONG', () => {
@@ -650,26 +648,17 @@ describe('TradeDetail states', () => {
     signInAs(role);
   });
 
-  it('shows a skeleton in the tab body while loading, before the first response', () => {
+  describeFirstLoadStatesContract('TradeDetail', () => {
     const fixture = TestBed.createComponent(TradeDetail);
     fixture.componentRef.setInput('id', ID);
-    fixture.detectChanges();
-
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.skeleton')).toBeTruthy();
-  });
-
-  it('shows the error state on a first-load failure', () => {
-    const fixture = TestBed.createComponent(TradeDetail);
-    fixture.componentRef.setInput('id', ID);
-    fixture.detectChanges();
-    TestBed.inject(HttpTestingController)
-      .expectOne(`/api/v1/trades/${ID}`)
-      .flush({ error: { code: 'unavailable', message: 'nope' } }, { status: 503, statusText: 'x' });
-    fixture.detectChanges();
-
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.failed')).toBeTruthy();
+    return {
+      fixture,
+      failFirstLoad: async () => {
+        TestBed.inject(HttpTestingController)
+          .expectOne(`/api/v1/trades/${ID}`)
+          .flush({ error: { code: 'unavailable', message: 'nope' } }, { status: 503, statusText: 'x' });
+      },
+    };
   });
 });
 
@@ -1059,14 +1048,15 @@ describe('TradeDetail — arrival banner from the plan page (v151)', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  it('says the plan is closed when redirected from a closed plan', () => {
-    const el = mountWithState({ from: 'plan' }, 'CLOSED');
-    expect(el.querySelector('.arrival')?.textContent).toContain('This plan is closed');
-  });
-
-  it('says the plan was cancelled when redirected from a cancelled plan', () => {
-    const el = mountWithState({ from: 'plan' }, 'CANCELLED');
-    expect(el.querySelector('.arrival')?.textContent).toContain('This plan was cancelled');
+  // Merged (v268) from "says the plan is closed when redirected from a closed
+  // plan" and "says the plan was cancelled when redirected from a cancelled plan".
+  it.each([
+    { case: 'is closed when redirected from a closed plan', status: 'CLOSED', text: 'This plan is closed' },
+    { case: 'was cancelled when redirected from a cancelled plan', status: 'CANCELLED',
+      text: 'This plan was cancelled' },
+  ])('says the plan $case', ({ status, text }) => {
+    const el = mountWithState({ from: 'plan' }, status);
+    expect(el.querySelector('.arrival')?.textContent).toContain(text);
   });
 
   it('says the plan has expired when redirected from an expired pending plan', () => {
@@ -1278,14 +1268,12 @@ describe('TradeDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
     expect(titles.detail()).toBe('AAPL #ffffff');
   });
 
-  it('puts the crumb back after a title update clears it while the page is open', () => {
-    const { fixture } = mount();
-    const titles = TestBed.inject(RouteTitleService);
-    titles.set('Trade detail', null, '/somewhere-else');
-    expect(titles.detail()).toBeNull();
-    fixture.detectChanges();
-    expect(titles.detail()).toBe('AAPL #ffffff');
-  });
+  describeRouteCrumbContract('TradeDetail', async () => ({
+    fixture: mount().fixture,
+    titles: TestBed.inject(RouteTitleService),
+    title: 'Trade detail',
+    crumb: 'AAPL #ffffff',
+  }));
 
   it('renders no command before the trade has loaded', () => {
     const { fixture, el } = mount('ACTIVE', false);

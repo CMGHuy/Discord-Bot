@@ -424,13 +424,8 @@ const PAGE_SECTIONS = ['.bar', '.scope', '.kpis', '.primary', '.secondary'];
 const ENTER_TARGET = `[data-route-enter] sb-page > :is(${PAGE_SECTIONS.join(', ')})`;
 
 describe('page enter (v256 §1)', () => {
-  const frames = Object.fromEntries(keyframeList(MOTION));
   const enterRules = rules(MOTION).filter(({ selector }) => selector.startsWith('[data-route-enter]'));
   const delayOf = (section: string) => bodiesFor(MOTION, `[data-route-enter] sb-page > ${section}`).join(' ');
-
-  it('fades up 8px from transparent, on transform and opacity only', () => {
-    expect(frames['sb-enter-up']).toBe('from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; }');
-  });
 
   it('runs on the five sb-page sections, held at its start through the delay', () => {
     expect(bodiesFor(MOTION, ENTER_TARGET)).toEqual(['animation: sb-enter-up var(--dur-enter) var(--ease-out) backwards;']);
@@ -512,16 +507,17 @@ const ROW_OUT = 'sb-row-out var(--dur-slow) var(--ease-out) forwards';
 describe('row motion (v256 §1)', () => {
   const frames = Object.fromEntries(keyframeList(MOTION));
 
-  it('slides a new row down 6px out of transparent, on transform and opacity only', () => {
-    expect(frames['sb-row-in']).toBe('from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; }');
-  });
-
-  it('sweeps the mint tint away with background-position alone', () => {
-    expect(frames['sb-row-tint']).toBe('from { background-position: 0 0; } to { background-position: 0 100%; }');
-  });
-
-  it('collapses a leaving row with grid-template-rows and fades it', () => {
-    expect(frames['sb-row-out']).toBe('from { opacity: 1; grid-template-rows: 1fr; } to { opacity: 0; grid-template-rows: 0fr; }');
+  // Merged (v268) from "fades up 8px from transparent, on transform and opacity only" (page
+  // enter), "slides a new row down 6px out of transparent, on transform and opacity only",
+  // "sweeps the mint tint away with background-position alone" and "collapses a leaving row
+  // with grid-template-rows and fades it".
+  it.each([
+    { case: 'sb-enter-up fades up 8px from transparent, on transform and opacity only', name: 'sb-enter-up', body: 'from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; }' },
+    { case: 'sb-row-in slides a new row down 6px out of transparent, on transform and opacity only', name: 'sb-row-in', body: 'from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; }' },
+    { case: 'sb-row-tint sweeps the mint tint away with background-position alone', name: 'sb-row-tint', body: 'from { background-position: 0 0; } to { background-position: 0 100%; }' },
+    { case: 'sb-row-out collapses a leaving row with grid-template-rows and fades it', name: 'sb-row-out', body: 'from { opacity: 1; grid-template-rows: 1fr; } to { opacity: 0; grid-template-rows: 0fr; }' },
+  ])('keyframes: $case', ({ name, body }) => {
+    expect(frames[name]).toBe(body);
   });
 
   it('paints the tint on the row itself and rests on the transparent half', () => {

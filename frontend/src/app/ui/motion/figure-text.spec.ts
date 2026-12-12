@@ -3,19 +3,18 @@ import { describe, expect, it } from 'vitest';
 import { formatFigureText, parseFigureText } from './figure-text';
 
 describe('parseFigureText', () => {
-  it('splits prefix, number and suffix', () => {
-    expect(parseFigureText('+$1,240.50 today')).toEqual({
-      prefix: '+$', value: 1240.5, decimals: 2, suffix: ' today', grouped: true,
-    });
+  // Merged (v268) from "splits prefix, number and suffix" and "takes only the first number; the
+  // rest is suffix".
+  it.each([
+    { case: 'splits prefix, number and suffix', text: '+$1,240.50 today', expected: { prefix: '+$', value: 1240.5, decimals: 2, suffix: ' today', grouped: true } },
+    { case: 'takes only the first number; the rest is suffix', text: '12 / 20', expected: { prefix: '', value: 12, decimals: 0, suffix: ' / 20', grouped: false } },
+  ])('$case', ({ text, expected }) => {
+    expect(parseFigureText(text)).toEqual(expected);
   });
 
   it('reads a bare percentage and an R multiple', () => {
     expect(parseFigureText('68%')).toEqual({ prefix: '', value: 68, decimals: 0, suffix: '%', grouped: false });
     expect(parseFigureText('-0.42R')).toEqual({ prefix: '-', value: 0.42, decimals: 2, suffix: 'R', grouped: false });
-  });
-
-  it('takes only the first number; the rest is suffix', () => {
-    expect(parseFigureText('12 / 20')).toEqual({ prefix: '', value: 12, decimals: 0, suffix: ' / 20', grouped: false });
   });
 
   it('returns null when there is nothing to count', () => {
