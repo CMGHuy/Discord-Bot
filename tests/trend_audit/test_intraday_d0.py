@@ -63,6 +63,14 @@ def test_d0_window_and_boundaries_match_classify():
     assert idet.d0_parity(raw, bars, sessions, sessions[10:]) == []      # spike outside the window
 
 
+def test_each_session_reads_ema_over_up_to_ten_present_sessions(monkeypatch):
+    _, sessions, bars = intraday_fixture()
+    seen, real = [], it.bar_table
+    monkeypatch.setattr(it, "bar_table", lambda b: seen.append(len(set(b.index.date))) or real(b))
+    idet.d0_states(bars, sessions)
+    assert seen == [min(k + 1, it.HISTORY_SESSIONS) for k in range(len(sessions))]
+
+
 def test_constants():
     assert idet.PARITY_FROM == date(2018, 1, 1)
     assert idet.PARITY_MARGIN.days == 40
