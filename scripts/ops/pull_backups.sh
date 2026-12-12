@@ -263,7 +263,7 @@ pull_legacy() {
       echo "pull_backups: WARNING legacy: download of $name failed, left $dest.partial" >&2
       continue
     fi
-    got="$(sha256sum < "$dest.partial" | cut -d' ' -f1)"
+    got="$(sha256sum < "$dest.partial" | cut -d' ' -f1)" || got=""   # a failed hash is the mismatch warning
     if [ "$got" != "$sha" ]; then
       echo "pull_backups: WARNING legacy: $name hash mismatch, left $dest.partial" >&2
       continue

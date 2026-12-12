@@ -438,7 +438,7 @@ def _marking_shim(mark_rc=0, stream_ok=True):
     return head + ['  *"stream "*) set -- $1; d="$(mktemp -d)"; mkdir "$d/$5"; echo hi > "$d/$5/f"; '
                    'tar czf - -C "$d" "$5" | base64 -w0; exit 1 ;;', "  *) exit 0 ;;", "esac"]
 
-def _run_pull(base, stamp, shim_body, args=()):
+def _run_pull(base, stamp, shim_body, args=(), bash_env=None):
     """Run the real script from a copied repo under base; returns
     (backups dir, completed process, logged wrapper command lines)."""
     root = base / "repo"
@@ -452,6 +452,8 @@ def _run_pull(base, stamp, shim_body, args=()):
     env = {**os.environ, "SSH_HETZNER": shim.as_posix(), "PULL_STAMP": stamp,
            "PY": sys.executable.replace(chr(92), "/"), "ROOT": root.as_posix(),
            "CALLS": calls.as_posix(), "SWINGBOT_BACKUPS_DIR": backups.as_posix()}
+    if bash_env:    # sourced by the script's bash first; a function there beats PATH
+        env["BASH_ENV"] = bash_env
     r = subprocess.run([_bash(), (root / "scripts/ops/pull_backups.sh").as_posix(), *args],
                        cwd=root, env=env, capture_output=True, text=True, timeout=120)
     lines = calls.read_text(encoding="utf-8").splitlines() if calls.exists() else []
@@ -629,6 +631,24 @@ def test_legacy_hash_mismatch_keeps_the_partial_and_the_pass(tmp_path):
     assert not (backups / "legacy" / LEGACY).exists()
     assert (backups / "legacy" / (LEGACY + ".partial")).read_bytes() == LEGACY_BYTES
     assert _marks(lines)[0].startswith("mark ok ")
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_a_failing_hash_tool_on_the_legacy_archive_is_a_warning_not_a_failed_pull(tmp_path):
+    # sha256sum fails only for the legacy bytes; the manifest hash still goes through the real tool
+    shim = tmp_path / "env.sh"
+    shim.write_text(
+        'sha256sum() { local t; t="$(mktemp)"; cat > "$t"; '
+        'if grep -q "legacy archive bytes" "$t"; then rm -f "$t"; return 1; fi; '
+        'command sha256sum < "$t"; local rc=$?; rm -f "$t"; return $rc; }\n',
+        encoding="utf-8", newline="\n")
+    sha = _sha(LEGACY_BYTES)
+    backups, r, lines = _run_pull(tmp_path, "2026-12-06T09-14Z", _legacy_shim(f"{sha} {LEGACY}"),
+                                  bash_env=shim.as_posix())
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "pull_backups: PASS" in r.stdout
+    assert "pull_backups: WARNING legacy:" in r.stderr and "hash mismatch" in r.stderr
+    assert not (backups / "legacy" / LEGACY).exists()
+    assert _marks(lines)[0].startswith("mark ok ") and not any("LAST_PC_PULL_FAILED" in ln for ln in lines)
 
 @pytest.mark.skipif(_bash() is None, reason="needs bash")
 def test_no_legacy_archive_on_the_vm_is_a_quiet_no_op(tmp_path):
