@@ -10,3 +10,5 @@ tests/fixtures/v262_recorded_scan/*.csv -text
 scripts/ops/resource_watch.py text eol=lf
 # v264: installed on the Linux VM by hetzner-setup.sh; their test requires LF.
 deploy/host/* text eol=lf
+# v265: runs on the Linux VM under host python3 (heartbeat_watch.sh); LF only.
+scripts/ops/backup_watch.py text eol=lf
