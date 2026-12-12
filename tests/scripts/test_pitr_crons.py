@@ -48,11 +48,15 @@ def test_verify_checks_both_repos_and_prints_a_verdict():
     assert "VERDICT" in text
 
 
-def test_installer_is_idempotent_and_schedules_all_three():
+def test_installer_is_idempotent_and_schedules_all_four():
     text = _text("install_pitr_crons.sh")
     assert "grep -vF" in text
-    for name in ("pitr_backup.sh", "restic_hourly.sh", "pitr_verify.sh"):
+    for name in ("pitr_backup.sh", "restic_hourly.sh", "pitr_verify.sh", "pitr_drill.sh"):
         assert name in text
+    # the filter drops an older line of every script it installs, the drill included
+    filt = next(l for l in text.splitlines() if "grep -vE" in l)
+    for name in ("pitr_backup", "restic_hourly", "pitr_verify", "pitr_drill"):
+        assert name + r"\.sh" in filt, name
 
 
 def test_the_vm_setup_installs_restic_and_python3():
@@ -67,11 +71,12 @@ def test_installer_wraps_each_cron_in_flock_with_shared_restic_lock():
     assert 'cronline "7 * * * *" restic_hourly.sh restic ' in text
     assert 'cronline "0 4 1 * *" pitr_verify.sh restic ' in text
     assert "cronline \"30 2 * * *\" pitr_backup.sh pitr_backup " in text
+    assert 'cronline "30 4 2 * *" pitr_drill.sh restic pitr_drill.log' in text
 
 
 def _run_installer_twice(bash, tmp_path, store):
     (tmp_path / "scripts" / "ops").mkdir(parents=True)
-    for n in ("pitr_backup.sh", "restic_hourly.sh", "pitr_verify.sh"):
+    for n in ("pitr_backup.sh", "restic_hourly.sh", "pitr_verify.sh", "pitr_drill.sh"):
         (tmp_path / "scripts" / "ops" / n).write_text("")
     env = {**os.environ, "BASE": tmp_path.as_posix()}
     # crontab buffers stdin first, like the real one (the reader runs concurrently).
@@ -98,9 +103,11 @@ def test_wrapped_scripts_never_exit_with_the_flock_skip_code():
 
 
 def _assert_flock_lines(cron):
-    assert len(cron) == 3 and all("skipped: previous run" in l for l in cron)
-    restic = [l for l in cron if "restic_hourly" in l or "pitr_verify" in l]
-    assert _lock_of(restic[0]) == _lock_of(restic[1])
+    assert len(cron) == 4 and all("skipped: previous run" in l for l in cron)
+    restic = [l for l in cron
+              if any(n in l for n in ("restic_hourly", "pitr_verify", "pitr_drill"))]
+    # verify and the drill both read the restic repo: one lock for all three
+    assert len(restic) == 3 and len({_lock_of(l) for l in restic}) == 1
     assert _lock_of(next(l for l in cron if "pitr_backup" in l)) != _lock_of(restic[0])
 
 
@@ -109,11 +116,13 @@ def test_installer_really_is_idempotent_and_replaces_old_lines(tmp_path, working
     if bash is None:
         pytest.skip("no bash that can see host paths")
     store = tmp_path / "cron.txt"
-    store.write_text("0 3 * * * /x/backup_db.sh\n7 * * * * /old/restic_hourly.sh >> l 2>&1\n")
+    store.write_text("0 3 * * * /x/backup_db.sh\n7 * * * * /old/restic_hourly.sh >> l 2>&1\n"
+                     "30 4 2 * * /old/pitr_drill.sh >> /old/pitr_drill.log 2>&1\n")
     _run_installer_twice(bash, tmp_path, store)
     lines = store.read_text().splitlines()
     assert sum("backup_db.sh" in l for l in lines) == 1
     assert sum("restic_hourly.sh" in l for l in lines) == 1
+    assert sum("pitr_drill.sh" in l for l in lines) == 1
     assert not any("/old/" in l for l in lines)
     _assert_flock_lines([l for l in lines if "flock" in l])
     assert (tmp_path / "logs").is_dir()
@@ -231,3 +240,27 @@ def test_status_is_written_from_a_guarded_exit_trap(name):
     assert "trap on_exit EXIT" in text
     assert f"write_status.sh {JOBS[name]} " in text
     assert WARNING in text and 'exit "$rc"' in text
+
+
+def test_installer_schedules_the_drill_on_the_second_under_the_restic_lock(tmp_path, working_bash):
+    """v265: the drill runs on the 2nd at 04:30, the day after the 1st's verify,
+    under the restic lock (it restores a restic file and must not overlap the
+    hourly snapshot or the verify), appending to logs/pitr_drill.log, and is
+    made executable because cron runs it by its absolute path."""
+    bash = working_bash(OPS / "install_pitr_crons.sh", tmp_path)
+    if bash is None:
+        pytest.skip("no bash that can see host paths")
+    store = tmp_path / "cron.txt"
+    store.write_text("")
+    _run_installer_twice(bash, tmp_path, store)
+    lines = store.read_text().splitlines()
+    base = tmp_path.as_posix()
+    log = f"{base}/logs/pitr_drill.log"
+    want = (f"30 4 2 * * flock -n -E 199 {base}/logs/restic.lock "
+            f"{base}/scripts/ops/pitr_drill.sh >> {log} 2>&1; "
+            f'[ $? -eq 199 ] && echo "$(date -u) skipped: previous run still holding lock" >> {log}')
+    assert [l for l in lines if "pitr_drill.sh" in l] == [want]
+    assert sum(l.startswith("# v116 PITR") for l in lines) == 1
+    text = _text("install_pitr_crons.sh")
+    start = text.index("chmod +x")
+    assert "pitr_drill.sh" in text[start:text.index("{\n", start)]
