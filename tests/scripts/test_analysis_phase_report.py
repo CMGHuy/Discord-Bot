@@ -79,3 +79,40 @@ def test_main_prints_summary_and_verdict(tmp_path, capsys):
 
 def test_main_missing_file(tmp_path, capsys):
     assert apr.main(["--path", str(tmp_path / "absent.jsonl")]) == 1
+
+
+def _seed_archive(data_dir, month, rows):
+    from swingbot.core.infra import telemetry_archive as ta
+    ta._write_gzip_atomic(ta.archive_path(str(data_dir), month), rows)
+
+
+def test_read_spans_the_monthly_archives(tmp_path):
+    _seed_archive(tmp_path, "2026-10", [_scan("2026-10-30T15:00:00+00:00", 60.0)])
+    path = tmp_path / "scan_telemetry.jsonl"
+    path.write_text(json.dumps(_scan("2026-11-25T15:00:00+00:00", 46.0)) + "\n{not json\n",
+                    encoding="utf-8")
+    rows, bad = apr._read(str(path))
+    assert [row["at"][:7] for row in rows] == ["2026-10", "2026-11"]
+    assert bad == 1
+
+
+def test_read_of_another_file_name_reads_that_file_only(tmp_path):
+    _seed_archive(tmp_path, "2026-10", [_scan("2026-10-30T15:00:00+00:00", 60.0)])
+    path = tmp_path / "copy.jsonl"
+    path.write_text(json.dumps(_scan("2026-11-25T15:00:00+00:00", 46.0)) + "\n", encoding="utf-8")
+    rows, _bad = apr._read(str(path))
+    assert [row["at"][:7] for row in rows] == ["2026-11"]
+
+
+def test_without_the_package_only_the_file_is_read(tmp_path, monkeypatch):
+    monkeypatch.setattr(apr, "telemetry_rows", None)
+    _seed_archive(tmp_path, "2026-10", [_scan("2026-10-30T15:00:00+00:00", 60.0)])
+    path = tmp_path / "scan_telemetry.jsonl"
+    path.write_text(json.dumps(_scan("2026-11-25T15:00:00+00:00", 46.0)) + "\n", encoding="utf-8")
+    assert [row["at"][:7] for row in apr._read(str(path))[0]] == ["2026-11"]
+
+
+def test_main_reads_the_archives_when_the_live_file_is_gone(tmp_path, capsys):
+    _seed_archive(tmp_path, "2026-10", [_scan("2026-10-30T15:00:00+00:00", 46.0)])
+    assert apr.main(["--path", str(tmp_path / "scan_telemetry.jsonl")]) == 0
+    assert json.loads(capsys.readouterr().out)["scans"] == 1

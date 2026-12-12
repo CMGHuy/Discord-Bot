@@ -61,3 +61,33 @@ def test_overall_interim_until_last_day_closes():
 def test_overall_fail_beats_unmeasured():
     result = soak.evaluate([_row(cold=[1.0], ds={"alpaca": 1, "yfinance-fallback": 9})])
     assert soak.overall(result, True) == "FINAL FAIL"
+
+
+def _seed_archive(data_dir, month, rows):
+    from swingbot.core.infra import telemetry_archive as ta
+    ta._write_gzip_atomic(ta.archive_path(str(data_dir), month), rows)
+
+
+def test_read_rows_spans_the_monthly_archives(tmp_path):
+    _seed_archive(tmp_path, "2026-09", [_row(at="2026-09-29T14:00:00+00:00"),
+                                        _row(at="2026-09-30T14:00:00+00:00")])
+    path = tmp_path / "scan_telemetry.jsonl"
+    path.write_text(json.dumps(_row(at="2026-10-01T14:00:00+00:00")) + "\n", encoding="utf-8")
+    rows = soak.read_rows(str(path), "2026-09-30", "2026-10-07")
+    assert [row["at"][:10] for row in rows] == ["2026-09-30", "2026-10-01"]
+
+
+def test_read_rows_of_another_file_reads_it_only(tmp_path):
+    _seed_archive(tmp_path, "2026-09", [_row(at="2026-09-30T14:00:00+00:00")])
+    path = tmp_path / "copy.jsonl"
+    path.write_text(json.dumps(_row(at="2026-10-01T14:00:00+00:00")) + "\n", encoding="utf-8")
+    assert [row["at"][:10] for row in soak.read_rows(str(path), "2026-09-30", "2026-10-07")] == [
+        "2026-10-01"]
+
+
+def test_read_rows_without_the_package_reads_the_file_only(tmp_path, monkeypatch):
+    monkeypatch.setattr(soak, "_archive_reader", lambda: None)
+    _seed_archive(tmp_path, "2026-09", [_row(at="2026-09-30T14:00:00+00:00")])
+    path = tmp_path / "scan_telemetry.jsonl"
+    path.write_text(json.dumps(_row(at="2026-10-01T14:00:00+00:00")) + "\n", encoding="utf-8")
+    assert len(soak.read_rows(str(path), "2026-09-30", "2026-10-07")) == 1

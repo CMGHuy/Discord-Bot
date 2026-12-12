@@ -56,6 +56,12 @@ services:
       - archive_timeout=300
     container_name: swing-db
     restart: unless-stopped
+    # v264: a ceiling, not a reservation (the limits of all services sum past
+    # the box's RAM on purpose). 768m, not 512m: pgbackrest archive-push and the
+    # nightly/manual backups run inside this cgroup, and an OOM kill here halts
+    # every store write. Measured against a backup's peak in V264-18 (>= 1.5x).
+    mem_limit: 768m
+    mem_reservation: 200m
     environment:
       POSTGRES_USER: swingbot
       POSTGRES_DB: swingbot
@@ -116,6 +122,11 @@ services:
     # stays well inside its 5-minute interval. It is a batch job, the
     # dashboard is someone waiting.
     cpus: "1.0"
+    # v264: one runaway scan must not take the box. Peak RSS measured ~964 MB
+    # (spec "Soft memory limits"); the reservation is what the kernel tries to
+    # keep for it under pressure.
+    mem_limit: 1400m
+    mem_reservation: 700m
     # Kept so a developer can still build locally. The server never builds:
     # deploy.sh pulls and runs `up --no-build`.
     build: .
@@ -191,6 +202,9 @@ services:
     # ran. Shares only bite when the CPU is saturated: idle, both services
     # still get everything they ask for. The bot gets the low weight below.
     cpu_shares: 2048
+    # v264: ceiling and soft floor; see the bot's comment.
+    mem_limit: 1100m
+    mem_reservation: 750m
     command: ["python", "admin_ui.py"]
     env_file:
       - .env
@@ -264,6 +278,7 @@ services:
     # the one someone is waiting on.
     cpus: "0.5"
     mem_limit: 1g
+    mem_reservation: 400m
     env_file:
       - .env
     environment:

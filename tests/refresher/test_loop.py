@@ -191,3 +191,35 @@ def test_flipping_the_kill_switch_back_on_resumes_the_steps(env, monkeypatch):
     monkeypatch.setattr(loop.config, "MARKETDATA_LAYER", "on")
     loop.run_cycle(REGULAR + timedelta(seconds=1))
     assert len(seen) == 1
+
+
+def test_inner_tick_offers_housekeeping_after_the_prebuilt_poll(monkeypatch):
+    calls = []
+    monkeypatch.setattr(loop.snapshot_job, "poll_prebuilt", lambda: calls.append("poll"))
+    monkeypatch.setattr(loop.housekeeping, "maybe_run", lambda: calls.append("housekeeping"))
+    loop._inner_tick()
+    assert calls == ["poll", "housekeeping"]
+
+
+def test_a_failed_prebuilt_poll_still_offers_housekeeping(monkeypatch):
+    calls = []
+
+    def bad_poll():
+        raise RuntimeError("poll")
+    monkeypatch.setattr(loop.snapshot_job, "poll_prebuilt", bad_poll)
+    monkeypatch.setattr(loop.housekeeping, "maybe_run", lambda: calls.append("housekeeping"))
+    loop._inner_tick()
+    assert calls == ["housekeeping"]
+
+
+def test_without_the_lock_housekeeping_is_never_offered(monkeypatch):
+    offered = []
+
+    @contextmanager
+    def refused():
+        yield False
+    monkeypatch.setattr(loop.lock, "single_instance", refused)
+    monkeypatch.setattr(loop.housekeeping, "maybe_run", lambda: offered.append(1))
+    monkeypatch.setattr(loop, "_wait", lambda stop, seconds: stop.set())
+    loop.run_forever(threading.Event())
+    assert offered == []

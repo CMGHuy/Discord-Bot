@@ -2,14 +2,13 @@
 from __future__ import annotations
 
 import bisect
-import json
-import os
 import statistics
 import subprocess
 from datetime import datetime
 
 from swingbot import config
 from swingbot.core.infra.deploy_marker import read_markers
+from swingbot.core.infra.telemetry_archive import archive_signature, cached_telemetry_rows
 
 
 def _version(marker: dict) -> str | None:
@@ -56,34 +55,29 @@ def windows() -> list[dict]:
     return sorted(result, key=lambda row: row["from"], reverse=True)
 
 
-# /versions asks for one window per release (~180) and the file is megabytes,
-# so it is parsed once per (path, mtime, size) and kept sorted by `at`; each
-# window is then a bisect, not a re-read (it took 30-90 s per request in prod).
+# /versions asks for one window per release (~180) and the history spans the
+# live file plus up to six monthly archives, so it is read once per
+# (DATA_DIR, archive_signature) and kept sorted by `at`; each window is then a
+# bisect, not a re-read (it took 30-90 s per request in prod). A changed live
+# file (every scan appends) rebuilds it from cached_telemetry_rows, which keeps
+# the parsed archives and re-reads only the live file and a rotation leftover.
 _SCAN_CACHE: dict = {"key": None, "ats": [], "rows": []}
 
 
-def _parse_scan_file(path: str) -> list[dict]:
-    rows = []
-    with open(path, encoding="utf-8") as handle:
-        for line in handle:
-            try:
-                row = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if isinstance(row, dict) and row.get("type") != "deploy" and isinstance(row.get("at"), str) and row["at"]:
-                rows.append(row)
-    rows.sort(key=lambda row: row["at"])
-    return rows
+def _scan_rows(rows: list[dict]) -> list[dict]:
+    """Scan rows (no deploy markers) with a non-empty string `at`, sorted by it."""
+    kept = [row for row in rows
+            if row.get("type") != "deploy" and isinstance(row.get("at"), str) and row["at"]]
+    return sorted(kept, key=lambda row: row["at"])
 
 
 def _sorted_scan_rows() -> tuple[list[str], list[dict]]:
     """Scan rows with a string `at`, sorted by it, plus the parallel `at` list."""
-    path = os.path.join(config.DATA_DIR, "scan_telemetry.jsonl")
+    data_dir = config.DATA_DIR
     try:
-        stat = os.stat(path)
-        key = (path, stat.st_mtime_ns, stat.st_size)
+        key = (data_dir, archive_signature(data_dir))
         if _SCAN_CACHE["key"] != key:
-            rows = _parse_scan_file(path)
+            rows = _scan_rows(cached_telemetry_rows(data_dir))
             _SCAN_CACHE.update(key=key, ats=[row["at"] for row in rows], rows=rows)
     except OSError:
         return [], []
