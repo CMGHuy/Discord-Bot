@@ -60,11 +60,12 @@ def test_the_backup_step_runs_last_on_the_cron_run_and_never_exits():
         assert "exit" not in _body(name), name
 
 
-def test_the_state_is_committed_only_when_every_post_landed():
+def test_the_state_is_committed_holding_back_only_the_failed_posts():
     body = _body("backup_check")
     assert 'rm -f "$BACKUP_STATE_FILE.next"' in body
     assert 'mv -f "$BACKUP_STATE_FILE.next" "$BACKUP_STATE_FILE"' in body
-    assert "|| all=0" in body
+    assert '--hold "$held"' in body and 'failed)' in body
+    assert "|| all=0" not in body
 
 
 def test_events_are_guarded_by_the_file_and_the_weekday():
@@ -108,13 +109,18 @@ def _scene(root, now, **finished):
         (folder / f"{job}.json").write_text(json.dumps(body) + "\n", encoding="utf-8", newline="\n")
 
 
-def _run(bash, root, now, *args, curl_rc=0, py=PY):
+def _run(bash, root, now, *args, curl_rc=0, py=PY, curl_fails_on=None):
     stub = root.parent / "stub"
     (stub / "age").write_text("30", encoding="utf-8")
     (stub / "curl_rc").write_text(str(curl_rc), encoding="utf-8")
     env = {**os.environ, "HEARTBEAT_WATCH_ROOT": root.as_posix(), "STUB": stub.as_posix(),
            "BACKUP_WATCH_PY": py, "BACKUP_WATCH_NOW": _iso(now)}
-    cmd = _STUBS + "bash " + " ".join(shlex.quote(a) for a in (SCRIPT.as_posix(), *args))
+    if curl_fails_on:    # this curl fails only for a body containing the text
+        cmd_stub = ('curl() { printf "%s\\n" "$*" >> "$STUB/curl.log"; '
+                    f'case "$*" in *"{curl_fails_on}"*) return 22;; esac; return 0; }}; export -f curl; ')
+    else:
+        cmd_stub = ""
+    cmd = _STUBS + cmd_stub + "bash " + " ".join(shlex.quote(a) for a in (SCRIPT.as_posix(), *args))
     return subprocess.run([bash, "-c", cmd], env=env, capture_output=True, text=True, timeout=120)
 
 
@@ -182,23 +188,46 @@ def test_the_post_is_a_json_body_to_the_ops_webhook(bash, root):
     assert post.rstrip().endswith(URL)
 
 
-def test_a_failed_post_keeps_the_state_and_is_retried(bash, root):
+def test_a_failed_post_is_held_back_and_retried_at_the_next_evaluation_only(bash, root):
     _scene(root, MONDAY, restic_hourly=MONDAY - timedelta(hours=5))
     _run(bash, root, MONDAY, curl_rc=22)
     assert any("verdict=stale age_h=5 action=post delivered=failed" in l for l in _backup_log(root))
-    assert _state(root) is None and not (root / "logs" / "backup_watch.state.next").exists()
-    _run(bash, root, MONDAY + timedelta(minutes=5))
-    assert len(_posts(root)) == 2                                 # the retry, delivered
+    state = _state(root)
+    assert state["last_eval"] == _iso(MONDAY)                     # the evaluation is committed
+    assert "restic_hourly" not in state["items"]                  # the failed item is held back
+    assert not (root / "logs" / "backup_watch.state.next").exists()
+    _run(bash, root, MONDAY + timedelta(minutes=5), curl_rc=22)   # not due: no re-post, no log
+    assert len(_posts(root)) == 1 and len(_backup_log(root)) == 6
+    _run(bash, root, MONDAY + timedelta(hours=1))                 # next evaluation: the retry lands
+    assert len(_posts(root)) == 2
     assert _state(root)["items"]["restic_hourly"]["notified_day"] == "2026-12-07"
 
 
-def test_no_webhook_logs_it_and_keeps_the_state(bash, root):
+def test_a_partial_delivery_commits_the_delivered_item_and_retries_only_the_failed(bash, root):
+    _scene(root, MONDAY, restic_hourly=MONDAY - timedelta(hours=5),
+           pitr_verify=MONDAY - timedelta(days=400))
+    _run(bash, root, MONDAY, curl_fails_on="monthly verify")
+    items = _state(root)["items"]
+    assert items["restic_hourly"]["notified_day"] == "2026-12-07"
+    assert "pitr_verify" not in items
+    assert len(_posts(root)) == 2
+    _run(bash, root, MONDAY + timedelta(hours=1))
+    posts = _posts(root)
+    assert len(posts) == 3 and "monthly verify" in posts[2] and "restic" not in posts[2]
+    assert _state(root)["items"]["pitr_verify"]["notified_day"] == "2026-12-07"
+
+
+def test_no_webhook_is_logged_and_committed_not_retried(bash, root):
     _env(root, SCAN_INTERVAL_MINUTES="5")
     _scene(root, MONDAY, restic_hourly=MONDAY - timedelta(hours=5))
     r = _run(bash, root, MONDAY)
     assert r.returncode == 0, r.stderr
     assert any("action=post delivered=no-webhook" in l for l in _backup_log(root))
-    assert _posts(root) == [] and _state(root) is None
+    assert _posts(root) == []
+    state = _state(root)
+    assert state["last_eval"] == _iso(MONDAY) and state["items"]["restic_hourly"]["notified_day"]
+    _run(bash, root, MONDAY + timedelta(minutes=5))               # not due: nothing more logged
+    assert len(_backup_log(root)) == 6
 
 
 @pytest.mark.parametrize("now, expected", [

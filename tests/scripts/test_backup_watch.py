@@ -259,3 +259,33 @@ def test_the_cli_refuses_bad_arguments(tmp_path):
     assert _cli(tmp_path, "--now", "noon").returncode == 2
     assert _cli(tmp_path, "--bogus").returncode == 2
     assert not (tmp_path / "backup_watch.state.next").exists()
+
+
+def _stale_pair(tmp_path):
+    for job in THRESHOLDS:
+        _write(tmp_path / "status", job, NOW - timedelta(minutes=10))
+    _write(tmp_path / "status", "restic_hourly", NOW - 4 * HOUR)
+    _write(tmp_path / "status", "pitr_verify", NOW - 400 * DAY)
+
+
+def test_hold_puts_the_prior_entry_back_so_only_that_item_retries(tmp_path):
+    _stale_pair(tmp_path)
+    assert _cli(tmp_path, "--now", _iso(NOW)).returncode == 0
+    nxt = tmp_path / "backup_watch.state.next"
+    proposed = json.loads(nxt.read_text(encoding="utf-8"))
+    assert proposed["items"]["restic_hourly"]["notified_day"] == "2026-12-07"
+    held = _cli(tmp_path, "--hold", "restic_hourly")
+    assert held.returncode == 0, held.stderr
+    after = json.loads(nxt.read_text(encoding="utf-8"))
+    assert "restic_hourly" not in after["items"]                  # no prior entry: dropped
+    assert after["items"]["pitr_verify"] == proposed["items"]["pitr_verify"]
+    assert after["last_eval"] == _iso(NOW)
+    nxt.replace(tmp_path / "backup_watch.state")
+    again = _cli(tmp_path, "--now", _iso(NOW + HOUR))
+    assert sum(l.startswith("POST ") for l in again.stdout.splitlines()) == 1
+    assert "Backup STALE: restic" in again.stdout
+
+
+def test_hold_without_a_proposal_does_nothing(tmp_path):
+    assert _cli(tmp_path, "--hold", "restic_hourly").returncode == 0
+    assert not (tmp_path / "backup_watch.state.next").exists()

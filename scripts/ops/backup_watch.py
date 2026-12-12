@@ -11,9 +11,12 @@ logs/backup_watch.state, and prints one line per decision for the shell:
   EVENT <job> <stale|fail|ok>      one best-effort backup.job event (the shell filters weekdays)
 
   python3 scripts/ops/backup_watch.py --status-dir DIR --backups-dir DIR --state FILE [--now ISO]
+  python3 scripts/ops/backup_watch.py ... --hold job[,job]   (after the posts, before the commit)
 
 The proposed next state goes to <state>.next; the shell renames it over the
-state only when every POST was delivered, so an undelivered notice is retried.
+state once the posts are done. --hold puts the prior entry of each job whose
+POST failed back into <state>.next, so only those items are retried (at the
+next hourly evaluation); the rest of the proposal, last_eval included, stands.
 Stdlib only: it runs under the VM host's python3, outside the bot image.
 
 Owner: the partner (ops). Lives as long as the backups it watches (v265).
@@ -212,11 +215,27 @@ def write_next(state_path: Path, state: dict) -> Path:
     return nxt
 
 
+def hold_back(state_path: Path, jobs: list[str]) -> None:
+    """Restore the prior state entry of each job in <state>.next (drop it when there was none)."""
+    nxt = state_path.with_name(state_path.name + ".next")
+    proposed = load_state(nxt)
+    if not nxt.exists():
+        return
+    prior = load_state(state_path)["items"]
+    for job in jobs:
+        if job in prior:
+            proposed["items"][job] = prior[job]
+        else:
+            proposed["items"].pop(job, None)
+    write_next(state_path, proposed)
+
+
 def _args(argv: list[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="v265 backup freshness decision (heartbeat_watch.sh)")
     p.add_argument("--status-dir", required=True, type=Path)
     p.add_argument("--backups-dir", required=True, type=Path)
     p.add_argument("--state", required=True, type=Path)
+    p.add_argument("--hold", default=None, help="comma-separated jobs whose POST failed")
     p.add_argument("--now", default=None, help="YYYY-MM-DDTHH:MM:SSZ (tests); default the clock")
     return p.parse_args(argv)
 
@@ -225,6 +244,9 @@ def main(argv: list[str] | None = None) -> int:
     # LF line ends on every OS: the shell step parses this output with $(...), which keeps a CR.
     sys.stdout.reconfigure(newline="\n")
     args = _args(argv)
+    if args.hold is not None:
+        hold_back(args.state, [j for j in args.hold.split(",") if j])
+        return 0
     now = parse_iso(args.now) if args.now else datetime.now(timezone.utc).replace(microsecond=0)
     if now is None:
         print(f"backup_watch: bad --now {args.now!r}", file=sys.stderr)

@@ -365,22 +365,24 @@ backup_post() {     # message -> prints yes | failed | no-webhook; 0 only when d
 }
 
 backup_check() {    # the v265 backup freshness step: hourly verdicts from backup_watch.py
-  local out line pending="" delivered="" weekday all=1
+  local out line pending="" delivered="" weekday job="" held=""; local -a args
   rm -f "$BACKUP_STATE_FILE.next"
   command -v "$BACKUP_WATCH_PY" >/dev/null 2>&1 || return 1
-  set -- --status-dir "$ROOT/backups/status" --backups-dir "$ROOT/backups" --state "$BACKUP_STATE_FILE"
-  [ -z "$BACKUP_WATCH_NOW" ] || set -- "$@" --now "$BACKUP_WATCH_NOW"
-  out="$("$BACKUP_WATCH_PY" "$BACKUP_WATCH_HELPER" "$@")" || return 1
+  args=(--status-dir "$ROOT/backups/status" --backups-dir "$ROOT/backups" --state "$BACKUP_STATE_FILE")
+  [ -z "$BACKUP_WATCH_NOW" ] || args+=(--now "$BACKUP_WATCH_NOW")
+  out="$("$BACKUP_WATCH_PY" "$BACKUP_WATCH_HELPER" "${args[@]}")" || return 1
   weekday="$(backup_weekday)"
   while IFS= read -r line; do
     case "$line" in
       "ITEM "*)
         [ -z "$pending" ] || record "$pending action=none"
         set -- $line
+        job="$2"
         pending="$(now_iso) backup $2 verdict=$3 $4"
         ;;
       "POST "*)
-        delivered="$(backup_post "${line#POST }")" || all=0
+        delivered="$(backup_post "${line#POST }")" || true
+        case "$delivered" in failed) held="${held:+$held,}$job" ;; esac
         record "$pending action=post delivered=$delivered"
         pending=""
         ;;
@@ -388,11 +390,14 @@ backup_check() {    # the v265 backup freshness step: hourly verdicts from backu
     esac
   done <<< "$out"
   [ -z "$pending" ] || record "$pending action=none"
-  if [ "$all" = 1 ] && [ -f "$BACKUP_STATE_FILE.next" ]; then
-    mv -f "$BACKUP_STATE_FILE.next" "$BACKUP_STATE_FILE"
-  else
-    rm -f "$BACKUP_STATE_FILE.next"   # a notice did not land: re-evaluated and retried next run
+  [ -f "$BACKUP_STATE_FILE.next" ] || return 0
+  # no-webhook is a standing condition, not a retry case: the state is committed. A post that
+  # failed with a webhook set is held back (its prior entry restored), so only it retries, at
+  # the next hourly evaluation; last_eval and the delivered items are committed either way.
+  if [ -n "$held" ]; then
+    "$BACKUP_WATCH_PY" "$BACKUP_WATCH_HELPER" "${args[@]}" --hold "$held" || { rm -f "$BACKUP_STATE_FILE.next"; return 1; }
   fi
+  mv -f "$BACKUP_STATE_FILE.next" "$BACKUP_STATE_FILE"
 }
 
 mkdir -p "$ROOT/logs"
