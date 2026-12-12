@@ -11,6 +11,7 @@ from swingbot import config
 from swingbot.core.market import session
 from swingbot.core.marketdata import daily_delta as dd, data_store
 from swingbot.core.marketdata.providers import alpaca_provider, base
+from swingbot.core.marketdata.shared.kinds import Asker
 from tests.marketdata.daily_fakes import Market
 
 ET = session.US_MARKET_TZ
@@ -128,3 +129,70 @@ def test_a_naive_now_is_read_as_new_york():
     dd.write_daily("AAPL", fresh, basis=dd.BASIS_ALPACA, full=True, now=datetime(2026, 10, 16, 16, 30))
     assert _last_cached() == pd.Timestamp("2026-10-16")
     assert dd.read_meta("AAPL", dd.BASIS_ALPACA).last_full_fetch == "2026-10-16"
+
+
+def _seed(m: Market) -> None:
+    window, full = m.providers(T0)
+    dd.delta_update(["AAPL"], asker=Asker.SCAN, today=T0, fetch_window=window, fetch_full=full)
+
+
+@pytest.mark.parametrize("now, last", [
+    (_et(2026, 10, 16, 10), "2026-10-15"),
+    (_et(2026, 10, 16, 16, 30), "2026-10-16"),
+])
+def test_delta_update_passes_now_to_the_writer(now, last):
+    m = Market()
+    _seed(m)
+    window, full = m.providers(T1)
+    got = dd.delta_update(["AAPL"], asker=Asker.SCAN, now=now, fetch_window=window, fetch_full=full)["AAPL"]
+    assert _last_cached() == pd.Timestamp(last)
+    assert dd.read_meta("AAPL", dd.BASIS_ALPACA).last_verified == last
+    assert got.index[-1] == pd.Timestamp(T1)              # the forming bar, in memory, keyed on today
+
+
+def test_a_second_delta_after_the_close_writes_nothing_new():
+    m = Market()
+    _seed(m)
+    window, full = m.providers(T1)
+    now = _et(2026, 10, 16, 16, 30)
+    dd.delta_update(["AAPL"], asker=Asker.SCAN, now=now, fetch_window=window, fetch_full=full)
+    before = dd.read_daily("AAPL", dd.BASIS_ALPACA)
+    dd.delta_update(["AAPL"], asker=Asker.SCAN, now=_et(2026, 10, 16, 17), fetch_window=window,
+                    fetch_full=full)
+    pd.testing.assert_frame_equal(dd.read_daily("AAPL", dd.BASIS_ALPACA), before)
+    assert dd.read_meta("AAPL", dd.BASIS_ALPACA).last_verified == "2026-10-16"
+
+
+def test_delta_update_without_a_clock_runs_the_close_based_rule(monkeypatch):
+    m = Market()
+    _seed(m)
+    window, full = m.providers(T1)
+    monkeypatch.setattr(dd, "_utc_now", lambda: _et(2026, 10, 16, 16, 30).astimezone(timezone.utc))
+    dd.delta_update(["AAPL"], asker=Asker.SCAN, fetch_window=window, fetch_full=full)
+    assert _last_cached() == pd.Timestamp("2026-10-16")
+
+
+def test_delta_update_with_today_alone_keeps_the_old_cut():
+    m = Market()
+    _seed(m)
+    window, full = m.providers(T1)
+    dd.delta_update(["AAPL"], asker=Asker.SCAN, today=T1, fetch_window=window, fetch_full=full)
+    assert _last_cached() == pd.Timestamp("2026-10-15")
+
+
+def test_full_refetch_passes_now_to_the_writer():
+    m = Market()
+    _seed(m)
+    window, full = m.providers(T1)
+    dd.full_refetch(["AAPL"], asker=Asker.BACKGROUND, now=_et(2026, 10, 16, 16, 30),
+                    fetch_full=full, fetch_window=window)
+    assert _last_cached() == pd.Timestamp("2026-10-16")
+
+
+def test_a_cold_alpaca_miss_falls_back_to_yfinance_under_the_same_cut():
+    m = Market(missing={("full", dd.BASIS_ALPACA)})
+    window, full = m.providers(T1)
+    got = dd.delta_update(["AAPL"], asker=Asker.SCAN, now=_et(2026, 10, 16, 10),
+                          fetch_window=window, fetch_full=full)["AAPL"]
+    assert got.attrs["source"] == base.SOURCE_FALLBACK
+    assert dd.read_daily("AAPL", dd.BASIS_YF).index.max() == pd.Timestamp("2026-10-15")

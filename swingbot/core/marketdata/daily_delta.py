@@ -487,14 +487,17 @@ def _anchor_closes(basis: str, warm: list[str], metas: dict, today: date, fw) ->
 
 
 def _apply_delta(ticker: str, basis: str, cached: pd.DataFrame, fresh: pd.DataFrame,
-                 meta: DailyMeta, today: date, anchor_checked: bool) -> pd.DataFrame:
-    """Write only when the window holds a closed bar newer than last_verified;
-    otherwise only the sidecar, and only when the anchor was checked."""
+                 meta: DailyMeta, today: date, anchor_checked: bool,
+                 now: datetime | None = None) -> pd.DataFrame:
+    """Write only when the window holds a persistable bar newer than
+    last_verified; otherwise only the sidecar, and only when the anchor was checked."""
     idx = fresh.index
-    newer = (idx > pd.Timestamp(meta.last_verified)) & (idx < pd.Timestamp(today))
+    through = last_persistable(now=now, today=today)
+    newer = (idx > pd.Timestamp(meta.last_verified)) & (idx <= pd.Timestamp(through))
     stamp = today.isoformat() if anchor_checked else None
     if newer.any():
-        persisted = write_daily(ticker, fresh, basis=basis, full=False, today=today, anchor_checked=stamp)
+        persisted = write_daily(ticker, fresh, basis=basis, full=False, today=today, now=now,
+                                anchor_checked=stamp)
     else:
         if anchor_checked:
             _mark_anchor_checked(ticker, basis, today)
@@ -503,7 +506,7 @@ def _apply_delta(ticker: str, basis: str, cached: pd.DataFrame, fresh: pd.DataFr
 
 
 def _splice_warm(basis: str, warm: list[str], cached: dict, metas: dict, today: date,
-                 fw) -> tuple[dict, dict]:
+                 fw, now: datetime | None = None) -> tuple[dict, dict]:
     """(served frames, {refused symbol: reason}) for the warm symbols."""
     start = min(delta_window(metas[t], today)[0] for t in warm)
     frames = _fetch(fw, warm, start, today, basis)
@@ -519,7 +522,7 @@ def _splice_warm(basis: str, warm: list[str], cached: dict, metas: dict, today: 
         if reason is not None:
             refused[t] = reason
             continue
-        out[t] = _apply_delta(t, basis, cached[t], fresh, metas[t], today, t in anchors)
+        out[t] = _apply_delta(t, basis, cached[t], fresh, metas[t], today, t in anchors, now)
     return out, refused
 
 
@@ -533,16 +536,18 @@ def _log_drift(ticker: str, basis: str, before: DailyMeta | None, after: DailyMe
              ticker, basis, before.anchor_close, after.anchor_close, drift)
 
 
-def _write_full(ticker: str, basis: str, fresh: pd.DataFrame, today: date) -> pd.DataFrame:
+def _write_full(ticker: str, basis: str, fresh: pd.DataFrame, today: date,
+                now: datetime | None = None) -> pd.DataFrame:
     before = read_meta(ticker, basis)
-    persisted = write_daily(ticker, fresh, basis=basis, full=True, today=today)
+    persisted = write_daily(ticker, fresh, basis=basis, full=True, today=today, now=now)
     _log_drift(ticker, basis, before, read_meta(ticker, basis))
     frame = _with_forming(persisted, fresh, today)
     frame.attrs["source"] = fresh.attrs.get("source")
     return frame
 
 
-def _full_basis(basis: str, targets: list[str], cached: dict, today: date, fw, ff) -> dict:
+def _full_basis(basis: str, targets: list[str], cached: dict, today: date, fw, ff,
+                now: datetime | None = None) -> dict:
     """Full refetch of `targets` from this basis' own provider. A cold
     alpaca-all miss goes to the yfinance basis (tagged yfinance-fallback); a
     miss with a cached file serves that file."""
@@ -551,13 +556,13 @@ def _full_basis(basis: str, targets: list[str], cached: dict, today: date, fw, f
     for t in targets:
         fresh = got.get(t)
         if fresh is not None and not fresh.empty:
-            out[t] = _write_full(t, basis, fresh, today)
+            out[t] = _write_full(t, basis, fresh, today, now)
         elif cached.get(t) is not None:
             out[t] = cached[t]
         else:
             cold_miss.append(t)
     if basis == BASIS_ALPACA and cold_miss:
-        for t, frame in _delta_basis(BASIS_YF, cold_miss, today, fw, ff).items():
+        for t, frame in _delta_basis(BASIS_YF, cold_miss, today, fw, ff, now).items():
             frame.attrs["source"] = SOURCE_FALLBACK
             out[t] = frame
     return out
@@ -572,49 +577,52 @@ def _log_refusals(basis: str, reasons: dict) -> list[str]:
     return targets
 
 
-def _delta_basis(basis: str, group: list[str], today: date, fw, ff) -> dict:
+def _delta_basis(basis: str, group: list[str], today: date, fw, ff,
+                 now: datetime | None = None) -> dict:
     cached = {t: read_daily(t, basis) for t in group}
     metas = {t: read_meta(t, basis) for t in group}
     reasons = {t: _cold_reason(cached[t], metas[t], basis, today) for t in group}
     warm = [t for t in group if reasons[t] is None]
-    out, refused = _splice_warm(basis, warm, cached, metas, today, fw) if warm else ({}, {})
+    out, refused = _splice_warm(basis, warm, cached, metas, today, fw, now) if warm else ({}, {})
     reasons.update(refused)
     targets = _log_refusals(basis, reasons)
     if targets:
-        out.update(_full_basis(basis, targets, cached, today, fw, ff))
+        out.update(_full_basis(basis, targets, cached, today, fw, ff, now))
     return out
 
 
-def delta_update(tickers, *, asker: Asker, today: date | None = None,
+def delta_update(tickers, *, asker: Asker, today: date | None = None, now: datetime | None = None,
                  fetch_window=None, fetch_full=None) -> dict[str, pd.DataFrame]:
     """Daily frames for `tickers` (upper-cased keys): each cache brought up to
-    date by a proven delta, or a full refetch where the delta is refused."""
+    date by a proven delta, or a full refetch where the delta is refused.
+    `now` (or the module clock when neither `now` nor `today` is given) sets
+    the persist cut; `today` keys the window and the in-memory forming bar."""
     fw = fetch_window or provider_window
     ff = fetch_full or provider_full
-    today = today or _today_ny()
+    today, now = _clock(today, now)
     with router.asker_scope(asker):
         try:
             out = {}
             for basis, group in _by_basis(_plain(tickers)).items():
-                out.update(_delta_basis(basis, group, today, fw, ff))
+                out.update(_delta_basis(basis, group, today, fw, ff, now))
             return out
         finally:
             counters.flush()
 
 
-def full_refetch(tickers, *, asker: Asker, today: date | None = None,
+def full_refetch(tickers, *, asker: Asker, today: date | None = None, now: datetime | None = None,
                  fetch_full=None, fetch_window=None) -> dict[str, pd.DataFrame]:
     """A full refetch of every symbol on its own basis (the weekly re-anchor);
-    logs each symbol whose anchor_close moved."""
+    logs each symbol whose anchor_close moved. `now`/`today` as delta_update."""
     fw = fetch_window or provider_window
     ff = fetch_full or provider_full
-    today = today or _today_ny()
+    today, now = _clock(today, now)
     with router.asker_scope(asker):
         try:
             out = {}
             for basis, group in _by_basis(_plain(tickers)).items():
                 cached = {t: read_daily(t, basis) for t in group}
-                out.update(_full_basis(basis, group, cached, today, fw, ff))
+                out.update(_full_basis(basis, group, cached, today, fw, ff, now))
             return out
         finally:
             counters.flush()
