@@ -299,22 +299,16 @@ describe('input and layout components', () => {
     expect(indexes).toEqual(['0', '-1', '-1']);
   });
 
-  it('moves between tabs with the arrow keys', () => {
-    q('[role=tablist]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+  // Merged (v268) from "moves between tabs with the arrow keys", "wraps around rather than
+  // dead-ending at the strip edge" and "ignores keys that are not arrows".
+  it.each([
+    { case: 'moves between tabs with the arrow keys', key: 'ArrowRight', expected: 'live' },
+    { case: 'wraps around rather than dead-ending at the strip edge', key: 'ArrowLeft', expected: 'chart' },
+    { case: 'ignores keys that are not arrows', key: 'a', expected: 'plan' },
+  ])('the tab strip $case', ({ key, expected }) => {
+    q('[role=tablist]').dispatchEvent(new KeyboardEvent('keydown', { key }));
     fixture.detectChanges();
-    expect(host.tab()).toBe('live');
-  });
-
-  it('wraps around rather than dead-ending at the strip edge', () => {
-    q('[role=tablist]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
-    fixture.detectChanges();
-    expect(host.tab()).toBe('chart');
-  });
-
-  it('ignores keys that are not arrows', () => {
-    q('[role=tablist]').dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
-    fixture.detectChanges();
-    expect(host.tab()).toBe('plan');
+    expect(host.tab()).toBe(expected);
   });
 
   /* -- confirm dialog ----------------------------------------------------- */

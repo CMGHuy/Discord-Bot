@@ -1,0 +1,418 @@
+# v272 — Security hardening: blast radius, audit and rotation, auth layer (index)
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Bump:** ui minor · bot patch
+**Edge:** none (integrity)
+**Screen:** exempt (integrity)
+**Spec:** [2026-12-11-v272-security-hardening-design.md](../specs/2026-12-11-v272-security-hardening-design.md)
+**Brief:** `.superpowers/briefs/2026-12-11-v272-security-hardening.md` (line numbers at `a2144980a`; its § 5 lists the spec's stale citations: `config.py` `ADMIN_PASSWORD` is now `:1197-1199`, the default-creds warning `:2233-2238`, `load_dotenv(override=True)` `:2127/:2129`)
+
+## Goal
+
+**Why.** The partner will hand a job interviewer a read-only viewer account on
+bomeo-capital.com and expects them to try to break it. The site stays openly
+reachable (Cloudflare Access was rejected). Today one web bug is root on the VM
+(the admin container mounts the Docker socket, every container runs as root with
+a writable root filesystem), the app talks to Postgres as the bootstrap
+superuser (one SQL injection is `COPY ... TO PROGRAM`), no response carries a
+browser-hardening header, the whole admin is one plaintext password in `.env`
+that also works as HTTP Basic from any script, the repo and its history are
+public, there is no audit trail, and a single viewer looping heavy GETs or
+opening SSE streams can starve the partner's own session (the v206 failure
+mode).
+
+**What changes.** Part A shrinks the blast radius: no container holds the
+Docker socket (a restart becomes a database request that a host-side systemd
+watcher acts on), the three app containers run as uid 10001 with a read-only
+root filesystem, no capabilities and memory/pid limits, each process connects
+to Postgres as its own least-privilege role, every admin response carries CSP,
+HSTS, frame, nosniff, referrer and permissions headers, and a per-principal
+request budget answers 429 before one viewer can starve the worker. Part B
+audits and rotates on production through `mirror-prod`: a full-history secret
+scan, a read-only VM audit, CI locked to a forced SSH command with three verbs,
+the repo made private without breaking the VM's fetch or GHCR pulls, and every
+secret ever pushed rotated one at a time with a verify and rollback step. Part C
+replaces the auth layer: the admin password becomes a scrypt hash that only a
+CLI script can write, the admin signs in with password then TOTP, scoped API
+tokens replace HTTP Basic everywhere, a database epoch replaces password-hash
+pinning so a new admin sign-in ends other admin sessions, and an append-only
+security-event log records every sign-in, code, token and restart. A viewer sees
+no difference; the admin sees a two-step login and a Security tab.
+
+**How.** Every web-facing change goes through pure seams the tests pin
+(`verify_totp`, `resolve_bearer`, `token_allowed`, `issue_admin_session`,
+`resolve_restart_rows`), so the already-branchy auth functions gain no
+complexity. New `.env` keys are `config.FIELDS` entries flagged `internal=True`,
+which keeps them out of the Settings document, the export and the import, and
+makes a Settings save carry their stored value through untouched. Database roles
+are created by an idempotent script that runs as the owner before every
+`alembic upgrade`, from one grant matrix in code that a test checks against
+every table. Every production step runs under `mirror-prod` with the partner
+confirming each destructive step.
+
+**What it leaves alone.** Nothing scanned, alerted, planned or traded changes;
+no `ExpR` claim. No Cloudflare Access, WAF or rate rules, no SSO, no TOTP for
+viewers, no WebAuthn, no further history rewrite. gunicorn stays one worker, so
+a distributed flood stays an accepted risk.
+
+**How we know it worked.** Every new behaviour has unit tests with empty and
+edge cases; the DB-touching ones run locally against the shared `swing-db`
+replica because CI skips them. The guard tests fail if the socket, a root user
+or a missing hardening setting comes back, if a workflow loses its pinning, or
+if a mutating route is classified for neither viewers nor tokens. The final
+`scripts/ops/self_attack.py` pass (local instance for anything mutating or
+brute-force, read-only probes on the live site) fills the spec's `## Results`
+with one row per probe, the secret-scan findings count and the VM audit outcome.
+
+## Architecture
+
+- **Internal Fields** (V272-1): `config.Field` gains `internal: bool = False`.
+  `swingbot/admin/helpers.py` derives `SETTINGS_FIELDS_BY_SECTION` /
+  `SETTINGS_FIELDS_BY_KEY` without internal Fields; the Settings document,
+  `_effective_form`, the diff, the export and the import use those. The `.env`
+  writers (`_build_env_text`, `import_env_text`) still emit every Field, but an
+  internal Field always takes the value already on disk and is written
+  single-quoted (`_env_line`), so a scrypt hash's `$` survives compose's
+  `env_file` interpolation and python-dotenv.
+- **Per-process database URL** (V272-2): `config.DATABASE_URL` is resolved after
+  every `_apply_env` / `reload` from `DATABASE_URL_BOT` / `_ADMIN` /
+  `_REFRESHER` by `PROCESS_ROLE`, falling back to the plain value (kept as
+  `config.PLAIN_DATABASE_URL`). Alembic builds its own engine from
+  `MIGRATE_DATABASE_URL` (fallback plain). The test hook
+  `cfg.attributes["connection"]` stays.
+- **Roles and grants** (V272-3, V272-8, V272-26): `deploy/db/roles.sql` creates
+  `swingbot_bot`, `swingbot_admin`, `restart_watcher` (no `CREATEDB`,
+  `CREATEROLE`, ownership or `CREATE` on the schema) and the owner's default
+  privileges; `swingbot/core/db/grants.py` holds the grant matrix
+  (`WRITERS`, `APPEND_ONLY`, `WATCHER_GRANTS`) and renders the per-table SQL;
+  `scripts/ops/apply_db_roles.py` runs both as the owner and sets role
+  passwords parsed from the role URLs. Each new-table revision grants through
+  `grants.grant_if_role(...)` so a fresh database is right before the next
+  deploy re-applies the matrix.
+- **Restart without the socket** (V272-8..V272-12): `bot_restart_requests` and
+  `restart_watcher_state` tables; the admin inserts a row (202/409/429);
+  `scripts/ops/restart_watcher.py` on the host (systemd, 15 s) reads the newest
+  `requested` id through `docker exec swing-db psql -U restart_watcher`, runs
+  `docker compose restart bot` and stamps its own table; the bot resolves rows
+  at boot (`swingbot/core/infra/restart_requests.py`); `expired` is computed on
+  read. Settings save no longer SIGHUPs (the 30 s `config_watcher` applies it).
+- **Containers** (V272-13..V272-15): `USER 10001:10001`; `read_only`, `tmpfs
+  /tmp`, `cap_drop: [ALL]`, `no-new-privileges`, `pids_limit`, `mem_limit` per
+  app service; `.env` writable for admin only and written **in place**
+  (`helpers._write_in_place`), never `mkstemp` + `os.replace` (rootfs is
+  read-only and `.env` is a single-file bind mount).
+- **Browser hardening and budget** (V272-4..V272-7):
+  `swingbot/admin/security_headers.py` (after_request, registered before
+  `_gzip_response`), `ADMIN_CSP_MODE` (`report-only` first deploy, `enforce`
+  after the live check in V272-21); `swingbot/admin/request_budget.py`
+  (`api_v1.before_request` after `enforce_access`, per-principal sliding
+  window, viewer SSE slots).
+- **Auth layer** (V272-24..V272-38): `swingbot/admin/admin_password.py`
+  (hash check + refuse-to-start, called from **both** `admin_wsgi.py` and
+  `admin_ui.py`'s non-gunicorn path); `swingbot/admin/totp.py` (stdlib RFC
+  6238, Fernet via `cryptography`, QR via `segno`); `swingbot/admin/
+  two_factor.py`; `swingbot/admin/session_epoch.py`; `swingbot/admin/
+  api_tokens.py`; `swingbot/admin/security_log.py`; routes in new
+  `swingbot/admin/api_v1/security.py` (2FA, tokens, events) and
+  `swingbot/admin/api_v1/session.py` (`/session/totp`).
+- **Frontend** (V272-5, V272-12, V272-39..V272-41): `theme-boot.js` out of
+  `index.html`; restart-request status; login TOTP step; System → Security tab
+  (2FA, recovery codes, tokens); security-log panel on System → Logs.
+- **Tech stack:** Python 3.11, Flask 3.1, SQLAlchemy/Alembic, Postgres 18,
+  werkzeug scrypt, new exact pins `segno` and `cryptography`, Angular + Vitest,
+  Playwright, bash, systemd, GitHub Actions.
+
+## Global Constraints
+
+- **Production:** every VM, GitHub-setting or secret change runs under the
+  `mirror-prod` skill, through `bash scripts/ops/ssh-hetzner.sh` (never raw
+  `ssh`/`scp`), and is mirrored into the repo in the same task. Read-only checks
+  need no asking. **Each destructive production step waits for the partner's
+  explicit go-ahead at execution time** (tasks V272-17, -19, -20, -21, -22,
+  -23, -42 and the live half of -43 say so in their steps). Never print, echo,
+  log or quote a secret or a `.env` value; scripts load `.env` inside and print
+  only verdicts.
+- **`.env` on the VM:** edited in place, never `sed -i`; `.env.bak` written
+  first. Owner `10001:<deploy gid>`, mode **`0660`** (see Handoff: `0640` would
+  stop the deploy user's in-place edits and `scripts/ops/env_set.py`).
+- **Internal Fields** never reach Settings, export or import (V272-1 contract);
+  every new Field has an `.env.example` row (`tests/infra/test_env_example_sync.py`);
+  secret Fields are `type="password", sensitive=True`.
+- **New tables** follow `docs/claude/schema-evolution.md`: `*standard_columns()`
+  (`doc` JSONB + `updated_at`), `register(...)` with promoted columns and
+  `PROMOTION_REASONS` (<= 100 chars), a revision with `ROLLBACK_SAFE`,
+  `down_revision` = `python -m alembic heads` at implementation time; none in
+  `core/db/events.py::TABLE_CHANNELS`. `security_events.detail` is the `doc`
+  column. Empty tables are normal states (UI and tests treat them so).
+- **Grants:** none of the app roles owns a table or has `CREATE`;
+  `security_events` is `INSERT`+`SELECT` only for `swingbot_admin` and
+  `swingbot_bot`; `restart_watcher` has `SELECT` on `bot_restart_requests` and
+  `SELECT, INSERT, UPDATE` on `restart_watcher_state` only.
+- **DB tests are skipped in CI.** Every task touching a store, a revision or a
+  grant runs `/replicate-prod-db` first and runs its DB tests locally against
+  the shared `swing-db` (port 56789, `.env` credentials, never printed).
+- **New admin security tests live in `tests/admin_security/`** (new suite
+  `admin-security`, created by V272-1; its `conftest.py` re-exports
+  `tests/admin`'s fixtures as `tests/admin_perf/conftest.py` does), because
+  `admin` / `admin-core` sit at the `max_tests` cap. Rewrites of existing
+  files stay where they are. DB repository tests go in `tests/db/` (storage).
+- **Access:** every new route gets a row in `tests/admin/access_expectations.py`
+  in the same task; `/api/v1/session/totp` joins `access.EXEMPT_PATHS` and is
+  not `@require_auth`. Module-level state that survives the conftest reload
+  (TOTP limiter, request budget, stream slots, epoch cache) gets an autouse
+  reset in `tests/admin_security/conftest.py` **and** `tests/admin/conftest.py`.
+- **api_v1 code reaches `app` as a module attribute** (`from swingbot.admin
+  import app as _app`), never `from swingbot.admin.app import X` at import time
+  (conftest reloads `app`, not `api_v1`).
+- **Complexity < 15** for every new or changed function
+  (`python scripts/dev/complexity_gate.py`); `system.py::_validate` (D 21) and
+  `helpers.import_env_text` (C 14) gain no branch; auth branches go through the
+  named seams.
+- **Frontend:** mobile, tablet and desktop together (`docs/claude/ui-design.md`);
+  `inputmode="numeric"`, `autocomplete="one-time-code"`; tables collapse to
+  cards with the existing pager; empty states for no tokens / no events. A TOTP
+  wrong-code or expired-marker answer is **400**, never 401 (a 401 trips
+  `UnauthorizedService` → `SessionStore.expire()`). Run
+  `grep -P "\x08"` over changed `.ts` before committing regex edits.
+- **Verification:** each task runs `python scripts/dev/testrun.py file <test>`
+  on its own and touched test files (frontend: `cd frontend && npx ng test
+  --include <spec>`). No task runs the full suite; CI does.
+- **Commits:** scoped single-line commits per task in the plan's worktree
+  (`.claude/worktrees/v272-security-hardening`), author and committer
+  `caominhgiahuy@gmail.com`, ending `Co-Authored-By: Claude Opus 5.5
+  <noreply@anthropic.com>`. Production-mirror commits land on `main` only
+  through the worktree's merge.
+
+## Review Focus
+
+1. **A Settings save or import after C1** must keep `ADMIN_PASSWORD_HASH` and
+   `ADMIN_TOTP_KEY` byte-identical on disk, quotes included (V272-1, V272-25).
+2. **Refuse-to-start on the gunicorn path** (`admin_wsgi.py`), not only
+   `admin_ui.main()`; `set_admin_password.py` still runs while the admin
+   refuses (V272-24, V272-25).
+3. **Writes under `read_only: true`**: the admin settings save, `.env.bak`,
+   `backups/env` snapshots, matplotlib cache, any `/app` write (V272-14,
+   V272-15).
+4. **Replay and brute force:** a step `<= last_used_step` refused atomically;
+   a good password never clears the TOTP limiter; only a good code clears both
+   keys (V272-29..V272-31).
+5. **Token scope:** a token can never reach `/session`, 2FA, tokens, users or
+   passwords; the `url_map` classification test fails on any unclassified
+   mutating route (V272-35, V272-36).
+
+## Parallelisation
+
+At most 2 implementers at once (session rule). Pairs need disjoint files and no
+contract dependency.
+
+- **V272-1 first, alone:** every later task reads its Fields, its `internal`
+  flag or `tests/admin_security/`; it edits `config.py`, `.env.example`,
+  `helpers.py`, `system.py`, `suites.toml`.
+- **{V272-2, V272-4}:** V272-2 edits `config.py` (resolver) and the DB
+  engines; V272-4 edits `app.py` and a new module. Disjoint.
+- **{V272-3, V272-6}:** V272-3 needs V272-2 (`migration_url`); V272-6 needs
+  V272-1 (budget Fields). Disjoint (DB/deploy vs admin module).
+- **{V272-5, V272-7}:** V272-5 needs V272-4 (CSP string); V272-7 needs V272-6.
+  V272-5 edits frontend + a check script; V272-7 a measure script, Field
+  defaults and `.env.example` — disjoint.
+- **V272-8** needs V272-3 (`grant_if_role`, matrix). Sequential after V272-3.
+- **{V272-9, V272-11}:** both need V272-8; V272-9 edits admin/compose/
+  requirements, V272-11 a new script + unit. Disjoint.
+- **{V272-10, V272-12}:** V272-10 needs V272-9 (`restart_requests.py`);
+  V272-12 needs V272-9 (API shape). Backend vs frontend, disjoint.
+- **V272-13 → V272-14 → V272-15** sequential: same compose blocks and guard
+  test (A2 after A1, spec); V272-15 smokes the result.
+- **{V272-16, V272-18}:** B1 scan vs workflow pinning, disjoint. **V272-17**
+  after V272-16 (same doc `docs/security/2026-12-secret-scan.md`, spec: the
+  audit checklist lives in it). **V272-19** after V272-18 (same `deploy.yml`
+  and test files).
+- **V272-20 → V272-21 → V272-22 → V272-23** sequential: one production at a
+  time; A2 deploys separately from A3 so a failure names its cause; B5 rotates
+  A3's role passwords and the GHCR token from B2.
+- **{V272-24, V272-26}:** C1 hash (admin auth files) vs C migration (schema,
+  grants, revision). Disjoint. V272-26 needs V272-3.
+- **{V272-25, V272-27}:** V272-25 needs V272-24; V272-27 needs V272-26.
+  V272-25 edits `deploy.yml`, compose, `config.py` and `.env.example`; V272-27
+  edits `deploy.sh` (prune) and new modules. Disjoint.
+- **{V272-28, V272-29}:** TOTP core vs TOTP limiter, disjoint.
+- **V272-30 → V272-31 → V272-32** sequential: same `api_v1/security.py`,
+  `two_factor.py` and session login path.
+- **V272-33** after V272-31 (same `session.py` login path; the epoch rides the
+  second step). **{V272-33, V272-34}** may pair: V272-34 adds a new repository,
+  new `api_tokens.py` and token routes in `api_v1/security.py`, none of which
+  V272-33 touches; V272-34 needs V272-26 and V272-30 only.
+- **V272-35 → V272-36 → V272-37** sequential (`app.py` principal, the four
+  Basic readers, then their callers).
+- **{V272-38, V272-39}:** V272-38 needs V272-27, -31, -34, -9; V272-39 needs
+  V272-31. Backend vs frontend, disjoint.
+- **{V272-40, V272-41}:** both frontend, different trees (security tab vs
+  logs panel); V272-40 needs V272-30, -32, -34; V272-41 needs V272-38. Both edit
+  `api-client.ts` / `models.ts`: **sequential** (shared contract files).
+- **V272-42 → V272-43 → V272-44** last: rollout, self-attack against the
+  deployed whole, docs.
+
+## Parts
+
+| Part | File | Tasks | Scope |
+|---|---|---|---|
+| 1 | `2026-12-11-v272-security-hardening_1-config-roles.md` | V272-1..V272-3 | Internal Fields and every v272 key, per-process DB URL, roles and grant matrix |
+| 2 | `2026-12-11-v272-security-hardening_2-headers-budget.md` | V272-4..V272-7 | Security headers and cookie, theme-boot out of index.html, request budget, polling measurement |
+| 3 | `2026-12-11-v272-security-hardening_3-restart.md` | V272-8..V272-10 | Restart tables and repository, restart API without the socket, boot-time resolution |
+| 3b | `2026-12-11-v272-security-hardening_3b-restart-host.md` | V272-11..V272-12 | Host restart watcher, frontend restart status |
+| 4 | `2026-12-11-v272-security-hardening_4-containers.md` | V272-13..V272-15 | Non-root read-only containers, in-place `.env` writer and host ownership, local smoke |
+| 5 | `2026-12-11-v272-security-hardening_5-audit-ci.md` | V272-16..V272-19 | Secret scan, VM audit, workflow permissions and pinning, CI forced command |
+| 6 | `2026-12-11-v272-security-hardening_6-rollout-rotation.md` | V272-20..V272-23 | Part A production rollout (two deploys), repo private, rotation rows 1–5, 8, 9 |
+| 7 | `2026-12-11-v272-security-hardening_7-password-events.md` | V272-24..V272-27 | Admin password hash and refuse-to-start, set-password script, C tables, security-event store |
+| 8 | `2026-12-11-v272-security-hardening_8-totp.md` | V272-28..V272-30 | TOTP core and deps, TOTP limiter, enrolment and recovery codes |
+| 8b | `2026-12-11-v272-security-hardening_8b-totp-login.md` | V272-31..V272-32 | Two-step login, regenerate/disable, reset and key-rotation scripts |
+| 9 | `2026-12-11-v272-security-hardening_9-sessions-tokens.md` | V272-33..V272-35 | Session epoch, token store and routes, Bearer resolution and scope |
+| 10 | `2026-12-11-v272-security-hardening_10-basic-removal.md` | V272-36..V272-38 | Basic removed from four readers, scripts on tokens, security-event call sites |
+| 11 | `2026-12-11-v272-security-hardening_11-frontend.md` | V272-39..V272-41 | Login TOTP step, Security tab, security-log panel |
+| 12 | `2026-12-11-v272-security-hardening_12-rollout-attack.md` | V272-42..V272-44 | Part C rollout and rotation rows 6–7, self-attack pass, docs and mirrors |
+
+## Handoff
+
+- 2026-12-11, plan writer (index; author's calls, check in review):
+  - **Internal-Field mechanism** (brief MISSING): `Field.internal`. Internal:
+    the four DB URLs, `ADMIN_ENV`, `ADMIN_COOKIE_SECURE`, `ADMIN_PASSWORD_HASH`,
+    `ADMIN_TOTP_KEY`, `SWINGBOT_API_TOKEN`. `ADMIN_ENV` and
+    `ADMIN_COOKIE_SECURE` are internal too so a stolen admin session cannot
+    turn on the plaintext fallback or drop `Secure` from the UI. Budget and CSP
+    Fields stay visible (operational switches, spec rollback rows).
+  - **`.env` mode `0660`, not the spec's `0640`**: the operator edits `.env`
+    in place as the deploy user (B5, `scripts/ops/env_set.py`) and that user is
+    group, not owner; `0640` would block it. Still no world bit. Controller to
+    confirm with the partner.
+  - **`backups/env`** becomes `10001:<deploy gid>` `0770` (was `chmod 700`,
+    deploy-owned), since the uid-10001 admin writes its snapshots there.
+  - **C4 retention without v264**: v264's retention table is only a plan (no
+    `swingbot/core/infra/retention.py` on `main`). V272-27 ships
+    `SecurityEventsRepository.prune(before)` and
+    `scripts/ops/prune_security_events.py` run as the owner by `deploy.sh` after
+    migrations (365 days). When v264 V264-3 lands, its table gains a rule that
+    calls the same method; that wiring is not in this plan.
+  - **Bot writes `security_events`** (restart outcome at boot), so
+    `swingbot_bot` also gets append-only `INSERT`+`SELECT` there.
+  - **Token principals** carry roles `token_read` / `token_admin` (unknown to
+    nothing: `access._ROLE_RULES` gains both). `_identity()` reports them as
+    `viewer` / `admin` so a Playwright context with a Bearer header can browse
+    the live SPA read-only (this replaces CLAUDE.md's "log in with `.env`
+    `ADMIN_PASSWORD`" for the live site; V272-44 updates CLAUDE.md, AGENTS.md
+    and `skills-tools.md`).
+  - **`TOKEN_ADMIN_ALLOW`** is GET/HEAD on the admin-only prefixes, nothing
+    mutating; `TOKEN_NEVER` (`/api/v1/session`, `/api/v1/system/security`,
+    `/api/v1/system/tokens`, `/api/v1/users`) is checked first for both scopes.
+  - **`resolve_restart_rows` takes the rows** as its first argument (pure
+    seam: `(rows, boot_at, last_handled_id)`); the spec's two-argument form
+    named only the inputs it reasons about.
+  - **CI smoke containers** (`deploy.yml:423/:438`) get a scrypt hash generated
+    inside the built image, not `ADMIN_PASSWORD=ci-secret`, so they survive the
+    fallback's removal next release.
+  - **Pending TOTP marker** lives in the signed Flask session
+    (`session["totp_pending"] = {"u": username, "exp": int}`), 300 s.
+
+## Task ledger
+
+Paths: `CFG` = `swingbot/config.py`, `HLP` = `swingbot/admin/helpers.py`, `SYS` = `swingbot/admin/api_v1/system.py`,
+`APP` = `swingbot/admin/app.py`, `SES` = `swingbot/admin/api_v1/session.py`, `SEC` = `swingbot/admin/api_v1/security.py`,
+`ACC` = `swingbot/admin/access.py`, `AX` = `tests/admin/access_expectations.py`, `AS` = `tests/admin_security/`,
+`DC` = `docker-compose.yml`, `DSH` = `deploy/deploy.sh`, `HS` = `deploy/hetzner-setup.sh`, `DY` = `.github/workflows/deploy.yml`,
+`SCH` = `swingbot/core/db/schema.py`, `REPO` = `swingbot/core/db/repositories/`, `MIG` = `swingbot/core/db/migrations/versions/`,
+`FE` = `frontend/src/app/`, `SECDOC` = `docs/security/`.
+
+| Task | Title | Part | Model | Files (C create / M modify) | Symbols produced for later tasks |
+|---|---|---|---|---|---|
+| V272-1 | Internal Fields and every v272 config key | 1 | sonnet | M `CFG`, M `HLP`, M `SYS`, M `.env.example`, M `tests/suites.toml`, C `AS __init__.py`, C `AS conftest.py`, C `AS test_internal_fields.py` | `Field.internal: bool = False`; `HLP.SETTINGS_FIELDS_BY_SECTION: list[tuple[str, list[Field]]]`, `HLP.SETTINGS_FIELDS_BY_KEY: dict[str, Field]`, `HLP._env_line(f: Field, value: str) -> str` (internal → `KEY='value'`); Fields (attr = key): internal+sensitive password `DATABASE_URL_BOT`, `DATABASE_URL_ADMIN`, `DATABASE_URL_REFRESHER`, `MIGRATE_DATABASE_URL`, `ADMIN_PASSWORD_HASH`, `ADMIN_TOTP_KEY`, `SWINGBOT_API_TOKEN` (default ""); internal select `ADMIN_ENV` (`production`/`development`, default `production`); internal checkbox `ADMIN_COOKIE_SECURE` (default `true`); visible: select `ADMIN_CSP_MODE` (`report-only`/`enforce`, default `report-only`), checkbox `ADMIN_REQUEST_BUDGET_ENABLED` (`true`), number `ADMIN_REQUEST_BUDGET` (600), number `ADMIN_REQUEST_BUDGET_WINDOW_S` (60), number `ADMIN_VIEWER_SSE_MAX` (2); suite `admin-security` = `tests/admin_security/` |
+| V272-2 | Per-process database URL and the migration URL | 1 | opus | M `CFG`, M `swingbot/core/db/migrations/env.py`, C `tests/infra/test_role_database_url.py` | `config.ROLE_DATABASE_URL_KEYS: dict[str, str]` (`bot`/`admin`/`refresher` → key); `config.role_database_url(role: str, values: Mapping[str, str]) -> str` (pure; empty role URL → `values["DATABASE_URL"]`); `config.PLAIN_DATABASE_URL: str`; `config.DATABASE_URL` = resolved value after `_apply_env()` and `reload()`; `migrations/env.py::migration_url() -> str` (`MIGRATE_DATABASE_URL` or `PLAIN_DATABASE_URL`) |
+| V272-3 | Roles, grant matrix and the owner-run apply script | 1 | opus | C `deploy/db/roles.sql`, C `swingbot/core/db/grants.py`, C `scripts/ops/apply_db_roles.py`, M `DSH` (both migration sites), M `tests/db/conftest.py`, C `tests/db/test_role_grants.py`, C `tests/db/test_grant_matrix.py` | `grants.APP_ROLES = ("swingbot_bot", "swingbot_admin")`; `grants.WATCHER_ROLE = "restart_watcher"`; `grants.WRITERS: dict[str, frozenset[str]]` (table → roles with SELECT/INSERT/UPDATE/DELETE; every `schema.METADATA` table present, empty set = read-only); `grants.APPEND_ONLY: dict[str, frozenset[str]]`; `grants.WATCHER_GRANTS: dict[str, str]`; `grants.grants_sql(tables: Iterable[str]) -> str`; `grants.grant_if_role(role: str, table: str, privileges: str) -> str` (a `DO $$ ... $$` block, no-op without the role); `apply_db_roles.apply(conn, urls: Mapping[str, str]) -> list[str]` (roles.sql + grants + passwords; returns role names touched); `apply_db_roles.main() -> int`; env `SWINGBOT_TEST_DB_ROLE` → tests/db engine issues `SET ROLE` on connect |
+| V272-4 | Security headers, cookie flags and body size | 2 | sonnet | C `swingbot/admin/security_headers.py`, M `APP`, C `AS test_security_headers.py` | `security_headers.CSP: str`; `security_headers.STATIC_HEADERS: dict[str, str]`; `security_headers.apply(response) -> Response` (CSP header name by `config.ADMIN_CSP_MODE`; `Cache-Control: no-store` on `/api/` only); `security_headers.register(app) -> None` (before `_gzip_response`); `app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024`; 413 → JSON `{"error": {"code": "too_large", ...}}`; `SESSION_COOKIE_HTTPONLY = True`, `SESSION_COOKIE_SECURE = config.ADMIN_COOKIE_SECURE` |
+| V272-5 | Theme boot out of index.html; built-bundle CSP check | 2 | sonnet | C `frontend/src/theme-boot.js`, M `frontend/src/index.html`, M `frontend/angular.json`, M `FE ui/primitives.spec.ts`, C `scripts/dev/csp_bundle_check.py`, C `tests/scripts/test_csp_bundle_check.py` | `csp_bundle_check.inline_findings(dist: Path) -> list[str]` (inline `<script>`, inline event handlers, external origins); `csp_bundle_check.main(argv) -> int` |
+| V272-6 | Request budget and viewer SSE slots | 2 | sonnet | C `swingbot/admin/request_budget.py`, M `swingbot/admin/api_v1/access_hook.py`, M `swingbot/admin/events/stream.py`, M `tests/admin/conftest.py`, C `AS test_request_budget.py` | `request_budget.RequestBudget(limit: int, window_s: float, clock=time.monotonic)` with `take(key: str) -> int \| None` (retry-after s), `reset()`; `request_budget.BUDGET`; `request_budget.budget_key(principal: Mapping \| None) -> str`; `request_budget.EXEMPT_PATHS: frozenset[str]`; `request_budget.enforce_budget() -> Response \| None`; `request_budget.StreamSlots(clock-free)` with `acquire(key: str, limit: int) -> bool`, `release(key: str)`, `reset()`; `request_budget.VIEWER_STREAMS`; `request_budget.reset_all() -> None` (autouse) |
+| V272-7 | Measure SPA polling and set the budget defaults | 2 | sonnet | C `scripts/dev/measure_spa_polling.py`, C `tests/scripts/test_measure_spa_polling.py`, C `SECDOC request-budget.md`, M `CFG` (budget defaults), M `.env.example` | `measure_spa_polling.per_minute(events: list[dict]) -> dict[str, int]`; `measure_spa_polling.recommend(per_screen: Mapping[str, int], factor: int = 3) -> int`; final defaults for `ADMIN_REQUEST_BUDGET` / `_WINDOW_S` |
+| V272-8 | Restart tables, revision and repository | 3 | opus | M `SCH`, C `MIG v272_001_restart_requests.py`, M `swingbot/core/db/grants.py`, C `REPO restart_requests.py`, C `tests/db/test_v272_restart_schema.py`, C `tests/db/test_restart_requests_repository.py` | tables `bot_restart_requests` (`id` bigserial, `requested_at`, `requested_by`, `ip`, `status` CHECK in `requested`/`completed`/`superseded_by_restart`/`expired`, `resolved_at`) and `restart_watcher_state` (`id` smallint PK CHECK = 1, `seen_at`, `last_handled_id`, `handled_at`); revision `v272_001`; `restart_requests.RESTART_STATUSES`; `RestartRequestsRepository.create(requested_by: str, ip: str, *, conn=None) -> dict`, `.latest(*, conn=None) -> dict \| None`, `.requested(*, conn=None) -> list[dict]`, `.set_status(row_id: int, status: str, resolved_at: datetime, *, conn=None) -> None`, `.watcher_state(*, conn=None) -> dict \| None`; `restart_requests_repo()` |
+| V272-9 | Restart request API, Settings save without SIGHUP, socket removed | 3 | sonnet | C `swingbot/core/infra/restart_requests.py`, M `SYS`, M `HLP`, M `APP`, M `requirements.txt`, M `DC`, M `AX`, M `tests/admin/test_api_v1_system_scan.py`, M `tests/admin/test_api_v1_system_settings.py`, C `AS test_bot_restart_requests.py`, C `tests/infra/test_compose_security.py` | `restart_requests.COOLDOWN_S = 120`, `EXPIRE_S = 600`, `WATCHER_FRESH_S = 120`; `effective_status(row: Mapping, now: datetime) -> str`; `watcher_alive(state: Mapping \| None, now: datetime) -> bool`; `public_row(row: Mapping, now: datetime) -> dict` (`id`, `status`, `requested_at`, `resolved_at`, `requested_by`); `POST /api/v1/system/bot/restart` → 202 `{"request": public_row}`, 409 `conflict`, 429 `rate_limited`; `GET /api/v1/system/bot/restart` → `{"request": public_row \| null, "restart_available": bool, "watcher_seen_at": iso \| null}`; settings save `hot_reload` = `{"ok": true, "message": "Saved -- applied within 30 seconds."}`; `helpers.docker_sdk` and the three container helpers deleted; `test_compose_security.py` guards (no `docker.sock`, no `import docker` under `swingbot/`) |
+| V272-10 | Bot resolves restart rows at boot | 3 | opus | M `swingbot/core/infra/restart_requests.py`, M `bot.py`, C `tests/infra/test_restart_resolution.py` | `restart_requests.resolve_restart_rows(rows: Sequence[Mapping], boot_at: datetime, last_handled_id: int \| None) -> list[tuple[int, str]]`; `restart_requests.resolve_at_boot(boot_at: datetime) -> list[tuple[int, str]]` (never raises; logs) |
+| V272-11 | Host restart watcher and its systemd unit | 3b | sonnet | C `scripts/ops/restart_watcher.py`, C `deploy/systemd/swing-restart-watcher.service`, C `scripts/ops/install_restart_watcher.sh`, C `tests/scripts/test_restart_watcher.py` | `restart_watcher.POLL_S = 15`, `MAX_AGE_S = 600`; `parse_newest(output: str) -> tuple[int, datetime] \| None`; `parse_state(output: str) -> int \| None`; `decide(newest, last_handled_id: int \| None, now: datetime) -> int \| None`; `run_once(run: Callable[[list[str]], str], now: datetime, log) -> int \| None`; `main() -> int` |
+| V272-12 | Frontend restart request and its outcome | 3b | sonnet | M `FE api/models.ts`, M `FE api/api-client.ts`, M `FE stores/system.store.ts`, M `FE stores/system.store.spec.ts`, M `FE workspaces/system/scan-tab.ts`, M `FE workspaces/system/scan-tab.spec.ts`, M `FE workspaces/system/settings-tab.spec.ts` | `RestartRequest { id: number; status: 'requested' \| 'completed' \| 'superseded_by_restart' \| 'expired'; requested_at: string; resolved_at: string \| null; requested_by: string }`; `ApiClient.restartBot(): Observable<{request: RestartRequest}>`; `ApiClient.restartStatus(): Observable<RestartStatus>` |
+| V272-13 | Non-root image and hardened compose services | 4 | opus | M `Dockerfile`, M `DC`, M `tests/infra/test_compose_security.py`, M `tests/db/test_compose.py` | `Dockerfile` last `USER 10001:10001`; each of `bot`/`admin`/`refresher`: `read_only: true`, `tmpfs: ["/tmp:size=256m"]`, `cap_drop: [ALL]`, `security_opt: ["no-new-privileges:true"]`, `pids_limit: 256`, `mem_limit` (bot `1536m`, admin `768m`, refresher `1g`), env `MPLCONFIGDIR=/tmp/mpl`, `HOME=/tmp`; admin alone mounts `.env`/`.env.bak`/`backups/env` rw, bot/refresher `.env:ro`; db `CHOWN SETUID SETGID FOWNER DAC_OVERRIDE` + `no-new-privileges` |
+| V272-14 | In-place `.env` writer and host ownership | 4 | sonnet | M `HLP`, M `DSH`, M `HS`, M `scripts/ops/rollback_to.sh`, C `AS test_env_write_in_place.py`, C `tests/hooks/test_deploy_ownership.py` | `helpers._write_in_place(path: str, text: str) -> None` (open `r+`/`w`, truncate, fsync; no temp file); `deploy.sh::ensure_ownership` shell function (data dirs `10001:<gid>` `0770`, `.env`/`.env.bak` `0660`, `backups/env` `0770`, idempotent, `sudo -n` fallback) |
+| V272-15 | Local read-only smoke and memory sizing | 4 | sonnet | C `scripts/dev/readonly_smoke.py`, C `tests/scripts/test_readonly_smoke.py`, C `SECDOC rollout-log.md` | `readonly_smoke.checks() -> list[Check]`; `readonly_smoke.main(argv) -> int`; `docs/security/rollout-log.md` (one section per rollout task) |
+| V272-16 | Full-history secret scan | 5 | sonnet | C `scripts/ops/secret_scan.sh`, C `SECDOC 2026-12-secret-scan.md`, C `tests/hooks/test_security_docs.py` | findings table (rule, file, first commit, live?, action); rotation list consumed by V272-23 |
+| V272-17 | VM read-only audit, fail2ban and unattended-upgrades | 5 | sonnet | M `SECDOC 2026-12-secret-scan.md` (§ VM audit), M `HS`, M `tests/hooks/test_security_docs.py` | `hetzner-setup.sh` installs fail2ban (sshd jail) and unattended-upgrades idempotently |
+| V272-18 | Workflow permissions and SHA-pinned actions | 5 | sonnet | M `DY`, M `.github/workflows/pin-stable-image.yml`, M `.github/workflows/registry-retention.yml`, C `tests/hooks/test_workflow_security.py`, M `tests/dev/test_deploy_hold_job.py` | top-level `permissions: contents: read` in every workflow; every `uses:` `@<40-hex>  # vX`; guard test |
+| V272-19 | CI forced command with three verbs | 5 | opus | C `deploy/ci_entry.sh`, M `DY` (three SSH jobs), M `HS`, M `tests/dev/test_deploy_hold_job.py`, M `tests/dev/test_ci_db_image.py`, M `tests/hooks/test_workflow_security.py`, C `tests/hooks/test_ci_entry.py` | `ci_entry.sh` verbs `hold-status`, `deploy <image> <db-image>`, `cleanup`; image regex `^ghcr\.io/[a-z0-9/_-]+:[A-Za-z0-9._-]+$`; installed at `/usr/local/lib/swing-bot/ci_entry.sh` |
+| V272-20 | Part A rollout 1: roles, URLs, restart watcher (production) | 6 | opus | M `SECDOC rollout-log.md`, M `.env.example` (comments only if needed) | production: roles applied, role URLs in `.env`, watcher unit enabled, socket gone |
+| V272-21 | Part A rollout 2: non-root read-only, CSP enforce (production) | 6 | opus | M `CFG` (`ADMIN_CSP_MODE` default `enforce`), M `.env.example`, M `SECDOC rollout-log.md` | production on uid 10001 read-only; CSP enforced |
+| V272-22 | Repo private, SSH deploy key, private GHCR | 6 | opus | M `HS` (SSH clone), M `docs/deploy/DEPLOY_HETZNER.md`, M `DSH` (login comment), M `SECDOC rollout-log.md` | VM remote `git@github.com:...`; GHCR read-only PAT login |
+| V272-23 | Ordered rotation, rows 1–5, 8, 9 | 6 | opus | C `SECDOC rotation.md`, C `scripts/ops/rotation_check.py`, C `tests/scripts/test_rotation_check.py`, M `.env.example`, M `HS` | `rotation_check.verify(row: str, run) -> tuple[bool, str]`; rotation.md table with dates |
+| V272-24 | Admin password hash and refuse-to-start | 7 | opus | C `swingbot/admin/admin_password.py`, M `APP`, M `admin_wsgi.py`, M `admin_ui.py`, M `tests/admin/conftest.py`, M `tests/admin/test_viewer_login.py`, C `AS test_admin_password_hash.py` | `admin_password.verify_admin_credentials(username: str, password: str) -> bool`; `admin_password.startup_problem(env: str, password_hash: str, plaintext: str) -> str \| None`; `admin_password.enforce_startup() -> None` (one log line + `SystemExit(1)`); `app.credentials_match` delegates |
+| V272-25 | Set-password script; `ADMIN_PASSWORD` leaves the schema | 7 | sonnet | C `scripts/ops/set_admin_password.py`, C `tests/scripts/test_set_admin_password.py`, M `CFG`, M `.env.example`, M `DC`, M `DY` (two smoke steps), M `tests/admin/test_event_stream.py`, M `tests/dev/test_admin_data_layer_timing.py` | `set_admin_password.rewrite_env_line(text: str, key: str, value: str) -> str`; `set_admin_password.main(argv=None) -> int` (prints `ok`) |
+| V272-26 | C tables: TOTP, tokens, security events, session epoch | 7 | opus | M `SCH`, C `MIG v272_002_auth_layer.py`, M `swingbot/core/db/grants.py`, C `tests/db/test_v272_auth_schema.py` | tables `admin_totp` (`account` text PK, `secret_enc`, `enrolled_at`, `last_used_step` bigint, `recovery_hashes` JSONB), `api_tokens` (spec columns), `security_events` (`id` bigserial, `ts`, `kind`, `principal`, `ip`, `outcome`, detail in `doc`), `admin_session_epoch` (`account` text PK, `epoch` bigint); revision `v272_002` |
+| V272-27 | Security-event store, recorder and retention prune | 7 | sonnet | C `REPO security_events.py`, C `swingbot/admin/security_log.py`, C `scripts/ops/prune_security_events.py`, M `DSH`, C `tests/db/test_security_events_repository.py`, C `AS test_security_events.py` | `SecurityEventsRepository.append(kind: str, outcome: str, *, principal: str \| None, ip: str \| None, detail: Mapping \| None = None, conn=None) -> None`; `.recent(n: int = 50, *, conn=None) -> list[dict]`; `.prune(before: datetime, *, conn=None) -> int`; `security_events_repo()`; `security_log.EVENT_KINDS: tuple[str, ...]`; `security_log.record(kind: str, outcome: str, *, principal: str \| None = None, detail: Mapping \| None = None) -> None` (never raises; IP from `login_limiter.client_key()`; drops secret-like keys); `RETENTION_DAYS = 365` |
+| V272-28 | TOTP core, Fernet, QR and the two pins | 8 | sonnet | C `swingbot/admin/totp.py`, M `requirements.txt`, C `AS test_totp.py` | `totp.STEP_S = 30`; `totp.code_at(secret: bytes, step: int, digits: int = 6) -> str`; `totp.verify_totp(secret: bytes, code: str, last_step: int \| None, now: float \| None = None) -> int \| None` (±1 step, refuses `<= last_step`); `totp.new_secret() -> bytes`; `totp.b32(secret: bytes) -> str`; `totp.provisioning_uri(secret: bytes, account: str, issuer: str = "bomeo-capital") -> str`; `totp.qr_svg_data_uri(uri: str) -> str`; `totp.encrypt_secret(secret: bytes, key: str) -> str`; `totp.decrypt_secret(token: str, key: str) -> bytes`; `totp.TotpKeyMissing(Exception)` |
+| V272-29 | Separate TOTP limiter on IP and account | 8 | sonnet | M `swingbot/admin/login_limiter.py`, M `tests/admin/conftest.py`, C `AS test_totp_limiter.py` | `login_limiter.TOTP_LIMITER = LoginLimiter()`; `login_limiter.totp_keys(account: str) -> tuple[str, str]` (`ip:<key>`, `acct:<account>`); `login_limiter.attempt_totp(account: str, verify: Callable[[], bool]) -> Attempt` |
+| V272-30 | TOTP store, enrolment and recovery codes | 8 | sonnet | C `REPO admin_totp.py`, C `swingbot/admin/two_factor.py`, C `SEC`, M `swingbot/admin/api_v1/__init__.py`, M `AX`, C `tests/db/test_admin_totp_repository.py`, C `AS test_totp_enrolment.py`, C `AS test_recovery_codes.py` | `AdminTotpRepository.get(*, conn=None) -> dict \| None`, `.start_enrolment(secret_enc: str, *, conn=None)`, `.confirm(recovery_hashes: list[str], *, conn=None)`, `.claim_step(step: int, *, conn=None) -> bool` (atomic `last_used_step < step`), `.use_recovery(index: int, *, conn=None) -> bool`, `.replace_recovery(hashes: list[str], *, conn=None)`, `.disable(*, conn=None)`; `admin_totp_repo()`; `two_factor.ACCOUNT = "admin"`; `enrolled() -> bool`; `key_available() -> bool`; `begin_enrolment() -> dict` (`qr_svg`, `secret_b32`); `confirm_enrolment(code: str) -> list[str] \| None`; `check_code(code: str) -> bool`; `check_recovery_code(code: str) -> bool`; `new_recovery_codes() -> tuple[list[str], list[str]]`; `status() -> dict`; routes `GET /api/v1/system/security`, `POST /api/v1/system/security/totp/enrol`, `POST /api/v1/system/security/totp/confirm` |
+| V272-31 | Two-step admin login | 8b | opus | M `SES`, M `APP`, M `ACC` (`EXEMPT_PATHS`), M `AX`, M `tests/admin/test_api_v1_session.py`, C `AS test_totp_login.py` | `app.issue_admin_session(username: str) -> dict`; `session.PENDING_TTL_S = 300`; `POST /api/v1/session` → `{"step": "totp"}` when enrolled; `POST /api/v1/session/totp` body `{"code"}` or `{"recovery_code"}` → identity; errors 400 `totp_invalid` / `totp_expired`, 429 `rate_limited`, 503 `unavailable` (enrolled, no key) |
+| V272-32 | Regenerate or disable 2FA; reset and key-rotation scripts | 8b | sonnet | M `SEC`, M `swingbot/admin/two_factor.py`, M `AX`, C `scripts/ops/reset_admin_totp.py`, C `scripts/ops/rotate_totp_key.py`, C `AS test_totp_manage.py`, C `AS test_rotate_totp_key.py` | `POST /api/v1/system/security/recovery-codes` `{"code"}` → `{"recovery_codes": [...]}`; `DELETE /api/v1/system/security/totp` `{"code"}`; `rotate_totp_key.reencrypt(token: str, old_key: str, new_key: str) -> str`; `reset_admin_totp.main(argv=None) -> int` |
+| V272-33 | Session epoch replaces password-hash pinning | 9 | opus | C `REPO admin_session_epoch.py`, C `swingbot/admin/session_epoch.py`, M `APP`, M `swingbot/admin/events/stream.py`, M `scripts/ops/set_admin_password.py`, M `scripts/ops/reset_admin_totp.py`, M `tests/admin/conftest.py`, M `tests/admin/test_event_stream.py`, M `tests/admin/test_viewer_login.py`, C `AS test_admin_session_epoch.py`, C `tests/db/test_admin_session_epoch_repository.py` | `AdminSessionEpochRepository.current(*, conn=None) -> int`, `.bump(*, conn=None) -> int`; `session_epoch.TTL_S = 5.0`; `current_epoch() -> int`; `bump_epoch() -> int`; `reset_cache() -> None`; `app.ADMIN_IDLE_S = 7 * 86400`; `PERMANENT_SESSION_LIFETIME = 30 days`; admin session keys `admin_authed`, `role`, `epoch`, `seen`; `_password_hash` deleted; `stream._PRINCIPAL_KEYS` = `("admin_authed", "epoch", "seen", "role", "user_id", "credential_version", "username")` |
+| V272-34 | Token store, minting and Settings routes | 9 | sonnet | C `REPO api_tokens.py`, C `swingbot/admin/api_tokens.py`, M `SEC`, M `AX`, C `tests/db/test_api_tokens_repository.py`, C `AS test_api_tokens.py` | `ApiTokensRepository.create(...)-> dict`, `.by_prefix(prefix: str, *, conn=None) -> dict \| None`, `.get(token_id: int, *, conn=None) -> dict \| None`, `.list_all(*, conn=None) -> list[dict]`, `.revoke(token_id: int, at: datetime, *, conn=None) -> bool`, `.touch(token_id: int, at: datetime, *, conn=None) -> None`; `api_tokens_repo()`; `api_tokens.TOKEN_SCOPES = ("read", "admin")`, `DEFAULT_DAYS = 30`, `MAX_DAYS = 365`; `mint(name: str, scope: str, expires_days: int, created_by: str) -> tuple[str, dict]` (token `sb_<8 hex>_<urlsafe 43>`); `parse_token(raw: str) -> tuple[str, str] \| None`; `public_token(row) -> dict`; routes `GET`/`POST /api/v1/system/tokens`, `DELETE /api/v1/system/tokens/<int:token_id>` (admin session only) |
+| V272-35 | Bearer principal, token scope and SSE re-check | 9 | opus | M `swingbot/admin/api_tokens.py`, M `APP` (`resolve_principal`), M `ACC`, M `swingbot/admin/api_v1/conditional.py`, M `swingbot/admin/events/stream.py`, M `SES` (`_identity`), M `tests/admin/test_access.py`, C `AS test_token_scope.py` | `api_tokens.resolve_bearer(header: str \| None, now: datetime) -> dict \| None` (principal `{"role": "token_read" \| "token_admin", "username": "token:<prefix>", "user_id": None, "token_id": int}`); `api_tokens.token_still_valid(token_id: int, now: datetime) -> bool`; `api_tokens.TOUCH_EVERY_S = 60`; `access.TOKEN_NEVER: tuple[str, ...]`; `access.TOKEN_ADMIN_ALLOW: tuple[tuple[str, str], ...]`; `access.token_allowed(scope: str, method: str, path: str) -> bool` |
+| V272-36 | HTTP Basic removed from all four readers | 10 | opus | M `APP` (`require_auth`), M `swingbot/admin/api_v1/auth.py`, M `swingbot/admin/api_v1/conditional.py`, M `swingbot/admin/events/stream.py`, M `tests/admin/conftest.py` (`auth` → Bearer), M the Basic tests listed in its task, C `AS test_basic_refused.py`, C `AS test_token_route_classification.py` | fixture `auth` returns `{"Authorization": "Bearer <minted read+admin token>"}` (name kept; needs the DB); `login_limiter.attempt` (Basic) deleted |
+| V272-37 | Scripts sign in with an API token | 10 | sonnet | C `scripts/ops/api_auth.py`, C `frontend/scripts/auth-lib.mjs`, C `frontend/scripts/auth-lib.test.mjs`, M `scripts/dev/smoke_spa.py`, M `scripts/dev/time_admin_routes.py`, M `scripts/dev/ui_screenshot_diff.py`, M `scripts/dev/guide_layout_check.py`, M `scripts/ops/admin_browser_probe.py`, M `scripts/ops/admin_endpoint_timing.py`, M the seven `frontend/scripts/*.mjs`, M their tests | `api_auth.bearer_headers(env: Mapping[str, str]) -> dict[str, str]` (`SWINGBOT_API_TOKEN`); `api_auth.dev_totp(env: Mapping[str, str]) -> str \| None` (`ADMIN_TOTP_SEED_DEV`, local only); `auth-lib.mjs` `authHeaders(env)`, `signInLocal(page, env)` |
+| V272-38 | Security events at every call site; events route | 10 | sonnet | M `SES`, M `SEC`, M `SYS`, M `swingbot/admin/api_tokens.py`, M `swingbot/core/infra/restart_requests.py`, M `AX`, M `AS test_security_events.py` | `GET /api/v1/system/security-events` → `{"events": [{"ts", "kind", "principal", "ip", "outcome", "detail"}]}` (last 50) |
+| V272-39 | Login TOTP step and recovery-code path | 11 | sonnet | M `FE stores/session.store.ts`, M `FE stores/session.store.spec.ts`, M `FE shell/login/login.ts`, M `FE shell/login/login.html`, M `FE shell/login/login.component.scss`, M `FE api/api-client.ts`, M `FE api/models.ts`, C `FE shell/login/login-totp.spec.ts` | `SessionState.step: 'password' \| 'totp'`; `SessionStore.submitCode(code: string, recovery: boolean)`; `ApiClient.loginTotp(body: {code?: string; recovery_code?: string})` |
+| V272-40 | System → Security tab (2FA, recovery codes, tokens) | 11 | sonnet | C `FE workspaces/system/security-tab.ts`, C `FE workspaces/system/security-tab.component.scss`, C `FE workspaces/system/security-tab.spec.ts`, M `FE workspaces/system/system.ts`, M `FE stores/system.store.ts`, M `FE api/api-client.ts`, M `FE api/models.ts` | `SystemTab` gains `'security'` (admin only); `SecurityStatus`, `ApiToken`, `MintedToken` models |
+| V272-41 | Security-log panel on System → Logs | 11 | sonnet | C `FE workspaces/system/security-log-panel.ts`, C `FE workspaces/system/security-log-panel.component.scss`, C `FE workspaces/system/security-log-panel.spec.ts`, M `FE workspaces/system/logs-tab.ts`, M `FE api/api-client.ts`, M `FE api/models.ts` | `SecurityEvent` model; `ApiClient.securityEvents()` |
+| V272-42 | Part C rollout and rotation rows 6–7 (production) | 12 | opus | M `SECDOC rotation.md`, M `SECDOC rollout-log.md`, M `.env.example` | production: hash set, 2FA enrolled, smoke token minted into `SWINGBOT_API_TOKEN`, `ADMIN_TOTP_KEY` rotated with `rotate_totp_key.py` |
+| V272-43 | Self-attack pass (local mutating, live read-only) | 12 | opus | C `scripts/ops/self_attack.py`, C `tests/scripts/test_self_attack.py`, M `docs/superpowers/specs/2026-12-11-v272-security-hardening-design.md` (`## Results`) | `self_attack.Probe(name, target, request, expected)`; `self_attack.mutating_routes(url_map) -> list[tuple[str, str]]`; `self_attack.main(argv) -> int` (`--local` / `--live`) |
+| V272-44 | Docs, known traps and the Codex mirror | 12 | haiku | M `docs/claude/known-traps.md`, M `docs/claude/skills-tools.md`, M `CLAUDE.md`, M `AGENTS.md`, M `docs/deploy/DEPLOY_HETZNER.md` | - |
+
+## Context refs
+
+```text
+V272-1 | part: 1 | code: swingbot/config.py::Field, swingbot/config.py::_apply_env, swingbot/admin/helpers.py::_build_env_text, swingbot/admin/helpers.py::build_settings_export_text, swingbot/admin/helpers.py::import_env_text, swingbot/admin/api_v1/system.py::_fields_by_key, swingbot/admin/api_v1/system.py::_settings_document, swingbot/admin/api_v1/system.py::_effective_form, swingbot/admin/api_v1/system.py::_diff_for, .env.example, tests/suites.toml, tests/admin_perf/conftest.py, tests/infra/test_env_example_sync.py, +tests/admin_security/conftest.py, +tests/admin_security/test_internal_fields.py | spec: Part A — Blast-radius reduction; Part C — Auth layer; Testing | needs: -
+V272-2 | part: 1 | code: swingbot/config.py::_process_role, swingbot/config.py::_apply_env, swingbot/config.py::reload, swingbot/core/db/engine.py::get_engine, swingbot/core/db/side_engine.py::_url, swingbot/core/db/notify.py::listen, swingbot/core/db/migrations/env.py::run_migrations_online, swingbot/core/db/migrations/env.py::run_migrations_offline, +tests/infra/test_role_database_url.py | spec: Part A — Blast-radius reduction; Contradictions found | needs: V272-1
+V272-3 | part: 1 | code: +deploy/db/roles.sql, +swingbot/core/db/grants.py, +scripts/ops/apply_db_roles.py, deploy/deploy.sh, tests/db/conftest.py::db_engine, tests/db/conftest.py::_create_database, tests/db/conftest.py::_worker_database, swingbot/core/db/schema.py::register, +tests/db/test_role_grants.py, +tests/db/test_grant_matrix.py | spec: Part A — Blast-radius reduction; Testing; Blast radius and rollback | needs: V272-2
+V272-4 | part: 2 | code: +swingbot/admin/security_headers.py, swingbot/admin/app.py::_gzip_response, swingbot/admin/app.py, +tests/admin_security/test_security_headers.py | spec: Part A — Blast-radius reduction; Decisions; Testing | needs: V272-1
+V272-5 | part: 2 | code: +frontend/src/theme-boot.js, frontend/src/index.html, frontend/angular.json, frontend/src/app/ui/primitives.spec.ts, +scripts/dev/csp_bundle_check.py, +tests/scripts/test_csp_bundle_check.py | spec: Part A — Blast-radius reduction; Decisions | needs: V272-4
+V272-6 | part: 2 | code: +swingbot/admin/request_budget.py, swingbot/admin/login_limiter.py::LoginLimiter, swingbot/admin/login_limiter.py::client_key, swingbot/admin/api_v1/access_hook.py::enforce_access, swingbot/admin/events/stream.py::events, swingbot/admin/events/broker.py, tests/admin/conftest.py::_clear_login_limiter, +tests/admin_security/test_request_budget.py | spec: Part A — Blast-radius reduction; Error handling; Testing | needs: V272-1
+V272-7 | part: 2 | code: +scripts/dev/measure_spa_polling.py, +tests/scripts/test_measure_spa_polling.py, +docs/security/request-budget.md, frontend/scripts/browse-lib.mjs, swingbot/config.py | spec: Part A — Blast-radius reduction | needs: V272-6
+V272-8 | part: 3 | code: swingbot/core/db/schema.py::register, swingbot/core/db/schema.py::standard_columns, swingbot/core/db/repositories/admin_users.py, swingbot/core/db/events.py, swingbot/core/db/migrations/versions/v259_001_intraday_trend.py, +swingbot/core/db/migrations/versions/v272_001_restart_requests.py, +swingbot/core/db/repositories/restart_requests.py, tests/db/test_v259_intraday_trend_schema.py, +tests/db/test_v272_restart_schema.py, +tests/db/test_restart_requests_repository.py | spec: Part A — Blast-radius reduction; Decisions; Testing | needs: V272-3
+V272-9 | part: 3 | code: swingbot/admin/api_v1/system.py::restart_bot, swingbot/admin/api_v1/system.py::save_settings, swingbot/admin/api_v1/system.py::_settings_document, swingbot/admin/helpers.py::_restart_bot_container, swingbot/admin/helpers.py::_hot_reload_bot_container, swingbot/admin/helpers.py::_get_bot_container, swingbot/admin/app.py, requirements.txt, docker-compose.yml, tests/admin/access_expectations.py, tests/admin/test_api_v1_system_scan.py, tests/admin/test_api_v1_system_settings.py, +swingbot/core/infra/restart_requests.py, +tests/admin_security/test_bot_restart_requests.py, +tests/infra/test_compose_security.py | spec: Part A — Blast-radius reduction; Error handling; Blast radius and rollback | needs: V272-8
+V272-10 | part: 3 | code: swingbot/core/infra/restart_requests.py, bot.py, swingbot/core/infra/deploy_marker.py::record_boot, +tests/infra/test_restart_resolution.py | spec: Part A — Blast-radius reduction; Decisions | needs: V272-9
+V272-11 | part: 3b | code: +scripts/ops/restart_watcher.py, +deploy/systemd/swing-restart-watcher.service, +scripts/ops/install_restart_watcher.sh, scripts/ops/install_heartbeat_watch_cron.sh, +tests/scripts/test_restart_watcher.py | spec: Part A — Blast-radius reduction; Error handling; Decisions | needs: V272-8
+V272-12 | part: 3b | code: frontend/src/app/api/models.ts, frontend/src/app/api/api-client.ts, frontend/src/app/stores/system.store.ts, frontend/src/app/stores/system.store.spec.ts, frontend/src/app/workspaces/system/scan-tab.ts, frontend/src/app/workspaces/system/scan-tab.spec.ts, frontend/src/app/workspaces/system/settings-tab.ts, frontend/src/app/workspaces/system/settings-tab.spec.ts | spec: Part A — Blast-radius reduction | needs: V272-9
+V272-13 | part: 4 | code: Dockerfile, docker-compose.yml, tests/infra/test_compose_security.py, tests/db/test_compose.py | spec: Part A — Blast-radius reduction; Blast radius and rollback | needs: V272-9
+V272-14 | part: 4 | code: swingbot/admin/helpers.py::_write_env_text, deploy/deploy.sh, deploy/hetzner-setup.sh, scripts/ops/rollback_to.sh, scripts/ops/env_set.py, +tests/admin_security/test_env_write_in_place.py, +tests/hooks/test_deploy_ownership.py | spec: Part A — Blast-radius reduction; Error handling | needs: V272-13
+V272-15 | part: 4 | code: +scripts/dev/readonly_smoke.py, +tests/scripts/test_readonly_smoke.py, +docs/security/rollout-log.md, docker-compose.yml | spec: Part A — Blast-radius reduction; Error handling | needs: V272-14
+V272-16 | part: 5 | code: +scripts/ops/secret_scan.sh, +docs/security/2026-12-secret-scan.md, +tests/hooks/test_security_docs.py | spec: Part B — Audit and rotation (production, through `mirror-prod`) | needs: -
+V272-17 | part: 5 | code: docs/security/2026-12-secret-scan.md, deploy/hetzner-setup.sh, tests/hooks/test_security_docs.py | spec: Part B — Audit and rotation (production, through `mirror-prod`) | needs: V272-16
+V272-18 | part: 5 | code: .github/workflows/deploy.yml, .github/workflows/pin-stable-image.yml, .github/workflows/registry-retention.yml, tests/dev/test_deploy_hold_job.py, +tests/hooks/test_workflow_security.py | spec: Part B — Audit and rotation (production, through `mirror-prod`); Testing | needs: -
+V272-19 | part: 5 | code: +deploy/ci_entry.sh, .github/workflows/deploy.yml, deploy/hetzner-setup.sh, scripts/ops/hold_notice.sh, tests/dev/test_deploy_hold_job.py, tests/dev/test_ci_db_image.py, tests/hooks/test_workflow_security.py, +tests/hooks/test_ci_entry.py | spec: Part B — Audit and rotation (production, through `mirror-prod`); Blast radius and rollback | needs: V272-18
+V272-20 | part: 6 | code: docs/security/rollout-log.md, scripts/ops/apply_db_roles.py, scripts/ops/install_restart_watcher.sh, deploy/deploy.sh | spec: Part A — Blast-radius reduction; Blast radius and rollback | needs: V272-3, V272-10, V272-11, V272-15
+V272-21 | part: 6 | code: docs/security/rollout-log.md, swingbot/config.py, .env.example, scripts/dev/readonly_smoke.py | spec: Part A — Blast-radius reduction; Blast radius and rollback | needs: V272-5, V272-7, V272-20
+V272-22 | part: 6 | code: deploy/hetzner-setup.sh, docs/deploy/DEPLOY_HETZNER.md, deploy/deploy.sh, scripts/ops/rollback_to.sh, docs/security/rollout-log.md | spec: Part B — Audit and rotation (production, through `mirror-prod`) | needs: V272-16, V272-19
+V272-23 | part: 6 | code: +docs/security/rotation.md, +scripts/ops/rotation_check.py, +tests/scripts/test_rotation_check.py, docs/security/2026-12-secret-scan.md, .env.example, deploy/hetzner-setup.sh | spec: Part B — Audit and rotation (production, through `mirror-prod`); Blast radius and rollback | needs: V272-16, V272-20, V272-22
+V272-24 | part: 7 | code: +swingbot/admin/admin_password.py, swingbot/admin/app.py::credentials_match, swingbot/admin/app.py::login_session_fields, swingbot/admin/principals.py::_dummy_hash, swingbot/admin/principals.py::verify_password, admin_wsgi.py, admin_ui.py::_maybe_exec_gunicorn, tests/admin/conftest.py::admin_app, tests/admin/conftest.py::_fast_password_hash, tests/admin/test_viewer_login.py, +tests/admin_security/test_admin_password_hash.py | spec: Part C — Auth layer; Testing | needs: V272-1
+V272-25 | part: 7 | code: +scripts/ops/set_admin_password.py, +tests/scripts/test_set_admin_password.py, swingbot/config.py::log_startup_config, .env.example, docker-compose.yml, .github/workflows/deploy.yml, tests/admin/test_event_stream.py, tests/dev/test_admin_data_layer_timing.py | spec: Part C — Auth layer | needs: V272-24
+V272-26 | part: 7 | code: swingbot/core/db/schema.py::register, swingbot/core/db/grants.py, swingbot/core/db/migrations/versions/v272_001_restart_requests.py, +swingbot/core/db/migrations/versions/v272_002_auth_layer.py, +tests/db/test_v272_auth_schema.py | spec: Part C — Auth layer; Testing | needs: V272-3, V272-8
+V272-27 | part: 7 | code: +swingbot/core/db/repositories/security_events.py, +swingbot/admin/security_log.py, +scripts/ops/prune_security_events.py, deploy/deploy.sh, swingbot/admin/helpers.py::append_settings_audit, +tests/db/test_security_events_repository.py, +tests/admin_security/test_security_events.py | spec: Part C — Auth layer; Testing | needs: V272-26
+V272-28 | part: 8 | code: +swingbot/admin/totp.py, requirements.txt, Dockerfile, +tests/admin_security/test_totp.py | spec: Part C — Auth layer; Decisions | needs: V272-1
+V272-29 | part: 8 | code: swingbot/admin/login_limiter.py::LoginLimiter, swingbot/admin/login_limiter.py::attempt_login, swingbot/admin/login_limiter.py::Attempt, tests/admin/test_login_limiter.py, +tests/admin_security/test_totp_limiter.py | spec: Part C — Auth layer | needs: -
+V272-30 | part: 8 | code: +swingbot/core/db/repositories/admin_totp.py, +swingbot/admin/two_factor.py, +swingbot/admin/api_v1/security.py, swingbot/admin/api_v1/__init__.py, swingbot/admin/api_v1/users.py, swingbot/admin/principals.py::hash_password, tests/admin/access_expectations.py, +tests/db/test_admin_totp_repository.py, +tests/admin_security/test_totp_enrolment.py, +tests/admin_security/test_recovery_codes.py | spec: Part C — Auth layer; Testing | needs: V272-26, V272-28
+V272-31 | part: 8b | code: swingbot/admin/api_v1/session.py::session_create, swingbot/admin/api_v1/session.py::_identity, swingbot/admin/app.py::login_session_fields, swingbot/admin/access.py, tests/admin/access_expectations.py, tests/admin/test_api_v1_session.py, +tests/admin_security/test_totp_login.py | spec: Part C — Auth layer; Testing | needs: V272-24, V272-29, V272-30
+V272-32 | part: 8b | code: swingbot/admin/api_v1/security.py, swingbot/admin/two_factor.py, tests/admin/access_expectations.py, +scripts/ops/reset_admin_totp.py, +scripts/ops/rotate_totp_key.py, +tests/admin_security/test_totp_manage.py, +tests/admin_security/test_rotate_totp_key.py | spec: Part C — Auth layer; Part B — Audit and rotation (production, through `mirror-prod`) | needs: V272-30, V272-31
+V272-33 | part: 9 | code: +swingbot/core/db/repositories/admin_session_epoch.py, +swingbot/admin/session_epoch.py, swingbot/admin/app.py::_password_hash, swingbot/admin/app.py::_admin_session_valid, swingbot/admin/app.py::principal_from_session, swingbot/admin/events/stream.py::_revalidator, swingbot/admin/events/stream.py::session_snapshot, scripts/ops/set_admin_password.py, scripts/ops/reset_admin_totp.py, tests/admin/test_event_stream.py, tests/admin/test_viewer_login.py, +tests/admin_security/test_admin_session_epoch.py, +tests/db/test_admin_session_epoch_repository.py | spec: Part C — Auth layer; Testing | needs: V272-26, V272-31
+V272-34 | part: 9 | code: +swingbot/core/db/repositories/api_tokens.py, +swingbot/admin/api_tokens.py, swingbot/admin/api_v1/security.py, tests/admin/access_expectations.py, +tests/db/test_api_tokens_repository.py, +tests/admin_security/test_api_tokens.py | spec: Part C — Auth layer; Testing | needs: V272-26, V272-30
+V272-35 | part: 9 | code: swingbot/admin/api_tokens.py, swingbot/admin/app.py::resolve_principal, swingbot/admin/access.py::check_access, swingbot/admin/access.py, swingbot/admin/api_v1/conditional.py::_principal, swingbot/admin/events/stream.py::_revalidator, swingbot/admin/api_v1/session.py::_identity, tests/admin/test_access.py, +tests/admin_security/test_token_scope.py | spec: Part C — Auth layer; Decisions | needs: V272-33, V272-34
+V272-36 | part: 10 | code: swingbot/admin/app.py::require_auth, swingbot/admin/api_v1/auth.py::require_auth, swingbot/admin/api_v1/conditional.py::_principal, swingbot/admin/events/stream.py::events, swingbot/admin/login_limiter.py::attempt, tests/admin/conftest.py::auth, tests/admin/test_api_v1_session.py, tests/admin/test_event_stream.py, tests/admin/test_login_limiter.py, tests/admin/test_viewer_login.py, tests/admin/test_viewer_route_matrix.py, tests/admin/test_viewer_sessions.py, tests/admin/test_admin_freshness.py, tests/admin_perf/test_conditional.py, tests/_contracts/v1_auth_door_contract.py, +tests/admin_security/test_basic_refused.py, +tests/admin_security/test_token_route_classification.py | spec: Part C — Auth layer; Testing | needs: V272-35
+V272-37 | part: 10 | code: +scripts/ops/api_auth.py, +frontend/scripts/auth-lib.mjs, +frontend/scripts/auth-lib.test.mjs, scripts/dev/smoke_spa.py, scripts/dev/time_admin_routes.py, scripts/dev/ui_screenshot_diff.py, scripts/dev/guide_layout_check.py, scripts/ops/admin_browser_probe.py, scripts/ops/admin_endpoint_timing.py, frontend/scripts/browse-lib.mjs, frontend/scripts/admin-page-timing.mjs, frontend/scripts/browse.mjs, frontend/scripts/layout-audit.mjs, frontend/scripts/shell-nav-check.mjs, frontend/scripts/v246-bar-alignment-check.mjs, frontend/scripts/v248-price-rows-check.mjs, frontend/scripts/v249-as-of-mark-check.mjs, tests/scripts/test_admin_endpoint_timing.py, tests/scripts/test_admin_browser_probe.py, tests/scripts/test_guide_layout_check.py | spec: Part C — Auth layer | needs: V272-36
+V272-38 | part: 10 | code: swingbot/admin/security_log.py, swingbot/admin/api_v1/session.py::session_create, swingbot/admin/api_v1/security.py, swingbot/admin/api_v1/system.py::save_settings, swingbot/admin/api_v1/system.py::restart_bot, swingbot/admin/api_tokens.py, swingbot/core/infra/restart_requests.py, tests/admin/access_expectations.py, tests/admin_security/test_security_events.py | spec: Part C — Auth layer; Testing | needs: V272-9, V272-27, V272-31, V272-34
+V272-39 | part: 11 | code: frontend/src/app/stores/session.store.ts, frontend/src/app/stores/session.store.spec.ts, frontend/src/app/shell/login/login.ts, frontend/src/app/shell/login/login.html, frontend/src/app/api/api-client.ts, frontend/src/app/api/models.ts, frontend/src/app/api/unauthorized.service.ts, +frontend/src/app/shell/login/login-totp.spec.ts | spec: Part C — Auth layer; Testing | needs: V272-31
+V272-40 | part: 11 | code: +frontend/src/app/workspaces/system/security-tab.ts, +frontend/src/app/workspaces/system/security-tab.spec.ts, frontend/src/app/workspaces/system/system.ts, frontend/src/app/workspaces/system/users-tab.ts, frontend/src/app/workspaces/system/users-tab.spec.ts, frontend/src/app/stores/system.store.ts, frontend/src/app/api/api-client.ts, frontend/src/app/api/models.ts | spec: Part C — Auth layer; Testing | needs: V272-30, V272-32, V272-34
+V272-41 | part: 11 | code: +frontend/src/app/workspaces/system/security-log-panel.ts, +frontend/src/app/workspaces/system/security-log-panel.spec.ts, frontend/src/app/workspaces/system/logs-tab.ts, frontend/src/app/workspaces/system/logs-tab.spec.ts, frontend/src/app/api/api-client.ts, frontend/src/app/api/models.ts | spec: Part C — Auth layer; Testing | needs: V272-38, V272-40
+V272-42 | part: 12 | code: docs/security/rotation.md, docs/security/rollout-log.md, scripts/ops/set_admin_password.py, scripts/ops/rotate_totp_key.py, .env.example | spec: Part B — Audit and rotation (production, through `mirror-prod`); Part C — Auth layer; Blast radius and rollback | needs: V272-23, V272-37, V272-38, V272-39, V272-40, V272-41
+V272-43 | part: 12 | code: +scripts/ops/self_attack.py, +tests/scripts/test_self_attack.py, swingbot/admin/access.py, docs/superpowers/specs/2026-12-11-v272-security-hardening-design.md | spec: Final step — self-attack pass; Decisions; Results | needs: V272-42
+V272-44 | part: 12 | code: docs/claude/known-traps.md, docs/claude/skills-tools.md, CLAUDE.md, AGENTS.md, docs/deploy/DEPLOY_HETZNER.md, tests/hooks/test_codex_mirror.py | spec: Part C — Auth layer; Not in this spec | needs: V272-43
+```

@@ -733,6 +733,73 @@ a behaviour change, never a fixture to refresh.
   an `invalid ANALYSIS_CACHE` warning, so a "slow again" bot after an
   `.env` restore is this first.
 
+## Early alert path and the stream monitor (v263)
+
+- **A posted alert is never withdrawn.** On an early scan, a later cluster
+  sibling that conflicts with a plan posted earlier in the same scan is
+  *suppressed*: not persisted, not logged, not posted, and it emits
+  `alert.suppressed(ticker, by_ticker, score, by_score)`. Nothing goes back
+  and revokes the posted plan. The partner accepted this cost on 2026-12-02.
+  Do not add a revoke.
+- **`ALERT_EARLY_POST=off` is byte-identical to the pre-v263 scan, its heat
+  double count included.** On the `off` order the heat label runs after
+  `log_trade`, so at the cap's edge the candidate counts twice (once in
+  `open_trades`, once as `candidate_risk_pct`). The early order counts it
+  once. `tests/scanning/test_build_alert_checks.py` pins both. Removing the
+  `off` double count changes `off` and needs its own spec.
+- **Early posting is scheduled-scan only.** The kwarg is
+  `_run_scan_posting_partial(early_post=True)`, set only by
+  `_scan_and_send` (reached from `_session_scan_tick`). The admin-UI scan shares `_run_scan_posting_partial`,
+  so never default it to True.
+- **One thread writes.** Heat checks and store writes of an early scan run
+  only on the `early-post` consumer thread. A pool-thread callback that does
+  more than `EarlyPoster.submit` lets two tickers pass the reserve together.
+  `map_tickers` swallows every worker exception to `None`, so a bug there is
+  silent.
+- **`StoreWriteHalt` on the consumer** stops the drain and is raised by
+  `_sync_run_scan` after `map_tickers` returns. A `try/except` around the
+  consumer that swallows it lets an early scan keep issuing after a write
+  failure.
+- **Running `data_fail_frac` uses `len(tickers)` as its denominator**, not
+  the count seen so far. A seen-so-far denominator engages the kill switch on
+  one early failure, and only a manual `!killswitch off` releases it.
+- **The `alert` outbox kind and rollback.** Early alerts are `notify_queue`
+  rows of kind `alert`: a stub written before `log_trade`, held
+  `ALERT_STUB_HOLD_S` (120 s), then filled with the embed. An image older than
+  the v263 release blocks `alert` rows as `malformed_payload`, so a rollback
+  goes to the v263 release or newer (`docs/deploy/LIFECYCLE_NOTIFICATIONS.md`).
+  A stub never filled posts `build_strategy_alert_embed(plan)` after the hold.
+  That fallback embed is the only alert embed rebuilt from a stored plan.
+- **The per-item body is `_build_alert`, not `_sync_run_scan`.** Source-text
+  pins that used `inspect.getsource(_sync_run_scan)` for alert-loop lines
+  (reversal settlement, lane overlap, chart call, heat and cluster call
+  sites) now read `_build_alert`. A pin moved back to `_sync_run_scan` passes
+  vacuously, or fails for the wrong reason.
+- **A stream touch is a wake-up, never a fill.** Plan-linked trades and
+  pending entries change state only through `run_manager_tick`, which fetches
+  its own quotes. Non-plan trades use the `monitor_quotes` price for that
+  symbol, never the print. Exit levels come from ACTIVE and PARTIAL plans,
+  never from a plan-linked trade's frozen `stop_loss`/`take_profit`.
+- **One Alpaca websocket per account.** Dev and production share the `.env`
+  keys. The watcher connects only when `STREAM_MONITOR == "on"` **and**
+  `config.PROCESS_ROLE == "bot"`. Never gate it on a raw environment read,
+  and never open a socket in a test (inject `connect=`).
+- **Quiet hours win over the stream.** The socket stays up 04:00–20:00 ET,
+  but a woken plan check returns `[]` in quiet hours exactly like the poll
+  (partner, 2026-12-03). With the defaults (23:00–08:00 Berlin, 17:00–02:00
+  ET) touches between 17:00 and 20:00 ET act only after quiet hours end. The
+  spec's Results records this as a known limit, not a bug.
+- **`loops._MONITOR_LOCK` is an `asyncio.Lock`.** It binds to the first loop
+  that contends it, so a test driving contention under `asyncio.run`
+  monkeypatches a fresh Lock. `PlanManager.poll` is baselined at complexity 19,
+  so the lock goes around the call, never inside it.
+- **`MARKETDATA_ASYNC=on` moves the 60 s stop monitor's quotes onto `md_loop`
+  (V263-20), whatever `ALERT_EARLY_POST` and `STREAM_MONITOR` say.** Spot
+  metals keep the spawned worker. The v262 shadow soak never measured this
+  path, so the v262 `on` step turns it on unmeasured: watch the monitor's
+  quote failures and tick time after that flip, and roll back with
+  `MARKETDATA_ASYNC=off` (`docs/deploy/DEPLOY_HETZNER.md`, v262 rollout).
+
 ## Stale daily frames (v271): one definition, live lane only, tests run with it off
 
 - **One rule.** `swingbot/core/marketdata/freshness_dates.py` is the only

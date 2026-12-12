@@ -187,11 +187,16 @@ describe('http interceptors', () => {
     expect(loading.inFlight()).toBe(0);
   });
 
-  it('requests a route refresh after a successful mutation', () => {
+  // Merged (v268) from "requests a route refresh after a successful mutation" and
+  // "a POST that closes a trade still asks for a route refresh".
+  it.each([
+    { case: 'after a successful mutation', url: '/api/v1/trades' },
+    { case: 'for a POST that closes a trade', url: '/api/v1/trades/x/close' },
+  ])('requests a route refresh $case', ({ url }) => {
     const refresh = TestBed.inject(RouteRefreshService);
     const requestMutationRefresh = vi.spyOn(refresh, 'requestMutationRefresh');
-    http.post('/api/v1/trades', {}).subscribe();
-    backend.expectOne('/api/v1/trades').flush({});
+    http.post(url, {}).subscribe();
+    backend.expectOne(url).flush({});
     expect(requestMutationRefresh).toHaveBeenCalledOnce();
   });
 
@@ -201,14 +206,6 @@ describe('http interceptors', () => {
     http.post('/api/v1/market/refresh', {}).subscribe();
     backend.expectOne('/api/v1/market/refresh').flush({}, { status: 202, statusText: 'Accepted' });
     expect(requestMutationRefresh).not.toHaveBeenCalled();
-  });
-
-  it('a POST that closes a trade still asks for a route refresh', () => {
-    const refresh = TestBed.inject(RouteRefreshService);
-    const requestMutationRefresh = vi.spyOn(refresh, 'requestMutationRefresh');
-    http.post('/api/v1/trades/x/close', {}).subscribe();
-    backend.expectOne('/api/v1/trades/x/close').flush({});
-    expect(requestMutationRefresh).toHaveBeenCalledOnce();
   });
 
   it('every successful write empties page memory, also one that skips the route refresh (v249)', () => {

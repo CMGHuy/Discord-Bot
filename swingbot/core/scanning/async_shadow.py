@@ -6,8 +6,9 @@ the two fetch times) are hashed; the bar still in progress is checked for
 containment (the later fetch's high >= the earlier's, low <=, volume >=).
 Price rule (V262-12b): the same quote time must match exactly in price and
 source; a different time must share a source class and differ by at most
-PRICE_TOLERANCE; a side without quote_at is read on trade_at, and both
-missing is uncomparable, never a match.
+PRICE_TOLERANCE, and is uncomparable when the sync path fell back to
+yfinance or the two times are over MAX_SKEW_S apart. A side without quote_at
+is read on trade_at, and both missing is uncomparable, never a match.
 
 Counts drain into the scan telemetry's async_diffs; offending pairs, tally
 rows and cold-sample rows go to a rotating logs/async_shadow.jsonl.
@@ -36,6 +37,10 @@ ROUND_DP = 6
 SHADOW_MAX_BYTES = 20 * 1024 * 1024
 SHADOW_BACKUPS = 3
 PRICE_TOLERANCE = 0.005
+#: Quotes further apart than this saw different markets: not judged (2026-12-12).
+MAX_SKEW_S = 5.0
+#: The sync path answered with a substitute for Alpaca: not the same request.
+_SYNC_FELL_BACK = frozenset({SOURCE_FALLBACK, SOURCE_OLD_PRINT})
 COLD_SAMPLE_AT = dtime(15, 0)
 TALLY_KEYS = ("frame_pairs_cache", "frame_pairs_fetched", "frame_diffs", "frame_diffs_cache",
               "containment",
@@ -175,6 +180,17 @@ def _same_time(sync: QuotePoint, shadow: QuotePoint) -> tuple[str, str | None]:
     return "same", None
 
 
+def _not_comparable(sync: QuotePoint, shadow: QuotePoint) -> str | None:
+    """Why two quotes with different times cannot be judged, or None."""
+    if source_class(sync.source) is None:
+        return "sync_unclassed"
+    if sync.source in _SYNC_FELL_BACK:
+        return "sync_fell_back"
+    if abs((sync.at() - shadow.at()).total_seconds()) > MAX_SKEW_S:
+        return "times_apart"
+    return None
+
+
 def _verdict(sync: QuotePoint, shadow: QuotePoint) -> tuple[str, str | None]:
     if shadow.price is None:
         return "uncomparable", "shadow_unpriced"
@@ -182,10 +198,10 @@ def _verdict(sync: QuotePoint, shadow: QuotePoint) -> tuple[str, str | None]:
         return "uncomparable", "no_time"
     if sync.at() == shadow.at():
         return _same_time(sync, shadow)
-    klass = source_class(sync.source)
-    if klass is None:
-        return "uncomparable", "sync_unclassed"
-    if klass != source_class(shadow.source):
+    reason = _not_comparable(sync, shadow)
+    if reason:
+        return "uncomparable", reason
+    if source_class(sync.source) != source_class(shadow.source):
         return "divergent", "source_class"
     if abs(sync.price - shadow.price) > PRICE_TOLERANCE * abs(shadow.price):
         return "divergent", "price"

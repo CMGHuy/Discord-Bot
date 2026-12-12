@@ -2,7 +2,9 @@
 
 `node --test` files had no runner in CI; this wrapper puts them in the
 `tooling` suite. They import only node built-ins and sibling `*-lib.mjs`
-files, never `node_modules`, so they need Node and nothing else.
+files, never `node_modules`, so they need Node and nothing else. A test that
+needs `node_modules` (`NEEDS_NODE_MODULES`) runs in the CI `frontend-test` job
+instead, which has them installed.
 """
 from __future__ import annotations
 
@@ -15,12 +17,13 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "frontend" / "scripts"
 NODE = shutil.which("node")
+NEEDS_NODE_MODULES = {"test-audit-lib.test.mjs"}  # imports `typescript`; run by frontend-test
 NO_NODE = "node is not on PATH; frontend/scripts/*.test.mjs need Node 20+"
 
 
 def node_test_files(scripts_dir: Path = SCRIPTS) -> list[Path]:
-    """Every `*.test.mjs` directly in `scripts_dir`, sorted by name."""
-    return sorted(scripts_dir.glob("*.test.mjs"))
+    """Every `*.test.mjs` directly in `scripts_dir` that needs no `node_modules`, sorted by name."""
+    return sorted(p for p in scripts_dir.glob("*.test.mjs") if p.name not in NEEDS_NODE_MODULES)
 
 
 def run_node_test(test_file: Path) -> subprocess.CompletedProcess[str]:
@@ -37,6 +40,12 @@ def test_node_test_files_finds_layout_audit_lib():
 def test_node_test_files_is_empty_for_a_dir_without_tests(tmp_path):
     (tmp_path / "browse.mjs").write_text("", encoding="utf-8")
     assert node_test_files(tmp_path) == []
+
+
+def test_node_test_files_leaves_out_tests_that_need_node_modules(tmp_path):
+    (tmp_path / "a.test.mjs").write_text("", encoding="utf-8")
+    (tmp_path / "test-audit-lib.test.mjs").write_text("", encoding="utf-8")
+    assert node_test_files(tmp_path) == [tmp_path / "a.test.mjs"]
 
 
 def test_node_test_files_keeps_only_test_mjs_sorted(tmp_path):

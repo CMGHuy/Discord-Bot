@@ -65,19 +65,16 @@ describe('route title service', () => {
       expect(titles.detail()).toBeNull();
     });
 
-    it('clears it on a move to another page', async () => {
+    // Merged (v268) from "clears it on a move to another page" and "clears it on a move to
+    // another record of the same route". The second: /trades/812 -> /trades/813, the old
+    // ticker must not label the new trade while its data loads.
+    it.each([
+      { case: 'page', target: '/dashboard' },
+      { case: 'record of the same route', target: '/trades/813' },
+    ])('clears it on a move to another $case', async ({ target }) => {
       await router.navigateByUrl('/trades/812');
       titles.setDetail('NVDA #812');
-      await router.navigateByUrl('/dashboard');
-      expect(titles.detail()).toBeNull();
-    });
-
-    it('clears it on a move to another record of the same route', async () => {
-      // /trades/812 -> /trades/813: the old ticker must not label the new trade
-      // while its data loads.
-      await router.navigateByUrl('/trades/812');
-      titles.setDetail('NVDA #812');
-      await router.navigateByUrl('/trades/813');
+      await router.navigateByUrl(target);
       expect(titles.detail()).toBeNull();
     });
 

@@ -19,6 +19,7 @@ import { SettingField, Settings } from '../../api/models';
 import { SystemStore } from '../../stores/system.store';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
 import { SettingsTab, SETTINGS_RESTART_HINT } from './settings-tab';
+import { describeFirstLoadStatesContract } from '../../../testing/first-load-states.contract';
 
 function payload(overrides: Partial<Settings> = {}): Settings {
   return { sections: [], audit: [], restart_available: false, ...overrides };
@@ -41,28 +42,20 @@ function seed(): { fixture: ComponentFixture<SettingsTab>; backend: HttpTestingC
   return { fixture, backend };
 }
 
+describeFirstLoadStatesContract('SettingsTab', () => {
+  const { fixture, backend } = seed();
+  return {
+    fixture,
+    failFirstLoad: async () => {
+      backend
+        .expectOne('/api/v1/system/settings')
+        .flush({ error: { code: 'unavailable', message: 'nope' } }, { status: 503, statusText: 'x' });
+      await fixture.whenStable();
+    },
+  };
+});
+
 describe('SettingsTab states', () => {
-  it('shows a skeleton while loading, before the first response', () => {
-    const { fixture } = seed();
-    fixture.detectChanges();
-
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.skeleton')).toBeTruthy();
-  });
-
-  it('shows the error state on a first-load failure', async () => {
-    const { fixture, backend } = seed();
-    fixture.detectChanges();
-    backend
-      .expectOne('/api/v1/system/settings')
-      .flush({ error: { code: 'unavailable', message: 'nope' } }, { status: 503, statusText: 'x' });
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.failed')).toBeTruthy();
-  });
-
   it('shows the schema with no skeleton once settings has loaded', async () => {
     const { fixture, backend } = seed();
     fixture.detectChanges();

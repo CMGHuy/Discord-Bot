@@ -30,6 +30,7 @@ import { componentCss, ruleBody } from '../../ui/testing/component-css';
 import { PlanDetail, looksLikePlanId, redirectFor, shortOrderNotes, timingLines } from './plan-detail';
 import { By } from '@angular/platform-browser';
 import { PlanChart } from '../trades/why/plan-chart';
+import { describeRouteCrumbContract } from '../../../testing/route-crumb.contract';
 
 // The page renders sb-plan-chart, whose TradeChart asks for matchMedia.
 installMatchMediaPolyfill();
@@ -439,13 +440,12 @@ describe('PlanDetail on sb-page (v195 Phase 4, §5.2, §1.4)', () => {
     expect(TestBed.inject(RouteTitleService).detail()).toBe('AAPL #444444');
   });
 
-  it('puts the crumb back after a title update clears it while the page is open', () => {
-    const { fixture } = mount('PENDING');
-    const titles = TestBed.inject(RouteTitleService);
-    titles.set('Plan detail', null, '/somewhere-else');
-    fixture.detectChanges();
-    expect(titles.detail()).toBe('AAPL #444444');
-  });
+  describeRouteCrumbContract('PlanDetail', async () => ({
+    fixture: mount('PENDING').fixture,
+    titles: TestBed.inject(RouteTitleService),
+    title: 'Plan detail',
+    crumb: 'AAPL #444444',
+  }));
 
   it('stays read-only: no header actions, no scope bar, no in-page back link', () => {
     const { el } = mount();

@@ -130,14 +130,13 @@ describe('v252 D1/D2: the partials stay token-free and colour-function-free', ()
 });
 
 describe('v254 §3: the overlay queries are named once', () => {
-  it('@include supports-backdrop-blur is @supports (backdrop-filter: blur(1px))', () => {
-    expect(withSb('a { @include supports-backdrop-blur { color: red; } }'))
-      .toBe('@supports (backdrop-filter: blur(1px)) { a { color: red; } }');
-  });
-
-  it('nests: a fine pointer that supports the blur', () => {
-    expect(withSb('a { @include fine-pointer { @include supports-backdrop-blur { color: red; } } }'))
-      .toBe('@media (pointer: fine) { @supports (backdrop-filter: blur(1px)) { a { color: red; } } }');
+  // Merged (v268) from "@include supports-backdrop-blur is @supports (backdrop-filter:
+  // blur(1px))" and "nests: a fine pointer that supports the blur".
+  it.each([
+    { case: '@include supports-backdrop-blur is @supports (backdrop-filter: blur(1px))', scss: 'a { @include supports-backdrop-blur { color: red; } }', expected: '@supports (backdrop-filter: blur(1px)) { a { color: red; } }' },
+    { case: 'nests: a fine pointer that supports the blur', scss: 'a { @include fine-pointer { @include supports-backdrop-blur { color: red; } } }', expected: '@media (pointer: fine) { @supports (backdrop-filter: blur(1px)) { a { color: red; } } }' },
+  ])('compiles $case', ({ scss, expected }) => {
+    expect(withSb(scss)).toBe(expected);
   });
 
   it('writes a bare pointer query, the transparency query and the backdrop-filter test only in the two partials', () => {

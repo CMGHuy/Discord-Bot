@@ -251,6 +251,17 @@ half-written work.
   plainly when a test cannot run here (e.g. the test database is down and the
   tests skip) rather than counting it as passing. The partner should never
   have to ask "add unit tests for it".
+- **Obsolete tests and unused features are cleaned up in the same work.**
+  When a change makes a test obsolete (behaviour removed or replaced, a
+  duplicate, a test of a deleted symbol) or leaves a feature unused (dead
+  code, a retired endpoint, flag or screen), handle its tests right then:
+  delete a test that no longer protects anything, rewrite one whose intent
+  still holds, and remove the dead code together with its tests. Never leave a
+  test skipped, xfailed, commented out or asserting stale behaviour to get
+  green. Before deleting, confirm the lines it covered are gone or covered
+  elsewhere (the v268 coverage gate does this for bulk consolidation), and
+  name each removed test in the plan's results (commits are one-line).
+  The partner should never have to ask "remove the old tests".
 - **Prove correctness, then move on.** Run the touched tests, confirm green,
   commit. Timings on this machine swing 2-4x with external load, so do not
   re-measure to justify a change; record an unverifiable timing claim as

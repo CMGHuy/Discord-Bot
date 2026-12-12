@@ -50,12 +50,16 @@ describe('sidebar state', () => {
   const railed = (width: number, userCollapsed: boolean | null) =>
     ['xs', 'sm'].includes(viewportFor(width)) || (userCollapsed ?? false);
 
-  it('is expanded by default on a wide screen', () => {
-    expect(railed(1440, null)).toBe(false);
-  });
-
-  it('honours an explicit collapse on a wide screen', () => {
-    expect(railed(1440, true)).toBe(true);
+  // Merged (v268) from "is expanded by default on a wide screen", "honours an explicit
+  // collapse on a wide screen", "restores the user choice when the window widens again"
+  // and "treats the phone range as narrow too".
+  it.each([
+    { case: 'is expanded by default on a wide screen', width: 1440, userCollapsed: null, expected: false },
+    { case: 'honours an explicit collapse on a wide screen', width: 1440, userCollapsed: true, expected: true },
+    { case: 'restores the user choice when the window widens again', width: 1024, userCollapsed: false, expected: false },
+    { case: 'treats the phone range as narrow too', width: 500, userCollapsed: false, expected: true },
+  ])('railed: $case', ({ width, userCollapsed, expected }) => {
+    expect(railed(width, userCollapsed)).toBe(expected);
   });
 
   it('forces the rail below md whatever the user chose', () => {
@@ -64,14 +68,6 @@ describe('sidebar state', () => {
     // the workspace off the screen.
     expect(railed(1023, false)).toBe(true);
     expect(railed(900, false)).toBe(true);
-  });
-
-  it('restores the user choice when the window widens again', () => {
-    expect(railed(1024, false)).toBe(false);
-  });
-
-  it('treats the phone range as narrow too', () => {
-    expect(railed(500, false)).toBe(true);
   });
 });
 
@@ -109,14 +105,14 @@ describe('ViewportService.finePointer (v254 §1.2, §3)', () => {
     expect(service().finePointer()).toBe(false);
   });
 
-  it('reads the query at start: true on a mouse', () => {
-    fakeMatchMedia(true);
-    expect(service().finePointer()).toBe(true);
-  });
-
-  it('reads the query at start: false on touch', () => {
-    fakeMatchMedia(false);
-    expect(service().finePointer()).toBe(false);
+  // Merged (v268) from "reads the query at start: true on a mouse" and "reads the query at
+  // start: false on touch".
+  it.each([
+    { case: 'true on a mouse', fine: true },
+    { case: 'false on touch', fine: false },
+  ])('reads the query at start: $case', ({ fine }) => {
+    fakeMatchMedia(fine);
+    expect(service().finePointer()).toBe(fine);
   });
 
   it('follows the query when the pointer changes (a tablet docks a mouse, then undocks)', () => {

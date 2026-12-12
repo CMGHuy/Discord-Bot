@@ -120,20 +120,15 @@ describe('Histogram', () => {
     expect(widths(render([{ label: 'a', count: 0 }]))).toEqual(['0%']);
   });
 
-  it('marks a negative bin by its label sign, by default', () => {
+  // Merged (v268) from "marks a negative bin by its label sign, by default" and "marks a bin
+  // led by the true minus sign (U+2212) as negative too".
+  it.each([
+    { case: 'a negative bin by its label sign, by default', negative: '-1.0R', positive: '+1.0R' },
+    { case: 'a bin led by the true minus sign (U+2212) as negative too', negative: '−1.0R', positive: '1.0R' },
+  ])('marks $case', ({ negative, positive }) => {
     const element = render([
-      { label: '-1.0R', count: 4 },
-      { label: '+1.0R', count: 4 },
-    ]);
-    const fills = element.querySelectorAll('.fill');
-    expect(fills[0].classList.contains('negative')).toBe(true);
-    expect(fills[1].classList.contains('negative')).toBe(false);
-  });
-
-  it('marks a bin led by the true minus sign (U+2212) as negative too', () => {
-    const element = render([
-      { label: '−1.0R', count: 4 },
-      { label: '1.0R', count: 4 },
+      { label: negative, count: 4 },
+      { label: positive, count: 4 },
     ]);
     const fills = element.querySelectorAll('.fill');
     expect(fills[0].classList.contains('negative')).toBe(true);

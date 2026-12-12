@@ -98,18 +98,19 @@ describe('RRuler', () => {
     [...render(null, { ...LEVELS, target1, target2 }).querySelectorAll<HTMLElement>('.label')]
       .map((l) => Math.round(parseFloat(l.style.left) * 100) / 100);
 
-  // An end label is anchored inwards, so its neighbour needs 13.5%, not 9%.
-  it('keeps the wider gap before the 100% label, without dragging 0R towards the start', () => {
-    expect(labelLeftsFor(113.6, 114)).toEqual([0, 22.22, 86.5, 100]);
+  // Merged (v268) from "keeps the wider gap before the 100% label, without dragging 0R towards
+  // the start" and "keeps both gaps when the labels are shifted back from the far end". An end
+  // label is anchored inwards, so its neighbour needs 13.5%, not 9%.
+  it.each([
+    { case: 'the wider gap before the 100% label, without dragging 0R towards the start', first: 113.6, second: 114, expected: [0, 22.22, 86.5, 100] },
+    { case: 'both gaps when the labels are shifted back from the far end', first: 100.4, second: 100.8, expected: [0, 77.5, 86.5, 100] },
+  ])('keeps $case', ({ first, second, expected }) => {
+    expect(labelLeftsFor(first, second)).toEqual(expected);
   });
 
   it('keeps the wider gap after the 0% label and 9% between two centred labels', () => {
     expect(labelLeftsFor(140, null)).toEqual([0, 13.5, 100]);
     expect(labelLeftsFor(100.8, 140)).toEqual([0, 13.5, 22.5, 100]);
-  });
-
-  it('keeps both gaps when the labels are shifted back from the far end', () => {
-    expect(labelLeftsFor(100.4, 100.8)).toEqual([0, 77.5, 86.5, 100]);
   });
 
   it('renders nothing without geometry', () => {

@@ -202,21 +202,14 @@ describe('ChartStore', () => {
     expect(store.isEmpty()).toBe(true);
   });
 
-  it('refetches on a trades event', () => {
+  // Merged (v268) from "refetches on a trades event" and "refetches on a scan event". A
+  // completed scan is when the cache behind this endpoint has new bars. A plain ticker chart
+  // has no trade events to ride on, so without the scan row the watchlist's chart would
+  // never refresh at all.
+  it.each(['trades', 'scan'] as const)('refetches on a %s event', (event) => {
     load().flush(RESPONSE);
 
-    events.raise('trades');
-    tick();
-    backend.expectOne((req) => req.url === '/api/v1/market/chart/AAPL').flush(RESPONSE);
-  });
-
-  it('refetches on a scan event', () => {
-    // A completed scan is when the cache behind this endpoint has new bars.
-    // A plain ticker chart has no trade events to ride on, so without this
-    // the watchlist's chart would never refresh at all.
-    load().flush(RESPONSE);
-
-    events.raise('scan');
+    events.raise(event);
     tick();
     backend.expectOne((req) => req.url === '/api/v1/market/chart/AAPL').flush(RESPONSE);
   });

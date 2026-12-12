@@ -56,5 +56,5 @@ def test_append_adds_one_field_and_never_raises(monkeypatch):
 
 def test_both_regular_alert_builders_call_it():
     call = "lane_overlap.append_overlap_field(embed, result.ticker)"
-    assert call in inspect.getsource(scan_run._sync_run_scan)
+    assert call in inspect.getsource(scan_run._build_alert)
     assert call in inspect.getsource(short_run._alert_for)

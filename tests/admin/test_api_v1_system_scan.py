@@ -156,15 +156,6 @@ def test_an_excessive_line_count_is_clamped_not_rejected(logged_in, log_files):
     assert logged_in.get("/api/v1/system/logs?lines=999999").get_json()["lines"] == 5000
 
 
-def test_raw_logs_stay_text_plain(logged_in, log_files):
-    """Spec v11. The SPA streams this into a <pre>; JSON would mean escaping
-    every line to un-escape it on arrival."""
-    log_files["bot"].write_text("raw line\n", encoding="utf-8")
-    r = logged_in.get("/api/v1/system/logs/raw")
-    assert r.mimetype == "text/plain"
-    assert r.get_data(as_text=True) == "raw line\n"
-
-
 def test_delete_clears_the_log(logged_in, log_files):
     log_files["bot"].write_text("noise\n", encoding="utf-8")
     body = logged_in.delete("/api/v1/system/logs").get_json()

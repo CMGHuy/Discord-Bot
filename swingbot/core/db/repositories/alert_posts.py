@@ -40,6 +40,15 @@ class AlertPostsRepository(Repository):
         with self._tx(conn) as connection:
             return connection.execute(statement).first() is not None
 
+    def posted_for_plan(self, ticker: str, plan_id: str, *, conn=None) -> bool:
+        """Any 'posted' row for this plan, whatever its age (v263 outbox re-claim)."""
+        c = self.table.c
+        statement = sa.select(c.id).where(
+            c.outcome == "posted", c.ticker == ticker, c.doc["plan_id"].astext == plan_id,
+        ).limit(1)
+        with self._tx(conn) as connection:
+            return connection.execute(statement).first() is not None
+
     def count_since(self, outcome: str, since: dt.datetime, *, conn=None) -> int:
         c = self.table.c
         return self.count(conn=conn, where=sa.and_(c.outcome == outcome, c.at >= since))

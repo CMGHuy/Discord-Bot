@@ -38,6 +38,7 @@ import { fxMissingText } from '../analytics/scope-bar';
 import { ROW_COUNT_NOTE, EXPORT_HINT, Trades, TRADES_CONTROLS } from './trades';
 import { Role } from '../../api/models';
 import { SessionStore } from '../../stores/session.store';
+import { describeRowMotionContract } from '../../../testing/row-motion.contract';
 
 let role: Role = 'admin';
 /** V253-15: the seen-store. null = a first run (the default, so older tests see their first answer seeded, no cues). */
@@ -396,14 +397,15 @@ describe('Trades — the count footer', () => {
     expect(el.querySelector('.bar .range')!.textContent).toContain('1–12 of 142');
   });
 
-  it('distinguishes a filter that matched nothing from an empty log', () => {
-    const el = render({ total: 0, page: 1, perPage: 12, activeFilterCount: 2 }).nativeElement as HTMLElement;
-    expect(el.querySelector('p.count')!.textContent).toContain('No trades match');
-  });
-
-  it('says the log is empty when nothing is filtered and there is nothing', () => {
-    const el = render({ total: 0, page: 1, perPage: 12, activeFilterCount: 0 }).nativeElement as HTMLElement;
-    expect(el.querySelector('p.count')!.textContent).toContain('No trades yet');
+  // Merged (v268) from "distinguishes a filter that matched nothing from an empty
+  // log" and "says the log is empty when nothing is filtered and there is nothing".
+  it.each([
+    { case: 'a filter that matched nothing', activeFilterCount: 2, text: 'No trades match' },
+    { case: 'an empty log: nothing is filtered and there is nothing', activeFilterCount: 0,
+      text: 'No trades yet' },
+  ])('says so for $case', ({ activeFilterCount, text }) => {
+    const el = render({ total: 0, page: 1, perPage: 12, activeFilterCount }).nativeElement as HTMLElement;
+    expect(el.querySelector('p.count')!.textContent).toContain(text);
   });
 });
 
@@ -846,12 +848,13 @@ describe('Trades — leg rows (v194 B3)', () => {
 });
 
 describe('numText', () => {
-  it('is the short id alone for a single-leg trade', () => {
-    expect(numText(row({ id: 'abcdefghij', leg_total: 1 }))).toBe('efghij');
-  });
-
-  it('keeps a short id whole', () => {
-    expect(numText(row({ id: 't1', leg_total: 1 }))).toBe('t1');
+  // Merged (v268) from "is the short id alone for a single-leg trade" and "keeps
+  // a short id whole".
+  it.each([
+    { case: 'is the short id alone for a single-leg trade', id: 'abcdefghij', expected: 'efghij' },
+    { case: 'keeps a short id whole', id: 't1', expected: 't1' },
+  ])('numText $case', ({ id, expected }) => {
+    expect(numText(row({ id, leg_total: 1 }))).toBe(expected);
   });
 });
 
@@ -1209,14 +1212,9 @@ describe('Trades attention cues (V253-15)', () => {
 });
 
 /* Spec v256 §1 "List insert" / "List remove": a live table opts in. */
-describe('Trades row motion (v256 §1)', () => {
-  it('opts its table into row motion', () => {
-    const src = readFileSync(join(process.cwd(), 'src/app/workspaces/trades/trades.ts'), 'utf8');
-    const tables = src.match(/<sb-data-table\b[\s\S]*?\/>/g) ?? [];
-    expect(tables).toHaveLength(1);
-    expect(tables[0]).toContain('[rowMotion]="true"');
-  });
-});
+describeRowMotionContract('Trades', () => ({
+  source: readFileSync(join(process.cwd(), 'src/app/workspaces/trades/trades.ts'), 'utf8'),
+}));
 
 describe('Trades — the close window of a day link (v257)', () => {
   const from = '2026-11-20T00:00:00+00:00';

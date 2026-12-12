@@ -119,20 +119,14 @@ describe('PhoneTabBar (v195 Phase 3, v240 §6)', () => {
     }
   });
 
-  it('lights More on Risk, which the bar no longer holds', async () => {
-    const { el } = await mount('/risk');
-    expect(current(el)).toEqual([]);
-    expect(el.querySelector('button.tab.more')!.classList).toContain('active');
-  });
-
-  it('lights More on a System section', async () => {
-    const { el } = await mount('/system/versions');
-    expect(current(el)).toEqual([]);
-    expect(el.querySelector('button.tab.more')!.classList).toContain('active');
-  });
-
-  it('lights More for a page the bar does not hold', async () => {
-    const { el } = await mount('/insights/analytics');
+  // Merged (v268) from "lights More on Risk, which the bar no longer holds",
+  // "lights More on a System section" and "lights More for a page the bar does not hold".
+  it.each([
+    { case: 'on Risk, which the bar no longer holds', url: '/risk' },
+    { case: 'on a System section', url: '/system/versions' },
+    { case: 'for a page the bar does not hold', url: '/insights/analytics' },
+  ])('lights More $case', async ({ url }) => {
+    const { el } = await mount(url);
     expect(current(el)).toEqual([]);
     expect(el.querySelector('button.tab.more')!.classList).toContain('active');
   });

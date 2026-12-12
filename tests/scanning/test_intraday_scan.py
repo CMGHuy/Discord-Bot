@@ -412,15 +412,15 @@ def test_record_verdict_writes_the_row_the_verdict_earned(default_holds, verdict
     assert default_holds.rows == ([] if row is None else [_row(*row)])
 
 
-def test_record_verdict_without_a_context_does_nothing(monkeypatch):
+@pytest.mark.parametrize(("bars", "stage", "reason"), [
+    pytest.param(HOLD_DOWN, "intraday_trend", ig.REASON_DOWN, id="without_a_context_does_nothing"),
+    pytest.param(WOULD_DOWN, "trade_decision", "existing_trade", id="under_off_writes_no_trade_decision_row"),
+])
+def test_record_verdict_without_a_context_writes_nothing(monkeypatch, bars, stage, reason):
+    """Merged (v268) from test_record_verdict_without_a_context_does_nothing and
+    test_record_verdict_under_off_writes_no_trade_decision_row."""
     monkeypatch.setattr(isc, "intraday_holds_repo", Boom)
-    verdict = qualify.Rejected(_item(HOLD_DOWN), "intraday_trend", ig.REASON_DOWN)
-    assert isc.record_verdict(verdict, None, sector_of={}) is False
-
-
-def test_record_verdict_under_off_writes_no_trade_decision_row(monkeypatch):
-    monkeypatch.setattr(isc, "intraday_holds_repo", Boom)
-    verdict = qualify.Rejected(_item(WOULD_DOWN), "trade_decision", "existing_trade")
+    verdict = qualify.Rejected(_item(bars), stage, reason)
     assert isc.record_verdict(verdict, None, sector_of={}) is False
 
 

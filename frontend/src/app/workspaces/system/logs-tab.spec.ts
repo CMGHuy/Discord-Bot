@@ -16,6 +16,7 @@ import { Logs } from '../../api/models';
 import { SystemStore } from '../../stores/system.store';
 import { LOG_CONTROLS, LogsTab } from './logs-tab';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
+import { describeFirstLoadStatesContract } from '../../../testing/first-load-states.contract';
 
 function payload(overrides: Partial<Logs> = {}): Logs {
   return { source: 'bot', lines: 500, path: 'logs/bot.log', content: '', ...overrides };
@@ -51,28 +52,20 @@ function seed(): { fixture: ComponentFixture<LogsTab>; backend: HttpTestingContr
   return { fixture, backend };
 }
 
+describeFirstLoadStatesContract('LogsTab', () => {
+  const { fixture, backend } = seed();
+  return {
+    fixture,
+    failFirstLoad: async () => {
+      backend
+        .expectOne((r) => r.url === '/api/v1/system/logs')
+        .flush({ error: { code: 'unavailable', message: 'nope' } }, { status: 503, statusText: 'x' });
+      await fixture.whenStable();
+    },
+  };
+});
+
 describe('LogsTab states', () => {
-  it('shows a skeleton while loading, before the first response', () => {
-    const { fixture } = seed();
-    fixture.detectChanges();
-
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.skeleton')).toBeTruthy();
-  });
-
-  it('shows the error state on a first-load failure', async () => {
-    const { fixture, backend } = seed();
-    fixture.detectChanges();
-    backend
-      .expectOne((r) => r.url === '/api/v1/system/logs')
-      .flush({ error: { code: 'unavailable', message: 'nope' } }, { status: 503, statusText: 'x' });
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.failed')).toBeTruthy();
-  });
-
   it('shows the empty state, not a spinner, for an empty log file', async () => {
     const { fixture, backend } = seed();
     fixture.detectChanges();

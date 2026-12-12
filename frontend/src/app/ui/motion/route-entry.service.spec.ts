@@ -49,10 +49,14 @@ describe('RouteEntryService (spec v168 §3)', () => {
     expect(entry.activation()).toBe(1);
   });
 
-  it('moves on a path change', async () => {
-    await router.navigateByUrl('/a');
-    await router.navigateByUrl('/b');
-    expect(entry.activation()).toBe(2);
+  // Merged (v268) from "moves on a path change" and "compares the path after redirects".
+  it.each([
+    { case: 'moves on a path change', first: '/a', second: '/b', expected: 2 },
+    { case: 'compares the path after redirects', first: '/b', second: '/old', expected: 1 },
+  ])('$case', async ({ first, second, expected }) => {
+    await router.navigateByUrl(first);
+    await router.navigateByUrl(second);
+    expect(entry.activation()).toBe(expected);
   });
 
   it('does not move on a same-URL reload', async () => {
@@ -75,12 +79,6 @@ describe('RouteEntryService (spec v168 §3)', () => {
       replaceUrl: true,
       info: BACKGROUND_REFRESH_INFO,
     });
-    expect(entry.activation()).toBe(1);
-  });
-
-  it('compares the path after redirects', async () => {
-    await router.navigateByUrl('/b');
-    await router.navigateByUrl('/old');
     expect(entry.activation()).toBe(1);
   });
 

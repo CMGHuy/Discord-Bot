@@ -122,7 +122,7 @@ def test_the_scan_loop_passes_the_points_to_log_trade():
     """_sync_run_scan is the main confluence caller; its log_trade call is
     pinned by source because driving the whole scan to a logged trade is a
     slow-tier fixture (tests/scanning/test_engine_v2_plans.py)."""
-    source = inspect.getsource(scan_run._sync_run_scan)
+    source = inspect.getsource(scan_run._log_paper_trade)
     assert "**_confidence_point_kwargs(conf)" in source
 
 

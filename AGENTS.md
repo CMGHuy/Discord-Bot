@@ -195,7 +195,9 @@ Read the `docs/claude/` file:
 - `architecture.md`: changing `swingbot/core`, plan engine, scan pipeline or the bear-regime shadow (v239, `BEAR_REGIME_MODE`; never a gate).
 - `known-traps.md`: data caching (every provider call goes through `core/marketdata/shared/`), the v262 async
   market-data path (`md_loop` is never the Discord loop, `MARKETDATA_ASYNC`, quote age is print time), scan output,
-  embeds, the 2% stop cap/clamp, the liquidity floor, production `.env` (never `sed -i`), the v245 analysis prefix cache (`ANALYSIS_CACHE`), the v271 stale daily frame guard (one rule in `freshness_dates`, live lane only, tests pin `STALE_FRAME_GUARD`/`FRESHNESS_BY_DATE` off).
+  embeds, the 2% stop cap/clamp, the liquidity floor, production `.env` (never `sed -i`), the v245 analysis prefix cache (`ANALYSIS_CACHE`), the v263 early alert path and stream monitor
+  (`ALERT_EARLY_POST`, `STREAM_MONITOR`; a posted alert is never withdrawn, `off` is
+  byte-identical, a stream touch is a wake-up, never a fill), the v271 stale daily frame guard (one rule in `freshness_dates`, live lane only, tests pin `STALE_FRAME_GUARD`/`FRESHNESS_BY_DATE` off).
 - `backtest-methodology.md`: running or interpreting a backtest, grid or
   validation. `edge-priorities.md`: choosing strategy work.
 - `document-conventions.md`: authoring a spec or plan.
@@ -365,13 +367,18 @@ feature, never the limit raised. CI builds one job per suite from that file;
 never hand-list one in `deploy.yml` (`tests/dev/test_suites.py` enforces).
 Detail: `docs/claude/testing-cost.md` § Test suites.
 
+**Write tests that don't duplicate** (v268): parametrize first; a behaviour
+shared by several implementations goes in a contract helper
+(`tests/_contracts/`, `frontend/src/testing/`); never merge `invariant` or
+`[protected]` tests. Detail: `testing-cost.md` § Writing tests that don't duplicate.
+
 **A failed test is fixed and re-run alone** (`testrun.py file ...` or
 `pytest path::test`), never by re-running the whole suite; a fix touching other
 files widens to `testrun.py changed`. **No full suite before or after merging
 to `main`**: CI runs it.
 Every feature, fix or change updates the unit tests it affects and adds new ones
 for what is new, in the same work (backend and frontend, edge and empty cases),
-run green before you call it done; the partner never has to ask.
+run green before you call it done. A test made obsolete, or a feature no longer used, is handled in the same work: delete or rewrite its tests, never leave them skipped, xfailed or silently dead. The partner never has to ask.
 
 **Green means `0 failed` and `0 xfailed`.** A changed pass count is not itself a
 failure. Timings swing 2-4x with machine load; do not re-measure to justify

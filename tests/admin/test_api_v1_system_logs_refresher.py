@@ -25,11 +25,21 @@ def test_refresher_source_reads_the_refresher_log(logged_in, log_files):
     assert "REFRESHER LINE" in body["content"] and "BOT LINE" not in body["content"]
 
 
-def test_refresher_raw_stays_text_plain(logged_in, log_files):
-    log_files["refresher"].write_text("raw refresher\n", encoding="utf-8")
-    r = logged_in.get("/api/v1/system/logs/raw?source=refresher")
+@pytest.mark.parametrize(("query", "source"), [
+    pytest.param("", "bot", id="raw_logs_stay_text_plain"),
+    pytest.param("?source=refresher", "refresher", id="refresher_raw_stays_text_plain"),
+])
+def test_raw_stays_text_plain(logged_in, log_files, query, source):
+    """Spec v11. The SPA streams this into a <pre>; JSON would mean escaping every line
+    to un-escape it on arrival.
+
+    Merged (v268) from test_system_scan::test_raw_logs_stay_text_plain (the bot log, the
+    default source) and test_refresher_raw_stays_text_plain.
+    """
+    log_files[source].write_text(f"raw {source}\n", encoding="utf-8")
+    r = logged_in.get(f"/api/v1/system/logs/raw{query}")
     assert r.mimetype == "text/plain"
-    assert r.get_data(as_text=True) == "raw refresher\n"
+    assert r.get_data(as_text=True) == f"raw {source}\n"
 
 
 def test_delete_clears_only_the_refresher_log(logged_in, log_files):

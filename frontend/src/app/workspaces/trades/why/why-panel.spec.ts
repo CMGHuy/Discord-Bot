@@ -28,16 +28,20 @@ describe('marginTone', () => {
   it.each(['CLOSED', 'CANCELLED', 'EXPIRED', null])('neutralizes terminal or absent status %s', (status) => {
     expect(marginTone(status, 3, 1)).toBe('neutral');
   });
-  it('neutralizes pending expiry before checking age', () => {
-    expect(marginTone('PENDING', 0, null)).toBe('neutral');
-  });
   it.each(['PENDING', 'ACTIVE', 'PARTIAL'])('signs recent %s and marks missing or old age indicative', (status) => {
     expect(marginTone(status, 2, 5)).toBe('signed');
     expect(marginTone(status, 2, 6)).toBe('indicative');
     expect(marginTone(status, 2, null)).toBe('indicative');
   });
-  it('keeps active margins signed even at zero pending expiry bars', () => {
-    expect(marginTone('ACTIVE', 0, 0)).toBe('signed');
+  // Merged (v268) from "neutralizes pending expiry before checking age" and
+  // "keeps active margins signed even at zero pending expiry bars".
+  it.each([
+    { case: 'neutralizes pending expiry before checking age', status: 'PENDING', bars: 0, age: null,
+      expected: 'neutral' },
+    { case: 'keeps active margins signed even at zero pending expiry bars', status: 'ACTIVE', bars: 0,
+      age: 0, expected: 'signed' },
+  ])('marginTone $case', ({ status, bars, age, expected }) => {
+    expect(marginTone(status, bars, age)).toBe(expected);
   });
 });
 

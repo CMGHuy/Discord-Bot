@@ -108,5 +108,5 @@ def test_the_result_is_logged(monkeypatch, calls, caplog):
 def test_the_loop_starts_with_the_bot_before_the_tape_feed():
     loops = loops_mod._always_on_loops()
     assert loops_mod.override_verdict_check in loops
-    assert loops[-1] is loops_mod.tape_feed                      # main's tests pin the tape feed last
+    assert loops[-2] is loops_mod.tape_feed                      # v263: stream_wake is last, the tape feed just before it
     assert loops_mod.gate_counterfactual_resolve in loops          # nothing else dropped

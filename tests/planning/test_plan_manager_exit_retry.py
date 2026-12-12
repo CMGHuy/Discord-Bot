@@ -249,9 +249,10 @@ def test_a_failing_send_warns_and_keeps_posting(monkeypatch, caplog):
 
 
 def test_trade_monitor_posts_the_drained_failures_after_the_manager_tick():
-    # trade_monitor's body lives in _monitor_tick (v184); the manager tick
-    # runs through _run_plan_manager_tick.
-    source = inspect.getsource(loops_mod._monitor_tick)
-    tick = source.index("await _run_plan_manager_tick()")
-    post = source.index("await _post_exit_failures(plan_manager.drain_exit_failures())")
-    assert tick < post
+    # trade_monitor's body lives in _monitor_tick (v184); v263 moved the posting
+    # into _publish_monitor_results, which the woken stream pass shares.
+    tick_src = inspect.getsource(loops_mod._monitor_tick)
+    assert tick_src.index("await _run_plan_manager_tick()") < tick_src.index(
+        "await _publish_monitor_results(")
+    publish_src = inspect.getsource(loops_mod._publish_monitor_results)
+    assert "await _post_exit_failures(plan_manager.drain_exit_failures())" in publish_src

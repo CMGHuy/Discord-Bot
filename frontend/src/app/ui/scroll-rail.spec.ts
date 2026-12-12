@@ -25,34 +25,33 @@ describe('edgeFades (v179 §3.3)', () => {
     expect(edgeFades(rail(300, 300))).toEqual({ start: false, end: false });
   });
 
-  it('fades only the far edge at the start of an overflowing rail', () => {
-    expect(edgeFades(rail(600, 300, 0))).toEqual({ start: false, end: true });
-  });
-
-  it('fades both edges part-way along', () => {
-    expect(edgeFades(rail(600, 300, 150))).toEqual({ start: true, end: true });
-  });
-
-  it('fades only the near edge once scrolled to the end', () => {
-    expect(edgeFades(rail(600, 300, 300))).toEqual({ start: true, end: false });
-  });
-
-  it('ignores a sub-pixel overflow (rounding, not hidden content)', () => {
-    expect(edgeFades(rail(301, 300, 0))).toEqual({ start: false, end: false });
+  // Merged (v268) from "fades only the far edge at the start of an overflowing rail", "fades
+  // both edges part-way along", "fades only the near edge once scrolled to the end" and
+  // "ignores a sub-pixel overflow (rounding, not hidden content)".
+  it.each([
+    { case: 'only the far edge at the start of an overflowing rail', scrollWidth: 600, clientWidth: 300, scrollLeft: 0, expected: { start: false, end: true } },
+    { case: 'both edges part-way along', scrollWidth: 600, clientWidth: 300, scrollLeft: 150, expected: { start: true, end: true } },
+    { case: 'only the near edge once scrolled to the end', scrollWidth: 600, clientWidth: 300, scrollLeft: 300, expected: { start: true, end: false } },
+    { case: 'nothing for a sub-pixel overflow (rounding, not hidden content)', scrollWidth: 301, clientWidth: 300, scrollLeft: 0, expected: { start: false, end: false } },
+  ])('fades $case', ({ scrollWidth, clientWidth, scrollLeft, expected }) => {
+    expect(edgeFades(rail(scrollWidth, clientWidth, scrollLeft))).toEqual(expected);
   });
 });
 
 describe('revealActive (v179 §6b.5)', () => {
-  it('moves only far enough to reveal an item past the right edge', () => {
-    const container = rail(900, 390);
-    revealActive(container, item(550, 630).el);
-    expect(container.scrollLeft).toBe(240);
-  });
-
-  it('moves only far enough to reveal an item past the left edge', () => {
-    const container = rail(900, 390, 300);
-    revealActive(container, item(-70, 10).el);
-    expect(container.scrollLeft).toBe(230);
+  // Merged (v268) from "moves only far enough to reveal an item past the right edge", "moves
+  // only far enough to reveal an item past the left edge", "leaves a fully visible active item
+  // in place" and "does nothing when the rail does not overflow" (the desktop settings rail is a
+  // vertical list: scrolling it "into view" could only move the page).
+  it.each([
+    { case: 'moves only far enough to reveal an item past the right edge', scrollWidth: 900, clientWidth: 390, scrollLeft: 0, left: 550, right: 630, expected: 240 },
+    { case: 'moves only far enough to reveal an item past the left edge', scrollWidth: 900, clientWidth: 390, scrollLeft: 300, left: -70, right: 10, expected: 230 },
+    { case: 'leaves a fully visible active item in place', scrollWidth: 900, clientWidth: 390, scrollLeft: 150, left: 100, right: 200, expected: 150 },
+    { case: 'does nothing when the rail does not overflow', scrollWidth: 300, clientWidth: 300, scrollLeft: 0, left: 400, right: 480, expected: 0 },
+  ])('reveals the active item: $case', ({ scrollWidth, clientWidth, scrollLeft, left, right, expected }) => {
+    const container = rail(scrollWidth, clientWidth, scrollLeft);
+    revealActive(container, item(left, right).el);
+    expect(container.scrollLeft).toBe(expected);
   });
 
   it('preserves ancestor scroll positions when an embedded rail is below the viewport', () => {
@@ -66,20 +65,6 @@ describe('revealActive (v179 §6b.5)', () => {
     spy.mockImplementation(() => { ancestor.scrollTop = 900; });
     revealActive(container, el);
     expect(ancestor.scrollTop).toBe(120);
-    expect(container.scrollLeft).toBe(0);
-  });
-
-  it('leaves a fully visible active item in place', () => {
-    const container = rail(900, 390, 150);
-    revealActive(container, item(100, 200).el);
-    expect(container.scrollLeft).toBe(150);
-  });
-
-  it('does nothing when the rail does not overflow', () => {
-    // The desktop settings rail is a vertical list: scrolling it "into view"
-    // could only move the page.
-    const container = rail(300, 300);
-    revealActive(container, item(400, 480).el);
     expect(container.scrollLeft).toBe(0);
   });
 

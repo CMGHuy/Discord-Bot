@@ -26,18 +26,15 @@ describe('ConfidenceCell', () => {
     TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
   });
 
-  it('reads level and score together', () => {
-    expect(text(render(4, 78))).toBe('Lv4 · 78');
-  });
-
-  it('drops the separator entirely when there is no score', () => {
-    // Not 'Lv4 · —': a dangling separator reads as a rendering fault rather
-    // than as an absent value.
-    expect(text(render(4, null))).toBe('Lv4');
-  });
-
-  it('is an em dash when there is no level', () => {
-    expect(text(render(null, 78))).toBe('—');
+  // Merged (v268) from "reads level and score together", "drops the separator entirely when
+  // there is no score" and "is an em dash when there is no level". Not 'Lv4 · —' without a
+  // score: a dangling separator reads as a rendering fault rather than as an absent value.
+  it.each([
+    { case: 'level and score together', level: 4, score: 78, expected: 'Lv4 · 78' },
+    { case: 'the level alone, dropping the separator entirely, when there is no score', level: 4, score: null, expected: 'Lv4' },
+    { case: 'an em dash when there is no level', level: null, score: 78, expected: '—' },
+  ])('reads $case', ({ level, score, expected }) => {
+    expect(text(render(level, score))).toBe(expected);
   });
 
   it('bands the badge by level', () => {
@@ -83,21 +80,26 @@ describe('ConfidenceCell', () => {
     expect(text(el)).toBe('—');
   });
 
-  it('bands level 4 on the monotonic ramp, not on info blue', () => {
+  // Merged (v268) from "bands level 4 on the monotonic ramp, not on info blue" and "keeps info
+  // off the quality ramp (v195: violet, not blue)".
+  it.each([
+    { case: 'bands level 4 on the monotonic ramp, not on info blue', token: '--quality-4', expected: '#9acd32' },
+    { case: 'keeps info off the quality ramp (v195: violet, not blue)', token: '--info', expected: '#c193ed' },
+  ])('colour tokens: $case', ({ token, expected }) => {
     const root = getComputedStyle(document.documentElement);
-    expect(root.getPropertyValue('--quality-4').trim().toLowerCase()).toBe('#9acd32');
-  });
-
-  it('keeps info off the quality ramp (v195: violet, not blue)', () => {
-    const root = getComputedStyle(document.documentElement);
-    expect(root.getPropertyValue('--info').trim().toLowerCase()).toBe('#c193ed');
+    expect(root.getPropertyValue(token).trim().toLowerCase()).toBe(expected);
   });
 });
 
 describe('ConfidenceCell cell contract (v80 D4)', () => {
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
   it('is text, never a meter', () => { const el = render(4, 78); expect(el.querySelector('meter, progress, .bar, .meter')).toBeNull(); expect(text(el)).toBe('Lv4 · 78'); });
-  it('sets the level in a self-hosted mono weight', () => expect(ruleBody(SOURCE_CSS, '.badge')).toBe('font-weight: 500;'));
+  // Merged (v268) from "sets the level in a self-hosted mono weight" and "is its own
+  // inline-flex box, so it is as tall as its text and sits on the baseline of the cells beside
+  // it (v253 audit)".
+  it.each([
+    { case: 'sets the level in a self-hosted mono weight', selector: '.badge', expected: 'font-weight: 500;' },
+    { case: 'is its own inline-flex box, so it is as tall as its text and sits on the baseline of the cells beside it (v253 audit)', selector: ':host', expected: 'display: inline-flex;' },
+  ])('cell rule: $case', ({ selector, expected }) => expect(ruleBody(SOURCE_CSS, selector)).toBe(expected));
   it('prints separator and dash in readable grey', () => { expect(`${SOURCE}\n${SOURCE_CSS}`).not.toContain('--text-faint'); expect(ruleBody(SOURCE_CSS, '.score')).toBe('color: var(--text-secondary);'); });
-  it('is its own inline-flex box, so it is as tall as its text and sits on the baseline of the cells beside it (v253 audit)', () => expect(ruleBody(SOURCE_CSS, ':host')).toBe('display: inline-flex;'));
 });

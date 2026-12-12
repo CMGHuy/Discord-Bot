@@ -1,6 +1,7 @@
 """v261: `alert.posted` from the alert delivery path and `exit.detected` from the
-position monitor. Values are interim until spec 4: signal_to_post_s is the time
-since the last scan started, touch_to_detect_s is null.
+position monitor. v263: signal_to_post_s is "frame analysed -> Discord ack"
+(null with no stamp), scan_start_to_post_s the scan-start figure; poll exits
+carry source "poll" and a null touch_to_detect_s.
 
 No pytest-asyncio in this repo -- coroutines are driven with asyncio.run()."""
 import asyncio
@@ -58,17 +59,22 @@ def _post(channel, plan):
 
 
 def test_a_posted_plan_alert_is_one_event_with_the_scan_start_latency(emitted, quiet_post, monkeypatch):
+    """v263: the scan-start figure moved to scan_start_to_post_s; with no analysed stamp
+    signal_to_post_s is null, never the scan-start value."""
     monkeypatch.setattr(scan_events, "seconds_since_scan_start", lambda now=None: 42.5)
+    monkeypatch.setattr(scan_events, "analysed_at", lambda plan_id: None)
     _post(_Channel(), PLAN)
     assert emitted == [("alert.posted", {"ticker": "AAPL", "horizon": "2w",
-                                         "direction": "bullish", "signal_to_post_s": 42.5})]
+                                         "direction": "bullish", "signal_to_post_s": None,
+                                         "scan_start_to_post_s": 42.5})]
 
 
 def test_before_any_scan_the_latency_is_null_not_zero(emitted, quiet_post, monkeypatch):
     monkeypatch.setattr(scan_events, "_started_at", None)
+    monkeypatch.setattr(scan_events, "analysed_at", lambda plan_id: None)
     _post(_Channel(), PLAN)
     [(_, fields)] = emitted
-    assert fields["signal_to_post_s"] is None
+    assert fields["scan_start_to_post_s"] is None and fields["signal_to_post_s"] is None
 
 
 def test_a_bearish_plan_keeps_its_direction(emitted, quiet_post):
@@ -114,7 +120,8 @@ def closes(monkeypatch):
 
 
 def _exit(ticker, kind):
-    return ("exit.detected", {"ticker": ticker, "kind": kind, "touch_to_detect_s": None})
+    return ("exit.detected", {"ticker": ticker, "kind": kind, "touch_to_detect_s": None,
+                              "source": "poll"})
 
 
 def test_stop_and_target_hits_map_from_the_close_status(run_coro, emitted, closes):
@@ -176,17 +183,17 @@ def test_plan_closes_emit_stop_target_and_time(emitted, plans):
     loops._emit_plan_exits([
         _plan_event("p1", "closed", "loss"),
         _plan_event("p2", "closed", "tp1_runner_trail"),
-        _plan_event("p1", "closed", "win"),
         _plan_event("p2", "closed", "tp1_runner_tp2"),
         _plan_event("p1", "closed", "tp1_runner_progress_stall"),
-    ])
-    assert [f["kind"] for _, f in emitted] == ["stop", "stop", "target", "target", "time"]
-    assert [f["ticker"] for _, f in emitted] == ["AAPL", "NVDA", "AAPL", "NVDA", "AAPL"]
+    ], source="poll")
+    assert [f["kind"] for _, f in emitted] == ["stop", "stop", "target", "time"]
+    assert [f["ticker"] for _, f in emitted] == ["AAPL", "NVDA", "NVDA", "AAPL"]
+    assert {(f["source"], f["touch_to_detect_s"]) for _, f in emitted} == {("poll", None)}
 
 
 def test_plan_non_close_transitions_and_unknown_plans_emit_nothing(emitted, plans):
     loops._emit_plan_exits([_plan_event("p1", "filled"), _plan_event("p1", "tp1_partial"),
-                            _plan_event("gone", "closed", "loss")])
+                            _plan_event("gone", "closed", "loss")], source="poll")
     assert emitted == []
 
 
@@ -196,10 +203,10 @@ def test_plan_exit_emission_never_raises(emitted, monkeypatch):
     def boom(self, plan_id, **kw):
         raise RuntimeError("db gone")
     monkeypatch.setattr(plan_store.PlanStore, "get", boom)
-    loops._emit_plan_exits([_plan_event("p1", "closed", "loss")])
+    loops._emit_plan_exits([_plan_event("p1", "closed", "loss")], source="poll")
     assert emitted == []
 
 
 def test_plan_exit_emission_tolerates_non_event_objects(emitted, plans):
-    loops._emit_plan_exits(["opened", None, _plan_event("p1", "closed", "loss")])
+    loops._emit_plan_exits(["opened", None, _plan_event("p1", "closed", "loss")], source="poll")
     assert [f["kind"] for _, f in emitted] == ["stop"]

@@ -130,4 +130,4 @@ def test_a_failed_short_interest_refresh_is_logged_not_raised(monkeypatch, caplo
 def test_daily_short_interest_refresh_is_always_on_and_tape_feed_stays_last():
     loops = loops_mod._always_on_loops()
     assert loops.index(loops_mod.daily_short_interest_refresh) == loops.index(loops_mod.weekly_earnings_refresh) + 1
-    assert loops[-1] is loops_mod.tape_feed
+    assert loops[-2] is loops_mod.tape_feed                      # v263: stream_wake is last

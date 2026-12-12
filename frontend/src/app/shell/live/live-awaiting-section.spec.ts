@@ -15,8 +15,11 @@ const awaiting = (over: Partial<LiveAwaiting> = {}): LiveAwaiting => ({
 });
 
 describe('expiryDay', () => {
-  it('prints the Berlin calendar day', () => expect(expiryDay('2026-10-30T20:00:00+00:00')).toBe('30 Oct'));
-  it('crosses midnight in Berlin, not in UTC', () => expect(expiryDay('2026-10-30T23:30:00Z')).toBe('31 Oct'));
+  // Merged (v268) from "prints the Berlin calendar day" and "crosses midnight in Berlin, not in UTC".
+  it.each([
+    { case: 'prints the Berlin calendar day', iso: '2026-10-30T20:00:00+00:00', day: '30 Oct' },
+    { case: 'crosses midnight in Berlin, not in UTC', iso: '2026-10-30T23:30:00Z', day: '31 Oct' },
+  ])('puts an expiry on its day: $case', ({ iso, day }) => expect(expiryDay(iso)).toBe(day));
   it.each([[null], [''], ['garbage']])('is null for %s', (iso) => expect(expiryDay(iso)).toBeNull());
 });
 

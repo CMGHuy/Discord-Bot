@@ -60,6 +60,7 @@ import { unprotected } from '@ngrx/signals/testing';
 import { Role } from '../../api/models';
 import { SessionStore } from '../../stores/session.store';
 import { BACKGROUND_REFRESH_INFO } from '../../routing/route-loading.service';
+import { describeFirstLoadStatesContract } from '../../../testing/first-load-states.contract';
 
 let role: Role = 'admin';
 beforeEach(() => { role = 'admin'; });
@@ -197,29 +198,21 @@ describe('Dashboard rowKey', () => {
   });
 });
 
+describeFirstLoadStatesContract('Dashboard', () => {
+  const { fixture, backend } = seed();
+  return {
+    fixture,
+    failFirstLoad: async () => {
+      flushTradeGroups(backend);
+      backend
+        .expectOne('/api/v1/dashboard?mode=today')
+        .flush({ error: { code: 'unavailable', message: 'nope' } }, { status: 503, statusText: 'x' });
+      await fixture.whenStable();
+    },
+  };
+});
+
 describe('Dashboard states', () => {
-  it('shows a skeleton while loading, before the first response', () => {
-    const { fixture } = seed();
-    fixture.detectChanges();
-
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.skeleton')).toBeTruthy();
-  });
-
-  it('shows the error state on a first-load failure', async () => {
-    const { fixture, backend } = seed();
-    fixture.detectChanges();
-    flushTradeGroups(backend);
-    backend
-      .expectOne('/api/v1/dashboard?mode=today')
-      .flush({ error: { code: 'unavailable', message: 'nope' } }, { status: 503, statusText: 'x' });
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.failed')).toBeTruthy();
-  });
-
   it('shows the measured-zero empty state, not a spinner, when open_trades is 0', async () => {
     const { fixture, backend } = seed();
     fixture.detectChanges();

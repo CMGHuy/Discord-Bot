@@ -76,9 +76,14 @@ describe('MotionService.animate (spec v253 §1.1)', () => {
     expect(fake.queries).toEqual([REDUCED_MOTION_QUERY]);
   });
 
-  it("'live' stops when the OS asks for reduced motion", () => {
-    installFakeMedia(true);
-    expect(service(provideMotion('live')).animate()).toBe(false);
+  // Merged (v268) from "'live' stops when the OS asks for reduced motion" and "animates when
+  // the browser has no matchMedia at all".
+  it.each([
+    { case: "'live' stops when the OS asks for reduced motion", reduced: true, expected: false },
+    { case: 'animates when the browser has no matchMedia at all', reduced: null, expected: true },
+  ])('$case', ({ reduced, expected }) => {
+    installFakeMedia(reduced);
+    expect(service(provideMotion('live')).animate()).toBe(expected);
   });
 
   it('follows a change of the OS setting while running, both ways', () => {
@@ -96,11 +101,6 @@ describe('MotionService.animate (spec v253 §1.1)', () => {
     expect(fake.listeners.size).toBe(1);
     TestBed.resetTestingModule();
     expect(fake.listeners.size).toBe(0);
-  });
-
-  it('animates when the browser has no matchMedia at all', () => {
-    installFakeMedia(null);
-    expect(service(provideMotion('live')).animate()).toBe(true);
   });
 
   it('ignores a non-boolean test default (a stale mode string) and follows the browser', () => {

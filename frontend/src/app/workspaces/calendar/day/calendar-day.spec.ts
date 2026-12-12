@@ -34,6 +34,7 @@ import {
   weekdayName,
 } from './calendar-day';
 import { ONE_DAY_CAVEAT, PAPER_CAPTION, R_TOOLTIP } from './day-copy';
+import { describeRouteCrumbContract } from '../../../../testing/route-crumb.contract';
 
 const DAY_URL = '/api/v1/calendar/pnl/day';
 const MONTH_URL = '/api/v1/calendar/pnl';
@@ -456,14 +457,12 @@ describe('CalendarDayPage on sb-page (v195 Phase 4, §5.2)', () => {
     expect(TestBed.inject(RouteTitleService).detail()).toBe('Wednesday, August 5, 2026');
   });
 
-  it('puts the crumb back after a title update clears it while the page is open', async () => {
-    const fixture = await open('2026-08-05');
-    const titles = TestBed.inject(RouteTitleService);
-    titles.set('Calendar', null, '/somewhere-else');
-    expect(titles.detail()).toBeNull();
-    fixture.detectChanges();
-    expect(titles.detail()).toBe('Wednesday, August 5, 2026');
-  });
+  describeRouteCrumbContract('CalendarDayPage', async () => ({
+    fixture: await open('2026-08-05'),
+    titles: TestBed.inject(RouteTitleService),
+    title: 'Calendar',
+    crumb: 'Wednesday, August 5, 2026',
+  }));
 
   it('steps days from the header, with no scope bar', async () => {
     const root = el(await open('2026-08-05'));
