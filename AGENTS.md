@@ -192,12 +192,13 @@ admin UI.
 
 Read the `docs/claude/` file:
 
-- `architecture.md`: changing `swingbot/core`, plan engine, scan pipeline or the bear-regime shadow (v239, `BEAR_REGIME_MODE`; never a gate).
-- `known-traps.md`: data caching (every provider call goes through `core/marketdata/shared/`), the v262 async
-  market-data path (`md_loop` is never the Discord loop, `MARKETDATA_ASYNC`, quote age is print time), scan output,
-  embeds, the 2% stop cap/clamp, the liquidity floor, production `.env` (never `sed -i`), the v245 analysis prefix cache (`ANALYSIS_CACHE`), the v263 early alert path and stream monitor
-  (`ALERT_EARLY_POST`, `STREAM_MONITOR`; a posted alert is never withdrawn, `off` is
-  byte-identical, a stream touch is a wake-up, never a fill), the v271 stale daily frame guard (one rule in `freshness_dates`, live lane only, tests pin `STALE_FRAME_GUARD`/`FRESHNESS_BY_DATE` off).
+- `architecture.md`: changing `swingbot/core`, plan engine, scan pipeline or bear-regime shadow (v239, `BEAR_REGIME_MODE`; never a gate).
+- `known-traps.md`: data caching (provider calls via `core/marketdata/shared/`), v262 async
+  market data (`md_loop` is never the Discord loop, `MARKETDATA_ASYNC`, quote age = print time), scan output,
+  embeds, 2% stop cap, liquidity floor, production `.env` (never `sed -i`), v245 `ANALYSIS_CACHE`,
+  v263 `ALERT_EARLY_POST`/`STREAM_MONITOR` (no alert withdrawal; `off` = byte-identical;
+  a stream touch wakes, never fills), v271 stale daily frame guard (`freshness_dates`,
+  live only; tests pin `STALE_FRAME_GUARD`/`FRESHNESS_BY_DATE` off).
 - `backtest-methodology.md`: running or interpreting a backtest, grid or
   validation. `edge-priorities.md`: choosing strategy work.
 - `document-conventions.md`: authoring a spec or plan.
