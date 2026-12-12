@@ -39,8 +39,9 @@
 # backups/LAST_PC_PULL_FAILED and decides; this script posts its notices (one
 # per stale or failed backup per UTC day, one recovery line), logs one
 # "<iso> backup <job> verdict=..." line per item, emits best-effort weekday
-# backup.job events, and keeps the helper's proposed state only when every post
-# was delivered. It cannot change the other lines, their state files or the
+# backup.job events, and commits the helper's proposed state every run; an item
+# whose post failed is held back (--hold) and retries at the next hourly
+# evaluation. It cannot change the other lines, their state files or the
 # exit code. Owner: the partner (ops), with logs/backup_watch.state; it lives
 # as long as the backups it watches.
 #
