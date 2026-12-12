@@ -910,7 +910,7 @@ rolls back ([Rolling back](#rolling-back)).
 
 | Flag | Production value | Set |
 |---|---|---|
-| `ALERT_EARLY_POST` | `off` | with the v263 release (V263-21) |
+| `ALERT_EARLY_POST` | `on` | 2026-12-12 15:00 UTC (V263-22; first session 2026-12-14, verdict pending) |
 | `HEAT_EARLY_RESERVE_PCT` | `25` | default, never set in `.env` |
 | `STREAM_MONITOR` | `off` | with the v263 release (V263-21) |
 
