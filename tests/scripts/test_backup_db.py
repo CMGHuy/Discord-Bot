@@ -1,12 +1,17 @@
 """The backup script's shape. It cannot be executed in CI, so what is
 asserted is the properties a broken edit would remove."""
+import json
+import os
 import pathlib
+import re
+import subprocess
 
 import pytest
 
 from tests._contracts import registry_params
 from tests._contracts.shell_script_fail_fast_contract import ShellScriptFailFastContract
 from tests._contracts.shell_script_lf_contract import ShellScriptLfContract
+from tests.scripts.conftest import _working_bash
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "ops" / "backup_db.sh"
@@ -69,3 +74,108 @@ class TestShellScriptLfContract(ShellScriptLfContract):
     @pytest.fixture(params=registry_params(["backup_db"]))
     def script_path(self, request):
         return SCRIPT
+
+
+# pull_backups.sh:56 parses this exact line; it must not move.
+DUMP_LINE = re.compile(r"^backup_db: wrote (.*) \((.*)\)$", re.M)
+WARNING = "backup_db: WARNING status write failed"
+
+
+@pytest.fixture
+def bash(tmp_path):
+    found = _working_bash(REPO, tmp_path)
+    if found is None:
+        pytest.skip("no bash that can see host paths")
+    return found
+
+
+def _repo(tmp_path):
+    ops = tmp_path / "repo" / "scripts" / "ops"
+    ops.mkdir(parents=True)
+    for name in ("backup_db.sh", "write_status.sh"):
+        (ops / name).write_bytes((SCRIPT.parent / name).read_bytes())
+    return tmp_path / "repo"
+
+
+def _run(bash, root, *args, dump_ok=True, status_dir=None):
+    # docker is an exported bash function: a stub file is not executable on
+    # Windows. A failing pg_dump is a non-zero left side of the gzip pipe.
+    body = "printf 'SELECT 1;\\n'" if dump_ok else "return 1"
+    script = (root / "scripts" / "ops" / "backup_db.sh").as_posix()
+    fn = f'docker() {{ {body}; }}; export -f docker; bash "{script}" "$@"'
+    env = {**os.environ}
+    env.pop("SWINGBOT_STATUS_DIR", None)
+    if status_dir is not None:
+        env["SWINGBOT_STATUS_DIR"] = status_dir.as_posix()
+    return subprocess.run([bash, "-c", fn, "backup_db_test", *args], cwd=root,
+                          env=env, stdin=subprocess.DEVNULL,
+                          capture_output=True, text=True, timeout=60)
+
+
+def _status(root):
+    path = root / "backups" / "status" / "backup_db.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+
+@pytest.mark.parametrize("args", [(), ("--source", "cron")])
+def test_cron_run_writes_an_ok_status_and_keeps_the_dump_line(bash, tmp_path, args):
+    root = _repo(tmp_path)
+    r = _run(bash, root, *args)
+    assert r.returncode == 0, r.stderr
+    m = DUMP_LINE.search(r.stdout)
+    assert m, r.stdout
+    dump = root / m.group(1)
+    assert dump.is_file() and dump.name.startswith("swingbot_")
+    doc = _status(root)
+    assert doc["job"] == "backup_db" and doc["outcome"] == "ok"
+    assert doc["detail"] == f"{dump.name} {m.group(2)}"
+
+
+def test_source_pull_writes_no_status(bash, tmp_path):
+    root = _repo(tmp_path)
+    r = _run(bash, root, "--source", "pull")
+    assert r.returncode == 0, r.stderr
+    assert DUMP_LINE.search(r.stdout), r.stdout
+    assert not (root / "backups" / "status").exists()
+
+
+def test_failed_cron_dump_writes_a_fail_status_and_keeps_its_exit_code(bash, tmp_path):
+    root = _repo(tmp_path)
+    r = _run(bash, root, dump_ok=False)
+    assert r.returncode == 1, r.stdout + r.stderr
+    doc = _status(root)
+    assert doc["outcome"] == "fail" and doc["detail"] == "exit 1"
+    assert list((root / "data" / "backups" / "db").glob("*.partial")) == []
+
+
+def test_failed_pull_dump_writes_no_status(bash, tmp_path):
+    root = _repo(tmp_path)
+    r = _run(bash, root, "--source", "pull", dump_ok=False)
+    assert r.returncode == 1
+    assert _status(root) is None
+
+
+@pytest.mark.parametrize("dump_ok,rc", [(True, 0), (False, 1)])
+def test_failed_status_write_never_changes_the_exit_code(bash, tmp_path, dump_ok, rc):
+    root = _repo(tmp_path)
+    blocker = tmp_path / "blocker"
+    blocker.write_text("a file, not a directory")
+    r = _run(bash, root, dump_ok=dump_ok, status_dir=blocker / "status")
+    assert r.returncode == rc, r.stdout + r.stderr
+    assert WARNING in r.stderr
+
+
+@pytest.mark.parametrize("args", [("--source", "x"), ("--source",), ("--bogus",)])
+def test_bad_arguments_exit_two_before_anything_runs(bash, tmp_path, args):
+    root = _repo(tmp_path)
+    r = _run(bash, root, *args)
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "usage: backup_db.sh [--source cron|pull]" in r.stderr
+    assert not (root / "data").exists() and _status(root) is None
+
+
+def test_status_is_written_from_the_exit_trap_with_a_guard(source):
+    assert "trap on_exit EXIT" in source
+    assert "write_status.sh backup_db" in source
+    assert WARNING in source
+    assert 'exit "$rc"' in source
