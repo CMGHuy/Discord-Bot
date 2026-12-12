@@ -27,8 +27,10 @@ Rules (per file, on its own basis):
            DELTA_OVERLAP_TOLERANCE -> "overlap-mismatch". A refusal is logged
            and refetched in full from the file's own provider, never through
            history_splice's live-only path.
-  write    only bars dated before today; a union (merge_adjusted for a delta,
-           _union_full for a full fetch), never shallower than the file.
+  write    only bars dated on or before last_persistable: bar D once D's
+           regular close (early close included) is SIP_DELAY old (v266); with
+           only `today` given, bars dated before today. A union (merge_adjusted
+           for a delta, _union_full for a full fetch), never shallower than the file.
   misses   a warm window miss serves the cached frame unchanged; a cold
            alpaca-all full miss goes to the yfinance basis for this call
            (tagged yfinance-fallback); a refused symbol's full miss serves its
@@ -45,11 +47,12 @@ from __future__ import annotations
 import dataclasses
 import logging
 import os
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
 
 from swingbot import config
+from swingbot.core.market import session
 from swingbot.core.infra.jsonio import atomic_write_json, read_json
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.marketdata import data_store, spot_metals, yf_safe
@@ -58,7 +61,7 @@ from swingbot.core.marketdata.adjustments import (
 from swingbot.core.marketdata.data_store import OHLCV_COLUMNS
 from swingbot.core.marketdata.providers import router
 from swingbot.core.marketdata.providers.base import (
-    NY, SOURCE_ALPACA, SOURCE_FALLBACK, SOURCE_YF, is_alpaca_eligible)
+    NY, SIP_DELAY, SOURCE_ALPACA, SOURCE_FALLBACK, SOURCE_YF, is_alpaca_eligible)
 from swingbot.core.marketdata.shared import counters, layer
 from swingbot.core.marketdata.shared.kinds import PROVIDER_ALPACA, PROVIDER_YF, Asker, DataKind
 
@@ -88,8 +91,40 @@ class DailyMeta:
 _REQUIRED = ("basis", "last_full_fetch", "last_verified", "anchor_date", "anchor_close")
 
 
+def _utc_now() -> datetime:
+    """The module clock; tests pin this one name."""
+    return datetime.now(timezone.utc)
+
+
 def _today_ny() -> date:
-    return datetime.now(NY).date()
+    return _utc_now().astimezone(NY).date()
+
+
+def _clock(today: date | None, now: datetime | None) -> tuple[date, datetime | None]:
+    """(today, now) for one call. `now` given: today defaults to its New York
+    date (a naive `now` is New York time, as in session.py). `today` alone:
+    (today, None), the pre-v266 "dated before today" rule. Neither: the module
+    clock, so production runs the close-based rule."""
+    if now is not None:
+        now = now if now.tzinfo is not None else now.replace(tzinfo=NY)
+        return (today or now.astimezone(NY).date()), now
+    if today is not None:
+        return today, None
+    now = _utc_now()
+    return now.astimezone(NY).date(), now
+
+
+def last_persistable(*, now: datetime | None = None, today: date | None = None) -> date:
+    """v266: the newest bar date the daily cache may persist. With `now`: the New
+    York date of the last regular close (early close included, holidays
+    skipped) at least SIP_DELAY old, so bar D persists only once D's closing
+    prints are on the delayed tape, and never while overnight prints dated D
+    are still arriving. With `today` alone: the day before `today` (the
+    pre-v266 rule). Neither: the module clock."""
+    if now is None and today is not None:
+        return today - timedelta(days=1)
+    now = now if now is not None else _utc_now()
+    return session.last_regular_close(now - SIP_DELAY).astimezone(NY).date()
 
 
 # -- paths and sidecar ------------------------------------------------------------
@@ -243,8 +278,9 @@ def _anchor_of(frame: pd.DataFrame) -> tuple[str | None, float | None]:
 
 def _next_meta(prev: DailyMeta | None, merged: pd.DataFrame, basis: str, full: bool,
                today: date, anchor_checked: str | None,
-               vendor: pd.DataFrame | None = None) -> DailyMeta | None:
-    closed = merged[merged.index < pd.Timestamp(today)]
+               vendor: pd.DataFrame | None = None, through: date | None = None) -> DailyMeta | None:
+    cut = through if through is not None else today - timedelta(days=1)
+    closed = merged[merged.index <= pd.Timestamp(cut)]
     last_verified = closed.index.max().date().isoformat() if not closed.empty else None
     if full:
         # The fingerprint is the vendor's own bar: older cached bars kept by
@@ -267,15 +303,19 @@ def _check_source(ticker: str, fresh: pd.DataFrame, basis: str) -> None:
 
 
 def write_daily(ticker: str, fresh: pd.DataFrame, *, basis: str, full: bool,
-                today: date | None = None, anchor_checked: str | None = None) -> pd.DataFrame | None:
-    """The one writer of both daily caches. Persists `fresh`'s bars dated before
-    `today` as a union with the file, under the key's lease, then the sidecar.
+                today: date | None = None, now: datetime | None = None,
+                anchor_checked: str | None = None) -> pd.DataFrame | None:
+    """The one writer of both daily caches. Persists `fresh`'s bars dated on or
+    before last_persistable (v266: after their regular close + SIP_DELAY when
+    `now` is given or read from the clock; before `today` when only `today` is
+    given) as a union with the file, under the key's lease, then the sidecar.
     Returns the persisted frame."""
     data_store.refuse_spot_write(ticker)
     _check_source(ticker, fresh, basis)
-    today = today or _today_ny()
+    today, now = _clock(today, now)
+    through = last_persistable(now=now, today=today)
     closed = _ohlcv(fresh)
-    closed = closed[closed.index < pd.Timestamp(today)]
+    closed = closed[closed.index <= pd.Timestamp(through)]
     if closed.empty and not full:
         return read_daily(ticker, basis)
     with layer.lease(DataKind.DAILY_BARS, ticker, asker=Asker.BACKGROUND,
@@ -291,7 +331,7 @@ def write_daily(ticker: str, fresh: pd.DataFrame, *, basis: str, full: bool,
             return existing
         data_store.atomic_write_csv(merged, cache_file(ticker, basis))
         meta = _next_meta(read_meta(ticker, basis), merged, basis, full, today, anchor_checked,
-                          vendor=closed)
+                          vendor=closed, through=through)
         if meta is not None:
             _write_meta(ticker, basis, meta)
     return merged

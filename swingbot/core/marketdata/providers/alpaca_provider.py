@@ -12,12 +12,11 @@ from alpaca.data.timeframe import TimeFrame, TimeFrameUnit
 
 from swingbot.core.market import session
 from swingbot.core.marketdata.providers.base import (
-    NY, to_alpaca_symbol, to_yf_daily, to_yf_hourly)
+    NY, SIP_DELAY, to_alpaca_symbol, to_yf_daily, to_yf_hourly)
 from swingbot.core.marketdata.shared.kinds import QuoteDetail
 
 log = logging.getLogger(__name__)
 
-SIP_DELAY = timedelta(minutes=16)
 HISTORY_FLOOR = datetime(2016, 1, 1, tzinfo=timezone.utc)
 _PERIOD_DAYS = {"1d": 5, "5d": 7, "1mo": 31, "3mo": 92, "6mo": 183, "1y": 366,
                 "2y": 731, "5y": 1827, "10y": 3653}

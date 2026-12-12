@@ -2,6 +2,7 @@
 shapes every provider must hand back -- identical to what the yfinance path
 returns today, so no consumer can tell the sources apart."""
 import re
+from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -18,6 +19,10 @@ SOURCE_FALLBACK = "yfinance-fallback"
 SOURCE_OLD_PRINT = "yfinance-old-print"
 SOURCE_SPOT = "spot"                 # v109: gold-api.com live spot quote
 SOURCE_SPOT_SCALED = "spot-scaled"   # v109: futures bars x live spot ratio
+#: v106/v266: the free SIP tape is delayed; a bar is requested, and a daily bar
+#: persisted, only once it is this old. Shared by the Alpaca provider (request
+#: end clamp) and daily_delta's persist rule (bar D after D's close + SIP_DELAY).
+SIP_DELAY = timedelta(minutes=16)
 #: v260 B2: a live price the shared layer served without fetching it in this
 #: call (hit, shared-wait, budget-deferred), and one answered by the in-process
 #: last-good fallback. Scan telemetry labels only -- never a router tag, so
