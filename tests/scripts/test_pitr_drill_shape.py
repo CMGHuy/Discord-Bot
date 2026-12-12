@@ -1,5 +1,6 @@
 """The PITR drill (spec § Proof). It runs only on the VM; this pins what
 keeps it from harming production and what makes it a real proof."""
+import hashlib
 import json
 import os
 import pathlib
@@ -113,6 +114,37 @@ export -f docker python3 curl sleep ctrl_c
 '''
 
 
+# restic as a bash function (V265-11): `snapshots` serves stub/snapshots.json,
+# `dump` serves stub/snap/market_data/<rel>, `cat blob dN` walks the drill's
+# own $PWD one directory per level, then serves stub/leaf.json.
+STUBS += r'''
+restic() {
+  printf '%s\n' "$*" >> "$STUB/restic.log"
+  case "$1" in
+    snapshots) cat "$STUB/snapshots.json" ;;
+    dump) cat "$STUB/snap/market_data/${3#*/market_data/}" ;;
+    cat) restic_tree "$3" ;;
+    *) return 1 ;;
+  esac
+}
+restic_tree() {
+  local n="${1#d}" parts
+  IFS=/ read -r -a parts <<< "${PWD#/}/market_data/daily"
+  if [ "$n" -lt "${#parts[@]}" ]; then
+    printf '{"nodes":[{"name":"%s","type":"dir","subtree":"d%s"}]}\n' "${parts[$n]}" "$((n + 1))"
+  else
+    cat "$STUB/leaf.json"
+  fi
+}
+export -f restic restic_tree
+'''
+LIVE = b"date,close\n2026-12-01,10\n"
+OLDER = b"date,close\n2026-11-30,9\n"
+FAKE_EMIT = ("import pathlib, sys\n"
+             "with pathlib.Path(__file__).with_name('events.log').open('a', encoding='utf-8') as fh:\n"
+             "    fh.write(' '.join(sys.argv[1:]) + chr(10))\n")
+
+
 @pytest.fixture
 def run_bash(tmp_path):
     found = _working_bash(REPO, tmp_path)
@@ -121,11 +153,11 @@ def run_bash(tmp_path):
     return found
 
 
-def _drill_repo(tmp_path, meminfo=MEM_OK):
+def _drill_repo(tmp_path, meminfo=MEM_OK, **seed):
     root, stub = tmp_path / "repo", tmp_path / "stub"
     ops = root / "scripts" / "ops"
     ops.mkdir(parents=True)
-    for name in ("pitr_drill.sh", "write_status.sh"):
+    for name in ("pitr_drill.sh", "write_status.sh", "drill_checks.py"):
         (ops / name).write_bytes((OPS / name).read_bytes())
     (root / "logs").mkdir()
     (root / ".env").write_text(f"OPS_ALERT_WEBHOOK_URL={HOOK}\n", encoding="utf-8", newline="\n")
@@ -133,7 +165,23 @@ def _drill_repo(tmp_path, meminfo=MEM_OK):
     (stub / "stubs.sh").write_text(STUBS, encoding="utf-8", newline="\n")
     if meminfo is not None:
         (stub / "meminfo").write_text(meminfo, encoding="utf-8", newline="\n")
+    _seed_restic(root, stub, **seed)
     return root, stub
+
+
+def _seed_restic(root, stub, snap_time="2030-01-01T00:00:00Z", snapped=LIVE, recorded=None):
+    """One live file market_data/daily/A.csv; the snapshot holds `snapped` and
+    records `recorded` (default: snapped's sha256) as its single blob id. The
+    default snapshot time lies after every live mtime, so live mode applies."""
+    (root / "market_data" / "daily").mkdir(parents=True)
+    (root / "market_data" / "daily" / "A.csv").write_bytes(LIVE)
+    (stub / "snap" / "market_data" / "daily").mkdir(parents=True)
+    (stub / "snap" / "market_data" / "daily" / "A.csv").write_bytes(snapped)
+    snaps = [{"id": "snap1", "tree": "d0", "time": snap_time}]
+    (stub / "snapshots.json").write_text(json.dumps(snaps), encoding="utf-8", newline="\n")
+    blob = recorded or hashlib.sha256(snapped).hexdigest()
+    leaf = {"nodes": [{"name": "A.csv", "type": "file", "content": [blob]}]}
+    (stub / "leaf.json").write_text(json.dumps(leaf), encoding="utf-8", newline="\n")
 
 
 def _run_drill(bash, root, stub, status_dir=None, **extra):
@@ -330,3 +378,93 @@ def test_a_skip_with_a_failed_status_write_still_exits_zero(run_bash, tmp_path):
     r = _run_drill(run_bash, root, stub, status_dir=blocker / "status")
     assert r.returncode == 0, r.stdout + r.stderr
     assert "pitr_drill: WARNING status write failed" in r.stdout + r.stderr
+
+
+def test_counts_are_captured_beside_the_target_hashes():
+    src = SCRIPT.read_text(encoding="utf-8")
+    target, state_at = src.index('TARGET="$(psql_prod'), src.index('STATE_AT="$(psql_prod')
+    counts_at, after = src.index('COUNTS_AT="$(psql_prod "$COUNT_SQL")"'), src.index("-after')")
+    assert target < state_at < counts_at < after
+    assert src.index('COUNTS_R="$(psql_drill "$COUNT_SQL")"') > after
+    for pinned in ("FROM trades WHERE opened_at <= '$TARGET'",
+                   "FROM plans WHERE created_at <= '$TARGET'",
+                   "FROM signal_state WHERE updated_at <= '$TARGET'"):
+        assert pinned in src
+    assert "check counts counts_match" in src and "check restic-spot restic_spot_check" in src
+
+
+def test_a_clean_run_checks_counts_and_a_live_spot_file(run_bash, tmp_path):
+    root, stub = _drill_repo(tmp_path)
+    r = _run_drill(run_bash, root, stub)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "counts: prod=trades=3 plans=5 signal_state=7" in r.stdout
+    spot = next(line for line in r.stdout.splitlines() if line.startswith("restic-spot:"))
+    assert "mode=live" in spot and "file=market_data/daily/A.csv" in spot
+    assert f"want={hashlib.sha256(LIVE).hexdigest()}" in spot
+    assert "snapshots --json --latest 1 --host swing-bot --tag market_data" in _stub_log(stub, "restic.log")
+
+
+def test_a_count_mismatch_fails_the_counts_check(run_bash, tmp_path):
+    root, stub = _drill_repo(tmp_path)
+    r = _run_drill(run_bash, root, stub, DRILL_COUNTS_RESTORED="trades=2 plans=5 signal_state=7")
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "trades prod=3 restored=2" in r.stdout
+    assert _verdicts(r)[0].endswith("FAIL step=checks")
+    assert _status(root)["detail"] == "FAIL step=checks checks=counts"
+    assert "(failed checks: counts)" in _stub_log(stub, "curl.log")
+
+
+def test_a_live_spot_mismatch_fails_the_restic_check(run_bash, tmp_path):
+    root, stub = _drill_repo(tmp_path, snapped=OLDER)
+    r = _run_drill(run_bash, root, stub)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert _status(root)["detail"] == "FAIL step=checks checks=restic-spot"
+
+
+def test_recorded_mode_compares_with_the_snapshot_blob_id(run_bash, tmp_path):
+    # every live file is newer than the snapshot: the restore must match the
+    # snapshot's own recorded hash, not the (changed) live file.
+    root, stub = _drill_repo(tmp_path, snap_time="2000-01-01T00:00:00.123456789Z", snapped=OLDER)
+    r = _run_drill(run_bash, root, stub)
+    assert r.returncode == 0, r.stdout + r.stderr
+    spot = next(line for line in r.stdout.splitlines() if line.startswith("restic-spot:"))
+    assert "mode=recorded" in spot and f"got={hashlib.sha256(OLDER).hexdigest()}" in spot
+
+
+def test_recorded_mode_with_a_wrong_blob_id_fails(run_bash, tmp_path):
+    root, stub = _drill_repo(tmp_path, snap_time="2000-01-01T00:00:00Z", snapped=OLDER,
+                             recorded="0" * 64)
+    r = _run_drill(run_bash, root, stub)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert _status(root)["detail"] == "FAIL step=checks checks=restic-spot"
+
+
+def test_no_snapshot_fails_the_restic_check(run_bash, tmp_path):
+    root, stub = _drill_repo(tmp_path)
+    (stub / "snapshots.json").write_text("[]", encoding="utf-8")
+    r = _run_drill(run_bash, root, stub)
+    assert r.returncode == 1 and "restic-spot: no market_data snapshot" in r.stdout
+
+
+@pytest.mark.parametrize("meminfo,extra,outcome", [
+    (MEM_OK, {}, "ok"),
+    (MEM_OK, {"DRILL_AFTER": "1"}, "fail"),
+    ("MemAvailable:  1024 kB\n", {}, "skipped-memory"),
+])
+def test_a_weekday_run_emits_one_backup_job_event(run_bash, tmp_path, meminfo, extra, outcome):
+    root, stub = _drill_repo(tmp_path, meminfo=meminfo)
+    (root / "scripts" / "ops" / "emit_event.py").write_text(FAKE_EMIT, encoding="utf-8")
+    _run_drill(run_bash, root, stub, DRILL_WEEKDAY="3", **extra)
+    events = (root / "scripts" / "ops" / "events.log").read_text(encoding="utf-8").splitlines()
+    assert len(events) == 1
+    assert events[0].startswith("backup.job --container host job=drill duration_s=")
+    assert events[0].endswith(f" outcome={outcome}")
+
+
+def test_no_event_on_a_weekend_or_without_emit_event(run_bash, tmp_path):
+    root, stub = _drill_repo(tmp_path)
+    (root / "scripts" / "ops" / "emit_event.py").write_text(FAKE_EMIT, encoding="utf-8")
+    assert _run_drill(run_bash, root, stub, DRILL_WEEKDAY="6").returncode == 0
+    assert not (root / "scripts" / "ops" / "events.log").exists()
+    bare_root, bare_stub = _drill_repo(tmp_path / "bare")
+    assert _run_drill(run_bash, bare_root, bare_stub, DRILL_WEEKDAY="2").returncode == 0

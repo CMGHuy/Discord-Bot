@@ -7,6 +7,10 @@
 # and checks: the "before" mark is there, the "after" mark is not, and a known
 # trade record and the whole signal_state table hash to what production held at
 # the target. Appends to logs/pitr_drill.log; one VERDICT line per run.
+# v265 adds: trades/plans/signal_state row counts pinned to the target second
+# (opened_at / created_at / updated_at <= target), taken on production right
+# after the target and on the restore; and a restic spot check restoring one
+# market_data file from the latest snapshot (scripts/ops/drill_checks.py).
 # Runs ON the VM as root; re-runnable (V116-33 repeats it within 7 days of Phase 4).
 #
 # v265: runs monthly from cron (install_pitr_crons.sh, under the restic lock).
@@ -73,6 +77,65 @@ check() {       # name command... -> records name in FAILED_CHECKS when the comm
   "$@" || FAILED_CHECKS="${FAILED_CHECKS:+$FAILED_CHECKS }$name"
 }
 
+counts_match() {  # -> 0 when production's and the restore's pinned counts agree; prints the comparison
+  python3 scripts/ops/drill_checks.py counts --prod "$COUNTS_AT" --restored "$COUNTS_R"
+}
+
+recorded_blob() {  # tree_id abs_path -> prints the snapshot's single blob id for that file
+  local id="$1" rel="${2#/}" part parts
+  IFS=/ read -r -a parts <<< "${rel%/*}"
+  for part in "${parts[@]}"; do
+    id="$(restic cat blob "$id" | python3 scripts/ops/drill_checks.py subtree --name "$part")" || return 1
+  done
+  restic cat blob "$id" | python3 scripts/ops/drill_checks.py blob --name "${rel##*/}"
+}
+
+spot_recorded() {  # tree_id -> SPOT_FILE/SPOT_WANT from the first small live file the snapshot holds as one blob
+  local f
+  while IFS= read -r f; do
+    if SPOT_WANT="$(recorded_blob "$1" "$f")"; then
+      SPOT_FILE="$f"
+      return 0
+    fi
+  done < <(find "$PWD/market_data" -type f -size -512k | LC_ALL=C sort | head -n 5)
+  return 1
+}
+
+# Runs inside `check` (set -e is off there): every step handles its own failure.
+restic_spot_check() {  # -> 0 when one market_data file restores from the latest snapshot byte-exact
+  local snap id tree epoch got mode=live
+  RESTIC_PASSWORD="$(python3 scripts/ops/env_set.py --get RESTIC_PASSWORD)" || RESTIC_PASSWORD=""
+  if [ -z "$RESTIC_PASSWORD" ]; then
+    echo "restic-spot: RESTIC_PASSWORD is not set in .env"
+    return 1
+  fi
+  export RESTIC_PASSWORD
+  export RESTIC_REPOSITORY="$PWD/backups/restic"
+  snap="$(restic snapshots --json --latest 1 --host swing-bot --tag market_data \
+    | python3 scripts/ops/drill_checks.py snapshot)" \
+    || { echo "restic-spot: no market_data snapshot"; return 1; }
+  read -r id tree epoch <<< "$snap"
+  SPOT_FILE="$(find "$PWD/market_data" -type f -printf '%T@ %p\n' \
+    | python3 scripts/ops/drill_checks.py pick --snapshot-epoch "$epoch")" || SPOT_FILE=""
+  if [ -n "$SPOT_FILE" ]; then
+    SPOT_WANT="$(sha256sum < "$SPOT_FILE" | cut -d' ' -f1)"
+  else
+    mode=recorded
+    spot_recorded "$tree" \
+      || { echo "restic-spot: no single-blob market_data file found in snapshot $id"; return 1; }
+  fi
+  got="$(restic dump "$id" "$SPOT_FILE" | sha256sum | cut -d' ' -f1)" || got="dump-failed"
+  echo "restic-spot: mode=$mode snapshot=$id file=${SPOT_FILE#"$PWD"/} want=$SPOT_WANT got=$got"
+  [ -n "$SPOT_WANT" ] && [ "$got" = "$SPOT_WANT" ]
+}
+
+drill_event() {   # outcome -> one best-effort v261 backup.job event, weekdays only
+  [ -f scripts/ops/emit_event.py ] || return 0
+  [ "${DRILL_WEEKDAY:-$(date -u +%u)}" -le 5 ] 2>/dev/null || return 0
+  python3 scripts/ops/emit_event.py backup.job --container host job=drill \
+    "duration_s=$SECONDS" "outcome=$1" >/dev/null 2>&1 || true
+}
+
 drill_main() {
   exec 2>&1
   exec 3>&1      # the run's real stdout, for cleanup: a trap can fire inside a `>/dev/null` call
@@ -102,6 +165,9 @@ drill_main() {
   export DRILL_TARGET="$TARGET"
   TRADE_AT="$(psql_prod "$TRADE_SQL")"
   STATE_AT="$(psql_prod "$STATE_SQL")"
+  # Pinned to the target second: rows committed later in that second never count (v265).
+  COUNT_SQL="SELECT 'trades=' || (SELECT count(*) FROM trades WHERE opened_at <= '$TARGET') || ' plans=' || (SELECT count(*) FROM plans WHERE created_at <= '$TARGET') || ' signal_state=' || (SELECT count(*) FROM signal_state WHERE updated_at <= '$TARGET')"
+  COUNTS_AT="$(psql_prod "$COUNT_SQL")"
   sleep 2
   STEP=archive
   psql_prod "INSERT INTO pitr_drill.marks (note) VALUES ('${RUN}-after')"
@@ -132,6 +198,12 @@ drill_main() {
   check after-mark [ "$AFTER" = "0" ]
   check trade-hash [ "$TRADE_R" = "$TRADE_AT" ]
   check state-hash [ "$STATE_R" = "$STATE_AT" ]
+  STEP=counts
+  COUNTS_R="$(psql_drill "$COUNT_SQL")"
+  echo "counts: prod=$COUNTS_AT restored=$COUNTS_R"
+  check counts counts_match
+  STEP=restic-spot
+  check restic-spot restic_spot_check
   STEP=prune
   psql_prod "DELETE FROM pitr_drill.marks WHERE at < now() - interval '30 days'" >/dev/null
   [ -z "$FAILED_CHECKS" ] || fail_at checks
@@ -154,6 +226,7 @@ finish() {      # outcome detail notice -> status file and ops notice, both best
   bash scripts/ops/write_status.sh pitr_drill "$1" "$2" \
     || echo "pitr_drill: WARNING status write failed" >&2
   notify "$3"
+  drill_event "$1"
 }
 
 cleanup() {
