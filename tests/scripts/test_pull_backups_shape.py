@@ -1,5 +1,6 @@
 """pull_backups.sh's step order and safety rules (v120 section 2). It needs the
 VM, so this pins what an edit could silently break."""
+import base64
 import hashlib
 import json
 import os
@@ -575,3 +576,95 @@ def test_vm_mark_rejects_bad_arguments_and_writes_nothing(src, vm, args):
     rc, _, _ = _vm_run(src, vm, *args)
     assert rc == 2
     assert list((vm / "backups").iterdir()) == []
+
+# ---- v265: the legacy archive, once ------------------------------------------
+
+LEGACY = "legacy-data-2026-12.tar.gz"
+LEGACY_BYTES = b"legacy archive bytes\n"
+
+def _sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+def _legacy_shim(sum_line, payload=LEGACY_BYTES):
+    """Complete pull + logging; legacy-sum prints sum_line (nothing when empty),
+    legacy-stream sends payload as base64."""
+    data = base64.b64encode(payload).decode("ascii")
+    listing = f'echo "{sum_line}"; ' if sum_line else ""
+    head = ["cat >/dev/null", _log_line(), 'case "$1" in',
+            f'  *"legacy-sum"*) {listing}exit 0 ;;',
+            f'  *"legacy-stream "*) printf "%s" "{data}"; exit 0 ;;']
+    return head + _complete_pull_shim()[2:]
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_legacy_archive_is_pulled_once_outside_the_rotation(tmp_path):
+    sha = _sha(LEGACY_BYTES)
+    backups, r, lines = _run_pull(tmp_path, "2026-12-06T09-10Z", _legacy_shim(f"{sha} {LEGACY}"))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (backups / "legacy" / LEGACY).read_bytes() == LEGACY_BYTES
+    assert (backups / "legacy" / (LEGACY + ".sha256")).read_text(encoding="utf-8") == sha + "\n"
+    assert f"pull_backups: legacy: stored {LEGACY}" in r.stdout
+    assert sum("legacy-stream " in ln for ln in lines) == 1
+    assert not list((backups / "pulls").glob("*legacy*"))
+    assert _marks(lines)[0].startswith("mark ok ")
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_legacy_archive_is_skipped_when_its_hash_is_held(tmp_path):
+    sha = _sha(LEGACY_BYTES)
+    legacy = tmp_path / "repo" / "backups" / "legacy"
+    legacy.mkdir(parents=True)
+    (legacy / LEGACY).write_bytes(LEGACY_BYTES)
+    (legacy / (LEGACY + ".sha256")).write_text(sha + "\n", encoding="utf-8", newline="\n")
+    _, r, lines = _run_pull(tmp_path, "2026-12-06T09-11Z", _legacy_shim(f"{sha} {LEGACY}"))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert f"pull_backups: legacy: {LEGACY} already held" in r.stdout
+    assert not any("legacy-stream " in ln for ln in lines)
+    assert (legacy / LEGACY).read_bytes() == LEGACY_BYTES
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_legacy_hash_mismatch_keeps_the_partial_and_the_pass(tmp_path):
+    backups, r, lines = _run_pull(tmp_path, "2026-12-06T09-12Z", _legacy_shim(f"{'0' * 64} {LEGACY}"))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "pull_backups: PASS" in r.stdout
+    assert "pull_backups: WARNING legacy:" in r.stderr and "hash mismatch" in r.stderr
+    assert not (backups / "legacy" / LEGACY).exists()
+    assert (backups / "legacy" / (LEGACY + ".partial")).read_bytes() == LEGACY_BYTES
+    assert _marks(lines)[0].startswith("mark ok ")
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_no_legacy_archive_on_the_vm_is_a_quiet_no_op(tmp_path):
+    backups, r, _ = _run_pull(tmp_path, "2026-12-06T09-13Z", _legacy_shim(""))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "pull_backups: legacy: none on VM" in r.stdout
+    assert not (backups / "legacy").exists()
+    assert "WARNING" not in r.stderr
+
+def test_legacy_pull_follows_a_passed_normal_pull_and_never_fails_it(src):
+    tail = src[src.index('if [ "${1:-}" = "--stable" ]'):]
+    assert tail.index("pull_normal") < tail.index("pull_legacy")
+    assert "pull_legacy" not in _func(src, "pull_stable")
+    body = _func(src, "pull_legacy")
+    assert '"$B/legacy' in body and "pulls/" not in body
+    assert "exit" not in body
+    assert not re.search(r"\brm\b", body)
+    assert body.index("already held") < body.index("remote legacy-stream")
+    assert body.index("remote legacy-stream") < body.index('mv -f "$dest.partial" "$dest"')
+
+def test_vm_legacy_sum_lists_each_archive_or_nothing(src, vm):
+    assert _vm_run(src, vm, "legacy-sum")[:2] == (0, "")
+    (vm / "backups" / "legacy").mkdir()
+    assert _vm_run(src, vm, "legacy-sum")[:2] == (0, "")
+    (vm / "backups" / "legacy" / LEGACY).write_bytes(LEGACY_BYTES)
+    (vm / "backups" / "legacy" / "notes.txt").write_text("x", encoding="utf-8")
+    rc, out, err = _vm_run(src, vm, "legacy-sum")
+    assert rc == 0, err
+    assert out == f"{_sha(LEGACY_BYTES)} {LEGACY}\n"
+
+def test_vm_legacy_stream_sends_the_archive_and_refuses_bad_names(src, vm):
+    (vm / "backups" / "legacy").mkdir()
+    (vm / "backups" / "legacy" / LEGACY).write_bytes(LEGACY_BYTES)
+    rc, out, err = _vm_run(src, vm, "legacy-stream", LEGACY)
+    assert rc == 0, err
+    assert base64.b64decode(out) == LEGACY_BYTES
+    assert _vm_run(src, vm, "legacy-stream")[0] == 2
+    for bad in ("../env.tar.gz", "notes.txt", "missing.tar.gz"):
+        assert _vm_run(src, vm, "legacy-stream", bad)[0] == 2, bad

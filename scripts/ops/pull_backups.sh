@@ -6,6 +6,7 @@
 #   bash scripts/ops/pull_backups.sh --stable <name>  # fetch one pinned stable point
 # Nothing here ever deletes under backups/market_data/ or backups/stable/.
 # v265: at exit it tells the VM how the pull went (REMOTE mode mark).
+# v265: after a passed pull it fetches v264's legacy archive once (backups/legacy/).
 # backups/ is the MAIN worktree's, so a pull made from a worktree session
 # survives that worktree being removed (SWINGBOT_BACKUPS_DIR overrides it).
 set -euo pipefail
@@ -93,6 +94,21 @@ case "$MODE" in
   stream-stable)
     [ -n "$ARG" ] || exit 2
     tar czf - -C "backups/stable/$ARG" . | base64 -w0
+    ;;
+  legacy-sum)
+    # v265: v264's legacy archive, pulled once. One "<sha256> <name>" line per
+    # backups/legacy/*.tar.gz; nothing (and success) when there is none.
+    [ -d backups/legacy ] || exit 0
+    for f in backups/legacy/*.tar.gz; do
+      [ -f "$f" ] || continue
+      printf '%s %s\n' "$(sha256sum < "$f" | cut -d' ' -f1)" "${f##*/}"
+    done
+    ;;
+  legacy-stream)
+    [ -n "$ARG" ] || exit 2
+    [[ "$ARG" =~ ^[A-Za-z0-9._-]+\.tar\.gz$ ]] || exit 2
+    [ -f "backups/legacy/$ARG" ] || exit 2
+    base64 -w0 < "backups/legacy/$ARG"
     ;;
   mark)
     # v265: the PC reports its pull. ok <bytes> <manifest sha256> | fail <reason>.
@@ -217,6 +233,50 @@ report_market() {
   python scripts/ops/backup_manifest.py report-market "$1/manifest.json" "$B/market_data"
 }
 
+# v264's legacy archive (backups/legacy/ on the VM, written once), pulled once
+# (v265): keyed by its sha256, kept under $B/legacy outside the rotation that
+# prune applies. Best effort: every problem is a WARNING and never changes the
+# exit status; a bad download stays as <name>.partial (the next run overwrites it).
+pull_legacy() {
+  local sums sha name dest got
+  PULL_FAIL_REASON=legacy
+  if ! sums="$(remote legacy-sum)"; then
+    echo "pull_backups: WARNING legacy: could not list the archive on the VM" >&2
+    return 0
+  fi
+  if [ -z "$sums" ]; then
+    echo "pull_backups: legacy: none on VM"
+    return 0
+  fi
+  mkdir -p "$B/legacy" || { echo "pull_backups: WARNING legacy: cannot create $B/legacy" >&2; return 0; }
+  while read -r sha name; do
+    if ! [[ "$sha" =~ ^[0-9a-f]{64}$ && "$name" =~ ^[A-Za-z0-9._-]+\.tar\.gz$ ]]; then
+      echo "pull_backups: WARNING legacy: ignoring an unexpected line from the VM" >&2
+      continue
+    fi
+    dest="$B/legacy/$name"
+    if [ -f "$dest" ] && [ "$(cat "$dest.sha256" 2>/dev/null)" = "$sha" ]; then
+      echo "pull_backups: legacy: $name already held"
+      continue
+    fi
+    if ! remote legacy-stream "$name" | base64 -d > "$dest.partial"; then
+      echo "pull_backups: WARNING legacy: download of $name failed, left $dest.partial" >&2
+      continue
+    fi
+    got="$(sha256sum < "$dest.partial" | cut -d' ' -f1)"
+    if [ "$got" != "$sha" ]; then
+      echo "pull_backups: WARNING legacy: $name hash mismatch, left $dest.partial" >&2
+      continue
+    fi
+    if ! mv -f "$dest.partial" "$dest" || ! printf '%s\n' "$sha" > "$dest.sha256"; then
+      echo "pull_backups: WARNING legacy: could not store $dest" >&2
+      continue
+    fi
+    echo "pull_backups: legacy: stored $name"
+  done <<< "$sums"
+  PULL_FAIL_REASON=finish
+}
+
 pull_stable() {
   local name="$1"
   if ! [[ "$name" =~ ^stable-[0-9]{4}-[0-9]{2}-[0-9]{2}(-[0-9]+)?$ ]]; then
@@ -300,4 +360,5 @@ if [ "${1:-}" = "--stable" ]; then
   pull_stable "$2"
 else
   pull_normal
+  pull_legacy
 fi
