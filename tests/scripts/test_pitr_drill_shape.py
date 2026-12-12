@@ -278,3 +278,55 @@ def test_cleanup_survives_a_dead_tee():
     body = src[src.index("drill_main() {"):]
     assert body.index("exec 3>&1") < body.index("trap cleanup EXIT")
     assert "(trap '' INT TERM HUP; exec tee -a \"$LOG\")" in src
+
+
+def test_scratch_db_is_capped_at_512_megabytes(drill):
+    assert drill["services"]["db"]["mem_limit"] == "512m"
+
+
+def test_the_memory_check_comes_before_any_production_write():
+    src = SCRIPT.read_text(encoding="utf-8")
+    body = src[src.index("drill_main() {"):]
+    assert 'DRILL_MEMINFO="${DRILL_MEMINFO:-/proc/meminfo}"' in src and "MIN_MEM_MB=900" in src
+    assert "MemAvailable" in src
+    assert body.index("STEP=memory") < body.index("if ! mem_ok") < body.index("env_set.py")
+    assert body.index("if ! mem_ok") < body.index("psql_prod")
+
+
+@pytest.mark.parametrize("meminfo,avail", [
+    ("MemTotal: 3900000 kB\nMemAvailable:  512000 kB\n", 500),
+    ("MemTotal: 3900000 kB\nMemAvailable:  920576 kB\n", 899),
+    ("MemTotal: 3900000 kB\n", 0),
+    ("MemAvailable:  lots kB\n", 0),
+    (None, 0),
+])
+def test_low_memory_skips_before_touching_production(run_bash, tmp_path, meminfo, avail):
+    root, stub = _drill_repo(tmp_path, meminfo=meminfo)
+    r = _run_drill(run_bash, root, stub)
+    assert r.returncode == 0, r.stdout + r.stderr
+    verdicts = _verdicts(r)
+    assert len(verdicts) == 1
+    assert verdicts[0].endswith(f"target=none SKIP memory avail_mb={avail}")
+    docker = _stub_log(stub, "docker.log")
+    assert "pitr_drill" not in docker and "psql" not in docker   # no production SQL at all
+    assert "down -v" in docker                                    # cleanup still tears down
+    assert _status(root)["outcome"] == "skipped-memory"
+    assert _status(root)["detail"] == f"SKIP memory avail_mb={avail}"
+    assert f"PITR drill SKIPPED: only {avail} MB available (needs 900 MB)" in _stub_log(stub, "curl.log")
+
+
+def test_memory_exactly_at_the_threshold_runs_the_drill(run_bash, tmp_path):
+    root, stub = _drill_repo(tmp_path, meminfo="MemAvailable:  921600 kB\n")   # 900 MB
+    r = _run_drill(run_bash, root, stub)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _verdicts(r)[0].endswith("PASS")
+    assert "MemAvailable 900 MB" in r.stdout
+
+
+def test_a_skip_with_a_failed_status_write_still_exits_zero(run_bash, tmp_path):
+    root, stub = _drill_repo(tmp_path, meminfo="MemAvailable:  1024 kB\n")
+    blocker = tmp_path / "blocker"
+    blocker.write_text("a file, not a directory")
+    r = _run_drill(run_bash, root, stub, status_dir=blocker / "status")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "pitr_drill: WARNING status write failed" in r.stdout + r.stderr

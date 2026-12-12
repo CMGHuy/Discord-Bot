@@ -14,10 +14,14 @@
 # inside it: on every path `cleanup` tears the scratch project down, prints
 # the one VERDICT line (FAIL names the step), writes
 # backups/status/pitr_drill.json and posts the verdict to OPS_ALERT_WEBHOOK_URL.
-# PASS 0, FAIL 1; a failed status write or notice is a warning and never
-# changes that. Test seam: DRILL_ROOT (default /opt/swing-bot).
+# Under 900 MB MemAvailable it skips before touching production (SKIP,
+# status skipped-memory, rc 0). PASS 0, SKIP 0, FAIL 1; a failed status
+# write or notice is a warning and never changes that.
+# Test seams: DRILL_ROOT (default /opt/swing-bot), DRILL_MEMINFO (/proc/meminfo).
 set -euo pipefail
 DRILL_ROOT="${DRILL_ROOT:-/opt/swing-bot}"
+DRILL_MEMINFO="${DRILL_MEMINFO:-/proc/meminfo}"
+MIN_MEM_MB=900
 cd "$DRILL_ROOT"
 LOG=logs/pitr_drill.log
 DRILL="docker compose -p swingbot-drill -f deploy/db/docker-compose.drill.yml"
@@ -27,6 +31,8 @@ STEP=start
 TARGET=none
 VERDICT_DONE=0
 FAILED_CHECKS=""
+SKIP_MB=""
+AVAIL_MB=0
 
 psql_prod() { docker compose exec -T db psql -U swingbot -d swingbot -tA -v ON_ERROR_STOP=1 -c "$1" </dev/null; }
 psql_drill() { $DRILL exec -T db psql -U swingbot -d swingbot -tA -v ON_ERROR_STOP=1 -c "$1" </dev/null; }
@@ -48,6 +54,14 @@ notify() {      # text -> one ops webhook post, best-effort; never prints the UR
   return 0
 }
 
+mem_ok() {      # -> 0 when MemAvailable >= MIN_MEM_MB; sets AVAIL_MB (unreadable counts as 0)
+  local kb
+  kb="$(awk '/^MemAvailable:/ {print $2}' "$DRILL_MEMINFO" 2>/dev/null | head -n 1)" || kb=""
+  case "$kb" in ''|*[!0-9]*) kb=0 ;; esac
+  AVAIL_MB=$((kb / 1024))
+  [ "$AVAIL_MB" -ge "$MIN_MEM_MB" ]
+}
+
 fail_at() {     # step -> end the run as FAIL step=<step> (cleanup prints and records it)
   STEP="$1"
   exit 1
@@ -65,11 +79,17 @@ drill_main() {
   trap cleanup EXIT
   trap 'fail_at signal' INT TERM HUP
   echo "=== $(date -u +%Y-%m-%dT%H:%M:%SZ) PITR drill ==="
+  STEP=memory
+  if ! mem_ok; then
+    SKIP_MB="$AVAIL_MB"
+    echo "pitr_drill: MemAvailable is $AVAIL_MB MB, the drill needs $MIN_MEM_MB MB; skipping"
+    exit 0
+  fi
   STEP=image
   SWING_BOT_DB_IMAGE="$(python3 scripts/ops/env_set.py --get SWING_BOT_DB_IMAGE)"
   [ -n "$SWING_BOT_DB_IMAGE" ] || fail_at image
   export SWING_BOT_DB_IMAGE
-  echo "db image $SWING_BOT_DB_IMAGE"
+  echo "db image $SWING_BOT_DB_IMAGE, MemAvailable $AVAIL_MB MB"
   STEP=marks
   psql_prod "CREATE SCHEMA IF NOT EXISTS pitr_drill"
   psql_prod "CREATE TABLE IF NOT EXISTS pitr_drill.marks (id bigserial PRIMARY KEY, note text NOT NULL, at timestamptz NOT NULL DEFAULT clock_timestamp())"
@@ -144,6 +164,12 @@ cleanup() {
   trap - INT TERM HUP
   torn=yes
   teardown || torn=no
+  if [ -n "$SKIP_MB" ]; then
+    verdict_line SKIP memory "avail_mb=$SKIP_MB"
+    finish skipped-memory "SKIP memory avail_mb=$SKIP_MB" \
+      "[swingbot ops] PITR drill SKIPPED: only $SKIP_MB MB available (needs $MIN_MEM_MB MB). The backup watch flags it after 35 days without a pass."
+    exit 0
+  fi
   if [ "$rc" = 0 ] && [ "$torn" = no ]; then
     rc=1
     STEP=teardown
