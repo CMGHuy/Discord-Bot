@@ -7,13 +7,17 @@ from types import SimpleNamespace
 import pytest
 
 from swingbot.core.db.repositories import market_refresh
+from swingbot.core.market import session
 from swingbot.core.marketdata.shared import admin_refresh
 from swingbot.refresher import __main__ as entry
 from swingbot.refresher import loop
+from swingbot.refresher import snapshot_job
 from swingbot.refresher.symbols import SymbolSet
 
 UTC = timezone.utc
 REGULAR = datetime(2026, 10, 28, 15, 0, tzinfo=UTC)
+OVERNIGHT = datetime(2026, 12, 8, 7, 0, tzinfo=UTC)   # Tue 02:00 ET (EST): overnight, trade date Tue
+PAUSE = datetime(2026, 12, 8, 1, 30, tzinfo=UTC)      # Mon 20:30 ET: Mon and Tue trade -> pause
 
 
 class FakeQueue:
@@ -86,9 +90,12 @@ def test_between_full_cycles_only_the_queue_is_served(env):
         SymbolSet(("AAPL",), ("^GSPC",)), SymbolSet((), ()), SymbolSet(("AAPL",), ("^GSPC",))]
 
 
-def test_cadence_follows_the_session(env):
+def test_cadence_follows_the_session(env, monkeypatch):
+    monkeypatch.setattr(loop.config, "SESSION_MODEL", "23x5")
     assert loop.run_cycle(datetime(2026, 10, 31, 15, 0, tzinfo=UTC)).cadence_s == 1800.0
-    assert loop.run_cycle(datetime(2026, 10, 28, 12, 0, tzinfo=UTC)).session == "extended"
+    # v266: the cycle carries the phase, so Wed 08:00 ET is "premarket", not "extended".
+    report = loop.run_cycle(datetime(2026, 10, 28, 12, 0, tzinfo=UTC))
+    assert (report.session, report.cadence_s) == ("premarket", 300.0)
 
 
 def test_db_down_still_returns_a_report(env, monkeypatch):
@@ -118,7 +125,7 @@ def test_inner_tick_reloads_env_and_returns_when_the_queue_has_work(monkeypatch)
     monkeypatch.setattr(loop, "_reload_if_env_changed", lambda: reloads.append(1))
     monkeypatch.setattr(loop, "_queue_pending", lambda: next(pending))
     monkeypatch.setattr(loop, "_wait", lambda stop, seconds: ticks.append(seconds))
-    monkeypatch.setattr(loop.session, "session_state", lambda now=None: "closed")   # 1800 s cadence
+    monkeypatch.setattr(loop.session, "session_phase", lambda now=None: "closed")   # 1800 s cadence
     loop._sleep_until_due(threading.Event(), time.monotonic())
     assert ticks == [loop.QUEUE_POLL_S] * 3 and len(reloads) == 3
 
@@ -191,3 +198,55 @@ def test_flipping_the_kill_switch_back_on_resumes_the_steps(env, monkeypatch):
     monkeypatch.setattr(loop.config, "MARKETDATA_LAYER", "on")
     loop.run_cycle(REGULAR + timedelta(seconds=1))
     assert len(seen) == 1
+
+
+def test_overnight_cycle_uses_the_overnight_cadence(env, monkeypatch):
+    """Spec Tests: the refresher cycle at 02:00 ET under 23x5 does not raise."""
+    monkeypatch.setattr(loop.config, "SESSION_MODEL", "23x5")
+    monkeypatch.setattr(loop.config, "ADMIN_REFRESH_OVERNIGHT_S", 240)
+    seen = []
+    loop.STEPS.append(seen.append)
+    report = loop.run_cycle(OVERNIGHT)
+    assert (report.session, report.cadence_s, report.error) == ("overnight", 240.0, None)
+    [ctx] = seen
+    assert ctx.session == "overnight" and ctx.symbols.quotes == ("AAPL",)
+    [beat] = env.beat.beats
+    assert (beat["session"], beat["cadence_s"], beat["last_error"]) == ("overnight", 240.0, None)
+
+
+def test_pause_cycle_uses_the_pause_cadence(env, monkeypatch):
+    monkeypatch.setattr(loop.config, "SESSION_MODEL", "23x5")
+    monkeypatch.setattr(loop.config, "ADMIN_REFRESH_PAUSE_S", 900)
+    report = loop.run_cycle(PAUSE)
+    assert (report.session, report.cadence_s, report.error) == ("pause", 900.0, None)
+    assert env.beat.beats[-1]["session"] == "pause"
+
+
+@pytest.mark.parametrize("now", [OVERNIGHT, PAUSE])
+def test_rth_model_runs_the_night_on_the_closed_cadence(env, monkeypatch, now):
+    monkeypatch.setattr(loop.config, "SESSION_MODEL", "rth")
+    report = loop.run_cycle(now)
+    assert (report.session, report.cadence_s) == ("closed", 1800.0)
+    assert env.beat.beats[-1]["session"] == "closed"
+
+
+def test_cadence_now_reads_the_phase(monkeypatch):
+    monkeypatch.setattr(loop.session, "session_phase", lambda now=None: "overnight")
+    monkeypatch.setattr(loop.config, "ADMIN_REFRESH_OVERNIGHT_S", 240)
+    assert loop._cadence_now() == 240.0
+
+
+def test_cadence_now_falls_back_to_the_poll_interval_when_the_clock_fails(monkeypatch):
+    def boom(now=None):
+        raise RuntimeError("clock")
+    monkeypatch.setattr(loop.session, "session_phase", boom)
+    assert loop._cadence_now() == loop.QUEUE_POLL_S
+
+
+@pytest.mark.parametrize("phase", session.PHASES)
+def test_every_phase_feeds_the_snapshot_schedule(phase):
+    def due(last_runs):
+        return snapshot_job.due_keys(REGULAR, last_runs, session=phase, builder_keys=("risk",),
+                                     trades_changed=False, scan_completed=False, queued=())
+    assert due({}) == ["risk"]
+    assert due({"risk": REGULAR - timedelta(seconds=1)}) == []
