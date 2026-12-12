@@ -38,6 +38,8 @@ esac
 
 cd "$(dirname "$0")/../.."
 
+JOB_STARTED="$(date +%s)"
+
 BACKUP_DIR="data/backups/db"
 STAMP="$(date -u +%Y-%m-%d_%H-%M-%S)"
 OUT="${BACKUP_DIR}/swingbot_${STAMP}.sql.gz"
@@ -45,9 +47,15 @@ TMP="${OUT}.partial"
 OK_DETAIL=""
 FAIL_DETAIL=""
 
+# One exit trap (a second would replace it): drop the partial dump, emit one
+# backup.job event (v261), then the cron status (v265). Neither fails the backup.
 on_exit() {
-  rc=$?
+  local rc=$?
+  local outcome=ok
   rm -f "$TMP"
+  [ "$rc" -eq 0 ] || outcome=error
+  python3 scripts/ops/emit_event.py backup.job --container host job=backup_db \
+    "duration_s=$(( $(date +%s) - JOB_STARTED ))" "outcome=$outcome" >/dev/null 2>&1 || true
   if [ "$SOURCE" = cron ]; then
     if [ "$rc" = 0 ]; then
       bash scripts/ops/write_status.sh backup_db ok "$OK_DETAIL" \
