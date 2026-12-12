@@ -1,13 +1,18 @@
 """v201: the refresher's stores -- quote currencies, queue, marks, heartbeat."""
+import pathlib
 from datetime import datetime, timedelta, timezone
 
 import sqlalchemy as sa
+from alembic.command import downgrade, upgrade
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 
 from swingbot.core.db.repositories import market_refresh as mr
 
 UTC = timezone.utc
 T0 = datetime(2026, 10, 28, 15, 0, tzinfo=UTC)
 EPOCH = datetime(2000, 1, 1, tzinfo=UTC)
+REPO = pathlib.Path(__file__).resolve().parents[2]
 
 
 def test_quote_currency_due_honours_the_unknown_backoff(db_conn):
@@ -91,7 +96,8 @@ def test_heartbeat_is_one_upserted_row(db_conn):
     h.beat(cadence_s=300, session="extended", cycle_ms=None, last_error="boom",
            now=T0 + timedelta(seconds=30), conn=db_conn)
     assert h.read(conn=db_conn) == {"beat_at": T0 + timedelta(seconds=30), "cadence_s": 300.0,
-                                    "session": "extended", "cycle_ms": None, "last_error": "boom"}
+                                    "session": "extended", "cycle_ms": None, "last_error": "boom",
+                                    "rth_guard_mismatches": 0, "rth_guard_unexplained": 0}
     assert db_conn.execute(sa.text("select count(*) from refresher_heartbeat")).scalar() == 1
 
 
@@ -99,3 +105,63 @@ def test_accessors_are_singletons():
     for accessor in (mr.quote_currency_repo, mr.refresh_queue_repo,
                      mr.refresh_mark_repo, mr.refresher_heartbeat_repo):
         assert accessor() is accessor()
+
+
+#: --- v266 V266-11: the RTH guard's heartbeat counters ------------------------------------
+
+def _counters(h, conn):
+    row = h.read(conn=conn)
+    return row["rth_guard_mismatches"], row["rth_guard_unexplained"]
+
+
+def test_rth_guard_mismatches_accumulate_across_beats(db_conn):
+    h = mr.RefresherHeartbeatRepository()
+    h.add_rth_guard_mismatches(2, conn=db_conn)          # no row yet: dropped, never inserted
+    h.add_rth_guard_unexplained(5, conn=db_conn)
+    assert h.read(conn=db_conn) is None
+    h.beat(cadence_s=30, session="regular", cycle_ms=1, last_error=None, now=T0, conn=db_conn)
+    assert _counters(h, db_conn) == (0, 0)
+    h.add_rth_guard_mismatches(2, conn=db_conn)
+    h.add_rth_guard_unexplained(3, conn=db_conn)
+    h.beat(cadence_s=60, session="afterhours", cycle_ms=2, last_error=None,
+           now=T0 + timedelta(seconds=30), conn=db_conn)   # a beat never resets them
+    h.add_rth_guard_mismatches(1, conn=db_conn)
+    assert _counters(h, db_conn) == (3, 3)
+
+
+def test_rth_guard_counters_ignore_zero_and_negative(db_conn):
+    h = mr.RefresherHeartbeatRepository()
+    h.beat(cadence_s=30, session="regular", cycle_ms=1, last_error=None, now=T0, conn=db_conn)
+    h.add_rth_guard_mismatches(4, conn=db_conn)
+    for n in (0, -3):
+        h.add_rth_guard_mismatches(n, conn=db_conn)
+        h.add_rth_guard_unexplained(n, conn=db_conn)
+    assert _counters(h, db_conn) == (4, 0)
+
+
+def test_rth_guard_counters_are_not_null_with_a_zero_default(db_conn):
+    db_conn.execute(sa.text(
+        "insert into refresher_heartbeat (key, beat_at, cadence_s, session) "
+        "values ('other', now(), 30, 'regular')"))
+    row = db_conn.execute(sa.text(
+        "select rth_guard_mismatches, rth_guard_unexplained from refresher_heartbeat "
+        "where key = 'other'")).one()
+    assert tuple(row) == (0, 0)
+
+
+def _heartbeat_columns(connection) -> set[str]:
+    return {c["name"] for c in sa.inspect(connection).get_columns("refresher_heartbeat")}
+
+
+def test_v266_001_downgrade_drops_both_counters_and_upgrade_restores_them(db_engine_empty):
+    cfg = Config(str(REPO / "alembic.ini"))
+    names = {"rth_guard_mismatches", "rth_guard_unexplained"}
+    with db_engine_empty.begin() as connection:
+        cfg.attributes["connection"] = connection
+        upgrade(cfg, "head")
+        assert names <= _heartbeat_columns(connection)
+        downgrade(cfg, ScriptDirectory.from_config(cfg).get_revision("v266_001").down_revision)
+        remaining = _heartbeat_columns(connection)
+        assert not names & remaining and "cadence_s" in remaining
+        upgrade(cfg, "head")    # leave the shared empty-schema engine at head
+        assert names <= _heartbeat_columns(connection)
