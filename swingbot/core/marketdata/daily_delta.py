@@ -31,6 +31,10 @@ Rules (per file, on its own basis):
            regular close (early close included) is SIP_DELAY old (v266); with
            only `today` given, bars dated before today. A union (merge_adjusted
            for a delta, _union_full for a full fetch), never shallower than the file.
+  guard    alpaca-all only, after the write cut and before the lease (v266):
+           rth_guard.screen_write holds a new bar with a held field and every
+           later bar, keeps the whole cached frame for a held rewrite, and
+           record_result logs and counts on the refresher heartbeat.
   misses   a warm window miss serves the cached frame unchanged; a cold
            alpaca-all full miss goes to the yfinance basis for this call
            (tagged yfinance-fallback); a refused symbol's full miss serves its
@@ -55,7 +59,7 @@ from swingbot import config
 from swingbot.core.market import session
 from swingbot.core.infra.jsonio import atomic_write_json, read_json
 from swingbot.core.infra.swallowed import swallowed
-from swingbot.core.marketdata import data_store, spot_metals, yf_safe
+from swingbot.core.marketdata import data_store, rth_guard, spot_metals, yf_safe
 from swingbot.core.marketdata.adjustments import (
     _ADJUSTMENT_RATIO_DISPERSION, DELTA_OVERLAP_TOLERANCE, MIN_OVERLAP_BARS, merge_adjusted)
 from swingbot.core.marketdata.data_store import OHLCV_COLUMNS
@@ -302,6 +306,21 @@ def _check_source(ticker: str, fresh: pd.DataFrame, basis: str) -> None:
         raise ValueError(f"{ticker}: a {src!r} frame cannot be written to the {basis} cache")
 
 
+def _guarded(ticker: str, closed: pd.DataFrame, basis: str, now: datetime | None) -> pd.DataFrame:
+    """v266: the RTH guard, before the lease (its 30-minute fetch never runs
+    under it). alpaca-all only: new bars from the first held field on are
+    dropped; a held rewrite empties the frame, so the whole cached frame
+    stays. Logs and counts."""
+    if basis != BASIS_ALPACA or closed.empty:
+        return closed
+    cached = read_daily(ticker, basis)
+    cached = _ohlcv(cached) if cached is not None and not cached.empty else None
+    new, rewritten = rth_guard.screen_write(ticker, closed, cached, now=now or _utc_now())
+    rth_guard.record_result(new, ticker)
+    rth_guard.record_result(rewritten, ticker, rewrite=True)
+    return rewritten.kept
+
+
 def write_daily(ticker: str, fresh: pd.DataFrame, *, basis: str, full: bool,
                 today: date | None = None, now: datetime | None = None,
                 anchor_checked: str | None = None) -> pd.DataFrame | None:
@@ -309,6 +328,7 @@ def write_daily(ticker: str, fresh: pd.DataFrame, *, basis: str, full: bool,
     before last_persistable (v266: after their regular close + SIP_DELAY when
     `now` is given or read from the clock; before `today` when only `today` is
     given) as a union with the file, under the key's lease, then the sidecar.
+    alpaca-all bars pass rth_guard first (v266), outside the lease.
     Returns the persisted frame."""
     data_store.refuse_spot_write(ticker)
     _check_source(ticker, fresh, basis)
@@ -318,6 +338,10 @@ def write_daily(ticker: str, fresh: pd.DataFrame, *, basis: str, full: bool,
     closed = closed[closed.index <= pd.Timestamp(through)]
     if closed.empty and not full:
         return read_daily(ticker, basis)
+    screened = _guarded(ticker, closed, basis, now)
+    if screened.empty and not closed.empty:
+        return read_daily(ticker, basis)      # the guard held every bar: write nothing, retry next cycle
+    closed = screened
     with layer.lease(DataKind.DAILY_BARS, ticker, asker=Asker.BACKGROUND,
                      deadline_s=_LEASE_DEADLINE_S) as held:
         if not held:
