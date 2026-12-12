@@ -2,6 +2,7 @@
 heartbeat_watch.sh's backup step runs once an hour."""
 import json
 import pathlib
+import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 
@@ -184,3 +185,77 @@ def test_a_stale_pc_pull_notice_carries_the_failure_reason():
     other = bw.decide(_fresh(restic_hourly=bw.Status("restic_hourly", NOW - 4 * HOUR, "ok", "")),
                       _empty(), NOW, pc_reason="stream:rc=255")
     assert "Last failed pull" not in _posts(other)[0]
+
+
+def test_the_pc_failure_reason_counts_only_when_newer_than_the_last_good_pull(tmp_path):
+    (tmp_path / "LAST_PC_PULL_FAILED").write_text("2026-12-05T09:00:07Z verify:rc=1\n", encoding="utf-8")
+    assert bw.pc_failure_reason(tmp_path, NOW - 3 * DAY) == "verify:rc=1"
+    assert bw.pc_failure_reason(tmp_path, None) == "verify:rc=1"
+    assert bw.pc_failure_reason(tmp_path, NOW - DAY) == ""
+    assert bw.pc_failure_reason(tmp_path, datetime(2026, 12, 5, 9, 0, 7, tzinfo=timezone.utc)) == ""
+    assert bw.pc_failure_reason(tmp_path / "nowhere", None) == ""
+
+
+@pytest.mark.parametrize("text", ["garbage\n", "2026-12-05T09:00:07Z\n", "", "yesterday stream:rc=1\n"])
+def test_a_malformed_failure_marker_gives_no_reason(tmp_path, text):
+    (tmp_path / "LAST_PC_PULL_FAILED").write_text(text, encoding="utf-8")
+    assert bw.pc_failure_reason(tmp_path, None) == ""
+
+
+def test_the_failure_reason_is_cleaned_and_cut(tmp_path):
+    (tmp_path / "LAST_PC_PULL_FAILED").write_text('2026-12-05T09:00:07Z a"b\\' + "x" * 300 + "\n",
+                                                  encoding="utf-8")
+    reason = bw.pc_failure_reason(tmp_path, None)
+    assert reason.startswith("a-b-x") and len(reason) == 120
+
+
+def _cli(tmp_path, *extra):
+    args = ["--status-dir", str(tmp_path / "status"), "--backups-dir", str(tmp_path),
+            "--state", str(tmp_path / "backup_watch.state"), *extra]
+    return subprocess.run([sys.executable, str(HELPER), *args], capture_output=True, text=True,
+                          timeout=60)
+
+
+def test_the_cli_prints_the_line_protocol_and_proposes_the_state(tmp_path):
+    for job in THRESHOLDS:
+        _write(tmp_path / "status", job, NOW - timedelta(minutes=10))
+    _write(tmp_path / "status", "restic_hourly", NOW - 4 * HOUR)
+    r = _cli(tmp_path, "--now", _iso(NOW))
+    assert r.returncode == 0, r.stderr
+    lines = r.stdout.splitlines()
+    assert [l.split()[1] for l in lines if l.startswith("ITEM ")] == [i.job for i in bw.ITEMS]
+    assert "ITEM restic_hourly stale age_h=4" in lines
+    at = lines.index("ITEM restic_hourly stale age_h=4")
+    assert lines[at + 1].startswith("POST [swingbot ops] Backup STALE: restic ")
+    assert lines[at + 2] == "EVENT restic_hourly stale"
+    assert sum(l.startswith("POST ") for l in lines) == 1
+    nxt = tmp_path / "backup_watch.state.next"
+    raw = nxt.read_bytes()
+    assert raw.endswith(b"\n") and b"\r" not in raw and raw.count(b"\n") == 1
+    assert json.loads(raw)["last_eval"] == _iso(NOW)
+    assert not (tmp_path / "backup_watch.state").exists()
+    assert not (tmp_path / "backup_watch.state.next.tmp").exists()
+
+
+def test_the_cli_skips_within_the_hour_and_proposes_nothing(tmp_path):
+    _cli(tmp_path, "--now", _iso(NOW))
+    nxt = tmp_path / "backup_watch.state.next"
+    nxt.replace(tmp_path / "backup_watch.state")
+    soon = _cli(tmp_path, "--now", _iso(NOW + timedelta(minutes=5)))
+    assert soon.returncode == 0 and soon.stdout.splitlines() == ["SKIP not-due"]
+    assert not nxt.exists()
+
+
+def test_the_cli_names_the_pc_failure_when_it_is_newer(tmp_path):
+    _write(tmp_path / "status", "pc_pull", NOW - 9 * DAY)
+    (tmp_path / "LAST_PC_PULL_FAILED").write_text("2026-12-06T09:00:03Z stage:rc=255\n",
+                                                  encoding="utf-8")
+    r = _cli(tmp_path, "--now", _iso(NOW))
+    post = next(l for l in r.stdout.splitlines() if "PC pull" in l)
+    assert post.endswith("Last failed pull: stage:rc=255.")
+
+
+def test_the_cli_refuses_bad_arguments(tmp_path):
+    assert _cli(tmp_path, "--now", "noon").returncode == 2
+    assert _cli(tmp_path, "--bogus").returncode == 2
+    assert not (tmp_path / "backup_watch.state.next").exists()

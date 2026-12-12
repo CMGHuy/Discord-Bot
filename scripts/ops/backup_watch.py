@@ -10,6 +10,8 @@ logs/backup_watch.state, and prints one line per decision for the shell:
   POST <text>                      one webhook notice (plain ASCII, no quote or backslash)
   EVENT <job> <stale|fail|ok>      one best-effort backup.job event (the shell filters weekdays)
 
+  python3 scripts/ops/backup_watch.py --status-dir DIR --backups-dir DIR --state FILE [--now ISO]
+
 The proposed next state goes to <state>.next; the shell renames it over the
 state only when every POST was delivered, so an undelivered notice is retried.
 Stdlib only: it runs under the VM host's python3, outside the bot image.
@@ -18,7 +20,10 @@ Owner: the partner (ops). Lives as long as the backups it watches (v265).
 """
 from __future__ import annotations
 
+import argparse
 import json
+import os
+import sys
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -91,6 +96,22 @@ def read_status(path: Path) -> Status:
     if finished is None or data.get("outcome") not in OUTCOMES:
         return unknown
     return Status(path.stem, finished, data["outcome"], clean(data.get("detail", "")))
+
+
+def pc_failure_reason(backups_dir: Path, ok_finished: datetime | None) -> str:
+    """The LAST_PC_PULL_FAILED reason when that marker is newer than the last
+    verified pull, else ''. A good pull never removes the marker (v265 part 2)."""
+    try:
+        text = (backups_dir / "LAST_PC_PULL_FAILED").read_text(encoding="utf-8").strip()
+    except (OSError, ValueError):
+        return ""
+    stamp, _, reason = text.partition(" ")
+    failed = parse_iso(stamp)
+    if failed is None or not reason.strip():
+        return ""
+    if ok_finished is not None and failed <= ok_finished:
+        return ""
+    return clean(reason.strip(), 120)
 
 
 def empty_state() -> dict:
@@ -179,3 +200,43 @@ def decide(statuses: dict[str, Status], state: dict, now: datetime, pc_reason: s
         item_lines, items[item.job] = _step(item, status, items.get(item.job) or {}, now, pc_reason)
         lines += item_lines
     return Decision(lines, {"last_eval": iso(now), "items": items}, True)
+
+
+def write_next(state_path: Path, state: dict) -> Path:
+    """The proposed state as <state>.next (temp file + rename); <state> itself is the shell's."""
+    nxt = state_path.with_name(state_path.name + ".next")
+    tmp = nxt.with_name(nxt.name + ".tmp")
+    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(state, sort_keys=True) + "\n")
+    os.replace(tmp, nxt)
+    return nxt
+
+
+def _args(argv: list[str] | None) -> argparse.Namespace:
+    p = argparse.ArgumentParser(description="v265 backup freshness decision (heartbeat_watch.sh)")
+    p.add_argument("--status-dir", required=True, type=Path)
+    p.add_argument("--backups-dir", required=True, type=Path)
+    p.add_argument("--state", required=True, type=Path)
+    p.add_argument("--now", default=None, help="YYYY-MM-DDTHH:MM:SSZ (tests); default the clock")
+    return p.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    # LF line ends on every OS: the shell step parses this output with $(...), which keeps a CR.
+    sys.stdout.reconfigure(newline="\n")
+    args = _args(argv)
+    now = parse_iso(args.now) if args.now else datetime.now(timezone.utc).replace(microsecond=0)
+    if now is None:
+        print(f"backup_watch: bad --now {args.now!r}", file=sys.stderr)
+        return 2
+    statuses = {item.job: read_status(args.status_dir / f"{item.job}.json") for item in ITEMS}
+    reason = pc_failure_reason(args.backups_dir, statuses["pc_pull"].finished)
+    decision = decide(statuses, load_state(args.state), now, reason)
+    print("\n".join(decision.lines))
+    if decision.due:
+        write_next(args.state, decision.state)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
