@@ -1,9 +1,16 @@
 """pull_backups.sh's step order and safety rules (v120 section 2). It needs the
 VM, so this pins what an edit could silently break."""
+import hashlib
+import json
+import os
 import pathlib
 import re
+import subprocess
+import sys
 
 import pytest
+
+from tests.scripts.conftest import _working_bash
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[2] / "scripts" / "ops" / "pull_backups.sh"
 
@@ -92,7 +99,7 @@ def test_empty_argument_guards_on_destructive_remote_modes(src):
 
 def test_stage_calls_do_not_read_the_script_from_stdin(src):
     assert "./scripts/ops/backup_db.sh)\"" not in src
-    assert "backup_db.sh </dev/null" in src
+    assert "./scripts/ops/backup_db.sh --source pull </dev/null" in src
     assert "docker compose exec -T db psql" in src
     assert re.search(r"SHOW server_version'[^\n]*</dev/null", src)
 
@@ -412,3 +419,159 @@ def test_refused_and_stable_runs_never_write_nothing_pulled(tmp_path):
     assert not (root / "backups" / "LAST_PULL").exists()
     root, r = _run_script(tmp_path, ["--stable", "stable-2026-10-01"], stamp, ["cat >/dev/null", "exit 1"])
     assert not (root / "backups" / "LAST_PULL").exists()
+
+
+# ---- v265: the pull tells the VM ---------------------------------------------
+
+ISO = r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"
+
+def _log_line():
+    return "printf '%s\\n' \"$1\" >> \"$CALLS\""
+
+def _marking_shim(mark_rc=0, stream_ok=True):
+    """The complete-pull shim plus: every command line is appended to $CALLS
+    and `mark` exits mark_rc. stream_ok=False: stream sends a short tar, fails."""
+    head = ["cat >/dev/null", _log_line(), 'case "$1" in', f'  *"mark "*) exit {mark_rc} ;;']
+    if stream_ok:
+        return head + _complete_pull_shim()[2:]
+    return head + ['  *"stream "*) set -- $1; d="$(mktemp -d)"; mkdir "$d/$5"; echo hi > "$d/$5/f"; '
+                   'tar czf - -C "$d" "$5" | base64 -w0; exit 1 ;;', "  *) exit 0 ;;", "esac"]
+
+def _run_pull(base, stamp, shim_body, args=()):
+    """Run the real script from a copied repo under base; returns
+    (backups dir, completed process, logged wrapper command lines)."""
+    root = base / "repo"
+    (root / "scripts" / "ops").mkdir(parents=True, exist_ok=True)
+    for n in ("pull_backups.sh", "backup_manifest.py"):
+        (root / "scripts" / "ops" / n).write_bytes((SCRIPT.parent / n).read_bytes())
+    shim = base / "shim.sh"
+    shim.write_text(chr(10).join(shim_body) + chr(10), encoding="utf-8", newline=chr(10))
+    calls = base / "calls.log"
+    backups = root / "backups"
+    env = {**os.environ, "SSH_HETZNER": shim.as_posix(), "PULL_STAMP": stamp,
+           "PY": sys.executable.replace(chr(92), "/"), "ROOT": root.as_posix(),
+           "CALLS": calls.as_posix(), "SWINGBOT_BACKUPS_DIR": backups.as_posix()}
+    r = subprocess.run([_bash(), (root / "scripts/ops/pull_backups.sh").as_posix(), *args],
+                       cwd=root, env=env, capture_output=True, text=True, timeout=120)
+    lines = calls.read_text(encoding="utf-8").splitlines() if calls.exists() else []
+    return backups, r, lines
+
+def _marks(lines):
+    return [ln.split("bash -s -- ", 1)[1] for ln in lines if "bash -s -- mark " in ln]
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_good_pull_marks_the_vm_and_exits_zero(tmp_path):
+    stamp = "2026-12-06T09-00Z"
+    backups, r, lines = _run_pull(tmp_path, stamp, _marking_shim())
+    assert r.returncode == 0, r.stdout + r.stderr
+    marks = _marks(lines)
+    assert len(marks) == 1, lines
+    mode, verdict, size, sha = marks[0].split()
+    assert (mode, verdict) == ("mark", "ok")
+    manifest = backups / "pulls" / stamp / "manifest.json"
+    assert sha == hashlib.sha256(manifest.read_bytes()).hexdigest()
+    assert int(size) > 0 and f"bytes={size} " in r.stdout
+    assert "WARNING" not in r.stderr
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_failed_marker_write_never_changes_the_exit_code(tmp_path):
+    good, bad = tmp_path / "good", tmp_path / "bad"
+    good.mkdir()
+    bad.mkdir()
+    _, r, _ = _run_pull(good, "2026-12-06T09-01Z", _marking_shim(mark_rc=1))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "pull_backups: PASS" in r.stdout
+    assert "pull_backups: WARNING could not record the pull on the VM" in r.stderr
+    _, r, lines = _run_pull(bad, "2026-12-06T09-02Z", _marking_shim(mark_rc=1, stream_ok=False))
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert _marks(lines) == ["mark fail stream:rc=1"]
+    assert "pull_backups: WARNING could not record the failure on the VM" in r.stderr
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_failed_pull_marks_the_vm_with_its_step(tmp_path):
+    _, r, lines = _run_pull(tmp_path, "2026-12-06T09-03Z", _marking_shim(stream_ok=False))
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert _marks(lines) == ["mark fail stream:rc=1"]
+    assert "WARNING" not in r.stderr
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_stage_failure_marks_the_vm_with_the_stage_step(tmp_path):
+    _, r, lines = _run_pull(tmp_path, "2026-12-06T09-04Z", ["cat >/dev/null", _log_line(), "exit 1"])
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert _marks(lines) == ["mark fail stage:rc=1"]
+    assert "(nothing pulled)" in r.stderr
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_refused_and_stable_runs_never_mark_the_vm(tmp_path):
+    stamp = "2026-12-06T09-05Z"
+    _good_folder(tmp_path, stamp)
+    body = ["cat >/dev/null", _log_line(), "exit 1"]
+    _, r, lines = _run_pull(tmp_path, stamp, body)
+    assert r.returncode == 2 and lines == []
+    _, r, lines = _run_pull(tmp_path, stamp, body, ["--stable", "stable-2026-12-01"])
+    assert r.returncode != 0 and _marks(lines) == []
+
+def test_marker_writes_are_guarded_and_run_before_the_exit(src):
+    trap = _func(src, "cleanup_outbox")
+    assert trap.index('mark_vm "$rc"') < trap.index('exit "$rc"')
+    body = _func(src, "mark_vm")
+    assert '[ "$PULL_STARTED" = 1 ] || return 0' in body
+    calls = [ln for ln in body.splitlines() if "remote mark" in ln]
+    assert len(calls) == 2
+    assert all('|| echo "pull_backups: WARNING' in ln for ln in calls), calls
+    pull = _func(src, "pull_normal")
+    assert pull.index("PULL_FAIL_REASON=stage") < pull.index("remote stage")
+    assert pull.index("PULL_FAIL_REASON=verify") < pull.index("backup_manifest.py verify")
+    assert pull.index("backup_manifest.py verify") < pull.index("PULL_MANIFEST_SHA=")
+
+def _remote_body(src, vm):
+    body = _remote(src).split(chr(10), 1)[1]
+    assert body.count("cd /opt/swing-bot") == 1
+    return body.replace("cd /opt/swing-bot", 'cd "' + vm.as_posix() + '"')
+
+@pytest.fixture
+def vm(tmp_path):
+    root = tmp_path / "vm"
+    (root / "scripts" / "ops").mkdir(parents=True)
+    (root / "backups").mkdir()
+    helper = SCRIPT.parent / "write_status.sh"
+    (root / "scripts" / "ops" / "write_status.sh").write_bytes(helper.read_bytes())
+    return root
+
+def _vm_run(src, vm, *args):
+    """Run the REMOTE heredoc as the VM would, rooted at vm. Bytes in, so no
+    CRLF translation reaches bash on Windows."""
+    bash = _working_bash(vm)
+    if bash is None:
+        pytest.skip("no bash that can see host paths")
+    env = {**os.environ}
+    env.pop("SWINGBOT_STATUS_DIR", None)
+    r = subprocess.run([bash, "-s", "--", *args], input=_remote_body(src, vm).encode("utf-8"),
+                       env=env, capture_output=True, timeout=60)
+    return r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
+
+def test_vm_mark_ok_writes_the_marker_and_the_pc_pull_status(src, vm):
+    sha = "ab" * 32
+    rc, _, err = _vm_run(src, vm, "mark", "ok", "4096", sha)
+    assert rc == 0, err
+    marker = (vm / "backups" / "LAST_PC_PULL").read_text(encoding="utf-8")
+    assert re.fullmatch(ISO + " 4096 " + sha + "\n", marker), marker
+    status = json.loads((vm / "backups" / "status" / "pc_pull.json").read_text(encoding="utf-8"))
+    assert (status["job"], status["outcome"], status["detail"]) == ("pc_pull", "ok", "4096 " + sha)
+    assert not (vm / "backups" / "LAST_PC_PULL_FAILED").exists()
+    assert not list((vm / "backups").glob(".LAST_PC_PULL*"))
+
+def test_vm_mark_fail_writes_only_the_failed_marker(src, vm):
+    rc, _, err = _vm_run(src, vm, "mark", "fail", "stream:rc=1")
+    assert rc == 0, err
+    marker = (vm / "backups" / "LAST_PC_PULL_FAILED").read_text(encoding="utf-8")
+    assert re.fullmatch(ISO + " stream:rc=1\n", marker), marker
+    assert not (vm / "backups" / "LAST_PC_PULL").exists()
+    assert not (vm / "backups" / "status").exists()
+
+@pytest.mark.parametrize("args", [("mark",), ("mark", "maybe"), ("mark", "ok", "12x", "ab" * 32),
+                                  ("mark", "ok", "1", "xyz"), ("mark", "fail"), ("mark", "fail", "a;b")])
+def test_vm_mark_rejects_bad_arguments_and_writes_nothing(src, vm, args):
+    rc, _, _ = _vm_run(src, vm, *args)
+    assert rc == 2
+    assert list((vm / "backups").iterdir()) == []
