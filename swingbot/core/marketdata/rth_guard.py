@@ -22,6 +22,7 @@ The write path (screen_write) also re-screens rewritten cached bars, all or noth
 from __future__ import annotations
 
 import datetime as dt
+import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
@@ -29,6 +30,8 @@ import pandas as pd
 
 from swingbot.core.market.session import (
     NYSE_HOLIDAYS, RTH_OPEN, TAPE_CLOSE, TAPE_OPEN, US_MARKET_TZ, now_et, session_close)
+
+log = logging.getLogger(__name__)
 
 TICK = 0.01
 PRICE_TOL_PCT = 0.0005
@@ -486,3 +489,48 @@ def screen_write(ticker: str, closed: pd.DataFrame, cached: pd.DataFrame | None,
 
     new = screen_new_bars(ticker, closed, after=after, now=now, fetch=once)
     return new, screen_rewritten_bars(ticker, new.kept, cached, now=now, fetch=once)
+
+
+#: --- v266 V266-12b: log and count one screen ---------------------------------------------
+
+def _count_on_heartbeat(held: int, unexplained: int) -> None:
+    """Add to the heartbeat counters; a failure never blocks a write."""
+    if held <= 0 and unexplained <= 0:
+        return
+    try:
+        from swingbot.core.db.repositories.market_refresh import refresher_heartbeat_repo
+        repo = refresher_heartbeat_repo()
+        if held > 0:
+            repo.add_rth_guard_mismatches(held)
+        if unexplained > 0:
+            repo.add_rth_guard_unexplained(unexplained)
+    except Exception as exc:  # noqa: BLE001 -- a counter must never block a daily write
+        from swingbot.core.infra.swallowed import swallowed
+        swallowed(log, "marketdata.rth_guard.count", exc, "rth_guard count not recorded: %s", exc)
+
+
+def _kept_from_cache(result: GuardResult) -> int:
+    """Changed cached bars a rewrite screen kept from the cache (0 when it landed)."""
+    if isinstance(result, RewriteResult) and result.rewritten and result.kept.empty:
+        return result.rewritten
+    return 0
+
+
+def record_result(result: GuardResult, ticker: str, *, rewrite: bool = False) -> None:
+    """Log and count one screen (spec section 3, controller decision a): held
+    days at WARNING, unexplained days at INFO, a failed fetch at WARNING, and a
+    rewrite kept from the cache as one summary line; held days count in
+    rth_guard_mismatches, unexplained days in rth_guard_unexplained."""
+    suffix = " (rewrite, cached bar kept)" if rewrite else ""
+    for m in result.mismatches:
+        log.warning("rth_guard mismatch %s %s %s%s", ticker, m.day.isoformat(), ",".join(m.fields), suffix)
+    for m in result.unexplained:
+        log.info("rth_guard unexplained %s %s %s", ticker, m.day.isoformat(), ",".join(m.fields))
+    if result.unchecked == UNCHECKED_FETCH_FAILED:
+        what = "rewritten bars keep their cached values" if rewrite else "new bars held until the next write"
+        log.warning("rth_guard fetch-failed %s: %s", ticker, what)
+    kept = _kept_from_cache(result)
+    if kept:
+        log.warning("rth_guard rewrite held %s: %d rewritten bar(s) kept from the cache, nothing written",
+                    ticker, kept)
+    _count_on_heartbeat(len(result.mismatches), len(result.unexplained))

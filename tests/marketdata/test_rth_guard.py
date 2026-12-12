@@ -526,3 +526,85 @@ def test_screen_write_on_a_cold_cache_screens_every_reachable_row():
     new, rewritten = g.screen_write("AAPL", _clean(), None, now=NOW, fetch=fetch)
     assert fetch.calls == [(["AAPL"], D1, D3)]
     pd.testing.assert_frame_equal(rewritten.kept, _clean())
+
+
+#: --- record_result: log lines and heartbeat counters (V266-12b) -------------------------
+import logging
+
+
+class _Repo:
+    def __init__(self, exc=None):
+        self.exc, self.calls = exc, []
+
+    def add_rth_guard_mismatches(self, n, *, conn=None):
+        if self.exc is not None:
+            raise self.exc
+        self.calls.append(("held", n))
+
+    def add_rth_guard_unexplained(self, n, *, conn=None):
+        self.calls.append(("unexplained", n))
+
+
+@pytest.fixture
+def repo(monkeypatch):
+    from swingbot.core.db.repositories import market_refresh
+    fake = _Repo()
+    monkeypatch.setattr(market_refresh, "refresher_heartbeat_repo", lambda: fake)
+    return fake
+
+
+def _guard_lines(caplog):
+    return [(r.levelno, r.getMessage()) for r in caplog.records if r.name == g.__name__]
+
+
+def test_record_result_logs_held_at_warning_and_unexplained_at_info(repo, caplog):
+    caplog.set_level(logging.INFO, logger=g.__name__)
+    res = g.GuardResult(kept=_clean(), mismatches=(g.Mismatch("AAPL", D2, ("High", "Volume")),),
+                        unexplained=(g.Mismatch("AAPL", D1, ("Volume",)), g.Mismatch("AAPL", D3, ("Open",))))
+    g.record_result(res, "AAPL")
+    assert _guard_lines(caplog) == [
+        (logging.WARNING, "rth_guard mismatch AAPL 2026-10-14 High,Volume"),
+        (logging.INFO, "rth_guard unexplained AAPL 2026-10-13 Volume"),
+        (logging.INFO, "rth_guard unexplained AAPL 2026-10-15 Open")]
+    assert repo.calls == [("held", 1), ("unexplained", 2)]
+
+
+def test_record_result_of_a_held_rewrite_adds_one_summary_line(repo, caplog):
+    caplog.set_level(logging.INFO, logger=g.__name__)
+    res = g.RewriteResult(kept=_clean().iloc[0:0], rewritten=3,
+                          mismatches=(g.Mismatch("AAPL", D1, ("Low",)), g.Mismatch("AAPL", D3, ("High",))))
+    g.record_result(res, "AAPL", rewrite=True)
+    assert _guard_lines(caplog) == [
+        (logging.WARNING, "rth_guard mismatch AAPL 2026-10-13 Low (rewrite, cached bar kept)"),
+        (logging.WARNING, "rth_guard mismatch AAPL 2026-10-15 High (rewrite, cached bar kept)"),
+        (logging.WARNING, "rth_guard rewrite held AAPL: 3 rewritten bar(s) kept from the cache, nothing written")]
+    assert repo.calls == [("held", 2)]
+
+
+def test_record_result_marks_a_failed_fetch(repo, caplog):
+    caplog.set_level(logging.INFO, logger=g.__name__)
+    g.record_result(g.GuardResult(kept=_clean(), unchecked=g.UNCHECKED_FETCH_FAILED), "AAPL")
+    g.record_result(g.RewriteResult(kept=_clean().iloc[0:0], unchecked=g.UNCHECKED_FETCH_FAILED, rewritten=2),
+                    "AAPL", rewrite=True)
+    assert _guard_lines(caplog) == [
+        (logging.WARNING, "rth_guard fetch-failed AAPL: new bars held until the next write"),
+        (logging.WARNING, "rth_guard fetch-failed AAPL: rewritten bars keep their cached values"),
+        (logging.WARNING, "rth_guard rewrite held AAPL: 2 rewritten bar(s) kept from the cache, nothing written")]
+    assert repo.calls == []                                     # a failed fetch is not a held field
+
+
+def test_record_result_of_a_clean_or_unchecked_screen_is_silent(repo, caplog):
+    caplog.set_level(logging.DEBUG, logger=g.__name__)
+    for res in (g.GuardResult(kept=_clean()), g.RewriteResult(kept=_clean(), rewritten=2),
+                g.GuardResult(kept=_clean(), unchecked=g.UNCHECKED_NO_PROVIDER)):
+        g.record_result(res, "AAPL", rewrite=isinstance(res, g.RewriteResult))
+    assert [line for line in _guard_lines(caplog) if line[0] >= logging.INFO] == []
+    assert repo.calls == []
+
+
+def test_a_counter_failure_is_swallowed(monkeypatch, caplog):
+    from swingbot.core.db.repositories import market_refresh
+    monkeypatch.setattr(market_refresh, "refresher_heartbeat_repo",
+                        lambda: _Repo(exc=RuntimeError("db down")))
+    g.record_result(g.GuardResult(kept=_clean(), mismatches=(g.Mismatch("AAPL", D2, ("High",)),)), "AAPL")
+    assert any(getattr(r, "swallowed_tag", None) == "marketdata.rth_guard.count" for r in caplog.records)
