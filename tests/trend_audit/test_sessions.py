@@ -70,6 +70,17 @@ def test_session_bars_keep_a_mid_session_gap_without_renumbering_across_days():
     assert len(got) == 25 and got["bar_no"].iloc[-1] == 24
 
 
+def test_session_bars_drop_bars_before_the_session_open():
+    full = sessions.AuditSession(D1, datetime(2016, 1, 4, 9, 30),
+                                 datetime(2016, 1, 4, 16, 0), 26, False)
+    raw = _bars(D1, 28, first="09:00")
+    got = sessions.session_bars(raw, [full])
+    assert len(got) == 26
+    assert got.index[0] == pd.Timestamp("2016-01-04 09:30")
+    assert got["bar_no"].iloc[0] == 0
+    assert got.index[-1] == pd.Timestamp("2016-01-04 15:45")
+
+
 def test_coverage_lists_missing_and_short_sessions_per_year():
     expected = [D1, D2, D3, date(2017, 1, 3), date(2017, 1, 4)]
     counts = {D1: 26, D2: 20, date(2017, 1, 3): 14, date(2017, 1, 4): 26}
