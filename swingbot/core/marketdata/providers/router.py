@@ -552,6 +552,28 @@ def daily_bars_between(tickers, start, end) -> dict:
     return _tag(got, SOURCE_ALPACA)
 
 
+#: v266: 30-minute bins per symbol-day under 23/5 (46 live bins, rounded up).
+HALFHOUR_ROWS_PER_DAY = 48
+
+
+def halfhour_bins(tickers, start, end):
+    """v266 RTH guard: all-session 30-minute bins, New York dates start..end
+    (the provider adds the evening before ``start``). None when no Alpaca
+    provider is active, so the guard passes bars unchecked; a failed batch
+    leaves its tickers absent, so the guard holds their bars. Alpaca-only:
+    spot and non-eligible symbols are never fetched, nothing falls back."""
+    _, tickers = spot_metals.split_spot(tickers)
+    if _active_provider() is None:
+        return None
+    wanted = [t for t in tickers if is_alpaca_eligible(t)]
+    n = max(1, ROWS_PER_PAGE // (((end - start).days + 2) * HALFHOUR_ROWS_PER_DAY))
+    batches = [wanted[i:i + n] for i in range(0, len(wanted), n)]
+    got = {}
+    for part in _attempt_many("halfhour_bins", batches, start, end):
+        got.update(part or {})
+    return _tag(got, SOURCE_ALPACA)
+
+
 def latest_prices(tickers, yf_fetch):
     spot, tickers = spot_metals.split_spot(tickers)
     wanted, rest = _split(tickers)

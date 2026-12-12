@@ -512,3 +512,37 @@ def test_tape_is_live_is_the_phase_clock(monkeypatch):
     monkeypatch.setattr(ap.session, "is_market_live", lambda now: seen.append(now) or True)
     now = _utc(2026, 11, 10, 8, 0)
     assert ap._tape_is_live(now) is True and seen == [now]
+
+
+
+#: --- v266: all-session 30-minute bins for the RTH guard ------------------------------
+
+def test_halfhour_bins_serves_every_session_on_the_new_york_clock():
+    from datetime import date
+    stamps = ("2026-09-24T00:00:00Z",   # 20:00 ET Sep 23: the first bin asked for
+              "2026-09-24T13:30:00Z",   # 09:30 ET
+              "2026-09-24T20:00:00Z",   # 16:00 ET, the closing-cross bin
+              "2026-09-25T02:00:00Z")   # 22:00 ET Sep 24, night session
+    c = FakeClient(bars={"AAPL": [{"t": t, "o": 1.0, "h": 2.0, "l": 0.5, "c": 1.5, "v": 10}
+                                  for t in stamps]})
+    out = _prov(c).halfhour_bins(["AAPL"], date(2026, 9, 24), date(2026, 9, 24))
+    req = c.requests[0]
+    assert str(req.feed.value) == "sip" and str(req.adjustment.value) == "all"
+    assert str(req.timeframe) == "30Min"
+    # alpaca-py converts to UTC and drops tzinfo: 20:00 EDT Sep 23 .. 00:00 EDT Sep 25
+    assert req.start == datetime(2026, 9, 24, 0, 0)
+    assert req.end == datetime(2026, 9, 25, 4, 0)
+    df = out["AAPL"]
+    assert list(df.columns) == ["Open", "High", "Low", "Close", "Volume"]
+    assert df.index.name == "Datetime" and str(df.index.tz) == "America/New_York"
+    assert [str(t) for t in df.index] == ["2026-09-23 20:00:00-04:00", "2026-09-24 09:30:00-04:00",
+                                          "2026-09-24 16:00:00-04:00", "2026-09-24 22:00:00-04:00"]
+
+
+def test_halfhour_bins_passes_a_requested_adjustment_and_drops_empty_symbols():
+    from datetime import date
+    c = FakeClient(bars={**_barset(["AAPL"]), "MSFT": []})
+    out = _prov(c).halfhour_bins(["AAPL", "MSFT"], date(2026, 9, 24), date(2026, 9, 25),
+                                 adjustment=ap.Adjustment.RAW)
+    assert str(c.requests[0].adjustment.value) == "raw"
+    assert set(out) == {"AAPL"}

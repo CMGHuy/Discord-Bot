@@ -54,6 +54,18 @@ def _frames_from_raw(raw: dict) -> dict:
     return out
 
 
+_YF_COLS = ["Open", "High", "Low", "Close", "Volume"]
+
+
+def _ny_bins(df: pd.DataFrame) -> pd.DataFrame:
+    """v266: a raw 30-minute frame as yf columns over a New York tz-aware
+    index, every session kept (the guard picks its own window)."""
+    out = pd.DataFrame(df[_FRAME_COLS].to_numpy(dtype="float64"), columns=_YF_COLS,
+                       index=pd.DatetimeIndex(df.index).tz_convert(NY))
+    out.index.name = "Datetime"
+    return out
+
+
 class AlpacaMiss(Exception):
     """Alpaca could not answer; the router falls back to yfinance."""
 
@@ -152,6 +164,19 @@ class AlpacaProvider:
         raw = self._bars([ticker], TimeFrame(30, TimeFrameUnit.Minute), start)
         df = raw.get(ticker)
         return None if df is None or df.empty else to_yf_hourly(df)
+
+    def halfhour_bins(self, tickers, start, end, *, adjustment=Adjustment.ALL):
+        """v266 RTH guard: every session's 30-minute bins for New York dates
+        start..end, from 20:00 the evening before ``start`` (the trade_date
+        window) to midnight after ``end``. SIP, ``adjustment`` (default ALL,
+        the daily bars' own adjustment, so a dividend never false-alarms);
+        New York tz-aware index, yf columns, each bin stamped at its start."""
+        lo = datetime.combine(start - timedelta(days=1), dtime(20, 0), tzinfo=NY)
+        hi = datetime.combine(end + timedelta(days=1), dtime(0, 0), tzinfo=NY)
+        raw = self._bars(tickers, TimeFrame(30, TimeFrameUnit.Minute),
+                         lo.astimezone(timezone.utc), hi.astimezone(timezone.utc),
+                         adjustment=adjustment)
+        return {t: _ny_bins(df) for t, df in raw.items() if not df.empty}
 
     def history_bars(self, ticker, timeframe, start, end):
         """v162: one symbol's raw bars over [start, end] for the history store.
