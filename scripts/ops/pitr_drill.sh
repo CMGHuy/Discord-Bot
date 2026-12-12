@@ -61,6 +61,7 @@ check() {       # name command... -> records name in FAILED_CHECKS when the comm
 
 drill_main() {
   exec 2>&1
+  exec 3>&1      # the run's real stdout, for cleanup: a trap can fire inside a `>/dev/null` call
   trap cleanup EXIT
   trap 'fail_at signal' INT TERM HUP
   echo "=== $(date -u +%Y-%m-%dT%H:%M:%SZ) PITR drill ==="
@@ -138,6 +139,8 @@ finish() {      # outcome detail notice -> status file and ops notice, both best
 cleanup() {
   rc=$?
   set +e
+  exec 1>&3 2>&1 # back to the run's stdout, whatever redirection the trap fired in
+  trap '' PIPE   # a dead tee must not kill the verdict, status write or notice
   trap - INT TERM HUP
   torn=yes
   teardown || torn=no
@@ -160,8 +163,9 @@ cleanup() {
 }
 
 # Cron appends stdout to the log itself (install_pitr_crons.sh); tee only when it does not.
+# tee ignores INT/TERM/HUP so a terminal Ctrl-C still logs the VERDICT cleanup prints.
 if [ /dev/stdout -ef "$LOG" ]; then
   drill_main
 else
-  drill_main | tee -a "$LOG"
+  drill_main | (trap '' INT TERM HUP; exec tee -a "$LOG")
 fi

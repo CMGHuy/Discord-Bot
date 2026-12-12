@@ -71,6 +71,7 @@ TARGET = "2026-12-02 04:30:05+00"
 STUBS = r'''
 docker() {
   printf '%s\n' "$*" >> "$STUB/docker.log"
+  case "$*" in *"${DRILL_SIGNAL_ON:-@never@}"*) ctrl_c ;; esac
   case "$*" in *"${DRILL_FAIL_ON:-@never@}"*) return 1 ;; esac
   case "$*" in
     *"to_char(clock_timestamp()"*) echo "2026-12-02 04:30:05+00" ;;
@@ -91,7 +92,24 @@ python3() {
 }
 curl() { printf '%s\n' "$*" >> "$STUB/curl.log"; return "${DRILL_CURL_RC:-0}"; }
 sleep() { return 0; }
-export -f docker python3 curl sleep
+# A terminal Ctrl-C (or a TERM to the group): DRILL_SIGNAL (default INT) to the
+# log's tee (a child of the script, $$) and to the drill body itself, then wait
+# up to 2s for tee to go if it is going to.
+ctrl_c() {
+  local f pid comm state ppid tee="" i
+  for f in /proc/[0-9]*/stat; do
+    read -r pid comm state ppid _ < "$f" 2>/dev/null || continue
+    if [ "$ppid" = "$$" ] && [ "$comm" = "(tee)" ]; then tee="$pid"; fi
+  done
+  [ -n "$tee" ] && kill -"${DRILL_SIGNAL:-INT}" "$tee"
+  for i in $(seq 1 20); do
+    { [ -n "$tee" ] && [ -e "/proc/$tee/stat" ]; } || break
+    command sleep 0.1
+  done
+  printf 'tee=%s\n' "${tee:-none}" >> "$STUB/ctrl_c.log"
+  kill -"${DRILL_SIGNAL:-INT}" "$BASHPID"
+}
+export -f docker python3 curl sleep ctrl_c
 '''
 
 
@@ -223,3 +241,40 @@ def test_an_undelivered_notice_never_changes_the_verdict(run_bash, tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     assert "WARNING ops notice not delivered" in r.stdout + r.stderr
     assert _status(root)["outcome"] == "ok"
+
+
+def test_an_empty_db_image_fails_at_step_image_and_still_tears_down(run_bash, tmp_path):
+    root, stub = _drill_repo(tmp_path)
+    r = _run_drill(run_bash, root, stub, DRILL_ENV_VALUE="")
+    assert r.returncode == 1, r.stdout + r.stderr
+    verdicts = _verdicts(r)
+    assert len(verdicts) == 1 and verdicts[0].endswith("target=none FAIL step=image")
+    assert "down -v" in _last_docker(stub)
+    assert _status(root)["detail"] == "FAIL step=image"
+
+
+@pytest.mark.parametrize("sig", ["INT", "TERM"])
+def test_a_signal_mid_run_still_tears_down_and_records_one_verdict(run_bash, tmp_path, sig):
+    # The signal reaches tee too, and lands inside a `>/dev/null` call; the
+    # verdict, status file and notice must survive both.
+    root, stub = _drill_repo(tmp_path)
+    r = _run_drill(run_bash, root, stub, DRILL_SIGNAL_ON="pg_switch_wal", DRILL_SIGNAL=sig)
+    assert _stub_log(stub, "ctrl_c.log").strip() != "tee=none", "tee not found"
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "down -v" in _last_docker(stub)
+    assert _status(root)["detail"] == "FAIL step=signal"
+    assert "PITR drill FAILED at step signal" in _stub_log(stub, "curl.log")
+    verdicts = _verdicts(r)
+    assert len(verdicts) == 1 and verdicts[0].endswith("FAIL step=signal")
+    log = (root / "logs" / "pitr_drill.log").read_text(encoding="utf-8")
+    assert log.count("VERDICT ") == 1
+
+
+def test_cleanup_survives_a_dead_tee():
+    src = SCRIPT.read_text(encoding="utf-8")
+    cleanup = src[src.index("cleanup() {"):]
+    assert cleanup.index("exec 1>&3 2>&1") < cleanup.index("verdict_line")
+    assert cleanup.index("trap '' PIPE") < cleanup.index("verdict_line")
+    body = src[src.index("drill_main() {"):]
+    assert body.index("exec 3>&1") < body.index("trap cleanup EXIT")
+    assert "(trap '' INT TERM HUP; exec tee -a \"$LOG\")" in src
