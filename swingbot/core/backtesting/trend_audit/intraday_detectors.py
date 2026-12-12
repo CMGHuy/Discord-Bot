@@ -113,3 +113,92 @@ def _parity_day(bars_rth: pd.DataFrame, bars: pd.DataFrame, got: pd.Series,
         if got[t] != want:
             out.append(f"{t:%Y-%m-%d %H:%M}: d0 {got[t]} != classify {want}")
     return out
+
+
+D2_BAND = 0.25
+OPENING_BARS = 2
+INTRADAY_DETECTORS = ("D0", "D1", "D2", "D3")
+GATED_INTRADAY = ("D1", "D2", "D3")
+
+
+def _opening(bars: pd.DataFrame, sessions: Sequence[AuditSession]) -> pd.Series:
+    """True for bars starting before open + OPENING_BARS bars (09:30, 09:45)."""
+    starts = pd.Series(bars.index, index=bars.index)
+    return starts < _opens(bars, sessions) + OPENING_BARS * it.INTERVAL
+
+
+def _named(values, bars: pd.DataFrame, name: str) -> pd.Series:
+    return pd.Series(np.asarray(values, dtype=object), index=bars.index, dtype=object, name=name)
+
+
+def _empty(bars: pd.DataFrame, name: str) -> pd.Series:
+    return pd.Series([], index=bars.index, dtype=object, name=name)
+
+
+def _select(up: pd.Series, down: pd.Series) -> pd.Series:
+    return pd.Series(np.select([up.to_numpy(), down.to_numpy()], [states.UP, states.DOWN],
+                               default=states.NEUTRAL), index=up.index, dtype=object)
+
+
+def _session_ema(close: pd.Series, key: np.ndarray, span: int) -> pd.Series:
+    """EMA of the close restarted at every session open (adjust=True)."""
+    return close.groupby(key).transform(lambda c: c.ewm(span=span, adjust=True).mean())
+
+
+def d1_states(bars: pd.DataFrame, sessions: Sequence[AuditSession]) -> pd.Series:
+    """D0's rule 6 with session-restarted EMAs; UNKNOWN over the opening window."""
+    if bars.empty:
+        return _empty(bars, "D1")
+    key = bars["session"].to_numpy()
+    close = bars["Close"].astype("float64")
+    table = pd.DataFrame({
+        "Close": close, "vwap": session_vwap(bars),
+        "ema_fast": _session_ema(close, key, it.EMA_FAST),
+        "ema_slow": _session_ema(close, key, it.EMA_SLOW),
+        "bar_no": _in_session_position(bars)}, index=bars.index)
+    # it._raw_states on purpose: D1 is v259's rule with only the EMAs changed.
+    before = _states_from_raw(it._raw_states(table), bars)
+    return _named(np.where(_opening(bars, sessions), states.UNKNOWN, before), bars, "D1")
+
+
+def d2_states(bars: pd.DataFrame, sessions: Sequence[AuditSession]) -> pd.Series:
+    """Close outside VWAP +/- D2_BAND x session range; never UNKNOWN.
+    `sessions` is unused, kept so all four detectors share one signature."""
+    if bars.empty:
+        return _empty(bars, "D2")
+    key = bars["session"].to_numpy()
+    close = bars["Close"].astype("float64")
+    vwap = session_vwap(bars)
+    rng = bars["High"].groupby(key).cummax() - bars["Low"].groupby(key).cummin()
+    ok = vwap.notna() & (rng > 0)
+    up = ok & (close > vwap + D2_BAND * rng)
+    down = ok & (close < vwap - D2_BAND * rng)
+    return _named(_states_from_raw(_select(up, down), bars), bars, "D2")
+
+
+def d3_states(bars: pd.DataFrame, sessions: Sequence[AuditSession]) -> pd.Series:
+    """Opening-range break confirmed by VWAP; UNKNOWN over the opening window."""
+    if bars.empty:
+        return _empty(bars, "D3")
+    key = bars["session"].to_numpy()
+    close = bars["Close"].astype("float64")
+    vwap = session_vwap(bars)
+    opening = _opening(bars, sessions)
+    high = bars["High"].where(opening).groupby(key).transform("max")
+    low = bars["Low"].where(opening).groupby(key).transform("min")
+    up = ~opening & (close > high) & (close > vwap)
+    down = ~opening & (close < low) & (close < vwap)
+    before = _states_from_raw(_select(up, down), bars)
+    return _named(np.where(opening, states.UNKNOWN, before), bars, "D3")
+
+
+_STATES = {"D0": lambda b, s: d0_states(b, s), "D1": lambda b, s: d1_states(b, s),
+           "D2": lambda b, s: d2_states(b, s), "D3": lambda b, s: d3_states(b, s)}
+
+
+def intraday_states(detector: str, bars: pd.DataFrame,
+                    sessions: Sequence[AuditSession]) -> pd.Series:
+    """The named detector's states, looked up at call time (monkeypatchable)."""
+    if detector not in _STATES:
+        raise ValueError(f"unknown intraday detector {detector!r}; one of {INTRADAY_DETECTORS}")
+    return _STATES[detector](bars, sessions)
