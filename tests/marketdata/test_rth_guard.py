@@ -411,3 +411,118 @@ def test_screen_default_fetch_is_the_router(monkeypatch):
     monkeypatch.setattr(router, "halfhour_bins", fake)
     res = g.screen_new_bars("AAPL", _clean(), after=pd.Timestamp(D2), now=NOW)
     assert fake.calls == [(["AAPL"], D3, D3)] and res.unchecked is None
+
+
+#: --- the write path: rewritten bars, one fetch (V266-12) ----------------------------------
+
+def _changed(**rows):
+    """_clean() with some days' fields replaced: _changed(D2={"Volume": 32100.0})."""
+    days = {D1: "D1", D2: "D2", D3: "D3"}
+    return _daily({d: {**FLAT_GUARD, **rows.get(name, {})} for d, name in days.items()})
+
+
+#: A dividend-style re-adjustment: every price 1 % lower, the bins re-adjusted alike.
+REBASED = {"Open": 99.0, "High": 99.5, "Low": 98.5, "Close": 99.0, "Volume": 32000.0}
+
+
+def _rebased_bins():
+    return pd.concat([_bins(d, price=99.0) for d in (D1, D2, D3)])
+
+
+def test_rewritten_days_are_the_changed_cached_bars_inside_the_reach():
+    old = date(2024, 10, 15)                                   # > INTRADAY_DAYS before NOW
+    cached = _daily({old: FLAT_GUARD, D1: FLAT_GUARD, D2: FLAT_GUARD})
+    closed = _daily({old: {**FLAT_GUARD, "High": 120.0}, D1: FLAT_GUARD,
+                     D2: {**FLAT_GUARD, "Volume": 32100.0}, D3: FLAT_GUARD})
+    assert g._rewritten_days(closed, cached, NOW) == [D2]     # old: out of reach; D1 same; D3 new
+    assert g._rewritten_days(closed, None, NOW) == []
+    noise = _daily({D1: {**FLAT_GUARD, "Close": 100.0 + 1e-12}})
+    assert g._rewritten_days(noise, cached, NOW) == []         # float noise is not a rewrite
+
+
+def test_a_clean_rewrite_lands_and_fetches_only_the_changed_span():
+    closed = _changed(D2={"Volume": 32100.0})
+    fetch = _Fetch({"AAPL": _week_bins()})
+    res = g.screen_rewritten_bars("AAPL", closed, _clean(), now=NOW, fetch=fetch)
+    pd.testing.assert_frame_equal(res.kept, closed)
+    assert res.mismatches == () and res.unexplained == () and res.unchecked is None
+    assert res.rewritten == 1 and fetch.calls == [(["AAPL"], D2, D2)]
+
+
+def test_a_clean_re_adjustment_of_every_bar_lands():
+    closed = _daily({d: REBASED for d in (D1, D2, D3)})
+    res = g.screen_rewritten_bars("AAPL", closed, _clean(), now=NOW, fetch=_Fetch({"AAPL": _rebased_bins()}))
+    pd.testing.assert_frame_equal(res.kept, closed)
+    assert res.rewritten == 3 and res.mismatches == () and res.unexplained == ()
+
+
+def test_one_held_bar_of_a_re_adjustment_keeps_all_three_cached():
+    closed = _daily({D1: REBASED, D2: {**REBASED, "High": 104.0}, D3: REBASED})
+    bins = _set(_rebased_bins(), "02:00", D2, High=104.0)     # D2's night explains the High
+    res = g.screen_rewritten_bars("AAPL", closed, _clean(), now=NOW, fetch=_Fetch({"AAPL": bins}))
+    assert res.kept.empty                                       # all or nothing: never mix bases
+    assert res.mismatches == (g.Mismatch("AAPL", D2, ("High",)),)
+    assert res.rewritten == 3 and res.unchecked is None
+
+
+def test_an_unexplained_rewrite_lands_and_is_reported():
+    closed = _changed(D2={"High": 105.0})
+    res = g.screen_rewritten_bars("AAPL", closed, _clean(), now=NOW, fetch=_Fetch({"AAPL": _week_bins()}))
+    pd.testing.assert_frame_equal(res.kept, closed)
+    assert res.mismatches == () and res.unexplained == (g.Mismatch("AAPL", D2, ("High",)),)
+
+
+@pytest.mark.parametrize("answer", [{}, {"MSFT": _week_bins()}, {"AAPL": _week_bins().iloc[0:0]}])
+def test_a_failed_fetch_keeps_the_whole_cached_frame(answer):
+    closed = _changed(D2={"Volume": 32100.0}, D3={"Low": 99.0})
+    res = g.screen_rewritten_bars("AAPL", closed, _clean(), now=NOW, fetch=_Fetch(answer))
+    assert res.kept.empty and res.rewritten == 2
+    assert res.unchecked == g.UNCHECKED_FETCH_FAILED and res.mismatches == ()
+
+
+def test_a_rewrite_without_a_provider_lands_unchecked():
+    closed = _changed(D2={"Volume": 32100.0})
+    res = g.screen_rewritten_bars("AAPL", closed, _clean(), now=NOW, fetch=_Fetch(None))
+    pd.testing.assert_frame_equal(res.kept, closed)
+    assert res.unchecked == g.UNCHECKED_NO_PROVIDER
+
+
+def test_a_rewritten_day_the_bins_miss_keeps_the_whole_cached_frame():
+    closed = _changed(D1={"Volume": 32100.0}, D2={"Volume": 32100.0})
+    res = g.screen_rewritten_bars("AAPL", closed, _clean(), now=NOW, fetch=_Fetch({"AAPL": _week_bins((D2,))}))
+    assert res.kept.empty and res.unchecked == g.UNCHECKED_FETCH_FAILED and res.mismatches == ()
+
+
+def test_screen_write_fetches_once_for_new_and_rewritten_bars():
+    cached = _daily({D1: FLAT_GUARD, D2: FLAT_GUARD})
+    closed = _changed(D1={"Volume": 32100.0})                   # D1 rewritten, D3 new
+    fetch = _Fetch({"AAPL": _week_bins()})
+    new, rewritten = g.screen_write("AAPL", closed, cached, now=NOW, fetch=fetch)
+    assert fetch.calls == [(["AAPL"], D1, D3)]
+    pd.testing.assert_frame_equal(rewritten.kept, closed)
+    assert new.mismatches == rewritten.mismatches == ()
+    assert new.unchecked is None and rewritten.unchecked is None
+
+
+def test_screen_write_a_held_rewrite_also_holds_the_new_bars():
+    cached = _daily({D1: FLAT_GUARD, D2: FLAT_GUARD})
+    closed = _changed(D1={"High": 105.0})                       # D3 is new and clean
+    bins = _set(_week_bins(), "02:00", D1, High=105.0)
+    new, rewritten = g.screen_write("AAPL", closed, cached, now=NOW, fetch=_Fetch({"AAPL": bins}))
+    assert new.mismatches == () and list(new.kept.index) == list(closed.index)
+    assert rewritten.kept.empty and rewritten.mismatches == (g.Mismatch("AAPL", D1, ("High",)),)
+
+
+def test_screen_write_with_nothing_new_or_changed_does_not_fetch():
+    fetch = _Fetch({"AAPL": _week_bins()})
+    new, rewritten = g.screen_write("AAPL", _clean(), _clean(), now=NOW, fetch=fetch)
+    assert fetch.calls == []
+    pd.testing.assert_frame_equal(rewritten.kept, _clean())
+    assert new.unchecked is None and rewritten.unchecked is None
+
+
+def test_screen_write_on_a_cold_cache_screens_every_reachable_row():
+    fetch = _Fetch({"AAPL": _week_bins()})
+    new, rewritten = g.screen_write("AAPL", _clean(), None, now=NOW, fetch=fetch)
+    assert fetch.calls == [(["AAPL"], D1, D3)]
+    pd.testing.assert_frame_equal(rewritten.kept, _clean())

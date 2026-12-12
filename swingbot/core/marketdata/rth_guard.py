@@ -17,7 +17,8 @@ so it is never used here. The windows also serve measurement
 This module imports only pandas, the stdlib and session names that exist on
 the image deployed before v266, so the check script runs before the deploy.
 The screen (screen_new_bars) lives below the rules; its default fetch is
-router.halfhour_bins, imported lazily."""
+router.halfhour_bins, imported lazily.
+The write path (screen_write) also re-screens rewritten cached bars, all or nothing."""
 from __future__ import annotations
 
 import datetime as dt
@@ -400,3 +401,88 @@ def screen_new_bars(ticker: str, closed: pd.DataFrame, *, after: pd.Timestamp | 
     if bins is None or bins.empty:
         return GuardResult(kept=_before(closed, days[0]), unchecked=UNCHECKED_FETCH_FAILED)
     return _screen_days(ticker, closed, bins, days)
+
+
+#: --- v266 V266-12: the write path's screen (rewritten bars, one fetch) -------------------
+
+REWRITE_RTOL = 1e-9     # a cached bar is "rewritten" past float noise (the CSV round-trips exactly)
+
+
+@dataclass(frozen=True, eq=False)       # holds a DataFrame: no field-wise ==
+class RewriteResult(GuardResult):
+    rewritten: int = 0      # changed cached bars screened; when kept is empty, all stay cached
+
+
+def _rewritten_days(closed: pd.DataFrame, cached: pd.DataFrame | None, now: dt.datetime) -> list[dt.date]:
+    """Days of ``closed`` already in ``cached``, inside the reach, whose OHLCV
+    differ from the cached bar (unchanged bars are not re-screened)."""
+    if closed is None or closed.empty or cached is None or cached.empty:
+        return []
+    common = closed.index.intersection(cached.index).sort_values()
+    common = common[common >= pd.Timestamp(_reach(now))]
+    if common.empty:
+        return []
+    new = closed.loc[common, list(FIELDS)].astype(float)
+    old = cached.loc[common, list(FIELDS)].astype(float)
+    same = ((new - old).abs() <= REWRITE_RTOL * (1.0 + old.abs())) | (new.isna() & old.isna())
+    return [ts.date() for ts in common[~same.all(axis=1).to_numpy()]]
+
+
+def _judge_rewrites(ticker: str, closed: pd.DataFrame, bins: pd.DataFrame, days: list[dt.date]):
+    """(held, unexplained, unchecked) over the rewritten ``days``."""
+    held, odd, unchecked = [], [], None
+    for day in days:
+        verdict = attribute_bar(closed.loc[pd.Timestamp(day)], bins, day)
+        if verdict is None:
+            unchecked = UNCHECKED_FETCH_FAILED
+            continue
+        hold, unexplained = verdict
+        if unexplained:
+            odd.append(Mismatch(ticker, day, unexplained))
+        if hold:
+            held.append(Mismatch(ticker, day, hold))
+    return tuple(held), tuple(odd), unchecked
+
+
+def screen_rewritten_bars(ticker: str, closed: pd.DataFrame, cached: pd.DataFrame | None, *,
+                          now: dt.datetime,
+                          fetch: Callable[[list[str], dt.date, dt.date], dict | None] | None = None,
+                          ) -> RewriteResult:
+    """Re-screen the rows of ``closed`` that rewrite a cached bar inside the
+    reach with different values (a full or overlap-mismatch refetch). All or
+    nothing: one held day, one day without bins, or a failed fetch empties
+    ``kept``, so the write persists nothing and the whole cached frame stays;
+    re-adjusted and unadjusted bars never mix. No provider: the rewrite lands."""
+    days = _rewritten_days(closed, cached, now)
+    if not days:
+        return RewriteResult(kept=closed)
+    got = (fetch or _default_fetch)([ticker], days[0], days[-1])
+    if got is None:
+        return RewriteResult(kept=closed, unchecked=UNCHECKED_NO_PROVIDER, rewritten=len(days))
+    bins = got.get(ticker)
+    if bins is None or bins.empty:
+        return RewriteResult(kept=closed.iloc[0:0], unchecked=UNCHECKED_FETCH_FAILED, rewritten=len(days))
+    held, odd, unchecked = _judge_rewrites(ticker, closed, bins, days)
+    kept = closed.iloc[0:0] if held or unchecked else closed
+    return RewriteResult(kept=kept, mismatches=held, unchecked=unchecked, unexplained=odd,
+                         rewritten=len(days))
+
+
+def screen_write(ticker: str, closed: pd.DataFrame, cached: pd.DataFrame | None, *,
+                 now: dt.datetime,
+                 fetch: Callable[[list[str], dt.date, dt.date], dict | None] | None = None,
+                 ) -> tuple[GuardResult, RewriteResult]:
+    """(new, rewritten) for one write, from one fetch: new bars are the rows
+    after ``cached``'s last bar (screen_new_bars), rewritten bars the changed
+    cached ones (screen_rewritten_bars over new.kept). Persist ``rewritten.kept``."""
+    after = None if cached is None or cached.empty else pd.DatetimeIndex(cached.index).max()
+    days = _checkable_days(closed, after, now) + _rewritten_days(closed, cached, now)
+    if not days:
+        return GuardResult(kept=closed), RewriteResult(kept=closed)
+    got = (fetch or _default_fetch)([ticker], min(days), max(days))
+
+    def once(_tickers, _start, _end):
+        return got
+
+    new = screen_new_bars(ticker, closed, after=after, now=now, fetch=once)
+    return new, screen_rewritten_bars(ticker, new.kept, cached, now=now, fetch=once)
