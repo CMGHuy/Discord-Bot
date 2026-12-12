@@ -53,7 +53,7 @@ def _scan_calls():
 
 def test_only_the_scheduled_session_scan_passes_step_shock():
     stepping = [call for call in _scan_calls() if call[2] is not None]
-    assert stepping == [("loops.py", "_session_scan_tick", "True")]
+    assert stepping == [("loops.py", "_scan_and_send", "True")]
 
 
 def test_check_recap_and_the_admin_scan_still_call_run_scan_without_the_flag():
@@ -98,7 +98,7 @@ def test_run_scan_hands_the_flag_to_the_worker_thread(isolated, monkeypatch, kwa
     seen = []
 
     def fake_sync_run(horizon_filter, require_confirmation, progress, min_confluence,
-                      step_shock=False):
+                      step_shock=False, early_post_wake=None):
         seen.append(step_shock)
         return [], [], []
 
@@ -174,8 +174,9 @@ def test_a_raising_shock_pass_yields_no_label_and_the_scan_goes_on(monkeypatch, 
 def test_the_label_is_bound_once_before_any_plan_is_built():
     src = inspect.getsource(scan_run._sync_run_scan)
     assert src.count("_shock_state_for_pass(") == 1 and "run_shock_pass(" not in src
-    assert src.index("shock_state = _shock_state_for_pass(") < src.index("_attach_item_plan(")
+    assert src.index("shock_state = _shock_state_for_pass(") < src.index("mctx = _MergeCtx(")
     assert src.index("quotes_at = datetime.now(timezone.utc)") < src.index("_shock_state_for_pass(")
+    assert "shock_state=ctx.shock_state" in inspect.getsource(scan_run._attach_merged_plan)
 
 
 @pytest.mark.parametrize("mode,flag,extra", [

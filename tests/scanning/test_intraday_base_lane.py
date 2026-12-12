@@ -132,11 +132,13 @@ def test_the_scan_reads_the_snapshot_once_and_keeps_through_the_helper():
     assert [n for n, fn in fns.items() if _calls(fn, "context_for_pass")] == ["_sync_run_scan"]
     (read,) = _calls(fns["_sync_run_scan"], "context_for_pass")
     assert ast.unparse(read) == "intraday_scan.context_for_pass()"
-    (keep,) = _calls(fns["_sync_run_scan"], "_keep_unless_held")
-    assert [ast.unparse(a) for a in keep.args] == ["scan_items", "item", "intraday"]
+    (keep,) = _calls(fns["_merge_ticker"], "_keep_unless_held")
+    assert [ast.unparse(a) for a in keep.args] == ["kept", "item", "ctx.intraday"]
     assert {k.arg: ast.unparse(k.value) for k in keep.keywords} == {
-        "funnel": "funnel", "require_confirmation": "require_confirmation",
-        "sector_of": "sector_of_ticker"}
+        "funnel": "ctx.funnel", "require_confirmation": "ctx.require_confirmation",
+        "sector_of": "ctx.sector_of_ticker"}
+    (mctx,) = _calls(fns["_sync_run_scan"], "_MergeCtx")
+    assert {k.arg: ast.unparse(k.value) for k in mctx.keywords}["intraday"] == "intraday"
     assert not _calls(fns["_sync_run_scan"], "gate_plan")
 
 
@@ -201,12 +203,16 @@ def test_a_dropped_rebuild_is_never_gated(long_env, store, holds, monkeypatch):
 def test_the_scan_threads_the_snapshot_into_the_requote_and_the_strategy_pass():
     fn = _functions(scan_run)["_sync_run_scan"]
     seen = {}
-    for node in _calls(fn, "partial") + _calls(fn, "_maybe_run_strategy_pass"):
+    for node in _calls(fn, "_AlertPass") + _calls(fn, "_maybe_run_strategy_pass"):
         name = getattr(node.func, "attr", None) or getattr(node.func, "id", None)
         keywords = {k.arg: ast.unparse(k.value) for k in node.keywords}
         seen[name] = (keywords.get("intraday"), keywords.get("sector_of"))
-    assert seen == {"partial": ("intraday", "sector_of_ticker"),
+    assert seen == {"_AlertPass": ("intraday", "sector_of_ticker"),
                     "_maybe_run_strategy_pass": ("intraday", None)}
+    # v263: the rebuild partial moved to _rebuild_fn and reads both off the pass.
+    (partial,) = _calls(_functions(scan_run)["_rebuild_fn"], "partial")
+    keywords = {k.arg: ast.unparse(k.value) for k in partial.keywords}
+    assert (keywords["intraday"], keywords["sector_of"]) == ("ap.intraday", "ap.sector_of")
 
 
 def test_the_strategy_pass_runner_accepts_the_snapshot(strategy_env):

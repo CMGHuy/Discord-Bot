@@ -152,3 +152,17 @@ def test_prune_never_cuts_into_a_window_longer_than_a_week(monkeypatch):
     assert cooldown.prune(now=T0) == 1
     assert [r["ticker"] for r in alert_posts_repo().list_all()] == ["T199"]
     assert cooldown.suppressed(_plan(ticker="T199"), now=T0) is True
+
+
+def test_already_posted_reads_the_record_with_the_cooldown_off(monkeypatch):
+    monkeypatch.setattr(config, "ALERT_SYMBOL_COOLDOWN_HOURS", 0, raising=False)
+    assert cooldown.already_posted(_plan()) is False
+    cooldown.record(_plan(), "posted", now=T0)
+    assert cooldown.already_posted(_plan()) is True
+    assert cooldown.already_posted(_plan(plan_id="another")) is False
+
+
+def test_already_posted_fails_open_with_one_warning(monkeypatch, caplog):
+    monkeypatch.setattr(cooldown, "alert_posts_repo", lambda: _Broken())
+    assert cooldown.already_posted(_plan()) is False
+    assert len(_warnings(caplog)) == 1

@@ -122,6 +122,9 @@ def test_live_merge_loop_scores_at_the_items_scan_price(monkeypatch):
 
 
 def test_both_scan_run_call_sites_pass_a_price():
-    merge = inspect.getsource(scan_run._sync_run_scan)
+    # v263 moved the merge loop's plan attach out of _sync_run_scan into
+    # _attach_merged_plan (shared by the end-of-scan loop and the early-post
+    # consumer); a pin on _sync_run_scan would now fail for the wrong reason.
+    merge = inspect.getsource(scan_run._attach_merged_plan)
     assert "price=item.scan_price" in merge
     assert "price=price.price" in inspect.getsource(scan_run._rebuild_item)

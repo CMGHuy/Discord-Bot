@@ -32,7 +32,7 @@ def event(kind="market_shock", **over):
 
 def test_kinds_list_every_queue_kind_in_order():
     assert lifecycle_events.KINDS == ("trade_closed", "plan_transition", "market_shock",
-                                      "bear_regime", "intraday_trend")   # v259 appends intraday_trend
+                                      "bear_regime", "intraday_trend", "alert")   # v263 appends alert
 
 
 def test_a_valid_shock_event_is_deliverable_and_needs_no_ticker():

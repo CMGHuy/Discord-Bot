@@ -43,7 +43,7 @@ def test_none_of_the_three_is_a_search_knob():
 def test_the_three_sit_together_after_the_health_alert_and_close_the_section():
     attrs = [f.attr for f in config.FIELDS]
     at = attrs.index(MODE)
-    assert attrs[at - 1] == "HEALTH_ALERT_AFTER_FAILURES"
+    assert attrs[at - 2:at] == ["HEALTH_ALERT_AFTER_FAILURES", "ALERT_EARLY_POST"]
     assert attrs[at:at + 3] == list(ATTRS)
     assert attrs[at + 3] == "MIN_REWARD_PCT"
 

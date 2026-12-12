@@ -21,7 +21,7 @@ def event(**over):
 
 
 def test_kinds_gain_bear_regime_before_intraday_trend():
-    assert lifecycle_events.KINDS[3:] == ("bear_regime", "intraday_trend")
+    assert lifecycle_events.KINDS[3:] == ("bear_regime", "intraday_trend", "alert")
     assert lifecycle_events.REGIME_NOTICE_KINDS == ("transition", "pullback")
 
 

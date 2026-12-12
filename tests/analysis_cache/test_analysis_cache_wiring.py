@@ -122,7 +122,8 @@ def test_scan_ticker_passes_the_cache_and_the_scan_clock(mode, monkeypatch):
     monkeypatch.setattr(analyze, "_scan_one", lambda t, df, **kw: seen.append(kw) or {"items": []})
     cache = StructureCache(4) if mode == "on" else None
     ctx = scan_run._AnalysisCtx(mode, cache, GOLDEN_NOW)
-    assert scan_run._scan_ticker("T", object(), {"progress": "P"}, ctx) == {"items": []}
+    out = scan_run._scan_ticker("T", object(), {"progress": "P"}, ctx)
+    assert out["items"] == [] and set(out) == {"items", "analysed_at"}
     (kwargs,) = seen
     assert kwargs["structure"] is cache and kwargs["now"] is GOLDEN_NOW and kwargs["progress"] == "P"
     assert "io" not in kwargs

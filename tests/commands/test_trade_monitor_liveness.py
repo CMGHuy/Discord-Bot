@@ -119,8 +119,8 @@ def test_the_stamp_is_the_last_step_and_nothing_else_moved(env):
     env["closed"]["AAPL"] = [{"id": "t1"}]
     env["events"] = ["ev"]
     _run_tick()
-    _assert_tick_order(env["seq"], ["manager", "plan_events", "equity", "retry",
-                                    "notify", "presence", "stamp"])
+    _assert_tick_order(env["seq"], ["manager", "plan_events", "notify", "presence",
+                                    "equity", "retry", "stamp"])
 
 
 def test_an_unquoted_trade_ticker_is_still_skipped_and_now_reported(env):
@@ -227,4 +227,4 @@ def test_a_raising_stamp_write_leaves_the_tick_untouched(env, monkeypatch):
     monkeypatch.setattr(monitor_liveness, "_write", boom)
     env["closed"]["AAPL"] = [{"id": "t1"}]
     assert _run_tick() is None
-    _assert_tick_order(env["seq"], ["manager", "equity", "retry", "notify", "presence"])
+    _assert_tick_order(env["seq"], ["manager", "notify", "presence", "equity", "retry"])

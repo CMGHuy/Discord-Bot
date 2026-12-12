@@ -16,6 +16,7 @@ from swingbot.core.infra.silent_channel import silence
 from swingbot.core.infra.logsetup import apply_log_level
 from swingbot.core.db import write_failure
 from swingbot.core.db.repositories.market_shock import market_shock_repo
+from swingbot.core.infra import event_catalogue
 from swingbot.core.infra import events as event_log
 from swingbot.core.infra import pitr_watch
 from swingbot.core.infra.swallowed import swallowed
@@ -25,13 +26,18 @@ from swingbot.core.scanning import outlook_session
 from swingbot.core.scanning import structure as analysis_structure
 from swingbot.core.tracking import live_loss_watch as loss_watch
 from . import loop_guard
-from . import book_status, cooldown, equity_recorder, monitor_liveness, notices, ops_watch, outlook, presence, recap, runstate
+from . import alert_delivery, book_status, cooldown, equity_recorder, monitor_liveness, notices, ops_watch, outlook, presence, recap, runstate
 from .alerts import _send_alerts, send_then_short
 
 log = logging.getLogger(__name__)
 
 trade_log = scan_engine.trade_log
 _ready_announcement_sent = False
+
+#: v263: the 60 s trade_monitor tick and every stream-woken pass run under this
+#: one lock, so they never overlap and a level is acted on once (spec Part B).
+#: Read as loops._MONITOR_LOCK at call time (tests swap it per event loop).
+_MONITOR_LOCK = asyncio.Lock()
 
 
 def _refresh_priority_tickers() -> list[str]:
@@ -105,20 +111,35 @@ async def _halt_on_store_failure(exc: Exception) -> None:
                                    what="store-write halt notice")
 
 
-async def _run_scan_posting_partial(channel, **scan_kwargs) -> list:
+async def _run_scan_posting_partial(channel, *, early_post: bool = False, **scan_kwargs) -> list:
     """run_scan + post its alerts; a store-write halt still posts what it built.
 
     Trades logged before the halting plan write are in the book, and the next
     scan would skip them as already open -- so their alerts go out now, then
     the halt propagates to pause scanning. On success the alerts are
     returned for the caller to post, as before.
+
+    v263: only `_scan_and_send` turns `early_post` on, handing the scan a
+    waker bound to this tick's loop; whether the scan then posts early is
+    ALERT_EARLY_POST's call, read once by the scan. The admin-UI scan,
+    !check / /scan and the recap leave it off and stay on the end-of-scan
+    path. Early alerts never ride a halt, so the re-post below cannot post
+    one twice; it sends at most the MAX_ALERTS_PER_SCAN slots they left.
     """
+    if early_post:
+        scan_kwargs["early_post_wake"] = alert_delivery.waker(bot, asyncio.get_running_loop())
     try:
         return await scan_engine.run_scan(**scan_kwargs)
     except write_failure.StoreWriteHalt as halt:
         if halt.alerts:
-            await _send_alerts(channel, halt.alerts, route_by_confidence=True)
+            credit = {"cap_used": _early_posted(scan_kwargs)} if early_post else {}
+            await _send_alerts(channel, halt.alerts, route_by_confidence=True, **credit)
         raise
+
+
+def _early_posted(scan_kwargs: dict) -> int:
+    """How many alerts this scan already posted early (v263)."""
+    return len(getattr(scan_kwargs.get("progress"), "early_alerts", None) or ())
 
 
 async def _post_cooldown_note(held: list) -> None:
@@ -135,6 +156,47 @@ async def _post_cooldown_note(held: list) -> None:
             await channel.send(content=note, silent=True)
     except Exception:
         log.warning("cooldown: could not post the held-alerts note", exc_info=True)
+
+
+async def _scan_and_send(channel, progress) -> tuple[list, list]:
+    """The scheduled tick's scan and post: returns (early + end-pass alerts, held plans).
+
+    v263: early alerts already posted count against MAX_ALERTS_PER_SCAN, so
+    the end pass is capped at the remainder. The returned list feeds the
+    summary and the "nothing new" branch, so an early-only scan still posts
+    its summary."""
+    # v209: the only caller that steps the market-shock state (spec § Gating).
+    alerts = await _run_scan_posting_partial(
+        channel, early_post=True, require_confirmation=True, bot=bot, progress=progress,
+        step_shock=True)
+    early = list(progress.early_alerts)
+    # v152 D3: the only caller that applies the per-symbol cooldown -- the
+    # admin-UI scan, !check and the store-write-halt re-post never do.
+    held = await send_then_short(channel, alerts, bot=bot, require_confirmation=True,
+                                 route_by_confidence=True, apply_cooldown=True,
+                                 cap_used=len(early))
+    await _post_kill_listing(progress.posted_before_kill)
+    return early + alerts, held
+
+
+def _kill_listing_text(tickers: list[str]) -> str:
+    return ("⚠️ Kill switch engaged mid-scan. Posted before it engaged, not withdrawn: "
+            f"{', '.join(tickers)}. Every alert after it carries the kill label.")
+
+
+async def _post_kill_listing(tickers: list[str]) -> None:
+    """v263: one notifying line on the ops channel (else the alerts channel)
+    naming the tickers posted early before the kill switch engaged. Any
+    failure is one WARNING and never raises into the scan."""
+    if not tickers:
+        return
+    try:
+        channel = _ops_channel()
+        if channel is not None:
+            await channel.send(content=_kill_listing_text(tickers))
+    except Exception as exc:
+        swallowed(log, "scan.loops.kill_listing", exc,
+                  "kill switch: could not post the posted-before-kill listing", exc_info=True)
 
 
 def _exit_failure_text(failure: dict) -> str:
@@ -307,13 +369,7 @@ async def _session_scan_tick():
     log.info("Running session scan at %s…", now_str)
     runstate.record_tick_start("scan")
     progress = scan_engine.ScanProgress()
-    # v209: the only caller that steps the market-shock state (spec § Gating).
-    alerts = await _run_scan_posting_partial(
-        channel, require_confirmation=True, bot=bot, progress=progress, step_shock=True)
-    # v152 D3: the only caller that applies the per-symbol cooldown -- the
-    # admin-UI scan, !check and the store-write-halt re-post never do.
-    held = await send_then_short(channel, alerts, bot=bot, require_confirmation=True,
-                                 route_by_confidence=True, apply_cooldown=True)
+    alerts, held = await _scan_and_send(channel, progress)
     await _post_cooldown_note(held)
 
     from swingbot.core.charts.cache import purge
@@ -652,53 +708,28 @@ async def _record_equity_sample(live_prices: dict) -> None:
 _EXIT_KINDS = {"loss": "stop", "win": "target"}
 
 
-def _emit_exits(ticker: str, trades: list, kind: str | None = None) -> None:
-    """One `exit.detected` per closed trade; touch_to_detect_s is null until spec 4."""
+def _emit_exits(ticker: str, trades: list, kind: str | None = None, *,
+                source: str = "poll", touch_to_detect_s: float | None = None) -> None:
+    """One `exit.detected` per closed trade. touch_to_detect_s is the
+    print-to-decision time for stream exits and None for poll exits. A `source`
+    outside EXIT_SOURCES raises before anything is emitted."""
+    if source not in event_catalogue.EXIT_SOURCES:
+        raise ValueError(f"unknown exit source {source!r}")
     for trade in trades:
         exit_kind = kind or _EXIT_KINDS.get(trade.get("status"))
         if exit_kind is not None:
-            event_log.emit("exit.detected", ticker=ticker, kind=exit_kind, touch_to_detect_s=None)
+            event_log.emit("exit.detected", ticker=ticker, kind=exit_kind,
+                           touch_to_detect_s=touch_to_detect_s, source=source)
 
 
-#: v261: plan-engine close reasons that are stops or targets; any other close
-#: (time exits, progress stall, structure exits) is kind "time".
-_PLAN_STOP_REASONS = frozenset({"loss", "scratch", "tp1_runner_be", "tp1_runner_trail"})
-_PLAN_TARGET_REASONS = frozenset({"win", "tp1_runner_tp2", "gap_target"})
-
-
-def _plan_exit_kind(reason: str | None) -> str:
-    if reason in _PLAN_STOP_REASONS:
-        return "stop"
-    if reason in _PLAN_TARGET_REASONS:
-        return "target"
-    return "time"
-
-
-def _emit_plan_exits(plan_events: list) -> None:
-    """One `exit.detected` per v2 plan close. The legacy `_emit_exits` never sees
-    plan-linked trades (close_if_live_price_hit skips them), so with
-    PLAN_ENGINE_V2 on this is the main exit emitter. Never raises."""
-    from swingbot.core.planning.plan_store import PlanStore
-    for event in plan_events:
-        try:
-            if event.transition != "closed":
-                continue
-            plan = PlanStore().get(event.plan_id)
-            if plan is None:
-                continue
-            event_log.emit("exit.detected", ticker=plan.ticker,
-                           kind=_plan_exit_kind(event.detail.get("reason")), touch_to_detect_s=None)
-        except Exception as exc:  # noqa: BLE001 -- an event must never break the monitor
-            swallowed(log, "scan.loops.plan_exit_event", exc,
-                      "trade_monitor: exit event failed", level=logging.DEBUG)
-
-
-async def _check_open_ticker(ticker: str, live: float) -> tuple[list, bool]:
+async def _check_open_ticker(ticker: str, live: float, *, source: str = "poll",
+                             touch_to_detect_s: float | None = None) -> tuple[list, bool]:
     """Exact SL/TP check, then the near-TP timeout, for one priced ticker.
 
     Returns (trades closed, errored). `errored` is True when either call
     raised: that ticker's stops were not (fully) checked this tick (v184).
-    A raising close skips the near-TP check, as the loop always did."""
+    A raising close skips the near-TP check, as the loop always did.
+    v263: a stream-woken pass passes `source="stream"` and the print-to-decision time; the 60 s tick keeps the defaults."""
     closed_all: list = []
     try:
         closed = await asyncio.to_thread(trade_log.close_if_live_price_hit, ticker, live)
@@ -708,7 +739,7 @@ async def _check_open_ticker(ticker: str, live: float) -> tuple[list, bool]:
     if closed:
         log.info("trade_monitor: %d trade(s) closed for %s (live=%.4f)", len(closed), ticker, live)
         closed_all.extend(closed)
-        _emit_exits(ticker, closed)
+        _emit_exits(ticker, closed, source=source, touch_to_detect_s=touch_to_detect_s)
 
     # Near-TP timeout exit: for whatever's STILL open on this ticker
     # after the exact SL/TP check above (a trade that just tapped its
@@ -726,7 +757,8 @@ async def _check_open_ticker(ticker: str, live: float) -> tuple[list, bool]:
         log.info("trade_monitor: %d trade(s) closed for %s via near-TP timeout (live=%.4f)",
                  len(near_tp_closed), ticker, live)
         closed_all.extend(near_tp_closed)
-        _emit_exits(ticker, near_tp_closed, kind="time")
+        _emit_exits(ticker, near_tp_closed, kind="time", source=source,
+                    touch_to_detect_s=touch_to_detect_s)
     return closed_all, False
 
 
@@ -749,18 +781,98 @@ async def _check_open_tickers(tickers: list, live_prices: dict) -> tuple[list, l
     return all_newly_closed, check_errors
 
 
-async def _run_plan_manager_tick() -> tuple[list, bool]:
+async def _run_plan_manager_tick(*, woken: bool = False) -> tuple[list, bool]:
     """v2 plan lifecycle tick (flag-gated; no-op while INTRADAY_MANAGER_V2=false).
 
-    Returns (plan events, raised); a raise is logged and yields no events."""
+    Returns (plan events, raised); a raise is logged and yields no events.
+    `woken` (v263): the stream-woken pass; the 60 s tick's call is unchanged."""
     from swingbot.core.planning import plan_manager
+    kwargs = {"woken": True} if woken else {}
     try:
-        plan_events = await asyncio.to_thread(plan_manager.run_manager_tick)
+        plan_events = await asyncio.to_thread(plan_manager.run_manager_tick, **kwargs)
     except Exception as exc:
         log.warning("trade_monitor: plan manager tick failed: %s", exc, exc_info=True)
         return [], True
-    await asyncio.to_thread(_emit_plan_exits, plan_events)
     return plan_events, False
+
+
+#: v263: a plan exit event's close reason -> exit.detected kind (EXIT_KINDS).
+#: The stop rows are plan_manager._STOPPED_REASONS (pinned by a test).
+_PLAN_EXIT_KINDS: dict[str, str] = {
+    "loss": "stop", "scratch": "stop", "tp1_runner_be": "stop", "tp1_runner_trail": "stop",
+    "tp1": "target", "tp1_runner_tp2": "target", "gap_target": "target",
+    "time_exit": "time", "stall_exit": "time", "tp1_runner_progress_stall": "time",
+}
+
+
+def plan_exit_kind(reason: str | None) -> str | None:
+    """The exit.detected kind for a plan close reason; None when unclassified."""
+    return _PLAN_EXIT_KINDS.get(reason) if reason else None
+
+
+def _plan_ticker(plan_id: str) -> str | None:
+    from swingbot.core.planning.plan_store import PlanStore
+    plan = PlanStore().get(plan_id)
+    return plan.ticker if plan is not None else None
+
+
+def _exit_source(ticker: str, source: str, touches: dict | None,
+                 decided_at: float | None) -> tuple[str, float | None]:
+    """("stream", latency) only for a symbol this pass was woken for."""
+    if source == "stream" and decided_at is not None and ticker in (touches or {}):
+        return "stream", round(decided_at - touches[ticker], 3)
+    return "poll", None
+
+
+def _emit_plan_exits(plan_events: list, *, source: str, touches: dict | None = None,
+                     decided_at: float | None = None) -> None:
+    """One `exit.detected` per plan stop/target/time exit (the legacy emitter
+    never sees plan-linked trades). source="stream" only for a symbol this pass
+    was woken for (index Handoff 18). Never raises."""
+    from swingbot.core.planning import plan_manager
+    for event in plan_events:
+        if getattr(event, "transition", None) not in plan_manager.EXIT_TRANSITIONS:
+            continue
+        # A resend was already emitted; one first surfaced by a resend after a restart is lost (accepted).
+        kind = None if event.detail.get("_resend") else plan_exit_kind(event.detail.get("reason"))
+        if kind is None:
+            continue
+        try:
+            ticker = _plan_ticker(event.plan_id)
+        except Exception as exc:  # noqa: BLE001 -- an event must never break the monitor
+            swallowed(log, "scan.loops.plan_exit_event", exc,
+                      "trade_monitor: no exit event for plan %s: %s", event.plan_id, exc,
+                      level=logging.DEBUG, exc_info=True)
+            continue
+        if ticker is None:
+            continue
+        src, latency = _exit_source(ticker, source, touches, decided_at)
+        _emit_exits(ticker, [event.detail], kind=kind, source=src, touch_to_detect_s=latency)
+
+
+async def _publish_monitor_results(closed: list, plan_events: list, *, source: str,
+                                   touches: dict | None = None,
+                                   decided_at: float | None = None) -> None:
+    """Everything a monitor pass does after its checks, shared by the 60 s tick
+    (source="poll") and stream-woken passes (source="stream"). `touches` is
+    {symbol: print epoch seconds}; `decided_at` is wall epoch time.time()."""
+    from swingbot.core.planning import plan_manager
+    if plan_events:
+        await _post_plan_events(plan_events)
+    await _post_exit_failures(plan_manager.drain_exit_failures())
+    if plan_events:
+        await asyncio.to_thread(_emit_plan_exits, plan_events, source=source,
+                                touches=touches, decided_at=decided_at)
+    if closed:
+        from swingbot.core.scanning.embeds import notify_closed_trades
+        try:
+            await notify_closed_trades(bot, closed)
+        except Exception as exc:
+            log.warning("trade_monitor: failed to post close notifications: %s", exc, exc_info=True)
+        await presence._refresh_presence()
+    if closed or plan_events:
+        from swingbot.core.planning import stream_levels
+        stream_levels.mark_dirty()
 
 
 @tasks.loop(seconds=60)
@@ -807,10 +919,15 @@ async def trade_monitor():
     scripts/ops/heartbeat_watch.sh alerts when the stamp ages past 300 s or
     the stops go unchecked during the regular session. The stamp makes no
     quote call and never raises.
+
+    v263: the tick holds `_MONITOR_LOCK`, which stream-woken passes
+    (stream_monitor.woken_pass) share, so the two never overlap. The liveness
+    stamp stays outside the lock.
     """
     rec = monitor_liveness.TickRecord()
     try:
-        await _monitor_tick(rec)
+        async with _MONITOR_LOCK:
+            await _monitor_tick(rec)
         rec.outcome = "ok"
     finally:
         await monitor_liveness.stamp_tick(rec)
@@ -833,19 +950,9 @@ async def _monitor_tick(rec: "monitor_liveness.TickRecord") -> None:
     rec.plan_demand = plan_manager.last_poll_demand()
     rec.check_errors.extend(plan_manager.last_poll_check_errors())
     rec.fetch_failed = plan_manager.monitor_batch_failed()
-    if plan_events:
-        await _post_plan_events(plan_events)
-    await _post_exit_failures(plan_manager.drain_exit_failures())
+    await _publish_monitor_results(all_newly_closed, plan_events, source="poll")
     await _record_equity_sample(live_prices)
     await _retry_notifications()
-
-    if all_newly_closed:
-        from swingbot.core.scanning.embeds import notify_closed_trades
-        try:
-            await notify_closed_trades(bot, all_newly_closed)
-        except Exception as exc:
-            log.warning("trade_monitor: failed to post close notifications: %s", exc, exc_info=True)
-        await presence._refresh_presence()
 
 
 
@@ -1432,12 +1539,14 @@ async def tape_feed():
 
 def _always_on_loops() -> tuple:
     """Loops on_ready starts unconditionally, in start order."""
+    from . import stream_monitor   # v263; imports loops at its top, so imported here
     return (session_scan, heartbeat, config_watcher, trade_monitor, daily_recap,
             weekend_deep_scan_task, weekly_earnings_refresh, daily_short_interest_refresh,
             gate_counterfactual_resolve,
             pitr_watch_loop, ops_watch.scan_watchdog, ops_watch.held_price_watch,
             next_session_scan,
-            next_session_wrapup, override_verdict_check, daily_reanchor, tape_feed)
+            next_session_wrapup, override_verdict_check, daily_reanchor, tape_feed,
+            stream_monitor.stream_wake)
 
 
 def _start_background_loops() -> None:
