@@ -285,3 +285,129 @@ def test_an_adjustment_mismatch_is_never_held():
     adjusted = {f: v * factor if f != "Volume" else v for f, v in FLAT_GUARD.items()}
     assert g.attribute_bar(adjusted, bins, DAY) == CLEAN
     assert g.attribute_bar(FLAT_GUARD, bins, DAY) == ((), ("Open", "High", "Low", "Close"))
+
+
+#: --- screen_new_bars (V266-8b) ----------------------------------------------------------
+from datetime import datetime, timezone
+
+D1, D2, D3 = date(2026, 10, 13), date(2026, 10, 14), date(2026, 10, 15)   # Tue, Wed, Thu
+NOW = datetime(2026, 10, 15, 21, 0, tzinfo=timezone.utc)                    # 17:00 ET Thu
+
+
+def _daily(rows):
+    return pd.DataFrame(list(rows.values()),
+                        index=pd.DatetimeIndex([pd.Timestamp(d) for d in rows], name="Date"),
+                        columns=list(g.FIELDS))
+
+
+def _week_bins(days=(D1, D2, D3)):
+    return pd.concat([_bins(d) for d in days])
+
+
+class _Fetch:
+    def __init__(self, answer):
+        self.answer, self.calls = answer, []
+
+    def __call__(self, tickers, start, end):
+        self.calls.append((list(tickers), start, end))
+        return self.answer
+
+
+def _clean():
+    return _daily({d: FLAT_GUARD for d in (D1, D2, D3)})
+
+
+def test_screen_keeps_clean_new_bars_and_fetches_only_the_new_span():
+    fetch = _Fetch({"AAPL": _week_bins()})
+    res = g.screen_new_bars("AAPL", _clean(), after=pd.Timestamp(D1), now=NOW, fetch=fetch)
+    pd.testing.assert_frame_equal(res.kept, _clean())
+    assert res.mismatches == () and res.unchecked is None
+    assert fetch.calls == [(["AAPL"], D2, D3)]
+
+
+def test_screen_accepts_an_official_close_inside_the_range():
+    closed = _daily({D3: {**FLAT_GUARD, "Close": 100.42}})
+    res = g.screen_new_bars("AAPL", closed, after=None, now=NOW, fetch=_Fetch({"AAPL": _week_bins()}))
+    pd.testing.assert_frame_equal(res.kept, closed)
+    assert res.mismatches == () and res.unexplained == ()
+
+
+def test_screen_holds_every_bar_from_the_first_held_field():
+    closed = _daily({D1: FLAT_GUARD, D2: {**FLAT_GUARD, "High": 105.0}, D3: FLAT_GUARD})
+    fetch = _Fetch({"AAPL": _set(_week_bins(), "02:00", D2, High=105.0)})   # overnight print
+    res = g.screen_new_bars("AAPL", closed, after=None, now=NOW, fetch=fetch)
+    assert list(res.kept.index) == [pd.Timestamp(D1)]
+    assert res.mismatches == (g.Mismatch("AAPL", D2, ("High",)),) and res.unexplained == ()
+    assert res.unchecked is None and fetch.calls == [(["AAPL"], D1, D3)]
+
+
+def test_screen_reports_an_unexplained_field_and_keeps_the_bar():
+    closed = _daily({D1: FLAT_GUARD, D2: {**FLAT_GUARD, "High": 105.0}, D3: FLAT_RTH})
+    res = g.screen_new_bars("AAPL", closed, after=None, now=NOW, fetch=_Fetch({"AAPL": _week_bins()}))
+    pd.testing.assert_frame_equal(res.kept, closed)
+    assert res.mismatches == ()
+    assert res.unexplained == (g.Mismatch("AAPL", D2, ("High",)), g.Mismatch("AAPL", D3, ("Volume",)))
+
+
+def test_screen_keeps_the_unexplained_days_before_a_held_one():
+    closed = _daily({D1: {**FLAT_GUARD, "Volume": 34000.0}, D2: {**FLAT_GUARD, "High": 105.0}})
+    bins = _set(_week_bins(), "22:00", D1, High=105.0)                      # D2's overnight
+    res = g.screen_new_bars("AAPL", closed, after=None, now=NOW, fetch=_Fetch({"AAPL": bins}))
+    assert list(res.kept.index) == [pd.Timestamp(D1)]
+    assert res.mismatches == (g.Mismatch("AAPL", D2, ("High",)),)
+    assert res.unexplained == (g.Mismatch("AAPL", D1, ("Volume",)),)
+
+
+def test_screen_checks_only_the_reachable_part_of_a_mixed_write():
+    old = date(2024, 10, 15)
+    closed = _daily({old: FLAT_GUARD, D3: {**FLAT_GUARD, "Close": 101.0}})   # outside 99.5-100.5
+    fetch = _Fetch({"AAPL": _set(_week_bins(), "21:00", D3, High=101.2)})    # a late print explains it
+    res = g.screen_new_bars("AAPL", closed, after=None, now=NOW, fetch=fetch)
+    assert list(res.kept.index) == [pd.Timestamp(old)]
+    assert res.mismatches == (g.Mismatch("AAPL", D3, ("Close",)),)
+    assert fetch.calls == [(["AAPL"], D3, D3)]
+
+
+def test_screen_without_a_provider_passes_everything_unchecked():
+    res = g.screen_new_bars("AAPL", _clean(), after=None, now=NOW, fetch=_Fetch(None))
+    pd.testing.assert_frame_equal(res.kept, _clean())
+    assert res.mismatches == () and res.unchecked == g.UNCHECKED_NO_PROVIDER
+
+
+@pytest.mark.parametrize("answer", [{}, {"MSFT": _week_bins()}, {"AAPL": _week_bins().iloc[0:0]}])
+def test_screen_failed_fetch_holds_every_new_bar(answer):
+    res = g.screen_new_bars("AAPL", _clean(), after=pd.Timestamp(D1), now=NOW, fetch=_Fetch(answer))
+    assert list(res.kept.index) == [pd.Timestamp(D1)]
+    assert res.mismatches == () and res.unchecked == g.UNCHECKED_FETCH_FAILED
+
+
+def test_screen_holds_from_a_day_the_bins_do_not_cover():
+    fetch = _Fetch({"AAPL": _week_bins((D2,))})
+    res = g.screen_new_bars("AAPL", _clean(), after=pd.Timestamp(D1), now=NOW, fetch=fetch)
+    assert list(res.kept.index) == [pd.Timestamp(D1), pd.Timestamp(D2)]
+    assert res.unchecked == g.UNCHECKED_FETCH_FAILED and res.mismatches == ()
+
+
+def test_screen_passes_bars_older_than_intraday_reach_unchecked():
+    old = date(2024, 10, 15)                       # > INTRADAY_DAYS (700) before NOW
+    closed = _daily({old: {**FLAT_GUARD, "High": 999.0}})
+    fetch = _Fetch({"AAPL": _week_bins()})
+    res = g.screen_new_bars("AAPL", closed, after=None, now=NOW, fetch=fetch)
+    pd.testing.assert_frame_equal(res.kept, closed)
+    assert fetch.calls == [] and res.unchecked is None
+
+
+def test_screen_with_nothing_new_does_not_fetch():
+    fetch = _Fetch({"AAPL": _week_bins()})
+    for closed, after in ((_clean(), pd.Timestamp(D3)), (_clean().iloc[0:0], None)):
+        res = g.screen_new_bars("AAPL", closed, after=after, now=NOW, fetch=fetch)
+        pd.testing.assert_frame_equal(res.kept, closed)
+    assert fetch.calls == []
+
+
+def test_screen_default_fetch_is_the_router(monkeypatch):
+    from swingbot.core.marketdata.providers import router
+    fake = _Fetch({"AAPL": _week_bins()})
+    monkeypatch.setattr(router, "halfhour_bins", fake)
+    res = g.screen_new_bars("AAPL", _clean(), after=pd.Timestamp(D2), now=NOW)
+    assert fake.calls == [(["AAPL"], D3, D3)] and res.unchecked is None

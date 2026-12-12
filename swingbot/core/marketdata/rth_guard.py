@@ -16,16 +16,18 @@ so it is never used here. The windows also serve measurement
 
 This module imports only pandas, the stdlib and session names that exist on
 the image deployed before v266, so the check script runs before the deploy.
-The fetch and the screen live below the rules (V266-8)."""
+The screen (screen_new_bars) lives below the rules; its default fetch is
+router.halfhour_bins, imported lazily."""
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 
 import pandas as pd
 
 from swingbot.core.market.session import (
-    NYSE_HOLIDAYS, RTH_OPEN, TAPE_CLOSE, TAPE_OPEN, US_MARKET_TZ, session_close)
+    NYSE_HOLIDAYS, RTH_OPEN, TAPE_CLOSE, TAPE_OPEN, US_MARKET_TZ, now_et, session_close)
 
 TICK = 0.01
 PRICE_TOL_PCT = 0.0005
@@ -270,3 +272,86 @@ def attribute_bar(provider: Mapping[str, float], bins: pd.DataFrame,
                 for f in FIELDS}
     return (tuple(f for f in FIELDS if verdicts[f] == HELD),
             tuple(f for f in FIELDS if verdicts[f] == UNEXPLAINED))
+
+
+#: --- v266 V266-8b: the screen the write path runs --------------------------------------
+
+UNCHECKED_NO_PROVIDER = "no-provider"
+UNCHECKED_FETCH_FAILED = "fetch-failed"
+
+
+@dataclass(frozen=True)
+class Mismatch:
+    ticker: str
+    day: dt.date
+    fields: tuple[str, ...]
+
+
+@dataclass(frozen=True, eq=False)       # holds a DataFrame: no field-wise ==
+class GuardResult:
+    kept: pd.DataFrame
+    mismatches: tuple[Mismatch, ...] = ()       # held fields only: at most one day
+    unchecked: str | None = None
+    unexplained: tuple[Mismatch, ...] = ()      # logged and counted, never held
+
+
+def _default_fetch(tickers: list[str], start: dt.date, end: dt.date) -> dict | None:
+    # Lazy: the rules above stay importable without the router (check script).
+    from swingbot.core.marketdata.providers import router
+    return router.halfhour_bins(tickers, start, end)
+
+
+def _reach(now: dt.datetime) -> dt.date:
+    """The oldest date the guard can check: Alpaca's intraday reach."""
+    from swingbot.core.marketdata.providers.alpaca_provider import INTRADAY_DAYS
+    return now_et(now).date() - dt.timedelta(days=INTRADAY_DAYS)
+
+
+def _checkable_days(closed: pd.DataFrame, after, now: dt.datetime) -> list[dt.date]:
+    if closed is None or closed.empty:
+        return []
+    idx = pd.DatetimeIndex(closed.index)
+    mask = idx >= pd.Timestamp(_reach(now))
+    if after is not None:
+        mask &= idx > pd.Timestamp(after)
+    return [ts.date() for ts in idx[mask]]
+
+
+def _before(closed: pd.DataFrame, day: dt.date) -> pd.DataFrame:
+    return closed.loc[pd.DatetimeIndex(closed.index) < pd.Timestamp(day)]
+
+
+def _screen_days(ticker: str, closed: pd.DataFrame, bins: pd.DataFrame,
+                 days: list[dt.date]) -> GuardResult:
+    unexplained = []
+    for day in days:
+        verdict = attribute_bar(closed.loc[pd.Timestamp(day)], bins, day)
+        if verdict is None:
+            return GuardResult(kept=_before(closed, day), unchecked=UNCHECKED_FETCH_FAILED,
+                               unexplained=tuple(unexplained))
+        held, odd = verdict
+        if odd:
+            unexplained.append(Mismatch(ticker, day, odd))
+        if held:
+            return GuardResult(kept=_before(closed, day), mismatches=(Mismatch(ticker, day, held),),
+                               unexplained=tuple(unexplained))
+    return GuardResult(kept=closed, unexplained=tuple(unexplained))
+
+
+def screen_new_bars(ticker: str, closed: pd.DataFrame, *, after: pd.Timestamp | None,
+                    now: dt.datetime,
+                    fetch: Callable[[list[str], dt.date, dt.date], dict | None] | None = None) -> GuardResult:
+    """Screen the rows of ``closed`` dated after ``after`` by attribute_bar: the
+    first day with a held field (or no bins) and every later row are held out
+    of ``kept``, so the cache never gains a hole; unexplained fields are only
+    reported. Rows older than Alpaca's intraday reach pass unchecked."""
+    days = _checkable_days(closed, after, now)
+    if not days:
+        return GuardResult(kept=closed)
+    got = (fetch or _default_fetch)([ticker], days[0], days[-1])
+    if got is None:
+        return GuardResult(kept=closed, unchecked=UNCHECKED_NO_PROVIDER)
+    bins = got.get(ticker)
+    if bins is None or bins.empty:
+        return GuardResult(kept=_before(closed, days[0]), unchecked=UNCHECKED_FETCH_FAILED)
+    return _screen_days(ticker, closed, bins, days)
