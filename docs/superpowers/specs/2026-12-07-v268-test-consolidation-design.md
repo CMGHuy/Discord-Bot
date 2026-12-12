@@ -717,9 +717,111 @@ Phase 0 baseline in `.test-audit/baseline/` (never re-taken).
 | Every Phase 0 protected test exists (node id or `[renamed]`) | PASS: 1954 of 1954 present (1973 protected now), 0 followed through `[renamed]` |
 | No module's line+branch coverage below the Phase 0 baseline | 16 `REAL` of 55 modules with a drop, none a lost v268 assertion (below); 39 `SHIFTED` (edited by other plans since 74a00abaa) |
 | Frontend coverage | held per batch by the V268-43 gate (`compare --promote`, part 9); the frontend has no Phase 0 per-test baseline (spec §1) |
-| CI green | pending: V268-50b |
+| CI green | PASS: run 48979609268 on c59b89f74 (https://github.com/CMGHuy/Discord-Bot/actions/runs/48979609268); the merge run 48967279151 was red on one test, fixed in c59b89f74 (test-audit-lib.test.mjs imports typescript, now run by frontend-test) |
 
-Before/after counts and CI seconds: V268-50b (on `main`, after the merge).
+Counts and CI seconds taken on `main` at c59b89f74, 2026-12-12, after the merge (V268-50b).
+
+#### Before / after
+
+| measure | before (Phase 0) | after | change |
+|---|---|---|---|
+| backend test functions | 17042 | 17542 | +500 |
+| backend test files | 1485 | 1563 | +78 |
+| frontend spec files | 384 | 405 | +21 |
+| frontend tests (it/test records) | 6192 | 6428 | +236 |
+| protected tests (all present, V268-50) | 1954 | 1954 | +0 |
+| `[keep]` entries | - | 565 | - |
+| `[renamed]` entries | - | 0 | - |
+
+#### Per suite after
+
+| suite | functions before | functions after | files before | files after |
+|---|---|---|---|---|
+| admin | 922 | 882 | 42 | 45 |
+| admin-core | 802 | 795 | 71 | 73 |
+| admin-perf | 271 | 279 | 26 | 26 |
+| admin-snapshots | 266 | 260 | 26 | 26 |
+| analysis-cache | 72 | 51 | 6 | 4 |
+| analytics | 1191 | 476 | 76 | 32 |
+| analytics-metrics | - | 726 | - | 45 |
+| backtest-scripts | 946 | 884 | 57 | 56 |
+| backtesting-a-k | 651 | 634 | 57 | 56 |
+| backtesting-arms | 1077 | 1063 | 89 | 89 |
+| backtesting-l-z | 322 | 291 | 45 | 44 |
+| backtesting-scenarios | 102 | 100 | 14 | 14 |
+| charts | 112 | 109 | 14 | 14 |
+| config | 129 | 95 | 20 | 19 |
+| dev-setup | 1070 | 1089 | 76 | 78 |
+| discord | 993 | 1021 | 96 | 100 |
+| edge | 325 | 320 | 25 | 25 |
+| excursion | 39 | 44 | 3 | 3 |
+| history-store | 421 | 420 | 24 | 24 |
+| infra | 284 | 407 | 38 | 50 |
+| live-api | 54 | 54 | 5 | 5 |
+| market-data | 722 | 936 | 56 | 77 |
+| market-signals | 1039 | 1043 | 95 | 96 |
+| planning | 995 | 946 | 96 | 96 |
+| planning-plans | 363 | 352 | 44 | 44 |
+| refresher | 104 | 118 | 13 | 14 |
+| rollback | - | 156 | - | 11 |
+| scanning | 1161 | 1105 | 117 | 117 |
+| scanning-intraday | 125 | 124 | 10 | 10 |
+| scanning-short-shock | - | 223 | - | 19 |
+| scout | 514 | 508 | 31 | 31 |
+| storage | 912 | 935 | 117 | 120 |
+| tooling | 1058 | 1096 | 96 | 100 |
+
+The count change is not v268's own effect: the before..last range holds 444 non-merge commits, only 186 of them v268; the rest include test-touching work from v227, v245, v255, v260, v261, v262 and v269 (the 99 non-v268 commits touching `tests/` are mostly v262, v261 and v260). A v268-only delta was not broken out.
+
+#### CI seconds
+
+Runs: before 47908187659, after 48967279151.
+
+| job | before s | after s | change |
+|---|---|---|---|
+| backend-test (admin) | 45 | 141 | +96 |
+| backend-test (admin-core) | 57 | 93 | +36 |
+| backend-test (admin-perf) | 50 | 88 | +38 |
+| backend-test (admin-snapshots) | 43 | 59 | +16 |
+| backend-test (analysis-cache) | 58 | 43 | -15 |
+| backend-test (analytics) | 58 | 49 | -9 |
+| backend-test (analytics-metrics) | - | 52 | - |
+| backend-test (backtest-scripts) | 87 | 104 | +17 |
+| backend-test (backtesting-a-k) | 71 | 68 | -3 |
+| backend-test (backtesting-arms) | 82 | 74 | -8 |
+| backend-test (backtesting-l-z) | 80 | 86 | +6 |
+| backend-test (backtesting-scenarios) | 110 | 89 | -21 |
+| backend-test (charts) | 52 | 47 | -5 |
+| backend-test (config) | 41 | 47 | +6 |
+| backend-test (dev-setup) | 62 | 57 | -5 |
+| backend-test (discord) | 58 | 76 | +18 |
+| backend-test (edge) | 55 | 48 | -7 |
+| backend-test (excursion) | 33 | 41 | +8 |
+| backend-test (history-store) | 43 | 46 | +3 |
+| backend-test (infra) | 52 | 45 | -7 |
+| backend-test (live-api) | 44 | 45 | +1 |
+| backend-test (market-data) | 47 | 67 | +20 |
+| backend-test (market-signals) | 72 | 59 | -13 |
+| backend-test (planning) | 47 | 61 | +14 |
+| backend-test (planning-plans) | 50 | 65 | +15 |
+| backend-test (refresher) | 55 | 75 | +20 |
+| backend-test (rollback) | 46 | 38 | -8 |
+| backend-test (scanning) | 58 | 70 | +12 |
+| backend-test (scanning-intraday) | 44 | 49 | +5 |
+| backend-test (scanning-short-shock) | - | 52 | - |
+| backend-test (scout) | 53 | 53 | +0 |
+| backend-test (storage) | 41 | 62 | +21 |
+| backend-test (tooling) | 77 | 64 | -13 |
+| frontend-test | 268 | 300 | +32 |
+| frontend-test: Unit tests (ng test) | 170 | 194 | +24 |
+| backend job-seconds (sum) | 1771 | 2113 | +342 |
+| backend critical path (max) | 110 | 141 | +31 |
+
+The after side is one run (tooling job rerun once) and runner load is noisy; the rise is not attributed to v268, since the other plans added tests too.
+
+#### Guide
+
+`python scripts/dev/guide_sources.py c1f8317d9..2b3fadc68`: chapters 01, 03-08 and 12 list sources touched in the range, but no V268 commit touches `swingbot/`; those changes are other plans' (v262 scanning/config). guide: no reader-visible change from v268.
 
 Baseline note: the pre-fix `collect` seeded `baseline/` for `analytics-metrics` and `scanning-short-shock` (suites split on 12-09 and 12-10, after Phase 0). Those two seeded pairs were moved to the local `.test-audit/retired-suites/seeded-baseline/`; the Phase 0 parent suites `analytics` and `scanning` remain the truth. Fixed by 4c19b59f2.
 
