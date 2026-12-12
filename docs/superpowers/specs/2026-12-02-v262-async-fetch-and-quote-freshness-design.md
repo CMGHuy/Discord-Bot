@@ -187,6 +187,15 @@ counted (`frame_diffs_cache`), never blocking. The other criteria and the
 power floor are unchanged. The cold sample does not cover the ranged
 (`daily_bars_between`) request, which no shadow bucket ever compared.
 
+**Amendment 2026-12-12 (partner, decided after seeing the data).** A pair
+with different `quote_at` is "uncomparable", not judged, when the sync side
+fell back to yfinance (`yfinance-fallback`, `yfinance-old-print`) or the two
+times are over 5 s apart. The 2026-12-11 session logged 63 divergent pairs:
+57 fallback answers against an Alpaca quote (54 in the 14:30 UTC scan) and 6
+Alpaca quotes 11 s to about 2 min apart. Same-`quote_at` pairs (7120, 0
+diffs) and the other criteria are unchanged. Logged verdicts are not
+rewritten, so the count restarts with `--since 2026-12-14`.
+
 ### Quote freshness
 
 **Builds on v171 D5, not beside it.** The pre-post rebuild
