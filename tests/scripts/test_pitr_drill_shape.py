@@ -87,7 +87,7 @@ docker() {
 }
 python3() {
   case "$1" in
-    *env_set.py) echo "${DRILL_ENV_VALUE-img}" ;;
+    *env_set.py) case "$*" in *RESTIC_PASSWORD*) echo "${DRILL_RESTIC_PW-pw}" ;; *) echo "${DRILL_ENV_VALUE-img}" ;; esac ;;
     *) "$REAL_PY" "$@" ;;
   esac
 }
@@ -122,7 +122,7 @@ restic() {
   printf '%s\n' "$*" >> "$STUB/restic.log"
   case "$1" in
     snapshots) cat "$STUB/snapshots.json" ;;
-    dump) cat "$STUB/snap/market_data/${3#*/market_data/}" ;;
+    dump) [ -z "${DRILL_DUMP_FAIL:-}" ] || return 1; cat "$STUB/snap/market_data/${3#*/market_data/}" ;;
     cat) restic_tree "$3" ;;
     *) return 1 ;;
   esac
@@ -468,3 +468,34 @@ def test_no_event_on_a_weekend_or_without_emit_event(run_bash, tmp_path):
     assert not (root / "scripts" / "ops" / "events.log").exists()
     bare_root, bare_stub = _drill_repo(tmp_path / "bare")
     assert _run_drill(run_bash, bare_root, bare_stub, DRILL_WEEKDAY="2").returncode == 0
+
+
+def _one_failed_verdict(r, root, stub):
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert len(_verdicts(r)) == 1 and _verdicts(r)[0].endswith("FAIL step=checks")
+    assert _status(root)["detail"] == "FAIL step=checks checks=restic-spot"
+    assert "down -v" in _last_docker(stub)
+
+
+def test_a_failing_restic_dump_fails_the_restic_check(run_bash, tmp_path):
+    root, stub = _drill_repo(tmp_path)
+    r = _run_drill(run_bash, root, stub, DRILL_DUMP_FAIL="1")
+    _one_failed_verdict(r, root, stub)
+    assert "got=dump-failed" in r.stdout
+
+
+def test_recorded_mode_without_a_single_blob_file_fails(run_bash, tmp_path):
+    root, stub = _drill_repo(tmp_path, snap_time="2000-01-01T00:00:00Z", snapped=OLDER)
+    leaf = {"nodes": [{"name": "A.csv", "type": "file", "content": ["a" * 64, "b" * 64]}]}
+    (stub / "leaf.json").write_text(json.dumps(leaf), encoding="utf-8", newline="\n")
+    r = _run_drill(run_bash, root, stub)
+    _one_failed_verdict(r, root, stub)
+    assert "restic-spot: no single-blob market_data file found in snapshot snap1" in r.stdout
+
+
+def test_a_missing_restic_password_fails_the_restic_check(run_bash, tmp_path):
+    root, stub = _drill_repo(tmp_path)
+    r = _run_drill(run_bash, root, stub, DRILL_RESTIC_PW="")
+    _one_failed_verdict(r, root, stub)
+    assert "restic-spot: RESTIC_PASSWORD is not set in .env" in r.stdout
+    assert _stub_log(stub, "restic.log") == ""
