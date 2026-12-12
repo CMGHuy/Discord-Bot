@@ -123,11 +123,11 @@ Each horizon has its own trend, read from its fast and slow moving averages. Two
 
 ## Closed bars only
 
-A daily bar is final only after its session closes. Strategy signals read [completed bars](/insights/guide/glossary#completed-bar) only: during the trading session the still-forming bar is dropped, so the live scan sees the bars a backtest of that day would see. Levels are measured against the current price, so a setup must also appear the same way on {{SIGNAL_CONFIRMATION_SCANS}} consecutive scans before it is confirmed, which filters out intraday flicker.
+A daily bar is final only after its session closes. Strategy signals read [completed bars](/insights/guide/glossary#completed-bar) only: every bar dated after the last completed regular session is dropped, at any hour, so the live scan sees the bars a backtest of that day would see. That includes the next day's bar that overnight trading starts forming at midnight New York. Levels are measured against the current price, so a setup must also appear the same way on {{SIGNAL_CONFIRMATION_SCANS}} consecutive scans before it is confirmed, which filters out intraday flicker.
 
 <details><summary>Under the hood</summary>
 
-`strategy_pass.completed_frame(df, now)` removes only today's bar, and only during the regular session. `SIGNAL_CONFIRMATION_SCANS` drives the confirmation debounce in `scanning/scan_run.py`; in a replay one scan runs per completed bar, so the count is in daily bars there.
+`strategy_pass.completed_frame(df, now)` keeps bars up to the New York date of the last regular close (`session.last_regular_close(now)`, early closes included) and drops every later one. `SIGNAL_CONFIRMATION_SCANS` drives the confirmation debounce in `scanning/scan_run.py`; in a replay one scan runs per completed bar, so the count is in daily bars there.
 
 </details>
 
