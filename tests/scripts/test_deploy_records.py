@@ -52,7 +52,7 @@ def test_the_record_is_one_json_line_and_an_append_failure_only_warns(src):
 
 def _chown_block(src):
     start = src.index("mkdir -p backups/env backups/pitr")
-    end = min(src.index(m, start) for m in ("python3 scripts/ops/env_set.py", "# v197: the lifecycle queue migration"))
+    end = src.index("# Docker creates a DIRECTORY", start)
     return src[start:end]
 
 
