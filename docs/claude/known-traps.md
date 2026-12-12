@@ -799,3 +799,42 @@ a behaviour change, never a fixture to refresh.
   path, so the v262 `on` step turns it on unmeasured: watch the monitor's
   quote failures and tick time after that flip, and roll back with
   `MARKETDATA_ASYNC=off` (`docs/deploy/DEPLOY_HETZNER.md`, v262 rollout).
+
+## Stale daily frames (v271): one definition, live lane only, tests run with it off
+
+- **One rule.** `swingbot/core/marketdata/freshness_dates.py` is the only
+  definition of a stale daily frame. The expected session is the last NYSE
+  session strictly before `as_of`'s New York date (an after-close scan may
+  still miss today's bar). A US listing is stale one session behind; any
+  other ticker gets 3 sessions. Telemetry (`stale_symbols`,
+  `stale_frame_tickers`), the delta-crawl warning, the scan guard and the
+  refresher all call it. One older copy remains in
+  `benchmarks._previous_session` (benchmarks only); never add another, and
+  never `.date()` a tz-aware index. The stale-frame ops notice reads
+  telemetry, so it fires whatever `STALE_FRAME_GUARD` is set to; only
+  `STALE_FRAME_ALERT_PCT=100` silences it.
+- **Live lane only.** `_scan_one` checks staleness only when it is given
+  `now`, which only `scan_run._scan_ticker` passes. Replay, outlook, the
+  extra-candidate lane and the perf script pass none and never skip. Do not
+  default `now` to the wall clock.
+- **Every test runs with `STALE_FRAME_GUARD=off` and `FRESHNESS_BY_DATE=off`**
+  (`tests/conftest.py::_pin_dotenv_settings`), because the live-lane scan
+  tests feed `make_ohlcv` frames dated 2024. A new test of the guard or
+  the refresher's date rule sets the switch itself with `monkeypatch`. If a
+  new live-lane test "finds no items", the pin was undone (`config.reload()`).
+- **A stale skip is not a data-quality failure.** It never feeds the E47
+  `data_fail_frac` kill switch. Its one alarm is the ops notice
+  (`ops_watch.check_stale_frames`, two scans above `STALE_FRAME_ALERT_PCT`).
+  Open trades on the ticker are still monitored.
+- **`data_refresh.is_stale(date_check=True)`** reads one CSV tail line for
+  daily files only. The admin watchlist keeps `date_check=False`, so a page
+  view never reads a tail and never fetches. After 3 empty replies in a row on
+  a date-stale file (`empty_replies` in the pair's state record), the date
+  rule backs off to the daily cadence.
+- **Rollback without a redeploy:** `STALE_FRAME_GUARD=log` (log, keep
+  scanning) and/or `FRESHNESS_BY_DATE=off` via `env_set.py`. Mirror the change
+  into the repo.
+- **Quality score at the plan's price.** `trigger_distance_pct` is measured
+  at the price the plan is built at. `trigger_distance_bar_pct` on the plan
+  document is the frame-close distance, kept so the change stays measurable.
+  Neither one gates posting.

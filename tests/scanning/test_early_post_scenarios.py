@@ -240,10 +240,10 @@ def test_an_outbox_halt_on_the_consumer_halts_the_scan(early, outbox, monkeypatc
     assert _built(seen, early_thread=False) == []                    # no end pass ran
 
 
-def test_requote_and_reversal_settlement_run_on_the_consumer(early, outbox, monkeypatch):
+def test_a_reversal_candidate_is_requoted_and_settled_in_the_end_pass(early, outbox, monkeypatch):
     """An automatic scan (require_confirmation=True) whose bullish T0 item meets an
-    open bearish T0 trade: the reversal settles it, and the re-quote and the
-    settlement both run on the early-post consumer thread."""
+    open bearish T0 trade: the consumer leaves it to the end pass, so the
+    re-quote and the settlement run on the scan thread, not on early-post."""
     monkeypatch.setattr(config, "SIGNAL_CONFIRMATION_SCANS", 1)   # the item confirms now
     monkeypatch.setattr(scan_run, "evaluate_reversal",
                         lambda *a, **k: ReversalDecision(True, "test"))
@@ -268,8 +268,9 @@ def test_requote_and_reversal_settlement_run_on_the_consumer(early, outbox, monk
     progress = scan_run.ScanProgress()
     engine._sync_run_scan("4w", require_confirmation=True, progress=progress,
                           min_confluence=0, early_post_wake=lambda: None)
-    assert threads == {"settle": ["early-post"], "quote": ["early-post"]}
-    assert early["quotes"] == [["T0"]] and _tickers(progress.early_alerts) == ["T0"]
+    scan_thread = threading.current_thread().name
+    assert threads == {"settle": [scan_thread], "quote": [scan_thread]}
+    assert early["quotes"] == [["T0"]] and progress.early_alerts == []
     trades = {t["id"]: t for t in scan_run.trade_log.get_trades(status=None, limit=None)}
     assert trades[old_id]["status"] != "open" and trades[old_id].get("close_reason") == "reversed"
     assert [t["direction"] for t in trades.values() if t["status"] == "open"] == ["bullish"]

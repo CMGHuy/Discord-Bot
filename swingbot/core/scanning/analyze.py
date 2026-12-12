@@ -7,6 +7,7 @@ imported from `.singletons` rather than from `.engine`, which re-exports
 this very module and would otherwise close a circular import.
 """
 import logging
+import math
 import os
 from datetime import date, datetime, timezone
 from typing import TYPE_CHECKING, Any, NamedTuple
@@ -29,7 +30,7 @@ from swingbot.core.market import frame_memo
 from swingbot.core.market.mtf import adjacent_aligned, macro_aligned
 from swingbot.core.market.chart_patterns import dead_cat_bounce, params_from_config
 from swingbot.core.market.strategy import HORIZONS, MIN_BARS
-from swingbot.core.marketdata import universe
+from swingbot.core.marketdata import freshness_dates, universe
 from swingbot.core.planning.account import load_account_config
 from swingbot.core.planning.plan_engine import build_confluence_plan, primary_strategy_for
 from swingbot.core.planning.quality import atr_percentile as _atr_percentile
@@ -293,8 +294,16 @@ def build_decision_context(item: "ScanItem", dfs: dict, spy_df) -> dict:
 
     return ctx
 
+def _price_or_close(price: float | None, df) -> float:
+    """v271 § 3: `price` when it is a usable quote (not None, finite, > 0),
+    else the frame's last close."""
+    if price is not None and math.isfinite(price) and price > 0:
+        return float(price)
+    return float(df["Close"].iloc[-1])
+
+
 def _build_quality_inputs(item, scenario, df, horizon_key, *, regime=None,
-                          rs_percentile=None, breadth=None) -> dict:
+                          rs_percentile=None, breadth=None, price=None) -> dict:
     """Real inputs for quality.score_plan (Task E37 wiring fix). Before this,
     attach_plan_v2 called build_confluence_plan with no quality_inputs at
     all, so _apply_quality's `if quality_inputs is None: return` made every
@@ -313,8 +322,16 @@ def _build_quality_inputs(item, scenario, df, horizon_key, *, regime=None,
     loop doesn't track per plan, and gap_fragile has no wired gate anywhere
     in this codebase yet (config.py's own comment confirms
     edge.gates.in_earnings_blackout is defined but never called). Revisit
-    both as their own task rather than inventing a value here."""
-    current_price = float(df["Close"].iloc[-1])
+    both as their own task rather than inventing a value here.
+
+    v271 § 3: trigger_distance_pct is measured at the price the plan is built
+    at (`price`, via _price_or_close; None or unusable keeps the frame close,
+    as on the replay lane). trigger_distance_bar_pct is always the distance
+    from the frame's last close; it rides along to _apply_quality, which
+    stores it on the plan so the switch stays measurable (v271 Results). The
+    two are equal when `price` is None."""
+    close = float(df["Close"].iloc[-1])
+    at = _price_or_close(price, df)
     volume_ratio = None
     if len(df) >= 20:
         avg_vol = df["Volume"].rolling(20).mean().iloc[-1]
@@ -333,7 +350,8 @@ def _build_quality_inputs(item, scenario, df, horizon_key, *, regime=None,
         "confluence_count": confluence_count,
         "volume_ratio": volume_ratio,
         "atr_pct": _atr_percentile(df),
-        "trigger_distance_pct": abs(scenario.entry - current_price) / current_price * 100,
+        "trigger_distance_pct": abs(scenario.entry - at) / at * 100,
+        "trigger_distance_bar_pct": abs(scenario.entry - close) / close * 100,
         "rs_percentile": rs_percentile,
         "breadth": breadth,
         # v32 Task 11: rides along to _apply_quality, which pops it before
@@ -527,7 +545,7 @@ def _stamp_next_open_live(plan, df, now) -> None:
 
 def attach_plan_v2(item, scenario, df, ticker, horizon_key, level_map=None,
                     regime=None, rs_percentile=None, breadth=None, regime2_state=None,
-                    issued_at=None, now=None, shock_state=None, regime_day=None):
+                    issued_at=None, now=None, shock_state=None, regime_day=None, price=None):
     """Construct the v2 plan for a qualifying scan item, flag-gated.
     A v2 construction failure must NEVER break the legacy scan -- log and
     move on (shadow mode exists precisely to surface such failures safely).
@@ -541,13 +559,16 @@ def attach_plan_v2(item, scenario, df, ticker, horizon_key, level_map=None,
     `shock_state` (v209) is the scan's market-shock label; None (MARKET_SHOCK_MODE
     off) leaves entry_context without the key.
     A missing `regime_day` leaves entry_context without the bear-regime keys.
+
+    `price` (v271) is the price the plan is built at; it changes only the
+    quality score's trigger distance; None keeps the frame close (replay).
     """
     if config.PLAN_ENGINE_V2 == "off":
         return
     try:
         quality_inputs = _build_quality_inputs(
             item, scenario, df, horizon_key, regime=regime,
-            rs_percentile=rs_percentile, breadth=breadth)
+            rs_percentile=rs_percentile, breadth=breadth, price=price)
         plan = build_confluence_plan(
             scenario, df, ticker=ticker, horizon_key=horizon_key,
             primary_strategy=primary_strategy_for(scenario),
@@ -640,7 +661,7 @@ def attach_plan_v2(item, scenario, df, ticker, horizon_key, level_map=None,
                   ticker, horizon_key, exc_info=True)
 
 
-def _check_near_close(ticker: str, df) -> list:
+def _check_near_close(ticker: str, df, current_price: float | None = None) -> list:
     """
     For every open trade on this ticker, checks how close today's price is
     to the stop-loss or take-profit. Returns a list of warning dicts for
@@ -654,12 +675,14 @@ def _check_near_close(ticker: str, df) -> list:
     warning; SL/TP hits themselves (and the trade actually closing) go
     through update_open_trades/close_if_live_price_hit and are completely
     unaffected either way.
+
+    `current_price` (v271) is the price the scan used; None keeps the frame's last close.
     """
     if not config.NEAR_CLOSE_ALERTS_ENABLED:
         return []
 
     warnings = []
-    current_price = float(df["Close"].iloc[-1])
+    current_price = _price_or_close(current_price, df)
     open_trades = [t for t in trade_log.get_trades(status="open", limit=200) if t["ticker"] == ticker]
 
     for t in open_trades:
@@ -792,7 +815,7 @@ def _live_monitor_scan(ticker, df, current_price):
                   ", ".join(f"{t['id']}={t['status']}" for t in newly_closed))
     # Check remaining open trades (that didn't just close) for near-close proximity,
     # reusing this same already-fetched df -- no extra API calls.
-    near_close = _check_near_close(ticker, df)
+    near_close = _check_near_close(ticker, df, current_price)
     if near_close:
         log.info("%s: %d trade(s) newly near their stop-loss/take-profit", ticker, len(near_close))
     return newly_closed, near_close
@@ -950,6 +973,54 @@ def _horizon_scenarios(df, h: dict, current_price: float, trendline_candidates,
     return HorizonBuild(candidates, supports, resistances, scenarios)
 
 
+def _stale_frame(ticker: str, df, now):
+    """v271 § 1: `(last, expected)` when the live scan's daily frame is stale
+    and STALE_FRAME_GUARD is "on". None without `now` (replay, outlook and
+    the short lane pass none), in "off" mode, on a fresh frame, and in "log"
+    mode, which only logs a WARNING."""
+    mode = config.STALE_FRAME_GUARD
+    if now is None or mode == "off":
+        return None
+    dates = freshness_dates.stale_dates(ticker, df, now)
+    if dates is None:
+        return None
+    if mode != "on":
+        log.warning("%s: stale daily frame (last bar %s, expected %s) -- STALE_FRAME_GUARD=log, "
+                    "scanning anyway", ticker, dates[0], dates[1])
+        return None
+    return dates
+
+
+def _new_signal_skip_reason(ticker: str, df, stats: dict, now) -> str | None:
+    """The reason new-signal scanning skips `ticker`, checked in order: E12
+    liquidity, E16 data quality (feeds the E47 kill switch through
+    `data_quality_failed`), v271 stale frame (`stale_frame`, never fed to
+    E47). None when nothing gates it."""
+    illiquid_reason = universe.liquidity_reason(df, symbol=ticker)
+    if illiquid_reason is not None:
+        return illiquid_reason
+    quality_issues = universe.data_quality_issues(df, ticker)
+    if quality_issues:
+        stats["data_quality_failed"] = True
+        return "data quality: " + "; ".join(quality_issues)
+    stale = _stale_frame(ticker, df, now)
+    if stale is not None:
+        stats["stale_frame"] = True
+        return f"stale daily frame (last bar {stale[0]}, expected {stale[1]})"
+    return None
+
+
+def _skip_new_signals(ticker: str, df, horizons_to_scan: list, progress, stats: dict, now) -> bool:
+    """Log and account for a new-signal skip; True when `ticker` is skipped."""
+    reason = _new_signal_skip_reason(ticker, df, stats, now)
+    if reason is None:
+        return False
+    log.info("%s: skipping new-signal scan -- %s", ticker, reason)
+    if progress is not None:
+        progress.done += max(1, len(horizons_to_scan))
+    return True
+
+
 @frame_memo.with_ticker_memo
 def _scan_one(ticker: str, df, horizons_to_scan: list, progress: "ScanProgress",
               regime, effective_min_confluence: int, effective_min_confidence: int,
@@ -1089,24 +1160,14 @@ def _scan_one(ticker: str, df, horizons_to_scan: list, progress: "ScanProgress",
     # dollar volume dipped today. `return` here only skips the
     # horizon loop below (levels/scenarios/confidence/plan-v2), which
     # is the only thing left in this per-ticker analysis.
-    illiquid_reason = universe.liquidity_reason(df, symbol=ticker)
-    if illiquid_reason is not None:
-        log.info("%s: skipping new-signal scan -- %s", ticker, illiquid_reason)
-        if progress is not None:
-            progress.done += max(1, len(horizons_to_scan))
-        return stats
-
+    #
     # E16 data-quality screen: same placement/rationale as the E12
-    # liquidity check just above -- gates new-signal scanning only, on
+    # liquidity check -- gates new-signal scanning only, on
     # the same already-fetched df, so an open paper trade still gets
     # monitored every scan regardless of today's data quality reading.
-    quality_issues = universe.data_quality_issues(df, ticker)
-    if quality_issues:
-        log.info("%s: skipping new-signal scan -- data quality: %s",
-                  ticker, "; ".join(quality_issues))
-        if progress is not None:
-            progress.done += max(1, len(horizons_to_scan))
-        stats["data_quality_failed"] = True
+    # v271: the stale daily frame guard follows E16, same placement, so a
+    # stale ticker's open trades are still monitored above.
+    if _skip_new_signals(ticker, df, horizons_to_scan, progress, stats, now):
         return stats
 
     # RS percentile (v32 Task 7) depends only on this ticker's df/spy_df/the
@@ -1423,4 +1484,4 @@ def monitor_open_only(ticker: str, df, live_price: float | None = None) -> tuple
         return [], []
     price = live_price if live_price and live_price > 0 else float(df["Close"].iloc[-1])
     closed = trade_log.update_open_trades(ticker, df, live_price=price)
-    return closed, _check_near_close(ticker, df)
+    return closed, _check_near_close(ticker, df, price)

@@ -178,6 +178,9 @@ def _apply_quality(plan: TradePlanV2, quality_inputs: dict | None) -> None:
     # score_plan() kwarg.
     plan.confidence_points = quality_inputs.pop("confidence_points", None)
     plan.confidence_unevaluated = quality_inputs.pop("confidence_unevaluated", None)
+    # v271 § 3: the frame-close trigger distance rides along too; stored on
+    # the plan, never a score_plan() kwarg.
+    plan.trigger_distance_bar_pct = quality_inputs.pop("trigger_distance_bar_pct", None)
     q = score_plan(direction=plan.direction, badge_status=plan.badge, **quality_inputs)
     plan.quality_score = q.score
     plan.quality_breakdown = q.breakdown

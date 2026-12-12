@@ -330,6 +330,21 @@ def test_scan_telemetry_counts_the_early_path_only_when_early(early, outbox, mon
     assert "rebuild" in stats[0] and "early_post" not in stats[1]
 
 
+@pytest.mark.parametrize("wake", [lambda: None, None], ids=["early", "end_of_scan"])
+def test_scan_telemetry_lists_a_stale_skipped_ticker_on_both_paths(early, outbox, monkeypatch, wake):
+    """v271 stale_skipped on the early path: the consumer's results never come
+    back to the scan thread, so the list cannot be read off map_tickers' slots."""
+    stats = []
+    monkeypatch.setattr(scan_run.telemetry, "log_scan_telemetry", stats.append)
+    monkeypatch.setattr(scan_run.telemetry, "scan_slowdown", lambda: False)
+    real = scan_run._scan_ticker
+    monkeypatch.setattr(scan_run, "_scan_ticker",
+                        lambda t, df, kw, ctx: dict(real(t, df, kw, ctx), items=[], stale_frame=True))
+    alerts, _, _ = _run(wake)
+    assert alerts == [] and outbox["stub"] == []
+    assert stats[0]["stale_skipped"] == ["T0"]
+
+
 def test_a_drawdown_kill_engages_before_the_first_early_alert(early, outbox, monkeypatch):
     order = []
     monkeypatch.setattr(scan_run, "_kill_inputs", lambda spy_df: (25.0, 0.0))

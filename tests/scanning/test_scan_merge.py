@@ -41,7 +41,8 @@ def _item(ticker="AAPL", *, ok=True):
         result=SimpleNamespace(ticker=ticker, horizon_key="4w", trend="bullish",
                                state_key=f"{ticker}:4w", state_value="bullish"),
         plan=SimpleNamespace(stop_distance_pct=3.0), all_requirements_met=ok,
-        rs_combined=60.0, htf_info=None, plan_v2=None, plan_v2_rejected=None)
+        rs_combined=60.0, htf_info=None, plan_v2=None, plan_v2_rejected=None,
+        scan_price=None)   # ScanItem's default; v271's merge attach reads it
 
 
 def _stats(*items, **over):
@@ -61,12 +62,14 @@ def _ctx(funnel, *, confirm=False):
 
 @pytest.fixture
 def merge_env(monkeypatch):
-    seen = {"attach": [], "blocks": [], "skipped": [], "reject": None}
+    seen = {"attach": [], "prices": [], "blocks": [], "skipped": [], "reject": None}
     monkeypatch.setattr(config, "RS_GATE", False)
     monkeypatch.setattr(config, "PLAN_ENGINE_V2", "on")
     monkeypatch.setattr(analyze, "_apply_sector_rs", lambda item, *a: None)
 
-    def attach(item, scenario, df, regimes, regime, shock_state=None, regime_day=None):
+    def attach(item, scenario, df, regimes, regime, shock_state=None, regime_day=None,
+               price=None):
+        seen["prices"].append(price)
         seen["attach"].append((item.result.ticker, df, regimes, regime, shock_state, regime_day))
         item.plan_v2_rejected = seen["reject"]
 
@@ -154,6 +157,14 @@ def test_an_unmet_item_on_a_manual_check_is_kept_without_a_plan(merge_env):
     item = _item(ok=False)
     assert scan_run._merge_ticker(_stats(item), _ctx(_Funnel()), scan_run._MergeTally()) == [item]
     assert merge_env["attach"] == []
+
+
+def test_the_merged_plan_is_built_at_the_items_own_scan_price(merge_env):
+    """v271 § 3 on the v263 merge body: the price the item was scanned at."""
+    item = _item()
+    item.scan_price = 123.45
+    scan_run._merge_ticker(_stats(item), _ctx(_Funnel()), scan_run._MergeTally())
+    assert merge_env["prices"] == [123.45]
 
 
 def test_a_result_without_a_stamp_leaves_analysed_at_none(merge_env):

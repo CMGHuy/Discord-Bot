@@ -155,6 +155,13 @@ def _pin_dotenv_settings(config, monkeypatch):
     monkeypatch.setattr(config, "INTRADAY_TREND_MODE", "off")
     monkeypatch.setattr(config, "INTRADAY_TREND_LONG", False)
     monkeypatch.setattr(config, "INTRADAY_TREND_SHORT", False)
+    # v271: about 39 test files drive the live scan lane with old-dated
+    # make_ohlcv frames, and the live lane passes `now`, so the stale-frame
+    # guard would skip every ticker. The refresher's date rule would likewise
+    # re-mark fixture files stale. Off for every test; the v271 guard and
+    # refresher tests switch them on themselves.
+    monkeypatch.setattr(config, "STALE_FRAME_GUARD", "off")
+    monkeypatch.setattr(config, "FRESHNESS_BY_DATE", "off")
     # Strategy/plan knobs a deployment tunes in .env; the goldens and witnesses
     # replay the shipped defaults.
     by_key = {f.key: f for f in config.FIELDS}

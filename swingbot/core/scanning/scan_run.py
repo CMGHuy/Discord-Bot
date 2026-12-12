@@ -97,6 +97,21 @@ def _provider_health_fields(tickers: list, frames: dict, stats: dict) -> dict:
         return {}
 
 
+def _stale_skipped(tickers: list, per_ticker_results: list) -> list[str]:
+    """v271 § 1: the tickers whose new-signal scan the stale frame guard
+    skipped this scan, sorted. None entries (failed tickers) are ignored."""
+    return sorted(t for t, r in zip(tickers, per_ticker_results) if r and r.get("stale_frame"))
+
+
+def _stale_tickers(tickers: list, per_ticker_results: list, ectx) -> list[str]:
+    """The scan's `stale_skipped` telemetry on either path. On an early-post
+    scan `per_ticker_results` holds only the consumer's fallback slots, not
+    one per ticker, so the analysis wrapper's own record is read instead."""
+    if ectx is None:
+        return _stale_skipped(tickers, per_ticker_results)
+    return sorted(ectx.stale)
+
+
 def _skip_rejected_plan(item, require_confirmation: bool) -> None:
     """Log a confirmed setup whose plan was rejected at build, and revoke its
     confirmation: nothing was posted, so the setup must stay able to confirm
@@ -531,18 +546,20 @@ def _trade_quote(requote, ticker: str) -> dict | None:
 
 
 def _attach_item_plan(item, scenario, df, regimes, regime, shock_state=None,
-                      regime_day=None) -> None:
+                      regime_day=None, price=None) -> None:
     """Attach the v2 plan for `scenario` at the frame's last bar's regime;
     shared by the merge loop and the v171 pre-post rebuild. `shock_state` is
     the scan's market-shock label (v209), None under MARKET_SHOCK_MODE=off.
-    `regime_day` is the pass's RegimeDay (v239), None under BEAR_REGIME_MODE=off."""
+    `regime_day` is the pass's RegimeDay (v239), None under BEAR_REGIME_MODE=off.
+    `price` (v271) is the price the plan is built at; it moves only the quality
+    score's trigger distance, None keeps the frame close."""
     regime2_state = analyze._regime_at(regimes, df.index[-1] if df is not None and len(df) > 0 else None)
     analyze.attach_plan_v2(item, scenario, df,
                            item.result.ticker, item.result.horizon_key,
                            level_map=item.level_map, regime=regime,
                            rs_percentile=item.rs_percentile, breadth=item.breadth,
                            regime2_state=regime2_state, shock_state=shock_state,
-                           regime_day=regime_day)
+                           regime_day=regime_day, price=price)
     if item.plan_v2 is not None:
         item.plan_v2.regime_aligned = not (
             item.htf_info and item.htf_info.get("counter_trend", False)
@@ -575,7 +592,7 @@ def _rebuild_item(item, price, *, fresh_data, regimes, regime, require_confirmat
         item, price,
         rescenario=lambda p: analyze.rescenario(item, df, p),
         attach=lambda s: _attach_item_plan(item, s, df, regimes, regime, shock_state,
-                                           regime_day))
+                                           regime_day, price=price.price))
     if not outcome.kept:
         item.plan_v2_rejected = outcome.reason
         _skip_rejected_plan(item, require_confirmation)
@@ -855,7 +872,7 @@ def _attach_merged_plan(item, ctx: _MergeCtx, tally: _MergeTally) -> bool:
     # for plan construction on every scan pass.
     _attach_item_plan(item, item.plan, ctx.fresh_data.get(item.result.ticker),
                       ctx.regimes, ctx.regime, shock_state=ctx.shock_state,
-                      regime_day=ctx.regime_day)
+                      regime_day=ctx.regime_day, price=item.scan_price)
     if (config.PLAN_ENGINE_V2 == "on"
             and getattr(item, "plan_v2_rejected", None)):
         tally.filtered_by_rr += 1
@@ -1481,7 +1498,8 @@ def _early_reserve_cap(early_post_wake) -> float | None:
 @dataclass
 class _EarlyCtx:
     """One early-post scan's state. Only the consumer thread touches it until
-    `EarlyPoster.finish()` returns, then only the scan thread.
+    `EarlyPoster.finish()` returns, then only the scan thread. One exception:
+    the pool workers append to `stale` (list.append), read after the join.
 
     `merged` is the scan's own `scan_items` list, so every raw item the
     consumer's merge kept is counted where the funnel log, `qualifying_found`
@@ -1499,6 +1517,7 @@ class _EarlyCtx:
     requotes: list = field(default_factory=list)    # every per-ticker Requote
     consumed: int = 0                               # len(merged) when the consumer finished
     fallback: int = 0                               # tickers the consumer handed back
+    stale: list = field(default_factory=list)       # v271: tickers the stale frame guard skipped
 
 
 def _rebuild_fn(ap: _AlertPass, fresh_data) -> Callable:
@@ -1553,10 +1572,16 @@ def _analyse(tickers: list, fresh_data: dict, scan_kwargs: dict, analysis_ctx,
 
     if ectx is None:
         return fetch.map_tickers(scan, tickers)
+    def scan_early(t):
+        per_ticker = scan(t)
+        if per_ticker and per_ticker.get("stale_frame"):
+            ectx.stale.append(t)   # pool threads append; read only after the join
+        _submit_early(poster, per_ticker)
+
     poster = early_post.EarlyPoster(functools.partial(_early_process, ectx=ectx))
     poster.start()
     try:
-        fetch.map_tickers(lambda t: _submit_early(poster, scan(t)), tickers)
+        fetch.map_tickers(scan_early, tickers)
     finally:
         poster.finish()   # after the pool joined; re-raises the consumer's halt
     ectx.consumed, ectx.fallback = len(ectx.merged), len(poster.fallback)
@@ -2207,6 +2232,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
             "tickers": len(tickers),
             "errors": len(tickers) - len(fresh_data),
             "data_skips": tally.data_quality_failed,
+            "stale_skipped": _stale_tickers(tickers, per_ticker_results, ectx),
             "signals": tally.scenarios_found,
             "alerts": len(alerts),
             "open_heat": heat_mod.open_heat(TradeLog().get_trades(status="open", limit=None),

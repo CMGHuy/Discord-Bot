@@ -228,7 +228,9 @@ Every Alpaca and yfinance request in `swingbot/` (bot, spawned `_run_bounded` wo
   cluster → kill label → persist plan → outbox stub → `log_trade` → chart
   and embed → outbox fill → wake. After `map_tickers` returns, `_end_pass`
   runs today's best-first pass over held and undecided items at the full
-  cap. Alerts reach Discord through the durable `notify_queue` (kind
+  cap. An item whose ticker has an open trade of the other direction is a
+  possible reversal: the consumer neither quotes nor builds it, and the end
+  pass does both, so a held or suppressed flip never closes a trade. Alerts reach Discord through the durable `notify_queue` (kind
   `alert`, `alert_outbox.stub_alert`/`fill_alert`), drained by
   `deliver_lifecycle_tick` through `alert_delivery.send_alert_event` →
   `alerts._deliver_alert`, the same per-alert body `_send_alerts` uses. The
