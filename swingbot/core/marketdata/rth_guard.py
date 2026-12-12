@@ -148,3 +148,125 @@ def bucketing(provider: Mapping[str, float], bins: pd.DataFrame, day: dt.date) -
         if rebuilt is not None and not compare_bar(provider, rebuilt):
             return window
     return "unexplained"
+
+
+#: --- the guard: attribute each field's discrepancy (V266-7b) ------------------------------
+
+HELD = "held"
+UNEXPLAINED = "unexplained"
+#: Volume is held only past this surplus over the 04:00-20:00 sum (and past half
+#: the 20:00-04:00 bins' volume, which must carry the surplus).
+VOLUME_HOLD_PCT = 0.05
+#: field -> the spans whose prints, when one of them explains the field's
+#: discrepancy, hold the bar. A span is (start day offset, start time, end day
+#: offset, end time), New York wall clock relative to the day; start inclusive,
+#: end exclusive. High, Low and Volume take both spans outside 04:00-20:00
+#: because Alpaca's bucketing is unmeasured (spec section 3).
+_TRADE_DATE_NIGHT = (-1, TAPE_CLOSE, 0, TAPE_OPEN)    # 20:00 the evening before -> 04:00
+_SAME_DAY_EVENING = (0, TAPE_CLOSE, 1, _MIDNIGHT)     # the calendar day's own 20:00-24:00
+ATTRIBUTION_SPANS = {
+    "Open": ((-1, TAPE_CLOSE, 0, RTH_OPEN),),         # overnight and premarket
+    "High": (_TRADE_DATE_NIGHT, _SAME_DAY_EVENING),
+    "Low": (_TRADE_DATE_NIGHT, _SAME_DAY_EVENING),
+    "Close": (_SAME_DAY_EVENING,),                    # after 20:00: a calendar-day late print
+    "Volume": (_TRADE_DATE_NIGHT, _SAME_DAY_EVENING),
+}
+
+
+def guard_bar(bins: pd.DataFrame, day: dt.date) -> dict[str, float] | None:
+    """The baseline bar for ``day``: the rth rebuild with Volume summed over
+    04:00-20:00 (today's SIP basis). None without a regular-session bin. Its
+    Close is the approximate close (the cross print), the value the rebuild
+    kill switch falls back to."""
+    rth = rebuild_bar(bins, day)
+    if rth is None:
+        return None
+    return {**rth, "Volume": rebuild_bar(bins, day, window="extended")["Volume"]}
+
+
+def _in_range(value: float, low: float, high: float) -> bool:
+    return low - price_tolerance(low) <= value <= high + price_tolerance(high)
+
+
+def close_in_range(close: float, reference: Mapping[str, float]) -> bool:
+    """True when ``close`` lies inside the reference bar's Low-High range, each
+    edge widened by its price tolerance. NaN is never in range."""
+    return _in_range(float(close), float(reference["Low"]), float(reference["High"]))
+
+
+def _span(frame: pd.DataFrame, day: dt.date, span: tuple) -> pd.DataFrame:
+    d0, t0, d1, t1 = span
+    wall = _wall(frame)
+    return frame.loc[(wall >= _at(day, d0, t0)) & (wall < _at(day, d1, t1))]
+
+
+def _traded_at(value: float, outside: pd.DataFrame) -> bool:
+    """Some bin of ``outside`` traded at ``value``, within tolerance (NaN never)."""
+    tol = price_tolerance(value)
+    return bool(((outside["Low"] - tol <= value) & (value <= outside["High"] + tol)).any())
+
+
+def _open_verdict(value, reference, frame, day, outside: list) -> str | None:
+    wall = _wall(frame)
+    body = frame.loc[(wall >= _at(day, 0, RTH_OPEN)) & (wall < _at(day, 0, session_close(day)))]
+    first = body.iloc[0]
+    if _in_range(value, float(first["Low"]), float(first["High"])):
+        return None
+    return HELD if any(_traded_at(value, span) for span in outside) else UNEXPLAINED
+
+
+def _high_verdict(value, reference, frame, day, outside) -> str | None:
+    high = float(reference["High"])
+    if abs(value - high) <= price_tolerance(high):
+        return None
+    # an empty span's max is NaN, which never reaches
+    reached = value > high and any(float(span["High"].max()) >= value - price_tolerance(value)
+                                   for span in outside)
+    return HELD if reached else UNEXPLAINED
+
+
+def _low_verdict(value, reference, frame, day, outside) -> str | None:
+    low = float(reference["Low"])
+    if abs(value - low) <= price_tolerance(low):
+        return None
+    reached = value < low and any(float(span["Low"].min()) <= value + price_tolerance(value)
+                                  for span in outside)
+    return HELD if reached else UNEXPLAINED
+
+
+def _close_verdict(value, reference, frame, day, outside) -> str | None:
+    if close_in_range(value, reference):
+        return None
+    return HELD if any(_traded_at(value, span) for span in outside) else UNEXPLAINED
+
+
+def _volume_verdict(value, reference, frame, day, outside) -> str | None:
+    base = float(reference["Volume"])
+    if abs(value - base) <= VOLUME_TOL_PCT * abs(base):
+        return None
+    surplus = value - base
+    nights = (float(span["Volume"].sum()) for span in outside)     # each span on its own
+    held = any(surplus > max(VOLUME_HOLD_PCT * base, 0.5 * night) and night >= surplus
+               for night in nights)
+    return HELD if held else UNEXPLAINED
+
+
+_VERDICTS = {"Open": _open_verdict, "High": _high_verdict, "Low": _low_verdict,
+             "Close": _close_verdict, "Volume": _volume_verdict}
+
+
+def attribute_bar(provider: Mapping[str, float], bins: pd.DataFrame,
+                  day: dt.date) -> tuple[tuple[str, ...], tuple[str, ...]] | None:
+    """``(held, unexplained)`` fields of ``provider``'s bar for ``day``, each in
+    FIELDS order: held when prints from one of the field's ATTRIBUTION_SPANS
+    explain its discrepancy, unexplained for any other discrepancy. None when
+    ``bins`` hold no regular-session bin for ``day``."""
+    reference = guard_bar(bins, day)
+    if reference is None:
+        return None
+    frame = bins.sort_index()
+    verdicts = {f: _VERDICTS[f](float(provider[f]), reference, frame, day,
+                                [_span(frame, day, s) for s in ATTRIBUTION_SPANS[f]])
+                for f in FIELDS}
+    return (tuple(f for f in FIELDS if verdicts[f] == HELD),
+            tuple(f for f in FIELDS if verdicts[f] == UNEXPLAINED))

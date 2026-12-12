@@ -162,3 +162,126 @@ def test_bucketing_names_the_window_that_explains_the_provider_bar(window):
 
 def test_bucketing_unexplained():
     assert g.bucketing({**FLAT_RTH, "High": 200.0}, _two_days(), DAY) == "unexplained"
+
+
+#: --- the guard: attribution (V266-7b) -------------------------------------------------------
+
+#: The baseline for a flat all-day frame: rth prices, 04:00-20:00 volume (32 bins).
+FLAT_GUARD = {**FLAT_RTH, "Volume": 32000.0}
+CLEAN = ((), ())
+
+
+def _premarket_to_evening(day=DAY):
+    """Today's tape before launch: no bin between 20:00 and 04:00."""
+    return _bins(day, start="04:00", end="19:30")
+
+
+def test_attribution_spans_follow_the_spec():
+    night, evening = (-1, g.TAPE_CLOSE, 0, g.TAPE_OPEN), (0, g.TAPE_CLOSE, 1, g._MIDNIGHT)
+    assert g.ATTRIBUTION_SPANS == {
+        "Open": ((-1, g.TAPE_CLOSE, 0, g.RTH_OPEN),), "High": (night, evening),
+        "Low": (night, evening), "Close": (evening,), "Volume": (night, evening)}
+    assert g.VOLUME_HOLD_PCT == 0.05
+
+
+def test_guard_bar_is_the_rth_bar_with_0400_to_2000_volume():
+    bins = _set(_set(_bins(), "02:00", High=105.0, Volume=9000.0), "16:00", Open=100.2)
+    assert g.guard_bar(bins, DAY) == {**FLAT_GUARD, "Close": 100.2}   # 02:00 never counts
+
+
+def test_guard_bar_and_attribute_bar_are_none_without_regular_bins():
+    bins = _bins(start="04:00", end="09:00")
+    assert g.guard_bar(bins, DAY) is None and g.attribute_bar(FLAT_GUARD, bins, DAY) is None
+    assert g.guard_bar(_bins().iloc[0:0], DAY) is None
+
+
+@pytest.mark.parametrize("close, inside", [
+    (100.0, True), (100.4, True), (99.46, True), (100.54, True),
+    (99.44, False), (100.56, False), (float("nan"), False),
+])
+def test_close_in_range_widens_each_edge_by_its_tolerance(close, inside):
+    assert g.close_in_range(close, FLAT_GUARD) is inside
+
+
+def test_a_clean_bar_and_the_official_prints_are_clean():
+    assert g.attribute_bar(FLAT_GUARD, _two_days(), DAY) == CLEAN
+    official = {**FLAT_GUARD, "Open": 100.3, "Close": 100.4}   # inside the 09:30 bin / RTH range
+    assert g.attribute_bar(official, _two_days(), DAY) == CLEAN
+
+
+@pytest.mark.parametrize("hhmm, day, verdict", [
+    ("22:00", PREV, "held"), ("02:00", DAY, "held"),             # the trade date's 20:00-04:00
+    ("22:00", DAY, "held"),                                      # the calendar day's own evening
+    ("18:00", DAY, "unexplained"), (None, None, "unexplained"),  # after-hours only / no print
+])
+def test_a_high_is_held_only_when_a_bin_outside_0400_to_2000_reaches_it(hhmm, day, verdict):
+    bins = _two_days()
+    if hhmm:
+        _set(bins, hhmm, day, High=105.0)
+    held, unexplained = g.attribute_bar({**FLAT_GUARD, "High": 105.0}, bins, DAY)
+    assert (held, unexplained) == ((("High",), ()) if verdict == "held" else ((), ("High",)))
+
+
+def test_a_high_below_the_rth_high_is_unexplained():
+    assert g.attribute_bar({**FLAT_GUARD, "High": 100.0}, _two_days(), DAY) == ((), ("High",))
+
+
+def test_a_low_is_held_only_when_a_bin_outside_0400_to_2000_reaches_it():
+    bins = _set(_two_days(), "23:00", PREV, Low=95.0)
+    assert g.attribute_bar({**FLAT_GUARD, "Low": 95.0}, bins, DAY) == (("Low",), ())
+    evening = _set(_two_days(), "23:00", DAY, Low=95.0)
+    assert g.attribute_bar({**FLAT_GUARD, "Low": 95.0}, evening, DAY) == (("Low",), ())
+    assert g.attribute_bar({**FLAT_GUARD, "Low": 95.0}, _two_days(), DAY) == ((), ("Low",))
+
+
+def test_an_open_outside_the_0930_bin_is_held_only_when_premarket_or_overnight_explains_it():
+    provider = {**FLAT_GUARD, "Open": 101.0}
+    assert g.attribute_bar(provider, _two_days(), DAY) == ((), ("Open",))
+    assert g.attribute_bar(provider, _set(_two_days(), "08:00", High=101.2), DAY) == (("Open",), ())
+    assert g.attribute_bar(provider, _set(_two_days(), "21:00", PREV, High=101.2), DAY) == (("Open",), ())
+
+
+def test_a_close_outside_the_range_is_held_only_when_a_bin_after_2000_explains_it():
+    provider = {**FLAT_GUARD, "Close": 101.7}
+    assert g.attribute_bar(provider, _set(_two_days(), "21:00", High=101.8), DAY) == (("Close",), ())
+    assert g.attribute_bar(provider, _two_days(), DAY) == ((), ("Close",))
+    # the evening before is not "after 20:00" of this day
+    assert g.attribute_bar(provider, _set(_two_days(), "21:00", PREV, High=101.8), DAY) == ((), ("Close",))
+
+
+@pytest.mark.parametrize("volume, verdict", [
+    (32000.0 * 1.019, None),            # within 2 %
+    (32000.0 * 1.04, "unexplained"),    # a 4 % surplus: under 5 %, the second smoke's case
+    (14000.0, "unexplained"),           # a shortfall is never held
+    (48000.0, "held"),                  # the trade date's 20:00-04:00 (16 bins) leaked in
+    (40000.0, "held"),                  # the day's own 20:00-24:00 (8 bins) leaked in
+    (36000.0, "unexplained"),           # 4000 surplus: not above half of either span
+])
+def test_volume_is_held_only_when_one_outside_span_carries_a_large_surplus(volume, verdict):
+    held, unexplained = g.attribute_bar({**FLAT_GUARD, "Volume": volume}, _two_days(), DAY)
+    expected = {None: CLEAN, "held": (("Volume",), ()), "unexplained": ((), ("Volume",))}[verdict]
+    assert (held, unexplained) == expected
+
+
+def test_volume_needs_the_overnight_bins_to_carry_the_surplus():
+    one_day = _bins()                   # each span holds 8 bins: 00:00-03:30 and 20:00-23:30
+    assert g.attribute_bar({**FLAT_GUARD, "Volume": 40000.0}, one_day, DAY) == (("Volume",), ())
+    assert g.attribute_bar({**FLAT_GUARD, "Volume": 41000.0}, one_day, DAY) == ((), ("Volume",))
+
+
+def test_nothing_can_be_held_before_launch():
+    provider = {"Open": 101.0, "High": 105.0, "Low": 90.0, "Close": 103.0, "Volume": 40000.0}
+    assert g.attribute_bar(provider, _premarket_to_evening(), DAY) == ((), g.FIELDS)
+
+
+def test_a_nan_field_is_unexplained_never_held():
+    assert g.attribute_bar({**FLAT_GUARD, "Low": float("nan")}, _two_days(), DAY) == ((), ("Low",))
+
+
+def test_an_adjustment_mismatch_is_never_held():
+    factor = 0.98
+    bins = _two_days()
+    bins[["Open", "High", "Low", "Close"]] *= factor
+    adjusted = {f: v * factor if f != "Volume" else v for f, v in FLAT_GUARD.items()}
+    assert g.attribute_bar(adjusted, bins, DAY) == CLEAN
+    assert g.attribute_bar(FLAT_GUARD, bins, DAY) == ((), ("Open", "High", "Low", "Close"))
