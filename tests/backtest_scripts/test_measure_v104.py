@@ -177,3 +177,12 @@ def test_emit_refuses_a_row_missing_an_admitted_direction(tmp_path):
     args = SimpleNamespace(holdout_json=[str(path)], registry=str(tmp_path / "reg.json"), run_date="2026-10-01")
     with pytest.raises(SystemExit):
         mv._cmd_emit(args)
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("A & B/C", "a-and-b-c"),
+    ("Break & Retest", "break-and-retest"),
+    ("Bull Trap", "bull-trap"),
+])
+def test_slug_lowercases_and_replaces_separators(text, expected):
+    assert mv.slug(text) == expected
