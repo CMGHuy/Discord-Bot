@@ -88,7 +88,7 @@ def _due(wanted: list[str], entries: dict[str, Entry], quotes: dict[str, MarketQ
     """Symbols to enqueue and their priority."""
     if kinds.is_fresh_request():
         return list(wanted), admin_refresh.PRIORITY_FRESH_HINT
-    limit = admin_refresh.stale_after_s("price", session.session_state())
+    limit = admin_refresh.stale_after_s("price", session.session_phase())
     due = []
     for sym in wanted:
         entry = entries.get(sym)
@@ -129,7 +129,7 @@ def quote_fields(quote: Optional[MarketQuote]) -> dict:
         return {"current_price": None, "current_price_stale": False, "price_as_of": None,
                 "price_age_s": None, "price_refreshing": False, "price_error": None,
                 "price_error_at": None}
-    limit = admin_refresh.stale_after_s("price", session.session_state())
+    limit = admin_refresh.stale_after_s("price", session.session_phase())
     stale = bool(limit is not None and quote.age_s is not None and quote.age_s > limit)
     return {"current_price": quote.price, "current_price_stale": stale,
             "price_as_of": quote.as_of,
@@ -199,7 +199,7 @@ def _meta(**overrides) -> dict:
 
 
 def _stale_count(priced: list[MarketQuote]) -> int:
-    limit = admin_refresh.stale_after_s("price", session.session_state())
+    limit = admin_refresh.stale_after_s("price", session.session_phase())
     return 0 if limit is None else sum(1 for q in priced if (q.age_s or 0) > limit)
 
 
@@ -224,7 +224,7 @@ def _snapshot_row(key: str) -> tuple[Optional[dict], Optional[str]]:
 
 
 def _snapshot_stale(computed_at: datetime, now: datetime) -> bool:
-    limit = admin_refresh.stale_after_s("snapshot", session.session_state())
+    limit = admin_refresh.stale_after_s("snapshot", session.session_phase())
     if limit is None:
         return computed_at < session.last_regular_close(now)
     return (now - computed_at).total_seconds() > limit

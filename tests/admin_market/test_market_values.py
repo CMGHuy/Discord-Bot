@@ -1,7 +1,8 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from swingbot import config
 from swingbot.admin import market_values as mv
 from swingbot.core.marketdata import data
 from swingbot.core.marketdata.shared import kinds
@@ -225,3 +226,31 @@ def test_session_priced(now, price, as_of, expected):
 
 def test_no_quote_is_never_session_priced():
     assert mv.session_priced(None, TUE_1000_ET) is False
+
+
+def test_overnight_reads_the_overnight_price_staleness(market, session_is, monkeypatch):
+    session_is("overnight")
+    monkeypatch.setattr(config, "ADMIN_STALE_PRICE_OVERNIGHT_S", 100)
+    market.quote("A", 1.0, age_s=10)
+    market.quote("B", 2.0, age_s=200)
+    quotes = mv.read_quotes(["A", "B"])
+    assert market.queue.pending == {(QUEUE_KIND_QUOTE, "B"): PRIORITY_MISSING}
+    assert mv.total_meta(quotes.values())["stale_count"] == 1
+    assert mv.quote_fields(quotes["B"])["current_price_stale"] is True
+
+
+def test_pause_never_labels_or_requeues_old_quotes(market, session_is):
+    session_is("pause")
+    market.quote("A", 1.0, age_s=3 * 86400)
+    quotes = mv.read_quotes(["A"])
+    assert market.queue.pending == {}
+    assert mv.total_meta(quotes.values())["stale_count"] == 0
+    assert mv.quote_fields(quotes["A"])["current_price_stale"] is False
+
+
+def test_snapshot_in_the_pause_is_judged_against_the_last_close(session_is):
+    session_is("pause")
+    now = datetime(2026, 12, 8, 1, 30, tzinfo=timezone.utc)      # Mon 20:30 ET
+    close = datetime(2026, 12, 7, 21, 0, tzinfo=timezone.utc)    # Mon 16:00 ET
+    assert mv._snapshot_stale(close - timedelta(minutes=1), now) is True
+    assert mv._snapshot_stale(close + timedelta(minutes=1), now) is False

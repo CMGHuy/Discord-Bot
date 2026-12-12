@@ -33,6 +33,9 @@ def test_without_since_only_status_is_filled(on_client, market, changes):
     assert status["stale_snapshot_s"] == 600.0
     assert status["heartbeat"]["stalled"] is False and status["heartbeat"]["cadence_s"] == 30.0
     assert status["last_close_at"] is not None
+    assert status["phase"] == "regular"
+    assert status["heartbeat"]["rth_guard_mismatches"] == 0
+    assert status["heartbeat"]["rth_guard_unexplained"] == 0
 
 
 def test_since_lists_changed_quotes_and_in_flight_marks(on_client, market, changes,
@@ -112,3 +115,71 @@ def test_quote_item_carries_the_error_time(on_client, market, changes):
     body = on_client.get("/api/v1/market/updates", query_string={"since": since}).get_json()
     [item] = [q for q in body["quotes"] if q["symbol"] == "DOCU"]
     assert item["error"] == "no quote" and item["error_at"] == NOW.isoformat()
+
+
+UTC = timezone.utc
+OVERNIGHT = datetime(2026, 12, 8, 7, 0, tzinfo=UTC)   # Tue 02:00 ET (EST): overnight
+PAUSE = datetime(2026, 12, 8, 1, 30, tzinfo=UTC)      # Mon 20:30 ET: maintenance pause
+
+
+def _row(beat_at, **extra):
+    return {"beat_at": beat_at, "cadence_s": 300.0, "session": "overnight",
+            "cycle_ms": 900, "last_error": None, **extra}
+
+
+@pytest.fixture
+def phase_clock(market, monkeypatch):
+    """The real clock (no session_is) at fixed instants, refresher on."""
+    monkeypatch.setattr(config, "SESSION_MODEL", "23x5")
+    monkeypatch.setattr(config, "ADMIN_REFRESHER", "on")
+    monkeypatch.setattr(config, "MARKETDATA_LAYER", "on")
+    return market
+
+
+def test_status_block_reports_phase_and_guard_count(phase_clock, monkeypatch):
+    monkeypatch.setattr(config, "ADMIN_STALE_PRICE_OVERNIGHT_S", 901)
+    monkeypatch.setattr(config, "ADMIN_STALE_SNAPSHOT_OVERNIGHT_S", 1801)
+    beat = OVERNIGHT - timedelta(seconds=30)
+    phase_clock.heartbeat.row = _row(beat, rth_guard_mismatches=2, rth_guard_unexplained=11)
+    block = market_updates.status_block(OVERNIGHT)
+    assert (block["session"], block["phase"]) == ("closed", "overnight")
+    assert (block["stale_price_s"], block["stale_snapshot_s"]) == (901.0, 1801.0)
+    assert block["heartbeat"] == {"beat_at": market_updates.iso(beat), "cadence_s": 300.0,
+                                  "stalled": False, "rth_guard_mismatches": 2,
+                                  "rth_guard_unexplained": 11}
+    assert block["last_close_at"] == market_updates.iso(datetime(2026, 12, 7, 21, 0, tzinfo=UTC))
+
+
+def test_status_block_in_the_pause_uses_the_pause_cadence_and_is_never_stale(phase_clock,
+                                                                             monkeypatch):
+    monkeypatch.setattr(config, "ADMIN_REFRESH_PAUSE_S", 900)
+    block = market_updates.status_block(PAUSE)          # no heartbeat row
+    assert (block["session"], block["phase"]) == ("closed", "pause")
+    assert block["stale_price_s"] is None and block["stale_snapshot_s"] is None
+    assert block["heartbeat"]["cadence_s"] == 900.0 and block["heartbeat"]["stalled"] is True
+    assert (block["heartbeat"]["rth_guard_mismatches"],
+            block["heartbeat"]["rth_guard_unexplained"]) == (0, 0)
+
+
+def test_status_block_under_rth_reports_the_night_as_closed(phase_clock, monkeypatch):
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")
+    block = market_updates.status_block(OVERNIGHT)
+    assert (block["session"], block["phase"], block["stale_price_s"]) == ("closed", "closed", None)
+
+
+@pytest.mark.parametrize("extra", [
+    {},
+    {"rth_guard_mismatches": None, "rth_guard_unexplained": None},
+    {"rth_guard_mismatches": "x", "rth_guard_unexplained": -1},
+])
+def test_guard_counts_read_zero_when_missing_or_unusable(phase_clock, extra):
+    phase_clock.heartbeat.row = _row(OVERNIGHT, **extra)
+    hb = market_updates.status_block(OVERNIGHT)["heartbeat"]
+    assert (hb["rth_guard_mismatches"], hb["rth_guard_unexplained"]) == (0, 0)
+
+
+def test_health_carries_both_guard_counters(on_client, market):
+    market.heartbeat.row = {**_beat(10), "rth_guard_mismatches": 3, "rth_guard_unexplained": 7}
+    block = on_client.get("/api/v1/system/health").get_json()["refresher"]
+    assert (block["status"], block["rth_guard_mismatches"],
+            block["rth_guard_unexplained"]) == ("ok", 3, 7)
