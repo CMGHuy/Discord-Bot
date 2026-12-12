@@ -1,5 +1,6 @@
 """The v116 PITR cron scripts' shape. They run only on the VM; what is
 pinned is what an edit would silently break."""
+import json
 import os
 import pathlib
 import subprocess
@@ -91,7 +92,8 @@ def test_wrapped_scripts_never_exit_with_the_flock_skip_code():
     could exit 199 would have a real failure logged as a skip."""
     import re
     for name in ("pitr_backup.sh", "restic_hourly.sh", "pitr_verify.sh"):
-        codes = re.findall(r"exit\s+(\S+)", _text(name))
+        # \b: `trap on_exit EXIT` (v265) is a trap, not an exit.
+        codes = re.findall(r"\bexit\s+(\S+)", _text(name))
         assert all(c in ("0", "1", '"$rc"') for c in codes), (name, codes)
 
 
@@ -123,3 +125,109 @@ def test_restic_forget_keeps_stable_snapshots_forever():
     text = _text("restic_hourly.sh")
     forget = next(l for l in text.splitlines() if "restic forget" in l)
     assert "--keep-within 30d" in forget and "--keep-tag stable" in forget
+
+
+JOBS = {"pitr_backup.sh": "pitr_backup", "restic_hourly.sh": "restic_hourly",
+        "pitr_verify.sh": "pitr_verify"}
+OK_STUBS = {"docker": "return 0", "python3": "echo pw", "restic": "return 0"}
+WARNING = "WARNING status write failed"
+
+
+@pytest.fixture
+def job_bash(tmp_path, working_bash):
+    found = working_bash(REPO, tmp_path)
+    if found is None:
+        pytest.skip("no bash that can see host paths")
+    return found
+
+
+def _job_repo(tmp_path, name):
+    ops = tmp_path / "repo" / "scripts" / "ops"
+    ops.mkdir(parents=True)
+    for n in (name, "write_status.sh"):
+        (ops / n).write_bytes((OPS / n).read_bytes())
+    return tmp_path / "repo"
+
+
+def _run_job(bash, root, name, overrides=None, status_dir=None):
+    # docker/python3/restic are exported bash functions: a stub file is not
+    # executable on Windows (same trick as _run_installer_twice).
+    stubs = {**OK_STUBS, **(overrides or {})}
+    fns = "; ".join(f"{fn}() {{ {body}; }}; export -f {fn}" for fn, body in stubs.items())
+    script = (root / "scripts" / "ops" / name).as_posix()
+    env = {**os.environ}
+    env.pop("SWINGBOT_STATUS_DIR", None)
+    if status_dir is not None:
+        env["SWINGBOT_STATUS_DIR"] = status_dir.as_posix()
+    return subprocess.run([bash, "-c", f'{fns}; bash "{script}"'], cwd=root, env=env,
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                          timeout=60)
+
+
+def _job_status(root, job):
+    path = root / "backups" / "status" / f"{job}.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+
+@pytest.mark.parametrize("name,details", [
+    ("pitr_backup.sh", {"type=diff", "type=full"}),
+    ("restic_hourly.sh", {"snapshot+forget"}),
+    ("pitr_verify.sh", {"verdict PASS"}),
+])
+def test_each_pitr_job_writes_its_status_on_exit(job_bash, tmp_path, name, details):
+    root = _job_repo(tmp_path, name)
+    r = _run_job(job_bash, root, name)
+    assert r.returncode == 0, r.stdout + r.stderr
+    doc = _job_status(root, JOBS[name])
+    assert doc["job"] == JOBS[name] and doc["outcome"] == "ok"
+    assert doc["detail"] in details, doc
+
+
+@pytest.mark.parametrize("name,overrides,detail", [
+    ("pitr_backup.sh", {"docker": "return 1"}, "line "),
+    ("restic_hourly.sh", {"python3": "echo"}, "RESTIC_PASSWORD not set"),
+    ("restic_hourly.sh", {"restic": "return 1"}, "line "),
+    ("pitr_verify.sh", {"restic": "return 1"}, "verdict FAIL: restic"),
+    ("pitr_verify.sh", {"docker": "return 1", "python3": "echo"},
+     "verdict FAIL: pgbackrest restic-password"),
+])
+def test_a_failed_pitr_job_writes_fail_and_keeps_exit_one(job_bash, tmp_path, name,
+                                                          overrides, detail):
+    root = _job_repo(tmp_path, name)
+    r = _run_job(job_bash, root, name, overrides)
+    assert r.returncode == 1, r.stdout + r.stderr
+    doc = _job_status(root, JOBS[name])
+    assert doc["outcome"] == "fail"
+    if detail == "line ":
+        assert doc["detail"].startswith("line ") and doc["detail"][5:].isdigit(), doc
+    else:
+        assert doc["detail"] == detail, doc
+
+
+def test_verify_still_prints_its_verdict_line(job_bash, tmp_path):
+    root = _job_repo(tmp_path, "pitr_verify.sh")
+    r = _run_job(job_bash, root, "pitr_verify.sh", {"restic": "return 1"})
+    assert "VERDICT " in r.stdout and r.stdout.rstrip().endswith("FAIL"), r.stdout
+
+
+@pytest.mark.parametrize("name,overrides,rc", [
+    ("pitr_backup.sh", None, 0), ("restic_hourly.sh", None, 0), ("pitr_verify.sh", None, 0),
+    ("pitr_backup.sh", {"docker": "return 1"}, 1),
+    ("pitr_verify.sh", {"restic": "return 1"}, 1),
+])
+def test_failed_status_write_never_changes_a_pitr_exit_code(job_bash, tmp_path, name,
+                                                            overrides, rc):
+    root = _job_repo(tmp_path, name)
+    blocker = tmp_path / "blocker"
+    blocker.write_text("a file, not a directory")
+    r = _run_job(job_bash, root, name, overrides, status_dir=blocker / "status")
+    assert r.returncode == rc, r.stdout + r.stderr
+    assert WARNING in r.stderr
+
+
+@pytest.mark.parametrize("name", sorted(JOBS))
+def test_status_is_written_from_a_guarded_exit_trap(name):
+    text = _text(name)
+    assert "trap on_exit EXIT" in text
+    assert f"write_status.sh {JOBS[name]} " in text
+    assert WARNING in text and 'exit "$rc"' in text
