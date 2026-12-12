@@ -6,10 +6,10 @@ holiday-aware and closes a half-day at 13:00 ET; D is the next NYSE session
 after s. A weekend, a holiday, a half-day after its early close, and a scan
 after the close but before the refresher ran each map to one pair.
 
-cut_completed keeps only bars dated on or before s. It does not call
-strategy_pass.completed_frame: that helper is weekday 09:30-16:00 only, so
-between 13:00 and 16:00 on a half-day it would drop the session's completed
-bar. On a regular day the two cuts agree (tests/regime/test_regime_calendar.py).
+cut_completed keeps only bars dated on or before s. Since v266
+strategy_pass.completed_frame applies the same cut (last_regular_close), so
+the two agree everywhere, half-days included
+(tests/regime/test_regime_calendar.py, tests/scanning/test_completed_frame_trade_date.py).
 The calendar covers 2018-2030 (session.NYSE_LAST_YEAR_COVERED); the 1993
 base-rate study derives its sessions from the SPY bar index instead.
 """

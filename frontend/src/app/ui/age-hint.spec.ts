@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { ConnectionStore } from '../stores/connection.store';
-import { MarketStatus } from '../api/models';
+import { MarketPhase, MarketStatus } from '../api/models';
 import { AgeHint, PAGE_PRICE_WINDOW_S, ageText, marketAgeLabel } from './age-hint';
 
 let marketActive: boolean | null = true;
@@ -143,4 +143,86 @@ describe('marketAgeLabel snapshot', () => {
     expect(marketAgeLabel(asOf, NOW, status(session), snap(computedAt))).toEqual(expected));
   it('gives a stalled heartbeat priority over stale inputs', () =>
     expect(marketAgeLabel(null, NOW, status('regular', true), snap(ago(5), true)).tone).toBe('stalled'));
+});
+
+// v266: the server's six-phase clock names the night. 2026-12-08 is a Tuesday (EST, UTC-5).
+const TUE_0200_ET = Date.parse('2026-12-08T07:00:00Z');   // overnight session
+const MON_2030_ET = Date.parse('2026-12-08T01:30:00Z');   // maintenance pause
+
+describe('marketAgeLabel by phase (v266)', () => {
+  const st = (session: MarketStatus['session'], phase?: MarketPhase, stalled = false): MarketStatus => ({
+    session, phase, last_close_at: '2026-12-07T21:00:00Z', stale_price_s: 900,
+    heartbeat: { beat_at: null, cadence_s: 300, stalled },
+  });
+
+  it('the overnight session reads "overnight", grey, though the old session says closed', () =>
+    expect(marketAgeLabel('2026-12-08T06:30:00Z', TUE_0200_ET, st('closed', 'overnight')))
+      .toEqual({ text: 'overnight · last trade 30 min ago', tone: 'closed' }));
+  it('the 20:00-21:00 pause reads "market pause", grey', () =>
+    expect(marketAgeLabel('2026-12-08T01:00:00Z', MON_2030_ET, st('closed', 'pause')))
+      .toEqual({ text: 'market pause · last trade 30 min ago', tone: 'closed' }));
+  it('a closed phase reads "market closed"', () =>
+    expect(marketAgeLabel('2026-10-30T19:59:58Z', NOW, st('closed', 'closed')))
+      .toEqual({ text: 'market closed · last trade 19 h ago', tone: 'closed' }));
+  it('pre-market comes from the phase, not the New York hour', () =>
+    // 21:30 UTC = 17:30 ET: the hour guess would say after hours.
+    expect(marketAgeLabel('2026-10-30T21:00:00Z', Date.parse('2026-10-30T21:30:00Z'), st('extended', 'premarket')).text)
+      .toBe('pre-market · last trade 30 min ago'));
+  it('after hours comes from the phase, not the New York hour', () =>
+    // 12:00 UTC = 08:00 ET: the hour guess would say pre-market.
+    expect(marketAgeLabel('2026-10-30T11:30:00Z', Date.parse('2026-10-30T12:00:00Z'), st('extended', 'afterhours')).text)
+      .toBe('after hours · last trade 30 min ago'));
+  it('without a phase (older server) the v248 rule still decides', () => {
+    expect(marketAgeLabel('2026-10-29T20:00:00Z', Date.parse('2026-10-30T12:00:00Z'), st('extended')).text)
+      .toBe('pre-market · last trade 16 h ago');
+    expect(marketAgeLabel('2026-12-08T06:30:00Z', TUE_0200_ET, st('closed')).text)
+      .toBe('market closed · last trade 30 min ago');
+  });
+  it('an unknown phase from a newer server falls back to the three-state rule', () =>
+    expect(marketAgeLabel('2026-12-08T06:30:00Z', TUE_0200_ET,
+      st('closed', 'lunch' as unknown as MarketPhase)).text).toBe('market closed · last trade 30 min ago'));
+  it('a regular phase keeps the fresh/stale reading', () => {
+    expect(marketAgeLabel(new Date(NOW - 12_000).toISOString(), NOW, st('regular', 'regular')))
+      .toEqual({ text: '12 s ago', tone: 'fresh' });
+    expect(marketAgeLabel(new Date(NOW - 1_000_000).toISOString(), NOW, st('regular', 'regular')).tone).toBe('stale');
+  });
+  it('a stalled feed wins over the overnight label', () =>
+    expect(marketAgeLabel('2026-12-08T06:30:00Z', TUE_0200_ET, st('closed', 'overnight', true)))
+      .toEqual({ text: '30 min ago', tone: 'stalled' }));
+  it('no as-of overnight gives no text', () =>
+    expect(marketAgeLabel(null, TUE_0200_ET, st('closed', 'overnight'))).toEqual({ text: null, tone: 'closed' }));
+  it('no night label is longer than today\'s "market closed", so it fits where that fits', () => {
+    const prefix = (phase: MarketPhase) =>
+      marketAgeLabel('2026-12-08T06:30:00Z', TUE_0200_ET, st('closed', phase)).text!.split(' · ')[0];
+    for (const phase of ['overnight', 'pause', 'premarket', 'afterhours'] as const) {
+      expect(prefix(phase).length).toBeLessThanOrEqual('market closed'.length);
+    }
+  });
+});
+
+describe('marketAgeLabel snapshot by phase (v266)', () => {
+  const status = (session: MarketStatus['session'], phase?: MarketPhase): MarketStatus => ({
+    session, phase, last_close_at: '2026-10-30T20:00:00Z', stale_price_s: 900, stale_snapshot_s: 1800,
+    heartbeat: { beat_at: null, cadence_s: 300, stalled: false },
+  });
+  const ago = (s: number) => new Date(NOW - s * 1000).toISOString();
+  const snap = (computedAt: string | null) => ({ kind: 'snapshot' as const, computedAt, staleInputs: false });
+
+  it('overnight judges a snapshot on its age, not "as of last close"', () => {
+    expect(marketAgeLabel(null, NOW, status('closed', 'overnight'), snap(ago(300))))
+      .toEqual({ text: '5 min ago', tone: 'fresh' });
+    expect(marketAgeLabel(null, NOW, status('closed', 'overnight'), snap(ago(2000))).tone).toBe('stale');
+  });
+  it('the pause reads "as of last close" like closed', () =>
+    expect(marketAgeLabel(null, NOW, status('closed', 'pause'), snap('2026-10-30T21:10:00Z')))
+      .toEqual({ text: 'as of last close · Fri 16:00 ET', tone: 'closed' }));
+  it('a closed phase reads "as of last close"', () =>
+    expect(marketAgeLabel(null, NOW, status('closed', 'closed'), snap('2026-10-30T21:10:00Z')))
+      .toEqual({ text: 'as of last close · Fri 16:00 ET', tone: 'closed' }));
+  it('without a phase the three-state closed rule holds', () =>
+    expect(marketAgeLabel(null, NOW, status('closed'), snap('2026-10-30T21:10:00Z')))
+      .toEqual({ text: 'as of last close · Fri 16:00 ET', tone: 'closed' }));
+  it('premarket by phase is judged on age, as extended was', () =>
+    expect(marketAgeLabel(null, NOW, status('extended', 'premarket'), snap(ago(60))))
+      .toEqual({ text: '1 min ago', tone: 'fresh' }));
 });

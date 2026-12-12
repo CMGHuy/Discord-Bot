@@ -73,8 +73,8 @@ def test_a_half_day_bar_counts_as_completed_after_the_early_close():
     df = _frame(date(2026, 11, 27))
     now = _et(11, 27, 14)
     pd.testing.assert_frame_equal(rc.cut_completed(df, now), df)
-    # why completed_frame alone is not enough: it is blind to the 13:00 close
-    assert len(completed_frame(df, now)) == len(df) - 1
+    # v266: completed_frame applies the same cut, so it keeps the half-day bar too
+    pd.testing.assert_frame_equal(completed_frame(df, now), df)
 
 
 def test_a_half_day_bar_is_cut_before_the_early_close():

@@ -435,8 +435,13 @@ refresher_heartbeat = register(sa.Table("refresher_heartbeat", METADATA,
     sa.Column("session", sa.Text, nullable=False),
     sa.Column("cycle_ms", sa.Integer),
     sa.Column("last_error", sa.Text),
+    # v266: the RTH guard's cumulative counters (held bars, unexplained bars);
+    # incremented by UPDATE from any container, never reset by beat().
+    sa.Column("rth_guard_mismatches", sa.Integer, nullable=False, server_default=sa.text("0")),
+    sa.Column("rth_guard_unexplained", sa.Integer, nullable=False, server_default=sa.text("0")),
     *standard_columns()),
-    ("key", "beat_at", "cadence_s", "session", "cycle_ms", "last_error"))
+    ("key", "beat_at", "cadence_s", "session", "cycle_ms", "last_error",
+     "rth_guard_mismatches", "rth_guard_unexplained"))
 
 # v204: the admin snapshot pages' stored payloads, one row per key (risk,
 # analytics.snapshot, analytics.performance:<ledger>, analytics.equity_curve:<ledger>,
@@ -816,6 +821,8 @@ PROMOTION_REASONS: dict[str, dict[str, str]] = {
         "session": "NOT NULL market session the cadence was chosen for",
         "cycle_ms": "duration of the last cycle in /system/health; NULL before the first",
         "last_error": "last cycle failure in /system/health; NULL when clean",
+        "rth_guard_mismatches": "NOT NULL v266 count of daily bars the RTH guard held; /market/updates",
+        "rth_guard_unexplained": "NOT NULL v266 count of bars with an unexplained field; /market/updates",
     },
     "admin_snapshots": {
         "key": "primary key; one row per snapshot key, so the table never grows with time",

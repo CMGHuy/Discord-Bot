@@ -28,16 +28,29 @@ from swingbot.core.scanning import rejection_recorder
 from swingbot.core.scanning import intraday_gate, intraday_scan
 
 log = logging.getLogger(__name__)
-from swingbot.core.market.session import is_regular_session, session_date
+from swingbot.core.market.session import US_MARKET_TZ, last_regular_close
 
 
 def completed_frame(df: pd.DataFrame, now) -> pd.DataFrame:
-    """Remove only today's still-forming daily bar during the regular session."""
+    """Only bars dated on or before the last completed regular close (v266).
+
+    The scan's frame may end in in-memory forming bars: daily_delta._with_forming
+    attaches every provider bar dated on or after the calendar today, and under
+    the 23/5 tape a bar dated the NEXT trade date holds partial overnight prints
+    from 21:00. Every trailing bar dated after the New York date of
+    session.last_regular_close(now) is dropped (holiday-aware; a half-day
+    completes at 13:00). Inside the regular session this equals the pre-v266
+    rule (drop today's bar); outside it the old rule kept a bar dated after the
+    last close (lookahead). Independent of SESSION_MODEL. Returns `df` itself
+    when nothing is dropped."""
     if df is None or len(df) == 0:
         return df
-    if df.index[-1].date().isoformat() == session_date(now) and is_regular_session(now):
-        return df.iloc[:-1]
-    return df
+    last = last_regular_close(now).astimezone(US_MARKET_TZ).date()
+    dates = pd.DatetimeIndex(df.index).date
+    keep = len(df)
+    while keep and dates[keep - 1] > last:
+        keep -= 1
+    return df if keep == len(df) else df.iloc[:keep]
 
 
 def already_emitted(store, ticker: str, strategy: str, horizon_key: str, bar_date: str) -> bool:

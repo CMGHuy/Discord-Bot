@@ -14,6 +14,11 @@ Refresh is served within ``QUEUE_POLL_S`` without refetching everything.
 ``STEPS`` runs the quote and FX steps and the v205 FX snap (``quotes``),
 then the benchmark and snapshot steps; snapshots see this cycle's FX codes
 and snapped rates. A cycle that changed something raises one ``market`` NOTIFY.
+
+v266: the cycle runs on ``session.session_phase`` (overnight, premarket,
+regular, afterhours, pause, closed), so the 21:00-04:00 New York night
+session gets its own cadence; ``CycleReport.session``, ``CycleContext.session``
+and the heartbeat's ``session`` column carry the phase string.
 """
 from __future__ import annotations
 
@@ -46,7 +51,7 @@ QUEUE_TAKE_LIMIT = 500
 
 @dataclass
 class CycleReport:
-    session: str
+    session: str            # v266: the session phase (session.session_phase)
     cadence_s: float
     quotes_ok: tuple[str, ...] = ()
     quotes_missed: tuple[str, ...] = ()
@@ -59,7 +64,7 @@ class CycleReport:
 @dataclass
 class CycleContext:
     now: datetime
-    session: str
+    session: str            # v266: the session phase (session.session_phase)
     symbols: SymbolSet
     queued_quotes: list[str]
     queued_snapshots: list[str]
@@ -96,13 +101,13 @@ def _scan_running() -> bool:
         return False
 
 
-def _context(now: datetime, state: str, report: CycleReport, *, full: bool) -> CycleContext:
+def _context(now: datetime, phase: str, report: CycleReport, *, full: bool) -> CycleContext:
     # Symbols first: a failure here must leave the queue untaken, never lost.
     symbols = symbol_set() if full else SymbolSet((), ())
     taken = refresh_queue_repo().take(QUEUE_TAKE_LIMIT)
     quotes = [r["key"] for r in taken if r.get("kind") == admin_refresh.QUEUE_KIND_QUOTE]
     snaps = [r["key"] for r in taken if r.get("kind") == admin_refresh.QUEUE_KIND_SNAPSHOT]
-    return CycleContext(now=now, session=state, symbols=symbols, queued_quotes=quotes,
+    return CycleContext(now=now, session=phase, symbols=symbols, queued_quotes=quotes,
                         queued_snapshots=snaps, scan_running=_scan_running(), report=report)
 
 
@@ -139,13 +144,13 @@ def _run_steps(ctx: CycleContext) -> None:
 def run_cycle(now: datetime | None = None) -> CycleReport:
     global _last_full
     now = now or datetime.now(timezone.utc)
-    state = session.session_state(now)
-    report = CycleReport(session=state, cadence_s=admin_refresh.cadence_s(state))
+    phase = session.session_phase(now)
+    report = CycleReport(session=phase, cadence_s=admin_refresh.cadence_s(phase))
     started = time.monotonic()
     try:
         if admin_refresh.refresher_on():
             full = _last_full is None or (now - _last_full).total_seconds() >= report.cadence_s - 1.0
-            ctx = _context(now, state, report, full=full)
+            ctx = _context(now, phase, report, full=full)
             if full:
                 _last_full = now
             _run_steps(ctx)
@@ -160,7 +165,7 @@ def run_cycle(now: datetime | None = None) -> CycleReport:
     _guard("prune", lambda: refresh_queue_repo().prune(
         now - timedelta(seconds=admin_refresh.QUEUE_RETENTION_S)))
     _guard("heartbeat", lambda: refresher_heartbeat_repo().beat(
-        cadence_s=report.cadence_s, session=state, last_error=report.error, now=now,
+        cadence_s=report.cadence_s, session=phase, last_error=report.error, now=now,
         cycle_ms=int((time.monotonic() - started) * 1000)))
     if report.changed:
         _guard("notify", lambda: notify.publish("market"))
@@ -194,7 +199,7 @@ def _queue_pending() -> bool:
 
 def _cadence_now() -> float:
     try:
-        return admin_refresh.cadence_s(session.session_state())
+        return admin_refresh.cadence_s(session.session_phase())
     except Exception as exc:  # noqa: BLE001 - fall back to the poll interval
         swallowed(log, "ops.refresher.cadence", exc, level=logging.WARNING)
         return QUEUE_POLL_S

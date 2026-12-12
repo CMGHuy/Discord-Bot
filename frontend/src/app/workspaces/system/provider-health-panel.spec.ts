@@ -1,13 +1,16 @@
-import { provideZonelessChangeDetection } from '@angular/core';
+import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { SystemHealth } from '../../api/models';
+import { MarketStatus, SystemHealth } from '../../api/models';
+import { LiveValuesStore } from '../../stores/live-values.store';
 import {
   ProviderHealthPanel,
+  RTH_GUARD_HINT,
   breaches,
   providerLines,
   rateText,
+  rthGuardLine,
 } from './provider-health-panel';
 
 const ROW = {
@@ -32,6 +35,27 @@ const HEALTH: SystemHealth = {
   swallowed: [],
   bot_counts_since: null,
 };
+
+const STATUS: MarketStatus = {
+  session: 'closed', phase: 'overnight', last_close_at: null, stale_price_s: 900,
+  heartbeat: { beat_at: null, cadence_s: 300, stalled: false, rth_guard_mismatches: 0, rth_guard_unexplained: 11 },
+};
+
+/** The store slice the panel reads; each test sets the values it needs. */
+const live = {
+  status: signal<MarketStatus | null>(STATUS),
+  rthGuardMismatches: signal(0),
+  rthGuardUnexplained: signal(11),
+};
+
+function configure(): void {
+  live.status.set(STATUS);
+  live.rthGuardMismatches.set(0);
+  live.rthGuardUnexplained.set(11);
+  TestBed.configureTestingModule({
+    providers: [provideZonelessChangeDetection(), { provide: LiveValuesStore, useValue: live }],
+  });
+}
 
 function render(health: SystemHealth | null, stale = false): HTMLElement {
   const fixture = TestBed.createComponent(ProviderHealthPanel);
@@ -104,9 +128,7 @@ describe('ProviderHealthPanel', () => {
       .toContain('share of live-price asks; it is shown here, not alerted on');
   });
 
-  beforeEach(() => TestBed.configureTestingModule({
-    providers: [provideZonelessChangeDetection()],
-  }));
+  beforeEach(configure);
 
   it('renders one row per scan', () => {
     expect(render(HEALTH).querySelectorAll('tbody tr')).toHaveLength(3);
@@ -135,9 +157,7 @@ describe('ProviderHealthPanel', () => {
 });
 
 describe('ProviderHealthPanel unavailable state', () => {
-  beforeEach(() => TestBed.configureTestingModule({
-    providers: [provideZonelessChangeDetection()],
-  }));
+  beforeEach(configure);
 
   it.each([[null, false], [HEALTH, true]] as const)(
     'says unavailable, not empty, when health is missing or stale', (health, stale) => {
@@ -146,4 +166,59 @@ describe('ProviderHealthPanel unavailable state', () => {
       expect(el.textContent).not.toContain('No scan recorded yet');
     },
   );
+});
+
+describe('rthGuardLine (v266)', () => {
+  it('reads dashes before the first status', () =>
+    expect(rthGuardLine(null, 0, 0)).toEqual({ held: '—', unexplained: '—', heldBreach: false }));
+  it('reads zero held as clean, with the unexplained total beside it', () =>
+    expect(rthGuardLine(STATUS, 0, 11)).toEqual({ held: '0', unexplained: '11', heldBreach: false }));
+  it('marks any held bar', () =>
+    expect(rthGuardLine(STATUS, 2, 11)).toEqual({ held: '2', unexplained: '11', heldBreach: true }));
+  it('groups thousands like the scan table', () =>
+    expect(rthGuardLine(STATUS, 0, 1234).unexplained).toBe('1,234'));
+});
+
+describe('ProviderHealthPanel RTH guard line (v266)', () => {
+  beforeEach(configure);
+
+  const guard = (el: HTMLElement) => el.querySelector('[data-testid="rth-guard"]') as HTMLElement;
+
+  it('shows both totals, held in plain text while nothing is held', () => {
+    const line = guard(render(HEALTH));
+    expect(line.textContent).toContain('Daily-bar guard');
+    expect(line.textContent).toContain('0 held');
+    expect(line.textContent).toContain('11 unexplained');
+    expect(line.querySelector('.breach')).toBeNull();
+    expect(line.querySelector('.flag')).toBeNull();
+  });
+
+  it('marks held bars with the danger colour and words', () => {
+    live.rthGuardMismatches.set(3);
+    const held = guard(render(HEALTH)).querySelector('.breach') as HTMLElement;
+    expect(held.textContent).toContain('3 held');
+    expect(held.textContent).toContain('kept out of the daily cache');
+  });
+
+  it('explains held and unexplained in its hint', () => {
+    const tip = guard(render(HEALTH)).querySelector('[role="tooltip"]')!.textContent!.trim();
+    expect(tip).toBe(RTH_GUARD_HINT);
+    expect(tip).toContain('never held');
+  });
+
+  it('still shows when the scan table is unavailable (its source is the market status)', () => {
+    const el = render(null);
+    expect(el.textContent).toContain('Provider health unavailable');
+    expect(guard(el).textContent).toContain('11 unexplained');
+  });
+
+  it('reads dashes before the first market status', () => {
+    live.status.set(null);
+    expect(guard(render(HEALTH)).textContent).toContain('— held');
+  });
+
+  it('sits after the explanation paragraph, so the existing explain text stays first', () => {
+    const el = render(HEALTH);
+    expect(el.querySelector('.explain')!.textContent).toContain('Recent scans, newest first');
+  });
 });

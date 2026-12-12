@@ -108,3 +108,15 @@ def test_to_store_hourly_is_naive_on_the_0930_grid(day):
     assert [t.strftime("%H:%M") for t in out.index] == [
         "09:30", "10:30", "11:30", "12:30", "13:30", "14:30", "15:30"]
     assert {t.strftime("%Y-%m-%d") for t in out.index} == {day}
+
+
+
+def test_to_yf_daily_keeps_a_non_trading_dated_row():
+    """v266: the provider drops non-trading-dated rows; to_yf_daily, which
+    the v162 training store converts with, keeps every row unchanged."""
+    idx = pd.DatetimeIndex(["2026-09-25 04:00", "2026-09-27 04:00"], tz="UTC", name="timestamp")
+    raw = pd.DataFrame({"open": [1.0, 2.0], "high": [2.0, 3.0], "low": [0.5, 1.5],
+                        "close": [1.5, 2.5], "volume": [100.0, 200.0]}, index=idx)
+    out = base.to_yf_daily(raw)
+    assert list(out.index) == [pd.Timestamp("2026-09-25"), pd.Timestamp("2026-09-27")]
+    assert list(out["Close"]) == [1.5, 2.5]
