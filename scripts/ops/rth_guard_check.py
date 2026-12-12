@@ -19,13 +19,13 @@ was checked and no field was held, 1 otherwise. Never prints a credential.
 """
 from __future__ import annotations
 
-import argparse  # noqa: F401
+import argparse
 import datetime as dt
-import json  # noqa: F401
+import json
 import os
 import sys
 from collections import Counter
-from pathlib import Path  # noqa: F401
+from pathlib import Path
 
 import pandas as pd
 
@@ -33,7 +33,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, ROOT)
 
 from swingbot.core.market.session import (  # noqa: E402
-    NYSE_HOLIDAYS, US_MARKET_TZ, last_regular_close)  # noqa: F401
+    NYSE_HOLIDAYS, US_MARKET_TZ, last_regular_close)
 from swingbot.core.marketdata import rth_guard  # noqa: E402
 
 SOURCES = ("alpaca", "yfinance")
@@ -149,3 +149,175 @@ def summarise(rows: list[dict]) -> dict:
     checked = sum(s["checked"] for s in sources.values())
     return {"sources": sources,
             "clean": checked > 0 and all(s["held"]["days"] == 0 for s in sources.values())}
+
+
+def load_rows(path: Path) -> list[dict]:
+    """The checkpoint's rows, last row per (ticker, source); a cut line is skipped."""
+    if not path.exists():
+        return []
+    rows = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and "ticker" in row and "source" in row:
+            rows[(row["ticker"], row["source"])] = row
+    return list(rows.values())
+
+
+def finished_pairs(rows: list[dict]) -> set[tuple[str, str]]:
+    return {(r["ticker"], r["source"]) for r in rows
+            if not any(u["reason"] == FETCH_FAILED for u in r["unchecked"])}
+
+
+def _append(path: Path, row: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(row, sort_keys=True) + "\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+
+
+def _alpaca_eligible(ticker: str) -> bool:
+    from swingbot.core.marketdata.providers.base import is_alpaca_eligible
+    return is_alpaca_eligible(ticker)
+
+
+def _pair(ticker, source, fetch, since, eligible) -> dict:
+    if not eligible(ticker):
+        return _skip(_row(ticker, source), NOT_ELIGIBLE)
+    try:
+        daily, bins = fetch(ticker, source)
+    except Exception as exc:
+        return _skip(_row(ticker, source), FETCH_FAILED, f"{type(exc).__name__}: {exc}")
+    return check_ticker(ticker, daily, bins, source=source, since=since)
+
+
+def run(tickers, sources, out: Path, fetch, *, since=None, eligible=None, log=print) -> list[dict]:
+    """Check every unfinished (ticker, source) pair, appending each row as it
+    finishes; returns the checkpoint's rows."""
+    eligible = eligible or _alpaca_eligible
+    done = finished_pairs(load_rows(out))
+    todo = [(t, s) for t in tickers for s in sources if (t, s) not in done]
+    for i, (ticker, source) in enumerate(todo, 1):
+        row = _pair(ticker, source, fetch, since, eligible)
+        _append(out, row)
+        log(f"[{i}/{len(todo)} {100 * i // len(todo)}%] {ticker} {source}: "
+            f"checked {row['checked']}, held {len(row['held'])}, unexplained {len(row['unexplained'])}")
+    return load_rows(out)
+
+
+def check_window(now, days: int, since: dt.date | None) -> tuple[dt.date, dt.date]:
+    """(start, end) New York dates: end = the last completed regular session."""
+    end = last_regular_close(now).astimezone(US_MARKET_TZ).date()
+    start = end - dt.timedelta(days=days)
+    return (max(start, since) if since else start), end
+
+
+def _utc(day: dt.date, t: dt.time = dt.time(0, 0)) -> dt.datetime:
+    return dt.datetime.combine(day, t, tzinfo=US_MARKET_TZ).astimezone(dt.timezone.utc)
+
+
+def _bins_frame(raw):
+    if raw is None or raw.empty:
+        return None
+    return raw.rename(columns=str.capitalize)[list(rth_guard.FIELDS)].astype("float64")
+
+
+def _yf_frame(frame):
+    if frame is None or frame.empty:
+        return None
+    if isinstance(frame.columns, pd.MultiIndex):
+        frame = frame.copy()
+        frame.columns = frame.columns.get_level_values(0)
+    out = frame[list(rth_guard.FIELDS)].astype("float64")
+    idx = pd.DatetimeIndex(out.index)
+    out.index = (idx.tz_localize(None) if idx.tz is not None else idx).normalize()
+    out.index.name = "Date"
+    return out
+
+
+def make_fetch(provider, start: dt.date, end: dt.date):
+    """fetch(ticker, source) -> (daily, bins) over start..end; bins reach back
+    to 20:00 the evening before ``start`` (the trade_date window)."""
+    from alpaca.data.enums import Adjustment
+    from alpaca.data.timeframe import TimeFrame, TimeFrameUnit
+    from swingbot.core.marketdata import yf_safe
+    from swingbot.core.marketdata.providers.base import to_yf_daily
+    half_hour = TimeFrame(30, TimeFrameUnit.Minute)
+    lo, hi = _utc(start), _utc(end + dt.timedelta(days=1))
+    bins_lo = _utc(start - dt.timedelta(days=1), _EVENING)
+
+    def alpaca_daily(ticker):
+        raw = provider._bars([ticker], TimeFrame.Day, lo, hi, adjustment=Adjustment.ALL).get(ticker)
+        return None if raw is None or raw.empty else to_yf_daily(raw)
+
+    def yf_daily(ticker):
+        return _yf_frame(yf_safe.download(
+            ticker, start=start.isoformat(), end=(end + dt.timedelta(days=1)).isoformat(),
+            interval="1d", auto_adjust=False, progress=False, threads=False))
+
+    daily_of = {"alpaca": (alpaca_daily, Adjustment.ALL), "yfinance": (yf_daily, Adjustment.SPLIT)}
+
+    def fetch(ticker, source):
+        get_daily, adjustment = daily_of[source]
+        raw = provider._bars([ticker], half_hour, bins_lo, hi, adjustment=adjustment).get(ticker)
+        daily = get_daily(ticker)
+        return (None if daily is None else daily.loc[:pd.Timestamp(end)]), _bins_frame(raw)
+    return fetch
+
+
+def _provider():
+    from swingbot import config
+    from swingbot.core.marketdata.providers.alpaca_provider import AlpacaProvider
+    if not config.ALPACA_API_KEY_ID:
+        raise SystemExit("ALPACA_API_KEY_ID is not set")
+    return AlpacaProvider(config.ALPACA_API_KEY_ID, config.ALPACA_API_SECRET_KEY,
+                          config.ALPACA_DATA_FEED_LIVE)
+
+
+def _tickers(arg: str | None) -> list[str]:
+    if arg:
+        return [t.strip().upper() for t in arg.split(",") if t.strip()]
+    from swingbot.core.marketdata.watchlist import load_watchlist
+    return load_watchlist()
+
+
+def _parse(argv):
+    from swingbot.core.marketdata.providers.alpaca_provider import INTRADAY_DAYS
+    ap = argparse.ArgumentParser(description="v266 RTH guard control measurement")
+    ap.add_argument("--tickers", help="comma list (default: the watchlist)")
+    ap.add_argument("--days", type=int, default=INTRADAY_DAYS)
+    ap.add_argument("--since", type=dt.date.fromisoformat)
+    ap.add_argument("--sources", default=",".join(SOURCES))
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--summary", type=Path)
+    args = ap.parse_args(argv)
+    args.sources = [s.strip() for s in args.sources.split(",") if s.strip()]
+    bad = [s for s in args.sources if s not in SOURCES]
+    if bad:
+        ap.error(f"unknown source(s) {bad}; expected {SOURCES}")
+    return args
+
+
+def main(argv=None, *, fetch=None, now=None) -> int:
+    args = _parse(argv)
+    start, end = check_window(now, args.days, args.since)
+    tickers = _tickers(args.tickers)
+    fetch = fetch or make_fetch(_provider(), start, end)
+    summary = summarise(run(tickers, args.sources, args.out, fetch, since=args.since))
+    summary.update(window=[start.isoformat(), end.isoformat()], tickers=len(tickers))
+    if args.summary:
+        args.summary.parent.mkdir(parents=True, exist_ok=True)
+        args.summary.write_text(json.dumps(summary, indent=2, sort_keys=True), encoding="utf-8")
+    print(f"window {start}..{end}: {'CLEAN' if summary['clean'] else 'HELD'}")
+    for source, s in summary["sources"].items():
+        print(f"  {source}: {s['pairs']} pairs, {s['checked']} days checked, "
+              f"{s['held']['days']} held days {s['held']['fields']}, "
+              f"{s['unexplained']['days']} unexplained days {s['unexplained']['fields']}")
+    return 0 if summary["clean"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
