@@ -814,8 +814,9 @@ project would not go down), `signal`. Exit codes: PASS 0, SKIP 0, FAIL 1. Each r
 `backups/status/pitr_drill.json` (`ok`, `fail` or `skipped-memory`) and posts one notice to
 `OPS_ALERT_WEBHOOK_URL`: `PITR drill PASSED`, `PITR drill FAILED at step ...` with the failed checks
 (plus the `docker compose -p swingbot-drill down -v` command when teardown failed), or
-`PITR drill SKIPPED`. Run it by hand under the same lock (the drill skips its own `tee` when its
-stdout is the log):
+`PITR drill SKIPPED`. Run it by hand under the same lock (a production action that writes the status
+file and posts a notice: follow `mirror-prod`; the drill skips its own `tee` when its stdout is the
+log):
 
 ```bash
 bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && flock -n logs/restic.lock scripts/ops/pitr_drill.sh >> logs/pitr_drill.log 2>&1; tail -n 1 logs/pitr_drill.log"
