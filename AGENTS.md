@@ -42,7 +42,8 @@ detail belongs in `docs/claude/`.
 
 Work that must run later is scheduled on the Hetzner VM as cron
 (`scripts/ops/`, idempotent `install_<name>_cron.sh`, logs in `logs/`), never
-on the dev laptop. Cron runs read-only checks; suite runs, commits and close-outs wait. Detail: `docs/claude/working-conventions.md` § Scheduling.
+on the dev laptop. Cron runs read-only checks; suite runs, commits and close-outs wait. One exception: the Windows task `SwingBot backup pull`
+(`scripts/ops/install_pull_task.ps1`, v265) pulls VM backups to the PC daily, since a pull to the PC can only run there. Detail: `docs/claude/working-conventions.md` § Scheduling.
 
 ## No paid usage
 

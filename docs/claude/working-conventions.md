@@ -356,6 +356,13 @@ week-long soak check) is scheduled **on the Hetzner VM**, not on the dev laptop
   that needs Claude (suite, commits, moving a plan) is picked up by the next
   session, which reads that log first.
 - Tell the partner when it will run and where the log is.
+- **One recorded exception (v265, partner's call 2026-12-02):** the Windows
+  scheduled task `SwingBot backup pull` (`scripts/ops/install_pull_task.ps1`,
+  installed by the partner) runs `scripts/ops/pull_backups.sh` on this PC daily
+  at 09:00, because a pull *to* the PC can only run on the PC. It runs only
+  while the partner is logged on; its log is the main checkout's
+  `backups/pull_task.log`, and the VM's backup watch flags it after 7 days
+  without a verified pull (`DEPLOY_HETZNER.md`, "Scheduled pull (v265)").
 
 ## Codex mirror
 
