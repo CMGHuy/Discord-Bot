@@ -773,7 +773,7 @@ An outcome `fail` is flagged at once. A `skipped-memory` drill, or a status file
 2026-12-07T10:00:03Z backup pc_pull verdict=stale age_h=170 action=post delivered=yes
 ```
 
-It never runs under `--dry-run` or `--test`, and it can never change the heartbeat verdict, either state file or the exit code. When `scripts/ops/emit_event.py` exists (v261), each notice also emits a `backup.job` event on weekdays; nothing reads events for health. Rollback: revert `heartbeat_watch.sh`; status files are inert when nothing reads them.
+It never runs under `--dry-run` or `--test`, and it can never change the heartbeat verdict, either state file or the exit code. When `scripts/ops/emit_event.py` exists (v261), each notice and each recovery also emits a `backup.job` event on weekdays; nothing reads events for health. Rollback: revert `heartbeat_watch.sh`; status files are inert when nothing reads them.
 
 **Resource watch (v264).** Each live `heartbeat_watch.sh` run ends with `resource_check`, every day, weekends included: `docker stats` for every container's memory against its limit (the `mem_limit` lines in `docker-compose.yml`), `df` for the disk holding `/opt/swing-bot`, and the age of `logs/housekeeping_status.json`. The decision is made by `scripts/ops/resource_watch.py`, stdlib only and run with host `python3`. Above 80 %, or with a status file older than 36 h, it posts one "Resource WARNING" per rise to `OPS_ALERT_WEBHOOK_URL`. When v261's `scripts/ops/emit_event.py` is present, it also writes one `error` event (`logger=host.resource`; the event writer drops weekend days, the webhook post does not). The notice resets below 70 % without posting: one `resource change target=... from=high to=ok` line goes to `logs/heartbeat_watch.log`. Before the first housekeeping run the status is `missing`, which is logged once and never posted. Per-target state is kept in `logs/resource_watch.state` (JSON) and advances only after a delivered post. Delete that file to re-arm every target. Dry runs and `--test` skip the step. The cadence is the existing `*/5`, not every minute: the hysteresis and the 36 h staleness need nothing finer.
 
@@ -798,8 +798,8 @@ target`, so rows committed later in that second never cause a false FAIL), and `
 unchanged since that snapshot, or, when every file changed, with the snapshot's own recorded blob hash.
 Cron runs it on the 2nd at 04:30 under the restic lock (Backups table). It first reads `MemAvailable`
 from `/proc/meminfo` and skips below 900 MB. A `trap` tears the scratch project down on every exit,
-including a failure or a signal. Every run prints exactly one VERDICT, the last line of
-`logs/pitr_drill.log`:
+including a failure or a signal. Every run prints exactly one VERDICT (a `status write failed` or `ops notice` warning may follow it in
+`logs/pitr_drill.log`, so read it with `grep ^VERDICT`):
 
 ```text
 VERDICT 2027-01-02 target=2027-01-02 04:31:07+00 PASS
@@ -819,7 +819,7 @@ file and posts a notice: follow `mirror-prod`; the drill skips its own `tee` whe
 log):
 
 ```bash
-bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && flock -n logs/restic.lock scripts/ops/pitr_drill.sh >> logs/pitr_drill.log 2>&1; tail -n 1 logs/pitr_drill.log"
+bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && flock -n logs/restic.lock scripts/ops/pitr_drill.sh >> logs/pitr_drill.log 2>&1; grep '^VERDICT' logs/pitr_drill.log | tail -n 1"
 ```
 
 When the lock is held, `flock -n` runs nothing and the tail shows the previous VERDICT: check its
