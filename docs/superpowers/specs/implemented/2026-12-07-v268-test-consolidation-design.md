@@ -775,49 +775,49 @@ The count change is not v268's own effect: the before..last range holds 444 non-
 
 #### CI seconds
 
-Runs: before 47908187659, after 48967279151.
+Runs: before 47908187659, after 48979609268.
 
 | job | before s | after s | change |
 |---|---|---|---|
-| backend-test (admin) | 45 | 141 | +96 |
-| backend-test (admin-core) | 57 | 93 | +36 |
-| backend-test (admin-perf) | 50 | 88 | +38 |
-| backend-test (admin-snapshots) | 43 | 59 | +16 |
-| backend-test (analysis-cache) | 58 | 43 | -15 |
-| backend-test (analytics) | 58 | 49 | -9 |
-| backend-test (analytics-metrics) | - | 52 | - |
-| backend-test (backtest-scripts) | 87 | 104 | +17 |
+| backend-test (admin) | 45 | 93 | +48 |
+| backend-test (admin-core) | 57 | 167 | +110 |
+| backend-test (admin-perf) | 50 | 73 | +23 |
+| backend-test (admin-snapshots) | 43 | 63 | +20 |
+| backend-test (analysis-cache) | 58 | 37 | -21 |
+| backend-test (analytics) | 58 | 56 | -2 |
+| backend-test (analytics-metrics) | - | 55 | - |
+| backend-test (backtest-scripts) | 87 | 84 | -3 |
 | backend-test (backtesting-a-k) | 71 | 68 | -3 |
-| backend-test (backtesting-arms) | 82 | 74 | -8 |
-| backend-test (backtesting-l-z) | 80 | 86 | +6 |
-| backend-test (backtesting-scenarios) | 110 | 89 | -21 |
-| backend-test (charts) | 52 | 47 | -5 |
-| backend-test (config) | 41 | 47 | +6 |
-| backend-test (dev-setup) | 62 | 57 | -5 |
-| backend-test (discord) | 58 | 76 | +18 |
-| backend-test (edge) | 55 | 48 | -7 |
-| backend-test (excursion) | 33 | 41 | +8 |
-| backend-test (history-store) | 43 | 46 | +3 |
-| backend-test (infra) | 52 | 45 | -7 |
-| backend-test (live-api) | 44 | 45 | +1 |
-| backend-test (market-data) | 47 | 67 | +20 |
-| backend-test (market-signals) | 72 | 59 | -13 |
-| backend-test (planning) | 47 | 61 | +14 |
-| backend-test (planning-plans) | 50 | 65 | +15 |
-| backend-test (refresher) | 55 | 75 | +20 |
-| backend-test (rollback) | 46 | 38 | -8 |
-| backend-test (scanning) | 58 | 70 | +12 |
-| backend-test (scanning-intraday) | 44 | 49 | +5 |
-| backend-test (scanning-short-shock) | - | 52 | - |
-| backend-test (scout) | 53 | 53 | +0 |
+| backend-test (backtesting-arms) | 82 | 77 | -5 |
+| backend-test (backtesting-l-z) | 80 | 70 | -10 |
+| backend-test (backtesting-scenarios) | 110 | 110 | +0 |
+| backend-test (charts) | 52 | 49 | -3 |
+| backend-test (config) | 41 | 48 | +7 |
+| backend-test (dev-setup) | 62 | 62 | +0 |
+| backend-test (discord) | 58 | 73 | +15 |
+| backend-test (edge) | 55 | 49 | -6 |
+| backend-test (excursion) | 33 | 45 | +12 |
+| backend-test (history-store) | 43 | 44 | +1 |
+| backend-test (infra) | 52 | 54 | +2 |
+| backend-test (live-api) | 44 | 47 | +3 |
+| backend-test (market-data) | 47 | 54 | +7 |
+| backend-test (market-signals) | 72 | 52 | -20 |
+| backend-test (planning) | 47 | 63 | +16 |
+| backend-test (planning-plans) | 50 | 63 | +13 |
+| backend-test (refresher) | 55 | 79 | +24 |
+| backend-test (rollback) | 46 | 39 | -7 |
+| backend-test (scanning) | 58 | 80 | +22 |
+| backend-test (scanning-intraday) | 44 | 53 | +9 |
+| backend-test (scanning-short-shock) | - | 50 | - |
+| backend-test (scout) | 53 | 52 | -1 |
 | backend-test (storage) | 41 | 62 | +21 |
-| backend-test (tooling) | 77 | 64 | -13 |
-| frontend-test | 268 | 300 | +32 |
-| frontend-test: Unit tests (ng test) | 170 | 194 | +24 |
-| backend job-seconds (sum) | 1771 | 2113 | +342 |
-| backend critical path (max) | 110 | 141 | +31 |
+| backend-test (tooling) | 77 | 65 | -12 |
+| frontend-test | 268 | 256 | -12 |
+| frontend-test: Unit tests (ng test) | 170 | 189 | +19 |
+| backend job-seconds (sum) | 1771 | 2136 | +365 |
+| backend critical path (max) | 110 | 167 | +57 |
 
-The after side is one run (tooling job rerun once) and runner load is noisy; the rise is not attributed to v268, since the other plans added tests too.
+The after side is the green run 48979609268 (one run each side, runner load noisy); the rise is not attributed to v268, since the other plans added tests too. The first after run 48967279151 was red and is not used.
 
 #### Guide
 
@@ -829,3 +829,11 @@ The 16 `REAL` modules, traced to commits:
 - Retired on purpose in V268-15 (3114e267d, partner-approved 2026-12-09), scripts exempted as dead code: `measure_armed_entries.py`, `measure_fib_anchor_diagnostic.py`, `measure_fib_limit.py`, `measure_fib_v103.py`, `measure_v104.py`, `measure_v113.py`. A `slug()` pin for `measure_v104.py` was tried and reverted: the audit flags tests in a closed pre-registration as RETIRED-WITNESS.
 - Edited by other plans (v245, v255, v259-v262, v269), so baseline line numbers no longer land on the same code and the text match is generic (`try:`, `return`); every named baseline test still exists and no v268 batch removed one: `swingbot/admin/api_v1/analytics.py`, `swingbot/admin/helpers.py`, `swingbot/commands/scanning/loops.py`, `swingbot/config.py`, `swingbot/core/marketdata/data.py`, `data_refresh.py`, `swingbot/core/scanning/scan_run.py`. `cache_shadow.py` was deleted by v245 (9939d8fcf).
 - Incidental, pinned directly: `swingbot/core/market/events.py` `_walk_dates` empty and raising contracts (82a40309b); `swingbot/admin/watchlist_rows.py` `_stamp_door` provider arc (05e4a2b9b).
+
+### Panel review at close-out (2026-12-12)
+
+senior-engineer: 0 BLOCKING, 7 ADVISORY. quant-engineer: CLEAN (`inventory --check` 1954/1954; the one protected-path file deletion, `test_portfolio_replay_v212.py`, was a rename with its invariant kept).
+- CI timings from the red run -- applied: re-taken from green run 48979609268.
+- `done_when.py` not committed -- noted: local-only by design (gitignored), see V268-50.
+- Results do not give a v268-only delta; frontend before-count differs from batch-table starts (other plans merged in between) -- accepted: stated under the table.
+- Shifted-module coverage attribution is by text match; six retired `measure_*` scripts left without tests; swallowed-error handlers in `collect.py`/`mutate.py` not traced -- accepted as follow-ups, none blocks.
