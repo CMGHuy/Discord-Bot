@@ -107,6 +107,11 @@ export class LiveValuesStore {
   private readonly local = signal<Record<string, number>>({});
 
   readonly stalled = computed(() => this.status()?.heartbeat.stalled === true);
+  /** v266: cumulative RTH-guard totals from the refresher heartbeat: daily
+   *  bars held out of the cache, and bars with an unexplained discrepancy
+   *  (logged, never held). 0 until a status names them (older server). */
+  readonly rthGuardMismatches = computed(() => this.status()?.heartbeat.rth_guard_mismatches ?? 0);
+  readonly rthGuardUnexplained = computed(() => this.status()?.heartbeat.rth_guard_unexplained ?? 0);
 
   constructor() {
     this.sync();
