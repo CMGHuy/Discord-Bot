@@ -75,11 +75,31 @@ def symbols_per_request(period: str, now: datetime = None) -> int:
 
 
 def _tape_is_live(now: datetime) -> bool:
-    """A live US tape (pre-market, regular, after-hours; holiday aware). Inside
-    it an old IEX print is not served: in the regular session it is a miss, in
-    pre-market and after-hours an old print (v223), both re-asked from
-    yfinance. Outside it (weekend, overnight) the last print IS the latest one."""
-    return session.is_tape_open(now)
+    """A live US session (v266: session.is_market_live -- overnight, pre-market,
+    regular, after-hours; holiday aware). Inside it an old IEX print is not
+    served: in the regular session it is a miss, in every other live phase an
+    old print (v223), both re-asked from yfinance. Outside it (weekend, holiday,
+    the 20:00-21:00 pause) the last print IS the latest one. Under
+    SESSION_MODEL=rth this is the pre-v266 04:00-20:00 tape."""
+    return session.is_market_live(now)
+
+
+def _trading_days_only(df: pd.DataFrame) -> pd.DataFrame:
+    """v266: drop daily rows dated on a non-trading day. A Sunday-dated bar is
+    Monday's overnight session bucketed by calendar day; it never reaches a
+    consumer. Kept here, not in base.to_yf_daily, whose output the v162
+    training store depends on unchanged."""
+    idx = pd.DatetimeIndex(df.index)
+    holidays = pd.DatetimeIndex(sorted(session.NYSE_HOLIDAYS))
+    keep = (idx.weekday < 5) & ~idx.normalize().isin(holidays)
+    return df.loc[keep]
+
+
+def _daily_frames(raw: dict) -> dict:
+    """{ticker: yf-shaped daily frame} on trading days only; a ticker left
+    with no row is absent, like a ticker Alpaca returned nothing for."""
+    frames = {t: _trading_days_only(to_yf_daily(df)) for t, df in raw.items() if not df.empty}
+    return {t: df for t, df in frames.items() if not df.empty}
 
 
 class AlpacaProvider:
@@ -114,7 +134,7 @@ class AlpacaProvider:
     def daily_bars(self, tickers, period):
         now = self._now()
         raw = self._bars(tickers, TimeFrame.Day, _start_for(period, now))
-        return {t: to_yf_daily(df) for t, df in raw.items() if not df.empty}
+        return _daily_frames(raw)
 
     def daily_bars_between(self, tickers, start, end, *, adjustment=Adjustment.ALL):
         """v171 D4: daily bars dated start..end (inclusive), SIP, Adjustment.ALL.
@@ -123,7 +143,7 @@ class AlpacaProvider:
         lo = datetime(start.year, start.month, start.day, tzinfo=timezone.utc)
         hi = datetime(end.year, end.month, end.day, tzinfo=timezone.utc) + timedelta(days=1)
         raw = self._bars(tickers, TimeFrame.Day, lo, hi, adjustment=adjustment)
-        return {t: to_yf_daily(df) for t, df in raw.items() if not df.empty}
+        return _daily_frames(raw)
 
     def intraday_bars(self, ticker, interval):
         if interval != "1h":
@@ -160,9 +180,9 @@ class AlpacaProvider:
     def _price_verdict(self, snap, now, max_age_s):
         """(price, old_print) for one snapshot -- the one place a trade is
         classified (v223). A positive trade is a hit when fresh or when no
-        tape is live. An old one while the tape is live is an old print
-        outside the NYSE regular session (pre-market, after-hours, the
-        afternoon of an early close) and a miss inside it, so a frozen
+        session is live. An old one while a session is live is an old print
+        outside the NYSE regular session (overnight, pre-market, after-hours,
+        the afternoon of an early close) and a miss inside it, so a frozen
         regular-hours feed still counts as an Alpaca failure. No trade or a
         non-positive price is a miss."""
         trade = getattr(snap, "latest_trade", None)
