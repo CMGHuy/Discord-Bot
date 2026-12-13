@@ -558,6 +558,21 @@ market_regime_days = register(sa.Table("market_regime_days", METADATA,
     ("last_bar_date", "state", "stress", "pullback_trigger", "pullback_reason",
      *_REGIME_FLOATS, "spy_provider", "vix_provider", "computed_at"))
 
+# v267: the RTH counterfactual arm -- one write-once row per plan, written by
+# repositories/plan_rth_cf.write_once once the replay walk terminates
+# (ON CONFLICT (plan_id) DO NOTHING); never updated. No SSE trigger.
+plan_rth_cf = register(sa.Table("plan_rth_cf", METADATA,
+    sa.Column("id", sa.BigInteger, primary_key=True),
+    sa.Column("plan_id", sa.Text, nullable=False, unique=True),
+    sa.Column("rth_cf_filled", sa.Boolean, nullable=False),
+    sa.Column("rth_cf_outcome", sa.Text, nullable=False),
+    sa.Column("rth_cf_net_r", sa.Float(53), nullable=False),
+    sa.Column("terminated_at", sa.TIMESTAMP(timezone=True), nullable=False),
+    sa.Column("replay_version", sa.Text, nullable=False),
+    *standard_columns()),
+    ("plan_id", "rth_cf_filled", "rth_cf_outcome", "rth_cf_net_r", "terminated_at",
+     "replay_version"))
+
 # v259: the intraday trend gate's records (core/scanning/intraday_scan). Both
 # write-once, inserted only by repositories/intraday_trend (ON CONFLICT DO
 # NOTHING); never updated, never backfilled; mode off writes neither. flips: one
@@ -880,6 +895,14 @@ PROMOTION_REASONS: dict[str, dict[str, str]] = {
         "spy_provider": "source of the SPY frame (alpaca/yfinance); explains a parity mismatch",
         "vix_provider": "source of the ^VIX frame (yfinance); explains a parity mismatch",
         "computed_at": "NOT NULL time the label was computed; read-back and audit",
+    },
+    "plan_rth_cf": {
+        "plan_id": "NOT NULL UNIQUE plan key; write-once ON CONFLICT target and the pairing join",
+        "rth_cf_filled": "NOT NULL whether the RTH arm filled; an unfilled arm scores 0R in the pairing",
+        "rth_cf_outcome": "NOT NULL replay outcome (stop/tp2/time/expired...); the Insights table",
+        "rth_cf_net_r": "NOT NULL net R of the RTH arm; the paired difference and the decisive CI",
+        "terminated_at": "NOT NULL when the walk ended; pair order and the week clusters",
+        "replay_version": "NOT NULL replay code version; a later model change never mixes with old pairs",
     },
     "intraday_trend_flips": {
         "session_date": "primary key (session_date, flipped_at); every read is one session's flips",

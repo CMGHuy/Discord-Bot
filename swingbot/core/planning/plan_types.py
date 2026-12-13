@@ -247,6 +247,22 @@ class TradePlanV2:
     # (knob 0, out of scope, v113/v131 limits, every plan persisted before v212).
     # Lives in the plans doc JSON, no promoted column. Omitted while None.
     limit_entry_f: float | None = None
+    # v267 (planning/plan_manager.py and analytics): the 23h lifecycle's stored fields.
+    # activated_at = `at` of the first ACTIVE, written by record_transition; its only
+    # reader so far is recycle_candidates. ext_eligible is stamped once at issue and
+    # never rewritten (Handoff 2). fill_session/exit_session = the v266 phase at fill
+    # and exit, stored so a later boundary change never rewrites history. net_r_total
+    # = all legs net of frictions over planned risk; exit_print_r = R of the accepted
+    # exit print; fill_print/exit_print = the accepted print
+    # {price, at, source, quote_age_s, sampled}. All omitted while None.
+    activated_at: str | None = None
+    ext_eligible: bool | None = None
+    fill_session: str | None = None
+    exit_session: str | None = None
+    net_r_total: float | None = None
+    exit_print_r: float | None = None
+    fill_print: dict | None = None
+    exit_print: dict | None = None
 
 
 def effective_stop(plan: TradePlanV2) -> float:
@@ -264,12 +280,14 @@ def breakeven_trigger(plan: TradePlanV2, entry: float) -> float:
 _PLAN_FIELDS = None   # cached field list
 
 
-# v183/v191/v192/v200/v212: optional fields written only when set -- a None here is omitted,
+# v183/v191/v192/v200/v212/v267: optional fields written only when set -- a None here is omitted,
 # never stored as null, so existing plan docs stay byte-identical while the new
 # fields are unused. plan_from_dict defaults omitted fields back.
 _OMIT_WHEN_NONE = ("gap_sizing", "risk_notice", "stop_moved_by", "issued_at_source",
                    "reclaim_atr", "reclaim_level", "reclaim_session", "waits_next_open",
-                   "limit_entry_f", "trigger_distance_bar_pct")
+                   "limit_entry_f", "trigger_distance_bar_pct",
+                   "activated_at", "ext_eligible", "fill_session", "exit_session",
+                   "net_r_total", "exit_print_r", "fill_print", "exit_print")
 
 
 def plan_to_dict(plan: TradePlanV2) -> dict:
@@ -302,6 +320,8 @@ def record_transition(plan: TradePlanV2, new_status: str, reason: str | None = N
     if new_status not in allowed:
         raise ValueError(f"illegal transition {plan.status} -> {new_status}")
     plan.status = new_status
+    if new_status == PlanStatus.ACTIVE and plan.activated_at is None:
+        plan.activated_at = at   # v267: the first fill time; a stored value is never rewritten
     entry = {**(extra or {}), "status": new_status, "reason": reason, "at": at}
     plan.status_history.append(entry)
 

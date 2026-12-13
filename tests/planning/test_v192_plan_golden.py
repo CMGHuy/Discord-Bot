@@ -39,6 +39,8 @@ def _defaults(monkeypatch):
 
 def _snap(plan):
     d = plan_to_dict(plan)
+    # v267 key, written by record_transition on market plans; the golden predates it
+    d.pop("activated_at", None)
     return {"keys": list(d), "plan": {k: v for k, v in d.items() if k not in SKIP}}
 
 
