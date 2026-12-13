@@ -111,10 +111,17 @@ def _use(monkeypatch, prov):
 
 def test_rows_since_the_last_poll_up_to_now(enabled, monkeypatch):
     prov = _use(monkeypatch, FakeProvider(_frame(3, 2, 1, 0)))
-    out = router.minute_bars_since("AAPL", NOW - timedelta(minutes=2), NOW)
-    assert list(out.index) == [NOW - timedelta(minutes=1), NOW]     # (since, now]: the 2-min bar is out
+    out = router.minute_bars_since("AAPL", NOW - timedelta(minutes=3), NOW)
+    # since < start <= now - 1 min: the 3-min bar was consumed, the NOW bar is still forming
+    assert list(out.index) == [NOW - timedelta(minutes=2), NOW - timedelta(minutes=1)]
     assert out.attrs["source"] == "alpaca"
-    assert prov.calls == [("AAPL", NOW - timedelta(minutes=2), NOW)]
+    assert prov.calls == [("AAPL", NOW - timedelta(minutes=3), NOW)]
+
+
+def test_an_unsorted_answer_is_sorted_and_cut_at_the_last_completed_bar(enabled, monkeypatch):
+    _use(monkeypatch, FakeProvider(_frame(1, -1, 3, 2)))     # -1: stamped after NOW
+    out = router.minute_bars_since("AAPL", NOW - timedelta(minutes=4), NOW)
+    assert list(out.index) == [NOW - timedelta(minutes=m) for m in (3, 2, 1)]
 
 
 def test_a_bar_exactly_at_the_lag_limit_is_kept_one_second_older_is_not(enabled, monkeypatch):
@@ -143,7 +150,7 @@ def test_an_ineligible_ticker_is_none_without_a_call(enabled, monkeypatch):
 
 
 @pytest.mark.parametrize("prov", [FakeProvider(exc=ap.AlpacaMiss("500")), FakeProvider(None),
-                                  FakeProvider(_frame(5, 4))])
+                                  FakeProvider(_frame(5, 4)), FakeProvider(_frame(0))])
 def test_miss_empty_or_nothing_after_since_is_none(enabled, monkeypatch, prov):
     _use(monkeypatch, prov)
     assert router.minute_bars_since("AAPL", NOW - timedelta(minutes=2), NOW) is None

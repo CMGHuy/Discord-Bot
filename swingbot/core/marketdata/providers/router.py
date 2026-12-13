@@ -662,17 +662,22 @@ MINUTE_BARS_MAX_LAG = timedelta(seconds=120)
 
 
 def minute_bars_since(ticker, since, now):
-    """v267 spec § 2: the 1-minute bars printed since the last poll, (since, now],
-    or None when they cannot be trusted as complete (see MINUTE_BARS_MAX_LAG)."""
+    """v267 spec § 2: the COMPLETED 1-minute bars since the last poll, or None
+    when the feed cannot be trusted as current (see MINUTE_BARS_MAX_LAG, judged
+    on the newest raw bar, forming or not).
+
+    The index is the bar start, so the rows are `since < start <= now - 1 min`.
+    A forming bar is never returned: the caller passes the start of the newest
+    bar it consumed as the next `since`, and would skip that bar's later prints."""
     if since.tzinfo is None or now.tzinfo is None:
         raise ValueError("minute_bars_since needs tz-aware datetimes")
     if not is_alpaca_eligible(ticker) or _active_provider() is None:
         return None
     df = _attempt("minute_bars", ticker, since, now)
-    if df is None or df.empty:
+    if df is None or df.empty or df.index.max() < now - MINUTE_BARS_MAX_LAG:
         return None
-    df = df[(df.index > since) & (df.index <= now)].sort_index()
-    if df.empty or df.index[-1] < now - MINUTE_BARS_MAX_LAG:
+    df = df[(df.index > since) & (df.index <= now - timedelta(minutes=1))].sort_index()
+    if df.empty:
         return None
     df.attrs["source"] = SOURCE_ALPACA
     return df
