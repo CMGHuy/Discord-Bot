@@ -20,6 +20,7 @@ from __future__ import annotations
 import logging
 from datetime import timedelta
 
+from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.market.strategy_types import COMPRESSION_SHORT
 from swingbot.core.planning import ext_prints, gap_reclaim
 from swingbot.core.planning.plan_engine import runner_floor
@@ -108,7 +109,9 @@ class ExtFeedMixin:
         try:
             bars = self.minute_bars_fn(plan.ticker, since, now)
         except Exception as exc:
-            log.debug("ext feed: minute bars failed for %s: %s", plan.ticker, exc)
+            swallowed(log, "scan.ext_feed.minute_bars", exc,
+                      "ext feed: minute bars failed for %s: %s", plan.ticker, exc,
+                      level=logging.DEBUG)
             bars = None
         read = bars is not None and not bars.empty
         _FEED_STATUS["minute_bars"] = read

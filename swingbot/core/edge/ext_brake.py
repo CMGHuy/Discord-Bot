@@ -88,6 +88,6 @@ def ext_entries_effective() -> bool:
     try:
         return not brake_state()["on"]
     except Exception as exc:
-        swallowed(log, "edge.ext_brake.read", exc,
+        swallowed(log, "scan.ext_brake.read", exc,
                   "extended-hours brake unreadable; entries regular-hours only")
         return False
