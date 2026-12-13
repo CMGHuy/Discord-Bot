@@ -192,3 +192,61 @@ def test_a_time_exit_of_a_partial_never_books_the_observation():
     assert "print" not in events[-1].detail
     assert "half_spread" not in events[-1].detail["leg"]
     assert store.get("p1").exit_print is None
+
+
+def test_a_regular_runner_stop_after_a_safe_side_print_books_the_print(monkeypatch):
+    """rth, no observation: the runner stop keeps booking the polled price."""
+    from tests.fake_feed import FakePriceFeed
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")
+    feed = FakePriceFeed()
+    feed.set_series("AAPL", [105.0, 102.0])
+    store = PlanStore()
+    store.add(_partial())
+    mgr = PlanManager(store, feed.get_price)
+    assert not [e for e in mgr.poll(now=dt.datetime(2026, 12, 7, 9, 35, tzinfo=US_MARKET_TZ))
+                if e.transition == "closed"]
+    events = mgr.poll(now=dt.datetime(2026, 12, 7, 12, 0, tzinfo=US_MARKET_TZ))
+    closed = [e for e in events if e.transition == "closed"]
+    assert closed[0].detail["exit_price"] == 102.0
+    assert "print" not in closed[0].detail
+
+
+def _short_resting():
+    plan = _plan(entry_type="market", direction="bearish", trigger_price=100.0,
+                 entry_price=100.0, stop_loss=105.0, tp1=90.0, ext_eligible=True)
+    record_transition(plan, PlanStatus.ACTIVE, reason="market_entry", at="t0")
+    return plan
+
+
+def test_a_short_resting_target_touch_is_not_a_fill():
+    store, mgr = _mgr(_short_resting())
+    events = _feed(store, mgr, _obs(90.0))
+    assert "tp1_partial" not in [e.transition for e in events]
+
+
+def test_a_short_target_print_after_a_safe_side_print_fills_at_the_level():
+    store, mgr = _mgr(_short_resting())
+    mgr._last_seen["p1"] = (bucket_day(OVERNIGHT), 91.0)
+    events = _feed(store, mgr, _obs(89.6))
+    assert [e.transition for e in events] == ["tp1_partial"]
+    assert events[0].detail["exit_price"] == 90.0
+
+
+def test_a_short_first_target_print_of_the_trade_date_fills_at_the_better_print():
+    store, mgr = _mgr(_short_resting())
+    events = _feed(store, mgr, _obs(89.6))
+    assert events[0].detail["exit_price"] == 89.6
+
+
+@pytest.mark.parametrize("ext_eligible, fills", [(None, False), (True, True)])
+def test_overnight_without_an_observation_only_a_resting_target_fills(ext_eligible, fills):
+    store, mgr = _mgr(_active(ext_eligible=ext_eligible))
+    events = mgr._step(store.get("p1"), 112.0, OVERNIGHT)
+    assert ("tp1_partial" in [e.transition for e in events]) is fills
+
+
+def test_a_safe_side_print_from_the_previous_trade_date_is_not_continuous():
+    store, mgr = _mgr(_active(ext_eligible=True))
+    mgr._last_seen["p1"] = ("2026-12-04", 109.0)
+    events = _feed(store, mgr, _obs(110.4))
+    assert events[0].detail["exit_price"] == 110.4
