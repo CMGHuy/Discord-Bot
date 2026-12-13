@@ -91,15 +91,17 @@ def _mode_line(mode: str, at: dt.datetime | None) -> str:
     return f"{MODE_TEXT[mode]} · cancel by {local:%a %H:%M} ET {local:%Y-%m-%d}"
 
 
-def order_lines(plan, *, earnings_reports=()) -> list[str]:
-    """The ticket's order line, its mode/cancel-by line and any earnings warning."""
+def order_lines(plan, *, earnings_reports=(), now=None) -> list[str]:
+    """The ticket's order line, its mode/cancel-by line and any earnings warning.
+    ``now`` is the alert moment: it only starts the earnings window, so the
+    cancel time stays the one the CANCEL line states."""
     mode = order_mode(plan)
     kind = "market-on-open" if mode == "moo" else _ENTRY_KIND.get(plan.entry_type, plan.entry_type)
     at = cancel_by(plan)
     lines = [f"Order: entry {kind} {tokens.fmt_price(plan.trigger_price)} · "
              f"stop {tokens.fmt_price(plan.stop_loss)} · target {tokens.fmt_price(plan.tp1)}",
              _mode_line(mode, at)]
-    note = earnings_note(plan, earnings_reports, at)
+    note = earnings_note(plan, earnings_reports, at, now=now)
     if note is not None:
         lines.append(note)
     return lines

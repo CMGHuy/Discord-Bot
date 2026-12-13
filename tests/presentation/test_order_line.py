@@ -1,5 +1,6 @@
 """v267 § 4: the order line, its cancel-by time and the earnings warning."""
 import datetime as dt
+from types import SimpleNamespace
 
 import pytest
 
@@ -115,6 +116,7 @@ def test_the_doc_shape():
 def test_ticket_earnings_reads_a_confirmed_snapshot_only(monkeypatch):
     from swingbot.core.market.events import EarningsSnapshot
     from swingbot.core.scanning import execution_embeds as ee
+    monkeypatch.setattr(config, "MARKETDATA_LAYER", "on")
     report = dt.datetime(2026, 12, 7, 21, 5, tzinfo=UTC)
     snap = EarningsSnapshot(report, (report,), True, "yfinance")
     monkeypatch.setattr(ee, "earnings_snapshot", lambda t, **kw: snap)
@@ -124,3 +126,77 @@ def test_ticket_earnings_reads_a_confirmed_snapshot_only(monkeypatch):
     assert ee._ticket_earnings(_limit()) == ()
     monkeypatch.setattr(ee, "earnings_snapshot", lambda t, **kw: 1 / 0)
     assert ee._ticket_earnings(_limit()) == ()
+
+
+
+def _counting_snapshot(monkeypatch, *reports) -> list:
+    """Patch the ticket's earnings read; returns the tickers it was asked for."""
+    from swingbot.core.market.events import EarningsSnapshot
+    from swingbot.core.scanning import execution_embeds as ee
+    calls = []
+
+    def read(ticker, **kw):
+        calls.append(ticker)
+        return EarningsSnapshot(dt.datetime.now(UTC), reports, True, "test-stub")
+
+    monkeypatch.setattr(ee, "earnings_snapshot", read)
+    return calls
+
+
+def _item(*, logged=True):
+    return SimpleNamespace(paper_logged=logged, not_logged_reason=None if logged else "already open",
+                           conf=SimpleNamespace(level=4))
+
+
+@pytest.mark.parametrize("layer", ["off", "count"])
+def test_ticket_earnings_never_fetches_outside_the_marketdata_layer(monkeypatch, layer):
+    """In off/count the read is a synchronous yfinance call on the alert path."""
+    from swingbot.core.scanning import execution_embeds as ee
+    calls = _counting_snapshot(monkeypatch, dt.datetime(2026, 12, 7, 21, 5, tzinfo=UTC))
+    monkeypatch.setattr(config, "MARKETDATA_LAYER", layer)
+    assert ee._ticket_earnings(_limit()) == ()
+    assert calls == []
+
+
+def test_only_a_logged_ticket_reads_earnings(monkeypatch):
+    from swingbot.core.scanning import execution_embeds as ee
+    monkeypatch.setattr(config, "MARKETDATA_LAYER", "on")
+    calls = _counting_snapshot(monkeypatch)
+    ee.build_ticket_embed(_item(logged=False), _limit())
+    assert calls == []
+    ee.build_ticket_embed(_item(), _limit())
+    assert calls == ["AAPL"]
+
+
+MORNING_REPORT = dt.datetime(2026, 12, 7, 12, 0, tzinfo=UTC)     # 07:00 New York
+
+
+def test_the_alert_moment_drops_a_report_already_out():
+    plan = _limit(created_at="2026-12-07")
+    posted = dt.datetime(2026, 12, 7, 15, 0, tzinfo=UTC)         # 10:00 New York
+    note = "entry order rests through earnings 2026-12-07 before open"
+    assert ol.order_lines(plan, earnings_reports=(MORNING_REPORT,))[-1] == note
+    lines = ol.order_lines(plan, earnings_reports=(MORNING_REPORT,), now=posted)
+    assert note not in lines
+    assert lines[-1].endswith("cancel by Thu 20:00 ET 2026-12-10")
+
+
+@pytest.mark.parametrize("now, warned", [
+    (dt.datetime(2026, 12, 7, 11, 0, tzinfo=UTC), True),
+    (dt.datetime(2026, 12, 7, 15, 0, tzinfo=UTC), False),
+])
+def test_the_ticket_warns_only_about_a_report_after_the_alert(monkeypatch, now, warned):
+    from swingbot.core.scanning import execution_embeds as ee
+    monkeypatch.setattr(config, "MARKETDATA_LAYER", "on")
+    _counting_snapshot(monkeypatch, MORNING_REPORT)
+    embed = ee.build_ticket_embed(_item(), _limit(created_at="2026-12-07"), now=now)
+    assert ("rests through earnings" in embed.description) is warned
+
+
+def test_the_ticket_takes_the_clock_when_no_alert_moment_is_given(monkeypatch):
+    from swingbot.core.scanning import execution_embeds as ee
+    monkeypatch.setattr(config, "MARKETDATA_LAYER", "on")
+    _counting_snapshot(monkeypatch, dt.datetime(2020, 1, 6, 12, 0, tzinfo=UTC))
+    embed = ee.build_ticket_embed(_item(), _limit(created_at="2020-01-06"))
+    assert "Order: entry limit" in embed.description
+    assert "rests through earnings" not in embed.description

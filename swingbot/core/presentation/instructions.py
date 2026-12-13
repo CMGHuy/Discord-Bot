@@ -297,13 +297,15 @@ def market_on_open_lines(plan) -> list[str]:
 
 def ticket_for(plan, *, logged: bool, not_logged_reason: str | None,
                money: Money | None = None, warnings: tuple[str, ...] = (),
-               level: int | None = None, earnings_reports: tuple = ()) -> Instruction:
+               level: int | None = None, earnings_reports: tuple = (),
+               now: dt.datetime | None = None) -> Instruction:
     """The order ticket for a new alert (v81 D1, D2, D4). ``logged`` is
     scan_run's own paper-trade decision; the verb mirrors it. v170: every
     order line keeps its broker verb and carries its 'if hit' R and, when
     ``money`` is priced, its dollars; the stop line's loss sits beside the
     gains. v267: a PLACE ticket ends with the order line
-    (``order_line.order_lines``)."""
+    (``order_line.order_lines``); ``now``, the alert moment, keeps its earnings
+    warning to reports still ahead."""
     side = _sides(plan.direction)
     entry = plan.entry_price if plan.entry_price is not None else plan.trigger_price
     common = dict(ticker=plan.ticker, direction=plan.direction,
@@ -338,7 +340,7 @@ def ticket_for(plan, *, logged: bool, not_logged_reason: str | None,
         lines.append(_cancel_line(plan))
     # lazy: order_line imports this module
     from swingbot.core.presentation.order_line import order_lines
-    lines.extend(order_lines(plan, earnings_reports=earnings_reports))
+    lines.extend(order_lines(plan, earnings_reports=earnings_reports, now=now))
     return Instruction(verb=PLACE, headline=f"{_S['entry']} {order} · {size}",
                        lines=tuple(lines), warnings=tuple(warnings), tone="level", **common)
 

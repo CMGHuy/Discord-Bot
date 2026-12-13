@@ -5,8 +5,8 @@ reaches it) and above ``@read_scope`` (a 304 opens no scope and builds
 nothing). The tag is computed **before** the view runs, from its inputs
 alone: the build, the store generations, the plans/trades/journal
 ``version()`` tuples (read once per request, shared with the snapshot), the
-FX daily table's version, the normalised query, the Berlin date and the
-principal. A matching ``If-None-Match`` returns a bodiless 304, which skips
+FX daily table's version, the normalised query, the Berlin date, the
+principal and any per-route config (``_ROUTE_INPUTS``). A matching ``If-None-Match`` returns a bodiless 304, which skips
 the route's work as well as its bytes. A 200 carries the tag and
 ``Cache-Control: private, no-cache``; any other status carries neither.
 
@@ -38,6 +38,7 @@ from swingbot import config
 from swingbot.admin import build_identity
 from swingbot.core.infra import store_generation, store_snapshot
 from swingbot.core.infra.swallowed import swallowed
+from swingbot.core.market.session import session_model
 from swingbot.core.marketdata import fx_convert
 
 log = logging.getLogger(__name__)
@@ -74,11 +75,17 @@ def _principal() -> tuple:
     return ("admin", auth.username if auth else None, None)
 
 
+#: Config a route's body follows beyond the common inputs, by route key.
+#: v267: a /trades row's order_line.mode follows the hot-reloadable SESSION_MODEL.
+_ROUTE_INPUTS: dict[str, Callable[[], tuple]] = {"trades": lambda: (session_model(),)}
+
+
 def etag_inputs(route_key: str, args: MultiDict) -> tuple:
     """Exactly the documented inputs, in a fixed order."""
+    extra = _ROUTE_INPUTS.get(route_key)
     return (route_key, build_identity.build_version(), store_generation.token(),
             store_snapshot.request_versions(), _fx_version(), normalised_query(args),
-            fx_convert.berlin_today().isoformat(), _principal())
+            fx_convert.berlin_today().isoformat(), _principal(), *(extra() if extra else ()))
 
 
 def _eligible() -> bool:

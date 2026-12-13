@@ -6,6 +6,7 @@ kind carries one (NEW SETUP ticket, ENTRY fill, RESULT close), and applies the
 shared chrome.
 """
 import dataclasses
+import datetime as dt
 import logging
 
 import discord
@@ -137,8 +138,12 @@ def _with_gap_line(instruction: Instruction, plan) -> Instruction:
 
 
 def _ticket_earnings(plan) -> tuple:
-    """v267 § 4: the report times for the order line's earnings warning (the scan
-    already warmed this snapshot); () on a failed or unconfirmed query."""
+    """v267 § 4: the report times for the order line's earnings warning. Read only
+    with MARKETDATA_LAYER "on", where the scan already warmed the snapshot; in
+    off/count the read is a synchronous, timeout-less yfinance call, so no
+    warning. () on a failed or unconfirmed query too."""
+    if config.MARKETDATA_LAYER != "on":
+        return ()
     try:
         snap = earnings_snapshot(plan.ticker, asker=Asker.SCAN)
     except Exception as exc:  # noqa: BLE001 - a warning line must never block the alert
@@ -148,8 +153,8 @@ def _ticket_earnings(plan) -> tuple:
     return snap.reports if snap.query_ok else ()
 
 
-def build_ticket_embed(item, plan) -> discord.Embed:
-    """Render a new v2 alert's order ticket."""
+def build_ticket_embed(item, plan, *, now: dt.datetime | None = None) -> discord.Embed:
+    """Render a new v2 alert's order ticket, posted at ``now`` (default: the clock)."""
     instruction = _with_gap_line(ticket_for(
         plan, logged=item.paper_logged, not_logged_reason=item.not_logged_reason,
         money=_ticket_money(plan),
@@ -158,6 +163,7 @@ def build_ticket_embed(item, plan) -> discord.Embed:
                                 kill=getattr(item, "kill_switch_blocked", None)),
         level=item.conf.level,
         earnings_reports=_ticket_earnings(plan) if item.paper_logged else (),
+        now=now or dt.datetime.now(dt.timezone.utc),
     ), plan)
     kind = Kind.TICKET_DO_NOT_PLACE if instruction.verb == DO_NOT_PLACE else Kind.TICKET_PLACE
     embed = render(instruction, kind, block=plan_levels_block(plan, plan.trigger_price))
