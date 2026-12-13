@@ -320,6 +320,69 @@ daily field and `RTH_BAR_SOURCE` stays `provider`. The one yfinance held day
 question for V266-22 and the partner. Unexplained counts are the expected
 volume and official-price differences and change nothing.
 
+### Release (V266-21, 2026-12-13 09:53 UTC)
+
+Deployed through CI run 49042086839 (image `sha-ac4ed1163f33`, commit
+`ac4ed1163f33`), live on the VM at 09:52 UTC, **after** the first overnight
+session (2026-12-07 02:00 UTC): the deadline was missed, so the first week ran
+the old code. `alembic current`: `v266_001 (head)`. VM `.env` pinned
+`SESSION_MODEL=23x5`, `RTH_BAR_SOURCE=provider` (mirror-prod; defaults, now
+explicit). Probe inside the bot container: Sunday 21:30 `overnight`
+(trade date 2026-12-07), Monday 03:00 `overnight`, Monday 20:30 `pause`,
+Friday 20:30 `closed`; heartbeat counters 0 held, 0 unexplained.
+CI re-runs or fixes: the merge run 49040494733 failed in `dev-setup`
+(fixed by `ac4ed1163`, the suite split); run 49042086839 failed in
+`analysis-cache` on a runner port-bind error before any test ran, and passed on
+`gh run rerun --failed`. Version bump left to `/close-out`.
+
+### Post-launch (V266-22, 2026-12-13 09:55 UTC)
+
+Run locally with `.env`'s Alpaca keys (loaded in the script, never printed),
+over the production watchlist (92 symbols), `--since 2026-12-06` to
+2026-12-11 New York, judged as the guard judges (`rth_guard.attribute_bar`).
+Baseline: the V266-10 control table only (that run was itself post-launch, and
+the worktree's per-ticker rows file holds 6 rows, not the full run).
+
+**Night prints in the SIP feed** (30-minute bins with volume, five names):
+
+```
+SPY {'2026-12-06 evening': 6, '2026-12-07 evening': 6, '2026-12-07 night': 8, '2026-12-08 evening': 6, '2026-12-08 night': 8, '2026-12-09 evening': 6, '2026-12-09 night': 8, '2026-12-10 evening': 6, '2026-12-10 night': 8, '2026-12-11 night': 8}
+QQQ {'2026-12-06 evening': 6, '2026-12-07 evening': 6, '2026-12-07 night': 8, '2026-12-08 evening': 6, '2026-12-08 night': 8, '2026-12-09 evening': 6, '2026-12-09 night': 8, '2026-12-10 evening': 6, '2026-12-10 night': 8, '2026-12-11 night': 8}
+AAPL {'2026-12-06 evening': 6, '2026-12-07 evening': 6, '2026-12-07 night': 8, '2026-12-08 evening': 6, '2026-12-08 night': 8, '2026-12-09 evening': 6, '2026-12-09 night': 8, '2026-12-10 evening': 6, '2026-12-10 night': 8, '2026-12-11 night': 8}
+NVDA {'2026-12-06 evening': 6, '2026-12-07 evening': 6, '2026-12-07 night': 8, '2026-12-08 evening': 6, '2026-12-08 night': 8, '2026-12-09 evening': 6, '2026-12-09 night': 8, '2026-12-10 evening': 6, '2026-12-10 night': 8, '2026-12-11 night': 8}
+TSLA {'2026-12-06 evening': 6, '2026-12-07 evening': 6, '2026-12-07 night': 8, '2026-12-08 evening': 6, '2026-12-08 night': 8, '2026-12-09 evening': 6, '2026-12-09 night': 8, '2026-12-10 evening': 6, '2026-12-10 night': 8, '2026-12-11 night': 8}
+```
+
+**Alpaca bucketing: mixed.** Evidence: 0 Sunday-dated daily rows; alpaca field
+windows Volume `calendar` 34, Volume `trade_date` 3, Volume unexplained 126,
+Low unexplained 5. All are unexplained (under the Volume hold threshold), so no
+field is held, but some night volume does appear in daily bars.
+
+| Source | Pairs | Days checked | Held days | Held fields | Unexplained days | Unexplained fields | Non-trading rows |
+|---|---|---|---|---|---|---|---|
+| alpaca | 92 | 450 | 0 | - | 165 | Low 5, Volume 163 | 0 |
+| yfinance | 92 | 450 | 1 | Volume 1 | 168 | Low 5, Volume 166 | 0 |
+
+Held: MSTR yfinance 2026-12-07, Volume (`trade_date` window). No other held field.
+
+**Production guard since the deploy:** 0 `rth_guard mismatch` lines; heartbeat
+counters 0 / 0. The deploy was on a Sunday, so no new bar has been screened yet.
+
+**yfinance:** 1 day held on MSTR; 168/450
+unexplained, fields Volume and Low.
+
+**Decision (case C, partner 2026-12-13): keep `RTH_BAR_SOURCE=provider`.** This
+deviates from the decision table's `rebuild`: production serves daily bars from
+Alpaca (the current logs hold no `yfinance-fallback` line), Alpaca has no held
+day, and the flip would refetch every symbol at an unmeasured rate-limit cost.
+
+**Follow-ups (do not block close-out):**
+- V266-23: the early-close after-hours check, on or after 2026-12-24 (plan part 9).
+- v267: the admin `MarketChip` still reads the three-state `session` and shows
+  MARKET CLOSED during the overnight session; it should read `phase`.
+- Per-ticker yfinance routing in `providers/router.py` (MSTR), a new spec.
+- Read the guard counters after the first trading week on the new code.
+
 ## Sources
 
 - DTCC, "The shift to 24x5 trading":
