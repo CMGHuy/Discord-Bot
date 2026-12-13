@@ -242,9 +242,11 @@ def _render_chart(item, nums, df, frames, spy_df, trade_id, fit):
 
 
 def _stamp_risk_flags(item, frames, account_cfg) -> None:
-    """Heat / cluster / kill-switch labels: flagged, never hidden (E7/E8/E47)."""
+    """Heat / cluster / kill-switch labels: flagged, never hidden (E7/E8/E47).
+    v267: the plan's own placeholder row is not counted again, so a plan the
+    issue gate passed is never flagged (controller decision 2026-12-06)."""
     balance = account_cfg.get("balance", 0.0)
-    open_trades = trade_log.get_trades(status="open", limit=None)
+    open_trades = scan_run._without_own_row(trade_log.get_trades(status="open", limit=None), item)
     heat = heat_mod.heat_check(open_trades, balance, candidate_risk_pct=account_cfg.get("risk_pct", 1.0))
     if not heat["allowed"]:
         item.heat_blocked = heat
@@ -289,7 +291,8 @@ def _stamp_intraday(item) -> None:
         item.intraday = None
 
 
-def _alert_for(item, frames, spy_df, account_cfg, alerts, funnel=None, requote=None):
+def _alert_for(item, frames, spy_df, account_cfg, alerts, funnel=None, requote=None,
+               confirmations=None):
     result, plan, conf = item.result, item.plan, item.conf
     h = HORIZONS[result.horizon_key]
     df = frames.get(result.ticker)
@@ -303,6 +306,12 @@ def _alert_for(item, frames, spy_df, account_cfg, alerts, funnel=None, requote=N
         "take_profit": plan.take_profit, "target2": plan.target2_price})
     already_open = trade_log.open_trade_for_ticker(result.ticker) is not None
     item.paper_logged, item.not_logged_reason = analyze.paper_trade_decision(item, already_open)
+    # v267 spec § 3: heat at issue counts resting plans; a breach stores and posts nothing.
+    if scan_run._issue_blocked(item, frames, account_cfg, trade_log=trade_log,
+                               confirmations=confirmations):
+        if funnel is not None:
+            funnel.record_item(item, "trade_decision", "issue_heat")   # the long lane's reason
+        return
     if funnel is not None:
         funnel.record_decision(item)
     fit = _fit_trendline(df, plan, h, result.trend) if item.paper_logged else None
@@ -390,7 +399,8 @@ def _build_alerts(deduped, require_confirmation, frames, spy_df, funnel=None,
             break
         blocked = _post_block(item, require_confirmation)
         if blocked is None:
-            _alert_for(item, frames, spy_df, account_cfg, alerts, funnel, requote=requote)
+            _alert_for(item, frames, spy_df, account_cfg, alerts, funnel, requote=requote,
+                       confirmations=getattr(qualify_context, "confirmations", None))
         elif funnel is not None and blocked == "existing_trade":   # unmet is already a scenario_events rejection
             funnel.record_item(item, "trade_decision", blocked)
     return alerts

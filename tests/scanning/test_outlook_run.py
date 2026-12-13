@@ -153,6 +153,7 @@ def test_issue_stamps_the_plan_and_logs_an_outlook_trade(monkeypatch):
                         lambda item, nums, explanation, fit, alerts, origin=None: logged.update(origin=origin) or "T1")
     monkeypatch.setattr(orun, "_card", lambda *a: ("card",))
     monkeypatch.setattr(orun, "_risk_dollars", lambda plan: 120.0)
+    monkeypatch.setattr(orun.scan_run, "_issue_blocked", lambda *a, **k: False)
     item = _item("AAPL")
     item.target_confluence = item.stop_confluence = None
     item.combined_from = []
@@ -357,6 +358,7 @@ def _issue_patches(monkeypatch, log_trade, card=lambda *a: ("card",)):
     monkeypatch.setattr(orun.short_run, "_log_trade", log_trade)
     monkeypatch.setattr(orun, "_card", card)
     monkeypatch.setattr(orun, "_risk_dollars", lambda plan: 120.0)
+    monkeypatch.setattr(orun.scan_run, "_issue_blocked", lambda *a, **k: False)
 
 
 def _issue_one(result):

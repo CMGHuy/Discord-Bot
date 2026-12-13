@@ -8,9 +8,16 @@ import pytest
 from swingbot import config
 from swingbot.core.edge import issue_gate
 from swingbot.core.market import session
-from swingbot.core.scanning import scan_run
+from swingbot.core.scanning import outlook_run as orun
+from swingbot.core.scanning import scan_run, short_run
+from swingbot.core.scanning.outlook_types import OutlookResult
+from swingbot.core.scanning.short_funnel import ShortFunnel
 from tests.scanning.test_build_alert import alert_env, make_item, make_pass  # noqa: F401 (fixture)
 from tests.scanning.test_build_alert_checks import SinkFake
+from tests.scanning.test_outlook_run import MONDAY, SUNDAY
+from tests.scanning.test_outlook_run import _item as _outlook_item
+from tests.scanning.test_short_lane_scan import (  # noqa: F401
+    _FakeLog, _ready_item, alert_env as short_alert_env, both_directions, frame, merge_env)
 
 CFG = {"balance": 10_000.0, "risk_pct": 1.0}
 
@@ -212,3 +219,90 @@ def test_a_manual_check_of_an_open_ticker_is_never_gated(real_gate, monkeypatch)
     ap = make_pass(tlog, require_confirmation=False)
     assert scan_run._build_alert(make_item(), ap, None) == "alerted"
     assert real_gate.stored == []
+
+
+# --- V267-17b: the short lane and the outlook ----------------------------------
+
+def test_the_short_lane_posts_and_logs_nothing_on_a_rejection(short_alert_env, monkeypatch):
+    fake, seen = _FakeLog(), []
+    monkeypatch.setattr(short_run, "trade_log", fake)
+    monkeypatch.setattr(short_run.scan_run, "_issue_blocked",
+                        lambda item, frames, cfg, *, trade_log, confirmations=None:
+                        seen.append((item.result.ticker, trade_log, confirmations)) or True)
+    assert short_run._build_alerts([_ready_item(monkeypatch)], True, {"AAA": frame()}, frame()) == []
+    assert fake.logged == [] and seen == [("AAA", fake, None)]
+
+
+def test_a_heat_rejected_short_is_funnelled_as_issue_heat(short_alert_env, monkeypatch):
+    """Same reason as the long lane; never also counted as a passed decision."""
+    monkeypatch.setattr(short_run, "trade_log", _FakeLog())
+    monkeypatch.setattr(short_run.scan_run, "_issue_blocked", lambda *a, **k: True)
+    funnel = ShortFunnel()
+    short_run._build_alerts([_ready_item(monkeypatch)], True, {"AAA": frame()}, frame(), funnel=funnel)
+    snap = funnel.snapshot()
+    assert snap["bearish/short_universe/broad/trade_decision/issue_heat"] == 1
+    assert "bearish/short_universe/broad/trade_decision/ok" not in snap
+    assert not any("/send/" in k for k in snap)
+
+
+def test_the_short_lane_still_posts_when_the_gate_passes(short_alert_env, monkeypatch):
+    fake = _FakeLog()
+    monkeypatch.setattr(short_run, "trade_log", fake)
+    monkeypatch.setattr(short_run.scan_run, "_issue_blocked", lambda *a, **k: False)
+    alerts = short_run._build_alerts([_ready_item(monkeypatch)], True, {"AAA": frame()}, frame())
+    assert len(alerts) == 1 and [t["ticker"] for t in fake.logged] == ["AAA"]
+
+
+def test_the_short_lane_hands_its_confirmation_store_to_the_gate(short_alert_env, monkeypatch):
+    marker, seen = object(), []
+    monkeypatch.setattr(short_run, "trade_log", _FakeLog())
+    monkeypatch.setattr(short_run, "_rebuild_fn", lambda frames, context: None)
+    monkeypatch.setattr(short_run.scan_run, "_issue_blocked",
+                        lambda item, frames, cfg, *, trade_log, confirmations=None:
+                        seen.append(confirmations) or True)
+
+    class Requote:
+        def __init__(self, items):
+            self.items = items
+
+        def iter_fresh(self, items, rebuild=None):
+            return iter(items)
+    monkeypatch.setattr(short_run, "Requote", Requote)
+    short_run._build_alerts([_ready_item(monkeypatch)], True, {"AAA": frame()}, frame(),
+                            qualify_context=SimpleNamespace(confirmations=marker))
+    assert seen == [marker]
+
+
+def test_an_outlook_rejection_issues_no_plan_and_no_card(monkeypatch):
+    monkeypatch.setattr(orun, "build_explanation", lambda *a, **k: "why")
+    monkeypatch.setattr(orun.scan_run, "_earnings_in_window", lambda *a: None)
+    monkeypatch.setattr(orun, "plan_numbers_for_display", lambda plan, legacy: dict(legacy))
+    monkeypatch.setattr(orun.account_module, "load_account_config", lambda: CFG)
+    seen = []
+    monkeypatch.setattr(orun.scan_run, "_issue_blocked",
+                        lambda item, frames, cfg, *, trade_log, confirmations=None:
+                        seen.append((cfg, trade_log, confirmations)) or True)
+    monkeypatch.setattr(orun.short_run, "_log_trade", lambda *a, **k: pytest.fail("stored"))
+    monkeypatch.setattr(orun, "_card", lambda *a: pytest.fail("card built"))
+    result = OutlookResult(run_date=SUNDAY, target=MONDAY)
+    item = _outlook_item("AAPL")
+    item.target_confluence = item.stop_confluence = None
+    item.combined_from = []
+    orun._issue(item, item.plan_v2, result, frames={}, spy=None)
+    assert result.plans == [] and result.alerts == []
+    assert seen == [(CFG, orun.scan_run.trade_log, None)]
+
+
+def test_a_gate_passed_short_is_not_heat_flagged_by_its_own_placeholder(monkeypatch):
+    """Controller 2026-12-06: gate passes -> no heat/cluster flag, size unchanged."""
+    monkeypatch.setattr(config, "PORTFOLIO_HEAT_CAP_PCT", 6.0)
+    monkeypatch.setattr(short_run.throttle, "kill_state", lambda: {"on": False})
+    book = [{"ticker": "A", "risk_pct": 4.5}, {"ticker": "ZZZ", "risk_pct": 1.0, "plan_id": "new"}]
+    monkeypatch.setattr(short_run, "trade_log", _Log(book))
+    item = _item()
+    short_run._stamp_risk_flags(item, {}, CFG)
+    assert getattr(item, "heat_blocked", None) is None
+    assert getattr(item, "cluster_blocked", None) is None
+    legacy = _item(plan=False)                     # no v2 plan: every row still counts, 5.5 + 1 > 6
+    short_run._stamp_risk_flags(legacy, {}, CFG)
+    assert legacy.heat_blocked["allowed"] is False
