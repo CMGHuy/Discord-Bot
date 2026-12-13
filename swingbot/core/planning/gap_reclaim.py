@@ -21,6 +21,7 @@ from __future__ import annotations
 import math
 
 from swingbot import config
+from swingbot.core.backtesting.instrument import fills
 from swingbot.core.risk_limits import planned_loss_pct
 from .lifecycle import at_or_beyond_stop
 from .plan_types import PlanStatus
@@ -39,7 +40,7 @@ _GRID_EPS = 1e-9
 
 def tick_for(price: float) -> float:
     """The price grid: a cent from $1 up, a hundredth of a cent below."""
-    return 0.01 if price >= 1 else 0.0001
+    return fills.tick_size(price)
 
 
 def _places(tick: float) -> int:

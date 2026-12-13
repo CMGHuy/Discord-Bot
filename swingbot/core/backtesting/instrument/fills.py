@@ -13,6 +13,9 @@ Entries keep today's open-aware rules (a stop entry never fills better than
 its trigger, a limit never worse than its limit) whatever ``gap_through``
 says; ``gap_through`` governs exits: True fills a stop or target the bar
 gapped through at the open, False at the level.
+
+``limit_through`` and ``stop_reached`` compare with a half-tick tolerance
+(v267); the touch rules do not.
 """
 from __future__ import annotations
 
@@ -55,6 +58,36 @@ def at_or_beyond_stop(price: float, stop: float, direction: str) -> bool:
     return price <= stop if direction == "bullish" else price >= stop
 
 
+_SIDES = ("buy", "sell")
+
+
+def tick_size(price: float) -> float:
+    """The Reg NMS price grid: a cent from $1 up, a hundredth of a cent below."""
+    return 0.01 if price >= 1 else 0.0001
+
+
+def half_tick(price: float) -> float:
+    """Half a tick at `price`: the tolerance of every price-vs-level comparison (v267)."""
+    return tick_size(price) / 2
+
+
+def limit_through(price: float, level: float, side: str) -> bool:
+    """A resting limit traded strictly through `level` (v131 limit_strict_fill,
+    v267 § 2): a buy when `price` is more than half a tick below it, a sell when
+    more than half a tick above. One rule for the replay and the live poll."""
+    if side not in _SIDES:
+        raise ValueError(f"side must be 'buy' or 'sell', got {side!r}")
+    tolerance = half_tick(level)
+    return price < level - tolerance if side == "buy" else price > level + tolerance
+
+
+def stop_reached(price: float, stop: float, direction: str) -> bool:
+    """`price` sits at or through the stop, float noise within half a tick of
+    it counting as the touch (v267 outside-regular booking)."""
+    tolerance = half_tick(stop)
+    return price <= stop + tolerance if direction == "bullish" else price >= stop - tolerance
+
+
 def entry_touched(entry_type: str, direction: str, bar_high: float, bar_low: float,
                   level: float, *, strict: bool = False) -> bool:
     """A resting order traded on this bar. ``stop_entry``: the breakout reached
@@ -67,7 +100,7 @@ def entry_touched(entry_type: str, direction: str, bar_high: float, bar_low: flo
     if entry_type != "limit":
         raise ValueError(f"no resting order for entry_type {entry_type!r}")
     if strict:
-        return bar_low < level if bull else bar_high > level
+        return limit_through(bar_low if bull else bar_high, level, "buy" if bull else "sell")
     return bar_low <= level if bull else bar_high >= level
 
 
