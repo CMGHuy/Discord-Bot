@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import pytest
 
+from swingbot import config
 from swingbot.core.planning.plan_engine import PlanStatus
 from swingbot.core.planning.plan_manager import PlanManager
 from swingbot.core.planning.plan_store import PlanStore
@@ -16,6 +17,13 @@ from tests.planning.test_plan_engine_model import _plan
 ET = ZoneInfo("America/New_York")
 BERLIN = ZoneInfo("Europe/Berlin")
 D = dt.date(2026, 10, 12)
+
+
+@pytest.fixture(autouse=True)
+def _rth(monkeypatch):
+    """Outside regular a non-resting PENDING plan steps nothing under 23x5
+    (V267-12); these pin one-session expiry from a non-regular poll."""
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")
 
 
 def _outlook(**kw):

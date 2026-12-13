@@ -10,6 +10,10 @@ that leg (that second one is booked). An observation crossing nothing resets
 the counts and is stepped only when it is the sampled poll print, so the
 once-per-poll rules still run once per poll; the first poll after a restart
 reads no bars and has no counts.
+
+PENDING plans are fed only when their entry rests (V267-12, Handoff 8); after
+a fill the same observation is stepped again, so a print through entry and
+stop books both (the bracket).
 """
 from __future__ import annotations
 
@@ -20,6 +24,7 @@ from swingbot.core.market.strategy_types import COMPRESSION_SHORT
 from swingbot.core.planning import ext_prints, gap_reclaim
 from swingbot.core.planning.plan_engine import runner_floor
 from swingbot.core.planning.plan_types import PlanStatus
+from swingbot.core.tracking.origin import NEXT_SESSION
 
 log = logging.getLogger(__name__)
 
@@ -51,6 +56,8 @@ class ExtFeedMixin:
         if not ext_phase(now) or not self._fed(plan):
             self._last_bar.pop(plan.plan_id, None)
             return None
+        if plan.status == PlanStatus.PENDING and not self._rests_entry(plan):
+            return []                     # its entry stage steps only in regular
         now = _poll_clock(now)
         quote, events = self._quotes.get(plan.ticker), []
         for obs in self._ext_observations(plan, price, now):
@@ -60,7 +67,19 @@ class ExtFeedMixin:
         return events
 
     def _fed(self, plan) -> bool:
-        return plan.status in _FED and not gap_reclaim.waits_for_open(plan)
+        if gap_reclaim.waits_for_open(plan):
+            return False                                  # v192 keeps market_phase
+        return plan.status in _FED or plan.status == PlanStatus.PENDING
+
+    def _rests_entry(self, plan) -> bool:
+        """A PENDING plan's entry rests outside regular: a resting-model limit,
+        or a resting-model outlook (next-session) stop entry."""
+        from swingbot.core.planning.plan_manager import resting_model
+        if not resting_model(plan):
+            return False
+        if plan.entry_type == "limit":
+            return True
+        return plan.entry_type != "market" and plan.origin == NEXT_SESSION
 
     def _ext_observations(self, plan, price, now) -> list:
         """The bars since the previous poll (two prints each), then the poll print."""
@@ -104,6 +123,8 @@ class ExtFeedMixin:
             stop = (plan.working_stop if plan.working_stop is not None
                     else runner_floor(plan.entry_price, plan.tp1))
             return {STOP: stop, TARGET: plan.tp2}
+        if plan.status == PlanStatus.PENDING:
+            return {ENTRY: plan.trigger_price}
         return {}
 
     def _crossed_legs(self, plan, price, now) -> set:
@@ -113,6 +134,8 @@ class ExtFeedMixin:
             crossed.add(STOP)
         if target is not None and self._target_hit(plan, price, target, now):
             crossed.add(TARGET)
+        if levels.get(ENTRY) is not None and self._entry_hit(plan, price):
+            crossed.add(ENTRY)
         return crossed
 
     def _feed_one(self, plan, obs, quote, now):
@@ -161,4 +184,8 @@ class ExtFeedMixin:
             del self._ext_hits[key]
 
     def _step_obs(self, plan, obs, now):
-        return self._step(plan, obs.price, now)
+        was_pending = plan.status == PlanStatus.PENDING
+        events = self._step(plan, obs.price, now)
+        if was_pending and plan.status == PlanStatus.ACTIVE:
+            events = events + self._step(plan, obs.price, now)   # bracket: same print
+        return events

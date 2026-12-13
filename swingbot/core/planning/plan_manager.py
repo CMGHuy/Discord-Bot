@@ -237,6 +237,16 @@ def _exit_side(plan) -> str:
     return "sell" if plan.direction == "bullish" else "buy"
 
 
+def _entry_side(plan) -> str:
+    """v267: the side of an entry order -- a long enters by buying."""
+    return "buy" if plan.direction == "bullish" else "sell"
+
+
+def _mirror(plan) -> str:
+    """v267: a buy stop entry triggers and prices like a short's protective stop."""
+    return "bearish" if plan.direction == "bullish" else "bullish"
+
+
 def _fmt_price(value) -> str:
     return "n/a" if value is None else f"{float(value):.2f}"
 
@@ -1330,8 +1340,6 @@ class PlanManager(ExtFeedMixin):
         """One tick for a PENDING plan: expiry first, then the entry rule for
         its entry_type (v187 D3: a limit rests and fills at its own price;
         every other type is a stop entry), then pre-entry invalidation."""
-        is_bull = plan.direction == "bullish"
-
         if _has_session_window(plan):
             window = self._session_window(plan, now)
             if window is not None:
@@ -1346,15 +1354,13 @@ class PlanManager(ExtFeedMixin):
                                   {"bars_waited": bars})]
 
         if plan.entry_type == "limit":
-            limit_events = self._step_limit(plan, price)
+            limit_events = self._step_limit(plan, price, now)
             if limit_events is not None:
                 return limit_events
         else:
-            crossed = price >= plan.trigger_price if is_bull else price <= plan.trigger_price
-            if crossed:
-                fill = max(price, plan.trigger_price) if is_bull \
-                    else min(price, plan.trigger_price)
-                return self._fill_pending(plan, fill, price, "stop_entry_fill")
+            stop_events = self._stop_entry(plan, price)
+            if stop_events is not None:
+                return stop_events
 
         if pending_invalidated(plan, price):
             record_transition(plan, PlanStatus.CANCELLED, reason="invalidated",
@@ -1364,7 +1370,67 @@ class PlanManager(ExtFeedMixin):
                               {"live_price": price})]
         return []
 
-    def _step_limit(self, plan: TradePlanV2, price: float) -> list[PlanEvent] | None:
+    # -- v267 V267-12: entry legs, regular vs an observation -----------------
+
+    def _entry_hit(self, plan, price: float) -> bool:
+        """The feeder's entry predicate: a limit trades strictly through its
+        level (half-tick rule shared with the replay); any other entry is a
+        stop entry crossing its trigger."""
+        if plan.entry_type == "limit":
+            return fills.limit_through(price, plan.trigger_price, _entry_side(plan))
+        return self._stop_entry_crossed(plan, price)
+
+    def _stop_entry_crossed(self, plan, price: float) -> bool:
+        """Today's touch with no observation; with one, a print at or through
+        the trigger within half a tick, like a protective stop of the
+        opposite direction."""
+        if self._obs is None:
+            bull = plan.direction == "bullish"
+            return price >= plan.trigger_price if bull else price <= plan.trigger_price
+        return fills.stop_reached(price, plan.trigger_price, _mirror(plan))
+
+    def _stop_entry_fill(self, plan, price: float) -> float:
+        """Today's tick-or-trigger with no observation; with one, the trigger,
+        the gap open or the sampled print -- never better than the trigger."""
+        if self._obs is None:
+            bull = plan.direction == "bullish"
+            return max(price, plan.trigger_price) if bull else min(price, plan.trigger_price)
+        return ext_prints.stop_fill_price(self._obs, plan.trigger_price, _mirror(plan))
+
+    def _stop_entry(self, plan, price: float) -> list[PlanEvent] | None:
+        """A stop entry's fill this tick, or None when the trigger is not crossed."""
+        if not self._stop_entry_crossed(plan, price):
+            return None
+        return self._fill_pending(plan, self._stop_entry_fill(plan, price), price,
+                                  "stop_entry_fill")
+
+    def _resting_limit(self, plan, price: float, now=None) -> list[PlanEvent] | None:
+        """Outside regular: a print strictly through the limit fills at the
+        limit, or at the better print / bar open after a gap. A fill at or
+        through the stop is the bracket: no risk-cap cancel, the stop books
+        on the re-step of the same observation."""
+        if not self._entry_hit(plan, price):
+            return self._limit_cancel(plan, price)
+        side = _entry_side(plan)
+        fill = ext_prints.limit_fill_price(
+            self._obs, plan.trigger_price, side,
+            self._limit_continuous(plan, plan.trigger_price, side, now))
+        return self._fill_pending(plan, fill, price, "limit_fill",
+                                  cap_check=not at_or_beyond_stop(plan, fill))
+
+    def _limit_cancel(self, plan, price: float) -> list[PlanEvent] | None:
+        """The limit's cancel level was reached this tick; None when not."""
+        if limit_cancelled(plan, price, price):
+            record_transition(plan, PlanStatus.CANCELLED, reason="limit_cancelled",
+                              at=self._now())
+            self._save(plan)
+            return [PlanEvent(plan.plan_id, "cancelled_limit", {
+                "live_price": price,
+                "limit_cancel_level": plan.limit_cancel_level,
+            })]
+        return None
+
+    def _step_limit(self, plan: TradePlanV2, price: float, now=None) -> list[PlanEvent] | None:
         """v187 D3: a resting limit on one tick, the live twin of
         exit_sim._limit_entry_exit. A tick is a one-print bar (High = Low =
         price), so limit_strict_fill keeps its meaning. The fill is checked
@@ -1376,7 +1442,13 @@ class PlanManager(ExtFeedMixin):
         A tick at or through the stop opens nothing (the backtest's 0R
         gap_through_stop scratch); checked on the tick, before the risk cap,
         because planned_loss_pct takes abs() and would pass a stop on the
-        wrong side. None when nothing happened this tick."""
+        wrong side. None when nothing happened this tick.
+
+        Outside regular (V267-12) a resting limit fills strictly through, at
+        the limit or the better gap price; a fill at or through the stop is
+        the bracket."""
+        if self._obs is not None:
+            return self._resting_limit(plan, price, now)
         if limit_hit(plan, price, price):
             if at_or_beyond_stop(plan, price):
                 record_transition(plan, PlanStatus.CANCELLED, reason="gap_through_stop",
@@ -1388,26 +1460,24 @@ class PlanManager(ExtFeedMixin):
                     "stop_loss": plan.stop_loss,
                 })]
             return self._fill_pending(plan, plan.trigger_price, price, "limit_fill")
-        if limit_cancelled(plan, price, price):
-            record_transition(plan, PlanStatus.CANCELLED, reason="limit_cancelled",
-                              at=self._now())
-            self._save(plan)
-            return [PlanEvent(plan.plan_id, "cancelled_limit", {
-                "live_price": price,
-                "limit_cancel_level": plan.limit_cancel_level,
-            })]
-        return None
+        return self._limit_cancel(plan, price)
 
     def _fill_pending(self, plan: TradePlanV2, fill: float, price: float,
-                      reason: str) -> list[PlanEvent]:
+                      reason: str, *, cap_check: bool = True) -> list[PlanEvent]:
         """Fill a PENDING plan at `fill` (tick `price`), or cancel it when the
         planned loss from that fill is over the plan's stop ceiling. Shared by
-        the stop-entry and limit branches; only the ACTIVE reason differs."""
-        if planned_loss_pct(fill, plan.stop_loss) > plan_stop_ceiling(plan):
+        the stop-entry and limit branches; only the ACTIVE reason differs.
+        cap_check=False only for the bracket: the fill is at or through the
+        stop and the stop books at once. With an observation (outside regular)
+        the plan and the event carry the print the fill was booked from."""
+        if cap_check and planned_loss_pct(fill, plan.stop_loss) > plan_stop_ceiling(plan):
             return self._cancel_risk_cap(plan, fill)
         plan.entry_price = fill
         record_transition(plan, PlanStatus.ACTIVE, reason=reason, at=self._now())
         detail = {"entry_price": fill, "live_price": price}
+        if self._obs is not None:
+            plan.fill_print = self._obs.to_doc()
+            detail["print"] = self._obs.to_doc()
         trade_id = self._persist_fill(plan, fill)
         if trade_id is not None:
             detail["trade_id"] = trade_id
