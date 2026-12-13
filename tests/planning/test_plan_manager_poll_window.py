@@ -27,8 +27,9 @@ import pytest
 
 from swingbot import config
 from swingbot.core.market.session import US_MARKET_TZ
+from swingbot.core.marketdata.shared.kinds import QuoteDetail
 from swingbot.core.planning.plan_engine import PlanStatus
-from swingbot.core.planning.plan_manager import PlanManager
+from swingbot.core.planning.plan_manager import PlanManager, QuotePrices
 from swingbot.core.planning.plan_store import PlanStore
 from tests.fake_feed import FakePriceFeed
 from tests.planning.test_plan_engine_model import _plan
@@ -182,6 +183,25 @@ def test_a_tick_before_the_tape_opens_does_not_make_the_rth_fill_continuous(tmp_
     events = mgr.poll(now=RTH)
     assert [e.transition for e in events] == ["closed"]
     assert events[0].detail["exit_price"] == 88.0    # the gap price, not the stop
+
+
+def test_yesterdays_after_hours_print_is_not_a_live_overnight_print(tmp_path, monkeypatch):
+    """The 2026-09-14 regression on v266's clock (v267 § 5). Under 23x5, 02:00 ET
+    is a live overnight phase, so the poll runs; the quote it gets is
+    yesterday's 19:55 after-hours print. Printed in another phase, it is not a
+    live print: not recorded, and the open's gap books at the gap."""
+    monkeypatch.setattr(config, "SESSION_MODEL", "23x5")
+    yesterday = dt.datetime(2026, 8, 26, 19, 55, tzinfo=US_MARKET_TZ)
+    quote = QuoteDetail(symbol="AAPL", price=99.0, trade_at=yesterday, bid=98.98,
+                        ask=99.02, quote_at=yesterday, source="alpaca-iex")
+    store = PlanStore()
+    store.add(_active())
+    mgr = PlanManager(store, lambda t: pytest.fail("serial price seam"),
+                      price_batch_fn=lambda tickers: QuotePrices({"AAPL": 99.0},
+                                                                 {"AAPL": quote}))
+    assert mgr.poll(now=dt.datetime(2026, 8, 27, 2, 0, tzinfo=US_MARKET_TZ)) == []
+    assert "p1" not in mgr._last_seen and store.get("p1").first_seen_price is None
+    assert mgr._continuous(store.get("p1"), 95.0, now=RTH) is False
 
 
 def test_the_machine_still_steps_before_the_tape_opens(tmp_path):

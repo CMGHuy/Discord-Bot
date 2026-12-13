@@ -23,7 +23,8 @@ from swingbot.core.db.engine import BOT_LOCK_TIMEOUT_MS, LockTimeout, transactio
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.market.session import (LIVE_PHASES, PHASE_REGULAR, RTH_OPEN, US_MARKET_TZ,
                                           is_market_live, is_quiet_hours, is_regular_session,
-                                          is_tape_open, now_et, nyse_calendar, session_close,
+                                          is_tape_open, market_today, now_et, nyse_calendar,
+                                          session_close,
                                           session_date, session_label, session_model,
                                           session_phase, trade_date)
 from swingbot.core.market.strategy_types import COMPRESSION_SHORT, HORIZONS
@@ -307,6 +308,49 @@ def resting_model(plan) -> bool:
     and ext_eligible stamped True at issue. A plan issued before v267
     (ext_eligible None or absent) behaves as EXT_ENTRIES=off."""
     return session_model() == "23x5" and getattr(plan, "ext_eligible", None) is True
+
+
+def bucket_day(now=None) -> str:
+    """v267 § 5: the day key of _last_seen and of every session stamp -- the
+    v266 trade date (one bucket per 23h trade date), the ET date in pause and
+    closed. Under rth it equals session_date(now)."""
+    return (trade_date(now) or market_today(now)).isoformat()
+
+
+def _print_moment(trade_at: str | None) -> datetime | None:
+    """The print's instant from its ISO stamp (naive = UTC), or None."""
+    if not trade_at:
+        return None
+    try:
+        moment = datetime.fromisoformat(str(trade_at))
+    except ValueError:
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def _print_at(detail) -> str | None:
+    """The ISO trade stamp of a poll's QuoteDetail; None when untimed or absent."""
+    at = getattr(detail, "trade_at", None)
+    return at.isoformat() if at is not None else None
+
+
+def live_print(now, trade_at: str | None) -> bool:
+    """Whether a poll's print at ``now`` is a LIVE print (v267 § 5), the only
+    kind _watch may record. 2026-09-14: prepost=True returned yesterday's
+    after-hours print at 02:00 ET; recording it filled a gapped stop AT the
+    stop. So a print is live only when printed in the current phase instance.
+    rth keeps the tape window; 23x5 regular keeps today's rule, timed or not."""
+    if session_model() != "23x5":
+        return is_tape_open(now)
+    phase = session_phase(now)
+    if phase == PHASE_REGULAR:
+        return True
+    moment = _print_moment(trade_at)
+    if phase not in LIVE_PHASES or moment is None:
+        return False
+    clock = now_et(now)
+    return (moment <= clock and session_phase(moment) == phase
+            and trade_date(moment) == trade_date(clock))
 
 
 def _initial_risk(plan) -> float:
@@ -771,7 +815,7 @@ class PlanManager:
         # left sitting unreachable.
         #
         # What did NOT come with it: the claim that every tick in this
-        # window is a live tape print. See `is_tape_open` below.
+        # window is a live tape print. See `live_print` and `_watch`.
         #
         # INTRADAY_RTH_ONLY=false is still the documented pre-v64 escape
         # hatch -- every tick, round the clock, no quiet-hours gate either.
@@ -822,27 +866,7 @@ class PlanManager:
             new_events = self._step_safely(plan, price, now)
             if new_events is None:
                 continue
-            if is_tape_open(now):
-                # Prints from a LIVE TAPE only -- not merely "a tick we
-                # took". _last_seen feeds _continuous(), which lets a stop
-                # breach fill AT the stop rather than at the observed
-                # price, on the claim that we watched the tape cross it.
-                #
-                # `is_tape_open`, deliberately, not the poll window: the
-                # window is "not quiet hours", which in Berlin terms opens
-                # at 08:00 -- 02:00 ET, two hours before any tape exists.
-                # get_current_price uses prepost=True and returns
-                # YESTERDAY's last after-hours print at that hour, which
-                # this would otherwise record as today's watched price.
-                # A plan whose stop then gapped through at the 09:30 open
-                # filled AT the stop instead of at the gap -- a better
-                # exit than anything that ever traded, written into the
-                # trade log as realised P&L (found by audit, 2026-09-14,
-                # introduced the same day by widening the poll window).
-                if plan.first_seen_price is None:
-                    plan.first_seen_price = float(price)
-                    self.store.update(plan)
-                self._last_seen[plan.plan_id] = (session_date(now), price)
+            self._watch(plan, price, now, details.get(plan.ticker))
             for event in new_events:
                 _stamp_exit_quote(event, details.get(plan.ticker), now)
                 log_plan_event(plan, event)
@@ -1111,9 +1135,21 @@ class PlanManager:
 
     def _continuous(self, plan: TradePlanV2, stop: float, now=None) -> bool:
         seen = self._last_seen.get(plan.plan_id)
-        if seen is None or seen[0] != session_date(now):
+        if seen is None or seen[0] != bucket_day(now):
             return False
         return seen[1] > stop if plan.direction == 'bullish' else seen[1] < stop
+
+    def _watch(self, plan: TradePlanV2, price: float, now, detail) -> None:
+        """Record a LIVE print (live_print) as watched: _continuous() lets a stop
+        breach book AT the stop on the claim we watched the tape cross it, so
+        only a print from the current phase may count. Memory only: after a
+        restart the next crossing is a gap."""
+        if not live_print(now, _print_at(detail)):
+            return
+        if plan.first_seen_price is None:
+            plan.first_seen_price = float(price)
+            self.store.update(plan)
+        self._last_seen[plan.plan_id] = (bucket_day(now), price)
 
     # -- per-status handlers -------------------------------------------------
 
