@@ -54,6 +54,7 @@ def test_unknown_age_is_none():
 
 @pytest.mark.parametrize("session, limit", [
     ("regular", 60.0), ("pre-market", 300.0), ("after-hours", 300.0), ("closed", None), ("", None),
+    ("premarket", 300.0), ("afterhours", 300.0), ("overnight", 300.0), ("pause", None),
 ])
 def test_stale_limit_per_session(session, limit):
     assert stale_limit_s(session) == limit
@@ -182,6 +183,13 @@ def test_delayed_feed_is_never_shown_as_live():
 def test_closed_session_reads_last_close(issued_at, text):
     assert _label(session="closed", issued_at=issued_at) == text
     assert _label(session="closed", issued_at=issued_at, confirmed=True, kind="trade") == text
+
+
+def test_the_23x5_pause_reads_last_close_too():
+    """v267: 20:00-21:00 ET is `pause` under 23x5; it keeps the line `closed` gave it."""
+    issued = "2026-10-16T00:30:00+00:00"   # Thursday 20:30 ET
+    assert _label(session="pause", issued_at=issued) == _label(session="closed", issued_at=issued)
+    assert _label(session="pause", issued_at=issued).startswith("last close")
 
 
 def test_futures_label_on_their_own_clock():
