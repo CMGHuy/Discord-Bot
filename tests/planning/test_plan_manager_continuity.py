@@ -73,6 +73,7 @@ def _iso(at):
     (_et(8, 27, 2), _et(8, 26, 21, 30), True),        # the same overnight session
     (_et(8, 27, 8, 30), _et(8, 27, 8, 29), True),
     (_et(8, 27, 8, 30), _et(8, 27, 3, 59), False),    # overnight print, premarket poll
+    (_et(8, 27, 8, 30), _et(8, 26, 8, 29), False),    # same phase, yesterday's trade date
     (RTH, None, True),                                # regular keeps today's rule
     (RTH, _et(8, 26, 19), True),
     (_et(8, 27, 17), _et(8, 27, 17, 1), False),       # stamped after the poll
