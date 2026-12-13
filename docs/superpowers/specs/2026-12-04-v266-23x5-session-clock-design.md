@@ -184,6 +184,8 @@ and derives the old rule). `SIP_DELAY` (`alpaca_provider.py:20`) moves to a
 shared constant both modules import. A calendar-dated bar holding partial evening
 prints therefore never reaches the cache.
 
+**Amended at close-out (2026-12-13):** D persists only after D's extended tape closes (20:00 New York) plus `SIP_DELAY`, not the regular close. Alpaca's daily Volume runs to 20:00 (see `## Results`), so a 16:16 write stayed partial for all of D+1.
+
 **Dating.** Daily rows dated on a non-trading day (a Sunday bar from the
 21:00 open) are dropped in the Alpaca provider, **not** in `to_yf_daily`,
 which the v162 training store also uses (`scripts/data/alpaca_history/fetch.py:29`)
@@ -382,6 +384,23 @@ day, and the flip would refetch every symbol at an unmeasured rate-limit cost.
   MARKET CLOSED during the overnight session; it should read `phase`.
 - Per-ticker yfinance routing in `providers/router.py` (MSTR), a new spec.
 - Read the guard counters after the first trading week on the new code.
+
+## Pre-close-out panel
+
+staff-engineer (2026-12-13), no blocking finding:
+
+1. ADVISORY: a fetch-failed hold is not counted on the heartbeat, so 0 / 0 can hide a stalled cache -- carried.
+2. ADVISORY: guard bin fetches share the Alpaca breaker; an open breaker also disables the screen -- carried.
+3. ADVISORY: a held rewrite has no documented way out -- carried.
+4. ADVISORY: one bin fetch per symbol, serially, on the scan and stop-monitor paths -- carried.
+5. ADVISORY: no removal condition for the unused `rebuild` path and the new switches -- carried.
+
+quant-engineer (2026-12-13):
+
+1. BLOCKING: bar D persisted from 16:16 with partial Volume and was read for all of D+1 -- applied (partner 2026-12-13): `last_persistable` waits for the 20:00 tape close plus `SIP_DELAY`. Measured 0-4 % of volume missing on average, 12 % worst case, ten tickers 2026-12-07..11. No bar was written this way on production (deployed on a Sunday).
+2. ADVISORY: the async client skips the non-trading-day drop and the `rebuild` path -- carried; fix before the async switch is turned on.
+3. ADVISORY: a held bar leaves a hole between D-1 and the forming bar, unseen by the stale warning -- carried.
+4. ADVISORY: the post-launch runs do not record the universe and per-ticker rows -- carried.
 
 ## Sources
 
