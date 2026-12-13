@@ -31,7 +31,8 @@ from swingbot.core.market.session import (LIVE_PHASES, PHASE_REGULAR, RTH_OPEN, 
 from swingbot.core.market.strategy_types import COMPRESSION_SHORT, HORIZONS
 from swingbot.core.marketdata.shared.kinds import Asker, QuoteDetail
 from swingbot.core.risk_limits import planned_loss_pct
-from swingbot.core.planning import ext_prints
+from swingbot.core.planning import ext_feed, ext_prints
+from swingbot.core.planning.ext_feed import ExtFeedMixin
 from swingbot.core.planning import time_exit as te
 from swingbot.core.planning.exit_sim import runner_structure_frame, runner_structure_step
 from swingbot.core.planning.targets import _safe_atr_value
@@ -633,12 +634,21 @@ _PASS_THROUGH = (PlanWriteAborted, LockTimeout)
 _SKIP_PLAN = (PlanWriteAborted, PlanPersistFailed, LockTimeout)
 
 
-class PlanManager:
+class PlanManager(ExtFeedMixin):
     def __init__(self, store: PlanStore, price_fn, bar_count_fn=None,
                  atr_fn=None, trade_log=None, price_batch_fn=None,
                  auction_close_fn=None, daily_frame_fn=None, runner_bars_fn=None,
-                 hourly_frame_fn=None):
+                 hourly_frame_fn=None, minute_bars_fn=None):
         self.store = store
+        # v267 V267-11: (ticker, since, now) -> completed minute bars | None,
+        # read by the outside-regular feeder (ext_feed.ExtFeedMixin).
+        self.minute_bars_fn = minute_bars_fn
+        # v267 V267-11: feeder state, in memory on purpose -- a restart means
+        # unknown continuity, so no bars are read and no counts carried.
+        self._ext_hits: dict[tuple[str, str], int] = {}      # (plan_id, leg) -> beyond count
+        self._last_poll_at: dict[str, datetime] = {}         # plan_id -> last poll (bars cursor)
+        self._last_bar: dict[str, datetime] = {}             # plan_id -> newest bar consumed
+        self._quotes: dict = {}                              # this poll's ticker -> QuoteDetail
         self.price_fn = price_fn            # ticker -> live float
         # Optional on purpose: the deterministic unit-test feeds only expose
         # a one-ticker callable.  Production supplies the batch function so
@@ -853,6 +863,7 @@ class PlanManager:
                 prices = {}
         self._record_poll_demand(open_plans, prices)
         details = getattr(prices, "details", {})
+        self._quotes = details
         for plan in self._ordered(open_plans):
             if prices is not None:
                 price = prices.get(plan.ticker)
@@ -898,7 +909,8 @@ class PlanManager:
         write or a locked row is a skip, not a check error; a rolled-back write
         or an unexpected exception is one (v184 liveness stamp)."""
         try:
-            return self._step(plan, price, now)
+            events = self._feed_ext(plan, price, now)     # v267: outside regular
+            return self._step(plan, price, now) if events is None else events
         except PlanWriteAborted:
             return None          # logged at INFO by the store
         except PlanPersistFailed:
@@ -912,6 +924,10 @@ class PlanManager:
             log.warning("poll: step failed for plan %s", plan.plan_id, exc_info=True)
             self.last_poll_check_errors.append(plan.ticker)
             return None
+        finally:
+            # The bars cursor moves on every poll, inside regular too, so the
+            # first outside-regular read never replays regular-session bars.
+            self._last_poll_at[plan.plan_id] = _poll_clock(now)
 
     def _near_stop_event(self, plan: TradePlanV2, price, now) -> list[PlanEvent]:
         """v152 D1: one near_stop event when an ACTIVE/PARTIAL plan's price is
@@ -2368,8 +2384,26 @@ def _manager() -> PlanManager:
                                bar_count_fn=_bars_since, trade_log=TradeLog(),
                                price_batch_fn=batch_fn, daily_frame_fn=_daily_frame,
                                runner_bars_fn=rp.cached_daily_bars,
-                               hourly_frame_fn=_cached_hourly)
+                               hourly_frame_fn=_cached_hourly,
+                               minute_bars_fn=_minute_bars_since)
     return _MANAGER
+
+
+def _poll_clock(now=None) -> datetime:
+    """The poll's instant: `now`, or the wall clock (UTC) when the tick passes None."""
+    return now if now is not None else datetime.now(timezone.utc)
+
+
+def _minute_bars_since(ticker, since, now):
+    """v267: the Alpaca completed minute bars in (since, now]; None when uncovered."""
+    from swingbot.core.marketdata.providers import router
+    return router.minute_bars_since(ticker, since, now)
+
+
+def overnight_feed_status() -> dict:
+    """The bot process's last outside-regular read: quotes and minute bars
+    usable (None before the first read) and when."""
+    return ext_feed.feed_status()
 
 
 def run_manager_tick(woken: bool = False) -> list[PlanEvent]:

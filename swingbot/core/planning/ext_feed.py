@@ -1,0 +1,154 @@
+"""v267 § 2: the outside-regular feeder between the poll and the state machine.
+
+Outside `regular` a fed plan (ACTIVE or PARTIAL, not v192-waiting) is
+evaluated against the completed minute bars since its previous poll, then the
+poll print, in time order, each bar adverse extreme first, so a bar touching
+both legs books the stop. An observation crossing a leg counts when the
+poll's quote accepts it, is logged and skipped outside the widened NBBO, and
+without a usable quote counts on the second consecutive observation beyond
+that leg (that second one is booked). An observation crossing nothing resets
+the counts and is stepped only when it is the sampled poll print, so the
+once-per-poll rules still run once per poll; the first poll after a restart
+reads no bars and has no counts.
+"""
+from __future__ import annotations
+
+import logging
+from datetime import timedelta
+
+from swingbot.core.planning import ext_prints, gap_reclaim
+from swingbot.core.planning.plan_engine import runner_floor
+from swingbot.core.planning.plan_types import PlanStatus
+
+log = logging.getLogger(__name__)
+
+STOP, TARGET, ENTRY = "stop", "target", "entry"
+_FED = frozenset({PlanStatus.ACTIVE, PlanStatus.PARTIAL})
+_OPEN = frozenset({PlanStatus.PENDING, PlanStatus.ACTIVE, PlanStatus.PARTIAL})
+_FEED_STATUS: dict = {"quotes": None, "minute_bars": None, "at": None}
+#: Completed bars only: the bar holding the previous poll had not closed yet.
+_BAR_SPAN = timedelta(minutes=1)
+
+
+def feed_status() -> dict:
+    """This process's last outside-regular read; every value None before it."""
+    return dict(_FEED_STATUS)
+
+
+def _planned_risk(plan) -> float:
+    return abs(plan.trigger_price - plan.stop_loss)
+
+
+class ExtFeedMixin:
+    """PlanManager's outside-regular feeder. The host supplies _quotes,
+    _ext_hits, _last_poll_at, _last_bar, minute_bars_fn, _obs and the V267-10
+    leg predicates."""
+
+    def _feed_ext(self, plan, price, now):
+        """The events of a fed plan's observations; None = not taken, step it as today."""
+        from swingbot.core.planning.plan_manager import _poll_clock, ext_phase
+        if not ext_phase(now) or not self._fed(plan):
+            self._last_bar.pop(plan.plan_id, None)
+            return None
+        now = _poll_clock(now)
+        quote, events = self._quotes.get(plan.ticker), []
+        for obs in self._ext_observations(plan, price, now):
+            if plan.status not in _OPEN:
+                break
+            events.extend(self._feed_one(plan, obs, quote, now))
+        return events
+
+    def _fed(self, plan) -> bool:
+        return plan.status in _FED and not gap_reclaim.waits_for_open(plan)
+
+    def _ext_observations(self, plan, price, now) -> list:
+        """The bars since the previous poll (two prints each), then the poll print."""
+        quote = self._quotes.get(plan.ticker)
+        bars = self._minute_bars(plan, now)
+        _FEED_STATUS.update(
+            quotes=ext_prints.quote_verdict(price, quote, now, 0.0) != ext_prints.CONFIRM,
+            at=now.isoformat())
+        trade_at = getattr(quote, "trade_at", None)
+        at = trade_at.isoformat() if trade_at is not None else now.isoformat()
+        return (ext_prints.bar_observations(bars, plan.direction)
+                + [ext_prints.poll_observation(price, at, quote, now)])
+
+    def _bars_since(self, plan):
+        """The newest consumed bar's start, else the last poll minus one bar; None at first."""
+        last_bar = self._last_bar.get(plan.plan_id)
+        if last_bar is not None:
+            return last_bar
+        last_poll = self._last_poll_at.get(plan.plan_id)
+        return None if last_poll is None else last_poll - _BAR_SPAN
+
+    def _minute_bars(self, plan, now):
+        since = self._bars_since(plan)
+        if since is None or self.minute_bars_fn is None:
+            return None
+        try:
+            bars = self.minute_bars_fn(plan.ticker, since, now)
+        except Exception as exc:
+            log.debug("ext feed: minute bars failed for %s: %s", plan.ticker, exc)
+            bars = None
+        read = bars is not None and not bars.empty
+        _FEED_STATUS["minute_bars"] = read
+        if read:
+            self._last_bar[plan.plan_id] = bars.index.max().to_pydatetime()
+        return bars
+
+    def _leg_levels(self, plan, now) -> dict:
+        if plan.status == PlanStatus.ACTIVE:
+            return {STOP: self._active_stop(plan, now)[0], TARGET: plan.tp1}
+        if plan.status == PlanStatus.PARTIAL:
+            stop = (plan.working_stop if plan.working_stop is not None
+                    else runner_floor(plan.entry_price, plan.tp1))
+            return {STOP: stop, TARGET: plan.tp2}
+        return {}
+
+    def _crossed_legs(self, plan, price, now) -> set:
+        levels, crossed = self._leg_levels(plan, now), set()
+        stop, target = levels.get(STOP), levels.get(TARGET)
+        if stop is not None and self._stop_hit(plan, price, stop, now):
+            crossed.add(STOP)
+        if target is not None and self._target_hit(plan, price, target, now):
+            crossed.add(TARGET)
+        return crossed
+
+    def _feed_one(self, plan, obs, quote, now):
+        self._obs = obs
+        try:
+            crossed = self._crossed_legs(plan, obs.price, now)
+            self._reset_legs(plan.plan_id, keep=crossed)
+            if not crossed:
+                return self._step_obs(plan, obs, now) if obs.sampled else []
+            if not self._admitted(plan, obs, quote, crossed, now):
+                return []
+            self._reset_legs(plan.plan_id, keep=set())
+            return self._step_obs(plan, obs, now)
+        finally:
+            self._obs = None
+
+    def _admitted(self, plan, obs, quote, crossed, now) -> bool:
+        verdict = ext_prints.quote_verdict(obs.price, quote, now, _planned_risk(plan))
+        if verdict == ext_prints.ACCEPT:
+            return True
+        if verdict == ext_prints.REJECT_NBBO:
+            log.info("plan %s (%s): %s print %.4f at %s ignored (%s)",
+                     plan.plan_id, plan.ticker, obs.source, obs.price, obs.at, verdict)
+            return False
+        return self._confirmed(plan.plan_id, crossed)
+
+    def _confirmed(self, plan_id, crossed) -> bool:
+        done_any = False
+        for leg in crossed:
+            count, done = ext_prints.confirm_step(self._ext_hits.get((plan_id, leg), 0), True)
+            self._ext_hits[(plan_id, leg)] = count
+            done_any = done_any or done
+        return done_any
+
+    def _reset_legs(self, plan_id, *, keep) -> None:
+        for key in [k for k in self._ext_hits if k[0] == plan_id and k[1] not in keep]:
+            del self._ext_hits[key]
+
+    def _step_obs(self, plan, obs, now):
+        return self._step(plan, obs.price, now)

@@ -1,0 +1,255 @@
+"""v267 § 2: the outside-regular feeder -- minute bars, print filter, confirmation."""
+from __future__ import annotations
+
+import datetime as dt
+import logging
+import types
+
+import pandas as pd
+import pytest
+
+from swingbot import config
+from swingbot.core.market import session
+from swingbot.core.market.session import US_MARKET_TZ
+from swingbot.core.market.strategy_types import TURTLE_SOUP
+from swingbot.core.marketdata.shared.kinds import QuoteDetail
+from swingbot.core.planning import ext_feed, plan_manager
+from swingbot.core.planning.ext_prints import MINUTE_SOURCE
+from swingbot.core.planning.plan_engine import PlanStatus, record_transition
+from swingbot.core.planning.plan_manager import (PlanManager, QuotePrices,
+                                                 overnight_feed_status)
+from swingbot.core.planning.plan_store import PlanStore
+from tests.planning.test_plan_engine_model import _plan
+from tests.planning.test_plan_manager_active import _active
+
+
+def _et(day, hh, mm, ss=0):
+    return dt.datetime(2026, 12, day, hh, mm, ss, tzinfo=US_MARKET_TZ)
+
+
+T1, T2, T3 = _et(7, 2, 13), _et(7, 2, 14), _et(7, 2, 15)          # Monday overnight
+
+
+@pytest.fixture(autouse=True)
+def _model(monkeypatch):
+    monkeypatch.setattr(config, "SESSION_MODEL", "23x5")
+    monkeypatch.setattr(config, "INTRADAY_RTH_ONLY", True)
+    monkeypatch.setattr(config, "EXT_PRINT_BAND_R", 0.10)
+    monkeypatch.setattr(config, "EXT_QUOTE_MAX_AGE_S", 60)
+
+
+class _Tape:
+    """The poll's price and quote (set before each poll) and the minute bars served."""
+
+    def __init__(self):
+        self.price, self.quote, self.bars, self.calls = None, None, [], []
+
+    def batch(self, tickers):
+        return QuotePrices({"AAPL": self.price}, {"AAPL": self.quote})
+
+    def minute_bars(self, ticker, since, now):
+        self.calls.append((since, now))
+        return self.bars.pop(0) if self.bars else None
+
+    def at(self, price, now, bid=None, ask=None):
+        stamp = now - dt.timedelta(seconds=5)
+        self.price = price
+        self.quote = QuoteDetail("AAPL", price, stamp, bid, ask,
+                                 None if bid is None else stamp, "alpaca")
+        return now
+
+
+def _bars(*rows):
+    """rows: (ET timestamp, open, high, low, close)."""
+    index = pd.DatetimeIndex([r[0] for r in rows]).tz_convert("UTC")
+    frame = pd.DataFrame([r[1:] for r in rows], index=index,
+                         columns=["open", "high", "low", "close"])
+    return frame.assign(volume=100.0)
+
+
+def _env(plan=None):
+    tape, store = _Tape(), PlanStore()
+    store.add(plan or _active())
+    return tape, store, PlanManager(store, lambda t: 0.0, price_batch_fn=tape.batch,
+                                    minute_bars_fn=tape.minute_bars)
+
+
+def _tr(events):
+    return [e.transition for e in events if e.transition != "near_stop"]
+
+
+def test_a_quoted_print_three_atr_through_the_stop_books_below_minus_one_r():
+    tape, store, mgr = _env()
+    assert _tr(mgr.poll(now=tape.at(99.0, T1, 98.9, 99.1))) == []
+    events = mgr.poll(now=tape.at(85.0, T2, 84.9, 85.1))
+    assert _tr(events) == ["closed"]
+    assert events[0].detail["exit_price"] == 85.0
+    assert events[0].detail["leg"]["r"] == pytest.approx(-3.0)
+    assert events[0].detail["print"]["source"] == "alpaca"
+    assert events[0].detail["print"]["sampled"] is True
+
+
+def test_a_bad_print_outside_the_widened_nbbo_is_ignored_and_logged(caplog):
+    caplog.set_level(logging.INFO, logger="swingbot.core.planning.ext_feed")
+    tape, store, mgr = _env()
+    mgr.poll(now=tape.at(99.0, T1, 98.9, 99.1))
+    tape.at(85.0, T2)
+    tape.quote = QuoteDetail("AAPL", 85.0, T2, 98.9, 99.1, T2, "alpaca")
+    assert _tr(mgr.poll(now=T2)) == []
+    assert store.get("p1").status == PlanStatus.ACTIVE
+    assert "outside_nbbo" in caplog.text
+
+
+def test_without_quotes_one_poll_beyond_the_stop_does_not_fill_two_do():
+    tape, store, mgr = _env()
+    assert _tr(mgr.poll(now=tape.at(94.0, T1))) == []
+    events = mgr.poll(now=tape.at(93.5, T2))
+    assert _tr(events) == ["closed"]
+    assert events[0].detail["exit_price"] == 93.5            # the second confirming print
+
+
+def test_a_poll_back_on_the_safe_side_resets_the_count():
+    tape, store, mgr = _env()
+    for price, now in ((94.0, T1), (96.0, T2), (94.0, T3)):
+        assert _tr(mgr.poll(now=tape.at(price, now))) == []
+    assert store.get("p1").status == PlanStatus.ACTIVE
+
+
+def test_restart_resets_confirmation():
+    tape, store, mgr = _env()
+    mgr.poll(now=tape.at(94.0, T1))
+    fresh = PlanManager(store, lambda t: 0.0, price_batch_fn=tape.batch,
+                        minute_bars_fn=tape.minute_bars)
+    assert _tr(fresh.poll(now=tape.at(94.0, T2))) == []
+    assert store.get("p1").status == PlanStatus.ACTIVE
+
+
+def test_a_minute_bar_dipping_through_the_stop_between_polls_closes_at_the_stop():
+    tape, store, mgr = _env()
+    mgr.poll(now=tape.at(99.0, T1, 98.9, 99.1))
+    tape.bars = [_bars((_et(7, 2, 13, 30), 95.6, 95.8, 94.9, 95.5))]
+    events = mgr.poll(now=tape.at(95.3, T2, 95.2, 95.4))
+    assert _tr(events) == ["closed"]
+    assert events[0].detail["exit_price"] == 95.0            # bar opened on the safe side
+    assert events[0].detail["print"]["source"] == MINUTE_SOURCE
+    assert events[0].detail["print"]["sampled"] is False
+    assert tape.calls == [(T1 - dt.timedelta(minutes=1), T2)]
+
+
+def test_one_bar_touching_stop_and_target_books_the_stop():
+    plan = _plan(entry_type="market", trigger_price=100.0, entry_price=100.0,
+                 stop_loss=99.0, tp1=101.0, ext_eligible=True)
+    record_transition(plan, PlanStatus.ACTIVE, reason="market_entry", at="t0")
+    tape, store, mgr = _env(plan)
+    mgr.poll(now=tape.at(100.0, T1, 99.0, 101.0))
+    tape.bars = [_bars((_et(7, 2, 13, 30), 100.0, 101.05, 98.95, 100.0))]
+    events = mgr.poll(now=tape.at(100.0, T2, 99.0, 101.0))
+    assert _tr(events) == ["closed"]
+    assert events[0].detail["reason"] == "loss"
+    assert store.get("p1").legs_realized == []                 # no TP1 leg booked
+
+
+def test_uncovered_bars_fall_back_to_sampled():
+    tape, store, mgr = _env()
+    mgr.poll(now=tape.at(99.0, T1, 98.9, 99.1))
+    events = mgr.poll(now=tape.at(85.0, T2, 84.9, 85.1))        # minute_bars -> None
+    assert events[0].detail["print"]["sampled"] is True
+
+
+def test_the_first_poll_after_a_restart_reads_no_bars():
+    tape, store, mgr = _env()
+    mgr.poll(now=tape.at(99.0, T1, 98.9, 99.1))
+    assert tape.calls == []
+
+
+def test_a_bar_straddling_the_previous_poll_is_read_once():
+    tape, store, mgr = _env()
+    mgr.poll(now=tape.at(99.0, T1, 98.9, 99.1))
+    tape.bars = [_bars((_et(7, 2, 12), 99.0, 99.2, 98.8, 99.0),
+                       (_et(7, 2, 13), 99.0, 99.2, 98.8, 99.0))]
+    mgr.poll(now=tape.at(99.0, T2, 98.9, 99.1))
+    mgr.poll(now=tape.at(99.0, T3, 98.9, 99.1))
+    assert tape.calls == [(T1 - dt.timedelta(minutes=1), T2), (_et(7, 2, 13), T3)]
+
+
+def test_a_regular_poll_drops_the_premarket_bar_cursor():
+    tape, store, mgr = _env()
+    mgr.poll(now=tape.at(99.0, _et(7, 8, 0), 98.9, 99.1))
+    tape.bars = [_bars((_et(7, 8, 0), 99.0, 99.2, 98.8, 99.0))]
+    mgr.poll(now=tape.at(99.0, _et(7, 8, 1), 98.9, 99.1))
+    mgr.poll(now=tape.at(99.0, _et(7, 10, 0), 98.9, 99.1))         # regular
+    mgr.poll(now=tape.at(99.0, _et(7, 16, 30), 98.9, 99.1))        # afterhours
+    assert tape.calls[-1] == (_et(7, 9, 59), _et(7, 16, 30))
+
+
+def test_a_production_poll_without_now_feeds_on_the_clock(monkeypatch):
+    clock = {"now": T1}
+
+    class _Frozen(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock["now"].astimezone(tz) if tz else clock["now"].replace(tzinfo=None)
+
+    monkeypatch.setattr(session, "dt", types.SimpleNamespace(**{**vars(dt), "datetime": _Frozen}))
+    monkeypatch.setattr(plan_manager, "_poll_clock", lambda now: now or clock["now"])
+    tape, store, mgr = _env()
+    tape.at(99.0, T1, 98.9, 99.1)
+    assert _tr(mgr.poll()) == []
+    clock["now"] = T2
+    tape.at(85.0, T2, 84.9, 85.1)
+    events = mgr.poll()
+    assert _tr(events) == ["closed"]
+    assert events[0].detail["exit_price"] == 85.0
+    assert events[0].detail["print"]["sampled"] is True
+    assert tape.calls == [(T1 - dt.timedelta(minutes=1), T2)]
+
+
+def test_pause_has_no_fills_and_the_reopen_print_is_a_gap():
+    tape, store, mgr = _env()
+    mgr.poll(now=tape.at(99.0, _et(7, 19, 59), 98.9, 99.1))
+    assert _tr(mgr.poll(now=tape.at(90.0, _et(7, 20, 30), 89.9, 90.1))) == []
+    assert store.get("p1").status == PlanStatus.ACTIVE
+    events = mgr.poll(now=tape.at(90.0, _et(7, 21, 1), 89.9, 90.1))
+    assert _tr(events) == ["closed"]
+    assert events[0].detail["exit_price"] == 90.0
+
+
+def test_the_stop_of_a_turtle_soup_plan_rests_overnight():
+    tape, store, mgr = _env(_active(strategy=TURTLE_SOUP))
+    mgr.poll(now=tape.at(99.0, T1, 98.9, 99.1))
+    events = mgr.poll(now=tape.at(90.0, T2, 89.9, 90.1))
+    assert events[0].detail["exit_price"] == 90.0
+
+
+def test_inside_regular_the_feeder_stays_out():
+    tape, store, mgr = _env()
+    mgr.poll(now=tape.at(99.0, _et(7, 9, 35), 98.9, 99.1))
+    events = mgr.poll(now=tape.at(94.2, _et(7, 12, 0), 94.1, 94.3))
+    assert events[0].detail["exit_price"] == 95.0           # today's at-stop shortcut
+    assert "print" not in events[0].detail
+    assert tape.calls == []
+
+
+def test_the_rth_model_never_feeds(monkeypatch):
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")
+    tape, store, mgr = _env()
+    mgr.poll(now=tape.at(99.0, _et(7, 16, 30)))
+    events = mgr.poll(now=tape.at(94.2, _et(7, 16, 45)))
+    assert events[0].detail["exit_price"] == 95.0
+    assert tape.calls == []
+
+
+def test_overnight_feed_status_reports_the_last_read(monkeypatch):
+    monkeypatch.setattr(ext_feed, "_FEED_STATUS",
+                        {"quotes": None, "minute_bars": None, "at": None})
+    assert overnight_feed_status() == {"quotes": None, "minute_bars": None, "at": None}
+    tape, store, mgr = _env()
+    mgr.poll(now=tape.at(99.0, T1, 98.9, 99.1))
+    assert overnight_feed_status() == {"quotes": True, "minute_bars": None,
+                                       "at": T1.isoformat()}
+    tape.bars = [_bars((_et(7, 2, 13, 30), 99.0, 99.2, 98.8, 99.0))]
+    mgr.poll(now=tape.at(99.0, T2, 98.9, 99.1))
+    assert overnight_feed_status()["minute_bars"] is True
+    mgr.poll(now=tape.at(99.0, T3))
+    assert overnight_feed_status() == {"quotes": False, "minute_bars": False,
+                                       "at": T3.isoformat()}
