@@ -188,6 +188,20 @@ def test_room_under_the_cap_in_build_alert_posts(real_gate, early):
     assert real_gate.stored == ["p-AAPL"] and real_gate.revoked == []
 
 
+def test_a_manual_check_of_a_new_ticker_over_the_cap_is_rejected_without_revoking(real_gate, caplog):
+    """!check (require_confirmation=False) of a ticker with no open trade would
+    store a live plan, so the gate applies; nothing was confirmed, so nothing
+    is revoked."""
+    tlog = real_gate.tlog(open_trades=[{"ticker": f"X{i}", "risk_pct": 1.0} for i in range(3)])
+    ap = make_pass(tlog, require_confirmation=False)
+    with caplog.at_level(logging.INFO):
+        assert scan_run._build_alert(make_item(), ap, None) == "skipped"   # 3 + 3 resting + 1 > 6
+    assert real_gate.stored == [] and tlog.logged == [] and ap.alerts == []
+    assert "persist" not in real_gate.trace and "embed" not in real_gate.trace
+    assert "AAPL: plan rejected (portfolio heat) -- not stored, not posted" in caplog.text
+    assert real_gate.revoked == []
+
+
 def test_a_manual_check_of_an_open_ticker_is_never_gated(real_gate, monkeypatch):
     """!check (require_confirmation=False) of an open ticker logs nothing, so
     it is a snapshot and keeps today's labels."""
