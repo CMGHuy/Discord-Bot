@@ -3,12 +3,13 @@ import asyncio
 import logging
 import os
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 
 import discord
 
 from swingbot import config
 from swingbot.core.charts.trade_chart import DEFAULT_TRENDLINE_LOOKBACK_DAYS, generate_trade_chart
+from swingbot.core.market.session import US_MARKET_TZ
 from swingbot.core.market.strategy import HORIZONS
 from swingbot.core.marketdata.data import get_currency_symbol, get_daily_data
 from swingbot.core import presentation as ui
@@ -348,6 +349,11 @@ CLOSE_REASON_STYLES = {
     "tp1_runner_progress_stall": (Kind.WIN, "win", "runner exited: higher high failed on cooling volume"),
 }
 
+#: v267 § 8: how a v266 phase reads on an embed; "regular" never gets a line.
+_PHASE_WORDS = {"overnight": "overnight", "premarket": "pre-market",
+                "afterhours": "after-hours", "pause": "pause", "closed": "closed"}
+_CLOSE_VERBS = {"loss": "stopped", "scratch": "stopped", "win": "target hit"}
+
 _ENDED_OUTCOME = {Kind.EXPIRED: "expired", Kind.INVALIDATED: "invalidated"}
 
 
@@ -365,11 +371,55 @@ def _event_style(plan, event) -> tuple:
     return kind, (kinds.outcome_detail(ended) if ended else ""), None
 
 
+def _print_clock(doc: dict | None) -> str | None:
+    """The print's time of day in New York; None without a readable stamp."""
+    if not doc:
+        return None
+    try:
+        at = datetime.fromisoformat(doc.get("at"))
+    except (ValueError, TypeError):
+        return None
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=timezone.utc)
+    return f"{at.astimezone(US_MARKET_TZ):%H:%M} ET"
+
+
+def _verb_and_price(transition: str, detail: dict) -> tuple[str, float | None]:
+    """What happened and the price it booked at, for a fill or a close."""
+    if transition == "filled":
+        return "filled", detail.get("entry_price")
+    return _CLOSE_VERBS.get(detail.get("reason"), "exited"), detail.get("exit_price")
+
+
+def session_print_line(transition: str, detail: dict) -> str | None:
+    """v267 § 8: "stopped · overnight 02:14 ET at 41.20 (−1.35R)" for a fill or
+    close outside regular hours; None in regular hours and for every other event."""
+    phase = detail.get("phase")
+    if transition not in ("filled", "closed") or phase in (None, "regular"):
+        return None
+    verb, price = _verb_and_price(transition, detail)
+    doc = detail.get("print") or {}
+    head = " ".join(p for p in (f"{verb} · {_PHASE_WORDS.get(phase, phase)}", _print_clock(doc),
+                                f"at {price:.2f}" if price is not None else None) if p)
+    r = (detail.get("leg") or {}).get("r") if transition == "closed" else None
+    if r is not None:
+        head += " (" + f"{r:+.2f}R".replace("-", "−") + ")"
+    return head + (" · sampled" if doc.get("sampled") else "")
+
+
+def _add_session_field(embed, transition: str, d: dict) -> None:
+    """Add the "Session" field when the event has a session line."""
+    line = session_print_line(transition, d)
+    if line:
+        embed.add_field(name="Session", value=line, inline=False)
+
+
 def _filled_fields(embed, plan, d) -> None:
     embed.description = plan_levels_block(plan, d["entry_price"])
     embed.add_field(name="Entry", value=f"{d['entry_price']:.2f}")
     embed.add_field(name="Stop", value=f"{plan.stop_loss:.2f}")
     embed.add_field(name="TP1", value=f"{plan.tp1:.2f}")
+    _add_session_field(embed, "filled", d)
 
 
 def _be_moved_fields(embed, plan, d) -> None:
@@ -408,6 +458,7 @@ def _closed_fields(embed, plan, d) -> None:
     giveback = _giveback_line(plan, d)
     if giveback:
         embed.add_field(name="Give-back", value=giveback, inline=False)
+    _add_session_field(embed, "closed", d)
 
 
 def _expired_fields(embed, plan, d) -> None:
@@ -627,6 +678,7 @@ async def notify_plan_events(bot, events) -> list:
                     log_posted(status_embed, plan.ticker, history)
                 continue
             embed = build_instruction_embed(plan, event)
+            _add_session_field(embed, event.transition, event.detail)
             pinged = await _send_instruction(feed, history, embed, plan, event)
             if pinged:
                 log.info("execution feed: delivered %s for plan %s",
