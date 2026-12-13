@@ -273,6 +273,28 @@ def test_the_short_lane_hands_its_confirmation_store_to_the_gate(short_alert_env
     assert seen == [marker]
 
 
+def test_a_heat_rejected_short_revokes_its_dedup_siblings(short_alert_env, monkeypatch):
+    """A merged sibling was confirmed too and never posts, so it must re-confirm."""
+    store = _Confirmations()
+    monkeypatch.setattr(short_run, "trade_log", _FakeLog())
+    monkeypatch.setattr(short_run, "_rebuild_fn", lambda frames, context: None)
+    monkeypatch.setattr(short_run.scan_run, "_issue_blocked", lambda *a, **k: True)
+
+    class Requote:
+        def __init__(self, items):
+            self.items = items
+
+        def iter_fresh(self, items, rebuild=None):
+            return iter(items)
+    monkeypatch.setattr(short_run, "Requote", Requote)
+    item = _ready_item(monkeypatch)
+    item.cluster_siblings = [SimpleNamespace(
+        previous_confirmed=7, result=SimpleNamespace(state_key="sib", state_value="sv"))]
+    short_run._build_alerts([item], True, {"AAA": frame()}, frame(),
+                            qualify_context=SimpleNamespace(confirmations=store))
+    assert store.revoked == [("sib", "sv", 7)]
+
+
 def test_an_outlook_rejection_issues_no_plan_and_no_card(monkeypatch):
     monkeypatch.setattr(orun, "build_explanation", lambda *a, **k: "why")
     monkeypatch.setattr(orun.scan_run, "_earnings_in_window", lambda *a: None)

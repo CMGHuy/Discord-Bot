@@ -309,6 +309,7 @@ def _alert_for(item, frames, spy_df, account_cfg, alerts, funnel=None, requote=N
     # v267 spec § 3: heat at issue counts resting plans; a breach stores and posts nothing.
     if scan_run._issue_blocked(item, frames, account_cfg, trade_log=trade_log,
                                confirmations=confirmations):
+        qualify.revoke_sibling_confirmations(item, confirmations)   # merged, confirmed, never posted
         if funnel is not None:
             funnel.record_item(item, "trade_decision", "issue_heat")   # the long lane's reason
         return
