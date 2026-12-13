@@ -21,6 +21,7 @@ from swingbot.core.analytics import runner_path as rp
 from swingbot.core.analytics.metrics import net_outcome
 from swingbot.core.backtesting.instrument import fills
 from swingbot.core.db.engine import BOT_LOCK_TIMEOUT_MS, LockTimeout, transaction
+from swingbot.core.edge import ext_brake
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.market.session import (LIVE_PHASES, PHASE_REGULAR, RTH_OPEN, US_MARKET_TZ,
                                           is_market_live, is_quiet_hours, is_regular_session,
@@ -399,6 +400,42 @@ def _initial_risk(plan) -> float:
     return abs(float(plan.entry_price) - float(plan.stop_loss))
 
 
+EXT_ON_TEXT = ("Extended-hours entries ON for new plans: entries and targets rest 23h from "
+               "the next alert. Plans already resting keep their order line.")
+_EXT_PHASES = LIVE_PHASES - {PHASE_REGULAR}
+
+
+def _off_text(why: str) -> str:
+    return (f"Extended-hours entries OFF for new plans ({why}). Plans already resting keep "
+            "their order line; every stop still rests 23h.")
+
+
+def _trip_text(state: dict, plan) -> str:
+    return (f"Extended-hours entries OFF for new plans: {state['reason']} "
+            f"(last: {plan.ticker} plan `{plan.plan_id}`). Plans already resting keep their "
+            "order line; every stop still rests 23h. Clear the brake on the Risk page.")
+
+
+def _outside_regular_stop(plan, event) -> bool:
+    """A protective stop-out booked in a live phase other than the regular session."""
+    return event.detail.get("reason") == "loss" and plan.exit_session in _EXT_PHASES
+
+
+def _ext_effective_now() -> tuple[bool, str | None] | None:
+    """(are extended-hours entries on, why not); None when the brake is unreadable."""
+    if config.EXT_ENTRIES != "on":
+        return False, "EXT_ENTRIES=off"
+    try:
+        state = ext_brake.brake_state()
+    except Exception as exc:
+        swallowed(log, "scan.plan_manager.ext_brake_read", exc,
+                  "extended-hours brake unreadable; flip check skipped")
+        return None
+    if state["on"]:
+        return False, f"brake: {state['reason']}"
+    return True, None
+
+
 def _stop_at_close(plan) -> float:
     """The stop the bot was holding when the plan closed."""
     if plan.working_stop is not None:
@@ -719,6 +756,11 @@ class PlanManager(ExtFeedMixin):
         # v189 D3.3: exits that failed twice, drained by take_exit_failures()
         # and posted to the ops channel by commands/scanning/loops.py.
         self._exit_failures: list[dict] = []
+        # v267: queued flip notices and the last effective extended-hours entry
+        # state seen, drained by take_ext_notices(); memory only, a start records
+        # the state without a notice
+        self._ext_notices: list[str] = []
+        self._ext_effective: bool | None = None
         # v189 D3.3: the bot path waits at most BOT_LOCK_TIMEOUT_MS for a plan
         # row another process holds, then skips that plan for one poll. Store
         # doubles without the attribute are left alone.
@@ -810,6 +852,7 @@ class PlanManager(ExtFeedMixin):
         """Stamp and queue feed events after ordinary lifecycle bookkeeping.
         v267: the phase and the net R are stamped first."""
         self._stamp_booking(plan, new_events, now)
+        self._brake_bookkeeping(plan, new_events)
         for event in new_events:
             if event.transition == "tp1_partial":
                 event.detail["working_stop"] = plan.working_stop
@@ -1212,6 +1255,38 @@ class PlanManager(ExtFeedMixin):
         """The exits that failed twice since the last call, oldest first."""
         failures, self._exit_failures = self._exit_failures, []
         return failures
+
+    def _brake_bookkeeping(self, plan: TradePlanV2, new_events: list[PlanEvent]) -> None:
+        """v267 § 3: every close feeds the EXT_LOSS_STREAK brake; a trip queues its notice."""
+        if session_model() != "23x5":
+            return
+        for event in new_events:
+            if event.transition != "closed":
+                continue
+            try:
+                state = ext_brake.record_exit(outside_regular_stop=_outside_regular_stop(plan, event))
+            except Exception as exc:
+                swallowed(log, "scan.plan_manager.ext_brake", exc,
+                          "plan %s: extended-hours brake not updated", plan.plan_id, exc_info=True)
+                continue
+            if state.get("tripped"):
+                self._ext_notices.append(_trip_text(state, plan))
+                self._ext_effective = False          # the watcher must not notice it again
+
+    def take_ext_notices(self) -> list[str]:
+        """The flip notices since the last call: queued trips, then a watched flip."""
+        notices, self._ext_notices = self._ext_notices, []
+        if session_model() != "23x5":
+            self._ext_effective = None
+            return notices
+        seen = _ext_effective_now()
+        if seen is None:
+            return notices
+        effective, why = seen
+        if self._ext_effective is not None and effective != self._ext_effective:
+            notices.append(EXT_ON_TEXT if effective else _off_text(why))
+        self._ext_effective = effective
+        return notices
 
     def _continuous(self, plan: TradePlanV2, stop: float, now=None) -> bool:
         seen = self._last_seen.get(plan.plan_id)
@@ -2557,6 +2632,14 @@ def drain_exit_failures() -> list[dict]:
     if _MANAGER is None:
         return []
     return _MANAGER.take_exit_failures()
+
+
+def drain_ext_notices() -> list[str]:
+    """The process manager's extended-hours flip notices (v267 § 4), for the
+    trade_monitor loop to post; [] before the manager's first tick."""
+    if _MANAGER is None:
+        return []
+    return _MANAGER.take_ext_notices()
 
 
 def last_poll_demand() -> PollDemand | None:

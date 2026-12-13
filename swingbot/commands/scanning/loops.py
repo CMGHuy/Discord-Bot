@@ -205,6 +205,25 @@ def _exit_failure_text(failure: dict) -> str:
             "The book still shows the position open; check it by hand.")
 
 
+async def _post_ext_notices(notices: list[str]) -> None:
+    """v267 § 4: every EXT_ENTRIES flip (the brake's trip, a manual change, the
+    admin clear) posts one line on the ops channel (else the trades channel).
+    Never raises into the monitor tick."""
+    if not notices:
+        return
+    channel = _ops_channel()
+    if channel is None:
+        log.error("extended-hours notice(s) not posted and no ops channel is configured: %s",
+                  " | ".join(notices))
+        return
+    for notice in notices:
+        try:
+            await channel.send(content=notice)
+        except Exception as exc:
+            swallowed(log, "scan.loops.ext_notice", exc,
+                      "could not post the extended-hours notice", exc_info=True)
+
+
 async def _post_exit_failures(failures: list[dict]) -> None:
     """v189 D3.3: an exit the plan manager could not record after one retry is
     never silent -- one line per plan on the ops channel (else the trades
@@ -860,6 +879,7 @@ async def _publish_monitor_results(closed: list, plan_events: list, *, source: s
     if plan_events:
         await _post_plan_events(plan_events)
     await _post_exit_failures(plan_manager.drain_exit_failures())
+    await _post_ext_notices(await asyncio.to_thread(plan_manager.drain_ext_notices))
     if plan_events:
         await asyncio.to_thread(_emit_plan_exits, plan_events, source=source,
                                 touches=touches, decided_at=decided_at)
