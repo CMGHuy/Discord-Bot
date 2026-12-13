@@ -20,7 +20,7 @@ def bars(monkeypatch):
         return {t: store[t] for t in tickers if t in store}
 
     monkeypatch.setattr("swingbot.admin.watchlist_rows.get_daily_data_batch", fake_batch)
-    monkeypatch.setattr("swingbot.admin.watchlist_rows.is_us_market_active", lambda: False)
+    monkeypatch.setattr("swingbot.admin.watchlist_rows.is_priced_session_active", lambda: False)
     return store
 
 
@@ -81,7 +81,7 @@ def test_the_sparkline_is_the_last_thirty_closes(bars):
 
 def test_an_intraday_quote_overrides_the_close_while_the_market_is_open(bars, monkeypatch):
     bars["AAPL"] = _frame([100.0] * 26)
-    monkeypatch.setattr("swingbot.admin.watchlist_rows.is_us_market_active", lambda: True)
+    monkeypatch.setattr("swingbot.admin.watchlist_rows.is_priced_session_active", lambda: True)
     monkeypatch.setattr(
         "swingbot.admin.watchlist_rows.peek_cached_batch_price", lambda t: {"AAPL": 173.25}
     )
@@ -93,7 +93,7 @@ def test_as_of_names_today_when_the_price_is_the_live_overlay(bars, monkeypatch)
     is the live intraday quote rather than the cached close, as_of must say
     so too, or a mid-day tick reads as stamped with a stale prior close."""
     bars["AAPL"] = _frame([100.0] * 26, start="2026-01-01")  # last close: late Jan
-    monkeypatch.setattr("swingbot.admin.watchlist_rows.is_us_market_active", lambda: True)
+    monkeypatch.setattr("swingbot.admin.watchlist_rows.is_priced_session_active", lambda: True)
     monkeypatch.setattr(
         "swingbot.admin.watchlist_rows.peek_cached_batch_price", lambda t: {"AAPL": 173.25}
     )
@@ -107,7 +107,7 @@ def test_a_cold_price_cache_falls_back_to_the_close_without_blocking(bars, monke
     make build_market_rows wait on a live Yahoo call -- it reads the close
     for THIS response and warms the cache in the background for next time."""
     bars["AAPL"] = _frame([100.0] * 25 + [171.5])
-    monkeypatch.setattr("swingbot.admin.watchlist_rows.is_us_market_active", lambda: True)
+    monkeypatch.setattr("swingbot.admin.watchlist_rows.is_priced_session_active", lambda: True)
     monkeypatch.setattr("swingbot.admin.watchlist_rows.peek_cached_batch_price", lambda t: {})
 
     warmed = []
@@ -122,7 +122,7 @@ def test_a_cold_price_cache_falls_back_to_the_close_without_blocking(bars, monke
 
 def test_a_warm_price_cache_does_not_trigger_another_background_warm(bars, monkeypatch):
     bars["AAPL"] = _frame([100.0] * 26)
-    monkeypatch.setattr("swingbot.admin.watchlist_rows.is_us_market_active", lambda: True)
+    monkeypatch.setattr("swingbot.admin.watchlist_rows.is_priced_session_active", lambda: True)
     monkeypatch.setattr(
         "swingbot.admin.watchlist_rows.peek_cached_batch_price", lambda t: {"AAPL": 173.25}
     )
@@ -307,7 +307,7 @@ def test_the_plans_signature_is_none_when_the_database_is_unreachable(monkeypatc
 def test_a_live_price_carries_the_provider_it_came_from(bars, monkeypatch):
     """v106: the row names which provider served its live quote."""
     bars["AAPL"] = _frame([100.0] * 26)
-    monkeypatch.setattr("swingbot.admin.watchlist_rows.is_us_market_active", lambda: True)
+    monkeypatch.setattr("swingbot.admin.watchlist_rows.is_priced_session_active", lambda: True)
     monkeypatch.setattr(
         "swingbot.admin.watchlist_rows.peek_cached_batch_price", lambda t: {"AAPL": 173.25}
     )

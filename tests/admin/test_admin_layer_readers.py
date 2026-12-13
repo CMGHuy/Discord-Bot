@@ -104,12 +104,12 @@ def test_daily_staleness_follows_the_page_window(monkeypatch, tmp_path):
     monkeypatch.setattr(data_store, "cache_path", lambda t, i, base_dir=None: str(path))
     monkeypatch.setattr(config, "QUOTE_MAX_AGE_ADMIN_S", 60)
     monkeypatch.setattr(config, "SCAN_CACHE_MAX_AGE_HOURS", 6)
-    monkeypatch.setattr(data, "is_us_market_active", lambda: True)
+    monkeypatch.setattr(data, "is_priced_session_active", lambda: True)
     assert freshness._daily_stale("AAPL") is True
-    monkeypatch.setattr(data, "is_us_market_active", lambda: False)
+    monkeypatch.setattr(data, "is_priced_session_active", lambda: False)
     assert freshness._daily_stale("AAPL") is False
     with kinds.fresh_request():
-        monkeypatch.setattr(data, "is_us_market_active", lambda: True)
+        monkeypatch.setattr(data, "is_priced_session_active", lambda: True)
         assert freshness._daily_stale("AAPL") is True
 
 
@@ -123,7 +123,7 @@ def test_chart_risk_and_watchlist_read_page_daily_when_on(admin_app, env, monkey
     monkeypatch.setattr(data, "get_daily_data_batch", lambda *a, **k: pytest.fail("live batch fetch"))
     monkeypatch.setattr(watchlist_rows, "get_daily_data_batch", lambda *a, **k: pytest.fail("live batch fetch"))
     monkeypatch.setattr(watchlist_rows, "_cached_daily", lambda t: None)
-    monkeypatch.setattr(watchlist_rows, "is_us_market_active", lambda: False)
+    monkeypatch.setattr(watchlist_rows, "is_priced_session_active", lambda: False)
     assert len(app_mod._ohlcv_frame("AAPL")) == 2
     assert set(risk._risk_bars(["AAPL", "SPY"])) == {"AAPL", "SPY"}
     watchlist_rows.build_market_rows(["MSFT"])

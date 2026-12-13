@@ -1122,6 +1122,18 @@ def is_us_market_active(now=None) -> bool:
     return _tape_hours_active(now)
 
 
+def is_priced_session_active(now=None) -> bool:
+    """Whether the quote feeds the admin pages warm from price this moment.
+    v267: under 23x5 every live phase but overnight -- the configured Alpaca
+    live feed (IEX by default) and yfinance carry no overnight prints, so a
+    page fetch overnight only re-reads yesterday's after-hours last trade.
+    Under rth, the old 04:00-20:00 New York weekday rule, unchanged."""
+    from swingbot.core.market import session
+    if session.session_model() == "23x5":
+        return session.is_market_live(now) and session.session_phase(now) != session.PHASE_OVERNIGHT
+    return _tape_hours_active(now)
+
+
 def _tape_hours_active(now=None) -> bool:
     """
     Returns True when any US equity market session is currently open:

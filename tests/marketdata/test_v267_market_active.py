@@ -50,10 +50,82 @@ def test_rth_keeps_the_old_weekday_rule(model, now, active):
     assert data.is_us_market_active(now) is active
 
 
-def test_a_caller_sees_the_overnight_as_live(model, monkeypatch):
-    monkeypatch.setattr(session, "is_market_live", lambda now=None: True)
+@pytest.mark.parametrize("now, priced", [
+    (_et(12, 6, 21, 30), False),    # Sunday night: overnight, no feed prices it
+    (_et(12, 7, 2, 0), False),      # Monday 02:00 overnight
+    (_et(12, 7, 5, 0), True),       # premarket
+    (_et(12, 7, 10, 0), True),      # regular
+    (_et(12, 7, 19, 0), True),      # after-hours
+    (_et(12, 7, 20, 30), False),    # the pause
+    (_et(11, 26, 12, 0), False),    # Thanksgiving
+])
+def test_23x5_priced_session_is_live_but_not_overnight(model, now, priced):
+    assert data.is_priced_session_active(now) is priced
+
+
+@pytest.mark.parametrize("now", [_et(12, 7, 2, 0), _et(12, 7, 5, 0), _et(12, 7, 20, 30),
+                                 _et(11, 26, 12, 0)])
+def test_rth_priced_session_is_the_old_weekday_rule(model, now):
+    model("rth")
+    assert data.is_priced_session_active(now) is data._tape_hours_active(now)
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """Pin the one clock's "now" for callers that take no `now` argument."""
+    real = session.now_et
+
+    def pin(at):
+        monkeypatch.setattr(session, "now_et", lambda now=None: real(at if now is None else now))
+    return pin
+
+
+@pytest.fixture
+def overlay(monkeypatch):
+    warmed = []
+    monkeypatch.setattr(config, "MARKETDATA_LAYER", "off")
     monkeypatch.setattr(watchlist_rows, "peek_cached_batch_price", lambda tickers: {"AAPL": 101.5})
-    assert watchlist_rows._live_overlay(["AAPL"]) == {"AAPL": 101.5}
+    monkeypatch.setattr(watchlist_rows, "warm_batch_price_cache_background", warmed.extend)
+    return warmed
+
+
+def test_page_views_neither_read_nor_warm_quotes_overnight(model, clock, overlay):
+    clock(_et(12, 7, 2, 0))
+    assert watchlist_rows._live_overlay(["AAPL", "MSFT"]) == {}
+    assert overlay == []
+
+
+def test_page_views_overlay_and_warm_in_the_day_session(model, clock, overlay):
+    clock(_et(12, 7, 10, 0))
+    assert watchlist_rows._live_overlay(["AAPL", "MSFT"]) == {"AAPL": 101.5}
+    assert overlay == ["MSFT"]
+
+
+def test_the_layer_overlay_does_not_warm_overnight(model, clock, monkeypatch):
+    from swingbot.admin import freshness
+    monkeypatch.setattr(freshness, "cached_quotes", lambda t: {})
+    monkeypatch.setattr(freshness, "warm_quotes_background",
+                        lambda t, **k: pytest.fail("warmed overnight"))
+    clock(_et(12, 7, 2, 0))
+    assert watchlist_rows._layer_overlay(["AAPL"]) == ({}, {})
+
+
+def test_daily_bars_keep_the_long_window_overnight(model, clock, monkeypatch, tmp_path):
+    import os
+    import time
+    from swingbot.admin import freshness
+    from swingbot.core.marketdata import data_store
+    path = tmp_path / "AAPL.csv"
+    path.write_text("Date,Close\n")
+    old = time.time() - 120
+    os.utime(path, (old, old))
+    monkeypatch.setattr(data_store, "cache_path", lambda t, i, base_dir=None: str(path))
+    monkeypatch.setattr(config, "QUOTE_MAX_AGE_ADMIN_S", 60)
+    monkeypatch.setattr(config, "SCAN_CACHE_MAX_AGE_HOURS", 6)
+    clock(_et(12, 7, 2, 0))
+    assert freshness._daily_stale("AAPL") is False     # a 2-minute-old file, 6 h window
+    clock(_et(12, 7, 10, 0))
+    assert freshness._daily_stale("AAPL") is True      # the 60 s page window
 
 
 @pytest.mark.parametrize("now, expected", [

@@ -75,7 +75,7 @@ def test_list_shape(watchlist, logged_in, monkeypatch):
             "AAPL": pd.DataFrame({"Close": [100.0] * 26}),
         },
     )
-    monkeypatch.setattr("swingbot.admin.watchlist_rows.is_us_market_active", lambda: False)
+    monkeypatch.setattr("swingbot.admin.watchlist_rows.is_priced_session_active", lambda: False)
 
     watchlist(["AAPL"])
     body = logged_in.get("/api/v1/watchlist/tickers").get_json()
