@@ -15,6 +15,8 @@ through the creating bar t -- never t + 1 (NO-LOOKAHEAD) -- and X = E -/+ g x a_
 rounded to the tick away from E. Both are computed once at creation
 (``stamp_next_open``) and stored on the plan; every later decision reads the
 stored values, so a reload, a knob flip or a restart never moves them.
+
+v267: Turtle Soup also waits (``auction_entry_applies``) but never rests for a reclaim.
 """
 from __future__ import annotations
 
@@ -22,6 +24,7 @@ import math
 
 from swingbot import config
 from swingbot.core.backtesting.instrument import fills
+from swingbot.core.market.session import session_model
 from swingbot.core.risk_limits import planned_loss_pct
 from .lifecycle import at_or_beyond_stop
 from .plan_types import PlanStatus
@@ -93,6 +96,29 @@ def next_open_applies(plan) -> bool:
             and not uses_next_open_fill(plan))
 
 
+def _auction_only(plan) -> bool:
+    """A v180 market-on-open strategy plan (Turtle Soup): no reclaim veto."""
+    from .next_open_entry import uses_next_open_fill   # next_open_entry imports exit_sim
+    return uses_next_open_fill(plan)
+
+
+def auction_entry_applies(plan) -> bool:
+    """v267 § 1: under 23x5 a market-on-open strategy plan waits for the 09:30
+    auction instead of filling at build; under rth it keeps the build fill."""
+    return (getattr(plan, "entry_type", None) == "market" and _auction_only(plan)
+            and session_model() == "23x5")
+
+
+def stamp_auction_open(plan) -> None:
+    """Make a freshly built market-on-open plan wait for its deciding open, with
+    no a_t and no X: decide_at_open then fills, cancels through the stop, or
+    cancels on the stop ceiling (the replay's next_open_exit rules)."""
+    plan.entry_price = None
+    plan.waits_next_open = True
+    plan.reclaim_atr = None
+    plan.reclaim_level = None
+
+
 def waits_for_open(plan) -> bool:
     """This plan is a market plan still waiting for its next open. Reads the persisted
     marker, never the knob: a plan resting since before a flip keeps its path, and a
@@ -137,7 +163,7 @@ def decide_at_open(plan, open_price: float) -> str:
     """The open decision, in the frozen order (module docstring)."""
     if at_or_beyond_stop(plan, open_price):
         return OPEN_THROUGH_STOP
-    if _at_or_beyond_level(plan, open_price):
+    if _at_or_beyond_level(plan, open_price) and not _auction_only(plan):
         return RECLAIM_WAIT
     if planned_loss_pct(open_price, plan.stop_loss) > plan_stop_ceiling(plan):
         return RISK_CAP
