@@ -44,10 +44,11 @@ def _utc_now() -> datetime:
 
 
 def _in_session(ticker: str, session: str, now: datetime) -> bool:
-    """Equities: any session but closed. Futures and spot metals: Globex open."""
+    """Equities: any session but closed (and the 23x5 pause, v267). Futures and
+    spot metals: Globex open."""
     if freshness.is_spot_or_future(ticker):
         return freshness.futures_market_open(now)
-    return session != "closed"
+    return session not in ("closed", "pause")
 
 
 def _issue_at_post(item, price: RebuildPrice, now: datetime) -> None:

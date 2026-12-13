@@ -116,6 +116,20 @@ def test_closed_session_never_refetches_and_stamps_no_time():
     assert rq.stats()["stale_refetches"] == 0
 
 
+def test_the_23x5_pause_is_out_of_session_like_closed(monkeypatch):
+    """v267: 20:00-21:00 ET is `pause` under 23x5, not `closed`; it still
+    refetches nothing and stamps no quote time (so issued_at never moves)."""
+    monkeypatch.setattr(config, "SESSION_MODEL", "23x5")
+    pause = datetime(2026, 10, 15, 20, 30, tzinfo=ET).astimezone(timezone.utc)
+    script = Script(pause, 100_000)
+    rq, seen = _run(pause, script)
+    assert script.calls == [["AAPL"]]
+    price = seen[0][1]
+    assert price.session == "pause"
+    assert (price.kind, price.confirmed, price.quote_at) == ("scan", False, None)
+    assert rq.stats()["stale_refetches"] == 0
+
+
 def test_still_stale_keeps_d5_outcome_and_the_stale_quote_time():
     script = Script(REG, 420, 420)
     rq, seen = _run(REG, script)
