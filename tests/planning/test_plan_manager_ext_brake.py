@@ -125,6 +125,16 @@ def test_the_admin_clear_posts_the_on_notice(brake):
     assert mgr.take_ext_notices() == [EXT_ON_TEXT]
 
 
+def test_a_brake_found_on_without_a_trip_posts_the_off_notice(brake):
+    _, state = brake
+    mgr = PlanManager(PlanStore(), lambda t: 0.0)
+    assert mgr.take_ext_notices() == []
+    state.update(on=True, reason=REASON)
+    assert mgr.take_ext_notices() == [
+        f"Extended-hours entries OFF for new plans (brake: {REASON}). "
+        "Plans already resting keep their order line; every stop still rests 23h."]
+
+
 def test_an_unreadable_brake_posts_nothing(brake, monkeypatch):
     mgr = PlanManager(PlanStore(), lambda t: 0.0)
     assert mgr.take_ext_notices() == []
