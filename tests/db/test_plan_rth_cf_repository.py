@@ -38,6 +38,11 @@ def test_a_row_round_trips(repo, db_conn):
     assert got["doc"] == {"exit_index": 3}
 
 
+def test_an_iso_string_terminated_at_round_trips_as_an_instant(repo, db_conn):
+    assert repo.write_once(_row(terminated_at="2026-12-09T21:30:00+00:00"), conn=db_conn) is True
+    assert repo.get("P-1", conn=db_conn)["terminated_at"] == T0
+
+
 def test_a_second_write_for_the_same_plan_is_refused_and_changes_nothing(repo, db_conn):
     assert repo.write_once(_row(), conn=db_conn) is True
     assert repo.write_once(_row(rth_cf_outcome="tp2", rth_cf_net_r=2.0), conn=db_conn) is False
@@ -62,7 +67,9 @@ def test_rows_oldest_first_and_plan_ids(repo, db_conn):
 @pytest.mark.parametrize("over", [dict(plan_id=""), dict(rth_cf_filled="yes"),
                                   dict(rth_cf_outcome=""), dict(rth_cf_net_r=math.nan),
                                   dict(rth_cf_net_r=None), dict(terminated_at=datetime(2026, 12, 9)),
-                                  dict(replay_version="")])
+                                  dict(replay_version=""),
+                                  dict(terminated_at="2026-12-09T21:30:00"),
+                                  dict(rth_cf_net_r=True)])
 def test_an_incomplete_row_is_refused_before_any_write(repo, over):
     with pytest.raises(ValueError):
         repo.write_once(_row(**over))
