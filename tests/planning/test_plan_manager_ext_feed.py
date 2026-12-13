@@ -204,6 +204,63 @@ def test_a_production_poll_without_now_feeds_on_the_clock(monkeypatch):
     assert tape.calls == [(T1 - dt.timedelta(minutes=1), T2)]
 
 
+def _partial(working_stop):
+    """A runner after TP1 (entry 100, TP1 110, TP2 120), resting outside regular."""
+    plan = _active(tp2=120.0, ext_eligible=True)
+    plan.legs_realized.append({"fraction": 0.5, "exit_price": 110.0, "r": 2.0,
+                               "reason": "tp1", "closed_at": "t1"})
+    plan.working_stop = working_stop
+    record_transition(plan, PlanStatus.PARTIAL, reason="tp1_partial", at="t1")
+    return plan
+
+
+@pytest.mark.parametrize("working_stop, stop, reason", [
+    (103.0, 103.0, "tp1_runner_trail"),
+    (None, 100.0 + (110.0 - 100.0) * 2.0 / 3.0, "tp1_runner_be"),   # runner_floor
+])
+def test_a_minute_bar_through_the_runner_stop_closes_at_that_stop(working_stop, stop, reason):
+    tape, store, mgr = _env(_partial(working_stop))
+    mgr.poll(now=tape.at(stop + 1.0, T1, stop + 0.9, stop + 1.1))
+    # The bar opens on the safe side and dips within the poll quote's 0.1 R band.
+    tape.bars = [_bars((_et(7, 2, 13), stop + 1.0, stop + 1.1, stop - 0.1, stop + 0.3))]
+    events = mgr.poll(now=tape.at(stop + 0.3, T2, stop + 0.2, stop + 0.4))
+    assert _tr(events) == ["closed"]
+    assert events[0].detail["reason"] == reason
+    assert events[0].detail["exit_price"] == pytest.approx(stop)
+    assert events[0].detail["print"]["source"] == MINUTE_SOURCE
+
+
+def test_a_minute_bar_through_tp2_closes_the_runner_at_tp2():
+    tape, store, mgr = _env(_partial(103.0))
+    mgr.poll(now=tape.at(119.0, T1, 118.9, 119.1))
+    tape.bars = [_bars((_et(7, 2, 13), 119.0, 120.3, 118.8, 119.9))]
+    events = mgr.poll(now=tape.at(119.9, T2, 119.85, 119.95))
+    assert _tr(events) == ["closed"]
+    assert events[0].detail["reason"] == "tp1_runner_tp2"
+    assert events[0].detail["exit_price"] == 120.0
+
+
+def test_a_raising_minute_bars_read_falls_back_to_the_poll_print(monkeypatch):
+    monkeypatch.setattr(ext_feed, "_FEED_STATUS",
+                        {"quotes": None, "minute_bars": None, "at": None})
+    tape, store, mgr = _env()
+    mgr.poll(now=tape.at(99.0, T1, 98.9, 99.1))
+    tape.bars = [_bars((_et(7, 2, 13), 99.0, 99.2, 98.8, 99.0))]
+    mgr.poll(now=tape.at(99.0, T2, 98.9, 99.1))
+    cursor = dict(mgr._last_bar)
+
+    def _raise(ticker, since, now):
+        raise RuntimeError("alpaca down")
+
+    mgr.minute_bars_fn = _raise
+    events = mgr.poll(now=tape.at(85.0, T3, 84.9, 85.1))
+    assert _tr(events) == ["closed"]
+    assert events[0].detail["exit_price"] == 85.0
+    assert events[0].detail["print"]["sampled"] is True
+    assert overnight_feed_status()["minute_bars"] is False
+    assert mgr._last_bar == cursor == {"p1": _et(7, 2, 13)}
+
+
 def test_pause_has_no_fills_and_the_reopen_print_is_a_gap():
     tape, store, mgr = _env()
     mgr.poll(now=tape.at(99.0, _et(7, 19, 59), 98.9, 99.1))
