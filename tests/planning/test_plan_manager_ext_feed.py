@@ -335,3 +335,27 @@ def test_overnight_feed_status_reports_the_last_read(monkeypatch):
     mgr.poll(now=tape.at(99.0, T3))
     assert overnight_feed_status() == {"quotes": False, "minute_bars": False,
                                        "at": T3.isoformat()}
+
+
+def _long_to_tp1():
+    plan = _plan(entry_type="market", trigger_price=100.0, entry_price=100.0,
+                 stop_loss=95.0, tp1=110.0, ext_eligible=True)
+    record_transition(plan, PlanStatus.ACTIVE, reason="market_entry", at="t0")
+    return plan
+
+
+def test_a_target_touched_then_traded_through_fills_at_the_target():
+    tape, store, mgr = _env(_long_to_tp1())
+    mgr.poll(now=tape.at(109.0, T1, 108.9, 109.1))
+    assert _tr(mgr.poll(now=tape.at(110.0, T2, 109.9, 110.1))) == []     # a touch
+    events = mgr.poll(now=tape.at(110.5, T3, 110.4, 110.6))
+    assert _tr(events) != []
+    assert events[0].detail["exit_price"] == 110.0           # watched up to it: no gap
+
+
+def test_a_target_gapped_through_fills_at_the_better_print():
+    tape, store, mgr = _env(_long_to_tp1())
+    mgr.poll(now=tape.at(109.0, T1, 108.9, 109.1))
+    events = mgr.poll(now=tape.at(112.0, _et(7, 21, 1), 111.9, 112.1))   # next trade date
+    assert _tr(events) != []
+    assert events[0].detail["exit_price"] == 112.0

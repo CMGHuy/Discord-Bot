@@ -1209,12 +1209,14 @@ class PlanManager(ExtFeedMixin):
                                            self._limit_continuous(plan, level, side, now))
 
     def _limit_continuous(self, plan, level: float, side: str, now=None) -> bool:
-        """The last watched print is in this trade date and on the safe side
-        of `level` (a sell limit: below it; a buy limit: above it)."""
+        """The last watched print is in this trade date and has not traded
+        through `level` (a sell limit: at or below it; a buy limit: at or above
+        it, within half a tick). A print at the level is a touch the tape was
+        watched to, so the next print through fills at the level, not as a gap."""
         seen = self._last_seen.get(plan.plan_id)
         if seen is None or seen[0] != bucket_day(now):
             return False
-        return seen[1] < level if side == "sell" else seen[1] > level
+        return not fills.limit_through(seen[1], level, side)
 
     def _book_print(self, plan, leg: dict, *, closing: bool) -> dict:
         """Stamp the leg (and, when closing, the plan) with the observation the

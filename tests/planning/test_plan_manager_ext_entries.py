@@ -211,3 +211,12 @@ def test_a_bearish_outlook_stop_entry_fills_no_better_than_its_trigger(window_op
     events = mgr.poll(now=tape.at(99.6, T2, 99.5, 99.7))
     assert _tr(events) == ["filled"]
     assert events[0].detail["entry_price"] == 99.6
+
+
+def test_a_bearish_sell_limit_touched_then_traded_through_fills_at_the_limit():
+    tape, store, mgr = _env(_limit(**_short()))
+    mgr.poll(now=tape.at(99.8, T1, 99.7, 99.9))
+    assert _tr(mgr.poll(now=tape.at(100.0, T2, 99.9, 100.1))) == []     # a touch
+    events = mgr.poll(now=tape.at(100.2, _et(7, 2, 15), 100.1, 100.3))
+    assert _tr(events) == ["filled"]
+    assert events[0].detail["entry_price"] == 100.0          # watched up to it: no gap
