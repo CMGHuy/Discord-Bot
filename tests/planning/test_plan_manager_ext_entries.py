@@ -168,3 +168,46 @@ def test_the_rth_model_keeps_todays_entry_rules(monkeypatch):
     events = mgr.poll(now=tape.at(99.0, _et(7, 16, 30), 98.9, 99.1))
     assert events[0].detail["entry_price"] == 100.0
     assert "print" not in events[0].detail
+
+
+def test_a_resting_fill_above_the_stop_still_takes_the_risk_cap():
+    tape, store, mgr = _env(_limit(stop_ceiling_pct=3.0))   # 100 -> 95 plans a 5% loss
+    mgr.poll(now=tape.at(100.2, T1, 100.1, 100.3))
+    assert _tr(mgr.poll(now=tape.at(99.8, T2, 99.7, 99.9))) == ["cancelled_risk_cap"]
+    assert store.get("p1").status == PlanStatus.CANCELLED
+
+
+def _short(**kw):
+    base = dict(direction="bearish", stop_loss=105.0, tp1=90.0)
+    base.update(kw)
+    return base
+
+
+def test_a_bearish_print_through_the_sell_limit_fills_at_the_limit():
+    tape, store, mgr = _env(_limit(**_short()))
+    mgr.poll(now=tape.at(99.8, T1, 99.7, 99.9))
+    events = mgr.poll(now=tape.at(100.2, T2, 100.1, 100.3))
+    assert _tr(events) == ["filled"]
+    assert events[0].detail["entry_price"] == 100.0
+
+
+def test_a_bearish_sell_limit_touch_is_not_a_fill():
+    tape, store, mgr = _env(_limit(**_short()))
+    mgr.poll(now=tape.at(99.8, T1, 99.7, 99.9))
+    assert _tr(mgr.poll(now=tape.at(100.0, T2, 99.9, 100.1))) == []
+    assert store.get("p1").status == PlanStatus.PENDING
+
+
+def test_a_bearish_gap_above_the_sell_limit_fills_at_the_better_print():
+    tape, store, mgr = _env(_limit(**_short()))
+    events = mgr.poll(now=tape.at(102.0, SUN, 101.9, 102.1))
+    assert _tr(events) == ["filled"]
+    assert events[0].detail["entry_price"] == 102.0
+
+
+def test_a_bearish_outlook_stop_entry_fills_no_better_than_its_trigger(window_open):
+    tape, store, mgr = _env(_outlook(**_short()))
+    assert _tr(mgr.poll(now=tape.at(100.5, T1, 100.4, 100.6))) == []
+    events = mgr.poll(now=tape.at(99.6, T2, 99.5, 99.7))
+    assert _tr(events) == ["filled"]
+    assert events[0].detail["entry_price"] == 99.6
