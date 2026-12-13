@@ -9,7 +9,7 @@ replay calls too.
   the plan's ``issued_at`` (the alert); a plan without one (or with an
   unreadable one) uses the session after ``created_at``;
 * phases of a waiting plan: BEFORE (no live tape, or a regular session before
-  the deciding one), EXTENDED (a live extended-hours tape before the deciding
+  the deciding one), EXTENDED (a live premarket or afterhours tape before the deciding
   open: the premarket stop-cross debounce runs), OPEN (the deciding session's
   regular hours: the first such poll decides), MISSED (that session closed, or
   a later one is trading, with no deciding poll);
@@ -20,8 +20,10 @@ from __future__ import annotations
 
 import datetime as dt
 
-from swingbot.core.market.session import (RTH_OPEN, US_MARKET_TZ, is_nyse_regular_session,
-                                          is_tape_open, now_et, nyse_calendar, session_close)
+from swingbot.core.market.session import (PHASE_AFTERHOURS, PHASE_PREMARKET, RTH_OPEN,
+                                          US_MARKET_TZ, is_nyse_regular_session, is_tape_open,
+                                          now_et, nyse_calendar, session_close, session_model,
+                                          session_phase)
 
 PREMARKET_STOP_CONFIRM_POLLS = 2
 
@@ -86,6 +88,15 @@ def _closed(day: dt.date, et: dt.datetime) -> bool:
     return et.date() > day or (et.date() == day and et.time() >= session_close(day))
 
 
+def _extended(et: dt.datetime) -> bool:
+    """A live extended-hours tape before the deciding open. 23x5 (v267): premarket
+    or afterhours; overnight, pause and closed read as BEFORE (v267 Handoff 8:
+    v192 plans gain no overnight rule). rth: the pre-v267 tape window."""
+    if session_model() == "23x5":
+        return session_phase(et) in (PHASE_PREMARKET, PHASE_AFTERHOURS)
+    return is_tape_open(et)
+
+
 def market_phase(plan, now=None) -> str:
     """Where a poll at ``now`` sits for this waiting plan (module docstring)."""
     et = now_et(now)
@@ -101,4 +112,4 @@ def market_phase(plan, now=None) -> str:
         return MISSED if et.date() > day else BEFORE
     if _closed(day, et):
         return MISSED
-    return EXTENDED if is_tape_open(et) else BEFORE
+    return EXTENDED if _extended(et) else BEFORE

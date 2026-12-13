@@ -25,7 +25,7 @@ from swingbot.core.market.session import (LIVE_PHASES, PHASE_REGULAR, RTH_OPEN, 
                                           is_market_live, is_quiet_hours, is_regular_session,
                                           is_tape_open, market_today, now_et, nyse_calendar,
                                           session_close,
-                                          session_date, session_label, session_model,
+                                          session_label, session_model,
                                           session_phase, trade_date)
 from swingbot.core.market.strategy_types import COMPRESSION_SHORT, HORIZONS
 from swingbot.core.marketdata.shared.kinds import Asker, QuoteDetail
@@ -313,7 +313,7 @@ def resting_model(plan) -> bool:
 def bucket_day(now=None) -> str:
     """v267 § 5: the day key of _last_seen and of every session stamp -- the
     v266 trade date (one bucket per 23h trade date), the ET date in pause and
-    closed. Under rth it equals session_date(now)."""
+    closed. Under rth it equals the ET date."""
     return (trade_date(now) or market_today(now)).isoformat()
 
 
@@ -539,7 +539,7 @@ def entry_bar_position(frame, entered_at) -> int | None:
         return None
     if when.tzinfo is None:
         when = when.replace(tzinfo=timezone.utc)
-    fill_day = session_date(when)
+    fill_day = bucket_day(when)
     position = sum(day.isoformat() <= fill_day for day in frame.index.date) - 1
     return position if position >= 0 else None
 
@@ -753,7 +753,7 @@ class PlanManager:
         if not regular or any(event.transition in STOP_EVENTS | NOTICE_EVENTS | te.TIME_EVENTS
                               for event in new_events):
             return new_events
-        moved = stop_move_event(plan, session_date(now), trail_notify_min_r())
+        moved = stop_move_event(plan, bucket_day(now), trail_notify_min_r())
         return new_events + [moved] if moved is not None else new_events
 
     def _record_time_notices(self, plan: TradePlanV2, new_events: list[PlanEvent]) -> None:
@@ -1412,7 +1412,7 @@ class PlanManager:
     def _rest_for_reclaim(self, plan: TradePlanV2, price: float, now=None) -> list[PlanEvent]:
         """The veto armed: the open sat at or beyond X. The plan rests for this one
         session as a DAY stop order at E; V192-9 fills or cancels it."""
-        plan.reclaim_session = session_date(now)
+        plan.reclaim_session = bucket_day(now)
         self._save(plan)
         order = "buy_stop" if plan.direction == "bullish" else "sell_stop"
         return [PlanEvent(plan.plan_id, "gap_reclaim_order", {
@@ -1530,7 +1530,7 @@ class PlanManager:
                    "r": r1, "reason": "tp1", "closed_at": at}
             plan.legs_realized.append(leg)
             plan.working_stop = runner_floor(entry, plan.tp1)   # v39 runner floor
-            plan.runner_floor_session = session_date(now)
+            plan.runner_floor_session = bucket_day(now)
             record_transition(plan, PlanStatus.PARTIAL, reason="tp1_partial",
                               at=at)
             self._persist_partial(plan, leg)
@@ -1567,7 +1567,7 @@ class PlanManager:
         reached_be = price >= be_trigger if is_bull else price <= be_trigger
         if reached_be and plan.working_stop is None:
             plan.working_stop = entry
-            plan.be_armed_session = session_date(now)
+            plan.be_armed_session = bucket_day(now)
             self._save(plan)
             return [PlanEvent(plan.plan_id, "be_moved",
                               {"working_stop": entry, "live_price": price})]
@@ -1586,7 +1586,7 @@ class PlanManager:
             return []
         if verdict is None or not verdict[1]:
             return []
-        if not is_regular_session(now) or session_date(now) <= verdict[0]:
+        if not is_regular_session(now) or bucket_day(now) <= verdict[0]:
             return []
         risk = abs(plan.entry_price - plan.stop_loss)
         sign = 1 if plan.direction == "bullish" else -1

@@ -2,16 +2,21 @@
 Injected clock, no network. 2026-08-26 Wednesday .. 08-31 Monday (EDT)."""
 import datetime as dt
 
+import pandas as pd
 import pytest
 
 from swingbot import config
 from swingbot.core.market.session import US_MARKET_TZ, session_date
 from swingbot.core.marketdata.shared.kinds import QuoteDetail
+from swingbot.core.planning import market_open as mo
 from swingbot.core.planning import plan_manager
-from swingbot.core.planning.plan_manager import PlanManager, QuotePrices, bucket_day, live_print
+from swingbot.core.planning.plan_manager import (PlanManager, QuotePrices, bucket_day,
+                                                 entry_bar_position, live_print)
 from swingbot.core.planning.plan_store import PlanStore
 from tests.fake_feed import FakePriceFeed
+from tests.planning.test_market_open import _waiting
 from tests.planning.test_plan_manager_active import _active
+from tests.planning.test_plan_manager_market_open import _bull
 
 
 def _et(month, day, hh, mm=0):
@@ -174,3 +179,77 @@ def test_the_watched_print_and_continuity_use_bucket_day(sentinel):
     mgr.poll(now=RTH)
     assert mgr._last_seen["p1"] == (SENTINEL, 99.0)
     assert mgr._continuous(store.get("p1"), 95.0, now=RTH) is True
+
+
+# --- every day stamp goes through bucket_day (V267-9b) ----------------------------
+
+@pytest.mark.parametrize("price, tp2, field", [
+    (105.0, None, "be_armed_session"),
+    (111.0, 120.0, "runner_floor_session"),
+])
+def test_session_stamps_use_bucket_day(sentinel, price, tp2, field):
+    _, feed = _feed_env([price])          # the price only; the plan needs tp2
+    store = PlanStore()
+    store.add(_active(tp2=tp2) if tp2 else _active())
+    PlanManager(store, feed.get_price).poll(now=RTH)
+    assert getattr(store.get("p1"), field) == SENTINEL
+
+
+def test_the_reclaim_session_uses_bucket_day(sentinel):
+    plan = _bull()
+    store = PlanStore()
+    store.add(plan)
+    PlanManager(store, lambda t: 0.0)._rest_for_reclaim(store.get(plan.plan_id), 101.0, RTH)
+    assert store.get(plan.plan_id).reclaim_session == SENTINEL
+
+
+def test_the_stop_move_notice_reads_bucket_day(sentinel, monkeypatch):
+    seen = []
+    monkeypatch.setattr(plan_manager, "stop_move_event",
+                        lambda plan, day, min_r: seen.append(day) or None)
+    store = PlanStore()
+    store.add(_active())
+    PlanManager(store, lambda t: 0.0)._feed_bookkeeping(store.get("p1"), [], True, RTH)
+    assert seen == [SENTINEL]
+
+
+@pytest.mark.parametrize("model, entered_at, position", [
+    ("23x5", "2026-08-27T01:30:00+00:00", 1),   # Wed 21:30 ET: Thursday's trade date
+    ("rth", "2026-08-27T01:30:00+00:00", 0),    # rth: Wednesday's ET date, as today
+    ("23x5", "2026-08-27T14:00:00+00:00", 1),
+    ("rth", "2026-08-27T14:00:00+00:00", 1),
+])
+def test_entry_bar_position_follows_the_trade_date(monkeypatch, model, entered_at, position):
+    monkeypatch.setattr(config, "SESSION_MODEL", model)
+    frame = pd.DataFrame({"close": [1.0, 2.0, 3.0]},
+                         index=pd.to_datetime(["2026-08-26", "2026-08-27", "2026-08-28"]))
+    assert entry_bar_position(frame, entered_at) == position
+
+
+def test_no_session_date_is_left_in_plan_manager():
+    assert not hasattr(plan_manager, "session_date")
+
+
+# --- v192 waiting plans on the one clock ------------------------------------------
+
+def _oct(day, hh, mm=0):
+    return dt.datetime(2026, 10, day, hh, mm, tzinfo=US_MARKET_TZ)
+
+
+@pytest.mark.parametrize("model", ["23x5", "rth"])
+@pytest.mark.parametrize("now, phase", [
+    (_oct(13, 16, 30), mo.EXTENDED),   # the alert day's afterhours
+    (_oct(13, 20, 30), mo.BEFORE),     # pause
+    (_oct(13, 21, 30), mo.BEFORE),     # overnight reads as BEFORE (Handoff 8)
+    (_oct(14, 2, 30), mo.BEFORE),
+    (_oct(14, 8, 0), mo.EXTENDED),
+    (_oct(14, 9, 30), mo.OPEN),
+])
+def test_market_phase_is_the_same_on_both_clocks(monkeypatch, model, now, phase):
+    monkeypatch.setattr(config, "SESSION_MODEL", model)
+    assert mo.market_phase(_waiting(), now) == phase
+
+
+def test_market_phase_reads_the_v266_phase_under_23x5(monkeypatch):
+    monkeypatch.setattr(mo, "session_phase", lambda now=None: "premarket")
+    assert mo.market_phase(_waiting(), _oct(13, 21, 30)) == mo.EXTENDED
