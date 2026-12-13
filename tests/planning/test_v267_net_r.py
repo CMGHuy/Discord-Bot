@@ -129,3 +129,19 @@ def test_rth_books_today_and_only_adds_the_stamps(monkeypatch):
     assert events[0].detail["exit_price"] == 94.0
     assert events[0].detail["leg"]["r"] == pytest.approx(-1.2)
     assert store.get("p1").exit_session == "regular"
+
+
+def test_exit_print_r_is_none_for_an_unknown_direction():
+    assert net_r.exit_print_r(_plan(direction="sideways", entry_price=100.0), 85.0) is None
+
+
+def test_an_unparseable_print_stamp_falls_back_to_the_poll_phase():
+    event = plan_manager.PlanEvent("p1", "closed", {"print": {"at": "garbage"}})
+    assert plan_manager._event_phase(event, T2) == plan_manager.session_phase(T2)
+    assert plan_manager._event_phase(event, T2) == "overnight"
+
+
+def test_a_naive_activation_reads_as_utc_and_a_future_one_holds_zero_days():
+    now = dt.datetime(2026, 12, 9, 7, 14, tzinfo=dt.timezone.utc)
+    assert plan_manager._held_days(_plan(activated_at="2026-12-08T07:14:00"), now) == 1.0
+    assert plan_manager._held_days(_plan(activated_at="2026-12-10T07:14:00+00:00"), now) == 0.0

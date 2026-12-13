@@ -58,10 +58,11 @@ def net_r_total(plan, *, days: float, final_leg: dict | None = None) -> float | 
 
 def exit_print_r(plan, exit_price: float) -> float | None:
     """The gross R of the exit print itself: (exit - entry) x sign / planned risk."""
-    if plan.entry_price is None or exit_price is None:
+    side = NET_R_SIDES.get(plan.direction)
+    if plan.entry_price is None or exit_price is None or side is None:
         return None
     risk = planned_risk(plan)
     if risk == 0:
         return None
-    sign = 1.0 if NET_R_SIDES.get(plan.direction) == "long" else -1.0
+    sign = 1.0 if side == "long" else -1.0
     return (float(exit_price) - float(plan.entry_price)) * sign / risk
