@@ -851,6 +851,33 @@ FIELDS: list[Field] = [
                "from the stop last delivered. Values outside 0.01-1 are clamped: break-even "
                "is a 1R move, so a threshold above 1 would stop a failed break-even ping "
                "from ever being re-sent."),
+    # v267 (spec 2026-12-04-v267-23h-plan-lifecycle-design): extended-hours resting orders.
+    Field("EXT_ENTRIES", "EXT_ENTRIES", "Plan Engine v2",
+          "Extended-hours entries and targets (23h)", type="select", default="on",
+          options=["on", "off"],
+          help="on = new plans rest their entry limit and target through the 23-hour session "
+               "(pre-market, after-hours, overnight) like the broker's GTC extended-hours orders. "
+               "off = entries and targets fill in regular hours only. Stops rest 23h in both modes. "
+               "A flip applies only to plans issued after it; resting plans keep the order line "
+               "they were issued with. The loss-streak brake (EXT_LOSS_STREAK) can force off "
+               "without editing this value. v267."),
+    Field("EXT_PRINT_BAND_R", "EXT_PRINT_BAND_R", "Plan Engine v2",
+          "Extended-hours print band (R)", type="float", default="0.10", min=0, max=1, step=0.01,
+          help="Outside regular hours a print or minute bar counts for any leg only inside the "
+               "current NBBO widened by max(1 tick, this many R). Rejects bad ticks a real "
+               "resting order would never fill on. v267."),
+    Field("EXT_QUOTE_MAX_AGE_S", "EXT_QUOTE_MAX_AGE_S", "Plan Engine v2",
+          "Extended-hours quote max age (s)", type="number", default="60", min=5, max=600, step=1,
+          help="A quote older than this does not vouch for an extended-hours print; the leg then "
+               "needs poll confirmation (PREMARKET_STOP_CONFIRM_POLLS consecutive polls beyond "
+               "the level). v267."),
+    Field("EXT_LOSS_STREAK", "EXT_LOSS_STREAK", "Plan Engine v2",
+          "Extended-hours loss-streak brake", type="number", default="4", min=1, max=20, step=1,
+          help="This many consecutive stop-outs whose crossing print came outside regular hours "
+               "set the extended-hours brake: new plans are issued with regular-hours entries "
+               "only and a Discord notice is posted. The admin clears the brake on the Risk "
+               "page; it never rewrites EXT_ENTRIES. A safety brake, not a reading of the "
+               "pre-registration. v267."),
 
     # --- Data sources (optional external market-data APIs) ---
     Field("FMP_API_KEY", "FMP_API_KEY", "Data Sources", "Financial Modeling Prep API key",
@@ -2047,6 +2074,7 @@ _SEARCH_CLASSES = {
         "SHORT_UNIVERSE_MAX_SYMBOLS", "SHORT_UNIVERSE_FETCH_BUDGET_SECONDS",
         "ALERT_SYMBOL_COOLDOWN_HOURS",
         "SHORT_GAP_SIZING", "LONG_GAP_SIZING", "SHORT_RISK_NOTICE", "SHORT_SQUEEZE_SI_PCT", "SHORT_SQUEEZE_DTC",
+        "EXT_ENTRIES", "EXT_PRINT_BAND_R", "EXT_QUOTE_MAX_AGE_S", "EXT_LOSS_STREAK",
     },
     "never": {"SLIPPAGE_BPS", "COMMISSION_PER_TRADE", "COMMISSION_RISK_BASIS"},
 }
@@ -2097,6 +2125,7 @@ _MODE_VALUES = {
     "FRESHNESS_BY_DATE": ("on", "off"),
     "SESSION_MODEL": ("23x5", "rth"),
     "RTH_BAR_SOURCE": ("provider", "rebuild"),
+    "EXT_ENTRIES": ("on", "off"),
 }
 
 # v128: "off" is a signal change for FVG_LEVELS_MODE (it removes a level
@@ -2105,7 +2134,9 @@ _MODE_FALLBACK = {"CONFLUENCE_ATR_TARGET_MODE": "rechoose", "FVG_LEVELS_MODE": "
                   "ADMIN_STORE_SNAPSHOT": "on", "ADMIN_PREBUILT_VIEWS": "on",
                   "STALE_FRAME_GUARD": "on", "FRESHNESS_BY_DATE": "on",
                   # v266: "off" is not a value of either switch; a typo keeps the default.
-                  "SESSION_MODEL": "23x5", "RTH_BAR_SOURCE": "provider"}
+                  "SESSION_MODEL": "23x5", "RTH_BAR_SOURCE": "provider",
+                  # v267: a typo must keep 23h on, the partner's default.
+                  "EXT_ENTRIES": "on"}
 
 # Floats that must be finite and > 0. Anything else is a parse failure, so
 # _apply_env falls back to the field default and knobs.parse_knob refuses the arm.
