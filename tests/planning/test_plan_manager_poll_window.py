@@ -15,6 +15,11 @@ Two windows govern the live manager, and they are NOT the same window:
 The poll window opens at 08:00 Berlin = 02:00 ET, two hours before the
 tape does, which is exactly where conflating the two cost real money --
 see test_a_tick_before_the_tape_opens_does_not_make_the_rth_fill_continuous.
+
+Every test here runs under `SESSION_MODEL=rth`, the byte-identical pin of the
+pre-v267 rules (v267 Global Constraints). The `23x5` gate is in
+`test_plan_manager_live_gate.py`; the `23x5` watched-print rule in
+`test_plan_manager_continuity.py`.
 """
 import datetime as dt
 
@@ -50,6 +55,7 @@ def _flag_defaults(monkeypatch):
     monkeypatch.setattr(config, "INTRADAY_RTH_ONLY", True)
     monkeypatch.setattr(config, "QUIET_HOURS_START_BERLIN", 23)
     monkeypatch.setattr(config, "QUIET_HOURS_END_BERLIN", 8)
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")
 
 
 def _env(tmp_path, prices=(), plan=None):

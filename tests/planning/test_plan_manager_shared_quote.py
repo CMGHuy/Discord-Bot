@@ -12,6 +12,14 @@ from swingbot.core.planning.plan_manager import PlanManager, QuotePrices, quote_
 from swingbot.core.planning.plan_store import PlanStore
 from tests.planning.test_plan_manager_active import _active
 
+
+@pytest.fixture(autouse=True)
+def _rth_labels(monkeypatch):
+    """The pre-v267 session words; the 23x5 phase labels are pinned in
+    test_plan_manager_live_gate.py."""
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")
+
+
 ET = ZoneInfo("America/New_York")
 REG = datetime(2026, 10, 15, 11, 0, tzinfo=ET)          # Thursday, regular session
 

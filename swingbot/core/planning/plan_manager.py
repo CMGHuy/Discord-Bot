@@ -21,9 +21,11 @@ from swingbot.core.analytics import runner_path as rp
 from swingbot.core.analytics.metrics import net_outcome
 from swingbot.core.db.engine import BOT_LOCK_TIMEOUT_MS, LockTimeout, transaction
 from swingbot.core.infra.swallowed import swallowed
-from swingbot.core.market.session import (RTH_OPEN, US_MARKET_TZ, is_quiet_hours,
-                                          is_regular_session, is_tape_open, now_et,
-                                          nyse_calendar, session_close, session_date)
+from swingbot.core.market.session import (LIVE_PHASES, PHASE_REGULAR, RTH_OPEN, US_MARKET_TZ,
+                                          is_market_live, is_quiet_hours, is_regular_session,
+                                          is_tape_open, now_et, nyse_calendar, session_close,
+                                          session_date, session_label, session_model,
+                                          session_phase, trade_date)
 from swingbot.core.market.strategy_types import COMPRESSION_SHORT, HORIZONS
 from swingbot.core.marketdata.shared.kinds import Asker, QuoteDetail
 from swingbot.core.risk_limits import planned_loss_pct
@@ -99,14 +101,6 @@ class PollDemand:
         return tuple(t for t in self.demanded if t not in self.priced)
 
 
-def _session_label(now) -> str:
-    if is_regular_session(now):
-        return "regular"
-    if not is_tape_open(now):
-        return "closed"
-    return "pre-market" if now_et(now).time() < RTH_OPEN else "after-hours"
-
-
 def _usable_price(price) -> bool:
     """A quote the state machine may act on: a finite number above zero.
     ``not price`` let NaN through (NaN is truthy and ``NaN <= 0`` is False),
@@ -127,7 +121,7 @@ def quote_stamp(q, now) -> dict | None:
     return {"at": q.trade_at.isoformat() if q.trade_at else None,
             "kind": "yf-1m" if q.source == "yfinance-1m" else "trade",
             "age_s": round(age, 1) if age is not None else None,
-            "session": _session_label(now),
+            "session": session_label(now),
             "confirmed": age is not None and age <= float(config.REBUILD_PRICE_MAX_AGE_S)}
 
 
@@ -286,9 +280,33 @@ def resting_stop(plan) -> float:
 
 
 def _arms_near_stop(now) -> bool:
-    """v152 D1: near_stop arms in the regular NYSE session only -- a pre- or
-    after-hours print never fires it, whatever INTRADAY_RTH_ONLY says."""
+    """v152 D1 / v267 § 5: under 23x5 near_stop arms in every live phase;
+    under rth in the regular NYSE session only, whatever INTRADAY_RTH_ONLY says."""
+    if session_model() == "23x5":
+        return is_market_live(now)
     return is_regular_session(now)
+
+
+def _poll_window(now=None) -> bool:
+    """Whether poll() steps plans at all (INTRADAY_RTH_ONLY on). 23x5: every v266
+    live phase, dark in pause and closed. rth: the operator's Berlin window,
+    not quiet hours -- the pre-v267 rule, unchanged."""
+    if session_model() == "23x5":
+        return is_market_live(now)
+    return not is_quiet_hours(now)
+
+
+def ext_phase(now=None) -> bool:
+    """v267: a live phase other than regular under 23x5 -- the phases whose
+    leg rules part 4 changes. Always False under rth."""
+    return session_model() == "23x5" and session_phase(now) in LIVE_PHASES - {PHASE_REGULAR}
+
+
+def resting_model(plan) -> bool:
+    """v267: the plan rests its entry and target legs outside regular -- 23x5
+    and ext_eligible stamped True at issue. A plan issued before v267
+    (ext_eligible None or absent) behaves as EXT_ENTRIES=off."""
+    return session_model() == "23x5" and getattr(plan, "ext_eligible", None) is True
 
 
 def _initial_risk(plan) -> float:
@@ -733,11 +751,13 @@ class PlanManager:
         self._woken_poll = woken
         self.last_poll_demand = None  # v184: unknown until this poll demands quotes
         self.last_poll_check_errors = []
-        # One gate, and only one (2026-09-14, on direct request): the
-        # operator's quiet window. Outside it, the FULL state machine runs
-        # on every tick -- break-even arming, TP1 partial-banking, the
-        # chandelier ratchet, pyramiding, entry fills, closes -- with no
-        # narrower extended-hours mode in between.
+        # One gate, and only one: _poll_window. Under SESSION_MODEL=23x5 (v267)
+        # that is v266's live clock -- overnight, premarket, regular,
+        # afterhours -- dark only in the 20:00-21:00 pause and while the week
+        # is closed. Under rth it is still the operator's Berlin window (not
+        # quiet hours, 2026-09-14). Inside it the FULL state machine runs;
+        # which legs act outside regular is decided per leg (ext_phase,
+        # resting_model), not here.
         #
         # Through v70 there WAS such a mode: anything outside true NYSE RTH
         # got a debounced, terminal-closes-only `_step_extended`, which
@@ -755,7 +775,7 @@ class PlanManager:
         #
         # INTRADAY_RTH_ONLY=false is still the documented pre-v64 escape
         # hatch -- every tick, round the clock, no quiet-hours gate either.
-        if config.INTRADAY_RTH_ONLY and is_quiet_hours(now):
+        if config.INTRADAY_RTH_ONLY and not _poll_window(now):
             return []
         # v81: true NYSE RTH, not the wider tape/quiet windows above -- a
         # resting broker stop order only fires during regular hours, so the

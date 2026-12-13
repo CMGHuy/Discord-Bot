@@ -16,7 +16,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, Callable
 
 from swingbot import config
-from swingbot.core.market.session import RTH_OPEN, is_regular_session, is_tape_open, now_et
+from swingbot.core.market.session import session_label  # noqa: F401  (re-export, v267)
 
 if TYPE_CHECKING:
     from swingbot.core.marketdata.shared.kinds import QuoteDetail
@@ -45,15 +45,6 @@ class RebuildOutcome:
     kept: bool
     reason: str | None
     price: RebuildPrice
-
-
-def session_label(now: datetime) -> str:
-    """"regular" / "pre-market" / "after-hours" / "closed" at `now`."""
-    if is_regular_session(now):
-        return "regular"
-    if not is_tape_open(now):
-        return "closed"
-    return "pre-market" if now_et(now).time() < RTH_OPEN else "after-hours"
 
 
 def _age(ts: datetime | None, now: datetime) -> float | None:

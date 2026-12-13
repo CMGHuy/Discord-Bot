@@ -1,6 +1,8 @@
 """v152 D1: the R-based near-stop PlanEvent.
 
-ACTIVE/PARTIAL only, regular session only, never beyond the resting stop,
+ACTIVE/PARTIAL only, regular session only under `SESSION_MODEL=rth` (this
+file's pin; the `23x5` rule, every live phase, is in
+`test_plan_manager_live_gate.py`), never beyond the resting stop,
 within 0.25 initial R of it. poll() gains one statement for it; the
 execution feed (notify_plan_events) never posts it -- it is follow-only.
 """
@@ -34,6 +36,7 @@ def _pinned_flags(monkeypatch):
     monkeypatch.setattr(config, "EXTENDED_HOURS_EXIT_CHECK", True)
     monkeypatch.setattr(config, "TRAIL_NOTIFY_MIN_R", 0.25)
     monkeypatch.setattr(config, "PYRAMIDING_ENABLED", False)
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")
 
 
 def _manager():

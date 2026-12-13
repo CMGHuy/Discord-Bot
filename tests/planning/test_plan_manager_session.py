@@ -9,6 +9,7 @@ AFTER_HOURS = dt.datetime(2026, 8, 27, 19, 30, tzinfo=US_MARKET_TZ)
 
 def test_after_hours_poll_is_a_no_op(tmp_path, monkeypatch, make_session_env):
     monkeypatch.setattr(config, "INTRADAY_RTH_ONLY", True)
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")
     store, mgr = make_session_env(tmp_path, [94.0])
     assert mgr.poll(now=AFTER_HOURS) == []
     assert store.get("p1").status == "ACTIVE"

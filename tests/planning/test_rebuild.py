@@ -12,6 +12,14 @@ from swingbot.core.planning.rebuild import (RebuildPrice, choose_rebuild_price, 
                                             rebuild_before_post, session_label, stamp_quote)
 from tests.planning.test_plan_engine_model import _plan
 
+
+@pytest.fixture(autouse=True)
+def _rth_labels(monkeypatch):
+    """The pre-v267 session words; the 23x5 phase labels are pinned in
+    test_plan_manager_live_gate.py."""
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")
+
+
 ET = ZoneInfo("America/New_York")
 REG = datetime(2026, 10, 15, 11, 0, tzinfo=ET).astimezone(timezone.utc)   # Thursday, in session
 PRE = datetime(2026, 10, 15, 8, 0, tzinfo=ET).astimezone(timezone.utc)
