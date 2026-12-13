@@ -25,7 +25,8 @@ class TradeLogFake:
     def log_trade(self, **kw):
         self.trace.append("log_trade")
         self.logged.append(kw)
-        self.open.append({"ticker": kw["ticker"], "risk_pct": ACCOUNT["risk_pct"]})
+        self.open.append({"ticker": kw["ticker"], "risk_pct": ACCOUNT["risk_pct"],
+                          "plan_id": kw.get("plan_id")})
         return f"t{len(self.logged)}"
 
     def get_stats(self, level=None):
@@ -85,6 +86,9 @@ def alert_env(monkeypatch):
             trace.append("persist")
             env.stored.append(plan.plan_id)
 
+        def open_plans(self):
+            return []
+
     real_heat, real_cluster = scan_run.heat_mod.heat_check, scan_run.corr_mod.cluster_check
 
     def heat(open_trades, balance, candidate_risk_pct, cap_pct=None):
@@ -115,6 +119,10 @@ def alert_env(monkeypatch):
         (scan_run.lane_overlap, "append_overlap_field"): lambda embed, ticker: None,
         (scan_run, "build_simple_alert"): lambda item: "simple",
         (scan_run, "notify_secondary"): lambda *a: trace.append("secondary"),
+        # v267: the issue gate shares the heat/cluster modules patched above;
+        # stubbed so these stay label and order tests (the rejection itself:
+        # tests/scanning/test_v267_issue_rejection.py).
+        (scan_run.issue_gate, "issue_rejection"): lambda *a, **k: None,
     }
     for (target, name), value in patches.items():
         monkeypatch.setattr(target, name, value)
@@ -155,13 +163,14 @@ def test_a_raising_plan_field_read_persists_no_plan(alert_env, monkeypatch):
     assert "persist" not in alert_env.trace
 
 
-def test_the_cap_edge_counts_the_candidate_twice_today(alert_env):
+def test_the_cap_edge_counts_the_candidate_once(alert_env):
     """Five open 1% trades under a 6% cap: the label is read after log_trade,
-    so the candidate is in `open_trades` and in `candidate_risk_pct`."""
+    but v267 drops the candidate's own placeholder row, so it is counted once
+    (as `candidate_risk_pct`) and a plan at the cap edge is not flagged."""
     item = make_item()
     ap = make_pass(alert_env.tlog(open_trades=[{"ticker": f"X{i}", "risk_pct": 1.0} for i in range(5)]))
     assert scan_run._build_alert(item, ap, None) == "alerted"
-    assert item.heat_blocked["open_heat"] == 6.0
+    assert getattr(item, "heat_blocked", None) is None
 
 
 def test_a_manual_check_shows_an_open_ticker_without_logging_it(alert_env):

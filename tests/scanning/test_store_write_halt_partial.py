@@ -24,6 +24,9 @@ class _FailsOnSecondAdd:
             raise sa_exc.OperationalError("INSERT INTO plans", {}, Exception("gone"))
         type(self).stored.append(plan.plan_id)
 
+    def open_plans(self):          # v267 issue gate: no resting plans here
+        return []
+
 
 def test_a_halt_on_the_second_plan_keeps_book_and_alerts_consistent(
         monkeypatch, tmp_path, stub_batch_fetch):

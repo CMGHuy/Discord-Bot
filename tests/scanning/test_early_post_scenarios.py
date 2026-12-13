@@ -124,8 +124,8 @@ def test_off_and_on_post_the_same_alerts_with_the_same_fields(early, outbox, mon
 
 
 @pytest.mark.parametrize("cap, reserve, flagged", [
-    (4.0, 25.0, {"T4": True, "T3": True}),   # 3 = 4 x 0.75; the off order counts twice (Handoff 2)
-    (5.0, 40.0, {"T4": False, "T3": True}),  # the best held plan takes the last slot
+    (4.0, 25.0, {"T4": False}),              # 3 = 4 x 0.75; v267: T3 breaches the cap, rejected
+    (5.0, 40.0, {"T4": False, "T3": False}), # v267: the own row is counted once, so neither flags
 ])
 def test_a_binding_cap_holds_early_posts_at_the_reserve_and_allocates_best_first(
         early, outbox, monkeypatch, cap, reserve, flagged):
@@ -137,8 +137,10 @@ def test_a_binding_cap_holds_early_posts_at_the_reserve_and_allocates_best_first
     progress = scan_run.ScanProgress()
     alerts, _, _ = _run(lambda: None, progress)
     assert _tickers(progress.early_alerts) == ["T0", "T1", "T2"] and progress.held == 2
-    assert all(h[2] == pytest.approx(3.0) for h in seen["heat"] if h[0] == "early-post")
-    assert _tickers(alerts) == ["T4", "T3"]                                  # best first
+    # five early labels at the reserve cap; the three posted plans then pass
+    # the v267 issue gate at the full cap
+    assert sorted(h[2] for h in seen["heat"] if h[0] == "early-post") == [3.0] * 5 + [cap] * 3
+    assert _tickers(alerts) == list(flagged)                                 # best first
     assert {e["ticker"]: e["heat"] for e in _built(seen, early_thread=False)} == flagged
     assert not any(e["heat"] for e in _built(seen, early_thread=True))
 
@@ -157,10 +159,12 @@ def test_two_tickers_together_never_both_pass_the_reserve(early, outbox, monkeyp
     monkeypatch.setattr(scan_run, "_scan_ticker", together)
     progress = scan_run.ScanProgress()
     alerts, _, _ = _run(lambda: None, progress)
-    assert len([h for h in seen["heat"] if h[0] == "early-post"]) == 2
+    assert len([h for h in seen["heat"] if h[0] == "early-post" and h[2] == 1.0]) == 2
     assert seen["max_active"] == 1
     assert len(progress.early_alerts) == 1 and progress.held == 1 and len(alerts) == 1
-    assert [e["heat"] for e in _built(seen, early_thread=False)] == [True]  # flagged, size 0
+    # v267: 1 open + 1 candidate fits the full cap of 2; its own row is not
+    # counted twice, so the held plan posts unflagged
+    assert [e["heat"] for e in _built(seen, early_thread=False)] == [False]
 
 
 @pytest.mark.parametrize("early_scan", [True, False], ids=["on", "off"])
@@ -172,7 +176,7 @@ def test_a_cluster_sibling_after_an_early_post_is_suppressed_never_withdrawn(
     progress = scan_run.ScanProgress()
     alerts, _, _ = _run((lambda: None) if early_scan else None, progress)
     suppressed = [f for name, f in emitted if name == "alert.suppressed"]
-    check = _assert_suppressed_on if early_scan else _assert_both_post_off
+    check = _assert_suppressed_on if early_scan else _assert_sibling_rejected_off
     check(seen, progress, alerts, suppressed)
 
 
@@ -184,10 +188,12 @@ def _assert_suppressed_on(seen, progress, alerts, suppressed):
     assert [e["ticker"] for e in seen["embeds"]] == ["T0"]
 
 
-def _assert_both_post_off(seen, progress, alerts, suppressed):
-    """Today: both post, the later one flagged."""
-    assert suppressed == [] and _tickers(alerts) == ["T1", "T0"]
-    assert {e["ticker"]: e["cluster"] for e in seen["embeds"]} == {"T1": False, "T0": True}
+def _assert_sibling_rejected_off(seen, progress, alerts, suppressed):
+    """v267: the later sibling breaches correlated heat at issue -- rejected,
+    neither stored nor posted (before v267 it posted, flagged)."""
+    assert suppressed == [] and _tickers(alerts) == ["T1"]
+    assert [p.ticker for p in _Store.plans] == ["T1"]
+    assert {e["ticker"]: e["cluster"] for e in seen["embeds"]} == {"T1": False}
 
 
 @pytest.mark.parametrize("inputs", [(25.0, 0.0), (0.0, 99.0)], ids=["drawdown", "spy_move"])

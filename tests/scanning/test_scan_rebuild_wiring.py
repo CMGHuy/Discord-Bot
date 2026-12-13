@@ -24,6 +24,9 @@ PRICE = RebuildPrice(101.0, "trade", 1.0, "2026-10-15T15:00:00+00:00", 1000.0, T
 class _Store:
     plans: list = []
     def add(self, plan): type(self).plans.append(plan)
+    def open_plans(self):                # v267 issue gate: the stored, still-open plans
+        return [p for p in type(self).plans
+                if getattr(p, "status", None) in ("PENDING", "ACTIVE", "PARTIAL")]
 
 
 class _FakeRequote:

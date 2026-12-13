@@ -19,6 +19,7 @@ from swingbot.core.db import write_failure
 from swingbot.core.edge import correlation as corr_mod
 from swingbot.core.edge import factors as rs_factors
 from swingbot.core.edge import heat as heat_mod
+from swingbot.core.edge import issue_gate
 from swingbot.core.edge import regime2
 from swingbot.core.edge import throttle
 from swingbot.core.edge.rs_gate import rs_verdict
@@ -514,8 +515,11 @@ def _persist_plan_v2(plan_v2, alerts=(), requote=None) -> bool:
 
     v171: `requote` stamps the plan's fetch-to-persist quote age (and counts a
     miss) right before the write.
+
+    v267: stamps `ext_eligible` at issue (issue_gate.stamp_issue).
     """
     _stamp_persist_age(plan_v2, requote)
+    issue_gate.stamp_issue(plan_v2)
     try:
         PlanStore().add(plan_v2)
     except Exception as exc:
@@ -707,6 +711,40 @@ def _log_heat_block(ticker: str, enforced_pct: float, add_pct: float, cap_pct: f
     figure might suggest."""
     log.info("heat blocked (enforced %.2f%% + %.2f%% > cap %.2f%%) %s",
              enforced_pct, add_pct, cap_pct, ticker)
+
+
+def _issue_blocked(item, frames: dict, account_cfg: dict, *, trade_log, confirmations=None) -> bool:
+    """v267 spec § 3: True when issuing this item's plan would breach portfolio
+    or correlated heat with resting plans counted (issue_gate). Then nothing is
+    stored or posted, the rejection is logged, and a confirmed setup is revoked
+    so it can alert once heat frees (same rule as _skip_rejected_plan). Only an
+    item that would store a live v2 plan is gated: a !check snapshot and a
+    legacy-engine item keep today's flag-only labels."""
+    plan_v2 = getattr(item, "plan_v2", None)
+    if not getattr(item, "paper_logged", False) or plan_v2 is None or config.PLAN_ENGINE_V2 != "on":
+        return False
+    ticker = item.result.ticker
+    reason = issue_gate.issue_rejection(
+        ticker, frames, account_cfg,
+        open_trades=trade_log.get_trades(status="open", limit=None),
+        plans=PlanStore().open_plans())
+    if reason is None:
+        return False
+    issue_gate.log_rejection(ticker, reason)
+    if confirmations is not None:
+        confirmations.revoke_confirmation(item.result.state_key, item.result.state_value,
+                                          getattr(item, "previous_confirmed", None))
+    return True
+
+
+def _without_own_row(open_trades: list[dict], item) -> list[dict]:
+    """The open-trade rows minus the candidate's own placeholder trade (logged
+    just before the `off` order's labels): that row is the candidate itself,
+    already counted as `candidate_risk_pct`; counting it again flagged
+    gate-passed plans at size 0 (controller decision 2026-12-06). A copy of
+    every row when the item has no v2 plan or no plan_id."""
+    own = getattr(getattr(item, "plan_v2", None), "plan_id", None)
+    return list(open_trades) if own is None else [t for t in open_trades if t.get("plan_id") != own]
 
 
 def _shock_state_for_pass(**kwargs) -> str | None:
@@ -1327,7 +1365,10 @@ def _apply_alert_labels(item, ap: _AlertPass, *, early: bool = False) -> str | N
     On the early order (v263) this runs before persist, so the candidate's
     risk is counted once, and it may return "held" (heat over the reserve
     cap) or "suppressed" (cluster sibling of a plan posted this scan); the
-    `off` order calls it after log_trade and it always returns None."""
+    `off` order calls it after log_trade and it always returns None.
+    v267 stops counting the candidate's own placeholder row
+    (_without_own_row), so a plan the issue gate passed is never flagged
+    by itself."""
     result = item.result
     account_cfg = ap.account_cfg
     # Portfolio heat cap (Edge plan E7): flagged, never hidden -- the
@@ -1335,7 +1376,7 @@ def _apply_alert_labels(item, ap: _AlertPass, *, early: bool = False) -> str | N
     # size 0, so the operator always sees what the cap cost them.
     # open_trades re-read per item (not once per scan) so heat from
     # trades logged earlier in THIS same scan pass is accounted for.
-    open_trades = ap.trade_log.get_trades(status="open", limit=None)
+    open_trades = _without_own_row(ap.trade_log.get_trades(status="open", limit=None), item)
     heat_chk = heat_mod.heat_check(open_trades, account_cfg.get("balance", 0.0),
                                    candidate_risk_pct=account_cfg.get("risk_pct", 1.0),
                                    cap_pct=ap.reserve_cap_pct if early else None)
@@ -1397,6 +1438,20 @@ def _intraday_annotation(item) -> None:
         item.intraday = None
 
 
+def _rejected_at_issue(item, ap: _AlertPass, already_open: bool) -> bool:
+    """True when the issue gate rejects this item (v267). Settles
+    `item.paper_logged` first (pure; _record_paper_trade sets it again to
+    the same value), so a !check snapshot is never gated; a rejection also
+    revokes its dedup siblings, as a rebuild drop or a suppression does."""
+    item.paper_logged = paper_trade_decision(item, already_open)[0]
+    if not _issue_blocked(item, ap.fresh_data, ap.account_cfg, trade_log=ap.trade_log,
+                          confirmations=state if ap.require_confirmation else None):
+        return False
+    _revoke_cluster_siblings(item, ap.require_confirmation)
+    ap.funnel.record_item(item, "trade_decision", "issue_heat")
+    return True
+
+
 def _build_alert(item, ap: _AlertPass, requote) -> str:
     """One alert-loop item (v263: shared by the end-of-scan pass and the
     early-post consumer). Returns an ALERT_OUTCOMES value."""
@@ -1440,6 +1495,11 @@ def _build_alert(item, ap: _AlertPass, requote) -> str:
         verdict = _apply_alert_labels(item, ap, early=True)
         if verdict is not None:
             return verdict
+    # v267 spec § 3: heat counts resting plans at issue and a breach is a
+    # rejection -- nothing stored, stubbed, logged or posted (issue_gate).
+    # After the early labels, so the v263 hold and suppression return first.
+    if _rejected_at_issue(item, ap, already_open):
+        return "skipped"
 
     df = _alert_frame(result.ticker, ap.fresh_data)
     h, explanation = _alert_explanation(item)
