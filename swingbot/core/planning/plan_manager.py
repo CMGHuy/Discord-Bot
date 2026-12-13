@@ -19,6 +19,7 @@ from typing import NamedTuple
 from swingbot import config
 from swingbot.core.analytics import runner_path as rp
 from swingbot.core.analytics.metrics import net_outcome
+from swingbot.core.backtesting.instrument import fills
 from swingbot.core.db.engine import BOT_LOCK_TIMEOUT_MS, LockTimeout, transaction
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.market.session import (LIVE_PHASES, PHASE_REGULAR, RTH_OPEN, US_MARKET_TZ,
@@ -30,6 +31,7 @@ from swingbot.core.market.session import (LIVE_PHASES, PHASE_REGULAR, RTH_OPEN, 
 from swingbot.core.market.strategy_types import COMPRESSION_SHORT, HORIZONS
 from swingbot.core.marketdata.shared.kinds import Asker, QuoteDetail
 from swingbot.core.risk_limits import planned_loss_pct
+from swingbot.core.planning import ext_prints
 from swingbot.core.planning import time_exit as te
 from swingbot.core.planning.exit_sim import runner_structure_frame, runner_structure_step
 from swingbot.core.planning.targets import _safe_atr_value
@@ -227,6 +229,11 @@ _OPEN_DECISIONS = {
 def _opens_beyond_tp1(plan, price: float) -> bool:
     """The open already sits at or beyond TP1 (v180 _bar_exit's gap-target case)."""
     return price >= plan.tp1 if plan.direction == "bullish" else price <= plan.tp1
+
+
+def _exit_side(plan) -> str:
+    """v267: the side of a target leg's limit -- a long exits by selling."""
+    return "sell" if plan.direction == "bullish" else "buy"
 
 
 def _fmt_price(value) -> str:
@@ -645,6 +652,9 @@ class PlanManager:
         # closed on the time rule, the reader gets an unresolved notice instead.
         self.auction_close_fn = auction_close_fn
         self._last_seen: dict[str, tuple[str, float]] = {}
+        # v267 V267-10: the observation the feeder (V267-11) is stepping, or None.
+        # None = today's rules byte-for-byte; set = the outside-regular rules.
+        self._obs: ext_prints.PrintObs | None = None
         self._risk_cap_warned: set[str] = set()
         self.daily_frame_fn = daily_frame_fn   # ticker -> daily OHLCV (v123)
         # v142: ticker -> cached daily bars for the runner_path stamp. Disk
@@ -1139,6 +1149,59 @@ class PlanManager:
             return False
         return seen[1] > stop if plan.direction == 'bullish' else seen[1] < stop
 
+    # -- v267 V267-10: leg predicates and fills, regular vs an observation ----
+
+    def _stop_hit(self, plan, price: float, stop: float, now=None) -> bool:
+        """Today's touch with no observation; the half-tick crossing with one.
+        `now` is unused: every leg predicate shares one call shape."""
+        if self._obs is None:
+            return price <= stop if plan.direction == "bullish" else price >= stop
+        return fills.stop_reached(price, stop, plan.direction)
+
+    def _stop_fill(self, plan, price: float, stop: float, now=None) -> float:
+        """Today's continuity shortcut with no observation; outside regular the
+        stop, the gap open or the sampled print -- never better than the stop."""
+        if self._obs is None:
+            return poll_stop_fill(price, stop, self._continuous(plan, stop, now))
+        return ext_prints.stop_fill_price(self._obs, stop, plan.direction)
+
+    def _target_hit(self, plan, price: float, level: float, now=None) -> bool:
+        """Targets rest outside regular only for a resting plan; with an
+        observation a print must trade strictly through the limit."""
+        if ext_phase(now) and not resting_model(plan):
+            return False
+        if self._obs is None:
+            return price >= level if plan.direction == "bullish" else price <= level
+        return fills.limit_through(price, level, _exit_side(plan))
+
+    def _target_fill(self, plan, price: float, level: float, now=None) -> float:
+        """The observed price with no observation (today); limit-or-better with one."""
+        if self._obs is None:
+            return price
+        side = _exit_side(plan)
+        return ext_prints.limit_fill_price(self._obs, level, side,
+                                           self._limit_continuous(plan, level, side, now))
+
+    def _limit_continuous(self, plan, level: float, side: str, now=None) -> bool:
+        """The last watched print is in this trade date and on the safe side
+        of `level` (a sell limit: below it; a buy limit: above it)."""
+        seen = self._last_seen.get(plan.plan_id)
+        if seen is None or seen[0] != bucket_day(now):
+            return False
+        return seen[1] < level if side == "sell" else seen[1] > level
+
+    def _book_print(self, plan, leg: dict, *, closing: bool) -> dict:
+        """Stamp the leg (and, when closing, the plan) with the observation the
+        exit was booked from; {} and nothing touched without one."""
+        if self._obs is None:
+            return {}
+        doc = self._obs.to_doc()
+        if self._obs.half_spread is not None:
+            leg["half_spread"] = self._obs.half_spread
+        if closing:
+            plan.exit_print = doc
+        return {"print": doc}
+
     def _watch(self, plan: TradePlanV2, price: float, now, detail) -> None:
         """Record a LIVE print (live_print) as watched: _continuous() lets a stop
         breach book AT the stop on the claim we watched the tape cross it, so
@@ -1505,36 +1568,39 @@ class PlanManager:
         risk = abs(entry - plan.stop_loss)
 
         stop, is_be_stop = self._active_stop(plan, now)
-        hit_stop = price <= stop if is_bull else price >= stop
+        hit_stop = self._stop_hit(plan, price, stop, now)
         if hit_stop:
             reason = "scratch" if is_be_stop else "loss"
-            fill = poll_stop_fill(price, stop, self._continuous(plan, stop, now))
+            fill = self._stop_fill(plan, price, stop, now)
             record_transition(plan, PlanStatus.CLOSED, reason=reason, at=self._now())
             leg = {"fraction": 1.0, "exit_price": fill,
                    "r": (fill - entry) * sign / risk if risk > 0 else 0.0,
                    "reason": reason}
+            stamp = self._book_print(plan, leg, closing=True)
             persisted = self._persist_terminal(plan, leg, "loss" if reason == "loss" else "closed")
             return [PlanEvent(plan.plan_id, "closed",
                               {"reason": reason, "exit_price": fill, "leg": leg,
-                               "_terminal_persisted": persisted})]
+                               "_terminal_persisted": persisted, **stamp})]
 
-        hit_tp1 = price >= plan.tp1 if is_bull else price <= plan.tp1
+        hit_tp1 = self._target_hit(plan, price, plan.tp1, now)
         if hit_tp1:
             # A stop-limit sell can't fill BETTER than the observed live
             # price -- the observed price IS the fill (may exceed tp1 on a
-            # gap up: a real, favorable fill, not clamped to tp1).
-            fill = price
+            # gap up: a real, favorable fill, not clamped to tp1). Outside
+            # regular the limit-or-better rule, V267-10.
+            fill = self._target_fill(plan, price, plan.tp1, now)
             r1 = (fill - entry) * sign / risk if risk > 0 else 0.0
             at = self._now()
             leg = {"fraction": plan.tp1_fraction, "exit_price": fill,
                    "r": r1, "reason": "tp1", "closed_at": at}
+            stamp = self._book_print(plan, leg, closing=False)
             plan.legs_realized.append(leg)
             plan.working_stop = runner_floor(entry, plan.tp1)   # v39 runner floor
             plan.runner_floor_session = bucket_day(now)
             record_transition(plan, PlanStatus.PARTIAL, reason="tp1_partial",
                               at=at)
             self._persist_partial(plan, leg)
-            return [PlanEvent(plan.plan_id, "tp1_partial", dict(leg))]
+            return [PlanEvent(plan.plan_id, "tp1_partial", {**leg, **stamp})]
 
         # Task 13 (v92 Hypothesis 2): the live-poll counterpart of
         # exit_sim._scale_out_exit_walk's Task 12 stall-exit block. Checked
@@ -1544,6 +1610,24 @@ class PlanManager:
         # this function's own entry/sign/risk -- the identical formula the
         # TP1 branch above already uses -- so live and backtest cannot
         # silently diverge on this mechanism.
+        stall = self._stall_exit_step(plan, price, entry, sign, risk)
+        if stall:
+            return stall
+
+        be_trigger = breakeven_trigger(plan, entry)
+        reached_be = price >= be_trigger if is_bull else price <= be_trigger
+        if reached_be and plan.working_stop is None:
+            plan.working_stop = entry
+            plan.be_armed_session = bucket_day(now)
+            self._save(plan)
+            return [PlanEvent(plan.plan_id, "be_moved",
+                              {"working_stop": entry, "live_price": price})]
+        return []
+
+    def _stall_exit_step(self, plan: TradePlanV2, price: float, entry: float,
+                         sign: int, risk: float) -> list[PlanEvent]:
+        """_step_active's stall-exit block, moved verbatim (v267 V267-10, to
+        keep _step_active under the complexity limit). [] = no stall exit."""
         if (config.STALL_EXIT_ENABLED and plan.stall_exit_day is not None
                 and self.bar_count_fn is not None):
             days_held = self._days_since_entry(plan)
@@ -1562,15 +1646,6 @@ class PlanManager:
                                       {"reason": reason, "exit_price": price,
                                        "leg": leg,
                                        "_terminal_persisted": persisted})]
-
-        be_trigger = breakeven_trigger(plan, entry)
-        reached_be = price >= be_trigger if is_bull else price <= be_trigger
-        if reached_be and plan.working_stop is None:
-            plan.working_stop = entry
-            plan.be_armed_session = bucket_day(now)
-            self._save(plan)
-            return [PlanEvent(plan.plan_id, "be_moved",
-                              {"working_stop": entry, "live_price": price})]
         return []
 
     def _structure_runner_step(self, plan, price, now=None) -> list[PlanEvent]:
@@ -1677,20 +1752,24 @@ class PlanManager:
         # be closed manually. Both now fire the instant price crosses,
         # same session or not; `runner_floor_session` is still stamped
         # (other callers/tests read it) but no longer gates either check.
-        hit_stop = price <= stop if is_bull else price >= stop
+        hit_stop = self._stop_hit(plan, price, stop, now)
         if hit_stop:
             # v39: "tp1_runner_be" now means "closed at the initial post-TP1
             # floor", not literally at entry. The string is unchanged on
             # purpose -- see the same note in plan_engine._scale_out_exit_walk.
             reason = ("tp1_runner_be" if stop == runner_floor(entry, plan.tp1)
                       else "tp1_runner_trail")
-            return self._close_runner(plan, price, reason, risk, sign,
-                                      extra=self._runner_stop_extra(plan, stop))
+            # Inside regular the runner stop books `price`, as before v267.
+            fill = price if self._obs is None else self._stop_fill(plan, price, stop, now)
+            return self._close_runner(plan, fill, reason, risk, sign,
+                                      extra=self._runner_stop_extra(plan, stop),
+                                      observed=True)
 
         if plan.tp2 is not None:
-            hit_tp2 = price >= plan.tp2 if is_bull else price <= plan.tp2
+            hit_tp2 = self._target_hit(plan, price, plan.tp2, now)
             if hit_tp2:
-                return self._close_runner(plan, price, "tp1_runner_tp2", risk, sign)
+                return self._close_runner(plan, self._target_fill(plan, price, plan.tp2, now),
+                                          "tp1_runner_tp2", risk, sign, observed=True)
 
         self._ratchet_chandelier(plan, is_bull, entry, moved)
         return []
@@ -1776,11 +1855,15 @@ class PlanManager:
                             "legs": [dict(leg) for leg in plan.legs_realized]})
 
     def _close_runner(self, plan: TradePlanV2, fill: float, reason: str,
-                      risk: float, sign: int, extra: dict | None = None) -> list[PlanEvent]:
+                      risk: float, sign: int, extra: dict | None = None,
+                      observed: bool = False) -> list[PlanEvent]:
         r2 = (fill - plan.entry_price) * sign / risk if risk > 0 else 0.0
         at = self._now()
         leg = {"fraction": 1.0 - plan.tp1_fraction, "exit_price": fill,
                "r": r2, "reason": reason, "closed_at": at, **(extra or {})}
+        # Only a stop/target close is priced from the observation; the time
+        # exit (auction price) and the structure stall never carry its print.
+        stamp = self._book_print(plan, leg, closing=True) if observed else {}
         plan.legs_realized.append(leg)
         record_transition(plan, PlanStatus.CLOSED, reason=reason, at=at)
         rp.stamp_runner_path(plan, self.runner_bars_fn, source="live")   # v142; never raises
@@ -1791,7 +1874,7 @@ class PlanManager:
         persisted = self._persist_terminal(plan, leg, status, close_reason)
         return [PlanEvent(plan.plan_id, "closed",
                           {"reason": reason, "exit_price": fill, "leg": leg,
-                           "_terminal_persisted": persisted})]
+                           "_terminal_persisted": persisted, **stamp})]
 
     # -- v119 ten-session time exit (compression short) ---------------------------
     # Called from _step AFTER the stop/target checks. A notice never closes a

@@ -57,3 +57,16 @@ def test_continuity_works_the_same_way_for_a_short(tmp_path):
     assert mgr.poll(now=DAY1_OPEN) == []
     events = mgr.poll(now=DAY1_NOON)
     assert events[0].detail["exit_price"] == 105.0
+
+
+@pytest.mark.parametrize("model", ["23x5", "rth"])
+def test_the_regular_session_shortcut_is_unchanged_under_both_models(tmp_path, monkeypatch,
+                                                                      make_session_env, model):
+    """v267: the at-stop shortcut is replaced outside regular only."""
+    monkeypatch.setattr(config, "SESSION_MODEL", model)
+    store, mgr = make_session_env(tmp_path, [99.0, 94.2])
+    assert mgr.poll(now=DAY1_OPEN) == []
+    events = mgr.poll(now=DAY1_NOON)
+    assert events[0].detail["exit_price"] == 95.0
+    assert "print" not in events[0].detail
+    assert store.get("p1").exit_print is None
