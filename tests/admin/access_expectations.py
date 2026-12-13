@@ -40,7 +40,7 @@ _VIEWER_GET = [
     "/market/chart/<ticker>", "/market/intraday", "/market/regime", "/market/tape",
     "/market/updates",
     "/reports/expectancy-attribution", "/reports/gate-counterfactual", "/research/ledger",
-    "/risk", "/risk/killswitch", "/system/preferences", "/system/scan",
+    "/risk", "/risk/killswitch", "/risk/ext-brake", "/system/preferences", "/system/scan",
     "/trades", "/trades/<trade_id>", "/trades/<trade_id>/journal", "/trades/export.csv",
     "/watchlist/suggest", "/watchlist/tickers",
 ]
@@ -55,6 +55,7 @@ _ADMIN_GET = [
 _ADMIN_WRITES = [
     ("/analytics/tuning/proposals", "POST"), ("/analytics/tuning/proposals/<filename>", "DELETE"),
     ("/jobs/tune", "POST"), ("/market/refresh", "POST"), ("/risk/killswitch", "POST"),
+    ("/risk/ext-brake", "POST"),
     ("/system/bot/restart", "POST"), ("/system/logs", "DELETE"),
     ("/system/preferences", "PUT"), ("/system/scan/pause", "POST"),
     ("/system/scan/resume", "POST"), ("/system/scan/stop", "POST"),

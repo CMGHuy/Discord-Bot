@@ -71,7 +71,7 @@ def test_risk_on_serves_the_snapshot_with_a_live_killswitch(on_client, market, s
 def test_risk_on_with_no_row_returns_empty_body_refreshing(on_client, market, snapshot_store,
                                                           heavy_forbidden, network_forbidden):
     body = on_client.get("/api/v1/risk").get_json()
-    assert set(risk_payload.empty_body()) | NEW_KEYS | {"killswitch", "scan_health"} == set(body)
+    assert set(risk_payload.empty_body()) | NEW_KEYS | {"killswitch", "scan_health", "ext_brake"} == set(body)
     assert body["positions"] is None and body["computed_at"] is None and body["lower_bound"] == []
     assert body["market_meta"]["refreshing"] is True and body["bars_meta"]["per_symbol"] == {}
     assert market.queue.pending == {(QUEUE_KIND_SNAPSHOT, "risk"): PRIORITY_MISSING}

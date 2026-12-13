@@ -123,7 +123,12 @@ def test_risk_shape(logged_in):
         "scan_health": dict, "metrics": dict, "correlation": dict,
         "market_meta": dict, "computed_at": (str, type(None)), "bars_meta": dict,
         "fx_meta": dict, "lower_bound": list, "account": dict,
+        "resting_heat": NULLABLE_NUMBER, "issue_heat": NULLABLE_NUMBER, "ext_brake": dict,
     })
+    assert_shape(body["ext_brake"], {
+        "on": (bool, type(None)), "reason": NULLABLE_STR, "at": NULLABLE_STR,
+        "streak": (int, type(None)), "entries": str,
+    }, where="ext_brake")
     assert_shape(body["heat"], {
         "open_pct": NULLABLE_NUMBER, "cap_pct": NULLABLE_NUMBER,
         "utilisation_pct": NULLABLE_NUMBER,

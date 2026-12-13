@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from typing import Callable
 
 from swingbot import config
+from swingbot.core.edge import issue_gate
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.marketdata import fx_convert
 from swingbot.core.marketdata.daily_readonly import DailyCacheUnavailable
@@ -415,8 +416,42 @@ def metrics_and_correlation(bars_reader: Callable[[list[str]], dict], *,
     return RiskMetrics(metrics, _overlap_checked(correlation), availability, bars_as_of, missing)
 
 
+def _resting_inputs() -> tuple[list, float] | None:
+    """The plans and the account risk the issuer counts (issue_gate); None when
+    either is unreadable, so the page shows no figure rather than a wrong one."""
+    from swingbot.core.planning.account import load_account_config
+    from swingbot.core.planning.plan_store import PlanStore
+
+    try:
+        return PlanStore().open_plans(), float(load_account_config().get("risk_pct", 1.0))
+    except Exception as exc:
+        swallowed(log, "ops.risk.resting_inputs", exc, level=logging.DEBUG)
+        return None
+
+
+def _issue_heat(state: dict) -> dict:
+    """v267 spec § 3 and Handoff 3: the heat the issuer counts before a candidate,
+    resting plans included (a placeholder row counts once)."""
+    unknown = {"resting_heat": None, "issue_heat": None}
+    open_trades = state.get("open_trades")
+    if open_trades is None:
+        return unknown
+    inputs = _resting_inputs()
+    if inputs is None:
+        return unknown
+    plans, risk_pct = inputs
+    rows = issue_gate.resting_rows(open_trades, plans, risk_pct)
+    resting = round(sum(row["risk_pct"] for row in rows), 3)
+    open_heat = state.get("open_heat")
+    total = None if open_heat is None else round(float(open_heat) + resting, 3)
+    return {"resting_heat": resting, "issue_heat": total}
+
+
 def market_body(state: dict, result: RiskMetrics) -> dict:
-    """The market half of `GET /risk`; the route adds the live controls."""
+    """The market half of `GET /risk`; the route adds the live controls.
+
+    v267: `resting_heat`/`issue_heat` -- the issuer's count, resting plans included.
+    """
     open_pct = state.get("open_heat")
     cap_pct = float(state.get("heat_cap") or getattr(config, "PORTFOLIO_HEAT_CAP_PCT", 6.0))
     # Utilisation is NOT clamped. The Jinja page clamps only the width of the
@@ -433,6 +468,7 @@ def market_body(state: dict, result: RiskMetrics) -> dict:
             "utilisation_pct": utilisation,
             **_heat_gap_block(state.get("open_trades")),
         },
+        **_issue_heat(state),
         "availability": {**state.get("availability", {}), **result.availability},
         "positions": _positions(state.get("open_trades"), state.get("balance")),
         "sector_heat": _sector_rows(state.get("sector_heat")),
@@ -449,6 +485,8 @@ def empty_body() -> dict:
     benchmark = getattr(config, "MARKET_REGIME_TICKER", "SPY") or "SPY"
     return {
         "heat": {"open_pct": None, "cap_pct": None, "utilisation_pct": None, **_heat_gap_block(None)},
+        "resting_heat": None,
+        "issue_heat": None,
         "availability": {},
         "positions": None,
         "sector_heat": None,

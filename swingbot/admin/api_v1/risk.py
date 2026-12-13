@@ -157,6 +157,20 @@ def _fresh_kill(throttle, state: dict) -> dict:
         return {**observed, "availability": _kill_status("ok", checked)}
 
 
+def _brake_block() -> dict:
+    """v267 Handoff 2: the extended-hours brake (killswitch row ext_brake), read
+    live like the kill switch, with the EXT_ENTRIES switch beside it. A read
+    failure reads as unknown (None), never as clear."""
+    from swingbot.core.edge import ext_brake
+
+    try:
+        state = ext_brake.brake_state()
+    except Exception as exc:
+        swallowed(log, "ops.risk.ext_brake_unavailable", exc, level=logging.WARNING)
+        state = {"on": None, "reason": None, "at": None, "streak": None}
+    return {**state, "entries": config.EXT_ENTRIES}
+
+
 def _cached(key: str, compute: Callable[[], Any]) -> Any:
     """Reuse `compute()` for `_RISK_TTL_S`; concurrent callers share one run.
 
@@ -338,12 +352,15 @@ def _risk_from_snapshot() -> dict:
     from swingbot.core.edge import throttle
 
     snap = market_values.read_snapshot(admin_refresh.SNAPSHOT_RISK)
-    doc = snap["doc"] or risk_payload.empty_body()
+    # A snapshot written before v267 has no resting_heat/issue_heat: they read
+    # as None from the empty body underneath.
+    doc = {**risk_payload.empty_body(), **(snap["doc"] or {})}
     kill = _fresh_kill(throttle, {})
     return {
         **doc,
         "availability": {**doc["availability"], "killswitch": kill["availability"]},
         "killswitch": kill,
+        "ext_brake": _brake_block(),
         "scan_health": _scan_health(),
         **_meta_keys(snap, balance=_account_balance()),
     }
@@ -366,6 +383,7 @@ def _risk_on_request() -> dict:
         **body,
         "availability": {**body["availability"], "killswitch": kill["availability"]},
         "killswitch": kill,
+        "ext_brake": _brake_block(),
         "scan_health": _scan_health(),
         **_meta_keys(snap, balance=state.get("balance"), source="request"),
     }
@@ -379,8 +397,9 @@ def get_risk():
 
     Top-level keys: `heat`, `positions`, `sector_heat`, `unmapped_count`,
     `clusters`, `throttle`, `killswitch`, `scan_health`, `metrics`,
-    `correlation`, and (v204) `market_meta`, `computed_at`, `bars_meta`,
-    `fx_meta`, `lower_bound`, `account`.
+    `correlation`, (v204) `market_meta`, `computed_at`, `bars_meta`,
+    `fx_meta`, `lower_bound`, `account`, and (v267) `resting_heat`,
+    `issue_heat` (the issuer's heat with resting plans) and `ext_brake` (live).
 
     Two paths, one payload (v204). With the admin refresher on, the market
     half is the stored `risk` snapshot (`_risk_from_snapshot`): nothing is
@@ -449,3 +468,38 @@ def set_killswitch():
     with _cache_lock:
         _cache.clear()
     return jsonify({"killswitch": _fresh_kill(throttle, {})})
+
+
+@api_v1.route("/risk/ext-brake", methods=["GET"])
+@require_auth
+def get_ext_brake():
+    """v267: the extended-hours brake alone, `{"ext_brake": {...}}`."""
+    return jsonify({"ext_brake": _brake_block()})
+
+
+@api_v1.route("/risk/ext-brake", methods=["POST"])
+@require_auth
+def clear_ext_brake():
+    """`{"on": false}` -- exactly that -- clears the extended-hours brake.
+
+    Only the bot sets the brake (EXT_LOSS_STREAK outside-regular stop-outs in
+    a row, V267-16); to stop extended-hours entries by hand set
+    EXT_ENTRIES=off in the settings. Anything else is refused, as with the
+    killswitch: a guessed body must never flip a risk control. Clearing
+    applies to plans issued afterwards; resting plans keep the ext_eligible
+    stamp they were issued with. The Discord flip notice is the bot's
+    (V267-16); this route writes the row, and the write logs.
+    """
+    from swingbot.core.edge import ext_brake
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or payload.get("on") is not False:
+        return error("invalid", "Body must be {\"on\": false}: the brake can only be cleared here.", 400)
+    try:
+        ext_brake.clear_brake()
+    except Exception as exc:
+        swallowed(log, "ops.risk.ext_brake_write", exc, level=logging.WARNING)
+        return error("unavailable", "Could not clear the extended-hours brake.", 503)
+    with _cache_lock:
+        _cache.clear()
+    return jsonify({"ext_brake": _brake_block()})
