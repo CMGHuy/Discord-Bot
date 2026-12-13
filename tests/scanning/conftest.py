@@ -1,9 +1,11 @@
 import asyncio
 import concurrent.futures
 import contextlib
+import datetime as dt
 
 import pytest
 
+from swingbot.core.market.events import EarningsSnapshot
 from swingbot.core.market.levels import Scenario
 from swingbot.core.scanning import engine as scan_engine, fetch
 
@@ -140,6 +142,11 @@ def sample_scenario():
     )
 
 
+def _empty_snapshot(ticker, **kw):
+    """A confirmed earnings observation with no reports."""
+    return EarningsSnapshot(dt.datetime.now(dt.timezone.utc), (), True, "test-stub")
+
+
 class _NoEarnings:
     """An earnings source with no reports -- what a fund looks like."""
 
@@ -152,6 +159,9 @@ def _no_live_earnings(monkeypatch):
     """v146 I2: attach_plan_v2 now asks the live earnings calendar (Yahoo)
     for days_to_earnings. No scanning test may reach the network, so every
     test here sees an empty calendar; a test that needs real readings
-    patches analyze._earnings_source with its own stub."""
-    from swingbot.core.scanning import analyze
+    patches analyze._earnings_source with its own stub.
+
+    v267: a logged ticket also reads earnings_snapshot for its order line."""
+    from swingbot.core.scanning import analyze, execution_embeds
     monkeypatch.setattr(analyze, "_earnings_source", lambda: _NoEarnings())
+    monkeypatch.setattr(execution_embeds, "earnings_snapshot", _empty_snapshot)

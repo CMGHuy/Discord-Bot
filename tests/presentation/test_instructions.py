@@ -5,12 +5,18 @@ import re
 
 import pytest
 
+from swingbot import config
 from swingbot.core.planning.exit_sim import runner_floor
 from swingbot.core.planning.plan_manager import PlanEvent
 from swingbot.core.presentation import instructions as ins
 from tests.planning.test_plan_engine_model import _plan
 
 MONEY = ins.money_from(2439.02, "$")
+
+
+@pytest.fixture(autouse=True)
+def _model_23x5(monkeypatch):
+    monkeypatch.setattr(config, "SESSION_MODEL", "23x5")
 
 
 def _long_pending(**kw):
@@ -82,8 +88,38 @@ def test_a_long_stop_entry_ticket_is_a_complete_bracket():
         "〜 trail 3×ATR, stop moves pinged here",
         "⚖ stop → entry at ≥ 104.25",
         "⏳ CANCEL after Thu 17 Sep (5 sessions) · ⛔ CANCEL if ≤ 98.40 first",
+        "Order: entry stop 102.50 · stop 98.40 · target 106.00",
+        "regular hours only · cancel by Thu 20:00 ET 2026-09-17",
     )
     assert t.warnings == ()
+
+
+def test_a_place_ticket_ends_with_the_order_line_and_do_not_place_has_none():
+    t = ins.ticket_for(_long_pending(), logged=True, not_logged_reason=None)
+    assert t.lines[-2:] == ("Order: entry stop 102.50 · stop 98.40 · target 106.00",
+                            "regular hours only · cancel by Thu 20:00 ET 2026-09-17")
+    no = ins.ticket_for(_long_pending(), logged=False, not_logged_reason="already open")
+    assert not any(line.startswith("Order:") for line in no.lines)
+
+
+@pytest.mark.parametrize("model, cancel_by", [
+    ("23x5", "cancel by Mon 20:00 ET 2026-12-07"), ("rth", "cancel by Mon 16:00 ET 2026-12-07"),
+])
+def test_a_one_session_ticket_states_one_cancel_date(monkeypatch, model, cancel_by):
+    """v267: an outlook plan rests for `valid_session` only, so the CANCEL line
+    names that day too, never the bar count's."""
+    monkeypatch.setattr(config, "SESSION_MODEL", model)
+    plan = _long_pending(created_at="2026-12-04", valid_session="2026-12-07")
+    t = ins.ticket_for(plan, logged=True, not_logged_reason=None)
+    assert "⏳ CANCEL after Mon 07 Dec (1 session) · ⛔ CANCEL if ≤ 98.40 first" in t.lines
+    assert t.lines[-1].endswith(cancel_by)
+
+
+def test_an_evening_issue_cancel_line_agrees_with_cancel_by():
+    plan = _long_pending(created_at="2026-12-07T21:30:00-05:00", expiry_bars=1)
+    t = ins.ticket_for(plan, logged=True, not_logged_reason=None)
+    assert "⏳ CANCEL after Wed 09 Dec (1 sessions) · ⛔ CANCEL if ≤ 98.40 first" in t.lines
+    assert t.lines[-1].endswith("cancel by Wed 20:00 ET 2026-12-09")
 
 
 def test_the_spec_example_ticket():
@@ -97,6 +133,8 @@ def test_the_spec_example_ticket():
         "〜 trail 2×ATR, stop moves pinged here",
         "⚖ stop → entry at ≥ 185.75",
         "⏳ CANCEL after Thu 22 Oct (5 sessions) · ⛔ CANCEL if ≤ 177.80 first",
+        "Order: entry stop 182.40 · stop 177.80 · target 189.10",
+        "regular hours only · cancel by Thu 20:00 ET 2026-10-22",
     )
 
 
@@ -118,6 +156,8 @@ def test_a_sized_short_ticket_flips_verbs_comparisons_and_signs():
         "〜 trail 2.5×ATR, stop moves pinged here",
         "⚖ stop → entry at ≤ 95.75",
         "⏳ CANCEL after Wed 16 Sep (3 sessions) · ⛔ CANCEL if ≥ 101.60 first",
+        "Order: entry stop 97.50 · stop 101.60 · target 94.00",
+        "regular hours only · cancel by Wed 20:00 ET 2026-09-16",
     )
 
 
@@ -130,6 +170,8 @@ def test_a_short_ticket_survives_missing_sizing_with_r_only():
         "🏃 50%: 〜 trail 2.5×ATR, stop moves pinged here",
         "⚖ stop → entry at ≤ 95.75",
         "⏳ CANCEL after Wed 16 Sep (3 sessions) · ⛔ CANCEL if ≥ 101.60 first",
+        "Order: entry stop 97.50 · stop 101.60 · target 94.00",
+        "regular hours only · cancel by Wed 20:00 ET 2026-09-16",
     )
 
 

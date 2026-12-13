@@ -24,7 +24,7 @@ _STORED = (
     "badge banked_contribution_r banked_exit_price banked_fraction banked_r bar_kind "
     "bars_to_expiry best_pnl_pct close_reason closed_at closed_fills cohort_label cohort_stats confidence_level "
     "confidence_score created_at direction distance_to_trigger_r entry entry_shares exit_price "
-    "floor_r headroom_r held_hours horizon id leg_exit_reason leg_index leg_total open_shares "
+    "floor_r headroom_r held_hours horizon id leg_exit_reason leg_index leg_total open_shares order_line "
     "opened_at origin outcome pnl_pct position_value price_r quality_score r_multiple "
     "risk_reward risk_stop runner_best runner_exit_price runner_exit_reason shares status "
     "status_label stop_kind stop_loss stop_pnl_pct strategy target target1 target2 "

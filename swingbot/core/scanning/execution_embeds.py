@@ -12,6 +12,8 @@ import discord
 
 from swingbot import config
 from swingbot.core.infra.swallowed import swallowed
+from swingbot.core.market.events import earnings_snapshot
+from swingbot.core.marketdata.shared.kinds import Asker
 from swingbot.core import presentation as ui
 from swingbot.core.presentation import kinds, tokens
 from swingbot.core.presentation.instructions import (CLOSE_AT_MARKET, DO_NOT_PLACE, Instruction,
@@ -134,6 +136,18 @@ def _with_gap_line(instruction: Instruction, plan) -> Instruction:
     return dataclasses.replace(instruction, lines=(*instruction.lines, *lines)) if lines else instruction
 
 
+def _ticket_earnings(plan) -> tuple:
+    """v267 § 4: the report times for the order line's earnings warning (the scan
+    already warmed this snapshot); () on a failed or unconfirmed query."""
+    try:
+        snap = earnings_snapshot(plan.ticker, asker=Asker.SCAN)
+    except Exception as exc:  # noqa: BLE001 - a warning line must never block the alert
+        swallowed(log, "scan.ticket_earnings", exc, "earnings read failed for %s", plan.ticker,
+                  level=logging.DEBUG)
+        return ()
+    return snap.reports if snap.query_ok else ()
+
+
 def build_ticket_embed(item, plan) -> discord.Embed:
     """Render a new v2 alert's order ticket."""
     instruction = _with_gap_line(ticket_for(
@@ -143,6 +157,7 @@ def build_ticket_embed(item, plan) -> discord.Embed:
                                 cluster=getattr(item, "cluster_blocked", None),
                                 kill=getattr(item, "kill_switch_blocked", None)),
         level=item.conf.level,
+        earnings_reports=_ticket_earnings(plan) if item.paper_logged else (),
     ), plan)
     kind = Kind.TICKET_DO_NOT_PLACE if instruction.verb == DO_NOT_PLACE else Kind.TICKET_PLACE
     embed = render(instruction, kind, block=plan_levels_block(plan, plan.trigger_price))

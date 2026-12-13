@@ -21,6 +21,8 @@ import json
 
 import pytest
 
+from swingbot import config
+from swingbot.admin.api_v1 import trades as trades_mod
 from tests.admin.api_v1_contract import (
     NULLABLE_NUMBER,
     NULLABLE_STR,
@@ -148,6 +150,7 @@ TRADE_ROW = {
     # the keys, so there is one row shape rather than two.
     "created_at": NULLABLE_STR,
     "trigger_price": NULLABLE_NUMBER,
+    "order_line": (dict, type(None)),
     "follow_score": NULLABLE_NUMBER,
     # SR7 -- the status bar. All five on every row, terminal ones included: a
     # cell that must check whether a field exists has a second render path,
@@ -1748,3 +1751,23 @@ def test_every_leg_row_of_a_split_plan_carries_the_plans_close_reason(seed, logg
     legs = _leg_rows(logged_in, pid)
     assert [(r["leg_index"], r["leg_total"]) for r in legs] == [(0, 2), (1, 2)]
     assert {r["close_reason"] for r in legs} == {"tp1_runner_be"}
+
+
+# --- v267 V267-22: the order line ---------------------------------------
+
+def test_a_plan_row_carries_its_order_line_and_a_legacy_row_none(monkeypatch):
+    monkeypatch.setattr(config, "SESSION_MODEL", "23x5")
+    row = trades_mod._row_from_plan(dict(_plan("p1"), ext_eligible=True, entry_type="limit"),
+                                    None, set())
+    assert row["order_line"]["mode"] == "ext"
+    assert row["order_line"]["cancel_by"] == "2026-08-07T20:00:00-04:00"
+    assert row["order_line"]["earnings_note"] is None
+    legacy = trades_mod._row_from_trade(_trade("aaaaaaaaaaaaaaaa"), set())
+    assert legacy["order_line"] is None
+
+
+def test_a_broken_order_line_never_breaks_the_row(monkeypatch):
+    def boom(plan, **kw):
+        raise ValueError("bad stamp")
+    monkeypatch.setattr(trades_mod, "order_line_doc", boom)
+    assert trades_mod._row_from_plan(_plan("p1"), None, set())["order_line"] is None
