@@ -48,6 +48,7 @@ from swingbot.core.planning.stop_scope import plan_stop_ceiling
 from swingbot.core.planning.plan_types import breakeven_trigger, effective_stop
 from swingbot.core.planning import session_expiry
 from swingbot.core.planning import gap_reclaim, market_open
+from swingbot.core.planning import net_r
 from swingbot.core.tracking.origin import NEXT_SESSION
 
 log = logging.getLogger(__name__)
@@ -369,6 +370,26 @@ def live_print(now, trade_at: str | None) -> bool:
     clock = now_et(now)
     return (moment <= clock and session_phase(moment) == phase
             and trade_date(moment) == trade_date(clock))
+
+
+def _event_phase(event: "PlanEvent", now=None) -> str:
+    """v267 § 6: the v266 phase of the event's print, else of the poll."""
+    doc = event.detail.get("print")
+    moment = _print_moment(doc.get("at")) if isinstance(doc, dict) else None
+    return session_phase(moment if moment is not None else _poll_clock(now))
+
+
+def _held_days(plan, now=None) -> float:
+    """Calendar days from activation to the poll (>= 0); 0.0 when unstamped."""
+    if not plan.activated_at:
+        return 0.0
+    try:
+        start = datetime.fromisoformat(str(plan.activated_at))
+    except ValueError:
+        return 0.0
+    if start.tzinfo is None:
+        start = start.replace(tzinfo=timezone.utc)
+    return max(0.0, (_poll_clock(now) - start).total_seconds() / 86_400.0)
 
 
 def _initial_risk(plan) -> float:
@@ -763,9 +784,32 @@ class PlanManager(ExtFeedMixin):
         # Marked on the copy only: a replayed close is not a new exit (loops._emit_plan_exits).
         return PlanEvent(plan.plan_id, notice["transition"], dict(notice["detail"], _resend=True))
 
+    def _stamp_booking(self, plan: TradePlanV2, new_events: list[PlanEvent], now=None) -> None:
+        """v267 § 6: stamp the phase on fills and closes and book the net once."""
+        stamped = False
+        for event in new_events:
+            if event.transition == "filled":
+                plan.fill_session = event.detail["phase"] = _event_phase(event, now)
+                stamped = True
+            elif event.transition == "closed":
+                self._stamp_close(plan, event, now)
+                stamped = True
+        if stamped:
+            self.store.update(plan)      # as the notice write below: the plan is already persisted
+
+    @staticmethod
+    def _stamp_close(plan: TradePlanV2, event: PlanEvent, now=None) -> None:
+        """The exit phase, the trade's net R over every leg and the exit print's gross R."""
+        plan.exit_session = event.detail["phase"] = _event_phase(event, now)
+        plan.net_r_total = net_r.net_r_total(plan, days=_held_days(plan, now),
+                                             final_leg=event.detail.get("leg"))
+        plan.exit_print_r = net_r.exit_print_r(plan, event.detail.get("exit_price"))
+
     def _feed_bookkeeping(self, plan: TradePlanV2, new_events: list[PlanEvent],
                           regular: bool, now=None) -> list[PlanEvent]:
-        """Stamp and queue feed events after ordinary lifecycle bookkeeping."""
+        """Stamp and queue feed events after ordinary lifecycle bookkeeping.
+        v267: the phase and the net R are stamped first."""
+        self._stamp_booking(plan, new_events, now)
         for event in new_events:
             if event.transition == "tp1_partial":
                 event.detail["working_stop"] = plan.working_stop
@@ -988,7 +1032,7 @@ class PlanManager(ExtFeedMixin):
                 # (still PENDING, sized against the trigger price) -- this is
                 # that same trade catching up to the real fill, not a new
                 # position. _persist_fill -> record_plan_fill() finds it by
-                # plan_id and moves its entry (and resized shares) onto
+                # plan_id and moves its entry (shares stay as issued, v267) onto
                 # plan.entry_price, in the plan's own transaction.
                 # log_trade()-ing a SECOND record here (the old behaviour)
                 # left two open trades sharing one plan_id: close_plan_trade()

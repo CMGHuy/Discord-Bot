@@ -148,7 +148,7 @@ def test_a_regular_plan_steps_identically_beside_an_outlook_plan(with_outlook):
     events = mgr.poll(now=dt.datetime(2026, 10, 12, 10, 0, tzinfo=ET))
     regular = store.get("r1")
     assert [(e.transition, e.detail) for e in events if e.plan_id == "r1"] == \
-        [("filled", {"entry_price": 102.3, "live_price": 102.3})]
+        [("filled", {"entry_price": 102.3, "live_price": 102.3, "phase": "regular"})]  # v267 stamp
     assert (regular.status, regular.entry_price, regular.cancel_reason_message) == (PlanStatus.ACTIVE, 102.3, None)
 
 

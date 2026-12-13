@@ -69,7 +69,8 @@ def _checked_side(direction: str, risk: float, legs: Sequence[Mapping]) -> str:
 
 
 def net_r_legs(entry: float, stop_loss: float, direction: str, legs: Sequence[Mapping], *,
-               days: float) -> float:
+               days: float, fill_entry: float | None = None,
+               entry_slippage_bps: float | None = None) -> float:
     """R net of costs for one trade from its entry and its exit legs (v238).
 
     Risk is the PLANNED stop distance ``abs(entry - stop_loss)``, never re-based on
@@ -78,18 +79,24 @@ def net_r_legs(entry: float, stop_loss: float, direction: str, legs: Sequence[Ma
     weighted by its ``fraction``; one round-trip ``commission_r()`` comes off; a short
     also pays ``borrow_r(entry, risk, days)`` over ``days`` calendar days held, a long
     never reads ``days``. A leg's recorded ``r`` is ignored. ValueError on no legs, a
-    zero stop distance, an unknown direction, or fractions not summing to 1 (+-1e-9)."""
+    zero stop distance, an unknown direction, or fractions not summing to 1 (+-1e-9).
+
+    v267: ``fill_entry`` prices the actual fill (risk stays planned); a leg's
+    ``slippage_bps`` and ``entry_slippage_bps`` replace the model slippage where a
+    quoted half-spread was measured. Omitted, the value is today's."""
     entry, stop_loss = float(entry), float(stop_loss)
     risk = abs(entry - stop_loss)
     side = _checked_side(direction, risk, legs)
     is_long = side == "long"
-    entry_fill = apply_frictions(entry, "buy" if is_long else "sell")
+    filled = float(fill_entry) if fill_entry is not None else entry
+    entry_fill = apply_frictions(filled, "buy" if is_long else "sell", entry_slippage_bps)
     sign = 1.0 if is_long else -1.0
     gross = 0.0
     for leg in legs:
-        exit_fill = apply_frictions(float(leg["exit_price"]), "sell" if is_long else "buy")
+        exit_fill = apply_frictions(float(leg["exit_price"]), "sell" if is_long else "buy",
+                                    leg.get("slippage_bps"))
         gross += float(leg["fraction"]) * (exit_fill - entry_fill) * sign / risk
     net = gross - commission_r()
     if not is_long:
-        net -= borrow_r(entry, risk, days)
+        net -= borrow_r(filled, risk, days)
     return float(net)

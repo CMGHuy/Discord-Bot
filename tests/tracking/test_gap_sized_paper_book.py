@@ -69,14 +69,15 @@ def test_alert_and_paper_book_agree_on_shares(tlog):
     assert execution_embeds._ticket_money(plan).record_shares == record["shares"]
 
 
-def test_record_plan_fill_resizes_through_the_stamp(tlog):
+def test_record_plan_fill_keeps_the_shares_sized_through_the_stamp(tlog):
     plan = _short()
-    _log(tlog, plan)
+    issued = dict(_log(tlog, plan))
     tlog.record_plan_fill("s1", 100.5)
     record = tlog.trade_for_plan("s1")
-    assert record["shares"] == gap_sizing_mod.size_for_trade(record, 100.5)["shares"]
-    assert record["shares"] == plan_table._sizing_snapshot(100.5, plan)["shares"]
-    assert record["shares"] < account.compute_position_size(100.5, 102.0)["shares"]
+    assert record["shares"] == issued["shares"] == 25.0, "v267: shares are fixed at issue"
+    assert record["sizing_mode"] == issued["sizing_mode"]
+    assert record["entry"] == 100.5
+    assert record["position_value"] == round(25.0 * 100.5, 2)
     assert record["gap_sizing"] == STAMP
 
 
@@ -110,9 +111,9 @@ def test_a_gap_path_failure_falls_back_to_stop_sizing_with_one_log_line(tlog, mo
         record = _log(tlog, _short())
         tlog.record_plan_fill("s1", 100.5)
     lines = [r.getMessage() for r in caplog.records if "gap sizing fell back to stop" in r.getMessage()]
-    assert lines == ["TSLA: gap sizing fell back to stop (boom)"] * 2
+    assert lines == ["TSLA: gap sizing fell back to stop (boom)"], "v267: the fill no longer sizes"
     assert record["shares"] == 50.0
-    assert tlog.trade_for_plan("s1")["shares"] == account.compute_position_size(100.5, 102.0)["shares"]
+    assert tlog.trade_for_plan("s1")["shares"] == 50.0
 
 
 def test_a_stop_sizing_failure_still_leaves_a_long_unsized_as_before(tlog, monkeypatch, caplog):
