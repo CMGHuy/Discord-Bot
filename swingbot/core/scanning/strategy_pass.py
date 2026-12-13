@@ -17,6 +17,7 @@ from swingbot.core.scanning.risk_notice import stamp_risk_notice
 from swingbot.core.planning.stop_scope import risk_sizing_ok
 from swingbot.core.tracking import ledger as ledger_mod
 from swingbot.core.edge.rs_gate import rs_verdict
+from swingbot.core.edge import issue_gate
 from swingbot.core.edge.gates import (HEADROOM_REASON, PULLBACK_VOLUME_REASON, headroom_active,
                                       headroom_blocks_plan, pullback_dryup_blocks)
 from swingbot.core.infra.swallowed import swallowed
@@ -118,6 +119,7 @@ class PassResult:
     pullback_volume: int = 0
     headroom: int = 0
     intraday_held: int = 0   # v259: built plans held back by the intraday trend (mode on)
+    heat_rejected: int = 0   # v267: not stored -- heat at issue with resting plans counted
 
 
 @dataclass
@@ -135,6 +137,8 @@ class _PassDeps:
     now: object = None  # the decision timestamp (tz-aware)
     intraday: object = None  # v259 IntradayContext; None = off, the gate is never called
     sector_of: object = None  # ticker -> sector, for the hold row
+    account_cfg: dict | None = None  # v267: None = no heat gate (offline/test callers)
+    frames: dict | None = None  # v267: the scan's frames, for correlated heat
 
 
 def _regime_for(regimes, frame):
@@ -176,6 +180,24 @@ def _stamp_issued_for_open(plan, now) -> None:
     (and a plan that already carries the stamp) is left alone."""
     if gap_reclaim.waits_for_open(plan) and getattr(plan, "issued_at", None) is None:
         plan.issued_at = (now or dt.datetime.now(dt.timezone.utc)).isoformat()
+
+
+def _heat_rejected(deps: _PassDeps, plan, *, ticker: str) -> bool:
+    """v267 spec § 3: True when storing this plan would breach portfolio or
+    correlated heat with every resting plan counted (issue_gate). A stored-only
+    plan is gated too: PlanManager logs a trade for it on fill, so it is a
+    resting order like any other. No account (offline and test callers) means
+    no gate; the live scan always passes one."""
+    if deps.account_cfg is None:
+        return False
+    reason = issue_gate.issue_rejection(
+        ticker, deps.frames or {}, deps.account_cfg,
+        open_trades=deps.trade_log.get_trades(status="open", limit=None),
+        plans=deps.plan_store.open_plans())
+    if reason is None:
+        return False
+    issue_gate.log_rejection(ticker, reason)
+    return True
 
 
 def _compression_context(ticker, strategy, frame, deps: _PassDeps):
@@ -302,7 +324,8 @@ def _headroom_blocked(plan, frame, *, ticker, strategy, horizon) -> bool:
 
 def _emit_signal(result: PassResult, frame, *, ticker, strategy, direction, horizon,
                  bar_date, regime, deps: _PassDeps) -> None:
-    """Store and, when eligible, alert one fired strategy signal."""
+    """Store and, when eligible, alert one fired strategy signal; v267: a plan that
+    breaches heat at issue is neither stored nor posted."""
     if already_emitted(deps.plan_store, ticker, strategy, horizon, bar_date):
         result.skipped_dup += 1
         return
@@ -343,6 +366,10 @@ def _emit_signal(result: PassResult, frame, *, ticker, strategy, direction, hori
     if _intraday_held(result, plan, deps):
         return
     _stamp_issued_for_open(plan, deps.now)
+    if _heat_rejected(deps, plan, ticker=ticker):
+        result.heat_rejected += 1
+        return
+    issue_gate.stamp_issue(plan)
     deps.plan_store.add(plan)
     result.plans.append(plan)
     goes_live = _goes_live(deps, strategy)
@@ -374,15 +401,17 @@ def run_strategy_pass(tickers, fresh_data, *, now, horizons, spy_df, regimes,
                       rs_combined_of, mode: str, live_allow: set, trade_log, plan_store,
                       asof_of=None, compression_of=None, earnings_of=None,
                       shadow_seen: set | None = None, intraday=None,
-                      sector_of=None) -> PassResult:
+                      sector_of=None, account_cfg: dict | None = None) -> PassResult:
     """Build strategy plans after confluence; only eligible live plans open trades.
 
     `shadow_seen`: (ticker, horizon, bar_date) keys of compression shadow records already written; the
     caller loads it so a re-scan of one completed bar records and counts it once.
-    `intraday` is the scan pass's v259 snapshot (None under off) and `sector_of` the ticker -> sector map for the hold rows."""
+    `intraday` is the scan pass's v259 snapshot (None under off) and `sector_of` the ticker -> sector map for the hold rows.
+    `account_cfg`: the account the heat gate counts against; None skips the gate."""
     result = PassResult()
     deps = _PassDeps(plan_store, trade_log, mode, live_allow, rs_combined_of, asof_of, compression_of,
-                     earnings_of, now, intraday=intraday, sector_of=sector_of)
+                     earnings_of, now, intraday=intraday, sector_of=sector_of,
+                     account_cfg=account_cfg, frames=fresh_data)
     for ticker in tickers:
         raw = fresh_data.get(ticker)
         if raw is None or len(raw) == 0:
