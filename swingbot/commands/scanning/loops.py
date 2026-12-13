@@ -245,6 +245,23 @@ async def _post_exit_failures(failures: list[dict]) -> None:
                       failure.get("plan_id"), exc_info=True)
 
 
+#: v267 § 7: the overnight feed status last copied onto the bot heartbeat row.
+_overnight_feed_stamped: dict | None = None
+
+
+def _stamp_overnight_feed() -> None:
+    """v267 § 7: copy this process's overnight feed read onto the bot
+    heartbeat row when it changed, for the admin's status block (the admin
+    never polls). Nothing before the first read; never raises."""
+    global _overnight_feed_stamped
+    from swingbot.core.planning import plan_manager
+    status = plan_manager.overnight_feed_status()
+    if status.get("at") is None or status == _overnight_feed_stamped:
+        return
+    if runstate._update_heartbeat({"overnight_feed": status}):
+        _overnight_feed_stamped = status
+
+
 async def _prune_alert_posts() -> None:
     """v152 D3: the nightly alert_posts trim (keeps max(window, 7 days));
     a failure is logged, never raised."""
@@ -880,6 +897,7 @@ async def _publish_monitor_results(closed: list, plan_events: list, *, source: s
         await _post_plan_events(plan_events)
     await _post_exit_failures(plan_manager.drain_exit_failures())
     await _post_ext_notices(await asyncio.to_thread(plan_manager.drain_ext_notices))
+    await asyncio.to_thread(_stamp_overnight_feed)
     if plan_events:
         await asyncio.to_thread(_emit_plan_exits, plan_events, source=source,
                                 touches=touches, decided_at=decided_at)
@@ -1540,15 +1558,30 @@ def _tape_feed_tick() -> None:
                       max_age_s=_TAPE_FEED_MAX_AGE_S)
 
 
+def _tape_feed_due(now: dt.datetime) -> bool:
+    """v267 § 5: in session as before; in the overnight phase only while the
+    last plan poll demanded a ticker (a plan resting or open); nothing
+    otherwise, as when the market is closed."""
+    from swingbot.core.market import session
+    from swingbot.core.marketdata import data
+    if not data.is_us_market_active(now):
+        return False
+    if session.session_phase(now) != session.PHASE_OVERNIGHT:
+        return True
+    from swingbot.core.planning import plan_manager
+    demand = plan_manager.last_poll_demand()
+    return bool(demand and demand.demanded)
+
+
 @tasks.loop(seconds=60)
 async def tape_feed():
     """v171 D7: feeds the admin's index tape from one shared copy, once a minute in
     session. The admin self-fetches only when that copy is older than
     TAPE_STALE_FALLBACK_S. Max age is half the period: each tick refetches, and a
-    second process ticking at once shares the fetch."""
-    from swingbot.core.marketdata import data
+    second process ticking at once shares the fetch. v267: overnight only while
+    a plan rests or is open."""
     if not (config.TAPE_SHARED_ENABLED and config.MARKETDATA_LAYER == "on"
-            and data.is_us_market_active()):
+            and _tape_feed_due(dt.datetime.now(dt.timezone.utc))):
         return
     try:
         await asyncio.to_thread(_tape_feed_tick)
