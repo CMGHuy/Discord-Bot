@@ -27,10 +27,12 @@ ROWS_PER_PAGE = 10_000      # Alpaca bars page size; a request past it paginates
 
 #: v162 history store timeframes -> Alpaca bar size. Native 1Hour bars are
 #: clock-aligned and never used: hourly is rebuilt from 30-minute bars.
+#: `1min` is the v267 live intra-poll read (minute_bars), never stored.
 HISTORY_TIMEFRAMES = {
     "15min": TimeFrame(15, TimeFrameUnit.Minute),
     "30min": TimeFrame(30, TimeFrameUnit.Minute),
     "1d": TimeFrame.Day,
+    "1min": TimeFrame.Minute,
 }
 
 
@@ -256,6 +258,23 @@ class AlpacaProvider:
         req = StockBarsRequest(symbol_or_symbols=[symbol], timeframe=bar_size,
                                start=start, end=end,
                                feed=DataFeed.SIP, adjustment=Adjustment.ALL)
+        raw = self._call("get_stock_bars", req, self._bars_client) or {}
+        df = _frames_from_raw(raw).get(symbol)
+        return None if df is None or df.empty else df
+
+    def minute_bars(self, ticker, start, end):
+        """v267 spec § 2: one symbol's 1-minute bars over [start, end], for the
+        live poll path.
+
+        The configured live feed, because SIP bars are 16 min late on the free
+        plan (so `end` is not clamped); Adjustment.RAW, because the levels are
+        compared with live prints. Returns None when there are no bars.
+        """
+        symbol = to_alpaca_symbol(ticker)
+        req = StockBarsRequest(symbol_or_symbols=[symbol],
+                               timeframe=HISTORY_TIMEFRAMES["1min"],
+                               start=start, end=end,
+                               feed=self._live_feed, adjustment=Adjustment.RAW)
         raw = self._call("get_stock_bars", req, self._bars_client) or {}
         df = _frames_from_raw(raw).get(symbol)
         return None if df is None or df.empty else df

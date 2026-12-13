@@ -321,6 +321,12 @@ Behind `EXT_ENTRIES` (default `on`, the partner's decision) and v266's
 `SESSION_MODEL`. Deploy after v266 has run at least one trading day with its
 bar measurement recorded. Code rollback: `scripts/ops/rollback_to.sh`.
 
+## Results
+
+### Overnight feed check (V267-1)
+
+Pending: run at the first overnight session after deploy (script exit 2 here).
+
 ## Panel review
 
 veteran-trader (2026-12-04):
