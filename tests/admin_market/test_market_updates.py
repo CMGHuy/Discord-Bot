@@ -12,7 +12,7 @@ NOW = datetime.now(timezone.utc)
 
 
 def _beat(age_s, cadence=30.0):
-    return {"beat_at": NOW - timedelta(seconds=age_s), "cadence_s": cadence,
+    return {"beat_at": datetime.now(timezone.utc) - timedelta(seconds=age_s), "cadence_s": cadence,
             "session": "regular", "cycle_ms": 900, "last_error": None}
 
 
