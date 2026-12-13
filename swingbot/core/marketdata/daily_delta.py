@@ -34,7 +34,7 @@ Rules (per file, on its own basis):
            and refetched in full from the file's own provider, never through
            history_splice's live-only path.
   write    only bars dated on or before last_persistable: bar D once D's
-           regular close (early close included) is SIP_DELAY old (v266); with
+           extended tape (20:00 New York) is SIP_DELAY old (v266); with
            only `today` given, bars dated before today. A union (merge_adjusted
            for a delta, _union_full for a full fetch), never shallower than the file.
   guard    alpaca-all only, after the write cut and before the lease (v266):
@@ -132,16 +132,23 @@ def _clock(today: date | None, now: datetime | None) -> tuple[date, datetime | N
 
 
 def last_persistable(*, now: datetime | None = None, today: date | None = None) -> date:
-    """v266: the newest bar date the daily cache may persist. With `now`: the New
-    York date of the last regular close (early close included, holidays
-    skipped) at least SIP_DELAY old, so bar D persists only once D's closing
-    prints are on the delayed tape, and never while overnight prints dated D
-    are still arriving. With `today` alone: the day before `today` (the
-    pre-v266 rule). Neither: the module clock."""
+    """v266: the newest bar date the daily cache may persist. With `now`: the
+    latest NYSE session whose extended tape (20:00 New York, early closes too)
+    ended at least SIP_DELAY ago. Alpaca's daily Volume runs to 20:00, so a
+    bar written earlier stays partial for all of the next day. With `today`
+    alone: the day before `today` (the pre-v266 rule). Neither: the module
+    clock."""
     if now is None and today is not None:
         return today - timedelta(days=1)
-    now = now if now is not None else _utc_now()
-    return session.last_regular_close(now - SIP_DELAY).astimezone(NY).date()
+    return _last_tape_closed((now if now is not None else _utc_now()) - SIP_DELAY)
+
+
+def _last_tape_closed(moment: datetime) -> date:
+    day = session.last_regular_close(moment).astimezone(NY).date()
+    if session.now_et(moment) >= datetime.combine(day, session.TAPE_CLOSE, NY):
+        return day
+    midnight = datetime.combine(day, datetime.min.time(), NY)
+    return session.last_regular_close(midnight).astimezone(NY).date()
 
 
 # -- paths and sidecar ------------------------------------------------------------

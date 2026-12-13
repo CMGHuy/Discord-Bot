@@ -858,8 +858,10 @@ still call the night `closed`.
   between 00:00 and 09:30 that lets the D+1 bar of partial overnight prints
   reach the strategies, which is lookahead into the next session (`no-lookahead`).
   The persist side has the same rule: `write_daily(now=)` keeps bar D only
-  when `D <= last_persistable(now)`, the date of the last regular close
-  before `now - SIP_DELAY` (16 minutes).
+  when `D <= last_persistable(now)`, the last session whose extended tape
+  (20:00 New York) ended before `now - SIP_DELAY` (16 minutes). Persist waits
+  for the **tape** close, not the regular close: Alpaca's daily Volume runs to
+  20:00, and a bar written at 16:16 stayed partial until D+1's write.
 - **Non-trading-dated rows are dropped in the Alpaca provider, never in
   `to_yf_daily`.** A Sunday-dated bar from the 21:00 open goes in
   `AlpacaProvider.daily_bars` / `daily_bars_between`; `to_yf_daily` stays

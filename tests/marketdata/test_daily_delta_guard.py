@@ -15,7 +15,7 @@ from swingbot.core.marketdata.providers import router
 from tests.marketdata.test_rth_guard import FLAT_GUARD, FLAT_RTH, _Fetch, _bins, _set
 
 D1, D2, D3, D4 = date(2026, 10, 13), date(2026, 10, 14), date(2026, 10, 15), date(2026, 10, 16)
-NOW = datetime(2026, 10, 15, 21, 0, tzinfo=timezone.utc)     # Thu 17:00 ET: D3 persistable, D4 not
+NOW = datetime(2026, 10, 16, 1, 0, tzinfo=timezone.utc)      # Thu 21:00 ET: D3 persistable, D4 not
 OHLCV = ["Open", "High", "Low", "Close", "Volume"]
 GUARD_LOG = "swingbot.core.marketdata.rth_guard"
 
