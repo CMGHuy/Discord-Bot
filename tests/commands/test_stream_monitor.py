@@ -175,6 +175,9 @@ def test_a_stale_level_wakes_the_manager_and_closes_nothing(real_publish, emitte
 def test_quiet_hours_woken_pass_closes_nothing(real_publish, emitted, monkeypatch):
     monkeypatch.setattr(config, "INTRADAY_MANAGER_V2", True)
     monkeypatch.setattr(config, "INTRADAY_RTH_ONLY", True)
+    # v267: under 23x5 the overnight phase is live, so quiet hours is an rth rule;
+    # rth keeps this test off the wall clock.
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")
     monkeypatch.setattr(plan_manager, "is_quiet_hours", lambda now=None: True)
 
     class Untouchable:
