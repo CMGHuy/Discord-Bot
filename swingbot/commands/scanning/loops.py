@@ -2,6 +2,7 @@ import asyncio
 import datetime as dt
 import functools
 import logging
+import time
 
 import discord
 from discord.ext import tasks
@@ -245,21 +246,37 @@ async def _post_exit_failures(failures: list[dict]) -> None:
                       failure.get("plan_id"), exc_info=True)
 
 
-#: v267 § 7: the overnight feed status last copied onto the bot heartbeat row.
+#: v267 § 7: the overnight feed status last copied onto the bot heartbeat row,
+#: and when (time.monotonic()).
 _overnight_feed_stamped: dict | None = None
+_overnight_feed_stamped_s: float = 0.0
+#: A read whose verdicts match the stamp only refreshes `at` this often.
+_FEED_RESTAMP_S = 60.0
+_FEED_VERDICTS = ("quotes", "minute_bars")
 
 
-def _stamp_overnight_feed() -> None:
+def _feed_stamp_due(status: dict, now_s: float) -> bool:
+    """A first read, a changed verdict, or a stale `at` (once a minute)."""
+    stamped = _overnight_feed_stamped
+    if stamped is None or any(status.get(k) != stamped.get(k) for k in _FEED_VERDICTS):
+        return True
+    return status != stamped and now_s - _overnight_feed_stamped_s >= _FEED_RESTAMP_S
+
+
+def _stamp_overnight_feed(now_s: float | None = None) -> None:
     """v267 § 7: copy this process's overnight feed read onto the bot
-    heartbeat row when it changed, for the admin's status block (the admin
-    never polls). Nothing before the first read; never raises."""
-    global _overnight_feed_stamped
+    heartbeat row for the admin's status block (the admin never polls): at
+    once when quotes / minute_bars change, else at most once a minute to keep
+    `at` current, since every read stamps a new `at`. Nothing before the
+    first read; a failed write is retried next pass; never raises."""
+    global _overnight_feed_stamped, _overnight_feed_stamped_s
     from swingbot.core.planning import plan_manager
     status = plan_manager.overnight_feed_status()
-    if status.get("at") is None or status == _overnight_feed_stamped:
+    now_s = time.monotonic() if now_s is None else now_s
+    if status.get("at") is None or not _feed_stamp_due(status, now_s):
         return
     if runstate._update_heartbeat({"overnight_feed": status}):
-        _overnight_feed_stamped = status
+        _overnight_feed_stamped, _overnight_feed_stamped_s = status, now_s
 
 
 async def _prune_alert_posts() -> None:

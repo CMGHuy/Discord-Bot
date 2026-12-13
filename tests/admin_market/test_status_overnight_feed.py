@@ -54,6 +54,34 @@ def test_an_unchanged_or_empty_status_is_not_rewritten(row, monkeypatch):
     assert writes == [{"overnight_feed": READ}]
 
 
+def test_a_new_read_time_alone_is_restamped_at_most_once_a_minute(row, monkeypatch):
+    writes = []
+    monkeypatch.setattr(runstate, "_update_heartbeat", lambda fields: writes.append(fields) or True)
+    monkeypatch.setattr(plan_manager, "overnight_feed_status", lambda: dict(READ))
+    loops._stamp_overnight_feed(now_s=1000.0)
+    later = {**READ, "at": "2026-12-07T07:14:30+00:00"}
+    monkeypatch.setattr(plan_manager, "overnight_feed_status", lambda: dict(later))
+    loops._stamp_overnight_feed(now_s=1030.0)                  # same verdicts, 30 s on
+    assert writes == [{"overnight_feed": READ}]
+    loops._stamp_overnight_feed(now_s=1061.0)                  # a minute on: refresh `at`
+    flipped = {**later, "quotes": True}
+    monkeypatch.setattr(plan_manager, "overnight_feed_status", lambda: dict(flipped))
+    loops._stamp_overnight_feed(now_s=1062.0)                  # a verdict changed: at once
+    assert writes == [{"overnight_feed": READ}, {"overnight_feed": later},
+                      {"overnight_feed": flipped}]
+
+
+def test_a_failed_write_is_retried_on_the_next_pass(row, monkeypatch):
+    results = [False, True]
+    writes = []
+    monkeypatch.setattr(runstate, "_update_heartbeat",
+                        lambda fields: writes.append(fields) or results.pop(0))
+    monkeypatch.setattr(plan_manager, "overnight_feed_status", lambda: dict(READ))
+    loops._stamp_overnight_feed(now_s=1000.0)
+    loops._stamp_overnight_feed(now_s=1001.0)
+    assert len(writes) == 2
+
+
 def test_a_garbled_row_reads_as_no_read(row):
     row["overnight_feed"] = "junk"
     assert market_updates.status_block(NOW)["overnight_feed"]["at"] is None
