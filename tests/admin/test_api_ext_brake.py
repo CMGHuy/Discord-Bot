@@ -35,7 +35,8 @@ def test_post_false_clears_a_tripped_brake(client, auth):
     assert ext_brake.ext_entries_effective() is True
 
 
-@pytest.mark.parametrize("payload", [{"on": True}, {"on": "false"}, {"on": 0}, {}, ["on"]])
+@pytest.mark.parametrize("payload", [{"on": True}, {"on": "false"}, {"on": 0}, {}, ["on"],
+                                     {"on": False, "extra": 1}])
 def test_anything_but_on_false_is_refused_and_changes_nothing(client, auth, payload):
     _trip()
     assert_error(client.post(URL, json=payload, headers=auth), "invalid", 400)

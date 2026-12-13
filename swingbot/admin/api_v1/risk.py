@@ -493,7 +493,7 @@ def clear_ext_brake():
     from swingbot.core.edge import ext_brake
 
     payload = request.get_json(silent=True)
-    if not isinstance(payload, dict) or payload.get("on") is not False:
+    if not isinstance(payload, dict) or set(payload) != {"on"} or payload["on"] is not False:
         return error("invalid", "Body must be {\"on\": false}: the brake can only be cleared here.", 400)
     try:
         ext_brake.clear_brake()
