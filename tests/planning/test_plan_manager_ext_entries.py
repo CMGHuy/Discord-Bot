@@ -38,12 +38,6 @@ def _outlook(**kw):
     return _limit(**base)
 
 
-@pytest.fixture
-def window_open(monkeypatch):
-    """The outlook window opens at issue only with V267-14; this task tests the entry stage."""
-    monkeypatch.setattr(PlanManager, "_session_window", lambda self, plan, now: None)
-
-
 def _env(plan):
     tape, store = _Tape(), PlanStore()
     store.add(plan)
@@ -128,7 +122,7 @@ def test_inside_regular_a_resting_limit_keeps_todays_fill_at_the_limit():
     assert store.get("p1").fill_print is None
 
 
-def test_an_outlook_stop_entry_rests_from_issue(window_open):
+def test_an_outlook_stop_entry_rests_from_issue():
     tape, store, mgr = _env(_outlook())
     assert _tr(mgr.poll(now=tape.at(99.5, T1, 99.4, 99.6))) == []
     events = mgr.poll(now=tape.at(100.4, T2, 100.3, 100.5))
@@ -136,14 +130,14 @@ def test_an_outlook_stop_entry_rests_from_issue(window_open):
     assert events[0].detail["entry_price"] == 100.4          # sampled print, never better
 
 
-def test_an_outlook_stop_entry_without_quotes_fills_on_the_second_print(window_open):
+def test_an_outlook_stop_entry_without_quotes_fills_on_the_second_print():
     tape, store, mgr = _env(_outlook())
     assert _tr(mgr.poll(now=tape.at(100.3, T1))) == []
     events = mgr.poll(now=tape.at(100.5, T2))
     assert events[0].detail["entry_price"] == 100.5
 
 
-def test_a_non_outlook_stop_entry_waits_for_regular(window_open):
+def test_a_non_outlook_stop_entry_waits_for_regular():
     tape, store, mgr = _env(_limit(entry_type="stop_entry"))
     assert _tr(mgr.poll(now=tape.at(100.4, T2, 100.3, 100.5))) == []
     assert store.get("p1").status == PlanStatus.PENDING
@@ -205,7 +199,7 @@ def test_a_bearish_gap_above_the_sell_limit_fills_at_the_better_print():
     assert events[0].detail["entry_price"] == 102.0
 
 
-def test_a_bearish_outlook_stop_entry_fills_no_better_than_its_trigger(window_open):
+def test_a_bearish_outlook_stop_entry_fills_no_better_than_its_trigger():
     tape, store, mgr = _env(_outlook(**_short()))
     assert _tr(mgr.poll(now=tape.at(100.5, T1, 100.4, 100.6))) == []
     events = mgr.poll(now=tape.at(99.6, T2, 99.5, 99.7))

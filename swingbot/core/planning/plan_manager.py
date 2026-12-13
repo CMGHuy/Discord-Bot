@@ -1275,8 +1275,11 @@ class PlanManager(ExtFeedMixin):
         on the session calendar. None = the session is open, run the normal fill
         checks; a list (maybe empty) = nothing further to do this poll.
 
-        The window ends at the session's official close (13:00 ET on a half-day,
-        see session_close). Delivery of the expiry is at-least-once and may be
+        The window ends at ``session_expiry.trade_date_end(D)``: 20:00 New York
+        under 23x5, the official close under rth (13:00 on a half-day). A plan
+        whose entry rests (v267, ``_rests_entry``) is open from issue; every
+        other plan from D's 09:30. A fed observation is judged at its own time.
+        Delivery of the expiry is at-least-once and may be
         delayed to the next poll that runs with a price (quiet hours or a missing
         quote); ``expires_at`` still records the real close. The plan turns
         CANCELLED on that poll, so the event is emitted once, and the pending
@@ -1284,16 +1287,26 @@ class PlanManager(ExtFeedMixin):
         eligible = _eligible_session(plan)
         if eligible is None:
             return None
-        et = now_et(now)
-        close = session_close(eligible)
-        if et.date() < eligible or (et.date() == eligible and et.time() < RTH_OPEN):
-            return []                    # same-bar / pre-open prints never fill
-        if et.date() == eligible and et.time() < close:
-            return None
-        return self._expire_window(plan, eligible, close)
+        at, end = self._window_at(now), session_expiry.trade_date_end(eligible)
+        if at >= end:
+            return self._expire_window(plan, eligible, end)
+        return None if self._window_open(plan, eligible, at) else []
 
-    def _expire_window(self, plan: TradePlanV2, eligible, close) -> list[PlanEvent]:
-        closed_at = datetime.combine(eligible, close, tzinfo=US_MARKET_TZ).isoformat()
+    def _window_at(self, now) -> datetime:
+        """The aware time the window is judged at: the fed observation's, else the poll's."""
+        if self._obs is None:
+            return now_et(now)
+        at = datetime.fromisoformat(self._obs.at)
+        return at if at.tzinfo is not None else at.replace(tzinfo=timezone.utc)
+
+    def _window_open(self, plan: TradePlanV2, eligible, at: datetime) -> bool:
+        """A resting entry is open from issue; otherwise same-bar / pre-open prints never fill."""
+        if self._rests_entry(plan):
+            return True
+        return at >= datetime.combine(eligible, RTH_OPEN, tzinfo=US_MARKET_TZ)
+
+    def _expire_window(self, plan: TradePlanV2, eligible, end: datetime) -> list[PlanEvent]:
+        closed_at = end.isoformat()
         reason, extra = self._window_reason(plan, eligible)
         record_transition(plan, PlanStatus.CANCELLED, reason=reason, at=closed_at)
         self._save(plan)
@@ -2443,6 +2456,10 @@ def _bars_since(ticker, created_at):
     index = _manager_daily(ticker).index
     if index.tz is not None:
         index = index.tz_localize(None)
+    if session_model() == "23x5":                   # v267 § 4: sessions after the issue's trade date
+        import pandas as pd
+        day = pd.Timestamp(session_expiry.issue_trade_date(created_at))
+        return int((index.normalize() > day).sum())
     return int((index > _session_wall_clock(created_at)).sum())
 
 

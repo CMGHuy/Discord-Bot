@@ -2,6 +2,7 @@
 from tests.store_seed import seed_store
 import pytest
 
+from swingbot import config
 from tests.admin.api_v1_contract import NULLABLE_NUMBER, NULLABLE_STR, assert_error, assert_shape
 SECTION = {"availability": str, "as_of": str, "reason": NULLABLE_STR}
 HEAT = {**SECTION, "open_pct": NULLABLE_NUMBER, "cap_pct": NULLABLE_NUMBER,
@@ -68,7 +69,8 @@ def test_awaiting_and_killswitch_shape(logged_in):
     assert_shape(body["killswitch"], KILLSWITCH, where="killswitch")
 
 
-def test_awaiting_counts_pending_plans_and_the_soonest_exact_expiry(logged_in):
+def test_awaiting_counts_pending_plans_and_the_soonest_exact_expiry(logged_in, monkeypatch):
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")
     seed_store("plans", [
         _plan("p1", "PENDING", "2030-01-17"),
         _plan("p2", "PENDING", "2030-01-15"),
@@ -159,3 +161,9 @@ def test_live_is_postgres_only(logged_in, no_network, monkeypatch):
     assert {body[s]["availability"] for s in ("heat", "awaiting", "killswitch")} == {"ok"}
     assert no_network == []
     assert collector == []
+
+
+def test_the_soonest_expiry_is_2000_new_york_under_23x5(logged_in, monkeypatch):
+    monkeypatch.setattr(config, "SESSION_MODEL", "23x5")
+    seed_store("plans", [_plan("p2", "PENDING", "2030-01-15")])
+    assert _live(logged_in)["awaiting"]["next_expiry"] == "2030-01-16T01:00:00+00:00"

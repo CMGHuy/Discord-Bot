@@ -6,6 +6,8 @@ agree on the entry price, the status and the cancel reason for: a clean touch,
 a bearish gap fill at the open, a gap whose planned loss breaches the cap, and
 a session that never touches the trigger. The signal day -> next session hop is
 counted in SESSIONS (a holiday between them is not an expiry).
+Pinned to `SESSION_MODEL=rth`: the byte-identical pre-v267 window (09:30 open,
+official close); the 23x5 window is in `test_v267_validity.py`.
 """
 from datetime import datetime
 from zoneinfo import ZoneInfo

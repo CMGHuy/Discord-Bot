@@ -1,6 +1,8 @@
 """v144: an outlook plan rests for exactly its valid_session (RTH open to the
 official close, computed in ET) and is cancelled with a catalogue reason.
-Regular plans and the compression short are untouched."""
+Regular plans and the compression short are untouched.
+Pinned to `SESSION_MODEL=rth`: the byte-identical pre-v267 window (09:30 open,
+official close); the 23x5 window is in `test_v267_validity.py`."""
 import datetime as dt
 from zoneinfo import ZoneInfo
 

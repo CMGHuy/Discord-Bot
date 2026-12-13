@@ -2,12 +2,20 @@
 
 Plans store tz-aware ISO strings ("2026-10-08T14:03:11+00:00"); the daily bar
 index is tz-naive session dates. The comparison used to raise TypeError for
-every live plan, so pending expiry and the stall/time exits never ran."""
+every live plan, so pending expiry and the stall/time exits never ran.
+Pinned to `SESSION_MODEL=rth`: these cases encode the wall-clock rule; the 23x5
+trade-date count is in `test_v267_validity.py`."""
 import pandas as pd
 import pytest
 
 import swingbot.core.marketdata.data as data
+from swingbot import config
 from swingbot.core.planning import plan_manager as pm
+
+
+@pytest.fixture(autouse=True)
+def _rth(monkeypatch):
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")
 
 
 def _bars(index_tz=None):
