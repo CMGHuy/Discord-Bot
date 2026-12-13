@@ -19,6 +19,7 @@ from swingbot.core.planning.plan_engine import PlanStatus, record_transition
 from swingbot.core.planning.plan_manager import (PlanManager, QuotePrices,
                                                  overnight_feed_status)
 from swingbot.core.planning.plan_store import PlanStore
+from tests.planning.test_compression_time_exit import _auction, _short
 from tests.planning.test_plan_engine_model import _plan
 from tests.planning.test_plan_manager_active import _active
 
@@ -259,6 +260,30 @@ def test_a_raising_minute_bars_read_falls_back_to_the_poll_print(monkeypatch):
     assert events[0].detail["print"]["sampled"] is True
     assert overnight_feed_status()["minute_bars"] is False
     assert mgr._last_bar == cursor == {"p1": _et(7, 2, 13)}
+
+
+@pytest.mark.parametrize("bid, ask", [(None, None), (99.0, 99.2)])   # held: unquoted, off-NBBO
+def test_a_held_stop_print_still_runs_the_time_exit_after_the_official_close(bid, ask):
+    tape, store = _Tape(), PlanStore()
+    store.add(_short())
+    mgr = PlanManager(store, lambda t: 0.0, price_batch_fn=tape.batch,
+                      minute_bars_fn=tape.minute_bars, auction_close_fn=_auction(98.0))
+    now = _et(1, 16, 0, 10)                                    # tenth session, afterhours
+    events = mgr.poll(now=tape.at(101.5, now, bid, ask))
+    closed = [e for e in events if e.transition == "closed"]
+    assert [e.detail["reason"] for e in closed] == ["time_exit"]
+    assert closed[0].detail["exit_price"] == 98.0
+    assert "print" not in closed[0].detail
+
+
+def test_a_held_stop_print_before_the_due_session_books_nothing():
+    tape, store = _Tape(), PlanStore()
+    store.add(_short())
+    mgr = PlanManager(store, lambda t: 0.0, price_batch_fn=tape.batch,
+                      minute_bars_fn=tape.minute_bars, auction_close_fn=_auction(98.0))
+    monday = dt.datetime(2026, 11, 30, 2, 0, tzinfo=US_MARKET_TZ)  # overnight, unquoted
+    assert _tr(mgr.poll(now=tape.at(101.5, monday))) == []
+    assert store.get("p1").status == PlanStatus.ACTIVE
 
 
 def test_pause_has_no_fills_and_the_reopen_print_is_a_gap():

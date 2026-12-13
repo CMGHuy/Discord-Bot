@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 from datetime import timedelta
 
+from swingbot.core.market.strategy_types import COMPRESSION_SHORT
 from swingbot.core.planning import ext_prints, gap_reclaim
 from swingbot.core.planning.plan_engine import runner_floor
 from swingbot.core.planning.plan_types import PlanStatus
@@ -122,11 +123,20 @@ class ExtFeedMixin:
             if not crossed:
                 return self._step_obs(plan, obs, now) if obs.sampled else []
             if not self._admitted(plan, obs, quote, crossed, now):
-                return []
+                return self._held(plan, obs, now)
             self._reset_legs(plan.plan_id, keep=set())
             return self._step_obs(plan, obs, now)
         finally:
             self._obs = None
+
+    def _held(self, plan, obs, now):
+        """A crossing poll print not admitted books no leg, but the rule _step
+        runs that does not read the print -- the compression short's
+        ten-session time exit, priced from the official auction -- still runs
+        once per poll. A held bar print adds nothing."""
+        if not obs.sampled or plan.strategy != COMPRESSION_SHORT:
+            return []
+        return self._compression_time_events(plan, now)
 
     def _admitted(self, plan, obs, quote, crossed, now) -> bool:
         verdict = ext_prints.quote_verdict(obs.price, quote, now, _planned_risk(plan))
