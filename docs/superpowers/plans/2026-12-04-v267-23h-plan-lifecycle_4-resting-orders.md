@@ -693,7 +693,14 @@ The rest, each a few lines:
   `at = quote.trade_at.isoformat()` when the quote has a `trade_at`, else
   `now.isoformat()`; return
   `ext_prints.bar_observations(bars, plan.direction) + [ext_prints.poll_observation(price, at, quote, now)]`.
-- `_minute_bars(plan, now)`: `since = self._last_poll_at.get(plan.plan_id)`;
+- **Bar cursor (index Handoff 14):** `router.minute_bars_since` returns
+  completed bars only. Keep `self._last_bar: dict[str, datetime]` (start of the
+  newest bar consumed per plan). `since` below is
+  `self._last_bar.get(plan.plan_id)`, else the last poll time minus 1 minute;
+  after a non-empty read set `_last_bar[plan.plan_id]` to the frame's last
+  index. Test that a bar straddling the previous poll is evaluated once, on the
+  next poll, and never twice.
+- `_minute_bars(plan, now)`: `since` as above (no last poll time → `since` is None);
   None when `since` is None or `self.minute_bars_fn` is None (status left
   as is); otherwise call it, a raised exception → `log.debug(...)` and None;
   set `_FEED_STATUS["minute_bars"] = bars is not None and not bars.empty`.
