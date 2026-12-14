@@ -1,3 +1,4 @@
+import type { OrderLine, OrderMode } from '../../api/models';
 import type { Leg, StatusEvent } from '../../stores/trade-detail.store';
 import { ABSENT, num, rMultiple } from '../../ui/format';
 
@@ -81,4 +82,36 @@ export function daysUntil(iso: string | null, now: number): number | null {
   const then = Date.parse(iso);
   if (Number.isNaN(then)) return null;
   return Math.max(0, Math.ceil((then - now) / 86_400_000));
+}
+
+/** v267 spec § 4: the words V267-22's Discord order line uses. */
+export const ORDER_MODE_TEXT: Readonly<Record<OrderMode, string>> = {
+  ext: 'extended-hours / 23h eligible',
+  rth: 'regular hours only',
+  moo: 'market-on-open: fills at the 09:30 auction',
+};
+
+const ET_PARTS = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York', weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
+/** `Wed 20:00 ET 2026-12-09`: the cancel time in New York wall time, as the
+ *  alert prints it. Null for no time or an unparseable one. */
+export function cancelByText(iso: string | null): string | null {
+  if (iso === null) return null;
+  const at = Date.parse(iso);
+  if (Number.isNaN(at)) return null;
+  const part = Object.fromEntries(ET_PARTS.formatToParts(new Date(at)).map((p) => [p.type, p.value]));
+  return `${part['weekday']} ${part['hour']}:${part['minute']} ET ${part['year']}-${part['month']}-${part['day']}`;
+}
+
+/** The lines the levels table cannot say: the mode with its cancel time, then
+ *  the earnings note. Market-on-open has no resting entry, so no cancel time. */
+export function orderLineRows(line: OrderLine): string[] {
+  const mode = ORDER_MODE_TEXT[line.mode] ?? String(line.mode);
+  const cancel = line.mode === 'moo' ? null : cancelByText(line.cancel_by);
+  const rows = [cancel === null ? mode : `${mode} · cancel by ${cancel}`];
+  if (line.earnings_note) rows.push(line.earnings_note);
+  return rows;
 }

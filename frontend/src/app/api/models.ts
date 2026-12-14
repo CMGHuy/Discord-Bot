@@ -164,6 +164,22 @@ export interface Versions {
 
 /* -- trades ------------------------------------------------------------- */
 
+/** v267 spec § 4: how the entry order rests (`swingbot/core/presentation/order_line.py::order_mode`). */
+export type OrderMode = 'ext' | 'rth' | 'moo';
+
+/** v267 V267-22: the order line of a plan row (`order_line_doc`). `cancel_by`
+ *  is an ISO instant (20:00 New York under the 23x5 model), null when the
+ *  entry is not resting; `earnings_note` is always null on page loads (the row
+ *  never fetches earnings; the Discord alert carries it). */
+export interface OrderLine {
+  entry: number;
+  stop: number;
+  target: number;
+  mode: OrderMode;
+  cancel_by: string | null;
+  earnings_note: string | null;
+}
+
 /** A row in the trades list. The union of plan-backed and legacy positions:
  *  `origin` says which, and every field either side lacks is null. */
 export interface TradeRow extends RowQuoteFields {
@@ -265,6 +281,9 @@ export interface TradeRow extends RowQuoteFields {
      the plan. Null on a legacy row, which never had a plan. */
   created_at: string | null;
   trigger_price: number | null;
+  /** v267: the order line (Handoff 13). Null on a legacy row; absent from an
+   *  older server, so optional. */
+  order_line?: OrderLine | null;
   follow_score: number | null;
   /* SR7 — the status bar, computed server-side so the cell draws rather than
      calculates, and so the arithmetic lives next to the bot's own near-close

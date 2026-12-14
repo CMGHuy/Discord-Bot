@@ -536,6 +536,7 @@ export class TradeDetail {
       stopLoss: trade.stop_loss, workingStop: this.store.workingStop(), target1: trade.target1 ?? trade.target,
       target2: trade.target2, acceptance: this.store.acceptanceLevel(), riskReward: trade.risk_reward,
       riskPerShare: this.store.riskPerShare(), rewardPerShare: this.store.rewardPerShare(),
+      orderLine: trade.order_line ?? null,
     };
   });
   protected readonly positionFigures: Signal<PositionFigures | null> = computed(() => {

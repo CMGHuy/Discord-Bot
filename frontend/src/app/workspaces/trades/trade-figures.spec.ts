@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import type { OrderLine } from '../../api/models';
 import type { Leg, StatusEvent } from '../../stores/trade-detail.store';
 import {
-  averageExit, daysUntil, lastHistoryReason, legRsLine, orderWording,
+  averageExit, cancelByText, daysUntil, orderLineRows, lastHistoryReason, legRsLine, orderWording,
   outcomeTone, pctFrom, sideLabel, statusGroup,
 } from './trade-figures';
 
@@ -101,5 +102,45 @@ describe('trade figures', () => {
     ['2026-10-16', 0], ['2026-10-15', 0], ['invalid', null], [null, null],
   ] as const)('counts remaining whole days for %s', (iso, expected) => {
     expect(daysUntil(iso, Date.parse('2026-10-16T00:00:00Z'))).toBe(expected);
+  });
+});
+
+describe('order line (v267 spec § 4)', () => {
+  const line = (over: Partial<OrderLine> = {}): OrderLine => ({
+    entry: 100, stop: 95, target: 110, mode: 'ext', cancel_by: '2026-12-09T20:00:00-05:00', earnings_note: null, ...over,
+  });
+
+  it.each([
+    ['2026-12-09T20:00:00-05:00', 'Wed 20:00 ET 2026-12-09'],
+    ['2026-12-10T01:00:00Z', 'Wed 20:00 ET 2026-12-09'],          // the same instant written in UTC
+    ['2026-07-08T20:00:00-04:00', 'Wed 20:00 ET 2026-07-08'],     // daylight time
+    ['2026-12-08T16:00:00-05:00', 'Tue 16:00 ET 2026-12-08'],     // the rth model's close
+  ])('writes %s as New York wall time: %s', (iso, text) => {
+    expect(cancelByText(iso)).toBe(text);
+  });
+
+  it('reads a missing or unparseable time as none', () => {
+    expect(cancelByText(null)).toBeNull();
+    expect(cancelByText('not a date')).toBeNull();
+  });
+
+  it('says the mode and the cancel time on one line', () => {
+    expect(orderLineRows(line())).toEqual(['extended-hours / 23h eligible · cancel by Wed 20:00 ET 2026-12-09']);
+    expect(orderLineRows(line({ mode: 'rth' }))).toEqual(['regular hours only · cancel by Wed 20:00 ET 2026-12-09']);
+  });
+
+  it('drops the cancel clause when there is no cancel time, and for market-on-open always', () => {
+    expect(orderLineRows(line({ cancel_by: null }))).toEqual(['extended-hours / 23h eligible']);
+    expect(orderLineRows(line({ mode: 'moo' }))).toEqual(['market-on-open: fills at the 09:30 auction']);
+  });
+
+  it('adds the earnings note as its own line', () => {
+    const note = 'entry order rests through earnings 2026-12-08 after close';
+    expect(orderLineRows(line({ earnings_note: note }))).toEqual(
+      ['extended-hours / 23h eligible · cancel by Wed 20:00 ET 2026-12-09', note]);
+  });
+
+  it('prints an unknown mode as sent rather than nothing', () => {
+    expect(orderLineRows(line({ mode: 'gtc' as unknown as OrderLine['mode'], cancel_by: null }))).toEqual(['gtc']);
   });
 });

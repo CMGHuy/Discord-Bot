@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import type { OrderLine } from '../../api/models';
 import { num, pct } from '../../ui/format';
 import { Panel } from '../../ui/layout';
-import { orderWording, pctFrom, Tone } from './trade-figures';
+import { orderLineRows, orderWording, pctFrom, Tone } from './trade-figures';
 import { PAPER_LINE } from './why/levels-block';
 
 export interface PlanFigures {
@@ -10,6 +11,7 @@ export interface PlanFigures {
   stopLoss: number | null; workingStop: number | null; target1: number | null;
   target2: number | null; acceptance: number | null; riskReward: number | null;
   riskPerShare: number | null; rewardPerShare: number | null;
+  orderLine: OrderLine | null;
 }
 export interface PlanRow {
   level: string; price: number | null; pctFromEntry: number | null; tone: Tone; note: string | null;
@@ -44,6 +46,10 @@ export function rrLine(f: PlanFigures): string | null {
   return f.riskPerShare !== null && f.rewardPerShare !== null
     ? `${ratio} · risk ${num(f.riskPerShare)} / reward ${num(f.rewardPerShare)} per share` : ratio;
 }
+/** v267: the order line under the levels, or nothing for a row without one. */
+export function orderNotes(f: PlanFigures): string[] {
+  return f.orderLine ? orderLineRows(f.orderLine) : [];
+}
 
 @Component({
   selector: 'sb-trade-plan-card', imports: [Panel], changeDetection: ChangeDetectionStrategy.OnPush,
@@ -67,6 +73,11 @@ export function rrLine(f: PlanFigures): string | null {
           </tbody>
         </table>
       </div>
+      @if (orders().length) {
+        <div class="order-line" data-testid="order-line">
+          @for (line of orders(); track $index) { <p>{{ line }}</p> }
+        </div>
+      }
       @if (resting(); as line) { <p class="resting-stop">{{ line }}</p> }
       @if (ratio(); as line) { <p class="rr-line">{{ line }}</p> }
       @if (gap()) { <p class="gap-line muted">{{ gapNote }}</p> }
@@ -80,7 +91,8 @@ export class PlanCard {
   protected readonly rows = computed(() => planRows(this.figures()));
   protected readonly resting = computed(() => restingStopLine(this.figures()));
   protected readonly ratio = computed(() => rrLine(this.figures()));
-  protected readonly gap = computed(() => gapNoteApplies(this.figures()));
+  protected readonly orders = computed(() => orderNotes(this.figures()));
+  protected readonly gap = computed(() => this.figures().orderLine === null && gapNoteApplies(this.figures()));
   protected readonly fmt = num;
   protected readonly fmtPct = pct;
   protected readonly paperLine = PAPER_LINE;
