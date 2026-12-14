@@ -23,6 +23,7 @@ import { LiveValuesStore } from '../../stores/live-values.store';
 import {
   EXPOSURE_HINT, Risk, UNROUNDED_TOTALS_NOTE, drawdownFxNote, exactRiskText, knownRiskTotal, reconciles, unmappedNote,
   RISK_DRAWDOWN_LABEL, RISK_SHARPE_LABEL, RISK_KPI_ABOUT, largestCluster, topSectorOf,
+  brakeDetailText, brakeStateText, extEntriesNote, issueHeatNote,
 } from './risk';
 import { By } from '@angular/platform-browser';
 
@@ -1000,7 +1001,73 @@ describe('Risk on sb-page (v195 Phase 4)', () => {
     const el = (await renderPage()).nativeElement as HTMLElement;
     expect(panelHeadings(el.querySelector('sb-page div.primary.slot'))).toEqual(['Portfolio heat']);
     expect(panelHeadings(el.querySelector('sb-page div.secondary.slot'))).toEqual(
-      ['Killswitch', 'Risk metrics', ...BREAKDOWN]);
+      ['Killswitch', 'Resting orders', 'Risk metrics', ...BREAKDOWN]);
+  });
+
+  const BRAKE_ON = { on: true, reason: '4 consecutive outside-regular stop-outs', at: '2026-12-08T07:14:00Z', streak: 4, entries: 'on' };
+  const resting = (el: HTMLElement) => el.querySelector<HTMLElement>('sb-panel[heading="Resting orders"]')!;
+  const clearButton = (el: HTMLElement) => resting(el).querySelector<HTMLButtonElement>('button[data-action="ext-brake"]');
+
+  it('shows the heat the issuer counts, resting plans included (v267)', async () => {
+    const el = (await renderPage({ resting_heat: 1.25, issue_heat: 4.25 } as Partial<RiskData>)).nativeElement as HTMLElement;
+    const line = resting(el).querySelector('[data-testid="issue-heat"]')!;
+    expect(line.textContent).toContain('Heat at issue (open + resting plans)');
+    expect(line.textContent).toContain('4.25% · 1.25% of it from resting plans');
+    expect(resting(el).querySelector('.issue-over')).toBeNull();
+  });
+
+  it('warns at the cap that new plans are rejected (v267)', async () => {
+    const el = (await renderPage({ resting_heat: 18, issue_heat: 21 } as Partial<RiskData>)).nativeElement as HTMLElement;
+    expect(resting(el).querySelector('.issue-over')?.textContent).toContain('new plans are rejected until heat falls');
+  });
+
+  it('shows the panel with no open position too, outside the No open risk state (v267)', async () => {
+    const el = (await renderPage({ positions: [], resting_heat: 2, issue_heat: 2 } as Partial<RiskData>)).nativeElement as HTMLElement;
+    expect(el.textContent).toContain('No open risk');
+    expect(resting(el).querySelector('[data-testid="issue-heat"]')?.textContent).toContain('2.00%');
+  });
+
+  it('reads an older server as unavailable, never as clear (v267)', async () => {
+    const el = (await renderPage()).nativeElement as HTMLElement;
+    expect(resting(el).querySelector('[data-testid="issue-heat"]')?.textContent).toContain('—');
+    expect(resting(el).querySelector('[data-testid="ext-brake-state"]')?.textContent?.trim()).toBe('Unavailable');
+    expect(clearButton(el)).toBeNull();
+  });
+
+  it('offers Clear brake to the admin only while engaged, through a hold-to-confirm dialog (v267)', async () => {
+    const fixture = await renderPage({ ext_brake: BRAKE_ON } as Partial<RiskData>);
+    const el = fixture.nativeElement as HTMLElement;
+    const backend = TestBed.inject(HttpTestingController);
+    expect(resting(el).querySelector('[data-testid="ext-brake-state"]')?.textContent?.trim()).toBe('BRAKE ENGAGED');
+    expect(resting(el).textContent).toContain('4 outside-regular stop-outs in a row');
+    clearButton(el)!.click();
+    fixture.detectChanges();
+    backend.expectNone('/api/v1/risk/ext-brake');
+    confirmTwoStep(el, fixture);
+    const request = backend.expectOne('/api/v1/risk/ext-brake');
+    expect(request.request.body).toEqual({ on: false });
+    request.flush({ ext_brake: { ...BRAKE_ON, on: false, reason: null, at: null, streak: 0 } });
+    await fixture.whenStable(); fixture.detectChanges();
+    expect(resting(el).querySelector('[data-testid="ext-brake-state"]')?.textContent?.trim()).toBe('Clear');
+    expect(clearButton(el)).toBeNull();
+  });
+
+  it('shows no Clear brake to a viewer (v267)', async () => {
+    role = 'viewer';
+    const el = (await renderPage({ ext_brake: BRAKE_ON } as Partial<RiskData>)).nativeElement as HTMLElement;
+    expect(clearButton(el)).toBeNull();
+    expect(resting(el).textContent).toContain('BRAKE ENGAGED');
+  });
+
+  it('holds a failed clear in the panel (v267)', async () => {
+    const fixture = await renderPage({ ext_brake: BRAKE_ON } as Partial<RiskData>);
+    const el = fixture.nativeElement as HTMLElement;
+    clearButton(el)!.click();
+    fixture.detectChanges();
+    confirmTwoStep(el, fixture);
+    TestBed.inject(HttpTestingController).expectOne('/api/v1/risk/ext-brake').flush(DOWN, UNAVAILABLE);
+    fixture.detectChanges();
+    expect(resting(el).querySelector('[role="alert"]')?.textContent).toContain('Could not clear the extended-hours brake');
   });
 
   it('puts the killswitch button in the header actions, solid danger while clear', async () => {
@@ -1150,6 +1217,36 @@ describe('Risk KPI helpers (v195 §5.2)', () => {
     const c = { index: 3, tickers: ['F', 'G', 'H'] };
     expect(largestCluster([a, b, c])).toBe(b);
     expect(largestCluster([])).toBeNull();
+  });
+});
+
+describe('Resting orders helpers (v267)', () => {
+  const brake = (over = {}) => ({ on: false, reason: null, at: null, streak: 0, entries: 'on', ...over });
+
+  it('names the brake state, unreadable included', () => {
+    expect([brakeStateText(null), brakeStateText(brake({ on: null })), brakeStateText(brake({ on: true })),
+      brakeStateText(brake())]).toEqual(['Unavailable', 'Unavailable', 'BRAKE ENGAGED', 'Clear']);
+  });
+
+  it('says what new plans do in each state', () => {
+    expect(extEntriesNote(brake({ entries: 'off', on: true }))).toContain('off by setting (EXT_ENTRIES)');
+    expect(extEntriesNote(brake({ on: true }))).toContain('The brake stopped extended-hours entries');
+    expect(extEntriesNote(brake({ on: null }))).toContain('the bot treats it as engaged');
+    expect(extEntriesNote(brake())).toContain('New plans may rest in every live session (23h)');
+    expect(extEntriesNote(null)).toContain('unavailable from this server');
+  });
+
+  it('details a trip, and a running streak while clear', () => {
+    expect(brakeDetailText(brake({ on: true, streak: 4, reason: 'four in a row', at: null })))
+      .toBe('4 outside-regular stop-outs in a row · Reason: four in a row');
+    expect(brakeDetailText(brake({ streak: 1 }))).toBe('1 outside-regular stop-out in a row so far');
+    expect(brakeDetailText(brake())).toBeNull();
+  });
+
+  it('prints issue heat with its resting share, and a dash for no figure', () => {
+    expect(issueHeatNote(4.25, 1.25)).toBe('4.25% · 1.25% of it from resting plans');
+    expect(issueHeatNote(null, 1.25)).toBe('— · 1.25% from resting plans');
+    expect(issueHeatNote(undefined, undefined)).toBe('—');
   });
 });
 

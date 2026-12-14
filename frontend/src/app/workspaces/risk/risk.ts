@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 
 import { IfAdminDirective } from '../../auth/if-admin.directive';
-import { RiskAvailability, RiskPosition, SectorHeat } from '../../api/models';
+import { ExtBrake, RiskAvailability, RiskPosition, SectorHeat } from '../../api/models';
 import { ConnectionStore } from '../../stores/connection.store';
 import { PreferencesStore } from '../../stores/preferences.store';
 import { RiskStore } from '../../stores/risk.store';
@@ -173,6 +173,38 @@ export function largestCluster<T extends { tickers: readonly string[] }>(cluster
     if (best === null || cluster.tickers.length > best.tickers.length) best = cluster;
   }
   return best;
+}
+
+/** v267: the issuer's heat line; a missing figure prints as a dash, never 0. */
+export function issueHeatNote(issue: number | null | undefined, resting: number | null | undefined): string {
+  if (issue === null || issue === undefined) {
+    return resting === null || resting === undefined ? ABSENT : `${ABSENT} · ${riskPct(resting)} from resting plans`;
+  }
+  return `${riskPct(issue)} · ${riskPct(resting ?? null)} of it from resting plans`;
+}
+
+export function brakeStateText(b: ExtBrake | null): string {
+  if (b === null || b.on === null) return 'Unavailable';
+  return b.on ? 'BRAKE ENGAGED' : 'Clear';
+}
+
+export function extEntriesNote(b: ExtBrake | null): string {
+  if (b === null) return 'Extended-hours entry state is unavailable from this server.';
+  if (b.entries !== 'on') return 'Extended-hours entries are off by setting (EXT_ENTRIES): new plans are regular hours only.';
+  if (b.on === null) return 'The brake state is unavailable; the bot treats it as engaged, so new plans are regular hours only.';
+  if (b.on) return 'The brake stopped extended-hours entries: new plans are regular hours only. Plans already resting keep the order line they were issued with.';
+  return 'New plans may rest in every live session (23h). Open stops rest 23h either way.';
+}
+
+export function brakeDetailText(b: ExtBrake | null): string | null {
+  if (b === null) return null;
+  const streak = b.streak ?? 0;
+  const run = `${streak} outside-regular stop-out${streak === 1 ? '' : 's'} in a row`;
+  if (b.on === true) {
+    return [b.at ? `Tripped ${dateTime(b.at)}` : null, b.streak !== null ? run : null,
+      b.reason ? `Reason: ${b.reason}` : null].filter(Boolean).join(' · ') || null;
+  }
+  return b.on === false && streak > 0 ? `${run} so far` : null;
 }
 
 /**
@@ -462,6 +494,42 @@ export function largestCluster<T extends { tickers: readonly string[] }>(cluster
       </div>
     </sb-panel>
 
+    <!-- v267 spec § 3: the heat the issuer enforces, resting plans included,
+         and the extended-hours brake. Outside the heat sb-async on purpose:
+         with no open position resting plans can be all the heat there is. -->
+    <sb-panel page-secondary heading="Resting orders">
+      <p class="gap-risk" data-testid="issue-heat">
+        <span class="gap-risk-label">Heat at issue (open + resting plans)</span>
+        <span class="num">{{ issueNote() }}</span>
+      </p>
+      @if (issueOverCap()) {
+        <p class="heat-note warn issue-over">At or over the cap: new plans are rejected until heat falls.</p>
+      }
+      <div class="kill">
+        <div class="kill-state">
+          <span class="kill-value" data-testid="ext-brake-state" role="status" [class.warn]="store.extBrake()?.on === true">
+            {{ brakeState() }}
+          </span>
+          <p class="kill-explain">{{ entriesNote() }}</p>
+          @if (brakeDetail(); as detail) { <p class="kill-detail">{{ detail }}</p> }
+        </div>
+        @if (store.extBrake()?.on === true) {
+          <div *sbIfAdmin class="kill-actions">
+            <button sb-button data-action="ext-brake" variant="secondary" type="button" class="sb-hit"
+              [loading]="store.clearingBrake()" [disabled]="store.clearingBrake()" (click)="askingBrake.set(true)">
+              Clear brake
+            </button>
+          </div>
+        }
+      </div>
+      @if (store.brakeError(); as message) {
+        <p class="command-error" role="alert">
+          {{ message }}
+          <button sb-button variant="ghost" type="button" (click)="store.dismissBrakeError()">Dismiss</button>
+        </p>
+      }
+    </sb-panel>
+
     <!-- institutional risk metrics (v85 D37) ------------------------------
          Six sb-stat-tiles over R8-01's computations, each carrying the
          sample it was actually computed from -- distributional metrics
@@ -636,6 +704,17 @@ export function largestCluster<T extends { tickers: readonly string[] }>(cluster
       dangerVariant="danger"
       (confirmed)="confirm()"
       (cancelled)="asking.set(false)"
+    />
+    <sb-confirm-dialog
+      [open]="askingBrake()"
+      title="Clear the extended-hours brake"
+      [requireHold]="true"
+      [consequence]="brakeConsequence"
+      confirmLabel="Clear brake"
+      [working]="store.clearingBrake()"
+      dangerVariant="danger"
+      (confirmed)="confirmBrake()"
+      (cancelled)="askingBrake.set(false)"
     />
     </sb-page>
 
@@ -999,6 +1078,24 @@ export class Risk {
     return [kill.at ? `Engaged ${dateTime(kill.at)}` : null,
       kill.reason ? `Reason: ${kill.reason}` : null].filter(Boolean).join(' · ') || null;
   });
+
+  protected readonly askingBrake = signal(false);
+  protected readonly issueNote = computed(() => issueHeatNote(this.store.issueHeatPct(), this.store.restingHeatPct()));
+  protected readonly issueOverCap = computed(() => {
+    const issue = this.store.issueHeatPct();
+    const cap = this.store.heatCapPct();
+    return issue !== null && cap !== null && issue >= cap;
+  });
+  protected readonly brakeState = computed(() => brakeStateText(this.store.extBrake()));
+  protected readonly entriesNote = computed(() => extEntriesNote(this.store.extBrake()));
+  protected readonly brakeDetail = computed(() => brakeDetailText(this.store.extBrake()));
+  protected readonly brakeConsequence = 'Clear the brake so plans issued from now on may rest in extended hours again. '
+    + 'Plans already resting keep their order line. The bot trips it again after EXT_LOSS_STREAK outside-regular stop-outs in a row.';
+
+  protected confirmBrake(): void {
+    this.store.clearExtBrake();
+    this.askingBrake.set(false);
+  }
 
   protected readonly dialogTitle = computed(() => this.requestedOn() === false
     ? 'Release the killswitch' : 'Engage the killswitch');
