@@ -1,13 +1,13 @@
 # Codex instructions
 
-**Claude Code and Codex collaborate here, and Claude is the primary operator.**
+**Claude is the primary operator; Codex follows.**
 `CLAUDE.md` and `docs/claude/` are canonical; this file is their concise Codex
 mirror, synced one-way by Claude. A Codex instruction never modifies the
 canonical Claude docs; if the two disagree, this file is wrong. Read the
 relevant document before working in its area. Never load plan files, indexes or
 historical plans in full when a narrow extract suffices.
 
-**Codex runs the same setup as Claude, not a lookalike.** Every Claude setup
+**Codex runs Claude's setup.** Every Claude setup
 change lands with its Codex mirror in one commit;
 `tests/hooks/test_codex_mirror.py` fails otherwise:
 
@@ -40,10 +40,11 @@ detail belongs in `docs/claude/`.
 
 ## Far-off scheduled work
 
-Work that must run later is scheduled on the Hetzner VM as cron
+Later work is scheduled on the Hetzner VM as cron
 (`scripts/ops/`, idempotent `install_<name>_cron.sh`, logs in `logs/`), never
-on the dev laptop. Cron runs read-only checks; suite runs, commits and close-outs wait. One exception: the Windows task `SwingBot backup pull`
-(`scripts/ops/install_pull_task.ps1`, v265) pulls VM backups to the PC daily, since a pull to the PC can only run there. Detail: `docs/claude/working-conventions.md` § Scheduling.
+on the dev laptop. Cron runs read-only checks; suite runs, commits and close-outs wait.
+Exception (v265): the daily Windows task `SwingBot backup pull` (PC-side pull,
+`scripts/ops/install_pull_task.ps1`). Detail: `docs/claude/working-conventions.md` § Scheduling.
 
 ## No paid usage
 
@@ -90,8 +91,8 @@ default changes, update `.env.example` too. Never expose or read `.env` or
 
 Entry points: `python bot.py` and `python admin_ui.py` (Flask `/api/v1/*` plus
 Angular SPA from `frontend/`). One image builds the frontend; bot/admin/refresher
-run as separate containers. Configuration is schema-driven through
-`swingbot/config.py` and hot-reloaded by SIGHUP.
+run as separate containers. Config is schema-driven
+(`swingbot/config.py`), hot-reloaded by SIGHUP.
 
 **Admin SPA spacing (v89):** sibling panels are gapped by one token,
 `--section-gap` (`.sb-stack`/host grids); no panel outer margins bar phone bleed.
@@ -117,8 +118,8 @@ or call a suite green unread. Where the persona conflicts with a rule, the rule 
 
 ## Decision standards
 
-No question budget. When a request is ambiguous, a premise looks wrong, or a
-call is the partner's, ask instead of assuming: one question per message, via
+No question budget. If a request is ambiguous, a premise looks wrong, or the
+call is the partner's, ask: one question per message, via
 your runtime's structured-choice mechanism if it has one, else one concise
 question; recommended option first, never an open A/B/C essay. Never ask which
 option to take *after* a finding is established; record it. Once a plan task's
@@ -226,8 +227,8 @@ Read the `docs/claude/` file:
 
 ## Skills: the same ones Claude uses
 
-Claude's skills are mirrored under `.agents/skills/<name>/`; each is a short
-checklist pointing at the `docs/claude/` reasoning. **When the situation below arises, the skill must run
+Claude's skills are mirrored under `.agents/skills/<name>/` as short
+checklists. **When the situation below arises, the skill must run
 before you act.** If it did not trigger on its own, invoke it (`$<name>`):
 
 | Situation | Read |
@@ -394,8 +395,8 @@ then decide on another. Parallel subagents need the partner's explicit request;
 a plan's parallelisation section only describes what could run concurrently. The
 project Codex config enforces this one-agent limit.
 
-Claude's role agents are mirrored as Codex agents (`.codex/agents/`); route the
-same work to them so bulk output stays out of your context:
+Route work to Claude's role agents, mirrored in `.codex/agents/`, to keep bulk
+output out of your context:
 `test-runner` (full or fast suite), `backtest-runner` (runs past ~2 minutes),
 `prod-inspector` (read-only VM questions), `symbol-verifier` (named symbols
 exist), `task-implementer` then `task-reviewer` (one plan task each: `task_handoff.py <plan> <id>` writes the handoff; `agent_cost.py` checks cost),
@@ -443,8 +444,8 @@ Detail: `docs/claude/code-complexity.md`.
 
 ## Concurrent sessions and stale checkouts
 
-Other sessions work in this same working tree and commit on their own schedule;
-other Claude worktrees live under `.claude/worktrees/`.
+Other sessions share this working tree and commit at any time; Claude
+worktrees live under `.claude/worktrees/`.
 
 - Before any status claim or commit, run `git fetch origin && git status -sb`
   (or `git rev-list --left-right --count main...origin/main`). A checkout that is
@@ -535,6 +536,6 @@ must be recorded in the observability test, never hidden by a grid change. Live
 scan and replay gating differ through OPEX and manual-scan behaviour; do not
 unify them without a separate behaviour-change decision.
 
-Make focused, isolated changes that preserve module seams and style. Run
-proportionate verification and report the command and result. For edits, end
-with the file summary your global Codex instructions require.
+Keep changes focused, preserving module seams and style. Verify and report the
+command and result. After edits, end with the file summary your global Codex
+instructions require.
