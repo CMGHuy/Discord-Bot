@@ -1,6 +1,7 @@
 """v270 Part 2: the intraday (15-minute SPY) trend audit, staged and checkpointed.
 
     python scripts/research/trend_audit_intraday.py [--store NAME] [--cache-dir DIR] [--work-dir DIR] {stage0,stage1,stage2,stage3}
+    python scripts/research/trend_audit_intraday.py stage3 [--trades PATH]
 
 DESCRIBES DETECTORS, NOT A STRATEGY: it moves no gate and selects no entry.
 Input rule: SPY 15-minute RTH bars come through history_store.load (never
@@ -31,12 +32,14 @@ from scripts.research import regime_base_rates as rbr  # noqa: E402
 from scripts.research import trend_audit_general as gs  # noqa: E402
 from swingbot.core.backtesting import trend_audit as ta  # noqa: E402
 from swingbot.core.backtesting.trend_audit import fingerprint as fp  # noqa: E402
+from swingbot.core.backtesting.trend_audit import forecast as fc  # noqa: E402
 from swingbot.core.backtesting.trend_audit import intraday_detectors as idet  # noqa: E402
 from swingbot.core.backtesting.trend_audit import intraday_metrics as im  # noqa: E402
 from swingbot.core.backtesting.trend_audit import intraday_truth as itr  # noqa: E402
 from swingbot.core.backtesting.trend_audit import lookahead as la  # noqa: E402
 from swingbot.core.backtesting.trend_audit import sessions as tas  # noqa: E402
 from swingbot.core.backtesting.trend_audit import states  # noqa: E402
+from swingbot.core.backtesting.trend_audit import trade_split as ts  # noqa: E402
 from swingbot.core.backtesting.trend_audit.sessions import AuditSession  # noqa: E402
 from swingbot.core.market import bear_regime as br  # noqa: E402
 from swingbot.core.market import intraday_trend as it  # noqa: E402
@@ -51,6 +54,12 @@ LAST_BAR = datetime.combine(ta.END, time(15, 45))
 STORE_HASHES = "store_hashes.json"
 STORE_KEY = "SPY_15min"
 STATES_CHECKPOINT = "states.jsonl"
+HAS_UP = {det: True for det in idet.INTRADAY_DETECTORS}
+FILL_FIELD = "issued_at"
+R_FIELD = "r_net"
+PLAN_B = "docs/superpowers/plans/2026-11-30-v259-intraday-replay-shot_0-index.md"
+NY = "America/New_York"
+NO_STAGE1_PASSER = "no Stage-1 passer: the intraday chain ends at Stage 1"
 
 
 # ---------------------------------------------------------------- inputs
@@ -315,6 +324,83 @@ def stage1_markdown(payload: dict) -> str:
     ])
 
 
+# ---------------------------------------------------------------- Stages 2-3
+
+def _intraday_title(markdown: str) -> str:
+    """The general layout under this part's title."""
+    return markdown.replace("# v270 general audit", "# v270 intraday audit", 1)
+
+
+def stage2(bars: pd.DataFrame, sessions: Sequence[AuditSession], work_dir: Path) -> dict:
+    s1 = gs.require_ok(work_dir, 1)
+    passers = list(s1["passers"])
+    st = states_checkpointed(bars, sessions, work_dir)
+    body = gs.forecast_payload("intraday", st, baseline="D0", reference=(), passers=passers,
+                               fwd=fc.intraday_forward(bars), blocks=fc.intraday_blocks(bars),
+                               has_up=HAS_UP)
+    notes = [] if passers else [NO_STAGE1_PASSER]
+    payload = gs.native({"ok": True, "problems": [], **body, "notes": notes})
+    gs.write_outputs(work_dir, 2, payload, stage2_markdown(payload))
+    return payload
+
+
+def stage2_markdown(payload: dict) -> str:
+    return _intraday_title(gs.stage2_markdown(payload))
+
+
+def _blocked(trades: Path | None) -> dict:
+    given = "no --trades given" if trades is None else str(trades)
+    return {"ok": False, "problems": [], "status": "blocked",
+            "reason": f"v259 Plan B replay rows are absent ({given}): "
+                      f"Part 2 stops at Stage 2 ({PLAN_B})",
+            "passers": [], "results": {}, "gate": {}, "comparisons": [], "untested": [],
+            "trades": None if trades is None else str(trades), "trades_sha256": None}
+
+
+def _naive_new_york(rows: Sequence[dict]) -> list[dict]:
+    """Fill times as naive New York, the states index's clock: an aware time is
+    converted, since a naive index never matches it and would tag UNKNOWN."""
+    out = []
+    for row in rows:
+        when = pd.Timestamp(row[FILL_FIELD]) if FILL_FIELD in row else None
+        if when is not None and when.tzinfo is not None:
+            row = {**row, FILL_FIELD: when.tz_convert(NY).tz_localize(None).isoformat()}
+        out.append(row)
+    return out
+
+
+def _ran(bars: pd.DataFrame, sessions: Sequence[AuditSession], work_dir: Path,
+         passers: Sequence[str], path: Path) -> dict:
+    rows, drops = ts.load_trade_rows(path, time_field=FILL_FIELD, r_field=R_FIELD)
+    st = states_checkpointed(bars, sessions, work_dir)
+    body = gs.split_payload("intraday", st, baseline="D0", reference=(), passers=list(passers),
+                            rows=_naive_new_york(rows), time_field=FILL_FIELD, r_field=R_FIELD)
+    return {"ok": True, "problems": [], **body, "status": "ran", "rows": len(rows),
+            "drops": drops, "trades": str(path), "trades_sha256": frd.sha256_file(path)}
+
+
+def stage3(bars: pd.DataFrame, sessions: Sequence[AuditSession], work_dir: Path,
+           trades: Path | None) -> dict:
+    """Order is the decision: no Stage-2 passer is "not run" (nothing needs Plan B's
+    rows); passers without the rows file is "blocked"; otherwise the split runs."""
+    s2 = gs.require_ok(work_dir, 2)
+    if not s2["passers"]:
+        payload = gs._not_run()
+    elif trades is None or not Path(trades).is_file():
+        payload = _blocked(trades)
+    else:
+        payload = _ran(bars, sessions, work_dir, s2["passers"], Path(trades))
+    payload = gs.native(payload)
+    gs.write_outputs(work_dir, 3, payload, stage3_markdown(payload))
+    return payload
+
+
+def stage3_markdown(payload: dict) -> str:
+    if payload["status"] == "blocked":
+        return f"**Status:** blocked\n\n{payload['reason']}\n"
+    return _intraday_title(gs.stage3_markdown(payload))
+
+
 # ---------------------------------------------------------------- CLI
 
 _RUNNERS: dict = {
@@ -322,6 +408,9 @@ _RUNNERS: dict = {
         bars_rth, bars, sessions, args.work_dir,
         expected_days=expected_days(gs.load_inputs(args.cache_dir)[0])),
     "stage1": lambda bars_rth, bars, sessions, args: stage1(bars, sessions, args.work_dir),
+    "stage2": lambda bars_rth, bars, sessions, args: stage2(bars, sessions, args.work_dir),
+    "stage3": lambda bars_rth, bars, sessions, args: stage3(
+        bars, sessions, args.work_dir, args.trades),
 }
 
 
@@ -331,8 +420,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--cache-dir", type=Path, default=frd.CACHE_DIR)
     parser.add_argument("--work-dir", type=Path, default=WORK_DIR)
     sub = parser.add_subparsers(dest="stage", required=True)
-    for name in _RUNNERS:
-        sub.add_parser(name)
+    stages = {name: sub.add_parser(name) for name in _RUNNERS}
+    stages["stage3"].add_argument("--trades", type=Path, default=None)
     return parser
 
 
