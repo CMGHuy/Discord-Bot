@@ -54,7 +54,7 @@ describe('palette items (v195 §3.1)', () => {
       .toMatchObject({ route: '/system', queryParams: { tab: 'logs' }, sub: 'System' });
     expect(TAB_PAGES.map((item) => `${item.route}?tab=${item.queryParams!['tab']}`)).toEqual([
       '/insights/analytics?tab=attribution', '/insights/analytics?tab=execution', '/insights/analytics?tab=edge',
-      '/insights/analytics?tab=pipeline', '/insights/analytics?tab=tuning', '/insights/analytics?tab=partials', '/insights/analytics?tab=cancels',
+      '/insights/analytics?tab=pipeline', '/insights/analytics?tab=tuning', '/insights/analytics?tab=partials', '/insights/analytics?tab=cancels', '/insights/analytics?tab=rth-cf',
       '/insights/reports?tab=gates',
       '/system?tab=scan', '/system?tab=providers', '/system?tab=logs',
       '/watchlist?tab=earnings',

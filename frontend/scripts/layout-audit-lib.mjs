@@ -17,7 +17,7 @@ export const ROUTES = Object.freeze([
   '/plans/:plan',
   '/insights/analytics', '/insights/analytics?tab=attribution', '/insights/analytics?tab=execution',
   '/insights/analytics?tab=edge', '/insights/analytics?tab=pipeline', '/insights/analytics?tab=tuning',
-  '/insights/analytics?tab=partials', '/insights/analytics?tab=cancels', '/insights/analytics?tab=benchmark',
+  '/insights/analytics?tab=partials', '/insights/analytics?tab=cancels', '/insights/analytics?tab=rth-cf', '/insights/analytics?tab=benchmark',
   '/insights/research', '/insights/reports', '/insights/reports?tab=gates', '/insights/guide', '/insights/guide/pipeline', '/insights/guide/strategies',
   '/watchlist', '/watchlist/:symbol',
   '/risk',
