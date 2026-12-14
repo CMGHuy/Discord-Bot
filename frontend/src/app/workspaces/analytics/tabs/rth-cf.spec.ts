@@ -103,6 +103,12 @@ describe('RthCfTab (v267 spec § 8)', () => {
     expect(render(RTH_CF_DECIDED).el.querySelector('[data-testid="rth-cf-verdict"]')!.classList).toContain('off');
   });
 
+  it('stacks the panels by the width of the tab, so a tablet never scrolls a session table', () => {
+    const css = componentCss('app/workspaces/analytics/tabs/rth-cf.ts');
+    expect(ruleBody(css, ':host')).toContain('container-type: inline-size');
+    expect(css).toMatch(/@container \(max-width: 759px\)\s*\{\s*\.panels\s*\{\s*grid-template-columns: minmax\(0, 1fr\)/);
+  });
+
   it('sets the panels two across and scrolls a wide table inside its panel', () => {
     const css = componentCss('app/workspaces/analytics/tabs/rth-cf.ts');
     expect(ruleBody(css, '.panels')).toContain('repeat(2, minmax(0, 1fr))');
