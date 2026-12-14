@@ -158,3 +158,15 @@ def test_decisive_names_the_judged_plans_in_decision_order():
 
 def test_a_pending_verdict_judges_no_plans():
     assert rp.decisive([_pair(i, -0.5) for i in range(99)])["plan_ids"] == []
+
+
+@pytest.mark.parametrize("at", [None, "2024-01-02", "not a stamp"])
+def test_an_unstamped_live_close_decides_at_the_counterfactual_termination(at):
+    [pair] = rp.build_pairs([_closed("J", -1.6, at=at)], [_row("J", -1.07)])
+    assert pair.complete and pair.decided_at == T0
+
+
+def test_a_sampled_fill_print_flags_the_pair():
+    plan = _closed("K", -1.2, fill_print={"sampled": True})
+    [pair] = rp.build_pairs([plan], [_row("K", -1.0)])
+    assert pair.sampled is True and rp.decisive([pair], n_required=1)["eligible"] == 0
