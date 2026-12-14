@@ -29,10 +29,12 @@ import fetch_regime_data as frd  # noqa: E402
 from scripts.research import regime_base_rates as rbr  # noqa: E402
 from swingbot.core.backtesting import trend_audit as ta  # noqa: E402
 from scripts.reports.reconcile.checkpoint import JsonlCheckpoint  # noqa: E402
+from swingbot.core.backtesting.trend_audit import fingerprint as fp  # noqa: E402
 from swingbot.core.backtesting.trend_audit import general_detectors as gd  # noqa: E402
 from swingbot.core.backtesting.trend_audit import general_metrics as gm  # noqa: E402
 from swingbot.core.backtesting.trend_audit import general_truth as gt  # noqa: E402
 from swingbot.core.backtesting.trend_audit import lookahead as la  # noqa: E402
+from swingbot.core.backtesting.trend_audit import peaks  # noqa: E402
 from swingbot.core.backtesting.trend_audit import sessions as tas  # noqa: E402
 from swingbot.core.backtesting.trend_audit import states  # noqa: E402
 from swingbot.core.backtesting.trend_audit import zigzag as zz  # noqa: E402
@@ -288,11 +290,26 @@ def stage0_markdown(payload: dict) -> str:
 # ---------------------------------------------------------------- Stage 1
 
 RAW_CHECKPOINT = "raw_labels.jsonl"
+# Every module whose source decides a raw label (gd and what it imports).
+RAW_MODULES = (gd, peaks, states, br, ep)
 _SCALARS = (str, int, float, bool, type(None))
 
 
+def raw_fingerprint() -> str:
+    """Fingerprint of the code behind raw labels; a row stamped otherwise is recomputed."""
+    return fp.code_fingerprint(RAW_MODULES)
+
+
+def _check_complete(det: str, series: pd.Series) -> None:
+    missing = series.index[series.isna()]
+    if len(missing):
+        raise ValueError(f"{det} has no raw label for {len(missing)} session(s), "
+                         f"first {missing[0].date().isoformat()}")
+
+
 def _assemble(rows: Sequence[dict], days: pd.DatetimeIndex) -> dict[str, pd.Series]:
-    """Rows -> one object series per detector, reindexed exactly onto ``days``."""
+    """Rows -> one object series per detector, reindexed exactly onto ``days``;
+    a session without a label raises rather than reading as NaN."""
     parts: dict[str, list[pd.Series]] = {det: [] for det in gd.GENERAL_DETECTORS}
     for row in rows:
         parts[row["det"]].append(pd.Series(row["v"], index=pd.DatetimeIndex(row["d"]), dtype=object))
@@ -300,25 +317,36 @@ def _assemble(rows: Sequence[dict], days: pd.DatetimeIndex) -> dict[str, pd.Seri
     for det in gd.GENERAL_DETECTORS:
         joined = pd.concat(parts[det]) if parts[det] else pd.Series([], dtype=object)
         out[det] = joined.sort_index().reindex(days).astype(object).rename(det)
+        _check_complete(det, out[det])
     return out
 
 
+def _current_rows(checkpoint: JsonlCheckpoint, stamp: str) -> dict[str, dict]:
+    """Latest row per unit, keeping only rows stamped with ``stamp``."""
+    return {row["unit"]: row for row in checkpoint.rows() if row.get("fp") == stamp}
+
+
 def raw_labels_checkpointed(spy, vix, work_dir: Path) -> dict[str, pd.Series]:
-    """Raw labels per detector, one checkpointed unit per detector x calendar year."""
+    """Raw labels per detector, one checkpointed unit per detector x calendar year.
+
+    A unit is reused only when its row carries ``raw_fingerprint()``; a row from
+    other detector code is recomputed and the new row supersedes it."""
     days = sessions_of(spy)
     years = sorted({ts.year for ts in days})
     units = [(det, year) for det in gd.GENERAL_DETECTORS for year in years]
     checkpoint = JsonlCheckpoint(Path(work_dir) / RAW_CHECKPOINT)
-    done = checkpoint.done()
+    stamp = raw_fingerprint()
+    done = set(_current_rows(checkpoint, stamp))
     for n, (det, year) in enumerate(units, start=1):
         key = f"{det}:{year}"
         if key in done:
             continue
         raw = gd.raw_labels(det, spy, vix, sessions=days[days.year == year])
-        checkpoint.append(key, {"det": det, "d": [ts.date().isoformat() for ts in raw.index],
+        checkpoint.append(key, {"unit": key, "det": det, "fp": stamp,
+                                "d": [ts.date().isoformat() for ts in raw.index],
                                 "v": [str(v) for v in raw.tolist()]})
         print(f"raw {key} ({n}/{len(units)}, {100 * n // len(units)}%)", flush=True)
-    return _assemble(checkpoint.rows(), days)
+    return _assemble(list(_current_rows(checkpoint, stamp).values()), days)
 
 
 def confirmed_states(spy, vix, work_dir: Path, names: Sequence[str]) -> dict[str, pd.Series]:

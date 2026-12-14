@@ -294,3 +294,24 @@ def test_main_stage1_refuses_until_stage0_ran(tmp_path):
     assert exc.value.code == 2
     assert run(cache, work, "stage0") == 0 and run(cache, work, "stage1") == 0
     assert (work / "stage1.json").exists()
+
+
+def test_raw_labels_recompute_rows_from_other_detector_code(tmp_path, monkeypatch, capsys):
+    spy, vix = frames93()
+    first = gs.raw_labels_checkpointed(spy, vix, tmp_path)
+    capsys.readouterr()
+    monkeypatch.setattr(gs, "raw_fingerprint", lambda: "other-code")
+    again = gs.raw_labels_checkpointed(spy, vix, tmp_path)
+    assert "(10/10, 100%)" in capsys.readouterr().out
+    assert all(again[d].tolist() == first[d].tolist() for d in first)
+    rows = [json.loads(x)["row"] for x in
+            (tmp_path / gs.RAW_CHECKPOINT).read_text(encoding="utf-8").splitlines()]
+    assert {r["fp"] for r in rows} == {gs.fp.code_fingerprint(gs.RAW_MODULES), "other-code"}
+
+
+def test_assemble_refuses_a_session_without_a_label():
+    days = pd.DatetimeIndex(["1994-01-03", "1994-01-04", "1994-01-05"])
+    rows = [{"det": d, "d": ["1994-01-03", "1994-01-05"], "v": ["UP", "UP"]}
+            for d in gd.GENERAL_DETECTORS]
+    with pytest.raises(ValueError, match="G0 has no raw label for 1 session.*1994-01-04"):
+        gs._assemble(rows, days)
