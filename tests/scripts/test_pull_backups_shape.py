@@ -1,9 +1,17 @@
 """pull_backups.sh's step order and safety rules (v120 section 2). It needs the
 VM, so this pins what an edit could silently break."""
+import base64
+import hashlib
+import json
+import os
 import pathlib
 import re
+import subprocess
+import sys
 
 import pytest
+
+from tests.scripts.conftest import _working_bash
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[2] / "scripts" / "ops" / "pull_backups.sh"
 
@@ -92,7 +100,7 @@ def test_empty_argument_guards_on_destructive_remote_modes(src):
 
 def test_stage_calls_do_not_read_the_script_from_stdin(src):
     assert "./scripts/ops/backup_db.sh)\"" not in src
-    assert "backup_db.sh </dev/null" in src
+    assert "./scripts/ops/backup_db.sh --source pull </dev/null" in src
     assert "docker compose exec -T db psql" in src
     assert re.search(r"SHOW server_version'[^\n]*</dev/null", src)
 
@@ -412,3 +420,271 @@ def test_refused_and_stable_runs_never_write_nothing_pulled(tmp_path):
     assert not (root / "backups" / "LAST_PULL").exists()
     root, r = _run_script(tmp_path, ["--stable", "stable-2026-10-01"], stamp, ["cat >/dev/null", "exit 1"])
     assert not (root / "backups" / "LAST_PULL").exists()
+
+
+# ---- v265: the pull tells the VM ---------------------------------------------
+
+ISO = r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"
+
+def _log_line():
+    return "printf '%s\\n' \"$1\" >> \"$CALLS\""
+
+def _marking_shim(mark_rc=0, stream_ok=True):
+    """The complete-pull shim plus: every command line is appended to $CALLS
+    and `mark` exits mark_rc. stream_ok=False: stream sends a short tar, fails."""
+    head = ["cat >/dev/null", _log_line(), 'case "$1" in', f'  *"mark "*) exit {mark_rc} ;;']
+    if stream_ok:
+        return head + _complete_pull_shim()[2:]
+    return head + ['  *"stream "*) set -- $1; d="$(mktemp -d)"; mkdir "$d/$5"; echo hi > "$d/$5/f"; '
+                   'tar czf - -C "$d" "$5" | base64 -w0; exit 1 ;;', "  *) exit 0 ;;", "esac"]
+
+def _run_pull(base, stamp, shim_body, args=(), bash_env=None):
+    """Run the real script from a copied repo under base; returns
+    (backups dir, completed process, logged wrapper command lines)."""
+    root = base / "repo"
+    (root / "scripts" / "ops").mkdir(parents=True, exist_ok=True)
+    for n in ("pull_backups.sh", "backup_manifest.py"):
+        (root / "scripts" / "ops" / n).write_bytes((SCRIPT.parent / n).read_bytes())
+    shim = base / "shim.sh"
+    shim.write_text(chr(10).join(shim_body) + chr(10), encoding="utf-8", newline=chr(10))
+    calls = base / "calls.log"
+    backups = root / "backups"
+    env = {**os.environ, "SSH_HETZNER": shim.as_posix(), "PULL_STAMP": stamp,
+           "PY": sys.executable.replace(chr(92), "/"), "ROOT": root.as_posix(),
+           "CALLS": calls.as_posix(), "SWINGBOT_BACKUPS_DIR": backups.as_posix()}
+    if bash_env:    # sourced by the script's bash first; a function there beats PATH
+        env["BASH_ENV"] = bash_env
+    r = subprocess.run([_bash(), (root / "scripts/ops/pull_backups.sh").as_posix(), *args],
+                       cwd=root, env=env, capture_output=True, text=True, timeout=120)
+    lines = calls.read_text(encoding="utf-8").splitlines() if calls.exists() else []
+    return backups, r, lines
+
+def _marks(lines):
+    return [ln.split("bash -s -- ", 1)[1] for ln in lines if "bash -s -- mark " in ln]
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_good_pull_marks_the_vm_and_exits_zero(tmp_path):
+    stamp = "2026-12-06T09-00Z"
+    backups, r, lines = _run_pull(tmp_path, stamp, _marking_shim())
+    assert r.returncode == 0, r.stdout + r.stderr
+    marks = _marks(lines)
+    assert len(marks) == 1, lines
+    mode, verdict, size, sha = marks[0].split()
+    assert (mode, verdict) == ("mark", "ok")
+    manifest = backups / "pulls" / stamp / "manifest.json"
+    assert sha == hashlib.sha256(manifest.read_bytes()).hexdigest()
+    assert int(size) > 0 and f"bytes={size} " in r.stdout
+    assert "WARNING" not in r.stderr
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_failed_marker_write_never_changes_the_exit_code(tmp_path):
+    good, bad = tmp_path / "good", tmp_path / "bad"
+    good.mkdir()
+    bad.mkdir()
+    _, r, _ = _run_pull(good, "2026-12-06T09-01Z", _marking_shim(mark_rc=1))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "pull_backups: PASS" in r.stdout
+    assert "pull_backups: WARNING could not record the pull on the VM" in r.stderr
+    _, r, lines = _run_pull(bad, "2026-12-06T09-02Z", _marking_shim(mark_rc=1, stream_ok=False))
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert _marks(lines) == ["mark fail stream:rc=1"]
+    assert "pull_backups: WARNING could not record the failure on the VM" in r.stderr
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_failed_pull_marks_the_vm_with_its_step(tmp_path):
+    _, r, lines = _run_pull(tmp_path, "2026-12-06T09-03Z", _marking_shim(stream_ok=False))
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert _marks(lines) == ["mark fail stream:rc=1"]
+    assert "WARNING" not in r.stderr
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_stage_failure_marks_the_vm_with_the_stage_step(tmp_path):
+    _, r, lines = _run_pull(tmp_path, "2026-12-06T09-04Z", ["cat >/dev/null", _log_line(), "exit 1"])
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert _marks(lines) == ["mark fail stage:rc=1"]
+    assert "(nothing pulled)" in r.stderr
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_refused_and_stable_runs_never_mark_the_vm(tmp_path):
+    stamp = "2026-12-06T09-05Z"
+    _good_folder(tmp_path, stamp)
+    body = ["cat >/dev/null", _log_line(), "exit 1"]
+    _, r, lines = _run_pull(tmp_path, stamp, body)
+    assert r.returncode == 2 and lines == []
+    _, r, lines = _run_pull(tmp_path, stamp, body, ["--stable", "stable-2026-12-01"])
+    assert r.returncode != 0 and _marks(lines) == []
+
+def test_marker_writes_are_guarded_and_run_before_the_exit(src):
+    trap = _func(src, "cleanup_outbox")
+    assert trap.index('mark_vm "$rc"') < trap.index('exit "$rc"')
+    body = _func(src, "mark_vm")
+    assert '[ "$PULL_STARTED" = 1 ] || return 0' in body
+    calls = [ln for ln in body.splitlines() if "remote mark" in ln]
+    assert len(calls) == 2
+    assert all('|| echo "pull_backups: WARNING' in ln for ln in calls), calls
+    pull = _func(src, "pull_normal")
+    assert pull.index("PULL_FAIL_REASON=stage") < pull.index("remote stage")
+    assert pull.index("PULL_FAIL_REASON=verify") < pull.index("backup_manifest.py verify")
+    assert pull.index("backup_manifest.py verify") < pull.index("PULL_MANIFEST_SHA=")
+
+def _remote_body(src, vm):
+    body = _remote(src).split(chr(10), 1)[1]
+    assert body.count("cd /opt/swing-bot") == 1
+    return body.replace("cd /opt/swing-bot", 'cd "' + vm.as_posix() + '"')
+
+@pytest.fixture
+def vm(tmp_path):
+    root = tmp_path / "vm"
+    (root / "scripts" / "ops").mkdir(parents=True)
+    (root / "backups").mkdir()
+    helper = SCRIPT.parent / "write_status.sh"
+    (root / "scripts" / "ops" / "write_status.sh").write_bytes(helper.read_bytes())
+    return root
+
+def _vm_run(src, vm, *args):
+    """Run the REMOTE heredoc as the VM would, rooted at vm. Bytes in, so no
+    CRLF translation reaches bash on Windows."""
+    bash = _working_bash(vm)
+    if bash is None:
+        pytest.skip("no bash that can see host paths")
+    env = {**os.environ}
+    env.pop("SWINGBOT_STATUS_DIR", None)
+    r = subprocess.run([bash, "-s", "--", *args], input=_remote_body(src, vm).encode("utf-8"),
+                       env=env, capture_output=True, timeout=60)
+    return r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
+
+def test_vm_mark_ok_writes_the_marker_and_the_pc_pull_status(src, vm):
+    sha = "ab" * 32
+    rc, _, err = _vm_run(src, vm, "mark", "ok", "4096", sha)
+    assert rc == 0, err
+    marker = (vm / "backups" / "LAST_PC_PULL").read_text(encoding="utf-8")
+    assert re.fullmatch(ISO + " 4096 " + sha + "\n", marker), marker
+    status = json.loads((vm / "backups" / "status" / "pc_pull.json").read_text(encoding="utf-8"))
+    assert (status["job"], status["outcome"], status["detail"]) == ("pc_pull", "ok", "4096 " + sha)
+    assert not (vm / "backups" / "LAST_PC_PULL_FAILED").exists()
+    assert not list((vm / "backups").glob(".LAST_PC_PULL*"))
+
+def test_vm_mark_fail_writes_only_the_failed_marker(src, vm):
+    rc, _, err = _vm_run(src, vm, "mark", "fail", "stream:rc=1")
+    assert rc == 0, err
+    marker = (vm / "backups" / "LAST_PC_PULL_FAILED").read_text(encoding="utf-8")
+    assert re.fullmatch(ISO + " stream:rc=1\n", marker), marker
+    assert not (vm / "backups" / "LAST_PC_PULL").exists()
+    assert not (vm / "backups" / "status").exists()
+
+@pytest.mark.parametrize("args", [("mark",), ("mark", "maybe"), ("mark", "ok", "12x", "ab" * 32),
+                                  ("mark", "ok", "1", "xyz"), ("mark", "fail"), ("mark", "fail", "a;b")])
+def test_vm_mark_rejects_bad_arguments_and_writes_nothing(src, vm, args):
+    rc, _, _ = _vm_run(src, vm, *args)
+    assert rc == 2
+    assert list((vm / "backups").iterdir()) == []
+
+# ---- v265: the legacy archive, once ------------------------------------------
+
+LEGACY = "legacy-data-2026-12.tar.gz"
+LEGACY_BYTES = b"legacy archive bytes\n"
+
+def _sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+def _legacy_shim(sum_line, payload=LEGACY_BYTES):
+    """Complete pull + logging; legacy-sum prints sum_line (nothing when empty),
+    legacy-stream sends payload as base64."""
+    data = base64.b64encode(payload).decode("ascii")
+    listing = f'echo "{sum_line}"; ' if sum_line else ""
+    head = ["cat >/dev/null", _log_line(), 'case "$1" in',
+            f'  *"legacy-sum"*) {listing}exit 0 ;;',
+            f'  *"legacy-stream "*) printf "%s" "{data}"; exit 0 ;;']
+    return head + _complete_pull_shim()[2:]
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_legacy_archive_is_pulled_once_outside_the_rotation(tmp_path):
+    sha = _sha(LEGACY_BYTES)
+    backups, r, lines = _run_pull(tmp_path, "2026-12-06T09-10Z", _legacy_shim(f"{sha} {LEGACY}"))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (backups / "legacy" / LEGACY).read_bytes() == LEGACY_BYTES
+    assert (backups / "legacy" / (LEGACY + ".sha256")).read_text(encoding="utf-8") == sha + "\n"
+    assert f"pull_backups: legacy: stored {LEGACY}" in r.stdout
+    assert sum("legacy-stream " in ln for ln in lines) == 1
+    assert not list((backups / "pulls").glob("*legacy*"))
+    assert _marks(lines)[0].startswith("mark ok ")
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_legacy_archive_is_skipped_when_its_hash_is_held(tmp_path):
+    sha = _sha(LEGACY_BYTES)
+    legacy = tmp_path / "repo" / "backups" / "legacy"
+    legacy.mkdir(parents=True)
+    (legacy / LEGACY).write_bytes(LEGACY_BYTES)
+    (legacy / (LEGACY + ".sha256")).write_text(sha + "\n", encoding="utf-8", newline="\n")
+    _, r, lines = _run_pull(tmp_path, "2026-12-06T09-11Z", _legacy_shim(f"{sha} {LEGACY}"))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert f"pull_backups: legacy: {LEGACY} already held" in r.stdout
+    assert not any("legacy-stream " in ln for ln in lines)
+    assert (legacy / LEGACY).read_bytes() == LEGACY_BYTES
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_legacy_hash_mismatch_keeps_the_partial_and_the_pass(tmp_path):
+    backups, r, lines = _run_pull(tmp_path, "2026-12-06T09-12Z", _legacy_shim(f"{'0' * 64} {LEGACY}"))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "pull_backups: PASS" in r.stdout
+    assert "pull_backups: WARNING legacy:" in r.stderr and "hash mismatch" in r.stderr
+    assert not (backups / "legacy" / LEGACY).exists()
+    assert (backups / "legacy" / (LEGACY + ".partial")).read_bytes() == LEGACY_BYTES
+    assert _marks(lines)[0].startswith("mark ok ")
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_a_failing_hash_tool_on_the_legacy_archive_is_a_warning_not_a_failed_pull(tmp_path):
+    # sha256sum fails only for the legacy bytes; the manifest hash still goes through the real tool
+    shim = tmp_path / "env.sh"
+    shim.write_text(
+        'sha256sum() { local t; t="$(mktemp)"; cat > "$t"; '
+        'if grep -q "legacy archive bytes" "$t"; then rm -f "$t"; return 1; fi; '
+        'command sha256sum < "$t"; local rc=$?; rm -f "$t"; return $rc; }\n',
+        encoding="utf-8", newline="\n")
+    sha = _sha(LEGACY_BYTES)
+    backups, r, lines = _run_pull(tmp_path, "2026-12-06T09-14Z", _legacy_shim(f"{sha} {LEGACY}"),
+                                  bash_env=shim.as_posix())
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "pull_backups: PASS" in r.stdout
+    assert "pull_backups: WARNING legacy:" in r.stderr and "hash mismatch" in r.stderr
+    assert not (backups / "legacy" / LEGACY).exists()
+    assert _marks(lines)[0].startswith("mark ok ") and not any("LAST_PC_PULL_FAILED" in ln for ln in lines)
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_no_legacy_archive_on_the_vm_is_a_quiet_no_op(tmp_path):
+    backups, r, _ = _run_pull(tmp_path, "2026-12-06T09-13Z", _legacy_shim(""))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "pull_backups: legacy: none on VM" in r.stdout
+    assert not (backups / "legacy").exists()
+    assert "WARNING" not in r.stderr
+
+def test_legacy_pull_follows_a_passed_normal_pull_and_never_fails_it(src):
+    tail = src[src.index('if [ "${1:-}" = "--stable" ]'):]
+    assert tail.index("pull_normal") < tail.index("pull_legacy")
+    assert "pull_legacy" not in _func(src, "pull_stable")
+    body = _func(src, "pull_legacy")
+    assert '"$B/legacy' in body and "pulls/" not in body
+    assert "exit" not in body
+    assert not re.search(r"\brm\b", body)
+    assert body.index("already held") < body.index("remote legacy-stream")
+    assert body.index("remote legacy-stream") < body.index('mv -f "$dest.partial" "$dest"')
+
+def test_vm_legacy_sum_lists_each_archive_or_nothing(src, vm):
+    assert _vm_run(src, vm, "legacy-sum")[:2] == (0, "")
+    (vm / "backups" / "legacy").mkdir()
+    assert _vm_run(src, vm, "legacy-sum")[:2] == (0, "")
+    (vm / "backups" / "legacy" / LEGACY).write_bytes(LEGACY_BYTES)
+    (vm / "backups" / "legacy" / "notes.txt").write_text("x", encoding="utf-8")
+    rc, out, err = _vm_run(src, vm, "legacy-sum")
+    assert rc == 0, err
+    assert out == f"{_sha(LEGACY_BYTES)} {LEGACY}\n"
+
+def test_vm_legacy_stream_sends_the_archive_and_refuses_bad_names(src, vm):
+    (vm / "backups" / "legacy").mkdir()
+    (vm / "backups" / "legacy" / LEGACY).write_bytes(LEGACY_BYTES)
+    rc, out, err = _vm_run(src, vm, "legacy-stream", LEGACY)
+    assert rc == 0, err
+    assert base64.b64decode(out) == LEGACY_BYTES
+    assert _vm_run(src, vm, "legacy-stream")[0] == 2
+    for bad in ("../env.tar.gz", "notes.txt", "missing.tar.gz"):
+        assert _vm_run(src, vm, "legacy-stream", bad)[0] == 2, bad
