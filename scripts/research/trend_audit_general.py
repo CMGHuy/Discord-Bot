@@ -17,7 +17,7 @@ import datetime as dt
 import json
 import sys
 from pathlib import Path
-from typing import Sequence
+from typing import Mapping, Sequence
 
 import numpy as np
 import pandas as pd
@@ -28,9 +28,14 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts" / "data")]
 import fetch_regime_data as frd  # noqa: E402
 from scripts.research import regime_base_rates as rbr  # noqa: E402
 from swingbot.core.backtesting import trend_audit as ta  # noqa: E402
+from scripts.reports.reconcile.checkpoint import JsonlCheckpoint  # noqa: E402
 from swingbot.core.backtesting.trend_audit import general_detectors as gd  # noqa: E402
+from swingbot.core.backtesting.trend_audit import general_metrics as gm  # noqa: E402
+from swingbot.core.backtesting.trend_audit import general_truth as gt  # noqa: E402
 from swingbot.core.backtesting.trend_audit import lookahead as la  # noqa: E402
 from swingbot.core.backtesting.trend_audit import sessions as tas  # noqa: E402
+from swingbot.core.backtesting.trend_audit import states  # noqa: E402
+from swingbot.core.backtesting.trend_audit import zigzag as zz  # noqa: E402
 from swingbot.core.market import bear_regime as br  # noqa: E402
 from swingbot.core.market import regime_episodes as ep  # noqa: E402
 
@@ -280,9 +285,148 @@ def stage0_markdown(payload: dict) -> str:
     return "\n".join(lines)
 
 
+# ---------------------------------------------------------------- Stage 1
+
+RAW_CHECKPOINT = "raw_labels.jsonl"
+_SCALARS = (str, int, float, bool, type(None))
+
+
+def _assemble(rows: Sequence[dict], days: pd.DatetimeIndex) -> dict[str, pd.Series]:
+    """Rows -> one object series per detector, reindexed exactly onto ``days``."""
+    parts: dict[str, list[pd.Series]] = {det: [] for det in gd.GENERAL_DETECTORS}
+    for row in rows:
+        parts[row["det"]].append(pd.Series(row["v"], index=pd.DatetimeIndex(row["d"]), dtype=object))
+    out = {}
+    for det in gd.GENERAL_DETECTORS:
+        joined = pd.concat(parts[det]) if parts[det] else pd.Series([], dtype=object)
+        out[det] = joined.sort_index().reindex(days).astype(object).rename(det)
+    return out
+
+
+def raw_labels_checkpointed(spy, vix, work_dir: Path) -> dict[str, pd.Series]:
+    """Raw labels per detector, one checkpointed unit per detector x calendar year."""
+    days = sessions_of(spy)
+    years = sorted({ts.year for ts in days})
+    units = [(det, year) for det in gd.GENERAL_DETECTORS for year in years]
+    checkpoint = JsonlCheckpoint(Path(work_dir) / RAW_CHECKPOINT)
+    done = checkpoint.done()
+    for n, (det, year) in enumerate(units, start=1):
+        key = f"{det}:{year}"
+        if key in done:
+            continue
+        raw = gd.raw_labels(det, spy, vix, sessions=days[days.year == year])
+        checkpoint.append(key, {"det": det, "d": [ts.date().isoformat() for ts in raw.index],
+                                "v": [str(v) for v in raw.tolist()]})
+        print(f"raw {key} ({n}/{len(units)}, {100 * n // len(units)}%)", flush=True)
+    return _assemble(checkpoint.rows(), days)
+
+
+def confirmed_states(spy, vix, work_dir: Path, names: Sequence[str]) -> dict[str, pd.Series]:
+    raw = raw_labels_checkpointed(spy, vix, work_dir)
+    return {det: gd.confirmed(det, raw[det]) for det in names}
+
+
+def gate_table(results: Mapping[str, object], *, baseline: str, reference: Sequence[str],
+               gated: Sequence[str], judge) -> dict[str, dict]:
+    gate = {baseline: {"status": "baseline", "reasons": []}}
+    gate.update({det: {"status": "reference", "reasons": []} for det in reference})
+    for det in gated:
+        ok, reasons = judge(results[det], results[baseline])
+        gate[det] = {"status": "pass" if ok else "fail", "reasons": list(reasons)}
+    return gate
+
+
+def passers_of(gate: Mapping[str, dict], gated: Sequence[str]) -> list[str]:
+    return [det for det in gated if gate[det]["status"] == "pass"]
+
+
+def _flat_cell(value) -> str:
+    return f"{value:.4g}" if isinstance(value, float) else _cell(value)
+
+
+def flat_table(by_detector: Mapping[str, Mapping]) -> list[str]:
+    """Scalars as columns (first-seen order), nested values as bullets below."""
+    columns: list[str] = []
+    for values in by_detector.values():
+        columns += [k for k, v in values.items() if isinstance(v, _SCALARS) and k not in columns]
+    rows = [[det, *(_flat_cell(values.get(k)) for k in columns)] for det, values in by_detector.items()]
+    bullets = [f"- {det} {k}: {json.dumps(v, sort_keys=True)}" for det, values in by_detector.items()
+               for k, v in values.items() if not isinstance(v, _SCALARS)]
+    return [*md_table(["Detector", *columns], rows), *bullets, ""]
+
+
+def gate_lines(gate: Mapping[str, dict]) -> list[str]:
+    return md_table(["Detector", "Status", "Reasons"],
+                    [[det, g["status"], "; ".join(g["reasons"]) or "-"] for det, g in gate.items()])
+
+
+def _truth(closes: pd.Series) -> dict[str, tuple[list, list]]:
+    """anchor -> (all episodes, scored episodes)."""
+    out = {}
+    for anchor in ("rearm", "ath"):
+        every = gt.drawdown_episodes(closes, anchor=anchor)
+        out[anchor] = (every, gt.scored_episodes(every, ta.GENERAL_START, ta.END))
+    return out
+
+
+def _scores(by_det: Mapping[str, pd.Series], closes: pd.Series, swings: pd.DataFrame,
+            episodes: tuple[list, list]) -> dict[str, object]:
+    every, scored = episodes
+    return {det: gm.score_general(det, st, scored, closes, swings, has_up=gd.HAS_UP[det],
+                                  all_episodes=every) for det, st in by_det.items()}
+
+
+def stage1(spy: pd.DataFrame, vix: pd.DataFrame, work_dir: Path) -> dict:
+    require_ok(work_dir, 0)
+    days = sessions_of(spy)
+    closes = spy["Close"]
+    by_det = confirmed_states(spy, vix, work_dir, gd.GENERAL_DETECTORS)
+    truth = _truth(closes)
+    swings = zz.general_swings(closes).loc[days]
+    scores = _scores(by_det, closes, swings, truth["rearm"])
+    ath_scores = _scores(by_det, closes, swings, truth["ath"])
+    gate = gate_table(scores, baseline="G0", reference=("G2",), gated=gd.GATED_GENERAL,
+                      judge=gm.stage1_general_gate)
+    payload = native({
+        "ok": True, "problems": [],
+        "truth": {"rearm": [e.to_dict() for e in truth["rearm"][0]],
+                  "ath": [e.to_dict() for e in truth["ath"][0]],
+                  "scored_rearm": len(truth["rearm"][1]), "scored_ath": len(truth["ath"][1])},
+        "scores": {det: s.to_dict() for det, s in scores.items()},
+        "ath_scores": {det: s.to_dict() for det, s in ath_scores.items()},
+        "gate": gate, "passers": passers_of(gate, gd.GATED_GENERAL),
+        "unknown": {det: int((st == states.UNKNOWN).sum()) for det, st in by_det.items()},
+    })
+    write_outputs(work_dir, 1, payload, stage1_markdown(payload))
+    return payload
+
+
+def _truth_row(e: dict) -> list:
+    return [e["kind"], e["peak"], e["trough"], e["end"] or "open", _flat_cell(e["depth"]),
+            e["sessions"]]
+
+
+def stage1_markdown(payload: dict) -> str:
+    truth = payload["truth"]
+    return "\n".join([
+        "# v270 general audit, Stage 1", "",
+        f"passers: {', '.join(payload['passers']) or 'none'}; scored episodes: "
+        f"{truth['scored_rearm']} re-arm, {truth['scored_ath']} ATH", "",
+        "## Truth episodes (re-arm)", "",
+        *md_table(["Kind", "Peak", "Trough", "End", "Depth", "Sessions"],
+                  [_truth_row(e) for e in truth["rearm"]]),
+        "## Scores", "", *flat_table(payload["scores"]),
+        "## ATH sensitivity (descriptive)", "", *flat_table(payload["ath_scores"]),
+        "## Gate", "", *gate_lines(payload["gate"]),
+        "## UNKNOWN sessions", "",
+        *md_table(["Detector", "UNKNOWN sessions"], list(payload["unknown"].items())),
+    ])
+
+
 # ---------------------------------------------------------------- CLI
 
-_RUNNERS: dict = {"stage0": lambda spy, vix, args: stage0(spy, vix, args.work_dir)}
+_RUNNERS: dict = {"stage0": lambda spy, vix, args: stage0(spy, vix, args.work_dir),
+                  "stage1": lambda spy, vix, args: stage1(spy, vix, args.work_dir)}
 _OFFLINE: dict = {}
 
 

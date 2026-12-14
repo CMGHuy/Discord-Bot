@@ -1,6 +1,7 @@
 """v270 V270-14..16: the general trend audit script on synthetic frames."""
 from __future__ import annotations
 
+import dataclasses
 import json
 from datetime import date
 
@@ -11,6 +12,7 @@ import pytest
 from scripts.research import trend_audit_general as gs
 from swingbot.core.backtesting import trend_audit as ta
 from swingbot.core.backtesting.trend_audit import general_detectors as gd
+from swingbot.core.backtesting.trend_audit import states  # noqa: F401
 from swingbot.core.market import bear_regime as br
 from swingbot.core.market import regime_episodes as ep
 from tests.regime.test_regime_base_rates import _cache, _frames
@@ -180,3 +182,115 @@ def test_main_stage0_pins_hashes_and_refuses_a_changed_cache(tmp_path, capsys):
 def test_main_returns_2_when_stage0_is_not_ok(tmp_path, monkeypatch):
     monkeypatch.setattr(gs.la, "general_failures", lambda det, *a, **k: ["leak"])
     assert run(_cache(tmp_path, 300, START93), tmp_path / "work", "stage0") == 2
+
+
+# ---------------------------------------------------------------- Stage 1
+
+
+def _ok0(work):
+    gs.write_outputs(work, 0, {"ok": True, "problems": []}, "")
+
+
+def test_raw_labels_checkpointed_equal_a_plain_run_and_resume(tmp_path, monkeypatch, capsys):
+    spy, vix = frames93()
+    got = gs.raw_labels_checkpointed(spy, vix, tmp_path)
+    days = gs.sessions_of(spy)
+    assert list(got) == list(gd.GENERAL_DETECTORS)
+    for det, series in got.items():
+        want = gd.raw_labels(det, spy, vix, sessions=days)
+        assert list(series.index) == list(days) and series.tolist() == want.tolist()
+        assert series.name == det and series.dtype == object
+    lines = (tmp_path / gs.RAW_CHECKPOINT).read_text(encoding="utf-8").splitlines()
+    assert {json.loads(x)["key"] for x in lines} == {f"{d}:{y}" for d in gd.GENERAL_DETECTORS
+                                                     for y in (1993, 1994)}
+    assert "(10/10, 100%)" in capsys.readouterr().out
+    monkeypatch.setattr(gs.gd, "raw_labels", lambda *a, **k: pytest.fail("recomputed a finished unit"))
+    again = gs.raw_labels_checkpointed(spy, vix, tmp_path)
+    assert all(again[d].tolist() == got[d].tolist() for d in got)
+
+
+def test_gate_table_and_passers():
+    judge = lambda c, b: (c > b, [] if c > b else [f"{c} <= {b}"])  # noqa: E731
+    gate = gs.gate_table({"G0": 5, "G1": 7, "G2": 9, "G3": 4}, baseline="G0",
+                         reference=("G2",), gated=("G1", "G3"), judge=judge)
+    assert gate == {"G0": {"status": "baseline", "reasons": []},
+                    "G2": {"status": "reference", "reasons": []},
+                    "G1": {"status": "pass", "reasons": []},
+                    "G3": {"status": "fail", "reasons": ["4 <= 5"]}}
+    assert gs.passers_of(gate, ("G1", "G3")) == ["G1"]
+
+
+def test_flat_table_puts_scalars_in_columns_and_nested_values_below():
+    out = gs.flat_table({"G0": {"n": 3, "lag": 1.23456, "groups": {"a": 1}},
+                         "G1": {"n": 2, "lag": None}})
+    assert out == ["| Detector | n | lag |", "| --- | --- | --- |", "| G0 | 3 | 1.235 |",
+                   "| G1 | 2 | n/a |", "", '- G0 groups: {"a": 1}', ""]
+
+
+def test_stage1_refuses_without_an_ok_stage0(tmp_path):
+    with pytest.raises(SystemExit) as exc:
+        gs.stage1(*frames93(), tmp_path)
+    assert exc.value.code == 2
+
+
+@dataclasses.dataclass
+class _Score:
+    detector: str
+    has_up: bool
+    n_truth: int
+
+    def to_dict(self):
+        return dataclasses.asdict(self)
+
+
+@pytest.fixture
+def stage1_stubbed(tmp_path, monkeypatch):
+    calls = []
+
+    def score(det, st, eps, closes, swings, *, has_up, all_episodes):
+        calls.append((det, len(all_episodes), list(swings.index) == list(st.index)))
+        return _Score(det, has_up, len(eps))
+
+    monkeypatch.setattr(gs.gm, "score_general", score)
+    monkeypatch.setattr(gs.gm, "stage1_general_gate",
+                        lambda c, b: (c.detector == "G4", [] if c.detector == "G4" else ["lag"]))
+    _ok0(tmp_path)
+    return gs.stage1(*frames93(), tmp_path), calls, tmp_path
+
+
+def test_stage1_wires_truth_scores_gate_and_ath(stage1_stubbed):
+    out, calls, _ = stage1_stubbed
+    assert out["ok"] is True and out["passers"] == ["G4"]
+    assert out["gate"]["G0"]["status"] == "baseline" and out["gate"]["G2"]["status"] == "reference"
+    assert out["gate"]["G1"] == {"status": "fail", "reasons": ["lag"]}
+    assert set(out["scores"]) == set(out["ath_scores"]) == set(gd.GENERAL_DETECTORS)
+    assert out["scores"]["G0"]["has_up"] is False and out["scores"]["G1"]["has_up"] is True
+    assert len(calls) == 10 and all(aligned for *_, aligned in calls)
+    assert set(out["unknown"]) == set(gd.GENERAL_DETECTORS)
+    assert {"rearm", "ath", "scored_rearm", "scored_ath"} <= set(out["truth"])
+
+
+def test_stage1_writes_json_equal_to_its_return_and_markdown_sections(stage1_stubbed):
+    out, _, work = stage1_stubbed
+    assert json.loads((work / "stage1.json").read_text(encoding="utf-8")) == out
+    text = (work / "stage1.md").read_text(encoding="utf-8")
+    for head in ("## Truth episodes (re-arm)", "## Scores", "## ATH sensitivity (descriptive)",
+                 "## Gate", "## UNKNOWN sessions"):
+        assert head in text
+
+
+def test_stage1_runs_on_the_real_metrics(tmp_path):
+    _ok0(tmp_path)
+    out = gs.stage1(*frames93(), tmp_path)
+    assert set(out["scores"]) == set(gd.GENERAL_DETECTORS)
+    assert set(out["passers"]) <= set(gd.GATED_GENERAL)
+    assert all(out["gate"][d]["status"] in ("pass", "fail") for d in gd.GATED_GENERAL)
+
+
+def test_main_stage1_refuses_until_stage0_ran(tmp_path):
+    cache, work = _cache(tmp_path, 300, START93), tmp_path / "work"
+    with pytest.raises(SystemExit) as exc:
+        run(cache, work, "stage1")
+    assert exc.value.code == 2
+    assert run(cache, work, "stage0") == 0 and run(cache, work, "stage1") == 0
+    assert (work / "stage1.json").exists()
