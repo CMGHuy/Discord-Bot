@@ -146,3 +146,15 @@ def test_only_the_first_hundred_decide_and_the_run_is_reproducible():
     assert rp.decisive(first) == rp.decisive(first)
     spread = [_pair(i, -0.5 + 0.0017 * ((i * i * 7) % 101)) for i in range(100)]
     assert rp.decisive(spread, seed=7)["ci_low"] != rp.decisive(spread)["ci_low"]
+
+
+def test_decisive_names_the_judged_plans_in_decision_order():
+    first = [_pair(i, -0.5 + 0.02 * (i % 5)) for i in range(100)]
+    out = rp.decisive(list(reversed(first)))
+    assert out["plan_ids"] == [f"p{i:03d}" for i in range(100)]
+    later = [_pair(150 + i, 50.0) for i in range(30)] + [_pair(300, -0.5, sampled=True)]
+    assert rp.decisive(first + later)["plan_ids"] == out["plan_ids"]
+
+
+def test_a_pending_verdict_judges_no_plans():
+    assert rp.decisive([_pair(i, -0.5) for i in range(99)])["plan_ids"] == []

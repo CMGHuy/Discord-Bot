@@ -183,13 +183,15 @@ def _mean_of_sums(totals: np.ndarray) -> np.ndarray:
 
 def decisive(pairs: list[Pair], *, seed: int = 42, n_required: int = N_REQUIRED) -> dict:
     """The one-shot verdict: the first ``n_required`` complete, in-population,
-    non-sampled pairs; ``"off"`` when the 95 % CI of the mean diff is below zero."""
+    non-sampled pairs; ``"off"`` when the 95 % CI of the mean diff is below zero.
+    ``plan_ids`` names the judged pairs in decision order (``[]`` while pending),
+    for the one-shot ledger row."""
     eligible = sorted((p for p in pairs if p.complete and in_population(p) and not p.sampled),
                       key=_order_key)
     out = {"n": min(len(eligible), n_required), "n_required": n_required,
            "eligible": len(eligible), "seed": seed, "resamples": stats.WEEK_BOOTSTRAP_RESAMPLES,
            "mean_diff": None, "ci_low": None, "ci_high": None, "weeks": None, "window": None,
-           "verdict": "pending"}
+           "plan_ids": [], "verdict": "pending"}
     if len(eligible) < n_required:
         return out
     used = eligible[:n_required]
@@ -201,4 +203,5 @@ def decisive(pairs: list[Pair], *, seed: int = 42, n_required: int = N_REQUIRED)
             "ci_high": high, "weeks": int(sums.shape[0]),
             "window": {"first": used[0].decided_at.isoformat(),
                        "last": used[-1].decided_at.isoformat()},
+            "plan_ids": [p.plan_id for p in used],
             "verdict": "off" if high < 0 else "stay"}
