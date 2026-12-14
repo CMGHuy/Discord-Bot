@@ -1,6 +1,8 @@
 """v270 Part 1: the general (daily SPY) trend audit, staged and checkpointed.
 
     python scripts/research/trend_audit_general.py [--cache-dir DIR] [--work-dir DIR] {stage0,stage1,stage2,stage3,family}
+        ... stage3 [--trades PATH]
+        ... family --intraday-dir DIR [--out-dir DIR]
 
 DESCRIBES DETECTORS, NOT A STRATEGY: it moves no gate and selects no entry. It
 reads the hash-pinned data/backtest_cache_regime/ (scripts/data/fetch_regime_data.py)
@@ -29,7 +31,9 @@ import fetch_regime_data as frd  # noqa: E402
 from scripts.research import regime_base_rates as rbr  # noqa: E402
 from swingbot.core.backtesting import trend_audit as ta  # noqa: E402
 from scripts.reports.reconcile.checkpoint import JsonlCheckpoint  # noqa: E402
+from swingbot.core.backtesting.trend_audit import family as fam  # noqa: E402
 from swingbot.core.backtesting.trend_audit import fingerprint as fp  # noqa: E402
+from swingbot.core.backtesting.trend_audit import forecast as fc  # noqa: E402
 from swingbot.core.backtesting.trend_audit import general_detectors as gd  # noqa: E402
 from swingbot.core.backtesting.trend_audit import general_metrics as gm  # noqa: E402
 from swingbot.core.backtesting.trend_audit import general_truth as gt  # noqa: E402
@@ -37,6 +41,7 @@ from swingbot.core.backtesting.trend_audit import lookahead as la  # noqa: E402
 from swingbot.core.backtesting.trend_audit import peaks  # noqa: E402
 from swingbot.core.backtesting.trend_audit import sessions as tas  # noqa: E402
 from swingbot.core.backtesting.trend_audit import states  # noqa: E402
+from swingbot.core.backtesting.trend_audit import trade_split as ts  # noqa: E402
 from swingbot.core.backtesting.trend_audit import zigzag as zz  # noqa: E402
 from swingbot.core.market import bear_regime as br  # noqa: E402
 from swingbot.core.market import intraday_trend as it  # noqa: E402
@@ -91,12 +96,20 @@ def md_table(header: Sequence[str], rows: Sequence[Sequence]) -> list[str]:
     return [*lines, ""]
 
 
+def _write_text(path: Path, text: str) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def _json_text(payload: dict) -> str:
+    return json.dumps(payload, indent=2, sort_keys=True) + "\n"
+
+
 def write_outputs(work_dir: Path, stage: int, payload: dict, markdown: str) -> None:
     work_dir = Path(work_dir)
-    work_dir.mkdir(parents=True, exist_ok=True)
-    (work_dir / f"stage{stage}.json").write_text(
-        json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
-    (work_dir / f"stage{stage}.md").write_text(markdown, encoding="utf-8", newline="\n")
+    _write_text(work_dir / f"stage{stage}.json", _json_text(payload))
+    _write_text(work_dir / f"stage{stage}.md", markdown)
 
 
 def _refuse(reason: str):
@@ -458,11 +471,244 @@ def stage1_markdown(payload: dict) -> str:
     ])
 
 
+# ---------------------------------------------------------------- Stages 2-3
+
+DIRECTIONS = ("bullish", "bearish")
+GATED_DIRECTION = "bullish"
+NO_STAGE1_PASSER = "no Stage-1 passer: the general chain ends at Stage 1"
+NOT_RUN = "not run: no Stage-2 passer"
+
+
+def comparisons(part: str, stage: int, results: Mapping[str, Mapping]) -> tuple[list[dict], list[str]]:
+    """One family comparison per detector; a detector without a p is listed untested."""
+    found, untested = [], []
+    for det, result in results.items():
+        cid = fam.comparison_id(part, stage, det)
+        if result.get("p") is None:
+            untested.append(cid)
+        else:
+            found.append({"id": cid, "p": result["p"]})
+    return found, untested
+
+
+def _names(baseline: str, reference: Sequence[str], passers: Sequence[str]) -> list[str]:
+    return list(dict.fromkeys([baseline, *reference, *passers]))
+
+
+def _comparisons_block(part: str, stage: int, by_det: Mapping[str, Mapping],
+                       passers: Sequence[str]) -> dict:
+    found, untested = comparisons(part, stage, {det: by_det[det] for det in passers})
+    return {"comparisons": found, "untested": untested}
+
+
+def forecast_payload(part: str, states: Mapping[str, pd.Series], *, baseline: str,
+                     reference: Sequence[str], passers: Sequence[str], fwd: pd.Series,
+                     blocks: pd.Series, has_up: Mapping[str, bool]) -> dict:
+    """Stage 2 for one part: forecast every name, gate the passers on stage2_gate."""
+    results = {det: fc.forecast(det, states[det], states[baseline], fwd, blocks,
+                                has_up=has_up[det], baseline_has_up=has_up[baseline])
+               for det in _names(baseline, reference, passers)}
+    gate = gate_table(results, baseline=baseline, reference=reference, gated=passers,
+                      judge=lambda r, _base: fc.stage2_gate(r))
+    dicts = {det: r.to_dict() for det, r in results.items()}
+    return native({"results": dicts, "gate": gate, "passers": passers_of(gate, passers),
+                   **_comparisons_block(part, 2, dicts, passers)})
+
+
+def _pre_q(gate: dict, passers: Sequence[str]) -> tuple[dict, list[str]]:
+    """Rename the gate's "pass" to "pre-q pass": q only exists once family pools the parts."""
+    passed = passers_of(gate, passers)
+    for det in passed:
+        gate[det]["status"] = "pre-q pass"
+    return gate, passed
+
+
+def split_payload(part: str, states: Mapping[str, pd.Series], *, baseline: str,
+                  reference: Sequence[str], passers: Sequence[str], rows: Sequence[dict],
+                  time_field: str, r_field: str) -> dict:
+    """Stage 3 for one part: split trades by state; the bullish side is gated before q."""
+    names = _names(baseline, reference, passers)
+    tagged = {det: ts.tag(rows, states[det], time_field=time_field, r_field=r_field)
+              for det in names}
+    results = {det: {d: ts.split(det, tagged[det], d) for d in DIRECTIONS} for det in names}
+    gated = {det: by_dir[GATED_DIRECTION] for det, by_dir in results.items()}
+    gate = gate_table(gated, baseline=baseline, reference=reference, gated=passers,
+                      judge=lambda r, b: ts.stage3_gate(r, b, 0.0))
+    gate, passed = _pre_q(gate, passers)
+    dicts = {det: {d: r.to_dict() for d, r in by_dir.items()} for det, by_dir in results.items()}
+    bullish = {det: by_dir[GATED_DIRECTION] for det, by_dir in dicts.items()}
+    return native({"results": dicts, "gate": gate, "passers": passed,
+                   **_comparisons_block(part, 3, bullish, passers)})
+
+
+def _comparison_lines(payload: dict) -> list[str]:
+    rows = [[c["id"], _flat_cell(c["p"])] for c in payload["comparisons"]]
+    untested = [f"- untested (no p): {cid}" for cid in payload.get("untested", [])]
+    return [*md_table(["Id", "p"], rows), *untested, ""]
+
+
+def stage2(spy: pd.DataFrame, vix: pd.DataFrame, work_dir: Path) -> dict:
+    s1 = require_ok(work_dir, 1)
+    passers = list(s1["passers"])
+    st = confirmed_states(spy, vix, work_dir, _names("G0", ("G2",), passers))
+    body = forecast_payload("general", st, baseline="G0", reference=("G2",), passers=passers,
+                            fwd=fc.general_forward(spy["Close"]),
+                            blocks=fc.general_blocks(spy.index), has_up=gd.HAS_UP)
+    notes = [] if passers else [NO_STAGE1_PASSER]
+    payload = native({"ok": True, "problems": [], **body, **({"notes": notes} if notes else {})})
+    write_outputs(work_dir, 2, payload, stage2_markdown(payload))
+    return payload
+
+
+def stage2_markdown(payload: dict) -> str:
+    notes = [f"- {n}" for n in payload.get("notes", [])]
+    return "\n".join([
+        "# v270 general audit, Stage 2", "",
+        f"passers: {', '.join(payload['passers']) or 'none'}", "", *notes, "",
+        "## Forecast", "", *flat_table(payload["results"]),
+        "## Gate", "", *gate_lines(payload["gate"]),
+        "## Comparisons", "", *_comparison_lines(payload),
+    ])
+
+
+def _not_run() -> dict:
+    return {"ok": True, "problems": [], "status": NOT_RUN, "passers": [], "results": {},
+            "gate": {}, "comparisons": [], "untested": [], "trades": None, "trades_sha256": None}
+
+
+def _trade_file(trades: Path | None) -> Path:
+    if trades is None:
+        return _refuse("Stage 2 has passers: Stage 3 needs --trades PATH")
+    if not Path(trades).is_file():
+        return _refuse(f"trade file {trades} is missing")
+    return Path(trades)
+
+
+def stage3(spy: pd.DataFrame, vix: pd.DataFrame, work_dir: Path, trades: Path | None) -> dict:
+    s2 = require_ok(work_dir, 2)
+    passers = list(s2["passers"])
+    if not passers:
+        payload = _not_run()
+    else:
+        path = _trade_file(trades)
+        rows, drops = ts.load_trade_rows(path)
+        st = confirmed_states(spy, vix, work_dir, _names("G0", ("G2",), passers))
+        body = split_payload("general", st, baseline="G0", reference=("G2",), passers=passers,
+                             rows=rows, time_field="signal_date", r_field="r_multiple")
+        payload = native({"ok": True, "problems": [], **body, "status": "ran",
+                          "rows": len(rows), "drops": drops, "trades": str(path),
+                          "trades_sha256": frd.sha256_file(path)})
+    write_outputs(work_dir, 3, payload, stage3_markdown(payload))
+    return payload
+
+
+def _direction(results: Mapping[str, Mapping], direction: str) -> dict:
+    return {det: by_dir[direction] for det, by_dir in results.items()}
+
+
+def stage3_markdown(payload: dict) -> str:
+    drops = payload.get("drops") or {}
+    return "\n".join([
+        "# v270 general audit, Stage 3", "",
+        f"status: {payload['status']}; rows: {_cell(payload.get('rows'))}; "
+        f"pre-q passers: {', '.join(payload['passers']) or 'none'}", "",
+        "## Bullish", "", *flat_table(_direction(payload["results"], "bullish")),
+        "## Bearish (reported, not gated)", "", *flat_table(_direction(payload["results"], "bearish")),
+        "## Gate (before q)", "", *gate_lines(payload["gate"]),
+        "## Comparisons", "", *_comparison_lines(payload),
+        "## Dropped rows", "", *md_table(["Reason", "Rows"], sorted(drops.items())),
+    ])
+
+
+# ---------------------------------------------------------------- family
+
+PARTS = ("general", "intraday")
+FAMILY_STAGES = (2, 3)
+
+
+def _stage_payload(folder: Path, stage: int) -> tuple[dict | None, str]:
+    """(payload when present and ok, else None; its status or 'absent')."""
+    path = Path(folder) / f"stage{stage}.json"
+    if not path.is_file():
+        return None, "absent"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if payload.get("ok") is not True:
+        return None, str(payload.get("status") or "not ok")
+    return payload, "ok"
+
+
+def _final(gate: Mapping[str, dict], part: str, q: Mapping[str, float | None]) -> dict[str, dict]:
+    """Stage 3 verdicts after q; q <= Q_MAX is inclusive with EPS, as in trade_split."""
+    out = {}
+    for det, row in gate.items():
+        if row["status"] not in ("pre-q pass", "fail"):
+            continue
+        qv = q.get(fam.comparison_id(part, 3, det))
+        reasons = list(row["reasons"])
+        passed = row["status"] == "pre-q pass" and qv is not None and qv <= ts.Q_MAX + zz.EPS
+        if row["status"] == "pre-q pass" and not passed:
+            reasons.append("q missing" if qv is None else f"q {qv:.3f} > {ts.Q_MAX:.2f}")
+        out[det] = {"pre_q": row["status"], "q": qv, "final": "pass" if passed else "fail",
+                    "reasons": reasons}
+    return out
+
+
+def _collect(folders: Mapping[str, Path]) -> tuple[dict, list[str]]:
+    """{(part, stage): ok payload} in part-then-stage order, and what is missing."""
+    found, missing = {}, []
+    for part in PARTS:
+        for stage in FAMILY_STAGES:
+            payload, status = _stage_payload(folders[part], stage)
+            if payload is None:
+                missing.append(f"{part} stage{stage}: {status}")
+            else:
+                found[(part, stage)] = payload
+    return found, missing
+
+
+def family(general_dir: Path, intraday_dir: Path, out_dir: Path) -> dict:
+    require_ok(general_dir, 2)
+    found, missing = _collect({"general": general_dir, "intraday": intraday_dir})
+    pooled = [c for payload in found.values() for c in payload.get("comparisons", [])]
+    q = fam.qvalues(pooled) if pooled else {}
+    verdicts = {part: _final(payload.get("gate", {}), part, q)
+                for (part, stage), payload in found.items() if stage == 3}
+    payload = native({"ok": True, "problems": [], "count": len(pooled), "q_max": ts.Q_MAX,
+                      "comparisons": [{"id": c["id"], "p": c["p"], "q": q.get(c["id"])}
+                                      for c in pooled],
+                      "verdicts": {part: v for part, v in verdicts.items() if v},
+                      "missing": missing})
+    _write_text(Path(out_dir) / "family.json", _json_text(payload))
+    _write_text(Path(out_dir) / "family.md", family_markdown(payload))
+    return payload
+
+
+def _verdict_rows(verdicts: Mapping[str, Mapping[str, dict]]) -> list[list]:
+    return [[part, det, v["pre_q"], _flat_cell(v["q"]), v["final"], "; ".join(v["reasons"]) or "-"]
+            for part, by_det in verdicts.items() for det, v in by_det.items()]
+
+
+def family_markdown(payload: dict) -> str:
+    rows = [[c["id"], _flat_cell(c["p"]), _flat_cell(c["q"])] for c in payload["comparisons"]]
+    missing = [f"- missing: {m}" for m in payload["missing"]]
+    return "\n".join([
+        "# v270 family q-values", "",
+        f"q_max: {payload['q_max']}", "", *missing, "",
+        f"## Comparisons ({payload['count']})", "", *md_table(["Id", "p", "q"], rows),
+        "## Stage 3 verdicts", "",
+        *md_table(["Part", "Detector", "Pre-q", "q", "Final", "Reasons"],
+                  _verdict_rows(payload["verdicts"])),
+    ])
+
+
 # ---------------------------------------------------------------- CLI
 
 _RUNNERS: dict = {"stage0": lambda spy, vix, args: stage0(spy, vix, args.work_dir),
-                  "stage1": lambda spy, vix, args: stage1(spy, vix, args.work_dir)}
-_OFFLINE: dict = {}
+                  "stage1": lambda spy, vix, args: stage1(spy, vix, args.work_dir),
+                  "stage2": lambda spy, vix, args: stage2(spy, vix, args.work_dir),
+                  "stage3": lambda spy, vix, args: stage3(spy, vix, args.work_dir, args.trades)}
+_OFFLINE: dict = {"family": lambda args: family(args.work_dir, args.intraday_dir,
+                                                args.out_dir or args.work_dir)}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -470,8 +716,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--cache-dir", type=Path, default=frd.CACHE_DIR)
     parser.add_argument("--work-dir", type=Path, default=WORK_DIR)
     sub = parser.add_subparsers(dest="stage", required=True)
-    for name in (*_RUNNERS, *_OFFLINE):
-        sub.add_parser(name)
+    subs = {name: sub.add_parser(name) for name in (*_RUNNERS, *_OFFLINE)}
+    subs["stage3"].add_argument("--trades", type=Path, default=None)
+    subs["family"].add_argument("--intraday-dir", type=Path, required=True)
+    subs["family"].add_argument("--out-dir", type=Path, default=None)
     return parser
 
 

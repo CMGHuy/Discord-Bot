@@ -6,6 +6,7 @@ import json
 import sys
 import types
 from datetime import date
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -336,3 +337,190 @@ def test_raw_modules_cover_every_project_module_general_detectors_reaches():
     covered = {m.__name__ for m in gs.RAW_MODULES} | set(gs.RAW_EXEMPT)
     assert seen - covered == set()
     assert "swingbot.core.market.intraday_trend" in {m.__name__ for m in gs.RAW_MODULES}
+
+
+# ---------------------------------------------------------------- V270-16: Stages 2-3, family
+
+def _result(det, p):
+    return SimpleNamespace(det=det, to_dict=lambda: {"detector": det, "p": p})
+
+
+def _ok1(work, passers):
+    gs.write_outputs(work, 0, {"ok": True, "problems": []}, "")
+    gs.write_outputs(work, 1, {"ok": True, "problems": [], "passers": passers}, "")
+
+
+def test_comparisons_skip_a_missing_p():
+    got, untested = gs.comparisons("general", 2, {"G1": {"p": 0.01}, "G3": {"p": None}})
+    assert got == [{"id": "v270-general-s2-G1", "p": 0.01}] and untested == ["v270-general-s2-G3"]
+
+
+def test_stage2_runs_baseline_reference_and_stage1_passers_only(tmp_path, monkeypatch):
+    seen = []
+
+    def forecast(det, st, base, fwd, blocks, *, has_up, baseline_has_up):
+        seen.append((det, has_up, baseline_has_up))
+        return _result(det, 0.02 if det == "G4" else 0.4)
+
+    monkeypatch.setattr(gs.fc, "forecast", forecast)
+    monkeypatch.setattr(gs.fc, "stage2_gate", lambda r: (r.det == "G4", [] if r.det == "G4" else ["ci"]))
+    _ok1(tmp_path, ["G1", "G4"])
+    out = gs.stage2(*frames93(), tmp_path)
+    assert [d for d, *_ in seen] == ["G0", "G2", "G1", "G4"]
+    assert seen[0] == ("G0", False, False) and seen[2] == ("G1", True, False)
+    assert out["passers"] == ["G4"] and out["gate"]["G1"] == {"status": "fail", "reasons": ["ci"]}
+    assert out["comparisons"] == [{"id": "v270-general-s2-G1", "p": 0.4},
+                                  {"id": "v270-general-s2-G4", "p": 0.02}]
+    assert json.loads((tmp_path / "stage2.json").read_text(encoding="utf-8")) == out
+    md = (tmp_path / "stage2.md").read_text(encoding="utf-8")
+    assert all(h in md for h in ("## Forecast", "## Gate", "## Comparisons"))
+
+
+def test_stage2_without_stage1_passers_keeps_the_baseline_rows(tmp_path):
+    _ok1(tmp_path, [])
+    out = gs.stage2(*frames93(), tmp_path)
+    assert set(out["results"]) == {"G0", "G2"} and out["passers"] == []
+    assert out["comparisons"] == [] and out["notes"]
+
+
+def test_stage2_refuses_without_an_ok_stage1(tmp_path):
+    gs.write_outputs(tmp_path, 0, {"ok": True, "problems": []}, "")
+    with pytest.raises(SystemExit) as exc:
+        gs.stage2(*frames93(), tmp_path)
+    assert exc.value.code == 2 and not (tmp_path / "stage2.json").exists()
+
+
+def test_stage2_refuses_a_failed_stage1(tmp_path):
+    gs.write_outputs(tmp_path, 1, {"ok": False, "problems": ["x"], "passers": ["G4"]}, "")
+    with pytest.raises(SystemExit) as exc:
+        gs.stage2(*frames93(), tmp_path)
+    assert exc.value.code == 2
+
+
+def _ok2(work, passers):
+    _ok1(work, passers)
+    gs.write_outputs(work, 2, {"ok": True, "problems": [], "passers": passers, "comparisons": []}, "")
+
+
+def test_stage3_without_stage2_passers_is_not_run_and_needs_no_trades(tmp_path):
+    _ok2(tmp_path, [])
+    out = gs.stage3(*frames93(), tmp_path, None)
+    assert out["ok"] is True and out["status"] == "not run: no Stage-2 passer"
+    assert out["trades_sha256"] is None and (tmp_path / "stage3.json").exists()
+    assert "not run: no Stage-2 passer" in (tmp_path / "stage3.md").read_text(encoding="utf-8")
+
+
+def test_stage3_refuses_a_missing_trade_file(tmp_path):
+    _ok2(tmp_path, ["G4"])
+    with pytest.raises(SystemExit) as exc:
+        gs.stage3(*frames93(), tmp_path, tmp_path / "absent.jsonl")
+    assert exc.value.code == 2
+
+
+def test_stage3_with_passers_refuses_without_a_trade_path(tmp_path):
+    _ok2(tmp_path, ["G4"])
+    with pytest.raises(SystemExit) as exc:
+        gs.stage3(*frames93(), tmp_path, None)
+    assert exc.value.code == 2 and not (tmp_path / "stage3.json").exists()
+
+
+def test_stage3_refuses_without_an_ok_stage2(tmp_path):
+    _ok1(tmp_path, ["G4"])
+    with pytest.raises(SystemExit) as exc:
+        gs.stage3(*frames93(), tmp_path, None)
+    assert exc.value.code == 2 and not (tmp_path / "stage3.json").exists()
+
+
+def test_stage3_tags_splits_and_records_a_pre_q_gate(tmp_path, monkeypatch):
+    trades = tmp_path / "trades.jsonl"
+    trades.write_text('{"signal_date": "1994-02-01"}\n', encoding="utf-8", newline="\n")
+    monkeypatch.setattr(gs.ts, "load_trade_rows", lambda path, **k: ([{"row": 1}], {"r_null": 2}))
+    monkeypatch.setattr(gs.ts, "tag", lambda rows, st, *, time_field, r_field: [(st.name, time_field)])
+    monkeypatch.setattr(gs.ts, "split",
+                        lambda det, tagged, direction: _result(f"{det}/{direction}", 0.01))
+    qs = []
+    monkeypatch.setattr(gs.ts, "stage3_gate",
+                        lambda r, b, q: (qs.append(q) or r.det == "G4/bullish", ["n"]))
+    _ok2(tmp_path, ["G4"])
+    out = gs.stage3(*frames93(), tmp_path, trades)
+    assert out["status"] == "ran" and out["rows"] == 1 and out["drops"] == {"r_null": 2}
+    assert out["trades_sha256"] == gs.frd.sha256_file(trades) and qs == [0.0]
+    assert set(out["results"]) == {"G0", "G2", "G4"}
+    assert set(out["results"]["G4"]) == set(gs.DIRECTIONS)
+    assert out["gate"]["G4"]["status"] == "pre-q pass" and out["passers"] == ["G4"]
+    assert out["comparisons"] == [{"id": "v270-general-s3-G4", "p": 0.01}]
+    md = (tmp_path / "stage3.md").read_text(encoding="utf-8")
+    assert all(h in md for h in ("## Bullish", "## Bearish (reported, not gated)",
+                                 "## Gate (before q)", "## Comparisons", "r_null"))
+
+
+def _stage(folder, n, payload):
+    gs.write_outputs(folder, n, {"ok": True, "problems": [], **payload}, "")
+
+
+def test_family_pools_both_parts_and_gates_stage3_on_q(tmp_path):
+    gen, intra = tmp_path / "g", tmp_path / "i"
+    _stage(gen, 2, {"comparisons": [{"id": "v270-general-s2-G4", "p": 0.5}]})
+    _stage(gen, 3, {"comparisons": [{"id": "v270-general-s3-G4", "p": 0.001},
+                                    {"id": "v270-general-s3-G1", "p": 0.4}],
+                    "gate": {"G0": {"status": "baseline", "reasons": []},
+                             "G4": {"status": "pre-q pass", "reasons": []},
+                             "G1": {"status": "pre-q pass", "reasons": []}}})
+    _stage(intra, 2, {"comparisons": [{"id": "v270-intraday-s2-D2", "p": 0.3}]})
+    gs.write_outputs(intra, 3, {"ok": False, "status": "blocked", "problems": []}, "")
+    out = gs.family(gen, intra, tmp_path / "out")
+    assert out["count"] == 4 and out["q_max"] == 0.10
+    assert out["missing"] == ["intraday stage3: blocked"]
+    assert out["verdicts"]["general"]["G4"]["final"] == "pass"
+    g1 = out["verdicts"]["general"]["G1"]
+    assert g1["final"] == "fail" and g1["reasons"][-1].startswith("q ")
+    assert "G0" not in out["verdicts"]["general"]
+    assert (tmp_path / "out" / "family.json").exists() and (tmp_path / "out" / "family.md").exists()
+
+
+def test_family_refuses_without_general_stage2(tmp_path):
+    with pytest.raises(SystemExit):
+        gs.family(tmp_path / "g", tmp_path / "i", tmp_path / "o")
+
+
+def test_main_family_needs_no_cache(tmp_path):
+    gen = tmp_path / "g"
+    _stage(gen, 2, {"comparisons": []})
+    assert gs.main(["--cache-dir", str(tmp_path / "nocache"), "--work-dir", str(gen),
+                    "family", "--intraday-dir", str(tmp_path / "i")]) == 0
+    assert json.loads((gen / "family.json").read_text(encoding="utf-8"))["count"] == 0
+
+
+def _verdict(status, q):
+    gate = {"G4": {"status": status, "reasons": ["r"] if status == "fail" else []}}
+    qmap = {} if q is None else {"v270-general-s3-G4": q}
+    return gs._final(gate, "general", qmap)["G4"]
+
+
+def test_final_q_at_the_bound_passes_within_eps():
+    assert _verdict("pre-q pass", 0.10)["final"] == "pass"
+    assert _verdict("pre-q pass", 0.10 + 1e-13)["final"] == "pass"
+
+
+def test_final_q_above_the_bound_fails_with_its_reason():
+    got = _verdict("pre-q pass", 0.10 + 1e-6)
+    assert got["final"] == "fail" and got["reasons"] == ["q 0.100 > 0.10"]
+
+
+def test_final_missing_q_fails():
+    got = _verdict("pre-q pass", None)
+    assert got["final"] == "fail" and got["q"] is None and got["reasons"] == ["q missing"]
+
+
+def test_final_pre_q_fail_stays_fail_without_a_q_reason():
+    got = _verdict("fail", 0.001)
+    assert got == {"pre_q": "fail", "q": 0.001, "final": "fail", "reasons": ["r"]}
+
+
+def test_family_lists_absent_stages_and_skips_not_run_stage3(tmp_path):
+    gen = tmp_path / "g"
+    _stage(gen, 2, {"comparisons": []})
+    _stage(gen, 3, {"status": "not run: no Stage-2 passer", "gate": {}, "comparisons": []})
+    out = gs.family(gen, tmp_path / "i", tmp_path / "o")
+    assert out["missing"] == ["intraday stage2: absent", "intraday stage3: absent"]
+    assert out["verdicts"] == {} and out["comparisons"] == []
