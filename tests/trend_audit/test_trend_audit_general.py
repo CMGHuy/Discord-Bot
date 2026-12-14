@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import sys
+import types
 from datetime import date
 
 import numpy as np
@@ -315,3 +317,22 @@ def test_assemble_refuses_a_session_without_a_label():
             for d in gd.GENERAL_DETECTORS]
     with pytest.raises(ValueError, match="G0 has no raw label for 1 session.*1994-01-04"):
         gs._assemble(rows, days)
+
+
+def _project_imports(module) -> set[str]:
+    """Names of the swingbot modules ``module`` binds, as modules or via from-imports."""
+    names = {v.__name__ if isinstance(v, types.ModuleType) else getattr(v, "__module__", None)
+             for v in vars(module).values()}
+    return {n for n in names if isinstance(n, str) and n.startswith("swingbot") and n in sys.modules}
+
+
+def test_raw_modules_cover_every_project_module_general_detectors_reaches():
+    seen, todo = set(), [gd.__name__]
+    while todo:
+        name = todo.pop()
+        if name not in seen:
+            seen.add(name)
+            todo += _project_imports(sys.modules[name])
+    covered = {m.__name__ for m in gs.RAW_MODULES} | set(gs.RAW_EXEMPT)
+    assert seen - covered == set()
+    assert "swingbot.core.market.intraday_trend" in {m.__name__ for m in gs.RAW_MODULES}

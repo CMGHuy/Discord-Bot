@@ -39,7 +39,9 @@ from swingbot.core.backtesting.trend_audit import sessions as tas  # noqa: E402
 from swingbot.core.backtesting.trend_audit import states  # noqa: E402
 from swingbot.core.backtesting.trend_audit import zigzag as zz  # noqa: E402
 from swingbot.core.market import bear_regime as br  # noqa: E402
+from swingbot.core.market import intraday_trend as it  # noqa: E402
 from swingbot.core.market import regime_episodes as ep  # noqa: E402
+from swingbot.core.market import session  # noqa: E402
 
 WORK_DIR = ROOT / "data" / "research" / "v270" / "general"
 CUTS = 12
@@ -290,8 +292,13 @@ def stage0_markdown(payload: dict) -> str:
 # ---------------------------------------------------------------- Stage 1
 
 RAW_CHECKPOINT = "raw_labels.jsonl"
-# Every module whose source decides a raw label (gd and what it imports).
-RAW_MODULES = (gd, peaks, states, br, ep)
+# Every project module general_detectors reaches through its imports, so editing any
+# of them (a constant, a raw rule, the state strings in intraday_trend) changes the
+# fingerprint. A test walks the imports and fails when a new one is missing here.
+RAW_MODULES = (gd, peaks, states, it, session, br, ep)
+# swingbot.config: session reads only the quiet-hours bounds from it, which no raw
+# label uses; hashing the whole settings schema would recompute on every config edit.
+RAW_EXEMPT = ("swingbot.config",)
 _SCALARS = (str, int, float, bool, type(None))
 
 
