@@ -87,7 +87,7 @@ def test_provider_fetchers_keep_only_frames_of_the_asked_basis(monkeypatch):
 def test_rebuilt_bars_are_never_guard_screened(monkeypatch):
     calls = []
     monkeypatch.setattr(router, "halfhour_bins", lambda tickers, start, end: calls.append(list(tickers)))
-    now = datetime(2026, 10, 16, 21, 0, tzinfo=timezone.utc)        # Fri 17:00 ET: Oct 16 persistable
+    now = datetime(2026, 10, 17, 1, 0, tzinfo=timezone.utc)         # Fri 21:00 ET: Oct 16 persistable
     plain = Market().frame(ALL, T1)
     dd.write_daily("AAPL", _rebuilt(plain), basis=RTH, full=True, now=now)
     assert calls == [] and dd.read_daily("AAPL", RTH).index.max() == pd.Timestamp(T1)

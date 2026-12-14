@@ -1047,8 +1047,8 @@ prints carry the next trading day's date. Two hot-reloaded switches
 
 | Flag | Values | Default | Production value | Set |
 |---|---|---|---|---|
-| `SESSION_MODEL` | `23x5` \| `rth` | `23x5` | `23x5` | at the v266 deploy (V266-21 writes the date) |
-| `RTH_BAR_SOURCE` | `provider` \| `rebuild` | `provider` | `provider` | at the v266 deploy (V266-21 writes the date) |
+| `SESSION_MODEL` | `23x5` \| `rth` | `23x5` | `23x5` | 2026-12-13 09:53 UTC (V266-21) |
+| `RTH_BAR_SOURCE` | `provider` \| `rebuild` | `provider` | `provider` | 2026-12-13 09:53 UTC (V266-21) |
 
 A bad value falls back to the default, never to `off`.
 
