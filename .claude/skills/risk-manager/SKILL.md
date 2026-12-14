@@ -31,7 +31,8 @@ rule is dollar risk on the account, not a percentage of price.
 - A change that raises per-trade risk or trade count states its drawdown and ruin effect (`swingbot/core/edge/ruin.py`, `swingbot/core/analytics/risk_metrics.py`).
 - Throttles and limits (`swingbot/core/edge/throttle.py`, `swingbot/core/risk_limits.py`) apply on every path that issues an alert.
 - A gap through the stop is counted in R as the loss it is, not as the planned loss.
-- A rejected plan logs why (the "plan rejected (" lines), so a quiet day caused by the cap is diagnosable.
+- A rejected plan logs why (the "plan rejected (" lines, `portfolio heat` and `correlated heat` included since v267), so a quiet day caused by the cap or by heat is diagnosable.
+- Heat at issue counts every resting (PENDING) plan at full planned risk, once (`swingbot/core/edge/issue_gate.py`); the extended-hours brake (`swingbot/core/edge/ext_brake.py`) turns overnight entries off for new plans after a run of overnight stop-outs and fails closed.
 - An ExpR gain bought with wider stops is also shown in dollars at fixed risk.
 - The admin risk view shows the same heat the scanner enforces: since v204 the payload is built in `swingbot/core/analytics/risk_payload.py` (by the refresher's snapshot worker, stored in `admin_snapshots`) and `swingbot/admin/api_v1/risk.py` serves it.
 - eToro: demo only, never `account: real`; no order is sent without its stop attached.
