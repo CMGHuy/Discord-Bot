@@ -107,21 +107,46 @@ def _swings():
                         index=IDX)
 
 
-def test_score_general_pools_misses_at_full_length_and_round_trips_through_json():
-    s = series(N, (9, 18, D))
-    score = gm.score_general("G1", s, [BEAR, COR], CLOSE, _swings(), has_up=True,
-                             all_episodes=[BEAR, COR])
+def _general(states_=None, all_episodes=(BEAR, COR)):
+    s = series(N, (9, 18, D)) if states_ is None else states_
+    return gm.score_general("G1", s, [BEAR, COR], CLOSE, _swings(), has_up=True,
+                            all_episodes=list(all_episodes))
+
+
+def test_score_general_pools_misses_at_full_length_and_splits_by_kind():
+    score = _general()
     assert score.n_episodes == 2 and score.misses == 1
     assert score.pooled_lag == {"median": 4.0, "q1": 4.0, "q3": 4.0, "n": 2}
     assert score.misses_by_kind == {"bear": 0, "correction": 1}
     assert score.lag_by_kind["correction"]["median"] == 4.0
     assert score.bottom_risk_by_kind["correction"] == {"median": None, "q1": None, "q3": None, "n": 0}
     assert score.exit_lag_by_kind["bear"]["never"] == 1      # has_up and no UP after the trough
+
+
+def test_score_general_fills_the_remaining_fields_and_round_trips_through_json():
+    score = _general()
     assert score.false_alarms == []
     assert score.swing["all"]["n"] == 30
     assert score.unknown_sessions == 0
     assert [e["hit"] for e in score.episodes] == [True, False]
     assert gm.GeneralScore.from_dict(json.loads(json.dumps(score.to_dict()))) == score
+
+
+def test_score_general_reads_false_alarms_against_all_episodes_not_the_scored_ones():
+    open_ = TruthEpisode("correction", DAY[1], DAY[2], None, 92.0, 90.0, 0.02, 1)
+    score = _general(series(N, (1, 2, D), (9, 18, D)), all_episodes=(BEAR, COR, open_))
+    assert score.false_alarms == []
+    assert score.n_episodes == 2
+
+
+def test_a_run_touching_the_window_only_at_its_edges_is_not_a_false_alarm():
+    assert gm.false_alarms(series(N, (4, 5, D)), [BEAR]) == []     # ends on the peak
+    assert gm.false_alarms(series(N, (15, 16, D)), [BEAR]) == []   # starts on the trough
+
+
+def test_a_first_down_on_the_trough_itself_is_a_hit():
+    hit = one(series(N, (15, 16, D)))
+    assert (hit.hit, hit.entry_lag) == (True, 10)
 
 
 def _score(det, lag, fa, misses, n=8):
