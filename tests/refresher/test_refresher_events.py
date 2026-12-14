@@ -10,7 +10,7 @@ import pytest
 
 from swingbot.core.infra import event_catalogue, events
 from swingbot.refresher import __main__ as entry
-from swingbot.refresher import benchmarks, loop, quotes, snapshot_job
+from swingbot.refresher import benchmarks, loop, quotes, rth_cf, snapshot_job
 from swingbot.refresher.symbols import SymbolSet
 
 REGULAR = datetime(2026, 10, 28, 15, 0, tzinfo=timezone.utc)
@@ -157,6 +157,7 @@ def test_one_event_per_step_in_step_order(emitted, monkeypatch):
     (quotes.fx_snap_step, "fx_snap"),
     (benchmarks.benchmarks_step, "benchmarks"),
     (snapshot_job.snapshot_step, "snapshot"),
+    (rth_cf.rth_cf_step, "rth_cf"),
     ([].append, "append"),
 ])
 def test_job_names_drop_the_step_suffix(step, name):
@@ -172,4 +173,4 @@ def test_a_callable_without_a_name_uses_its_type_name():
 
 def test_every_production_step_has_a_job_name():
     assert [loop._job_name(s) for s in loop.STEPS] == [
-        "quote", "fx", "fx_snap", "benchmarks", "snapshot"]
+        "quote", "fx", "fx_snap", "benchmarks", "snapshot", "rth_cf"]

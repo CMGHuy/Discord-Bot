@@ -14,6 +14,8 @@ Refresh is served within ``QUEUE_POLL_S`` without refetching everything.
 ``STEPS`` runs the quote and FX steps and the v205 FX snap (``quotes``),
 then the benchmark and snapshot steps; snapshots see this cycle's FX codes
 and snapped rates. A cycle that changed something raises one ``market`` NOTIFY.
+v267: the last step replays pending RTH counterfactuals once per completed
+session (``rth_cf``).
 
 v266: the cycle runs on ``session.session_phase`` (overnight, premarket,
 regular, afterhours, pause, closed), so the 21:00-04:00 New York night
@@ -39,7 +41,7 @@ from swingbot.core.infra import events
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.market import session
 from swingbot.core.marketdata.shared import admin_refresh
-from swingbot.refresher import benchmarks, housekeeping, lock, quotes, snapshot_job
+from swingbot.refresher import benchmarks, housekeeping, lock, quotes, rth_cf, snapshot_job
 from swingbot.refresher.symbols import SymbolSet, symbol_set
 
 log = logging.getLogger(__name__)
@@ -75,7 +77,7 @@ class CycleContext:
 
 STEPS: list[Callable[[CycleContext], None]] = [quotes.quote_step, quotes.fx_step,
                                                quotes.fx_snap_step, benchmarks.benchmarks_step,
-                                               snapshot_job.snapshot_step]
+                                               snapshot_job.snapshot_step, rth_cf.rth_cf_step]
 
 _last_full: datetime | None = None
 
