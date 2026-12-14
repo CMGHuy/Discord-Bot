@@ -53,6 +53,7 @@ import {
   JobList,
   JobResult,
   JobStarted,
+  ExtBrakeResult,
   KillswitchResult,
   LogClearResult,
   Logs,
@@ -561,6 +562,12 @@ export class ApiClient {
       on,
       reason,
     });
+  }
+
+  /** v267: clear the extended-hours brake. The route accepts exactly
+   *  `{on: false}`: only the bot trips the brake. */
+  clearExtBrake(): Observable<ExtBrakeResult> {
+    return this.http.post<ExtBrakeResult>(`${this.base}/risk/ext-brake`, { on: false });
   }
 
   /* -- system ---------------------------------------------------------- */

@@ -429,6 +429,64 @@ describe('RiskStore', () => {
       expect(key in store).toBe(false);
     }
   });
+
+  /* -- v267: resting heat and the extended-hours brake ------------------- */
+
+  const BRAKE_ON = { on: true, reason: '4 consecutive outside-regular stop-outs', at: '2026-12-08T07:14:00Z', streak: 4, entries: 'on' };
+  const BRAKE_CLEAR = { on: false, reason: null, at: null, streak: 0, entries: 'on' };
+
+  it('reads the issuer heat and the brake from the payload (v267)', () => {
+    tick();
+    respond({ resting_heat: 1.25, issue_heat: 4.25, ext_brake: BRAKE_ON });
+    expect([store.restingHeatPct(), store.issueHeatPct()]).toEqual([1.25, 4.25]);
+    expect(store.extBrake()?.on).toBe(true);
+  });
+
+  it('reads an older server without the keys as no figure, not zero (v267)', () => {
+    tick();
+    respond();
+    expect([store.restingHeatPct(), store.issueHeatPct(), store.extBrake()]).toEqual([null, null, null]);
+  });
+
+  it('clears the brake with exactly {on: false} and shows the answer at once (v267)', () => {
+    tick();
+    respond({ ext_brake: BRAKE_ON });
+    store.clearExtBrake();
+    const request = backend.expectOne('/api/v1/risk/ext-brake');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ on: false });
+    expect(store.clearingBrake()).toBe(true);
+    request.flush({ ext_brake: BRAKE_CLEAR });
+    expect([store.clearingBrake(), store.extBrake()?.on, store.brakeError()]).toEqual([false, false, null]);
+    expect(store.data()?.ext_brake?.on).toBe(false);
+  });
+
+  it('says so when the answer still reads engaged or unknown (v267)', () => {
+    tick();
+    respond({ ext_brake: BRAKE_ON });
+    store.clearExtBrake();
+    backend.expectOne('/api/v1/risk/ext-brake').flush({ ext_brake: { ...BRAKE_ON, on: null } });
+    expect(store.brakeError()).toBe('Clear sent; the brake still reads engaged or unknown. Verify before relying on it.');
+  });
+
+  it('turns a failed clear into an unknown brake and holds the error (v267)', () => {
+    tick();
+    respond({ ext_brake: BRAKE_ON });
+    store.clearExtBrake();
+    backend.expectOne('/api/v1/risk/ext-brake').flush({}, { status: 503, statusText: 'unavailable' });
+    expect(store.extBrake()?.on).toBeNull();
+    expect(store.brakeError()).toBe('Could not clear the extended-hours brake. Its current state is unknown.');
+    store.dismissBrakeError();
+    expect(store.brakeError()).toBeNull();
+  });
+
+  it('reads the brake as unknown, never as clear, once a refresh fails (v267)', () => {
+    tick();
+    respond({ ext_brake: BRAKE_CLEAR });
+    store.load();
+    backend.expectOne('/api/v1/risk').flush({}, { status: 503, statusText: 'unavailable' });
+    expect(store.extBrake()?.on).toBeNull();
+  });
 });
 
 /* -- v195 §5.2 -- the account balance, so risk can be shown in money -- */

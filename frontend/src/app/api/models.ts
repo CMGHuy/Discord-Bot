@@ -1828,6 +1828,12 @@ export interface Killswitch {
   last_known?: LastKnownKillswitch;
 }
 
+/** v267 Handoff 2: the extended-hours brake (killswitch row `ext_brake`) with
+ *  the `EXT_ENTRIES` switch beside it. `on` null = unreadable (the bot then
+ *  treats extended-hours entries as off). */
+export interface ExtBrake { on: boolean | null; reason: string | null; at: string | null; streak: number | null; entries: string }
+export interface ExtBrakeResult { ext_brake: ExtBrake }
+
 /** v106 -- the live data provider and how often Alpaca misses.
  *  `fallback_rate` is yfinance-fallback over everything Alpaca was asked for
  *  across the last `scans` scans that logged it; null when none did. From
@@ -1933,6 +1939,11 @@ export interface Risk {
   clusters: unknown[] | null;
   throttle: Throttle;
   killswitch: Killswitch;
+  /** v267 (V267-19): the issuer's heat, resting plans included, % of balance.
+   *  Optional: specs build full `Risk` literals and an older server omits them. */
+  resting_heat?: number | null;
+  issue_heat?: number | null;
+  ext_brake?: ExtBrake;
   scan_health: ScanHealth;
   metrics: RiskMetrics;
   correlation: Correlation;
