@@ -761,7 +761,7 @@ nothing, so it is safe to run whenever in doubt.
 | `30 4 2 * *` | `pitr_drill.sh` | monthly restore drill under the restic lock: restores one second into a throwaway Postgres and checks it (see "The drill" below); skips when the VM is short of memory |
 | `0 3 * * *` | `backup_db.sh` | nightly `pg_dump` into `data/backups/db/`, kept 90 days (second, day-level method) |
 
-**Status files (v265).** Each backup job writes one line of JSON at the end of every run, atomically (temp file and `mv`), to `backups/status/<job>.json`: `{"job": ..., "finished": "<YYYY-MM-DDTHH:MM:SSZ>", "outcome": "ok|fail|skipped-memory", "detail": ...}`. Jobs: `backup_db` (the 03:00 cron run only; the PC pull's run passes `--source pull` and writes nothing), `pitr_backup`, `restic_hourly`, `pitr_verify`, `pitr_drill`, `pc_pull` (written when a PC pull is verified). These files, never the logs (which rotate weekly), are what the backup freshness step below reads. A failed status write is a warning in the job's log and never changes its exit code.
+**Status files (v265).** Each backup job writes one line of JSON at the end of every run, atomically (temp file and `mv`), to `backups/status/<job>.json`: `{"job": ..., "finished": "<YYYY-MM-DDTHH:MM:SSZ>", "outcome": "ok|fail|skipped-memory", "detail": ...}`. Jobs: `backup_db` (the 03:00 cron run only; the PC pull's and `stable_snapshot.sh`'s runs pass `--source pull` and write nothing), `pitr_backup`, `restic_hourly`, `pitr_verify`, `pitr_drill`, `pc_pull` (written when a PC pull is verified). These files, never the logs (which rotate weekly), are what the backup freshness step below reads. A failed status write is a warning in the job's log and never changes its exit code.
 
 **Liveness (v148).** Installed by `scripts/ops/install_heartbeat_watch_cron.sh` (idempotent). It is permanent and owned by the partner (ops):
 
@@ -771,7 +771,7 @@ nothing, so it is safe to run whenever in doubt.
 
 `bash scripts/ops/heartbeat_watch.sh --test` forces one post, to check the webhook. `--dry-run --age <s>` prints the verdict for a given age without touching Postgres, the webhook or the state. With no webhook set, it logs and exits 0 and posts the incident once a URL is set. It dies with the VM: a monitor outside the VM would need its own spec.
 
-**Backup freshness (v265).** The same five-minute `heartbeat_watch.sh` run has a backup step. At most once an hour (`last_eval` in its own state file `logs/backup_watch.state`, never `logs/heartbeat_watch.state`) it runs `scripts/ops/backup_watch.py` over the status files above and judges each item:
+**Backup freshness (v265).** The same five-minute `heartbeat_watch.sh` run has a backup step. At most once an hour (`last_eval` in its own state file `logs/backup_watch.state`, never `logs/heartbeat_watch.state`) it runs `scripts/ops/backup_watch.py` over the status files above and judges each item: Do not delete `logs/backup_watch.state`: an item that has never run (`unknown`) ages from the `first_seen` stored there, so deleting it restarts that item's 35-day clock.
 
 | Item (status file) | Flagged when the last `ok` is older than |
 |---|---|

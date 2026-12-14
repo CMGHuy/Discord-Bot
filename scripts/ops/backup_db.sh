@@ -10,7 +10,7 @@
 # container mount is needed. Restore: scripts/ops/restore_db.sh.
 #
 # --source cron|pull (v265, default cron). Only the cron run writes
-# backups/status/backup_db.json: pull_backups.sh's stage passes --source pull,
+# backups/status/backup_db.json: pull_backups.sh and stable_snapshot.sh pass --source pull,
 # so a daily 09:00 PC pull can never hide a dead 03:00 cron. The 03:00
 # crontab line runs this with no arguments. A failed status write is a
 # warning and never changes the exit code.
