@@ -276,9 +276,12 @@ V261-1 was live (`PROCESS_ROLE=refresher`).
 - Memory limits live (`docker inspect`): bot 1400m/700m, admin 1100m/750m,
   db 768m/200m, refresher 1g/400m. Resource watch armed, all targets `ok`
   (`housekeeping` was `missing` until the first run, no post).
-- Frame cache after the change: **not yet read** (no scan between the Saturday
-  deploy and this entry). Read `capacity` and `rss_mb_max` after the first
-  session, 2026-12-14.
+- Frame cache after the change (read 2026-12-14 15:02 UTC, session still
+  running): `capacity` 276, 122 entries, 2388 hits / 122 misses at 92 tickers;
+  `rss_mb_max` 768.2 MB over 27 scans since 12:51 UTC (limit 1400 MB; before the
+  change 963.9 MB over 4,796 scans, a much longer window), scan p50 0.68 s
+  against the 0.7 s target. Nightly housekeeping of 2026-12-13 21:30 UTC:
+  `outcome=ok`, no rule errors.
 - **Deviation:** no housekeeping dry run before the first real run. The partner
   chose to deploy after 21:30 UTC, so the job was due at refresher start.
 - **Deviation:** the host resource step runs on the existing `*/5` heartbeat
@@ -327,3 +330,15 @@ Panel 2026-12-02 (staff-engineer, senior-engineer).
 - senior-engineer: frame cache capacity function and resize semantics -- applied
 - senior-engineer: a raising rule test; DB test skipped in CI -- applied
 - senior-engineer: name the compose test -- applied: `tests/db/test_compose.py`
+
+Pre-close-out panel 2026-12-14 (staff-engineer, senior-engineer) over
+`3932bfa62^1...3932bfa62`: 0 blocking. All advisories are recorded, none applied.
+
+- staff-engineer: the 150-ticker projection (1,330 MB) is 95 % of the bot limit, above the 80 % warning line -- recorded: re-measure and re-decide the multiplier or limit before the next watchlist step
+- staff-engineer: frame cache reading missing from Results -- applied: read above
+- staff-engineer: the rollback row relies on a recorded dry run, which the rollout skipped -- recorded
+- staff-engineer: housekeeping records counts and bytes, not deleted paths -- recorded
+- senior-engineer: one undeletable file stops the rest of its rule every night -- recorded
+- senior-engineer: the host watch reads the status file's age, not its `outcome` -- recorded
+- senior-engineer: a failed resource helper's traceback is overwritten by the next run -- recorded
+- senior-engineer: `prune_archives` has no production caller -- recorded
