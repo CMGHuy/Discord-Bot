@@ -480,6 +480,19 @@ describe('RiskStore', () => {
     expect(store.brakeError()).toBeNull();
   });
 
+  it('shows the server message when the clear is refused (v267)', () => {
+    tick();
+    respond({ ext_brake: BRAKE_ON });
+    store.clearExtBrake();
+    backend.expectOne('/api/v1/risk/ext-brake').flush(
+      { error: { code: 'forbidden', message: 'Admin access required.' } },
+      { status: 403, statusText: 'Forbidden' },
+    );
+    expect(store.brakeError()).toBe('Admin access required.');
+    expect(store.extBrake()?.on).toBeNull();
+    expect(store.clearingBrake()).toBe(false);
+  });
+
   it('reads the brake as unknown, never as clear, once a refresh fails (v267)', () => {
     tick();
     respond({ ext_brake: BRAKE_CLEAR });
