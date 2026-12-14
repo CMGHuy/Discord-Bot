@@ -1115,6 +1115,30 @@ export interface AnalyticsPartials extends Scoped {
   thin_n: number;
   population: { filled: number; partial: number; unreadable: number };
 }
+/* -- v267: the live book against its RTH counterfactual ---------------- */
+
+/** One arm over a set of pairs (`swingbot/core/analytics/rth_pairs.py::arm_summary`).
+ *  `win_rate` is a fraction of filled pairs; `dollars` the sum of R at $100
+ *  per R; `max_dd_r` a positive depth. Null where nothing is filled. */
+export interface RthCfArm {
+  n: number; filled: number; exp_r: number | null; win_rate: number | null;
+  dollars: number | null; worst_r: number | null; max_dd_r: number | null;
+}
+export interface RthCfGroup { n: number; live: RthCfArm; cf: RthCfArm }
+export type RthCfSession = 'overnight' | 'premarket' | 'regular' | 'afterhours' | 'unfilled';
+export interface RthCfSummary {
+  n: number; unpriced: number; live: RthCfArm; cf: RthCfArm; population: RthCfGroup;
+  by_fill_session: Partial<Record<RthCfSession, RthCfGroup>>;
+  by_exit_session: Partial<Record<RthCfSession, RthCfGroup>>;
+}
+/** The pre-registered one-shot comparison (spec § 6): `pending` until
+ *  `n_required` eligible pairs exist; `off` when the CI's upper end is below 0. */
+export interface RthCfDecisive {
+  n: number; n_required: number; eligible: number; seed: number; resamples: number;
+  mean_diff: number | null; ci_low: number | null; ci_high: number | null; weeks: number | null;
+  window: { first: string; last: string } | null; verdict: 'pending' | 'off' | 'stay';
+}
+export interface RthCfPayload { summary: RthCfSummary; decisive: RthCfDecisive; pending: number; sampled: number }
 /** v175 — `GET /analytics/variance-band`: the whole closed book's losing-run
  *  band (`swingbot/core/analytics/variance_band.py`). Not `Scoped`: the band
  *  never follows the Analytics scope bar, and says so in `scope`. */
