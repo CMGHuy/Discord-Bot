@@ -5,6 +5,7 @@ import pytest
 
 from swingbot.core.infra import swallowed as sw
 from swingbot.core.marketdata.providers import router
+from swingbot.core.marketdata.providers.base import SIP_DELAY
 from swingbot.core.marketdata.shared.kinds import Asker
 from swingbot.refresher import loop, rth_cf, snapshot_job
 from swingbot.refresher.symbols import SymbolSet
@@ -13,7 +14,8 @@ UTC = timezone.utc
 AFTER_CLOSE = datetime(2026, 11, 4, 22, 0, tzinfo=UTC)          # Wed 17:00 ET
 LATER_SAME_EVENING = AFTER_CLOSE + timedelta(hours=2)
 NEXT_MORNING = datetime(2026, 11, 5, 15, 0, tzinfo=UTC)         # Thu 10:00 ET, last close Wed
-NEXT_CLOSE = datetime(2026, 11, 5, 21, 5, tzinfo=UTC)           # Thu 16:05 ET
+NEXT_CLOSE = datetime(2026, 11, 5, 21, 25, tzinfo=UTC)          # Thu 16:25 ET, bar settled
+THU_CLOSE = datetime(2026, 11, 5, 21, 0, tzinfo=UTC)            # Thu 16:00 ET
 
 
 @pytest.fixture
@@ -57,6 +59,20 @@ def test_a_process_started_mid_session_catches_up_on_the_previous_session(runs):
     rth_cf.rth_cf_step(_ctx(NEXT_MORNING))
     rth_cf.rth_cf_step(_ctx(NEXT_MORNING + timedelta(minutes=5)))
     assert [now for now, _ in runs] == [NEXT_MORNING]
+
+
+@pytest.mark.parametrize("since_close", [timedelta(0), SIP_DELAY,
+                                         rth_cf.SETTLE - timedelta(seconds=1)])
+def test_the_step_waits_until_the_closing_bar_has_settled(runs, since_close):
+    rth_cf.rth_cf_step(_ctx(THU_CLOSE + since_close))
+    assert runs == []
+
+
+def test_the_step_runs_at_the_settle_boundary_after_an_earlier_skip(runs):
+    assert rth_cf.SETTLE > SIP_DELAY
+    rth_cf.rth_cf_step(_ctx(THU_CLOSE + timedelta(minutes=5)))
+    rth_cf.rth_cf_step(_ctx(THU_CLOSE + rth_cf.SETTLE))
+    assert [now for now, _ in runs] == [THU_CLOSE + rth_cf.SETTLE]
 
 
 def test_a_running_scan_skips_the_step(runs):
