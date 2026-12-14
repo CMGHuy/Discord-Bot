@@ -57,22 +57,22 @@ def general_cuts(index: pd.DatetimeIndex, n: int = 12, *,
     return [index[p] for p in picks]
 
 
-def _cut_in(session: AuditSession, i: int, rng: np.random.Generator) -> pd.Timestamp:
-    if i % 2 == 0 or session.bars < 2:
-        return pd.Timestamp(session.open)
-    return pd.Timestamp(session.open + int(rng.integers(1, session.bars)) * it.INTERVAL)
+def _bar_starts(session: AuditSession) -> list[pd.Timestamp]:
+    """Every scheduled bar start of the session, open to the last before close."""
+    count = (session.close - session.open) // it.INTERVAL
+    return [pd.Timestamp(session.open + k * it.INTERVAL) for k in range(count)]
 
 
 def intraday_cuts(sessions: Sequence[AuditSession], n: int = 12, *,
                   seed: int = NOISE_SEED) -> list[pd.Timestamp]:
-    """``n`` distinct sessions after the history window; even picks cut at the
-    open, odd picks mid-session."""
+    """Every bar start of ``n`` distinct sessions drawn after the history window
+    (an off-by-one leak shows only at the bar where a state confirms)."""
     pool = list(sessions[it.HISTORY_SESSIONS:])
     if len(pool) < n:
         raise ValueError(f"{len(pool)} sessions after {it.HISTORY_SESSIONS} of history; need {n}")
     rng = np.random.default_rng(seed)
     chosen = [pool[i] for i in sorted(rng.choice(len(pool), n, replace=False))]
-    return sorted(_cut_in(s, i, rng) for i, s in enumerate(chosen))
+    return [cut for s in chosen for cut in _bar_starts(s)]
 
 
 def _changes(a: pd.Series, b: pd.Series, head: str, kind: str, fmt: str) -> list[str]:
@@ -116,11 +116,15 @@ def _context(bars: pd.DataFrame, sessions: Sequence[AuditSession],
 def intraday_failures(detector: str, bars: pd.DataFrame, sessions: Sequence[AuditSession],
                       cuts: Sequence[pd.Timestamp], *, seed: int = NOISE_SEED) -> list[str]:
     """States at every bar starting at or before each cut that move once every
-    bar at or after the cut is noise (both sides read the same session slice)."""
+    bar at or after the cut is noise (both sides read the same session slice;
+    the clean side runs once per cut session)."""
     out: list[str] = []
+    clean: dict[object, tuple[pd.DataFrame, list[AuditSession], pd.Series]] = {}
     for cut in cuts:
-        part, sess = _context(bars, sessions, cut)
-        a = idet.intraday_states(detector, part, sess)
+        if cut.date() not in clean:  # one clean run per session context
+            part, sess = _context(bars, sessions, cut)
+            clean[cut.date()] = (part, sess, idet.intraday_states(detector, part, sess))
+        part, sess, a = clean[cut.date()]
         b = idet.intraday_states(detector, noise_after(part, cut, inclusive=True, seed=seed), sess)
         upto = a.index <= cut
         out += _changes(a[upto], b[upto], f"{detector} cut {cut:%Y-%m-%d %H:%M}", "state",

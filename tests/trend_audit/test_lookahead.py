@@ -21,6 +21,9 @@ from tests.trend_audit.test_intraday_d0 import intraday_fixture
 
 U, D = states.UP, states.DOWN
 PKG = Path(gd.__file__).parent
+# D0 rebuilds v259's bar table per context day (~0.15 s a call, every bar a cut).
+INTRADAY = [pytest.param(d, marks=pytest.mark.slow) if d == "D0" else d
+            for d in idet.INTRADAY_DETECTORS]
 
 
 def test_constants():
@@ -34,6 +37,8 @@ def test_noise_keeps_the_past_and_other_columns_and_is_seeded():
     after = la.noise_after(bars, cut, inclusive=False)
     pd.testing.assert_frame_equal(after.iloc[:101], bars.iloc[:101])
     assert (after["Close"].iloc[101:] != bars["Close"].iloc[101:]).all()
+    assert (after["Volume"].iloc[101:] != bars["Volume"].iloc[101:]).all()
+    assert after["Volume"].iloc[:101].equals(bars["Volume"].iloc[:101])
     assert after[["session", "bar_no"]].equals(bars[["session", "bar_no"]])
     assert (after["High"] >= after[["Open", "Close"]].max(axis=1)).all()
     assert (after["Low"] <= after[["Open", "Close"]].min(axis=1)).all()
@@ -54,14 +59,22 @@ def test_general_cuts():
         la.general_cuts(spy.index[:265], n=6)
 
 
-def test_intraday_cuts_are_half_mid_session():
+def _grid(s):
+    return [pd.Timestamp(s.open + k * it.INTERVAL)
+            for k in range((s.close - s.open) // it.INTERVAL)]
+
+
+def test_intraday_cuts_are_every_bar_start_of_n_sessions():
+    # Partner-approved 2026-12-13: every scheduled bar start of a chosen session
+    # is a cut, gap bars and the half day included.
     _, sessions, _ = intraday_fixture()
     cuts = la.intraday_cuts(sessions, n=4)
-    opens = {s.day: s.open for s in sessions[it.HISTORY_SESSIONS:]}
-    assert cuts == sorted(cuts) and len({c.date() for c in cuts}) == 4
-    assert sum(c == pd.Timestamp(opens[c.date()]) for c in cuts) == 2
-    assert sum(c > pd.Timestamp(opens[c.date()]) for c in cuts) == 2
-    assert [c == pd.Timestamp(opens[c.date()]) for c in cuts] == [True, False, True, False]
+    assert cuts == sorted(set(cuts))
+    assert cuts == [c for s in sessions[it.HISTORY_SESSIONS:] for c in _grid(s)]
+    assert sorted(len(_grid(s)) for s in sessions[it.HISTORY_SESSIONS:]) == [14, 26, 26, 26]
+    two = la.intraday_cuts(sessions, n=2)
+    assert len({c.date() for c in two}) == 2 and two == la.intraday_cuts(sessions, n=2)
+    assert set(two) <= set(cuts)
     with pytest.raises(ValueError, match="need 5"):
         la.intraday_cuts(sessions, n=5)
 
@@ -72,7 +85,7 @@ def test_no_general_detector_reads_past_the_cut(detector):
     assert la.general_failures(detector, spy, vix, la.general_cuts(spy.index, n=4)) == []
 
 
-@pytest.mark.parametrize("detector", idet.INTRADAY_DETECTORS)
+@pytest.mark.parametrize("detector", INTRADAY)
 def test_no_intraday_detector_reads_past_the_cut(detector):
     _, sessions, bars = intraday_fixture()
     cuts = la.intraday_cuts(sessions, n=4)
@@ -123,11 +136,28 @@ def test_noise_with_no_kept_rows_centres_on_100_and_skips_absent_columns():
     assert out["Close"].between(100 * np.exp(-0.3), 100 * np.exp(0.3)).all()
 
 
-def test_a_one_bar_session_is_cut_at_its_open():
-    days = pd.bdate_range("2026-11-02", periods=it.HISTORY_SESSIONS + 2).date
-    sessions = tas.audit_sessions(list(days), {d: 1 for d in days})
-    cuts = la.intraday_cuts(sessions, n=2)
-    assert cuts == [pd.Timestamp(s.open) for s in sessions[it.HISTORY_SESSIONS:]]
+def _state_after_bar(after, session, *, first=states.NEUTRAL):
+    """The off-by-one leak: the confirmed state after bar t, not before it."""
+    return after
+
+
+@pytest.mark.parametrize("seed", [42, 7, 2026])
+@pytest.mark.parametrize("detector", INTRADAY)
+def test_an_intraday_state_after_its_own_bar_is_caught(monkeypatch, detector, seed):
+    _, sessions, bars = intraday_fixture()
+    monkeypatch.setattr(states, "state_before", _state_after_bar)
+    cuts = la.intraday_cuts(sessions, n=4, seed=seed)
+    out = la.intraday_failures(detector, bars, sessions, cuts, seed=seed)
+    assert out and out[0].startswith(f"{detector} cut ")
+
+
+def test_a_general_detector_reading_vix_on_the_day_is_caught(monkeypatch):
+    # Kills an unperturbed VIX: this leak reads nothing but VIX at D.
+    spy, vix = _frames(320)
+    monkeypatch.setattr(gd, "g3_raw", lambda s, v: pd.Series(
+        np.where(v["Close"].reindex(s.index) >= 20.0, D, U), index=s.index, dtype=object))
+    out = la.general_failures("G3", spy, vix, la.general_cuts(spy.index, n=4))
+    assert out and out[0].startswith("G3 cut ")
 
 
 def test_an_intraday_cut_on_no_session_names_the_cut():
