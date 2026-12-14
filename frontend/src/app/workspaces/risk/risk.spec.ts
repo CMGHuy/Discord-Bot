@@ -1021,6 +1021,11 @@ describe('Risk on sb-page (v195 Phase 4)', () => {
     expect(resting(el).querySelector('.issue-over')?.textContent).toContain('new plans are rejected until heat falls');
   });
 
+  it('warns when issue heat is exactly the cap (v267)', async () => {
+    const el = (await renderPage({ resting_heat: 17, issue_heat: 20 } as Partial<RiskData>)).nativeElement as HTMLElement;
+    expect(resting(el).querySelector('.issue-over')).not.toBeNull();
+  });
+
   it('shows the panel with no open position too, outside the No open risk state (v267)', async () => {
     const el = (await renderPage({ positions: [], resting_heat: 2, issue_heat: 2 } as Partial<RiskData>)).nativeElement as HTMLElement;
     expect(el.textContent).toContain('No open risk');
@@ -1241,6 +1246,10 @@ describe('Resting orders helpers (v267)', () => {
       .toBe('4 outside-regular stop-outs in a row · Reason: four in a row');
     expect(brakeDetailText(brake({ streak: 1 }))).toBe('1 outside-regular stop-out in a row so far');
     expect(brakeDetailText(brake())).toBeNull();
+  });
+
+  it('leads an engaged detail with the trip time when there is one', () => {
+    expect(brakeDetailText(brake({ on: true, streak: 4, at: '2026-12-08T07:14:00Z' }))).toContain('Tripped ');
   });
 
   it('prints issue heat with its resting share, and a dash for no figure', () => {
