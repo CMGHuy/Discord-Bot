@@ -555,6 +555,48 @@ def analytics_partials():
     return jsonify({**report, **echo(scope, len(plans))})
 
 
+def _recorded_rth_verdict() -> dict | None:
+    """The one-shot verdict row, when the ledger holds it."""
+    # `LEDGER_PATH` is read here, not bound as a default, so a test can point
+    # the endpoint at a fixture ledger.
+    from swingbot.core.analytics import rth_record
+    from swingbot.core.backtesting.instrument import stats
+
+    try:
+        return rth_record.recorded_decisive(stats.LEDGER_PATH)
+    except ValueError as exc:
+        raise ApiError("ledger_invalid", str(exc), 500) from exc
+
+
+def _rth_cf_body(pairs: list, recorded: dict | None) -> dict:
+    """The 23h-vs-RTH payload (v267 spec § 6, § 8): both arms, the one-shot
+    decisive block, and how many pairs wait or are sampled. A recorded verdict
+    stands: recomputing it could differ, e.g. after a judged plan is deleted."""
+    from swingbot.core.analytics import rth_pairs
+
+    pending = sum(1 for p in pairs
+                  if not p.complete and not (p.live_terminal and p.live_r is None))
+    return {"summary": rth_pairs.arm_summary(pairs),
+            "decisive": recorded or rth_pairs.decisive(pairs),
+            "pending": pending, "sampled": sum(1 for p in pairs if p.complete and p.sampled)}
+
+
+@api_v1.route("/analytics/rth-cf", methods=["GET"])
+@require_auth
+@single_flight.flight
+@read_scope
+def analytics_rth_cf():
+    """v267: the live book against its RTH counterfactual on the same plans,
+    with the pre-registered N = 100 decisive block. Unscoped by design: the
+    comparison is registered over the whole v267 book."""
+    from swingbot.core.analytics import rth_pairs
+    from swingbot.core.db.repositories import plan_rth_cf
+    from swingbot.core.planning.plan_store import PlanStore
+
+    pairs = rth_pairs.build_pairs(PlanStore().all(), plan_rth_cf.plan_rth_cf_repo().rows())
+    return jsonify(_rth_cf_body(pairs, _recorded_rth_verdict()))
+
+
 def _override_inputs() -> tuple[list, dict[str, dict]]:
     """Every plan, and every paper trade keyed by its plan id (v173 override_io)."""
     from swingbot.core.analytics import override_io as oio

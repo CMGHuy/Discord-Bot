@@ -31,7 +31,7 @@ _VIEWER_GET = [
     "/analytics/benchmark", "/analytics/by-dimension", "/analytics/calibration", "/analytics/cohort",
     "/analytics/daily-r", "/analytics/equity-curve", "/analytics/exit-quality", "/analytics/heat-grid",
     "/analytics/journal", "/analytics/override-fidelity", "/analytics/partials",
-    "/analytics/performance", "/analytics/plans", "/analytics/r-histogram", "/analytics/registry",
+    "/analytics/performance", "/analytics/plans", "/analytics/r-histogram", "/analytics/registry", "/analytics/rth-cf",
     "/analytics/snapshot", "/analytics/soak", "/analytics/strategies",
     "/analytics/variance-band",
     "/calendar/pnl", "/calendar/pnl/day", "/calendar/pnl/day/sparklines",

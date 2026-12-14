@@ -23,9 +23,9 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from swingbot.core.analytics import rth_pairs  # noqa: E402
+from swingbot.core.analytics.rth_record import LEDGER_ID  # noqa: E402
 from swingbot.core.backtesting.instrument import stats  # noqa: E402
 
-LEDGER_ID = "v267-23h-vs-rth-verdict"
 SPEC_RECORD = "docs/superpowers/specs/2026-12-04-v267-23h-plan-lifecycle-design.md"
 HYPOTHESIS = ("23h resting orders vs the RTH counterfactual: paired net R (live - RTH) over "
               "the union population, week-clustered 95% CI; CI wholly below zero turns "
