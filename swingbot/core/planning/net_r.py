@@ -4,6 +4,8 @@ the actual fills of every leg the numerator, frictions through
 the model slippage on the leg it was measured for."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from swingbot.core.edge.frictions import NET_R_SIDES, net_r_legs
 
 
@@ -34,6 +36,26 @@ def _legs(plan, final_leg) -> list:
     if final_leg is not None and not any(leg is final_leg or leg == final_leg for leg in legs):
         legs.append(final_leg)
     return legs
+
+
+def _aware(value) -> datetime | None:
+    try:
+        moment = datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+    return moment.replace(tzinfo=timezone.utc) if moment.tzinfo is None else moment
+
+
+def held_days(plan, end) -> float:
+    """Calendar days from activation to `end` (an ISO stamp), >= 0; 0.0 when
+    either is missing or unparsable. The admin close's clock, as the plan
+    manager's `_held_days` is the poll's."""
+    if not plan.activated_at:
+        return 0.0
+    start, stop = _aware(plan.activated_at), _aware(end)
+    if start is None or stop is None:
+        return 0.0
+    return max(0.0, (stop - start).total_seconds() / 86_400.0)
 
 
 def net_r_total(plan, *, days: float, final_leg: dict | None = None) -> float | None:

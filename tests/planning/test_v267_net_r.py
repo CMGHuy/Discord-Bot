@@ -145,3 +145,17 @@ def test_a_naive_activation_reads_as_utc_and_a_future_one_holds_zero_days():
     now = dt.datetime(2026, 12, 9, 7, 14, tzinfo=dt.timezone.utc)
     assert plan_manager._held_days(_plan(activated_at="2026-12-08T07:14:00"), now) == 1.0
     assert plan_manager._held_days(_plan(activated_at="2026-12-10T07:14:00+00:00"), now) == 0.0
+
+
+@pytest.mark.parametrize("activated, end, days", [
+    ("2026-12-07T14:30:00+00:00", "2026-12-09T14:30:00+00:00", 2.0),
+    ("2026-12-07T14:30:00", "2026-12-08T02:30:00+00:00", 0.5),      # naive reads as UTC
+    ("2026-12-09T14:30:00+00:00", "2026-12-07T14:30:00+00:00", 0.0),  # never negative
+    (None, "2026-12-09T14:30:00+00:00", 0.0),
+    ("garbage", "2026-12-09T14:30:00+00:00", 0.0),
+    ("2026-12-07T14:30:00+00:00", "garbage", 0.0),
+])
+def test_held_days_run_from_activation_to_a_stamped_end(activated, end, days):
+    plan = _active()
+    plan.activated_at = activated
+    assert net_r.held_days(plan, end) == pytest.approx(days)
