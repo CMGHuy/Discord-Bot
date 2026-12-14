@@ -221,3 +221,14 @@ def test_d0_is_never_gated_and_turn_counts_must_match():
     assert ok is False and reasons[0].startswith("not gated:")
     with pytest.raises(ValueError):
         im.stage1_intraday_gate(_score("D3", 1.0, 0.1, n=39), D0)
+
+
+def test_whipsaw_at_exactly_the_ratio_passes_despite_float_rounding():
+    # 45 flips vs D0's 30 over 100 legs: 0.45 == 1.5 x 0.3, but 1.5 * 0.3 rounds to 0.44999999999999996.
+    ok, reasons = im.stage1_intraday_gate(_score("D1", 1.0, 45 / 100), _score("D0", 3.0, 30 / 100))
+    assert (ok, reasons) == (True, [])
+
+
+def test_lag_at_exactly_the_margin_passes_despite_float_rounding():
+    # 2.3 - 1 rounds to 1.2999999999999998, below the challenger's 1.3.
+    assert im.stage1_intraday_gate(_score("D2", 1.3, 0.1), _score("D0", 2.3, 0.5)) == (True, [])

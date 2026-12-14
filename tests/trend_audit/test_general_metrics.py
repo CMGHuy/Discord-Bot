@@ -187,3 +187,8 @@ def test_the_baseline_and_the_reference_are_never_gated(det):
 def test_different_episode_sets_refuse():
     with pytest.raises(ValueError):
         gm.stage1_general_gate(_score("G4", 30.0, 0, 0, n=7), G0)
+
+
+def test_general_lag_at_exactly_the_margin_passes_despite_float_rounding():
+    # 10.7 - 5 rounds below 5.7, so an exact tie would read as a miss without a tolerance.
+    assert gm.stage1_general_gate(_score("G1", 5.7, 6, 2), _score("G0", 10.7, 4, 2)) == (True, [])

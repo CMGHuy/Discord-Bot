@@ -11,6 +11,7 @@ import pandas as pd
 
 from swingbot.core.backtesting.trend_audit.intraday_truth import VOL_GROUPS
 from swingbot.core.backtesting.trend_audit.states import NEUTRAL, UNKNOWN
+from swingbot.core.backtesting.trend_audit.zigzag import EPS
 
 LAG_MARGIN_BARS = 1
 WHIPSAW_RATIO = 1.5
@@ -168,9 +169,9 @@ def stage1_intraday_gate(challenger: IntradayScore, baseline: IntradayScore) -> 
                          f"{baseline.detector} {baseline.turn_lag['n']}")
     reasons = []
     lag, base = challenger.turn_lag["median"], baseline.turn_lag["median"]
-    if lag is None or base is None or lag > base - LAG_MARGIN_BARS:
+    if lag is None or base is None or lag > base - LAG_MARGIN_BARS + EPS:
         reasons.append(f"lag: median {lag} is not {LAG_MARGIN_BARS} bar below {baseline.detector}'s {base}")
     whip, base_whip = challenger.whipsaw, baseline.whipsaw
-    if whip is None or base_whip is None or whip > WHIPSAW_RATIO * base_whip:
+    if whip is None or base_whip is None or whip > WHIPSAW_RATIO * base_whip + EPS:
         reasons.append(f"whipsaw: {whip} > {WHIPSAW_RATIO} x {base_whip}")
     return not reasons, reasons

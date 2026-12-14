@@ -13,7 +13,7 @@ import pandas as pd
 
 from swingbot.core.backtesting.trend_audit.general_truth import TruthEpisode
 from swingbot.core.backtesting.trend_audit.states import DOWN, NEUTRAL, UNKNOWN, UP
-from swingbot.core.backtesting.trend_audit.zigzag import LENGTH_GROUPS
+from swingbot.core.backtesting.trend_audit.zigzag import EPS, LENGTH_GROUPS
 
 LAG_MARGIN = 5
 FA_RATIO = 1.5
@@ -179,7 +179,7 @@ def stage1_general_gate(challenger: GeneralScore, baseline: GeneralScore) -> tup
                          f"{baseline.detector} {baseline.n_episodes}")
     reasons = []
     lag, base = challenger.pooled_lag["median"], baseline.pooled_lag["median"]
-    if lag is None or base is None or lag > base - LAG_MARGIN:
+    if lag is None or base is None or lag > base - LAG_MARGIN + EPS:
         reasons.append(f"lag: median {lag} is not {LAG_MARGIN} sessions below "
                        f"{baseline.detector}'s {base}")
     fa, base_fa = len(challenger.false_alarms), len(baseline.false_alarms)
