@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-13 10:36:28 UTC",
+  "generated_at": "2026-12-14 08:01:59 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
@@ -7,7 +7,7 @@
   ],
   "current": {
     "ui": "1.60.1",
-    "bot": "2.23.1"
+    "bot": "2.23.2"
   },
   "releases": [
     {
@@ -3292,6 +3292,19 @@
       },
       "changed": [
         "ui"
+      ]
+    },
+    {
+      "date": "2026-12-14",
+      "last_seen": "2026-12-14",
+      "commit": "63ed7133",
+      "subject": "release(bot): 2.23.2 -- v265 backup resilience: scheduled PC pull, backup freshness watch, monthly restore drill",
+      "versions": {
+        "ui": "1.60.1",
+        "bot": "2.23.2"
+      },
+      "changed": [
+        "bot"
       ]
     }
   ]
