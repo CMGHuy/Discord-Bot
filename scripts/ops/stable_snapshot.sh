@@ -48,7 +48,7 @@ rm -rf "$DIR.partial"
 mkdir -p "$DIR.partial" logs
 chmod 700 "$DIR.partial"
 
-BACKUP_OUT="$(./scripts/ops/backup_db.sh)"
+BACKUP_OUT="$(./scripts/ops/backup_db.sh --source pull)"
 echo "$BACKUP_OUT"
 NEWEST_DUMP="$(printf '%s\n' "$BACKUP_OUT" | sed -n 's/^backup_db: wrote \(.*\) (.*)$/\1/p' | tail -n 1)"
 if [ -z "$NEWEST_DUMP" ] || [ ! -f "$NEWEST_DUMP" ]; then

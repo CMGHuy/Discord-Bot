@@ -5,7 +5,7 @@
 **Bump:** bot patch, ui patch
 **Edge:** none (integrity)
 **Screen:** exempt (integrity)
-**Spec:** [2026-12-04-v266-23x5-session-clock-design.md](../specs/2026-12-04-v266-23x5-session-clock-design.md)
+**Spec:** [2026-12-04-v266-23x5-session-clock-design.md](../../specs/2026-12-04-v266-23x5-session-clock-design.md)
 **Brief:** `.superpowers/briefs/2026-12-04-v266-23x5-session-clock.md`
 **Deadline:** the exchanges' first overnight session opens **Sunday 2026-12-06 21:00 New York**. Phase 1 (V266-1..V266-14) is the pre-launch set; the control measurement V266-10 must run before that instant.
 

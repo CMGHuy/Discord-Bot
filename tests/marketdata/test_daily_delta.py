@@ -2,7 +2,7 @@
 import contextlib
 import logging
 import os
-from datetime import date
+from datetime import date, datetime, timezone
 
 import pandas as pd
 import pytest
@@ -187,7 +187,7 @@ def test_full_refetch_logs_anchor_drift(monkeypatch, caplog):
     _warm(monkeypatch, Market(), ["AAPL"])
     m = Market(divs=[("2026-09-15", 0.30, T0)])
     monkeypatch.setattr(dd, "provider_full", m.providers(T0)[1])
-    monkeypatch.setattr(dd, "_today_ny", lambda: T0)
+    monkeypatch.setattr(dd, "_utc_now", lambda: datetime(2026, 9, 30, 14, 0, tzinfo=timezone.utc))  # 10:00 ET on T0
     with caplog.at_level(logging.INFO, logger=dd.log.name):
         out = dd.full_refetch(["AAPL"], asker=Asker.BACKGROUND)
     assert "AAPL" in out and "anchor_close" in caplog.text and "drift" in caplog.text

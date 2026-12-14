@@ -200,6 +200,16 @@ V265-14 | part: 5 | code: VERSION.json | spec: Rollout; Results | needs: V265-1,
 ## Handoff
 
 - Partner decision 2026-12-06: `/close-out` runs once the hand-run drill and all six freshness items pass at rollout (V265-14); the first scheduled drill (2027-01-02) is appended to the spec's Results afterwards, not waited on.
+- **Retry rule changed in the final review (supersedes "Undelivered notices retry" below and
+  the commit-only-when-all-delivered wording in V265-7b/V265-8).** The whole-branch review
+  found the rule re-ran the step every 5 minutes after any undelivered post, re-posting every
+  bad item and flooding the shared 2000-line log. Now `backup_watch.py` takes `--hold
+  job[,job]`; the shell commits the proposed state every run, holding back only the items whose
+  post failed (they retry at the next hourly evaluation), and `no-webhook` commits and logs
+  `delivered=no-webhook`. Accepted residual: if the `--hold` call itself fails, `.next` is
+  removed, nothing is committed and the next 5-minute run re-evaluates (logged `backup
+  verdict=error`); helper failure only. Part files `_3-freshness-watch.md` keep the old text as
+  a historical record.
 
 Choices made at index time; deviations from the spec are marked.
 

@@ -5,6 +5,7 @@ import datetime as dt
 import bisect
 import functools
 from collections.abc import Iterable
+from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
 from swingbot import config
@@ -300,3 +301,118 @@ def nyse_calendar() -> SessionCalendar:
             sessions.append(day)
         day += dt.timedelta(days=1)
     return SessionCalendar(sessions)
+
+
+
+# --- v266: the 23/5 phase clock ---------------------------------------------
+# Additive: nothing above changes meaning. session_state stays the three-state
+# admin/frontend contract and is_tape_open stays 04:00-20:00 (the 2026-09-14
+# gap-fill lesson); v267 moves the planning callers deliberately.
+
+PHASE_OVERNIGHT = "overnight"
+PHASE_PREMARKET = "premarket"
+PHASE_REGULAR = "regular"
+PHASE_AFTERHOURS = "afterhours"
+PHASE_PAUSE = "pause"
+PHASE_CLOSED = "closed"
+PHASES: tuple[str, ...] = (PHASE_OVERNIGHT, PHASE_PREMARKET, PHASE_REGULAR,
+                           PHASE_AFTERHOURS, PHASE_PAUSE, PHASE_CLOSED)
+LIVE_PHASES: frozenset[str] = frozenset(
+    {PHASE_OVERNIGHT, PHASE_PREMARKET, PHASE_REGULAR, PHASE_AFTERHOURS})
+
+MIDNIGHT = dt.time(0, 0)
+OVERNIGHT_OPEN = dt.time(21, 0)
+DEFAULT_SESSION_MODEL = "23x5"
+
+
+class SessionWindow(NamedTuple):
+    """One row of the phase table, New York wall clock.
+
+    ``start`` is inclusive and ``end`` exclusive; ``end == MIDNIGHT`` means
+    the end of the calendar day. ``RTH_CLOSE`` in either bound stands for
+    ``session_close(day)``, so an early close moves the regular/after-hours
+    edge to 13:00. The window exists only when the day ``trade_offset`` days
+    after the calendar day is a trading day and, for every phase except
+    ``overnight``, the calendar day itself too. For a live phase that day is
+    the trade date; ``pause`` has none.
+    """
+
+    phase: str
+    start: dt.time
+    end: dt.time
+    trade_offset: int
+
+
+_DAY_WINDOWS: tuple[SessionWindow, ...] = (
+    SessionWindow(PHASE_PREMARKET, TAPE_OPEN, RTH_OPEN, 0),
+    SessionWindow(PHASE_REGULAR, RTH_OPEN, RTH_CLOSE, 0),
+    SessionWindow(PHASE_AFTERHOURS, RTH_CLOSE, TAPE_CLOSE, 0),
+)
+
+#: Phase tables per SESSION_MODEL, rows in clock order. "rth" is the pre-v266
+#: clock: 20:00-04:00 falls through to closed.
+SESSION_WINDOWS: dict[str, tuple[SessionWindow, ...]] = {
+    "23x5": (
+        SessionWindow(PHASE_OVERNIGHT, MIDNIGHT, TAPE_OPEN, 0),
+        *_DAY_WINDOWS,
+        SessionWindow(PHASE_PAUSE, TAPE_CLOSE, OVERNIGHT_OPEN, 1),
+        SessionWindow(PHASE_OVERNIGHT, OVERNIGHT_OPEN, MIDNIGHT, 1),
+    ),
+    "rth": _DAY_WINDOWS,
+}
+
+
+def session_model() -> str:
+    """The active phase table, read from config on every call (hot reload)."""
+    model = str(getattr(config, "SESSION_MODEL", DEFAULT_SESSION_MODEL)).lower()
+    return model if model in SESSION_WINDOWS else DEFAULT_SESSION_MODEL
+
+
+def _is_trading_day(d: dt.date) -> bool:
+    return d.weekday() < 5 and d not in NYSE_HOLIDAYS
+
+
+def _bound(t: dt.time, day: dt.date) -> dt.time:
+    return session_close(day) if t == RTH_CLOSE else t
+
+
+def _contains(window: SessionWindow, day: dt.date, t: dt.time) -> bool:
+    start, end = _bound(window.start, day), _bound(window.end, day)
+    return start <= t and (end == MIDNIGHT or t < end)
+
+
+def _window_open(window: SessionWindow, day: dt.date) -> bool:
+    if not _is_trading_day(day + dt.timedelta(days=window.trade_offset)):
+        return False
+    return window.phase == PHASE_OVERNIGHT or _is_trading_day(day)
+
+
+def _current_window(now: dt.datetime | None) -> tuple[SessionWindow | None, dt.date]:
+    et = now_et(now)
+    day, t = et.date(), et.time()
+    for window in SESSION_WINDOWS[session_model()]:
+        if _contains(window, day, t):
+            return (window if _window_open(window, day) else None), day
+    return None, day
+
+
+def session_phase(now: dt.datetime | None = None) -> str:
+    """v266: overnight | premarket | regular | afterhours | pause | closed."""
+    window, _day = _current_window(now)
+    return window.phase if window is not None else PHASE_CLOSED
+
+
+def trade_date(now: dt.datetime | None = None) -> dt.date | None:
+    """v266: the trade date a print at ``now`` carries; None in pause/closed.
+
+    A night-session print after 21:00 carries the next calendar day. No
+    existing caller uses this yet (v267 migrates the planning callers)."""
+    window, day = _current_window(now)
+    if window is None or window.phase not in LIVE_PHASES:
+        return None
+    return day + dt.timedelta(days=window.trade_offset)
+
+
+def is_market_live(now: dt.datetime | None = None) -> bool:
+    """v266: a live session (overnight, premarket, regular, afterhours)."""
+    return session_phase(now) in LIVE_PHASES

@@ -308,6 +308,17 @@ describe('LiveValuesStore (v201)', () => {
     expect(store.stalled()).toBe(true);
   });
 
+  it('rth guard totals follow status.heartbeat, 0 when absent (v266)', () => {
+    const counted: MarketUpdates = {
+      cursor: 'c1', quotes: [],
+      status: { ...status(), heartbeat: { ...status().heartbeat, rth_guard_mismatches: 2, rth_guard_unexplained: 11 } },
+    };
+    const store = make([of(reply('c0')), of(counted)]);
+    expect([store.rthGuardMismatches(), store.rthGuardUnexplained()]).toEqual([0, 0]);
+    raiseMarket();
+    expect([store.rthGuardMismatches(), store.rthGuardUnexplained()]).toEqual([2, 11]);
+  });
+
   it('patchRows overlays the stored quote onto each row', () => {
     const store = make([of(reply('c1', [q('MSFT', 410, B)]))]);
     const rows = store.patchRows([{ sym: 'msft', current_price: 400, price_as_of: A }], (r) => r.sym);

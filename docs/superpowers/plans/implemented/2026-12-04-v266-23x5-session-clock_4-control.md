@@ -5,7 +5,7 @@
 **Bump:** bot patch, ui patch
 **Edge:** none (integrity)
 **Screen:** exempt (integrity)
-**Spec:** [2026-12-04-v266-23x5-session-clock-design.md](../specs/2026-12-04-v266-23x5-session-clock-design.md)
+**Spec:** [2026-12-04-v266-23x5-session-clock-design.md](../../specs/2026-12-04-v266-23x5-session-clock-design.md)
 **Index:** [2026-12-04-v266-23x5-session-clock_0-index.md](2026-12-04-v266-23x5-session-clock_0-index.md) — Global Constraints, Parallelisation, the task ledger and the Handoff live there and bind every task below.
 
 Tasks V266-8b, V266-9, V266-9b and V266-10. V266-8b adds

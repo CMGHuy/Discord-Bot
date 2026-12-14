@@ -17,6 +17,9 @@ services:
   db:
     image: ${SWING_BOT_DB_IMAGE:?set SWING_BOT_DB_IMAGE to the production db image}
     command: ["postgres", "-c", "archive_mode=off"]
+    # v265: the drill shares a 3.8 GB VM with production; pitr_drill.sh also
+    # skips when MemAvailable is under 900 MB.
+    mem_limit: 512m
     environment:
       POSTGRES_USER: swingbot
       POSTGRES_DB: swingbot

@@ -225,10 +225,29 @@ class RefresherHeartbeatRepository(Repository):
     def read(self, *, conn=None) -> dict | None:
         t = self.table
         stmt = sa.select(t.c.beat_at, t.c.cadence_s, t.c.session, t.c.cycle_ms,
-                         t.c.last_error).where(t.c.key == HEARTBEAT_KEY)
+                         t.c.last_error, t.c.rth_guard_mismatches,
+                         t.c.rth_guard_unexplained).where(t.c.key == HEARTBEAT_KEY)
         with self._tx(conn) as c:
             row = c.execute(stmt).first()
         return None if row is None else dict(row._mapping)
+
+    def _add(self, column: str, n: int, conn) -> None:
+        """v266: ``column += n`` on the one heartbeat row; never inserts, so a
+        count made before the refresher's first beat is dropped."""
+        if n <= 0:
+            return
+        col = self.table.c[column]
+        stmt = sa.update(self.table).where(self.table.c.key == HEARTBEAT_KEY).values({col: col + int(n)})
+        with self._tx(conn) as c:
+            c.execute(stmt)
+
+    def add_rth_guard_mismatches(self, n: int, *, conn=None) -> None:
+        """v266: count daily bars the RTH guard held out of the cache."""
+        self._add("rth_guard_mismatches", n, conn)
+
+    def add_rth_guard_unexplained(self, n: int, *, conn=None) -> None:
+        """v266: count daily bars carrying a field the RTH guard could not explain."""
+        self._add("rth_guard_unexplained", n, conn)
 
 
 _repos: dict[str, Repository] = {}

@@ -62,12 +62,26 @@ export interface SnapshotUpdate {
   error: string | null;
 }
 
+/** v266: the server's 23/5 clock (`session.session_phase`, New York time). */
+export type MarketPhase = 'overnight' | 'premarket' | 'regular' | 'afterhours' | 'pause' | 'closed';
+
 export interface MarketStatus {
+  /** The three-state contract; under 23/5 the 20:00-04:00 night still reads `closed`. */
   session: 'regular' | 'extended' | 'closed';
+  /** v266: absent from an older server. */
+  phase?: MarketPhase;
   last_close_at: string | null;
   stale_price_s: number | null;
   stale_snapshot_s?: number | null;
-  heartbeat: { beat_at: string | null; cadence_s: number; stalled: boolean };
+  heartbeat: {
+    beat_at: string | null;
+    cadence_s: number;
+    stalled: boolean;
+    /** v266: cumulative count of daily bars the RTH guard held out of the cache. */
+    rth_guard_mismatches?: number;
+    /** v266: cumulative count of bars with a discrepancy nothing outside 04:00-20:00 explains (logged, never held). */
+    rth_guard_unexplained?: number;
+  };
 }
 
 export interface MarketUpdates {

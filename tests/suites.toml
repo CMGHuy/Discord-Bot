@@ -137,9 +137,17 @@ paths = ["tests/commands/", "tests/presentation/"]
 description = "bot infrastructure: posted log, feed posts, lifecycle events, env, logging"
 paths = ["tests/infra/"]
 
-[suites.tooling]
-description = "operational and analysis scripts under scripts/"
-paths = ["tests/scripts/", "tests/reports/"]
+[suites.tooling-a-d]
+description = "operational and analysis scripts under scripts/, tests/scripts/test_a* .. test_d* (admin probes, backfills, backup, deferred-entry, deploy, drill)"
+paths = ["tests/scripts/test_[a-d]*.py"]
+
+[suites.tooling-e-z]
+description = "operational and analysis scripts under scripts/, tests/scripts/test_e* .. test_z* (heartbeat, pitr, pull_backups, restore, reports, task handoff, write_status)"
+paths = ["tests/scripts/test_[e-z]*.py"]
+
+[suites.reports]
+description = "scripts/reports/* -- the report scripts (alpaca headroom, async shadow)"
+paths = ["tests/reports/"]
 
 [suites.rollback]
 description = "v220/v221 code-only rollback: checks, plan resolution, migrations, runbook"

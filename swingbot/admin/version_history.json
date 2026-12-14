@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-12 14:37:51 UTC",
+  "generated_at": "2026-12-14 15:11:43 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
     "bot"
   ],
   "current": {
-    "ui": "1.60.0",
-    "bot": "2.23.0"
+    "ui": "1.60.1",
+    "bot": "2.23.3"
   },
   "releases": [
     {
@@ -3263,6 +3263,58 @@
       "versions": {
         "ui": "1.60.0",
         "bot": "2.23.0"
+      },
+      "changed": [
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-13",
+      "last_seen": "2026-12-13",
+      "commit": "4c9e8c3e",
+      "subject": "release(bot): 2.23.1 -- v266 23/5 session clock, RTH-only daily bars and the RTH guard",
+      "versions": {
+        "ui": "1.60.0",
+        "bot": "2.23.1"
+      },
+      "changed": [
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-13",
+      "last_seen": "2026-12-13",
+      "commit": "a3684f15",
+      "subject": "release(ui): 1.60.1 -- v266 session phase labels and the daily-bar guard line",
+      "versions": {
+        "ui": "1.60.1",
+        "bot": "2.23.1"
+      },
+      "changed": [
+        "ui"
+      ]
+    },
+    {
+      "date": "2026-12-14",
+      "last_seen": "2026-12-14",
+      "commit": "63ed7133",
+      "subject": "release(bot): 2.23.2 -- v265 backup resilience: scheduled PC pull, backup freshness watch, monthly restore drill",
+      "versions": {
+        "ui": "1.60.1",
+        "bot": "2.23.2"
+      },
+      "changed": [
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-14",
+      "last_seen": "2026-12-14",
+      "commit": "43e4f4b4",
+      "subject": "release(bot): 2.23.3 -- v264 resource guardrails: housekeeping retention, soft memory limits, 80 % host warning",
+      "versions": {
+        "ui": "1.60.1",
+        "bot": "2.23.3"
       },
       "changed": [
         "bot"

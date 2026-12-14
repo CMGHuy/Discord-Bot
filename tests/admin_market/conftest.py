@@ -95,12 +95,22 @@ def market(monkeypatch):
     return state
 
 
+#: v266: session_is pins both clocks. A phase pins its session_state image, a
+#: three-state value its phase image ("extended" -> "premarket").
+_STATE_OF_PHASE = {"premarket": "extended", "afterhours": "extended",
+                   "overnight": "closed", "pause": "closed"}
+_PHASE_OF_STATE = {"extended": "premarket"}
+
+
 @pytest.fixture
 def session_is(monkeypatch):
     from swingbot.core.market import session
 
-    def pin(state):
+    def pin(value):
+        state = _STATE_OF_PHASE.get(value, value)
+        phase = _PHASE_OF_STATE.get(value, value)
         monkeypatch.setattr(session, "session_state", lambda now=None: state)
+        monkeypatch.setattr(session, "session_phase", lambda now=None: phase)
     pin("regular")
     return pin
 

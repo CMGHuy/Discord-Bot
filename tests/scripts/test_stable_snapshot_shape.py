@@ -37,6 +37,8 @@ def test_builds_in_a_partial_folder_that_a_trap_removes(src):
 @pytest.mark.parametrize("needle", [
     pytest.param('install -m 600 .env "$DIR.partial/env"', id="env_copy_is_private"),
     pytest.param("logs/stable_snapshot.log", id="log_line"),
+    # v265: only the 03:00 cron run may write backup_db.json.
+    pytest.param("./scripts/ops/backup_db.sh --source pull", id="dump_never_counts_as_the_cron_run"),
     pytest.param("flock logs/restic.lock restic backup", id="restic_backup_takes_the_cron_lock"),
 ])
 def test_script_text(src, needle):

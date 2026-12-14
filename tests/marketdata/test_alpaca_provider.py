@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 import pandas as pd
 import pytest
+from swingbot import config
 from swingbot.core.marketdata.providers import alpaca_provider as ap
 
 def _barset(symbols):
@@ -261,7 +262,8 @@ def test_latest_quotes_after_hours_old_print_is_a_miss():
     # 02:00 ET, no tape
     pytest.param(datetime(2026, 11, 9, 7, 0, tzinfo=timezone.utc), 10, id="overnight_old_print_is_kept"),
 ])
-def test_latest_quotes_print_is_kept(now, trade_age_h):
+def test_latest_quotes_print_is_kept(now, trade_age_h, monkeypatch):
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")                   # pre-v266 clock
     """Merged (v268) from test_latest_quotes_premarket_fresh_print_is_kept and
     test_latest_quotes_overnight_old_print_is_kept."""
     assert _at(now, trade_age_h).price == 190.0
@@ -301,7 +303,8 @@ _HIT, _OLD, _MISS = (190.0, False), (None, True), (None, False)
     (_utc(2026, 11, 27, 18, 30), _OLD),    # 13:30 ET on the early-close day
     (_utc(2026, 11, 26, 17, 0), _HIT),     # 12:00 ET on a full holiday
 ])
-def test_price_verdict_for_an_hour_old_trade(now, expected):
+def test_price_verdict_for_an_hour_old_trade(now, expected, monkeypatch):
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")                   # pre-v266 clock
     prov = ap.AlpacaProvider("k", "s", "iex", client=FakeClient(), now=lambda: now)
     snap = _snap(190.0, now - pd.Timedelta(hours=1))
     assert prov._price_verdict(snap, now, 300) == expected
@@ -412,3 +415,134 @@ def test_the_other_bar_paths_stay_fully_adjusted():
     _prov(c).daily_bars(["AAPL"], "1y")
     _prov(c).intraday_bars("AAPL", "1h")
     assert [str(r.adjustment.value) for r in c.requests] == ["all", "all"]
+
+
+
+#: --- v266: non-trading-dated daily rows never leave the provider ------------------
+#: Alpaca stamps a daily bar 04:00Z (EDT) / 05:00Z (EST) = 00:00 New York. Under
+#: 23/5 the Sunday 21:00 open can produce a Sunday-dated bar (Monday's overnight
+#: prints); Thanksgiving 2026-11-26 is a full holiday.
+
+def _daily_rows(symbol, stamps):
+    return {symbol: [{"t": t, "o": 1.0, "h": 2.0, "l": 0.5, "c": 1.5, "v": 100}
+                     for t in stamps]}
+
+
+_WEEK = ("2026-09-24T04:00:00Z",      # Thu
+         "2026-09-25T04:00:00Z",      # Fri
+         "2026-09-27T04:00:00Z")      # Sun -- overnight prints dated by calendar
+
+
+def test_daily_bars_drops_a_sunday_dated_row_and_keeps_friday():
+    out = _prov(FakeClient(bars=_daily_rows("AAPL", _WEEK))).daily_bars(["AAPL"], "1y")
+    assert list(out["AAPL"].index) == [pd.Timestamp("2026-09-24"), pd.Timestamp("2026-09-25")]
+    assert out["AAPL"].index.name == "Date"
+
+
+def test_daily_bars_between_drops_a_sunday_dated_row():
+    from datetime import date
+    out = _prov(FakeClient(bars=_daily_rows("AAPL", _WEEK))).daily_bars_between(
+        ["AAPL"], date(2026, 9, 24), date(2026, 9, 28))
+    assert list(out["AAPL"].index) == [pd.Timestamp("2026-09-24"), pd.Timestamp("2026-09-25")]
+
+
+def test_daily_bars_drops_a_holiday_dated_row():
+    stamps = ("2026-11-25T05:00:00Z", "2026-11-26T05:00:00Z", "2026-11-27T05:00:00Z")
+    out = _prov(FakeClient(bars=_daily_rows("AAPL", stamps))).daily_bars(["AAPL"], "1y")
+    assert list(out["AAPL"].index) == [pd.Timestamp("2026-11-25"), pd.Timestamp("2026-11-27")]
+
+
+def test_a_symbol_with_only_a_sunday_row_is_absent():
+    bars = {**_barset(["AAPL"]), **_daily_rows("MSFT", ("2026-09-27T04:00:00Z",))}
+    out = _prov(FakeClient(bars=bars)).daily_bars(["AAPL", "MSFT"], "1y")
+    assert set(out) == {"AAPL"}
+
+
+def test_trading_days_only_keeps_values_and_handles_empty():
+    idx = pd.DatetimeIndex(["2026-09-25", "2026-09-26", "2026-09-28"], name="Date")
+    df = pd.DataFrame({"Close": [1.0, 2.0, 3.0]}, index=idx)
+    kept = ap._trading_days_only(df)
+    assert list(kept.index) == [pd.Timestamp("2026-09-25"), pd.Timestamp("2026-09-28")]
+    assert list(kept["Close"]) == [1.0, 3.0]
+    empty = ap._trading_days_only(df.iloc[0:0])
+    assert empty.empty and list(empty.columns) == ["Close"]
+
+
+#: --- v266: liveness follows the phase clock ------------------------------------------
+#: From 2026-11-01 ET is UTC-5. Tue 2026-11-10 / Wed 2026-11-11 are full sessions
+#: (Veterans Day is not an NYSE holiday); Wed 2026-11-25 is the eve of
+#: Thanksgiving (full holiday Thu 2026-11-26); Fri 2026-11-27 closes at 13:00.
+
+@pytest.mark.parametrize("now, expected", [
+    (_utc(2026, 11, 10, 8, 59), _OLD),     # 03:59 ET Tue, overnight session (dated Tue)
+    (_utc(2026, 11, 10, 9, 0), _OLD),      # 04:00 ET, pre-market
+    (_utc(2026, 11, 10, 14, 30), _MISS),   # 09:30 ET, regular session
+    (_utc(2026, 11, 10, 21, 0), _OLD),     # 16:00 ET, after-hours
+    (_utc(2026, 11, 11, 0, 59), _OLD),     # 19:59 ET
+    (_utc(2026, 11, 11, 1, 0), _HIT),      # 20:00 ET, maintenance pause
+    (_utc(2026, 11, 11, 1, 59), _HIT),     # 20:59 ET, still pause
+    (_utc(2026, 11, 11, 2, 0), _OLD),      # 21:00 ET, overnight (dated Wed)
+    (_utc(2026, 11, 11, 7, 0), _OLD),      # 02:00 ET Wed, overnight
+    (_utc(2026, 11, 14, 2, 0), _HIT),      # Fri 21:00 ET, week closed
+    (_utc(2026, 11, 16, 1, 59), _HIT),     # Sun 20:59 ET, closed
+    (_utc(2026, 11, 16, 2, 0), _OLD),      # Sun 21:00 ET, overnight (dated Mon)
+    (_utc(2026, 11, 26, 1, 0), _HIT),      # Wed 20:00 ET before Thanksgiving: closed
+    (_utc(2026, 11, 26, 2, 0), _HIT),      # Wed 21:00 ET before Thanksgiving: closed
+    (_utc(2026, 11, 27, 2, 0), _OLD),      # Thanksgiving 21:00 ET, overnight (dated Fri)
+    (_utc(2026, 11, 27, 18, 30), _OLD),    # 13:30 ET on the early-close day, after-hours
+    (_utc(2026, 11, 26, 17, 0), _HIT),     # 12:00 ET on a full holiday
+])
+def test_price_verdict_for_an_hour_old_trade_under_23x5(now, expected, monkeypatch):
+    monkeypatch.setattr(config, "SESSION_MODEL", "23x5")
+    prov = ap.AlpacaProvider("k", "s", "iex", client=FakeClient(), now=lambda: now)
+    snap = _snap(190.0, now - pd.Timedelta(hours=1))
+    assert prov._price_verdict(snap, now, 300) == expected
+
+
+def test_latest_quotes_overnight_old_print_is_a_miss_under_23x5(monkeypatch):
+    monkeypatch.setattr(config, "SESSION_MODEL", "23x5")
+    mon_night = datetime(2026, 11, 9, 7, 0, tzinfo=timezone.utc)         # 02:00 ET, night session
+    q = _at(mon_night, 10)
+    assert q.price is None and q.trade_at is None        # router re-asks yfinance
+    assert q.quote_at == mon_night
+
+
+def test_tape_is_live_is_the_phase_clock(monkeypatch):
+    seen = []
+    monkeypatch.setattr(ap.session, "is_market_live", lambda now: seen.append(now) or True)
+    now = _utc(2026, 11, 10, 8, 0)
+    assert ap._tape_is_live(now) is True and seen == [now]
+
+
+
+#: --- v266: all-session 30-minute bins for the RTH guard ------------------------------
+
+def test_halfhour_bins_serves_every_session_on_the_new_york_clock():
+    from datetime import date
+    stamps = ("2026-09-24T00:00:00Z",   # 20:00 ET Sep 23: the first bin asked for
+              "2026-09-24T13:30:00Z",   # 09:30 ET
+              "2026-09-24T20:00:00Z",   # 16:00 ET, the closing-cross bin
+              "2026-09-25T02:00:00Z")   # 22:00 ET Sep 24, night session
+    c = FakeClient(bars={"AAPL": [{"t": t, "o": 1.0, "h": 2.0, "l": 0.5, "c": 1.5, "v": 10}
+                                  for t in stamps]})
+    out = _prov(c).halfhour_bins(["AAPL"], date(2026, 9, 24), date(2026, 9, 24))
+    req = c.requests[0]
+    assert str(req.feed.value) == "sip" and str(req.adjustment.value) == "all"
+    assert str(req.timeframe) == "30Min"
+    # alpaca-py converts to UTC and drops tzinfo: 20:00 EDT Sep 23 .. 00:00 EDT Sep 25
+    assert req.start == datetime(2026, 9, 24, 0, 0)
+    assert req.end == datetime(2026, 9, 25, 4, 0)
+    df = out["AAPL"]
+    assert list(df.columns) == ["Open", "High", "Low", "Close", "Volume"]
+    assert df.index.name == "Datetime" and str(df.index.tz) == "America/New_York"
+    assert [str(t) for t in df.index] == ["2026-09-23 20:00:00-04:00", "2026-09-24 09:30:00-04:00",
+                                          "2026-09-24 16:00:00-04:00", "2026-09-24 22:00:00-04:00"]
+
+
+def test_halfhour_bins_passes_a_requested_adjustment_and_drops_empty_symbols():
+    from datetime import date
+    c = FakeClient(bars={**_barset(["AAPL"]), "MSFT": []})
+    out = _prov(c).halfhour_bins(["AAPL", "MSFT"], date(2026, 9, 24), date(2026, 9, 25),
+                                 adjustment=ap.Adjustment.RAW)
+    assert str(c.requests[0].adjustment.value) == "raw"
+    assert set(out) == {"AAPL"}

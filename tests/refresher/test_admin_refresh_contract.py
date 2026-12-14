@@ -48,10 +48,67 @@ def test_cadence_and_staleness_read_config_at_call_time(monkeypatch):
     assert ar.stale_after_s("price", "regular") == 120.0
     assert ar.stale_after_s("price", "extended") == 900.0
     assert ar.stale_after_s("price", "closed") is None
-    with pytest.raises(ValueError):
-        ar.cadence_s("lunch")
+    # v266 § 2: an unknown phase reads the closed values instead of raising.
+    assert ar.cadence_s("lunch") == 1800.0
+    assert ar.stale_after_s("price", "lunch") is None
     with pytest.raises(ValueError):
         ar.stale_after_s("bogus", "regular")
+
+
+#: phase -> (cadence, stale price, stale snapshot, snapshot cadence) at the defaults.
+PHASE_DEFAULTS = {
+    "overnight": (300.0, 900.0, 1800.0, 900.0),
+    "premarket": (300.0, 900.0, 1800.0, 900.0),
+    "regular": (30.0, 120.0, 600.0, 300.0),
+    "afterhours": (300.0, 900.0, 1800.0, 900.0),
+    "pause": (1800.0, None, None, 3600.0),
+    "closed": (1800.0, None, None, 3600.0),
+}
+
+
+def _values(phase):
+    return (ar.cadence_s(phase), ar.stale_after_s("price", phase),
+            ar.stale_after_s("snapshot", phase), ar.snapshot_cadence_s(phase))
+
+
+def test_the_default_table_covers_exactly_the_session_phases():
+    assert tuple(PHASE_DEFAULTS) == session.PHASES
+
+
+@pytest.mark.parametrize("phase", session.PHASES)
+def test_every_phase_has_a_cadence_staleness_and_snapshot_cadence(phase):
+    assert _values(phase) == PHASE_DEFAULTS[phase]
+
+
+@pytest.mark.parametrize("phase,suffix", [("overnight", "OVERNIGHT"),
+                                          ("premarket", "PREMARKET"),
+                                          ("afterhours", "AFTERHOURS")])
+def test_each_live_phase_reads_its_own_keys(monkeypatch, phase, suffix):
+    monkeypatch.setattr(config, f"ADMIN_REFRESH_{suffix}_S", 61)
+    monkeypatch.setattr(config, f"ADMIN_STALE_PRICE_{suffix}_S", 62)
+    monkeypatch.setattr(config, f"ADMIN_STALE_SNAPSHOT_{suffix}_S", 301)
+    monkeypatch.setattr(config, f"ADMIN_SNAPSHOT_{suffix}_S", 63)
+    assert _values(phase) == (61.0, 62.0, 301.0, 63.0)
+    # The legacy three-state key keeps its own value.
+    assert ar.cadence_s("extended") == 300.0 and ar.stale_after_s("price", "extended") == 900.0
+
+
+def test_pause_reads_its_own_cadence_keys_and_is_never_stale(monkeypatch):
+    monkeypatch.setattr(config, "ADMIN_REFRESH_PAUSE_S", 600)
+    monkeypatch.setattr(config, "ADMIN_SNAPSHOT_PAUSE_S", 700)
+    assert _values("pause") == (600.0, None, None, 700.0)
+    assert _values("closed") == (1800.0, None, None, 3600.0)
+
+
+@pytest.mark.parametrize("phase", ["lunch", "", None, "EXTENDED", "Regular"])
+def test_an_unknown_phase_returns_the_closed_values(phase):
+    assert _values(phase) == _values("closed")
+
+
+@pytest.mark.parametrize("phase", list(session.PHASES) + ["extended", "lunch"])
+def test_an_unknown_staleness_kind_raises_in_every_phase(phase):
+    with pytest.raises(ValueError):
+        ar.stale_after_s("bogus", phase)
 
 
 def test_heartbeat_stalled_after_three_cadences():

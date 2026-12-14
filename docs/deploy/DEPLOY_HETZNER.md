@@ -233,6 +233,22 @@ rewrites it. Check `alembic history` first: a revision stacked on `v255_001`
 later is rolled back too. Rolling forward re-runs the backfill, which only fills
 missing keys.
 
+**Rolling back past v266: downgrade `v266_001` first, from the new image.**
+The image-only path aborts before `up` when the older image does not know
+`v266_001` (the two RTH-guard counter columns on `refresher_heartbeat`). Read
+its parent with
+`grep -n "^down_revision" swingbot/core/db/migrations/versions/v266_001_rth_guard_mismatches.py`,
+then run, from the image that is still running:
+
+    bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot alembic downgrade <that down_revision>"
+
+This drops both counters (the totals are lost; nothing else reads them).
+Check `alembic history` first for revisions stacked on `v266_001`. Before
+any code rollback, try the two switches above: `SESSION_MODEL=rth` restores
+the clock and `RTH_BAR_SOURCE` governs the bars, both without a deploy.
+`scripts/ops/rollback_to.sh` needs no extra step (PITR restores the database
+at the target's own revision).
+
 **Rolling back past v209: downgrade first, from the new image.** The image-only
 path above aborts before `up` when the older image does not know `v209_001`.
 Before switching to an image older than v209, run the downgrade from the image
@@ -742,7 +758,10 @@ nothing, so it is safe to run whenever in doubt.
 | `30 2 * * *` | `pitr_backup.sh` | pgBackRest full on Sundays, differential otherwise; prunes `.env` versions past 30 days |
 | `7 * * * *` | `restic_hourly.sh` | hourly restic snapshot of `market_data/`, forgets past 30 days (snapshots tagged `stable` are kept) |
 | `0 4 1 * *` | `pitr_verify.sh` | monthly proof both repositories are readable (`pgbackrest verify`, `restic check`) |
+| `30 4 2 * *` | `pitr_drill.sh` | monthly restore drill under the restic lock: restores one second into a throwaway Postgres and checks it (see "The drill" below); skips when the VM is short of memory |
 | `0 3 * * *` | `backup_db.sh` | nightly `pg_dump` into `data/backups/db/`, kept 90 days (second, day-level method) |
+
+**Status files (v265).** Each backup job writes one line of JSON at the end of every run, atomically (temp file and `mv`), to `backups/status/<job>.json`: `{"job": ..., "finished": "<YYYY-MM-DDTHH:MM:SSZ>", "outcome": "ok|fail|skipped-memory", "detail": ...}`. Jobs: `backup_db` (the 03:00 cron run only; the PC pull's and `stable_snapshot.sh`'s runs pass `--source pull` and write nothing), `pitr_backup`, `restic_hourly`, `pitr_verify`, `pitr_drill`, `pc_pull` (written when a PC pull is verified). These files, never the logs (which rotate weekly), are what the backup freshness step below reads. A failed status write is a warning in the job's log and never changes its exit code.
 
 **Liveness (v148).** Installed by `scripts/ops/install_heartbeat_watch_cron.sh` (idempotent). It is permanent and owned by the partner (ops):
 
@@ -751,6 +770,26 @@ nothing, so it is safe to run whenever in doubt.
 | `*/5 * * * *` | `heartbeat_watch.sh` | reads the bot's last heartbeat (`bot_heartbeat.doc->>'timestamp'`, written only by the bot). When it is stale past max(15 min, 3 × `SCAN_INTERVAL_MINUTES`), or cannot be read, the script posts once to `OPS_ALERT_WEBHOOK_URL`, and once more on recovery. One verdict line per run goes to `logs/heartbeat_watch.log` (last 2000 lines kept), and the state goes to `logs/heartbeat_watch.state`. From v264 the same run ends with the resource step (below) |
 
 `bash scripts/ops/heartbeat_watch.sh --test` forces one post, to check the webhook. `--dry-run --age <s>` prints the verdict for a given age without touching Postgres, the webhook or the state. With no webhook set, it logs and exits 0 and posts the incident once a URL is set. It dies with the VM: a monitor outside the VM would need its own spec.
+
+**Backup freshness (v265).** The same five-minute `heartbeat_watch.sh` run has a backup step. At most once an hour (`last_eval` in its own state file `logs/backup_watch.state`, never `logs/heartbeat_watch.state`) it runs `scripts/ops/backup_watch.py` over the status files above and judges each item: Do not delete `logs/backup_watch.state`: an item that has never run (`unknown`) ages from the `first_seen` stored there, so deleting it restarts that item's 35-day clock.
+
+| Item (status file) | Flagged when the last `ok` is older than |
+|---|---|
+| PC pull (`pc_pull.json`) | 7 days (168 h) |
+| pg_dump, 03:00 cron (`backup_db.json`) | 26 h |
+| pgBackRest (`pitr_backup.json`) | 26 h |
+| restic (`restic_hourly.json`) | 3 h |
+| monthly verify (`pitr_verify.json`) | 35 days |
+| restore drill (`pitr_drill.json`) | 35 days |
+
+An outcome `fail` is flagged at once. A `skipped-memory` drill, or a status file that is missing or unreadable (`unknown`), is judged from the last `ok` the watch saw (or the first time it saw the item) and flagged past the threshold. While an item is flagged it posts **one** notice per UTC day to `OPS_ALERT_WEBHOOK_URL` (`Backup STALE: ...` or `Backup FAILED: ...`; a PC pull notice adds the reason from `LAST_PC_PULL_FAILED` when that file is newer than `pc_pull.json`), and **one** `Backup RECOVERED: ...` line when it heals. A notice whose post failed (webhook set) is retried at the next hourly evaluation, not every 5 minutes: the run commits the state but holds that item back. With no `OPS_ALERT_WEBHOOK_URL` the log says `delivered=no-webhook` and the state is committed, so nothing repeats. Each evaluated run logs one line per item to `logs/heartbeat_watch.log`:
+
+```text
+2026-12-07T10:00:03Z backup restic_hourly verdict=ok age_h=0 action=none
+2026-12-07T10:00:03Z backup pc_pull verdict=stale age_h=170 action=post delivered=yes
+```
+
+It never runs under `--dry-run` or `--test`, and it can never change the heartbeat verdict, either state file or the exit code. When `scripts/ops/emit_event.py` exists (v261), each notice and each recovery also emits a `backup.job` event on weekdays; nothing reads events for health. Rollback: revert `heartbeat_watch.sh`; status files are inert when nothing reads them.
 
 **Resource watch (v264).** Each live `heartbeat_watch.sh` run ends with `resource_check`, every day, weekends included: `docker stats` for every container's memory against its limit (the `mem_limit` lines in `docker-compose.yml`), `df` for the disk holding `/opt/swing-bot`, and the age of `logs/housekeeping_status.json`. The decision is made by `scripts/ops/resource_watch.py`, stdlib only and run with host `python3`. Above 80 %, or with a status file older than 36 h, it posts one "Resource WARNING" per rise to `OPS_ALERT_WEBHOOK_URL`. When v261's `scripts/ops/emit_event.py` is present, it also writes one `error` event (`logger=host.resource`; the event writer drops weekend days, the webhook post does not). The notice resets below 70 % without posting: one `resource change target=... from=high to=ok` line goes to `logs/heartbeat_watch.log`. Before the first housekeeping run the status is `missing`, which is logged once and never posted. Per-target state is kept in `logs/resource_watch.state` (JSON) and advances only after a delivered post. Delete that file to re-arm every target. Dry runs and `--test` skip the step. The cadence is the existing `*/5`, not every minute: the hysteresis and the 36 h staleness need nothing finer.
 
@@ -765,17 +804,51 @@ nothing, so it is safe to run whenever in doubt.
 (market-data repository), `env/` (one `.env` version per save) and
 `deploys.jsonl` (one line per deploy: git sha, bot and db images).
 
-**The drill.** `scripts/ops/pitr_drill.sh` writes a mark before and after a
+**The drill (v116; monthly since v265).** `scripts/ops/pitr_drill.sh` writes a mark before and after a
 target second, restores that second into the throwaway
-`deploy/db/docker-compose.drill.yml` project and checks the marks and two
-content hashes; the last line of `logs/pitr_drill.log` is the VERDICT. Repeat it
-within 7 days before a revision that drops or renames a doc field on production.
+`deploy/db/docker-compose.drill.yml` project (its `db` capped at `mem_limit: 512m`) and checks: the
+marks, two content hashes (a trade record and the whole `signal_state` table), row counts of `trades`,
+`plans` and `signal_state` pinned to the target second (`opened_at`, `created_at`, `updated_at <=
+target`, so rows committed later in that second never cause a false FAIL), and `restic-spot`: one
+`market_data` file restored from the latest restic snapshot and compared by sha256 with a live file
+unchanged since that snapshot, or, when every file changed, with the snapshot's own recorded blob hash.
+Cron runs it on the 2nd at 04:30 under the restic lock (Backups table). It first reads `MemAvailable`
+from `/proc/meminfo` and skips below 900 MB. A `trap` tears the scratch project down on every exit,
+including a failure or a signal. Every run prints exactly one VERDICT (a `status write failed` or `ops notice` warning may follow it in
+`logs/pitr_drill.log`, so read it with `grep ^VERDICT`):
+
+```text
+VERDICT 2027-01-02 target=2027-01-02 04:31:07+00 PASS
+VERDICT 2027-01-02 target=2027-01-02 04:31:07+00 FAIL step=checks
+VERDICT 2027-01-02 target=none SKIP memory avail_mb=742
+```
+
+`step=` names where it stopped: `memory`, `image`, `marks`, `target`, `archive`, `restore`,
+`startup`, `checks` (one or more checks differed: `before-mark`, `after-mark`, `trade-hash`,
+`state-hash`, `counts`, `restic-spot`), `counts`, `restic-spot`, `prune`, `teardown` (the scratch
+project would not go down), `signal`. Exit codes: PASS 0, SKIP 0, FAIL 1. Each run writes
+`backups/status/pitr_drill.json` (`ok`, `fail` or `skipped-memory`) and posts one notice to
+`OPS_ALERT_WEBHOOK_URL`: `PITR drill PASSED`, `PITR drill FAILED at step ...` with the failed checks
+(plus the `docker compose -p swingbot-drill down -v` command when teardown failed), or
+`PITR drill SKIPPED`. Run it by hand under the same lock (a production action that writes the status
+file and posts a notice: follow `mirror-prod`; the drill skips its own `tee` when its stdout is the
+log):
+
+```bash
+bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && flock -n logs/restic.lock scripts/ops/pitr_drill.sh >> logs/pitr_drill.log 2>&1; grep '^VERDICT' logs/pitr_drill.log | tail -n 1"
+```
+
+When the lock is held, `flock -n` runs nothing and the tail shows the previous VERDICT: check its
+date. Repeat the drill within 7 days before a revision that drops or renames a doc field on
+production. Rollback of the cron: run `install_pitr_crons.sh` from the previous commit.
 
 **`pg_dump` restore.** `scripts/ops/restore_db.sh <dump.sql.gz> <target-db>`
 replays one into a throwaway database (no default target; `swingbot` needs
 `--i-mean-it`); the record of that drill is `DB_RESTORE.md`.
 
-**Off-VM copy and stable snapshots (v120).** Every backup above sits on this VM's own disk. `/backup-pull` (`scripts/ops/pull_backups.sh`, run from the dev machine's main tree) brings a verified rebuild-from-zero set (a fresh `pg_dump`, `.env`, `deploys.jsonl`, an incremental mirror of `market_data/`) into the gitignored `backups/` there; it is manual, and the SessionStart `BACKUP` line warns when it is overdue. `/stable-snapshot <note>` pins a known-good point for good: `backups/stable/<name>/` on the VM (dump, `.env`, deploy record, manifest), a restic snapshot tagged `stable`, and an annotated `stable-*` git tag; `scripts/ops/restore_stable.sh <name> --dry-run` shows what restoring it would do (a real run needs `--i-mean-it`). Both run as root through `ssh-hetzner.sh`; git on the VM runs as `deploy`. Drills and numbers: `DB_RESTORE.md`, section "Off-VM copy and stable snapshots (v120)".
+**Off-VM copy and stable snapshots (v120).** Every backup above sits on this VM's own disk. `/backup-pull` (`scripts/ops/pull_backups.sh`, run from the dev machine's main tree) brings a verified rebuild-from-zero set (a fresh `pg_dump`, `.env`, `deploys.jsonl`, an incremental mirror of `market_data/`) into the gitignored `backups/` there; since v265 the Windows scheduled task `SwingBot backup pull` runs it daily (see "Scheduled pull (v265)" below), and `/backup-pull` still runs it by hand. `/stable-snapshot <note>` pins a known-good point for good: `backups/stable/<name>/` on the VM (dump, `.env`, deploy record, manifest), a restic snapshot tagged `stable`, and an annotated `stable-*` git tag; `scripts/ops/restore_stable.sh <name> --dry-run` shows what restoring it would do (a real run needs `--i-mean-it`). Both run as root through `ssh-hetzner.sh`; git on the VM runs as `deploy`. Drills and numbers: `DB_RESTORE.md`, section "Off-VM copy and stable snapshots (v120)".
+
+**Scheduled pull (v265).** `scripts/ops/install_pull_task.ps1`, run once by the partner from the main checkout (`powershell -ExecutionPolicy Bypass -File scripts/ops/install_pull_task.ps1`; `-WhatIf` prints the task XML and registers nothing), registers the Windows task `SwingBot backup pull`: daily at 09:00 local, a missed run starts as soon as the PC is on (`StartWhenAvailable`), only with a network, and only while the partner is logged on (`ssh-hetzner.sh` needs `wsl ssh`, which needs the logon session). It runs `scripts/ops/pull_backups.sh` through Git Bash and appends to `backups/pull_task.log` in the main checkout. This is the one recorded exception to "scheduled work runs on the VM" (`docs/claude/working-conventions.md`): a pull to the PC can only run on the PC. Every started pull tells the VM how it went: a verified pull writes `/opt/swing-bot/backups/LAST_PC_PULL` (`<iso> <bytes> <manifest sha256>`) and `backups/status/pc_pull.json`; a failed one writes `/opt/swing-bot/backups/LAST_PC_PULL_FAILED` (`<iso> <step>:rc=<n>`, step `stage`, `stream`, `verify`, `extract`, `finish` or `legacy`), which a later good pull leaves in place (the watch compares its stamp with `pc_pull.json`). A marker that cannot be written prints `pull_backups: WARNING could not record ...` and never changes the pull's exit code. The pull's own `backup_db.sh` run passes `--source pull` and writes no status, so the 09:00 pull never hides a dead 03:00 cron. v264's legacy archive (`backups/legacy/*.tar.gz` on the VM) is pulled once into the PC's `backups/legacy/<name>` with a `<name>.sha256` sidecar, outside the `--keep 10` rotation; the pull logs `legacy: none on VM`, `legacy: <name> already held` or `legacy: stored <name>`, and a legacy problem is a warning, never a failed pull. Two clocks watch the PC copy: the SessionStart `BACKUP` line warns when the last good pull is more than 7 whole days old (from day 8), the VM watch past 168 h, so the VM notice can come up to a day earlier. Rollback: `powershell -ExecutionPolicy Bypass -File scripts/ops/install_pull_task.ps1 -Uninstall`.
 
 **Undoing an account reset (v189).** Clearing history (`!trades clear history`, `/trades-clear-history`, the admin "Clear history" action) is a full reset: it writes every closed trade, finished plan (with its stars, followers and notification claims) and balance-history point to `data/archives/account-reset-<UTC>.json` on the data volume, deletes them in one transaction, and reseeds the balance history with one point at the base balance, so the drawdown peak and the throttle restart there. It is refused while the kill switch is tripped unless forced (`force=true`, `!trades clear history force`), and it never releases the switch. To undo one, dry-run first: `bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T admin python scripts/ops/restore_account_reset.py data/archives/<file>.json"`, check the counts, then rerun with `--apply`. The restore re-inserts the archived rows in one transaction, removes that reset's reseed point and adds the restored realized P&L to every balance point written since; it refuses when a later reset has run since (restore the newest archive first). Archives are git-ignored and are not in the nightly `pg_dump`: copy one off the VM by hand if it must outlive the VM.
 
@@ -964,6 +1037,98 @@ release: older images block the queue's `alert` rows as `malformed_payload`
 (LIFECYCLE_NOTIFICATIONS.md § Rollback). Never set `STREAM_MONITOR=on` on a
 dev instance in the hope that it connects. `PROCESS_ROLE` keeps it off there,
 and Alpaca allows one stream socket per account.
+
+### v266 session clock and RTH-only daily bars
+
+From Sunday 2026-12-06 21:00 New York, US equities trade 23/5: day session
+04:00-20:00, a pause 20:00-21:00, and an overnight session 21:00-04:00 whose
+prints carry the next trading day's date. Two hot-reloaded switches
+(section "Data Sources", both read per call):
+
+| Flag | Values | Default | Production value | Set |
+|---|---|---|---|---|
+| `SESSION_MODEL` | `23x5` \| `rth` | `23x5` | `23x5` | 2026-12-13 09:53 UTC (V266-21) |
+| `RTH_BAR_SOURCE` | `provider` \| `rebuild` | `provider` | `provider` | 2026-12-13 09:53 UTC (V266-21) |
+
+A bad value falls back to the default, never to `off`.
+
+**Phase knobs** (seconds, hot-reloaded). The refresher, the admin market
+status and the admin price/snapshot staleness are keyed on the session phase
+(`overnight`, `premarket`, `regular`, `afterhours`, `pause`, `closed`). The
+regular and closed keys stay as they were; the 14 new keys:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `ADMIN_REFRESH_PREMARKET_S`, `ADMIN_REFRESH_AFTERHOURS_S`, `ADMIN_REFRESH_OVERNIGHT_S` | 300 | refresher quote cycle |
+| `ADMIN_REFRESH_PAUSE_S` | 1800 | refresher quote cycle in the 20:00-21:00 pause |
+| `ADMIN_STALE_PRICE_PREMARKET_S`, `ADMIN_STALE_PRICE_AFTERHOURS_S`, `ADMIN_STALE_PRICE_OVERNIGHT_S` | 900 | a price older than this is labelled stale and re-queued |
+| `ADMIN_SNAPSHOT_PREMARKET_S`, `ADMIN_SNAPSHOT_AFTERHOURS_S`, `ADMIN_SNAPSHOT_OVERNIGHT_S` | 900 | snapshot rebuild interval |
+| `ADMIN_SNAPSHOT_PAUSE_S` | 3600 | snapshot rebuild interval in the pause |
+| `ADMIN_STALE_SNAPSHOT_PREMARKET_S`, `ADMIN_STALE_SNAPSHOT_AFTERHOURS_S`, `ADMIN_STALE_SNAPSHOT_OVERNIGHT_S` | 1800 | a snapshot older than this is labelled stale |
+
+The defaults equal the old `*_EXTENDED_S` values (the pause takes the
+`*_CLOSED_S` cadence and, like `closed`, has no staleness), so nothing
+changes outside the new night window. The four `*_EXTENDED_S` keys now serve
+only a caller passing the three-state `extended`. Under `SESSION_MODEL=rth`
+the phase is never `overnight` or `pause`, so those keys go unused.
+
+**Kill switch 1, the clock: `SESSION_MODEL=rth`.** Use it if the exchanges
+slip the launch or the night cadence misbehaves. 20:00-04:00 reads `closed`
+again: the refresher cadence, the admin `phase` and staleness, and the
+Alpaca price verdict go back to today's three-state behaviour. It never
+touches bars.
+
+**Kill switch 2, the bars: `RTH_BAR_SOURCE=rebuild`.** Use it if the RTH
+guard holds bars after launch (V266-22 decides). The Alpaca provider then
+builds daily bars from 30-minute bins: Open, High, Low from the regular
+session, Volume over 04:00-20:00, Close = the provider's daily close when it
+lies inside that range, else the 16:00 bin's Open (logged at INFO as
+`rth rebuild <ticker>: close_approx on <N> day(s), last <date>`). They are
+written under basis `alpaca-rth` to `market_data/daily_alpaca_rth/`, a cache
+of their own. What `rebuild` costs:
+
+- **30-minute bins on every daily request.** Each daily fetch, the short
+  delta window included, reads 48 rows per symbol per day instead of one, so
+  far fewer symbols fit one request (`alpaca_provider.rows_per_symbol`).
+- **A cold cache.** The switch logs `full refetch (basis-switch)` once per
+  symbol and refetches `DEFAULT_HISTORY_PERIOD` (10 years: about
+  80,000-115,000 rows, 8-12 pages per symbol). A symbol whose batch misses
+  is served from yfinance for that call and retried, so the `alpaca-rth`
+  cache may take a few scan cycles to fill.
+- **The Alpaca rate-limit tier is unchecked.** v266 never measured the
+  requests per minute a full `rebuild` refetch makes against the account's
+  tier. After the switch, watch the bot log for Alpaca errors and the
+  Fallback column on System → Providers.
+
+Switching back to `provider` finds the `alpaca-all` files in
+`market_data/daily_alpaca/` untouched (no second refetch). The
+`daily_alpaca_rth/` folder can stay; never copy files between the two.
+
+**Flipping either switch** (from the laptop, through the wrapper; mirror the
+VM `.env` change into the repo per `mirror-prod`):
+
+    bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && python3 scripts/ops/env_set.py SESSION_MODEL rth && docker compose kill -s HUP bot"
+    bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && python3 scripts/ops/env_set.py RTH_BAR_SOURCE rebuild && docker compose kill -s HUP bot"
+
+Per container: the **bot** (scan, stop monitor, daily-bar writes) applies a
+change only on that SIGHUP; check `SIGHUP reload complete -- 1 setting(s) changed`
+in its log. The **admin** re-reads `.env` when its mtime changes, on its next
+request. The **refresher** compares the `.env` signature on every inner tick.
+Neither needs a restart. `env_set.py` edits the bind-mounted `.env` in place;
+never `sed -i` it (known-traps).
+
+**The RTH guard** screens each new `alpaca-all` daily bar against 30-minute
+bins before it is written. Its log lines (bot log):
+`rth_guard mismatch <ticker> <date> <Fields>` (WARNING: a field moved by
+prints outside 04:00-20:00; that bar and every later bar of the write are
+held and retried next cycle), `rth_guard unexplained <ticker> <date> <Fields>`
+(INFO: logged and counted, never held; the SIP basis makes a few of these
+normal, see known-traps), and
+`rth_guard rewrite held <ticker>: <N> rewritten bar(s) kept from the cache, nothing written`.
+Both totals are cumulative columns on the `refresher_heartbeat` row
+(`rth_guard_mismatches`, `rth_guard_unexplained`) and show on System →
+Providers as "Daily-bar guard". Read-only check:
+`bash scripts/ops/ssh-hetzner.sh "grep -h 'rth_guard' /opt/swing-bot/logs/*.log | tail -20"`.
 
 ## Not scheduled yet: the option-chain archive
 
