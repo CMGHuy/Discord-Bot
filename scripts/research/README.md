@@ -19,3 +19,4 @@ Rules for every script in this folder:
 | Script | Plan | Cache | Results |
 |---|---|---|---|
 | `regime_base_rates.py` (SPY base rates under the v239 bear-regime rules, 1993 → 2026-11-20; DESCRIPTION, moves no gate) | v244 | `data/backtest_cache_regime/` (`scripts/data/fetch_regime_data.py`) | `docs/superpowers/results/2026-11-23-v244-regime-base-rates.md` |
+| `trend_audit_general.py` (v270 Part 1: v239's regime engine G0 and challengers G1–G4 against a hindsight drawdown / 10% zigzag truth, 1993-12-13 → 2023-12-31; staged `stage0`..`stage3` + `family`; DESCRIPTION, moves no gate) | v270 | `data/backtest_cache_regime/` (`scripts/data/fetch_regime_data.py`) | `data/research/v270/general/stageN.{json,md}`, pasted into `docs/superpowers/results/2026-12-10-v270-trend-audit.md` |

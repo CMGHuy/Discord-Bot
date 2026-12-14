@@ -1,0 +1,182 @@
+"""v270 V270-14..16: the general trend audit script on synthetic frames."""
+from __future__ import annotations
+
+import json
+from datetime import date
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from scripts.research import trend_audit_general as gs
+from swingbot.core.backtesting import trend_audit as ta
+from swingbot.core.backtesting.trend_audit import general_detectors as gd
+from swingbot.core.market import bear_regime as br
+from swingbot.core.market import regime_episodes as ep
+from tests.regime.test_regime_base_rates import _cache, _frames
+
+# 221 business days ending 1993-12-13: index[MIN_BARS] is the window start.
+START93 = pd.bdate_range(end="1993-12-13", periods=br.MIN_BARS + 1)[0].date().isoformat()
+
+
+def frames93(n=300):
+    return _frames(n, START93)
+
+
+def run(cache, work, *args):
+    return gs.main(["--cache-dir", str(cache), "--work-dir", str(work), *args])
+
+
+def test_constants():
+    assert gs.WORK_DIR == gs.ROOT / "data" / "research" / "v270" / "general"
+    assert (gs.CUTS, gs.MAX_LINES, gs.V244_DIR) == (12, 20, "v244")
+    assert gs.WINDOW_2008 == (date(2007, 6, 1), date(2009, 6, 30))
+
+
+def test_frames93_start_at_the_window_start():
+    spy, _ = frames93()
+    assert gs.sessions_of(spy)[0].date() == ta.GENERAL_START
+
+
+def test_load_inputs_cuts_at_end(tmp_path):
+    spy, vix = gs.load_inputs(_cache(tmp_path, 300, "2023-01-02"))
+    assert spy.index[-1].date() == date(2023, 12, 29) == vix.index[-1].date()
+
+
+def test_write_outputs_round_trips_dates_and_numpy(tmp_path):
+    payload = {"ok": True, "problems": [], "day": date(2008, 1, 2), "n": np.int64(3)}
+    gs.write_outputs(tmp_path / "w", 0, gs.native(payload), "# s0\n")
+    stored = json.loads((tmp_path / "w" / "stage0.json").read_text(encoding="utf-8"))
+    assert stored == {"ok": True, "problems": [], "day": "2008-01-02", "n": 3}
+    assert (tmp_path / "w" / "stage0.md").read_bytes() == b"# s0\n"
+    assert gs.require_ok(tmp_path / "w", 0) == stored
+
+
+def test_require_ok_refuses_a_missing_or_failed_stage(tmp_path, capsys):
+    with pytest.raises(SystemExit) as exc:
+        gs.require_ok(tmp_path, 1)
+    assert exc.value.code == 2 and "stage1.json" in capsys.readouterr().err
+    gs.write_outputs(tmp_path, 1, {"ok": False, "problems": ["1994: 3 sessions missing (max 2)"]}, "")
+    with pytest.raises(SystemExit) as exc:
+        gs.require_ok(tmp_path, 1)
+    assert exc.value.code == 2 and "3 sessions missing" in capsys.readouterr().err
+
+
+def test_md_table_prints_na_for_none():
+    assert gs.md_table(["A", "B"], [[1, None]]) == ["| A | B |", "| --- | --- |", "| 1 | n/a |", ""]
+
+
+def _e(key, start, end, n):
+    return ep.Episode(key, start, end, n)
+
+
+def test_episode_diff_reports_count_then_positions():
+    a = [_e(ep.NORMAL_KEY, date(2007, 1, 2), date(2007, 7, 1), 120)]
+    b = [_e(ep.NORMAL_KEY, date(2007, 1, 2), date(2007, 7, 2), 121), a[0]]
+    out = gs.episode_diff(a, b)
+    assert out[0] == "count 1 != 2" and out[1].startswith("#0: v244 ")
+    assert gs.episode_diff(a, list(a)) == []
+
+
+def test_reading_2008():
+    corr = _e(ep.CORRECTION_KEY, date(2007, 11, 1), date(2008, 1, 21), 55)
+    bear = _e(ep.BEAR_KEY, date(2008, 1, 22), date(2009, 4, 1), 300)
+    normal = _e(ep.NORMAL_KEY, date(2007, 1, 2), date(2009, 6, 30), 600)
+    late = _e(ep.CORRECTION_STRESS_KEY, date(2008, 3, 3), date(2008, 5, 1), 40)
+    assert gs.reading_2008([corr, bear], has_2008=True) == "reporting artifact"
+    assert gs.reading_2008([normal, late], has_2008=True) == "correction confirmed in 2008"
+    assert gs.reading_2008([normal], has_2008=True) == "detector miss"
+    assert gs.reading_2008([], has_2008=False) == "not in frame"
+
+
+@pytest.fixture(scope="module")
+def stage0_run(tmp_path_factory):
+    spy, vix = frames93()
+    work = tmp_path_factory.mktemp("s0")
+    return work, gs.stage0(spy, vix, work)
+
+
+def test_stage0_passes_on_clean_synthetic_data(stage0_run):
+    work, out = stage0_run
+    assert out["ok"] is True and out["problems"] == []
+    assert out["first_label"] == "1993-12-13"
+    assert out["g0_parity"]["mismatch_count"] == 0 and out["g0_parity"]["episodes"] >= 1
+    assert out["lookahead"] == {det: [] for det in gd.GENERAL_DETECTORS}
+    assert out["episodes_2008"]["reading"] == "not in frame"
+    assert json.loads((work / "stage0.json").read_text(encoding="utf-8")) == out
+    text = (work / "stage0.md").read_text(encoding="utf-8")
+    for head in ("## Inputs", "## Coverage", "## G0 parity", "## Lookahead", "## Problems"):
+        assert head in text
+
+
+def test_stage0_coverage_rows_cover_spy_and_vix(stage0_run):
+    _, out = stage0_run
+    assert {r["series"] for r in out["coverage"]} == {"SPY", "^VIX"}
+    assert all(r["missing"] == [] for r in out["coverage"])
+
+
+def test_stage0_stops_on_a_vix_year_missing_three_sessions(tmp_path):
+    spy, vix = frames93()
+    out = gs.stage0(spy, vix.drop(vix.index[vix.index.year == 1994][:3]), tmp_path)
+    assert out["ok"] is False
+    assert "^VIX 1994: 3 sessions missing (max 2)" in out["problems"]
+
+
+def test_stage0_stops_when_g0_differs_from_v244(tmp_path, monkeypatch):
+    real = gd.g0_episodes
+    monkeypatch.setattr(gs.gd, "g0_episodes", lambda keys: real(keys)[1:])
+    out = gs.stage0(*frames93(), tmp_path)
+    assert out["ok"] is False and out["g0_parity"]["mismatch_count"] >= 1
+    assert any(p.startswith("G0 parity: ") for p in out["problems"])
+
+
+def test_stage0_stops_on_a_lookahead_failure(tmp_path, monkeypatch):
+    monkeypatch.setattr(gs.la, "general_failures",
+                        lambda det, spy, vix, cuts, **kw: ["leak at 1994-01-03"] if det == "G3" else [])
+    out = gs.stage0(*frames93(), tmp_path)
+    assert out["ok"] is False and "lookahead G3: leak at 1994-01-03" in out["problems"]
+
+
+def test_stage0_stops_when_the_first_label_is_not_the_window_start(tmp_path):
+    out = gs.stage0(*_frames(300, "1994-01-03"), tmp_path)
+    assert any(p.startswith("first labelled session ") for p in out["problems"])
+
+
+def test_stage0_stops_on_a_spy_year_missing_three_closes(tmp_path):
+    spy, vix = frames93()
+    spy.loc[spy.index[spy.index.year == 1994][-3:], "Close"] = np.nan
+    out = gs.stage0(spy, vix, tmp_path)
+    assert "SPY 1994: 3 sessions missing (max 2)" in out["problems"]
+
+
+def test_stage0_stops_on_a_frame_too_short_to_label(tmp_path):
+    out = gs.stage0(*frames93(br.MIN_BARS), tmp_path)
+    assert out["ok"] is False and out["first_label"] is None
+    assert "no session to label: fewer than 221 SPY bars" in out["problems"]
+
+
+def test_stage0_stops_when_no_down_episode_overlaps_2008(tmp_path):
+    idx = pd.bdate_range("2007-01-02", "2008-12-31", name="Date")
+    close = np.linspace(100, 160, len(idx))
+    spy = pd.DataFrame({"Open": close, "High": close + 1.0, "Low": close - 1.0, "Close": close,
+                        "Volume": 1e6}, index=idx)
+    vix = pd.DataFrame({c: 15.0 for c in ("Open", "High", "Low", "Close")} | {"Volume": 0.0}, index=idx)
+    out = gs.stage0(spy, vix, tmp_path)
+    assert out["episodes_2008"]["reading"] == "detector miss"
+    assert "2008: no BEAR or CORRECTION episode overlaps 2008" in out["problems"]
+
+
+def test_main_stage0_pins_hashes_and_refuses_a_changed_cache(tmp_path, capsys):
+    cache, work = _cache(tmp_path, 300, START93), tmp_path / "work"
+    assert run(cache, work, "stage0") == 0
+    assert (work / "hashes.json").exists()
+    assert json.loads((work / "stage0.json").read_text(encoding="utf-8"))["inputs"]["SPY"]["sha256"]
+    path = gs.frd.csv_path(cache, br.SPY)
+    path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    assert run(cache, work, "stage0") == 2
+    assert "refusing" in capsys.readouterr().err
+
+
+def test_main_returns_2_when_stage0_is_not_ok(tmp_path, monkeypatch):
+    monkeypatch.setattr(gs.la, "general_failures", lambda det, *a, **k: ["leak"])
+    assert run(_cache(tmp_path, 300, START93), tmp_path / "work", "stage0") == 2
