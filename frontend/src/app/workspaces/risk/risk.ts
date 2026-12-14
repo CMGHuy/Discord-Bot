@@ -496,8 +496,22 @@ export function brakeDetailText(b: ExtBrake | null): string | null {
 
     <!-- v267 spec § 3: the heat the issuer enforces, resting plans included,
          and the extended-hours brake. Outside the heat sb-async on purpose:
-         with no open position resting plans can be all the heat there is. -->
-    <sb-panel page-secondary heading="Resting orders">
+         with no open position resting plans can be all the heat there is.
+         Its own sb-async, [empty] false: loading and a failed first load must
+         not read as "unavailable from this server". -->
+    <sb-async
+      page-secondary
+      class="resting-async"
+      [loading]="async().loading"
+      [error]="async().error"
+      [empty]="false"
+      [refreshing]="async().refreshing" [stale]="async().stale" [asOf]="async().asOf"
+      emptyReason="measured-zero"
+      emptyTitle="No open risk"
+      shape="panel" [size]="{ rows: 4 }"
+      (retry)="store.load()"
+    >
+    <sb-panel heading="Resting orders">
       <p class="gap-risk" data-testid="issue-heat">
         <span class="gap-risk-label">Heat at issue (open + resting plans)</span>
         <span class="num">{{ issueNote() }}</span>
@@ -529,6 +543,7 @@ export function brakeDetailText(b: ExtBrake | null): string | null {
         </p>
       }
     </sb-panel>
+    </sb-async>
 
     <!-- institutional risk metrics (v85 D37) ------------------------------
          Six sb-stat-tiles over R8-01's computations, each carrying the

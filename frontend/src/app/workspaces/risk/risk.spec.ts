@@ -1032,6 +1032,25 @@ describe('Risk on sb-page (v195 Phase 4)', () => {
     expect(resting(el).querySelector('[data-testid="issue-heat"]')?.textContent).toContain('2.00%');
   });
 
+  it('shows a skeleton, not an unavailable brake, before the data arrives (v267)', () => {
+    const { fixture } = seed();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('sb-async.resting-async .skeleton')).toBeTruthy();
+    expect(el.textContent).not.toContain('Heat at issue');
+    expect(el.textContent).not.toContain('unavailable from this server');
+  });
+
+  it('shows the load error in place of the panel when the first load fails (v267)', async () => {
+    const { fixture, backend } = seed();
+    fixture.detectChanges();
+    backend.expectOne('/api/v1/risk').flush(DOWN, UNAVAILABLE);
+    await fixture.whenStable(); fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('sb-async.resting-async .failed')).toBeTruthy();
+    expect(el.textContent).not.toContain('unavailable from this server');
+  });
+
   it('reads an older server as unavailable, never as clear (v267)', async () => {
     const el = (await renderPage()).nativeElement as HTMLElement;
     expect(resting(el).querySelector('[data-testid="issue-heat"]')?.textContent).toContain('—');
