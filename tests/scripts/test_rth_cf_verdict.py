@@ -12,7 +12,7 @@ from tests.analytics.test_rth_pairs import _closed, _pair, _row
 
 def _decided(verdict, ci_low, ci_high):
     return {"verdict": verdict, "n": 100, "mean_diff": -0.46, "ci_low": ci_low, "ci_high": ci_high,
-            "seed": 42, "resamples": 10_000, "plan_ids": ["p007", "p003"],
+            "seed": 42, "resamples": 10_000, "weeks": 9, "plan_ids": ["p007", "p003"],
             "window": {"first": "2026-12-09T21:30:00+00:00", "last": "2026-12-13T21:30:00+00:00"}}
 
 
@@ -24,6 +24,7 @@ def test_the_ledger_verdict_mapping(verdict, lo, hi, expected):
     assert (row["id"], row["verdict"], row["instrument"], row["n"], row["p"]) == \
         ("v267-23h-vs-rth-verdict", expected, "v2", 100, None)
     assert "seed 42" in row["hypothesis"] and "2026-12-09" in row["hypothesis"]
+    assert ", 9 weeks, " in row["hypothesis"]
 
 
 def test_the_ledger_row_names_the_judged_plans_in_decision_order():
@@ -73,6 +74,7 @@ def test_a_decided_verdict_is_appended_once_and_a_rerun_is_refused(monkeypatch, 
     assert script.main(["--append", "--ledger", str(ledger)]) == 0
     [row] = [json.loads(line) for line in ledger.read_text().splitlines()]
     assert row["verdict"] == "FAIL" and row["n"] == 100
+    assert ", 25 weeks, " in row["hypothesis"]
     assert row["hypothesis"].endswith("plans " + ",".join(f"p{i:03d}" for i in range(100)))
     assert script.main(["--append", "--ledger", str(ledger)]) == 2
     assert len(ledger.read_text().splitlines()) == 1

@@ -4,8 +4,8 @@
 Spec section 6. Prints ``{"summary", "decisive"}`` as JSON. ``--append``
 writes the verdict row to the pre-registration ledger once N = 100 is reached;
 the ledger refuses a second row with the same id, so the comparison is never
-re-run. The row's ``hypothesis`` carries the window, seed, resamples, CI and
-the judged plan ids, because the ledger has fixed fields. A closed plan with no
+re-run. The row's ``hypothesis`` carries the window, week count, seed,
+resamples, CI and the judged plan ids, because the ledger has fixed fields. A closed plan with no
 exit price (a deleted trade) is left out, and the count goes to stderr.
 
     python scripts/reports/rth_cf_verdict.py [--append] [--ledger PATH]
@@ -60,7 +60,7 @@ def ledger_row(result: dict, *, today: str) -> dict | None:
         return None
     window = result["window"]
     hypothesis = (f"{HYPOTHESIS}; window {window['first']}..{window['last']}, "
-                  f"seed {result['seed']}, {result['resamples']} resamples, "
+                  f"{result['weeks']} weeks, seed {result['seed']}, {result['resamples']} resamples, "
                   f"CI [{result['ci_low']:.4f}, {result['ci_high']:.4f}], "
                   f"plans {','.join(result['plan_ids'])}")
     return {"id": LEDGER_ID, "date": today, "hypothesis": hypothesis, "instrument": "v2",

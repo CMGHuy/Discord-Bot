@@ -96,7 +96,7 @@ def test_the_recorded_verdict_wins_over_a_recomputation(seed, logged_in, ledger)
     seed(plans=[_closed("A", -1.6)], rows=[_row("A", -1.07)])
     _record(ledger, _result())
     body = logged_in.get(_URL).get_json()
-    assert body["decisive"] == {**_result(), "eligible": 100, "weeks": None}
+    assert body["decisive"] == {**_result(), "eligible": 100}
     assert body["summary"]["n"] == 1          # the arms still describe today's book
 
 
@@ -127,6 +127,16 @@ def test_an_absent_ledger_file_leaves_the_block_computed(seed, logged_in, ledger
 def test_an_invalid_ledger_is_an_error_not_a_recomputation(seed, logged_in, ledger):
     seed()
     ledger.write_text("not json\n", encoding="utf-8")
+    assert_error(logged_in.get(_URL), "ledger_invalid", 500)
+
+
+@pytest.mark.parametrize("change", [{"hypothesis": "judged by hand, see the spec"},
+                                    {"verdict": "WITHDRAWN"}],
+                         ids=["free_text_hypothesis", "withdrawn_verdict"])
+def test_a_verdict_row_not_in_the_scripts_format_is_an_error(seed, logged_in, ledger, change):
+    seed()
+    row = {**script.ledger_row(_result(), today="2027-03-03"), **change}
+    stats.append_ledger_row(row, path=ledger)      # schema-valid, so only the reader objects
     assert_error(logged_in.get(_URL), "ledger_invalid", 500)
 
 
