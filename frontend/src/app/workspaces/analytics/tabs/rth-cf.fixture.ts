@@ -21,7 +21,7 @@ export const RTH_CF_FIXTURE: RthCfPayload = {
     population: { n: 2, live: arm({ n: 2, filled: 1, exp_r: -0.8, win_rate: 0, dollars: -160 }),
                   cf: arm({ n: 2, filled: 2, exp_r: -0.235, win_rate: 0.5, dollars: -47, worst_r: -1.07, max_dd_r: 1.07 }) },
     by_fill_session: {
-      unfilled: ONE({ filled: 0, exp_r: 0, win_rate: null, dollars: 0, worst_r: null, max_dd_r: null },
+      unfilled: ONE({ filled: 0, exp_r: 0, win_rate: null, dollars: 0, worst_r: null, max_dd_r: 0 },
                     { filled: 1, exp_r: 0.6, win_rate: 1, dollars: 60, worst_r: 0.6, max_dd_r: 0 }),
       regular: ONE({ filled: 1, exp_r: 2, win_rate: 1, dollars: 200, worst_r: 2, max_dd_r: 0 },
                    { filled: 1, exp_r: 1.2, win_rate: 1, dollars: 120, worst_r: 1.2, max_dd_r: 0 }),

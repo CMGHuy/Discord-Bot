@@ -486,6 +486,19 @@ describe('AnalyticsStore', () => {
       expect(store.rthCfError()).toBeNull();
     });
 
+    it('resolves ?tab=rth-cf on the one unscoped request', async () => {
+      tick();
+      respondOverview();
+      const done = firstValueFrom(store.resolveTab('rth-cf'), { defaultValue: undefined });
+      const req = backend.expectOne(isRthCf);
+      expect(req.request.params.keys()).toEqual([]);
+      req.flush(RTH_CF_FIXTURE);
+      await done;
+      expect(store.loading()).toBe(false);
+      expect(store.rthCf()?.summary.n).toBe(3);
+      backend.verify();
+    });
+
     it('keeps its own error and retries only itself', () => {
       tick();
       respondOverview();

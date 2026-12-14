@@ -1119,7 +1119,8 @@ export interface AnalyticsPartials extends Scoped {
 
 /** One arm over a set of pairs (`swingbot/core/analytics/rth_pairs.py::arm_summary`).
  *  `win_rate` is a fraction of filled pairs; `dollars` the sum of R at $100
- *  per R; `max_dd_r` a positive depth. Null where nothing is filled. */
+ *  per R; `max_dd_r` a positive depth. `win_rate` and `worst_r` are null when
+ *  nothing is filled; `exp_r` and `max_dd_r` are null only when `n` is 0. */
 export interface RthCfArm {
   n: number; filled: number; exp_r: number | null; win_rate: number | null;
   dollars: number | null; worst_r: number | null; max_dd_r: number | null;
