@@ -205,3 +205,46 @@ def test_state_modules_cover_every_project_module_intraday_detectors_reaches():
     assert seen - covered == set()
     assert {"swingbot.core.market.intraday_trend", "swingbot.core.market.session",
             "swingbot.core.backtesting.trend_audit.sessions"} <= {m.__name__ for m in isx.STATE_MODULES}
+
+
+def _thin_before_second_month():
+    """30 sessions over Oct-Nov 2026; the nine sessions before November's first keep
+    only six bars, so that session's opening bar reads 9 x 6 + 26 = 80 closed bars
+    over ten sessions (not short) but only 54 over nine (short, UNKNOWN)."""
+    raw = history(30, date(2026, 11, 24), wave)
+    days = sorted(set(raw.index.date))
+    k0 = next(k for k, d in enumerate(days) if d.month == 11)
+    thin = set(days[k0 - 9:k0])
+    keep = [d not in thin or t.time() < time(11, 0) for d, t in zip(raw.index.date, raw.index)]
+    raw = raw[keep]
+    counts = tas.bar_counts(raw)
+    sessions = tas.audit_sessions(sorted(counts), counts)
+    return sessions, tas.session_bars(raw, sessions)
+
+
+@pytest.mark.parametrize("context, equal", [(9, False), (None, True)])
+def test_month_context_must_cover_d0_ten_session_lookback(tmp_path, monkeypatch, context, equal):
+    sessions, bars = _thin_before_second_month()
+    if context is not None:
+        monkeypatch.setattr(isx.la, "CONTEXT_SESSIONS", context)
+    got = isx.states_checkpointed(bars, sessions, tmp_path)["D0"]
+    assert (got.tolist() == idet.intraday_states("D0", bars, sessions).tolist()) is equal
+
+
+def test_stage0_stops_on_a_lookahead_failure(tmp_path, small, monkeypatch):
+    raw, sessions, bars = small
+    monkeypatch.setattr(isx.la, "intraday_failures",
+                        lambda det, *a: ["cut 2026-11-25 10:00 state moved"] if det == "D2" else [])
+    out = isx.stage0(raw, bars, sessions, tmp_path, expected_days=[s.day for s in sessions])
+    assert out["ok"] is False
+    assert [p for p in out["problems"] if p.startswith("lookahead")] == [
+        "lookahead D2: cut 2026-11-25 10:00 state moved"]
+
+
+def test_stage0_fails_closed_without_enough_sessions_for_cuts(tmp_path, small, monkeypatch):
+    raw, sessions, bars = small
+    monkeypatch.setattr(isx, "CUTS", len(sessions) - 10 + 1)
+    out = isx.stage0(raw, bars, sessions, tmp_path, expected_days=[s.day for s in sessions])
+    assert out["ok"] is False
+    assert all(any(p.startswith(f"lookahead {det}: no cuts: ") for p in out["problems"])
+               for det in idet.INTRADAY_DETECTORS)
