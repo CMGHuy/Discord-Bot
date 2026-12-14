@@ -77,6 +77,21 @@ def test_a_sampled_print_flags_the_pair():
     assert pair.sampled is True
 
 
+def test_a_partial_booked_on_a_sampled_print_flags_the_pair():
+    legs = [{"fraction": 0.5, "exit_price": 110.4, "r": 2.08, "reason": "tp1", "sampled": True},
+            {"fraction": 0.5, "exit_price": 103.0, "r": 0.6, "reason": "stop"}]
+    plan = _closed("H2", 1.2, legs_realized=legs)
+    [pair] = rp.build_pairs([plan], [_row("H2", 1.0)])
+    assert pair.sampled is True
+    assert rp.decisive([pair], n_required=1)["eligible"] == 0
+
+
+def test_observed_legs_leave_the_pair_unsampled():
+    legs = [{"fraction": 1.0, "exit_price": 94.0, "r": -1.2, "reason": "stop", "sampled": False}]
+    [pair] = rp.build_pairs([_closed("H3", -1.2, legs_realized=legs)], [_row("H3", -1.0)])
+    assert pair.sampled is False
+
+
 def test_arm_summary_reports_both_arms_and_the_session_splits():
     pairs = [_pair(1, -1.6, cf_r=-1.07), _pair(2, 0.0, live_filled=False, cf_r=0.8, fill_session=None,
                                                 exit_session=None),

@@ -148,6 +148,25 @@ def test_a_tp1_partial_carries_the_print_but_writes_no_exit_print():
     assert store.get("p1").exit_print is None
 
 
+def test_a_tp1_partial_on_a_sampled_print_flags_the_persisted_leg():
+    store, mgr = _mgr(_active(ext_eligible=True))
+    events = _feed(store, mgr, _obs(110.4))                     # a poll print: sampled
+    assert events[0].transition == "tp1_partial"
+    assert store.get("p1").legs_realized[0]["sampled"] is True
+
+
+def test_a_tp1_partial_on_an_observed_bar_leaves_the_leg_unflagged():
+    store, mgr = _mgr(_active(ext_eligible=True))
+    _feed(store, mgr, _obs(110.4, bar_open=110.2))
+    assert "sampled" not in store.get("p1").legs_realized[0]
+
+
+def test_a_stop_on_a_sampled_print_flags_the_closing_leg():
+    store, mgr = _mgr(_active())
+    events = _feed(store, mgr, _obs(85.0))
+    assert events[0].detail["leg"]["sampled"] is True
+
+
 def test_an_unquoted_observation_adds_no_half_spread():
     store, mgr = _mgr(_active())
     events = _feed(store, mgr, _obs(85.0, bar_open=86.0))

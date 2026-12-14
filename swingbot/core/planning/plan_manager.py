@@ -1339,12 +1339,16 @@ class PlanManager(ExtFeedMixin):
 
     def _book_print(self, plan, leg: dict, *, closing: bool) -> dict:
         """Stamp the leg (and, when closing, the plan) with the observation the
-        exit was booked from; {} and nothing touched without one."""
+        exit was booked from; {} and nothing touched without one. A leg booked
+        from a sampled print carries `sampled: True`, so a partial's sampling
+        survives on the plan (v267 spec § 2: sampled pairs are never decisive)."""
         if self._obs is None:
             return {}
         doc = self._obs.to_doc()
         if self._obs.half_spread is not None:
             leg["half_spread"] = self._obs.half_spread
+        if self._obs.sampled is True:
+            leg["sampled"] = True
         if closing:
             plan.exit_print = doc
         return {"print": doc}

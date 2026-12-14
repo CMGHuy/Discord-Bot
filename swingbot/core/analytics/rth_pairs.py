@@ -86,8 +86,10 @@ def _live_r(plan, filled: bool) -> float | None:
 
 
 def _sampled(plan) -> bool:
-    return ((getattr(plan, "fill_print", None) or {}).get("sampled") is True
-            or (getattr(plan, "exit_print", None) or {}).get("sampled") is True)
+    """A fill, an exit or any realised leg (a TP1 partial) booked from a sampled print."""
+    prints = (getattr(plan, "fill_print", None), getattr(plan, "exit_print", None),
+              *(getattr(plan, "legs_realized", None) or ()))
+    return any((doc or {}).get("sampled") is True for doc in prints)
 
 
 def _decided_at(plan, row: dict | None) -> datetime | None:
