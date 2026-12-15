@@ -560,9 +560,9 @@ Brief findings resolved here (the code wins over the spec):
     `early_post_report.py` and their tests are deleted; V273-14 therefore creates the
     report fresh. The local replica sync before the tests failed (incremental MISMATCH on
     four pruned tables; `--full` blocked by another session's open connection), and the
-    tests ran on their own test databases. Still open: Step 8, deleting
-    `logs/early_post_shadow.jsonl` on the VM, after the release carrying this commit is
-    deployed. Ask the partner first. Then V263-23 and `/close-out`.
+    tests ran on their own test databases. Deployed 2026-12-15 (image sha-a6b117c59,
+    bot 2.24.2). Step 8 done: partner chose delete, and the VM file (296 lines) was removed
+    2026-12-15. Left: V263-23 and `/close-out`.
 
 Open for the controller to check (resolved 2026-12-03):
 

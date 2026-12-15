@@ -1054,7 +1054,7 @@ Session read-back (read-only):
   gives `latency.signal_to_post_s` and `latency.touch_to_detect_s`.
 - Early posting: the `ALERT_EARLY_POST` verdict and its numbers are in the
   v263 spec's `## Results`. The shadow end-of-scan set, its JSONL file and its
-  report were removed by V263-24.
+  report were removed by V263-24. Production file deleted 2026-12-15 (296 lines).
 
 Rollback: `python3 scripts/ops/env_set.py <FLAG> off` plus
 `docker compose kill -s HUP bot`. An `off` early-post scan is byte-identical
