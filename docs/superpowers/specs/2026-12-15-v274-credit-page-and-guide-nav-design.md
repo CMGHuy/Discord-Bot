@@ -194,10 +194,13 @@ SPA has no login route. Plan B therefore changes `App`'s branch:
 `@require_auth` plus the admin check. `check_access` already lets a principal-less request through
 to the view (`swingbot/admin/access.py:69`), so the public reads need no change there.
 
-**Public surface is pinned by the existing contract.** Both GETs join the `_PUBLIC` table in
-`tests/admin/access_expectations.py`; `tests/admin/test_access_contract.py` already asserts that
-every other route refuses an anonymous caller, so a future route cannot become public by accident.
-No second allow-list is added.
+**Public surface: a method-aware allow-list** (corrected at brief time). `access.EXEMPT_PATHS`
+ignores the method, so putting the two paths there would let a viewer `PUT` the profile, and adding
+them to `_PUBLIC` alone fails `test_check_access_agrees_with_the_table`. `access.py` therefore gains a
+`PUBLIC_READS` set (path, `GET`/`HEAD` only) that `check_access` honours for any principal, and the
+two rows join `_PUBLIC` with the contract test taught the method. Anonymous refusal of every other
+route is asserted by the per-route 401 tests, not by the contract test; Plan B adds 401/403 tests
+for both credit writes.
 
 ### B6. Fitting v272 (security hardening)
 
@@ -264,6 +267,36 @@ v272 is specified but not implemented; Plan B is sequenced after it and adopts i
   drops the partner's CV bytes and profile), then downgrade the revision **from the new image**,
   then deploy the old image. Plan B adds this as a "Rolling back past <B's number>" paragraph to
   `DEPLOY_HETZNER.md`, with the restore command (`pg_restore --data-only`) for a later re-upgrade.
+
+## Brief-time corrections (2026-12-15, Plan B brief)
+
+The code contradicts these points of B1-B8; where they disagree, this section wins.
+
+- **Schema contract (B4).** Every table in `METADATA` carries `doc JSONB` and `updated_at`, each
+  promoted column has a `PROMOTED` entry and a `PROMOTION_REASONS` line, and the revision matches
+  `schema.py`. `credit_profile` and `credit_cv` follow that shape: `doc` holds the profile fields,
+  and columns are promoted only with a stated reason (`credit_cv.content`/`sha256`/`size_bytes` for
+  serving without parsing `doc`). Both tables gain `updated_at`.
+- **Store location (B4).** `principals.py` delegates to `swingbot/core/db/repositories/admin_users.py`;
+  the real precedents are the `Repository` subclasses there (`admin_users.py`, `admin_snapshots.py`).
+  The credit store is `swingbot/core/db/repositories/credit.py`, a `Repository` subclass. That package
+  already holds admin-only repositories, so the bot/refresher seam is unchanged.
+- **Admin gate (B5).** There is no admin decorator: writes carry `@require_auth`, and the viewer's
+  403 comes from `access.check_access` through `api_v1/access_hook.py:enforce_access`.
+- **Rollback (B8).** The revision drops the CV on downgrade, so it does **not** declare
+  `ROLLBACK_SAFE`; `/rollback` treats it as unsafe and the manual dump in B8 is the procedure.
+- **Routing (B1).** Every route today is `canMatch: [authGuard]`; `/credit` is the first unguarded
+  route, and the specs that assume "every route is guarded" are rewritten to name it as the one
+  exception. There is no `app.spec.ts` or login spec; Plan B creates both. `SessionStore` gains the
+  redirect setter B1 uses.
+- **Shared UI gaps.** No Angular date pipe exists: use `date()`/`dateTime()` from `ui/format.ts`.
+  `ToastService` hosts only inside the shell (fine: edits happen in the shell). The rail foot
+  assumed System was its only entry (a viewer's foot is empty today) and is generalised. Plan B adds
+  upload progress to `api-client.ts`, an error/`aria-describedby` input and a textarea to the form
+  controls, a logged-out and viewer mode to the layout audit, and the Playwright PDF-render script.
+- **v272 names.** `EVENT_KINDS` gains `credit_profile_saved` and `credit_cv_uploaded`; the grants use
+  v272's `grants.py` (`WRITERS`, `grant_if_role`). Every v272 name is unimplemented today; Plan B
+  starts only once v272 has merged, and its first task verifies they exist.
 
 ## Not in this spec
 
