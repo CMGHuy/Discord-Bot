@@ -155,7 +155,7 @@ def _write_plan(plan, df, now, repo) -> int:
     try:
         row = cf_row(plan, df, now)
     except Exception as exc:
-        swallowed(log, "analytics.rth_cf.plan", exc, "rth counterfactual: plan %s failed: %s",
+        swallowed(log, "ops.rth_cf_plan", exc, "rth counterfactual: plan %s failed: %s",
                   plan.plan_id, exc, level=logging.WARNING)
         return 0
     return int(row is not None and repo.write_once(row) is True)
@@ -165,7 +165,7 @@ def _run_ticker(ticker: str, plans: list, now: datetime, frame_fn, repo) -> int:
     try:
         df = frame_fn(ticker)
     except Exception as exc:
-        swallowed(log, "analytics.rth_cf.frame", exc, "rth counterfactual: no frame for %s: %s",
+        swallowed(log, "ops.rth_cf_frame", exc, "rth counterfactual: no frame for %s: %s",
                   ticker, exc, level=logging.WARNING)
         return 0
     return sum(_write_plan(plan, df, now, repo) for plan in plans)

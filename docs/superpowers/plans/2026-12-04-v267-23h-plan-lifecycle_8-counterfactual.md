@@ -80,8 +80,8 @@ for the Insights tab of part 9 (V267-27).
 - Written once: `run_pending` skips every plan already in `repo.plan_ids()`,
   and `write_once` refuses a second row. A pending walk writes nothing.
 - One failure never stops the run: a frame error skips that ticker (tag
-  `analytics.rth_cf.frame`), a replay error skips that plan (tag
-  `analytics.rth_cf.plan`), both at WARNING.
+  `ops.rth_cf_frame`), a replay error skips that plan (tag
+  `ops.rth_cf_plan`), both at WARNING.
 
 - [ ] **Step 1: Write the failing tests** in `tests/analytics/test_rth_counterfactual.py`
 
@@ -286,7 +286,7 @@ def test_a_failing_ticker_or_plan_never_stops_the_others(monkeypatch):
 
     monkeypatch.setattr(cf, "cf_row", cf_row)
     before = {tag: sw.snapshot().get(tag, {}).get("count", 0)
-              for tag in ("analytics.rth_cf.frame", "analytics.rth_cf.plan")}
+              for tag in ("ops.rth_cf_frame", "ops.rth_cf_plan")}
     plans = [_plan(plan_id="a", ticker="BAD"), _plan(plan_id="b"), _plan(plan_id="c")]
     repo = FakeRepo()
     assert cf.run_pending(AFTER, frame_fn=frame_fn, store=FakeStore(plans), repo=repo) == 1
@@ -396,11 +396,11 @@ def run_pending(now: datetime, *, frame_fn=None, store=None, repo=None) -> int:
 ```
 
 `_run_ticker` fetches the frame once (an exception → `swallowed(log,
-"analytics.rth_cf.frame", exc, "rth counterfactual: no frame for %s: %s",
+"ops.rth_cf_frame", exc, "rth counterfactual: no frame for %s: %s",
 ticker, exc, level=logging.WARNING)`, return 0), then per plan calls
 `cf_row` through the module attribute (the test patches it), counts
 `repo.write_once(row) is True`, and swallows a per-plan exception under
-`analytics.rth_cf.plan`. `_default_frame(ticker)` returns
+`ops.rth_cf_plan`. `_default_frame(ticker)` returns
 `data.get_daily_data(ticker)`; `_default_store()` returns `PlanStore()`;
 `_default_repo()` returns `plan_rth_cf_repo()`. Every function under
 complexity 8.

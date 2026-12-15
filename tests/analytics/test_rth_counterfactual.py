@@ -199,7 +199,7 @@ def test_a_failing_ticker_or_plan_never_stops_the_others(monkeypatch):
 
     monkeypatch.setattr(cf, "cf_row", cf_row)
     before = {tag: sw.snapshot().get(tag, {}).get("count", 0)
-              for tag in ("analytics.rth_cf.frame", "analytics.rth_cf.plan")}
+              for tag in ("ops.rth_cf_frame", "ops.rth_cf_plan")}
     plans = [_plan(plan_id="a", ticker="BAD"), _plan(plan_id="b"), _plan(plan_id="c")]
     repo = FakeRepo()
     assert cf.run_pending(AFTER, frame_fn=frame_fn, store=FakeStore(plans), repo=repo) == 1
