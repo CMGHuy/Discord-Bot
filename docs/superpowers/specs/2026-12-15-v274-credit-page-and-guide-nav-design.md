@@ -55,7 +55,11 @@ mentioned Guide is updated. The active-rail highlight covers every `/guide/**` c
 
 **A3. Internal links.** Every in-repo reference to `/insights/guide` moves to `/guide`: the
 `docs/guide/*.md` chapters (cross-links), `guide-link.ts`, `guide-markdown.ts`, `guide.ts`,
-`pipeline-diagram.ts`, `guide.store.ts`, `session.store.ts`, `breadcrumb.ts` and the palette items.
+`pipeline-diagram.ts`, `guide.store.ts`, `session.store.ts`, `breadcrumb.ts`, the palette items,
+and the tooling the brief found: `frontend/scripts/layout-audit-lib.mjs` (ROUTES) and its test,
+`scripts/dev/guide_layout_check.py` and its test, `scripts/dev/ui_screenshot_plan.json`, and the
+link regex in `tests/admin/test_guide_chapter_text.py` (left alone, the dead-link check would pass
+vacuously).
 After the change `git grep -n "insights/guide"` returns only the redirect lines and their tests.
 
 **A4. Phone: tab bar, More sheet, customise list.**
@@ -65,16 +69,16 @@ After the change `git grep -n "insights/guide"` returns only the redirect lines 
   entries are simply last.
 - The tab-bar customise list (`tab-bar-editor.ts`) offers Guide (and, after Plan B, Credit) like any
   other destination.
-- Stored preferences: `tab-bar-prefs.ts` keeps the bar in `localStorage['ui.tabbar']`. A stored
-  `/insights/guide` (or anything under it) is rewritten to `/guide` when read and saved back, so no
-  customised bar loses its Guide tab or shows a dead one.
+- Stored preferences: **no migration** (corrected at brief time, 2026-12-15). `tab-bar-prefs.ts`
+  stores destination paths only and documents that reads never rewrite storage; `/insights/guide`
+  was never a destination, so it was never a valid stored value and is already dropped on read.
+  A test pins that `/guide` can now be chosen and survives a round-trip.
 
 **A5. Tests (same work).** Update `nav.spec.ts`, `app.routes.spec.ts` (new path, both redirects,
 chapter tail preserved), `breadcrumb.spec.ts`, `section-tabs.spec.ts` (Insights renders exactly
 Analytics, Research, Reports; `/guide/**` shows no Insights tab strip), `more-sheet.spec.ts` (order
 above), `tab-bar-editor.spec.ts`, `palette-items.spec.ts`, the guide specs that assert URLs,
-`session.store.spec.ts`, `tab-bar-prefs` migration cases (old value, old value with chapter tail,
-unrelated value untouched, corrupt storage untouched), and the server's SPA workspace contract
+`session.store.spec.ts`, a `tab-bar-prefs` case that `/guide` round-trips, and the server's SPA workspace contract
 (`tests/admin/test_access_contract.py`). Layout audit: the rail with Guide at 1023/1024 and 1440, the
 More sheet at 390, the Insights tab strip at 390 and 768, a guide chapter at all three widths.
 
