@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-15 08:50:35 UTC",
+  "generated_at": "2026-12-15 10:34:23 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
     "bot"
   ],
   "current": {
-    "ui": "1.60.1",
-    "bot": "2.23.4"
+    "ui": "1.61.0",
+    "bot": "2.24.0"
   },
   "releases": [
     {
@@ -3331,6 +3331,32 @@
       },
       "changed": [
         "bot"
+      ]
+    },
+    {
+      "date": "2026-12-15",
+      "last_seen": "2026-12-15",
+      "commit": "c8852439",
+      "subject": "release(bot): 2.24.0 -- 23h plan lifecycle: resting orders, print filter, heat at issue, RTH counterfactual (v267)",
+      "versions": {
+        "ui": "1.60.1",
+        "bot": "2.24.0"
+      },
+      "changed": [
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-15",
+      "last_seen": "2026-12-15",
+      "commit": "50d00e13",
+      "subject": "release(ui): 1.61.0 -- order line, 23h vs RTH tab, resting heat and brake on the Risk page (v267)",
+      "versions": {
+        "ui": "1.61.0",
+        "bot": "2.24.0"
+      },
+      "changed": [
+        "ui"
       ]
     }
   ]
