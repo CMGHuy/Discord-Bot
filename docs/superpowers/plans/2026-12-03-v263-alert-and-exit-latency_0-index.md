@@ -548,6 +548,13 @@ Brief findings resolved here (the code wins over the spec):
     after a FAIL verdict too, as the spec says (a retry reverts its commit to
     restore the shadow). V263-22/23 append Handoff items 29/30 with their
     verdicts.
+29. **V263-22 verdict (2026-12-14): PASS (partner decision).** `ALERT_EARLY_POST`
+    has been on in production since 2026-12-12 15:00 UTC. `signal_to_post_s` p50 is 44.6 s,
+    p90 54.4 s (n=14; baseline p50 117 s): rule 3's 15 s bar was missed and the partner waived it.
+    0 of 14 early alerts fell outside the shadow set, and 0 scans went over the heat cap. Chart
+    rendering (~19 s) and the early-post queue wait (~15 s) dominate. A follow-up spec
+    (simple alert first, chart later) targets 15 s. V263-23 is next. V263-24 may
+    start one release after 2026-12-14.
 
 Open for the controller to check (resolved 2026-12-03):
 
