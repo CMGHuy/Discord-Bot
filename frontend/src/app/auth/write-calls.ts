@@ -30,6 +30,7 @@ export const WRITE_CALLS: Readonly<Record<string, WriteGate>> = {
   addTickers: 'if-admin',          // watchlist.ts add box
   removeTicker: 'if-admin',        // watchlist.ts remove + confirm
   setKillswitch: 'if-admin',       // risk.ts .kill-actions Engage / Release
+  clearExtBrake: 'if-admin',       // risk.ts data-action="ext-brake" in .kill-actions (V267-31)
   previewSettings: 'admin-route',  // system.store <- settings tab
   saveSettings: 'admin-route',     // system.store <- settings tab
   importSettings: 'admin-route',   // system.store <- settings tab
