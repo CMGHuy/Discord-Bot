@@ -1336,12 +1336,14 @@ class PlanManager(ExtFeedMixin):
         return fills.limit_through(price, level, _exit_side(plan))
 
     def _target_fill(self, plan, price: float, level: float, now=None) -> float:
-        """The observed price with no observation (today); limit-or-better with one."""
+        """The observed price with no observation (today); limit-or-better with
+        one. A print confirming a held first crossing books at the level: the
+        held print was watched, so there is no gap and no price improvement."""
         if self._obs is None:
             return price
         side = _exit_side(plan)
-        return ext_prints.limit_fill_price(self._obs, level, side,
-                                           self._limit_continuous(plan, level, side, now))
+        continuous = self._after_hold or self._limit_continuous(plan, level, side, now)
+        return ext_prints.limit_fill_price(self._obs, level, side, continuous)
 
     def _limit_continuous(self, plan, level: float, side: str, now=None) -> bool:
         """The last watched print is in this trade date and has not traded

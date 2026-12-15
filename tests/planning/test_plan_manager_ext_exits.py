@@ -269,3 +269,38 @@ def test_a_safe_side_print_from_the_previous_trade_date_is_not_continuous():
     mgr._last_seen["p1"] = ("2026-12-04", 109.0)
     events = _feed(store, mgr, _obs(110.4))
     assert events[0].detail["exit_price"] == 110.4
+
+
+def _held_feed(store, mgr, obs):
+    """One observation stepped as the confirming print of a held crossing."""
+    mgr._after_hold = True
+    try:
+        return _feed(store, mgr, obs)
+    finally:
+        mgr._after_hold = False
+
+
+def test_a_target_confirmed_after_a_held_print_books_at_the_target_not_the_better_print():
+    store, mgr = _mgr(_active(ext_eligible=True))
+    events = _held_feed(store, mgr, _obs(110.4))
+    assert [e.transition for e in events] == ["tp1_partial"]
+    assert events[0].detail["exit_price"] == 110.0
+
+
+def test_a_short_target_confirmed_after_a_held_print_books_at_the_target_not_the_better_print():
+    store, mgr = _mgr(_short_resting())
+    events = _held_feed(store, mgr, _obs(89.6))
+    assert [e.transition for e in events] == ["tp1_partial"]
+    assert events[0].detail["exit_price"] == 90.0
+
+
+def test_a_held_target_confirmation_on_a_gapped_minute_open_still_books_the_open():
+    store, mgr = _mgr(_active(ext_eligible=True))
+    events = _held_feed(store, mgr, _obs(112.0, bar_open=111.0))
+    assert events[0].detail["exit_price"] == 111.0
+
+
+def test_a_short_held_target_confirmation_on_a_gapped_minute_open_books_the_open():
+    store, mgr = _mgr(_short_resting())
+    events = _held_feed(store, mgr, _obs(88.0, bar_open=89.0))
+    assert events[0].detail["exit_price"] == 89.0
