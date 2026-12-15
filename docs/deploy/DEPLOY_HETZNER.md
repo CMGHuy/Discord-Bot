@@ -233,6 +233,19 @@ rewrites it. Check `alembic history` first: a revision stacked on `v255_001`
 later is rolled back too. Rolling forward re-runs the backfill, which only fills
 missing keys.
 
+**Rolling back past v267: downgrade first, from the new image.** Before
+switching to an image older than v267, run from the image still running:
+
+    bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot alembic downgrade v266_001"
+
+This drops `plan_rth_cf` (the RTH counterfactual rows are lost; the one-shot
+comparison cannot be rebuilt for plans already closed). Then delete the brake
+row, which an older image never reads but its JSON export may pick up:
+`DELETE FROM killswitch WHERE key = 'ext_brake'`. The new plan doc fields
+(`ext_eligible`, `fill_print`, `net_r_total`, ...) stay in stored plans and
+older images carry them through untouched. `scripts/ops/rollback_to.sh` needs
+no extra step.
+
 **Rolling back past v266: downgrade `v266_001` first, from the new image.**
 The image-only path aborts before `up` when the older image does not know
 `v266_001` (the two RTH-guard counter columns on `refresher_heartbeat`). Read
@@ -1129,6 +1142,38 @@ Both totals are cumulative columns on the `refresher_heartbeat` row
 (`rth_guard_mismatches`, `rth_guard_unexplained`) and show on System →
 Providers as "Daily-bar guard". Read-only check:
 `bash scripts/ops/ssh-hetzner.sh "grep -h 'rth_guard' /opt/swing-bot/logs/*.log | tail -20"`.
+
+### v267 23h plan lifecycle rollout
+
+Deploy after v266 has run at least one trading day with its bar measurement
+recorded (spec § Rollout). All four settings hot-reload
+(`python3 scripts/ops/env_set.py <KEY> <value>` plus `docker compose kill -s HUP bot`);
+none is in `.env` until changed, so the defaults apply.
+
+| Setting | Default | Effect |
+|---|---|---|
+| `EXT_ENTRIES` | `on` | new plans rest their entry limit and targets outside regular hours; `off` keeps entries and targets in regular hours, stops still rest 23h. Reaches only plans issued afterwards. |
+| `EXT_PRINT_BAND_R` | `0.10` | how far outside the NBBO, in R, a print may sit and still count |
+| `EXT_QUOTE_MAX_AGE_S` | `60` | oldest quote that lets a print count without a second confirming poll |
+| `EXT_LOSS_STREAK` | `4` | consecutive outside-regular stop-outs that set the extended-hours brake |
+
+Before the first overnight session after the deploy, if the spec's
+`## Results` has no provider-check table yet, run it (read-only, during an
+`overnight` phase):
+`bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot python - AAPL SPY NVDA" < scripts/ops/overnight_feed_check.py`.
+
+The brake: the Risk page's "Resting orders" panel shows it and clears it
+(`POST /api/v1/risk/ext-brake`). Read-only check:
+`bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T db psql -U swingbot -d swingbot -c \"SELECT key, engaged, reason, engaged_at FROM killswitch\""`.
+The counterfactual table fills after each close
+(`SELECT count(*) FROM plan_rth_cf`); the verdict is
+`scripts/reports/rth_cf_verdict.py` (spec § 6), whose `--append` runs once,
+at N = 100.
+
+Rollback order: (1) `EXT_ENTRIES off` plus SIGHUP (resting plans keep their
+stamp; stops still rest 23h); (2) `SESSION_MODEL=rth` (v266) for the old
+regular-hours model in full; (3) the previous image per
+[Rolling back](#rolling-back), downgrading past v267 first.
 
 ## Not scheduled yet: the option-chain archive
 
