@@ -688,3 +688,45 @@ def test_vm_legacy_stream_sends_the_archive_and_refuses_bad_names(src, vm):
     assert _vm_run(src, vm, "legacy-stream")[0] == 2
     for bad in ("../env.tar.gz", "notes.txt", "missing.tar.gz"):
         assert _vm_run(src, vm, "legacy-stream", bad)[0] == 2, bad
+
+
+# ---- v265 panel follow-up: stage idempotent, one pull at a time, unfinished pulls ----
+
+def test_stage_clears_a_leftover_outbox_folder_of_the_same_stamp(src):
+    assert re.search(r'rm -rf "\$OUT"\n\s+mkdir "\$OUT"', src)
+
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_a_second_pull_is_refused_while_the_lock_is_held(tmp_path):
+    backups = tmp_path / "repo" / "backups"
+    (backups / ".pull.lock").mkdir(parents=True)
+    backups, r, lines = _run_pull(tmp_path, "2026-12-15T10-40Z", ["cat >/dev/null", "exit 1"])
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "another pull is running" in r.stderr
+    assert (backups / ".pull.lock").is_dir()          # not ours: left alone
+    assert not (backups / "LAST_PULL").exists()
+    assert _marks(lines) == []
+
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_the_lock_is_released_after_a_pull_and_a_stale_one_is_taken_over(tmp_path):
+    backups = tmp_path / "repo" / "backups"
+    lock = backups / ".pull.lock"
+    lock.mkdir(parents=True)
+    old = 1_700_000_000
+    os.utime(lock, (old, old))                        # years old: a killed run's leftover
+    backups, r, _ = _run_pull(tmp_path, "2026-12-15T10-41Z", ["cat >/dev/null", "exit 1"])
+    assert "another pull is running" not in r.stderr
+    assert not lock.exists()                          # released by the exit trap
+
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_an_unfinished_pull_newer_than_the_last_good_one_is_marked_failed(tmp_path):
+    backups = tmp_path / "repo" / "backups"
+    for name in ("2026-12-14T09-00Z", "2026-12-15T09-00Z"):
+        (backups / "pulls" / name).mkdir(parents=True)
+    (backups / "LAST_GOOD_PULL").write_text("T pulls/2026-12-14T09-00Z 1", encoding="utf-8")
+    backups, r, _ = _run_pull(tmp_path, "2026-12-15T10-42Z", ["cat >/dev/null", "exit 1"])
+    assert (backups / "pulls" / "2026-12-14T09-00Z").is_dir()           # the good one stays
+    assert (backups / "pulls" / "2026-12-15T09-00Z.FAILED").is_dir()    # killed run's folder
+    assert not (backups / "pulls" / "2026-12-15T09-00Z").exists()
