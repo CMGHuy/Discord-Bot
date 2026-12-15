@@ -239,12 +239,24 @@ switching to an image older than v267, run from the image still running:
     bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot alembic downgrade v266_001"
 
 This drops `plan_rth_cf` (the RTH counterfactual rows are lost; the one-shot
-comparison cannot be rebuilt for plans already closed). Then delete the brake
+comparison cannot be rebuilt for plans already closed). **Dump it first** so the
+arm survives: `docker compose exec -T db pg_dump -U swingbot -d swingbot -t plan_rth_cf > backups/plan_rth_cf-<date>.sql`
+(a code-only rollback that keeps the database needs neither the dump nor the
+downgrade; the table is then simply unread). Then delete the brake
 row, which an older image never reads but its JSON export may pick up:
-`DELETE FROM killswitch WHERE key = 'ext_brake'`. The new plan doc fields
-(`ext_eligible`, `fill_print`, `net_r_total`, ...) stay in stored plans and
-older images carry them through untouched. `scripts/ops/rollback_to.sh` needs
-no extra step.
+`DELETE FROM killswitch WHERE key = 'ext_brake'`.
+
+**Older images strip the v267 plan fields.** An image older than v267 does not
+know `ext_eligible`, `activated_at`, `fill_session`, `exit_session`,
+`net_r_total`, `fill_print` or `exit_print`: it drops them from any plan it
+re-saves (`plan_from_dict` keeps known fields only, the store writes the whole
+plan). After rolling forward again those plans read as regular-hours-only and
+fall out of the frozen N = 100 comparison population, with no log line. Note the
+rollback window (start and end, UTC) in the spec's `## Results`, and treat every
+plan open or closed inside it as excluded from the comparison. Do not add a
+v267 row to `INCOMPATIBLE_BOUNDARIES`: that would block every rollback past v267,
+which this paragraph exists to allow. `scripts/ops/rollback_to.sh` needs no
+other extra step.
 
 **Rolling back past v266: downgrade `v266_001` first, from the new image.**
 The image-only path aborts before `up` when the older image does not know
@@ -1168,11 +1180,20 @@ The brake: the Risk page's "Resting orders" panel shows it and clears it
 The counterfactual table fills after each close
 (`SELECT count(*) FROM plan_rth_cf`); the verdict is
 `scripts/reports/rth_cf_verdict.py` (spec § 6), whose `--append` runs once,
-at N = 100.
+at N = 100. The ledger file is baked into the image: run `--append` in a
+checkout of this repo pointed at the production database, never inside the
+container (its filesystem is reset by a restart, which would reset the
+duplicate-id guard that keeps the comparison one-shot), then commit the new
+ledger row and the spec's `## Results` figures. Until a new image ships, the
+Insights tab "23h vs RTH" recomputes and shows the decisive verdict on every
+request once N reaches 100.
 
 Rollback order: (1) `EXT_ENTRIES off` plus SIGHUP (resting plans keep their
 stamp; stops still rest 23h); (2) `SESSION_MODEL=rth` (v266) for the old
-regular-hours model in full; (3) the previous image per
+regular-hours model of fills and exits. It does **not** switch off the heat
+rejection at issue: `issue_gate.issue_rejection` ignores the session model on
+every issue path, so if resting plans starve issuance, only the previous image
+(3) removes it; (3) the previous image per
 [Rolling back](#rolling-back), downgrading past v267 first.
 
 ## Not scheduled yet: the option-chain archive

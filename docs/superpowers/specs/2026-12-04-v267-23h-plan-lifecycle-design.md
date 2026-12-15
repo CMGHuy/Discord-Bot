@@ -397,3 +397,14 @@ quant-engineer (2026-12-04):
 8. ADVISORY — `_last_seen` across pause, weekend, restart -- applied: § 5, gaps after either; tests.
 9. ADVISORY — `activated_at` existing vs new; stored vs derived sessions; CF table -- applied: § 6.
 10. ADVISORY — accepted prints not reproducible -- applied: § 2 persists the accepted print on each event.
+
+Pre-merge panel 2026-12-15 (staff-engineer, whole branch):
+
+- staff-engineer (BLOCKING): the deploy note claimed older images carry the v267 plan fields through a re-save; they strip them -- applied: DEPLOY_HETZNER.md now states the stripping, the rollback-window exclusion rule and why no `INCOMPATIBLE_BOUNDARIES` row is added
+- staff-engineer: no dump before `alembic downgrade v266_001` drops `plan_rth_cf` -- applied: `pg_dump -t plan_rth_cf` step in the runbook
+- staff-engineer: runbook said `SESSION_MODEL=rth` restores the old model in full, but the heat rejection ignores it -- applied: runbook corrected
+- staff-engineer: `rth_cf_verdict.py --append` run inside the container loses its one-shot guard on restart -- applied: runbook says where it runs and that the row is committed
+- staff-engineer: one `minute_bars` call per fed plan per poll, not per ticker, against the shared 150/min bucket, while the feed check is still pending (`ext_feed.py`, `router.py`) -- carried: re-measure the bucket on the first overnight session, then batch per ticker
+- staff-engineer: `rth_cf_step` has no deadline, no terminal state for an unreplayable pending pair, and no removal point after the verdict row exists (`refresher/rth_cf.py`) -- carried
+- staff-engineer: new imports `analytics` -> `scanning.strategy_pass`, refresher -> `rth_cf`, `presentation/order_line.py` -> private `plan_manager` names -- carried
+- staff-engineer: the `killswitch` promotion reason still says singleton and `parity_report`'s killswitch spec compares the brake row (`schema.py:684-688`, `parity_report.py:268`) -- carried
