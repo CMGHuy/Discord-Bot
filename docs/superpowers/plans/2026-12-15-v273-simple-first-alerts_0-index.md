@@ -122,7 +122,7 @@ Waves (tasks in a wave share no file and no unmet contract):
 | 3c | V273-10, V273-11 | both need V273-9b (`shutdown`, `begin_scan`, `warm_up`, the initializer) |
 | 4 | V273-7, V273-12b, V273-13 | V273-7 needs V273-6; V273-12b needs V273-12; V273-13 needs V273-10 + V273-12 |
 | 4b | V273-7b, V273-13b | V273-7b needs V273-7's `_full_after_simple`; V273-13b needs V273-12b + V273-13 |
-| 5 | V273-14 | needs V273-4 and V273-10's event fields; and the V263-24 edge below |
+| 5 | V273-14 → V273-14b | needs V273-4 and V273-10's event fields; and the V263-24 edge below |
 | 6 | V273-15 → V273-16 → V273-17 → V273-18 | strictly sequential |
 
 Sequential edges and why:
@@ -198,6 +198,7 @@ Paths: `CFG` = `swingbot/config.py`, `NQ` = `swingbot/core/db/repositories/notif
 | V273-13 | Simple-first order in `_build_alert` and `_analyse` | 4 | opus | M `SR`, C `tests/scanning/test_build_alert_simple_first.py` | `_AlertPass.finisher: early_post.AlertFinisher \| None = None`; `scan_run._hand_over_simple(item, ap, simple_embed, event_id: str) -> None`; `scan_run._queue_full_alert(item, ap, job, event_id: str, build) -> None`; `scan_run._full_alert_builder(item, explanation, perf_stats, warning)` returning `build(chart_path, chart_filename) -> tuple` |
 | V273-13b | `_analyse` starts the finisher; sink accounting end to end | 4 | sonnet | M `SR`, M `tests/scanning/test_build_alert_simple_first.py` | private `scan_run._finisher_for(ectx)` |
 | V273-14 | Events report: both clocks per NY session | 5 | sonnet | M/C `RPT` (whole file), M/C `tests/scanning/test_early_post_report.py` (whole file) | `early_post_report.load_session(events_dir: str, day: date) -> list[dict]`; `early_post_report.session_report(lines: list[dict]) -> dict`; `early_post_report.main(argv=None) -> int` |
+| V273-14b | Events report: the pre-registered pass rules and the previous session | 5 | sonnet | M `RPT`, M `tests/scanning/test_early_post_report.py` | `early_post_report.verdicts(report) -> dict[str, str]`; `early_post_report.main` gains `--previous` |
 | V273-15 | Docs: switch table, rollback order, lifecycle notes | 5 | haiku | M `docs/deploy/DEPLOY_HETZNER.md`, M `docs/deploy/LIFECYCLE_NOTIFICATIONS.md` | — |
 | V273-16 | Release: bump per `Bump:`, deploy with both switches off | 5 | haiku | M `VERSION.json`, M `version_history.json` | — |
 | V273-17 | Rollout 1: `ALERT_SIMPLE_FIRST=on`, verdict on rules 1, 3, 4, 5 | 5 | sonnet | M spec `## Results`, M `docs/deploy/DEPLOY_HETZNER.md` | — |
@@ -224,6 +225,7 @@ V273-12b | part: 4 | code: swingbot/core/scanning/early_post.py::EarlyPoster, sw
 V273-13 | part: 4 | code: swingbot/core/scanning/scan_run.py::_AlertPass, swingbot/core/scanning/scan_run.py::_build_alert, swingbot/core/scanning/scan_run.py::_hand_over, swingbot/core/scanning/scan_run.py::_record_paper_trade, swingbot/core/scanning/scan_run.py::_intraday_annotation, swingbot/core/scanning/scan_run.py::_analyse, swingbot/core/scanning/scan_run.py::_early_ctx, swingbot/core/scanning/scan_run.py::+_hand_over_simple, swingbot/core/scanning/scan_run.py::+_queue_full_alert, swingbot/core/scanning/scan_run.py::+_full_alert_builder, tests/scanning/test_build_alert.py, tests/scanning/test_build_alert_checks.py, +tests/scanning/test_build_alert_simple_first.py | spec: Flow (early order with an outbox sink); Full-alert finisher; Testing | needs: V273-8, V273-10, V273-12
 V273-13b | part: 4 | code: swingbot/core/scanning/scan_run.py::_analyse, swingbot/core/scanning/scan_run.py::_early_ctx, tests/scanning/test_build_alert_simple_first.py | spec: Full-alert finisher; Flow (early order with an outbox sink) | needs: V273-12b, V273-13
 V273-14 | part: 5 | code: scripts/reports/early_post_report.py, tests/scanning/test_early_post_report.py, scripts/ops/events_report.py, swingbot/core/infra/events.py::file_name, swingbot/core/infra/events.py::ny_date | spec: Telemetry; Rollout | needs: V273-4, V273-10
+V273-14b | part: 5 | code: scripts/reports/early_post_report.py | spec: Rollout; Telemetry | needs: V273-14
 V273-15 | part: 5 | code: docs/deploy/DEPLOY_HETZNER.md, docs/deploy/LIFECYCLE_NOTIFICATIONS.md | spec: Rollout; Rollback; Configuration | needs: V273-13, V273-14
 V273-16 | part: 5 | code: VERSION.json | spec: Rollout | needs: V273-15
 V273-17 | part: 5 | code: scripts/reports/early_post_report.py, docs/deploy/DEPLOY_HETZNER.md | spec: Rollout; Goals | needs: V273-16
