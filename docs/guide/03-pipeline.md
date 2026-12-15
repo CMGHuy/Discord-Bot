@@ -2,7 +2,7 @@
 title: The scan pipeline, end to end
 slug: pipeline
 order: 3
-reviewed_for: 2.19.10
+reviewed_for: 2.23.4
 sources:
   - swingbot/core/scanning/scan_run.py:run_scan
   - swingbot/core/scanning/analyze.py:_scan_one
@@ -52,7 +52,7 @@ The scan starts from the [watchlist](/insights/guide/glossary#watchlist-and-univ
 
 ## Price data
 
-For each ticker the bot loads daily bars (open, high, low, close, volume) from its local store first and fetches only what is missing. Each ticker is loaded once per scan, and every later stage reads that same copy. A ticker that trades too thinly, or whose data look broken, is dropped here, before any analysis.
+For each ticker the bot loads daily bars (open, high, low, close, volume) from its local store first and fetches only what is missing. Each ticker is loaded once per scan, and every later stage reads that same copy. A ticker that trades too thinly, or whose data look broken, is dropped here, before any analysis. If a ticker's newest daily bar is older than the last finished trading session, the bot does not open new plans on it that scan, and posts an ops notice when many tickers are in that state; trades already open are still watched.
 
 ## Levels from every method
 
