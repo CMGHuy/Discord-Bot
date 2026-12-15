@@ -1041,7 +1041,7 @@ rolls back ([Rolling back](#rolling-back)).
 |---|---|---|
 | `ALERT_EARLY_POST` | `on` | 2026-12-12 15:00 UTC (V263-22; session 2026-12-14, verdict PASS by partner decision 2026-12-15) |
 | `HEAT_EARLY_RESERVE_PCT` | `25` | default, never set in `.env` |
-| `STREAM_MONITOR` | `off` | with the v263 release (V263-21) |
+| `STREAM_MONITOR` | `on` | 2026-12-15 19:27 UTC (V263-23; session 2026-12-16; first `stream.up` 19:27:38 UTC, 8 symbols) |
 
 One switch per weekday session, in order: `ALERT_EARLY_POST` (V263-22),
 then `STREAM_MONITOR` (V263-23). Set and unset each through `mirror-prod`:
