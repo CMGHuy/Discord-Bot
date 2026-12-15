@@ -25,7 +25,6 @@ from swingbot.core.market.strategy_types import COMPRESSION_SHORT
 from swingbot.core.planning import ext_prints, gap_reclaim
 from swingbot.core.planning.plan_engine import runner_floor
 from swingbot.core.planning.plan_types import PlanStatus
-from swingbot.core.tracking.origin import NEXT_SESSION
 
 log = logging.getLogger(__name__)
 
@@ -75,12 +74,8 @@ class ExtFeedMixin:
     def _rests_entry(self, plan) -> bool:
         """A PENDING plan's entry rests outside regular: a resting-model limit,
         or a resting-model outlook (next-session) stop entry."""
-        from swingbot.core.planning.plan_manager import resting_model
-        if not resting_model(plan):
-            return False
-        if plan.entry_type == "limit":
-            return True
-        return plan.entry_type != "market" and plan.origin == NEXT_SESSION
+        from swingbot.core.planning.plan_manager import entry_rests_outside
+        return entry_rests_outside(plan)
 
     def _ext_observations(self, plan, price, now) -> list:
         """The bars since the previous poll (two prints each), then the poll print."""

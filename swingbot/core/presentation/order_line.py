@@ -9,7 +9,7 @@ from swingbot.core.market.session import RTH_OPEN, US_MARKET_TZ, session_close
 from swingbot.core.planning import session_expiry
 from swingbot.core.planning.gap_reclaim import waits_for_open
 from swingbot.core.planning.plan_manager import (_eligible_session, _has_session_window,
-                                                 resting_model)
+                                                 entry_rests_outside)
 from swingbot.core.planning.plan_types import PlanStatus
 from swingbot.core.presentation import tokens
 from swingbot.core.presentation.instructions import approx_last_trigger_session
@@ -23,7 +23,7 @@ def order_mode(plan) -> str:
     """"moo" for a plan waiting for its open, "ext" for one resting 23h, else "rth"."""
     if waits_for_open(plan):
         return "moo"
-    return "ext" if resting_model(plan) else "rth"
+    return "ext" if entry_rests_outside(plan) else "rth"
 
 
 def last_entry_session(plan) -> dt.date:

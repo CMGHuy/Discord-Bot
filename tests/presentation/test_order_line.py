@@ -37,6 +37,23 @@ def test_mode_follows_the_resting_model(plan, mode):
     assert ol.order_mode(plan) == mode
 
 
+def _stop_entry(**kw):
+    return _limit(entry_type="stop_entry", **kw)
+
+
+@pytest.mark.parametrize("plan, mode", [
+    (_stop_entry(origin="confluence"), "rth"),            # steps only in regular
+    (_stop_entry(origin="strategy", direction="bearish", stop_loss=105.0), "rth"),
+    (_stop_entry(origin="next_session"), "ext"),          # an outlook stop entry rests
+    (_stop_entry(origin="next_session", direction="bearish", stop_loss=105.0), "ext"),
+    (_limit(origin="confluence"), "ext"),
+    (_limit(direction="bearish", stop_loss=105.0), "ext"),
+    (_limit(entry_type="market"), "rth"),
+])
+def test_mode_matches_what_the_bot_rests_outside_regular(plan, mode):
+    assert ol.order_mode(plan) == mode
+
+
 def test_rth_model_never_rests(monkeypatch):
     monkeypatch.setattr(config, "SESSION_MODEL", "rth")
     assert ol.order_mode(_limit()) == "rth"

@@ -330,6 +330,18 @@ def resting_model(plan) -> bool:
     return session_model() == "23x5" and getattr(plan, "ext_eligible", None) is True
 
 
+def entry_rests_outside(plan) -> bool:
+    """v267 Handoff 8: a PENDING entry the bot fills outside regular -- a
+    resting-model limit, or a resting-model outlook (next-session) non-market
+    entry. A confluence/strategy stop entry steps only in regular. One
+    predicate for the feeder and the alert's order line."""
+    if not resting_model(plan):
+        return False
+    if plan.entry_type == "limit":
+        return True
+    return plan.entry_type != "market" and plan.origin == NEXT_SESSION
+
+
 def bucket_day(now=None) -> str:
     """v267 § 5: the day key of _last_seen and of every session stamp -- the
     v266 trade date (one bucket per 23h trade date), the ET date in pause and
