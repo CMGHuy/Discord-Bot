@@ -29,7 +29,6 @@ from swingbot.core.planning import exit_sim_v2
 from swingbot.core.planning.exit_sim import ExitResult, _hold_cap_bars
 from swingbot.core.planning.params import DEFAULT_EXPIRY_BARS
 from swingbot.core.planning.plan_types import PlanStatus
-from swingbot.core.scanning.strategy_pass import completed_frame
 
 log = logging.getLogger(__name__)
 
@@ -117,6 +116,9 @@ def cf_row(plan, df, now: datetime) -> dict | None:
     Reads ``completed_frame(df, now)`` only."""
     if now.tzinfo is None:
         raise ValueError("cf_row needs a tz-aware clock")
+    # Lazy: strategy_pass pulls in discord via alert_embeds; the snapshot job
+    # must import with discord unimportable (test_no_notification_guard).
+    from swingbot.core.scanning.strategy_pass import completed_frame
     frame = completed_frame(df, now)
     index = signal_index(frame, plan)
     if index is None:
