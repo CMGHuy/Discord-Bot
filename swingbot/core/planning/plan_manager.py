@@ -728,6 +728,7 @@ class PlanManager(ExtFeedMixin):
         self._ext_hits: dict[tuple[str, str], int] = {}      # (plan_id, leg) -> beyond count
         self._last_poll_at: dict[str, datetime] = {}         # plan_id -> last poll (bars cursor)
         self._last_bar: dict[str, datetime] = {}             # plan_id -> newest bar consumed
+        self._last_stepped_at: dict[str, datetime] = {}      # plan_id -> last stepped print time
         self._quotes: dict = {}                              # this poll's ticker -> QuoteDetail
         self.price_fn = price_fn            # ticker -> live float
         # Optional on purpose: the deterministic unit-test feeds only expose

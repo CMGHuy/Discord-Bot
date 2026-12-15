@@ -18,7 +18,7 @@ stop books both (the bracket).
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.market.strategy_types import COMPRESSION_SHORT
@@ -47,7 +47,7 @@ def _planned_risk(plan) -> float:
 
 class ExtFeedMixin:
     """PlanManager's outside-regular feeder. The host supplies _quotes,
-    _ext_hits, _last_poll_at, _last_bar, minute_bars_fn, _obs and the V267-10
+    _ext_hits, _last_poll_at, _last_bar, _last_stepped_at, minute_bars_fn, _obs and the V267-10
     leg predicates."""
 
     def _feed_ext(self, plan, price, now):
@@ -55,16 +55,28 @@ class ExtFeedMixin:
         from swingbot.core.planning.plan_manager import _poll_clock, ext_phase
         if not ext_phase(now) or not self._fed(plan):
             self._last_bar.pop(plan.plan_id, None)
+            self._last_stepped_at.pop(plan.plan_id, None)
             return None
         if plan.status == PlanStatus.PENDING and not self._rests_entry(plan):
             return []                     # its entry stage steps only in regular
         now = _poll_clock(now)
         quote, events = self._quotes.get(plan.ticker), []
-        for obs in self._ext_observations(plan, price, now):
+        observations, read_to = self._ext_observations(plan, price, now)
+        for obs in observations:
             if plan.status not in _OPEN:
                 break
             events.extend(self._feed_one(plan, obs, quote, now))
+        self._commit_feed(plan, observations, read_to)   # only after every step returned
         return events
+
+    def _commit_feed(self, plan, observations, read_to) -> None:
+        """Advance the bar cursor and the last stepped print time. A step that
+        raised (PlanWriteAborted, LockTimeout) never gets here, so the next poll
+        reads the same bars again."""
+        if read_to is not None:
+            self._last_bar[plan.plan_id] = read_to
+        if observations:
+            self._last_stepped_at[plan.plan_id] = datetime.fromisoformat(observations[-1].at)
 
     def _fed(self, plan) -> bool:
         if gap_reclaim.waits_for_open(plan):
@@ -78,16 +90,27 @@ class ExtFeedMixin:
         return entry_rests_outside(plan)
 
     def _ext_observations(self, plan, price, now) -> list:
-        """The bars since the previous poll (two prints each), then the poll print."""
+        """(observations, newest bar read): the bars since the previous poll (two
+        prints each), then the poll print. The cursor is the caller's to commit."""
         quote = self._quotes.get(plan.ticker)
-        bars = self._minute_bars(plan, now)
+        bars, read_to = self._minute_bars(plan, now)
         _FEED_STATUS.update(
             quotes=ext_prints.quote_verdict(price, quote, now, 0.0) != ext_prints.CONFIRM,
             at=now.isoformat())
         trade_at = getattr(quote, "trade_at", None)
         at = trade_at.isoformat() if trade_at is not None else now.isoformat()
-        return (ext_prints.bar_observations(bars, plan.direction)
-                + [ext_prints.poll_observation(price, at, quote, now)])
+        fresh = self._unstepped(plan, bars)
+        return (ext_prints.bar_observations(fresh, plan.direction)
+                + [ext_prints.poll_observation(price, at, quote, now)]), read_to
+
+    def _unstepped(self, plan, bars):
+        """The bars dated after the last print stepped: a backlog that arrives
+        late (bars lagged while sampled polls still stepped) never replays a bar
+        older than a print already stepped."""
+        last = self._last_stepped_at.get(plan.plan_id)
+        if bars is None or bars.empty or last is None or bars.index.tz is None:
+            return bars
+        return bars[bars.index > last]
 
     def _bars_since(self, plan):
         """The newest consumed bar's start, else the last poll minus one bar; None at first."""
@@ -100,7 +123,7 @@ class ExtFeedMixin:
     def _minute_bars(self, plan, now):
         since = self._bars_since(plan)
         if since is None or self.minute_bars_fn is None:
-            return None
+            return None, None
         try:
             bars = self.minute_bars_fn(plan.ticker, since, now)
         except Exception as exc:
@@ -110,9 +133,7 @@ class ExtFeedMixin:
             bars = None
         read = bars is not None and not bars.empty
         _FEED_STATUS["minute_bars"] = read
-        if read:
-            self._last_bar[plan.plan_id] = bars.index.max().to_pydatetime()
-        return bars
+        return bars, (bars.index.max().to_pydatetime() if read else None)
 
     def _leg_levels(self, plan, now) -> dict:
         if plan.status == PlanStatus.ACTIVE:

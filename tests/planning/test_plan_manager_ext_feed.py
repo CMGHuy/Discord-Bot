@@ -359,3 +359,48 @@ def test_a_target_gapped_through_fills_at_the_better_print():
     events = mgr.poll(now=tape.at(112.0, _et(7, 21, 1), 111.9, 112.1))   # next trade date
     assert _tr(events) != []
     assert events[0].detail["exit_price"] == 112.0
+
+
+def test_an_aborted_step_leaves_the_bar_cursor_so_the_next_poll_rereads_the_bars(monkeypatch):
+    tape, store, mgr = _env()
+    mgr.poll(now=tape.at(99.0, T1, 98.9, 99.1))
+    tape.bars = [_bars((_et(7, 2, 13, 30), 99.0, 99.2, 98.8, 99.0))]
+    mgr.poll(now=tape.at(99.0, T2, 98.9, 99.1))
+    cursor = dict(mgr._last_bar)
+    dip = _bars((_et(7, 2, 14, 30), 95.6, 95.8, 94.9, 95.5))
+    tape.bars = [dip, dip]
+    real = mgr._step_obs
+
+    def _abort(*args, **kwargs):
+        monkeypatch.setattr(mgr, "_step_obs", real)
+        raise plan_manager.PlanWriteAborted("p1")
+
+    monkeypatch.setattr(mgr, "_step_obs", _abort)
+    assert mgr.poll(now=tape.at(95.3, T3, 95.2, 95.4)) == []
+    assert mgr._last_bar == cursor                       # unmoved by the aborted step
+    events = mgr.poll(now=tape.at(95.3, _et(7, 2, 16), 95.2, 95.4))
+    assert tape.calls[-1][0] == cursor["p1"]             # the same bars are read again
+    assert _tr(events) == ["closed"]
+    assert events[0].detail["exit_price"] == 95.0
+
+
+def _lagged_backlog(newer_low):
+    """Bars lag one poll (None), then a backlog since the old cursor arrives."""
+    tape, store, mgr = _env()
+    mgr.poll(now=tape.at(99.0, T1, 98.9, 99.1))
+    tape.bars = [None]
+    mgr.poll(now=tape.at(99.0, T2, 98.9, 99.1))          # print stepped at 02:13:55
+    tape.bars = [_bars((_et(7, 2, 13, 30), 95.6, 95.8, 94.9, 95.5),     # older than that print
+                       (_et(7, 2, 14, 30), 99.0, 99.2, newer_low, 99.0))]
+    return mgr.poll(now=tape.at(95.3, T3, 95.2, 95.4)), store
+
+
+def test_a_backlog_bar_older_than_the_last_stepped_print_is_not_replayed():
+    events, store = _lagged_backlog(98.8)
+    assert _tr(events) == []
+    assert store.get("p1").status == PlanStatus.ACTIVE
+
+
+def test_a_backlog_bar_newer_than_the_last_stepped_print_is_still_read():
+    events, store = _lagged_backlog(94.9)
+    assert _tr(events) == ["closed"]
