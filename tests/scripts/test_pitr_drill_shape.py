@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -499,3 +500,10 @@ def test_a_missing_restic_password_fails_the_restic_check(run_bash, tmp_path):
     _one_failed_verdict(r, root, stub)
     assert "restic-spot: RESTIC_PASSWORD is not set in .env" in r.stdout
     assert _stub_log(stub, "restic.log") == ""
+
+
+def test_an_unconfirmed_wal_archive_fails_at_the_archive_step():
+    src = (pathlib.Path(__file__).resolve().parents[2] / "scripts" / "ops" / "pitr_drill.sh").read_text(encoding="utf-8")
+    assert "ARCHIVED=0" in src and "ARCHIVED=1; break" in src
+    assert re.search(r'\[ "\$ARCHIVED" = 1 \] \|\| \{[^}]*exit 1', src)
+    assert src.index('ARCHIVED" = 1') < src.index("STEP=restore")

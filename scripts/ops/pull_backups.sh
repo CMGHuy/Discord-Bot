@@ -52,6 +52,9 @@ case "$MODE" in
     [ -n "$GIT_SHA" ] || { echo "pull_backups: could not read the git sha as deploy" >&2; exit 1; }
     mkdir -p backups/outbox
     chmod 700 backups/outbox
+    # The stamp belongs to this caller: a folder already here is the leftover of a
+    # killed pull in the same minute, never someone else's (v265 panel).
+    rm -rf "$OUT"
     mkdir "$OUT"
     # </dev/null: this script itself arrives on stdin, so no child may read it.
     # --source pull: this run writes no backup_db status, so a daily pull can
@@ -150,6 +153,7 @@ iso_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
 OUTBOX_DIRTY=0
 PULL_STARTED=0
+LOCK_HELD=0
 PULL_OK=0
 # v265: what mark_vm tells the VM. PULL_FAIL_REASON is the step in progress.
 PULL_BYTES=""
@@ -214,6 +218,7 @@ cleanup_outbox() {
     echo "pull_backups: FAIL status $rc (nothing pulled)" >&2
   fi
   mark_vm "$rc"
+  [ "$LOCK_HELD" = 1 ] && rmdir "$B/.pull.lock" 2>/dev/null
   exit "$rc"
 }
 trap cleanup_outbox EXIT
@@ -313,8 +318,44 @@ pull_stable() {
   echo "pull_backups: stable point stored at $dest"
 }
 
+# One pull at a time on this PC: the scheduled task and a hand /backup-pull would
+# otherwise run two dumps on the VM and race on LAST_GOOD_PULL and the prune. A lock
+# folder older than three hours is the leftover of a killed run (the task is stopped
+# at two hours) and is taken over. Taking the lock before PULL_STARTED keeps a refused
+# run from writing any status.
+take_pull_lock() {
+  mkdir -p "$B"
+  [ -d "$B/.pull.lock" ] && find "$B/.pull.lock" -maxdepth 0 -mmin +180 -exec rm -rf {} + 2>/dev/null
+  if ! mkdir "$B/.pull.lock" 2>/dev/null; then
+    echo "pull_backups: another pull is running ($B/.pull.lock), refusing" >&2
+    exit 2
+  fi
+  LOCK_HELD=1
+}
+
+# A pull killed mid-run (the task's two-hour limit stops bash without its EXIT trap)
+# leaves pulls/<stamp> newer than the last good pull. Mark those failed so they never
+# count towards --keep or pass for a restore set.
+mark_unfinished_pulls() {
+  local last name d
+  [ -f "$B/LAST_GOOD_PULL" ] || return 0
+  last="$(awk '{print $2}' "$B/LAST_GOOD_PULL")"
+  last="${last#pulls/}"
+  [ -n "$last" ] || return 0
+  for d in "$B"/pulls/*/; do
+    [ -d "$d" ] || continue
+    name="$(basename "$d")"
+    case "$name" in *.FAILED) continue ;; esac
+    if [[ "$name" > "$last" ]] && [ ! -e "$B/pulls/$name.FAILED" ]; then
+      mv "${d%/}" "$B/pulls/$name.FAILED" && echo "pull_backups: unfinished pulls/$name marked FAILED" >&2
+    fi
+  done
+}
+
 pull_normal() {
   local since pull_dir vm_epoch added missing_out missing_count
+  take_pull_lock
+  mark_unfinished_pulls
   since="$(since_epoch)"
   pull_dir="$B/pulls/$STAMP"
   if [ -e "$pull_dir" ] || [ -e "$pull_dir.FAILED" ]; then

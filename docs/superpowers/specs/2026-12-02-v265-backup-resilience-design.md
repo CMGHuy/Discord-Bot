@@ -216,3 +216,14 @@ Panel 2026-12-02 (staff-engineer).
 - staff-engineer: status writes must not mask `rc` -- applied, both cases tested
 - staff-engineer: pull the legacy archive once, outside `--keep 10` -- applied
 - staff-engineer: no rollback; scratch Postgres memory budget -- applied: rollback steps, 512 MB limit, `MemAvailable` pre-check
+
+Pre-close-out panel 2026-12-15 (staff-engineer, merged diff `e2909edd8~1..d24e6dedc`): no BLOCKING, eight ADVISORY.
+
+- staff-engineer: stage `mkdir "$OUT"` not idempotent, a same-minute rerun of a killed pull fails (`pull_backups.sh:55`) -- applied: stage replaces the stamp's leftover folder
+- staff-engineer: the task's two-hour limit skips the EXIT trap, leaving the VM outbox and an unfinished local pull -- applied: next pull marks pulls newer than the last good one `.FAILED`; runbook names the recovery (the outbox copy is swept after 120 minutes; no code can run on a kill)
+- staff-engineer: unfinished folders take `--keep 10` slots and could pass for a restore set -- applied: same marking, done before the prune
+- staff-engineer: hand `/backup-pull` and the task are not serialised -- applied: `backups/.pull.lock` (taken over after three hours), exit 2 for the second pull
+- staff-engineer: the unattended drill runs beside the live scan -- rejected as code change: the 512 MB cap and `MemAvailable` floor are the accepted guard; runbook now says so
+- staff-engineer: a lock- or memory-skipped drill gives about four weeks of STALE with no named response -- applied: runbook names the hand run as the response
+- staff-engineer: an unconfirmed WAL archive falls through to a confusing `step=restore` -- applied: fails at `step=archive`
+- staff-engineer: `LAST_PULL`/`LAST_GOOD_PULL` written before `prune`/`du`, so a failure there disagrees with the VM mark -- rejected: handed to senior-engineer; recorded, not changed (a prune failure after a verified pull still leaves a good pull on disk)

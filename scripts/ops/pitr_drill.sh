@@ -172,10 +172,13 @@ drill_main() {
   STEP=archive
   psql_prod "INSERT INTO pitr_drill.marks (note) VALUES ('${RUN}-after')"
   psql_prod "SELECT pg_switch_wal()" >/dev/null
+  ARCHIVED=0
   for _ in $(seq 1 60); do
-    [ "$(psql_prod "SELECT last_archived_time > now() - interval '2 minutes' FROM pg_stat_archiver")" = "t" ] && break
+    [ "$(psql_prod "SELECT last_archived_time > now() - interval '2 minutes' FROM pg_stat_archiver")" = "t" ] && { ARCHIVED=1; break; }
     sleep 5
   done
+  # An unattended monthly run must name this step, not fail later at restore (v265 panel).
+  [ "$ARCHIVED" = 1 ] || { echo "pitr_drill: WAL archiving not confirmed after 5 minutes" >&2; exit 1; }
   echo "target=$TARGET trade_md5=$TRADE_AT state_md5=$STATE_AT"
   STEP=restore
   $DRILL --profile restore down -v --remove-orphans >/dev/null 2>&1 || true
