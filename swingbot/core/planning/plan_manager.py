@@ -746,6 +746,7 @@ class PlanManager(ExtFeedMixin):
         # v267 V267-10: the observation the feeder (V267-11) is stepping, or None.
         # None = today's rules byte-for-byte; set = the outside-regular rules.
         self._obs: ext_prints.PrintObs | None = None
+        self._after_hold = False       # the observation being stepped confirmed a held crossing
         self._risk_cap_warned: set[str] = set()
         self.daily_frame_fn = daily_frame_fn   # ticker -> daily OHLCV (v123)
         # v142: ticker -> cached daily bars for the runner_path stamp. Disk
@@ -1559,15 +1560,17 @@ class PlanManager(ExtFeedMixin):
 
     def _resting_limit(self, plan, price: float, now=None) -> list[PlanEvent] | None:
         """Outside regular: a print strictly through the limit fills at the
-        limit, or at the better print / bar open after a gap. A fill at or
+        limit, or at the better print / bar open after a gap. A print that
+        confirms a held first crossing books at the limit: the held print was
+        watched, so the second one is no gap. A fill at or
         through the stop is the bracket: no risk-cap cancel, the stop books
         on the re-step of the same observation."""
         if not self._entry_hit(plan, price):
             return self._limit_cancel(plan, price)
         side = _entry_side(plan)
-        fill = ext_prints.limit_fill_price(
-            self._obs, plan.trigger_price, side,
-            self._limit_continuous(plan, plan.trigger_price, side, now))
+        continuous = self._after_hold or self._limit_continuous(
+            plan, plan.trigger_price, side, now)
+        fill = ext_prints.limit_fill_price(self._obs, plan.trigger_price, side, continuous)
         return self._fill_pending(plan, fill, price, "limit_fill",
                                   cap_check=not at_or_beyond_stop(plan, fill))
 

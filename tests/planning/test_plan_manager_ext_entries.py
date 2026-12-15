@@ -214,3 +214,31 @@ def test_a_bearish_sell_limit_touched_then_traded_through_fills_at_the_limit():
     events = mgr.poll(now=tape.at(100.2, _et(7, 2, 15), 100.1, 100.3))
     assert _tr(events) == ["filled"]
     assert events[0].detail["entry_price"] == 100.0          # watched up to it: no gap
+
+
+T3 = _et(7, 2, 15)
+
+
+def test_a_buy_limit_confirmed_after_a_held_print_books_at_the_limit_not_the_better_print():
+    tape, store, mgr = _env(_limit())
+    mgr.poll(now=tape.at(100.2, T1))                   # no quote: crossings need two prints
+    assert _tr(mgr.poll(now=tape.at(99.5, T2))) == []  # first print through: held
+    events = mgr.poll(now=tape.at(99.0, T3))           # confirming print
+    assert _tr(events) == ["filled"]
+    assert events[0].detail["entry_price"] == 100.0    # no improvement from the 99.0 print
+
+
+def test_a_sell_limit_confirmed_after_a_held_print_books_at_the_limit_not_the_better_print():
+    tape, store, mgr = _env(_limit(**_short()))
+    mgr.poll(now=tape.at(99.8, T1))
+    assert _tr(mgr.poll(now=tape.at(100.5, T2))) == []
+    events = mgr.poll(now=tape.at(101.0, T3))
+    assert _tr(events) == ["filled"]
+    assert events[0].detail["entry_price"] == 100.0
+
+
+def test_a_quoted_print_through_the_limit_after_a_safe_side_print_is_unchanged():
+    tape, store, mgr = _env(_limit())
+    mgr.poll(now=tape.at(100.2, T1, 100.1, 100.3))
+    events = mgr.poll(now=tape.at(99.5, T2, 99.4, 99.6))     # accepted at once: not held
+    assert events[0].detail["entry_price"] == 100.0

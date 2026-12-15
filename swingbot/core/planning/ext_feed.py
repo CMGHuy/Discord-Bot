@@ -164,12 +164,15 @@ class ExtFeedMixin:
             self._reset_legs(plan.plan_id, keep=crossed)
             if not crossed:
                 return self._step_obs(plan, obs, now) if obs.sampled else []
+            self._after_hold = any(self._ext_hits.get((plan.plan_id, leg), 0)
+                                   for leg in crossed)    # a held first print precedes this one
             if not self._admitted(plan, obs, quote, crossed, now):
                 return self._held(plan, obs, now)
             self._reset_legs(plan.plan_id, keep=set())
             return self._step_obs(plan, obs, now)
         finally:
             self._obs = None
+            self._after_hold = False
 
     def _held(self, plan, obs, now):
         """A crossing poll print not admitted books no leg, but the rule _step
