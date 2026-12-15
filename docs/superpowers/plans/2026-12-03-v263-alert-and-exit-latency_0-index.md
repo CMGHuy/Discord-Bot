@@ -555,6 +555,14 @@ Brief findings resolved here (the code wins over the spec):
     rendering (~19 s) and the early-post queue wait (~15 s) dominate. A follow-up spec
     (simple alert first, chart later) targets 15 s. V263-23 is next. V263-24 may
     start one release after 2026-12-14.
+30. **V263-24 done (2026-12-15), Steps 1-7.** Commit dc2577435, merged to `main` in
+    b8391b4a2 (releases 2.24.0/2.24.1 came after the verdict). `early_shadow.py`,
+    `early_post_report.py` and their tests are deleted; V273-14 therefore creates the
+    report fresh. The local replica sync before the tests failed (incremental MISMATCH on
+    four pruned tables; `--full` blocked by another session's open connection), and the
+    tests ran on their own test databases. Still open: Step 8, deleting
+    `logs/early_post_shadow.jsonl` on the VM, after the release carrying this commit is
+    deployed. Ask the partner first. Then V263-23 and `/close-out`.
 
 Open for the controller to check (resolved 2026-12-03):
 
