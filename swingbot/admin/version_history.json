@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-15 14:00:10 UTC",
+  "generated_at": "2026-12-15 16:26:26 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
@@ -7,7 +7,7 @@
   ],
   "current": {
     "ui": "1.61.0",
-    "bot": "2.24.1"
+    "bot": "2.24.2"
   },
   "releases": [
     {
@@ -3367,6 +3367,19 @@
       "versions": {
         "ui": "1.61.0",
         "bot": "2.24.1"
+      },
+      "changed": [
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-15",
+      "last_seen": "2026-12-15",
+      "commit": "a2265fa2",
+      "subject": "release(bot): 2.24.2 -- v260 production bug sweep closed after six-day gateway check",
+      "versions": {
+        "ui": "1.61.0",
+        "bot": "2.24.2"
       },
       "changed": [
         "bot"
