@@ -161,3 +161,23 @@ def test_admin_wsgi_logs_boots_and_bounds_the_yf_lock_before_exposing_the_app(ad
         assert events == ["logging", "boot:admin", "lock:7.0"]
     finally:
         sys.modules.pop("admin_wsgi", None)
+
+
+def _runtime_stage(dockerfile: str) -> str:
+    """The Dockerfile text after its last FROM: the image every service runs."""
+    return dockerfile.rsplit("\nFROM ", 1)[1]
+
+
+def test_runtime_image_caps_glibc_malloc_arenas():
+    """2026-12-15 incident: the 16-thread admin worker sat at ~1 GB RSS against
+    a 1100m limit while its live Python heap was ~230 MB; the rest was retained
+    by glibc's per-thread malloc arenas (8 x vCPUs = 16 on the VM). The cap
+    must ship in the image so bot, admin, refresher and one-off runs all get it."""
+    stage = _runtime_stage((ROOT / "Dockerfile").read_text(encoding="utf-8"))
+    env_lines = [ln.split(None, 1)[1] for ln in stage.splitlines() if ln.startswith("ENV ")]
+    assert "MALLOC_ARENA_MAX=2" in env_lines
+
+
+def test_runtime_stage_is_the_last_from():
+    text = "FROM node AS a\nRUN x\nFROM python:3.11-slim\nENV A=1\n"
+    assert _runtime_stage(text) == "python:3.11-slim\nENV A=1\n"

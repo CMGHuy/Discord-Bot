@@ -66,6 +66,14 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
+# Cap glibc malloc at two arenas. Its default is 8 per vCPU (16 on the VM),
+# and the admin's 16 gunicorn threads each got one: on 2026-12-15 the worker
+# held ~1 GB RSS against its 1100m limit while its live Python heap was
+# ~230 MB, the rest freed memory stranded in 13 arena heaps (v264's resource
+# watch fired "Resource WARNING" daily). Set in the image so the bot, the
+# refresher and one-off `docker compose run`s get it too.
+ENV MALLOC_ARENA_MAX=2
+
 # curl: used by the HEALTHCHECK in docker-compose.yml (admin service) and
 # handy for ad-hoc debugging inside a running container. Installed before
 # the Python deps so it's in its own cached layer -- a requirements.txt
