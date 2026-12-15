@@ -389,12 +389,12 @@ Checked 2026-12-10 07:27 UTC, read-only, on the Hetzner VM.
 | `price_sources`, 133 scans | `cache` 5506, `alpaca` 2490, `yfinance-old-print` 3628, `yfinance-fallback` 13, `stale` 0, `none` 865 | pass: `cache` + `alpaca` are 64% |
 | `none` against live-price misses | 133 of 133 scans within ±2, each paired to a log line within 150 s | pass |
 | `discord DELETE 429` | 0 | pass |
-| `gateway cannot keep up` | 0 so far | verdict due at the six-day re-check |
+| `gateway cannot keep up` | 0 (re-checked 2026-12-15 16:19 UTC, all `bot.log*` since `2026-12-09 11:21:21`; limit was 2) | pass |
 | `QueuePool limit` | 0 | pass |
 | `possibly delisted` / `YFPricesMissingError` | 0 / 0; off-session skip line seen 6 times | pass |
 | CI | run 48289747503 green, DB skip guard steps print `db_skips=0` | pass |
 
-**Open:** re-check `gateway cannot keep up` on or after 2026-12-15 11:21 UTC with the same start time.
+**Open:** none. The six-day gateway re-check passed (0 `keep up, shard` lines, limit 2).
 
 ## Panel review
 
