@@ -327,6 +327,19 @@ bar measurement recorded. Code rollback: `scripts/ops/rollback_to.sh`.
 
 Pending: run at the first overnight session after deploy (script exit 2 here).
 
+**Pre-registration frozen (2026-12-15, V267-33).** Ledger row `v267-23h-vs-rth`
+(verdict `OPEN`, instrument `v2`, data source `alpaca`) fixes the one-shot
+comparison of § 6 before any pair is read: N = 100 terminated, non-sampled
+pairs in the union population; paired net R (live − RTH counterfactual) with
+`week_cluster_bootstrap_sums`, seed 42, 10,000 resamples; CI wholly below zero
+→ `EXT_ENTRIES=off`, otherwise 23h stays. The counterfactual table
+`plan_rth_cf` fills after each close (refresher `rth_cf_step`); the Insights
+tab "23h vs RTH" shows the arms meanwhile. At N = 100,
+`python scripts/reports/rth_cf_verdict.py --append` writes the verdict as the
+second row `v267-23h-vs-rth-verdict`; its figures (mean paired net R, CI,
+dollars at fixed risk, worst single loss in R, max drawdown by arm) are added
+here then. No re-run, no smaller N.
+
 ## Panel review
 
 veteran-trader (2026-12-04):
