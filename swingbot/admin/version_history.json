@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-14 15:11:43 UTC",
+  "generated_at": "2026-12-15 08:50:35 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
@@ -7,7 +7,7 @@
   ],
   "current": {
     "ui": "1.60.1",
-    "bot": "2.23.3"
+    "bot": "2.23.4"
   },
   "releases": [
     {
@@ -3315,6 +3315,19 @@
       "versions": {
         "ui": "1.60.1",
         "bot": "2.23.3"
+      },
+      "changed": [
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-15",
+      "last_seen": "2026-12-15",
+      "commit": "5305d8ed",
+      "subject": "release(bot): 2.23.4 -- v271 plan data freshness: stale frame guard, data-date freshness, score at the plan's own price",
+      "versions": {
+        "ui": "1.60.1",
+        "bot": "2.23.4"
       },
       "changed": [
         "bot"
