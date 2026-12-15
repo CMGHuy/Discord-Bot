@@ -345,7 +345,8 @@ three bias findings were fixed with tests: the order line said "23h eligible"
 for a confluence stop entry the bot fills only in regular hours (now one shared
 `entry_rests_outside` predicate); the minute-bar cursor moved before the step
 and lost bars on a skipped poll; a limit confirmed after a held first print
-booked the better confirming print (now booked at the limit); delayed bars
+booked the better confirming print (now booked at the limit, for entries
+and for target exits alike); delayed bars
 could replay behind a later stepped print. Carried, not fixed:
 
 - **Unfiltered overnight prints (Handoff 15, partner's call).** A sampled poll
@@ -354,8 +355,6 @@ could replay behind a later stepped print. Carried, not fixed:
   breakeven.
 - **`SESSION_MODEL=rth` is not a full rollback of issuance.** The heat
   rejection at issue ignores the session model; rth keeps it.
-- **Target-limit fill price improvement.** `_target_fill` has the same flaw the
-  entry fix removed (confirming print better than any real fill).
 - A UTC-midnight aware stamp is read as date-only in
   `session_expiry.py` (small while `created_at` is a bar date).
 - `heat_rejected` is still left out of the scan summary (Handoff 15).
