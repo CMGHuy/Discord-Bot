@@ -1035,8 +1035,10 @@ class PlanManager(ExtFeedMixin):
             self.last_poll_check_errors.append(plan.ticker)
             return None
         finally:
-            # The bars cursor moves on every poll, inside regular too, so the
-            # first outside-regular read never replays regular-session bars.
+            # The poll clock moves on every poll, inside regular too, so the
+            # first outside-regular read starts one bar before the last poll
+            # (ext_feed._BAR_SPAN): it reads the last regular minute, never
+            # earlier regular-session bars.
             self._last_poll_at[plan.plan_id] = _poll_clock(now)
 
     def _near_stop_event(self, plan: TradePlanV2, price, now) -> list[PlanEvent]:
