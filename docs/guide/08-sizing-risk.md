@@ -65,6 +65,10 @@ sources:
   - swingbot/config.py:KILLSWITCH_DEFAULT_ON
   - swingbot/config.py:SLIPPAGE_BPS
   - swingbot/config.py:COMMISSION_PER_TRADE
+  - swingbot/core/edge/issue_gate.py:issue_rejection
+  - swingbot/core/edge/issue_gate.py:resting_rows
+  - swingbot/core/edge/ext_brake.py:ext_entries_effective
+  - swingbot/core/edge/ext_brake.py:record_exit
 ---
 
 > **In plain words** The suggested size on an alert is the number of shares that loses a set amount of money if the stop is hit, worked out for the account stored in the bot's settings, not for yours. Several separate limits shape it, and the smallest one wins. When the portfolio already carries as much risk as it may, the alert still posts, with a size of zero, so you can see what the limit cost.
@@ -144,19 +148,19 @@ The rule in force is stamped on a plan when it is created, so switching it later
 
 ## Portfolio and correlated heat
 
-[Portfolio heat](/insights/guide/glossary#portfolio-heat) is what every open paper trade would lose at its original stop, added up, as a share of the account. It is the same figure the Risk page shows. Before an alert posts, the scan adds one more trade at the risk per trade; if the total would pass {{PORTFOLIO_HEAT_CAP_PCT}}, the alert posts as a [size-0 alert](/insights/guide/glossary#size-0-alert).
+[Portfolio heat](/insights/guide/glossary#portfolio-heat) is what every open paper trade would lose at its original stop, plus what every plan still waiting for its entry would lose at its planned stop, added up, as a share of the account. A waiting plan that already has its paper trade counts once. Before a plan is issued, the scan adds one more trade at the risk per trade; if the total would pass {{PORTFOLIO_HEAT_CAP_PCT}}, the plan is [rejected](/insights/guide/glossary#rejected-plan) and nothing posts. The Risk page shows open heat and, in its Resting orders panel, the waiting plans' share.
 
-[Correlated heat](/insights/guide/glossary#correlated-heat) is the same sum over the open trades whose daily returns over the last {{correlation.window}} correlate above {{correlation.threshold}} with the new ticker. With the new trade added it may not pass {{CORRELATED_HEAT_CAP_PCT}}; past it, the alert also posts with size 0. Three trades in stocks that move together are close to one trade at three times the size, which is why this cap is tighter. In the scan, a pair with too little shared price history counts as not correlated.
+[Correlated heat](/insights/guide/glossary#correlated-heat) is the same sum over the open trades and waiting plans whose daily returns over the last {{correlation.window}} correlate above {{correlation.threshold}} with the new ticker. With the new trade added it may not pass {{CORRELATED_HEAT_CAP_PCT}}; past it, the plan is rejected too. Three trades in stocks that move together are close to one trade at three times the size, which is why this cap is tighter. In the scan, a pair with too little shared price history counts as not correlated.
 
 <details><summary>Under the hood</summary>
 
-Per alert, `scan_run` re-reads the open trades (so trades logged earlier in the same scan count) and calls `heat.heat_check(open_trades, balance, candidate_risk_pct=risk_pct)` and `correlation.cluster_check(correlation.cluster_exposure(...), risk_pct)`. The short lane does the same in `short_run._stamp_risk_flags`, with the same heat, cluster and kill flags. The Risk page reads `portfolio_state.open_heat_state`, built on the same `heat.open_heat`.
+Before a plan is stored, `issue_gate.issue_rejection` re-reads the open trades and adds the waiting plans (`issue_gate.resting_rows`; trades logged earlier in the same scan count, and a waiting plan with a paper trade counts once), then calls `heat.heat_check` and `correlation.cluster_check`. A breach returns `portfolio heat` or `correlated heat`, logged by `issue_gate.log_rejection`. The confluence scan, the short lane, the evening outlook and the strategy pass all call it. The Risk page reads `portfolio_state.open_heat_state`, built on the same `heat.open_heat`, and the payload's `resting_heat` and `issue_heat`.
 
 </details>
 
 ## Drawdown throttle and kill switch
 
-Two account-level brakes exist in the code; only the kill switch acts on alerts today.
+Three account-level brakes exist in the code; the kill switch and the extended-hours brake act on alerts today.
 
 The [drawdown throttle](/insights/guide/glossary#drawdown-throttle) is a ladder that sizes new entries down as the account falls from its peak:
 
@@ -166,9 +170,11 @@ Once paused, entries would resume only when the fall is back under {{throttle.re
 
 The [kill switch](/insights/guide/glossary#kill-switch) engages on its own when a scan sees a deep drawdown, a violent day in the S&P 500 ETF (SPY) or a broken data feed, and only a person can release it, with `!killswitch off`. After you release it, the scan's own triggers cannot switch it on again; only a manual `!killswitch on` does. While it is on, every alert posts with a suggested size of zero. On a fresh install it starts {{KILLSWITCH_DEFAULT_ON}}; after that its stored state rules.
 
+The extended-hours brake is narrower. After a run of stop-outs outside regular hours in a row (the length is a setting), new plans stop resting their entries outside regular hours; plans already issued keep their orders, and every stop still rests through the night. A notice goes to Discord when it sets, and only a person clears it, from the Risk page. With the extended-hours entries setting off, it has nothing to stop.
+
 <details><summary>Under the hood</summary>
 
-`throttle.check_kill_triggers` runs once per scan and `throttle.set_kill` engages the switch; each alert reads `throttle.kill_state()`. `throttle.current_throttle` is called by `backtesting/backtest_wf.py` and `portfolio_state`; `DD_THROTTLE_ENABLED` has no reader outside `config.py`, and `throttle.streak_multiplier` has no caller.
+`throttle.check_kill_triggers` runs once per scan and `throttle.set_kill` engages the switch; each alert reads `throttle.kill_state()`. `throttle.current_throttle` is called by `backtesting/backtest_wf.py` and `portfolio_state`; `DD_THROTTLE_ENABLED` has no reader outside `config.py`, and `throttle.streak_multiplier` has no caller. `ext_brake.record_exit` counts the streak after each exit; `ext_brake.ext_entries_effective` is read at issue and reads as off when the brake cannot be read. The brake is a second row (`ext_brake`) of the kill switch's table, never a settings file edit.
 
 </details>
 
@@ -178,11 +184,11 @@ A plan that meets a limit ends in one of three ways:
 
 | Outcome | When | What you see |
 |---|---|---|
-| reject | the plan broke a rule: a stop beyond the cap with clamping off, no target that pays for the risk, or a wide-stop plan that cannot size to its fixed dollar risk | nothing posts; the log reads `plan rejected (<reason>, stop ... from entry) -- not posted` ([rejected plan](/insights/guide/glossary#rejected-plan)) |
+| reject | the plan broke a rule: a stop beyond the cap with clamping off, no target that pays for the risk, a wide-stop plan that cannot size to its fixed dollar risk, or portfolio or correlated heat over its cap | nothing posts; the log reads `plan rejected (<reason>, stop ... from entry) -- not posted` ([rejected plan](/insights/guide/glossary#rejected-plan)) |
 | clamp | a confluence plan's stop lies beyond the cap and the clamp setting, now {{CLAMP_STOP_TO_HARD_CAP}}, is on | the alert posts with the stop moved in to {{stop.clamp_level}} from the entry ([clamp](/insights/guide/glossary#clamp)) |
-| size 0 | portfolio heat, correlated heat or the kill switch | the alert posts flagged, with a suggested size of zero |
+| size 0 | the kill switch, or rarely a heat cap filled by another alert in the same moment | the alert posts flagged, with a suggested size of zero |
 
-A size-0 alert carries one of these headlines:
+A size-0 alert carries one of these headlines (the two heat ones only in that rare case):
 
 - `⛔ ENTRY BLOCKED — portfolio heat cap`
 - `⛔ ENTRY BLOCKED — correlated cluster`
@@ -192,7 +198,7 @@ It is shown rather than hidden so you see the setup and what the limit cost; fre
 
 <details><summary>Under the hood</summary>
 
-`analyze.attach_plan_v2` sets the reject reason (`risk_cap`, or `risk_sizing` and the band reasons from `analyze._sizing_reject_reason`) and `scan_run._skip_rejected_plan` logs it. The clamp is `builders._clamp_stop_to_hard_cap`, whose only live caller is the confluence stop geometry, which then picks the target with `select_structural_target` against the clamped stop. The headlines come from `alert_embeds` reading `item.heat_blocked`, `item.cluster_blocked` and `item.kill_switch_blocked`.
+`analyze.attach_plan_v2` sets the reject reason (`risk_cap`, or `risk_sizing` and the band reasons from `analyze._sizing_reject_reason`) and `scan_run._skip_rejected_plan` logs it. The clamp is `builders._clamp_stop_to_hard_cap`, whose only live caller is the confluence stop geometry, which then picks the target with `select_structural_target` against the clamped stop. The headlines come from `alert_embeds` reading `item.heat_blocked`, `item.cluster_blocked` and `item.kill_switch_blocked`. Heat rejections come from `issue_gate.issue_rejection`, before the plan is stored.
 
 </details>
 

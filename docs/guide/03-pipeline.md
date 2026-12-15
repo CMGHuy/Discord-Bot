@@ -38,6 +38,9 @@ sources:
   - swingbot/config.py:SIGNAL_CONFIRMATION_SCANS
   - swingbot/config.py:CLAMP_STOP_TO_HARD_CAP
   - frontend/src/app/workspaces/guide/pipeline-diagram.ts:GuidePipelineDiagram
+  - swingbot/core/edge/issue_gate.py:issue_rejection
+  - swingbot/core/planning/ext_prints.py:quote_verdict
+  - swingbot/core/planning/session_expiry.py:trade_date_end
 ---
 
 > **In plain words** Every few minutes the bot looks at every stock on its list. For each one it draws the price levels that matter, checks whether a trade toward the next level makes sense, runs the idea past a set of filters, works out a size that keeps the possible loss small, and posts the plan. Then it watches the trade until it closes.
@@ -94,9 +97,9 @@ The size comes from the risk: the distance from entry to [stop](/insights/guide/
 - The sizing mode is {{POSITION_SIZING_MODE}}. In the fixed-risk mode one trade loses at most {{RISK_PER_TRADE_PCT}} of the account at its stop ([risk per trade](/insights/guide/glossary#risk-per-trade)).
 - The [dollar risk cap](/insights/guide/glossary#dollar-risk-cap) limits the planned loss at the stop when enabled. Current setting is {{MAX_RISK_AMOUNT_ABSOLUTE}}.
 
-Then the open book is checked. When the new trade would push [portfolio heat](/insights/guide/glossary#portfolio-heat) over {{PORTFOLIO_HEAT_CAP_PCT}}, or put more than {{CORRELATED_HEAT_CAP_PCT}} of risk into one group of stocks that move together ([correlated heat](/insights/guide/glossary#correlated-heat)), the alert still posts, flagged, with a suggested size of zero.
+Then the open book is checked. Heat counts every open trade and every plan still waiting for its entry, each at its planned risk. When the new trade would push [portfolio heat](/insights/guide/glossary#portfolio-heat) over {{PORTFOLIO_HEAT_CAP_PCT}}, or put more than {{CORRELATED_HEAT_CAP_PCT}} of risk into one group of stocks that move together ([correlated heat](/insights/guide/glossary#correlated-heat)), the plan is rejected: the log reads `plan rejected (portfolio heat)` or `plan rejected (correlated heat)` and nothing posts. While the [kill switch](/insights/guide/glossary#kill-switch) is on, the alert still posts, flagged, with a suggested size of zero.
 
-So a plan ends this stage in one of three ways: **rejected** (logged as `plan rejected (` and never posted), **clamped** (posted with the stop moved in to the cap), or posted as a **size-0 alert** ([size-0 alert](/insights/guide/glossary#size-0-alert)) that shows what the cap cost.
+So a plan ends this stage in one of three ways: **rejected** (a broken rule or a full heat cap, logged as `plan rejected (` and never posted), **clamped** (posted with the stop moved in to the cap), or posted as a **size-0 alert** ([size-0 alert](/insights/guide/glossary#size-0-alert)) while the kill switch is on.
 
 ## Alert
 
@@ -104,11 +107,13 @@ The plan is posted with its chart, and a paper trade is opened from it. Under th
 
 ## Monitoring
 
-Every scan checks each open paper trade against the newest bars and the live quote, pre-market and after-hours included, so a stop or target hit during the day is caught at once rather than at the next daily close. Trades on tickers not scanned for new entries that day are still checked. When price comes near the stop or a target, a notice goes to Discord.
+The plan manager checks every open plan about once a minute whenever US stocks trade: since December 2026 that is 23 hours a day on weekdays, from Sunday evening New York time. Outside regular hours the stop of every open trade is watched, and a plan issued while extended-hours entries were on also has its entry and targets watched, the way [resting orders](/insights/guide/glossary#resting-order) wait at a broker. A night-time price counts only when it sits inside the current bid and ask (widened a little), or, with no fresh quote, when two checks in a row agree; a price with no time stamp never counts. Trades on tickers not scanned for new entries that day are still checked. When price comes near the stop or a target, a notice goes to Discord.
 
 ## Close
 
 A trade closes at its stop, at its targets (part at TP1, the rest at TP2 or on its trailing stop), or when it runs out of time for its horizon. A plan moves from PENDING (waiting for its entry) to ACTIVE, to PARTIAL after TP1, and to CLOSED; one whose entry never fills is CANCELLED. The result is recorded in [R](/insights/guide/glossary#r-multiple), the profit or loss as a multiple of the risk taken. When the price gaps past the stop overnight, the fill is worse than −1R ([gap through the stop](/insights/guide/glossary#gap-through-the-stop)).
+
+A stop hit during the night is booked where a broker would fill it: at the stop when price reached it step by step, at the first price beyond it when price jumped past. Fill and exit messages name the session they happened in and the price that set them off. A plan good for one session is cancelled at 20:00 New York time, when that trading day's last session ends.
 
 <details><summary>Under the hood</summary>
 

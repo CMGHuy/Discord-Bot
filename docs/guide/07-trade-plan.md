@@ -62,6 +62,9 @@ sources:
   - swingbot/core/scanning/alert_embeds.py:regime_fields
   - swingbot/core/presentation/regime_text.py:alert_line
   - swingbot/config.py:BEAR_REGIME_MODE
+  - swingbot/core/planning/plan_manager.py:resting_model
+  - swingbot/core/planning/ext_prints.py:stop_fill_price
+  - swingbot/core/planning/ext_prints.py:limit_fill_price
 ---
 
 > **In plain words** A trade plan is the full set of numbers an alert carries: where to get in, where the idea is wrong (the stop), where to take profit (one or two targets), and how the stop follows the trade once it moves your way. The stop comes from the chart, is never further from the entry than a fixed cap, and never moves against you after entry. A target must pay enough for the risk taken, or there is no trade at all.
@@ -78,9 +81,11 @@ A plan enters in one of three ways (see [entry](/insights/guide/glossary#entry))
 
 A stop-entry or limit plan waits. A level plan that has not filled within {{plan.expiry_bars}} is cancelled as expired; some strategy plans carry a shorter window. A waiting plan is also cancelled when price trades through its stop before the entry fires (the idea broke before the trade began), and when the fill itself would leave the stop further away than [the stop-distance cap](#the-stop-distance-cap-and-the-clamp) allows.
 
+A limit plan issued while extended-hours entries are on is a [resting order](/insights/guide/glossary#resting-order): it waits through the night session too and fills at its limit, or at a better price when the market opens through the limit after a gap. Once it is open, its targets rest the same way. A stop-entry plan still fires only in regular hours, except a plan from the evening outlook, which rests from the moment it is issued. A Turtle Soup market plan waits for the 09:30 New York opening auction and fills there.
+
 <details><summary>Under the hood</summary>
 
-`builders.scenario_is_breakout` gives a level plan a stop entry when reaching its target needs a new extreme of the recent range; every other level plan is a market plan. Strategy plans take their entry type and waiting window from `params.PLAN_SHAPES` or its defaults. A waiting plan is stepped by `PlanManager._step_pending` (expiry, then `lifecycle.pending_invalidated`); `PlanManager._fill_pending` cancels with reason `risk_cap` when the planned loss from the fill exceeds `stop_scope.plan_stop_ceiling`. The setting that makes market plans wait for the next open is in [chapter 6](/insights/guide/gates#post-signal-fill-vetoes).
+`builders.scenario_is_breakout` gives a level plan a stop entry when reaching its target needs a new extreme of the recent range; every other level plan is a market plan. Strategy plans take their entry type and waiting window from `params.PLAN_SHAPES` or its defaults. A waiting plan is stepped by `PlanManager._step_pending` (expiry, then `lifecycle.pending_invalidated`); `PlanManager._fill_pending` cancels with reason `risk_cap` when the planned loss from the fill exceeds `stop_scope.plan_stop_ceiling`. The setting that makes market plans wait for the next open is in [chapter 6](/insights/guide/gates#post-signal-fill-vetoes). `plan_manager.resting_model(plan)` decides which legs rest outside regular hours; `issue_gate.stamp_issue` sets the plan's `ext_eligible` once, at issue, from the extended-hours entries setting and its brake.
 
 </details>
 
@@ -119,7 +124,7 @@ Live, the cap is checked once more at the fill: a fill far enough past the trigg
 
 Once a plan is open, its stop only moves toward profit: to the entry after the break-even trigger, to the runner floor at TP1, then by the trail and the give-back stop. Each move takes the tighter of the old and the new stop, and the plan store refuses any write that would loosen the stop of an open plan.
 
-A stop is not a guaranteed exit price. A gap can open beyond it, and the loss is then worse than one [R](/insights/guide/glossary#r-multiple) ([gap through the stop](/insights/guide/glossary#gap-through-the-stop)). Risk and size are still computed to the stop ([chapter 8](/insights/guide/sizing-risk#how-the-share-count-is-found)).
+A stop is not a guaranteed exit price. A gap can open beyond it, and the loss is then worse than one [R](/insights/guide/glossary#r-multiple) ([gap through the stop](/insights/guide/glossary#gap-through-the-stop)). Risk and size are still computed to the stop ([chapter 8](/insights/guide/sizing-risk#how-the-share-count-is-found)). At night the fill is the first price beyond the stop when price jumped past it, so a night gap shows as worse than −1R, the same as a gap at the open.
 
 <details><summary>Under the hood</summary>
 
@@ -177,7 +182,7 @@ On the admin pages a plan that fills, reaches a target, hits its stop, gaps thro
 
 <details><summary>Under the hood</summary>
 
-Close reasons as stored: `expired`, `invalidated`, `limit_cancelled`, `risk_cap`, `gap_through_stop`, `loss`, `scratch`, `tp1_runner_be`, `tp1_runner_trail`, `tp1_runner_tp2`. The plan manager steps every open plan on its regular live-price poll.
+Close reasons as stored: `expired`, `invalidated`, `limit_cancelled`, `risk_cap`, `gap_through_stop`, `loss`, `scratch`, `tp1_runner_be`, `tp1_runner_trail`, `tp1_runner_tp2`. The plan manager steps every open plan on its live-price poll in every session the market trades; outside regular hours `PlanManager._stop_fill` and `PlanManager._target_fill` price a leg from the one-minute bars since the last poll, or from the poll price, marked sampled, when no fresh bars exist.
 
 </details>
 
