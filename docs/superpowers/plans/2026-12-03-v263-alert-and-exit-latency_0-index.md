@@ -563,6 +563,13 @@ Brief findings resolved here (the code wins over the spec):
     tests ran on their own test databases. Deployed 2026-12-15 (image sha-a6b117c59,
     bot 2.24.2). Step 8 done: partner chose delete, and the VM file (296 lines) was removed
     2026-12-15. Left: V263-23 and `/close-out`.
+31. **V263-23 in progress.** Steps 1-4 done 2026-12-15. The dry run on 12-14 gave
+    uptime 0.0 %, n 0 and switch off, as expected. Production quiet hours are 23-08 Berlin,
+    17:00-02:00 ET. The partner chose the 2026-12-16 session. `STREAM_MONITOR=on` since
+    19:27 UTC (mirror 786f31c58); the first `stream.up` had 8 symbols and the SIGHUP
+    reload was clean. Next: Step 5 around 15:30 UTC 12-16, then Step 6 after 01:00 UTC
+    12-17, then Steps 7-8. Step 8 writes its own item (number it 32). No deploy to
+    production during the 12-16 session.
 
 Open for the controller to check (resolved 2026-12-03):
 
