@@ -1406,8 +1406,13 @@ async def _post_alert(send_to, embed, chart_path, plan, mirrored: bool, view_cls
 ```
 
 ```python
-    _emit_alert_posted(plan, analysed_at=analysed_at, stages=stages)   # v261; v273 stages
+    if stages is None:
+        _emit_alert_posted(plan, analysed_at=analysed_at)   # v261 call, byte-identical
+    else:
+        _emit_alert_posted(plan, analysed_at=analysed_at, stages=stages)   # v273 stages
 ```
+
+The two-branch call keeps the switch-off path calling `_emit_alert_posted` exactly as today: `tests/commands/test_alert_delivery.py` patches it with `lambda plan, analysed_at=None: ...` (its `quiet` fixture and two `_post_alert` tests), and that file is on the byte-identical list. Add a test here that `_post_alert` without `stages` calls the emitter with no `stages` keyword.
 
 Add to its docstring: `stages (v273) carries the simple-first row's stage timings into alert.posted.`
 
