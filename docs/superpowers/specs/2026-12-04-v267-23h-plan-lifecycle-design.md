@@ -340,6 +340,26 @@ second row `v267-23h-vs-rth-verdict`; its figures (mean paired net R, CI,
 dollars at fixed risk, worst single loss in R, max drawdown by arm) are added
 here then. No re-run, no smaller N.
 
+**Whole-branch review (2026-12-15, before merge).** One blocking finding and
+three bias findings were fixed with tests: the order line said "23h eligible"
+for a confluence stop entry the bot fills only in regular hours (now one shared
+`entry_rests_outside` predicate); the minute-bar cursor moved before the step
+and lost bars on a skipped poll; a limit confirmed after a held first print
+booked the better confirming print (now booked at the limit); delayed bars
+could replay behind a later stepped print. Carried, not fixed:
+
+- **Unfiltered overnight prints (Handoff 15, partner's call).** A sampled poll
+  print that crosses no leg is stepped without the print filter
+  (`ext_feed.py`), so one bad overnight tick can cancel a PENDING plan or arm
+  breakeven.
+- **`SESSION_MODEL=rth` is not a full rollback of issuance.** The heat
+  rejection at issue ignores the session model; rth keeps it.
+- **Target-limit fill price improvement.** `_target_fill` has the same flaw the
+  entry fix removed (confirming print better than any real fill).
+- A UTC-midnight aware stamp is read as date-only in
+  `session_expiry.py` (small while `created_at` is a bar date).
+- `heat_rejected` is still left out of the scan summary (Handoff 15).
+
 ## Panel review
 
 veteran-trader (2026-12-04):
