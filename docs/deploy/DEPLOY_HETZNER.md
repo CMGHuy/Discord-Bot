@@ -1164,7 +1164,7 @@ Before the first overnight session after the deploy, if the spec's
 
 The brake: the Risk page's "Resting orders" panel shows it and clears it
 (`POST /api/v1/risk/ext-brake`). Read-only check:
-`bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T db psql -U swingbot -d swingbot -c \"SELECT key, engaged, reason, engaged_at FROM killswitch\""`.
+`bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T db psql -U swingbot -d swingbot -c \"SELECT key, engaged, engaged_at, doc->>'reason' AS reason, doc->>'streak' AS streak FROM killswitch\""`.
 The counterfactual table fills after each close
 (`SELECT count(*) FROM plan_rth_cf`); the verdict is
 `scripts/reports/rth_cf_verdict.py` (spec § 6), whose `--append` runs once,
