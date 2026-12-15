@@ -22,7 +22,7 @@ rule is dollar risk on the account, not a percentage of price.
 ## Checklist
 
 - Dollar risk is sized from the entry-to-stop distance against the account, and the stop cap (`MAX_STOP_LOSS_PCT` in `swingbot/config.py`) binds live and in the backtest, structural and level-lifecycle stops included (`docs/claude/known-traps.md` § Stop floor and 2% cap; `known-traps.md` § The level-lifecycle stop breaches the 2% cap in the backtest).
-- Portfolio heat including the new trade stays under `PORTFOLIO_HEAT_CAP_PCT`, computed by `swingbot/core/edge/heat.py`.
+- Portfolio heat including the new trade stays under `PORTFOLIO_HEAT_CAP_PCT`, computed by `swingbot/core/edge/heat.py`; at issue it counts every resting (PENDING) plan at full planned risk, once (`swingbot/core/edge/issue_gate.py`), and the extended-hours brake (`swingbot/core/edge/ext_brake.py`) turns overnight entries off for new plans after a run of overnight stop-outs and fails closed (`docs/claude/known-traps.md` § 23h plan lifecycle (v267)).
 - Heat is computed from each open plan's current stop, never from the initial risk stored at entry.
 - Clustered names count together against `CORRELATED_HEAT_CAP_PCT` (`swingbot/core/edge/correlation.py`).
 - The sizing mode in `swingbot/core/edge/sizing.py` agrees with the suggested size the alert shows.
@@ -33,7 +33,6 @@ rule is dollar risk on the account, not a percentage of price.
 - Throttles and limits (`swingbot/core/edge/throttle.py`, `swingbot/core/risk_limits.py`) apply on every path that issues an alert.
 - A gap through the stop is counted in R as the loss it is, not as the planned loss.
 - A rejected plan logs why (the "plan rejected (" lines, `portfolio heat` and `correlated heat` included since v267), so a quiet day caused by the cap or by heat is diagnosable.
-- Heat at issue counts every resting (PENDING) plan at full planned risk, once (`swingbot/core/edge/issue_gate.py`); the extended-hours brake (`swingbot/core/edge/ext_brake.py`) turns overnight entries off for new plans after a run of overnight stop-outs and fails closed.
 - An ExpR gain bought with wider stops is also shown in dollars at fixed risk.
 - The admin risk view shows the same heat the scanner enforces: since v204 the payload is built in `swingbot/core/analytics/risk_payload.py` (by the refresher's snapshot worker, stored in `admin_snapshots`) and `swingbot/admin/api_v1/risk.py` serves it.
 - eToro: demo only, never `account: real`; no order is sent without its stop attached.
