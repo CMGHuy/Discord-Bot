@@ -5,6 +5,8 @@ import os
 import swingbot.config as config
 from swingbot.core.planning import plan_manager as pm
 
+pytestmark = pytest.mark.usefixtures("rth_session")
+
 
 def test_flag_off_is_a_noop(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "INTRADAY_MANAGER_V2", False)

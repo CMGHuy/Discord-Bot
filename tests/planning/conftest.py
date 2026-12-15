@@ -20,3 +20,25 @@ def make_session_env():
     """Factory (v268: moved from test_plan_manager_be_session.py, test_plan_manager_fills.py,
     test_plan_manager_runner_session.py, test_plan_manager_session.py)."""
     return _make_session_env
+
+
+_RTH_PIN = pytest.MonkeyPatch()
+
+
+def pin_rth_session():
+    """Pin SESSION_MODEL=rth (v267). Under the default 23x5 a manager polled
+    without an explicit ``now`` reads the wall clock for its session phase, so a
+    test would run the extended-hours path outside regular hours."""
+    from swingbot import config
+    _RTH_PIN.setattr(config, "SESSION_MODEL", "rth")
+
+
+@pytest.fixture(autouse=True)
+def _unpin_rth_session():
+    yield
+    _RTH_PIN.undo()
+
+
+@pytest.fixture
+def rth_session():
+    pin_rth_session()
