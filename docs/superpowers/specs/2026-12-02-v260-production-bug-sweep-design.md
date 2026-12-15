@@ -422,3 +422,11 @@ New York to UTC after checking the cache's actual files and consumers.
 - staff-engineer: Risk page pools old and new telemetry rows -- applied: shown inert (neither bucket is in the formula)
 - quant-engineer: test that the only `none` is a priceless ticker; `_marked_quotes` callers; stale across process -- applied: sibling helper, existing `sources` dict
 - senior-engineer: cap `_post_healthcheck` / tick complexity -- applied
+
+### Pre-close-out panel 2026-12-15 (senior-engineer, staff-engineer, quant-engineer)
+
+0 BLOCKING, 14 ADVISORY, no lookahead found. Carried, not applied (the work is merged and live; none changes a verdict):
+
+- senior-engineer: `_yf_batch_prices` docstring still says "unchanged" though B5 gate now applies (`data.py:556`); B5 gate also skips 24h crypto/futures tickers (`data.py:455-508`); duplicate `_yf_session_closed` guard; `side_engine` reads `_main_engine` private pool constants; `_utc_intraday` swallow is unlogged for raw `load_from_disk` callers; `_batch_labels` is thread-local -- rejected for now: no behaviour defect
+- staff-engineer: `ci_skip_guard.py:13,41` 5% share lets a small DB-test suite skip all and pass; SIGHUP engine rebuild picks up edited pool sizes (`side_engine.py:126,131`); no pool-wait signal for the 1000 ms queue (`side_engine.py:140-143`); `repair_hourly_tz.py` found 0 files and was never applied -- keep as the documented re-run tool until a yfinance-written backfill is ruled out
+- quant-engineer: naive intraday trusted as UTC with no guard (`data_store.py:257-258`); `async_shadow._naive_ny` assumes naive = New York (`async_shadow.py:65-85`); `intraday_confirms` groups by UTC date (`factors.py:108-115`); `mfe_mae.py:135-136` end bound includes the bar open at close (pre-existing)
