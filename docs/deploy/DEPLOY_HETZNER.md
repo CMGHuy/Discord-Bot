@@ -1052,10 +1052,9 @@ already running keeps the value it read at its start.
 Session read-back (read-only):
 - Latency: `bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot python scripts/ops/events_report.py --date <YYYY-MM-DD> --json"`
   gives `latency.signal_to_post_s` and `latency.touch_to_detect_s`.
-- Early posting against the shadow end-of-scan set (`logs/early_post_shadow.jsonl`):
-  `bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot python scripts/reports/early_post_report.py --since <YYYY-MM-DD>"`.
-  The shadow file and this report are removed one release after the
-  `ALERT_EARLY_POST` verdict (V263-24).
+- Early posting: the `ALERT_EARLY_POST` verdict and its numbers are in the
+  v263 spec's `## Results`. The shadow end-of-scan set, its JSONL file and its
+  report were removed by V263-24.
 
 Rollback: `python3 scripts/ops/env_set.py <FLAG> off` plus
 `docker compose kill -s HUP bot`. An `off` early-post scan is byte-identical
