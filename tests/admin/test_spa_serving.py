@@ -32,7 +32,7 @@ from swingbot.admin import spa
 # `/trades/<trade_id>` are still Jinja routes until NG57 -- see
 # test_a_workspace_the_jinja_ui_still_owns_stays_jinja.
 SPA_WORKSPACES = ("cockpit", "trades", "analytics", "universe", "system", "plans", "cancels",
-                  "insights", "guide")
+                  "insights", "guide", "credit")
 
 
 @pytest.fixture
@@ -135,6 +135,31 @@ def test_guide_is_a_served_destination_not_an_old_name(client, built):
     response = client.get("/guide/glossary")
     assert response.status_code == 200
     assert b"sb-root" in response.data
+
+
+def test_credit_is_a_served_destination_not_an_old_name(client, built):
+    """v275 (spec v274 B1): /credit is the public Credit page, opened cold from
+    a pasted link far more often than by a click. It sits in the destinations
+    row, ahead of the old names Phase 4's close-out deletes, the removal note
+    does not name it, and the deploy smoke test checks it."""
+    import inspect
+
+    from scripts.dev import smoke_spa
+
+    destinations = spa.WORKSPACES[: spa.WORKSPACES.index("analytics")]
+    assert "credit" in destinations
+    assert spa.WORKSPACES.count("credit") == 1
+
+    source = inspect.getsource(spa)
+    removal_note = source[source.index("pre-v202 names --"): source.index("WORKSPACES = (")]
+    assert "credit" not in removal_note
+
+    assert "credit" in smoke_spa.WORKSPACES
+    assert "credit" not in smoke_spa.LEGACY_WORKSPACES
+
+    response = client.get("/credit")
+    assert response.status_code == 200 and b"sb-root" in response.data
+    assert client.get("/credit?from=login").status_code == 200
 
 
 def test_an_unknown_path_is_still_a_404(client, built):

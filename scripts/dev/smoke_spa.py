@@ -60,7 +60,7 @@ _ASSET_RE = re.compile(
 #: Asserting it serves the SPA would fail on a correct deployment.
 WORKSPACES = ("dashboard", "trades", "calendar", "trades/cancels", "insights",
               "insights/analytics", "insights/research", "insights/reports",
-              "guide", "guide/glossary",
+              "guide", "guide/glossary", "credit",
               "watchlist", "system", "system/versions")
 
 #: The pre-SR4/SR5 URLs and (v202) the five pre-Phase-1 page names, kept
