@@ -219,6 +219,33 @@ SWING_BOT_IMAGE=ghcr.io/<owner>/<repo>:sha-<good-sha> ./deploy/deploy.sh
 Find the tag under **your profile → Packages → <repo> → versions**, or in
 the "Publishing as …" line of the run that shipped it.
 
+**Rolling back past v275: dump the Credit page, then downgrade from the new image.**
+An image older than v275 does not know `v275_001` (the `credit_profile` and
+`credit_cv` tables), so the image-only path above aborts before `up`. The
+code-only `/rollback` needs none of this: the revision is `create_table` only,
+scans safe and declares no `ROLLBACK_SAFE`, so `/rollback` crosses it and
+leaves both tables in place for older code to ignore. A manual `alembic
+downgrade` drops the partner's profile and uploaded CV, which exist nowhere
+else, so dump them first. From the image that is still running, dump both
+tables to a file on the VM, read the revision's parent, then downgrade:
+
+    bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T db pg_dump -U swingbot -d swingbot -Fc -t credit_profile -t credit_cv > backups/credit-<date>.dump"
+    bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && grep -n '^down_revision' swingbot/core/db/migrations/versions/v275_001_credit.py"
+    bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot alembic downgrade <that down_revision>"
+
+Check `alembic history` first: a revision stacked on `v275_001` later is rolled
+back too. Then deploy the older tag as above. After rolling forward again (the
+next v275-or-later deploy re-creates both tables empty), put the profile and CV
+back:
+
+    bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T db pg_restore -U swingbot -d swingbot --data-only < backups/credit-<date>.dump"
+
+The restore needs empty tables: if the profile was saved or a CV uploaded after
+the roll forward, the single `id = 1` row makes it fail; keep the newer row or
+delete it first. Nothing else reads these tables, so no other step applies, and
+`scripts/ops/rollback_to.sh` needs none (PITR restores the database at the
+target's own revision).
+
 **Rolling back past v255: downgrade first, from the new image.** The newest
 revision is `v255_001` (it was `v259_001`). An image older than v255 does not
 know it, so the image-only path above aborts before `up`. Before switching, run

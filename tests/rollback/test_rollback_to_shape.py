@@ -73,3 +73,23 @@ def test_the_refresher_starts_only_if_the_target_image_has_it(src):
     assert src.index("scan_paused") < probe < src.index(
         "docker compose up -d --no-build --wait $SERVICES")
     assert 'SERVICES="bot admin"' in src and 'SERVICES="bot admin refresher"' in src
+
+
+def _paragraph(doc: str, opening: str) -> str:
+    """The bold-led paragraph group under `## Rolling back` that starts with `opening`."""
+    image = doc.split("\n## Rolling back\n", 1)[1].split("\n### After every deploy or rollback", 1)[0]
+    return image.split(opening, 1)[1].split("\n**Rolling back past", 1)[0]
+
+
+def test_the_deploy_doc_rolls_back_past_v275_by_dumping_the_credit_tables_first():
+    """v275 (spec v274 B8): the downgrade drops the profile and CV, so dump, downgrade, restore."""
+    doc = DEPLOY_DOC.read_text(encoding="utf-8")
+    assert doc.index("**Rolling back past v275") < doc.index("**Rolling back past v255")
+    text = _paragraph(doc, "**Rolling back past v275")
+    dump = text.index("pg_dump -U swingbot -d swingbot -Fc -t credit_profile -t credit_cv")
+    downgrade = text.index("alembic downgrade <that down_revision>")
+    restore = text.index("pg_restore -U swingbot -d swingbot --data-only")
+    assert dump < downgrade < restore
+    assert "v275_001_credit.py" in text and "ROLLBACK_SAFE" in text
+    assert "scans safe" in text and "unsafe" not in text   # /rollback crosses v275_001
+    assert "scripts/ops/ssh-hetzner.sh" in text and "$(" not in text
