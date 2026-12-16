@@ -97,3 +97,62 @@ def test_a_repeat_view_must_cost_a_304_and_an_upload_a_200():
     assert cpc.revalidation_problems(200) == ["a repeat CV request with its ETag got HTTP 200, not 304"]
     assert cpc.upload_problems(200) == []
     assert cpc.upload_problems(413) == ["the CV upload was refused: HTTP 413"]
+
+
+USER, PASSWORD = "user-secret-1", "pw-secret-2"
+
+
+def test_parse_args_defaults():
+    args = cpc.parse_args([])
+    assert args.base == "http://localhost:1234"
+    assert args.upload is None and args.headed is False
+    assert args.out == ROOT / "logs" / "v275-pdf-check"
+
+
+def test_main_passes_with_no_problems_and_never_imports_playwright(tmp_path, capsys):
+    seen = []
+    code = cpc.main(["--out", str(tmp_path)], runner=lambda args, creds: seen.append(creds) or [])
+    assert code == 0 and seen == [None]
+    assert "credit pdf check: PASS" in capsys.readouterr().out
+    assert "playwright" not in sys.modules
+
+
+def test_main_lists_problems_and_exits_1(tmp_path, capsys):
+    code = cpc.main(["--out", str(tmp_path)], runner=lambda args, creds: ["one", "two"])
+    out = capsys.readouterr().out
+    assert code == 1 and "- one\n- two\n" in out and "FAIL, 2 problems" in out
+
+
+def test_upload_loads_the_admin_from_env_and_never_prints_it(tmp_path, capsys):
+    env = tmp_path / ".env"
+    env.write_text(f"ADMIN_USERNAME={USER}\nADMIN_PASSWORD={PASSWORD}\n", encoding="utf-8")
+    pdf = tmp_path / "cv.pdf"
+    pdf.write_bytes(b"%PDF-1.4 test")
+    seen = []
+    code = cpc.main(["--upload", str(pdf), "--out", str(tmp_path)], env_path=env,
+                    runner=lambda args, creds: seen.append((args.upload, creds)) or ["bad"])
+    captured = capsys.readouterr()
+    assert code == 1 and seen == [(pdf, (USER, PASSWORD))]
+    assert USER not in captured.out + captured.err and PASSWORD not in captured.out + captured.err
+
+
+@pytest.mark.parametrize("env_text, make_pdf, message", [
+    ("ADMIN_USERNAME=only\n", True, "ADMIN_USERNAME or ADMIN_PASSWORD missing"),
+    (f"ADMIN_USERNAME={USER}\nADMIN_PASSWORD={PASSWORD}\n", False, "no such file"),
+])
+def test_main_cannot_run_without_credentials_or_the_file(tmp_path, capsys, env_text, make_pdf, message):
+    env = tmp_path / ".env"
+    env.write_text(env_text, encoding="utf-8")
+    pdf = tmp_path / "cv.pdf"
+    if make_pdf:
+        pdf.write_bytes(b"%PDF-1.4")
+    code = cpc.main(["--upload", str(pdf)], env_path=env, runner=lambda *_: pytest.fail("ran"))
+    err = capsys.readouterr().err
+    assert code == 2 and message in err and PASSWORD not in err
+
+
+def test_a_runner_that_cannot_start_exits_2(capsys):
+    def runner(args, creds):
+        raise cpc.CannotRun("playwright is not installed")
+    assert cpc.main([], runner=runner) == 2
+    assert "cannot run: playwright is not installed" in capsys.readouterr().err
