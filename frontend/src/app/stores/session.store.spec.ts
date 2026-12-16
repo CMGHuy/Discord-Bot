@@ -287,7 +287,7 @@ describe('SessionStore', () => {
     // "keeps the fragment of a deep link to a heading (v236)".
     it.each([
       { case: 'where the visitor was actually trying to go', url: '/analytics?tab=tuning' },
-      { case: 'the fragment of a deep link to a heading (v236)', url: '/insights/guide/glossary#r-multiple' },
+      { case: 'the fragment of a deep link to a heading (v236)', url: '/guide/glossary#r-multiple' },
     ])('remembers $case', async ({ url }) => {
       await bootFrom(url);
 
@@ -310,8 +310,8 @@ describe('SessionStore', () => {
     });
 
     it('reads the arrival URL whole: path, query and fragment', () => {
-      expect(arrivalUrl({ pathname: '/insights/guide/glossary', search: '', hash: '#r-multiple' }))
-        .toBe('/insights/guide/glossary#r-multiple');
+      expect(arrivalUrl({ pathname: '/guide/glossary', search: '', hash: '#r-multiple' }))
+        .toBe('/guide/glossary#r-multiple');
       expect(arrivalUrl({ pathname: '/risk', search: '?tab=a', hash: '' })).toBe('/risk?tab=a');
     });
 
