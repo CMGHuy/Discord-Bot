@@ -19,6 +19,20 @@ from .conditional import if_none_match_hits
 
 CV_FILENAME = "CV.pdf"
 
+#: Spec v274 B6: the one path the site frames -- the Credit page's CV preview
+#: iframe. The browser's PDF viewer needs a same-origin frame and no object-src
+#: restriction; the CV is cached privately with revalidation (ETag) instead of
+#: api_v1._no_store's no-store (which only setdefaults, so these win). v275 ships
+#: ahead of v272: when v272's global header hook lands it must leave this set
+#: in place on /api/v1/credit/cv.
+PDF_CSP = "frame-ancestors 'self'"
+CV_HEADERS: dict[str, str] = {
+    "Cache-Control": "private, no-cache",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "SAMEORIGIN",
+    "Content-Security-Policy": PDF_CSP,
+}
+
 
 def cv_payload(meta: dict | None) -> dict:
     if meta is None:
@@ -43,7 +57,7 @@ def credit_read():
 
 def _cv_headers(response: Response, etag: str) -> Response:
     response.set_etag(etag)
-    response.headers["Cache-Control"] = "private, no-cache"
+    response.headers.update(CV_HEADERS)
     disposition = "attachment" if request.args.get("download") == "1" else "inline"
     response.headers["Content-Disposition"] = f'{disposition}; filename="{CV_FILENAME}"'
     return response
