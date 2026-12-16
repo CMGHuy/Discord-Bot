@@ -66,7 +66,7 @@ function New-PullTaskXml {
     # sign (Task Scheduler expands %VAR% in arguments), hence date -Iseconds.
     $inner = 'cd ' + (ConvertTo-BashQuoted $RepoRoot) +
         ' && mkdir -p backups && { echo === $(date -u -Iseconds) scheduled pull ===;' +
-        ' bash scripts/ops/pull_backups.sh; } >> backups/pull_task.log 2>&1'
+        ' PULL_REFUSE_RC=0 bash scripts/ops/pull_backups.sh; } >> backups/pull_task.log 2>&1'
     $arguments = '-lc "' + $inner + '"'
     $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
     $xml = @'

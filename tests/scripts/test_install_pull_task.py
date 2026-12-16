@@ -62,7 +62,7 @@ def test_the_action_runs_pull_backups_through_git_bash_from_the_repo(shell, tmp_
     quoted = "'" + repo.as_posix().replace("'", "'\\''") + "'"
     assert args.startswith('-lc "cd ' + quoted + " && "), args
     assert args.endswith('"')
-    assert "bash scripts/ops/pull_backups.sh;" in args
+    assert "PULL_REFUSE_RC=0 bash scripts/ops/pull_backups.sh;" in args
     assert ">> backups/pull_task.log 2>&1" in args
     assert '"' not in args[len('-lc "'):-1]  # one Windows argument
     assert "%" not in args  # Task Scheduler expands %VAR% in arguments
