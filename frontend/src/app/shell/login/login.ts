@@ -8,6 +8,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { SessionStore } from '../../stores/session.store';
 import { Button } from '../../ui/button';
@@ -25,7 +26,7 @@ import { TextInput } from '../../ui/form-controls';
  */
 @Component({
   selector: 'sb-login',
-  imports: [Button, TextInput],
+  imports: [Button, RouterLink, TextInput],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './login.html',
   styleUrl: './login.component.scss',
@@ -63,5 +64,16 @@ export class Login implements AfterViewInit {
     event.preventDefault();
     if (this.submitting() || this.incomplete()) return;
     void this.session.login(this.username(), this.password());
+  }
+
+  /**
+   * v275 (spec v274 B1): "About the author" -- back to the public Credit
+   * page. RouterLink navigates; a plain left click also forgets the sign-in
+   * request, the redirect and the last error (SessionStore.showPublicCredit).
+   * A modified click opens a new tab and leaves this one as it was.
+   */
+  protected showCredit(event: MouseEvent): void {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    this.session.showPublicCredit();
   }
 }

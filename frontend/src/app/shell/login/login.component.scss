@@ -1,6 +1,10 @@
 .login {
   display: grid;
   place-items: center;
+  /* v275: two children now (the form, then "About the author"); without
+     this the two auto rows would split the full height between them. */
+  align-content: center;
+  gap: var(--space-14);
   min-height: 100vh;
   padding: var(--space-20);
 }
@@ -51,3 +55,13 @@
 /* Every property the raw button used to set (padding, background, border,
    colour, font, hover, disabled) is now owned by the primary variant --
    nothing left here to override. */
+
+/* v275 (spec v274 B1): "About the author", under the form. Touch-sized;
+   the accent says it is a link. */
+.about {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit-min);
+  color: var(--accent);
+  font-size: var(--text-table);
+}

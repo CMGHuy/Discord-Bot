@@ -33,4 +33,8 @@
       {{ submitting() ? 'Signing in…' : 'Sign in' }}
     </button>
   </form>
+
+  <!-- v275 (spec v274 B1): back to the public Credit page. A real link, so a
+       new tab works; a plain click also clears the sign-in request. -->
+  <a class="about" routerLink="/credit" (click)="showCredit($event)">About the author</a>
 </main>
