@@ -40,9 +40,9 @@ sources:
 
 ## The next-level idea
 
-Every scan starts from today's price, one ticker and one horizon at a time. Below the price sit [support](/insights/guide/glossary#support-and-resistance) levels, above it resistance. A long [scenario](/insights/guide/glossary#scenario) aims at the nearest resistance, with its stop at the nearest support; a short does the reverse. Both directions are tried every time, and either, both or neither may qualify.
+Every scan starts from today's price, one ticker and one horizon at a time. Below the price sit [support](/guide/glossary#support-and-resistance) levels, above it resistance. A long [scenario](/guide/glossary#scenario) aims at the nearest resistance, with its stop at the nearest support; a short does the reverse. Both directions are tried every time, and either, both or neither may qualify.
 
-The bot never invents a level. With no real support or resistance on one side there is no stop or no target, and the scenario is not built. Quiet days without alerts are the expected result of that rule, not a fault. Where this step sits in the whole scan is shown in [the pipeline](/insights/guide/pipeline).
+The bot never invents a level. With no real support or resistance on one side there is no stop or no target, and the scenario is not built. Quiet days without alerts are the expected result of that rule, not a fault. Where this step sits in the whole scan is shown in [the pipeline](/guide/pipeline).
 
 <details><summary>Under the hood</summary>
 
@@ -52,11 +52,11 @@ The bot never invents a level. With no real support or resistance on one side th
 
 ## Level families
 
-A [level family](/insights/guide/glossary#level-family) is one method of drawing price levels. The live list:
+A [level family](/guide/glossary#level-family) is one method of drawing price levels. The live list:
 
 {{levels.families}}
 
-Families are not the strategies of [chapter 5](/insights/guide/strategies#strategies-are-not-level-families). A family only draws prices; a strategy is an entry rule with its own measured record. A few names appear in both lists, such as VWAP, Volume Profile and Fibonacci, because the same idea can be used either way.
+Families are not the strategies of [chapter 5](/guide/strategies#strategies-are-not-level-families). A family only draws prices; a strategy is an entry rule with its own measured record. A few names appear in both lists, such as VWAP, Volume Profile and Fibonacci, because the same idea can be used either way.
 
 <details><summary>Under the hood</summary>
 
@@ -66,9 +66,9 @@ Families are not the strategies of [chapter 5](/insights/guide/strategies#strate
 
 ## Confluence counts families
 
-Candidates that sit within {{CLUSTER_TOLERANCE_PCT}} of each other merge into one [level](/insights/guide/glossary#level), at their average price. The [confluence](/insights/guide/glossary#confluence) of a target is then measured in a second, looser pass: how many distinct families put their own level within {{CONFLUENCE_DEVIATION_PCT}} of it. Each family counts once, however many lines it draws: several Fibonacci ratios near one price are one vote, not several.
+Candidates that sit within {{CLUSTER_TOLERANCE_PCT}} of each other merge into one [level](/guide/glossary#level), at their average price. The [confluence](/guide/glossary#confluence) of a target is then measured in a second, looser pass: how many distinct families put their own level within {{CONFLUENCE_DEVIATION_PCT}} of it. Each family counts once, however many lines it draws: several Fibonacci ratios near one price are one vote, not several.
 
-A scenario needs at least {{MIN_TARGET_CONFLUENCE_COUNT}} families on its target to be posted. It is scored either way, and a miss shows up as a failed requirement. The same count, capped, is the starting point of the alert's [confidence](/insights/guide/glossary#confidence) level, so the filter and the score never disagree about how many families agree. Only alerts at confidence level {{MIN_ALERT_CONFIDENCE_LEVEL}} or higher are posted.
+A scenario needs at least {{MIN_TARGET_CONFLUENCE_COUNT}} families on its target to be posted. It is scored either way, and a miss shows up as a failed requirement. The same count, capped, is the starting point of the alert's [confidence](/guide/glossary#confidence) level, so the filter and the score never disagree about how many families agree. Only alerts at confidence level {{MIN_ALERT_CONFIDENCE_LEVEL}} or higher are posted.
 
 <details><summary>Under the hood</summary>
 
@@ -88,7 +88,7 @@ Both are scored in `scanning/confidence.py`. `levels._STRATEGY_FAMILY_PREFIXES` 
 
 ## Touch, break and the four states
 
-A level is judged by what price has done to it, on finished bars only. That record is the [level lifecycle](/insights/guide/glossary#level-lifecycle):
+A level is judged by what price has done to it, on finished bars only. That record is the [level lifecycle](/guide/glossary#level-lifecycle):
 
 - **Touch**: a bar reaches the level or comes within {{levels.touch_atr}} of it. Its close may cross the level by at most that same tolerance.
 - **Break**: a bar closes beyond the level by more than {{levels.break_atr}}.
@@ -100,7 +100,7 @@ A level is judged by what price has done to it, on finished bars only. That reco
 | delivered | the latest decisive event was a break: price went through |
 | decaying | touched and held, but not for a long time |
 
-The most recent event wins, so a level that broke and was later touched and held again is no longer delivered. Level-lifecycle stops are {{LEVEL_LIFECYCLE_STOPS_ENABLED}}: when on, a plan's [stop](/insights/guide/glossary#stop) moves beyond a tested level instead of sitting inside the noise around a fresh one, and the target is chosen again against the wider risk. The stop only ever widens, and never past the plan's stop ceiling. If no target then pays enough, the original stop and target are kept. [Chapter 7](/insights/guide/trade-plan#the-stop) covers stops in full.
+The most recent event wins, so a level that broke and was later touched and held again is no longer delivered. Level-lifecycle stops are {{LEVEL_LIFECYCLE_STOPS_ENABLED}}: when on, a plan's [stop](/guide/glossary#stop) moves beyond a tested level instead of sitting inside the noise around a fresh one, and the target is chosen again against the wider risk. The stop only ever widens, and never past the plan's stop ceiling. If no target then pays enough, the original stop and target are kept. [Chapter 7](/guide/trade-plan#the-stop) covers stops in full.
 
 <details><summary>Under the hood</summary>
 
@@ -113,7 +113,7 @@ The most recent event wins, so a level that broke and was later touched and held
 Each horizon has its own trend, read from its fast and slow moving averages. Two checks compare a setup with a longer view:
 
 - **Higher-timeframe bias** ({{HTF_CONFLUENCE_ENABLED}}): a counter-trend setup is flagged on the alert and in the plan's quality score. It never removes an alert or lowers its confidence.
-- **Adjacent-horizon alignment**: drops a scenario when the next horizon up trends against it. The longest horizon is exempt, and so is a setup whose next horizon up has too little history to read a trend; neither is ever counted as agreement. Whether the live scan applies it is listed in [chapter 6](/insights/guide/gates#higher-horizon-alignment), read from its setting.
+- **Adjacent-horizon alignment**: drops a scenario when the next horizon up trends against it. The longest horizon is exempt, and so is a setup whose next horizon up has too little history to read a trend; neither is ever counted as agreement. Whether the live scan applies it is listed in [chapter 6](/guide/gates#higher-horizon-alignment), read from its setting.
 
 <details><summary>Under the hood</summary>
 
@@ -123,7 +123,7 @@ Each horizon has its own trend, read from its fast and slow moving averages. Two
 
 ## Closed bars only
 
-A daily bar is final only after its session closes. Strategy signals read [completed bars](/insights/guide/glossary#completed-bar) only: every bar dated after the last completed regular session is dropped, at any hour, so the live scan sees the bars a backtest of that day would see. That includes the next day's bar that overnight trading starts forming at midnight New York. Levels are measured against the current price, so a setup must also appear the same way on {{SIGNAL_CONFIRMATION_SCANS}} consecutive scans before it is confirmed, which filters out intraday flicker.
+A daily bar is final only after its session closes. Strategy signals read [completed bars](/guide/glossary#completed-bar) only: every bar dated after the last completed regular session is dropped, at any hour, so the live scan sees the bars a backtest of that day would see. That includes the next day's bar that overnight trading starts forming at midnight New York. Levels are measured against the current price, so a setup must also appear the same way on {{SIGNAL_CONFIRMATION_SCANS}} consecutive scans before it is confirmed, which filters out intraday flicker.
 
 <details><summary>Under the hood</summary>
 
@@ -136,8 +136,8 @@ A daily bar is final only after its session closes. Strategy signals read [compl
 A scenario is built only when it clears hard requirements, with no "close enough":
 
 - The first target is at least {{MIN_REWARD_PCT}} away from today's price. Longer horizons raise this floor from their own target scale; they never lower it.
-- When no ATR band is in force (the band replaces these two checks), the stop is at least {{MIN_STOP_DISTANCE_PCT}} from the entry, so ordinary noise does not reach it, and no further than the horizon's own stop limit. The tighter caps a plan must then meet are in [chapter 7](/insights/guide/trade-plan#the-stop-distance-cap-and-the-clamp).
-- The first target pays at least {{MIN_RISK_REWARD_RATIO}} [reward to risk](/insights/guide/glossary#reward-to-risk-rr).
+- When no ATR band is in force (the band replaces these two checks), the stop is at least {{MIN_STOP_DISTANCE_PCT}} from the entry, so ordinary noise does not reach it, and no further than the horizon's own stop limit. The tighter caps a plan must then meet are in [chapter 7](/guide/trade-plan#the-stop-distance-cap-and-the-clamp).
+- The first target pays at least {{MIN_RISK_REWARD_RATIO}} [reward to risk](/guide/glossary#reward-to-risk-rr).
 
 <details><summary>Under the hood</summary>
 
