@@ -117,7 +117,8 @@ on SIGHUP:
 | `ALERT_SHADOW_CHANNEL_ID` | empty | test channel for shadow posts |
 | `KAFKA_BOOTSTRAP` | `kafka:9092` | broker address for bot and dispatcher |
 | `PLAN_EVENTS_PUBLISH` | `off` | `on` publishes `plan-events.v1` in every delivery mode |
-| `ALERT_SIGNING_SECRET` | empty | master secret for envelope HMAC (§ Envelope integrity); `sensitive=True`, never logged |
+| `PLAN_EVENTS_SINCE` | empty | publishing cutoff (§ Domain events); `on` with it empty is refused by config validation |
+| `ALERT_SIGNING_SECRET` | empty | master secret for envelope HMAC (§ Envelope integrity); `sensitive=True`, never logged; `shadow`/`java` with it empty is refused by config validation, and the dispatcher reports unhealthy without it |
 
 `ALERT_SHADOW_DISCORD_TOKEN` (a separate, free test application) and
 `KAFKA_TEST_BOOTSTRAP` (tests only) are also schema rows. The dispatcher
@@ -191,20 +192,37 @@ header `x-sig` = HMAC-SHA256 over the record value with a key derived by
 can be rotated per topic version). Python implements HKDF in ~10 lines on the
 stdlib `hmac` (RFC 5869; no new dependency); Java derives the same key with
 the **Key Derivation Function API** (`javax.crypto.KDF`, JEP 510, final in 25).
-A record with a missing or wrong signature is `rejected` and dead-lettered.
-Rotation: the dispatcher accepts the current and the previous secret
-(`ALERT_SIGNING_SECRET_PREVIOUS`) for one deploy.
+Pinned parameters on both sides: HKDF-SHA256 with **no salt** (RFC 5869's
+zero-filled default), `info` = UTF-8 bytes of `"alerts.v1"`, output length
+32 bytes; HMAC-SHA256 over the exact record value bytes; comparison in
+constant time (`hmac.compare_digest`, `MessageDigest.isEqual`). A record with
+a missing or wrong signature is `rejected` and dead-lettered.
+
+**Rotation, in this order:** (1) set `ALERT_SIGNING_SECRET_PREVIOUS` = old and
+`ALERT_SIGNING_SECRET` = new for the dispatcher and restart it (it now accepts
+both); (2) SIGHUP the bot, which starts signing with the new secret; (3) after
+one deploy, clear `..._PREVIOUS` and restart the dispatcher. Reversing (1) and
+(2) would reject every alert into direct posting, which is safe but noisy;
+§ Rollout documents the order.
 
 ### Domain events (`plan-events.v1`)
 
-**Publisher** (`swingbot/commands/scanning/plan_event_publisher.py`), a tick
-in the bot's delivery loop, on in every delivery mode when
-`PLAN_EVENTS_PUBLISH=on`: it reads `notify_queue` rows whose `doc` has no
-`event_published_at`, in `queued_at` order, maps each to a domain event,
-publishes it (idempotent producer, `acks=all`, off the event loop) and marks
-`event_published_at` through `mark_payload`. `prune_delivered` additionally
-requires `event_published_at` while publishing is on, so no row is pruned
-unpublished. A row's event is published once its payload is complete (an
+**Publisher** (`swingbot/commands/scanning/plan_event_publisher.py`), its own
+asyncio task beside the delivery loop (never a step of the delivery tick), on
+in every delivery mode when `PLAN_EVENTS_PUBLISH=on`. It reads `notify_queue`
+rows with `queued_at >= PLAN_EVENTS_SINCE` whose `doc` has no
+`event_published_at`, in `queued_at` order, delivered or not, maps each to a
+domain event, publishes it (idempotent producer, `acks=all`,
+`max.block.ms=2000`, `delivery.timeout.ms=5000`, on a worker thread) and marks
+it with a **new repository method** `mark_event_published(event_id, *, now)`:
+it writes `doc.event_published_at` on any row, delivered or not, outside
+`payload` and its validator (`mark_payload` matches only undelivered rows and
+writes `payload`, so it cannot be used). `PLAN_EVENTS_SINCE` (ISO-8601 UTC,
+set at rollout step 1) is the cutoff: older rows are never published and never
+block pruning. `prune_delivered` additionally requires `event_published_at`
+only for rows at or after the cutoff while publishing is on. Any publisher
+error is caught and logged, and the task backs off 60 s; it can never fail or
+stall a delivery tick. A row's event is published once its payload is complete (an
 `alert` stub waits for its fill); status kinds (`market_shock`, `bear_regime`,
 `intraday_trend`) are published to the same topic keyed by kind, as
 `MarketStatusChanged`.
@@ -242,7 +260,7 @@ targets, direction) plus a README paragraph.
 | `alerts.v1.dlq` | dead letter | as source | 1 | 30 d | dispatcher → `ReplayDlq` (manual) |
 | `plan-events.v1` | domain event | plan id | 3 | 30 d | bot publisher → `dispatcher-streams`, reserved `etoro-demo-executor` |
 | `plan-state.v1` | projection | plan id | 3 | **compact** | Streams → readers (replayable latest state) |
-| `delivery-stats.v1` | projection | window start | 1 | 7 d | Streams → readers |
+| `delivery-stats.v1` | projection | window start | 1 | 7 d | Streams → readers; one **final** record per closed window |
 
 Streams' own changelog and repartition topics are created by the Streams app
 through the admin API (broker-wide `auto.create.topics.enable=false` does not
@@ -361,9 +379,13 @@ possible"; the rule that keeps that honest is **every feature does a job the
 service has**, and **production uses final features only** (partner,
 2026-12-16). Preview features appear only in the DLQ CLI and tests, where
 `--enable-preview` is harmless, and the README says why. The table is
-reproduced in the README with file links, and one test per row asserts the
-feature is actually exercised (e.g. the KDF test derives the Python fixture's
-key).
+reproduced in the README with file links. Every row with observable
+behaviour has a behavioural test (e.g. the KDF test derives the Python
+fixture's key; the 513 constructors reject bad input before delegating).
+Runtime rows (AOT cache, compact headers, JFR) are checked by the image smoke
+test from evidence the JVM itself emits: `-Xlog:aot` reporting the cache
+loaded, the JFR file present and containing `jdk.MethodTiming` events, and the
+flag set in `jcmd VM.flags`. Unnamed variables need no test.
 
 | Feature (JEP, status in 25) | Where | The job it does |
 |---|---|---|
@@ -373,8 +395,8 @@ key).
 | Unnamed variables and patterns `_` (456) | the same switches, `catch (… _)` | ignore components a branch does not read |
 | Sequenced collections (431) | `posts.getFirst()`, window `getLast()` | first/last without index arithmetic |
 | Virtual threads (444) | listener + Discord I/O (`spring.threads.virtual.enabled`) | one cheap thread per in-flight send |
-| Scoped values (506, final) | `event_id` / `plan_id` around each record; Logback converter | log correlation without `MDC` leaks across pooled virtual threads |
-| Flexible constructor bodies (513, final) | `AlertEvent`, `PlanState` canonical constructors | normalise and validate before delegating |
+| Scoped values (506, final) | `event_id` / `plan_id` bound around each record's processing; Logback converter | correlation that is unbound by construction when the scope ends, with no `put`/`remove` pairs to forget; logging is synchronous on the bound thread (no async appender), and Kafka client callbacks re-bind explicitly because a binding does not cross threads |
+| Flexible constructor bodies (513, final) | `PlanState(PlanCreated created)` and `DeliveryStats(Instant windowStart)`, **non-canonical** constructors that validate their argument and compute derived fields (initial risk, empty histogram) in statements *before* `this(...)` | the one place 513 matters: work before delegating to the canonical constructor (records' own compact constructors need no JEP) |
 | Key Derivation Function API (510, final) | `EnvelopeVerifier` | HKDF key for the envelope HMAC |
 | Stream gatherers (485) | `/stats/delivery` (`Gatherers.windowSliding` over minute buckets for the moving p95); `ReplayDlq` (`windowFixed` batches) | windowed computation in plain streams |
 | Module import declarations (511, final) | `ReplayDlq.java` (`import module java.base;`, `import module java.net.http;`) | short imports in a single-file tool |
@@ -382,8 +404,12 @@ key).
 | Markdown doc comments (467) | all public types | readable `///` Javadoc |
 | AOT cache + command-line ergonomics + method profiling (483, 514, 515) | Docker build trains `app.aot`; `-XX:AOTCache` | fast start, warm JIT after a deploy |
 | Compact object headers (519, product) | `-XX:+UseCompactObjectHeaders` | smaller heap on a tight box |
-| JFR cooperative sampling (518), CPU-time profiling (509, experimental, Linux), method timing and tracing (520) | always-on recording, 32 MB ring in `logs/`, `jdk.MethodTiming` on `DiscordClient.send` and the Streams processors | evidence for latency questions without attaching a profiler |
-| *Preview, CLI/tests only:* structured concurrency (505), stable values (502), primitive types in patterns (507) | `ReplayDlq` (fan-out over DLQ partitions; lazy clients; exit-code switch) | shown where a JDK change costs nothing |
+| JFR cooperative sampling (518), method timing and tracing (520) | always-on recording, 16 MB ring in `logs/`, `jdk.MethodTiming` on `DiscordClient.send` and the Streams processors | evidence for latency questions without attaching a profiler |
+| *Experimental, local only:* JFR CPU-time profiling (509) | the `profiling` Maven/Docker profile used on a dev machine, never the production image | keeps "final features only in production" true |
+| *Preview, CLI/tests only:* structured concurrency (505), stable values (502) | `ReplayDlq show`: three independent lookups (the DLQ record, its `delivery-results.v1` record, `/plans/{id}/state`) as subtasks of one scope that fails together; the Kafka consumer and HTTP client as stable values created only when a subcommand needs them | shown where a JDK change costs nothing |
+
+Primitive types in patterns (507) was considered and dropped: nothing in the
+service switches over primitives in a way that reads better with it.
 
 Not used, and the README says so rather than forcing them: Foreign Function &
 Memory API (no native library to call), Class-File API (no bytecode to
@@ -402,29 +428,64 @@ Shenandoah (SerialGC is the right collector for a 96 MB heap).
 - `streams/`: one Kafka Streams app (`application.id=dispatcher-streams`,
   `processing.guarantee=exactly_once_v2`, **in-memory** state stores, no
   RocksDB) in the same JVM:
-  - `plan-events.v1` → `groupByKey` → `aggregate` with
-    `PlanState.apply(PlanEvent)` (an exhaustive switch) → KTable
-    `plan-state-store` → `plan-state.v1` (compacted). A wall-clock punctuator
-    tombstones a plan 7 days after `TradeClosed` / `PlanEnded` /
-    `PlanCancelled`, so the store stays bounded (thousands of entries).
-  - `delivery-results.v1` → 1-minute tumbling windows (grace 30 s) →
-    `DeliveryStats` (count per result kind, latency histogram in fixed
-    buckets, so p50/p95/p99 are exact to the bucket) → `delivery-stats.v1`.
+  - **Plan state (Processor API, not the DSL aggregate, because the DSL
+    cannot evict):** `plan-events.v1` → `filter` drops `MarketStatusChanged`
+    (status events never enter the plan store) → `process(PlanStateProcessor)`
+    owning an in-memory `KeyValueStore` `plan-state-store`. Each event goes
+    through `PlanState.apply(PlanEvent)` (an exhaustive switch), the new
+    state is written to the store and forwarded to `plan-state.v1`
+    (compacted). A wall-clock punctuator (every 10 min) **deletes** plans that
+    ended more than 7 days ago from that same store and forwards a tombstone,
+    so the store and the compacted topic both stay bounded. A second small
+    store `ended-plan-ids` keeps only the ids of evicted plans for 30 days
+    (the event topic's retention); a late event for one of them is dropped
+    and counted, never allowed to resurrect a partial state.
+  - **Delivery stats:** `delivery-results.v1` → `selectKey` to one constant
+    key (a repartition, so the three input partitions' counts merge) →
+    1-minute tumbling windows (grace 30 s) → aggregate `DeliveryStats` (count
+    per result kind, latency histogram in fixed buckets) →
+    `suppress(untilWindowCloses)` → `delivery-stats.v1`. The topic carries
+    one final record per window; a window closes when a later record arrives,
+    so on a quiet night the last window lands late, which is acceptable for a
+    history topic. The REST endpoint reads the **window store** directly,
+    including the open window, so ops never waits on suppression.
+  - **Percentiles** are taken from the **sum** of the bucket histograms over
+    the requested span (`Gatherers.windowSliding` merges minute buckets), never
+    by averaging per-minute percentiles.
   - Interactive queries over HTTP on the internal network:
-    `GET /plans/{id}/state` and `GET /stats/delivery?minutes=60` (moving p95 via
-    stream gatherers). A restart rebuilds the in-memory stores from their
-    changelogs (seconds at this size).
+    `GET /plans/{id}/state` and `GET /stats/delivery?minutes=60`. While a store
+    is restoring or rebalancing (`InvalidStateStoreException`) both return
+    **503 with `Retry-After`**, never 500; ops-watch ignores a 503 for 2
+    minutes after a dispatcher start. A restart rebuilds the in-memory stores
+    from their changelogs (seconds at this size).
+  - Client budgets fit the 96 MB heap: `num.stream.threads=1`,
+    `statestore.cache.max.bytes=2MiB`; every producer (dispatcher result,
+    DLQ, Streams) `buffer.memory=4MiB`; consumers `fetch.max.bytes=4MiB`,
+    `max.partition.fetch.bytes=2.5MiB` (one 2 MiB alert fits). A test boots
+    the full context with `-Xmx96m` and runs the burst test without
+    `OutOfMemoryError`.
   - These projections are display and ops data only; Postgres stays the truth.
-- `tools/ReplayDlq.java`: a single-file CLI shipped in the image (`docker
-  compose exec alert-dispatcher java --enable-preview --source 25
-  -cp /app/lib/* tools/ReplayDlq.java list|show|export|replay-shadow …`).
+- `tools/ReplayDlq.java`: a single-file CLI shipped in the image. The image
+  holds the app as an **extracted layered jar** (`java -Djarmode=tools -jar
+  app.jar extract --layers`), so `/app/lib/` is a real directory of jars;
+  the same layout is what the AOT cache is trained on, so training and runtime
+  classpaths match. Run as `docker compose exec alert-dispatcher java -Xmx48m
+  -XX:-FlightRecorder --enable-preview --source 25 -cp '/app/lib/*'
+  tools/ReplayDlq.java list|show|export|replay-shadow …`; the service's own
+  JVM flags live in its entrypoint, never in `JAVA_TOOL_OPTIONS`, so the CLI
+  does not inherit them, and the 48 MB CLI fits beside the service under the
+  288m cap. The source file is never compiled into the production jar (its
+  preview class files would not load there); its JUnit tests live in a
+  separate Maven module, `tools-test`, that compiles it as a test source with
+  `--enable-preview`. Secrets are read from the container environment
+  (`ALERT_SIGNING_SECRET`), never from the command line.
   `list`, `show` and `export` (JSON for a bug report) are read-only.
   **A dead-lettered alert is never replayed to a live channel**: the bot
   already posted it directly when the `rejected` result arrived, so a live
   replay would double it. `replay-shadow <offset>` re-publishes the record with
   `shadow: true`, every channel rewritten to the shadow channel and a fresh
-  deadline, signed with a key the operator supplies from `.env`, to reproduce
-  a failure after a fix. Read-only modes are covered by unit tests,
+  deadline, re-signed with the key derived from the container's
+  `ALERT_SIGNING_SECRET`, to reproduce a failure after a fix. Read-only modes are covered by unit tests,
   `replay-shadow` by a Testcontainers test.
 - `discord/`: Spring `RestClient` (JDK HTTP client, 3 s connect / 10 s read),
   `POST /channels/{id}/messages`, JSON or multipart with the PNG, `components`,
@@ -448,7 +509,8 @@ one test fixture method at 15 proves the setting.
 **Footprint (tuned HotSpot, partner's choice over a native image, 2026-12-16):**
 `-XX:+UseSerialGC -Xmx96m -XX:MaxMetaspaceSize=96m -Xss512k
 -XX:ReservedCodeCacheSize=32m -XX:+UseCompactObjectHeaders
--XX:AOTCache=app.aot -XX:StartFlightRecording=…maxsize=32m`, Spring Boot
+-XX:AOTCache=app.aot -XX:StartFlightRecording=…maxsize=16m` (JFR's native
+buffers count against the cap and are inside the 240 MB RSS bar), Spring Boot
 with lazy initialisation off but unused auto-configurations excluded.
 Target RSS 180–220 MB; compose `mem_limit: 288m`, `cpus: "0.25"`,
 `oom_score_adj: 300`. The plan's first Java task measures RSS idle and under
@@ -511,6 +573,10 @@ passes, both read-only through `scripts/ops/ssh-hetzner.sh`:**
   safety net, not working memory); scan duration p95 ≤ pass A's p95 × 1.10;
   no container restart or OOM kill. A miss rolls step 1 back (§ Rollback) and
   goes to the partner with both passes' numbers.
+- **Pass C and D repeat the same bars** on the first `shadow` session (pass B
+  ran the dispatcher idle, so it never saw real sends or 2 MiB records) and on
+  the first `java` session; a miss at either rolls back to the previous mode
+  and goes to the partner.
 
 ## Error handling summary
 
@@ -538,7 +604,8 @@ An unreachable stats endpoint is itself a warning, never a crash.
 `scripts/ops/rollback_to.sh` and `scripts/ops/rollback_code.sh` learn the new
 services:
 
-1. **Drain first.** Both scripts set `ALERT_DELIVERY=python`, SIGHUP the bot,
+1. **Drain first.** Both scripts set `ALERT_DELIVERY=python` **and
+   `PLAN_EVENTS_PUBLISH=off`**, SIGHUP the bot,
    and wait until no undelivered row has `handed_off_at` (bounded by 60 s; a
    row still handed off at the bound is reported and the script stops for the
    partner). This is needed because an image older than v276 knows neither
@@ -574,10 +641,15 @@ compose blocks deleted in a commit.
   drain check (script test with a fake queue).
 - **Python, events and signing:** each `notify_queue` kind → event type
   (pinned mapping table), stub alert not published until filled, publish
-  marks `event_published_at`, prune skips unpublished rows while publishing is
-  on, publish off the event loop; HKDF against the RFC 5869 test vectors, HMAC
-  header on every envelope, previous-secret rotation; ops-watch stats rule
-  including an unreachable endpoint.
+  `mark_event_published` on a delivered and an undelivered row, the cutoff
+  (older rows neither published nor blocking prune), prune skipping
+  unpublished rows at or after the cutoff, a broker outage leaving the
+  delivery tick untouched (publisher backs off), publish off the event loop;
+  config refusing `on` without a cutoff and `shadow`/`java` without a secret;
+  HKDF against the RFC 5869 test vectors with the pinned parameters, HMAC
+  header on every envelope, a tampered value and a wrong key both rejected,
+  previous-secret rotation; ops-watch stats rule including an unreachable
+  endpoint and a 503 within 2 minutes of a start.
 - **Contract:** committed deterministic fixtures for both schemas
   (`alert-event.v1`, `plan-event.v1`), validated by pytest and JUnit; one
   shared signed fixture proves Python's HKDF/HMAC and Java's `KDF` agree.
@@ -588,11 +660,16 @@ compose blocks deleted in a commit.
   per-key ordering, 429 with `Retry-After`, 5xx retry then `expired`, lost
   response + nonce replay, DLQ on a bad payload, crash-before-commit replay
   under the transaction manager, components and flags passed through, bad
-  signature dead-lettered. **Streams:** `TopologyTestDriver` tests for the
-  plan-state aggregate (every event type, out-of-order arrival, tombstone after
-  7 days via the punctuator's wall clock), the delivery-stats windows (grace,
-  late record, percentile buckets), and one Testcontainers test for the
-  interactive-query endpoints after a restart. **Feature map:** one test per
+  signature dead-lettered (tampered value, wrong key). **Streams:**
+  `TopologyTestDriver` tests for the plan-state processor (every event type,
+  out-of-order arrival, `MarketStatusChanged` filtered out, eviction from the
+  store plus tombstone after 7 days via the punctuator's wall clock, a late
+  event for an evicted plan dropped and counted), the delivery-stats windows
+  (three input partitions merged into one count, grace, late record, one final
+  record per window after suppression, percentile from the merged histogram,
+  never the mean of per-minute percentiles), and one Testcontainers test for
+  the interactive-query endpoints returning 503 during restore and then the
+  right answer. **Feature map:** one test per
   table row proves the feature is exercised. **CLI:** `ReplayDlq` read-only
   modes, and `replay-shadow` refusing a live channel.
 - **CI:** one new job, `alert-dispatcher`, runs `mvn -B verify` (tests + PMD)
@@ -606,8 +683,10 @@ compose blocks deleted in a commit.
    gate).
 1. Deploy `kafka`, `kafka-init` and `alert-dispatcher` with
    `ALERT_DELIVERY=python` and `PLAN_EVENTS_PUBLISH=on`; run capacity pass B.
-   Also check the event stream: every `notify_queue` row of the session has
-   exactly one `plan-events.v1` record, and `/plans/{id}/state` matches
+   Also check the event stream: every `notify_queue` row of the session at or
+   after `PLAN_EVENTS_SINCE` has exactly one **distinct `event_id`** in
+   `plan-events.v1` (a crash between produce and mark may legitimately
+   duplicate a record; consumers dedup on the header), and `/plans/{id}/state` matches
    Postgres for every plan that changed that session.
 2. `shadow` for **5 NY sessions that include at least one session open with a
    burst of ≥ 5 alerts inside 5 minutes** (if none occurs, extend until one
@@ -698,3 +777,32 @@ ADVISORY
 - veteran-trader: shadow may miss the open burst; switch timing -- applied: burst requirement, busiest-window p99, switch outside 09:00–10:30 ET.
 - veteran-trader: N×timeout during a broker outage in a burst -- applied: 60 s circuit breaker, 2 s timeout.
 - veteran-trader: mirror and full alert must not dedupe each other -- applied: nonce derived from `event_id` + `role`.
+
+## Panel review — revision 2026-12-16 (delta `253a6b5b5..a13becbe3`)
+
+Staff-engineer and senior-engineer seats re-ran on the revision; veteran-trader not re-run (no change to alert timing or content).
+
+BLOCKING
+
+- staff-engineer: the publisher marked through `mark_payload`, which matches only undelivered rows (`notify_queue.py:155`), so delivered rows republished forever and, with the new prune rule, were never pruned -- applied: `mark_event_published` on any row, `PLAN_EVENTS_SINCE` cutoff, prune rule scoped to the cutoff.
+- staff-engineer: rollback left `PLAN_EVENTS_PUBLISH` on against a stopped broker, which could stall the tick (60 s default `max.block.ms`) -- applied: rollback turns it off first; publisher is its own task with 2 s/5 s timeouts and a 60 s backoff, never part of the tick.
+- senior-engineer: JEP 513 row did no work on records' canonical constructors -- applied: two non-canonical constructors that work before `this(...)`.
+- senior-engineer: a DSL aggregate cannot be evicted by a punctuator, and late events could resurrect evicted plans -- applied: Processor API with its own store, eviction plus tombstone, `ended-plan-ids` guard.
+
+ADVISORY
+
+- staff-engineer: pass B ran the dispatcher idle -- applied: passes C and D on the first shadow and java sessions.
+- staff-engineer: client buffer defaults exceed a 96 MB heap -- applied: pinned `buffer.memory`, fetch sizes, Streams cache, one stream thread, `-Xmx96m` burst test.
+- staff-engineer: always-on JEP 509 contradicted "final only in production" -- applied: 509 moved to a local `profiling` profile; JFR ring cut to 16 MB and counted in the RSS bar.
+- staff-engineer: rotation order and empty-secret behaviour -- applied: three-step order; config refuses shadow/java without a secret; dispatcher unhealthy without it.
+- staff-engineer, senior-engineer: CLI secret on the command line -- applied: read from the container environment.
+- staff-engineer: "exactly one record" unsatisfiable after a crash -- applied: distinct `event_id` count.
+- staff-engineer: `MarketStatusChanged` entered the plan store -- applied: filtered before the processor.
+- senior-engineer: stats across 3 partitions without a re-key, intermediate updates, idle windows -- applied: constant-key repartition, `suppress(untilWindowCloses)`, endpoint reads the window store.
+- senior-engineer: moving p95 must merge histograms -- applied: stated and tested.
+- senior-engineer: stores throw during restore -- applied: 503 with `Retry-After`, ops-watch grace.
+- senior-engineer: HKDF parameters unpinned, no constant-time compare, Python negative case -- applied.
+- senior-engineer: structured concurrency had nothing to fan out over; 507 contrived -- applied: three real lookups in `show`; 507 dropped.
+- senior-engineer: CLI JVM in the service's cgroup, fat-jar classpath, preview classes in the prod jar, test reachability -- applied: `-Xmx48m`, flags in the entrypoint not `JAVA_TOOL_OPTIONS`, extracted layered jar (also fixes AOT training classpath), `tools-test` module.
+- senior-engineer: ScopedValue rationale -- applied: reworded (scoped unbinding; synchronous logging; callbacks re-bind).
+- senior-engineer: "one test per row" untestable for runtime rows -- applied: behavioural tests where observable, JVM-emitted evidence in the image smoke test otherwise.
