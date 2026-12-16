@@ -1,6 +1,6 @@
 <div class="shell">
-  <!-- v247 (spec v240 §5), v274: a 64px icon rail. The diamond mark heads it, the
-       seven work destinations follow, System sits at the foot. Each entry is a
+  <!-- v247 (spec v240 §5), v274, v275: a 64px icon rail. The diamond mark heads it,
+       the seven work destinations follow, Credit and (for the admin) System sit at the foot. Each entry is a
        24px icon in a 44x44 link named by its aria-label; its sb-hint shows
        the name beside it on hover (after the hint delay), on focus and on a
        touch long-press, one at a time. The active entry has the accent-soft
@@ -28,7 +28,7 @@
     </ul>
 
     @if (railFoot().length) {
-      <ul class="nav rail-foot" aria-label="System">
+      <ul class="nav rail-foot" aria-label="More">
         @for (entry of railFoot(); track entry.path) {
           <li>
             <a #link class="rail-link" [routerLink]="entry.path"

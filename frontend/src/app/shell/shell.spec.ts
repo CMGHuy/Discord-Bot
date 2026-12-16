@@ -364,11 +364,11 @@ describe('shell navigation', () => {
     const css = componentCss('app/shell/shell.ts').replace(/\s+/g, ' ');
     expect(css).toMatch(/max-width: 1439px\) \{ \.topbar \{[^}]*gap: var\(--space-10\)/);
   });
-  it('keeps the work destinations and System as two named lists', () => {
+  it('keeps the work destinations and the foot as two named lists (v275: the foot is "More")', () => {
     const f = createShell();
     f.detectChanges();
     const lists = (f.nativeElement as HTMLElement).querySelectorAll('nav.rail ul.nav[aria-label]');
-    expect([...lists].map((ul) => ul.getAttribute('aria-label'))).toEqual(['Destinations', 'System']);
+    expect([...lists].map((ul) => ul.getAttribute('aria-label'))).toEqual(['Destinations', 'More']);
   });
 
   it('cycles the text-size control in the profile menu through 90/100/110/125 and wraps back to 90', () => {
@@ -644,6 +644,7 @@ describe('shell icon rail (v247, spec v240 §5)', () => {
         { path: 'plans/:id', component: Blank },
         { path: 'insights/analytics', component: Blank },
         { path: 'guide', component: Blank }, { path: 'guide/:slug', component: Blank },
+        { path: 'credit', component: Blank },
         { path: 'system/versions', component: Blank },
       ]),
     });
@@ -696,16 +697,17 @@ describe('shell icon rail (v247, spec v240 §5)', () => {
 
   const tap = () => new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
 
-  it('draws eight labelled destinations, seven work entries then System at the foot (v247, v274)', async () => {
+  it('draws nine labelled destinations, seven work entries then Credit and System at the foot (v274, v275)', async () => {
     const { el } = await mount();
     const rail = el.querySelector('nav.rail')!;
     expect(rail.getAttribute('aria-label')).toBe('Primary');
     expect(rail.firstElementChild!.matches('a.rail-brand')).toBe(true);
     const lists = [...rail.querySelectorAll(':scope > ul.nav')];
     expect(lists.map((ul) => ul.className)).toEqual(['nav rail-work', 'nav rail-foot']);
+    expect(lists[1].getAttribute('aria-label')).toBe('More');
     const labels = (ul: Element) => [...ul.querySelectorAll(':scope > li > a.rail-link')].map(labelOf);
     expect(labels(lists[0])).toEqual(['Dashboard', 'Watchlist', 'Trades', 'Calendar', 'Risk', 'Insights', 'Guide']);
-    expect(labels(lists[1])).toEqual(['System']);
+    expect(labels(lists[1])).toEqual(['Credit', 'System']);
     expect(lists[1].nextElementSibling!.matches('.rail-version')).toBe(true);
     expect(rail.querySelector('.rail-divider, sb-nav-indicator, .nav-group-label')).toBeNull();
   });
@@ -713,18 +715,20 @@ describe('shell icon rail (v247, spec v240 §5)', () => {
   const asViewer = (name = 'viewer1') =>
     patchState(unprotected(TestBed.inject(SessionStore)), { status: 'authenticated', username: name, role: 'viewer' });
 
-  it('drops the System foot list for a viewer and keeps the version hint at the foot (v207)', async () => {
+  it('gives a viewer a foot of Credit alone, System gone, the version hint after it (v207, v275)', async () => {
     asViewer();
     const { el } = await mount();
     const rail = el.querySelector('nav.rail')!;
     const lists = [...rail.querySelectorAll(':scope > ul.nav')];
-    expect(lists.map((ul) => ul.className)).toEqual(['nav rail-work']);
+    expect(lists.map((ul) => ul.className)).toEqual(['nav rail-work', 'nav rail-foot']);
     expect([...lists[0].querySelectorAll('a.rail-link')].map(labelOf))
       .toEqual(['Dashboard', 'Watchlist', 'Trades', 'Calendar', 'Risk', 'Insights', 'Guide']);
+    expect([...lists[1].querySelectorAll('a.rail-link')].map(labelOf)).toEqual(['Credit']);
     expect(rail.querySelector('a[href="/system"]')).toBeNull();
-    const version = lists[0].nextElementSibling as HTMLElement;
+    const version = lists[1].nextElementSibling as HTMLElement;
     expect(version.matches('.rail-version')).toBe(true);
-    expect(version.style.marginTop).toBe('auto');
+    // The foot list's own `margin-top: auto` pushes it down; the hint needs none.
+    expect(version.style.marginTop).toBe('');
   });
 
   it('shows the read-only badge first in the status cluster for a viewer only (v207)', async () => {
@@ -768,7 +772,7 @@ describe('shell icon rail (v247, spec v240 §5)', () => {
     asViewer();
     const { el } = await mount();
     const links = [...el.querySelectorAll<HTMLAnchorElement>('nav.rail a.rail-link')];
-    expect(links.map(labelOf)).toEqual(['Dashboard', 'Watchlist', 'Trades', 'Calendar', 'Risk', 'Insights', 'Guide']);
+    expect(links.map(labelOf)).toEqual(['Dashboard', 'Watchlist', 'Trades', 'Calendar', 'Risk', 'Insights', 'Guide', 'Credit']);
     expect(el.querySelectorAll('nav.rail li > sb-hint')).toHaveLength(links.length);
     expect([...el.querySelectorAll('nav.rail li [role="tooltip"]')].map((tip) => tip.textContent!.trim()))
       .not.toContain('System');
@@ -855,6 +859,7 @@ describe('shell icon rail (v247, spec v240 §5)', () => {
     ['/plans/7', 'Trades'],
     ['/insights/analytics?tab=tuning#x', 'Insights'],
     ['/guide', 'Guide'], ['/guide/glossary#r-multiple', 'Guide'],
+    ['/credit', 'Credit'],
     ['/system/versions', 'System'],
   ])('lights exactly one entry, aria-current, on %s', async (url, label) => {
     const { fixture, el } = await mount();

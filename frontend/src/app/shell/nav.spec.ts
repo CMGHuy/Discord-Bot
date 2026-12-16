@@ -17,17 +17,19 @@ const paths = (entries: readonly { path: string }[]) => entries.map((entry) => e
 const titleAt = (path: string) => routes.find((route) => `/${route.path}` === path)?.title;
 
 describe('NAV_ENTRIES (v202 §1)', () => {
-  it('is eight destinations in rail order, Guide after Insights, System alone at the foot (v274)', () => {
+  it('is nine destinations in rail order, Credit then System at the foot (v274, v275)', () => {
     expect(NAV_ENTRIES.map((entry) => [entry.path, entry.label])).toEqual([
       ['/dashboard', 'Dashboard'], ['/watchlist', 'Watchlist'], ['/trades', 'Trades'], ['/calendar', 'Calendar'],
-      ['/risk', 'Risk'], ['/insights', 'Insights'], ['/guide', 'Guide'], ['/system', 'System'],
+      ['/risk', 'Risk'], ['/insights', 'Insights'], ['/guide', 'Guide'], ['/credit', 'Credit'], ['/system', 'System'],
     ]);
     expect(NAV_ENTRIES.find((entry) => entry.path === '/calendar')?.icon).toBe('calendar');
     expect(NAV_ENTRIES.find((entry) => entry.path === '/guide')).toEqual({ path: '/guide', label: 'Guide', icon: 'guide' });
-    expect(paths(NAV_ENTRIES.filter((entry) => entry.foot))).toEqual(['/system']);
+    expect(NAV_ENTRIES.find((entry) => entry.path === '/credit'))
+      .toEqual({ path: '/credit', label: 'Credit', icon: 'profile', foot: true });
+    expect(paths(NAV_ENTRIES.filter((entry) => entry.foot))).toEqual(['/credit', '/system']);
   });
 
-  it('gives Insights and System their sections; Trades, Calendar and Guide are single pages (v247, v274)', () => {
+  it('gives Insights and System their sections; Trades, Calendar, Guide and Credit are single pages (v247, v274, v275)', () => {
     const sections = Object.fromEntries(
       NAV_ENTRIES.map((entry) => [entry.path, entry.sections?.map((s) => [s.path, s.label]) ?? null]),
     );
@@ -35,6 +37,7 @@ describe('NAV_ENTRIES (v202 §1)', () => {
       '/dashboard': null, '/watchlist': null, '/trades': null, '/calendar': null, '/risk': null,
       '/insights': [['/insights/analytics', 'Analytics'], ['/insights/research', 'Research'], ['/insights/reports', 'Reports']],
       '/guide': null,
+      '/credit': null,
       '/system': [['/system', 'Health'], ['/system/versions', 'Versions']],
     });
   });
@@ -162,6 +165,8 @@ describe('navEntryFor (v202 second-segment rule)', () => {
     ['/insights/reports?tab=gates', ['Insights', 'Reports']],
     ['/guide', ['Guide', null]],
     ['/guide/glossary#r-multiple', ['Guide', null]],
+    ['/credit', ['Credit', null]],
+    ['/credit?ref=cv#contact', ['Credit', null]],
     ['/system?tab=providers', ['System', 'Health']],
     ['/system/versions', ['System', 'Versions']],
     ['/versions', ['System', 'Versions']],
@@ -210,6 +215,7 @@ describe('destinationFor', () => {
     ['/calendar/2026-10-01', '/calendar'],
     ['/system/versions', '/system'],
     ['/risk', '/risk'],
+    ['/credit', '/credit'],
     ['/ui', null],
     ['', null],
   ])('is the destination path of %j', (url, expected) => {
@@ -225,7 +231,7 @@ describe('isSectionUrl', () => {
 
   it.each(['/trades', '/trades/812', '/trades/analytics', '/trades/calendar', '/calendar', '/calendar/2026-10-01',
     '/system', '/system?tab=logs', '/risk', '/watchlist/NVDA', '/plans/5', '/ui', '',
-    '/guide', '/guide/glossary'])('is false for %j', (url) => {
+    '/guide', '/guide/glossary', '/credit'])('is false for %j', (url) => {
     expect(isSectionUrl(url)).toBe(false);
   });
 });
@@ -244,6 +250,7 @@ describe('breadcrumbFor (Destination / Section)', () => {
     ['/watchlist/NVDA', 'NVDA', ['Watchlist', 'NVDA']],
     ['/guide', null, ['Guide']],
     ['/guide/glossary', 'Glossary', ['Guide', 'Glossary']],
+    ['/credit', null, ['Credit']],
   ])('reads %s (detail %j) as %j', (url, detail, expected) => {
     expect(breadcrumbFor(url, detail)).toEqual(expected);
   });
@@ -284,8 +291,10 @@ describe('navEntriesFor (v207)', () => {
     expect(navEntriesFor(true)).toBe(NAV_ENTRIES);
   });
 
-  it('drops System for a viewer and keeps the rest in rail order', () => {
-    expect(paths(navEntriesFor(false))).toEqual(['/dashboard', '/watchlist', '/trades', '/calendar', '/risk', '/insights', '/guide']);
+  it('drops System for a viewer and keeps the rest in rail order, Credit included (v275)', () => {
+    expect(paths(navEntriesFor(false))).toEqual(
+      ['/dashboard', '/watchlist', '/trades', '/calendar', '/risk', '/insights', '/guide', '/credit'],
+    );
   });
 
   it('filters the entries it is given', () => {
