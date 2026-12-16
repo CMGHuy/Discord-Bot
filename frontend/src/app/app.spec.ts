@@ -4,9 +4,19 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideLocationMocks } from '@angular/common/testing';
 import { Component, provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router, Routes, provideRouter } from '@angular/router';
+import {
+  NavigationCancel,
+  NavigationEnd,
+  NavigationError,
+  NavigationStart,
+  Router,
+  Routes,
+  provideRouter,
+  type Event as RouterEvent,
+} from '@angular/router';
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
+import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { errorInterceptor } from './api/interceptors';
@@ -109,6 +119,36 @@ describe('App, the auth gate (v275, spec v274 B1)', () => {
     await go('/credit');
     await go('/locked');
     expect(TestBed.inject(Location).path()).toBe('/credit');
+    expect(rendered()).toEqual(['sb-public-credit']);
+  });
+
+  /* App re-reads Location on every settled navigation, not only
+   * NavigationEnd. Through the real router a refused navigation always puts
+   * the old URL back, so these move the address bar without navigating and
+   * then emit the settling event straight on router.events: the view must
+   * follow for each of the three kinds. */
+  const SETTLED = {
+    NavigationEnd: () => new NavigationEnd(1, '/trades', '/trades'),
+    NavigationCancel: () => new NavigationCancel(1, '/trades', 'refused by a guard'),
+    NavigationError: () => new NavigationError(1, '/trades', new Error('no route')),
+  } as const;
+
+  it.each(Object.keys(SETTLED) as (keyof typeof SETTLED)[])(
+    're-reads the path on %s, leaving the public page for login', (kind) => {
+      setup('anonymous', '/credit');
+      expect(rendered()).toEqual(['sb-public-credit']);
+      TestBed.inject(Location).go('/trades');
+      (TestBed.inject(Router).events as Subject<RouterEvent>).next(SETTLED[kind]());
+      fixture.detectChanges();
+      expect(fixture.componentInstance.onCredit()).toBe(false);
+      expect(rendered()).toEqual(['sb-login']);
+    });
+
+  it('ignores a navigation that has not settled yet', () => {
+    setup('anonymous', '/credit');
+    TestBed.inject(Location).go('/trades');
+    (TestBed.inject(Router).events as Subject<RouterEvent>).next(new NavigationStart(1, '/trades'));
+    fixture.detectChanges();
     expect(rendered()).toEqual(['sb-public-credit']);
   });
 
