@@ -63,6 +63,10 @@ WORKSPACES = (
     "cockpit", "universe",
 )
 
+#: Bare paths also served with a trailing slash. /credit is a link people paste
+#: (v275), and the client's `isCreditPath` accepts both spellings.
+_SLASH_TOLERANT = frozenset({"/credit"})
+
 #: Hashed filenames (`main-FWP2ASZR.js`) are immutable by construction: a
 #: changed file gets a different name, so it can never need revalidating.
 IMMUTABLE_CACHE = "public, max-age=31536000, immutable"
@@ -188,4 +192,5 @@ def register(app) -> None:
             if rule in taken:
                 log.info("SPA route %s not registered: the Jinja UI owns it", rule)
                 continue
-            app.add_url_rule(rule, endpoint, view)
+            options = {"strict_slashes": False} if rule in _SLASH_TOLERANT else {}
+            app.add_url_rule(rule, endpoint, view, **options)

@@ -160,6 +160,9 @@ def test_credit_is_a_served_destination_not_an_old_name(client, built):
     response = client.get("/credit")
     assert response.status_code == 200 and b"sb-root" in response.data
     assert client.get("/credit?from=login").status_code == 200
+    # A pasted link may end in a slash; the client's isCreditPath accepts it.
+    slashed = client.get("/credit/")
+    assert slashed.status_code == 200 and b"sb-root" in slashed.data
 
 
 def test_an_unknown_path_is_still_a_404(client, built):
