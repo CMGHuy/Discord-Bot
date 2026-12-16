@@ -14,6 +14,7 @@ import { authGuard } from './shell/auth.guard';
  *
  * `canMatch` rather than `canActivate` on the guard: canMatch runs before
  * the loader, so an unauthenticated navigation never downloads the chunk.
+ * Every route is guarded except `credit` (v275), the public Credit page.
  *
  * Trades list state -- filters, sort, page -- belongs in query parameters,
  * not in the store alone (spec v13 Decision 5). A filtered view has to
@@ -165,6 +166,18 @@ export const routes: Routes = [
   },
   { path: 'insights/guide', pathMatch: 'full', redirectTo: 'guide' },
   { path: 'insights/guide/:slug', redirectTo: 'guide/:slug' },
+  // v275 (spec v274 B1): the Credit page, the one route with no authGuard.
+  // An anonymous visitor sees it through App's public branch -- there is no
+  // outlet then; the route only has to match so the router keeps /credit --
+  // and a signed-in one inside the shell, from the rail foot. Literal
+  // strings rather than CREDIT_TITLE: this table imports no page module
+  // (app.routes.spec asserts the two agree).
+  {
+    path: 'credit',
+    title: 'Credit',
+    data: { subtitle: 'Who built this site, and how to reach them' },
+    loadComponent: () => import('./workspaces/credit/credit').then((m) => m.CreditPage),
+  },
   {
     path: 'ui',
     canMatch: [authGuard],

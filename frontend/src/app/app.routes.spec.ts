@@ -15,6 +15,7 @@ import { authGuard } from './shell/auth.guard';
 import { SessionStore } from './stores/session.store';
 import { installMatchMediaPolyfill } from './testing/match-media-polyfill';
 import { TradeDetail } from './workspaces/trades/trade-detail';
+import { CREDIT_DESCRIPTION, CREDIT_TITLE, CreditPage } from './workspaces/credit/credit';
 
 // The detail routes render TradeChart, and lightweight-charts asks for
 // matchMedia the moment a chart exists. See the polyfill for why.
@@ -197,8 +198,9 @@ describe('routing, unauthenticated', () => {
 
   it('matches no workspace route at all', async () => {
     // canMatch, not canActivate: the guard runs BEFORE loadComponent, so
-    // the workspace chunk is never even fetched. With every route guarded
-    // there is nothing left to match, which is the intended outcome --
+    // the workspace chunk is never even fetched. With every route but
+    // `credit` (v275) guarded there is nothing left to match here, which is
+    // the intended outcome --
     // there is no unauthenticated view of this app to fall back to, because
     // the login form replaces the shell rather than living inside it.
     const router = TestBed.inject(Router);
@@ -233,13 +235,13 @@ function stubbed(): Routes {
   });
 }
 
-function configureStubbed() {
+function configureStubbed(authenticated = true) {
   TestBed.configureTestingModule({
     providers: [
       provideZonelessChangeDetection(),
       provideRouter(stubbed()),
       provideLocationMocks(),
-      { provide: SessionStore, useValue: { isAuthenticated: () => true, isAdmin: () => true } },
+      { provide: SessionStore, useValue: { isAuthenticated: () => authenticated, isAdmin: () => authenticated } },
     ],
   });
 }
@@ -390,5 +392,34 @@ describe('route guards (v207)', () => {
     expect(system.map((route) => route.path)).toEqual(['system/versions', 'system']);
     expect(routes.filter((route) => route.canMatch?.includes(adminGuard))).toEqual(system);
     for (const route of system) expect(route.canMatch).toEqual([authGuard, adminGuard]);
+  });
+});
+
+describe('the public Credit route (v275, spec v274 B1)', () => {
+  const credit = () => routes.find((route) => route.path === 'credit');
+
+  it('is the one lazy route with no guard', () => {
+    const open = routes.filter((route) => (route.loadChildren || route.loadComponent) && !route.canMatch);
+    expect(open.map((route) => route.path)).toEqual(['credit']);
+    expect(credit()?.canActivate).toBeUndefined();
+  });
+
+  it('titles the page with the strings CreditPage hands sb-page, and loads CreditPage', async () => {
+    expect(credit()?.title).toBe(CREDIT_TITLE);
+    expect(credit()?.data?.['subtitle']).toBe(CREDIT_DESCRIPTION);
+    expect(await credit()!.loadComponent!()).toBe(CreditPage);
+  });
+
+  it('sits above the gallery and the catch-all, so /credit is never swallowed', () => {
+    const at = (path: string) => routes.findIndex((route) => route.path === path);
+    expect(at('credit')).toBeGreaterThanOrEqual(0);
+    expect(at('credit')).toBeLessThan(at('ui'));
+    expect(at('credit')).toBeLessThan(at('**'));
+  });
+
+  it('matches for an anonymous visitor, while every workspace still refuses one', async () => {
+    configureStubbed(false);
+    expect(await land('/credit')).toEqual({ url: '/credit', paths: [undefined, 'credit'] });
+    await expect(TestBed.inject(Router).navigateByUrl('/trades')).rejects.toThrow();
   });
 });

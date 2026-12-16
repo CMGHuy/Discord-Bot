@@ -4,7 +4,8 @@ import { CanMatchFn } from '@angular/router';
 import { SessionStore } from '../stores/session.store';
 
 /**
- * Protects all six workspace routes.
+ * Protects every workspace route except `credit` (v275), the one page an
+ * anonymous visitor may see (App renders it outside the shell).
  *
  * A `CanMatchFn`, not a `CanActivateFn`: `canMatch` runs *before* the
  * router resolves the route's `loadComponent`, so an unauthenticated

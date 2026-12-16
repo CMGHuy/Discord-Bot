@@ -148,6 +148,7 @@ const PAGE_ROUTES = [
   'analytics/analytics.ts',
   'calendar/calendar.ts',
   'calendar/day/calendar-day.ts',
+  'credit/credit.ts',
   'dashboard/dashboard.ts',
   'gallery/gallery.ts',
   'guide/guide.ts',
