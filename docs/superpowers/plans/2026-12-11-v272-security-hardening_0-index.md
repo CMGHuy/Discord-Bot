@@ -246,7 +246,7 @@ contract dependency.
 - **V272-39 → V272-39b → V272-40 → V272-40b → V272-41** sequential (shared
   `write-calls.ts`, `api-client.ts`, `models.ts`); V272-40 needs V272-30b, -32,
   -34b; V272-41 needs V272-38b.
-- **V272-42 → V272-43 → V272-44** last: rollout, self-attack against the
+- **V272-42 → V272-42b → V272-43 → V272-43b → V272-44** last: rollout, self-attack against the
   deployed whole, docs.
 
 ## Parts
@@ -271,7 +271,7 @@ contract dependency.
 | 9 | `2026-12-11-v272-security-hardening_9-sessions-tokens.md` | V272-33..V272-35b | Session epoch, token store and routes, Bearer resolution and scope |
 | 10 | `2026-12-11-v272-security-hardening_10-basic-removal.md` | V272-36..V272-38b | Basic removed from four readers, scripts on tokens, security-event call sites |
 | 11 | `2026-12-11-v272-security-hardening_11-frontend.md` | V272-39..V272-41 (incl. 39b, 40b) | Login TOTP step, Security tab, security-log panel |
-| 12 | `2026-12-11-v272-security-hardening_12-rollout-attack.md` | V272-42..V272-44 | Part C rollout and rotation rows 6–7, self-attack pass, docs and mirrors |
+| 12 | `2026-12-11-v272-security-hardening_12-rollout-attack.md` | V272-42..V272-44 (incl. 42b, 43b) | Part C rollout and rotation rows 6–7, self-attack pass, docs and mirrors |
 
 ## Handoff
 
@@ -405,6 +405,13 @@ contract dependency.
   - `totp_expired` returns to the password step with fields kept; a 503 at the password step shows the server's text (status 0 still "Could not reach the admin").
   - Three-width checks in 39b/40b need 2FA enrolled on a local admin; 40b turns it off again afterwards.
   - Fixed by controller: part 10's V272-38 `_step_kind` read body key `recovery`; corrected to `recovery_code` (V272-31b's contract).
+- 2026-12-16, part 12 writer (controller accepted):
+  - Split: V272-42 -> 42b (2FA, TOTP key row 7, tokens), V272-43 -> 43b (live pass, Results). "Cut D" = worktree HEAD after V272-41.
+  - The cut-C admin has no `set_admin_password.py`, so V272-42 sets the hash with a hidden-prompt snippet the partner runs inside the running cut-C admin; the plaintext line goes only after the cut-D sign-in works (rollback to cut C then needs it written back).
+  - **Partner prep for the local self-attack:** local `.env` needs `ADMIN_ENV=development`, `ADMIN_COOKIE_SECURE=false`, a real `ADMIN_PASSWORD` and an `ADMIN_TOTP_KEY` (`rotate_totp_key.py --env-path .env`). Brute-force/lockout steps run last (15-min lock). Any FAIL stops the task; the fix is its own task.
+  - Live pass uses the `laptop-scripts` read token for viewer GETs and a temporary `SELF_ATTACK_ADMIN_TOKEN` the partner mints and revokes.
+  - **Open:** `vm-smoke` expires after 365 days (date in `rotation.md` § API tokens) and the deploy smoke then fails 401; nothing reminds anyone.
+  - V272-44 aligns `replicate-prod-db` (apply_db_roles after every restore; dump is `--no-privileges`), `prod-incident` (token login), `deploy`/`staff-engineer` (30 s poll replaces SIGHUP), rewrites CLAUDE.md :25-26 in place (stays 199 lines). Expect a merge overlap on `.agents/skills/prod-incident` (uncommitted edits from another session in the main tree).
 - 2026-12-16, controller: every commit step is a single subject line, no trailer (partner's rule); the `Co-Authored-By` trailers parts 1–8b carried were removed and Global Constraints corrected.
 
 ## Task ledger
@@ -491,9 +498,11 @@ Paths: `CFG` = `swingbot/config.py`, `HLP` = `swingbot/admin/helpers.py`, `SYS` 
 | V272-40 | Security client methods and tab-scoped `SecurityStore` | 11 | sonnet | M `FE api/api-client.ts`, M `FE api/models.ts`, M `FE auth/write-calls.ts`, C `FE stores/security.store.ts`, C `FE stores/security.store.spec.ts` | `SecurityStatus`, `ApiToken`, `MintedToken` models; one-time secrets live only in the tab-provided store |
 | V272-40b | System → Security tab (2FA, recovery codes, tokens) | 11 | sonnet | C `FE workspaces/system/security-tab.ts`, C `FE workspaces/system/security-tab.component.scss`, C `FE workspaces/system/security-tab.spec.ts`, M `FE workspaces/system/system.ts`, M `FE stores/system.store.ts`, M `FE stores/system.store.spec.ts`, M `FE workspaces/system/system.spec.ts`, M `frontend/scripts/layout-audit-lib.mjs`, M `frontend/scripts/layout-audit-lib.test.mjs` | `SystemTab` gains `'security'` (admin only, last tab); layout-audit route count 37 → 38 |
 | V272-41 | Security-log panel on System → Logs | 11 | sonnet | C `FE workspaces/system/security-log-panel.ts`, C `FE workspaces/system/security-log-panel.component.scss`, C `FE workspaces/system/security-log-panel.spec.ts`, M `FE workspaces/system/logs-tab.ts`, M `FE workspaces/system/logs-tab.spec.ts`, M `FE workspaces/system/logs-tab.component.scss`, M `FE api/api-client.ts`, M `FE api/models.ts` | `SecurityEvent` model; `ApiClient.securityEvents()` |
-| V272-42 | Part C rollout and rotation rows 6–7 (production) | 12 | opus | M `SECDOC rotation.md`, M `SECDOC rollout-log.md`, M `.env.example` | production: hash set, 2FA enrolled, smoke token minted into `SWINGBOT_API_TOKEN`, `ADMIN_TOTP_KEY` rotated with `rotate_totp_key.py` |
-| V272-43 | Self-attack pass (local mutating, live read-only) | 12 | opus | C `scripts/ops/self_attack.py`, C `tests/scripts/test_self_attack.py`, M `docs/superpowers/specs/2026-12-11-v272-security-hardening-design.md` (`## Results`) | `self_attack.Probe(name, target, request, expected)`; `self_attack.mutating_routes(url_map) -> list[tuple[str, str]]`; `self_attack.main(argv) -> int` (`--local` / `--live`) |
-| V272-44 | Docs, known traps and the Codex mirror | 12 | haiku | M `docs/claude/known-traps.md`, M `docs/claude/skills-tools.md`, M `CLAUDE.md`, M `AGENTS.md`, M `docs/deploy/DEPLOY_HETZNER.md` | - |
+| V272-42 | Part C rollout: cut D on production, admin password hash (row 6) | 12 | opus | M `SECDOC rollout-log.md`, M `.env.example`, M `deploy/hetzner-setup.sh` | production: hash set inside the cut-C admin before cut D's merge (hidden-prompt snippet), new password (row 6), plaintext `ADMIN_PASSWORD` line removed after the cut-D sign-in is verified |
+| V272-42b | 2FA, TOTP key rotation (row 7) and API tokens on production | 12 | opus | M `SECDOC rotation.md` (row 7, `## API tokens`), M `SECDOC rollout-log.md`, M `tests/scripts/test_rotation_check.py` | production: 2FA enrolled, first `ADMIN_TOTP_KEY` set then rotated; read tokens `vm-smoke` (365 d, VM `.env`) and `laptop-scripts` (90 d, main checkout `.env`); deploy smoke checks health again |
+| V272-43 | Self-attack tool and the local mutating pass | 12 | opus | C `scripts/ops/self_attack.py`, C `tests/scripts/test_self_attack.py` | `self_attack.Probe(name, target, request, expected)`; `self_attack.mutating_routes(url_map) -> list[tuple[str, str]]`; `self_attack.main(argv) -> int`; `Result`, `get_routes`, `wrong_codes`, `next_code`, `sweep`, `run_steps`, `redact`, `results_markdown`, `LOCAL_ORDER`, `Local` |
+| V272-43b | Live read-only self-attack and the spec's Results | 12 | opus | M `scripts/ops/self_attack.py`, M `tests/scripts/test_self_attack.py`, M `docs/superpowers/specs/2026-12-11-v272-security-hardening-design.md` (`## Results`) | `Live(base, env, session_factory, *, url_map=None, remote=None, cookie_reader=None)`, `LIVE_ORDER`, `header_findings`, `counts_sql`, `parse_rows`, `count_drift`, `unexpected_events`; `main` takes exactly one of `--local` / `--live` |
+| V272-44 | Docs, known traps and the Codex mirror | 12 | haiku | M `docs/claude/known-traps.md`, M `docs/claude/skills-tools.md`, M `CLAUDE.md`, M `AGENTS.md`, M `docs/deploy/DEPLOY_HETZNER.md`, M `.claude/skills/{replicate-prod-db,prod-incident,deploy,staff-engineer}`, M `.agents/skills` (sync_codex), M `tests/hooks/test_security_docs.py` | - |
 
 ## Context refs
 
@@ -571,7 +580,9 @@ V272-39b | part: 11 | code: frontend/src/app/ui/form-controls.ts, frontend/src/a
 V272-40 | part: 11 | code: frontend/src/app/api/api-client.ts, frontend/src/app/api/models.ts, frontend/src/app/auth/write-calls.ts, frontend/src/app/workspaces/system/users-tab.ts, +frontend/src/app/stores/security.store.ts, +frontend/src/app/stores/security.store.spec.ts | spec: Part C — Auth layer; Testing | needs: V272-30b, V272-32, V272-34b, V272-39
 V272-40b | part: 11 | code: +frontend/src/app/workspaces/system/security-tab.ts, +frontend/src/app/workspaces/system/security-tab.spec.ts, frontend/src/app/workspaces/system/system.ts, frontend/src/app/stores/system.store.ts, frontend/src/app/stores/system.store.spec.ts, frontend/scripts/layout-audit-lib.mjs | spec: Part C — Auth layer; Testing | needs: V272-40, V272-39b
 V272-41 | part: 11 | code: +frontend/src/app/workspaces/system/security-log-panel.ts, +frontend/src/app/workspaces/system/security-log-panel.spec.ts, frontend/src/app/workspaces/system/logs-tab.ts, frontend/src/app/workspaces/system/logs-tab.spec.ts, frontend/src/app/api/api-client.ts, frontend/src/app/api/models.ts | spec: Part C — Auth layer; Testing | needs: V272-38b, V272-40
-V272-42 | part: 12 | code: docs/security/rotation.md, docs/security/rollout-log.md, scripts/ops/set_admin_password.py, scripts/ops/rotate_totp_key.py, .env.example | spec: Part B — Audit and rotation (production, through `mirror-prod`); Part C — Auth layer; Blast radius and rollback | needs: V272-23b, V272-37, V272-37b, V272-38b, V272-39b, V272-40b, V272-41
-V272-43 | part: 12 | code: +scripts/ops/self_attack.py, +tests/scripts/test_self_attack.py, swingbot/admin/access.py, docs/superpowers/specs/2026-12-11-v272-security-hardening-design.md | spec: Final step — self-attack pass; Decisions; Results | needs: V272-42
-V272-44 | part: 12 | code: docs/claude/known-traps.md, docs/claude/skills-tools.md, CLAUDE.md, AGENTS.md, docs/deploy/DEPLOY_HETZNER.md, tests/hooks/test_codex_mirror.py | spec: Part C — Auth layer; Not in this spec | needs: V272-43
+V272-42 | part: 12 | code: docs/security/rollout-log.md, scripts/ops/set_admin_password.py, .env.example, deploy/hetzner-setup.sh | spec: Part B — Audit and rotation (production, through `mirror-prod`); Part C — Auth layer; Blast radius and rollback | needs: V272-23b, V272-37, V272-37b, V272-38b, V272-39b, V272-40b, V272-41
+V272-42b | part: 12 | code: docs/security/rotation.md, docs/security/rollout-log.md, scripts/ops/rotate_totp_key.py, tests/scripts/test_rotation_check.py | spec: Part B — Audit and rotation (production, through `mirror-prod`); Part C — Auth layer | needs: V272-42
+V272-43 | part: 12 | code: +scripts/ops/self_attack.py, +tests/scripts/test_self_attack.py, swingbot/admin/access.py | spec: Final step — self-attack pass; Decisions | needs: V272-42b
+V272-43b | part: 12 | code: scripts/ops/self_attack.py, tests/scripts/test_self_attack.py, docs/superpowers/specs/2026-12-11-v272-security-hardening-design.md | spec: Final step — self-attack pass; Results | needs: V272-43
+V272-44 | part: 12 | code: docs/claude/known-traps.md, docs/claude/skills-tools.md, CLAUDE.md, AGENTS.md, docs/deploy/DEPLOY_HETZNER.md, tests/hooks/test_codex_mirror.py | spec: Part C — Auth layer; Not in this spec | needs: V272-43b
 ```
