@@ -167,9 +167,12 @@ describe('CvUpload: sending', () => {
 describe('CvUpload: styles (touch, keyboard, phone)', () => {
   const css = componentCss('app/workspaces/credit/cv-upload.ts', 'sb-cv-upload');
 
-  it('hides the input visually but keeps it focusable', () => {
+  it('lays the input, unseen and still focusable, over the whole picker', () => {
+    // The input is the control a finger or the layout audit hits: 1x1 px fails it.
     const hidden = ruleBody(css, '.cv-file');
-    expect(hidden).toContain('clip-path: inset(50%);');
+    for (const rule of ['position: absolute;', 'inset: 0;', 'width: 100%;', 'height: 100%;', 'opacity: 0;']) {
+      expect(hidden, rule).toContain(rule);
+    }
     expect(hidden).not.toContain('display: none');
     expect(hidden).not.toContain('visibility: hidden');
   });

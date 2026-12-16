@@ -12,9 +12,9 @@ import { Button } from '../../ui/button';
  * focus back on the picker afterwards.
  *
  * The file input stays raw (primitives.spec RAW_CONTROL_ALLOWLIST): a picker
- * opens only from a real click on the real element. It is visually hidden
- * inside a label styled as a button, so keyboard focus lands on the input and
- * the label draws the ring.
+ * opens only from a real click on the real element. It lies transparent over
+ * a label styled as a button, so a tap and keyboard focus both land on the
+ * input, and the label draws the ring.
  */
 @Component({
   selector: 'sb-cv-upload',
