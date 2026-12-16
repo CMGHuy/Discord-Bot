@@ -408,3 +408,27 @@ Pre-merge panel 2026-12-15 (staff-engineer, whole branch):
 - staff-engineer: `rth_cf_step` has no deadline, no terminal state for an unreplayable pending pair, and no removal point after the verdict row exists (`refresher/rth_cf.py`) -- carried
 - staff-engineer: new imports `analytics` -> `scanning.strategy_pass`, refresher -> `rth_cf`, `presentation/order_line.py` -> private `plan_manager` names -- carried
 - staff-engineer: the `killswitch` promotion reason still says singleton and `parity_report`'s killswitch spec compares the brake row (`schema.py:684-688`, `parity_report.py:268`) -- carried
+
+## Pre-close-out panel
+
+2026-12-16 (veteran-trader, risk-manager, quant-engineer; static reading, no tests run).
+**Status: open. The BLOCKING findings stop `/close-out`; none is applied or rejected yet.**
+
+- veteran-trader (BLOCKING): the order line prints "regular hours only" from the entry's mode, while stops (and eligible targets) still work outside regular (`order_line.py:17-26`, `plan_manager.py:1329`)
+- veteran-trader (BLOCKING): the runner stop tightens outside regular but `stop_moved` is sent only in regular (`plan_manager.py:884`, `:1969`)
+- veteran-trader (BLOCKING): a bar-count plan expires only once a later daily bar exists, past the stated "cancel by 20:00 ET" (`plan_manager.py:1505`, `:2598`)
+- veteran-trader (BLOCKING): a sampled print crossing no leg skips the bad-print filter and can tighten the runner stop for good (`ext_feed.py:166`); consequence not in the carried note
+- risk-manager (BLOCKING): the short lane's issue gate gets only short-universe frames, so base-watchlist plans count 0 in correlated heat (`short_run.py:310`, `:505`)
+- quant-engineer (BLOCKING): every poll observation is `sampled=True` and `decisive` drops sampled pairs, so extended-hours bookings mostly leave the N=100 set (`ext_prints.py:112`, `rth_pairs.py:189`)
+- quant-engineer (BLOCKING): `_unstepped` drops the minute bar containing the previous poll and the cursor passes it (`ext_feed.py:106`)
+- quant-engineer (BLOCKING), risk-manager (ADVISORY): a minute-bar dip through a level that recovers is often not booked (`ext_feed.py:160-197`, `ext_prints.py:81`)
+- quant-engineer (BLOCKING): live and counterfactual arms pay different commission, stop slippage and borrow, against ledger row `v267-23h-vs-rth` (`net_r.py:61`, `costs.py:41`)
+- risk-manager: the loss brake ignores a breakeven stop gapped through overnight (`plan_manager.py:431`) -- open
+- risk-manager: unposted shadow strategy plans take resting heat (`strategy_pass.py:369`) -- open
+- risk-manager: the gate counts open trades at original risk, spec § 3 says current stop (`issue_gate.py:3`) -- open
+- veteran-trader: overnight monitoring is blind unless the pending feed check shows data (`data.py:1125`) -- open
+- veteran-trader: the "cancel by" date ignores market holidays (`instructions.py:199`) -- open
+- quant-engineer: the counterfactual row records no provider or adjustment basis (`rth_counterfactual.py:101`) -- open
+
+The one-shot comparison has not been read. Any change to what counts as `sampled` or to frictions
+after the 2026-12-15 freeze is the partner's decision and is recorded here or in the ledger.
