@@ -4,7 +4,9 @@ Only the Playwright loop goes without a unit test; every verdict the run prints 
 from the pure functions pinned here, and main() is driven through a fake runner (V275-18b).
 """
 import sys
+from contextlib import nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -156,3 +158,32 @@ def test_a_runner_that_cannot_start_exits_2(capsys):
         raise cpc.CannotRun("playwright is not installed")
     assert cpc.main([], runner=runner) == 2
     assert "cannot run: playwright is not installed" in capsys.readouterr().err
+
+
+def test_an_unreachable_admin_exits_2_and_names_only_the_error_type(tmp_path, capsys, monkeypatch):
+    class Error(Exception):
+        """Stands in for playwright.sync_api.Error."""
+
+    def goto(*_, **__):
+        raise Error("net::ERR_CONNECTION_REFUSED request-text-3")
+
+    closed = []
+    page = SimpleNamespace(on=lambda *_: None, goto=goto)
+    browser = SimpleNamespace(new_context=lambda **_: SimpleNamespace(new_page=lambda: page),
+                              close=lambda: closed.append(True))
+    chromium = SimpleNamespace(launch=lambda **_: browser)
+    api = SimpleNamespace(Error=Error, sync_playwright=lambda: nullcontext(SimpleNamespace(chromium=chromium)))
+    monkeypatch.setitem(sys.modules, "playwright", SimpleNamespace(sync_api=api))
+    monkeypatch.setitem(sys.modules, "playwright.sync_api", api)
+    code = cpc.main(["--out", str(tmp_path)])
+    err = capsys.readouterr().err
+    assert code == 2 and closed == [True]
+    assert "cannot run: the browser run failed (Error)" in err and "request-text-3" not in err
+
+
+def test_upload_without_an_env_file_exits_2(tmp_path, capsys):
+    pdf = tmp_path / "cv.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+    code = cpc.main(["--upload", str(pdf)], env_path=tmp_path / "missing.env",
+                    runner=lambda *_: pytest.fail("ran"))
+    assert code == 2 and "credit pdf check: cannot run:" in capsys.readouterr().err

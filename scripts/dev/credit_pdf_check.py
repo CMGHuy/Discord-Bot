@@ -185,7 +185,7 @@ def _check(browser, base: str, args, credentials: tuple[str, str] | None) -> lis
 
 def run_browser(args, credentials: tuple[str, str] | None) -> list[str]:
     try:
-        from playwright.sync_api import sync_playwright  # lazy: not a declared dependency
+        from playwright.sync_api import Error, sync_playwright  # lazy: not a declared dependency
     except ImportError:
         raise CannotRun("playwright is not installed") from None
     args.out.mkdir(parents=True, exist_ok=True)
@@ -193,6 +193,8 @@ def run_browser(args, credentials: tuple[str, str] | None) -> list[str]:
         browser = _launch(playwright, args.headed)
         try:
             return _check(browser, args.base.rstrip("/"), args, credentials)
+        except Error as exc:  # admin unreachable or a page that never loads; its text echoes the request
+            raise CannotRun(f"the browser run failed ({type(exc).__name__})") from None
         finally:
             browser.close()
 
@@ -213,7 +215,7 @@ def main(argv: Sequence[str] | None = None, *, runner=None, env_path=None) -> in
             raise CannotRun(f"no such file: {args.upload}")
         credentials = load_credentials(env_path or default_env_path()) if args.upload else None
         problems = (runner or run_browser)(args, credentials)
-    except (LoginFailed, CannotRun) as exc:
+    except (LoginFailed, CannotRun, OSError) as exc:  # OSError: no .env to sign in from
         print(f"credit pdf check: cannot run: {exc}", file=sys.stderr)
         return 2
     for problem in problems:
