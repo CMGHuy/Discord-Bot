@@ -77,19 +77,32 @@ bot (Python)                                   alert-dispatcher (Java 25, Spring
  notify_queue ──claim_one (per-tick owner)          │
    │ existing gates + render (prepare half)          │
    ▼                                                 │
- relay ──hand_off + idempotent produce──▶ Kafka alerts.v1
-                                 (key = plan id)     │ validate envelope
+ relay ──hand_off + signed, idempotent produce──▶ alerts.v1        (commands)
+                                 (key = plan id)     │ verify HMAC, validate envelope
                                                      │ send posts in order, before deadline
                                                      │ Discord REST (rate-limit aware, nonce)
- result consumer ◀── Kafka delivery-results.v1 ◀─────┘  (consume-process-produce in one Kafka txn)
-   │ record_delivered / reschedule + after-post hooks (existing code)
-   ▼                                      poison ──▶ alerts.v1.dlq
- notify_queue
+ result consumer ◀── delivery-results.v1 ◀───────────┤  (consume-process-produce in one Kafka txn)
+   │ record_delivered / reschedule + after-post hooks│
+   ▼                                                 │    poison ──▶ alerts.v1.dlq ◀── ReplayDlq.java (CLI)
+ notify_queue                                        │
+   │ event publisher (every mode)                    │ Kafka Streams (same JVM)
+   └──────────────▶ plan-events.v1 (domain events) ──┼─▶ plan-state.v1     (compacted KTable)
+                         │                           └─▶ delivery-stats.v1 (1-min windows, from results)
+                         └─▶ reserved: etoro-demo-executor (future spec)   ▲ REST: /plans/{id}/state, /stats/delivery
+                                                                           └── ops_watch.py reads /stats
 ```
 
 The Java service holds **no database connection and no trading rule**. Python
-keeps the gates, the rendering and all bookkeeping; Java owns transport:
-consume, validate, send to Discord under rate limits, report the outcome.
+keeps the gates, the rendering and all bookkeeping; Java owns transport
+(consume, verify, send to Discord under rate limits, report the outcome) and
+**read-only projections** (plan state, delivery stats) that are never
+authoritative: Postgres stays the source of truth for every number.
+
+Kafka carries two kinds of stream, kept apart on purpose: **commands**
+(`alerts.v1`: "post exactly these messages", rendered, consumed once by the
+dispatcher) and **domain events** (`plan-events.v1`: "this happened to this
+plan", raw facts, replayable, any number of consumer groups). New consumers
+join the event stream without touching the bot.
 
 ### Delivery mode flag and config
 
@@ -103,6 +116,8 @@ on SIGHUP:
 | `ALERT_HELD_MAX_S` | `300` | longest a handed-off row waits for a stalled result consumer (§ Fencing rule 5) |
 | `ALERT_SHADOW_CHANNEL_ID` | empty | test channel for shadow posts |
 | `KAFKA_BOOTSTRAP` | `kafka:9092` | broker address for bot and dispatcher |
+| `PLAN_EVENTS_PUBLISH` | `off` | `on` publishes `plan-events.v1` in every delivery mode |
+| `ALERT_SIGNING_SECRET` | empty | master secret for envelope HMAC (§ Envelope integrity); `sensitive=True`, never logged |
 
 `ALERT_SHADOW_DISCORD_TOKEN` (a separate, free test application) and
 `KAFKA_TEST_BOOTSTRAP` (tests only) are also schema rows. The dispatcher
@@ -166,6 +181,73 @@ One JSON Schema file, the single source for both sides. Fields:
 Topic `alerts.v1`: 3 partitions, `max.message.bytes` 2 MiB, retention 7 days.
 The relay posts an envelope over 1.9 MiB directly (`oversize`, logged).
 
+### Envelope integrity
+
+The broker runs on the internal compose network without SASL (another moving
+part on a tight box), so anything on that network could otherwise produce a
+message the dispatcher would post. The relay therefore signs each envelope:
+header `x-sig` = HMAC-SHA256 over the record value with a key derived by
+**HKDF-SHA256** from `ALERT_SIGNING_SECRET` (`info = "alerts.v1"`, so a key
+can be rotated per topic version). Python implements HKDF in ~10 lines on the
+stdlib `hmac` (RFC 5869; no new dependency); Java derives the same key with
+the **Key Derivation Function API** (`javax.crypto.KDF`, JEP 510, final in 25).
+A record with a missing or wrong signature is `rejected` and dead-lettered.
+Rotation: the dispatcher accepts the current and the previous secret
+(`ALERT_SIGNING_SECRET_PREVIOUS`) for one deploy.
+
+### Domain events (`plan-events.v1`)
+
+**Publisher** (`swingbot/commands/scanning/plan_event_publisher.py`), a tick
+in the bot's delivery loop, on in every delivery mode when
+`PLAN_EVENTS_PUBLISH=on`: it reads `notify_queue` rows whose `doc` has no
+`event_published_at`, in `queued_at` order, maps each to a domain event,
+publishes it (idempotent producer, `acks=all`, off the event loop) and marks
+`event_published_at` through `mark_payload`. `prune_delivered` additionally
+requires `event_published_at` while publishing is on, so no row is pruned
+unpublished. A row's event is published once its payload is complete (an
+`alert` stub waits for its fill); status kinds (`market_shock`, `bear_regime`,
+`intraday_trend`) are published to the same topic keyed by kind, as
+`MarketStatusChanged`.
+
+| `notify_queue` kind | Event type |
+|---|---|
+| `alert` (filled) | `PlanCreated` (ticker, direction, strategy, entry, stop, targets, risk R, horizon, `analysed_at`) |
+| `plan_transition` | `PlanEnded` (`new_status` `CLOSED`) or `PlanCancelled` (`CANCELLED`), with `reason` — the only two statuses `_validate_plan_transition` (`lifecycle_events.py:65`) admits |
+| `trade_closed` | `TradeClosed` (outcome `win`/`loss`/`closed`, entry, exit, realised R from the trade snapshot) |
+| status kinds | `MarketStatusChanged` |
+
+Fills, take-profit hits and stop hits never pass through `notify_queue`
+today, so v276 does not invent them: the event set is exactly what the queue
+carries. Emitting `PlanFilled` / `TakeProfitHit` from the tracking code is a
+named follow-up (it is what the eToro consumer would need), not this spec.
+
+Contract `contracts/plan-event.v1.schema.json`, same fixture discipline as the
+envelope. Key `plan_id`, 3 partitions, retention 30 days, `event_id` in a
+header for consumer dedup. The mapping table above is pinned by a test on each
+side. The event carries facts only, never an order instruction.
+
+**Reserved consumer.** Consumer group `etoro-demo-executor` is reserved for
+the roadmap's stage 1 (`etoro-roadmap.md`): a future spec may consume
+`PlanCreated` / `PlanCancelled` / `PlanEnded` / `TradeClosed` to mirror plans to the eToro
+**demo** account behind the `BrokerAdapter` seam. v276 ships no such consumer
+and places no order; the reservation is the topic's field set (entry, stop,
+targets, direction) plus a README paragraph.
+
+### Kafka topology
+
+| Topic | Kind | Key | Partitions | Retention / policy | Producer → consumers |
+|---|---|---|---|---|---|
+| `alerts.v1` | command | plan id | 3 | 7 d, delete, 2 MiB max | bot relay → `alert-dispatcher` |
+| `delivery-results.v1` | result | event id | 3 | 7 d | dispatcher (txn) → `swingbot-bot`, `dispatcher-streams` |
+| `alerts.v1.dlq` | dead letter | as source | 1 | 30 d | dispatcher → `ReplayDlq` (manual) |
+| `plan-events.v1` | domain event | plan id | 3 | 30 d | bot publisher → `dispatcher-streams`, reserved `etoro-demo-executor` |
+| `plan-state.v1` | projection | plan id | 3 | **compact** | Streams → readers (replayable latest state) |
+| `delivery-stats.v1` | projection | window start | 1 | 7 d | Streams → readers |
+
+Streams' own changelog and repartition topics are created by the Streams app
+through the admin API (broker-wide `auto.create.topics.enable=false` does not
+block that); `kafka-init` creates the six above.
+
 **Fixtures.** `scripts/dev/gen_alert_fixtures.py` renders one fixture per kind
 and per v273 phase from the real renderers under a frozen clock, with a fixed
 1×1 PNG in place of the chart; the fixtures are committed under
@@ -205,8 +287,9 @@ runs the gates and the `prepare_*` half, and:
 
 - **Ordering gate:** a row is not handed off while an earlier-queued,
   undelivered row for the same `plan_id` exists; it is rescheduled by 1 s
-  without bumping `attempt_count`. So "filled" always precedes "stopped" or
-  "TP", and the full alert never precedes its mirror.
+  without bumping `attempt_count`. So a plan's alert always precedes its
+  cancel/close and trade-closed messages, and the full alert never precedes
+  its mirror.
 - publishes with `confluent-kafka` (`enable.idempotence=true`, `acks=all`)
   on a dedicated thread (`asyncio.to_thread`), never on the discord.py event
   loop, waiting for the broker ack (2 s timeout);
@@ -273,24 +356,39 @@ then shows the delayed banner, so the partner sees it is a re-post.
 Maven, Java 25, Spring Boot 4 + Spring Kafka (exact versions pinned in the
 plan's first task, which verifies Java 25 support before writing code).
 
-**Domain** — the Java 25 features are used where they do work:
+**Java 25 feature map.** The partner's brief is "as much Java 25 as
+possible"; the rule that keeps that honest is **every feature does a job the
+service has**, and **production uses final features only** (partner,
+2026-12-16). Preview features appear only in the DLQ CLI and tests, where
+`--enable-preview` is harmless, and the README says why. The table is
+reproduced in the README with file links, and one test per row asserts the
+feature is actually exercised (e.g. the KDF test derives the Python fixture's
+key).
 
-- `AlertEvent`, `Post`, `Attachment` are **records**; `AlertEvent`'s canonical
-  constructor normalises the `posts` list (sorted by role, mirror first) and
-  validates it *before* delegating, which is exactly what **flexible
-  constructor bodies** (JEP 513) allow.
-- `DiscordResponse` is a **sealed interface** — `Ok(messageId)`,
-  `RateLimited(retryAfter, global)`, `ServerError(status)`,
-  `ClientError(status, code)`, `Timeout` — and `DeliveryResult` is sealed —
-  `Delivered`, `Partial`, `Retryable`, `Expired`, `Rejected`. The send loop
-  and the result mapping are exhaustive **pattern-matching `switch`es with
-  record patterns**; an unhandled case fails compilation.
-- `event_id` and `plan_id` are bound with **`ScopedValue`** (JEP 506) around
-  each record's processing; a Logback converter reads them. It replaces paired
-  `MDC.put`/`MDC.remove` calls that leak across pooled virtual threads when a
-  `remove` is missed.
-- Listener and HTTP run on **virtual threads**
-  (`spring.threads.virtual.enabled=true`).
+| Feature (JEP, status in 25) | Where | The job it does |
+|---|---|---|
+| Records (395) | `AlertEvent`, `Post`, `Attachment`, `PlanEvent` subtypes, `PlanState`, `DeliveryStats` | immutable wire and state types |
+| Sealed interfaces (409) | `DiscordResponse`, `DeliveryResult`, `PlanEvent` | closed hierarchies the compiler checks |
+| Pattern-matching `switch` + record patterns (441, 440) | send loop, result mapping, `PlanState.apply(PlanEvent)` | exhaustive dispatch; a new case fails compilation |
+| Unnamed variables and patterns `_` (456) | the same switches, `catch (… _)` | ignore components a branch does not read |
+| Sequenced collections (431) | `posts.getFirst()`, window `getLast()` | first/last without index arithmetic |
+| Virtual threads (444) | listener + Discord I/O (`spring.threads.virtual.enabled`) | one cheap thread per in-flight send |
+| Scoped values (506, final) | `event_id` / `plan_id` around each record; Logback converter | log correlation without `MDC` leaks across pooled virtual threads |
+| Flexible constructor bodies (513, final) | `AlertEvent`, `PlanState` canonical constructors | normalise and validate before delegating |
+| Key Derivation Function API (510, final) | `EnvelopeVerifier` | HKDF key for the envelope HMAC |
+| Stream gatherers (485) | `/stats/delivery` (`Gatherers.windowSliding` over minute buckets for the moving p95); `ReplayDlq` (`windowFixed` batches) | windowed computation in plain streams |
+| Module import declarations (511, final) | `ReplayDlq.java` (`import module java.base;`, `import module java.net.http;`) | short imports in a single-file tool |
+| Compact source files + instance `main` (512, final) | `tools/ReplayDlq.java`, run as `java tools/ReplayDlq.java …` (multi-file source launcher, 458) | an ops CLI with no build step |
+| Markdown doc comments (467) | all public types | readable `///` Javadoc |
+| AOT cache + command-line ergonomics + method profiling (483, 514, 515) | Docker build trains `app.aot`; `-XX:AOTCache` | fast start, warm JIT after a deploy |
+| Compact object headers (519, product) | `-XX:+UseCompactObjectHeaders` | smaller heap on a tight box |
+| JFR cooperative sampling (518), CPU-time profiling (509, experimental, Linux), method timing and tracing (520) | always-on recording, 32 MB ring in `logs/`, `jdk.MethodTiming` on `DiscordClient.send` and the Streams processors | evidence for latency questions without attaching a profiler |
+| *Preview, CLI/tests only:* structured concurrency (505), stable values (502), primitive types in patterns (507) | `ReplayDlq` (fan-out over DLQ partitions; lazy clients; exit-code switch) | shown where a JDK change costs nothing |
+
+Not used, and the README says so rather than forcing them: Foreign Function &
+Memory API (no native library to call), Class-File API (no bytecode to
+generate), Vector API (incubator; nothing to vectorise), Generational
+Shenandoah (SerialGC is the right collector for a 96 MB heap).
 
 **Adapters:**
 
@@ -298,8 +396,36 @@ plan's first task, which verifies Java 25 support before writing code).
   concurrency 3, inside a `KafkaTransactionManager`, so the result record and
   the consumed offset commit in one transaction (`sendOffsetsToTransaction`).
   A crash before the commit replays the event; the deadline and nonce absorb
-  it. Deserialisation or schema failure → `DeadLetterPublishingRecoverer` to
-  `alerts.v1.dlq` and a `rejected` result.
+  it. Deserialisation, schema or signature failure →
+  `DeadLetterPublishingRecoverer` to `alerts.v1.dlq` (original headers plus
+  the exception class and message) and a `rejected` result.
+- `streams/`: one Kafka Streams app (`application.id=dispatcher-streams`,
+  `processing.guarantee=exactly_once_v2`, **in-memory** state stores, no
+  RocksDB) in the same JVM:
+  - `plan-events.v1` → `groupByKey` → `aggregate` with
+    `PlanState.apply(PlanEvent)` (an exhaustive switch) → KTable
+    `plan-state-store` → `plan-state.v1` (compacted). A wall-clock punctuator
+    tombstones a plan 7 days after `TradeClosed` / `PlanEnded` /
+    `PlanCancelled`, so the store stays bounded (thousands of entries).
+  - `delivery-results.v1` → 1-minute tumbling windows (grace 30 s) →
+    `DeliveryStats` (count per result kind, latency histogram in fixed
+    buckets, so p50/p95/p99 are exact to the bucket) → `delivery-stats.v1`.
+  - Interactive queries over HTTP on the internal network:
+    `GET /plans/{id}/state` and `GET /stats/delivery?minutes=60` (moving p95 via
+    stream gatherers). A restart rebuilds the in-memory stores from their
+    changelogs (seconds at this size).
+  - These projections are display and ops data only; Postgres stays the truth.
+- `tools/ReplayDlq.java`: a single-file CLI shipped in the image (`docker
+  compose exec alert-dispatcher java --enable-preview --source 25
+  -cp /app/lib/* tools/ReplayDlq.java list|show|export|replay-shadow …`).
+  `list`, `show` and `export` (JSON for a bug report) are read-only.
+  **A dead-lettered alert is never replayed to a live channel**: the bot
+  already posted it directly when the `rejected` result arrived, so a live
+  replay would double it. `replay-shadow <offset>` re-publishes the record with
+  `shadow: true`, every channel rewritten to the shadow channel and a fresh
+  deadline, signed with a key the operator supplies from `.env`, to reproduce
+  a failure after a fix. Read-only modes are covered by unit tests,
+  `replay-shadow` by a Testcontainers test.
 - `discord/`: Spring `RestClient` (JDK HTTP client, 3 s connect / 10 s read),
   `POST /channels/{id}/messages`, JSON or multipart with the PNG, `components`,
   `flags`, `nonce`, `enforce_nonce: true`. The rate limiter seeds one bucket
@@ -319,15 +445,22 @@ plan's first task, which verifies Java 25 support before writing code).
 reports at ≥ 15, the same bar as the Python gate's "< 15") fails `mvn verify`;
 one test fixture method at 15 proves the setting.
 
-**Footprint:** `-XX:+UseSerialGC -Xmx128m -XX:+UseCompactObjectHeaders
--XX:AOTCache=app.aot` (AOT cache built in the Docker build, JEPs 483/514/515),
-compose `mem_limit: 320m`, `cpus: "0.25"`, `oom_score_adj: 300`.
+**Footprint (tuned HotSpot, partner's choice over a native image, 2026-12-16):**
+`-XX:+UseSerialGC -Xmx96m -XX:MaxMetaspaceSize=96m -Xss512k
+-XX:ReservedCodeCacheSize=32m -XX:+UseCompactObjectHeaders
+-XX:AOTCache=app.aot -XX:StartFlightRecording=…maxsize=32m`, Spring Boot
+with lazy initialisation off but unused auto-configurations excluded.
+Target RSS 180–220 MB; compose `mem_limit: 288m`, `cpus: "0.25"`,
+`oom_score_adj: 300`. The plan's first Java task measures RSS idle and under
+the Testcontainers burst test and fails if it exceeds 240 MB.
 
 ### Kafka broker
 
 `apache/kafka` (4.x, KRaft, single node), service `kafka`, internal compose
 network only (`docker-compose.override.yml` publishes 9092 for local dev).
-`KAFKA_HEAP_OPTS=-Xmx256m -Xms256m`, `mem_limit: 600m`, `cpus: "0.5"`,
+`KAFKA_HEAP_OPTS=-Xmx256m -Xms256m`, `-XX:+UseSerialGC
+-XX:MaxDirectMemorySize=64m`, `num.network.threads=1`, `num.io.threads=2`,
+`log.segment.bytes=64MiB`, `mem_limit: 512m`, `cpus: "0.5"`,
 `oom_score_adj: 300`, named volume `kafkadata`. Topics come from a one-shot
 `kafka-init` service running a checked-in script (partitions,
 `max.message.bytes`, retention), `auto.create.topics.enable=false`.
@@ -339,16 +472,45 @@ new services before Postgres.
 
 ### Capacity gate
 
-The production VM is a CX22 (2 vCPU / 4 GB); existing compose memory caps
-already total ~4.27 GB before cloudflared, and CPU caps would reach bot 1.0 +
-refresher 0.5 + kafka 0.5 + dispatcher 0.25 on 2 vCPU. Caps are not usage, so
-the gate measures usage: **before rollout step 1 turns the services on**, a
-read-only sampler through `scripts/ops/ssh-hetzner.sh` records `free -m` and
-`docker stats --no-stream` every 60 s across one full NY session. Go only if
-the session's **minimum** `MemAvailable` is ≥ 1.2 GB (920 MB of new caps +
-280 MB margin) and the 5-minute CPU average at scan peak leaves ≥ 0.5 vCPU
-idle. A miss stops the rollout and goes to the partner; this spec proposes no
-VM resize (billed).
+**Measured 2026-12-16, 12:47–12:57 UTC (pre-market, read-only, 20 samples at
+30 s):** 2 vCPU, 3814 MiB RAM, **no swap**, 18 GB disk free. `MemAvailable`
+min 1.14 GB / typical 1.25 GB. Scan peak: bot ~100 % CPU, refresher ≤ 49 %,
+db ≤ 27 %, leaving ~0.35–0.4 vCPU idle. Peak memory: admin 726 MiB, bot
+719 MiB, refresher 486 MiB, db 149 MiB, cloudflared 29 MiB. No kernel OOM in
+14 days. The first draft's gate (≥ 1.2 GB free for 920 MB of caps, ≥ 0.5 vCPU
+idle) **failed on both counts**, and the sample did not cover market hours.
+
+The partner chose (2026-12-16) to **slim, add swap and re-measure** rather
+than resize (billed; not proposed):
+
+1. **Slimmer services:** dispatcher RSS target ≤ 240 MB (cap 288m) and broker
+   cap 512m, as above: ~650–700 MB of expected real use, 800 MB of caps.
+2. **Admin memory first.** Confirm read-only that the 2026-12-15 fix
+   (`MALLOC_ARENA_MAX=2`, bot 2.24.1) is live in the admin container; if it is
+   not, deploying that fix is its own change (`mirror-prod`) before step 1.
+3. **A 2 GB swap file** on the VM (`/swapfile`, `vm.swappiness=10`, in
+   `/etc/fstab`), applied through `mirror-prod` with the steps recorded in
+   `docs/deploy/DEPLOY_HETZNER.md`. Free, and it turns a spike into slowness
+   instead of an OOM kill. `db` keeps `oom_score_adj: -500`.
+4. **CPU is judged by impact, not idle headroom.** The new services are
+   idle-cheap (a broker at this volume and a parked JVM use a few percent of a
+   core); the existing scan is what could suffer. So the CPU gate is the
+   scan's own duration.
+
+**The gate, measured during a full NY session (14:30–21:00 UTC), in two
+passes, both read-only through `scripts/ops/ssh-hetzner.sh`:**
+
+- **Pass A — baseline,** before step 1, current services only: `free -m`,
+  `docker stats`, `vmstat 1 5` every 60 s, plus the bot's scan durations from
+  `bot.log`.
+- **Pass B — with the new services running idle** (rollout step 1,
+  `ALERT_DELIVERY=python`, `PLAN_EVENTS_PUBLISH=on` so Kafka and Streams do
+  real work).
+- **Go to shadow only if, in pass B:** minimum `MemAvailable` ≥ 300 MB; swap
+  in use ≤ 200 MB with `vmstat` `si` averaging under 50 pages/s (swap as a
+  safety net, not working memory); scan duration p95 ≤ pass A's p95 × 1.10;
+  no container restart or OOM kill. A miss rolls step 1 back (§ Rollback) and
+  goes to the partner with both passes' numbers.
 
 ## Error handling summary
 
@@ -364,9 +526,12 @@ VM resize (billed).
 | Bad envelope | DLQ + `rejected`; Python posts it directly; ops-channel note |
 | Oversize envelope | relay posts directly, logs `oversize` |
 
-**Ops watch** (`ops_watch.py`) gains two rules in `java` mode: a held
+**Ops watch** (`ops_watch.py`) gains three rules in `java` mode: a held
 handed-off row pings the ops channel at once; any `notify_queue` row due and
-undelivered for more than 3 minutes posts one warning per 15 minutes.
+undelivered for more than 3 minutes posts one warning per 15 minutes; and,
+reading `GET /stats/delivery?minutes=5` from the dispatcher, a hop p95 over
+5 s or any `rejected` result in the window posts one warning per 15 minutes.
+An unreachable stats endpoint is itself a warning, never a crash.
 
 ## Rollback
 
@@ -407,15 +572,29 @@ compose blocks deleted in a commit.
   the nonces with `enforce_nonce`; delayed banner + `_stale_reason` re-check on
   a held row; shadow rewrite; mode hot-reload; both ops-watch rules; rollback
   drain check (script test with a fake queue).
-- **Contract:** committed deterministic fixtures, validated by pytest and
-  JUnit against the one schema.
+- **Python, events and signing:** each `notify_queue` kind → event type
+  (pinned mapping table), stub alert not published until filled, publish
+  marks `event_published_at`, prune skips unpublished rows while publishing is
+  on, publish off the event loop; HKDF against the RFC 5869 test vectors, HMAC
+  header on every envelope, previous-secret rotation; ops-watch stats rule
+  including an unreachable endpoint.
+- **Contract:** committed deterministic fixtures for both schemas
+  (`alert-event.v1`, `plan-event.v1`), validated by pytest and JUnit; one
+  shared signed fixture proves Python's HKDF/HMAC and Java's `KDF` agree.
 - **Java:** JUnit 5 unit tests (envelope validation, constructor
   normalisation, every `DiscordResponse` → `DeliveryResult` mapping, deadline,
   rate limiter seed/bucket/global with an injected clock, mirror skip);
   **Testcontainers** (Kafka) + **WireMock** (Discord) integration tests:
   per-key ordering, 429 with `Retry-After`, 5xx retry then `expired`, lost
   response + nonce replay, DLQ on a bad payload, crash-before-commit replay
-  under the transaction manager, components and flags passed through.
+  under the transaction manager, components and flags passed through, bad
+  signature dead-lettered. **Streams:** `TopologyTestDriver` tests for the
+  plan-state aggregate (every event type, out-of-order arrival, tombstone after
+  7 days via the punctuator's wall clock), the delivery-stats windows (grace,
+  late record, percentile buckets), and one Testcontainers test for the
+  interactive-query endpoints after a restart. **Feature map:** one test per
+  table row proves the feature is exercised. **CLI:** `ReplayDlq` read-only
+  modes, and `replay-shadow` refusing a live channel.
 - **CI:** one new job, `alert-dispatcher`, runs `mvn -B verify` (tests + PMD)
   and builds and pushes the image to GHCR next to the bot image;
   `deploy/deploy.sh` pulls it by digest like the others; a monthly scheduled
@@ -423,8 +602,13 @@ compose blocks deleted in a commit.
 
 ## Rollout
 
+0. Capacity pass A, the admin-memory check and the swap file (§ Capacity
+   gate).
 1. Deploy `kafka`, `kafka-init` and `alert-dispatcher` with
-   `ALERT_DELIVERY=python` (nothing published), after the capacity gate passed.
+   `ALERT_DELIVERY=python` and `PLAN_EVENTS_PUBLISH=on`; run capacity pass B.
+   Also check the event stream: every `notify_queue` row of the session has
+   exactly one `plan-events.v1` record, and `/plans/{id}/state` matches
+   Postgres for every plan that changed that session.
 2. `shadow` for **5 NY sessions that include at least one session open with a
    burst of ≥ 5 alerts inside 5 minutes** (if none occurs, extend until one
    does). `scripts/reports/alert_dispatcher_parity.py` reads the shadow log and
@@ -448,8 +632,11 @@ compose blocks deleted in a commit.
 
 `services/alert-dispatcher/README.md`: the shape diagram, why Kafka here
 (decoupling the scan from Discord's rate limits; outbox → topic → result-topic
-loop with exactly-once consume-process-produce), a table of each Java 25
-feature and the file that uses it, the fencing argument in five lines, and a
+loop with exactly-once consume-process-produce; commands vs domain events;
+the Streams projections; the reserved eToro consumer group), the topology
+table, the Java 25 feature map with file links (including the features
+deliberately not used, and why previews stay out of production), the fencing
+argument in five lines, the capacity numbers that shaped the footprint, and a
 one-command local run (`docker compose --profile dispatcher up` with a test
 channel and the shadow token).
 
@@ -460,6 +647,22 @@ channel and the shadow token).
 - Schema Registry / Avro (another JVM on a 4 GB box; the JSON Schema contract
   covers the need), Kafka Connect / Debezium, multi-broker replication.
 - A phase 2 that moves rendering to Java is not planned.
+- Any consumer that places an order (the eToro demo executor is reserved, not
+  built), and new emission points for fills / TP / stop hits.
+- Admin UI screens for the projections; they are served on the internal
+  network for ops and the README demo only.
+
+## Revision 2026-12-16 (partner: more Java 25, more Kafka, capacity)
+
+After the first panel the partner asked for the widest honest use of Java 25
+and of Kafka, and for a capacity check. Decisions: tuned HotSpot over a native
+image; final features only in production, previews in the CLI and tests;
+all four Kafka additions (domain events, Streams projections, DLQ CLI, eToro
+reservation); slim + swap + re-measure for capacity. The capacity measurement
+failed the first gate (§ Capacity gate), which is why the footprint shrank and
+the gate became a two-pass, impact-based one. Correction found while revising:
+`notify_queue` carries no fill / TP / stop events, so the event set is limited
+to what it holds.
 
 ## Panel review
 
