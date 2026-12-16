@@ -9,7 +9,10 @@
 /** Every route and tab (37) on the v202 paths (spec v202 §2): the old names are redirects and are
  *  not visited. `:id` is a trade id, `:plan` an open (else pending) trade's id, `:symbol` a
  *  watchlist symbol with trades, `:date` the day a closed trade closed -- resolved from the API at
- *  run time. A route or tab added to the app is added here in the same commit. */
+ *  run time. A route or tab added to the app is added here in the same commit.
+ *  An entry is the route string, or a frozen { route, label?, click?, sessions? } (v275): `label` names a second
+ *  visit of the same route, `click` is pressed before measuring, `sessions` (default admin only) says which
+ *  --session runs visit it. */
 export const ROUTES = Object.freeze([
   '/dashboard',
   '/trades', '/trades/:id', '/trades/:id?tab=why', '/trades/:id?tab=chart', '/trades/:id?tab=journal',
@@ -24,6 +27,56 @@ export const ROUTES = Object.freeze([
   '/system', '/system?tab=logs', '/system?tab=scan', '/system?tab=providers', '/system?tab=events', '/system?tab=users', '/system/versions',
   '/ui',
 ]);
+
+/** v275 (spec v274 B7): who the audit signs in as. */
+export const SESSIONS = Object.freeze(['admin', 'viewer', 'anonymous']);
+const ADMIN_ONLY = Object.freeze(['admin']);
+
+export const routeOf = (entry) => (typeof entry === 'string' ? entry : entry.route);
+export const sessionsOf = (entry) => (typeof entry === 'string' ? ADMIN_ONLY : entry.sessions ?? ADMIN_ONLY);
+export const clickOf = (entry) => (typeof entry === 'string' ? null : entry.click ?? null);
+
+/** The name a finding (and an allow-list entry) carries: the label, else the
+ *  route, plus the session when it is not the admin. */
+export function auditKey(entry, session = 'admin') {
+  const base = typeof entry === 'string' ? entry : entry.label ?? entry.route;
+  return session === 'admin' ? base : `${base} [${session}]`;
+}
+
+/** The entries a run visits. A mid-transition run measures the route's
+ *  cross-fade, which a click entry would only repeat. */
+export function routesFor(session, { midTransition = false } = {}) {
+  return ROUTES.filter((entry) => sessionsOf(entry).includes(session) && !(midTransition && clickOf(entry)));
+}
+
+/** Every key any run can report: what an allow-list entry may name. */
+export const AUDIT_KEYS = Object.freeze(SESSIONS.flatMap((session) => routesFor(session).map((entry) => auditKey(entry, session))));
+
+export const visitedKeys = (session) => new Set(routesFor(session).map((entry) => auditKey(entry, session)));
+
+/** Not the global PLACEHOLDER below: a /g regex keeps lastIndex between .test calls. */
+const HAS_PLACEHOLDER = /:(id|plan|symbol|date)\b/;
+export const needsIds = (entries) => entries.some((entry) => HAS_PLACEHOLDER.test(routeOf(entry)));
+
+/** The rail, live dock and profile menu are the shell's; the logged-out page has none. */
+export const hasShell = (session) => session !== 'anonymous';
+
+/** A viewer or logged-out run visits a subset of the routes: it cannot prune
+ *  (every other entry would look stale), and the mid-transition and open
+ *  probes are written for the admin's pages. */
+export function sessionProblem(opts) {
+  if (opts.session === 'admin') return null;
+  if (opts.midTransition) return '--mid-transition needs --session admin';
+  if (opts.prune) return '--prune needs --session admin (other sessions visit a subset of the routes)';
+  return opts.open.length ? '--open needs --session admin' : null;
+}
+
+/** The viewer account for --session viewer, from the environment (the CLI
+ *  loads .env into it first). Never printed. */
+export function viewerCredentials(env) {
+  const { AUDIT_VIEWER_USERNAME: username, AUDIT_VIEWER_PASSWORD: password } = env;
+  return username && password ? { username, password } : null;
+}
 
 export const CHECKS = Object.freeze(['overflow', 'offscreen', 'clipped', 'tap', 'text', 'baseline', 'vcenter', 'hint', 'rail-label', 'dock', 'profile-menu', 'transition', 'open']);
 
@@ -69,7 +122,8 @@ export function midTransitionFindings(raw, paused) {
   return raw.filter((f) => f.check === 'overflow' || f.check === 'offscreen');
 }
 
-export const defaultOutName = (theme, midTransition) => `swingbot-layout-audit${themeSuffix(theme)}${midTransition ? '-mid' : ''}`;
+export const defaultOutName = (theme, midTransition, session = 'admin') =>
+  `swingbot-layout-audit${themeSuffix(theme)}${midTransition ? '-mid' : ''}${session === 'admin' ? '' : `-${session}`}`;
 /** The tap check runs at or below this width: the 44px rule covers phone
  *  and tablet, `(pointer: coarse), (max-width: 1023px)` (v179 V179-2). */
 export const TOUCH_MAX_WIDTH = 1023;
@@ -79,7 +133,7 @@ export const MAX_BASELINE_OFFSET_PX = 2;
 /** A table cell's content, or an icon beside its text, off centre by more than this. */
 export const MAX_CENTER_OFFSET_PX = 2;
 
-const DEFAULTS = Object.freeze({ base: 'http://localhost:1234', out: null, allow: null, prune: false, midTransition: false, settle: 1500, theme: 'graphite' });
+const DEFAULTS = Object.freeze({ base: 'http://localhost:1234', out: null, allow: null, prune: false, midTransition: false, settle: 1500, theme: 'graphite', session: 'admin' });
 
 function parseWidths(value) {
   const widths = value.split(',').map(Number);
@@ -158,6 +212,10 @@ const FLAGS = {
   '--theme': (opts, value) => {
     if (!THEMES.includes(value)) throw new Error(`unknown theme ${value}`);
     opts.theme = value;
+  },
+  '--session': (opts, value) => {
+    if (!SESSIONS.includes(value)) throw new Error(`unknown session ${value}`);
+    opts.session = value;
   },
   '--open': (opts, value) => { opts.open = parseOpen(value); },
 };
@@ -666,7 +724,7 @@ export function dedupe(findings) {
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ENTRY_RULES = [
-  [(e) => ROUTES.includes(e.route), (e) => `unknown route ${e.route}`],
+  [(e) => AUDIT_KEYS.includes(e.route), (e) => `unknown route ${e.route}`],
   [(e) => e.width === '*' || Number.isInteger(e.width), () => "width must be '*' or a number"],
   [(e) => CHECKS.includes(e.check), (e) => `unknown check ${e.check}`],
   [(e) => typeof e.selector === 'string' && e.selector.length > 0, () => 'selector is empty'],

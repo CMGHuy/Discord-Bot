@@ -10,6 +10,7 @@ import {
   CHECKS, FROZEN_CHECKS, MID_TRANSITION_CHECKS, MID_TRANSITION_FRACTION, appPrefix, defaultOutName, freezeAction, midTransitionFindings, routePathOf, runChecks, transitionFrom, DOCK_MIN_WIDTH, DOCK_SELECTORS, FULL_WIDTHS, PROFILE_MENU_MAX_WIDTH, PROFILE_MENU_SELECTORS, RAIL_MIN_WIDTH, ROUTES, THEMES, THEME_KEY, classify, countByCheck, dedupe, formatFinding, dockVerdict, hintVerdict, inScope, isVisuallyHidden,
   parseArgs, pickIds, probeHint, probeHintTwice, profileMenuVerdict, railLabelVerdict, resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
   MID_MOTION_CASES, motionCaseShot, motionMidFindings,
+  AUDIT_KEYS, SESSIONS, auditKey, clickOf, hasShell, needsIds, routeOf, routesFor, sessionProblem, sessionsOf, viewerCredentials, visitedKeys,
   OPEN_KINDS, OPEN_PROBES, OPEN_SELECTORS, TARGET_SELECTORS, openVerdict, WIDE_MIN_WIDTH, XL_MIN_WIDTH, FOLDED_LIVE_PX, TOASTS_OFF_CSS,
   ANALYTICS_API, analyticsFixture, PILL_CHIPS, chartFixture, compactVerdict, dayVerdict, fullscreenVerdict, heatVerdict, pillVerdict, quoteFixture,
 } from './layout-audit-lib.mjs';
@@ -561,6 +562,9 @@ test('validateAllow accepts a transition entry; defaultOutName keeps the runs ap
   assert.equal(defaultOutName('navy', false), 'swingbot-layout-audit-navy');
   assert.equal(defaultOutName('graphite', true), 'swingbot-layout-audit-mid');
   assert.equal(defaultOutName('navy', true), 'swingbot-layout-audit-navy-mid');
+  assert.equal(defaultOutName('graphite', false, 'admin'), 'swingbot-layout-audit');
+  assert.equal(defaultOutName('graphite', false, 'viewer'), 'swingbot-layout-audit-viewer');
+  assert.equal(defaultOutName('navy', false, 'anonymous'), 'swingbot-layout-audit-navy-anonymous');
 });
 
 // v254: open states, named 44px targets, the folded live column.
@@ -1015,4 +1019,88 @@ test('the audit page code reads the chart, the fixtures and the day from the pro
     assert.ok(src.includes(name), name);
   }
   assert.doesNotMatch(src, /querySelector\('sb-trade-chart'\)/);
+});
+
+// v275: the audit signs in as admin, as a viewer, or not at all (spec v274 B7).
+describe('sessions (v275)', () => {
+  const EDIT = Object.freeze({ route: '/credit', label: 'Credit — edit', click: '#edit', sessions: Object.freeze(['admin']) });
+  const OPEN = Object.freeze({ route: '/credit', sessions: Object.freeze(['admin', 'viewer', 'anonymous']) });
+
+  test('SESSIONS are the three ways in, admin first', () => {
+    assert.deepEqual([...SESSIONS], ['admin', 'viewer', 'anonymous']);
+  });
+
+  test('a plain route string belongs to the admin and has no click', () => {
+    assert.equal(routeOf('/risk'), '/risk');
+    assert.deepEqual([...sessionsOf('/risk')], ['admin']);
+    assert.equal(clickOf('/risk'), null);
+  });
+
+  test('an entry object carries its route, sessions and click', () => {
+    assert.equal(routeOf(EDIT), '/credit');
+    assert.deepEqual([...sessionsOf(EDIT)], ['admin']);
+    assert.equal(clickOf(EDIT), '#edit');
+    assert.deepEqual([...sessionsOf({ route: '/x' })], ['admin']);
+    assert.equal(clickOf(OPEN), null);
+  });
+
+  test('auditKey: the label else the route, with the session named unless it is the admin', () => {
+    assert.equal(auditKey('/risk'), '/risk');
+    assert.equal(auditKey('/risk', 'admin'), '/risk');
+    assert.equal(auditKey(EDIT), 'Credit — edit');
+    assert.equal(auditKey(OPEN, 'viewer'), '/credit [viewer]');
+    assert.equal(auditKey(OPEN, 'anonymous'), '/credit [anonymous]');
+  });
+
+  test('routesFor: the admin visits every entry; mid-transition drops click entries', () => {
+    assert.deepEqual(routesFor('admin'), [...ROUTES]);
+    assert.ok(routesFor('viewer').every((entry) => sessionsOf(entry).includes('viewer')));
+    assert.ok(routesFor('admin', { midTransition: true }).every((entry) => clickOf(entry) === null));
+  });
+
+  test('AUDIT_KEYS and visitedKeys: every key a run can report, and the ones this session reports', () => {
+    for (const route of ROUTES) assert.ok(AUDIT_KEYS.includes(auditKey(route)), auditKey(route));
+    assert.deepEqual([...visitedKeys('admin')], ROUTES.map((entry) => auditKey(entry)));
+    assert.ok([...visitedKeys('viewer')].every((key) => key.endsWith(' [viewer]')));
+  });
+
+  test('validateAllow checks the route against the keys a run can report', () => {
+    assert.doesNotThrow(() => validateAllow([entry({ route: '/risk' })], TODAY));
+    assert.throws(() => validateAllow([entry({ route: '/risk [guest]' })], TODAY), /unknown route \/risk \[guest\]/);
+  });
+
+  test('needsIds: only routes with a :placeholder need the API ids', () => {
+    assert.equal(needsIds(routesFor('admin')), true);
+    assert.equal(needsIds(['/risk', OPEN, EDIT]), false);
+    assert.equal(needsIds(['/risk', '/trades/:id']), true);
+    assert.equal(needsIds(['/watchlist/:symbol', '/watchlist/:symbol']), true);
+  });
+
+  test('hasShell: the logged-out page has no rail, dock or profile menu to judge', () => {
+    assert.equal(hasShell('admin'), true);
+    assert.equal(hasShell('viewer'), true);
+    assert.equal(hasShell('anonymous'), false);
+  });
+
+  test('parseArgs: --session defaults to admin, takes the three, refuses anything else', () => {
+    assert.equal(parseArgs([]).session, 'admin');
+    for (const session of SESSIONS) assert.equal(parseArgs(['--session', session]).session, session);
+    assert.throws(() => parseArgs(['--session', 'guest']), /unknown session guest/);
+    assert.throws(() => parseArgs(['--session']), /incomplete flag --session/);
+  });
+
+  test('sessionProblem: a viewer or logged-out run never mid-transitions, prunes or opens', () => {
+    assert.equal(sessionProblem(parseArgs(['--prune', '--mid-transition'])), null);
+    assert.equal(sessionProblem(parseArgs(['--session', 'viewer'])), null);
+    assert.match(sessionProblem(parseArgs(['--session', 'viewer', '--mid-transition'])), /--mid-transition needs --session admin/);
+    assert.match(sessionProblem(parseArgs(['--session', 'anonymous', '--prune'])), /--prune needs --session admin/);
+    assert.match(sessionProblem(parseArgs(['--session', 'anonymous', '--open', 'dialog'])), /--open needs --session admin/);
+  });
+
+  test('viewerCredentials: both variables or nothing', () => {
+    assert.deepEqual(viewerCredentials({ AUDIT_VIEWER_USERNAME: 'v', AUDIT_VIEWER_PASSWORD: 'p' }), { username: 'v', password: 'p' });
+    assert.equal(viewerCredentials({ AUDIT_VIEWER_USERNAME: 'v' }), null);
+    assert.equal(viewerCredentials({ AUDIT_VIEWER_PASSWORD: 'p' }), null);
+    assert.equal(viewerCredentials({}), null);
+  });
 });
