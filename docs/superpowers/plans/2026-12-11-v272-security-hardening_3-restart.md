@@ -364,7 +364,7 @@ Expected: PASS, `0 skipped` in the first file once the replica is up (a skip of 
 
 ```bash
 git add swingbot/core/db/schema.py swingbot/core/db/migrations/versions/v272_001_restart_requests.py swingbot/core/db/grants.py tests/db/test_unknown_field_round_trip.py tests/db/test_v272_restart_schema.py
-git commit -m "feat(v272): bot restart request tables, revision and grants (V272-8)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): bot restart request tables, revision and grants (V272-8)"
 ```
 
 ### Task V272-8b: Restart request repository
@@ -595,7 +595,7 @@ Expected: PASS everywhere; no new function at complexity 15 or more.
 
 ```bash
 git add swingbot/core/db/repositories/restart_requests.py tests/db/test_restart_requests_repository.py
-git commit -m "feat(v272): restart request repository (V272-8b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): restart request repository (V272-8b)"
 ```
 
 ### Task V272-9: Restart request API and Settings save without SIGHUP
@@ -942,7 +942,7 @@ Expected: PASS; no function at complexity 15 or more.
 
 ```bash
 git add swingbot/core/infra/restart_requests.py swingbot/admin/api_v1/system.py tests/admin/access_expectations.py tests/admin/test_api_v1_system_scan.py tests/admin/test_api_v1_system_settings.py tests/admin_security/test_bot_restart_requests.py
-git commit -m "feat(v272): bot restart is a request row; Settings save sends no SIGHUP (V272-9)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): bot restart is a request row; Settings save sends no SIGHUP (V272-9)"
 ```
 
 ### Task V272-9b: Docker socket, SDK and pin removed; compose guard
@@ -1046,7 +1046,7 @@ Expected: PASS.
 
 ```bash
 git add swingbot/admin/helpers.py swingbot/admin/app.py requirements.txt docker-compose.yml tests/infra/test_compose_security.py
-git commit -m "feat(v272): no Docker socket, SDK or pin; compose guard (V272-9b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): no Docker socket, SDK or pin; compose guard (V272-9b)"
 ```
 
 ### Task V272-10: Bot resolves restart rows at boot
@@ -1347,6 +1347,6 @@ Expected: PASS, `0 skipped` once the replica is up; no function at complexity 15
 
 ```bash
 git add swingbot/core/infra/restart_requests.py bot.py tests/infra/test_restart_resolution.py
-git commit -m "feat(v272): the bot resolves restart requests at boot (V272-10)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): the bot resolves restart requests at boot (V272-10)"
 ```
 

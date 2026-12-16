@@ -355,7 +355,7 @@ Expected: PASS (11 tests). Then `bash -n scripts/ops/secret_scan.sh` — exit 0.
 
 ```bash
 git add scripts/ops/secret_scan.sh tests/hooks/test_security_docs.py
-git commit -m "feat(v272): full-history secret scan tool with a fingerprint live check (V272-16)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): full-history secret scan tool with a fingerprint live check (V272-16)"
 ```
 
 ### Task V272-16b: Run the scan and write the findings doc
@@ -519,7 +519,7 @@ Expected: PASS (all). Then `python scripts/dev/testrun.py file tests/dev/test_su
 
 ```bash
 git add tests/hooks/test_security_docs.py docs/security/2026-12-secret-scan.md
-git commit -m "docs(v272): secret scan findings and the B5 rotation list (V272-16b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "docs(v272): secret scan findings and the B5 rotation list (V272-16b)"
 ```
 
 # Phase B3 — VM audit
@@ -780,9 +780,9 @@ Expected: PASS (all).
 
 ```bash
 git add deploy/hetzner-setup.sh tests/hooks/test_security_docs.py
-git commit -m "feat(v272): hetzner-setup installs fail2ban and unattended-upgrades, --harden-only (V272-17)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): hetzner-setup installs fail2ban and unattended-upgrades, --harden-only (V272-17)"
 git add docs/security/2026-12-secret-scan.md
-git commit -m "docs(v272): VM read-only audit results (V272-17)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "docs(v272): VM read-only audit results (V272-17)"
 ```
 
 # Phase B4 — CI hardening
@@ -1066,7 +1066,7 @@ Expected: PASS (all three; `test_ci_db_image` finds the retention step by the `c
 
 ```bash
 git add .github/workflows/deploy.yml .github/workflows/pin-stable-image.yml .github/workflows/registry-retention.yml tests/hooks/test_workflow_security.py tests/dev/test_deploy_hold_job.py
-git commit -m "ci(v272): read-only workflow permissions and SHA-pinned actions (V272-18)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "ci(v272): read-only workflow permissions and SHA-pinned actions (V272-18)"
 ```
 
 The workflow change only runs on the next push to `main` (the controller's merge); CI watching after that push is the check that the pinned actions resolve.

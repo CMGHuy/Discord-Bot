@@ -267,7 +267,7 @@ Expected: exit 0; `session_create` no higher than its baseline.
 
 ```bash
 git add swingbot/admin/api_v1/session.py swingbot/admin/app.py tests/admin/test_api_v1_session.py tests/admin_security/test_totp_login.py
-git commit -m "feat(v272): admin password step answers a 5-minute pending TOTP marker when 2FA is enrolled (V272-31)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): admin password step answers a 5-minute pending TOTP marker when 2FA is enrolled (V272-31)"
 ```
 
 ### Task V272-31b: Two-step admin login — the code step
@@ -513,7 +513,7 @@ Expected: exit 0; `session_totp` under 11.
 
 ```bash
 git add swingbot/admin/api_v1/session.py swingbot/admin/access.py tests/admin/access_expectations.py tests/admin_security/test_totp_login.py
-git commit -m "feat(v272): POST /api/v1/session/totp completes the admin sign-in behind the TOTP limiter (V272-31b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): POST /api/v1/session/totp completes the admin sign-in behind the TOTP limiter (V272-31b)"
 ```
 
 ### Task V272-32: Regenerate recovery codes or disable 2FA, each behind a fresh code
@@ -802,7 +802,7 @@ Expected: exit 0 (`_fresh_code_refusal` about 8).
 
 ```bash
 git add swingbot/admin/two_factor.py swingbot/admin/api_v1/security.py tests/admin/access_expectations.py tests/admin_security/test_totp_manage.py
-git commit -m "feat(v272): regenerate recovery codes or disable 2FA behind a fresh TOTP code (V272-32)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): regenerate recovery codes or disable 2FA behind a fresh TOTP code (V272-32)"
 ```
 
 ### Task V272-32b: `reset_admin_totp.py` and `rotate_totp_key.py`
@@ -1120,6 +1120,6 @@ Expected: exit 0.
 
 ```bash
 git add scripts/ops/reset_admin_totp.py scripts/ops/rotate_totp_key.py tests/admin_security/test_rotate_totp_key.py tests/admin_security/test_totp_manage.py
-git commit -m "feat(v272): reset_admin_totp.py and rotate_totp_key.py for lost devices and key rotation (V272-32b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): reset_admin_totp.py and rotate_totp_key.py for lost devices and key rotation (V272-32b)"
 ```
 

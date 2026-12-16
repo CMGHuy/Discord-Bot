@@ -103,7 +103,7 @@ Run the `worktree-lifecycle` skill first (another session may be merging). Outsi
 
 ```bash
 git fetch origin && git status -sb | head -1     # must read "## main...origin/main" with no ahead/behind
-git merge --no-ff "$CUT_A" -m "merge(v272): Part A rollout 1 -- roles, restart watcher, headers report-only, request budget (V272-20)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git merge --no-ff "$CUT_A" -m "merge(v272): Part A rollout 1 -- roles, restart watcher, headers report-only, request budget (V272-20)"
 git push origin main
 RUN=$(gh run list --workflow deploy.yml --branch main --limit 1 --json databaseId -q '.[0].databaseId')
 gh run watch "$RUN" --exit-status > "$S/v272_20_run.txt" 2>&1; echo "exit=$?"
@@ -260,7 +260,7 @@ Replace "Not run yet." under `## V272-20 — Part A rollout 1: roles, URLs, rest
 python scripts/dev/testrun.py file tests/scripts/test_readonly_smoke.py
 python scripts/dev/testrun.py file tests/hooks/test_security_docs.py
 git -C "$WT" add docs/security/rollout-log.md
-git -C "$WT" commit -m "docs(v272): Part A rollout 1 on production -- roles, role URLs, restart watcher (V272-20)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git -C "$WT" commit -m "docs(v272): Part A rollout 1 on production -- roles, role URLs, restart watcher (V272-20)"
 ```
 
 Expected: both test files PASS (the log keeps its six `## V272-…` headings; no token shape in `docs/security/`).
@@ -348,7 +348,7 @@ Run the `worktree-lifecycle` skill first. Outside US regular hours. In the main 
 
 ```bash
 git fetch origin && git status -sb | head -1     # "## main...origin/main", nothing ahead or behind
-git merge --no-ff "$CUT_B" -m "merge(v272): Part A rollout 2 -- uid 10001, read-only root, no capabilities (V272-21)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git merge --no-ff "$CUT_B" -m "merge(v272): Part A rollout 2 -- uid 10001, read-only root, no capabilities (V272-21)"
 git push origin main
 RUN=$(gh run list --workflow deploy.yml --branch main --limit 1 --json databaseId -q '.[0].databaseId')
 gh run watch "$RUN" --exit-status > "$S/v272_21_run.txt" 2>&1; echo "exit=$?"
@@ -419,7 +419,7 @@ Replace "Not run yet." under `## V272-21 — Part A rollout 2: non-root read-onl
 python scripts/dev/testrun.py file tests/scripts/test_readonly_smoke.py
 python scripts/dev/testrun.py file tests/hooks/test_security_docs.py
 git -C "$WT" add docs/security/rollout-log.md
-git -C "$WT" commit -m "docs(v272): Part A rollout 2 on production -- uid 10001, read-only root (V272-21)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git -C "$WT" commit -m "docs(v272): Part A rollout 2 on production -- uid 10001, read-only root (V272-21)"
 ```
 
 Expected: both PASS.
@@ -613,7 +613,7 @@ Append under `### A2 deploy` in the `## V272-21` section of `docs/security/rollo
 ```bash
 python scripts/dev/testrun.py file tests/scripts/test_readonly_smoke.py
 git -C "$WT" add swingbot/config.py .env.example tests/admin_security/test_internal_fields.py docs/security/rollout-log.md
-git -C "$WT" commit -m "feat(v272): CSP enforced on production and by default (V272-21b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git -C "$WT" commit -m "feat(v272): CSP enforced on production and by default (V272-21b)"
 ```
 
 # Phase B — Repo private and rotation
@@ -915,7 +915,7 @@ Expected: PASS (V272-17's harden-only and V272-19's ci-entry tests unchanged and
 
 ```bash
 git add deploy/hetzner-setup.sh deploy/deploy.sh docs/deploy/DEPLOY_HETZNER.md tests/hooks/test_security_docs.py
-git commit -m "feat(v272): private repo -- SSH clone with a read-only deploy key and a pinned GitHub host key (V272-22)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): private repo -- SSH clone with a read-only deploy key and a pinned GitHub host key (V272-22)"
 ```
 
 ### Task V272-22b: Cut C, deploy key, private GHCR, repo private (production)
@@ -951,7 +951,7 @@ Run **V272-19b Step 6 and Step 7** (part 5b, `2026-12-11-v272-security-hardening
 
 ```bash
 git fetch origin && git status -sb | head -1     # "## main...origin/main"
-git merge --no-ff "$CUT_C" -m "merge(v272): Parts A and B through V272-22 -- forced CI command, pinned workflows, CSP default enforce (V272-22b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git merge --no-ff "$CUT_C" -m "merge(v272): Parts A and B through V272-22 -- forced CI command, pinned workflows, CSP default enforce (V272-22b)"
 git push origin main
 ```
 
@@ -1089,7 +1089,7 @@ Replace "Not run yet." under `## V272-22 — repo private, SSH deploy key, priva
 python scripts/dev/testrun.py file tests/hooks/test_security_docs.py
 python scripts/dev/testrun.py file tests/scripts/test_readonly_smoke.py
 git -C "$WT" add docs/security/rollout-log.md
-git -C "$WT" commit -m "docs(v272): repo private, deploy key, private GHCR on production (V272-22b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git -C "$WT" commit -m "docs(v272): repo private, deploy key, private GHCR on production (V272-22b)"
 ```
 
 Rollback (spec B2 row): repo public again (`gh repo edit … --visibility public`); the VM `origin` back to `https://github.com/<owner>/<repo>.git`; `gh repo deploy-key delete <id> --repo "$R"`; packages public in the UI. Record any use.

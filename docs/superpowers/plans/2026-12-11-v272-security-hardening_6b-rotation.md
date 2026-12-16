@@ -432,7 +432,7 @@ Expected: PASS, the gate clean (every function under 6), `syntax-ok`.
 
 ```bash
 git add scripts/ops/rotation_check.py tests/scripts/test_rotation_check.py .env.example deploy/hetzner-setup.sh .gitattributes
-git commit -m "feat(v272): rotation_check.py verifies each B5 rotation row read-only (V272-23)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): rotation_check.py verifies each B5 rotation row read-only (V272-23)"
 ```
 
 ### Task V272-23b: The rotation checklist, and rows 1–5, 8, 9 on production
@@ -719,6 +719,6 @@ Replace "Not run yet." under `## V272-23 — ordered rotation, rows 1–5, 8, 9`
 
 ```bash
 git -C "$WT" add docs/security/rotation.md docs/security/rollout-log.md tests/scripts/test_rotation_check.py
-git -C "$WT" commit -m "docs(v272): rotation checklist; rows 1-5, 8 and 9 rotated on production (V272-23b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git -C "$WT" commit -m "docs(v272): rotation checklist; rows 1-5, 8 and 9 rotated on production (V272-23b)"
 ```
 

@@ -4,7 +4,7 @@
 
 **Spec:** [`docs/superpowers/specs/2026-12-11-v272-security-hardening-design.md`](../specs/2026-12-11-v272-security-hardening-design.md) (Part C — C3, C5; Decisions 8, 9)
 
-**Index:** [`2026-12-11-v272-security-hardening_0-index.md`](2026-12-11-v272-security-hardening_0-index.md) — Goal, Global Constraints, Review Focus, Parallelisation, the task ledger and `## Handoff` live there; every task below implicitly includes its Global Constraints. **Commit steps here carry a single subject line, no trailer** (partner's rule; overrides the Global Constraints' `Co-Authored-By` line).
+**Index:** [`2026-12-11-v272-security-hardening_0-index.md`](2026-12-11-v272-security-hardening_0-index.md) — Goal, Global Constraints, Review Focus, Parallelisation, the task ledger and `## Handoff` live there; every task below implicitly includes its Global Constraints. **Commit steps here carry a single subject line, no trailer**.
 
 Tasks: V272-33 / V272-33b (the admin session epoch replaces `_password_hash()` pinning; split at write time for the 20 KB cap), V272-34 / V272-34b (the `api_tokens` store, minting and the System → Security token routes), V272-35 / V272-35b (Bearer resolution, the token scope rule, and its wiring into the principal, `/session` and the SSE re-check).
 

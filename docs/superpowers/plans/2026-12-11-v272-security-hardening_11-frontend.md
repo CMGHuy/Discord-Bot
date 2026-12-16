@@ -4,7 +4,7 @@
 
 **Spec:** [`docs/superpowers/specs/2026-12-11-v272-security-hardening-design.md`](../specs/2026-12-11-v272-security-hardening-design.md) (Part C — C2, C3, C4, C6; Testing → Frontend)
 
-**Index:** [`2026-12-11-v272-security-hardening_0-index.md`](2026-12-11-v272-security-hardening_0-index.md) — Goal, Global Constraints, Review Focus, Parallelisation, the task ledger and `## Handoff` live there; every task below implicitly includes its Global Constraints. **Commit steps here carry a single subject line, no trailer** (partner's rule; overrides the Global Constraints' `Co-Authored-By` line).
+**Index:** [`2026-12-11-v272-security-hardening_0-index.md`](2026-12-11-v272-security-hardening_0-index.md) — Goal, Global Constraints, Review Focus, Parallelisation, the task ledger and `## Handoff` live there; every task below implicitly includes its Global Constraints. **Commit steps here carry a single subject line, no trailer**.
 
 Tasks: V272-39 / V272-39b (the sign-in's TOTP step: store and client, then the form), V272-40 / V272-40b (System → Security: client and a tab-scoped `SecurityStore`, then the tab), V272-41 (the security-log panel on System → Logs). Split at write time for the 20 KB task cap.
 

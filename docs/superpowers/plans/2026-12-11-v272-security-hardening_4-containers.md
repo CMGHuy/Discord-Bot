@@ -296,7 +296,7 @@ Expected: exit 0. (No Docker on the machine: say so in the report; V272-15b's sm
 
 ```bash
 git add Dockerfile docker-compose.yml tests/infra/test_compose_security.py tests/db/test_compose.py
-git commit -m "feat(v272): non-root image, read-only hardened compose services (V272-13)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): non-root image, read-only hardened compose services (V272-13)"
 ```
 
 ### Task V272-14: In-place `.env` writer and group-readable env versions
@@ -567,7 +567,7 @@ Expected: PASS. Then `python scripts/dev/complexity_gate.py` — every function 
 
 ```bash
 git add swingbot/admin/helpers.py swingbot/core/infra/env_snapshot.py tests/admin_security/test_env_write_in_place.py tests/infra/test_env_snapshot.py
-git commit -m "feat(v272): admin rewrites .env in place; env versions group-readable (V272-14)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): admin rewrites .env in place; env versions group-readable (V272-14)"
 ```
 
 ### Task V272-14b: Host ownership in `deploy.sh`, `hetzner-setup.sh` and `rollback_to.sh`
@@ -869,7 +869,7 @@ Expected: PASS. Then `bash -n deploy/deploy.sh && bash -n deploy/hetzner-setup.s
 
 ```bash
 git add deploy/deploy.sh deploy/hetzner-setup.sh scripts/ops/rollback_to.sh tests/hooks/test_deploy_ownership.py tests/scripts/test_deploy_records.py
-git commit -m "feat(v272): deploy.sh ensure_ownership for the uid-10001 mounts (V272-14b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): deploy.sh ensure_ownership for the uid-10001 mounts (V272-14b)"
 ```
 
 ### Task V272-15: The read-only smoke's check catalogue
@@ -1111,7 +1111,7 @@ Expected: PASS. Then `python scripts/dev/complexity_gate.py` — every function 
 
 ```bash
 git add scripts/dev/readonly_smoke.py tests/scripts/test_readonly_smoke.py
-git commit -m "feat(v272): read-only smoke check catalogue (V272-15)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): read-only smoke check catalogue (V272-15)"
 ```
 
 ### Task V272-15b: The smoke driver, the local run and memory sizing
@@ -1480,6 +1480,6 @@ Any `too low` (or `n/a` on all three sources): stop and report the numbers to th
 
 ```bash
 git add scripts/dev/readonly_smoke.py tests/scripts/test_readonly_smoke.py docs/security/rollout-log.md
-git commit -m "feat(v272): read-only smoke driver, local run and memory sizing (V272-15b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): read-only smoke driver, local run and memory sizing (V272-15b)"
 ```
 

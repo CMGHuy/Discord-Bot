@@ -180,8 +180,7 @@ with one row per probe, the secret-scan findings count and the VM audit outcome.
   --include <spec>`). No task runs the full suite; CI does.
 - **Commits:** scoped single-line commits per task in the plan's worktree
   (`.claude/worktrees/v272-security-hardening`), author and committer
-  `caominhgiahuy@gmail.com`, ending `Co-Authored-By: Claude Opus 5.5
-  <noreply@anthropic.com>`. Production-mirror commits land on `main` only
+  `caominhgiahuy@gmail.com`, subject line only (no body, no trailer). Production-mirror commits land on `main` only
   through the worktree's merge.
 
 ## Review Focus
@@ -406,7 +405,7 @@ contract dependency.
   - `totp_expired` returns to the password step with fields kept; a 503 at the password step shows the server's text (status 0 still "Could not reach the admin").
   - Three-width checks in 39b/40b need 2FA enrolled on a local admin; 40b turns it off again afterwards.
   - Fixed by controller: part 10's V272-38 `_step_kind` read body key `recovery`; corrected to `recovery_code` (V272-31b's contract).
-- 2026-12-16, controller: commit steps in parts 1–8b end with a `Co-Authored-By` trailer (Global Constraints). The partner's rule is a single subject line, no trailer: implementers drop the trailer; parts 9–12 are written without it.
+- 2026-12-16, controller: every commit step is a single subject line, no trailer (partner's rule); the `Co-Authored-By` trailers parts 1–8b carried were removed and Global Constraints corrected.
 
 ## Task ledger
 

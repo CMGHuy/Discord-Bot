@@ -480,7 +480,7 @@ No database test here: the SQL runs against the real `restart_watcher` grants in
 ```bash
 git add scripts/ops/restart_watcher.py tests/scripts/test_restart_watcher.py .gitattributes
 git update-index --chmod=+x scripts/ops/restart_watcher.py
-git commit -m "feat(v272): host restart watcher (V272-11)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): host restart watcher (V272-11)"
 ```
 
 ### Task V272-11b: The watcher's systemd unit and its installer
@@ -659,7 +659,7 @@ Expected: PASS (the installer test skips only where no bash sees host paths). Th
 ```bash
 git add deploy/systemd/swing-restart-watcher.service scripts/ops/install_restart_watcher.sh tests/scripts/test_restart_watcher.py .gitattributes
 git update-index --chmod=+x scripts/ops/install_restart_watcher.sh
-git commit -m "feat(v272): restart watcher systemd unit and installer (V272-11b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): restart watcher systemd unit and installer (V272-11b)"
 ```
 
 ### Task V272-12: Frontend restart request and its outcome
@@ -1062,7 +1062,7 @@ Expected: PASS. Then `git grep -n "BotRestartResult\|restartMessage\|restartUnav
 
 ```bash
 git add frontend/src/app/api/models.ts frontend/src/app/api/api-client.ts frontend/src/app/stores/system.store.ts frontend/src/app/stores/system.store.spec.ts frontend/src/app/workspaces/system/scan-tab.ts frontend/src/app/workspaces/system/system.spec.ts
-git commit -m "feat(v272): SPA restart is a request with a polled outcome (V272-12)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): SPA restart is a request with a polled outcome (V272-12)"
 ```
 
 ### Task V272-12b: Bot process panel and Settings save copy without the socket
@@ -1311,6 +1311,6 @@ Then check the two screens at three widths: start the dev server, sign in throug
 
 ```bash
 git add frontend/src/app/workspaces/system/scan-tab.ts frontend/src/app/workspaces/system/scan-tab.spec.ts frontend/src/app/workspaces/system/settings-tab.ts frontend/src/app/workspaces/system/settings-tab.component.scss frontend/src/app/workspaces/system/settings-tab.spec.ts
-git commit -m "feat(v272): Bot process and Settings copy for the host restart watcher (V272-12b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): Bot process and Settings copy for the host restart watcher (V272-12b)"
 ```
 

@@ -340,9 +340,7 @@ Expected: clean.
 
 ```bash
 git add deploy/db/roles.sql swingbot/core/db/grants.py tests/db/test_grant_matrix.py
-git commit -m "feat(v272): least-privilege database roles and the grant matrix
-
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): least-privilege database roles and the grant matrix"
 ```
 
 ### Task V272-3b: Owner-run apply script, before both migrations
@@ -645,9 +643,7 @@ Expected: no output from `bash -n`; the gate is clean.
 
 ```bash
 git add scripts/ops/apply_db_roles.py deploy/deploy.sh tests/db/test_apply_db_roles.py
-git commit -m "feat(v272): owner-run apply_db_roles.py before both deploy migrations
-
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): owner-run apply_db_roles.py before both deploy migrations"
 ```
 
 ### Task V272-3c: Roles in the test database and the role-run proof
@@ -894,9 +890,7 @@ Done when every remaining failure under a role is a seeding denial, or one that 
 git add tests/db/conftest.py tests/db/test_role_grants.py swingbot/core/db/grants.py
 git commit -m "test(v272): roles in the test database, live grant checks and the role-run proof
 
-Proof run: <suite -> verdict, widened rows, seeding-only denials>
-
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Proof run: <suite -> verdict, widened rows, seeding-only denials>"
 ```
 
 Replace the `Proof run:` line with the Step 6 results before committing. If no `WRITERS` row changed, leave `swingbot/core/db/grants.py` out of `git add`.

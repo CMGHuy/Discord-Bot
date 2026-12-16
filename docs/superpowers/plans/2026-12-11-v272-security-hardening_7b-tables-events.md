@@ -361,7 +361,7 @@ Expected: PASS, `0 failed`, no skip in `test_role_grants.py` once the replica is
 
 ```bash
 git add swingbot/core/db/schema.py swingbot/core/db/migrations/versions/v272_002_auth_layer.py swingbot/core/db/grants.py tests/db/test_unknown_field_round_trip.py tests/db/test_v272_auth_schema.py
-git commit -m "feat(v272): auth tables admin_totp, api_tokens, security_events, admin_session_epoch (V272-26)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): auth tables admin_totp, api_tokens, security_events, admin_session_epoch (V272-26)"
 ```
 
 ### Task V272-26b: The auth tables' columns, grants and constraints on a live database
@@ -501,7 +501,7 @@ Expected: PASS, `0 failed`, `0 skipped`.
 
 ```bash
 git add tests/db/test_v272_auth_schema.py
-git commit -m "test(v272): auth tables' columns, grants and constraints on a live database (V272-26b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "test(v272): auth tables' columns, grants and constraints on a live database (V272-26b)"
 ```
 
 ### Task V272-27: Security-event store and recorder
@@ -876,7 +876,7 @@ Expected: PASS, `0 failed`. Then `python scripts/dev/complexity_gate.py` (`clean
 
 ```bash
 git add swingbot/core/db/repositories/security_events.py swingbot/admin/security_log.py tests/db/test_security_events_repository.py tests/admin_security/test_security_events.py
-git commit -m "feat(v272): append-only security event store and never-raising recorder (V272-27)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): append-only security event store and never-raising recorder (V272-27)"
 ```
 
 ### Task V272-27b: Owner-run retention prune and its `deploy.sh` call
@@ -1069,6 +1069,6 @@ Expected: PASS, `0 failed`. Then `bash -n deploy/deploy.sh` and `python scripts/
 
 ```bash
 git add scripts/ops/prune_security_events.py deploy/deploy.sh tests/db/test_security_events_repository.py
-git commit -m "feat(v272): owner-run 365-day security_events prune after each deploy migration (V272-27b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): owner-run 365-day security_events prune after each deploy migration (V272-27b)"
 ```
 

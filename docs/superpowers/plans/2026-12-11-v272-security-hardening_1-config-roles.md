@@ -266,9 +266,7 @@ Expected: PASS (0 failed, 0 xfailed).
 
 ```bash
 git add swingbot/config.py .env.example tests/suites.toml tests/admin_security/__init__.py tests/admin_security/conftest.py tests/admin_security/test_internal_fields.py
-git commit -m "feat(v272): every v272 config key and the internal flag; admin-security suite
-
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): every v272 config key and the internal flag; admin-security suite"
 ```
 
 ### Task V272-1b: Settings, export and import never touch an internal Field
@@ -527,9 +525,7 @@ Expected: no function at or above 15; `import_env_text` no worse than its baseli
 
 ```bash
 git add swingbot/admin/helpers.py swingbot/admin/api_v1/system.py tests/admin_security/test_internal_fields_settings.py
-git commit -m "feat(v272): Settings, export and import never show or write an internal Field
-
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): Settings, export and import never show or write an internal Field"
 ```
 
 ### Task V272-2: Per-process database URL and the migration URL
@@ -849,8 +845,6 @@ Expected: clean; `_apply_env` unchanged in rank.
 
 ```bash
 git add swingbot/config.py swingbot/core/db/migrations/env.py tests/infra/test_role_database_url.py
-git commit -m "feat(v272): per-container database URL and an owner-only migration URL
-
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): per-container database URL and an owner-only migration URL"
 ```
 

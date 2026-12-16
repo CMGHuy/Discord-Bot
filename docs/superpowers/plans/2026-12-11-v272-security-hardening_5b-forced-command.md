@@ -418,7 +418,7 @@ Expected: PASS (all). Then `bash -n deploy/ci_entry.sh && bash -n deploy/hetzner
 
 ```bash
 git add deploy/ci_entry.sh tests/hooks/test_ci_entry.py deploy/hetzner-setup.sh
-git commit -m "feat(v272): ci_entry.sh forced command with three verbs, installed and keyed by hetzner-setup (V272-19)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): ci_entry.sh forced command with three verbs, installed and keyed by hetzner-setup (V272-19)"
 ```
 
 ### Task V272-19b: The three SSH jobs send one verb each; the forced command goes live
@@ -624,7 +624,7 @@ Expected: PASS (all four). Then `python -c "import yaml,sys; yaml.safe_load(open
 
 ```bash
 git add .github/workflows/deploy.yml scripts/ops/hold_notice.sh tests/dev/test_deploy_hold_job.py tests/dev/test_ci_db_image.py tests/hooks/test_workflow_security.py
-git commit -m "ci(v272): SSH jobs send one ci_entry.sh verb each (V272-19b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "ci(v272): SSH jobs send one ci_entry.sh verb each (V272-19b)"
 ```
 
 - [ ] **Step 6: Identify the keys (read-only, standing permission)**

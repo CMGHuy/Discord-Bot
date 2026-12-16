@@ -375,7 +375,7 @@ Expected: passes (every new function is A-rank).
 
 ```bash
 git add swingbot/admin/security_headers.py swingbot/admin/app.py tests/admin_security/test_security_headers.py
-git commit -m "feat(admin): CSP and hardening headers, HttpOnly/Secure cookie, 2 MB body cap (V272-4)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(admin): CSP and hardening headers, HttpOnly/Secure cookie, 2 MB body cap (V272-4)"
 ```
 
 ### Task V272-5: Theme boot out of index.html; critical-CSS inlining off
@@ -596,7 +596,7 @@ Then open the built app once locally at all three widths (390, 768, 1440) with b
 
 ```bash
 git add frontend/src/theme-boot.js frontend/src/index.html frontend/angular.json frontend/src/app/ui/primitives.spec.ts swingbot/admin/spa.py tests/admin_security/test_theme_boot_cache.py
-git commit -m "feat(ui): theme boot leaves index.html; critical-CSS inlining off for CSP (V272-5)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(ui): theme boot leaves index.html; critical-CSS inlining off for CSP (V272-5)"
 ```
 
 ### Task V272-5b: Built-bundle CSP check
@@ -875,7 +875,7 @@ Expected: passes.
 
 ```bash
 git add scripts/dev/csp_bundle_check.py tests/scripts/test_csp_bundle_check.py
-git commit -m "feat(dev): built-bundle CSP check (V272-5b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(dev): built-bundle CSP check (V272-5b)"
 ```
 
 # Phase A5 — Request budget
@@ -1275,7 +1275,7 @@ Expected: passes.
 
 ```bash
 git add swingbot/admin/request_budget.py swingbot/admin/api_v1/access_hook.py tests/admin/conftest.py tests/admin_security/conftest.py tests/admin_security/test_request_budget.py
-git commit -m "feat(admin): per-principal request budget on /api/v1 (V272-6)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(admin): per-principal request budget on /api/v1 (V272-6)"
 ```
 
 ### Task V272-6b: Viewer stream cap on /api/v1/events
@@ -1489,6 +1489,6 @@ Expected: passes (`events()` gains one `try`).
 
 ```bash
 git add swingbot/admin/events/stream.py tests/admin_security/test_viewer_stream_slots.py
-git commit -m "feat(admin): cap a viewer at ADMIN_VIEWER_SSE_MAX live streams (V272-6b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(admin): cap a viewer at ADMIN_VIEWER_SSE_MAX live streams (V272-6b)"
 ```
 

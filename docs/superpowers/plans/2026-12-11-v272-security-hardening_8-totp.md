@@ -325,7 +325,7 @@ Expected: PASS, `0 failed`. Then `python scripts/dev/complexity_gate.py` (every 
 
 ```bash
 git add swingbot/admin/totp.py requirements.txt tests/admin_security/test_totp.py
-git commit -m "feat(v272): RFC 6238 TOTP, Fernet-stored secret and SVG QR, segno and cryptography pinned (V272-28)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): RFC 6238 TOTP, Fernet-stored secret and SVG QR, segno and cryptography pinned (V272-28)"
 ```
 
 ### Task V272-29: Separate TOTP limiter on IP and account
@@ -529,7 +529,7 @@ Expected: PASS, `0 failed`. Then `python scripts/dev/complexity_gate.py` (`attem
 
 ```bash
 git add swingbot/admin/login_limiter.py tests/admin/conftest.py tests/admin_security/test_totp_limiter.py
-git commit -m "feat(v272): separate TOTP limiter keyed on IP and account, cleared only by a good code (V272-29)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): separate TOTP limiter keyed on IP and account, cleared only by a good code (V272-29)"
 ```
 
 ### Task V272-30: TOTP store, enrolment and recovery codes
@@ -891,7 +891,7 @@ Expected: PASS, `0 failed`, no skips. Then `python scripts/dev/complexity_gate.p
 
 ```bash
 git add swingbot/core/db/repositories/admin_totp.py swingbot/admin/two_factor.py tests/db/test_unknown_field_round_trip.py tests/db/test_admin_totp_repository.py tests/admin_security/test_recovery_codes.py
-git commit -m "feat(v272): admin_totp repository with atomic step and recovery claims, two_factor enrolment service (V272-30)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): admin_totp repository with atomic step and recovery claims, two_factor enrolment service (V272-30)"
 ```
 
 ### Task V272-30b: Enrolment routes under System → Security
@@ -1089,6 +1089,6 @@ Expected: PASS, `0 failed`. Then `python scripts/dev/complexity_gate.py` (each h
 
 ```bash
 git add swingbot/admin/api_v1/security.py swingbot/admin/api_v1/__init__.py tests/admin/access_expectations.py tests/admin_security/test_totp_enrolment.py
-git commit -m "feat(v272): System Security routes -- 2FA status, enrolment QR and confirm with recovery codes (V272-30b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): System Security routes -- 2FA status, enrolment QR and confirm with recovery codes (V272-30b)"
 ```
 

@@ -343,7 +343,7 @@ Expected: PASS, `0 failed`. Then `python scripts/dev/complexity_gate.py` (every 
 
 ```bash
 git add swingbot/admin/admin_password.py tests/admin_security/test_admin_password_hash.py
-git commit -m "feat(v272): admin password hash check and start-up rule (V272-24)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): admin password hash check and start-up rule (V272-24)"
 ```
 
 ### Task V272-24b: Admin sign-in on the hash, both entry paths refuse to start
@@ -544,7 +544,7 @@ Do **not** edit the checkout's `.env`. A local `python admin_ui.py` now needs `A
 
 ```bash
 git add swingbot/admin/app.py admin_wsgi.py admin_ui.py tests/admin/conftest.py tests/admin/test_viewer_login.py tests/admin_security/test_admin_password_hash.py
-git commit -m "feat(v272): admin signs in on ADMIN_PASSWORD_HASH; both entry paths refuse to start (V272-24b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): admin signs in on ADMIN_PASSWORD_HASH; both entry paths refuse to start (V272-24b)"
 ```
 
 ### Task V272-25: Set-password script
@@ -811,7 +811,7 @@ Expected: PASS, `0 failed`. Then `python scripts/dev/complexity_gate.py` (every 
 
 ```bash
 git add scripts/ops/set_admin_password.py tests/scripts/test_set_admin_password.py
-git commit -m "feat(v272): scripts/ops/set_admin_password.py writes ADMIN_PASSWORD_HASH in place (V272-25)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): scripts/ops/set_admin_password.py writes ADMIN_PASSWORD_HASH in place (V272-25)"
 ```
 
 ### Task V272-25b: `ADMIN_PASSWORD` leaves the schema, compose, CI and the read-only smoke
@@ -1014,6 +1014,6 @@ Expected: PASS, `0 failed`. Then `git grep -nw ADMIN_PASSWORD -- swingbot docker
 
 ```bash
 git add swingbot/config.py .env.example docker-compose.yml .github/workflows/deploy.yml tests/scripts/test_set_admin_password.py scripts/dev/readonly_smoke.py tests/scripts/test_readonly_smoke.py tests/admin_security/test_admin_password_hash.py
-git commit -m "feat(v272): plaintext ADMIN_PASSWORD leaves schema, compose, CI smoke and read-only smoke (V272-25b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v272): plaintext ADMIN_PASSWORD leaves schema, compose, CI smoke and read-only smoke (V272-25b)"
 ```
 

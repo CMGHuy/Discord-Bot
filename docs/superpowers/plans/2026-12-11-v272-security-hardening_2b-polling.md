@@ -438,7 +438,7 @@ Expected: passes (every function is A/B).
 
 ```bash
 git add scripts/dev/measure_spa_polling.py tests/scripts/test_measure_spa_polling.py
-git commit -m "feat(dev): measure the SPA's /api/v1 rate per screen (V272-7)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(dev): measure the SPA's /api/v1 rate per screen (V272-7)"
 ```
 
 ### Task V272-7b: Measure the SPA and ship the budget default
@@ -518,6 +518,6 @@ Expected: `0 failed` each.
 
 ```bash
 git add docs/security/request-budget.md swingbot/config.py .env.example tests/scripts/test_measure_spa_polling.py tests/admin_security/test_internal_fields.py
-git commit -m "chore(admin): request budget default from the measured SPA polling (V272-7b)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "chore(admin): request budget default from the measured SPA polling (V272-7b)"
 ```
 

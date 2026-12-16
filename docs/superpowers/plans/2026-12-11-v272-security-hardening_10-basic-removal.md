@@ -4,7 +4,7 @@
 
 **Spec:** [`docs/superpowers/specs/2026-12-11-v272-security-hardening-design.md`](../specs/2026-12-11-v272-security-hardening-design.md) (Part C — C3, C4; Testing; Decisions 8, 9)
 
-**Index:** [`2026-12-11-v272-security-hardening_0-index.md`](2026-12-11-v272-security-hardening_0-index.md) — Goal, Global Constraints, Review Focus, Parallelisation, the task ledger and `## Handoff` live there; every task below implicitly includes its Global Constraints. **Commit steps carry a single subject line, no trailer** (partner's rule, overrides the Global Constraints' `Co-Authored-By` line).
+**Index:** [`2026-12-11-v272-security-hardening_0-index.md`](2026-12-11-v272-security-hardening_0-index.md) — Goal, Global Constraints, Review Focus, Parallelisation, the task ledger and `## Handoff` live there; every task below implicitly includes its Global Constraints. **Commit steps carry a single subject line, no trailer**.
 
 Tasks: V272-36 (HTTP Basic out of all four readers; the `auth` fixture becomes a Bearer token), V272-37 / V272-37b (the Python and the browser scripts sign in with an API token), V272-38 (a security event at every call site, and the route that lists them). They build on part 9's contracts (V272-33 session epoch, V272-34 token store, V272-35 Bearer principal and scope), taken from the index ledger.
 
