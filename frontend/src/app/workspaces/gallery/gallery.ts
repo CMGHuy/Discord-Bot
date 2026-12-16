@@ -39,7 +39,7 @@ import { Figure, FigureStrip } from '../../ui/figure';
 import { FilterBar, FilterChip, FilterChips } from '../../ui/filter-bar';
 import { Flash } from '../../ui/flash';
 import { held, money, num, pct, rMultiple, signed } from '../../ui/format';
-import { Checkbox, Select, SelectOption, TextInput } from '../../ui/form-controls';
+import { Checkbox, Select, SelectOption, TextArea, TextInput } from '../../ui/form-controls';
 import { Switch } from '../../ui/switch';
 import { AgeHint } from '../../ui/age-hint';
 import { IncompleteNote } from '../../ui/incomplete-note';
@@ -292,6 +292,7 @@ interface ContractRow {
     StatusIndicator,
     StripPlot,
     TabBar,
+    TextArea,
     TextInput,
     TimeSeries,
     Timeline,
@@ -375,6 +376,9 @@ interface ContractRow {
       </sb-control-row>
       <sb-control-row>
         <sb-select label="Select" placeholder="Pick one" [options]="selectOptions" />
+      </sb-control-row>
+      <sb-control-row>
+        <sb-textarea label="Textarea" [error]="'Example error'" />
       </sb-control-row>
       <sb-control-row>
         <sb-checkbox label="Checked" [checked]="true" />

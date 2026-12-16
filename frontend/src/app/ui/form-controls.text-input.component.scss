@@ -48,3 +48,12 @@ input:focus-visible {
 input:disabled {
   opacity: 0.45;
 }
+
+/* v275: the server's message for this field, under it (spec v274 B3). */
+.field-error {
+  display: block;
+  margin: var(--space-4) 0 0;
+  color: var(--neg);
+  font-size: var(--text-control);
+  overflow-wrap: anywhere;
+}

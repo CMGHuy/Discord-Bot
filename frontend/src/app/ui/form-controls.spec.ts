@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { Component, provideZonelessChangeDetection } from '@angular/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { Checkbox, Select, TextInput } from './form-controls';
+import { Checkbox, Select, TextArea, TextInput } from './form-controls';
 import { Field } from './field';
 import { componentCss, ruleBody } from './testing/component-css';
 
@@ -197,5 +197,150 @@ describe('v246 §A2: controls inside sb-field', () => {
     expect(block('input', 'sb-text-input')).toContain('width: var(--sb-control-w, auto)');
     expect(SOURCE_CSS.match(/:host\(\.in-field\) \{\s*display: block;/g)?.length ?? 0).toBe(2);
     expect(SOURCE_CSS.match(/:host\(\.in-field\) \.field \{\s*display: flex;\s*\}/g)?.length ?? 0).toBe(2);
+  });
+});
+
+/* v275 (spec v274 B3): the server's per-field error shown inline, tied to
+ * its input by aria-describedby; and a multi-line control for the bio. */
+describe('v275: inline field errors', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+  });
+
+  function mountInput(error: string | null) {
+    const f = TestBed.createComponent(TextInput);
+    f.componentRef.setInput('label', 'Email');
+    f.componentRef.setInput('error', error);
+    f.detectChanges();
+    const host = f.nativeElement as HTMLElement;
+    return { f, host, input: host.querySelector('input')! };
+  }
+
+  it('renders no message and no error attributes while there is no error', () => {
+    const { host, input } = mountInput(null);
+    expect(host.querySelector('.field-error')).toBeNull();
+    expect(input.hasAttribute('aria-describedby')).toBe(false);
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+  });
+
+  it('ties the message to the input by id, and marks the input invalid', () => {
+    const { host, input } = mountInput('Enter an address like name@example.com');
+    const message = host.querySelector<HTMLElement>('.field-error')!;
+    expect(message.textContent!.trim()).toBe('Enter an address like name@example.com');
+    expect(input.id).toMatch(/^sb-text-input-\d+$/);
+    expect(message.id).toBe(`${input.id}-error`);
+    expect(input.getAttribute('aria-describedby')).toBe(message.id);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('keeps the message out of the accessible name: it sits after the label, not in it', () => {
+    const { host } = mountInput('Too long');
+    expect(host.querySelector('label .field-error')).toBeNull();
+    expect(host.querySelector('label + .field-error')).not.toBeNull();
+  });
+
+  it('drops the message and both attributes when the error clears', () => {
+    const { f, host, input } = mountInput('Too long');
+    f.componentRef.setInput('error', null);
+    f.detectChanges();
+    expect(host.querySelector('.field-error')).toBeNull();
+    expect(input.hasAttribute('aria-describedby')).toBe(false);
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+  });
+
+  it('gives every control its own id', () => {
+    const a = mountInput(null).input.id;
+    const b = mountInput(null).input.id;
+    expect(a).not.toBe(b);
+  });
+
+  it('focus() moves focus to the native input', () => {
+    const { f, host, input } = mountInput(null);
+    document.body.appendChild(host);
+    f.componentInstance.focus();
+    expect(document.activeElement).toBe(input);
+    host.remove();
+  });
+
+  it('draws the message in the loss colour at control size, never the faint grey', () => {
+    const css = componentCss('app/ui/form-controls.ts', 'sb-text-input');
+    const rule = ruleBody(css, '.field-error');
+    expect(rule).toContain('color: var(--neg);');
+    expect(rule).toContain('font-size: var(--text-control);');
+    expect(rule).toContain('overflow-wrap: anywhere;');
+    expect(css).not.toContain('--text-faint');
+  });
+});
+
+describe('v275: sb-textarea', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+  });
+
+  function mountArea(inputs: Record<string, unknown> = {}) {
+    const f = TestBed.createComponent(TextArea);
+    f.componentRef.setInput('label', 'Bio');
+    for (const [key, value] of Object.entries(inputs)) f.componentRef.setInput(key, value);
+    f.detectChanges();
+    const host = f.nativeElement as HTMLElement;
+    return { f, host, area: host.querySelector('textarea')! };
+  }
+
+  it('renders a labelled native textarea with four rows by default', () => {
+    const { host, area } = mountArea();
+    expect(host.querySelector('label .sb-label')!.textContent!.trim()).toBe('Bio');
+    expect(host.querySelector('label textarea')).toBe(area);
+    expect(area.getAttribute('rows')).toBe('4');
+    expect(area.hasAttribute('maxlength')).toBe(false);
+    expect(area.id).toMatch(/^sb-textarea-\d+$/);
+  });
+
+  it('passes rows, maxlength and name through', () => {
+    const { area } = mountArea({ rows: 8, maxlength: 2000, name: 'bio' });
+    expect(area.getAttribute('rows')).toBe('8');
+    expect(area.getAttribute('maxlength')).toBe('2000');
+    expect(area.getAttribute('name')).toBe('bio');
+  });
+
+  it('binds its value both ways, keeping line breaks', () => {
+    const { f, area } = mountArea({ value: 'one' });
+    expect(area.value).toBe('one');
+    area.value = 'line one\nline two';
+    area.dispatchEvent(new Event('input'));
+    expect(f.componentInstance.value()).toBe('line one\nline two');
+  });
+
+  it('wires an error exactly like sb-text-input', () => {
+    const { f, host, area } = mountArea({ error: 'At most 2000 characters' });
+    const message = host.querySelector<HTMLElement>('label + .field-error')!;
+    expect(message.textContent!.trim()).toBe('At most 2000 characters');
+    expect(area.getAttribute('aria-describedby')).toBe(`${area.id}-error`);
+    expect(area.getAttribute('aria-invalid')).toBe('true');
+    f.componentRef.setInput('error', null);
+    f.detectChanges();
+    expect(host.querySelector('.field-error')).toBeNull();
+    expect(area.hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('focus() moves focus to the native textarea', () => {
+    const { f, host, area } = mountArea();
+    document.body.appendChild(host);
+    f.componentInstance.focus();
+    expect(document.activeElement).toBe(area);
+    host.remove();
+  });
+
+  it('is styled as the same flat field: --bg well, control border, accent focus ring, control text size', () => {
+    const css = componentCss('app/ui/form-controls.ts', 'sb-textarea');
+    const area = ruleBody(css, 'textarea');
+    expect(area).toContain('background: var(--bg);');
+    expect(area).toContain('border: 1px solid var(--control-border);');
+    expect(area).toContain('border-radius: var(--panel-inner-radius);');
+    expect(area).toContain('font-size: var(--text-control);');
+    expect(area).toContain('width: 100%;');
+    expect(area).toContain('resize: vertical;');
+    expect(ruleBody(css, 'textarea:focus-visible')).toBe('outline: 1px solid var(--accent); outline-offset: 1px;');
+    expect(ruleBody(css, '.field-error')).toContain('color: var(--neg);');
+    expect(css).not.toContain('--text-faint');
   });
 });

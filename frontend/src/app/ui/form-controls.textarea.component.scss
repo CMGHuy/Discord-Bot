@@ -1,0 +1,43 @@
+@use 'sb' as *;
+
+/* v275: sb-textarea, the same flat field as sb-text-input (v195 Phase 2),
+   full width of its form column and growing only downwards. */
+:host {
+  display: block;
+  min-width: 0;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 100%;
+}
+textarea {
+  min-width: 0;
+  width: 100%;
+  min-height: var(--control-h);
+  padding: var(--space-8);
+  background: var(--bg);
+  border: 1px solid var(--control-border);
+  border-radius: var(--panel-inner-radius);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-control);
+  line-height: 1.5;
+  resize: vertical;
+  @include transition(border-color);
+}
+textarea:hover {
+  border-color: var(--text-muted);
+}
+textarea:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+.field-error {
+  display: block;
+  margin: var(--space-4) 0 0;
+  color: var(--neg);
+  font-size: var(--text-control);
+  overflow-wrap: anywhere;
+}
