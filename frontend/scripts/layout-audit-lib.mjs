@@ -806,3 +806,17 @@ export function motionMidFindings(raw, paused) {
   if (paused === 0) return [{ check: 'transition', selector: 'in-page animation', text: '', detail: 'no in-page animation to pause' }];
   return midTransitionFindings(raw, paused);
 }
+
+const STILL_LOCKED = Object.freeze(['EPERM', 'EBUSY', 'ENOTEMPTY']);
+
+/** v275: delete the anonymous run's throwaway profile. `remove` is fs.rmSync.
+ *  On Windows Chromium can hold files after close(); a folder still locked
+ *  after the retries is reported and left, never allowed to end the run. */
+export function removeTempProfile(dir, remove, warn = console.error) {
+  try {
+    remove(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  } catch (error) {
+    if (!STILL_LOCKED.includes(error.code)) throw error;
+    warn(`  temp profile left behind (${error.code}): ${dir}`);
+  }
+}

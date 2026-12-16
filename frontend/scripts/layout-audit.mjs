@@ -95,7 +95,7 @@ import {
   resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
   MID_MOTION_CASES, motionCaseShot, motionMidFindings, routePathOf,
   ANALYTICS_API, analyticsFixture, dayVerdict, heatVerdict,
-  auditKey, clickOf, hasShell, needsIds, routeOf, routesFor, sessionProblem, viewerCredentials, visitedKeys,
+  auditKey, clickOf, hasShell, needsIds, routeOf, routesFor, sessionProblem, viewerCredentials, removeTempProfile, visitedKeys,
 } from './layout-audit-lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -1036,7 +1036,7 @@ async function withContext(width, opts, fn) {
     return await fn(context.pages()[0] ?? (await context.newPage()));
   } finally {
     await context.close();
-    if (opts.session === 'anonymous') rmSync(profile, { recursive: true, force: true });
+    if (opts.session === 'anonymous') removeTempProfile(profile, rmSync);
   }
 }
 

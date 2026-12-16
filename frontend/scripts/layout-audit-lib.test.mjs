@@ -11,6 +11,7 @@ import {
   parseArgs, pickIds, probeHint, probeHintTwice, profileMenuVerdict, railLabelVerdict, resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
   MID_MOTION_CASES, motionCaseShot, motionMidFindings,
   AUDIT_KEYS, CREDIT_EDIT_CLICK, SESSIONS, auditKey, clickOf, hasShell, needsIds, routeOf, routesFor, sessionProblem, sessionsOf, viewerCredentials, visitedKeys,
+  removeTempProfile,
   OPEN_KINDS, OPEN_PROBES, OPEN_SELECTORS, TARGET_SELECTORS, openVerdict, WIDE_MIN_WIDTH, XL_MIN_WIDTH, FOLDED_LIVE_PX, TOASTS_OFF_CSS,
   ANALYTICS_API, analyticsFixture, PILL_CHIPS, chartFixture, compactVerdict, dayVerdict, fullscreenVerdict, heatVerdict, pillVerdict, quoteFixture,
 } from './layout-audit-lib.mjs';
@@ -1135,5 +1136,28 @@ describe('sessions (v275)', () => {
       assert.doesNotThrow(() => validateAllow([entry({ route })], TODAY), route);
     }
     assert.throws(() => validateAllow([entry({ route: '/credit [guest]' })], TODAY), /unknown route/);
+  });
+});
+
+describe('removeTempProfile (v275)', () => {
+  const locked = (code) => () => { throw Object.assign(new Error(code), { code }); };
+
+  test('removes the folder with retries: Chromium releases its files late on Windows', () => {
+    const calls = [];
+    removeTempProfile('tmp-dir', (...args) => calls.push(args), () => assert.fail('nothing to warn about'));
+    assert.deepEqual(calls, [['tmp-dir', { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }]]);
+  });
+
+  test('a folder still locked is reported, not thrown: the run keeps its verdict', () => {
+    for (const code of ['EPERM', 'EBUSY', 'ENOTEMPTY']) {
+      const warnings = [];
+      removeTempProfile('tmp-dir', locked(code), (line) => warnings.push(line));
+      assert.equal(warnings.length, 1);
+      assert.match(warnings[0], /tmp-dir/);
+    }
+  });
+
+  test('any other failure still throws', () => {
+    assert.throws(() => removeTempProfile('tmp-dir', locked('EINVAL'), () => {}), /EINVAL/);
   });
 });
