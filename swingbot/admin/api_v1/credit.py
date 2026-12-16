@@ -2,6 +2,7 @@
 
 GET  /api/v1/credit     public  profile + CV metadata, never the bytes
 GET  /api/v1/credit/cv  public  the PDF; ETag = sha256, 304 answered from metadata
+PUT  /api/v1/credit     admin   full replacement, credit_rules.validate_profile
 
 The public reads are their own view functions with no @require_auth;
 swingbot.admin.access.PUBLIC_READS lets them through the access hook for
@@ -12,9 +13,11 @@ from __future__ import annotations
 
 from flask import Response, jsonify, request
 
+from swingbot.admin import credit_rules
 from swingbot.core.db.repositories.credit import PROFILE_FIELDS, credit_repo
 
 from . import api_v1, error, iso
+from .auth import require_auth
 from .conditional import if_none_match_hits
 
 CV_FILENAME = "CV.pdf"
@@ -78,3 +81,21 @@ def credit_cv():
     if content is None:  # deleted between the two reads
         return error("not_found", "No CV uploaded yet.", 404)
     return _cv_headers(Response(content, mimetype="application/pdf"), meta["sha256"])
+
+
+def field_error(field: str, message: str, status: int = 400):
+    """The v1 error body (api_v1.error's shape) plus the field the client marks inline."""
+    return jsonify({"error": {"code": "invalid", "message": message, "field": field}}), status
+
+
+@api_v1.route("/credit", methods=["PUT"])
+@require_auth
+def credit_save():
+    """Admin only: the access hook refuses a viewer's PUT before this runs."""
+    try:
+        clean = credit_rules.validate_profile(request.get_json(silent=True))
+    except credit_rules.FieldError as exc:
+        return field_error(exc.field, exc.message)
+    repo = credit_repo()
+    profile = repo.save_profile(clean)
+    return jsonify(credit_payload(profile, repo.get_cv_meta()))

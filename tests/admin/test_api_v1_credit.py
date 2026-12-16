@@ -3,6 +3,7 @@ import hashlib
 from datetime import datetime
 
 import pytest
+from tests._contracts.v1_auth_door_contract import V1AuthDoorContract
 from tests.admin.api_v1_contract import NULLABLE_STR, assert_error, assert_shape
 from tests.admin.credit_fake import install_fake
 
@@ -119,3 +120,72 @@ def test_the_payload_builders_map_an_empty_and_a_full_row(admin_app):
     profile = {**{k: None for k in ("name", "headline", "location", "bio", "email", "phone")},
                "links": [], "updated_at": None}
     assert credit_api.credit_payload(profile, None) == EMPTY
+
+
+# --- PUT /api/v1/credit (admin) -----------------------------------------------
+
+WRITES = [("PUT", "/api/v1/credit")]
+
+
+class TestV1AuthDoorContract(V1AuthDoorContract):
+    @pytest.fixture(params=WRITES, ids=[f"{m} {p}" for m, p in WRITES])
+    def route(self, request):
+        return request.param
+
+
+def _put(client, auth, body):
+    return client.put("/api/v1/credit", headers=auth, json=body)
+
+
+def _assert_field_error(response, field):
+    """assert_error's shape plus `field`, which only the credit writes carry."""
+    assert response.status_code == 400, response.get_json()
+    body = response.get_json()
+    assert_shape(body, {"error": dict}, where="error body")
+    assert_shape(body["error"], {"code": str, "message": str, "field": str}, where="error")
+    assert body["error"]["code"] == "invalid" and body["error"]["field"] == field
+
+
+def test_an_admin_save_replaces_the_profile_and_returns_the_read_shape(client, auth, fake):
+    fake.put_cv(PDF)
+    r = _put(client, auth, {"name": " Ada ", "email": "ada@example.com", "links": LINKS})
+    assert r.status_code == 200, r.get_json()
+    body = r.get_json()
+    assert_shape(body, CREDIT_SHAPE)
+    assert body["name"] == "Ada" and body["links"] == LINKS and body["headline"] is None
+    assert body["cv"]["has_cv"] is True and body["updated_at"] is not None
+    assert fake.get_profile()["name"] == "Ada"
+    assert client.get("/api/v1/credit").get_json()["name"] == "Ada"
+
+
+def test_a_second_save_is_a_full_replacement(client, auth, fake):
+    _put(client, auth, {"name": "Ada", "headline": "Engineer"})
+    body = _put(client, auth, {"name": "Ada"}).get_json()
+    assert body["headline"] is None
+
+
+@pytest.mark.parametrize("body,field", [
+    ({"email": "not-an-email"}, "email"),
+    ({"phone": "call me"}, "phone"),
+    ({"links": [{"label": "Site", "url": "http://example.com"}]}, "links.0.url"),
+    ({"links": [{"label": "Site", "url": "https://example.com"}] * 9}, "links"),
+    ({"name": "Ada", "avatar": "x"}, "avatar"),
+    ({"bio": "x" * 2001}, "bio"),
+])
+def test_a_bad_field_is_a_400_naming_it_and_nothing_is_written(client, auth, fake,
+                                                               body, field):
+    r = _put(client, auth, body)
+    _assert_field_error(r, field)
+    assert fake.profile is None
+
+
+def test_a_non_object_body_is_a_400(client, auth, fake):
+    r = client.put("/api/v1/credit", headers=auth, data="[1]", content_type="application/json")
+    _assert_field_error(r, "body")
+
+
+def test_a_viewer_save_is_refused_before_the_view(viewer_client, fake):
+    client, _row = viewer_client
+    r = client.put("/api/v1/credit", json={"name": "Mallory"})
+    assert_error(r, "forbidden", 403)
+    assert fake.profile is None

@@ -56,6 +56,7 @@ _ADMIN_GET = [
 #: Every v1 write except the session door.
 _ADMIN_WRITES = [
     ("/analytics/tuning/proposals", "POST"), ("/analytics/tuning/proposals/<filename>", "DELETE"),
+    ("/credit", "PUT"),  # v275: the Credit page's profile (viewer 403 from the hook)
     ("/jobs/tune", "POST"), ("/market/refresh", "POST"), ("/risk/killswitch", "POST"),
     ("/risk/ext-brake", "POST"),
     ("/system/bot/restart", "POST"), ("/system/logs", "DELETE"),
