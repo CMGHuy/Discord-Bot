@@ -279,8 +279,8 @@ git commit -m "docs(v275): V275-1 state checked, v275 owns the body cap until v2
 - Produces: `schema.credit_profile` (`id SMALLINT PK autoincrement=False CHECK (id = 1)`, `doc`, `updated_at`; promotes nothing); `schema.credit_cv` (`id` as above, `content BYTEA NOT NULL`, `size_bytes INTEGER NOT NULL`, `sha256 TEXT NOT NULL`, `doc`, `updated_at`; promotes `content`, `size_bytes`, `sha256`); `PROMOTION_REASONS["credit_profile"] == {}`, `PROMOTION_REASONS["credit_cv"]` with three lines; revision `v275_001` with module-level `TABLES = ("credit_profile", "credit_cv")`; no `ROLLBACK_SAFE`; no `GRANT` statement.
 
 Traps: `id` is reserved (`codec.RESERVED_KEYS`) and is never promoted — see this
-part's header. Do **not** add `ROLLBACK_SAFE` (the downgrade drops the CV; spec
-"Brief-time corrections") and do **not** add an `INCOMPATIBLE_BOUNDARIES` row.
+part's header. Do **not** add `ROLLBACK_SAFE` (`create_table` already scans safe,
+so the code-only `/rollback` crosses it with nothing to override; spec "Brief-time corrections") and do **not** add an `INCOMPATIBLE_BOUNDARIES` row.
 `credit_cv.updated_at` **is** the upload time; there is no `uploaded_at` column.
 **No role grants:** v275 ships ahead of v272 (spec B6 reorder branch), so there
 is no `swingbot/core/db/grants.py`, no `swingbot_admin` role and no grant
@@ -378,11 +378,14 @@ def test_v275_001_sits_on_the_single_prior_head():
     assert "v275_001" in {r.revision for r in scripts.iterate_revisions(heads[0], "base")}
 
 
-def test_revision_is_unsafe_for_rollback_and_declares_no_override():
-    """Downgrade drops the partner's CV: /rollback must refuse, the manual dump is the way."""
+def test_revision_scans_safe_for_rollback_and_declares_no_override():
+    """/rollback is code-only: older code ignores two new tables, so create_table scans safe.
+
+    Only a manual `alembic downgrade` drops the partner's CV; that path needs a pg_dump first.
+    """
     verdict = rm.scan_upgrade(REVISION.read_text(encoding="utf-8"), revision="v275_001",
                               path=str(REVISION))
-    assert verdict.safe is False and verdict.override is None
+    assert verdict.safe is True and verdict.override is None
     assert not hasattr(_revision().module, "ROLLBACK_SAFE")
 
 
@@ -456,8 +459,10 @@ index's Handoff). Create
 """v275: credit_profile and credit_cv -- the Credit page's profile and CV, one row each.
 
 Additive tables, deliberately WITHOUT ROLLBACK_SAFE (spec v274 "Brief-time
-corrections"): the downgrade drops the partner's profile and CV bytes, so
-`/rollback` refuses to cross this revision. The procedure is DEPLOY_HETZNER.md
+corrections"); there is nothing to override, since create_table scans safe and
+the code-only `/rollback` leaves both tables in place for older code to ignore.
+The downgrade itself drops the partner's profile and CV bytes, so pg_dump both
+tables before any `alembic downgrade`. The procedure is DEPLOY_HETZNER.md
 "Rolling back past v275": pg_dump both tables, `alembic downgrade <down_revision>`
 from this image, then deploy the older image.
 

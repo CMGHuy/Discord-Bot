@@ -566,7 +566,9 @@ git commit -m "feat(v275): credit PDF-render check -- Playwright loop and CLI" -
 
 Spec B8 and "Brief-time corrections": an image built before v275 does not know `v275_001`, so
 `deploy.sh` aborts before `up`; the downgrade drops the partner's profile and CV bytes, which exist
-nowhere else; `/rollback` treats the revision as unsafe (no `ROLLBACK_SAFE`). So the way back is:
+nowhere else. The code-only `/rollback` is not that path: `create_table` scans safe (no `ROLLBACK_SAFE`
+needed), so it crosses the revision and leaves both tables for older code to ignore. A manual
+`alembic downgrade` is what drops them, so the way back that downgrades is:
 dump both tables on the VM, downgrade from the new image, deploy the old image; and after a later
 re-upgrade, `pg_restore --data-only`. The dump is custom format (`-Fc`) because `pg_restore` does not
 read plain SQL. Commands go through `scripts/ops/ssh-hetzner.sh` (CLAUDE.md) and carry a `<date>`
@@ -593,6 +595,7 @@ def test_the_deploy_doc_rolls_back_past_v275_by_dumping_the_credit_tables_first(
     restore = text.index("pg_restore -U swingbot -d swingbot --data-only")
     assert dump < downgrade < restore
     assert "v275_001_credit.py" in text and "ROLLBACK_SAFE" in text
+    assert "scans safe" in text and "unsafe" not in text   # /rollback crosses v275_001
     assert "scripts/ops/ssh-hetzner.sh" in text and "$(" not in text
 ```
 
@@ -611,11 +614,12 @@ In `docs/deploy/DEPLOY_HETZNER.md`, under `## Rolling back`, insert directly abo
 **Rolling back past v275: dump the Credit page, then downgrade from the new image.**
 An image older than v275 does not know `v275_001` (the `credit_profile` and
 `credit_cv` tables), so the image-only path above aborts before `up`. The
-revision declares no `ROLLBACK_SAFE`, because its downgrade drops the partner's
-profile and uploaded CV, which exist nowhere else: `/rollback` treats it as
-unsafe and this paragraph is the procedure. From the image that is still
-running, dump both tables to a file on the VM, read the revision's parent, then
-downgrade:
+code-only `/rollback` needs none of this: the revision is `create_table` only,
+scans safe and declares no `ROLLBACK_SAFE`, so `/rollback` crosses it and
+leaves both tables in place for older code to ignore. A manual `alembic
+downgrade` drops the partner's profile and uploaded CV, which exist nowhere
+else, so dump them first. From the image that is still running, dump both
+tables to a file on the VM, read the revision's parent, then downgrade:
 
     bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T db pg_dump -U swingbot -d swingbot -Fc -t credit_profile -t credit_cv > backups/credit-<date>.dump"
     bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && grep -n '^down_revision' swingbot/core/db/migrations/versions/v275_001_credit.py"
