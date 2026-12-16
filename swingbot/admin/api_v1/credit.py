@@ -3,6 +3,7 @@
 GET  /api/v1/credit     public  profile + CV metadata, never the bytes
 GET  /api/v1/credit/cv  public  the PDF; ETag = sha256, 304 answered from metadata
 PUT  /api/v1/credit     admin   full replacement, credit_rules.validate_profile
+POST /api/v1/credit/cv  admin   multipart "file", credit_rules.check_cv
 
 The public reads are their own view functions with no @require_auth;
 swingbot.admin.access.PUBLIC_READS lets them through the access hook for
@@ -99,3 +100,17 @@ def credit_save():
     repo = credit_repo()
     profile = repo.save_profile(clean)
     return jsonify(credit_payload(profile, repo.get_cv_meta()))
+
+
+@api_v1.route("/credit/cv", methods=["POST"])
+@require_auth
+def credit_cv_upload():
+    """Admin only (the access hook refuses a viewer). Multipart, one part
+    `file`; a body past MAX_CONTENT_LENGTH (V275-1) is a JSON 413 before this reads."""
+    upload = request.files.get("file")
+    data = upload.read(credit_rules.CV_MAX_BYTES + 1) if upload is not None else b""
+    problem = credit_rules.check_cv(data)
+    if problem is not None:
+        return field_error("file", problem)
+    meta = credit_repo().put_cv(data)
+    return jsonify(cv_payload(meta))

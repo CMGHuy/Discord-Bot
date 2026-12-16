@@ -1,5 +1,6 @@
 """v275 (spec v274 B5, B7): /api/v1/credit -- the Credit page's API."""
 import hashlib
+import io
 from datetime import datetime
 
 import pytest
@@ -124,7 +125,7 @@ def test_the_payload_builders_map_an_empty_and_a_full_row(admin_app):
 
 # --- PUT /api/v1/credit (admin) -----------------------------------------------
 
-WRITES = [("PUT", "/api/v1/credit")]
+WRITES = [("PUT", "/api/v1/credit"), ("POST", "/api/v1/credit/cv")]
 
 
 class TestV1AuthDoorContract(V1AuthDoorContract):
@@ -189,3 +190,70 @@ def test_a_viewer_save_is_refused_before_the_view(viewer_client, fake):
     r = client.put("/api/v1/credit", json={"name": "Mallory"})
     assert_error(r, "forbidden", 403)
     assert fake.profile is None
+
+
+# --- POST /api/v1/credit/cv (admin) -------------------------------------------
+
+def _upload(client, headers, data: bytes, filename="cv.pdf", content_type="application/pdf"):
+    return client.post("/api/v1/credit/cv", headers=headers,
+                       data={"file": (io.BytesIO(data), filename, content_type)},
+                       content_type="multipart/form-data")
+
+
+def test_an_admin_upload_stores_the_file_and_returns_its_metadata(client, auth, fake):
+    r = _upload(client, auth, PDF)
+    assert r.status_code == 200, r.get_json()
+    body = r.get_json()
+    assert_shape(body, CV_SHAPE)
+    assert body["has_cv"] is True and body["size_bytes"] == len(PDF)
+    assert body["uploaded_at"] is not None
+    assert fake.cv == PDF
+    assert client.get("/api/v1/credit/cv").data == PDF
+
+
+def test_a_new_upload_replaces_the_cv_and_its_etag(client, auth, fake):
+    _upload(client, auth, PDF)
+    other = b"%PDF-1.7\n% replaced\n%%EOF\n"
+    _upload(client, auth, other)
+    r = client.get("/api/v1/credit/cv", headers={"If-None-Match": f'"{SHA}"'})
+    assert r.status_code == 200 and r.data == other
+    assert r.headers["ETag"] == f'"{hashlib.sha256(other).hexdigest()}"'
+
+
+def test_the_declared_type_and_name_are_not_trusted(client, auth, fake):
+    r = _upload(client, auth, PDF, filename="cv.exe", content_type="application/octet-stream")
+    assert r.status_code == 200 and fake.cv == PDF
+    r = _upload(client, auth, b"<html>not a pdf</html>", filename="cv.pdf")
+    _assert_field_error(r, "file")
+
+
+@pytest.mark.parametrize("data", [
+    b"",
+    b"PK\x03\x04 a zip renamed .pdf",
+    b"%PDF-" + b"0" * 1992290,  # CV_MAX_BYTES + 1, still under the 2 MiB body cap
+], ids=["empty", "not-a-pdf", "over-the-file-cap"])
+def test_a_refused_file_is_a_400_naming_file_and_nothing_is_written(client, auth, fake, data):
+    r = _upload(client, auth, data)
+    _assert_field_error(r, "file")
+    error = r.get_json()["error"]
+    assert error["message"] == "CV must be a PDF of at most 1.9 MB"
+    assert fake.cv is None
+
+
+def test_no_file_part_is_a_400(client, auth, fake):
+    r = client.post("/api/v1/credit/cv", headers=auth, data={"other": "x"},
+                    content_type="multipart/form-data")
+    _assert_field_error(r, "file")
+
+
+def test_a_body_past_two_mib_is_the_json_413(client, auth, fake):
+    r = _upload(client, auth, b"%PDF-" + b"0" * (2 * 1024 * 1024))
+    assert_error(r, "too_large", 413)
+    assert fake.cv is None
+
+
+def test_a_viewer_upload_is_refused_before_the_view(viewer_client, fake):
+    client, _row = viewer_client
+    r = _upload(client, {}, PDF)
+    assert_error(r, "forbidden", 403)
+    assert fake.cv is None
