@@ -4,7 +4,7 @@ detectors.
 
 Research tooling only -- no live module imports this package. Every stage reads
 no bar dated after END (2023-12-31): 2024-2025 is VALIDATION and 2026 the
-holdout. See docs/superpowers/specs/2026-12-10-v270-trend-detection-audit-design.md.
+holdout. See docs/superpowers/specs/implemented/2026-12-10-v270-trend-detection-audit-design.md.
 """
 from datetime import date
 
