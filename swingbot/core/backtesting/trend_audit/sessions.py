@@ -55,6 +55,20 @@ def bar_counts(bars_rth: pd.DataFrame) -> dict[date, int]:
     return {d: int(n) for d, n in days.value_counts(sort=False).sort_index().items()}
 
 
+def trim_early_close(bars_rth: pd.DataFrame) -> pd.DataFrame:
+    """Drop the bars starting at or after 13:00 on early-close days. The history
+    store keeps every 09:30-15:45 clock bar, and the ones after a half-day's
+    close are thin extended-hours prints, not regular-session bars. The rule
+    (`is_early_close`) is applied to every year: it needs the holiday set only
+    for days that carry no bars at all."""
+    idx = pd.DatetimeIndex(bars_rth.index)
+    early = {d for d in set(idx.date) if _session.is_early_close(d)}
+    if not early:
+        return bars_rth
+    late = idx.time >= HALF_CLOSE
+    return bars_rth[~(pd.Series(idx.date).isin(early).to_numpy() & late)]
+
+
 def audit_sessions(days: Sequence[date], counts: Mapping[date, int]) -> list[AuditSession]:
     out = []
     for day in days:

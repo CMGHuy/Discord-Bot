@@ -75,7 +75,7 @@ def load_inputs(store: str | None = None, cache_dir: Path = frd.CACHE_DIR
     raw = hs.load("SPY", "15min", "rth", store=store)
     if raw is None:
         raise FileNotFoundError(f"no SPY 15-minute bars at {hs.file_path('SPY', '15min', store=store)}")
-    bars_rth = raw.loc[:pd.Timestamp(LAST_BAR)]
+    bars_rth = tas.trim_early_close(raw.loc[:pd.Timestamp(LAST_BAR)])
     sessions = tas.audit_sessions(expected_days(gs.load_inputs(Path(cache_dir))[0]),
                                   tas.bar_counts(bars_rth))
     return bars_rth, tas.session_bars(bars_rth, sessions), sessions

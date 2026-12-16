@@ -129,3 +129,20 @@ def test_half_day_check_never_calls_the_calendar_before_2018(monkeypatch):
         return False
     monkeypatch.setattr(sessions._session, "is_early_close", guarded)
     assert sessions.half_day_mismatches([_session(date(2017, 11, 24), 26)]) == []
+
+
+def test_trim_early_close_drops_post_13_00_bars_only_on_half_days():
+    black_friday, monday = date(2018, 11, 23), date(2018, 11, 26)
+    frame = pd.concat([_bars(black_friday, 26), _bars(monday, 26)])
+    out = sessions.trim_early_close(frame)
+    counts = sessions.bar_counts(out)
+    assert counts == {black_friday: 14, monday: 26}
+    assert out.loc[str(black_friday)].index[-1].strftime("%H:%M") == "12:45"
+    assert sessions.audit_sessions([black_friday, monday], counts)[0].half is True
+
+
+def test_trim_early_close_covers_years_before_2018_and_keeps_a_frame_without_half_days():
+    assert sessions.bar_counts(sessions.trim_early_close(_bars(date(2017, 11, 24), 26))) == {
+        date(2017, 11, 24): 14}
+    plain = _bars(D1, 26)
+    assert sessions.trim_early_close(plain) is plain
