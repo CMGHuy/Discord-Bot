@@ -132,7 +132,7 @@ def test_legacy_open_plan_above_cap_is_warned_without_being_changed(tmp_path):
     assert "leaving the existing position unchanged" in str(warning.call_args)
 
 @pytest.fixture(autouse=True)
-def _rth_gate_off(monkeypatch):
+def _rth_gate_off(monkeypatch, rth_session):
     """Arithmetic tests stay independent of the wall clock."""
     from swingbot import config
     monkeypatch.setattr(config, "INTRADAY_RTH_ONLY", False)
