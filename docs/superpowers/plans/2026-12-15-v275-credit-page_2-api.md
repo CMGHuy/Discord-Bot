@@ -3,12 +3,14 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Spec:** [2026-12-15-v274-credit-page-and-guide-nav-design.md](../specs/2026-12-15-v274-credit-page-and-guide-nav-design.md) — B1 (server half), B5, B6, B7 and "Brief-time corrections" (which wins).
-**Index:** [2026-12-15-v275-credit-page_0-index.md](2026-12-15-v275-credit-page_0-index.md) — Global Constraints, the v272 contract, Parallelisation, the task ledger and `## Handoff` live there and bind every task below.
+**Index:** [2026-12-15-v275-credit-page_0-index.md](2026-12-15-v275-credit-page_0-index.md) — Global Constraints, "What v272 must take over", Parallelisation, the task ledger and `## Handoff` live there and bind every task below.
 
 Tasks V275-4..V275-8: the two public reads and the method-aware public set in
-`access.py`, the CV path's frame/CSP/cache exception inside v272's header hook,
-the admin `PUT` with table-driven field validation and audit, the admin CV
-upload, and `/credit` served on a cold load.
+`access.py`, the CV path's own frame/CSP/cache headers set by its view, the
+admin `PUT` with table-driven field validation, the admin CV upload under
+V275-1's body cap, and `/credit` served on a cold load. v275 ships ahead of
+v272 (spec B6 reorder branch): no security-event log, request budget, role
+grant or global header module exists, and nothing here imports one.
 
 **Shared facts for this part (read once).**
 
@@ -16,16 +18,16 @@ upload, and `/credit` served on a cold load.
   (see the comment there). A test that imports `swingbot.admin.api_v1.credit`
   takes `admin_app` first, so `app.py` has already registered the blueprint;
   importing the endpoint module cold can trip the `app.py` circular import.
-- Flask runs blueprint `after_request` functions before app-level ones, so
-  `api_v1._no_store` (`setdefault`) runs first and v272's app-level
-  `security_headers.apply` runs last: the CV path's header exception lives
-  inside `apply` (V275-5), never in the view.
-- `resolve_principal()` is `None` for a Basic-auth admin (it reads the session
-  only); after `@require_auth` passed, the audit principal falls back to
-  `request.authorization.username`.
+- Response headers today: the blueprint's `api_v1._no_store` sets
+  `Cache-Control: no-store` with `setdefault`, so a header the **view** already
+  set wins; the app-level `after_request` hooks (`app.py::_gzip_response`,
+  `request_timing._finish`) set no caching, framing or CSP header, and there is
+  no global CSP or `X-Frame-Options` anywhere. So the CV path's header exception
+  lives in the `credit_cv` view (V275-5). v272 later adds a global header hook
+  and must keep this exception winning (index, "What v272 must take over").
 - `tests/admin/access_expectations.py` is edited by V275-4, -6, -7 and -8:
-  never two of them at once. v272 and Plan A edited it before this plan; anchor
-  every edit on the list name, not on a line number.
+  never two of them at once. Plan A edited it before this plan; anchor every
+  edit on the list name, not on a line number.
 - Admin API tests use the in-memory `FakeCreditRepo` (V275-4) so no committed
   credit row leaks into `tests/db/`'s rolled-back reads; the repository itself
   is tested against Postgres in V275-3. The admin suite still needs the shared
@@ -49,7 +51,7 @@ upload, and `/credit` served on a cold load.
 - Create: `tests/admin/test_api_v1_credit.py`
 
 **Interfaces:**
-- Consumes: `swingbot.core.db.repositories.credit` (V275-3): `PROFILE_FIELDS`, `credit_repo()`, `CreditRepository.get_profile()`, `.get_cv_meta()` (`{"size_bytes", "sha256", "uploaded_at"}` or `None`), `.get_cv()` (`bytes | None`); `api_v1.error`, `api_v1.iso`; v272 `request_budget.BUDGET.take(key) -> int | None`.
+- Consumes: `swingbot.core.db.repositories.credit` (V275-3): `PROFILE_FIELDS`, `credit_repo()`, `CreditRepository.get_profile()`, `.get_cv_meta()` (`{"size_bytes", "sha256", "uploaded_at"}` or `None`), `.get_cv()` (`bytes | None`); `api_v1.error`, `api_v1.iso`.
 - Produces:
   - `access.PUBLIC_READS: frozenset[str] = frozenset({"/api/v1/credit", "/api/v1/credit/cv"})`; `access.is_public_read(method: str, path: str) -> bool` (`GET`/`HEAD`, any case, exact path).
   - `swingbot/admin/api_v1/credit.py`: `CV_FILENAME = "CV.pdf"`, `cv_payload(meta: dict | None) -> dict`, `credit_payload(profile: dict, meta: dict | None) -> dict`, views `credit_read` (`GET /credit`) and `credit_cv` (`GET /credit/cv`), module-level name `credit_repo` (monkeypatch target `swingbot.admin.api_v1.credit.credit_repo`).
@@ -60,8 +62,10 @@ Why a separate set: `EXEMPT_PATHS` ignores the method, so a viewer's `PUT`
 would pass the hook (brief T3). `PUBLIC_READS` is honoured for `GET`/`HEAD`
 only. The views carry no `@require_auth`; a viewer's or a stranger's write to
 these paths is refused by V275-6/-7. The view sets `Cache-Control: private,
-no-cache` already, but this task's tests do not assert it: v272's `apply`
-replaces it with `no-store` until V275-5 adds the exception.
+no-cache` already (`_no_store`'s `setdefault` leaves it); this task's tests do
+not assert it: V275-5 adds the rest of the CV path's headers and pins the whole
+set. There is no request budget yet (v272 adds one that covers both public
+reads), so no 429 test here.
 
 - [ ] **Step 1: Write the failing access tests**
 
@@ -319,23 +323,7 @@ def test_the_payload_builders_map_an_empty_and_a_full_row(admin_app):
     profile = {**{k: None for k in ("name", "headline", "location", "bio", "email", "phone")},
                "links": [], "updated_at": None}
     assert credit_api.credit_payload(profile, None) == EMPTY
-
-
-def test_the_request_budget_covers_the_public_reads(client, fake, monkeypatch):
-    """v272 A5: the anonymous per-IP budget answers 429 here too; no second limiter."""
-    from swingbot.admin import request_budget
-
-    monkeypatch.setattr(request_budget.BUDGET, "take", lambda key: 30)
-    r = client.get("/api/v1/credit")
-    assert r.status_code == 429
-    assert r.headers["Retry-After"] == "30"
 ```
-
-If v272's `enforce_budget` consults the budget through a name other than
-`request_budget.BUDGET.take(key)` (read `swingbot/admin/request_budget.py`
-first), patch that name instead; the assertion — an anonymous
-`GET /api/v1/credit` answers 429 with `Retry-After` — is the contract and must
-not change.
 
 - [ ] **Step 7: Run them to see them fail**
 
@@ -461,53 +449,63 @@ git commit -m "feat(v275): public credit reads with an ETag'd CV (V275-4)" -m "C
 
 ### Task V275-5: CV path: frame, CSP and cache headers
 
-**Model:** sonnet — one path-scoped override inside v272's header hook, with tests that pin it to that path alone in both CSP modes.
+**Model:** sonnet — one header table applied by an existing view helper, with tests that pin it to that path alone; the only judgement is confirming no response hook overwrites it.
 
 **Files:**
-- Modify (v272): `swingbot/admin/security_headers.py` (`PDF_FRAME_PATHS`, `PDF_CSP`, `_allow_pdf_frame`, last step of `apply`)
-- Create: `tests/admin_security/test_credit_cv_headers.py`
+- Modify: `swingbot/admin/api_v1/credit.py` (`PDF_CSP`, `CV_HEADERS`, `_cv_headers`)
+- Create: `tests/admin/test_credit_cv_headers.py`
 
 **Interfaces:**
-- Consumes: v272 `security_headers.apply(response) -> Response` (app-level `after_request`, CSP header name chosen by `config.ADMIN_CSP_MODE`, `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` on `/api/`); V275-4's `credit_cv` view and `tests/admin/credit_fake.install_fake`.
-- Produces: `security_headers.PDF_FRAME_PATHS: frozenset[str] = frozenset({"/api/v1/credit/cv"})`; `security_headers.PDF_CSP = "frame-ancestors 'self'"`; on those paths only: the CSP header (under whichever name the mode set) = `PDF_CSP`, `X-Frame-Options: SAMEORIGIN`, `Cache-Control: private, no-cache`; `X-Content-Type-Options: nosniff` kept.
+- Consumes: V275-4's `credit_cv` view and its `_cv_headers(response, etag)` helper (sets the ETag, `Cache-Control: private, no-cache` and the disposition, on both the 200 and the 304), `tests/admin/credit_fake.install_fake`; `api_v1._no_store` (blueprint `after_request`, `Cache-Control: no-store` by `setdefault`).
+- Produces: `credit.PDF_CSP = "frame-ancestors 'self'"`; `credit.CV_HEADERS: dict[str, str] = {"Cache-Control": "private, no-cache", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "SAMEORIGIN", "Content-Security-Policy": PDF_CSP}`, set by `_cv_headers` on every CV response the view serves (200 and 304) and on no other path.
 
-Why: `X-Frame-Options: DENY` blocks even a same-origin frame and the global
-CSP's `object-src 'none'` stops the browser's PDF viewer, so the CV preview
-iframe (V275-11) would be blank; `no-store` would make every view re-download
-up to 1.9 MiB through the admin's one worker. The exception replaces the whole
-CSP on this one path (no `object-src` restriction), leaves every other path —
-`/api/v1/credit` included — on v272's headers, and runs as the **last** step of
-`apply`, because app-level `after_request` hooks run after the blueprint's
-`_no_store` and after the view.
+Why (spec B6, "Framing", "Caching", "Other headers"): the CV preview iframe (V275-11c) needs the
+browser's PDF viewer in a same-origin frame, and a repeat view should cost a 304 and a metadata read,
+not up to 1.9 MiB of `bytea` through the admin's one worker. v275 ships **ahead of v272** (spec B6
+reorder branch): there is no global CSP, no `X-Frame-Options: DENY` and no header module today, so
+the exception is the CV view's own header set — `X-Frame-Options: SAMEORIGIN` and CSP
+`frame-ancestors 'self'` (no `object-src` restriction, so the PDF viewer works) on this path only,
+`Cache-Control: private, no-cache` instead of `no-store`, and `X-Content-Type-Options: nosniff`.
+It wins because `_no_store` uses `setdefault` and no app-level hook sets these headers. Do **not**
+create a global header module or add headers to other paths: v272 does that, and must keep this
+exception winning on `/api/v1/credit/cv` when it does (index, "What v272 must take over").
 
-- [ ] **Step 1: Read v272's hook**
+- [ ] **Step 1: Confirm nothing after the view rewrites these headers**
 
-Run: `grep -n "def apply\|def register\|Content-Security-Policy\|X-Frame-Options\|Cache-Control\|ADMIN_CSP_MODE\|request\.path" swingbot/admin/security_headers.py`
+```bash
+grep -rn "after_request" swingbot/admin --include=*.py
+grep -rn -i "x-frame-options\|content-security-policy\|nosniff" swingbot/admin --include=*.py
+grep -n "def _no_store" -A 25 swingbot/admin/api_v1/__init__.py | grep -n "headers"
+```
 
-Note where `apply` returns its response; the new call goes immediately before
-that `return`. If `apply` has more than one `return`, route them through one
-exit first (behaviour-preserving, its complexity must not rise).
+Expected: three hooks — `api_v1._no_store` (only `setdefault("Cache-Control", "no-store")`),
+`app.py::_gzip_response` (compresses `text/html`/`application/json` only; leaves a PDF and a 304
+alone) and `request_timing._finish` — and no framing, CSP or `nosniff` header anywhere yet. If a
+hook does set one of these headers (someone landed v272 first), stop and report `BLOCKED: a global
+header hook exists; the reorder branch no longer holds`.
 
 - [ ] **Step 2: Write the failing tests**
 
-Create `tests/admin_security/test_credit_cv_headers.py`:
+Create `tests/admin/test_credit_cv_headers.py`:
 
 ```python
-"""v275 (spec v274 B6): the CV path alone may be framed by the site and cached
-privately with revalidation; every other path keeps v272's headers."""
+"""v275 (spec v274 B6): the CV path alone may be framed by the site and is cached
+privately with revalidation; every other path keeps no-store and gains no
+framing allowance. v275 ships ahead of v272, so the exception is the view's own
+header set; when v272 adds its global headers it must keep this file green."""
 import hashlib
 
 import pytest
 from tests.admin.credit_fake import install_fake
 
-from swingbot import config
-from swingbot.admin import security_headers
-
 PDF = b"%PDF-1.4\n% v275 header test\n%%EOF\n"
 SHA = hashlib.sha256(PDF).hexdigest()
-CSP_NAMES = ("Content-Security-Policy", "Content-Security-Policy-Report-Only")
-MODES = {"enforce": "Content-Security-Policy",
-         "report-only": "Content-Security-Policy-Report-Only"}
+EXPECTED = {
+    "Cache-Control": "private, no-cache",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "SAMEORIGIN",
+    "Content-Security-Policy": "frame-ancestors 'self'",
+}
 
 
 @pytest.fixture
@@ -517,122 +515,115 @@ def fake(admin_app, monkeypatch):
     return fake
 
 
-def _csp(response) -> dict[str, str]:
-    return {name: response.headers[name] for name in CSP_NAMES if name in response.headers}
+def test_the_exception_is_exactly_the_b6_header_set(admin_app):
+    from swingbot.admin.api_v1 import credit as credit_api
+
+    assert credit_api.PDF_CSP == "frame-ancestors 'self'"
+    assert credit_api.CV_HEADERS == EXPECTED
+    assert "object-src" not in credit_api.PDF_CSP
 
 
-def test_the_exception_names_exactly_the_cv_path():
-    assert security_headers.PDF_FRAME_PATHS == frozenset({"/api/v1/credit/cv"})
-    assert security_headers.PDF_CSP == "frame-ancestors 'self'"
-
-
-@pytest.mark.parametrize("mode", sorted(MODES))
-@pytest.mark.parametrize("headers", [{}, {"If-None-Match": f'"{SHA}"'}],
-                         ids=["200", "304"])
-def test_the_cv_may_be_framed_by_the_site_and_revalidated(client, fake, monkeypatch,
-                                                          mode, headers):
-    monkeypatch.setattr(config, "ADMIN_CSP_MODE", mode)
+@pytest.mark.parametrize("headers", [{}, {"If-None-Match": f'"{SHA}"'}], ids=["200", "304"])
+def test_the_cv_may_be_framed_by_the_site_and_revalidated(client, fake, headers):
     r = client.get("/api/v1/credit/cv", headers=headers)
     assert r.status_code in (200, 304)
-    assert _csp(r) == {MODES[mode]: security_headers.PDF_CSP}
-    assert "object-src" not in security_headers.PDF_CSP
-    assert r.headers["X-Frame-Options"] == "SAMEORIGIN"
-    assert r.headers["Cache-Control"] == "private, no-cache"
-    assert r.headers["X-Content-Type-Options"] == "nosniff"
+    for name, value in EXPECTED.items():
+        assert r.headers[name] == value, name
+    assert "Content-Security-Policy-Report-Only" not in r.headers
     assert r.headers["ETag"] == f'"{SHA}"'
-
-
-@pytest.mark.parametrize("path", ["/api/v1/credit", "/api/v1/session"])
-def test_every_other_path_keeps_the_global_headers(client, fake, path):
-    r = client.get(path)
-    assert r.status_code == 200
-    assert r.headers["X-Frame-Options"] == "DENY"
-    assert r.headers["Cache-Control"] == "no-store"
-    [policy] = _csp(r).values()
-    assert "frame-ancestors 'none'" in policy
-    assert r.headers["X-Content-Type-Options"] == "nosniff"
 
 
 def test_a_download_carries_the_same_exception(client, fake):
     r = client.get("/api/v1/credit/cv?download=1")
     assert r.headers["Content-Disposition"] == 'attachment; filename="CV.pdf"'
-    assert r.headers["X-Frame-Options"] == "SAMEORIGIN"
-    assert r.headers["Cache-Control"] == "private, no-cache"
+    for name, value in EXPECTED.items():
+        assert r.headers[name] == value, name
+
+
+@pytest.mark.parametrize("path", ["/api/v1/credit", "/api/v1/session"])
+def test_every_other_path_keeps_no_store_and_no_frame_allowance(client, fake, path):
+    r = client.get(path)
+    assert r.status_code == 200
+    assert r.headers["Cache-Control"] == "no-store"
+    assert r.headers.get("X-Frame-Options") != "SAMEORIGIN"
+    assert "frame-ancestors 'self'" not in r.headers.get("Content-Security-Policy", "")
+
+
+def test_no_cv_is_a_plain_404_without_the_exception(client, admin_app, monkeypatch):
+    install_fake(monkeypatch)                      # empty: no CV uploaded
+    r = client.get("/api/v1/credit/cv")
+    assert r.status_code == 404
+    assert r.headers["Cache-Control"] == "no-store"
+    assert r.headers.get("X-Frame-Options") != "SAMEORIGIN"
 ```
 
-If v272 reads the CSP mode from a different attribute than
-`config.ADMIN_CSP_MODE` (Step 1 shows it), patch that attribute; the two
-expected header names are v272's contract.
+The "every other path" assertions are written so v272's later global `DENY` / `frame-ancestors
+'none'` still pass them: they forbid the exception leaking, not v272's headers.
 
 - [ ] **Step 3: Run them to see them fail**
 
-Run: `python scripts/dev/testrun.py file tests/admin_security/test_credit_cv_headers.py`
-Expected: FAIL — `AttributeError: module 'swingbot.admin.security_headers' has no attribute 'PDF_FRAME_PATHS'`.
+Run: `python scripts/dev/testrun.py file tests/admin/test_credit_cv_headers.py`
+Expected: FAIL — `AttributeError: module 'swingbot.admin.api_v1.credit' has no attribute 'PDF_CSP'`,
+and the 200/304/download tests fail on the missing `X-Frame-Options` header.
 
-- [ ] **Step 4: Add the path-scoped exception**
+- [ ] **Step 4: Add the header table and apply it in `_cv_headers`**
 
-In `swingbot/admin/security_headers.py`, after v272's module constants:
+In `swingbot/admin/api_v1/credit.py`, below `CV_FILENAME`:
 
 ```python
-#: v275 (spec v274 B6): the one path the site frames -- the Credit page's CV
-#: preview iframe. The browser's PDF viewer needs a same-origin frame (DENY
-#: blocks it) and no object-src restriction, so the whole CSP is replaced here,
-#: and the CV is cached privately with revalidation (ETag) instead of no-store.
-PDF_FRAME_PATHS: frozenset[str] = frozenset({"/api/v1/credit/cv"})
+#: Spec v274 B6: the one path the site frames -- the Credit page's CV preview
+#: iframe. The browser's PDF viewer needs a same-origin frame and no object-src
+#: restriction; the CV is cached privately with revalidation (ETag) instead of
+#: api_v1._no_store's no-store (which only setdefaults, so these win). v275 ships
+#: ahead of v272: when v272's global header hook lands it must leave this set
+#: in place on /api/v1/credit/cv.
 PDF_CSP = "frame-ancestors 'self'"
-_CSP_HEADER_NAMES = ("Content-Security-Policy", "Content-Security-Policy-Report-Only")
-
-
-def _allow_pdf_frame(response) -> None:
-    """Rewrite the headers apply() just set, on PDF_FRAME_PATHS only."""
-    for name in _CSP_HEADER_NAMES:
-        if name in response.headers:
-            response.headers[name] = PDF_CSP
-    response.headers["X-Frame-Options"] = "SAMEORIGIN"
-    response.headers["Cache-Control"] = "private, no-cache"
+CV_HEADERS: dict[str, str] = {
+    "Cache-Control": "private, no-cache",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "SAMEORIGIN",
+    "Content-Security-Policy": PDF_CSP,
+}
 ```
 
-At the end of `apply`, immediately before its `return response`:
+In `_cv_headers`, replace the line `response.headers["Cache-Control"] = "private, no-cache"` with:
 
 ```python
-    if request.path in PDF_FRAME_PATHS:
-        _allow_pdf_frame(response)
+    response.headers.update(CV_HEADERS)
 ```
 
-(`from flask import request` if the module does not import it yet.) Touch
-nothing else in v272's module: `nosniff`, HSTS, referrer and permissions
-headers stay as v272 set them.
+Leave the 404 branches alone (no CV means nothing to frame; they keep `no-store`). Touch nothing
+outside this module.
 
-- [ ] **Step 5: Run the new file and v272's own header tests**
+- [ ] **Step 5: Run the new file and the credit API tests**
 
 Run:
 ```bash
-python scripts/dev/testrun.py file tests/admin_security/test_credit_cv_headers.py
-python scripts/dev/testrun.py file tests/admin_security/test_security_headers.py
+python scripts/dev/testrun.py file tests/admin/test_credit_cv_headers.py
 python scripts/dev/testrun.py file tests/admin/test_api_v1_credit.py
 ```
-Expected: each `0 failed`, `0 xfailed`. Then `python scripts/dev/complexity_gate.py` exits 0.
+Expected: each `0 failed`, `0 xfailed`, the tests **ran**. Then `python scripts/dev/complexity_gate.py` exits 0.
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add swingbot/admin/security_headers.py tests/admin_security/test_credit_cv_headers.py
+git add swingbot/admin/api_v1/credit.py tests/admin/test_credit_cv_headers.py
 git commit -m "feat(v275): CV path may be framed by the site and revalidated (V275-5)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
-### Task V275-6: `PUT /api/v1/credit` with field validation and audit
+### Task V275-6: `PUT /api/v1/credit` with field validation
 
 **Model:** sonnet — a table-driven validator and one write view following the v1 patterns; the field names in errors are a client contract.
 
 **Files:**
 - Create: `swingbot/admin/credit_rules.py`
 - Create: `tests/admin/test_credit_rules.py`
-- Modify: `swingbot/admin/api_v1/credit.py` (`field_error`, `_actor`, view `credit_save`)
+- Modify: `swingbot/admin/api_v1/credit.py` (`field_error`, view `credit_save`)
 - Modify: `tests/admin/test_api_v1_credit.py`
 - Modify: `tests/admin/access_expectations.py` (`_ADMIN_WRITES`)
 
 **Interfaces:**
-- Consumes: `PROFILE_FIELDS`, `CreditRepository.save_profile(profile) -> dict`, `.get_cv_meta()` (V275-3); `credit_payload`, `credit_repo`, `install_fake` (V275-4); `require_auth` (`swingbot/admin/api_v1/auth.py`); `swingbot.admin.app.resolve_principal()`; v272 `security_log.record(kind, outcome, *, principal=None, detail=None)` with kind `"credit_profile_saved"` (V275-1).
+- Consumes: `PROFILE_FIELDS`, `CreditRepository.save_profile(profile) -> dict`, `.get_cv_meta()` (V275-3); `credit_payload`, `credit_repo`, `install_fake` (V275-4); `require_auth` (`swingbot/admin/api_v1/auth.py`).
 - Produces:
   - `credit_rules.MAX_LINKS = 8`; `credit_rules.TEXT_LIMITS: dict[str, int]` (`name` 80, `headline` 120, `location` 80, `bio` 2000, `email` 254, `phone` 32, in `PROFILE_FIELDS` order); `class FieldError(ValueError)` with `.field: str`, `.message: str`; `validate_profile(body: object) -> dict` (every `PROFILE_FIELDS` key; text stripped, empty → `None`; `links` a list of `{"label", "url"}`).
   - `credit.field_error(field: str, message: str, status: int = 400)` → `(Response, status)`, body `{"error": {"code": "invalid", "message": message, "field": field}}`.
@@ -644,6 +635,12 @@ or the unknown key itself. One addition this task makes and reports: a body
 that is not a JSON object answers field `"body"` (the client never sends one;
 there is no field to name). The viewer's 403 comes from the access hook, not
 from the view (there is no admin decorator).
+
+**No security-event audit.** v275 ships ahead of v272 (spec B6 reorder branch):
+there is no `security_log`, so this write records no event and the module
+imports none. v272 adds the `credit_profile_saved` event (principal and body
+size, never the content) to this view when it lands (index, "What v272 must
+take over").
 
 - [ ] **Step 1: Write the failing validator tests**
 
@@ -879,22 +876,11 @@ class TestV1AuthDoorContract(V1AuthDoorContract):
         return request.param
 
 
-@pytest.fixture
-def audit(admin_app, monkeypatch):
-    from swingbot.admin.api_v1 import credit as credit_api
-
-    seen: list[tuple] = []
-    monkeypatch.setattr(credit_api.security_log, "record",
-                        lambda kind, outcome, *, principal=None, detail=None:
-                        seen.append((kind, outcome, principal, dict(detail or {}))))
-    return seen
-
-
 def _put(client, auth, body):
     return client.put("/api/v1/credit", headers=auth, json=body)
 
 
-def test_an_admin_save_replaces_the_profile_and_returns_the_read_shape(client, auth, fake, audit):
+def test_an_admin_save_replaces_the_profile_and_returns_the_read_shape(client, auth, fake):
     fake.put_cv(PDF)
     r = _put(client, auth, {"name": " Ada ", "email": "ada@example.com", "links": LINKS})
     assert r.status_code == 200, r.get_json()
@@ -906,20 +892,10 @@ def test_an_admin_save_replaces_the_profile_and_returns_the_read_shape(client, a
     assert client.get("/api/v1/credit").get_json()["name"] == "Ada"
 
 
-def test_a_second_save_is_a_full_replacement(client, auth, fake, audit):
+def test_a_second_save_is_a_full_replacement(client, auth, fake):
     _put(client, auth, {"name": "Ada", "headline": "Engineer"})
     body = _put(client, auth, {"name": "Ada"}).get_json()
     assert body["headline"] is None
-
-
-def test_a_save_is_audited_with_its_size_never_its_content(client, auth, fake, audit):
-    payload = '{"name": "Ada", "bio": "secret-ish text"}'
-    r = client.put("/api/v1/credit", headers=auth, data=payload, content_type="application/json")
-    assert r.status_code == 200
-    [(kind, outcome, principal, detail)] = audit
-    assert (kind, outcome, principal) == ("credit_profile_saved", "ok", "admin")
-    assert detail == {"bytes": len(payload.encode("utf-8"))}
-    assert "secret-ish" not in repr(audit)
 
 
 @pytest.mark.parametrize("body,field", [
@@ -930,25 +906,25 @@ def test_a_save_is_audited_with_its_size_never_its_content(client, auth, fake, a
     ({"name": "Ada", "avatar": "x"}, "avatar"),
     ({"bio": "x" * 2001}, "bio"),
 ])
-def test_a_bad_field_is_a_400_naming_it_and_nothing_is_written(client, auth, fake, audit,
+def test_a_bad_field_is_a_400_naming_it_and_nothing_is_written(client, auth, fake,
                                                                body, field):
     r = _put(client, auth, body)
     assert_error(r, "invalid", 400)
     assert r.get_json()["error"]["field"] == field
-    assert fake.profile is None and audit == []
+    assert fake.profile is None
 
 
-def test_a_non_object_body_is_a_400(client, auth, fake, audit):
+def test_a_non_object_body_is_a_400(client, auth, fake):
     r = client.put("/api/v1/credit", headers=auth, data="[1]", content_type="application/json")
     assert_error(r, "invalid", 400)
     assert r.get_json()["error"]["field"] == "body"
 
 
-def test_a_viewer_save_is_refused_before_the_view(viewer_client, fake, audit):
+def test_a_viewer_save_is_refused_before_the_view(viewer_client, fake):
     client, _row = viewer_client
     r = client.put("/api/v1/credit", json={"name": "Mallory"})
     assert_error(r, "forbidden", 403)
-    assert fake.profile is None and audit == []
+    assert fake.profile is None
 ```
 
 - [ ] **Step 6: Run them to see them fail**
@@ -966,8 +942,7 @@ to the end of the module:
 ```python
 from flask import Response, jsonify, request
 
-from swingbot.admin import app as _app  # module, not names: tests reload app
-from swingbot.admin import credit_rules, security_log
+from swingbot.admin import credit_rules
 from swingbot.core.db.repositories.credit import PROFILE_FIELDS, credit_repo
 
 from . import api_v1, error, iso
@@ -980,16 +955,6 @@ def field_error(field: str, message: str, status: int = 400):
     return jsonify({"error": {"code": "invalid", "message": message, "field": field}}), status
 
 
-def _actor() -> str | None:
-    """Who wrote, for the audit: the session principal, else the Basic user
-    require_auth already verified (resolve_principal reads the session only)."""
-    principal = _app.resolve_principal()
-    if principal is not None:
-        return principal.get("username")
-    auth = request.authorization
-    return auth.username if auth else None
-
-
 @api_v1.route("/credit", methods=["PUT"])
 @require_auth
 def credit_save():
@@ -1000,8 +965,6 @@ def credit_save():
         return field_error(exc.field, exc.message)
     repo = credit_repo()
     profile = repo.save_profile(clean)
-    security_log.record("credit_profile_saved", "ok", principal=_actor(),
-                        detail={"bytes": len(request.get_data())})
     return jsonify(credit_payload(profile, repo.get_cv_meta()))
 ```
 
@@ -1036,10 +999,10 @@ database). Then `python scripts/dev/complexity_gate.py` exits 0
 git add swingbot/admin/credit_rules.py tests/admin/test_credit_rules.py
 git commit -m "feat(v275): credit profile field rules (V275-6)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 git add swingbot/admin/api_v1/credit.py tests/admin/test_api_v1_credit.py tests/admin/access_expectations.py
-git commit -m "feat(v275): admin PUT /api/v1/credit with audit (V275-6)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v275): admin PUT /api/v1/credit (V275-6)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
-### Task V275-7: `POST /api/v1/credit/cv` upload with caps and audit
+### Task V275-7: `POST /api/v1/credit/cv` upload with caps
 
 **Model:** sonnet — one multipart write view after the `.env` import precedent, a three-line byte check, and tests at both size limits.
 
@@ -1051,15 +1014,17 @@ git commit -m "feat(v275): admin PUT /api/v1/credit with audit (V275-6)" -m "Co-
 - Modify: `tests/admin/access_expectations.py` (`_ADMIN_WRITES`)
 
 **Interfaces:**
-- Consumes: `CreditRepository.put_cv(content: bytes) -> dict` (V275-3); `cv_payload`, `field_error`, `_actor`, `credit_repo`, `install_fake`, the `audit` fixture and `WRITES` list in `tests/admin/test_api_v1_credit.py` (V275-4, V275-6); v272 `app.config["MAX_CONTENT_LENGTH"] == 2 * 1024 * 1024` with 413 → `{"error": {"code": "too_large"}}`; `security_log.record` kind `"credit_cv_uploaded"` (V275-1).
+- Consumes: `CreditRepository.put_cv(content: bytes) -> dict` (V275-3); `cv_payload`, `field_error`, `credit_repo`, `install_fake` and the `WRITES` list in `tests/admin/test_api_v1_credit.py` (V275-4, V275-6); V275-1's `app.config["MAX_CONTENT_LENGTH"] == 2 * 1024 * 1024` with 413 → `{"error": {"code": "too_large", ...}}`.
 - Produces: `credit_rules.CV_MAX_BYTES = 1992294`, `credit_rules.PDF_MAGIC = b"%PDF-"`, `credit_rules.CV_MESSAGE = "CV must be a PDF of at most 1.9 MB"`, `credit_rules.check_cv(data: bytes) -> str | None`; view `credit_cv_upload` (`POST /api/v1/credit/cv`, `@require_auth`) returning `cv_payload(meta)`; `access_expectations._ADMIN_WRITES` row `("/credit/cv", "POST")`.
 
-Limits (spec B6): the file cap is 1.9 MiB, leaving about 100 KiB of v272's
+Limits (spec B6): the file cap is 1.9 MiB, leaving about 100 KiB of V275-1's
 2 MiB body cap for the multipart envelope, so a borderline file gets the
-view's own message and only a body past 2 MiB gets v272's generic 413. The
-declared content type and filename are ignored; the bytes decide. The view
-reads at most `CV_MAX_BYTES + 1` bytes from the part. A refused upload writes
-nothing and is not audited (the audit records completed writes, size only).
+view's own message and only a body past 2 MiB gets V275-1's generic JSON 413
+(v272 takes that cap over later). The declared content type and filename are
+ignored; the bytes decide. The view reads at most `CV_MAX_BYTES + 1` bytes from
+the part. A refused upload writes nothing. No security-event audit: there is no
+`security_log` yet; v272 adds the `credit_cv_uploaded` event (principal and
+size, never the content) to this view when it lands.
 
 - [ ] **Step 1: Write the failing rule tests**
 
@@ -1104,7 +1069,7 @@ Append to `swingbot/admin/credit_rules.py` (and add "and check_cv() the CV
 upload's bytes" to its docstring's first paragraph):
 
 ```python
-#: 1.9 MiB: under v272's 2 MiB request-body cap (MAX_CONTENT_LENGTH), with
+#: 1.9 MiB: under the app's 2 MiB request-body cap (MAX_CONTENT_LENGTH), with
 #: ~100 KiB left for the multipart envelope, so a borderline file gets this
 #: message instead of the generic 413. The client checks the same number.
 CV_MAX_BYTES = 1992294
@@ -1140,7 +1105,7 @@ def _upload(client, headers, data: bytes, filename="cv.pdf", content_type="appli
                        content_type="multipart/form-data")
 
 
-def test_an_admin_upload_stores_the_file_and_returns_its_metadata(client, auth, fake, audit):
+def test_an_admin_upload_stores_the_file_and_returns_its_metadata(client, auth, fake):
     r = _upload(client, auth, PDF)
     assert r.status_code == 200, r.get_json()
     body = r.get_json()
@@ -1151,7 +1116,7 @@ def test_an_admin_upload_stores_the_file_and_returns_its_metadata(client, auth, 
     assert client.get("/api/v1/credit/cv").data == PDF
 
 
-def test_a_new_upload_replaces_the_cv_and_its_etag(client, auth, fake, audit):
+def test_a_new_upload_replaces_the_cv_and_its_etag(client, auth, fake):
     _upload(client, auth, PDF)
     other = b"%PDF-1.7\n% replaced\n%%EOF\n"
     _upload(client, auth, other)
@@ -1160,12 +1125,7 @@ def test_a_new_upload_replaces_the_cv_and_its_etag(client, auth, fake, audit):
     assert r.headers["ETag"] == f'"{hashlib.sha256(other).hexdigest()}"'
 
 
-def test_an_upload_is_audited_with_its_size_never_its_content(client, auth, fake, audit):
-    _upload(client, auth, PDF)
-    assert audit == [("credit_cv_uploaded", "ok", "admin", {"bytes": len(PDF)})]
-
-
-def test_the_declared_type_and_name_are_not_trusted(client, auth, fake, audit):
+def test_the_declared_type_and_name_are_not_trusted(client, auth, fake):
     r = _upload(client, auth, PDF, filename="cv.exe", content_type="application/octet-stream")
     assert r.status_code == 200 and fake.cv == PDF
     r = _upload(client, auth, b"<html>not a pdf</html>", filename="cv.pdf")
@@ -1177,34 +1137,33 @@ def test_the_declared_type_and_name_are_not_trusted(client, auth, fake, audit):
     b"PK\x03\x04 a zip renamed .pdf",
     b"%PDF-" + b"0" * 1992290,  # CV_MAX_BYTES + 1, still under the 2 MiB body cap
 ], ids=["empty", "not-a-pdf", "over-the-file-cap"])
-def test_a_refused_file_is_a_400_naming_file_and_nothing_is_written(client, auth, fake,
-                                                                    audit, data):
+def test_a_refused_file_is_a_400_naming_file_and_nothing_is_written(client, auth, fake, data):
     r = _upload(client, auth, data)
     assert_error(r, "invalid", 400)
     error = r.get_json()["error"]
     assert error["field"] == "file"
     assert error["message"] == "CV must be a PDF of at most 1.9 MB"
-    assert fake.cv is None and audit == []
+    assert fake.cv is None
 
 
-def test_no_file_part_is_a_400(client, auth, fake, audit):
+def test_no_file_part_is_a_400(client, auth, fake):
     r = client.post("/api/v1/credit/cv", headers=auth, data={"other": "x"},
                     content_type="multipart/form-data")
     assert_error(r, "invalid", 400)
     assert r.get_json()["error"]["field"] == "file"
 
 
-def test_a_body_past_two_mib_is_v272s_413(client, auth, fake, audit):
+def test_a_body_past_two_mib_is_the_json_413(client, auth, fake):
     r = _upload(client, auth, b"%PDF-" + b"0" * (2 * 1024 * 1024))
     assert_error(r, "too_large", 413)
-    assert fake.cv is None and audit == []
+    assert fake.cv is None
 
 
-def test_a_viewer_upload_is_refused_before_the_view(viewer_client, fake, audit):
+def test_a_viewer_upload_is_refused_before_the_view(viewer_client, fake):
     client, _row = viewer_client
     r = _upload(client, {}, PDF)
     assert_error(r, "forbidden", 403)
-    assert fake.cv is None and audit == []
+    assert fake.cv is None
 ```
 
 - [ ] **Step 6: Run them to see them fail**
@@ -1224,15 +1183,13 @@ its docstring's route table):
 @require_auth
 def credit_cv_upload():
     """Admin only (the access hook refuses a viewer). Multipart, one part
-    `file`; a body past v272's MAX_CONTENT_LENGTH is a 413 before this reads."""
+    `file`; a body past MAX_CONTENT_LENGTH (V275-1) is a JSON 413 before this reads."""
     upload = request.files.get("file")
     data = upload.read(credit_rules.CV_MAX_BYTES + 1) if upload is not None else b""
     problem = credit_rules.check_cv(data)
     if problem is not None:
         return field_error("file", problem)
     meta = credit_repo().put_cv(data)
-    security_log.record("credit_cv_uploaded", "ok", principal=_actor(),
-                        detail={"bytes": len(data)})
     return jsonify(cv_payload(meta))
 ```
 
@@ -1255,12 +1212,11 @@ Run:
 python scripts/dev/testrun.py file tests/admin/test_api_v1_credit.py
 python scripts/dev/testrun.py file tests/admin/test_credit_rules.py
 python scripts/dev/testrun.py file tests/admin/test_access_contract.py
-python scripts/dev/testrun.py file tests/admin_security/test_credit_cv_headers.py
+python scripts/dev/testrun.py file tests/admin/test_credit_cv_headers.py
 ```
 Expected: each `0 failed`, `0 xfailed`; the 413 test and the viewer test
-**ran**. If the 413 test gets a non-JSON 413, v272's handler is not in place:
-stop and report `BLOCKED: v272's 413 JSON handler missing` (V275-1 should have
-caught it). Then `python scripts/dev/complexity_gate.py` exits 0.
+**ran**. If the 413 test gets a non-JSON 413, V275-1's handler is not in place:
+stop and report `BLOCKED: V275-1's 413 JSON handler missing`. Then `python scripts/dev/complexity_gate.py` exits 0.
 
 - [ ] **Step 10: Commit**
 
@@ -1268,7 +1224,7 @@ caught it). Then `python scripts/dev/complexity_gate.py` exits 0.
 git add swingbot/admin/credit_rules.py tests/admin/test_credit_rules.py
 git commit -m "feat(v275): CV byte check under the body cap (V275-7)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 git add swingbot/admin/api_v1/credit.py tests/admin/test_api_v1_credit.py tests/admin/access_expectations.py
-git commit -m "feat(v275): admin CV upload with audit (V275-7)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git commit -m "feat(v275): admin CV upload (V275-7)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
 ### Task V275-8: Serve `/credit` cold loads

@@ -3,7 +3,7 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Spec:** [2026-12-15-v274-credit-page-and-guide-nav-design.md](../specs/2026-12-15-v274-credit-page-and-guide-nav-design.md) — B6 (the Playwright PDF-render check), B7 ("Layout audit at 390, 768, 1440 and 1023/1024"), B8 (rollout, rollback paragraph, close-out check) and "Widths and the layout gate".
-**Index:** [2026-12-15-v275-credit-page_0-index.md](2026-12-15-v275-credit-page_0-index.md) — Global Constraints, the v272 contract, `## Parallelisation`, the ledger and `## Handoff` apply to every task here.
+**Index:** [2026-12-15-v275-credit-page_0-index.md](2026-12-15-v275-credit-page_0-index.md) — Global Constraints, "What v272 must take over", `## Parallelisation`, the ledger and `## Handoff` apply to every task here.
 
 This is the last part. V275-18 (the PDF-render script) and V275-19 (the DEPLOY_HETZNER paragraph)
 depend on nothing and may run at any point. V275-20 runs the browser checks once every earlier task
@@ -18,7 +18,7 @@ is merged; V275-21 clears the panel, releases and closes the plan out.
 - Create: `tests/scripts/test_credit_pdf_check.py` (suite `tooling-a-d`, `tests/scripts/test_[a-d]*.py`: no `suites.toml` edit)
 
 **Interfaces:**
-- Consumes: nothing from earlier tasks at import time. The rules it encodes are V275-5's CV-path headers (`PDF_CSP = "frame-ancestors 'self'"`, `X-Frame-Options: SAMEORIGIN`, `Cache-Control: private, no-cache`, `nosniff` kept), V275-4's `ETag` / `inline` disposition, and v272's page headers (`X-Frame-Options: DENY`, CSP `frame-ancestors 'none'`, under `Content-Security-Policy` or `Content-Security-Policy-Report-Only` per `config.ADMIN_CSP_MODE`).
+- Consumes: nothing from earlier tasks at import time. The rules it encodes are V275-5's CV-path headers (`PDF_CSP = "frame-ancestors 'self'"`, `X-Frame-Options: SAMEORIGIN`, `Cache-Control: private, no-cache`, `nosniff` kept), V275-4's `ETag` / `inline` disposition, and the rule that the CV path's frame allowance stays on that path: the `/credit` page itself must not carry `X-Frame-Options: SAMEORIGIN` or a CSP with `frame-ancestors 'self'`. v275 ships ahead of v272 (spec B6 reorder branch), so today the page carries no framing header at all; v272's later `DENY` / `frame-ancestors 'none'` must pass the same verdict unchanged. The CSP is read under `Content-Security-Policy` or `Content-Security-Policy-Report-Only` (the latter only once v272 adds its report-only mode).
 - Produces (V275-18b adds the browser loop and `main` to this module):
   - `frame_problems(headers: Mapping[str, str], console: Sequence[str]) -> list[str]` — the CV response's headers (any key case) and the page's console lines; `[]` when the frame exception is exactly as B6 specifies.
   - `page_header_problems(headers: Mapping[str, str]) -> list[str]`, `frame_url_problems(frame_url: str | None, is_pdf: bool | None) -> list[str]`, `revalidation_problems(status: int) -> list[str]`, `upload_problems(status: int) -> list[str]`.
@@ -28,8 +28,11 @@ is merged; V275-21 clears the panel, releases and closes the plan out.
 module's pure verdicts) and V275-18b (the Playwright loop, `parse_args` and `main`), in order.
 
 Spec B6: "a Playwright check confirms the preview actually renders in Chromium with v272's full
-header set live". Unit tests elsewhere pin each header the server sets; this script judges what
-Chromium actually received inside the same-origin iframe. Every verdict it prints is a pure
+header set live". v275 ships **ahead of v272** (partner decision 2026-12-16, spec B6's reorder
+branch), so the check runs against the headers live today — the CV path's own set (V275-5) and a
+`/credit` page with no framing header — and must pass unchanged once v272's global headers land; it
+never asserts a v272 header. Unit tests elsewhere pin each header the server sets; this script
+judges what Chromium actually received inside the same-origin iframe. Every verdict it prints is a pure
 function of headers, console lines, the frame's URL and HTTP statuses, pinned here.
 
 - [ ] **Step 1: Write the failing tests**
@@ -61,6 +64,7 @@ GOOD_CV = {
     "Content-Security-Policy": "frame-ancestors 'self'",
 }
 GOOD_PAGE = {"x-frame-options": "DENY", "content-security-policy": "default-src 'self'; frame-ancestors 'none'"}
+LEAKED_PAGE = {"X-Frame-Options": "SAMEORIGIN", "Content-Security-Policy": "frame-ancestors 'self'"}
 
 
 def _with(**changes):
@@ -110,11 +114,12 @@ def test_a_framing_refusal_on_the_console_is_a_problem_and_other_lines_are_not()
     assert cpc.frame_problems(GOOD_CV, console) == [f"console: {console[1]}"]
 
 
-def test_the_page_itself_must_carry_v272s_headers():
-    assert cpc.page_header_problems(GOOD_PAGE) == []
-    assert cpc.page_header_problems({}) == [
-        "/credit page: X-Frame-Options is not DENY (are v272's headers live?)",
-        "/credit page: no CSP with frame-ancestors 'none' (are v272's headers live?)"]
+def test_the_page_must_not_inherit_the_cv_frame_allowance():
+    assert cpc.page_header_problems({}) == []                 # today: no framing header on the page
+    assert cpc.page_header_problems(GOOD_PAGE) == []          # after v272: DENY / 'none' pass too
+    assert cpc.page_header_problems(LEAKED_PAGE) == [
+        "/credit page: X-Frame-Options is SAMEORIGIN (the CV path's frame allowance leaked to the page)",
+        "/credit page: CSP allows frame-ancestors 'self' (the CV path's frame allowance leaked to the page)"]
 
 
 @pytest.mark.parametrize("url, is_pdf, expected", [
@@ -150,10 +155,11 @@ verdicts section and extends the docstring's usage line; nothing here changes th
 """Credit page PDF-render check (v275 V275-18/18b; spec v274 B6, B7, B8).
 
 Opens /credit in Chromium and checks that the browser's PDF viewer really renders the CV
-inside the same-origin frame with v272's full header set live: the /credit page keeps
-X-Frame-Options DENY and frame-ancestors 'none', while GET /api/v1/credit/cv alone carries
-frame-ancestors 'self', X-Frame-Options SAMEORIGIN, Cache-Control "private, no-cache",
-nosniff, an ETag and an inline disposition. A repeat request with the ETag must answer 304.
+inside the same-origin frame with the headers that are live: GET /api/v1/credit/cv alone
+carries frame-ancestors 'self', X-Frame-Options SAMEORIGIN, Cache-Control "private, no-cache",
+nosniff, an ETag and an inline disposition, and the /credit page around the frame never
+inherits that allowance (no framing header today; v272's DENY / frame-ancestors 'none' once it
+lands -- both pass). A repeat request with the ETag must answer 304.
 
 This section holds the pure verdicts; the browser loop and the CLI follow it.
 """
@@ -207,12 +213,14 @@ def frame_problems(headers: Mapping[str, str], console: Sequence[str]) -> list[s
 
 
 def page_header_problems(headers: Mapping[str, str]) -> list[str]:
-    """The page around the frame keeps v272's DENY / frame-ancestors 'none'."""
+    """The CV path's frame allowance stays on that path: the /credit page never carries it.
+    No framing header (today) and v272's DENY / frame-ancestors 'none' (later) both pass."""
     h = _lower(headers)
-    problems = [] if h.get("x-frame-options", "").strip().upper() == "DENY" else [
-        "/credit page: X-Frame-Options is not DENY (are v272's headers live?)"]
-    if "frame-ancestors 'none'" not in (_csp(h) or ""):
-        problems.append("/credit page: no CSP with frame-ancestors 'none' (are v272's headers live?)")
+    leaked = "(the CV path's frame allowance leaked to the page)"
+    problems = [f"/credit page: X-Frame-Options is SAMEORIGIN {leaked}"] if (
+        h.get("x-frame-options", "").strip().upper() == "SAMEORIGIN") else []
+    if "frame-ancestors 'self'" in (_csp(h) or ""):
+        problems.append(f"/credit page: CSP allows frame-ancestors 'self' {leaked}")
     return problems
 
 
@@ -238,8 +246,9 @@ def upload_problems(status: int) -> list[str]:
 Why each rule: a Chromium frame blocked by `X-Frame-Options: DENY` or `frame-ancestors 'none'`
 lands on `chrome-error://chromewebdata/` and logs "Refused to display … in a frame"; `no-store`
 would make the ETag useless (spec B6 "Caching"); an `object-src` restriction can stop the PDF
-viewer (spec B6 "Framing"); the page's own DENY proves v272's headers are live, so a pass is not an
-artefact of a server without them.
+viewer (spec B6 "Framing"); a `SAMEORIGIN` or `frame-ancestors 'self'` on the `/credit` page would
+mean the CV path's exception leaked beyond its path (B6: "that path alone"). The page verdict never
+demands a v272 header: v272 is not on `main` when this plan runs.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
@@ -643,7 +652,7 @@ git commit -m "docs(v275): rolling back past v275 -- dump the credit tables, dow
 **Model:** sonnet — a browser verification run with judgement on findings; any fix goes back into the owning task's files.
 
 **Files:**
-- No planned file changes. A finding is fixed in the file that causes it — `workspaces/credit/credit.component.scss` / `credit.ts` for the page and CV card (V275-11b/11c/15d/16c), `credit-edit-form.*` for the form (V275-15b/15c), `cv-upload.*` (V275-16b), `public-credit.*` (V275-12b), `shell/shell.html` / `shell.component.scss` for the rail foot (V275-14), `shell/login/login.*` (V275-13b), `swingbot/admin/security_headers.py` for the CV headers (V275-5) — with that task's tests updated in the same commit. Never add a `/credit` finding to `frontend/scripts/layout-audit.allow.json` (it takes only canvas/third-party chart internals and browser-native parts).
+- No planned file changes. A finding is fixed in the file that causes it — `workspaces/credit/credit.component.scss` / `credit.ts` for the page and CV card (V275-11b/11c/15d/16c), `credit-edit-form.*` for the form (V275-15b/15c), `cv-upload.*` (V275-16b), `public-credit.*` (V275-12b), `shell/shell.html` / `shell.component.scss` for the rail foot (V275-14), `shell/login/login.*` (V275-13b), `swingbot/admin/api_v1/credit.py` (`CV_HEADERS`) for the CV headers (V275-5) — with that task's tests updated in the same commit. Never add a `/credit` finding to `frontend/scripts/layout-audit.allow.json` (it takes only canvas/third-party chart internals and browser-native parts).
 - Run outputs go to `logs/v275-audit/` (ignored by git: `.gitignore` `logs/`).
 
 **Interfaces:**
@@ -652,7 +661,8 @@ git commit -m "docs(v275): rolling back past v275 -- dump the credit tables, dow
 
 Spec B7 and "Widths and the layout gate": `/credit` logged out, as viewer and as admin (view **and**
 edit form) at 390, 768, 1440 and the 1023/1024 rail transition, plus the Playwright PDF-render
-check with v272's headers live (B6). The admin run visits every route (the rail foot changed on all
+check against the headers live today (B6; v275 ships ahead of v272, so the page carries no framing
+header and the CV path carries its own set). The admin run visits every route (the rail foot changed on all
 of them: V275-14); the viewer and anonymous runs visit `/credit` only (`routesFor(session)`). A
 viewer account must exist before the viewer run (index `## Handoff`, part 5): Step 3 creates a
 throwaway one on the local replica and Step 9 deletes it.
@@ -892,7 +902,7 @@ The spec carries `**Panel:** ux-designer, staff-engineer`. Run:
 
 (`<merge-base>` = `git merge-base main <the v275 branch>` before its merge, or the first v275 merge's
 first parent.) Point the ux-designer at the screenshots under `logs/v275-audit/` and the staff-engineer
-at `swingbot/admin/access.py` (`PUBLIC_READS`), `security_headers.py` (`PDF_FRAME_PATHS`), the
+at `swingbot/admin/access.py` (`PUBLIC_READS`), `api_v1/credit.py` (`CV_HEADERS`), the
 revision `v275_001_credit.py` and the DEPLOY_HETZNER paragraph. Fix each BLOCKING finding in the
 owning task's files (with tests) and rerun only the check it touches; an unresolved BLOCKING finding
 stops the close-out here. Record ADVISORY findings in Step 5's Results.
@@ -901,8 +911,8 @@ stops the close-out here. Record ADVISORY findings in Step 5's Results.
 
 Read `VERSION.json` now — never this plan's header, never memory. The plan's `Bump:` is **ui minor ·
 bot minor**: increment each line's middle part and zero its patch, applied to what is on disk (at
-writing it read `ui 1.61.0`, `bot 2.24.2`; Plan A and v272 release before this plan, so expect both
-to have moved). Set `ui_updated` and `bot_updated` to now in the file's format (`YYYY-MM-DD HH-MM-SS`,
+writing it read `ui 1.61.0`, `bot 2.24.2`; Plan A released before this plan (v272 ships after it), so
+expect both to have moved). Set `ui_updated` and `bot_updated` to now in the file's format (`YYYY-MM-DD HH-MM-SS`,
 Berlin time; Git Bash has no timezone data, so compute it from `date -u` plus the current Berlin
 offset, +1 h in winter).
 
@@ -983,7 +993,7 @@ python scripts/dev/guide_sources.py <merge-base>..HEAD
 
 Judge each hit against what v275 changed: `/credit` is the one unguarded route (every other route
 keeps `canMatch: [authGuard]`); `access.PUBLIC_READS` (GET/HEAD on two paths) sits beside
-`EXEMPT_PATHS`; only `GET /api/v1/credit/cv` relaxes v272's framing and caching headers; the layout
+`EXEMPT_PATHS`; only `GET /api/v1/credit/cv` sets its own framing and caching headers (`CV_HEADERS`; every other `/api/` response keeps `no-store`); the layout
 audit takes `--session admin|viewer|anonymous` and ROUTES holds 39 entries; `NAV_ENTRIES` has nine
 entries with Credit at the foot before System. Fix each stale skill or agent in a
 `docs(skills): align <skill> with v275` commit, run `python scripts/dev/sync_codex.py` for

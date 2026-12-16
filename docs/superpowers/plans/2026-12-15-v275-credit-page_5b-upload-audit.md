@@ -23,7 +23,7 @@ Interfaces this part consumes, all written in earlier parts: `CreditStore` (`cre
   - `CreditStore` state `uploadPercent: number | null` (null = no upload running; 0..100 while one runs), `uploadError: string | null`; `upload(file: File): Promise<boolean>` — `true` once the server stored the file and `credit.cv` holds its metadata; `clearUploadError(): void`.
   - Exports from `stores/credit.store.ts`: `CV_FILE_MESSAGE = 'CV must be a PDF of at most 1.9 MB'` (the server's `credit_rules.CV_MESSAGE`, V275-7, word for word), `UPLOAD_FAILED = "Couldn't upload the CV — try again"`, `checkCvFile(file: Pick<File, 'type' | 'size'>): string | null`, `uploadProblem(error: unknown): string`.
 
-Spec v274 B3/B6: the client checks type and size before sending (the same 1.9 MiB as the server, `CV_MAX_BYTES`); a borderline file reaches the server's own message rather than v272's generic 413, and a 413 that does arrive (`too_large` from v272, or a non-JSON 413 that `errorInterceptor` maps to `unavailable` with status 413) is worded as the same size rule. 429 is v272's request budget.
+Spec v274 B3/B6: the client checks type and size before sending (the same 1.9 MiB as the server, `CV_MAX_BYTES`); a borderline file reaches the server's own message rather than the generic 413 of the 2 MiB body cap (V275-1; v272 takes it over later), and a 413 that does arrive (`too_large` from that cap, or a non-JSON 413 that `errorInterceptor` maps to `unavailable` with status 413) is worded as the same size rule. 429 is reserved for the request budget v272 will add; the client names it already.
 
 - [ ] **Step 1: Write the failing store tests**
 
@@ -116,7 +116,7 @@ describe('uploadProblem', () => {
   });
 
   it.each([
-    ["v272's JSON 413", new ApiError('too_large', 413, 'Request body too large')],
+    ["the body cap's JSON 413", new ApiError('too_large', 413, 'Request body is larger than 2 MB.')],
     ['a 413 the proxy answered in HTML', new ApiError('unavailable', 413, 'Http failure response')],
   ])('words %s as the size rule', (_case, error) => {
     expect(uploadProblem(error)).toBe(CV_FILE_MESSAGE);
@@ -178,7 +178,7 @@ export function checkCvFile(file: Pick<File, 'type' | 'size'>): string | null {
 }
 
 /** The upload's one line of error copy. A 413 is the size rule however it
- *  arrived (v272's JSON too_large, or a proxy's HTML page mapped to
+ *  arrived (the body cap's JSON too_large, or a proxy's HTML page mapped to
  *  `unavailable` with its status kept). */
 export function uploadProblem(error: unknown): string {
   if (!(error instanceof ApiError)) return UPLOAD_FAILED;

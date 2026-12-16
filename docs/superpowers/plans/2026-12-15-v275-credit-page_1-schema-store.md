@@ -1,14 +1,15 @@
-# v275 — Credit page, part 1: prerequisite gate, tables and repository
+# v275 — Credit page, part 1: prerequisite check, body cap, tables and repository
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Spec:** [2026-12-15-v274-credit-page-and-guide-nav-design.md](../specs/2026-12-15-v274-credit-page-and-guide-nav-design.md) — B4, B6, B8 and "Brief-time corrections" (which wins).
-**Index:** [2026-12-15-v275-credit-page_0-index.md](2026-12-15-v275-credit-page_0-index.md) — Global Constraints, the v272 contract, Parallelisation, the task ledger and `## Handoff` live there and bind every task below.
+**Index:** [2026-12-15-v275-credit-page_0-index.md](2026-12-15-v275-credit-page_0-index.md) — Global Constraints, "What v272 must take over", Parallelisation, the task ledger and `## Handoff` live there and bind every task below.
 
-Tasks V275-1..V275-3: prove v272 and v274 Plan A are on `main`, add the two
-credit security-event kinds, create `credit_profile` and `credit_cv` (one
-revision, grants through v272's guarded helper) and the `CreditRepository`
-every later backend task reads and writes through.
+Tasks V275-1..V275-3: prove v274 Plan A is on `main` and v272 is not (v275
+ships ahead of v272, spec B6's reorder branch), add the 2 MiB request-body cap
+with its JSON 413, create `credit_profile` and `credit_cv` (one revision, no
+role grants: v272 adds those) and the `CreditRepository` every later backend
+task reads and writes through.
 
 **Writer's correction, binding on this part (check in review).** The index's
 Global Constraints say `credit_profile` "promotes only `id`". `id` is in
@@ -24,68 +25,64 @@ unchanged.
 
 # Phase 1 — Gate, schema and store
 
-### Task V275-1: Prerequisite gate and the credit security-event kinds
+### Task V275-1: Prerequisite check and the 2 MiB request-body cap with a JSON 413
 
-**Model:** sonnet — a scripted existence check plus a two-item tuple edit with its test; judgement only in reading v272's recorder.
+**Model:** sonnet — a scripted state check plus one config line and one app-level error handler with tests; judgement only in proving the `.env` import still works.
 
 **Files:**
-- Modify (v272): `swingbot/admin/security_log.py` (`EVENT_KINDS`)
-- Modify (v272): `tests/admin_security/test_security_events.py` (two new tests)
+- Modify: `swingbot/admin/app.py` (`app.config["MAX_CONTENT_LENGTH"]`, beside `SESSION_COOKIE_SAMESITE`)
+- Modify: `swingbot/admin/api_v1/__init__.py` (`register()`: an app-level `errorhandler(413)` beside the 404 handler)
+- Create: `tests/admin/test_body_limit.py`
+- Modify: `tests/admin/test_api_v1_system_settings.py` (two `.env` import tests under the cap)
 - Modify: `docs/superpowers/plans/2026-12-15-v275-credit-page_0-index.md` (one `## Handoff` line, nothing else)
 
 **Interfaces:**
-- Consumes: v272's names in the index's § v272 contract; Plan A's `"guide"` workspace and `/guide` nav entry.
-- Produces: `security_log.EVENT_KINDS` contains `"credit_profile_saved"` and `"credit_cv_uploaded"` (appended after v272's own kinds, order of the existing ones unchanged); a `## Handoff` line recording "v272 owns MAX_CONTENT_LENGTH".
+- Consumes: Plan A's `"guide"` workspace and `/guide` nav entry; `api_v1.error(code, message, status)`; the `.env` import view `swingbot/admin/api_v1/system.py::import_settings` (multipart part `file` or `env_file`, or JSON `text`).
+- Produces: `app.config["MAX_CONTENT_LENGTH"] == 2 * 1024 * 1024`; a body past it on any `/api/v1` path answers **413** with `{"error": {"code": "too_large", "message": "Request body is larger than 2 MB."}}` (paths outside `/api/v1` keep Werkzeug's own 413, as the 404 handler does); `api_v1.BODY_LIMIT_MESSAGE = "Request body is larger than 2 MB."`; a `## Handoff` line recording "v275 owns the body cap until v272 takes it over".
 
-This task is the plan's gate. If Step 1 prints anything but `GATE OK`, stop,
-change nothing, and report `BLOCKED: <the printed problems>` — no later task
-may start on a missing v272 or Plan A name.
+**Why this task exists (spec B6, last bullet — the reorder branch, partner decision 2026-12-16).**
+v275 ships **before** v272 (security hardening), which is not implemented: none of
+`swingbot/admin/security_headers.py`, `security_log.py`, `request_budget.py`,
+`swingbot/core/db/grants.py` or `tests/admin_security/` exists. Spec B6 says that in this order
+Plan B's first task adds the 2 MB body cap itself (the CV upload, V275-7, relies on it) and the CV
+path's headers (V275-5). The cap is app-wide: today it also caps the only other upload, the `.env`
+import, which is far smaller — this task proves that import still works. **Owner:** v272 takes the
+cap over when it lands (its V272-4) and deletes this copy — the config line, the 413 handler and
+`tests/admin/test_body_limit.py` — in that same task; the v272 index's `## Handoff` lists it.
+Nothing in this task (or this plan) imports or names a v272 module as if it existed.
 
-- [ ] **Step 1: Verify both prerequisites (stop on any problem)**
+If Step 1 prints anything but `STATE OK`, stop, change nothing, and report
+`BLOCKED: <the printed problems>`.
+
+- [ ] **Step 1: Check the state this plan was written against (stop on any problem)**
 
 Run from the worktree root:
 
 ```bash
 python - <<'PY'
-import importlib
+import importlib.util
 import pathlib
 import subprocess
 
 problems: list[str] = []
-
-
-def need(module: str, *names: str):
-    try:
-        mod = importlib.import_module(module)
-    except Exception as exc:  # the gate reports, it never crashes
-        problems.append(f"{module}: import failed ({exc.__class__.__name__}: {exc})")
-        return None
-    problems.extend(f"{module}.{name} missing" for name in names if not hasattr(mod, name))
-    return mod
-
-
-need("swingbot.admin.security_headers", "CSP", "STATIC_HEADERS", "apply", "register")
-need("swingbot.admin.security_log", "EVENT_KINDS", "record")
-need("swingbot.admin.request_budget", "enforce_budget", "reset_all")
-need("swingbot.core.db.grants", "WRITERS", "grant_if_role")
-need("swingbot.admin.app", "resolve_principal")
-
-app_mod = need("swingbot.admin.app", "app")
-if app_mod is not None and app_mod.app.config.get("MAX_CONTENT_LENGTH") != 2 * 1024 * 1024:
-    problems.append("app.config['MAX_CONTENT_LENGTH'] is not 2 MiB (v272 V272-4)")
-
 root = pathlib.Path(".")
-v1_init = (root / "swingbot/admin/api_v1/__init__.py").read_text(encoding="utf-8")
-if "enforce_budget" not in v1_init:
-    problems.append("api_v1/__init__.py does not call enforce_budget (v272 V272-6)")
-if "admin-security" not in (root / "tests/suites.toml").read_text(encoding="utf-8"):
-    problems.append("suite admin-security missing from tests/suites.toml (v272 V272-1)")
-if not (root / "tests/admin_security/test_security_events.py").exists():
-    problems.append("tests/admin_security/test_security_events.py missing (v272 V272-27)")
 
-spa = need("swingbot.admin.spa", "WORKSPACES")
-if spa is not None and "guide" not in spa.WORKSPACES:
-    problems.append("Plan A: 'guide' not in spa.WORKSPACES (V274-2)")
+# v275 ships ahead of v272: if any v272 module is already on disk, the plan's
+# reorder branch is wrong and the partner must decide again.
+for module in ("swingbot.admin.security_headers", "swingbot.admin.security_log",
+               "swingbot.admin.request_budget", "swingbot.core.db.grants"):
+    if importlib.util.find_spec(module) is not None:
+        problems.append(f"{module} exists: v272 landed first, this plan assumes it has not")
+if (root / "tests/admin_security").exists():
+    problems.append("tests/admin_security/ exists: v272 landed first")
+
+app_py = (root / "swingbot/admin/app.py").read_text(encoding="utf-8")
+if "MAX_CONTENT_LENGTH" in app_py:
+    problems.append("app.py already sets MAX_CONTENT_LENGTH: read it before adding a second one")
+
+spa = (root / "swingbot/admin/spa.py").read_text(encoding="utf-8")
+if '"guide"' not in spa:
+    problems.append("Plan A: 'guide' not in spa.py (V274-2)")
 if "'/guide'" not in (root / "frontend/src/app/shell/nav.ts").read_text(encoding="utf-8"):
     problems.append("Plan A: no '/guide' entry in NAV_ENTRIES (V274-3)")
 
@@ -94,129 +91,203 @@ head_lines = [line for line in heads.stdout.splitlines() if "(head)" in line]
 if len(head_lines) != 1:
     problems.append(f"alembic heads is not a single head: {heads.stdout!r} {heads.stderr[-300:]!r}")
 
-print("\n".join(problems) if problems else "GATE OK")
+print("\n".join(problems) if problems else "STATE OK")
 print("alembic head:", head_lines[0] if head_lines else "?")
 PY
 ```
 
-Expected: `GATE OK` and one `alembic head: v2NN_00N (head)` line. Write the
-head id down: V275-2 uses it as `down_revision`.
+Expected: `STATE OK` and one `alembic head: v2NN_00N (head)` line (`v267_001` when this plan was
+amended on 2026-12-16). Write the head id down: V275-2 uses it as `down_revision`.
 
-- [ ] **Step 2: Read v272's recorder before writing the test**
+- [ ] **Step 2: Read what the app does with bodies and errors today**
 
 ```bash
-grep -n "EVENT_KINDS\|def record\|security_events_repo\|import" swingbot/admin/security_log.py
-grep -n "^def test_\|^import\|^from\|security_events_repo" tests/admin_security/test_security_events.py
+grep -n "app.config\|after_request\|errorhandler" swingbot/admin/app.py
+grep -n "def register\|errorhandler\|def _handle\|def error" swingbot/admin/api_v1/__init__.py
+grep -n "request.files\|get_json\|get_data" swingbot/admin/api_v1/system.py
 ```
 
-Note the name under which `security_log.py` reaches the repository (the
-ledger of v272 names it `security_events_repo()`; the test below patches
-`security_log.security_events_repo`). If v272 imported it under another
-module-level name, patch that name instead — `monkeypatch.setattr` raises on a
-wrong name, so a mismatch cannot pass silently.
+Expected: `app.config` sets cookie flags only (no `MAX_CONTENT_LENGTH`); `register()` installs the
+`ApiError` and 404 handlers; `import_settings` reads `request.files["file" | "env_file"]` or JSON
+`text`. No other admin view reads a request body larger than a JSON form.
 
 - [ ] **Step 3: Write the failing tests**
 
-Append to `tests/admin_security/test_security_events.py` (keep its existing
-imports; add `from swingbot.admin import security_log` if it is not there):
+Create `tests/admin/test_body_limit.py`:
 
 ```python
-CREDIT_KINDS = ("credit_profile_saved", "credit_cv_uploaded")
+"""v275 (spec v274 B6, the reorder branch): a 2 MiB request-body cap with a JSON 413.
+
+v275 ships ahead of v272. v272's V272-4 takes this cap over and deletes this
+file together with the config line in app.py and the 413 handler in
+api_v1.register() -- see the v272 index's Handoff.
+"""
+import io
+
+from tests.admin.api_v1_contract import assert_error
+
+LIMIT = 2 * 1024 * 1024
+IMPORT = "/api/v1/system/settings/import"
 
 
-def test_credit_event_kinds_are_known_once_and_appended():
-    """v275 (spec v274 B6): the Credit page's two admin writes are audited."""
-    kinds = security_log.EVENT_KINDS
-    assert kinds[-2:] == CREDIT_KINDS
-    assert len(set(kinds)) == len(kinds)
+def test_the_admin_app_caps_request_bodies_at_two_mib(admin_app):
+    assert admin_app.config["MAX_CONTENT_LENGTH"] == LIMIT
 
 
-class _FakeEvents:
-    def __init__(self):
-        self.appended: list[tuple] = []
+def test_a_multipart_body_past_the_cap_is_a_json_413(client, auth):
+    big = io.BytesIO(b"LOG_LEVEL=DEBUG\n" + b"#" * LIMIT)
+    r = client.post(IMPORT, headers=auth, data={"file": (big, "big.env")},
+                    content_type="multipart/form-data")
+    assert_error(r, "too_large", 413)
+    assert r.get_json()["error"]["message"] == "Request body is larger than 2 MB."
 
-    def append(self, kind, outcome, *, principal=None, ip=None, detail=None, conn=None):
-        self.appended.append((kind, outcome, principal, dict(detail or {})))
+
+def test_a_json_body_past_the_cap_is_a_json_413(client, auth):
+    r = client.post(IMPORT, headers=auth, data=b'{"text": "' + b"#" * LIMIT + b'"}',
+                    content_type="application/json")
+    assert_error(r, "too_large", 413)
 
 
-@pytest.mark.parametrize("kind", CREDIT_KINDS)
-def test_credit_events_record_the_size_never_the_content(kind, admin_app, monkeypatch):
-    fake = _FakeEvents()
-    monkeypatch.setattr(security_log, "security_events_repo", lambda: fake)
-    with admin_app.test_request_context("/api/v1/credit", method="PUT"):
-        security_log.record(kind, "ok", principal="admin", detail={"bytes": 1234})
-    assert fake.appended == [(kind, "ok", "admin", {"bytes": 1234})]
+def test_the_message_constant_is_the_one_the_handler_sends(admin_app):
+    from swingbot.admin import api_v1
+
+    assert api_v1.BODY_LIMIT_MESSAGE == "Request body is larger than 2 MB."
 ```
 
-(`pytest` and the `admin_app` fixture come from the file's existing imports and
-the suite's `conftest.py`, which re-exports `tests/admin`'s fixtures.)
+Append to `tests/admin/test_api_v1_system_settings.py`, after
+`test_an_empty_import_is_rejected` (add `import io` to its imports):
+
+```python
+# --- v275: the 2 MiB request-body cap must not break the .env import --------
+
+def test_a_normal_env_file_upload_still_imports_under_the_body_cap(logged_in, env_file):
+    upload = io.BytesIO(b"LOG_LEVEL=DEBUG\n" + b"# padding\n" * 5000)   # ~50 KB, far under 2 MiB
+    r = logged_in.post("/api/v1/system/settings/import",
+                       data={"file": (upload, "swingbot-settings.env")},
+                       content_type="multipart/form-data")
+    assert r.status_code == 200, r.get_json()
+    assert r.get_json()["applied"] == 1
+    assert env_file.read()["LOG_LEVEL"] == "DEBUG"
+
+
+def test_an_env_upload_past_the_body_cap_is_refused_and_writes_nothing(logged_in, env_file):
+    env_file({"LOG_LEVEL": "INFO"})
+    upload = io.BytesIO(b"LOG_LEVEL=DEBUG\n" + b"#" * (2 * 1024 * 1024))
+    r = logged_in.post("/api/v1/system/settings/import",
+                       data={"file": (upload, "big.env")},
+                       content_type="multipart/form-data")
+    assert_error(r, "too_large", 413)
+    assert env_file.read()["LOG_LEVEL"] == "INFO"
+```
 
 - [ ] **Step 4: Run them to see them fail**
 
-Run: `python scripts/dev/testrun.py file tests/admin_security/test_security_events.py`
-Expected: `test_credit_event_kinds_are_known_once_and_appended` FAILS
-(`kinds[-2:]` is v272's last two kinds); the parametrised test FAILS for both
-kinds if v272's `record` drops unknown kinds, or passes if it records any kind
-— either way the first test is the red one.
+```bash
+python scripts/dev/testrun.py file tests/admin/test_body_limit.py
+python scripts/dev/testrun.py file tests/admin/test_api_v1_system_settings.py
+```
 
-- [ ] **Step 5: Add the kinds**
+Expected: `test_the_admin_app_caps_request_bodies_at_two_mib` FAILS (`None != 2097152`), the two
+413 tests FAIL (the oversized import is parsed and answers 200), the constant test FAILS
+(`AttributeError`), the over-cap `.env` test FAILS, and the normal-upload test **passes** already
+(it pins today's behaviour so the cap cannot break it).
 
-In `swingbot/admin/security_log.py`, append the two names at the end of the
-`EVENT_KINDS` tuple literal, after v272's last entry, with one comment line:
+- [ ] **Step 5: Set the cap**
+
+In `swingbot/admin/app.py`, directly after `app.config["SESSION_COOKIE_SAMESITE"] = "Lax"`:
 
 ```python
-    # v275 (spec v274 B6): the Credit page's admin writes; detail carries the size only.
-    "credit_profile_saved",
-    "credit_cv_uploaded",
-)
+# v275 (spec v274 B6, reorder branch): a 2 MiB cap on every request body
+# (multipart envelope included). The CV upload's own file cap (1.9 MiB,
+# credit_rules.CV_MAX_BYTES) sits under it so a borderline CV gets the view's
+# message; the .env import, the only other upload, is far smaller. Werkzeug
+# raises 413 when a view reads a larger body; api_v1.register() turns that into
+# the v1 JSON error on /api/v1. v272 (V272-4) takes this line over and deletes
+# this copy when it lands.
+app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
 ```
 
-Change nothing else in the module.
+- [ ] **Step 6: Answer the 413 as the v1 JSON error**
 
-- [ ] **Step 6: Run the tests to see them pass**
+In `swingbot/admin/api_v1/__init__.py`, add a module constant beside `DEFAULT_PER_PAGE`:
 
-Run: `python scripts/dev/testrun.py file tests/admin_security/test_security_events.py`
-Expected: `0 failed`, `0 xfailed`, the three new test ids PASS.
-
-- [ ] **Step 7: Record the B6 owner decision in the index's Handoff**
-
-Append one line at the end of `## Handoff` in
-`docs/superpowers/plans/2026-12-15-v275-credit-page_0-index.md` (replace the
-two `<…>` with the short SHAs `git log -1 --format=%h --grep "V272-4"` and
-`git log -1 --format=%h --grep "V274-"` print, and the head id from Step 1):
-
-```markdown
-- V275-1 (gate passed): v272 is on `main` (V272-4 at `<sha>`) and owns `MAX_CONTENT_LENGTH` = 2 MiB and the global headers; spec B6's "if v272 is reordered" branch was not taken, Plan B carries no copy. Plan A is on `main` (`<sha>`). Alembic head at V275-1: `<head id>`.
+```python
+#: v275: the body-cap refusal (app.config["MAX_CONTENT_LENGTH"]); v272 takes it over.
+BODY_LIMIT_MESSAGE = "Request body is larger than 2 MB."
 ```
 
-- [ ] **Step 8: Commit**
+and in `register()`, directly after the `_handle_not_found` handler:
+
+```python
+    @app.errorhandler(413)
+    def _handle_too_large(exc):
+        # v275: MAX_CONTENT_LENGTH refusals become the one v1 error body on
+        # /api/v1, scoped by path exactly like the 404 handler above.
+        if request.path.startswith("/api/v1"):
+            return error("too_large", BODY_LIMIT_MESSAGE, 413)
+        return exc
+```
+
+Change nothing else in either module.
+
+- [ ] **Step 7: Run the tests to see them pass**
 
 ```bash
-git add swingbot/admin/security_log.py tests/admin_security/test_security_events.py
-git commit -m "feat(v275): credit security-event kinds (V275-1)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
-git add docs/superpowers/plans/2026-12-15-v275-credit-page_0-index.md
-git commit -m "docs(v275): V275-1 gate passed, v272 owns the body limit" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+python scripts/dev/testrun.py file tests/admin/test_body_limit.py
+python scripts/dev/testrun.py file tests/admin/test_api_v1_system_settings.py
+python scripts/dev/testrun.py file tests/admin/test_api_v1_skeleton.py
+python scripts/dev/complexity_gate.py
 ```
 
-### Task V275-2: Tables `credit_profile` and `credit_cv`, revision `v275_001`, grants
+Expected: each file `0 failed`, `0 xfailed`, the tests **ran** (the admin suite needs the shared test
+database for `admin_app`; run `/replicate-prod-db` first if nothing has this session). The complexity
+gate exits 0.
 
-**Model:** opus — a schema change with an Alembic revision, cluster-global role grants and the rollback classifier (model-routing: schema migrations are opus).
+- [ ] **Step 8: Record the B6 owner decision in the index's Handoff**
+
+Append one line at the end of `## Handoff` in
+`docs/superpowers/plans/2026-12-15-v275-credit-page_0-index.md` (replace `<sha>` with the short SHA
+of this task's code commit from Step 9, `<plan-a sha>` with `git log -1 --format=%h --grep "V274-"`,
+and the head id from Step 1):
+
+```markdown
+- V275-1 (state checked): v272 is **not** on `main`; spec B6's "if v272 is reordered" branch is taken. v275 owns `MAX_CONTENT_LENGTH` = 2 MiB and its JSON 413 (`<sha>`) until v272's V272-4 takes both over and deletes v275's copy. Plan A is on `main` (`<plan-a sha>`). Alembic head at V275-1: `<head id>`.
+```
+
+- [ ] **Step 9: Commit**
+
+```bash
+git add swingbot/admin/app.py swingbot/admin/api_v1/__init__.py \
+        tests/admin/test_body_limit.py tests/admin/test_api_v1_system_settings.py
+git commit -m "feat(v275): 2 MiB request-body cap with a JSON 413 (V275-1)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git add docs/superpowers/plans/2026-12-15-v275-credit-page_0-index.md
+git commit -m "docs(v275): V275-1 state checked, v275 owns the body cap until v272" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
+
+### Task V275-2: Tables `credit_profile` and `credit_cv`, revision `v275_001`
+
+**Model:** opus — a schema change with an Alembic revision and the rollback classifier (model-routing: schema migrations are opus).
 
 **Files:**
 - Modify: `swingbot/core/db/schema.py` (two tables after `admin_snapshots`; two `PROMOTION_REASONS` entries after `"admin_snapshots"`)
 - Create: `swingbot/core/db/migrations/versions/v275_001_credit.py`
-- Modify (v272): `swingbot/core/db/grants.py` (`WRITERS` rows)
 - Modify: `tests/db/test_unknown_field_round_trip.py` (`NOT_REPOSITORY_BACKED` rows)
 - Create: `tests/db/test_v275_credit_schema.py`
 
 **Interfaces:**
-- Consumes: `grants.grant_if_role(role: str, table: str, privileges: str) -> str` and `grants.WRITERS` (v272, proven by V275-1); the alembic head V275-1 printed.
-- Produces: `schema.credit_profile` (`id SMALLINT PK autoincrement=False CHECK (id = 1)`, `doc`, `updated_at`; promotes nothing); `schema.credit_cv` (`id` as above, `content BYTEA NOT NULL`, `size_bytes INTEGER NOT NULL`, `sha256 TEXT NOT NULL`, `doc`, `updated_at`; promotes `content`, `size_bytes`, `sha256`); `PROMOTION_REASONS["credit_profile"] == {}`, `PROMOTION_REASONS["credit_cv"]` with three lines; `grants.WRITERS["credit_profile"] == grants.WRITERS["credit_cv"] == frozenset({"swingbot_admin"})`; revision `v275_001` with module-level `GRANT_ROLE = "swingbot_admin"`, `GRANT_PRIVILEGES`, `TABLES`, `grant_statements(role: str = GRANT_ROLE) -> list[str]`; no `ROLLBACK_SAFE`.
+- Consumes: the alembic head V275-1 printed (and recorded in the index's `## Handoff`).
+- Produces: `schema.credit_profile` (`id SMALLINT PK autoincrement=False CHECK (id = 1)`, `doc`, `updated_at`; promotes nothing); `schema.credit_cv` (`id` as above, `content BYTEA NOT NULL`, `size_bytes INTEGER NOT NULL`, `sha256 TEXT NOT NULL`, `doc`, `updated_at`; promotes `content`, `size_bytes`, `sha256`); `PROMOTION_REASONS["credit_profile"] == {}`, `PROMOTION_REASONS["credit_cv"]` with three lines; revision `v275_001` with module-level `TABLES = ("credit_profile", "credit_cv")`; no `ROLLBACK_SAFE`; no `GRANT` statement.
 
 Traps: `id` is reserved (`codec.RESERVED_KEYS`) and is never promoted — see this
 part's header. Do **not** add `ROLLBACK_SAFE` (the downgrade drops the CV; spec
 "Brief-time corrections") and do **not** add an `INCOMPATIBLE_BOUNDARIES` row.
 `credit_cv.updated_at` **is** the upload time; there is no `uploaded_at` column.
+**No role grants:** v275 ships ahead of v272 (spec B6 reorder branch), so there
+is no `swingbot/core/db/grants.py`, no `swingbot_admin` role and no grant
+matrix to join; the tables are owned and used by the one application role, like
+every table today. v272 adds `credit_profile` and `credit_cv` to its `WRITERS`
+matrix (admin only) when it lands — the index's "What v272 must take over".
+Never import or create `grants`.
 
 - [ ] **Step 1: Sync the local replica (shared `swing-db`, port 56789)**
 
@@ -238,15 +309,12 @@ from alembic.command import downgrade, upgrade
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 
-from swingbot.core.db import events, grants, schema
+from swingbot.core.db import events, schema
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 REVISION = REPO / "swingbot" / "core" / "db" / "migrations" / "versions" / "v275_001_credit.py"
 TABLES = ("credit_profile", "credit_cv")
 CV_PROMOTED = ("content", "size_bytes", "sha256")
-ADMIN_ROLE = "swingbot_admin"
-PRIVILEGES = ("SELECT", "INSERT", "UPDATE", "DELETE")
-ABSENT_ROLE = "swingbot_v275_absent_probe"
 
 sys.path.insert(0, str(REPO / "scripts" / "ops"))
 import rollback_migrations as rm  # noqa: E402
@@ -293,14 +361,12 @@ def test_profile_fields_live_in_doc_and_cv_columns_are_not_null():
     assert cv.c.updated_at.type.timezone is True
 
 
-def test_only_the_admin_role_writes_the_credit_tables():
-    for name in TABLES:
-        assert grants.WRITERS[name] == frozenset({ADMIN_ROLE})
+def test_the_revision_names_both_tables_and_grants_nothing():
+    """v275 ships ahead of v272: no role exists yet; v272 grants swingbot_admin on both."""
     module = _revision().module
-    assert module.GRANT_ROLE == ADMIN_ROLE and module.TABLES == TABLES
-    assert module.GRANT_PRIVILEGES == ", ".join(PRIVILEGES)
-    assert module.grant_statements() == [
-        grants.grant_if_role(ADMIN_ROLE, name, module.GRANT_PRIVILEGES) for name in TABLES]
+    assert module.TABLES == TABLES
+    assert not hasattr(module, "grant_statements")
+    assert "op.execute" not in REVISION.read_text(encoding="utf-8")
 
 
 def test_v275_001_sits_on_the_single_prior_head():
@@ -332,53 +398,7 @@ def test_downgrade_drops_both_tables_and_upgrade_restores_them(db_engine_empty):
         upgrade(cfg, "head")    # leave the shared empty-schema engine at head
         assert set(TABLES) <= set(sa.inspect(connection).get_table_names())
 
-
-def _ensure_role(connection, role: str) -> None:
-    """Roles are cluster-global in the shared swing-db: create if absent, never drop."""
-    connection.exec_driver_sql(
-        "DO $$ BEGIN "
-        f"IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{role}') THEN "
-        f"CREATE ROLE {role} NOLOGIN; END IF; "
-        "EXCEPTION WHEN duplicate_object THEN NULL; END $$")
-
-
-def _role_exists(connection, role: str) -> bool:
-    return connection.execute(sa.text("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :r)"),
-                              {"r": role}).scalar() is True
-
-
-def test_upgrade_grants_the_admin_role_on_both_tables(db_engine_empty):
-    with db_engine_empty.begin() as connection:
-        _ensure_role(connection, ADMIN_ROLE)          # committed before the migration runs
-    cfg = _config()
-    with db_engine_empty.begin() as connection:
-        cfg.attributes["connection"] = connection
-        upgrade(cfg, "head")
-        downgrade(cfg, _revision().down_revision)
-        upgrade(cfg, "head")                           # the grants run with the role present
-        for table in TABLES:
-            for privilege in PRIVILEGES:
-                held = connection.execute(
-                    sa.text("SELECT has_table_privilege(:role, :table, :privilege)"),
-                    {"role": ADMIN_ROLE, "table": table, "privilege": privilege}).scalar()
-                assert held is True, (table, privilege)
-
-
-def test_the_grant_is_a_no_op_on_a_database_without_the_role(db_engine_empty):
-    cfg = _config()
-    with db_engine_empty.begin() as connection:
-        cfg.attributes["connection"] = connection
-        upgrade(cfg, "head")
-        assert _role_exists(connection, ABSENT_ROLE) is False
-        for statement in _revision().module.grant_statements(ABSENT_ROLE):
-            connection.exec_driver_sql(statement)      # must not raise
-        assert set(TABLES) <= set(sa.inspect(connection).get_table_names())
 ```
-
-If v272's `tests/db/conftest.py` gives `db_engine_empty` a non-owner role
-(`SWINGBOT_TEST_DB_ROLE`), `CREATE ROLE` in `_ensure_role` fails: in that case
-read `tests/db/test_role_grants.py` and reuse the role set-up it uses (v272
-creates `swingbot_admin` in the test cluster), replacing `_ensure_role` with it.
 
 - [ ] **Step 3: Run them to see them fail**
 
@@ -424,26 +444,11 @@ In `PROMOTION_REASONS`, directly after the `"admin_snapshots": {...},` entry:
     },
 ```
 
-- [ ] **Step 5: Add the grant-matrix rows in `swingbot/core/db/grants.py`**
-
-In the `WRITERS` mapping literal, beside the other admin-only tables
-(`admin_users`), add:
-
-```python
-    # v275: the Credit page; written only by the admin's PUT/POST /api/v1/credit*.
-    "credit_profile": frozenset({"swingbot_admin"}),
-    "credit_cv": frozenset({"swingbot_admin"}),
-```
-
-(If v272 builds `WRITERS` from grouped sets rather than one literal, add both
-names to the group that maps to `frozenset({"swingbot_admin"})`; the test pins
-the resulting values, not the layout.)
-
-- [ ] **Step 6: Write the revision**
+- [ ] **Step 5: Write the revision**
 
 Run `python -m alembic heads` and use the single head it prints as
-`down_revision` (it was `v267_001` when this plan was written; v272 adds
-revisions, so expect a `v272_*` id — the same id V275-1 recorded in the
+`down_revision` (it was `v267_001` when this plan was written and amended;
+use whatever single head is on `main` now — the same id V275-1 recorded in the
 index's Handoff). Create
 `swingbot/core/db/migrations/versions/v275_001_credit.py`:
 
@@ -456,9 +461,8 @@ corrections"): the downgrade drops the partner's profile and CV bytes, so
 "Rolling back past v275": pg_dump both tables, `alembic downgrade <down_revision>`
 from this image, then deploy the older image.
 
-Grants (v272 A3): SELECT, INSERT, UPDATE, DELETE on both tables to swingbot_admin
-through grants.grant_if_role, a no-op on a database without that role. The bot
-and refresher roles get nothing.
+No grants: v275 ships ahead of v272 (spec v274 B6, reorder branch). v272
+adds both tables to its grant matrix (swingbot_admin only) when it lands.
 
 Revision ID: v275_001
 Revises: v267_001
@@ -467,15 +471,11 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-from swingbot.core.db import grants
-
 revision = "v275_001"
 down_revision = "v267_001"  # = python -m alembic heads on main when implemented: REPLACE with that id
 branch_labels = None
 depends_on = None
 
-GRANT_ROLE = "swingbot_admin"
-GRANT_PRIVILEGES = "SELECT, INSERT, UPDATE, DELETE"
 TABLES = ("credit_profile", "credit_cv")
 _TS = sa.TIMESTAMP(timezone=True)
 
@@ -485,11 +485,6 @@ def _standard() -> list[sa.Column]:
         sa.Column("doc", postgresql.JSONB(), nullable=False, server_default=sa.text("'{}'::jsonb")),
         sa.Column("updated_at", _TS, nullable=False, server_default=sa.func.now()),
     ]
-
-
-def grant_statements(role: str = GRANT_ROLE) -> list[str]:
-    """One guarded GRANT per table; each is a no-op when `role` does not exist."""
-    return [grants.grant_if_role(role, table, GRANT_PRIVILEGES) for table in TABLES]
 
 
 def upgrade() -> None:
@@ -504,8 +499,6 @@ def upgrade() -> None:
         sa.Column("sha256", sa.Text, nullable=False),
         *_standard(),
         sa.CheckConstraint("id = 1", name="credit_cv_single_row"))
-    for statement in grant_statements():
-        op.execute(statement)
 
 
 def downgrade() -> None:
@@ -515,7 +508,7 @@ def downgrade() -> None:
 
 Set both the `Revises:` docstring line and `down_revision` to the printed head.
 
-- [ ] **Step 7: Excuse both tables from the unknown-field round trip**
+- [ ] **Step 6: Excuse both tables from the unknown-field round trip**
 
 `tests/db/test_unknown_field_round_trip.py::test_every_table_is_covered_or_excused`
 requires every `METADATA` table in `CASES` or `NOT_REPOSITORY_BACKED`. The
@@ -529,15 +522,13 @@ base `insert`/`upsert` cannot write the reserved `id`, so add to
                  "its round trip is tests/db/test_v275_credit_repository.py",
 ```
 
-- [ ] **Step 8: Run the narrow tests**
+- [ ] **Step 7: Run the narrow tests**
 
 ```bash
 python scripts/dev/testrun.py file tests/db/test_v275_credit_schema.py
 python scripts/dev/testrun.py file tests/db/test_schema_contract.py
 python scripts/dev/testrun.py file tests/db/test_migrations.py
 python scripts/dev/testrun.py file tests/db/test_unknown_field_round_trip.py
-python scripts/dev/testrun.py file tests/db/test_grant_matrix.py
-python scripts/dev/testrun.py file tests/db/test_role_grants.py
 python scripts/dev/complexity_gate.py
 ```
 
@@ -546,10 +537,10 @@ Expected: every file `0 failed`, `0 xfailed`, and the DB tests **passed**
 declared schema" proves the revision equals `schema.py`. The complexity gate
 exits 0.
 
-- [ ] **Step 9: Commit**
+- [ ] **Step 8: Commit**
 
 ```bash
-git add swingbot/core/db/schema.py swingbot/core/db/grants.py \
+git add swingbot/core/db/schema.py \
         swingbot/core/db/migrations/versions/v275_001_credit.py \
         tests/db/test_v275_credit_schema.py tests/db/test_unknown_field_round_trip.py
 git commit -m "feat(v275): credit_profile and credit_cv tables, revision v275_001 (V275-2)" \

@@ -311,6 +311,31 @@ contract dependency.
     fallback's removal next release.
   - **Pending TOTP marker** lives in the signed Flask session
     (`session["totp_pending"] = {"u": username, "exp": int}`), 300 s.
+- 2026-12-16, partner decision: **v275 (Credit page) ships before v272** and took spec v274 B6's
+  reorder branch. When v272 is implemented it takes over the following from v275
+  (`2026-12-15-v275-credit-page_0-index.md` § "What v272 must take over"):
+  - **Body limit (V272-4):** delete v275's copy in the same task — the
+    `app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024` line in `swingbot/admin/app.py`,
+    `BODY_LIMIT_MESSAGE` and `register()`'s `errorhandler(413)` in
+    `swingbot/admin/api_v1/__init__.py`, and `tests/admin/test_body_limit.py` — keeping the JSON
+    `too_large` shape and the `.env` import tests v275 added to
+    `tests/admin/test_api_v1_system_settings.py` green.
+  - **CV header exception (V272-4):** `security_headers.apply` must not overwrite
+    `GET /api/v1/credit/cv`'s headers (`CV_HEADERS` in `swingbot/admin/api_v1/credit.py`:
+    CSP `frame-ancestors 'self'`, `X-Frame-Options: SAMEORIGIN`, `Cache-Control: private,
+    no-cache`, `nosniff`) — either skip that path or move the exception into `apply` (CSP under the
+    mode's header name) and delete `CV_HEADERS`; `tests/admin/test_credit_cv_headers.py` stays green.
+  - **Audit (V272-27):** add `credit_profile_saved` and `credit_cv_uploaded` to
+    `security_log.EVENT_KINDS` and record them from `credit_save` / `credit_cv_upload` in
+    `swingbot/admin/api_v1/credit.py` (principal, `detail={"bytes": n}`, never the content), with tests
+    in `tests/admin/test_api_v1_credit.py`.
+  - **Grants (V272-3):** `grants.WRITERS["credit_profile"]` and `["credit_cv"]` =
+    `frozenset({"swingbot_admin"})` (revision `v275_001_credit.py` grants nothing; the matrix test
+    requires every `schema.METADATA` table).
+  - **Request budget (V272-6):** the anonymous per-IP budget covers the two public reads
+    `GET /api/v1/credit` and `GET /api/v1/credit/cv` (`access.PUBLIC_READS`); add a 429 +
+    `Retry-After` test for an anonymous read. Alembic: v272's first revision's `down_revision`
+    is whatever head v275 left (`v275_001` if nothing else landed).
 
 ## Task ledger
 

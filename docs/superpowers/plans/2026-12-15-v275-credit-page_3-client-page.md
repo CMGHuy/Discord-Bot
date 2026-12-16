@@ -308,7 +308,7 @@ export type CvUploadEvent =
 export const CREDIT_CV_URL = '/api/v1/credit/cv';
 /** The same file as an attachment ("Download CV"). */
 export const CREDIT_CV_DOWNLOAD_URL = '/api/v1/credit/cv?download=1';
-/** 1.9 MiB, the server's own cap (`credit_rules.CV_MAX_BYTES`), under v272's
+/** 1.9 MiB, the server's own cap (`credit_rules.CV_MAX_BYTES`), under the admin's
  *  2 MB request-body limit so a borderline file gets the CV message, not a 413. */
 export const CV_MAX_BYTES = 1992294;
 ```
@@ -1029,8 +1029,9 @@ export function telHref(phone: string): string {
   return `tel:${plus}${phone.replace(/[^0-9]/g, '')}`;
 }
 
-/** The page's error copy: v272's request budget (429) by name, anything else
- *  as one "couldn't load". Null when there is no error. */
+/** The page's error copy: a 429 (the request budget v272 will add; the copy is
+ *  ready before it) by name, anything else as one "couldn't load". Null when
+ *  there is no error. */
 export function loadErrorMessage(error: ApiError | null): string | null {
   if (error === null) return null;
   return error.status === 429 || error.code === 'rate_limited' ? RATE_LIMITED : LOAD_FAILED;
