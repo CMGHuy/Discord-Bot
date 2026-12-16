@@ -55,6 +55,32 @@
   font-size: var(--text-chip);
   overflow-wrap: anywhere;
 }
+/* Never wider than its card: the iframe sits inside the CV column. */
+.cv-preview {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: clamp(480px, 75vh, 1000px);
+  background: var(--bg);
+  border: 1px solid var(--control-border);
+  border-radius: var(--panel-inner-radius);
+}
+.cv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-16);
+  margin-top: var(--space-8);
+}
+.cv-action {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hit-min);
+  color: var(--accent);
+}
+.cv-updated {
+  margin: var(--space-8) 0 0;
+  color: var(--text-secondary);
+}
 .cv-none {
   margin: 0;
   color: var(--text-secondary);

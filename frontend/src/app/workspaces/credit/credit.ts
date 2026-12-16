@@ -1,8 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 
+import { CREDIT_CV_DOWNLOAD_URL } from '../../api/models';
 import { CreditStore, isEmptyCredit } from '../../stores/credit.store';
 import { SessionStore } from '../../stores/session.store';
 import { Async, asyncInputs } from '../../ui/async';
+import { ViewportService } from '../../ui/breakpoints';
+import { date } from '../../ui/format';
 import { Panel } from '../../ui/layout';
 import { Page } from '../../ui/page';
 import { loadErrorMessage, mailtoHref, safeHttpsUrl, telHref } from './credit-links';
@@ -26,7 +30,9 @@ interface ContactItem {
  * -- so the two can never drift.
  *
  * Profile text reaches the DOM only through interpolation, never innerHTML;
- * link hrefs only through safeHttpsUrl (B6).
+ * link hrefs only through safeHttpsUrl (B6). The preview iframe's URL is
+ * built from the fixed CV path, which is why it may be trusted as a resource
+ * URL.
  */
 @Component({
   selector: 'sb-credit-page',
@@ -71,7 +77,16 @@ interface ContactItem {
                 </div>
               }
               <sb-panel heading="CV" data-testid="credit-cv">
-                @if (!credit.cv.has_cv) {
+                @if (credit.cv.has_cv) {
+                  @if (preview(); as src) {
+                    <iframe data-testid="cv-preview" class="cv-preview" title="CV preview" [src]="src"></iframe>
+                  }
+                  <div class="cv-actions">
+                    <a data-testid="cv-download" class="cv-action" [href]="downloadUrl" download>Download CV</a>
+                    <a data-testid="cv-open" class="cv-action" [href]="store.cvSrc()" target="_blank" rel="noopener">Open in new tab<span class="sr-only"> (opens in new tab)</span></a>
+                  </div>
+                  <p class="cv-updated">Updated {{ fmtDate(credit.cv.uploaded_at) }}</p>
+                } @else {
                   <p class="cv-none">No CV uploaded yet</p>
                 }
               </sb-panel>
@@ -90,12 +105,16 @@ export class CreditPage {
 
   protected readonly store = inject(CreditStore);
   private readonly session = inject(SessionStore);
+  private readonly viewport = inject(ViewportService);
+  private readonly sanitizer = inject(DomSanitizer);
 
   readonly isAdmin = computed(() => this.mode() === 'app' && this.session.isAdmin());
 
   protected readonly title = CREDIT_TITLE;
   protected readonly description = CREDIT_DESCRIPTION;
   protected readonly emptyTitle = EMPTY_TITLE;
+  protected readonly downloadUrl = CREDIT_CV_DOWNLOAD_URL;
+  protected readonly fmtDate = date;
 
   protected readonly view = computed(() => asyncInputs(
     { data: this.store.credit, loading: this.store.loading, error: () => loadErrorMessage(this.store.error()) },
@@ -121,6 +140,15 @@ export class CreditPage {
   });
 
   protected readonly hasAbout = computed(() => this.hasIdentity() || this.contact().length > 0);
+
+  /** The preview's URL, or null on a phone (no iframe there, B2). An iframe
+   *  src is a resource-URL context; this one may be trusted because it is the
+   *  fixed CV path plus an encoded timestamp (CreditStore.cvSrc), never text
+   *  from the profile. */
+  protected readonly preview = computed<SafeResourceUrl | null>(() => {
+    const src = this.store.cvSrc();
+    return src && !this.viewport.isPhone() ? this.sanitizer.bypassSecurityTrustResourceUrl(src) : null;
+  });
 
   constructor() {
     this.store.load();

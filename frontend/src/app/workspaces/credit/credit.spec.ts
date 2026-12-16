@@ -13,6 +13,7 @@ import { SessionStore } from '../../stores/session.store';
 import { Viewport, ViewportService } from '../../ui/breakpoints';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
 import { viewportStub } from '../../ui/testing/viewport-stub';
+import { date } from '../../ui/format';
 import { CREDIT_DESCRIPTION, CreditPage, EMPTY_TITLE } from './credit';
 
 const URL = '/api/v1/credit';
@@ -192,5 +193,68 @@ describe('CreditPage: styles (spec v274 B2, Widths)', () => {
   it('splits into two columns only from desktop width', () => {
     expect(ruleBody(css, '.credit-grid')).toContain('grid-template-columns: minmax(0, 1fr);');
     expect(css).toMatch(/@media \(min-width: 1024px\)\s*\{\s*\.credit-grid\.split\s*\{\s*grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);/);
+  });
+});
+
+describe('CreditPage: the CV card (spec v274 B2)', () => {
+  it('previews the CV from tablet width, with download and open links and the upload date', async () => {
+    await mount(FILLED, { viewport: 'sm' });
+    const frame = q<HTMLIFrameElement>('[data-testid="cv-preview"]')!;
+    expect(frame.tagName).toBe('IFRAME');
+    expect(frame.getAttribute('title')).toBe('CV preview');
+    expect(frame.getAttribute('src')).toBe(`/api/v1/credit/cv?v=${encodeURIComponent(UPLOADED)}`);
+    const download = q<HTMLAnchorElement>('[data-testid="cv-download"]')!;
+    expect(download.getAttribute('href')).toBe('/api/v1/credit/cv?download=1');
+    expect(download.hasAttribute('download')).toBe(true);
+    expect(download.textContent!.trim()).toBe('Download CV');
+    const open = q<HTMLAnchorElement>('[data-testid="cv-open"]')!;
+    expect(open.getAttribute('href')).toBe(`/api/v1/credit/cv?v=${encodeURIComponent(UPLOADED)}`);
+    expect(open.getAttribute('target')).toBe('_blank');
+    expect(open.getAttribute('rel')).toBe('noopener');
+    expect(open.textContent).toBe('Open in new tab (opens in new tab)');
+    expect(text('.cv-updated')).toBe(`Updated ${date(UPLOADED)}`);
+  });
+
+  it('keeps the preview on desktop, inside the CV card', async () => {
+    await mount(FILLED, { viewport: 'lg' });
+    expect(q('[data-testid="credit-cv"] iframe[title="CV preview"]')).not.toBeNull();
+  });
+
+  it('shows no iframe on a phone, only the two links', async () => {
+    await mount(FILLED, { viewport: 'xs' });
+    expect(q('iframe')).toBeNull();
+    expect(q('[data-testid="cv-download"]')).not.toBeNull();
+    expect(q('[data-testid="cv-open"]')).not.toBeNull();
+    expect(text('.cv-updated')).toBe(`Updated ${date(UPLOADED)}`);
+  });
+
+  it('shows neither preview nor links without a CV', async () => {
+    await mount({ ...FILLED, cv: NO_CV });
+    expect(q('iframe')).toBeNull();
+    expect(q('[data-testid="cv-download"]')).toBeNull();
+    expect(q('[data-testid="cv-open"]')).toBeNull();
+    expect(q('.cv-updated')).toBeNull();
+  });
+
+  it('issues no request for the CV itself: the browser fetches it through the iframe and links', async () => {
+    await mount(FILLED, { viewport: 'sm' });
+    backend.expectNone((req) => req.url.startsWith('/api/v1/credit/cv'));
+  });
+});
+
+describe('CreditPage: CV styles (spec v274 B2, Widths)', () => {
+  const css = componentCss('app/workspaces/credit/credit.ts', 'sb-credit-page');
+
+  it('sizes the preview inside its column', () => {
+    const frame = ruleBody(css, '.cv-preview');
+    expect(frame).toContain('display: block;');
+    expect(frame).toContain('width: 100%;');
+    expect(frame).toContain('max-width: 100%;');
+    expect(frame).toContain('height: clamp(480px, 75vh, 1000px);');
+  });
+
+  it('gives both CV links at least the touch hit size, and lets them wrap', () => {
+    expect(ruleBody(css, '.cv-action')).toContain('min-height: var(--hit-min);');
+    expect(ruleBody(css, '.cv-actions')).toContain('flex-wrap: wrap;');
   });
 });
