@@ -55,6 +55,7 @@ APP_DIR = os.path.join(os.path.dirname(__file__), "static", "app")
 #: like a routing bug in the SPA and is not one.
 WORKSPACES = (
     "dashboard", "trades", "calendar", "insights", "watchlist", "risk", "system", "ui", "plans",
+    "guide",
     # pre-v202 names, redirected client-side; removed at Phase 4's close-out
     "analytics", "versions", "research", "reports", "cancels",
     # pre-SR4/SR5 names, redirected client-side; removed at Phase 4's close-out

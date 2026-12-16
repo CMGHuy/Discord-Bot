@@ -12,9 +12,9 @@ row. Adding a route means adding its row here: decide, don't default.
 V1 = "/api/v1"
 
 #: The SPA shell serves /<workspace> and /<workspace>/<path:_rest> (spa.py).
-SPA_WORKSPACES = ("analytics", "calendar", "cancels", "cockpit", "dashboard", "insights",
-                  "plans", "reports", "research", "risk", "system", "trades", "ui",
-                  "universe", "versions", "watchlist")
+SPA_WORKSPACES = ("analytics", "calendar", "cancels", "cockpit", "dashboard", "guide",
+                  "insights", "plans", "reports", "research", "risk", "system", "trades",
+                  "ui", "universe", "versions", "watchlist")
 
 _PUBLIC = [
     ("/", "GET"), ("/<any('ngsw-worker.js', 'ngsw.json'):filename>", "GET"),
