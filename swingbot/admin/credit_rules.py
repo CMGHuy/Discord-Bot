@@ -1,4 +1,5 @@
-"""v275 (spec v274 B3, B5): what the Credit page's admin writes accept.
+"""v275 (spec v274 B3, B5): what the Credit page's admin writes accept,
+and check_cv() the CV upload's bytes.
 
 Pure: no Flask, no database. The PUT view calls validate_profile() before the
 repository (which stores what it is given); FieldError names the field the
@@ -88,3 +89,19 @@ def validate_profile(body: object) -> dict:
     clean: dict[str, Any] = {field: _text(field, body.get(field)) for field in TEXT_LIMITS}
     clean["links"] = _links(body.get("links"))
     return clean
+
+
+#: 1.9 MiB: under the app's 2 MiB request-body cap (MAX_CONTENT_LENGTH), with
+#: ~100 KiB left for the multipart envelope, so a borderline file gets this
+#: message instead of the generic 413. The client checks the same number.
+CV_MAX_BYTES = 1992294
+PDF_MAGIC = b"%PDF-"
+CV_MESSAGE = "CV must be a PDF of at most 1.9 MB"
+
+
+def check_cv(data: bytes) -> str | None:
+    """None when `data` is a non-empty PDF within the cap. The declared
+    content type and filename are never trusted: the bytes decide."""
+    if not data or len(data) > CV_MAX_BYTES or not data.startswith(PDF_MAGIC):
+        return CV_MESSAGE
+    return None

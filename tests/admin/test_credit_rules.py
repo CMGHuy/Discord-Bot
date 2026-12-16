@@ -101,3 +101,30 @@ def test_a_bad_link_names_its_row_and_part(links, field):
 def test_a_link_is_stripped():
     clean = rules.validate_profile({"links": [{"label": " GitHub ", "url": " https://g.com/x "}]})
     assert clean["links"] == [{"label": "GitHub", "url": "https://g.com/x"}]
+
+
+# --- the CV file (spec v274 B5, B6) -------------------------------------------
+
+def test_cv_limits():
+    assert rules.CV_MAX_BYTES == 1992294 == int(1.9 * 1024 * 1024)
+    assert rules.CV_MAX_BYTES < 2 * 1024 * 1024
+    assert rules.PDF_MAGIC == b"%PDF-"
+    assert rules.CV_MESSAGE == "CV must be a PDF of at most 1.9 MB"
+
+
+@pytest.mark.parametrize("data", [
+    b"%PDF-1.4\n%%EOF\n",
+    b"%PDF-" + b"0" * (rules.CV_MAX_BYTES - 5),
+], ids=["small", "at-the-cap"])
+def test_a_pdf_within_the_cap_passes(data):
+    assert rules.check_cv(data) is None
+
+
+@pytest.mark.parametrize("data", [
+    b"",
+    b"PK\x03\x04 not a pdf",
+    b" %PDF-1.4 leading space",
+    b"%PDF-" + b"0" * (rules.CV_MAX_BYTES - 4),
+], ids=["empty", "not-a-pdf", "leading-space", "over-the-cap"])
+def test_empty_non_pdf_and_over_cap_files_are_refused(data):
+    assert rules.check_cv(data) == rules.CV_MESSAGE
