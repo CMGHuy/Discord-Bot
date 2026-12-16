@@ -70,7 +70,9 @@ use whatever tokens and components are then on `main`.
   or junk value and blocked storage, is Trading desk. A stored value is not rewritten until the user
   chooses. `index.html`'s pre-paint script applies the same rule with a `DESK_BG` constant, and the
   default `theme-color` meta and both manifest colours become `#0b0c0e`. So a browser that explicitly stored Dark blue keeps it, and every other one changes.
-- The switch, palette item and profile-menu row read "Trading desk / Dark blue".
+- The switch, palette item and profile-menu row read "Trading desk / Dark blue". The bar's toggle keeps its
+  name "Dark blue theme" and its pressed state. `index.html`'s inline cold-load ground and the
+  `chart-theme.ts` fallback values become Trading desk's.
 - Fonts, radii, spacing, weights and motion are shared. Dark blue overrides colours only, and its
   token list gains `--warn` and `--warn-soft`.
 
@@ -89,11 +91,19 @@ Tier 1 keeps every hue in `_palette.scss`; tier 2 names meanings. Trading desk v
 | `--pos`, `--neg` | `#37b982`, `#ee5d5d` | 6.34, 4.78 |
 | `--info` | `#c193ed` (unchanged) | 6.52 |
 | `--accent-fill`, `--on-accent` | `#e7e9ec`, `#0b0c0e` | 16.09 |
+| `--accent-fill-hi` (hover) | `#ffffff` | |
+| `--text-faint` | `#666e79` | 3.06, decorative and disabled only |
+| `--accent-soft`, `--warn-soft`, `--pos-soft`, `--info-soft` | the hue at 14% | 5.0 for its own text |
+| `--neg-soft` | `--neg` at 10% | see the rule below |
+| `--overlay-dim`, `--scrim-blur` | `--bg` at 72% and 45% | |
+
+`--quality-*` and `--chart-*` keep their current definitions. Red text on `--neg-soft` is for `--surface`
+and `--surface-raised`; on `--surface-overlay` red text is drawn without the tint.
 
 - **Why not the mockup's amber and orange.** `#e0a63a` and `#f28b4b` are OKLab dE 7.6 apart. The
   charts draw the entry line in `--accent` and the working stop in `--warn`, and the repo requires
-  roles drawn together to be at least 10 apart. The pair above is 12.8 apart and at least 12.6 from
-  `--pos`, `--neg`, `--info`, `--quality-4` and every `--chart-*` series.
+  roles drawn together to be at least 10 apart. The pair above is 12.8 apart. Amber is at least 11.5 and orange
+  at least 12.6 from `--pos`, `--neg`, `--info`, `--quality-4` and every `--chart-*` series.
 - Dark blue keeps its v240 colours, with `--warn` at `#fe9d4a` (11.5 from its nearest neighbour, 6.11:1
   on its overlay). Its accent stays sky blue.
 - The valence rule stands: `--pos` good, `--neg` bad, `--warn` caution, `--accent` interactive,
@@ -102,8 +112,11 @@ Tier 1 keeps every hue in `_palette.scss`; tier 2 names meanings. Trading desk v
   "All-time", "thin sample" and an ordinary age move to `--text-muted`. Every current `--warn` reader
   (64 files) is classified keep or mute in the plan, not swept blindly.
 - **The Discord PNG's current-price line moves from `warn` to `text`**, and its disclaimer to
-  `text-muted`, so an orange line never means "price" on one surface and "stop" on another. Each level line in
-  the PNG keeps its text label, and the dash pattern differs between entry, stop and price.
+  `text-muted`, so an orange line never means "price" on one surface and "stop" on another. Its other readers follow what they
+  mean: the "Last" label and last-price pill take `text` too, the R:R chip takes `text`, and the trail line,
+  which is a stop, keeps `warn` through a constant of its own. Each level line in
+  the PNG keeps its text label, and the dash pattern differs between entry, stop and price, chosen in a
+  small helper so `generate_trade_chart`, already far over the complexity limit, does not grow.
 - `THEME` in `chart_style.py` follows the Trading desk tokens byte for byte, with a new
   `STYLE_VERSION` and `STYLE_PINS` entry and a regenerated `resolved_tokens.json`.
 
@@ -116,7 +129,7 @@ Tier 1 keeps every hue in `_palette.scss`; tier 2 names meanings. Trading desk v
 - `--font-num`, `--font-figure` and `--font-mono` are Plex Mono; every reader keeps `tabular-nums`.
 - Sizes at 100%: micro 12.5, chip 12.5, table 13.5, body 14, control 14 (16 on touch), subhead 15,
   title 20, metric 22, hero 38. The floor inside micro, chip and table is 12.5px, so 90% never goes
-  below it.
+  below it. Comfortable density keeps its 14px table text.
 - Normal case everywhere: `text-transform: uppercase` leaves all 37 files, and positive
   letter-spacing with it. Acronyms are typed in capitals.
 - Weights are 400, 500 and 600 only.
@@ -126,7 +139,7 @@ Tier 1 keeps every hue in `_palette.scss`; tier 2 names meanings. Trading desk v
 - `--panel-radius`, `--panel-inner-radius` and `--chip-radius` are 3px, `--radius-sm` 2px.
   `--pill-radius` stays for switches, bars and status dots.
 - `--section-gap` is 12 on desktop and 12 on phone and tablet; `--panel-pad` 14, 14, 12.
-- `--row-h` is 34 dense and 44 comfortable or touch; `--control-h` is 32 and 44.
+- `--row-h` is 34 dense and 44 comfortable or touch; `--control-h` is 32 and 44. Cell padding does not change.
 - Depth stays surface steps and 1px borders. The one shadow stays for overlays.
 
 ## 2. Release 2: controls, tables and motion
