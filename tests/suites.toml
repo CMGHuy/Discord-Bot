@@ -81,8 +81,8 @@ description = "backtesting top-level files test_a* .. test_k* (acceptance, backt
 paths = ["tests/backtesting/test_[a-k]*.py"]
 
 [suites.backtesting-l-z]
-description = "backtesting top-level files test_l* .. test_z*, minus test_s* (validate_component, v131/v139 witnesses)"
-paths = ["tests/backtesting/test_[l-r]*.py", "tests/backtesting/test_[t-z]*.py"]
+description = "backtesting top-level files test_l* .. test_z*, minus test_s* (validate_component, v131/v139 witnesses); v270 trend audit (tests/trend_audit/)"
+paths = ["tests/backtesting/test_[l-r]*.py", "tests/backtesting/test_[t-z]*.py", "tests/trend_audit/"]
 
 [suites.edge]
 description = "edge modules"
