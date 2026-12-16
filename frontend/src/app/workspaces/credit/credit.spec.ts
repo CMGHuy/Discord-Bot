@@ -1,0 +1,196 @@
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideZonelessChangeDetection } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { patchState } from '@ngrx/signals';
+import { unprotected } from '@ngrx/signals/testing';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { errorInterceptor } from '../../api/interceptors';
+import { Credit } from '../../api/models';
+import { SessionStore } from '../../stores/session.store';
+import { Viewport, ViewportService } from '../../ui/breakpoints';
+import { componentCss, ruleBody } from '../../ui/testing/component-css';
+import { viewportStub } from '../../ui/testing/viewport-stub';
+import { CREDIT_DESCRIPTION, CreditPage, EMPTY_TITLE } from './credit';
+
+const URL = '/api/v1/credit';
+const UPLOADED = '2026-12-15T10:00:00+00:00';
+const EMPTY: Credit = {
+  name: null, headline: null, location: null, bio: null, email: null, phone: null, links: [],
+  updated_at: null, cv: { has_cv: false, uploaded_at: null, size_bytes: null },
+};
+const FILLED: Credit = {
+  name: 'Ada Example', headline: 'Quant developer', location: 'Berlin', bio: 'Line one\nLine two',
+  email: 'ada.example.with.a.long.address@example-domain.com', phone: '+49 (151) 123-45',
+  links: [
+    { label: 'GitHub', url: 'https://github.com/ada' },
+    { label: 'Old site', url: 'http://old.example' },
+    { label: 'Bad', url: 'javascript:alert(1)' },
+  ],
+  updated_at: '2026-12-15T09:00:00+00:00',
+  cv: { has_cv: true, uploaded_at: UPLOADED, size_bytes: 120000 },
+};
+const NO_CV = { has_cv: false, uploaded_at: null, size_bytes: null };
+const failure = (code: string, status: number) =>
+  [{ error: { code, message: code } }, { status, statusText: 'Error' }] as const;
+
+let fixture: ComponentFixture<CreditPage>;
+let backend: HttpTestingController;
+const el = () => fixture.nativeElement as HTMLElement;
+const q = <T extends Element = HTMLElement>(selector: string) => el().querySelector<T>(selector);
+const text = (selector: string) => q(selector)?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+async function settle(): Promise<void> {
+  fixture.detectChanges();
+  await tick();
+  await fixture.whenStable();
+  fixture.detectChanges();
+}
+
+interface MountOptions { viewport?: Viewport; mode?: 'app' | 'public'; role?: 'admin' | 'viewer' }
+
+/** Mounts the page and returns its one GET, unanswered. */
+function start(opts: MountOptions = {}): TestRequest {
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [
+      provideZonelessChangeDetection(), provideRouter([]),
+      provideHttpClient(withInterceptors([errorInterceptor])), provideHttpClientTesting(),
+      { provide: ViewportService, useValue: viewportStub(opts.viewport ?? 'md') },
+    ],
+  });
+  if (opts.role) {
+    patchState(unprotected(TestBed.inject(SessionStore)), { status: 'authenticated', username: 'u', role: opts.role });
+  }
+  fixture = TestBed.createComponent(CreditPage);
+  if (opts.mode) fixture.componentRef.setInput('mode', opts.mode);
+  backend = TestBed.inject(HttpTestingController);
+  fixture.detectChanges();
+  return backend.expectOne(URL);
+}
+
+async function mount(answer: Credit | readonly [string, number], opts: MountOptions = {}): Promise<void> {
+  const req = start(opts);
+  if (Array.isArray(answer)) req.flush(...failure(answer[0], answer[1]));
+  else req.flush(answer);
+  await settle();
+}
+
+afterEach(() => backend.verify());
+
+describe('CreditPage: states (spec v274 B2)', () => {
+  it('titles itself without a route, and shows a skeleton while the profile loads', async () => {
+    const req = start();
+    await settle();
+    expect(text('h1')).toBe('Credit');
+    expect(el().textContent).toContain(CREDIT_DESCRIPTION);
+    expect(q('sb-async')!.getAttribute('aria-busy')).toBe('true');
+    expect(q('[data-testid="credit-identity"]')).toBeNull();
+    req.flush(FILLED);
+    await settle();
+    expect(q('[data-testid="credit-identity"]')).not.toBeNull();
+  });
+
+  it("says the page couldn't load, and Retry asks again", async () => {
+    await mount(['unavailable', 503]);
+    expect(text('sb-async [role="alert"]')).toContain("Couldn't load this page");
+    q<HTMLButtonElement>('sb-async button.retry')!.click();
+    backend.expectOne(URL).flush(FILLED);
+    await settle();
+    expect(text('.credit-name')).toBe('Ada Example');
+  });
+
+  it('names the request budget on a 429', async () => {
+    await mount(['rate_limited', 429]);
+    expect(text('sb-async [role="alert"]')).toContain('Too many requests — try again in a minute');
+  });
+
+  it('shows an empty profile as not filled in, with no cards', async () => {
+    await mount(EMPTY);
+    expect(el().textContent).toContain(EMPTY_TITLE);
+    expect(q('[data-testid="credit-cv"]')).toBeNull();
+  });
+});
+
+describe('CreditPage: identity and contact', () => {
+  it('shows name, headline, location and the bio with its line breaks', async () => {
+    await mount(FILLED);
+    expect(text('[data-testid="credit-identity"] h2')).toBe('Ada Example');
+    expect(text('.credit-headline')).toBe('Quant developer');
+    expect(text('.credit-location')).toBe('Berlin');
+    expect(q('.credit-bio')!.textContent).toBe('Line one\nLine two');
+  });
+
+  it('renders profile text as text, never as markup', async () => {
+    await mount({ ...FILLED, name: '<b>Ada</b>' });
+    expect(q('.credit-name b')).toBeNull();
+    expect(text('.credit-name')).toBe('<b>Ada</b>');
+  });
+
+  it('links email and phone, and opens only https links in a new tab with a hidden suffix', async () => {
+    await mount(FILLED);
+    const links = [...el().querySelectorAll<HTMLAnchorElement>('[data-testid="credit-contact"] a')];
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      'mailto:ada.example.with.a.long.address@example-domain.com', 'tel:+4915112345', 'https://github.com/ada',
+    ]);
+    const github = links[2];
+    expect(github.getAttribute('target')).toBe('_blank');
+    expect(github.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(github.querySelector('.sr-only')!.textContent).toBe(' (opens in new tab)');
+    expect(text('[data-testid="credit-contact"] .credit-url')).toBe('https://github.com/ada');
+    expect(el().textContent).not.toContain('Old site');
+    expect(el().textContent).not.toContain('javascript');
+  });
+
+  it('hides an entirely empty contact card, keeping the identity column', async () => {
+    await mount({ ...FILLED, email: null, phone: null, links: [{ label: 'Bad', url: 'http://x.example' }] });
+    expect(q('[data-testid="credit-contact"]')).toBeNull();
+    expect(q('.credit-grid')!.classList).toContain('split');
+  });
+
+  it('puts the CV card alone in one column when there is no identity or contact', async () => {
+    await mount({ ...EMPTY, cv: FILLED.cv });
+    expect(q('.credit-about')).toBeNull();
+    expect(q('[data-testid="credit-cv"]')).not.toBeNull();
+    expect(q('.credit-grid')!.classList).not.toContain('split');
+  });
+
+  it('says no CV has been uploaded', async () => {
+    await mount({ ...FILLED, cv: NO_CV });
+    expect(text('[data-testid="credit-cv"] .cv-none')).toBe('No CV uploaded yet');
+  });
+});
+
+describe('CreditPage: who may edit', () => {
+  it.each([
+    { role: 'admin' as const, mode: 'app' as const, admin: true },
+    { role: 'admin' as const, mode: 'public' as const, admin: false },
+    { role: 'viewer' as const, mode: 'app' as const, admin: false },
+    { role: undefined, mode: 'public' as const, admin: false },
+  ])('$role in $mode mode: isAdmin $admin', async ({ role, mode, admin }) => {
+    await mount(FILLED, { role, mode });
+    expect(fixture.componentInstance.isAdmin()).toBe(admin);
+  });
+});
+
+describe('CreditPage: styles (spec v274 B2, Widths)', () => {
+  const css = componentCss('app/workspaces/credit/credit.ts', 'sb-credit-page');
+
+  it('keeps bio line breaks and wraps long names, emails and URLs', () => {
+    expect(ruleBody(css, '.credit-bio')).toContain('white-space: pre-line;');
+    for (const selector of ['.credit-name', '.credit-bio', '.credit-contact a', '.credit-url']) {
+      expect(ruleBody(css, selector), selector).toContain('overflow-wrap: anywhere;');
+    }
+  });
+
+  it('gives every contact link at least the touch hit size', () => {
+    expect(ruleBody(css, '.credit-contact a')).toContain('min-height: var(--hit-min);');
+  });
+
+  it('splits into two columns only from desktop width', () => {
+    expect(ruleBody(css, '.credit-grid')).toContain('grid-template-columns: minmax(0, 1fr);');
+    expect(css).toMatch(/@media \(min-width: 1024px\)\s*\{\s*\.credit-grid\.split\s*\{\s*grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);/);
+  });
+});

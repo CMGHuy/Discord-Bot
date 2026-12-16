@@ -1,0 +1,71 @@
+@use 'sb' as *;
+
+/* v275 (spec v274 B2): one column below md -- identity, contact, CV; from md
+   two equal columns, identity and contact left, the CV right. minmax(0, 1fr)
+   lets a long address shrink its column instead of pushing the page wide. */
+.credit-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-16);
+  align-items: start;
+}
+@include desktop-up {
+  .credit-grid.split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.credit-about {
+  display: grid;
+  gap: var(--space-16);
+  min-width: 0;
+}
+.credit-name {
+  margin: 0 0 var(--space-4);
+  overflow-wrap: anywhere;
+}
+.credit-headline,
+.credit-location {
+  margin: 0 0 var(--space-4);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.credit-bio {
+  margin: var(--space-8) 0 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.credit-contact {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.credit-contact a {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: var(--hit-min);
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.credit-url {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--text-chip);
+  overflow-wrap: anywhere;
+}
+.cv-none {
+  margin: 0;
+  color: var(--text-secondary);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
