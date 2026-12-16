@@ -835,7 +835,7 @@ def test_the_two_step_sign_in_records_each_step(client, monkeypatch):
 def test_a_recovery_code_sign_in_is_its_own_kind(client, monkeypatch):
     _two_fa(monkeypatch)
     client.post("/api/v1/session", json=LOGIN)
-    assert client.post("/api/v1/session/totp", json={"recovery": "abcd-efgh-ijkl"}).status_code == 200
+    assert client.post("/api/v1/session/totp", json={"recovery_code": "abcd-efgh-ijkl"}).status_code == 200
     assert _outcomes("recovery_code") == ["ok"] and _outcomes("totp") == []
     assert "abcd-efgh-ijkl" not in _stored()
 
@@ -942,7 +942,7 @@ def _login_event(outcome: str, username: str, role: str | None = None) -> None:
 def _step_kind(payload) -> str:
     """`recovery_code` when the second step carries only a recovery code, else `totp`."""
     body = payload if isinstance(payload, dict) else {}
-    recovery = str(body.get("recovery") or "").strip()
+    recovery = str(body.get("recovery_code") or "").strip()
     return "recovery_code" if recovery and not str(body.get("code") or "").strip() else "totp"
 
 
