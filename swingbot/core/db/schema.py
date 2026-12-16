@@ -457,6 +457,25 @@ admin_snapshots = register(sa.Table("admin_snapshots", METADATA,
     sa.Index("admin_snapshots_updated_idx", "updated_at")),
     ("key", "computed_at", "stale_inputs", "inputs"))
 
+# v275: the Credit page (spec v274 Part B4). One row each (id = 1, a surrogate key and
+# reserved, so never promoted). Written only by the admin's PUT /api/v1/credit and
+# POST /api/v1/credit/cv through CreditRepository; read by the public GETs. No SSE.
+# credit_profile keeps every profile field in doc; credit_cv's updated_at is the upload time.
+credit_profile = register(sa.Table("credit_profile", METADATA,
+    sa.Column("id", sa.SmallInteger, primary_key=True, autoincrement=False),
+    *standard_columns(),
+    sa.CheckConstraint("id = 1", name="credit_profile_single_row")),
+    ())
+
+credit_cv = register(sa.Table("credit_cv", METADATA,
+    sa.Column("id", sa.SmallInteger, primary_key=True, autoincrement=False),
+    sa.Column("content", sa.LargeBinary, nullable=False),
+    sa.Column("size_bytes", sa.Integer, nullable=False),
+    sa.Column("sha256", sa.Text, nullable=False),
+    *standard_columns(),
+    sa.CheckConstraint("id = 1", name="credit_cv_single_row")),
+    ("content", "size_bytes", "sha256"))
+
 
 # v171: the shared market-data layer (spec D1/D6/D9). No SSE event; none in TABLE_CHANNELS.
 market_cache = register(sa.Table("market_cache", METADATA,
@@ -847,6 +866,13 @@ PROMOTION_REASONS: dict[str, dict[str, str]] = {
                         "without the doc",
         "inputs": "recorded inputs (quotes, FX, bars, thresholds, code version; v250 fingerprint(s)), "
                   "apart from doc",
+    },
+    # v275: every profile field lives in doc; id is the reserved surrogate key.
+    "credit_profile": {},
+    "credit_cv": {
+        "content": "NOT NULL PDF bytes served by GET /api/v1/credit/cv without parsing doc",
+        "size_bytes": "NOT NULL byte count; the public meta read and the audit, without the bytes",
+        "sha256": "NOT NULL ETag of the CV; a 304 is answered from it without loading the bytes",
     },
     "market_shock_readings": {
         "as_of": "market_shock_readings_as_of_idx: latest_reading's sort key and the prune WHERE",

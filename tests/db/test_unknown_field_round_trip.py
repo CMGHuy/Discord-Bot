@@ -113,6 +113,10 @@ CASES = {
 
 #: Tables with no repository, and why. Anything else must be in CASES.
 NOT_REPOSITORY_BACKED = {
+    "credit_profile": "single row (id = 1) written only by CreditRepository.save_profile; "
+                      "its round trip is tests/db/test_v275_credit_repository.py",
+    "credit_cv": "single row (id = 1) written only by CreditRepository.put_cv; "
+                 "its round trip is tests/db/test_v275_credit_repository.py",
     "plan_rth_cf": "write-once (write_once only, ON CONFLICT DO NOTHING; upsert/insert refused); "
                    "its round trip is tests/db/test_plan_rth_cf_repository.py",
     "dropped_doc_fields": "written only by swingbot.core.db.doc_fields inside Alembic revisions",
