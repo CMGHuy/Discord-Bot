@@ -17,22 +17,24 @@ const paths = (entries: readonly { path: string }[]) => entries.map((entry) => e
 const titleAt = (path: string) => routes.find((route) => `/${route.path}` === path)?.title;
 
 describe('NAV_ENTRIES (v202 §1)', () => {
-  it('is seven destinations in rail order, Calendar after Trades, System alone at the foot (v247)', () => {
+  it('is eight destinations in rail order, Guide after Insights, System alone at the foot (v274)', () => {
     expect(NAV_ENTRIES.map((entry) => [entry.path, entry.label])).toEqual([
       ['/dashboard', 'Dashboard'], ['/watchlist', 'Watchlist'], ['/trades', 'Trades'], ['/calendar', 'Calendar'],
-      ['/risk', 'Risk'], ['/insights', 'Insights'], ['/system', 'System'],
+      ['/risk', 'Risk'], ['/insights', 'Insights'], ['/guide', 'Guide'], ['/system', 'System'],
     ]);
     expect(NAV_ENTRIES.find((entry) => entry.path === '/calendar')?.icon).toBe('calendar');
+    expect(NAV_ENTRIES.find((entry) => entry.path === '/guide')).toEqual({ path: '/guide', label: 'Guide', icon: 'guide' });
     expect(paths(NAV_ENTRIES.filter((entry) => entry.foot))).toEqual(['/system']);
   });
 
-  it('gives Insights and System their sections; Trades and Calendar are single pages (v247)', () => {
+  it('gives Insights and System their sections; Trades, Calendar and Guide are single pages (v247, v274)', () => {
     const sections = Object.fromEntries(
       NAV_ENTRIES.map((entry) => [entry.path, entry.sections?.map((s) => [s.path, s.label]) ?? null]),
     );
     expect(sections).toEqual({
       '/dashboard': null, '/watchlist': null, '/trades': null, '/calendar': null, '/risk': null,
-      '/insights': [['/insights/analytics', 'Analytics'], ['/insights/research', 'Research'], ['/insights/reports', 'Reports'], ['/insights/guide', 'Guide']],
+      '/insights': [['/insights/analytics', 'Analytics'], ['/insights/research', 'Research'], ['/insights/reports', 'Reports']],
+      '/guide': null,
       '/system': [['/system', 'Health'], ['/system/versions', 'Versions']],
     });
   });
@@ -75,7 +77,7 @@ describe('NAV_ENTRIES (v202 §1)', () => {
   });
 
   it('names the section words of the second-segment rule', () => {
-    expect([...SECTION_WORDS].sort()).toEqual(['analytics', 'guide', 'reports', 'research', 'versions']);
+    expect([...SECTION_WORDS].sort()).toEqual(['analytics', 'reports', 'research', 'versions']);
   });
 });
 
@@ -158,8 +160,8 @@ describe('navEntryFor (v202 second-segment rule)', () => {
     ['/reports', ['Insights', 'Reports']],
     ['/insights', ['Insights', 'Analytics']],
     ['/insights/reports?tab=gates', ['Insights', 'Reports']],
-    ['/insights/guide', ['Insights', 'Guide']],
-    ['/insights/guide/glossary#r-multiple', ['Insights', 'Guide']],
+    ['/guide', ['Guide', null]],
+    ['/guide/glossary#r-multiple', ['Guide', null]],
     ['/system?tab=providers', ['System', 'Health']],
     ['/system/versions', ['System', 'Versions']],
     ['/versions', ['System', 'Versions']],
@@ -216,13 +218,14 @@ describe('destinationFor', () => {
 });
 
 describe('isSectionUrl', () => {
-  it.each(['/insights/analytics', '/insights/guide', '/insights/guide/glossary', '/insights/research?page=2',
+  it.each(['/insights/analytics', '/insights/research?page=2',
     '/system/versions', '/versions'])('is true for %s', (url) => {
     expect(isSectionUrl(url)).toBe(true);
   });
 
   it.each(['/trades', '/trades/812', '/trades/analytics', '/trades/calendar', '/calendar', '/calendar/2026-10-01',
-    '/system', '/system?tab=logs', '/risk', '/watchlist/NVDA', '/plans/5', '/ui', ''])('is false for %j', (url) => {
+    '/system', '/system?tab=logs', '/risk', '/watchlist/NVDA', '/plans/5', '/ui', '',
+    '/guide', '/guide/glossary'])('is false for %j', (url) => {
     expect(isSectionUrl(url)).toBe(false);
   });
 });
@@ -239,8 +242,8 @@ describe('breadcrumbFor (Destination / Section)', () => {
     ['/trades/812', 'NVDA #812', ['Trades', 'NVDA #812']],
     ['/calendar/2026-10-01', '23 Nov 2026', ['Calendar', '23 Nov 2026']],
     ['/watchlist/NVDA', 'NVDA', ['Watchlist', 'NVDA']],
-    ['/insights/guide', null, ['Insights', 'Guide']],
-    ['/insights/guide/glossary', 'Glossary', ['Insights', 'Guide', 'Glossary']],
+    ['/guide', null, ['Guide']],
+    ['/guide/glossary', 'Glossary', ['Guide', 'Glossary']],
   ])('reads %s (detail %j) as %j', (url, detail, expected) => {
     expect(breadcrumbFor(url, detail)).toEqual(expected);
   });
@@ -282,7 +285,7 @@ describe('navEntriesFor (v207)', () => {
   });
 
   it('drops System for a viewer and keeps the rest in rail order', () => {
-    expect(paths(navEntriesFor(false))).toEqual(['/dashboard', '/watchlist', '/trades', '/calendar', '/risk', '/insights']);
+    expect(paths(navEntriesFor(false))).toEqual(['/dashboard', '/watchlist', '/trades', '/calendar', '/risk', '/insights', '/guide']);
   });
 
   it('filters the entries it is given', () => {

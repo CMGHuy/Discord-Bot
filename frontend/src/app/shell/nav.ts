@@ -22,7 +22,7 @@ export interface NavEntry {
 }
 
 /**
- * The nav model -- v202 §1, v247. Seven destinations, with sub-pages as their
+ * The nav model -- v202 §1, v247. Eight destinations, with sub-pages as their
  * sections. One model for the rail, the phone tab bar and More sheet, the
  * command palette, the section tabs and the breadcrumb. The /ui gallery is
  * a developer surface, reachable by URL and the palette, never the rail.
@@ -42,9 +42,10 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
       { path: '/insights/analytics', label: 'Analytics' },
       { path: '/insights/research', label: 'Research' },
       { path: '/insights/reports', label: 'Reports' },
-      { path: '/insights/guide', label: 'Guide' },
     ],
   },
+  // v274 (spec A1): the Guide left Insights' sections for a rail entry of its own.
+  { path: '/guide', label: 'Guide', icon: 'guide' },
   {
     path: '/system', label: 'System', icon: 'system', foot: true, adminOnly: true,
     sections: [
