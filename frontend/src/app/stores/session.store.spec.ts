@@ -469,5 +469,20 @@ describe('SessionStore', () => {
       expect(store.error()).toBeNull();
       expect(store.takeRedirect()).toBeNull();
     });
+
+    it('stays signed in when the right password follows a rejected one', async () => {
+      await boot(false, null);
+      store.beginSignIn('/credit');
+      await rejectPassword();
+
+      const done = store.login('admin', 'admin');
+      TestBed.inject(ApplicationRef).tick();
+      backend.expectOne('/api/v1/session').flush({ authenticated: true, username: 'admin', role: 'admin' });
+      await done;
+      TestBed.inject(ApplicationRef).tick();
+
+      expect(store.isAuthenticated()).toBe(true);
+      expect(store.takeRedirect()).toBe('/credit');
+    });
   });
 });

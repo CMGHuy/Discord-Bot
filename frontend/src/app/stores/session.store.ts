@@ -1,4 +1,4 @@
-import { computed, effect, inject } from '@angular/core';
+import { computed, effect, inject, untracked } from '@angular/core';
 import {
   patchState,
   signalStore,
@@ -259,9 +259,12 @@ export const SessionStore = signalStore(
       // The store cannot be injected into the interceptor -- it injects
       // ApiClient, which runs through the interceptor -- so the signal is
       // the direction that does not create a cycle.
+      //
+      // `untracked`: `expire()` reads `status`, and a tracked read would
+      // re-run this effect on the next successful login and sign it out again.
       effect(() => {
         if (unauthorized.seen() > 0) {
-          store.expire();
+          untracked(() => store.expire());
         }
       });
     },
