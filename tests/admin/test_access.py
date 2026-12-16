@@ -133,3 +133,29 @@ def test_the_hook_denies_a_route_it_has_never_seen(admin_app, monkeypatch):
         response, status = access_hook.enforce_access()
     assert status == 403
     assert response.get_json() == FORBIDDEN_BODY
+
+
+# --- v275: the Credit page's two public reads (spec v274 B5) -------------------
+
+@pytest.mark.parametrize("path", sorted(access.PUBLIC_READS))
+@pytest.mark.parametrize("method,allowed", [
+    ("GET", True), ("HEAD", True), ("get", True),
+    ("PUT", False), ("POST", False), ("DELETE", False), ("OPTIONS", False),
+])
+def test_public_reads_are_method_aware(path, method, allowed):
+    assert access.is_public_read(method, path) is allowed
+
+
+def test_public_reads_are_exactly_the_two_credit_paths_and_never_exempt():
+    assert access.PUBLIC_READS == frozenset({"/api/v1/credit", "/api/v1/credit/cv"})
+    assert not access.PUBLIC_READS & access.EXEMPT_PATHS
+    assert not access.is_public_read("GET", "/api/v1/credit/")
+    assert not access.is_public_read("GET", "/api/v1/creditx")
+
+
+@pytest.mark.parametrize("principal", [VIEWER, {"role": "operator"}, {}])
+def test_any_principal_reads_the_credit_page_and_no_non_admin_writes_it(principal):
+    assert access.check_access(principal, "GET", "/api/v1/credit") is True
+    assert access.check_access(principal, "HEAD", "/api/v1/credit/cv") is True
+    assert access.check_access(principal, "PUT", "/api/v1/credit") is False
+    assert access.check_access(principal, "POST", "/api/v1/credit/cv") is False
