@@ -1,0 +1,35 @@
+@use 'sb' as *;
+
+/* v275 (spec v274 B3): one column of fields. Save and Cancel sit in the page
+   flow at the form's end, so the on-screen keyboard never covers a fixed bar;
+   on a phone they take the full width. */
+:host {
+  display: block;
+  min-width: 0;
+}
+.edit {
+  display: grid;
+  gap: var(--space-16);
+  min-width: 0;
+}
+.edit-fields {
+  display: grid;
+  gap: var(--space-12);
+  min-width: 0;
+}
+.form-error {
+  margin: 0;
+  color: var(--neg);
+  font-size: var(--text-control);
+  overflow-wrap: anywhere;
+}
+.edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+@include phone {
+  .edit-actions button {
+    width: 100%;
+  }
+}
