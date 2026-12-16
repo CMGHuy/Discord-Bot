@@ -1,6 +1,6 @@
 {
   "routes": ["dashboard", "trades", "calendar", "watchlist", "risk", "system", "system/versions",
-             "insights/analytics", "insights/research", "insights/reports", "insights/guide", "ui"],
+             "insights/analytics", "insights/research", "insights/reports", "guide", "ui"],
   "regions": [".topbar", ".sb-panel", ".elev-overlay", "dialog[open]"],
   "hidden": ["sb-tape", "sb-equity-candles .readout", "sb-equity-candles .stage"],
   "states": [
