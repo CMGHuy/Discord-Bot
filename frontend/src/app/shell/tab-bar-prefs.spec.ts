@@ -86,6 +86,11 @@ describe('sanitizeTabPaths (v240 §6, §8)', () => {
     expect(sanitizeTabPaths(['/dashboard', '/guide'], VIEWER)).toEqual(['/dashboard', '/guide']);
   });
 
+  it('keeps /credit for an admin and a viewer alike (v275: no adminOnly)', () => {
+    expect(sanitizeTabPaths(['/dashboard', '/credit'], ADMIN)).toEqual(['/dashboard', '/credit']);
+    expect(sanitizeTabPaths(['/dashboard', '/credit'], VIEWER)).toEqual(['/dashboard', '/credit']);
+  });
+
   it('drops System for a viewer and keeps it for an admin', () => {
     expect(sanitizeTabPaths(['/dashboard', '/system', '/risk'], VIEWER)).toEqual(['/dashboard', '/risk']);
     expect(sanitizeTabPaths(['/dashboard', '/system', '/risk'], ADMIN)).toEqual(['/dashboard', '/system', '/risk']);
@@ -138,11 +143,11 @@ describe('TabBarPrefs (v240 §6)', () => {
 
   const savedIn = (storage: TabBarStorage) => JSON.parse(storage.get(TAB_BAR_PREF_KEY) ?? 'null');
 
-  it('defaults to Home, Watchlist, Trades and Calendar, with Risk, Insights, Guide and System under More', () => {
+  it('defaults to Home, Watchlist, Trades and Calendar, with Risk, Insights, Guide, Credit and System under More', () => {
     const { prefs } = setup();
     expect(prefs.paths()).toEqual(DEFAULT);
     expect(prefs.tabs().map((tab) => tab.label)).toEqual(['Home', 'Watchlist', 'Trades', 'Calendar']);
-    expect(prefs.underMore().map((entry) => entry.label)).toEqual(['Risk', 'Insights', 'Guide', 'System']);
+    expect(prefs.underMore().map((entry) => entry.label)).toEqual(['Risk', 'Insights', 'Guide', 'Credit', 'System']);
     expect(prefs.isDefault()).toBe(true);
     expect(prefs.canAdd()).toBe(false);
   });
@@ -196,7 +201,7 @@ describe('TabBarPrefs (v240 §6)', () => {
   it('lists More in rail order under rail labels', () => {
     const { prefs } = setup('["/dashboard","/insights"]');
     expect(prefs.underMore().map((entry) => entry.label))
-      .toEqual(['Watchlist', 'Trades', 'Calendar', 'Risk', 'Guide', 'System']);
+      .toEqual(['Watchlist', 'Trades', 'Calendar', 'Risk', 'Guide', 'Credit', 'System']);
   });
 
   it('adds a page at the end and saves the list as JSON', () => {

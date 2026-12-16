@@ -24,6 +24,7 @@ describe('morePageGroups (v202 §3)', () => {
       ['more-risk', 'Risk', [['Risk', '/risk']]],
       ['more-insights', 'Insights', [['Analytics', '/insights/analytics'], ['Research', '/insights/research'], ['Reports', '/insights/reports']]],
       ['more-guide', 'Guide', [['Guide', '/guide']]],
+      ['more-credit', 'Credit', [['Credit', '/credit']]],
       ['more-system', 'System', [['Health', '/system'], ['Versions', '/system/versions']]],
     ]);
   });
@@ -35,7 +36,7 @@ describe('morePageGroups (v202 §3)', () => {
 
   it('keeps every destination when no tab is given, a single page linking to itself', () => {
     const groups = morePageGroups(NAV_ENTRIES, []);
-    expect(groups).toHaveLength(8);
+    expect(groups).toHaveLength(9);
     expect(shape(groups)[0]).toEqual(['more-dashboard', 'Dashboard', [['Dashboard', '/dashboard']]]);
     expect(shape(groups)[2]).toEqual(['more-trades', 'Trades', [['Trades', '/trades']]]);
     expect(shape(groups)[3]).toEqual(['more-calendar', 'Calendar', [['Calendar', '/calendar']]]);
@@ -44,7 +45,7 @@ describe('morePageGroups (v202 §3)', () => {
   it('follows the tab list it is given', () => {
     const tabs = phoneTabsFor(['/dashboard', '/risk']);
     expect(morePageGroups(NAV_ENTRIES, tabs).map((group) => group.label))
-      .toEqual(['Watchlist', 'Trades', 'Calendar', 'Insights', 'Guide', 'System']);
+      .toEqual(['Watchlist', 'Trades', 'Calendar', 'Insights', 'Guide', 'Credit', 'System']);
   });
 
   it('is empty for an empty model', () => {
@@ -103,10 +104,10 @@ describe('MoreSheet (v195 Phase 3)', () => {
     prefs.remove('/watchlist');
     prefs.add('/risk');
     open();
-    expect(groupLabels()).toEqual(['Watchlist', 'Insights', 'Guide', 'System']);
+    expect(groupLabels()).toEqual(['Watchlist', 'Insights', 'Guide', 'Credit', 'System']);
     prefs.remove('/risk');
     fixture.detectChanges();
-    expect(groupLabels()).toEqual(['Watchlist', 'Risk', 'Insights', 'Guide', 'System']);
+    expect(groupLabels()).toEqual(['Watchlist', 'Risk', 'Insights', 'Guide', 'Credit', 'System']);
   });
 
   it('reads the stored bar, ignoring a System tab for a viewer', () => {
@@ -115,17 +116,17 @@ describe('MoreSheet (v195 Phase 3)', () => {
     configure('viewer');
     create();
     open();
-    expect(groupLabels()).toEqual(['Watchlist', 'Trades', 'Calendar', 'Risk', 'Guide']);
+    expect(groupLabels()).toEqual(['Watchlist', 'Trades', 'Calendar', 'Risk', 'Guide', 'Credit']);
   });
 
   const dialog = () => el.querySelector<HTMLElement>('[role=dialog]');
 
-  it('lists only Risk, Insights and Guide for a viewer (v207, v274)', () => {
+  it('lists only Risk, Insights, Guide and Credit for a viewer (v207, v274, v275)', () => {
     patchState(unprotected(TestBed.inject(SessionStore)), { role: 'viewer' });
     open();
-    expect([...el.querySelectorAll('.group-label')].map((n) => n.textContent!.trim())).toEqual(['Risk', 'Insights', 'Guide']);
+    expect([...el.querySelectorAll('.group-label')].map((n) => n.textContent!.trim())).toEqual(['Risk', 'Insights', 'Guide', 'Credit']);
     expect([...el.querySelectorAll('a.page')].map((a) => a.getAttribute('href')))
-      .toEqual(['/risk', '/insights/analytics', '/insights/research', '/insights/reports', '/guide']);
+      .toEqual(['/risk', '/insights/analytics', '/insights/research', '/insights/reports', '/guide', '/credit']);
   });
 
   it('renders nothing while closed, and ignores Escape then', () => {
@@ -147,11 +148,12 @@ describe('MoreSheet (v195 Phase 3)', () => {
   it('lists the remaining destinations under their names, linking to each section', () => {
     open();
     expect([...el.querySelectorAll('.group-label')].map((n) => n.textContent!.trim()))
-      .toEqual(['Risk', 'Insights', 'Guide', 'System']);
+      .toEqual(['Risk', 'Insights', 'Guide', 'Credit', 'System']);
     expect([...el.querySelectorAll('a.page')].map((a) => [a.textContent!.trim(), a.getAttribute('href')])).toEqual([
       ['Risk', '/risk'],
       ['Analytics', '/insights/analytics'], ['Research', '/insights/research'], ['Reports', '/insights/reports'],
       ['Guide', '/guide'],
+      ['Credit', '/credit'],
       ['Health', '/system'], ['Versions', '/system/versions'],
     ]);
     for (const list of el.querySelectorAll('ul.pages')) {

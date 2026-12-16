@@ -83,14 +83,19 @@ describe('TabBarEditor (v240 §6)', () => {
 
   it('lists every other page under More, rail order and rail labels, each with an add button', () => {
     const { el } = mount();
-    expect(labels(el, 'under-more')).toEqual(['Risk', 'Insights', 'Guide', 'System']);
-    expect(rowPaths(el, 'under-more')).toEqual(['/risk', '/insights', '/guide', '/system']);
+    expect(labels(el, 'under-more')).toEqual(['Risk', 'Insights', 'Guide', 'Credit', 'System']);
+    expect(rowPaths(el, 'under-more')).toEqual(['/risk', '/insights', '/guide', '/credit', '/system']);
     expect(button(el, '/risk', 'add').getAttribute('aria-label')).toBe('Add Risk to the tab bar');
   });
 
   it('offers the Guide under More with an add button, like any destination (v274 A4)', () => {
     const { el } = mount();
     expect(button(el, '/guide', 'add').getAttribute('aria-label')).toBe('Add Guide to the tab bar');
+  });
+
+  it('offers Credit under More with an add button, like any destination (v275)', () => {
+    const { el } = mount();
+    expect(button(el, '/credit', 'add').getAttribute('aria-label')).toBe('Add Credit to the tab bar');
   });
 
   it('marks up unavailable at position 2 and down at the last position, and those presses do nothing', () => {
@@ -123,7 +128,7 @@ describe('TabBarEditor (v240 §6)', () => {
     const { fixture, el } = mount();
     press(fixture, button(el, '/watchlist', 'remove'));
     expect(labels(el, 'on-bar')).toEqual(['Home', 'Trades', 'Calendar']);
-    expect(labels(el, 'under-more')).toEqual(['Watchlist', 'Risk', 'Insights', 'Guide', 'System']);
+    expect(labels(el, 'under-more')).toEqual(['Watchlist', 'Risk', 'Insights', 'Guide', 'Credit', 'System']);
     expect(announced(el)).toBe('Watchlist moved to More');
     expect(document.activeElement).toBe(button(el, '/watchlist', 'add'));
   });
@@ -192,7 +197,7 @@ describe('TabBarEditor preview and edge cases (v240 §6, §8)', () => {
     const { el } = mount('admin', '["/dashboard"]');
     expect(labels(el, 'on-bar')).toEqual(['Home']);
     expect(el.querySelectorAll('.on-bar button')).toHaveLength(0);
-    expect(labels(el, 'under-more')).toEqual(['Watchlist', 'Trades', 'Calendar', 'Risk', 'Insights', 'Guide', 'System']);
+    expect(labels(el, 'under-more')).toEqual(['Watchlist', 'Trades', 'Calendar', 'Risk', 'Insights', 'Guide', 'Credit', 'System']);
     expect(el.querySelector('p.reason')).toBeNull();
     expect(el.querySelector('figure.preview')!.getAttribute('aria-label')).toBe('Tab bar preview: Home, More');
   });
@@ -200,7 +205,7 @@ describe('TabBarEditor preview and edge cases (v240 §6, §8)', () => {
   it('never shows a viewer System, even when the stored bar holds it', () => {
     const { el } = mount('viewer', '["/dashboard","/system"]');
     expect(labels(el, 'on-bar')).toEqual(['Home']);
-    expect(labels(el, 'under-more')).toEqual(['Watchlist', 'Trades', 'Calendar', 'Risk', 'Insights', 'Guide']);
+    expect(labels(el, 'under-more')).toEqual(['Watchlist', 'Trades', 'Calendar', 'Risk', 'Insights', 'Guide', 'Credit']);
     expect(el.querySelector('[data-path="/system"]')).toBeNull();
   });
 });

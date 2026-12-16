@@ -24,7 +24,7 @@ const trade = (id: string, symbol: string, status: string, created_at: string | 
 const labels = (items: readonly PaletteItem[]) => items.map((item) => item.label);
 /** The nav model's pages in rail order: each section, or a single page. */
 const RAIL = ['Dashboard', 'Watchlist', 'Trades', 'Calendar', 'Risk',
-  'Analytics', 'Research', 'Reports', 'Guide', 'Health', 'Versions'];
+  'Analytics', 'Research', 'Reports', 'Guide', 'Credit', 'Health', 'Versions'];
 
 describe('palette items (v195 §3.1)', () => {
   it('lists every page of the nav model, in rail order, then the workspace tabs', () => {
@@ -43,10 +43,15 @@ describe('palette items (v195 §3.1)', () => {
       .toEqual({ key: 'page:/guide', group: 'pages', label: 'Guide', route: '/guide' });
   });
 
+  it('opens Credit as a page of its own (v275)', () => {
+    expect(pageItems().find((item) => item.label === 'Credit'))
+      .toEqual({ key: 'page:/credit', group: 'pages', label: 'Credit', route: '/credit' });
+  });
+
   it('routes every page to a path of the nav model, never a pre-v202 one', () => {
     expect(pageItems().filter((item) => !item.queryParams).map((item) => item.route)).toEqual([
       '/dashboard', '/watchlist', '/trades', '/calendar', '/risk',
-      '/insights/analytics', '/insights/research', '/insights/reports', '/guide', '/system', '/system/versions',
+      '/insights/analytics', '/insights/research', '/insights/reports', '/guide', '/credit', '/system', '/system/versions',
     ]);
   });
 
@@ -216,5 +221,6 @@ describe('pageItemsFor (v207)', () => {
     expect(routes).toContain('/insights/analytics?tab=partials');
     expect(routes).toContain('/watchlist?tab=earnings');
     expect(routes).toContain('/calendar');
+    expect(routes).toContain('/credit');
   });
 });

@@ -19,7 +19,7 @@ export interface MoreGroup {
  * The destinations the phone's tab bar does not hold, in rail order (v202
  * §3), each with its sections as links; a single page links to itself.
  * With the default bar: Risk, Insights (Analytics, Research, Reports),
- * Guide and, for the admin only, System (Health, Versions). The bar is
+ * Guide, Credit and, for the admin only, System (Health, Versions). The bar is
  * the partner's choice (v240 §6), so the caller passes it: MoreSheet hands
  * in TabBarPrefs.tabs(). Pure.
  */
