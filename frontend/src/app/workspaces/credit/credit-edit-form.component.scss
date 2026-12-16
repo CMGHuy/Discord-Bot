@@ -1,8 +1,9 @@
 @use 'sb' as *;
 
-/* v275 (spec v274 B3): one column of fields. Save and Cancel sit in the page
-   flow at the form's end, so the on-screen keyboard never covers a fixed bar;
-   on a phone they take the full width. */
+/* v275 (spec v274 B3): one column of fields; link rows label | URL | Remove
+   from tablet width, stacked on a phone. Save and Cancel sit in the page flow
+   at the form's end, so the on-screen keyboard never covers a fixed bar;
+   on a phone they and the row buttons take the full width. */
 :host {
   display: block;
   min-width: 0;
@@ -17,6 +18,30 @@
   gap: var(--space-12);
   min-width: 0;
 }
+.links {
+  display: grid;
+  gap: var(--space-12);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.links-legend {
+  margin-bottom: var(--space-8);
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-control);
+}
+.link-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  gap: var(--space-8);
+  align-items: end;
+}
+.link-add {
+  justify-self: start;
+}
+.links-error,
 .form-error {
   margin: 0;
   color: var(--neg);
@@ -29,6 +54,13 @@
   gap: var(--space-8);
 }
 @include phone {
+  .link-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .link-add,
+  .link-remove {
+    justify-self: stretch;
+  }
   .edit-actions button {
     width: 100%;
   }

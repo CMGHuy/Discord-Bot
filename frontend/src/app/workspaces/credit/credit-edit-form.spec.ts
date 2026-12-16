@@ -8,7 +8,7 @@ import { errorInterceptor } from '../../api/interceptors';
 import { Credit } from '../../api/models';
 import { CreditStore } from '../../stores/credit.store';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
-import { CreditEditForm } from './credit-edit-form';
+import { CreditEditForm, MAX_LINKS } from './credit-edit-form';
 
 const URL = '/api/v1/credit';
 const CREDIT: Credit = {
@@ -27,6 +27,8 @@ const el = () => fixture.nativeElement as HTMLElement;
 const q = <T extends Element = HTMLElement>(selector: string) => el().querySelector<T>(selector);
 const all = <T extends Element = HTMLElement>(selector: string) => [...el().querySelectorAll<T>(selector)];
 const field = (name: string) => q<HTMLInputElement>(`input[name="${name}"]`)!;
+const rowInputs = (row: number) => all('.link-row')[row].querySelectorAll('input');
+const button = (label: string) => all<HTMLButtonElement>('button').find((b) => b.textContent?.trim() === label)!;
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 async function settle(): Promise<void> {
   fixture.detectChanges();
@@ -182,5 +184,114 @@ describe('CreditEditForm: styles (spec v274 B3, phone)', () => {
 
   it('widens Save and Cancel to the full width on a phone', () => {
     expect(css).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*\.edit-actions button\s*\{\s*width: 100%;/);
+  });
+});
+
+describe('CreditEditForm: link rows (spec v274 B3)', () => {
+  it('opens with one row per stored link', async () => {
+    await mount();
+    expect(all('.link-row')).toHaveLength(1);
+    expect([...rowInputs(0)].map((i) => i.value)).toEqual(['GitHub', 'https://github.com/ada']);
+    expect(rowInputs(0)[0].closest('label')!.textContent).toContain('Link 1 label');
+  });
+
+  it('drops rows with both boxes empty and keeps the order of the rest', async () => {
+    await mount();
+    button('Add link').click();
+    button('Add link').click();
+    await settle();
+    type(rowInputs(2)[0], ' Blog ');
+    type(rowInputs(2)[1], 'https://blog.example');
+    const body = await submitAnd(CREDIT);
+    expect(body['links']).toEqual([
+      { label: 'GitHub', url: 'https://github.com/ada' }, { label: 'Blog', url: 'https://blog.example' },
+    ]);
+  });
+
+  it('sends a half-filled row, so the server can name what is missing', async () => {
+    await mount({ ...CREDIT, links: [] });
+    button('Add link').click();
+    await settle();
+    type(rowInputs(0)[1], 'https://a.example');
+    const body = await submitAnd(CREDIT);
+    expect(body['links']).toEqual([{ label: '', url: 'https://a.example' }]);
+  });
+
+  it(`adds rows up to ${MAX_LINKS}, then disables Add link; Remove takes its own row`, async () => {
+    await mount();
+    for (let i = 1; i < MAX_LINKS; i += 1) button('Add link').click();
+    await settle();
+    expect(all('.link-row')).toHaveLength(MAX_LINKS);
+    expect(button('Add link').disabled).toBe(true);
+    expect(q('.links-legend')!.textContent).toBe(`Links (${MAX_LINKS} of ${MAX_LINKS})`);
+    q<HTMLButtonElement>('[aria-label="Remove link 1"]')!.click();
+    await settle();
+    expect(all('.link-row')).toHaveLength(MAX_LINKS - 1);
+    expect(rowInputs(0)[0].value).toBe('');
+    expect(button('Add link').disabled).toBe(false);
+  });
+});
+
+describe('CreditEditForm: link errors', () => {
+  it('marks the typed row a sent link came from, skipping the empty row before it', async () => {
+    await mount({ ...CREDIT, links: [] });
+    button('Add link').click();
+    button('Add link').click();
+    await settle();
+    type(rowInputs(1)[0], 'Site');
+    type(rowInputs(1)[1], 'http://site.example');
+    await submitAnd({ error: { code: 'invalid', message: 'Links must start with https://', field: 'links.0.url' }, status: 400 });
+    const url = rowInputs(1)[1];
+    expect(url.value).toBe('http://site.example');
+    expect(url.getAttribute('aria-invalid')).toBe('true');
+    expect(el().querySelector(`#${url.getAttribute('aria-describedby')}`)!.textContent).toBe('Links must start with https://');
+    expect(rowInputs(0)[1].getAttribute('aria-invalid')).toBeNull();
+    expect(document.activeElement).toBe(url);
+  });
+
+  it('marks a label by its row too', async () => {
+    await mount();
+    await submitAnd({ error: { code: 'invalid', message: 'Labels are 1-40 characters', field: 'links.0.label' }, status: 400 });
+    expect(rowInputs(0)[0].getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(rowInputs(0)[0]);
+  });
+
+  it('shows a whole-list error beside the links, points the group at it and focuses the first row', async () => {
+    await mount();
+    await submitAnd({ error: { code: 'invalid', message: 'At most 8 links', field: 'links' }, status: 400 });
+    const group = q('fieldset.links')!;
+    expect(group.getAttribute('aria-describedby')).toBe('credit-links-error');
+    expect(q('#credit-links-error')!.textContent).toBe('At most 8 links');
+    expect(q('.form-error')).toBeNull();
+    expect(document.activeElement).toBe(rowInputs(0)[0]);
+  });
+
+  it('focuses Add link for a whole-list error when there is no row', async () => {
+    await mount({ ...CREDIT, links: [] });
+    await submitAnd({ error: { code: 'invalid', message: 'Links must be a list', field: 'links' }, status: 400 });
+    expect(document.activeElement).toBe(button('Add link'));
+  });
+
+  it('clears the mark when a row is removed, so it cannot land on a neighbour', async () => {
+    const links = ['One', 'Two', 'Three'].map((label) => ({ label, url: `https://${label}.example` }));
+    await mount({ ...CREDIT, links });
+    await submitAnd({ error: { code: 'invalid', message: 'Links must start with https://', field: 'links.1.url' }, status: 400 });
+    expect(rowInputs(1)[1].getAttribute('aria-invalid')).toBe('true');
+    q<HTMLButtonElement>('[aria-label="Remove link 1"]')!.click();
+    await settle();
+    expect(all('.link-row input[aria-invalid]')).toHaveLength(0);
+  });
+});
+
+describe('CreditEditForm: link row styles (phone)', () => {
+  const css = componentCss('app/workspaces/credit/credit-edit-form.ts', 'sb-credit-edit-form');
+
+  it('puts label, URL and Remove on one line from tablet width', () => {
+    expect(ruleBody(css, '.link-row')).toContain('grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;');
+  });
+
+  it('stacks the label above the URL and stretches the row buttons on a phone', () => {
+    expect(css).toMatch(/@media \(max-width: 639px\)\s*\{[^}]*\.link-row\s*\{\s*grid-template-columns: minmax\(0, 1fr\);/);
+    expect(css).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*\.link-add,\s*\.link-remove\s*\{\s*justify-self: stretch;/);
   });
 });
