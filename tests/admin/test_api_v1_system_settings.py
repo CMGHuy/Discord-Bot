@@ -13,6 +13,8 @@ and reloads helpers.py, whose module-level `ENV_PATH` alias is what every
 write below travels through. Without that reload these tests would rewrite
 the developer's real .env.
 """
+import io
+
 import pytest
 
 from tests.admin.api_v1_contract import assert_error, assert_shape
@@ -406,6 +408,28 @@ def test_import_skips_unknown_keys_and_names_them(logged_in, env_file):
 def test_an_empty_import_is_rejected(logged_in, env_file):
     assert_error(logged_in.post("/api/v1/system/settings/import", json={"text": "   "}),
                  "invalid", 400)
+
+
+# --- v275: the 2 MiB request-body cap must not break the .env import --------
+
+def test_a_normal_env_file_upload_still_imports_under_the_body_cap(logged_in, env_file):
+    upload = io.BytesIO(b"LOG_LEVEL=DEBUG\n" + b"# padding\n" * 5000)   # ~50 KB, far under 2 MiB
+    r = logged_in.post("/api/v1/system/settings/import",
+                       data={"file": (upload, "swingbot-settings.env")},
+                       content_type="multipart/form-data")
+    assert r.status_code == 200, r.get_json()
+    assert r.get_json()["applied"] == 1
+    assert env_file.read()["LOG_LEVEL"] == "DEBUG"
+
+
+def test_an_env_upload_past_the_body_cap_is_refused_and_writes_nothing(logged_in, env_file):
+    env_file({"LOG_LEVEL": "INFO"})
+    upload = io.BytesIO(b"LOG_LEVEL=DEBUG\n" + b"#" * (2 * 1024 * 1024))
+    r = logged_in.post("/api/v1/system/settings/import",
+                       data={"file": (upload, "big.env")},
+                       content_type="multipart/form-data")
+    assert_error(r, "too_large", 413)
+    assert env_file.read()["LOG_LEVEL"] == "INFO"
 
 
 def test_a_newline_in_a_value_cannot_forge_a_second_setting(logged_in, env_file):

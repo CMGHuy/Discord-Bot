@@ -66,6 +66,8 @@ def _no_store(response):
 
 
 DEFAULT_PER_PAGE = 25
+#: v275: the body-cap refusal (app.config["MAX_CONTENT_LENGTH"]); v272 takes it over.
+BODY_LIMIT_MESSAGE = "Request body is larger than 2 MB."
 MAX_PER_PAGE = 200
 
 # Reserved by the collection convention, so they are never mistaken for
@@ -233,4 +235,12 @@ def register(app) -> None:
     def _handle_not_found(exc):
         if request.path.startswith("/api/v1"):
             return error("not_found", request.path, 404)
+        return exc
+
+    @app.errorhandler(413)
+    def _handle_too_large(exc):
+        # v275: MAX_CONTENT_LENGTH refusals become the one v1 error body on
+        # /api/v1, scoped by path exactly like the 404 handler above.
+        if request.path.startswith("/api/v1"):
+            return error("too_large", BODY_LIMIT_MESSAGE, 413)
         return exc

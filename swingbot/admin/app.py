@@ -91,6 +91,14 @@ app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=90)
 # often run over plain HTTP on a private network/localhost (see module
 # docstring), and Secure=True would silently break the cookie there.
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+# v275 (spec v274 B6, reorder branch): a 2 MiB cap on every request body
+# (multipart envelope included). The CV upload's own file cap (1.9 MiB,
+# credit_rules.CV_MAX_BYTES) sits under it so a borderline CV gets the view's
+# message; the .env import, the only other upload, is far smaller. Werkzeug
+# raises 413 when a view reads a larger body; api_v1.register() turns that into
+# the v1 JSON error on /api/v1. v272 (V272-4) takes this line over and deletes
+# this copy when it lands.
+app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
 
 
 @app.after_request
