@@ -24,7 +24,7 @@ ANALYTICS_GETS = {f"api_v1.{name}" for name in (
     "analytics_exit_quality", "analytics_partials", "analytics_override_fidelity",
     "analytics_cohort", "analytics_calibration", "analytics_variance_band",
     "analytics_registry", "analytics_plans", "analytics_benchmark", "list_proposals",
-    "analytics_r_histogram", "analytics_daily_r")}
+    "analytics_r_histogram", "analytics_daily_r", "analytics_rth_cf")}
 SCOPED = _V205_VIEWS | ANALYTICS_GETS | {"api_v1.cancel_precision", "api_v1.equity_candles_view"}
 _WRITES = {"POST", "PUT", "PATCH", "DELETE"}
 _PLAN_ID = "55555555-5555-4555-8555-555555555555"

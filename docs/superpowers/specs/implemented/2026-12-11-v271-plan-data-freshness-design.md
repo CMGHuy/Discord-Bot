@@ -308,3 +308,15 @@ staff-engineer and quant-engineer, 2026-12-11, on df2e23ca9.
 - Test blast radius of the guard on old-dated fixtures -- applied (Tests).
 - The legacy cache gate calls `is_stale` without `state`, so the § 2 backoff
   (state-based) does not apply there; the gate only needs the date test.
+
+## Close-out panel (2026-12-15, merge 72187bf4e)
+
+No BLOCKING finding. staff-engineer and quant-engineer, advisories carried:
+
+- staff-engineer: `refresh_symbol` date check also reaches the FX callers (`fx.py:317`, no `state`, so no backoff) -- carried, rare (3-session tolerance).
+- staff-engineer: two ticker lists per scan row in the unbounded `data/scan_telemetry.jsonl` (`telemetry.py:130`, `scan_run.py:1516`) -- carried, watch file size.
+- staff-engineer: kill switches missing from `docs/deploy/DEPLOY_HETZNER.md` -- carried; rollback is in known-traps and `.env.example`.
+- quant-engineer: live scores trigger distance at the quote, replay/backtest at the frame close (`analyze.py:325-358`, `scan_replay.py:299-303`) -- accepted by design; `trigger_distance_bar_pct` keeps it measurable.
+- quant-engineer: `_tail_bar_date` reads a tz-aware legacy tail as the previous NY day (`data_refresh.py:190-209`) -- carried, daily files are naive today.
+- quant-engineer: halted US names re-fetched until backoff (`freshness_dates.py:70-83`) -- bounded, noted.
+

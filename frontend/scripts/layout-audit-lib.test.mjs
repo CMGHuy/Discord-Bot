@@ -100,19 +100,20 @@ const entry = (over = {}) => ({
   reason: 'canvas internals of a third-party chart', date: '2026-10-19', ...over,
 });
 
-test('ROUTES visits every destination, section and tab once, on the v202 paths only (36)', () => {
-  assert.equal(ROUTES.length, 36);
+test('ROUTES visits every destination, section and tab once, on the v202 paths only (37)', () => {
+  assert.equal(ROUTES.length, 37);
   assert.equal(new Set(ROUTES).size, ROUTES.length);
   assert.ok(ROUTES.every((route) => route.startsWith('/')));
-  for (const tab of ['attribution', 'execution', 'edge', 'pipeline', 'tuning', 'partials', 'cancels', 'benchmark']) {
+  for (const tab of ['attribution', 'execution', 'edge', 'pipeline', 'tuning', 'partials', 'cancels', 'rth-cf', 'benchmark']) {
     assert.ok(ROUTES.includes(`/insights/analytics?tab=${tab}`), tab);
   }
   for (const route of ['/dashboard', '/trades', '/trades/:id', '/trades/:id?tab=journal', '/calendar',
     '/calendar/:date', '/trades/cancels', '/plans/:plan', '/insights/analytics', '/insights/research',
-    '/insights/reports', '/insights/reports?tab=gates', '/insights/guide', '/insights/guide/pipeline', '/insights/guide/strategies', '/watchlist/:symbol', '/risk', '/system?tab=logs',
+    '/insights/reports', '/insights/reports?tab=gates', '/guide', '/guide/pipeline', '/guide/strategies', '/watchlist/:symbol', '/risk', '/system?tab=logs',
     '/system?tab=scan', '/system?tab=providers', '/system?tab=events', '/system/versions', '/ui']) {
     assert.ok(ROUTES.includes(route), route);
   }
+  assert.ok(ROUTES.every((route) => !route.startsWith('/insights/guide')), 'the old Guide path is a redirect, not visited');
   // The five old names and the moved Calendar address redirect (v202 §2, v247): an audit of
   // them would visit the same page twice.
   const old = /^\/(analytics|cancels|research|reports|versions)(\/|\?|$)/;

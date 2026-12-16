@@ -2,7 +2,7 @@
 title: Sizing and risk
 slug: sizing-risk
 order: 8
-reviewed_for: 2.19.5
+reviewed_for: 2.24.0
 sources:
   - swingbot/core/planning/account.py:compute_position_size
   - swingbot/core/planning/account.py:load_account_config
@@ -65,6 +65,10 @@ sources:
   - swingbot/config.py:KILLSWITCH_DEFAULT_ON
   - swingbot/config.py:SLIPPAGE_BPS
   - swingbot/config.py:COMMISSION_PER_TRADE
+  - swingbot/core/edge/issue_gate.py:issue_rejection
+  - swingbot/core/edge/issue_gate.py:resting_rows
+  - swingbot/core/edge/ext_brake.py:ext_entries_effective
+  - swingbot/core/edge/ext_brake.py:record_exit
 ---
 
 > **In plain words** The suggested size on an alert is the number of shares that loses a set amount of money if the stop is hit, worked out for the account stored in the bot's settings, not for yours. Several separate limits shape it, and the smallest one wins. When the portfolio already carries as much risk as it may, the alert still posts, with a size of zero, so you can see what the limit cost.
@@ -77,9 +81,9 @@ Three different numbers limit what one trade can lose, and each acts at a differ
 
 | Limit | What it measures | Now | Past it |
 |---|---|---|---|
-| [Stop-distance cap](/insights/guide/glossary#stop-distance-cap) | distance from entry to stop, as a share of the entry price | standard cap {{stop.hard_cap}} (maximum stop distance setting now {{MAX_STOP_LOSS_PCT}}) | the stop is clamped or the plan rejected ([chapter 7](/insights/guide/trade-plan#the-stop-distance-cap-and-the-clamp)) |
-| [Risk per trade](/insights/guide/glossary#risk-per-trade) | share of the account lost at the stop | {{RISK_PER_TRADE_PCT}}, never more than {{RISK_PER_TRADE_PCT.max}} | fewer shares |
-| [Dollar risk cap](/insights/guide/glossary#dollar-risk-cap) | money lost at the stop | {{MAX_RISK_AMOUNT_ABSOLUTE}} | fewer shares |
+| [Stop-distance cap](/guide/glossary#stop-distance-cap) | distance from entry to stop, as a share of the entry price | standard cap {{stop.hard_cap}} (maximum stop distance setting now {{MAX_STOP_LOSS_PCT}}) | the stop is clamped or the plan rejected ([chapter 7](/guide/trade-plan#the-stop-distance-cap-and-the-clamp)) |
+| [Risk per trade](/guide/glossary#risk-per-trade) | share of the account lost at the stop | {{RISK_PER_TRADE_PCT}}, never more than {{RISK_PER_TRADE_PCT.max}} | fewer shares |
+| [Dollar risk cap](/guide/glossary#dollar-risk-cap) | money lost at the stop | {{MAX_RISK_AMOUNT_ABSOLUTE}} | fewer shares |
 
 The first decides whether a plan exists at all; the other two decide how many shares it gets. When the dollar risk cap is on, the smaller of that cap and the risk-per-trade budget limits the size.
 
@@ -130,7 +134,7 @@ The last three pick the lowest estimate, never above the risk per trade, and nev
 
 ## Gap-aware sizing
 
-A stop is the price where you intend to get out, but a stock can open beyond it ([gap through the stop](/insights/guide/glossary#gap-through-the-stop)). Gap-aware sizing takes the larger of the stop distance and a bad but routine gap for that ticker as its sizing distance, so such a gap stays inside the money you meant to risk. In the risk-per-trade mode that distance divides the risk budget; in the fixed-share-of-balance mode it only divides the dollar risk cap, so it can cut the position only where that cap binds. It only ever lowers the share count: the stop does not move, and [R](/insights/guide/glossary#r-multiple) is still measured on the stop.
+A stop is the price where you intend to get out, but a stock can open beyond it ([gap through the stop](/guide/glossary#gap-through-the-stop)). Gap-aware sizing takes the larger of the stop distance and a bad but routine gap for that ticker as its sizing distance, so such a gap stays inside the money you meant to risk. In the risk-per-trade mode that distance divides the risk budget; in the fixed-share-of-balance mode it only divides the dollar risk cap, so it can cut the position only where that cap binds. It only ever lowers the share count: the stop does not move, and [R](/guide/glossary#r-multiple) is still measured on the stop.
 
 {{sizing.gap}}
 
@@ -144,31 +148,33 @@ The rule in force is stamped on a plan when it is created, so switching it later
 
 ## Portfolio and correlated heat
 
-[Portfolio heat](/insights/guide/glossary#portfolio-heat) is what every open paper trade would lose at its original stop, added up, as a share of the account. It is the same figure the Risk page shows. Before an alert posts, the scan adds one more trade at the risk per trade; if the total would pass {{PORTFOLIO_HEAT_CAP_PCT}}, the alert posts as a [size-0 alert](/insights/guide/glossary#size-0-alert).
+[Portfolio heat](/guide/glossary#portfolio-heat) is what every open paper trade would lose at its original stop, plus what every plan still waiting for its entry would lose at its planned stop, added up, as a share of the account. A waiting plan that already has its paper trade counts once. Before a plan is issued, the scan adds one more trade at the risk per trade; if the total would pass {{PORTFOLIO_HEAT_CAP_PCT}}, the plan is [rejected](/guide/glossary#rejected-plan) and nothing posts. The Risk page shows open heat and, in its Resting orders panel, the waiting plans' share.
 
-[Correlated heat](/insights/guide/glossary#correlated-heat) is the same sum over the open trades whose daily returns over the last {{correlation.window}} correlate above {{correlation.threshold}} with the new ticker. With the new trade added it may not pass {{CORRELATED_HEAT_CAP_PCT}}; past it, the alert also posts with size 0. Three trades in stocks that move together are close to one trade at three times the size, which is why this cap is tighter. In the scan, a pair with too little shared price history counts as not correlated.
+[Correlated heat](/guide/glossary#correlated-heat) is the same sum over the open trades and waiting plans whose daily returns over the last {{correlation.window}} correlate above {{correlation.threshold}} with the new ticker. With the new trade added it may not pass {{CORRELATED_HEAT_CAP_PCT}}; past it, the plan is rejected too. Three trades in stocks that move together are close to one trade at three times the size, which is why this cap is tighter. In the scan, a pair with too little shared price history counts as not correlated.
 
 <details><summary>Under the hood</summary>
 
-Per alert, `scan_run` re-reads the open trades (so trades logged earlier in the same scan count) and calls `heat.heat_check(open_trades, balance, candidate_risk_pct=risk_pct)` and `correlation.cluster_check(correlation.cluster_exposure(...), risk_pct)`. The short lane does the same in `short_run._stamp_risk_flags`, with the same heat, cluster and kill flags. The Risk page reads `portfolio_state.open_heat_state`, built on the same `heat.open_heat`.
+Before a plan is stored, `issue_gate.issue_rejection` re-reads the open trades and adds the waiting plans (`issue_gate.resting_rows`; trades logged earlier in the same scan count, and a waiting plan with a paper trade counts once), then calls `heat.heat_check` and `correlation.cluster_check`. A breach returns `portfolio heat` or `correlated heat`, logged by `issue_gate.log_rejection`. The confluence scan, the short lane, the evening outlook and the strategy pass all call it. The Risk page reads `portfolio_state.open_heat_state`, built on the same `heat.open_heat`, and the payload's `resting_heat` and `issue_heat`.
 
 </details>
 
 ## Drawdown throttle and kill switch
 
-Two account-level brakes exist in the code; only the kill switch acts on alerts today.
+Three account-level brakes exist in the code; the kill switch and the extended-hours brake act on alerts today.
 
-The [drawdown throttle](/insights/guide/glossary#drawdown-throttle) is a ladder that sizes new entries down as the account falls from its peak:
+The [drawdown throttle](/guide/glossary#drawdown-throttle) is a ladder that sizes new entries down as the account falls from its peak:
 
 {{throttle.ladder}}
 
 Once paused, entries would resume only when the fall is back under {{throttle.resume}}. A losing streak adds its own cut: {{throttle.streak}}. The walk-forward backtest applies the ladder and the Risk page shows where the account stands on it, but the live scan does not apply it to alert sizes, whatever its setting says (now {{DD_THROTTLE_ENABLED}}); the streak cut is applied nowhere yet.
 
-The [kill switch](/insights/guide/glossary#kill-switch) engages on its own when a scan sees a deep drawdown, a violent day in the S&P 500 ETF (SPY) or a broken data feed, and only a person can release it, with `!killswitch off`. After you release it, the scan's own triggers cannot switch it on again; only a manual `!killswitch on` does. While it is on, every alert posts with a suggested size of zero. On a fresh install it starts {{KILLSWITCH_DEFAULT_ON}}; after that its stored state rules.
+The [kill switch](/guide/glossary#kill-switch) engages on its own when a scan sees a deep drawdown, a violent day in the S&P 500 ETF (SPY) or a broken data feed, and only a person can release it, with `!killswitch off`. After you release it, the scan's own triggers cannot switch it on again; only a manual `!killswitch on` does. While it is on, every alert posts with a suggested size of zero. On a fresh install it starts {{KILLSWITCH_DEFAULT_ON}}; after that its stored state rules.
+
+The extended-hours brake is narrower. After a run of stop-outs outside regular hours in a row (the length is a setting), new plans stop resting their entries outside regular hours; plans already issued keep their orders, and every stop still rests through the night. A notice goes to Discord when it sets, and only a person clears it, from the Risk page. With the extended-hours entries setting off, it has nothing to stop.
 
 <details><summary>Under the hood</summary>
 
-`throttle.check_kill_triggers` runs once per scan and `throttle.set_kill` engages the switch; each alert reads `throttle.kill_state()`. `throttle.current_throttle` is called by `backtesting/backtest_wf.py` and `portfolio_state`; `DD_THROTTLE_ENABLED` has no reader outside `config.py`, and `throttle.streak_multiplier` has no caller.
+`throttle.check_kill_triggers` runs once per scan and `throttle.set_kill` engages the switch; each alert reads `throttle.kill_state()`. `throttle.current_throttle` is called by `backtesting/backtest_wf.py` and `portfolio_state`; `DD_THROTTLE_ENABLED` has no reader outside `config.py`, and `throttle.streak_multiplier` has no caller. `ext_brake.record_exit` counts the streak after each exit; `ext_brake.ext_entries_effective` is read at issue and reads as off when the brake cannot be read. The brake is a second row (`ext_brake`) of the kill switch's table, never a settings file edit.
 
 </details>
 
@@ -178,21 +184,21 @@ A plan that meets a limit ends in one of three ways:
 
 | Outcome | When | What you see |
 |---|---|---|
-| reject | the plan broke a rule: a stop beyond the cap with clamping off, no target that pays for the risk, or a wide-stop plan that cannot size to its fixed dollar risk | nothing posts; the log reads `plan rejected (<reason>, stop ... from entry) -- not posted` ([rejected plan](/insights/guide/glossary#rejected-plan)) |
-| clamp | a confluence plan's stop lies beyond the cap and the clamp setting, now {{CLAMP_STOP_TO_HARD_CAP}}, is on | the alert posts with the stop moved in to {{stop.clamp_level}} from the entry ([clamp](/insights/guide/glossary#clamp)) |
-| size 0 | portfolio heat, correlated heat or the kill switch | the alert posts flagged, with a suggested size of zero |
+| reject | the plan broke a rule: a stop beyond the cap with clamping off, no target that pays for the risk, a wide-stop plan that cannot size to its fixed dollar risk, or portfolio or correlated heat over its cap | nothing posts; the log reads `plan rejected (<reason>, stop ... from entry) -- not posted` ([rejected plan](/guide/glossary#rejected-plan)) |
+| clamp | a confluence plan's stop lies beyond the cap and the clamp setting, now {{CLAMP_STOP_TO_HARD_CAP}}, is on | the alert posts with the stop moved in to {{stop.clamp_level}} from the entry ([clamp](/guide/glossary#clamp)) |
+| size 0 | the kill switch, or rarely a heat cap filled by another alert in the same moment | the alert posts flagged, with a suggested size of zero |
 
-A size-0 alert carries one of these headlines:
+A size-0 alert carries one of these headlines (the two heat ones only in that rare case):
 
 - `⛔ ENTRY BLOCKED — portfolio heat cap`
 - `⛔ ENTRY BLOCKED — correlated cluster`
 - `⛔ ENTRIES PAUSED (kill switch: <reason>)`
 
-It is shown rather than hidden so you see the setup and what the limit cost; free some heat, or release the switch, and the next alert sizes normally. A clamped plan has its target chosen against the clamped stop, so the reward still has to pay for the smaller risk ([chapter 7](/insights/guide/trade-plan#targets-that-pay-for-the-risk)).
+It is shown rather than hidden so you see the setup and what the limit cost; free some heat, or release the switch, and the next alert sizes normally. A clamped plan has its target chosen against the clamped stop, so the reward still has to pay for the smaller risk ([chapter 7](/guide/trade-plan#targets-that-pay-for-the-risk)).
 
 <details><summary>Under the hood</summary>
 
-`analyze.attach_plan_v2` sets the reject reason (`risk_cap`, or `risk_sizing` and the band reasons from `analyze._sizing_reject_reason`) and `scan_run._skip_rejected_plan` logs it. The clamp is `builders._clamp_stop_to_hard_cap`, whose only live caller is the confluence stop geometry, which then picks the target with `select_structural_target` against the clamped stop. The headlines come from `alert_embeds` reading `item.heat_blocked`, `item.cluster_blocked` and `item.kill_switch_blocked`.
+`analyze.attach_plan_v2` sets the reject reason (`risk_cap`, or `risk_sizing` and the band reasons from `analyze._sizing_reject_reason`) and `scan_run._skip_rejected_plan` logs it. The clamp is `builders._clamp_stop_to_hard_cap`, whose only live caller is the confluence stop geometry, which then picks the target with `select_structural_target` against the clamped stop. The headlines come from `alert_embeds` reading `item.heat_blocked`, `item.cluster_blocked` and `item.kill_switch_blocked`. Heat rejections come from `issue_gate.issue_rejection`, before the plan is stored.
 
 </details>
 
@@ -217,7 +223,7 @@ Some limits exist in the settings or the code but do not act on alerts today. Th
 
 Swing trading turns an account over often. Alert rate: {{alerts.per_week}}. Each round trip pays a spread and possibly a commission, and a short also pays a fee to borrow the stock; a strategy that earns little per trade can lose all of it to these costs. Paper trades carry none of them, which is why every live figure in this guide says "costs not included".
 
-The backtests behind the strategy badges can charge slippage, a commission and the short borrow fee, but the registry rows do not record whether a run did, so each card says "costs not recorded" ([chapter 5](/insights/guide/strategies#reading-a-card)).
+The backtests behind the strategy badges can charge slippage, a commission and the short borrow fee, but the registry rows do not record whether a run did, so each card says "costs not recorded" ([chapter 5](/guide/strategies#reading-a-card)).
 
 Tax is the other drag. In many countries gains on positions held for days or weeks are taxed differently from gains held for years, and very frequent trading can change how an account is treated. Rules differ by country and by person: this guide gives no tax advice, and every result in it is labelled "before tax". For your own case, ask a tax adviser.
 

@@ -88,7 +88,7 @@ def _offline(monkeypatch):
     monkeypatch.setattr("swingbot.core.market.events.get_next_earnings_datetime", lambda t: None)
     monkeypatch.setattr("swingbot.admin.watchlist_rows.get_daily_data_batch",
                         lambda tickers, period="6mo": {})
-    monkeypatch.setattr("swingbot.admin.watchlist_rows.is_us_market_active", lambda: False)
+    monkeypatch.setattr("swingbot.admin.watchlist_rows.is_priced_session_active", lambda: False)
     monkeypatch.setattr("swingbot.core.marketdata.backtest_cache.ensure_cached_background",
                         lambda t: None)
     # v227: /feed-posts reads the side engine, which the suite does not run.

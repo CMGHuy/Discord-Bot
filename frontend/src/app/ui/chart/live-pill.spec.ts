@@ -47,6 +47,11 @@ describe('livePill (v255 §4)', () => {
       expect(pill({ ageS: 9000, status: status(session) })).toMatchObject({ state: 'closed', chip: 'CLOSED' });
     }
   });
+
+  it('stays on the session whatever the v266 phase says, so overnight is still CLOSED here (v267)', () => {
+    const overnight: MarketStatus = { ...status('closed'), phase: 'overnight' };
+    expect(pill({ ageS: 9000, status: overnight })).toMatchObject({ state: 'closed', chip: 'CLOSED' });
+  });
 });
 
 describe('nextTick and quoteAgeS', () => {

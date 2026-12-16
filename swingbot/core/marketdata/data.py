@@ -1112,6 +1112,29 @@ def get_current_price(ticker: str, ttl_seconds: int = _PRICE_CACHE_TTL_SECONDS,
 
 
 def is_us_market_active(now=None) -> bool:
+    """Whether the US market is live now. v267: under SESSION_MODEL=23x5 this
+    is v266's `is_market_live` (overnight counts; the 20:00-21:00 pause,
+    holidays and the closed week do not). Under rth, the old 04:00-20:00 New
+    York weekday rule, unchanged. `now` (aware) is for tests."""
+    from swingbot.core.market import session
+    if session.session_model() == "23x5":
+        return session.is_market_live(now)
+    return _tape_hours_active(now)
+
+
+def is_priced_session_active(now=None) -> bool:
+    """Whether the quote feeds the admin pages warm from price this moment.
+    v267: under 23x5 every live phase but overnight -- the configured Alpaca
+    live feed (IEX by default) and yfinance carry no overnight prints, so a
+    page fetch overnight only re-reads yesterday's after-hours last trade.
+    Under rth, the old 04:00-20:00 New York weekday rule, unchanged."""
+    from swingbot.core.market import session
+    if session.session_model() == "23x5":
+        return session.is_market_live(now) and session.session_phase(now) != session.PHASE_OVERNIGHT
+    return _tape_hours_active(now)
+
+
+def _tape_hours_active(now=None) -> bool:
     """
     Returns True when any US equity market session is currently open:
       Pre-market:  4:00 AM – 9:30 AM  ET

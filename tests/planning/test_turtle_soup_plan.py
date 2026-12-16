@@ -159,14 +159,16 @@ def test_the_branch_is_bullish_only_and_returns_the_builder_tuple():
     assert builders._STRUCTURAL_BRANCHES[TURTLE_SOUP] is builders._turtle_soup_branch
 
 
-def test_build_strategy_plan_makes_a_single_leg_market_plan():
+def test_build_strategy_plan_makes_a_single_leg_market_plan(monkeypatch):
+    monkeypatch.setattr(config, "SESSION_MODEL", "23x5")
     df = _frame()
     stop, target = _real_stop_and_target(df)
     plan = _built(df, _map(target))
     assert plan is not None
     assert plan.stop_loss == pytest.approx(stop)
     assert plan.tp1 == pytest.approx(target)
-    assert (plan.entry_type, plan.trigger_price, plan.entry_price) == ("market", 100.0, 100.0)
+    assert (plan.entry_type, plan.trigger_price) == ("market", 100.0)
+    assert (plan.status, plan.entry_price, plan.waits_next_open) == ("PENDING", None, True)
     assert (plan.tp1_fraction, plan.breakeven_trigger_fraction,
             plan.hold_cap_bars, plan.tp2) == (1.0, 1.0, 10, None)
     assert (plan.source, plan.strategy, plan.direction) == ("strategy", TURTLE_SOUP, "bullish")
@@ -193,3 +195,11 @@ def test_rejection_reason_names_why_no_plan_was_built():
     df = _frame()
     _, target = _real_stop_and_target(df)
     assert tsp.turtle_soup_rejection_reason(df, T, HZ, level_map=_map(target)) == tsp.PLAN_OTHER
+
+
+def test_build_strategy_plan_fills_at_build_under_the_rth_model(monkeypatch):
+    """v267: byte-identical build under SESSION_MODEL=rth."""
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")
+    df = _frame()
+    plan = _built(df, _map(_real_stop_and_target(df)[1]))
+    assert (plan.status, plan.entry_price, plan.waits_next_open) == ("ACTIVE", 100.0, None)

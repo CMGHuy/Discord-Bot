@@ -233,6 +233,31 @@ rewrites it. Check `alembic history` first: a revision stacked on `v255_001`
 later is rolled back too. Rolling forward re-runs the backfill, which only fills
 missing keys.
 
+**Rolling back past v267: downgrade first, from the new image.** Before
+switching to an image older than v267, run from the image still running:
+
+    bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot alembic downgrade v266_001"
+
+This drops `plan_rth_cf` (the RTH counterfactual rows are lost; the one-shot
+comparison cannot be rebuilt for plans already closed). **Dump it first** so the
+arm survives: `docker compose exec -T db pg_dump -U swingbot -d swingbot -t plan_rth_cf > backups/plan_rth_cf-<date>.sql`
+(a code-only rollback that keeps the database needs neither the dump nor the
+downgrade; the table is then simply unread). Then delete the brake
+row, which an older image never reads but its JSON export may pick up:
+`DELETE FROM killswitch WHERE key = 'ext_brake'`.
+
+**Older images strip the v267 plan fields.** An image older than v267 does not
+know `ext_eligible`, `activated_at`, `fill_session`, `exit_session`,
+`net_r_total`, `fill_print` or `exit_print`: it drops them from any plan it
+re-saves (`plan_from_dict` keeps known fields only, the store writes the whole
+plan). After rolling forward again those plans read as regular-hours-only and
+fall out of the frozen N = 100 comparison population, with no log line. Note the
+rollback window (start and end, UTC) in the spec's `## Results`, and treat every
+plan open or closed inside it as excluded from the comparison. Do not add a
+v267 row to `INCOMPATIBLE_BOUNDARIES`: that would block every rollback past v267,
+which this paragraph exists to allow. `scripts/ops/rollback_to.sh` needs no
+other extra step.
+
 **Rolling back past v266: downgrade `v266_001` first, from the new image.**
 The image-only path aborts before `up` when the older image does not know
 `v266_001` (the two RTH-guard counter columns on `refresher_heartbeat`). Read
@@ -793,6 +818,8 @@ It never runs under `--dry-run` or `--test`, and it can never change the heartbe
 
 **Resource watch (v264).** Each live `heartbeat_watch.sh` run ends with `resource_check`, every day, weekends included: `docker stats` for every container's memory against its limit (the `mem_limit` lines in `docker-compose.yml`), `df` for the disk holding `/opt/swing-bot`, and the age of `logs/housekeeping_status.json`. The decision is made by `scripts/ops/resource_watch.py`, stdlib only and run with host `python3`. Above 80 %, or with a status file older than 36 h, it posts one "Resource WARNING" per rise to `OPS_ALERT_WEBHOOK_URL`. When v261's `scripts/ops/emit_event.py` is present, it also writes one `error` event (`logger=host.resource`; the event writer drops weekend days, the webhook post does not). The notice resets below 70 % without posting: one `resource change target=... from=high to=ok` line goes to `logs/heartbeat_watch.log`. Before the first housekeeping run the status is `missing`, which is logged once and never posted. Per-target state is kept in `logs/resource_watch.state` (JSON) and advances only after a delivered post. Delete that file to re-arm every target. Dry runs and `--test` skip the step. The cadence is the existing `*/5`, not every minute: the hysteresis and the 36 h staleness need nothing finer.
 
+**Admin memory and malloc arenas (2026-12-15).** The first recurring warning was the admin container at 86-96 % of its 1100m limit. It was not a leak: its live Python heap is ~230 MB under the production request mix, and the rest of its ~1 GB RSS was freed memory that glibc keeps in per-thread malloc arenas (default 8 per vCPU = 16, one per gunicorn thread; 13 arena heaps held ~500 MB). The image now sets `ENV MALLOC_ARENA_MAX=2` (Dockerfile runtime stage), so every container gets it. To check a container: `docker exec <name> env | grep MALLOC` and its worker's `RssAnon` in `/proc/<pid>/status`; a fresh admin worker should level off well under 750 MB (its `mem_reservation`). If it climbs again with the cap in place, look for live growth (an unbounded cache) before raising `mem_limit`.
+
 **Host files (v264).** `deploy/host/logrotate-swing-bot` rotates `logs/restic.log`, `pitr_backup.log`, `pitr_verify.log`, `backup.log`, `*_cron.log` and `heartbeat_watch.log` weekly, keeping 8 compressed copies (`copytruncate`). `deploy/host/journald-swing-bot.conf` caps the journal at `SystemMaxUse=200M`. `deploy/hetzner-setup.sh` installs both on a new VM. On the running VM, install them after the deploy that ships them, through `mirror-prod`:
 
     bash scripts/ops/ssh-hetzner.sh "install -m 0644 /opt/swing-bot/deploy/host/logrotate-swing-bot /etc/logrotate.d/swing-bot && install -d -m 0755 /etc/systemd/journald.conf.d && install -m 0644 /opt/swing-bot/deploy/host/journald-swing-bot.conf /etc/systemd/journald.conf.d/swing-bot.conf && systemctl restart systemd-journald"
@@ -812,7 +839,7 @@ marks, two content hashes (a trade record and the whole `signal_state` table), r
 target`, so rows committed later in that second never cause a false FAIL), and `restic-spot`: one
 `market_data` file restored from the latest restic snapshot and compared by sha256 with a live file
 unchanged since that snapshot, or, when every file changed, with the snapshot's own recorded blob hash.
-Cron runs it on the 2nd at 04:30 under the restic lock (Backups table). It first reads `MemAvailable`
+Cron runs it on the 2nd at 04:30 under the restic lock (Backups table). It runs unattended beside the live bot: its scratch Postgres is capped at 512 MB and the `MemAvailable` floor is the only guard, so a run inside an overnight 23/5 scan window is expected, not a fault. A run skipped by the lock or by memory writes no status file (memory writes `skipped-memory`), and the watch reports `STALE` daily from day 35: the response is the hand run below, not waiting for the next 2nd. It first reads `MemAvailable`
 from `/proc/meminfo` and skips below 900 MB. A `trap` tears the scratch project down on every exit,
 including a failure or a signal. Every run prints exactly one VERDICT (a `status write failed` or `ops notice` warning may follow it in
 `logs/pitr_drill.log`, so read it with `grep ^VERDICT`):
@@ -848,7 +875,7 @@ replays one into a throwaway database (no default target; `swingbot` needs
 
 **Off-VM copy and stable snapshots (v120).** Every backup above sits on this VM's own disk. `/backup-pull` (`scripts/ops/pull_backups.sh`, run from the dev machine's main tree) brings a verified rebuild-from-zero set (a fresh `pg_dump`, `.env`, `deploys.jsonl`, an incremental mirror of `market_data/`) into the gitignored `backups/` there; since v265 the Windows scheduled task `SwingBot backup pull` runs it daily (see "Scheduled pull (v265)" below), and `/backup-pull` still runs it by hand. `/stable-snapshot <note>` pins a known-good point for good: `backups/stable/<name>/` on the VM (dump, `.env`, deploy record, manifest), a restic snapshot tagged `stable`, and an annotated `stable-*` git tag; `scripts/ops/restore_stable.sh <name> --dry-run` shows what restoring it would do (a real run needs `--i-mean-it`). Both run as root through `ssh-hetzner.sh`; git on the VM runs as `deploy`. Drills and numbers: `DB_RESTORE.md`, section "Off-VM copy and stable snapshots (v120)".
 
-**Scheduled pull (v265).** `scripts/ops/install_pull_task.ps1`, run once by the partner from the main checkout (`powershell -ExecutionPolicy Bypass -File scripts/ops/install_pull_task.ps1`; `-WhatIf` prints the task XML and registers nothing), registers the Windows task `SwingBot backup pull`: daily at 09:00 local, a missed run starts as soon as the PC is on (`StartWhenAvailable`), only with a network, and only while the partner is logged on (`ssh-hetzner.sh` needs `wsl ssh`, which needs the logon session). It runs `scripts/ops/pull_backups.sh` through Git Bash and appends to `backups/pull_task.log` in the main checkout. This is the one recorded exception to "scheduled work runs on the VM" (`docs/claude/working-conventions.md`): a pull to the PC can only run on the PC. Every started pull tells the VM how it went: a verified pull writes `/opt/swing-bot/backups/LAST_PC_PULL` (`<iso> <bytes> <manifest sha256>`) and `backups/status/pc_pull.json`; a failed one writes `/opt/swing-bot/backups/LAST_PC_PULL_FAILED` (`<iso> <step>:rc=<n>`, step `stage`, `stream`, `verify`, `extract`, `finish` or `legacy`), which a later good pull leaves in place (the watch compares its stamp with `pc_pull.json`). A marker that cannot be written prints `pull_backups: WARNING could not record ...` and never changes the pull's exit code. The pull's own `backup_db.sh` run passes `--source pull` and writes no status, so the 09:00 pull never hides a dead 03:00 cron. v264's legacy archive (`backups/legacy/*.tar.gz` on the VM) is pulled once into the PC's `backups/legacy/<name>` with a `<name>.sha256` sidecar, outside the `--keep 10` rotation; the pull logs `legacy: none on VM`, `legacy: <name> already held` or `legacy: stored <name>`, and a legacy problem is a warning, never a failed pull. Two clocks watch the PC copy: the SessionStart `BACKUP` line warns when the last good pull is more than 7 whole days old (from day 8), the VM watch past 168 h, so the VM notice can come up to a day earlier. Rollback: `powershell -ExecutionPolicy Bypass -File scripts/ops/install_pull_task.ps1 -Uninstall`.
+**Scheduled pull (v265).** `scripts/ops/install_pull_task.ps1`, run once by the partner from the main checkout (`powershell -ExecutionPolicy Bypass -File scripts/ops/install_pull_task.ps1`; `-WhatIf` prints the task XML and registers nothing), registers the Windows task `SwingBot backup pull`: daily at 09:00 local, a missed run starts as soon as the PC is on (`StartWhenAvailable`), only with a network, and only while the partner is logged on (`ssh-hetzner.sh` needs `wsl ssh`, which needs the logon session). It runs `scripts/ops/pull_backups.sh` through Git Bash and appends to `backups/pull_task.log` in the main checkout. This is the one recorded exception to "scheduled work runs on the VM" (`docs/claude/working-conventions.md`): a pull to the PC can only run on the PC. Every started pull tells the VM how it went: a verified pull writes `/opt/swing-bot/backups/LAST_PC_PULL` (`<iso> <bytes> <manifest sha256>`) and `backups/status/pc_pull.json`; a failed one writes `/opt/swing-bot/backups/LAST_PC_PULL_FAILED` (`<iso> <step>:rc=<n>`, step `stage`, `stream`, `verify`, `extract`, `finish` or `legacy`), which a later good pull leaves in place (the watch compares its stamp with `pc_pull.json`). A marker that cannot be written prints `pull_backups: WARNING could not record ...` and never changes the pull's exit code. The pull's own `backup_db.sh` run passes `--source pull` and writes no status, so the 09:00 pull never hides a dead 03:00 cron. v264's legacy archive (`backups/legacy/*.tar.gz` on the VM) is pulled once into the PC's `backups/legacy/<name>` with a `<name>.sha256` sidecar, outside the `--keep 10` rotation; the pull logs `legacy: none on VM`, `legacy: <name> already held` or `legacy: stored <name>`, and a legacy problem is a warning, never a failed pull. Two clocks watch the PC copy: the SessionStart `BACKUP` line warns when the last good pull is more than 7 whole days old (from day 8), the VM watch past 168 h, so the VM notice can come up to a day earlier. Only one pull runs at a time (`backups/.pull.lock` on the PC, taken over after three hours); a second start, scheduled or by hand, exits 2 `another pull is running`. A task stopped by its two-hour limit gets no exit trap: the next pull marks any `pulls/<stamp>` newer than the last good one `.FAILED`, and the VM's `backups/outbox/<stamp>` (a `.env` copy and a dump) is swept by the next stage after 120 minutes; a rerun in the same minute as a killed pull replaces that stamp's outbox folder. Rollback: `powershell -ExecutionPolicy Bypass -File scripts/ops/install_pull_task.ps1 -Uninstall`.
 
 **Undoing an account reset (v189).** Clearing history (`!trades clear history`, `/trades-clear-history`, the admin "Clear history" action) is a full reset: it writes every closed trade, finished plan (with its stars, followers and notification claims) and balance-history point to `data/archives/account-reset-<UTC>.json` on the data volume, deletes them in one transaction, and reseeds the balance history with one point at the base balance, so the drawdown peak and the throttle restart there. It is refused while the kill switch is tripped unless forced (`force=true`, `!trades clear history force`), and it never releases the switch. To undo one, dry-run first: `bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T admin python scripts/ops/restore_account_reset.py data/archives/<file>.json"`, check the counts, then rerun with `--apply`. The restore re-inserts the archived rows in one transaction, removes that reset's reseed point and adds the restored realized P&L to every balance point written since; it refuses when a later reset has run since (restore the newest archive first). Archives are git-ignored and are not in the nightly `pg_dump`: copy one off the VM by hand if it must outlive the VM.
 
@@ -1012,9 +1039,9 @@ rolls back ([Rolling back](#rolling-back)).
 
 | Flag | Production value | Set |
 |---|---|---|
-| `ALERT_EARLY_POST` | `on` | 2026-12-12 15:00 UTC (V263-22; first session 2026-12-14, verdict pending) |
+| `ALERT_EARLY_POST` | `on` | 2026-12-12 15:00 UTC (V263-22; session 2026-12-14, verdict PASS by partner decision 2026-12-15) |
 | `HEAT_EARLY_RESERVE_PCT` | `25` | default, never set in `.env` |
-| `STREAM_MONITOR` | `off` | with the v263 release (V263-21) |
+| `STREAM_MONITOR` | `on` | 2026-12-15 19:27 UTC (V263-23; session 2026-12-16; first `stream.up` 19:27:38 UTC, 8 symbols) |
 
 One switch per weekday session, in order: `ALERT_EARLY_POST` (V263-22),
 then `STREAM_MONITOR` (V263-23). Set and unset each through `mirror-prod`:
@@ -1025,10 +1052,9 @@ already running keeps the value it read at its start.
 Session read-back (read-only):
 - Latency: `bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot python scripts/ops/events_report.py --date <YYYY-MM-DD> --json"`
   gives `latency.signal_to_post_s` and `latency.touch_to_detect_s`.
-- Early posting against the shadow end-of-scan set (`logs/early_post_shadow.jsonl`):
-  `bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot python scripts/reports/early_post_report.py --since <YYYY-MM-DD>"`.
-  The shadow file and this report are removed one release after the
-  `ALERT_EARLY_POST` verdict (V263-24).
+- Early posting: the `ALERT_EARLY_POST` verdict and its numbers are in the
+  v263 spec's `## Results`. The shadow end-of-scan set, its JSONL file and its
+  report were removed by V263-24. Production file deleted 2026-12-15 (296 lines).
 
 Rollback: `python3 scripts/ops/env_set.py <FLAG> off` plus
 `docker compose kill -s HUP bot`. An `off` early-post scan is byte-identical
@@ -1129,6 +1155,47 @@ Both totals are cumulative columns on the `refresher_heartbeat` row
 (`rth_guard_mismatches`, `rth_guard_unexplained`) and show on System →
 Providers as "Daily-bar guard". Read-only check:
 `bash scripts/ops/ssh-hetzner.sh "grep -h 'rth_guard' /opt/swing-bot/logs/*.log | tail -20"`.
+
+### v267 23h plan lifecycle rollout
+
+Deploy after v266 has run at least one trading day with its bar measurement
+recorded (spec § Rollout). All four settings hot-reload
+(`python3 scripts/ops/env_set.py <KEY> <value>` plus `docker compose kill -s HUP bot`);
+none is in `.env` until changed, so the defaults apply.
+
+| Setting | Default | Effect |
+|---|---|---|
+| `EXT_ENTRIES` | `on` | new plans rest their entry limit and targets outside regular hours; `off` keeps entries and targets in regular hours, stops still rest 23h. Reaches only plans issued afterwards. |
+| `EXT_PRINT_BAND_R` | `0.10` | how far outside the NBBO, in R, a print may sit and still count |
+| `EXT_QUOTE_MAX_AGE_S` | `60` | oldest quote that lets a print count without a second confirming poll |
+| `EXT_LOSS_STREAK` | `4` | consecutive outside-regular stop-outs that set the extended-hours brake |
+
+Before the first overnight session after the deploy, if the spec's
+`## Results` has no provider-check table yet, run it (read-only, during an
+`overnight` phase):
+`bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot python - AAPL SPY NVDA" < scripts/ops/overnight_feed_check.py`.
+
+The brake: the Risk page's "Resting orders" panel shows it and clears it
+(`POST /api/v1/risk/ext-brake`). Read-only check:
+`bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T db psql -U swingbot -d swingbot -c \"SELECT key, engaged, engaged_at, doc->>'reason' AS reason, doc->>'streak' AS streak FROM killswitch\""`.
+The counterfactual table fills after each close
+(`SELECT count(*) FROM plan_rth_cf`); the verdict is
+`scripts/reports/rth_cf_verdict.py` (spec § 6), whose `--append` runs once,
+at N = 100. The ledger file is baked into the image: run `--append` in a
+checkout of this repo pointed at the production database, never inside the
+container (its filesystem is reset by a restart, which would reset the
+duplicate-id guard that keeps the comparison one-shot), then commit the new
+ledger row and the spec's `## Results` figures. Until a new image ships, the
+Insights tab "23h vs RTH" recomputes and shows the decisive verdict on every
+request once N reaches 100.
+
+Rollback order: (1) `EXT_ENTRIES off` plus SIGHUP (resting plans keep their
+stamp; stops still rest 23h); (2) `SESSION_MODEL=rth` (v266) for the old
+regular-hours model of fills and exits. It does **not** switch off the heat
+rejection at issue: `issue_gate.issue_rejection` ignores the session model on
+every issue path, so if resting plans starve issuance, only the previous image
+(3) removes it; (3) the previous image per
+[Rolling back](#rolling-back), downgrading past v267 first.
 
 ## Not scheduled yet: the option-chain archive
 

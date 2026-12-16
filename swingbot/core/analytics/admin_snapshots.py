@@ -110,13 +110,23 @@ def build_inputs(*, computed_at: datetime, quotes: dict | None = None, fx: dict 
     }
 
 
+def _close_day_forming(now: datetime, close_et: datetime) -> bool:
+    """True while the last close's day is still the current day, so its bar
+    may not be written yet. v267: the v266 trade date under 23x5 (it ends at
+    20:00, today's grace hour); the calendar-and-hour rule under rth. A naive
+    `now` reads as ET, as last_regular_close reads it."""
+    if session.session_model() == "23x5":
+        return session.trade_date(now) == close_et.date()
+    now_et = session.now_et(now)
+    return now_et.date() == close_et.date() and now_et.hour < _SCAN_GRACE_HOUR_ET
+
+
 def expected_bar_date(now: datetime | None = None) -> date:
     """The date of the last session whose daily bar the scan has had its chance to write."""
     now = _now() if now is None else now
     close = session.last_regular_close(now)
-    now_et = session.now_et(now)    # one reading of a naive `now` (ET), as last_regular_close
     close_et = close.astimezone(session.US_MARKET_TZ)
-    if now_et.date() == close_et.date() and now_et.hour < _SCAN_GRACE_HOUR_ET:
+    if _close_day_forming(now, close_et):
         previous = session.last_regular_close(close - timedelta(seconds=1))
         return previous.astimezone(session.US_MARKET_TZ).date()
     return close_et.date()

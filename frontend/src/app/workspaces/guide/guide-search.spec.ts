@@ -18,7 +18,7 @@ const BODIES: Record<string, GuideChapter> = {
 
 describe('plainText', () => {
   it('drops tags, comments, link targets and Markdown marks', () => {
-    expect(plainText('<!-- figure:x --> **Bold** [the glossary](/insights/guide/glossary) <details>`code`</details>'))
+    expect(plainText('<!-- figure:x --> **Bold** [the glossary](/guide/glossary) <details>`code`</details>'))
       .toBe('Bold the glossary code');
   });
 

@@ -664,6 +664,24 @@ def _stop_only_sizing(entry, stop_loss) -> dict | None:
         return None
 
 
+def _positive(value) -> bool:
+    """Whether a stored share count is a positive number."""
+    try:
+        return value is not None and float(value) > 0
+    except (TypeError, ValueError):
+        return False
+
+
+def _size_from_fill(t: dict, fill_price: float) -> None:
+    """Size a placeholder that carries no shares from its fill (pre-v267 path)."""
+    sizing = _paper_sizing(fill_price, t["stop_loss"], t.get("direction"),
+                           t.get("gap_sizing"), t.get("ticker", ""))
+    if sizing is not None:
+        t["shares"] = sizing["shares"]
+        t["position_value"] = sizing["position_value"]
+        t["sizing_mode"] = sizing["mode"]
+
+
 def _paper_sizing(entry, stop_loss, direction, gap_sizing, label) -> dict | None:
     """The paper book's share count, from the alert's one sizing path (v183).
 
@@ -1012,10 +1030,9 @@ class TradeLog:
         time (see scan_run.py's log_trade() call, fired while the plan is still
         PENDING and waiting for its trigger) onto its real fill price.
 
-        Re-derives shares/position_value from the fill (not the trigger price
-        scan-detection sized against) -- stop_loss is unchanged by a fill, so
-        this is the same `_paper_sizing` call `log_trade()` made (the stamp is
-        read back from the record), just with the corrected entry. Returns the trade id, or None if no
+        v267: shares are fixed at issue (spec § 1, § 3): the fill moves `entry`
+        and `position_value` only. A placeholder without a positive share count
+        is sized from the fill as before. Returns the trade id, or None if no
         placeholder trade exists for this plan (log_trade may have failed,
         or trade_log was wired in after the alert was built) -- PlanManager
         falls back to creating one fresh in that case.
@@ -1032,12 +1049,10 @@ class TradeLog:
             if t is None:
                 return None
             t["entry"] = fill_price
-            sizing = _paper_sizing(fill_price, t["stop_loss"], t.get("direction"),
-                                   t.get("gap_sizing"), t.get("ticker", ""))
-            if sizing is not None:
-                t["shares"] = sizing["shares"]
-                t["position_value"] = sizing["position_value"]
-                t["sizing_mode"] = sizing["mode"]
+            if _positive(t.get("shares")):
+                t["position_value"] = round(float(t["shares"]) * fill_price, 2)
+            else:
+                _size_from_fill(t, fill_price)
             self._db_upsert(t, conn=conn)
             return t["id"]
 

@@ -293,7 +293,30 @@ weekend frozen-bar case; that is accepted.
 
 ## Results
 
-_Filled after each switch-on session._
+### Rollout step 2: `ALERT_EARLY_POST=on`, 2026-12-14 (V263-22)
+
+Switch on 2026-12-12 15:00 UTC (mirror commit 05a9a7681), NY session 2026-12-14, bot 2.23.3.
+Reserve 25.0 % of a 6.0 % heat cap; `MAX_ALERTS_PER_SCAN` 10.
+
+| Measure | Value | Target | Result |
+|---|---|---|---|
+| `signal_to_post_s` p50 / p90 (n) | 44.6 s / 54.4 s (14) | p50 ≤ 15 s (pass rule); p90 ≤ 30 s (goal) | FAIL on the rule; waived by the partner (below) |
+| `scan_start_to_post_s` p50 / p90 (n) | 101.0 s / 140.8 s (14) | reported | — |
+| Posted early, not in the shadow set | 0 of 14 (0.0 %) | ≤ 5 % | PASS |
+| Shadow alerts not posted (suppressed, held and dropped, or not built) | 13 | reported | — |
+| Heat at scan end: max / cap; scans over the cap | 0.022 % / 6.0 %; 0 | never above the cap | PASS |
+| Early-posted plans: n, score p50 | 14, 70 | reported | — |
+| Held plans: n, score p50 | 0, — | reported (judges the 25 % reserve) | — |
+| Suppressed siblings: n; weaker sibling posted first | 0; 0 | reported | — |
+| Early-path log lines (`scan.early_post`) | 0 | 0 expected | — |
+
+179 scans in the NY day. Flag-off baseline (2026-12-11, n=25): `signal_to_post_s` p50 117 s / p90 187 s.
+
+**Verdict: PASS (partner decision, 2026-12-15).** Rules 1 and 2 pass outright. Rule 3 misses: the p50 is 44.6 s against 15 s. The partner accepted the cut from 117 s to 44.6 s (−62 %) as a pass and kept the switch on. The 15 s target moves to a follow-up spec.
+
+Where the 44 s goes (MU, the first early post, 12:31:48 → 12:32:33 UTC): frame analysed → plan armed ~8 s; plan armed → chart generated ~19 s, while the scan's analysis threads keep running; chart done → early post starts ~15 s, waiting in the early-post queue; early post → Discord ack ~3 s. The other 13 alerts fall between 29 s and 67 s. The chart sits on the critical path. The follow-up the partner set: plan and post the simple alert (no chart) at once, then build the full alert from the same plan and render its chart afterwards.
+
+Reserve: no plan was held, so the session says nothing about the 25 % reserve. Held vs early-posted score p50 cannot be compared.
 
 ## Panel review
 

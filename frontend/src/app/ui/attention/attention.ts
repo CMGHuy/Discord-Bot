@@ -19,6 +19,7 @@ const OPEN_STATUSES: ReadonlySet<string> = new Set(['ACTIVE', 'PARTIAL']);
 /** plan_manager `_STOPPED_REASONS`. */
 export const STOPPED_REASONS: ReadonlySet<string> = new Set(['loss', 'scratch', 'tp1_runner_be', 'tp1_runner_trail']);
 const EPS = 1e-9;
+const KNOWN_PHASES: ReadonlySet<string> = new Set(['overnight', 'premarket', 'regular', 'afterhours', 'pause', 'closed']);
 
 export interface AttentionCue {
   kind: AttentionKind;
@@ -100,8 +101,16 @@ export function eventCue(row: TradeRow): AttentionCue | null {
   }
 }
 
+/** Nothing trades (v267 spec § 8). With the v266 phase present: the
+ *  weekend/holiday close and the 20:00-21:00 pause only; the overnight,
+ *  pre-market and after-hours sessions trade. Without it (an older server)
+ *  the v253 rule: anything but the regular session reads closed. An unknown
+ *  phase string falls back to that rule too. */
 export function marketClosed(status: MarketStatus | null): boolean {
-  return status !== null && status.session !== 'regular';
+  if (status === null) return false;
+  const phase = status.phase;
+  if (phase && KNOWN_PHASES.has(phase)) return phase === 'closed' || phase === 'pause';
+  return status.session !== 'regular';
 }
 
 export function staleThresholdS(status: MarketStatus | null, windowS: number): number {

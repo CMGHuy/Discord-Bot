@@ -591,6 +591,8 @@ def test_manager_emits_a_suggestion_once_and_never_sizes_money(monkeypatch):
     mgr = plan_manager.PlanManager.__new__(plan_manager.PlanManager)
     mgr.store = _Store()
     mgr.atr_fn = None
+    mgr._obs = None                     # v267: no observation is being stepped
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")   # wall-clock-free
 
     events = mgr._step_partial(plan, 102.0)
     assert [e.transition for e in events] == ["pyramid_add"]

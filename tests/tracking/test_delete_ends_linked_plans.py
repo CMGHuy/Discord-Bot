@@ -83,6 +83,16 @@ def test_a_position_delete_queues_a_closed_notice_and_resend_emits_it(tlog, stat
     assert _resent() == [("p1", "closed", {"reason": "trade_deleted", "_resend": True})]
 
 
+@pytest.mark.parametrize("status", ["ACTIVE", "PARTIAL"])
+def test_a_position_delete_books_no_exit_so_the_plan_stays_unpriced(tlog, status):
+    """v267 (partner, 2026-12-14): a delete removes the trade outright -- there
+    is no exit price to book, so none is invented and net_r_total stays None
+    (a PARTIAL's banked TP1 alone is not the trade's R)."""
+    tlog.delete_trade(_open(tlog, status))
+    plan = PlanStore().get("p1")
+    assert plan.status == "CLOSED" and plan.net_r_total is None
+
+
 def test_deleting_a_partial_leaves_the_balance_where_it_was(tlog):
     """The copy says banked TP1 dollars never reached the balance: an open
     PARTIAL has no realized_pnl_amount until its close settles."""

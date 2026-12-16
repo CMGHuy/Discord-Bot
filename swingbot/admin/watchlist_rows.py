@@ -33,6 +33,7 @@ from swingbot.core.market.session import session_date
 from swingbot.core.marketdata import data_refresh, data_store
 from swingbot.core.marketdata.data import (
     get_daily_data_batch,
+    is_priced_session_active,
     is_us_market_active,
     peek_cached_batch_price,
     warm_batch_price_cache_background,
@@ -228,9 +229,11 @@ def _door_overlay(tickers: list[str]):
 def _layer_overlay(tickers: list[str]):
     """v171: prices from the shared quote cache, cache-only on the request
     (the under-1-second contract); symbols missing or older than the page's
-    window (every symbol on a fresh reload) warm in the background."""
+    window (every symbol on a fresh reload) warm in the background. v267: not
+    overnight -- no feed it warms from prices that session (see
+    data.is_priced_session_active)."""
     from swingbot.admin import freshness
-    if not is_us_market_active():
+    if not is_priced_session_active():
         return {}, {}
     entries = freshness.cached_quotes(list(tickers))
     window = freshness.page_window_s()
@@ -275,8 +278,9 @@ def _stamp_door(row: dict, quote) -> dict:
 
 
 def _live_overlay(tickers: list[str]) -> dict[str, float]:
-    """Cached intraday quotes while the US market is open, {} otherwise."""
-    if not is_us_market_active():
+    """Cached intraday quotes while a priced session runs, {} otherwise (v267:
+    not overnight, which no feed it warms from prices)."""
+    if not is_priced_session_active():
         return {}
     try:
         live = peek_cached_batch_price(list(tickers)) or {}

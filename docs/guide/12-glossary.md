@@ -2,7 +2,7 @@
 title: Glossary
 slug: glossary
 order: 12
-reviewed_for: 2.19.5
+reviewed_for: 2.24.0
 sources:
   - swingbot/core/backtesting/registry.py:Badge
   - swingbot/core/backtesting/registry.py:decay_for
@@ -19,6 +19,7 @@ sources:
   - swingbot/config.py:PORTFOLIO_HEAT_CAP_PCT
   - swingbot/config.py:CORRELATED_HEAT_CAP_PCT
   - swingbot/config.py:STRATEGY_ALERTS_MODE
+  - swingbot/core/edge/issue_gate.py:issue_rejection
 ---
 
 > **In plain words** Every word the guide uses, in one place. Each term has its own link, so other chapters point straight at it.
@@ -169,15 +170,15 @@ A plan that broke a rule. It is logged as `plan rejected (` with the reason and 
 
 ### Portfolio heat
 
-The total risk of every open trade at its stop, as a share of the account. A new trade that would push it over {{PORTFOLIO_HEAT_CAP_PCT}} is posted as a size-0 alert. The Risk page shows the same figure.
+The total risk of every open trade at its stop and every plan waiting for its entry at its planned stop, as a share of the account. A new plan that would push it over {{PORTFOLIO_HEAT_CAP_PCT}} is rejected and never posted. The Risk page shows the same figure.
 
 ### Correlated heat
 
-The risk sitting in one group of stocks whose daily returns correlate above {{correlation.threshold}} over {{correlation.window}}, capped at {{CORRELATED_HEAT_CAP_PCT}} of the account.
+The risk sitting in one group of stocks whose daily returns correlate above {{correlation.threshold}} over {{correlation.window}}, capped at {{CORRELATED_HEAT_CAP_PCT}} of the account. A new plan past it is rejected.
 
 ### Size-0 alert
 
-An alert a heat cap or the kill switch blocks. It still posts, flagged, with a suggested size of zero, so you see what the cap cost.
+An alert the kill switch blocks. It still posts, flagged, with a suggested size of zero, so you see what the pause cost. A heat cap rejects the plan instead.
 
 ### Suggested size
 
@@ -186,6 +187,10 @@ The number of shares that loses the risk per trade at the stop for the account s
 ### Gap through the stop
 
 The price opens beyond the stop, so the fill is worse than −1R. Risk and heat are measured to the stop, not to the gap.
+
+### Resting order
+
+An entry, stop or target order that waits at the broker and fills by itself when price reaches it, at any hour the market trades. US stocks trade 23 hours a day on weekdays, so the bot books every open plan's stop, and for a plan issued with extended-hours entries on also its entry and targets, as resting orders around the clock.
 
 ### Drawdown throttle
 

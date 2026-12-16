@@ -121,7 +121,9 @@ def quote_age(q: Optional[QuoteDetail], now: Optional[datetime] = None) -> tuple
 
 
 def _daily_stale(ticker: str) -> bool:
-    """The yfinance daily file is missing or older than the page window."""
+    """The yfinance daily file is missing or older than the page window.
+    v267: the short window only while a priced session runs -- overnight the
+    daily bar does not change, so it keeps the scan cache's long window."""
     import os
     import time
     from swingbot.core.marketdata import data, data_store
@@ -130,7 +132,7 @@ def _daily_stale(ticker: str) -> bool:
         age = time.time() - os.path.getmtime(path)
     except OSError:
         return True
-    limit = page_window_s() if data.is_us_market_active() else config.SCAN_CACHE_MAX_AGE_HOURS * 3600
+    limit = page_window_s() if data.is_priced_session_active() else config.SCAN_CACHE_MAX_AGE_HOURS * 3600
     return age > limit
 
 

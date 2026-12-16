@@ -34,6 +34,7 @@ def seams(monkeypatch):
     monkeypatch.setattr(risk_payload, "_closed_history", lambda: [])
     monkeypatch.setattr(risk_payload, "_open_trades",
                         lambda: [trade("AAPL", 1), trade("MSFT", 2)])
+    monkeypatch.setattr(risk_payload, "_resting_inputs", lambda: ([], 1.0))
 
 
 def test_off_path_risk_matches_the_golden_payload(golden_book, monkeypatch):
@@ -116,7 +117,7 @@ STATE = {"open_trades": [trade("AAPL", 1)], "balance": 10_000.0, "open_heat": 0.
          "heat_cap": 6.0, "sector_heat": {"Tech": 0.5}, "unmapped_count": 0,
          "clusters": [], "throttle_mult": 1.0, "paused": False, "availability": {}}
 BODY_KEYS = {"heat", "availability", "positions", "sector_heat", "unmapped_count",
-             "clusters", "throttle", "metrics", "correlation"}
+             "clusters", "throttle", "metrics", "correlation", "resting_heat", "issue_heat"}
 
 
 def test_market_body_carries_no_live_control_fields(seams):

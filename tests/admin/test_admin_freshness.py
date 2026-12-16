@@ -106,7 +106,7 @@ def test_the_dashboard_summary_prices_at_the_dashboard_tier(admin_app, monkeypat
 @pytest.fixture
 def overlay(monkeypatch):
     monkeypatch.setattr(config, "MARKETDATA_LAYER", "on")
-    monkeypatch.setattr(watchlist_rows, "is_us_market_active", lambda: True)
+    monkeypatch.setattr(watchlist_rows, "is_priced_session_active", lambda: True)
     monkeypatch.setattr(watchlist_rows, "_cached_daily", lambda t: make_ohlcv([100.0, 101.0]))
     entry = Entry(_q("AAPL", 190.0, age=3.0), _now() - timedelta(seconds=3), "alpaca", "hit")
     monkeypatch.setattr(freshness, "cached_quotes", lambda t: {"AAPL": entry})

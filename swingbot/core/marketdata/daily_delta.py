@@ -114,7 +114,15 @@ def _utc_now() -> datetime:
 
 
 def _today_ny() -> date:
-    return _utc_now().astimezone(NY).date()
+    """Today for the crawl's stale check. v267: the v266 trade date under
+    SESSION_MODEL=23x5 (Tuesday from Monday 21:00 New York; the calendar date in
+    the pause and when closed); the New York calendar date under rth. The persist
+    cut does not read it (`last_persistable`).
+    """
+    now = _utc_now()
+    if session.session_model() == "23x5":
+        return session.trade_date(now) or now.astimezone(NY).date()
+    return now.astimezone(NY).date()
 
 
 def _clock(today: date | None, now: datetime | None) -> tuple[date, datetime | None]:

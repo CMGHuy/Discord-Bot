@@ -34,6 +34,7 @@ import {
   LiveLossWatch,
   MarketMeta,
   OverrideFidelity,
+  RthCfPayload,
   TuneDefaults,
 } from '../api/models';
 import { HistogramBin } from '../ui/histogram';
@@ -212,10 +213,10 @@ function numberOrNull(record: Record<string, unknown> | undefined, key: string):
  *  Attribution and Execution. Tabs, not sub-navigation: a second level of
  *  nav inside one of six workspaces reintroduces exactly the depth the IA
  *  change removed. */
-export type AnalyticsTab = 'overview' | 'attribution' | 'execution' | 'edge' | 'pipeline' | 'tuning' | 'partials' | 'cancels' | 'benchmark';
+export type AnalyticsTab = 'overview' | 'attribution' | 'execution' | 'edge' | 'pipeline' | 'tuning' | 'partials' | 'cancels' | 'rth-cf' | 'benchmark';
 
 export const ANALYTICS_TABS: readonly AnalyticsTab[] =
-  ['overview', 'attribution', 'execution', 'edge', 'pipeline', 'tuning', 'partials', 'cancels', 'benchmark'] as const;
+  ['overview', 'attribution', 'execution', 'edge', 'pipeline', 'tuning', 'partials', 'cancels', 'rth-cf', 'benchmark'] as const;
 
 /** Old `?tab=` values keep working (spec D1). A bookmark or a Discord link
  *  posted before v94 lands on the tab that now answers its question rather
@@ -229,7 +230,7 @@ export const LEGACY_TABS: Record<string, AnalyticsTab> = {
 export type PanelKey =
   | 'performance' | 'equityCurve' | 'byDimension' | 'heatGrid' | 'exitQuality'
   | 'journal' | 'strategies' | 'calibration' | 'plans'
-  | 'byHorizon' | 'byDirection' | 'byDow' | 'partials' | 'overrideFidelity' | 'varianceBand' | 'benchmark'
+  | 'byHorizon' | 'byDirection' | 'byDow' | 'partials' | 'overrideFidelity' | 'varianceBand' | 'benchmark' | 'rthCf'
   | 'rHistogram' | 'dailyR';
 
 export const DEFAULT_SCOPE: BookScope = {
@@ -435,6 +436,8 @@ interface AnalyticsSlice {
   plans: AnalyticsPlans | null;               plansError: string | null;
   /** v142 — the Partials tab's one payload. */
   partials: AnalyticsPartials | null;         partialsError: string | null;
+  /** v267 — the 23h-vs-RTH tab's one payload. Unscoped: it never feeds `scopeN`. */
+  rthCf: RthCfPayload | null;                rthCfError: string | null;
   /** v175 — the whole-book losing-run band (Overview's "Normal bad luck"
    *  panel). Unscoped: it never feeds `scopeN`. */
   varianceBand: AnalyticsVarianceBand | null; varianceBandError: string | null;
@@ -531,6 +534,7 @@ export const AnalyticsStore = signalStore(
       calibration: null, calibrationError: null,
       plans: null, plansError: null,
       partials: null, partialsError: null,
+      rthCf: null, rthCfError: null,
       benchmark: null, benchmarkError: null, benchmarkRange: '3M',
       benchmarkCapture: 'SPY', benchmarkLoadingMore: false,
       varianceBand: null, varianceBandError: null,
@@ -836,6 +840,8 @@ export const AnalyticsStore = signalStore(
     const loadPipeline = (): void => fetchPanel(api.analyticsPlans(), 'plans', 'plansError');
     const loadPartials = (): void =>
       fetchPanel(api.analyticsPartials(s()), 'partials', 'partialsError');
+    /** v267 — unscoped by design (V267-27): no `s()`. */
+    const loadRthCf = (): void => fetchPanel(api.rthCf(), 'rthCf', 'rthCfError');
 
     const benchmarkParams = (): BenchmarkParams => {
       const scope = store.scope();
@@ -1012,6 +1018,8 @@ export const AnalyticsStore = signalStore(
     const resolvePartials = (): Observable<void> =>
       resolveOne(api.analyticsPartials(s()), 'partials', 'partialsError');
 
+    const resolveRthCf = (): Observable<void> => resolveOne(api.rthCf(), 'rthCf', 'rthCfError');
+
     const resolveTuning = (): Observable<void> => routeRequest(api.jobs(), {
       start: () => {
         patchState(store, { loading: true });
@@ -1041,7 +1049,7 @@ export const AnalyticsStore = signalStore(
     const RESOLVERS: Record<AnalyticsTab, () => Observable<void>> = {
       overview: resolveOverview, attribution: resolveAttribution, execution: resolveExecution,
       edge: resolveEdge, pipeline: resolvePipeline, tuning: resolveTuning, partials: resolvePartials,
-      cancels: resolveCancels, benchmark: resolveBenchmark,
+      cancels: resolveCancels, 'rth-cf': resolveRthCf, benchmark: resolveBenchmark,
     };
 
     const resolveTab = (tab: AnalyticsTab): Observable<void> => {
@@ -1052,7 +1060,7 @@ export const AnalyticsStore = signalStore(
     const LOADERS: Record<AnalyticsTab, () => void> = {
       overview: loadOverview, attribution: loadAttribution, execution: loadExecution,
       edge: loadEdge, pipeline: loadPipeline, tuning: loadTuning, partials: loadPartials,
-      cancels: loadCancels, benchmark: loadBenchmark,
+      cancels: loadCancels, 'rth-cf': loadRthCf, benchmark: loadBenchmark,
     };
 
     const load = (): void => LOADERS[store.tab()]();
@@ -1088,6 +1096,7 @@ export const AnalyticsStore = signalStore(
           calibration: () => fetchPanel(api.analyticsCalibration(), 'calibration', 'calibrationError'),
           plans: () => fetchPanel(api.analyticsPlans(), 'plans', 'plansError'),
           partials: () => fetchPanel(api.analyticsPartials(s()), 'partials', 'partialsError'),
+          rthCf: loadRthCf,
           varianceBand: () => fetchPanel(api.analyticsVarianceBand(), 'varianceBand', 'varianceBandError'),
           overrideFidelity: loadOverrideFidelity,
           benchmark: loadBenchmark,

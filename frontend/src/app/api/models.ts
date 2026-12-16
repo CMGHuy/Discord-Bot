@@ -164,6 +164,22 @@ export interface Versions {
 
 /* -- trades ------------------------------------------------------------- */
 
+/** v267 spec § 4: how the entry order rests (`swingbot/core/presentation/order_line.py::order_mode`). */
+export type OrderMode = 'ext' | 'rth' | 'moo';
+
+/** v267 V267-22: the order line of a plan row (`order_line_doc`). `cancel_by`
+ *  is an ISO instant (20:00 New York under the 23x5 model), null when the
+ *  entry is not resting; `earnings_note` is always null on page loads (the row
+ *  never fetches earnings; the Discord alert carries it). */
+export interface OrderLine {
+  entry: number;
+  stop: number;
+  target: number;
+  mode: OrderMode;
+  cancel_by: string | null;
+  earnings_note: string | null;
+}
+
 /** A row in the trades list. The union of plan-backed and legacy positions:
  *  `origin` says which, and every field either side lacks is null. */
 export interface TradeRow extends RowQuoteFields {
@@ -265,6 +281,9 @@ export interface TradeRow extends RowQuoteFields {
      the plan. Null on a legacy row, which never had a plan. */
   created_at: string | null;
   trigger_price: number | null;
+  /** v267: the order line (Handoff 13). Null on a legacy row; absent from an
+   *  older server, so optional. */
+  order_line?: OrderLine | null;
   follow_score: number | null;
   /* SR7 — the status bar, computed server-side so the cell draws rather than
      calculates, and so the arithmetic lives next to the bot's own near-close
@@ -1096,6 +1115,31 @@ export interface AnalyticsPartials extends Scoped {
   thin_n: number;
   population: { filled: number; partial: number; unreadable: number };
 }
+/* -- v267: the live book against its RTH counterfactual ---------------- */
+
+/** One arm over a set of pairs (`swingbot/core/analytics/rth_pairs.py::arm_summary`).
+ *  `win_rate` is a fraction of filled pairs; `dollars` the sum of R at $100
+ *  per R; `max_dd_r` a positive depth. `win_rate` and `worst_r` are null when
+ *  nothing is filled; `exp_r` and `max_dd_r` are null only when `n` is 0. */
+export interface RthCfArm {
+  n: number; filled: number; exp_r: number | null; win_rate: number | null;
+  dollars: number | null; worst_r: number | null; max_dd_r: number | null;
+}
+export interface RthCfGroup { n: number; live: RthCfArm; cf: RthCfArm }
+export type RthCfSession = 'overnight' | 'premarket' | 'regular' | 'afterhours' | 'unfilled';
+export interface RthCfSummary {
+  n: number; unpriced: number; live: RthCfArm; cf: RthCfArm; population: RthCfGroup;
+  by_fill_session: Partial<Record<RthCfSession, RthCfGroup>>;
+  by_exit_session: Partial<Record<RthCfSession, RthCfGroup>>;
+}
+/** The pre-registered one-shot comparison (spec § 6): `pending` until
+ *  `n_required` eligible pairs exist; `off` when the CI's upper end is below 0. */
+export interface RthCfDecisive {
+  n: number; n_required: number; eligible: number; seed: number; resamples: number;
+  mean_diff: number | null; ci_low: number | null; ci_high: number | null; weeks: number | null;
+  window: { first: string; last: string } | null; verdict: 'pending' | 'off' | 'stay';
+}
+export interface RthCfPayload { summary: RthCfSummary; decisive: RthCfDecisive; pending: number; sampled: number }
 /** v175 — `GET /analytics/variance-band`: the whole closed book's losing-run
  *  band (`swingbot/core/analytics/variance_band.py`). Not `Scoped`: the band
  *  never follows the Analytics scope bar, and says so in `scope`. */
@@ -1784,6 +1828,12 @@ export interface Killswitch {
   last_known?: LastKnownKillswitch;
 }
 
+/** v267 Handoff 2: the extended-hours brake (killswitch row `ext_brake`) with
+ *  the `EXT_ENTRIES` switch beside it. `on` null = unreadable (the bot then
+ *  treats extended-hours entries as off). */
+export interface ExtBrake { on: boolean | null; reason: string | null; at: string | null; streak: number | null; entries: string }
+export interface ExtBrakeResult { ext_brake: ExtBrake }
+
 /** v106 -- the live data provider and how often Alpaca misses.
  *  `fallback_rate` is yfinance-fallback over everything Alpaca was asked for
  *  across the last `scans` scans that logged it; null when none did. From
@@ -1889,6 +1939,11 @@ export interface Risk {
   clusters: unknown[] | null;
   throttle: Throttle;
   killswitch: Killswitch;
+  /** v267 (V267-19): the issuer's heat, resting plans included, % of balance.
+   *  Optional: specs build full `Risk` literals and an older server omits them. */
+  resting_heat?: number | null;
+  issue_heat?: number | null;
+  ext_brake?: ExtBrake;
   scan_health: ScanHealth;
   metrics: RiskMetrics;
   correlation: Correlation;

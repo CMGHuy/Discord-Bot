@@ -76,15 +76,15 @@ function tabLabels(el: HTMLElement): string[] {
 describe('Analytics shell', () => {
   beforeEach(() => TestBed.resetTestingModule());
 
-  it('renders the eight tabs and puts the scope in the URL', async () => {
+  it('renders the ten tabs and puts the scope in the URL', async () => {
     const { fixture } = create();
     fixture.detectChanges();
     const text = fixture.nativeElement.textContent as string;
-    for (const label of ['Overview', 'Attribution', 'Execution', 'Edge', 'Pipeline', 'Tuning', 'Partials', 'Cancels', 'Benchmark']) {
+    for (const label of ['Overview', 'Attribution', 'Execution', 'Edge', 'Pipeline', 'Tuning', 'Partials', 'Cancels', '23h vs RTH', 'Benchmark']) {
       expect(text).toContain(label);
     }
     expect(tabLabels(fixture.nativeElement as HTMLElement)).toEqual([
-      'Overview', 'Attribution', 'Execution', 'Edge', 'Pipeline', 'Tuning', 'Partials', 'Cancels', 'Benchmark',
+      'Overview', 'Attribution', 'Execution', 'Edge', 'Pipeline', 'Tuning', 'Partials', 'Cancels', '23h vs RTH', 'Benchmark',
     ]);
   });
 
@@ -137,6 +137,18 @@ describe('Analytics shell', () => {
     expect(labels.indexOf('Cancels')).toBe(labels.indexOf('Partials') + 1);
   });
 
+  it('mounts 23h vs RTH between Cancels and Benchmark, with no scope bar (v267)', () => {
+    const { fixture } = create();
+    TestBed.inject(AnalyticsStore).setTab('rth-cf', false);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('sb-rth-cf-tab')).not.toBeNull();
+    expect(el.querySelector('sb-scope-bar')).toBeNull();
+    const labels = tabLabels(el);
+    expect(labels.indexOf('23h vs RTH')).toBe(labels.indexOf('Cancels') + 1);
+    expect(labels.at(-1)).toBe('Benchmark');
+  });
+
   it('mounts the tab the store says is open', () => {
     const { fixture } = create();
     TestBed.inject(AnalyticsStore).setTab('pipeline', false);
@@ -182,10 +194,10 @@ describe('Analytics for a viewer (v207)', () => {
   it('lists Tuning for the admin and not for a viewer, order otherwise kept', () => {
     expect(visibleAnalyticsTabs(true).map((t) => t.id)).toEqual(ANALYTICS_TAB_LIST.map((t) => t.id));
     expect(visibleAnalyticsTabs(false).map((t) => t.id)).toEqual(
-      ['overview', 'attribution', 'execution', 'edge', 'pipeline', 'partials', 'cancels', 'benchmark']);
+      ['overview', 'attribution', 'execution', 'edge', 'pipeline', 'partials', 'cancels', 'rth-cf', 'benchmark']);
   });
 
-  it('renders seven tabs for a viewer and eight for the admin', () => {
+  it('renders nine tabs for a viewer and ten for the admin', () => {
     const asAdmin = create().fixture;
     asAdmin.detectChanges();
     expect(tabLabels(asAdmin.nativeElement as HTMLElement)).toContain('Tuning');
@@ -193,13 +205,13 @@ describe('Analytics for a viewer (v207)', () => {
     const asViewer = create().fixture;
     asViewer.detectChanges();
     expect(tabLabels(asViewer.nativeElement as HTMLElement)).toEqual(
-      ['Overview', 'Attribution', 'Execution', 'Edge', 'Pipeline', 'Partials', 'Cancels', 'Benchmark']);
+      ['Overview', 'Attribution', 'Execution', 'Edge', 'Pipeline', 'Partials', 'Cancels', '23h vs RTH', 'Benchmark']);
   });
 
   it('resolves Overview for a viewer asking for tuning, and nothing else changes', () => {
     expect(analyticsTabFor('tuning', false)).toBe('overview');
     expect(analyticsTabFor('tuning', true)).toBe('tuning');
-    for (const tab of ['overview', 'attribution', 'execution', 'edge', 'pipeline', 'partials', 'benchmark'] as const) {
+    for (const tab of ['overview', 'attribution', 'execution', 'edge', 'pipeline', 'partials', 'rth-cf', 'benchmark'] as const) {
       expect(analyticsTabFor(tab, false)).toBe(tab);
     }
   });

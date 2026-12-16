@@ -814,6 +814,21 @@ describe('TradeDetail — the shared Why components (v151)', () => {
     expect(plan.textContent).not.toContain('Move your resting stop');
   });
 
+  it('shows the row order line with its cancel-by time on the Plan card (v267)', () => {
+    const el = mount('overview', DETAIL, 'PENDING', { order_line: {
+      entry: 100, stop: 95, target: 110, mode: 'ext', cancel_by: '2026-12-09T20:00:00-05:00', earnings_note: null,
+    } });
+    const plan = el.querySelector('sb-trade-plan-card')!;
+    expect(plan.querySelector('[data-testid="order-line"]')?.textContent)
+      .toContain('extended-hours / 23h eligible · cancel by Wed 20:00 ET 2026-12-09');
+    expect(plan.querySelector('.gap-line')).toBeNull();
+  });
+
+  it('draws no order line when the row has none', () => {
+    const el = mount('overview', DETAIL, 'PENDING', { order_line: null });
+    expect(el.querySelector('sb-trade-plan-card [data-testid="order-line"]')).toBeNull();
+  });
+
   it('shows the final tab labels and preserves the Journal body', () => {
     const el = mount('journal');
     expect([...el.querySelectorAll('[role="tab"]')].map(tab => tab.textContent?.trim()))

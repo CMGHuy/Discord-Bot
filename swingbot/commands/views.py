@@ -30,6 +30,7 @@ from swingbot.core import presentation as ui
 from swingbot.core.marketdata.data import get_currency_symbol, get_daily_data
 from swingbot.core.charts.trade_chart import DEFAULT_TRENDLINE_LOOKBACK_DAYS, generate_trade_chart
 from swingbot.core.backtesting.registry import decay_for, decay_note
+from swingbot.core.planning import session_expiry
 from swingbot.core.planning.plan_store import PlanStore
 from swingbot.core.planning.plan_types import PlanStatus
 from swingbot.core.market.strategy import HORIZONS
@@ -152,10 +153,12 @@ async def _send_chart(interaction: discord.Interaction, plan_id: str) -> None:
 
 
 def _sessions_left(plan, now: dt.datetime | None = None) -> int:
-    """Sessions left of `expiry_bars`: NYSE sessions after the creation date
-    up to today's market date count as spent. Informational only."""
-    created = dt.date.fromisoformat(str(plan.created_at)[:10])
-    spent = len(nyse_calendar().sessions(created + dt.timedelta(days=1), market_today(now)))
+    """Sessions left of `expiry_bars`: NYSE sessions after the issue's trade
+    date up to today's trade date count as spent (v267: trade dates under
+    23x5). Informational only."""
+    created = session_expiry.issue_trade_date(plan.created_at)
+    today = session_expiry.today_trade_date(now)
+    spent = len(nyse_calendar().sessions(created + dt.timedelta(days=1), today))
     return max(0, int(plan.expiry_bars) - spent)
 
 

@@ -5,6 +5,7 @@ import pytest
 
 from swingbot import config
 from swingbot.commands.scanning import loops as loops_mod
+from swingbot.core.market import session
 from swingbot.core.marketdata import data
 from swingbot.core.marketdata.shared import tape
 from swingbot.core.marketdata.shared.kinds import Asker
@@ -14,7 +15,8 @@ from swingbot.core.marketdata.shared.kinds import Asker
 def feed(monkeypatch):
     monkeypatch.setattr(config, "TAPE_SHARED_ENABLED", True)
     monkeypatch.setattr(config, "MARKETDATA_LAYER", "on")
-    monkeypatch.setattr(data, "is_us_market_active", lambda: True)
+    monkeypatch.setattr(data, "is_us_market_active", lambda now=None: True)
+    monkeypatch.setattr(session, "session_phase", lambda now=None: "regular")
     monkeypatch.setattr(tape, "demanded_symbols", lambda now: ["^GSPC", "SI=F"])
     calls = []
     monkeypatch.setattr(tape, "refresh_tape",
@@ -39,7 +41,7 @@ def test_flag_off_or_layer_not_on_does_nothing(feed, monkeypatch, attr, value):
 
 
 def test_out_of_session_does_nothing(feed, monkeypatch):
-    monkeypatch.setattr(data, "is_us_market_active", lambda: False)
+    monkeypatch.setattr(data, "is_us_market_active", lambda now=None: False)
     _tick()
     assert feed == []
 

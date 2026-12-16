@@ -8,6 +8,7 @@ from swingbot.core.planning.plan_engine import PlanStatus
 from swingbot.core.planning.plan_manager import PlanManager
 from swingbot.core.planning.plan_store import PlanStore
 from swingbot.core.tracking.performance import TradeLog
+from tests.planning.conftest import pin_rth_session
 from tests.fake_feed import FakePriceFeed
 from tests.planning.test_plan_engine_model import _plan
 from tests.store_seed import seed_store
@@ -23,6 +24,9 @@ def _pending(**kw):
 
 
 def _mgr(tmp_path, feed, **kw):
+    # v267: the default 23x5 phase would read the real clock; pin rth for every
+    # caller (undone by conftest's _unpin_rth_session after the test).
+    pin_rth_session()
     store = PlanStore()
     return store, PlanManager(store, feed.get_price, **kw)
 
@@ -128,7 +132,7 @@ def test_legacy_open_plan_above_cap_is_warned_without_being_changed(tmp_path):
     assert "leaving the existing position unchanged" in str(warning.call_args)
 
 @pytest.fixture(autouse=True)
-def _rth_gate_off(monkeypatch):
+def _rth_gate_off(monkeypatch, rth_session):
     """Arithmetic tests stay independent of the wall clock."""
     from swingbot import config
     monkeypatch.setattr(config, "INTRADAY_RTH_ONLY", False)

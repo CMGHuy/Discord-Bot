@@ -95,7 +95,10 @@ def _shape_audit(rows: list[dict]) -> Any:
 
 
 def _shape_killswitch(rows: list[dict]) -> Any:
-    return _without(rows[0], "key") if rows else {}
+    # v267: the table also holds the extended-hours brake row ("ext_brake"); the
+    # killswitch.json file is the global switch only.
+    row = next((r for r in rows if r.get("key") == "global"), None)
+    return _without(row, "key") if row else {}
 
 
 def _shape_tuning(rows: list[dict]) -> Any:

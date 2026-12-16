@@ -122,7 +122,7 @@ def test_clamped_stop_is_strictly_inside_the_cap_at_non_round_entries(clamp_on, 
         HARD_MAX_PLANNED_LOSS_PCT - builders.CLAMP_HEADROOM_PCT)
 
 
-def test_clamped_plan_survives_a_fill_slightly_past_the_trigger(clamp_on, tmp_path, monkeypatch):
+def test_clamped_plan_survives_a_fill_slightly_past_the_trigger(clamp_on, rth_session, tmp_path, monkeypatch):
     # PlanManager._step_pending checks the FILL price against the 2% cap with no
     # tolerance; the 0.25% headroom is what lets a stop-entry fill a little past
     # the trigger stay ACTIVE.

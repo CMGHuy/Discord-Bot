@@ -15,6 +15,11 @@ CSV can miss D's last bars. `hourly_session_bar` is used only when it reaches
 D's last RTH hour; otherwise D's daily bar (RTH-only, so its high/low is the
 RTH extreme). NO-LOOKAHEAD: this runs after D closed, and the ATR is read from
 bars strictly before D.
+
+v267: a one-session plan ends at `trade_date_end(D)` (20:00 New York under
+23x5, D's close under rth); session counts run on trade dates
+(`issue_trade_date`, `today_trade_date`). `classify_expiry` still judges D from
+its RTH bars.
 """
 from __future__ import annotations
 
@@ -24,7 +29,10 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from swingbot.core.market.session import RTH_OPEN, US_MARKET_TZ, session_close
+from swingbot.core.market.session import (RTH_OPEN, US_MARKET_TZ, market_today, session_close,
+                                          session_model, trade_date)
+
+EXT_SESSION_END = dt.time(20, 0)        # the end of a trade date under 23x5, v266 afterhours
 
 NEVER_TRIGGERED = "never_triggered"
 NO_SESSION_DATA = "no_session_data"
@@ -58,6 +66,34 @@ class SessionBar:
 class Verdict:
     code: str
     message: str
+
+
+def trade_date_end(day: dt.date) -> dt.datetime:
+    """The aware New York moment trade date `day` ends (20:00 under 23x5, the close under rth)."""
+    end = EXT_SESSION_END if session_model() == "23x5" else session_close(day)
+    return dt.datetime.combine(day, end, tzinfo=US_MARKET_TZ)
+
+
+def issue_trade_date(stamp) -> dt.date:
+    """The trade date a plan stamp belongs to; under rth, the stamp's date prefix."""
+    text = str(stamp)
+    if session_model() != "23x5":
+        return dt.date.fromisoformat(text[:10])               # today's _sessions_left rule
+    moment = dt.datetime.fromisoformat(text)
+    if moment.tzinfo is None:
+        if moment.time() == dt.time(0):
+            return moment.date()                              # date-only
+        moment = moment.replace(tzinfo=US_MARKET_TZ)
+    elif moment.astimezone(dt.timezone.utc).time() == dt.time(0):
+        return moment.astimezone(dt.timezone.utc).date()      # stored date-only (UTC midnight)
+    return trade_date(moment) or moment.astimezone(US_MARKET_TZ).date()
+
+
+def today_trade_date(now: dt.datetime | None = None) -> dt.date:
+    """Today's trade date under 23x5 (ET date when pause/closed); the ET date under rth."""
+    if session_model() != "23x5":
+        return market_today(now)
+    return trade_date(now) or market_today(now)
 
 
 def _et_index(frame) -> pd.DatetimeIndex:

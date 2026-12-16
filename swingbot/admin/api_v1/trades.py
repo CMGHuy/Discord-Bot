@@ -33,6 +33,7 @@ and a second would drift from it silently.
 """
 from __future__ import annotations
 
+import logging
 from datetime import date, datetime, timezone
 
 from flask import jsonify, request
@@ -48,8 +49,10 @@ from swingbot.core.tracking.equity import open_shares as _open_shares  # v172: m
 from swingbot.core.planning.plan_store import PlanStore
 from swingbot.core.planning.freshness import label_line
 from swingbot.core.planning.gap_sizing import gap_risk_amount_for, size_for
+from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.presentation.band_stop import band_stop_line
 from swingbot.core.presentation.gap_risk import gap_risk_line
+from swingbot.core.presentation.order_line import order_line_doc
 from swingbot.core.presentation.plan_view import plan_view
 from swingbot.core.presentation.short_notice import risk_notice_lines
 from swingbot.core.marketdata import fx_convert
@@ -61,6 +64,8 @@ from .read_scope import read_scope
 from .closed_window import ClosedWindow, closed_in_window, parse_closed_window
 from .money import convert_amount, missing_count, to_account_currency
 from . import trade_progress
+
+log = logging.getLogger(__name__)
 
 # Legacy v1 trades carry their own status vocabulary. They have no PENDING,
 # PARTIAL or CANCELLED equivalent and none is synthesised for them.
@@ -279,6 +284,17 @@ def _close_reason(plan: dict) -> str | None:
     return history[-1].get("reason") if history else None
 
 
+def _order_line(plan: dict) -> dict | None:
+    """v267: the plan's order line as data. No earnings fetch (page loads never
+    fetch), so ``earnings_note`` is None."""
+    try:
+        return order_line_doc(_AttrPlan(plan))
+    except Exception as exc:  # noqa: BLE001 - one odd record must not fail the trades page
+        swallowed(log, "ops.trades.order_line", exc, "order line failed for %s",
+                  plan.get("plan_id"), level=logging.DEBUG)
+        return None
+
+
 def _row_from_plan(plan: dict, trade: dict | None, noted: set) -> dict:
     """A plan is the identity; its trade row supplies execution detail.
 
@@ -382,6 +398,8 @@ def _row_from_plan(plan: dict, trade: dict | None, noted: set) -> dict:
         # the only actionable price before a fill.
         "created_at": plan.get("created_at"),
         "trigger_price": plan.get("trigger_price"),
+        # v267 -- the order line. A call, not a branch, as below.
+        "order_line": _order_line(plan),
         # Composite ranking from analytics.rank. Attached by the caller, which
         # ranks the whole set at once -- scoring one plan in isolation here
         # would mean loading every other plan per row.
@@ -761,6 +779,7 @@ def _row_from_trade(t: dict, noted: set) -> dict:
         # same rule the detail payload follows.
         "created_at": t.get("opened_at"),
         "trigger_price": None,
+        "order_line": None,
         "follow_score": None,
         # v79 -- a legacy trade never scales out, so it is never split.
         "leg_index": 0,

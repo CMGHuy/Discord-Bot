@@ -10,12 +10,14 @@ hook runs only after commit. A plan whose status moved before the lock is a
 import pytest
 
 import swingbot.admin.app  # noqa: F401  (loads the api_v1 package in order)
+from swingbot import config
 from swingbot.admin.api_v1 import trade_commands as tc
 from swingbot.core.analytics import runner_path as rp
 from swingbot.core.db.engine import LockTimeout
 from swingbot.core.db.repositories.plans import PlanRepository
 from swingbot.core.marketdata.data import PriceQuote
 from swingbot.core.planning import account as account_module
+from swingbot.core.planning import net_r
 from swingbot.core.planning.plan_store import PlanStore
 from swingbot.core.tracking import performance as perf
 from swingbot.core.tracking.performance import TradeLog
@@ -207,3 +209,45 @@ def test_the_quote_and_the_daily_bars_are_read_before_a_transaction_opens(golden
     assert logged_in.post(f"/api/v1/trades/{PLAN_ID}/close").status_code == 200
     assert entered, "the close must open its transaction through the lifecycle service"
     assert seen == {"quote": False, "bars": False}
+
+
+# --- v267 V267-26 (partner, 2026-12-14): a manual close is priced in -------------
+# net_r_total is stamped at what the close booked, through net_r.net_r_total
+# (frictions once), the same function the plan manager's close uses.
+
+def _closed_at(plan):
+    return plan.status_history[-1]["at"]
+
+
+def test_a_manual_partial_close_stamps_the_net_r_over_both_legs(golden, logged_in):
+    assert logged_in.post(f"/api/v1/trades/{PLAN_ID}/close").status_code == 200
+    plan = PlanStore().get(PLAN_ID)
+    assert plan.net_r_total == pytest.approx(
+        net_r.net_r_total(plan, days=net_r.held_days(plan, _closed_at(plan))))
+    assert 2.3 < plan.net_r_total < 2.5          # gross 0.5 x 2R + 0.5 x 3R, less frictions
+
+
+@pytest.mark.parametrize("model", ["rth", "23x5"])
+def test_a_manual_active_close_stamps_the_net_r_at_the_settled_quote(golden, logged_in,
+                                                                     monkeypatch, model):
+    monkeypatch.setattr(config, "SESSION_MODEL", model)
+    active = {**_golden_partial_plan(), "status": "ACTIVE", "legs_realized": [],
+              "activated_at": "2026-08-04T14:00:00+00:00",
+              "status_history": _golden_partial_plan()["status_history"][:1]}
+    seed_store("plans", [active])
+    seed_store("trades", [{**_golden_open_trade(), "legs": []}])
+    assert logged_in.post(f"/api/v1/trades/{PLAN_ID}/close").status_code == 200
+    plan = PlanStore().get(PLAN_ID)
+    trade = TradeLog().get_trade_by_id(TRADE_ID)
+    assert plan.status == "CLOSED" and plan.legs_realized == []      # the plan's legs untouched
+    assert trade["exit_price"] == 115.0
+    expected = net_r.net_r_total(plan, days=net_r.held_days(plan, _closed_at(plan)),
+                                 final_leg={"fraction": 1.0, "exit_price": 115.0})
+    assert expected is not None and plan.net_r_total == pytest.approx(expected)
+    assert 2.5 < plan.net_r_total < 3.0          # gross 3R, less frictions once
+
+
+def test_a_manual_close_with_no_quote_stays_unpriced(golden, logged_in):
+    golden["price"] = None
+    assert logged_in.post(f"/api/v1/trades/{PLAN_ID}/close").status_code == 200
+    assert PlanStore().get(PLAN_ID).net_r_total is None

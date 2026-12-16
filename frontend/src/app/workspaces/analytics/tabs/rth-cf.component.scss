@@ -1,0 +1,16 @@
+:host { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-14); container-type: inline-size; }
+.verdict { margin: 0; font-size: var(--text-table); font-weight: 600; }
+.verdict.off { color: var(--warn); }
+.panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-14); }
+.table-scroll { overflow-x: auto; max-width: 100%; }
+table { width: 100%; border-collapse: collapse; font-size: var(--text-table); margin-top: var(--space-10); }
+th, td { padding: var(--space-4) var(--space-8); text-align: left; border-bottom: 1px solid var(--border); }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.none, .footer { margin: 0; color: var(--text-muted); }
+.none { font-size: var(--text-table); margin-top: var(--space-10); }
+.footer { font-size: var(--text-micro); }
+// The six-column session tables need ~350px: stack by the width the tab has, not the
+// viewport, so a tablet or a docked Live column never leaves them scrolling sideways.
+@container (max-width: 1023px) {
+  .panels { grid-template-columns: minmax(0, 1fr); }
+}

@@ -19,6 +19,7 @@ from swingbot.core.db import write_failure
 from swingbot.core.edge import correlation as corr_mod
 from swingbot.core.edge import factors as rs_factors
 from swingbot.core.edge import heat as heat_mod
+from swingbot.core.edge import issue_gate
 from swingbot.core.edge import regime2
 from swingbot.core.edge import throttle
 from swingbot.core.edge.rs_gate import rs_verdict
@@ -50,7 +51,7 @@ from swingbot.core.tracking import plan_links
 from swingbot.core.tracking.performance import TradeLog
 from swingbot.scan_params import ScanParams
 
-from . import (analyze, dedup, early_post, early_shadow, fetch, fetch_async, intraday_gate, intraday_scan, lane_overlap,
+from . import (analyze, dedup, early_post, fetch, fetch_async, intraday_gate, intraday_scan, lane_overlap,
                progress_store, regime_scan, rejection_recorder, runstate, scan_events, shock_scan,
                short_funnel, strategy_pass, telemetry)
 from . import structure as analysis_structure
@@ -217,7 +218,8 @@ def _maybe_run_strategy_pass(*,tickers, fresh_data, spy_df, regimes, rs_cache, s
         regimes=regimes, rs_combined_of=rs_combined_of, mode=mode, live_allow=live_allow,
         trade_log=trade_log, plan_store=PlanStore(), asof_of=asof_of,
         compression_of=compression_of, earnings_of=earnings_of,
-        shadow_seen=_compression_seen(), intraday=intraday, sector_of=sector_of_ticker)
+        shadow_seen=_compression_seen(), intraday=intraday, sector_of=sector_of_ticker,
+        account_cfg=load_account_config())
     alerts.extend(result.alerts)
     _record_compression_shadow(result)
     return {"strategy_plans": len(result.plans), "strategy_opened": result.opened,
@@ -514,8 +516,11 @@ def _persist_plan_v2(plan_v2, alerts=(), requote=None) -> bool:
 
     v171: `requote` stamps the plan's fetch-to-persist quote age (and counts a
     miss) right before the write.
+
+    v267: stamps `ext_eligible` at issue (issue_gate.stamp_issue).
     """
     _stamp_persist_age(plan_v2, requote)
+    issue_gate.stamp_issue(plan_v2)
     try:
         PlanStore().add(plan_v2)
     except Exception as exc:
@@ -707,6 +712,40 @@ def _log_heat_block(ticker: str, enforced_pct: float, add_pct: float, cap_pct: f
     figure might suggest."""
     log.info("heat blocked (enforced %.2f%% + %.2f%% > cap %.2f%%) %s",
              enforced_pct, add_pct, cap_pct, ticker)
+
+
+def _issue_blocked(item, frames: dict, account_cfg: dict, *, trade_log, confirmations=None) -> bool:
+    """v267 spec § 3: True when issuing this item's plan would breach portfolio
+    or correlated heat with resting plans counted (issue_gate). Then nothing is
+    stored or posted, the rejection is logged, and a confirmed setup is revoked
+    so it can alert once heat frees (same rule as _skip_rejected_plan). Only an
+    item that would store a live v2 plan is gated: a !check snapshot and a
+    legacy-engine item keep today's flag-only labels."""
+    plan_v2 = getattr(item, "plan_v2", None)
+    if not getattr(item, "paper_logged", False) or plan_v2 is None or config.PLAN_ENGINE_V2 != "on":
+        return False
+    ticker = item.result.ticker
+    reason = issue_gate.issue_rejection(
+        ticker, frames, account_cfg,
+        open_trades=trade_log.get_trades(status="open", limit=None),
+        plans=PlanStore().open_plans())
+    if reason is None:
+        return False
+    issue_gate.log_rejection(ticker, reason)
+    if confirmations is not None:
+        confirmations.revoke_confirmation(item.result.state_key, item.result.state_value,
+                                          getattr(item, "previous_confirmed", None))
+    return True
+
+
+def _without_own_row(open_trades: list[dict], item) -> list[dict]:
+    """The open-trade rows minus the candidate's own placeholder trade (logged
+    just before the `off` order's labels): that row is the candidate itself,
+    already counted as `candidate_risk_pct`; counting it again flagged
+    gate-passed plans at size 0 (controller decision 2026-12-06). A copy of
+    every row when the item has no v2 plan or no plan_id."""
+    own = getattr(getattr(item, "plan_v2", None), "plan_id", None)
+    return list(open_trades) if own is None else [t for t in open_trades if t.get("plan_id") != own]
 
 
 def _shock_state_for_pass(**kwargs) -> str | None:
@@ -1327,7 +1366,10 @@ def _apply_alert_labels(item, ap: _AlertPass, *, early: bool = False) -> str | N
     On the early order (v263) this runs before persist, so the candidate's
     risk is counted once, and it may return "held" (heat over the reserve
     cap) or "suppressed" (cluster sibling of a plan posted this scan); the
-    `off` order calls it after log_trade and it always returns None."""
+    `off` order calls it after log_trade and it always returns None.
+    v267 stops counting the candidate's own placeholder row
+    (_without_own_row), so a plan the issue gate passed is never flagged
+    by itself."""
     result = item.result
     account_cfg = ap.account_cfg
     # Portfolio heat cap (Edge plan E7): flagged, never hidden -- the
@@ -1335,7 +1377,7 @@ def _apply_alert_labels(item, ap: _AlertPass, *, early: bool = False) -> str | N
     # size 0, so the operator always sees what the cap cost them.
     # open_trades re-read per item (not once per scan) so heat from
     # trades logged earlier in THIS same scan pass is accounted for.
-    open_trades = ap.trade_log.get_trades(status="open", limit=None)
+    open_trades = _without_own_row(ap.trade_log.get_trades(status="open", limit=None), item)
     heat_chk = heat_mod.heat_check(open_trades, account_cfg.get("balance", 0.0),
                                    candidate_risk_pct=account_cfg.get("risk_pct", 1.0),
                                    cap_pct=ap.reserve_cap_pct if early else None)
@@ -1397,6 +1439,20 @@ def _intraday_annotation(item) -> None:
         item.intraday = None
 
 
+def _rejected_at_issue(item, ap: _AlertPass, already_open: bool) -> bool:
+    """True when the issue gate rejects this item (v267). Settles
+    `item.paper_logged` first (pure; _record_paper_trade sets it again to
+    the same value), so a !check snapshot is never gated; a rejection also
+    revokes its dedup siblings, as a rebuild drop or a suppression does."""
+    item.paper_logged = paper_trade_decision(item, already_open)[0]
+    if not _issue_blocked(item, ap.fresh_data, ap.account_cfg, trade_log=ap.trade_log,
+                          confirmations=state if ap.require_confirmation else None):
+        return False
+    _revoke_cluster_siblings(item, ap.require_confirmation)
+    ap.funnel.record_item(item, "trade_decision", "issue_heat")
+    return True
+
+
 def _build_alert(item, ap: _AlertPass, requote) -> str:
     """One alert-loop item (v263: shared by the end-of-scan pass and the
     early-post consumer). Returns an ALERT_OUTCOMES value."""
@@ -1440,6 +1496,11 @@ def _build_alert(item, ap: _AlertPass, requote) -> str:
         verdict = _apply_alert_labels(item, ap, early=True)
         if verdict is not None:
             return verdict
+    # v267 spec § 3: heat counts resting plans at issue and a breach is a
+    # rejection -- nothing stored, stubbed, logged or posted (issue_gate).
+    # After the early labels, so the v263 hold and suppression return first.
+    if _rejected_at_issue(item, ap, already_open):
+        return "skipped"
 
     df = _alert_frame(result.ticker, ap.fresh_data)
     h, explanation = _alert_explanation(item)
@@ -1810,57 +1871,6 @@ def _end_pass(items: list, ap: _AlertPass, fresh_data, *, ectx: "_EarlyCtx | Non
         _build_alert(item, ap, requote)
 
 
-def _shadow_open_at_start(ectx: "_EarlyCtx | None", ap: _AlertPass) -> list | None:
-    """The book the end-of-scan path would have started from; None skips this
-    scan's shadow row (not an early scan, or the read failed). A halting
-    store error still raises."""
-    if ectx is None:
-        return None
-    try:
-        return ap.trade_log.get_trades(status="open", limit=None)
-    except Exception as exc:
-        if write_failure.halts_issuance(exc):
-            raise
-        swallowed(log, "scan.early_post.shadow_open", exc,
-                  "Early-post shadow skipped: open trades not read: %s", exc,
-                  level=logging.WARNING, exc_info=True)
-        return None
-
-
-def _shadow_row(ectx: "_EarlyCtx", ap: _AlertPass, open_at_start: list) -> dict:
-    """What this early scan posted beside what the end-of-scan path would have."""
-    balance = ap.account_cfg.get("balance", 0.0)
-    risk = ap.account_cfg.get("risk_pct", 1.0)
-    cap = config.PORTFOLIO_HEAT_CAP_PCT
-    scores = early_shadow.best_scores(ectx.merged)
-    posted = (early_shadow.alert_row(a, ap.posted) for a in ectx.sink.posted)
-    end_pass = (early_shadow.alert_row(a, scores) for a in ap.alerts)
-    shadow = early_shadow.dry_run_selection(
-        list(ectx.merged), open_tickers_at_start={t.get("ticker") for t in open_at_start},
-        open_trades_at_start=open_at_start, balance=balance, risk_pct=risk, cap_pct=cap,
-        max_alerts=getattr(config, "MAX_ALERTS_PER_SCAN", 10))
-    open_now = ap.trade_log.get_trades(status="open", limit=None)
-    return {"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "posted_early": [r for r in posted if r is not None],
-            "held": [early_shadow.item_row(item) for item, _ in ectx.held],
-            "end_pass": [r for r in end_pass if r is not None],
-            "suppressed": [early_shadow.suppressed_row(r) for r in ap.suppressed],
-            "shadow": shadow,
-            "heat_end_pct": round(heat_mod.open_heat(open_now, balance), 3),
-            "cap_pct": cap}
-
-
-def _write_shadow(ectx: "_EarlyCtx | None", ap: _AlertPass, open_at_start: list | None) -> None:
-    """Append the scan's shadow row. Measurement only: it never stops a scan."""
-    if ectx is None or open_at_start is None:
-        return
-    try:
-        early_shadow.append_shadow(_shadow_row(ectx, ap, open_at_start))
-    except Exception as exc:
-        swallowed(log, "scan.early_post.shadow", exc, "Early-post shadow row not written: %s", exc,
-                  level=logging.WARNING, exc_info=True)
-
-
 def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "ScanProgress" = None,
                     min_confluence: int = None, params: ScanParams | None = None,
                     step_shock: bool = False,
@@ -2077,7 +2087,6 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
                     progress=progress, funnel=funnel, alerts=[], intraday=intraday,
                     sector_of=sector_of_ticker)
     ectx = _early_ctx(scan_items, mctx, tally, ap, spy_df, len(tickers), early_post_wake, reserve_cap)
-    open_at_start = _shadow_open_at_start(ectx, ap)
 
     # ANALYZE phase (Task E20): the per-ticker candidate-building work
     # (_scan_one) runs in a bounded thread pool via map_tickers() -- it's
@@ -2200,7 +2209,6 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
               len(tickers), len(scan_items), len(deduped), _cache_summary(cache_mode, analysis_cache))
     requotes: list = []
     _end_pass(end_items, ap, fresh_data, ectx=ectx, requotes=requotes)
-    _write_shadow(ectx, ap, open_at_start)
     alerts = ap.alerts
 
     log.info("Scan pass complete: %d alert(s) built, %d skipped (already open), %d reversed",

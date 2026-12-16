@@ -78,9 +78,9 @@ def _emit(deps):
 
 def test_the_new_fields_are_last_and_default_to_off():
     names = [f.name for f in dataclasses.fields(sp._PassDeps)]
-    assert names[-2:] == ["intraday", "sector_of"]
+    assert names[-4:] == ["intraday", "sector_of", "account_cfg", "frames"]  # appended, v267 last
     deps = sp._PassDeps(None, None, "shadow", set(), None)
-    assert (deps.intraday, deps.sector_of) == (None, None)
+    assert (deps.intraday, deps.sector_of, deps.account_cfg, deps.frames) == (None,) * 4
     assert sp.PassResult().intraday_held == 0
 
 

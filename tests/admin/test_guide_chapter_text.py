@@ -15,7 +15,7 @@ from swingbot.admin.guide import chapters, live_market, live_risk, placeholders
 SPEC_SLUGS = frozenset({
     "what-it-is", "reading-an-alert", "pipeline", "levels", "strategies", "gates",
     "trade-plan", "sizing-risk", "after-the-alert", "measuring-edge", "admin-tour", "glossary"})
-_GUIDE_LINK = re.compile(r"\]\(/insights/guide/([a-z0-9-]+)(?:#([a-z0-9_-]+))?\)")
+_GUIDE_LINK = re.compile(r"\]\(/guide/([a-z0-9-]+)(?:#([a-z0-9_-]+))?\)")
 _SELF_LINK = re.compile(r"\]\(#([a-z0-9_-]+)\)")
 
 
@@ -62,7 +62,7 @@ def _link_problems(loaded: dict[str, chapters.Chapter]) -> list[str]:
         name = chapter.path.name
         for slug, anchor in _GUIDE_LINK.findall(chapter.body):
             if slug not in SPEC_SLUGS:
-                problems.append(f"{name}: /insights/guide/{slug} is not a guide chapter")
+                problems.append(f"{name}: /guide/{slug} is not a guide chapter")
             elif anchor and slug in loaded and anchor not in _anchors(loaded[slug]):
                 problems.append(f"{name}: #{anchor} is not a heading of {slug}")
         problems += [f"{name}: #{anchor} is not a heading of this chapter"
@@ -138,15 +138,29 @@ def test_internal_links_name_a_guide_chapter_and_a_real_anchor():
 def test_link_checker_reports_a_bad_slug_and_a_missing_anchor(tmp_path):
     (tmp_path / "01-what-it-is.md").write_text(
         "---\ntitle: T\nslug: what-it-is\norder: 1\nreviewed_for: 2.19.2\nsources: []\n---\n"
-        "> **In plain words** x.\n\n## Real\n\n[a](/insights/guide/nowhere) [b](#ghost) "
-        "[c](/insights/guide/what-it-is#real) [d](/insights/guide/what-it-is#gone)\n",
+        "> **In plain words** x.\n\n## Real\n\n[a](/guide/nowhere) [b](#ghost) "
+        "[c](/guide/what-it-is#real) [d](/guide/what-it-is#gone)\n",
         encoding="utf-8")
     loaded = {c.slug: c for c in chapters.load_chapters(tmp_path)}
     assert _link_problems(loaded) == [
-        "01-what-it-is.md: /insights/guide/nowhere is not a guide chapter",
+        "01-what-it-is.md: /guide/nowhere is not a guide chapter",
         "01-what-it-is.md: #gone is not a heading of what-it-is",
         "01-what-it-is.md: #ghost is not a heading of this chapter",
     ]
+
+
+def test_no_chapter_links_the_old_insights_path():
+    """v274 A3: the Guide moved to /guide. A chapter still linking /insights/guide/
+    would work only through the client redirect, and the dead-link check above
+    would not see it at all -- its regex is bound to /guide/. So: no old links,
+    and the regex finds every chapter link there is (the check is not vacuous)."""
+    loaded = _by_slug()
+    stale = [c.path.name for c in loaded.values() if "/insights/guide" in c.body]
+    assert stale == []
+    found = sum(len(_GUIDE_LINK.findall(c.body)) for c in loaded.values())
+    written = sum(c.body.count("](/guide/") for c in loaded.values())
+    assert found == written
+    assert found >= 80, f"only {found} cross-links found; the regex may have stopped matching"
 
 
 # --- chapter 3: pipeline -----------------------------------------------------
@@ -417,7 +431,7 @@ def test_chapter_5_masked_strategies_never_show_an_empty_badge():
     section = _section(_chapter("strategies").body, "Masked strategies")
     assert live_strategies.NO_ROW_MASKED in section
     assert "masked — research only" in section
-    assert "](/insights/guide/what-it-is#swing-horizons)" in section
+    assert "](/guide/what-it-is#swing-horizons)" in section
 
 
 def test_chapter_5_resolves_and_links_only_written_chapters(_unmeasured_badges):
@@ -575,7 +589,7 @@ def test_chapter_7_hard_cap_binds_whatever_the_setting_reads():
 def test_chapter_7_names_edge_stops_only_as_not_adopted():
     body = _chapter("trade-plan").body
     assert "`edge/stops.py`" in body and "DATA_DRIVEN_STOPS_ENABLED" in body
-    assert "](/insights/guide/gates#measured-not-used)" in body
+    assert "](/guide/gates#measured-not-used)" in body
     # The live plan manager scales out whenever tp1_fraction < 1; SCALE_OUT_ENABLED has no
     # live reader (scan_params.scale_out_enabled is never read), so the chapter does not cite it.
     assert "SCALE_OUT_ENABLED" not in body
@@ -670,7 +684,7 @@ def test_chapter_8_limits_come_from_the_stored_account(monkeypatch):
 
 @pytest.mark.parametrize("slug, heading, phrase", [
     pytest.param("what-it-is", "What an alert is",
-                 "](/insights/guide/trade-plan#the-trend-line-on-the-alert-shadow)",
+                 "](/guide/trade-plan#the-trend-line-on-the-alert-shadow)",
                  id="chapter_1_alert_lists_the_trend_line"),
     pytest.param("sizing-risk", "Sizing modes",
                  "The alert path passes them no strategy record and no volatility reading",

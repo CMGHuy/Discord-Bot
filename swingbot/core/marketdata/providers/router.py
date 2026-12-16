@@ -14,6 +14,7 @@ import threading
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
+from datetime import timedelta
 
 from swingbot import config
 from swingbot.core.infra.logsetup import with_current_context
@@ -29,8 +30,11 @@ from swingbot.core.marketdata.shared import budget
 from swingbot.core.marketdata.shared.kinds import PROVIDER_ALPACA, Asker, QuoteDetail
 
 log = logging.getLogger(__name__)
+# v267: minute_bars sits on the poll's short deadline, so it shares the quote
+# workers and never queues behind bulk bars.
 _QUOTE_METHODS = frozenset({"latest_prices", "latest_quotes",
-                            "latest_price_answers", "latest_quote_answers"})
+                            "latest_price_answers", "latest_quote_answers",
+                            "minute_bars"})
 _provider_factory = AlpacaProvider
 _pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="alpaca")
 # Quotes get their own workers: a slow bulk-bars call must never starve the
@@ -649,6 +653,33 @@ def intraday_bars(ticker, interval, yf_fetch):
             df, source = yf_fetch(ticker, interval), SOURCE_FALLBACK
     if df is not None:
         df.attrs["source"] = source
+    return df
+
+
+#: v267: a newest minute bar older than this means the feed is not printing the
+#: ticker now (no overnight feed, or no trades); the PlanManager then books `sampled`.
+MINUTE_BARS_MAX_LAG = timedelta(seconds=120)
+
+
+def minute_bars_since(ticker, since, now):
+    """v267 spec § 2: the COMPLETED 1-minute bars since the last poll, or None
+    when the feed cannot be trusted as current (see MINUTE_BARS_MAX_LAG, judged
+    on the newest raw bar, forming or not).
+
+    The index is the bar start, so the rows are `since < start <= now - 1 min`.
+    A forming bar is never returned: the caller passes the start of the newest
+    bar it consumed as the next `since`, and would skip that bar's later prints."""
+    if since.tzinfo is None or now.tzinfo is None:
+        raise ValueError("minute_bars_since needs tz-aware datetimes")
+    if not is_alpaca_eligible(ticker) or _active_provider() is None:
+        return None
+    df = _attempt("minute_bars", ticker, since, now)
+    if df is None or df.empty or df.index.max() < now - MINUTE_BARS_MAX_LAG:
+        return None
+    df = df[(df.index > since) & (df.index <= now - timedelta(minutes=1))].sort_index()
+    if df.empty:
+        return None
+    df.attrs["source"] = SOURCE_ALPACA
     return df
 
 

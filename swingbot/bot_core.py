@@ -17,7 +17,7 @@ from swingbot import config
 from swingbot.core.infra import events as event_log
 from swingbot.core.infra.event_handlers import install_event_handlers
 from swingbot.core.infra.logsetup import apply_log_level, configure_logging
-from swingbot.core.market.session import BERLIN_TZ
+from swingbot.core.market.session import BERLIN_TZ, PHASE_CLOSED, session_model, session_phase
 
 def configure_bot_logging() -> None:
     """Console (`docker compose logs -f bot`) plus logs/bot.log, which the
@@ -225,8 +225,22 @@ COMMAND_USAGE = {
 }
 
 
+def _market_week_open(now: dt.datetime) -> bool:
+    """The weekend guard. v267: under SESSION_MODEL=23x5 the v266 phase is
+    not closed (Sunday 21:00 to Friday 20:00 New York; holidays closed by the
+    calendar, the 20:00-21:00 pause inside the week); under rth the old Berlin
+    Monday-Friday rule.
+    """
+    if session_model() == "23x5":
+        return session_phase(now) != PHASE_CLOSED
+    return now.weekday() < 5
+
+
 def in_session(now: dt.datetime = None) -> bool:
-    """Whether ``now`` is in the configured Berlin session, Mon-Fri only.
+    """Whether ``now`` is in the configured Berlin session of the trading week.
+
+    v267: the weekend guard is the v266 phase under 23x5; the hour window is
+    unchanged.
 
     Equal start/end hours intentionally mean an always-on session (within
     the trading week); an end before the start denotes a session that
@@ -237,11 +251,11 @@ def in_session(now: dt.datetime = None) -> bool:
     SIGNAL_CONFIRMATION_SCANS treated the same frozen Friday bar
     reappearing on consecutive weekend ticks as fresh confirmation and
     posted "new" trade-plan alerts off stale data on days the tape isn't
-    open at all. Same Berlin-weekday exclusion `is_quiet_hours` already
-    uses, for the same reason.
+    open at all. Under rth this is the same Berlin-weekday exclusion
+    `is_quiet_hours` already uses, for the same reason.
     """
     now = now or dt.datetime.now(SESSION_TZ)
-    if now.weekday() >= 5:
+    if not _market_week_open(now):
         return False
     start, end = config.SESSION_START_HOUR, config.SESSION_END_HOUR
     if start == end:

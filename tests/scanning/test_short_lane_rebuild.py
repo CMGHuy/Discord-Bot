@@ -68,7 +68,7 @@ def lane(monkeypatch):
     monkeypatch.setattr(short_run, "load_account_config", lambda: {})
     monkeypatch.setattr(short_run.runstate, "is_stop_requested", lambda: False)
     monkeypatch.setattr(short_run, "_alert_for",
-                        lambda item, frames, spy, cfg, alerts, funnel=None, requote=None:
+                        lambda item, frames, spy, cfg, alerts, funnel=None, requote=None, confirmations=None:
                         posted.append((item.result.ticker, requote)))
     return posted
 

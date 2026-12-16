@@ -229,7 +229,9 @@ def _route(ordered: list, open_tickers: set, result: OutlookResult, frames: dict
 
 
 def _issue(item, plan, result: OutlookResult, frames: dict, spy) -> None:
-    """Persist one outlook plan and its placeholder trade, then build its card."""
+    """Persist one outlook plan and its placeholder trade, then build its card.
+    v267: a plan that would breach heat with resting plans counted is not issued
+    (scan_run._issue_blocked)."""
     ticker, horizon = item.result.ticker, HORIZONS[item.result.horizon_key]
     plan.origin, plan.valid_session = NEXT_SESSION, result.target.isoformat()
     scenario = item.plan
@@ -241,6 +243,9 @@ def _issue(item, plan, result: OutlookResult, frames: dict, spy) -> None:
                                            "take_profit": scenario.take_profit,
                                            "target2": scenario.target2_price})
     item.paper_logged, item.not_logged_reason = True, None
+    if scan_run._issue_blocked(item, frames, account_module.load_account_config(),
+                               trade_log=scan_run.trade_log):
+        return                           # v267: heat at issue; no plan, no trade, no card
     df = frames.get(ticker)
     fit = short_run._fit_trendline(df, scenario, horizon, item.result.trend)
     trade_id = short_run._log_trade(item, nums, explanation, fit, result.alerts, origin=NEXT_SESSION)

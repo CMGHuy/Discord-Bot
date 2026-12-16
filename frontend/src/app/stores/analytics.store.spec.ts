@@ -37,6 +37,7 @@ import {
   RELOCATED_METRICS,
   requestAsOfText,
 } from './analytics.store';
+import { RTH_CF_FIXTURE } from '../workspaces/analytics/tabs/rth-cf.fixture';
 import { LiveValuesStore } from './live-values.store';
 import { PreferencesStore } from './preferences.store';
 
@@ -460,6 +461,55 @@ describe('AnalyticsStore', () => {
       store.reload('benchmark');
       backend.expectOne(isBench).flush(BENCHMARK);
       expect(store.benchmarkError()).toBeNull();
+    });
+  });
+
+  describe('the 23h vs RTH tab (v267)', () => {
+    const isRthCf = (req: { url: string }) => req.url === '/api/v1/analytics/rth-cf';
+
+    it('sits right before Benchmark, which stays last, and routes from ?tab=rth-cf', () => {
+      expect(ANALYTICS_TABS.indexOf('rth-cf')).toBe(ANALYTICS_TABS.length - 2);
+      expect(ANALYTICS_TABS.at(-1)).toBe('benchmark');
+      expect(scopeFromParams(convertToParamMap({ tab: 'rth-cf' })).tab).toBe('rth-cf');
+    });
+
+    it('asks once, with no scope parameter even when a scope is set', () => {
+      tick();
+      respondOverview();
+      store.setScope({ strategy: 'RSI Divergence' });
+      backend.match(() => true);                           // Overview's scoped re-read and the preference write
+      store.setTab('rth-cf');
+      const req = backend.expectOne(isRthCf);
+      expect(req.request.params.keys()).toEqual([]);
+      req.flush(RTH_CF_FIXTURE);
+      expect(store.rthCf()?.summary.n).toBe(3);
+      expect(store.rthCfError()).toBeNull();
+    });
+
+    it('resolves ?tab=rth-cf on the one unscoped request', async () => {
+      tick();
+      respondOverview();
+      const done = firstValueFrom(store.resolveTab('rth-cf'), { defaultValue: undefined });
+      const req = backend.expectOne(isRthCf);
+      expect(req.request.params.keys()).toEqual([]);
+      req.flush(RTH_CF_FIXTURE);
+      await done;
+      expect(store.loading()).toBe(false);
+      expect(store.rthCf()?.summary.n).toBe(3);
+      backend.verify();
+    });
+
+    it('keeps its own error and retries only itself', () => {
+      tick();
+      respondOverview();
+      store.setTab('rth-cf');
+      backend.expectOne(isRthCf).flush({}, { status: 503, statusText: 'unavailable' });
+      expect(store.rthCfError()).toBe('The admin is not responding.');
+      store.reload('rthCf');
+      backend.expectOne(isRthCf).flush(RTH_CF_FIXTURE);
+      expect(store.rthCfError()).toBeNull();
+      expect(store.rthCf()?.pending).toBe(1);
+      backend.verify();
     });
   });
 

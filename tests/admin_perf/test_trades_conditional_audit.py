@@ -33,7 +33,8 @@ _UNPRICED = ("current_price current_price_stale price_age_s price_as_of progress
              "progress_band blink_seconds").split()
 ROW_KEYS = {**{k: "stored" for k in _STORED}, **{k: "unpriced" for k in _UNPRICED},
             "today": "day", "has_note": "journal", "realized_pnl_amount": "fx-daily",
-            "fx_missing": "fx-daily", "follow_score": "et-day"}
+            "fx_missing": "fx-daily", "follow_score": "et-day",
+            "order_line": "session-model"}
 
 
 @pytest.fixture

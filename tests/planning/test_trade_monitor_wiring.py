@@ -5,6 +5,8 @@ import os
 import swingbot.config as config
 from swingbot.core.planning import plan_manager as pm
 
+pytestmark = pytest.mark.usefixtures("rth_session")
+
 
 def test_flag_off_is_a_noop(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "INTRADAY_MANAGER_V2", False)
@@ -117,9 +119,23 @@ def test_run_manager_tick_is_a_no_op_during_quiet_hours(monkeypatch, tmp_path):
     from swingbot.core.planning import plan_manager
     monkeypatch.setattr(config, "INTRADAY_MANAGER_V2", True)
     monkeypatch.setattr(config, "INTRADAY_RTH_ONLY", True)
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")
     monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
     monkeypatch.setattr(plan_manager, "_MANAGER", None)
     monkeypatch.setattr(plan_manager, "is_quiet_hours", lambda now=None: True)
+    assert plan_manager.run_manager_tick() == []
+
+
+def test_run_manager_tick_is_a_no_op_outside_the_live_phases(monkeypatch, tmp_path):
+    """v267: under 23x5 the one gate is v266's is_market_live (pause, closed)."""
+    from swingbot import config
+    from swingbot.core.planning import plan_manager
+    monkeypatch.setattr(config, "INTRADAY_MANAGER_V2", True)
+    monkeypatch.setattr(config, "INTRADAY_RTH_ONLY", True)
+    monkeypatch.setattr(config, "SESSION_MODEL", "23x5")
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(plan_manager, "_MANAGER", None)
+    monkeypatch.setattr(plan_manager, "is_market_live", lambda now=None: False)
     assert plan_manager.run_manager_tick() == []
 
 @pytest.fixture(autouse=True)

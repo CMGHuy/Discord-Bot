@@ -108,7 +108,8 @@ def test_the_open_fills_the_plan_at_the_open(make, price):
     store, mgr = _env(make(), [price])
     events = mgr.poll(OPEN)
     assert _tr(events) == ["filled"]
-    assert events[0].detail == {"entry_price": price, "live_price": price, "fill": "open"}
+    assert events[0].detail == {"entry_price": price, "live_price": price, "fill": "open",
+                                "phase": "regular"}
     plan = store.get("p1")
     assert plan.status == PlanStatus.ACTIVE and plan.entry_price == price
     assert plan.status_history[-1]["reason"] == "next_open_fill"

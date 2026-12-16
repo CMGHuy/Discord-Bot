@@ -6,6 +6,8 @@ agree on the entry price, the status and the cancel reason for: a clean touch,
 a bearish gap fill at the open, a gap whose planned loss breaches the cap, and
 a session that never touches the trigger. The signal day -> next session hop is
 counted in SESSIONS (a holiday between them is not an expiry).
+Pinned to `SESSION_MODEL=rth`: the byte-identical pre-v267 window (09:30 open,
+official close); the 23x5 window is in `test_v267_validity.py`.
 """
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -13,6 +15,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import pytest
 
+from swingbot import config
 from swingbot.core.market.strategy_types import COMPRESSION_SHORT
 from swingbot.core.planning.exit_sim import simulate_exit
 from swingbot.core.planning.plan_engine import PlanStatus
@@ -27,6 +30,13 @@ TRIGGER, STOP = 100.0, 101.0
 SIGNAL_DAY = "2026-11-25"                   # Wed; Thu 11-26 is Thanksgiving
 SESSIONS = ["2026-11-25", "2026-11-27", "2026-11-30"]
 ELIGIBLE = (2026, 11, 27)                   # the only session that may fill
+
+
+@pytest.fixture(autouse=True)
+def _rth(monkeypatch):
+    """Outside regular a non-resting PENDING plan steps nothing under 23x5
+    (V267-12); these pin one-session expiry from a non-regular poll."""
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")
 
 
 def _short(**kw):

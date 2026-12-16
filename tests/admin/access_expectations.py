@@ -12,9 +12,9 @@ row. Adding a route means adding its row here: decide, don't default.
 V1 = "/api/v1"
 
 #: The SPA shell serves /<workspace> and /<workspace>/<path:_rest> (spa.py).
-SPA_WORKSPACES = ("analytics", "calendar", "cancels", "cockpit", "dashboard", "insights",
-                  "plans", "reports", "research", "risk", "system", "trades", "ui",
-                  "universe", "versions", "watchlist")
+SPA_WORKSPACES = ("analytics", "calendar", "cancels", "cockpit", "dashboard", "guide",
+                  "insights", "plans", "reports", "research", "risk", "system", "trades",
+                  "ui", "universe", "versions", "watchlist")
 
 _PUBLIC = [
     ("/", "GET"), ("/<any('ngsw-worker.js', 'ngsw.json'):filename>", "GET"),
@@ -31,7 +31,7 @@ _VIEWER_GET = [
     "/analytics/benchmark", "/analytics/by-dimension", "/analytics/calibration", "/analytics/cohort",
     "/analytics/daily-r", "/analytics/equity-curve", "/analytics/exit-quality", "/analytics/heat-grid",
     "/analytics/journal", "/analytics/override-fidelity", "/analytics/partials",
-    "/analytics/performance", "/analytics/plans", "/analytics/r-histogram", "/analytics/registry",
+    "/analytics/performance", "/analytics/plans", "/analytics/r-histogram", "/analytics/registry", "/analytics/rth-cf",
     "/analytics/snapshot", "/analytics/soak", "/analytics/strategies",
     "/analytics/variance-band",
     "/calendar/pnl", "/calendar/pnl/day", "/calendar/pnl/day/sparklines",
@@ -40,7 +40,7 @@ _VIEWER_GET = [
     "/market/chart/<ticker>", "/market/intraday", "/market/regime", "/market/tape",
     "/market/updates",
     "/reports/expectancy-attribution", "/reports/gate-counterfactual", "/research/ledger",
-    "/risk", "/risk/killswitch", "/system/preferences", "/system/scan",
+    "/risk", "/risk/killswitch", "/risk/ext-brake", "/system/preferences", "/system/scan",
     "/trades", "/trades/<trade_id>", "/trades/<trade_id>/journal", "/trades/export.csv",
     "/watchlist/suggest", "/watchlist/tickers",
 ]
@@ -55,6 +55,7 @@ _ADMIN_GET = [
 _ADMIN_WRITES = [
     ("/analytics/tuning/proposals", "POST"), ("/analytics/tuning/proposals/<filename>", "DELETE"),
     ("/jobs/tune", "POST"), ("/market/refresh", "POST"), ("/risk/killswitch", "POST"),
+    ("/risk/ext-brake", "POST"),
     ("/system/bot/restart", "POST"), ("/system/logs", "DELETE"),
     ("/system/preferences", "PUT"), ("/system/scan/pause", "POST"),
     ("/system/scan/resume", "POST"), ("/system/scan/stop", "POST"),

@@ -63,7 +63,7 @@ export function scrollToAnchor(container: HTMLElement, anchor: string): boolean 
 /** A link inside a chapter that the router should handle, as a router URL;
  *  null for anything the browser should follow itself (other sites). */
 export function internalGuideUrl(href: string, slug: string | null): string | null {
-  if (href.startsWith('#')) return slug && href.length > 1 ? `/insights/guide/${slug}${href}` : null;
+  if (href.startsWith('#')) return slug && href.length > 1 ? `/guide/${slug}${href}` : null;
   if (href.startsWith('/') && !href.startsWith('//')) return href;
   return null;
 }

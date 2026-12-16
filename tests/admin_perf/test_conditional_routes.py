@@ -150,6 +150,15 @@ def test_an_env_change_picked_up_by_auto_reload_gives_a_200(closed_page, monkeyp
     assert _tag(response) != tag
 
 
+def test_a_session_model_flip_gives_a_200(closed_page, monkeypatch):
+    """v267: order_line.mode follows SESSION_MODEL, so the tag hashes it."""
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")
+    tag = _tag(closed_page.get(CLOSED))
+    assert _again(closed_page, tag).status_code == 304
+    monkeypatch.setattr(config, "SESSION_MODEL", "23x5")
+    assert _tag(_again(closed_page, tag)) != tag
+
+
 # --- no tag at all --------------------------------------------------------------
 
 @pytest.mark.parametrize("setup", ["switch_off", "disconnected", "fresh"])

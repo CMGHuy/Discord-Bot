@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 
 from swingbot import config
+from swingbot.core.backtesting.instrument import fills
 from swingbot.core.market.strategy_types import HORIZONS
 from .plan_types import TradePlanV2
 from .params import STRUCTURE_BUFFER_ATR
@@ -157,11 +158,12 @@ def limit_hit(plan: TradePlanV2, bar_high: float, bar_low: float) -> bool:
     limit (bearish) when the high reaches it, a buy limit (bullish) when the
     low does. Touching the limit exactly counts, unless the plan asks for a
     strict trade-through (v131 limit_strict_fill): then price must trade
-    beyond the limit."""
+    beyond the limit; the strict rule is `fills.limit_through`, half-tick
+    tolerant and shared with the v2 replay (v267)."""
     if plan.limit_strict_fill:
         if plan.direction == "bullish":
-            return bar_low < plan.trigger_price
-        return bar_high > plan.trigger_price
+            return fills.limit_through(bar_low, plan.trigger_price, "buy")
+        return fills.limit_through(bar_high, plan.trigger_price, "sell")
     if plan.direction == "bullish":
         return bar_low <= plan.trigger_price
     return bar_high >= plan.trigger_price

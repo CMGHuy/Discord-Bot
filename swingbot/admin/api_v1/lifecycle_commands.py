@@ -22,10 +22,11 @@ from swingbot.core.db.engine import ADMIN_LOCK_TIMEOUT_MS, transaction
 from swingbot.core.db.repositories.notify_queue import notify_queue_repo
 from swingbot.core.db.repositories.trades import trades_repo
 from swingbot.core.infra.lifecycle_events import make_event
+from swingbot.core.planning import net_r
 from swingbot.core.planning.plan_store import PlanStore
 from swingbot.core.planning.plan_types import PlanStatus, record_transition
 from swingbot.core.tracking.performance import (TradeLog, _json_record, _locked_open_trade,
-                                                _manual_close_quote)
+                                                _manual_close_quote, _usable_price)
 
 log = logging.getLogger(__name__)
 CLOSEABLE = (PlanStatus.ACTIVE, PlanStatus.PARTIAL)
@@ -102,6 +103,23 @@ def _close_linked(plan_id: str, price, at: str, transition_id: str, conn) -> dic
     return closed
 
 
+def _stamp_net_r(plan, prior: str, leg: dict | None, closed: dict | None, price, at: str) -> None:
+    """v267 (partner, 2026-12-14): a manual close is priced in at what it booked,
+    through `net_r.net_r_total` (frictions once). A PARTIAL books its runner leg;
+    an ACTIVE plan books the whole position at the price its linked trade
+    settled at. With nothing booked (no usable quote, no linked trade, no runner
+    leg) the plan stays unpriced -- no exit is ever invented."""
+    final_leg = None
+    if prior == PlanStatus.ACTIVE:
+        if closed is None or not _usable_price(price):
+            return
+        final_leg = {"fraction": 1.0, "exit_price": float(price)}
+    elif leg is None:
+        return
+    plan.net_r_total = net_r.net_r_total(plan, days=net_r.held_days(plan, at),
+                                         final_leg=final_leg)
+
+
 def _enqueue_plan(plan, prior: str, closed: dict | None, channel, conn) -> None:
     transition = plan.status_history[-1]
     payload = dict(ticker=plan.ticker, direction=plan.direction, plan_id=plan.plan_id,
@@ -161,6 +179,7 @@ def close_plan_atomic(plan_id: str, reason: str = "manual") -> None:
                                  "override": stamp})
         if prior == PlanStatus.PARTIAL:
             rp.stamp_runner_path(plan, lambda _ticker: bars, source="live")
+        _stamp_net_r(plan, prior, leg, closed, price, at)
         _write_plan(store, plan, conn)
         _enqueue_plan(plan, prior, closed, channel, conn)
     _after_commit(closed)

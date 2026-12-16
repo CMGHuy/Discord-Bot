@@ -38,26 +38,26 @@ sources:
 
 ## What a gate does
 
-A [gate](/insights/guide/glossary#gate) drops a setup; it never changes a plan's entry, stop or target. Each one exists because a measured group of past trades lost money or diluted the rest, and each is judged the same way: measured on one stretch of history, then tested once on a later stretch it was never tuned on ([TRAIN and validation](/insights/guide/glossary#train-and-validation)). A gate that passes ships; one that fails stays in the code, unused, so the result is not lost.
+A [gate](/guide/glossary#gate) drops a setup; it never changes a plan's entry, stop or target. Each one exists because a measured group of past trades lost money or diluted the rest, and each is judged the same way: measured on one stretch of history, then tested once on a later stretch it was never tuned on ([TRAIN and validation](/guide/glossary#train-and-validation)). A gate that passes ships; one that fails stays in the code, unused, so the result is not lost.
 
-Fewer alerts is a cost, not a goal. A gate that raises the win rate but lowers what the average trade earns ([expectancy](/insights/guide/glossary#expectancy-expr)) is not used.
+Fewer alerts is a cost, not a goal. A gate that raises the win rate but lowers what the average trade earns ([expectancy](/guide/glossary#expectancy-expr)) is not used.
 
 ## Gates in the live scan
 
-A level setup from [chapter 4](/insights/guide/levels) must pass:
+A level setup from [chapter 4](/guide/levels) must pass:
 
-- the level rules of [chapter 4](/insights/guide/levels#the-minimum-move): minimum move, minimum stop distance, reward-to-risk and confluence count;
+- the level rules of [chapter 4](/guide/levels#the-minimum-move): minimum move, minimum stop distance, reward-to-risk and confluence count;
 - confirmation: the same setup seen on {{SIGNAL_CONFIRMATION_SCANS}} consecutive scans before it alerts;
 - relative strength (below);
 - a confidence level of at least {{MIN_ALERT_CONFIDENCE_LEVEL}}, a score the [market regime](#market-regime) feeds;
-- a trade plan that can be built within the stop rules ([chapter 7](/insights/guide/trade-plan#the-stop-distance-cap-and-the-clamp)), then the portfolio limits ([chapter 8](/insights/guide/sizing-risk#portfolio-and-correlated-heat));
+- a trade plan that can be built within the stop rules ([chapter 7](/guide/trade-plan#the-stop-distance-cap-and-the-clamp)), then the portfolio limits ([chapter 8](/guide/sizing-risk#portfolio-and-correlated-heat));
 - every row of the switch table at the end of this chapter that reads "applied".
 
-A strategy signal from [chapter 5](/insights/guide/strategies#how-a-strategy-alert-is-sent) must pass:
+A strategy signal from [chapter 5](/guide/strategies#how-a-strategy-alert-is-sent) must pass:
 
 - the [direction and horizon masks](#direction-and-horizon-masks) and the [shared entry gates](#shared-entry-gates) its rule uses;
 - for a short, relative strength;
-- a plan that can be built within the stop rules ([chapter 7](/insights/guide/trade-plan#the-stop-distance-cap-and-the-clamp));
+- a plan that can be built within the stop rules ([chapter 7](/guide/trade-plan#the-stop-distance-cap-and-the-clamp));
 - every row of the switch table that reads "applied".
 
 <details><summary>Under the hood</summary>
@@ -72,7 +72,7 @@ Each strategy may trade only some directions on some horizons. The live mask, re
 
 {{gates.list}}
 
-A mask is not a filter on a finished signal: the rule's output is switched off before anything else sees it, so a masked cell produces no signal, no plan and no record. A cell is opened only where the strategy's measured record supports it; a [masked](/insights/guide/glossary#masked) strategy is closed everywhere ([chapter 5](/insights/guide/strategies#masked-strategies)). The glossary's [direction mask](/insights/guide/glossary#direction-mask) has the short version.
+A mask is not a filter on a finished signal: the rule's output is switched off before anything else sees it, so a masked cell produces no signal, no plan and no record. A cell is opened only where the strategy's measured record supports it; a [masked](/guide/glossary#masked) strategy is closed everywhere ([chapter 5](/guide/strategies#masked-strategies)). The glossary's [direction mask](/guide/glossary#direction-mask) has the short version.
 
 <details><summary>Under the hood</summary>
 
@@ -82,7 +82,7 @@ A mask is not a filter on a finished signal: the rule's output is switched off b
 
 ## Shared entry gates
 
-The five shared gates defined in [chapter 5](/insights/guide/strategies#reading-a-card) are part of each strategy's own entry rule rather than a separate filter: uptrend, medium-term trend, a floor and a ceiling on the average daily range, and volume. They keep a rule from firing in a falling market, in dead-flat or panicking trade, or on a bar few people traded. A rule's card says which it uses; shorts use the downtrend versions.
+The five shared gates defined in [chapter 5](/guide/strategies#reading-a-card) are part of each strategy's own entry rule rather than a separate filter: uptrend, medium-term trend, a floor and a ceiling on the average daily range, and volume. They keep a rule from firing in a falling market, in dead-flat or panicking trade, or on a bar few people traded. A rule's card says which it uses; shorts use the downtrend versions.
 
 Their thresholds are constants of the strategy code, not settings: changing one changes every strategy that uses it, and is measured as such.
 
@@ -94,7 +94,7 @@ Their thresholds are constants of the strategy code, not settings: changing one 
 
 ## Market regime
 
-The [market regime](/insights/guide/glossary#market-regime) is the broad market's trend: the benchmark named by the setting `MARKET_REGIME_TICKER`, measured against its long-term average. Above the average is bullish, below it bearish; the average's slope is shown beside the result but does not change it. In the live scan it is a score, not a gate: a level setup in line with the regime earns [confidence](/insights/guide/glossary#confidence) points, one against it earns none, and the confidence threshold does the rest.
+The [market regime](/guide/glossary#market-regime) is the broad market's trend: the benchmark named by the setting `MARKET_REGIME_TICKER`, measured against its long-term average. Above the average is bullish, below it bearish; the average's slope is shown beside the result but does not change it. In the live scan it is a score, not a gate: a level setup in line with the regime earns [confidence](/guide/glossary#confidence) points, one against it earns none, and the confidence threshold does the rest.
 
 A true regime gate exists for strategy signals: a table of which strategy may trade in which regime. That table is empty, so no strategy-and-regime pair has been admitted and the gate lets everything through whatever its switch says. Its state is the first row of the switch table at the end of this chapter.
 
@@ -106,7 +106,7 @@ A true regime gate exists for strategy signals: a table of which strategy may tr
 
 ## Relative strength
 
-[Relative strength](/insights/guide/glossary#relative-strength) ranks a stock's recent move against the benchmark and its sector, as a percentile of the scanned universe. The gate's switch reads {{RS_GATE}}, and it has two arms:
+[Relative strength](/guide/glossary#relative-strength) ranks a stock's recent move against the benchmark and its sector, as a percentile of the scanned universe. The gate's switch reads {{RS_GATE}}, and it has two arms:
 
 - **Long arm**: a long needs a percentile of at least {{RS_LEADER_PERCENTILE}}. When measured, this arm cut good trades with the bad at every threshold tried, so it ships at its floor, where every long passes.
 - **Short arm**: a short needs a percentile of at most {{RS_LAGGARD_PERCENTILE}}: the bot shorts laggards, not leaders. This arm passed its validation test with a small win-rate gain for a small cut in alerts: a measured improvement, not a large edge.
@@ -121,7 +121,7 @@ Currencies, futures, indices and crypto have no meaningful comparison with the s
 
 ## Higher-horizon alignment
 
-Two readings compare a setup with the trend of a longer horizon ([chapter 4](/insights/guide/levels#higher-horizon-alignment)):
+Two readings compare a setup with the trend of a longer horizon ([chapter 4](/guide/levels#higher-horizon-alignment)):
 
 - **Adjacent-horizon gate**: drops a setup when the next horizon up trends against it, such as a short-horizon long while the longer horizon falls. In its validation test it lowered the win rate slightly and was not adopted; whether it applies now is in [the switch table](#measured-not-used).
 - **Higher-timeframe bias**, now {{HTF_CONFLUENCE_ENABLED}}: compares the stock with its own longer moving average and marks a counter-trend alert with a warning. It flags the alert and feeds the plan's quality score, and it never removes an alert.

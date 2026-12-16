@@ -53,6 +53,7 @@ import {
   JobList,
   JobResult,
   JobStarted,
+  ExtBrakeResult,
   KillswitchResult,
   LogClearResult,
   Logs,
@@ -88,6 +89,7 @@ import {
   TuneDefaults,
   VersionHistory,
   LiveSnapshot,
+  RthCfPayload,
 } from './models';
 
 export interface BenchmarkParams { from?: string; to?: string; capture?: string; limit?: number; before?: string }
@@ -388,6 +390,12 @@ export class ApiClient {
     return this.http.get<AnalyticsPartials>(`${this.base}/analytics/partials`, { params: scopeParams(scope) });
   }
 
+  /** v267: the 23h-vs-RTH comparison. Unscoped by design: the decisive test is
+   *  registered over the whole v267 book (V267-27). */
+  rthCf(): Observable<RthCfPayload> {
+    return this.http.get<RthCfPayload>(`${this.base}/analytics/rth-cf`);
+  }
+
   /** v208 — account-wide benchmark data, without BookScope fields. */
   analyticsBenchmark(params: BenchmarkParams = {}): Observable<AnalyticsBenchmark> {
     let query = new HttpParams();
@@ -554,6 +562,12 @@ export class ApiClient {
       on,
       reason,
     });
+  }
+
+  /** v267: clear the extended-hours brake. The route accepts exactly
+   *  `{on: false}`: only the bot trips the brake. */
+  clearExtBrake(): Observable<ExtBrakeResult> {
+    return this.http.post<ExtBrakeResult>(`${this.base}/risk/ext-brake`, { on: false });
   }
 
   /* -- system ---------------------------------------------------------- */

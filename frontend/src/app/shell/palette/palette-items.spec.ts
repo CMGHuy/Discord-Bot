@@ -38,10 +38,15 @@ describe('palette items (v195 §3.1)', () => {
     expect(pages.find((item) => item.label === 'Book')).toBeUndefined();
   });
 
+  it('opens the Guide as a page of its own (v274)', () => {
+    expect(pageItems().find((item) => item.label === 'Guide'))
+      .toEqual({ key: 'page:/guide', group: 'pages', label: 'Guide', route: '/guide' });
+  });
+
   it('routes every page to a path of the nav model, never a pre-v202 one', () => {
     expect(pageItems().filter((item) => !item.queryParams).map((item) => item.route)).toEqual([
       '/dashboard', '/watchlist', '/trades', '/calendar', '/risk',
-      '/insights/analytics', '/insights/research', '/insights/reports', '/insights/guide', '/system', '/system/versions',
+      '/insights/analytics', '/insights/research', '/insights/reports', '/guide', '/system', '/system/versions',
     ]);
   });
 
@@ -54,7 +59,7 @@ describe('palette items (v195 §3.1)', () => {
       .toMatchObject({ route: '/system', queryParams: { tab: 'logs' }, sub: 'System' });
     expect(TAB_PAGES.map((item) => `${item.route}?tab=${item.queryParams!['tab']}`)).toEqual([
       '/insights/analytics?tab=attribution', '/insights/analytics?tab=execution', '/insights/analytics?tab=edge',
-      '/insights/analytics?tab=pipeline', '/insights/analytics?tab=tuning', '/insights/analytics?tab=partials', '/insights/analytics?tab=cancels',
+      '/insights/analytics?tab=pipeline', '/insights/analytics?tab=tuning', '/insights/analytics?tab=partials', '/insights/analytics?tab=cancels', '/insights/analytics?tab=rth-cf',
       '/insights/reports?tab=gates',
       '/system?tab=scan', '/system?tab=providers', '/system?tab=logs',
       '/watchlist?tab=earnings',

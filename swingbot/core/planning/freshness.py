@@ -3,8 +3,9 @@
 Age is `now - quote time` (the print or bid/ask time, so a delayed feed's
 delay counts toward it), never cache-write time. A quote with no timestamp
 has unknown age, which counts as stale. Equities use the NYSE session
-(regular: QUOTE_STALE_SESSION_S; pre-market / after-hours:
-QUOTE_STALE_EXTENDED_S; closed: never stale). Futures and spot metals use the
+(regular: QUOTE_STALE_SESSION_S; pre-market / after-hours, and under 23x5
+premarket / afterhours / overnight: QUOTE_STALE_EXTENDED_S; closed and the
+23x5 pause: never stale, and labelled "last close"). Futures and spot metals use the
 CME Globex clock and FUTURES_STALE_S. Live-only: replay and backtest carry
 no `quote_at`, so they never get a label.
 
@@ -32,7 +33,10 @@ DELAYED_LABEL = "yfinance, delayed"
 _FUTURE_CLASSES = frozenset({"future", "spot_metal"})
 _LIMIT_ATTR = {"regular": "QUOTE_STALE_SESSION_S",
                "pre-market": "QUOTE_STALE_EXTENDED_S",
-               "after-hours": "QUOTE_STALE_EXTENDED_S"}
+               "after-hours": "QUOTE_STALE_EXTENDED_S",
+               "premarket": "QUOTE_STALE_EXTENDED_S",
+               "afterhours": "QUOTE_STALE_EXTENDED_S",
+               "overnight": "QUOTE_STALE_EXTENDED_S"}
 _DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun",
            "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -159,7 +163,7 @@ def label_line(*, ticker: str, kind: str | None, confirmed: bool | None, session
         return None
     if is_spot_or_future(ticker):
         return _futures_label(kind, confirmed, quote_at, issued)
-    if session == "closed":
+    if session in ("closed", "pause"):
         return close_text(issued)
     if confirmed:
         return _delayed(kind, confirmed)

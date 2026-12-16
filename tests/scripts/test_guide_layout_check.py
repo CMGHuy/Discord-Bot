@@ -135,5 +135,35 @@ def test_every_deep_link_names_a_real_heading():
 def test_report_title_names_no_plan_and_lists_the_new_pages():
     text = glc.render_report([{"width": 1440, "problems": []}], "http://localhost:1234", "2026-11-18")
     assert text.startswith("# Guide layout check -- 2026-11-18\n")
-    assert "`/insights/guide/strategies`" in text and "`/insights/guide/sizing-risk`" in text
+    assert "`/guide/strategies`" in text and "`/guide/sizing-risk`" in text
+    assert "/insights/guide" not in text
     assert "`sizing-risk#reject-clamp-or-size-0`" in text
+
+
+class _Locator:
+    first = property(lambda self: self)
+
+    def wait_for(self, state, timeout):
+        return None
+
+
+class _Page:
+    def __init__(self):
+        self.visited = []
+
+    def goto(self, url, wait_until):
+        self.visited.append(url)
+
+    def locator(self, selector):
+        return _Locator()
+
+
+@pytest.mark.parametrize("path, url", [
+    ("", "http://localhost:1234/guide"),
+    ("pipeline", "http://localhost:1234/guide/pipeline"),
+])
+def test_open_visits_the_guide_destination_not_the_old_insights_path(path, url):
+    """v274 A3: the Guide is at /guide; /insights/guide is only a redirect."""
+    page = _Page()
+    assert glc._open(page, "http://localhost:1234", path) is True
+    assert page.visited == [url]

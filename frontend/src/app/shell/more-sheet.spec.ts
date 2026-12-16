@@ -22,7 +22,8 @@ describe('morePageGroups (v202 §3)', () => {
   it('lists the destinations the tab bar does not hold, each with its sections, in rail order', () => {
     expect(shape(morePageGroups(NAV_ENTRIES, DEFAULT_TABS))).toEqual([
       ['more-risk', 'Risk', [['Risk', '/risk']]],
-      ['more-insights', 'Insights', [['Analytics', '/insights/analytics'], ['Research', '/insights/research'], ['Reports', '/insights/reports'], ['Guide', '/insights/guide']]],
+      ['more-insights', 'Insights', [['Analytics', '/insights/analytics'], ['Research', '/insights/research'], ['Reports', '/insights/reports']]],
+      ['more-guide', 'Guide', [['Guide', '/guide']]],
       ['more-system', 'System', [['Health', '/system'], ['Versions', '/system/versions']]],
     ]);
   });
@@ -34,7 +35,7 @@ describe('morePageGroups (v202 §3)', () => {
 
   it('keeps every destination when no tab is given, a single page linking to itself', () => {
     const groups = morePageGroups(NAV_ENTRIES, []);
-    expect(groups).toHaveLength(7);
+    expect(groups).toHaveLength(8);
     expect(shape(groups)[0]).toEqual(['more-dashboard', 'Dashboard', [['Dashboard', '/dashboard']]]);
     expect(shape(groups)[2]).toEqual(['more-trades', 'Trades', [['Trades', '/trades']]]);
     expect(shape(groups)[3]).toEqual(['more-calendar', 'Calendar', [['Calendar', '/calendar']]]);
@@ -43,7 +44,7 @@ describe('morePageGroups (v202 §3)', () => {
   it('follows the tab list it is given', () => {
     const tabs = phoneTabsFor(['/dashboard', '/risk']);
     expect(morePageGroups(NAV_ENTRIES, tabs).map((group) => group.label))
-      .toEqual(['Watchlist', 'Trades', 'Calendar', 'Insights', 'System']);
+      .toEqual(['Watchlist', 'Trades', 'Calendar', 'Insights', 'Guide', 'System']);
   });
 
   it('is empty for an empty model', () => {
@@ -102,10 +103,10 @@ describe('MoreSheet (v195 Phase 3)', () => {
     prefs.remove('/watchlist');
     prefs.add('/risk');
     open();
-    expect(groupLabels()).toEqual(['Watchlist', 'Insights', 'System']);
+    expect(groupLabels()).toEqual(['Watchlist', 'Insights', 'Guide', 'System']);
     prefs.remove('/risk');
     fixture.detectChanges();
-    expect(groupLabels()).toEqual(['Watchlist', 'Risk', 'Insights', 'System']);
+    expect(groupLabels()).toEqual(['Watchlist', 'Risk', 'Insights', 'Guide', 'System']);
   });
 
   it('reads the stored bar, ignoring a System tab for a viewer', () => {
@@ -114,17 +115,17 @@ describe('MoreSheet (v195 Phase 3)', () => {
     configure('viewer');
     create();
     open();
-    expect(groupLabels()).toEqual(['Watchlist', 'Trades', 'Calendar', 'Risk']);
+    expect(groupLabels()).toEqual(['Watchlist', 'Trades', 'Calendar', 'Risk', 'Guide']);
   });
 
   const dialog = () => el.querySelector<HTMLElement>('[role=dialog]');
 
-  it('lists only Risk and Insights for a viewer (v207)', () => {
+  it('lists only Risk, Insights and Guide for a viewer (v207, v274)', () => {
     patchState(unprotected(TestBed.inject(SessionStore)), { role: 'viewer' });
     open();
-    expect([...el.querySelectorAll('.group-label')].map((n) => n.textContent!.trim())).toEqual(['Risk', 'Insights']);
+    expect([...el.querySelectorAll('.group-label')].map((n) => n.textContent!.trim())).toEqual(['Risk', 'Insights', 'Guide']);
     expect([...el.querySelectorAll('a.page')].map((a) => a.getAttribute('href')))
-      .toEqual(['/risk', '/insights/analytics', '/insights/research', '/insights/reports', '/insights/guide']);
+      .toEqual(['/risk', '/insights/analytics', '/insights/research', '/insights/reports', '/guide']);
   });
 
   it('renders nothing while closed, and ignores Escape then', () => {
@@ -146,10 +147,11 @@ describe('MoreSheet (v195 Phase 3)', () => {
   it('lists the remaining destinations under their names, linking to each section', () => {
     open();
     expect([...el.querySelectorAll('.group-label')].map((n) => n.textContent!.trim()))
-      .toEqual(['Risk', 'Insights', 'System']);
+      .toEqual(['Risk', 'Insights', 'Guide', 'System']);
     expect([...el.querySelectorAll('a.page')].map((a) => [a.textContent!.trim(), a.getAttribute('href')])).toEqual([
       ['Risk', '/risk'],
-      ['Analytics', '/insights/analytics'], ['Research', '/insights/research'], ['Reports', '/insights/reports'], ['Guide', '/insights/guide'],
+      ['Analytics', '/insights/analytics'], ['Research', '/insights/research'], ['Reports', '/insights/reports'],
+      ['Guide', '/guide'],
       ['Health', '/system'], ['Versions', '/system/versions'],
     ]);
     for (const list of el.querySelectorAll('ul.pages')) {

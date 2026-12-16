@@ -165,6 +165,23 @@ def _guard_counts(row: dict) -> dict[str, int]:
     return {key: _count(row.get(key)) for key in _GUARD_COUNTERS}
 
 
+#: v267 § 7: the ops wording when the bot's last overnight read had no usable quote.
+OVERNIGHT_QUOTES_NOTE = "overnight quotes unavailable"
+_FEED_KEYS = ("quotes", "minute_bars", "at")
+
+
+def _overnight_feed() -> dict:
+    """The bot's last outside-regular feed read, as its monitor tick stamped
+    it on the bot heartbeat row, plus the ops note; all None before the first
+    read or when the row is unreadable."""
+    from swingbot.commands.scanning import runstate
+    stamped = runstate._read_heartbeat().get("overnight_feed")
+    stamped = stamped if isinstance(stamped, dict) else {}
+    feed = {key: stamped.get(key) for key in _FEED_KEYS}
+    feed["note"] = OVERNIGHT_QUOTES_NOTE if feed["quotes"] is False else None
+    return feed
+
+
 def status_block(now: datetime | None = None) -> dict:
     from swingbot.core.market import session
     from swingbot.core.marketdata.shared import admin_refresh
@@ -184,6 +201,7 @@ def status_block(now: datetime | None = None) -> dict:
         "stale_snapshot_s": admin_refresh.stale_after_s("snapshot", phase),
         "heartbeat": {"beat_at": iso(beat_at), "cadence_s": cadence,
                       "stalled": bool(stalled), **_guard_counts(row)},
+        "overnight_feed": _overnight_feed(),
     }
 
 

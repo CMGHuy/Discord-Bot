@@ -374,6 +374,12 @@ the stop* instead of at the observed price — an extended-hours print is no
 longer the case where "nobody watched the tape cross"; the operator asked
 for it to be watched.
 
+**Since v267, under `SESSION_MODEL=23x5`:** the poll gate is v266's
+`is_market_live`, not the Berlin quiet window, and outside `regular` a stop is
+no longer booked *at the stop* just because the previous poll was on the safe
+side: the minute-bar and print-filter rules of § 23h plan lifecycle (v267)
+decide. Under `rth` this section still describes the code.
+
 ## The dead-cat-bounce veto is invisible to `run_backtest_range.py`
 
 It lives on the confluence path (`build_scenarios`), which the strategy
@@ -893,3 +899,78 @@ still call the night `closed`.
   in the frame's `attrs` and an INFO line: the caches hold OHLCV only.
 - **The guard screens `alpaca-all` only.** yfinance daily bars are measured
   by `scripts/ops/rth_guard_check.py`, never screened on write.
+
+## 23h plan lifecycle (v267): resting orders, print filter, brake
+
+Under `SESSION_MODEL=23x5` (v266) the PlanManager steps plans in every live
+phase and, outside `regular`, books the orders the broker rests. Under `rth`
+every path is byte-identical to before v267, pinned per migrated caller.
+
+- **Two predicates, nowhere else.** `plan_manager.ext_phase(now)` (23x5 and a
+  live phase other than `regular`) and `plan_manager.resting_model(plan)`
+  (23x5 and `plan.ext_eligible is True`). Outside regular the stop of every
+  ACTIVE/PARTIAL plan is evaluated; entry limits and targets only for
+  resting-model plans. `ext_eligible` is stamped once at issue
+  (`issue_gate.stamp_issue`) and never rewritten; `None` (plans issued before
+  v267) behaves as `EXT_ENTRIES=off`. A leg rule that reads the phase itself
+  instead of these two is the bug.
+- **Not resting.** Stop-entry plans and v192 waiting-market plans keep their
+  RTH-only entry stage; outlook (`next_session_scan`) stop entries are the one
+  exception and rest from issue. Turtle Soup is built PENDING with
+  `waits_next_open=True` and fills at the 09:30 auction.
+- **Print filter.** A print counts only inside `[bid, ask]` widened by
+  `ext_prints.band(price, r_dollars)` (`EXT_PRINT_BAND_R`, never under a tick),
+  with a quote no older than `EXT_QUOTE_MAX_AGE_S`. A crossed, zero-width or
+  missing quote falls to `PREMARKET_STOP_CONFIRM_POLLS` consecutive polls
+  beyond the level (`ext_prints.confirm_step`; counts in memory, so a restart
+  resets them). Every level comparison uses half a tick (`fills.half_tick`);
+  the strict limit rule is `fills.limit_through`, shared with the replay. A
+  second copy of either is the bug.
+- **Minute bars or `sampled`.** `router.minute_bars_since` returns None unless
+  Alpaca is the active provider and its newest bar is within
+  `router.MINUTE_BARS_MAX_LAG` (120 s). None books the leg `sampled` from the
+  poll price, never as a bar fill on stale data; the free SIP feed lags 15 min
+  and always reads as None. `plan_manager.overnight_feed_status()` (the admin
+  status block's `overnight_feed`) says which applies.
+- **Untimed prints are never live.** `plan_manager.live_print(now, trade_at)`:
+  a print with no timestamp, or from before the current phase began, is
+  neither continuous nor a fill (yfinance `prepost=True` returns yesterday's
+  after-hours close at 02:00 ET). `_last_seen` and every day stamp key on
+  `plan_manager.bucket_day` (v266 `trade_date`), so a Friday print never makes
+  Sunday 21:00 continuous, and a restart makes the next crossing a gap.
+- **Fill prices** come from `ext_prints.stop_fill_price` /
+  `ext_prints.limit_fill_price` through `PlanManager._stop_fill` /
+  `_target_fill`; one minute bar touching stop and target books the stop. The
+  booking print is stored (`fill_print`, `exit_print`, event
+  `detail["print"]`) and shown by `lifecycle_embeds.session_print_line`.
+- **R is booked once.** `net_r.net_r_total(plan, days=...)` sums all legs net
+  of frictions through `frictions.net_r_legs` (the measured half-spread
+  replaces model slippage on quoted legs) over `net_r.planned_risk(plan)`.
+  `record_plan_fill` keeps the issue-time `shares`. Per-leg `r` values stay as
+  booked before v267.
+- **Heat rejects at issue.** `issue_gate.issue_rejection` runs before the plan
+  is persisted on every issue path (`scan_run`, `short_run`, `outlook_run`,
+  `strategy_pass`): open trades plus every PENDING plan without a trade row at
+  `risk_pct`, a placeholder trade counted once. A breach logs
+  `plan rejected (portfolio heat)` or `plan rejected (correlated heat)`; nothing
+  is stored or posted. A quiet day is now the 2% cap **or** heat: grep both.
+  The flag-only `heat_blocked` / `cluster_blocked` stamps remain for a race.
+- **The brake is a DB row, never `.env`.** `ext_brake.BRAKE_KEY`
+  (`"ext_brake"`) is a second `killswitch` row. `EXT_LOSS_STREAK` consecutive
+  outside-regular stop-outs set it (`ext_brake.record_exit`);
+  `ext_brake.ext_entries_effective()` is `EXT_ENTRIES == "on"` and brake off,
+  and False when the read fails. Only the admin Risk page clears it
+  (`POST /api/v1/risk/ext-brake` with `{"on": false}`). Flips reach only plans
+  issued afterwards.
+- **Expiry.** One-session plans end at `session_expiry.trade_date_end(D)`:
+  20:00 New York on `D` under 23x5, the session close under rth.
+- **The counterfactual is write-once.** `rth_counterfactual.run_pending` (the
+  refresher's `rth_cf_step`, after the close) replays on completed RTH bars
+  only and writes a `plan_rth_cf` row once the walk terminates;
+  `PlanRthCfRepository.write_once` refuses a rewrite. `rth_pairs.decisive`
+  (N = 100, seed 42) is a one-shot pre-registration:
+  `scripts/reports/rth_cf_verdict.py --append` writes its verdict row once.
+  Never re-run it, never lower N.
+- **Complexity.** `PlanManager.poll` and `PlanManager._step_active` were over
+  15 before v267 and may not grow; outside-regular rules live in
+  `ext_feed.ExtFeedMixin` and named helpers.

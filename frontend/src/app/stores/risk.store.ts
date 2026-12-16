@@ -15,7 +15,7 @@ import { Observable } from 'rxjs';
 
 import { routeRequest } from '../routing/route-request';
 import {
-  Correlation, Killswitch, Risk, RiskAvailability, RiskBarsMeta, RiskFxMeta, RiskMetrics, RiskPosition,
+  Correlation, ExtBrake, Killswitch, Risk, RiskAvailability, RiskBarsMeta, RiskFxMeta, RiskMetrics, RiskPosition,
   SectorHeat,
 } from '../api/models';
 import { availabilityReason, unavailableLabel } from '../ui/lower-bound';
@@ -41,7 +41,17 @@ interface RiskSlice {
    *  the screen the reader must act on -- believing the bot stopped taking
    *  positions when it did not is the worst outcome this workspace has. */
   commandError: string | null;
+
+  /** v267: the extended-hours brake. Its clear is a command like the
+   *  killswitch toggle: its own lock and its own held error. */
+  brake: ExtBrake | null;
+  clearingBrake: boolean;
+  brakeError: string | null;
 }
+
+/** A brake that could not be confirmed reads unknown, never clear. */
+const unknownBrake = (b: ExtBrake | null): ExtBrake | null =>
+  b === null ? null : { ...b, on: null, reason: null, at: null, streak: null };
 
 /** A balance is money only when it is a finite number; anything else from
  *  the wire (null, a string, NaN) leaves the money figures blank. */
@@ -104,8 +114,11 @@ export const RiskStore = signalStore(
     error: null,
     toggling: false,
     commandError: null,
+    brake: null,
+    clearingBrake: false,
+    brakeError: null,
   }),
-  withComputed(({ data, control }) => ({
+  withComputed(({ data, control, brake }) => ({
     /** True until the first response and never again -- a skeleton once,
      *  and nothing at all on refetches. */
     empty: computed(() => data() === null),
@@ -195,6 +208,12 @@ export const RiskStore = signalStore(
     killswitch: computed<Killswitch | null>(() => control()),
     killswitchOn: computed<boolean | null>(() => control()?.on ?? null),
 
+    /* -- v267: the issuer's heat and the extended-hours brake ------------- */
+
+    restingHeatPct: computed(() => data()?.resting_heat ?? null),
+    issueHeatPct: computed(() => data()?.issue_heat ?? null),
+    extBrake: computed<ExtBrake | null>(() => brake()),
+
     /* -- institutional risk metrics and correlation (v85 D37/D38) -------- */
 
     metrics: computed<RiskMetrics | null>(() => data()?.metrics ?? null),
@@ -229,9 +248,12 @@ export const RiskStore = signalStore(
     /** The one read; `routeRequest` starts it when the resolver subscribes. */
     const resolve = (): Observable<void> => routeRequest(api.risk(), {
       start: () => patchState(store, { loading: true }),
-      next: (data) => patchState(store, { data, control: data.killswitch, loading: false, error: null }),
+      next: (data) => patchState(store, {
+        data, control: data.killswitch, brake: data.ext_brake ?? null, loading: false, error: null,
+      }),
       error: (error) => patchState(store, {
         control: unavailableKillswitch(store.control()),
+        brake: unknownBrake(store.brake()),
         loading: false,
         error: error.code === 'unavailable' ? 'The admin is not responding — these figures may be stale.' : error.message,
       }),
@@ -261,6 +283,26 @@ export const RiskStore = signalStore(
         });
       },
       dismissCommandError(): void { patchState(store, { commandError: null }); },
+      clearExtBrake(): void {
+        patchState(store, { clearingBrake: true, brakeError: null });
+        api.clearExtBrake().subscribe({
+          next: ({ ext_brake }) => {
+            const data = store.data();
+            patchState(store, {
+              clearingBrake: false, brake: ext_brake,
+              brakeError: ext_brake.on === false
+                ? null : 'Clear sent; the brake still reads engaged or unknown. Verify before relying on it.',
+              data: data ? { ...data, ext_brake } : data,
+            });
+          },
+          error: (error: ApiError) => patchState(store, {
+            clearingBrake: false, brake: unknownBrake(store.brake()),
+            brakeError: error.code === 'unavailable'
+              ? 'Could not clear the extended-hours brake. Its current state is unknown.' : error.message,
+          }),
+        });
+      },
+      dismissBrakeError(): void { patchState(store, { brakeError: null }); },
     };
   }),
   withHooks({

@@ -89,13 +89,14 @@ def heat_section(now: datetime) -> dict:
 
 
 def _session_expiry(valid_session) -> datetime | None:
-    """The NYSE close of a plan's `valid_session` day, in UTC; None if unparseable."""
-    from swingbot.core.market.session import US_MARKET_TZ, session_close
+    """The end of a plan's `valid_session` trade date (20:00 New York under 23x5,
+    the close under rth), in UTC; None if unparseable."""
+    from swingbot.core.planning.session_expiry import trade_date_end
     try:
         day = date.fromisoformat(str(valid_session)[:10])
     except ValueError:
         return None
-    return datetime.combine(day, session_close(day), tzinfo=US_MARKET_TZ).astimezone(timezone.utc)
+    return trade_date_end(day).astimezone(timezone.utc)
 
 
 def _next_expiry(pending: list[dict], now: datetime) -> str | None:

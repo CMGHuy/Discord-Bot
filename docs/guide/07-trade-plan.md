@@ -2,7 +2,7 @@
 title: Building the trade plan
 slug: trade-plan
 order: 7
-reviewed_for: 2.20.4
+reviewed_for: 2.24.0
 sources:
   - swingbot/core/planning/builders.py:build_confluence_plan
   - swingbot/core/planning/builders.py:build_strategy_plan
@@ -62,13 +62,16 @@ sources:
   - swingbot/core/scanning/alert_embeds.py:regime_fields
   - swingbot/core/presentation/regime_text.py:alert_line
   - swingbot/config.py:BEAR_REGIME_MODE
+  - swingbot/core/planning/plan_manager.py:resting_model
+  - swingbot/core/planning/ext_prints.py:stop_fill_price
+  - swingbot/core/planning/ext_prints.py:limit_fill_price
 ---
 
 > **In plain words** A trade plan is the full set of numbers an alert carries: where to get in, where the idea is wrong (the stop), where to take profit (one or two targets), and how the stop follows the trade once it moves your way. The stop comes from the chart, is never further from the entry than a fixed cap, and never moves against you after entry. A target must pay enough for the risk taken, or there is no trade at all.
 
 ## Entry
 
-A plan enters in one of three ways (see [entry](/insights/guide/glossary#entry)):
+A plan enters in one of three ways (see [entry](/guide/glossary#entry)):
 
 | Entry | When | Fills |
 |---|---|---|
@@ -78,20 +81,22 @@ A plan enters in one of three ways (see [entry](/insights/guide/glossary#entry))
 
 A stop-entry or limit plan waits. A level plan that has not filled within {{plan.expiry_bars}} is cancelled as expired; some strategy plans carry a shorter window. A waiting plan is also cancelled when price trades through its stop before the entry fires (the idea broke before the trade began), and when the fill itself would leave the stop further away than [the stop-distance cap](#the-stop-distance-cap-and-the-clamp) allows.
 
+A limit plan issued while extended-hours entries are on is a resting order: it waits through the night session too and fills at its limit, or at a better price when the market opens through the limit after a gap. Once it is open, its targets rest the same way. A stop-entry plan still fires only in regular hours, except a plan from the evening outlook, which rests from the moment it is issued. A Turtle Soup market plan waits for the 09:30 New York opening auction and fills there.
+
 <details><summary>Under the hood</summary>
 
-`builders.scenario_is_breakout` gives a level plan a stop entry when reaching its target needs a new extreme of the recent range; every other level plan is a market plan. Strategy plans take their entry type and waiting window from `params.PLAN_SHAPES` or its defaults. A waiting plan is stepped by `PlanManager._step_pending` (expiry, then `lifecycle.pending_invalidated`); `PlanManager._fill_pending` cancels with reason `risk_cap` when the planned loss from the fill exceeds `stop_scope.plan_stop_ceiling`. The setting that makes market plans wait for the next open is in [chapter 6](/insights/guide/gates#post-signal-fill-vetoes).
+`builders.scenario_is_breakout` gives a level plan a stop entry when reaching its target needs a new extreme of the recent range; every other level plan is a market plan. Strategy plans take their entry type and waiting window from `params.PLAN_SHAPES` or its defaults. A waiting plan is stepped by `PlanManager._step_pending` (expiry, then `lifecycle.pending_invalidated`); `PlanManager._fill_pending` cancels with reason `risk_cap` when the planned loss from the fill exceeds `stop_scope.plan_stop_ceiling`. The setting that makes market plans wait for the next open is in [chapter 6](/guide/gates#post-signal-fill-vetoes). `plan_manager.resting_model(plan)` decides which legs rest outside regular hours; `issue_gate.stamp_issue` sets the plan's `ext_eligible` once, at issue, from the extended-hours entries setting and its brake.
 
 </details>
 
 ## The stop
 
-The [stop](/insights/guide/glossary#stop) is where the trade idea is wrong, so it comes from the chart, never from a fixed percentage:
+The [stop](/guide/glossary#stop) is where the trade idea is wrong, so it comes from the chart, never from a fixed percentage:
 
-- **Level plans** put it beyond the level the setup leans on: the nearest support under a long, the nearest resistance over a short ([chapter 4](/insights/guide/levels#the-next-level-idea)). A level setup whose stop sits closer than {{MIN_STOP_DISTANCE_PCT}} to the entry is inside ordinary daily noise and is dropped before it is scored.
-- **Strategy plans** use the structure the strategy reads (a swing point, a Fibonacci level, a broken range) for Fibonacci, Support/Resistance, Elliott Wave and the research strategies, and a multiple of the average true range (ATR), set per horizon, for every other strategy. Level-lifecycle stops are {{LEVEL_LIFECYCLE_STOPS_ENABLED}}; when on, a strategy plan's stop then moves beyond a tested level ([chapter 4](/insights/guide/levels#touch-break-and-the-four-states)).
+- **Level plans** put it beyond the level the setup leans on: the nearest support under a long, the nearest resistance over a short ([chapter 4](/guide/levels#the-next-level-idea)). A level setup whose stop sits closer than {{MIN_STOP_DISTANCE_PCT}} to the entry is inside ordinary daily noise and is dropped before it is scored.
+- **Strategy plans** use the structure the strategy reads (a swing point, a Fibonacci level, a broken range) for Fibonacci, Support/Resistance, Elliott Wave and the research strategies, and a multiple of the average true range (ATR), set per horizon, for every other strategy. Level-lifecycle stops are {{LEVEL_LIFECYCLE_STOPS_ENABLED}}; when on, a strategy plan's stop then moves beyond a tested level ([chapter 4](/guide/levels#touch-break-and-the-four-states)).
 
-Stops sized from how far past winners moved against their entry exist in the code and were not adopted ([chapter 6](/insights/guide/gates#measured-not-used)).
+Stops sized from how far past winners moved against their entry exist in the code and were not adopted ([chapter 6](/guide/gates#measured-not-used)).
 
 <details><summary>Under the hood</summary>
 
@@ -101,11 +106,11 @@ Level stops come from `levels.build_scenarios(..., min_stop_distance_pct=MIN_STO
 
 ## The stop-distance cap and the clamp
 
-The standard hard cap on the distance from entry to stop is {{stop.hard_cap}} of the entry price ([stop-distance cap](/insights/guide/glossary#stop-distance-cap)). The settings page limits the maximum stop distance setting (now {{MAX_STOP_LOSS_PCT}}) to that value. Scenario admission can use a wider horizon ceiling so historical replays see the same candidates. For plans using the standard rule, the hard cap still binds when the plan is built and when it fills. Structural stops can use a different ceiling, as described below.
+The standard hard cap on the distance from entry to stop is {{stop.hard_cap}} of the entry price ([stop-distance cap](/guide/glossary#stop-distance-cap)). The settings page limits the maximum stop distance setting (now {{MAX_STOP_LOSS_PCT}}) to that value. Scenario admission can use a wider horizon ceiling so historical replays see the same candidates. For plans using the standard rule, the hard cap still binds when the plan is built and when it fills. Structural stops can use a different ceiling, as described below.
 
-A level plan whose stop lies beyond the cap is [clamped](/insights/guide/glossary#clamp) while the clamp setting is {{CLAMP_STOP_TO_HARD_CAP}}: its stop moves in to {{stop.clamp_level}} from the entry, a little inside the cap, so a fill slightly past the trigger is still allowed. The target is then chosen again against the smaller risk, and if no level pays enough the setup is dropped. Without the clamp such a plan is [rejected](/insights/guide/glossary#rejected-plan) with reason `risk_cap` and logged as `plan rejected (risk_cap, stop … from entry) -- not posted`.
+A level plan whose stop lies beyond the cap is [clamped](/guide/glossary#clamp) while the clamp setting is {{CLAMP_STOP_TO_HARD_CAP}}: its stop moves in to {{stop.clamp_level}} from the entry, a little inside the cap, so a fill slightly past the trigger is still allowed. The target is then chosen again against the smaller risk, and if no level pays enough the setup is dropped. Without the clamp such a plan is [rejected](/guide/glossary#rejected-plan) with reason `risk_cap` and logged as `plan rejected (risk_cap, stop … from entry) -- not posted`.
 
-A strategy plan whose stop lies beyond its ceiling has the stop moved in to the ceiling. A few research strategies whose stop is the structure itself, the shorts and Turtle Soup, keep their stop up to the horizon's own ceiling or are dropped, and must then size to a fixed dollar risk; their [cards](/insights/guide/strategies#the-cards) say whether they can fire live.
+A strategy plan whose stop lies beyond its ceiling has the stop moved in to the ceiling. A few research strategies whose stop is the structure itself, the shorts and Turtle Soup, keep their stop up to the horizon's own ceiling or are dropped, and must then size to a fixed dollar risk; their [cards](/guide/strategies#the-cards) say whether they can fire live.
 
 Live, the cap is checked once more at the fill: a fill far enough past the trigger to put the stop beyond the ceiling cancels the plan (`risk_cap`).
 
@@ -119,7 +124,7 @@ Live, the cap is checked once more at the fill: a fill far enough past the trigg
 
 Once a plan is open, its stop only moves toward profit: to the entry after the break-even trigger, to the runner floor at TP1, then by the trail and the give-back stop. Each move takes the tighter of the old and the new stop, and the plan store refuses any write that would loosen the stop of an open plan.
 
-A stop is not a guaranteed exit price. A gap can open beyond it, and the loss is then worse than one [R](/insights/guide/glossary#r-multiple) ([gap through the stop](/insights/guide/glossary#gap-through-the-stop)). Risk and size are still computed to the stop ([chapter 8](/insights/guide/sizing-risk#how-the-share-count-is-found)).
+A stop is not a guaranteed exit price. A gap can open beyond it, and the loss is then worse than one [R](/guide/glossary#r-multiple) ([gap through the stop](/guide/glossary#gap-through-the-stop)). Risk and size are still computed to the stop ([chapter 8](/guide/sizing-risk#how-the-share-count-is-found)). At night the fill is the first price beyond the stop when price jumped past it, so a night gap shows as worse than −1R, the same as a gap at the open.
 
 <details><summary>Under the hood</summary>
 
@@ -129,11 +134,11 @@ A stop is not a guaranteed exit price. A gap can open beyond it, and the loss is
 
 ## Targets that pay for the risk
 
-TP1 is the nearest real level beyond the entry whose [reward-to-risk](/insights/guide/glossary#reward-to-risk-rr) is at least {{MIN_RISK_REWARD_RATIO}}. If the nearest such level's reward-to-risk is above {{MAX_RISK_REWARD_RATIO}}, TP1 is placed at exactly that ratio and the real level stays available as TP2. If no level pays enough there is no plan: there is no fallback target. Before any of this, a level setup's target must be at least {{MIN_REWARD_PCT}} away ([the minimum move](/insights/guide/levels#the-minimum-move)).
+TP1 is the nearest real level beyond the entry whose [reward-to-risk](/guide/glossary#reward-to-risk-rr) is at least {{MIN_RISK_REWARD_RATIO}}. If the nearest such level's reward-to-risk is above {{MAX_RISK_REWARD_RATIO}}, TP1 is placed at exactly that ratio and the real level stays available as TP2. If no level pays enough there is no plan: there is no fallback target. Before any of this, a level setup's target must be at least {{MIN_REWARD_PCT}} away ([the minimum move](/guide/levels#the-minimum-move)).
 
 Level plans choose from the whole level map. Strategy plans choose from their own levels (Fibonacci levels, the broken range, or a ladder of ATR steps) and must also clear their horizon's reward floor.
 
-[TP2](/insights/guide/glossary#tp1-and-tp2) is the next level beyond TP1, left unset when it lies too far past TP1. A strategy plan has a TP2 only when its strategy's measured exit settings use one, or when the strategy carries its own second-target multiple; the others let the runner ride on its trailing stop alone.
+[TP2](/guide/glossary#tp1-and-tp2) is the next level beyond TP1, left unset when it lies too far past TP1. A strategy plan has a TP2 only when its strategy's measured exit settings use one, or when the strategy carries its own second-target multiple; the others let the runner ride on its trailing stop alone.
 
 <details><summary>Under the hood</summary>
 
@@ -145,9 +150,9 @@ Level plans choose from the whole level map. Strategy plans choose from their ow
 
 Before TP1, once price has covered {{plan.breakeven_trigger}} of the way to TP1, the stop moves to the entry; a stop hit after that closes the trade as a scratch.
 
-At TP1 the plan closes {{plan.tp1_share}} of the position ([scale-out](/insights/guide/glossary#scale-out)); a plan whose TP1 share is the whole position closes in full at TP1. The rest is the [runner](/insights/guide/glossary#runner), and its stop moves at once to the runner floor, which locks in {{plan.runner_floor}} of the move from entry to TP1.
+At TP1 the plan closes {{plan.tp1_share}} of the position ([scale-out](/guide/glossary#scale-out)); a plan whose TP1 share is the whole position closes in full at TP1. The rest is the [runner](/guide/glossary#runner), and its stop moves at once to the runner floor, which locks in {{plan.runner_floor}} of the move from entry to TP1.
 
-After TP1 the runner's stop is the tightest of three: the floor; a chandelier trail {{plan.trail_atr}} behind the best price since TP1 (a strategy plan may use its own measured multiple); and, while the setting `RUNNER_GIVEBACK_ENABLED` is set, a give-back stop a set share below the best price. The runner closes at TP2 when there is one, otherwise when its stop is hit. A stall exit and a runner structure exit were measured and not adopted ([chapter 6](/insights/guide/gates#measured-not-used)).
+After TP1 the runner's stop is the tightest of three: the floor; a chandelier trail {{plan.trail_atr}} behind the best price since TP1 (a strategy plan may use its own measured multiple); and, while the setting `RUNNER_GIVEBACK_ENABLED` is set, a give-back stop a set share below the best price. The runner closes at TP2 when there is one, otherwise when its stop is hit. A stall exit and a runner structure exit were measured and not adopted ([chapter 6](/guide/gates#measured-not-used)).
 
 <details><summary>Under the hood</summary>
 
@@ -157,7 +162,7 @@ After TP1 the runner's stop is the tightest of three: the floor; a chandelier tr
 
 ## How a plan closes
 
-Most plans end in one of these [plan states](/insights/guide/glossary#plan-states). A limit plan whose cancel level is reached while it waits is also cancelled (`limit_cancelled`).
+Most plans end in one of these [plan states](/guide/glossary#plan-states). A limit plan whose cancel level is reached while it waits is also cancelled (`limit_cancelled`).
 
 | Outcome | When |
 |---|---|
@@ -177,7 +182,7 @@ On the admin pages a plan that fills, reaches a target, hits its stop, gaps thro
 
 <details><summary>Under the hood</summary>
 
-Close reasons as stored: `expired`, `invalidated`, `limit_cancelled`, `risk_cap`, `gap_through_stop`, `loss`, `scratch`, `tp1_runner_be`, `tp1_runner_trail`, `tp1_runner_tp2`. The plan manager steps every open plan on its regular live-price poll.
+Close reasons as stored: `expired`, `invalidated`, `limit_cancelled`, `risk_cap`, `gap_through_stop`, `loss`, `scratch`, `tp1_runner_be`, `tp1_runner_trail`, `tp1_runner_tp2`. The plan manager steps every open plan on its live-price poll in every session the market trades; outside regular hours `PlanManager._stop_fill` and `PlanManager._target_fill` price a leg from the one-minute bars since the last poll, or from the poll price, marked sampled, when no fresh bars exist.
 
 </details>
 

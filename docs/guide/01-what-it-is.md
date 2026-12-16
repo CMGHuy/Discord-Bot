@@ -21,35 +21,35 @@ sources:
 
 ## What it does
 
-The bot is a swing-trade alert tool. It watches a list of US stocks and ETFs (the [watchlist](/insights/guide/glossary#watchlist-and-universe)), finds price [levels](/insights/guide/glossary#level) where several independent methods agree, and turns a good setup into a [trade plan](/insights/guide/glossary#trade-plan): where to enter, where the [stop](/insights/guide/glossary#stop) sits, and where to take profit ([TP1 and TP2](/insights/guide/glossary#tp1-and-tp2)).
+The bot is a swing-trade alert tool. It watches a list of US stocks and ETFs (the [watchlist](/guide/glossary#watchlist-and-universe)), finds price [levels](/guide/glossary#level) where several independent methods agree, and turns a good setup into a [trade plan](/guide/glossary#trade-plan): where to enter, where the [stop](/guide/glossary#stop) sits, and where to take profit ([TP1 and TP2](/guide/glossary#tp1-and-tp2)).
 
 It holds trades for days to months, not minutes. It is built for [swing horizons](#swing-horizons) and judges setups on completed daily bars.
 
-[The scan pipeline](/insights/guide/pipeline) shows every step from the watchlist to a closed trade.
+[The scan pipeline](/guide/pipeline) shows every step from the watchlist to a closed trade.
 
 ## What it does not do
 
-- **It never places an order.** The bot sends no orders to any broker. Every plan it posts becomes a [paper trade](/insights/guide/glossary#paper-trade): a record the bot follows bar by bar to see whether the stop or a target would have been hit.
+- **It never places an order.** The bot sends no orders to any broker. Every plan it posts becomes a [paper trade](/guide/glossary#paper-trade): a record the bot follows bar by bar to see whether the stop or a target would have been hit.
 - **It is not a live account.** A planned next step sends the same plans to an eToro *demo* account, which trades practice money. A demo account is not a live account, and nothing is sent to eToro today.
 - **It does not know you.** It does not know your account, your other positions, your taxes or your goals. Its suggested size is worked out for the account size stored in its settings, not for yours.
 - **It does not predict.** A plan says where the setup is proved wrong (the stop) and where it pays (the targets). It does not say the trade will work.
 
 ## Swing horizons
 
-A [horizon](/insights/guide/glossary#horizon) is how long a plan is meant to run. Each horizon has its own settings: how far back levels are drawn from, how far away a stop may sit, and how long a trade may be held. A horizon marked *masked — research only* is measured in backtests but never alerted.
+A [horizon](/guide/glossary#horizon) is how long a plan is meant to run. Each horizon has its own settings: how far back levels are drawn from, how far away a stop may sit, and how long a trade may be held. A horizon marked *masked — research only* is measured in backtests but never alerted.
 
 {{horizons.table}}
 
 ## What an alert is
 
-An [alert](/insights/guide/glossary#alert) is one trade plan for one ticker on one horizon. It carries:
+An [alert](/guide/glossary#alert) is one trade plan for one ticker on one horizon. It carries:
 
-- the direction, [long or short](/insights/guide/glossary#long-and-short);
-- the entry, the stop, TP1 and TP2, and the [reward to risk](/insights/guide/glossary#reward-to-risk-rr) to TP1;
-- a [confidence](/insights/guide/glossary#confidence) level and, for a strategy setup, the strategy's [badge](/insights/guide/glossary#badge) with its sample size and date;
-- while the market-trend layer runs, a Trend line saying what the engine would do in today's market trend; it is a shadow and never changes the plan ([the trend line](/insights/guide/trade-plan#the-trend-line-on-the-alert-shadow));
+- the direction, [long or short](/guide/glossary#long-and-short);
+- the entry, the stop, TP1 and TP2, and the [reward to risk](/guide/glossary#reward-to-risk-rr) to TP1;
+- a [confidence](/guide/glossary#confidence) level and, for a strategy setup, the strategy's [badge](/guide/glossary#badge) with its sample size and date;
+- while the market-trend layer runs, a Trend line saying what the engine would do in today's market trend; it is a shadow and never changes the plan ([the trend line](/guide/trade-plan#the-trend-line-on-the-alert-shadow));
 - a chart with the levels drawn on it;
-- warnings when something needs attention, for example an unusually tight stop, or a position the [portfolio heat](/insights/guide/glossary#portfolio-heat) cap blocks (the alert still posts, with a suggested size of zero).
+- warnings when something needs attention, for example an unusually tight stop, or a position the [portfolio heat](/guide/glossary#portfolio-heat) cap blocks (the alert still posts, with a suggested size of zero).
 
 Most scans post nothing. A quiet day means no setup cleared every check, not that the bot is broken.
 

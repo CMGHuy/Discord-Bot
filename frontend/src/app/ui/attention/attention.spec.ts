@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { MarketStatus, TradeRow } from '../../api/models';
+import { MarketPhase, MarketStatus, TradeRow } from '../../api/models';
 import {
   ATTENTION_KINDS, ATTENTION_PRIORITY, PERSISTENT_KINDS, eventCue, formatR, isGapStop, marketClosed,
   nearStopCue, realisedR, rowCue, seenKey, staleCue, staleThresholdS,
@@ -16,8 +16,9 @@ const row = (o: Partial<TradeRow> = {}) => ({
 }) as TradeRow;
 const closed = (close_reason: string, exit_price: number, o: Partial<TradeRow> = {}) => row({ status: 'CLOSED', close_reason, exit_price, ...o });
 const SHORT: Partial<TradeRow> = { direction: 'bearish', stop_loss: 104, risk_stop: 104 };
-const market = (session: MarketStatus['session'], stale_price_s: number | null = 180): MarketStatus =>
-  ({ session, last_close_at: null, stale_price_s, heartbeat: { beat_at: null, cadence_s: 15, stalled: false } });
+const market = (session: MarketStatus['session'], stale_price_s: number | null = 180, phase?: MarketPhase): MarketStatus =>
+  ({ session, ...(phase ? { phase } : {}), last_close_at: null, stale_price_s,
+     heartbeat: { beat_at: null, cadence_s: 15, stalled: false } });
 const OPEN = market('regular');
 const near = (o: Partial<TradeRow>, s: MarketStatus | null = OPEN) => nearStopCue(row(o), s, NOW, 15);
 const stale = (o: Partial<TradeRow>, s: MarketStatus | null = OPEN) => staleCue(row(o), s, NOW, 15);
@@ -127,6 +128,17 @@ describe('staleCue and the session (spec D6, Handoff 8, 9)', () => {
   it('never shows while closed, in extended hours or with no session; extended counts as closed', () => {
     for (const s of [market('closed'), market('extended'), null]) expect(stale({ price_as_of: ago(9999) }, s)).toBeNull();
     expect([market('closed'), market('extended'), OPEN, null].map(marketClosed)).toEqual([true, true, false, false]);
+  });
+
+  it('reads closed from the phase when the server sends one: only closed and the pause (v267)', () => {
+    const at = (phase: MarketPhase, session: MarketStatus['session'] = 'closed') => marketClosed(market(session, 180, phase));
+    expect([at('closed'), at('pause'), at('overnight'), at('premarket', 'extended'), at('afterhours', 'extended'),
+      at('regular', 'regular')]).toEqual([true, true, false, false, false, false]);
+    expect(marketClosed(market('closed', 180, 'lunch' as unknown as MarketPhase))).toBe(true);
+  });
+
+  it('keeps the stale cue on the session, whatever the phase says (v267)', () => {
+    expect(stale({ price_as_of: ago(9999) }, market('closed', 180, 'overnight'))).toBeNull();
   });
 });
 

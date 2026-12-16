@@ -49,7 +49,8 @@ def _rows(ticker, df):
                      _r6(plan.acceptance_level), res.outcome, _r6(res.r_total),
                      None if res.exit_index is None else int(res.exit_index),
                      None if res.entry_index is None else int(res.entry_index),
-                     sorted(plan_to_dict(plan))])
+                     # v267 key, written by record_transition on market plans; the golden predates it
+                     sorted(k for k in plan_to_dict(plan) if k != "activated_at")])
     return rows
 
 

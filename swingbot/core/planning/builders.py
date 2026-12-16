@@ -414,10 +414,13 @@ def _lifecycle_pair(df, index, entry, stop, tp1, atr_val, direction, strategy,
 
 def _settle_market_entry(plan: TradePlanV2, df, index: int, created_at: str) -> None:
     """A market plan's entry state. v192: with MARKET_ENTRY_NEXT_OPEN on (Turtle Soup
-    excepted -- gap_reclaim.next_open_applies) the plan stays PENDING, waiting for
+    waits for its 09:30 auction under 23x5 without a reclaim level, v267) the plan stays PENDING, waiting for
     the next open, with a_t and X stamped from bars through ``index``; otherwise it
     is filled at build, exactly as before. Stop-entry and limit plans pass through."""
     if plan.entry_type != "market":
+        return
+    if gap_reclaim.auction_entry_applies(plan):
+        gap_reclaim.stamp_auction_open(plan)        # v267: the 09:30 auction
         return
     if gap_reclaim.next_open_applies(plan):
         gap_reclaim.stamp_next_open(plan, df, index)

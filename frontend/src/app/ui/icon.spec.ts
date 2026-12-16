@@ -137,11 +137,15 @@ describe('Icon', () => {
     ]);
   });
 
-  it('appends the nine new names after the existing 27, in order (spec §4)', () => {
-    expect(ICON_NAMES).toHaveLength(36);
-    expect(ICON_NAMES.slice(27)).toEqual([
+  it('appends the nine v240 names after the existing 27, in order (spec §4)', () => {
+    expect(ICON_NAMES.slice(27, 36)).toEqual([
       'info', 'long', 'short', 'close', 'edit', 'up', 'down', 'plus', 'minus',
     ]);
+  });
+
+  it('appends the Guide book after them, the 37th name (v274 A1)', () => {
+    expect(ICON_NAMES).toHaveLength(37);
+    expect(ICON_NAMES[36]).toBe('guide');
   });
 
   it.each([
@@ -154,6 +158,7 @@ describe('Icon', () => {
     ['down', 'Move down'],
     ['plus', 'Add'],
     ['minus', 'Remove'],
+    ['guide', 'Guide'],
   ] as const)('labels %s as "%s" when the caller gives no title', (name, label) => {
     expect(render(name).getAttribute('title')).toBe(label);
   });
@@ -176,6 +181,14 @@ describe('Icon', () => {
     expect(d('system')).toBe('M3 4h18v12H3z M8 20h8 M12 16v4 M5.5 10h3l1.5-3 2 6 1.5-3h5');
     // A finish flag: neutral for winners and losers.
     expect(d('closed')).toBe('M5 21V4 M5 4h13l-2.5 4L18 12H5');
+  });
+
+  it('draws the Guide as an open book: two pages and a spine (v274 A1)', () => {
+    const d = render('guide').querySelector('svg path')!.getAttribute('d')!;
+    expect(d).toBe(
+      'M12 6.5C10 5 7 4.5 3.5 5v13.5c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z M12 6.5V20',
+    );
+    expect(render('guide').querySelectorAll('svg path')).toHaveLength(1);
   });
 
   it('carries the icons the v85 chrome and feed need', () => {

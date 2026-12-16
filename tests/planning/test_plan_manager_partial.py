@@ -210,3 +210,6 @@ def _rth_gate_off(monkeypatch):
     """Arithmetic tests stay independent of the wall clock."""
     from swingbot import config
     monkeypatch.setattr(config, "INTRADAY_RTH_ONLY", False)
+    # v267 V267-10: under 23x5 a target outside regular needs a resting
+    # plan; rth keeps these wall-clock-free tests off that rule.
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")

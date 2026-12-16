@@ -142,3 +142,6 @@ def test_legacy_trade_logged_between_ticks_is_not_erased_from_disk(tmp_path, mon
 def _rth_gate_off(monkeypatch):
     from swingbot import config
     monkeypatch.setattr(config, "INTRADAY_RTH_ONLY", False)
+    # v267 V267-10: under 23x5 a target outside regular needs a resting
+    # plan; rth keeps the TP1 tick free of the wall clock.
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")

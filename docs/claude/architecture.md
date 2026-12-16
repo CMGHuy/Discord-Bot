@@ -175,6 +175,24 @@ Every Alpaca and yfinance request in `swingbot/` (bot, spawned `_run_bounded` wo
   `PlanManager._step_market_open`). `GAP_RECLAIM_ATR` adds the reclaim
   veto. Traps and coupling: `known-traps.md` § Market-on-open and the
   gap-reclaim veto (v192).
+- **23h plan lifecycle (v267).** Under v266's `SESSION_MODEL=23x5` every plan
+  is modelled as the orders the broker rests through the night.
+  `planning/ext_prints.py` (pure: print filter, `PrintObs`, minute-bar
+  observations, fill prices) and `planning/ext_feed.py` (`ExtFeedMixin`, the
+  outside-regular feeder over `router.minute_bars_since`) feed
+  `PlanManager._stop_hit` / `_stop_fill` / `_target_hit` / `_target_fill`;
+  `plan_manager.ext_phase` and `plan_manager.resting_model` are the only two
+  predicates. `planning/net_r.py` books R once, net of frictions;
+  `edge/issue_gate.py` rejects on heat (resting plans included) on every
+  issue path and stamps `ext_eligible`; `edge/ext_brake.py` is the DB brake
+  on extended-hours entries; `presentation/order_line.py` is the order line
+  of the ticket and the trades API. Outside regular the live path diverges
+  from the daily-bar simulator **by design**: `analytics/rth_counterfactual.py`
+  (refresher `rth_cf.py`) replays each plan on RTH bars into `plan_rth_cf`,
+  and `analytics/rth_pairs.py` pairs the arms for the one-shot N = 100
+  verdict. The half-tick and strict-limit rules stay one copy in
+  `backtesting/instrument/fills.py`. Traps: `known-traps.md` § 23h plan
+  lifecycle (v267).
 - **Opex-day caution (v44):** `swingbot/core/market/opex.py` holds both the
   US options-expiration calendar (`opex_tier` -> `"monthly"`/`"weekly"`/None,
   stdlib only) and the policy built on it — effective confidence/confluence

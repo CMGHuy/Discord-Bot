@@ -66,7 +66,7 @@ evidence it is live, and anything historical that was not this bug.
 | "this error is all over the logs" | Check it fires in the current file, not only rotated ones. |
 | "quick patch on the box, mirror later" | Next deploy erases it; `mirror-prod` gate applies. |
 | "restart now, find the cause later" | A restart erases the evidence and hides the bug; ask first, save logs first. |
-| "no alerts, so the bot is broken" | Quiet days are usually the 2% cap: grep `plan rejected (` before calling it a bug. |
+| "no alerts, so the bot is broken" | Quiet days are usually the 2% cap or, since v267, heat: grep `plan rejected (` (reasons include `portfolio heat`, `correlated heat`) before calling it a bug. No overnight fills: check `EXT_ENTRIES` and the extended-hours brake (`ext_brake` row, Risk page) first. |
 | "the dev machine shows the same thing" | Production is only the Hetzner VM; the local journal is fixture data. |
 
 ## Trigger table

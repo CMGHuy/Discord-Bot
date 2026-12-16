@@ -64,6 +64,8 @@ export const ICON_NAMES = [
   'down',
   'plus',
   'minus',
+  // v274 A1: the Guide's own rail entry, appended so every existing name keeps its place.
+  'guide',
 ] as const;
 
 export type IconName = (typeof ICON_NAMES)[number];
@@ -159,6 +161,8 @@ const PATHS: Record<IconName, string> = {
   plus: 'M12 7v10 M7 12h10',
   // A minus: remove.
   minus: 'M7 12h10',
+  // An open book, two pages either side of a spine: the Guide (v274 A1).
+  guide: 'M12 6.5C10 5 7 4.5 3.5 5v13.5c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z M12 6.5V20',
 };
 
 /** The solid part of an icon, drawn after its stroke with `fill="currentColor"`. */
@@ -183,6 +187,7 @@ const LABELS: Record<IconName, string> = {
   theme: 'Theme',
   info: 'Information', long: 'Long', short: 'Short', close: 'Close', edit: 'Edit',
   up: 'Move up', down: 'Move down', plus: 'Add', minus: 'Remove',
+  guide: 'Guide',
 };
 
 @Component({

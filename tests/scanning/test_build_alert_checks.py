@@ -67,7 +67,7 @@ def test_the_off_order_ignores_reserve_and_posted(alert_env, seen):
     assert scan_run._build_alert(item, ap, None) == "alerted"
     assert alert_env.trace == ["persist", "log_trade", "chart", "heat", "cluster", "kill",
                                "embed", "secondary"]
-    assert item.heat_blocked["open_heat"] == 6.0                # today's double count
+    assert getattr(item, "heat_blocked", None) is None          # v267: own row not counted
     assert item.cluster_blocked["cluster"] == ["MSFT"]
     assert ap.suppressed == [] and seen["emitted"] == [] and len(ap.alerts) == 1
     assert seen["noted"] == [("p-AAPL", 1000.0)]
@@ -254,6 +254,9 @@ def unstored(alert_env, monkeypatch):
             alert_env.trace.append("persist")
             raise ValueError("plan rejected by the store")
 
+        def open_plans(self):          # v267 issue gate: no resting plans
+            return []
+
     monkeypatch.setattr(scan_run, "PlanStore", Refusing)
 
 
@@ -313,6 +316,9 @@ def book(alert_env, monkeypatch):
         def update(self, plan):
             plans[plan.plan_id] = plan
             return True
+
+        def open_plans(self):          # v267 issue gate: no resting plans
+            return []
 
     monkeypatch.setattr(scan_run, "PlanStore", Store)
     monkeypatch.setattr(scan_run.stream_levels, "mark_dirty", lambda: None)

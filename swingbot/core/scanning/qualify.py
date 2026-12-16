@@ -121,10 +121,15 @@ def _revoke(item, context: QualifyContext) -> None:
 def revoke_cluster_siblings(item, context: QualifyContext) -> None:
     """v171: a dropped dedup representative's merged siblings were confirmed too and
     never post; revoke each so the drop consumes no dedup (same rule as scan_run)."""
-    if context.confirmations is None:
+    revoke_sibling_confirmations(item, context.confirmations)
+
+
+def revoke_sibling_confirmations(item, confirmations) -> None:
+    """`revoke_cluster_siblings` for a caller that holds only the store (None: no-op)."""
+    if confirmations is None:
         return
     for sib in getattr(item, "cluster_siblings", ()):
-        context.confirmations.revoke_confirmation(
+        confirmations.revoke_confirmation(
             sib.result.state_key, sib.result.state_value, getattr(sib, "previous_confirmed", None))
 
 

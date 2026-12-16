@@ -402,6 +402,20 @@ def session_phase(now: dt.datetime | None = None) -> str:
     return window.phase if window is not None else PHASE_CLOSED
 
 
+def session_label(now: dt.datetime | None = None) -> str:
+    """The one session word for quote stamps and labels (v267 § 5): the v266
+    phase under 23x5; under rth today's "regular" / "pre-market" /
+    "after-hours" / "closed", byte-identical to the two copies it replaced
+    (plan_manager._session_label, rebuild.session_label)."""
+    if session_model() == "23x5":
+        return session_phase(now)
+    if is_regular_session(now):
+        return "regular"
+    if not is_tape_open(now):
+        return "closed"
+    return "pre-market" if now_et(now).time() < RTH_OPEN else "after-hours"
+
+
 def trade_date(now: dt.datetime | None = None) -> dt.date | None:
     """v266: the trade date a print at ``now`` carries; None in pause/closed.
 

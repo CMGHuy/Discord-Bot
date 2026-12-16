@@ -19,14 +19,21 @@ from typing import NamedTuple
 from swingbot import config
 from swingbot.core.analytics import runner_path as rp
 from swingbot.core.analytics.metrics import net_outcome
+from swingbot.core.backtesting.instrument import fills
 from swingbot.core.db.engine import BOT_LOCK_TIMEOUT_MS, LockTimeout, transaction
+from swingbot.core.edge import ext_brake
 from swingbot.core.infra.swallowed import swallowed
-from swingbot.core.market.session import (RTH_OPEN, US_MARKET_TZ, is_quiet_hours,
-                                          is_regular_session, is_tape_open, now_et,
-                                          nyse_calendar, session_close, session_date)
+from swingbot.core.market.session import (LIVE_PHASES, PHASE_REGULAR, RTH_OPEN, US_MARKET_TZ,
+                                          is_market_live, is_quiet_hours, is_regular_session,
+                                          is_tape_open, market_today, now_et, nyse_calendar,
+                                          session_close,
+                                          session_label, session_model,
+                                          session_phase, trade_date)
 from swingbot.core.market.strategy_types import COMPRESSION_SHORT, HORIZONS
 from swingbot.core.marketdata.shared.kinds import Asker, QuoteDetail
 from swingbot.core.risk_limits import planned_loss_pct
+from swingbot.core.planning import ext_feed, ext_prints
+from swingbot.core.planning.ext_feed import ExtFeedMixin
 from swingbot.core.planning import time_exit as te
 from swingbot.core.planning.exit_sim import runner_structure_frame, runner_structure_step
 from swingbot.core.planning.targets import _safe_atr_value
@@ -42,6 +49,7 @@ from swingbot.core.planning.stop_scope import plan_stop_ceiling
 from swingbot.core.planning.plan_types import breakeven_trigger, effective_stop
 from swingbot.core.planning import session_expiry
 from swingbot.core.planning import gap_reclaim, market_open
+from swingbot.core.planning import net_r
 from swingbot.core.tracking.origin import NEXT_SESSION
 
 log = logging.getLogger(__name__)
@@ -99,14 +107,6 @@ class PollDemand:
         return tuple(t for t in self.demanded if t not in self.priced)
 
 
-def _session_label(now) -> str:
-    if is_regular_session(now):
-        return "regular"
-    if not is_tape_open(now):
-        return "closed"
-    return "pre-market" if now_et(now).time() < RTH_OPEN else "after-hours"
-
-
 def _usable_price(price) -> bool:
     """A quote the state machine may act on: a finite number above zero.
     ``not price`` let NaN through (NaN is truthy and ``NaN <= 0`` is False),
@@ -127,7 +127,7 @@ def quote_stamp(q, now) -> dict | None:
     return {"at": q.trade_at.isoformat() if q.trade_at else None,
             "kind": "yf-1m" if q.source == "yfinance-1m" else "trade",
             "age_s": round(age, 1) if age is not None else None,
-            "session": _session_label(now),
+            "session": session_label(now),
             "confirmed": age is not None and age <= float(config.REBUILD_PRICE_MAX_AGE_S)}
 
 
@@ -234,6 +234,21 @@ def _opens_beyond_tp1(plan, price: float) -> bool:
     return price >= plan.tp1 if plan.direction == "bullish" else price <= plan.tp1
 
 
+def _exit_side(plan) -> str:
+    """v267: the side of a target leg's limit -- a long exits by selling."""
+    return "sell" if plan.direction == "bullish" else "buy"
+
+
+def _entry_side(plan) -> str:
+    """v267: the side of an entry order -- a long enters by buying."""
+    return "buy" if plan.direction == "bullish" else "sell"
+
+
+def _mirror(plan) -> str:
+    """v267: a buy stop entry triggers and prices like a short's protective stop."""
+    return "bearish" if plan.direction == "bullish" else "bullish"
+
+
 def _fmt_price(value) -> str:
     return "n/a" if value is None else f"{float(value):.2f}"
 
@@ -286,9 +301,108 @@ def resting_stop(plan) -> float:
 
 
 def _arms_near_stop(now) -> bool:
-    """v152 D1: near_stop arms in the regular NYSE session only -- a pre- or
-    after-hours print never fires it, whatever INTRADAY_RTH_ONLY says."""
+    """v152 D1 / v267 § 5: under 23x5 near_stop arms in every live phase;
+    under rth in the regular NYSE session only, whatever INTRADAY_RTH_ONLY says."""
+    if session_model() == "23x5":
+        return is_market_live(now)
     return is_regular_session(now)
+
+
+def _poll_window(now=None) -> bool:
+    """Whether poll() steps plans at all (INTRADAY_RTH_ONLY on). 23x5: every v266
+    live phase, dark in pause and closed. rth: the operator's Berlin window,
+    not quiet hours -- the pre-v267 rule, unchanged."""
+    if session_model() == "23x5":
+        return is_market_live(now)
+    return not is_quiet_hours(now)
+
+
+def ext_phase(now=None) -> bool:
+    """v267: a live phase other than regular under 23x5 -- the phases whose
+    leg rules part 4 changes. Always False under rth."""
+    return session_model() == "23x5" and session_phase(now) in LIVE_PHASES - {PHASE_REGULAR}
+
+
+def resting_model(plan) -> bool:
+    """v267: the plan rests its entry and target legs outside regular -- 23x5
+    and ext_eligible stamped True at issue. A plan issued before v267
+    (ext_eligible None or absent) behaves as EXT_ENTRIES=off."""
+    return session_model() == "23x5" and getattr(plan, "ext_eligible", None) is True
+
+
+def entry_rests_outside(plan) -> bool:
+    """v267 Handoff 8: a PENDING entry the bot fills outside regular -- a
+    resting-model limit, or a resting-model outlook (next-session) non-market
+    entry. A confluence/strategy stop entry steps only in regular. One
+    predicate for the feeder and the alert's order line."""
+    if not resting_model(plan):
+        return False
+    if plan.entry_type == "limit":
+        return True
+    return plan.entry_type != "market" and plan.origin == NEXT_SESSION
+
+
+def bucket_day(now=None) -> str:
+    """v267 § 5: the day key of _last_seen and of every session stamp -- the
+    v266 trade date (one bucket per 23h trade date), the ET date in pause and
+    closed. Under rth it equals the ET date."""
+    return (trade_date(now) or market_today(now)).isoformat()
+
+
+def _print_moment(trade_at: str | None) -> datetime | None:
+    """The print's instant from its ISO stamp (naive = UTC), or None."""
+    if not trade_at:
+        return None
+    try:
+        moment = datetime.fromisoformat(str(trade_at))
+    except ValueError:
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def _print_at(detail) -> str | None:
+    """The ISO trade stamp of a poll's QuoteDetail; None when untimed or absent."""
+    at = getattr(detail, "trade_at", None)
+    return at.isoformat() if at is not None else None
+
+
+def live_print(now, trade_at: str | None) -> bool:
+    """Whether a poll's print at ``now`` is a LIVE print (v267 § 5), the only
+    kind _watch may record. 2026-09-14: prepost=True returned yesterday's
+    after-hours print at 02:00 ET; recording it filled a gapped stop AT the
+    stop. So a print is live only when printed in the current phase instance.
+    rth keeps the tape window; 23x5 regular keeps today's rule, timed or not."""
+    if session_model() != "23x5":
+        return is_tape_open(now)
+    phase = session_phase(now)
+    if phase == PHASE_REGULAR:
+        return True
+    moment = _print_moment(trade_at)
+    if phase not in LIVE_PHASES or moment is None:
+        return False
+    clock = now_et(now)
+    return (moment <= clock and session_phase(moment) == phase
+            and trade_date(moment) == trade_date(clock))
+
+
+def _event_phase(event: "PlanEvent", now=None) -> str:
+    """v267 § 6: the v266 phase of the event's print, else of the poll."""
+    doc = event.detail.get("print")
+    moment = _print_moment(doc.get("at")) if isinstance(doc, dict) else None
+    return session_phase(moment if moment is not None else _poll_clock(now))
+
+
+def _held_days(plan, now=None) -> float:
+    """Calendar days from activation to the poll (>= 0); 0.0 when unstamped."""
+    if not plan.activated_at:
+        return 0.0
+    try:
+        start = datetime.fromisoformat(str(plan.activated_at))
+    except ValueError:
+        return 0.0
+    if start.tzinfo is None:
+        start = start.replace(tzinfo=timezone.utc)
+    return max(0.0, (_poll_clock(now) - start).total_seconds() / 86_400.0)
 
 
 def _initial_risk(plan) -> float:
@@ -296,6 +410,42 @@ def _initial_risk(plan) -> float:
     if plan.entry_price is None:
         return 0.0
     return abs(float(plan.entry_price) - float(plan.stop_loss))
+
+
+EXT_ON_TEXT = ("Extended-hours entries ON for new plans: entries and targets rest 23h from "
+               "the next alert. Plans already resting keep their order line.")
+_EXT_PHASES = LIVE_PHASES - {PHASE_REGULAR}
+
+
+def _off_text(why: str) -> str:
+    return (f"Extended-hours entries OFF for new plans ({why}). Plans already resting keep "
+            "their order line; every stop still rests 23h.")
+
+
+def _trip_text(state: dict, plan) -> str:
+    return (f"Extended-hours entries OFF for new plans: {state['reason']} "
+            f"(last: {plan.ticker} plan `{plan.plan_id}`). Plans already resting keep their "
+            "order line; every stop still rests 23h. Clear the brake on the Risk page.")
+
+
+def _outside_regular_stop(plan, event) -> bool:
+    """A protective stop-out booked in a live phase other than the regular session."""
+    return event.detail.get("reason") == "loss" and plan.exit_session in _EXT_PHASES
+
+
+def _ext_effective_now() -> tuple[bool, str | None] | None:
+    """(are extended-hours entries on, why not); None when the brake is unreadable."""
+    if config.EXT_ENTRIES != "on":
+        return False, "EXT_ENTRIES=off"
+    try:
+        state = ext_brake.brake_state()
+    except Exception as exc:
+        swallowed(log, "scan.plan_manager.ext_brake_read", exc,
+                  "extended-hours brake unreadable; flip check skipped")
+        return None
+    if state["on"]:
+        return False, f"brake: {state['reason']}"
+    return True, None
 
 
 def _stop_at_close(plan) -> float:
@@ -477,7 +627,7 @@ def entry_bar_position(frame, entered_at) -> int | None:
         return None
     if when.tzinfo is None:
         when = when.replace(tzinfo=timezone.utc)
-    fill_day = session_date(when)
+    fill_day = bucket_day(when)
     position = sum(day.isoformat() <= fill_day for day in frame.index.date) - 1
     return position if position >= 0 else None
 
@@ -564,12 +714,22 @@ _PASS_THROUGH = (PlanWriteAborted, LockTimeout)
 _SKIP_PLAN = (PlanWriteAborted, PlanPersistFailed, LockTimeout)
 
 
-class PlanManager:
+class PlanManager(ExtFeedMixin):
     def __init__(self, store: PlanStore, price_fn, bar_count_fn=None,
                  atr_fn=None, trade_log=None, price_batch_fn=None,
                  auction_close_fn=None, daily_frame_fn=None, runner_bars_fn=None,
-                 hourly_frame_fn=None):
+                 hourly_frame_fn=None, minute_bars_fn=None):
         self.store = store
+        # v267 V267-11: (ticker, since, now) -> completed minute bars | None,
+        # read by the outside-regular feeder (ext_feed.ExtFeedMixin).
+        self.minute_bars_fn = minute_bars_fn
+        # v267 V267-11: feeder state, in memory on purpose -- a restart means
+        # unknown continuity, so no bars are read and no counts carried.
+        self._ext_hits: dict[tuple[str, str], int] = {}      # (plan_id, leg) -> beyond count
+        self._last_poll_at: dict[str, datetime] = {}         # plan_id -> last poll (bars cursor)
+        self._last_bar: dict[str, datetime] = {}             # plan_id -> newest bar consumed
+        self._last_stepped_at: dict[str, datetime] = {}      # plan_id -> last stepped print time
+        self._quotes: dict = {}                              # this poll's ticker -> QuoteDetail
         self.price_fn = price_fn            # ticker -> live float
         # Optional on purpose: the deterministic unit-test feeds only expose
         # a one-ticker callable.  Production supplies the batch function so
@@ -583,6 +743,10 @@ class PlanManager:
         # closed on the time rule, the reader gets an unresolved notice instead.
         self.auction_close_fn = auction_close_fn
         self._last_seen: dict[str, tuple[str, float]] = {}
+        # v267 V267-10: the observation the feeder (V267-11) is stepping, or None.
+        # None = today's rules byte-for-byte; set = the outside-regular rules.
+        self._obs: ext_prints.PrintObs | None = None
+        self._after_hold = False       # the observation being stepped confirmed a held crossing
         self._risk_cap_warned: set[str] = set()
         self.daily_frame_fn = daily_frame_fn   # ticker -> daily OHLCV (v123)
         # v142: ticker -> cached daily bars for the runner_path stamp. Disk
@@ -606,6 +770,11 @@ class PlanManager:
         # v189 D3.3: exits that failed twice, drained by take_exit_failures()
         # and posted to the ops channel by commands/scanning/loops.py.
         self._exit_failures: list[dict] = []
+        # v267: queued flip notices and the last effective extended-hours entry
+        # state seen, drained by take_ext_notices(); memory only, a start records
+        # the state without a notice
+        self._ext_notices: list[str] = []
+        self._ext_effective: bool | None = None
         # v189 D3.3: the bot path waits at most BOT_LOCK_TIMEOUT_MS for a plan
         # row another process holds, then skips that plan for one poll. Store
         # doubles without the attribute are left alone.
@@ -671,9 +840,33 @@ class PlanManager:
         # Marked on the copy only: a replayed close is not a new exit (loops._emit_plan_exits).
         return PlanEvent(plan.plan_id, notice["transition"], dict(notice["detail"], _resend=True))
 
+    def _stamp_booking(self, plan: TradePlanV2, new_events: list[PlanEvent], now=None) -> None:
+        """v267 § 6: stamp the phase on fills and closes and book the net once."""
+        stamped = False
+        for event in new_events:
+            if event.transition == "filled":
+                plan.fill_session = event.detail["phase"] = _event_phase(event, now)
+                stamped = True
+            elif event.transition == "closed":
+                self._stamp_close(plan, event, now)
+                stamped = True
+        if stamped:
+            self.store.update(plan)      # as the notice write below: the plan is already persisted
+
+    @staticmethod
+    def _stamp_close(plan: TradePlanV2, event: PlanEvent, now=None) -> None:
+        """The exit phase, the trade's net R over every leg and the exit print's gross R."""
+        plan.exit_session = event.detail["phase"] = _event_phase(event, now)
+        plan.net_r_total = net_r.net_r_total(plan, days=_held_days(plan, now),
+                                             final_leg=event.detail.get("leg"))
+        plan.exit_print_r = net_r.exit_print_r(plan, event.detail.get("exit_price"))
+
     def _feed_bookkeeping(self, plan: TradePlanV2, new_events: list[PlanEvent],
                           regular: bool, now=None) -> list[PlanEvent]:
-        """Stamp and queue feed events after ordinary lifecycle bookkeeping."""
+        """Stamp and queue feed events after ordinary lifecycle bookkeeping.
+        v267: the phase and the net R are stamped first."""
+        self._stamp_booking(plan, new_events, now)
+        self._brake_bookkeeping(plan, new_events)
         for event in new_events:
             if event.transition == "tp1_partial":
                 event.detail["working_stop"] = plan.working_stop
@@ -691,7 +884,7 @@ class PlanManager:
         if not regular or any(event.transition in STOP_EVENTS | NOTICE_EVENTS | te.TIME_EVENTS
                               for event in new_events):
             return new_events
-        moved = stop_move_event(plan, session_date(now), trail_notify_min_r())
+        moved = stop_move_event(plan, bucket_day(now), trail_notify_min_r())
         return new_events + [moved] if moved is not None else new_events
 
     def _record_time_notices(self, plan: TradePlanV2, new_events: list[PlanEvent]) -> None:
@@ -733,11 +926,13 @@ class PlanManager:
         self._woken_poll = woken
         self.last_poll_demand = None  # v184: unknown until this poll demands quotes
         self.last_poll_check_errors = []
-        # One gate, and only one (2026-09-14, on direct request): the
-        # operator's quiet window. Outside it, the FULL state machine runs
-        # on every tick -- break-even arming, TP1 partial-banking, the
-        # chandelier ratchet, pyramiding, entry fills, closes -- with no
-        # narrower extended-hours mode in between.
+        # One gate, and only one: _poll_window. Under SESSION_MODEL=23x5 (v267)
+        # that is v266's live clock -- overnight, premarket, regular,
+        # afterhours -- dark only in the 20:00-21:00 pause and while the week
+        # is closed. Under rth it is still the operator's Berlin window (not
+        # quiet hours, 2026-09-14). Inside it the FULL state machine runs;
+        # which legs act outside regular is decided per leg (ext_phase,
+        # resting_model), not here.
         #
         # Through v70 there WAS such a mode: anything outside true NYSE RTH
         # got a debounced, terminal-closes-only `_step_extended`, which
@@ -751,11 +946,11 @@ class PlanManager:
         # left sitting unreachable.
         #
         # What did NOT come with it: the claim that every tick in this
-        # window is a live tape print. See `is_tape_open` below.
+        # window is a live tape print. See `live_print` and `_watch`.
         #
         # INTRADAY_RTH_ONLY=false is still the documented pre-v64 escape
         # hatch -- every tick, round the clock, no quiet-hours gate either.
-        if config.INTRADAY_RTH_ONLY and is_quiet_hours(now):
+        if config.INTRADAY_RTH_ONLY and not _poll_window(now):
             return []
         # v81: true NYSE RTH, not the wider tape/quiet windows above -- a
         # resting broker stop order only fires during regular hours, so the
@@ -779,6 +974,7 @@ class PlanManager:
                 prices = {}
         self._record_poll_demand(open_plans, prices)
         details = getattr(prices, "details", {})
+        self._quotes = details
         for plan in self._ordered(open_plans):
             if prices is not None:
                 price = prices.get(plan.ticker)
@@ -802,27 +998,7 @@ class PlanManager:
             new_events = self._step_safely(plan, price, now)
             if new_events is None:
                 continue
-            if is_tape_open(now):
-                # Prints from a LIVE TAPE only -- not merely "a tick we
-                # took". _last_seen feeds _continuous(), which lets a stop
-                # breach fill AT the stop rather than at the observed
-                # price, on the claim that we watched the tape cross it.
-                #
-                # `is_tape_open`, deliberately, not the poll window: the
-                # window is "not quiet hours", which in Berlin terms opens
-                # at 08:00 -- 02:00 ET, two hours before any tape exists.
-                # get_current_price uses prepost=True and returns
-                # YESTERDAY's last after-hours print at that hour, which
-                # this would otherwise record as today's watched price.
-                # A plan whose stop then gapped through at the 09:30 open
-                # filled AT the stop instead of at the gap -- a better
-                # exit than anything that ever traded, written into the
-                # trade log as realised P&L (found by audit, 2026-09-14,
-                # introduced the same day by widening the poll window).
-                if plan.first_seen_price is None:
-                    plan.first_seen_price = float(price)
-                    self.store.update(plan)
-                self._last_seen[plan.plan_id] = (session_date(now), price)
+            self._watch(plan, price, now, details.get(plan.ticker))
             for event in new_events:
                 _stamp_exit_quote(event, details.get(plan.ticker), now)
                 log_plan_event(plan, event)
@@ -844,7 +1020,8 @@ class PlanManager:
         write or a locked row is a skip, not a check error; a rolled-back write
         or an unexpected exception is one (v184 liveness stamp)."""
         try:
-            return self._step(plan, price, now)
+            events = self._feed_ext(plan, price, now)     # v267: outside regular
+            return self._step(plan, price, now) if events is None else events
         except PlanWriteAborted:
             return None          # logged at INFO by the store
         except PlanPersistFailed:
@@ -858,6 +1035,12 @@ class PlanManager:
             log.warning("poll: step failed for plan %s", plan.plan_id, exc_info=True)
             self.last_poll_check_errors.append(plan.ticker)
             return None
+        finally:
+            # The poll clock moves on every poll, inside regular too, so the
+            # first outside-regular read starts one bar before the last poll
+            # (ext_feed._BAR_SPAN): it reads the last regular minute, never
+            # earlier regular-session bars.
+            self._last_poll_at[plan.plan_id] = _poll_clock(now)
 
     def _near_stop_event(self, plan: TradePlanV2, price, now) -> list[PlanEvent]:
         """v152 D1: one near_stop event when an ACTIVE/PARTIAL plan's price is
@@ -908,7 +1091,7 @@ class PlanManager:
                 # (still PENDING, sized against the trigger price) -- this is
                 # that same trade catching up to the real fill, not a new
                 # position. _persist_fill -> record_plan_fill() finds it by
-                # plan_id and moves its entry (and resized shares) onto
+                # plan_id and moves its entry (shares stay as issued, v267) onto
                 # plan.entry_price, in the plan's own transaction.
                 # log_trade()-ing a SECOND record here (the old behaviour)
                 # left two open trades sharing one plan_id: close_plan_trade()
@@ -1089,11 +1272,116 @@ class PlanManager:
         failures, self._exit_failures = self._exit_failures, []
         return failures
 
+    def _brake_bookkeeping(self, plan: TradePlanV2, new_events: list[PlanEvent]) -> None:
+        """v267 § 3: every close feeds the EXT_LOSS_STREAK brake; a trip queues its notice."""
+        if session_model() != "23x5":
+            return
+        for event in new_events:
+            if event.transition != "closed":
+                continue
+            try:
+                state = ext_brake.record_exit(outside_regular_stop=_outside_regular_stop(plan, event))
+            except Exception as exc:
+                swallowed(log, "scan.plan_manager.ext_brake", exc,
+                          "plan %s: extended-hours brake not updated", plan.plan_id, exc_info=True)
+                continue
+            if state.get("tripped"):
+                self._ext_notices.append(_trip_text(state, plan))
+                self._ext_effective = False          # the watcher must not notice it again
+
+    def take_ext_notices(self) -> list[str]:
+        """The flip notices since the last call: queued trips, then a watched flip."""
+        notices, self._ext_notices = self._ext_notices, []
+        if session_model() != "23x5":
+            self._ext_effective = None
+            return notices
+        seen = _ext_effective_now()
+        if seen is None:
+            return notices
+        effective, why = seen
+        if self._ext_effective is not None and effective != self._ext_effective:
+            notices.append(EXT_ON_TEXT if effective else _off_text(why))
+        self._ext_effective = effective
+        return notices
+
     def _continuous(self, plan: TradePlanV2, stop: float, now=None) -> bool:
         seen = self._last_seen.get(plan.plan_id)
-        if seen is None or seen[0] != session_date(now):
+        if seen is None or seen[0] != bucket_day(now):
             return False
         return seen[1] > stop if plan.direction == 'bullish' else seen[1] < stop
+
+    # -- v267 V267-10: leg predicates and fills, regular vs an observation ----
+
+    def _stop_hit(self, plan, price: float, stop: float, now=None) -> bool:
+        """Today's touch with no observation; the half-tick crossing with one.
+        `now` is unused: every leg predicate shares one call shape."""
+        if self._obs is None:
+            return price <= stop if plan.direction == "bullish" else price >= stop
+        return fills.stop_reached(price, stop, plan.direction)
+
+    def _stop_fill(self, plan, price: float, stop: float, now=None) -> float:
+        """Today's continuity shortcut with no observation; outside regular the
+        stop, the gap open or the sampled print -- never better than the stop."""
+        if self._obs is None:
+            return poll_stop_fill(price, stop, self._continuous(plan, stop, now))
+        return ext_prints.stop_fill_price(self._obs, stop, plan.direction)
+
+    def _target_hit(self, plan, price: float, level: float, now=None) -> bool:
+        """Targets rest outside regular only for a resting plan; with an
+        observation a print must trade strictly through the limit."""
+        if ext_phase(now) and not resting_model(plan):
+            return False
+        if self._obs is None:
+            return price >= level if plan.direction == "bullish" else price <= level
+        return fills.limit_through(price, level, _exit_side(plan))
+
+    def _target_fill(self, plan, price: float, level: float, now=None) -> float:
+        """The observed price with no observation (today); limit-or-better with
+        one. A print confirming a held first crossing books at the level: the
+        held print was watched, so there is no gap and no price improvement."""
+        if self._obs is None:
+            return price
+        side = _exit_side(plan)
+        continuous = self._after_hold or self._limit_continuous(plan, level, side, now)
+        return ext_prints.limit_fill_price(self._obs, level, side, continuous)
+
+    def _limit_continuous(self, plan, level: float, side: str, now=None) -> bool:
+        """The last watched print is in this trade date and has not traded
+        through `level` (a sell limit: at or below it; a buy limit: at or above
+        it, within half a tick). A print at the level is a touch the tape was
+        watched to, so the next print through fills at the level, not as a gap."""
+        seen = self._last_seen.get(plan.plan_id)
+        if seen is None or seen[0] != bucket_day(now):
+            return False
+        return not fills.limit_through(seen[1], level, side)
+
+    def _book_print(self, plan, leg: dict, *, closing: bool) -> dict:
+        """Stamp the leg (and, when closing, the plan) with the observation the
+        exit was booked from; {} and nothing touched without one. A leg booked
+        from a sampled print carries `sampled: True`, so a partial's sampling
+        survives on the plan (v267 spec § 2: sampled pairs are never decisive)."""
+        if self._obs is None:
+            return {}
+        doc = self._obs.to_doc()
+        if self._obs.half_spread is not None:
+            leg["half_spread"] = self._obs.half_spread
+        if self._obs.sampled is True:
+            leg["sampled"] = True
+        if closing:
+            plan.exit_print = doc
+        return {"print": doc}
+
+    def _watch(self, plan: TradePlanV2, price: float, now, detail) -> None:
+        """Record a LIVE print (live_print) as watched: _continuous() lets a stop
+        breach book AT the stop on the claim we watched the tape cross it, so
+        only a print from the current phase may count. Memory only: after a
+        restart the next crossing is a gap."""
+        if not live_print(now, _print_at(detail)):
+            return
+        if plan.first_seen_price is None:
+            plan.first_seen_price = float(price)
+            self.store.update(plan)
+        self._last_seen[plan.plan_id] = (bucket_day(now), price)
 
     # -- per-status handlers -------------------------------------------------
 
@@ -1128,8 +1416,11 @@ class PlanManager:
         on the session calendar. None = the session is open, run the normal fill
         checks; a list (maybe empty) = nothing further to do this poll.
 
-        The window ends at the session's official close (13:00 ET on a half-day,
-        see session_close). Delivery of the expiry is at-least-once and may be
+        The window ends at ``session_expiry.trade_date_end(D)``: 20:00 New York
+        under 23x5, the official close under rth (13:00 on a half-day). A plan
+        whose entry rests (v267, ``_rests_entry``) is open from issue; every
+        other plan from D's 09:30. A fed observation is judged at its own time.
+        Delivery of the expiry is at-least-once and may be
         delayed to the next poll that runs with a price (quiet hours or a missing
         quote); ``expires_at`` still records the real close. The plan turns
         CANCELLED on that poll, so the event is emitted once, and the pending
@@ -1137,16 +1428,26 @@ class PlanManager:
         eligible = _eligible_session(plan)
         if eligible is None:
             return None
-        et = now_et(now)
-        close = session_close(eligible)
-        if et.date() < eligible or (et.date() == eligible and et.time() < RTH_OPEN):
-            return []                    # same-bar / pre-open prints never fill
-        if et.date() == eligible and et.time() < close:
-            return None
-        return self._expire_window(plan, eligible, close)
+        at, end = self._window_at(now), session_expiry.trade_date_end(eligible)
+        if at >= end:
+            return self._expire_window(plan, eligible, end)
+        return None if self._window_open(plan, eligible, at) else []
 
-    def _expire_window(self, plan: TradePlanV2, eligible, close) -> list[PlanEvent]:
-        closed_at = datetime.combine(eligible, close, tzinfo=US_MARKET_TZ).isoformat()
+    def _window_at(self, now) -> datetime:
+        """The aware time the window is judged at: the fed observation's, else the poll's."""
+        if self._obs is None:
+            return now_et(now)
+        at = datetime.fromisoformat(self._obs.at)
+        return at if at.tzinfo is not None else at.replace(tzinfo=timezone.utc)
+
+    def _window_open(self, plan: TradePlanV2, eligible, at: datetime) -> bool:
+        """A resting entry is open from issue; otherwise same-bar / pre-open prints never fill."""
+        if self._rests_entry(plan):
+            return True
+        return at >= datetime.combine(eligible, RTH_OPEN, tzinfo=US_MARKET_TZ)
+
+    def _expire_window(self, plan: TradePlanV2, eligible, end: datetime) -> list[PlanEvent]:
+        closed_at = end.isoformat()
         reason, extra = self._window_reason(plan, eligible)
         record_transition(plan, PlanStatus.CANCELLED, reason=reason, at=closed_at)
         self._save(plan)
@@ -1195,8 +1496,6 @@ class PlanManager:
         """One tick for a PENDING plan: expiry first, then the entry rule for
         its entry_type (v187 D3: a limit rests and fills at its own price;
         every other type is a stop entry), then pre-entry invalidation."""
-        is_bull = plan.direction == "bullish"
-
         if _has_session_window(plan):
             window = self._session_window(plan, now)
             if window is not None:
@@ -1211,15 +1510,13 @@ class PlanManager:
                                   {"bars_waited": bars})]
 
         if plan.entry_type == "limit":
-            limit_events = self._step_limit(plan, price)
+            limit_events = self._step_limit(plan, price, now)
             if limit_events is not None:
                 return limit_events
         else:
-            crossed = price >= plan.trigger_price if is_bull else price <= plan.trigger_price
-            if crossed:
-                fill = max(price, plan.trigger_price) if is_bull \
-                    else min(price, plan.trigger_price)
-                return self._fill_pending(plan, fill, price, "stop_entry_fill")
+            stop_events = self._stop_entry(plan, price)
+            if stop_events is not None:
+                return stop_events
 
         if pending_invalidated(plan, price):
             record_transition(plan, PlanStatus.CANCELLED, reason="invalidated",
@@ -1229,7 +1526,69 @@ class PlanManager:
                               {"live_price": price})]
         return []
 
-    def _step_limit(self, plan: TradePlanV2, price: float) -> list[PlanEvent] | None:
+    # -- v267 V267-12: entry legs, regular vs an observation -----------------
+
+    def _entry_hit(self, plan, price: float) -> bool:
+        """The feeder's entry predicate: a limit trades strictly through its
+        level (half-tick rule shared with the replay); any other entry is a
+        stop entry crossing its trigger."""
+        if plan.entry_type == "limit":
+            return fills.limit_through(price, plan.trigger_price, _entry_side(plan))
+        return self._stop_entry_crossed(plan, price)
+
+    def _stop_entry_crossed(self, plan, price: float) -> bool:
+        """Today's touch with no observation; with one, a print at or through
+        the trigger within half a tick, like a protective stop of the
+        opposite direction."""
+        if self._obs is None:
+            bull = plan.direction == "bullish"
+            return price >= plan.trigger_price if bull else price <= plan.trigger_price
+        return fills.stop_reached(price, plan.trigger_price, _mirror(plan))
+
+    def _stop_entry_fill(self, plan, price: float) -> float:
+        """Today's tick-or-trigger with no observation; with one, the trigger,
+        the gap open or the sampled print -- never better than the trigger."""
+        if self._obs is None:
+            bull = plan.direction == "bullish"
+            return max(price, plan.trigger_price) if bull else min(price, plan.trigger_price)
+        return ext_prints.stop_fill_price(self._obs, plan.trigger_price, _mirror(plan))
+
+    def _stop_entry(self, plan, price: float) -> list[PlanEvent] | None:
+        """A stop entry's fill this tick, or None when the trigger is not crossed."""
+        if not self._stop_entry_crossed(plan, price):
+            return None
+        return self._fill_pending(plan, self._stop_entry_fill(plan, price), price,
+                                  "stop_entry_fill")
+
+    def _resting_limit(self, plan, price: float, now=None) -> list[PlanEvent] | None:
+        """Outside regular: a print strictly through the limit fills at the
+        limit, or at the better print / bar open after a gap. A print that
+        confirms a held first crossing books at the limit: the held print was
+        watched, so the second one is no gap. A fill at or
+        through the stop is the bracket: no risk-cap cancel, the stop books
+        on the re-step of the same observation."""
+        if not self._entry_hit(plan, price):
+            return self._limit_cancel(plan, price)
+        side = _entry_side(plan)
+        continuous = self._after_hold or self._limit_continuous(
+            plan, plan.trigger_price, side, now)
+        fill = ext_prints.limit_fill_price(self._obs, plan.trigger_price, side, continuous)
+        return self._fill_pending(plan, fill, price, "limit_fill",
+                                  cap_check=not at_or_beyond_stop(plan, fill))
+
+    def _limit_cancel(self, plan, price: float) -> list[PlanEvent] | None:
+        """The limit's cancel level was reached this tick; None when not."""
+        if limit_cancelled(plan, price, price):
+            record_transition(plan, PlanStatus.CANCELLED, reason="limit_cancelled",
+                              at=self._now())
+            self._save(plan)
+            return [PlanEvent(plan.plan_id, "cancelled_limit", {
+                "live_price": price,
+                "limit_cancel_level": plan.limit_cancel_level,
+            })]
+        return None
+
+    def _step_limit(self, plan: TradePlanV2, price: float, now=None) -> list[PlanEvent] | None:
         """v187 D3: a resting limit on one tick, the live twin of
         exit_sim._limit_entry_exit. A tick is a one-print bar (High = Low =
         price), so limit_strict_fill keeps its meaning. The fill is checked
@@ -1241,7 +1600,13 @@ class PlanManager:
         A tick at or through the stop opens nothing (the backtest's 0R
         gap_through_stop scratch); checked on the tick, before the risk cap,
         because planned_loss_pct takes abs() and would pass a stop on the
-        wrong side. None when nothing happened this tick."""
+        wrong side. None when nothing happened this tick.
+
+        Outside regular (V267-12) a resting limit fills strictly through, at
+        the limit or the better gap price; a fill at or through the stop is
+        the bracket."""
+        if self._obs is not None:
+            return self._resting_limit(plan, price, now)
         if limit_hit(plan, price, price):
             if at_or_beyond_stop(plan, price):
                 record_transition(plan, PlanStatus.CANCELLED, reason="gap_through_stop",
@@ -1253,26 +1618,24 @@ class PlanManager:
                     "stop_loss": plan.stop_loss,
                 })]
             return self._fill_pending(plan, plan.trigger_price, price, "limit_fill")
-        if limit_cancelled(plan, price, price):
-            record_transition(plan, PlanStatus.CANCELLED, reason="limit_cancelled",
-                              at=self._now())
-            self._save(plan)
-            return [PlanEvent(plan.plan_id, "cancelled_limit", {
-                "live_price": price,
-                "limit_cancel_level": plan.limit_cancel_level,
-            })]
-        return None
+        return self._limit_cancel(plan, price)
 
     def _fill_pending(self, plan: TradePlanV2, fill: float, price: float,
-                      reason: str) -> list[PlanEvent]:
+                      reason: str, *, cap_check: bool = True) -> list[PlanEvent]:
         """Fill a PENDING plan at `fill` (tick `price`), or cancel it when the
         planned loss from that fill is over the plan's stop ceiling. Shared by
-        the stop-entry and limit branches; only the ACTIVE reason differs."""
-        if planned_loss_pct(fill, plan.stop_loss) > plan_stop_ceiling(plan):
+        the stop-entry and limit branches; only the ACTIVE reason differs.
+        cap_check=False only for the bracket: the fill is at or through the
+        stop and the stop books at once. With an observation (outside regular)
+        the plan and the event carry the print the fill was booked from."""
+        if cap_check and planned_loss_pct(fill, plan.stop_loss) > plan_stop_ceiling(plan):
             return self._cancel_risk_cap(plan, fill)
         plan.entry_price = fill
         record_transition(plan, PlanStatus.ACTIVE, reason=reason, at=self._now())
         detail = {"entry_price": fill, "live_price": price}
+        if self._obs is not None:
+            plan.fill_print = self._obs.to_doc()
+            detail["print"] = self._obs.to_doc()
         trade_id = self._persist_fill(plan, fill)
         if trade_id is not None:
             detail["trade_id"] = trade_id
@@ -1356,7 +1719,7 @@ class PlanManager:
     def _rest_for_reclaim(self, plan: TradePlanV2, price: float, now=None) -> list[PlanEvent]:
         """The veto armed: the open sat at or beyond X. The plan rests for this one
         session as a DAY stop order at E; V192-9 fills or cancels it."""
-        plan.reclaim_session = session_date(now)
+        plan.reclaim_session = bucket_day(now)
         self._save(plan)
         order = "buy_stop" if plan.direction == "bullish" else "sell_stop"
         return [PlanEvent(plan.plan_id, "gap_reclaim_order", {
@@ -1449,36 +1812,39 @@ class PlanManager:
         risk = abs(entry - plan.stop_loss)
 
         stop, is_be_stop = self._active_stop(plan, now)
-        hit_stop = price <= stop if is_bull else price >= stop
+        hit_stop = self._stop_hit(plan, price, stop, now)
         if hit_stop:
             reason = "scratch" if is_be_stop else "loss"
-            fill = poll_stop_fill(price, stop, self._continuous(plan, stop, now))
+            fill = self._stop_fill(plan, price, stop, now)
             record_transition(plan, PlanStatus.CLOSED, reason=reason, at=self._now())
             leg = {"fraction": 1.0, "exit_price": fill,
                    "r": (fill - entry) * sign / risk if risk > 0 else 0.0,
                    "reason": reason}
+            stamp = self._book_print(plan, leg, closing=True)
             persisted = self._persist_terminal(plan, leg, "loss" if reason == "loss" else "closed")
             return [PlanEvent(plan.plan_id, "closed",
                               {"reason": reason, "exit_price": fill, "leg": leg,
-                               "_terminal_persisted": persisted})]
+                               "_terminal_persisted": persisted, **stamp})]
 
-        hit_tp1 = price >= plan.tp1 if is_bull else price <= plan.tp1
+        hit_tp1 = self._target_hit(plan, price, plan.tp1, now)
         if hit_tp1:
             # A stop-limit sell can't fill BETTER than the observed live
             # price -- the observed price IS the fill (may exceed tp1 on a
-            # gap up: a real, favorable fill, not clamped to tp1).
-            fill = price
+            # gap up: a real, favorable fill, not clamped to tp1). Outside
+            # regular the limit-or-better rule, V267-10.
+            fill = self._target_fill(plan, price, plan.tp1, now)
             r1 = (fill - entry) * sign / risk if risk > 0 else 0.0
             at = self._now()
             leg = {"fraction": plan.tp1_fraction, "exit_price": fill,
                    "r": r1, "reason": "tp1", "closed_at": at}
+            stamp = self._book_print(plan, leg, closing=False)
             plan.legs_realized.append(leg)
             plan.working_stop = runner_floor(entry, plan.tp1)   # v39 runner floor
-            plan.runner_floor_session = session_date(now)
+            plan.runner_floor_session = bucket_day(now)
             record_transition(plan, PlanStatus.PARTIAL, reason="tp1_partial",
                               at=at)
             self._persist_partial(plan, leg)
-            return [PlanEvent(plan.plan_id, "tp1_partial", dict(leg))]
+            return [PlanEvent(plan.plan_id, "tp1_partial", {**leg, **stamp})]
 
         # Task 13 (v92 Hypothesis 2): the live-poll counterpart of
         # exit_sim._scale_out_exit_walk's Task 12 stall-exit block. Checked
@@ -1488,6 +1854,24 @@ class PlanManager:
         # this function's own entry/sign/risk -- the identical formula the
         # TP1 branch above already uses -- so live and backtest cannot
         # silently diverge on this mechanism.
+        stall = self._stall_exit_step(plan, price, entry, sign, risk)
+        if stall:
+            return stall
+
+        be_trigger = breakeven_trigger(plan, entry)
+        reached_be = price >= be_trigger if is_bull else price <= be_trigger
+        if reached_be and plan.working_stop is None:
+            plan.working_stop = entry
+            plan.be_armed_session = bucket_day(now)
+            self._save(plan)
+            return [PlanEvent(plan.plan_id, "be_moved",
+                              {"working_stop": entry, "live_price": price})]
+        return []
+
+    def _stall_exit_step(self, plan: TradePlanV2, price: float, entry: float,
+                         sign: int, risk: float) -> list[PlanEvent]:
+        """_step_active's stall-exit block, moved verbatim (v267 V267-10, to
+        keep _step_active under the complexity limit). [] = no stall exit."""
         if (config.STALL_EXIT_ENABLED and plan.stall_exit_day is not None
                 and self.bar_count_fn is not None):
             days_held = self._days_since_entry(plan)
@@ -1506,15 +1890,6 @@ class PlanManager:
                                       {"reason": reason, "exit_price": price,
                                        "leg": leg,
                                        "_terminal_persisted": persisted})]
-
-        be_trigger = breakeven_trigger(plan, entry)
-        reached_be = price >= be_trigger if is_bull else price <= be_trigger
-        if reached_be and plan.working_stop is None:
-            plan.working_stop = entry
-            plan.be_armed_session = session_date(now)
-            self._save(plan)
-            return [PlanEvent(plan.plan_id, "be_moved",
-                              {"working_stop": entry, "live_price": price})]
         return []
 
     def _structure_runner_step(self, plan, price, now=None) -> list[PlanEvent]:
@@ -1530,7 +1905,7 @@ class PlanManager:
             return []
         if verdict is None or not verdict[1]:
             return []
-        if not is_regular_session(now) or session_date(now) <= verdict[0]:
+        if not is_regular_session(now) or bucket_day(now) <= verdict[0]:
             return []
         risk = abs(plan.entry_price - plan.stop_loss)
         sign = 1 if plan.direction == "bullish" else -1
@@ -1621,20 +1996,24 @@ class PlanManager:
         # be closed manually. Both now fire the instant price crosses,
         # same session or not; `runner_floor_session` is still stamped
         # (other callers/tests read it) but no longer gates either check.
-        hit_stop = price <= stop if is_bull else price >= stop
+        hit_stop = self._stop_hit(plan, price, stop, now)
         if hit_stop:
             # v39: "tp1_runner_be" now means "closed at the initial post-TP1
             # floor", not literally at entry. The string is unchanged on
             # purpose -- see the same note in plan_engine._scale_out_exit_walk.
             reason = ("tp1_runner_be" if stop == runner_floor(entry, plan.tp1)
                       else "tp1_runner_trail")
-            return self._close_runner(plan, price, reason, risk, sign,
-                                      extra=self._runner_stop_extra(plan, stop))
+            # Inside regular the runner stop books `price`, as before v267.
+            fill = price if self._obs is None else self._stop_fill(plan, price, stop, now)
+            return self._close_runner(plan, fill, reason, risk, sign,
+                                      extra=self._runner_stop_extra(plan, stop),
+                                      observed=True)
 
         if plan.tp2 is not None:
-            hit_tp2 = price >= plan.tp2 if is_bull else price <= plan.tp2
+            hit_tp2 = self._target_hit(plan, price, plan.tp2, now)
             if hit_tp2:
-                return self._close_runner(plan, price, "tp1_runner_tp2", risk, sign)
+                return self._close_runner(plan, self._target_fill(plan, price, plan.tp2, now),
+                                          "tp1_runner_tp2", risk, sign, observed=True)
 
         self._ratchet_chandelier(plan, is_bull, entry, moved)
         return []
@@ -1720,11 +2099,15 @@ class PlanManager:
                             "legs": [dict(leg) for leg in plan.legs_realized]})
 
     def _close_runner(self, plan: TradePlanV2, fill: float, reason: str,
-                      risk: float, sign: int, extra: dict | None = None) -> list[PlanEvent]:
+                      risk: float, sign: int, extra: dict | None = None,
+                      observed: bool = False) -> list[PlanEvent]:
         r2 = (fill - plan.entry_price) * sign / risk if risk > 0 else 0.0
         at = self._now()
         leg = {"fraction": 1.0 - plan.tp1_fraction, "exit_price": fill,
                "r": r2, "reason": reason, "closed_at": at, **(extra or {})}
+        # Only a stop/target close is priced from the observation; the time
+        # exit (auction price) and the structure stall never carry its print.
+        stamp = self._book_print(plan, leg, closing=True) if observed else {}
         plan.legs_realized.append(leg)
         record_transition(plan, PlanStatus.CLOSED, reason=reason, at=at)
         rp.stamp_runner_path(plan, self.runner_bars_fn, source="live")   # v142; never raises
@@ -1735,7 +2118,7 @@ class PlanManager:
         persisted = self._persist_terminal(plan, leg, status, close_reason)
         return [PlanEvent(plan.plan_id, "closed",
                           {"reason": reason, "exit_price": fill, "leg": leg,
-                           "_terminal_persisted": persisted})]
+                           "_terminal_persisted": persisted, **stamp})]
 
     # -- v119 ten-session time exit (compression short) ---------------------------
     # Called from _step AFTER the stop/target checks. A notice never closes a
@@ -2216,6 +2599,10 @@ def _bars_since(ticker, created_at):
     index = _manager_daily(ticker).index
     if index.tz is not None:
         index = index.tz_localize(None)
+    if session_model() == "23x5":                   # v267 § 4: sessions after the issue's trade date
+        import pandas as pd
+        day = pd.Timestamp(session_expiry.issue_trade_date(created_at))
+        return int((index.normalize() > day).sum())
     return int((index > _session_wall_clock(created_at)).sum())
 
 
@@ -2229,8 +2616,26 @@ def _manager() -> PlanManager:
                                bar_count_fn=_bars_since, trade_log=TradeLog(),
                                price_batch_fn=batch_fn, daily_frame_fn=_daily_frame,
                                runner_bars_fn=rp.cached_daily_bars,
-                               hourly_frame_fn=_cached_hourly)
+                               hourly_frame_fn=_cached_hourly,
+                               minute_bars_fn=_minute_bars_since)
     return _MANAGER
+
+
+def _poll_clock(now=None) -> datetime:
+    """The poll's instant: `now`, or the wall clock (UTC) when the tick passes None."""
+    return now if now is not None else datetime.now(timezone.utc)
+
+
+def _minute_bars_since(ticker, since, now):
+    """v267: the Alpaca completed minute bars in (since, now]; None when uncovered."""
+    from swingbot.core.marketdata.providers import router
+    return router.minute_bars_since(ticker, since, now)
+
+
+def overnight_feed_status() -> dict:
+    """The bot process's last outside-regular read: quotes and minute bars
+    usable (None before the first read) and when."""
+    return ext_feed.feed_status()
 
 
 def run_manager_tick(woken: bool = False) -> list[PlanEvent]:
@@ -2251,6 +2656,14 @@ def drain_exit_failures() -> list[dict]:
     if _MANAGER is None:
         return []
     return _MANAGER.take_exit_failures()
+
+
+def drain_ext_notices() -> list[str]:
+    """The process manager's extended-hours flip notices (v267 § 4), for the
+    trade_monitor loop to post; [] before the manager's first tick."""
+    if _MANAGER is None:
+        return []
+    return _MANAGER.take_ext_notices()
 
 
 def last_poll_demand() -> PollDemand | None:

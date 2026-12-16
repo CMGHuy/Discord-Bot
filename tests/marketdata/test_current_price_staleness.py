@@ -12,6 +12,7 @@ import time
 
 import pytest
 
+from swingbot import config
 from swingbot.core.marketdata import data as data_mod
 
 
@@ -168,5 +169,6 @@ def test_get_current_price_is_unaffected_by_the_detail_refactor(monkeypatch):
     (dt.datetime(2026, 11, 3, 0, 30, tzinfo=dt.timezone.utc), True),
     (dt.datetime(2026, 11, 3, 1, 30, tzinfo=dt.timezone.utc), False),
 ])
-def test_is_us_market_active_uses_the_real_new_york_clock(utc, active):
+def test_is_us_market_active_uses_the_real_new_york_clock(monkeypatch, utc, active):
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")    # 03:30 EST is overnight under 23x5
     assert data_mod.is_us_market_active(now=utc) is active

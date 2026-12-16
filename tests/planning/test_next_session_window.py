@@ -1,12 +1,15 @@
 """v144: an outlook plan rests for exactly its valid_session (RTH open to the
 official close, computed in ET) and is cancelled with a catalogue reason.
-Regular plans and the compression short are untouched."""
+Regular plans and the compression short are untouched.
+Pinned to `SESSION_MODEL=rth`: the byte-identical pre-v267 window (09:30 open,
+official close); the 23x5 window is in `test_v267_validity.py`."""
 import datetime as dt
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 import pytest
 
+from swingbot import config
 from swingbot.core.planning.plan_engine import PlanStatus
 from swingbot.core.planning.plan_manager import PlanManager
 from swingbot.core.planning.plan_store import PlanStore
@@ -16,6 +19,13 @@ from tests.planning.test_plan_engine_model import _plan
 ET = ZoneInfo("America/New_York")
 BERLIN = ZoneInfo("Europe/Berlin")
 D = dt.date(2026, 10, 12)
+
+
+@pytest.fixture(autouse=True)
+def _rth(monkeypatch):
+    """Outside regular a non-resting PENDING plan steps nothing under 23x5
+    (V267-12); these pin one-session expiry from a non-regular poll."""
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")
 
 
 def _outlook(**kw):
@@ -138,7 +148,7 @@ def test_a_regular_plan_steps_identically_beside_an_outlook_plan(with_outlook):
     events = mgr.poll(now=dt.datetime(2026, 10, 12, 10, 0, tzinfo=ET))
     regular = store.get("r1")
     assert [(e.transition, e.detail) for e in events if e.plan_id == "r1"] == \
-        [("filled", {"entry_price": 102.3, "live_price": 102.3})]
+        [("filled", {"entry_price": 102.3, "live_price": 102.3, "phase": "regular"})]  # v267 stamp
     assert (regular.status, regular.entry_price, regular.cancel_reason_message) == (PlanStatus.ACTIVE, 102.3, None)
 
 
