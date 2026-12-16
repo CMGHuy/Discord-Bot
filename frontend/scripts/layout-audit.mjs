@@ -60,12 +60,19 @@
  *   node frontend/scripts/layout-audit.mjs [--base http://localhost:1234] [--widths 390,768,1440]
  *        [--out DIR] [--allow FILE] [--settle MS] [--prune] [--theme graphite|navy] [--mid-transition]
  *        [--open detail,dialog,fullscreen]
+ *        [--session admin|viewer|anonymous]
  *
  * Sign in once with `node frontend/scripts/browse.mjs login --base <base>`
  * (headed; close that window first, the profile allows one browser). When
  * the profile has no session this script tries the .env ADMIN_USERNAME /
  * ADMIN_PASSWORD once -- loaded into this process only, never printed -- and
  * otherwise stops and says so.
+ *
+ * `--session viewer` (v275) signs in on its own profile as AUDIT_VIEWER_USERNAME / AUDIT_VIEWER_PASSWORD
+ * (environment, else .env; never printed); `--session anonymous` runs on a fresh empty profile and stops
+ * if it finds a session. Both visit only the ROUTES entries whose `sessions` name them (today /credit),
+ * skip the rail, dock and profile-menu checks when logged out, report keys such as `/credit [viewer]`,
+ * write to <tmp>/swingbot-layout-audit-<session>, and refuse --prune, --open and --mid-transition.
  *
  * `--theme navy` seeds `ui.theme` before every page load (default graphite) and stops with exit 2 when
  * the page does not come up in that theme; Navy shots and the default out dir carry a `-navy` suffix.
@@ -75,7 +82,7 @@
  * findings, 2 cannot run (no session, no data for a :placeholder, a bad
  * flag or an invalid allow-list).
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -88,11 +95,19 @@ import {
   resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
   MID_MOTION_CASES, motionCaseShot, motionMidFindings, routePathOf,
   ANALYTICS_API, analyticsFixture, dayVerdict, heatVerdict,
+  auditKey, clickOf, hasShell, needsIds, routeOf, routesFor, sessionProblem, viewerCredentials, visitedKeys,
 } from './layout-audit-lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PROFILE = join(process.env.LOCALAPPDATA ?? join(homedir(), '.cache'), 'swingbot-playwright', 'profile');
 const ENV_FILE = join(HERE, '..', '..', '.env');
+/** v275: each session keeps its own cookies. The viewer has a profile of its
+ *  own; a logged-out run starts from an empty one every time. */
+const PROFILES = Object.freeze({
+  admin: () => PROFILE,
+  viewer: () => `${PROFILE}-viewer`,
+  anonymous: () => mkdtempSync(join(tmpdir(), 'swingbot-audit-anonymous-')),
+});
 const DEFAULT_ALLOW = join(HERE, 'layout-audit.allow.json');
 
 class CannotRun extends Error {}
@@ -925,32 +940,58 @@ function ready() {
     && document.querySelector('.skeleton') === null;
 }
 
-async function signedIn(page, base) {
+/** The signed-in role, or null when the browser has no session. A server
+ *  whose session answer has no role counts as admin. */
+async function sessionRole(page, base) {
   return page.evaluate(async (url) => {
     const res = await fetch(url, { credentials: 'include' });
-    return res.ok && (await res.json()).authenticated === true;
-  }, `${base}/api/v1/session`).catch(() => false);
+    if (!res.ok) return null;
+    const body = await res.json();
+    return body.authenticated === true ? body.role ?? 'admin' : null;
+  }, `${base}/api/v1/session`).catch(() => null);
 }
 
-/** One POST with the .env credentials (the login limiter counts failures); the values stay in this process. */
-async function signInFromEnv(page, base) {
+/** One POST (the login limiter counts failures); the values stay in this process. */
+async function postSession(page, base, credentials) {
+  return page.evaluate(async ({ url, body }) => (await fetch(url, {
+    method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  })).ok, { url: `${base}/api/v1/session`, body: credentials }).catch(() => false);
+}
+
+function loadEnv() {
   try {
     process.loadEnvFile(ENV_FILE);
   } catch {
-    return false;
+    // no .env: the process environment is all there is
   }
-  const { ADMIN_USERNAME: username, ADMIN_PASSWORD: password } = process.env;
-  if (!username || !password) return false;
-  return page.evaluate(async ({ url, body }) => (await fetch(url, {
-    method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  })).ok, { url: `${base}/api/v1/session`, body: { username, password } }).catch(() => false);
 }
 
-async function requireSession(page, base) {
-  await page.goto(base, { waitUntil: 'domcontentloaded' });
-  if (await signedIn(page, base)) return;
-  if (await signInFromEnv(page, base) && await signedIn(page, base)) return;
+async function requireAdmin(page, base) {
+  if (await sessionRole(page, base) === 'admin') return;
+  loadEnv();
+  const { ADMIN_USERNAME: username, ADMIN_PASSWORD: password } = process.env;
+  if (username && password && await postSession(page, base, { username, password }) && await sessionRole(page, base) === 'admin') return;
   throw new CannotRun(`not signed in at ${base}: run \`node frontend/scripts/browse.mjs login --base ${base}\` once, then re-run`);
+}
+
+async function requireViewer(page, base) {
+  if (await sessionRole(page, base) === 'viewer') return;
+  loadEnv();
+  const credentials = viewerCredentials(process.env);
+  if (!credentials) throw new CannotRun('--session viewer needs AUDIT_VIEWER_USERNAME and AUDIT_VIEWER_PASSWORD (environment or .env)');
+  if (await postSession(page, base, credentials) && await sessionRole(page, base) === 'viewer') return;
+  throw new CannotRun(`could not sign in as a viewer at ${base}: the AUDIT_VIEWER_* account must exist with the viewer role`);
+}
+
+async function requireAnonymous(page, base) {
+  if (await sessionRole(page, base) !== null) throw new CannotRun(`--session anonymous found a signed-in session at ${base}`);
+}
+
+const SESSION_GATES = Object.freeze({ admin: requireAdmin, viewer: requireViewer, anonymous: requireAnonymous });
+
+async function requireSession(page, opts) {
+  await page.goto(opts.base, { waitUntil: 'domcontentloaded' });
+  await SESSION_GATES[opts.session](page, opts.base);
 }
 
 async function getJson(page, url, attempts = 3) {
@@ -979,7 +1020,8 @@ async function resolveIds(page, base) {
 }
 
 async function withContext(width, opts, fn) {
-  const context = await chromium.launchPersistentContext(PROFILE, {
+  const profile = PROFILES[opts.session]();
+  const context = await chromium.launchPersistentContext(profile, {
     headless: true, viewport: { width, height: 900 }, deviceScaleFactor: 1,
     serviceWorkers: 'block', // the app's ngsw would serve the profile's cached build, not the one under test
     hasTouch: width <= TOUCH_MAX_WIDTH, isMobile: width < 640,
@@ -994,6 +1036,7 @@ async function withContext(width, opts, fn) {
     return await fn(context.pages()[0] ?? (await context.newPage()));
   } finally {
     await context.close();
+    if (opts.session === 'anonymous') rmSync(profile, { recursive: true, force: true });
   }
 }
 
@@ -1106,29 +1149,46 @@ async function checkTheme(page, opts, width) {
   }
 }
 
+/** v275: a ROUTES entry's `click` (the Credit edit form), pressed once the page settled. */
+async function pressFirst(page, selector, key, width, opts) {
+  if (!selector) return;
+  const target = page.locator(selector).first();
+  await target.waitFor({ timeout: 10_000 }).catch(() => {
+    throw new CannotRun(`${key} @${width}: nothing matches ${selector}`);
+  });
+  await target.click();
+  await page.waitForTimeout(opts.settle);
+}
+
 /** Default run: one route with every animation frozen at its end state; all five finding sources, raw. */
-async function auditFrozen(page, route, width, opts, limits) {
+async function auditFrozen(page, entry, width, opts, limits) {
+  const route = routeOf(entry);
+  const key = auditKey(entry, opts.session);
   await page.goto(`${opts.base}${resolveRoute(route, opts.ids)}`, { waitUntil: 'load' });
   await page.waitForFunction(ready, null, { timeout: 30_000 })
-    .catch(() => console.error(`still loading after 30s: ${route} @${width}`));
+    .catch(() => console.error(`still loading after 30s: ${key} @${width}`));
   await page.waitForTimeout(opts.settle);
+  await pressFirst(page, clickOf(entry), key, width, opts);
   const frozen = await page.evaluate(freezeAnimations, freezeAction.toString());
   const raw = await page.evaluate(auditPage, { ...limits, hiddenSrc: isVisuallyHidden.toString(), geometrySrc: vcenterGeometry.toString() });
-  await screenshot(page, join(opts.out, `${slug(route)}@${width}${themeSuffix(opts.theme)}.png`), width);
+  await screenshot(page, join(opts.out, `${slug(key)}@${width}${themeSuffix(opts.theme)}.png`), width);
   const hints = await auditHints(page, width);
-  const rails = await auditRailLabels(page, width);
+  const shell = hasShell(opts.session);
+  const rails = shell ? await auditRailLabels(page, width) : [];
   const mask = await page.addStyleTag({ content: TOASTS_OFF_CSS });
-  const docks = await auditDock(page, width);
+  const docks = shell ? await auditDock(page, width) : [];
   await mask.evaluate((el) => el.remove());
-  const menus = width <= PROFILE_MENU_MAX_WIDTH && route === ROUTES[0] ? await auditProfileMenu(page, width, opts) : [];
+  const first = routeOf(ROUTES[0]);
+  const menus = shell && width <= PROFILE_MENU_MAX_WIDTH && route === first && !clickOf(entry) ? await auditProfileMenu(page, width, opts) : [];
   const opens = opts.open.length ? await auditOpen(page, route, width, opts) : [];
   const found = [...raw, ...hints, ...rails, ...docks, ...menus, ...opens];
-  console.error(`${route} @${width}: froze ${frozen} animation(s), ${found.length} raw finding(s)`);
+  console.error(`${key} @${width}: froze ${frozen} animation(s), ${found.length} raw finding(s)`);
   return found;
 }
 
 /** --mid-transition run: enter `route` in-app from another path and measure with the cross-fade paused. */
-async function auditMid(page, route, width, opts, limits) {
+async function auditMid(page, entry, width, opts, limits) {
+  const route = routeOf(entry);
   const from = transitionFrom(route);
   await page.goto(`${opts.base}${from}`, { waitUntil: 'load' });
   await page.waitForFunction(ready, null, { timeout: 30_000 })
@@ -1202,14 +1262,14 @@ async function auditMotionCases(page, width, opts, limits) {
 
 async function auditWidth(width, opts) {
   return withContext(width, opts, async (page) => {
-    await requireSession(page, opts.base);
+    await requireSession(page, opts);
     const limits = { touch: width <= TOUCH_MAX_WIDTH, minTap: MIN_TAP_PX, minText: MIN_TEXT_PX, maxBaseline: MAX_BASELINE_OFFSET_PX, maxCenter: MAX_CENTER_OFFSET_PX };
     const visit = opts.midTransition ? auditMid : auditFrozen;
     const findings = [];
-    for (const [index, route] of ROUTES.entries()) {
-      const raw = await visit(page, route, width, opts, limits);
+    for (const [index, entry] of routesFor(opts.session, opts).entries()) {
+      const raw = await visit(page, entry, width, opts, limits);
       if (index === 0) await checkTheme(page, opts, width);
-      findings.push(...raw.map((f) => ({ route, width, ...f })));
+      findings.push(...raw.map((f) => ({ route: auditKey(entry, opts.session), width, ...f })));
     }
     if (opts.midTransition) findings.push(...(await auditMotionCases(page, width, opts, limits)));
     return findings;
@@ -1218,7 +1278,7 @@ async function auditWidth(width, opts) {
 
 function report(verdict, opts) {
   const counts = countByCheck(verdict.unallowed);
-  console.log(`layout audit ${opts.base} @ ${opts.widths.join(',')} (${opts.theme}${opts.midTransition ? ', mid-transition' : ''}): ${verdict.unallowed.length} unallowed, ${verdict.allowed.length} allowed`);
+  console.log(`layout audit ${opts.base} @ ${opts.widths.join(',')} (${opts.theme}, ${opts.session}${opts.midTransition ? ', mid-transition' : ''}): ${verdict.unallowed.length} unallowed, ${verdict.allowed.length} allowed`);
   console.log(runChecks(opts.midTransition).map((check) => `${check}=${counts[check]}`).join(' '));
   for (const f of verdict.unallowed) console.log(`  FAIL ${formatFinding(f)}`);
   for (const e of verdict.stale) console.log(`  STALE ${e.route} @${e.width} ${e.check} ${e.selector} (added ${e.date})`);
@@ -1238,8 +1298,10 @@ function setUp(argv) {
   } catch (error) {
     throw new CannotRun(error.message);
   }
+  const problem = sessionProblem(opts);
+  if (problem) throw new CannotRun(problem);
   opts.allow ??= DEFAULT_ALLOW;
-  opts.out ??= join(tmpdir(), defaultOutName(opts.theme, opts.midTransition));
+  opts.out ??= join(tmpdir(), defaultOutName(opts.theme, opts.midTransition, opts.session));
   if (opts.prune && opts.midTransition) throw new CannotRun('--prune needs a frozen run (drop --mid-transition)');
   if (opts.prune && !FULL_WIDTHS.every((w) => opts.widths.includes(w))) {
     throw new CannotRun(`--prune needs a run at ${FULL_WIDTHS.join(',')}`);
@@ -1262,20 +1324,24 @@ async function main() {
   const today = new Date().toISOString().slice(0, 10);
   const doc = loadAllow(opts.allow, today);
   mkdirSync(opts.out, { recursive: true });
-  opts.ids = await withContext(1440, opts, async (page) => {
-    await requireSession(page, opts.base);
-    return resolveIds(page, opts.base);
-  });
+  const entries = routesFor(opts.session, opts);
+  opts.ids = needsIds(entries)
+    ? await withContext(1440, opts, async (page) => {
+      await requireSession(page, opts);
+      return resolveIds(page, opts.base);
+    })
+    : {};
   try {
-    ROUTES.forEach((route) => resolveRoute(route, opts.ids));
+    entries.forEach((entry) => resolveRoute(routeOf(entry), opts.ids));
   } catch (error) {
     throw new CannotRun(error.message);
   }
   const findings = [];
   for (const width of opts.widths) findings.push(...(await auditWidth(width, opts)));
-  const verdict = classify(dedupe(findings), doc.entries.filter((entry) => inScope(entry, opts.widths, runChecks(opts.midTransition))), today);
+  const visited = visitedKeys(opts.session);
+  const verdict = classify(dedupe(findings), doc.entries.filter((entry) => visited.has(entry.route) && inScope(entry, opts.widths, runChecks(opts.midTransition))), today);
   writeFileSync(join(opts.out, 'audit.json'),
-    `${JSON.stringify({ base: opts.base, widths: opts.widths, theme: opts.theme, mode: opts.midTransition ? 'mid-transition' : 'frozen', ids: opts.ids, date: today, ...verdict }, null, 1)}\n`);
+    `${JSON.stringify({ base: opts.base, widths: opts.widths, theme: opts.theme, session: opts.session, mode: opts.midTransition ? 'mid-transition' : 'frozen', ids: opts.ids, date: today, ...verdict }, null, 1)}\n`);
   report(verdict, opts);
   if (opts.prune && verdict.stale.length) prune(doc, verdict.stale, opts.allow);
   return verdict.unallowed.length ? 1 : 0;

@@ -6,7 +6,11 @@
  * Spec: docs/superpowers/specs/2026-10-19-v179-mobile-layout-consistency-design.md §3.5, §6a.6.
  */
 
-/** Every route and tab (37) on the v202 paths (spec v202 §2): the old names are redirects and are
+/** v275: what opens the Credit page's edit form -- Edit on a filled profile,
+ *  Add your details on an empty one. */
+export const CREDIT_EDIT_CLICK = '[data-testid="credit-edit"], [data-testid="credit-add-details"]';
+
+/** Every route and tab (39) on the v202 paths (spec v202 §2): the old names are redirects and are
  *  not visited. `:id` is a trade id, `:plan` an open (else pending) trade's id, `:symbol` a
  *  watchlist symbol with trades, `:date` the day a closed trade closed -- resolved from the API at
  *  run time. A route or tab added to the app is added here in the same commit.
@@ -25,6 +29,8 @@ export const ROUTES = Object.freeze([
   '/watchlist', '/watchlist/:symbol',
   '/risk',
   '/system', '/system?tab=logs', '/system?tab=scan', '/system?tab=providers', '/system?tab=events', '/system?tab=users', '/system/versions',
+  Object.freeze({ route: '/credit', sessions: Object.freeze(['admin', 'viewer', 'anonymous']) }),
+  Object.freeze({ route: '/credit', label: 'Credit — edit', click: CREDIT_EDIT_CLICK, sessions: Object.freeze(['admin']) }),
   '/ui',
 ]);
 

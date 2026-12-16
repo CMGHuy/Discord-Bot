@@ -10,7 +10,7 @@ import {
   CHECKS, FROZEN_CHECKS, MID_TRANSITION_CHECKS, MID_TRANSITION_FRACTION, appPrefix, defaultOutName, freezeAction, midTransitionFindings, routePathOf, runChecks, transitionFrom, DOCK_MIN_WIDTH, DOCK_SELECTORS, FULL_WIDTHS, PROFILE_MENU_MAX_WIDTH, PROFILE_MENU_SELECTORS, RAIL_MIN_WIDTH, ROUTES, THEMES, THEME_KEY, classify, countByCheck, dedupe, formatFinding, dockVerdict, hintVerdict, inScope, isVisuallyHidden,
   parseArgs, pickIds, probeHint, probeHintTwice, profileMenuVerdict, railLabelVerdict, resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
   MID_MOTION_CASES, motionCaseShot, motionMidFindings,
-  AUDIT_KEYS, SESSIONS, auditKey, clickOf, hasShell, needsIds, routeOf, routesFor, sessionProblem, sessionsOf, viewerCredentials, visitedKeys,
+  AUDIT_KEYS, CREDIT_EDIT_CLICK, SESSIONS, auditKey, clickOf, hasShell, needsIds, routeOf, routesFor, sessionProblem, sessionsOf, viewerCredentials, visitedKeys,
   OPEN_KINDS, OPEN_PROBES, OPEN_SELECTORS, TARGET_SELECTORS, openVerdict, WIDE_MIN_WIDTH, XL_MIN_WIDTH, FOLDED_LIVE_PX, TOASTS_OFF_CSS,
   ANALYTICS_API, analyticsFixture, PILL_CHIPS, chartFixture, compactVerdict, dayVerdict, fullscreenVerdict, heatVerdict, pillVerdict, quoteFixture,
 } from './layout-audit-lib.mjs';
@@ -101,10 +101,10 @@ const entry = (over = {}) => ({
   reason: 'canvas internals of a third-party chart', date: '2026-10-19', ...over,
 });
 
-test('ROUTES visits every destination, section and tab once, on the v202 paths only (37)', () => {
-  assert.equal(ROUTES.length, 37);
-  assert.equal(new Set(ROUTES).size, ROUTES.length);
-  assert.ok(ROUTES.every((route) => route.startsWith('/')));
+test('ROUTES visits every destination, section and tab once, on the v202 paths only (39)', () => {
+  assert.equal(ROUTES.length, 39);
+  assert.equal(new Set(ROUTES.map((entry) => auditKey(entry))).size, ROUTES.length);
+  assert.ok(ROUTES.every((entry) => routeOf(entry).startsWith('/')));
   for (const tab of ['attribution', 'execution', 'edge', 'pipeline', 'tuning', 'partials', 'cancels', 'rth-cf', 'benchmark']) {
     assert.ok(ROUTES.includes(`/insights/analytics?tab=${tab}`), tab);
   }
@@ -114,12 +114,12 @@ test('ROUTES visits every destination, section and tab once, on the v202 paths o
     '/system?tab=scan', '/system?tab=providers', '/system?tab=events', '/system/versions', '/ui']) {
     assert.ok(ROUTES.includes(route), route);
   }
-  assert.ok(ROUTES.every((route) => !route.startsWith('/insights/guide')), 'the old Guide path is a redirect, not visited');
+  assert.ok(ROUTES.map(routeOf).every((route) => !route.startsWith('/insights/guide')), 'the old Guide path is a redirect, not visited');
   // The five old names and the moved Calendar address redirect (v202 §2, v247): an audit of
   // them would visit the same page twice.
   const old = /^\/(analytics|cancels|research|reports|versions)(\/|\?|$)/;
-  assert.deepEqual(ROUTES.filter((route) => old.test(route)), []);
-  assert.deepEqual(ROUTES.filter((route) => route.startsWith('/trades/calendar')), []);
+  assert.deepEqual(ROUTES.map(routeOf).filter((route) => old.test(route)), []);
+  assert.deepEqual(ROUTES.map(routeOf).filter((route) => route.startsWith('/trades/calendar')), []);
 });
 
 test('CHECKS are the spec six plus vcenter, hint (v194 A2), rail-label (v195 Phase 7), dock (v203) profile-menu (v225), transition (v253) and open (v254), in order', () => {
@@ -524,7 +524,7 @@ test('transitionFrom: every route is entered from a different path, so the cross
   assert.equal(routePathOf('/risk'), '/risk');
   assert.equal(transitionFrom('/dashboard'), '/trades');
   assert.equal(transitionFrom('/trades'), '/dashboard');
-  for (const route of ROUTES) assert.notEqual(routePathOf(transitionFrom(route)), routePathOf(route), route);
+  for (const route of ROUTES.map(routeOf)) assert.notEqual(routePathOf(transitionFrom(route)), routePathOf(route), route);
 });
 
 test('appPrefix: the part of the loaded path before the route, or a clear error', () => {
@@ -1102,5 +1102,38 @@ describe('sessions (v275)', () => {
     assert.equal(viewerCredentials({ AUDIT_VIEWER_USERNAME: 'v' }), null);
     assert.equal(viewerCredentials({ AUDIT_VIEWER_PASSWORD: 'p' }), null);
     assert.equal(viewerCredentials({}), null);
+  });
+
+  test('/credit is visited by every session; its edit form by the admin only, opened by Edit or Add your details', () => {
+    const credit = ROUTES.filter((entry) => routeOf(entry) === '/credit');
+    assert.equal(credit.length, 2);
+    assert.deepEqual([...sessionsOf(credit[0])], ['admin', 'viewer', 'anonymous']);
+    assert.equal(clickOf(credit[0]), null);
+    assert.equal(auditKey(credit[1]), 'Credit — edit');
+    assert.deepEqual([...sessionsOf(credit[1])], ['admin']);
+    assert.equal(clickOf(credit[1]), CREDIT_EDIT_CLICK);
+    assert.equal(CREDIT_EDIT_CLICK, '[data-testid="credit-edit"], [data-testid="credit-add-details"]');
+    assert.equal(ROUTES[ROUTES.indexOf(credit[1]) + 1], '/ui');
+  });
+
+  test('the viewer and logged-out runs visit /credit only; mid-transition skips the edit form', () => {
+    assert.equal(routesFor('admin').length, 39);
+    assert.deepEqual(routesFor('viewer').map(routeOf), ['/credit']);
+    assert.deepEqual(routesFor('anonymous').map(routeOf), ['/credit']);
+    assert.equal(routesFor('admin', { midTransition: true }).length, 38);
+    assert.equal(needsIds(routesFor('viewer')), false);
+    assert.equal(needsIds(routesFor('anonymous')), false);
+  });
+
+  test('the keys a run reports for /credit, and what the allow-list accepts', () => {
+    assert.equal(AUDIT_KEYS.length, 41);
+    assert.deepEqual([...visitedKeys('viewer')], ['/credit [viewer]']);
+    assert.deepEqual([...visitedKeys('anonymous')], ['/credit [anonymous]']);
+    assert.ok(visitedKeys('admin').has('Credit — edit'));
+    assert.ok(!visitedKeys('admin').has('/credit [viewer]'));
+    for (const route of ['/credit', 'Credit — edit', '/credit [viewer]', '/credit [anonymous]']) {
+      assert.doesNotThrow(() => validateAllow([entry({ route })], TODAY), route);
+    }
+    assert.throws(() => validateAllow([entry({ route: '/credit [guest]' })], TODAY), /unknown route/);
   });
 });
