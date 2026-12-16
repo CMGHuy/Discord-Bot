@@ -5,6 +5,8 @@ import {
 } from '@angular/common/http/testing';
 import { ApplicationRef, provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { patchState } from '@ngrx/signals';
+import { unprotected } from '@ngrx/signals/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -392,6 +394,80 @@ describe('SessionStore', () => {
       store.expire('/trades');
       expect(store.role()).toBeNull();
       expect(store.isViewer()).toBe(false);
+    });
+  });
+
+  /* -- v275: the public Credit page's sign-in switch -------------------- */
+
+  describe('the Credit page sign-in switch (v275, spec v274 B1)', () => {
+    const rejectPassword = async () => {
+      const done = store.login('admin', 'wrong');
+      backend.expectOne('/api/v1/session').flush(
+        { error: { code: 'auth', message: 'Invalid username or password.' } },
+        { status: 401, statusText: 'Unauthorized' },
+      );
+      await done;
+      // The 401 reaches the store's expire() through the interceptor seam;
+      // zoneless, nothing runs that effect until change detection does.
+      TestBed.inject(ApplicationRef).tick();
+    };
+
+    it('starts with no sign-in requested', () => {
+      expect(store.signInRequested()).toBe(false);
+    });
+
+    it('records the page as the redirect and asks for the login form', async () => {
+      await boot(false, null);
+      store.beginSignIn('/credit');
+      expect(store.signInRequested()).toBe(true);
+      expect(store.takeRedirect()).toBe('/credit');
+    });
+
+    it('replaces the deep link captured at boot with the page signing in from', async () => {
+      const done = store.boot('/trades/abc');
+      backend.expectOne('/api/v1/session').flush({ authenticated: false, username: null, role: null });
+      await done;
+      store.beginSignIn('/credit');
+      expect(store.takeRedirect()).toBe('/credit');
+    });
+
+    it('drops the request once a login succeeds', async () => {
+      await boot(false, null);
+      store.beginSignIn('/credit');
+      const done = store.login('admin', 'admin');
+      backend.expectOne('/api/v1/session').flush({ authenticated: true, username: 'admin', role: 'admin' });
+      await done;
+      expect(store.isAuthenticated()).toBe(true);
+      expect(store.signInRequested()).toBe(false);
+      expect(store.takeRedirect()).toBe('/credit');
+    });
+
+    it('keeps the login form through a rejected password, whose 401 runs expire()', async () => {
+      await boot(false, null);
+      store.beginSignIn('/credit');
+      await rejectPassword();
+      expect(store.isAuthenticated()).toBe(false);
+      expect(store.error()).toBe('Invalid username or password.');
+      expect(store.signInRequested()).toBe(true);
+      expect(store.takeRedirect()).toBe('/credit');
+    });
+
+    it('drops the request when an authenticated session expires', async () => {
+      await boot(true, 'admin');
+      patchState(unprotected(store), { signInRequested: true });
+      store.expire('/credit');
+      expect(store.isAuthenticated()).toBe(false);
+      expect(store.signInRequested()).toBe(false);
+    });
+
+    it('clears the redirect, the request and a stale login error on showPublicCredit', async () => {
+      await boot(false, null);
+      store.beginSignIn('/credit');
+      await rejectPassword();
+      store.showPublicCredit();
+      expect(store.signInRequested()).toBe(false);
+      expect(store.error()).toBeNull();
+      expect(store.takeRedirect()).toBeNull();
     });
   });
 });

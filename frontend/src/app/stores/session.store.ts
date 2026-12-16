@@ -41,6 +41,15 @@ interface SessionState {
    * Null once consumed, and null for a visitor who arrived at the root.
    */
   redirectTo: string | null;
+  /**
+   * v275 (spec v274 B1): the visitor on the public Credit page pressed
+   * **Sign in**. While true, `App` shows the login form on `/credit`
+   * instead of the public page. Cleared by a successful login, by
+   * "About the author" (`showPublicCredit`), and when an *authenticated*
+   * session expires -- not by the 401 a rejected password produces, or a
+   * typo would throw the visitor back to the public page.
+   */
+  signInRequested: boolean;
 }
 
 /** The URL a visitor arrived on, kept whole: the fragment too, or a shared
@@ -67,6 +76,7 @@ const initial: SessionState = {
   error: null,
   submitting: false,
   redirectTo: null,
+  signInRequested: false,
 };
 
 /** The login form's message for a rejected attempt.
@@ -150,7 +160,7 @@ export const SessionStore = signalStore(
       patchState(store, { submitting: true, error: null });
       try {
         const identity = await firstValueFrom(api.login(username, password));
-        patchState(store, { ...fromIdentity(identity), submitting: false });
+        patchState(store, { ...fromIdentity(identity), submitting: false, signInRequested: false });
       } catch (error) {
         patchState(store, {
           status: 'anonymous',
@@ -173,6 +183,25 @@ export const SessionStore = signalStore(
       const target = store.redirectTo();
       if (target !== null) patchState(store, { redirectTo: null });
       return target;
+    },
+
+    /**
+     * v275 (spec v274 B1): **Sign in** on the public Credit page. Records
+     * the page as the SR58 redirect -- replacing whatever `boot()` captured
+     * -- and asks `App` for the login form; after sign-in the SR58 effect
+     * lands the visitor back on the page, inside the shell.
+     */
+    beginSignIn(target: string): void {
+      patchState(store, { redirectTo: target, signInRequested: true });
+    },
+
+    /**
+     * v275: "About the author" on the login form -- the reverse of
+     * `beginSignIn`. Forgets the redirect and the previous attempt's error,
+     * so returning to the login form later starts clean.
+     */
+    showPublicCredit(): void {
+      patchState(store, { redirectTo: null, signInRequested: false, error: null });
     },
 
     /**
@@ -220,6 +249,7 @@ export const SessionStore = signalStore(
           ? remembered
           : store.redirectTo() ?? remembered,
         error: store.status() === 'authenticated' ? null : store.error(),
+        signInRequested: store.status() === 'authenticated' ? false : store.signInRequested(),
       });
     },
   })),
