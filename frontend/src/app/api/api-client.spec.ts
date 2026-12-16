@@ -1,14 +1,17 @@
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpEventType, provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
   HttpTestingController,
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiClient } from './api-client';
-import { authInterceptor, errorInterceptor, loadingInterceptor, routeRefreshInterceptor } from './interceptors';
+import { SKIP_ROUTE_REFRESH, authInterceptor, errorInterceptor, loadingInterceptor, routeRefreshInterceptor } from './interceptors';
+import {
+  CREDIT_CV_DOWNLOAD_URL, CREDIT_CV_URL, CV_MAX_BYTES, Credit, CreditCvMeta, CreditProfileInput, CvUploadEvent,
+} from './models';
 import { RouteRefreshService } from '../routing/route-refresh.service';
 
 describe('ApiClient — scope and analytics', () => {
@@ -421,5 +424,111 @@ describe('ApiClient — benchmark (v208)', () => {
     expect(full.request.params.get('before')).toBe('2026-11-03');
     for (const key of ['to', 'ledger', 'strategy', 'horizon', 'direction']) expect(full.request.params.has(key)).toBe(false);
     full.flush({});
+  });
+});
+
+describe('ApiClient — v275 credit', () => {
+  let api: ApiClient;
+  let http: HttpTestingController;
+  let refreshes: ReturnType<typeof vi.fn>;
+
+  const PROFILE: CreditProfileInput = {
+    name: 'Ada Example', headline: 'Quant developer', location: 'Berlin', bio: 'Line one\nLine two',
+    email: 'ada@example.com', phone: '+49 151 1234', links: [{ label: 'GitHub', url: 'https://github.com/ada' }],
+  };
+  const META: CreditCvMeta = { has_cv: true, uploaded_at: '2026-12-15T10:00:00+00:00', size_bytes: 120000 };
+  const CREDIT: Credit = { ...PROFILE, updated_at: '2026-12-15T09:00:00+00:00', cv: META };
+
+  beforeEach(() => {
+    refreshes = vi.fn();
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideHttpClient(
+          withInterceptors([loadingInterceptor, errorInterceptor, authInterceptor, routeRefreshInterceptor]),
+        ),
+        provideHttpClientTesting(),
+        { provide: RouteRefreshService, useValue: { requestMutationRefresh: refreshes } },
+      ],
+    });
+    api = TestBed.inject(ApiClient);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  it('pins the CV URLs and the client-side file cap to the server contract', () => {
+    expect(CREDIT_CV_URL).toBe('/api/v1/credit/cv');
+    expect(CREDIT_CV_DOWNLOAD_URL).toBe('/api/v1/credit/cv?download=1');
+    expect(CV_MAX_BYTES).toBe(1992294);
+    expect(CV_MAX_BYTES).toBe(Math.floor(1.9 * 1024 * 1024));
+  });
+
+  it('credit GETs /api/v1/credit with no params and returns the body untouched', () => {
+    let got: Credit | undefined;
+    api.credit().subscribe((body) => (got = body));
+    const req = http.expectOne('/api/v1/credit');
+    expect(req.request.method).toBe('GET');
+    expect(req.request.params.keys()).toEqual([]);
+    req.flush(CREDIT);
+    expect(got).toEqual(CREDIT);
+  });
+
+  it('saveCredit PUTs the whole profile and never asks for a route refresh (T8)', () => {
+    let got: Credit | undefined;
+    api.saveCredit(PROFILE).subscribe((body) => (got = body));
+    const req = http.expectOne('/api/v1/credit');
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual(PROFILE);
+    expect(req.request.context.get(SKIP_ROUTE_REFRESH)).toBe(true);
+    req.flush(CREDIT);
+    expect(got).toEqual(CREDIT);
+    expect(refreshes).not.toHaveBeenCalled();
+  });
+
+  it('uploadCv posts the file as multipart field "file" and reports progress, then the new metadata', () => {
+    const events: CvUploadEvent[] = [];
+    const file = new File(['%PDF-1.4 body'], 'my cv.pdf', { type: 'application/pdf' });
+    api.uploadCv(file).subscribe((event) => events.push(event));
+
+    const req = http.expectOne('/api/v1/credit/cv');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.reportProgress).toBe(true);
+    expect(req.request.context.get(SKIP_ROUTE_REFRESH)).toBe(true);
+    expect(req.request.body).toBeInstanceOf(FormData);
+    const sent = (req.request.body as FormData).get('file') as File;
+    expect(sent).toBeInstanceOf(File);
+    expect(sent.name).toBe('my cv.pdf');
+
+    req.event({ type: HttpEventType.UploadProgress, loaded: 50, total: 200 });
+    req.event({ type: HttpEventType.UploadProgress, loaded: 200, total: 200 });
+    req.flush(META);
+
+    expect(events).toEqual([
+      { kind: 'progress', percent: 25 },
+      { kind: 'progress', percent: 100 },
+      { kind: 'done', cv: META },
+    ]);
+    expect(refreshes).not.toHaveBeenCalled();
+  });
+
+  it('reports 0% while the browser does not know the total yet', () => {
+    const events: CvUploadEvent[] = [];
+    api.uploadCv(new File(['%PDF-'], 'cv.pdf')).subscribe((event) => events.push(event));
+    const req = http.expectOne('/api/v1/credit/cv');
+    req.event({ type: HttpEventType.UploadProgress, loaded: 10 });
+    req.flush(META);
+    expect(events[0]).toEqual({ kind: 'progress', percent: 0 });
+    expect(events.at(-1)).toEqual({ kind: 'done', cv: META });
+  });
+
+  it('fails an upload with the field the server names', () => {
+    let error: unknown;
+    api.uploadCv(new File(['nope'], 'cv.pdf')).subscribe({ error: (e) => (error = e) });
+    http.expectOne('/api/v1/credit/cv').flush(
+      { error: { code: 'invalid', message: 'CV must be a PDF of at most 1.9 MB', field: 'file' } },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    expect(error).toMatchObject({ code: 'invalid', status: 400, field: 'file' });
   });
 });

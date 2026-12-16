@@ -54,11 +54,14 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) =>
   );
 
 function toApiError(response: HttpErrorResponse): ApiError {
-  const body = response.error as { error?: { code?: string; message?: string } } | null;
+  const body = response.error as { error?: { code?: string; message?: string; field?: unknown } } | null;
   const declared = body?.error;
 
   if (declared?.code) {
-    return new ApiError(declared.code, response.status, declared.message ?? response.message);
+    // v275: only a string names an input; anything else is not a field the
+    // client could mark, so it is dropped rather than coerced.
+    const field = typeof declared.field === 'string' ? declared.field : null;
+    return new ApiError(declared.code, response.status, declared.message ?? response.message, field);
   }
 
   // Nothing that speaks the v1 contract produced this. Status 0 is a dead

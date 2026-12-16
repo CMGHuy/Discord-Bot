@@ -132,6 +132,33 @@ describe('http interceptors', () => {
     expect(error.message).toContain('could not be reached');
   });
 
+  it('carries the field a v1 error names, so a form can mark that input (v275)', async () => {
+    const error = await fail(
+      { error: { code: 'invalid', message: 'URL must start with https://', field: 'links.2.url' } },
+      400, 'Bad Request', '/api/v1/credit',
+    );
+
+    expect(error.code).toBe('invalid');
+    expect(error.field).toBe('links.2.url');
+    expect(error.message).toBe('URL must start with https://');
+  });
+
+  it('leaves field null when the body names none, or names it with a non-string (v275)', async () => {
+    const plain = await fail({ error: { code: 'invalid', message: 'no' } }, 400);
+    expect(plain.field).toBeNull();
+    const odd = await fail({ error: { code: 'invalid', message: 'no', field: 7 } }, 400);
+    expect(odd.field).toBeNull();
+    expect(new ApiError('invalid', 400, 'x').field).toBeNull();
+  });
+
+  it('keeps an HTML 413 from the body limit unavailable, with no field (v275)', async () => {
+    const error = await fail('<html>413 Request Entity Too Large</html>', 413, 'Too Large', '/api/v1/credit/cv');
+
+    expect(error.code).toBe('unavailable');
+    expect(error.status).toBe(413);
+    expect(error.field).toBeNull();
+  });
+
   it('marks auth failures as such however they arrive', () => {
     expect(new ApiError('auth', 401, 'x').isAuth).toBe(true);
     expect(new ApiError('unavailable', 401, 'x').isAuth).toBe(true);

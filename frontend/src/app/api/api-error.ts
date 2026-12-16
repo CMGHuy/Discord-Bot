@@ -23,6 +23,10 @@ export class ApiError extends Error {
     readonly code: ApiErrorCode | string,
     readonly status: number,
     message: string,
+    /** v275: the input a v1 validation error names (`"email"`, `"links.2.url"`,
+     *  `"file"`, `"body"`), so a form can mark it inline. Null when the server
+     *  named none, and always null for a failure the server did not word. */
+    readonly field: string | null = null,
   ) {
     super(message);
     this.name = 'ApiError';

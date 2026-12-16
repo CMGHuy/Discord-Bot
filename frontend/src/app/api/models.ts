@@ -3082,3 +3082,50 @@ export interface FeedKindFamily {
   default_on: boolean;
   kinds: FeedKind[];
 }
+
+/* -- v275: the Credit page (spec v274 Part B) ------------------------------ */
+
+/** One contact link. The server accepted the URL only as `https://`; the
+ *  page re-checks it before binding an href. */
+export interface CreditLink {
+  label: string;
+  url: string;
+}
+
+/** What the page knows about the CV without fetching the file. */
+export interface CreditCvMeta {
+  has_cv: boolean;
+  uploaded_at: string | null;
+  size_bytes: number | null;
+}
+
+/** The profile as the admin edits it: `PUT /api/v1/credit` replaces it whole.
+ *  Every text field is optional; an empty one is stored and served as null. */
+export interface CreditProfileInput {
+  name: string | null;
+  headline: string | null;
+  location: string | null;
+  bio: string | null;
+  email: string | null;
+  phone: string | null;
+  links: CreditLink[];
+}
+
+/** `GET` and `PUT /api/v1/credit`. Empty tables answer all-null, `links: []`
+ *  and `has_cv: false`: a measured "not filled in", never an error. */
+export type Credit = CreditProfileInput & { updated_at: string | null; cv: CreditCvMeta };
+
+/** `ApiClient.uploadCv`'s stream: progress while the body goes up, then the
+ *  new metadata once the server has stored the file. */
+export type CvUploadEvent =
+  | { kind: 'progress'; percent: number }
+  | { kind: 'done'; cv: CreditCvMeta };
+
+/** The CV served inline (preview iframe, "Open in new tab"). A URL, not a
+ *  request: the browser fetches it, so it never goes through ApiClient. */
+export const CREDIT_CV_URL = '/api/v1/credit/cv';
+/** The same file as an attachment ("Download CV"). */
+export const CREDIT_CV_DOWNLOAD_URL = '/api/v1/credit/cv?download=1';
+/** 1.9 MiB, the server's own cap (`credit_rules.CV_MAX_BYTES`), under the admin's
+ *  2 MB request-body limit so a borderline file gets the CV message, not a 413. */
+export const CV_MAX_BYTES = 1992294;

@@ -1,6 +1,6 @@
-import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpEvent, HttpEventType, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, map, of } from 'rxjs';
+import { Observable, filter, map, of } from 'rxjs';
 
 import { SKIP_ROUTE_REFRESH } from './interceptors';
 import type { EventRange } from '../stores/system.store';
@@ -34,6 +34,10 @@ import {
   ClearResult,
   CloseOpenResult,
   CloseScope,
+  Credit,
+  CreditCvMeta,
+  CreditProfileInput,
+  CvUploadEvent,
   Dashboard,
   MarketUpdates,
   DashboardScope,
@@ -451,6 +455,36 @@ export class ApiClient {
     return this.http.get<GuideChapter>(`${this.base}/guide/${encodeURIComponent(slug)}`);
   }
 
+  /* -- v275: credit (two public reads, two admin writes) ----------------- */
+
+  /** Public: answers logged out too (`access.PUBLIC_READS`). */
+  credit(): Observable<Credit> {
+    return this.http.get<Credit>(`${this.base}/credit`);
+  }
+
+  /** Replaces the profile whole. Skips the route refresh: the Credit page
+   *  must not be re-resolved under an open form (trap T8). */
+  saveCredit(body: CreditProfileInput): Observable<Credit> {
+    return this.http.put<Credit>(`${this.base}/credit`, body, this.skipRouteRefresh);
+  }
+
+  /** Multipart field `file`, with upload progress. The declared type is not
+   *  trusted server-side; the client checks type and size before calling. */
+  uploadCv(file: File): Observable<CvUploadEvent> {
+    const body = new FormData();
+    body.append('file', file, file.name);
+    return this.http
+      .post<CreditCvMeta>(`${this.base}/credit/cv`, body, {
+        ...this.skipRouteRefresh,
+        reportProgress: true,
+        observe: 'events',
+      })
+      .pipe(
+        map(toUploadEvent),
+        filter((event): event is CvUploadEvent => event !== null),
+      );
+  }
+
   /* -- reports ----------------------------------------------------------- */
 
   /** v146's latest result, or `status: 'not_run'`. Never recomputed here. */
@@ -768,6 +802,20 @@ export class ApiClient {
       params,
     });
   }
+}
+
+/** One upload event as the page sees it: progress in whole percent (0 while
+ *  the browser does not know the total), then the stored file's metadata.
+ *  Every other HttpEvent (sent, headers, download progress) is dropped. */
+function toUploadEvent(event: HttpEvent<CreditCvMeta>): CvUploadEvent | null {
+  if (event.type === HttpEventType.UploadProgress) {
+    const percent = event.total ? Math.round((100 * event.loaded) / event.total) : 0;
+    return { kind: 'progress', percent };
+  }
+  if (event.type === HttpEventType.Response && event.body) {
+    return { kind: 'done', cv: event.body };
+  }
+  return null;
 }
 
 /** Drop undefined/null/empty entries and stringify the rest.
