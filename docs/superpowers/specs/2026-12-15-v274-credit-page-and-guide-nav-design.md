@@ -283,8 +283,10 @@ The code contradicts these points of B1-B8; where they disagree, this section wi
   already holds admin-only repositories, so the bot/refresher seam is unchanged.
 - **Admin gate (B5).** There is no admin decorator: writes carry `@require_auth`, and the viewer's
   403 comes from `access.check_access` through `api_v1/access_hook.py:enforce_access`.
-- **Rollback (B8).** The revision drops the CV on downgrade, so it does **not** declare
-  `ROLLBACK_SAFE`; `/rollback` treats it as unsafe and the manual dump in B8 is the procedure.
+- **Rollback (B8).** The revision is `create_table` only, so `rollback_migrations.py:scan_upgrade`
+  classifies it safe and it declares **no** `ROLLBACK_SAFE` (nothing to override): the code-only
+  `/rollback` crosses it and leaves both tables in place for older code to ignore. Only a manual
+  `alembic downgrade` drops the partner's profile and CV, so that path takes the pg_dump in B8 first.
 - **Routing (B1).** Every route today is `canMatch: [authGuard]`; `/credit` is the first unguarded
   route, and the specs that assume "every route is guarded" are rewritten to name it as the one
   exception. There is no `app.spec.ts` or login spec; Plan B creates both. `SessionStore` gains the
