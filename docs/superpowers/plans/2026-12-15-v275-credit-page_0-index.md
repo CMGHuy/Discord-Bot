@@ -27,6 +27,7 @@ user and logged out at `/credit`, plus the login view's "About the author" link.
 admin API gains two public reads and two admin writes and the database gains two tables through
 one Alembic revision (spec header). No alert, plan or trade changes. The close-out task resolves
 the numbers from `VERSION.json` at close-out, never from this header.
+- V275-1 (state checked): v272 is **not** on `main`; spec B6's "if v272 is reordered" branch is taken. v275 owns `MAX_CONTENT_LENGTH` = 2 MiB and its JSON 413 (`d688834c8`) until v272's V272-4 takes both over and deletes v275's copy. Plan A is on `main` (`2cada3ebb`). Alembic head at V275-1: `v267_001`.
 
 ## Goal
 
