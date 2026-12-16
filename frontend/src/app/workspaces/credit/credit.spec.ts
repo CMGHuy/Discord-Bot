@@ -2,7 +2,8 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { patchState } from '@ngrx/signals';
 import { unprotected } from '@ngrx/signals/testing';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -174,6 +175,32 @@ describe('CreditPage: who may edit', () => {
   ])('$role in $mode mode: isAdmin $admin', async ({ role, mode, admin }) => {
     await mount(FILLED, { role, mode });
     expect(fixture.componentInstance.isAdmin()).toBe(admin);
+  });
+});
+
+describe('CreditPage: routed inside the shell', () => {
+  // app.config.ts binds route data to inputs, which hands every input with no
+  // route value `undefined` -- `mode` included, whatever its default says.
+  it('gives the admin Edit and the CV upload when the router creates the page', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([{ path: 'credit', component: CreditPage }], withComponentInputBinding()),
+        provideHttpClient(withInterceptors([errorInterceptor])), provideHttpClientTesting(),
+        { provide: ViewportService, useValue: viewportStub('md') },
+      ],
+    });
+    patchState(unprotected(TestBed.inject(SessionStore)), { status: 'authenticated', username: 'u', role: 'admin' });
+    backend = TestBed.inject(HttpTestingController);
+    const harness = await RouterTestingHarness.create('/credit');
+    harness.detectChanges();
+    backend.expectOne(URL).flush(FILLED);
+    await tick();
+    harness.detectChanges();
+    const page = harness.routeNativeElement!;
+    expect(page.querySelector('[data-testid="credit-edit"]')).not.toBeNull();
+    expect(page.querySelector('[data-testid="cv-upload"]')).not.toBeNull();
   });
 });
 

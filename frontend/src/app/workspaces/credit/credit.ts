@@ -143,7 +143,9 @@ export class CreditPage {
   /** The admin's form is open in place of the identity and contact cards. */
   protected readonly editing = signal(false);
 
-  readonly isAdmin = computed(() => this.mode() === 'app' && this.session.isAdmin());
+  // `!== 'public'`, never `=== 'app'`: the router's input binding sets `mode`
+  // to undefined on the routed page, over its default.
+  readonly isAdmin = computed(() => this.mode() !== 'public' && this.session.isAdmin());
 
   protected readonly title = CREDIT_TITLE;
   protected readonly description = CREDIT_DESCRIPTION;
