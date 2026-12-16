@@ -6,6 +6,8 @@ api_v1.register() -- see the v272 index's Handoff.
 """
 import io
 
+from werkzeug.exceptions import RequestEntityTooLarge
+
 from tests.admin.api_v1_contract import assert_error
 
 LIMIT = 2 * 1024 * 1024
@@ -34,3 +36,9 @@ def test_the_message_constant_is_the_one_the_handler_sends(admin_app):
     from swingbot.admin import api_v1
 
     assert api_v1.BODY_LIMIT_MESSAGE == "Request body is larger than 2 MB."
+
+
+def test_a_413_outside_api_v1_keeps_werkzeugs_own_response(admin_app):
+    exc = RequestEntityTooLarge()
+    with admin_app.test_request_context("/not-the-api", method="POST"):
+        assert admin_app.handle_user_exception(exc) is exc
