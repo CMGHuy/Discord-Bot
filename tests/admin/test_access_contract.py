@@ -52,5 +52,6 @@ def test_check_access_agrees_with_the_table(key):
     assert access.check_access(ADMIN, method, path) is True
     assert access.check_access(None, method, path) is True
     assert access.check_access(VIEWER, method, path) is (kind != "admin")
-    outside_role_check = path in access.EXEMPT_PATHS or not path.startswith("/api/v1/")
+    outside_role_check = (path in access.EXEMPT_PATHS or access.is_public_read(method, path)
+                          or not path.startswith("/api/v1/"))
     assert outside_role_check is (kind == "public")

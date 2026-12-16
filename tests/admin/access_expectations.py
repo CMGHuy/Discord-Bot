@@ -2,7 +2,8 @@
 
 The source of truth for who may call what (spec § Access check):
   "public" -- the role check does not apply: the /api/v1/session door and
-              every non-v1 rule (SPA shell, assets).
+              every non-v1 rule (SPA shell, assets); and (v275) the
+              two `access.PUBLIC_READS` credit reads, GET only.
   "viewer" -- a viewer may call it.
   "admin"  -- a viewer gets 403 forbidden.
 test_access_contract.py fails when a served rule is missing here, when a row
@@ -20,6 +21,7 @@ _PUBLIC = [
     ("/", "GET"), ("/<any('ngsw-worker.js', 'ngsw.json'):filename>", "GET"),
     ("/app/<path:filename>", "GET"), ("/static/<path:filename>", "GET"),
     (f"{V1}/session", "GET"), (f"{V1}/session", "POST"), (f"{V1}/session", "DELETE"),
+    (f"{V1}/credit", "GET"), (f"{V1}/credit/cv", "GET"),  # v275: PUBLIC_READS
     *[(f"/{w}", "GET") for w in SPA_WORKSPACES],
     *[(f"/{w}/<path:_rest>", "GET") for w in SPA_WORKSPACES],
 ]

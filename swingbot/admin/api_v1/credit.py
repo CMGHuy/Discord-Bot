@@ -1,0 +1,66 @@
+"""v275 (spec v274 B5): the Credit page's API.
+
+GET  /api/v1/credit     public  profile + CV metadata, never the bytes
+GET  /api/v1/credit/cv  public  the PDF; ETag = sha256, 304 answered from metadata
+
+The public reads are their own view functions with no @require_auth;
+swingbot.admin.access.PUBLIC_READS lets them through the access hook for
+GET/HEAD only. The admin writes (PUT /credit, POST /credit/cv) are separate
+views. Empty tables are a measured answer ("not filled in"), never an error.
+"""
+from __future__ import annotations
+
+from flask import Response, jsonify, request
+
+from swingbot.core.db.repositories.credit import PROFILE_FIELDS, credit_repo
+
+from . import api_v1, error, iso
+from .conditional import if_none_match_hits
+
+CV_FILENAME = "CV.pdf"
+
+
+def cv_payload(meta: dict | None) -> dict:
+    if meta is None:
+        return {"has_cv": False, "uploaded_at": None, "size_bytes": None}
+    return {"has_cv": True, "uploaded_at": iso(meta["uploaded_at"]),
+            "size_bytes": meta["size_bytes"]}
+
+
+def credit_payload(profile: dict, meta: dict | None) -> dict:
+    body = {field: profile.get(field) for field in PROFILE_FIELDS}
+    body["links"] = list(profile.get("links") or [])
+    body["updated_at"] = iso(profile.get("updated_at"))
+    body["cv"] = cv_payload(meta)
+    return body
+
+
+@api_v1.route("/credit", methods=["GET"])
+def credit_read():
+    repo = credit_repo()
+    return jsonify(credit_payload(repo.get_profile(), repo.get_cv_meta()))
+
+
+def _cv_headers(response: Response, etag: str) -> Response:
+    response.set_etag(etag)
+    response.headers["Cache-Control"] = "private, no-cache"
+    disposition = "attachment" if request.args.get("download") == "1" else "inline"
+    response.headers["Content-Disposition"] = f'{disposition}; filename="{CV_FILENAME}"'
+    return response
+
+
+@api_v1.route("/credit/cv", methods=["GET"])
+def credit_cv():
+    """304 on a matching If-None-Match from the metadata alone: the bytes
+    (up to 1.9 MiB of bytea) are read only when the browser lacks them."""
+    repo = credit_repo()
+    meta = repo.get_cv_meta()
+    if meta is None:
+        return error("not_found", "No CV uploaded yet.", 404)
+    # Weak comparison: a proxy may send the tag back as W/"<sha>".
+    if if_none_match_hits(request.headers.get("If-None-Match"), f'"{meta["sha256"]}"'):
+        return _cv_headers(Response(status=304), meta["sha256"])
+    content = repo.get_cv()
+    if content is None:  # deleted between the two reads
+        return error("not_found", "No CV uploaded yet.", 404)
+    return _cv_headers(Response(content, mimetype="application/pdf"), meta["sha256"])
