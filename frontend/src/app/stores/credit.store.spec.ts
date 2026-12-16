@@ -1,14 +1,17 @@
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpEventType, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { errorInterceptor } from '../api/interceptors';
-import { Credit, CreditProfileInput } from '../api/models';
+import { CV_MAX_BYTES, Credit, CreditCvMeta, CreditProfileInput } from '../api/models';
 import { ApiError } from '../api/api-error';
 import { RATE_LIMITED } from '../workspaces/credit/credit-links';
-import { CreditStore, FORM_FIELD, SAVE_FAILED, isEmptyCredit, saveProblem } from './credit.store';
+import {
+  CV_FILE_MESSAGE, CreditStore, FORM_FIELD, SAVE_FAILED, UPLOAD_FAILED, checkCvFile, isEmptyCredit, saveProblem,
+  uploadProblem,
+} from './credit.store';
 
 const URL = '/api/v1/credit';
 const EMPTY: Credit = {
@@ -151,6 +154,53 @@ describe('CreditStore', () => {
     store.clearFieldError();
     expect(store.fieldError()).toBeNull();
   });
+
+  const CV_URL = '/api/v1/credit/cv';
+  const PDF = new File(['%PDF-1.4 test'], 'cv.pdf', { type: 'application/pdf' });
+  const STORED: CreditCvMeta = { has_cv: true, uploaded_at: '2026-12-16T08:00:00+00:00', size_bytes: 13 };
+
+  it('uploads: progress in percent, then the stored metadata replaces the CV part only', async () => {
+    loaded();
+    const done = store.upload(PDF);
+    expect(store.uploadPercent()).toBe(0);
+    const req = backend.expectOne({ method: 'POST', url: CV_URL });
+    const sent = (req.request.body as FormData).get('file') as File;
+    expect([sent.name, sent.size]).toEqual([PDF.name, PDF.size]);
+    req.event({ type: HttpEventType.UploadProgress, loaded: 40, total: 100 });
+    expect(store.uploadPercent()).toBe(40);
+    req.flush(STORED);
+    expect(await done).toBe(true);
+    expect(store.uploadPercent()).toBeNull();
+    expect(store.credit()).toEqual({ ...FILLED, cv: STORED });
+    expect(store.uploadError()).toBeNull();
+  });
+
+  it("keeps the old CV and the server's words when it refuses the file", async () => {
+    loaded();
+    const done = store.upload(PDF);
+    backend.expectOne({ method: 'POST', url: CV_URL }).flush(
+      { error: { code: 'invalid', message: CV_FILE_MESSAGE, field: 'file' } },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    expect(await done).toBe(false);
+    expect(store.uploadPercent()).toBeNull();
+    expect(store.credit()).toEqual(FILLED);
+    expect(store.uploadError()).toBe(CV_FILE_MESSAGE);
+  });
+
+  it('clears the last upload problem when a new upload starts, and on request', async () => {
+    loaded();
+    const first = store.upload(PDF);
+    backend.expectOne({ method: 'POST', url: CV_URL }).flush(...failure('unavailable', 503));
+    await first;
+    expect(store.uploadError()).toBe(UPLOAD_FAILED);
+    const second = store.upload(PDF);
+    expect(store.uploadError()).toBeNull();
+    backend.expectOne({ method: 'POST', url: CV_URL }).flush(...failure('unavailable', 503));
+    await second;
+    store.clearUploadError();
+    expect(store.uploadError()).toBeNull();
+  });
 });
 
 describe('isEmptyCredit (an empty table is a measured answer, T11)', () => {
@@ -195,5 +245,46 @@ describe('saveProblem (spec v274 B3: the server error, shown inline per field)',
     ['something that is not an ApiError', new Error('boom')],
   ])('words %s as one could-not-save line', (_case, error) => {
     expect(saveProblem(error)).toEqual({ field: FORM_FIELD, message: SAVE_FAILED });
+  });
+});
+
+describe('checkCvFile (spec v274 B3: checked before sending)', () => {
+  it.each([
+    ['a PDF', { type: 'application/pdf', size: 1000 }, null],
+    ['a PDF exactly at the cap', { type: 'application/pdf', size: CV_MAX_BYTES }, null],
+    ['a PDF one byte over the cap', { type: 'application/pdf', size: CV_MAX_BYTES + 1 }, CV_FILE_MESSAGE],
+    ['an empty PDF', { type: 'application/pdf', size: 0 }, CV_FILE_MESSAGE],
+    ['a Word file', { type: 'application/msword', size: 1000 }, CV_FILE_MESSAGE],
+    ['a file the browser could not type', { type: '', size: 1000 }, CV_FILE_MESSAGE],
+  ])('%s', (_case, file, expected) => {
+    expect(checkCvFile(file)).toBe(expected);
+  });
+
+  it('uses the 1.9 MiB cap the server uses', () => {
+    expect(CV_MAX_BYTES).toBe(1992294);
+  });
+});
+
+describe('uploadProblem', () => {
+  it("passes the server's validation message through", () => {
+    expect(uploadProblem(new ApiError('invalid', 400, 'CV must be a PDF of at most 1.9 MB', 'file'))).toBe(CV_FILE_MESSAGE);
+  });
+
+  it.each([
+    ["the body cap's JSON 413", new ApiError('too_large', 413, 'Request body is larger than 2 MB.')],
+    ['a 413 the proxy answered in HTML', new ApiError('unavailable', 413, 'Http failure response')],
+  ])('words %s as the size rule', (_case, error) => {
+    expect(uploadProblem(error)).toBe(CV_FILE_MESSAGE);
+  });
+
+  it('names the request budget on a 429', () => {
+    expect(uploadProblem(new ApiError('rate_limited', 429, 'slow down'))).toBe(RATE_LIMITED);
+  });
+
+  it.each([
+    ['a server failure', new ApiError('unavailable', 503, 'down')],
+    ['something that is not an ApiError', new Error('boom')],
+  ])('words %s as one could-not-upload line', (_case, error) => {
+    expect(uploadProblem(error)).toBe(UPLOAD_FAILED);
   });
 });
