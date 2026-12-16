@@ -27,12 +27,12 @@ describe('crumbsFor (v202: Destination / Section)', () => {
     expect(crumbsFor('/risk', null, 'Risk')).toEqual([{ label: 'Risk', link: null }]);
     expect(crumbsFor('/trades', null, 'Trades')).toEqual([{ label: 'Trades', link: null }]);
     expect(crumbsFor('/calendar?month=2026-11', null, 'Calendar')).toEqual([{ label: 'Calendar', link: null }]);
+    expect(crumbsFor('/guide', null, 'Guide')).toEqual([{ label: 'Guide', link: null }]);
   });
 
   it.each([
     ['/insights/reports', 'Reports', ['Insights', 'Reports']],
     ['/insights/analytics', 'Analytics', ['Insights', 'Analytics']],
-    ['/insights/guide', 'Guide', ['Insights', 'Guide']],
     ['/system/versions', 'Versions', ['System', 'Versions']],
     ['/system?tab=logs', 'System', ['System', 'Health']],
   ])('never reads the section of %s as a detail page', (url, title, expected) => {
@@ -50,10 +50,9 @@ describe('crumbsFor (v202: Destination / Section)', () => {
     ]);
   });
 
-  it('reads a guide chapter as a detail of the Guide section, linking back to it (v236)', () => {
-    expect(crumbsFor('/insights/guide/glossary', 'Glossary', 'Guide')).toEqual([
-      { label: 'Insights', link: null },
-      { label: 'Guide', link: '/insights/guide' },
+  it('reads a guide chapter as a detail of the Guide, linking back to it (v236, v274)', () => {
+    expect(crumbsFor('/guide/glossary', 'Glossary', 'Guide')).toEqual([
+      { label: 'Guide', link: '/guide' },
       { label: 'Glossary', link: null },
     ]);
   });

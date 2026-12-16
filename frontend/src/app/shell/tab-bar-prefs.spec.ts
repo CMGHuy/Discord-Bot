@@ -80,6 +80,12 @@ describe('sanitizeTabPaths (v240 §6, §8)', () => {
     expect(sanitizeTabPaths(['/dashboard', '/calendar', '/trades/calendar'], ADMIN)).toEqual(['/dashboard', '/calendar']);
   });
 
+  it('keeps /guide, a destination since v274, and still drops the old section path', () => {
+    expect(sanitizeTabPaths(['/dashboard', '/guide'], ADMIN)).toEqual(['/dashboard', '/guide']);
+    expect(sanitizeTabPaths(['/dashboard', '/insights/guide', '/insights/guide/glossary'], ADMIN)).toEqual(['/dashboard']);
+    expect(sanitizeTabPaths(['/dashboard', '/guide'], VIEWER)).toEqual(['/dashboard', '/guide']);
+  });
+
   it('drops System for a viewer and keeps it for an admin', () => {
     expect(sanitizeTabPaths(['/dashboard', '/system', '/risk'], VIEWER)).toEqual(['/dashboard', '/risk']);
     expect(sanitizeTabPaths(['/dashboard', '/system', '/risk'], ADMIN)).toEqual(['/dashboard', '/system', '/risk']);
@@ -132,11 +138,11 @@ describe('TabBarPrefs (v240 §6)', () => {
 
   const savedIn = (storage: TabBarStorage) => JSON.parse(storage.get(TAB_BAR_PREF_KEY) ?? 'null');
 
-  it('defaults to Home, Watchlist, Trades and Calendar, with Risk, Insights and System under More', () => {
+  it('defaults to Home, Watchlist, Trades and Calendar, with Risk, Insights, Guide and System under More', () => {
     const { prefs } = setup();
     expect(prefs.paths()).toEqual(DEFAULT);
     expect(prefs.tabs().map((tab) => tab.label)).toEqual(['Home', 'Watchlist', 'Trades', 'Calendar']);
-    expect(prefs.underMore().map((entry) => entry.label)).toEqual(['Risk', 'Insights', 'System']);
+    expect(prefs.underMore().map((entry) => entry.label)).toEqual(['Risk', 'Insights', 'Guide', 'System']);
     expect(prefs.isDefault()).toBe(true);
     expect(prefs.canAdd()).toBe(false);
   });
@@ -190,7 +196,7 @@ describe('TabBarPrefs (v240 §6)', () => {
   it('lists More in rail order under rail labels', () => {
     const { prefs } = setup('["/dashboard","/insights"]');
     expect(prefs.underMore().map((entry) => entry.label))
-      .toEqual(['Watchlist', 'Trades', 'Calendar', 'Risk', 'System']);
+      .toEqual(['Watchlist', 'Trades', 'Calendar', 'Risk', 'Guide', 'System']);
   });
 
   it('adds a page at the end and saves the list as JSON', () => {
@@ -198,6 +204,15 @@ describe('TabBarPrefs (v240 §6)', () => {
     prefs.add('/risk');
     expect(prefs.paths()).toEqual(['/dashboard', '/watchlist', '/risk']);
     expect(savedIn(storage)).toEqual(['/dashboard', '/watchlist', '/risk']);
+  });
+
+  it('puts the Guide on the bar and reads it back from storage unchanged (v274 A4)', () => {
+    const storage = memoryStorage();
+    const { prefs } = setup('["/dashboard","/watchlist"]', 'admin', storage);
+    prefs.add('/guide');
+    expect(savedIn(storage)).toEqual(['/dashboard', '/watchlist', '/guide']);
+    expect(readTabPaths(storage, ADMIN)).toEqual(['/dashboard', '/watchlist', '/guide']);
+    expect(prefs.tabs().map((tab) => tab.label)).toEqual(['Home', 'Watchlist', 'Guide']);
   });
 
   it('ignores an add while the bar is full, of a page already on it, or of one the login cannot open', () => {

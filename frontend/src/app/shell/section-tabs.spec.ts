@@ -49,7 +49,12 @@ describe('SectionTabs (sb-section-tabs, v202 §1)', () => {
     render(entry('/insights'), section('/insights/analytics'));
     expect(el().querySelector('nav')!.getAttribute('aria-label')).toBe('Insights sections');
     expect(tabs()).toEqual([['Analytics', '/insights/analytics'], ['Research', '/insights/research'],
-      ['Reports', '/insights/reports'], ['Guide', '/insights/guide']]);
+      ['Reports', '/insights/reports']]);
+  });
+
+  it('draws nothing on the Guide, a single page since v274', () => {
+    render(entry('/guide'), null);
+    expect(el().querySelector('nav')).toBeNull();
   });
 
   it('draws nothing on Trades or Calendar, single pages since v247', () => {
