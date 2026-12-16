@@ -1,19 +1,25 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input, signal, viewChild,
+} from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 
 import { CREDIT_CV_DOWNLOAD_URL } from '../../api/models';
 import { CreditStore, isEmptyCredit } from '../../stores/credit.store';
 import { SessionStore } from '../../stores/session.store';
+import { ToastService } from '../../shell/toast.service';
 import { Async, asyncInputs } from '../../ui/async';
+import { Button } from '../../ui/button';
 import { ViewportService } from '../../ui/breakpoints';
 import { date } from '../../ui/format';
 import { Panel } from '../../ui/layout';
 import { Page } from '../../ui/page';
+import { CreditEditForm } from './credit-edit-form';
 import { loadErrorMessage, mailtoHref, safeHttpsUrl, telHref } from './credit-links';
 
 export const CREDIT_TITLE = 'Credit';
 export const CREDIT_DESCRIPTION = 'Who built this site, and how to reach them';
 export const EMPTY_TITLE = 'This page has not been filled in yet';
+export const CREDIT_SAVED = 'Credit page saved';
 
 /** One line of the contact card; `note` is a link's URL, shown under its label. */
 interface ContactItem {
@@ -37,7 +43,7 @@ interface ContactItem {
 @Component({
   selector: 'sb-credit-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Async, Page, Panel],
+  imports: [Async, Button, CreditEditForm, Page, Panel],
   providers: [CreditStore],
   template: `
     <sb-page [heading]="title" [description]="description">
@@ -47,32 +53,49 @@ interface ContactItem {
           emptyReason="no-data-yet" [emptyTitle]="emptyTitle" shape="panel" (retry)="store.load()"
         >
           @if (store.credit(); as credit) {
-            <div class="credit-grid" [class.split]="hasAbout()">
-              @if (hasAbout()) {
+            <div class="credit-grid" [class.split]="showAbout()">
+              @if (showAbout()) {
                 <div class="credit-about">
-                  @if (hasIdentity()) {
-                    <sb-panel data-testid="credit-identity">
-                      @if (credit.name) { <h2 class="credit-name">{{ credit.name }}</h2> }
-                      @if (credit.headline) { <p class="credit-headline">{{ credit.headline }}</p> }
-                      @if (credit.location) { <p class="credit-location">{{ credit.location }}</p> }
-                      @if (credit.bio) { <p class="credit-bio">{{ credit.bio }}</p> }
+                  @if (editing()) {
+                    <sb-panel heading="Edit details" data-testid="credit-editing">
+                      <sb-credit-edit-form [credit]="credit" (saved)="onSaved()" (cancelled)="closeEdit()" />
                     </sb-panel>
-                  }
-                  @if (contact().length) {
-                    <sb-panel heading="Contact" data-testid="credit-contact">
-                      <ul class="credit-contact">
-                        @for (item of contact(); track $index) {
-                          <li>
-                            @if (item.external) {
-                              <a [href]="item.href" target="_blank" rel="noopener noreferrer">{{ item.label }}<span class="sr-only"> (opens in new tab)</span></a>
-                            } @else {
-                              <a [href]="item.href">{{ item.label }}</a>
-                            }
-                            @if (item.note) { <span class="credit-url">{{ item.note }}</span> }
-                          </li>
-                        }
-                      </ul>
-                    </sb-panel>
+                  } @else {
+                    @if (isAdmin() && hasAbout()) {
+                      <div class="credit-edit-bar">
+                        <button sb-button #editButton type="button" data-testid="credit-edit" (click)="openEdit()">Edit</button>
+                      </div>
+                    }
+                    @if (isAdmin() && !hasAbout()) {
+                      <sb-panel>
+                        <p class="credit-empty-copy">{{ emptyTitle }}</p>
+                        <button sb-button #addButton variant="primary" type="button" data-testid="credit-add-details" (click)="openEdit()">Add your details</button>
+                      </sb-panel>
+                    }
+                    @if (hasIdentity()) {
+                      <sb-panel data-testid="credit-identity">
+                        @if (credit.name) { <h2 class="credit-name">{{ credit.name }}</h2> }
+                        @if (credit.headline) { <p class="credit-headline">{{ credit.headline }}</p> }
+                        @if (credit.location) { <p class="credit-location">{{ credit.location }}</p> }
+                        @if (credit.bio) { <p class="credit-bio">{{ credit.bio }}</p> }
+                      </sb-panel>
+                    }
+                    @if (contact().length) {
+                      <sb-panel heading="Contact" data-testid="credit-contact">
+                        <ul class="credit-contact">
+                          @for (item of contact(); track $index) {
+                            <li>
+                              @if (item.external) {
+                                <a [href]="item.href" target="_blank" rel="noopener noreferrer">{{ item.label }}<span class="sr-only"> (opens in new tab)</span></a>
+                              } @else {
+                                <a [href]="item.href">{{ item.label }}</a>
+                              }
+                              @if (item.note) { <span class="credit-url">{{ item.note }}</span> }
+                            </li>
+                          }
+                        </ul>
+                      </sb-panel>
+                    }
                   }
                 </div>
               }
@@ -107,6 +130,13 @@ export class CreditPage {
   private readonly session = inject(SessionStore);
   private readonly viewport = inject(ViewportService);
   private readonly sanitizer = inject(DomSanitizer);
+  private readonly toast = inject(ToastService);
+  private readonly injector = inject(Injector);
+  private readonly editButton = viewChild('editButton', { read: ElementRef });
+  private readonly addButton = viewChild('addButton', { read: ElementRef });
+
+  /** The admin's form is open in place of the identity and contact cards. */
+  protected readonly editing = signal(false);
 
   readonly isAdmin = computed(() => this.mode() === 'app' && this.session.isAdmin());
 
@@ -116,10 +146,15 @@ export class CreditPage {
   protected readonly downloadUrl = CREDIT_CV_DOWNLOAD_URL;
   protected readonly fmtDate = date;
 
-  protected readonly view = computed(() => asyncInputs(
-    { data: this.store.credit, loading: this.store.loading, error: () => loadErrorMessage(this.store.error()) },
-    { isEmpty: isEmptyCredit },
-  ));
+  /** The admin never gets the empty state: an empty profile is where the
+   *  admin starts (Add your details), not a dead end (spec v274 B2). */
+  protected readonly view = computed(() => {
+    const view = asyncInputs(
+      { data: this.store.credit, loading: this.store.loading, error: () => loadErrorMessage(this.store.error()) },
+      { isEmpty: isEmptyCredit },
+    );
+    return this.isAdmin() ? { ...view, empty: false } : view;
+  });
 
   protected readonly hasIdentity = computed(() => {
     const credit = this.store.credit();
@@ -141,6 +176,9 @@ export class CreditPage {
 
   protected readonly hasAbout = computed(() => this.hasIdentity() || this.contact().length > 0);
 
+  /** The left column: identity/contact, or for the admin Edit / Add your details. */
+  protected readonly showAbout = computed(() => this.hasAbout() || this.isAdmin());
+
   /** The preview's URL, or null on a phone (no iframe there, B2). An iframe
    *  src is a resource-URL context; this one may be trusted because it is the
    *  fixed CV path plus an encoded timestamp (CreditStore.cvSrc), never text
@@ -149,6 +187,29 @@ export class CreditPage {
     const src = this.store.cvSrc();
     return src && !this.viewport.isPhone() ? this.sanitizer.bypassSecurityTrustResourceUrl(src) : null;
   });
+
+  protected openEdit(): void {
+    this.editing.set(true);
+  }
+
+  protected closeEdit(): void {
+    this.editing.set(false);
+    this.returnFocus();
+  }
+
+  protected onSaved(): void {
+    this.toast.show(CREDIT_SAVED);
+    this.closeEdit();
+  }
+
+  /** Spec v274 B3: Save and Cancel hand focus back to Edit -- or to Add your
+   *  details when the profile is still empty -- once it is rendered again. */
+  private returnFocus(): void {
+    afterNextRender(() => {
+      const target = this.editButton() ?? this.addButton();
+      (target?.nativeElement as HTMLElement | undefined)?.focus();
+    }, { injector: this.injector });
+  }
 
   constructor() {
     this.store.load();

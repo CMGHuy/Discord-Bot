@@ -19,6 +19,16 @@
   gap: var(--space-16);
   min-width: 0;
 }
+/* v275 (spec v274 B3): the admin's Edit sits at the top of the left column,
+   end-aligned; the empty profile's call to action reads as one short panel. */
+.credit-edit-bar {
+  display: flex;
+  justify-content: flex-end;
+}
+.credit-empty-copy {
+  margin: 0 0 var(--space-12);
+  color: var(--text-secondary);
+}
 .credit-name {
   margin: 0 0 var(--space-4);
   overflow-wrap: anywhere;

@@ -9,12 +9,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { errorInterceptor } from '../../api/interceptors';
 import { Credit } from '../../api/models';
+import { ToastService } from '../../shell/toast.service';
 import { SessionStore } from '../../stores/session.store';
 import { Viewport, ViewportService } from '../../ui/breakpoints';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
 import { viewportStub } from '../../ui/testing/viewport-stub';
 import { date } from '../../ui/format';
-import { CREDIT_DESCRIPTION, CreditPage, EMPTY_TITLE } from './credit';
+import { CREDIT_DESCRIPTION, CREDIT_SAVED, CreditPage, EMPTY_TITLE } from './credit';
 
 const URL = '/api/v1/credit';
 const UPLOADED = '2026-12-15T10:00:00+00:00';
@@ -256,5 +257,129 @@ describe('CreditPage: CV styles (spec v274 B2, Widths)', () => {
   it('gives both CV links at least the touch hit size, and lets them wrap', () => {
     expect(ruleBody(css, '.cv-action')).toContain('min-height: var(--hit-min);');
     expect(ruleBody(css, '.cv-actions')).toContain('flex-wrap: wrap;');
+  });
+});
+
+describe('CreditPage: editing (spec v274 B3)', () => {
+  const editButton = () => q<HTMLButtonElement>('[data-testid="credit-edit"]');
+  const nameInput = () => q<HTMLInputElement>('[data-testid="credit-edit-form"] input[name="name"]')!;
+
+  async function openEditor(): Promise<void> {
+    editButton()!.click();
+    await settle();
+    await settle();
+  }
+
+  it.each([
+    { role: 'admin' as const, mode: 'app' as const, shown: true },
+    { role: 'admin' as const, mode: 'public' as const, shown: false },
+    { role: 'viewer' as const, mode: 'app' as const, shown: false },
+    { role: undefined, mode: 'public' as const, shown: false },
+  ])('$role in $mode mode: Edit shown $shown', async ({ role, mode, shown }) => {
+    await mount(FILLED, { role, mode });
+    expect(editButton() !== null).toBe(shown);
+  });
+
+  it('Edit swaps the identity and contact cards for the form, focuses Name and keeps the CV card', async () => {
+    await mount(FILLED, { role: 'admin' });
+    await openEditor();
+    expect(q('[data-testid="credit-editing"] [data-testid="credit-edit-form"]')).not.toBeNull();
+    expect(q('[data-testid="credit-identity"]')).toBeNull();
+    expect(q('[data-testid="credit-contact"]')).toBeNull();
+    expect(editButton()).toBeNull();
+    expect(q('[data-testid="credit-cv"]')).not.toBeNull();
+    expect(document.activeElement).toBe(nameInput());
+  });
+
+  it('Cancel restores the cards untouched and returns focus to Edit, with no request', async () => {
+    await mount(FILLED, { role: 'admin' });
+    await openEditor();
+    nameInput().value = 'Someone else';
+    nameInput().dispatchEvent(new Event('input'));
+    q<HTMLButtonElement>('[data-testid="credit-cancel"]')!.click();
+    await settle();
+    await settle();
+    expect(q('[data-testid="credit-edit-form"]')).toBeNull();
+    expect(text('.credit-name')).toBe('Ada Example');
+    expect(document.activeElement).toBe(editButton());
+  });
+
+  it('Save shows the stored answer, says so in a toast and returns focus to Edit', async () => {
+    await mount(FILLED, { role: 'admin' });
+    await openEditor();
+    nameInput().value = 'Ada Lovelace';
+    nameInput().dispatchEvent(new Event('input'));
+    q<HTMLFormElement>('[data-testid="credit-edit-form"]')!.requestSubmit();
+    const req = backend.expectOne({ method: 'PUT', url: URL });
+    expect((req.request.body as { name: string }).name).toBe('Ada Lovelace');
+    req.flush({ ...FILLED, name: 'Ada Lovelace' });
+    await settle();
+    await settle();
+    expect(q('[data-testid="credit-edit-form"]')).toBeNull();
+    expect(text('.credit-name')).toBe('Ada Lovelace');
+    expect(TestBed.inject(ToastService).toasts().at(-1)?.message).toBe(CREDIT_SAVED);
+    expect(document.activeElement).toBe(editButton());
+  });
+
+  it('a refused save keeps the form open and shows no toast', async () => {
+    await mount(FILLED, { role: 'admin' });
+    await openEditor();
+    q<HTMLFormElement>('[data-testid="credit-edit-form"]')!.requestSubmit();
+    backend.expectOne({ method: 'PUT', url: URL }).flush(
+      { error: { code: 'invalid', message: 'Enter a valid email address', field: 'email' } },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await settle();
+    expect(q('[data-testid="credit-edit-form"]')).not.toBeNull();
+    expect(TestBed.inject(ToastService).toasts()).toHaveLength(0);
+  });
+});
+
+describe('CreditPage: the empty profile for each role (spec v274 B2)', () => {
+  const addDetails = () => q<HTMLButtonElement>('[data-testid="credit-add-details"]');
+
+  it('shows the admin Add your details and the CV card instead of the empty state', async () => {
+    await mount(EMPTY, { role: 'admin' });
+    expect(addDetails()!.textContent!.trim()).toBe('Add your details');
+    expect(q('sb-empty-state')).toBeNull();
+    expect(q('[data-testid="credit-cv"]')).not.toBeNull();
+    expect(q('.credit-grid')!.classList).toContain('split');
+  });
+
+  it.each([
+    { role: 'viewer' as const, mode: 'app' as const },
+    { role: 'admin' as const, mode: 'public' as const },
+  ])('keeps the empty state for $role in $mode mode', async ({ role, mode }) => {
+    await mount(EMPTY, { role, mode });
+    expect(el().textContent).toContain(EMPTY_TITLE);
+    expect(addDetails()).toBeNull();
+  });
+
+  it('Add your details opens the form; a saved name brings Edit, which takes focus', async () => {
+    await mount(EMPTY, { role: 'admin' });
+    addDetails()!.click();
+    await settle();
+    await settle();
+    const name = q<HTMLInputElement>('[data-testid="credit-edit-form"] input[name="name"]')!;
+    expect(document.activeElement).toBe(name);
+    name.value = 'Ada Example';
+    name.dispatchEvent(new Event('input'));
+    q<HTMLFormElement>('[data-testid="credit-edit-form"]')!.requestSubmit();
+    backend.expectOne({ method: 'PUT', url: URL }).flush({ ...EMPTY, name: 'Ada Example' });
+    await settle();
+    await settle();
+    expect(addDetails()).toBeNull();
+    expect(document.activeElement).toBe(q('[data-testid="credit-edit"]'));
+  });
+
+  it('returns focus to Add your details when the saved profile is still empty', async () => {
+    await mount(EMPTY, { role: 'admin' });
+    addDetails()!.click();
+    await settle();
+    q<HTMLFormElement>('[data-testid="credit-edit-form"]')!.requestSubmit();
+    backend.expectOne({ method: 'PUT', url: URL }).flush(EMPTY);
+    await settle();
+    await settle();
+    expect(document.activeElement).toBe(addDetails());
   });
 });
