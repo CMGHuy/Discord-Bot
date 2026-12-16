@@ -54,7 +54,7 @@ const orNull = (value: string): string | null => value.trim() || null;
               #linkUrl [label]="'Link ' + (i + 1) + ' URL'" placeholder="https://" [value]="link.url"
               (valueChange)="setLink(i, 'url', $event)" [error]="errorFor('links.' + i + '.url')"
             />
-            <button sb-button type="button" class="link-remove" [attr.aria-label]="'Remove link ' + (i + 1)" (click)="removeLink(i)">Remove</button>
+            <button sb-button type="button" class="link-remove" [disabled]="store.saving()" [attr.aria-label]="'Remove link ' + (i + 1)" (click)="removeLink(i)">Remove</button>
           </div>
         }
         @if (errorFor('links'); as message) {

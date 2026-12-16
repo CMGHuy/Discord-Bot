@@ -281,6 +281,20 @@ describe('CreditEditForm: link errors', () => {
     await settle();
     expect(all('.link-row input[aria-invalid]')).toHaveLength(0);
   });
+
+  it('keeps Remove disabled while a save is in flight, so sent rows cannot move', async () => {
+    await mount();
+    const remove = q<HTMLButtonElement>('[aria-label="Remove link 1"]')!;
+    q<HTMLFormElement>('[data-testid="credit-edit-form"]')!.requestSubmit();
+    await settle();
+    expect(remove.disabled).toBe(true);
+    backend.expectOne({ method: 'PUT', url: URL }).flush(
+      { error: { code: 'invalid', message: 'Labels are 1-40 characters', field: 'links.0.label' } },
+      { status: 400, statusText: 'Error' },
+    );
+    await settle();
+    expect(remove.disabled).toBe(false);
+  });
 });
 
 describe('CreditEditForm: link row styles (phone)', () => {
