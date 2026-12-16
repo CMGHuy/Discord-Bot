@@ -15,7 +15,7 @@ import { Viewport, ViewportService } from '../../ui/breakpoints';
 import { componentCss, ruleBody } from '../../ui/testing/component-css';
 import { viewportStub } from '../../ui/testing/viewport-stub';
 import { date } from '../../ui/format';
-import { CREDIT_DESCRIPTION, CREDIT_SAVED, CreditPage, EMPTY_TITLE } from './credit';
+import { CREDIT_DESCRIPTION, CREDIT_SAVED, CV_UPLOADED, CreditPage, EMPTY_TITLE } from './credit';
 
 const URL = '/api/v1/credit';
 const UPLOADED = '2026-12-15T10:00:00+00:00';
@@ -381,5 +381,72 @@ describe('CreditPage: the empty profile for each role (spec v274 B2)', () => {
     await settle();
     await settle();
     expect(document.activeElement).toBe(addDetails());
+  });
+});
+
+describe('CreditPage: CV upload (spec v274 B3)', () => {
+  const STORED = { has_cv: true, uploaded_at: '2026-12-16T08:00:00+00:00', size_bytes: 13 };
+  const PDF = new File(['%PDF-1.4 test'], 'cv.pdf', { type: 'application/pdf' });
+  const upload = () => q('[data-testid="credit-cv"] [data-testid="cv-upload"]');
+
+  async function uploadPdf(): Promise<void> {
+    const input = q<HTMLInputElement>('[data-testid="cv-upload"] input.cv-file')!;
+    Object.defineProperty(input, 'files', { value: [PDF], configurable: true });
+    input.dispatchEvent(new Event('change'));
+    await settle();
+    q<HTMLButtonElement>('[data-testid="cv-confirm"]')!.click();
+    backend.expectOne({ method: 'POST', url: '/api/v1/credit/cv' }).flush(STORED);
+    await settle();
+    await settle();
+  }
+
+  it.each([
+    { role: 'admin' as const, mode: 'app' as const, shown: true },
+    { role: 'admin' as const, mode: 'public' as const, shown: false },
+    { role: 'viewer' as const, mode: 'app' as const, shown: false },
+    { role: undefined, mode: 'public' as const, shown: false },
+  ])('$role in $mode mode: Upload shown $shown', async ({ role, mode, shown }) => {
+    await mount(FILLED, { role, mode });
+    expect(upload() !== null).toBe(shown);
+  });
+
+  it('gives the admin the upload control instead of "No CV uploaded yet"', async () => {
+    await mount({ ...FILLED, cv: NO_CV }, { role: 'admin' });
+    expect(upload()).not.toBeNull();
+    expect(q('.cv-none')).toBeNull();
+  });
+
+  it('keeps "No CV uploaded yet" for a viewer', async () => {
+    await mount({ ...FILLED, cv: NO_CV }, { role: 'viewer' });
+    expect(text('.cv-none')).toBe('No CV uploaded yet');
+    expect(upload()).toBeNull();
+  });
+
+  it('after an upload: the new date, a reloaded preview, a toast and focus on the picker', async () => {
+    await mount(FILLED, { role: 'admin' });
+    const before = q<HTMLIFrameElement>('[data-testid="cv-preview"]')!.getAttribute('src');
+    expect(before).toContain(encodeURIComponent(UPLOADED));
+    await uploadPdf();
+    expect(text('.cv-updated')).toBe(`Updated ${date(STORED.uploaded_at)}`);
+    const after = q<HTMLIFrameElement>('[data-testid="cv-preview"]')!.getAttribute('src');
+    expect(after).toContain(encodeURIComponent(STORED.uploaded_at));
+    expect(after).not.toBe(before);
+    expect(TestBed.inject(ToastService).toasts().at(-1)?.message).toBe(CV_UPLOADED);
+    expect(document.activeElement).toBe(q('[data-testid="cv-upload"] input.cv-file'));
+  });
+
+  it('a first upload brings the preview and links where the upload control stood alone', async () => {
+    await mount({ ...FILLED, cv: NO_CV }, { role: 'admin' });
+    await uploadPdf();
+    expect(q('[data-testid="cv-preview"]')).not.toBeNull();
+    expect(q('[data-testid="cv-download"]')).not.toBeNull();
+    expect(upload()).not.toBeNull();
+  });
+
+  it('on a phone the Open link points at the new file (no preview there)', async () => {
+    await mount(FILLED, { role: 'admin', viewport: 'xs' });
+    await uploadPdf();
+    expect(q('[data-testid="cv-preview"]')).toBeNull();
+    expect(q('[data-testid="cv-open"]')!.getAttribute('href')).toContain(encodeURIComponent(STORED.uploaded_at));
   });
 });

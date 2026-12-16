@@ -14,12 +14,14 @@ import { date } from '../../ui/format';
 import { Panel } from '../../ui/layout';
 import { Page } from '../../ui/page';
 import { CreditEditForm } from './credit-edit-form';
+import { CvUpload } from './cv-upload';
 import { loadErrorMessage, mailtoHref, safeHttpsUrl, telHref } from './credit-links';
 
 export const CREDIT_TITLE = 'Credit';
 export const CREDIT_DESCRIPTION = 'Who built this site, and how to reach them';
 export const EMPTY_TITLE = 'This page has not been filled in yet';
 export const CREDIT_SAVED = 'Credit page saved';
+export const CV_UPLOADED = 'CV uploaded';
 
 /** One line of the contact card; `note` is a link's URL, shown under its label. */
 interface ContactItem {
@@ -43,7 +45,7 @@ interface ContactItem {
 @Component({
   selector: 'sb-credit-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Async, Button, CreditEditForm, Page, Panel],
+  imports: [Async, Button, CreditEditForm, CvUpload, Page, Panel],
   providers: [CreditStore],
   template: `
     <sb-page [heading]="title" [description]="description">
@@ -109,8 +111,11 @@ interface ContactItem {
                     <a data-testid="cv-open" class="cv-action" [href]="store.cvSrc()" target="_blank" rel="noopener">Open in new tab<span class="sr-only"> (opens in new tab)</span></a>
                   </div>
                   <p class="cv-updated">Updated {{ fmtDate(credit.cv.uploaded_at) }}</p>
-                } @else {
+                } @else if (!isAdmin()) {
                   <p class="cv-none">No CV uploaded yet</p>
+                }
+                @if (isAdmin()) {
+                  <sb-cv-upload (uploaded)="onUploaded()" />
                 }
               </sb-panel>
             </div>
@@ -200,6 +205,12 @@ export class CreditPage {
   protected onSaved(): void {
     this.toast.show(CREDIT_SAVED);
     this.closeEdit();
+  }
+
+  /** The store already holds the new file's metadata: the date, the preview
+   *  URL and the links follow from it. Focus is the control's own job. */
+  protected onUploaded(): void {
+    this.toast.show(CV_UPLOADED);
   }
 
   /** Spec v274 B3: Save and Cancel hand focus back to Edit -- or to Add your
