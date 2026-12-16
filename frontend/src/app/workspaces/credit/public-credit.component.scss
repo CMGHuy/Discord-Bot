@@ -1,0 +1,55 @@
+@use 'sb' as *;
+
+/* v275 (spec v274 B1): the logged-out frame. The bar wraps rather than
+   pushing the page wide at 390; the main area pads like the shell's
+   workspace (20, or 14 below 1440) and stops growing at 1920. */
+.public {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+.public-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-20);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+/* The shell's two-tone wordmark (shell.component.scss .brand .word). */
+.public-brand {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  color: var(--text);
+}
+.public-brand span:last-child {
+  color: var(--accent);
+  font-weight: 500;
+}
+.public-main {
+  flex: 1;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-20);
+}
+@include below-wide {
+  .public-bar {
+    padding: var(--space-12) var(--space-14);
+  }
+  .public-main {
+    padding: var(--space-14);
+  }
+}
+@include xl {
+  .public-main {
+    max-width: 1760px;
+    margin-inline: auto;
+  }
+}
