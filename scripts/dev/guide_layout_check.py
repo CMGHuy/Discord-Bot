@@ -109,7 +109,7 @@ def render_report(results: list[dict], base: str, today: str) -> str:
     problems = [p for row in results for p in row["problems"]]
     lines = [f"# Guide layout check -- {today}", "",
              f"Base `{base}`; widths {', '.join(str(w) for w in WIDTHS)}; pages "
-             + ", ".join(f"`/insights/guide/{p}`" for p in PAGES)
+             + ", ".join(f"`/guide/{p}`" for p in PAGES)
              + f"; deep links {', '.join(f'`{d}`' for d in DEEP_LINKS)}. "
              "Script: `scripts/dev/guide_layout_check.py`.", "",
              "| Width | Contents | Problems |", "|---|---|---|"]
@@ -133,7 +133,7 @@ OPEN_ATTEMPTS = 2   # a single-process dev admin stalls now and then; a real def
 
 def _open(page, base: str, path: str) -> bool:
     for _ in range(OPEN_ATTEMPTS):
-        page.goto(f"{base}/insights/guide{'/' + path if path else ''}", wait_until="domcontentloaded")
+        page.goto(f"{base}/guide{'/' + path if path else ''}", wait_until="domcontentloaded")
         if _shown(page, "article.guide-chapter .md", 30_000):
             return True
     return False

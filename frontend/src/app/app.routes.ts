@@ -5,7 +5,7 @@ import { adminGuard } from './auth/admin.guard';
 import { authGuard } from './shell/auth.guard';
 
 /**
- * Seven destinations (v202; Calendar became its own in v247), their section
+ * Eight destinations (v202; Calendar became its own in v247, Guide in v274), their section
  * routes, and the detail views that hang off them.
  *
  * Every one is `loadComponent`, so a workspace's component and (from Phase
@@ -155,12 +155,16 @@ export const routes: Routes = [
     loadChildren: () => import('./workspaces/reports/reports.routes').then((m) => m.reportsRoutes),
   },
   // v236 (spec v215): the guidebook. One lazy parent holds the chapter
-  // store; its children are the bare section ('', first chapter) and ':slug'.
+  // store; its children are the bare destination ('', first chapter) and ':slug'.
+  // v274 (spec A2): a rail destination at /guide since; the old Insights
+  // section URLs redirect, chapter and #anchor kept (string redirects keep both).
   {
-    path: 'insights/guide', canMatch: [authGuard], title: 'Guide',
+    path: 'guide', canMatch: [authGuard], title: 'Guide',
     data: { subtitle: 'How the bot finds, builds, sizes and closes trades' },
     loadChildren: () => import('./workspaces/guide/guide.routes').then((m) => m.guideRoutes),
   },
+  { path: 'insights/guide', pathMatch: 'full', redirectTo: 'guide' },
+  { path: 'insights/guide/:slug', redirectTo: 'guide/:slug' },
   {
     path: 'ui',
     canMatch: [authGuard],
@@ -169,7 +173,7 @@ export const routes: Routes = [
     loadComponent: () => import('./workspaces/gallery/gallery').then((m) => m.Gallery),
   },
   // A typo'd URL lands on the Dashboard rather than a blank outlet. There is
-  // no 404 view: with seven destinations and no external links into the app,
+  // no 404 view: with eight destinations and no external links into the app,
   // a dedicated not-found page would be a page nobody ever means to reach.
   { path: '**', redirectTo: 'dashboard' },
 ];

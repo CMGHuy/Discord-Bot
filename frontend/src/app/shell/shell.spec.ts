@@ -643,6 +643,7 @@ describe('shell icon rail (v247, spec v240 §5)', () => {
         { path: 'calendar', component: Blank }, { path: 'calendar/:date', component: Blank },
         { path: 'plans/:id', component: Blank },
         { path: 'insights/analytics', component: Blank },
+        { path: 'guide', component: Blank }, { path: 'guide/:slug', component: Blank },
         { path: 'system/versions', component: Blank },
       ]),
     });
@@ -695,7 +696,7 @@ describe('shell icon rail (v247, spec v240 §5)', () => {
 
   const tap = () => new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
 
-  it('draws seven labelled destinations, six work entries then System at the foot (v247)', async () => {
+  it('draws eight labelled destinations, seven work entries then System at the foot (v247, v274)', async () => {
     const { el } = await mount();
     const rail = el.querySelector('nav.rail')!;
     expect(rail.getAttribute('aria-label')).toBe('Primary');
@@ -703,7 +704,7 @@ describe('shell icon rail (v247, spec v240 §5)', () => {
     const lists = [...rail.querySelectorAll(':scope > ul.nav')];
     expect(lists.map((ul) => ul.className)).toEqual(['nav rail-work', 'nav rail-foot']);
     const labels = (ul: Element) => [...ul.querySelectorAll(':scope > li > a.rail-link')].map(labelOf);
-    expect(labels(lists[0])).toEqual(['Dashboard', 'Watchlist', 'Trades', 'Calendar', 'Risk', 'Insights']);
+    expect(labels(lists[0])).toEqual(['Dashboard', 'Watchlist', 'Trades', 'Calendar', 'Risk', 'Insights', 'Guide']);
     expect(labels(lists[1])).toEqual(['System']);
     expect(lists[1].nextElementSibling!.matches('.rail-version')).toBe(true);
     expect(rail.querySelector('.rail-divider, sb-nav-indicator, .nav-group-label')).toBeNull();
@@ -719,7 +720,7 @@ describe('shell icon rail (v247, spec v240 §5)', () => {
     const lists = [...rail.querySelectorAll(':scope > ul.nav')];
     expect(lists.map((ul) => ul.className)).toEqual(['nav rail-work']);
     expect([...lists[0].querySelectorAll('a.rail-link')].map(labelOf))
-      .toEqual(['Dashboard', 'Watchlist', 'Trades', 'Calendar', 'Risk', 'Insights']);
+      .toEqual(['Dashboard', 'Watchlist', 'Trades', 'Calendar', 'Risk', 'Insights', 'Guide']);
     expect(rail.querySelector('a[href="/system"]')).toBeNull();
     const version = lists[0].nextElementSibling as HTMLElement;
     expect(version.matches('.rail-version')).toBe(true);
@@ -767,7 +768,7 @@ describe('shell icon rail (v247, spec v240 §5)', () => {
     asViewer();
     const { el } = await mount();
     const links = [...el.querySelectorAll<HTMLAnchorElement>('nav.rail a.rail-link')];
-    expect(links.map(labelOf)).toEqual(['Dashboard', 'Watchlist', 'Trades', 'Calendar', 'Risk', 'Insights']);
+    expect(links.map(labelOf)).toEqual(['Dashboard', 'Watchlist', 'Trades', 'Calendar', 'Risk', 'Insights', 'Guide']);
     expect(el.querySelectorAll('nav.rail li > sb-hint')).toHaveLength(links.length);
     expect([...el.querySelectorAll('nav.rail li [role="tooltip"]')].map((tip) => tip.textContent!.trim()))
       .not.toContain('System');
@@ -853,6 +854,7 @@ describe('shell icon rail (v247, spec v240 §5)', () => {
     ['/calendar', 'Calendar'], ['/calendar/2026-10-01', 'Calendar'],
     ['/plans/7', 'Trades'],
     ['/insights/analytics?tab=tuning#x', 'Insights'],
+    ['/guide', 'Guide'], ['/guide/glossary#r-multiple', 'Guide'],
     ['/system/versions', 'System'],
   ])('lights exactly one entry, aria-current, on %s', async (url, label) => {
     const { fixture, el } = await mount();
@@ -1553,7 +1555,7 @@ describe('section tabs in the shell (v202 §1)', () => {
     const content = el.querySelector('main.workspace > .workspace-content')!;
     expect(content.firstElementChild!.tagName.toLowerCase()).toBe('sb-section-tabs');
     expect([...content.querySelectorAll('sb-section-tabs a')].map((a) => a.textContent!.trim()))
-      .toEqual(['Analytics', 'Research', 'Reports', 'Guide']);
+      .toEqual(['Analytics', 'Research', 'Reports']);
     expect(current(el)).toEqual(['Research']);
   });
 

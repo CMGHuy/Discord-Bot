@@ -31,13 +31,13 @@ sources:
 
 ## Strategies are not level families
 
-The level families of [chapter 4](/insights/guide/levels#level-families) draw prices. A [strategy](/insights/guide/glossary#strategy) decides when to enter: its rule either fires on the last finished bar or it does not, and it has its own measured record, its [badge](/insights/guide/glossary#badge). A few names appear in both lists, such as VWAP, Volume Profile and Fibonacci, because the same idea can draw a level or time an entry; the two uses are measured separately.
+The level families of [chapter 4](/guide/levels#level-families) draw prices. A [strategy](/guide/glossary#strategy) decides when to enter: its rule either fires on the last finished bar or it does not, and it has its own measured record, its [badge](/guide/glossary#badge). A few names appear in both lists, such as VWAP, Volume Profile and Fibonacci, because the same idea can draw a level or time an entry; the two uses are measured separately.
 
-The bot has two ways to reach an alert. A level alert starts from support and resistance and is the path the [pipeline](/insights/guide/pipeline) and [chapter 4](/insights/guide/levels) describe. A strategy alert starts from one of the rules on this page, and it has its own switch, described next.
+The bot has two ways to reach an alert. A level alert starts from support and resistance and is the path the [pipeline](/guide/pipeline) and [chapter 4](/guide/levels) describe. A strategy alert starts from one of the rules on this page, and it has its own switch, described next.
 
 <details><summary>Under the hood</summary>
 
-The registered strategies are the union of `strategy.STRATEGY_FUNCS` and `strategy_types.STRATEGY_GATES`; `entry_filters.ENTRY_FUNCS` maps each of them to its entry function. `entries_for(strategy, df, horizon_key)` runs that function, then applies the direction and horizon mask (`strategy_types.admits`) and the regime gate of [chapter 6](/insights/guide/gates#market-regime).
+The registered strategies are the union of `strategy.STRATEGY_FUNCS` and `strategy_types.STRATEGY_GATES`; `entry_filters.ENTRY_FUNCS` maps each of them to its entry function. `entries_for(strategy, df, horizon_key)` runs that function, then applies the direction and horizon mask (`strategy_types.admits`) and the regime gate of [chapter 6](/guide/gates#market-regime).
 
 </details>
 
@@ -49,13 +49,13 @@ One setting decides what a fired rule does. The current setting: {{STRATEGY_ALER
 |---|---|
 | off | the strategy pass does not run; every alert comes from the level path |
 | shadow | a full trade plan is built and stored, nothing is posted |
-| live | the plan is stored, posted as an alert and opened as a [paper trade](/insights/guide/glossary#paper-trade) |
+| live | the plan is stored, posted as an alert and opened as a [paper trade](/guide/glossary#paper-trade) |
 
-Shadow mode collects evidence without posting ([shadow mode](/insights/guide/glossary#shadow-mode)). In live mode only strategies on the live list post; the current list: {{STRATEGY_ALERTS_LIVE_STRATEGIES}}. A ticker that already has an open trade gets no second one: the new plan is stored, not posted. A manual check from Discord never posts, whatever the mode.
+Shadow mode collects evidence without posting ([shadow mode](/guide/glossary#shadow-mode)). In live mode only strategies on the live list post; the current list: {{STRATEGY_ALERTS_LIVE_STRATEGIES}}. A ticker that already has an open trade gets no second one: the new plan is stored, not posted. A manual check from Discord never posts, whatever the mode.
 
-Each scan the pass looks at every watchlist ticker on every live [horizon](/insights/guide/glossary#horizon), on finished daily bars only. During the session today's forming bar is dropped first, so a rule never fires on a bar that may still change (a [completed bar](/insights/guide/glossary#completed-bar)). One signal, meaning one ticker, strategy, horizon and bar, is stored once however many scans see it.
+Each scan the pass looks at every watchlist ticker on every live [horizon](/guide/glossary#horizon), on finished daily bars only. During the session today's forming bar is dropped first, so a rule never fires on a bar that may still change (a [completed bar](/guide/glossary#completed-bar)). One signal, meaning one ticker, strategy, horizon and bar, is stored once however many scans see it.
 
-Between the signal and the alert sit a few checks. A short is dropped when the stock is not weak enough against the market (relative strength, [chapter 6](/insights/guide/gates#relative-strength)). Two vetoes, pullback volume and headroom, act only while their settings switch them on ([chapter 6](/insights/guide/gates#measured-not-used)). The plan must exist: with no stop or no target that pays for the risk there is no alert ([chapter 7](/insights/guide/trade-plan#targets-that-pay-for-the-risk)). A plan that keeps a stop wider than the usual cap must also size to a fixed dollar risk, or it is not stored.
+Between the signal and the alert sit a few checks. A short is dropped when the stock is not weak enough against the market (relative strength, [chapter 6](/guide/gates#relative-strength)). Two vetoes, pullback volume and headroom, act only while their settings switch them on ([chapter 6](/guide/gates#measured-not-used)). The plan must exist: with no stop or no target that pays for the risk there is no alert ([chapter 7](/guide/trade-plan#targets-that-pay-for-the-risk)). A plan that keeps a stop wider than the usual cap must also size to a fixed dollar risk, or it is not stored.
 
 <details><summary>Under the hood</summary>
 
@@ -80,9 +80,9 @@ Many entry rules end with "the shared gates pass". These are five market-conditi
 - **Not panicking**: the ATR is not far above its own recent average.
 - **Real volume**: the bar's volume is not well below its recent average.
 
-The dip-buying RSI rule uses a looser trend test and skips the medium-term one. Every other gate is in [chapter 6](/insights/guide/gates).
+The dip-buying RSI rule uses a looser trend test and skips the medium-term one. Every other gate is in [chapter 6](/guide/gates).
 
-A badge is a measurement of the past, not a forecast. Read it with its [expectancy (ExpR)](/insights/guide/glossary#expectancy-expr), its window ([TRAIN and validation](/insights/guide/glossary#train-and-validation)) and its [provenance label](/insights/guide/glossary#provenance-label): a high win rate on a small N, or a TRAIN-window figure, says much less than it seems to.
+A badge is a measurement of the past, not a forecast. Read it with its [expectancy (ExpR)](/guide/glossary#expectancy-expr), its window ([TRAIN and validation](/guide/glossary#train-and-validation)) and its [provenance label](/guide/glossary#provenance-label): a high win rate on a small N, or a TRAIN-window figure, says much less than it seems to.
 
 <details><summary>Under the hood</summary>
 
@@ -92,7 +92,7 @@ A badge is a measurement of the past, not a forecast. Read it with its [expectan
 
 ## Masked strategies
 
-A [masked](/insights/guide/glossary#masked) strategy keeps its rule and its research but cannot fire live: its [direction mask](/insights/guide/glossary#direction-mask) allows no direction on any live horizon, so its card reads "masked — research only". The shortest horizon is masked for every strategy by default; [the horizon table](/insights/guide/what-it-is#swing-horizons) shows which horizons are live.
+A [masked](/guide/glossary#masked) strategy keeps its rule and its research but cannot fire live: its [direction mask](/guide/glossary#direction-mask) allows no direction on any live horizon, so its card reads "masked — research only". The shortest horizon is masked for every strategy by default; [the horizon table](/guide/what-it-is#swing-horizons) shows which horizons are live.
 
 A masked strategy has no row in the badge registry, so its card says "no registry row — masked, research only" and never shows a WEAK badge with no trades behind it. Leaving the mask takes a pre-registered test on prices the strategy was never tuned on; until one passes, it stays research only.
 

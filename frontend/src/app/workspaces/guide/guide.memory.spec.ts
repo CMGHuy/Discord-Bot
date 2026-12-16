@@ -28,7 +28,7 @@ describePageMemoryContract('Guide', () => ({
     });
   },
   golden: {
-    key: '/insights/guide', providers: [GuideStore], component: Guide,
+    key: '/guide', providers: [GuideStore], component: Guide,
     load: (injector) => from(injector.get(GuideStore).ensureLoaded()),
     respond: respondWith({ '/api/v1/guide': INDEX }),
     // The chapter body is the component's own follow-up read, opened only once the index has

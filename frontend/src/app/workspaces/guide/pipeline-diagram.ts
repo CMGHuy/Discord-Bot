@@ -110,7 +110,7 @@ export class GuidePipelineDiagram {
       const middle = y + BOX_H / 2 - ((stage.lines.length - 1) * LINE_GAP) / 2;
       return {
         ...stage, x, y,
-        href: written.has(stage.slug) ? `/insights/guide/${stage.slug}` : null,
+        href: written.has(stage.slug) ? `/guide/${stage.slug}` : null,
         text: stage.lines.map((line, j) => ({ text: line, y: middle + j * LINE_GAP })),
       };
     });

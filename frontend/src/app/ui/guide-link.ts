@@ -36,7 +36,7 @@ export function parseGuideTarget(target: string): GuideTarget {
   imports: [RouterLink],
   template: `
     <a class="guide-link sb-hit"
-       [routerLink]="['/insights/guide', parsed().slug]"
+       [routerLink]="['/guide', parsed().slug]"
        [fragment]="parsed().anchor ?? undefined"
        [attr.aria-label]="label()"
        [attr.title]="label()">?</a>

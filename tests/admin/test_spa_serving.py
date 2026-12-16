@@ -32,7 +32,7 @@ from swingbot.admin import spa
 # `/trades/<trade_id>` are still Jinja routes until NG57 -- see
 # test_a_workspace_the_jinja_ui_still_owns_stays_jinja.
 SPA_WORKSPACES = ("cockpit", "trades", "analytics", "universe", "system", "plans", "cancels",
-                  "insights")
+                  "insights", "guide")
 
 
 @pytest.fixture
@@ -85,6 +85,7 @@ def test_each_workspace_serves_the_spa(client, workspace, built):
     "/insights/analytics",
     "/system/versions",
     "/calendar/2026-11-23",
+    "/guide/glossary",
 ])
 def test_a_detail_url_reloads_into_the_spa(client, path, built):
     """Refreshing on /trades/:id must not 404 -- the route only exists in
@@ -119,6 +120,21 @@ def test_calendar_is_a_served_destination_not_an_old_name(client, built):
 
     assert client.get("/calendar").status_code == 200
     assert client.get("/calendar/2026-11-23?strategy=EMA20").status_code == 200
+
+
+def test_guide_is_a_served_destination_not_an_old_name(client, built):
+    """v274 A2: the Guide left Insights for a rail entry of its own at /guide.
+    It sits in the destinations row, ahead of the old names Phase 4's close-out
+    deletes, so that close-out cannot drop a live page's prefix; a chapter URL
+    reloads into the SPA, whose router then shows the chapter."""
+    destinations = spa.WORKSPACES[: spa.WORKSPACES.index("analytics")]
+    assert "guide" in destinations
+    assert spa.WORKSPACES.count("guide") == 1
+
+    assert client.get("/guide").status_code == 200
+    response = client.get("/guide/glossary")
+    assert response.status_code == 200
+    assert b"sb-root" in response.data
 
 
 def test_an_unknown_path_is_still_a_404(client, built):
