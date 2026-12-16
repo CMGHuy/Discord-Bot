@@ -570,6 +570,7 @@ Brief findings resolved here (the code wins over the spec):
     reload was clean. Next: Step 5 around 15:30 UTC 12-16, then Step 6 after 01:00 UTC
     12-17, then Steps 7-8. Step 8 writes its own item (number it 32). No deploy to
     production during the 12-16 session.
+32. **V263-23 (2026-12-16): `STREAM_MONITOR` turned off by the partner.** touch_to_detect_s p90 30.1 s (n 6), uptime 99.93 %, poll share not measured (coverage filter matched none). Read at about 17:12 ET, before the window closed. Quiet-hours gap recorded in the spec's Results as a known limit. A follow-up on the stream's detect latency is owed. Left: `/close-out`.
 
 Open for the controller to check (resolved 2026-12-03):
 

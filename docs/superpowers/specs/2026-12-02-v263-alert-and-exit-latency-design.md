@@ -318,6 +318,29 @@ Where the 44 s goes (MU, the first early post, 12:31:48 → 12:32:33 UTC): frame
 
 Reserve: no plan was held, so the session says nothing about the 25 % reserve. Held vs early-posted score p50 cannot be compared.
 
+### Rollout step 3: `STREAM_MONITOR=on`, 2026-12-16 (V263-23)
+
+Switch on 2026-12-15 19:27 UTC (mirror commit 786f31c58), NY session 2026-12-16, bot 2.24.2. `ALERT_EARLY_POST` was on. The partner asked for the reading at about 17:12 ET, before the 20:00 ET window closed, so the figures cover the session up to then; the uptime walk counts the connected interval to the window's end.
+
+| Measure | Value | Target |
+|---|---|---|
+| `touch_to_detect_s`, stream exits: p50 / p90 (n) | 19.3 s / 30.1 s (6) | p90 <= 10 s: missed |
+| Stream uptime, 04:00-20:00 ET | 99.93 % (40.3 s down; 0 failure outages, 0 over 5 min) | >= 99 %: met |
+| `source=poll` share, streamable tickers while connected | 0 of 0 covered (the script's coverage filter matched no exit) | reported, no target |
+| Exits 17:00-20:00 ET by source | poll 0, stream 0 | stream 0 under default quiet hours |
+
+`events_report` gave the same `touch_to_detect_s` (n 6, p50 19.27, p90 30.126), so no poll exit carried a value. Twelve exits in all on the day.
+
+**Known limit: quiet hours.** Production runs `INTRADAY_RTH_ONLY=true` with
+quiet hours 23-08 Berlin, which is 17:00-02:00 ET on 2026-12-16.
+The stream stays connected 04:00-20:00 ET, but a woken plan check obeys quiet
+hours exactly like the 60 s poll (partner, 2026-12-03). A touch between
+17:00 and 20:00 ET therefore wakes nothing: plan-linked trades and
+pending entries are acted on after quiet hours end, which is the
+pre-v263 behaviour. Pinned by `tests/commands/test_stream_monitor.py::test_quiet_hours_woken_pass_closes_nothing`.
+
+**Decision (partner, 2026-12-16):** turned off. Uptime met its target, but the stream's p90 detect time of 30.1 s (n 6) is three times the 10 s target, so a follow-up is opened to find where the time goes. `STREAM_MONITOR=off` since 22:14 UTC (read back `off bot`).
+
 ## Panel review
 
 Panel 2026-12-02 (veteran-trader, risk-manager, staff-engineer). Part A
