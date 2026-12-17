@@ -931,7 +931,7 @@ This is the first half of the ledger row V276-15 (split at the 20 KB cap): `publ
 - Consumes: `kafka_envelope.build_envelope`, `shadow_copy`, `encode`, `is_oversize`, `record_key`, `post_digest`, `append_shadow_log`, `TOPIC_ALERTS` (V276-12); `kafka_client.PublishError`, `publisher()` (V276-13); `kafka_relay.BREAKER`, `PUBLISH_TIMEOUT_S` (V276-14); `prepared_posts.Sent`, `MessageRef`, `PreparedPost` (V276-9); `config.ALERT_SHADOW_CHANNEL_ID`, `ALERT_SIGNING_SECRET`, `ALERT_HANDOFF_DEADLINE_S` (V276-1).
 - Produces (ledger, final):
   - `async kafka_relay.publish_shadow(event: dict, phase: str, sent: Sequence[Sent], *, claimed_at: datetime, publisher=None) -> bool` — True once the copy is on `alerts.v1` and its line is in the shadow log; False otherwise; **never raises**.
-  - the shadow log line `{"type": "shadow_sent", "event_id", "kind", "phase", "claimed_at", "published_at", "posts": [{"role", "digest"}]}` (ISO-8601 UTC times; `published_at` equals the envelope's `handed_off_at`; V276-43 reads it).
+  - the shadow log line `{"type": "shadow_sent", "event_id", "kind", "phase", "claimed_at", "relay_started_at", "published_at", "broker_acked_at", "posts": [{"role", "digest"}]}` (ISO-8601 UTC times; `published_at` equals the envelope's `handed_off_at`; `relay_started_at` is `_now()` when `publish_shadow` starts building the copy and `broker_acked_at` is `_now()` after the publish returns, so `broker_acked_at - relay_started_at` is the relay's own cost without the live Python post that precedes it; V276-43 reads it).
   - private `kafka_relay._now() -> datetime` (aware UTC; tests patch it) and `_warn_no_shadow_channel() -> None`.
   - `tests/conftest.py::_pin_dotenv_settings` pins `config.ALERT_DELIVERY = "python"` and `config.PLAN_EVENTS_PUBLISH = "off"` (index Handoff, part 1 writer).
 
@@ -1042,10 +1042,13 @@ def test_the_parity_line_follows_the_ack(shadow):
     pub = Pub()
     assert _publish(pub)
     doc = json.loads(pub.sent[0][2])
-    assert _lines(shadow) == [{
+    [line] = _lines(shadow)
+    started, acked = line.pop("relay_started_at"), line.pop("broker_acked_at")
+    assert started <= doc["handed_off_at"] <= acked      # same-offset ISO strings sort by time
+    assert line == {
         "type": "shadow_sent", "event_id": "E0", "kind": "plan_transition", "phase": "single",
         "claimed_at": AT.isoformat(), "published_at": doc["handed_off_at"],
-        "posts": [{"role": "single", "digest": env.post_digest(doc["posts"][0])}]}]
+        "posts": [{"role": "single", "digest": env.post_digest(doc["posts"][0])}]}
 
 
 def test_an_empty_shadow_channel_publishes_nothing_and_warns_once_per_load(
@@ -1137,13 +1140,16 @@ def _shadow_envelope(event: dict, phase: str, sent: Sequence, channel: str) -> d
     return envelope.shadow_copy(doc, channel)
 ```
 
-`publish_shadow` follows the Decisions in this order: channel check (`str(config.ALERT_SHADOW_CHANNEL_ID or "").strip()`, empty → `_warn_no_shadow_channel()`, False); `BREAKER.is_open()` → False; then one `try` that builds `doc = _shadow_envelope(...)`, `value = envelope.encode(doc)`, returns False on oversize (WARNING with `len(value)`), and awaits `(publisher or kafka_client.publisher()).publish(envelope.TOPIC_ALERTS, envelope.record_key(doc), value, {SIG_HEADER: sign(value, config.ALERT_SIGNING_SECRET)}, timeout_s=PUBLISH_TIMEOUT_S)`. Then `except kafka_client.PublishError as exc` → `BREAKER.trip()`, WARNING `kafka_relay shadow publish_failed event=%s cause=%s`, False; and `except Exception as exc` → the `ops.kafka_shadow_publish` swallow, False. After the `try`: `envelope.append_shadow_log(_shadow_line(event, phase, doc, claimed_at))`, True. Read `BREAKER` as the module global at call time (the tests replace it).
+`publish_shadow` follows the Decisions in this order: channel check (`str(config.ALERT_SHADOW_CHANNEL_ID or "").strip()`, empty → `_warn_no_shadow_channel()`, False); `BREAKER.is_open()` → False; then one `try` that builds `doc = _shadow_envelope(...)`, `value = envelope.encode(doc)`, returns False on oversize (WARNING with `len(value)`), and awaits `(publisher or kafka_client.publisher()).publish(envelope.TOPIC_ALERTS, envelope.record_key(doc), value, {SIG_HEADER: sign(value, config.ALERT_SIGNING_SECRET)}, timeout_s=PUBLISH_TIMEOUT_S)`. Then `except kafka_client.PublishError as exc` → `BREAKER.trip()`, WARNING `kafka_relay shadow publish_failed event=%s cause=%s`, False; and `except Exception as exc` → the `ops.kafka_shadow_publish` swallow, False. Take `started = _now()` just before `_shadow_envelope(...)` and `acked = _now()` right after the publish await returns. After the `try`: `envelope.append_shadow_log(_shadow_line(event, phase, doc, claimed_at, started, acked))`, True. Read `BREAKER` as the module global at call time (the tests replace it).
 
 ```python
-def _shadow_line(event: dict, phase: str, doc: dict, claimed_at: datetime) -> dict:
+def _shadow_line(event: dict, phase: str, doc: dict, claimed_at: datetime,
+                 started: datetime, acked: datetime) -> dict:
     return {"type": "shadow_sent", "event_id": event["event_id"], "kind": event["kind"],
             "phase": phase, "claimed_at": claimed_at.astimezone(timezone.utc).isoformat(),
+            "relay_started_at": started.isoformat(),
             "published_at": doc["handed_off_at"],
+            "broker_acked_at": acked.isoformat(),
             "posts": [{"role": post["role"], "digest": envelope.post_digest(post)}
                       for post in doc["posts"]]}
 ```
