@@ -183,7 +183,7 @@ def test_record_phase_delivered_holds_the_row_for_its_full_part(db_conn):
     row = _row(repo, db_conn, event["event_id"])
     assert row["payload"][nq.MIRROR_POSTED_KEY] is True
     assert row["payload"][nq.MIRROR_MESSAGE_ID] == "mirror-1"
-    assert row["payload"][nq.SIMPLE_DONE_AT_KEY] == acked.isoformat()
+    assert row["payload"][nq.SIMPLE_DONE_AT_KEY] == acked.timestamp()   # v273 stores a float
     assert nq.HELD_UNTIL not in row["payload"]
     assert row["payload"][nq.HANDED_OFF_AT] == NOW.isoformat()   # "ever handed off" stays
     assert _at(row["next_attempt_at"]) == acked + timedelta(seconds=45)
@@ -298,7 +298,7 @@ Methods after `acknowledge`. `_undelivered` is the row lock `mark_payload` alrea
 
 `record_delivered(self, event_id: str, message_ids: Sequence[str], *, now: datetime, conn=None) -> bool`: `_check_now(now)`, `ids = _message_ids(message_ids)` (before the transaction), lock with `_undelivered` (never `_owned`: fencing rule 4), False when None; then `event.update(delivered_message_id=ids[-1], delivered_at=now.isoformat(), blocked=False, last_error=None)`, `event[DELIVERED_MESSAGE_IDS] = ids`, `_clear_lease(event)`, `_write`, True.
 
-`record_phase_delivered(self, event_id: str, message_ids: Sequence[str], *, now: datetime, hold_s: float, conn=None) -> bool`: `_check_now(now)`; `ids = _message_ids(message_ids)`; `hold_s < 0` raises `ValueError("invalid_retry_state")` (as `rehold`); lock with `_undelivered`; False when None **or** `SIMPLE_DONE_AT_KEY in event["payload"]`. Then build `payload` = the stored payload without `HELD_UNTIL`, updated with `{MIRROR_POSTED_KEY: True, MIRROR_MESSAGE_ID: ids[0], SIMPLE_DONE_AT_KEY: now.isoformat()}`; `validate_payload(event["kind"], payload)`; due = `now + timedelta(seconds=hold_s)` when `payload.get("full_pending") is True`, else `now`; `event.update(payload=payload, next_attempt_at=due.isoformat())`; `_clear_lease(event)`; `_write`; True. Leave `attempt_count` alone (Decisions above). `Sequence` comes from `collections.abc`.
+`record_phase_delivered(self, event_id: str, message_ids: Sequence[str], *, now: datetime, hold_s: float, conn=None) -> bool`: `_check_now(now)`; `ids = _message_ids(message_ids)`; `hold_s < 0` raises `ValueError("invalid_retry_state")` (as `rehold`); lock with `_undelivered`; False when None **or** `SIMPLE_DONE_AT_KEY in event["payload"]`. Then build `payload` = the stored payload without `HELD_UNTIL`, updated with `{MIRROR_POSTED_KEY: True, MIRROR_MESSAGE_ID: ids[0], SIMPLE_DONE_AT_KEY: now.timestamp()}` (a float, as v273 writes `time.time()`: `_full_stages` calls `float()` on it); `validate_payload(event["kind"], payload)`; due = `now + timedelta(seconds=hold_s)` when `payload.get("full_pending") is True`, else `now`; `event.update(payload=payload, next_attempt_at=due.isoformat())`; `_clear_lease(event)`; `_write`; True. Leave `attempt_count` alone (Decisions above). `Sequence` comes from `collections.abc`.
 
 Every method stays well under complexity 15. No `except` is added.
 
@@ -885,7 +885,7 @@ git commit -m "feat(v276): notify_queue publish marks, unpublished rows and the 
 - `["send", role, digest]`: one per `channel.send`, where `role` is `simple`, `main` or `lifecycle`. The digest covers the normalised kwargs: `content`, embed dicts without `timestamp`, the file as `{filename, sha256}`, `silent`, the view's `to_components()`, and any other key by type name. A `nonce` key would change it.
 - `["hook", name, digest]` with `name` one of:
   - `log_posted`, `record_feed_post`;
-  - `emit:<event>`, for any `events.emit`, with the timing fields `signal_to_post_s` / `scan_start_to_post_s` reduced to `"<float>"` or None;
+  - `emit:<event>`, for any `events.emit`, with the timing fields `signal_to_post_s` / `scan_start_to_post_s` / `simple_signal_to_post_s` / `simple_to_full_s` reduced to `"<float>"` or None;
   - `cooldown.record`, `mark_mirror`, `view.bind`;
   - `repo.acknowledge`, `repo.reschedule`, `repo.rehold` (the last with its sorted `updates` keys).
 - `view.bind` is recorded both for today's `view.message = msg` and for `bot.add_view(view, message_id=…)`, the spec's replacement in V276-9, so that change keeps the golden.
@@ -935,7 +935,7 @@ ALERT_CASES = ("two_phase", "two_phase_mirror_landed", "two_phase_no_simple_chan
 CASES = LIFECYCLE_CASES + ALERT_CASES
 MAIN_ID, NOTICE_ID, STATUS_ID = 42, 5, 7
 CHART_BYTES = b"\x89PNG\r\n\x1a\nv276-characterisation"
-_TIMING = ("signal_to_post_s", "scan_start_to_post_s")
+_TIMING = ("signal_to_post_s", "scan_start_to_post_s", "simple_signal_to_post_s", "simple_to_full_s")
 _PLAN_VIEW = views.PlanActionView      # the real class, captured once: runs never stack subclasses
 LAST_SENDS: list = []
 
@@ -1058,7 +1058,7 @@ def _alert_event(case):
         event["payload"][alert_delivery.MIRROR_POSTED] = True
     if case == "full_after_simple":
         event["payload"].update({alert_outbox.FULL_PENDING: False,
-                                 alert_delivery.SIMPLE_DONE_AT: AT.isoformat(),
+                                 alert_delivery.SIMPLE_DONE_AT: AT.timestamp(),   # v273 stores a float
                                  alert_delivery.MIRROR_POSTED: True})
     return event
 
