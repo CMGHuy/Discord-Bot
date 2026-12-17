@@ -281,9 +281,9 @@ Split for the 20 KB cap: the sampler is here, and the gate report (`capacity_gat
   - a failed sample: `{"at", "pass", "error": "<ExceptionType>: <message>"}`
 
 **Decisions this task pins (spec § Capacity gate; index Handoff: capacity):**
-- **Where it runs.** It runs on the operator's machine. It calls `bash <ssh> "<remote_command()>"` once a minute through `subprocess.run(..., capture_output=True, text=True, timeout=45, check=True)`. Nothing is installed, written or scheduled on the VM, so a pass is read-only, as the spec requires. The controller starts it in the background at 14:25 UTC for a session (`--until 21:00`). A restart resumes into the same file.
+- **Where it runs.** It runs on the operator's machine. Once a minute it runs `<Git bash> <ssh> "bash -s"` through `subprocess.run` (timeout 45 s, `check=True`) with `remote_command()` on stdin. Never pass the command as an argument: the wrapper expands `$(docker ps -aq)` on this machine, which leaves the container state empty. Never start a bare `bash` from Python on Windows: it is WSL's, where the wrapper cannot run. Both were reproduced on 2026-12-17, and the form below was checked against the VM the same day. Nothing is installed, written or scheduled on the VM, so a pass is read-only, as the spec requires. The controller starts it in the background at 14:25 UTC for a session (`--until 21:00`). A restart resumes into the same file.
 - **Units** are `free -m`'s (MiB, kB // 1024), which is what the spec's "MB" bars mean. `mem_available_mb = MemAvailable // 1024`, and `swap_used_mb = (SwapTotal - SwapFree) // 1024`. `si`/`so` are the means of `vmstat 1 5`'s last four rows. The first row is the since-boot average and is dropped. Columns are found by the header names `si`/`so`. Docker memory `712.3MiB` / `1.2GiB` / `512KiB` / `0B` becomes MiB (`GiB` × 1024, `KiB` / 1024, `B` / 1048576). A CPU like `99.53%` becomes 99.53. `mem_mb` is rounded to 1 decimal (`1.2GiB` → 1228.8 exactly).
-- **Sections.** The remote command prints `@@meminfo`, `@@vmstat`, `@@stats`, `@@state` and `@@scans` before each part. A missing section makes the line an error `ValueError: missing_section:<name>`. Scan rows that are not JSON, or that have no numeric `duration_s` (deploy markers), are dropped. Container names lose their leading `/` (`docker inspect`'s `.Name`).
+- **Sections.** The remote command prints `@@meminfo`, `@@vmstat`, `@@stats`, `@@state` and `@@scans` before each part. A missing section makes the line an error `ValueError: missing_section:<name>`. An `@@state` section with no container row is an error too, `ValueError: empty_section:state`, or the gate would pass its restart and OOM bars on nothing. Scan rows that are not JSON, or that have no numeric `duration_s` (deploy markers), are dropped. Container names lose their leading `/` (`docker inspect`'s `.Name`).
 - **Resume.** `sampled_minutes(path)` collects the `at` of every parseable line, error lines included: a minute that has passed is never taken twice. Each loop pass takes `now = _now()`. When `now >= until` it returns 0. When the minute `now.replace(second=0, microsecond=0)` is not yet sampled, it samples, appends (`open(..., "a")`, then `flush`) and records the minute. Then, unless `--once`, it calls `_sleep(60 - now.second - now.microsecond / 1e6)`. The file is the checkpoint, and the process holds nothing that a restart would lose (CLAUDE.md: long runs persist each unit).
 - `sample()` never raises. Any `Exception` from the runner or the parser becomes the error line, so a dropped SSH connection costs one minute, not the pass.
 
@@ -373,6 +373,12 @@ def test_a_missing_section_is_an_error_line():
                     "error": "ValueError: missing_section:vmstat"}
 
 
+def test_an_empty_container_state_is_an_error_line():
+    head, rest = BUNDLE.split("@@state\n")
+    text = head + "@@state\n@@scans\n" + rest.split("@@scans\n")[1]
+    assert cs.sample("B", lambda cmd: text, T)["error"] == "ValueError: empty_section:state"
+
+
 def test_a_failed_ssh_call_never_raises():
     def run(cmd):
         raise subprocess.TimeoutExpired(cmd="ssh", timeout=45)
@@ -417,16 +423,28 @@ def test_once_takes_one_sample_and_exits(tmp_path, monkeypatch):
     assert len(out.read_text(encoding="utf-8").splitlines()) == 1
 
 
-def test_the_ssh_runner_uses_bash_with_a_timeout(monkeypatch):
+def test_the_ssh_runner_sends_the_command_on_stdin_with_a_timeout(monkeypatch):
     seen = {}
 
     def fake_run(args, **kw):
         seen.update(args=args, **kw)
         return subprocess.CompletedProcess(args, 0, stdout="ok", stderr="")
     monkeypatch.setattr(cs.subprocess, "run", fake_run)
-    assert cs._ssh_runner("scripts/ops/ssh-hetzner.sh")("echo hi") == "ok"
-    assert seen["args"] == ["bash", "scripts/ops/ssh-hetzner.sh", "echo hi"]
+    monkeypatch.setattr(cs, "_git_bash", lambda: "git-bash")
+    assert cs._ssh_runner("scripts/ops/ssh-hetzner.sh")("echo $(hostname)") == "ok"
+    assert seen["args"] == ["git-bash", "scripts/ops/ssh-hetzner.sh", "bash -s"]
+    assert seen["input"] == "echo $(hostname)"
     assert seen["timeout"] == 45 and seen["check"] is True and seen["text"] is True
+
+
+def test_git_bash_is_found_beside_git_and_falls_back_to_bash(tmp_path, monkeypatch):
+    for name in ("cmd/git.exe", "bin/bash.exe"):
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).touch()
+    monkeypatch.setattr(cs.shutil, "which", lambda name: str(tmp_path / "cmd/git.exe"))
+    assert Path(cs._git_bash()) == (tmp_path / "bin/bash.exe").resolve()
+    monkeypatch.setattr(cs.shutil, "which", lambda name: None)
+    assert cs._git_bash() == "bash"
 
 
 def test_an_unknown_pass_is_a_usage_error(tmp_path):
@@ -457,12 +475,28 @@ _REMOTE = (
 )
 ```
 
-Helpers, one per section and each under complexity 15: `split_sections(text) -> dict[str, list[str]]` (raises `ValueError(f"missing_section:{name}")` for the first absent name, in `SECTIONS` order), `_meminfo(lines)`, `_vmstat(lines)` (the header row is the one whose split contains `"si"`, and the data rows follow it), `_mib(text)`, `_stats(lines)`, `_state(lines) -> tuple[dict, list]`, `_scans(lines)`. `parse_bundle(text)` returns the dict in exactly the test's key set. `sample(pass_name, run, now)` returns `{"at": minute.isoformat(), "pass": pass_name, **parse_bundle(run(remote_command()))}`, or the error line built from `f"{type(exc).__name__}: {exc}"`. `_ssh_runner(ssh)` returns `lambda cmd: subprocess.run(["bash", ssh, cmd], capture_output=True, text=True, timeout=SSH_TIMEOUT_S, check=True).stdout`. `_now()` is `datetime.now(timezone.utc)`, and `_sleep` is `time.sleep`. `main` creates the parent directory of `--out`, parses `--until` `HH:MM` into an aware UTC datetime on the date of the first loop pass's `now` (no extra `_now()` call: the test's clock yields exactly one value per pass), and runs the loop in the Decisions.
+Helpers, one per section and each under complexity 15: `split_sections(text) -> dict[str, list[str]]` (raises `ValueError(f"missing_section:{name}")` for the first absent name, in `SECTIONS` order), `_meminfo(lines)`, `_vmstat(lines)` (the header row is the one whose split contains `"si"`, and the data rows follow it), `_mib(text)`, `_stats(lines)`, `_state(lines) -> tuple[dict, list]` (raises `ValueError("empty_section:state")` when no row parses), `_scans(lines)`. `parse_bundle(text)` returns the dict in exactly the test's key set. `sample(pass_name, run, now)` returns `{"at": minute.isoformat(), "pass": pass_name, **parse_bundle(run(remote_command()))}`, or the error line built from `f"{type(exc).__name__}: {exc}"`. `_ssh_runner(ssh)` is the verbatim block below (the module imports `shutil`). `_now()` is `datetime.now(timezone.utc)`, and `_sleep` is `time.sleep`. `main` creates the parent directory of `--out`, parses `--until` `HH:MM` into an aware UTC datetime on the date of the first loop pass's `now` (no extra `_now()` call: the test's clock yields exactly one value per pass), and runs the loop in the Decisions.
+
+```python
+def _git_bash() -> str:
+    """Git's bash on Windows (System32's is WSL, where the wrapper cannot run), else bash."""
+    git = shutil.which("git")
+    for parent in Path(git).resolve().parents if git else ():
+        if (parent / "bin" / "bash.exe").exists():
+            return str(parent / "bin" / "bash.exe")
+    return "bash"
+
+
+def _ssh_runner(ssh: str):
+    """The command goes over stdin: the wrapper would expand its $(...) on this machine."""
+    return lambda cmd: subprocess.run([_git_bash(), ssh, "bash -s"], input=cmd, text=True,
+                                      capture_output=True, timeout=SSH_TIMEOUT_S, check=True).stdout
+```
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `python scripts/dev/testrun.py file tests/scripts/test_capacity_sample.py`
-Expected: PASS, 14 passed (5 of them from the parametrised size test).
+Expected: PASS, 16 passed (5 of them from the parametrised size test).
 
 - [ ] **Step 5: Commit**
 
@@ -491,7 +525,7 @@ Split from V276-44 for the 20 KB cap (ledger row V276-44: `capacity_gate.verdict
 - **A full session** ("measured during a full NY session", 14:30–21:00 UTC, 390 minutes) means at least `MIN_SAMPLES = 360` good lines and at least `MIN_SCANS = 10` distinct scans in **each** pass. Below either floor the verdict is `INCOMPLETE`, whatever the bars say, because a short pass cannot clear a step. The reasons name the pass: `"baseline: 200 samples < 360"`, `"candidate: 4 scans < 10"`.
 - `verdict()` returns `{"verdict": "PASS"|"FAIL"|"INCOMPLETE", "reasons": [str], "checks": [{"name", "value", "bar", "ok"}], "baseline": summary, "candidate": summary}`. The checks are named `mem_available_min_mb`, `swap_used_max_mb`, `si_mean`, `scan_p95_s`, `restarted`, `oom_killed`, in that order. The FAIL reasons are worded exactly as the tests assert.
 - `summary(lines)` = `{"samples", "errors", "mem_available_min_mb", "swap_used_max_mb", "si_mean", "scans", "scan_p95_s", "restarted", "oom_killed"}`. `si_mean` is rounded to 1 decimal, and every value is None when the pass has no good line.
-- `main` prints both passes side by side (pass A and the candidate, one row per summary key), then `verdict: <V>` and each reason. On FAIL or INCOMPLETE it prints the next step verbatim: `Next: roll this rollout step back (spec § Rollback) and give the partner both passes' numbers above.` The text never suggests a bigger server (index Handoff: a resize is billed and is never proposed). Exit codes: 0 PASS, 1 FAIL, 3 INCOMPLETE. `--json PATH` writes the verdict dict.
+- `main` prints both passes side by side (pass A and the candidate, one row per summary key), then `verdict: <V>` and each reason. On FAIL it prints the next step verbatim: `Next: roll this rollout step back (spec § Rollback) and give the partner both passes' numbers above.` On INCOMPLETE it prints `Next: repeat the short pass on the next full session; nothing is rolled back.` The text never suggests a bigger server (index Handoff: a resize is billed and is never proposed). Exit codes: 0 PASS, 1 FAIL, 3 INCOMPLETE. `--json PATH` writes the verdict dict.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -597,6 +631,8 @@ def test_main_prints_both_passes_and_sets_the_exit_code(tmp_path, capsys):
     short = tmp_path / "short.jsonl"
     short.write_text(json.dumps(_pass("B", n=1)[0]) + "\n", encoding="utf-8")
     assert gate.main(["--baseline", str(base), "--candidate", str(short)]) == 3
+    out = capsys.readouterr().out
+    assert "Next: repeat the short pass" in out and "roll this" not in out
 
 
 def test_load_skips_blank_and_malformed_lines(tmp_path):
@@ -625,7 +661,7 @@ _REASONS = {
 }
 ```
 
-`main` takes `--baseline`, `--candidate` and `--json`, prints the table, the verdict and the reasons (plus the `Next:` line when the verdict is not PASS), and returns the exit code from `{"PASS": 0, "FAIL": 1, "INCOMPLETE": 3}`. When the coverage check fails, the bars are still evaluated and listed under `checks`, so the partner sees both.
+`main` takes `--baseline`, `--candidate` and `--json`, prints the table, the verdict and the reasons (plus the verdict's `Next:` line when it is not PASS), and returns the exit code from `{"PASS": 0, "FAIL": 1, "INCOMPLETE": 3}`. When the coverage check fails, the bars are still evaluated and listed under `checks`, so the partner sees both.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
@@ -846,6 +882,7 @@ Split from V276-45 for the 20 KB cap (ledger row V276-45: `main(argv=None) -> in
 - Produces (ledger, final): `plan_events_check.main(argv=None) -> int` (0 = coverage `ok` and no state mismatch, 1 otherwise, 2 = usage, including an unset `PLAN_EVENTS_SINCE` with no `--since`). Also `read_records(bootstrap, since, *, factory=None, timeout_s=10.0, deadline_s=60.0) -> list[dict]`, `load_rows(since, until) -> list[dict]`, `_rows_statement(since, until)`, `fetch_state(base_url, plan_id) -> dict | None`, `TOPIC = "plan-events.v1"`, `DISPATCHER_URL = "http://alert-dispatcher:8080"`. V276-49 runs `main` in the bot container.
 
 **Decisions this task pins (spec § Rollout step 1):**
+- **`read_records` reads the module global `TOPIC` when it is called**, never as a default argument: V276-51 sets `plan_events_check.TOPIC` to read `delivery-results.v1` with the same code.
 - **The read is read-only.** The consumer gets a throwaway `group.id` `f"plan-events-check-{uuid4().hex[:12]}"`, `enable.auto.commit` False and `auto.offset.reset` `earliest`, and uses `assign()`, never `subscribe()`. It commits nothing, so no group (least of all the reserved `etoro-demo-executor`) gains an offset. It seeks by time: `offsets_for_times` with `since` in epoch ms for every partition of `TOPIC` (`list_topics(TOPIC, timeout=timeout_s)`). A partition answering offset `-1` holds nothing that new and is not assigned. Each assigned partition is read up to its high watermark taken before the read (`get_watermark_offsets(tp, timeout=timeout_s)[1]`). A partition that is not caught up when `deadline_s` passes raises `TimeoutError("plan-events read incomplete: partitions [..]")`. A message whose `error()` is set raises `RuntimeError(f"kafka error {err}")`. The consumer is closed in `finally`.
 - **A record** is `{"event_id": headers.get("event_id"), "key": key.decode(), "doc": json.loads(value) or None on a JSON error}`, with header values decoded as UTF-8.
 - **The window.** `--since` defaults to `config.plan_events_since()`. With neither, `parser.error("PLAN_EVENTS_SINCE is unset; pass --since")` exits with 2. `--until` defaults to `now - 120 s`, so rows queued in the last two minutes, which the 5 s publisher may not have reached, are left out. Rows come from `load_rows(since, until)`: `queued_at >= since`, `< until`, ordered by `(queued_at, event_id)`, each `normalise(row.doc)`. Records keep only those whose `doc["queued_at"]` is before `until`. A record with a None `doc` is kept, so V276-45 reports it under `bad_type`.
