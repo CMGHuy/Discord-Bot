@@ -264,3 +264,14 @@ def test_no_in_process_yfinance_and_marketdata_never_imports_scanning():
     assert "yf_safe" not in src and "import yfinance" not in src
     for mod in (md_loop, alpaca_async):
         assert "swingbot.core.scanning" not in inspect.getsource(mod)
+
+
+def test_a_restarted_loop_drops_the_dead_generations_clients(inline_md_loop, client, monkeypatch):
+    gen = {"n": 1}
+    monkeypatch.setattr(md_loop, "generation", lambda: gen["n"])
+    fetch_async.ask_quotes("quote", ["AAPL"])
+    fetch_async.ask_quotes("quote", ["AAPL"], asker=Asker.BACKGROUND)
+    assert {k[0] for k in fetch_async._clients} == {1}
+    gen["n"] = 2
+    fetch_async.ask_quotes("quote", ["AAPL"])
+    assert {k[0] for k in fetch_async._clients} == {2} and len(fetch_async._clients) == 1
