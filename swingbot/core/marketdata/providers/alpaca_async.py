@@ -86,6 +86,14 @@ def snapshot_from_json(symbol: str, raw: dict) -> Snapshot:
     return Snapshot(symbol, raw)
 
 
+def _record_verdict(ok: bool, auth: bool = False, exc=None) -> None:
+    """The sync router's breaker verdict for one request actually sent (spec:
+    the async path never routes around the breaker, so it must also feed it).
+    The router imports are lazy: router imports this package's provider."""
+    from swingbot.core.marketdata.providers import router
+    router._record_verdict(ok, auth=auth, reason=router._reason(exc) if exc is not None else "")
+
+
 class AsyncAlpaca:
     def __init__(self, key_id: str, secret: str, live_feed: str = "iex", *,
                  client: httpx.AsyncClient | None = None,
@@ -128,11 +136,13 @@ class AsyncAlpaca:
         except (httpx.HTTPError, ValueError, AlpacaMiss) as exc:
             miss = _as_miss(exc, url)
             self._emit(kind, symbols, started, miss, None)
+            _record_verdict(False, auth=isinstance(miss, AlpacaAuthError), exc=miss)
             if miss is exc:
                 raise
             raise miss from exc
         payload = body.get("bars") if kind == "bars" else body
         self._emit(kind, symbols, started, None, payload)
+        _record_verdict(True)
         return body
 
     @staticmethod

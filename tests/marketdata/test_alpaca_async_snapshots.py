@@ -136,3 +136,33 @@ def test_a_snapshot_that_fails_validation_fails_the_call():
     bad = {"AAPL": {"latestTrade": {"t": "not-a-time", "p": "x"}}}
     with pytest.raises(ap.AlpacaMiss, match="snapshot"):
         _run(_async(NOW, Recorder(body=bad)).latest_quote_answers(["AAPL"], 300))
+
+
+@pytest.fixture
+def verdicts(monkeypatch):
+    from swingbot.core.marketdata.providers import router
+    seen = []
+    monkeypatch.setattr(router, "_record_verdict",
+                        lambda ok, auth=False, reason="": seen.append((ok, auth, reason)))
+    return seen
+
+
+def test_a_good_request_records_a_breaker_success(verdicts):
+    _run(_async(NOW).latest_price_answers(TICKERS, 300))
+    assert verdicts == [(True, False, "")]
+
+
+@pytest.mark.parametrize("status,auth", [(500, False), (401, True)])
+def test_a_failed_request_records_a_breaker_failure(verdicts, status, auth):
+    client = _async(NOW, lambda request: httpx.Response(status, json={}))
+    with pytest.raises(ap.AlpacaMiss):
+        _run(client.latest_price_answers(TICKERS, 300))
+    assert len(verdicts) == 1 and verdicts[0][:2] == (False, auth) and str(status) in verdicts[0][2]
+
+
+def test_a_denied_budget_token_records_no_verdict(verdicts):
+    async def deny(kind):
+        return False
+    with pytest.raises(aa.BudgetDenied):
+        _run(_async(NOW, gate=deny).latest_price_answers(TICKERS, 300))
+    assert verdicts == []
