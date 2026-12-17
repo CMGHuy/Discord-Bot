@@ -237,6 +237,10 @@ Sequential edges and why:
   - `plan-event.v1` field names are fixed in V276-4: `{schema_version, event_id, type, plan_id, queued_at, data}`, with `data` closed per type; `risk_r` = `abs(entry - stop)`; `MarketStatusChanged` carries `data.status_kind` plus `state`. V276-19 and V276-25 use these names.
   - Bounds: `ALERT_HANDOFF_DEADLINE_S` 5-120, `ALERT_HELD_MAX_S` 60-3600. A `PLAN_EVENTS_SINCE` without a UTC offset is refused.
   - `tests/conftest.py::_pin_dotenv_settings` must also pin `ALERT_DELIVERY=python` and `PLAN_EVENTS_PUBLISH=off`. The relay tick task (V276-15) adds both pins.
+- 2026-12-16, part 2 writer (check in review):
+  - `record_phase_delivered` does not decrement `attempt_count` (`hand_off` already gave the attempt back), and returns False with no write when the payload already carries `simple_done_at`, so a replayed result never runs the hooks twice.
+  - V276-7 also edits the `Repo.prune_delivered` fake in `tests/commands/test_alert_delivery.py` to accept `publish_since=None`. Every write applying a hand-off result clears `held_until`.
+  - The V276-8 golden is generated from merged v273 code. Its two mutation tests patch `alerts._post_alert` and `alerts._mirror`: V276-9 repoints them at the prepare/send split without changing the golden.
 
 ## Task ledger
 
