@@ -135,3 +135,13 @@ def test_the_scan_begins_an_md_loop_scan_and_passes_quote_ages():
     quotes = source.index(
         'scan_events.emit_quotes_summary(fetch.fetch_stats()["price_sources"], fetch.live_quote_ages())')
     assert reset < begin < crawl < live < quotes
+
+
+def test_an_unexpected_async_exception_leaves_the_chunk_unpriced(mode, monkeypatch):
+    mode("on")
+
+    def boom(tickers):
+        raise RuntimeError("unexpected")
+    monkeypatch.setattr(fetch_async, "live_prices", boom)
+    prices, sources, times = fetch._live_chunk(["AAPL", "MSFT"], 60)
+    assert (prices, sources, times) == ({}, {}, {})

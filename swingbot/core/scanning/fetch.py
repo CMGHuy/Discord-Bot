@@ -117,7 +117,13 @@ def _async_cold_chunk(chunk: list, period: str) -> dict:
     """v262: one cold batch through fetch_async.daily_frames, timed in this
     thread (there is no spawn to leave out of the figure)."""
     started = time.monotonic()
-    frames = fetch_async.daily_frames(chunk, period)
+    try:
+        frames = fetch_async.daily_frames(chunk, period)
+    except Exception as exc:  # _run_bounded's catch-all: a failed batch is empty, never a dead scan
+        swallowed(log, "scan.async_cold_chunk", exc,
+                  "Crawl: async cold-fetch batch of %d ticker(s) failed: %s", len(chunk), exc,
+                  level=logging.ERROR, exc_info=True)
+        return {}
     _fetch_stats["cold_fetch_s"].append(round(time.monotonic() - started, 3))
     return frames or {}
 
@@ -172,7 +178,13 @@ def _async_live_chunk(chunk: list, timeout: int) -> tuple:
     Alpaca); spot keeps the spawned worker, since a spot quote can reach
     yfinance in-process."""
     spot, plain = spot_metals.split_spot(chunk)
-    prices, sources, times = (dict(part) for part in fetch_async.live_prices(plain))
+    try:
+        prices, sources, times = (dict(part) for part in fetch_async.live_prices(plain))
+    except Exception as exc:  # _run_bounded's catch-all: a failed chunk is unpriced, never a dead scan
+        swallowed(log, "scan.async_live_chunk", exc,
+                  "Crawl: async live-price batch of %d ticker(s) failed: %s", len(plain), exc,
+                  level=logging.ERROR, exc_info=True)
+        prices, sources, times = {}, {}, {}
     if spot:
         more = _sync_live_chunk(spot, timeout)
         for into, part in zip((prices, sources, times), more):

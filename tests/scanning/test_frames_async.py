@@ -129,3 +129,12 @@ def test_off_shadow_and_a_sync_fallback_keep_the_spawned_batch(mode, frames, spa
     assert frames == []
     assert spawned == [(fetch._timed_daily_batch, (["AAPL", "MSFT"], config.DEFAULT_HISTORY_PERIOD))]
     assert fetch.fetch_stats()["cold_fetch_s"] == [0.5]
+
+
+def test_an_unexpected_async_exception_leaves_the_cold_chunk_empty(mode, monkeypatch):
+    mode("on")
+
+    def boom(chunk, period):
+        raise RuntimeError("unexpected")
+    monkeypatch.setattr(fetch_async, "daily_frames", boom)
+    assert fetch._cold_chunk(["AAPL"], "2y", 60) == {}
