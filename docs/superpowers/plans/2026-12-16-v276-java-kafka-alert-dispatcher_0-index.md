@@ -233,6 +233,10 @@ Sequential edges and why:
   12. **Shadow with an empty `ALERT_SHADOW_CHANNEL_ID`** skips the copy and warns once per config load. It never publishes a live channel id.
   13. **The bot image must not carry the Java tree.** `.dockerignore` gains `services/`, and the dispatcher build uses `services/alert-dispatcher/Dockerfile.dockerignore` with the repo root as context, so it can copy `contracts/` (V276-36).
   14. **The spec's "override publishes 9092" cannot be committed.** `docker-compose.override.yml` is excluded locally. A one-listener broker advertised as `kafka:9092` is not reachable from the host anyway, so the broker gets a second, host listener (`localhost:29092`), and the README and `testing-cost.md` show the override lines a developer adds (Global Constraints, Broker).
+- 2026-12-16, part 1 writer (check in review):
+  - `plan-event.v1` field names are fixed in V276-4: `{schema_version, event_id, type, plan_id, queued_at, data}`, with `data` closed per type; `risk_r` = `abs(entry - stop)`; `MarketStatusChanged` carries `data.status_kind` plus `state`. V276-19 and V276-25 use these names.
+  - Bounds: `ALERT_HANDOFF_DEADLINE_S` 5-120, `ALERT_HELD_MAX_S` 60-3600. A `PLAN_EVENTS_SINCE` without a UTC offset is refused.
+  - `tests/conftest.py::_pin_dotenv_settings` must also pin `ALERT_DELIVERY=python` and `PLAN_EVENTS_PUBLISH=off`. The relay tick task (V276-15) adds both pins.
 
 ## Task ledger
 
