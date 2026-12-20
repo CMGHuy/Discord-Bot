@@ -64,7 +64,7 @@ describe('Login: "About the author" (v275, spec v274 B1)', () => {
     expect(TestBed.inject(Router).url).toBe('/credit');
   });
 
-  it.each([{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { button: 1 }])(
+  it.each([{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }])(
     'leaves this tab alone on a modified click %j (the new tab shows the page)', (init) => {
       session().beginSignIn('/credit');
       // jsdom would try to follow the href once RouterLink lets the click through.
