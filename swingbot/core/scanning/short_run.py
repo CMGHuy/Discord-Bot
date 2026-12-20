@@ -33,6 +33,7 @@ from swingbot.core.market.strategy import HORIZONS, LEGACY_HORIZONS
 from swingbot.core.marketdata import universe
 from swingbot.core.marketdata.data import get_currency_symbol
 from swingbot.core.planning import rebuild
+from swingbot.core.planning.plan_types import PlanStatus
 from swingbot.core.planning.account import load_account_config
 from swingbot.scan_params import ScanParams
 
@@ -386,6 +387,24 @@ def _rebuild_fn(frames, context):
     return run
 
 
+def _with_book_frames(frames: dict) -> dict:
+    """The short universe's frames plus the daily frames of every ticker the heat
+    gate counts -- open trades and resting plans -- that it lacks. Without them a
+    base-watchlist position has no frame and counts 0 in correlated heat (v267
+    spec § 3). Cache-first; a failure keeps the frames as they were."""
+    try:
+        wanted = {t["ticker"] for t in trade_log.get_trades(status="open", limit=None)
+                  if t.get("ticker")}
+        wanted |= {p.ticker for p in scan_run.PlanStore().open_plans()
+                   if p.status == PlanStatus.PENDING}
+        missing = sorted(wanted - set(frames))
+        return {**frames, **fetch._crawl_latest_data(missing, None)} if missing else frames
+    except Exception as exc:
+        swallowed(log, "scan.short_run.book_frames", exc,
+                  "SHORT issue gate: book frames unavailable: %s", exc, level=logging.DEBUG)
+        return frames
+
+
 def _build_alerts(deduped, require_confirmation, frames, spy_df, funnel=None,
                   qualify_context=None) -> list:
     """v171: every postable item is first rebuilt from one batched re-quote
@@ -394,6 +413,7 @@ def _build_alerts(deduped, require_confirmation, frames, spy_df, funnel=None,
     alerts: list = []
     requote = Requote(deduped)
     rebuild_fn = _rebuild_fn(frames, qualify_context or _bare_context(frames))
+    frames = _with_book_frames(frames) if deduped else frames
     for item in requote.iter_fresh(deduped, rebuild=rebuild_fn):
         if runstate.is_stop_requested():
             log.info("SHORT alert building: stop requested -- %d/%d built", len(alerts), len(deduped))
