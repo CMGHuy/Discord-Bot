@@ -926,6 +926,13 @@ every path is byte-identical to before v267, pinned per migrated caller.
   resets them). Every level comparison uses half a tick (`fills.half_tick`);
   the strict limit rule is `fills.limit_through`, shared with the replay. A
   second copy of either is the bug.
+- **Closed-loop clock for bar-count plans.** Under 23x5 a bar-count plan ends at
+  `session_expiry.last_entry_session(plan)` (holiday calendar) at 20:00 ET, the time
+  its order line states -- `_bar_count_expiry`, not the daily-bar count alone, which
+  waited for a bar that only exists a session later. Any new place that says "cancel by"
+  reads that one function. A print outside the widened NBBO is held even when it
+  crosses no leg (`_step_uncrossed`): the extreme and give-back are one-way ratchets.
+  A resting plan's tightened runner stop is told when it moves, in every live phase.
 - **Minute bars or `sampled`.** `router.minute_bars_since` returns None unless
   Alpaca is the active provider and its newest bar is within
   `router.MINUTE_BARS_MAX_LAG` (120 s). None books the leg `sampled` from the
