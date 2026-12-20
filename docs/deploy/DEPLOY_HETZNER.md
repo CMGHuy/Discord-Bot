@@ -244,7 +244,8 @@ The restore needs empty tables: if the profile was saved or a CV uploaded after
 the roll forward, the single `id = 1` row makes it fail; keep the newer row or
 delete it first. Nothing else reads these tables, so no other step applies, and
 `scripts/ops/rollback_to.sh` needs none (PITR restores the database at the
-target's own revision).
+target's own revision). A target older than v267 must also follow "Rolling back
+past v267" below after this one.
 
 **Rolling back past v255: downgrade first, from the new image.** The newest
 revision is `v255_001` (it was `v259_001`). An image older than v255 does not
