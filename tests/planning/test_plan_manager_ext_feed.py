@@ -432,3 +432,25 @@ def test_a_woken_poll_reads_no_bars_and_books_a_quoted_print_at_once():
     woken = tape.at(94.0, T1 + dt.timedelta(seconds=2), bid=93.99, ask=94.01)
     assert _tr(mgr.poll(now=woken, woken=True)) == ["closed"]
     assert len(tape.calls) == reads
+
+
+def test_a_bad_print_crossing_no_leg_never_moves_the_runner_extreme(caplog):
+    """The extreme and the give-back are one-way ratchets: a print outside the
+    widened NBBO that crosses nothing is held, not stepped."""
+    caplog.set_level(logging.INFO, logger="swingbot.core.planning.ext_feed")
+    tape, store, mgr = _env(_partial(103.0))
+    mgr.poll(now=tape.at(108.0, T1, 107.9, 108.1))
+    before = store.get("p1").runner_high_close
+    tape.at(118.0, T2)
+    tape.quote = QuoteDetail("AAPL", 118.0, T2, 107.9, 108.1, T2, "alpaca")
+    assert _tr(mgr.poll(now=T2)) == []
+    plan = store.get("p1")
+    assert (plan.runner_high_close, plan.working_stop) == (before, 103.0)
+    assert "outside_nbbo" in caplog.text
+
+
+def test_a_good_print_crossing_no_leg_still_moves_the_runner_extreme():
+    tape, store, mgr = _env(_partial(103.0))
+    mgr.poll(now=tape.at(108.0, T1, 107.9, 108.1))
+    mgr.poll(now=tape.at(109.0, T2, 108.9, 109.1))
+    assert store.get("p1").runner_high_close == 109.0

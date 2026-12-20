@@ -183,7 +183,7 @@ class ExtFeedMixin:
             if not self._woken_poll:
                 self._reset_legs(plan.plan_id, keep=crossed)
             if not crossed:
-                return self._step_obs(plan, obs, now) if obs.sampled else []
+                return self._step_uncrossed(plan, obs, quote, now)
             self._after_hold = any(self._ext_hits.get((plan.plan_id, leg), 0)
                                    for leg in crossed)    # a held first print precedes this one
             if not self._admitted(plan, obs, quote, crossed, now):
@@ -193,6 +193,19 @@ class ExtFeedMixin:
         finally:
             self._obs = None
             self._after_hold = False
+
+    def _step_uncrossed(self, plan, obs, quote, now):
+        """A print crossing no leg still moves the extreme, the give-back and the
+        structure trail -- one-way ratchets -- so a poll print outside the widened
+        NBBO is held like a crossing one, never stepped."""
+        if not obs.sampled:
+            return []
+        if ext_prints.quote_verdict(obs.price, quote, now, _planned_risk(plan)) == ext_prints.REJECT_NBBO:
+            log.info("plan %s (%s): %s print %.4f at %s ignored (%s)",
+                     plan.plan_id, plan.ticker, obs.source, obs.price, obs.at,
+                     ext_prints.REJECT_NBBO)
+            return self._held(plan, obs, now)
+        return self._step_obs(plan, obs, now)
 
     def _held(self, plan, obs, now):
         """A crossing poll print not admitted books no leg, but the rule _step
