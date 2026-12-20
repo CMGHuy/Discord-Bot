@@ -22,7 +22,9 @@ Dockerfile puts the bundle, which is
 the part a tmp_path cannot cover, and it is one test rather than a
 filesystem-wide side effect.
 """
+import json
 import os
+from pathlib import Path
 
 import pytest
 
@@ -378,3 +380,16 @@ def test_every_angular_route_is_served_on_reload():
         f"routes in app.routes.ts that Flask will 404 on reload: {missing}. "
         f"Add them to spa.WORKSPACES."
     )
+
+
+def test_the_service_worker_leaves_api_navigations_to_the_server():
+    """The CV preview iframe and "Open in new tab" navigate to
+    /api/v1/credit/cv, which has no extension: under Angular's default
+    navigationUrls the worker answers with index.html, so the Dashboard
+    shows inside the CV card. Setting the key replaces the defaults, so
+    they are restated here."""
+    config = json.loads((Path(__file__).parents[2] / "frontend" / "ngsw-config.json").read_text(encoding="utf-8"))
+
+    assert config.get("navigationUrls") == [
+        "/**", "!/**/*.*", "!/**/*__*", "!/**/*__*/**", "!/api/**",
+    ]
