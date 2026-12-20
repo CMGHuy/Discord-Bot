@@ -69,6 +69,13 @@ def test_the_plan_covers_every_width_theme_and_variant():
     _assert_states_are_well_formed(plan["states"])
 
 
+def test_the_plan_shoots_the_guide_at_its_own_destination():
+    """v274 A3: Guide left Insights; its old path is a client redirect, not a page."""
+    plan = sh.load_plan()
+    assert "guide" in plan["routes"]
+    assert not [route for route in plan["routes"] if route.startswith("insights/guide")]
+
+
 def test_prune_har_drops_the_unanswered_entries(tmp_path):
     har = tmp_path / "shot.har"
     entries = [{"request": {"url": "/api/a"}, "response": {"status": status}} for status in (200, -1, 503)]

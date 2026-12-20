@@ -318,6 +318,29 @@ Where the 44 s goes (MU, the first early post, 12:31:48 → 12:32:33 UTC): frame
 
 Reserve: no plan was held, so the session says nothing about the 25 % reserve. Held vs early-posted score p50 cannot be compared.
 
+### Rollout step 3: `STREAM_MONITOR=on`, 2026-12-16 (V263-23)
+
+Switch on 2026-12-15 19:27 UTC (mirror commit 786f31c58), NY session 2026-12-16, bot 2.24.2. `ALERT_EARLY_POST` was on. Read on 2026-12-17, after the window closed.
+
+| Measure | Value | Target |
+|---|---|---|
+| `touch_to_detect_s`, stream exits: p50 / p90 (n) | 19.3 s / 30.1 s (6) | p90 <= 10 s: missed |
+| Stream uptime, 04:00-20:00 ET | 99.93 % (40.3 s down; 0 failure outages, 0 over 5 min) | >= 99 %: met |
+| `source=poll` share, streamable tickers while connected | 6 of 12 (50 %) | reported, no target (IEX coverage; a proxy that can only overstate it) |
+| Exits 17:00-20:00 ET by source | poll 1, stream 0 | stream 0 under default quiet hours |
+
+`events_report` gave the same `touch_to_detect_s`, so no poll exit carried a value. Thirteen exits that day.
+
+Measurement notes: the plan's scratch script reset the start of the connected interval on every repeated `stream.up` (a restart logs no `stream.down`), which gave "0 covered"; the figures above are from the corrected walk. Restarts at 13:47, 21:48 and 22:05 UTC logged no `stream.down`, so uptime does not count those gaps and is slightly high.
+
+**Quiet hours (corrected at close-out).** Production runs `SESSION_MODEL=23x5`, under which the poll window follows the market phase and ignores quiet hours (`plan_manager._poll_window`), so a woken pass between 17:00 and 20:00 ET does step plans. Quiet hours limit a woken pass only under `SESSION_MODEL=rth`, which is what `tests/commands/test_stream_monitor.py::test_quiet_hours_woken_pass_closes_nothing` pins.
+
+**Fixed at close-out.** A woken pass counted toward the outside-regular two-print confirmation (`ext_feed.py`), so two observations could be seconds apart instead of 60 s. Only the 60 s tick confirms now.
+
+**Heat rows (step 2).** Production never came near the cap or the reserve, so the session is no evidence for either limit. Since v267 a held plan that breaches the cap is rejected at issue, not posted with size 0.
+
+**Decision (partner, 2026-12-17):** kept on, follow-up opened. The p90 detect time of 30.1 s is three times the 10 s target (n = 6), so where the time goes is still to be investigated; uptime met its target. This replaces the 2026-12-16 mid-session decision, which was withdrawn.
+
 ## Panel review
 
 Panel 2026-12-02 (veteran-trader, risk-manager, staff-engineer). Part A
@@ -346,3 +369,18 @@ became a wake-up for the existing monitors instead of a fill at the print.
 - veteran-trader + risk-manager: reserve untuned; drawdown effect -- applied: scores logged; trade-count effect stated
 - veteran-trader: scan-start metric; no weekend validation -- applied
 - risk-manager: heat guard in goals -- applied
+
+## Pre-close-out panel
+
+Panel 2026-12-17 (veteran-trader, risk-manager, staff-engineer) over the merged diff and Results.
+
+- veteran-trader (BLOCKING): woken passes counted toward the outside-regular confirmation -- applied: only the 60 s tick confirms
+- veteran-trader: quiet-hours limit false under `23x5` -- applied: Results corrected
+- veteran-trader: a delayed outbox alert can post for an already ACTIVE or PARTIAL plan with nothing saying so -- carried
+- veteran-trader: early posts take `MAX_ALERTS_PER_SCAN` slots in completion order -- carried
+- risk-manager: the fallback embed lacks the kill-switch warning and size line -- carried
+- risk-manager: overflow past the alert cap after early posts is only logged -- carried
+- risk-manager: the early reserve ignores resting plans (the full cap still holds) -- carried
+- risk-manager: heat rows prove nothing about the cap; size-0 wording out of date -- applied: Results note
+- staff-engineer: no rollback boundary for the `alert` queue kind -- applied: `1914b382` in `INCOMPATIBLE_BOUNDARIES`
+- staff-engineer: woken passes repeat every 2 s while a price stays beyond a level; quote cost unmeasured -- carried into the latency follow-up

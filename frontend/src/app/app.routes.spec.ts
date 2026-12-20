@@ -128,18 +128,22 @@ describe('routing, authenticated', () => {
       .not.toContain('workspaces/stubs');
   });
 
-  it('serves the Guide at /insights/guide and /insights/guide/:slug from one lazy parent (v236)', async () => {
-    const route = routes.find((item) => item.path === 'insights/guide');
+  it('serves the Guide at /guide and /guide/:slug from one lazy parent (v236, v274)', async () => {
+    const route = routes.find((item) => item.path === 'guide');
     expect(route?.canMatch).toEqual([authGuard]);
+    expect(route?.title).toBe('Guide');
     const [parent, ...rest] = await route!.loadChildren!() as Routes;
     expect(rest).toEqual([]);
     expect(parent.children?.map((child) => child.path)).toEqual(['', ':slug']);
     for (const child of parent.children ?? []) expect(await child.loadComponent!()).toBeDefined();
   });
 
-  it('declares the Guide after Reports, so the Insights sections keep rail order', () => {
+  it('declares the old Guide paths as redirects above the catch-all (v274)', () => {
     const at = (path: string) => routes.findIndex((r) => r.path === path);
-    expect(at('insights/guide')).toBe(at('insights/reports') + 1);
+    expect(routes[at('insights/guide')]).toEqual({ path: 'insights/guide', pathMatch: 'full', redirectTo: 'guide' });
+    expect(routes[at('insights/guide/:slug')]).toEqual({ path: 'insights/guide/:slug', redirectTo: 'guide/:slug' });
+    expect(at('insights/guide')).toBeLessThan(at('**'));
+    expect(at('insights/guide/:slug')).toBeLessThan(at('**'));
   });
 });
 
@@ -148,7 +152,7 @@ describe('route data readiness contract', () => {
   const expected = [
     'dashboard', 'trades', 'trades/:id', 'plans/:id', 'insights/analytics', 'calendar',
     'watchlist', 'watchlist/:symbol', 'risk', 'system', 'system/versions', 'insights/research',
-    'insights/reports', 'insights/guide',
+    'insights/reports', 'guide',
   ] as const;
 
   it('keeps every authenticated workspace lazy, scoped, and resolver-backed', async () => {
@@ -214,13 +218,17 @@ describe('routing, unauthenticated', () => {
 @Component({ template: '' })
 class Blank {}
 
+/** The stubs that keep a child route, so a detail URL under them resolves. */
+const STUB_CHILD: Readonly<Record<string, string>> = { calendar: ':date', guide: ':slug' };
+
 function stubbed(): Routes {
   return routes.map((route) => {
     if (!route.loadChildren && !route.loadComponent) return route;
     const { loadChildren: _lazy, loadComponent: _component, ...rest } = route;
     void _lazy; void _component;
-    return route.path === 'calendar'
-      ? { ...rest, children: [{ path: '', component: Blank }, { path: ':date', component: Blank }] }
+    const child = STUB_CHILD[route.path ?? ''];
+    return child
+      ? { ...rest, children: [{ path: '', component: Blank }, { path: child, component: Blank }] }
       : { ...rest, component: Blank };
   });
 }
@@ -257,8 +265,20 @@ describe('v202 section routes and redirects', () => {
     ['/reports', '/insights/reports'],
     ['/versions', '/system/versions'],
     ['/insights', '/insights/analytics'],
+    ['/insights/guide', '/guide'],
+    ['/insights/guide/glossary', '/guide/glossary'],
   ])('redirects %s to %s, keeping the query string and fragment', async (from, to) => {
     expect((await land(`${from}?tab=tuning&page=2#x`)).url).toBe(`${to}?tab=tuning&page=2#x`);
+  });
+
+  it('lands an old chapter link with its heading on the same chapter under /guide (v274)', async () => {
+    const landed = await land('/insights/guide/glossary#r-multiple');
+    expect(landed.url).toBe('/guide/glossary#r-multiple');
+    expect(landed.paths).toEqual([undefined, 'guide', ':slug']);
+  });
+
+  it('serves the Guide itself at /guide (v274)', async () => {
+    expect((await land('/guide')).paths).toEqual([undefined, 'guide', '']);
   });
 
   it.each(['/cancels', '/trades/cancels'])('sends %s to the Analytics Cancels tab', async (from) => {
@@ -316,7 +336,7 @@ describe('v202 section routes and redirects', () => {
     ['insights/analytics', 'Analytics', 'What already happened, measured'],
     ['insights/research', 'Research', 'Every pre-registration and its verdict'],
     ['insights/reports', 'Reports', 'What the measurements say about entries and gates'],
-    ['insights/guide', 'Guide', 'How the bot finds, builds, sizes and closes trades'],
+    ['guide', 'Guide', 'How the bot finds, builds, sizes and closes trades'],
     ['system/versions', 'Versions', "What's deployed, and when it changed"],
   ])('declares %s with its section title and the page subtitle unchanged', (path, title, subtitle) => {
     const route = routes.find((r) => r.path === path);
@@ -335,7 +355,8 @@ describe('v202 section routes and redirects', () => {
   });
 
   it('keeps no old path as a real page', () => {
-    const old = ['trades/calendar', 'trades/calendar/:date', 'cancels', 'analytics', 'research', 'reports', 'versions'];
+    const old = ['trades/calendar', 'trades/calendar/:date', 'cancels', 'analytics', 'research', 'reports', 'versions',
+      'insights/guide', 'insights/guide/:slug'];
     for (const path of old) {
       const route = routes.find((r) => r.path === path);
       expect(route?.redirectTo, path).toBeTruthy();

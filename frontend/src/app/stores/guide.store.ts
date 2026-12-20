@@ -34,7 +34,7 @@ export const GuideStore = signalStore(
     chapters: [], bodies: {}, status: 'idle', error: null, chapterStatus: {},
   }),
   withComputed(({ chapters }) => ({
-    /** The chapter `/insights/guide` opens on: the first in reading order. */
+    /** The chapter `/guide` opens on: the first in reading order. */
     firstSlug: computed<string | null>(() => chapters()[0]?.slug ?? null),
   })),
   withMethods((store, api = inject(ApiClient)) => {

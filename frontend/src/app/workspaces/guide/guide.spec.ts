@@ -28,7 +28,7 @@ const INDEX: GuideIndex = { chapters: [
 ] };
 
 const BODY = [
-  '> **In plain words** paper trades only.', '', '## Swing horizons', '', 'See the [glossary](/insights/guide/glossary#r-multiple).',
+  '> **In plain words** paper trades only.', '', '## Swing horizons', '', 'See the [glossary](/guide/glossary#r-multiple).',
   '', '<!-- figure:test-figure -->', '', '### Masked', '',
   '<details><summary>Under the hood</summary>', '', '`strategy_types.py`', '', '</details>',
 ].join('\n');
@@ -105,7 +105,7 @@ describe('Guide page: one chapter', () => {
   it('gives every heading its server anchor and a permalink', async () => {
     const { el } = await openGuide('what-it-is');
     expect([...el.querySelectorAll('.md > h2, .md > h3')].map((h) => h.id)).toEqual(['swing-horizons', 'masked']);
-    expect(el.querySelector('#masked a.permalink')!.getAttribute('href')).toBe('/insights/guide/what-it-is#masked');
+    expect(el.querySelector('#masked a.permalink')!.getAttribute('href')).toBe('/guide/what-it-is#masked');
   });
 
   it('scrolls a deep link to its heading', async () => {
@@ -119,8 +119,8 @@ describe('Guide page: one chapter', () => {
   it('routes an in-guide link through the router', async () => {
     const { el } = await openGuide('what-it-is');
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
-    el.querySelector<HTMLAnchorElement>('.md p a[href^="/insights"]')!.click();
-    expect(navigate).toHaveBeenCalledWith('/insights/guide/glossary#r-multiple');
+    el.querySelector<HTMLAnchorElement>('.md p a[href^="/guide/"]')!.click();
+    expect(navigate).toHaveBeenCalledWith('/guide/glossary#r-multiple');
   });
 
   it('names the chapter in the breadcrumb on a chapter URL', async () => {
@@ -155,10 +155,10 @@ describe('Guide page: contents at three widths', () => {
     const { el } = await openGuide('what-it-is');
     const rail = el.querySelector('nav.guide-rail')!;
     expect([...rail.querySelectorAll('a.toc-chapter')].map((a) => a.getAttribute('href')))
-      .toEqual(['/insights/guide/what-it-is', '/insights/guide/glossary']);
+      .toEqual(['/guide/what-it-is', '/guide/glossary']);
     expect(rail.querySelector('a[aria-current="page"]')!.textContent!.trim()).toBe('What the bot is (and isn’t)');
     expect([...rail.querySelectorAll('a.toc-heading')].map((a) => a.getAttribute('href')))
-      .toEqual(['/insights/guide/what-it-is#swing-horizons', '/insights/guide/what-it-is#masked']);
+      .toEqual(['/guide/what-it-is#swing-horizons', '/guide/what-it-is#masked']);
     expect(el.querySelector('button.guide-contents')).toBeNull();
     expect(el.querySelector('sb-select.guide-picker')).toBeNull();
   });
@@ -166,7 +166,7 @@ describe('Guide page: contents at three widths', () => {
   it('desktop: lists headings only for the open chapter', async () => {
     const { el } = await openGuide('glossary');
     expect([...el.querySelectorAll('nav.guide-rail a.toc-heading')].map((a) => a.getAttribute('href')))
-      .toEqual(['/insights/guide/glossary#r-multiple']);
+      .toEqual(['/guide/glossary#r-multiple']);
   });
 
   it('tablet: a Contents button opens the drawer with the same list', async () => {
@@ -203,7 +203,7 @@ describe('Guide page: contents at three widths', () => {
     select.value = 'glossary';
     select.dispatchEvent(new Event('change'));
     await settle(fixture);
-    expect(navigate).toHaveBeenCalledWith(['/insights/guide', 'glossary']);
+    expect(navigate).toHaveBeenCalledWith(['/guide', 'glossary']);
   });
 });
 
@@ -242,7 +242,7 @@ describe('Guide page: search', () => {
     http.expectOne('/api/v1/guide/glossary').flush(GLOSSARY);
     await settle(fixture);
     const hit = el.querySelector<HTMLAnchorElement>('a.guide-result')!;
-    expect(hit.getAttribute('href')).toBe('/insights/guide/what-it-is#swing-horizons');
+    expect(hit.getAttribute('href')).toBe('/guide/what-it-is#swing-horizons');
     expect(hit.querySelector('.result-title')!.textContent!.trim()).toBe('Swing horizons');
   });
 
@@ -253,7 +253,7 @@ describe('Guide page: search', () => {
     http.expectOne('/api/v1/guide/glossary').flush(GLOSSARY);
     await settle(fixture);
     expect([...el.querySelectorAll('a.guide-result')].map((a) => a.getAttribute('href')))
-      .toEqual(['/insights/guide/glossary#r-multiple']);
+      .toEqual(['/guide/glossary#r-multiple']);
     expect(el.querySelector('a.guide-result .result-text')!.textContent).toContain('One R is the risk.');
   });
 

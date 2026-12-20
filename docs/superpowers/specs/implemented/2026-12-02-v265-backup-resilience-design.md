@@ -198,7 +198,12 @@ commit; the `trap` only adds a teardown.
 
 ## Results
 
-_Filled after the first scheduled pull and drill._
+Rollout readings, 2026-12-16 (VM read-only via `ssh-hetzner.sh`):
+
+- Drill cron `30 4 2 * *` installed once under the `# v116 PITR` marker. Hand-run drill 2026-12-15: `VERDICT 2026-12-15 target=2026-12-15 09:29:29+00 PASS`, counts `trades=1746 plans=1442 signal_state=5190` equal on production and restore, restic spot check `market_data/daily/V.csv` hash equal.
+- Freshness watch: all six items (`backup_db`, `pc_pull`, `pitr_backup`, `pitr_drill`, `pitr_verify`, `restic_hourly`) `bad: false`, `notified_day: null`, last evaluated 2026-12-16T20:15Z.
+- PC pull: Windows task `SwingBot backup pull` installed by the partner; `pc_pull.json` and `LAST_PC_PULL` on the VM (2026-12-15T10:29:40Z). The first unattended run (2026-12-16 08:23 UTC, after the PC woke past 09:00) started twice in the same second; one copy took the lock and died without logging, the other was refused (task exit 2). Hand-started runs the same evening passed (252 MB, then 4 MB). Hardening shipped: `start pid=`/`finish pid= rc=` lines in `pull_task.log`, and the task sets `PULL_REFUSE_RC=0` so a refused copy exits 0. The partner re-runs `install_pull_task.ps1` to register it. Root cause of the silent death is unexplained; a start line with no finish line in `pull_task.log` marks the next occurrence.
+- The first scheduled drill (2027-01-02 04:30 UTC) is appended here afterwards, not waited on.
 
 ## Panel review
 

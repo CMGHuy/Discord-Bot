@@ -13,6 +13,9 @@ from tests.fake_feed import FakePriceFeed
 from tests.planning.test_plan_engine_model import _plan
 from tests.planning.test_plan_manager_pending import _pending
 
+# poll() reads the wall clock for its session phase (v267): pin rth.
+pytestmark = pytest.mark.usefixtures("rth_session")
+
 CASES = [
     ("filled", {"entry_price": 106.0, "live_price": 106.0},
      "Plan filled: AAPL id=p1 bullish price=106.00"),

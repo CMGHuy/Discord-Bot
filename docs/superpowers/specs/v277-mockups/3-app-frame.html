@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Bomeo Capital: app frame</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+body.desk{--bg:#0b0c0e;--bar:#0f1114;--panel:#121417;--over:#1f2328;--line:#1f2328;--line2:#31363e;--ink:#e7e9ec;--soft:#b4bac3;--mute:#8b939e;--act:#e0a63a;--as:rgba(224,166,58,.14);--pos:#37b982;--neg:#ee5d5d;--warn:#f28b4b}
+body.navy{--bg:#00131f;--bar:#001a2a;--panel:#001e30;--over:#073652;--line:#0d3650;--line2:#1d5373;--ink:#f4f9fc;--soft:#c8e1ef;--mute:#8fb3c8;--act:#5aa9d6;--as:rgba(50,142,192,.24);--pos:#53ceb5;--neg:#f07a7a;--warn:#f28b4b}
+*{box-sizing:border-box}body{margin:0;background:#050607;color:#e7e9ec;font:14px/1.45 'IBM Plex Sans',system-ui,sans-serif}
+button{font:inherit;color:inherit}.num{font-family:'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.pick{position:sticky;top:0;z-index:9;display:flex;gap:10px;padding:12px 24px;background:#0f1114;border-bottom:1px solid #31363e}
+.pick button{text-align:left;padding:10px 14px;border:1px solid #31363e;border-radius:3px;background:#121417;cursor:pointer}.pick .o{flex:1}
+.pick .selected,.pick .on{border-color:#e7e9ec;background:#1f2328}.pick b{display:block;font-size:15px;font-weight:600}.pick span{color:#8b939e;font-size:13px}
+.wrap{padding:22px 24px 60px;display:grid;gap:26px;justify-items:center;overflow-x:auto}.cap{width:1300px;max-width:100%;color:#8b939e;font-size:13px;margin:0 0 -18px}
+.dev{background:var(--bg);color:var(--ink);border:1px solid #31363e;position:relative;overflow:hidden}
+.desk1{width:1300px;height:470px;display:grid;grid-template-columns:52px 1fr}.pair{display:flex;gap:26px;width:1300px;align-items:flex-start}.tab{width:768px;height:600px;display:grid;grid-template-columns:52px 1fr;flex:none}.pho{width:390px;height:600px;flex:none}
+.dev>div{min-width:0}
+.rail{background:var(--bar);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:4px;padding:9px 0}.rail i{width:36px;height:36px;display:grid;place-items:center;border-radius:3px;color:var(--mute)}.rail i.on{color:var(--act);background:var(--as)}svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+.logo{font-weight:600;font-size:18px;color:var(--act);height:34px;display:grid;place-items:center}
+.bar{height:48px;display:flex;align-items:center;gap:16px;padding:0 16px;background:var(--bar);border-bottom:1px solid var(--line);white-space:nowrap}.bar .sp{flex:1}.bar h1{font-size:16px;font-weight:600;margin:0}
+.q{display:inline-flex;gap:7px;font-size:13px;align-items:baseline}.q>b{font-weight:500;color:var(--soft)}.up{color:var(--pos)}.dn{color:var(--neg)}
+.st{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 10px;border:1px solid var(--line2);border-radius:3px;background:none;font-size:13px;cursor:pointer}.st:hover{background:var(--over)}.dot{width:7px;height:7px;border-radius:50%;background:var(--pos)}
+.av{width:28px;height:28px;border-radius:50%;background:var(--over);display:grid;place-items:center;font-size:12px;color:var(--soft)}
+.tape{height:30px;display:flex;gap:26px;align-items:center;padding:0 16px;border-bottom:1px solid var(--line);overflow:hidden;white-space:nowrap;background:var(--bg)}
+.two .one-only,.one .two-only{display:none!important}
+.body{padding:14px 16px;display:grid;gap:12px;align-content:start}.p{background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:14px}.big{font-size:34px;font-weight:500;line-height:1.15}.m{color:var(--mute);font-size:13px}
+.hero{display:grid;grid-template-columns:1fr 250px;gap:12px}.k{display:grid;gap:12px;align-content:space-between}.k div div{font-size:18px}
+.menu{position:absolute;z-index:5;right:16px;top:52px;width:310px;background:var(--over);border:1px solid var(--line2);border-radius:3px;box-shadow:0 14px 34px rgba(0,0,0,.5);padding:6px 14px;display:none}.open .menu{display:block}.menu p{display:flex;justify-content:space-between;margin:0;padding:8px 0;border-bottom:1px solid var(--line2);font-size:13.5px}.menu p:last-child{border:0}.menu p span:first-child{color:var(--mute)}
+.nav{position:absolute;left:0;right:0;bottom:0;height:58px;display:grid;grid-template-columns:repeat(5,1fr);background:var(--bar);border-top:1px solid var(--line)}.nav div{display:grid;place-items:center;align-content:center;gap:2px;font-size:12px;color:var(--mute)}.nav .on{color:var(--act)}
+table{width:100%;border-collapse:collapse;font-size:13.5px}td{height:34px;border-top:1px solid var(--line)}tr:first-child td{border:0}td:not(:first-child){text-align:right}
+</style></head><body class="desk one">
+<div class="pick"><button class="o selected" data-choice="one-bar" data-v="one"><b>1. One bar</b><span>48px. Three indices, one status button that opens the rest. Prices for your symbols live on the pages that need them.</span></button>
+<button class="o" data-choice="bar-plus-tape" data-v="two"><b>2. Bar plus ticker tape</b><span>78px. Same bar, with the scrolling symbol prices kept as a thin second row on desktop and tablet.</span></button>
+<button data-t="desk" class="on">Trading desk</button><button data-t="navy">Dark blue</button></div>
+<div class="wrap" id="w"></div>
+<script>
+const I={d:'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z',w:'M4 6h16M4 12h16M4 18h10',t:'M7 3v4M7 15v5M5 7h4v8H5zM17 4v5M17 16v4M15 9h4v7h-4z',c:'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',r:'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z',m:'M4 12h1.5M11.3 12h1.5M18.5 12h1.5',s:'M11 5a6 6 0 100 12 6 6 0 000-12M16 16l4 4'};
+const ic=k=>`<svg class="i" viewBox="0 0 24 24"><path d="${I[k]}"/></svg>`,q=(n,v,c)=>`<span class="q"><b>${n}</b><span class="num">${v}</span><span class="num ${c[0]=='+'?'up':'dn'}">${c}</span></span>`;
+const rail=`<div class="rail"><div class="logo">B</div><i class="on">${ic('d')}</i><i>${ic('w')}</i><i>${ic('t')}</i><i>${ic('c')}</i><i>${ic('r')}</i></div>`;
+const tape=`<div class="tape two-only">${[['ORCL','110.63','+12.20%'],['DELL','321.32','+7.61%'],['MSTR','53.43','−9.53%'],['AAPL','327.23','−1.64%'],['AMD','451.08','+8.49%'],['GEV','762.17','+7.93%'],['AMZN','249.70','−1.41%']].map(a=>q(...a)).join('')}</div>`;
+const st=s=>`<button class="st"><span class="dot"></span>${s?'Correction':'Market open, correction'}<span class="m">▾</span></button>`;
+const menu=`<div class="menu"><p><span>Trend</span><span>Correction, 13 sessions</span></p><p><span>S&amp;P 500 vs 200-day</span><span class="num dn">−6.1%</span></p><p><span>VIX</span><span class="num">24.5</span></p><p><span>Last scan</span><span>2 min ago</span></p><p><span>Risk in use</span><span class="num">€211 of €59,884</span></p><p><span>Killswitch</span><span>Ready</span></p><p><span>Voice alerts</span><span style="color:var(--act)">Turn on</span></p></div>`;
+const ch='<svg viewBox="0 0 600 110" width="100%" height="110" preserveAspectRatio="none"><path d="M0 86L40 78 80 92 120 66 160 70 200 44 240 52 280 34 320 46 360 40 400 50 440 30 480 38 520 20 560 28 600 14" fill="none" stroke="var(--ink)" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>';
+const eq=`<div class="p"><div class="m">Paper portfolio</div><div class="big num">€998,064.41</div><div><span class="num up">+€1,284.20 (+0.13%)</span> <span class="m">this month</span></div>${ch}</div>`;
+const tb=`<div class="p" style="padding:4px 14px"><table>${[['ORCL','110.63','+1.95%'],['SMCI','22.99','+1.93%'],['DELL','321.32','−0.26%'],['SNDK','91.20','−0.51%']].map(r=>`<tr><td><b style="font-weight:600">${r[0]}</b></td><td class="num">${r[1]}</td><td class="num ${r[2][0]=='+'?'up':'dn'}">${r[2]}</td></tr>`).join('')}</table></div>`;
+const k=`<div class="p k">${[['Expectancy','+0.09R'],['Win rate','34.9%'],['Open profit','+€77.27']].map(a=>`<div><span class="m">${a[0]}</span><div class="num">${a[1]}</div></div>`).join('')}</div>`;
+document.getElementById('w').innerHTML=`<p class="cap">Desktop. Click the status button in any frame. Invented figures.</p>
+<div class="dev desk1">${rail}<div><div class="bar"><h1>Dashboard</h1>${q('S&amp;P 500','6,214.80','−0.42%')}${q('Nasdaq 100','22,871.35','+0.18%')}${q('VIX','24.50','+3.1%')}<span class="sp"></span>${st()}<button class="st" style="width:190px;color:var(--mute)">${ic('s')}Search<span style="margin-left:auto">Ctrl K</span></button><span class="av">HC</span></div>${tape}<div class="body"><div class="hero">${eq}${k}</div>${tb}</div></div>${menu}</div>
+<p class="cap">Tablet and phone</p><div class="pair"><div class="dev tab">${rail}<div><div class="bar"><h1>Dashboard</h1>${q('S&amp;P 500','6,214.80','−0.42%')}<span class="sp"></span>${st()}<button class="st" aria-label="Search">${ic('s')}</button><span class="av">HC</span></div>${tape}<div class="body">${eq}${tb}</div></div>${menu}</div>
+<div class="dev pho"><div class="bar" style="gap:10px"><span class="logo">B</span><h1>Dashboard</h1><span class="sp"></span>${st(1)}<button class="st" aria-label="Search">${ic('s')}</button></div><div class="body">${eq}${tb}</div><div class="nav">${[['d','Home'],['w','Watchlist'],['t','Trades'],['c','Calendar'],['m','More']].map((a,i)=>`<div class="${i?'':'on'}">${ic(a[0])}${a[1]}</div>`).join('')}</div>${menu}</div></div>`;
+const B=document.body;document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{B.classList.remove('one','two');B.classList.add(b.dataset.v);document.querySelectorAll('[data-v]').forEach(x=>x.classList.toggle('selected',x===b))});
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{B.classList.remove('desk','navy');B.classList.add(b.dataset.t);document.querySelectorAll('[data-t]').forEach(x=>x.classList.toggle('on',x===b))});
+document.querySelectorAll('.dev').forEach(d=>d.querySelector('.st').onclick=()=>d.classList.toggle('open'));
+</script></body></html>

@@ -19,6 +19,9 @@ from tests.helpers import make_ohlcv
 from tests.planning.test_plan_engine_model import _plan
 from tests.store_seed import seed_store
 
+# poll() reads the wall clock for its session phase (v267): pin rth.
+pytestmark = pytest.mark.usefixtures("rth_session")
+
 DIRECTIONS = ("bullish", "bearish")
 
 #: Levels per side. The stop sits 1.5% from the 100.00 limit, inside the

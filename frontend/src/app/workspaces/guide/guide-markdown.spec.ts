@@ -73,12 +73,12 @@ describe('applyHeadingAnchors', () => {
   it('sets ids in document order across segments and links each heading to itself', () => {
     const host = container('<div class="md"><h2>Swing horizons</h2></div><div class="fig"><h2>Not prose</h2></div>'
       + '<div class="md"><p>x</p><h3>Masked</h3></div>');
-    applyHeadingAnchors(host, HEADINGS, '/insights/guide/what-it-is');
+    applyHeadingAnchors(host, HEADINGS, '/guide/what-it-is');
     const [h2, h3] = host.querySelectorAll<HTMLElement>('.md > h2, .md > h3');
     expect([h2.id, h3.id]).toEqual(['swing-horizons', 'masked']);
     expect(host.querySelector('.fig h2')!.id).toBe('');
     const link = h2.querySelector('a.permalink')!;
-    expect(link.getAttribute('href')).toBe('/insights/guide/what-it-is#swing-horizons');
+    expect(link.getAttribute('href')).toBe('/guide/what-it-is#swing-horizons');
     expect(link.getAttribute('aria-label')).toBe('Link to this section: Swing horizons');
     expect(link.classList).toContain('sb-hit');
   });
@@ -105,8 +105,8 @@ describe('scrollToAnchor', () => {
 
 describe('internalGuideUrl', () => {
   it.each([
-    ['#masked', 'what-it-is', '/insights/guide/what-it-is#masked'],
-    ['/insights/guide/glossary#r-multiple', 'pipeline', '/insights/guide/glossary#r-multiple'],
+    ['#masked', 'what-it-is', '/guide/what-it-is#masked'],
+    ['/guide/glossary#r-multiple', 'pipeline', '/guide/glossary#r-multiple'],
     ['/risk', null, '/risk'],
     ['#', 'pipeline', null],
     ['#masked', null, null],
@@ -114,5 +114,9 @@ describe('internalGuideUrl', () => {
     ['https://example.com', 'pipeline', null],
   ])('maps %s on %s to %s', (href, slug, expected) => {
     expect(internalGuideUrl(href, slug)).toBe(expected);
+  });
+
+  it('still routes an old /insights/guide link, which the router redirects (v274)', () => {
+    expect(internalGuideUrl('/insights/guide/glossary#r-multiple', 'pipeline')).toBe('/insights/guide/glossary#r-multiple');
   });
 });

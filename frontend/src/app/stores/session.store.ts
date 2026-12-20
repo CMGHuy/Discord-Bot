@@ -44,7 +44,7 @@ interface SessionState {
 }
 
 /** The URL a visitor arrived on, kept whole: the fragment too, or a shared
- *  link to a guide heading (`/insights/guide/glossary#r-multiple`) would land
+ *  link to a guide heading (`/guide/glossary#r-multiple`) would land
  *  at the top of its chapter after sign-in (v236). */
 export function arrivalUrl(loc: Pick<Location, 'pathname' | 'search' | 'hash'> = location): string {
   return `${loc.pathname}${loc.search}${loc.hash}`;

@@ -555,6 +555,23 @@ Brief findings resolved here (the code wins over the spec):
     rendering (~19 s) and the early-post queue wait (~15 s) dominate. A follow-up spec
     (simple alert first, chart later) targets 15 s. V263-23 is next. V263-24 may
     start one release after 2026-12-14.
+30. **V263-24 done (2026-12-15), Steps 1-7.** Commit dc2577435, merged to `main` in
+    b8391b4a2 (releases 2.24.0/2.24.1 came after the verdict). `early_shadow.py`,
+    `early_post_report.py` and their tests are deleted; V273-14 therefore creates the
+    report fresh. The local replica sync before the tests failed (incremental MISMATCH on
+    four pruned tables; `--full` blocked by another session's open connection), and the
+    tests ran on their own test databases. Deployed 2026-12-15 (image sha-a6b117c59,
+    bot 2.24.2). Step 8 done: partner chose delete, and the VM file (296 lines) was removed
+    2026-12-15. Left: V263-23 and `/close-out`.
+31. **V263-23 in progress.** Steps 1-4 done 2026-12-15. The dry run on 12-14 gave
+    uptime 0.0 %, n 0 and switch off, as expected. Production quiet hours are 23-08 Berlin,
+    17:00-02:00 ET. The partner chose the 2026-12-16 session. `STREAM_MONITOR=on` since
+    19:27 UTC (mirror 786f31c58); the first `stream.up` had 8 symbols and the SIGHUP
+    reload was clean. Next: Step 5 around 15:30 UTC 12-16, then Step 6 after 01:00 UTC
+    12-17, then Steps 7-8. Step 8 writes its own item (number it 32). No deploy to
+    production during the 12-16 session.
+
+32. **V263-23 (2026-12-17): `STREAM_MONITOR` kept on by the partner.** touch_to_detect_s p90 30.1 s (n 6), uptime 99.93 %, poll share 50 %. Quiet-hours gap recorded in the spec's Results as a known limit. Follow-up owed: find where the stream's detect latency goes. Left: `/close-out`.
 
 Open for the controller to check (resolved 2026-12-03):
 

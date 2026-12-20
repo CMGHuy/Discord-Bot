@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-15 14:00:10 UTC",
+  "generated_at": "2026-12-17 12:45:59 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
     "bot"
   ],
   "current": {
-    "ui": "1.61.0",
-    "bot": "2.24.1"
+    "ui": "1.62.0",
+    "bot": "2.24.4"
   },
   "releases": [
     {
@@ -3367,6 +3367,58 @@
       "versions": {
         "ui": "1.61.0",
         "bot": "2.24.1"
+      },
+      "changed": [
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-15",
+      "last_seen": "2026-12-15",
+      "commit": "a2265fa2",
+      "subject": "release(bot): 2.24.2 -- v260 production bug sweep closed after six-day gateway check",
+      "versions": {
+        "ui": "1.61.0",
+        "bot": "2.24.2"
+      },
+      "changed": [
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-16",
+      "last_seen": "2026-12-16",
+      "commit": "038e6029",
+      "subject": "release(ui): 1.62.0 -- Guide is a rail destination at /guide",
+      "versions": {
+        "ui": "1.62.0",
+        "bot": "2.24.2"
+      },
+      "changed": [
+        "ui"
+      ]
+    },
+    {
+      "date": "2026-12-16",
+      "last_seen": "2026-12-16",
+      "commit": "8fe02534",
+      "subject": "release(bot): 2.24.3 -- v265 backup resilience: scheduled PC pull, backup freshness watch, monthly restore drill",
+      "versions": {
+        "ui": "1.62.0",
+        "bot": "2.24.3"
+      },
+      "changed": [
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-17",
+      "last_seen": "2026-12-17",
+      "commit": "469bc73d",
+      "subject": "release(bot): 2.24.4 -- v263 close-out: woken passes never confirm a print, rollback floor at v263",
+      "versions": {
+        "ui": "1.62.0",
+        "bot": "2.24.4"
       },
       "changed": [
         "bot"

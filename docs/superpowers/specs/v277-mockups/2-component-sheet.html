@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Bomeo Capital: component sheet</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#0b0c0e;--panel:#121417;--raised:#1a1d21;--over:#1f2328;--line:#1f2328;--line2:#31363e;--ctl:#5c6470;--ink:#e7e9ec;--soft:#b4bac3;--mute:#8b939e;--pos:#37b982;--neg:#ee5d5d;--r:3px;
+--sans:'IBM Plex Sans',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,monospace;--ease:cubic-bezier(.2,.8,.3,1)}
+body.one{--act:#e0a63a;--act-soft:rgba(224,166,58,.14);--warn:#f28b4b}
+body.two{--act:#e7e9ec;--act-soft:#23272e;--warn:#e0a63a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans)}
+button,input{font:inherit;color:inherit}.num{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.pick{position:sticky;top:0;z-index:20;display:flex;gap:10px;padding:12px 24px;background:#0f1114;border-bottom:1px solid var(--line2)}
+.pick button{flex:1;text-align:left;padding:10px 14px;border:1px solid var(--line2);border-radius:var(--r);background:var(--panel);cursor:pointer}
+.pick button.selected{border-color:#e7e9ec;background:var(--over)}.pick b{display:block;font-size:15px;font-weight:600}.pick span{color:var(--mute);font-size:13px}
+main{max-width:1320px;margin:0 auto;padding:28px 24px 80px;display:grid;gap:36px}
+h2{font-size:18px;font-weight:600;margin:0 0 4px}.why{margin:0 0 14px;color:var(--mute);max-width:76ch}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.row+.row{margin-top:14px}.lab{color:var(--mute);font-size:13px;min-width:86px}
+:focus-visible{outline:2px solid var(--act);outline-offset:2px}
+main{grid-template-columns:minmax(0,1fr)}.g2>*,.demo>*{min-width:0}.seg,.tabs{max-width:100%;overflow-x:auto}
+/* type */
+.t{display:grid;grid-template-columns:150px 1fr;gap:6px 20px;align-items:baseline}.t span{color:var(--mute);font-size:13px}
+/* buttons */
+.b{height:32px;padding:0 13px;border-radius:var(--r);border:1px solid var(--line2);background:transparent;font-weight:500;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:background 120ms,border-color 120ms,color 120ms}
+.b:hover{background:var(--raised);border-color:var(--ctl)}.b:active{background:var(--over)}.b:disabled{opacity:.42;pointer-events:none}
+.b.p{background:var(--ink);border-color:var(--ink);color:#0b0c0e}.b.p:hover{background:#fff}
+.b.g{border-color:transparent;color:var(--soft)}.b.g:hover{background:var(--raised);color:var(--ink)}
+.b.d{color:var(--neg);border-color:transparent}.b.d:hover{border-color:var(--neg);background:rgba(238,93,93,.1)}
+.b.k{background:var(--neg);border-color:var(--neg);color:#16090a;font-weight:600}.b.i{width:32px;padding:0;justify-content:center}
+.b.touch{height:44px;padding:0 18px;font-size:15px}
+.spin{width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(1turn)}}
+.hold{position:relative;overflow:hidden}.hold::before{content:"";position:absolute;inset:0;background:rgba(238,93,93,.35);transform:scaleX(0);transform-origin:left;transition:transform 150ms}.hold:active::before{transform:scaleX(1);transition:transform 900ms linear}.hold em{position:relative;font-style:normal}
+/* inputs */
+.f{display:grid;gap:5px}.f>span{font-size:13px;color:var(--mute)}
+.in{height:32px;border:1px solid var(--ctl);border-radius:var(--r);background:var(--bg);padding:0 10px;min-width:150px;display:flex;align-items:center;gap:8px;font-size:13.5px;cursor:pointer}.in:hover{border-color:var(--mute)}.in .c{margin-left:auto;color:var(--mute)}input.in{cursor:text}
+.pop{position:relative}.menu{position:absolute;z-index:5;top:38px;left:0;min-width:210px;background:var(--over);border:1px solid var(--line2);border-radius:var(--r);box-shadow:0 14px 34px rgba(0,0,0,.5);padding:4px;opacity:0;transform:translateY(-4px);pointer-events:none;transition:opacity 120ms,transform 120ms var(--ease)}.pop.open .menu{opacity:1;transform:none;pointer-events:auto}
+.menu div{padding:7px 10px;border-radius:2px;font-size:13.5px;display:flex;justify-content:space-between;cursor:pointer}.menu div:hover{background:var(--line2)}.menu .on{color:var(--act)}
+.sw{width:34px;height:18px;border-radius:9px;background:var(--line2);position:relative;border:0;cursor:pointer;transition:background 120ms}.sw::after{content:"";position:absolute;width:14px;height:14px;border-radius:50%;background:var(--ink);top:2px;left:2px;transition:transform 140ms var(--ease)}.sw.on{background:var(--act)}.sw.on::after{transform:translateX(16px);background:#0b0c0e}
+/* tabs etc */
+.tabs{display:flex;gap:22px;border-bottom:1px solid var(--line2)}.tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:8px 0;margin-bottom:0;color:var(--soft);font-weight:500;cursor:pointer}.tabs .on{color:var(--ink);border-color:var(--act)}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:var(--r)}.seg button{height:30px;padding:0 11px;background:none;border:0;color:var(--soft);font-size:13px;font-weight:500;cursor:pointer}.seg .on{background:var(--act-soft);color:var(--act)}
+.tag{font-size:12.5px;font-weight:500;color:var(--soft);border:1px solid var(--line2);border-radius:2px;padding:1px 7px}.up{color:var(--pos)}.dn{color:var(--neg)}.warn{color:var(--warn);display:inline-flex;gap:6px;align-items:center;font-size:13px}
+.warn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8}a{color:var(--act);text-underline-offset:3px}
+/* table */
+.tw{padding:0;overflow:auto}table{width:100%;border-collapse:collapse;font-size:13.5px}th{color:var(--mute);font-weight:500;font-size:12.5px;text-align:left;padding:9px 12px;border-bottom:1px solid var(--line2)}td{height:34px;padding:0 12px;border-bottom:1px solid var(--line);white-space:nowrap}tbody tr{cursor:pointer;transition:background 90ms}tbody tr:hover{background:var(--raised)}tbody tr.sel{background:var(--act-soft);box-shadow:inset 2px 0 var(--act)}.r{text-align:right}td small{color:var(--mute);margin-left:8px;font-size:12.5px}
+.tick{transition:background 900ms ease-out;border-radius:2px;padding:2px 5px;margin-right:-5px}.tick.u{background:rgba(55,185,130,.34);transition:none}.tick.d{background:rgba(238,93,93,.34);transition:none}
+.lad{position:relative;display:inline-block;width:170px;height:16px;vertical-align:middle}.lad u{position:absolute;top:7px;left:0;right:0;height:2px;background:var(--line2)}.lad i{position:absolute;top:3px;width:2px;height:10px}.lad b{position:absolute;top:3px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--ink);border:2px solid var(--panel);transition:left 500ms var(--ease)}
+.sk{height:10px;border-radius:2px;background:var(--over)}.kp{display:grid;grid-template-columns:repeat(4,1fr)}.kp>div{padding:2px 16px;border-left:1px solid var(--line2)}.kp>div:first-child{border:0;padding-left:0}.kp .v{font-size:22px;font-weight:500}.kp .m{color:var(--mute);font-size:13px}
+.toast{display:flex;gap:12px;align-items:center;background:var(--over);border:1px solid var(--line2);border-left:2px solid var(--pos);border-radius:var(--r);padding:10px 14px;max-width:420px}
+.demo{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.demo p{margin:8px 0 0;color:var(--mute);font-size:13px}
+path.dr{stroke-dasharray:600;stroke-dashoffset:0}.go path.dr{animation:dr 700ms var(--ease)}@keyframes dr{from{stroke-dashoffset:600}}
+.sheet{overflow:hidden;height:92px;position:relative;border:1px solid var(--line2);border-radius:var(--r)}.sheet div{position:absolute;right:0;top:0;bottom:0;width:46%;background:var(--over);border-left:1px solid var(--line2);padding:10px;font-size:13px}.go .sheet div{animation:sl 200ms var(--ease)}@keyframes sl{from{transform:translateX(100%)}}
+@media (max-width:900px){.t{grid-template-columns:minmax(0,1fr)}.demo,.g2{grid-template-columns:minmax(0,1fr)!important}.g2,.demo{grid-template-columns:1fr}.pick{flex-direction:column}.kp{grid-template-columns:1fr 1fr;row-gap:14px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body class="one">
+<div class="pick">
+ <button class="selected" data-choice="amber-brand" data-k="one"><b>1. Amber is the brand</b><span>Amber marks what is selected, focused or clickable. Warnings move to orange and always carry an icon.</span></button>
+ <button data-choice="white-brand" data-k="two"><b>2. Amber stays the warning</b><span>White marks what is selected, focused or clickable. Amber is kept for warnings only.</span></button>
+</div>
+<main>
+<section><h2>Text</h2><p class="why">IBM Plex Sans for words, IBM Plex Mono for every price and figure. Normal case throughout. Nothing a reader needs is smaller than 12.5px.</p>
+ <div class="panel t">
+ <span>Portfolio value, 38</span><div class="num" style="font-size:38px;font-weight:500;line-height:1.1">€998,064.41</div>
+ <span>Key figure, 22</span><div class="num" style="font-size:22px;font-weight:500">+0.09R</div>
+ <span>Page title, 20</span><div style="font-size:20px;font-weight:600">Open positions</div>
+ <span>Panel title, 15</span><div style="font-size:15px;font-weight:600">Risk by sector</div>
+ <span>Body, 14</span><div>The plan enters at market and exits half at the first target.</div>
+ <span>Table, 13.5</span><div class="num" style="font-size:13.5px">110.63 &nbsp; 108.51 &nbsp; +1.95%</div>
+ <span>Label, 12.5 to 13</span><div style="font-size:13px;color:var(--mute)">214 closed trades</div></div></section>
+
+<section><h2>Buttons</h2><p class="why">One filled button per page at most. Delete and clear actions stay quiet until you reach for them, so red on screen means a loss or the killswitch.</p>
+ <div class="panel"><div class="row"><span class="lab">Desktop, 32</span><button class="b p">Run scan</button><button class="b">Export</button><button class="b g">Columns</button><button class="b i" aria-label="Expand">⤢</button><button class="b" disabled>Unavailable</button><button class="b" aria-busy="true"><span class="spin"></span>Saving</button></div>
+ <div class="row"><span class="lab">Destructive</span><button class="b d">Clear history</button><button class="b d hold" style="border-color:var(--neg)"><em>Hold to close all</em></button><button class="b k">Engage killswitch</button></div>
+ <div class="row"><span class="lab">Touch, 44</span><button class="b p touch">Run scan</button><button class="b touch">Export</button></div></div></section>
+
+<section><h2>Filters and inputs</h2><p class="why">Own dropdowns and one date-range control replace the browser's. Filters sit in one row; extra ones open from "More filters".</p>
+ <div class="panel"><div class="row" style="align-items:flex-end">
+ <label class="f"><span>Symbol</span><input class="in" placeholder="AAPL"></label>
+ <div class="f"><span>Strategy</span><div class="pop"><button class="in" data-pop>Any strategy <span class="c">▾</span></button><div class="menu"><div class="on">Any strategy <span>✓</span></div><div>Volume Profile</div><div>Break and retest</div><div>MACD</div></div></div></div>
+ <div class="f"><span>Opened</span><div class="pop"><button class="in num" data-pop>1 Dec – 16 Dec <span class="c">▾</span></button><div class="menu"><div>Today</div><div>This week</div><div class="on">This month <span>✓</span></div><div>Choose dates</div></div></div></div>
+ <button class="b g">More filters</button></div>
+ <div class="row"><div class="seg" data-one><button class="on">All</button><button>Open</button><button>Closed</button><button>Pending</button></div><div class="seg" data-one><button class="on">R</button><button>%</button><button>€</button></div><button class="sw on" aria-label="Live prices" data-sw></button><span style="font-size:13.5px">Live prices</span></div>
+ <div class="tabs" style="margin-top:18px" data-one><button class="on">Overview</button><button>Attribution</button><button>Execution</button><button>Edge</button></div></div></section>
+
+<section><h2>Table</h2><p class="why">One line per row, figures right-aligned, symbol first. Prices tick live here: the new value tints briefly, then settles.</p>
+ <div class="panel tw"><table><thead><tr><th>Symbol</th><th>Side</th><th class="r">Last</th><th>Stop to target</th><th class="r">P&amp;L</th><th class="r">R</th><th>Status</th></tr></thead><tbody id="tb"></tbody></table></div></section>
+
+<section class="g2"><div><h2>Status and warnings</h2><p class="why">A warning appears only when it changes what you should do. Routine ages stay grey.</p>
+ <div class="panel"><div class="row"><span class="tag">Open</span><span class="tag">Partial</span><span class="tag">Closed</span><span class="tag up">Validated</span><span class="up">Long</span><span class="dn">Short</span></div>
+ <div class="row"><span class="warn"><svg viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v5M12 17.6v.2"/></svg>Price is 11 minutes old</span><span style="color:var(--mute);font-size:13px">Updated 24 s ago</span><a href="#">View in Trades</a></div></div></div>
+ <div><h2>Messages and empty states</h2><p class="why">Say what happened and what to do next, in the reader's words.</p>
+ <div class="panel"><div class="toast"><span class="num">ORCL</span> First target reached, half closed at +1.0R</div><p style="margin:14px 0 2px;font-weight:500">No report yet</p><p style="margin:0;color:var(--mute)">The first expectancy report appears after tonight's run.</p></div></div></section>
+
+<section><h2>Key figures and loading</h2><p class="why">Loading keeps the final layout in place. No travelling shimmer.</p>
+ <div class="g2"><div class="panel kp"><div><div class="m">Expectancy</div><div class="v num up">+0.09R</div><div class="m">214 trades</div></div><div><div class="m">Win rate</div><div class="v num">34.9%</div><div class="m">214 trades</div></div><div><div class="m">Profit factor</div><div class="v num">1.16</div><div class="m">214 trades</div></div><div><div class="m">Drawdown</div><div class="v num dn">−20.4R</div><div class="m">worst run</div></div></div>
+ <div class="panel kp" aria-label="Loading example"><div><div class="m">Expectancy</div><div class="sk" style="width:80%;height:22px;margin:6px 0"></div><div class="sk" style="width:60%"></div></div><div><div class="m">Win rate</div><div class="sk" style="width:70%;height:22px;margin:6px 0"></div><div class="sk" style="width:60%"></div></div><div><div class="m">Profit factor</div><div class="sk" style="width:60%;height:22px;margin:6px 0"></div><div class="sk" style="width:60%"></div></div><div><div class="m">Drawdown</div><div class="sk" style="width:80%;height:22px;margin:6px 0"></div><div class="sk" style="width:50%"></div></div></div></div></section>
+
+<section id="mo"><h2>Motion</h2><p class="why">Three uses only: a price changed, something you opened arrived, a chart drew once. Glows, pulses, page slides and count-ups go. <button class="b" id="re" style="margin-left:6px">Replay</button></p>
+ <div class="demo"><div class="panel"><span class="num tick" id="one" style="font-size:22px">110.63</span><p>Price change: 0.9 s tint, up or down</p></div>
+ <div class="panel"><div class="sheet"><div>ORCL detail</div></div><p>Panel you opened: 0.2 s slide</p></div>
+ <div class="panel"><svg viewBox="0 0 300 92" width="100%" height="92"><path class="dr" d="M0 70L30 62 60 74 90 48 120 52 150 30 180 38 210 22 240 30 270 12 300 18" fill="none" stroke="var(--ink)" stroke-width="1.8"/></svg><p>Chart: draws once in 0.7 s on first load</p></div></div></section>
+</main>
+<script>
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+$$('.pick button').forEach(b=>b.onclick=()=>{$$('.pick button').forEach(x=>x.classList.toggle('selected',x===b));document.body.className=b.dataset.k});
+$$('[data-pop]').forEach(b=>b.onclick=e=>{e.stopPropagation();const p=b.parentNode,o=p.classList.contains('open');$$('.pop').forEach(x=>x.classList.remove('open'));p.classList.toggle('open',!o)});
+document.addEventListener('click',()=>$$('.pop').forEach(x=>x.classList.remove('open')));
+$$('[data-one]').forEach(g=>g.onclick=e=>{if(e.target.tagName==='BUTTON')$$('button',g).forEach(x=>x.classList.toggle('on',x===e.target))});
+$('[data-sw]').onclick=e=>e.currentTarget.classList.toggle('on');
+const R=[['ORCL','Oracle',1,110.63,108.51,106.4,113.02,'Open'],['SMCI','Super Micro',1,22.99,22.55,22.16,23.54,'Open'],['GEV','GE Vernova',1,762.17,753.14,740,786.09,'Partial'],['DELL','Dell',1,321.32,322.15,316.03,334.75,'Open'],['SNDK','SanDisk',-1,91.2,90.74,92.38,87.84,'Open']];
+const sg=(v,d)=>(v<0?'−':'+')+Math.abs(v).toFixed(d);
+$('#tb').innerHTML=R.map((r,i)=>`<tr class="${i==1?'sel':''}"><td><b style="font-weight:600">${r[0]}</b><small>${r[1]}</small></td><td class="${r[2]>0?'up':'dn'}">${r[2]>0?'Long':'Short'}</td><td class="r"><span class="num tick"></span></td><td><span class="lad"><u></u><i style="left:0;background:var(--neg)"></i><i style="right:0;background:var(--pos)"></i><b></b></span></td><td class="r num"></td><td class="r num"></td><td><span class="tag">${r[7]}</span></td></tr>`).join('');
+const tr=$$('#tb tr');function paint(i){const r=R[i],c=tr[i].children,p=(r[3]/r[4]-1)*100*r[2],R_=(r[3]-r[4])*r[2]/Math.abs(r[4]-r[5]);$('.tick',c[2]).textContent=r[3].toFixed(2);$('b',c[3]).style.left=Math.max(0,Math.min(100,(r[3]-r[5])/(r[6]-r[5])*100))+'%';c[4].textContent=sg(p,2)+'%';c[5].textContent=sg(R_,2);[4,5].forEach(k=>c[k].className='r num '+(p<0?'dn':'up'))}
+R.forEach((_,i)=>paint(i));tr.forEach(t=>t.onclick=()=>tr.forEach(x=>x.classList.toggle('sel',x===t)));
+function fl(el,u){el.classList.remove('u','d');el.classList.add(u?'u':'d');setTimeout(()=>el.classList.remove('u','d'),90)}
+setInterval(()=>{const i=Math.floor(Math.random()*R.length),r=R[i],u=Math.random()>.48;r[3]*=1+(u?1:-1)*.0009;paint(i);fl($('.tick',tr[i]),u)},1400);
+$('#re').onclick=()=>{const m=$('#mo');m.classList.remove('go');void m.offsetWidth;m.classList.add('go');const o=$('#one'),u=Math.random()>.5;o.textContent=(110.63+(u?.12:-.12)).toFixed(2);fl(o,u)};
+</script></body></html>

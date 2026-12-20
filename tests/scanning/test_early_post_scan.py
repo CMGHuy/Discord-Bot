@@ -1,6 +1,8 @@
 """v263 V263-11: the early path wired into _sync_run_scan. DB-backed (a real
 TradeLog through _scan_env): run /replicate-prod-db first. The outbox calls
 are monkeypatched; the consumer thread is real."""
+import importlib.util
+import inspect
 import logging
 import threading
 from types import SimpleNamespace
@@ -10,7 +12,7 @@ import pytest
 import swingbot.config as config
 from swingbot.core.db.write_failure import StoreWriteHalt
 from swingbot.core.edge import throttle
-from swingbot.core.scanning import alert_outbox, early_shadow, engine, runstate, scan_run
+from swingbot.core.scanning import alert_outbox, engine, runstate, scan_run
 from tests.scanning.test_scan_rebuild_wiring import _Store, _scan_env
 
 pytestmark = pytest.mark.usefixtures("no_short_interest_queue")
@@ -37,7 +39,6 @@ def outbox(monkeypatch):
 @pytest.fixture
 def early(monkeypatch, stub_batch_fetch, outbox, tmp_path):
     """One alerting T0 item per scan, the switch on, a wide heat cap."""
-    monkeypatch.setattr(early_shadow, "SHADOW_PATH", str(tmp_path / "logs" / "early_post_shadow.jsonl"))
     _log, seen = _scan_env(monkeypatch, rebuild_on=True)
     real_merge = scan_run._merge_ticker
     monkeypatch.setattr(scan_run, "_merge_ticker", lambda pt, ctx, tally: [
@@ -388,3 +389,19 @@ def test_watch_kill_lists_only_posts_made_before_this_engagement(watch, posted, 
 def test_watch_kill_without_progress_never_raises():
     scan_run._watch_kill(_Watch(0), SimpleNamespace(data_quality_failed=1),
                          _pass({"AAPL": 72}, None))
+
+
+def test_an_early_scan_writes_no_shadow_file(early, outbox, monkeypatch, tmp_path):
+    """V263-24: the shadow end-of-scan set is gone; an early scan still posts."""
+    monkeypatch.setattr(config, "LOG_DIR", str(tmp_path / "logs"))
+    progress = scan_run.ScanProgress()
+    _run(lambda: None, progress)
+    assert len(progress.early_alerts) == 1
+    assert not (tmp_path / "logs" / "early_post_shadow.jsonl").exists()
+
+
+def test_the_shadow_dry_run_is_gone():
+    assert importlib.util.find_spec("swingbot.core.scanning.early_shadow") is None
+    source = inspect.getsource(scan_run)
+    for name in ("early_shadow", "_write_shadow", "_shadow_row", "_shadow_open_at_start"):
+        assert name not in source, name

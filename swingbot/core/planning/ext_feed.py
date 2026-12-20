@@ -47,7 +47,8 @@ def _planned_risk(plan) -> float:
 
 class ExtFeedMixin:
     """PlanManager's outside-regular feeder. The host supplies _quotes,
-    _ext_hits, _last_poll_at, _last_bar, _last_stepped_at, minute_bars_fn, _obs and the V267-10
+    _ext_hits, _last_poll_at, _last_bar, _last_stepped_at, minute_bars_fn, _obs,
+    _woken_poll and the V267-10
     leg predicates."""
 
     def _feed_ext(self, plan, price, now):
@@ -61,6 +62,8 @@ class ExtFeedMixin:
             return []                     # its entry stage steps only in regular
         now = _poll_clock(now)
         quote, events = self._quotes.get(plan.ticker), []
+        if self._woken_poll:
+            return self._feed_woken(plan, price, quote, now)
         observations, read_to = self._ext_observations(plan, price, now)
         for obs in observations:
             if plan.status not in _OPEN:
@@ -68,6 +71,24 @@ class ExtFeedMixin:
             events.extend(self._feed_one(plan, obs, quote, now))
         self._commit_feed(plan, observations, read_to)   # only after every step returned
         return events
+
+    def _feed_woken(self, plan, price, quote, now):
+        """v263: a stream-woken pass steps only its own poll print: no minute
+        bars and no confirmation counting, which stay with the 60 s tick. A
+        print it books still moves the stepped cursor, so the tick never
+        replays an older bar."""
+        if plan.status not in _OPEN:
+            return []
+        obs = ext_prints.poll_observation(price, self._print_time(quote, now), quote, now)
+        events = self._feed_one(plan, obs, quote, now)
+        if events:
+            self._last_stepped_at[plan.plan_id] = datetime.fromisoformat(obs.at)
+        return events
+
+    @staticmethod
+    def _print_time(quote, now) -> str:
+        trade_at = getattr(quote, "trade_at", None)
+        return (trade_at or now).isoformat()
 
     def _commit_feed(self, plan, observations, read_to) -> None:
         """Advance the bar cursor and the last stepped print time. A step that
@@ -97,11 +118,9 @@ class ExtFeedMixin:
         _FEED_STATUS.update(
             quotes=ext_prints.quote_verdict(price, quote, now, 0.0) != ext_prints.CONFIRM,
             at=now.isoformat())
-        trade_at = getattr(quote, "trade_at", None)
-        at = trade_at.isoformat() if trade_at is not None else now.isoformat()
         fresh = self._unstepped(plan, bars)
         return (ext_prints.bar_observations(fresh, plan.direction)
-                + [ext_prints.poll_observation(price, at, quote, now)]), read_to
+                + [ext_prints.poll_observation(price, self._print_time(quote, now), quote, now)]), read_to
 
     def _unstepped(self, plan, bars):
         """The bars dated after the last print stepped: a backlog that arrives
@@ -161,7 +180,8 @@ class ExtFeedMixin:
         self._obs = obs
         try:
             crossed = self._crossed_legs(plan, obs.price, now)
-            self._reset_legs(plan.plan_id, keep=crossed)
+            if not self._woken_poll:
+                self._reset_legs(plan.plan_id, keep=crossed)
             if not crossed:
                 return self._step_obs(plan, obs, now) if obs.sampled else []
             self._after_hold = any(self._ext_hits.get((plan.plan_id, leg), 0)
@@ -194,6 +214,8 @@ class ExtFeedMixin:
         return self._confirmed(plan.plan_id, crossed)
 
     def _confirmed(self, plan_id, crossed) -> bool:
+        if self._woken_poll:
+            return False                  # v263: only the 60 s tick confirms
         done_any = False
         for leg in crossed:
             count, done = ext_prints.confirm_step(self._ext_hits.get((plan_id, leg), 0), True)

@@ -47,7 +47,7 @@ function render(): HTMLElement {
 describe('GuideLinkComponent', () => {
   it('links to the chapter and scrolls to the anchor', () => {
     const link = render().querySelector<HTMLAnchorElement>('.row a.guide-link')!;
-    expect(link.getAttribute('href')).toBe('/insights/guide/sizing-risk#max-stop-loss');
+    expect(link.getAttribute('href')).toBe('/guide/sizing-risk#max-stop-loss');
     expect(link.textContent!.trim()).toBe('?');
   });
 
@@ -55,7 +55,7 @@ describe('GuideLinkComponent', () => {
   // and drops the fragment for a chapter-only target". Each row's checks are [attribute, expected].
   it.each([
     { case: 'names the link for screen readers and on hover', selector: '.row a.guide-link', checks: [['aria-label', 'How the stop cap works'], ['title', 'How the stop cap works']] },
-    { case: 'defaults the label and drops the fragment for a chapter-only target', selector: '.plain a.guide-link', checks: [['href', '/insights/guide/glossary'], ['aria-label', 'Open the guide']] },
+    { case: 'defaults the label and drops the fragment for a chapter-only target', selector: '.plain a.guide-link', checks: [['href', '/guide/glossary'], ['aria-label', 'Open the guide']] },
   ] as { case: string; selector: string; checks: [string, string][] }[])('the link $case', ({ selector, checks }) => {
     const link = render().querySelector<HTMLAnchorElement>(selector)!;
     for (const [attribute, expected] of checks) expect(link.getAttribute(attribute)).toBe(expected);

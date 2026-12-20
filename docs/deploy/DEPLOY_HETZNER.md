@@ -1041,7 +1041,7 @@ rolls back ([Rolling back](#rolling-back)).
 |---|---|---|
 | `ALERT_EARLY_POST` | `on` | 2026-12-12 15:00 UTC (V263-22; session 2026-12-14, verdict PASS by partner decision 2026-12-15) |
 | `HEAT_EARLY_RESERVE_PCT` | `25` | default, never set in `.env` |
-| `STREAM_MONITOR` | `off` | with the v263 release (V263-21) |
+| `STREAM_MONITOR` | `on` | 2026-12-15 19:27 UTC (V263-23; session 2026-12-16; first `stream.up` 19:27:38 UTC, 8 symbols) |
 
 One switch per weekday session, in order: `ALERT_EARLY_POST` (V263-22),
 then `STREAM_MONITOR` (V263-23). Set and unset each through `mirror-prod`:
@@ -1052,10 +1052,9 @@ already running keeps the value it read at its start.
 Session read-back (read-only):
 - Latency: `bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot python scripts/ops/events_report.py --date <YYYY-MM-DD> --json"`
   gives `latency.signal_to_post_s` and `latency.touch_to_detect_s`.
-- Early posting against the shadow end-of-scan set (`logs/early_post_shadow.jsonl`):
-  `bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot python scripts/reports/early_post_report.py --since <YYYY-MM-DD>"`.
-  The shadow file and this report are removed one release after the
-  `ALERT_EARLY_POST` verdict (V263-24).
+- Early posting: the `ALERT_EARLY_POST` verdict and its numbers are in the
+  v263 spec's `## Results`. The shadow end-of-scan set, its JSONL file and its
+  report were removed by V263-24. Production file deleted 2026-12-15 (296 lines).
 
 Rollback: `python3 scripts/ops/env_set.py <FLAG> off` plus
 `docker compose kill -s HUP bot`. An `off` early-post scan is byte-identical

@@ -64,7 +64,7 @@ describe('GuidePipelineDiagram', () => {
     const links = [...el.querySelectorAll('a.pipeline-link')];
     expect(links.map(boxLabel)).toEqual(['Price data', 'Levels from every method', 'Duplicate merge', 'Gates']);
     expect(links.map((a) => a.getAttribute('href'))).toEqual([
-      '/insights/guide/levels', '/insights/guide/levels', '/insights/guide/levels', '/insights/guide/gates']);
+      '/guide/levels', '/guide/levels', '/guide/levels', '/guide/gates']);
   });
 
   it('pads every linked box with a transparent hit rect so a scaled tablet box is still 44px tall (v253 audit)', async () => {
@@ -89,7 +89,7 @@ describe('GuidePipelineDiagram', () => {
     expect(el.querySelector('svg')).toBeNull();
     expect([...el.querySelectorAll('ol.pipeline-steps > li')].map(text)).toEqual(LABELS);
     const links = [...el.querySelectorAll('ol.pipeline-steps a.pipeline-link')];
-    expect(links.map((a) => [text(a), a.getAttribute('href')])).toEqual([['Gates', '/insights/guide/gates']]);
+    expect(links.map((a) => [text(a), a.getAttribute('href')])).toEqual([['Gates', '/guide/gates']]);
     expect(links.every((a) => a.classList.contains('sb-hit'))).toBe(true);
   });
 

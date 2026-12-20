@@ -205,3 +205,30 @@ def test_committed_v195_plan_is_never_capped():
     assert len(plan_lint.ledger_ids(index.read_text(encoding="utf-8"))) > 20
     problems = plan_lint.lint(index)
     assert not [p for p in problems if "(cap 20 KB)" in p], problems
+
+
+def _module():
+    spec = importlib.util.spec_from_file_location("plan_lint_mod", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_plan_files_orders_parts_by_number_with_b_after_its_part(tmp_path):
+    names = ["p-v900-x_0-index.md", "p-v900-x_10-j.md", "p-v900-x_10b-k.md",
+             "p-v900-x_2-b.md", "p-v900-x_7-g.md", "p-v900-x_5b-e.md", "p-v900-x_5-d.md"]
+    for name in names:
+        (tmp_path / name).write_text("x", encoding="utf-8")
+    got = [p.name for p in _module().plan_files(tmp_path / names[0])]
+    assert got == ["p-v900-x_0-index.md", "p-v900-x_2-b.md", "p-v900-x_5-d.md",
+                   "p-v900-x_5b-e.md", "p-v900-x_7-g.md", "p-v900-x_10-j.md",
+                   "p-v900-x_10b-k.md"]
+
+
+def test_modify_in_part_10_of_a_file_created_in_part_7_passes(tmp_path):
+    code, out = _lint(tmp_path, {
+        "2026-10-09-v258-demo_0-index.md": HEADER,
+        "2026-10-09-v258-demo_7-a.md": "### Task V900-1: t\n\n**Model:** sonnet — m\n\n- Create: `new/thing.py`\n\n",
+        "2026-10-09-v258-demo_10-b.md": "### Task V900-2: t\n\n**Model:** sonnet — m\n\n- Modify: `new/thing.py`\n\n",
+    })
+    assert code == 0, out

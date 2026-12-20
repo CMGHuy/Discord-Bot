@@ -90,7 +90,7 @@ export const GUIDE_NOTICE = 'Education about a paper-trading tool, not advice: a
           @if (results().length) {
             <ul class="guide-results">
               @for (hit of results(); track hit.slug + '#' + hit.anchor) {
-                <li><a class="guide-result" [routerLink]="['/insights/guide', hit.slug]"
+                <li><a class="guide-result" [routerLink]="['/guide', hit.slug]"
                        [fragment]="hit.anchor ?? undefined" (click)="picked()">
                   <span class="result-title">{{ labelFor(hit) }}</span>
                   <span class="result-text">{{ snippet(hit.text) }}</span>
@@ -108,12 +108,12 @@ export const GUIDE_NOTICE = 'Education about a paper-trading tool, not advice: a
       <ol class="guide-toc">
         @for (c of store.chapters(); track c.slug) {
           <li>
-            <a class="toc-chapter" [routerLink]="['/insights/guide', c.slug]" (click)="picked()"
+            <a class="toc-chapter" [routerLink]="['/guide', c.slug]" (click)="picked()"
                [attr.aria-current]="c.slug === activeSlug() ? 'page' : null">{{ c.title }}</a>
             @if (c.slug === activeSlug() && c.headings.length) {
               <ol class="toc-headings">
                 @for (h of c.headings; track h.anchor) {
-                  <li><a class="toc-heading" [class.sub]="h.level === 3" [routerLink]="['/insights/guide', c.slug]"
+                  <li><a class="toc-heading" [class.sub]="h.level === 3" [routerLink]="['/guide', c.slug]"
                          [fragment]="h.anchor" (click)="picked()">{{ h.text }}</a></li>
                 }
               </ol>
@@ -126,7 +126,7 @@ export const GUIDE_NOTICE = 'Education about a paper-trading tool, not advice: a
   styleUrl: './guide.component.scss',
 })
 export class Guide {
-  /** The `:slug` route param; absent on `/insights/guide`. */
+  /** The `:slug` route param; absent on `/guide`. */
   readonly slug = input<string>();
 
   protected readonly store = inject(GuideStore);
@@ -176,7 +176,7 @@ export class Guide {
       if (slug && this.store.status() === 'ready') untracked(() => this.store.loadChapter(slug));
     });
     // The breadcrumb's detail segment (calendar-day.ts pattern): the chapter
-    // on a chapter URL, none on the bare /insights/guide.
+    // on a chapter URL, none on the bare /guide.
     effect(() => {
       const crumb = this.slug() ? this.chapter()?.title ?? null : null;
       this.titles.detail();
@@ -187,7 +187,7 @@ export class Guide {
       const chapter = this.chapter();
       this.segments();
       if (!host || !chapter) return;
-      applyHeadingAnchors(host, chapter.headings, `/insights/guide/${chapter.slug}`);
+      applyHeadingAnchors(host, chapter.headings, `/guide/${chapter.slug}`);
       this.scrollToFragment(host, chapter.slug, this.fragment());
     });
     // Search intent: the first non-blank query fetches every body never
@@ -216,7 +216,7 @@ export class Guide {
 
   /** The phone picker: open the chosen chapter. */
   protected goTo(slug: string): void {
-    if (slug && slug !== this.activeSlug()) void this.router.navigate(['/insights/guide', slug]);
+    if (slug && slug !== this.activeSlug()) void this.router.navigate(['/guide', slug]);
   }
 
   /** A result's label: its heading, or the chapter title for a chapter hit. */

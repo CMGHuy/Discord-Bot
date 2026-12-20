@@ -218,6 +218,7 @@ cleanup_outbox() {
     echo "pull_backups: FAIL status $rc (nothing pulled)" >&2
   fi
   mark_vm "$rc"
+  [ "$LOCK_HELD" = 1 ] && echo "pull_backups: finish pid=$$ rc=$rc"
   [ "$LOCK_HELD" = 1 ] && rmdir "$B/.pull.lock" 2>/dev/null
   exit "$rc"
 }
@@ -322,15 +323,19 @@ pull_stable() {
 # otherwise run two dumps on the VM and race on LAST_GOOD_PULL and the prune. A lock
 # folder older than three hours is the leftover of a killed run (the task is stopped
 # at two hours) and is taken over. Taking the lock before PULL_STARTED keeps a refused
-# run from writing any status.
+# run from writing any status. A refused run exits PULL_REFUSE_RC (default 2; the
+# scheduled task sets 0, so a doubled task start is not a failed task). Each run that
+# takes the lock logs "start pid=" and, on exit, "finish pid= rc=", so a run that died
+# without finishing shows in pull_task.log as a start with no finish.
 take_pull_lock() {
   mkdir -p "$B"
   [ -d "$B/.pull.lock" ] && find "$B/.pull.lock" -maxdepth 0 -mmin +180 -exec rm -rf {} + 2>/dev/null
   if ! mkdir "$B/.pull.lock" 2>/dev/null; then
-    echo "pull_backups: another pull is running ($B/.pull.lock), refusing" >&2
-    exit 2
+    echo "pull_backups: another pull is running ($B/.pull.lock), refusing (pid $$)" >&2
+    exit "${PULL_REFUSE_RC:-2}"
   fi
   LOCK_HELD=1
+  echo "pull_backups: start pid=$$ stamp=$STAMP"
 }
 
 # A pull killed mid-run (the task's two-hour limit stops bash without its EXIT trap)
