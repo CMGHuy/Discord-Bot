@@ -18,6 +18,14 @@
   gap: var(--space-12);
   min-width: 0;
 }
+/* Native inputs keep a ~155px width: here each fills its column (spec v274 B3). */
+:host ::ng-deep sb-text-input {
+  display: block;
+  --sb-control-w: 100%;
+}
+:host ::ng-deep sb-text-input .field {
+  display: flex;
+}
 .links {
   display: grid;
   gap: var(--space-12);

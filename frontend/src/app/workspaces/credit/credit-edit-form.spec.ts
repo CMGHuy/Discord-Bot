@@ -182,6 +182,12 @@ describe('CreditEditForm: styles (spec v274 B3, phone)', () => {
     expect(ruleBody(css, '.edit-actions')).not.toContain('position: sticky');
   });
 
+  // Native inputs are ~155px wide and cut off a name, an email or a URL.
+  it('stretches every text field of this form to its column', () => {
+    expect(ruleBody(css, ':host ::ng-deep sb-text-input')).toContain('--sb-control-w: 100%;');
+    expect(ruleBody(css, ':host ::ng-deep sb-text-input .field')).toContain('display: flex;');
+  });
+
   it('widens Save and Cancel to the full width on a phone', () => {
     expect(css).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*\.edit-actions button\s*\{\s*width: 100%;/);
   });
