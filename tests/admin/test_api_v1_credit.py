@@ -65,6 +65,19 @@ def test_head_reaches_both_public_reads(client, fake):
     assert client.head("/api/v1/credit/cv").status_code == 200
 
 
+@pytest.mark.parametrize("query", ["", "?download=1"])
+def test_head_of_the_cv_answers_from_the_metadata_alone(client, fake, query):
+    fake.put_cv(PDF)
+    head = client.head(f"/api/v1/credit/cv{query}")
+    assert head.status_code == 200 and head.data == b""
+    assert fake.cv_reads == 0
+    got = client.get(f"/api/v1/credit/cv{query}")
+    for name in ("Content-Type", "Content-Length", "ETag", "Content-Disposition",
+                 "Cache-Control", "X-Content-Type-Options"):
+        assert head.headers.get(name) == got.headers.get(name), name
+    assert head.headers["Content-Length"] == str(len(PDF))
+
+
 def test_a_missing_cv_is_a_json_404(client, fake):
     assert_error(client.get("/api/v1/credit/cv"), "not_found", 404)
 

@@ -69,8 +69,8 @@ def _cv_headers(response: Response, etag: str) -> Response:
 
 @api_v1.route("/credit/cv", methods=["GET"])
 def credit_cv():
-    """304 on a matching If-None-Match from the metadata alone: the bytes
-    (up to 1.9 MiB of bytea) are read only when the browser lacks them."""
+    """304 on a matching If-None-Match, and HEAD, from the metadata alone: the
+    bytes (up to 1.9 MiB of bytea) are read only when the browser lacks them."""
     repo = credit_repo()
     meta = repo.get_cv_meta()
     if meta is None:
@@ -78,6 +78,10 @@ def credit_cv():
     # Weak comparison: a proxy may send the tag back as W/"<sha>".
     if if_none_match_hits(request.headers.get("If-None-Match"), f'"{meta["sha256"]}"'):
         return _cv_headers(Response(status=304), meta["sha256"])
+    if request.method == "HEAD":
+        head = Response(mimetype="application/pdf")
+        head.content_length = meta["size_bytes"]
+        return _cv_headers(head, meta["sha256"])
     content = repo.get_cv()
     if content is None:  # deleted between the two reads
         return error("not_found", "No CV uploaded yet.", 404)
