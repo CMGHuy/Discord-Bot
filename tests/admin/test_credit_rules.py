@@ -128,3 +128,20 @@ def test_a_pdf_within_the_cap_passes(data):
 ], ids=["empty", "not-a-pdf", "leading-space", "over-the-cap"])
 def test_empty_non_pdf_and_over_cap_files_are_refused(data):
     assert rules.check_cv(data) == rules.CV_MESSAGE
+
+
+@pytest.mark.parametrize("field", sorted(rules.TEXT_LIMITS))
+def test_a_nul_character_names_the_field(field):
+    """jsonb cannot store U+0000: refuse it here, or the save 500s."""
+    with pytest.raises(rules.FieldError) as err:
+        rules.validate_profile({field: "a\x00b"})
+    assert err.value.field == field
+
+
+@pytest.mark.parametrize("part", ["label", "url"])
+def test_a_nul_character_in_a_link_names_its_part(part):
+    link = {"label": "GitHub", "url": "https://github.com/ada"}
+    link[part] += "\x00x"
+    with pytest.raises(rules.FieldError) as err:
+        rules.validate_profile({"links": [link]})
+    assert err.value.field == f"links.0.{part}"

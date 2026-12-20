@@ -28,6 +28,7 @@ _PATTERNS: dict[str, tuple[re.Pattern[str], str]] = {
     "phone": (re.compile(r"^[0-9 +()\-]{1,32}$"), "Use digits, spaces and + ( ) - only."),
 }
 _URL = re.compile(r"^https://\S+$")
+_NUL = "\x00"  # jsonb cannot store it: the save would 500 instead of 400
 
 
 class FieldError(ValueError):
@@ -45,6 +46,8 @@ def _text(field: str, value: Any) -> str | None:
     value = value.strip()
     if not value:
         return None
+    if _NUL in value:
+        raise FieldError(field, f"{_LABELS[field]} must not contain a null character.")
     if len(value) > TEXT_LIMITS[field]:
         raise FieldError(field, f"{_LABELS[field]} must be at most {TEXT_LIMITS[field]} characters.")
     pattern = _PATTERNS.get(field)
@@ -61,6 +64,9 @@ def _link(index: int, item: Any) -> dict[str, str]:
     if not isinstance(item, dict) or set(item) != {"label", "url"}:
         raise FieldError("links", f"Link {index + 1} needs exactly a label and a URL.")
     label, url = _part(item["label"]), _part(item["url"])
+    for part, value in (("label", label), ("url", url)):
+        if _NUL in value:
+            raise FieldError(f"links.{index}.{part}", "Links must not contain a null character.")
     if not 1 <= len(label) <= LINK_LABEL_MAX:
         raise FieldError(f"links.{index}.label", f"Give each link a label of 1-{LINK_LABEL_MAX} characters.")
     if len(url) > LINK_URL_MAX or not _URL.match(url):
