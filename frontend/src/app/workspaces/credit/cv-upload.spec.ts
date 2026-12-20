@@ -91,6 +91,16 @@ describe('CvUpload: picking (spec v274 B3)', () => {
     expect(q('dialog')).toBeNull();
   });
 
+  it('moves focus to the confirmation, named by its question, so it is read out', async () => {
+    await mount();
+    await pick(PDF);
+    await settle();
+    const group = q('[data-testid="cv-confirm"]')!.closest<HTMLElement>('[role="group"]')!;
+    expect(document.activeElement).toBe(group);
+    expect(group.getAttribute('tabindex')).toBe('-1');
+    expect(q(`#${group.getAttribute('aria-labelledby')}`)!.textContent).toBe('cv.pdf replaces the current CV.');
+  });
+
   it('says the file becomes the CV when there is none', async () => {
     await mount({ ...CREDIT, cv: { has_cv: false, uploaded_at: null, size_bytes: null } });
     await pick(PDF);

@@ -27,8 +27,8 @@ import { Button } from '../../ui/button';
         <span>Upload new CV</span>
       </label>
       @if (pending(); as file) {
-        <div class="cv-confirm" role="group" aria-label="Confirm the upload">
-          <p class="cv-confirm-text">{{ file.name }} {{ replaces() ? 'replaces the current CV.' : 'becomes the CV.' }}</p>
+        <div #confirmGroup class="cv-confirm" role="group" tabindex="-1" aria-labelledby="cv-confirm-text">
+          <p class="cv-confirm-text" id="cv-confirm-text">{{ file.name }} {{ replaces() ? 'replaces the current CV.' : 'becomes the CV.' }}</p>
           <div class="cv-confirm-actions">
             <button sb-button variant="primary" type="button" data-testid="cv-confirm" (click)="confirm()">Upload</button>
             <button sb-button type="button" data-testid="cv-cancel" (click)="cancel()">Cancel</button>
@@ -55,6 +55,7 @@ export class CvUpload {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly picker = viewChild.required<ElementRef<HTMLInputElement>>('picker');
+  private readonly confirmGroup = viewChild<ElementRef<HTMLElement>>('confirmGroup');
 
   /** A file that passed the client check and waits for the confirmation. */
   protected readonly pending = signal<File | null>(null);
@@ -73,6 +74,8 @@ export class CvUpload {
     const refusal = checkCvFile(file);
     this.refusal.set(refusal);
     this.pending.set(refusal ? null : file);
+    // Focus, not a live region: the question is read out and Upload is one Tab on.
+    if (!refusal) afterNextRender(() => this.confirmGroup()?.nativeElement.focus(), { injector: this.injector });
   }
 
   protected async confirm(): Promise<void> {
