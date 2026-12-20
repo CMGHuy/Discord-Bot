@@ -238,6 +238,44 @@ describe('CreditEditForm: link rows (spec v274 B3)', () => {
   });
 });
 
+describe('CreditEditForm: focus on adding and removing link rows', () => {
+  const remove = (n: number) => q<HTMLButtonElement>(`[aria-label="Remove link ${n}"]`)!;
+  async function add(): Promise<void> {
+    button('Add link').click();
+    await settle();
+  }
+
+  it('moves to the new row\'s label, up to the eighth, which disables Add link', async () => {
+    await mount();
+    for (let i = 1; i < MAX_LINKS; i += 1) {
+      button('Add link').focus();
+      await add();
+      expect(document.activeElement).toBe(rowInputs(i)[0]);
+    }
+    expect(button('Add link').disabled).toBe(true);
+  });
+
+  it.each([{ rows: 1 }, { rows: 3 }, { rows: MAX_LINKS }])(
+    'moves to Add link when the last of $rows rows is removed', async ({ rows }) => {
+      await mount();
+      for (let i = 1; i < rows; i += 1) await add();
+      remove(rows).focus();
+      remove(rows).click();
+      await settle();
+      expect(document.activeElement).toBe(button('Add link'));
+    },
+  );
+
+  it('stays on the Remove button when another row moves up into its place', async () => {
+    await mount();
+    await add();
+    remove(1).focus();
+    remove(1).click();
+    await settle();
+    expect(document.activeElement).toBe(remove(1));
+  });
+});
+
 describe('CreditEditForm: link errors', () => {
   it('marks the typed row a sent link came from, skipping the empty row before it', async () => {
     await mount({ ...CREDIT, links: [] });

@@ -1,6 +1,6 @@
 import {
-  ChangeDetectionStrategy, Component, ElementRef, OnInit, afterNextRender, computed, inject, input, output,
-  signal, viewChild, viewChildren,
+  ChangeDetectionStrategy, Component, ElementRef, Injector, OnInit, afterNextRender, computed, inject, input,
+  output, signal, viewChild, viewChildren,
 } from '@angular/core';
 
 import { Credit, CreditLink, CreditProfileInput } from '../../api/models';
@@ -79,6 +79,7 @@ export class CreditEditForm implements OnInit {
   readonly cancelled = output<void>();
 
   protected readonly store = inject(CreditStore);
+  private readonly injector = inject(Injector);
   protected readonly bioMax = BIO_MAX;
   protected readonly maxLinks = MAX_LINKS;
 
@@ -141,14 +142,23 @@ export class CreditEditForm implements OnInit {
     this.links.update((rows) => rows.map((row, i) => (i === index ? { ...row, [key]: value } : row)));
   }
 
+  /** Focus goes to the new row: the eighth one disables Add link. */
   protected addLink(): void {
-    if (this.links().length < MAX_LINKS) this.links.update((rows) => [...rows, { label: '', url: '' }]);
+    if (this.links().length >= MAX_LINKS) return;
+    this.links.update((rows) => [...rows, { label: '', url: '' }]);
+    this.focusAfterRender(() => this.linkLabels().at(-1));
   }
 
   /** A server error names a row by position, so removing a row drops it. */
   protected removeLink(index: number): void {
     this.store.clearFieldError();
     this.links.update((rows) => rows.filter((_, i) => i !== index));
+    // The bottom row's Remove goes with it; higher up, the next one takes its place.
+    if (index === this.links().length) this.focusAfterRender(() => this.addLinkButton().nativeElement);
+  }
+
+  private focusAfterRender(target: () => Focusable | undefined): void {
+    afterNextRender(() => target()?.focus(), { injector: this.injector });
   }
 
   protected async submit(event: Event): Promise<void> {
