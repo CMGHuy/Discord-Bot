@@ -33,11 +33,12 @@
   opacity: 0.5;
   cursor: default;
 }
+/* -1px: the input covers the picker's border too, or it is 2px short of --hit-min. */
 .cv-file {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
   opacity: 0;
   cursor: inherit;
 }

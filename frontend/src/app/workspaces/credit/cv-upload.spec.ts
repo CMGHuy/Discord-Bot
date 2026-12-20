@@ -170,7 +170,8 @@ describe('CvUpload: styles (touch, keyboard, phone)', () => {
   it('lays the input, unseen and still focusable, over the whole picker', () => {
     // The input is the control a finger or the layout audit hits: 1x1 px fails it.
     const hidden = ruleBody(css, '.cv-file');
-    for (const rule of ['position: absolute;', 'inset: 0;', 'width: 100%;', 'height: 100%;', 'opacity: 0;']) {
+    // inset: 0 would stop inside the 1px border: 42px of a 44px picker.
+    for (const rule of ['position: absolute;', 'inset: -1px;', 'width: calc(100% + 2px);', 'height: calc(100% + 2px);', 'opacity: 0;']) {
       expect(hidden, rule).toContain(rule);
     }
     expect(hidden).not.toContain('display: none');
