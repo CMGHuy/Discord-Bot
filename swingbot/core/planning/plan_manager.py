@@ -881,8 +881,9 @@ class PlanManager(ExtFeedMixin):
             plan.pending_notice = {"transition": latest.transition,
                                    "detail": dict(latest.detail), "at": self._now()}
             self.store.update(plan)
-        if not regular or any(event.transition in STOP_EVENTS | NOTICE_EVENTS | te.TIME_EVENTS
-                              for event in new_events):
+        if (not regular and not resting_model(plan)) or any(
+                event.transition in STOP_EVENTS | NOTICE_EVENTS | te.TIME_EVENTS
+                for event in new_events):
             return new_events
         moved = stop_move_event(plan, bucket_day(now), trail_notify_min_r())
         return new_events + [moved] if moved is not None else new_events

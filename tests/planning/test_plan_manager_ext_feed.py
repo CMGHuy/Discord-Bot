@@ -76,7 +76,7 @@ def _env(plan=None):
 
 
 def _tr(events):
-    return [e.transition for e in events if e.transition != "near_stop"]
+    return [e.transition for e in events if e.transition not in ("near_stop", "stop_moved")]
 
 
 def test_a_quoted_print_three_atr_through_the_stop_books_below_minus_one_r():
