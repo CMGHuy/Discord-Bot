@@ -120,10 +120,17 @@ describe('CreditPage: states (spec v274 B2)', () => {
 describe('CreditPage: identity and contact', () => {
   it('shows name, headline, location and the bio with its line breaks', async () => {
     await mount(FILLED);
-    expect(text('[data-testid="credit-identity"] h2')).toBe('Ada Example');
+    expect(text('[data-testid="credit-identity"] .credit-name')).toBe('Ada Example');
     expect(text('.credit-headline')).toBe('Quant developer');
     expect(text('.credit-location')).toBe('Berlin');
     expect(q('.credit-bio')!.textContent).toBe('Line one\nLine two');
+  });
+
+  // The two columns share a baseline only if both open with a panel header.
+  it('opens the identity card with a panel header, as the CV card does', async () => {
+    await mount(FILLED);
+    expect(text('[data-testid="credit-identity"] header h2')).toBe('About');
+    expect(text('[data-testid="credit-cv"] header h2')).toBe('CV');
   });
 
   it('renders profile text as text, never as markup', async () => {
@@ -368,6 +375,7 @@ describe('CreditPage: the empty profile for each role (spec v274 B2)', () => {
   it('shows the admin Add your details and the CV card instead of the empty state', async () => {
     await mount(EMPTY, { role: 'admin' });
     expect(addDetails()!.textContent!.trim()).toBe('Add your details');
+    expect(addDetails()!.closest('sb-panel')!.querySelector('header h2')!.textContent).toBe('About');
     expect(q('sb-empty-state')).toBeNull();
     expect(q('[data-testid="credit-cv"]')).not.toBeNull();
     expect(q('.credit-grid')!.classList).toContain('split');

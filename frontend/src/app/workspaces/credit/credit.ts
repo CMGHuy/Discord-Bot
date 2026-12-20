@@ -18,6 +18,8 @@ import { CvUpload } from './cv-upload';
 import { loadErrorMessage, mailtoHref, safeHttpsUrl, telHref } from './credit-links';
 
 export const CREDIT_TITLE = 'Credit';
+/** Heads the left column's first card, so it shares the CV card's header baseline. */
+export const ABOUT_HEADING = 'About';
 export const CREDIT_DESCRIPTION = 'Who built this site, and how to reach them';
 export const EMPTY_TITLE = 'This page has not been filled in yet';
 export const CREDIT_SAVED = 'Credit page saved';
@@ -69,13 +71,13 @@ interface ContactItem {
                       </div>
                     }
                     @if (isAdmin() && !hasAbout()) {
-                      <sb-panel>
+                      <sb-panel [heading]="aboutHeading">
                         <p class="credit-empty-copy">{{ emptyTitle }}</p>
                         <button sb-button #addButton variant="primary" type="button" data-testid="credit-add-details" (click)="openEdit()">Add your details</button>
                       </sb-panel>
                     }
                     @if (hasIdentity()) {
-                      <sb-panel data-testid="credit-identity">
+                      <sb-panel [heading]="aboutHeading" data-testid="credit-identity">
                         @if (credit.name) { <h2 class="credit-name">{{ credit.name }}</h2> }
                         @if (credit.headline) { <p class="credit-headline">{{ credit.headline }}</p> }
                         @if (credit.location) { <p class="credit-location">{{ credit.location }}</p> }
@@ -150,6 +152,7 @@ export class CreditPage {
   protected readonly title = CREDIT_TITLE;
   protected readonly description = CREDIT_DESCRIPTION;
   protected readonly emptyTitle = EMPTY_TITLE;
+  protected readonly aboutHeading = ABOUT_HEADING;
   protected readonly downloadUrl = CREDIT_CV_DOWNLOAD_URL;
   protected readonly fmtDate = date;
 
