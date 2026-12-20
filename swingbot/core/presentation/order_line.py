@@ -12,7 +12,6 @@ from swingbot.core.planning.plan_manager import (_eligible_session, _has_session
                                                  entry_rests_outside)
 from swingbot.core.planning.plan_types import PlanStatus
 from swingbot.core.presentation import tokens
-from swingbot.core.presentation.instructions import approx_last_trigger_session
 
 MODE_TEXT = {"ext": "extended-hours / 23h eligible", "rth": "regular hours only",
              "moo": "market-on-open: fills at the 09:30 auction"}
@@ -28,10 +27,7 @@ def order_mode(plan) -> str:
     return "ext" if entry_rests_outside(plan) else "rth"
 
 
-def last_entry_session(plan) -> dt.date:
-    """The last session a bar-count plan can fill in, counted from its issue trade date."""
-    issued = session_expiry.issue_trade_date(plan.created_at)
-    return approx_last_trigger_session(issued.isoformat(), plan.expiry_bars)
+last_entry_session = session_expiry.last_entry_session
 
 
 def one_session_day(plan) -> dt.date | None:

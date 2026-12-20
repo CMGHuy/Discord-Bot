@@ -1411,6 +1411,19 @@ class PlanManager(ExtFeedMixin):
             return events
         return events + self._compression_time_events(plan, now)
 
+    def _bar_count_expiry(self, plan: TradePlanV2, now) -> int | None:
+        """The bars waited when a bar-count plan has expired, else None. Under 23x5
+        the plan also ends on the clock at its last entry session's 20:00 ET -- the
+        time its order line states -- not once a later daily bar exists."""
+        bars = (self.bar_count_fn(plan.ticker, plan.created_at)
+                if self.bar_count_fn is not None else None)
+        if bars is not None and pending_expired(plan, bars):
+            return bars
+        if session_model() != "23x5":
+            return None
+        end = session_expiry.trade_date_end(session_expiry.last_entry_session(plan))
+        return (plan.expiry_bars if bars is None else bars) if self._window_at(now) >= end else None
+
     def _session_window(self, plan: TradePlanV2, now) -> list[PlanEvent] | None:
         """v119, generalised in v144: a resting one-session plan (an outlook plan
         or the compression short) lives for exactly its eligible session, counted
@@ -1501,9 +1514,9 @@ class PlanManager(ExtFeedMixin):
             window = self._session_window(plan, now)
             if window is not None:
                 return window
-        elif self.bar_count_fn is not None:
-            bars = self.bar_count_fn(plan.ticker, plan.created_at)
-            if pending_expired(plan, bars):
+        else:
+            bars = self._bar_count_expiry(plan, now)
+            if bars is not None:
                 record_transition(plan, PlanStatus.CANCELLED, reason="expired",
                                   at=self._now())
                 self._save(plan)
