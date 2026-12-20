@@ -34,6 +34,7 @@ def test_boundaries_are_the_spec_entries_verbatim():
         ("9a3ee1dc", "v116", "unknown-field round-trip; older code can strip JSONB fields on re-save (merged in f0b2ed60)"),
         ("7c5e96c3", "v184", "monitor heartbeat key (merged in 8c72db07)"),
         ("ee1e0102", "v197", "durable lifecycle queue replaces the DELETE-drain consumer (migration 190211bb)"),
+        ("1914b382", "v263", "notify_queue `alert` rows are unknown to older images and block the queue (merged in 1914b382)"),
     )
     assert all(isinstance(b, rp.Boundary) for b in rp.INCOMPATIBLE_BOUNDARIES)
 
@@ -70,11 +71,11 @@ def test_a_boundary_missing_from_the_repo_fails_closed(chain):
     assert rp.floor_violations(shas[4], repo, (ghost,)) == [ghost]
 
 
-def test_cli_floor_in_a_foreign_repo_names_all_three_boundaries(chain, capsys):
+def test_cli_floor_in_a_foreign_repo_names_every_boundary(chain, capsys):
     repo, shas = chain
     assert rp.main(["floor", shas[4], "--repo", str(repo)]) == 2
     lines = capsys.readouterr().out.splitlines()
-    assert [line.split()[2] for line in lines] == ["9a3ee1dc", "7c5e96c3", "ee1e0102"]
+    assert [line.split()[2] for line in lines] == ["9a3ee1dc", "7c5e96c3", "ee1e0102", "1914b382"]
     assert all(line.startswith("below floor: ") for line in lines)
 
 

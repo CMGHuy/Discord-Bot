@@ -173,6 +173,9 @@ data/scan_snapshots.json
 # v146 expectancy attribution: run output (TRAIN rows, latest report)
 data/reports/
 
+# v270 trend audit: staged research output (stageN.json/.md, checkpoints, hash pin)
+data/research/
+
 # v190 evidence now lives under docs/superpowers/results/v190-data/; data/ is the VM bind mount, never tracked
 data/backtest_results/
 data/.v190_*

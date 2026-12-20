@@ -571,6 +571,8 @@ Brief findings resolved here (the code wins over the spec):
     12-17, then Steps 7-8. Step 8 writes its own item (number it 32). No deploy to
     production during the 12-16 session.
 
+32. **V263-23 (2026-12-17): `STREAM_MONITOR` kept on by the partner.** touch_to_detect_s p90 30.1 s (n 6), uptime 99.93 %, poll share 50 %. Quiet-hours gap recorded in the spec's Results as a known limit. Follow-up owed: find where the stream's detect latency goes. Left: `/close-out`.
+
 Open for the controller to check (resolved 2026-12-03):
 
 - Item 2: resolved, partner chose `off` byte-identical (see item 2).

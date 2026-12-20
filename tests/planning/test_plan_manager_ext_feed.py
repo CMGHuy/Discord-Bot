@@ -404,3 +404,31 @@ def test_a_backlog_bar_older_than_the_last_stepped_print_is_not_replayed():
 def test_a_backlog_bar_newer_than_the_last_stepped_print_is_still_read():
     events, store = _lagged_backlog(94.9)
     assert _tr(events) == ["closed"]
+
+
+# v263: a stream-woken pass runs seconds after a tick, so it never confirms.
+
+def test_a_woken_poll_never_counts_toward_confirmation():
+    tape, store, mgr = _env()
+    mgr.poll(now=tape.at(94.0, T1))
+    for seconds in (2, 4):
+        woken = tape.at(94.0, T1 + dt.timedelta(seconds=seconds))
+        assert _tr(mgr.poll(now=woken, woken=True)) == []
+    assert store.get("p1").status == PlanStatus.ACTIVE
+    assert _tr(mgr.poll(now=tape.at(93.5, T2))) == ["closed"]
+
+
+def test_a_woken_poll_does_not_reset_the_count():
+    tape, store, mgr = _env()
+    mgr.poll(now=tape.at(94.0, T1))
+    mgr.poll(now=tape.at(96.0, T1 + dt.timedelta(seconds=2)), woken=True)
+    assert _tr(mgr.poll(now=tape.at(93.5, T2))) == ["closed"]
+
+
+def test_a_woken_poll_reads_no_bars_and_books_a_quoted_print_at_once():
+    tape, store, mgr = _env()
+    mgr.poll(now=tape.at(96.0, T1))
+    reads = len(tape.calls)
+    woken = tape.at(94.0, T1 + dt.timedelta(seconds=2), bid=93.99, ask=94.01)
+    assert _tr(mgr.poll(now=woken, woken=True)) == ["closed"]
+    assert len(tape.calls) == reads

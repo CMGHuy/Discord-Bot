@@ -48,7 +48,13 @@ def plan_files(any_file: Path) -> list[Path]:
     base = PART_SUFFIX_RE.sub("", any_file.name).removesuffix(".md")
     siblings = [p for p in any_file.parent.glob("*.md")
                 if PART_SUFFIX_RE.sub("", p.name).removesuffix(".md") == base]
-    return sorted(siblings)
+    return sorted(siblings, key=_part_order)
+
+
+def _part_order(path: Path) -> tuple[int, str, str]:
+    """Index first, then parts by number (`_10` after `_7`), `b` after its part."""
+    m = re.search(r"_(\d+)([a-z]?)(?:-[^.]*)?\.md$", path.name)
+    return (int(m.group(1)), m.group(2), path.name) if m else (-1, "", path.name)
 
 
 def plan_number(files: list[Path]) -> int:

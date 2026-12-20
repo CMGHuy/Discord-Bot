@@ -438,7 +438,7 @@ def _marking_shim(mark_rc=0, stream_ok=True):
     return head + ['  *"stream "*) set -- $1; d="$(mktemp -d)"; mkdir "$d/$5"; echo hi > "$d/$5/f"; '
                    'tar czf - -C "$d" "$5" | base64 -w0; exit 1 ;;', "  *) exit 0 ;;", "esac"]
 
-def _run_pull(base, stamp, shim_body, args=(), bash_env=None):
+def _run_pull(base, stamp, shim_body, args=(), bash_env=None, env=None):
     """Run the real script from a copied repo under base; returns
     (backups dir, completed process, logged wrapper command lines)."""
     root = base / "repo"
@@ -449,9 +449,10 @@ def _run_pull(base, stamp, shim_body, args=(), bash_env=None):
     shim.write_text(chr(10).join(shim_body) + chr(10), encoding="utf-8", newline=chr(10))
     calls = base / "calls.log"
     backups = root / "backups"
+    extra = env or {}
     env = {**os.environ, "SSH_HETZNER": shim.as_posix(), "PULL_STAMP": stamp,
            "PY": sys.executable.replace(chr(92), "/"), "ROOT": root.as_posix(),
-           "CALLS": calls.as_posix(), "SWINGBOT_BACKUPS_DIR": backups.as_posix()}
+           "CALLS": calls.as_posix(), "SWINGBOT_BACKUPS_DIR": backups.as_posix(), **extra}
     if bash_env:    # sourced by the script's bash first; a function there beats PATH
         env["BASH_ENV"] = bash_env
     r = subprocess.run([_bash(), (root / "scripts/ops/pull_backups.sh").as_posix(), *args],
@@ -706,6 +707,26 @@ def test_a_second_pull_is_refused_while_the_lock_is_held(tmp_path):
     assert (backups / ".pull.lock").is_dir()          # not ours: left alone
     assert not (backups / "LAST_PULL").exists()
     assert _marks(lines) == []
+
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_the_scheduled_task_refusal_exits_zero_and_changes_nothing(tmp_path):
+    backups = tmp_path / "repo" / "backups"
+    (backups / ".pull.lock").mkdir(parents=True)
+    env = {"PULL_REFUSE_RC": "0"}
+    backups, r, lines = _run_pull(tmp_path, "2026-12-15T10-42Z", ["cat >/dev/null", "exit 1"], env=env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "another pull is running" in r.stderr and "pid " in r.stderr
+    assert (backups / ".pull.lock").is_dir()
+    assert _marks(lines) == []
+
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_a_run_logs_start_and_finish_with_its_pid(tmp_path):
+    backups, r, _ = _run_pull(tmp_path, "2026-12-15T10-43Z", ["cat >/dev/null", "exit 1"])
+    start = re.search(r"pull_backups: start pid=(\d+) stamp=2026-12-15T10-43Z", r.stdout)
+    assert start, r.stdout + r.stderr
+    assert f"pull_backups: finish pid={start.group(1)} rc=" in r.stdout
 
 
 @pytest.mark.skipif(_bash() is None, reason="needs bash")

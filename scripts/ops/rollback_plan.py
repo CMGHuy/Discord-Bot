@@ -55,6 +55,7 @@ INCOMPATIBLE_BOUNDARIES: tuple[Boundary, ...] = (
     Boundary("9a3ee1dc", "v116", "unknown-field round-trip; older code can strip JSONB fields on re-save (merged in f0b2ed60)"),
     Boundary("7c5e96c3", "v184", "monitor heartbeat key (merged in 8c72db07)"),
     Boundary("ee1e0102", "v197", "durable lifecycle queue replaces the DELETE-drain consumer (migration 190211bb)"),
+    Boundary("1914b382", "v263", "notify_queue `alert` rows are unknown to older images and block the queue (merged in 1914b382)"),
 )
 
 

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Bomeo Capital: visual direction</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#08090b;color:#d7dae0;font-family:Inter,system-ui,sans-serif;font-size:14px}
+.pick{position:sticky;top:0;z-index:9;display:flex;gap:10px;align-items:stretch;padding:12px 20px;background:#111317;border-bottom:1px solid #2a2e36}
+.pick .opt{flex:1;text-align:left;padding:10px 14px;border:1px solid #2f343d;border-radius:6px;background:#181b21;color:#d7dae0;font:inherit;cursor:pointer}
+.pick .opt b{display:block;font-size:15px;margin-bottom:3px}.pick .opt span{color:#9aa1ad;font-size:13px;line-height:1.4}
+.pick .opt.selected{border-color:#e8eaee;background:#22262e}
+.wrap{padding:20px;overflow-x:auto}
+.note{color:#9aa1ad;margin:0 0 12px;font-size:13px}
+
+/* ---------- shared mock, all looks come from variables ---------- */
+.app{width:1360px;margin:0 auto;display:grid;grid-template-columns:var(--rail) 1fr;background:var(--bg);color:var(--ink);font-family:var(--sans);border:1px solid var(--line);font-size:14px;line-height:1.4}
+.num{font-family:var(--fig);font-variant-numeric:tabular-nums;letter-spacing:var(--figtrack)}
+.rail{border-right:1px solid var(--line);background:var(--railbg);padding:12px 0;display:flex;flex-direction:column;gap:4px;align-items:center}
+.rail i{width:38px;height:38px;display:grid;place-items:center;border-radius:var(--r2);color:var(--mute)}
+.rail i.on{background:var(--sel);color:var(--ink)} .rail svg,.tb svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.6}
+.logo{font-weight:700;color:var(--accent);margin-bottom:12px;font-size:18px}
+.tb{display:flex;align-items:center;gap:18px;height:48px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--railbg)}
+.tb .brand{font-weight:600;font-size:15px}.tb .sp{flex:1}
+.q{display:flex;gap:7px;align-items:baseline;font-size:13px}.q b{font-weight:500;color:var(--soft)}
+.search{display:flex;align-items:center;gap:8px;width:220px;height:32px;padding:0 10px;border:1px solid var(--line2);border-radius:var(--r2);color:var(--mute);font-size:13px}
+.search kbd{margin-left:auto;font:inherit;font-size:12px}
+.live{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--soft)}.live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--pos)}
+main{padding:var(--pad);display:grid;gap:var(--gap)}
+.hero{display:grid;grid-template-columns:1fr 300px;gap:var(--gap)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
+.eq{padding:var(--pp)}
+.eqh{display:flex;align-items:flex-start;gap:20px}
+.cap{color:var(--mute);font-size:13px}.big{font-size:var(--big);font-weight:var(--bigw);line-height:1.15;letter-spacing:var(--bigtrack);margin:2px 0 4px}
+.up{color:var(--pos)}.dn{color:var(--neg)}
+.seg{margin-left:auto;display:flex;gap:var(--seggap);border:var(--segb);border-radius:var(--r2);padding:var(--segp);background:var(--segbg)}
+.seg span{padding:5px 10px;font-size:13px;color:var(--soft);border-radius:calc(var(--r2) - 2px);font-weight:500}.seg .on{background:var(--sel);color:var(--ink)}
+svg.ch{display:block;width:100%;height:236px;margin-top:12px}
+.side{display:grid;grid-template-rows:repeat(4,1fr)}
+.k{padding:14px var(--pp);border-top:1px solid var(--line);display:grid;align-content:center}.k:first-child{border-top:0}
+.k .v{font-size:var(--kv);font-weight:var(--kw);line-height:1.25}.k .s{font-size:13px;color:var(--mute)}
+.th{display:flex;align-items:center;gap:10px;padding:10px var(--pp);border-bottom:1px solid var(--line)}
+.th h3{margin:0;font-size:15px;font-weight:600}.th .c{color:var(--mute);font-size:13px}.th .sp{flex:1}
+.btn{height:32px;padding:0 13px;border-radius:var(--r2);border:1px solid var(--line2);background:transparent;color:var(--ink);font:500 13px var(--sans);display:inline-flex;align-items:center}
+.btn.p{background:var(--fill);border-color:var(--fill);color:var(--fillink)}.btn.q2{border-color:transparent;color:var(--soft)}
+table{width:100%;border-collapse:collapse;font-size:var(--tfs)}
+th{font-weight:500;color:var(--mute);font-size:12.5px;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:0 10px;height:var(--row);border-bottom:1px solid var(--line);white-space:nowrap}tr:last-child td{border-bottom:0}
+th:first-child,td:first-child{padding-left:var(--pp)}th:last-child,td:last-child{padding-right:var(--pp)}
+.r{text-align:right}td b{font-weight:600}td small{color:var(--mute);font-size:12.5px;margin-left:8px}
+.side-tag{display:inline-block;min-width:48px;font-size:12.5px;font-weight:500}
+.lad{position:relative;width:210px;height:18px;display:inline-block;vertical-align:middle}
+.lad u{position:absolute;top:8px;height:2px;left:0;right:0;background:var(--line2)}
+.lad .f{position:absolute;top:8px;height:2px}.lad .t{position:absolute;top:4px;width:2px;height:10px}.lad .n{position:absolute;top:4px;width:10px;height:10px;border-radius:50%;margin-left:-5px;border:2px solid var(--panel);background:var(--ink)}
+.flash{background:var(--flash)}
+
+/* A: Trading desk */
+.A{--sans:'IBM Plex Sans',Inter,sans-serif;--fig:'IBM Plex Mono',monospace;--figtrack:-.02em;--bg:#0b0c0e;--railbg:#0f1114;--panel:#121417;--line:#1f2328;--line2:#31363e;--ink:#e7e9ec;--soft:#b4bac3;--mute:#868e99;--accent:#e0a63a;--sel:#23272e;--fill:#e7e9ec;--fillink:#0b0c0e;--pos:#37b982;--neg:#ee5d5d;--flash:rgba(55,185,130,.13);--r:3px;--r2:3px;--rail:56px;--pad:12px;--gap:12px;--pp:14px;--big:38px;--bigw:500;--bigtrack:-.04em;--kv:20px;--kw:500;--tfs:13.5px;--row:34px;--seggap:0;--segb:1px solid var(--line2);--segp:0;--segbg:transparent}
+/* B: Refined navy */
+.B{--sans:Inter,sans-serif;--fig:Inter,sans-serif;--figtrack:-.01em;--bg:#00131f;--railbg:#001a2a;--panel:#001e30;--line:#0d3650;--line2:#1d5373;--ink:#f4f9fc;--soft:#c8e1ef;--mute:#8fb3c8;--accent:#5aa9d6;--sel:#0d3d59;--fill:#0072b0;--fillink:#fff;--pos:#53ceb5;--neg:#f07a7a;--flash:rgba(83,206,181,.13);--r:8px;--r2:6px;--rail:60px;--pad:18px;--gap:16px;--pp:16px;--big:40px;--bigw:600;--bigtrack:-.03em;--kv:21px;--kw:600;--tfs:13.5px;--row:38px;--seggap:2px;--segb:1px solid var(--line);--segp:2px;--segbg:#00131f}
+/* C: Modern broker */
+.C{--sans:Manrope,Inter,sans-serif;--fig:Manrope,sans-serif;--figtrack:-.01em;--bg:#101113;--railbg:#101113;--panel:#191b1e;--line:#24272b;--line2:#353a40;--ink:#f5f6f7;--soft:#c3c7cc;--mute:#8f959d;--accent:#3ddc97;--sel:#2b2f34;--fill:#3ddc97;--fillink:#06140d;--pos:#3ddc97;--neg:#ff6b61;--flash:rgba(61,220,151,.12);--r:14px;--r2:9px;--rail:68px;--pad:22px;--gap:18px;--pp:20px;--big:52px;--bigw:700;--bigtrack:-.045em;--kv:23px;--kw:700;--tfs:14px;--row:46px;--seggap:2px;--segb:0;--segp:3px;--segbg:#101113}
+</style></head>
+<body>
+<div class="pick">
+  <button class="opt selected" data-choice="A-trading-desk" data-k="A"><b>A. Trading desk</b><span>Neutral black, amber brand accent, monospaced prices, square corners, dense rows. Candles up front.</span></button>
+  <button class="opt" data-choice="B-refined-navy" data-k="B"><b>B. Refined navy</b><span>Keeps your current colours. Inter replaces Jost, calmer buttons, tighter corners. Candles up front.</span></button>
+  <button class="opt" data-choice="C-modern-broker" data-k="C"><b>C. Modern broker</b><span>Charcoal and green, a very large portfolio figure, roomy rows, soft corners. Line chart up front.</span></button>
+</div>
+<div class="wrap">
+<p class="note">Click a direction to switch the same Dashboard between looks. Figures are invented for the mockup. Desktop only at this step; phone and tablet follow once a direction is chosen.</p>
+<div class="app A" id="app">
+  <nav class="rail"><div class="logo">B</div>
+    <i class="on"><svg viewBox="0 0 24 24"><path d="M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z"/></svg></i>
+    <i><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></i>
+    <i><svg viewBox="0 0 24 24"><path d="M7 3v4M7 15v5M5 7h4v8H5zM17 4v5M17 16v4M15 9h4v7h-4z"/></svg></i>
+    <i><svg viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg></i>
+    <i><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/></svg></i>
+    <i><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg></i>
+  </nav>
+  <div>
+    <div class="tb"><span class="brand">Bomeo Capital</span>
+      <span class="q"><b>S&amp;P 500</b><span class="num">6,214.80</span><span class="num dn">−0.42%</span></span>
+      <span class="q"><b>Nasdaq 100</b><span class="num">22,871.35</span><span class="num up">+0.18%</span></span>
+      <span class="q"><b>VIX</b><span class="num">24.50</span><span class="num dn">+3.1%</span></span>
+      <span class="sp"></span><span class="live">Market open</span>
+      <span class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg>Search<kbd>Ctrl K</kbd></span></div>
+    <main>
+      <section class="hero">
+        <div class="panel eq"><div class="eqh"><div><div class="cap">Paper portfolio</div><div class="big num">€998,064.41</div><div><span class="num up">+€1,284.20 (+0.13%)</span> <span class="cap">this month</span></div></div>
+          <div class="seg"><span>1D</span><span>5D</span><span class="on">1M</span><span>3M</span><span>YTD</span><span>All</span></div></div>
+          <svg class="ch" id="ch" viewBox="0 0 960 236" preserveAspectRatio="none"></svg></div>
+        <div class="panel side">
+          <div class="k"><div class="cap">Expectancy per trade</div><div class="v num up">+0.09R</div><div class="s">214 closed trades</div></div>
+          <div class="k"><div class="cap">Win rate</div><div class="v num">34.9%</div><div class="s">Average win 2.2× average loss</div></div>
+          <div class="k"><div class="cap">Open profit</div><div class="v num up">+€77.27</div><div class="s">12 open positions</div></div>
+          <div class="k"><div class="cap">Risk in use</div><div class="v num">0.02%</div><div class="s">of a 6% limit</div></div>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="th"><h3>Open positions</h3><span class="c">12</span><span class="sp"></span><button class="btn q2">Filter</button><button class="btn q2">Columns</button><button class="btn">Export</button><button class="btn p">Run scan</button></div>
+        <table><thead><tr><th>Symbol</th><th>Side</th><th class="r">Last</th><th class="r">Entry</th><th>Stop to target</th><th class="r">P&amp;L</th><th class="r">R</th><th class="r">Held</th></tr></thead><tbody id="tb"></tbody></table>
+      </section>
+    </main>
+  </div>
+</div></div>
+<script>
+const rows=[['ORCL','Oracle','Long',110.63,108.51,108.51,113.02,1.95,18.20,.99,'3h 51m'],['SMCI','Super Micro','Long',22.99,22.55,22.16,23.54,1.93,17.96,1.10,'1h 26m'],['MSTR','Strategy','Long',53.43,52.51,52.00,54.81,1.74,16.21,1.00,'4h 01m'],['GEV','GE Vernova','Long',762.17,753.14,749.00,786.09,1.19,11.12,.71,'5h 16m'],['AMD','Advanced Micro','Long',451.08,450.23,442.35,469.92,.19,1.77,.11,'1h 11m'],['DELL','Dell','Long',321.32,322.15,316.03,334.75,-.26,-2.39,-.14,'41m'],['SNDK','SanDisk','Short',91.20,90.74,92.38,87.84,-.51,-2.46,-.28,'30m']];
+const f=(v,d=2)=>v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}),s=(v,d=2,u='')=>(v<0?'−':'+')+u+f(Math.abs(v),d);
+document.getElementById('tb').innerHTML=rows.map((r,i)=>{const[sy,n,side,last,en,st,tg,p,e,R,h]=r,x=v=>Math.max(0,Math.min(100,(v-st)/(tg-st)*100)),a=x(en),b=x(last),c=p<0?'var(--neg)':'var(--pos)';
+return `<tr><td><b>${sy}</b><small>${n}</small></td><td><span class="side-tag ${side=='Long'?'up':'dn'}">${side}</span></td><td class="r num ${i==1?'flash':''}">${f(last)}</td><td class="r num">${f(en)}</td><td><span class="lad"><u></u><span class="f" style="left:${Math.min(a,b)}%;width:${Math.abs(b-a)}%;background:${c}"></span><span class="t" style="left:0;background:var(--neg)"></span><span class="t" style="left:${a}%;background:var(--mute)"></span><span class="t" style="right:0;background:var(--pos)"></span><span class="n" style="left:${b}%"></span></span></td><td class="r num ${p<0?'dn':'up'}">${s(p)}%<small>${s(e,2,'€')}</small></td><td class="r num ${p<0?'dn':'up'}">${s(R)}</td><td class="r num">${h}</td></tr>`}).join('');
+let sd=11;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;let v=90;const cs=[];for(let i=0;i<62;i++){const o=v,c=o+(rnd()-.465)*13;cs.push([o,c,Math.max(o,c)+rnd()*5,Math.min(o,c)-rnd()*5]);v=c}
+const hi=Math.max(...cs.map(c=>c[2])),lo=Math.min(...cs.map(c=>c[3])),y=p=>12+(hi-p)/(hi-lo)*205;
+function chart(k){let g='';for(let i=0;i<5;i++)g+=`<line x1="0" x2="960" y1="${20+i*48}" y2="${20+i*48}" stroke="var(--line)" vector-effect="non-scaling-stroke"/>`;
+ if(k==='C'){const pts=cs.map((c,i)=>`${i*15.7},${y(c[1]).toFixed(1)}`).join(' ');g='<line x1="0" x2="960" y1="'+y(90)+'" y2="'+y(90)+'" stroke="var(--line2)" stroke-dasharray="3 5"/>'+`<polygon points="0,236 ${pts} 958,236" fill="var(--pos)" opacity=".08"/><polyline points="${pts}" fill="none" stroke="var(--pos)" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`}
+ else cs.forEach((c,i)=>{const X=i*15.4+4,col=c[1]>=c[0]?'var(--pos)':'var(--neg)';g+=`<line x1="${X+4.5}" x2="${X+4.5}" y1="${y(c[2])}" y2="${y(c[3])}" stroke="${col}" vector-effect="non-scaling-stroke"/><rect x="${X}" y="${y(Math.max(c[0],c[1]))}" width="9" height="${Math.max(1.5,Math.abs(y(c[0])-y(c[1])))}" fill="${col}"/>`});
+ document.getElementById('ch').innerHTML=g}
+chart('A');
+document.querySelectorAll('.opt').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.opt').forEach(o=>o.classList.toggle('selected',o===b));document.getElementById('app').className='app '+b.dataset.k;chart(b.dataset.k)}));
+</script>
+</body></html>
