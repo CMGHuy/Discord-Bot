@@ -384,14 +384,15 @@ def test_an_aborted_step_leaves_the_bar_cursor_so_the_next_poll_rereads_the_bars
     assert events[0].detail["exit_price"] == 95.0
 
 
-def _lagged_backlog(newer_low):
+def _lagged_backlog(newer_low, held_low=None):
     """Bars lag one poll (None), then a backlog since the old cursor arrives."""
     tape, store, mgr = _env()
     mgr.poll(now=tape.at(99.0, T1, 98.9, 99.1))
     tape.bars = [None]
     mgr.poll(now=tape.at(99.0, T2, 98.9, 99.1))          # print stepped at 02:13:55
-    tape.bars = [_bars((_et(7, 2, 13, 30), 95.6, 95.8, 94.9, 95.5),     # older than that print
-                       (_et(7, 2, 14, 30), 99.0, 99.2, newer_low, 99.0))]
+    tape.bars = [_bars((_et(7, 2, 12), 95.6, 95.8, 94.9, 95.5),         # ended before that print
+                       (_et(7, 2, 13), 99.0, 99.2, held_low or 98.9, 99.0),   # holds that print
+                       (_et(7, 2, 14), 99.0, 99.2, newer_low, 99.0))]
     return mgr.poll(now=tape.at(95.3, T3, 95.2, 95.4)), store
 
 
@@ -403,6 +404,12 @@ def test_a_backlog_bar_older_than_the_last_stepped_print_is_not_replayed():
 
 def test_a_backlog_bar_newer_than_the_last_stepped_print_is_still_read():
     events, store = _lagged_backlog(94.9)
+    assert _tr(events) == ["closed"]
+
+
+def test_the_bar_holding_the_last_stepped_print_is_read_when_it_completes():
+    """02:13:00-02:14:00 held the 02:13:55 print: its low after that print is unread."""
+    events, store = _lagged_backlog(98.8, held_low=94.9)
     assert _tr(events) == ["closed"]
 
 

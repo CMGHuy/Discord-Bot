@@ -125,11 +125,12 @@ class ExtFeedMixin:
     def _unstepped(self, plan, bars):
         """The bars dated after the last print stepped: a backlog that arrives
         late (bars lagged while sampled polls still stepped) never replays a bar
-        older than a print already stepped."""
+        that ended before a print already stepped. The bar holding that print
+        completed after it, so its rest of the minute is still unread."""
         last = self._last_stepped_at.get(plan.plan_id)
         if bars is None or bars.empty or last is None or bars.index.tz is None:
             return bars
-        return bars[bars.index > last]
+        return bars[bars.index + _BAR_SPAN > last]
 
     def _bars_since(self, plan):
         """The newest consumed bar's start, else the last poll minus one bar; None at first."""
