@@ -10,7 +10,7 @@ import {
   CHECKS, FROZEN_CHECKS, MID_TRANSITION_CHECKS, MID_TRANSITION_FRACTION, appPrefix, defaultOutName, freezeAction, midTransitionFindings, routePathOf, runChecks, transitionFrom, DOCK_MIN_WIDTH, DOCK_SELECTORS, FULL_WIDTHS, PROFILE_MENU_MAX_WIDTH, PROFILE_MENU_SELECTORS, RAIL_MIN_WIDTH, ROUTES, THEMES, THEME_KEY, classify, countByCheck, dedupe, formatFinding, dockVerdict, hintVerdict, inScope, isVisuallyHidden,
   parseArgs, pickIds, probeHint, probeHintTwice, profileMenuVerdict, railLabelVerdict, resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
   MID_MOTION_CASES, motionCaseShot, motionMidFindings,
-  AUDIT_KEYS, CREDIT_EDIT_CLICK, SESSIONS, auditKey, clickOf, hasShell, needsIds, routeOf, routesFor, sessionProblem, sessionsOf, viewerCredentials, visitedKeys,
+  AUDIT_KEYS, CREDIT_EDIT_CLICK, SESSIONS, auditKey, clickOf, hasShell, needsIds, routeOf, routesFor, profileMenuRoute, sessionProblem, sessionsOf, viewerCredentials, visitedKeys,
   removeTempProfile,
   OPEN_KINDS, OPEN_PROBES, OPEN_SELECTORS, TARGET_SELECTORS, openVerdict, WIDE_MIN_WIDTH, XL_MIN_WIDTH, FOLDED_LIVE_PX, TOASTS_OFF_CSS,
   ANALYTICS_API, analyticsFixture, PILL_CHIPS, chartFixture, compactVerdict, dayVerdict, fullscreenVerdict, heatVerdict, pillVerdict, quoteFixture,
@@ -1057,6 +1057,13 @@ describe('sessions (v275)', () => {
     assert.deepEqual(routesFor('admin'), [...ROUTES]);
     assert.ok(routesFor('viewer').every((entry) => sessionsOf(entry).includes('viewer')));
     assert.ok(routesFor('admin', { midTransition: true }).every((entry) => clickOf(entry) === null));
+  });
+
+  test('profileMenuRoute: the first route this session visits, not the first of all', () => {
+    for (const session of SESSIONS) {
+      assert.equal(profileMenuRoute(session), routeOf(routesFor(session)[0]), session);
+    }
+    assert.equal(profileMenuRoute('viewer'), '/credit');
   });
 
   test('AUDIT_KEYS and visitedKeys: every key a run can report, and the ones this session reports', () => {

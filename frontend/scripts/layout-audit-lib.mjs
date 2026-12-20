@@ -55,6 +55,9 @@ export function routesFor(session, { midTransition = false } = {}) {
   return ROUTES.filter((entry) => sessionsOf(entry).includes(session) && !(midTransition && clickOf(entry)));
 }
 
+/** The one route whose visit also opens the profile menu: the session's first. */
+export const profileMenuRoute = (session) => routeOf(routesFor(session)[0]);
+
 /** Every key any run can report: what an allow-list entry may name. */
 export const AUDIT_KEYS = Object.freeze(SESSIONS.flatMap((session) => routesFor(session).map((entry) => auditKey(entry, session))));
 

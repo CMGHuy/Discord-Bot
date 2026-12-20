@@ -88,14 +88,14 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import {
-  DOCK_MIN_WIDTH, DOCK_SELECTORS, FULL_WIDTHS, MID_TRANSITION_FRACTION, MAX_BASELINE_OFFSET_PX, MAX_CENTER_OFFSET_PX, MIN_TAP_PX, MIN_TEXT_PX, PROFILE_MENU_MAX_WIDTH, PROFILE_MENU_SELECTORS, RAIL_MIN_WIDTH, ROUTES, THEME_KEY, TOUCH_MAX_WIDTH,
+  DOCK_MIN_WIDTH, DOCK_SELECTORS, FULL_WIDTHS, MID_TRANSITION_FRACTION, MAX_BASELINE_OFFSET_PX, MAX_CENTER_OFFSET_PX, MIN_TAP_PX, MIN_TEXT_PX, PROFILE_MENU_MAX_WIDTH, PROFILE_MENU_SELECTORS, RAIL_MIN_WIDTH, THEME_KEY, TOUCH_MAX_WIDTH,
   OPEN_PROBES, OPEN_SELECTORS, TARGET_SELECTORS, TOASTS_OFF_CSS, openVerdict,
   PILL_CHIPS, chartFixture, compactVerdict, fullscreenVerdict, pillVerdict, quoteFixture,
   appPrefix, classify, countByCheck, dedupe, defaultOutName, freezeAction, midTransitionFindings, runChecks, transitionFrom, dockVerdict, formatFinding, hintVerdict, inScope, isVisuallyHidden, parseArgs, pickIds, probeHintTwice, profileMenuVerdict, railLabelVerdict,
   resolveRoute, slug, themeSuffix, validateAllow, vcenterGeometry,
   MID_MOTION_CASES, motionCaseShot, motionMidFindings, routePathOf,
   ANALYTICS_API, analyticsFixture, dayVerdict, heatVerdict,
-  auditKey, clickOf, hasShell, needsIds, routeOf, routesFor, sessionProblem, viewerCredentials, removeTempProfile, visitedKeys,
+  auditKey, clickOf, hasShell, needsIds, routeOf, routesFor, profileMenuRoute, sessionProblem, viewerCredentials, removeTempProfile, visitedKeys,
 } from './layout-audit-lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -1178,8 +1178,7 @@ async function auditFrozen(page, entry, width, opts, limits) {
   const mask = await page.addStyleTag({ content: TOASTS_OFF_CSS });
   const docks = shell ? await auditDock(page, width) : [];
   await mask.evaluate((el) => el.remove());
-  const first = routeOf(ROUTES[0]);
-  const menus = shell && width <= PROFILE_MENU_MAX_WIDTH && route === first && !clickOf(entry) ? await auditProfileMenu(page, width, opts) : [];
+  const menus = shell && width <= PROFILE_MENU_MAX_WIDTH && route === profileMenuRoute(opts.session) && !clickOf(entry) ? await auditProfileMenu(page, width, opts) : [];
   const opens = opts.open.length ? await auditOpen(page, route, width, opts) : [];
   const found = [...raw, ...hints, ...rails, ...docks, ...menus, ...opens];
   console.error(`${key} @${width}: froze ${frozen} animation(s), ${found.length} raw finding(s)`);
