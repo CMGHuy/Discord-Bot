@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-17 12:45:59 UTC",
+  "generated_at": "2026-12-20 12:11:11 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
     "bot"
   ],
   "current": {
-    "ui": "1.62.0",
-    "bot": "2.24.4"
+    "ui": "1.62.1",
+    "bot": "2.24.5"
   },
   "releases": [
     {
@@ -3421,6 +3421,20 @@
         "bot": "2.24.4"
       },
       "changed": [
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-20",
+      "last_seen": "2026-12-20",
+      "commit": "711300f7",
+      "subject": "release(bot): 2.24.5 -- v267 close-out: order line wording, clock expiry, NBBO hold, short-lane heat frames, bar cursor (ui 1.62.1)",
+      "versions": {
+        "ui": "1.62.1",
+        "bot": "2.24.5"
+      },
+      "changed": [
+        "ui",
         "bot"
       ]
     }
