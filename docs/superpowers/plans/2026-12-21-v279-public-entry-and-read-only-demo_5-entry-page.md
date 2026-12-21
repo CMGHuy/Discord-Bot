@@ -28,9 +28,10 @@ Decisions this part takes from the code (the controller checks them in review):
 - **"See the product" lives in `sb-public-credit`'s new `<footer>`**, not in `credit.ts`: `CreditPage` has no
   footer, and the public frame is the part only an anonymous visitor sees. `credit.ts` and `credit.spec.ts` are
   untouched.
-- **The entry footer carries no version.** The rail's version comes from `GET /health`
-  (`shell.ts:153`, `ConnectionStore.versions()`); no build-time constant exists, and the entry page may make no
-  request beyond the boot `GET /session` (spec §1.1, §4). The footer is About the author plus the paper line.
+- **The entry footer's version rides the boot `GET /session`** (partner, 2026-12-21). The rail's version comes
+  from `GET /health` (`shell.ts:153`), which stays auth-guarded, and the entry page makes no other request
+  (spec §1.1, §4). V279-16 builds the footer as About the author plus the paper line; V279-18b (part 5b) adds
+  the version line from the anonymous body's `versions` (V279-6b).
 - **The sample card's stop-to-target bar is drawn in `entry.ts`** (CSS on v277 tokens, `aria-hidden`), beside
   `sb-trade-plan-card` for the levels. v278's ladder prints Live R, which the entry page must not show.
 - **Back on the login form is a `<button>`**, styled as the About link: it changes the view, not the address.
@@ -448,7 +449,7 @@ git commit -m "feat(ui): shared public header, Credit's Sign in secondary and a 
 - Demo off (`demoAvailable()` false): no Open the demo, no "Read-only" line, the fact rows are `<p>` text, and the
   lead ends with "Sign in from the top of the page."
 - Header Sign in → `requestSignIn()` (keeps the deep link); About the author is `routerLink="/credit"` (unguarded);
-  the footer has no version (this part's header). No `HttpClient`, `ApiClient` or data store is injected.
+  the footer's version line comes later, in V279-18b (this part's header). No `HttpClient`, `ApiClient` or data store is injected.
 - Styles here are the frame only; V279-16b adds the regions and the three widths.
 
 - [ ] **Step 1: Check what runs in production**

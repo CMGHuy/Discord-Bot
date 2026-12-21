@@ -903,6 +903,298 @@ git -c user.email=caominhgiahuy@gmail.com commit -m "feat(admin): v279 demo iden
 
 Add any other file Step 4 changed to the same `git add`.
 
+### Task V279-6b: Anonymous identity carries versions
+
+**Model:** sonnet — one key added to an existing view's anonymous branch, plus updating the exact signed-out
+bodies V279-6 just pinned; no design left open.
+
+(Added 2026-12-21 by the partner's decision, spec § 1.2 item 6 and § 2.2: the entry footer shows the app version
+without a `GET /health`, which stays auth-guarded.)
+
+**Files:**
+- Modify: `swingbot/admin/api_v1/session.py` (`_identity`; new `_public_versions`)
+- Modify: `tests/admin/api_v1_contract.py` (new helper `signed_out_versions`)
+- Modify: `tests/admin/test_api_v1_session.py` (`_SIGNED_OUT_SHAPE`; the two exact signed-out bodies)
+- Modify: `tests/admin/test_api_v1_demo_identity.py` (`SIGNED_OUT_ON`, V279-6)
+- Modify: `tests/admin/test_viewer_login.py` (the two exact signed-out bodies V279-6 touched)
+- Modify: every other test that pins the exact signed-out body (Step 0 lists them; v272's `SIGNED_OUT` in
+  `tests/admin_security/test_totp_login.py` once V272-31 has created it)
+- Create: `tests/admin/test_api_v1_session_versions.py` (suite `admin` by its `test_api*` name)
+
+**Interfaces:**
+- Consumes: V279-6's `_identity()` (anonymous branch with `demo_available`) and `_demo_identity`; the module's
+  existing `from swingbot.admin import helpers as _helpers` (`session.py:24`); `helpers.get_versions() -> dict`
+  (`swingbot/admin/helpers.py:364`, keys `ui`, `bot`, `last_updated`; `"0.0.0"` for `ui`/`bot` when
+  `VERSION.json` is missing, unreadable or malformed); `helpers.VERSION_PATH` (`helpers.py:39`, read on every
+  call); V279-5's test helpers `_demo_row`, `_mint` (`tests/admin/test_api_v1_demo.py`).
+- Produces: anonymous body `{"authenticated": false, "username": null, "role": null, "demo_available": bool,
+  "versions": {"ui": str, "bot": str}}` — `versions` carries **only** `ui` and `bot` (never `last_updated`, the
+  image build time, which stays behind `/health`); every authenticated body (admin, viewer, token, demo)
+  unchanged, with no `versions` key; `GET /api/v1/health` unchanged and still auth-guarded.
+  `tests.admin.api_v1_contract.signed_out_versions() -> dict` (`{"ui", "bot"}` from `get_versions()` at call
+  time) for every test that compares a whole signed-out body. V279-18b reads `Identity.versions`.
+
+Context: the anonymous body is the one request the entry page makes (the boot `GET /session`), so it is where
+the footer's version comes from. `ui` and `bot` are already public in effect (the SPA bundle's own release) and
+say nothing about the account; `last_updated` is the image build time, an operational fact, so it stays out.
+Every authenticated body keeps its exact shape so the shell, which reads versions from `/health`, has one source.
+All `/session` methods share `_identity()`, so `DELETE /api/v1/session` and a refused login's signed-out answer
+carry `versions` too, at no extra cost.
+
+- [ ] **Step 0: Confirm the start gate and list the exact signed-out bodies**
+
+Run: `git grep -n "def _demo_identity" swingbot/admin/api_v1/session.py`
+Expected: one hit (V279-6). Missing → `BLOCKED:`.
+
+Run: `git grep -n "\"demo_available\": \(True\|False\)" -- tests/`
+Expected: `tests/admin/test_api_v1_session.py` (two bodies), `tests/admin/test_viewer_login.py` (two),
+`tests/admin/test_api_v1_demo_identity.py` (`SIGNED_OUT_ON`), and `tests/admin_security/test_totp_login.py`
+(`SIGNED_OUT`) once v272 is in. Each hit that compares a whole body with `==` gains
+`"versions": signed_out_versions()` in Step 4; a hit that reads one key (`["demo_available"] is True`) stays.
+
+- [ ] **Step 1: Write the failing tests**
+
+Create `tests/admin/test_api_v1_session_versions.py`:
+
+```python
+"""v279 V279-6b: the anonymous /session body carries the app version (spec
+1.2 item 6, 2.2), so the entry page footer can show it without GET /health,
+which stays auth-guarded. Only ui and bot travel; last_updated (the image
+build time) stays behind /health. Every authenticated body is unchanged.
+Shared test database: run /replicate-prod-db first."""
+from swingbot.admin import helpers
+from tests.admin.api_v1_contract import assert_shape, signed_out_versions
+from tests.admin.test_api_v1_demo import _demo_on, _demo_row, _mint  # noqa: F401
+
+
+def _versions(client) -> dict | None:
+    return client.get("/api/v1/session").get_json().get("versions")
+
+
+# --- the anonymous body -------------------------------------------------------
+
+def test_the_signed_out_body_carries_ui_and_bot_only(client):
+    body = client.get("/api/v1/session").get_json()
+    assert_shape(body["versions"], {"ui": str, "bot": str}, where="versions")
+    live = helpers.get_versions()
+    assert body["versions"] == {"ui": live["ui"], "bot": live["bot"]}
+
+
+def test_the_build_time_stays_behind_health(client):
+    assert "last_updated" not in _versions(client)
+
+
+def test_signed_out_versions_matches_the_body(client):
+    assert _versions(client) == signed_out_versions()
+
+
+def test_versions_fall_back_to_zero_when_version_json_is_missing(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(helpers, "VERSION_PATH", str(tmp_path / "VERSION.json"))
+    assert _versions(client) == {"ui": "0.0.0", "bot": "0.0.0"}
+
+
+def test_versions_fall_back_to_zero_when_version_json_is_malformed(client, monkeypatch, tmp_path):
+    broken = tmp_path / "VERSION.json"
+    broken.write_text("{not json", encoding="utf-8")
+    monkeypatch.setattr(helpers, "VERSION_PATH", str(broken))
+    assert _versions(client) == {"ui": "0.0.0", "bot": "0.0.0"}
+
+
+def test_versions_are_read_at_call_time(client, monkeypatch, tmp_path):
+    bumped = tmp_path / "VERSION.json"
+    bumped.write_text('{"ui": "9.8.7", "bot": "6.5.4"}', encoding="utf-8")
+    monkeypatch.setattr(helpers, "VERSION_PATH", str(bumped))
+    assert _versions(client) == {"ui": "9.8.7", "bot": "6.5.4"}
+
+
+def test_sign_out_answers_with_versions(logged_in):
+    body = logged_in.delete("/api/v1/session").get_json()
+    assert body["authenticated"] is False
+    assert body["versions"] == signed_out_versions()
+
+
+# --- authenticated bodies carry none --------------------------------------------
+
+def test_an_admin_body_has_no_versions(logged_in):
+    assert "versions" not in logged_in.get("/api/v1/session").get_json()
+
+
+def test_a_viewer_body_has_no_versions(viewer_client):
+    client, _row = viewer_client
+    assert "versions" not in client.get("/api/v1/session").get_json()
+
+
+def test_a_demo_body_has_no_versions(client):
+    _demo_row()
+    assert "versions" not in _mint(client).get_json()
+    assert "versions" not in client.get("/api/v1/session").get_json()
+
+
+# --- /health is unchanged ----------------------------------------------------------
+
+def test_health_still_needs_a_session(client):
+    assert client.get("/api/v1/health").status_code == 401
+
+
+def test_health_still_carries_the_build_time(client, auth):
+    body = client.get("/api/v1/health", headers=auth).get_json()
+    assert body["versions"] == helpers.get_versions()
+```
+
+`_demo_on` is V279-5's autouse fixture (`tests/admin/test_api_v1_demo.py`), which switches the demo on once
+imported, as V279-6's file relies on; `logged_in`, `viewer_client`, `client` and `auth` are the existing
+`tests/admin/conftest.py` fixtures.
+
+Add to `tests/admin/api_v1_contract.py`, after `assert_collection`:
+
+```python
+def signed_out_versions() -> dict:
+    """v279: the `versions` the anonymous /session body carries -- ui and bot
+    from VERSION.json at call time, never last_updated. For tests that compare
+    a whole signed-out body with ==."""
+    from swingbot.admin import helpers
+
+    live = helpers.get_versions()
+    return {"ui": live["ui"], "bot": live["bot"]}
+```
+
+(The import is inside the function because the `admin_app` fixture reloads `swingbot.admin` modules; a
+module-level import would hold the pre-reload object.)
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `python scripts/dev/testrun.py file tests/admin/test_api_v1_session_versions.py`
+Expected: FAIL — `KeyError: 'versions'` / `None` for the anonymous body; the authenticated, demo and `/health`
+tests already pass.
+
+- [ ] **Step 3: `_identity` in `swingbot/admin/api_v1/session.py`**
+
+Replace the anonymous branch of `_identity` (V279-6) and add the helper below `_demo_identity`. The whole
+function after this task:
+
+```python
+def _identity() -> dict:
+    """The one body all /session methods return.
+
+    Always the same shape, so the SPA's SessionStore has a single reducer
+    for login, logout and the boot check rather than three. v207 adds `role`
+    (`admin` | `viewer`, None when signed out); v272 C3 shows a token's role as
+    the role the SPA knows (_SHOWN_ROLE). v279: the signed-out body says whether
+    the demo is switched on (`demo_available`, DEMO_ENABLED read at call time;
+    nothing about the account) and carries the app version for the entry
+    footer (`versions`, ui and bot only); a demo session's body adds `demo`
+    and `demo_expires_at`."""
+    principal = _app.resolve_principal()
+    if principal is None:
+        return {"authenticated": False, "username": None, "role": None,
+                "demo_available": bool(config.DEMO_ENABLED),
+                "versions": _public_versions()}
+    body = {"authenticated": True, "username": principal["username"],
+            "role": _SHOWN_ROLE.get(principal["role"], principal["role"])}
+    return {**body, **_demo_identity(principal)}
+```
+
+```python
+def _public_versions() -> dict:
+    """v279: the two release lines an anonymous visitor may see. last_updated
+    (the image build time) stays behind the auth-guarded /health."""
+    live = _helpers.get_versions()
+    return {"ui": live["ui"], "bot": live["bot"]}
+```
+
+`_helpers.get_versions()` never raises (it falls back to `"0.0.0"`), so the boot check cannot fail over a
+version. Leave `health()` exactly as it is.
+
+- [ ] **Step 4: The exact signed-out bodies in existing tests**
+
+In `tests/admin/test_api_v1_session.py`, `_SIGNED_OUT_SHAPE` (V279-6) becomes:
+
+```python
+#: v279: the signed-out body also says whether the demo can be started, and
+#: carries the app version for the entry footer.
+_SIGNED_OUT_SHAPE = {**_SESSION_SHAPE, "demo_available": bool, "versions": dict}
+```
+
+Add `signed_out_versions` to the file's `from tests.admin.api_v1_contract import ...` line, and both exact
+signed-out bodies (`test_session_get_reports_unauthenticated_without_a_cookie`, `test_logout_clears_the_session`)
+become:
+
+```python
+    assert r.get_json() == {"authenticated": False, "username": None, "role": None,
+                            "demo_available": False, "versions": signed_out_versions()}
+```
+
+In `tests/admin/test_viewer_login.py`, import `signed_out_versions` from `tests.admin.api_v1_contract` and the two
+bodies V279-6 touched end:
+
+```python
+        "authenticated": False, "username": None, "role": None, "demo_available": False,
+        "versions": signed_out_versions()}
+```
+
+In `tests/admin/test_api_v1_demo_identity.py` (V279-6), add `signed_out_versions` to its
+`from tests.admin.api_v1_contract import assert_error` line and replace `SIGNED_OUT_ON` with a function, since the
+versions are read at call time:
+
+```python
+def signed_out_on() -> dict:
+    return {"authenticated": False, "username": None, "role": None, "demo_available": True,
+            "versions": signed_out_versions()}
+```
+
+and every `== SIGNED_OUT_ON` in that file becomes `== signed_out_on()` (three tests:
+`test_the_signed_out_body_says_the_demo_is_available`, `test_an_expired_demo_reads_as_signed_out`,
+`test_end_demo_puts_the_demo_id_in_the_ended_set`, and the second assert of
+`test_a_copied_demo_cookie_stops_at_end_demo`).
+
+In `tests/admin_security/test_totp_login.py` (V272-31), when present:
+
+```python
+from tests.admin.api_v1_contract import signed_out_versions
+
+
+def signed_out() -> dict:
+    return {"authenticated": False, "username": None, "role": None, "demo_available": False,
+            "versions": signed_out_versions()}
+```
+
+and every `SIGNED_OUT` use becomes `signed_out()`. Every other whole-body hit from Step 0 gains the same key.
+
+- [ ] **Step 5: Run the tests to verify they pass**
+
+Run: `python scripts/dev/testrun.py file tests/admin/test_api_v1_session_versions.py`
+Expected: PASS (`0 failed`).
+
+Run: `python scripts/dev/testrun.py file tests/admin/test_api_v1_demo_identity.py`
+Expected: PASS.
+
+Run: `python scripts/dev/testrun.py file tests/admin/test_api_v1_session.py`
+Expected: PASS — the `/health` tests (`test_health_keeps_every_other_field_as_it_was`) untouched and green.
+
+Run: `python scripts/dev/testrun.py file tests/admin/test_viewer_login.py`
+Expected: PASS.
+
+Run: `python scripts/dev/testrun.py file tests/admin_security/test_totp_login.py` (when v272 created it)
+Expected: PASS.
+
+Run: `python scripts/dev/testrun.py file tests/admin/test_api_v1_demo.py`
+Expected: PASS — V279-5 reads single keys of the signed-out body, not the whole body.
+
+Run: `python scripts/dev/complexity_gate.py`
+Expected: exit 0.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add swingbot/admin/api_v1/session.py tests/admin/api_v1_contract.py tests/admin/test_api_v1_session.py \
+  tests/admin/test_api_v1_demo_identity.py tests/admin/test_viewer_login.py \
+  tests/admin/test_api_v1_session_versions.py
+git add tests/admin_security/test_totp_login.py 2>/dev/null || true
+git -c user.email=caominhgiahuy@gmail.com commit -m "feat(admin): v279 anonymous /session carries ui and bot versions (V279-6b)"
+```
+
+Add any other file Step 4 changed to the same commit.
+
 ### Task V279-7: Demo security events
 
 **Model:** sonnet — one recorder call behind an existing first-refusal gate and one label, against fixed

@@ -9,7 +9,7 @@ constraints, `## Parallelisation`, `## Handoff` and the task ledger. This file c
 ([`_5-entry-page.md`](2026-12-21-v279-public-entry-and-read-only-demo_5-entry-page.md), V279-15..V279-16b), split off
 only for the 1500-line cap: V279-17 (the entry page's demo states) and V279-18 (the `App` gate, the login form's
 Back, `noindex`). Part 5's header lists the decisions both files rely on (plain `href="/"` links to the entry
-page, no version in the entry footer, the locally drawn stop-to-target bar, Back as a `<button>`).
+page, the footer version from the anonymous `/session` body (V279-18b), the locally drawn stop-to-target bar, Back as a `<button>`).
 
 Frontend verification is the narrow run: `node frontend/scripts/ng-test.mjs frontend --include <spec>` from the
 repository root. No task runs the full suite.
@@ -822,3 +822,323 @@ git add frontend/src/app/app.ts frontend/src/app/app.spec.ts frontend/src/app/sh
 git commit -m "feat(ui): anonymous visitors land on the entry page; Back on the login form; noindex (V279-18)"
 ```
 
+
+### Task V279-18b: Entry footer shows the version
+
+**Model:** sonnet — one optional model key, one store field read through the existing `fromIdentity`, and one
+footer line, each against a fixed contract with test helpers already in the same specs.
+
+(Added 2026-12-21 by the partner's decision, spec § 1.2 item 6 and § 2.2. This supersedes part 5's header line
+"The entry footer carries no version" and V279-16's "the footer has no version": the version now rides the boot
+`GET /session` answer, so the entry page still makes no request of its own.)
+
+**Files:**
+- Modify: `frontend/src/app/api/models.ts` (`Identity.versions?`)
+- Modify: `frontend/src/app/stores/session.store.ts` (`SessionState.versions`, `initial`, `fromIdentity`, new
+  `identityVersions`)
+- Modify: `frontend/src/app/stores/session.store.spec.ts` (new `describe` at the end of `describe('SessionStore', ...)`)
+- Modify: `frontend/src/app/workspaces/entry/entry.ts` (new `entryVersionLine`, `versionLine`, the footer line)
+- Modify: `frontend/src/app/workspaces/entry/entry.component.scss` (`.entry-version`)
+- Modify: `frontend/src/app/workspaces/entry/entry.spec.ts`
+
+**Interfaces:**
+- Consumes: the anonymous body's `versions: {"ui": str, "bot": str}` (V279-6b; absent from every authenticated
+  body and from an older server); `Versions` (`models.ts:159`, `ui`, `bot`, `last_updated`); V279-11's `Identity`
+  with `demo_available?`, `demo?`, `demo_expires_at?`; V279-12's `fromIdentity(identity)` returning
+  `Pick<SessionState, 'status' | 'username' | 'role' | 'demo' | 'demoExpiresAt' | 'demoAvailable'>` and its
+  `initial`; V279-12b's `expire()` and `logout()` patches (left untouched here); V279-16's `Entry` with
+  `private readonly session = inject(SessionStore)`, `footer.entry-foot`, `a.entry-about`, `p.entry-paper`, the
+  spec's `mount(available = true)`, `settle()`, `el()`, `text()`, `backend`; V279-16b's `componentCss`/`ruleBody`
+  import and `describe('Entry styles (v279, three widths)')`; V279-17's `computed` import in `entry.ts`.
+- Produces: `Identity.versions?: Pick<Versions, 'ui' | 'bot'>`; state `versions: Pick<Versions, 'ui' | 'bot'> | null`
+  (readable as `store.versions()`); `export function entryVersionLine(versions: Pick<Versions, 'ui' | 'bot'> | null):
+  string | null` (`'ui x.y.z · bot x.y.z'`, null when absent); the footer's `<p class="entry-version"
+  data-testid="entry-version">`, rendered only when the line is not null. V279-23's `entry:*` audit states see it
+  when their stubbed `/session` body carries `versions`.
+
+**Behaviour, from spec § 1.2 item 6 and § 2.2:**
+
+| Answer / call | `versions` |
+|---|---|
+| `boot()` anonymous, `versions` with string `ui` and `bot` | `{ ui, bot }` (nothing else copied) |
+| `boot()` anonymous, `versions` absent or malformed (older server) | `null` — the footer omits the line |
+| any authenticated answer (`boot`, `login`, `submitCode`, `startDemo`) | `null`, even if a `versions` key came along (fails closed, as `demoAvailable` does) |
+| `expire()`, `logout()` | untouched (no new answer; a rejected password keeps the line, the reload after `logout` boots again) |
+
+The footer order at every width is About the author, the version, the paper line; `.entry-foot` already wraps
+(`flex-wrap: wrap`, V279-16b), so at 390 each item takes its own line where the row does not fit. The version
+never breaks inside itself (`white-space: nowrap`) and uses tabular figures, as the rail's hint reads.
+
+- [ ] **Step 1: Write the failing tests**
+
+1a. Append inside `describe('SessionStore', () => { ... })` of `frontend/src/app/stores/session.store.spec.ts`,
+after V279-12b's block:
+
+```ts
+  /* -- v279: the version the entry footer shows -------------------------- */
+
+  describe('app version on the anonymous answer (v279 §1.2.6)', () => {
+    const VERSIONS = { ui: '1.60.0', bot: '2.25.0' };
+    const ANON = { authenticated: false, username: null, role: null, demo_available: true };
+
+    const bootWith = (body: object) => {
+      const done = store.boot('/');
+      backend.expectOne('/api/v1/session').flush(body);
+      return done;
+    };
+
+    it('starts with no version', () => {
+      expect(store.versions()).toBeNull();
+    });
+
+    it('reads ui and bot off the anonymous answer', async () => {
+      await bootWith({ ...ANON, versions: VERSIONS });
+      expect(store.versions()).toEqual(VERSIONS);
+    });
+
+    it('copies only ui and bot, never the build time', async () => {
+      await bootWith({ ...ANON, versions: { ...VERSIONS, last_updated: '2026-12-21 06:00 UTC' } });
+      expect(store.versions()).toEqual(VERSIONS);
+    });
+
+    it('has no version when an older server omits it', async () => {
+      await bootWith(ANON);
+      expect(store.versions()).toBeNull();
+    });
+
+    it.each([
+      ['a missing bot', { ui: '1.60.0' }],
+      ['a number', { ui: 1, bot: '2.25.0' }],
+      ['null', null],
+    ])('has no version for %s', async (_label, versions) => {
+      await bootWith({ ...ANON, versions });
+      expect(store.versions()).toBeNull();
+    });
+
+    it('fails closed on versions inside an authenticated answer', async () => {
+      await bootWith({ authenticated: true, username: 'admin', role: 'admin', versions: VERSIONS });
+      expect(store.versions()).toBeNull();
+    });
+
+    it('drops the version once a demo is minted', async () => {
+      await bootWith({ ...ANON, versions: VERSIONS });
+      const done = store.startDemo();
+      backend.expectOne('/api/v1/session/demo').flush({
+        authenticated: true, username: 'demo', role: 'viewer', demo: true, demo_expires_at: '2026-12-21T18:00:00+00:00',
+      });
+      expect(await done).toEqual({ ok: true });
+      expect(store.versions()).toBeNull();
+    });
+
+    it('keeps the version through an anonymous expiry (a rejected password)', async () => {
+      await bootWith({ ...ANON, versions: VERSIONS });
+      store.expire();
+      expect(store.versions()).toEqual(VERSIONS);
+    });
+  });
+```
+
+1b. In `frontend/src/app/workspaces/entry/entry.spec.ts`, add `entryVersionLine` to the `./entry` import (the tests use
+literal versions, so no model import). Add after `describe('Entry: requests and live parts (v279 §1.1)')`:
+
+```ts
+describe('Entry: the version in the footer (v279 §1.2.6)', () => {
+  const VERSIONS = { ui: '1.60.0', bot: '2.25.0' };
+
+  async function mountWith(versions: { ui: string; bot: string } | null, available = true): Promise<void> {
+    await mount(available);
+    patchState(unprotected(session()), { versions });
+    await settle();
+  }
+
+  it('words the line the way the rail does, without the build time', () => {
+    expect(entryVersionLine(VERSIONS)).toBe('ui 1.60.0 · bot 2.25.0');
+    expect(entryVersionLine(null)).toBeNull();
+  });
+
+  it('shows the version between About the author and the paper line', async () => {
+    await mountWith(VERSIONS);
+    const foot = el().querySelector('footer.entry-foot')!;
+    expect(text(foot.querySelector('[data-testid="entry-version"]'))).toBe('ui 1.60.0 · bot 2.25.0');
+    expect([...foot.children].map((child) => child.className)).toEqual(['entry-about', 'entry-version', 'entry-paper']);
+  });
+
+  it('omits the line when the anonymous answer carried no version', async () => {
+    await mountWith(null);
+    expect(el().querySelector('[data-testid="entry-version"]')).toBeNull();
+    expect(el().querySelector('footer.entry-foot .entry-about')).not.toBeNull();
+    expect(el().querySelector('footer.entry-foot .entry-paper')).not.toBeNull();
+  });
+
+  it('shows it with the demo off too', async () => {
+    await mountWith(VERSIONS, false);
+    expect(text(el().querySelector('[data-testid="entry-version"]'))).toBe('ui 1.60.0 · bot 2.25.0');
+  });
+
+  it.each([true, false])('still issues no request of its own with a version shown (demo %s)', async (available) => {
+    await mountWith(VERSIONS, available);
+    expect(backend.match(() => true)).toEqual([]);
+  });
+});
+```
+
+1c. Inside `describe('Entry styles (v279, three widths)', ...)` (V279-16b), add:
+
+```ts
+  it('keeps the version on one line, muted, with tabular figures', () => {
+    const rule = ruleBody(css, '.entry-version');
+    expect(rule).toContain('white-space: nowrap;');
+    expect(rule).toContain('color: var(--text-muted);');
+    expect(rule).toContain('font-variant-numeric: tabular-nums;');
+    expect(ruleBody(css, '.entry-foot')).toContain('flex-wrap: wrap;');
+  });
+```
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `node frontend/scripts/ng-test.mjs frontend --include src/app/stores/session.store.spec.ts`
+Expected: FAIL — `store.versions is not a function` (TypeScript also reports `versions` unknown on the state).
+
+Run: `node frontend/scripts/ng-test.mjs frontend --include src/app/workspaces/entry/entry.spec.ts`
+Expected: FAIL — `entryVersionLine` is not exported; no `.entry-version` rule.
+
+- [ ] **Step 3: Implement**
+
+3a. `frontend/src/app/api/models.ts`, inside `interface Identity`, after `demo_expires_at?` (V279-11):
+
+```ts
+  /** v279: on the anonymous answer only -- the release lines the entry footer
+   *  shows (`ui x.y.z · bot x.y.z`). Never the build time, which stays behind
+   *  the auth-guarded /health. Absent from an older server: no line. */
+  versions?: Pick<Versions, 'ui' | 'bot'>;
+```
+
+(`Versions` is declared in the same file, `models.ts:159`; no import.)
+
+3b. `frontend/src/app/stores/session.store.ts`. Add `Versions` to the existing type import from
+`'../api/models'` (beside `Identity`). At the end of `interface SessionState`, after `signInSource` (V279-12):
+
+```ts
+  /** v279: the app version the anonymous answer carried, for the entry footer.
+   *  Fails closed: null when absent or malformed, and null on any
+   *  authenticated answer (the shell reads its version from /health). */
+  versions: Pick<Versions, 'ui' | 'bot'> | null;
+```
+
+`initial` gains `versions: null,`. Above `fromIdentity`, add:
+
+```ts
+/** v279: ui and bot off an anonymous answer, when both are strings; null otherwise. */
+function identityVersions(identity: Identity): Pick<Versions, 'ui' | 'bot'> | null {
+  const versions = identity.versions as Partial<Record<'ui' | 'bot', unknown>> | null | undefined;
+  if (identity.authenticated || !versions) return null;
+  const { ui, bot } = versions;
+  return typeof ui === 'string' && typeof bot === 'string' ? { ui, bot } : null;
+}
+```
+
+`fromIdentity` (V279-12) — its `Pick` gains `'versions'` and its result one line:
+
+```ts
+function fromIdentity(
+  identity: Identity,
+): Pick<SessionState, 'status' | 'username' | 'role' | 'demo' | 'demoExpiresAt' | 'demoAvailable' | 'versions'> {
+  const authenticated = identity.authenticated;
+  const demo = authenticated && identity.demo === true;
+  return {
+    status: authenticated ? 'authenticated' : 'anonymous',
+    username: identity.username,
+    role: authenticated ? identity.role ?? null : null,
+    demo,
+    demoExpiresAt: demo ? identity.demo_expires_at ?? null : null,
+    demoAvailable: !authenticated && identity.demo_available === true,
+    versions: identityVersions(identity),
+  };
+}
+```
+
+Every caller already spreads `fromIdentity(...)` (`boot`, `login`, `submitCode`, `startDemo`), so no call site
+changes. Leave `expire()` and `logout()` as V279-12b left them.
+
+3c. `frontend/src/app/workspaces/entry/entry.ts`. Add `Versions` to the type import from `'../../api/models'`
+(add the import if the file has none: `import type { Versions } from '../../api/models';`). Below `entryAt`:
+
+```ts
+/** v279 §1.2.6: the footer's version, worded as the rail's hint without the
+ *  build time; null when the anonymous answer carried none. */
+export function entryVersionLine(versions: Pick<Versions, 'ui' | 'bot'> | null): string | null {
+  return versions ? `ui ${versions.ui} · bot ${versions.bot}` : null;
+}
+```
+
+In the template, the footer becomes:
+
+```html
+      <footer class="entry-foot">
+        <a class="entry-about" routerLink="/credit">About the author</a>
+        @if (versionLine(); as line) {
+          <p class="entry-version" data-testid="entry-version">{{ line }}</p>
+        }
+        <p class="entry-paper">Paper trading only. Nothing here is financial advice.</p>
+      </footer>
+```
+
+In the class, beside `available`:
+
+```ts
+  /** v279 §1.2.6: from the boot GET /session; this page makes no request of its own. */
+  protected readonly versionLine = computed(() => entryVersionLine(this.session.versions()));
+```
+
+The component's doc comment keeps "no request of its own"; add "the boot answer also carries the version the
+footer shows" after "whether the demo is available".
+
+3d. `frontend/src/app/workspaces/entry/entry.component.scss`, directly after `.entry-about`:
+
+```scss
+.entry-version {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-table);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+```
+
+No width rule: `.entry-foot` already wraps and the line is short (about 22 characters), so it fits a 390 row
+alone.
+
+- [ ] **Step 4: Run the tests to verify they pass**
+
+Run: `node frontend/scripts/ng-test.mjs frontend --include src/app/stores/session.store.spec.ts`
+Expected: PASS — the new block and every existing test (boot, login, TOTP, demo, expiry, logout, Credit).
+
+Run: `node frontend/scripts/ng-test.mjs frontend --include src/app/workspaces/entry/entry.spec.ts`
+Expected: PASS — the new blocks and V279-16..17's tests (the footer's About the author and paper line unchanged).
+
+Run: `node frontend/scripts/ng-test.mjs frontend --include src/app/api/api-client.spec.ts`
+Expected: PASS (the model change is additive).
+
+Run: `node frontend/scripts/ng-test.mjs frontend --include src/app/ui/all-sources.spec.ts`
+Expected: PASS (the new rule uses tokens only).
+
+Run: `cd frontend && npx eslint src/app/api/models.ts src/app/stores/session.store.ts src/app/stores/session.store.spec.ts src/app/workspaces/entry`
+Expected: no problems.
+
+- [ ] **Step 5: Check the three widths**
+
+Run the local admin from `.env`'s values (`python admin_ui.py`) and `cd frontend && npx ng serve`, signed out, and
+open `/app/dashboard` (the dev server's entry URL; a cold `/app/<other route>` bounces by design) at 390, 768 and
+1440 in both themes. Expected: the footer shows About the author, `ui x.y.z · bot x.y.z` matching `VERSION.json`,
+and the paper line; at 390 the items wrap onto their own lines with no horizontal scroll and the version never
+breaks inside; at 768 and 1440 they sit on one row where it fits. In the network panel, the page's only request
+is the boot `GET /api/v1/session` (no `/health`). Signing in shows the rail's version as before.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add frontend/src/app/api/models.ts frontend/src/app/stores/session.store.ts \
+  frontend/src/app/stores/session.store.spec.ts frontend/src/app/workspaces/entry/entry.ts \
+  frontend/src/app/workspaces/entry/entry.component.scss frontend/src/app/workspaces/entry/entry.spec.ts
+git -c user.email=caominhgiahuy@gmail.com commit -m "feat(ui): the entry footer shows the app version from the boot session answer (V279-18b)"
+```
