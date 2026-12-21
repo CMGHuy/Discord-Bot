@@ -28,13 +28,18 @@ paths = ["tests/market/", "tests/regime/"]
 
 # tests/scanning/ is split by feature: the v259 intraday-trend gate (test_intraday*), the SHORT lane
 # and market shock (test_sh*; v262's test_shadow_wiring until V262-26), the v263 early alert path
-# (test_early*, test_alert_outbox, test_build_alert*), and the rest of the scan engine.
+# (test_early*, test_alert_outbox, test_build_alert*), the v273 spawned chart worker (test_ch*),
+# and the rest of the scan engine.
 [suites.scanning]
-description = "the scan engine and what it posts (tests/scanning/ except the three splits below)"
+description = "the scan engine and what it posts (tests/scanning/ except the four splits below)"
 paths = [
-    "tests/scanning/test_[!abeis]*.py", "tests/scanning/test_s[!h]*.py", "tests/scanning/test_a[!l]*.py",
-    "tests/scanning/test_alert_[!o]*.py", "tests/scanning/test_e[!a]*.py",
+    "tests/scanning/test_[!abceis]*.py", "tests/scanning/test_s[!h]*.py", "tests/scanning/test_a[!l]*.py",
+    "tests/scanning/test_alert_[!o]*.py", "tests/scanning/test_e[!a]*.py", "tests/scanning/test_c[!h]*.py",
 ]
+
+[suites.scanning-chart-worker]
+description = "the v273 spawned chart worker: chart jobs, worker process lifecycle and its scan wiring (tests/scanning/test_ch*)"
+paths = ["tests/scanning/test_ch*.py"]
 # NOTE: a future tests/scanning/test_i<not ntraday>*.py file would be unowned and fail test_suites.
 
 [suites.scanning-early-post]
@@ -129,9 +134,19 @@ paths = ["tests/admin_perf/"]
 description = "v202 GET /api/v1/live: heat, plans awaiting order, killswitch, activity feed"
 paths = ["tests/live_api/"]
 
+# tests/commands/ is split by feature: alert delivery and its latency events (test_al*, test_la*)
+# vs the rest. The globs are exhaustive over test_*.py, so a new file lands in a leg without a
+# manifest edit.
 [suites.discord]
-description = "slash commands and embeds/presentation"
-paths = ["tests/commands/", "tests/presentation/"]
+description = "slash commands and embeds/presentation (tests/commands/ except alert delivery)"
+paths = [
+    "tests/commands/test_[!al]*.py", "tests/commands/test_a[!l]*.py", "tests/commands/test_l[!a]*.py",
+    "tests/presentation/",
+]
+
+[suites.discord-alert-delivery]
+description = "alert delivery: simple-first and full phases, retry, recovery, latency events (tests/commands/test_al*, test_la*)"
+paths = ["tests/commands/test_al*.py", "tests/commands/test_la*.py"]
 
 [suites.infra]
 description = "bot infrastructure: posted log, feed posts, lifecycle events, env, logging"
