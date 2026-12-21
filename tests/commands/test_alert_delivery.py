@@ -253,9 +253,11 @@ class FakePosts:
 def sender(monkeypatch):
     """Records what send_alert_event hands to _deliver_alert."""
     state = {"plan": _plan("AAPL"), "held": False, "recorded": [], "calls": [], "msg_id": 777,
-             "posts": FakePosts()}
+             "posts": FakePosts(), "row_marks": []}
     monkeypatch.setattr(alert_delivery.cooldown, "alert_posts_repo", lambda: state["posts"])
     monkeypatch.setattr(alert_delivery, "_load_plan", lambda plan_id: state["plan"])
+    monkeypatch.setattr(alert_delivery, "_mark_row",
+                        lambda event_id, updates: state["row_marks"].append(dict(updates)))
     monkeypatch.setattr(alert_delivery.cooldown, "suppressed", lambda plan: state["held"])
     monkeypatch.setattr(alert_delivery.cooldown, "record",
                         lambda plan, outcome: state["recorded"].append(outcome))
