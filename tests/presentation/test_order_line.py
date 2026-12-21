@@ -96,7 +96,7 @@ def test_the_ext_order_lines():
 
 def test_the_regular_hours_line_and_the_moo_line():
     assert ol.order_lines(_limit(ext_eligible=False))[1] == (
-        "regular hours only · cancel by Wed 20:00 ET 2026-12-09")
+        "entry fills in regular hours only · stop rests 23h · cancel by Wed 20:00 ET 2026-12-09")
     assert ol.order_lines(_moo()) == [
         "Order: entry market-on-open 100.00 · stop 95.00 · target 110.00",
         "market-on-open: fills at the 09:30 auction",
@@ -127,6 +127,7 @@ def test_no_window_no_note_and_the_note_joins_the_lines():
 def test_the_doc_shape():
     assert ol.order_line_doc(_limit()) == {
         "entry": 100.0, "stop": 95.0, "target": 110.0, "mode": "ext",
+        "mode_text": ol.MODE_TEXT["ext"],
         "cancel_by": "2026-12-09T20:00:00-05:00", "earnings_note": None}
 
 
@@ -217,3 +218,12 @@ def test_the_ticket_takes_the_clock_when_no_alert_moment_is_given(monkeypatch):
     embed = ee.build_ticket_embed(_item(), _limit(created_at="2020-01-06"))
     assert "Order: entry limit" in embed.description
     assert "rests through earnings" not in embed.description
+
+
+def test_the_doc_carries_the_servers_mode_text():
+    assert ol.order_line_doc(_limit(ext_eligible=False))["mode_text"] == ol.RTH_ENTRY_TEXT
+
+
+def test_the_regular_hours_text_is_plain_under_the_rth_model(monkeypatch):
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")
+    assert ol._mode_text("rth") == "regular hours only"

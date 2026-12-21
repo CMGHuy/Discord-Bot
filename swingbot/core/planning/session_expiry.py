@@ -29,8 +29,8 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from swingbot.core.market.session import (RTH_OPEN, US_MARKET_TZ, market_today, session_close,
-                                          session_model, trade_date)
+from swingbot.core.market.session import (RTH_OPEN, US_MARKET_TZ, market_today, nyse_calendar,
+                                          session_close, session_model, trade_date)
 
 EXT_SESSION_END = dt.time(20, 0)        # the end of a trade date under 23x5, v266 afterhours
 
@@ -87,6 +87,20 @@ def issue_trade_date(stamp) -> dt.date:
     elif moment.astimezone(dt.timezone.utc).time() == dt.time(0):
         return moment.astimezone(dt.timezone.utc).date()      # stored date-only (UTC midnight)
     return trade_date(moment) or moment.astimezone(US_MARKET_TZ).date()
+
+
+def last_entry_session(plan) -> dt.date:
+    """The last session a bar-count plan can fill in: ``expiry_bars`` NYSE sessions
+    after its issue trade date, on the holiday calendar (plain weekdays past it)."""
+    issued = issue_trade_date(plan.created_at)
+    found = nyse_calendar().session_after(issued, plan.expiry_bars)
+    if found is not None:
+        return found
+    day, added = issued, 0
+    while added < plan.expiry_bars:
+        day += dt.timedelta(days=1)
+        added += day.weekday() < 5
+    return day
 
 
 def today_trade_date(now: dt.datetime | None = None) -> dt.date:

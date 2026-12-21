@@ -5,17 +5,18 @@ from __future__ import annotations
 
 import datetime as dt
 
-from swingbot.core.market.session import RTH_OPEN, US_MARKET_TZ, session_close
+from swingbot.core.market.session import RTH_OPEN, US_MARKET_TZ, session_close, session_model
 from swingbot.core.planning import session_expiry
 from swingbot.core.planning.gap_reclaim import waits_for_open
 from swingbot.core.planning.plan_manager import (_eligible_session, _has_session_window,
                                                  entry_rests_outside)
 from swingbot.core.planning.plan_types import PlanStatus
 from swingbot.core.presentation import tokens
-from swingbot.core.presentation.instructions import approx_last_trigger_session
 
 MODE_TEXT = {"ext": "extended-hours / 23h eligible", "rth": "regular hours only",
              "moo": "market-on-open: fills at the 09:30 auction"}
+# Under 23x5 the stop of a regular-hours plan still rests overnight (spec § 1).
+RTH_ENTRY_TEXT = "entry fills in regular hours only · stop rests 23h"
 _ENTRY_KIND = {"limit": "limit", "stop_entry": "stop", "market": "market"}
 
 
@@ -26,10 +27,7 @@ def order_mode(plan) -> str:
     return "ext" if entry_rests_outside(plan) else "rth"
 
 
-def last_entry_session(plan) -> dt.date:
-    """The last session a bar-count plan can fill in, counted from its issue trade date."""
-    issued = session_expiry.issue_trade_date(plan.created_at)
-    return approx_last_trigger_session(issued.isoformat(), plan.expiry_bars)
+last_entry_session = session_expiry.last_entry_session
 
 
 def one_session_day(plan) -> dt.date | None:
@@ -83,12 +81,19 @@ def earnings_note(plan, reports, cancel_at, now=None) -> str | None:
     return None
 
 
+def _mode_text(mode: str) -> str:
+    """The mode's text; a regular-hours plan under 23x5 says its stop still rests."""
+    if mode == "rth" and session_model() == "23x5":
+        return RTH_ENTRY_TEXT
+    return MODE_TEXT[mode]
+
+
 def _mode_line(mode: str, at: dt.datetime | None) -> str:
     """Line 2: the mode's text, with the cancel time when an order rests."""
     if at is None:
-        return MODE_TEXT[mode]
+        return _mode_text(mode)
     local = at.astimezone(US_MARKET_TZ)
-    return f"{MODE_TEXT[mode]} · cancel by {local:%a %H:%M} ET {local:%Y-%m-%d}"
+    return f"{_mode_text(mode)} · cancel by {local:%a %H:%M} ET {local:%Y-%m-%d}"
 
 
 def order_lines(plan, *, earnings_reports=(), now=None) -> list[str]:
@@ -111,5 +116,6 @@ def order_line_doc(plan, *, earnings_reports=()) -> dict:
     """The same facts as data, for the trades rows."""
     at = cancel_by(plan)
     return {"entry": plan.trigger_price, "stop": plan.stop_loss, "target": plan.tp1,
-            "mode": order_mode(plan), "cancel_by": at.isoformat() if at is not None else None,
+            "mode": order_mode(plan), "mode_text": _mode_text(order_mode(plan)),
+            "cancel_by": at.isoformat() if at is not None else None,
             "earnings_note": earnings_note(plan, earnings_reports, at)}

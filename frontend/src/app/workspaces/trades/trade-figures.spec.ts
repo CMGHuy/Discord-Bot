@@ -127,6 +127,8 @@ describe('order line (v267 spec § 4)', () => {
   it('says the mode and the cancel time on one line', () => {
     expect(orderLineRows(line())).toEqual(['extended-hours / 23h eligible · cancel by Wed 20:00 ET 2026-12-09']);
     expect(orderLineRows(line({ mode: 'rth' }))).toEqual(['regular hours only · cancel by Wed 20:00 ET 2026-12-09']);
+    expect(orderLineRows(line({ mode: 'rth', mode_text: 'entry fills in regular hours only · stop rests 23h' })))
+      .toEqual(['entry fills in regular hours only · stop rests 23h · cancel by Wed 20:00 ET 2026-12-09']);
   });
 
   it('drops the cancel clause when there is no cancel time, and for market-on-open always', () => {

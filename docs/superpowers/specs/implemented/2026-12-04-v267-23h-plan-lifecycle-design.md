@@ -412,7 +412,11 @@ Pre-merge panel 2026-12-15 (staff-engineer, whole branch):
 ## Pre-close-out panel
 
 2026-12-16 (veteran-trader, risk-manager, quant-engineer; static reading, no tests run).
-**Status: open. The BLOCKING findings stop `/close-out`; none is applied or rejected yet.**
+**Status: closed for close-out (2026-12-20). Six of the nine BLOCKING findings are fixed; the other three were carried by the partner's decision, the freeze kept.**
+
+Fixed: order line wording (a regular-hours plan says its stop rests 23h, `mode_text` on the trades row); runner `stop_moved` told in every live phase for a resting plan; bar-count plans expire on the clock at their last entry session's 20:00 ET (`session_expiry.last_entry_session`, holiday calendar, also the order line's cancel-by); a poll print outside the widened NBBO is held even when it crosses no leg; the short lane's issue gate loads frames for open and resting base-watchlist tickers; the minute bar holding the last stepped print is read once it completes.
+
+Carried (partner, 2026-12-20: keep the freeze, no change to `sampled`, frictions or the bar rule): (1) `sampled` poll observations drop pairs from the decisive N=100 set and (2) live and counterfactual arms pay different commission, stop slippage and borrow against ledger row `v267-23h-vs-rth` -- both change the pre-registered comparison after the 2026-12-15 freeze; (3) a minute-bar dip through a level that recovers is judged against the poll's later quote and needs two consecutive beyond-level observations, so it is often not booked -- how much to trust a bar extreme is a design call.
 
 - veteran-trader (BLOCKING): the order line prints "regular hours only" from the entry's mode, while stops (and eligible targets) still work outside regular (`order_line.py:17-26`, `plan_manager.py:1329`)
 - veteran-trader (BLOCKING): the runner stop tightens outside regular but `stop_moved` is sent only in regular (`plan_manager.py:884`, `:1969`)

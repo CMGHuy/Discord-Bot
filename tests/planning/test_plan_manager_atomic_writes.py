@@ -34,6 +34,7 @@ STORE_LOG = "swingbot.core.planning.plan_store"
 def trade_log(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
     monkeypatch.setattr(config, "INTRADAY_RTH_ONLY", False)
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")
     seed_store("account", {"balance": 10000.0, "risk_pct": 1.0, "max_position_pct": 20.0,
                            "sizing_mode": "risk_pct", "balance_history": []})
     return TradeLog()

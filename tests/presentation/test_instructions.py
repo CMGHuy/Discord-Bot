@@ -89,7 +89,7 @@ def test_a_long_stop_entry_ticket_is_a_complete_bracket():
         "⚖ stop → entry at ≥ 104.25",
         "⏳ CANCEL after Thu 17 Sep (5 sessions) · ⛔ CANCEL if ≤ 98.40 first",
         "Order: entry stop 102.50 · stop 98.40 · target 106.00",
-        "regular hours only · cancel by Thu 20:00 ET 2026-09-17",
+        "entry fills in regular hours only · stop rests 23h · cancel by Thu 20:00 ET 2026-09-17",
     )
     assert t.warnings == ()
 
@@ -97,7 +97,7 @@ def test_a_long_stop_entry_ticket_is_a_complete_bracket():
 def test_a_place_ticket_ends_with_the_order_line_and_do_not_place_has_none():
     t = ins.ticket_for(_long_pending(), logged=True, not_logged_reason=None)
     assert t.lines[-2:] == ("Order: entry stop 102.50 · stop 98.40 · target 106.00",
-                            "regular hours only · cancel by Thu 20:00 ET 2026-09-17")
+                            "entry fills in regular hours only · stop rests 23h · cancel by Thu 20:00 ET 2026-09-17")
     no = ins.ticket_for(_long_pending(), logged=False, not_logged_reason="already open")
     assert not any(line.startswith("Order:") for line in no.lines)
 
@@ -134,7 +134,7 @@ def test_the_spec_example_ticket():
         "⚖ stop → entry at ≥ 185.75",
         "⏳ CANCEL after Thu 22 Oct (5 sessions) · ⛔ CANCEL if ≤ 177.80 first",
         "Order: entry stop 182.40 · stop 177.80 · target 189.10",
-        "regular hours only · cancel by Thu 20:00 ET 2026-10-22",
+        "entry fills in regular hours only · stop rests 23h · cancel by Thu 20:00 ET 2026-10-22",
     )
 
 
@@ -157,7 +157,7 @@ def test_a_sized_short_ticket_flips_verbs_comparisons_and_signs():
         "⚖ stop → entry at ≤ 95.75",
         "⏳ CANCEL after Wed 16 Sep (3 sessions) · ⛔ CANCEL if ≥ 101.60 first",
         "Order: entry stop 97.50 · stop 101.60 · target 94.00",
-        "regular hours only · cancel by Wed 20:00 ET 2026-09-16",
+        "entry fills in regular hours only · stop rests 23h · cancel by Wed 20:00 ET 2026-09-16",
     )
 
 
@@ -171,7 +171,7 @@ def test_a_short_ticket_survives_missing_sizing_with_r_only():
         "⚖ stop → entry at ≤ 95.75",
         "⏳ CANCEL after Wed 16 Sep (3 sessions) · ⛔ CANCEL if ≥ 101.60 first",
         "Order: entry stop 97.50 · stop 101.60 · target 94.00",
-        "regular hours only · cancel by Wed 20:00 ET 2026-09-16",
+        "entry fills in regular hours only · stop rests 23h · cancel by Wed 20:00 ET 2026-09-16",
     )
 
 

@@ -76,7 +76,7 @@ def _env(plan=None):
 
 
 def _tr(events):
-    return [e.transition for e in events if e.transition != "near_stop"]
+    return [e.transition for e in events if e.transition not in ("near_stop", "stop_moved")]
 
 
 def test_a_quoted_print_three_atr_through_the_stop_books_below_minus_one_r():
@@ -384,14 +384,15 @@ def test_an_aborted_step_leaves_the_bar_cursor_so_the_next_poll_rereads_the_bars
     assert events[0].detail["exit_price"] == 95.0
 
 
-def _lagged_backlog(newer_low):
+def _lagged_backlog(newer_low, held_low=None):
     """Bars lag one poll (None), then a backlog since the old cursor arrives."""
     tape, store, mgr = _env()
     mgr.poll(now=tape.at(99.0, T1, 98.9, 99.1))
     tape.bars = [None]
     mgr.poll(now=tape.at(99.0, T2, 98.9, 99.1))          # print stepped at 02:13:55
-    tape.bars = [_bars((_et(7, 2, 13, 30), 95.6, 95.8, 94.9, 95.5),     # older than that print
-                       (_et(7, 2, 14, 30), 99.0, 99.2, newer_low, 99.0))]
+    tape.bars = [_bars((_et(7, 2, 12), 95.6, 95.8, 94.9, 95.5),         # ended before that print
+                       (_et(7, 2, 13), 99.0, 99.2, held_low or 98.9, 99.0),   # holds that print
+                       (_et(7, 2, 14), 99.0, 99.2, newer_low, 99.0))]
     return mgr.poll(now=tape.at(95.3, T3, 95.2, 95.4)), store
 
 
@@ -403,6 +404,12 @@ def test_a_backlog_bar_older_than_the_last_stepped_print_is_not_replayed():
 
 def test_a_backlog_bar_newer_than_the_last_stepped_print_is_still_read():
     events, store = _lagged_backlog(94.9)
+    assert _tr(events) == ["closed"]
+
+
+def test_the_bar_holding_the_last_stepped_print_is_read_when_it_completes():
+    """02:13:00-02:14:00 held the 02:13:55 print: its low after that print is unread."""
+    events, store = _lagged_backlog(98.8, held_low=94.9)
     assert _tr(events) == ["closed"]
 
 
@@ -432,3 +439,25 @@ def test_a_woken_poll_reads_no_bars_and_books_a_quoted_print_at_once():
     woken = tape.at(94.0, T1 + dt.timedelta(seconds=2), bid=93.99, ask=94.01)
     assert _tr(mgr.poll(now=woken, woken=True)) == ["closed"]
     assert len(tape.calls) == reads
+
+
+def test_a_bad_print_crossing_no_leg_never_moves_the_runner_extreme(caplog):
+    """The extreme and the give-back are one-way ratchets: a print outside the
+    widened NBBO that crosses nothing is held, not stepped."""
+    caplog.set_level(logging.INFO, logger="swingbot.core.planning.ext_feed")
+    tape, store, mgr = _env(_partial(103.0))
+    mgr.poll(now=tape.at(108.0, T1, 107.9, 108.1))
+    before = store.get("p1").runner_high_close
+    tape.at(118.0, T2)
+    tape.quote = QuoteDetail("AAPL", 118.0, T2, 107.9, 108.1, T2, "alpaca")
+    assert _tr(mgr.poll(now=T2)) == []
+    plan = store.get("p1")
+    assert (plan.runner_high_close, plan.working_stop) == (before, 103.0)
+    assert "outside_nbbo" in caplog.text
+
+
+def test_a_good_print_crossing_no_leg_still_moves_the_runner_extreme():
+    tape, store, mgr = _env(_partial(103.0))
+    mgr.poll(now=tape.at(108.0, T1, 107.9, 108.1))
+    mgr.poll(now=tape.at(109.0, T2, 108.9, 109.1))
+    assert store.get("p1").runner_high_close == 109.0

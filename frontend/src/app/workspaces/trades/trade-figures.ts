@@ -109,7 +109,7 @@ export function cancelByText(iso: string | null): string | null {
 /** The lines the levels table cannot say: the mode with its cancel time, then
  *  the earnings note. Market-on-open has no resting entry, so no cancel time. */
 export function orderLineRows(line: OrderLine): string[] {
-  const mode = ORDER_MODE_TEXT[line.mode] ?? String(line.mode);
+  const mode = line.mode_text ?? ORDER_MODE_TEXT[line.mode] ?? String(line.mode);
   const cancel = line.mode === 'moo' ? null : cancelByText(line.cancel_by);
   const rows = [cancel === null ? mode : `${mode} · cancel by ${cancel}`];
   if (line.earnings_note) rows.push(line.earnings_note);

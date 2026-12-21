@@ -176,6 +176,8 @@ export interface OrderLine {
   stop: number;
   target: number;
   mode: OrderMode;
+  /** The server's wording for the mode (it knows the session model); optional for older rows. */
+  mode_text?: string;
   cancel_by: string | null;
   earnings_note: string | null;
 }

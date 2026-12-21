@@ -328,3 +328,50 @@ def test_a_gate_passed_short_is_not_heat_flagged_by_its_own_placeholder(monkeypa
     legacy = _item(plan=False)                     # no v2 plan: every row still counts, 5.5 + 1 > 6
     short_run._stamp_risk_flags(legacy, {}, CFG)
     assert legacy.heat_blocked["allowed"] is False
+
+
+def test_book_frames_add_the_open_and_resting_tickers_the_short_universe_lacks(monkeypatch):
+    """Without a frame a base-watchlist position counts 0 in correlated heat."""
+    monkeypatch.setattr(short_run, "trade_log", _Log([{"ticker": "BASE"}, {"ticker": "SHORTU"}]))
+    monkeypatch.setattr(short_run.scan_run, "PlanStore", _Store)
+    _Store.plans = [SimpleNamespace(plan_id="r", ticker="REST", status="PENDING"),
+                    SimpleNamespace(plan_id="a", ticker="ACTV", status="ACTIVE")]
+    asked = []
+    monkeypatch.setattr(short_run.fetch, "_crawl_latest_data",
+                        lambda tickers, _: asked.append(tickers) or {t: "frame" for t in tickers})
+    out = short_run._with_book_frames({"SHORTU": "mine"})
+    assert asked == [["BASE", "REST"]]
+    assert out == {"SHORTU": "mine", "BASE": "frame", "REST": "frame"}
+
+
+def test_book_frames_cost_nothing_when_the_universe_covers_the_book(monkeypatch):
+    monkeypatch.setattr(short_run, "trade_log", _Log([{"ticker": "SHORTU"}]))
+    monkeypatch.setattr(short_run.scan_run, "PlanStore", _Store)
+    _Store.plans = []
+    monkeypatch.setattr(short_run.fetch, "_crawl_latest_data",
+                        lambda *a: pytest.fail("fetched"))
+    frames = {"SHORTU": "mine"}
+    assert short_run._with_book_frames(frames) is frames
+
+
+def test_book_frames_failure_keeps_the_frames(monkeypatch):
+    monkeypatch.setattr(short_run, "trade_log", _Log([{"ticker": "BASE"}]))
+    monkeypatch.setattr(short_run.scan_run, "PlanStore", _Store)
+    _Store.plans = []
+
+    def boom(*a):
+        raise RuntimeError("cache down")
+    monkeypatch.setattr(short_run.fetch, "_crawl_latest_data", boom)
+    frames = {"SHORTU": "mine"}
+    assert short_run._with_book_frames(frames) is frames
+
+
+def test_the_gate_sees_the_book_frames(short_alert_env, monkeypatch):
+    fake, seen = _FakeLog(), []
+    monkeypatch.setattr(short_run, "trade_log", fake)
+    monkeypatch.setattr(short_run, "_with_book_frames", lambda frames: {**frames, "BASE": "f"})
+    monkeypatch.setattr(short_run.scan_run, "_issue_blocked",
+                        lambda item, frames, cfg, *, trade_log, confirmations=None:
+                        seen.append(sorted(frames)) or True)
+    short_run._build_alerts([_ready_item(monkeypatch)], True, {"AAA": frame()}, frame())
+    assert seen == [["AAA", "BASE"]]

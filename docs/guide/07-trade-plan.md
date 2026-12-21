@@ -2,7 +2,7 @@
 title: Building the trade plan
 slug: trade-plan
 order: 7
-reviewed_for: 2.24.0
+reviewed_for: 2.24.5
 sources:
   - swingbot/core/planning/builders.py:build_confluence_plan
   - swingbot/core/planning/builders.py:build_strategy_plan
@@ -79,7 +79,7 @@ A plan enters in one of three ways (see [entry](/guide/glossary#entry)):
 | stop entry | the target lies beyond the recent trading range, so the trade needs a breakout | when price trades through the trigger |
 | limit | a few strategies buy a pullback or sell a rally | when price comes back to the limit |
 
-A stop-entry or limit plan waits. A level plan that has not filled within {{plan.expiry_bars}} is cancelled as expired; some strategy plans carry a shorter window. A waiting plan is also cancelled when price trades through its stop before the entry fires (the idea broke before the trade began), and when the fill itself would leave the stop further away than [the stop-distance cap](#the-stop-distance-cap-and-the-clamp) allows.
+A stop-entry or limit plan waits. A level plan that has not filled within {{plan.expiry_bars}} is cancelled as expired, at 20:00 New York time on its last session (market holidays do not count as sessions), which is the cancel-by time on the alert; some strategy plans carry a shorter window. A waiting plan is also cancelled when price trades through its stop before the entry fires (the idea broke before the trade began), and when the fill itself would leave the stop further away than [the stop-distance cap](#the-stop-distance-cap-and-the-clamp) allows.
 
 A limit plan issued while extended-hours entries are on is a resting order: it waits through the night session too and fills at its limit, or at a better price when the market opens through the limit after a gap. Once it is open, its targets rest the same way. A stop-entry plan still fires only in regular hours, except a plan from the evening outlook, which rests from the moment it is issued. A Turtle Soup market plan waits for the 09:30 New York opening auction and fills there.
 

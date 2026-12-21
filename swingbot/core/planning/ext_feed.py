@@ -125,11 +125,12 @@ class ExtFeedMixin:
     def _unstepped(self, plan, bars):
         """The bars dated after the last print stepped: a backlog that arrives
         late (bars lagged while sampled polls still stepped) never replays a bar
-        older than a print already stepped."""
+        that ended before a print already stepped. The bar holding that print
+        completed after it, so its rest of the minute is still unread."""
         last = self._last_stepped_at.get(plan.plan_id)
         if bars is None or bars.empty or last is None or bars.index.tz is None:
             return bars
-        return bars[bars.index > last]
+        return bars[bars.index + _BAR_SPAN > last]
 
     def _bars_since(self, plan):
         """The newest consumed bar's start, else the last poll minus one bar; None at first."""
@@ -183,7 +184,7 @@ class ExtFeedMixin:
             if not self._woken_poll:
                 self._reset_legs(plan.plan_id, keep=crossed)
             if not crossed:
-                return self._step_obs(plan, obs, now) if obs.sampled else []
+                return self._step_uncrossed(plan, obs, quote, now)
             self._after_hold = any(self._ext_hits.get((plan.plan_id, leg), 0)
                                    for leg in crossed)    # a held first print precedes this one
             if not self._admitted(plan, obs, quote, crossed, now):
@@ -193,6 +194,19 @@ class ExtFeedMixin:
         finally:
             self._obs = None
             self._after_hold = False
+
+    def _step_uncrossed(self, plan, obs, quote, now):
+        """A print crossing no leg still moves the extreme, the give-back and the
+        structure trail -- one-way ratchets -- so a poll print outside the widened
+        NBBO is held like a crossing one, never stepped."""
+        if not obs.sampled:
+            return []
+        if ext_prints.quote_verdict(obs.price, quote, now, _planned_risk(plan)) == ext_prints.REJECT_NBBO:
+            log.info("plan %s (%s): %s print %.4f at %s ignored (%s)",
+                     plan.plan_id, plan.ticker, obs.source, obs.price, obs.at,
+                     ext_prints.REJECT_NBBO)
+            return self._held(plan, obs, now)
+        return self._step_obs(plan, obs, now)
 
     def _held(self, plan, obs, now):
         """A crossing poll print not admitted books no leg, but the rule _step

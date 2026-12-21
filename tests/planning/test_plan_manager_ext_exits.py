@@ -304,3 +304,26 @@ def test_a_short_held_target_confirmation_on_a_gapped_minute_open_books_the_open
     store, mgr = _mgr(_short_resting())
     events = _held_feed(store, mgr, _obs(88.0, bar_open=89.0))
     assert events[0].detail["exit_price"] == 89.0
+
+
+def _tightened(**kw):
+    plan = _partial(**kw)
+    plan.working_stop = 108.0        # was told 103.0: 1.4R past the notify floor
+    return plan
+
+
+def test_a_runner_stop_tightened_overnight_is_told(monkeypatch):
+    """The stop rests 23h, so a tightened stop is sent when it moves, not at the open."""
+    monkeypatch.setattr(config, "TRAIL_NOTIFY_MIN_R", 0.25, raising=False)
+    plan = _tightened(ext_eligible=True)
+    store, mgr = _mgr(plan)
+    events = mgr._feed_bookkeeping(store.get("p1"), [], False, OVERNIGHT)
+    assert [e.transition for e in events] == ["stop_moved"]
+    assert events[0].detail["new"] == 108.0
+
+
+def test_a_plan_that_does_not_rest_is_not_told_overnight(monkeypatch):
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")
+    plan = _tightened()
+    store, mgr = _mgr(plan)
+    assert mgr._feed_bookkeeping(store.get("p1"), [], False, OVERNIGHT) == []
