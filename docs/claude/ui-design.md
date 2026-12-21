@@ -51,7 +51,11 @@ each width (Playwright, never claude-in-chrome — `skills-tools.md`).
   `python admin_ui.py`, then sign in once with
   `node frontend/scripts/browse.mjs login --base http://localhost:1234`):
   `node frontend/scripts/layout-audit.mjs --base http://localhost:1234`
-  must exit 0 at 390, 768 and 1440. It checks page overflow, off-screen and
+  must exit 0 at 390, 768 and 1440. A public page (no sign-in) is also audited
+  with `--session anonymous`, and `--session viewer` when the viewer sees it
+  differently (viewer credentials in `AUDIT_VIEWER_USERNAME` /
+  `AUDIT_VIEWER_PASSWORD`; the anonymous run uses a fresh profile and exits 2
+  if it finds a session). It checks page overflow, off-screen and
   clipped text, sub-44px targets (phone/tablet), sub-11px text, baseline
   offsets over 2px, (`vcenter`) table-cell content or an icon more than
   2px off centre, and (`hint`) every visible `sb-hint`: it opens each one

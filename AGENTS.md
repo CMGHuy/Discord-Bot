@@ -220,7 +220,9 @@ Read the `docs/claude/` file:
   on one baseline, cells/icons vertically centred, 44px hit areas on phone/tablet
   (`.sb-hit`), phone tables `compact`. Before merging a UI change,
   `node frontend/scripts/layout-audit.mjs --base http://localhost:1234` must
-  exit 0 (allow-list entries need reason and date; never `hint`,
+  exit 0; a public page also with `--session anonymous` (and `--session viewer`
+  if the viewer sees it differently; creds in `AUDIT_VIEWER_USERNAME`/`_PASSWORD`).
+  Allow-list entries need reason and date; never `hint`,
   `rail-label`, `dock`). A change that adds motion also runs it with
   `--mid-transition` (route cross-fade and in-page motion held half-way).
   UI: `shots --clip <css selector>`, one page per task.
