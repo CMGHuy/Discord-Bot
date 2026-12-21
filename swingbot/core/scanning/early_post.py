@@ -37,6 +37,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
+from swingbot import config
 from swingbot.core.db import write_failure
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.scanning import alert_outbox
@@ -70,11 +71,13 @@ def _as_halt(exc: BaseException, msg: str, *, alerts=None) -> write_failure.Stor
 class EarlyPoster:
     """One consumer thread draining a bounded queue of analysed tickers."""
 
-    def __init__(self, process: Callable[[dict | None, float], None], *, maxsize: int = 256):
+    def __init__(self, process: Callable[[dict | None, float], None], *, maxsize: int = 256,
+                 finisher: "AlertFinisher | None" = None):
         self._process = process
         self._queue: queue.Queue = queue.Queue(maxsize=maxsize)
         self._thread: threading.Thread | None = None
         self._finished = False
+        self._finisher = finisher            # v273: None = switch off, no second thread
         self.halted: write_failure.StoreWriteHalt | None = None
         self.fallback: list[dict | None] = []
         self.processed = 0
@@ -82,6 +85,8 @@ class EarlyPoster:
     def start(self) -> None:
         if self._thread is not None:
             return
+        if self._finisher is not None:
+            self._finisher.start()
         ctx = contextvars.copy_context()  # the scan thread's context (scan id, v111)
         self._thread = threading.Thread(target=ctx.run, args=(self._drain,),
                                         name="early-post", daemon=True)
@@ -121,12 +126,21 @@ class EarlyPoster:
             item = self._queue.get()
             if item is _STOP:
                 return
+            self._adopt_finisher_halt()
             if self.halted is not None:
                 continue
             try:
                 self._run_one(*item)
             except BaseException as exc:  # noqa: BLE001 -- the consumer must outlive any raise
                 self._halt(exc, "early post consumer failed")
+
+    def _adopt_finisher_halt(self) -> None:
+        """v273: a halting storage error in the finisher halts the consumer too."""
+        finisher = self._finisher
+        if self.halted is None and finisher is not None and finisher.halted is not None:
+            self.halted = finisher.halted
+            log.error("Early post halted by the alert finisher: %s -- draining without processing",
+                      self.halted)
 
     def _run_one(self, per_ticker, analysed_at) -> None:
         try:
@@ -145,10 +159,14 @@ class EarlyPoster:
         self.processed += 1
 
     def finish(self) -> None:
-        """Stop the consumer, wait for it, and raise its halt if one occurred."""
+        """Stop the consumer, then the finisher (v273), wait for both, and raise
+        a halt if either hit one."""
         if self._thread is not None and not self._finished:
             self._finished = True
             self._stop_consumer()
+            if self._finisher is not None:
+                self._finisher.stop(float(config.ALERT_FULL_HOLD_S))
+        self._adopt_finisher_halt()
         if self.halted is not None:
             raise self.halted
 

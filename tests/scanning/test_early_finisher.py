@@ -8,11 +8,12 @@ from types import SimpleNamespace
 import pytest
 import sqlalchemy.exc as sa_exc
 
+import swingbot.config as config
 from swingbot.core.db.write_failure import StoreWriteHalt
 from swingbot.core.infra import swallowed as swallowed_mod
 from swingbot.core.scanning import chart_worker, early_post
 from swingbot.core.scanning.chart_worker import RenderOutcome
-from swingbot.core.scanning.early_post import AlertFinisher, FullJob
+from swingbot.core.scanning.early_post import AlertFinisher, EarlyPoster, FullJob
 
 PLAN = SimpleNamespace(plan_id="p-AAPL", ticker="AAPL")
 STAGES = {"render_queue_s": 0.0, "render_s": 1.5, "render_pickle_s": 0.01}
@@ -206,3 +207,89 @@ def test_the_finisher_carries_the_scan_context():
     finisher.submit(_job(build=lambda path, name: got.append(SCAN_ID.get()) or _build(path, name)))
     assert finisher.stop(5) and got == ["scan-42"]
 
+
+# --- EarlyPoster wiring -----------------------------------------------------------
+
+def _poster(finisher, seen, renders):
+    """A consumer whose `process` hands each ticker's full part to the finisher."""
+    def process(per_ticker, analysed_at):
+        ticker = per_ticker["ticker"]
+        seen.append(ticker)
+        finisher.submit(_job(f"ev-{ticker}", render=renders.get(ticker), ticker=ticker))
+    return EarlyPoster(process, finisher=finisher)
+
+
+def test_the_consumer_moves_on_while_a_render_still_waits():
+    sink, gate, seen = Sink(), Gate("AAPL"), []
+    finisher = AlertFinisher(sink)
+    poster = _poster(finisher, seen, {"AAPL": gate})
+    poster.start()
+    poster.submit({"ticker": "AAPL"}, 1.0)
+    poster.submit({"ticker": "MSFT"}, 2.0)
+    _until(lambda: seen == ["AAPL", "MSFT"])
+    assert sink.full == []                                    # AAPL's chart still renders
+    gate.open.set()
+    poster.finish()
+    assert [row[0] for row in sink.full] == ["ev-AAPL", "ev-MSFT"]
+
+
+def test_finish_joins_the_finisher_before_it_returns():
+    sink, gate, seen = Sink(), Gate("AAPL"), []
+    finisher = AlertFinisher(sink)
+    poster = _poster(finisher, seen, {"AAPL": gate})
+    poster.start()
+    poster.submit({"ticker": "AAPL"}, 1.0)
+    threading.Timer(0.2, gate.open.set).start()
+    _within(5, poster.finish)
+    assert [row[0] for row in sink.full] == ["ev-AAPL"] and not finisher._thread.is_alive()
+
+
+def test_a_finisher_halt_makes_the_consumer_drop_the_next_item_and_raise():
+    sink, seen = Sink(exc=_db_error()), []
+    finisher = AlertFinisher(sink)
+    poster = _poster(finisher, seen, {})
+    poster.start()
+    poster.submit({"ticker": "AAPL"}, 1.0)
+    _until(lambda: finisher.halted is not None)
+    poster.submit({"ticker": "MSFT"}, 2.0)
+    with pytest.raises(StoreWriteHalt) as info:
+        _within(5, poster.finish)
+    assert info.value is finisher.halted and seen == ["AAPL"]
+
+
+def test_a_halt_the_finisher_hits_during_the_join_is_raised_by_finish():
+    sink, gate, seen = Sink(exc=_db_error()), Gate("AAPL"), []
+    finisher = AlertFinisher(sink)
+    poster = _poster(finisher, seen, {"AAPL": gate})
+    poster.start()
+    poster.submit({"ticker": "AAPL"}, 1.0)
+    _until(lambda: seen == ["AAPL"])
+    threading.Timer(0.2, gate.open.set).start()
+    with pytest.raises(StoreWriteHalt):
+        _within(5, poster.finish)
+
+
+def test_a_finisher_join_timeout_does_not_hang_or_halt_the_scan(monkeypatch):
+    monkeypatch.setattr(config, "ALERT_FULL_HOLD_S", 0.2)
+    before = _count("scan.early_post.finisher_join")
+    sink, gate, seen = Sink(), Gate("AAPL"), []
+    finisher = AlertFinisher(sink)
+    poster = _poster(finisher, seen, {"AAPL": gate})
+    poster.start()
+    poster.submit({"ticker": "AAPL"}, 1.0)
+    _within(3, poster.finish)                                 # no raise
+    assert _count("scan.early_post.finisher_join") == before + 1
+    gate.open.set()
+    _until(lambda: not finisher._thread.is_alive())
+
+
+def test_without_a_finisher_the_poster_starts_none():
+    def finishers():
+        return sum(t.name == "alert-finisher" for t in threading.enumerate())
+    alive = finishers()
+    poster = EarlyPoster(lambda pt, at: None)
+    poster.start()
+    poster.submit({"ticker": "AAPL"}, 1.0)
+    assert finishers() == alive
+    poster.finish()
+    assert poster._finisher is None and poster.processed == 1
