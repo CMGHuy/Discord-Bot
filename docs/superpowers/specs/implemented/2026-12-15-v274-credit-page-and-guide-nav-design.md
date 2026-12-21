@@ -342,3 +342,12 @@ staff-engineer:
 8. ADVISORY — store package unnamed; `swingbot/core` would be the wrong place -- applied (`swingbot/admin/credit_store.py`).
 9. ADVISORY — `frame-src` redundant; the global CSP may stop the PDF viewer -- applied (CV path carries its own CSP; Playwright render check).
 10. ADVISORY — the fallback global limit needs a named owner and blast radius -- applied (B6 last bullet).
+
+## Results (Plan B, v275)
+
+- Released as ui 1.63.0 · bot 2.25.0 on 2026-12-21; revision `v275_001` live on production (CI run 50777291637 green through deploy; the first push's run was red on v267 close-out tests and v275 guard specs, none of it deployed, fixed in the next push).
+- Local layout audit (V275-20): admin 390/768/1440 and 1023/1024 exit 0; viewer exit 0; logged out exit 0; PDF-render check PASS headless. The edit-form width fix (panel advisory) was confirmed by shots at 390/768/1440 (`page-scroll-x: 0`); the admin audit re-run after it was cut short by system memory pressure, not by a finding.
+- Production (V275-21): `credit_pdf_check.py` logged out exit 0; `layout-audit --session anonymous` at 390/768/1440 exit 0 (0 unallowed); profile filled by the partner on 2026-12-21, CV uploaded on the second attempt the same day (first upload left `has_cv` false; cause not found).
+- Found by looking, not by the audit: the Angular service worker answered `/api/v1/credit/cv` navigations with `index.html`, so the CV preview showed the Dashboard for any browser with the worker installed; fixed by `!/api/**` in `ngsw-config.json` (`f667bb767`). Layout audits do not see frame contents.
+- Panel (ux-designer, staff-engineer): no BLOCKING. Advisories fixed: edit-form fields full width on phone, link-row and CV-confirmation focus, HEAD on the CV answered from metadata, rollback-past-v267 sentence. Carried to v272/v273: their Alembic revisions restack on `v275_001`; the public CV download has no rate limit until v272 (V272-6); `Server-Timing` on public reads (v272 header work).
+- Deferred minors from task reviews were all closed in the fix wave (`\x00` refusal, alt-click test, profile-menu per session, link Remove while saving).
