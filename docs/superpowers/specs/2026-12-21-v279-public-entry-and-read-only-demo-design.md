@@ -5,7 +5,7 @@
 **Edge:** none (integrity) — nothing scanned, alerted, sized or traded changes
 **Screen:** exempt (integrity)
 **Panel:** staff-engineer, ux-designer, senior-engineer
-**Status:** written 2026-12-21 on Opus; panel findings applied the same day (§ Panel review). The partner asked for the spec to be written without stopping, so the decisions marked **(default)** are Claude's, taken from v272, v274, v277 and v278, and are open for the partner's review before the plan is written.
+**Status:** written 2026-12-21 on Opus; panel findings applied the same day (§ Panel review). Claude's defaults were reviewed by the partner the same day: all kept except the demo length (eight hours) and the entry page's preview (one static sample plan card).
 
 ## Why
 
@@ -32,15 +32,15 @@ v274 added the one public page, Credit, about the author; there is still none ab
 
 | Question | Decision |
 |---|---|
-| What an anonymous visitor sees at any URL but `/credit` | An entry page: what the product is, how it is built, and two ways in, **Open the demo** and **Sign in** **(default)** |
-| Who the demo visitor is | A session for one dedicated viewer account named by a setting. The partner creates it in System → Users like any viewer **(default)** |
-| Demo data | The real (paper) book, read-only, exactly as any viewer sees it. No separate dataset **(default)** |
-| Demo length | Two hours, absolute, not sliding. Then the visitor returns to the entry page, with one click to start again **(default)** |
-| Stopping it | **Reset the demo account's password**: instant and permanent for every issued demo cookie. `DEMO_ENABLED=false` plus an admin restart stops new ones **(default)** |
-| Live figures on the entry page | None. The entry page makes no data call, costs nothing and shows nothing stale **(default)** |
-| Screenshot or preview on the entry page | None in this spec. The architecture figure and the demo button carry the page. **Partner's call at review** whether to add one static, non-numeric preview |
-| Guided tour | A dismissible "Start here" list in the demo naming five stops. No overlay tour **(default)** |
-| Indexing | `index.html` gains `<meta name="robots" content="noindex">`. The site is reached by a sent link, not search **(default)** |
+| What an anonymous visitor sees at any URL but `/credit` | An entry page: what the product is, how it is built, and two ways in, **Open the demo** and **Sign in** (default, confirmed by the partner 2026-12-21) |
+| Who the demo visitor is | A session for one dedicated viewer account named by a setting. The partner creates it in System → Users like any viewer (default, confirmed by the partner 2026-12-21) |
+| Demo data | The real (paper) book, read-only, exactly as any viewer sees it. No separate dataset (default, confirmed by the partner 2026-12-21) |
+| Demo length | **Eight hours**, absolute, not sliding, so a recruiter can leave the tab open through a working day. Then the visitor returns to the entry page, with one click to start again (partner, 2026-12-21) |
+| Stopping it | **Reset the demo account's password**: instant and permanent for every issued demo cookie. `DEMO_ENABLED=false` plus an admin restart stops new ones (default, confirmed by the partner 2026-12-21) |
+| Live figures on the entry page | None. The entry page makes no data call, costs nothing and shows nothing stale (default, confirmed by the partner 2026-12-21) |
+| Preview on the entry page | **One static sample plan card** drawn with the app's own components and invented labels; no performance figures, no screenshots (partner, 2026-12-21) |
+| Guided tour | A dismissible "Start here" list in the demo naming five stops. No overlay tour (default, confirmed by the partner 2026-12-21) |
+| Indexing | `index.html` gains `<meta name="robots" content="noindex">`. The site is reached by a sent link, not search (default, confirmed by the partner 2026-12-21) |
 
 ## 1. The entry page (frontend)
 
@@ -90,21 +90,25 @@ wordmark is a paragraph and a link to `/`, not a heading. Text is capped at 72ch
    watchlist for confirmed support and resistance setups and turns them into trade plans, alerts and paper trades)
    and what it is not (it places no real orders). One line names the stack: "Python · Angular · PostgreSQL ·
    Docker". Then **Open the demo** (the page's one `primary`, v277 §2.1) and, under it, "Read-only. No sign-up.
-   Ends after two hours."
-3. **How it is built:** an architecture figure in **HTML and CSS, not SVG**. It is a `<figure>` with a `<figcaption>`
+   Ends after eight hours."
+3. **A sample plan:** one static, non-interactive card built from the app's plan components (v277 tokens),
+   labelled "Sample", with an invented symbol, entry, stop, targets, the stop-to-target bar and a one-line reason.
+   Its levels are illustrative and it carries no P&L, R or win rate. Its props live in one constant in `entry.ts`,
+   and a spec pins that none of it is read from the API. Below 640 it is full width above the figure.
+4. **How it is built:** an architecture figure in **HTML and CSS, not SVG**. It is a `<figure>` with a `<figcaption>`
    holding an ordered list of components: scanner and Discord bot, PostgreSQL, admin API and this web app, the
    refresher, in Docker on one VM behind a Cloudflare tunnel. Each component carries its language or framework.
    From 640 the list lays out as boxes with connectors on a CSS grid; below 640 the same DOM stacks as a list.
    A screen reader reads one list at every width. Colours are v277 tokens, so `contrast.spec.ts` covers both
    themes. The figure shows the components running in production at implementation time; specified but
    undeployed ones (for example v276's Java dispatcher) are added when they run.
-4. **Three facts**, each a **button styled as a text row** with an arrow, which starts the demo and then opens its
+5. **Three facts**, each a **button styled as a text row** with an arrow, which starts the demo and then opens its
    page: "Every alert is a plan with entry, stop and target" (Trades), "Every strategy is backtested before it
    alerts" (Insights › Research), "Risk is capped per trade and across the book" (Risk). They share the main
    button's busy, disabled and error states. The error line always renders under the main button (§1.3), and
    focus moves to it. No figures: the page never prints performance numbers that could go stale or be quoted out
    of context.
-5. **Footer:** About the author (`/credit`), the app version as the rail shows it, and "Paper trading only.
+6. **Footer:** About the author (`/credit`), the app version as the rail shows it, and "Paper trading only.
    Nothing here is financial advice."
 
 **Widths (ui-design.md):** phone, one column, full-width buttons with 44px targets, the fact rows 44px tall;
@@ -167,7 +171,7 @@ The view stays a short sequence of named helpers, each under complexity 15:
   does not call `touch_last_login`.
 - **`_demo_session_fields(row, now) -> dict`**: the viewer fields login writes, with `credential_version` copied
   from the row as `app.py:237` does, plus `demo: true`, `demo_id` (128 random bits, hex) and
-  `demo_expires_at = now + 2 h` (UTC, ISO). The view then calls `session.clear()`, `session.update(...)` and sets
+  `demo_expires_at = now + 8 h` (UTC, ISO). The view then calls `session.clear()`, `session.update(...)` and sets
   `session.permanent = False`, so closing the browser also ends it. It returns `_identity()`.
 - **Security events (v272 C3):** `demo_session` with IP, outcome and `demo_id` is written for every successful mint
   and for **the first refusal per IP per limiter window**, never for each refusal, so a flood cannot grow the
@@ -186,9 +190,9 @@ The view stays a short sequence of named helpers, each under complexity 15:
 - **SSE.** `demo`, `demo_id` and `demo_expires_at` join v272's `stream._PRINCIPAL_KEYS` (V272-33b), so an open
   stream ends at expiry and on every stop below at its next revalidation ping.
 - **End demo** adds the session's `demo_id` to an in-memory ended-demo set in the worker before clearing the cookie.
-  Entries older than two hours are dropped, so the set is bounded by the mint limit. A copied cookie therefore
+  Entries older than eight hours are dropped, so the set is bounded by the mint limit. A copied cookie therefore
   stops working at End demo, not only at expiry. An admin restart empties the set, so a copied cookie could live
-  out its remaining two hours. That is accepted and stated in § Risks.
+  out its remaining eight hours. That is accepted and stated in § Risks.
 - **Stops**, strongest first:
 
   | Action | Effect | Undo |
@@ -273,7 +277,7 @@ an ordinary `admin_users` row and may stay disabled.
 ## Out of scope
 
 A separate demo dataset or anonymised book; sign-up or self-service accounts; live figures, screenshots or video
-on the entry page (see Decisions); visitor analytics beyond the security log; a demo on a different host; the
+on the entry page beyond the sample plan card (see Decisions); visitor analytics beyond the security log; a demo on a different host; the
 four demo blockers (spec 4).
 
 ## Risks
@@ -282,7 +286,7 @@ four demo blockers (spec 4).
 |---|---|
 | The open demo is a standing invitation to probe the read-only surface | That surface already faces a hostile viewer by design (v272 § Why). The demo adds no write path; a password reset stops it instantly |
 | A crawler or script mints sessions and loads the API | Same-origin JSON only, 5 mints per IP per hour, per-session budgets, and a stream cap with an admin reserve. A distributed flood stays v272's accepted risk |
-| A copied demo cookie outlives End demo after an admin restart | At most its remaining two hours, read-only; a password reset ends it |
+| A copied demo cookie outlives End demo after an admin restart | At most its remaining eight hours, read-only; a password reset ends it |
 | Visitors read the real book's losses without context | Paper-trading and no-advice lines on the entry page, and Start here points to Analytics and the Guide, which explain the figures. Whether a stranger should see the live book is the partner's call at review; the `financial-advisor` seat can be added to the plan's pre-close-out panel if the partner wants it |
 | The architecture figure goes stale | It lists components running in production, and Guide chapters that describe the architecture cite it in `sources:`, so `guide_sources.py` flags it |
 
