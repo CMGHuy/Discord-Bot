@@ -24,8 +24,8 @@ node frontend/scripts/ng-test.mjs "$(git rev-parse --show-toplevel)/frontend" --
 - Modify: `frontend/src/app/ui/page.spec.ts` (router provider, new section-tab tests)
 - Modify: `frontend/src/app/shell/shell.html:186-190` (the `sb-section-tabs` element and its comment go)
 - Modify: `frontend/src/app/shell/shell.ts` (drop `SectionTabs` from `imports`, rewrite the `navHere` comment; `navHere` stays, the rail's `activePath` reads it)
-- Modify: `frontend/src/app/shell/section-tabs.ts` (doc comment, phone fade)
-- Modify: `frontend/src/app/shell/section-tabs.component.scss` (no bottom margin in the toolbar, phone fade)
+- Modify: `frontend/src/app/shell/section-tabs.ts` (doc comment)
+- Modify: `frontend/src/app/shell/section-tabs.component.scss` (no bottom margin in the toolbar, no shrink)
 - Modify: `frontend/src/app/shell/section-tabs.spec.ts`
 - Modify: `frontend/src/app/shell/shell.spec.ts:345-346` and the section-tabs describe block (~1525-1590)
 
@@ -35,7 +35,7 @@ node frontend/scripts/ng-test.mjs "$(git rev-parse --show-toplevel)/frontend" --
 - Consumes (V278-4): `sb-page` children `['toolbar', 'scope', 'kpis', 'primary', 'secondary']`; `.toolbar > .toolbar-left` holds `<ng-content select="[page-toolbar]" />`; V278-4's empty-toolbar rule (a toolbar whose left and right are empty is not drawn) and its phone two-row toolbar.
 - Consumes (existing): `navEntryFor(url: string): { entry: NavEntry; section: NavSection | null } | null` (`shell/nav.ts:223`); `SectionTabs` inputs `entry: NavEntry | null`, `active: NavSection | null`.
 - Consumes (v277 assumption A1): `sb-page` draws no `<h1>`.
-- Produces: `sb-page` renders `sb-section-tabs` as the first child of `.toolbar-left` when the URL's nav entry has sections; the shell renders none. `export function fadeEdges(scrollLeft: number, clientWidth: number, scrollWidth: number): { start: boolean; end: boolean }` in `shell/section-tabs.ts` (local to this task).
+- Produces: `sb-page` renders `sb-section-tabs` as the first child of `.toolbar-left` when the URL's nav entry has sections; the shell renders none. The tabs never scroll or fade on their own: on a phone V278-4's `.toolbar-left` is the one scrolling, faded strip (controller, 2026-12-21: one fade, no second mask on the track).
 
 - [ ] **Step 1: Start gate**
 
@@ -152,45 +152,18 @@ it('is drawn by sb-page alone: no workspace and not the shell renders it (v278 �
 });
 ```
 
-- Add the margin and phone-fade tests:
+- Add the margin and no-own-scroll tests:
 
 ```ts
 it('adds no margin of its own inside the toolbar row', () => {
   expect(ruleBody(SOURCE_CSS, '.track')).not.toMatch(/margin/);
 });
 
-it('fades the cut edge on a phone, with keywords only, never a literal colour', () => {
-  expect(SOURCE_CSS).toMatch(/@media \(max-width: 639px\) \{[^@]*\.track\.fade-end \{\s*mask-image: linear-gradient\(to right, black calc\(100% - var\(--space-24\)\), transparent\);/);
-  expect(SOURCE_CSS).toMatch(/\.track\.fade-start \{\s*mask-image: linear-gradient\(to left, black calc\(100% - var\(--space-24\)\), transparent\);/);
-  expect(SOURCE_CSS).toMatch(/\.track\.fade-start\.fade-end \{\s*mask-image: linear-gradient\(to right, transparent, black var\(--space-24\), black calc\(100% - var\(--space-24\)\), transparent\);/);
-});
-
-it.each([
-  [0, 300, 300, { start: false, end: false }],
-  [0, 300, 500, { start: false, end: true }],
-  [100, 300, 500, { start: true, end: true }],
-  [200, 300, 500, { start: true, end: false }],
-  [199.5, 300, 500, { start: true, end: false }],
-])('fadeEdges(%s, %s, %s) is %o', (left, client, scroll, expected) => {
-  expect(fadeEdges(left, client, scroll)).toEqual(expected);
-});
-
-it('marks the cut edges on the track from its scroll box', async () => {
-  const spies = [
-    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(300),
-    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(500),
-  ];
-  render(entry('/insights'), section('/insights/analytics'));
-  await fixture.whenStable();
-  fixture.detectChanges();
-  const track = el().querySelector('nav.track')!;
-  expect(track.classList).toContain('fade-end');
-  expect(track.classList).not.toContain('fade-start');
-  spies.forEach((spy) => spy.mockRestore());
+it('never shrinks, scrolls or fades by itself: the toolbar strip does (v278 §1.5, V278-4)', () => {
+  expect(ruleBody(SOURCE_CSS, ':host')).toMatch(/flex: 0 0 auto;/);
+  expect(SOURCE_CSS).not.toMatch(/mask-image/);
 });
 ```
-
-(`fadeEdges` imported from `./section-tabs`; `vi` from `vitest`. The pill describe already spies `offsetWidth`/`offsetLeft`; these spies are separate and restored in the test.)
 
 - [ ] **Step 4: Run the four specs to verify they fail**
 
@@ -199,7 +172,7 @@ for s in src/app/ui/page.spec.ts src/app/shell/section-tabs.spec.ts src/app/shel
   node frontend/scripts/ng-test.mjs "$(git rev-parse --show-toplevel)/frontend" --include "$s"; done
 ```
 
-Expected: FAIL — the page renders no `sb-section-tabs`; `fadeEdges` is not exported; the shell still renders the tabs; the `.track` rule still has `margin`.
+Expected: FAIL — the page renders no `sb-section-tabs`; the shell still renders the tabs; the `.track` rule still has `margin`; `:host` has no `flex: 0 0 auto`.
 
 - [ ] **Step 5: Render the tabs from `sb-page`** (`frontend/src/app/ui/page.ts`)
 
@@ -225,42 +198,19 @@ In the template, inside V278-4's `.toolbar-left`, before its `[page-toolbar]` pr
 <div class="toolbar-left">@if (hasSections()) {<sb-section-tabs [entry]="nav()!.entry" [active]="nav()!.section" />}<ng-content select="[page-toolbar]" /></div>
 ```
 
-Rewrite the doc comment's toolbar paragraph to say: the toolbar's left side holds the destination's section tabs (from the nav model, first) and then `[page-toolbar]` (a page's own view switch); a page never draws a second tab row; on a phone both sit in the toolbar's second row (V278-4's phone rule), the section tabs scrolling inside their own track with a fade at the cut edge.
+Rewrite the doc comment's toolbar paragraph to say: the toolbar's left side holds the destination's section tabs (from the nav model, first) and then `[page-toolbar]` (a page's own view switch); a page never draws a second tab row; on a phone both sit in the toolbar's second row (V278-4's phone rule), scrolling together as one strip with one fade at its cut edge (V278-4 owns both).
 
 - [ ] **Step 6: Stop the shell drawing them** (`shell.html`, `shell.ts`)
 
 Delete `shell.html:186-187` (the v202 §1 comment) and line 190 (`<sb-section-tabs ... />`); `<router-outlet />` becomes the first child of `.workspace-content`. In `shell.ts`, remove `SectionTabs` from the `imports` array and its import line (`shell.ts:52`), and rewrite the `navHere` comment to: `The destination and section the current URL belongs to: the rail (V203-1) lights its entry from it. The section tabs read the same model inside sb-page (v278 §1.1).`
 
-- [ ] **Step 7: Fit the tabs to the toolbar and fade the cut edge on a phone** (`section-tabs.ts`, `section-tabs.component.scss`)
+- [ ] **Step 7: Fit the tabs to the toolbar** (`section-tabs.ts`, `section-tabs.component.scss`)
 
-In `section-tabs.ts`:
-- Rewrite the doc comment's first paragraph: `sb-page draws it first in its toolbar's left side (v278 §1.1), from the nav model; no workspace and not the shell does (section-tabs.spec holds that).` Keep the rest.
-- Export the pure edge rule (1px tolerance for sub-pixel scroll positions):
-
-```ts
-/** Which edges of a sideways-scrolling track are cut (v278 §1.5): a fade marks each. */
-export function fadeEdges(scrollLeft: number, clientWidth: number, scrollWidth: number): { start: boolean; end: boolean } {
-  return { start: scrollLeft > 1, end: scrollLeft + clientWidth < scrollWidth - 1 };
-}
-```
-
-- Add `protected readonly fade = signal({ start: false, end: false }, { equal: (a, b) => a.start === b.start && a.end === b.end });`, a protected `measureFade(track: HTMLElement | null): void` that sets it from `fadeEdges(track.scrollLeft, track.clientWidth, track.scrollWidth)` (both false for a null track), called from `placeIndicator`'s two call sites (first render and each resize) and from `(scroll)="measureFade(track)"` on the `nav` (template ref `#track` already exists). Bind `[class.fade-start]="fade().start"` and `[class.fade-end]="fade().end"` on the `nav`.
+In `section-tabs.ts`, rewrite the doc comment's first paragraph: `sb-page draws it first in its toolbar's left side (v278 §1.1), from the nav model; no workspace and not the shell does (section-tabs.spec holds that). On a phone it scrolls with the page's view switch as one strip, V278-4's .toolbar-left, which also draws the one edge fade.` Keep the rest. Add no scroll or fade logic here: a second mask on the track would double V278-4's fade (controller, 2026-12-21).
 
 In `section-tabs.component.scss`:
-- `:host` becomes `display: block; flex: 0 1 auto; min-width: 0; max-width: 100%;` (a flex item in the toolbar that may shrink, so the track scrolls instead of the page).
+- `:host` becomes `display: block; flex: 0 0 auto;` (a flex item in the toolbar that keeps its width, so the toolbar's left strip scrolls, not the track).
 - Delete `margin: 0 0 var(--space-14);` from `.track` (the toolbar row sets the spacing).
-- Add, after `.segment-indicator`:
-
-```scss
-/* v278 §1.5: on a phone the tabs scroll inside their own row; a fade marks each cut edge. */
-@include phone {
-  .track.fade-end { mask-image: linear-gradient(to right, black calc(100% - var(--space-24)), transparent); }
-  .track.fade-start { mask-image: linear-gradient(to left, black calc(100% - var(--space-24)), transparent); }
-  .track.fade-start.fade-end { mask-image: linear-gradient(to right, transparent, black var(--space-24), black calc(100% - var(--space-24)), transparent); }
-}
-```
-
-`black` and `transparent` are keywords, so the existing "no literal colour" test still holds.
 
 - [ ] **Step 8: Run the specs to verify they pass, plus the page's neighbours**
 

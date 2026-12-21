@@ -178,6 +178,14 @@ piece is a one-line edit here and in the consuming task's gate step, never a sil
   14. **Watchlist popover** reuses v277 R2's popover (A15); v278 adds no popover primitive.
   15. **v272 security screens** take the frame in V278-31 only if `git grep -n "security" frontend/src/app/workspaces/system` finds them; otherwise nothing to do.
 
+- 2026-12-21, controller (parts 1 and 2 accepted):
+  - **One phone strip, one fade.** Below 640, V278-4's `.toolbar-left` is row 2, unwrapped, scrolls sideways and carries the only edge fade (`black`/`transparent` keywords, `--space-24`). V278-5 was edited to add no scroll, `fadeEdges` or mask of its own; `sb-section-tabs` `:host` is `flex: 0 0 auto`, so tabs and a page's view switch scroll together.
+  - **V278-2 adds `--only <route path>`** to the audit (every later `--only` uses it), `PRUNE_WIDTHS = [390, 768, 1440]`, and the budget from measured chrome, judged at 1440 and on phones as 60% of 844.
+  - **V278-1 adds five detail routes** to the screenshot plan (`trades/<id>`, `plans/<id>`, `calendar/<date>`, `watchlist/<symbol>`, `credit`), not only the two the ledger named.
+  - **V278-4 also edits the dashboard, risk, system and gallery specs** (selector `sb-page header.bar .actions` only).
+  - OPEN, check in review: the `sb-overflow-menu` trigger hides when it has no row (on a phone it shows only with `asOf` and a served mark); an empty toolbar can show for ~40px while a page is served from memory; **the phone back link (§1.5, row 1) has no slot in V278-4: V278-16/18 decide where it goes.**
+  - OPEN (V278-7): `SPLIT_PANE_PX` names the 480px the existing 60/40 rule already gives at a 1200px host; at a 1280 viewport the host may be under 1200, so the drawer may still win there. V278-7 step 8 reports which routes split at 1280.
+
 ## Task ledger
 
 Paths: `UI` = `frontend/src/app/ui`, `SH` = `frontend/src/app/shell`, `WS` = `frontend/src/app/workspaces`, `ST` = `frontend/src/app/stores`, `LA` = `frontend/scripts/layout-audit-lib.mjs`, `LAT` = `frontend/scripts/layout-audit-lib.test.mjs`, `SSD` = `scripts/dev/ui_screenshot_diff.py`, `GS` = `frontend/src/styles.scss`.
