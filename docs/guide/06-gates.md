@@ -2,7 +2,7 @@
 title: Filters and gates
 slug: gates
 order: 6
-reviewed_for: 2.25.0
+reviewed_for: 2.26.0
 sources:
   - swingbot/core/market/strategy_types.py:admits
   - swingbot/core/market/strategy_types.py:REGIME_ALLOW
