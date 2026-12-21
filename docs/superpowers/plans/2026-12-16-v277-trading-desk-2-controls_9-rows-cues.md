@@ -1274,15 +1274,15 @@ whenever a token goes.
 `frontend/src/app/ui/motion-css.spec.ts`:
 
 - Delete `'sb-att-halo', 'sb-att-halo-cell',` and its comment line `// v253 §2: the attention halo, the named box-shadow exception`
-  from `KEYFRAMES`; delete `const GLOW_KEYFRAMES = …`; `NEW_KEYFRAMES` filters `COLLAPSE_KEYFRAMES` only:
-  `.filter((name) => !COLLAPSE_KEYFRAMES.includes(name))`.
-- The describe comment becomes `/* Spec v253 §2.3, v277 §2.6: collapse stays in _motion.scss; nothing animates box-shadow. */`
-  and `'animates box-shadow only in the halo keyframes and grid-template-rows only in the collapse ones'` becomes:
+  from `KEYFRAMES`; delete `const GLOW_KEYFRAMES = …`. `COLLAPSE_KEYFRAMES` is already gone (V277-46b), so
+  `NEW_KEYFRAMES` loses its filter: `const NEW_KEYFRAMES = KEYFRAMES.slice(KEYFRAMES.indexOf('sb-fade-in'));`.
+- The describe comment becomes `/* Spec v253 §2.3, v277 §2.6: nothing animates box-shadow or grid-template-rows. */`
+  and V277-46b's test `'animates box-shadow only in the halo keyframes and grid-template-rows in none (v277 §2.6)'` becomes:
 
 ```ts
-  it('animates box-shadow nowhere and grid-template-rows only in the collapse keyframes (v277 §2.6)', () => {
+  it('animates box-shadow nowhere and grid-template-rows nowhere (v277 §2.6)', () => {
     expect(animating('box-shadow')).toEqual([]);
-    expect(animating('grid-template-rows').sort()).toEqual(COLLAPSE_KEYFRAMES);
+    expect(animating('grid-template-rows')).toEqual([]);
   });
 ```
 
