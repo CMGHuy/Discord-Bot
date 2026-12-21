@@ -2,7 +2,7 @@
 title: What the bot is (and isn't)
 slug: what-it-is
 order: 1
-reviewed_for: 2.19.10
+reviewed_for: 2.26.0
 sources:
   - swingbot/core/market/strategy_types.py:HORIZONS
   - swingbot/core/market/strategy_types.py:live_horizons
