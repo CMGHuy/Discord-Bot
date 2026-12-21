@@ -40,6 +40,8 @@ export const WRITE_CALLS: Readonly<Record<string, WriteGate>> = {
   pauseScan: 'admin-route',        // system.store <- scan-tab.ts
   resumeScan: 'admin-route',       // system.store <- scan-tab.ts
   restartBot: 'admin-route',       // system.store <- system.ts
+  saveCredit: 'if-admin',          // credit.ts: the edit form shows only while isAdmin() (public mode never; V275)
+  uploadCv: 'if-admin',            // credit.ts: <sb-cv-upload> shows only while isAdmin() (V275)
   savePreferences: 'store-no-save', // preferences.store (V207-11)
   createUser: 'admin-route',        // users.store <- System -> Users tab (V207-17)
   setUserDisabled: 'admin-route',   // users.store <- System -> Users tab

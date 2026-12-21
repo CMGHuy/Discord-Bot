@@ -48,6 +48,7 @@ export const TITLE_ALLOW: readonly TitleSite[] = [
   // -- calendar --------------------------------------------------------------
   // -- cancels / dashboard ---------------------------------------------------
   { file: 'workspaces/dashboard/panels/equity-candles.ts', binding: 'title="Back to today: chart and figures"', kind: 'control-name', note: 'reset button, beside its aria-label' },
+  { file: 'workspaces/credit/credit.ts', binding: 'title="CV preview"', kind: 'control-name', note: "the CV iframe's accessible name; an iframe is named by its title (v275)" },
   // -- research / system -----------------------------------------------------
   { file: 'workspaces/research/research.ts', binding: '[attr.title]="row.hypothesis"', kind: 'echo', note: 'full text of a truncated hypothesis' },
   { file: 'workspaces/system/settings-tab.ts', binding: 'title="Default value"', kind: 'echo', note: 'names the default badge the row prints' },

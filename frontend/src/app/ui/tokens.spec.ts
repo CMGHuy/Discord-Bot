@@ -264,6 +264,9 @@ const NOT_CONTROL_ROWS = new Set([
   // middle child is running text, and bottom-aligning that text
   // against two buttons is the regression, not the fix.
   'months',
+  // v275: the logged-out Credit page's header bar -- the wordmark at the start and one Sign in
+  // button at the end, like the shell's top bar. A page header, not a row of controls to align.
+  'public-bar',
   // Versions' release-lane row: a component-name label beside a bar-chart
   // strip of absolutely-positioned segment bars (v54's segment variant,
   // for their paint only). It reads as data visualisation, not a row of

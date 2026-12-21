@@ -473,16 +473,16 @@ export class ApiClient {
   uploadCv(file: File): Observable<CvUploadEvent> {
     const body = new FormData();
     body.append('file', file, file.name);
-    return this.http
-      .post<CreditCvMeta>(`${this.base}/credit/cv`, body, {
-        ...this.skipRouteRefresh,
-        reportProgress: true,
-        observe: 'events',
-      })
-      .pipe(
-        map(toUploadEvent),
-        filter((event): event is CvUploadEvent => event !== null),
-      );
+    // One line: write-calls.spec finds a write by `this.http.<verb>` on a single line.
+    const request = this.http.post<CreditCvMeta>(`${this.base}/credit/cv`, body, {
+      ...this.skipRouteRefresh,
+      reportProgress: true,
+      observe: 'events',
+    });
+    return request.pipe(
+      map(toUploadEvent),
+      filter((event): event is CvUploadEvent => event !== null),
+    );
   }
 
   /* -- reports ----------------------------------------------------------- */
