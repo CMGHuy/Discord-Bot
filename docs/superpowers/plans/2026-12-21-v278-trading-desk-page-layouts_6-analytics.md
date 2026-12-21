@@ -936,13 +936,13 @@ Spec §2.4: "Other tabs keep their panel stacks and take the frame and grid of �
 panel is the one its name promises (for example Edge opens on the edge lines, not a table)." §1.3:
 from 1024 a 12-column grid with gutter `--section-gap`, pairs `6 + 6`, `wide` = 12; 640–1023 one
 column; prose capped at 72ch. Checked on `main`: every tab already opens on the panel its name
-promises (table below), so no panel moves; this task pins the order and re-lays the grid. Each tab's
+promises (table below), so no panel moves except one: **partner decision 2026-12-21, Edge opens on Rolling ExpR** (expectancy first, win rate second): in `tabs/edge.ts` swap the Rolling win rate and Rolling ExpR `<sb-panel>` lines (today `edge.ts:32-33`) so Rolling ExpR is the first grid child, both still `sb-span-6`; nothing else in either panel changes. This task pins the order and re-lays the grid. Each tab's
 local `.panels` two-column grid (from 640, or by `@container` on 23h vs RTH) and `.wide` rule go: the
 global grid gives one column below 1024, so tablets lose the two-across pairs (§1.3 names none here).
 
 | Tab | First panel (pinned) | Grid children, in order |
 |---|---|---|
-| Edge | Rolling win rate (a line chart) | 6, 6, 6, 6, 12 (Live loss watch), 12 (Win-rate drift) |
+| Edge | Rolling ExpR (a line chart; swapped ahead of Rolling win rate, partner 2026-12-21) | 6, 6, 6, 6, 12 (Live loss watch), 12 (Win-rate drift) |
 | Attribution | Contribution | 6 × 7 (Contribution … By month); Measure control above, Breakdown panel below, both outside the grid |
 | Execution | Execution verdict | verdict and Overrides vs engine full width above; grid 6 × 4 (Exit reasons, Hold time, Exit efficiency, Journal) |
 | Benchmark | Cumulative return | no pair grid: the stack stays; `.paper` and `footer.footnote` take `sb-prose` |
@@ -993,7 +993,7 @@ function firstPanel(tab: string): string | null {
 
 describe('Analytics tabs open on the panel their name promises (v278 §2.4)', () => {
   it.each([
-    ['edge', 'Rolling win rate'], ['attribution', 'Contribution'], ['execution', 'Execution verdict'],
+    ['edge', 'Rolling ExpR'], ['attribution', 'Contribution'], ['execution', 'Execution verdict'],
     ['benchmark', 'Cumulative return'], ['pipeline', 'Plan funnel'], ['partials', 'Funnel'],
     ['cancels', 'Cancelled plans'], ['tuning', 'Run a TRAIN grid'],
   ])('%s opens on %s', (tab, title) => expect(firstPanel(tab)).toBe(title));
