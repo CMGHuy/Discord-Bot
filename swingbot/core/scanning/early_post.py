@@ -166,12 +166,14 @@ class EarlyPoster:
 
 
 class EarlySink:
-    """`_build_alert`'s sink: the two-phase outbox write plus the delivery wake."""
+    """`_build_alert`'s sink: the outbox writes (v263 two-phase, v273 simple-first) plus the delivery wake."""
 
     def __init__(self, channel_id, wake: Callable[[], None] | None):
         self.channel_id = channel_id
         self.wake = wake
         self.posted: list[tuple] = []
+        self._slots: dict[str, int] = {}     # v273: event id -> its index in `posted`
+        self._lock = threading.Lock()        # fill_full runs on the alert-finisher thread
 
     def stub(self, plan, analysed_at: float | None) -> str:
         """Queue the held alert; called before the trade is logged."""
@@ -202,6 +204,55 @@ class EarlySink:
             log.warning("Alert outbox row %s was already claimed; the plan's fallback embed "
                         "posts instead", event_id)
         self._wake()
+
+    def fill_simple(self, event_id: str, simple_embed, plan) -> None:
+        """v273: store the simple embed on its stub and wake the delivery side.
+
+        `posted` gets a chart-less `(None, None, plan, simple_embed)` entry that
+        `fill_full` later replaces. Halt contract as `fill`: a storage error halts
+        with no alerts (the stub's hold posts the fallback embed); a claimed or
+        delivered row only logs."""
+        entry = (None, None, plan, simple_embed)
+        try:
+            filled = alert_outbox.fill_simple(event_id, simple_embed)
+        except Exception as exc:
+            self._keep(event_id, entry)
+            if write_failure.halts_issuance(exc):
+                raise _as_halt(exc, f"alert outbox simple fill for event {event_id} failed",
+                               alerts=[]) from exc
+            raise
+        self._keep(event_id, entry)
+        if not filled:
+            log.warning("Alert outbox row %s was already claimed or delivered; the simple fill "
+                        "is a no-op and the plan's fallback embed posts instead", event_id)
+        self._wake()
+
+    def fill_full(self, event_id: str, alert: tuple, stages: dict | None = None) -> None:
+        """v273: store the full alert (embed, chart, stage timings) on a row whose
+        simple part is stored, and wake the delivery side. Same halt contract."""
+        try:
+            filled = alert_outbox.fill_full(event_id, alert, stages=stages)
+        except Exception as exc:
+            self._keep(event_id, alert)
+            if write_failure.halts_issuance(exc):
+                raise _as_halt(exc, f"alert outbox full fill for event {event_id} failed",
+                               alerts=[]) from exc
+            raise
+        self._keep(event_id, alert)
+        if not filled:
+            log.warning("Alert outbox row %s no longer waits for its full part; nothing stored "
+                        "(already delivered, or its hold posted the fallback)", event_id)
+        self._wake()
+
+    def _keep(self, event_id: str, entry: tuple) -> None:
+        """Put `entry` in the event's slot of `posted`, appending on first sight."""
+        with self._lock:
+            slot = self._slots.get(event_id)
+            if slot is None:
+                self._slots[event_id] = len(self.posted)
+                self.posted.append(entry)
+            else:
+                self.posted[slot] = entry
 
     def _wake(self) -> None:
         if self.wake is None:
