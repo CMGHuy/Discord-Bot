@@ -50,7 +50,7 @@ from swingbot.core.infra import store_generation, store_snapshot
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.tracking import equity, equity_candles
 
-from . import ApiError, api_v1, iso
+from . import ApiError, api_v1, iso, money
 from .auth import require_auth
 from .read_scope import read_scope
 
@@ -131,8 +131,9 @@ def _mtm(tf: str) -> list[dict]:
 def _realized(tf: str) -> list[dict]:
     from swingbot.core.tracking.performance import TradeLog
     trades = TradeLog().get_trades(status=None, limit=None, sort_by="opened_at") or []
-    return equity_candles.realized_candles(equity.realized_legs(trades),
-                                           equity.starting_balance(), tf)
+    # In the account currency, leg by leg, exactly as the Realised card sums it.
+    legs = equity.realized_legs(trades, convert=money.to_account_currency)
+    return equity_candles.realized_candles(legs, equity.starting_balance(), tf)
 
 
 def _candle_memo_key(tf: str, basis: str) -> tuple:

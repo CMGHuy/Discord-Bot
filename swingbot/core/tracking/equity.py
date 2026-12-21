@@ -130,15 +130,18 @@ def _leg_of(row: dict) -> RealizedLeg | None:
     return RealizedLeg(at=at, amount=to_decimal(amount), trade_id=row.get("id"))
 
 
-def realized_legs(trades: list[dict]) -> list[RealizedLeg]:
+def realized_legs(trades: list[dict], convert=None) -> list[RealizedLeg]:
     """Every realized leg of every main-book trade, open PARTIAL trades
-    included (their banked TP1 legs), oldest first."""
-    legs = []
-    for trade in main_book(trades):
-        for row in expand_realized_legs(trade):
-            leg = _leg_of(row)
-            if leg is not None:
-                legs.append(leg)
+    included (their banked TP1 legs), oldest first.
+
+    `convert` maps the expanded leg rows to the account currency
+    (`page_bodies.to_account_currency`); a row it leaves without an amount (no
+    FX rate) is dropped, never counted at 1.0. None keeps the stored amounts,
+    which are in each ticker's quote currency, as the balance reads them."""
+    rows = [row for trade in main_book(trades) for row in expand_realized_legs(trade)]
+    if convert is not None:
+        rows = convert(rows)
+    legs = [leg for leg in map(_leg_of, rows) if leg is not None]
     legs.sort(key=lambda leg: leg.at)
     return legs
 

@@ -166,6 +166,36 @@ def test_realized_basis_steps_through_closed_legs_not_samples(logged_in, account
     assert body["recording_since"] is None                  # no live rows yet
 
 
+@pytest.fixture
+def usd_to_eur(monkeypatch):
+    """A EUR account whose AAPL quotes in USD at 0.9 on 14 Oct; no rate on 15 Oct."""
+    from datetime import date
+    from swingbot.core.marketdata import fx
+    rates = {date(2026, 10, 14): 0.9}
+    monkeypatch.setattr(fx, "account_currency_code", lambda: "EUR")
+    monkeypatch.setattr(fx, "quote_currency_code", lambda ticker, **_kw: "USD")
+    monkeypatch.setattr(fx, "fx_rate", lambda _from, _to, on, **_kw: rates.get(on))
+
+
+def test_realized_basis_candles_are_in_the_account_currency(logged_in, account, usd_to_eur):
+    """The Realised card converts each leg to the account currency; the chart
+    must walk the same euros, not the raw quote-currency amounts."""
+    seed_store("trades", [_closed("t1", 50.0, "2026-10-14T15:00:00+00:00"),
+                          _closed("t2", -20.0, "2026-10-14T18:00:00+00:00")])
+    day = logged_in.get(URL + "?basis=realized").get_json()["candles"][0]
+    assert (day["o"], day["h"], day["l"], day["c"], day["change"]) == (
+        10000.0, 10045.0, 10000.0, 10027.0, 27.0)
+
+
+def test_realized_basis_leaves_out_a_leg_with_no_rate(logged_in, account, usd_to_eur):
+    """A missing rate is never 1.0: the leg is dropped, as the card drops it."""
+    seed_store("trades", [_closed("t1", 50.0, "2026-10-14T15:00:00+00:00"),
+                          _closed("t2", 80.0, "2026-10-15T15:00:00+00:00")])
+    first, second = logged_in.get(URL + "?basis=realized").get_json()["candles"]
+    assert first["c"] == 10045.0
+    assert (second["samples"], second["change"], second["c"]) == (0, 0.0, 10045.0)
+
+
 @pytest.mark.parametrize("query, name", [
     ("tf=1M", "tf"), ("tf=1d", "tf"), ("basis=gross", "basis"),
     ("limit=0", "limit"), ("limit=501", "limit"), ("limit=abc", "limit"),
