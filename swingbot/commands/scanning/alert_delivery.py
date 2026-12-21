@@ -31,6 +31,8 @@ lifecycle drain (`lifecycle_delivery`, which picks the sender by row kind).
   `full_pending` is posted exactly as above. The next claim (simple_done_at set)
   skips the cooldown gates and posts the full alert silent with no second
   mirror; still pending after the hold, the plan's fallback embed.
+  A simple-first row whose plan is already posted lost its marks: it is
+  recovered (re-held, or its landed full part posted), never HELD.
 """
 import asyncio
 import functools
@@ -267,11 +269,11 @@ async def _send_once(bot, destination, event: dict, plan):
                            functools.partial(_deliver, bot, destination, event, plan))
 
 
-async def _gates(plan) -> str | None:
-    """A first post's gates, in this order: this plan already posted (HELD),
-    the plan ended (STALE), the symbol cooldown (HELD, 'suppressed'
-    recorded). None = post."""
-    if await asyncio.to_thread(cooldown.already_posted, plan):
+async def _gates(plan, posted: bool) -> str | None:
+    """A first post's gates, in this order: this plan already posted (HELD;
+    `posted` is the caller's `already_posted` read), the plan ended (STALE),
+    the symbol cooldown (HELD, 'suppressed' recorded). None = post."""
+    if posted:
         return HELD
     stale = _stale_outcome(plan)
     if stale is not None:
@@ -334,6 +336,31 @@ async def _full_after_simple(bot, event: dict, plan) -> str:
     return str(message.id)
 
 
+def _recovered_marks(payload: dict) -> dict:
+    """The marks a landed simple post would have written: `_simple_post`
+    records 'posted' after a mirror only when a channel and an embed exist."""
+    marks = {SIMPLE_DONE_AT: time.time()}
+    if alerts._simple_alert_channel() is not None and payload.get("simple_embed") is not None:
+        marks[MIRROR_POSTED] = True
+    return marks
+
+
+async def _recover_simple(bot, event: dict, plan) -> str:
+    """v273: a simple-first row whose plan already has a 'posted' row. Only
+    this row posts this plan, so its simple post landed and its marks were
+    lost (a send that outlived the drain's timeout): never HELD, never a
+    second simple post. A pending full part re-holds with the marks; a
+    landed one posts at once, as the full phase would."""
+    log.warning("alert for %s plan %s: simple post landed without its marks; recovered",
+                plan.ticker, plan.plan_id)
+    marks = _recovered_marks(event["payload"])
+    if event["payload"].get(FULL_PENDING) is True:
+        event[REHOLD_UPDATES] = marks
+        return REHOLD
+    recovered = {**event, "payload": {**event["payload"], **marks}}
+    return await _full_after_simple(bot, recovered, plan)
+
+
 async def send_alert_event(bot, event: dict) -> str:
     """Post one `alert` row; the Discord message id, `HELD`, `STALE`, or
     `REHOLD` after a simple-first row's simple post (v273)."""
@@ -345,7 +372,10 @@ async def send_alert_event(bot, event: dict) -> str:
         raise RuntimeError("alert_in_flight")   # the drain backs off and retries
     if _phase(payload) == "full_after_simple":
         return await _full_after_simple(bot, event, plan)
-    gate = await _gates(plan)
+    posted = await asyncio.to_thread(cooldown.already_posted, plan)
+    if posted and FULL_PENDING in payload:
+        return await _recover_simple(bot, event, plan)
+    gate = await _gates(plan, posted)
     if gate is not None:
         return gate
     if _phase(payload) == "simple":

@@ -72,12 +72,23 @@ def test_the_simple_phase_posts_the_mirror_only_records_and_reholds(simple):
     assert "p-AAPL" not in alert_delivery._IN_FLIGHT
 
 
-def test_a_plan_already_posted_is_held_before_the_simple_post(simple):
+@pytest.mark.parametrize("channel,marks", [
+    (True, MARKS), (False, {alert_delivery.SIMPLE_DONE_AT: 1010.0})])
+def test_a_simple_row_whose_own_post_landed_is_recovered_not_held(simple, channel, marks):
+    """Its marks were lost (a simple post that outlived the drain's timeout)."""
     simple["posts"].posted.add(("AAPL", "p-AAPL"))
+    simple["channel"] = Chan() if channel else None
     event = _simple_row()
+    assert _run(alert_delivery.send_alert_event(Bot(Chan()), event)) == alert_delivery.REHOLD
+    assert event[alert_delivery.REHOLD_UPDATES] == marks
+    assert simple["mirrors"] == [] and simple["recorded"] == [] and simple["calls"] == []
+
+
+def test_a_row_without_full_pending_already_posted_is_still_held(simple):
+    simple["posts"].posted.add(("AAPL", "p-AAPL"))
+    event = _event()
     assert _run(alert_delivery.send_alert_event(Bot(Chan()), event)) == alert_delivery.HELD
-    assert simple["mirrors"] == [] and simple["recorded"] == []
-    assert alert_delivery.REHOLD_UPDATES not in event
+    assert simple["calls"] == [] and alert_delivery.REHOLD_UPDATES not in event
 
 
 def test_a_cooldown_hold_records_suppressed_and_posts_nothing(simple):
