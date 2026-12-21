@@ -105,7 +105,10 @@ def _timeout_s() -> float:
 
 
 def _queue_cap_s() -> float:
-    return float(config.ALERT_FULL_HOLD_S)
+    """How long a job may wait behind the one before it: the hold less its own
+    wait and one in-thread fallback, so a job queued behind a hung render
+    falls back while its full part can still land inside the hold."""
+    return max(0.0, float(config.ALERT_FULL_HOLD_S) - 2.0 * _timeout_s())
 
 
 def _font_state() -> tuple:
@@ -219,7 +222,7 @@ class RenderHandle:
         self.finished_at = time.monotonic()
 
     def _started(self) -> float | None:
-        """max(submit, previous job's finish); None when still queued past the hold."""
+        """max(submit, previous job's finish); None when still queued past _queue_cap_s()."""
         prev, self.prev = self.prev, None
         if prev is None:
             return self.submitted
@@ -232,7 +235,7 @@ class RenderHandle:
     def result(self) -> RenderOutcome:
         started = self._started()
         if started is None:
-            return self._timed_out(time.monotonic(), "queued past ALERT_FULL_HOLD_S")
+            return self._timed_out(time.monotonic(), "queued past its share of the hold")
         left = started + _timeout_s() - time.monotonic()
         done, _ = _futures_wait([self.future], timeout=max(0.0, left))
         if not done:

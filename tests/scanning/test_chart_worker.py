@@ -191,6 +191,25 @@ def test_a_queue_wait_past_the_hold_is_a_timeout(pools, monkeypatch):
     assert pools[0]._processes[4242].killed
 
 
+def test_a_job_behind_a_hung_render_falls_back_while_the_hold_can_still_be_met(pools, monkeypatch):
+    # cap = hold - 2 x timeout = 0.5 s: room for its own wait and one in-thread render
+    monkeypatch.setattr(config, "ALERT_FULL_HOLD_S", 4.5)
+    chart_worker.submit(_job(_hang_in_worker))
+    behind = chart_worker.submit(_job(ticker="MSFT"))
+    started = time.monotonic()
+    assert behind.result().chart_path == "/c/MSFT.png"
+    assert time.monotonic() - started < 1.5     # not the 4.5 s hold, not the 2 s timeout
+    assert pools[0]._processes[4242].killed
+
+
+def test_the_queue_cap_leaves_room_for_two_render_timeouts(monkeypatch):
+    monkeypatch.setattr(config, "ALERT_FULL_HOLD_S", 120)
+    monkeypatch.setattr(config, "CHART_RENDER_TIMEOUT_S", 20)
+    assert chart_worker._queue_cap_s() == 80.0
+    monkeypatch.setattr(config, "ALERT_FULL_HOLD_S", 30)
+    assert chart_worker._queue_cap_s() == 0.0
+
+
 def test_a_crash_renders_in_thread_once_and_drops_the_pool(pools):
     FakePool.mode = "crash"
     before = _count("scan.chart_worker.result")
