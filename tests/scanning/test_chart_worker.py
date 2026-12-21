@@ -64,6 +64,7 @@ class FakePool:
 
     def __init__(self):
         self.jobs, self.futures, self.shutdowns, self.dead = queue.Queue(), [], [], False
+        self.gone = threading.Event()   # the worker exited or was killed
         self._processes = {4242: FakeProcess(self)}
         FakePool.instances.append(self)
         threading.Thread(target=self._run, name="fake-worker", daemon=True).start()
@@ -77,6 +78,12 @@ class FakePool:
         return fut
 
     def _run(self):
+        try:
+            self._serve()
+        finally:
+            self.gone.set()
+
+    def _serve(self):
         while True:
             fut, fn, args = self.jobs.get()
             if fut is None:
@@ -103,14 +110,19 @@ class FakePool:
 
     def break_all(self):
         self.dead = True
+        self.gone.set()
         for fut in self.futures:
             if not fut.done():
                 self._settle(fut, exc=BrokenProcessPool("killed"))
         self.jobs.put((None, None, None))
 
     def shutdown(self, wait=True, cancel_futures=False):
+        """Like the real pool, wait=True returns once the worker is gone: after
+        its in-flight job, or at once when killed."""
         self.shutdowns.append((wait, cancel_futures))
         self.jobs.put((None, None, None))
+        if wait:
+            assert self.gone.wait(10), "fake pool shutdown hung"
 
 
 @pytest.fixture(autouse=True)
@@ -118,7 +130,7 @@ def pools(monkeypatch):
     HANG.clear()
     FakePool.instances, FakePool.mode = [], "run"
     for name, value in {"_pool": None, "_generation": 0, "_tail": None, "_failures": 0,
-                        "_atexit_registered": True, "_new_pool": FakePool}.items():
+                        "_retired": {}, "_atexit_registered": True, "_new_pool": FakePool}.items():
         monkeypatch.setattr(chart_worker, name, value)
     for name, value in {"CHART_RENDER_PROCESS": "on", "CHART_RENDER_TIMEOUT_S": 2,
                         "ALERT_FULL_HOLD_S": 10}.items():
@@ -208,6 +220,37 @@ def test_the_queue_cap_leaves_room_for_two_render_timeouts(monkeypatch):
     assert chart_worker._queue_cap_s() == 80.0
     monkeypatch.setattr(config, "ALERT_FULL_HOLD_S", 30)
     assert chart_worker._queue_cap_s() == 0.0
+
+
+def _until(pred, timeout=5.0):
+    deadline = time.monotonic() + timeout
+    while not pred():
+        assert time.monotonic() < deadline, "condition not met in time"
+        time.sleep(0.01)
+
+
+def _stop_threads():
+    return [t for t in threading.enumerate() if t.name == "chart-worker-stop"]
+
+
+def test_a_reload_that_retires_a_hung_worker_kills_it(pools, monkeypatch):
+    monkeypatch.setattr(config, "CHART_RENDER_TIMEOUT_S", 0.3)
+    hung = chart_worker.submit(_job(_hang_in_worker))
+    _until(hung.future.running)
+    monkeypatch.setattr(config, "CHART_RENDER_PROCESS", "off")
+    chart_worker.on_reload({"CHART_RENDER_PROCESS": ("on", "off")})
+    _until(lambda: chart_worker._generation == 1)       # retired; its shutdown waits
+    assert hung.result().chart_path == "/c/AAPL.png"     # times out, renders in-thread
+    assert pools[0]._processes[4242].killed
+    _until(lambda: not _stop_threads(), timeout=2)       # the stop thread is released
+    assert chart_worker._retired == {} and chart_worker._failures == 0
+
+
+def test_a_stale_kill_after_the_retired_pool_stopped_is_a_no_op(pools):
+    chart_worker.submit(_job()).result()
+    chart_worker.shutdown()
+    assert chart_worker._drop(0, kill=True) is False
+    assert not pools[0]._processes[4242].killed and chart_worker._retired == {}
 
 
 def test_a_crash_renders_in_thread_once_and_drops_the_pool(pools):

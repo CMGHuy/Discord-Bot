@@ -91,6 +91,7 @@ _lock = threading.Lock()
 _pool = None                 # the one ProcessPoolExecutor; created by the first submit()
 _generation = 0              # bumped whenever the pool is killed or shut down
 _tail = None                 # the last RenderHandle submitted to the current pool
+_retired: dict = {}          # generation -> its pool while that pool's shutdown runs
 _failures = 0                # worker failures in this scan (begin_scan resets)
 _atexit_registered = False
 
@@ -171,20 +172,45 @@ def _is_current(generation: int) -> bool:
         return generation == _generation
 
 
-def _drop(generation: int, *, kill: bool) -> bool:
-    """Retire the pool of `generation`; False when it is already gone."""
+def _kill(pool) -> None:
+    for proc in list((getattr(pool, "_processes", None) or {}).values()):
+        proc.kill()
+
+
+def _retire(generation: int):
+    """Take the pool of `generation` out of service (it stays in `_retired`
+    until its shutdown returns); None when it is not the current pool."""
     global _pool, _generation, _tail
     with _lock:
         if generation != _generation or _pool is None:
-            return False
+            return None
         pool, _pool, _tail = _pool, None, None
+        _retired[generation] = pool
         _generation += 1
+    return pool
+
+
+def _drop(generation: int, *, kill: bool) -> bool:
+    """Retire the pool of `generation`; False when it is already retired.
+
+    A kill for a generation already retired but still shutting down (a SIGHUP
+    stop waiting on a hung render) kills that pool, so the stop returns."""
+    pool = _retire(generation)
+    if pool is None:
+        with _lock:
+            retired = _retired.get(generation)
+        if kill and retired is not None:
+            _kill(retired)
+        return False
     if kill:
-        for proc in list((getattr(pool, "_processes", None) or {}).values()):
-            proc.kill()
+        _kill(pool)
     # wait=True joins the manager thread (fetch._run_bounded, v56); after a
     # kill the process is already dead, so this never waits on a hung render.
-    pool.shutdown(wait=True, cancel_futures=kill)
+    try:
+        pool.shutdown(wait=True, cancel_futures=kill)
+    finally:
+        with _lock:
+            _retired.pop(generation, None)
     return True
 
 
