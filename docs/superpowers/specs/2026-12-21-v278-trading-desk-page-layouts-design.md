@@ -95,7 +95,7 @@ Every routed page is, top to bottom, under v277's bar (and the Dashboard tape):
   `--measure primary-top` check in release 1, read after v277 release 3's real bar and tape heights; the numbers
   below are re-derived from those heights in the plan's first task if they differ by more than 8px): at 1440×900 the top of the primary block is at most **176px** from the viewport
   top on every page without a figure row and at most **248px** with one; the Dashboard, which also carries
-  the tape, at most **280px**. At 390×844 the primary block starts within the first 60% of the viewport on
+  the tape, at most **280px** (324px in a v279 demo session, whose Start here row is 44px). At 390×844 the primary block starts within the first 60% of the viewport on
   every page. The layout audit measures both (§4).
 
 ### 1.2 The figure row
