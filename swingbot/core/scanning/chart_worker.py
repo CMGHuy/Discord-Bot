@@ -9,13 +9,29 @@ the bot has always done, in the calling thread.
 Stage timings (`RenderOutcome.stages`) are `time.monotonic()` differences in
 one process; they reach `alert.posted` as `render_queue_s`, `render_s` and
 `render_pickle_s` (spec v273, Telemetry).
+
+v273 (CHART_RENDER_PROCESS=on): `submit` sends the job to one persistent
+spawn-context process (fetch._SPAWN_CTX; never fork, E47), started lazily by
+the first render. The bot waits CHART_RENDER_TIMEOUT_S from the job's start,
+kills and drops the pool on a timeout, and renders that job in-thread once.
+Three failures in one scan send the rest of the scan in-thread.
 """
 from __future__ import annotations
 
 import logging
+import multiprocessing
+import pickle
+import threading
 import time
+from concurrent.futures import ProcessPoolExecutor, wait as _futures_wait
+from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, field
 from typing import Callable
+
+from swingbot import config
+from swingbot.core.infra import swallowed as swallowed_mod
+from swingbot.core.infra.logsetup import scan_context, scan_id_var
+from swingbot.core.infra.swallowed import swallowed
 
 log = logging.getLogger(__name__)
 
@@ -63,3 +79,192 @@ def run_inline(job: ChartJob, *, queue_s: float | None = None,
     return RenderOutcome(path, job.chart_filename,
                          stages(queue_s=queue_s, render_s=time.monotonic() - started,
                                 pickle_s=pickle_s))
+
+
+MAX_FAILURES_PER_SCAN = 3
+
+_lock = threading.Lock()
+_pool = None                 # the one ProcessPoolExecutor; created by the first submit()
+_generation = 0              # bumped whenever the pool is killed or shut down
+_tail = None                 # the last RenderHandle submitted to the current pool
+_failures = 0                # worker failures in this scan (V273-9b: begin_scan resets)
+
+
+def enabled() -> bool:
+    """True when renders go to the worker: switch on, fewer than 3 failures this scan."""
+    return config.CHART_RENDER_PROCESS == "on" and _failures < MAX_FAILURES_PER_SCAN
+
+
+def _timeout_s() -> float:
+    return float(config.CHART_RENDER_TIMEOUT_S)
+
+
+def _queue_cap_s() -> float:
+    return float(config.ALERT_FULL_HOLD_S)
+
+
+def _new_pool() -> ProcessPoolExecutor:
+    from . import fetch   # here, so a spawned worker never loads the fetch stack
+    return ProcessPoolExecutor(max_workers=1, mp_context=fetch._SPAWN_CTX)
+
+
+def _worker_call(scan_id: str, blob: bytes) -> tuple:
+    """In the worker: (chart path, this job's swallowed counts, render seconds).
+
+    The worker outlives a job, so its counter is reset first. In the parent
+    (the tests' in-process fake pools) the counts already landed, so {}.
+    """
+    started = time.monotonic()
+    fn, args, kwargs = pickle.loads(blob)
+    if multiprocessing.parent_process() is None:
+        return fn(*args, **kwargs), {}, time.monotonic() - started
+    swallowed_mod.reset()
+    with scan_context(scan_id):
+        path = fn(*args, **kwargs)
+    return path, swallowed_mod.snapshot(), time.monotonic() - started
+
+
+def _note_failure() -> None:
+    global _failures
+    with _lock:
+        _failures += 1
+        failures = _failures
+    if failures == MAX_FAILURES_PER_SCAN:
+        log.warning("Chart worker failed %d times this scan -- rendering in-thread until the next scan",
+                    failures)
+
+
+def _is_current(generation: int) -> bool:
+    with _lock:
+        return generation == _generation
+
+
+def _drop(generation: int, *, kill: bool) -> bool:
+    """Retire the pool of `generation`; False when it is already gone."""
+    global _pool, _generation, _tail
+    with _lock:
+        if generation != _generation or _pool is None:
+            return False
+        pool, _pool, _tail = _pool, None, None
+        _generation += 1
+    if kill:
+        for proc in list((getattr(pool, "_processes", None) or {}).values()):
+            proc.kill()
+    # wait=True joins the manager thread (fetch._run_bounded, v56); after a
+    # kill the process is already dead, so this never waits on a hung render.
+    pool.shutdown(wait=True, cancel_futures=kill)
+    return True
+
+
+def _ensure_pool():
+    global _pool
+    if _pool is None:
+        _pool = _new_pool()
+    return _pool
+
+
+class InlineHandle:
+    """Renders in the calling thread when `.result()` is called."""
+
+    def __init__(self, job: ChartJob, *, pickle_s: float | None = None):
+        self.job, self.pickle_s = job, pickle_s
+
+    def result(self) -> RenderOutcome:
+        return run_inline(self.job, pickle_s=self.pickle_s)
+
+
+class RenderHandle:
+    """A render in the worker; `.result()` waits from the job's start, not its submit."""
+
+    def __init__(self, job: ChartJob, future, *, prev, generation: int, pickle_s: float):
+        self.job, self.future, self.prev = job, future, prev
+        self.generation, self.pickle_s = generation, pickle_s
+        self.submitted = time.monotonic()
+        self.finished_at = None
+        future.add_done_callback(self._finished)
+
+    def _finished(self, _future) -> None:
+        self.finished_at = time.monotonic()
+
+    def _started(self) -> float | None:
+        """max(submit, previous job's finish); None when still queued past the hold."""
+        prev, self.prev = self.prev, None
+        if prev is None:
+            return self.submitted
+        cap = self.submitted + _queue_cap_s() - time.monotonic()
+        _futures_wait([prev.future], timeout=max(0.0, cap))
+        if not prev.future.done():
+            return None
+        return max(self.submitted, prev.finished_at or time.monotonic())
+
+    def result(self) -> RenderOutcome:
+        started = self._started()
+        if started is None:
+            return self._timed_out(time.monotonic(), "queued past ALERT_FULL_HOLD_S")
+        left = started + _timeout_s() - time.monotonic()
+        done, _ = _futures_wait([self.future], timeout=max(0.0, left))
+        if not done:
+            return self._timed_out(started, f"no result {_timeout_s():g}s after its start")
+        try:
+            path, counts, render_s = self.future.result()
+        except Exception as exc:  # noqa: BLE001 - a crashed or broken worker renders in-thread
+            swallowed(log, "scan.chart_worker.result", exc,
+                      "%s: chart worker failed (%s) -- rendering in-thread", self.job.ticker, exc)
+            return self._failed(started, kill=isinstance(exc, BrokenProcessPool))
+        swallowed_mod.merge(counts)
+        return RenderOutcome(path, self.job.chart_filename,
+                             stages(queue_s=started - self.submitted, render_s=render_s,
+                                    pickle_s=self.pickle_s))
+
+    def _timed_out(self, started: float, why: str) -> RenderOutcome:
+        swallowed(log, "scan.chart_worker.timeout", TimeoutError(why),
+                  "%s: chart worker %s -- killing it and rendering in-thread", self.job.ticker, why,
+                  level=logging.ERROR)
+        return self._failed(started, kill=True)
+
+    def _failed(self, started: float, *, kill: bool) -> RenderOutcome:
+        """One in-thread render; counted unless another job's kill broke this one."""
+        casualty = not _is_current(self.generation)
+        if kill:
+            _drop(self.generation, kill=True)
+        if not casualty:
+            _note_failure()
+        return run_inline(self.job, queue_s=started - self.submitted, pickle_s=self.pickle_s)
+
+
+def _enqueue(job: ChartJob, blob: bytes, pickle_s: float):
+    global _tail
+    with _lock:
+        generation = _generation
+        try:
+            future = _ensure_pool().submit(_worker_call, scan_id_var.get(), blob)
+        except Exception as exc:  # noqa: BLE001 - a broken or stopped pool renders in-thread
+            swallowed(log, "scan.chart_worker.submit", exc,
+                      "%s: chart worker refused the job (%s) -- rendering in-thread", job.ticker, exc)
+            future = None
+        if future is not None:
+            _tail = RenderHandle(job, future, prev=_tail, generation=generation, pickle_s=pickle_s)
+            return _tail
+    _drop(generation, kill=True)
+    _note_failure()
+    return InlineHandle(job, pickle_s=pickle_s)
+
+
+def submit(job: ChartJob):
+    """Start a render without waiting; an InlineHandle when the worker is off or cut over."""
+    if not enabled():
+        return InlineHandle(job)
+    started = time.monotonic()
+    try:
+        blob = pickle.dumps((job.fn, job.args, job.kwargs), protocol=pickle.HIGHEST_PROTOCOL)
+    except Exception as exc:  # noqa: BLE001 - an unpicklable job renders in-thread
+        swallowed(log, "scan.chart_worker.pickle", exc,
+                  "%s: chart job does not pickle (%s) -- rendering in-thread", job.ticker, exc)
+        _note_failure()
+        return InlineHandle(job)
+    return _enqueue(job, blob, time.monotonic() - started)
+
+
+def render(job: ChartJob) -> RenderOutcome:
+    """Render and wait: in the worker when enabled, in this thread otherwise."""
+    return submit(job).result()
