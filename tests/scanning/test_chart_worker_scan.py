@@ -1,5 +1,14 @@
 """V273-9b: the chart worker's set-up and scan lifecycle -- initializer, warm-up, cut-over, shutdown."""
+import os
+import subprocess
+import sys
+import textwrap
+import threading
+import time
+from pathlib import Path
+
 import matplotlib
+import pytest
 
 import swingbot.config as config
 from swingbot.core.scanning import chart_worker
@@ -61,10 +70,12 @@ def test_shutdown_lets_the_job_finish_and_kill_kills(pools):
     chart_worker.shutdown()   # nothing left: a no-op
 
 
-def test_the_first_pool_registers_one_atexit_kill(pools, monkeypatch):
+def test_the_first_pool_registers_one_exit_kill_ahead_of_the_pool_join(pools, monkeypatch):
     registered = []
     monkeypatch.setattr(chart_worker, "_atexit_registered", False)
-    monkeypatch.setattr(chart_worker.atexit, "register",
+    # threading's exit hooks run newest first, so this one runs before
+    # concurrent.futures' _python_exit joins the pool's manager thread
+    monkeypatch.setattr(threading, "_register_atexit",
                         lambda fn, **kw: registered.append((fn, kw)))
     chart_worker.submit(_job()).result()
     chart_worker.shutdown()
@@ -89,3 +100,59 @@ def test_the_initializer_replays_the_bots_font_setup(monkeypatch):
     ttf, family = chart_worker._font_state()
     assert family == ["DejaVu Serif"]
     assert ttf is None or ttf.endswith("Inter-Medium.ttf")
+
+
+
+_HUNG_EXIT = textwrap.dedent("""
+    import time
+    from swingbot import config
+    from swingbot.core.scanning import chart_worker
+    config.CHART_RENDER_PROCESS = "on"
+    handle = chart_worker.submit(chart_worker.ChartJob(time.sleep, (600,), {}, "HANG", None))
+    deadline = time.monotonic() + 60
+    while not handle.future.running() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    pid, = chart_worker._pool._processes
+    print(pid, "running" if handle.future.running() else "queued", flush=True)
+""")
+
+
+@pytest.mark.slow
+def test_a_hung_render_does_not_block_interpreter_exit(tmp_path):
+    # stdout to a file, not a pipe: a surviving worker would hold a pipe open
+    out = tmp_path / "out.txt"
+    with open(out, "w", encoding="ascii") as fh:
+        child = subprocess.Popen([sys.executable, "-c", _HUNG_EXIT], stdout=fh,
+                                 stderr=subprocess.STDOUT, cwd=Path(__file__).resolve().parents[2])
+        try:
+            code = child.wait(timeout=90)
+        except subprocess.TimeoutExpired:
+            code = None
+            child.kill()
+    words = out.read_text(encoding="ascii", errors="replace").split()
+    if code is None:
+        _kill_worker(words)
+        pytest.fail("the interpreter waited on the hung render at exit")
+    assert code == 0 and words[-1:] == ["running"], words[-40:]
+    deadline = time.monotonic() + 10
+    while _alive(int(words[-2])):
+        assert time.monotonic() < deadline, "the worker outlived the interpreter"
+        time.sleep(0.2)
+
+
+def _kill_worker(words):
+    if len(words) >= 2 and words[-2].isdigit():
+        subprocess.run(["taskkill", "/PID", words[-2], "/F"] if sys.platform == "win32"
+                       else ["kill", "-9", words[-2]], capture_output=True)
+
+
+def _alive(pid: int) -> bool:
+    if sys.platform == "win32":
+        listed = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"],
+                                capture_output=True, text=True).stdout
+        return str(pid) in listed
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True

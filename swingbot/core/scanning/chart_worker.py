@@ -20,7 +20,6 @@ that raises inside the worker is re-rendered in-thread once, uncounted.
 """
 from __future__ import annotations
 
-import atexit
 import logging
 import multiprocessing
 import os
@@ -219,7 +218,11 @@ def _ensure_pool():
     if _pool is None:
         _pool = _new_pool()
         if not _atexit_registered:
-            atexit.register(shutdown, kill=True)   # never outlive the bot
+            # Never outlive the bot, and never hang its exit on a hung render:
+            # threading's exit hooks run newest first, before atexit, so this
+            # kill runs before concurrent.futures' _python_exit joins the
+            # pool's manager thread (which waits on the in-flight job).
+            threading._register_atexit(shutdown, kill=True)
             _atexit_registered = True
     return _pool
 
