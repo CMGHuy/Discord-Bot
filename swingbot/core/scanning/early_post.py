@@ -19,6 +19,13 @@ may reach here.
 
 `EarlySink` is the `_build_alert` sink: it stubs the alert in the outbox
 before the trade is logged and fills it once the embed exists.
+
+v273 simple-first: `AlertFinisher` is a second thread, `alert-finisher`. The
+consumer stores the simple alert, submits the chart render and hands the
+finisher a `FullJob`; the finisher waits on the render, builds the full alert
+and calls `EarlySink.fill_full`. A halting storage error there halts the
+consumer before its next item, and `EarlyPoster.finish` joins the finisher
+(timeout ALERT_FULL_HOLD_S) after the consumer and raises that halt.
 """
 from __future__ import annotations
 
@@ -26,6 +33,8 @@ import contextvars
 import logging
 import queue
 import threading
+import time
+from dataclasses import dataclass
 from typing import Callable
 
 from swingbot.core.db import write_failure
@@ -36,6 +45,8 @@ log = logging.getLogger(__name__)
 
 _STOP = object()
 _PUT_POLL_S = 0.2  # how often a blocked put re-checks for a halt or a dead consumer
+# chart_worker.STAGE_KEYS (pinned by a test): the render stages of a failed render.
+_NO_RENDER_STAGES = ("render_queue_s", "render_s", "render_pickle_s")
 
 
 def _ticker_of(per_ticker) -> str:
@@ -262,3 +273,136 @@ class EarlySink:
         except Exception as exc:
             swallowed(log, "scan.early_post.wake", exc,
                       "Alert outbox wake failed; the 30 s drain delivers it")
+
+
+@dataclass(frozen=True)
+class FullJob:
+    """One early alert's full part (v273): wait on `render`, `build` the alert
+    tuple from its chart, store it on the event's outbox row."""
+    event_id: str
+    ticker: str
+    render: object      # .result() -> chart_worker.RenderOutcome
+    build: Callable     # build(chart_path, chart_filename) -> alert tuple
+
+
+def _halting(exc: BaseException) -> bool:
+    return isinstance(exc, write_failure.StoreWriteHalt) or write_failure.halts_issuance(exc)
+
+
+def _render_outcome(job: FullJob) -> tuple:
+    """(chart_path, chart_filename, stages); no chart when the render failed,
+    as the in-thread render has always done."""
+    try:
+        outcome = job.render.result()
+    except Exception as exc:
+        swallowed(log, "scan.early_post.finisher_render", exc,
+                  "Could not generate trade chart for %s: %s -- the full alert posts without it",
+                  job.ticker, exc, exc_info=True)
+        return None, None, dict.fromkeys(_NO_RENDER_STAGES)
+    return outcome.chart_path, outcome.chart_filename, dict(outcome.stages)
+
+
+class AlertFinisher:
+    """The `alert-finisher` thread (v273): every chart wait happens here, so the
+    early-post consumer moves to the next ticker as soon as its simple alert is
+    stored. A row whose full part never lands posts its fallback embed after
+    ALERT_FULL_HOLD_S."""
+
+    def __init__(self, sink: EarlySink, *, maxsize: int = 64):
+        self._sink = sink
+        self._queue: queue.Queue = queue.Queue(maxsize=maxsize)
+        self._thread: threading.Thread | None = None
+        self.halted: write_failure.StoreWriteHalt | None = None
+        self.filled = 0
+
+    def start(self) -> None:
+        if self._thread is not None:
+            return
+        ctx = contextvars.copy_context()  # the scan thread's context (scan id)
+        self._thread = threading.Thread(target=ctx.run, args=(self._drain,),
+                                        name="alert-finisher", daemon=True)
+        self._thread.start()
+
+    def submit(self, job: FullJob) -> None:
+        """Queue one full part (blocks while `maxsize` wait). Never raises: once
+        halted, or with the thread gone, the job is dropped and its row posts
+        the fallback embed when its hold expires."""
+        while self.halted is None:
+            try:
+                self._queue.put(job, timeout=_PUT_POLL_S)
+                return
+            except queue.Full:
+                if self._dead():
+                    break
+        log.warning("Alert finisher is %s; %s (%s) posts its fallback embed after the hold",
+                    "halted" if self.halted is not None else "not running", job.ticker, job.event_id)
+
+    def _dead(self) -> bool:
+        return self._thread is not None and not self._thread.is_alive()
+
+    def _halt(self, exc: BaseException, msg: str) -> None:
+        if self.halted is None:
+            self.halted = exc if isinstance(exc, write_failure.StoreWriteHalt) else _as_halt(
+                exc, f"{msg}: {type(exc).__name__}: {exc}")
+            log.error("Alert finisher halted: %s -- rows not yet filled post their fallback "
+                      "embed after the hold", self.halted)
+
+    def _drain(self) -> None:
+        while True:
+            job = self._queue.get()
+            if job is _STOP:
+                return
+            if self.halted is not None:
+                continue
+            try:
+                self._finish_one(job)
+            except BaseException as exc:  # noqa: BLE001 -- the finisher must outlive any raise
+                self._halt(exc, "alert finisher failed")
+
+    def _finish_one(self, job: FullJob) -> None:
+        chart_path, chart_filename, stages = _render_outcome(job)
+        try:
+            started = time.monotonic()
+            alert = job.build(chart_path, chart_filename)
+            stages["embed_s"] = round(time.monotonic() - started, 3)
+            self._sink.fill_full(job.event_id, alert, stages)
+        except Exception as exc:
+            if _halting(exc):
+                self._halt(exc, f"alert outbox full fill for event {job.event_id} failed")
+                return
+            swallowed(log, "scan.early_post.finisher", exc,
+                      "Full alert for %s (%s) failed; its row posts the fallback embed after the hold",
+                      job.ticker, job.event_id, level=logging.ERROR, exc_info=True)
+            return
+        self.filled += 1
+        log.info("early post: full alert filled for %s (%s)", job.ticker, chart_filename)
+
+    def stop(self, timeout_s: float) -> bool:
+        """Stop after the queued jobs and wait up to `timeout_s`; True once the
+        thread is gone. On a timeout the daemon thread is left to finish (its
+        rows fill late or post their fallback) and the scan goes on."""
+        if self._thread is None:
+            return True
+        deadline = time.monotonic() + float(timeout_s)
+        if self._send_stop(deadline):
+            self._thread.join(max(0.0, deadline - time.monotonic()))
+        if not self._thread.is_alive():
+            return True
+        swallowed(log, "scan.early_post.finisher_join",
+                  TimeoutError(f"alert finisher still busy {float(timeout_s):g}s after the consumer"),
+                  "Alert finisher did not finish within %ss; unfilled rows post their fallback "
+                  "embed after the hold", timeout_s, level=logging.ERROR)
+        return False
+
+    def _send_stop(self, deadline: float) -> bool:
+        """Queue the sentinel before `deadline`; True when queued or the thread is gone."""
+        while self._thread.is_alive():
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return False
+            try:
+                self._queue.put(_STOP, timeout=min(_PUT_POLL_S, left))
+                return True
+            except queue.Full:
+                continue
+        return True
