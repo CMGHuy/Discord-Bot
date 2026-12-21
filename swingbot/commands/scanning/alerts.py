@@ -243,38 +243,73 @@ async def _mirror(simple_channel, simple_embed, plan) -> bool:
     return True
 
 
-def _signal_to_post_s(plan, analysed_at: float | None) -> float | None:
-    """Seconds from "frame analysed" to now: the passed stamp, else the registry's,
-    else None. Never negative (a wall clock can step backwards)."""
+#: v273: alert.posted's per-stage timings, measured with time.monotonic() in one
+#: process (simple_to_full_s is two time.time() acks in the bot). Null when absent.
+POSTED_STAGE_KEYS = ("render_queue_s", "render_s", "render_pickle_s", "embed_s",
+                     "simple_to_full_s")
+
+
+def _signal_clock(plan, analysed_at: float | None) -> tuple[float | None, bool]:
+    """(seconds from "frame analysed" to now, clamped). The passed stamp, else the
+    registry's, else (None, False). A wall clock that stepped back gives (0.0, True)."""
     at = analysed_at
     if at is None:
         at = scan_events.analysed_at(getattr(plan, "plan_id", None))
     if at is None:
-        return None
-    return round(max(0.0, time.time() - at), 3)
+        return None, False
+    raw = time.time() - at
+    return round(max(0.0, raw), 3), raw < 0
 
 
-def _emit_alert_posted(plan, *, analysed_at: float | None = None) -> None:
+def _signal_to_post_s(plan, analysed_at: float | None) -> float | None:
+    """Seconds from "frame analysed" to now: the passed stamp, else the registry's,
+    else None. Never negative (a wall clock can step backwards)."""
+    return _signal_clock(plan, analysed_at)[0]
+
+
+def _emit_alert_posted(plan, *, analysed_at: float | None = None,
+                       stages: dict | None = None) -> None:
     """One `alert.posted` per full alert Discord accepted. signal_to_post_s is
     frame analysed -> Discord ack (None with no stamp); scan_start_to_post_s is
-    time since the last scan started. Plan-less legacy alerts emit nothing."""
+    time since the last scan started. v273: the POSTED_STAGE_KEYS from `stages`
+    (None when absent), `clamped`, and any other `stages` key as an extra field
+    (fallback, level_mismatch). Plan-less legacy alerts emit nothing."""
     if plan is None:
         return
-    events.emit("alert.posted", ticker=getattr(plan, "ticker", None),
+    stages = stages or {}
+    seconds, clamped = _signal_clock(plan, analysed_at)
+    base = {"ticker": getattr(plan, "ticker", None),
+            "horizon": getattr(plan, "horizon_key", None),
+            "direction": getattr(plan, "direction", None),
+            "signal_to_post_s": seconds,
+            "scan_start_to_post_s": scan_events.seconds_since_scan_start(),
+            "clamped": clamped,
+            **{key: stages.get(key) for key in POSTED_STAGE_KEYS}}
+    events.emit("alert.posted", **{**stages, **base})
+
+
+def _emit_simple_posted(plan, *, analysed_at: float | None) -> None:
+    """v273: one `alert.simple_posted` per simple-first mirror Discord accepted;
+    simple_signal_to_post_s is frame analysed -> that ack. Plan-less: nothing."""
+    if plan is None:
+        return
+    seconds, clamped = _signal_clock(plan, analysed_at)
+    events.emit("alert.simple_posted", ticker=getattr(plan, "ticker", None),
                 horizon=getattr(plan, "horizon_key", None),
                 direction=getattr(plan, "direction", None),
-                signal_to_post_s=_signal_to_post_s(plan, analysed_at),
-                scan_start_to_post_s=scan_events.seconds_since_scan_start())
+                simple_signal_to_post_s=seconds, clamped=clamped)
 
 
 async def _post_alert(send_to, embed, chart_path, plan, mirrored: bool, view_cls,
                       *, record_post: bool = False,
-                      analysed_at: float | None = None) -> "discord.Message":
+                      analysed_at: float | None = None,
+                      stages: dict | None = None) -> "discord.Message":
     """Send one full alert: content line, chart, plan buttons. silent=True
     only once the mirror landed (the alerts channel forces it regardless).
     record_post (v152 D3, scheduled path only): write the 'posted' cooldown
     row once Discord accepted the send -- a failed send records nothing.
-    Returns the sent message; analysed_at (v263) stamps `alert.posted`."""
+    Returns the sent message; analysed_at (v263) stamps `alert.posted`;
+    stages (v273) carries the simple-first row's stage timings into alert.posted."""
     view = view_cls(plan.plan_id, author_id=None) if plan is not None else None
     kwargs = {**ui.push_kwargs(embed), "silent": mirrored}
     if chart_path:
@@ -283,7 +318,10 @@ async def _post_alert(send_to, embed, chart_path, plan, mirrored: bool, view_cls
         kwargs["view"] = view
     msg = await send_to.send(**kwargs)
     log_posted(embed, getattr(plan, "ticker", None), send_to)
-    _emit_alert_posted(plan, analysed_at=analysed_at)   # v261
+    if stages is None:
+        _emit_alert_posted(plan, analysed_at=analysed_at)   # v261 call, byte-identical
+    else:
+        _emit_alert_posted(plan, analysed_at=analysed_at, stages=stages)   # v273 stages
     if view is not None:
         view.message = msg
     if record_post and plan is not None:
@@ -294,7 +332,8 @@ async def _post_alert(send_to, embed, chart_path, plan, mirrored: bool, view_cls
 async def _deliver_alert(destination, alert: tuple, *, simple_channel, firehose_channel,
                          firehose_id: str, route_by_confidence: bool, apply_cooldown: bool,
                          analysed_at: float | None = None, mirror_landed: bool = False,
-                         on_mirrored=None, reraise: bool = False) -> "discord.Message | None":
+                         on_mirrored=None, reraise: bool = False,
+                         stages: dict | None = None) -> "discord.Message | None":
     """Deliver one alert: pick the channel, mirror, post. Called by _send_alerts
     (the scan batch) and by the alert outbox sender (alert_delivery, v263).
     Returns the full alert's message, or None when the post raised (logged).
@@ -302,7 +341,8 @@ async def _deliver_alert(destination, alert: tuple, *, simple_channel, firehose_
     The outbox sender alone passes the last three (v263): `mirror_landed`
     (an earlier attempt's mirror landed: post none, keep the full alert
     silent), `on_mirrored` (awaited once this attempt's mirror landed) and
-    `reraise` (the post's error is raised, not returned as None).
+    `reraise` (the post's error is raised, not returned as None); `stages` (v273)
+    is handed to `alert.posted`.
 
     PlanActionView is imported lazily here rather than at module top to avoid
     a circular import: views.py imports from
@@ -330,7 +370,8 @@ async def _deliver_alert(destination, alert: tuple, *, simple_channel, firehose_
     # traceback and the rest of the batch still posts.
     try:
         return await _post_alert(send_to, embed, chart_path, plan, mirrored, PlanActionView,
-                                 record_post=apply_cooldown, analysed_at=analysed_at)
+                                 record_post=apply_cooldown, analysed_at=analysed_at,
+                                 stages=stages)
     except Exception:
         log.warning("Could not post alert for %s -- the rest of the batch still posts.",
                     getattr(plan, "ticker", None) or getattr(embed, "title", "?"),
