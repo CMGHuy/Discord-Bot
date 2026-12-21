@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-17 12:45:59 UTC",
+  "generated_at": "2026-12-21 08:39:45 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
     "bot"
   ],
   "current": {
-    "ui": "1.62.0",
-    "bot": "2.24.4"
+    "ui": "1.63.0",
+    "bot": "2.25.0"
   },
   "releases": [
     {
@@ -3421,6 +3421,20 @@
         "bot": "2.24.4"
       },
       "changed": [
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-21",
+      "last_seen": "2026-12-21",
+      "commit": "df04c742",
+      "subject": "release(ui,bot): ui 1.63.0, bot 2.25.0 -- Credit page: author details, contact and CV, public at /credit (v275)",
+      "versions": {
+        "ui": "1.63.0",
+        "bot": "2.25.0"
+      },
+      "changed": [
+        "ui",
         "bot"
       ]
     }
