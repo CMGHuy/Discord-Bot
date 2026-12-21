@@ -149,7 +149,7 @@ Sequential-edge reasons by shared file: `tests/admin/conftest.py` (3 → 4 → 1
 | 5b | `2026-12-21-v279-public-entry-and-read-only-demo_5b-entry-states.md` | V279-17..V279-18b | the entry page's states, the `App` gate and login |
 | 6 | `2026-12-21-v279-public-entry-and-read-only-demo_6-demo-in-app.md` | V279-19..V279-21 | badge and lock, End demo and time left, ten-minute notice |
 | 6b | `2026-12-21-v279-public-entry-and-read-only-demo_6b-start-here.md` | V279-22..V279-22b | Start here panel and its Dashboard mount |
-| 7 | `2026-12-21-v279-public-entry-and-read-only-demo_7-audit-ops.md` | V279-23..V279-27 | layout audits, self-attack row, docs, production rollout |
+| 7 | `2026-12-21-v279-public-entry-and-read-only-demo_7-audit-ops.md` | V279-23..V279-27 (with V279-25b) | layout audits, self-attack row, docs, production rollout |
 
 ## Handoff
 
@@ -222,6 +222,22 @@ v272 shapes this plan relies on (quoted from the v272 plan; re-check with `git g
   "token_scope", "basic", "too_large", "skipped_step", "replay", "stale_marker", "availability",
   "totp_bruteforce", "lockout")`, `class Local`, `LIVE_ORDER` with an `anonymous` step.
 
+**Decided while the parts were written (2026-12-21):**
+
+- **Partner:** the entry footer shows the version, carried in the anonymous `/session` body (`versions`; V279-6b,
+  V279-18b); `GET /health` stays auth-guarded and the entry page still makes no other request. Spec updated in
+  the same session.
+- **Spec corrected from the code (V279-10):** disabling the demo account bumps `credential_version`
+  (`swingbot/core/db/repositories/admin_users.py:110`), so issued demo cookies stay dead after re-enable;
+  `DEMO_ENABLED` off then on revives unexpired cookies and is the pause. Rollback: password reset, then
+  `DEMO_ENABLED=false`, then revert.
+- **Author's calls for partner review:** API-token streams count toward the shared 6 non-admin slots (V279-9);
+  the ten-minute notice shows only while at least 9 minutes remain (V279-21); Start here's "A trade" opens the
+  first open row, else the latest closed, else `/trades` (V279-22); entry links are plain `href="/"` (V279-15+);
+  refusal messages in V279-5; V279-27 asks the partner before switching the demo on in production.
+- **Splits:** V279-4b, 5b, 6b, 12b, 16b, 18b, 22b, 25b; parts 5 and 6 overflowed into `_5b-entry-states.md`
+  and `_6b-start-here.md`.
+
 ## Task ledger
 
 | ID | Title | Part | Model | Files (C create, M modify) | Creates for later tasks | Needs |
@@ -257,8 +273,9 @@ v272 shapes this plan relies on (quoted from the v272 plan; re-check with `git g
 | V279-22b | Mount Start here on the Dashboard | 6b | sonnet | M `frontend/src/app/workspaces/dashboard/dashboard.ts`, M `frontend/src/app/workspaces/dashboard/dashboard.spec.ts` | `sb-start-here` as the only element of an `@if` in the `[page-scope]` row, demo sessions only | V279-22; V278-11 |
 | V279-23 | Layout audit: the entry page | 7 | sonnet | M `frontend/scripts/layout-audit.mjs`, M `frontend/scripts/layout-audit-lib.mjs`, M `frontend/scripts/layout-audit-lib.test.mjs` | audit states `entry:on`, `entry:off`, `entry:busy`, `entry:error`, `entry:ended` (anonymous, routes stubbed) | V279-18; V278-2 |
 | V279-24 | Layout audit: the Dashboard in a demo session | 7 | sonnet | M `frontend/scripts/layout-audit.mjs`, M `frontend/scripts/layout-audit-lib.mjs`, M `frontend/scripts/layout-audit-lib.test.mjs` | audit states `dashboard:demo-open`, `dashboard:demo-closed`, `dashboard:demo-dismissed` | V279-22, V279-23 |
-| V279-25 | Self-attack: the demo row | 7 | opus | M `scripts/ops/self_attack.py` (`Local.demo`, `LOCAL_ORDER`, live `anonymous`), M `tests/scripts/test_self_attack.py` | `LOCAL_ORDER` gains `"demo"` before `"totp_bruteforce"`; `Local.demo() -> list[Result]` | V279-5..V279-10; V272-43b |
-| V279-26 | Docs: demo operations, guide sources, traps | 7 | haiku | M `docs/deploy/DEPLOY_HETZNER.md` (§ Public demo), M `docs/guide/01-what-it-is.md` (`sources:` gains `frontend/src/app/workspaces/entry/entry.ts`), M `docs/claude/known-traps.md` + `AGENTS.md` (two exempt sets; demo rollback order) | — | V279-1..V279-25 |
+| V279-25 | Self-attack: the demo row | 7 | opus | M `scripts/ops/self_attack.py` (`Local.demo`, `LOCAL_ORDER`), M `tests/scripts/test_self_attack.py` | `LOCAL_ORDER` gains `"demo"` before `"totp_bruteforce"`; `Local.demo() -> list[Result]`; `status_result`, `mint_result`, `_error_code` | V279-5..V279-10; V272-43b |
+| V279-25b | Self-attack: the live demo flag check | 7 | sonnet | M `scripts/ops/self_attack.py` (`demo_flag_result`, `Live.anonymous`), M `tests/scripts/test_self_attack.py` | `demo_flag_result(response) -> Result` (live pass checks only that `demo_available` is a boolean) | V279-25; V272-43b |
+| V279-26 | Docs: demo operations, guide sources, traps | 7 | haiku | M `docs/deploy/DEPLOY_HETZNER.md` (§ Public demo), M `docs/guide/01-what-it-is.md` (`sources:` gains `frontend/src/app/workspaces/entry/entry.ts`), M `docs/claude/known-traps.md` + `AGENTS.md` (two exempt sets; demo rollback order) | — | V279-1..V279-25b |
 | V279-27 | Production rollout through `mirror-prod`, spec Results | 7 | opus | M VM `.env` (in place), M `docs/superpowers/specs/2026-12-21-v279-public-entry-and-read-only-demo-design.md` (`## Results`) | — | V279-26 |
 
 ## Context refs
@@ -296,6 +313,7 @@ V279-22b | part: 6b | code: frontend/src/app/workspaces/dashboard/dashboard.ts, 
 V279-23 | part: 7 | code: frontend/scripts/layout-audit.mjs, frontend/scripts/layout-audit-lib.mjs, frontend/scripts/layout-audit-lib.test.mjs | spec: 4. Testing and acceptance; 1.3 States | needs: V279-18
 V279-24 | part: 7 | code: frontend/scripts/layout-audit.mjs, frontend/scripts/layout-audit-lib.mjs | spec: 4. Testing and acceptance; 2.4 In the app (frontend) | needs: V279-22, V279-23
 V279-25 | part: 7 | code: docs/superpowers/plans/2026-12-11-v272-security-hardening_12-rollout-attack.md | spec: 4. Testing and acceptance | needs: V279-5, V279-6, V279-7, V279-8, V279-9, V279-10
-V279-26 | part: 7 | code: docs/deploy/DEPLOY_HETZNER.md, docs/guide/01-what-it-is.md, docs/claude/known-traps.md | spec: 3. Operations; Risks; 4. Testing and acceptance | needs: V279-25
+V279-25b | part: 7 | code: scripts/ops/self_attack.py, tests/scripts/test_self_attack.py | spec: 4. Testing and acceptance | needs: V279-25
+V279-26 | part: 7 | code: docs/deploy/DEPLOY_HETZNER.md, docs/guide/01-what-it-is.md, docs/claude/known-traps.md | spec: 3. Operations; Risks; 4. Testing and acceptance | needs: V279-25b
 V279-27 | part: 7 | code: - | spec: 3. Operations; 4. Testing and acceptance; Start gate | needs: V279-26
 ```
