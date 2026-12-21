@@ -198,8 +198,8 @@ The view stays a short sequence of named helpers, each under complexity 15:
   | Action | Effect | Undo |
   |---|---|---|
   | Reset the demo account's password (System → Users) | Bumps `credential_version` (`principals.py:87`): every issued demo cookie fails at its next request, and new mints carry the new version | None needed |
-  | Disable the account | Every demo cookie fails while disabled | **Re-enabling revives unexpired cookies**, so use it only as a pause |
-  | `DEMO_ENABLED=false` + admin restart | No new mints, and existing demo sessions fail the pure check | Set true and restart |
+  | Disable the account | Every demo cookie fails, and stays dead: disabling also bumps `credential_version` (`swingbot/core/db/repositories/admin_users.py:110`) | Re-enable; issued cookies stay dead, new mints work (corrected 2026-12-21, plan V279-10) |
+  | `DEMO_ENABLED=false` + admin restart | No new mints, and existing demo sessions fail the pure check | Set true and restart; **unexpired demo cookies work again** (the 401 path never clears the session), so this is the pause |
 
 - **Budgets (v272 A5 seam).** `budget_key` (v272 plan part 2, `<role>:<username>`) gains one branch: a demo session's
   key is `demo:<demo_id>`. Otherwise all demo visitors would share `viewer:demo`.
@@ -251,8 +251,8 @@ The view stays a short sequence of named helpers, each under complexity 15:
   - `principal_from_session` returning `None` at `expires_at == now` and live at `now - 1s`, for an ended `demo_id`
     and for `DEMO_ENABLED` false, with no mutation;
   - an open SSE stream ending at each of those and after a password reset;
-  - a password reset ending every live demo session; disable and re-enable reviving unexpired cookies (pinned as
-    documented behaviour);
+  - a password reset ending every live demo session; disable and re-enable leaving issued cookies dead, and `DEMO_ENABLED`
+    off then on reviving unexpired cookies (both pinned as documented behaviour);
   - `budget_key` returning `demo:<demo_id>`; stream caps of 1 per session, 3 for demo, 6 non-admin, with an admin
     stream still accepted at the cap;
   - v272's viewer matrix tests rerun with a demo principal;
