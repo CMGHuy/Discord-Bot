@@ -62,7 +62,10 @@ def _deadline(key: str, default: int) -> float:
 def _client(asker: Asker):
     """This loop's AsyncAlpaca for `asker`, built on first use. None, never
     cached, when the sync router has no active Alpaca provider."""
-    key = (md_loop.generation(), asker, config.ALPACA_API_KEY_ID, config.ALPACA_DATA_FEED_LIVE)
+    generation = md_loop.generation()
+    for stale in [k for k in _clients if k[0] != generation]:
+        del _clients[stale]      # its loop is gone; the HTTP/2 pool died with it
+    key = (generation, asker, config.ALPACA_API_KEY_ID, config.ALPACA_DATA_FEED_LIVE)
     client = _clients.get(key)
     if client is None:
         client = alpaca_async.from_config(gate=md_loop.gate_for(PROVIDER_ALPACA, asker),
