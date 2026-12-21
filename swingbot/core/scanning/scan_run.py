@@ -1723,6 +1723,16 @@ def _submit_early(poster, per_ticker: dict | None) -> None:
     poster.submit(per_ticker, (per_ticker or {}).get("analysed_at") or time.time())
 
 
+def _finisher_for(ectx: _EarlyCtx) -> "early_post.AlertFinisher | None":
+    """v273: the scan's alert finisher when ALERT_SIMPLE_FIRST is on (read here,
+    once per scan); None keeps the render and the fill inline, as before."""
+    if config.ALERT_SIMPLE_FIRST != "on":
+        return None
+    finisher = early_post.AlertFinisher(ectx.sink)
+    ectx.ap.finisher = finisher
+    return finisher
+
+
 def _analyse(tickers: list, fresh_data: dict, scan_kwargs: dict, analysis_ctx,
              ectx: "_EarlyCtx | None") -> list:
     """The ANALYZE phase. Returns the per-ticker results the scan thread
@@ -1739,7 +1749,8 @@ def _analyse(tickers: list, fresh_data: dict, scan_kwargs: dict, analysis_ctx,
             ectx.stale.append(t)   # pool threads append; read only after the join
         _submit_early(poster, per_ticker)
 
-    poster = early_post.EarlyPoster(functools.partial(_early_process, ectx=ectx))
+    poster = early_post.EarlyPoster(functools.partial(_early_process, ectx=ectx),
+                                    finisher=_finisher_for(ectx))
     poster.start()
     try:
         fetch.map_tickers(scan_early, tickers)

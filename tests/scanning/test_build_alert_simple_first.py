@@ -2,6 +2,7 @@
 and the finisher wiring in `_analyse`. The off orders (V263-6 TODAY, V263-7
 EARLY) must not move."""
 import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -177,3 +178,69 @@ def test_the_builder_passes_todays_embed_arguments(alert_env, monkeypatch):
     assert got == [(("why", {"open": 0}, None, "AAPL_t1.png"),
                     {"htf_info": None, "layout": config.ALERT_EMBED_LAYOUT})]
 
+
+def test_the_sink_counts_the_alert_from_the_simple_fill_and_keeps_the_full_one(alert_env, seen,
+                                                                               monkeypatch):
+    monkeypatch.setattr(config, "CHART_RENDER_PROCESS", "off")
+    calls = []
+    outbox = early_post.alert_outbox
+    monkeypatch.setattr(outbox, "stub_alert",
+                        lambda plan, analysed_at, channel_id: calls.append("stub") or f"ev-{plan.plan_id}")
+    monkeypatch.setattr(outbox, "fill_simple", lambda event_id, simple: calls.append("simple") or True)
+    monkeypatch.setattr(outbox, "fill_full",
+                        lambda event_id, alert, stages=None: calls.append("full") or True)
+    sink = early_post.EarlySink("42", wake=None)
+    finisher = early_post.AlertFinisher(sink)
+    finisher.start()
+    item = make_item()
+    ap = make_pass(alert_env.tlog(open_trades=_open(3)), sink=sink, finisher=finisher)
+    assert scan_run._build_alert(item, ap, None) == "alerted"
+    assert finisher.stop(5) is True and finisher.filled == 1
+    assert calls == ["stub", "simple", "full"]
+    assert sink.posted == [("embed", "chart.png", item.plan_v2, "simple")]
+
+
+# --- _analyse ---------------------------------------------------------------------
+
+class PosterFake:
+    def __init__(self):
+        self.fallback = []
+
+    def start(self):
+        pass
+
+    def submit(self, per_ticker, analysed_at):
+        pass
+
+    def finish(self):
+        pass
+
+
+@pytest.fixture
+def analyse_env(monkeypatch):
+    made = []
+    monkeypatch.setattr(early_post, "EarlyPoster", lambda process, **kw: made.append(kw) or PosterFake())
+    monkeypatch.setattr(scan_run.fetch, "map_tickers", lambda fn, tickers: [fn(t) for t in tickers])
+    monkeypatch.setattr(scan_run, "_scan_ticker", lambda *a: None)
+    return made
+
+
+@pytest.mark.parametrize("switch", ["on", "off"])
+def test_analyse_builds_a_finisher_only_with_the_switch_on(analyse_env, monkeypatch, switch):
+    monkeypatch.setattr(config, "ALERT_SIMPLE_FIRST", switch)
+    sink = early_post.EarlySink("42", wake=None)
+    ap = make_pass(None, sink=sink)
+    ectx = SimpleNamespace(ap=ap, sink=sink, stale=[], merged=[], held=[], end_items=[])
+    assert scan_run._analyse(["AAPL"], {}, {}, None, ectx) == []
+    (kw,) = analyse_env
+    if switch == "on":
+        assert isinstance(kw["finisher"], early_post.AlertFinisher) and ap.finisher is kw["finisher"]
+        assert kw["finisher"]._sink is sink
+    else:
+        assert kw["finisher"] is None and ap.finisher is None
+
+
+def test_the_end_of_scan_path_never_builds_a_finisher(analyse_env, monkeypatch):
+    monkeypatch.setattr(config, "ALERT_SIMPLE_FIRST", "on")
+    assert scan_run._analyse(["AAPL"], {}, {}, None, None) == [None]
+    assert analyse_env == []
