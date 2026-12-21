@@ -1,5 +1,4 @@
 """V273-10: the chart worker's lifecycle -- render switch, warm-up site, SIGHUP/SIGTERM, RSS."""
-import inspect
 import signal
 import threading
 from pathlib import Path
@@ -92,13 +91,29 @@ def test_the_alert_chart_renders_through_the_switch(legacy, monkeypatch):
     assert len(jobs) == 1 and isinstance(jobs[0], chart_worker.ChartJob) and legacy == []
 
 
-def test_every_scan_resets_the_worker_and_the_session_scan_warms_it():
-    source = inspect.getsource(scan_run._sync_run_scan)
-    md = source.index("md_loop.begin_scan()")
-    begin = source.index("chart_worker.begin_scan(warm=step_shock)")
-    mark = source.index("scan_events.mark_scan_started()")
-    finished = source.index("scan_events.emit_scan_finished(scan_stats, extra=_render_extras())")
-    assert md < begin < mark < finished
+class _Stop(Exception):
+    pass
+
+
+@pytest.mark.parametrize("step_shock", [True, False])
+def test_every_scan_resets_the_worker_and_the_session_scan_warms_it(monkeypatch, step_shock):
+    calls = []
+
+    def stop():
+        calls.append("reload_config")
+        raise _Stop
+    monkeypatch.setattr(scan_run.fetch, "reset_fetch_stats", lambda: calls.append("reset_fetch_stats"))
+    monkeypatch.setattr(scan_run.md_loop, "begin_scan", lambda: calls.append("md_loop.begin_scan"))
+    monkeypatch.setattr(scan_run.chart_worker, "begin_scan",
+                        lambda **kw: calls.append(("chart_worker.begin_scan", kw)))
+    monkeypatch.setattr(scan_run.scan_events, "mark_scan_started",
+                        lambda: calls.append("mark_scan_started"))
+    monkeypatch.setattr(scan_run, "_reload_config_before_scan", stop)
+    with pytest.raises(_Stop):
+        scan_run._sync_run_scan("all", False, step_shock=step_shock)
+    assert calls == ["reset_fetch_stats", "md_loop.begin_scan",
+                     ("chart_worker.begin_scan", {"warm": step_shock}), "mark_scan_started",
+                     "reload_config"]
 
 
 # --- bot_core / bot.py ------------------------------------------------------------

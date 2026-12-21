@@ -244,3 +244,51 @@ def test_the_end_of_scan_path_never_builds_a_finisher(analyse_env, monkeypatch):
     monkeypatch.setattr(config, "ALERT_SIMPLE_FIRST", "on")
     assert scan_run._analyse(["AAPL"], {}, {}, None, None) == [None]
     assert analyse_env == []
+
+
+# --- _end_pass: a finisher halt that lands after EarlyPoster.finish --------------
+
+@pytest.fixture
+def end_pass_env(monkeypatch):
+    built = []
+    monkeypatch.setattr(scan_run, "_rebuild_fn", lambda ap, fresh_data: None)
+    monkeypatch.setattr(scan_run, "Requote", lambda items: SimpleNamespace(items=items))
+    monkeypatch.setattr(scan_run, "_fresh_in_order",
+                        lambda items, batch, held, rebuild: ((item, None) for item in items))
+    monkeypatch.setattr(scan_run, "_build_alert",
+                        lambda item, ap, requote: built.append(item) or ap.alerts.append(f"alert:{item}"))
+    return built
+
+
+def _end_ap(finisher):
+    return SimpleNamespace(alerts=["early-alert"], progress=None, finisher=finisher)
+
+
+def test_a_late_finisher_halt_stops_the_end_pass_before_its_next_build(end_pass_env, monkeypatch):
+    finisher = SimpleNamespace(halted=None)
+    ap = _end_ap(finisher)
+    items = ["AAPL", "MSFT"]
+
+    def build_then_halt(item, ap_, requote):
+        end_pass_env.append(item)
+        ap_.alerts.append(f"alert:{item}")
+        finisher.halted = StoreWriteHalt("outbox down", alerts=[])   # the finisher, late
+    monkeypatch.setattr(scan_run, "_build_alert", build_then_halt)
+    with pytest.raises(StoreWriteHalt) as info:
+        scan_run._end_pass(items, ap, {}, ectx=None, requotes=[])
+    assert end_pass_env == ["AAPL"]
+    assert info.value.alerts == ["early-alert", "alert:AAPL"]
+    assert info.value.__cause__ is finisher.halted
+
+
+def test_a_halt_already_on_the_finisher_builds_nothing(end_pass_env):
+    finisher = SimpleNamespace(halted=StoreWriteHalt("outbox down", alerts=[]))
+    with pytest.raises(StoreWriteHalt) as info:
+        scan_run._end_pass(["AAPL"], _end_ap(finisher), {}, ectx=None, requotes=[])
+    assert end_pass_env == [] and info.value.alerts == ["early-alert"]
+
+
+@pytest.mark.parametrize("finisher", [None, SimpleNamespace(halted=None)])
+def test_without_a_finisher_halt_the_end_pass_builds_every_item(end_pass_env, finisher):
+    scan_run._end_pass(["AAPL", "MSFT"], _end_ap(finisher), {}, ectx=None, requotes=[])
+    assert end_pass_env == ["AAPL", "MSFT"]

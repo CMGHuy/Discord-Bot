@@ -1971,7 +1971,20 @@ def _end_pass(items: list, ap: _AlertPass, fresh_data, *, ectx: "_EarlyCtx | Non
             if ap.progress is not None:
                 ap.progress.stopped = True
             break
+        _raise_late_finisher_halt(ap)
         _build_alert(item, ap, requote)
+
+
+def _raise_late_finisher_halt(ap: _AlertPass) -> None:
+    """v273: a halt the alert finisher hit after EarlyPoster.finish stopped
+    waiting for it (its join timed out) stops the end pass before its next
+    build, carrying the alerts already built, as any issuance halt does."""
+    late = ap.finisher.halted if ap.finisher is not None else None
+    if late is None:
+        return
+    raise write_failure.StoreWriteHalt(
+        f"alert finisher halted after the early-post join: {late}"[:300],
+        alerts=list(ap.alerts)) from late
 
 
 def _render_extras() -> dict:
