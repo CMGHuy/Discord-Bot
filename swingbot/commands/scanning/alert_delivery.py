@@ -53,6 +53,12 @@ HELD = "held"
 STALE = "stale"   # acknowledged unposted: the plan ended or expired before the send
 _ENDED = frozenset((PlanStatus.CANCELLED, PlanStatus.CLOSED))
 MIRROR_POSTED = "mirror_posted"   # payload key: this row's simple-channel mirror landed
+# v273, simple-first rows (ALERT_SIMPLE_FIRST): the simple phase posted and the row
+# waits for its full part. `lifecycle_delivery` maps REHOLD to `repo.rehold`, which
+# writes the payload marks the sender left in the event dict under REHOLD_UPDATES.
+REHOLD = "rehold"
+REHOLD_UPDATES = "rehold_updates"   # event-dict key, not a payload key
+SIMPLE_DONE_AT = "simple_done_at"   # payload key: time.time() of the simple phase's ack
 _IN_FLIGHT: set[str] = set()      # plan ids whose shielded send is still running
 
 
