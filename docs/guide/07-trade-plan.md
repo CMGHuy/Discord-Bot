@@ -2,7 +2,7 @@
 title: Building the trade plan
 slug: trade-plan
 order: 7
-reviewed_for: 2.26.0
+reviewed_for: 2.25.0
 sources:
   - swingbot/core/planning/builders.py:build_confluence_plan
   - swingbot/core/planning/builders.py:build_strategy_plan

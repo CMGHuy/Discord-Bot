@@ -2,7 +2,7 @@
 title: The scan pipeline, end to end
 slug: pipeline
 order: 3
-reviewed_for: 2.26.0
+reviewed_for: 2.25.0
 sources:
   - swingbot/core/scanning/scan_run.py:run_scan
   - swingbot/core/scanning/analyze.py:_scan_one
