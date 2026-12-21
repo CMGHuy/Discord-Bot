@@ -411,7 +411,9 @@ guess; where one changes §2, **this section wins**.
    hidden filters, not hidden controls. Fit stays on each control's declared `inlineFrom` floor, demoted in
    reverse declaration order: no runtime measurement. From 1024 the button opens a popover, below it the
    existing sheet. The removable chip line sits under the toolbar and only exists while a hidden filter is
-   active. `FilterBar`'s "N active / Clear all" summary moves into that line, with Clear all at its end.
+   active. `FilterBar`'s "N active / Clear all" summary moves to the end of the toolbar row and shows
+   **whenever any filter is active, inline or hidden**, so Clear all never disappears on a wide screen where
+   every filter fits inline.
    The Analytics scope bar (`sb-control-bar`) is unchanged in release 2; v278 composes it.
 2. **Only the 7 single-choice gallery toggles move to `sb-segmented`.** The independent toggles (Research
    verdict chips, Versions "Running now" and release chips) use `sb-button` with a new `pressed` input
