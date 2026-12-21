@@ -347,6 +347,45 @@ from the live `market_data/` cache into a committed fixture directory
 
 _Filled after the soak and each watchlist step._
 
+### Shadow soak (V262-25, 2026-12-21)
+
+First read, `--since 2026-12-11`: FAIL, 63 divergent, all on 2026-12-11. Root cause: the comparator counted a sync answer labelled `yfinance-old-print` against a fresh Alpaca print as `divergent` (`source_class`). Fixed 2026-12-12 in f3d84f51d (`_SYNC_FELL_BACK`, quotes over 5 s apart are uncomparable); the 12-11 session ran before it. Thresholds unchanged.
+
+```text
+Async shadow soak: FAIL
+  - divergent = 63
+session     full  fr.cache fr.fetch  fr.diff  fr.cdif  contain  px.same  px.diff   diverg   uncomp   denied     cold
+2026-12-11  yes      16179       73        0    10061        0     7120        0       63     7783        0       71
+2026-12-12  no          90        0        0       87        0       90        0        0        0        0        0
+2026-12-14  yes      16052       91        0        0        0     4798        0        0     7973        0       90
+2026-12-15  yes      16115       90        0    14549        0     5402        0        0     7106        0       90
+2026-12-16  yes      16124       90        0    13614        0     4959        0        0     8123        0       90
+2026-12-17  yes      15981       91        0    13637        0     5004        0        0     8181        0       90
+2026-12-18  yes      15963       71        0    13537        0     5220        0        0     7720        0       71
+2026-12-19  no          90        0        0        4        0       90        0        0        0        0        0
+2026-12-21  no        4059        1        0      184        0        0        0        0     1533        0        0
+total       6       100653      507        0    65673        0    32683        0       63    48419        0        0
+```
+
+Re-read after the fix, `--since 2026-12-14` (5 full sessions): SWITCH.
+
+```text
+Async shadow soak: SWITCH
+session     full  fr.cache fr.fetch  fr.diff  fr.cdif  contain  px.same  px.diff   diverg   uncomp   denied     cold
+2026-12-14  yes      16052       91        0        0        0     4798        0        0     7973        0       90
+2026-12-15  yes      16115       90        0    14549        0     5402        0        0     7106        0       90
+2026-12-16  yes      16124       90        0    13614        0     4959        0        0     8123        0       90
+2026-12-17  yes      15981       91        0    13637        0     5004        0        0     8181        0       90
+2026-12-18  yes      15963       71        0    13537        0     5220        0        0     7720        0       71
+2026-12-19  no          90        0        0        4        0       90        0        0        0        0        0
+2026-12-21  no        4059        1        0      184        0        0        0        0     1533        0        0
+total       5        84384      434        0    55525        0    25473        0        0    40636        0        0
+```
+
+### Switch (V262-25)
+
+2026-12-21T11:04:24Z: `MARKETDATA_ASYNC=on` on production (shadow since 2026-12-10T20:32:25Z), partner-confirmed, via `env_set.py` plus SIGHUP. Read-back after the next scan (11:08Z): no `async_diffs` key, phases present (crawl 26.4 s, live_prices 21.5 s), 0 `marketdata.md_loop` log lines, containers healthy. Soak totals: 5 sessions, 84,384 cached and 434 fetched frame pairs, 25,473 price pairs, 0 diffs. Next: phase D after 5 weekday sessions on `on`.
+
 ### Rate-limit headroom (V262-23, 2026-12-10, measured on the sync path at 92 tickers, scaled to 150)
 
 Headroom at 150 tickers, 1.0 scan(s)/min (from 110 scans)
