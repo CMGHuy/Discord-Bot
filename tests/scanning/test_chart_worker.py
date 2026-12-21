@@ -202,9 +202,28 @@ def test_a_crash_renders_in_thread_once_and_drops_the_pool(pools):
     assert len(pools) == 2
 
 
-def test_a_render_error_in_the_worker_keeps_the_pool(pools):
+def test_a_render_error_in_the_worker_keeps_the_pool_and_is_not_counted(pools):
+    before = _count("scan.chart_worker.result")
     assert chart_worker.submit(_job(_fail_in_worker)).result().chart_path == "/c/AAPL.png"
-    assert chart_worker._failures == 1 and not pools[0]._processes[4242].killed
+    assert chart_worker._failures == 0 and not pools[0]._processes[4242].killed
+    assert _count("scan.chart_worker.result") == before + 1
     chart_worker.submit(_job()).result()
     assert len(pools) == 1
+
+
+def test_repeated_chart_errors_never_switch_the_scan_off_the_worker(pools):
+    for _ in range(chart_worker.MAX_FAILURES_PER_SCAN + 1):
+        assert chart_worker.submit(_job(_fail_in_worker)).result().chart_path == "/c/AAPL.png"
+    assert chart_worker.enabled() and chart_worker._failures == 0
+    assert isinstance(chart_worker.submit(_job()), chart_worker.RenderHandle)
+
+
+def _always_fail(path):
+    raise ValueError(f"chart bug for {path}")
+
+
+def test_a_chart_error_that_raises_in_thread_too_reaches_the_caller_uncounted(pools):
+    with pytest.raises(ValueError, match="chart bug"):
+        chart_worker.submit(_job(_always_fail)).result()
+    assert chart_worker._failures == 0 and not pools[0]._processes[4242].killed
 

@@ -14,7 +14,9 @@ v273 (CHART_RENDER_PROCESS=on): `submit` sends the job to one persistent
 spawn-context process (fetch._SPAWN_CTX; never fork, E47), started lazily by
 the first render. The bot waits CHART_RENDER_TIMEOUT_S from the job's start,
 kills and drops the pool on a timeout, and renders that job in-thread once.
-Three failures in one scan send the rest of the scan in-thread.
+Three worker failures in one scan (a broken pool, a timeout, a refused
+submit or an unpicklable job) send the rest of the scan in-thread; a chart
+that raises inside the worker is re-rendered in-thread once, uncounted.
 """
 from __future__ import annotations
 
@@ -237,14 +239,22 @@ class RenderHandle:
             return self._timed_out(started, f"no result {_timeout_s():g}s after its start")
         try:
             path, counts, render_s = self.future.result()
-        except Exception as exc:  # noqa: BLE001 - a crashed or broken worker renders in-thread
-            swallowed(log, "scan.chart_worker.result", exc,
-                      "%s: chart worker failed (%s) -- rendering in-thread", self.job.ticker, exc)
-            return self._failed(started, kill=isinstance(exc, BrokenProcessPool))
+        except Exception as exc:  # noqa: BLE001 - a crashed worker or a chart error renders in-thread
+            return self._raised(started, exc)
         swallowed_mod.merge(counts)
         return RenderOutcome(path, self.job.chart_filename,
                              stages(queue_s=started - self.submitted, render_s=render_s,
                                     pickle_s=self.pickle_s))
+
+    def _raised(self, started: float, exc: Exception) -> RenderOutcome:
+        """A broken pool is a worker failure (kill, count); anything else is the
+        chart's own error, rendered in-thread once and never counted -- a
+        deterministic chart bug must not switch the scan off the worker."""
+        swallowed(log, "scan.chart_worker.result", exc,
+                  "%s: chart worker failed (%s) -- rendering in-thread", self.job.ticker, exc)
+        if isinstance(exc, BrokenProcessPool):
+            return self._failed(started, kill=True)
+        return run_inline(self.job, queue_s=started - self.submitted, pickle_s=self.pickle_s)
 
     def _timed_out(self, started: float, why: str) -> RenderOutcome:
         swallowed(log, "scan.chart_worker.timeout", TimeoutError(why),
