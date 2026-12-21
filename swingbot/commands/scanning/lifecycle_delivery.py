@@ -129,9 +129,10 @@ def _rehold(repo, event, clock):
         return None
     if not committed:
         # The lease ran out under the simple post: the next claim finds the
-        # cooldown row the simple phase wrote and holds the full alert.
+        # cooldown row the simple phase wrote without its marks, and
+        # `_recover_simple` re-holds the row or posts its full alert.
         log.error("lifecycle delivery event=%s cause=stale_rehold: the simple alert posted "
-                  "but the row was not re-held; its full alert may be held", event["event_id"])
+                  "but the row was not re-held; the next claim recovers it", event["event_id"])
         return None
     return "reheld"
 
