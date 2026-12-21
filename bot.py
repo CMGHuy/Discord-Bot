@@ -71,3 +71,6 @@ if __name__ == "__main__":
     except Exception as exc:
         log.critical("bot.run() failed — bot did not start: %s", exc, exc_info=True)
         raise
+    finally:
+        from swingbot.core.scanning import chart_worker
+        chart_worker.shutdown(kill=True)   # v273: no render process outlives the bot

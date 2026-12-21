@@ -8,6 +8,7 @@ import asyncio
 import datetime as dt
 import difflib
 import logging
+import os
 import signal
 
 import discord
@@ -319,6 +320,32 @@ def _handle_reload_signal():
         log.info("SIGHUP reload complete -- no changes detected.")
 
 
+def _handle_term_signal():
+    """v273: SIGTERM kills the chart worker, then stops the bot exactly as before.
+
+    discord.py installs no SIGTERM handler, so the default action stopped the
+    bot; this restores that action and re-sends the signal. try/finally, not
+    except: the bot stops even if the shutdown raised.
+    """
+    from swingbot.core.scanning import chart_worker
+    try:
+        chart_worker.shutdown(kill=True)
+    finally:
+        try:
+            asyncio.get_running_loop().remove_signal_handler(signal.SIGTERM)
+        except RuntimeError:
+            pass   # no running loop (direct call)
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        os.kill(os.getpid(), signal.SIGTERM)
+
+
+def _install_chart_worker_hooks(loop) -> None:
+    """v273: SIGHUP turning CHART_RENDER_PROCESS off, and SIGTERM, stop the chart worker."""
+    from swingbot.core.scanning import chart_worker
+    on_config_reload(chart_worker.on_reload)
+    loop.add_signal_handler(signal.SIGTERM, _handle_term_signal)
+
+
 def install_reload_signal_handler():
     """
     Registers the SIGHUP hot-reload handler on the running event loop.
@@ -336,6 +363,7 @@ def install_reload_signal_handler():
     try:
         loop = asyncio.get_running_loop()
         loop.add_signal_handler(signal.SIGHUP, _handle_reload_signal)
+        _install_chart_worker_hooks(loop)
         _reload_handler_installed = True
         log.info("Hot-reload signal handler installed (SIGHUP).")
     except (NotImplementedError, AttributeError):

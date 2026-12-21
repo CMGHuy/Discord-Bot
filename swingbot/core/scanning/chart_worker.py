@@ -324,3 +324,39 @@ def shutdown(*, kill: bool = False) -> None:
     with _lock:
         generation = _generation
     _drop(generation, kill=kill)
+
+
+_PROC = "/proc"
+
+
+def on_reload(changed: dict) -> None:
+    """SIGHUP: CHART_RENDER_PROCESS turned off stops the worker after its in-flight job.
+
+    On a thread, so the bot's event loop (which runs reload callbacks) never
+    waits on a render; renders from now on go in-thread (enabled() is False).
+    """
+    if "CHART_RENDER_PROCESS" not in changed or config.CHART_RENDER_PROCESS == "on":
+        return
+    threading.Thread(target=shutdown, name="chart-worker-stop", daemon=True).start()
+
+
+def _vm_rss_mb(pid: int) -> float | None:
+    try:
+        with open(os.path.join(_PROC, str(pid), "status"), encoding="ascii") as fh:
+            for line in fh:
+                if line.startswith("VmRSS:"):
+                    return round(int(line.split()[1]) / 1024.0, 1)
+    except (OSError, ValueError, IndexError):
+        return None
+    return None
+
+
+def worker_rss_mb() -> float | None:
+    """The worker's resident memory in MB (VmRSS); None with no worker or no /proc."""
+    with _lock:
+        pool = _pool
+    for pid in list((getattr(pool, "_processes", None) or {}).keys()):
+        rss = _vm_rss_mb(pid)
+        if rss is not None:
+            return rss
+    return None

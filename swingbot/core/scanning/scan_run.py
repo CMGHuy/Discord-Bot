@@ -1370,7 +1370,7 @@ def _render_alert_chart(item, ap: _AlertPass, df, h, nums, trade_id,
         chart_path, chart_filename = None, None
         job = _chart_job(item, ap, df, h, nums, trade_id, trendline_fit)
         if job is not None:
-            outcome = chart_worker.run_inline(job)
+            outcome = chart_worker.render(job)   # v273: in the worker when CHART_RENDER_PROCESS=on
             chart_path, chart_filename = outcome.chart_path, outcome.chart_filename
         log.info("Chart generated for %s -> %s", ticker, chart_filename)
     except Exception as e:
@@ -1890,6 +1890,14 @@ def _end_pass(items: list, ap: _AlertPass, fresh_data, *, ectx: "_EarlyCtx | Non
         _build_alert(item, ap, requote)
 
 
+def _render_extras() -> dict:
+    """v273: `scan.finished` extras -- the scan pool size and the chart worker's RSS, read once."""
+    rss = chart_worker.worker_rss_mb()
+    if rss is not None:
+        log.info("Chart worker RSS: %.1f MB", rss)
+    return {"scan_workers": config.SCAN_WORKERS, "render_worker_rss_mb": rss}
+
+
 def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "ScanProgress" = None,
                     min_confluence: int = None, params: ScanParams | None = None,
                     step_shock: bool = False,
@@ -1917,6 +1925,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     _scan_started = time.monotonic()   # Task E82: feeds log_scan_telemetry's duration_s
     fetch.reset_fetch_stats()          # v106: cold_fetch_s / price_sources for this scan
     md_loop.begin_scan()               # v262: a fresh restart count for this scan's sync fallback
+    chart_worker.begin_scan(warm=step_shock)   # v273: fresh failure count; the session scan warms the worker
     scan_events.mark_scan_started()          # v261: alert.posted's scan_start_to_post_s
     _phase_started = _scan_started
     phase_durations: dict[str, float] = {}
@@ -2285,7 +2294,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
         }
         scan_stats.update(_provider_health_fields(tickers, fresh_data, scan_stats))
         telemetry.log_scan_telemetry(scan_stats)
-        scan_events.emit_scan_finished(scan_stats)   # v261: where the telemetry row is written
+        scan_events.emit_scan_finished(scan_stats, extra=_render_extras())   # v261 row; v273 extras
         if telemetry.scan_slowdown():
             log.warning("Scan health: latest scan took %.1fs, more than 2x the median of "
                         "the prior 20 -- possible slowdown (network, cache, or universe "
