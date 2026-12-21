@@ -26,7 +26,7 @@ from swingbot.core.analytics import rth_pairs  # noqa: E402
 from swingbot.core.analytics.rth_record import LEDGER_ID  # noqa: E402
 from swingbot.core.backtesting.instrument import stats  # noqa: E402
 
-SPEC_RECORD = "docs/superpowers/specs/2026-12-04-v267-23h-plan-lifecycle-design.md"
+SPEC_RECORD = "docs/superpowers/specs/implemented/2026-12-04-v267-23h-plan-lifecycle-design.md"
 HYPOTHESIS = ("23h resting orders vs the RTH counterfactual: paired net R (live - RTH) over "
               "the union population, week-clustered 95% CI; CI wholly below zero turns "
               "EXT_ENTRIES off")
