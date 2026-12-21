@@ -24,12 +24,18 @@ lifecycle drain (`lifecycle_delivery`, which picks the sender by row kind).
 - `waker` lets a scan thread ask the event loop to drain now: at most one
   drain runs and at most one more is queued. The 30 s tick stays the retry
   path.
+- v273, simple-first rows (`full_pending` in the payload, ALERT_SIMPLE_FIRST):
+  the first claim runs the gates above, posts only the simple mirror, records
+  cooldown 'posted' and returns `REHOLD`; `lifecycle_delivery` re-holds the
+  row with the marks the sender left under `REHOLD_UPDATES`. A row without
+  `full_pending` is posted exactly as above.
 """
 import asyncio
 import functools
 import logging
 import os
 import threading
+import time
 
 import discord
 
@@ -41,7 +47,7 @@ from swingbot.core.market.session import market_today
 from swingbot.core.planning.plan_store import PlanStore
 from swingbot.core.planning.plan_types import PlanStatus
 from swingbot.core.scanning.alert_embeds import build_strategy_alert_embed
-from swingbot.core.scanning.alert_outbox import embed_from_doc
+from swingbot.core.scanning.alert_outbox import FULL_PENDING, embed_from_doc
 from swingbot.core.scanning.lifecycle_notifications import (
     BlockedDelivery, _blocked_from_discord, _channel_id,
 )
@@ -109,6 +115,27 @@ def _stale_reason(plan) -> str | None:
     return None
 
 
+def _phase(payload: dict) -> str:
+    """Which post a row owes (v273). `simple_done_at` marks a row past its
+    simple post; `full_pending` without it is a simple-first row still owing
+    its simple post; neither key is a v263 row, posted as it always was.
+    MIRROR_POSTED alone marks nothing: a v263 retry sets it too."""
+    if payload.get(SIMPLE_DONE_AT) is not None:
+        return "full_after_simple"
+    if payload.get(FULL_PENDING) is True:
+        return "simple"
+    return "two_phase"
+
+
+def _stale_outcome(plan) -> str | None:
+    """STALE (logged) for a plan that ended or expired, else None."""
+    stale = _stale_reason(plan)
+    if stale is None:
+        return None
+    log.info("alert for %s plan %s not posted: the plan is %s", plan.ticker, plan.plan_id, stale)
+    return STALE
+
+
 def _mark_mirror(event_id: str) -> None:
     notify_queue_repo().mark_payload(event_id, {MIRROR_POSTED: True})
 
@@ -162,35 +189,89 @@ def _forget(plan_id: str, task: asyncio.Task) -> None:
         task.exception()   # retrieved: a send that failed after its caller timed out is not re-logged
 
 
-async def _send_once(bot, destination, event: dict, plan):
-    """The send, shielded from the drain's timeout: a send Discord already
-    accepted runs on to record 'posted', and until it ends the row's retry
-    backs off (`alert_in_flight`) rather than posting it a second time."""
-    if plan.plan_id in _IN_FLIGHT:
+async def _shielded(plan_id: str, start):
+    """`start()` as one task per plan, shielded from the drain's timeout: a
+    send Discord already accepted runs on to its bookkeeping, and until it
+    ends the row's retry backs off (`alert_in_flight`) rather than posting
+    it a second time."""
+    if plan_id in _IN_FLIGHT:
         raise RuntimeError("alert_in_flight")
-    _IN_FLIGHT.add(plan.plan_id)
-    task = asyncio.ensure_future(_deliver(bot, destination, event, plan))
-    task.add_done_callback(functools.partial(_forget, plan.plan_id))
+    _IN_FLIGHT.add(plan_id)
+    task = asyncio.ensure_future(start())
+    task.add_done_callback(functools.partial(_forget, plan_id))
     return await asyncio.shield(task)
 
 
+async def _send_once(bot, destination, event: dict, plan):
+    """The full send, shielded (`_shielded`); a send that already landed
+    records 'posted' even when the drain timed out."""
+    return await _shielded(plan.plan_id,
+                           functools.partial(_deliver, bot, destination, event, plan))
+
+
+async def _gates(plan) -> str | None:
+    """A first post's gates, in this order: this plan already posted (HELD),
+    the plan ended (STALE), the symbol cooldown (HELD, 'suppressed'
+    recorded). None = post."""
+    if await asyncio.to_thread(cooldown.already_posted, plan):
+        return HELD
+    stale = _stale_outcome(plan)
+    if stale is not None:
+        return stale
+    if await asyncio.to_thread(cooldown.suppressed, plan):
+        await asyncio.to_thread(cooldown.record, plan, "suppressed")
+        return HELD
+    return None
+
+
+async def _send_simple(plan, simple_embed) -> bool:
+    """v273: the simple mirror alone. True once it landed; False with no simple
+    channel or no simple embed (the full alert then notifies). A configured
+    channel that refused it raises, so the drain retries the row."""
+    channel = alerts._simple_alert_channel()
+    if channel is None or simple_embed is None:
+        return False
+    if not await alerts._mirror(channel, simple_embed, plan):
+        raise RuntimeError("simple_send_failed")
+    return True
+
+
+async def _simple_post(plan, payload: dict) -> dict:
+    """The simple post and what follows Discord's ack: cooldown 'posted' (the
+    first post the partner sees records it) and `alert.simple_posted`.
+    Returns the payload marks `rehold` writes."""
+    mirrored = await _send_simple(plan, embed_from_doc(payload.get("simple_embed")))
+    await asyncio.to_thread(cooldown.record, plan, "posted")
+    marks = {SIMPLE_DONE_AT: time.time()}
+    if mirrored:
+        alerts._emit_simple_posted(plan, analysed_at=payload.get("analysed_at"))
+        marks[MIRROR_POSTED] = True
+    return marks
+
+
+async def _simple_phase(bot, event: dict, plan) -> str:
+    """v273: a simple-first row's first claim, past its gates. Posts the simple
+    alert (shielded, one per plan) and returns REHOLD with the payload marks
+    under `REHOLD_UPDATES`. `bot` is unused: the phases share one signature."""
+    event[REHOLD_UPDATES] = await _shielded(
+        plan.plan_id, functools.partial(_simple_post, plan, event["payload"]))
+    return REHOLD
+
+
 async def send_alert_event(bot, event: dict) -> str:
-    """Post one `alert` row; the Discord message id, or `HELD`."""
+    """Post one `alert` row; the Discord message id, `HELD`, `STALE`, or
+    `REHOLD` after a simple-first row's simple post (v273)."""
     payload = event["payload"]
     plan = await asyncio.to_thread(_load_plan, payload["plan_id"])
     if plan is None:
         raise BlockedDelivery("malformed_payload")
     if plan.plan_id in _IN_FLIGHT:
         raise RuntimeError("alert_in_flight")   # the drain backs off and retries
-    if await asyncio.to_thread(cooldown.already_posted, plan):
-        return HELD
-    stale = _stale_reason(plan)
-    if stale is not None:
-        log.info("alert for %s plan %s not posted: the plan is %s", plan.ticker, plan.plan_id, stale)
-        return STALE
-    if await asyncio.to_thread(cooldown.suppressed, plan):
-        await asyncio.to_thread(cooldown.record, plan, "suppressed")
-        return HELD
+    gate = await _gates(plan)
+    if gate is not None:
+        return gate
+    if _phase(payload) == "simple":
+        return await _simple_phase(bot, event, plan)
     destination = await _resolve_channel(bot, event)
     message = await _send_once(bot, destination, event, plan)
     if message is None:
