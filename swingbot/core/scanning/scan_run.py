@@ -1018,6 +1018,9 @@ class _AlertPass:
     posted: dict = field(default_factory=dict)
     suppressed: list = field(default_factory=list)
     sink: "early_post.EarlySink | None" = None
+    # v273 simple-first: the scan's alert finisher (None = ALERT_SIMPLE_FIRST
+    # off, or no early order). Set by _analyse; only _build_alert reads it.
+    finisher: "early_post.AlertFinisher | None" = None
     # v259 inputs of the pre-post rebuild (_rebuild_fn): the pass's intraday
     # snapshot and the ticker -> sector map.
     intraday: object = None
@@ -1079,6 +1082,18 @@ def _hand_over(item, ap: _AlertPass, alert: tuple, event_id: str | None) -> None
     ap.sink.fill(event_id, alert)
     ap.posted[result.ticker] = item.conf.score
     log.info("early post: %s (%s, %s) score=%s",
+             result.ticker, result.horizon_key, result.trend, item.conf.score)
+
+
+def _hand_over_simple(item, ap: _AlertPass, simple_embed, event_id: str) -> None:
+    """v273: store the simple alert on its outbox row (due at once) and mark the
+    ticker posted, so MAX_ALERTS_PER_SCAN and cluster suppression count it from
+    here. A storage error halts before any render is submitted; the stub's hold
+    posts the fallback embed."""
+    result = item.result
+    ap.sink.fill_simple(event_id, simple_embed, item.plan_v2)
+    ap.posted[result.ticker] = item.conf.score
+    log.info("early post (simple first): %s (%s, %s) score=%s",
              result.ticker, result.horizon_key, result.trend, item.conf.score)
 
 
@@ -1380,6 +1395,68 @@ def _render_alert_chart(item, ap: _AlertPass, df, h, nums, trade_id,
     return chart_path, chart_filename
 
 
+def _full_alert_builder(item, explanation, perf_stats, warning) -> Callable:
+    """The full alert as a function of its chart (v273): `build(chart_path,
+    chart_filename)` returns the 4-tuple `_hand_over` and `EarlySink.fill_full`
+    take. The switch-off path calls it inline right after the render, as before;
+    the simple-first path calls it on the alert-finisher thread, which reads
+    `item` only after the consumer is done with it."""
+    def build(chart_path, chart_filename) -> tuple:
+        embed = build_embed(item, explanation, perf_stats, warning, chart_filename,
+                            htf_info=item.htf_info, layout=config.ALERT_EMBED_LAYOUT)
+        lane_overlap.append_overlap_field(embed, item.result.ticker)   # v144: display only
+        # 4th element: the stripped-down text mirror for
+        # DISCORD_CHANNEL_TRADES_SIMPLE_ID. Built here, alongside the embed,
+        # because this is the only frame where the full `item` (result, conf,
+        # legacy plan AND plan_v2) is in scope -- the alert tuple itself only
+        # carries plan_v2. Rendered unconditionally and cheaply (string
+        # formatting, no chart); _send_alerts decides whether a simple channel
+        # is configured to receive it.
+        return (embed, chart_path, item.plan_v2, build_simple_alert(item))
+    return build
+
+
+class _NoChart:
+    """The render handle of an alert without a chart (no frame, or no job)."""
+
+    def result(self) -> "chart_worker.RenderOutcome":
+        return chart_worker.RenderOutcome(None, None, chart_worker.stages())
+
+
+def _simple_first(ap: _AlertPass, event_id: str | None) -> bool:
+    """v273: the simple-first order -- an early-order outbox row on a scan
+    whose finisher runs (ALERT_SIMPLE_FIRST=on, read once in _analyse)."""
+    return event_id is not None and ap.finisher is not None
+
+
+def _safe_chart_job(item, ap: _AlertPass, df, h, nums, trade_id, trendline_fit):
+    """`_chart_job`, or None when building it raised (the decision context):
+    the full alert then posts without a chart, as the in-thread path does."""
+    try:
+        return _chart_job(item, ap, df, h, nums, trade_id, trendline_fit)
+    except Exception as exc:
+        swallowed(log, "scan.run_scan.chart_job", exc,
+                  "Could not prepare the trade chart for %s: %s", item.result.ticker, exc,
+                  exc_info=True)
+        return None
+
+
+def _queue_full_alert(item, ap: _AlertPass, job, event_id: str, build) -> None:
+    """v273: submit the render (returns at once) and hand the full part to the
+    alert finisher; the consumer never waits on the chart."""
+    handle = _NoChart() if job is None else chart_worker.submit(job)
+    ap.finisher.submit(early_post.FullJob(event_id, item.result.ticker, handle, build))
+
+
+def _issue_simple_first(item, ap: _AlertPass, chart_args: tuple, event_id: str, build) -> None:
+    """v273 consumer side, after the trade is logged: annotate, store the simple
+    alert, then queue the chart and the full alert. Labels already ran (the
+    early order), so nothing between the two posts can withdraw the alert."""
+    _intraday_annotation(item)   # mutates item: before the simple alert and the finisher
+    _hand_over_simple(item, ap, build_simple_alert(item), event_id)
+    _queue_full_alert(item, ap, _safe_chart_job(item, ap, *chart_args), event_id, build)
+
+
 def _apply_alert_labels(item, ap: _AlertPass, *, early: bool = False) -> str | None:
     """Flag (never hide) the heat, cluster and kill-switch blocks on the item.
     On the early order (v263) this runs before persist, so the candidate's
@@ -1474,7 +1551,8 @@ def _rejected_at_issue(item, ap: _AlertPass, already_open: bool) -> bool:
 
 def _build_alert(item, ap: _AlertPass, requote) -> str:
     """One alert-loop item (v263: shared by the end-of-scan pass and the
-    early-post consumer). Returns an ALERT_OUTCOMES value."""
+    early-post consumer; v273: on the simple-first order the chart and the full
+    alert are left to the alert finisher). Returns an ALERT_OUTCOMES value."""
     result, plan, conf = item.result, item.plan, item.conf
     already_open = _already_open(item, ap)
     if already_open and ap.require_confirmation:
@@ -1541,23 +1619,18 @@ def _build_alert(item, ap: _AlertPass, requote) -> str:
 
     perf_stats = ap.trade_log.get_stats(conf.level)
     warning = _open_count_warning(ap)
-    chart_path, chart_filename = _render_alert_chart(item, ap, df, h, nums, trade_id, trendline_fit)
-    if not early:
-        _apply_alert_labels(item, ap)
-    _intraday_annotation(item)
-
-    embed = build_embed(item, explanation, perf_stats, warning, chart_filename,
-                        htf_info=item.htf_info, layout=config.ALERT_EMBED_LAYOUT)
-    lane_overlap.append_overlap_field(embed, result.ticker)   # v144: display only
-    # 4th element: the stripped-down text mirror for
-    # DISCORD_CHANNEL_TRADES_SIMPLE_ID. Built here, alongside the embed,
-    # because this is the only frame where the full `item` (result, conf,
-    # legacy plan AND plan_v2) is in scope -- the alert tuple itself only
-    # carries plan_v2. Rendered unconditionally and cheaply (string
-    # formatting, no chart); _send_alerts decides whether a simple channel
-    # is configured to receive it.
-    alert = (embed, chart_path, item.plan_v2, build_simple_alert(item))
-    _hand_over(item, ap, alert, event_id)
+    build = _full_alert_builder(item, explanation, perf_stats, warning)
+    if _simple_first(ap, event_id):
+        # v273: the simple alert is stored now; the chart and the full alert
+        # follow on the alert-finisher thread.
+        _issue_simple_first(item, ap, (df, h, nums, trade_id, trendline_fit), event_id, build)
+    else:
+        chart_path, chart_filename = _render_alert_chart(item, ap, df, h, nums, trade_id,
+                                                         trendline_fit)
+        if not early:
+            _apply_alert_labels(item, ap)
+        _intraday_annotation(item)
+        _hand_over(item, ap, build(chart_path, chart_filename), event_id)
     ap.funnel.record_item(item, "send")
 
     # Secondary alerting (email / push) -- fires only for high-confidence,
