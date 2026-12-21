@@ -321,11 +321,17 @@ def _handle_reload_signal():
 
 
 def _handle_term_signal():
-    """v273: SIGTERM kills the chart worker, then stops the bot exactly as before.
+    """v273: SIGTERM kills the chart worker, then hands the signal back to its
+    default action, as before v273.
 
-    discord.py installs no SIGTERM handler, so the default action stopped the
-    bot; this restores that action and re-sends the signal. try/finally, not
-    except: the bot stops even if the shutdown raised.
+    discord.py installs no SIGTERM handler, so the default action is what the
+    bot always got; this restores that action and re-sends the signal. That
+    ends the process only where the default action applies: in the container
+    the bot runs as PID 1, which the kernel never lets a default-action signal
+    end, so the re-sent SIGTERM is ignored and docker's SIGKILL after the stop
+    grace period ends the bot -- unchanged from before v273, but the worker is
+    already dead by then. try/finally, not except: the signal is re-sent even
+    if the shutdown raised.
     """
     from swingbot.core.scanning import chart_worker
     try:
