@@ -25,7 +25,11 @@ consumer stores the simple alert, submits the chart render and hands the
 finisher a `FullJob`; the finisher waits on the render, builds the full alert
 and calls `EarlySink.fill_full`. A halting storage error there halts the
 consumer before its next item, and `EarlyPoster.finish` joins the finisher
-(timeout ALERT_FULL_HOLD_S) after the consumer and raises that halt.
+(timeout ALERT_FULL_HOLD_S) after the consumer and raises that halt. A halt
+the finisher hits after that join timed out stays on `AlertFinisher.halted`;
+scan_run's end pass raises it before its next build. Every in-thread chart
+render takes chart_worker's render lock, so a finisher still rendering never
+draws at the same time as the end pass.
 """
 from __future__ import annotations
 

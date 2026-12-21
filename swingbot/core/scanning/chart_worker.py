@@ -70,15 +70,21 @@ def stages(*, queue_s: float | None = None, render_s: float | None = None,
             "render_pickle_s": _seconds(pickle_s)}
 
 
+_render_lock = threading.Lock()   # one in-thread render at a time: pyplot is not thread-safe
+
+
 def run_inline(job: ChartJob, *, queue_s: float | None = None,
                pickle_s: float | None = None) -> RenderOutcome:
     """Render in this thread, as the bot always has. Raises what the render raises.
 
     `queue_s` and `pickle_s` are passed by the worker's in-thread fallback
     (V273-9) so a fallback still reports the time the worker path spent.
+    In-thread renders take turns (the alert finisher's fallback and the end
+    pass may render at once); `render_s` starts once this one's turn comes.
     """
-    started = time.monotonic()
-    path = job.fn(*job.args, **job.kwargs)
+    with _render_lock:
+        started = time.monotonic()
+        path = job.fn(*job.args, **job.kwargs)
     return RenderOutcome(path, job.chart_filename,
                          stages(queue_s=queue_s, render_s=time.monotonic() - started,
                                 pickle_s=pickle_s))

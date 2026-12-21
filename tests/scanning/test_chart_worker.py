@@ -289,3 +289,23 @@ def test_a_chart_error_that_raises_in_thread_too_reaches_the_caller_uncounted(po
         chart_worker.submit(_job(_always_fail)).result()
     assert chart_worker._failures == 0 and not pools[0]._processes[4242].killed
 
+
+
+def test_in_thread_renders_never_overlap(pools):
+    """pyplot is not thread-safe: the finisher's fallback and the end pass's
+    render, on two threads, take turns."""
+    inside, overlaps = [], []
+
+    def draw(path):
+        inside.append(path)
+        overlaps.append(len(inside))
+        time.sleep(0.2)
+        inside.remove(path)
+        return path
+    threads = [threading.Thread(target=chart_worker.run_inline, args=(_job(draw, f"/c/{n}.png"),))
+               for n in range(3)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(5)
+    assert len(overlaps) == 3 and max(overlaps) == 1
