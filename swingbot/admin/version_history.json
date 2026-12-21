@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21 08:41:42 UTC",
+  "generated_at": "2026-12-21 14:42:28 UTC",
   "basis": "Versions observed together in VERSION.json. Both containers build from one image, so a pair here shipped as a unit. This is a record of what was released together, not a statement that the pair was tested.",
   "components": [
     "ui",
@@ -7,7 +7,7 @@
   ],
   "current": {
     "ui": "1.63.0",
-    "bot": "2.25.0"
+    "bot": "2.26.0"
   },
   "releases": [
     {
@@ -3449,6 +3449,19 @@
       },
       "changed": [
         "ui",
+        "bot"
+      ]
+    },
+    {
+      "date": "2026-12-21",
+      "last_seen": "2026-12-21",
+      "commit": "c1b3530c",
+      "subject": "release(bot): 2.26.0 -- simple-first alerts and the chart render process, both switches off (v273)",
+      "versions": {
+        "ui": "1.63.0",
+        "bot": "2.26.0"
+      },
+      "changed": [
         "bot"
       ]
     }
