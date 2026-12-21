@@ -458,3 +458,73 @@ guess; where one changes §2, **this section wins**.
     release 3. Release 2's cue test covers the row and the announcer; the status button's priority is release 3.
     The plan searches `.claude/` and `AGENTS.md` for `sbCountUp`, `att-halo` and `MID_MOTION_CASES`, and
     `docs/guide/07-trade-plan.md:181` is updated in release 2.
+
+## Brief-time corrections, release 3 (2026-12-21)
+
+The release-3 code brief (`.superpowers/briefs/2026-12-16-v277-trading-desk-3-bar-charts.md` §6) found 20 places
+where §3 and the code disagree or §3 is silent. Each is settled here; this section wins over §3.
+
+1. **The bar's heading.** `RouteTitleService` gains `heading: Signal<string>`, the detail when one is set and
+   the route title otherwise. The bar's `<h1>` and `document.title` both read it (`SubtitleTitleStrategy`
+   writes the route title, then follows `heading`). Pages that override the title today call `setDetail`:
+   ticker detail (the symbol), calendar day (the long date), guide (the chapter title), trade detail
+   ("NVDA #812"). The parent link is named by the route's parent title ("‹ Trades").
+2. **Pages without the shell keep their own `<h1>`.** The anonymous Credit page draws its `<h1>` in its own
+   template, outside `sb-page`, so `public-credit.spec.ts` still finds exactly one. The sign-in page's
+   `h1.mark` shows the wordmark (accessible name "swingbot"). The shell test's "one `<h1>` per route" covers
+   shell routes only; each public page's spec asserts its own.
+3. **`sb-chart-toolbar` keeps its name** (v278 gate A12). Its `.pill/.btn/.item` styles go; it composes
+   `sb-button` and `sb-segmented`. The Dashboard's `sb-equity-candles` moves its Interval control and its
+   "Trades counted" basis control onto it, both as `sb-segmented`.
+4. **`live-state.ts` words every rank.** It gains pure helpers for ranks 4, 5, 8 and 9 that take the store
+   values as input (it reads no store). The stream splits: `dead` is rank 3 "Disconnected"; `degraded` joins
+   rank 6 "Data stale". `LiveWarning`, `liveWarnings`, `alarmFor` and their specs change with it.
+5. **Market shock gets a banner, new**, like ranks 2 and 3: "ranks 1 to 5 also banners" (§3.2's table of
+   current elements) is the intent; the rank table's plain "Yes" was wrong, since no shock banner exists today.
+6. **Ranks 8 and 9.** Rank 8 is shown when the daily regime banner is not null (any regime but NORMAL; label
+   = the regime's own word, e.g. "Correction") or the intraday segment reads Down during a session (label
+   "Intraday down", phone "Down"). Up, Neutral, Off hours and No data are normal. Rank 9 uses a new
+   sentence-case phase table in `live-state.ts`: regular "Market open" / "Open"; pre "Pre-market" / "Pre";
+   after "After hours" / "After"; overnight "Overnight" / "Overnight"; pause "Market pause" / "Pause";
+   closed "Market closed" / "Closed". `MARKET_CHIP_TEXT` is deleted with the chips.
+7. **Killswitch labels are two:** "Killswitch engaged" and "Killswitch unknown" (phone "Killswitch"; v278 gate
+   A4 greps the second). The killswitch strip stays below the bar, unchanged.
+8. **Index sessions.** `TapeRow` has no session field and new API fields are out of scope, so the menu shows
+   one market-wide phase line at the head of the index group, and each index's price age (`age_s`) beside
+   its figure.
+9. **"Open activity" uses `sb-drawer` as it is**: a right drawer from 640, a bottom sheet below 640 (§3.2's
+   "below 1024" was wrong). The `shell.dock` preference's readers (`DOCK_PREF_KEY`, `readDockOpen`,
+   `dockDefaultOpen`, `DockState`) are deleted; the stored value is left in place and ignored (no migration).
+10. **What replaces the column's checks.** Split view's fold (`foldLive`, `FOLDED_LIVE_PX`, `LIVE_COLUMN_SELECTOR`,
+    `DockState.folded`) goes with the column; `split-host.ts` sizes its drawer from a token, not the column.
+    The layout audit's `dock` check (`DOCK_RULES`, `dockVerdict`, `DOCK_SELECTORS`, the dock probe) becomes a
+    `status` check: at each width it opens the status menu, then "Open activity", and fails on overflow,
+    clipping or a target under 44px on touch. `ui-design.md`'s dock lines are rewritten.
+11. **Avatar halo and lock.** The profile button's bot halo is deleted (rank 2 says it). `ui/icon.ts` gains a
+    `lock` glyph for the phone viewer's badge.
+12. **Release 2's deferrals.** The live pill's `CLOSED` chip reads "Market closed" (sentence case, the rank 9
+    table). Fill markers read "Buy", "Sell", "Target 1", "Gap", "Stop", "Exit". shell.spec's announce-cue
+    literals follow `CUE_LABEL`.
+13. **Line colours.** The plan lines already match §3.3 and stay. New: `ChartPalette` gains `chart1` and
+    `chart2`; MACD's pair uses them, and RSI moves from `accent` to `chart1`, so no amber line on a price
+    chart is anything but an entry.
+14. **Candles.** Every LightweightCharts candle chart (equity, trade, ticker) caps the body at 12px through the
+    library's maximum bar spacing; the implementer checks the option exists in the installed 5.2.x and stops
+    and reports if it does not. The fewer-than-12 rule applies to the equity chart only, counts the loaded
+    set for the selected range (not the visible window) on every interval, and swaps the series when data
+    loads, never mid-pan. The constant and the rule live in `equity-candles.model.ts` (v278 gate A13).
+15. **Axes.** LightweightCharts charts set `layout.fontFamily` to the resolved `--font-mono`. `sb-line-chart`
+    draws its axis labels and unit at its measured width (as `chart-width.ts` does), never as stretched SVG
+    text. Exempt, because they label their values directly: sparklines, donut, gauge, bar list, heatmap,
+    exposure strip. The histogram draws axes.
+16. **Progress strips.** The route load bar moves from the bar's top edge to its bottom edge, where the scan
+    strip already hangs.
+17. **Width budget is declared, not measured,** as release 2 chose for toolbars: each band shows the items its
+    row of §3.1 lists and the title ellipsises. The 96px figure becomes an audit check at 390, 640 and 1024.
+    The Dashboard tape keeps its index tiles; the bar's indices repeat them by design.
+18. **One back link per width.** The bar owns the parent link from 640; v278's `[page-back]` slot shows below
+    640 only. (Recorded in the v278 plan's Handoff.)
+19. **Static subtitles go entirely:** the 16 route `data.subtitle` strings, `RouteTitleService.subtitle`,
+    `subtitleOf`, `Page.description` and the specs that pin them. Calendar day's caption stays (it carries
+    data); Credit's description goes.
+20. Release 1 edits `alarm-chip`, `live-strip` and `live-edge-tab` that release 3 deletes: expected churn.
