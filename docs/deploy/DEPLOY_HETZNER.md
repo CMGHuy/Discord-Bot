@@ -1080,6 +1080,10 @@ already running keeps the value it read at its start.
 Session read-back (read-only):
 - Latency: `bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot python scripts/ops/events_report.py --date <YYYY-MM-DD> --json"`
   gives `latency.signal_to_post_s` and `latency.touch_to_detect_s`.
+- Alert clocks for one NY session (v273: read from the events file, never the shadow file):
+  `bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot python scripts/reports/early_post_report.py --date <YYYY-MM-DD> --previous <previous weekday>"`.
+  The shadow end-of-scan set (`logs/early_post_shadow.jsonl`) is removed one
+  release after the `ALERT_EARLY_POST` verdict (V263-24); the report stays.
 - Early posting: the `ALERT_EARLY_POST` verdict and its numbers are in the
   v263 spec's `## Results`. The shadow end-of-scan set, its JSONL file and its
   report were removed by V263-24. Production file deleted 2026-12-15 (296 lines).
@@ -1091,6 +1095,65 @@ release: older images block the queue's `alert` rows as `malformed_payload`
 (LIFECYCLE_NOTIFICATIONS.md § Rollback). Never set `STREAM_MONITOR=on` on a
 dev instance in the hope that it connects. `PROCESS_ROLE` keeps it off there,
 and Alpaca allows one stream socket per account.
+
+### v273 simple-first alerts and chart render process rollout
+
+| Flag | Default | Production value | Set |
+|---|---|---|---|
+| `ALERT_SIMPLE_FIRST` | `off` | `off` | with the v273 release (V273-16) |
+| `CHART_RENDER_PROCESS` | `off` | `off` | with the v273 release (V273-16) |
+| `ALERT_FULL_HOLD_S` | `120` | default, never set in `.env` | — |
+| `CHART_RENDER_TIMEOUT_S` | `20` | default, never set in `.env` | — |
+
+All four are `.env` keys (admin section "Scanning & Session"), hot-reloaded on SIGHUP.
+`ALERT_SIMPLE_FIRST` is read once per scan, so a scan already running keeps
+the order it started with. `CHART_RENDER_PROCESS` is read per render call.
+`ALERT_SIMPLE_FIRST=on` needs `ALERT_EARLY_POST=on`; without it the bot
+logs one warning per config load and posts as before. `ALERT_FULL_HOLD_S`
+below `2 × CHART_RENDER_TIMEOUT_S + 30` is raised to `max(120, floor)` with
+one warning naming the floor.
+
+What each switch does:
+- `ALERT_SIMPLE_FIRST=on`: once the plan is stored and the paper trade is
+  logged, the simple alert posts to the simple-alerts channel (cooldown
+  recorded there). The full alert with its chart follows silently from the
+  same stored plan when the `alert-finisher` thread fills it. A full part
+  not filled within `ALERT_FULL_HOLD_S` posts the plan's fallback embed
+  without a chart (`fallback` on `alert.posted`).
+- `CHART_RENDER_PROCESS=on`: alert charts render in one spawned worker
+  process (bot container only) instead of the scan's threads. A render past
+  `CHART_RENDER_TIMEOUT_S` (counted from the job's start) is killed, the pool
+  is recreated, and that chart renders in-thread. After 3 failures in one
+  scan the rest of that scan renders in-thread. A SIGHUP that turns the
+  switch off shuts the worker down. The worker's RSS is on every
+  `scan.finished` event (`render_worker_rss_mb`), beside `scan_workers`.
+
+One switch per full NYSE weekday session, in order: `ALERT_SIMPLE_FIRST`
+(V273-17), then `CHART_RENDER_PROCESS` (V273-18). Set and unset each through
+`mirror-prod`, then update the row above and commit:
+`bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && python3 scripts/ops/env_set.py ALERT_SIMPLE_FIRST on && docker compose kill -s HUP bot"`.
+Read each session after 02:00 Berlin (20:00 New York), when the day's
+events file is complete. The pass rules are pre-registered in the v273 spec
+(§ Rollout). A session with fewer than 5 alerts is not judged, and the next
+weekday is the session.
+
+Session read-back (read-only):
+- Config: `bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot python -c \"import swingbot.config as c; print(c.ALERT_EARLY_POST, c.ALERT_SIMPLE_FIRST, c.CHART_RENDER_PROCESS, c.ALERT_FULL_HOLD_S, c.CHART_RENDER_TIMEOUT_S, c.SCAN_WORKERS)\""`.
+- Clocks and rules: `bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot python scripts/reports/early_post_report.py --date <YYYY-MM-DD> --previous <previous weekday>"`.
+- Rows still waiting for their full part:
+  `bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T db psql -U swingbot -d swingbot -c \"SELECT count(*) FROM manual_close_notify WHERE delivered_at IS NULL AND doc->>'kind' = 'alert' AND doc->'payload'->>'full_pending' = 'true'\""`.
+
+Rollback, in this order:
+1. Both switches `off` first (`env_set.py` + `docker compose kill -s HUP bot`).
+   New rows then go through the v263 two-phase path.
+2. Wait until the pending-full count above is 0. That takes at most
+   `ALERT_FULL_HOLD_S` after the last early scan.
+3. Only then roll the code back with `scripts/ops/rollback_code.sh`
+   (code-only, v220; `/rollback`) to a v263-or-newer image. Older images block
+   `alert` rows (LIFECYCLE_NOTIFICATIONS.md § Rollback). A v263-era image that
+   meets a leftover `full_pending` row posts its stored simple embed and the
+   plan's fallback full embed without a chart: degraded, not lost. Step 2
+   exists to avoid that.
 
 ### v266 session clock and RTH-only daily bars
 

@@ -41,6 +41,24 @@ rows count in the health panel's pending, blocked and oldest-age figures
 like any other row. The 30-second watcher tick re-sends them after a restart
 or a Discord outage, at least once and with the same Event ID.
 
+## Alert rows with simple-first (v273)
+
+With `ALERT_SIMPLE_FIRST=on` (and `ALERT_EARLY_POST=on`) an `alert` row has
+three phases. The stub is written as in v263. The simple fill stores the
+simple embed and sets `full_pending: true`, which makes the row due at once.
+Delivery then posts only the simple alert, records the symbol cooldown, and
+re-holds the row (outcome `reheld` in the tick log) with `simple_done_at` set
+and its attempt count lowered by one, so the hold never counts toward
+`ALERT_MAX_ATTEMPTS`. The full fill stores the full embed and the chart path
+and clears `full_pending`. The next claim posts the full alert silently, with
+no second simple post and no second cooldown record. A row still
+`full_pending` when its `ALERT_FULL_HOLD_S` hold expires posts the plan's
+fallback embed without a chart. A plan that ends between the two posts is
+acknowledged stale; its own lifecycle message is delivered as usual. A
+re-held row counts as pending in the health panel, so an oldest-pending age
+up to `ALERT_FULL_HOLD_S` is normal while this switch is on. A row without
+`full_pending` (any v263 row) takes the v263 path unchanged.
+
 ## Rollback
 
 Prefer a forward repair. If rollback is required, stop the new consumer and pause admin close/cancel writes first; take and verify a database backup and record the pending queue. Application and schema rollback must be planned together. The downgrade copies promoted delivery fields into doc and preserves every queue row and immutable snapshot; a later re-upgrade preserves canonical identity.
@@ -54,3 +72,10 @@ An old application still contains destructive draining and cannot safely consume
 to the v263 release or newer only. To stop new rows, set
 `ALERT_EARLY_POST=off` (DEPLOY_HETZNER.md § v263 early alerts and stream
 monitor rollout); rows already queued are still delivered by this release.
+
+**v273 `full_pending` rows.** Before any image rollback, set
+`ALERT_SIMPLE_FIRST=off` and wait until no undelivered `alert` row has
+`full_pending: true` (DEPLOY_HETZNER.md § v273 simple-first alerts and chart
+render process rollout gives the read-only count). A v263-era image that
+meets such a row posts its stored simple embed and the plan's fallback full
+embed without a chart.

@@ -812,3 +812,12 @@ def test_an_unclamped_stop_renders_as_before(monkeypatch):
         explanation = build_explanation(_fake_scenario_result(), plan=plan_v2)
         assert "Stop at **95.00** (-5.0%)" in explanation
         assert "reverses → stop 95.00." in explanation
+
+
+@pytest.mark.parametrize("engine", ["off", "on"])
+def test_the_full_embed_carries_the_entry_its_simple_embed_speaks(monkeypatch, engine):
+    """v273 level check: build_embed sets the entry_price extra the simple builders set."""
+    monkeypatch.setattr(config, "PLAN_ENGINE_V2", engine)
+    item = make_item(plan_v2=make_plan_v2() if engine == "on" else None)
+    full, simple = _build(item), build_simple_alert(item)
+    assert full.entry_price is not None and full.entry_price == simple.entry_price

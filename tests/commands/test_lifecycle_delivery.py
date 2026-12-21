@@ -64,7 +64,7 @@ def test_empty_tick_prunes_once_and_logs_distinct_counts(monkeypatch, caplog):
     sender = AsyncMock()
     with caplog.at_level(logging.INFO, logger=delivery.__name__):
         counts = run(repo, monkeypatch, sender)
-    assert counts == dict(attempted=0, acknowledged=0, retried=0, blocked=0)
+    assert counts == dict(attempted=0, acknowledged=0, retried=0, blocked=0, reheld=0)
     assert len(repo.prunes) == 1
     sender.assert_not_awaited()
     assert "attempted=0 acknowledged=0 retried=0 blocked=0" in caplog.text
@@ -78,7 +78,7 @@ def test_claim_send_ack_order_and_twenty_event_bound(monkeypatch):
         return "discord-" + event["event_id"]
 
     counts = run(repo, monkeypatch, send)
-    assert counts == dict(attempted=20, acknowledged=20, retried=0, blocked=0)
+    assert counts == dict(attempted=20, acknowledged=20, retried=0, blocked=0, reheld=0)
     assert len(repo.events) == 1
     assert len(repo.claims) == 20
     assert len({owner for owner, at in repo.claims}) == 1
@@ -104,7 +104,7 @@ def test_tick_identity_and_completion_clock_are_fresh(monkeypatch):
 def test_retry_schedule_uses_persisted_attempt_count(monkeypatch, attempt, delay):
     repo = Repo([claimed(attempt=attempt)])
     counts = run(repo, monkeypatch, AsyncMock(side_effect=OSError("private details")))
-    assert counts == dict(attempted=1, acknowledged=0, retried=1, blocked=0)
+    assert counts == dict(attempted=1, acknowledged=0, retried=1, blocked=0, reheld=0)
     assert repo.retries[0]["delay_s"] == delay
     assert repo.retries[0]["error_code"] == "network_error"
     assert repo.retries[0]["token"] == "token1"
@@ -134,7 +134,7 @@ def test_blocked_event_is_retained_and_next_event_still_sends(monkeypatch):
     repo = Repo([claimed(1), claimed(2)])
     sender = AsyncMock(side_effect=[BlockedDelivery("permission_denied"), "42"])
     counts = run(repo, monkeypatch, sender)
-    assert counts == dict(attempted=2, acknowledged=1, retried=0, blocked=1)
+    assert counts == dict(attempted=2, acknowledged=1, retried=0, blocked=1, reheld=0)
     assert repo.retries[0]["delay_s"] == 900
     assert repo.retries[0]["blocked"] is True
     assert repo.acks[0][0] == "E2"
@@ -145,7 +145,7 @@ def test_failed_ack_does_not_reschedule_or_claim_success(monkeypatch, caplog, re
     repo = Repo([claimed(1), claimed(2)])
     repo.ack_result = result
     counts = run(repo, monkeypatch, AsyncMock(return_value="42"))
-    assert counts == dict(attempted=2, acknowledged=0, retried=0, blocked=0)
+    assert counts == dict(attempted=2, acknowledged=0, retried=0, blocked=0, reheld=0)
     assert len(repo.acks) == 2
     assert not repo.retries  # leave intent leased for expiration after ambiguous acceptance
     assert "private db password" not in caplog.text
@@ -158,7 +158,7 @@ def test_failed_reschedule_is_isolated_and_not_counted(monkeypatch, caplog, resu
     repo = Repo([claimed(1), claimed(2)])
     repo.retry_result = result
     counts = run(repo, monkeypatch, AsyncMock(side_effect=[OSError("private"), "42"]))
-    assert counts == dict(attempted=2, acknowledged=1, retried=0, blocked=0)
+    assert counts == dict(attempted=2, acknowledged=1, retried=0, blocked=0, reheld=0)
     assert "private db password" not in caplog.text
 
 

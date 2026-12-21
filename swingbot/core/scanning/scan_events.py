@@ -104,12 +104,18 @@ def emit_quotes_summary(sources, ages_s=()) -> None:
     events.emit("quotes.summary", **summary)
 
 
-def emit_scan_finished(scan_stats) -> None:
-    """One `scan.finished` per scan, from the telemetry row's own values."""
+def emit_scan_finished(scan_stats, *, extra: dict | None = None) -> None:
+    """One `scan.finished` per scan, from the telemetry row's own values.
+
+    v273: `extra` adds optional fields (`scan_workers`, `render_worker_rss_mb`);
+    it never overrides the five catalogue fields.
+    """
     try:
         fields = {key: scan_stats[key] for key in _SCAN_KEYS}
         fields["phases_s"] = dict(fields["phases_s"])
     except Exception as exc:  # noqa: BLE001 - a malformed row never stops the scan
         swallowed(log, "infra.scan_events.scan_finished", exc, level=logging.WARNING)
         return
+    for key, value in (extra or {}).items():
+        fields.setdefault(key, value)
     events.emit("scan.finished", **fields)

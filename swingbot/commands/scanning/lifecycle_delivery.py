@@ -11,13 +11,14 @@ from uuid import uuid4
 
 import discord
 
+from swingbot import config
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.db.repositories.notify_queue import notify_queue_repo
 from swingbot.core.scanning.lifecycle_notifications import (
     BlockedDelivery, send_lifecycle_notification,
 )
 
-from .alert_delivery import send_alert_event
+from .alert_delivery import REHOLD, REHOLD_UPDATES, send_alert_event
 
 log = logging.getLogger(__name__)
 _DELAYS = (5, 15, 60, 300, 900)
@@ -112,6 +113,30 @@ def _abandon(repo, event, error, clock):
     return _acknowledge(repo, event, ABANDONED, clock)
 
 
+def _rehold(repo, event, clock):
+    """v273: the simple phase posted and the row waits for its full part
+    (ALERT_FULL_HOLD_S). Not delivered, so not acknowledged; not a failed
+    attempt, so `rehold` gives the claim's attempt back. The marks the sender
+    left (`REHOLD_UPDATES`) are written under the same owned-row lock."""
+    try:
+        committed = repo.rehold(event["event_id"], event["lease_token"], now=clock(),
+                                hold_s=config.ALERT_FULL_HOLD_S,
+                                updates=event.get(REHOLD_UPDATES))
+    except Exception as exc:
+        swallowed(log, "ops.lifecycle_rehold", exc,
+                  "lifecycle delivery event=%s cause=rehold_storage_failed", event["event_id"],
+                  level=logging.ERROR)
+        return None
+    if not committed:
+        # The lease ran out under the simple post: the next claim finds the
+        # cooldown row the simple phase wrote without its marks, and
+        # `_recover_simple` re-holds the row or posts its full alert.
+        log.error("lifecycle delivery event=%s cause=stale_rehold: the simple alert posted "
+                  "but the row was not re-held; the next claim recovers it", event["event_id"])
+        return None
+    return "reheld"
+
+
 async def _deliver_one(bot, repo, event, clock):
     try:
         send = _SENDERS.get(event.get("kind"), send_lifecycle_notification)
@@ -124,6 +149,8 @@ async def _deliver_one(bot, repo, event, clock):
         if _out_of_attempts(event):
             return _abandon(repo, event, error, clock)
         return _reschedule(repo, event, error, clock)
+    if message_id == REHOLD:
+        return _rehold(repo, event, clock)
     return _acknowledge(repo, event, message_id, clock)
 
 
@@ -131,7 +158,7 @@ async def deliver_lifecycle_tick(bot, *, repo=None, now=None) -> dict[str, int]:
     queue = notify_queue_repo() if repo is None else repo
     clock = now if now is not None else lambda: datetime.now(timezone.utc)
     owner = str(uuid4())
-    counts = dict(attempted=0, acknowledged=0, retried=0, blocked=0)
+    counts = dict(attempted=0, acknowledged=0, retried=0, blocked=0, reheld=0)
     _prune(queue, clock)
     try:
         for _ in range(20):
@@ -143,6 +170,7 @@ async def deliver_lifecycle_tick(bot, *, repo=None, now=None) -> dict[str, int]:
             if outcome is not None:
                 counts[outcome] += 1
     finally:
-        log.info("lifecycle delivery attempted=%d acknowledged=%d retried=%d blocked=%d",
-                 counts["attempted"], counts["acknowledged"], counts["retried"], counts["blocked"])
+        log.info("lifecycle delivery attempted=%d acknowledged=%d retried=%d blocked=%d "
+                 "reheld=%d", counts["attempted"], counts["acknowledged"], counts["retried"],
+                 counts["blocked"], counts["reheld"])
     return counts

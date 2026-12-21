@@ -9,7 +9,11 @@ SPEC = {
     "quotes.summary": {"by_source", "age_s_p50", "age_s_p95", "age_s_max", "missing"},
     "ratelimit.hit": {"service", "endpoint", "retry_after_s"},
     "budget.failed_open": {"operation", "reason"},
-    "alert.posted": {"ticker", "horizon", "direction", "signal_to_post_s", "scan_start_to_post_s"},
+    "alert.posted": {"ticker", "horizon", "direction", "signal_to_post_s", "scan_start_to_post_s",
+                     "render_queue_s", "render_s", "render_pickle_s", "embed_s",
+                     "simple_to_full_s", "clamped"},                    # v273 stage fields
+    "alert.simple_posted": {"ticker", "horizon", "direction", "simple_signal_to_post_s",
+                            "clamped"},                                  # v273
     "exit.detected": {"ticker", "kind", "touch_to_detect_s", "source"},
     "alert.suppressed": {"ticker", "by_ticker", "score", "by_score"},     # v263
     "stream.down": {"reason", "symbols"},                                 # v263

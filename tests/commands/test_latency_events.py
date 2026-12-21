@@ -66,7 +66,10 @@ def test_a_posted_plan_alert_is_one_event_with_the_scan_start_latency(emitted, q
     _post(_Channel(), PLAN)
     assert emitted == [("alert.posted", {"ticker": "AAPL", "horizon": "2w",
                                          "direction": "bullish", "signal_to_post_s": None,
-                                         "scan_start_to_post_s": 42.5})]
+                                         "scan_start_to_post_s": 42.5, "clamped": False,
+                                         "render_queue_s": None, "render_s": None,
+                                         "render_pickle_s": None, "embed_s": None,
+                                         "simple_to_full_s": None})]
 
 
 def test_before_any_scan_the_latency_is_null_not_zero(emitted, quiet_post, monkeypatch):

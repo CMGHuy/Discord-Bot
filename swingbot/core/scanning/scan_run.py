@@ -51,7 +51,7 @@ from swingbot.core.tracking import plan_links
 from swingbot.core.tracking.performance import TradeLog
 from swingbot.scan_params import ScanParams
 
-from . import (analyze, dedup, early_post, fetch, fetch_async, intraday_gate, intraday_scan, lane_overlap,
+from . import (analyze, chart_worker, dedup, early_post, fetch, fetch_async, intraday_gate, intraday_scan, lane_overlap,
                progress_store, regime_scan, rejection_recorder, runstate, scan_events, shock_scan,
                short_funnel, strategy_pass, telemetry)
 from . import structure as analysis_structure
@@ -1018,6 +1018,9 @@ class _AlertPass:
     posted: dict = field(default_factory=dict)
     suppressed: list = field(default_factory=list)
     sink: "early_post.EarlySink | None" = None
+    # v273 simple-first: the scan's alert finisher (None = ALERT_SIMPLE_FIRST
+    # off, or no early order). Set by _analyse; only _build_alert reads it.
+    finisher: "early_post.AlertFinisher | None" = None
     # v259 inputs of the pre-post rebuild (_rebuild_fn): the pass's intraday
     # snapshot and the ticker -> sector map.
     intraday: object = None
@@ -1079,6 +1082,18 @@ def _hand_over(item, ap: _AlertPass, alert: tuple, event_id: str | None) -> None
     ap.sink.fill(event_id, alert)
     ap.posted[result.ticker] = item.conf.score
     log.info("early post: %s (%s, %s) score=%s",
+             result.ticker, result.horizon_key, result.trend, item.conf.score)
+
+
+def _hand_over_simple(item, ap: _AlertPass, simple_embed, event_id: str) -> None:
+    """v273: store the simple alert on its outbox row (due at once) and mark the
+    ticker posted, so MAX_ALERTS_PER_SCAN and cluster suppression count it from
+    here. A storage error halts before any render is submitted; the stub's hold
+    posts the fallback embed."""
+    result = item.result
+    ap.sink.fill_simple(event_id, simple_embed, item.plan_v2)
+    ap.posted[result.ticker] = item.conf.score
+    log.info("early post (simple first): %s (%s, %s) score=%s",
              result.ticker, result.horizon_key, result.trend, item.conf.score)
 
 
@@ -1317,48 +1332,129 @@ def _open_count_warning(ap: _AlertPass) -> str | None:
     return warning
 
 
+def _chart_job(item, ap: _AlertPass, df, h, nums, trade_id,
+               trendline_fit) -> "chart_worker.ChartJob | None":
+    """v273: the alert's render call as data; None without a frame.
+
+    Exactly the call `_render_alert_chart` used to make in-thread. The decision
+    chart's context is built here, in the bot, so the job never carries
+    `ap.fresh_data` or `ap.spy_df` (a spawned worker never needs them).
+    """
+    if df is None:
+        return None
+    result, plan = item.result, item.plan
+    chart_filename = f"{result.ticker}_{trade_id or 'snapshot'}.png"
+    if config.DECISION_CHART_ENABLED and item.plan_v2 is not None:
+        # One-pager decision chart (Task E67): only when a v2 plan
+        # exists -- render_decision_chart reads TradePlanV2's own
+        # field names (trigger_price/tp1/tp2/...), which the legacy
+        # `plan` object here does not share. Flag off, or no v2
+        # plan yet, leaves the legacy path below byte-for-byte
+        # unchanged. It writes {ticker}_decision.png; chart_filename
+        # keeps the alert's own name, as before v273.
+        ctx = analyze.build_decision_context(item, ap.fresh_data, ap.spy_df)
+        return chart_worker.ChartJob(render_decision_chart,
+                                     (result.ticker, df, item.plan_v2, ctx, config.TRADE_CHART_DIR),
+                                     {}, result.ticker, chart_filename)
+    kwargs = dict(
+        filename=chart_filename,
+        currency_symbol=get_currency_symbol(result.ticker, config.CURRENCY_SYMBOL), target2=nums["target2"],
+        trendline_lookback=h.get("fib_lookback", DEFAULT_TRENDLINE_LOOKBACK_DAYS),
+        target_sources=list(dict.fromkeys(plan.target_sources)),
+        stop_sources=list(dict.fromkeys(plan.stop_sources)),
+        horizon=h,
+        market_price=plan.market_price,
+        # The fit taken above, drawn rather than recomputed. This
+        # is the point of storing it: the PNG and the chart
+        # endpoint now read the same numbers. None here (fit
+        # failed, or no line exists) simply restores the old
+        # behaviour of fitting inline.
+        trendline_fit=trendline_fit,
+    )
+    args = (result.ticker, df, nums["entry"], nums["stop_loss"], nums["take_profit"], result.trend,
+            result.strategy, result.horizon_label, config.TRADE_CHART_DIR)
+    return chart_worker.ChartJob(generate_trade_chart, args, kwargs, result.ticker, chart_filename)
+
+
 def _render_alert_chart(item, ap: _AlertPass, df, h, nums, trade_id,
                         trendline_fit) -> tuple[str | None, str | None]:
     """Render the alert's PNG; return (chart_path, chart_filename), Nones on failure."""
-    result, plan = item.result, item.plan
-    chart_filename = f"{result.ticker}_{trade_id or 'snapshot'}.png"
-    log.debug("%s: generating trade chart (%s)", result.ticker, chart_filename)
+    ticker = item.result.ticker
+    log.debug("%s: generating trade chart (%s)", ticker, f"{ticker}_{trade_id or 'snapshot'}.png")
     try:
-        if df is None:
-            chart_path, chart_filename = None, None
-        elif config.DECISION_CHART_ENABLED and item.plan_v2 is not None:
-            # One-pager decision chart (Task E67): only when a v2 plan
-            # exists -- render_decision_chart reads TradePlanV2's own
-            # field names (trigger_price/tp1/tp2/...), which the legacy
-            # `plan` object here does not share. Flag off, or no v2
-            # plan yet, leaves the legacy path below byte-for-byte
-            # unchanged.
-            ctx = analyze.build_decision_context(item, ap.fresh_data, ap.spy_df)
-            chart_path = render_decision_chart(result.ticker, df, item.plan_v2, ctx,
-                                               config.TRADE_CHART_DIR)
-        else:
-            chart_path = generate_trade_chart(
-                result.ticker, df, nums["entry"], nums["stop_loss"], nums["take_profit"], result.trend,
-                result.strategy, result.horizon_label, config.TRADE_CHART_DIR, filename=chart_filename,
-                currency_symbol=get_currency_symbol(result.ticker, config.CURRENCY_SYMBOL), target2=nums["target2"],
-                trendline_lookback=h.get("fib_lookback", DEFAULT_TRENDLINE_LOOKBACK_DAYS),
-                target_sources=list(dict.fromkeys(plan.target_sources)),
-                stop_sources=list(dict.fromkeys(plan.stop_sources)),
-                horizon=h,
-                market_price=plan.market_price,
-                # The fit taken above, drawn rather than recomputed. This
-                # is the point of storing it: the PNG and the chart
-                # endpoint now read the same numbers. None here (fit
-                # failed, or no line exists) simply restores the old
-                # behaviour of fitting inline.
-                trendline_fit=trendline_fit,
-            )
-        log.info("Chart generated for %s -> %s", result.ticker, chart_filename)
+        chart_path, chart_filename = None, None
+        job = _chart_job(item, ap, df, h, nums, trade_id, trendline_fit)
+        if job is not None:
+            outcome = chart_worker.render(job)   # v273: in the worker when CHART_RENDER_PROCESS=on
+            chart_path, chart_filename = outcome.chart_path, outcome.chart_filename
+        log.info("Chart generated for %s -> %s", ticker, chart_filename)
     except Exception as e:
         swallowed(log, "scan.run_scan.trade_chart", e,
-                  "Could not generate trade chart for %s: %s", result.ticker, e, exc_info=True)
+                  "Could not generate trade chart for %s: %s", ticker, e, exc_info=True)
         chart_path, chart_filename = None, None
     return chart_path, chart_filename
+
+
+def _full_alert_builder(item, explanation, perf_stats, warning) -> Callable:
+    """The full alert as a function of its chart (v273): `build(chart_path,
+    chart_filename)` returns the 4-tuple `_hand_over` and `EarlySink.fill_full`
+    take. The switch-off path calls it inline right after the render, as before;
+    the simple-first path calls it on the alert-finisher thread, which reads
+    `item` only after the consumer is done with it."""
+    def build(chart_path, chart_filename) -> tuple:
+        embed = build_embed(item, explanation, perf_stats, warning, chart_filename,
+                            htf_info=item.htf_info, layout=config.ALERT_EMBED_LAYOUT)
+        lane_overlap.append_overlap_field(embed, item.result.ticker)   # v144: display only
+        # 4th element: the stripped-down text mirror for
+        # DISCORD_CHANNEL_TRADES_SIMPLE_ID. Built here, alongside the embed,
+        # because this is the only frame where the full `item` (result, conf,
+        # legacy plan AND plan_v2) is in scope -- the alert tuple itself only
+        # carries plan_v2. Rendered unconditionally and cheaply (string
+        # formatting, no chart); _send_alerts decides whether a simple channel
+        # is configured to receive it.
+        return (embed, chart_path, item.plan_v2, build_simple_alert(item))
+    return build
+
+
+class _NoChart:
+    """The render handle of an alert without a chart (no frame, or no job)."""
+
+    def result(self) -> "chart_worker.RenderOutcome":
+        return chart_worker.RenderOutcome(None, None, chart_worker.stages())
+
+
+def _simple_first(ap: _AlertPass, event_id: str | None) -> bool:
+    """v273: the simple-first order -- an early-order outbox row on a scan
+    whose finisher runs (ALERT_SIMPLE_FIRST=on, read once in _analyse)."""
+    return event_id is not None and ap.finisher is not None
+
+
+def _safe_chart_job(item, ap: _AlertPass, df, h, nums, trade_id, trendline_fit):
+    """`_chart_job`, or None when building it raised (the decision context):
+    the full alert then posts without a chart, as the in-thread path does."""
+    try:
+        return _chart_job(item, ap, df, h, nums, trade_id, trendline_fit)
+    except Exception as exc:
+        swallowed(log, "scan.run_scan.chart_job", exc,
+                  "Could not prepare the trade chart for %s: %s", item.result.ticker, exc,
+                  exc_info=True)
+        return None
+
+
+def _queue_full_alert(item, ap: _AlertPass, job, event_id: str, build) -> None:
+    """v273: submit the render (returns at once) and hand the full part to the
+    alert finisher; the consumer never waits on the chart."""
+    handle = _NoChart() if job is None else chart_worker.submit(job)
+    ap.finisher.submit(early_post.FullJob(event_id, item.result.ticker, handle, build))
+
+
+def _issue_simple_first(item, ap: _AlertPass, chart_args: tuple, event_id: str, build) -> None:
+    """v273 consumer side, after the trade is logged: annotate, store the simple
+    alert, then queue the chart and the full alert. Labels already ran (the
+    early order), so nothing between the two posts can withdraw the alert."""
+    _intraday_annotation(item)   # mutates item: before the simple alert and the finisher
+    _hand_over_simple(item, ap, build_simple_alert(item), event_id)
+    _queue_full_alert(item, ap, _safe_chart_job(item, ap, *chart_args), event_id, build)
 
 
 def _apply_alert_labels(item, ap: _AlertPass, *, early: bool = False) -> str | None:
@@ -1455,7 +1551,8 @@ def _rejected_at_issue(item, ap: _AlertPass, already_open: bool) -> bool:
 
 def _build_alert(item, ap: _AlertPass, requote) -> str:
     """One alert-loop item (v263: shared by the end-of-scan pass and the
-    early-post consumer). Returns an ALERT_OUTCOMES value."""
+    early-post consumer; v273: on the simple-first order the chart and the full
+    alert are left to the alert finisher). Returns an ALERT_OUTCOMES value."""
     result, plan, conf = item.result, item.plan, item.conf
     already_open = _already_open(item, ap)
     if already_open and ap.require_confirmation:
@@ -1522,23 +1619,18 @@ def _build_alert(item, ap: _AlertPass, requote) -> str:
 
     perf_stats = ap.trade_log.get_stats(conf.level)
     warning = _open_count_warning(ap)
-    chart_path, chart_filename = _render_alert_chart(item, ap, df, h, nums, trade_id, trendline_fit)
-    if not early:
-        _apply_alert_labels(item, ap)
-    _intraday_annotation(item)
-
-    embed = build_embed(item, explanation, perf_stats, warning, chart_filename,
-                        htf_info=item.htf_info, layout=config.ALERT_EMBED_LAYOUT)
-    lane_overlap.append_overlap_field(embed, result.ticker)   # v144: display only
-    # 4th element: the stripped-down text mirror for
-    # DISCORD_CHANNEL_TRADES_SIMPLE_ID. Built here, alongside the embed,
-    # because this is the only frame where the full `item` (result, conf,
-    # legacy plan AND plan_v2) is in scope -- the alert tuple itself only
-    # carries plan_v2. Rendered unconditionally and cheaply (string
-    # formatting, no chart); _send_alerts decides whether a simple channel
-    # is configured to receive it.
-    alert = (embed, chart_path, item.plan_v2, build_simple_alert(item))
-    _hand_over(item, ap, alert, event_id)
+    build = _full_alert_builder(item, explanation, perf_stats, warning)
+    if _simple_first(ap, event_id):
+        # v273: the simple alert is stored now; the chart and the full alert
+        # follow on the alert-finisher thread.
+        _issue_simple_first(item, ap, (df, h, nums, trade_id, trendline_fit), event_id, build)
+    else:
+        chart_path, chart_filename = _render_alert_chart(item, ap, df, h, nums, trade_id,
+                                                         trendline_fit)
+        if not early:
+            _apply_alert_labels(item, ap)
+        _intraday_annotation(item)
+        _hand_over(item, ap, build(chart_path, chart_filename), event_id)
     ap.funnel.record_item(item, "send")
 
     # Secondary alerting (email / push) -- fires only for high-confidence,
@@ -1631,6 +1723,16 @@ def _submit_early(poster, per_ticker: dict | None) -> None:
     poster.submit(per_ticker, (per_ticker or {}).get("analysed_at") or time.time())
 
 
+def _finisher_for(ectx: _EarlyCtx) -> "early_post.AlertFinisher | None":
+    """v273: the scan's alert finisher when ALERT_SIMPLE_FIRST is on (read here,
+    once per scan); None keeps the render and the fill inline, as before."""
+    if config.ALERT_SIMPLE_FIRST != "on":
+        return None
+    finisher = early_post.AlertFinisher(ectx.sink)
+    ectx.ap.finisher = finisher
+    return finisher
+
+
 def _analyse(tickers: list, fresh_data: dict, scan_kwargs: dict, analysis_ctx,
              ectx: "_EarlyCtx | None") -> list:
     """The ANALYZE phase. Returns the per-ticker results the scan thread
@@ -1647,7 +1749,8 @@ def _analyse(tickers: list, fresh_data: dict, scan_kwargs: dict, analysis_ctx,
             ectx.stale.append(t)   # pool threads append; read only after the join
         _submit_early(poster, per_ticker)
 
-    poster = early_post.EarlyPoster(functools.partial(_early_process, ectx=ectx))
+    poster = early_post.EarlyPoster(functools.partial(_early_process, ectx=ectx),
+                                    finisher=_finisher_for(ectx))
     poster.start()
     try:
         fetch.map_tickers(scan_early, tickers)
@@ -1871,6 +1974,14 @@ def _end_pass(items: list, ap: _AlertPass, fresh_data, *, ectx: "_EarlyCtx | Non
         _build_alert(item, ap, requote)
 
 
+def _render_extras() -> dict:
+    """v273: `scan.finished` extras -- the scan pool size and the chart worker's RSS, read once."""
+    rss = chart_worker.worker_rss_mb()
+    if rss is not None:
+        log.info("Chart worker RSS: %.1f MB", rss)
+    return {"scan_workers": config.SCAN_WORKERS, "render_worker_rss_mb": rss}
+
+
 def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "ScanProgress" = None,
                     min_confluence: int = None, params: ScanParams | None = None,
                     step_shock: bool = False,
@@ -1898,6 +2009,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
     _scan_started = time.monotonic()   # Task E82: feeds log_scan_telemetry's duration_s
     fetch.reset_fetch_stats()          # v106: cold_fetch_s / price_sources for this scan
     md_loop.begin_scan()               # v262: a fresh restart count for this scan's sync fallback
+    chart_worker.begin_scan(warm=step_shock)   # v273: fresh failure count; the session scan warms the worker
     scan_events.mark_scan_started()          # v261: alert.posted's scan_start_to_post_s
     _phase_started = _scan_started
     phase_durations: dict[str, float] = {}
@@ -2266,7 +2378,7 @@ def _sync_run_scan(horizon_filter: str, require_confirmation: bool, progress: "S
         }
         scan_stats.update(_provider_health_fields(tickers, fresh_data, scan_stats))
         telemetry.log_scan_telemetry(scan_stats)
-        scan_events.emit_scan_finished(scan_stats)   # v261: where the telemetry row is written
+        scan_events.emit_scan_finished(scan_stats, extra=_render_extras())   # v261 row; v273 extras
         if telemetry.scan_slowdown():
             log.warning("Scan health: latest scan took %.1fs, more than 2x the median of "
                         "the prior 20 -- possible slowdown (network, cache, or universe "

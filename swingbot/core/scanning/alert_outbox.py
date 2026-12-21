@@ -6,6 +6,12 @@ before the trade is logged, so a crash after the log still leaves a row, and
 The stub is held for `ALERT_STUB_HOLD_S`; one never filled is claimed when the
 hold expires and the delivery side posts the plan's fallback embed.
 
+v273 simple-first (ALERT_SIMPLE_FIRST=on) splits the fill: `fill_simple`
+stores the simple embed with `full_pending` and makes the row due, the bot posts
+the simple mirror and re-holds the row, and `fill_full` adds the full embed,
+chart and stage timings later, whatever the row's lease. `fill_alert` stays for
+the switch-off path. A row without `full_pending` is a v263 row.
+
 `Embed.to_dict()` drops PushEmbed's own slots, and the sent message needs
 `push_text` and `kind`, so they ride beside the embed dict under
 `swingbot_push`.
@@ -27,6 +33,8 @@ from swingbot.core.presentation.kinds import Kind
 ALERT_KIND = "alert"
 ALERT_STUB_HOLD_S = 120
 _EXTRAS_KEY = "swingbot_push"
+FULL_PENDING = "full_pending"   # v273 payload key: simple part stored, full part still to come
+STAGES = "stages"               # v273 payload key: the finisher's stage timings for alert.posted
 
 
 def stub_alert(plan, *, analysed_at: float | None, channel_id, repo=None,
@@ -55,6 +63,30 @@ def fill_alert(event_id: str, alert: tuple, *, repo=None, now: datetime | None =
                "simple_embed": embed_to_doc(alert[3]) if len(alert) > 3 else None,
                "chart_path": alert[1] or None}
     return repo.fill_payload(event_id, updates, now=now)
+
+
+def fill_simple(event_id: str, simple_embed, *, repo=None, now: datetime | None = None) -> bool:
+    """v273 simple-first: store the simple embed on the stub, mark the full part
+    pending and make the row due now. The stub is unleased until its hold expires,
+    so this goes through ``fill_payload``. False = already claimed or delivered."""
+    repo = repo or notify_queue_repo()
+    now = now or datetime.now(timezone.utc)
+    updates = {"simple_embed": embed_to_doc(simple_embed), FULL_PENDING: True}
+    return repo.fill_payload(event_id, updates, now=now)
+
+
+def fill_full(event_id: str, alert: tuple, *, stages: dict | None = None, repo=None,
+              now: datetime | None = None) -> bool:
+    """v273 simple-first: store the full embed, chart and stage timings on a row
+    whose full part is pending, whatever its lease (``fill_full_payload``). The
+    stored simple embed and ``analysed_at`` are never rewritten. False = the row
+    was delivered or no longer waits for its full part."""
+    repo = repo or notify_queue_repo()
+    now = now or datetime.now(timezone.utc)
+    updates = {"embed": embed_to_doc(alert[0]), "chart_path": alert[1] or None}
+    if stages:
+        updates[STAGES] = dict(stages)
+    return repo.fill_full_payload(event_id, updates, now=now)
 
 
 def embed_to_doc(embed) -> dict | None:

@@ -2,7 +2,7 @@
 title: The scan pipeline, end to end
 slug: pipeline
 order: 3
-reviewed_for: 2.24.5
+reviewed_for: 2.26.0
 sources:
   - swingbot/core/scanning/scan_run.py:run_scan
   - swingbot/core/scanning/analyze.py:_scan_one
@@ -103,7 +103,7 @@ So a plan ends this stage in one of three ways: **rejected** (a broken rule or a
 
 ## Alert
 
-The plan is posted with its chart, and a paper trade is opened from it. Under the plan the alert carries a Trend line with the market's daily trend label; it records what the engine would do and never changes the plan ([chapter 7](/guide/trade-plan#the-trend-line-on-the-alert-shadow)). [Where alerts appear](/guide/what-it-is#where-alerts-appear) lists the Discord channels and the admin pages.
+The plan is posted with its chart, and a paper trade is opened from it. Under the plan the alert carries a Trend line with the market's daily trend label; it records what the engine would do and never changes the plan ([chapter 7](/guide/trade-plan#the-trend-line-on-the-alert-shadow)). [Where alerts appear](/guide/what-it-is#where-alerts-appear) lists the Discord channels and the admin pages. With simple-first posting switched on, the short text version reaches the simple-alerts channel first, as soon as the plan is stored and its paper trade logged, and the full alert with its chart follows, usually within a minute. Both come from the same stored plan, so the levels never differ.
 
 ## Monitoring
 

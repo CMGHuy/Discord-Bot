@@ -1,7 +1,8 @@
 """The fixed v261 event catalogue: names and required fields.
 
 The names and required fields are fixed by the v261 spec; a later spec fills
-values, never renames. Stdlib only, no ``swingbot`` import.
+values, never renames. v273 added the alert.posted stage fields and
+alert.simple_posted (the simple-first post). Stdlib only, no ``swingbot`` import.
 """
 from types import MappingProxyType
 
@@ -12,7 +13,12 @@ CATALOGUE = MappingProxyType({
     "ratelimit.hit": frozenset({"service", "endpoint", "retry_after_s"}),
     "budget.failed_open": frozenset({"operation", "reason"}),
     "alert.posted": frozenset({"ticker", "horizon", "direction", "signal_to_post_s",
-                               "scan_start_to_post_s"}),
+                               "scan_start_to_post_s",
+                               # v273: per-stage timings (monotonic, one process) and the clamp flag
+                               "render_queue_s", "render_s", "render_pickle_s", "embed_s",
+                               "simple_to_full_s", "clamped"}),
+    "alert.simple_posted": frozenset({"ticker", "horizon", "direction",
+                                      "simple_signal_to_post_s", "clamped"}),   # v273
     "exit.detected": frozenset({"ticker", "kind", "touch_to_detect_s", "source"}),
     "alert.suppressed": frozenset({"ticker", "by_ticker", "score", "by_score"}),
     "stream.down": frozenset({"reason", "symbols"}),

@@ -47,7 +47,8 @@ def live(quiet, monkeypatch):
     """The real `_deliver_alert` behind send_alert_event; Discord, alert_posts
     and the outbox row's mirror mark are fakes."""
     from swingbot.commands import views
-    state = {"posts": Recorded(), "recorded": [], "marked": [], "simple": Chan()}
+    state = {"posts": Recorded(), "recorded": [], "marked": [], "simple": Chan(),
+             "row_marks": []}
     monkeypatch.setattr(views, "PlanActionView", View)
     monkeypatch.setattr(alerts, "record_feed_post", lambda embed, ticker: None)
     monkeypatch.setattr(alert_delivery, "_load_plan", lambda plan_id: _plan("AAPL"))
@@ -63,6 +64,8 @@ def live(quiet, monkeypatch):
     monkeypatch.setattr(alerts, "_simple_alert_channel", lambda: state["simple"])
     monkeypatch.setattr(alert_delivery, "_mark_mirror",
                         lambda event_id: state["marked"].append(event_id))
+    monkeypatch.setattr(alert_delivery, "_mark_row",
+                        lambda event_id, updates: state["row_marks"].append(dict(updates)))
     monkeypatch.setattr(config, "DISCORD_CHANNEL_TRADES_ID", "", raising=False)
     alert_delivery._IN_FLIGHT.clear()
     return state

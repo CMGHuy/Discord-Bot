@@ -113,7 +113,7 @@ def test_committed_action_reaches_discord_once_and_keeps_receipt(book, kind, tit
     now = instant(original)
     channel = Channel()
     counts = tick(book, channel, now)
-    assert counts == dict(attempted=1, acknowledged=1, retried=0, blocked=0)
+    assert counts == dict(attempted=1, acknowledged=1, retried=0, blocked=0, reheld=0)
     assert_notification_snapshot(channel, original, kind, title)
     assert_delivery_receipt(book, original)
     assert tick(book, channel, now + timedelta(seconds=1))["attempted"] == 0
@@ -126,7 +126,7 @@ def test_transient_send_failure_retries_the_same_recorded_snapshot(book):
     now = instant(original)
     channel = Channel(OSError("private socket details"))
     first = tick(book, channel, now)
-    assert first == dict(attempted=1, acknowledged=0, retried=1, blocked=0)
+    assert first == dict(attempted=1, acknowledged=0, retried=1, blocked=0, reheld=0)
     pending = row(book)
     assert pending["payload"] == original["payload"]
     assert pending["event_id"] == original["event_id"]
@@ -174,7 +174,7 @@ def test_database_failure_after_discord_acceptance_repeats_identifiable_event(bo
     with monkeypatch.context() as scoped:
         scoped.setattr(book, "_write", fail_ack)
         first = tick(book, channel, now)
-    assert first == dict(attempted=1, acknowledged=0, retried=0, blocked=0)
+    assert first == dict(attempted=1, acknowledged=0, retried=0, blocked=0, reheld=0)
     assert len(channel.sent) == 1
     pending = row(book)
     assert pending["delivered_at"] is None

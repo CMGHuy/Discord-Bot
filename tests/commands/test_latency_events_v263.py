@@ -108,7 +108,10 @@ def test_concurrent_writers_never_exceed_the_bound():
 def test_the_explicit_stamp_gives_signal_to_post(emitted, at_1010):
     alerts._emit_alert_posted(PLAN, analysed_at=1000.0)
     assert emitted == [("alert.posted", {"ticker": "AAPL", "horizon": "2w", "direction": "bullish",
-                                         "signal_to_post_s": 10.0, "scan_start_to_post_s": 95.0})]
+                                         "signal_to_post_s": 10.0, "scan_start_to_post_s": 95.0,
+                                         "clamped": False, "render_queue_s": None,
+                                         "render_s": None, "render_pickle_s": None,
+                                         "embed_s": None, "simple_to_full_s": None})]
 
 
 def test_without_an_argument_the_registry_stamp_is_used(emitted, at_1010):
