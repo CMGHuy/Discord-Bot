@@ -278,6 +278,8 @@ class RenderHandle:
         try:
             path, counts, render_s = self.future.result()
         except Exception as exc:  # noqa: BLE001 - a crashed worker or a chart error renders in-thread
+            swallowed(log, "scan.chart_worker.result", exc,
+                      "%s: chart worker failed (%s) -- rendering in-thread", self.job.ticker, exc)
             return self._raised(started, exc)
         swallowed_mod.merge(counts)
         return RenderOutcome(path, self.job.chart_filename,
@@ -288,8 +290,6 @@ class RenderHandle:
         """A broken pool is a worker failure (kill, count); anything else is the
         chart's own error, rendered in-thread once and never counted -- a
         deterministic chart bug must not switch the scan off the worker."""
-        swallowed(log, "scan.chart_worker.result", exc,
-                  "%s: chart worker failed (%s) -- rendering in-thread", self.job.ticker, exc)
         if isinstance(exc, BrokenProcessPool):
             return self._failed(started, kill=True)
         return run_inline(self.job, queue_s=started - self.submitted, pickle_s=self.pickle_s)
