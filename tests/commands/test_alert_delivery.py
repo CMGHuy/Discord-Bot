@@ -521,16 +521,26 @@ def test_a_wake_after_a_cancelled_drain_runs_a_new_tick(monkeypatch):
             return {}
 
         monkeypatch.setattr(lifecycle_delivery, "deliver_lifecycle_tick", fake_tick)
+        async def until(condition, what):
+            # poll the real condition, never a fixed sleep: a loaded CI runner can
+            # stall the loop for longer than any guessed delay
+            for _ in range(400):
+                if condition():
+                    return
+                await asyncio.sleep(0.01)
+            raise AssertionError(f"timed out waiting for {what}")
+
         wake = alert_delivery.waker("BOT", asyncio.get_running_loop())
         wake()
-        await asyncio.sleep(0.05)
+        await until(lambda: len(calls) == 1, "the first tick to start")
         [drain] = asyncio.all_tasks() - {asyncio.current_task()}
         wake()                                   # queued behind the drain about to die
         drain.cancel()
-        await asyncio.sleep(0.05)
+        await until(drain.done, "the cancelled drain to finish")
         assert drain.cancelled()
         wake()
-        await asyncio.sleep(0.05)
+        await until(lambda: len(calls) == 2, "the new tick to run")
+        await asyncio.sleep(0.05)               # and nothing extra runs after it
 
     asyncio.run(main())
     assert calls == ["BOT", "BOT"]
