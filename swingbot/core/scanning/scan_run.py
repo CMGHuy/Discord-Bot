@@ -51,7 +51,7 @@ from swingbot.core.tracking import plan_links
 from swingbot.core.tracking.performance import TradeLog
 from swingbot.scan_params import ScanParams
 
-from . import (analyze, dedup, early_post, fetch, fetch_async, intraday_gate, intraday_scan, lane_overlap,
+from . import (analyze, chart_worker, dedup, early_post, fetch, fetch_async, intraday_gate, intraday_scan, lane_overlap,
                progress_store, regime_scan, rejection_recorder, runstate, scan_events, shock_scan,
                short_funnel, strategy_pass, telemetry)
 from . import structure as analysis_structure
@@ -1317,46 +1317,65 @@ def _open_count_warning(ap: _AlertPass) -> str | None:
     return warning
 
 
+def _chart_job(item, ap: _AlertPass, df, h, nums, trade_id,
+               trendline_fit) -> "chart_worker.ChartJob | None":
+    """v273: the alert's render call as data; None without a frame.
+
+    Exactly the call `_render_alert_chart` used to make in-thread. The decision
+    chart's context is built here, in the bot, so the job never carries
+    `ap.fresh_data` or `ap.spy_df` (a spawned worker never needs them).
+    """
+    if df is None:
+        return None
+    result, plan = item.result, item.plan
+    chart_filename = f"{result.ticker}_{trade_id or 'snapshot'}.png"
+    if config.DECISION_CHART_ENABLED and item.plan_v2 is not None:
+        # One-pager decision chart (Task E67): only when a v2 plan
+        # exists -- render_decision_chart reads TradePlanV2's own
+        # field names (trigger_price/tp1/tp2/...), which the legacy
+        # `plan` object here does not share. Flag off, or no v2
+        # plan yet, leaves the legacy path below byte-for-byte
+        # unchanged. It writes {ticker}_decision.png; chart_filename
+        # keeps the alert's own name, as before v273.
+        ctx = analyze.build_decision_context(item, ap.fresh_data, ap.spy_df)
+        return chart_worker.ChartJob(render_decision_chart,
+                                     (result.ticker, df, item.plan_v2, ctx, config.TRADE_CHART_DIR),
+                                     {}, result.ticker, chart_filename)
+    kwargs = dict(
+        filename=chart_filename,
+        currency_symbol=get_currency_symbol(result.ticker, config.CURRENCY_SYMBOL), target2=nums["target2"],
+        trendline_lookback=h.get("fib_lookback", DEFAULT_TRENDLINE_LOOKBACK_DAYS),
+        target_sources=list(dict.fromkeys(plan.target_sources)),
+        stop_sources=list(dict.fromkeys(plan.stop_sources)),
+        horizon=h,
+        market_price=plan.market_price,
+        # The fit taken above, drawn rather than recomputed. This
+        # is the point of storing it: the PNG and the chart
+        # endpoint now read the same numbers. None here (fit
+        # failed, or no line exists) simply restores the old
+        # behaviour of fitting inline.
+        trendline_fit=trendline_fit,
+    )
+    args = (result.ticker, df, nums["entry"], nums["stop_loss"], nums["take_profit"], result.trend,
+            result.strategy, result.horizon_label, config.TRADE_CHART_DIR)
+    return chart_worker.ChartJob(generate_trade_chart, args, kwargs, result.ticker, chart_filename)
+
+
 def _render_alert_chart(item, ap: _AlertPass, df, h, nums, trade_id,
                         trendline_fit) -> tuple[str | None, str | None]:
     """Render the alert's PNG; return (chart_path, chart_filename), Nones on failure."""
-    result, plan = item.result, item.plan
-    chart_filename = f"{result.ticker}_{trade_id or 'snapshot'}.png"
-    log.debug("%s: generating trade chart (%s)", result.ticker, chart_filename)
+    ticker = item.result.ticker
+    log.debug("%s: generating trade chart (%s)", ticker, f"{ticker}_{trade_id or 'snapshot'}.png")
     try:
-        if df is None:
-            chart_path, chart_filename = None, None
-        elif config.DECISION_CHART_ENABLED and item.plan_v2 is not None:
-            # One-pager decision chart (Task E67): only when a v2 plan
-            # exists -- render_decision_chart reads TradePlanV2's own
-            # field names (trigger_price/tp1/tp2/...), which the legacy
-            # `plan` object here does not share. Flag off, or no v2
-            # plan yet, leaves the legacy path below byte-for-byte
-            # unchanged.
-            ctx = analyze.build_decision_context(item, ap.fresh_data, ap.spy_df)
-            chart_path = render_decision_chart(result.ticker, df, item.plan_v2, ctx,
-                                               config.TRADE_CHART_DIR)
-        else:
-            chart_path = generate_trade_chart(
-                result.ticker, df, nums["entry"], nums["stop_loss"], nums["take_profit"], result.trend,
-                result.strategy, result.horizon_label, config.TRADE_CHART_DIR, filename=chart_filename,
-                currency_symbol=get_currency_symbol(result.ticker, config.CURRENCY_SYMBOL), target2=nums["target2"],
-                trendline_lookback=h.get("fib_lookback", DEFAULT_TRENDLINE_LOOKBACK_DAYS),
-                target_sources=list(dict.fromkeys(plan.target_sources)),
-                stop_sources=list(dict.fromkeys(plan.stop_sources)),
-                horizon=h,
-                market_price=plan.market_price,
-                # The fit taken above, drawn rather than recomputed. This
-                # is the point of storing it: the PNG and the chart
-                # endpoint now read the same numbers. None here (fit
-                # failed, or no line exists) simply restores the old
-                # behaviour of fitting inline.
-                trendline_fit=trendline_fit,
-            )
-        log.info("Chart generated for %s -> %s", result.ticker, chart_filename)
+        chart_path, chart_filename = None, None
+        job = _chart_job(item, ap, df, h, nums, trade_id, trendline_fit)
+        if job is not None:
+            outcome = chart_worker.run_inline(job)
+            chart_path, chart_filename = outcome.chart_path, outcome.chart_filename
+        log.info("Chart generated for %s -> %s", ticker, chart_filename)
     except Exception as e:
         swallowed(log, "scan.run_scan.trade_chart", e,
-                  "Could not generate trade chart for %s: %s", result.ticker, e, exc_info=True)
+                  "Could not generate trade chart for %s: %s", ticker, e, exc_info=True)
         chart_path, chart_filename = None, None
     return chart_path, chart_filename
 
