@@ -108,7 +108,8 @@ wordmark is a paragraph and a link to `/`, not a heading. Text is capped at 72ch
    button's busy, disabled and error states. The error line always renders under the main button (§1.3), and
    focus moves to it. No figures: the page never prints performance numbers that could go stale or be quoted out
    of context.
-6. **Footer:** About the author (`/credit`), the app version as the rail shows it, and "Paper trading only.
+6. **Footer:** About the author (`/credit`), the app version as `ui x.y.z · bot x.y.z` (read from the anonymous
+   `/session` body's `versions`, §2.2; omitted when absent), and "Paper trading only.
    Nothing here is financial advice."
 
 **Widths (ui-design.md):** phone, one column, full-width buttons with 44px targets, the fact rows 44px tall;
@@ -144,7 +145,9 @@ time, as `credentials_match` reads its fields (`app.py:217-219`); a test pins th
 secret is involved: the demo account's password is never used, and the partner sets it to a long random value.
 
 `_identity()` (`api_v1/session.py:31-41`) gains, **in the anonymous body only**, `demo_available`, which equals
-`DEMO_ENABLED`. It says nothing about the account's state, which the endpoint's single 404 also hides. The
+`DEMO_ENABLED`, and `versions: {"ui", "bot"}` from `helpers.get_versions()` (partner, 2026-12-21: the entry
+footer shows the version without a `GET /health`, which stays auth-guarded). It says nothing about the account's
+state, which the endpoint's single 404 also hides. The
 authenticated body gains `demo: true` and `demo_expires_at` for a demo session.
 
 ### 2.2 Endpoint `POST /api/v1/session/demo`
@@ -257,7 +260,7 @@ The view stays a short sequence of named helpers, each under complexity 15:
     stream still accepted at the cap;
   - v272's viewer matrix tests rerun with a demo principal;
   - security events written on success and on the first refusal per window only, never with a cookie;
-  - `demo_available` present only in the anonymous body;
+  - `demo_available` and `versions` present only in the anonymous body;
   - `DEMO_ENABLED` read at call time after a module reload.
 - **Frontend (unit):** the `App` branch table §1.1 row by row, including `/foo` and `/credit` with
   `signInRequested`; each `SessionStore` transition in §1.1; a deep link surviving Sign in → Back → Open the
