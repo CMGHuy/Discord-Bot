@@ -2,6 +2,8 @@ import datetime as dt
 
 import pytest
 
+from swingbot import config
+
 from swingbot.core.tracking.performance import TradeLog, closed_r_multiple, expand_trade_legs
 from swingbot.core.market.session import US_MARKET_TZ
 from swingbot.core.planning.plan_manager import PlanManager
@@ -11,7 +13,10 @@ from tests.planning.test_plan_manager_pending import _pending
 from tests.store_seed import seed_store
 
 
-def test_full_lifecycle_writes_two_leg_win(tmp_path):
+def test_full_lifecycle_writes_two_leg_win(tmp_path, monkeypatch):
+    # v267: the default 23x5 expiry runs on the holiday calendar from the plan's
+    # real-clock creation time; this Aug-2026 poll sequence is an rth lifecycle.
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")
     feed = FakePriceFeed()
     feed.set_series("AAPL", [
         106.0,    # fill (trigger 105)

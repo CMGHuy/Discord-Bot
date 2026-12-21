@@ -40,6 +40,9 @@ PNL = tokens.FEED_SYMBOLS["pnl"]
 def _seed(tmp_path, monkeypatch, balance: float) -> TradeLog:
     monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
     monkeypatch.setattr(config, "INTRADAY_RTH_ONLY", False)
+    # v267: these Saturday-clock polls are rth lifecycles; the default 23x5 expiry
+    # would cancel the plan on the holiday calendar before the close route runs.
+    monkeypatch.setattr(config, "SESSION_MODEL", "rth")
     seed_store("account", {"balance": balance, "risk_pct": 1.0, "max_position_pct": 20.0,
                            "sizing_mode": "risk_pct", "balance_history": []})
     return TradeLog()
