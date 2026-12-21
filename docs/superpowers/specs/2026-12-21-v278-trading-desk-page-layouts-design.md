@@ -5,7 +5,7 @@
 **Edge:** none (integrity) — nothing scanned, alerted, sized or traded changes
 **Screen:** exempt (integrity)
 **Panel:** ux-designer, senior-engineer, veteran-trader
-**Status:** written 2026-12-21 on Opus. The partner asked for the spec to be written without stopping, so the decisions below marked **(default)** are Claude's, taken from v277's decisions and the recruiter goal, and are open for the partner's review before the plan is written.
+**Status:** written 2026-12-21 on Opus; panel findings applied the same day. Claude's defaults were reviewed and kept by the partner the same day.
 
 ## Why
 
@@ -51,13 +51,13 @@ the templates under `frontend/src/app/workspaces/`):
 | Question | Decision |
 |---|---|
 | Scope | Every view, built in two releases: the recruiter path first (partner, 2026-12-21) |
-| Page frame | One frame for every page: toolbar row, optional figure row, primary, secondary **(default)** |
-| Figures above the fold | At most six figures in a page's figure row on desktop, four on a phone; the rest move to the section that owns them **(default)** |
-| Detail pages | Trade and plan detail share one layout built around the chart and the stop-to-target bar **(default)** |
-| Destructive actions | Off the page's toolbar into an overflow menu on the panel they act on; confirm and hold-to-confirm stay (v277 §2.1) **(default)** |
-| Secondary columns | Two from 1024 (the width the Live column gave back), not from 1440 **(default)** |
-| Analytics tabs | Five visible, the rest under "More" **(default)** |
-| Viewers | A control a viewer cannot use is not rendered for them, never shown disabled **(default)** |
+| Page frame | One frame for every page: toolbar row, optional figure row, primary, secondary (default, confirmed by the partner 2026-12-21) |
+| Figures above the fold | At most six figures in a page's figure row on desktop, four on a phone; the rest move to the section that owns them (default, confirmed by the partner 2026-12-21) |
+| Detail pages | Trade and plan detail share one layout built around the chart and the stop-to-target bar (default, confirmed by the partner 2026-12-21) |
+| Destructive actions | Off the page's toolbar into an overflow menu on the panel they act on; confirm and hold-to-confirm stay (v277 §2.1) (default, confirmed by the partner 2026-12-21) |
+| Secondary columns | Two from 1024 (the width the Live column gave back), not from 1440 (default, confirmed by the partner 2026-12-21) |
+| Analytics tabs | Five visible, the rest under "More" (default, confirmed by the partner 2026-12-21) |
+| Viewers | A control a viewer cannot use is not rendered for them, never shown disabled (default, confirmed by the partner 2026-12-21) |
 
 ## 1. The page frame (release 1)
 
@@ -95,7 +95,7 @@ Every routed page is, top to bottom, under v277's bar (and the Dashboard tape):
   `--measure primary-top` check in release 1, read after v277 release 3's real bar and tape heights; the numbers
   below are re-derived from those heights in the plan's first task if they differ by more than 8px): at 1440×900 the top of the primary block is at most **176px** from the viewport
   top on every page without a figure row and at most **248px** with one; the Dashboard, which also carries
-  the tape, at most **280px**. At 390×844 the primary block starts within the first 60% of the viewport on
+  the tape, at most **280px** (324px in a v279 demo session, whose Start here row is 44px). At 390×844 the primary block starts within the first 60% of the viewport on
   every page. The layout audit measures both (§4).
 
 ### 1.2 The figure row
