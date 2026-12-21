@@ -40,10 +40,14 @@ def test_none_of_the_three_is_a_search_knob():
     assert not set(ATTRS) & set(config.searchable_attrs())
 
 
-def test_the_three_sit_together_after_the_health_alert_and_close_the_section():
+def test_the_three_sit_together_after_the_alert_keys_and_close_the_section():
+    # v273 places its four keys directly after ALERT_EARLY_POST (test_config_v273_keys.py),
+    # so they sit between the early-post switch and this trio.
     attrs = [f.attr for f in config.FIELDS]
     at = attrs.index(MODE)
-    assert attrs[at - 2:at] == ["HEALTH_ALERT_AFTER_FAILURES", "ALERT_EARLY_POST"]
+    assert attrs[at - 6:at] == ["HEALTH_ALERT_AFTER_FAILURES", "ALERT_EARLY_POST",
+                                "ALERT_SIMPLE_FIRST", "ALERT_FULL_HOLD_S",
+                                "CHART_RENDER_PROCESS", "CHART_RENDER_TIMEOUT_S"]
     assert attrs[at:at + 3] == list(ATTRS)
     assert attrs[at + 3] == "MIN_REWARD_PCT"
 
