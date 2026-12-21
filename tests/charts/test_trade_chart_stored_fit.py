@@ -82,12 +82,28 @@ def test_the_scan_hands_its_stored_fit_to_the_png():
     reach the live alert path at all -- unwired, every guarantee above is
     inert in production while every test still passes.
     """
+    from types import SimpleNamespace
+
     from swingbot.core.scanning import scan_run
 
-    source = inspect.getsource(scan_run._render_alert_chart)
-    # Anchored on the assignment, not the bare name: the function is also
-    # named in a comment a few lines above, and splitting on that reads the
-    # wrong block.
-    _, _, after = source.partition("chart_path = generate_trade_chart(")
-    assert after, "the scan no longer renders a chart under this name"
-    assert "trendline_fit=trendline_fit" in after.split("\n            )", 1)[0]
+    # v273: the render call is data (`_chart_job` -> chart_worker.ChartJob),
+    # rendered in-thread or in the spawned worker. The stored fit must ride in
+    # the job's kwargs to the PNG renderer.
+    stored = {"slope": 0.25, "intercept": 100.0}
+    item = SimpleNamespace(
+        result=SimpleNamespace(ticker="AAPL", trend="bullish", strategy="RSI", horizon_label="2w"),
+        plan=SimpleNamespace(target_sources=["fib"], stop_sources=["swing"], market_price=160.0),
+        plan_v2=None,
+    )
+    nums = {"entry": 160.0, "stop_loss": 150.0, "take_profit": 180.0, "target2": 190.0}
+    job = scan_run._chart_job(item, SimpleNamespace(), object(), {}, nums, "t1", stored)
+    assert job.fn is trade_chart.generate_trade_chart
+    assert job.kwargs["trendline_fit"] is stored
+
+    # Both alert orders build their job through `_chart_job` with the stored fit.
+    render = inspect.getsource(scan_run._render_alert_chart)
+    assert "job = _chart_job(item, ap, df, h, nums, trade_id, trendline_fit)" in render
+    assert "chart_worker.render(job)" in render
+    assert "_chart_job(item, ap, df, h, nums, trade_id, trendline_fit)" in \
+        inspect.getsource(scan_run._safe_chart_job)
+    assert "(df, h, nums, trade_id, trendline_fit)" in inspect.getsource(scan_run._build_alert)
