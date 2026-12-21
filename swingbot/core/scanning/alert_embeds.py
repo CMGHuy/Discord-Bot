@@ -450,6 +450,7 @@ def build_embed(item, explanation, perf_stats, open_positions_warning, chart_fil
     ui.apply_chrome(embed, kind=Kind.SETUP_ALERT, level=conf.level, blocked=blocked is not None,
                     plan_id=plan_v2.plan_id if plan_v2 else None,
                     link_base=config.ADMIN_PUBLIC_URL)
+    embed.entry_price = nums["entry"]    # v273: the level check compares it with the simple embed's
     return embed
 
 

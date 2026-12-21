@@ -28,11 +28,14 @@ lifecycle drain (`lifecycle_delivery`, which picks the sender by row kind).
   the first claim runs the gates above, posts only the simple mirror, records
   cooldown 'posted' and returns `REHOLD`; `lifecycle_delivery` re-holds the
   row with the marks the sender left under `REHOLD_UPDATES`. A row without
-  `full_pending` is posted exactly as above.
+  `full_pending` is posted exactly as above. The next claim (simple_done_at set)
+  skips the cooldown gates and posts the full alert silent with no second
+  mirror; still pending after the hold, the plan's fallback embed.
 """
 import asyncio
 import functools
 import logging
+import math
 import os
 import threading
 import time
@@ -47,7 +50,7 @@ from swingbot.core.market.session import market_today
 from swingbot.core.planning.plan_store import PlanStore
 from swingbot.core.planning.plan_types import PlanStatus
 from swingbot.core.scanning.alert_embeds import build_strategy_alert_embed
-from swingbot.core.scanning.alert_outbox import FULL_PENDING, embed_from_doc
+from swingbot.core.scanning.alert_outbox import FULL_PENDING, STAGES, embed_from_doc
 from swingbot.core.scanning.lifecycle_notifications import (
     BlockedDelivery, _blocked_from_discord, _channel_id,
 )
@@ -136,6 +139,39 @@ def _stale_outcome(plan) -> str | None:
     return STALE
 
 
+def _level_mismatch(payload: dict) -> bool:
+    """v273: the full embed's entry differs from the simple embed's. Both come
+    from the one stored plan, so any difference is a defect (pass rule 3).
+    False when either embed carries no entry."""
+    full = getattr(embed_from_doc(payload.get("embed")), "entry_price", None)
+    simple = getattr(embed_from_doc(payload.get("simple_embed")), "entry_price", None)
+    if full is None or simple is None:
+        return False
+    return not math.isclose(float(full), float(simple), rel_tol=0.0, abs_tol=1e-9)
+
+
+def _full_stages(payload: dict, *, now: float) -> dict:
+    """The full post's `alert.posted` stages: the finisher's timings, then
+    simple_to_full_s (dispatch minus the simple ack, clamped at 0), fallback
+    (the full part never landed within the hold) and level_mismatch."""
+    stages = dict(payload.get(STAGES) or {})
+    done = payload.get(SIMPLE_DONE_AT)
+    stages["simple_to_full_s"] = None if done is None else round(max(0.0, now - float(done)), 3)
+    fallback = payload.get(FULL_PENDING) is True
+    stages["fallback"] = fallback
+    stages["level_mismatch"] = not fallback and _level_mismatch(payload)
+    return stages
+
+
+def _note_full(plan, stages: dict) -> None:
+    if stages["fallback"]:
+        log.warning("alert for %s plan %s: full part not filled within the hold; "
+                    "posting the fallback embed", plan.ticker, plan.plan_id)
+    if stages["level_mismatch"]:
+        log.error("alert for %s plan %s: level_mismatch -- the full embed's entry differs "
+                  "from the simple embed's", plan.ticker, plan.plan_id)
+
+
 def _mark_mirror(event_id: str) -> None:
     notify_queue_repo().mark_payload(event_id, {MIRROR_POSTED: True})
 
@@ -164,23 +200,45 @@ def _rejected(error: discord.HTTPException) -> Exception:
     return error
 
 
-async def _deliver(bot, destination, event: dict, plan):
-    payload = event["payload"]
+def _routing(bot, simple_channel) -> dict:
+    """The channel keywords every outbox post hands `_deliver_alert`."""
     firehose_id = getattr(config, "DISCORD_CHANNEL_FIREHOSE_ID", "") or ""
+    return dict(simple_channel=simple_channel,
+                firehose_channel=bot.get_channel(int(firehose_id)) if firehose_id else None,
+                firehose_id=firehose_id, route_by_confidence=True)
+
+
+async def _mapped(send):
+    """Await the post; a Discord refusal no retry can fix becomes BlockedDelivery."""
     try:
-        return await alerts._deliver_alert(
-            destination, _alert_tuple(payload, plan),
-            simple_channel=alerts._simple_alert_channel(),
-            firehose_channel=bot.get_channel(int(firehose_id)) if firehose_id else None,
-            firehose_id=firehose_id, route_by_confidence=True, apply_cooldown=True,
-            analysed_at=payload.get("analysed_at"),
-            mirror_landed=bool(payload.get(MIRROR_POSTED)),
-            on_mirrored=functools.partial(_note_mirror, event["event_id"]), reraise=True)
+        return await send
     except discord.HTTPException as error:
         rejected = _rejected(error)
         if rejected is error:
             raise
         raise rejected from error
+
+
+async def _deliver(bot, destination, event: dict, plan):
+    payload = event["payload"]
+    alert = _alert_tuple(payload, plan)
+    return await _mapped(alerts._deliver_alert(
+        destination, alert, **_routing(bot, alerts._simple_alert_channel()),
+        apply_cooldown=True, analysed_at=payload.get("analysed_at"),
+        mirror_landed=bool(payload.get(MIRROR_POSTED)),
+        on_mirrored=functools.partial(_note_mirror, event["event_id"]), reraise=True))
+
+
+async def _deliver_full(bot, destination, event: dict, plan, stages: dict):
+    """v273: the full alert after its simple post. No simple embed and no simple
+    channel (never a second mirror), no cooldown record (the simple phase wrote
+    it), silent once the mirror landed."""
+    payload = event["payload"]
+    embed, chart, _plan, _simple = _alert_tuple(payload, plan)
+    return await _mapped(alerts._deliver_alert(
+        destination, (embed, chart, plan, None), **_routing(bot, None),
+        apply_cooldown=False, analysed_at=payload.get("analysed_at"),
+        mirror_landed=bool(payload.get(MIRROR_POSTED)), stages=stages, reraise=True))
 
 
 def _forget(plan_id: str, task: asyncio.Task) -> None:
@@ -258,6 +316,24 @@ async def _simple_phase(bot, event: dict, plan) -> str:
     return REHOLD
 
 
+async def _full_after_simple(bot, event: dict, plan) -> str:
+    """v273: the full alert of a row whose simple post landed. No cooldown
+    gates (the simple phase recorded 'posted'), but an ended plan is STALE:
+    its own lifecycle message tells the partner. Still pending once the hold
+    expired: the plan's fallback embed, no chart."""
+    stale = _stale_outcome(plan)
+    if stale is not None:
+        return stale
+    stages = _full_stages(event["payload"], now=time.time())
+    _note_full(plan, stages)
+    destination = await _resolve_channel(bot, event)
+    message = await _shielded(plan.plan_id, functools.partial(
+        _deliver_full, bot, destination, event, plan, stages))
+    if message is None:
+        raise RuntimeError("alert_send_failed")  # the drain backs off and retries
+    return str(message.id)
+
+
 async def send_alert_event(bot, event: dict) -> str:
     """Post one `alert` row; the Discord message id, `HELD`, `STALE`, or
     `REHOLD` after a simple-first row's simple post (v273)."""
@@ -267,6 +343,8 @@ async def send_alert_event(bot, event: dict) -> str:
         raise BlockedDelivery("malformed_payload")
     if plan.plan_id in _IN_FLIGHT:
         raise RuntimeError("alert_in_flight")   # the drain backs off and retries
+    if _phase(payload) == "full_after_simple":
+        return await _full_after_simple(bot, event, plan)
     gate = await _gates(plan)
     if gate is not None:
         return gate
