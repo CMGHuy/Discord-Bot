@@ -399,3 +399,60 @@ Advisory:
 - veteran-trader: a count when several events pile up on a row -- rejected: a row has one status, so its latest event replaces the earlier one, and the detail lists the history.
 - veteran-trader: amber against orange needs a second cue -- applied (§1.2, §3.3).
 - veteran-trader: the previous-close label must be visible -- applied (§2.4).
+
+## Brief-time corrections, release 2 (2026-12-21)
+
+The release-2 code brief (`.superpowers/briefs/2026-12-16-v277-trading-desk-2-controls.md` §8) found places where
+§2 rests on a wrong premise or leaves a rule open. These corrections are decided here so the plan does not
+guess; where one changes §2, **this section wins**.
+
+1. **"More filters (n)" lives on `sb-toolbar`**, the component that already collapses controls (Trades, Watchlist,
+   Research, Logs, Scan, gallery). Its "Filters" button becomes **More filters (n)**, where n counts *active*
+   hidden filters, not hidden controls. Fit stays on each control's declared `inlineFrom` floor, demoted in
+   reverse declaration order: no runtime measurement. From 1024 the button opens a popover, below it the
+   existing sheet. The removable chip line sits under the toolbar and only exists while a hidden filter is
+   active. `FilterBar`'s "N active / Clear all" summary moves into that line, with Clear all at its end.
+   The Analytics scope bar (`sb-control-bar`) is unchanged in release 2; v278 composes it.
+2. **Only the 7 single-choice gallery toggles move to `sb-segmented`.** The independent toggles (Research
+   verdict chips, Versions "Running now" and release chips) use `sb-button` with a new `pressed` input
+   (`aria-pressed`, secondary style, accent text and border while pressed). The Versions timeline
+   `segment` is a positioned block, not a button: it becomes a class owned by `versions.component.scss`.
+   `attention-count` becomes a `ghost` button. Then the `chip` and `segment` variants are deleted.
+3. **Select mode.** One injectable decides it: custom listbox when `(pointer: fine) and (min-width: 1024px)`,
+   native otherwise. It is a new `ViewportService` signal; `finePointer` keeps its meaning. **Date presets**
+   use the browser's local date: Today; This week from Monday; This month from the 1st; All with no
+   bounds. In the panel, Tab moves presets → from → to, Escape closes, and focus returns to the control.
+4. **Price age.** One exported function `isOldPrice(ageS, staleS)` in `ui/attention/attention.ts` with `>=`;
+   `stalePrice(row)` and `marketAgeLabel` both call it, so the two rules agree. An old price in any session,
+   pre-market included, shows the warning icon and the age in words: old wins over the muted age. In a closed
+   market or pause, a live row keeps today's "last trade" wording with its age; only a `prev_close` price
+   reads "prev close". §2.4's table row "Closed, pause, or a `prev_close` price" is corrected accordingly.
+5. **Stop-to-target bar.** Its geometry is a new function in its own file; `positionProgress`, its Python twin
+   and their shared fixture are unchanged. "Stop moved" means `stop_loss` and `risk_stop` are both present
+   and differ. The trailing case draws trailing stop and price, plus best price when it exists, labelled
+   "Trailing, no target", and never the missing-data state. The new function clamps. `StatusCellRow` gains
+   the row fields it needs from `TradeRow`, no new API field. The printed stop and target are the Plan column's
+   existing `sb-plan-cell` text, kept visible from 1024 and in the phone card, not a second copy.
+6. **`--mid-transition`** is re-pointed at the motions that survive (drawer, sheet, popover, dialog, toast);
+   its case list, `ui-design.md` and `layout-audit-lib.test.mjs` follow.
+7. **Motions §2.6 did not list:** the tab indicator slide and the button press scale are removed (colour only);
+   the toast countdown is kept, since it shows time left; `sb-ping` (no reader) is deleted; live dots become
+   static, their colour and label carrying the state; the earnings-week `.blink` becomes a static "Earnings
+   this week" label. §2.6's timings win: flash 900ms, overlays 120–200ms, chart draw 700ms. Hold-to-confirm
+   keeps 1200ms on its own new `--dur-hold`, no longer `--dur-draw`. Tokens left unused (`--ease-spring`,
+   `--dur-enter`, `--dur-glow`, `--stagger`, `--dur-count`) are deleted with their pins.
+8. **Row cues.** The worded label stays in the **ticker cell**, where the code has it (the first column, never
+   hidden, its own line on a phone card); "status cell" in §2.6 was wrong. Edge colours follow §2.6 (near and
+   stale `--warn`, stop and gap `--neg`, the rest `--accent`). `STALE` no longer dims the row. A row can be
+   selected (tint fill) and cued (edge plus label) at once; the test tells them apart by element, not colour.
+9. **§2.5 anchors.** A `sb-chip` with no tone is the neutral status tag; toned chips keep their tone as text
+   and a 1px border and lose the background tint. `EmptyStateComponent` gains a required `reason` naming when
+   data will appear, and the plan lists every call site. `sb-hint` icons align on the text baseline. The route
+   heading, focused programmatically, draws no outline.
+10. **Count-up removal.** `sb-stat-tile` holds a formatted string, so its tint on change is neutral (no up or
+    down); `figure-text.ts` is deleted only if nothing else reads it. `MotionStartKind` loses `entrance` and the
+    count kinds.
+11. **Testing list.** The heading readers (`page`, `section-head`, `headings`, `route-focus`) belong to
+    release 3. Release 2's cue test covers the row and the announcer; the status button's priority is release 3.
+    The plan searches `.claude/` and `AGENTS.md` for `sbCountUp`, `att-halo` and `MID_MOTION_CASES`, and
+    `docs/guide/07-trade-plan.md:181` is updated in release 2.
