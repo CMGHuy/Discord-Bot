@@ -2,10 +2,10 @@
 
 Reports both clocks (simple and full), the 09:30-10:00 ET open-window split,
 per-stage p50s, the clamped, fallback and level_mismatch counts, scan duration
-p50, SCAN_WORKERS and the chart worker's RSS. It reads only the events file;
-the v263 shadow dry run is not an input (V263-24 removes it).
+p50, SCAN_WORKERS and the chart worker's RSS. It reads only the events file and prints the spec's pre-registered pass rules (2026-12-15); the v263 shadow dry run is not an input (V263-24 removes it).
 
-    python scripts/reports/early_post_report.py [--date YYYY-MM-DD] [--events-dir DIR] [--json]
+    python scripts/reports/early_post_report.py [--date YYYY-MM-DD] [--previous YYYY-MM-DD]
+                                                [--events-dir DIR] [--json]
 
 On the VM:
   bash scripts/ops/ssh-hetzner.sh "cd /opt/swing-bot && docker compose exec -T bot python scripts/reports/early_post_report.py --date <day>"
@@ -23,6 +23,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from swingbot import config  # noqa: E402
 from swingbot.core.infra import events  # noqa: E402
 from swingbot.core.infra.percentiles import percentile  # noqa: E402
+
+#: Spec § Rollout, pass rules pre-registered 2026-12-15 (before any data).
+MIN_ALERTS = 5
+SIMPLE_P50_S, SIMPLE_P90_S = 15.0, 30.0
+FULL_P50_S = 30.0
+FALLBACK_PCT = 5.0
+SCAN_SLOWDOWN_PCT = 10.0
 
 #: The open burst, when resting orders are placed (reported, not judged).
 OPEN_WINDOW = (dtime(9, 30), dtime(10, 0))
@@ -115,6 +122,45 @@ def session_report(lines: list[dict]) -> dict:
     return {**_alert_numbers(simple, posted), **_scan_numbers(_of(lines, "scan.finished"))}
 
 
+def _verdict(passed: bool) -> str:
+    return "PASS" if passed else "FAIL"
+
+
+def _rule_1(report: dict) -> bool:
+    clock = report["simple_signal_to_post_s"]
+    return clock["n"] > 0 and clock["p50"] <= SIMPLE_P50_S and clock["p90"] <= SIMPLE_P90_S
+
+
+def _rule_2(report: dict) -> bool:
+    clock = report["signal_to_post_s"]
+    return clock["n"] > 0 and clock["p50"] <= FULL_P50_S
+
+
+def _rule_5(report: dict) -> str:
+    previous, current = report.get("previous_scan_duration_s_p50"), report.get("scan_duration_s_p50")
+    if not previous or current is None:
+        return "n/a (no --previous session)"
+    pct = round(100 * (current / previous - 1), 2)
+    return f"{_verdict(pct <= SCAN_SLOWDOWN_PCT)} ({pct:+.2f} %)"
+
+
+def verdicts(report: dict) -> dict[str, str]:
+    """Pass rules 1, 2, 3 (events part), 4 and 5; a thin session is not judged."""
+    if report["alerts"] < MIN_ALERTS:
+        return {"session": f"NOT JUDGED ({report['alerts']} alerts, fewer than {MIN_ALERTS})"}
+    clean = report["level_mismatch"] == 0 and report["duplicate_simple_keys"] == 0
+    return {"rule_1": _verdict(_rule_1(report)), "rule_2": _verdict(_rule_2(report)),
+            "rule_3_events": _verdict(clean),
+            "rule_4": _verdict(report["fallback_pct"] <= FALLBACK_PCT),
+            "rule_5": _rule_5(report)}
+
+
+def _previous_p50(events_dir: str, day: date | None) -> float | None:
+    if day is None:
+        return None
+    return session_report(load_session(events_dir, day))["scan_duration_s_p50"]
+
+
 def _fmt(value) -> str:
     if value is None:
         return "n/a"
@@ -141,15 +187,21 @@ def _print_report(r: dict) -> None:
     print(f"clamped: {r['clamped']}; level_mismatch: {r['level_mismatch']}; "
           f"duplicate simple keys: {r['duplicate_simple_keys']}")
     print(f"fallback: {r['fallback']} of {r['alerts']} ({r['fallback_pct']}%)")
-    print(f"scan duration p50: {_fmt(r['scan_duration_s_p50'])} s; "
+    print(f"scan duration p50: {_fmt(r['scan_duration_s_p50'])} s "
+          f"(previous {_fmt(r['previous_scan_duration_s_p50'])} s); "
           f"SCAN_WORKERS {_fmt(r['scan_workers'])}; "
           f"worker RSS max {_fmt(r['render_worker_rss_mb_max'])} MB")
+    for rule, verdict in r["verdicts"].items():
+        print(f"{rule}: {verdict}")
+    print("rule 3 (stored plan and paper trade): read-only psql check, not in the events")
 
 
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="v273 alert clocks for one NY session")
     p.add_argument("--date", type=date.fromisoformat, default=None,
                    help="NY session date (default: today in New York)")
+    p.add_argument("--previous", type=date.fromisoformat, default=None,
+                   help="the previous full weekday, for rule 5's scan-duration comparison")
     p.add_argument("--events-dir", default=None, help="default: config.EVENTS_DIR")
     p.add_argument("--json", action="store_true")
     return p
@@ -163,7 +215,9 @@ def main(argv: list[str] | None = None) -> int:
     if not lines:
         print(f"no events for {day.isoformat()} in {events_dir}")
         return 1
-    report = {"date": day.isoformat(), **session_report(lines)}
+    report = {"date": day.isoformat(), **session_report(lines),
+              "previous_scan_duration_s_p50": _previous_p50(events_dir, args.previous)}
+    report["verdicts"] = verdicts(report)
     if args.json:
         print(json.dumps(report, indent=2, default=str))
     else:

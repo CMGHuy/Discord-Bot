@@ -143,3 +143,69 @@ def test_a_malformed_date_is_an_argparse_error(tmp_path):
 def test_the_report_never_reads_the_v263_shadow_file():
     source = inspect.getsource(rep)
     assert "early_shadow" not in source and "SHADOW_PATH" not in source
+
+
+def _judged(**over):
+    base = {"alerts": 6, "simple_signal_to_post_s": {"n": 6, "p50": 15.0, "p90": 30.0},
+            "signal_to_post_s": {"n": 6, "p50": 30.0, "p90": 50.0}, "level_mismatch": 0,
+            "duplicate_simple_keys": 0, "fallback_pct": 5.0, "scan_duration_s_p50": 110.0,
+            "previous_scan_duration_s_p50": 100.0}
+    return {**base, **over}
+
+
+def test_the_pass_rules_hold_at_their_exact_limits():
+    assert rep.verdicts(_judged()) == {"rule_1": "PASS", "rule_2": "PASS", "rule_3_events": "PASS",
+                                       "rule_4": "PASS", "rule_5": "PASS (+10.00 %)"}
+
+
+@pytest.mark.parametrize("over, rule, verdict", [
+    ({"simple_signal_to_post_s": {"n": 6, "p50": 15.1, "p90": 20.0}}, "rule_1", "FAIL"),
+    ({"simple_signal_to_post_s": {"n": 6, "p50": 10.0, "p90": 30.5}}, "rule_1", "FAIL"),
+    ({"simple_signal_to_post_s": {"n": 0, "p50": None, "p90": None}}, "rule_1", "FAIL"),
+    ({"signal_to_post_s": {"n": 6, "p50": 30.2, "p90": 40.0}}, "rule_2", "FAIL"),
+    ({"signal_to_post_s": {"n": 0, "p50": None, "p90": None}}, "rule_2", "FAIL"),
+    ({"level_mismatch": 1}, "rule_3_events", "FAIL"),
+    ({"duplicate_simple_keys": 1}, "rule_3_events", "FAIL"),
+    ({"fallback_pct": 5.01}, "rule_4", "FAIL"),
+    ({"scan_duration_s_p50": 111.0}, "rule_5", "FAIL (+11.00 %)"),
+    ({"scan_duration_s_p50": 90.0}, "rule_5", "PASS (-10.00 %)"),
+    ({"previous_scan_duration_s_p50": None}, "rule_5", "n/a (no --previous session)"),
+    ({"scan_duration_s_p50": None}, "rule_5", "n/a (no --previous session)"),
+])
+def test_each_rule_fails_on_its_own_number(over, rule, verdict):
+    assert rep.verdicts(_judged(**over))[rule] == verdict
+
+
+def test_fewer_than_five_alerts_is_not_judged():
+    assert rep.verdicts(_judged(alerts=4)) == {"session": "NOT JUDGED (4 alerts, fewer than 5)"}
+
+
+def test_main_reads_the_previous_session_for_rule_5(tmp_path, capsys):
+    folder = _write(tmp_path, DAY, LINES)
+    _write(tmp_path, PREV, [_scan("2026-12-15T15:00:00.000+00:00", 100.0)])
+    argv = ["--events-dir", folder, "--date", "2026-12-16", "--previous", "2026-12-15", "--json"]
+    assert rep.main(argv) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["previous_scan_duration_s_p50"] == 100.0
+    assert out["verdicts"] == {"session": "NOT JUDGED (3 alerts, fewer than 5)"}
+
+
+def test_main_without_previous_reports_none(tmp_path, capsys):
+    folder = _write(tmp_path, DAY, LINES)
+    assert rep.main(["--events-dir", folder, "--date", "2026-12-16", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["previous_scan_duration_s_p50"] is None
+
+
+def test_the_text_report_prints_each_rule_and_the_psql_pointer(tmp_path, capsys):
+    six = LINES + [_line("alert.posted", f"2026-12-16T18:0{i}:00.000+00:00", ticker=f"T{i}",
+                         horizon="2w", direction="bullish", signal_to_post_s=20.0,
+                         scan_start_to_post_s=80.0, clamped=False) for i in range(3)]
+    folder = _write(tmp_path, DAY, six)
+    _write(tmp_path, PREV, [_scan("2026-12-15T15:00:00.000+00:00", 100.0)])
+    assert rep.main(["--events-dir", folder, "--date", "2026-12-16", "--previous", "2026-12-15"]) == 0
+    text = capsys.readouterr().out.splitlines()
+    assert "scan duration p50: 110.0 s (previous 100.0 s); SCAN_WORKERS 4; worker RSS max 230.0 MB" in text
+    assert "rule_1: PASS" in text            # simple p50 12.0 s, p90 18.4 s
+    assert "rule_4: FAIL" in text            # 1 fallback of 6 alerts = 16.67 %
+    assert "rule_5: PASS (+10.00 %)" in text
+    assert "rule 3 (stored plan and paper trade): read-only psql check, not in the events" in text
