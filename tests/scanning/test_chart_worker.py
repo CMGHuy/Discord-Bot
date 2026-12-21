@@ -118,7 +118,7 @@ def pools(monkeypatch):
     HANG.clear()
     FakePool.instances, FakePool.mode = [], "run"
     for name, value in {"_pool": None, "_generation": 0, "_tail": None, "_failures": 0,
-                        "_new_pool": FakePool}.items():
+                        "_atexit_registered": True, "_new_pool": FakePool}.items():
         monkeypatch.setattr(chart_worker, name, value)
     for name, value in {"CHART_RENDER_PROCESS": "on", "CHART_RENDER_TIMEOUT_S": 2,
                         "ALERT_FULL_HOLD_S": 10}.items():

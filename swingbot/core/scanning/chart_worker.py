@@ -18,8 +18,10 @@ Three failures in one scan send the rest of the scan in-thread.
 """
 from __future__ import annotations
 
+import atexit
 import logging
 import multiprocessing
+import os
 import pickle
 import threading
 import time
@@ -87,7 +89,8 @@ _lock = threading.Lock()
 _pool = None                 # the one ProcessPoolExecutor; created by the first submit()
 _generation = 0              # bumped whenever the pool is killed or shut down
 _tail = None                 # the last RenderHandle submitted to the current pool
-_failures = 0                # worker failures in this scan (V273-9b: begin_scan resets)
+_failures = 0                # worker failures in this scan (begin_scan resets)
+_atexit_registered = False
 
 
 def enabled() -> bool:
@@ -103,9 +106,33 @@ def _queue_cap_s() -> float:
     return float(config.ALERT_FULL_HOLD_S)
 
 
-def _new_pool() -> ProcessPoolExecutor:
+def _font_state() -> tuple:
+    """The bot's chart font set-up, replayed in the worker by `_init_worker`."""
+    import matplotlib
+    from swingbot.core.charts import chart_style
+    ttf = chart_style._INTER_TTF if os.path.exists(chart_style._INTER_TTF) else None
+    return ttf, list(matplotlib.rcParams["font.family"])
+
+
+def _init_worker(ttf: str | None, font_family: list) -> None:
+    """Pool initializer: import the chart modules (Agg, styles), then match the bot's font."""
+    import matplotlib
+    from matplotlib import font_manager
+    from swingbot.core.charts import chart_style, decision_chart, decision_panels, trade_chart  # noqa: F401
+    if ttf and os.path.exists(ttf):
+        font_manager.fontManager.addfont(ttf)
+    matplotlib.rcParams["font.family"] = font_family
+
+
+def _spawn_pool() -> ProcessPoolExecutor:
     from . import fetch   # here, so a spawned worker never loads the fetch stack
-    return ProcessPoolExecutor(max_workers=1, mp_context=fetch._SPAWN_CTX)
+    return ProcessPoolExecutor(max_workers=1, mp_context=fetch._SPAWN_CTX,
+                               initializer=_init_worker, initargs=_font_state())
+
+
+def _new_pool() -> ProcessPoolExecutor:
+    """The pool factory (tests replace it with an in-process fake)."""
+    return _spawn_pool()
 
 
 def _worker_call(scan_id: str, blob: bytes) -> tuple:
@@ -157,9 +184,12 @@ def _drop(generation: int, *, kill: bool) -> bool:
 
 
 def _ensure_pool():
-    global _pool
+    global _pool, _atexit_registered
     if _pool is None:
         _pool = _new_pool()
+        if not _atexit_registered:
+            atexit.register(shutdown, kill=True)   # never outlive the bot
+            _atexit_registered = True
     return _pool
 
 
@@ -268,3 +298,29 @@ def submit(job: ChartJob):
 def render(job: ChartJob) -> RenderOutcome:
     """Render and wait: in the worker when enabled, in this thread otherwise."""
     return submit(job).result()
+
+
+def _noop() -> None:
+    return None
+
+
+def warm_up() -> None:
+    """Start the worker and its chart imports now, so the first alert never pays for them."""
+    if enabled():
+        submit(ChartJob(_noop, (), {}, "warm-up", None))
+
+
+def begin_scan(*, warm: bool = False) -> None:
+    """A fresh failure count for this scan; `warm=True` also warms the worker."""
+    global _failures
+    with _lock:
+        _failures = 0
+    if warm:
+        warm_up()
+
+
+def shutdown(*, kill: bool = False) -> None:
+    """Stop the worker: after the in-flight and queued jobs, or at once with kill=True."""
+    with _lock:
+        generation = _generation
+    _drop(generation, kill=kill)
