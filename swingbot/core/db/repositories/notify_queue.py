@@ -169,6 +169,56 @@ class NotifyQueueRepository(Repository):
             self._write(connection, event)
         return True
 
+    def fill_full_payload(self, event_id: str, updates: dict, *, now: datetime, conn=None) -> bool:
+        """v273: merge the full part into a row still waiting for it (payload
+        ``full_pending`` True), whatever its lease, and make the row due.
+
+        Clears ``full_pending``, stamps ``full_ready_at``; never touches the lease
+        or ``attempt_count``, so a render that finishes while the simple post holds
+        the lease still lands (the holder's ``rehold`` then makes the row due).
+        False for a delivered or unknown row, or one not waiting for a full part."""
+        _check_now(now)
+        statement = sa.select(queue).where(queue.c.event_id == event_id,
+                                           queue.c.delivered_at.is_(None)).with_for_update()
+        with self._tx(conn) as connection:
+            row = connection.execute(statement).one_or_none()
+            if row is None:
+                return False
+            event = self._record(row)
+            if event["payload"].get("full_pending") is not True:
+                return False
+            merged = {**event["payload"], **updates, "full_pending": False,
+                      "full_ready_at": now.isoformat()}
+            validate_payload(event["kind"], merged)
+            event.update(payload=merged, next_attempt_at=now.isoformat())
+            self._write(connection, event)
+        return True
+
+    def rehold(self, event_id: str, token: str, *, now: datetime, hold_s: float,
+               updates: dict | None = None, conn=None) -> bool:
+        """v273: release an owned row after its simple post without spending an attempt.
+
+        Merges ``updates`` (the simple phase's marks), clears the lease, gives the
+        claim's attempt back (floor 0: ALERT_MAX_ATTEMPTS keeps counting failures
+        only) and holds the row ``hold_s`` while its full part is pending, else
+        makes it due now. False when the row is not owned (lease lost or delivered)."""
+        _check_now(now)
+        if not token or hold_s < 0:
+            raise ValueError("invalid_retry_state")
+        with self._tx(conn) as connection:
+            event = self._owned(connection, event_id, token, now)
+            if event is None:
+                return False
+            payload = {**event["payload"], **(updates or {})}
+            validate_payload(event["kind"], payload)
+            pending = payload.get("full_pending") is True
+            due = now + timedelta(seconds=hold_s) if pending else now
+            event.update(payload=payload, next_attempt_at=due.isoformat(),
+                         attempt_count=max(0, int(event.get("attempt_count", 0)) - 1))
+            _clear_lease(event)
+            self._write(connection, event)
+        return True
+
     def health(self, *, now, conn=None) -> dict:
         _check_now(now)
         statement = sa.select(sa.func.count(), sa.func.min(queue.c.queued_at),
