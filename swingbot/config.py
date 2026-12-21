@@ -196,6 +196,35 @@ FIELDS: list[Field] = [
                "session scan posts each alert as soon as its ticker is analysed, through the durable "
                "alert outbox; manual /scan, recap, the admin-UI scan, strategy-pass and short-universe "
                "alerts keep the end-of-scan path. Read once per scan; a SIGHUP never changes it mid-scan."),
+    Field("ALERT_SIMPLE_FIRST", "ALERT_SIMPLE_FIRST", "Scanning & Session",
+          "Post the simple alert before the chart", type="select", default="off",
+          options=["off", "on"],
+          help="v273. Needs ALERT_EARLY_POST=on (alone it does nothing and each config load "
+               "logs one warning). 'on' = once the plan is stored and the paper trade logged, the "
+               "simple alert posts at once; the full alert with its chart follows from the same "
+               "stored plan, silent. A full part not filled within ALERT_FULL_HOLD_S posts the "
+               "plan's fallback embed without a chart. Read once per scan."),
+    Field("ALERT_FULL_HOLD_S", "ALERT_FULL_HOLD_S", "Scanning & Session",
+          "Seconds the full alert may wait for its chart", type="number", default="120",
+          min=30, max=900, step=10,
+          help="v273. With ALERT_SIMPLE_FIRST=on, how long the outbox row waits for the chart and "
+               "the full embed after the simple post before the fallback embed posts. A value "
+               "below 2 x CHART_RENDER_TIMEOUT_S + 30 is rejected: the hold becomes the larger of "
+               "120 and that floor, with a warning."),
+    Field("CHART_RENDER_PROCESS", "CHART_RENDER_PROCESS", "Scanning & Session",
+          "Render alert charts in a worker process", type="select", default="off",
+          options=["off", "on"],
+          help="v273. 'on' = every alert chart (early and end-of-scan) renders in one persistent "
+               "spawn-context worker process, off the scan's GIL. A render that runs past "
+               "CHART_RENDER_TIMEOUT_S is killed and redone in-thread; after 3 worker failures in "
+               "one scan the rest of that scan renders in-thread. Read per render; turning it off "
+               "with a SIGHUP shuts the worker down."),
+    Field("CHART_RENDER_TIMEOUT_S", "CHART_RENDER_TIMEOUT_S", "Scanning & Session",
+          "Chart worker timeout (seconds)", type="number", default="20",
+          min=5, max=120, step=1,
+          help="v273. Seconds one chart may render in the worker process, counted from the "
+               "moment it starts (time queued behind another chart does not count). "
+               "ALERT_FULL_HOLD_S must be at least 2 x this + 30."),
     Field("INTRADAY_TREND_MODE", "INTRADAY_TREND_MODE", "Scanning & Session",
           "Intraday market trend gate (v259)",
           type="select", default="off",
@@ -2120,6 +2149,8 @@ _MODE_VALUES = {
     "BEAR_REGIME_MODE": ("off", "shadow", "live"),
     "INTRADAY_TREND_MODE": ("off", "shadow", "on"),
     "ALERT_EARLY_POST": ("off", "on"),
+    "ALERT_SIMPLE_FIRST": ("off", "on"),
+    "CHART_RENDER_PROCESS": ("off", "on"),
     "STREAM_MONITOR": ("off", "on"),
     "STALE_FRAME_GUARD": ("on", "log", "off"),
     "FRESHNESS_BY_DATE": ("on", "off"),
@@ -2229,6 +2260,36 @@ def enforce_gap_reclaim_coupling() -> bool:
     return False
 
 
+def full_hold_floor() -> int:
+    """v273: the smallest ALERT_FULL_HOLD_S that leaves room for one worker
+    timeout, one in-thread re-render and the embed build."""
+    return 2 * int(globals().get("CHART_RENDER_TIMEOUT_S", 20)) + 30
+
+
+def enforce_full_hold_floor() -> None:
+    """v273: an ALERT_FULL_HOLD_S below the floor is rejected -- the hold
+    becomes max(120, floor), with one warning naming the floor."""
+    g = globals()
+    floor = full_hold_floor()
+    hold = g.get("ALERT_FULL_HOLD_S", 120)
+    if hold >= floor:
+        return
+    g["ALERT_FULL_HOLD_S"] = max(120, floor)
+    log.warning("ALERT_FULL_HOLD_S=%s is below its floor %s (2 x CHART_RENDER_TIMEOUT_S + 30) "
+                "-- using %s (v273)", hold, floor, g["ALERT_FULL_HOLD_S"])
+
+
+def warn_simple_first_without_early() -> bool:
+    """v273: ALERT_SIMPLE_FIRST=on needs ALERT_EARLY_POST=on; alone it does
+    nothing. One warning per config load; True when it warned."""
+    g = globals()
+    if g.get("ALERT_SIMPLE_FIRST") != "on" or g.get("ALERT_EARLY_POST") == "on":
+        return False
+    log.warning("ALERT_SIMPLE_FIRST=on needs ALERT_EARLY_POST=on -- it does nothing "
+                "while early post is off (v273)")
+    return True
+
+
 def _settle_change(changed: dict, attr: str, before) -> None:
     """Rewrite `changed[attr]` after a coupling rule moved the value the loop set."""
     now = globals()[attr]
@@ -2249,6 +2310,7 @@ def _apply_env() -> dict:
     g = globals()
     floor_before = g.get("CONFLUENCE_ATR_STOP_FLOOR")
     gap_before = g.get("GAP_RECLAIM_ATR")
+    hold_before = g.get("ALERT_FULL_HOLD_S")
     for f in FIELDS:
         raw = os.getenv(f.key, f.default)
         try:
@@ -2277,6 +2339,9 @@ def _apply_env() -> dict:
         _note_floor_change(changed, floor_before)
     if enforce_gap_reclaim_coupling():
         _settle_change(changed, "GAP_RECLAIM_ATR", gap_before)
+    enforce_full_hold_floor()
+    _settle_change(changed, "ALERT_FULL_HOLD_S", hold_before)
+    warn_simple_first_without_early()
     return changed
 
 
