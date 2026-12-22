@@ -29,7 +29,7 @@ each width (Playwright, never claude-in-chrome — `skills-tools.md`).
   (90–125%) goes under it; `type-gates.spec.ts` fails a token that would. Never a
   literal `font-size`. The layout audit's "sub-11px text" check stays at 11px
   until releases 2–3 of v277 own the chart and SVG text (v277 decision 4).
-- Words are IBM Plex Sans, figures IBM Plex Mono (`--font-sans`, `--font-num`),
+- Words are SB Desk Sans, figures SB Desk Mono (SB Desk, a subset of IBM Plex) (`--font-sans`, `--font-num`),
   both self-hosted under `swingbot/admin/static/vendor/`; no font loads from a
   third party. Normal case everywhere: no `text-transform: uppercase`, no
   positive `letter-spacing`; an acronym is typed in capitals. Weights are 400,
@@ -43,7 +43,7 @@ each width (Playwright, never claude-in-chrome — `skills-tools.md`).
   (with its glyph) or `EXEMPT` (with a reason) in the commit that adds it.
 - Mixed text sizes on one line align on the baseline (`align-items: baseline`
   or `last baseline`), never `center`. Numbers use the numeric face (`.num`,
-  `var(--font-num)`, Plex Mono) with `tabular-nums`; labels stay in Plex Sans.
+  `var(--font-num)`, SB Desk Mono) with `tabular-nums`; labels stay in SB Desk Sans.
 - Table cells centre vertically: every cell's content sits on the middle of
   its row, so a row's figures share one line. A decoration under a figure (a
   magnitude bar) hangs in the cell's padding, never adds to its content. An

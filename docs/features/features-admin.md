@@ -143,7 +143,7 @@ that must follow it. The same test keeps every chart overlay clear of the
 gain and loss colours. The old `swingbot/admin/static/tokens.css` mirror was
 deleted in v80, having outlived the Jinja pages it styled.
 
-Fonts (IBM Plex Sans for words, IBM Plex Mono for figures) are vendored under `static/vendor/` and
+Fonts (SB Desk, a subset of IBM Plex: SB Desk Sans for words, SB Desk Mono for figures) are vendored under `static/vendor/` and
 self-hosted — no runtime CDN calls, so the admin UI works fully offline.
 Charting is `lightweight-charts` 5.x, installed via npm and bundled by the
 Angular build; the vendored 4.2.3 copy went with the Jinja UI that loaded it
