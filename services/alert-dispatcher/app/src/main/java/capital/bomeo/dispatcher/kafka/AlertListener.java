@@ -10,6 +10,7 @@ import capital.bomeo.dispatcher.result.DeliveryResult;
 import capital.bomeo.dispatcher.result.ResultCodec;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.concurrent.CompletableFuture;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.header.Header;
@@ -17,12 +18,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
+import org.springframework.kafka.support.SendResult;
 import org.springframework.stereotype.Component;
 
 /// v276: consumes `alerts.v1`, posts each signed envelope and answers on `delivery-results.v1`.
 ///
-/// The container runs each record in one Kafka transaction holding the result and the record's offset. An
-/// exception aborts both and the record is consumed again; its deadline and its posts' nonces absorb the replay.
+/// The container runs each record in one Kafka transaction holding the result, the dead letter of a
+/// refused record and the record's offset. An exception aborts them all and the record is consumed again; its
+/// deadline and its posts' nonces absorb the replay.
 @Component
 public class AlertListener {
 
@@ -31,13 +35,15 @@ public class AlertListener {
     private final Dispatcher dispatcher;
     private final EnvelopeVerifier verifier;
     private final KafkaTemplate<String, byte[]> template;
+    private final DeadLetterPublishingRecoverer deadLetterRecoverer;
     private final Clock clock;
 
     public AlertListener(Dispatcher dispatcher, EnvelopeVerifier verifier, KafkaTemplate<String, byte[]> template,
-            Clock clock) {
+            DeadLetterPublishingRecoverer deadLetterRecoverer, Clock clock) {
         this.dispatcher = dispatcher;
         this.verifier = verifier;
         this.template = template;
+        this.deadLetterRecoverer = deadLetterRecoverer;
         this.clock = clock;
     }
 
@@ -50,7 +56,7 @@ public class AlertListener {
     }
 
     /// Exactly one of the two is set: the event, or why there is none.
-    private record Decoded(AlertEvent event, String refusal) {
+    private record Decoded(AlertEvent event, InvalidEnvelopeException refusal) {
     }
 
     /// Nothing is posted for a record whose signature is refused. One that cannot be decoded gets no result
@@ -63,15 +69,26 @@ public class AlertListener {
         if (!verifier.verify(record.value(), signature(record))) {
             warnRefused(InvalidEnvelopeException.REASON_SIGNATURE, record);
             if (event != null) {
-                publish(event, new DeliveryResult.Rejected(null, InvalidEnvelopeException.REASON_SIGNATURE));
+                LogContext.run(event, () ->
+                        publish(event, new DeliveryResult.Rejected(null, InvalidEnvelopeException.REASON_SIGNATURE)));
             }
+            deadLetter(record, new InvalidEnvelopeException(InvalidEnvelopeException.REASON_SIGNATURE,
+                    "x-sig does not verify"));
             return;
         }
         if (event == null) {
-            warnRefused(decoded.refusal(), record);
+            warnRefused(decoded.refusal().reason(), record);
+            deadLetter(record, decoded.refusal());
             return;
         }
-        publish(event, LogContext.run(event, () -> dispatcher.dispatch(event)));
+        LogContext.run(event, () -> {
+            DeliveryResult result = dispatcher.dispatch(event);
+            publish(event, result);
+            if (result instanceof DeliveryResult.Rejected(var error, var reason)) {
+                deadLetter(record, new RejectedByDiscordException(error, reason));
+            }
+            return null;
+        });
     }
 
     private static String signature(ConsumerRecord<String, byte[]> record) {
@@ -83,7 +100,7 @@ public class AlertListener {
         try {
             return new Decoded(EnvelopeCodec.decode(value), null);
         } catch (InvalidEnvelopeException e) {
-            return new Decoded(null, e.reason());
+            return new Decoded(null, e);
         }
     }
 
@@ -92,8 +109,15 @@ public class AlertListener {
     }
 
     /// Joins the record's transaction. The send is not awaited: a failed one makes the commit fail.
-    private void publish(AlertEvent event, DeliveryResult result) throws Exception {
-        LogContext.run(event, () -> template.send(new ProducerRecord<>(KafkaConfig.TOPIC_RESULTS, event.eventId(),
-                ResultCodec.encode(event, result, clock.instant()))));
+    private CompletableFuture<SendResult<String, byte[]>> publish(AlertEvent event, DeliveryResult result) {
+        return template.send(new ProducerRecord<>(KafkaConfig.TOPIC_RESULTS, event.eventId(),
+                ResultCodec.encode(event, result, clock.instant())));
+    }
+
+    /// Joins the record's transaction too.
+    private void deadLetter(ConsumerRecord<String, byte[]> record, Exception cause) {
+        LOG.warn("dead_letter cause={} partition={} offset={}", cause.getClass().getSimpleName(), record.partition(),
+                record.offset());
+        deadLetterRecoverer.accept(record, cause);
     }
 }

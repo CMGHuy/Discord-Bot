@@ -7,6 +7,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import capital.bomeo.dispatcher.envelope.EnvelopeVerifier;
+import capital.bomeo.dispatcher.envelope.InvalidEnvelopeException;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -24,9 +25,11 @@ import javax.crypto.spec.SecretKeySpec;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.*;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.serialization.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -183,8 +186,10 @@ class AlertListenerIT {
         byte[] value = envelope(eventId, n -> n.put("shadow", true));
         publish("p-AAPL", value, sign(value, SECRET));
 
-        assertThat(awaitResult(eventId).get("shadow").asBoolean()).isTrue();
-        assertThat(DISCORD.findAll(postRequestedFor(anyUrl())))
+        JsonNode result = awaitResult(eventId);
+        assertThat(result.get("kind").asString()).isEqualTo("delivered");
+        assertThat(result.get("shadow").asBoolean()).isTrue();
+        assertThat(DISCORD.findAll(postRequestedFor(anyUrl()))).hasSize(2)
                 .allMatch(r -> r.getHeader("Authorization").equals("Bot shadow-token"));
     }
 
@@ -225,5 +230,113 @@ class AlertListenerIT {
         await(() -> committedOffset(sent) == sent.offset() + 1);
 
         assertThat(DISCORD.findAll(postRequestedFor(anyUrl()))).isEmpty();
+    }
+
+    static List<ConsumerRecord<String, byte[]>> deadLetters(String key) {
+        Map<String, Object> config = Map.of("bootstrap.servers", KAFKA.getBootstrapServers(),
+                ConsumerConfig.GROUP_ID_CONFIG, "it-dlq-" + UUID.randomUUID(), ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest",
+                ConsumerConfig.ISOLATION_LEVEL_CONFIG, "read_committed");
+        List<ConsumerRecord<String, byte[]>> found = new ArrayList<>();
+        try (var consumer = new KafkaConsumer<>(config, new StringDeserializer(), new ByteArrayDeserializer())) {
+            consumer.subscribe(List.of("alerts.v1.dlq"));
+            long until = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+            while (found.isEmpty() && System.nanoTime() < until) {
+                consumer.poll(Duration.ofMillis(500)).forEach(r -> { if (key.equals(r.key())) found.add(r); });
+            }
+        }
+        return found;
+    }
+
+    static String header(ConsumerRecord<String, byte[]> record, String name) {
+        Header header = record.headers().lastHeader(name);
+        return header == null ? null : new String(header.value(), UTF_8);
+    }
+
+    @Test
+    void aBadSignatureIsDeadLetteredWithItsOriginalHeaders() throws Exception {
+        String key = "k-" + UUID.randomUUID();
+        String eventId = "it-" + UUID.randomUUID();
+        byte[] value = envelope(eventId, n -> n.put("plan_id", key));
+        String sig = sign(value, "not-the-secret");
+        publish(key, value, sig);
+
+        assertThat(awaitResult(eventId).get("reason").asString()).isEqualTo("bad_signature");
+        var dead = deadLetters(key);
+        assertThat(dead).hasSize(1);
+        assertThat(dead.getFirst().value()).isEqualTo(value);
+        assertThat(header(dead.getFirst(), "x-sig")).isEqualTo(sig);
+        assertThat(header(dead.getFirst(), "x-exception-class")).isEqualTo(InvalidEnvelopeException.class.getName());
+        assertThat(header(dead.getFirst(), "x-exception-message")).isNotEmpty().doesNotContain(eventId);
+    }
+
+    @Test
+    void anUndecodableRecordIsDeadLetteredAndDoesNotBlockItsKey() throws Exception {
+        String key = "k-" + UUID.randomUUID();
+        byte[] poison = "{not json".getBytes(UTF_8);
+        publish(key, poison, sign(poison, SECRET));
+        String eventId = "it-" + UUID.randomUUID();
+        byte[] good = envelope(eventId, n -> n.put("plan_id", key));
+        publish(key, good, sign(good, SECRET));
+
+        assertThat(awaitResult(eventId).get("kind").asString()).isEqualTo("delivered");
+        var dead = deadLetters(key);
+        assertThat(dead).hasSize(1);
+        assertThat(dead.getFirst().value()).isEqualTo(poison);
+        assertThat(header(dead.getFirst(), "x-exception-class")).isEqualTo(InvalidEnvelopeException.class.getName());
+        assertThat(DISCORD.findAll(postRequestedFor(anyUrl()))).hasSize(2);          // only the good envelope's posts
+    }
+
+    @Test
+    void aSnowflakeSentAsANumberIsDeadLetteredBeforeAnyPost() throws Exception {
+        String key = "k-" + UUID.randomUUID();
+        byte[] value = envelope("it-" + UUID.randomUUID(), n -> {
+            n.put("plan_id", key);
+            ((ObjectNode) n.get("posts").get(0)).put("channel_id", 1234567890123456789L);
+        });
+        publish(key, value, sign(value, SECRET));
+
+        var dead = deadLetters(key);
+        assertThat(dead).hasSize(1);
+        assertThat(header(dead.getFirst(), "x-exception-class")).isEqualTo(InvalidEnvelopeException.class.getName());
+        assertThat(DISCORD.findAll(postRequestedFor(anyUrl()))).isEmpty();
+    }
+
+    @Test
+    void aDiscordRejectionIsDeadLetteredWithTheRejectedResult() throws Exception {
+        DISCORD.resetAll();
+        DISCORD.stubFor(post(anyUrl()).willReturn(aResponse().withStatus(403).withBody("{\"code\":50013}")));
+        String key = "k-" + UUID.randomUUID();
+        String eventId = "it-" + UUID.randomUUID();
+        byte[] value = envelope(eventId, n -> n.put("plan_id", key));
+        publish(key, value, sign(value, SECRET));
+
+        JsonNode result = awaitResult(eventId);
+        assertThat(result.get("kind").asString()).isEqualTo("rejected");
+        assertThat(result.get("error").asString()).isEqualTo("discord_403");
+        assertThat(result.get("reason").asString()).isEqualTo("discord_4xx");
+        assertThat(DISCORD.findAll(postRequestedFor(anyUrl()))).hasSize(1);        // the full alert is never sent
+        var dead = deadLetters(key);
+        assertThat(dead).hasSize(1);
+        assertThat(header(dead.getFirst(), "x-exception-class"))
+                .isEqualTo(AlertListener.RejectedByDiscordException.class.getName());
+        assertThat(header(dead.getFirst(), "x-exception-message")).isEqualTo("discord_403 discord_4xx");
+    }
+
+    /// The attachment only breaks when it is encoded for Discord, so each attempt posts the mirror and then throws.
+    @Test
+    void aRecordWhoseProcessingThrowsIsDeadLetteredAfterThreeAttempts() throws Exception {
+        String key = "k-" + UUID.randomUUID();
+        byte[] value = envelope("it-" + UUID.randomUUID(), n -> {
+            n.put("plan_id", key);
+            ((ObjectNode) n.get("posts").get(1)).putObject("attachment").put("filename", "c.png").put("png_base64", "%%%");
+        });
+        RecordMetadata sent = publish(key, value, sign(value, SECRET));
+
+        var dead = deadLetters(key);
+        assertThat(dead).hasSize(1);
+        assertThat(dead.getFirst().value()).isEqualTo(value);
+        assertThat(header(dead.getFirst(), "x-exception-class")).isEqualTo(IllegalArgumentException.class.getName());
+        assertThat(DISCORD.findAll(postRequestedFor(anyUrl()))).hasSize(3);        // one mirror per attempt
+        await(() -> committedOffset(sent) == sent.offset() + 1);
     }
 }
