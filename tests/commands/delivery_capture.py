@@ -33,7 +33,7 @@ WRITE_ENV = "V276_WRITE_GOLDEN"
 LIFECYCLE_CASES = ("trade_closed", "plan_transition", "market_shock", "bear_regime",
                    "intraday_trend")
 ALERT_CASES = ("two_phase", "two_phase_mirror_landed", "two_phase_no_simple_channel",
-               "simple", "full_after_simple")
+               "two_phase_filled", "simple", "full_after_simple")
 CASES = LIFECYCLE_CASES + ALERT_CASES
 MAIN_ID, NOTICE_ID, STATUS_ID = 42, 5, 7
 PLAN_ID = "00000000-0000-4000-8000-000000000276"   # a UUID: "p-AAPL" would post without buttons
@@ -160,6 +160,8 @@ def _alert_event(case):
         event["payload"].update({"embed": None, alert_outbox.FULL_PENDING: True})
         return event
     event = _event(embed=FULL, simple=MIRROR, chart=_chart(), channel=str(MAIN_ID))
+    if case == "two_phase_filled":         # filled before its first claim (fill_full_payload)
+        event["payload"][alert_outbox.FULL_PENDING] = False
     if case == "two_phase_mirror_landed":
         event["payload"][alert_delivery.MIRROR_POSTED] = True
     if case == "full_after_simple":
