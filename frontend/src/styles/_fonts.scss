@@ -1,21 +1,27 @@
-/* The admin's one family, Jost, declared for the SPA (spec v240 §2).
+/* The admin's two families, IBM Plex Sans for words and IBM Plex Mono for
+ * figures, declared for the SPA (spec v277 §1.3; they replace v240's face).
  *
  * The woff2 files are served by Flask out of `swingbot/admin/static/vendor/`
  * and are NOT bundled: absolute `/static/...` URLs, which the build leaves
  * alone. Zero CDN (spec v13) -- the admin has to work on a box with no
- * outbound internet, so nothing here may reach fonts.googleapis.com.
+ * outbound internet, so nothing here may reach a third-party font host.
  *
- * Jost is variable (one file per subset carries every weight 100-900), from
- * @fontsource-variable/jost 5.3.0, SIL OFL 1.1 (vendor/jost/LICENSE.txt).
- * The latin file holds the digits, the `tnum` feature and U+2212;
- * tests/dev/test_vendored_fonts.py pins all three. The old sans and mono
- * faces are no longer declared; vendor/inter/ stays only because
+ * Static files, one per weight (400, 500, 600) and subset, cut by V277-8
+ * from IBM's own release zips (@ibm/plex-sans@1.3.6, @ibm/plex-mono@2.5.0),
+ * SIL OFL 1.1 (vendor/plex-sans/LICENSE.txt and
+ * vendor/plex-mono/LICENSE.txt), to the latin and latin-ext
+ * ranges below. latin-ext is declared first so latin wins the code points
+ * both list. The latin files hold the digits and U+2212; Plex's default
+ * digits already share one advance. tests/dev/test_vendored_fonts.py pins
+ * both. vendor/inter/ stays only because
  * swingbot/core/charts/chart_style.py names it for the Discord PNGs.
  *
- * "Jost Fallback" (Arial) and "Jost Fallback Android" (Roboto) are local
- * faces scaled to Jost's metrics, measured from doctena.de's stylesheet on
- * 2026-11-23, so text set in a fallback while Jost loads takes the same box
- * and nothing shifts when Jost swaps in (font-display: swap).
+ * The "... Fallback" families are local faces (Arial, Roboto on Android,
+ * Courier New) scaled to Plex's metrics, so text set in a fallback while
+ * Plex loads takes the same box and nothing shifts when Plex swaps in
+ * (font-display: swap). The numbers come from
+ * `python scripts/dev/font_fallback_metrics.py <latin file> <fallback>`;
+ * tests/dev/test_vendored_fonts.py recomputes them, so edit both together.
  *
  * Declared here rather than `<link>`-ed from index.html on purpose: the build
  * tries to resolve a `<link rel=stylesheet>` at build time to inline it,
@@ -24,59 +30,150 @@
  */
 
 @font-face {
-  font-family: "Jost";
+  font-family: "IBM Plex Sans";
   font-style: normal;
-  font-weight: 100 900;
+  font-weight: 400;
   font-display: swap;
-  src: url("/static/vendor/jost/jost-latin-ext-wght-normal.woff2") format("woff2");
+  src: url("/static/vendor/plex-sans/ibm-plex-sans-latin-ext-400-normal.woff2") format("woff2");
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 @font-face {
-  font-family: "Jost";
+  font-family: "IBM Plex Sans";
   font-style: normal;
-  font-weight: 100 900;
+  font-weight: 400;
   font-display: swap;
-  src: url("/static/vendor/jost/jost-latin-wght-normal.woff2") format("woff2");
+  src: url("/static/vendor/plex-sans/ibm-plex-sans-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/static/vendor/plex-sans/ibm-plex-sans-latin-ext-500-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/static/vendor/plex-sans/ibm-plex-sans-latin-500-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/static/vendor/plex-sans/ibm-plex-sans-latin-ext-600-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/static/vendor/plex-sans/ibm-plex-sans-latin-600-normal.woff2") format("woff2");
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
 @font-face {
-  font-family: "Jost Fallback";
+  font-family: "IBM Plex Mono";
   font-style: normal;
-  font-weight: 100 500;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/static/vendor/plex-mono/ibm-plex-mono-latin-ext-400-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/static/vendor/plex-mono/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/static/vendor/plex-mono/ibm-plex-mono-latin-ext-500-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/static/vendor/plex-mono/ibm-plex-mono-latin-500-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/static/vendor/plex-mono/ibm-plex-mono-latin-ext-600-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/static/vendor/plex-mono/ibm-plex-mono-latin-600-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+@font-face {
+  font-family: "IBM Plex Sans Fallback";
+  font-style: normal;
+  font-weight: 400 500;
   src: local("Arial"), local("ArialMT");
-  size-adjust: 95.87%;
-  ascent-override: 111.61%;
-  descent-override: 39.12%;
-  line-gap-override: 0%;
+  size-adjust: 101.23%;
+  ascent-override: 101.26%;
+  descent-override: 27.17%;
+  line-gap-override: 0.00%;
 }
 @font-face {
-  font-family: "Jost Fallback";
+  font-family: "IBM Plex Sans Fallback";
   font-style: normal;
-  font-weight: 600 900;
+  font-weight: 600;
   src: local("Arial Bold"), local("Arial-BoldMT");
-  size-adjust: 95.49%;
-  ascent-override: 112.06%;
-  descent-override: 39.27%;
-  line-gap-override: 0%;
+  size-adjust: 96.91%;
+  ascent-override: 105.77%;
+  descent-override: 28.38%;
+  line-gap-override: 0.00%;
 }
 @font-face {
-  font-family: "Jost Fallback Android";
+  font-family: "IBM Plex Sans Fallback Android";
   font-style: normal;
-  font-weight: 100 500;
+  font-weight: 400 500;
   src: local("Roboto"), local("Roboto Regular"), local("Roboto-Regular");
-  size-adjust: 96.08%;
-  ascent-override: 111.37%;
-  descent-override: 39.03%;
-  line-gap-override: 0%;
+  size-adjust: 100.92%;
+  ascent-override: 101.57%;
+  descent-override: 27.25%;
+  line-gap-override: 0.00%;
 }
 @font-face {
-  font-family: "Jost Fallback Android";
+  font-family: "IBM Plex Sans Fallback Android";
   font-style: normal;
-  font-weight: 600 900;
+  font-weight: 600;
   src: local("Roboto Bold"), local("Roboto-Bold");
-  size-adjust: 101.36%;
-  ascent-override: 105.57%;
-  descent-override: 37%;
-  line-gap-override: 0%;
+  size-adjust: 103.02%;
+  ascent-override: 99.49%;
+  descent-override: 26.69%;
+  line-gap-override: 0.00%;
+}
+@font-face {
+  font-family: "IBM Plex Mono Fallback";
+  font-style: normal;
+  font-weight: 400 600;
+  src: local("Courier New"), local("CourierNewPSMT");
+  size-adjust: 99.98%;
+  ascent-override: 102.52%;
+  descent-override: 27.50%;
+  line-gap-override: 0.00%;
 }
