@@ -5,6 +5,8 @@ The same queue also carries `alert` rows (the v263 alert outbox), sent by
 
 v276: prepare_event builds any claimed row's posts without sending them (the
 Kafka relay publishes them; the result consumer rebuilds them with gates=False).
+ALERT_DELIVERY picks who posts a claimed row: this process (python), this
+process plus a copy to Java's shadow channel (shadow), or the relay (java).
 """
 import asyncio
 import logging
@@ -16,12 +18,17 @@ import discord
 
 from swingbot import config
 from swingbot.core.infra.swallowed import swallowed
-from swingbot.core.db.repositories.notify_queue import notify_queue_repo
+from swingbot.core.db.repositories.notify_queue import (
+    DIRECT_ONCE, HANDED_OFF_AT, notify_queue_repo,
+)
 from swingbot.core.scanning.lifecycle_notifications import (
     BlockedDelivery, prepare_lifecycle_notification, send_lifecycle_notification,
 )
 
-from .alert_delivery import REHOLD, REHOLD_UPDATES, prepare_alert_event, send_alert_event
+from . import kafka_relay, prepared_posts
+from .alert_delivery import (
+    REHOLD, REHOLD_UPDATES, envelope_phase, prepare_alert_event, send_alert_event,
+)
 from .prepared_posts import Prepared
 
 log = logging.getLogger(__name__)
@@ -159,6 +166,20 @@ def _rehold(repo, event, clock):
     return "reheld"
 
 
+def _fail(repo, event, error, clock):
+    if _out_of_attempts(event):
+        return _abandon(repo, event, error, clock)
+    return _reschedule(repo, event, error, clock)
+
+
+def _settle(repo, event, message_id, clock):
+    """What a sender or the relay's gates returned: REHOLD keeps the row for its
+    full part, anything else delivers it."""
+    if message_id == REHOLD:
+        return _rehold(repo, event, clock)
+    return _acknowledge(repo, event, message_id, clock)
+
+
 async def _deliver_one(bot, repo, event, clock):
     try:
         send = _SENDERS.get(event.get("kind"), send_lifecycle_notification)
@@ -168,19 +189,75 @@ async def _deliver_one(bot, repo, event, clock):
     except Exception as error:
         swallowed(log, "ops.lifecycle_send", error, "lifecycle delivery event=%s send failed",
                   event["event_id"])
-        if _out_of_attempts(event):
-            return _abandon(repo, event, error, clock)
-        return _reschedule(repo, event, error, clock)
-    if message_id == REHOLD:
-        return _rehold(repo, event, clock)
-    return _acknowledge(repo, event, message_id, clock)
+        return _fail(repo, event, error, clock)
+    return _settle(repo, event, message_id, clock)
+
+
+def _mode() -> str:
+    mode = getattr(config, "ALERT_DELIVERY", "python")
+    return mode if mode in config.DELIVERY_MODES else "python"
+
+
+def _ever_handed_off(event) -> bool:
+    """The row has entered the Kafka path, so its direct posts must carry the
+    envelope's nonces."""
+    payload = event.get("payload") or {}
+    return payload.get(HANDED_OFF_AT) is not None or payload.get(DIRECT_ONCE) is True
+
+
+async def _direct(bot, repo, event, clock, *, use_nonces: bool, sent: list | None = None):
+    with prepared_posts.delivery_context(event_id=event["event_id"], use_nonces=use_nonces,
+                                         sent=sent):
+        return await _deliver_one(bot, repo, event, clock)
+
+
+async def _relay(bot, repo, event, clock):
+    try:
+        outcome = await asyncio.wait_for(kafka_relay.relay_one(bot, repo, event, clock),
+                                         timeout=30)
+    except asyncio.CancelledError:
+        raise
+    except Exception as error:
+        swallowed(log, "ops.lifecycle_relay", error, "lifecycle delivery event=%s relay failed",
+                  event["event_id"])
+        return _fail(repo, event, error, clock)
+    if outcome in (kafka_relay.HANDED_OFF, kafka_relay.DEFERRED):
+        return outcome
+    if outcome == kafka_relay.DIRECT:
+        return await _direct(bot, repo, event, clock, use_nonces=True)
+    return _settle(repo, event, outcome, clock)
+
+
+def _shadow_phase(event) -> str:
+    return envelope_phase(event["payload"]) if event.get("kind") == "alert" else "single"
+
+
+async def _shadow(bot, repo, event, clock):
+    """The live post as in python mode, then a copy of what landed for Java. The
+    phase is read before the send, which marks the row it posted."""
+    claimed_at, phase, sent = clock(), _shadow_phase(event), []
+    outcome = await _direct(bot, repo, event, clock, use_nonces=_ever_handed_off(event),
+                            sent=sent)
+    if outcome in ("acknowledged", "reheld") and sent:
+        await kafka_relay.publish_shadow(event, phase, sent, claimed_at=claimed_at)
+    return outcome
+
+
+async def _dispatch(bot, repo, event, clock, mode) -> str | None:
+    if mode == "java":
+        return await _relay(bot, repo, event, clock)
+    if mode == "shadow":
+        return await _shadow(bot, repo, event, clock)
+    return await _direct(bot, repo, event, clock, use_nonces=_ever_handed_off(event))
 
 
 async def deliver_lifecycle_tick(bot, *, repo=None, now=None) -> dict[str, int]:
     queue = notify_queue_repo() if repo is None else repo
     clock = now if now is not None else lambda: datetime.now(timezone.utc)
     owner = str(uuid4())
-    counts = dict(attempted=0, acknowledged=0, retried=0, blocked=0, reheld=0)
+    mode = _mode()   # once per tick: a SIGHUP reload applies from the next one
+    counts = dict(attempted=0, acknowledged=0, retried=0, blocked=0, reheld=0, handed_off=0,
+                  deferred=0)
     _prune(queue, clock)
     try:
         for _ in range(20):
@@ -188,11 +265,12 @@ async def deliver_lifecycle_tick(bot, *, repo=None, now=None) -> dict[str, int]:
             if event is None:
                 break
             counts["attempted"] += 1
-            outcome = await _deliver_one(bot, queue, event, clock)
+            outcome = await _dispatch(bot, queue, event, clock, mode)
             if outcome is not None:
                 counts[outcome] += 1
     finally:
         log.info("lifecycle delivery attempted=%d acknowledged=%d retried=%d blocked=%d "
-                 "reheld=%d", counts["attempted"], counts["acknowledged"], counts["retried"],
-                 counts["blocked"], counts["reheld"])
+                 "reheld=%d handed_off=%d deferred=%d mode=%s", counts["attempted"],
+                 counts["acknowledged"], counts["retried"], counts["blocked"], counts["reheld"],
+                 counts["handed_off"], counts["deferred"], mode)
     return counts
