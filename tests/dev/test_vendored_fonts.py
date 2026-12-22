@@ -102,7 +102,7 @@ def test_each_desk_file_carries_its_family_and_weight(case):
 
 
 @pytest.mark.parametrize("family", sorted(DESK_FAMILIES))
-def test_the_plex_licence_is_the_sil_ofl_1_1_reserving_desk(family):
+def test_the_plex_licence_is_the_sil_ofl_1_1_reserving_plex(family):
     text = (VENDOR / f"plex-{family}" / "LICENSE.txt").read_text(encoding="utf-8")
     assert 'IBM Corp. with Reserved Font Name "Plex"' in text
     assert "SIL Open Font License, Version 1.1" in text
