@@ -103,3 +103,28 @@ def test_level_hlines_lists_each_level_once_with_its_dash(target2, at_market, ro
     assert prices == cfg["hlines"] and len(prices) == len(roles)
     assert cfg["linestyle"] == [level_linestyle(role) for role in roles]
     assert (cfg["linewidths"], cfg["alpha"]) == (1.4, 0.9)
+
+
+def test_v2_target_lines_and_last_price_pill_carry_their_role_dash(tmp_path, monkeypatch):
+    """TP2 sits over the dashed target line, so it takes the target dash; the
+    last-price ray takes the price dash."""
+    import matplotlib.axes
+    from swingbot.core.charts.chart_style import (
+        CURRENT_PRICE_COLOR, TARGET_COLOR, level_linestyle)
+    seen = []
+    real = matplotlib.axes.Axes.axhline
+
+    def spy(self, y=0, *args, **kwargs):
+        seen.append((float(y), kwargs.get("color"), kwargs.get("linestyle")))
+        return real(self, y, *args, **kwargs)
+
+    monkeypatch.setattr(matplotlib.axes.Axes, "axhline", spy)
+    df = make_ohlcv([100 + i * 0.2 for i in range(120)])
+    plan = _plan(entry_type="stop_entry", trigger_price=102.5, stop_loss=98.0, tp1=103.5, tp2=106.0)
+    generate_trade_chart("AAPL", df, entry=102.5, stop_loss=98.0, take_profit=103.5,
+                         direction="bullish", strategy="Fibonacci",
+                         horizon_label="4-Week Swing", out_dir=str(tmp_path), plan_v2=plan)
+    assert [dash for y, color, dash in seen if (y, color) == (106.0, TARGET_COLOR)] == [level_linestyle("target")]
+    last = float(df["Close"].iloc[-1])
+    pill = [dash for y, color, dash in seen if (y, color) == (last, CURRENT_PRICE_COLOR)]
+    assert level_linestyle("price") in pill

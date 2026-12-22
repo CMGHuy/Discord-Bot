@@ -962,7 +962,7 @@ def generate_trade_chart(
             ax.axhspan(min(entry_lvl, plan_v2.tp1), max(entry_lvl, plan_v2.tp1),
                        alpha=0.08, color=TARGET_COLOR)          # leg-1 reward zone
             if plan_v2.tp2 is not None:
-                ax.axhline(plan_v2.tp2, linestyle=":", linewidth=1.0,
+                ax.axhline(plan_v2.tp2, linestyle=level_linestyle("target"), linewidth=1.0,
                            color=TARGET_COLOR)
                 ax.axhspan(min(plan_v2.tp1, plan_v2.tp2),
                            max(plan_v2.tp1, plan_v2.tp2),
