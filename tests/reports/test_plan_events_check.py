@@ -5,6 +5,7 @@ import importlib.util
 from pathlib import Path
 from types import SimpleNamespace
 
+import jsonschema
 import pytest
 
 from swingbot.core.infra import plan_events
@@ -150,3 +151,21 @@ def test_a_record_with_no_id_at_all_is_reported_by_its_key():
 def test_a_created_state_with_a_null_price_is_a_mismatch_not_a_crash():
     got = chk.state_mismatches([_plan("p")], lambda pid: _state("p", stop=None))
     assert got == ["p: stop None != 182.0"]
+
+
+@pytest.mark.parametrize("field", ["entry", "stop"])
+@pytest.mark.parametrize("side", ["state", "postgres"])
+def test_a_nan_price_on_either_side_is_a_mismatch(field, side):
+    nan = {field: float("nan")}
+    plan = _plan("p", **(nan if side == "postgres" else {}))
+    state = _state("p", **(nan if side == "state" else {}))
+    got = chk.state_mismatches([plan], lambda pid: state)
+    assert got == [f"p: {field} {state[field]} != {plan[field]}"]
+
+
+def test_a_schema_refusal_is_reported_as_schema(monkeypatch):
+    def to_plan_event(r, plan=None):
+        raise jsonschema.ValidationError("closed data object")
+
+    monkeypatch.setattr(chk.plan_events, "to_plan_event", to_plan_event)
+    assert chk.skip_reasons([row("E1")], set(), lambda pid: None) == {"E1": "schema"}

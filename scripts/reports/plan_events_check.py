@@ -126,7 +126,7 @@ def _status_message(pid: str, plan: dict, state: dict) -> str | None:
 
 def _differs(got, want, numeric: bool) -> bool:
     if numeric and got is not None:
-        return abs(got - want) > PRICE_TOL
+        return not abs(got - want) <= PRICE_TOL  # NaN never agrees
     return got != want
 
 
