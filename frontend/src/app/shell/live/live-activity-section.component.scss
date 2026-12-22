@@ -66,8 +66,11 @@ time {
 .tone-negative .r {
   color: var(--neg);
 }
-.tone-warning .dot {
-  background: var(--warn);
+.tone-warning .glyph {
+  grid-row: span 2;
+  align-self: center;
+  margin-inline-end: 0;
+  color: var(--warn);
 }
 .dim,
 .quiet,

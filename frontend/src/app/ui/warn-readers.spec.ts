@@ -21,6 +21,12 @@ const WARNING_ICON = 'name="risk"';
 
 const KEEP: Readonly<Record<string, readonly [template: string, proof: string]>> = {
   'app/shell/alarm-chip.component.scss': ['app/shell/alarm-chip.ts', WARNING_ICON],
+  'app/shell/live/live-activity-section.component.scss': ['app/shell/live/live-activity-section.ts', WARNING_ICON],
+  'app/shell/live/live-bot-section.component.scss': ['app/shell/live/live-bot-section.ts', WARNING_ICON],
+  'app/shell/live/live-edge-tab.component.scss': ['app/shell/live/live-edge-tab.ts', WARNING_ICON],
+  'app/shell/live/live-fold-strip.component.scss': ['app/shell/live/live-fold-strip.ts', 'class="item warnings"'],
+  'app/shell/live/live-heat-section.component.scss': ['app/shell/live/live-heat-section.ts', WARNING_ICON],
+  'app/shell/live/live-strip.component.scss': ['app/shell/live/live-strip.ts', WARNING_ICON],
   'app/shell/login/login.component.scss': ['app/shell/login/login.html', WARNING_ICON],
   'app/shell/refresher-banner.component.scss': ['app/shell/refresher-banner.ts', WARNING_ICON],
   'app/shell/regime-banner.component.scss': ['app/shell/regime-banner.ts', WARNING_ICON],
@@ -38,10 +44,6 @@ const EXEMPT: Readonly<Record<string, string>> = {
 };
 
 const PENDING_WARN: readonly string[] = [
-  'app/shell/live/live-activity-section.component.scss', 'app/shell/live/live-awaiting-section.component.scss',
-  'app/shell/live/live-bot-section.component.scss', 'app/shell/live/live-edge-tab.component.scss',
-  'app/shell/live/live-fold-strip.component.scss', 'app/shell/live/live-heat-section.component.scss',
-  'app/shell/live/live-strip.component.scss',
   'app/ui/as-of-mark.component.scss', 'app/ui/async.component.scss', 'app/ui/chart/live-pill.component.scss',
   'app/ui/chart/r-ruler.component.scss', 'app/ui/chip.component.scss', 'app/ui/data-table/data-table.component.scss',
   'app/ui/empty-state.component.scss', 'app/ui/excursion-estimate.component.scss', 'app/ui/figure.figure.component.scss',

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { LiveHeat } from '../../api/models';
 import { LiveHeatSection, atRiskText, heatView, roomText, utilisationText } from './live-heat-section';
+import { componentCss } from '../../ui/testing/component-css';
 
 const NOW = new Date('2026-10-29T13:00:00Z');
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
@@ -82,11 +83,18 @@ describe('LiveHeatSection', () => {
 
   it('turns amber at 80 % and says Over cap above 100 %, the meter value unclamped', () => {
     expect(mount(heat({ utilisation_pct: 80 })).el.querySelector('.at-risk')!.classList).toContain('warn');
+    expect(mount(heat({ utilisation_pct: 80 })).el.querySelector('.util sb-icon.glyph')).not.toBeNull();
     const { el } = mount(heat(OVER));
     expect(text(el.querySelector('.util')!)).toBe('130% of the cap · Over cap');
     expect(el.querySelector('[role=meter]')!.getAttribute('aria-valuenow')).toBe('130');
     expect(el.querySelector<HTMLElement>('.fill')!.style.width).toBe('100%');
     expect(el.querySelector('.fill')!.classList).toContain('warn');
+  });
+
+  it('v277: leaves a stale "As of" muted; only the heat lines take the warning colour', () => {
+    const css = componentCss('app/shell/live/live-heat-section.ts');
+    expect(css).not.toMatch(/\.as-of\.warn/);
+    expect(css).toMatch(/\.at-risk\.warn,\s*\.util\.warn \{\s*color: var\(--warn\);/);
   });
 
   it('shows the panel error with a retry when heat is unavailable', () => {

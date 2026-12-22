@@ -61,8 +61,8 @@
   background: var(--warn-soft);
   color: var(--warn);
 }
-.warn .dot {
-  background: var(--warn);
+.warn .glyph {
+  margin-inline-end: 0;
 }
 .warn .word {
   color: var(--warn);

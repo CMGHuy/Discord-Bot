@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { LiveEvent, LiveEventsMeta } from '../../api/models';
 import { LiveActivitySection, activityLine, activityView, missingText, pnlParts } from './live-activity-section';
+import { componentCss } from '../../ui/testing/component-css';
 
 const NOW = new Date('2026-10-29T13:00:00Z');               // 14:00 Berlin
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
@@ -114,7 +115,14 @@ describe('LiveActivitySection', () => {
     const warning = el.querySelector('.scan-warning')!;
     expect(text(warning)).toBe('No scan since 09:00 (5h ago)');
     expect(warning.classList).toContain('warn');
+    expect(warning.querySelector('sb-icon.glyph')).not.toBeNull();
     expect(el.querySelector('.quiet')).toBeNull();
+  });
+
+  it('v277: a warning row leads with the glyph, the other tones keep their dot', () => {
+    const css = componentCss('app/shell/live/live-activity-section.ts');
+    expect(css).not.toMatch(/\.tone-warning \.dot/);
+    expect(css).toMatch(/\.tone-warning \.glyph \{[^}]*color: var\(--warn\)/);
   });
 
   it('shows Activity unavailable with a retry, and still links the full log', () => {

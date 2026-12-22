@@ -26,8 +26,9 @@ p {
 .as-of {
   color: var(--text-muted);
 }
-.warn,
-.as-of.warn {
+/* v277 §1.2: an "As of" age is muted even when stale; its warn class stays as the spec's state hook. */
+.at-risk.warn,
+.util.warn {
   color: var(--warn);
 }
 .track {

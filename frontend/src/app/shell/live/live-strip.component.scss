@@ -55,6 +55,6 @@
 .warn {
   background: var(--warn-soft);
 }
-.warn .dot {
-  background: var(--warn);
+.warn .glyph {
+  color: var(--warn);
 }

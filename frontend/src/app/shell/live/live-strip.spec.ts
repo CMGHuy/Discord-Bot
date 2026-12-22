@@ -33,6 +33,7 @@ describe('LiveStrip (v203)', () => {
     expect(text(button, '.count')).toBe('3 awaiting order');
     expect(text(button, '.go')).toBe('Live ›');
     expect(button.classList).not.toContain('warn');
+    expect(button.querySelector('sb-icon.glyph')).toBeNull();
     expect(button.classList).toContain('sb-hit');
     expect(button.getAttribute('aria-haspopup')).toBe('dialog');
     expect(button.getAttribute('aria-label')).toBe(`Open the live dock. ${HEAT}. 3 awaiting order. Last scan 6m ago`);
@@ -41,6 +42,8 @@ describe('LiveStrip (v203)', () => {
   it.each(ALL)('takes the edge tab warning tone and names %s', (warning) => {
     const { button } = mount([warning]);
     expect(button.classList).toContain('warn');
+    expect(button.querySelector('sb-icon.glyph')).not.toBeNull();
+    expect(button.querySelector('.dot')).toBeNull();
     expect(button.getAttribute('aria-label')).toContain(`Warning: ${warningLabel(warning)}`);
   });
 
