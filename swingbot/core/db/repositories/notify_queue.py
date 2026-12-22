@@ -1,5 +1,6 @@
 """Durable manual lifecycle events with fenced, expiring delivery claims."""
 from __future__ import annotations
+from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 import logging
 import re
@@ -14,6 +15,17 @@ from swingbot.core.infra.lifecycle_events import validate_event, validate_payloa
 log = logging.getLogger(__name__)
 
 DESTINATION_ERRORS = frozenset(("destination_unresolved", "channel_unavailable", "permission_denied"))
+
+#: v276 hand-off to the Java dispatcher (payload keys unless noted).
+HANDOFF_GRACE_S = 15                       # Java's 10 s Discord read timeout, plus margin
+HANDED_OFF_AT = "handed_off_at"            # last hand-off; kept: "this row was ever handed off"
+HANDOFF_DEADLINE = "handoff_deadline"      # Java starts no post after this
+HELD_UNTIL = "held_until"                  # claim waits for the result consumer until then
+DIRECT_ONCE = "direct_once"                # the next claim posts directly in Python
+MIRROR_MESSAGE_ID = "mirror_message_id"    # the simple-channel mirror's Discord id
+MIRROR_POSTED_KEY = "mirror_posted"        # = alert_delivery.MIRROR_POSTED
+SIMPLE_DONE_AT_KEY = "simple_done_at"      # = alert_delivery.SIMPLE_DONE_AT (v273)
+DELIVERED_MESSAGE_IDS = "delivered_message_ids"   # doc key: every landed post, in order
 
 
 def _instant(value):
@@ -31,6 +43,13 @@ def _age(event, now):
 
 def _clear_lease(event):
     event.update(lease_token=None, lease_owner=None, lease_until=None)
+
+
+def _message_ids(message_ids) -> list[str]:
+    ids = [str(value).strip() for value in (message_ids or ())]
+    if not ids or not all(ids):
+        raise ValueError("ack_identity_required")
+    return ids
 
 
 class NotifyQueueRepository(Repository):
@@ -116,6 +135,79 @@ class NotifyQueueRepository(Repository):
             self._write(connection, event)
         return True
 
+    def _undelivered(self, connection, event_id):
+        statement = sa.select(queue).where(queue.c.event_id == event_id,
+                                           queue.c.delivered_at.is_(None)).with_for_update()
+        row = connection.execute(statement).one_or_none()
+        return None if row is None else self._record(row)
+
+    def hand_off(self, event_id: str, token: str, *, now: datetime, deadline: datetime,
+                 held_max_s: float, conn=None) -> bool:
+        """v276: the relay published the row and the broker acked it. The claim's
+        120 s lease is replaced by `deadline + HANDOFF_GRACE_S` (fencing rule 2);
+        the claim's attempt is given back (a hand-off is not a failed attempt).
+        False when the row is not owned (stale token, lease lost, delivered)."""
+        _check_now(now)
+        _check_now(deadline)
+        if not token or deadline <= now or held_max_s < 0:
+            raise ValueError("invalid_handoff")
+        with self._tx(conn) as connection:
+            event = self._owned(connection, event_id, token, now)
+            if event is None:
+                return False
+            payload = {**event["payload"], HANDED_OFF_AT: now.isoformat(),
+                       HANDOFF_DEADLINE: deadline.isoformat(),
+                       HELD_UNTIL: (now + timedelta(seconds=held_max_s)).isoformat()}
+            validate_payload(event["kind"], payload)
+            event.update(payload=payload,
+                         lease_until=(deadline + timedelta(seconds=HANDOFF_GRACE_S)).isoformat(),
+                         attempt_count=max(0, int(event.get("attempt_count", 0)) - 1))
+            self._write(connection, event)
+        return True
+
+    def record_delivered(self, event_id: str, message_ids: Sequence[str], *, now: datetime,
+                         conn=None) -> bool:
+        """v276: a delivered result beats an expired or re-claimed lease (fencing
+        rule 4). False when the row is unknown or already delivered."""
+        _check_now(now)
+        ids = _message_ids(message_ids)
+        with self._tx(conn) as connection:
+            event = self._undelivered(connection, event_id)
+            if event is None:
+                return False
+            event.update(delivered_message_id=ids[-1], delivered_at=now.isoformat(),
+                         blocked=False, last_error=None)
+            event[DELIVERED_MESSAGE_IDS] = ids
+            _clear_lease(event)
+            self._write(connection, event)
+        return True
+
+    def record_phase_delivered(self, event_id: str, message_ids: Sequence[str], *,
+                               now: datetime, hold_s: float, conn=None) -> bool:
+        """v276: apply v273's simple phase from a Java result, leased or not.
+
+        Like `rehold`, but `hand_off` already gave the attempt back, so
+        `attempt_count` stays. False when the row is unknown, delivered or the
+        simple phase is already recorded (a replayed result)."""
+        _check_now(now)
+        ids = _message_ids(message_ids)
+        if hold_s < 0:
+            raise ValueError("invalid_retry_state")
+        with self._tx(conn) as connection:
+            event = self._undelivered(connection, event_id)
+            if event is None or SIMPLE_DONE_AT_KEY in event["payload"]:
+                return False
+            payload = {key: value for key, value in event["payload"].items() if key != HELD_UNTIL}
+            payload.update({MIRROR_POSTED_KEY: True, MIRROR_MESSAGE_ID: ids[0],
+                            SIMPLE_DONE_AT_KEY: now.timestamp()})
+            validate_payload(event["kind"], payload)
+            pending = payload.get("full_pending") is True
+            due = now + timedelta(seconds=hold_s) if pending else now
+            event.update(payload=payload, next_attempt_at=due.isoformat())
+            _clear_lease(event)
+            self._write(connection, event)
+        return True
+
     def reschedule(self, event_id, token, *, now, delay_s, error_code, blocked, conn=None) -> bool:
         _check_now(now)
         if not token or delay_s < 0 or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", error_code):
@@ -156,13 +248,10 @@ class NotifyQueueRepository(Repository):
         """Merge ``updates`` into an undelivered row's payload, leased or not,
         leaving its schedule and lease alone (v263: the alert's mirror landed).
         A later reschedule or acknowledge re-reads the row, so the mark stays."""
-        statement = sa.select(queue).where(queue.c.event_id == event_id,
-                                           queue.c.delivered_at.is_(None)).with_for_update()
         with self._tx(conn) as connection:
-            row = connection.execute(statement).one_or_none()
-            if row is None:
+            event = self._undelivered(connection, event_id)
+            if event is None:
                 return False
-            event = self._record(row)
             merged = {**event["payload"], **updates}
             validate_payload(event["kind"], merged)
             event["payload"] = merged
