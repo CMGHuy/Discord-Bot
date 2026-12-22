@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { LiveWarning, warningLabel } from './live-state';
 import { LiveStrip } from './live-strip';
+import { componentCss } from '../../ui/testing/component-css';
 
 const NOW = new Date('2026-10-29T13:00:00Z');
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
@@ -57,6 +58,14 @@ describe('LiveStrip (v203)', () => {
     const { button } = mount([], null, null);
     expect(text(button, '.age')).toBe('No scan yet');
     expect(button.querySelector('.count')).toBeNull();
+  });
+
+  it('shows only the awaiting count on a phone, so the warning words fit', () => {
+    const { button } = mount(['over-cap']);
+    expect(text(button, '.count-words')).toBe('awaiting order');
+    const css = componentCss('app/shell/live/live-strip.ts');
+    expect(css).toMatch(/@media[^{]*\{\s*\.count-words\s*\{\s*display:\s*none/);
+    expect(button.getAttribute('aria-label')).toContain('3 awaiting order');
   });
 
   it('asks for the sheet on a tap', () => {

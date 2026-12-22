@@ -6,8 +6,10 @@
   vertical-align: middle;
 }
 /* v277 §1.2: the warning glyph leading a kept --warn reader's words. It takes
-   the words' colour (currentColor) and never shrinks in a flex row. */
+   the words' colour (currentColor) and never shrinks in a flex row. A parent
+   that spaces its children with `gap` sets --glyph-gap: 0 so the two do not
+   add up (ui/glyph-gap.spec.ts). */
 :host(.glyph) {
   flex: none;
-  margin-inline-end: var(--space-4);
+  margin-inline-end: var(--glyph-gap, var(--space-4));
 }

@@ -23,7 +23,7 @@ const HEAT_WARNINGS: ReadonlySet<LiveWarning> = new Set(['heat-near-cap', 'over-
       @if (warnings().length > 0) { <sb-icon class="glyph" name="risk" title="" /> } @else { <span class="dot" aria-hidden="true"></span> }
       <span class="age" aria-hidden="true">{{ age() }}</span>
       <span class="heat" [class.near]="heatWarn()" aria-hidden="true">{{ heatText() }}</span>
-      @if (awaitingCount() !== null) { <span class="count" aria-hidden="true">{{ awaitingCount() }} awaiting order</span> }
+      @if (awaitingCount() !== null) { <span class="count" aria-hidden="true">{{ awaitingCount() }}<span class="count-words"> awaiting order</span></span> }
       <span class="go" aria-hidden="true">Live ›</span>
     </button>
   `,

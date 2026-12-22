@@ -25,6 +25,7 @@ li {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 0 var(--space-6);
+  --glyph-gap: 0;
   align-items: baseline;
   min-width: 0;
   font-size: var(--text-table);
@@ -69,7 +70,6 @@ time {
 .tone-warning .glyph {
   grid-row: span 2;
   align-self: center;
-  margin-inline-end: 0;
   color: var(--warn);
 }
 .dim,
