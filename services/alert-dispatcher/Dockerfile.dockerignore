@@ -1,0 +1,11 @@
+# v276: the build context filter for services/alert-dispatcher/Dockerfile, which is built with the
+# REPO ROOT as context. Deny everything, then allow exactly the two trees the build copies, so .env,
+# data/ and market_data/ never leave the machine.
+**
+!contracts/
+!contracts/**
+!services/alert-dispatcher/
+!services/alert-dispatcher/**
+services/alert-dispatcher/**/target/
+services/alert-dispatcher/**/*.jfr
+services/alert-dispatcher/**/app.aot

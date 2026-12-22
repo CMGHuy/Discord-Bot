@@ -159,4 +159,23 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <!-- v276: JEP 509 CPU-time sampling is experimental (Linux only): a dev-machine profile,
+         never the production image. Run: mvn -Pprofiling -pl app spring-boot:run -->
+    <profile>
+      <id>profiling</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-maven-plugin</artifactId>
+            <configuration>
+              <jvmArguments>-XX:StartFlightRecording:filename=target/profile.jfr,jdk.CPUTimeSample#enabled=true,jdk.CPUTimeSample#throttle=10ms</jvmArguments>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

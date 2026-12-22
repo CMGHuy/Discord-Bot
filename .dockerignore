@@ -11,6 +11,12 @@ exports/
 # local `docker compose build` uploads the whole cache as build context.
 market_data/
 
+# v276: the Java alert dispatcher builds its own image from
+# services/alert-dispatcher/Dockerfile (context filtered by its own
+# Dockerfile.dockerignore). The bot image never carries the Java tree.
+# contracts/ stays: the bot validates its envelopes against those schemas.
+services/
+
 # Python/dev cruft
 __pycache__/
 *.py[cod]
