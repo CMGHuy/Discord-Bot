@@ -205,18 +205,20 @@ class Msg:
 
 
 class FakeConsumer:
+    topic_error, partition_errors, partitions = None, {}, (0, 1)
+
     def __init__(self, conf, messages, offsets):
         self.conf, self.messages, self.offsets = conf, list(messages), offsets
         self.assigned, self.closed, self.subscribed = None, False, False
 
     def list_topics(self, topic, timeout):
-        return SimpleNamespace(topics={topic: SimpleNamespace(partitions={0: None, 1: None})})
+        meta = SimpleNamespace(error=self.topic_error, partitions=dict.fromkeys(self.partitions))
+        return SimpleNamespace(topics={topic: meta})
 
     def offsets_for_times(self, tps, timeout):
         self.asked = [(tp.partition, tp.offset) for tp in tps]
-        for tp in tps:
-            tp.offset = self.offsets[tp.partition]
-        return tps
+        return [SimpleNamespace(partition=tp.partition, offset=self.offsets[tp.partition],
+                                error=self.partition_errors.get(tp.partition)) for tp in tps]
 
     def get_watermark_offsets(self, tp, timeout):
         return (0, 7)
@@ -346,3 +348,21 @@ def test_what_cannot_be_decoded_or_dated_is_kept_not_crashed():
     records = [{"doc": None}, {"doc": {}}, {"doc": {"queued_at": "soon"}},
                {"doc": {"queued_at": "2026-12-22T00:00:00"}}]
     assert [r for r in records if chk._in_window(r, SINCE)] == records
+
+
+@pytest.mark.parametrize("attr, value, message", [
+    ("topic_error", "UNKNOWN_TOPIC_OR_PART", "kafka error UNKNOWN_TOPIC_OR_PART"),
+    ("partition_errors", {1: "LEADER_NOT_AVAILABLE"}, "kafka error LEADER_NOT_AVAILABLE"),
+    ("partitions", (), "topic plan-events.v1 has no partitions"),
+])
+def test_a_topic_that_cannot_be_read_whole_raises(attr, value, message):
+    made = []
+
+    def factory(conf):
+        made.append(FakeConsumer(conf, [], {0: -1, 1: -1}))
+        setattr(made[0], attr, value)
+        return made[0]
+
+    with pytest.raises(RuntimeError, match=message):
+        chk.read_records("kafka:9092", SINCE, factory=factory)
+    assert made[0].closed and made[0].assigned is None

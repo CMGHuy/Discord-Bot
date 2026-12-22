@@ -223,14 +223,25 @@ def _record(msg) -> dict:
             "doc": doc if isinstance(doc, dict) else None}
 
 
+def _raise_on_error(item) -> None:
+    if item.error:
+        raise RuntimeError(f"kafka error {item.error}")
+
+
 def _seek(consumer, since: datetime, timeout_s: float) -> list:
     """Assign every partition of TOPIC that holds something at or after `since`."""
     from confluent_kafka import TopicPartition
 
     since_ms = int(since.timestamp() * 1000)
-    partitions = consumer.list_topics(TOPIC, timeout=timeout_s).topics[TOPIC].partitions
-    asked = [TopicPartition(TOPIC, number, since_ms) for number in sorted(partitions)]
-    found = [tp for tp in consumer.offsets_for_times(asked, timeout=timeout_s) if tp.offset >= 0]
+    topic = consumer.list_topics(TOPIC, timeout=timeout_s).topics[TOPIC]
+    _raise_on_error(topic)
+    if not topic.partitions:
+        raise RuntimeError(f"topic {TOPIC} has no partitions")
+    asked = [TopicPartition(TOPIC, number, since_ms) for number in sorted(topic.partitions)]
+    answered = consumer.offsets_for_times(asked, timeout=timeout_s)
+    for tp in answered:
+        _raise_on_error(tp)  # an errored partition also answers offset < 0
+    found = [tp for tp in answered if tp.offset >= 0]
     consumer.assign(found)
     return found
 
