@@ -14,8 +14,10 @@ SCHEMA = "plan-event.v1"
 
 
 def is_complete(row: dict) -> bool:
-    """An alert row is complete once its first fill has landed; others at enqueue."""
-    if row["kind"] != "alert":
+    """An alert row is complete once its first fill has landed or it is delivered
+    (its facts come from the plan store, and a delivered stub is never filled);
+    others at enqueue."""
+    if row["kind"] != "alert" or row.get("delivered_at"):
         return True
     payload = row["payload"]
     return bool(payload.get("simple_embed") or payload.get("embed"))

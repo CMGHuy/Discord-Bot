@@ -101,6 +101,13 @@ def test_the_simple_embed_alone_completes_an_alert():
     assert plan_events.is_complete(_alert(embed=False, simple=True))
 
 
+def test_a_delivered_alert_whose_stub_was_never_filled_is_complete():
+    row = {**_alert(embed=False), "delivered_at": AT}
+    assert plan_events.is_complete(row)
+    doc = plan_events.to_plan_event(row, _plan())
+    assert (doc["type"], doc["data"]["entry"]) == ("PlanCreated", 100.0)
+
+
 @pytest.mark.parametrize("kind", ["plan_transition", "trade_closed", "market_shock",
                                   "bear_regime", "intraday_trend"])
 def test_every_other_kind_is_complete_at_enqueue(kind):

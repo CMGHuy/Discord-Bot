@@ -125,6 +125,15 @@ def test_a_stub_waits_and_holds_back_later_rows_of_its_plan_only(on):
     assert [event_id for event_id, _ in repo.marked] == [other["event_id"]]
 
 
+def test_a_delivered_unfilled_stub_publishes_and_releases_its_key(on):
+    stub = {**_alert(embed=False), "delivered_at": NOW.isoformat()}
+    same_plan = _with_plan(ROWS["plan_transition"](), "P-1")
+    repo, publisher = Repo(stub, same_plan), Publisher()
+    assert _tick(repo, publisher) == 2
+    assert [sent["doc"]["type"] for sent in publisher.sent] == ["PlanCreated", "PlanEnded"]
+    assert [event_id for event_id, _ in repo.marked] == [stub["event_id"], same_plan["event_id"]]
+
+
 @pytest.mark.parametrize("make, plan", [
     (lambda: _alert(), None),                                                 # plan_missing
     (lambda: _with_plan(ROWS["trade_closed"](), None), _plan()),              # trade_without_plan
