@@ -28,6 +28,16 @@ spring:
       properties:
         enable.idempotence: true
         max.request.size: 2097152
+    streams:
+      application-id: dispatcher-streams
+      state-dir: ${java.io.tmpdir}/kafka-streams-${random.uuid}
+      properties:
+        processing.guarantee: exactly_once_v2
+        num.stream.threads: 1
+        statestore.cache.max.bytes: 2097152
+        producer.buffer.memory: 4194304
+        consumer.fetch.max.bytes: 4194304
+        consumer.max.partition.fetch.bytes: 2621440
     listener:
       concurrency: 3
 dispatcher:
