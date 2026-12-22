@@ -1237,11 +1237,15 @@ never `sed -i` it (known-traps).
 **The RTH guard** screens each new `alpaca-all` daily bar against 30-minute
 bins before it is written. Its log lines (bot log):
 `rth_guard mismatch <ticker> <date> <Fields>` (WARNING: a field moved by
-prints outside 04:00-20:00; that bar and every later bar of the write are
-held and retried next cycle), `rth_guard unexplained <ticker> <date> <Fields>`
+prints outside 04:00-20:00 and Yahoo's bar does not agree; that bar and every
+later bar of the write are held and retried next cycle),
+`rth_guard confirmed <ticker> <date> <Fields>` (INFO: would have been held, but
+Yahoo's bar agrees, so it is kept), `rth_guard unexplained <ticker> <date> <Fields>`
 (INFO: logged and counted, never held; the SIP basis makes a few of these
 normal, see known-traps), and
 `rth_guard rewrite held <ticker>: <N> rewritten bar(s) kept from the cache, nothing written`.
+From two missing sessions on, the ops channel gets one "daily history has
+missing days" notice per ticker, and one when it is complete again.
 Both totals are cumulative columns on the `refresher_heartbeat` row
 (`rth_guard_mismatches`, `rth_guard_unexplained`) and show on System →
 Providers as "Daily-bar guard". Read-only check:
