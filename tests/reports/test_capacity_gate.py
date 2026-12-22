@@ -33,6 +33,10 @@ def _pass(name="B", n=390, *, mem=900, swap=20, si=2.0, scan_s=60.0, restarts=No
     return lines
 
 
+def _write(path, lines):
+    path.write_text("".join(json.dumps(x) + "\n" for x in lines) + "\n", encoding="utf-8")
+
+
 def _check(result, name):
     return next(c for c in result["checks"] if c["name"] == name)
 
@@ -94,7 +98,7 @@ def test_a_pass_with_nothing_to_measure_is_incomplete_not_a_crash(candidate):
 def test_main_prints_both_passes_and_sets_the_exit_code(tmp_path, capsys):
     base, good, bad = (tmp_path / f"{n}.jsonl" for n in ("a", "b", "c"))
     for path, lines in ((base, _pass("A")), (good, _pass("B")), (bad, _pass("B", mem=250))):
-        path.write_text("".join(json.dumps(x) + "\n" for x in lines) + "\n", encoding="utf-8")
+        _write(path, lines)
     assert gate.main(["--baseline", str(base), "--candidate", str(good)]) == 0
     out = capsys.readouterr().out
     assert "verdict: PASS" in out and "mem_available_min_mb" in out and "Next:" not in out
@@ -110,8 +114,8 @@ def test_main_prints_both_passes_and_sets_the_exit_code(tmp_path, capsys):
 
 def test_main_reports_a_short_pass_as_incomplete(tmp_path, capsys):
     base, short = tmp_path / "a.jsonl", tmp_path / "short.jsonl"
-    base.write_text("".join(json.dumps(x) + "\n" for x in _pass("A")), encoding="utf-8")
-    short.write_text(json.dumps(_pass("B", n=1)[0]) + "\n", encoding="utf-8")
+    _write(base, _pass("A"))
+    _write(short, _pass("B", n=1))
     assert gate.main(["--baseline", str(base), "--candidate", str(short)]) == 3
     out = capsys.readouterr().out
     assert "Next: repeat the short pass" in out and "roll this" not in out
