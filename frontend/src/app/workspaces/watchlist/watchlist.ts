@@ -210,7 +210,7 @@ export const WATCHLIST_OLD_PRINT_HINT =
              on its last good value on a refetch failure -- so this remains
              its only error surface. -->
         @if (activeTab() === 'earnings' && store.error(); as message) {
-          <span class="stale" role="status">{{ message }}</span>
+          <span class="refetch-failed" role="status"><sb-icon class="glyph" name="risk" title="" />{{ message }}</span>
         }
       </div>
 

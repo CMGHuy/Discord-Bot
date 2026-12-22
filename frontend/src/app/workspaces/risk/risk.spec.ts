@@ -1157,7 +1157,7 @@ describe('Risk on sb-page (v195 Phase 4)', () => {
     TestBed.inject(RiskStore).load();
     backend.expectOne('/api/v1/risk').flush(DOWN, UNAVAILABLE);
     fixture.detectChanges();
-    expect(headerActions(fixture.nativeElement).querySelector('.stale[role="status"]')!.textContent)
+    expect(headerActions(fixture.nativeElement).querySelector('.refetch-failed[role="status"]')!.textContent)
       .toContain('may be stale');
   });
 

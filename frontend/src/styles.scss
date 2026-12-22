@@ -153,9 +153,12 @@ a:hover {
  * "nothing to report yet") and `.error` (a hard first-load failure) were
  * each declared near-identically in five-plus workspace files before v54's
  * sb-async rollout started collapsing them into one definition here.
- * v277 §1.2: `.stale` is an age, so it is muted; a failed refetch is announced
- * by `sb-async`'s retry bar, which keeps the warning colour and glyph. */
+ * v277 §1.2: `.stale` is an age, so it is muted. A failed refetch is a warning:
+ * `sb-async`'s retry bar announces it, and a figure with no `sb-async` of its
+ * own uses `.refetch-failed` (warning colour, and the `risk` glyph in the
+ * template). */
 .stale { color: var(--text-muted); font-size: var(--text-table); }
+.refetch-failed { margin: 0; color: var(--warn); font-size: var(--text-table); }
 .error { color: var(--neg); font-size: var(--text-table); }
 
 /* Superseded by v167 (docs/superpowers/specs/2026-10-16-v167-arctic-navy-token-foundation-design.md §3):
@@ -226,9 +229,9 @@ a:hover {
  * `--register-pad`, since nothing needed a second gap value.
  *
  * `--register-label` is the CAPTION rung, not an eyebrow rung: MetricCard's
- * uppercase `.label` stays at `--text-micro` in both registers on purpose
+ * eyebrow `.label` stays at `--text-micro` in both registers on purpose
  * (an eyebrow must not grow), and only its `.sub` caption reads
- * `--register-label`. A workspace's own uppercase eyebrow text (a scan
+ * `--register-label`. A workspace's own eyebrow text (a scan
  * status, a group heading) should do the same — read `--text-micro`
  * directly, not this variable — because `--register-label` genuinely is
  * `--text-micro` in the instrument register (so the two are indistinguishable

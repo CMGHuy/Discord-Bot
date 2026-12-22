@@ -267,7 +267,7 @@ export function brakeDetailText(b: ExtBrake | null): string | null {
                shows. It duplicates Portfolio heat's own stale display on a
                first-load failure, an acceptable trade for not losing the
                killswitch's. -->
-          <span class="stale" role="status">{{ message }}</span>
+          <span class="refetch-failed" role="status"><sb-icon class="glyph" name="risk" title="" />{{ message }}</span>
         }
         @if (store.data()?.market_meta) {
           <div class="clocks" role="group" aria-label="Risk data clocks">

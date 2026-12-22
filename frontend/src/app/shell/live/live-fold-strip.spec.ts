@@ -2,6 +2,7 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { Icon } from '../../ui/icon';
 import { FOLDED_LIVE_PX } from '../../ui/split-host';
 import { componentCss } from '../../ui/testing/component-css';
 import { liveSummaryLabel } from './live-edge-tab';
@@ -39,6 +40,19 @@ describe('LiveFoldStrip (spec v254 §1.2)', () => {
     expect(button.classList).toContain('warn');
     expect(button.querySelector('.warnings .count')!.textContent!.trim()).toBe('2');
     expect(button.getAttribute('aria-label')).toBe(liveSummaryLabel(['heat-near-cap', 'bot-down'], HEAT, 3));
+  });
+
+  it('marks warnings with the warning glyph and heat with another', () => {
+    const { button } = mount(['bot-down']);
+    const paths = (selector: string) => button.querySelector(`${selector} sb-icon`)!.innerHTML;
+    const warning = TestBed.createComponent(Icon);
+    warning.componentRef.setInput('name', 'risk');
+    warning.componentRef.setInput('title', '');
+    warning.detectChanges();
+    const drawn = (warning.nativeElement as HTMLElement).innerHTML;
+    const d = (html: string) => [...html.matchAll(/ d="([^"]+)"/g)].map(([, path]) => path);
+    expect(d(paths('.warnings'))).toEqual(d(drawn));
+    expect(d(paths('.heat'))).not.toEqual(d(drawn));
   });
 
   it('drops the awaiting item when the count is unknown', () => {

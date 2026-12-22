@@ -19,11 +19,12 @@ const SRC = join(process.cwd(), 'src');
 const WARNING_ICON = 'name="risk"';
 
 const KEEP: Readonly<Record<string, readonly [template: string, proof: string]>> = {
+  'styles.scss': ['app/workspaces/risk/risk.ts', 'class="refetch-failed"'],
   'app/shell/alarm-chip.component.scss': ['app/shell/alarm-chip.ts', WARNING_ICON],
   'app/shell/live/live-activity-section.component.scss': ['app/shell/live/live-activity-section.ts', WARNING_ICON],
   'app/shell/live/live-bot-section.component.scss': ['app/shell/live/live-bot-section.ts', WARNING_ICON],
   'app/shell/live/live-edge-tab.component.scss': ['app/shell/live/live-edge-tab.ts', WARNING_ICON],
-  'app/shell/live/live-fold-strip.component.scss': ['app/shell/live/live-fold-strip.ts', 'class="item warnings"'],
+  'app/shell/live/live-fold-strip.component.scss': ['app/shell/live/live-fold-strip.ts', 'class="item warnings" aria-hidden="true"><sb-icon name="risk"'],
   'app/shell/live/live-heat-section.component.scss': ['app/shell/live/live-heat-section.ts', WARNING_ICON],
   'app/shell/live/live-strip.component.scss': ['app/shell/live/live-strip.ts', WARNING_ICON],
   'app/shell/login/login.component.scss': ['app/shell/login/login.html', WARNING_ICON],
@@ -51,6 +52,16 @@ const KEEP: Readonly<Record<string, readonly [template: string, proof: string]>>
   'app/workspaces/trades/strategy-record-card.component.scss': ['app/workspaces/trades/strategy-record-card.ts', WARNING_ICON],
   'app/workspaces/watchlist/ticker-detail.component.scss': ['app/workspaces/watchlist/ticker-detail.ts', WARNING_ICON],
 };
+
+/** Views whose failed refetch has no other error surface: they use the global
+ *  `.refetch-failed` class (styles.scss reads --warn for them). */
+const REFETCH_FAILED = [
+  'app/workspaces/risk/risk.ts',
+  'app/workspaces/watchlist/watchlist.ts',
+  'app/workspaces/trades/trade-detail.ts',
+  'app/workspaces/calendar/calendar.ts',
+  'app/workspaces/calendar/day/calendar-day.ts',
+];
 
 const EXEMPT: Readonly<Record<string, string>> = {
   'styles/_tokens.scss': 'defines --warn, --warn-soft and --quality-2',
@@ -89,8 +100,18 @@ describe('v277 §1.2: every --warn reader is kept with a glyph, exempt with a re
     expect(readFileSync(join(SRC, template), 'utf8')).toContain(proof);
   });
 
+  it.each(REFETCH_FAILED)('%s marks its failed refetch with the glyph, never as an age', (file) => {
+    const source = readFileSync(join(SRC, file), 'utf8');
+    expect(source).toMatch(/class="refetch-failed" role="status"><sb-icon class="glyph" name="risk" title="" \/>/);
+    expect(source).not.toContain('class="stale" role="status"');
+  });
+
+  it('paints a failed refetch in the warning colour', () => {
+    expect(readFileSync(join(SRC, 'styles.scss'), 'utf8')).toMatch(/\.refetch-failed \{[^}]*color: var\(--warn\)/);
+  });
+
   it('gives the glyph a fixed box and a gap before its words', () => {
-    expect(componentCss('app/ui/icon.ts')).toMatch(/:host\(\.glyph\) \{\s*flex: none;\s*margin-inline-end: var\(--space-4\);\s*\}/);
+    expect(componentCss('app/ui/icon.ts')).toMatch(/:host\(\.glyph\) \{\s*flex: none;\s*margin-inline-end: var\(--glyph-gap, var\(--space-4\)\);\s*\}/);
   });
 
   it('mutes the global .stale: an age, with the retry bar carrying any failure', () => {

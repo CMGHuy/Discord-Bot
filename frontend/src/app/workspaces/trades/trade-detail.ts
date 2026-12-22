@@ -53,6 +53,7 @@ import { StrategyRecordCard } from './strategy-record-card';
 import { CardAreas, OVERVIEW_AREAS, WhyCard, whyAreas } from './why-areas';
 import { OutcomeStrip } from './outcome-strip';
 import { MarketRefresh } from '../../ui/market-refresh';
+import { Icon } from '../../ui/icon';
 import { outcomeTiles } from './outcome-tiles';
 import { sideLabel, statusGroup, StatusGroup } from './trade-figures';
 
@@ -136,7 +137,7 @@ export function tradeCrumb(ticker: string | null, id: string | null): string {
   selector: 'sb-trade-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    Page,
+    Icon, Page,
     SbAttention,
     TabBar,
     TabSlide,
@@ -328,7 +329,7 @@ export function tradeCrumb(ticker: string | null, id: string | null): string {
                    in favour before stopping out" is the reason someone writes
                    "exit management" in the box below. -->
               @if (store.journalError(); as message) {
-                <p class="stale" role="status">Journal unavailable — {{ message }}</p>
+                <p class="refetch-failed" role="status"><sb-icon class="glyph" name="risk" title="" />Journal unavailable — {{ message }}</p>
               } @else if (store.excursions().length) {
                 <div class="excursions">
                   @for (figure of store.excursions(); track figure.label) {

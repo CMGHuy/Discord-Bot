@@ -30,6 +30,7 @@ import { PAPER_CAPTION, legsSampleNote } from './day/day-copy';
 import { legExplanation, legLabel } from '../trades/leg-label';
 import { LegName } from '../trades/leg-name';
 import { ExcursionEstimate } from '../../ui/excursion-estimate';
+import { Icon } from '../../ui/icon';
 import { rowIsEstimate } from './day/day-trade-card';
 
 /** Monday-first, matching `monthMatrix` and the API's weekday breakdown. */
@@ -42,7 +43,7 @@ const SIGNED_METRICS: ReadonlySet<CalendarMetric> = new Set<CalendarMetric>(['r'
   selector: 'sb-calendar',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    Button, ControlRow, SplitHost, SplitDetail, ExcursionEstimate, Field, LegName, Panel, Page, RouterLink, Segmented, Select, StatStrip, StatTile, Async,
+    Icon, Button, ControlRow, SplitHost, SplitDetail, ExcursionEstimate, Field, LegName, Panel, Page, RouterLink, Segmented, Select, StatStrip, StatTile, Async,
     IncompleteNote, MarketValue, NgTemplateOutlet, PnlBasis, Spinner,
   ],
   // v54 D1: "how am I doing this month?" -- hero totals, room to breathe --
@@ -64,7 +65,7 @@ const SIGNED_METRICS: ReadonlySet<CalendarMetric> = new Set<CalendarMetric>(['r'
            Risk does. -->
       <div page-actions class="head-status">
         @if (store.error(); as message) {
-          <span class="stale" role="status">{{ message }}</span>
+          <span class="refetch-failed" role="status"><sb-icon class="glyph" name="risk" title="" />{{ message }}</span>
         }
         <!-- v204: the snapshot age of a default month, or the request clock of
              a filtered one; wraps under the title on a phone. -->
