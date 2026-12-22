@@ -474,7 +474,7 @@ Shenandoah (SerialGC is the right collector for a 96 MB heap).
   tools/ReplayDlq.java list|show|export|replay-shadow …`; the service's own
   JVM flags live in its entrypoint, never in `JAVA_TOOL_OPTIONS`, so the CLI
   does not inherit them, and the 48 MB CLI fits beside the service under the
-  288m cap. The source file is never compiled into the production jar (its
+  320m cap. The source file is never compiled into the production jar (its
   preview class files would not load there); its JUnit tests live in a
   separate Maven module, `tools-test`, that compiles it as a test source with
   `--enable-preview`. Secrets are read from the container environment
@@ -510,11 +510,11 @@ one test fixture method at 15 proves the setting.
 `-XX:+UseSerialGC -Xmx96m -XX:MaxMetaspaceSize=96m -Xss512k
 -XX:ReservedCodeCacheSize=32m -XX:+UseCompactObjectHeaders
 -XX:AOTCache=app.aot -XX:StartFlightRecording=…maxsize=16m` (JFR's native
-buffers count against the cap and are inside the 240 MB RSS bar), Spring Boot
+buffers count against the cap and are inside the 280 MiB RSS bar), Spring Boot
 with lazy initialisation off but unused auto-configurations excluded.
-Target RSS 180–220 MB; compose `mem_limit: 288m`, `cpus: "0.25"`,
+Measured idle RSS about 250 MiB; compose `mem_limit: 320m`, `cpus: "0.25"`,
 `oom_score_adj: 300`. The plan's first Java task measures RSS idle and under
-the Testcontainers burst test and fails if it exceeds 240 MB.
+the Testcontainers burst test and fails if it exceeds 280 MiB (partner, 2026-12-22: raised from 240 MB / cap 288m after idle measured 248–262 MiB).
 
 ### Kafka broker
 
@@ -545,7 +545,7 @@ idle) **failed on both counts**, and the sample did not cover market hours.
 The partner chose (2026-12-16) to **slim, add swap and re-measure** rather
 than resize (billed; not proposed):
 
-1. **Slimmer services:** dispatcher RSS target ≤ 240 MB (cap 288m) and broker
+1. **Slimmer services:** dispatcher RSS target ≤ 280 MiB (cap 320m) and broker
    cap 512m, as above: ~650–700 MB of expected real use, 800 MB of caps.
 2. **Admin memory first.** Confirm read-only that the 2026-12-15 fix
    (`MALLOC_ARENA_MAX=2`, bot 2.24.1) is live in the admin container; if it is
