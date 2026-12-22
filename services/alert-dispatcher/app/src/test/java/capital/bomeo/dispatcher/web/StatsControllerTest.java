@@ -140,6 +140,19 @@ class StatsControllerTest {
     }
 
     @Test
+    void p99ReachesTheSlowTailThatP95LeavesOut() throws Exception {
+        for (int i = 0; i < 24; i++) {
+            result("delivered", "fast-" + i, T0.plusSeconds(10), Map.of("mirror", 1000L));
+        }
+        result("delivered", "slow", T0.plusSeconds(10), Map.of("mirror", 8000L));
+        mvc(T0.plusSeconds(270)).perform(get("/stats/delivery"))
+                .andExpect(jsonPath("$.p95_ms").value(1000))
+                .andExpect(jsonPath("$.p99_ms").value(8000))
+                .andExpect(jsonPath("$.by_role.mirror.p95_ms").value(1000))
+                .andExpect(jsonPath("$.by_role.mirror.p99_ms").value(8000));
+    }
+
+    @Test
     void minutesOutsideTheRetentionAreRefused() throws Exception {
         MockMvc mvc = mvc(T0);
         mvc.perform(get("/stats/delivery").param("minutes", "0")).andExpect(status().isBadRequest())
