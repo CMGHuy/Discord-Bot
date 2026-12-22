@@ -2,15 +2,17 @@
 # v276: alert-dispatcher image smoke test. Usage: bash services/alert-dispatcher/smoke-test.sh <image>
 # Starts a throwaway single-node broker and the image on a private network, then checks the
 # evidence the JVM itself emits: the AOT cache loaded (-Xlog:aot), the footprint flags in
-# jcmd VM.flags, jdk.MethodTiming events in the JFR ring, and idle RSS within 240 MiB.
-# Prints one FAIL line per miss and exits 1. SMOKE_IDLE_S (default 60) sets the idle wait.
+# jcmd VM.flags, jdk.MethodTiming events in the JFR ring, and idle RSS within 280 MiB. Then MemoryBudgetIT runs
+# the burst against the same image. Prints one FAIL line per miss and exits 1. SMOKE_IDLE_S
+# (default 60) sets the idle wait, SMOKE_SKIP_BURST=1 skips the burst, MVN overrides mvn-docker.sh.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1   # Git Bash would rewrite /proc/... and /app/... arguments
 # No `grep -q` at the end of a pipe: under pipefail its early exit fails the writer (SIGPIPE).
 
 image="${1:?usage: smoke-test.sh <image>}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-readonly RSS_LIMIT_KB=$((240 * 1024))
+# The spec's memory bar, idle and under the burst (MemoryBudgetIT pins the same number).
+readonly RSS_LIMIT_KB=$((280 * 1024))
 readonly KAFKA_IMAGE=apache/kafka:4.1.1
 readonly FLAGS=(-XX:+UseSerialGC -XX:MaxHeapSize=100663296 -XX:MaxMetaspaceSize=100663296
   -XX:ThreadStackSize=512 -XX:ReservedCodeCacheSize=33554432 -XX:+UseCompactObjectHeaders)
@@ -60,7 +62,7 @@ start_broker() {
 }
 
 start_app() {
-  docker run -d --name "$app" --network "$net" --memory 288m --memory-swap 288m \
+  docker run -d --name "$app" --network "$net" --memory 320m --memory-swap 320m \
     -e KAFKA_BOOTSTRAP=kafka:9092 -e ALERT_SIGNING_SECRET=smoke-secret \
     -e DISCORD_TOKEN=smoke-token -e DISPATCHER_DISCORD_BASEURL=http://127.0.0.1:9 \
     "$image" >/dev/null
@@ -134,6 +136,20 @@ check_rss
 check_flags
 check_jfr
 check_cli
+
+# V276-36b: the burst, from MemoryBudgetIT against this same image (its own broker and Discord stub).
+cleanup
+if [[ "${SMOKE_SKIP_BURST:-0}" == 1 ]]; then
+  echo "smoke: burst skipped (SMOKE_SKIP_BURST=1)"
+else
+  if [[ -n "${MVN:-}" ]]; then
+    read -ra mvn_cmd <<<"$MVN"
+  else
+    mvn_cmd=(bash "$here/mvn-docker.sh")
+  fi
+  (cd "$here" && "${mvn_cmd[@]}" -q verify -pl app -Pimage-it -Ddispatcher.image="$image") \
+    || fail "MemoryBudgetIT failed: burst RSS, delivery or OOM (see the failsafe report)"
+fi
 
 if ((fails > 0)); then
   exit 1
