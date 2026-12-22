@@ -1,13 +1,5 @@
 {
   "$comment": "v179 layout audit allow-list (frontend/scripts/layout-audit.mjs). One entry per accepted finding: route (a ROUTES template from layout-audit-lib.mjs, e.g. /trades/:id; a labelled entry's label, e.g. Credit — edit; a viewer or logged-out run adds [viewer] or [anonymous], e.g. /credit [anonymous]), width ('*' or a number), check (overflow|offscreen|clipped|tap|text|baseline), selector (exactly as the audit prints it), reason (why this is not a defect), date (YYYY-MM-DD it was added). Only canvas or third-party chart internals and browser-native parts belong here (spec v179 §6a.6); an app control, label or row is fixed, not allowed. An entry nothing matches any more is printed as STALE; --prune removes it.",
   "entries": [
-    {
-      "route": "/calendar/:date",
-      "width": 768,
-      "check": "clipped",
-      "selector": "sb-breadcrumb > span.crumb",
-      "reason": "Calendar day page breadcrumb, code v255 did not touch: the long date \"Wednesday, December 9, 2026\" needs 170px and has 159px at navy 768 (graphite 768 passed). Not a chart surface; a calendar-page follow-up, not a v255 defect. Allow-listed with the partner's approval on 2026-12-09.",
-      "date": "2026-12-09"
-    }
   ]
 }
