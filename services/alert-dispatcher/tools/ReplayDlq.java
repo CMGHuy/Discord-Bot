@@ -1,9 +1,11 @@
 /// v276: inspect the alert dispatcher's dead-letter topic, alerts.v1.dlq.
 ///
-/// Run inside the service container (working directory /app):
+/// Run it in a short-lived container of its own (working directory /app). The running service's
+/// memory cap has no room for a second JVM, so never `exec` it there:
 ///
-///     docker compose exec alert-dispatcher java -Xmx48m -XX:-FlightRecorder --enable-preview \
-///       --source 25 -cp '/app/lib/*' tools/ReplayDlq.java list|show <offset>|export <offset>|replay-shadow <offset>
+///     docker compose run --rm --entrypoint java alert-dispatcher -Xmx48m -XX:-FlightRecorder \
+///       --enable-preview --source 25 -cp '/app/lib/*' tools/ReplayDlq.java \
+///       list|show <offset>|export <offset>|replay-shadow <offset>
 ///
 /// Read-only except `replay-shadow`, which re-queues one record as a shadow copy and never posts
 /// to a live channel. Exit codes: 0 done, 2 refused, 3 no record at that offset, 64 usage.

@@ -2,7 +2,8 @@
 # v276: alert-dispatcher image smoke test. Usage: bash services/alert-dispatcher/smoke-test.sh <image>
 # Starts a throwaway single-node broker and the image on a private network, then checks the
 # evidence the JVM itself emits: the AOT cache loaded (-Xlog:aot), the footprint flags in
-# jcmd VM.flags, jdk.MethodTiming events in the JFR ring, and idle RSS within 280 MiB. Then MemoryBudgetIT runs
+# jcmd VM.flags, jdk.MethodTiming events in the JFR ring, idle RSS within 280 MiB, and tools/ReplayDlq.java
+# answering with its usage from a container of its own. Then MemoryBudgetIT runs
 # the burst against the same image. Prints one FAIL line per miss and exits 1. SMOKE_IDLE_S
 # (default 60) sets the idle wait, SMOKE_SKIP_BURST=1 skips the burst, MVN overrides mvn-docker.sh.
 set -euo pipefail
@@ -118,12 +119,12 @@ check_jfr() {
   ((${count:-0} > 0)) || fail "no jdk.MethodTiming events in the JFR dump"
 }
 
-check_cli() {  # V276-37 ships the tool; until then the directory is all there is
+# The tool runs in its own short-lived container: the service's 320m cap has no room for a second
+# JVM, so `docker exec` beside it is OOM-killed. Without arguments it needs no broker.
+check_cli() {
   local out rc=0
-  docker exec "$app" test -d /app/tools || { fail "/app/tools missing"; return; }
-  docker exec "$app" test -f /app/tools/ReplayDlq.java || { echo "smoke: no ReplayDlq.java yet"; return; }
-  out="$(docker exec -w /app "$app" java -Xmx48m -XX:-FlightRecorder --enable-preview --source 25 \
-    -cp '/app/lib/*' tools/ReplayDlq.java 2>&1)" || rc=$?
+  out="$(docker run --rm --network none --memory 320m --memory-swap 320m --entrypoint java "$image" \
+    -Xmx48m -XX:-FlightRecorder --enable-preview --source 25 -cp '/app/lib/*' tools/ReplayDlq.java 2>&1)" || rc=$?
   ((rc == 64)) && grep -qi usage <<<"$out" || fail "ReplayDlq without arguments: exit $rc, expected 64 and usage"
 }
 
