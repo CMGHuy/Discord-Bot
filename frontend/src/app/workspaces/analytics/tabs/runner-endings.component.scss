@@ -100,8 +100,9 @@
   min-width: 8rem;
   max-width: 11rem;
 }
-/* The Ending cell is one centred row of key, label, hint and flag; a long label wraps the
-   flag-and-hint pair whole, never a lone icon on a second line (v253 audit). */
+/* The Ending cell is one centred row of key, label with its hint, and flag. The hint sits
+   inside the label's item, so a long label never leaves it alone on a second line, where
+   the audit reads the cell as high (v277). */
 .scorecard .pin-body {
   display: flex;
   flex-wrap: wrap;

@@ -215,7 +215,7 @@ describe('runner-endings.ts layout source', () => {
     expect(ruleBody(srcCss, '.scorecard th, .scorecard td')).not.toContain('vertical-align: top');
   });
 
-  it('lays the Ending cell out as a centred wrapping row, so a "thin" flag and its hint wrap as one unit (v253 audit)', () => {
+  it('lays the Ending cell out as a centred wrapping row, the hint held beside its label (v253, v277)', () => {
     expect(src).toContain('<th class="pin" scope="row"><div class="pin-body">');
     const body = ruleBody(srcCss, '.scorecard .pin-body');
     expect(body).toContain('display: flex');
@@ -224,6 +224,8 @@ describe('runner-endings.ts layout source', () => {
     expect(ruleBody(srcCss, '.scorecard .pin-body .thin-mark')).toContain('white-space: nowrap');
     // the key swatch and the label are one item: a swatch alone on a line pulled the ink 6px low
     expect(src).toContain('<span class="pin-name"><span class="key"');
+    // the hint is part of the label's item: a lone icon on line two counts as no ink at all
+    expect(src).toMatch(/class="row-label">\{\{ row\.label \}\}<\/span>\s*@if \(row\.hint\) \{ <sb-hint [^>]*\/> \}<\/span>/);
     expect(ruleBody(srcCss, '.scorecard .pin-name')).toContain('display: inline-flex');
   });
 });
