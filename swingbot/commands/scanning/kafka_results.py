@@ -160,12 +160,12 @@ def _retry_plan(row, result) -> tuple[float, bool]:
     return float(_delay(counted, hint, False)), _out_of_attempts(counted)
 
 
-def _landed_updates(result) -> dict | None:
+def _landed_updates(result) -> dict:
     """A landed mirror's id, which the next envelope echoes to Java."""
     if result["phase"] != "single":
-        return None
+        return {}
     mirror = next((post for post in result["posts"] if post["role"] == "mirror"), None)
-    return None if mirror is None else {MIRROR_POSTED_KEY: mirror["message_id"]}
+    return {} if mirror is None else {MIRROR_POSTED_KEY: mirror["message_id"]}
 
 
 async def _note_rejected(row, result) -> None:
@@ -191,15 +191,15 @@ async def _note_rejected(row, result) -> None:
 
 
 def _write_failed(repo, row, result, now, *, delay_s, direct) -> bool:
-    """A landed full post is marked first and without the lease, so no claim,
-    not even the one that made this token stale, posts it a second time."""
-    marks = _full_marks(row, result, now)
+    """Landed posts are marked first and without the lease: when this token is
+    stale the reschedule writes nothing, and a later claim must still not post
+    them a second time."""
+    marks = {**_landed_updates(result), **_full_marks(row, result, now)}
     if marks:
         repo.mark_payload(row["event_id"], marks)
     return repo.reschedule_handoff(
         row["event_id"], result["lease_token"], now=now, delay_s=delay_s,
-        error_code=f"dispatcher_{result['kind']}", direct_once=direct,
-        updates=_landed_updates(result))
+        error_code=f"dispatcher_{result['kind']}", direct_once=direct)
 
 
 async def _apply_failed(bot, repo, row, result, now) -> str:

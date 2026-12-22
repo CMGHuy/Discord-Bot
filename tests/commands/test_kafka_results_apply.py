@@ -15,6 +15,8 @@ from swingbot.commands.scanning import kafka_results as results
 from swingbot.commands.scanning import ops_watch
 from swingbot.commands.scanning.prepared_posts import MessageRef, Prepared, PreparedPost
 from swingbot.core.db.repositories.notify_queue import MIRROR_POSTED_KEY
+from tests.commands import delivery_capture as cap
+from tests.commands.test_alert_prepare import _setup
 
 NOW = datetime(2026, 12, 16, 15, 0, 30, tzinfo=timezone.utc)
 T = "2026-12-16T15:00:00Z"
@@ -314,8 +316,9 @@ def test_partial_marks_the_landed_mirror_and_runs_its_hook_once(rebuilt):
     repo = Repo(_row())
     result = _result(kind="partial", posts=[_posted("mirror", "501")], error="discord 503")
     assert _apply(repo, result) == "rescheduled"
-    assert repo.writes() == [("reschedule_handoff", "E1", "tok", 15.0, "dispatcher_partial",
-                              False, {MIRROR_POSTED_KEY: "501"})]
+    assert repo.writes() == [("mark_payload", "E1", {MIRROR_POSTED_KEY: "501"}),
+                             ("reschedule_handoff", "E1", "tok", 15.0, "dispatcher_partial",
+                              False, None)]
     assert rebuilt.hooks == [("mirror", MessageRef(111, 501), EPOCH1)]
 
 
@@ -328,6 +331,23 @@ def test_a_landed_full_post_outside_the_single_phase_marks_no_mirror(rebuilt):
     assert mark == ("mark_payload", "E1", {alert_delivery.FULL_MESSAGE_ID: "502"})
     assert reschedule[6] is None
     assert [role for role, _, _ in rebuilt.hooks] == ["full"]
+
+
+@pytest.mark.parametrize("write_ok", [True, False], ids=["owned", "stale"])
+def test_a_partial_that_landed_the_mirror_never_leads_to_a_second(
+        rebuilt, monkeypatch, write_ok):
+    """The mark needs no lease: a late partial reaches the next claim too, on
+    both the direct path and the relay's."""
+    _trace, bot = _setup("two_phase", monkeypatch)
+    repo = Repo(cap._row("two_phase"))
+    monkeypatch.setattr(repo, "reschedule_handoff", lambda *args, **kwargs: write_ok)
+    result = _result(kind="partial", posts=[_posted("mirror", "501")])
+    assert _apply(repo, result) == ("rescheduled" if write_ok else "stale_token")
+    mirror, full = asyncio.run(alert_delivery.prepare_alert_event(bot, repo.row)).posts
+    assert (mirror.already_posted_message_id, full.already_posted_message_id) == ("501", None)
+    cap.LAST_SENDS.clear()
+    asyncio.run(alert_delivery.send_alert_event(bot, repo.row))
+    assert [role for role, _ in cap.LAST_SENDS] == ["main"]
 
 
 @pytest.mark.parametrize("claim", ["prepare_alert_event", "send_alert_event"])
