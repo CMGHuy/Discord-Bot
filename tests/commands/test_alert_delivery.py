@@ -53,11 +53,12 @@ def _plan(ticker, score=50):
 def quiet(monkeypatch):
     monkeypatch.setattr(config, "DISCORD_CHANNEL_FIREHOSE_ID", "", raising=False)
     monkeypatch.setattr(config, "DISCORD_CHANNEL_TRADES_SIMPLE_ID", "", raising=False)
-    monkeypatch.setattr(alerts, "bot", types.SimpleNamespace(get_channel=lambda _id: None),
+    monkeypatch.setattr(alerts, "bot", types.SimpleNamespace(
+        get_channel=lambda _id: None, add_view=lambda view, *, message_id=None: None),
                         raising=False)
     monkeypatch.setattr(alerts, "_ordered_alerts", lambda batch, today=None: list(batch))
     monkeypatch.setattr(alerts, "log_posted", lambda *a, **k: None)
-    monkeypatch.setattr(alerts, "_emit_alert_posted", lambda plan, analysed_at=None: None)
+    monkeypatch.setattr(alerts, "_emit_alert_posted", lambda plan, analysed_at=None, acked_at=None: None)
     monkeypatch.setattr(alerts.ui, "push_kwargs", lambda embed, **kw: {"embed": embed})
 
 
@@ -71,7 +72,7 @@ class View:
 def test_post_alert_returns_the_sent_message_and_forwards_the_stamp(quiet, monkeypatch):
     seen = []
     monkeypatch.setattr(alerts, "_emit_alert_posted",
-                        lambda plan, analysed_at=None: seen.append((plan.ticker, analysed_at)))
+                        lambda plan, analysed_at=None, acked_at=None: seen.append((plan.ticker, analysed_at)))
     chan = Chan()
     msg = _run(alerts._post_alert(chan, "E", None, _plan("AAPL"), False, View,
                                   analysed_at=1000.5))
@@ -82,7 +83,7 @@ def test_post_alert_returns_the_sent_message_and_forwards_the_stamp(quiet, monke
 def test_post_alert_without_a_stamp_forwards_none(quiet, monkeypatch):
     seen = []
     monkeypatch.setattr(alerts, "_emit_alert_posted",
-                        lambda plan, analysed_at=None: seen.append(analysed_at))
+                        lambda plan, analysed_at=None, acked_at=None: seen.append(analysed_at))
     _run(alerts._post_alert(Chan(), "E", None, _plan("AAPL"), False, View))
     assert seen == [None]
 
@@ -130,7 +131,7 @@ def test_deliver_alert_records_the_post_only_with_the_cooldown_flag(quiet, monke
 def test_deliver_alert_forwards_the_analysed_stamp(quiet, monkeypatch):
     seen = []
     monkeypatch.setattr(alerts, "_emit_alert_posted",
-                        lambda plan, analysed_at=None: seen.append(analysed_at))
+                        lambda plan, analysed_at=None, acked_at=None: seen.append(analysed_at))
     _deliver(Chan(), ("FULL", None, None), analysed_at=1000.5)
     assert seen == [1000.5]
 

@@ -1,11 +1,12 @@
 """v276: prepared posts, the delivery context and send_post (spec § Python side,
 § Fencing rule 3). No pytest-asyncio here -- coroutines run with asyncio.run()."""
 import asyncio
+import logging
 import types
 
 import pytest
 
-from swingbot.commands.scanning import prepared_posts as pp
+from swingbot.commands.scanning import alerts, prepared_posts as pp
 from swingbot.core.infra.silent_channel import silence
 
 
@@ -153,3 +154,122 @@ def test_a_send_without_a_message_id_is_not_success(message):
         with pytest.raises(RuntimeError, match="missing_message_id"):
             asyncio.run(pp.send_post(_post(chan)))
     assert collected == []
+
+
+# --- the alerts.py halves (V276-9b) ----------------------------------------------
+
+@pytest.fixture
+def hooks(monkeypatch):
+    calls = []
+    monkeypatch.setattr(alerts, "log_posted", lambda embed, ticker, channel: calls.append(
+        ("log_posted", embed, ticker)))
+    monkeypatch.setattr(alerts, "record_feed_post", lambda embed, ticker: calls.append(
+        ("feed", embed, ticker)))
+    monkeypatch.setattr(alerts, "_emit_alert_posted", lambda plan, **kw: calls.append(
+        ("emit", kw)))
+    monkeypatch.setattr(alerts.cooldown, "record", lambda plan, outcome: calls.append(
+        ("cooldown", outcome)))
+    monkeypatch.setattr(alerts.ui, "push_kwargs", lambda embed, **kw: {"embed": embed, **kw})
+    monkeypatch.setattr(alerts, "bot", types.SimpleNamespace(
+        add_view=lambda view, *, message_id=None: calls.append(("bind", message_id))),
+        raising=False)
+    return calls
+
+
+class View:
+    def __init__(self, plan_id, author_id=None):
+        self.plan_id = plan_id
+
+
+PLAN = types.SimpleNamespace(plan_id="p-AAPL", ticker="AAPL", horizon_key="2w",
+                             direction="bullish")
+
+
+@pytest.mark.parametrize("channel, embed", [(None, "M"), (Chan(), None), (Chan(), "")])
+def test_no_mirror_is_prepared_without_a_channel_or_an_embed(channel, embed):
+    assert alerts.prepare_mirror(channel, embed, PLAN) is None
+
+
+def test_preparing_sends_nothing_and_runs_no_hook(hooks):
+    chan, simple = Chan(), Chan(channel_id=9)
+    mirror = alerts.prepare_mirror(simple, "M", None)
+    full = alerts.prepare_alert_post(chan, "F", "/charts/AAPL_2w.png", PLAN, True, View,
+                                     record_post=True, analysed_at=1000.0)
+    assert (mirror.role, mirror.channel_id, pp.is_silent(mirror)) == ("mirror", 9, False)
+    assert (full.role, full.channel_id, pp.is_silent(full)) == ("full", 42, True)
+    assert full.attachment_path == "/charts/AAPL_2w.png"
+    assert isinstance(full.kwargs["view"], View) and "file" not in full.kwargs
+    assert chan.sent == simple.sent == [] and hooks == []
+
+
+def test_a_plan_less_alert_has_no_view_and_no_chart(hooks):
+    post = alerts.prepare_alert_post(Chan(), "F", "", None, False, View)
+    assert "view" not in post.kwargs and post.attachment_path is None
+
+
+def test_an_unmirrored_post_on_the_trades_channel_is_still_silent(hooks):
+    post = alerts.prepare_alert_post(silence(Chan()), "F", None, PLAN, False, View)
+    assert post.kwargs["silent"] is False and pp.is_silent(post) is True
+
+
+def test_the_mirror_hooks_run_after_the_send(hooks):
+    post = alerts.prepare_mirror(Chan(), "M", PLAN)
+    asyncio.run(post.after(pp.MessageRef(9, 5), 1234.5))
+    assert hooks == [("log_posted", "M", "AAPL"), ("feed", "M", "AAPL")]
+
+
+def test_the_full_hooks_run_in_todays_order_with_the_ack_time(hooks):
+    post = alerts.prepare_alert_post(Chan(), "F", None, PLAN, True, View, record_post=True,
+                                     analysed_at=1000.0)
+    asyncio.run(post.after(pp.MessageRef(42, 777), 1234.5))
+    assert hooks == [("log_posted", "F", "AAPL"),
+                     ("emit", {"analysed_at": 1000.0, "acked_at": 1234.5}),
+                     ("bind", 777), ("cooldown", "posted")]
+
+
+def test_stages_reach_the_emitter_only_when_given(hooks):
+    post = alerts.prepare_alert_post(Chan(), "F", None, PLAN, True, View,
+                                     stages={"fallback": False})
+    asyncio.run(post.after(pp.MessageRef(42, 777), 1.0))
+    assert ("emit", {"analysed_at": None, "acked_at": 1.0,
+                     "stages": {"fallback": False}}) in hooks
+
+
+def test_a_failed_bind_never_fails_the_landed_post(hooks, monkeypatch, caplog):
+    def refuse(view, *, message_id=None):
+        raise TypeError("not a View")
+
+    monkeypatch.setattr(alerts.bot, "add_view", refuse)
+    post = alerts.prepare_alert_post(Chan(), "F", None, PLAN, True, View, record_post=True)
+    with caplog.at_level(logging.WARNING):
+        asyncio.run(post.after(pp.MessageRef(42, 777), 1.0))
+    assert hooks[-1] == ("cooldown", "posted")
+    assert any("not bound" in record.getMessage() for record in caplog.records)
+
+
+def test_post_alert_returns_the_ref_and_runs_the_hooks_once(hooks):
+    chan = Chan()
+    ref = asyncio.run(alerts._post_alert(chan, "F", None, PLAN, False, View))
+    assert ref == pp.MessageRef(42, 777) and ref.id == 777
+    assert [name for name, *_ in hooks] == ["log_posted", "emit", "bind"]
+    assert chan.sent[0]["silent"] is False and "nonce" not in chan.sent[0]
+
+
+def test_the_python_path_feeds_the_shadow_collector(hooks):
+    simple, main, collected = Chan(channel_id=9, message_id=5), Chan(), []
+    with pp.delivery_context(event_id="E1", sent=collected):
+        asyncio.run(alerts._deliver_alert(
+            main, ("F", None, PLAN, "M"), simple_channel=simple, firehose_channel=None,
+            firehose_id="", route_by_confidence=False, apply_cooldown=False))
+    assert [(s.post.role, s.ref) for s in collected] == [
+        ("mirror", pp.MessageRef(9, 5)), ("full", pp.MessageRef(42, 777))]
+
+
+def test_signal_to_post_runs_to_the_discord_ack(monkeypatch):
+    emitted = []
+    monkeypatch.setattr(alerts.events, "emit", lambda name, **fields: emitted.append(fields))
+    monkeypatch.setattr(alerts.scan_events, "seconds_since_scan_start", lambda now=None: 1.0)
+    monkeypatch.setattr(alerts.time, "time", lambda: 9999.0)
+    alerts._emit_alert_posted(PLAN, analysed_at=1000.0, acked_at=1004.5)
+    alerts._emit_alert_posted(PLAN, analysed_at=1000.0)
+    assert [fields["signal_to_post_s"] for fields in emitted] == [4.5, 8999.0]

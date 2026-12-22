@@ -1,9 +1,7 @@
 import asyncio
+import functools
 import logging
-import os
 import time
-
-import discord
 
 from swingbot import config
 from swingbot.bot_core import bot
@@ -19,7 +17,8 @@ from swingbot.core.presentation import kinds
 from swingbot.core.presentation.kinds import Kind
 from swingbot.core.analytics.rank import rank_plans
 from swingbot.core.market.session import market_today
-from . import cooldown
+from . import cooldown, prepared_posts
+from .prepared_posts import MessageRef, PreparedPost, channel_id_of
 
 log =logging.getLogger(__name__)
 
@@ -222,17 +221,33 @@ def _ticket_view(simple_embed, plan):
     return view if view.children else None
 
 
+def prepare_mirror(simple_channel, simple_embed, plan) -> PreparedPost | None:
+    """v276: the mirror's send, built and not sent; None when nothing posts."""
+    if simple_channel is None or not simple_embed:
+        return None
+    return PreparedPost(
+        role="mirror", channel=simple_channel, channel_id=channel_id_of(simple_channel),
+        kwargs=ui.push_kwargs(simple_embed, view=_ticket_view(simple_embed, plan)),
+        after=functools.partial(after_mirror_post, plan, embed=simple_embed,
+                                channel=simple_channel))
+
+
+async def after_mirror_post(plan, message_ref, acked_at, *, embed, channel) -> None:
+    """v276: what follows the mirror's ack (the result consumer may run it)."""
+    log_posted(embed, getattr(plan, "ticker", None), channel)
+    # v227: the site speaks it
+    await asyncio.to_thread(record_feed_post, embed, getattr(plan, "ticker", None))
+
+
 async def _mirror(simple_channel, simple_embed, plan) -> bool:
     """Post the simple-channel mirror with its content line; True once it
     landed. A failure never costs the real alert -- it keeps its ping."""
     if simple_channel is None or not simple_embed:
         return False
     try:
-        await simple_channel.send(**ui.push_kwargs(simple_embed,
-                                                   view=_ticket_view(simple_embed, plan)))
-        log_posted(simple_embed, getattr(plan, "ticker", None), simple_channel)
-        # v227: the site speaks it
-        await asyncio.to_thread(record_feed_post, simple_embed, getattr(plan, "ticker", None))
+        post = prepare_mirror(simple_channel, simple_embed, plan)
+        sent = await prepared_posts.send_post(post)
+        await post.after(sent.ref, sent.acked_at)
     except Exception as exc:
         log.warning("Could not post simple alert for %s to channel %s: %s "
                     "-- full alert will notify instead.",
@@ -249,7 +264,8 @@ POSTED_STAGE_KEYS = ("render_queue_s", "render_s", "render_pickle_s", "embed_s",
                      "simple_to_full_s")
 
 
-def _signal_clock(plan, analysed_at: float | None) -> tuple[float | None, bool]:
+def _signal_clock(plan, analysed_at: float | None,
+                  now: float | None = None) -> tuple[float | None, bool]:
     """(seconds from "frame analysed" to now, clamped). The passed stamp, else the
     registry's, else (None, False). A wall clock that stepped back gives (0.0, True)."""
     at = analysed_at
@@ -257,7 +273,7 @@ def _signal_clock(plan, analysed_at: float | None) -> tuple[float | None, bool]:
         at = scan_events.analysed_at(getattr(plan, "plan_id", None))
     if at is None:
         return None, False
-    raw = time.time() - at
+    raw = (time.time() if now is None else now) - at
     return round(max(0.0, raw), 3), raw < 0
 
 
@@ -268,16 +284,19 @@ def _signal_to_post_s(plan, analysed_at: float | None) -> float | None:
 
 
 def _emit_alert_posted(plan, *, analysed_at: float | None = None,
-                       stages: dict | None = None) -> None:
+                       stages: dict | None = None,
+                       acked_at: float | None = None) -> None:
     """One `alert.posted` per full alert Discord accepted. signal_to_post_s is
     frame analysed -> Discord ack (None with no stamp); scan_start_to_post_s is
     time since the last scan started. v273: the POSTED_STAGE_KEYS from `stages`
     (None when absent), `clamped`, and any other `stages` key as an extra field
-    (fallback, level_mismatch). Plan-less legacy alerts emit nothing."""
+    (fallback, level_mismatch). Plan-less legacy alerts emit nothing.
+    acked_at (v276) is the Discord ack, so signal_to_post_s keeps measuring
+    signal -> ack when the dispatcher sends the post."""
     if plan is None:
         return
     stages = stages or {}
-    seconds, clamped = _signal_clock(plan, analysed_at)
+    seconds, clamped = _signal_clock(plan, analysed_at, now=acked_at)
     base = {"ticker": getattr(plan, "ticker", None),
             "horizon": getattr(plan, "horizon_key", None),
             "direction": getattr(plan, "direction", None),
@@ -300,43 +319,75 @@ def _emit_simple_posted(plan, *, analysed_at: float | None) -> None:
                 simple_signal_to_post_s=seconds, clamped=clamped)
 
 
+def prepare_alert_post(send_to, embed, chart_path, plan, mirrored: bool, view_cls, *,
+                       record_post: bool = False, analysed_at: float | None = None,
+                       stages: dict | None = None) -> PreparedPost:
+    """v276: one full alert's send, built and not sent: content line, plan
+    buttons, silent=True only once the mirror landed (the alerts channel
+    forces it regardless). The chart rides as `attachment_path`."""
+    view = view_cls(plan.plan_id, author_id=None) if plan is not None else None
+    kwargs = {**ui.push_kwargs(embed), "silent": mirrored}
+    if view is not None:
+        kwargs["view"] = view
+    return PreparedPost(
+        role="full", channel=send_to, channel_id=channel_id_of(send_to), kwargs=kwargs,
+        attachment_path=chart_path or None,
+        after=functools.partial(after_alert_post, plan, embed=embed, channel=send_to,
+                                view=view, record_post=record_post,
+                                analysed_at=analysed_at, stages=stages))
+
+
+def _bind_view(view, message_id: int) -> None:
+    """v276: bind the plan panel to its posted message. Never raises: a post
+    Discord accepted must not turn into a failure that gets re-posted."""
+    try:
+        bot.add_view(view, message_id=message_id)
+    except Exception as exc:
+        swallowed(log, "ops.alert_view_bind", exc,
+                  "plan panel for message %s not bound; its buttons still route by custom_id",
+                  message_id, level=logging.WARNING)
+
+
+async def after_alert_post(plan, message_ref, acked_at, *, embed, channel, view,
+                           record_post, analysed_at, stages) -> None:
+    """v276: what follows the full alert's ack, in today's order."""
+    log_posted(embed, getattr(plan, "ticker", None), channel)
+    emitted = {"analysed_at": analysed_at, "acked_at": acked_at}
+    if stages is not None:
+        emitted["stages"] = stages
+    _emit_alert_posted(plan, **emitted)   # v261; v273 stages; v276 ack time
+    if view is not None:
+        _bind_view(view, message_ref.message_id)
+    if record_post and plan is not None:
+        await asyncio.to_thread(cooldown.record, plan, "posted")
+
+
 async def _post_alert(send_to, embed, chart_path, plan, mirrored: bool, view_cls,
                       *, record_post: bool = False,
                       analysed_at: float | None = None,
-                      stages: dict | None = None) -> "discord.Message":
-    """Send one full alert: content line, chart, plan buttons. silent=True
-    only once the mirror landed (the alerts channel forces it regardless).
+                      stages: dict | None = None) -> MessageRef:
+    """Send one full alert and run what follows its ack.
     record_post (v152 D3, scheduled path only): write the 'posted' cooldown
     row once Discord accepted the send -- a failed send records nothing.
-    Returns the sent message; analysed_at (v263) stamps `alert.posted`;
+    Returns the sent MessageRef; analysed_at (v263) stamps `alert.posted`;
     stages (v273) carries the simple-first row's stage timings into alert.posted."""
-    view = view_cls(plan.plan_id, author_id=None) if plan is not None else None
-    kwargs = {**ui.push_kwargs(embed), "silent": mirrored}
-    if chart_path:
-        kwargs["file"] = discord.File(chart_path, filename=os.path.basename(chart_path))
-    if view is not None:
-        kwargs["view"] = view
-    msg = await send_to.send(**kwargs)
-    log_posted(embed, getattr(plan, "ticker", None), send_to)
-    if stages is None:
-        _emit_alert_posted(plan, analysed_at=analysed_at)   # v261 call, byte-identical
-    else:
-        _emit_alert_posted(plan, analysed_at=analysed_at, stages=stages)   # v273 stages
-    if view is not None:
-        view.message = msg
-    if record_post and plan is not None:
-        await asyncio.to_thread(cooldown.record, plan, "posted")
-    return msg
+    post = prepare_alert_post(send_to, embed, chart_path, plan, mirrored, view_cls,
+                              record_post=record_post, analysed_at=analysed_at,
+                              stages=stages)
+    sent = await prepared_posts.send_post(post)
+    await post.after(sent.ref, sent.acked_at)
+    return sent.ref
 
 
 async def _deliver_alert(destination, alert: tuple, *, simple_channel, firehose_channel,
                          firehose_id: str, route_by_confidence: bool, apply_cooldown: bool,
                          analysed_at: float | None = None, mirror_landed: bool = False,
                          on_mirrored=None, reraise: bool = False,
-                         stages: dict | None = None) -> "discord.Message | None":
+                         stages: dict | None = None) -> "MessageRef | None":
     """Deliver one alert: pick the channel, mirror, post. Called by _send_alerts
     (the scan batch) and by the alert outbox sender (alert_delivery, v263).
-    Returns the full alert's message, or None when the post raised (logged).
+    Returns the full alert's MessageRef (`.id` is the message id), or None when
+    the post raised (logged).
 
     The outbox sender alone passes the last three (v263): `mirror_landed`
     (an earlier attempt's mirror landed: post none, keep the full alert

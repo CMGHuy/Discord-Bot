@@ -127,7 +127,7 @@ def test_a_feed_event_through_notify_plan_events_records_once(calls, monkeypatch
 
 def test_both_senders_call_the_recorder_right_after_log_posted():
     import inspect
-    for fn, line in ((alerts._mirror, "log_posted(simple_embed"),
+    for fn, line in ((alerts.after_mirror_post, "log_posted(embed"),
                      (life._send_instruction, "log_posted(embed, plan.ticker, feed)")):
         src = inspect.getsource(fn)
         following = [s.strip() for s in src.split(line, 1)[1].splitlines()[1:]]

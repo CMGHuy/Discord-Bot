@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from swingbot.commands.scanning import alerts
+from swingbot.commands.scanning import alerts, prepared_posts
 from swingbot.core.infra.lifecycle_events import KINDS
 from tests.commands import delivery_capture as cap
 
@@ -45,12 +45,12 @@ def test_no_simple_channel_on_the_trades_channel_is_still_silent(monkeypatch):
 
 
 def test_a_full_alert_that_loses_its_silence_fails_the_golden(monkeypatch):
-    original = alerts._post_alert
+    original = alerts.prepare_alert_post
 
-    async def loud(send_to, embed, chart_path, plan, mirrored, *rest, **kwargs):
-        return await original(send_to, embed, chart_path, plan, False, *rest, **kwargs)
+    def loud(send_to, embed, chart_path, plan, mirrored, *rest, **kwargs):
+        return original(send_to, embed, chart_path, plan, False, *rest, **kwargs)
 
-    monkeypatch.setattr(alerts, "_post_alert", loud)
+    monkeypatch.setattr(alerts, "prepare_alert_post", loud)
     trace = cap.run_case("two_phase", monkeypatch)
     expected = cap.golden()["two_phase"]
     assert trace != expected
@@ -59,17 +59,18 @@ def test_a_full_alert_that_loses_its_silence_fails_the_golden(monkeypatch):
 
 
 def test_posting_the_full_alert_before_the_mirror_fails_the_golden(monkeypatch):
-    original_post, original_mirror, pending = alerts._post_alert, alerts._mirror, []
+    original_post, pending = alerts._post_alert, []
 
     async def late_mirror(simple_channel, simple_embed, plan):
-        pending.append((simple_channel, simple_embed, plan))
+        pending.append(alerts.prepare_mirror(simple_channel, simple_embed, plan))
         return True
 
     async def post_then_mirror(*args, **kwargs):
-        message = await original_post(*args, **kwargs)
-        for call in pending:
-            await original_mirror(*call)
-        return message
+        ref = await original_post(*args, **kwargs)
+        for post in pending:
+            sent = await prepared_posts.send_post(post)
+            await post.after(sent.ref, sent.acked_at)
+        return ref
 
     monkeypatch.setattr(alerts, "_mirror", late_mirror)
     monkeypatch.setattr(alerts, "_post_alert", post_then_mirror)

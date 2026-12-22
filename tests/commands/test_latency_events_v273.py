@@ -179,7 +179,7 @@ def test_post_alert_without_stages_calls_the_emitter_with_no_stages_keyword(
         monkeypatch, quiet_post):
     calls = []
     monkeypatch.setattr(alerts, "_emit_alert_posted",
-                        lambda plan, analysed_at=None: calls.append((plan, analysed_at)))
+                        lambda plan, analysed_at=None, acked_at=None: calls.append((plan, analysed_at)))
     asyncio.run(alerts._post_alert(_Channel(), "EMBED", None, PLAN, False, _View,
                                    analysed_at=1000.0))
     assert calls == [(PLAN, 1000.0)]
