@@ -126,6 +126,11 @@ def level_linestyle(role: str) -> str | tuple:
     """The dash pattern of one level line; KeyError on an unknown role."""
     return LEVEL_DASHES[role]
 
+
+# v277: the chandelier trail's dash-dot-dot, unlike every level line and the
+# dotted price. A dash tuple, so for Axes.plot only, never mplfinance hlines.
+TRAIL_DASH = (0, (6, 2, 1, 2, 1, 2))
+
 # Support and resistance take the stop-side and target-side strategy colours
 # below. The two never share a chart: trade_chart.py draws plain trendlines
 # only when no confirming source was passed and the strategy overlays

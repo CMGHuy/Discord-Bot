@@ -86,7 +86,7 @@ from .chart_style import (
     REWARD_BAND_ALPHA, RISK_BAND_ALPHA, RSI_LINE_COLOR, RUNNER_BAND_ALPHA,
     SIGNAL_LINE_COLOR, SPINE_COLOR, STOP_COLOR,
     STOP_STRATEGY_COLOR, TARGET2_COLOR, TARGET_COLOR, TARGET_STRATEGY_COLOR,
-    TEXT_COLOR, TRAIL_COLOR, TRENDLINE_RESISTANCE_COLOR, TRENDLINE_SUPPORT_COLOR, UP_COLOR,
+    TEXT_COLOR, TRAIL_COLOR, TRAIL_DASH, TRENDLINE_RESISTANCE_COLOR, TRENDLINE_SUPPORT_COLOR, UP_COLOR,
     VOLUME_OVERLAY_HEIGHT_FRAC,
     _label_bbox, level_linestyle,
 )
@@ -1000,7 +1000,7 @@ def generate_trade_chart(
                                         else running_extreme + plan_v2.trail_atr_mult * atr_i)
                             trail_xs.append(i)
                             trail_ys.append(trail_val)
-                        ax.plot(trail_xs, trail_ys, color=TRAIL_COLOR, linestyle=":", linewidth=1.6,
+                        ax.plot(trail_xs, trail_ys, color=TRAIL_COLOR, linestyle=TRAIL_DASH, linewidth=1.6,
                                alpha=0.85, zorder=6)
                         ax.text(trail_xs[-1], trail_ys[-1], " trail", color=TRAIL_COLOR, fontsize=7,
                                va="center", ha="left", zorder=6)

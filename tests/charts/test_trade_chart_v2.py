@@ -69,6 +69,25 @@ def test_trail_is_drawn_in_the_warning_colour(tmp_path, monkeypatch):
     assert (" trail", TRAIL_COLOR) in seen
 
 
+def test_the_trail_has_its_own_dash(tmp_path, monkeypatch):
+    """v277: the trail must read apart from price (dotted) and every level."""
+    import matplotlib.axes
+    from swingbot.core.charts.chart_style import LEVEL_DASHES, TRAIL_COLOR, TRAIL_DASH
+    seen = []
+    real = matplotlib.axes.Axes.plot
+
+    def spy(self, *args, **kwargs):
+        if kwargs.get("color") == TRAIL_COLOR:
+            seen.append(kwargs.get("linestyle"))
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(matplotlib.axes.Axes, "plot", spy)
+    _partial_plan_chart(tmp_path)
+    assert seen == [TRAIL_DASH]
+    # "-" is the TP1 line's default
+    assert TRAIL_DASH not in set(LEVEL_DASHES.values()) | {"-"}
+
+
 def test_level_lines_carry_their_role_dash(tmp_path, monkeypatch):
     from swingbot.core.charts import trade_chart as tc
     from swingbot.core.charts.chart_style import (
