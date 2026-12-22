@@ -19,7 +19,7 @@ import discord
 from swingbot import config
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.db.repositories.notify_queue import (
-    DIRECT_ONCE, HANDED_OFF_AT, notify_queue_repo,
+    DIRECT_ONCE, HANDED_OFF_AT, HELD_UNTIL, notify_queue_repo,
 )
 from swingbot.core.scanning.lifecycle_notifications import (
     BlockedDelivery, prepare_lifecycle_notification, send_lifecycle_notification,
@@ -205,9 +205,42 @@ def _ever_handed_off(event) -> bool:
     return payload.get(HANDED_OFF_AT) is not None or payload.get(DIRECT_ONCE) is True
 
 
+def _parse_instant(value) -> datetime | None:
+    try:
+        moment = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+    return moment if moment.tzinfo is not None else moment.replace(tzinfo=timezone.utc)
+
+
+def _held_over(event) -> bool:
+    """v276: the row's hand-off result was never applied (every write that applies
+    one drops `held_until`), so Java may or may not have posted it."""
+    return (event.get("payload") or {}).get(HELD_UNTIL) is not None
+
+
+def _delay_minutes(event, now: datetime) -> int | None:
+    """v276 fencing rule 5: minutes since the hand-off of a still-held `alert`
+    row, once that reaches ALERT_HELD_MAX_S; None otherwise (no banner)."""
+    if event.get("kind") != "alert" or not _held_over(event):
+        return None
+    handed = _parse_instant(event["payload"].get(HANDED_OFF_AT))
+    if handed is None:
+        return None
+    elapsed = (now - handed).total_seconds()
+    if elapsed < config.ALERT_HELD_MAX_S:
+        return None
+    return max(1, int(elapsed // 60))
+
+
 async def _direct(bot, repo, event, clock, *, use_nonces: bool, sent: list | None = None):
+    minutes = _delay_minutes(event, clock())
+    banner = None if minutes is None else prepared_posts.delay_banner(minutes)
+    if banner is not None:
+        log.warning("lifecycle delivery event=%s held %d min: a direct post carries the "
+                    "delayed banner", event["event_id"], minutes)
     with prepared_posts.delivery_context(event_id=event["event_id"], use_nonces=use_nonces,
-                                         sent=sent):
+                                         banner=banner, sent=sent):
         return await _deliver_one(bot, repo, event, clock)
 
 
@@ -244,7 +277,7 @@ async def _shadow(bot, repo, event, clock):
 
 
 async def _dispatch(bot, repo, event, clock, mode) -> str | None:
-    if mode == "java":
+    if mode == "java" and not _held_over(event):
         return await _relay(bot, repo, event, clock)
     if mode == "shadow":
         return await _shadow(bot, repo, event, clock)
