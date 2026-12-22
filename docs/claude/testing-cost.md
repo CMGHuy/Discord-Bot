@@ -348,6 +348,33 @@ unlike `test_flag_on_polls_open_plans` it is a real budget worth keeping —
 but a failure here on a busy box is evidence about the box. Re-run it
 isolated on an idle machine before touching `swingbot/core/analytics/`.
 
+## Local-only broker tests (`kafka` marker, v276)
+
+A test that needs a real Kafka broker carries `@pytest.mark.kafka` and takes
+the `kafka_bootstrap` fixture (`tests/conftest.py`). Without a bootstrap it
+skips with `KAFKA_TEST_BOOTSTRAP not set: local-only broker test`, which is
+what CI always does: CI has no broker, exactly as it has no
+`data/backtest_cache/`. That reason does not contain
+`ci_skip_guard.DB_SKIP_MARKER`, so these skips never trip the 5 % database
+skip guard. Each such test adds one skip to a CI run; that is expected.
+
+To run them locally, publish the broker's host listener in your own
+`docker-compose.override.yml` (untracked: it is in `.git/info/exclude`, so it
+is documented here, never committed):
+
+```yaml
+services:
+  kafka:
+    ports:
+      - "127.0.0.1:29092:29092"
+```
+
+then `docker compose --profile dispatcher up -d kafka kafka-init`, set
+`KAFKA_TEST_BOOTSTRAP=localhost:29092` in `.env` (or the shell) and run the
+file with `python scripts/dev/testrun.py file <test>`. The broker's internal
+listener `kafka:9092` is what the containers use; `localhost:29092` is the
+host listener it advertises for this purpose.
+
 ## What the pass count means when it changes
 
 Reference baseline: `1686 passed, 66 skipped, 0 failed`. **Green means

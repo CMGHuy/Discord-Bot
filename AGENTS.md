@@ -370,6 +370,8 @@ feature, never the limit raised. CI builds one job per suite from that file;
 never hand-list one in `deploy.yml` (`tests/dev/test_suites.py` enforces).
 Detail: `docs/claude/testing-cost.md` § Test suites.
 
+**Broker tests are local-only** (v276): `@pytest.mark.kafka` + the `kafka_bootstrap` fixture skip without `KAFKA_TEST_BOOTSTRAP` (CI has no broker; the skip does not trip `ci_skip_guard`). Detail: `testing-cost.md` § Local-only broker tests.
+
 **Write tests that don't duplicate** (v268): parametrize first; a behaviour
 shared by several implementations goes in a contract helper
 (`tests/_contracts/`, `frontend/src/testing/`); never merge `invariant` or

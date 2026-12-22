@@ -170,6 +170,25 @@ def _pin_dotenv_settings(config, monkeypatch):
         monkeypatch.setattr(config, f.attr, config._cast(f, f.default))
 
 
+#: v276: the skip reason of every @pytest.mark.kafka test. It must not contain
+#: scripts/dev/ci_skip_guard.py's DB_SKIP_MARKER: CI has no broker, and a
+#: skipped broker test is expected there, not a broken database service.
+KAFKA_SKIP_REASON = "KAFKA_TEST_BOOTSTRAP not set: local-only broker test"
+
+
+@pytest.fixture
+def kafka_bootstrap():
+    """v276: the local broker for @pytest.mark.kafka tests -- the
+    KAFKA_TEST_BOOTSTRAP environment variable, else config.KAFKA_TEST_BOOTSTRAP;
+    skips the test when neither is set."""
+    from swingbot import config
+    bootstrap = (os.getenv("KAFKA_TEST_BOOTSTRAP")
+                 or getattr(config, "KAFKA_TEST_BOOTSTRAP", "") or "").strip()
+    if not bootstrap:
+        pytest.skip(KAFKA_SKIP_REASON)
+    return bootstrap
+
+
 @pytest.fixture(autouse=True)
 def _low_dpi_renders(monkeypatch):
     """Render test charts at a low DPI -- the tier's dominant cost is raster

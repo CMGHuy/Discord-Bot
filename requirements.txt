@@ -102,6 +102,14 @@ alembic==1.16.5
 # .github/workflows/deploy.yml with it; CI installs only this file.
 PyYAML==6.0.3
 
+# v276: the alert relay, the result consumer and the plan-event publisher talk
+# to the dispatcher's broker through librdkafka (idempotent producer, acks=all,
+# read_committed consumer); the wheel bundles librdkafka, no system package.
+confluent-kafka==2.16.2
+# v276: contracts/*.schema.json (Draft 2020-12) validated in-process by
+# swingbot/core/infra/alert_contracts.py and the fixture generator.
+jsonschema==4.26.0
+
 # Test-only dependencies (not needed at bot runtime)
 pytest>=8.0
 # Parallel test execution. Opt-in via `pytest -n auto` (12 cores -> ~3min suite
