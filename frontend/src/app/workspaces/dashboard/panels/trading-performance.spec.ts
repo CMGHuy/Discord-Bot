@@ -288,9 +288,10 @@ describe('trading performance panel', () => {
     const el = render({ selection: RANGE, stale: true, currency: '€' });
     expect(el.querySelector('.grid')!.classList.contains('stale')).toBe(true);
     expect(el.querySelector('.mobile-summary')!.classList.contains('stale')).toBe(true);
-    expect(el.querySelector('.stale-hint')!.textContent).toContain('showing the last figures');
+    expect(el.querySelector('.refetch-failed')!.textContent).toContain('showing the last figures');
+    expect(el.querySelector('.refetch-failed sb-icon.glyph')).not.toBeNull();
     expect(el.querySelector('.range-chip')).not.toBeNull();
-    expect(render({ currency: '€' }).querySelector('.stale-hint')).toBeNull();
+    expect(render({ currency: '€' }).querySelector('.refetch-failed')).toBeNull();
   });
 
   it('renders a missing payoff ratio as no value, never as zero', () => {

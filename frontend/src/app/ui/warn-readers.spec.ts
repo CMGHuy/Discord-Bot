@@ -21,6 +21,7 @@ const WARNING_ICON = 'name="risk"';
 const KEEP: Readonly<Record<string, readonly [template: string, proof: string]>> = {
   'styles.scss': ['app/workspaces/risk/risk.ts', 'class="refetch-failed"'],
   'app/shell/alarm-chip.component.scss': ['app/shell/alarm-chip.ts', WARNING_ICON],
+  'app/shell/live/live-awaiting-section.component.scss': ['app/shell/live/live-awaiting-section.ts', WARNING_ICON],
   'app/shell/live/live-activity-section.component.scss': ['app/shell/live/live-activity-section.ts', WARNING_ICON],
   'app/shell/live/live-bot-section.component.scss': ['app/shell/live/live-bot-section.ts', WARNING_ICON],
   'app/shell/live/live-edge-tab.component.scss': ['app/shell/live/live-edge-tab.ts', WARNING_ICON],
@@ -39,12 +40,14 @@ const KEEP: Readonly<Record<string, readonly [template: string, proof: string]>>
   'app/ui/chip.component.scss': ['app/ui/chip.ts', WARNING_ICON],
   'app/ui/figure.figure.component.scss': ['app/ui/figure.ts', WARNING_ICON],
   'app/ui/layout.panel.component.scss': ['app/ui/layout.ts', WARNING_ICON],
+  'app/ui/market-value.component.scss': ['app/ui/market-value.ts', WARNING_ICON],
   'app/ui/metric-card.component.scss': ['app/ui/metric-card.ts', WARNING_ICON],
   'app/ui/metric-chip.component.scss': ['app/ui/metric-chip.ts', WARNING_ICON],
   'app/workspaces/analytics/tabs/rth-cf.component.scss': ['app/workspaces/analytics/tabs/rth-cf.ts', WARNING_ICON],
   'app/workspaces/analytics/tabs/tuning.component.scss': ['app/workspaces/analytics/tabs/tuning.ts', WARNING_ICON],
   'app/workspaces/plans/plan-detail.component.scss': ['app/workspaces/plans/plan-detail.ts', WARNING_ICON],
   'app/workspaces/risk/risk.component.scss': ['app/workspaces/risk/risk.ts', WARNING_ICON],
+  'app/workspaces/versions/versions.component.scss': ['app/workspaces/versions/versions.ts', 'class="not-regenerated" role="status"><sb-icon class="glyph" name="risk"'],
   'app/workspaces/system/providers-tab.component.scss': ['app/workspaces/system/providers-tab.ts', WARNING_ICON],
   'app/workspaces/system/scan-tab.component.scss': ['app/workspaces/system/scan-tab.ts', WARNING_ICON],
   'app/workspaces/system/settings-tab.component.scss': ['app/workspaces/system/settings-tab.ts', WARNING_ICON],
@@ -61,6 +64,7 @@ const REFETCH_FAILED = [
   'app/workspaces/trades/trade-detail.ts',
   'app/workspaces/calendar/calendar.ts',
   'app/workspaces/calendar/day/calendar-day.ts',
+  'app/workspaces/dashboard/panels/trading-performance.ts',
 ];
 
 const EXEMPT: Readonly<Record<string, string>> = {

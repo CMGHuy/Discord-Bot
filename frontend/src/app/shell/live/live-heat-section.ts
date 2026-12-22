@@ -95,7 +95,7 @@ let nextId = 0;
           <p class="util" [class.warn]="warn()">@if (warn()) {<sb-icon class="glyph" name="risk" title="" />}{{ view().utilisation }}</p>
           <p class="room">{{ view().room }}</p>
           @if (view().resting) { <p class="aside-note">incl. resting orders</p> }
-          <p class="as-of" [class.warn]="view().stale">As of {{ view().asOf }}</p>
+          <p class="as-of" [class.warn]="view().stale">@if (view().stale) {<sb-icon class="glyph" name="risk" title="" />Stale · }As of {{ view().asOf }}</p>
         }
       }
     </section>

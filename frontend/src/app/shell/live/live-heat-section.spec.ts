@@ -91,9 +91,15 @@ describe('LiveHeatSection', () => {
     expect(el.querySelector('.fill')!.classList).toContain('warn');
   });
 
-  it('v277: leaves a stale "As of" muted; only the heat lines take the warning colour', () => {
+  it('v277: gives a stale list the warning glyph and words; a fresh "As of" stays muted', () => {
+    const stale = mount(heat({ as_of: ago(20) })).el.querySelector('.as-of')!;
+    expect(text(stale)).toMatch(/^Stale · As of /);
+    expect(stale.querySelector('sb-icon.glyph')).not.toBeNull();
+    const fresh = mount(heat()).el.querySelector('.as-of')!;
+    expect(text(fresh)).toMatch(/^As of /);
+    expect(fresh.querySelector('sb-icon')).toBeNull();
     const css = componentCss('app/shell/live/live-heat-section.ts');
-    expect(css).not.toMatch(/\.as-of\.warn/);
+    expect(css).toMatch(/\.as-of\.warn \{\s*color: var\(--warn\);/);
     expect(css).toMatch(/\.at-risk\.warn,\s*\.util\.warn \{\s*color: var\(--warn\);/);
   });
 

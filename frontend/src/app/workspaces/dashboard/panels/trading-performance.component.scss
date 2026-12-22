@@ -49,10 +49,9 @@
 .mobile-summary.stale {
   opacity: 0.55;
 }
-.stale-hint {
-  margin: 0 0 var(--space-10);
-  font-size: var(--text-chip);
-  color: var(--text-muted);
+/* The global .refetch-failed sets the colour; this keeps the gap to the figures. */
+.refetch-failed {
+  margin-bottom: var(--space-10);
 }
 .mobile-summary {
   display: none;

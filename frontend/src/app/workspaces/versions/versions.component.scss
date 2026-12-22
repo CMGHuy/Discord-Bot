@@ -23,7 +23,12 @@
   }
 }
 
-.stale code,
+/* v277 §1.2: a history behind VERSION.json changes what the reader can trust. */
+.not-regenerated {
+  color: var(--warn);
+  font-size: var(--text-table);
+}
+.not-regenerated code,
 .muted code {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
