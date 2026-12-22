@@ -92,8 +92,8 @@ export const CHECKS = Object.freeze(['overflow', 'offscreen', 'clipped', 'tap', 
 /** Phone, tablet and desktop (docs/claude/ui-design.md § Device classes). */
 export const FULL_WIDTHS = Object.freeze([390, 768, 1440]);
 
-/** The two SPA grounds (spec v225); the audit seeds one into localStorage before load. */
-export const THEMES = Object.freeze(['graphite', 'navy']);
+/** The two SPA grounds (specs v225, v277): Trading desk, the default, and Dark blue. The audit seeds one into localStorage before load. */
+export const THEMES = Object.freeze(['desk', 'navy']);
 /** The SPA's own key (ui/theme.service.ts THEME_PREF_KEY). */
 export const THEME_KEY = 'ui.theme';
 /** Navy runs write `<slug>@<width>-navy.png` and their own out dir, so both themes' shots sit side by side. */
@@ -142,7 +142,7 @@ export const MAX_BASELINE_OFFSET_PX = 2;
 /** A table cell's content, or an icon beside its text, off centre by more than this. */
 export const MAX_CENTER_OFFSET_PX = 2;
 
-const DEFAULTS = Object.freeze({ base: 'http://localhost:1234', out: null, allow: null, prune: false, midTransition: false, settle: 1500, theme: 'graphite', session: 'admin' });
+const DEFAULTS = Object.freeze({ base: 'http://localhost:1234', out: null, allow: null, prune: false, midTransition: false, settle: 1500, theme: 'desk', session: 'admin' });
 
 function parseWidths(value) {
   const widths = value.split(',').map(Number);
