@@ -105,6 +105,19 @@ def test_a_refused_produce_is_a_publish_error(refusal):
     assert caught.value.__cause__ is refusal
 
 
+def test_a_failing_poll_is_a_publish_error(monkeypatch):
+    failure = RuntimeError("librdkafka fatal")
+
+    def poll(self, timeout):
+        raise failure
+
+    monkeypatch.setattr(FakeProducer, "poll", poll)
+    publisher, _ = _publisher()
+    with pytest.raises(kc.PublishError, match="poll_failed:RuntimeError") as caught:
+        _publish(publisher)
+    assert caught.value.__cause__ is failure
+
+
 def test_a_producer_that_cannot_be_built_is_a_publish_error():
     failure = ImportError("no librdkafka")
 

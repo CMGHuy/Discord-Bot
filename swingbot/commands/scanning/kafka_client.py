@@ -22,7 +22,7 @@ PRODUCER_CONFIG = {
 
 
 class PublishError(Exception):
-    """Every publish failure: produce refused, delivery error, or no ack in time."""
+    """Every publish failure: produce refused, delivery error, a failed poll, or no ack in time."""
 
 
 class Breaker:
@@ -81,7 +81,10 @@ class Publisher:
             raise PublishError(f"produce_failed:{type(exc).__name__}") from exc
         until = time.monotonic() + timeout_s
         while not done.is_set() and time.monotonic() < until:
-            producer.poll(0.05)
+            try:
+                producer.poll(0.05)
+            except Exception as exc:
+                raise PublishError(f"poll_failed:{type(exc).__name__}") from exc
         if not done.is_set():
             raise PublishError("publish_timeout")
         if outcome["err"] is not None:
