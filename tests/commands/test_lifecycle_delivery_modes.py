@@ -379,3 +379,17 @@ def test_the_summary_line_carries_the_new_counts(tick, monkeypatch, caplog):
     _relay_returns(monkeypatch, relay.HANDED_OFF)
     tick("java", Repo(_event()))
     assert "reheld=0 handed_off=1 deferred=0 mode=java" in caplog.text
+
+
+def test_shadow_posts_a_handed_off_row_with_its_nonces(tick, monkeypatch):
+    _no_shadow(monkeypatch)
+    tick("shadow", Repo(_event(handed_off_at=AT.isoformat())))
+    assert tick.chan.sent[0]["nonce"] == nonce_for("E0", "single")
+
+
+def test_shadow_publishes_nothing_when_the_ack_is_refused(tick, monkeypatch):
+    calls = _no_shadow(monkeypatch)
+    repo = Repo(_event())
+    monkeypatch.setattr(repo, "acknowledge", lambda *args, **kwargs: False)
+    assert tick("shadow", repo) == {**ZERO, "attempted": 1}
+    assert len(tick.chan.sent) == 1 and calls == []
