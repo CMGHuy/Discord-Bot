@@ -83,7 +83,7 @@ public record DeliveryStats(Instant windowStart, Map<String, Long> counts, Laten
         }
 
         /// Reads a schema-checked record; throws `InvalidEnvelopeException` when it is not one.
-        static DeliveryResultView parse(byte[] value) {
+        public static DeliveryResultView parse(byte[] value) {
             JsonNode doc = EnvelopeCodec.readValidated(EnvelopeCodec.DELIVERY_RESULT, value);
             Instant handedOffAt = EnvelopeCodec.instantOrNull(doc, "handed_off_at");
             List<RoleLatency> latencies = new ArrayList<>();

@@ -50,5 +50,13 @@ dispatcher:
   signing:
     secret: ${ALERT_SIGNING_SECRET:}
     previous-secret: ${ALERT_SIGNING_SECRET_PREVIOUS:}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: always
 server:
   port: 8080
