@@ -28,6 +28,14 @@ describe('Chip (v80 D4)', () => {
     });
   }
 
+  it('v277: a warn chip leads its words with the warning glyph; no other tone draws one', () => {
+    expect(render('warn').querySelector('sb-icon.glyph')).not.toBeNull();
+    expect(render('warn').textContent!.trim()).toBe('Swing');
+    for (const tone of ['neutral', 'good', 'info', 'bad', 'muted', 'q2'] as ChipTone[]) {
+      expect(render(tone).querySelector('sb-icon')).toBeNull();
+    }
+  });
+
   it('shows its label as typed: no case or tracking rule, no case class (v277 §1.3)', () => {
     const chip = render('neutral');
     expect(chip.textContent!.trim()).toBe('Swing');

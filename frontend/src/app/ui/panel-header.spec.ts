@@ -117,7 +117,7 @@ describe('PanelHeader: the one panel title (v186 D1)', () => {
     expect(meta).toContain('font-family: var(--font-num);');
     expect(meta).toContain('color: var(--text-muted);');
     expect(meta).not.toContain('--text-faint');
-    expect(ruleBody(SOURCE_CSS, '.all-time')).toBe('color: var(--warn);');
+    expect(ruleBody(SOURCE_CSS, '.all-time')).toBe('color: var(--text-muted);');
   });
 
   it('renders the title text as given, with no label class', () => {

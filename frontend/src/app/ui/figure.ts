@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, contentChildren, input } from '@angular/core';
 import { num } from './format';
+import { Icon } from './icon';
 import { CountUp } from './motion/count-up';
 export type FigureTone = 'plain' | 'pnl' | 'caution';
-@Component({ selector: 'sb-figure', changeDetection: ChangeDetectionStrategy.OnPush, imports: [CountUp],
-  template: `<div class="figure"><span class="sb-label">{{ label() }}</span><span class="value" [class]="toneClass()" [sbCountUp]="value()" [countFormat]="format()" [countKey]="'figure:' + label()"></span>@if (sub(); as text) { <span class="sub num">{{ text }}</span> }</div>`,
+@Component({ selector: 'sb-figure', changeDetection: ChangeDetectionStrategy.OnPush, imports: [CountUp, Icon],
+  template: `<div class="figure"><span class="sb-label">@if (toneClass() === 'warn') {<sb-icon class="glyph" name="risk" title="" />}{{ label() }}</span><span class="value" [class]="toneClass()" [sbCountUp]="value()" [countFormat]="format()" [countKey]="'figure:' + label()"></span>@if (sub(); as text) { <span class="sub num">{{ text }}</span> }</div>`,
   styleUrl: './figure.figure.component.scss',
 })
 export class Figure {

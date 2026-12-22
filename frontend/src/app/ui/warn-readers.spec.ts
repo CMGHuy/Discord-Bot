@@ -34,6 +34,13 @@ const KEEP: Readonly<Record<string, readonly [template: string, proof: string]>>
   'app/shell/toast-host.component.scss': ['app/shell/toast-host.ts', '[name]="meta.icon"'],
   'app/shell/toast-host.ts': ['app/shell/toast-host.ts', '[name]="meta.icon"'],
   'app/shell/voice-chip.component.scss': ['app/shell/voice-chip.ts', 'class="speaker"'],
+  'app/ui/as-of-mark.component.scss': ['app/ui/as-of-mark.ts', '{{ glyph }}'],
+  'app/ui/async.component.scss': ['app/ui/async.ts', WARNING_ICON],
+  'app/ui/chip.component.scss': ['app/ui/chip.ts', WARNING_ICON],
+  'app/ui/figure.figure.component.scss': ['app/ui/figure.ts', WARNING_ICON],
+  'app/ui/layout.panel.component.scss': ['app/ui/layout.ts', WARNING_ICON],
+  'app/ui/metric-card.component.scss': ['app/ui/metric-card.ts', WARNING_ICON],
+  'app/ui/metric-chip.component.scss': ['app/ui/metric-chip.ts', WARNING_ICON],
 };
 
 const EXEMPT: Readonly<Record<string, string>> = {
@@ -44,12 +51,6 @@ const EXEMPT: Readonly<Record<string, string>> = {
 };
 
 const PENDING_WARN: readonly string[] = [
-  'app/ui/as-of-mark.component.scss', 'app/ui/async.component.scss', 'app/ui/chart/live-pill.component.scss',
-  'app/ui/chart/r-ruler.component.scss', 'app/ui/chip.component.scss', 'app/ui/data-table/data-table.component.scss',
-  'app/ui/empty-state.component.scss', 'app/ui/excursion-estimate.component.scss', 'app/ui/figure.figure.component.scss',
-  'app/ui/freshness.component.scss', 'app/ui/incomplete-note.component.scss', 'app/ui/layout.panel.component.scss',
-  'app/ui/market-value.component.scss', 'app/ui/metric-card.component.scss', 'app/ui/metric-chip.component.scss',
-  'app/ui/panel-header.component.scss', 'app/ui/share-bar.component.scss', 'app/ui/status-cell.component.scss',
   'app/workspaces/analytics/scope-bar.component.scss', 'app/workspaces/analytics/tabs/benchmark.component.scss',
   'app/workspaces/analytics/tabs/override-fidelity-panel.component.scss',
   'app/workspaces/analytics/tabs/overview.component.scss', 'app/workspaces/analytics/tabs/rth-cf.component.scss',

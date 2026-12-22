@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
+import { Icon } from './icon';
+
 /**
  * How a chip is coloured: one of the five quality bands, or neutral.
  *
@@ -85,11 +87,15 @@ export function qualityTone(value: number | string | null | undefined): ChipTone
  *
  * v195 Phase 2: flat. One hairline frame (--border-strong) and the
  * --chip-radius corner; the state tones tint, the quality tones colour the text.
+ *
+ * A `warn` chip leads with the warning glyph (v277 §1.2), so a caller types
+ * only the words.
  */
 @Component({
   selector: 'sb-chip',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<span class="chip" [class]="tone()">{{ label() }}</span>`,
+  imports: [Icon],
+  template: `<span class="chip" [class]="tone()">@if (tone() === 'warn') {<sb-icon class="glyph" name="risk" title="" />}{{ label() }}</span>`,
   styleUrl: './chip.component.scss',
 })
 export class Chip {

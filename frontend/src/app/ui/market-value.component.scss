@@ -32,10 +32,6 @@
   font-variant-numeric: tabular-nums;
   --spinner-size: 10px;
 }
-[data-tone='stale'] .mv-age,
-[data-tone='stalled'] .mv-age {
-  color: var(--warn);
-}
 [data-tone='failed'] .mv-age {
   color: var(--neg);
 }

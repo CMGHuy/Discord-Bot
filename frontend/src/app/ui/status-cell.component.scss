@@ -96,10 +96,4 @@
   font-size: var(--text-micro);
   color: var(--text-muted);
 }
-/* --warn is the design system's designated token for stale data (see
-   _tokens.scss's own legend) -- distinct from the plain --text-faint
-   "no price" hint, because this bar DID get a number, just not
-   necessarily a live one. */
-.hint.stale {
-  color: var(--warn);
-}
+/* v277 §1.2: "delayed" is an age, muted like the other hints; its own hint explains it. */
