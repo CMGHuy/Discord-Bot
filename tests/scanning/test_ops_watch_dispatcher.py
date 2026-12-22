@@ -3,8 +3,16 @@ summary): held rows ping at once, overdue rows warn, each key at most once per
 15 minutes; never a crash."""
 import asyncio
 import datetime as dt
+import http.client
+import http.server
+import io
+import json
 import logging
+import socket
 import threading
+import time
+import urllib.error
+import urllib.request
 
 import pytest
 
@@ -17,6 +25,9 @@ NOW = dt.datetime(2026, 12, 16, 15, 0, tzinfo=dt.timezone.utc)
 HEALTHY = kafka_results.ConsumerHealth(healthy=True, heartbeat_age_s=2.0, lag=0)
 STALLED = kafka_results.ConsumerHealth(healthy=False, heartbeat_age_s=95.0, lag=7)
 QUIET = dict(handed_off=0, in_flight=0, held=0, oldest_due_s=None)
+OK_BODY = {"window_minutes": 5, "from": "2026-12-16T14:55:00Z", "to": "2026-12-16T15:00:00Z",
+           "started_at": "2026-12-16T09:00:00Z", "counts": {"delivered": 40},
+           "p95_ms": 900, "p99_ms": 2100, "by_role": {}}
 
 
 def _status(**over):
@@ -26,7 +37,7 @@ def _status(**over):
 @pytest.fixture
 def watch(monkeypatch):
     state = {"status": _status(), "health": HEALTHY, "posted": [], "channel": True,
-             "reads": [], "fail": False}
+             "reads": [], "fail": False, "stats": None, "stats_threads": []}
 
     class Repo:
         def handoff_status(self, *, now, conn=None):
@@ -46,6 +57,12 @@ def watch(monkeypatch):
     monkeypatch.setattr(kafka_results, "consumer_health", lambda now=None: state["health"])
     monkeypatch.setattr(ops_watch, "_post", post)
     monkeypatch.setattr(owd, "_WARNED", {})
+
+    def fetch(*args, **kwargs):
+        state["stats_threads"].append(threading.current_thread() is threading.main_thread())
+        return state["stats"] or owd.StatsReading(200, dict(OK_BODY))
+
+    monkeypatch.setattr(owd, "fetch_stats", fetch)
     return state
 
 
@@ -143,3 +160,142 @@ def test_the_watch_is_always_on_and_guarded():
         plan_event_publisher.publish_loop) + 1
     assert started[-2] is loops.tape_feed
     assert getattr(owd.dispatcher_watch._error, "__loop_guard__", False) is True
+
+
+def _reading(status=200, **over):
+    return owd.StatsReading(status, OK_BODY | over)
+
+
+def test_stats_constants():
+    assert owd.STATS_URL == "http://alert-dispatcher:8080/stats/delivery?minutes=5"
+    assert (owd.SLOW_HOP_MS, owd.START_GRACE_S) == (5000, 120)
+
+
+@pytest.mark.parametrize("reading, expected", [
+    (owd.StatsReading(None, None), "unreachable"),
+    (_reading(), None),
+    (_reading(counts={"delivered": 3, "rejected": 1}), "rejected"),
+    (_reading(p95_ms=5000), None),                                   # more than, not at
+    (_reading(p95_ms=5001), "slow_hop"),
+    (_reading(p95_ms=9000, counts={"rejected": 2}), "rejected"),     # rejected outranks latency
+    (_reading(p95_ms=None, p99_ms=None, counts={}), None),           # an empty window is quiet
+    (owd.StatsReading(200, None), "unreachable"),
+    (owd.StatsReading(503, {"status": "unavailable",
+                            "started_at": "2026-12-16T14:58:01+00:00"}), None),   # 119 s
+    (owd.StatsReading(503, {"status": "unavailable",
+                            "started_at": "2026-12-16T14:58:00+00:00"}), "unreachable"),
+    (owd.StatsReading(503, None), "unreachable"),
+    (owd.StatsReading(500, {}), "unreachable"),
+    (owd.StatsReading(404, None), "unreachable"),
+])
+def test_stats_verdict(reading, expected):
+    assert owd.stats_verdict(NOW, reading) == expected
+
+
+def test_an_unreachable_endpoint_warns_once_per_15_minutes(watch):
+    watch["stats"] = owd.StatsReading(None, None)
+    assert _tick() == ["unreachable"]
+    assert _tick(NOW + dt.timedelta(minutes=5)) == []
+    assert _tick(NOW + dt.timedelta(minutes=15)) == ["unreachable"]
+    assert watch["posted"][0].description.startswith(f"GET {owd.STATS_URL} answered nothing.")
+
+
+def test_a_503_inside_the_start_grace_is_ignored(watch):
+    watch["stats"] = owd.StatsReading(503, {"status": "unavailable",
+                                            "started_at": "2026-12-16T14:59:00+00:00"})
+    assert _tick() == []
+    assert _tick(NOW + dt.timedelta(minutes=2)) == ["unreachable"]
+    assert "answered 503." in watch["posted"][0].description
+
+
+def test_rejected_and_slow_hop_warnings_carry_their_numbers(watch):
+    watch["stats"] = _reading(counts={"rejected": 2})
+    assert _tick() == ["rejected"]
+    assert watch["posted"][-1].description.startswith(
+        "2 envelope(s) rejected and dead-lettered in the last 5 min;")
+    watch["stats"] = _reading(p95_ms=6400, p99_ms=9100)
+    assert _tick(NOW + dt.timedelta(minutes=1)) == ["slow_hop"]
+    assert watch["posted"][-1].description == (
+        "Hand-off to Discord ack p95 6400 ms over the last 5 min (limit 5000 ms); p99 9100 ms.")
+
+
+def test_queue_and_stats_keys_post_in_one_tick(watch):
+    watch["status"], watch["health"] = _status(held=1), STALLED
+    watch["stats"] = owd.StatsReading(None, None)
+    assert _tick() == ["held", "unreachable"]
+
+
+def test_stats_are_fetched_off_the_event_loop_and_only_in_java_mode(watch, monkeypatch):
+    _tick()
+    assert watch["stats_threads"] == [False]
+    monkeypatch.setattr(config, "ALERT_DELIVERY", "shadow", raising=False)
+    _tick(NOW + dt.timedelta(minutes=1))
+    assert watch["stats_threads"] == [False]
+
+
+class _Handler(http.server.BaseHTTPRequestHandler):
+    routes = {}
+
+    def do_GET(self):
+        status, body, delay = self.routes[self.path]
+        time.sleep(delay)
+        self.send_response(status)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture
+def server():
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{httpd.server_address[1]}"
+    httpd.shutdown()
+    httpd.server_close()
+
+
+def test_fetch_stats_reads_200_503_and_a_non_json_body(server):
+    _Handler.routes = {"/ok": (200, json.dumps(OK_BODY).encode(), 0),
+                       "/busy": (503, b'{"status": "unavailable", "started_at": "x"}', 0),
+                       "/html": (500, b"<html>oops</html>", 0)}
+    assert owd.fetch_stats(f"{server}/ok") == owd.StatsReading(200, OK_BODY)
+    assert owd.fetch_stats(f"{server}/busy") == owd.StatsReading(
+        503, {"status": "unavailable", "started_at": "x"})
+    assert owd.fetch_stats(f"{server}/html") == owd.StatsReading(500, None)
+
+
+def test_fetch_stats_times_out_to_no_answer(server):
+    _Handler.routes = {"/slow": (200, b"{}", 1.0)}
+    assert owd.fetch_stats(f"{server}/slow", timeout_s=0.2) == owd.StatsReading(None, None)
+
+
+def test_fetch_stats_on_a_closed_port_is_no_answer():
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    assert owd.fetch_stats(f"http://127.0.0.1:{port}/stats", timeout_s=1.0) == owd.StatsReading(
+        None, None)
+
+
+def test_fetch_stats_on_a_garbled_http_answer_is_no_answer(monkeypatch):
+    def garbled(url, timeout):
+        raise http.client.BadStatusLine("junk")
+
+    monkeypatch.setattr(urllib.request, "urlopen", garbled)
+    assert owd.fetch_stats("http://x/stats") == owd.StatsReading(None, None)
+
+
+@pytest.mark.parametrize("error", [OSError("reset"), http.client.IncompleteRead(b"{")])
+def test_fetch_stats_keeps_the_status_when_the_error_body_cannot_be_read(monkeypatch, error):
+    class Broken(io.BytesIO):
+        def read(self, *args):
+            raise error
+
+    def refused(url, timeout):
+        raise urllib.error.HTTPError(url, 503, "busy", {}, Broken())
+
+    monkeypatch.setattr(urllib.request, "urlopen", refused)
+    assert owd.fetch_stats("http://x/stats") == owd.StatsReading(503, None)
