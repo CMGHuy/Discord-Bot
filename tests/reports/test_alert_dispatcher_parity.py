@@ -199,6 +199,18 @@ def test_parity_requires_the_single_copy_of_a_one_post_row():
         {"event_id": "P", "phase": "single", "reason": "no_shadow_copy"}]
 
 
+@pytest.mark.parametrize("roles, reasons", [
+    (("mirror", "full"), []),
+    (("full",), ["mirror_missing"]),        # the mirror landed on an earlier, uncopied attempt
+])
+def test_parity_requires_the_mirror_a_one_phase_row_records(roles, reasons):
+    lines = _pair("P", kind="alert", roles=roles)
+    out = rpt.parity(lines, {"P"}, rows={"P": _row({"mirror_posted": True})})
+    assert [(m["phase"], m["reason"]) for m in out["mismatches"]] == [
+        ("single", reason) for reason in reasons]
+    assert out["matched_rows"] == (0 if reasons else 1)
+
+
 def test_parity_flags_a_copy_without_a_delivered_row_unless_explained():
     lines = _pair("GONE") + _pair("WAIT")
     out = rpt.parity(lines, set(), explained={"WAIT"})

@@ -133,6 +133,19 @@ def _missing_copies(delivered_ids: set[str], sent: list[dict], rows: dict) -> li
     return found
 
 
+def _missing_mirrors(delivered_ids: set[str], sent: list[dict], rows: dict) -> list[dict]:
+    """One-phase rows that record a landed mirror but whose copy carries none."""
+    singles = {line["event_id"]: line for line in sent if line["phase"] == "single"}
+    found = []
+    for event_id in delivered_ids & set(singles) & set(rows):
+        payload = rows[event_id]["payload"]
+        if payload.get("simple_done_at") is not None or not payload.get("mirror_posted"):
+            continue
+        if "mirror" not in {post["role"] for post in singles[event_id]["posts"]}:
+            found.append({"event_id": event_id, "phase": "single", "reason": "mirror_missing"})
+    return found
+
+
 def _copy_mismatches(sent: list[dict], results: dict, known: set[str]) -> list[dict]:
     found = []
     for line in sent:
@@ -150,6 +163,7 @@ def parity(lines, delivered_ids: set[str], *, rows: dict | None = None,
     `explained` names the rows outside `delivered_ids` that may have a copy."""
     sent = _of(lines, SENT)
     mismatches = (_missing_copies(delivered_ids, sent, rows or {})
+                  + _missing_mirrors(delivered_ids, sent, rows or {})
                   + _copy_mismatches(sent, _results(lines), delivered_ids | set(explained)))
     mismatches.sort(key=lambda m: (m["event_id"], m["phase"] or ""))
     failed = {m["event_id"] for m in mismatches}
