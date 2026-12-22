@@ -5,6 +5,8 @@ import importlib.util
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 from sqlalchemy.dialects import postgresql
@@ -157,12 +159,140 @@ def test_delivered_statement_counts_only_posted_rows_in_the_window():
     assert "delivered_message_id" in sql and "~" in sql
 
 
+UNTIL = OPEN + timedelta(days=5)
+
+
+def _row(payload=None, *, delivered_at=OPEN, message_id="900"):
+    return {"delivered_at": delivered_at, "message_id": message_id, "payload": payload or {}}
+
+
+def _patch_db(monkeypatch, ids, rows=None, now=UNTIL):
+    monkeypatch.setattr(rpt, "delivered_ids", lambda since, until: set(ids))
+    monkeypatch.setattr(rpt, "recorded_rows",
+                        lambda wanted: {k: v for k, v in (rows or {}).items() if k in wanted})
+    monkeypatch.setattr(rpt, "_now", lambda: now)
+
+
+def _run(tmp_path, lines, *extra_text):
+    log, out = tmp_path / "shadow.jsonl", tmp_path / "r.json"
+    log.write_text("".join(json.dumps(x) + "\n" for x in lines) + "".join(extra_text),
+                   encoding="utf-8")
+    code = rpt.main(["--log", str(log), "--since", OPEN.isoformat(),
+                     "--until", UNTIL.isoformat(), "--json", str(out)])
+    return code, json.loads(out.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("payload, missing", [
+    ({"simple_done_at": 1.0, "mirror_posted": True}, ["simple"]),
+    ({"simple_done_at": 1.0}, []),                      # no simple channel: nothing to copy
+])
+def test_parity_requires_a_copy_of_every_phase_the_row_records(payload, missing):
+    lines = _pair("P", phase="full", kind="alert", roles=("full",))
+    out = rpt.parity(lines, {"P"}, rows={"P": _row(payload)})
+    assert out["mismatches"] == [
+        {"event_id": "P", "phase": phase, "reason": "no_shadow_copy"} for phase in missing]
+
+
+def test_parity_requires_the_single_copy_of_a_one_post_row():
+    lines = _pair("P", phase="simple", kind="alert", roles=("mirror",))
+    assert rpt.parity(lines, {"P"}, rows={"P": _row()})["mismatches"] == [
+        {"event_id": "P", "phase": "single", "reason": "no_shadow_copy"}]
+
+
+def test_parity_flags_a_copy_without_a_delivered_row_unless_explained():
+    lines = _pair("GONE") + _pair("WAIT")
+    out = rpt.parity(lines, set(), explained={"WAIT"})
+    assert out["mismatches"] == [
+        {"event_id": "GONE", "phase": "single", "reason": "no_delivered_row"}]
+    bad = _sent("WAIT")
+    out = rpt.parity([bad, _result(bad, digest="0" * 64)], set(), explained={"WAIT"})
+    assert [m["reason"] for m in out["mismatches"]] == ["digest"]
+
+
+@pytest.mark.parametrize("row, explained", [
+    (None, False),
+    (_row(delivered_at=None, message_id=None), True),
+    (_row(message_id="held"), True),
+    (_row(message_id="stale"), True),
+    (_row(delivered_at=UNTIL), True),                                  # after the window
+    (_row(delivered_at=OPEN - timedelta(seconds=rpt.EDGE_S)), True),   # copy lands after since
+    (_row(delivered_at=OPEN - timedelta(seconds=rpt.EDGE_S + 1)), False),
+])
+def test_explained_copies(row, explained):
+    assert rpt._is_explained(row, OPEN, UNTIL) is explained
+
+
+def test_main_pairs_a_copy_published_outside_the_window_with_its_row(
+        tmp_path, monkeypatch):
+    early = _pair("E", phase="simple", kind="alert", roles=("mirror",),
+                  at=OPEN - timedelta(minutes=30))
+    full = _pair("E", phase="full", kind="alert", roles=("full",), at=OPEN + timedelta(hours=1))
+    rows = {"E": _row({"simple_done_at": 1.0, "mirror_posted": True})}
+    _patch_db(monkeypatch, {"E"}, rows)
+    _, report = _run(tmp_path, early + full)
+    assert report["parity"]["mismatches"] == []
+    assert report["latency"]["relay_ms"]["n"] == 1      # timing stays windowed
+
+
+def test_main_counts_only_the_windows_unpaired_rejections(tmp_path, monkeypatch):
+    inside = _result(_sent("X"), kind="rejected")
+    outside = _result(_sent("Y", at=OPEN - timedelta(days=1)), kind="rejected")
+    _patch_db(monkeypatch, _ids(_clean_week()))
+    code, report = _run(tmp_path, _clean_week() + [inside, outside])
+    assert code == 1 and report["parity"]["dlq"] == 1
+    assert report["verdict"] == "FAIL: dlq 1"
+
+
+def test_main_fails_on_an_unreadable_line(tmp_path, monkeypatch):
+    _patch_db(monkeypatch, _ids(_clean_week()))
+    code, report = _run(tmp_path, _clean_week(), "{truncated\n")
+    assert code == 1
+    assert report["verdict"] == "FAIL: 1 unreadable shadow line(s)"
+
+
+@pytest.mark.parametrize("age, code", [
+    (rpt.RETENTION - timedelta(seconds=rpt.EDGE_S), 0),
+    (rpt.RETENTION, 1),
+])
+def test_main_fails_a_window_older_than_the_row_retention(tmp_path, monkeypatch, age, code):
+    _patch_db(monkeypatch, _ids(_clean_week()), now=OPEN + age)
+    got, report = _run(tmp_path, _clean_week())
+    assert got == code
+    assert ("retention" in report["verdict"]) is bool(code)
+
+
+def test_verdict_applies_the_busiest_window_bar():
+    text = rpt.verdict(_report(_pair("B", hop_ms=9000)))
+    assert "busiest 5 min hop p99 9000 ms > 8000" in text
+
+
+def test_verdict_names_empty_samples():
+    text = rpt.verdict(_report([], {"S"}))
+    assert "no hop samples" in text and "no relay samples" in text
+
+
+def test_rows_statement_reads_the_named_rows():
+    sql = str(rpt._rows_statement({"A"}).compile(dialect=postgresql.dialect()))
+    assert "manual_close_notify.event_id IN" in sql
+    assert "manual_close_notify.doc" in sql and "manual_close_notify.delivered_at" in sql
+
+
+def test_recorded_rows_reads_the_ack_and_payload_from_the_row(monkeypatch):
+    stored = SimpleNamespace(event_id="A", delivered_at=OPEN,
+                             doc={"delivered_message_id": "900", "payload": {"plan_id": "p"}})
+    engine = MagicMock()
+    engine.connect.return_value.__enter__.return_value.execute.return_value = [stored]
+    monkeypatch.setattr(rpt, "get_engine", lambda: engine)
+    assert rpt.recorded_rows({"A"}) == {"A": _row({"plan_id": "p"})}
+
+
 def test_main_filters_the_window_and_sets_the_exit_code(tmp_path, monkeypatch, capsys):
     log = tmp_path / "shadow.jsonl"
     early = _pair("OLD", at=OPEN - timedelta(days=1))
     log.write_text("".join(json.dumps(x) + "\n" for x in early + _clean_week()),
                    encoding="utf-8")
     seen = []
+    _patch_db(monkeypatch, set(), {"OLD": _row(delivered_at=OPEN - timedelta(days=1))})
     monkeypatch.setattr(rpt, "delivered_ids",
                         lambda since, until: seen.append((since, until)) or _ids(_clean_week()))
     out = tmp_path / "r.json"
