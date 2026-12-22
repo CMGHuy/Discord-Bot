@@ -110,18 +110,16 @@ a:hover {
   font-variant-numeric: tabular-nums;
 }
 
-/* v80 D3 -- the one label style. Eleven files hand-built uppercase labels
- * with four different letter-spacings; this is the single definition every
- * component uses now and every workspace moves to in Migration. Weight 500
- * in --font-mono, which is IBM Plex Mono since v277 (static 400, 500 and
- * 600 files are vendored, so nothing is synthesised). */
+/* v80 D3 -- the one label style, the single definition every component
+ * and workspace uses. v277 §1.3: normal case and no tracking, so a label
+ * reads as typed and an acronym is written in capitals in the template.
+ * Weight 500 in --font-mono, IBM Plex Mono since v277 (static 400, 500
+ * and 600 faces: nothing is synthesised). */
 .sb-label {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: var(--text-micro);
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-muted);
 }
 

@@ -481,9 +481,9 @@ export const WATCHLIST_OLD_PRINT_HINT =
              same badge with its own hint. An Alpaca or plain-yfinance price
              stays quiet. -->
         @if (row.price_source === 'yfinance-fallback') {
-          <span class="source-badge">fallback</span><sb-hint [text]="fallbackHint" label="About fallback prices" align="left" />
+          <span class="source-badge">Fallback</span><sb-hint [text]="fallbackHint" label="About fallback prices" align="left" />
         } @else if (row.price_source === 'yfinance-old-print') {
-          <span class="source-badge">fallback</span><sb-hint [text]="oldPrintHint" label="About old-print prices" align="left" />
+          <span class="source-badge">Fallback</span><sb-hint [text]="oldPrintHint" label="About old-print prices" align="left" />
         }
       </ng-template>
 

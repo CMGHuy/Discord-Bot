@@ -16,14 +16,14 @@ const rule = (name: string) =>
   GLOBAL.match(new RegExp(`\\.${name}\\s*\\{[^}]*\\}`, 's'))?.[0] ?? '';
 
 describe('v80 D3: the shared text styles', () => {
-  it('.sb-label is 12px monospace capitals at 0.08em in muted text', () => {
+  it('.sb-label is micro monospace at weight 500 in muted text, as typed: no capitals, no tracking (v277 §1.3)', () => {
     const r = rule('sb-label');
     expect(r).toContain('font-family: var(--font-mono)');
     expect(r).toContain('font-size: var(--text-micro)');
     expect(r).toContain('font-weight: 500');
-    expect(r).toContain('letter-spacing: 0.08em');
-    expect(r).toContain('text-transform: uppercase');
     expect(r).toContain('color: var(--text-muted)');
+    expect(r).not.toContain('text-transform');
+    expect(r).not.toContain('letter-spacing');
   });
 
   it('.sb-help is chip-sized secondary text capped at a readable measure, never past its container', () => {

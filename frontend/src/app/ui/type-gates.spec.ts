@@ -218,36 +218,10 @@ describe('v277 §1.3: the 12.5px text floor', () => {
  * - weight: every font-weight, every --*-weight custom property and every
  *   `font:` shorthand weight is 400, 500, 600, normal, inherit or a var().
  * A raw scan adds templates, inline styles and the styles/ partials.
- * They started (V277-11) with PENDING_V277_12, the workspace files and
+ * They started (V277-11) with a pending list, the workspace files and
  * styles.scss that still offended; V277-12 cleaned them and deleted the list.
+ * They now run over every source with no exemptions: fix the rule, never add one back.
  */
-const PENDING_V277_12: readonly string[] = [
-  'app/workspaces/analytics/scope-bar.component.scss',
-  'app/workspaces/analytics/tabs/benchmark.component.scss',
-  'app/workspaces/analytics/tabs/execution.component.scss',
-  'app/workspaces/analytics/tabs/override-fidelity-panel.component.scss',
-  'app/workspaces/analytics/tabs/overview.component.scss',
-  'app/workspaces/analytics/tabs/pipeline.component.scss',
-  'app/workspaces/analytics/tabs/runner-endings.component.scss',
-  'app/workspaces/analytics/tabs/tuning.component.scss',
-  'app/workspaces/calendar/calendar.component.scss',
-  'app/workspaces/credit/public-credit.component.scss',
-  'app/workspaces/dashboard/panels/intraday-flips.component.scss',
-  'app/workspaces/dashboard/panels/watchlist-panel.component.scss',
-  'app/workspaces/dashboard/trade-drawer.trade-drawer-header.component.scss',
-  'app/workspaces/reports/attribution-tab.component.scss',
-  'app/workspaces/reports/gates-tab.component.scss',
-  'app/workspaces/risk/risk.component.scss',
-  'app/workspaces/system/providers-tab.component.scss',
-  'app/workspaces/system/scan-tab.component.scss',
-  'app/workspaces/system/settings-tab.component.scss',
-  'app/workspaces/trades/trades.component.scss',
-  'app/workspaces/versions/versions.component.scss',
-  'app/workspaces/watchlist/earnings-calendar.component.scss',
-  'app/workspaces/watchlist/watchlist.component.scss',
-  'styles.scss',
-];
-
 const UPPERCASE = /text-transform\s*:\s*uppercase/;
 const TRACKING = /letter-spacing\s*:\s*\+?(\d*\.?\d+)(?:em|px|rem)\b/g;
 const WEIGHT_DECL = /(?:^|[\s;{])(?:font-weight|--[\w-]*weight)\s*:\s*([^;]+)/g;
@@ -299,11 +273,9 @@ describe('v277 type gates: the predicates', () => {
   });
 });
 
-const CHECKED = SOURCES.filter(({ name }) => !PENDING_V277_12.includes(name));
-
 for (const gate of V277_GATES) {
   describe(`v277 type gate: ${gate.id}`, () => {
-    for (const { name, rules } of CHECKED) {
+    for (const { name, rules } of SOURCES) {
       it(`${name} ${gate.rule}`, () => {
         expect(offenders(gate, rules)).toEqual([]);
       });
@@ -313,7 +285,7 @@ for (const gate of V277_GATES) {
 
 describe('v277 type gates: nothing hides from them', () => {
   const PARTIALS = allStyleSources().filter(({ name }) => name.startsWith('styles/'));
-  const RAW = [...allSources(), ...PARTIALS].filter(({ name }) => !PENDING_V277_12.includes(name));
+  const RAW = [...allSources(), ...PARTIALS];
 
   for (const { name, source } of RAW) {
     it(`${name} writes no uppercase and no positive tracking anywhere, templates and partials included`, () => {
@@ -325,16 +297,5 @@ describe('v277 type gates: nothing hides from them', () => {
 
   it('reads the styles/ partials, so the raw scan reaches the token files', () => {
     expect(PARTIALS.map(({ name }) => name)).toContain('styles/_tokens.scss');
-  });
-
-  it('pends only workspace files and styles.scss', () => {
-    expect(PENDING_V277_12.filter((name) => name !== 'styles.scss' && !name.startsWith('app/workspaces/'))).toEqual([]);
-  });
-
-  it('pends no file that is missing or already clean, so the list only shrinks', () => {
-    const found = PENDING_V277_12.map((name) => SOURCES.find((source) => source.name === name));
-    expect(PENDING_V277_12.filter((_, i) => found[i] === undefined)).toEqual([]);
-    const clean = PENDING_V277_12.filter((_, i) => V277_GATES.every((gate) => offenders(gate, found[i]?.rules ?? []).length === 0));
-    expect(clean).toEqual([]);
   });
 });

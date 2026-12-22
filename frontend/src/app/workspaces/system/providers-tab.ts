@@ -79,7 +79,7 @@ export function scanSecondsText(seconds: number | null): string {
       <div class="scan">
         <div class="scan-figures">
           <span class="scan-latest num">{{ seconds(store.scanLatestS()) }}</span>
-          <span class="scan-label">last scan</span>
+          <span class="scan-label">Last scan</span>
         </div>
         @if (store.scanDurations().length) {
           <sb-sparkline

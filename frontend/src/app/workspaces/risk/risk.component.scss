@@ -61,8 +61,7 @@
 }
 .kill-value {
   font-size: var(--text-subhead);
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-weight: 600;
 }
 /* The one place on this screen where red is not P&L, matching the
    solid danger button (v195: the killswitch's alone): a stop that does not look like a stop is worse than a
@@ -104,7 +103,7 @@
 }
 .heat-figure {
   font-size: var(--text-metric);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.1;
 }
 /* The caption beside the hero figure -- same role as MetricCard's .sub,
@@ -169,8 +168,6 @@
      presentation register (styles.scss's register comment) -- an eyebrow
      must not grow just because it sits inside a presentation panel. */
   font-size: var(--text-micro);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
 }
 .state.warn {
   border-color: var(--warn);
