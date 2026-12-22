@@ -63,7 +63,7 @@ COLOUR_CONSTANTS = {
     "TARGET_COLOR": "pos",
     "DOWN_COLOR": "neg",
     "STOP_COLOR": "neg",
-    "CURRENT_PRICE_COLOR": "warn",
+    "CURRENT_PRICE_COLOR": "text",
     "ENTRY_COLOR": "accent",
     "TARGET2_COLOR": "chart-3",
     "TARGET_STRATEGY_COLOR": "chart-2",
@@ -77,7 +77,8 @@ COLOUR_CONSTANTS = {
     "SIGNAL_LINE_COLOR": "chart-2",
     "RSI_LINE_COLOR": "chart-5",
     "PATH_COLOR": "text-faint",
-    "DISCLAIMER_COLOR": "warn",
+    "TRAIL_COLOR": "warn",
+    "DISCLAIMER_COLOR": "text-muted",
 }
 
 GAIN_LOSS = frozenset({"UP_COLOR", "DOWN_COLOR", "TARGET_COLOR", "STOP_COLOR"})
@@ -87,7 +88,7 @@ GAIN_LOSS = frozenset({"UP_COLOR", "DOWN_COLOR", "TARGET_COLOR", "STOP_COLOR"})
 # the two branches are separate sets; the stat chips above the price pane
 # and the decision chart are sets of their own.
 _PRICE_PANE = ("ENTRY_COLOR", "CURRENT_PRICE_COLOR", "TARGET2_COLOR", "KC_COLOR",
-               "VOLUME_PROFILE_COLOR", "PATH_COLOR")
+               "VOLUME_PROFILE_COLOR", "PATH_COLOR", "TRAIL_COLOR")
 CO_OCCURRING = {
     "price pane, confirming source": _PRICE_PANE + ("TARGET_STRATEGY_COLOR", "STOP_STRATEGY_COLOR"),
     "price pane, plain trendlines": _PRICE_PANE + ("TRENDLINE_RESISTANCE_COLOR", "TRENDLINE_SUPPORT_COLOR"),
@@ -162,6 +163,18 @@ def test_the_entry_line_is_the_app_accent():
     PNG reads the same token instead of a chart series (it read chart-1)."""
     assert cs.THEME["accent"] == _resolve()["accent"]
     assert cs.ENTRY_COLOR == cs.THEME["accent"]
+
+
+def test_orange_means_stop_and_levels_differ_by_dash():
+    """v277 §1.2: price is ink, the trail (a stop) keeps the warning orange,
+    and entry, stop and price lines differ by dash pattern, not only colour."""
+    assert cs.CURRENT_PRICE_COLOR == cs.THEME["text"] != cs.TRAIL_COLOR
+    assert set(cs.LEVEL_DASHES) == {"entry", "stop", "target", "price"}
+    assert len({cs.level_linestyle(role) for role in ("entry", "stop", "price")}) == 3
+    # mplfinance's hlines accept named styles only (never a dash tuple)
+    assert set(cs.LEVEL_DASHES.values()) <= {"-", "--", "-.", ":"}
+    with pytest.raises(KeyError):
+        cs.level_linestyle("trail")
 
 
 def test_every_colour_constant_is_accounted_for():
