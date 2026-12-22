@@ -110,8 +110,9 @@ pytest-xdist>=3.8
 # v268 test audit: per-test coverage (--cov-context=test) for scripts/dev/test_audit.py.
 # Not used by testrun.py or CI's suite jobs; only the audit's collect/gate runs pass --cov.
 pytest-cov>=6.0
-# v240 §2: fontTools (installed with matplotlib) needs Brotli to open the
-# vendored Jost woff2 files in tests/dev/test_vendored_fonts.py.
+# v240 §2, v277 §1.3: fontTools (installed with matplotlib) needs Brotli to read
+# woff2: the vendored IBM Plex files in tests/dev/test_vendored_fonts.py and
+# scripts/dev/font_fallback_metrics.py.
 Brotli>=1.1.0
 
 # Static crash-class gate used by `python scripts/dev/testrun.py full`.

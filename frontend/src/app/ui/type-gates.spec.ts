@@ -8,10 +8,11 @@ import { StyleRule, styleRules } from './testing/style-rules';
  * (allSources(): every .component.scss and styles.scss, compiled; specs and styles/
  * are out):
  *
- * - tabular: Jost is proportional, so a rule that reads --font-num or
- *   --font-mono, or styles a .num cell, sets
- *   `font-variant-numeric: tabular-nums` (index Decision 4: everywhere, no
- *   exemptions; it changes only digits).
+ * - tabular: a rule that reads --font-num or --font-mono, or styles a .num
+ *   cell, sets `font-variant-numeric: tabular-nums` (index Decision 4:
+ *   everywhere, no exemptions; it changes only digits). IBM Plex's digits
+ *   already share one advance (v277), so today it changes nothing; it
+ *   stays so a later face swap cannot misalign a column.
  * - faint: --text-faint is a divider colour (the corrected spec §1), so no
  *   rule's `color` reads it; captions and hints use --text-muted (index
  *   Decision 3). border-color, background and fill stay legal.

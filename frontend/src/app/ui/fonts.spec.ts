@@ -108,21 +108,23 @@ describe('v277 §1.3: the metric-matched fallback faces', () => {
   }
 });
 
-describe('v240 §2: the font tokens', () => {
-  const SANS = '"Jost", "Jost Fallback", "Jost Fallback Android", system-ui, sans-serif';
+describe('v277 §1.3: the font tokens', () => {
+  const SANS = '"IBM Plex Sans", "IBM Plex Sans Fallback", "IBM Plex Sans Fallback Android", system-ui, sans-serif';
+  const MONO = '"IBM Plex Mono", "IBM Plex Mono Fallback", ui-monospace, monospace';
 
-  // Merged (v268) from "sets --font-sans to Jost, then its fallbacks" and "makes --font-mono an
-  // alias of --font-sans: there is no mono face".
   it.each([
-    { case: 'sets --font-sans to Jost, then its fallbacks', token: '--font-sans', declaration: /^\s*--font-sans: "Jost", "Jost Fallback", "Jost Fallback Android", system-ui, sans-serif;/m },
-    { case: 'makes --font-mono an alias of --font-sans: there is no mono face', token: '--font-mono', declaration: /^\s*--font-mono: var\(--font-sans\);/m },
-  ])('the font tokens: $case', ({ token, declaration }) => {
+    { token: '--font-sans', declaration: /^\s*--font-sans: "IBM Plex Sans", "IBM Plex Sans Fallback", "IBM Plex Sans Fallback Android", system-ui, sans-serif;/m, resolved: SANS },
+    { token: '--font-mono', declaration: /^\s*--font-mono: "IBM Plex Mono", "IBM Plex Mono Fallback", ui-monospace, monospace;/m, resolved: MONO },
+    { token: '--font-num', declaration: /^\s*--font-num: var\(--font-mono\);/m, resolved: MONO },
+    { token: '--font-figure', declaration: /^\s*--font-figure: var\(--font-mono\);/m, resolved: MONO },
+  ])('declares $token and resolves it to its Plex family', ({ token, declaration, resolved }) => {
     expect(TOKENS).toMatch(declaration);
-    expect(resolveToken(token)).toBe(SANS);
+    expect(resolveToken(token)).toBe(resolved);
   });
 
-  it('leaves --font-num and --font-figure reading those tokens, so no component changes', () => {
-    expect(resolveToken('--font-num')).toBe(SANS);
-    expect(resolveToken('--font-figure')).toBe(SANS);
+  it('names only families that _fonts.scss declares, and every one of them', () => {
+    const declared = new Set(FACES.map((body) => prop(body, 'font-family')));
+    const named = `${SANS}, ${MONO}`.split(', ').filter((family) => family.startsWith('"'));
+    expect(new Set(named)).toEqual(declared);
   });
 });

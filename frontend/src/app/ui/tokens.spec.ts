@@ -807,14 +807,14 @@ describe('v195: the 12px micro and chip floor', () => {
   });
 });
 
-/** v179 §3.3: every numeric value uses one tabular face, named once. */
-/** v179 §3.3: every numeric value uses one face, named once. v240 §2: that
- *  face is Jost through --font-mono, which is now an alias of --font-sans. */
+/** v179 §3.3: every numeric value uses one face, named once. v277 §1.3: that
+ *  face is IBM Plex Mono, through --font-mono; words are set in Plex Sans. */
 describe('v179: one numeric face', () => {
-  it('declares --font-num through --font-mono, which resolves to --font-sans', () => {
+  it('declares --font-num through --font-mono, which is Plex Mono, not the words face', () => {
     expect(CSS).toMatch(/^\s*--font-num:\s*var\(--font-mono\);/m);
     expect(resolveToken('--font-num')).toBe(resolveToken('--font-mono'));
-    expect(resolveToken('--font-mono')).toBe(resolveToken('--font-sans'));
+    expect(resolveToken('--font-mono')).toMatch(/^"IBM Plex Mono", /);
+    expect(resolveToken('--font-mono')).not.toBe(resolveToken('--font-sans'));
   });
 });
 
@@ -826,7 +826,7 @@ describe('v179: one numeric face', () => {
 describe('v186: the display-figure tokens', () => {
   const TIER2 = TIER3 ? CSS.slice(0, CSS.indexOf(TIER3_BANNER)) : CSS;
   const FIGURE: Record<string, string> = {
-    '--font-figure': 'var(--font-sans)',
+    '--font-figure': 'var(--font-mono)',
     '--figure-weight': '600',
     '--figure-tracking': '-0.02em',
   };
@@ -859,7 +859,7 @@ describe('v186: the display-figure tokens', () => {
   });
 
   it('reaches jsdom through the regenerated fixture', () => {
-    expect(resolveToken('--font-figure')).toBe(resolveToken('--font-sans'));
+    expect(resolveToken('--font-figure')).toBe(resolveToken('--font-mono'));
     expect(resolveToken('--figure-weight')).toBe('600');
     expect(resolveToken('--figure-tracking')).toBe('-0.02em');
   });
