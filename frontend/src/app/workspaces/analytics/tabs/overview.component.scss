@@ -68,6 +68,8 @@
 .equity-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-8); min-width: 0; }
 .equity-head { flex: 1 1 auto; min-width: 0; color: var(--text); font-size: var(--text-chip); }
 .equity-head p { margin: 0; overflow-wrap: anywhere; }
+/* The figures wrap; the fullscreen button never shrinks out of its panel. */
+.equity-bar sb-chart-toolbar { flex: none; }
 .thin { color: var(--text-muted); }
 .weak-note { margin: 0; color: var(--text-muted); font-size: var(--text-chip); }
 /* v255 §4: the fullscreen pair; short sheets scroll it, never the page. */
