@@ -2,6 +2,9 @@
 
 The same queue also carries `alert` rows (the v263 alert outbox), sent by
 `alert_delivery.send_alert_event`.
+
+v276: prepare_event builds any claimed row's posts without sending them (the
+Kafka relay publishes them; the result consumer rebuilds them with gates=False).
 """
 import asyncio
 import logging
@@ -15,10 +18,11 @@ from swingbot import config
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.db.repositories.notify_queue import notify_queue_repo
 from swingbot.core.scanning.lifecycle_notifications import (
-    BlockedDelivery, send_lifecycle_notification,
+    BlockedDelivery, prepare_lifecycle_notification, send_lifecycle_notification,
 )
 
-from .alert_delivery import REHOLD, REHOLD_UPDATES, send_alert_event
+from .alert_delivery import REHOLD, REHOLD_UPDATES, prepare_alert_event, send_alert_event
+from .prepared_posts import Prepared
 
 log = logging.getLogger(__name__)
 _DELAYS = (5, 15, 60, 300, 900)
@@ -28,6 +32,16 @@ _SENDERS = {"alert": send_alert_event}
 #: or six 900 s waits when blocked); it is then acknowledged as ABANDONED.
 ALERT_MAX_ATTEMPTS = 6
 ABANDONED = "abandoned"
+
+
+async def prepare_event(bot, event: dict, *, gates: bool = True) -> "Prepared | str":
+    """v276: a claimed row's posts, not sent. An `alert` row runs its gates (a
+    str is the sentinel the python path would have returned); a lifecycle
+    notice has none, so `gates` does not change it."""
+    if event.get("kind") == "alert":
+        return await prepare_alert_event(bot, event, gates=gates)
+    post = await prepare_lifecycle_notification(bot, event)
+    return Prepared(event=event, phase="single", posts=[post])
 
 
 def _failure(error):

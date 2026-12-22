@@ -104,21 +104,42 @@ def _blocked_from_discord(error, code):
     return blocked
 
 
-async def send_lifecycle_notification(bot, event: dict) -> str:
-    embed = build_lifecycle_notification(event)
-    channel_id = _channel_id(event)
+async def _notice_channel(bot, channel_id: int):
+    """The notice's channel, or the BlockedDelivery today's sender raised."""
     try:
         channel = bot.get_channel(channel_id)
         if channel is None:
             channel = await bot.fetch_channel(channel_id)
-        if not callable(getattr(channel, "send", None)):
-            raise BlockedDelivery("channel_unavailable")
-        message = await channel.send(**ui.push_kwargs(embed))
     except discord.Forbidden as error:
         raise _blocked_from_discord(error, "permission_denied") from None
     except discord.NotFound as error:
         raise _blocked_from_discord(error, "channel_unavailable") from None
-    message_id = getattr(message, "id", None)
-    if message_id is None or not str(message_id).strip():
-        raise RuntimeError("missing_message_id")
-    return str(message_id)
+    if not callable(getattr(channel, "send", None)):
+        raise BlockedDelivery("channel_unavailable")
+    return channel
+
+
+async def prepare_lifecycle_notification(bot, event: dict):
+    """v276: the notice's send, built and not sent: role `single`, no after
+    hook (this sender has no post-send bookkeeping). The import is local:
+    core never imports the command layer at module load."""
+    from swingbot.commands.scanning.prepared_posts import PreparedPost
+
+    embed = build_lifecycle_notification(event)
+    channel_id = _channel_id(event)
+    channel = await _notice_channel(bot, channel_id)
+    return PreparedPost(role="single", channel=channel, channel_id=channel_id,
+                        kwargs=ui.push_kwargs(embed))
+
+
+async def send_lifecycle_notification(bot, event: dict) -> str:
+    from swingbot.commands.scanning import prepared_posts
+
+    post = await prepare_lifecycle_notification(bot, event)
+    try:
+        sent = await prepared_posts.send_post(post)   # raises missing_message_id itself
+    except discord.Forbidden as error:
+        raise _blocked_from_discord(error, "permission_denied") from None
+    except discord.NotFound as error:
+        raise _blocked_from_discord(error, "channel_unavailable") from None
+    return str(sent.ref.message_id)
