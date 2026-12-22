@@ -80,7 +80,7 @@ def test_an_empty_universe_has_no_empty_rate():
     health = _health({}, tickers=[])
     assert health == {"provider_fallback_rate": None, "old_print_rate": None,
                       "empty_symbols": 0, "empty_rate": None, "stale_symbols": 0,
-                      "stale_frame_tickers": []}
+                      "stale_frame_tickers": [], "missing_days": {}}
 
 
 # --- provider_health: stale frames ------------------------------------------------
@@ -136,13 +136,22 @@ def test_a_non_us_listing_gets_the_shared_three_session_tolerance():
 def test_outside_the_calendar_the_list_is_empty_and_the_count_unknown():
     health = _health({"A": _frame("2031-05-30")}, today=dt.date(2031, 6, 2))
     assert (health["stale_symbols"], health["stale_frame_tickers"]) == (None, [])
+    assert health["missing_days"] is None
+
+
+def test_missing_days_names_tickers_two_sessions_behind_and_their_first_missing_day():
+    frames = {"HELD": _frame("2026-01-14", "2026-01-20"),       # misses the 15th and 16th
+              "ONE": _frame("2026-01-15", "2026-01-20"),        # one session: not yet worth a warning
+              "STALE": _frame("2026-01-13"), "OK": _frame("2026-01-15", "2026-01-16"),
+              "SAP.DE": _frame("2026-01-09"), "NONE": None}
+    assert _health(frames)["missing_days"] == {"HELD": "2026-01-15", "STALE": "2026-01-14"}
 
 
 def test_the_fields_are_json_ready():
     frames = {"A": _frame("2026-01-16"), "B": None}
     health = _health(frames, data_sources={"alpaca": 1, "yfinance-fallback": 0})
     assert set(health) == {"provider_fallback_rate", "old_print_rate", "empty_symbols",
-                           "empty_rate", "stale_symbols", "stale_frame_tickers"}
+                           "empty_rate", "stale_symbols", "stale_frame_tickers", "missing_days"}
     assert json.loads(json.dumps(health)) == health
 
 
@@ -162,7 +171,7 @@ def test_the_scan_row_helper_returns_the_provider_fields(monkeypatch):
     fields = scan_run._provider_health_fields(["A", "B"], {"A": _frame("2026-01-16")}, stats)
     assert fields == {"provider_fallback_rate": 0.25, "old_print_rate": None,
                       "empty_symbols": 1, "empty_rate": 0.5, "stale_symbols": 0,
-                      "stale_frame_tickers": []}
+                      "stale_frame_tickers": [], "missing_days": {}}
 
 
 def test_a_failing_metric_costs_its_fields_not_the_row(monkeypatch, caplog, clean_counts):

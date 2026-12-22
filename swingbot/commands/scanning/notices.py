@@ -281,6 +281,24 @@ def stale_frames_recovered_embed(row: dict):
         f"• Scan at: {_value(row.get('at'))}"))
 
 
+def _cut_at_ten(items: list[str]) -> list[str]:
+    return items if len(items) <= 10 else [*items[:10], f"+{len(items) - 10} more"]
+
+
+def missing_days_embed(tickers: list[str], since: dict[str, str]):
+    """Tickers whose daily history misses two sessions or more."""
+    lines = _cut_at_ten([f"{t}: since {_value(since.get(t))}" for t in tickers])
+    return system_embed(Kind.HEALTH_ALERT, "daily history has missing days", (
+        "\n".join(f"• {line}" for line in lines)
+        + "\nNo new signals for these until the days fill in. Open trades are still monitored. "
+          "Check the bot log for `rth_guard mismatch`."))
+
+
+def missing_days_recovered_embed(tickers: list[str]):
+    return system_embed(Kind.HEALTH_RECOVERED, "daily history complete again",
+                        f"• Tickers: {', '.join(_cut_at_ten(tickers))}")
+
+
 def provider_degraded_embed(row: dict, fallback_pct: float, empty_pct: float):
     """v148 O4: the newest scan breached a provider threshold."""
     fallback, empty = _provider_lines(row)

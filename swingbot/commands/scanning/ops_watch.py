@@ -361,6 +361,40 @@ async def check_stale_frames(rows: list[dict] | None = None) -> str | None:
         return None
 
 
+def missing_days_changes(row: dict | None, warned: list[str]) -> tuple[list[str], list[str]]:
+    """``(new, recovered)`` tickers of the scan row's `missing_days` against the
+    already ``warned`` ones; a row without a verdict changes nothing."""
+    missing = (row or {}).get("missing_days")
+    if not isinstance(missing, dict):
+        return [], []
+    return sorted(set(missing) - set(warned)), sorted(set(warned) - set(missing))
+
+
+async def _missing_days_check(row: dict | None) -> tuple[list[str], list[str]]:
+    row = row if row is not None else await _latest_scan_row()
+    warned = runstate.get_missing_days_warned()
+    new, recovered = missing_days_changes(row, warned)
+    if new and not await _post(notices.missing_days_embed(new, row["missing_days"])):
+        new = []
+    if recovered and not await _post(notices.missing_days_recovered_embed(recovered)):
+        recovered = []
+    if new or recovered:
+        runstate.set_missing_days_warned(sorted((set(warned) | set(new)) - set(recovered)))
+    return new, recovered
+
+
+async def check_missing_days(row: dict | None = None) -> tuple[list[str], list[str]]:
+    """One notice per ticker whose daily history misses two sessions or more, one
+    when it is complete again. STALE_FRAME_ALERT_PCT watches the share of the
+    whole list, which a few stuck tickers never reach. Never raises into the tick."""
+    try:
+        return await _missing_days_check(row)
+    except Exception as exc:
+        swallowed(log, "ops.missing_days", exc, "missing days check failed",
+                  level=logging.ERROR, exc_info=True)
+        return [], []
+
+
 async def check_provider_health(row: dict | None = None) -> str | None:
     """v148 O4: one notice per provider incident, one on recovery, from the
     newest scan row (or `row`). Never raises into the scan tick."""
