@@ -1,0 +1,166 @@
+package capital.bomeo.dispatcher.envelope;
+
+import com.networknt.schema.Error;
+import com.networknt.schema.Schema;
+import com.networknt.schema.SchemaRegistry;
+import com.networknt.schema.SpecificationVersion;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/// v276: reads contract records, validating each against its schema before mapping it.
+public final class EnvelopeCodec {
+
+    /// Schema name of the alert envelope.
+    public static final String ALERT_EVENT = "alert-event.v1";
+
+    /// Schema name of a plan fact.
+    public static final String PLAN_EVENT = "plan-event.v1";
+
+    /// Schema name of a delivery result.
+    public static final String DELIVERY_RESULT = "delivery-result.v1";
+
+    /// Default Jackson 3 settings: integers stay integral, decimals become `Double`.
+    public static final JsonMapper MAPPER = JsonMapper.builder().build();
+
+    private static final int MAX_REPORTED_ERRORS = 3;
+
+    private static final SchemaRegistry REGISTRY =
+            SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12);
+
+    private static final Map<String, Schema> SCHEMAS = new ConcurrentHashMap<>();
+
+    private EnvelopeCodec() {
+    }
+
+    /// Decodes an `alert-event.v1` record, or throws [InvalidEnvelopeException].
+    public static AlertEvent decode(byte[] value) {
+        JsonNode doc = readValidated(ALERT_EVENT, value);
+        List<Post> posts = new ArrayList<>();
+        for (JsonNode item : doc.get("posts").values()) {
+            posts.add(post(item));
+        }
+        return new AlertEvent(
+                doc.get("schema_version").intValue(),
+                doc.get("event_id").stringValue(),
+                Kind.fromWire(doc.get("kind").stringValue()),
+                textOrNull(doc, "plan_id"),
+                doc.get("lease_token").stringValue(),
+                instantOrNull(doc, "deadline"),
+                instantOrNull(doc, "queued_at"),
+                instantOrNull(doc, "analysed_at"),
+                instantOrNull(doc, "handed_off_at"),
+                doc.get("shadow").booleanValue(),
+                Phase.fromWire(doc.get("phase").stringValue()),
+                posts);
+    }
+
+    /// Parses `value` and checks it against the named schema.
+    public static JsonNode readValidated(String schemaName, byte[] value) {
+        JsonNode doc = parse(value);
+        List<String> errors = errors(schemaName, doc);
+        if (!errors.isEmpty()) {
+            throw new InvalidEnvelopeException(InvalidEnvelopeException.REASON_SCHEMA,
+                    errors.stream().limit(MAX_REPORTED_ERRORS).collect(Collectors.joining("; ")));
+        }
+        return doc;
+    }
+
+    /// The schema violations of `doc`; empty when it is valid.
+    public static List<String> errors(String schemaName, JsonNode doc) {
+        return SCHEMAS.computeIfAbsent(schemaName, EnvelopeCodec::load)
+                .validate(doc).stream().map(Error::getMessage).toList();
+    }
+
+    /// The string at `field`, or null when it is absent or JSON null.
+    public static String textOrNull(JsonNode doc, String field) {
+        JsonNode node = doc.path(field);
+        return node.isMissingNode() || node.isNull() ? null : node.stringValue();
+    }
+
+    /// The timestamp at `field`, or null when it is absent or JSON null.
+    public static Instant instantOrNull(JsonNode doc, String field) {
+        String text = textOrNull(doc, field);
+        if (text == null) {
+            return null;
+        }
+        try {
+            return OffsetDateTime.parse(text).toInstant();
+        } catch (DateTimeParseException e) {
+            throw new InvalidEnvelopeException(InvalidEnvelopeException.REASON_SCHEMA,
+                    field + " is not a real timestamp", e);
+        }
+    }
+
+    private static JsonNode parse(byte[] value) {
+        if (value == null) {
+            throw notJson(null);
+        }
+        try {
+            JsonNode doc = MAPPER.readTree(value);
+            if (doc == null || doc.isMissingNode()) {
+                throw notJson(null);
+            }
+            return doc;
+        } catch (JacksonException e) {
+            throw notJson(e);
+        }
+    }
+
+    /// A fixed message: the parser's own can quote the record.
+    private static InvalidEnvelopeException notJson(Throwable cause) {
+        return new InvalidEnvelopeException(InvalidEnvelopeException.REASON_JSON, "record is not JSON", cause);
+    }
+
+    private static Schema load(String name) {
+        try (InputStream in = EnvelopeCodec.class.getResourceAsStream("/contracts/" + name + ".schema.json")) {
+            if (in == null) {
+                throw new IllegalArgumentException("unknown schema: " + name);
+            }
+            return REGISTRY.getSchema(in);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static Post post(JsonNode node) {
+        JsonNode components = node.get("components");
+        return new Post(
+                Role.fromWire(node.get("role").stringValue()),
+                node.get("channel_id").stringValue(),
+                textOrNull(node, "content"),
+                maps(node.get("embeds")),
+                components.isNull() ? null : maps(components),
+                node.get("flags").intValue(),
+                attachment(node.get("attachment")),
+                node.get("nonce").stringValue(),
+                textOrNull(node, "already_posted_message_id"));
+    }
+
+    private static Attachment attachment(JsonNode node) {
+        if (node.isNull()) {
+            return null;
+        }
+        return new Attachment(node.get("filename").stringValue(), node.get("png_base64").stringValue());
+    }
+
+    private static List<Map<String, Object>> maps(JsonNode array) {
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (JsonNode item : array.values()) {
+            items.add(MAPPER.convertValue(item, new TypeReference<Map<String, Object>>() {}));
+        }
+        return items;
+    }
+}
