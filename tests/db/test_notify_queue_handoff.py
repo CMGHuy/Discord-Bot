@@ -89,6 +89,29 @@ def test_hand_off_rejects_bad_arguments(db_conn, now, deadline, held):
                                          held_max_s=held, conn=db_conn)
 
 
+def test_mark_owned_merges_the_marks_and_keeps_the_claim(db_conn):
+    repo, event = NotifyQueueRepository(), _alert(full_pending=False)
+    repo.enqueue(event, conn=db_conn)
+    claim = repo.claim_one("relay", now=NOW, conn=db_conn)
+    marks = {alert_delivery.SIMPLE_DONE_AT: 5000.0, alert_delivery.MIRROR_POSTED: True}
+    assert repo.mark_owned(event["event_id"], claim["lease_token"], marks, now=NOW, conn=db_conn)
+    row = _row(repo, db_conn, event["event_id"])
+    assert row["payload"] == {**claim["payload"], **marks}
+    assert alert_delivery.envelope_phase(row["payload"]) == "full"
+    for key in ("lease_token", "lease_until", "attempt_count", "next_attempt_at"):
+        assert row[key] == claim[key]
+
+
+@pytest.mark.parametrize("token, at", [("not-the-token", NOW), (None, NOW + timedelta(seconds=121))])
+def test_mark_owned_is_fenced_on_token_and_lease(db_conn, token, at):
+    repo, event = NotifyQueueRepository(), _alert(full_pending=False)
+    repo.enqueue(event, conn=db_conn)
+    claim = repo.claim_one("relay", now=NOW, conn=db_conn)
+    assert not repo.mark_owned(event["event_id"], token or claim["lease_token"],
+                               {alert_delivery.SIMPLE_DONE_AT: 5000.0}, now=at, conn=db_conn)
+    assert _row(repo, db_conn, event["event_id"])["payload"] == claim["payload"]
+
+
 def test_record_delivered_wins_over_an_expired_lease(db_conn):
     repo, event = NotifyQueueRepository(), _transition()
     _handed_off(repo, db_conn, event)

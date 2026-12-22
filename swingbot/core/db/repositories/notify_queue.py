@@ -398,6 +398,21 @@ class NotifyQueueRepository(Repository):
             self._write(connection, event)
         return True
 
+    def mark_owned(self, event_id: str, token: str, updates: dict, *, now: datetime,
+                   conn=None) -> bool:
+        """v276: `mark_payload` fenced by the claim's lease. False when the row
+        is not owned (stale token, lease lost, delivered): nothing is written."""
+        _check_now(now)
+        with self._tx(conn) as connection:
+            event = self._owned(connection, event_id, token, now)
+            if event is None:
+                return False
+            merged = {**event["payload"], **updates}
+            validate_payload(event["kind"], merged)
+            event["payload"] = merged
+            self._write(connection, event)
+        return True
+
     def fill_full_payload(self, event_id: str, updates: dict, *, now: datetime, conn=None) -> bool:
         """v273: merge the full part into a row still waiting for it (payload
         ``full_pending`` True), whatever its lease, and make the row due.
