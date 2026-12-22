@@ -202,3 +202,15 @@ def test_a_landed_two_phase_post_is_never_prepared_again(marks, outcome, pending
     assert _run(ad.prepare_alert_event(bot, row)) == outcome
     assert ad.REHOLD_UPDATES not in row
     assert trace == []
+
+
+def test_the_simple_event_measures_to_the_ack_not_to_the_hook(monkeypatch):
+    _trace, bot = _setup("simple", monkeypatch)
+    seen = {}
+    monkeypatch.setattr(ad.alerts.events, "emit", lambda name, **fields: seen.update({name: fields}))
+    row = cap._row("simple")
+    row["payload"]["analysed_at"] = 1000.0
+    post, = _run(ad.prepare_alert_event(bot, row)).posts
+    _run(post.after(pp.MessageRef(9, 900001), 1002.5))   # the hook runs years after the ack
+    assert seen["alert.simple_posted"]["simple_signal_to_post_s"] == 2.5
+    assert seen["alert.simple_posted"]["clamped"] is False

@@ -307,12 +307,14 @@ def _emit_alert_posted(plan, *, analysed_at: float | None = None,
     events.emit("alert.posted", **{**stages, **base})
 
 
-def _emit_simple_posted(plan, *, analysed_at: float | None) -> None:
+def _emit_simple_posted(plan, *, analysed_at: float | None,
+                        acked_at: float | None = None) -> None:
     """v273: one `alert.simple_posted` per simple-first mirror Discord accepted;
-    simple_signal_to_post_s is frame analysed -> that ack. Plan-less: nothing."""
+    simple_signal_to_post_s is frame analysed -> that ack (`acked_at`, v276, when
+    the hook runs later than the ack; else now). Plan-less: nothing."""
     if plan is None:
         return
-    seconds, clamped = _signal_clock(plan, analysed_at)
+    seconds, clamped = _signal_clock(plan, analysed_at, now=acked_at)
     events.emit("alert.simple_posted", ticker=getattr(plan, "ticker", None),
                 horizon=getattr(plan, "horizon_key", None),
                 direction=getattr(plan, "direction", None),

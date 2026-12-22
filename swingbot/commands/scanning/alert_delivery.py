@@ -480,7 +480,7 @@ async def _after_simple(plan, analysed_at, mirror_after, message_ref, acked_at) 
     """The simple phase's bookkeeping after its ack, in `_simple_post`'s order."""
     await mirror_after(message_ref, acked_at)
     await asyncio.to_thread(cooldown.record, plan, "posted")
-    alerts._emit_simple_posted(plan, analysed_at=analysed_at)
+    alerts._emit_simple_posted(plan, analysed_at=analysed_at, acked_at=acked_at)
 
 
 def _simple_posts(event: dict, plan) -> list:
