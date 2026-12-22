@@ -23,7 +23,7 @@ public record DeliveryStats(Instant windowStart, Map<String, Long> counts, Laten
         Map<String, LatencyHistogram> byRole) {
 
     /// The result kinds of `delivery-result.v1`.
-    static final List<String> KINDS = List.of("delivered", "partial", "retryable", "expired", "rejected");
+    public static final List<String> KINDS = List.of("delivered", "partial", "retryable", "expired", "rejected");
 
     /// Takes unmodifiable copies of the maps.
     public DeliveryStats {
@@ -56,7 +56,7 @@ public record DeliveryStats(Instant windowStart, Map<String, Long> counts, Laten
     }
 
     /// Both windows' results, under the earlier start.
-    DeliveryStats merge(DeliveryStats other) {
+    public DeliveryStats merge(DeliveryStats other) {
         Map<String, Long> sum = new HashMap<>(counts);
         other.counts.forEach((kind, count) -> sum.merge(kind, count, Long::sum));
         Map<String, LatencyHistogram> roles = new HashMap<>(byRole);
@@ -66,7 +66,7 @@ public record DeliveryStats(Instant windowStart, Map<String, Long> counts, Laten
     }
 
     /// The number of results of `kind`.
-    long count(String kind) {
+    public long count(String kind) {
         return counts.getOrDefault(kind, 0L);
     }
 

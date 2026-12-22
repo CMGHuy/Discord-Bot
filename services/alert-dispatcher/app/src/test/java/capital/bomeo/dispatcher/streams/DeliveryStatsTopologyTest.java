@@ -138,6 +138,23 @@ class DeliveryStatsTopologyTest {
     }
 
     @Test
+    void mergingAnEarlierWindowIntoALaterOneSumsBothAndKeepsTheEarlierStart() {
+        LatencyHistogram fast = LatencyHistogram.empty().record(100);
+        LatencyHistogram slow = LatencyHistogram.empty().record(4000);
+        DeliveryStats earlier = new DeliveryStats(T0, Map.of("delivered", 2L, "rejected", 1L),
+                fast.merge(slow), Map.of("mirror", fast, "full", slow));
+        DeliveryStats later = new DeliveryStats(T0.plusSeconds(60), Map.of("delivered", 3L, "expired", 4L),
+                slow.merge(slow), Map.of("mirror", slow, "single", slow));
+
+        DeliveryStats merged = later.merge(earlier);
+
+        assertEquals(T0, merged.windowStart());
+        assertEquals(Map.of("delivered", 5L, "rejected", 1L, "expired", 4L), merged.counts());
+        assertEquals(fast.merge(slow).merge(slow).merge(slow), merged.latency());
+        assertEquals(Map.of("mirror", fast.merge(slow), "full", slow, "single", slow), merged.byRole());
+    }
+
+    @Test
     void bucketsBoundsAndEdges() {
         LatencyHistogram h = LatencyHistogram.empty().record(100).record(101).record(30000).record(30001).record(-5);
         assertEquals(List.of(2L, 1L, 0L, 0L, 0L, 0L, 0L, 0L, 1L, 1L), h.counts());

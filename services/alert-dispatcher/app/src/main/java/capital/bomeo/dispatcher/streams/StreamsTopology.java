@@ -26,14 +26,14 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.annotation.EnableKafkaStreams;
 
 /// v276: the Kafka Streams topology over `plan-events.v1` and `delivery-results.v1`.
-final class StreamsTopology {
+public final class StreamsTopology {
 
-    static final String PLAN_EVENTS = "plan-events.v1";
+    public static final String PLAN_EVENTS = "plan-events.v1";
     static final String PLAN_STATE = "plan-state.v1";
     static final String LATE_EVENTS_DROPPED = "late_events_dropped";
     static final String DELIVERY_STATS = "delivery-stats.v1";
-    static final String STATS_STORE = "delivery-stats-store";
-    static final String STATS_KEY = "all";
+    public static final String STATS_STORE = "delivery-stats-store";
+    public static final String STATS_KEY = "all";
     static final Duration STATS_WINDOW = Duration.ofMinutes(1);
     static final Duration STATS_GRACE = Duration.ofSeconds(30);
     static final Duration STATS_RETENTION = Duration.ofHours(24);
@@ -42,12 +42,12 @@ final class StreamsTopology {
 
     private final MeterRegistry registry;
 
-    StreamsTopology(MeterRegistry registry) {
+    public StreamsTopology(MeterRegistry registry) {
         this.registry = registry;
     }
 
     /// Adds every branch to the builder.
-    void build(StreamsBuilder builder) {
+    public void build(StreamsBuilder builder) {
         planState(builder);
         deliveryStats(builder);
     }

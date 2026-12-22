@@ -55,7 +55,7 @@ public record LatencyHistogram(List<Long> counts, long max) {
     }
 
     /// The upper bound of the bucket holding the `p` percentile, capped at `max`; null when empty.
-    Long percentile(double p) {
+    public Long percentile(double p) {
         if (!(p > 0 && p <= 1)) {
             throw new IllegalArgumentException("percentile must be in (0, 1]");
         }

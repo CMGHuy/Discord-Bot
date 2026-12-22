@@ -19,9 +19,9 @@ import org.slf4j.LoggerFactory;
 ///
 /// A plan ended more than 7 d ago is evicted with a tombstone. Its id stays in `ended-plan-ids` for
 /// 30 d (the event topic's retention), so a late event never resurrects a partial state.
-final class PlanStateProcessor implements Processor<String, PlanEvent, String, PlanState> {
+public final class PlanStateProcessor implements Processor<String, PlanEvent, String, PlanState> {
 
-    static final String STORE = "plan-state-store";
+    public static final String STORE = "plan-state-store";
     static final String ENDED_STORE = "ended-plan-ids";
     static final Duration PUNCTUATE_EVERY = Duration.ofMinutes(10);
     static final Duration EVICT_AFTER = Duration.ofDays(7);
