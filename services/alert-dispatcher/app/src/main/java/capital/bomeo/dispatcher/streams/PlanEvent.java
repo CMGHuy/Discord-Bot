@@ -1,12 +1,14 @@
 package capital.bomeo.dispatcher.streams;
 
 import capital.bomeo.dispatcher.envelope.EnvelopeCodec;
+import capital.bomeo.dispatcher.envelope.InvalidEnvelopeException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 
@@ -84,14 +86,14 @@ public sealed interface PlanEvent {
         JsonNode data = doc.get("data");
         List<Double> targets = new ArrayList<>();
         for (JsonNode target : data.get("targets").values()) {
-            targets.add(target.doubleValue());
+            targets.add(asDouble(target, "targets"));
         }
         return new PlanCreated(eventId(doc), planId(doc), queuedAt(doc),
                 data.get("ticker").stringValue(),
                 data.get("direction").stringValue(),
                 data.get("strategy").stringValue(),
-                data.get("entry").doubleValue(),
-                data.get("stop").doubleValue(),
+                number(data, "entry"),
+                number(data, "stop"),
                 targets,
                 numberOrNull(data, "risk_r"),
                 EnvelopeCodec.textOrNull(data, "horizon"),
@@ -114,7 +116,7 @@ public sealed interface PlanEvent {
                 data.get("ticker").stringValue(),
                 data.get("direction").stringValue(),
                 data.get("outcome").stringValue(),
-                data.get("entry").doubleValue(),
+                number(data, "entry"),
                 numberOrNull(data, "exit"),
                 numberOrNull(data, "realised_r"));
     }
@@ -140,6 +142,19 @@ public sealed interface PlanEvent {
 
     private static Double numberOrNull(JsonNode data, String field) {
         JsonNode node = data.get(field);
-        return node.isNull() ? null : node.doubleValue();
+        return node.isNull() ? null : asDouble(node, field);
+    }
+
+    private static double number(JsonNode data, String field) {
+        return asDouble(data.get(field), field);
+    }
+
+    /// The schema bounds no magnitude; Jackson's own refusal quotes the whole number.
+    private static double asDouble(JsonNode node, String field) {
+        try {
+            return node.doubleValue();
+        } catch (JacksonException e) {
+            throw new InvalidEnvelopeException(InvalidEnvelopeException.REASON_SCHEMA, field + " is out of range");
+        }
     }
 }

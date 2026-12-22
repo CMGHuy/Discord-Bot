@@ -10,12 +10,14 @@ import capital.bomeo.dispatcher.streams.PlanEvent.PlanCreated;
 import capital.bomeo.dispatcher.streams.PlanEvent.PlanEnded;
 import capital.bomeo.dispatcher.streams.PlanEvent.TradeClosed;
 import java.io.IOException;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -77,6 +79,26 @@ class PlanEventCodecTest {
         TradeClosed closed = (TradeClosed) PlanEvent.decode(withNulls("TradeClosed", "exit", "realised_r"));
         assertNull(closed.exit());
         assertNull(closed.realisedR());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PlanCreated,entry", "PlanCreated,stop", "PlanCreated,targets", "PlanCreated,risk_r",
+            "TradeClosed,entry", "TradeClosed,exit", "TradeClosed,realised_r"})
+    void aNumberTooLargeForADoubleIsRejectedWithoutQuotingIt(String type, String field) throws IOException {
+        BigInteger huge = new BigInteger("7".repeat(400));
+        ObjectNode root = (ObjectNode) EnvelopeCodec.MAPPER.readTree(fixture(type));
+        ObjectNode data = (ObjectNode) root.get("data");
+        if (field.equals("targets")) {
+            data.putArray(field).add(huge);
+        } else {
+            data.put(field, huge);
+        }
+        byte[] record = EnvelopeCodec.MAPPER.writeValueAsBytes(root);
+        InvalidEnvelopeException e =
+                assertThrows(InvalidEnvelopeException.class, () -> PlanEvent.decode(record));
+        assertEquals(InvalidEnvelopeException.REASON_SCHEMA, e.reason());
+        assertEquals(field + " is out of range", e.getMessage());
+        assertNull(e.getCause());
     }
 
     @Test
