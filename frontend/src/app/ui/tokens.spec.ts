@@ -134,7 +134,7 @@ describe('design tokens', () => {
   }
 
   it('sizes controls with a single height token', () => {
-    expect(CSS).toMatch(/^\s*--control-h:\s*28px;/m);
+    expect(CSS).toMatch(/^\s*--control-h:\s*32px;/m);
   });
 
   it('sizes bar fields S < M < L in px, and the touch block leaves widths alone (v246 §A2)', () => {
@@ -570,17 +570,23 @@ describe('v80 D3: type, shape and touch', () => {
 
   /* v167 §3 supersedes v80 D3's single 2px: four targets, all in tier 3,
    * and the two old tokens are gone so no unclassified corner survives.
-   * v240 §3 keeps the four targets and moves them to doctena's shapes:
-   * 14px panels (12px below 1024px, v252 §2.1), 8px controls
-   * (--panel-inner-radius, v252 §2.1), pill chips, 6px cells; --pill-radius is
-   * the round end chips and thin bars read. */
+   * v277 §1.4 flattens them: 3px panels, nested panels, controls and chips,
+   * 2px cells; --pill-radius stays for switches, bars and status dots. */
   it('defines the four radius targets', () => {
-    expect(TIER3).toMatch(/^\s*--panel-radius:\s*14px;/m);
-    expect(TIER3).toMatch(/^\s*--panel-inner-radius:\s*8px;/m);
+    expect(TIER3).toMatch(/^\s*--panel-radius:\s*3px;/m);
+    expect(TIER3).toMatch(/^\s*--panel-inner-radius:\s*3px;/m);
     expect(TIER3).toMatch(/^\s*--pill-radius:\s*999px;/m);
-    expect(TIER3).toMatch(/^\s*--chip-radius:\s*var\(--pill-radius\);/m);
-    expect(TIER3).toMatch(/^\s*--radius-sm:\s*6px;/m);
+    expect(TIER3).toMatch(/^\s*--chip-radius:\s*3px;/m);
+    expect(TIER3).toMatch(/^\s*--radius-sm:\s*2px;/m);
     expect(CSS).not.toMatch(/^\s*--radius(?:-chip)?:/m);
+  });
+
+  it('resolves a chip, a panel and a nested panel to 3px, a cell to 2px, and keeps the pill (v277 §1.4)', () => {
+    expect(resolveToken('--chip-radius')).toBe('3px');
+    expect(resolveToken('--panel-radius')).toBe('3px');
+    expect(resolveToken('--panel-inner-radius')).toBe('3px');
+    expect(resolveToken('--radius-sm')).toBe('2px');
+    expect(resolveToken('--pill-radius')).toBe('999px');
   });
 
   it('has retired --control-radius (v252 §2.1)', () => {
@@ -588,16 +594,9 @@ describe('v80 D3: type, shape and touch', () => {
     expect(() => resolveToken('--control-radius')).toThrow();
   });
 
-  it('resolves a chip corner to the pill and a nested panel to 8px (v240 §3)', () => {
-    expect(resolveToken('--chip-radius')).toBe('999px');
-    expect(resolveToken('--pill-radius')).toBe('999px');
-    expect(resolveToken('--panel-inner-radius')).toBe('8px');
-  });
-
-  /* v195 §1.4: the one row height is the dense 28px on desktop; the touch
-   * block and the comfortable density raise it to 44px. */
+  /* v277 §1.4: the one row height is the dense 34px on desktop; the touch block and the comfortable density raise it to 44px. */
   it('defines one row height and one form-control text size', () => {
-    expect(CSS).toMatch(/^\s*--row-h:\s*28px;/m);
+    expect(CSS).toMatch(/^\s*--row-h:\s*34px;/m);
     expect(CSS).toMatch(/^\s*--text-control:\s*calc\(14px \* var\(--text-scale\)\);/m);
   });
 
@@ -621,31 +620,32 @@ describe('v167 §3: the tier-3 component tokens', () => {
     TIER3.match(new RegExp(`^\\s*${name}:\\s*([^;]+);`, 'm'))?.[1].replace(/\s+/g, ' ').trim();
 
   const VALUES: Record<string, string> = {
-    '--panel-radius': '14px',
+    '--panel-radius': '3px',
     '--pill-radius': '999px',
-    '--chip-radius': 'var(--pill-radius)',
-    '--radius-sm': '6px',
+    '--chip-radius': '3px',
+    '--radius-sm': '2px',
     '--panel-bg': 'var(--surface)',
     '--panel-border': '1px solid var(--border)',
     '--panel-shadow': 'none',
     '--panel-inner-bg': 'var(--surface-raised)',
-    '--panel-inner-radius': '8px',
+    '--panel-inner-radius': '3px',
     '--shadow-overlay': '0 16px 40px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .4)',
     '--btn-fill': 'var(--accent-fill)',
     '--btn-fill-hover': 'var(--accent-fill-hi)',
     '--scrim-soft': 'rgb(0 0 0 / 0.5)',
   };
 
-  it('sits in one :root block after every other block, under its banner, followed only by the tablet-down corner', () => {
+  it('sits in one :root block after every other block, under its banner, with nothing after it', () => {
     expect(TIER3).not.toBe('');
     const code = TIER3.replace(/\/\*[\s\S]*?\*\//g, '');
-    expect(code.match(/@media[^{]*\{/g)).toEqual(['@media (max-width: 1023px) {']);
-    expect(code).toMatch(/\n\}\s*@media \(max-width: 1023px\) \{\s*:root \{\s*--panel-radius: 12px;\s*\}\s*\}\s*$/);
-    expect(code.replace(/@media[\s\S]*$/, '').match(/:root\s*\{/g)).toHaveLength(1);
+    expect(code).not.toMatch(/@media/);
+    expect(code.match(/:root\s*\{/g)).toHaveLength(1);
+    expect(code).toMatch(/\n\}\s*$/);
   });
 
-  it('resolves the panel corner to the 14px desktop default (v252 §2.1)', () => {
-    expect(resolveToken('--panel-radius')).toBe('14px');
+  it('rounds a panel 3px at every width: one --panel-radius, no width override (v277 §1.4)', () => {
+    expect(CSS.match(/^\s*--panel-radius:/gm)).toHaveLength(1);
+    expect(resolveToken('--panel-radius')).toBe('3px');
   });
 
   for (const [name, value] of Object.entries(VALUES)) {
@@ -880,7 +880,7 @@ describe('v195 §1.2: decoration tokens deleted, 120ms transitions', () => {
 });
 
 /**
- * v195 §1.4 (corrections 11, 15): row density. Dense is the :root default,
+ * v195 §1.4 (corrections 11, 15), v277 §1.4: row density. Dense is the :root default,
  * so the fixture and a cold load are dense. Comfortable lives in one block,
  * gated to a desktop-width window with a fine pointer, outside every :root
  * (the resolver reads only top-level :root) and before tier 3 (no @media
@@ -895,17 +895,17 @@ describe('v195 §1.4: row density', () => {
     CSS.match(/@media \(min-width: 1024px\) and \(pointer: fine\)\s*\{\s*html\[data-density=comfortable\]\s*\{([^}]*)\}\s*\}/)?.[1] ?? '';
   const touch = () => CSS.match(/@media \(pointer: coarse\), \(max-width: 1023px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
 
-  it('defaults to dense in :root: 28px rows, 6x10px cells, 16px panel padding, 24px section gap (v252 §2.1)', () => {
-    expect(declared(CSS, '--row-h')).toBe('28px');
+  it('defaults to dense in :root: 34px rows, 6x10px cells, 14px panel padding, 12px section gap (v277 §1.4)', () => {
+    expect(declared(CSS, '--row-h')).toBe('34px');
     expect(declared(CSS, '--cell-pad-y')).toBe('var(--space-6)');
     expect(declared(CSS, '--cell-pad-x')).toBe('var(--space-10)');
-    expect(declared(CSS, '--panel-pad')).toBe('var(--space-16)');
-    expect(declared(CSS, '--section-gap')).toBe('var(--space-24)');
-    expect(resolveToken('--row-h')).toBe('28px');
+    expect(declared(CSS, '--panel-pad')).toBe('var(--space-14)');
+    expect(declared(CSS, '--section-gap')).toBe('var(--space-12)');
+    expect(resolveToken('--row-h')).toBe('34px');
     expect(resolveToken('--cell-pad-y')).toBe('6px');
     expect(resolveToken('--cell-pad-x')).toBe('10px');
-    expect(resolveToken('--panel-pad')).toBe('16px');
-    expect(resolveToken('--section-gap')).toBe('24px');
+    expect(resolveToken('--panel-pad')).toBe('14px');
+    expect(resolveToken('--section-gap')).toBe('12px');
   });
 
   it('switches to comfortable only on a desktop-width window with a fine pointer', () => {
@@ -941,8 +941,15 @@ describe('v195 §1.4: row density', () => {
     expect(declared(body, '--hit-min')).toBe('44px');
     expect(declared(body, '--cell-pad-y')).toBe('var(--space-10)');
     expect(declared(body, '--cell-pad-x')).toBe('var(--space-10)');
-    expect(declared(body, '--panel-pad')).toBe('var(--space-14)');
-    expect(declared(body, '--section-gap')).toBe('var(--space-20)');
+    expect(declared(body, '--panel-pad')).toBeUndefined();
+    expect(declared(body, '--section-gap')).toBeUndefined();
+  });
+
+  it('declares --section-gap once: 12px at every width, and phone moves only the panel padding (v277 §1.4)', () => {
+    expect(CSS.match(/^\s*--section-gap:/gm)).toHaveLength(1);
+    const phone = CSS.match(/@media \(max-width: 639px\)\s*\{\s*:root\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(declared(phone, '--panel-pad')).toBe('var(--space-12)');
+    expect([...phone.matchAll(/^\s*(--[a-z-]+):/gm)].map((m) => m[1])).toEqual(['--panel-pad']);
   });
 
   it('never moves the body step, so order figures stay at 14px or larger in both densities', () => {

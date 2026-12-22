@@ -535,10 +535,10 @@ describe('v195 §1.2: no surface carries .sb-lift', () => {
   });
 });
 
-/* v252 §2.1 -- corners nest: a control inside a padded panel rounds 8px
- * (--panel-inner-radius) inside the panel's 14px (12px below 1024px).
- * --control-radius (12px, rounder than its 10px container) is retired, so
- * no source may name it; pills keep --pill-radius and --chip-radius. */
+/* v252 §2.1 named the nested corner (--panel-inner-radius); v277 §1.4 sets
+ * it and the panel's to the same 3px at every width, so a control is never
+ * rounder than the panel that holds it. --control-radius is retired, so no
+ * source may name it; switches, bars and dots keep --pill-radius. */
 describe('v252 §2.1: controls nest inside their panels', () => {
   const sources = [...allSources(), ...allStyleSources()];
 
@@ -549,9 +549,8 @@ describe('v252 §2.1: controls nest inside their panels', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('rounds a control tighter than the panel that holds it, at both panel sizes', () => {
-    expect(resolveToken('--panel-inner-radius')).toBe('8px');
-    expect(parseFloat(resolveToken('--panel-inner-radius'))).toBeLessThan(12);
-    expect(parseFloat(resolveToken('--panel-radius'))).toBe(14);
+  it('rounds a control no rounder than the panel that holds it: both 3px (v277 §1.4)', () => {
+    expect(resolveToken('--panel-inner-radius')).toBe('3px');
+    expect(resolveToken('--panel-radius')).toBe('3px');
   });
 });

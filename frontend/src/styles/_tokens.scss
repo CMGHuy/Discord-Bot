@@ -303,24 +303,19 @@
 
   /* v89 -- THE gap between sibling panels, vertical and horizontal, in both
    * registers (spec §4.2). --register-pad still governs density INSIDE a
-   * panel; it no longer decides how far apart two panels sit. */
-  --section-gap: var(--space-24);
+   * panel; it no longer decides how far apart two panels sit. v277 §1.4:
+   * 12px at every width, so no block below restates it. */
+  --section-gap: var(--space-12);
 
   /* -- controls --------------------------------------------------------
    * ONE height for every interactive control, so a button beside a field
-   * is flush. The two were 29px (button, padding 6px 14px) and 25px
-   * (input, 4px 8px) -- a 4px difference that no row could reconcile
-   * because neither side owned it.
-   *
-   * 28 splits the difference: the input gains 3px, the button loses 1,
-   * nothing visibly moves, and it lands on the 4px grid the spacing scale
-   * implies. 26 (the input's height) is below a comfortable click target;
-   * 30 (the button's) costs a row of visible data in every table toolbar
-   * on a dashboard built for 11px type.
+   * is flush (v80 D3 settled on 28px between a 29px button and a 25px
+   * input). v277 §1.4: 32px with a mouse, on the 4px grid the spacing scale
+   * implies; the touch block below raises it to 44px.
    *
    * `.icon` buttons are exempt -- square by construction, sized by glyph.
    */
-  --control-h: 28px;
+  --control-h: 32px;
 
   /* v246 §A2: the width of an sb-field in a filter bar (ui/field.ts sets
    * --sb-control-w from these). Chosen from the widest current option text
@@ -333,18 +328,18 @@
   --field-l: 240px;
 
   /* v80 D3: one row height for every table row, so a table beside a list
-   * lines up. v195 §1.4: 28px is the dense default (was 32px); the touch
-   * block below and the comfortable density raise it to 44px. */
-  --row-h: 28px;
+   * lines up. v277 §1.4: 34px is the dense default (v195's was 28px); the
+   * touch block below and the comfortable density raise it to 44px. */
+  --row-h: 34px;
 
   /* v195 §1.4: the padding that moves with the row height -- a table
    * cell's vertical and horizontal padding and a panel body's padding.
    * Dense values here; comfortable and touch values below. v252 §2.1:
-   * 6/10 cells inside the same 28px row (16px left for 13px table text),
-   * a 16px panel body. */
+   * 6/10 cells, unchanged by v277 §1.4 inside its 34px row (22px left for
+   * the 13.5px table text), a 14px panel body. */
   --cell-pad-y: var(--space-6);
   --cell-pad-x: var(--space-10);
-  --panel-pad: var(--space-16);
+  --panel-pad: var(--space-14);
 
   /* v179 §3.4 -- the smallest hit area an interactive control may have.
      24px is WCAG 2.2's minimum target for a mouse; the touch block below
@@ -362,8 +357,8 @@
    * Tight radii: terminal, not consumer app.
    * Superseded by v167 (docs/superpowers/specs/2026-10-16-v167-arctic-navy-token-foundation-design.md §3):
    * the corners are the targets in the tier-3 block at the end of this
-   * file (v240 §3: --panel-radius 14px/12px (v252 §2.1), --chip-radius
-   * the 999px --pill-radius, --radius-sm 6px); --radius and --radius-chip
+   * file (v277 §1.4: --panel-radius, --panel-inner-radius and --chip-radius
+   * 3px, --radius-sm 2px, --pill-radius 999px); --radius and --radius-chip
    * are deleted.
    *
    * Motion (spec v168). Entrances run once per route activation and never on
@@ -411,13 +406,13 @@
 }
 
 /* v80 D3, widened by v179 §3.4 -- touch, phone AND tablet. A finger needs
- * about 44px; a mouse row of 28px controls shows more data. `pointer:
+ * about 44px; a mouse row of 32px controls shows more data. `pointer:
  * coarse` catches touch at any width, and 1023px (breakpoints.ts's md
  * floor, less one) catches a phone or tablet-width window driven by a mouse
  * too -- v179 asks for 44px targets on both device classes, and a tablet in
  * a desktop browser is still held in the hand often enough. Only these move
- * (v252 §2.1 also holds the section gap at 20px here while the desktop
- * default grows to 24): gutters stay put, so this is a hit-target change,
+ * (the panel padding and the section gap are the :root values, v277 §1.4):
+ * gutters stay put, so this is a hit-target change,
  * not a zoom. 16px control text is also the size below which mobile
  * browsers zoom into a focused field. Every component's own touch block
  * uses this exact condition (ui/hit-area.spec.ts). v195 §1.4 (correction
@@ -432,18 +427,16 @@
     --hit-min: 44px;
     --cell-pad-y: var(--space-10);
     --cell-pad-x: var(--space-10);
-    --panel-pad: var(--space-14);
-    --section-gap: var(--space-20);
   }
 }
 
-/* v89, v252 §2.1 -- width only, not pointer: a touch laptop at 1440 keeps
- * desktop rhythm; only a narrow viewport tightens the frame (16px between
- * panels, 12px inside them). Below the touch block on purpose: a phone is
- * also touch, and this --section-gap must win over the touch block's. */
+/* v89, v252 §2.1, v277 §1.4 -- width only, not pointer: a touch laptop at
+ * 1440 keeps desktop rhythm; only a narrow viewport tightens a panel's
+ * padding to 12px (the 12px gap between panels is the same at every width).
+ * Below the touch block on purpose: a phone is also touch, so a phone value
+ * wins over anything the touch block sets. */
 @media (max-width: 639px) {
   :root {
-    --section-gap: var(--space-16);
     --panel-pad: var(--space-12);
   }
 }
@@ -527,19 +520,18 @@
  * the route-entrance duration are deleted (tokens.spec.ts checks no
  * reader is left).
  *
- * The last :root block in the file on purpose (only the tablet-down corner
- * override below follows it): scripts/dev/dump_tokens.py and
+ * The last block in the file on purpose: scripts/dev/dump_tokens.py and
  * resolve-token.ts read every top-level :root, and tokens.spec.ts slices
  * tier 3 from this banner to the end. */
 :root {
-  /* The radius targets (v195 §1.5; v240 §3; v252 §2.1 nests them: 14px
-   * panels, 8px controls inside them). Every border-radius in the app is one
-   * of these, --panel-inner-radius, 50% (status dots), 0 (flush edges) or
-   * inherit. */
-  --panel-radius: 14px;    /* panels, cards, drawers' inner sections, dialogs; 12px below 1024px */
-  --pill-radius: 999px;    /* fully round ends: chips, tags, bars and tracks under 6px tall */
-  --chip-radius: var(--pill-radius); /* chips and tags are pills (v240 §3) */
-  --radius-sm: 6px;        /* cells, swatches, bars and tracks 6px tall or more */
+  /* The radius targets (v195 §1.5; v240 §3; v277 §1.4 flattens them: 3px
+   * panels, controls and chips, 2px cells, at every width). Every
+   * border-radius in the app is one of these, --panel-inner-radius, 50%
+   * (status dots), 0 (flush edges) or inherit. */
+  --panel-radius: 3px;     /* panels, cards, drawers' inner sections, dialogs */
+  --pill-radius: 999px;    /* fully round ends: switches, bars and tracks under 6px tall */
+  --chip-radius: 3px;      /* chips and tags (v277 §1.4; pills under v240) */
+  --radius-sm: 2px;        /* cells, swatches, bars and tracks 6px tall or more */
 
   /* The panel (L1/L2), painted by sb-panel, sb-figure-strip and
    * sb-chart-container. The global .sb-panel class still casts
@@ -549,7 +541,7 @@
   --panel-shadow: none;
   /* A panel nested in a panel: one surface step up, no shadow. */
   --panel-inner-bg: var(--surface-raised);
-  --panel-inner-radius: 8px; /* v252 §2.1, the spec's --inner-radius: buttons,
+  --panel-inner-radius: 3px; /* v252 §2.1 (3px since v277 §1.4), the spec's --inner-radius: buttons,
     inputs, selects, segmented controls and cards inside a padded panel, and
     a panel nested in a panel */
 
@@ -575,12 +567,4 @@
   /* The text colour a changed cell takes while its tint fades (#8). */
   --flash-up-text: var(--pos);
   --flash-down-text: var(--neg);
-}
-
-/* v252 §2.1 -- panels round 14px from 1024px up and 12px below, by width
- * only (a touch laptop at 1440 keeps 14). After the tier-3 :root on
- * purpose: placed earlier, that :root would win the cascade back. The
- * resolvers read only bare :root, so the fixture holds the 14px default. */
-@media (max-width: 1023px) {
-  :root { --panel-radius: 12px; }
 }
