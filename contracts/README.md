@@ -20,11 +20,14 @@ Timestamps are UTC ISO-8601 (`Z` or `+00:00`); a naive timestamp is invalid.
 
 ## Topics and keys
 
-| Topic | Schema | Key | Header |
-|---|---|---|---|
-| `alerts.v1` | `alert-event.v1` | `plan_id`, or `kind` when `plan_id` is null | `x-sig` |
-| `plan-events.v1` | `plan-event.v1` | `plan_id`, or `kind` for status notices | `event_id` |
-| `delivery-results.v1` | `delivery-result.v1` | `event_id` | |
+| Topic | Schema | Key | Header | Partitions | Retention |
+|---|---|---|---|---|---|
+| `alerts.v1` | `alert-event.v1` | `plan_id`, or `kind` when `plan_id` is null | `x-sig` | 3 | 7 d |
+| `plan-events.v1` | `plan-event.v1` | `plan_id`, or `kind` for status notices | `event_id` | 3 | 30 d |
+| `delivery-results.v1` | `delivery-result.v1` | `event_id` | | 3 | 7 d |
+| `alerts.v1.dlq` | | | | 1 | 30 d |
+| `plan-state.v1` | | | | 3 | compacted (`cleanup.policy=compact`) |
+| `delivery-stats.v1` | | | | 1 | 7 d |
 
 ## Signing
 
