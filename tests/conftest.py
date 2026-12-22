@@ -162,6 +162,11 @@ def _pin_dotenv_settings(config, monkeypatch):
     # refresher tests switch them on themselves.
     monkeypatch.setattr(config, "STALE_FRAME_GUARD", "off")
     monkeypatch.setattr(config, "FRESHNESS_BY_DATE", "off")
+    # v276: a developer .env may run shadow/java delivery or publish plan events
+    # against a local broker; every test starts in python mode with publishing off,
+    # and the v276 tests switch them on themselves.
+    monkeypatch.setattr(config, "ALERT_DELIVERY", "python")
+    monkeypatch.setattr(config, "PLAN_EVENTS_PUBLISH", "off")
     # Strategy/plan knobs a deployment tunes in .env; the goldens and witnesses
     # replay the shipped defaults.
     by_key = {f.key: f for f in config.FIELDS}

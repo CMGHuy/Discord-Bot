@@ -1,8 +1,10 @@
 """v276: the relay (spec § Python side): in java mode a claimed row is gated,
 signed and published on alerts.v1 instead of posted, then handed off; anything
-that stops the publish sends the row direct."""
+that stops the publish sends the row direct. In shadow mode the bot posts and
+`publish_shadow` sends Java a copy aimed at the shadow channel."""
 import logging
-from datetime import datetime, timedelta
+from collections.abc import Sequence
+from datetime import datetime, timedelta, timezone
 
 from swingbot import config
 from swingbot.core.db.repositories.notify_queue import DIRECT_ONCE
@@ -20,6 +22,8 @@ DIRECT = "direct"           # the caller posts the row now, with the envelope's 
 ORDER_DEFER_S = 1.0
 PUBLISH_TIMEOUT_S = 2.0
 BREAKER = kafka_client.Breaker(open_s=60.0)   # the process's one breaker
+_UNSET = object()
+_shadow_warned_for = _UNSET   # the config load the empty-channel warning was last logged for
 
 
 async def _prepare(bot, event):
@@ -160,3 +164,72 @@ async def relay_one(bot, repo, event: dict, clock, *, publisher=None, breaker=No
         return prepared
     return await _publish(repo, event, prepared, clock, start,
                           publisher or kafka_client.publisher(), breaker)
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _warn_no_shadow_channel() -> None:
+    global _shadow_warned_for
+    load = getattr(config, "_ENV_MTIME", None)
+    if load == _shadow_warned_for:
+        return
+    _shadow_warned_for = load
+    log.warning("kafka_relay shadow mode with ALERT_SHADOW_CHANNEL_ID empty: "
+                "no shadow copy is published")
+
+
+def _shadow_envelope(event: dict, phase: str, sent: Sequence, channel: str) -> dict:
+    published_at = _now()
+    doc = envelope.build_envelope(
+        event, phase, [item.post for item in sent], lease_token=event["lease_token"],
+        deadline=published_at + timedelta(seconds=config.ALERT_HANDOFF_DEADLINE_S),
+        handed_off_at=published_at, shadow=True)
+    return envelope.shadow_copy(doc, channel)
+
+
+def _shadow_line(event: dict, phase: str, doc: dict, claimed_at: datetime,
+                 started: datetime, acked: datetime) -> dict:
+    return {"type": "shadow_sent", "event_id": event["event_id"], "kind": event["kind"],
+            "phase": phase, "claimed_at": claimed_at.astimezone(timezone.utc).isoformat(),
+            "relay_started_at": started.isoformat(),
+            "published_at": doc["handed_off_at"],
+            "broker_acked_at": acked.isoformat(),
+            "posts": [{"role": post["role"], "digest": envelope.post_digest(post)}
+                      for post in doc["posts"]]}
+
+
+async def publish_shadow(event: dict, phase: str, sent: Sequence, *, claimed_at: datetime,
+                         publisher=None) -> bool:
+    """Shadow mode: copy the posts that landed (`prepared_posts.Sent`, in order)
+    to alerts.v1, aimed at the shadow channel only. True once the broker acked
+    the copy and its parity line is logged. Never raises: the live post is done."""
+    channel = str(config.ALERT_SHADOW_CHANNEL_ID or "").strip()
+    if not channel:
+        _warn_no_shadow_channel()
+        return False
+    if BREAKER.is_open():
+        return False
+    event_id = event.get("event_id")
+    try:
+        started = _now()
+        doc = _shadow_envelope(event, phase, sent, channel)
+        value = envelope.encode(doc)
+        if envelope.is_oversize(value):
+            log.warning("kafka_relay shadow oversize event=%s bytes=%d", event_id, len(value))
+            return False
+        await (publisher or kafka_client.publisher()).publish(
+            envelope.TOPIC_ALERTS, envelope.record_key(doc), value,
+            {SIG_HEADER: sign(value, config.ALERT_SIGNING_SECRET)}, timeout_s=PUBLISH_TIMEOUT_S)
+        acked = _now()
+    except kafka_client.PublishError as exc:
+        BREAKER.trip()   # each failed copy costs a timeout on the one delivery loop
+        log.warning("kafka_relay shadow publish_failed event=%s cause=%s", event_id, exc)
+        return False
+    except Exception as exc:
+        swallowed(log, "ops.kafka_shadow_publish", exc,
+                  "kafka_relay shadow event=%s not published", event_id)
+        return False
+    envelope.append_shadow_log(_shadow_line(event, phase, doc, claimed_at, started, acked))
+    return True
