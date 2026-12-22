@@ -12,8 +12,6 @@
   font-family: var(--font-sans);
   font-size: var(--text-table);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   cursor: pointer;
   @include transition-list(
     background var(--transition),
@@ -215,18 +213,6 @@
 }
 :host(.link:not([disabled]):hover) {
   text-decoration: underline;
-}
-
-/* v240 §3 (index Decision 6): doctena uppercases its text buttons only.
-   Icon controls, filter chips, segmented tabs and inline links keep the
-   label as written. :host(.x) outranks :host, so order is free. */
-:host(.icon),
-:host(.danger-icon),
-:host(.chip),
-:host(.segment),
-:host(.link) {
-  text-transform: none;
-  letter-spacing: normal;
 }
 
 /* v80 D4 -- a finger needs a square target. The same condition as the

@@ -1854,7 +1854,7 @@ describe('shell top bar (v203, spec v202 §3)', () => {
     expect(word.textContent).toBe('Bomeo Capital');
   });
 
-  it('draws Bomeo in the text colour at 700 and Capital in the accent at 500, in the sans face, linking to the Dashboard', () => {
+  it('draws Bomeo in the text colour at 600 and Capital in the accent at 500, in the sans face, linking to the Dashboard', () => {
     const brand = render().querySelector('header.topbar > a.brand')!;
     expect(brand.getAttribute('href')).toBe('/dashboard');
     expect(brand.getAttribute('aria-label')).toBe('Bomeo Capital — go to the Dashboard');
@@ -1863,7 +1863,7 @@ describe('shell top bar (v203, spec v202 §3)', () => {
     const rule = (selector: string) =>
       css.match(new RegExp('^' + selector.replace(/[.]/g, '[.]') + ' [{][^}]*[}]', 'm'))?.[0] ?? '';
     const word = rule('.brand .word');
-    for (const declaration of ['font-family: var(--font-sans);', 'font-size: var(--text-body);', 'font-weight: 700;',
+    for (const declaration of ['font-family: var(--font-sans);', 'font-size: var(--text-body);', 'font-weight: 600;',
       'letter-spacing: -0.02em;', 'white-space: nowrap;', 'color: var(--text);']) {
       expect(word, declaration).toContain(declaration);
     }
