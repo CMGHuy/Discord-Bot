@@ -125,3 +125,39 @@ def test_load_skips_blank_and_malformed_lines(tmp_path):
     path = tmp_path / "p.jsonl"
     path.write_text('\n{"at": "a", "pass": "A", "error": "e"}\n{broken\n', encoding="utf-8")
     assert gate.load(path) == [{"at": "a", "pass": "A", "error": "e"}]
+
+
+def test_a_pass_exactly_at_both_floors_is_judged():
+    at_floor = _pass("B", n=360, every=40)  # scans at minute 0, 40..320, each tailing 3
+    result = gate.verdict(_pass("A"), at_floor)
+    assert result["candidate"]["samples"] == 360
+    assert result["candidate"]["scans"] == 9
+    at_floor[1]["scans"] = [{"at": "tenth", "duration_s": 60.0}]
+    result = gate.verdict(_pass("A"), at_floor)
+    assert result["candidate"]["scans"] == 10
+    assert result["verdict"] == "PASS"
+
+
+@pytest.mark.parametrize("n,scans,reason", [
+    (359, 10, "candidate: 359 samples < 360"),
+    (360, 9, "candidate: 9 scans < 10"),
+])
+def test_one_short_of_a_floor_exits_incomplete(tmp_path, capsys, n, scans, reason):
+    lines = _pass("B", n=n, every=1000)
+    for line in lines:
+        line["scans"] = []
+    lines[0]["scans"] = [{"at": str(k), "duration_s": 60.0} for k in range(scans)]
+    base, short = tmp_path / "a.jsonl", tmp_path / "short.jsonl"
+    _write(base, _pass("A"))
+    _write(short, lines)
+    assert gate.main(["--baseline", str(base), "--candidate", str(short)]) == 3
+    assert reason in capsys.readouterr().out
+
+
+def test_a_constant_nonzero_restart_count_is_not_a_restart():
+    lines = _pass("B")
+    for line in lines:
+        line["restarts"] = {"swing-bot": 4}
+    result = gate.verdict(_pass("A"), lines)
+    assert result["candidate"]["restarted"] == []
+    assert result["verdict"] == "PASS"
