@@ -1,25 +1,44 @@
 """v276: the step-1 event-stream check of the alert dispatcher (spec § Rollout 1).
 
-    python scripts/reports/plan_events_check.py
+    python scripts/reports/plan_events_check.py [--since ISO] [--until ISO] [--json PATH]
 
-The judgement only: every `notify_queue` row of a session has one distinct
+Every `notify_queue` row of a session has one distinct
 `event_id` in `plan-events.v1` (or a named reason not to), and the state
-endpoint agrees with Postgres for every plan that changed. Pure and read-only;
-the Kafka read, the row query, the HTTP fetch and `main` come with V276-45b.
+endpoint agrees with Postgres for every plan that changed. Read-only: the Kafka
+read assigns partitions under a throwaway group and commits nothing. Run it in
+the bot container after the session. Exit 0 = pass, 1 = fail, 2 = usage.
 
 A record is {"event_id": header or None, "key": str, "doc": dict or None}; a row
 is a `notify_queue` doc.
 """
 from __future__ import annotations
 
+import argparse
+import json
 import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from collections import Counter
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from uuid import uuid4
+
+import sqlalchemy as sa
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
+from swingbot import config  # noqa: E402
+from swingbot.core.db.codec import normalise  # noqa: E402
+from swingbot.core.db.engine import get_engine  # noqa: E402
+from swingbot.core.db.schema import manual_close_notify  # noqa: E402
 from swingbot.core.infra import plan_events  # noqa: E402
+
+TOPIC = "plan-events.v1"
+DISPATCHER_URL = "http://alert-dispatcher:8080"
+UNTIL_LAG_S = 120  # rows the 5 s publisher may not have reached yet
 
 OPEN_STATUSES = frozenset({"PENDING", "ACTIVE", "PARTIAL"})
 TERMINAL = frozenset({"CLOSED", "CANCELLED"})
@@ -187,3 +206,163 @@ def skip_reasons(rows, record_ids, load_plan) -> dict[str, str]:
         if reason:
             out[row["event_id"]] = reason
     return out
+
+
+def _default_consumer(conf: dict):
+    from confluent_kafka import Consumer
+    return Consumer(conf)
+
+
+def _record(msg) -> dict:
+    headers = {name: value.decode() for name, value in (msg.headers() or []) if value is not None}
+    try:
+        doc = json.loads(msg.value())
+    except (ValueError, TypeError):  # bad JSON, or a tombstone
+        doc = None
+    return {"event_id": headers.get("event_id"), "key": (msg.key() or b"").decode(),
+            "doc": doc if isinstance(doc, dict) else None}
+
+
+def _seek(consumer, since: datetime, timeout_s: float) -> list:
+    """Assign every partition of TOPIC that holds something at or after `since`."""
+    from confluent_kafka import TopicPartition
+
+    since_ms = int(since.timestamp() * 1000)
+    partitions = consumer.list_topics(TOPIC, timeout=timeout_s).topics[TOPIC].partitions
+    asked = [TopicPartition(TOPIC, number, since_ms) for number in sorted(partitions)]
+    found = [tp for tp in consumer.offsets_for_times(asked, timeout=timeout_s) if tp.offset >= 0]
+    consumer.assign(found)
+    return found
+
+
+def _drain(consumer, ends: dict, deadline_s: float) -> list[dict]:
+    """Read until each partition in `ends` {partition: (start, high)} reaches its high watermark."""
+    pending = {number for number, (start, high) in ends.items() if start < high}
+    deadline = time.monotonic() + deadline_s
+    records = []
+    while pending:
+        if time.monotonic() >= deadline:
+            raise TimeoutError(f"plan-events read incomplete: partitions {sorted(pending)}")
+        msg = consumer.poll(1.0)
+        if msg is None:
+            continue
+        if msg.error():
+            raise RuntimeError(f"kafka error {msg.error()}")
+        high = ends[msg.partition()][1]
+        if msg.offset() < high:
+            records.append(_record(msg))
+        if msg.offset() >= high - 1:
+            pending.discard(msg.partition())
+    return records
+
+
+def read_records(bootstrap: str, since: datetime, *, factory=None,
+                 timeout_s: float = 10.0, deadline_s: float = 60.0) -> list[dict]:
+    """Every record of TOPIC from `since` up to the high watermarks, committing nothing."""
+    consumer = (factory or _default_consumer)({
+        "bootstrap.servers": bootstrap,
+        "group.id": f"plan-events-check-{uuid4().hex[:12]}",
+        "enable.auto.commit": False,
+        "auto.offset.reset": "earliest"})
+    try:
+        ends = {tp.partition: (tp.offset, consumer.get_watermark_offsets(tp, timeout=timeout_s)[1])
+                for tp in _seek(consumer, since, timeout_s)}
+        return _drain(consumer, ends, deadline_s)
+    finally:
+        consumer.close()
+
+
+def _rows_statement(since: datetime, until: datetime):
+    table = manual_close_notify.c
+    return (sa.select(table.doc)
+            .where(table.queued_at >= since, table.queued_at < until)
+            .order_by(table.queued_at, table.event_id))
+
+
+def load_rows(since: datetime, until: datetime) -> list[dict]:
+    with get_engine().connect() as conn:
+        return [normalise(row.doc) for row in conn.execute(_rows_statement(since, until))]
+
+
+def _load_plan(plan_id: str):
+    from swingbot.commands.scanning import alert_delivery
+    return alert_delivery._load_plan(plan_id)
+
+
+def fetch_state(base_url: str, plan_id: str) -> dict | None:
+    url = f"{base_url}/plans/{urllib.parse.quote(plan_id, safe='')}/state"
+    try:
+        with urllib.request.urlopen(url, timeout=5) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return None
+        raise
+
+
+def _in_window(record: dict, until: datetime) -> bool:
+    """False only for a record dated at or after `until`; an undatable one stays."""
+    try:
+        return datetime.fromisoformat(record["doc"]["queued_at"]) < until
+    except (KeyError, TypeError, ValueError):
+        return True
+
+
+def _aware(text: str) -> datetime:
+    value = datetime.fromisoformat(text)
+    if value.tzinfo is None:
+        raise argparse.ArgumentTypeError(f"timestamp has no timezone: {text}")
+    return value
+
+
+def _parse_args(argv) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--since", type=_aware, help="default: PLAN_EVENTS_SINCE")
+    parser.add_argument("--until", type=_aware, help=f"default: now - {UNTIL_LAG_S} s")
+    parser.add_argument("--bootstrap", default=config.KAFKA_BOOTSTRAP)
+    parser.add_argument("--dispatcher-url", default=DISPATCHER_URL)
+    parser.add_argument("--json", help="also write the report to this file")
+    args = parser.parse_args(argv)
+    args.since = args.since or config.plan_events_since()
+    if args.since is None:
+        parser.error("PLAN_EVENTS_SINCE is unset; pass --since")
+    args.until = args.until or datetime.now(timezone.utc) - timedelta(seconds=UNTIL_LAG_S)
+    return args
+
+
+def _check(args) -> dict:
+    rows = load_rows(args.since, args.until)
+    records = [r for r in read_records(args.bootstrap, args.since) if _in_window(r, args.until)]
+    record_ids = {rid for rid in map(_record_id, records) if rid}
+    skipped = skip_reasons(rows, record_ids, _load_plan)
+    coverage = distinct_coverage(rows, records, skipped=skipped)
+    mismatches = state_mismatches(plan_facts(rows, record_ids, _load_plan),
+                                  lambda pid: fetch_state(args.dispatcher_url, pid))
+    return {"window": {"since": args.since.isoformat(), "until": args.until.isoformat()},
+            "coverage": coverage, "state_mismatches": mismatches,
+            "verdict": "PASS" if coverage["ok"] and not mismatches else "FAIL"}
+
+
+def _print_report(report: dict) -> None:
+    coverage = report["coverage"]
+    print(f"window: {report['window']['since']} .. {report['window']['until']}")
+    print(f"rows: {coverage['rows']}, covered: {coverage['covered']}")
+    for name, members in coverage.items():
+        if name not in ("rows", "covered", "ok") and members:
+            print(f"{name} ({len(members)}): {members}")
+    for message in report["state_mismatches"]:
+        print(message)
+    print(f"verdict: {report['verdict']}")
+
+
+def main(argv=None) -> int:
+    args = _parse_args(argv)
+    report = _check(args)
+    _print_report(report)
+    if args.json:
+        Path(args.json).write_text(json.dumps(report, indent=2), encoding="utf-8")
+    return 0 if report["verdict"] == "PASS" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
