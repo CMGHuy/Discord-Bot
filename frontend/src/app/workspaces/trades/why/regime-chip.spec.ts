@@ -49,7 +49,6 @@ describe('sb-regime-chip', () => {
     const chip = el.querySelector('sb-chip .chip') as HTMLElement;
     expect(chip.textContent?.trim()).toBe('× would skip');
     expect(chip.classList).toContain('bad');
-    expect(chip.classList).not.toContain('caps');
   });
 
   it('renders an aligned chip without a prefix', () => {

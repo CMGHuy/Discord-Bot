@@ -245,7 +245,7 @@ export function tradeCrumb(ticker: string | null, id: string | null): string {
                     <sb-chip [label]="cohortChipLabel()" [tone]="tone" /><sb-hint [text]="cohortTooltip()" label="About the cohort chip" align="left" />
                   }
                   @if (earningsChip(); as label) {
-                    <span class="earnings"><sb-chip [label]="label" tone="warn" [caps]="false" /></span>
+                    <span class="earnings"><sb-chip [label]="label" tone="warn" /></span>
                   }
                   @if (trade.origin !== 'plan') {
                     <span class="origin">{{ trade.origin }}</span>

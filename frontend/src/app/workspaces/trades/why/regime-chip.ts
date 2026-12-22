@@ -38,7 +38,7 @@ export function regimeChip(ctx: Record<string, unknown> | null | undefined): Reg
     @if (chip(); as c) {
       <span class="regime-chip">
         <span class="sr">Regime when issued: </span>
-        <sb-chip [label]="c.text" [tone]="c.tone" [caps]="false" />
+        <sb-chip [label]="c.text" [tone]="c.tone" />
         <sb-hint label="About the regime chip" [text]="explanation()" />
       </span>
     }

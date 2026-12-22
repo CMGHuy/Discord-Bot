@@ -26,7 +26,7 @@ import { Chip } from '../ui/chip';
             @if (b.since !== null) {
               <span class="since">since {{ b.since }} {{ b.since === 1 ? 'session' : 'sessions' }}</span>
             }
-            @if (b.pullback) { <sb-chip label="Pullback watch" tone="info" [caps]="false" /> }
+            @if (b.pullback) { <sb-chip label="Pullback watch" tone="info" /> }
             @if (b.numbers) { <span class="numbers num">{{ b.numbers }}</span> }
           </button>
           <div id="regime-detail" class="regime-detail" [hidden]="!open()">

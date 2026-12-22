@@ -80,24 +80,21 @@ export function qualityTone(value: number | string | null | undefined): ChipTone
  * Deliberately toneless by default: a horizon is not a judgement and does not
  * earn a colour. Use `qualityTone()` for the two that are judgements.
  *
- * Mono caps by default (v80 D4), so a tag reads as a tag and not as a word in
- * the sentence beside it. `caps` exists for the one chip that must keep its
- * case: a quality level is named `Lv4`, and `LV4` reads as something else.
-
+ * Mono, in the case its label is typed (v277 §1.3: normal case everywhere),
+ * so a quality level reads `Lv4` and an acronym reads as its caller typed it.
  *
- * v195 Phase 2: flat. One hairline frame (--border-strong) and the 4px
- * --chip-radius; the state tones tint, the quality tones colour the text.
+ * v195 Phase 2: flat. One hairline frame (--border-strong) and the
+ * --chip-radius corner; the state tones tint, the quality tones colour the text.
  */
 @Component({
   selector: 'sb-chip',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<span class="chip" [class]="tone()" [class.caps]="caps()">{{ label() }}</span>`,
+  template: `<span class="chip" [class]="tone()">{{ label() }}</span>`,
   styleUrl: './chip.component.scss',
 })
 export class Chip {
   readonly label = input.required<string>();
   readonly tone = input<ChipTone>('neutral');
-  readonly caps = input(true);
 }
 
 /**
@@ -108,7 +105,7 @@ export class Chip {
   selector: 'sb-quality-chip',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Chip],
-  template: `<sb-chip [label]="label()" [tone]="tone()" [caps]="false" />`,
+  template: `<sb-chip [label]="label()" [tone]="tone()" />`,
 })
 export class QualityChip {
   /** A confidence level (1–5) or a tier (`A`/`B`/`C`). */
