@@ -180,3 +180,9 @@ def test_record_phase_delivered_replay_and_delivered_rows_change_nothing(db_conn
     assert repo.record_delivered(event["event_id"], ["full-1"], now=later, conn=db_conn)
     assert not repo.record_phase_delivered(event["event_id"], ["mirror-2"], now=later,
                                            hold_s=45, conn=db_conn)
+
+
+def test_record_phase_delivered_rejects_a_negative_hold(db_conn):
+    with pytest.raises(ValueError, match="invalid_retry_state"):
+        NotifyQueueRepository().record_phase_delivered("E", ["mirror-1"], now=NOW,
+                                                       hold_s=-1, conn=db_conn)
