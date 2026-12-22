@@ -126,6 +126,16 @@ class PlanStateProcessorTest {
     }
 
     @Test
+    void aTradeClosedForAnUnseenPlanFillsTickerDirectionAndEntry() throws Exception {
+        pipe("TradeClosed", "p-1", "e-1", T0);
+        PlanState state = store.get("p-1");
+        assertEquals("NVDA", state.ticker());
+        assertEquals("bullish", state.direction());
+        assertEquals(100.0, state.entry());
+        assertNull(state.createdAt());
+    }
+
+    @Test
     void aReplayedEventForwardsNothing() throws Exception {
         pipe("PlanCreated", "p-1", "e-1", T0);
         pipe("PlanCreated", "p-1", "e-1", T0);
