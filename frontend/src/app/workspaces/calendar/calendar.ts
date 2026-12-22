@@ -357,7 +357,7 @@ const SIGNED_METRICS: ReadonlySet<CalendarMetric> = new Set<CalendarMetric>(['r'
         <sb-panel class="weekday-panel" heading="By weekday (all history)" [divided]="true">
           <table class="dow">
             <thead>
-              <tr><th>Day</th><th class="num">Avg</th><th class="num">Win rate</th><th class="num">n</th></tr>
+              <tr><th>Day</th><th class="num">Avg</th><th class="num">Win rate</th><th class="num">N</th></tr>
             </thead>
             <tbody>
               @for (weekday of store.weekdays(); track weekday.weekday) {
@@ -374,7 +374,7 @@ const SIGNED_METRICS: ReadonlySet<CalendarMetric> = new Set<CalendarMetric>(['r'
         <sb-panel class="weekday-panel month-weekday-panel" [heading]="'By weekday (' + label() + ')'" [divided]="true">
           <table class="dow">
             <thead>
-              <tr><th>Day</th><th class="num">Avg</th><th class="num">Win rate</th><th class="num">n</th></tr>
+              <tr><th>Day</th><th class="num">Avg</th><th class="num">Win rate</th><th class="num">N</th></tr>
             </thead>
             <tbody>
               @for (weekday of store.monthWeekdays(); track weekday.weekday) {
