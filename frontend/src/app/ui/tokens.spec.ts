@@ -789,12 +789,12 @@ describe('v277 §1.3: the type scale', () => {
 });
 
 /** v179 §3.3: every numeric value uses one face, named once. v277 §1.3: that
- *  face is IBM Plex Mono, through --font-mono; words are set in Plex Sans. */
+ *  face is SB Desk Mono, through --font-mono; words are set in SB Desk Sans. */
 describe('v179: one numeric face', () => {
-  it('declares --font-num through --font-mono, which is Plex Mono, not the words face', () => {
+  it('declares --font-num through --font-mono, which is SB Desk Mono, not the words face', () => {
     expect(CSS).toMatch(/^\s*--font-num:\s*var\(--font-mono\);/m);
     expect(resolveToken('--font-num')).toBe(resolveToken('--font-mono'));
-    expect(resolveToken('--font-mono')).toMatch(/^"IBM Plex Mono", /);
+    expect(resolveToken('--font-mono')).toMatch(/^"SB Desk Mono", /);
     expect(resolveToken('--font-mono')).not.toBe(resolveToken('--font-sans'));
   });
 });

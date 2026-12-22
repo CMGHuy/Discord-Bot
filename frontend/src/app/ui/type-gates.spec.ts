@@ -12,7 +12,7 @@ import { StyleRule, styleRules } from './testing/style-rules';
  *
  * - tabular: a rule that reads --font-num or --font-mono, or styles a .num
  *   cell, sets `font-variant-numeric: tabular-nums` (index Decision 4:
- *   everywhere, no exemptions; it changes only digits). IBM Plex's digits
+ *   everywhere, no exemptions; it changes only digits). SB Desk's digits
  *   already share one advance (v277), so today it changes nothing; it
  *   stays so a later face swap cannot misalign a column.
  * - faint: --text-faint is a divider colour (the corrected spec §1), so no

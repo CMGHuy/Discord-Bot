@@ -113,7 +113,7 @@ a:hover {
 /* v80 D3 -- the one label style, the single definition every component
  * and workspace uses. v277 §1.3: normal case and no tracking, so a label
  * reads as typed and an acronym is written in capitals in the template.
- * Weight 500 in --font-mono, IBM Plex Mono since v277 (static 400, 500
+ * Weight 500 in --font-mono, SB Desk Mono since v277 (static 400, 500
  * and 600 faces: nothing is synthesised). */
 .sb-label {
   font-family: var(--font-mono);

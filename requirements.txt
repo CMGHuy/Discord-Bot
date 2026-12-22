@@ -111,7 +111,7 @@ pytest-xdist>=3.8
 # Not used by testrun.py or CI's suite jobs; only the audit's collect/gate runs pass --cov.
 pytest-cov>=6.0
 # v240 §2, v277 §1.3: fontTools (installed with matplotlib) needs Brotli to read
-# woff2: the vendored IBM Plex files in tests/dev/test_vendored_fonts.py and
+# woff2: the vendored SB Desk (IBM Plex subset) files in tests/dev/test_vendored_fonts.py and
 # scripts/dev/font_fallback_metrics.py.
 Brotli>=1.1.0
 

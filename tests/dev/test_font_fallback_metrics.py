@@ -1,7 +1,7 @@
 """scripts/dev/font_fallback_metrics.py (spec v277 §1.3): the numbers that
 scale a local fallback face to a vendored web font. The formula is checked
 on a synthetic font built here, so no system font is needed; the vendored
-Plex Mono pins the one real result whose arithmetic is exact (a monospace
+SB Desk Mono pins the one real result whose arithmetic is exact (a monospace
 font has one advance, so the letter weighting cannot move it)."""
 import sys
 from pathlib import Path
@@ -14,7 +14,7 @@ sys.path.insert(0, str(REPO / "scripts" / "dev"))
 import font_fallback_metrics as ffm  # noqa: E402
 
 LETTERS = "abcdefghijklmnopqrstuvwxyz"
-PLEX_MONO_400 = REPO / "swingbot/admin/static/vendor/plex-mono/ibm-plex-mono-latin-400-normal.woff2"
+DESK_MONO_400 = REPO / "swingbot/admin/static/vendor/plex-mono/sb-desk-mono-latin-400-normal.woff2"
 
 
 def _probe_font(path: Path, *, advance: int, space: int, ascent: int = 1025,
@@ -94,8 +94,8 @@ def test_the_five_fallbacks_are_the_ones_fonts_scss_uses():
         assert fallback.source, name
 
 
-def test_the_vendored_plex_mono_against_courier_new():
-    assert ffm.fallback_metrics(PLEX_MONO_400, "courier-new") == {
+def test_the_vendored_desk_mono_against_courier_new():
+    assert ffm.fallback_metrics(DESK_MONO_400, "courier-new") == {
         "size-adjust": "99.98%",
         "ascent-override": "102.52%",
         "descent-override": "27.50%",
@@ -104,7 +104,7 @@ def test_the_vendored_plex_mono_against_courier_new():
 
 
 def test_the_cli_prints_the_four_declarations(capsys):
-    assert ffm.main([str(PLEX_MONO_400), "courier-new"]) == 0
+    assert ffm.main([str(DESK_MONO_400), "courier-new"]) == 0
     assert capsys.readouterr().out == (
         "  size-adjust: 99.98%;\n"
         "  ascent-override: 102.52%;\n"
@@ -115,6 +115,6 @@ def test_the_cli_prints_the_four_declarations(capsys):
 
 def test_the_cli_rejects_an_unknown_fallback(capsys):
     with pytest.raises(SystemExit) as exit_info:
-        ffm.main([str(PLEX_MONO_400), "helvetica"])
+        ffm.main([str(DESK_MONO_400), "helvetica"])
     assert exit_info.value.code == 2
     assert "invalid choice" in capsys.readouterr().err
