@@ -10,7 +10,7 @@ export interface RegimeChipView { label: string; tone: ChipTone; text: string }
 /** v239: the engine's shadow action stamped on the plan at issue (spec § Plan-card chip). */
 const CHIPS: Readonly<Record<string, RegimeChipView>> = {
   would_veto: { label: 'would skip', tone: 'bad', text: '× would skip' },
-  caution: { label: 'caution', tone: 'warn', text: '! caution' },
+  caution: { label: 'caution', tone: 'warn', text: 'caution' },
   pullback_watch: { label: 'pullback watch', tone: 'info', text: '↺ pullback watch' },
   aligned: { label: 'aligned', tone: 'neutral', text: 'aligned' },
 };

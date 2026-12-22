@@ -11,7 +11,7 @@ import { Hint } from '../../../ui/hint';
  * computed server-side (`partials.py::runner_endings`); these helpers only
  * format it. Statistics only: nothing here is a gate or a rule. */
 
-export type EndingTone = 'pos' | 'neg' | 'warn' | 'accent';
+export type EndingTone = 'pos' | 'neg' | 'muted' | 'accent';
 export interface EndingMeta { label: string; card: string; tone: EndingTone; hint: string; }
 
 export const RUNNER_ENDINGS_HINT =
@@ -26,8 +26,8 @@ export const ENDING_META: Record<PartialsEnding, EndingMeta> = {
   tp2: { label: 'TP2', card: 'Runner at TP2', tone: 'pos', hint: '' },
   trail: { label: 'Trailing stop', card: 'Trailing stop', tone: 'accent', hint: '' },
   floor: { label: 'Breakeven', card: 'Runner at breakeven', tone: 'neg', hint: BREAKEVEN_HINT },
-  other: { label: 'Other', card: 'Other', tone: 'warn', hint: 'Stall, time, manual and unrecorded closes.' },
-  giveback: { label: 'Giveback (any ending)', card: 'Giveback', tone: 'warn', hint: GIVEBACK_HINT },
+  other: { label: 'Other', card: 'Other', tone: 'muted', hint: 'Stall, time, manual and unrecorded closes.' },
+  giveback: { label: 'Giveback (any ending)', card: 'Giveback', tone: 'muted', hint: GIVEBACK_HINT },
 };
 
 export interface EndingCardView {

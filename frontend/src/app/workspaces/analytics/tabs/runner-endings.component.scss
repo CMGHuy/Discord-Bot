@@ -12,8 +12,8 @@
 [data-tone='neg'] {
   --tone: var(--neg);
 }
-[data-tone='warn'] {
-  --tone: var(--warn);
+[data-tone='muted'] {
+  --tone: var(--text-muted);
 }
 [data-tone='accent'] {
   --tone: var(--accent);

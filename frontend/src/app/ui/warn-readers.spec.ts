@@ -41,6 +41,9 @@ const KEEP: Readonly<Record<string, readonly [template: string, proof: string]>>
   'app/ui/layout.panel.component.scss': ['app/ui/layout.ts', WARNING_ICON],
   'app/ui/metric-card.component.scss': ['app/ui/metric-card.ts', WARNING_ICON],
   'app/ui/metric-chip.component.scss': ['app/ui/metric-chip.ts', WARNING_ICON],
+  'app/workspaces/analytics/tabs/rth-cf.component.scss': ['app/workspaces/analytics/tabs/rth-cf.ts', WARNING_ICON],
+  'app/workspaces/analytics/tabs/tuning.component.scss': ['app/workspaces/analytics/tabs/tuning.ts', WARNING_ICON],
+  'app/workspaces/plans/plan-detail.component.scss': ['app/workspaces/plans/plan-detail.ts', WARNING_ICON],
 };
 
 const EXEMPT: Readonly<Record<string, string>> = {
@@ -51,15 +54,6 @@ const EXEMPT: Readonly<Record<string, string>> = {
 };
 
 const PENDING_WARN: readonly string[] = [
-  'app/workspaces/analytics/scope-bar.component.scss', 'app/workspaces/analytics/tabs/benchmark.component.scss',
-  'app/workspaces/analytics/tabs/override-fidelity-panel.component.scss',
-  'app/workspaces/analytics/tabs/overview.component.scss', 'app/workspaces/analytics/tabs/rth-cf.component.scss',
-  'app/workspaces/analytics/tabs/runner-endings.component.scss', 'app/workspaces/analytics/tabs/tuning.component.scss',
-  'app/workspaces/analytics/tabs/variance-band-panel.component.scss', 'app/workspaces/calendar/calendar.component.scss',
-  'app/workspaces/calendar/day/calendar-day.component.scss', 'app/workspaces/cancels/cancels-summary.component.scss',
-  'app/workspaces/dashboard/dashboard.component.scss', 'app/workspaces/dashboard/panels/equity-candles.component.scss',
-  'app/workspaces/dashboard/panels/trading-performance.component.scss',
-  'app/workspaces/plans/plan-detail.component.scss', 'app/workspaces/reports/gates-tab.component.scss',
   'app/workspaces/risk/risk.component.scss', 'app/workspaces/system/logs-tab.component.scss',
   'app/workspaces/system/providers-tab.component.scss', 'app/workspaces/system/scan-tab.component.scss',
   'app/workspaces/system/settings-tab.component.scss', 'app/workspaces/system/system.component.scss',

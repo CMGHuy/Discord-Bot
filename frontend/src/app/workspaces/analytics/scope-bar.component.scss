@@ -25,13 +25,13 @@
 }
 .fx-caveat {
   font-size: var(--text-micro);
-  color: var(--warn);
+  color: var(--text-muted);
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .all-time {
   font-size: var(--text-micro);
-  color: var(--warn);
+  color: var(--text-muted);
 }
 /* v246 §A2: on a phone the scope line is the bar's full width, so the
    full-row Units field fills the row and its segments split it evenly. */

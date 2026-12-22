@@ -8,7 +8,7 @@ import { RegimeChip, regimeChip } from './regime-chip';
 describe('regimeChip', () => {
   it.each([
     ['would_veto', { label: 'would skip', tone: 'bad', text: '× would skip' }],
-    ['caution', { label: 'caution', tone: 'warn', text: '! caution' }],
+    ['caution', { label: 'caution', tone: 'warn', text: 'caution' }],
     ['pullback_watch', { label: 'pullback watch', tone: 'info', text: '↺ pullback watch' }],
     ['aligned', { label: 'aligned', tone: 'neutral', text: 'aligned' }],
   ])('maps %s to its words, colour and text prefix', (action, chip) => {

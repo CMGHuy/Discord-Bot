@@ -52,7 +52,7 @@
 .stale-hint {
   margin: 0 0 var(--space-10);
   font-size: var(--text-chip);
-  color: var(--warn);
+  color: var(--text-muted);
 }
 .mobile-summary {
   display: none;
@@ -156,8 +156,5 @@
   }
   .mobile-summary [data-tone='neg'] strong {
     color: var(--neg);
-  }
-  .mobile-summary [data-tone='warn'] strong {
-    color: var(--warn);
   }
 }
