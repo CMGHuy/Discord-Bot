@@ -1,32 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { resolveToken } from './testing/resolve-token';
-
-/** sRGB hex -> OKLab: the space the dataviz palette validator measures in
- *  (spec v80 D2). One metric for every colour gate: under the CIE76 formula
- *  this spec used before, the old pink resistance line sat 15.4 from --neg and
- *  passed, though it reads as a loss (5.9 in OKLab). Thresholds are unchanged. */
-function oklab(hex: string): [number, number, number] {
-  const to = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-  const r = to(parseInt(hex.slice(1, 3), 16) / 255);
-  const g = to(parseInt(hex.slice(3, 5), 16) / 255);
-  const b = to(parseInt(hex.slice(5, 7), 16) / 255);
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  return [
-    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
-    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
-  ];
-}
-
-/** OKLab distance x100, the validator's scale. */
-function deltaE(a: string, b: string): number {
-  const [l1, a1, b1] = oklab(a);
-  const [l2, a2, b2] = oklab(b);
-  return 100 * Math.hypot(l1 - l2, a1 - a2, b1 - b2);
-}
+import { deltaE, oklab } from './testing/colour-distance';
 
 /** OKLCH lightness and chroma, for the validator's band and floor. */
 function oklch(hex: string): { l: number; c: number } {
@@ -37,6 +12,13 @@ function oklch(hex: string): { l: number; c: number } {
 const SERIES = Array.from({ length: 6 }, (_, i) => `--chart-${i + 1}`);
 
 describe('the chart series namespace', () => {
+  // The same pair test_chart_theme.py pins: the old pink resistance line was
+  // 5.9 from loss in OKLab (15.4 under CIE76) and read as a loss.
+  it('measures OKLab distance on the validator scale', () => {
+    expect(Math.abs(deltaE('#ec407a', '#ff5470') - 5.9)).toBeLessThan(0.1);
+    expect(Math.abs(deltaE('#c97a22', '#ff5470') - 15.6)).toBeLessThan(0.1);
+  });
+
   for (const name of SERIES) {
     it(`defines ${name}`, () => expect(resolveToken(name)).toMatch(/^#[0-9a-f]{6}$/i));
   }
