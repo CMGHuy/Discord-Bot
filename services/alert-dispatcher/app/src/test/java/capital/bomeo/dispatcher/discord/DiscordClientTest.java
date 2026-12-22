@@ -63,6 +63,7 @@ class DiscordClientTest {
         assertThat(response).isEqualTo(new DiscordResponse.Ok("1300000000000000001"));
         wm.verify(postRequestedFor(urlEqualTo(PATH))
                 .withHeader("Authorization", equalTo("Bot live-token"))
+                .withHeader("User-Agent", equalTo("DiscordBot (https://bomeo-capital.com, 1.0.0)"))
                 .withHeader("Content-Type", containing("application/json"))
                 .withRequestBody(matchingJsonPath("$.nonce", equalTo(NONCE)))
                 .withRequestBody(matchingJsonPath("$.enforce_nonce", equalTo("true")))
@@ -145,6 +146,14 @@ class DiscordClientTest {
                 .withHeader("X-RateLimit-Global", "true")));
         assertThat(client().send(alertPost("x", 0, null, null), "t"))
                 .isEqualTo(new DiscordResponse.RateLimited(Duration.ofSeconds(4), true));
+    }
+
+    @Test
+    void a429BodyAloneCanFlagTheLimitAsGlobal() {
+        wm.stubFor(post(urlEqualTo(PATH)).willReturn(aResponse().withStatus(429)
+                .withHeader("Content-Type", "application/json").withBody("{\"retry_after\":1.0,\"global\":true}")));
+        assertThat(client().send(alertPost("x", 0, null, null), "t"))
+                .isEqualTo(new DiscordResponse.RateLimited(Duration.ofSeconds(1), true));
     }
 
     @Test

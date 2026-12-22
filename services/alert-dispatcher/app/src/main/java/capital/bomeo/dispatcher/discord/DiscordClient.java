@@ -31,6 +31,8 @@ public class DiscordClient {
     public static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
     public static final Duration READ_TIMEOUT = Duration.ofSeconds(10);
 
+    /// Discord's required form, `DiscordBot ($url, $version)`; the version is this module's.
+    private static final String USER_AGENT = "DiscordBot (https://bomeo-capital.com, 1.0.0)";
     private static final int ERROR_BODY_LIMIT = 500;
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
@@ -75,6 +77,7 @@ public class DiscordClient {
         return http.post()
                 .uri("/channels/{channelId}/messages", post.channelId())
                 .header(HttpHeaders.AUTHORIZATION, "Bot " + token)
+                .header(HttpHeaders.USER_AGENT, USER_AGENT)
                 .contentType(multipart ? MediaType.MULTIPART_FORM_DATA : MediaType.APPLICATION_JSON)
                 .body(body(post))
                 .exchange((request, response) -> {
