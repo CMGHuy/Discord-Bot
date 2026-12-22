@@ -82,6 +82,7 @@ def test_number_bounds(attr, lo, hi):
     ("2026-12-20T00:00:00", None),  # no offset: refused, never guessed
     ("2026-12-20T00:00:00Z", datetime(2026, 12, 20, tzinfo=timezone.utc)),
     ("2026-12-20T01:30:00+01:00", datetime(2026, 12, 20, 0, 30, tzinfo=timezone.utc)),
+    ("9999-12-31T23:59:59-01:00", None),  # past datetime.max once in UTC
 ])
 def test_plan_events_since(monkeypatch, raw, expected):
     monkeypatch.setattr(config, "PLAN_EVENTS_SINCE", raw)
