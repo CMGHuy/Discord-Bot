@@ -45,6 +45,28 @@ def _clear_lease(event):
     event.update(lease_token=None, lease_owner=None, lease_until=None)
 
 
+_TS = sa.TIMESTAMP(timezone=True)
+
+
+def _payload_text(key):
+    return queue.c.doc[("payload", key)].astext
+
+
+def _payload_time(key):
+    return sa.cast(_payload_text(key), _TS)
+
+
+def _not_held(now):
+    """v276 fencing rule 4/5: a handed-off row waits for the result consumer
+    until its `held_until`; a row without the key (JSON null) is not held."""
+    held = _payload_time(HELD_UNTIL)
+    return sa.or_(held.is_(None), held <= now)
+
+
+def _without(payload: dict, *keys) -> dict:
+    return {key: value for key, value in payload.items() if key not in keys}
+
+
 def _message_ids(message_ids) -> list[str]:
     ids = [str(value).strip() for value in (message_ids or ())]
     if not ids or not all(ids):
@@ -93,12 +115,17 @@ class NotifyQueueRepository(Repository):
     def pending(self, *, conn=None) -> int:
         return self.count(conn=conn, where=queue.c.delivered_at.is_(None))
 
-    def claim_one(self, owner: str, *, now, conn=None) -> dict | None:
+    def claim_one(self, owner: str, *, now, results_healthy: bool = True,
+                  conn=None) -> dict | None:
+        """Lease the next due row. While the result consumer is unhealthy (v276),
+        a handed-off row is skipped until its `held_until`."""
         _check_now(now)
         if not owner:
             raise ValueError("owner_required")
         available = sa.and_(queue.c.delivered_at.is_(None), queue.c.next_attempt_at <= now,
             sa.or_(queue.c.lease_until.is_(None), queue.c.lease_until <= now))
+        if not results_healthy:
+            available = sa.and_(available, _not_held(now))
         statement = sa.select(queue).where(available).order_by(
             queue.c.next_attempt_at, queue.c.queued_at, queue.c.event_id
         ).limit(1).with_for_update(skip_locked=True)
@@ -131,6 +158,7 @@ class NotifyQueueRepository(Repository):
                 return False
             event.update(delivered_message_id=str(message_id), delivered_at=now.isoformat(),
                          blocked=False, last_error=None)
+            event["payload"] = _without(event["payload"], DIRECT_ONCE)
             _clear_lease(event)
             self._write(connection, event)
         return True
@@ -208,6 +236,89 @@ class NotifyQueueRepository(Repository):
             self._write(connection, event)
         return True
 
+    def get(self, event_id: str, *, conn=None) -> dict | None:
+        """Any row, delivered or not; no lock."""
+        rows = self.list_all(conn=conn, where=queue.c.event_id == event_id)
+        return rows[0] if rows else None
+
+    def defer(self, event_id: str, token: str, *, now: datetime, delay_s: float,
+              conn=None) -> bool:
+        """v276: put an owned row back without spending the claim's attempt
+        (floor 0). `last_error`, `blocked` and the payload stay."""
+        _check_now(now)
+        if not token or delay_s < 0:
+            raise ValueError("invalid_retry_state")
+        with self._tx(conn) as connection:
+            event = self._owned(connection, event_id, token, now)
+            if event is None:
+                return False
+            event.update(next_attempt_at=(now + timedelta(seconds=delay_s)).isoformat(),
+                         attempt_count=max(0, int(event.get("attempt_count", 0)) - 1))
+            _clear_lease(event)
+            self._write(connection, event)
+        return True
+
+    def reschedule_handoff(self, event_id: str, token: str, *, now: datetime, delay_s: float,
+                           error_code: str, direct_once: bool = False,
+                           updates: dict | None = None, conn=None) -> bool:
+        """v276: apply a failed hand-off result. Counts the attempt, drops
+        `held_until` (an applied result is never held) and never blocks."""
+        _check_now(now)
+        if not token or delay_s < 0 or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", error_code):
+            raise ValueError("invalid_retry_state")
+        with self._tx(conn) as connection:
+            event = self._owned(connection, event_id, token, now)
+            if event is None:
+                return False
+            payload = _without({**event["payload"], **(updates or {})}, HELD_UNTIL)
+            if direct_once:
+                payload[DIRECT_ONCE] = True
+            validate_payload(event["kind"], payload)
+            event.update(payload=payload,
+                         next_attempt_at=(now + timedelta(seconds=delay_s)).isoformat(),
+                         last_error=error_code, blocked=False,
+                         attempt_count=int(event.get("attempt_count", 0)) + 1)
+            _clear_lease(event)
+            self._write(connection, event)
+        return True
+
+    def handoff_status(self, *, now: datetime, conn=None) -> dict:
+        """v276, undelivered rows only: ever handed off, still owned by Java,
+        held for the result consumer, and the oldest due row's wait."""
+        _check_now(now)
+        handed = _payload_text(HANDED_OFF_AT).is_not(None)
+        held_until = _payload_time(HELD_UNTIL)
+        grace = _payload_time(HANDOFF_DEADLINE) + timedelta(seconds=HANDOFF_GRACE_S)
+        live = queue.c.lease_until > now
+        statement = sa.select(
+            sa.func.count().filter(handed),
+            sa.func.count().filter(sa.and_(held_until.is_not(None), live,
+                                           queue.c.lease_until <= grace)),
+            sa.func.count().filter(sa.and_(held_until > now,
+                                           sa.not_(live) | queue.c.lease_until.is_(None))),
+            sa.func.min(queue.c.next_attempt_at).filter(queue.c.next_attempt_at <= now),
+        ).select_from(queue).where(queue.c.delivered_at.is_(None))
+        with self._tx(conn) as connection:
+            handed_off, in_flight, held, oldest = connection.execute(statement).one()
+        due = None if oldest is None else max(0.0, (now - oldest).total_seconds())
+        return dict(handed_off=int(handed_off), in_flight=int(in_flight), held=int(held),
+                    oldest_due_s=due)
+
+    def earlier_undelivered(self, event: dict, *, conn=None) -> bool:
+        """v276 ordering gate: is an earlier row of the same plan still undelivered?"""
+        plan_id = (event.get("payload") or {}).get("plan_id")
+        if not plan_id:
+            return False
+        queued = _instant(event["queued_at"])
+        earlier = sa.or_(queue.c.queued_at < queued,
+                         sa.and_(queue.c.queued_at == queued,
+                                 queue.c.event_id < event["event_id"]))
+        statement = sa.select(sa.literal(True)).select_from(queue).where(
+            queue.c.delivered_at.is_(None), _payload_text("plan_id") == str(plan_id),
+            queue.c.event_id != event["event_id"], earlier).limit(1)
+        with self._tx(conn) as connection:
+            return connection.execute(statement).scalar_one_or_none() is not None
+
     def reschedule(self, event_id, token, *, now, delay_s, error_code, blocked, conn=None) -> bool:
         _check_now(now)
         if not token or delay_s < 0 or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", error_code):
@@ -219,6 +330,7 @@ class NotifyQueueRepository(Repository):
             changed = blocked and (not event.get("blocked") or event.get("last_error") != error_code)
             event.update(next_attempt_at=(now + timedelta(seconds=delay_s)).isoformat(),
                          last_error=error_code, blocked=bool(blocked))
+            event["payload"] = _without(event["payload"], DIRECT_ONCE)
             _clear_lease(event)
             self._write(connection, event)
         if changed:
