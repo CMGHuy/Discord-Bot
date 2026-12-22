@@ -26,12 +26,13 @@ export const NAVY_SELECTOR = ':root[data-theme="navy"]';
 /**
  * The tokens the Navy block re-points, in _tokens.scss order: the ground and
  * ink (v225), then the accent, the control border and P&L (v240 §1). Every
- * other token is shared by both themes (_tokens.scss header).
+ * other token is shared by both themes (_tokens.scss header). v277 keeps
+ * Navy's white ink on its blue fills (--on-accent).
  */
 export const NAVY_TOKENS: readonly string[] = [
   '--bg', '--surface', '--surface-raised', '--surface-overlay', '--overlay-dim', '--scrim-blur',
   '--border', '--border-strong', '--text', '--text-secondary', '--text-muted', '--text-faint',
-  '--accent', '--accent-fill', '--accent-fill-hi', '--accent-soft',
+  '--accent', '--accent-fill', '--accent-fill-hi', '--accent-soft', '--on-accent',
   '--control-border', '--pos', '--neg', '--pos-soft', '--neg-soft',
 ];
 

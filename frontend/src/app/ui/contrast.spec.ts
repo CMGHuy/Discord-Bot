@@ -127,22 +127,22 @@ for (const theme of TOKEN_THEMES) {
 }
 
 /**
- * v240 §1: --control-border outlines inputs, selects and segmented controls,
- * so it is a non-text UI component colour and needs 3:1 against the ground
- * it sits on (WCAG 1.4.11). Navy only (index Decision 1): Black keeps its
- * strong hairline (about 1.5:1), a known gap the spec keeps with Black's
- * colours.
+ * v240 §1, v277 §1.2: --control-border outlines inputs, selects and segmented
+ * controls, a non-text UI component colour that needs 3:1 against its ground
+ * (WCAG 1.4.11). Trading desk has its own grey (3.03:1 at worst, on the
+ * overlay); Dark blue keeps v240's doctena blue, 3:1 on --bg and --surface.
  */
-describe('v240: --control-border clears 3:1 (navy)', () => {
+describe('--control-border clears 3:1 (v240, v277)', () => {
+  for (const bg of SURFACES) {
+    it(`graphite --control-border on ${bg} clears 3:1`, () => {
+      expect(ratio(resolveTokenIn('graphite', '--control-border'), resolveTokenIn('graphite', bg))).toBeGreaterThanOrEqual(3);
+    });
+  }
   for (const bg of ['--bg', '--surface']) {
-    it(`--control-border on ${bg} clears 3:1`, () => {
+    it(`navy --control-border on ${bg} clears 3:1`, () => {
       expect(ratio(resolveTokenIn('navy', '--control-border'), resolveTokenIn('navy', bg))).toBeGreaterThanOrEqual(3);
     });
   }
-
-  it('is the strong hairline under Black, so Black controls look as before', () => {
-    expect(resolveTokenIn('graphite', '--control-border')).toBe(resolveTokenIn('graphite', '--border-strong'));
-  });
 });
 
 /**

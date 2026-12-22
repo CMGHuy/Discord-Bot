@@ -345,42 +345,39 @@ describe('no workspace hand-rolls a control row', () => {
 });
 
 /**
- * v195 §1.1: the Graphite palette (supersedes v167 §2's Arctic Navy). Tier 2
+ * v277 §1.2: the Trading desk palette (supersedes v195 §1.1's Graphite). Tier 2
  * holds no colour, it references a tier-1 palette entry in styles/_palette.scss.
  * Two assertions per token -- the reference as written (the tier contract) and
  * the value it resolves to (the spec's table) -- so a palette edit that keeps
  * the names but drifts a value fails here as well as in contrast.spec.ts.
  */
-describe('v195 §1.1: the Graphite palette', () => {
+describe('v277 §1.2: the Trading desk palette', () => {
   const EXPECTED: [token: string, palette: string, value: string][] = [
-    ['--bg', '--graphite-950', '#0d0f12'],
-    ['--surface', '--graphite-900', '#15181d'],
-    ['--surface-raised', '--graphite-850', '#1c2128'],
-    ['--surface-overlay', '--graphite-800', '#1f242b'],
-    ['--overlay-dim', '--graphite-950-a72', 'rgba(13, 15, 18, 0.72)'],
-    ['--scrim-blur', '--graphite-950-a45', 'rgba(13, 15, 18, 0.45)'],
-    ['--border', '--graphite-750', '#23272e'],
-    ['--border-strong', '--graphite-700', '#2d333b'],
-    ['--text', '--grey-100', '#e6e8eb'],
-    ['--text-secondary', '--grey-300', '#c9d1d9'],
-    ['--text-muted', '--grey-400', '#9aa4b2'],
-    ['--text-faint', '--graphite-500', '#6b7280'],
-    ['--accent', '--steel-400', '#6ea8fe'],
-    ['--accent-fill', '--steel-600', '#2563c4'],
-    ['--accent-fill-hi', '--steel-500', '#2d6cd3'],
-    ['--on-accent', '--white', '#ffffff'],
-    ['--pos', '--green-500', '#3fb68b'],
-    // Spec table said #e5534b; amended to #f06e66 for WCAG AA on the raised
-    // and overlay surfaces and on its own tint (V195-2).
-    ['--neg', '--red-500', '#f06e66'],
-    ['--warn', '--amber-500', '#d29922'],
-    // Spec table said #b392f0; amended to #c193ed to clear OKLab dE 10 from
-    // the accent entry line in the Discord image (V195-2).
+    ['--bg', '--desk-950', '#0b0c0e'],
+    ['--surface', '--desk-900', '#121417'],
+    ['--surface-raised', '--desk-850', '#1a1d21'],
+    ['--surface-overlay', '--desk-800', '#1f2328'],
+    ['--overlay-dim', '--desk-950-a72', 'rgba(11, 12, 14, 0.72)'],
+    ['--scrim-blur', '--desk-950-a45', 'rgba(11, 12, 14, 0.45)'],
+    ['--border', '--desk-800', '#1f2328'],
+    ['--border-strong', '--desk-700', '#31363e'],
+    ['--control-border', '--desk-500', '#656d7a'],
+    ['--text', '--desk-100', '#e7e9ec'],
+    ['--text-secondary', '--desk-300', '#b4bac3'],
+    ['--text-muted', '--desk-400', '#8b939e'],
+    ['--text-faint', '--desk-510', '#666e79'],
+    ['--accent', '--desk-amber-400', '#eabf3a'],
+    ['--accent-fill', '--desk-100', '#e7e9ec'],
+    ['--accent-fill-hi', '--white', '#ffffff'],
+    ['--on-accent', '--desk-950', '#0b0c0e'],
+    ['--pos', '--desk-green-500', '#37b982'],
+    ['--neg', '--desk-red-400', '#ee5d5d'],
+    ['--warn', '--desk-orange-500', '#fd8706'],
     ['--info', '--violet-400', '#c193ed'],
-    ['--pos-soft', '--green-500-a12', 'rgba(63, 182, 139, 0.12)'],
-    ['--neg-soft', '--red-500-a12', 'rgba(240, 110, 102, 0.12)'],
-    ['--warn-soft', '--amber-500-a12', 'rgba(210, 153, 34, 0.12)'],
-    ['--accent-soft', '--steel-400-a18', 'rgba(110, 168, 254, 0.18)'],
+    ['--pos-soft', '--desk-green-500-a14', 'rgba(55, 185, 130, 0.14)'],
+    ['--neg-soft', '--desk-red-400-a10', 'rgba(238, 93, 93, 0.10)'],
+    ['--warn-soft', '--desk-orange-500-a14', 'rgba(253, 135, 6, 0.14)'],
+    ['--accent-soft', '--desk-amber-400-a14', 'rgba(234, 191, 58, 0.14)'],
     ['--info-soft', '--violet-400-a14', 'rgba(193, 147, 237, 0.14)'],
   ];
 
@@ -413,6 +410,13 @@ describe('v195 §1.1: the Graphite palette', () => {
       expect(source).not.toMatch(/--(?:navy|slate|sky|teal)-\d/);
     }
   });
+
+  it('deletes the Graphite, grey, steel and v195 valence entries: nothing reads them', () => {
+    const PALETTE = readFileSync(join(process.cwd(), 'src/styles/_palette.scss'), 'utf8');
+    const OLD = /--(?:graphite|grey|steel)-\d|--(?:green|red|amber)-500\b/;
+    for (const source of [stripComments(CSS), stripComments(PALETTE)]) expect(source).not.toMatch(OLD);
+    for (const { name, source } of allSources()) expect(stripComments(source), name).not.toMatch(OLD);
+  });
 });
 
 /**
@@ -440,6 +444,7 @@ describe('v240: the Navy block (doctena night)', () => {
     ['--accent-fill', '--doctena-blue-600', '#0072b0'],
     ['--accent-fill-hi', '--doctena-blue-700', '#005b8c'],
     ['--accent-soft', '--doctena-blue-500-a24', 'rgba(50, 142, 192, 0.24)'],
+    ['--on-accent', '--white', '#ffffff'],
     ['--control-border', '--doctena-blue-600', '#0072b0'],
     ['--pos', '--doctena-mint-400', '#53ceb5'],
     ['--neg', '--doctena-coral-400', '#f07a7a'],
@@ -449,7 +454,7 @@ describe('v240: the Navy block (doctena night)', () => {
   /* Shared by both themes. --quality-3 is absent on purpose: it is
    * var(--text-secondary), so it follows the ink. */
   const SHARED = [
-    '--on-accent', '--warn', '--info', '--warn-soft', '--info-soft',
+    '--warn', '--info', '--warn-soft', '--info-soft',
     '--quality-2', '--quality-4',
     '--chart-1', '--chart-2', '--chart-3', '--chart-4', '--chart-5', '--chart-6',
     '--scrim-soft', '--shadow-overlay',
@@ -469,7 +474,7 @@ describe('v240: the Navy block (doctena night)', () => {
     expect(NAVY_SELECTOR).toBe(':root[data-theme="navy"]');
     expect(stripComments(CSS).match(/:root\[data-theme="navy"\]/g)).toHaveLength(1);
     const at = CSS.search(NAVY_OPEN);
-    expect(at).toBeGreaterThan(CSS.search(/^\s*--text-faint:\s*var\(--graphite-500\);/m));
+    expect(at).toBeGreaterThan(CSS.search(/^\s*--text-faint:\s*var\(--desk-510\);/m));
     expect(at).toBeLessThan(CSS.indexOf(TIER3_BANNER));
   });
 
@@ -504,9 +509,9 @@ describe('v240: the Navy block (doctena night)', () => {
     expect(resolveTokenIn('navy', name)).toBe(resolveTokenIn('navy', source));
   });
 
-  it('gives Black a --control-border equal to its strong hairline, so Black controls look as before', () => {
-    expect(CSS).toMatch(/^\s*--control-border:\s*var\(--border-strong\);/m);
-    expect(resolveToken('--control-border')).toBe(resolveToken('--border-strong'));
+  it('gives Trading desk a control border of its own, not the hairline (v277 §1.2)', () => {
+    expect(CSS).toMatch(/^\s*--control-border:\s*var\(--desk-500\);/m);
+    expect(resolveToken('--control-border')).not.toBe(resolveToken('--border-strong'));
   });
 
   it('carries tier-3 tokens built on the ground over to Navy', () => {
@@ -536,7 +541,7 @@ describe('v240: the Navy block (doctena night)', () => {
     expect(header).toContain('v225');
     expect(header).toContain('v240');
     expect(header).toContain('--control-border');
-    expect(header).toMatch(/twenty-one tokens/i);
+    expect(header).toMatch(/twenty-two tokens/i);
     expect(header).toContain('--scrim-blur');
     expect(header).toMatch(/no light theme/i);
   });
@@ -643,10 +648,10 @@ describe('v167 §3: the tier-3 component tokens', () => {
     });
   }
 
-  /* v195 §1.2: the primary button is one flat fill, no gradient. */
-  it('resolves the flat button fill to the two Graphite fill blues', () => {
-    expect(resolveToken('--btn-fill')).toBe('#2563c4');
-    expect(resolveToken('--btn-fill-hover')).toBe('#2d6cd3');
+  /* v277 §1.2: the primary button is one flat light fill under dark ink. */
+  it('resolves the flat button fill to the Trading desk light fill and its white hover', () => {
+    expect(resolveToken('--btn-fill')).toBe('#e7e9ec');
+    expect(resolveToken('--btn-fill-hover')).toBe('#ffffff');
   });
 
   /* A gradient is an image: as background-color it is invalid and the

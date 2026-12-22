@@ -47,6 +47,7 @@ STYLE_PINS: tuple[tuple[str, str], ...] = (
     ("4f15a0f1fb8a6d1e", "v181"),  # v181 §5: saturated teal/red valence pair
     ("05dcbfb119a03e02", "v195a"),  # v195 Phase 6: THEME gains accent, entry reads it
     ("f04168edd2b2e287", "v195"),  # v195 §1.1: Graphite
+    ("ac23590d3bbc24ef", "v277"),  # v277 §1.2: Trading desk; THEME gains text-secondary
 )
 
 # constant -> the THEME key it must equal (the plan's D5 role table)
@@ -71,7 +72,7 @@ COLOUR_CONSTANTS = {
     "TRENDLINE_SUPPORT_COLOR": "chart-5",
     "AVWAP_COLOR": "info",
     "VOLUME_PROFILE_COLOR": "info",
-    "KC_COLOR": "text-muted",
+    "KC_COLOR": "text-secondary",
     "MACD_LINE_COLOR": "chart-1",
     "SIGNAL_LINE_COLOR": "chart-2",
     "RSI_LINE_COLOR": "chart-5",

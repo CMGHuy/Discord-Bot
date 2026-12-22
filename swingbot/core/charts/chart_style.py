@@ -51,19 +51,21 @@ if os.path.exists(_INTER_TTF):
 # same commit: cache.py folds it into every chart-cache key, and
 # test_chart_theme.py pins the (THEME digest, STYLE_VERSION) pair.
 # ---------------------------------------------------------------------------
+# v277 §1.2: Trading desk. text-secondary joins for the Keltner bands below.
 THEME = {
-    "bg": "#0d0f12",
-    "surface": "#15181d",
-    "surface-raised": "#1c2128",
-    "border": "#23272e",
-    "border-strong": "#2d333b",
-    "text": "#e6e8eb",
-    "text-muted": "#9aa4b2",
-    "text-faint": "#6b7280",
-    "accent": "#6ea8fe",
-    "pos": "#3fb68b",
-    "neg": "#f06e66",
-    "warn": "#d29922",
+    "bg": "#0b0c0e",
+    "surface": "#121417",
+    "surface-raised": "#1a1d21",
+    "border": "#1f2328",
+    "border-strong": "#31363e",
+    "text": "#e7e9ec",
+    "text-secondary": "#b4bac3",
+    "text-muted": "#8b939e",
+    "text-faint": "#666e79",
+    "accent": "#eabf3a",
+    "pos": "#37b982",
+    "neg": "#ee5d5d",
+    "warn": "#fd8706",
     "info": "#c193ed",
     "chart-1": "#4c8dff",
     "chart-2": "#bd6c18",
@@ -75,7 +77,7 @@ THEME = {
 # so a THEME change, or a rollback across one, never serves a PNG drawn in the
 # other palette from ./exports/chart_cache (spec v167 § 4). Bump it in the same
 # commit as THEME; tests/charts/test_chart_theme.py pins the pair (STYLE_PINS).
-STYLE_VERSION = "v195"
+STYLE_VERSION = "v277"
 
 CHART_BG = THEME["surface"]             # figure + every panel's background: TradingView's chart pane
 GRID_COLOR = THEME["border"]            # gridlines -- subtle, never competes with data
@@ -131,10 +133,10 @@ SIGNAL_LINE_COLOR = THEME["chart-2"]
 RSI_LINE_COLOR = THEME["chart-5"]
 
 # Keltner bands are background context on the price pane, dashed at 55%
-# alpha, so they take the neutral muted grey rather than a hue. Six series
-# cannot give seven price-pane roles each a hue >= 10 dE from every other:
-# chart-1/chart-6 sit 6.8 apart and chart-2/chart-4 6.2.
-KC_COLOR = THEME["text-muted"]
+# alpha, so they take a neutral grey rather than a hue. v277: text-secondary,
+# because the desk text-muted sits OKLab dE 9.7 from chart-5 (the stop-side
+# strategy and support line it shares the pane with).
+KC_COLOR = THEME["text-secondary"]
 
 # Volume Profile is drawn on EVERY chart, always -- both as the left-side
 # overlay (see chart_volume_profile._draw_volume_profile_overlay) and,

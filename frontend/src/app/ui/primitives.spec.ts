@@ -201,7 +201,7 @@ const HEX_ALLOWLIST = new Map<string, string[]>([
   // pre-paint script, and the inline html/body ground (Navy). They paint
   // before any stylesheet has loaded, so they cannot read var(--bg); the
   // cold-load describes below fail the moment one drifts from _palette.scss.
-  ['index.html', ['#00131f', '#00131f', '#0d0f12', '#00131f']],
+  ['index.html', ['#00131f', '#00131f', '#0b0c0e', '#00131f']],
 ]);
 
 describe('no colour is declared outside the token files', () => {
@@ -335,12 +335,12 @@ describe('the pre-paint theme script (v225, v240)', () => {
     vi.restoreAllMocks();
   });
 
-  it('holds each ground once: NAVY_BG is --doctena-950, GRAPHITE_BG is --graphite-950', () => {
+  it('holds each ground once: NAVY_BG is --doctena-950, GRAPHITE_BG is --desk-950', () => {
     const navy = script.match(/var NAVY_BG = '([^']+)';/)?.[1].toLowerCase();
     const graphite = script.match(/var GRAPHITE_BG = '([^']+)';/)?.[1].toLowerCase();
     expect(navy).toBe(resolveToken('--doctena-950').toLowerCase());
     expect(navy).toBe(NAVY);
-    expect(graphite).toBe(resolveToken('--graphite-950').toLowerCase());
+    expect(graphite).toBe(resolveToken('--desk-950').toLowerCase());
     expect(graphite).toBe(GRAPHITE);
     expect(script.match(/#[0-9a-f]{6}/gi)).toHaveLength(2);
   });
@@ -364,7 +364,7 @@ describe('the pre-paint theme script (v225, v240)', () => {
     const rules = injected();
     expect(rules).toHaveLength(1);
     expect(rules[0].textContent).toBe(
-      `html[data-theme="graphite"], html[data-theme="graphite"] body { background: ${resolveToken('--graphite-950')}; }`,
+      `html[data-theme="graphite"], html[data-theme="graphite"] body { background: ${resolveToken('--desk-950')}; }`,
     );
   });
 
