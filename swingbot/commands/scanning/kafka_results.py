@@ -357,8 +357,12 @@ class ResultConsumer:
         self._thread = threading.Thread(target=self._run, name="kafka-results", daemon=True)
         self._thread.start()
 
-    def stop(self, timeout_s: float = 5.0) -> None:
+    def signal_stop(self) -> None:
+        """Ask the thread to end without waiting for it."""
         self._stop.set()
+
+    def stop(self, timeout_s: float = 5.0) -> None:
+        self.signal_stop()
         if self._thread is not None:
             self._thread.join(timeout_s)
 
@@ -462,7 +466,8 @@ def ensure_running(bot) -> None:
     if _LAST_START is not None and now - _LAST_START < RESTART_BACKOFF_S:
         return
     replaced = _CONSUMER is not None
-    stop_consumer()
+    if replaced:
+        _CONSUMER.signal_stop()   # no join here: this runs on the bot loop
     _CONSUMER, _LAST_START = ResultConsumer(bot, bootstrap=bootstrap), now
     _CONSUMER.start()
     if replaced:

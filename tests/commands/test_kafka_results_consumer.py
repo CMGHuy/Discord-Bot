@@ -269,7 +269,9 @@ def test_the_thread_starts_subscribes_and_stops(bot):
     fake = FakeConsumer()
     consumer = _consumer(bot, fake)
     consumer.start()
+    first = consumer._thread
     consumer.start()                          # already alive: no second thread
+    assert consumer._thread is first
     time.sleep(0.1)
     assert consumer.alive() and fake.subscribed == [TOPIC_RESULTS]
     consumer.stop()
@@ -290,6 +292,52 @@ def test_a_dying_thread_ends_and_says_why(bot, caplog, factory, text):
     assert not consumer.alive() and text in caplog.text
 
 
+class _CloseFails(FakeConsumer):
+    def close(self):
+        raise RuntimeError("close boom")
+
+
+def test_a_failing_close_still_ends_the_thread(bot, caplog):
+    consumer = _consumer(bot, _CloseFails())
+    consumer.start()
+    consumer.stop()
+    assert not consumer.alive() and "consumer close failed" in caplog.text
+
+
+_RealConsumer = results.ResultConsumer
+
+
+class _StuckConsumer(FakeConsumer):
+    """poll() blocks until released, as a long apply would."""
+
+    def __init__(self):
+        super().__init__()
+        self.polling, self.release = threading.Event(), threading.Event()
+
+    def poll(self, timeout):
+        self.polling.set()
+        self.release.wait(10)
+
+
+def test_replacing_a_consumer_signals_it_without_waiting(supervised, bot, monkeypatch):
+    fake = _StuckConsumer()
+    old = _RealConsumer(bot, bootstrap="kafka:9092", repo=object(), factory=lambda conf: fake)
+    old.start()
+    try:
+        assert fake.polling.wait(5)
+        monkeypatch.setattr(results, "_CONSUMER", old)
+        monkeypatch.setattr(config, "KAFKA_BOOTSTRAP", "kafka2:9092")
+        began = time.monotonic()
+        results.ensure_running(bot)           # runs on the bot loop: must not join
+        assert time.monotonic() - began < 1.0
+        assert old._stop.is_set() and old.alive()
+        assert Recorder.started == ["kafka2:9092"]
+    finally:
+        fake.release.set()
+        old.stop()
+    assert not old.alive() and fake.closed
+
+
 class Recorder:
     started = []
 
@@ -302,6 +350,9 @@ class Recorder:
 
     def alive(self):
         return self.live
+
+    def signal_stop(self):
+        self.signalled = True
 
     def stop(self, timeout_s=5.0):
         self.stopped, self.live = True, False
@@ -346,7 +397,8 @@ def test_a_new_bootstrap_restarts_the_consumer(supervised, bot, monkeypatch):
     supervised.now += 31
     monkeypatch.setattr(config, "KAFKA_BOOTSTRAP", "kafka2:9092")
     results.ensure_running(bot)
-    assert old.stopped and Recorder.started == ["kafka:9092", "kafka2:9092"]
+    assert old.signalled and not old.stopped         # signalled, never joined
+    assert Recorder.started == ["kafka:9092", "kafka2:9092"]
 
 
 def test_stop_consumer_clears_it(supervised, bot):
