@@ -129,7 +129,8 @@ public class Dispatcher {
                 return new Failed(new Refused(errorOf(response), DeliveryResult.REASON_DISCORD_4XX));
             }
             Duration wait = waitFor(response, attempt);
-            if (!startsInTime(event, wait) || !slept(wait)) {
+            // Checked again after the sleep, which may overrun.
+            if (!startsInTime(event, wait) || !slept(wait) || !startsInTime(event, Duration.ZERO)) {
                 return new Failed(new Transient(errorOf(response), retryAfterOf(response)));
             }
         }

@@ -1,6 +1,7 @@
 package capital.bomeo.dispatcher.dispatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import capital.bomeo.dispatcher.discord.DiscordClient;
 import capital.bomeo.dispatcher.discord.DiscordResponse;
@@ -253,6 +254,27 @@ class DispatcherTest {
         assertThat(logged(() -> dispatch(event))).containsExactly(
                 "WARN post role=mirror attempt=1 response=ServerError[status=503]",
                 "INFO dispatched result=delivered landed=2/2");
+    }
+
+    /// A sleep may overrun: nothing is sent at or past the deadline, when the bot may already post the row.
+    @Test
+    void anOversleptWaitSendsNothingAtTheDeadline() throws Exception {
+        AlertEvent event = twoPosts(Duration.ofSeconds(20));
+        discord.then(new RateLimited(Duration.ofMillis(2500), false)).then(new Ok("501")).then(new Ok("502"));
+        Dispatcher d = new Dispatcher(discord, new DiscordTokens("live", "shadow"), clock, ZERO,
+                w -> clock.now = event.deadline());
+        assertThat(d.dispatch(event)).isEqualTo(new Retryable("discord_429", Duration.ofMillis(2500)));
+        assertThat(discord.calls).hasSize(1);
+    }
+
+    @Test
+    void anyOtherIllegalStateOfTheClientPropagates() throws Exception {
+        DiscordClient broken = new DiscordClient(RestClient.builder(), new RateLimiter(clock), "http://unused.invalid") {
+            @Override public DiscordResponse send(Post post, String token) { throw new IllegalStateException("other"); }
+        };
+        Dispatcher d = new Dispatcher(broken, new DiscordTokens("live", "shadow"), clock, ZERO, waits::add);
+        AlertEvent event = twoPosts(Duration.ofSeconds(20));
+        assertThatThrownBy(() -> d.dispatch(event)).isInstanceOf(IllegalStateException.class).hasMessage("other");
     }
 
     static List<String> logged(Runnable action) {
