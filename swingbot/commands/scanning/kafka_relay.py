@@ -2,7 +2,7 @@
 signed and published on alerts.v1 instead of posted, then handed off; anything
 that stops the publish sends the row direct."""
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from swingbot import config
 from swingbot.core.db.repositories.notify_queue import DIRECT_ONCE
@@ -33,6 +33,25 @@ def _defer(repo, event: dict, clock) -> None:
         log.warning("kafka_relay event=%s cause=stale_defer", event["event_id"])
 
 
+def _waited_out(event: dict, now) -> bool:
+    """The row has been due so long that order no longer outranks posting it."""
+    waited = now - datetime.fromisoformat(event["queued_at"])
+    return waited >= timedelta(seconds=config.ALERT_HELD_MAX_S)
+
+
+def _order_gate(repo, event: dict, clock, start) -> str | None:
+    """DEFERRED while an earlier row of the plan is undelivered, but never without
+    bound: DIRECT once the row waited ALERT_HELD_MAX_S. None = nothing ahead."""
+    if not repo.earlier_undelivered(event):
+        return None
+    if _waited_out(event, start):
+        log.warning("kafka_relay event=%s cause=order_wait_expired: posting direct",
+                    event["event_id"])
+        return DIRECT
+    _defer(repo, event, clock)
+    return DEFERRED
+
+
 def _store_recovered_marks(repo, event: dict, prepared, now) -> bool:
     """A recovered row's marks (`alert_delivery._prepare_recovered`) exist only in
     `prepared.event`. Store them before the publish, so the result consumer, which
@@ -61,7 +80,9 @@ def _mark_direct_once(repo, event: dict) -> None:
 
 def _record_hand_off(repo, event: dict, handed_off_at, deadline) -> None:
     """The envelope is on the topic, so a lost write is logged, never raised: the
-    row is claimed again after its lease and re-posted with the same nonces."""
+    row is claimed again after its lease and re-posted with the same nonces. A
+    raising write marks the row `direct_once` (the mark leaves the lease alone),
+    so that claim posts it directly instead of publishing it twice."""
     try:
         committed = repo.hand_off(event["event_id"], event["lease_token"], now=handed_off_at,
                                   deadline=deadline, held_max_s=config.ALERT_HELD_MAX_S)
@@ -69,28 +90,47 @@ def _record_hand_off(repo, event: dict, handed_off_at, deadline) -> None:
         swallowed(log, "ops.kafka_relay_hand_off", exc,
                   "kafka_relay event=%s cause=hand_off_storage_failed: %s",
                   event["event_id"], exc, level=logging.ERROR)
+        _mark_direct_once(repo, event)
         return
     if not committed:
         log.error("kafka_relay event=%s cause=stale_handoff: published, the row may be "
                   "re-posted with the same nonces", event["event_id"])
 
 
+def _signed_envelope(repo, event: dict, prepared, handed_off_at, deadline):
+    """(key, wire bytes, headers), or None for a row that cannot be put on the wire.
+    Retrying the build would fail the same way, so the row is marked for a direct
+    post; the breaker stays closed (the broker is not at fault)."""
+    try:
+        doc = envelope.build_envelope(event, prepared.phase, prepared.posts,
+                                      lease_token=event["lease_token"], deadline=deadline,
+                                      handed_off_at=handed_off_at)
+        value = envelope.encode(doc)
+        headers = {SIG_HEADER: sign(value, config.ALERT_SIGNING_SECRET)}
+        return envelope.record_key(doc), value, headers
+    except Exception as exc:
+        swallowed(log, "ops.kafka_relay_envelope", exc,
+                  "kafka_relay event=%s cause=envelope_failed: %s", event["event_id"], exc,
+                  level=logging.ERROR)
+        _mark_direct_once(repo, event)
+        return None
+
+
 async def _publish(repo, event: dict, prepared, clock, start, publisher, breaker) -> str:
     event_id = event["event_id"]
     handed_off_at = clock()   # after the prepare: a slow chart load costs Java no time
     deadline = handed_off_at + timedelta(seconds=config.ALERT_HANDOFF_DEADLINE_S)
-    doc = envelope.build_envelope(event, prepared.phase, prepared.posts,
-                                  lease_token=event["lease_token"], deadline=deadline,
-                                  handed_off_at=handed_off_at)
-    value = envelope.encode(doc)
+    built = _signed_envelope(repo, event, prepared, handed_off_at, deadline)
+    if built is None:
+        return DIRECT
+    key, value, headers = built
     if envelope.is_oversize(value):
         log.warning("kafka_relay oversize event=%s bytes=%d", event_id, len(value))
         return DIRECT
     if not _store_recovered_marks(repo, event, prepared, handed_off_at):
         return DEFERRED
-    headers = {SIG_HEADER: sign(value, config.ALERT_SIGNING_SECRET)}
     try:
-        await publisher.publish(envelope.TOPIC_ALERTS, envelope.record_key(doc), value, headers,
+        await publisher.publish(envelope.TOPIC_ALERTS, key, value, headers,
                                 timeout_s=PUBLISH_TIMEOUT_S)
     except kafka_client.PublishError as exc:
         breaker.trip()
@@ -107,12 +147,12 @@ async def relay_one(bot, repo, event: dict, clock, *, publisher=None, breaker=No
     """One claimed row: HANDED_OFF, DEFERRED, DIRECT, or what `prepare_event`
     returned instead of posts. The ordering gate comes first even for a row that
     will go direct, so a cancel never overtakes its plan's alert in Java's hands.
-    Raises what the gates, the envelope build and the pre-publish storage raise."""
+    Raises what the gates and the pre-publish storage raise."""
     breaker = BREAKER if breaker is None else breaker
     start = clock()
-    if repo.earlier_undelivered(event):
-        _defer(repo, event, clock)
-        return DEFERRED
+    ordered = _order_gate(repo, event, clock, start)
+    if ordered is not None:
+        return ordered
     if breaker.is_open() or (event.get("payload") or {}).get(DIRECT_ONCE) is True:
         return DIRECT
     prepared = await _prepare(bot, event)

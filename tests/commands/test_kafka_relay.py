@@ -35,9 +35,10 @@ class Clock:
 
 
 class Repo:
-    def __init__(self, *, earlier=False, defer=True, hand_off=True, owned=True):
+    def __init__(self, *, earlier=False, defer=True, hand_off=True, owned=True,
+                 mark=None):
         self.earlier, self.defer_result, self.hand_off_result = earlier, defer, hand_off
-        self.owned = owned
+        self.owned, self.mark_error = owned, mark
         self.trace = []
 
     def earlier_undelivered(self, event):
@@ -56,6 +57,8 @@ class Repo:
 
     def mark_payload(self, event_id, updates):
         self.trace.append(("mark", event_id, updates))
+        if self.mark_error is not None:
+            raise self.mark_error
         return True
 
     def mark_owned(self, event_id, token, updates, *, now):
@@ -296,3 +299,64 @@ def test_a_publish_failure_keeps_the_recovered_marks(wired):
     pub = Pub(error=kafka_client.PublishError("publish_timeout"))
     assert _relay(Repo(), event, pub=pub) == relay.DIRECT
     assert {**RECOVERED, DIRECT_ONCE: True}.items() <= event["payload"].items()
+
+
+@pytest.mark.parametrize("age_s, outcome", [
+    (299, relay.DEFERRED), (300, relay.DIRECT), (4000, relay.DIRECT)])
+def test_the_ordering_gate_stops_waiting_after_the_held_max(wired, age_s, outcome):
+    calls = wired(_prepared)
+    repo, pub = Repo(earlier=True), Pub()
+    event = {**_event(), "queued_at": (T0 - timedelta(seconds=age_s)).isoformat()}
+    assert _relay(repo, event, pub=pub) == outcome
+    assert calls == [] and pub.sent == []
+    assert [entry[0] for entry in repo.trace] == (
+        ["earlier", "defer"] if outcome == relay.DEFERRED else ["earlier"])
+
+
+def test_an_old_row_with_nothing_ahead_is_still_published(wired):
+    wired(_prepared)
+    event = {**_event(), "queued_at": (T0 - timedelta(hours=2)).isoformat()}
+    assert _relay(Repo(), event) == relay.HANDED_OFF
+
+
+@pytest.mark.parametrize("broken", ["build_envelope", "encode"])
+def test_an_envelope_that_cannot_be_built_goes_direct(wired, monkeypatch, caplog, broken):
+    def fail(*args, **kwargs):
+        raise ValueError("unsupported_send_kwarg:tts")
+
+    wired(_prepared)
+    monkeypatch.setattr(env, broken, fail)
+    repo, pub, breaker, event = Repo(), Pub(), _breaker(), _event()
+    assert _relay(repo, event, pub=pub, breaker=breaker) == relay.DIRECT
+    assert pub.sent == [] and not breaker.is_open()   # the broker is not at fault
+    assert repo.trace == [("earlier", "e-1"), ("mark", "e-1", {DIRECT_ONCE: True})]
+    assert event["payload"][DIRECT_ONCE] is True
+    assert "cause=envelope_failed: unsupported_send_kwarg:tts" in caplog.text
+
+
+def test_a_lost_direct_mark_still_goes_direct(wired, caplog):
+    wired(_prepared)
+    repo, breaker, event = Repo(mark=RuntimeError("db down")), _breaker(), _event()
+    pub = Pub(error=kafka_client.PublishError("publish_timeout"))
+    assert _relay(repo, event, pub=pub, breaker=breaker) == relay.DIRECT
+    assert breaker.is_open() and event["payload"][DIRECT_ONCE] is True
+    assert "cause=direct_mark_failed" in caplog.text
+
+
+@pytest.mark.parametrize("mark", [None, RuntimeError("db down")])
+def test_a_raising_hand_off_marks_the_row_for_a_direct_reclaim(wired, mark):
+    wired(_prepared)
+    repo, pub = Repo(hand_off=RuntimeError("db down"), mark=mark), Pub()
+    assert _relay(repo, _event(), pub=pub) == relay.HANDED_OFF
+    assert len(pub.sent) == 1
+    assert repo.trace[-1] == ("mark", "e-1", {DIRECT_ONCE: True})
+
+
+def test_a_reclaim_after_a_raising_hand_off_is_not_republished(wired):
+    wired(_prepared)
+    event, pub = _event(), Pub()
+    repo = Repo(hand_off=RuntimeError("db down"))
+    _relay(repo, event, pub=pub)
+    stored = {**_event()["payload"], **repo.trace[-1][2]}   # what the row holds, not our copy
+    assert _relay(repo, {**event, "payload": stored}, pub=pub) == relay.DIRECT
+    assert len(pub.sent) == 1
