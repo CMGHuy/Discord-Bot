@@ -8,6 +8,7 @@ import capital.bomeo.dispatcher.discord.DiscordTokens;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.*;
@@ -102,6 +103,29 @@ class HealthIndicatorsTest {
     }
 
     @Test
+    void aForbiddenTokenIsRejected() {
+        DISCORD.stubFor(get(urlEqualTo("/users/@me")).withHeader("Authorization", equalTo("Bot tok-forbidden"))
+                .willReturn(aResponse().withStatus(403)));
+        Health health = discord("tok-forbidden", "").health();
+        assertEquals(Status.DOWN, health.getStatus());
+        assertEquals("token_rejected", health.getDetails().get("reason"));
+        assertEquals("token_rejected", health.getDetails().get("live"));
+    }
+
+    @Test
+    void aTransportErrorIsUnknownWithoutShowingTheToken() throws Exception {
+        int closedPort;
+        try (ServerSocket socket = new ServerSocket(0)) {
+            closedPort = socket.getLocalPort();
+        }
+        Health health = new DiscordHealthIndicator(RestClient.builder().baseUrl("http://localhost:" + closedPort).build(),
+                new DiscordTokens("tok-live-secret", ""), clock).health();
+        assertEquals(Status.UNKNOWN, health.getStatus());
+        assertEquals("unreachable", health.getDetails().get("live"));
+        assertFalse(health.toString().contains("tok-live-secret"));
+    }
+
+    @Test
     void theProbeIsCachedForFiveMinutes() {
         DiscordHealthIndicator indicator = discord("tok-live-secret", "");
         indicator.health();
@@ -140,6 +164,9 @@ class HealthIndicatorsTest {
         Health streamsFailed = new KafkaHealthIndicator(() -> "cluster-1", () -> KafkaStreams.State.ERROR).health();
         assertEquals(Status.DOWN, streamsFailed.getStatus());
         assertEquals("streams_error", streamsFailed.getDetails().get("reason"));
+        Health streamsFailing = new KafkaHealthIndicator(() -> "cluster-1", () -> KafkaStreams.State.PENDING_ERROR).health();
+        assertEquals(Status.DOWN, streamsFailing.getStatus());
+        assertEquals("streams_error", streamsFailing.getDetails().get("reason"));
         assertEquals("NOT_STARTED", new KafkaHealthIndicator(() -> "c", () -> null).health().getDetails().get("streams"));
     }
 
