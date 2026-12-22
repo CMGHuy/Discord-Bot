@@ -1,0 +1,50 @@
+{
+  "analysed_at": null,
+  "deadline": "2026-12-16T15:00:25+00:00",
+  "event_id": "80a44420-d887-5acb-9294-71282f1c32be",
+  "handed_off_at": "2026-12-16T15:00:05+00:00",
+  "kind": "plan_transition",
+  "lease_token": "fixture-lease-token",
+  "phase": "single",
+  "plan_id": "P1",
+  "posts": [
+    {
+      "already_posted_message_id": null,
+      "attachment": null,
+      "channel_id": "5",
+      "components": null,
+      "content": "🚫 CANCEL ORDER · ▲ LONG NVDA · Plan cancelled",
+      "embeds": [
+        {
+          "color": 16098596,
+          "description": "This unfilled plan was cancelled. No position was filled.",
+          "fields": [
+            {
+              "inline": false,
+              "name": "Recorded transition",
+              "value": "NVDA · bullish\nPlan: P1\nTrade: Not linked\nPENDING → CANCELLED\nRecorded: 2026-10-28T12:00:00+00:00"
+            },
+            {
+              "inline": false,
+              "name": "Transition reason",
+              "value": "manual"
+            }
+          ],
+          "flags": 0,
+          "footer": {
+            "text": "MANAGE · plan P1 · Event 80a44420-d887-5acb-9294-71282f1c32be"
+          },
+          "timestamp": "2026-10-28T12:00:00+00:00",
+          "title": "Plan cancelled · NVDA",
+          "type": "rich"
+        }
+      ],
+      "flags": 0,
+      "nonce": "8b0f24a474e760ea34a393b2b",
+      "role": "single"
+    }
+  ],
+  "queued_at": "2026-10-28T12:00:00+00:00",
+  "schema_version": 1,
+  "shadow": false
+}

@@ -1,0 +1,15 @@
+{
+  "completed_at": "2026-12-16T15:00:08+00:00",
+  "error": "discord_400",
+  "event_id": "E1",
+  "handed_off_at": "2026-12-16T15:00:05+00:00",
+  "kind": "rejected",
+  "lease_token": "fixture-lease-token",
+  "phase": "single",
+  "plan_id": "00000000-0000-4000-8000-000000000276",
+  "posts": [],
+  "reason": "discord_4xx",
+  "retry_after_s": null,
+  "schema_version": 1,
+  "shadow": false
+}

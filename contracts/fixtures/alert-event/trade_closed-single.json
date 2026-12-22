@@ -1,0 +1,110 @@
+{
+  "analysed_at": null,
+  "deadline": "2026-12-16T15:00:25+00:00",
+  "event_id": "66ae8613-3cf3-5667-bb70-908d69bbbecc",
+  "handed_off_at": "2026-12-16T15:00:05+00:00",
+  "kind": "trade_closed",
+  "lease_token": "fixture-lease-token",
+  "phase": "single",
+  "plan_id": "P1",
+  "posts": [
+    {
+      "already_posted_message_id": null,
+      "attachment": null,
+      "channel_id": "5",
+      "components": null,
+      "content": "🏁 RESULT · ▲ LONG NVDA · CLOSED · 🔒 MANUAL CLOSE",
+      "embeds": [
+        {
+          "color": 10265519,
+          "description": "```ansi\n\u001b[1;32m▲ LONG\u001b[0m\n\u001b[1;36m100.00\u001b[0m → 110.00 / \u001b[1;31m95.00\u001b[0m\n  +10.0% \u001b[1;32m2.0R\u001b[0m\n```",
+          "fields": [
+            {
+              "inline": false,
+              "name": "Result",
+              "value": "MANUALLY CLOSED · P&L: +10.0% · Gain/Loss: +25.00$ · R: 2.0R"
+            },
+            {
+              "inline": true,
+              "name": "Setup",
+              "value": "? (?)"
+            },
+            {
+              "inline": true,
+              "name": "Direction",
+              "value": "LONG"
+            },
+            {
+              "inline": true,
+              "name": "Confidence",
+              "value": "? (Lv?)"
+            },
+            {
+              "inline": true,
+              "name": "Entry",
+              "value": "$100.00"
+            },
+            {
+              "inline": true,
+              "name": "Exit",
+              "value": "$110.00"
+            },
+            {
+              "inline": true,
+              "name": "Stop loss",
+              "value": "$95.00"
+            },
+            {
+              "inline": true,
+              "name": "Target",
+              "value": "$115.00"
+            },
+            {
+              "inline": false,
+              "name": "Held",
+              "value": "0d  (2026-10-28 → 2026-10-28)"
+            },
+            {
+              "inline": false,
+              "name": "📋 What happened",
+              "value": "This long trade opened at $100.00 and was closed manually after being held 0 minutes, exiting at $110.00 -- +10.0% (+25.00$, 2.0R)."
+            },
+            {
+              "inline": false,
+              "name": "Close reason",
+              "value": "manual"
+            },
+            {
+              "inline": false,
+              "name": "Trade ID",
+              "value": "`T1` · Plan Engine v2"
+            },
+            {
+              "inline": false,
+              "name": "Recorded transition",
+              "value": "NVDA · bullish\nPlan: P1\nTrade: T1\nACTIVE → closed\nRecorded: 2026-10-28T12:00:00+00:00"
+            },
+            {
+              "inline": false,
+              "name": "Transition reason",
+              "value": "manual"
+            }
+          ],
+          "flags": 0,
+          "footer": {
+            "text": "RESULT · plan P1 · Event 66ae8613-3cf3-5667-bb70-908d69bbbecc"
+          },
+          "timestamp": "2026-10-28T12:00:00+00:00",
+          "title": "🏁 ▲ LONG NVDA · CLOSED · 🔒 MANUAL CLOSE",
+          "type": "rich"
+        }
+      ],
+      "flags": 0,
+      "nonce": "cb373f2d801f724bacf61726b",
+      "role": "single"
+    }
+  ],
+  "queued_at": "2026-10-28T12:00:00+00:00",
+  "schema_version": 1,
+  "shadow": false
+}

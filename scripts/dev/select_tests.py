@@ -423,7 +423,8 @@ DATA_READERS: tuple[tuple[str, tuple[str, ...]], ...] = (
       "tests/marketdata/test_alpaca_async_snapshots.py")),
     # v276 V276-4: the wire-contract schemas and README the contract test reads.
     ("contracts/", ("tests/infra/test_alert_contracts.py",
-                    "tests/infra/test_plan_events.py")),
+                    "tests/infra/test_plan_events.py",
+                    "tests/scripts/test_gen_alert_fixtures.py")),
 )
 
 # Known to affect no test. Distinct from "unplaceable", which widens: silence

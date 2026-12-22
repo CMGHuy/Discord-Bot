@@ -1,0 +1,11 @@
+{
+  "data": {
+    "new_status": "CANCELLED",
+    "reason": "manual"
+  },
+  "event_id": "80a44420-d887-5acb-9294-71282f1c32be",
+  "plan_id": "P1",
+  "queued_at": "2026-10-28T12:00:00+00:00",
+  "schema_version": 1,
+  "type": "PlanCancelled"
+}

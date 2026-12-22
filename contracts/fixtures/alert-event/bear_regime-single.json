@@ -1,0 +1,38 @@
+{
+  "analysed_at": null,
+  "deadline": "2026-12-16T15:00:25+00:00",
+  "event_id": "06267179-fbcd-56ba-a8cb-fc365bba07c3",
+  "handed_off_at": "2026-12-16T15:00:05+00:00",
+  "kind": "bear_regime",
+  "lease_token": "fixture-lease-token",
+  "phase": "single",
+  "plan_id": null,
+  "posts": [
+    {
+      "already_posted_message_id": null,
+      "attachment": null,
+      "channel_id": "7",
+      "components": null,
+      "content": "Regime: Correction → Correction · Stress",
+      "embeds": [
+        {
+          "color": 16738835,
+          "description": "SPY −5.7% vs SMA200 · −9.3% vs SMA50 · VIX 37.6\nFor session 2026-11-19.\n\nOpen longs: 3\nUnfilled bullish plans from the old state (1):\nAAPL 101.50\n\nShadow: no long blocked, no short issued, no plan cancelled.",
+          "flags": 0,
+          "footer": {
+            "text": "Event 06267179-fbcd-56ba-a8cb-fc365bba07c3"
+          },
+          "timestamp": "2026-11-18T21:05:00+00:00",
+          "title": "Regime: Correction → Correction · Stress",
+          "type": "rich"
+        }
+      ],
+      "flags": 0,
+      "nonce": "e6fc7038f7eb3d7cfe35d4167",
+      "role": "single"
+    }
+  ],
+  "queued_at": "2026-11-18T21:05:00+00:00",
+  "schema_version": 1,
+  "shadow": false
+}

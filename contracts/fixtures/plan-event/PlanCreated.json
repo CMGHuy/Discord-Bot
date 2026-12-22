@@ -1,0 +1,21 @@
+{
+  "data": {
+    "analysed_at": "2026-12-16T14:59:30+00:00",
+    "direction": "bullish",
+    "entry": 187.5,
+    "horizon": "2w",
+    "risk_r": 5.5,
+    "stop": 182.0,
+    "strategy": "RSI",
+    "targets": [
+      196.0,
+      204.0
+    ],
+    "ticker": "AAPL"
+  },
+  "event_id": "E1",
+  "plan_id": "00000000-0000-4000-8000-000000000276",
+  "queued_at": "2026-12-03T15:00:00+00:00",
+  "schema_version": 1,
+  "type": "PlanCreated"
+}

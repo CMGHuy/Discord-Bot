@@ -1,0 +1,40 @@
+{
+  "data": {
+    "state": {
+      "entry_into_shock": true,
+      "label": "SHOCK",
+      "occurred_at": "2026-11-05T14:45:00+00:00",
+      "open_longs": [],
+      "prior_label": "NORMAL",
+      "reading": {
+        "as_of": "2026-11-05T14:45:00+00:00",
+        "breadth_frac": 0.42,
+        "breadth_speed": 0.12,
+        "depth_frac": 0.3,
+        "insufficient": false,
+        "minutes_since_open": 75.0,
+        "n_names": 61,
+        "qqq_atr_move": -2.3,
+        "sectors_down": 5,
+        "sectors_total": 8,
+        "session_date": "2026-11-05",
+        "spy_atr_move": -1.8,
+        "spy_last": 671.2,
+        "spy_new_low": true,
+        "spy_prev_close": 683.0,
+        "spy_retrace": 0.05,
+        "spy_session_low": 670.9,
+        "vix_chg_pct": 27.2,
+        "vix_level": 21.13,
+        "vix_off_high_pct": 1.3,
+        "vix_session_high": 21.4
+      }
+    },
+    "status_kind": "market_shock"
+  },
+  "event_id": "30b019ec-a814-55b5-af31-1736e9cfa77d",
+  "plan_id": null,
+  "queued_at": "2026-11-05T14:45:00+00:00",
+  "schema_version": 1,
+  "type": "MarketStatusChanged"
+}

@@ -1,0 +1,15 @@
+{
+  "data": {
+    "direction": "bullish",
+    "entry": 100.0,
+    "exit": 110.0,
+    "outcome": "closed",
+    "realised_r": 2.0,
+    "ticker": "NVDA"
+  },
+  "event_id": "66ae8613-3cf3-5667-bb70-908d69bbbecc",
+  "plan_id": "P1",
+  "queued_at": "2026-10-28T12:00:00+00:00",
+  "schema_version": 1,
+  "type": "TradeClosed"
+}

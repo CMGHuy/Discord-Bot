@@ -1,0 +1,30 @@
+{
+  "completed_at": "2026-12-16T15:00:08+00:00",
+  "error": null,
+  "event_id": "E1",
+  "handed_off_at": "2026-12-16T15:00:05+00:00",
+  "kind": "delivered",
+  "lease_token": "fixture-lease-token",
+  "phase": "single",
+  "plan_id": "00000000-0000-4000-8000-000000000276",
+  "posts": [
+    {
+      "acked_at": "2026-12-16T15:00:06+00:00",
+      "channel_id": "9",
+      "digest": "dd14d8b263cab8b7dca8453f99bb5c2bcc3cf84582a5a7f66301ad42428fa222",
+      "message_id": "1300000000000000001",
+      "role": "mirror"
+    },
+    {
+      "acked_at": "2026-12-16T15:00:07+00:00",
+      "channel_id": "42",
+      "digest": "e89cfb5f5700373bf25c21e0c66c82305bcb75d56bc7ba62c4784e4c3f000439",
+      "message_id": "1300000000000000002",
+      "role": "full"
+    }
+  ],
+  "reason": null,
+  "retry_after_s": null,
+  "schema_version": 1,
+  "shadow": false
+}

@@ -1,0 +1,76 @@
+{
+  "analysed_at": "2026-12-16T14:59:30+00:00",
+  "deadline": "2026-12-16T15:00:25+00:00",
+  "event_id": "E1",
+  "handed_off_at": "2026-12-16T15:00:05+00:00",
+  "kind": "alert",
+  "lease_token": "fixture-lease-token",
+  "phase": "full",
+  "plan_id": "00000000-0000-4000-8000-000000000276",
+  "posts": [
+    {
+      "already_posted_message_id": null,
+      "attachment": {
+        "filename": "AAPL_2w.png",
+        "png_base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+      },
+      "channel_id": "42",
+      "components": [
+        {
+          "components": [
+            {
+              "custom_id": "plan:chart:00000000-0000-4000-8000-000000000276",
+              "disabled": false,
+              "label": "📊 Chart",
+              "style": 1,
+              "type": 2
+            },
+            {
+              "custom_id": "plan:breakdown:00000000-0000-4000-8000-000000000276",
+              "disabled": false,
+              "label": "🔍 Breakdown",
+              "style": 2,
+              "type": 2
+            },
+            {
+              "custom_id": "plan:watch:00000000-0000-4000-8000-000000000276",
+              "disabled": false,
+              "label": "⭐ Watch",
+              "style": 2,
+              "type": 2
+            },
+            {
+              "custom_id": "plan:follow:00000000-0000-4000-8000-000000000276",
+              "disabled": false,
+              "label": "✅ Following",
+              "style": 3,
+              "type": 2
+            },
+            {
+              "custom_id": "plan:dismiss:00000000-0000-4000-8000-000000000276",
+              "disabled": false,
+              "label": "🔕 Dismiss",
+              "style": 2,
+              "type": 2
+            }
+          ],
+          "type": 1
+        }
+      ],
+      "content": "🆕 NEW SETUP · ▲ LONG AAPL · ALERT · Lv4",
+      "embeds": [
+        {
+          "flags": 0,
+          "title": "🆕 ▲ LONG AAPL · ALERT · Lv4",
+          "type": "rich"
+        }
+      ],
+      "flags": 4096,
+      "nonce": "2c134aab40457a3e23e47459d",
+      "role": "full"
+    }
+  ],
+  "queued_at": "2026-12-03T15:00:00+00:00",
+  "schema_version": 1,
+  "shadow": false
+}

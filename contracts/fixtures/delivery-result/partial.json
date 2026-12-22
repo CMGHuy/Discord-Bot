@@ -1,0 +1,23 @@
+{
+  "completed_at": "2026-12-16T15:00:08+00:00",
+  "error": "discord_503",
+  "event_id": "E1",
+  "handed_off_at": "2026-12-16T15:00:05+00:00",
+  "kind": "partial",
+  "lease_token": "fixture-lease-token",
+  "phase": "single",
+  "plan_id": "00000000-0000-4000-8000-000000000276",
+  "posts": [
+    {
+      "acked_at": "2026-12-16T15:00:06+00:00",
+      "channel_id": "9",
+      "digest": "dd14d8b263cab8b7dca8453f99bb5c2bcc3cf84582a5a7f66301ad42428fa222",
+      "message_id": "1300000000000000001",
+      "role": "mirror"
+    }
+  ],
+  "reason": null,
+  "retry_after_s": null,
+  "schema_version": 1,
+  "shadow": false
+}

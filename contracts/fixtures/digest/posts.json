@@ -1,0 +1,384 @@
+[
+  {
+    "digest": "e89cfb5f5700373bf25c21e0c66c82305bcb75d56bc7ba62c4784e4c3f000439",
+    "post": {
+      "already_posted_message_id": null,
+      "attachment": {
+        "filename": "AAPL_2w.png",
+        "png_base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+      },
+      "channel_id": "42",
+      "components": [
+        {
+          "components": [
+            {
+              "custom_id": "plan:chart:00000000-0000-4000-8000-000000000276",
+              "disabled": false,
+              "label": "📊 Chart",
+              "style": 1,
+              "type": 2
+            },
+            {
+              "custom_id": "plan:breakdown:00000000-0000-4000-8000-000000000276",
+              "disabled": false,
+              "label": "🔍 Breakdown",
+              "style": 2,
+              "type": 2
+            },
+            {
+              "custom_id": "plan:watch:00000000-0000-4000-8000-000000000276",
+              "disabled": false,
+              "label": "⭐ Watch",
+              "style": 2,
+              "type": 2
+            },
+            {
+              "custom_id": "plan:follow:00000000-0000-4000-8000-000000000276",
+              "disabled": false,
+              "label": "✅ Following",
+              "style": 3,
+              "type": 2
+            },
+            {
+              "custom_id": "plan:dismiss:00000000-0000-4000-8000-000000000276",
+              "disabled": false,
+              "label": "🔕 Dismiss",
+              "style": 2,
+              "type": 2
+            }
+          ],
+          "type": 1
+        }
+      ],
+      "content": "🆕 NEW SETUP · ▲ LONG AAPL · ALERT · Lv4",
+      "embeds": [
+        {
+          "flags": 0,
+          "title": "🆕 ▲ LONG AAPL · ALERT · Lv4",
+          "type": "rich"
+        }
+      ],
+      "flags": 4096,
+      "nonce": "2c134aab40457a3e23e47459d",
+      "role": "full"
+    }
+  },
+  {
+    "digest": "dd14d8b263cab8b7dca8453f99bb5c2bcc3cf84582a5a7f66301ad42428fa222",
+    "post": {
+      "already_posted_message_id": null,
+      "attachment": null,
+      "channel_id": "9",
+      "components": null,
+      "content": "🆕 NEW SETUP · ▲ LONG AAPL · SIMPLE · Lv4",
+      "embeds": [
+        {
+          "flags": 0,
+          "title": "🆕 ▲ LONG AAPL · SIMPLE · Lv4",
+          "type": "rich"
+        }
+      ],
+      "flags": 0,
+      "nonce": "aa0c34e760b68fe732d58ae59",
+      "role": "mirror"
+    }
+  },
+  {
+    "digest": "dd14d8b263cab8b7dca8453f99bb5c2bcc3cf84582a5a7f66301ad42428fa222",
+    "post": {
+      "already_posted_message_id": null,
+      "attachment": null,
+      "channel_id": "9",
+      "components": null,
+      "content": "🆕 NEW SETUP · ▲ LONG AAPL · SIMPLE · Lv4",
+      "embeds": [
+        {
+          "flags": 0,
+          "title": "🆕 ▲ LONG AAPL · SIMPLE · Lv4",
+          "type": "rich"
+        }
+      ],
+      "flags": 0,
+      "nonce": "aa0c34e760b68fe732d58ae59",
+      "role": "mirror"
+    }
+  },
+  {
+    "digest": "e89cfb5f5700373bf25c21e0c66c82305bcb75d56bc7ba62c4784e4c3f000439",
+    "post": {
+      "already_posted_message_id": null,
+      "attachment": {
+        "filename": "AAPL_2w.png",
+        "png_base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+      },
+      "channel_id": "42",
+      "components": [
+        {
+          "components": [
+            {
+              "custom_id": "plan:chart:00000000-0000-4000-8000-000000000276",
+              "disabled": false,
+              "label": "📊 Chart",
+              "style": 1,
+              "type": 2
+            },
+            {
+              "custom_id": "plan:breakdown:00000000-0000-4000-8000-000000000276",
+              "disabled": false,
+              "label": "🔍 Breakdown",
+              "style": 2,
+              "type": 2
+            },
+            {
+              "custom_id": "plan:watch:00000000-0000-4000-8000-000000000276",
+              "disabled": false,
+              "label": "⭐ Watch",
+              "style": 2,
+              "type": 2
+            },
+            {
+              "custom_id": "plan:follow:00000000-0000-4000-8000-000000000276",
+              "disabled": false,
+              "label": "✅ Following",
+              "style": 3,
+              "type": 2
+            },
+            {
+              "custom_id": "plan:dismiss:00000000-0000-4000-8000-000000000276",
+              "disabled": false,
+              "label": "🔕 Dismiss",
+              "style": 2,
+              "type": 2
+            }
+          ],
+          "type": 1
+        }
+      ],
+      "content": "🆕 NEW SETUP · ▲ LONG AAPL · ALERT · Lv4",
+      "embeds": [
+        {
+          "flags": 0,
+          "title": "🆕 ▲ LONG AAPL · ALERT · Lv4",
+          "type": "rich"
+        }
+      ],
+      "flags": 4096,
+      "nonce": "2c134aab40457a3e23e47459d",
+      "role": "full"
+    }
+  },
+  {
+    "digest": "951da9fbf865a541bf09b49b877e9d10ffb6c4784625c001af19854431a33a7b",
+    "post": {
+      "already_posted_message_id": null,
+      "attachment": null,
+      "channel_id": "7",
+      "components": null,
+      "content": "Regime: Correction → Correction · Stress",
+      "embeds": [
+        {
+          "color": 16738835,
+          "description": "SPY −5.7% vs SMA200 · −9.3% vs SMA50 · VIX 37.6\nFor session 2026-11-19.\n\nOpen longs: 3\nUnfilled bullish plans from the old state (1):\nAAPL 101.50\n\nShadow: no long blocked, no short issued, no plan cancelled.",
+          "flags": 0,
+          "footer": {
+            "text": "Event 06267179-fbcd-56ba-a8cb-fc365bba07c3"
+          },
+          "timestamp": "2026-11-18T21:05:00+00:00",
+          "title": "Regime: Correction → Correction · Stress",
+          "type": "rich"
+        }
+      ],
+      "flags": 0,
+      "nonce": "e6fc7038f7eb3d7cfe35d4167",
+      "role": "single"
+    }
+  },
+  {
+    "digest": "9a0882ae57fecea4a6e251557801bb0e2ba9d9a62d34848c9f7895195cd150c4",
+    "post": {
+      "already_posted_message_id": null,
+      "attachment": null,
+      "channel_id": "7",
+      "components": null,
+      "content": "Intraday market: Down",
+      "embeds": [
+        {
+          "color": 14753096,
+          "description": "Market turned DOWN 11:15 ET — new long alerts would hold. Alerts already sent and your resting orders are unchanged.",
+          "flags": 0,
+          "footer": {
+            "text": "Event 65bad941-d200-5c7b-ae41-c6538a27df88"
+          },
+          "timestamp": "2026-12-01T16:16:00+00:00",
+          "title": "Intraday market: Down",
+          "type": "rich"
+        }
+      ],
+      "flags": 0,
+      "nonce": "d0a24a70c1e3313d14a228f2c",
+      "role": "single"
+    }
+  },
+  {
+    "digest": "ad42d6d1503e841355da42a09cba6d31ee11083ccb61f7092e4a0a14c150dfea",
+    "post": {
+      "already_posted_message_id": null,
+      "attachment": null,
+      "channel_id": "7",
+      "components": null,
+      "content": "Market state: NORMAL → SHOCK",
+      "embeds": [
+        {
+          "color": 14753096,
+          "description": "breadth 42% · sectors 5/8 · speed +12pp · SPY -1.80 ATR · QQQ -2.30 ATR · VIX 21.13 (+27.2%)\n\nNo open longs.\n\nThe bot moved no stop and closed nothing. Stop move-up and long block are pending screen (v209 Track 2).",
+          "flags": 0,
+          "footer": {
+            "text": "Event 30b019ec-a814-55b5-af31-1736e9cfa77d"
+          },
+          "timestamp": "2026-11-05T14:45:00+00:00",
+          "title": "Market state: NORMAL → SHOCK",
+          "type": "rich"
+        }
+      ],
+      "flags": 0,
+      "nonce": "80241f32b9995593a9cd355d0",
+      "role": "single"
+    }
+  },
+  {
+    "digest": "c5f1fa816f28040fc7ee8e8dab50716cf38259c7ca59628a115e51503c51ede4",
+    "post": {
+      "already_posted_message_id": null,
+      "attachment": null,
+      "channel_id": "5",
+      "components": null,
+      "content": "🚫 CANCEL ORDER · ▲ LONG NVDA · Plan cancelled",
+      "embeds": [
+        {
+          "color": 16098596,
+          "description": "This unfilled plan was cancelled. No position was filled.",
+          "fields": [
+            {
+              "inline": false,
+              "name": "Recorded transition",
+              "value": "NVDA · bullish\nPlan: P1\nTrade: Not linked\nPENDING → CANCELLED\nRecorded: 2026-10-28T12:00:00+00:00"
+            },
+            {
+              "inline": false,
+              "name": "Transition reason",
+              "value": "manual"
+            }
+          ],
+          "flags": 0,
+          "footer": {
+            "text": "MANAGE · plan P1 · Event 80a44420-d887-5acb-9294-71282f1c32be"
+          },
+          "timestamp": "2026-10-28T12:00:00+00:00",
+          "title": "Plan cancelled · NVDA",
+          "type": "rich"
+        }
+      ],
+      "flags": 0,
+      "nonce": "8b0f24a474e760ea34a393b2b",
+      "role": "single"
+    }
+  },
+  {
+    "digest": "a7eea4253476b8c37e1bd7dacc1dcc787c34f1e64fe273f4433e12ef512cf4df",
+    "post": {
+      "already_posted_message_id": null,
+      "attachment": null,
+      "channel_id": "5",
+      "components": null,
+      "content": "🏁 RESULT · ▲ LONG NVDA · CLOSED · 🔒 MANUAL CLOSE",
+      "embeds": [
+        {
+          "color": 10265519,
+          "description": "```ansi\n\u001b[1;32m▲ LONG\u001b[0m\n\u001b[1;36m100.00\u001b[0m → 110.00 / \u001b[1;31m95.00\u001b[0m\n  +10.0% \u001b[1;32m2.0R\u001b[0m\n```",
+          "fields": [
+            {
+              "inline": false,
+              "name": "Result",
+              "value": "MANUALLY CLOSED · P&L: +10.0% · Gain/Loss: +25.00$ · R: 2.0R"
+            },
+            {
+              "inline": true,
+              "name": "Setup",
+              "value": "? (?)"
+            },
+            {
+              "inline": true,
+              "name": "Direction",
+              "value": "LONG"
+            },
+            {
+              "inline": true,
+              "name": "Confidence",
+              "value": "? (Lv?)"
+            },
+            {
+              "inline": true,
+              "name": "Entry",
+              "value": "$100.00"
+            },
+            {
+              "inline": true,
+              "name": "Exit",
+              "value": "$110.00"
+            },
+            {
+              "inline": true,
+              "name": "Stop loss",
+              "value": "$95.00"
+            },
+            {
+              "inline": true,
+              "name": "Target",
+              "value": "$115.00"
+            },
+            {
+              "inline": false,
+              "name": "Held",
+              "value": "0d  (2026-10-28 → 2026-10-28)"
+            },
+            {
+              "inline": false,
+              "name": "📋 What happened",
+              "value": "This long trade opened at $100.00 and was closed manually after being held 0 minutes, exiting at $110.00 -- +10.0% (+25.00$, 2.0R)."
+            },
+            {
+              "inline": false,
+              "name": "Close reason",
+              "value": "manual"
+            },
+            {
+              "inline": false,
+              "name": "Trade ID",
+              "value": "`T1` · Plan Engine v2"
+            },
+            {
+              "inline": false,
+              "name": "Recorded transition",
+              "value": "NVDA · bullish\nPlan: P1\nTrade: T1\nACTIVE → closed\nRecorded: 2026-10-28T12:00:00+00:00"
+            },
+            {
+              "inline": false,
+              "name": "Transition reason",
+              "value": "manual"
+            }
+          ],
+          "flags": 0,
+          "footer": {
+            "text": "RESULT · plan P1 · Event 66ae8613-3cf3-5667-bb70-908d69bbbecc"
+          },
+          "timestamp": "2026-10-28T12:00:00+00:00",
+          "title": "🏁 ▲ LONG NVDA · CLOSED · 🔒 MANUAL CLOSE",
+          "type": "rich"
+        }
+      ],
+      "flags": 0,
+      "nonce": "cb373f2d801f724bacf61726b",
+      "role": "single"
+    }
+  }
+]

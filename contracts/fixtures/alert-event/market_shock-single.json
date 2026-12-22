@@ -1,0 +1,38 @@
+{
+  "analysed_at": null,
+  "deadline": "2026-12-16T15:00:25+00:00",
+  "event_id": "30b019ec-a814-55b5-af31-1736e9cfa77d",
+  "handed_off_at": "2026-12-16T15:00:05+00:00",
+  "kind": "market_shock",
+  "lease_token": "fixture-lease-token",
+  "phase": "single",
+  "plan_id": null,
+  "posts": [
+    {
+      "already_posted_message_id": null,
+      "attachment": null,
+      "channel_id": "7",
+      "components": null,
+      "content": "Market state: NORMAL → SHOCK",
+      "embeds": [
+        {
+          "color": 14753096,
+          "description": "breadth 42% · sectors 5/8 · speed +12pp · SPY -1.80 ATR · QQQ -2.30 ATR · VIX 21.13 (+27.2%)\n\nNo open longs.\n\nThe bot moved no stop and closed nothing. Stop move-up and long block are pending screen (v209 Track 2).",
+          "flags": 0,
+          "footer": {
+            "text": "Event 30b019ec-a814-55b5-af31-1736e9cfa77d"
+          },
+          "timestamp": "2026-11-05T14:45:00+00:00",
+          "title": "Market state: NORMAL → SHOCK",
+          "type": "rich"
+        }
+      ],
+      "flags": 0,
+      "nonce": "80241f32b9995593a9cd355d0",
+      "role": "single"
+    }
+  ],
+  "queued_at": "2026-11-05T14:45:00+00:00",
+  "schema_version": 1,
+  "shadow": false
+}

@@ -1,0 +1,32 @@
+{
+  "analysed_at": "2026-12-16T14:59:30+00:00",
+  "deadline": "2026-12-16T15:00:25+00:00",
+  "event_id": "E1",
+  "handed_off_at": "2026-12-16T15:00:05+00:00",
+  "kind": "alert",
+  "lease_token": "fixture-lease-token",
+  "phase": "simple",
+  "plan_id": "00000000-0000-4000-8000-000000000276",
+  "posts": [
+    {
+      "already_posted_message_id": null,
+      "attachment": null,
+      "channel_id": "9",
+      "components": null,
+      "content": "🆕 NEW SETUP · ▲ LONG AAPL · SIMPLE · Lv4",
+      "embeds": [
+        {
+          "flags": 0,
+          "title": "🆕 ▲ LONG AAPL · SIMPLE · Lv4",
+          "type": "rich"
+        }
+      ],
+      "flags": 0,
+      "nonce": "aa0c34e760b68fe732d58ae59",
+      "role": "mirror"
+    }
+  ],
+  "queued_at": "2026-12-03T15:00:00+00:00",
+  "schema_version": 1,
+  "shadow": false
+}

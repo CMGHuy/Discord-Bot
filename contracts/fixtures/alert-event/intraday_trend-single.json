@@ -1,0 +1,38 @@
+{
+  "analysed_at": null,
+  "deadline": "2026-12-16T15:00:25+00:00",
+  "event_id": "65bad941-d200-5c7b-ae41-c6538a27df88",
+  "handed_off_at": "2026-12-16T15:00:05+00:00",
+  "kind": "intraday_trend",
+  "lease_token": "fixture-lease-token",
+  "phase": "single",
+  "plan_id": null,
+  "posts": [
+    {
+      "already_posted_message_id": null,
+      "attachment": null,
+      "channel_id": "7",
+      "components": null,
+      "content": "Intraday market: Down",
+      "embeds": [
+        {
+          "color": 14753096,
+          "description": "Market turned DOWN 11:15 ET — new long alerts would hold. Alerts already sent and your resting orders are unchanged.",
+          "flags": 0,
+          "footer": {
+            "text": "Event 65bad941-d200-5c7b-ae41-c6538a27df88"
+          },
+          "timestamp": "2026-12-01T16:16:00+00:00",
+          "title": "Intraday market: Down",
+          "type": "rich"
+        }
+      ],
+      "flags": 0,
+      "nonce": "d0a24a70c1e3313d14a228f2c",
+      "role": "single"
+    }
+  ],
+  "queued_at": "2026-12-01T16:16:00+00:00",
+  "schema_version": 1,
+  "shadow": false
+}
