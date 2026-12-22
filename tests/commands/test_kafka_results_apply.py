@@ -12,7 +12,9 @@ from swingbot import config
 from swingbot.commands.scanning import alert_delivery
 from swingbot.commands.scanning import kafka_envelope as env
 from swingbot.commands.scanning import kafka_results as results
+from swingbot.commands.scanning import ops_watch
 from swingbot.commands.scanning.prepared_posts import MessageRef, Prepared, PreparedPost
+from swingbot.core.db.repositories.notify_queue import MIRROR_POSTED_KEY
 
 NOW = datetime(2026, 12, 16, 15, 0, 30, tzinfo=timezone.utc)
 T = "2026-12-16T15:00:00Z"
@@ -306,3 +308,120 @@ def test_an_invalid_record_touches_nothing(rebuilt, caplog, bad):
     repo = Repo(_row())
     assert _apply(repo, bad) == "invalid"
     assert repo.calls == [] and "invalid result" in caplog.text
+
+
+def test_partial_marks_the_landed_mirror_and_runs_its_hook_once(rebuilt):
+    repo = Repo(_row())
+    result = _result(kind="partial", posts=[_posted("mirror", "501")], error="discord 503")
+    assert _apply(repo, result) == "rescheduled"
+    assert repo.writes() == [("reschedule_handoff", "E1", "tok", 15.0, "dispatcher_partial",
+                              False, {MIRROR_POSTED_KEY: "501"})]
+    assert rebuilt.hooks == [("mirror", MessageRef(111, 501), EPOCH1)]
+
+
+def test_a_landed_full_post_outside_the_single_phase_marks_no_mirror(rebuilt):
+    rebuilt.phase, rebuilt.posts = "full", [rebuilt.post("full")]
+    repo = Repo(_row())
+    result = _result(kind="partial", phase="full", posts=[_posted("full", "502")])
+    assert _apply(repo, result) == "rescheduled"
+    mark, reschedule = repo.writes()
+    assert mark == ("mark_payload", "E1", {alert_delivery.FULL_MESSAGE_ID: "502"})
+    assert reschedule[6] is None
+    assert [role for role, _, _ in rebuilt.hooks] == ["full"]
+
+
+@pytest.mark.parametrize("claim", ["prepare_alert_event", "send_alert_event"])
+@pytest.mark.parametrize("write_ok", [True, False], ids=["owned", "stale"])
+@pytest.mark.parametrize("phase, payload", [
+    ("full", {"full_pending": False, "simple_done_at": 1.0, "mirror_posted": True}),
+    ("single", {"full_pending": False}),
+    ("single", {}),
+], ids=["full", "single", "single-v263"])
+def test_a_failed_result_that_landed_the_full_post_never_leads_to_a_second(
+        rebuilt, monkeypatch, claim, write_ok, phase, payload):
+    """The mark needs no lease: it also stops the claim that made the token stale."""
+    rebuilt.phase, rebuilt.posts = phase, [rebuilt.post("full")]
+    repo = Repo(_row(**payload))
+    monkeypatch.setattr(repo, "reschedule_handoff", lambda *args, **kwargs: write_ok)
+    result = _result(kind="partial", phase=phase, posts=[_posted("full", "502", ACK2, "222")])
+    assert _apply(repo, result) == ("rescheduled" if write_ok else "stale_token")
+    _claimable(monkeypatch)
+    assert asyncio.run(getattr(alert_delivery, claim)(None, repo.row)) == "502"
+
+
+@pytest.mark.parametrize("retry_after, delay", [(None, 15.0), (40, 40.0), (3, 15.0)])
+def test_retryable_waits_for_the_longer_of_the_hint_and_the_backoff(rebuilt, retry_after, delay):
+    repo = Repo(_row())
+    result = _result(kind="retryable", posts=[], retry_after_s=retry_after, error="429")
+    assert _apply(repo, result) == "rescheduled"
+    assert repo.writes() == [("reschedule_handoff", "E1", "tok", delay, "dispatcher_retryable",
+                              False, None)]
+    assert rebuilt.seen == []              # nothing landed: no rebuild
+
+
+def test_a_retryable_alert_out_of_attempts_goes_direct_once(rebuilt):
+    repo = Repo(_row(attempt_count=5))
+    assert _apply(repo, _result(kind="retryable", posts=[])) == "direct_once"
+    assert repo.writes()[0][5] is True
+
+
+def test_a_retryable_lifecycle_row_never_runs_out_of_attempts(rebuilt):
+    repo = Repo(_row(kind="plan_transition", attempt_count=9))
+    assert _apply(repo, _result(kind="retryable", posts=[])) == "rescheduled"
+    assert repo.writes()[0][3:6] == (900.0, "dispatcher_retryable", False)
+
+
+def test_expired_posts_directly_now(rebuilt):
+    repo = Repo(_row())
+    assert _apply(repo, _result(kind="expired", posts=[])) == "direct_once"
+    assert repo.writes() == [("reschedule_handoff", "E1", "tok", 0.0, "dispatcher_expired",
+                              True, None)]
+
+
+@pytest.fixture
+def notes(monkeypatch):
+    posted = []
+
+    async def post(embed):
+        posted.append(embed)
+        return True
+
+    monkeypatch.setattr(ops_watch, "_post", post)
+    return posted
+
+
+def test_rejected_posts_directly_now_and_notes_the_ops_channel(rebuilt, notes):
+    repo = Repo(_row())
+    result = _result(kind="rejected", posts=[], reason="bad_signature")
+    assert _apply(repo, result) == "direct_once"
+    assert repo.writes() == [("reschedule_handoff", "E1", "tok", 0.0, "dispatcher_rejected",
+                              True, None)]
+    [embed] = notes
+    assert "E1" in embed.description and "bad_signature" in embed.description
+
+
+@pytest.mark.parametrize("outcome", [False, RuntimeError("discord down")])
+def test_a_failed_note_never_changes_the_outcome(rebuilt, monkeypatch, caplog, outcome):
+    async def post(embed):
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    monkeypatch.setattr(ops_watch, "_post", post)
+    assert _apply(Repo(_row()), _result(kind="rejected", posts=[], reason="x")) == "direct_once"
+    assert "rejected" in caplog.text
+
+
+def test_a_stale_token_is_logged_and_dropped(rebuilt, notes, caplog):
+    repo = Repo(_row(), write_ok=False)
+    result = _result(kind="rejected", posts=[_posted("mirror", "501")], reason="x")
+    assert _apply(repo, result) == "stale_token"
+    assert rebuilt.hooks == [] and notes == []
+    assert "cause=stale_result kind=rejected" in caplog.text
+
+
+@pytest.mark.parametrize("kind", ["partial", "retryable", "expired", "rejected"])
+def test_a_failed_result_for_a_delivered_row_is_a_duplicate(rebuilt, notes, kind):
+    repo = Repo({**_row(), "delivered_at": T})
+    assert _apply(repo, _result(kind=kind, posts=[])) == "duplicate"
+    assert repo.writes() == [] and notes == []

@@ -10,10 +10,13 @@ import asyncio
 import functools
 import logging
 from datetime import datetime
+from types import SimpleNamespace
 
+import discord
 import jsonschema
 
 from swingbot import config
+from swingbot.core.db.repositories.notify_queue import MIRROR_POSTED_KEY
 from swingbot.core.infra import alert_contracts
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.scanning.alert_outbox import FULL_PENDING
@@ -27,6 +30,7 @@ log = logging.getLogger(__name__)
 RESULT_KINDS = ("delivered", "partial", "retryable", "expired", "rejected")
 OUTCOMES = ("delivered", "phase_delivered", "duplicate", "rescheduled", "direct_once",
             "stale_token", "shadow_logged", "invalid")
+_DIRECT_NOW = ("expired", "rejected")   # no retry in Java can help: the bot posts it now
 
 
 def _valid(result) -> bool:
@@ -139,13 +143,89 @@ async def _apply_delivered(bot, repo, row, result, now) -> str:
     return outcome
 
 
+def _next_attempt(row) -> dict:
+    """The row as `reschedule_handoff` counts it (`hand_off` gave the claim's
+    attempt back)."""
+    return {**row, "attempt_count": int(row.get("attempt_count", 0)) + 1}
+
+
+def _retry_plan(row, result) -> tuple[float, bool]:
+    """(delay_s, direct_once) for a result that did not deliver (spec result table)."""
+    if result["kind"] in _DIRECT_NOW:
+        return 0.0, True
+    from .lifecycle_delivery import _delay, _out_of_attempts   # it imports this module (V276-18)
+
+    counted = _next_attempt(row)
+    hint = SimpleNamespace(retry_after=result["retry_after_s"])
+    return float(_delay(counted, hint, False)), _out_of_attempts(counted)
+
+
+def _landed_updates(result) -> dict | None:
+    """A landed mirror's id, which the next envelope echoes to Java."""
+    if result["phase"] != "single":
+        return None
+    mirror = next((post for post in result["posts"] if post["role"] == "mirror"), None)
+    return None if mirror is None else {MIRROR_POSTED_KEY: mirror["message_id"]}
+
+
+async def _note_rejected(row, result) -> None:
+    """One ops-channel note; a failed one never changes the outcome."""
+    from . import ops_watch
+
+    reason = result["reason"] or result["error"] or "no reason given"
+    embed = discord.Embed(
+        title="Alert dispatcher rejected an envelope",
+        description=f"Row {row['event_id']} ({row.get('kind')}) went to alerts.v1.dlq: {reason}. "
+                    "The bot posts it directly on its next claim.")
+    try:
+        posted = await ops_watch._post(embed)
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        swallowed(log, "ops.kafka_result_rejected_note", exc,
+                  "kafka_results event=%s rejected note not posted", row["event_id"])
+        return
+    if not posted:
+        log.warning("kafka_results event=%s rejected: no ops channel configured",
+                    row["event_id"])
+
+
+def _write_failed(repo, row, result, now, *, delay_s, direct) -> bool:
+    """A landed full post is marked first and without the lease, so no claim,
+    not even the one that made this token stale, posts it a second time."""
+    marks = _full_marks(row, result, now)
+    if marks:
+        repo.mark_payload(row["event_id"], marks)
+    return repo.reschedule_handoff(
+        row["event_id"], result["lease_token"], now=now, delay_s=delay_s,
+        error_code=f"dispatcher_{result['kind']}", direct_once=direct,
+        updates=_landed_updates(result))
+
+
+async def _apply_failed(bot, repo, row, result, now) -> str:
+    delay_s, direct = _retry_plan(row, result)
+    prepared = await _rebuild(bot, row) if result["posts"] else None
+    write = functools.partial(_write_failed, repo, row, result, now,
+                              delay_s=delay_s, direct=direct)
+    if not await asyncio.to_thread(write):
+        log.warning("kafka_results event=%s cause=stale_result kind=%s", row["event_id"],
+                    result["kind"])
+        return "stale_token"
+    log.info("kafka_results event=%s kind=%s error=%s reason=%s", row["event_id"],
+             result["kind"], result["error"], result["reason"])
+    await _run_hooks(prepared, result)
+    if result["kind"] == "rejected":
+        await _note_rejected(row, result)
+    return "direct_once" if direct else "rescheduled"
+
+
 async def _apply_live(bot, repo, result, now) -> str:
     row = await asyncio.to_thread(repo.get, result["event_id"])
     if row is None or row.get("delivered_at"):
         return "duplicate"
     if result["kind"] == "delivered":
         return await _apply_delivered(bot, repo, row, result, now)
-    raise NotImplementedError(result["kind"])   # V276-17b
+    return await _apply_failed(bot, repo, row, result, now)
 
 
 async def apply_result(bot, repo, result: dict, *, now: datetime) -> str:
