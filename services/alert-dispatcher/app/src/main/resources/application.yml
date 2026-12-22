@@ -1,4 +1,4 @@
-# v276: alert-dispatcher. V276-30 adds kafka, V276-33 streams, V276-35 management.
+# v276: alert-dispatcher. V276-33 adds streams, V276-35 management.
 spring:
   application:
     name: alert-dispatcher
@@ -7,5 +7,38 @@ spring:
   threads:
     virtual:
       enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:kafka:9092}
+    consumer:
+      group-id: alert-dispatcher
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      isolation-level: read-committed
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+      properties:
+        fetch.max.bytes: 4194304
+        max.partition.fetch.bytes: 2621440
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+      acks: all
+      buffer-memory: 4194304
+      transaction-id-prefix: alert-dispatcher-tx-
+      properties:
+        enable.idempotence: true
+        max.request.size: 2097152
+    listener:
+      concurrency: 3
+dispatcher:
+  discord:
+    base-url: https://discord.com/api/v10
+    token: ${DISCORD_TOKEN:}
+    shadow-token: ${ALERT_SHADOW_DISCORD_TOKEN:}
+    connect-timeout: 3s
+    read-timeout: 10s
+  signing:
+    secret: ${ALERT_SIGNING_SECRET:}
+    previous-secret: ${ALERT_SIGNING_SECRET_PREVIOUS:}
 server:
   port: 8080

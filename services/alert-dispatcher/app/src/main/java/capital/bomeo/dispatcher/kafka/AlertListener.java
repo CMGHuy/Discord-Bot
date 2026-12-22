@@ -1,0 +1,99 @@
+package capital.bomeo.dispatcher.kafka;
+
+import capital.bomeo.dispatcher.dispatch.Dispatcher;
+import capital.bomeo.dispatcher.dispatch.LogContext;
+import capital.bomeo.dispatcher.envelope.AlertEvent;
+import capital.bomeo.dispatcher.envelope.EnvelopeCodec;
+import capital.bomeo.dispatcher.envelope.EnvelopeVerifier;
+import capital.bomeo.dispatcher.envelope.InvalidEnvelopeException;
+import capital.bomeo.dispatcher.result.DeliveryResult;
+import capital.bomeo.dispatcher.result.ResultCodec;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.header.Header;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.stereotype.Component;
+
+/// v276: consumes `alerts.v1`, posts each signed envelope and answers on `delivery-results.v1`.
+///
+/// The container runs each record in one Kafka transaction holding the result and the record's offset. An
+/// exception aborts both and the record is consumed again; its deadline and its posts' nonces absorb the replay.
+@Component
+public class AlertListener {
+
+    private static final Logger LOG = LoggerFactory.getLogger(AlertListener.class);
+
+    private final Dispatcher dispatcher;
+    private final EnvelopeVerifier verifier;
+    private final KafkaTemplate<String, byte[]> template;
+    private final Clock clock;
+
+    public AlertListener(Dispatcher dispatcher, EnvelopeVerifier verifier, KafkaTemplate<String, byte[]> template,
+            Clock clock) {
+        this.dispatcher = dispatcher;
+        this.verifier = verifier;
+        this.template = template;
+        this.clock = clock;
+    }
+
+    /// Discord refused the alert for good.
+    public static final class RejectedByDiscordException extends RuntimeException {
+
+        public RejectedByDiscordException(String error, String reason) {
+            super(error + " " + reason);
+        }
+    }
+
+    /// Exactly one of the two is set: the event, or why there is none.
+    private record Decoded(AlertEvent event, String refusal) {
+    }
+
+    /// Nothing is posted for a record whose signature is refused. One that cannot be decoded gets no result
+    /// either, for want of an event id: its lease runs out and the bot posts it.
+    @KafkaListener(id = "alert-dispatcher", topics = KafkaConfig.TOPIC_ALERTS, groupId = KafkaConfig.GROUP_ID,
+            containerFactory = "alertListenerContainerFactory", concurrency = "3")
+    public void onAlert(ConsumerRecord<String, byte[]> record) throws Exception {
+        Decoded decoded = decode(record.value());
+        AlertEvent event = decoded.event();
+        if (!verifier.verify(record.value(), signature(record))) {
+            warnRefused(InvalidEnvelopeException.REASON_SIGNATURE, record);
+            if (event != null) {
+                publish(event, new DeliveryResult.Rejected(null, InvalidEnvelopeException.REASON_SIGNATURE));
+            }
+            return;
+        }
+        if (event == null) {
+            warnRefused(decoded.refusal(), record);
+            return;
+        }
+        publish(event, LogContext.run(event, () -> dispatcher.dispatch(event)));
+    }
+
+    private static String signature(ConsumerRecord<String, byte[]> record) {
+        Header header = record.headers().lastHeader(KafkaConfig.SIG_HEADER);
+        return header == null || header.value() == null ? null : new String(header.value(), StandardCharsets.UTF_8);
+    }
+
+    private static Decoded decode(byte[] value) {
+        try {
+            return new Decoded(EnvelopeCodec.decode(value), null);
+        } catch (InvalidEnvelopeException e) {
+            return new Decoded(null, e.reason());
+        }
+    }
+
+    private static void warnRefused(String cause, ConsumerRecord<String, byte[]> record) {
+        LOG.warn("cause={} partition={} offset={}", cause, record.partition(), record.offset());
+    }
+
+    /// Joins the record's transaction. The send is not awaited: a failed one makes the commit fail.
+    private void publish(AlertEvent event, DeliveryResult result) throws Exception {
+        LogContext.run(event, () -> template.send(new ProducerRecord<>(KafkaConfig.TOPIC_RESULTS, event.eventId(),
+                ResultCodec.encode(event, result, clock.instant()))));
+    }
+}
