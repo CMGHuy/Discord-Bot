@@ -128,6 +128,13 @@ class RateLimiterTest {
                 "Retry-After", "soon");
         assertEquals(RateLimitHeaders.NONE, RateLimitHeaders.parse(bad::get));
         assertEquals(RateLimitHeaders.NONE, RateLimitHeaders.parse(name -> null));
+        assertNull(RateLimitHeaders.parse(Map.of("X-RateLimit-Remaining", "-1")::get).remaining());
+        for (String notFinite : List.of("NaN", "Infinity")) {
+            RateLimitHeaders parsed = RateLimitHeaders.parse(
+                    Map.of("Retry-After", notFinite, "X-RateLimit-Reset-After", notFinite)::get);
+            assertNull(parsed.retryAfter(), notFinite);
+            assertNull(parsed.resetAfter(), notFinite);
+        }
     }
 
     @Test
