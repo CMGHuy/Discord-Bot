@@ -48,6 +48,7 @@ class FakeConsumer:
         self.queue, self.high = list(messages), high
         self.commit_error, self.poll_error = commit_error, poll_error
         self.commits, self.seeks, self.position_of = [], [], -1001
+        self.committed_at = -1001
         self.subscribed, self.closed, self.last = None, False, None
 
     def subscribe(self, topics):
@@ -78,6 +79,9 @@ class FakeConsumer:
 
     def position(self, partitions):
         return [TopicPartition(p.topic, p.partition, self.position_of) for p in partitions]
+
+    def committed(self, partitions, timeout=None):
+        return [TopicPartition(p.topic, p.partition, self.committed_at) for p in partitions]
 
     def get_watermark_offsets(self, partition, timeout=None, cached=False):
         return 0, self.high
@@ -145,13 +149,35 @@ def test_a_record_is_applied_on_the_bot_loop_then_committed(bot, monkeypatch):
 
 def test_a_failed_apply_seeks_back_and_commits_nothing(bot, monkeypatch, caplog):
     applied = _fake_apply(monkeypatch, RuntimeError("db down"), "delivered")
-    fake = FakeConsumer(_record(), high=1)
+    fake = FakeConsumer(high=0)
     consumer = _consumer(bot, fake)
+    consumer.step(fake)                       # idle: the next measurement is not due yet
+    assert consumer.lag == 0
+    fake.queue.append(_record())
+    fake.high = 1
     assert consumer.step(fake) is None
     assert fake.seeks == [(TOPIC_RESULTS, 0, 0)] and fake.commits == [] and consumer.lag == 1
     assert "not applied: retried" in caplog.text
     assert consumer.step(fake) == "delivered"
-    assert fake.commits == [0] and len(applied) == 2   # lag is re-measured within LAG_EVERY_S
+    assert fake.commits == [0] and len(applied) == 2
+
+
+def test_an_apply_timeout_cancels_it_and_seeks_back(bot, monkeypatch, caplog):
+    cancelled = threading.Event()
+
+    async def never_returns(bot, repo, result, *, now):
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    monkeypatch.setattr(results, "apply_result", never_returns)
+    monkeypatch.setattr(results, "APPLY_TIMEOUT_S", 0.05)
+    fake = FakeConsumer(_record())
+    assert _consumer(bot, fake).step(fake) is None
+    assert fake.seeks == [(TOPIC_RESULTS, 0, 0)] and fake.commits == []
+    assert cancelled.wait(5) and "not applied: retried" in caplog.text
 
 
 def test_a_failed_commit_is_swallowed_and_the_replay_is_harmless(bot, monkeypatch, caplog):
@@ -195,6 +221,15 @@ def test_a_broker_error_record_is_neither_applied_nor_committed(bot, monkeypatch
 @pytest.mark.parametrize("high, lag", [(0, 0), (4, 4)])   # empty topic; unknown position
 def test_lag_counts_unread_records(bot, high, lag):
     fake = FakeConsumer(high=high)
+    consumer = _consumer(bot, fake)
+    consumer.step(fake)
+    assert consumer.lag == lag
+
+
+@pytest.mark.parametrize("committed, lag", [(5, 0), (3, 2)])
+def test_after_a_restart_lag_counts_from_the_committed_offset(bot, committed, lag):
+    fake = FakeConsumer(high=5)               # nothing polled yet: position is unknown
+    fake.committed_at = committed
     consumer = _consumer(bot, fake)
     consumer.step(fake)
     assert consumer.lag == lag

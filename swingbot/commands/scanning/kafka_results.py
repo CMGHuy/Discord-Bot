@@ -295,9 +295,15 @@ def _decode(message) -> dict | None:
 
 
 def _unread(consumer, partition, position) -> int:
-    """Records behind the high watermark; an unknown position counts from the low one."""
+    """Records behind the high watermark. A position is unknown until a record is
+    read (after a restart), so the committed offset stands in for it, and the low
+    watermark only when the group has committed nothing."""
+    offset = position.offset
+    if offset < 0:
+        [committed] = consumer.committed([partition], timeout=1.0)
+        offset = committed.offset
     low, high = consumer.get_watermark_offsets(partition, timeout=1.0, cached=False)
-    return max(0, high - (position.offset if position.offset >= 0 else low))
+    return max(0, high - (offset if offset >= 0 else low))
 
 
 def _lag(consumer) -> int | None:
