@@ -216,10 +216,10 @@ Read the `docs/claude/` file:
 - `skills-tools.md`: choosing repo-specific skills or automation.
 - `ui-design.md`: any screen, table or pager: designed for mobile, tablet and
   desktop together and checked at all three widths; tables page
-  5/10/20/50/100/All (10 desktop, 5 tablet/phone); text >= 11px, mixed sizes
+  5/10/20/50/100/All (10 desktop, 5 tablet/phone); text >= 12.5px via tokens (the audit's check stays 11px), Plex Sans/Mono, normal case, weights 400/500/600, --warn only with the glyph and words (warn-readers.spec.ts), mixed sizes
   on one baseline, cells/icons vertically centred, 44px hit areas on phone/tablet
   (`.sb-hit`), phone tables `compact`. Before merging a UI change,
-  `node frontend/scripts/layout-audit.mjs --base http://localhost:1234` must
+  `node frontend/scripts/layout-audit.mjs --base http://localhost:1234` must (`--theme desk`; `--theme navy` too for a colour change)
   exit 0, public: also `--session anonymous|viewer` (allow-list entries need reason and date; never `hint`,
   `rail-label`, `dock`). A change that adds motion also runs it with
   `--mid-transition` (route cross-fade and in-page motion held half-way).

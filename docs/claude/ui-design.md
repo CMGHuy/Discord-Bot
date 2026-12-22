@@ -24,11 +24,26 @@ each width (Playwright, never claude-in-chrome — `skills-tools.md`).
   `min-height: var(--control-h)`; one whose look must stay small takes
   `class="sb-hit"` (a transparent hit area of `--hit-min`, 44px under
   `(pointer: coarse), (max-width: 1023px)`).
-- Text is never below 11px: size it with the text tokens (they carry the floor
-  at every zoom step), never a literal `font-size` under 11px.
+- Text is never below 12.5px: size it with the text tokens. `--text-micro`,
+  `--text-chip` and `--text-table` carry `max(12.5px, …)`, so no zoom step
+  (90–125%) goes under it; `type-gates.spec.ts` fails a token that would. Never a
+  literal `font-size`. The layout audit's "sub-11px text" check stays at 11px
+  until releases 2–3 of v277 own the chart and SVG text (v277 decision 4).
+- Words are IBM Plex Sans, figures IBM Plex Mono (`--font-sans`, `--font-num`),
+  both self-hosted under `swingbot/admin/static/vendor/`; no font loads from a
+  third party. Normal case everywhere: no `text-transform: uppercase`, no
+  positive `letter-spacing`; an acronym is typed in capitals. Weights are 400,
+  500 and 600 only. `type-gates.spec.ts` holds all three rules.
+- Colour has one meaning each: `--pos` good, `--neg` bad, `--accent`
+  interactive (and brand), `--info` neutral, and `--warn` only for a state that
+  changes what the reader should do, always with the warning glyph
+  (`<sb-icon class="glyph" name="risk" title="" />`) and words. An age,
+  "all-time", a thin sample, a caveat or an estimate is `--text-muted`.
+  `warn-readers.spec.ts` lists every `--warn` reader: a new one joins `KEEP`
+  (with its glyph) or `EXEMPT` (with a reason) in the commit that adds it.
 - Mixed text sizes on one line align on the baseline (`align-items: baseline`
   or `last baseline`), never `center`. Numbers use the numeric face (`.num`,
-  `var(--font-num)`); labels stay in the UI font.
+  `var(--font-num)`, Plex Mono) with `tabular-nums`; labels stay in Plex Sans.
 - Table cells centre vertically: every cell's content sits on the middle of
   its row, so a row's figures share one line. A decoration under a figure (a
   magnitude bar) hangs in the cell's padding, never adds to its content. An
@@ -51,7 +66,10 @@ each width (Playwright, never claude-in-chrome — `skills-tools.md`).
   `python admin_ui.py`, then sign in once with
   `node frontend/scripts/browse.mjs login --base http://localhost:1234`):
   `node frontend/scripts/layout-audit.mjs --base http://localhost:1234`
-  must exit 0 at 390, 768 and 1440. A public page (no sign-in) is also audited
+  must exit 0 at 390, 768 and 1440.
+  It audits one theme per run: `--theme desk` (Trading desk, the default) and,
+  for a change to colours, tokens or theme code, `--theme navy` (Dark blue) too.
+  A public page (no sign-in) is also audited
   with `--session anonymous`, and `--session viewer` when the viewer sees it
   differently (viewer credentials in `AUDIT_VIEWER_USERNAME` /
   `AUDIT_VIEWER_PASSWORD`; the anonymous run uses a fresh profile and exits 2
@@ -93,7 +111,7 @@ each width (Playwright, never claude-in-chrome — `skills-tools.md`).
   `layout-audit-lib.mjs`: a page enter on `/insights/analytics`, a tab slide to
   its Attribution tab, a row insert in the `/ui` gallery demo) and judges only
   `overflow`, `offscreen` and `transition` (nothing was there to pause). It runs
-  in graphite only and never with `--prune`. A new in-page motion that could
+  in desk only and never with `--prune`. A new in-page motion that could
   widen a page adds its case to `MID_MOTION_CASES` in the same commit.
 
 ## UI tasks (v199)
