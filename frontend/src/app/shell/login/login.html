@@ -22,7 +22,7 @@
     />
 
     @if (error(); as message) {
-      <p class="error" role="alert">{{ message }}</p>
+      <p class="error" role="alert"><sb-icon class="glyph" name="risk" title="" />{{ message }}</p>
     }
 
     <!-- SR63, still true post-v54: TextInput has no `required` to mark (the

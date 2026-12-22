@@ -186,9 +186,10 @@
 .shock-badge[data-label='SHOCK'] .shock-label {
   color: var(--neg);
 }
+/* v277 §1.2: RECOVERY is the calm after a shock and "VIX missing" a feed gap: context, so muted. SHOCK stays --neg. */
 .shock-badge[data-label='RECOVERY'] .shock-label,
 .shock-vix {
-  color: var(--warn);
+  color: var(--text-muted);
 }
 
 @include tablet-down {

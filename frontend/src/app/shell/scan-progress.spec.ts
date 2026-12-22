@@ -42,7 +42,9 @@ describe('ScanProgressStrip', () => {
   });
 
   it('shows a determinate bar carrying the published percentage', () => {
-    const bar = render(true, record()).querySelector('[role="progressbar"]')!;
+    const el = render(true, record());
+    const bar = el.querySelector('[role="progressbar"]')!;
+    expect(el.querySelector('sb-icon.glyph')).toBeNull();
     expect(bar.getAttribute('aria-valuenow')).toBe('66');
     expect(bar.querySelector<HTMLElement>('.fill')!.style.width).toBe('66%');
   });
@@ -76,6 +78,7 @@ describe('ScanProgressStrip', () => {
     const el = render(true, stale);
     expect(el.querySelector('.strip')!.classList).toContain('stalled');
     expect(el.textContent).toContain('no progress');
+    expect(el.querySelector('.caption sb-icon.glyph')).not.toBeNull();
   });
 
   it('treats an unparseable timestamp as stalled rather than as current', () => {

@@ -19,9 +19,9 @@
   color: var(--neg);
   background: var(--neg-soft);
 }
+/* v277 §1.2: RECOVERY is the calm after a shock and "VIX missing" a feed gap: context, so muted. SHOCK stays --neg. */
 .shock-pill[data-label='RECOVERY'] {
-  color: var(--warn);
-  background: var(--warn-soft);
+  color: var(--text-muted);
 }
 @include tablet-up {
   :host {

@@ -5,3 +5,9 @@
   line-height: 0;
   vertical-align: middle;
 }
+/* v277 §1.2: the warning glyph leading a kept --warn reader's words. It takes
+   the words' colour (currentColor) and never shrinks in a flex row. */
+:host(.glyph) {
+  flex: none;
+  margin-inline-end: var(--space-4);
+}

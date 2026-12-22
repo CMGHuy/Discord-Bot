@@ -4,6 +4,7 @@ import {
 } from '@angular/core';
 
 import { ScanProgressRecord } from '../api/models';
+import { Icon } from '../ui/icon';
 
 /** How long a finished bar stays at 100% before it fades.
  *
@@ -52,6 +53,7 @@ const STAGE_LABELS: Record<string, string> = {
  */
 @Component({
   selector: 'sb-scan-progress',
+  imports: [Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (mode() !== 'hidden') {
@@ -64,7 +66,7 @@ const STAGE_LABELS: Record<string, string> = {
           <div class="fill" [class.sweeping]="mode() === 'indeterminate'"
                [style.width.%]="value() ?? 100"></div>
         </div>
-        <p class="caption" aria-live="polite">{{ caption() }}</p>
+        <p class="caption" aria-live="polite">@if (mode() === 'stalled') {<sb-icon class="glyph" name="risk" title="" />}{{ caption() }}</p>
       </div>
     }
   `,

@@ -19,13 +19,6 @@
   white-space: nowrap;
   cursor: pointer;
 }
-/* A status dot: the one full-round shape the radius rules allow (§1.5). */
-.dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--warn);
-}
 @include phone {
   .text {
     display: none;
