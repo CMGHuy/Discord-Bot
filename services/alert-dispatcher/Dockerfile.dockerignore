@@ -9,3 +9,7 @@
 services/alert-dispatcher/**/target/
 services/alert-dispatcher/**/*.jfr
 services/alert-dispatcher/**/app.aot
+# The re-includes above would otherwise let a nested env file through.
+**/.env
+**/.env.*
+**/*.env
