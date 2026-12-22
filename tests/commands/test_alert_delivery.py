@@ -346,7 +346,7 @@ class Repo:
     def __init__(self, events):
         self.events, self.acks, self.retries = deque(events), [], []
 
-    def claim_one(self, owner, *, now):
+    def claim_one(self, owner, *, now, results_healthy=True):
         return self.events.popleft() if self.events else None
 
     def acknowledge(self, event_id, token, message_id, *, now):

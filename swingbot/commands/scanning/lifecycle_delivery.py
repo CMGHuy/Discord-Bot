@@ -25,7 +25,7 @@ from swingbot.core.scanning.lifecycle_notifications import (
     BlockedDelivery, prepare_lifecycle_notification, send_lifecycle_notification,
 )
 
-from . import kafka_relay, prepared_posts
+from . import kafka_relay, kafka_results, prepared_posts
 from .alert_delivery import (
     REHOLD, REHOLD_UPDATES, envelope_phase, prepare_alert_event, send_alert_event,
 )
@@ -88,13 +88,38 @@ def _prune(repo, clock):
                   level=logging.ERROR)
 
 
-def _claim(repo, owner, clock):
+def _claim(repo, owner, clock, results_healthy: bool = True):
     try:
-        return repo.claim_one(owner, now=clock())
+        return repo.claim_one(owner, now=clock(), results_healthy=results_healthy)
     except Exception as exc:
         swallowed(log, "ops.lifecycle_claim", exc, "lifecycle delivery cause=claim_storage_failed",
                   level=logging.ERROR)
         return None
+
+
+def _ensure_results_consumer(bot) -> None:
+    try:
+        kafka_results.ensure_running(bot)
+    except Exception as exc:
+        swallowed(log, "ops.lifecycle_results_consumer", exc,
+                  "lifecycle delivery cause=results_consumer_start_failed", level=logging.ERROR)
+
+
+def _results_healthy(bot, mode: str) -> bool:
+    """v276 fencing rule 4: outside python mode the tick keeps the result consumer
+    running; a held row is claimed only while that consumer is healthy. In python
+    mode with no consumer running, nothing is held back (today's claim)."""
+    if mode != "python":
+        _ensure_results_consumer(bot)
+    elif not kafka_results.consumer_running():
+        return True
+    return kafka_results.consumer_health().healthy
+
+
+def _results_label(mode: str, healthy: bool) -> str:
+    if mode == "python" and not kafka_results.consumer_running():
+        return "off"
+    return "ok" if healthy else "unhealthy"
 
 
 def _acknowledge(repo, event, message_id, clock):
@@ -289,12 +314,13 @@ async def deliver_lifecycle_tick(bot, *, repo=None, now=None) -> dict[str, int]:
     clock = now if now is not None else lambda: datetime.now(timezone.utc)
     owner = str(uuid4())
     mode = _mode()   # once per tick: a SIGHUP reload applies from the next one
+    healthy = _results_healthy(bot, mode)
     counts = dict(attempted=0, acknowledged=0, retried=0, blocked=0, reheld=0, handed_off=0,
                   deferred=0)
     _prune(queue, clock)
     try:
         for _ in range(20):
-            event = _claim(queue, owner, clock)
+            event = _claim(queue, owner, clock, healthy)
             if event is None:
                 break
             counts["attempted"] += 1
@@ -303,7 +329,8 @@ async def deliver_lifecycle_tick(bot, *, repo=None, now=None) -> dict[str, int]:
                 counts[outcome] += 1
     finally:
         log.info("lifecycle delivery attempted=%d acknowledged=%d retried=%d blocked=%d "
-                 "reheld=%d handed_off=%d deferred=%d mode=%s", counts["attempted"],
+                 "reheld=%d handed_off=%d deferred=%d mode=%s results=%s", counts["attempted"],
                  counts["acknowledged"], counts["retried"], counts["blocked"], counts["reheld"],
-                 counts["handed_off"], counts["deferred"], mode)
+                 counts["handed_off"], counts["deferred"], mode,
+                 _results_label(mode, healthy))
     return counts

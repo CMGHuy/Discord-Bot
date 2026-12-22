@@ -163,7 +163,7 @@ class Repo:
     def prune_delivered(self, *, now, publish_since=None):
         return 0
 
-    def claim_one(self, owner, *, now):
+    def claim_one(self, owner, *, now, results_healthy=True):
         return self.events.pop(0) if self.events else None
 
     def acknowledge(self, event_id, token, message_id, *, now):

@@ -439,3 +439,79 @@ def test_a_result_round_trips_through_a_real_broker(kafka_bootstrap, bot, monkey
         assert committed.offset == 1
     finally:
         admin.delete_topics([topic])
+
+
+# --- V276-18c: the delivery tick's wiring ------------------------------------
+
+import logging
+from datetime import datetime, timezone
+
+from swingbot.commands.scanning import lifecycle_delivery as delivery
+
+
+class ClaimRepo:
+    def __init__(self):
+        self.claims = []
+
+    def prune_delivered(self, *, now, publish_since=None):
+        return 0
+
+    def claim_one(self, owner, *, now, results_healthy=True):
+        self.claims.append(results_healthy)
+        return None
+
+
+@pytest.fixture
+def wiring(monkeypatch):
+    state = SimpleNamespace(ensured=[], running=False,
+                            health=results.ConsumerHealth(True, 1.0, 0))
+    monkeypatch.setattr(results, "ensure_running", lambda bot: state.ensured.append(bot))
+    monkeypatch.setattr(results, "consumer_running", lambda: state.running)
+    monkeypatch.setattr(results, "consumer_health", lambda now=None: state.health)
+    return state
+
+
+def _tick(monkeypatch, mode):
+    monkeypatch.setattr(config, "ALERT_DELIVERY", mode)
+    repo = ClaimRepo()
+    asyncio.run(delivery.deliver_lifecycle_tick(
+        "BOT", repo=repo, now=lambda: datetime(2026, 12, 16, 15, tzinfo=timezone.utc)))
+    return repo.claims
+
+
+@pytest.mark.parametrize("mode", ["java", "shadow"])
+def test_outside_python_the_tick_supervises_and_claims_by_health(wiring, monkeypatch, caplog,
+                                                                 mode):
+    caplog.set_level(logging.INFO)
+    wiring.health = results.ConsumerHealth(False, 40.0, 3)
+    assert _tick(monkeypatch, mode) == [False]
+    assert wiring.ensured == ["BOT"]
+    assert f"mode={mode} results=unhealthy" in caplog.text
+
+
+def test_a_healthy_consumer_lets_held_rows_wait_for_their_lease_only(wiring, monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    assert _tick(monkeypatch, "java") == [True]
+    assert "mode=java results=ok" in caplog.text
+
+
+def test_python_mode_without_a_consumer_claims_as_today(wiring, monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    wiring.health = results.ConsumerHealth(False, None, None)
+    assert _tick(monkeypatch, "python") == [True]
+    assert wiring.ensured == [] and "mode=python results=off" in caplog.text
+
+
+def test_python_mode_after_a_flip_still_waits_for_a_lagging_consumer(wiring, monkeypatch):
+    wiring.running, wiring.health = True, results.ConsumerHealth(False, 2.0, 1)
+    assert _tick(monkeypatch, "python") == [False]
+    assert wiring.ensured == []
+
+
+def test_a_failing_supervisor_never_stops_the_tick(wiring, monkeypatch, caplog):
+    def broken(bot):
+        raise RuntimeError("no librdkafka")
+
+    monkeypatch.setattr(results, "ensure_running", broken)
+    assert _tick(monkeypatch, "java") == [True]
+    assert "results_consumer_start_failed" in caplog.text

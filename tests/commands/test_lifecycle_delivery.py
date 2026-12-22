@@ -30,7 +30,7 @@ class Repo:
         self.ack_result = True
         self.retry_result = True
 
-    def claim_one(self, owner, *, now):
+    def claim_one(self, owner, *, now, results_healthy=True):
         self.claims.append((owner, now))
         event = self.events.popleft() if self.events else None
         self.trace.append(("claim", None if event is None else event["event_id"]))
