@@ -275,6 +275,9 @@ DATA_READERS: tuple[tuple[str, tuple[str, ...]], ...] = (
      ("tests/regime/test_regime_parity.py",)),
     # v262 V262-20: recorded daily frames behind the enrichment golden.
     ("tests/fixtures/v262_recorded_scan/", ("tests/scanning/test_enrichment_golden.py",)),
+    # v276 V276-8: the frozen trace of today's Discord sends and hooks.
+    ("tests/commands/delivery_characterisation.json",
+     ("tests/commands/test_delivery_characterisation.py",)),
     # v258: wording pinned by tests/dev/, ahead of the broad .claude/ rows.
     (".claude/skills/close-out/SKILL.md", _PINNED_SKILL),
     (".claude/skills/new-doc/SKILL.md", _PINNED_SKILL),
