@@ -184,6 +184,18 @@ def test_handoff_status_counts_in_flight_held_and_the_oldest_due(db_conn):
         handed_off=3, in_flight=1, held=1, oldest_due_s=240.0)
 
 
+def test_handoff_status_counts_a_held_row_whose_lease_was_cleared(db_conn):
+    repo, event = NotifyQueueRepository(), _transition()
+    _handed_off(repo, db_conn, event)                            # held until NOW + 300 s
+    after_lease = NOW + timedelta(seconds=35)
+    claim = repo.claim_one("python", now=after_lease, conn=db_conn)
+    assert repo.defer(event["event_id"], claim["lease_token"], now=after_lease, delay_s=60,
+                      conn=db_conn)
+    assert _row(repo, db_conn, event["event_id"])["lease_until"] is None
+    assert repo.handoff_status(now=after_lease, conn=db_conn) == dict(
+        handed_off=1, in_flight=0, held=1, oldest_due_s=None)
+
+
 def test_earlier_undelivered_orders_rows_of_one_plan(db_conn):
     repo, plan = NotifyQueueRepository(), f"P-{uuid4()}"
     first = _transition(stamp=NOW, plan_id=plan)
