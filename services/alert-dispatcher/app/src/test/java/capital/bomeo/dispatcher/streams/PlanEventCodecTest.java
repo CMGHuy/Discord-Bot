@@ -2,6 +2,7 @@ package capital.bomeo.dispatcher.streams;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import capital.bomeo.dispatcher.envelope.EnvelopeCodec;
 import capital.bomeo.dispatcher.envelope.InvalidEnvelopeException;
 import capital.bomeo.dispatcher.streams.PlanEvent.MarketStatusChanged;
 import capital.bomeo.dispatcher.streams.PlanEvent.PlanCancelled;
@@ -16,6 +17,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.node.ObjectNode;
 
 /// v276 V276-25: plan-event.v1 facts parse into the sealed hierarchy.
 class PlanEventCodecTest {
@@ -57,6 +59,24 @@ class PlanEventCodecTest {
         assertEquals(List.of(196.0, 204.0), created.targets());
         assertEquals(5.5, created.riskR());
         assertNotNull(created.planId());
+    }
+
+    static byte[] withNulls(String type, String... fields) throws IOException {
+        ObjectNode root = (ObjectNode) EnvelopeCodec.MAPPER.readTree(fixture(type));
+        ObjectNode data = (ObjectNode) root.get("data");
+        for (String field : fields) {
+            data.putNull(field);
+        }
+        return EnvelopeCodec.MAPPER.writeValueAsBytes(root);
+    }
+
+    @Test
+    void nullNumbersDecodeToNullComponents() throws IOException {
+        PlanCreated created = (PlanCreated) PlanEvent.decode(withNulls("PlanCreated", "risk_r"));
+        assertNull(created.riskR());
+        TradeClosed closed = (TradeClosed) PlanEvent.decode(withNulls("TradeClosed", "exit", "realised_r"));
+        assertNull(closed.exit());
+        assertNull(closed.realisedR());
     }
 
     @Test

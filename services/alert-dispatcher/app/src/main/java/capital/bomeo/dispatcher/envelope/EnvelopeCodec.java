@@ -78,10 +78,11 @@ public final class EnvelopeCodec {
         return doc;
     }
 
-    /// The schema violations of `doc`; empty when it is valid.
+    /// The schema violations of `doc`; empty when it is valid. Each names the broken rule and where
+    /// the schema states it, never the document's own names or values.
     public static List<String> errors(String schemaName, JsonNode doc) {
         return SCHEMAS.computeIfAbsent(schemaName, EnvelopeCodec::load)
-                .validate(doc).stream().map(Error::getMessage).toList();
+                .validate(doc).stream().map(EnvelopeCodec::describe).toList();
     }
 
     /// The string at `field`, or null when it is absent or JSON null.
@@ -99,8 +100,9 @@ public final class EnvelopeCodec {
         try {
             return OffsetDateTime.parse(text).toInstant();
         } catch (DateTimeParseException e) {
+            // No cause: the parser's message quotes the text.
             throw new InvalidEnvelopeException(InvalidEnvelopeException.REASON_SCHEMA,
-                    field + " is not a real timestamp", e);
+                    field + " is not a real timestamp");
         }
     }
 
@@ -115,8 +117,18 @@ public final class EnvelopeCodec {
             }
             return doc;
         } catch (JacksonException e) {
-            throw notJson(e);
+            throw notJson(sanitised(e));
         }
+    }
+
+    private static String describe(Error error) {
+        return error.getKeyword() + " at " + error.getSchemaLocation();
+    }
+
+    /// The parser's class and position only: its message and location source can quote the record.
+    private static Throwable sanitised(JacksonException e) {
+        String where = e.getLocation() == null ? "unknown" : String.valueOf(e.getLocation().getByteOffset());
+        return new IllegalArgumentException(e.getClass().getSimpleName() + " at byte " + where);
     }
 
     /// A fixed message: the parser's own can quote the record.

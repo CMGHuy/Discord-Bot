@@ -145,11 +145,35 @@ class EnvelopeCodecTest {
         }
     }
 
+    /// Every message a logger would print for `thrown`, causes and suppressed included.
+    static String chain(Throwable thrown) {
+        StringBuilder text = new StringBuilder();
+        for (Throwable t = thrown; t != null; t = t.getCause()) {
+            text.append(t).append('\n');
+            for (Throwable suppressed : t.getSuppressed()) {
+                text.append(chain(suppressed));
+            }
+        }
+        return text.toString();
+    }
+
     @Test
-    void theJsonErrorMessageNeverQuotesTheRecord() {
+    void theJsonErrorNeverQuotesTheRecordAnywhereInItsCauseChain() {
         InvalidEnvelopeException e = assertThrows(InvalidEnvelopeException.class,
-                () -> EnvelopeCodec.decode("s3cretvalue".getBytes(StandardCharsets.UTF_8)));
-        assertFalse(e.getMessage().contains("s3cretvalue"));
+                () -> EnvelopeCodec.decode("{\"a\": s3cretvalue}".getBytes(StandardCharsets.UTF_8)));
+        assertFalse(chain(e).contains("s3cret"), chain(e));
+        assertTrue(e.getCause().getMessage().contains("byte "), e.getCause().getMessage());
+    }
+
+    @Test
+    void theSchemaErrorNamesTheRuleButNeverTheRecordsPropertyNames() {
+        byte[] bad = mutate(single(), root -> {
+            root.put("s3cretRoot", 1);
+            post0(root).put("s3cretPost", 2);
+        });
+        InvalidEnvelopeException e = assertThrows(InvalidEnvelopeException.class, () -> EnvelopeCodec.decode(bad));
+        assertFalse(chain(e).contains("s3cret"), chain(e));
+        assertTrue(e.getMessage().contains("additionalProperties"), e.getMessage());
     }
 
     @Test
@@ -157,6 +181,7 @@ class EnvelopeCodecTest {
         byte[] bad = mutate(single(), r -> r.put("handed_off_at", "2026-13-45T15:00:05Z"));
         InvalidEnvelopeException e = assertThrows(InvalidEnvelopeException.class, () -> EnvelopeCodec.decode(bad));
         assertEquals(InvalidEnvelopeException.REASON_SCHEMA, e.reason());
+        assertFalse(chain(e).contains("2026-13-45"), chain(e));
     }
 
     @Test
