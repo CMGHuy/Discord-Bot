@@ -35,6 +35,7 @@ import logging
 import math
 import os
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from dotenv import load_dotenv
 
 # Explicit path resolution: load .env from the PROJECT ROOT (one level up
@@ -2039,6 +2040,55 @@ FIELDS: list[Field] = [
                "long is blocked, no short issued, no plan cancelled. live: in v239 identical to "
                "shadow. off: a byte-identical kill switch. An unknown value falls back to off."),
 
+    # --- Alert Dispatcher (v276) ---
+    Field("ALERT_DELIVERY", "ALERT_DELIVERY", "Alert Dispatcher", "Alert delivery mode",
+          type="select", default="python",
+          options=[("python", "Python -- the bot posts, no Kafka traffic"),
+                   ("shadow", "Shadow -- the bot posts; Java re-posts a copy to the shadow channel"),
+                   ("java", "Java -- the bot hands every row to the dispatcher")],
+          help="v276. Who posts notify_queue rows to Discord. shadow and java need "
+               "ALERT_SIGNING_SECRET; without it the value is refused and treated as python "
+               "(logged at ERROR)."),
+    Field("ALERT_HANDOFF_DEADLINE_S", "ALERT_HANDOFF_DEADLINE_S", "Alert Dispatcher",
+          "Handoff deadline (seconds)", type="number", default="20", min=5, max=120, step=1,
+          help="v276. How long the bot waits for the dispatcher to claim a handed-off row "
+               "before it posts the row itself."),
+    Field("ALERT_HELD_MAX_S", "ALERT_HELD_MAX_S", "Alert Dispatcher",
+          "Maximum hold (seconds)", type="number", default="300", min=60, max=3600, step=1,
+          help="v276. A row the dispatcher claimed but has not finished within this time is "
+               "marked failed and reported to ops."),
+    Field("ALERT_SHADOW_CHANNEL_ID", "ALERT_SHADOW_CHANNEL_ID", "Alert Dispatcher",
+          "Shadow channel ID", type="text", default="",
+          help="v276. The Discord channel the dispatcher posts its shadow copies to."),
+    Field("KAFKA_BOOTSTRAP", "KAFKA_BOOTSTRAP", "Alert Dispatcher",
+          "Kafka bootstrap servers", type="text", default="kafka:9092",
+          help="v276. The broker the bot publishes alerts.v1 and plan-events.v1 to."),
+    Field("PLAN_EVENTS_PUBLISH", "PLAN_EVENTS_PUBLISH", "Alert Dispatcher",
+          "Publish plan events", type="select", default="off", options=["off", "on"],
+          help="v276. on publishes plan-events.v1 in every delivery mode. Needs "
+               "PLAN_EVENTS_SINCE as an ISO-8601 UTC timestamp with an offset; without it the "
+               "value is refused and treated as off."),
+    Field("PLAN_EVENTS_SINCE", "PLAN_EVENTS_SINCE", "Alert Dispatcher",
+          "Publish plan events since", type="text", default="",
+          help="v276. Plan events are published only for rows queued at or after this "
+               "ISO-8601 timestamp with an offset."),
+    Field("ALERT_SIGNING_SECRET", "ALERT_SIGNING_SECRET", "Alert Dispatcher",
+          "Envelope signing secret", type="password", sensitive=True, default="",
+          help="v276. HMAC master secret for alerts.v1 envelopes, shared with the dispatcher."),
+    Field("ALERT_SIGNING_SECRET_PREVIOUS", "ALERT_SIGNING_SECRET_PREVIOUS", "Alert Dispatcher",
+          "Previous signing secret", type="password", sensitive=True, default="",
+          help="v276. The old secret during a rotation, still accepted by the dispatcher; "
+               "clear it after one deploy."),
+    Field("ALERT_SHADOW_DISCORD_TOKEN", "ALERT_SHADOW_DISCORD_TOKEN", "Alert Dispatcher",
+          "Shadow bot token", type="password", sensitive=True, hot_reloadable=False, default="",
+          help="v276. Token of the separate Discord application for shadow posts. Read by the "
+               "alert-dispatcher container at start; a change needs "
+               "`docker compose up -d alert-dispatcher` (SIGHUP does not reach it)."),
+    Field("KAFKA_TEST_BOOTSTRAP", "KAFKA_TEST_BOOTSTRAP", "Alert Dispatcher",
+          "Test broker", type="text", default="",
+          help="v276. Tests only: the broker the @pytest.mark.kafka tests use (localhost:29092 "
+               "with the documented override). Empty skips them."),
+
     # --- Database ---
     Field("DATABASE_URL", "DATABASE_URL", "Database", "Postgres connection URL",
           type="password", sensitive=True, hot_reloadable=False,
@@ -2125,6 +2175,9 @@ _CASTERS = {
 }
 
 
+#: v276: who posts notify_queue rows to Discord.
+DELIVERY_MODES = ("python", "shadow", "java")
+
 # Lower-cased mode selects; an unknown value falls back to _MODE_FALLBACK's
 # entry (default "off") with a warning.
 _MODE_VALUES = {
@@ -2157,6 +2210,8 @@ _MODE_VALUES = {
     "SESSION_MODEL": ("23x5", "rth"),
     "RTH_BAR_SOURCE": ("provider", "rebuild"),
     "EXT_ENTRIES": ("on", "off"),
+    "ALERT_DELIVERY": DELIVERY_MODES,
+    "PLAN_EVENTS_PUBLISH": ("off", "on"),
 }
 
 # v128: "off" is a signal change for FVG_LEVELS_MODE (it removes a level
@@ -2167,7 +2222,9 @@ _MODE_FALLBACK = {"CONFLUENCE_ATR_TARGET_MODE": "rechoose", "FVG_LEVELS_MODE": "
                   # v266: "off" is not a value of either switch; a typo keeps the default.
                   "SESSION_MODEL": "23x5", "RTH_BAR_SOURCE": "provider",
                   # v267: a typo must keep 23h on, the partner's default.
-                  "EXT_ENTRIES": "on"}
+                  "EXT_ENTRIES": "on",
+                  # v276: a typo must keep the bot posting itself.
+                  "ALERT_DELIVERY": "python"}
 
 # Floats that must be finite and > 0. Anything else is a parse failure, so
 # _apply_env falls back to the field default and knobs.parse_knob refuses the arm.
@@ -2260,6 +2317,45 @@ def enforce_gap_reclaim_coupling() -> bool:
     return False
 
 
+def plan_events_since() -> datetime | None:
+    """v276: PLAN_EVENTS_SINCE as an aware UTC datetime; None when empty,
+    unparseable, or without a UTC offset (a naive value is refused, never guessed)."""
+    raw = str(globals().get("PLAN_EVENTS_SINCE", "") or "").strip()
+    if not raw:
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    return parsed.astimezone(timezone.utc)
+
+
+def enforce_plan_events_cutoff() -> bool:
+    """v276: PLAN_EVENTS_PUBLISH=on needs a parseable PLAN_EVENTS_SINCE.
+    Otherwise set it to off and log at ERROR. True when it reset the value."""
+    g = globals()
+    if g.get("PLAN_EVENTS_PUBLISH") == "on" and plan_events_since() is None:
+        log.error("PLAN_EVENTS_PUBLISH=on needs an ISO-8601 UTC PLAN_EVENTS_SINCE "
+                  "(got %r) -- treated as off", g.get("PLAN_EVENTS_SINCE"))
+        g["PLAN_EVENTS_PUBLISH"] = "off"
+        return True
+    return False
+
+
+def enforce_alert_delivery_secret() -> bool:
+    """v276: ALERT_DELIVERY shadow/java needs ALERT_SIGNING_SECRET. Otherwise set
+    it to python and log at ERROR (never a secret). True when it reset the value."""
+    g = globals()
+    mode = g.get("ALERT_DELIVERY")
+    if mode in ("shadow", "java") and not g.get("ALERT_SIGNING_SECRET"):
+        log.error("ALERT_DELIVERY=%r needs ALERT_SIGNING_SECRET -- treated as python", mode)
+        g["ALERT_DELIVERY"] = "python"
+        return True
+    return False
+
+
 def full_hold_floor() -> int:
     """v273: the smallest ALERT_FULL_HOLD_S that leaves room for one worker
     timeout, one in-thread re-render and the embed build."""
@@ -2311,6 +2407,8 @@ def _apply_env() -> dict:
     floor_before = g.get("CONFLUENCE_ATR_STOP_FLOOR")
     gap_before = g.get("GAP_RECLAIM_ATR")
     hold_before = g.get("ALERT_FULL_HOLD_S")
+    publish_before = g.get("PLAN_EVENTS_PUBLISH")
+    delivery_before = g.get("ALERT_DELIVERY")
     for f in FIELDS:
         raw = os.getenv(f.key, f.default)
         try:
@@ -2339,6 +2437,10 @@ def _apply_env() -> dict:
         _note_floor_change(changed, floor_before)
     if enforce_gap_reclaim_coupling():
         _settle_change(changed, "GAP_RECLAIM_ATR", gap_before)
+    if enforce_plan_events_cutoff():
+        _settle_change(changed, "PLAN_EVENTS_PUBLISH", publish_before)
+    if enforce_alert_delivery_secret():
+        _settle_change(changed, "ALERT_DELIVERY", delivery_before)
     enforce_full_hold_floor()
     _settle_change(changed, "ALERT_FULL_HOLD_S", hold_before)
     warn_simple_first_without_early()

@@ -29,11 +29,11 @@ def test_field_is_a_hot_reloadable_excluded_select_in_its_own_section():
     assert "falls back to off" in field.help
 
 
-def test_field_sits_after_market_shock_and_before_database():
+def test_field_sits_after_market_shock_and_before_the_alert_dispatcher():
     attrs = [f.attr for f in config.FIELDS]
     at = attrs.index(ATTR)
     assert attrs[at - 1] == "SHOCK_READINGS_KEEP_DAYS"
-    assert attrs[at + 1] == "DATABASE_URL"
+    assert attrs[at + 1] == "ALERT_DELIVERY"
 
 
 def test_mode_is_off_shadow_live_and_a_typo_falls_back_to_off():
