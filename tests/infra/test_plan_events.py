@@ -165,3 +165,22 @@ def test_a_bool_is_not_an_epoch_timestamp():
     row["payload"]["analysed_at"] = True  # make_event refuses it at enqueue
     with pytest.raises(ValueError, match="invalid_timestamp"):
         plan_events.to_plan_event(row, _plan())
+
+
+def test_raw_datetimes_and_dates_in_a_status_payload_become_iso_strings():
+    row = ROWS["market_shock"]()
+    row["payload"]["raw"] = {"at": ANALYSED, "day": ANALYSED.date()}
+    state = plan_events.to_plan_event(row)["data"]["state"]
+    assert state["raw"] == {"at": "2026-12-16T14:59:30+00:00", "day": "2026-12-16"}
+
+
+def test_an_empty_reason_is_none():
+    row = notice_event("plan_transition", "CANCELLED")
+    row["payload"]["reason"] = ""
+    assert plan_events.to_plan_event(row)["data"]["reason"] is None
+
+
+def test_a_trade_without_an_exit_price_has_no_exit():
+    row = ROWS["trade_closed"]()
+    row["payload"]["trade"].pop("exit_price", None)
+    assert plan_events.to_plan_event(row)["data"]["exit"] is None
