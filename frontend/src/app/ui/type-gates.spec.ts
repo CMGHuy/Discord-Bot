@@ -299,3 +299,37 @@ describe('v277 type gates: nothing hides from them', () => {
     expect(PARTIALS.map(({ name }) => name)).toContain('styles/_tokens.scss');
   });
 });
+
+/**
+ * v277: a font size reads a --text-* token that exists, with no px fallback --
+ * `var(--text-caption, 12px)` named no token and drew 12px, under the floor.
+ */
+const TEXT_REF = /var\(\s*(--text-[a-z-]+)\s*(,[^)]*)?\)/g;
+
+/** Every bad --text-* reference in one rule body's font-size and font declarations. */
+function badFontTokens(body: string, declared: ReadonlySet<string>): string[] {
+  return [...body.matchAll(/(?:^|[\s;{])font(?:-size)?\s*:\s*([^;]+)/g)]
+    .flatMap(([, value]) => [...value.matchAll(TEXT_REF)])
+    .filter(([, name, fallback]) => !declared.has(name) || /\dpx/.test(fallback ?? ''))
+    .map(([reference]) => reference);
+}
+
+describe('v277 §1.3: font sizes name a real token', () => {
+  const tokens = readFileSync(join(process.cwd(), 'src/styles/_tokens.scss'), 'utf8');
+  const declared = new Set(textSizeDeclarations(tokens).map(({ name }) => name));
+
+  it('flags a px fallback and an undefined token, and passes a plain one', () => {
+    const known = new Set(['--text-micro']);
+    expect(badFontTokens('font-size: var(--text-caption, 12px);', known)).toEqual(['var(--text-caption, 12px)']);
+    expect(badFontTokens('font: 500 var(--text-nope) var(--font-sans);', known)).toEqual(['var(--text-nope)']);
+    expect(badFontTokens('font-size: var(--text-micro, 12px)', known)).toEqual(['var(--text-micro, 12px)']);
+    expect(badFontTokens('font-size: var(--text-micro); color: var(--text-muted);', known)).toEqual([]);
+  });
+
+  for (const { name, rules } of SOURCES) {
+    it(`${name} sizes its text from a declared token, with no px fallback`, () => {
+      expect(rules.flatMap((rule) => badFontTokens(rule.body, declared))).toEqual([]);
+    });
+  }
+});
+

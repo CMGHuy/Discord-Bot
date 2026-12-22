@@ -125,7 +125,7 @@ sb-panel.calendar-panel {
 .trade-id {
   font-family: var(--font-mono, monospace);
   font-variant-numeric: tabular-nums;
-  font-size: var(--text-caption, 12px);
+  font-size: var(--text-micro);
   margin-left: var(--space-6);
 }
 .cell.selected {
