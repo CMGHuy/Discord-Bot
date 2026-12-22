@@ -119,6 +119,17 @@ describe('LiveActivitySection', () => {
     expect(el.querySelector('.quiet')).toBeNull();
   });
 
+  it('v277: renders the glyph in place of the dot on a warning row only', () => {
+    const warned = event({ kind: 'killswitch', text: 'Killswitch engaged', tone: 'warning', pnl: null });
+    const { el } = mount([warned, ALERT], meta());
+    const warning = el.querySelector('li.tone-warning')!;
+    expect(warning.querySelector('sb-icon.glyph')).not.toBeNull();
+    expect(warning.querySelector('.dot')).toBeNull();
+    const other = el.querySelector('li.tone-info')!;
+    expect(other.querySelector('.dot')).not.toBeNull();
+    expect(other.querySelector('sb-icon.glyph')).toBeNull();
+  });
+
   it('v277: a warning row leads with the glyph, the other tones keep their dot', () => {
     const css = componentCss('app/shell/live/live-activity-section.ts');
     expect(css).not.toMatch(/\.tone-warning \.dot/);
