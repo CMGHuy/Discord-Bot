@@ -7,6 +7,7 @@ after-post hooks run only when the write took effect, so a replayed record runs
 none twice.
 """
 import asyncio
+import atexit
 import concurrent.futures
 import functools
 import json
@@ -43,6 +44,7 @@ POLL_S = 1.0
 LAG_EVERY_S = 5.0
 APPLY_TIMEOUT_S = 60.0
 RETRY_S = 1.0
+RESTART_BACKOFF_S = 30.0
 CONSUMER_CONFIG = {
     "group.id": CONSUMER_GROUP,
     "isolation.level": "read_committed",
@@ -61,6 +63,7 @@ class ConsumerHealth(NamedTuple):
 
 
 _CONSUMER = None   # the supervised ResultConsumer
+_LAST_START = None   # _monotonic() of the supervisor's last start
 _monotonic = time.monotonic
 
 
@@ -321,6 +324,11 @@ def _commit(consumer, message) -> None:
                   message.partition(), message.offset())
 
 
+def _default_factory(conf: dict):
+    from confluent_kafka import Consumer   # python mode never loads librdkafka
+    return Consumer(conf)
+
+
 class ResultConsumer:
     """delivery-results.v1, one record at a time: the offset is committed only after
     the record was applied, and a failed one is read again."""
@@ -331,10 +339,49 @@ class ResultConsumer:
         self.heartbeat: float | None = None
         self.lag: int | None = None
         self._bot, self._group, self._topic, self._repo = bot, group, topic, repo
-        self._factory = factory
+        self._factory = factory or _default_factory
         self._thread = None
         self._stop = threading.Event()
         self._lag_due = 0.0
+
+    def start(self) -> None:
+        if self.alive():
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run, name="kafka-results", daemon=True)
+        self._thread.start()
+
+    def stop(self, timeout_s: float = 5.0) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout_s)
+
+    def alive(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    def _run(self) -> None:
+        try:
+            consumer = self._factory(self.config())
+        except Exception as exc:
+            swallowed(log, "ops.kafka_results_start", exc,
+                      "kafka_results consumer not started bootstrap=%s", self.bootstrap,
+                      level=logging.ERROR)
+            return
+        try:
+            consumer.subscribe([self._topic])
+            while not self._stop.is_set():
+                self.step(consumer)
+        except Exception as exc:
+            swallowed(log, "ops.kafka_results_thread", exc, "kafka_results consumer thread died",
+                      level=logging.ERROR)
+        finally:
+            self._close(consumer)
+
+    def _close(self, consumer) -> None:
+        try:
+            consumer.close()
+        except Exception as exc:
+            swallowed(log, "ops.kafka_results_close", exc, "kafka_results consumer close failed")
 
     def config(self) -> dict:
         return {**CONSUMER_CONFIG, "bootstrap.servers": self.bootstrap, "group.id": self._group}
@@ -390,3 +437,39 @@ def consumer_health(now: float | None = None) -> ConsumerHealth:
     beat, lag = consumer.heartbeat, consumer.lag
     age = None if beat is None else max(0.0, (time.time() if now is None else now) - beat)
     return ConsumerHealth(age is not None and age < HEARTBEAT_MAX_S and lag == 0, age, lag)
+
+
+def consumer_running() -> bool:
+    return _CONSUMER is not None and _CONSUMER.alive()
+
+
+def ensure_running(bot) -> None:
+    """v276 supervisor, called by the delivery tick outside python mode: start the
+    consumer, or restart a dead one at most once per RESTART_BACKOFF_S."""
+    global _CONSUMER, _LAST_START
+    if getattr(bot, "loop", None) is None:
+        return
+    bootstrap = config.KAFKA_BOOTSTRAP
+    if consumer_running() and _CONSUMER.bootstrap == bootstrap:
+        return
+    now = _monotonic()
+    if _LAST_START is not None and now - _LAST_START < RESTART_BACKOFF_S:
+        return
+    replaced = _CONSUMER is not None
+    stop_consumer()
+    _CONSUMER, _LAST_START = ResultConsumer(bot, bootstrap=bootstrap), now
+    _CONSUMER.start()
+    if replaced:
+        log.warning("kafka_results consumer restarted bootstrap=%s", bootstrap)
+    else:
+        log.info("kafka_results consumer started bootstrap=%s", bootstrap)
+
+
+def stop_consumer() -> None:
+    global _CONSUMER
+    consumer, _CONSUMER = _CONSUMER, None
+    if consumer is not None:
+        consumer.stop()
+
+
+atexit.register(stop_consumer)

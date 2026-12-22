@@ -228,3 +228,127 @@ def test_consumer_health(monkeypatch, beat, lag, now, expected):
 
 def test_no_consumer_is_unhealthy():
     assert results.consumer_health() == results.ConsumerHealth(False, None, None)
+
+
+def test_the_thread_starts_subscribes_and_stops(bot):
+    fake = FakeConsumer()
+    consumer = _consumer(bot, fake)
+    consumer.start()
+    consumer.start()                          # already alive: no second thread
+    time.sleep(0.1)
+    assert consumer.alive() and fake.subscribed == [TOPIC_RESULTS]
+    consumer.stop()
+    assert not consumer.alive() and fake.closed
+
+
+def _refuses(conf):
+    raise RuntimeError("bad conf")
+
+
+@pytest.mark.parametrize("factory, text", [
+    (_refuses, "consumer not started"),
+    (lambda conf: FakeConsumer(poll_error=RuntimeError("fatal")), "consumer thread died")])
+def test_a_dying_thread_ends_and_says_why(bot, caplog, factory, text):
+    consumer = results.ResultConsumer(bot, bootstrap="b:1", repo=object(), factory=factory)
+    consumer.start()
+    consumer._thread.join(5)
+    assert not consumer.alive() and text in caplog.text
+
+
+class Recorder:
+    started = []
+
+    def __init__(self, bot, *, bootstrap, **_):
+        self.bootstrap, self.live, self.stopped = bootstrap, True, False
+        self.heartbeat = self.lag = None
+
+    def start(self):
+        Recorder.started.append(self.bootstrap)
+
+    def alive(self):
+        return self.live
+
+    def stop(self, timeout_s=5.0):
+        self.stopped, self.live = True, False
+
+
+@pytest.fixture
+def supervised(monkeypatch):
+    Recorder.started = []
+    clock = SimpleNamespace(now=1000.0)
+    monkeypatch.setattr(results, "ResultConsumer", Recorder)
+    monkeypatch.setattr(results, "_LAST_START", None)
+    monkeypatch.setattr(results, "_monotonic", lambda: clock.now)
+    monkeypatch.setattr(config, "KAFKA_BOOTSTRAP", "kafka:9092")
+    return clock
+
+
+def test_the_supervisor_needs_a_bot_loop(supervised):
+    results.ensure_running(SimpleNamespace())
+    results.ensure_running(None)
+    assert Recorder.started == [] and results.consumer_running() is False
+
+
+def test_the_supervisor_starts_once_and_restarts_a_dead_consumer(supervised, bot, caplog):
+    caplog.set_level("INFO")
+    results.ensure_running(bot)
+    results.ensure_running(bot)
+    assert Recorder.started == ["kafka:9092"] and results.consumer_running()
+    assert "consumer started bootstrap=kafka:9092" in caplog.text
+    results._CONSUMER.live = False
+    supervised.now += 10                      # inside the backoff: no restart yet
+    results.ensure_running(bot)
+    assert Recorder.started == ["kafka:9092"]
+    supervised.now += 30
+    results.ensure_running(bot)
+    assert Recorder.started == ["kafka:9092", "kafka:9092"]
+    assert "consumer restarted bootstrap=kafka:9092" in caplog.text
+
+
+def test_a_new_bootstrap_restarts_the_consumer(supervised, bot, monkeypatch):
+    results.ensure_running(bot)
+    old = results._CONSUMER
+    supervised.now += 31
+    monkeypatch.setattr(config, "KAFKA_BOOTSTRAP", "kafka2:9092")
+    results.ensure_running(bot)
+    assert old.stopped and Recorder.started == ["kafka:9092", "kafka2:9092"]
+
+
+def test_stop_consumer_clears_it(supervised, bot):
+    results.ensure_running(bot)
+    old = results._CONSUMER
+    results.stop_consumer()
+    results.stop_consumer()                   # idempotent
+    assert old.stopped and results._CONSUMER is None
+    assert results.consumer_health() == results.ConsumerHealth(False, None, None)
+
+
+@pytest.mark.kafka
+def test_a_result_round_trips_through_a_real_broker(kafka_bootstrap, bot, monkeypatch):
+    from confluent_kafka import Consumer, Producer
+    from confluent_kafka.admin import AdminClient, NewTopic
+
+    topic, group = f"v276-results-{uuid4().hex[:8]}", f"v276-test-{uuid4().hex[:8]}"
+    admin = AdminClient({"bootstrap.servers": kafka_bootstrap})
+    admin.create_topics([NewTopic(topic, num_partitions=1, replication_factor=1)])[topic].result(15)
+    try:
+        applied = _fake_apply(monkeypatch)
+        producer = Producer({"bootstrap.servers": kafka_bootstrap})
+        producer.produce(topic, key=b"E1", value=json.dumps(RESULT).encode())
+        assert producer.flush(10) == 0
+        consumer = results.ResultConsumer(bot, bootstrap=kafka_bootstrap, group=group,
+                                          topic=topic, repo=object())
+        monkeypatch.setattr(results, "_CONSUMER", consumer)
+        consumer.start()
+        healthy, deadline = False, time.monotonic() + 30
+        while time.monotonic() < deadline and not (applied and healthy):
+            time.sleep(0.2)
+            healthy = results.consumer_health().healthy
+        consumer.stop()
+        assert [result["event_id"] for result, _, _ in applied] == ["E1"] and healthy
+        check = Consumer({"bootstrap.servers": kafka_bootstrap, "group.id": group})
+        [committed] = check.committed([TopicPartition(topic, 0)], timeout=10)
+        check.close()
+        assert committed.offset == 1
+    finally:
+        admin.delete_topics([topic])
