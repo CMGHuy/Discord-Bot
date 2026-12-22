@@ -47,10 +47,19 @@ def test_admin_controls_point_at_a_bot_that_does_not_exist(over):
     assert over["admin"]["environment"]["BOT_CONTAINER_NAME"] == over["bot"]["container_name"]
 
 
-def test_it_changes_nothing_but_names_ports_and_the_bot_pointer(over):
-    allowed = {"container_name", "ports", "environment"}
+def test_it_changes_nothing_but_names_ports_and_the_bot_pointer(base, over):
+    # "profiles" repeats the base value: the drill runs this file over older
+    # trees without that service, where only a profiled stub passes `config`.
+    allowed = {"container_name", "ports", "environment", "profiles"}
     for svc, spec in over.items():
         assert set(spec) <= allowed, (svc, set(spec) - allowed)
+        if "profiles" in spec:
+            assert spec["profiles"] == base[svc].get("profiles"), svc
+
+
+@pytest.mark.parametrize("service", ["kafka", "kafka-init", "alert-dispatcher"])
+def test_the_dispatcher_stubs_stay_behind_their_profile(over, service):
+    assert over[service]["profiles"] == ["dispatcher"]
 
 
 def test_the_header_says_the_bot_never_starts():

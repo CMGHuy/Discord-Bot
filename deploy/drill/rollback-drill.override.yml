@@ -23,3 +23,16 @@ services:
     container_name: rbdrill-refresher
   cloudflared:
     container_name: rbdrill-cloudflared
+  # v276: keep `dispatcher` out of the drill's COMPOSE_PROFILES: an older tree
+  # cannot start these stubs.
+  # v276: `profiles` repeats the base value. Older trees lack these services, and
+  # without it `docker compose config` rejects a stub with no image or build.
+  kafka:
+    profiles: ["dispatcher"]
+    container_name: rbdrill-kafka
+  kafka-init:
+    profiles: ["dispatcher"]
+    container_name: rbdrill-kafka-init
+  alert-dispatcher:
+    profiles: ["dispatcher"]
+    container_name: rbdrill-alert-dispatcher
