@@ -1,0 +1,11 @@
+# v276: alert-dispatcher. V276-30 adds kafka, V276-33 streams, V276-35 management.
+spring:
+  application:
+    name: alert-dispatcher
+  main:
+    banner-mode: "off"
+  threads:
+    virtual:
+      enabled: true
+server:
+  port: 8080
