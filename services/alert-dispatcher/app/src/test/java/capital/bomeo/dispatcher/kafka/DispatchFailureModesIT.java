@@ -4,6 +4,8 @@ import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 
 import capital.bomeo.dispatcher.discord.DiscordClient;
 import capital.bomeo.dispatcher.discord.DiscordTokens;
@@ -15,12 +17,17 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.random.RandomGenerator;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -30,6 +37,11 @@ class DispatchFailureModesIT extends KafkaWireMockBase {
     static final String POSTS = "/channels/\\d+/messages";
     static final String OK = "{\"id\":\"1300000000000000001\"}";
     static final Duration ROOMY = Duration.ofSeconds(20);
+
+    /// Spied so one test can abort the listener transaction after the result is sent.
+    @MockitoSpyBean(name = "kafkaTemplate")
+    @SuppressWarnings("rawtypes")    // Boot declares KafkaTemplate<?, ?>, which no parameterised field matches
+    KafkaTemplate template;
 
     @TestConfiguration
     static class CrashOnceAfterTheAck {
@@ -156,6 +168,27 @@ class DispatchFailureModesIT extends KafkaWireMockBase {
 
         assertThat(awaitResult(id).get("kind").asString()).isEqualTo("delivered");
         assertThat(resultsFor(id, Duration.ofSeconds(5))).hasSize(1);
+        assertThat(nonces()).hasSize(2).containsOnly(nonces().getFirst());
+    }
+
+    @Test
+    void aCrashAfterTheResultSendAbortsItAndCommitsOnlyTheReplays() throws Exception {
+        DISCORD.stubFor(post(urlPathMatching(POSTS)).willReturn(okJson(OK)));
+        String id = uniqueId("abort"), key = uniqueId("p");
+        Set<String> aborted = ConcurrentHashMap.newKeySet();
+        doAnswer(call -> {
+            var sent = (CompletableFuture<?>) call.callRealMethod();
+            if (id.equals(call.<ProducerRecord<Object, Object>>getArgument(0).key()) && aborted.add(id)) {
+                sent.get(10, TimeUnit.SECONDS);   // the broker holds the result before the abort
+                throw new IllegalStateException("simulated crash after the result send");
+            }
+            return sent;
+        }).when(template).send(any(ProducerRecord.class));
+        publish(key, single(id, key, ROOMY, "abort"));
+
+        assertThat(awaitResult(id).get("kind").asString()).isEqualTo("delivered");
+        assertThat(resultsFor(id, Duration.ofSeconds(5))).hasSize(1);
+        assertThat(aborted).containsExactly(id);
         assertThat(nonces()).hasSize(2).containsOnly(nonces().getFirst());
     }
 
