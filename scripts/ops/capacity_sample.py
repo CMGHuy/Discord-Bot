@@ -12,11 +12,16 @@ minute twice. ``--until`` is a UTC ``HH:MM``.
 from __future__ import annotations
 
 import argparse
+import ctypes
 import json
+import os
 import re
 import shutil
+import signal
 import subprocess
 import time
+from contextlib import contextmanager
+from ctypes import wintypes
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -158,10 +163,58 @@ def _git_bash() -> str:
     return "bash"
 
 
+def _kernel32():
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel32.CreateJobObjectW.argtypes = (wintypes.LPVOID, wintypes.LPCWSTR)
+    kernel32.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+    kernel32.TerminateJobObject.argtypes = (wintypes.HANDLE, wintypes.UINT)
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    return kernel32
+
+
+@contextmanager
+def _killable_tree(proc: subprocess.Popen):
+    """Yield a function that kills ``proc`` and everything it started.
+
+    Windows uses a job object, not ``taskkill /T``: Git bash's children name a
+    parent PID that has already exited, so a walk by parent never reaches them.
+    """
+    if os.name != "nt":
+        yield lambda: os.killpg(proc.pid, signal.SIGKILL)
+        return
+    kernel32 = _kernel32()
+    job = kernel32.CreateJobObjectW(None, None)
+    kernel32.AssignProcessToJobObject(job, int(proc._handle))
+
+    def kill() -> None:
+        kernel32.TerminateJobObject(job, 1)
+        proc.kill()  # in case the assignment failed
+    try:
+        yield kill
+    finally:
+        kernel32.CloseHandle(job)
+
+
+def _run_bounded(args: list[str], stdin: str) -> str:
+    """``subprocess.run`` kills only the direct child on timeout, then waits on the rest."""
+    with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, text=True, start_new_session=True) as proc:
+        with _killable_tree(proc) as kill:
+            try:
+                out, err = proc.communicate(stdin, timeout=SSH_TIMEOUT_S)
+            except BaseException:
+                kill()
+                proc.communicate(timeout=SSH_TIMEOUT_S)
+                raise
+    if proc.returncode:
+        raise subprocess.CalledProcessError(proc.returncode, args, out, err)
+    return out
+
+
 def _ssh_runner(ssh: str):
     """The command goes over stdin: the wrapper would expand its $(...) on this machine."""
-    return lambda cmd: subprocess.run([_git_bash(), ssh, "bash -s"], input=cmd, text=True,
-                                      capture_output=True, timeout=SSH_TIMEOUT_S, check=True).stdout
+    return lambda cmd: _run_bounded([_git_bash(), ssh, "bash -s"], cmd)
 
 
 def _now() -> datetime:

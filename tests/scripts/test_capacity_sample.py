@@ -5,6 +5,8 @@ from __future__ import annotations
 import importlib.util
 import json
 import subprocess
+import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -129,18 +131,46 @@ def test_once_takes_one_sample_and_exits(tmp_path, monkeypatch):
     assert len(out.read_text(encoding="utf-8").splitlines()) == 1
 
 
-def test_the_ssh_runner_sends_the_command_on_stdin_with_a_timeout(monkeypatch):
-    seen = {}
+def _script(tmp_path, name, body):
+    path = tmp_path / name
+    path.write_text(body, encoding="utf-8", newline="\n")
+    return path.as_posix()
 
-    def fake_run(args, **kw):
-        seen.update(args=args, **kw)
-        return subprocess.CompletedProcess(args, 0, stdout="ok", stderr="")
-    monkeypatch.setattr(cs.subprocess, "run", fake_run)
-    monkeypatch.setattr(cs, "_git_bash", lambda: "git-bash")
-    assert cs._ssh_runner("scripts/ops/ssh-hetzner.sh")("echo $(hostname)") == "ok"
-    assert seen["args"] == ["git-bash", "scripts/ops/ssh-hetzner.sh", "bash -s"]
-    assert seen["input"] == "echo $(hostname)"
-    assert seen["timeout"] == 45 and seen["check"] is True and seen["text"] is True
+
+def test_the_ssh_runner_sends_the_command_on_stdin_with_a_timeout(tmp_path, monkeypatch):
+    """Python stands in for Git's bash and a script for the wrapper."""
+    wrapper = _script(tmp_path, "wrapper.py",
+                      "import sys\nprint(sys.argv[1:], sys.stdin.read())\n")
+    monkeypatch.setattr(cs, "_git_bash", lambda: sys.executable)
+    assert cs._ssh_runner(wrapper)("echo $(hostname)") == "['bash -s'] echo $(hostname)\n"
+    assert cs.SSH_TIMEOUT_S == 45
+
+
+def test_a_failing_wrapper_raises_with_its_exit_code(tmp_path, monkeypatch):
+    wrapper = _script(tmp_path, "wrapper.py", "raise SystemExit(3)\n")
+    monkeypatch.setattr(cs, "_git_bash", lambda: sys.executable)
+    with pytest.raises(subprocess.CalledProcessError) as exc:
+        cs._ssh_runner(wrapper)("true")
+    assert exc.value.returncode == 3
+
+
+_SLOW_PYTHON = ("import subprocess, sys\n"
+                "subprocess.call([sys.executable, '-c', 'import time; time.sleep(20)'],\n"
+                "                stdout=sys.stdout, stderr=sys.stderr)\n")
+
+
+@pytest.mark.parametrize("shell,name,body", [
+    (lambda: sys.executable, "slow.py", _SLOW_PYTHON),
+    (cs._git_bash, "slow.sh", "sleep 20\necho late\n")], ids=["grandchild", "bash"])
+def test_the_timeout_holds_while_a_grandchild_keeps_the_pipes(tmp_path, monkeypatch,
+                                                              shell, name, body):
+    wrapper = _script(tmp_path, name, body)
+    monkeypatch.setattr(cs, "_git_bash", shell)
+    monkeypatch.setattr(cs, "SSH_TIMEOUT_S", 2)
+    started = time.monotonic()
+    with pytest.raises(subprocess.TimeoutExpired):
+        cs._ssh_runner(wrapper)("true")
+    assert time.monotonic() - started < 12
 
 
 def test_git_bash_is_found_beside_git_and_falls_back_to_bash(tmp_path, monkeypatch):
