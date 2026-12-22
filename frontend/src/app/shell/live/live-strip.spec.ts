@@ -31,7 +31,8 @@ describe('LiveStrip (v203)', () => {
     expect([...button.children].map((child) => child.className.split(' ')[0])).toEqual(['dot', 'age', 'heat', 'count', 'go']);
     expect(text(button, '.age')).toBe('6m ago');
     expect(text(button, '.heat')).toBe(HEAT);
-    expect(text(button, '.count')).toBe('3 awaiting order');
+    expect(text(button, '.count-words')).toBe('awaiting order');
+    expect(text(button, '.count-unit')).toBe('to order');
     expect(text(button, '.go')).toBe('Live ›');
     expect(button.classList).not.toContain('warn');
     expect(button.querySelector('sb-icon.glyph')).toBeNull();
@@ -66,6 +67,18 @@ describe('LiveStrip (v203)', () => {
     const css = componentCss('app/shell/live/live-strip.ts');
     expect(css).toMatch(/@media[^{]*\{\s*\.count-words\s*\{\s*display:\s*none/);
     expect(button.getAttribute('aria-label')).toContain('3 awaiting order');
+  });
+
+  it('v277: on a phone the count carries a short unit, dropped only when the over-cap words need the room', () => {
+    const zero = mount([], 0).button;
+    expect(zero.querySelector('.count')!.firstChild!.textContent!.trim()).toBe('0');
+    expect(text(zero, '.count-unit')).toBe('to order');
+    expect(zero.classList).not.toContain('over-cap');
+    expect(mount(['stale']).button.classList).not.toContain('over-cap');
+    expect(mount(['over-cap']).button.classList).toContain('over-cap');
+    const css = componentCss('app/shell/live/live-strip.ts');
+    expect(css).toMatch(/\.count-unit\s*\{\s*display:\s*none/);
+    expect(css).toMatch(/\.live-strip:not\(\.over-cap\) \.count-unit\s*\{\s*display:\s*inline/);
   });
 
   it('asks for the sheet on a tap', () => {

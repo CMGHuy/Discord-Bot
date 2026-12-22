@@ -61,10 +61,17 @@
 .warn .glyph {
   color: var(--warn);
 }
-/* v277: at 390px the full words cut "Over cap" off the heat figure; the label
-   on the button still says "awaiting order". */
+.count-unit {
+  display: none;
+}
+/* v277: at 390px the full words cut "Over cap" off the heat figure, so the
+   count takes a short unit, and none when over cap (both do not fit); the
+   label on the button still says "awaiting order". */
 @include phone {
   .count-words {
     display: none;
+  }
+  .live-strip:not(.over-cap) .count-unit {
+    display: inline;
   }
 }
