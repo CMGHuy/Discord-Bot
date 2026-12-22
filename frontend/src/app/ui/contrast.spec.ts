@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { TOAST_META } from '../shell/toast-host';
 import { TOKEN_THEMES, resolveTokenIn } from './testing/theme-tokens';
+import { deltaE } from './testing/colour-distance';
 import { stripComments } from './testing/all-sources';
 import { componentCss } from './testing/component-css';
 
@@ -57,6 +58,9 @@ describe('--text-faint is documented as non-text', () => {
   }
 });
 
+/** v277 §1.2: the five meaning hues, which charts and cues draw side by side. */
+const VALENCE = ['--accent', '--warn', '--pos', '--neg', '--info'];
+
 for (const theme of TOKEN_THEMES) {
   const tok = (name: string) => resolveTokenIn(theme, name);
 
@@ -102,8 +106,8 @@ for (const theme of TOKEN_THEMES) {
       }
     }
 
-    // --neg on --neg-soft over --surface-overlay falls below 4.5:1 in both themes, outside the gated pairs.
-    for (const [fg, soft] of [['--pos', '--pos-soft'], ['--neg', '--neg-soft']]) {
+    // Red on its tint over --surface-overlay falls below 4.5:1 in both themes; red text there is drawn without the tint (v277 §1.2).
+    for (const [fg, soft] of [['--pos', '--pos-soft'], ['--neg', '--neg-soft'], ['--warn', '--warn-soft']]) {
       for (const bg of ['--surface', '--surface-raised']) {
         it(`${fg} on ${soft} over ${bg} clears 4.5:1`, () => {
           const ground = over(tok(soft), tok(bg));
@@ -124,26 +128,28 @@ for (const theme of TOKEN_THEMES) {
       });
     }
   });
-}
 
-/**
- * v240 §1, v277 §1.2: --control-border outlines inputs, selects and segmented
- * controls, a non-text UI component colour that needs 3:1 against its ground
- * (WCAG 1.4.11). Trading desk has its own grey (3.03:1 at worst, on the
- * overlay); Dark blue keeps v240's doctena blue, 3:1 on --bg and --surface.
- */
-describe('--control-border clears 3:1 (v240, v277)', () => {
-  for (const bg of SURFACES) {
-    it(`graphite --control-border on ${bg} clears 3:1`, () => {
-      expect(ratio(resolveTokenIn('graphite', '--control-border'), resolveTokenIn('graphite', bg))).toBeGreaterThanOrEqual(3);
+  /** v240 §1, v277 §1.2: control outlines are non-text UI (WCAG 1.4.11), on
+   *  every ground in both themes (desk 3.03:1 and navy 3.07:1 at worst, on the overlay). */
+  describe(`--control-border clears 3:1 (${theme})`, () => {
+    for (const bg of SURFACES) {
+      it(`--control-border on ${bg} clears 3:1`, () => {
+        expect(ratio(tok('--control-border'), tok(bg))).toBeGreaterThanOrEqual(3);
+      });
+    }
+  });
+
+  /** v277 §1.2: the meaning hues never blur into each other, in either theme. */
+  describe(`valence hues sit OKLab dE 10 or more apart (${theme})`, () => {
+    VALENCE.forEach((a, i) => {
+      for (const b of VALENCE.slice(i + 1)) {
+        it(`${a} vs ${b}`, () => {
+          expect(deltaE(tok(a), tok(b))).toBeGreaterThanOrEqual(10);
+        });
+      }
     });
-  }
-  for (const bg of ['--bg', '--surface']) {
-    it(`navy --control-border on ${bg} clears 3:1`, () => {
-      expect(ratio(resolveTokenIn('navy', '--control-border'), resolveTokenIn('navy', bg))).toBeGreaterThanOrEqual(3);
-    });
-  }
-});
+  });
+}
 
 /**
  * v186 (D2, D3, D4): no text in the primitives v186 touched is painted in

@@ -65,14 +65,20 @@
   --doctena-50: #fafdff;
   /* doctena blue: sky-400 is the text-safe accent (doctena's #328ec0 is
      4.1:1 on the raised surface); blue-600 and blue-700 are the fills
-     under white ink (5.21:1 and 7.30:1) and blue-600 the control border. */
+     under white ink (5.21:1 and 7.30:1) (blue-550 is the control border). */
   --doctena-sky-400: #5aa9d6;
   --doctena-blue-600: #0072b0;
+  /* v277 §1.2: Dark blue's control outline -- blue-600's hue and chroma,
+     lightened to 3:1 on all four Navy grounds (4.58, 4.15, 3.60, 3.07) */
+  --doctena-blue-550: #2283c2;
   --doctena-blue-700: #005b8c;
   /* doctena mint for gains; a coral lifted from doctena's error #c52020
      so a loss reads on a dark ground */
   --doctena-mint-400: #53ceb5;
   --doctena-coral-400: #f07a7a;
+  /* v277 §1.2: Dark blue's warning orange, 11.5 OKLab dE from its coral loss
+     and 6.11:1 on its overlay */
+  --doctena-orange-400: #fe9d4a;
 
   /* alpha entries: tints and the overlay dim */
   --desk-950-a72: rgba(11, 12, 14, 0.72);
@@ -82,6 +88,7 @@
   --doctena-blue-500-a24: rgba(50, 142, 192, 0.24);
   --doctena-mint-400-a14: rgba(83, 206, 181, 0.14);
   --doctena-coral-400-a14: rgba(240, 122, 122, 0.14);
+  --doctena-orange-400-a14: rgba(254, 157, 74, 0.14);
   --desk-amber-400-a14: rgba(234, 191, 58, 0.14);
   --desk-orange-500-a14: rgba(253, 135, 6, 0.14);
   --desk-green-500-a14: rgba(55, 185, 130, 0.14);

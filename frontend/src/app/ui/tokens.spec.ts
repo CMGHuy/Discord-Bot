@@ -423,8 +423,9 @@ describe('v277 §1.2: the Trading desk palette', () => {
  * v225, v240: Dark blue (Navy) beside Graphite. One tier-2 block,
  * `:root[data-theme="navy"]`, re-points exactly NAVY_TOKENS -- the ground,
  * ink, accent, control border and P&L tokens -- to the doctena-* palette
- * (spec v240 §1). Every other colour is shared, so a warning, an info chip
- * or a chart series reads the same in both themes.
+ * (spec v240 §1). A warning takes each theme's own orange (v277 §1.2); every
+ * other colour is shared, so an info chip or a chart series reads the same in
+ * both themes.
  */
 describe('v240: the Navy block (doctena night)', () => {
   const NAVY: [token: string, palette: string, value: string][] = [
@@ -445,22 +446,24 @@ describe('v240: the Navy block (doctena night)', () => {
     ['--accent-fill-hi', '--doctena-blue-700', '#005b8c'],
     ['--accent-soft', '--doctena-blue-500-a24', 'rgba(50, 142, 192, 0.24)'],
     ['--on-accent', '--white', '#ffffff'],
-    ['--control-border', '--doctena-blue-600', '#0072b0'],
+    ['--control-border', '--doctena-blue-550', '#2283c2'],
     ['--pos', '--doctena-mint-400', '#53ceb5'],
     ['--neg', '--doctena-coral-400', '#f07a7a'],
     ['--pos-soft', '--doctena-mint-400-a14', 'rgba(83, 206, 181, 0.14)'],
     ['--neg-soft', '--doctena-coral-400-a14', 'rgba(240, 122, 122, 0.14)'],
+    ['--warn', '--doctena-orange-400', '#fe9d4a'],
+    ['--warn-soft', '--doctena-orange-400-a14', 'rgba(254, 157, 74, 0.14)'],
   ];
   /* Shared by both themes. --quality-3 is absent on purpose: it is
    * var(--text-secondary), so it follows the ink. */
   const SHARED = [
-    '--warn', '--info', '--warn-soft', '--info-soft',
-    '--quality-2', '--quality-4',
+    '--info', '--info-soft', '--quality-4',
     '--chart-1', '--chart-2', '--chart-3', '--chart-4', '--chart-5', '--chart-6',
     '--scrim-soft', '--shadow-overlay',
   ];
   /* var() of a re-pointed token, so they follow it into Navy untouched. */
   const FOLLOWERS: [token: string, source: string][] = [
+    ['--quality-2', '--warn'],
     ['--quality-1', '--neg'], ['--quality-5', '--pos'],
     ['--flash-up-text', '--pos'], ['--flash-down-text', '--neg'],
     ['--btn-fill', '--accent-fill'], ['--btn-fill-hover', '--accent-fill-hi'],
@@ -541,7 +544,7 @@ describe('v240: the Navy block (doctena night)', () => {
     expect(header).toContain('v225');
     expect(header).toContain('v240');
     expect(header).toContain('--control-border');
-    expect(header).toMatch(/twenty-two tokens/i);
+    expect(header).toMatch(/twenty-four tokens/i);
     expect(header).toContain('--scrim-blur');
     expect(header).toMatch(/no light theme/i);
   });
