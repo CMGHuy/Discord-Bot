@@ -51,9 +51,17 @@ def _delay(event, error, blocked):
     return max(base, hint) if math.isfinite(hint) else base
 
 
+def _publish_cutoff():
+    """v276: while plan events publish, a delivered row at or after the cutoff is
+    kept until its event is out; None prunes by today's rule."""
+    if getattr(config, "PLAN_EVENTS_PUBLISH", "off") != "on":
+        return None
+    return config.plan_events_since()
+
+
 def _prune(repo, clock):
     try:
-        repo.prune_delivered(now=clock())
+        repo.prune_delivered(now=clock(), publish_since=_publish_cutoff())
     except Exception as exc:
         swallowed(log, "ops.lifecycle_prune", exc, "lifecycle delivery cause=prune_storage_failed",
                   level=logging.ERROR)

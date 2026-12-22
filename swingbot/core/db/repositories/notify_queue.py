@@ -26,6 +26,7 @@ MIRROR_MESSAGE_ID = "mirror_message_id"    # the simple-channel mirror's Discord
 MIRROR_POSTED_KEY = "mirror_posted"        # = alert_delivery.MIRROR_POSTED
 SIMPLE_DONE_AT_KEY = "simple_done_at"      # = alert_delivery.SIMPLE_DONE_AT (v273)
 DELIVERED_MESSAGE_IDS = "delivered_message_ids"   # doc key: every landed post, in order
+EVENT_PUBLISHED_AT = "event_published_at"          # doc key (v276 plan-events publisher)
 
 
 def _instant(value):
@@ -304,6 +305,33 @@ class NotifyQueueRepository(Repository):
         return dict(handed_off=int(handed_off), in_flight=int(in_flight), held=int(held),
                     oldest_due_s=due)
 
+    def mark_event_published(self, event_id: str, *, now, conn=None) -> bool:
+        """v276: mark any row, delivered or not; the first mark stands."""
+        _check_now(now)
+        statement = sa.select(queue).where(queue.c.event_id == event_id).with_for_update()
+        with self._tx(conn) as connection:
+            row = connection.execute(statement).first()
+            if row is None:
+                return False
+            event = self._record(row)
+            if event.get(EVENT_PUBLISHED_AT):
+                return False
+            event[EVENT_PUBLISHED_AT] = now.isoformat()
+            self._write(connection, event)
+            return True
+
+    def unpublished(self, *, since: datetime, limit: int = 50, conn=None) -> list[dict]:
+        """v276: rows the plan-event publisher has not marked, oldest first, from
+        `PLAN_EVENTS_SINCE` on -- delivered or not (older rows are never published)."""
+        _check_now(since)
+        if limit <= 0:
+            raise ValueError("invalid_limit")
+        statement = sa.select(queue).where(
+            queue.c.queued_at >= since, queue.c.doc[EVENT_PUBLISHED_AT].astext.is_(None)
+        ).order_by(queue.c.queued_at, queue.c.event_id).limit(limit)
+        with self._tx(conn) as connection:
+            return [self._record(row) for row in connection.execute(statement)]
+
     def earlier_undelivered(self, event: dict, *, conn=None) -> bool:
         """v276 ordering gate: is an earlier row of the same plan still undelivered?"""
         plan_id = (event.get("payload") or {}).get("plan_id")
@@ -430,12 +458,19 @@ class NotifyQueueRepository(Repository):
         age = None if oldest is None else max(0.0, (now - oldest).total_seconds())
         return dict(pending_count=int(pending), oldest_pending_age_seconds=age, blocked_count=int(blocked))
 
-    def prune_delivered(self, *, now, conn=None) -> int:
+    def prune_delivered(self, *, now, publish_since: datetime | None = None, conn=None) -> int:
+        """Drop week-old delivered rows; with `publish_since`, a row at or after it
+        stays until its plan event is published (v276)."""
         _check_now(now)
         statement = queue.delete().where(
             queue.c.delivered_at < now - timedelta(days=7),
             queue.c.doc["delivered_message_id"].astext.is_not(None),
             queue.c.doc["delivered_message_id"].astext != "")
+        if publish_since is not None:
+            _check_now(publish_since)
+            statement = statement.where(sa.or_(
+                queue.c.queued_at < publish_since,
+                queue.c.doc[EVENT_PUBLISHED_AT].astext.is_not(None)))
         with self._tx(conn) as connection:
             return connection.execute(statement).rowcount
 

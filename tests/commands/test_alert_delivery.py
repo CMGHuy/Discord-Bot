@@ -357,7 +357,7 @@ class Repo:
         self.retries.append((event_id, error_code))
         return True
 
-    def prune_delivered(self, *, now):
+    def prune_delivered(self, *, now, publish_since=None):
         return 0
 
 

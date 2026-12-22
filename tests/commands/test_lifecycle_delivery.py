@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from swingbot import config
 from swingbot.commands.scanning import lifecycle_delivery as delivery
 from swingbot.core.scanning.lifecycle_notifications import BlockedDelivery
 
@@ -25,6 +26,7 @@ class Repo:
         self.retries = []
         self.claims = []
         self.prunes = []
+        self.prune_cutoffs = []
         self.ack_result = True
         self.retry_result = True
 
@@ -49,8 +51,9 @@ class Repo:
             raise self.retry_result
         return self.retry_result
 
-    def prune_delivered(self, *, now):
+    def prune_delivered(self, *, now, publish_since=None):
         self.prunes.append(now)
+        self.prune_cutoffs.append(publish_since)
         return 0
 
 
@@ -203,13 +206,29 @@ def test_claim_storage_outage_stops_tick_without_raw_error(monkeypatch, caplog):
 def test_prune_storage_outage_does_not_block_delivery(monkeypatch, caplog):
     repo = Repo([claimed()])
 
-    def fail(*, now):
+    def fail(*, now, publish_since=None):
         raise RuntimeError("private DSN")
 
     monkeypatch.setattr(repo, "prune_delivered", fail)
     counts = run(repo, monkeypatch, AsyncMock(return_value="42"))
     assert counts["acknowledged"] == 1
     assert "prune_storage_failed" in caplog.text and "private DSN" not in caplog.text
+
+
+def test_prune_passes_no_cutoff_while_plan_events_are_off(monkeypatch):
+    monkeypatch.setattr(config, "PLAN_EVENTS_PUBLISH", "off", raising=False)
+    monkeypatch.setattr(config, "PLAN_EVENTS_SINCE", "2026-12-20T00:00:00+00:00", raising=False)
+    repo = Repo()
+    run(repo, monkeypatch, AsyncMock())
+    assert repo.prune_cutoffs == [None]
+
+
+def test_prune_keeps_rows_after_the_cutoff_while_plan_events_publish(monkeypatch):
+    monkeypatch.setattr(config, "PLAN_EVENTS_PUBLISH", "on", raising=False)
+    monkeypatch.setattr(config, "PLAN_EVENTS_SINCE", "2026-12-20T00:00:00+00:00", raising=False)
+    repo = Repo()
+    run(repo, monkeypatch, AsyncMock())
+    assert repo.prune_cutoffs == [datetime(2026, 12, 20, tzinfo=timezone.utc)]
 
 
 def test_alert_rows_go_to_the_alert_sender():
