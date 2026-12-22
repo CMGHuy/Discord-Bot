@@ -173,7 +173,7 @@ describe('chart theme on the bare :root tokens (v195 Phase 6)', () => {
     }
   });
 
-  it('falls back to the 12px micro floor when the tick size cannot be resolved', () => {
+  it('falls back to the 12.5px micro floor when the tick size cannot be resolved', () => {
     const palette = chartPalette();
     const real = window.getComputedStyle.bind(window);
     vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
@@ -183,7 +183,7 @@ describe('chart theme on the bare :root tokens (v195 Phase 6)', () => {
       return real(el, pseudo);
     });
 
-    expect(TICK_FALLBACK_PX).toBe(12);
+    expect(TICK_FALLBACK_PX).toBe(12.5);
     expect(chartOptions(palette).layout?.fontSize).toBe(TICK_FALLBACK_PX);
   });
 });

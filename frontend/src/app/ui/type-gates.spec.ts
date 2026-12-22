@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { allSources, stripComments } from './testing/all-sources';
@@ -133,4 +135,76 @@ describe('v240 type gates: nothing hides from them', () => {
       expect(code).not.toMatch(BOUND_FAINT);
     });
   }
+});
+
+/**
+ * Spec v277 §1.3: no text token below 12.5px at any text scale. The shell's
+ * Text control steps --text-scale through ZOOM_CHOICES (shell.ts), and every
+ * --text-* size declared anywhere in _tokens.scss (the bare :root, the touch
+ * block, the comfortable density) stays at or above the floor at every step.
+ * Micro, chip and table carry the floor inside the token as max(12.5px, ...);
+ * the others clear it by size. A size in any other shape fails loudly.
+ */
+const TEXT_SCALES = [0.9, 1, 1.1, 1.25] as const;
+const TEXT_FLOOR_PX = 12.5;
+
+/** Every --text-* declaration whose value holds a px size, in any block, comments removed. */
+function textSizeDeclarations(css: string): { name: string; value: string }[] {
+  return [...stripComments(css).matchAll(/(--text-[a-z-]+):\s*([^;]+);/g)]
+    .map(([, name, value]) => ({ name, value: value.trim() }))
+    .filter(({ value }) => /\dpx/.test(value));
+}
+
+/** Pixels at `scale` for `calc(Npx * var(--text-scale))` or a bare `Npx`, either optionally inside `max(Fpx, ...)`. */
+function textPx(value: string, scale: number): number {
+  const floored = value.match(/^max\(\s*(\d+(?:\.\d+)?)px\s*,\s*(.+)\)$/);
+  if (floored) return Math.max(Number(floored[1]), textPx(floored[2].trim(), scale));
+  const scaled = value.match(/^calc\(\s*(\d+(?:\.\d+)?)px\s*\*\s*var\(--text-scale\)\s*\)$/);
+  if (scaled) return Number(scaled[1]) * scale;
+  const fixed = value.match(/^(\d+(?:\.\d+)?)px$/);
+  if (fixed) return Number(fixed[1]);
+  throw new Error(`unreadable text size: ${value}`);
+}
+
+/** `name=px at scale` for every declaration under the floor at any step. */
+const belowFloor = (css: string) =>
+  textSizeDeclarations(css).flatMap(({ name, value }) =>
+    TEXT_SCALES.filter((scale) => textPx(value, scale) < TEXT_FLOOR_PX)
+      .map((scale) => `${name}=${Number(textPx(value, scale).toFixed(2))}px at ${scale}`));
+
+describe('v277 §1.3: the 12.5px text floor', () => {
+  const TOKENS_SCSS = readFileSync(join(process.cwd(), 'src/styles/_tokens.scss'), 'utf8');
+  const SHELL_TS = readFileSync(join(process.cwd(), 'src/app/shell/shell.ts'), 'utf8');
+
+  it('steps through the same scales as the shell Text control', () => {
+    const choices = SHELL_TS.match(/const ZOOM_CHOICES = \[([^\]]*)\] as const;/)?.[1] ?? '';
+    expect(choices.split(',').map((step) => Number(step) / 100)).toEqual([...TEXT_SCALES]);
+  });
+
+  it('reads a floored, a scaled and a fixed size, and refuses any other shape', () => {
+    expect(textPx('max(12.5px, calc(13.5px * var(--text-scale)))', 0.9)).toBe(12.5);
+    expect(textPx('max(12.5px, calc(13.5px * var(--text-scale)))', 1.25)).toBeCloseTo(16.875);
+    expect(textPx('calc(14px * var(--text-scale))', 0.9)).toBeCloseTo(12.6);
+    expect(textPx('16px', 0.9)).toBe(16);
+    expect(() => textPx('1rem', 1)).toThrow(/unreadable text size/);
+  });
+
+  it('flags a token that drops under the floor at any step', () => {
+    const css = ':root { --text-x: calc(13px * var(--text-scale)); --text-y: max(12.5px, calc(13px * var(--text-scale))); --text-muted: var(--desk-400); }';
+    expect(belowFloor(css)).toEqual(['--text-x=11.7px at 0.9']);
+  });
+
+  it('finds every size token, the touch and comfortable overrides included', () => {
+    const names = textSizeDeclarations(TOKENS_SCSS).map(({ name }) => name);
+    expect([...new Set(names)].sort()).toEqual([
+      '--text-body', '--text-chip', '--text-control', '--text-hero', '--text-metric',
+      '--text-micro', '--text-subhead', '--text-table', '--text-title',
+    ]);
+    expect(names.filter((name) => name === '--text-control')).toHaveLength(2);
+    expect(names.filter((name) => name === '--text-table')).toHaveLength(2);
+  });
+
+  it('no text token below 12.5px at any text scale', () => {
+    expect(belowFloor(TOKENS_SCSS)).toEqual([]);
+  });
 });

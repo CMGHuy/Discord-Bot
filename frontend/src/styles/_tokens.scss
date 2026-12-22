@@ -219,7 +219,7 @@
   --chart-6: #7076e8;
 
   /* -- type ------------------------------------------------------------
-   * Named by role, not by size: the scale is closed (12/13/14/16/20/28, plus the hero; v195 §1.3)
+   * Named by role, not by size: the scale is closed (12.5/13.5/14/15/20/22, plus the 38px hero; v277 §1.3)
    * and a component should be choosing "this is a chip" rather than
    * "this is 10px". A size not on this list is a review defect.
    */
@@ -263,21 +263,22 @@
      end, and this is the anchor every step multiplies from -- raising it
      here moves 100% (and, proportionally, 90/110/125%) together rather than
      special-casing one step. */
-  /* v179 §6b.6, raised by v195 §1.3 -- a 12px floor inside the two
-     smallest tokens. Micro and chip are both 12px at 100% (v195's scale is
-     12/13/14/16/20/28), and the floor keeps the 90% zoom step from pushing
-     them to 10.8px. Zoom still scales every size above the floor: a
-     zoomed-out view fits more, but never drops its smallest labels below
-     12px. tokens.spec.ts checks every size token at 90/100/110/125%. */
-  --text-micro: max(12px, calc(12px * var(--text-scale)));  /* micro-label */
-  --text-chip: max(12px, calc(12px * var(--text-scale)));   /* chip */
-  --text-table: calc(13px * var(--text-scale));     /* table body */
+  /* v277 §1.3 (after v179 §6b.6 and v195 §1.3) -- a 12.5px floor inside the
+     three smallest tokens. Micro and chip are 12.5px and table 13.5px at
+     100%, and the floor keeps the 90% zoom step from pushing any of them
+     below 12.5px. Zoom still scales every size above the floor: a
+     zoomed-out view fits more, but never drops its smallest text below
+     12.5px. type-gates.spec.ts checks every size token, in every block,
+     at 90/100/110/125%. */
+  --text-micro: max(12.5px, calc(12.5px * var(--text-scale)));  /* micro-label */
+  --text-chip: max(12.5px, calc(12.5px * var(--text-scale)));   /* chip */
+  --text-table: max(12.5px, calc(13.5px * var(--text-scale)));  /* table body */
   --text-body: calc(14px * var(--text-scale));      /* body */
   --text-control: calc(14px * var(--text-scale));   /* form-control text; 16px on touch, below */
-  --text-subhead: calc(16px * var(--text-scale));   /* subheading */
+  --text-subhead: calc(15px * var(--text-scale));   /* subheading */
   --text-title: calc(20px * var(--text-scale));     /* section title */
-  --text-metric: calc(28px * var(--text-scale));    /* primary metric -- v80 D3, was 25px */
-  --text-hero: calc(44px * var(--text-scale));      /* v85: portfolio figure */
+  --text-metric: calc(22px * var(--text-scale));    /* primary metric -- v277, was 28px */
+  --text-hero: calc(38px * var(--text-scale));      /* v85: portfolio figure; v277, was 44px */
 
   /* -- spacing ---------------------------------------------------------
    * Closed scale, named by value on purpose. An indirection table
@@ -463,7 +464,7 @@
     --cell-pad-y: var(--space-12);
     --cell-pad-x: var(--space-16);
     --panel-pad: var(--space-20);
-    --text-table: calc(14px * var(--text-scale));
+    --text-table: max(12.5px, calc(14px * var(--text-scale)));
   }
 }
 

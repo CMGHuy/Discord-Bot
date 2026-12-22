@@ -104,7 +104,7 @@ describe('PanelHeader: the one panel title (v186 D1)', () => {
 
   beforeEach(() => TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] }));
 
-  it('sets the title exactly like sb-panel: UI face, 600, the 13px table step, no transform', () => {
+  it('sets the title exactly like sb-panel: UI face, 600, the table step, no transform', () => {
     const h2 = rule('h2');
     expect(h2).not.toContain('--text-body');
     for (const declaration of TITLE) expect(h2, declaration).toContain(declaration);

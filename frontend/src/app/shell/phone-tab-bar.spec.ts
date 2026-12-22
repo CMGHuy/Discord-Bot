@@ -193,7 +193,7 @@ describe('PhoneTabBar (v195 Phase 3, v240 §6)', () => {
     expect(styles()).not.toMatch(/border-top: 2px|border-top-color/);
   });
 
-  it('labels every tab at the 12px micro size, weight 600, truncating rather than widening (Decision 8)', () => {
+  it('labels every tab at the micro size, weight 600, truncating rather than widening (Decision 8)', () => {
     const label = rule('.tab-label');
     for (const declaration of ['font-size: var(--text-micro);', 'font-weight: 600;', 'overflow: hidden;',
       'text-overflow: ellipsis;', 'white-space: nowrap;', 'max-width: 100%;']) {

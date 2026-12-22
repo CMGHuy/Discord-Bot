@@ -554,8 +554,8 @@ describe('v240: the Navy block (doctena night)', () => {
 });
 
 describe('v80 D3: type, shape and touch', () => {
-  it('sets the headline figure to 28px', () => {
-    expect(CSS).toMatch(/^\s*--text-metric:\s*calc\(28px \* var\(--text-scale\)\);/m);
+  it('sets the headline figure to 22px', () => {
+    expect(CSS).toMatch(/^\s*--text-metric:\s*calc\(22px \* var\(--text-scale\)\);/m);
   });
 
   it('offers a hero size above the primary metric size', () => {
@@ -565,7 +565,7 @@ describe('v80 D3: type, shape and touch', () => {
     // the zoom control reaches it too. Asserted on the source: the jsdom
     // document carries flattened literals (spec v167, Amendment 1), where
     // var(--text-scale) has already been replaced by its value.
-    expect(CSS).toMatch(/^\s*--text-hero:\s*calc\(44px \* var\(--text-scale\)\);/m);
+    expect(CSS).toMatch(/^\s*--text-hero:\s*calc\(38px \* var\(--text-scale\)\);/m);
   });
 
   /* v167 §3 supersedes v80 D3's single 2px: four targets, all in tier 3,
@@ -749,61 +749,42 @@ describe('v168 §1, v253 §1: motion tokens', () => {
 });
 
 /**
- * v179 §3.4 / §6b.6, raised by v195 §1.3 (correction 12): the smallest two
- * size tokens, micro and chip, are 12px and floored there inside the token,
- * as max(12px, ...), so the 90% zoom preference (shell.ts ZOOM_CHOICES)
- * cannot push them below it. Every other size token scales freely: at 90%
- * --text-table is 11.7px, which stays above the 11px rendered floor the
- * layout audit measures (MIN_TEXT_PX).
+ * v277 §1.3 (after v179 §6b.6 and v195 §1.3): the scale at 100% is micro and
+ * chip 12.5, table 13.5, body and control 14, subhead 15, title 20, metric 22
+ * and hero 38. Micro, chip and table carry a 12.5px floor inside the token,
+ * so the 90% step (shell.ts ZOOM_CHOICES) cannot push them below it;
+ * type-gates.spec.ts holds every size token, in every block, at every step.
  */
-describe('v195: the 12px micro and chip floor', () => {
-  /** Every size token: a --text-* declaration whose value reads --text-scale
-   *  (the colour tokens --text-muted/--text-secondary/... never do). */
-  const SIZE = /^\s*(--text-[a-z]+):\s*(.*var\(--text-scale\).*);/gm;
-  const sizes = [...CSS.matchAll(SIZE)].map((m) => ({ name: m[1], value: m[2].trim() }));
+describe('v277 §1.3: the type scale', () => {
+  const SCALE: [name: string, value: string, resolved: string][] = [
+    ['--text-micro', 'max(12.5px, calc(12.5px * var(--text-scale)))', 'max(12.5px, calc(12.5px * 1))'],
+    ['--text-chip', 'max(12.5px, calc(12.5px * var(--text-scale)))', 'max(12.5px, calc(12.5px * 1))'],
+    ['--text-table', 'max(12.5px, calc(13.5px * var(--text-scale)))', 'max(12.5px, calc(13.5px * 1))'],
+    ['--text-body', 'calc(14px * var(--text-scale))', 'calc(14px * 1)'],
+    ['--text-control', 'calc(14px * var(--text-scale))', 'calc(14px * 1)'],
+    ['--text-subhead', 'calc(15px * var(--text-scale))', 'calc(15px * 1)'],
+    ['--text-title', 'calc(20px * var(--text-scale))', 'calc(20px * 1)'],
+    ['--text-metric', 'calc(22px * var(--text-scale))', 'calc(22px * 1)'],
+    ['--text-hero', 'calc(38px * var(--text-scale))', 'calc(38px * 1)'],
+  ];
+  /** The first declaration of `name`: the bare :root comes before every override block. */
+  const first = (name: string) => CSS.match(new RegExp(`^\\s*${name}:\\s*([^;]+);`, 'm'))?.[1].trim();
 
-  /** Pixels at `scale` for `calc(Npx * var(--text-scale))`, optionally
-   *  wrapped in `max(Fpx, ...)`. */
-  function px(value: string, scale: number): number {
-    const base = Number(value.match(/calc\((\d+(?:\.\d+)?)px \* var\(--text-scale\)\)/)![1]) * scale;
-    const floor = value.match(/^max\((\d+)px,/);
-    return floor ? Math.max(Number(floor[1]), base) : base;
-  }
-
-  const sizeOf = (name: string, scale: number) => px(sizes.find((s) => s.name === name)!.value, scale);
-
-  it('finds the size tokens', () => {
-    expect(sizes.map((s) => s.name)).toEqual(expect.arrayContaining(['--text-micro', '--text-chip', '--text-table']));
+  it.each(SCALE)('declares %s as %s in the bare :root', (name, value) => {
+    expect(first(name)).toBe(value);
   });
 
-  it.each([1, 1.1, 1.25])('keeps every size token at or above 12px at scale %s', (scale) => {
-    const below = sizes
-      .filter((s) => px(s.value, scale) < 12)
-      .map((s) => `${s.name}=${px(s.value, scale)}px`);
-    expect(below).toEqual([]);
+  it.each(SCALE)('reaches jsdom through the regenerated fixture: %s', (name, _value, resolved) => {
+    expect(resolveToken(name)).toBe(resolved);
   });
 
-  it('keeps micro and chip at 12px and every other token at or above 11px at the 90% step', () => {
-    expect(sizeOf('--text-micro', 0.9)).toBe(12);
-    expect(sizeOf('--text-chip', 0.9)).toBe(12);
-    const below = sizes
-      .filter((s) => px(s.value, 0.9) < 11)
-      .map((s) => `${s.name}=${px(s.value, 0.9)}px`);
-    expect(below).toEqual([]);
+  it('floors micro, chip and table only, in :root and in the comfortable override', () => {
+    const floored = [...CSS.matchAll(/^\s*(--text-[a-z]+):\s*max\(12\.5px,/gm)].map((m) => m[1]);
+    expect(floored).toEqual(['--text-micro', '--text-chip', '--text-table', '--text-table']);
   });
 
-  it('floors the two smallest tokens at 12px, inside the token', () => {
-    expect(CSS).toMatch(/^\s*--text-micro:\s*max\(12px, calc\(12px \* var\(--text-scale\)\)\);/m);
-    expect(CSS).toMatch(/^\s*--text-chip:\s*max\(12px, calc\(12px \* var\(--text-scale\)\)\);/m);
-  });
-
-  it('still grows a floored token above 100%', () => {
-    expect(sizeOf('--text-micro', 1.25)).toBeCloseTo(15);
-  });
-
-  it('reaches jsdom through the regenerated fixture', () => {
-    expect(resolveToken('--text-micro')).toBe('max(12px, calc(12px * 1))');
-    expect(resolveToken('--text-chip')).toBe('max(12px, calc(12px * 1))');
+  it('keeps 14px table text in the comfortable density, floored like the rest', () => {
+    expect(CSS).toMatch(/html\[data-density=comfortable\]\s*\{[^}]*--text-table:\s*max\(12\.5px, calc\(14px \* var\(--text-scale\)\)\);/);
   });
 });
 
@@ -935,7 +916,7 @@ describe('v195 §1.4: row density', () => {
       '--cell-pad-y': 'var(--space-12)',
       '--cell-pad-x': 'var(--space-16)',
       '--panel-pad': 'var(--space-20)',
-      '--text-table': 'calc(14px * var(--text-scale))',
+      '--text-table': 'max(12.5px, calc(14px * var(--text-scale)))',
     };
     for (const [name, value] of Object.entries(EXPECTED)) expect(declared(body, name), name).toBe(value);
   });
@@ -968,6 +949,6 @@ describe('v195 §1.4: row density', () => {
     expect(declared(CSS, '--text-body')).toBe('calc(14px * var(--text-scale))');
     expect(comfortable()).not.toContain('--text-body');
     expect(touch()).not.toContain('--text-body');
-    expect(declared(CSS, '--text-table')).toBe('calc(13px * var(--text-scale))');
+    expect(declared(CSS, '--text-table')).toBe('max(12.5px, calc(13.5px * var(--text-scale)))');
   });
 });

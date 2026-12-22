@@ -81,7 +81,7 @@ describe('v195 Phase 2: one panel title, sentence case', () => {
     .map((selector) => componentCss('app/ui/layout.ts', selector))
     .join('\n');
 
-  it('sets sb-panel and sb-panel-header titles identically, at the 13px table step', () => {
+  it('sets sb-panel and sb-panel-header titles identically, at the table step', () => {
     const panel = titles('\n' + componentCss('app/ui/layout.ts', 'sb-panel'))[0];
     const header = titles('\n' + componentCss('app/ui/panel-header.ts'))[0];
     for (const declaration of TITLE) {
