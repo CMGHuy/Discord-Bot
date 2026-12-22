@@ -102,13 +102,14 @@ async def _run_hooks(prepared, result) -> None:
 
 
 def _full_marks(row, result, now) -> dict:
-    """The payload marks the direct path writes for a simple-first row's full
-    post. A re-claim that finds them acknowledges the post, never repeats it."""
+    """The payload marks of a landed full alert, on any `alert` row. A re-claim
+    that finds FULL_MESSAGE_ID acknowledges the post, never repeats it.
+    TWO_PHASE_AT, as on the direct path, belongs to simple-first rows only."""
     full = next((post for post in result["posts"] if post["role"] == "full"), None)
-    if full is None or FULL_PENDING not in row["payload"]:
+    if full is None:
         return {}
     marks = {FULL_MESSAGE_ID: full["message_id"]}
-    if result["phase"] == "single":
+    if result["phase"] == "single" and FULL_PENDING in row["payload"]:
         marks[TWO_PHASE_AT] = now.timestamp()
     return marks
 

@@ -105,6 +105,16 @@ def _apply(repo, result):
     return asyncio.run(results.apply_result(None, repo, result, now=NOW))
 
 
+def _claimable(monkeypatch):
+    """The plan is live and never posted; reaching the gates raises 'would post'."""
+    async def gates(plan, posted):
+        raise LookupError("would post")
+    plan = SimpleNamespace(plan_id="p-AAPL", ticker="AAPL")
+    monkeypatch.setattr(alert_delivery, "_load_plan", lambda plan_id: plan)
+    monkeypatch.setattr(alert_delivery.cooldown, "already_posted", lambda plan: False)
+    monkeypatch.setattr(alert_delivery, "_gates", gates)
+
+
 def test_the_kinds_and_outcomes():
     assert results.RESULT_KINDS == ("delivered", "partial", "retryable", "expired", "rejected")
     assert results.OUTCOMES == ("delivered", "phase_delivered", "duplicate", "rescheduled",
@@ -115,7 +125,8 @@ def test_delivered_records_every_id_then_runs_the_hooks_in_order(rebuilt, caplog
     caplog.set_level("INFO")
     repo = Repo(_row())
     assert _apply(repo, _result()) == "delivered"
-    assert repo.writes() == [("record_delivered", "E1", ["501", "502"], NOW)]
+    assert repo.writes() == [("mark_payload", "E1", {alert_delivery.FULL_MESSAGE_ID: "502"}),
+                             ("record_delivered", "E1", ["501", "502"], NOW)]
     assert rebuilt.hooks == [("mirror", MessageRef(111, 501), EPOCH1),
                              ("full", MessageRef(222, 502), EPOCH2)]
     assert "kafka_results event=E1 kind=delivered phase=single outcome=delivered" in caplog.text
@@ -124,7 +135,7 @@ def test_delivered_records_every_id_then_runs_the_hooks_in_order(rebuilt, caplog
 def test_a_delivered_result_beats_a_lease_python_took_back(rebuilt):
     repo = Repo({**_row(), "lease_token": "python-owner"})
     assert _apply(repo, _result()) == "delivered"
-    assert repo.writes()[0][0] == "record_delivered"
+    assert repo.writes()[-1][0] == "record_delivered"
 
 
 def test_a_late_delivered_after_a_direct_repost_is_a_duplicate(rebuilt):
@@ -162,7 +173,7 @@ def test_delivered_full_phase(rebuilt):
     repo = Repo(_row(simple_done_at=1.0, mirror_posted=True))
     result = _result(phase="full", posts=[_posted("full", "502", ACK2, "222")])
     assert _apply(repo, result) == "delivered"
-    assert repo.writes() == [("record_delivered", "E1", ["502"], NOW)]
+    assert repo.writes()[-1] == ("record_delivered", "E1", ["502"], NOW)
     assert [role for role, _, _ in rebuilt.hooks] == ["full"]
 
 
@@ -190,21 +201,36 @@ def test_a_mark_refused_by_a_delivered_row_is_a_duplicate(rebuilt):
     assert rebuilt.hooks == []
 
 
-def test_a_reclaim_after_a_failed_record_never_posts_the_full_alert_again(rebuilt, monkeypatch):
-    """The mark landed, the delivered write did not, and Python re-claims the row."""
-    rebuilt.phase, rebuilt.posts = "full", [rebuilt.post("full")]
-    repo = Repo(_row(full_pending=False, simple_done_at=1.0, mirror_posted=True))
+@pytest.mark.parametrize("claim", ["prepare_alert_event", "send_alert_event"])
+@pytest.mark.parametrize("phase, payload", [
+    ("full", {"full_pending": False, "simple_done_at": 1.0, "mirror_posted": True}),
+    ("single", {"full_pending": False}),
+    ("single", {}),
+], ids=["full", "single", "single-v263"])
+def test_a_reclaim_after_a_failed_record_never_posts_the_full_alert_again(
+        rebuilt, monkeypatch, claim, phase, payload):
+    """The mark landed, the delivered write did not (so no hook recorded cooldown
+    'posted'), and Python re-claims the row."""
+    rebuilt.phase, rebuilt.posts = phase, [rebuilt.post("full")]
+    repo = Repo(_row(**payload))
 
     def lost(*args, **kwargs):
         raise OSError("database gone")
     monkeypatch.setattr(repo, "record_delivered", lost)
-    result = _result(phase="full", posts=[_posted("full", "502", ACK2, "222")])
+    result = _result(phase=phase, posts=[_posted("full", "502", ACK2, "222")])
     with pytest.raises(OSError):
         _apply(repo, result)
     assert rebuilt.hooks == []
-    plan = SimpleNamespace(plan_id="p-AAPL", ticker="AAPL")
-    monkeypatch.setattr(alert_delivery, "_load_plan", lambda plan_id: plan)
-    assert asyncio.run(alert_delivery.prepare_alert_event(None, repo.row)) == "502"
+    _claimable(monkeypatch)
+    assert asyncio.run(getattr(alert_delivery, claim)(None, repo.row)) == "502"
+
+
+@pytest.mark.parametrize("claim", ["prepare_alert_event", "send_alert_event"])
+def test_a_two_phase_mark_alone_never_acknowledges_an_unposted_row(monkeypatch, claim):
+    _claimable(monkeypatch)
+    row = _row(full_pending=False, two_phase_at=1.0)
+    with pytest.raises(LookupError, match="would post"):
+        asyncio.run(getattr(alert_delivery, claim)(None, row))
 
 
 def test_an_echoed_mirror_runs_no_hook_a_second_time(rebuilt):
@@ -229,7 +255,7 @@ def test_a_failed_rebuild_still_records_the_delivery(rebuilt, monkeypatch, caplo
         monkeypatch.setattr(results, "_prepare", gate)
     repo = Repo(_row())
     assert _apply(repo, _result()) == "delivered"
-    assert repo.writes()[0][0] == "record_delivered" and rebuilt.hooks == []
+    assert repo.writes()[-1][0] == "record_delivered" and rebuilt.hooks == []
     assert "posts not rebuilt" in caplog.text
 
 

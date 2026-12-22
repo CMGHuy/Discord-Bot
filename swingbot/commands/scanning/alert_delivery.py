@@ -39,6 +39,10 @@ lifecycle drain (`lifecycle_delivery`, which picks the sender by row kind).
   simple-first row taking the two-phase path is marked before its send
   (`TWO_PHASE_AT`): its 'posted' row then means the full alert landed, never
   a lost simple mark. A late alert beats a doubled one.
+- v276: the result consumer (`kafka_results`) writes `FULL_MESSAGE_ID` on any
+  alert row before it records the delivery and before the hook that writes
+  'posted'. A claim that finds it acknowledges the id, posted row or not;
+  `TWO_PHASE_AT` alone still needs the 'posted' row.
 - v276: `prepare_alert_event` runs the same gates and builds the phase's posts
   without sending them (the Kafka relay publishes them; the result consumer
   rebuilds them with gates=False to run their after-post hooks).
@@ -551,6 +555,9 @@ async def _prepare_gated(bot, event: dict, plan):
     if _phase(payload) == "full_after_simple":
         return (_landed_full(plan, payload) or _stale_outcome(plan)
                 or await _prepared(bot, event, plan, note=True))
+    landed = _landed_full(plan, payload)
+    if landed is not None:
+        return landed
     posted = await asyncio.to_thread(cooldown.already_posted, plan)
     if posted and FULL_PENDING in payload:
         return await _prepare_recovered(bot, event, plan)
@@ -590,6 +597,9 @@ async def send_alert_event(bot, event: dict) -> str:
         raise RuntimeError("alert_in_flight")   # the drain backs off and retries
     if _phase(payload) == "full_after_simple":
         return await _full_after_simple(bot, event, plan)
+    landed = _landed_full(plan, payload)
+    if landed is not None:
+        return landed
     posted = await asyncio.to_thread(cooldown.already_posted, plan)
     if posted and FULL_PENDING in payload:
         return await _recover_simple(bot, event, plan)
