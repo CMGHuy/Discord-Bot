@@ -150,6 +150,7 @@ describe('Providers tab (v195 §5.1)', () => {
     expect(el.textContent).toContain('Alpaca · IEX');
     expect(el.textContent).toContain('5.0% fallback (20 scans)');
     expect(el.querySelector('.sources.warn')).toBeNull();
+    expect(el.querySelector('.source-name sb-icon.glyph')).toBeNull();
   });
 
   it('flags an open breaker as a warning', async () => {
@@ -160,6 +161,7 @@ describe('Providers tab (v195 §5.1)', () => {
       },
     });
     expect(el.querySelector('.sources.warn')).toBeTruthy();
+    expect(el.querySelector('.source-name sb-icon.glyph')).not.toBeNull();
     expect(el.textContent).toContain('Alpaca breaker open');
     const note = [...el.querySelectorAll('p.note.warn')]
       .find((p) => p.textContent!.includes('Alpaca breaker open'))!;
