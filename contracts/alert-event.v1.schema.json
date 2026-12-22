@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bomeo-capital.com/contracts/alert-event.v1.schema.json",
+  "title": "alert-event.v1",
+  "description": "v276. One notify_queue row handed to the Java dispatcher on alerts.v1 (key plan_id, or kind when plan_id is null; header x-sig).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "event_id", "kind", "plan_id", "lease_token", "deadline", "queued_at",
+               "analysed_at", "handed_off_at", "shadow", "phase", "posts"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "event_id": {"type": "string", "minLength": 1},
+    "kind": {"enum": ["trade_closed", "plan_transition", "market_shock", "bear_regime", "intraday_trend", "alert"]},
+    "plan_id": {"type": ["string", "null"], "minLength": 1},
+    "lease_token": {"type": "string", "minLength": 1},
+    "deadline": {"$ref": "#/$defs/utc"},
+    "queued_at": {"$ref": "#/$defs/utc"},
+    "analysed_at": {"oneOf": [{"$ref": "#/$defs/utc"}, {"type": "null"}]},
+    "handed_off_at": {"$ref": "#/$defs/utc"},
+    "shadow": {"type": "boolean"},
+    "phase": {"enum": ["single", "simple", "full"]},
+    "posts": {"type": "array", "minItems": 1, "maxItems": 3, "items": {"$ref": "#/$defs/post"}}
+  },
+  "$defs": {
+    "utc": {"type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|\\+00:00)$"},
+    "snowflake": {"type": "string", "pattern": "^[0-9]{1,20}$"},
+    "attachment": {"type": "object", "additionalProperties": false, "required": ["filename", "png_base64"],
+                   "properties": {"filename": {"type": "string", "minLength": 1},
+                                  "png_base64": {"type": "string", "minLength": 1}}},
+    "post": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "channel_id", "content", "embeds", "components", "flags", "attachment", "nonce",
+                   "already_posted_message_id"],
+      "properties": {
+        "role": {"enum": ["mirror", "full", "single"]},
+        "channel_id": {"$ref": "#/$defs/snowflake"},
+        "content": {"type": ["string", "null"]},
+        "embeds": {"type": "array", "items": {"type": "object"}},
+        "components": {"oneOf": [{"type": "null"}, {"type": "array", "items": {"type": "object"}}]},
+        "flags": {"enum": [0, 4096]},
+        "attachment": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/attachment"}]},
+        "nonce": {"type": "string", "pattern": "^[0-9a-f]{25}$"},
+        "already_posted_message_id": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/snowflake"}]}
+      }
+    }
+  }
+}

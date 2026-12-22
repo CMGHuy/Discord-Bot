@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bomeo-capital.com/contracts/plan-event.v1.schema.json",
+  "title": "plan-event.v1",
+  "description": "v276. A domain fact derived from one notify_queue row on plan-events.v1 (key plan_id, or kind for status notices; header event_id). Facts only, never an order instruction.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "event_id", "type", "plan_id", "queued_at", "data"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "event_id": {"type": "string", "minLength": 1},
+    "type": {"enum": ["PlanCreated", "PlanEnded", "PlanCancelled", "TradeClosed", "MarketStatusChanged"]},
+    "plan_id": {"type": ["string", "null"], "minLength": 1},
+    "queued_at": {"$ref": "#/$defs/utc"},
+    "data": {"type": "object"}
+  },
+  "allOf": [
+    {"if": {"properties": {"type": {"const": "PlanCreated"}}},
+     "then": {"properties": {"plan_id": {"type": "string"}, "data": {"$ref": "#/$defs/PlanCreated"}}}},
+    {"if": {"properties": {"type": {"const": "PlanEnded"}}},
+     "then": {"properties": {"plan_id": {"type": "string"}, "data": {"$ref": "#/$defs/PlanEnded"}}}},
+    {"if": {"properties": {"type": {"const": "PlanCancelled"}}},
+     "then": {"properties": {"plan_id": {"type": "string"}, "data": {"$ref": "#/$defs/PlanCancelled"}}}},
+    {"if": {"properties": {"type": {"const": "TradeClosed"}}},
+     "then": {"properties": {"plan_id": {"type": "string"}, "data": {"$ref": "#/$defs/TradeClosed"}}}},
+    {"if": {"properties": {"type": {"const": "MarketStatusChanged"}}},
+     "then": {"properties": {"plan_id": {"type": "null"}, "data": {"$ref": "#/$defs/MarketStatusChanged"}}}}
+  ],
+  "$defs": {
+    "utc": {"type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?(Z|\\+00:00)$"},
+    "name": {"type": "string", "minLength": 1},
+    "PlanCreated": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ticker", "direction", "strategy", "entry", "stop", "targets", "risk_r", "horizon",
+                   "analysed_at"],
+      "properties": {
+        "ticker": {"$ref": "#/$defs/name"},
+        "direction": {"$ref": "#/$defs/name"},
+        "strategy": {"$ref": "#/$defs/name"},
+        "entry": {"type": "number"},
+        "stop": {"type": "number"},
+        "targets": {"type": "array", "minItems": 1, "items": {"type": "number"}},
+        "risk_r": {"type": ["number", "null"]},
+        "horizon": {"type": ["string", "null"]},
+        "analysed_at": {"oneOf": [{"$ref": "#/$defs/utc"}, {"type": "null"}]}
+      }
+    },
+    "PlanEnded": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["new_status", "reason"],
+      "properties": {"new_status": {"const": "CLOSED"}, "reason": {"type": ["string", "null"]}}
+    },
+    "PlanCancelled": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["new_status", "reason"],
+      "properties": {"new_status": {"const": "CANCELLED"}, "reason": {"type": ["string", "null"]}}
+    },
+    "TradeClosed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ticker", "direction", "outcome", "entry", "exit", "realised_r"],
+      "properties": {
+        "ticker": {"$ref": "#/$defs/name"},
+        "direction": {"$ref": "#/$defs/name"},
+        "outcome": {"enum": ["win", "loss", "closed"]},
+        "entry": {"type": "number"},
+        "exit": {"type": ["number", "null"]},
+        "realised_r": {"type": ["number", "null"]}
+      }
+    },
+    "MarketStatusChanged": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status_kind", "state"],
+      "properties": {
+        "status_kind": {"enum": ["market_shock", "bear_regime", "intraday_trend"]},
+        "state": {"type": "object"}
+      }
+    }
+  }
+}
