@@ -1,28 +1,33 @@
 """v276: the bot's side of delivery-results.v1 -- apply_result applies one record
-(spec § Python side, result table; § Fencing rule 4); V276-18 adds the consumer
-thread and its health.
+(spec § Python side, result table; § Fencing rule 4). ResultConsumer takes one
+record at a time, commits it after the database write and reports its health.
 
 A row's posts are rebuilt before the write (which may change its phase) and their
 after-post hooks run only when the write took effect, so a replayed record runs
 none twice.
 """
 import asyncio
+import concurrent.futures
 import functools
+import json
 import logging
-from datetime import datetime
+import threading
+import time
+from datetime import datetime, timezone
 from types import SimpleNamespace
+from typing import NamedTuple
 
 import discord
 import jsonschema
 
 from swingbot import config
-from swingbot.core.db.repositories.notify_queue import MIRROR_POSTED_KEY
+from swingbot.core.db.repositories.notify_queue import MIRROR_POSTED_KEY, notify_queue_repo
 from swingbot.core.infra import alert_contracts
 from swingbot.core.infra.swallowed import swallowed
 from swingbot.core.scanning.alert_outbox import FULL_PENDING
 
 from .alert_delivery import FULL_MESSAGE_ID, TWO_PHASE_AT
-from .kafka_envelope import append_shadow_log
+from .kafka_envelope import TOPIC_RESULTS, append_shadow_log
 from .prepared_posts import MessageRef, Prepared
 
 log = logging.getLogger(__name__)
@@ -31,6 +36,32 @@ RESULT_KINDS = ("delivered", "partial", "retryable", "expired", "rejected")
 OUTCOMES = ("delivered", "phase_delivered", "duplicate", "rescheduled", "direct_once",
             "stale_token", "shadow_logged", "invalid")
 _DIRECT_NOW = ("expired", "rejected")   # no retry in Java can help: the bot posts it now
+
+CONSUMER_GROUP = "swingbot-bot"
+HEARTBEAT_MAX_S = 30.0
+POLL_S = 1.0
+LAG_EVERY_S = 5.0
+APPLY_TIMEOUT_S = 60.0
+RETRY_S = 1.0
+CONSUMER_CONFIG = {
+    "group.id": CONSUMER_GROUP,
+    "isolation.level": "read_committed",
+    "enable.auto.commit": False,
+    # The group starts with the first shadow/java tick, before any result exists.
+    "auto.offset.reset": "earliest",
+    "fetch.max.bytes": 4194304,
+    "max.partition.fetch.bytes": 2621440,
+}
+
+
+class ConsumerHealth(NamedTuple):
+    healthy: bool
+    heartbeat_age_s: float | None
+    lag: int | None
+
+
+_CONSUMER = None   # the supervised ResultConsumer
+_monotonic = time.monotonic
 
 
 def _valid(result) -> bool:
@@ -241,3 +272,121 @@ async def apply_result(bot, repo, result: dict, *, now: datetime) -> str:
     log.info("kafka_results event=%s kind=%s phase=%s outcome=%s", result["event_id"],
              result["kind"], result["phase"], outcome)
     return outcome
+
+
+def _partition(message):
+    from confluent_kafka import TopicPartition   # python mode never loads librdkafka
+
+    return TopicPartition(message.topic(), message.partition(), message.offset())
+
+
+def _decode(message) -> dict | None:
+    """The record's JSON, or None (logged). JSON that is not an object goes on to
+    apply_result, which calls it invalid."""
+    try:
+        return json.loads(message.value())
+    except (TypeError, ValueError):
+        log.warning("kafka_results undecodable record offset=%s/%s",
+                    message.partition(), message.offset())
+        return None
+
+
+def _unread(consumer, partition, position) -> int:
+    """Records behind the high watermark; an unknown position counts from the low one."""
+    low, high = consumer.get_watermark_offsets(partition, timeout=1.0, cached=False)
+    return max(0, high - (position.offset if position.offset >= 0 else low))
+
+
+def _lag(consumer) -> int | None:
+    """Unread records on the assigned partitions, or None when that is unknown."""
+    try:
+        parts = consumer.assignment()
+        if not parts:
+            return None
+        return sum(_unread(consumer, part, position)
+                   for part, position in zip(parts, consumer.position(parts)))
+    except Exception as exc:
+        # DEBUG: in a broker outage the health signal and the ops watch report it.
+        swallowed(log, "ops.kafka_results_lag", exc, "kafka_results lag not measured",
+                  level=logging.DEBUG)
+        return None
+
+
+def _commit(consumer, message) -> None:
+    try:
+        consumer.commit(message=message, asynchronous=False)
+    except Exception as exc:
+        swallowed(log, "ops.kafka_results_commit", exc,
+                  "kafka_results offset=%s/%s commit failed: replayed on restart (harmless)",
+                  message.partition(), message.offset())
+
+
+class ResultConsumer:
+    """delivery-results.v1, one record at a time: the offset is committed only after
+    the record was applied, and a failed one is read again."""
+
+    def __init__(self, bot, *, bootstrap: str, group: str = CONSUMER_GROUP, factory=None,
+                 topic: str = TOPIC_RESULTS, repo=None):
+        self.bootstrap = bootstrap
+        self.heartbeat: float | None = None
+        self.lag: int | None = None
+        self._bot, self._group, self._topic, self._repo = bot, group, topic, repo
+        self._factory = factory
+        self._thread = None
+        self._stop = threading.Event()
+        self._lag_due = 0.0
+
+    def config(self) -> dict:
+        return {**CONSUMER_CONFIG, "bootstrap.servers": self.bootstrap, "group.id": self._group}
+
+    def step(self, consumer) -> str | None:
+        """One poll: apply and commit at most one record, refresh the heartbeat and,
+        at most every LAG_EVERY_S, the lag."""
+        message = consumer.poll(POLL_S)
+        self.heartbeat = time.time()
+        outcome = None
+        if message is not None and message.error() is not None:
+            log.warning("kafka_results consumer error=%s", message.error())
+        elif message is not None:
+            outcome = self._handle(consumer, message)
+        if _monotonic() >= self._lag_due:
+            self._lag_due = _monotonic() + LAG_EVERY_S
+            self.lag = _lag(consumer)
+        return outcome
+
+    def _handle(self, consumer, message) -> str | None:
+        result = _decode(message)
+        try:
+            outcome = "invalid" if result is None else self._apply(result)
+        except Exception as exc:
+            swallowed(log, "ops.kafka_results_apply", exc,
+                      "kafka_results offset=%s/%s not applied: retried", message.partition(),
+                      message.offset(), level=logging.ERROR)
+            consumer.seek(_partition(message))
+            self._stop.wait(RETRY_S)
+            self._lag_due = 0.0   # measure now: the lag makes the consumer unhealthy
+            return None
+        _commit(consumer, message)
+        return outcome
+
+    def _apply(self, result) -> str:
+        """apply_result on the bot loop, so the after-post hooks run there and are
+        done before the commit."""
+        repo = self._repo if self._repo is not None else notify_queue_repo()
+        future = asyncio.run_coroutine_threadsafe(
+            apply_result(self._bot, repo, result, now=datetime.now(timezone.utc)), self._bot.loop)
+        try:
+            return future.result(timeout=APPLY_TIMEOUT_S)
+        except concurrent.futures.TimeoutError:
+            future.cancel()
+            raise
+
+
+def consumer_health(now: float | None = None) -> ConsumerHealth:
+    """Healthy only with a consumer whose heartbeat is fresh and whose lag is 0."""
+    consumer = _CONSUMER
+    if consumer is None:
+        return ConsumerHealth(False, None, None)
+    beat, lag = consumer.heartbeat, consumer.lag
+    age = None if beat is None else max(0.0, (time.time() if now is None else now) - beat)
+    return ConsumerHealth(age is not None and age < HEARTBEAT_MAX_S and lag == 0, age, lag)
