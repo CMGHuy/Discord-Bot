@@ -299,7 +299,7 @@ export class Shell {
    *  `data-density` attribute on <html>. */
   protected readonly density = inject(DensityService);
 
-  /** Black or Dark blue for this browser (spec v225): the bar button and the
+  /** Trading desk or Dark blue for this browser (specs v225, v277): the bar button and the
    *  profile menu's Theme row both write through ThemeService, which owns
    *  `ui.theme`, `data-theme` and the theme-color meta. */
   protected readonly theme = inject(ThemeService);

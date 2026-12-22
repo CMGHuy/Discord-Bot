@@ -1136,34 +1136,34 @@ describe('shell top-bar cluster (v195 Phase 3)', () => {
     const { fixture, el } = await mount();
     const button = themeButton(el);
     expect(button.getAttribute('aria-label')).toBe('Dark blue theme');
-    // v240: Dark blue is the default, so the bar starts pressed.
-    expect(button.getAttribute('aria-pressed')).toBe('true');
-    expect(html.dataset['theme']).toBe('navy');
-
-    button.click();
-    await settle(fixture);
+    // v277: Trading desk is the default, so the bar starts unpressed.
     expect(button.getAttribute('aria-pressed')).toBe('false');
-    expect(html.dataset['theme']).toBe('graphite');
-    expect(stored.get('ui.theme')).toBe('graphite');
-    expect(button.getAttribute('aria-label')).toBe('Dark blue theme');
+    expect(html.dataset['theme']).toBe('desk');
 
     button.click();
     await settle(fixture);
     expect(button.getAttribute('aria-pressed')).toBe('true');
     expect(html.dataset['theme']).toBe('navy');
     expect(stored.get('ui.theme')).toBe('navy');
+    expect(button.getAttribute('aria-label')).toBe('Dark blue theme');
+
+    button.click();
+    await settle(fixture);
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    expect(html.dataset['theme']).toBe('desk');
+    expect(stored.get('ui.theme')).toBe('desk');
   });
 
-  // Merged (v268) from "starts pressed when this browser stored Dark blue" and
-  // "starts unpressed when this browser stored Black".
   it.each([
-    { case: 'pressed when this browser stored Dark blue', theme: 'navy', pressed: 'true' },
-    { case: 'unpressed when this browser stored Black', theme: 'graphite', pressed: 'false' },
-  ])('starts $case', async ({ theme, pressed }) => {
+    { case: 'pressed when this browser stored Dark blue', theme: 'navy', pressed: 'true', applied: 'navy' },
+    { case: 'unpressed when this browser stored Trading desk', theme: 'desk', pressed: 'false', applied: 'desk' },
+    { case: 'unpressed on Trading desk when this browser stored the retired Black', theme: 'graphite', pressed: 'false', applied: 'desk' },
+  ])('starts $case', async ({ theme, pressed, applied }) => {
     stored.set('ui.theme', theme);
     const { el } = await mount();
     expect(themeButton(el).getAttribute('aria-pressed')).toBe(pressed);
-    expect(html.dataset['theme']).toBe(theme);
+    expect(html.dataset['theme']).toBe(applied);
+    expect(stored.get('ui.theme')).toBe(theme);
   });
 
   it('is a 44px-hit icon button with the theme glyph and an anchored "Dark blue theme" hint', async () => {
@@ -1229,7 +1229,7 @@ describe('v225: one theme across the bar button and the profile menu', () => {
   };
   const themeSegments = (el: HTMLElement) =>
     Array.from(el.querySelectorAll<HTMLButtonElement>('sb-profile-menu .theme-control .segment'));
-  const segment = (el: HTMLElement, label: 'Black' | 'Dark blue') =>
+  const segment = (el: HTMLElement, label: 'Trading desk' | 'Dark blue') =>
     themeSegments(el).find((button) => button.textContent!.trim() === label)!;
   const pressedSegment = (el: HTMLElement) =>
     themeSegments(el).find((button) => button.getAttribute('aria-pressed') === 'true')!.textContent!.trim();
@@ -1237,30 +1237,30 @@ describe('v225: one theme across the bar button and the profile menu', () => {
 
   it('writes ui.theme and data-theme from the menu row, and the bar button follows', async () => {
     const { fixture, el } = await mount();
-    expect(html.dataset['theme']).toBe('navy');
+    expect(html.dataset['theme']).toBe('desk');
     await openMenu(fixture, el);
-    segment(el, 'Black').click();
+    segment(el, 'Dark blue').click();
     await settle(fixture);
-    expect(html.dataset['theme']).toBe('graphite');
-    expect(stored.get('ui.theme')).toBe('graphite');
-    expect(pressedSegment(el)).toBe('Black');
-    expect(barButton(el)!.getAttribute('aria-pressed')).toBe('false');
+    expect(html.dataset['theme']).toBe('navy');
+    expect(stored.get('ui.theme')).toBe('navy');
+    expect(pressedSegment(el)).toBe('Dark blue');
+    expect(barButton(el)!.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('moves the pressed segment when the bar button is clicked, and the bar when the menu is', async () => {
     const { fixture, el } = await mount();
     await openMenu(fixture, el);
-    expect(pressedSegment(el)).toBe('Dark blue');
+    expect(pressedSegment(el)).toBe('Trading desk');
     barButton(el)!.click();
     await settle(fixture);
-    expect(html.dataset['theme']).toBe('graphite');
+    expect(html.dataset['theme']).toBe('navy');
     // A click outside the menu closes it (ProfileMenu's document click); reopen to read it.
     if (!el.querySelector('sb-profile-menu [role=menu]')) await openMenu(fixture, el);
-    expect(pressedSegment(el)).toBe('Black');
-    segment(el, 'Dark blue').click();
+    expect(pressedSegment(el)).toBe('Dark blue');
+    segment(el, 'Trading desk').click();
     await settle(fixture);
-    expect(barButton(el)!.getAttribute('aria-pressed')).toBe('true');
-    expect(stored.get('ui.theme')).toBe('navy');
+    expect(barButton(el)!.getAttribute('aria-pressed')).toBe('false');
+    expect(stored.get('ui.theme')).toBe('desk');
   });
 
   it('keeps the Theme row on a phone, where it is the only switch', async () => {
@@ -1270,10 +1270,10 @@ describe('v225: one theme across the bar button and the profile menu', () => {
     const { fixture, el } = await mount();
     expect(barButton(el)).toBeNull();
     await openMenu(fixture, el);
-    segment(el, 'Black').click();
+    segment(el, 'Dark blue').click();
     await settle(fixture);
-    expect(html.dataset['theme']).toBe('graphite');
-    expect(stored.get('ui.theme')).toBe('graphite');
+    expect(html.dataset['theme']).toBe('navy');
+    expect(stored.get('ui.theme')).toBe('navy');
   });
 });
 
