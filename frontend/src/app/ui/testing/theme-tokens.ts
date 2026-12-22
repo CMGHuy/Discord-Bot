@@ -9,7 +9,7 @@ import {
  * Token values under each admin theme (spec v225). Test-only.
  *
  * resolve-token.ts and scripts/dev/dump_tokens.py read bare `:root` blocks
- * only, so they always answer Graphite -- which is what the jsdom fixture
+ * only, so they always answer Trading desk -- which is what the jsdom fixture
  * and the Discord chart parity need. This helper layers the one
  * `:root[data-theme="navy"]` block of _tokens.scss over those `:root` blocks
  * and resolves again, for the specs that must measure Navy (contrast,
@@ -17,9 +17,9 @@ import {
  * Python twin would have to learn the theme too, and the Discord PNGs would
  * then be one resolver change away from Navy.
  */
-export type TokenTheme = 'graphite' | 'navy';
+export type TokenTheme = 'desk' | 'navy';
 
-export const TOKEN_THEMES: readonly TokenTheme[] = ['graphite', 'navy'];
+export const TOKEN_THEMES: readonly TokenTheme[] = ['desk', 'navy'];
 
 export const NAVY_SELECTOR = ':root[data-theme="navy"]';
 
@@ -60,7 +60,7 @@ function navyTokens(): Record<string, string> {
 }
 
 export function resolveTokenIn(theme: TokenTheme, name: string): string {
-  if (theme === 'graphite') return resolveToken(name);
+  if (theme === 'desk') return resolveToken(name);
   const key = name.startsWith('--') ? name.slice(2) : name;
   const tokens = navyTokens();
   if (!Object.hasOwn(tokens, key)) throw new Error(`${name} is not a token`);

@@ -7,10 +7,11 @@
  * **Dark only. Two dark looks, no light theme** (spec v225,
  * docs/superpowers/specs/2026-11-10-v225-dark-blue-theme-design.md, and
  * spec v240, docs/superpowers/specs/2026-11-23-v240-doctena-night-restyle-design.md):
- * Trading desk (the bare :root below; its theme name in code is still
- * "graphite") and Dark blue (Navy, "doctena night"), selected by <html data-theme="navy">. In CSS, no attribute or
- * any other value is Trading desk; ui/theme.service.ts writes the attribute,
- * and spec v240 makes Navy the default look. There is
+ * Trading desk (the bare :root below; ui/theme.service.ts writes
+ * data-theme="desk" for it) and Dark blue (Navy, "doctena night"), selected by
+ * <html data-theme="navy">. In CSS, no attribute or any other value is Trading
+ * desk; ui/theme.service.ts writes the attribute, and spec
+ * v277 makes Trading desk the default look. There is
  * still no light theme and no `prefers-color-scheme` block.
  *
  * The Navy list is named, twenty-four tokens: the ground and ink (--bg,

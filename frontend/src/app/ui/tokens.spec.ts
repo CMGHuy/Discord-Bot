@@ -400,7 +400,7 @@ describe('v277 §1.2: the Trading desk palette', () => {
 
   /* #c97a22 sat OKLab dE 8.0 from the new --warn, and the Discord price pane
    * draws current price (warn) beside the strategy target line (chart-2). */
-  it('re-derives --chart-2 off the amber warn for the Graphite ground', () => {
+  it('keeps --chart-2 re-derived off the v195 amber warn', () => {
     expect(resolveToken('--chart-2')).toBe('#bd6c18');
   });
 
@@ -420,7 +420,7 @@ describe('v277 §1.2: the Trading desk palette', () => {
 });
 
 /**
- * v225, v240: Dark blue (Navy) beside Graphite. One tier-2 block,
+ * v225, v240, v277: Dark blue (Navy) beside Trading desk. One tier-2 block,
  * `:root[data-theme="navy"]`, re-points exactly NAVY_TOKENS -- the ground,
  * ink, accent, control border and P&L tokens -- to the doctena-* palette
  * (spec v240 §1). A warning takes each theme's own orange (v277 §1.2); every
@@ -493,8 +493,8 @@ describe('v240: the Navy block (doctena night)', () => {
       expect(resolveTokenIn('navy', name)).toBe(value);
     });
 
-    it(`${name} stays Graphite outside the Navy block`, () => {
-      expect(resolveTokenIn('graphite', name)).toBe(resolveToken(name));
+    it(`${name} stays Trading desk outside the Navy block`, () => {
+      expect(resolveTokenIn('desk', name)).toBe(resolveToken(name));
       expect(resolveToken(name)).not.toBe(value);
     });
   }
@@ -543,6 +543,9 @@ describe('v240: the Navy block (doctena night)', () => {
     expect(header).toContain('data-theme');
     expect(header).toContain('v225');
     expect(header).toContain('v240');
+    expect(header).toContain('data-theme="desk"');
+    expect(header).toMatch(/v277 makes Trading desk the default look/);
+    expect(header).not.toMatch(/"graphite"|Navy the default/);
     expect(header).toContain('--control-border');
     expect(header).toMatch(/twenty-four tokens/i);
     expect(header).toContain('--scrim-blur');
@@ -611,7 +614,7 @@ describe('v80 D3: type, shape and touch', () => {
 /**
  * v167 §3: the component tokens. Values are asserted as DECLARED (whitespace
  * collapsed), because tier 3 is the contract components read; one resolved
- * case proves the gradient reaches the Graphite fill blues through tier 2.
+ * case proves the gradient reaches the Trading desk fill through tier 2.
  */
 describe('v167 §3: the tier-3 component tokens', () => {
   const declared = (name: string) =>
