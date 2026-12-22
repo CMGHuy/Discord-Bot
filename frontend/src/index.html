@@ -18,38 +18,38 @@
   <link rel="icon" type="image/x-icon" href="favicon.ico">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <!-- A copy of the Navy --bg (_palette.scss --doctena-950): the browser reads
-       the theme-color before any stylesheet loads, so it cannot be
-       var(--bg). Navy is the default look since v240; the pre-paint script
-       below swaps it to GRAPHITE_BG when this browser chose Black.
+  <!-- A copy of the Trading desk --bg (_palette.scss --desk-950): the browser
+       reads the theme-color before any stylesheet loads, so it cannot be
+       var(--bg). Trading desk is the default look since v277; the pre-paint
+       script below swaps it to NAVY_BG when this browser chose Dark blue.
        primitives.spec.ts allow-lists it and asserts it equals the resolved
-       Navy --bg (spec v167 §7). -->
-  <meta name="theme-color" content="#00131f">
-  <!-- v225, v240: paints the chosen look from the first frame. Runs before
-       the bundle parses and mirrors ui/theme.service.ts readTheme: Black
-       only for exactly ui.theme = 'graphite', Navy otherwise (missing,
-       junk, or a blocked localStorage). It always sets data-theme. For
-       Black it also swaps the theme-color meta above to GRAPHITE_BG and
-       adds a Black ground scoped to html[data-theme="graphite"], so a later
-       switch to Dark blue drops it. ThemeService applies the same theme on
-       bootstrap. NAVY_BG is a copy of _palette.scss --doctena-950 and
-       GRAPHITE_BG of --desk-950; primitives.spec.ts pins both. -->
+       desk --bg (spec v167 §7). -->
+  <meta name="theme-color" content="#0b0c0e">
+  <!-- v225, v277: paints the chosen look from the first frame. Runs before
+       the bundle parses and mirrors ui/theme.service.ts readTheme: Dark blue
+       only for exactly ui.theme = 'navy', Trading desk otherwise (any other
+       stored value, missing, or a blocked localStorage). It always sets
+       data-theme. For Dark blue it also swaps the theme-color meta above to
+       NAVY_BG and adds a Navy ground scoped to html[data-theme="navy"], so a
+       later switch to Trading desk drops it. ThemeService applies the same
+       theme on bootstrap. DESK_BG is a copy of _palette.scss --desk-950 and
+       NAVY_BG of --doctena-950; primitives.spec.ts pins both. -->
   <script>
     (function () {
+      var DESK_BG = '#0b0c0e';
       var NAVY_BG = '#00131f';
-      var GRAPHITE_BG = '#0b0c0e';
-      var theme = 'navy';
+      var theme = 'desk';
       try {
-        if (localStorage.getItem('ui.theme') === 'graphite') theme = 'graphite';
+        if (localStorage.getItem('ui.theme') === 'navy') theme = 'navy';
       } catch (e) {
-        /* Blocked storage: Navy, the default. */
+        /* Blocked storage: Trading desk, the default. */
       }
       document.documentElement.setAttribute('data-theme', theme);
       var meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', theme === 'graphite' ? GRAPHITE_BG : NAVY_BG);
-      if (theme === 'graphite') {
+      if (meta) meta.setAttribute('content', theme === 'navy' ? NAVY_BG : DESK_BG);
+      if (theme === 'navy') {
         var ground = document.createElement('style');
-        ground.textContent = 'html[data-theme="graphite"], html[data-theme="graphite"] body { background: ' + GRAPHITE_BG + '; }';
+        ground.textContent = 'html[data-theme="navy"], html[data-theme="navy"] body { background: ' + NAVY_BG + '; }';
         document.head.appendChild(ground);
       }
     })();
@@ -66,27 +66,27 @@
        file for why they are not bundled and not linked. -->
   <!-- Painted before the bundle parses, so a slow load shows the app's own
        ground colour rather than a white flash on a UI that is dark by
-       definition. It is the Navy ground, the default look since v240; a
-       browser that chose Black gets the scoped Black ground the pre-paint
-       script adds above, which outranks this rule.
+       definition. It is the Trading desk ground, the default look since v277;
+       a browser that chose Dark blue gets the scoped Navy ground the
+       pre-paint script adds above, which outranks this rule.
 
        This hex is one of the four colour literals the colour gate
-       deliberately leaves in place (the theme-color meta, NAVY_BG and
-       GRAPHITE_BG in the pre-paint script, and this one): it has to be
+       deliberately leaves in place (the theme-color meta, DESK_BG and
+       NAVY_BG in the pre-paint script, and this one): it has to be
        inline and it has to work before any stylesheet loads, so it cannot
        read `--bg`. It is therefore a copy, and copies drift -- so
-       primitives.spec.ts ('the cold-load copies equal the resolved Navy
-       --bg', spec v167 §7, v240) fails when it differs from the Navy --bg
-       in styles/_palette.scss, as does the manifest's pair. The symptom it
-       prevents is a one-frame flash of the old colour on a cold load, which
-       is easy to miss and easy to explain once seen.
+       primitives.spec.ts ('the cold-load copies equal the resolved Trading
+       desk --bg', spec v167 §7, v277) fails when it differs from the desk
+       --bg in styles/_palette.scss, as does the manifest's pair. The symptom
+       it prevents is a one-frame flash of the old colour on a cold load,
+       which is easy to miss and easy to explain once seen.
 
-       manifest.webmanifest takes the Navy ground (spec v240): a manifest is
-       static and installed once, so it cannot follow a per-browser choice
-       and carries the default. A Black user's home-screen splash is dark
-       blue for an instant, accepted. The manifest is JSON and cannot carry
-       this note itself. -->
-  <style>html, body { background: #00131f; }</style>
+       manifest.webmanifest takes the Trading desk ground (spec v277): a
+       manifest is static and installed once, so it cannot follow a
+       per-browser choice and carries the default. A Dark blue user's
+       home-screen splash is near-black for an instant, accepted. The
+       manifest is JSON and cannot carry this note itself. -->
+  <style>html, body { background: #0b0c0e; }</style>
 </head>
 <body>
   <sb-root></sb-root>
