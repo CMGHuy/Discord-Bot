@@ -27,7 +27,7 @@ spring:
       transaction-id-prefix: alert-dispatcher-tx-
       properties:
         enable.idempotence: true
-        max.request.size: 2097152
+        max.request.size: 2359296          # 2.25 MiB: a dead letter is its source (up to 2 MiB) plus exception headers
     streams:
       application-id: dispatcher-streams
       state-dir: ${java.io.tmpdir}/kafka-streams-${random.uuid}

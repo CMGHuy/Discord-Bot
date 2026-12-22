@@ -52,6 +52,7 @@ class AlertListenerIT {
             new WireMockServer(wireMockConfig().dynamicPort().http2PlainDisabled(true));
     static final JsonMapper JSON = JsonMapper.builder().build();
     static final String SECRET = "it-secret", PREVIOUS = "it-previous";
+    static final int ALERT_LIMIT = 2_097_152, DLQ_LIMIT = 2_359_296;     // a dead letter adds exception headers
     static final Path FIXTURES = Path.of(System.getProperty("contracts.dir"), "fixtures");
 
     static {
@@ -59,8 +60,10 @@ class AlertListenerIT {
         DISCORD.start();
         try (Admin admin = Admin.create(Map.of("bootstrap.servers", KAFKA.getBootstrapServers()))) {
             admin.createTopics(List.of(
-                    new NewTopic("alerts.v1", 3, (short) 1), new NewTopic("delivery-results.v1", 3, (short) 1),
-                    new NewTopic("alerts.v1.dlq", 1, (short) 1), new NewTopic("plan-events.v1", 3, (short) 1),
+                    new NewTopic("alerts.v1", 3, (short) 1).configs(Map.of("max.message.bytes", "" + ALERT_LIMIT)),
+                    new NewTopic("delivery-results.v1", 3, (short) 1),
+                    new NewTopic("alerts.v1.dlq", 1, (short) 1).configs(Map.of("max.message.bytes", "" + DLQ_LIMIT)),
+                    new NewTopic("plan-events.v1", 3, (short) 1),
                     new NewTopic("plan-state.v1", 3, (short) 1).configs(Map.of("cleanup.policy", "compact")),
                     new NewTopic("delivery-stats.v1", 1, (short) 1))).all().get();
             warmUpHttp();
@@ -114,7 +117,8 @@ class AlertListenerIT {
     }
 
     static RecordMetadata publish(String key, byte[] value, String sig) throws Exception {
-        try (var producer = new KafkaProducer<>(Map.<String, Object>of("bootstrap.servers", KAFKA.getBootstrapServers()),
+        try (var producer = new KafkaProducer<>(Map.<String, Object>of("bootstrap.servers", KAFKA.getBootstrapServers(),
+                ProducerConfig.MAX_REQUEST_SIZE_CONFIG, ALERT_LIMIT),
                 new StringSerializer(), new ByteArraySerializer())) {
             var record = new ProducerRecord<String, byte[]>("alerts.v1", key, value);
             if (sig != null) record.headers().add("x-sig", sig.getBytes(UTF_8));
@@ -337,6 +341,20 @@ class AlertListenerIT {
         assertThat(dead.getFirst().value()).isEqualTo(value);
         assertThat(header(dead.getFirst(), "x-exception-class")).isEqualTo(IllegalArgumentException.class.getName());
         assertThat(DISCORD.findAll(postRequestedFor(anyUrl()))).hasSize(3);        // one mirror per attempt
+        await(() -> committedOffset(sent) == sent.offset() + 1);
+    }
+
+    @Test
+    void aRecordCloseToTheSizeLimitStillFitsTheDeadLetterTopic() throws Exception {
+        String key = "k-" + UUID.randomUUID();
+        byte[] value = new byte[ALERT_LIMIT - 512];                     // the rest holds the key, x-sig and framing
+        Arrays.fill(value, (byte) 'x');
+        RecordMetadata sent = publish(key, value, sign(value, "not-the-secret"));
+
+        var dead = deadLetters(key);
+        assertThat(dead).hasSize(1);
+        assertThat(Arrays.equals(dead.getFirst().value(), value)).isTrue();     // no 2 MiB dump on failure
+        assertThat(header(dead.getFirst(), "x-exception-class")).isEqualTo(InvalidEnvelopeException.class.getName());
         await(() -> committedOffset(sent) == sent.offset() + 1);
     }
 }
