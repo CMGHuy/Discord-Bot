@@ -78,7 +78,7 @@ export const SETTINGS_RESTART_HINT = 'Restart required to take effect.';
         (valueChange)="store.setSettingsQuery($event)"
       />
       <!-- topLabel is what lets the checkbox sit beside the labelled search
-           input: both now have a label band above a 28px control band, so
+           input: both now have a label band above a --control-h control band, so
            their boxes land on the same line. -->
       <sb-checkbox
         topLabel="Filter"
@@ -195,7 +195,7 @@ export const SETTINGS_RESTART_HINT = 'Restart required to take effect.';
                        -- the plain-link style e66c06b introduced was needed
                        only because a full sb-button used to share that row
                        with plain-text badges and towered over them at its
-                       own --control-h (28px). Decoupled now, so it can look
+                       own --control-h (32px). Decoupled now, so it can look
                        like a button again without that clash. -->
                   <button
                     sb-button

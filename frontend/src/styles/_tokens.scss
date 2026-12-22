@@ -44,7 +44,7 @@
    *
    *   --pos     good        gain, long, target
    *   --neg     bad         loss, short, stop
-   *   --warn    caution     stale data, risk near cap, paused, ageing trade
+   *   --warn    caution     risk near cap, paused, a failed refetch (never an age)
    *   --accent  interactive links, focus, selection, active nav, brand
    *   --info    neutral     horizon pills, strategy tags, counts
    *
@@ -207,10 +207,9 @@
    * getComputedStyle under vitest, and jsdom does not substitute a nested
    * var() inside a custom property; chart-palette.spec.ts also parses this
    * file as text. That spec is the gate. */
-  /* v195 §1.1: re-checked on the Graphite ground (#15181d) against the new
-   * --pos/--neg/--warn. Five series keep their v80 values; --chart-2 moves
-   * from #c97a22 (OKLab dE 8.0 from --warn) to #bd6c18 (12.0 from --warn,
-   * 12.3 from --neg, L 0.610, C 0.136, 4.51:1 on --surface). */
+  /* v195 §1.1 moved --chart-2 from #c97a22 to #bd6c18; the other five keep
+   * their v80 values. Against v277's Trading desk (--surface #121417):
+   * #bd6c18 is OKLab dE 13.8 from --warn, 12.0 from --neg, 4.68:1. */
   --chart-1: #4c8dff;
   --chart-2: #bd6c18;
   --chart-3: #a868e0;
@@ -550,9 +549,9 @@
   /* Box-shadow geometry (blur/offset) is intentionally exempt from the "px only for 1px/2px borders" rule per design spec D2 -- shadow values have no natural expression via the closed --space-* scale. */
   --shadow-overlay: 0 16px 40px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .4);
 
-  /* The primary button: one flat fill, --accent-fill (white 5.74:1), and
-   * --accent-fill-hi on hover (white 5.00:1); contrast.spec.ts checks
-   * both. Colours, not images, so they transition. */
+  /* The primary button: one flat fill, --accent-fill carrying --on-accent
+   * (Trading desk 16.09:1, Dark blue 5.21:1), and --accent-fill-hi on hover
+   * (19.57:1 and 7.30:1); contrast.spec.ts checks both. Colours, not images, so they transition. */
   --btn-fill: var(--accent-fill);
   --btn-fill-hover: var(--accent-fill-hi);
 
