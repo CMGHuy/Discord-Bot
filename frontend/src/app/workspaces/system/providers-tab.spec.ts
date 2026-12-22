@@ -161,6 +161,9 @@ describe('Providers tab (v195 §5.1)', () => {
     });
     expect(el.querySelector('.sources.warn')).toBeTruthy();
     expect(el.textContent).toContain('Alpaca breaker open');
+    const note = [...el.querySelectorAll('p.note.warn')]
+      .find((p) => p.textContent!.includes('Alpaca breaker open'))!;
+    expect(note.querySelector('sb-icon.glyph')).not.toBeNull();
   });
 
   it('says yfinance only when Alpaca is off', async () => {

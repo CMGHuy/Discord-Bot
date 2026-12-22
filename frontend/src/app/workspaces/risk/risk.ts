@@ -17,6 +17,7 @@ import { asyncInputs, Async } from '../../ui/async';
 import { Button } from '../../ui/button';
 import { ConfirmDialog } from '../../ui/confirm-dialog';
 import { DataTable } from '../../ui/data-table/data-table';
+import { Icon } from '../../ui/icon';
 import { createClientPage } from '../../ui/data-table/client-page';
 import { ColumnDef, DetailLink, RowContext, SortSpec } from '../../ui/data-table/data-table.types';
 import { Flash } from '../../ui/flash';
@@ -246,7 +247,7 @@ export function brakeDetailText(b: ExtBrake | null): string | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     Async, Button, ConfirmDialog, DataTable, Flash, Hint, IncompleteNote, Matrix, MarketRefresh, MarketValue,
-    Page, Panel, PnlBasis, RowLink, StatStrip, StatTile, IfAdminDirective,
+    Page, Panel, PnlBasis, RowLink, StatStrip, StatTile, IfAdminDirective, Icon,
   ],
   // v54 D1: exposure-by-position is a table and the rest of this workspace
   // (heat, sectors, clusters) is the same operational reading
@@ -393,7 +394,7 @@ export function brakeDetailText(b: ExtBrake | null): string | null {
       }
 
       <p class="heat-note" [class.warn]="store.heatNearCap()">
-        {{ heatNote() }}
+        @if (store.heatNearCap()) {<sb-icon class="glyph" name="risk" title="" />}{{ heatNote() }}
       </p>
       <!-- v183: display only. Heat above stays on stop risk; this is what the
            open shorts would lose on a gap the size of each ticker's p99 up-gap. -->
@@ -415,7 +416,7 @@ export function brakeDetailText(b: ExtBrake | null): string | null {
       }
       <div class="states">
         @if (store.paused()) {
-          <span class="state warn">Scanning paused</span>
+          <span class="state warn"><sb-icon class="glyph" name="risk" title="" />Scanning paused</span>
         }
         <!-- SR62. risk.html:125-129. -->
         <p class="section-help">
@@ -428,7 +429,7 @@ export function brakeDetailText(b: ExtBrake | null): string | null {
                stopping them. It is not the killswitch and must not read as
                one. -->
           <span class="state warn">
-            Drawdown throttle at ×{{ fmt(store.throttleMultiplier()) }}
+            <sb-icon class="glyph" name="risk" title="" />Drawdown throttle at ×{{ fmt(store.throttleMultiplier()) }}
           </span>
         }
         @if (store.paused() === false && store.throttled() === false && !domainProblem('throttle', 'Throttle')) {
@@ -458,7 +459,7 @@ export function brakeDetailText(b: ExtBrake | null): string | null {
             </span></div>
             @if (budget.over) {
               <p class="budget-note warn">
-                Usage is over the cap — remaining shown as 0.
+                <sb-icon class="glyph" name="risk" title="" />Usage is over the cap — remaining shown as 0.
               </p>
             }
           </div>
@@ -517,12 +518,12 @@ export function brakeDetailText(b: ExtBrake | null): string | null {
         <span class="num">{{ issueNote() }}</span>
       </p>
       @if (issueOverCap()) {
-        <p class="heat-note warn issue-over">At or over the cap: new plans are rejected until heat falls.</p>
+        <p class="heat-note warn issue-over"><sb-icon class="glyph" name="risk" title="" />At or over the cap: new plans are rejected until heat falls.</p>
       }
       <div class="kill">
         <div class="kill-state">
           <span class="kill-value" data-testid="ext-brake-state" role="status" [class.warn]="store.extBrake()?.on === true">
-            {{ brakeState() }}
+            @if (store.extBrake()?.on === true) {<sb-icon class="glyph" name="risk" title="" />}{{ brakeState() }}
           </span>
           <p class="kill-explain">{{ entriesNote() }}</p>
           @if (brakeDetail(); as detail) { <p class="kill-detail">{{ detail }}</p> }

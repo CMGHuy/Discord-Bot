@@ -156,9 +156,9 @@
    rather than another word in the sentence. */
 .restart {
   padding: 1px var(--space-6);
-  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  background: var(--surface-raised);
   border-radius: var(--chip-radius);
-  color: var(--warn);
+  color: var(--text-muted);
   font-size: var(--text-chip);
   cursor: help;
 }
@@ -278,6 +278,11 @@
   color: var(--warn);
   font-size: var(--text-table);
 }
+.no-match {
+  padding: var(--space-8) var(--space-14);
+  color: var(--text-muted);
+  font-size: var(--text-table);
+}
 .form-error {
   color: var(--neg);
   font-size: var(--text-table);
@@ -287,7 +292,7 @@
   font-size: var(--text-table);
 }
 .hot-reload {
-  color: var(--warn);
+  color: var(--text-muted);
 }
 
 .diff {

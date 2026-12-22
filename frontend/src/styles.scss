@@ -152,8 +152,10 @@ a:hover {
  * `.stale` (a refetch failed over data still on screen, or a measured
  * "nothing to report yet") and `.error` (a hard first-load failure) were
  * each declared near-identically in five-plus workspace files before v54's
- * sb-async rollout started collapsing them into one definition here. */
-.stale { color: var(--warn); font-size: var(--text-table); }
+ * sb-async rollout started collapsing them into one definition here.
+ * v277 §1.2: `.stale` is an age, so it is muted; a failed refetch is announced
+ * by `sb-async`'s retry bar, which keeps the warning colour and glyph. */
+.stale { color: var(--text-muted); font-size: var(--text-table); }
 .error { color: var(--neg); font-size: var(--text-table); }
 
 /* Superseded by v167 (docs/superpowers/specs/2026-10-16-v167-arctic-navy-token-foundation-design.md §3):

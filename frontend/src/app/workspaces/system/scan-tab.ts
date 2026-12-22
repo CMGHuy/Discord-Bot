@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { SystemStore } from '../../stores/system.store';
 import { Button } from '../../ui/button';
 import { dateTime } from '../../ui/format';
+import { Icon } from '../../ui/icon';
 import { Panel } from '../../ui/layout';
 import { Freshness } from '../../ui/freshness';
 import { Toolbar, ToolbarControl } from '../../ui/toolbar';
@@ -38,7 +39,7 @@ export const SCAN_CONTROLS: ToolbarControl[] = [
 @Component({
   selector: 'sb-scan-tab',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Panel, Button, Toolbar, Freshness],
+  imports: [Panel, Button, Toolbar, Freshness, Icon],
   template: `
     <sb-panel heading="Scan">
       <div class="states">
@@ -46,13 +47,13 @@ export const SCAN_CONTROLS: ToolbarControl[] = [
           {{ store.scanRunning() ? 'Scanning now' : 'Idle' }}
         </span>
         @if (store.scanQueued()) {
-          <span class="state warn">Scan queued</span>
+          <span class="state">Scan queued</span>
         }
         @if (store.scanPaused()) {
-          <span class="state warn">Automatic scanning paused</span>
+          <span class="state warn"><sb-icon class="glyph" name="risk" title="" />Automatic scanning paused</span>
         }
         <span class="state" [class.warn]="!store.botAlive()">
-          {{ store.botAlive() ? 'Bot alive' : 'Bot not reporting' }}
+          @if (!store.botAlive()) {<sb-icon class="glyph" name="risk" title="" />}{{ store.botAlive() ? 'Bot alive' : 'Bot not reporting' }}
         </span>
       </div>
 

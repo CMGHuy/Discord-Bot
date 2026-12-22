@@ -442,6 +442,7 @@ describe('Risk gauge, budget and correlation matrix', () => {
       .nativeElement as HTMLElement;
     expect(el.querySelector('.risk-budget .remaining')!.textContent).toContain('0');
     expect(el.querySelector('.risk-budget')!.textContent).toContain('over');
+    expect(el.querySelector('.budget-note.warn sb-icon.glyph')).not.toBeNull();
   });
 
   it('renders the correlation matrix with the clusters outlined on it', async () => {

@@ -95,6 +95,7 @@
 .att-new, .att-filled { --att-color: var(--accent); }
 .att-tp1, .att-tp2 { --att-color: var(--pos); }
 .att-stop, .att-gap, .att-near { --att-color: var(--neg); }
+/* v277 §1.2: release 2 re-classifies these cues (spec §2.6); warn-readers.spec.ts exempts this file until then. */
 .att-expired, .att-stale { --att-color: var(--warn); }
 .att-ring:not(tr, .compact-row) { box-shadow: inset 0 0 0 2px var(--att-color); }
 .att-edge:not(tr), tr.att-edge > td:first-child { box-shadow: inset 2px 0 0 var(--att-color); }

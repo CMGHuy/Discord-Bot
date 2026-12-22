@@ -11,9 +11,8 @@ import { componentCss } from './testing/component-css';
  * are `--text-muted`. Every file that reads the token is classified here, so a
  * new reader cannot slip in unreviewed:
  *  - KEEP: the template that draws the reader's glyph, and a string proving it;
- *  - EXEMPT: why a reader needs no glyph;
- *  - PENDING_WARN: files V277-14b, V277-14c, V277-15 and V277-15b still have to
- *    classify (V277-15b deletes the list).
+ *  - EXEMPT: why a reader needs no glyph.
+ * A new reader joins one of them in the commit that adds it.
  * Paths are relative to src/, as allSources() names them.
  */
 const SRC = join(process.cwd(), 'src');
@@ -44,6 +43,13 @@ const KEEP: Readonly<Record<string, readonly [template: string, proof: string]>>
   'app/workspaces/analytics/tabs/rth-cf.component.scss': ['app/workspaces/analytics/tabs/rth-cf.ts', WARNING_ICON],
   'app/workspaces/analytics/tabs/tuning.component.scss': ['app/workspaces/analytics/tabs/tuning.ts', WARNING_ICON],
   'app/workspaces/plans/plan-detail.component.scss': ['app/workspaces/plans/plan-detail.ts', WARNING_ICON],
+  'app/workspaces/risk/risk.component.scss': ['app/workspaces/risk/risk.ts', WARNING_ICON],
+  'app/workspaces/system/providers-tab.component.scss': ['app/workspaces/system/providers-tab.ts', WARNING_ICON],
+  'app/workspaces/system/scan-tab.component.scss': ['app/workspaces/system/scan-tab.ts', WARNING_ICON],
+  'app/workspaces/system/settings-tab.component.scss': ['app/workspaces/system/settings-tab.ts', WARNING_ICON],
+  'app/workspaces/system/system.component.scss': ['app/workspaces/system/system.ts', WARNING_ICON],
+  'app/workspaces/trades/strategy-record-card.component.scss': ['app/workspaces/trades/strategy-record-card.ts', WARNING_ICON],
+  'app/workspaces/watchlist/ticker-detail.component.scss': ['app/workspaces/watchlist/ticker-detail.ts', WARNING_ICON],
 };
 
 const EXEMPT: Readonly<Record<string, string>> = {
@@ -51,15 +57,8 @@ const EXEMPT: Readonly<Record<string, string>> = {
   'styles/_motion.scss': 'the attention cues and the row blink: release 2 (spec §2.6) owns them',
   'app/ui/chart/chart-theme.ts': 'the chart palette: the working-stop line carries its title; release 3 owns chart colours',
   'app/ui/testing/theme-tokens.ts': 'test helper naming the token list; draws nothing',
+  'app/workspaces/system/logs-tab.component.scss': 'a log line carries its own level word; a glyph per line inside <pre> would break copying the log',
 };
-
-const PENDING_WARN: readonly string[] = [
-  'app/workspaces/risk/risk.component.scss', 'app/workspaces/system/logs-tab.component.scss',
-  'app/workspaces/system/providers-tab.component.scss', 'app/workspaces/system/scan-tab.component.scss',
-  'app/workspaces/system/settings-tab.component.scss', 'app/workspaces/system/system.component.scss',
-  'app/workspaces/trades/strategy-record-card.component.scss', 'app/workspaces/watchlist/ticker-detail.component.scss',
-  'app/workspaces/watchlist/watchlist.component.scss', 'styles.scss',
-];
 
 /** `--warn` or `--warn-soft` outside a comment (never `--warning`, never the `.warn` class). */
 function readsWarn(source: string): boolean {
@@ -73,9 +72,9 @@ function warnReaders(): string[] {
   return [...sources].filter(([, source]) => readsWarn(source)).map(([name]) => name).sort();
 }
 
-describe('v277 §1.2: every --warn reader is kept with a glyph, exempt with a reason, or pending', () => {
+describe('v277 §1.2: every --warn reader is kept with a glyph, exempt with a reason', () => {
   const readers = warnReaders();
-  const listed = [...Object.keys(KEEP), ...Object.keys(EXEMPT), ...PENDING_WARN];
+  const listed = [...Object.keys(KEEP), ...Object.keys(EXEMPT)];
 
   it('lists every file that reads --warn', () => {
     expect(readers.filter((name) => !listed.includes(name))).toEqual([]);
@@ -92,5 +91,10 @@ describe('v277 §1.2: every --warn reader is kept with a glyph, exempt with a re
 
   it('gives the glyph a fixed box and a gap before its words', () => {
     expect(componentCss('app/ui/icon.ts')).toMatch(/:host\(\.glyph\) \{\s*flex: none;\s*margin-inline-end: var\(--space-4\);\s*\}/);
+  });
+
+  it('mutes the global .stale: an age, with the retry bar carrying any failure', () => {
+    const styles = readFileSync(join(SRC, 'styles.scss'), 'utf8');
+    expect(styles).toMatch(/\.stale \{ color: var\(--text-muted\); font-size: var\(--text-table\); \}/);
   });
 });

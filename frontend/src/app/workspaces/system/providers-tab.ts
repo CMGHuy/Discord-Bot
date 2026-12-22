@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { DataSourcesHealth } from '../../api/models';
 import { SystemStore } from '../../stores/system.store';
 import { num } from '../../ui/format';
+import { Icon } from '../../ui/icon';
 import { Panel } from '../../ui/layout';
 import { Sparkline } from '../../ui/sparkline';
 import { NotificationHealthPanel } from './notification-health-panel';
@@ -45,7 +46,7 @@ export function scanSecondsText(seconds: number | null): string {
 @Component({
   selector: 'sb-providers-tab',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Panel, Sparkline, ProviderHealthPanel, SwallowedErrorsPanel, NotificationHealthPanel],
+  imports: [Panel, Sparkline, ProviderHealthPanel, SwallowedErrorsPanel, NotificationHealthPanel, Icon],
   template: `
     <sb-notification-health-panel
       [health]="store.health()?.notifications ?? null"
@@ -60,14 +61,14 @@ export function scanSecondsText(seconds: number | null): string {
     <sb-panel heading="Data source">
       @if (store.dataSources(); as ds) {
         <div class="sources" [class.warn]="ds.breaker_open">
-          <span class="source-name">{{ sourceName(ds) }}</span>
+          <span class="source-name">@if (ds.breaker_open) {<sb-icon class="glyph" name="risk" title="" />}{{ sourceName(ds) }}</span>
           @if (ds.enabled) {
             <span class="source-rate num">{{ fallback(ds) }}</span>
           }
         </div>
         @if (ds.enabled && ds.breaker_open) {
           <p class="note warn">
-            Alpaca breaker open — live prices are coming from yfinance until it closes.
+            <sb-icon class="glyph" name="risk" title="" />Alpaca breaker open — live prices are coming from yfinance until it closes.
           </p>
         }
       } @else {
@@ -93,7 +94,7 @@ export function scanSecondsText(seconds: number | null): string {
              loss. It matters because stale scans mean every figure on the
              other pages is older than it looks. -->
         <p class="note warn">
-          Scans are running slower than usual — setups and prices may be stale.
+          <sb-icon class="glyph" name="risk" title="" />Scans are running slower than usual — setups and prices may be stale.
         </p>
       }
     </sb-panel>

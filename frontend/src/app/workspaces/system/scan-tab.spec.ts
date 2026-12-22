@@ -21,6 +21,10 @@ describe('Scan tab after the Providers split (v195 §5.1)', () => {
     expect(src).not.toContain('sb-swallowed-errors-panel');
     expect(src).not.toContain('store.health');
   });
+
+  it('does not paint a queued scan as a warning: it only waits its turn', () => {
+    expect(src).toContain('<span class="state">Scan queued</span>');
+  });
 });
 
 describe('Scan tab after System moved onto sb-page (v195 Phase 4)', () => {
