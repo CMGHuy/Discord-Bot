@@ -784,3 +784,63 @@ def test_the_scan_tick_runs_the_stale_check_right_before_the_provider_check():
     lines = [line.strip() for line in inspect.getsource(loops._session_scan_tick).splitlines()]
     i = lines.index("await ops_watch.check_provider_health()")
     assert lines[i - 1] == "await ops_watch.check_stale_frames()"
+    assert lines[i - 2] == "await ops_watch.check_missing_days()"
+
+
+# --- tickers whose daily history misses two sessions or more ----------------------
+
+def _missing(**days):
+    return {**STALE_OK, "missing_days": days}
+
+
+@pytest.mark.parametrize("row, warned, expected", [
+    (_missing(QCOM="2026-12-14"), [], (["QCOM"], [])),
+    (_missing(QCOM="2026-12-14"), ["QCOM"], ([], [])),                  # once per ticker
+    (_missing(QCOM="2026-12-14", EBAY="2026-12-14"), ["QCOM"], (["EBAY"], [])),
+    (_missing(EBAY="2026-12-14"), ["QCOM", "EBAY"], ([], ["QCOM"])),
+    (_missing(), [], ([], [])),
+    (STALE_OK, ["QCOM"], ([], [])),                                     # older row: no verdict
+    ({**STALE_OK, "missing_days": None}, ["QCOM"], ([], [])),           # outside the calendar
+    (None, ["QCOM"], ([], [])),
+])
+def test_missing_days_changes(row, warned, expected):
+    assert ops_watch.missing_days_changes(row, warned) == expected
+
+
+def test_missing_days_warn_once_per_ticker_then_recover(heartbeat, channel):
+    row = _missing(QCOM="2026-12-14", EBAY="2026-12-15")
+    assert asyncio.run(ops_watch.check_missing_days(row)) == (["EBAY", "QCOM"], [])
+    assert asyncio.run(ops_watch.check_missing_days(row)) == ([], [])
+    assert len(channel.sent) == 1
+    embed = channel.sent[0]["embed"]
+    assert "daily history has missing days" in embed.title
+    assert "EBAY: since 2026-12-15" in embed.description and "QCOM: since 2026-12-14" in embed.description
+    assert heartbeat["missing_days_warned"] == ["EBAY", "QCOM"]
+    assert asyncio.run(ops_watch.check_missing_days(_missing(EBAY="2026-12-15"))) == ([], ["QCOM"])
+    assert "complete again" in channel.sent[1]["embed"].title and "QCOM" in channel.sent[1]["embed"].description
+    assert heartbeat["missing_days_warned"] == ["EBAY"]
+
+
+def test_a_long_missing_days_list_is_cut_at_ten(heartbeat, channel):
+    asyncio.run(ops_watch.check_missing_days(_missing(**{f"T{i:02d}": "2026-12-14" for i in range(12)})))
+    text = channel.sent[0]["embed"].description
+    assert "T09" in text and "T10" not in text and "+2 more" in text
+
+
+def test_an_unsent_missing_days_notice_is_retried(heartbeat, monkeypatch):
+    async def lost(embed):
+        return False
+    monkeypatch.setattr(ops_watch, "_post", lost)
+    assert asyncio.run(ops_watch.check_missing_days(_missing(QCOM="2026-12-14"))) == ([], [])
+    assert "missing_days_warned" not in heartbeat
+
+
+def test_missing_days_reads_the_newest_scan_row_and_never_raises(heartbeat, channel, monkeypatch):
+    monkeypatch.setattr(telemetry, "recent_scan_telemetry", lambda n=50, path=None: [_missing(QCOM="2026-12-14")])
+    assert asyncio.run(ops_watch.check_missing_days()) == (["QCOM"], [])
+
+    def broken(n=50, path=None):
+        raise OSError("disk gone")
+    monkeypatch.setattr(telemetry, "recent_scan_telemetry", broken)
+    assert asyncio.run(ops_watch.check_missing_days()) == ([], [])
+    assert swallowed_mod.snapshot()["ops.missing_days"]["count"] == 1
