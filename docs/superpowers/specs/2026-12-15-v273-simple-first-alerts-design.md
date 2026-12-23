@@ -396,3 +396,23 @@ The stored-plan and paper-trade query and the log count were not run; they canno
 
 Switched back `off` 2026-12-23 17:30 UTC (partner-confirmed), read back `on off off`; 0 alert rows
 waiting for their full part afterwards.
+
+#### Where the simple alert's delay went (read 2026-12-23)
+
+From `bot.log` and the events file for 2026-12-22, 13 alerts, median per segment:
+
+| Segment | Median | Range |
+|---|---|---|
+| Frame analysed -> paper trade logged | 19.7 s | 10.1 - 26.2 s |
+| Paper trade logged -> simple alert queued | 15.1 s | 5.3 - 19.2 s |
+| Queued -> Discord ack | 3.5 s | 2.3 - 6.6 s |
+
+- The second segment holds work the simple alert does not use: two full reads of the trade table
+  (`get_stats`, about 1 s each on production) and `_intraday_annotation` (`item.intraday` is read
+  only by the full embed; a stale cache makes it fetch 700 days of hourly bars). How the 15 s splits
+  between them is not measured.
+- Removing the whole second segment would leave a median of 23.1 s and a 12th-of-13 value of
+  26.1 s: rule 1's p90 would pass, its 15 s p50 would still fail. The first segment needs its own
+  stage timings.
+- `CHART_RENDER_PROCESS` does not act on these segments: an alert's render starts after its simple
+  alert is queued.
